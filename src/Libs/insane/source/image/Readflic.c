@@ -116,3 +116,215 @@ s32 __cdecl ImgFlic_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u3
 }
 RE_HOOK(0x0053AB3A, ImgFlic_GetInfo);
 
+
+// ---- Chunk decoders (FLI/FLC) -------------------------------------------------------------------
+// `flic` is the reader state: +0xc width (s16), +0xe height (s16), +0x94 size of the current chunk,
+// +0x9a the file. `bm` is the destination 8 bit InsaneBitmap (bits, width at +4, height at +8).
+#define g_flicFile RE_GLOBAL(0x006C5404, FilioVtbl *)
+RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear, (InsaneBitmap *bm, u8 value));
+
+static inline s32 FlicGetc(void *file) { return ((s32(__cdecl *)(void *))((void **)g_flicFile)[0x2c / 4])(file); }
+static inline s16 FlicS16(const u8 *flic, int off) { s16 v; memcpy(&v, flic + off, 2); return v; }
+static inline s32 FlicS32(const u8 *flic, int off) { s32 v; memcpy(&v, flic + off, 4); return v; }
+
+// 0053b75c: chunk 13 BLACK: skip the body, clear the bitmap.
+void __cdecl ImgFlic_Black(void *flic, InsaneBitmap *bm)
+{
+    g_flicFile->Seek(RdPtr(flic, 0x9a), FlicS32(flic, 0x94) - 6, 1);
+    Bitmap_Clear(bm, 0);
+}
+RE_HOOK(0x0053B75C, ImgFlic_Black);
+
+// 0053b9c6: chunk 16 FLI_COPY: uncompressed rows, cropped to the bitmap.
+void __cdecl ImgFlic_Copy(void *flic, InsaneBitmap *bm)
+{
+    u8 *p = bm->bits;
+    void *file = RdPtr(flic, 0x9a);
+    s32 fw = FlicS16(flic, 0xc);
+    for (u32 row = 0; (s32)row < FlicS16(flic, 0xe); row++) {
+        if (row < (u32)bm->height) {
+            if ((u32)bm->width < (u32)fw) {
+                g_flicFile->Read(file, p, bm->width);
+                g_flicFile->Seek(file, fw - bm->width, 1);
+            } else {
+                g_flicFile->Read(file, p, fw);
+            }
+        } else {
+            g_flicFile->Seek(file, fw, 1);
+        }
+        p += bm->width;
+    }
+}
+RE_HOOK(0x0053B9C6, ImgFlic_Copy);
+
+// 0053ae77: chunk 4 COLOR_256: packets of (skip, count, RGB bytes).
+void __cdecl ImgFlic_ReadColor256(void *flic, u32 *palette)
+{
+    u8 rgb[768];
+    void *file = RdPtr(flic, 0x9a);
+    s32 packets = 0;
+    g_flicFile->Read(file, &packets, 2);
+    packets = (s16)packets;
+    s32 idx = 0;
+    while (packets != 0) {
+        packets--;
+        idx += FlicGetc(file) & 0xff;
+        u32 n = (u32)FlicGetc(file) & 0xff;
+        if (n == 0)
+            n = 0x100;
+        g_flicFile->Read(file, rgb, (s32)(n * 3));
+        for (s32 i = 0; i < (s32)n; i++)
+            palette[i + idx] = rgb[i * 3] | (rgb[i * 3 + 1] << 8) | ((u32)rgb[i * 3 + 2] << 16) | 0xff000000u;
+        idx += (s32)n;
+    }
+}
+RE_HOOK(0x0053AE77, ImgFlic_ReadColor256);
+
+// 0053afa4: chunk 11 COLOR_64: the same with 6 bit components.
+void __cdecl ImgFlic_ReadColor64(void *flic, u32 *palette)
+{
+    u8 rgb[768];
+    void *file = RdPtr(flic, 0x9a);
+    s32 packets = 0;
+    g_flicFile->Read(file, &packets, 2);
+    packets = (s16)packets;
+    s32 idx = 0;
+    while (packets != 0) {
+        packets--;
+        idx += FlicGetc(file) & 0xff;
+        u32 n = (u32)FlicGetc(file) & 0xff;
+        if (n == 0)
+            n = 0x100;
+        g_flicFile->Read(file, rgb, (s32)(n * 3));
+        for (s32 i = 0; i < (s32)n; i++)
+            palette[i + idx] = ((rgb[i * 3] & 0x3f) << 2) | ((rgb[i * 3 + 1] & 0x3f) << 10)
+                               | ((u32)(rgb[i * 3 + 2] & 0x3f) << 18) | 0xff000000u;
+        idx += (s32)n;
+    }
+}
+RE_HOOK(0x0053AFA4, ImgFlic_ReadColor64);
+
+// 0053b794: chunk 15 BYTE_RUN: per row one (ignored) packet count byte, then runs of
+// n < 0: -n literal bytes; n >= 0: one byte repeated n times. Output is cropped to the bitmap width;
+// rows beyond the bitmap height are skipped.
+void __cdecl ImgFlic_ByteRun(void *flic, InsaneBitmap *bm)
+{
+    void *file = RdPtr(flic, 0x9a);
+    u8 *p = bm->bits;
+    s32 fw = FlicS16(flic, 0xc);
+    for (u32 row = 0; (s32)row < FlicS16(flic, 0xe); row++) {
+        u8 *rowStart = p;
+        g_flicFile->Seek(file, 1, 1);
+        u32 x = 0;
+        while ((s32)x < fw) {
+            s8 n = (s8)FlicGetc(file);
+            if (n < 0) {
+                if (row < (u32)bm->height) {
+                    if ((u32)bm->width < x - (s32)n) {
+                        while (n != 0) {
+                            n++;
+                            u8 v = (u8)FlicGetc(file);
+                            x++;
+                            if (x <= (u32)bm->width)
+                                *p++ = v;
+                        }
+                    } else {
+                        g_flicFile->Read(file, p, -(s32)n);
+                        p += -(s32)n;
+                        x += -(s32)n;
+                    }
+                } else {
+                    g_flicFile->Seek(file, -(s32)n, 1);
+                    x += -(s32)n;
+                }
+            } else {
+                u8 v = (u8)FlicGetc(file);
+                if (row < (u32)bm->height) {
+                    if ((u32)bm->width < x + (s32)n) {
+                        while (n != 0) {
+                            n--;
+                            x++;
+                            if (x <= (u32)bm->width)
+                                *p++ = v;
+                        }
+                    } else {
+                        x += (s32)n;
+                        for (; n != 0; n--)
+                            *p++ = v;
+                    }
+                } else {
+                    x += (s32)n;
+                }
+            }
+        }
+        p = rowStart + bm->width;
+    }
+}
+RE_HOOK(0x0053B794, ImgFlic_ByteRun);
+
+// 0053b4b4: chunk 12 DELTA_FLI (byte oriented line compression). Header: first line, line count;
+// per line a packet count, then packets (skip, n): n >= 0 copies n literal bytes, n < 0 repeats one
+// byte -n times. Output is cropped to the bitmap; the clipped repeat loop stops at the first pixel
+// beyond the width (kept).
+void __cdecl ImgFlic_DeltaFli(void *flic, InsaneBitmap *bm)
+{
+    void *file = RdPtr(flic, 0x9a);
+    s32 y = 0, lines = 0;
+    g_flicFile->Read(file, &y, 2);
+    y = (s16)y;
+    g_flicFile->Read(file, &lines, 2);
+    lines = (s16)lines;
+    u8 *p = bm->bits + y * bm->width;
+    while (lines != 0) {
+        u8 *rowStart = p;
+        u32 x = 0;
+        lines--;
+        s8 packets = (s8)FlicGetc(file);
+        while (packets-- != 0) {
+            u8 skip = (u8)FlicGetc(file);
+            s8 n = (s8)FlicGetc(file);
+            x += skip;
+            p += skip;
+            if (n < 0) {
+                u8 v = (u8)FlicGetc(file);
+                if ((u32)y < (u32)bm->height) {
+                    if ((u32)bm->width < x - (s32)n) {
+                        for (;;) {
+                            bool more = n != 0;
+                            n++;
+                            if (!more)
+                                break;
+                            x++;
+                            if (x > (u32)bm->width)
+                                break;
+                            *p++ = v;
+                        }
+                    } else {
+                        x -= (s32)n;
+                        for (; n != 0; n++)
+                            *p++ = v;
+                    }
+                }
+            } else if ((u32)y < (u32)bm->height) {
+                if ((u32)bm->width < x + (s32)n) {
+                    while (n != 0) {
+                        n--;
+                        u8 v = (u8)FlicGetc(file);
+                        x++;
+                        if (x <= (u32)bm->width)
+                            *p++ = v;
+                    }
+                } else {
+                    g_flicFile->Read(file, p, (s32)n);
+                    p += n;
+                    x += (s32)n;
+                }
+            } else {
+                g_flicFile->Seek(file, (s32)n, 1);
+            }
+        }
+        p = rowStart + bm->width;
+        y++;
+    }
+}
+RE_HOOK(0x0053B4B4, ImgFlic_DeltaFli);
