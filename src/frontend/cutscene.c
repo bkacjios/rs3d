@@ -216,3 +216,230 @@ void __cdecl Cutscene_ClearSlots(void)
     Cutscene_StartWingRot();
 }
 RE_HOOK(0x0042E6A9, Cutscene_ClearSlots);
+
+// A cutscene scene-graph node (partial): intrusive sibling list {next, prev}, parent, first child
+typedef struct CsNode {
+    struct CsNode* next;
+    struct CsNode* prev;
+    struct CsNode* parent;
+    struct CsNode* firstChild;
+} CsNode;
+
+// 0042c8b3: make `list` (a child) the last child of `node`; next is not cleared when appending
+void __cdecl Cutscene_LinkNode(CsNode* list, CsNode* node)
+{
+    list->parent = node;
+    if (node->firstChild == NULL) {
+        node->firstChild = list;
+        list->prev = NULL;
+        list->next = NULL;
+    } else {
+        CsNode* last = node->firstChild;
+        while (last->next)
+            last = last->next;
+        last->next = list;
+        list->prev = last;
+    }
+}
+RE_HOOK(0x0042C8B3, Cutscene_LinkNode);
+
+// Remove `node` from the sibling list starting at *head, if it is in it
+static bool Cutscene_UnlinkFrom(CsNode* head, CsNode* node)
+{
+    for (CsNode* p = head; p; p = p->next) {
+        if (p == node) {
+            if (node->prev)
+                node->prev->next = node->next;
+            if (node->next)
+                node->next->prev = node->prev;
+            return true;
+        }
+    }
+    return false;
+}
+
+// 0042c917: unlink `node` from the list headed at *head, else from its parent's child list.
+// (When node is the head, the successor's prev link is left stale.)
+void __cdecl Cutscene_UnlinkNode(CsNode** head, CsNode* node)
+{
+    if (*head == node) {
+        *head = node->next;
+        return;
+    }
+    if (Cutscene_UnlinkFrom(*head, node))
+        return;
+    CsNode* parent = node->parent;
+    CS_ASSERT(parent != NULL, "parent", 0x7e3);
+    if (parent->firstChild == node) {
+        parent->firstChild = node->next;
+        return;
+    }
+    if (Cutscene_UnlinkFrom(parent->firstChild, node))
+        return;
+    CS_ASSERT(false, "FALSE", 0x7f5);
+}
+RE_HOOK(0x0042C917, Cutscene_UnlinkNode);
+
+// 0042b12f: piecewise-linear track of {value, slope, time} keys (12 bytes each). Writes the
+// interpolated value at t to *out and returns the key index used.
+u16 __cdecl Cutscene_FindKeyframe(const f32* track, f32* out, f32 t)
+{
+    u16 i = 0;
+    while (track[i * 3 + 2] <= t)
+        i++;
+    if (i != 0)
+        i--;
+    *out = (t - track[i * 3 + 2]) * track[i * 3 + 1] + track[i * 3];
+    return i;
+}
+RE_HOOK(0x0042B12F, Cutscene_FindKeyframe);
+
+// 0042d55f: group number of an object id from the 0x5e entry {id, group} table at 005ece10
+s16 __cdecl Cutscene_FindGroup(u32 id)
+{
+    s16 group = -1;
+    const u16* table = (const u16*)0x005ECE10;
+    for (u16 i = 0; i < 0x5e; i++) {
+        if (table[i * 2] == id) {
+            group = (s16)table[i * 2 + 1];
+            break;
+        }
+    }
+    CS_ASSERT((u16)group != 0xffff, "group != 0xffff", 0x95b);
+    return group;
+}
+RE_HOOK(0x0042D55F, Cutscene_FindGroup);
+
+// 0042e702: claim a free one of the 16 effect slots (0x14 bytes at 006465b0)
+void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)
+{
+    for (u16 i = 0; i < 0x10; i++) {
+        u8* slot = (u8*)0x006465B0 + (u32)i * 0x14;
+        if (slot[0x12] == 0) {
+            *(u16*)(slot + 0x10) = id;
+            slot[0x12] = 1;
+            *(u32*)(slot + 8) = a;
+            *(u32*)(slot + 0xc) = b;
+            *(f32*)(slot + 4) = t - 180.0f;
+            return;
+        }
+    }
+}
+RE_HOOK(0x0042E702, Cutscene_AllocSlot);
+
+// 0042ecbb: look through a model's node table (records: 7 byte name, count at +7, then count
+// 0x24 byte entries) for a node called `name` (at most 6 chars) and report flag < count
+u8 __cdecl Cutscene_FindNode(void** model, const char* name, s32 flag)
+{
+    const char* rec = *(const char**)((u8*)*model + 0x30);
+    while (*rec != '\0') {
+        s32 i = 0;
+        while (i < 6 && rec[i] == name[i] && name[i] != '\0')
+            i++;
+        if (rec[i] == name[i] && name[i] == '\0')
+            return flag < (s32)(u8)rec[7];
+        rec += (u32)(u8)rec[7] * 0x24 + 8;
+    }
+    return 0;
+}
+RE_HOOK(0x0042ECBB, Cutscene_FindNode);
+
+// 0042a0b2: which (level, type) pairs have a cutscene: levels < 16 with type 0/1, plus type 2
+// for levels 3 and 0x13
+u8 __cdecl Cutscene_IsPlayable(u8 level, u8 type)
+{
+    bool ok = level < 0x10 && type < 2;
+    if (level == 3 && type == 2)
+        ok = true;
+    if (level == 0x13 && type == 2)
+        ok = true;
+    return ok;
+}
+RE_HOOK(0x0042A0B2, Cutscene_IsPlayable);
+
+RE_FUNC(0x0046E422, void*, __cdecl, Obj_Get, (u16 id));
+RE_FUNC(0x0046E537, u16, __cdecl, List_Next, (void* iter));
+
+// 0042fe81: find the object of list `list` whose instance name equals `name`; its id goes to
+// *out when out != NULL. Returns the GameObj or NULL.
+void* __cdecl Cutscene_CreateObject(const char* name, s32 list, u16* out)
+{
+    u8 iter[8];
+    u16 id = List_First(RE_ARRAY(0x007071A0, u16)[list], iter);
+    while (id != 0xffff) {
+        u8* obj = (u8*)Obj_Get(id);
+        if (obj) {
+            char** inst = *(char***)(obj + 0xc);
+            if (inst && strcmp(name, *inst) == 0) {
+                if (out)
+                    *out = id;
+                return obj;
+            }
+        }
+        id = List_Next(iter);
+    }
+    return NULL;
+}
+RE_HOOK(0x0042FE81, Cutscene_CreateObject);
+
+// 0042ff4b: store a 0x30 byte missile record in the first free (word at +0 == 0) of 64 slots
+void __cdecl Cutscene_FindFreeMissile(const void* m)
+{
+    for (u32 i = 0; i < 0x40; i++) {
+        u8* slot = (u8*)0x006468B8 + i * 0x30;
+        if (*(u16*)slot == 0) {
+            hal_MemCopy(slot, m, 0x30);
+            return;
+        }
+    }
+}
+RE_HOOK(0x0042FF4B, Cutscene_FindFreeMissile);
+
+RE_FUNC(0x0046FA6C, void, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
+RE_FUNC(0x004706D7, void*, __cdecl, Model_CreateInst, (const char* name));
+RE_FUNC(0x0046EACF, u16, __cdecl, Ref_GetId, (u16 list));
+RE_FUNC(0x00473369, void, __cdecl, Particle_DestroyEmitter, (u16 id));
+RE_FUNC(0x0046E945, void, __cdecl, List_Free, (u16 list));
+
+// 0042f033: the Y-wing flyby model is only loaded for (level 4, type 1) and (level 7, type 0)
+void __cdecl Cutscene_InitYWing(s8 level, s8 type)
+{
+    RE_GLOBAL(0x00646824, void*) = NULL;
+    if ((level == 4 && type == 1) || (level == 7 && type == 0)) {
+        Model_LoadPackage("frontend/cut_ywng/cut_ywng", NULL, 1, 0x10000);
+        RE_GLOBAL(0x00646824, void*) = Model_CreateInst("cut_ywng");
+    }
+}
+RE_HOOK(0x0042F033, Cutscene_InitYWing);
+
+// 00431201: free the object list held in slot `idx` (0x13c bytes per slot, list id at +0xb8
+// of the table at 00647630) together with its first emitter
+void __cdecl Cutscene_SendListMessage(u32 idx)
+{
+    u8* slot = RE_GLOBAL(0x00647630, u8*) + (idx & 0xff) * 0x13c;
+    u16 list = *(u16*)(slot + 0xb8);
+    if (list != 0xffff) {
+        u16 id = Ref_GetId(*(u16*)(slot + 0xb8));
+        if (id != 0xffff)
+            Particle_DestroyEmitter(id);
+        List_Free(list);
+        *(u16*)(slot + 0xb8) = 0xffff;
+    }
+}
+RE_HOOK(0x00431201, Cutscene_SendListMessage);
+
+// 00432c4b: model name of the turret-like object types used in cutscenes
+const char* __cdecl Frontend_GetTurretModelName(u8 objType)
+{
+    switch (objType) {
+    case 0x0d: return "i_gtu_hi";
+    case 0x28: return "megaturret";
+    case 0x2a: return "b_lrsp";
+    case 0x2b: return "reb_transport";
+    case 0x2e: return "r_combat";
+    case 0x41: return "r_tur_hi";
+    case 0x42: return "b_ttu_hi";
+    default: return NULL;
+    }
+}
+RE_HOOK(0x00432C4B, Frontend_GetTurretModelName);

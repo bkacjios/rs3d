@@ -51,13 +51,13 @@
 0042a96d	Cutscene_RenderView	void __cdecl Cutscene_RenderView(HalView *view, s8 flag)	
 0042abe1	Cutscene_CreateInstance	u32 *__cdecl Cutscene_CreateInstance(s32 a, s32 b, u32 c, HalMatrix *m, u32 d)	
 0042aed3	Cutscene_PlaceObject	void __cdecl Cutscene_PlaceObject(u32 a, f32 *pos, f32 b, f32 c, s8 d)	
-0042b12f	Cutscene_FindKeyframe	u32 __cdecl Cutscene_FindKeyframe(s32 track, f32 *out, f32 t)	
+0042b12f	Cutscene_FindKeyframe	u16 __cdecl Cutscene_FindKeyframe(const f32 *track, f32 *out, f32 t)	piecewise-linear track of {value, slope, time} keys; returns the key index
 0042b1c2	Cutscene_CreateCrafts	void __cdecl Cutscene_CreateCrafts(s32 script, s8 a, s8 b)	creates the player craft models and effects of the cut_objs (awing, vwing, rmobil...)
 0042bc9e	Cutscene_BytesDiffer	u8 __cdecl Cutscene_BytesDiffer(const char *a, const char *b, u32 len)	1 when the first len bytes differ
 0042bcf4	Cutscene_UpdateTracks	void __cdecl Cutscene_UpdateTracks(s32 *state, s32 script, f32 dt, void *out)	
 0042c402	Cutscene_AttachObject	void *__cdecl Cutscene_AttachObject(s32 script, u32 id, HalMatrix *m, u32 arg)	
-0042c8b3	Cutscene_LinkNode	void __cdecl Cutscene_LinkNode(u32 *list, s32 node)	
-0042c917	Cutscene_UnlinkNode	void __cdecl Cutscene_UnlinkNode(s32 *list, s32 *node)	asserts "parent"
+0042c8b3	Cutscene_LinkNode	void __cdecl Cutscene_LinkNode(void *list, void *node)	list = child appended to node's child list
+0042c917	Cutscene_UnlinkNode	void __cdecl Cutscene_UnlinkNode(void **head, void *node)	asserts "parent"
 0042ca35	Cutscene_ProcessEvent	u8 __cdecl Cutscene_ProcessEvent(s32 script, u32 id, u8 a, u32 b, s8 c)	
 0042d55f	Cutscene_FindGroup	s16 __cdecl Cutscene_FindGroup(u32 id)	asserts group != 0xffff
 0042d5f0	Cutscene_ResetState	void __cdecl Cutscene_ResetState(s32 script)	
@@ -72,15 +72,15 @@
 0042e792	Cutscene_StartWingRot	void __cdecl Cutscene_StartWingRot(void)	wngrot_a / wngrot_b rotation nodes
 0042e915	Cutscene_UpdateWingRot	void __cdecl Cutscene_UpdateWingRot(f32 dt)	
 0042eabf	Cutscene_ApplyTransform	void __cdecl Cutscene_ApplyTransform(s32 a, s32 b, f32 x, f32 y, f32 z)	
-0042ecbb	Cutscene_FindNode	u32 __cdecl Cutscene_FindNode(s32 *model, s32 name, s32 flag)	
+0042ecbb	Cutscene_FindNode	u8 __cdecl Cutscene_FindNode(void **model, const char *name, s32 flag)	flag < node count of the node called name (6 chars)
 0042ed6e	Cutscene_FreeList	void __cdecl Cutscene_FreeList(s32 list)	
 0042edb4	Cutscene_CreateTurret	u32 __cdecl Cutscene_CreateTurret(char *name, s32 a, s32 b, u8 c)	i_gtu_hi / i_mtu_hi / megaturret and their destroyed models
 0042f033	Cutscene_InitYWing	void __cdecl Cutscene_InitYWing(s8 level, s8 type)	loads frontend/cut_ywng for (4,1) and (7,0)
 0042f09f	Cutscene_UpdateYWing	void __cdecl Cutscene_UpdateYWing(f32 t, f32 *pos)	
 0042f171	Cutscene_BuildScene	void __cdecl Cutscene_BuildScene(s32 script)	builds level-specific models (b_fac_hi, b_pwrtran_hi, cb_trns8, b_20sb_hi...)
-0042fe81	Cutscene_CreateObject	GameObj *__cdecl Cutscene_CreateObject(char *name, s32 a, u16 *out)	
+0042fe81	Cutscene_CreateObject	void *__cdecl Cutscene_CreateObject(const char *name, s32 list, u16 *out)	finds the object of the list whose instance name matches (despite the name)
 0042ff1a	Cutscene_ClearMissiles	void __cdecl Cutscene_ClearMissiles(void)	0x40 slots of 0x30
-0042ff4b	Cutscene_FindFreeMissile	void __cdecl Cutscene_FindFreeMissile(void *m)	
+0042ff4b	Cutscene_FindFreeMissile	void __cdecl Cutscene_FindFreeMissile(const void *m)	copies a 0x30 byte missile record into the first free of 64 slots
 0042ff98	Cutscene_UpdateMissiles	void __cdecl Cutscene_UpdateMissiles(s32 *state, f32 dt)	i_missile models
 00430780	Cutscene_InitFire	void __cdecl Cutscene_InitFire(void)	allocates the 3 fire_colors tables
 00430956	Cutscene_UpdateObject	void __cdecl Cutscene_UpdateObject(u8 id, u8 a, f32 *pos, f32 *out)	asserts cut_objs[id].Instance != NULL
@@ -100,7 +100,7 @@
 00432bdd	Cutscene_FadeEnd	void __cdecl Cutscene_FadeEnd(LayerPool *pool)	
 # ---- fonts.c
 00432c0a	Cutscene_GetFadeProgress	f32 __cdecl Cutscene_GetFadeProgress(void)	1.0 when no fade (cutscene copy of Fade_GetProgress)
-00432c4b	Frontend_GetTurretModelName	char *__cdecl Frontend_GetTurretModelName(u8 objType)	object type 0xd/0x28/0x2a/0x2b/0x2e/0x41/0x42 -> model name, else NULL
+00432c4b	Frontend_GetTurretModelName	const char *__cdecl Frontend_GetTurretModelName(u8 objType)	object type 0xd/0x28/0x2a/0x2b/0x2e/0x41/0x42 -> model name, else NULL
 00432d40	Font_InitAll	void __cdecl Font_InitAll(void)	clears the 12 fonts (g_Fonts), sets idChar 'A'+n, default layout flags 1, width 0x140
 00432e3a	Font_GetCharMap	u8 *__cdecl Font_GetCharMap(u8 fontId)	the 256-entry char -> glyph map (0xff = glyph missing); used by Subtitles to test for unsupported characters
 00432e5a	Font_Load	void __cdecl Font_Load(void *pool, u16 fontId, u16 numLayers, u16 maxChars)	loads "fonts\\%s%s" mip files, creates per-glyph alpha/solid materials, allocates numLayers FontLayers and the char offset/material pools. Asserts font_id < FONTS_MAX_FONTS (12)
@@ -338,7 +338,7 @@
 0045286e	Menu_SetPending	void __cdecl Menu_SetPending(Menu *m, u32 v)	
 00452895	Menu_UpdatePending	void __cdecl Menu_UpdatePending(Menu *m, f32 dt)	
 00452b04	Menu_SetupConfirm	void __cdecl Menu_SetupConfirm(Menu *m, u8 a, s8 b)	text strings 0xbd, 0xbf
-00452c01	Menu_Setup	void *__cdecl Menu_Setup(void *def)	copies the 0xf8-byte menu definition and localises the item text
+00452c01	Menu_Setup	void *__cdecl Menu_Setup(Menu *def)	copies the 0xf8-byte menu definition to 0064a4a8 (returns the copy), then localises the source
 00452cfd	Menu_SetupDifficulty	void __cdecl Menu_SetupDifficulty(Menu *m)	
 00452db8	Menu_SetItemStates	void __cdecl Menu_SetItemStates(Menu *m, u32 a)	
 00452fa4	Star_Alloc	void *__cdecl Star_Alloc(void)	0x18 bytes
@@ -349,7 +349,7 @@
 00453d67	Title_NoOp3	u32 __cdecl Title_NoOp3(void)	
 004542ea	Title_NoOp4	void __cdecl Title_NoOp4(u32 a, u32 b)	
 00454746	Title_NoOp5	void __cdecl Title_NoOp5(void)	
-004548e0	Title_GetTextWidth	u32 __cdecl Title_GetTextWidth(s16 x)	
+004548e0	Title_GetTextWidth	u16 __cdecl Title_GetTextWidth(s16 x)	
 00454944	TitleText_Create	void *__cdecl TitleText_Create(void)	0x14d4-byte animated letter text (A-Z!?&)
 00454d04	TitleText_Place	void __cdecl TitleText_Place(s32 t, u8 a, f32 b)	
 00454f5b	TitleText_Start	void __cdecl TitleText_Start(s32 t, u32 a, u32 b)	
@@ -357,11 +357,11 @@
 00455693	TitleText_Draw	void __cdecl TitleText_Draw(HalView *view, f32 t)	
 00455909	TitleText_Fade	void __cdecl TitleText_Fade(s32 t, f32 a)	
 00455a08	TitleText_Step	u16 __cdecl TitleText_Step(s8 a, u16 b, f32 c, s32 d, u32 e, u8 f)	
-00455d62	Passcode_Submit	void __cdecl Passcode_Submit(char *code)	Cheat_Apply and show the result
+00455d62	Passcode_Submit	void __cdecl Passcode_Submit(const char *code)	Cheat_Apply and show the result
 00455dc8	Passcode_Reset	void *__cdecl Passcode_Reset(void)	
 00455dea	Passcode_Screen	void __cdecl Passcode_Screen(s32 a, char *b, u32 c, f32 d, u32 e, s8 f)	passcode entry/status screen (h_state)
-00456bf4	Slider_Create	void __cdecl Slider_Create(u32 a, u32 pool)	
-00456c96	Slider_Alloc	void *__cdecl Slider_Alloc(u32 a, s16 x, s16 y)	0x78 bytes
+00456bf4	Slider_Create	void __cdecl Slider_Create(LayerPool *pool, u32 priority)	
+00456c96	Slider_Alloc	void *__cdecl Slider_Alloc(Backdrop *a, s16 x, s16 y)	0x78 bytes: track layer, knob layer, shadow
 00456dde	Slider_Update	void __cdecl Slider_Update(u32 a, f32 v, u32 b, u8 max)	
 00456ee0	Slider_SetStyle	void __cdecl Slider_SetStyle(s8 style)	
 00457046	Tally_Run	void __cdecl Tally_Run(u8 mode, u32 stats, u8 a, u8 b)	end-of-mission tally screen (back%d, mode < NUM_TALLY_MODES)
@@ -397,4 +397,4 @@
 0045ca82	Ending_UpdateShuttle	void __cdecl Ending_UpdateShuttle(s32 *s, char *name, f32 dt, void *a)	imp_shuttle, wngrot_a/b
 0045d066	Title_NoOp6	void __cdecl Title_NoOp6(void)	
 0045d06b	Title_NoOp7	void __cdecl Title_NoOp7(void)	
-0045d070	Frontend_FormatTitle	void __cdecl Frontend_FormatTitle(void)	"%s %s" title text for the current language
+0045d070	Frontend_FormatTitle	void __cdecl Frontend_FormatTitle(char *buf)	"%s %s" title text for the current language

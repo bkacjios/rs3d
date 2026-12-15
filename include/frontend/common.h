@@ -35,3 +35,7 @@ RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 #define g_MenuKeys      RE_ARRAY(0x00647CF8, u32)     // [4] keys pressed this frame, per player
 #define g_MenuKeysPrev  RE_ARRAY(0x00647D08, u32)     // [4] keys held last frame
 #define g_InputLocked   RE_GLOBAL(0x00704246, u8)     // GameInfo+0x26: nonzero = menus get no input
+
+// backdrop.c
+FontLayer* __cdecl Backdrop_GetLayer(Backdrop* b);
+Backdrop* __cdecl Fade_CreateLayer(s16 xsize, s16 ysize);

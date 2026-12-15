@@ -219,3 +219,32 @@ void __cdecl Shadow_Update(LayerPool* pool, void* a, Backdrop* b, f32 t)
     Shadow_UpdateLayers(pool, a, (ShadowInfo*)((u8*)b + 0x20), t);
 }
 RE_HOOK(0x00428FF4, Shadow_Update);
+
+// 00427c52: take the first dst->numTiles tile material ids of `src` starting at tile `first`
+void __cdecl Backdrop_CopyTileIds(Backdrop* dst, Backdrop* src, u32 first)
+{
+    for (u32 i = 0; i < dst->numTiles; i++) {
+        dst->tileMaterials[i] = src->tileMaterials[i + (first & 0xffff)];
+        dst->layer->materials[i] = dst->tileMaterials[i];
+    }
+}
+RE_HOOK(0x00427C52, Backdrop_CopyTileIds);
+
+// 0042792d: backdrop shell for the JPEG loader: Backdrop plus a 0x10 byte BackdropInfo (id at +0)
+Backdrop* __cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags)
+{
+    Backdrop* b = (Backdrop*)gsys_malloc(0x38, 0);
+    BD_ASSERT(b != NULL, "b", 0x11e);
+    memset(b, 0, 0x38);
+    b->info = (BackdropInfo*)gsys_malloc(0x10, 0);
+    BD_ASSERT(b->info != NULL, "b->Image", 0x122);
+    memset(b->info, 0, 0x10);
+    b->info->id = id;
+    b->flags = flags;
+    b->tileW = (u16)tilesX;
+    b->tileH = (u16)tilesY;
+    b->index = (u8)g_BackdropCount;
+    g_BackdropCount++;
+    return b;
+}
+RE_HOOK(0x0042792D, Backdrop_Alloc);

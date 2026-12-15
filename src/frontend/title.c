@@ -3,6 +3,7 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\title.c.
 #include "frontend/common.h"
 #include "frontend/fonts.h"
+#include <stdio.h>
 
 #define g_PasscodeState ((u8*)0x0064AA18)   // [0] [1] flags, +4 dword
 RE_FUNC(0x0048B0D8, s32, __cdecl, Speech_Shutdown, (void));
@@ -100,3 +101,353 @@ void __cdecl Star_Init(u32* s, u32 a, u32 b, u32 c)
     Starfield_BuildMesh((f32*)s);
 }
 RE_HOOK(0x00452FE3, Star_Init);
+
+RE_FUNC(0x0045D488, s32, __cdecl, Audio_PushGroup, (u16 groupId));
+RE_FUNC(0x0045D4B4, s32, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
+RE_FUNC(0x00593B8D, void, __fastcall, snd_HwCallIfActive, (void* params));
+RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
+RE_FUNC(0x004291E0, s8, __cdecl, Cheat_Apply, (const char* code, s8 mode, u8* outSavable));
+RE_FUNC(0x0043BAA8, void, __cdecl, Settings_Store, (void));
+#define g_GameThread RE_GLOBAL(0x00704FF0, u32)
+
+// 00455d62: apply a typed passcode; plays a rejection (0x67) or acceptance (0x18) sound and
+// stores the settings when the cheat is one of the saved ones
+void __cdecl Passcode_Submit(const char* code)
+{
+    u32 savable = 0;
+    s8 r = Cheat_Apply(code, 0, (u8*)&savable);
+    if (r == 0)
+        sndFXStart(0x67, 0x6e, 0x40);
+    else if (r == 1)
+        sndFXStart(0x18, 0x5f, 0x40);
+    if ((savable & 0xff) != 0)
+        Settings_Store();
+}
+RE_HOOK(0x00455D62, Passcode_Submit);
+
+// 004548e0: pixel width of the title text column for the current layout (table of 0x24 byte
+// records at 005f29fc: u16 width, u16 limit); 0 when x is past the limit. Width * 640 / 512.
+u16 __cdecl Title_GetTextWidth(s16 x)
+{
+    u8* rec = (u8*)0x005F29FC + (s32)RE_GLOBAL(0x00649804, s8) * 0x24;
+    s32 w = 0;
+    if (*(u16*)(rec + 2) > x)
+        w = *(u16*)rec;
+    return (u16)(w * 0x280 / 512);
+}
+RE_HOOK(0x004548E0, Title_GetTextWidth);
+
+// 0045d070: "<mission/difficulty text> <title>" into buf; the two parts swap in language 2
+void __cdecl Frontend_FormatTitle(char* buf)
+{
+    const char *a, *b;
+    if (RE_GLOBAL(0x00704226, u8) == 2) {
+        a = TextRes_GetString(RE_GLOBAL(0x00704225, u8) + 0x7f);
+        b = TextRes_GetString(0xb4);
+        sprintf(buf, "%s %s", b, a);
+    } else {
+        a = TextRes_GetString(0xb4);
+        b = TextRes_GetString(RE_GLOBAL(0x00704225, u8) + 0x7f);
+        sprintf(buf, "%s %s", b, a);
+    }
+}
+RE_HOOK(0x0045D070, Frontend_FormatTitle);
+
+// 004579a4: result screen music: groups 0xc and 0x1d, songs 0x1c and 0x35..0x37, volumes
+void __cdecl Tally_StartMusic(void)
+{
+    Audio_PushGroup(0xc);
+    Audio_PushGroup(0x1d);
+    Audio_LoadSong(g_GameThread, 0x1c);
+    Audio_LoadSong(g_GameThread, 0x35);
+    Audio_LoadSong(g_GameThread, 0x36);
+    Audio_LoadSong(g_GameThread, 0x37);
+    sndVolume(0x7f, 0x32, 0xfe);
+    sndVolume(0x78, 0x32, 0xfd);
+}
+RE_HOOK(0x004579A4, Tally_StartMusic);
+
+// Reverb / environment setup block (0x26 bytes of u16/u8 fields) written before snd_HwCallIfActive
+static void Frontend_SetReverb(u8* p)
+{
+    *(u16*)(p + 0x00) = 0xa0;
+    *(u8*)(p + 0x1a) = 1;
+    *(u16*)(p + 0x02) = 0x9b;
+    *(u8*)(p + 0x12) = 0x78;
+    *(u8*)(p + 0x1b) = 0x41;
+    *(u8*)(p + 0x1c) = 1;
+    *(u16*)(p + 0x1e) = 0x51e;
+    *(u16*)(p + 0x20) = 0xf5c;
+    *(u16*)(p + 0x22) = 0x1999;
+    *(u16*)(p + 0x24) = 0x800;
+    snd_HwCallIfActive(p);
+}
+
+// 00450348: title music: group 1, song 1
+void __cdecl Title_StartMusic(void)
+{
+    Audio_PushGroup(1);
+    Audio_LoadSong(g_GameThread, 1);
+    sndVolume(0x7f, 0x32, 0xfe);
+    sndVolume(0x78, 0x32, 0xfd);
+    Frontend_SetReverb((u8*)0x0064A980);
+}
+RE_HOOK(0x00450348, Title_StartMusic);
+
+// 0045c786: ending music: group 0x1d, song 0x3b
+void __cdecl Ending_StartMusic(void)
+{
+    Audio_PushGroup(0x1d);
+    Audio_LoadSong(g_GameThread, 0x3b);
+    sndVolume(0x7f, 0x32, 0xfe);
+    sndVolume(0x78, 0x32, 0xfd);
+    Frontend_SetReverb((u8*)0x0064A808);
+}
+RE_HOOK(0x0045C786, Ending_StartMusic);
+
+// 0045005a: title text alpha (0..1 scaled by the constant at 005bff00) on font 8 layers 1..3
+void __cdecl Title_SetFontAlpha(f32 a)
+{
+    s8 alpha = (s8)(s32)(a * RE_GLOBAL(0x005BFF00, f32));
+    Font_SetLayerAlpha(8, 1, alpha);
+    Font_SetLayerAlpha(8, 2, alpha);
+    Font_SetLayerAlpha(8, 3, alpha);
+}
+RE_HOOK(0x0045005A, Title_SetFontAlpha);
+
+// 00459403: tally text alpha: font 5 layers 0..3 and font 8 layers 2..15
+void __cdecl Tally_SetFontAlpha(f32 a)
+{
+    s8 alpha = (s8)(s32)(a * RE_GLOBAL(0x005BFF00, f32));
+    for (u8 i = 0; i < 4; i++)
+        Font_SetLayerAlpha(5, i, alpha);
+    for (u8 i = 2; i < 0x10; i++)
+        Font_SetLayerAlpha(8, i, alpha);
+}
+RE_HOOK(0x00459403, Tally_SetFontAlpha);
+
+RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
+RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));
+RE_FUNC(0x0056EA70, u8, __fastcall, hal_SetBorderColor, (u8 r, u8 g, u8 b));
+RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x00428A6D, void, __cdecl, Frontend_NoOp1, (void));
+RE_FUNC(0x00428EA3, void, __cdecl, Shadow_Build, (LayerPool* pool, ShadowInfo* info, FontLayer* src, s16 w, s16 h, f32 y, u8 flag));
+#define g_FrontendPool    RE_GLOBAL(0x006493E0, LayerPool*)
+#define g_FrontendPool2   RE_GLOBAL(0x006493F0, LayerPool*)
+#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
+#define g_FrontendView    RE_ARRAY(0x0064A5AC, u32)           // viewport/projection block of the intro-like screens
+
+// Viewport block shared by Credits_InitState and Intro_InitState (0064a5ac..0064a5d0):
+// x/y/z origin, width/height, centre x/y, then three float constants (45.0, 0.1171875, 93.75)
+static void Frontend_SetViewport(u32 height, u32 centreY)
+{
+    g_FrontendView[0] = 0;
+    g_FrontendView[1] = 0;
+    g_FrontendView[2] = 0;
+    g_FrontendView[3] = 0x280;
+    g_FrontendView[4] = height;
+    g_FrontendView[5] = 0x140;
+    g_FrontendView[6] = centreY;
+    g_FrontendView[7] = 0x42340000;
+    g_FrontendView[8] = 0x3df00000;
+    g_FrontendView[9] = 0x42bb8000;
+}
+
+// 004598d2: credits view: 640x300 letterboxed, two layer pools (0x40 and 8 layers)
+void __cdecl Credits_InitState(void)
+{
+    Frontend_SetViewport(300, 0x96);
+    hal_SetBorderFlagA(0);
+    hal_SetDefaultRenderMode(0);
+    hal_IsRenderReady();
+    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    g_FrontendPool = LayerPool_Create(0x40);
+    g_FrontendPool2 = LayerPool_Create(8);
+    g_RenderFrameCount = 0;
+    Frontend_NoOp1();
+}
+RE_HOOK(0x004598D2, Credits_InitState);
+
+// 0045b612: intro view: full 640x480 with black borders on, font 9 in a 0x10 layer pool
+void __cdecl Intro_InitState(void)
+{
+    Frontend_SetViewport(0x1e0, 0xf0);
+    hal_SetBorderFlagA(1);
+    hal_SetBorderFlagC(1);
+    hal_SetBorderFlagB(1);
+    hal_SetBorderColor(0, 0, 0);
+    hal_SetDefaultRenderMode(0);
+    hal_IsRenderReady();
+    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    RE_GLOBAL(0x0064A978, u32) = 0;
+    g_RenderFrameCount = 0;
+    g_FrontendPool = LayerPool_Create(0x10);
+    Font_Load(g_FrontendPool, 9, 0xb, 0x80);
+    Font_AddLayersToPool(9, 0x14);
+}
+RE_HOOK(0x0045B612, Intro_InitState);
+
+// 00459a29: 0x64 byte credits state with font 9 (0x12 layers of 0x1000 chars) in the pool
+u32* __cdecl Credits_Alloc(void)
+{
+    u32* c = (u32*)gsys_malloc(0x64, 0);
+    FRONTEND_ASSERT(c != NULL, "c", "title.c", 0x1888);
+    memset(c, 0, 0x64);
+    Font_Load(g_FrontendPool, 9, 0x12, 0x1000);
+    Font_AddLayersToPool(9, 0x14);
+    for (u8 i = 0; i < 0x12; i++) {
+        Font_GetLayer(9, i);
+        Font_SetLayerColour(9, i, (u8*)0x005F29CC);
+    }
+    c[1] = RE_GLOBAL(0x005EB3DC, u32);
+    c[0] = c[1];
+    *((u8*)c + 0x15) = 0;
+    *((u8*)c + 0x14) = 0;
+    *((u8*)c + 0x60) = 0;
+    return c;
+}
+RE_HOOK(0x00459A29, Credits_Alloc);
+
+// A slider (0x78 bytes): two FontLayers (track +0, knob +0x30) sharing one tile map, then the
+// knob's drop shadow (ShadowInfo at +0x60)
+typedef struct Slider {
+    FontLayer track;
+    FontLayer knob;
+    ShadowInfo shadow;
+} Slider;
+
+// 00456c96: slider built on the 2x1 tiles of backdrop `a` at (x, y)
+Slider* __cdecl Slider_Alloc(Backdrop* a, s16 x, s16 y)
+{
+    Slider* s = (Slider*)gsys_malloc(0x78, 0);
+    FRONTEND_ASSERT(s != NULL, "slider", "title.c", 0x14b3);
+    memset(s, 0, 0x78);
+    FontLayer* src = Backdrop_GetLayer(a);
+    s->knob.x = (f32)x;
+    s->track.x = s->knob.x;
+    s->knob.y = (f32)y;
+    s->track.y = s->knob.y;
+    s->knob.scaleY = 1.0f;
+    s->track.scaleY = 1.0f;
+    s->knob.scaleX = 1.0f;
+    s->track.scaleX = 1.0f;
+    s->track.flags |= 3;
+    s->knob.flags |= 3;
+    s->knob.materials = src->materials;
+    s->track.materials = s->knob.materials;
+    s->knob.numChars = 2;
+    s->track.numChars = 2;
+    s->knob.unk_0a = 1;
+    s->track.unk_0a = 1;
+    s->track.rgba[0] = 0xff;
+    s->track.rgba[1] = 0x8f;
+    s->track.rgba[2] = 0x20;
+    s->knob.rgba[0] = 0x18;
+    s->knob.rgba[1] = 0x28;
+    s->knob.rgba[2] = 0x48;
+    return s;
+}
+RE_HOOK(0x00456C96, Slider_Alloc);
+
+// 00456bf4: the title's volume slider: a 128x16 backdrop, track and knob in `pool`, shadow
+void __cdecl Slider_Create(LayerPool* pool, u32 priority)
+{
+    Backdrop* bd = Fade_CreateLayer(0x80, 0x10);
+    Slider* s = Slider_Alloc(bd, -0x40, 0x50);
+    RE_GLOBAL(0x00649278, Slider*) = s;
+    LayerPool_Add(pool, &s->track, (u8)((priority & 0xff) - 1));
+    LayerPool_Add(pool, &s->knob, (u8)priority);
+    Shadow_Build(pool, &s->shadow, &s->knob, 0x80, 0x10, 5.0f, (u8)priority);
+    *((u8*)s + 0x74) = 0;
+}
+RE_HOOK(0x00456BF4, Slider_Create);
+
+// Menu fields are poked by byte offset (layout still partial)
+#define M8(m, o)  (*(u8*)((u8*)(m) + (o)))
+#define M16(m, o) (*(u16*)((u8*)(m) + (o)))
+#define M32(m, o) (*(u32*)((u8*)(m) + (o)))
+RE_FUNC(0x00451EE6, void, __cdecl, Menu_ShowItems, (Menu* m, u32 mask, u8 flag));
+RE_FUNC(0x0044FAAF, u32, __cdecl, SaveSlots_GetSlotIndex, (Menu* m));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+
+// 00452b04: confirm dialog ("yes"/"no" texts 0xbd, 0xbf, 0xc0): items 2..4 shown; `b` removes one
+void __cdecl Menu_SetupConfirm(Menu* m, u8 a, s8 b)
+{
+    M32(m, 0x10) = (u32)TextRes_GetString(0xbd);
+    M32(m, 0x14) = (u32)TextRes_GetString(0xbf);
+    M32(m, 0x18) = (u32)TextRes_GetString(0xc0);
+    M8(m, 0x28) = a;
+    M8(m, 0x2a) = 0;
+    M8(m, 0x2b) = 0xb;
+    M8(m, 0x2c) = 0xc;
+    M16(m, 0x38) = 0;
+    M16(m, 0x3c) = 0xffcc;
+    M16(m, 0x40) = 0x34;
+    M16(m, 0x3a) = 0x98;
+    M16(m, 0x3e) = 0xa2;
+    M16(m, 0x42) = 0x7e;
+    M32(m, 0x5c) = 0x3f800000;
+    M32(m, 0x60) = 0x3f4ccccd;
+    M32(m, 0x64) = 0x3f4ccccd;
+    M8(m, 0x94) = (u8)(4 - (b != 0));
+    M16(m, 0x98) |= 0x1c;
+    Menu_ShowItems(m, 0x1c, 0);
+    M32(m, 0x9c) = 0;
+}
+RE_HOOK(0x00452B04, Menu_SetupConfirm);
+
+// 00452cfd: difficulty menu: slot items 0..4 from SaveSlots_GetSlotIndex, text 0xa9 as item 2
+void __cdecl Menu_SetupDifficulty(Menu* m)
+{
+    M32(m, 0x18) = (u32)TextRes_GetString(0xa9);
+    SaveSlots_GetSlotIndex(m);
+    M8(m, 0x28) = 3;
+    M8(m, 0x2a) = 0;
+    M8(m, 0x2b) = 0;
+    M8(m, 0x2c) = 9;
+    M16(m, 0x38) = 0xffba;
+    M16(m, 0x3c) = 0x46;
+    M16(m, 0x40) = 0;
+    M16(m, 0x3a) = 0xbb;
+    M16(m, 0x3e) = 0x97;
+    M16(m, 0x42) = 0x9f;
+    M32(m, 0x5c) = 0x3f19999a;
+    M32(m, 0x60) = 0x3f19999a;
+    M32(m, 0x64) = 0x3f800000;
+    M8(m, 0x94) = 0;
+    Menu_ShowItems(m, 0x1f, 0);
+    M32(m, 0x9c) = 0;
+}
+RE_HOOK(0x00452CFD, Menu_SetupDifficulty);
+
+// 00452c01: main menu: the 0xf8 byte definition is copied to 0064a4a8 first and the copy is
+// returned, so the localised texts and positions set afterwards only change the source `def`
+void* __cdecl Menu_Setup(Menu* def)
+{
+    hal_MemCopy((void*)0x0064A4A8, def, 0xf8);
+    M32(def, 8) = (u32)TextRes_GetString(0xbd);
+    M32(def, 0xc) = (u32)TextRes_GetString(0xbf);
+    M32(def, 0x10) = (u32)TextRes_GetString(0xc0);
+    M8(def, 0x28) = 0;
+    M8(def, 0x29) = 0x10;
+    M8(def, 0x2a) = 0x11;
+    M16(def, 0x30) = 0;
+    M16(def, 0x34) = 0xffcc;
+    M16(def, 0x38) = 0x34;
+    M16(def, 0x32) = 0x25;
+    M16(def, 0x36) = 0x2f;
+    M16(def, 0x3a) = 0xb;
+    M32(def, 0x54) = 0x3f8ccccd;
+    M32(def, 0x58) = 0x3f666666;
+    M32(def, 0x5c) = 0x3f666666;
+    M8(def, 0x94) = 2;
+    M16(def, 0x98) = 7;
+    Menu_ShowItems(def, M16(def, 0x98), 1);
+    M32(def, 0x9c) = 0;
+    return (void*)0x0064A4A8;
+}
+RE_HOOK(0x00452C01, Menu_Setup);
