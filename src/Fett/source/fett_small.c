@@ -22,104 +22,101 @@ RE_FUNC(0x00506B4F, s32, __cdecl, FettView_Load, (const char *dir, const char *f
 
 // ---- empty class slots -------------------------------------------------------------------------
 // void, no work (push ebp; mov ebp,esp; pop ebp; ret)
-#define EMPTY_SLOT(name, addr) \
-    void __cdecl name(void) {} \
-    RE_HOOK(addr, name)
+#define EMPTY_SLOT(name) \
+    void __cdecl name(void) {}
 // returns 0
-#define ZERO_SLOT(name, addr) \
-    s32 __cdecl name(void) { return 0; } \
-    RE_HOOK(addr, name)
+#define ZERO_SLOT(name) \
+    s32 __cdecl name(void) { return 0; }
 // copies its one argument into a dead local, returns nothing
-#define ARG_SLOT(name, addr) \
-    void __cdecl name(void *a) { (void)a; } \
-    RE_HOOK(addr, name)
+#define ARG_SLOT(name) \
+    void __cdecl name(void *a) { (void)a; }
 
-EMPTY_SLOT(FettAnim_Shutdown, 0x004F2C8E);
-EMPTY_SLOT(FettAnim_Slot5, 0x004F30E4);
-EMPTY_SLOT(FettAnim_Slot6, 0x004F30E9);
-ARG_SLOT(FettAnim_Slot7, 0x004F30EE);
-EMPTY_SLOT(FettAnim_Slot14, 0x004F389B);
-EMPTY_SLOT(FettAnim_Fn4f39cc, 0x004F39CC);
-ZERO_SLOT(FettAnim_Startup, 0x004F2C87);
-ZERO_SLOT(FettAnim_ResizeQuery, 0x004F38A0);
-ZERO_SLOT(FettAnim_MouseEvent, 0x004F38A7);
+EMPTY_SLOT(FettAnim_Shutdown); RE_HOOK(0x004F2C8E, FettAnim_Shutdown);
+EMPTY_SLOT(FettAnim_Slot5); RE_HOOK(0x004F30E4, FettAnim_Slot5);
+EMPTY_SLOT(FettAnim_Slot6); RE_HOOK(0x004F30E9, FettAnim_Slot6);
+ARG_SLOT(FettAnim_Slot7); RE_HOOK(0x004F30EE, FettAnim_Slot7);
+EMPTY_SLOT(FettAnim_Slot14); RE_HOOK(0x004F389B, FettAnim_Slot14);
+EMPTY_SLOT(FettAnim_Fn4f39cc); RE_HOOK(0x004F39CC, FettAnim_Fn4f39cc);
+ZERO_SLOT(FettAnim_Startup); RE_HOOK(0x004F2C87, FettAnim_Startup);
+ZERO_SLOT(FettAnim_ResizeQuery); RE_HOOK(0x004F38A0, FettAnim_ResizeQuery);
+ZERO_SLOT(FettAnim_MouseEvent); RE_HOOK(0x004F38A7, FettAnim_MouseEvent);
 
-EMPTY_SLOT(FettScroll_Shutdown, 0x004F3B2E);
-EMPTY_SLOT(FettScroll_Slot5, 0x004F4033);
-EMPTY_SLOT(FettScroll_Slot6, 0x004F4038);
-EMPTY_SLOT(FettScroll_Slot7, 0x004F403D);
-EMPTY_SLOT(FettScroll_Slot13, 0x004F571A);
-EMPTY_SLOT(FettScroll_Slot14, 0x004F571F);
-ZERO_SLOT(FettScroll_Startup, 0x004F3B27);
-ZERO_SLOT(FettScroll_ResizeQuery, 0x004F5724);
+EMPTY_SLOT(FettScroll_Shutdown); RE_HOOK(0x004F3B2E, FettScroll_Shutdown);
+EMPTY_SLOT(FettScroll_Slot5); RE_HOOK(0x004F4033, FettScroll_Slot5);
+EMPTY_SLOT(FettScroll_Slot6); RE_HOOK(0x004F4038, FettScroll_Slot6);
+EMPTY_SLOT(FettScroll_Slot7); RE_HOOK(0x004F403D, FettScroll_Slot7);
+EMPTY_SLOT(FettScroll_Slot13); RE_HOOK(0x004F571A, FettScroll_Slot13);
+EMPTY_SLOT(FettScroll_Slot14); RE_HOOK(0x004F571F, FettScroll_Slot14);
+ZERO_SLOT(FettScroll_Startup); RE_HOOK(0x004F3B27, FettScroll_Startup);
+ZERO_SLOT(FettScroll_ResizeQuery); RE_HOOK(0x004F5724, FettScroll_ResizeQuery);
 
-EMPTY_SLOT(FettMapNode_Shutdown, 0x004F5C72);
-EMPTY_SLOT(FettMapNode_Slot5, 0x004F6239);
-EMPTY_SLOT(FettMapNode_Slot6, 0x004F623E);
-ARG_SLOT(FettMapNode_Slot7, 0x004F6243);
-EMPTY_SLOT(FettMapNode_Slot13, 0x004F7638);
-EMPTY_SLOT(FettMapNode_Slot14, 0x004F763D);
-ZERO_SLOT(FettMapNode_MouseEvent, 0x004F7650);
-ZERO_SLOT(FettMapNode_SetValue, 0x004F7657);
-ZERO_SLOT(FettMapNode_GetValue, 0x004F765E);
+EMPTY_SLOT(FettMapNode_Shutdown); RE_HOOK(0x004F5C72, FettMapNode_Shutdown);
+EMPTY_SLOT(FettMapNode_Slot5); RE_HOOK(0x004F6239, FettMapNode_Slot5);
+EMPTY_SLOT(FettMapNode_Slot6); RE_HOOK(0x004F623E, FettMapNode_Slot6);
+ARG_SLOT(FettMapNode_Slot7); RE_HOOK(0x004F6243, FettMapNode_Slot7);
+EMPTY_SLOT(FettMapNode_Slot13); RE_HOOK(0x004F7638, FettMapNode_Slot13);
+EMPTY_SLOT(FettMapNode_Slot14); RE_HOOK(0x004F763D, FettMapNode_Slot14);
+ZERO_SLOT(FettMapNode_MouseEvent); RE_HOOK(0x004F7650, FettMapNode_MouseEvent);
+ZERO_SLOT(FettMapNode_SetValue); RE_HOOK(0x004F7657, FettMapNode_SetValue);
+ZERO_SLOT(FettMapNode_GetValue); RE_HOOK(0x004F765E, FettMapNode_GetValue);
 
-EMPTY_SLOT(FettNavMap_Slot5, 0x004F7CE4);
-EMPTY_SLOT(FettNavMap_Slot6, 0x004F7CE9);
-ARG_SLOT(FettNavMap_Slot7, 0x004F7CEE);
-EMPTY_SLOT(FettNavMap_Slot14, 0x004F9AFE);
-ZERO_SLOT(FettNavMap_ResizeQuery, 0x004F9B03);
-ZERO_SLOT(FettNavMap_MouseEvent, 0x004F9B0A);
-ZERO_SLOT(FettNavMap_SetValue, 0x004F9B11);
-ZERO_SLOT(FettNavMap_GetValue, 0x004F9B18);
+EMPTY_SLOT(FettNavMap_Slot5); RE_HOOK(0x004F7CE4, FettNavMap_Slot5);
+EMPTY_SLOT(FettNavMap_Slot6); RE_HOOK(0x004F7CE9, FettNavMap_Slot6);
+ARG_SLOT(FettNavMap_Slot7); RE_HOOK(0x004F7CEE, FettNavMap_Slot7);
+EMPTY_SLOT(FettNavMap_Slot14); RE_HOOK(0x004F9AFE, FettNavMap_Slot14);
+ZERO_SLOT(FettNavMap_ResizeQuery); RE_HOOK(0x004F9B03, FettNavMap_ResizeQuery);
+ZERO_SLOT(FettNavMap_MouseEvent); RE_HOOK(0x004F9B0A, FettNavMap_MouseEvent);
+ZERO_SLOT(FettNavMap_SetValue); RE_HOOK(0x004F9B11, FettNavMap_SetValue);
+ZERO_SLOT(FettNavMap_GetValue); RE_HOOK(0x004F9B18, FettNavMap_GetValue);
 
-EMPTY_SLOT(FettRadio_Shutdown, 0x004F9C1E);
-EMPTY_SLOT(FettRadio_Slot5, 0x004FA27B);
-EMPTY_SLOT(FettRadio_Slot6, 0x004FA280);
-EMPTY_SLOT(FettRadio_Slot7, 0x004FA285);
-EMPTY_SLOT(FettRadio_Slot13, 0x004FAD1D);
-EMPTY_SLOT(FettRadio_Slot14, 0x004FAD22);
-ZERO_SLOT(FettRadio_Startup, 0x004F9C17);
-ZERO_SLOT(FettRadio_ResizeQuery, 0x004FAD27);
+EMPTY_SLOT(FettRadio_Shutdown); RE_HOOK(0x004F9C1E, FettRadio_Shutdown);
+EMPTY_SLOT(FettRadio_Slot5); RE_HOOK(0x004FA27B, FettRadio_Slot5);
+EMPTY_SLOT(FettRadio_Slot6); RE_HOOK(0x004FA280, FettRadio_Slot6);
+EMPTY_SLOT(FettRadio_Slot7); RE_HOOK(0x004FA285, FettRadio_Slot7);
+EMPTY_SLOT(FettRadio_Slot13); RE_HOOK(0x004FAD1D, FettRadio_Slot13);
+EMPTY_SLOT(FettRadio_Slot14); RE_HOOK(0x004FAD22, FettRadio_Slot14);
+ZERO_SLOT(FettRadio_Startup); RE_HOOK(0x004F9C17, FettRadio_Startup);
+ZERO_SLOT(FettRadio_ResizeQuery); RE_HOOK(0x004FAD27, FettRadio_ResizeQuery);
 
-EMPTY_SLOT(FettArrow_Shutdown, 0x004FAEAE);
-EMPTY_SLOT(FettArrow_Slot5, 0x004FB1D4);
-EMPTY_SLOT(FettArrow_Slot6, 0x004FB1D9);
-EMPTY_SLOT(FettArrow_Slot7, 0x004FB1DE);
-EMPTY_SLOT(FettArrow_Refresh, 0x004FB1E3);
-EMPTY_SLOT(FettArrow_EditText, 0x004FBCD6);
-EMPTY_SLOT(FettArrow_Slot13, 0x004FBFA2);
-EMPTY_SLOT(FettArrow_Slot14, 0x004FBFA7);
-ZERO_SLOT(FettArrow_Startup, 0x004FAEA7);
-ZERO_SLOT(FettArrow_ResizeQuery, 0x004FBFAC);
-ZERO_SLOT(FettArrow_MouseEvent, 0x004FBFB3);
-ZERO_SLOT(FettArrow_SetValue, 0x004FBFBA);
-ZERO_SLOT(FettArrow_GetValue, 0x004FBFC1);
+EMPTY_SLOT(FettArrow_Shutdown); RE_HOOK(0x004FAEAE, FettArrow_Shutdown);
+EMPTY_SLOT(FettArrow_Slot5); RE_HOOK(0x004FB1D4, FettArrow_Slot5);
+EMPTY_SLOT(FettArrow_Slot6); RE_HOOK(0x004FB1D9, FettArrow_Slot6);
+EMPTY_SLOT(FettArrow_Slot7); RE_HOOK(0x004FB1DE, FettArrow_Slot7);
+EMPTY_SLOT(FettArrow_Refresh); RE_HOOK(0x004FB1E3, FettArrow_Refresh);
+EMPTY_SLOT(FettArrow_EditText); RE_HOOK(0x004FBCD6, FettArrow_EditText);
+EMPTY_SLOT(FettArrow_Slot13); RE_HOOK(0x004FBFA2, FettArrow_Slot13);
+EMPTY_SLOT(FettArrow_Slot14); RE_HOOK(0x004FBFA7, FettArrow_Slot14);
+ZERO_SLOT(FettArrow_Startup); RE_HOOK(0x004FAEA7, FettArrow_Startup);
+ZERO_SLOT(FettArrow_ResizeQuery); RE_HOOK(0x004FBFAC, FettArrow_ResizeQuery);
+ZERO_SLOT(FettArrow_MouseEvent); RE_HOOK(0x004FBFB3, FettArrow_MouseEvent);
+ZERO_SLOT(FettArrow_SetValue); RE_HOOK(0x004FBFBA, FettArrow_SetValue);
+ZERO_SLOT(FettArrow_GetValue); RE_HOOK(0x004FBFC1, FettArrow_GetValue);
 
-EMPTY_SLOT(FettField_Shutdown, 0x004FC03E);
-EMPTY_SLOT(FettField_Slot5, 0x004FC313);
-EMPTY_SLOT(FettField_Slot6, 0x004FC318);
-ARG_SLOT(FettField_Slot7, 0x004FC31D);
-EMPTY_SLOT(FettField_Slot13, 0x004FC534);
-EMPTY_SLOT(FettField_Slot14, 0x004FC539);
-ZERO_SLOT(FettField_Startup, 0x004FC037);
-ZERO_SLOT(FettField_ResizeQuery, 0x004FC53E);
-ZERO_SLOT(FettField_MouseEvent, 0x004FC545);
-ZERO_SLOT(FettField_SetValue, 0x004FC54C);   // (obj, msg): stores both in dead locals
+EMPTY_SLOT(FettField_Shutdown); RE_HOOK(0x004FC03E, FettField_Shutdown);
+EMPTY_SLOT(FettField_Slot5); RE_HOOK(0x004FC313, FettField_Slot5);
+EMPTY_SLOT(FettField_Slot6); RE_HOOK(0x004FC318, FettField_Slot6);
+ARG_SLOT(FettField_Slot7); RE_HOOK(0x004FC31D, FettField_Slot7);
+EMPTY_SLOT(FettField_Slot13); RE_HOOK(0x004FC534, FettField_Slot13);
+EMPTY_SLOT(FettField_Slot14); RE_HOOK(0x004FC539, FettField_Slot14);
+ZERO_SLOT(FettField_Startup); RE_HOOK(0x004FC037, FettField_Startup);
+ZERO_SLOT(FettField_ResizeQuery); RE_HOOK(0x004FC53E, FettField_ResizeQuery);
+ZERO_SLOT(FettField_MouseEvent); RE_HOOK(0x004FC545, FettField_MouseEvent);
+ZERO_SLOT(FettField_SetValue); RE_HOOK(0x004FC54C, FettField_SetValue);   // (obj, msg): stores both in dead locals
 
-EMPTY_SLOT(FettText_Shutdown, 0x004FC64E);
-EMPTY_SLOT(FettText_Slot6, 0x004FCF03);
-ARG_SLOT(FettText_Slot7, 0x004FCF08);
-EMPTY_SLOT(FettText_Slot13, 0x004FEC86);
-EMPTY_SLOT(FettText_Slot14, 0x004FEC8B);
-ZERO_SLOT(FettText_Startup, 0x004FC647);
-ZERO_SLOT(FettText_ResizeQuery, 0x004FEC90);
-ZERO_SLOT(FettText_MouseEvent, 0x004FEC97);
+EMPTY_SLOT(FettText_Shutdown); RE_HOOK(0x004FC64E, FettText_Shutdown);
+EMPTY_SLOT(FettText_Slot6); RE_HOOK(0x004FCF03, FettText_Slot6);
+ARG_SLOT(FettText_Slot7); RE_HOOK(0x004FCF08, FettText_Slot7);
+EMPTY_SLOT(FettText_Slot13); RE_HOOK(0x004FEC86, FettText_Slot13);
+EMPTY_SLOT(FettText_Slot14); RE_HOOK(0x004FEC8B, FettText_Slot14);
+ZERO_SLOT(FettText_Startup); RE_HOOK(0x004FC647, FettText_Startup);
+ZERO_SLOT(FettText_ResizeQuery); RE_HOOK(0x004FEC90, FettText_ResizeQuery);
+ZERO_SLOT(FettText_MouseEvent); RE_HOOK(0x004FEC97, FettText_MouseEvent);
 
-EMPTY_SLOT(FettGraphic_Slot5, 0x004FF901);
-EMPTY_SLOT(FettGraphic_Slot6, 0x004FF906);
-EMPTY_SLOT(FettGraphic_Slot7, 0x004FF90B);
-ARG_SLOT(FettGraphic_Slot14, 0x005011AB);
-ZERO_SLOT(FettGraphic_MouseEvent, 0x005026DE);
+EMPTY_SLOT(FettGraphic_Slot5); RE_HOOK(0x004FF901, FettGraphic_Slot5);
+EMPTY_SLOT(FettGraphic_Slot6); RE_HOOK(0x004FF906, FettGraphic_Slot6);
+EMPTY_SLOT(FettGraphic_Slot7); RE_HOOK(0x004FF90B, FettGraphic_Slot7);
+ARG_SLOT(FettGraphic_Slot14); RE_HOOK(0x005011AB, FettGraphic_Slot14);
+ZERO_SLOT(FettGraphic_MouseEvent); RE_HOOK(0x005026DE, FettGraphic_MouseEvent);
 
 void __cdecl FettText_Slot5(void) { FettLink_FreeLists(); }                        // 004fcef9
 RE_HOOK(0x004FCEF9, FettText_Slot5);
@@ -269,8 +266,8 @@ RE_HOOK(0x00536A8E, ImgWriteAuto_Accepts);
 // ---- GUI window stubs and default dialog procedures --------------------------------------------
 s32 __cdecl Gui_Stub3(void) { return RE_GLOBAL(0x0072B520, s32); }   // 00556bf7
 RE_HOOK(0x00556BF7, Gui_Stub3);
-EMPTY_SLOT(Gui_Stub4, 0x00556C01);
-ZERO_SLOT(Gui_Stub5, 0x00556C06);
+EMPTY_SLOT(Gui_Stub4); RE_HOOK(0x00556C01, Gui_Stub4);
+ZERO_SLOT(Gui_Stub5); RE_HOOK(0x00556C06, Gui_Stub5);
 s32 __cdecl Win_Stub11(void) { return RE_GLOBAL(0x0072B530, s32); }  // 005675f3
 RE_HOOK(0x005675F3, Win_Stub11);
 

@@ -29,7 +29,7 @@ static inline u16 Pack555(u32 p) { return (u16)((((p >> 0) & 0xff) >> 3) << 10 |
 static inline u16 Pack565(u32 p) { return (u16)((((p >> 0) & 0xff) >> 3) << 11 | (((p >> 8) & 0xff) >> 2) << 5 | (((p >> 16) & 0xff) >> 3)); }
 static inline u16 Pack565BGR(u32 p) { return (u16)((((p >> 0) & 0xff) >> 3) | (((p >> 8) & 0xff) >> 2) << 5 | (((p >> 16) & 0xff) >> 3) << 11); }
 
-#define DEFINE_PACK(NAME, ADDR, FN)                                     \
+#define DEFINE_PACK(NAME, FN)                                     \
     void __cdecl NAME(u8 *dst, const u8 *rgba, s32 count)                \
     {                                                                    \
         s32 pairs = (s32)((u32)count >> 1);                              \
@@ -46,10 +46,9 @@ static inline u16 Pack565BGR(u32 p) { return (u16)((((p >> 0) & 0xff) >> 3) | ((
             dst += 4;                                                    \
             pairs--;                                                     \
         } while (pairs > 0);                                             \
-    }                                                                    \
-    RE_HOOK(ADDR, NAME)
+    }
 
-#define DEFINE_UNPACK(NAME, ADDR, FN)                                   \
+#define DEFINE_UNPACK(NAME, FN)                                   \
     void __cdecl NAME(u8 *rgba, const u8 *src, s32 count)                \
     {                                                                    \
         s32 pairs = (s32)((u32)count >> 1);                              \
@@ -67,8 +66,7 @@ static inline u16 Pack565BGR(u32 p) { return (u16)((((p >> 0) & 0xff) >> 3) | ((
             rgba += 8;                                                   \
             pairs--;                                                     \
         } while (pairs > 0);                                             \
-    }                                                                    \
-    RE_HOOK(ADDR, NAME)
+    }
 
 // Unpack: the low bits are filled with ones (5 bit 31 -> 0xff), alpha 0xff.
 static inline u32 Unpack555(u32 w) { return 0xff000000u | (((w >> 0) & 31) << 3 | 7) << 16 | (((w >> 5) & 31) << 3 | 7) << 8 | (((w >> 10) & 31) << 3 | 7); }
@@ -76,9 +74,15 @@ static inline u32 Unpack565(u32 w) { return 0xff000000u | (((w >> 0) & 31) << 3 
 // BGR variant: zero filled, alpha 0.
 static inline u32 Unpack565BGR(u32 w) { return (((w >> 11) & 31) << 3) << 16 | (((w >> 5) & 63) << 2) << 8 | (((w >> 0) & 31) << 3); }
 
-DEFINE_PACK(Bitmap_PackRow555, 0x00533DFC, Pack555);
-DEFINE_UNPACK(Bitmap_UnpackRow555, 0x00533E76, Unpack555);
-DEFINE_PACK(Bitmap_PackRow565, 0x00533EFA, Pack565);
-DEFINE_UNPACK(Bitmap_UnpackRow565, 0x00533F74, Unpack565);
-DEFINE_PACK(Bitmap_PackRow565BGR, 0x00533FF8, Pack565BGR);
-DEFINE_UNPACK(Bitmap_UnpackRow565BGR, 0x00534065, Unpack565BGR);
+DEFINE_PACK(Bitmap_PackRow555, Pack555);
+RE_HOOK(0x00533DFC, Bitmap_PackRow555);
+DEFINE_UNPACK(Bitmap_UnpackRow555, Unpack555);
+RE_HOOK(0x00533E76, Bitmap_UnpackRow555);
+DEFINE_PACK(Bitmap_PackRow565, Pack565);
+RE_HOOK(0x00533EFA, Bitmap_PackRow565);
+DEFINE_UNPACK(Bitmap_UnpackRow565, Unpack565);
+RE_HOOK(0x00533F74, Bitmap_UnpackRow565);
+DEFINE_PACK(Bitmap_PackRow565BGR, Pack565BGR);
+RE_HOOK(0x00533FF8, Bitmap_PackRow565BGR);
+DEFINE_UNPACK(Bitmap_UnpackRow565BGR, Unpack565BGR);
+RE_HOOK(0x00534065, Bitmap_UnpackRow565BGR);
