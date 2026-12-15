@@ -86,7 +86,9 @@ typedef struct CraftVars {
     f32  eulerCopy[3];      /* +0x280 yaw/pitch/roll copied by Craft_UpdateMatrix */
     u8   unk_28c[2];
     u16  unk_28e;           /* +0x28e GameObj id; Ywing_Update sets its mem+0x14 to 2.0 on a cockpit secondary shot */
-    u8   unk_290[0xc];
+    u32  craftSel;          /* +0x290 player's craft type 0..8 (GameLoop_CreatePlayerCraft; Player_GetCraftType). The AT-ST
+                               walker set-up (0x462421) writes 0, then its cockpit object id over the high half (+0x292) */
+    u8   unk_294[8];
 } CraftVars;
 
 /* Hit record filled by World_GetHeightEx, World_LineOfSight and Craft_SweepObjects. 0x28 bytes. */

@@ -285,7 +285,7 @@ RE_HOOK(0x0042445A, Xwing_Init);
 // ---------------------------------------------------------------------------------------------
 // Secondary weapon state machine (0x004218b4, annotated earlier as Craft_UpdateEngine)
 
-RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));   // g_Players[p] cv+0x290 [I]
+RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));   // g_Players[p] cv+0x290: craft type 0..8
 // Best lock-on candidate ahead of body (curTarget is kept when still valid); *outPos its aim
 // point, *outClass its target class (< 4 and >= 4 play different lock sounds). 0xffff: none.
 u16 __cdecl Secondary_FindTarget(ObjBody* body, u16 curTarget, HalVec3* outPos, SecondarySlot* slot,
@@ -582,7 +582,7 @@ static bool Secondary_UpdateBomb(SecondarySlot* s, u8 held, bool offline, f32 dt
 // 0x004218b4: one frame of the secondary weapon of slot (0, or 1 for the Y-wing's second
 // launcher). held is the button (low byte). Returns 1 when a shot must be fired (the caller then
 // calls Secondary_Fire; *outTarget is set for a locked shot) and spends one round of ammo.
-// The weapon is offline while player 0's cv+0x290 word is 0 and player 0 is not boosting; then
+// The weapon is offline while player 0 flies the X-wing (craft type 0, cv+0x290) and is not boosting; then
 // slot->power drains at 4/s, else it refills to 1. Both checks always look at player 0.
 u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
                             u16 objId)
@@ -592,7 +592,7 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
     bool fire = false;
     bool offline;
     s->cheat100 = (g_PlayerCtrlFlags[0] & 0x100) != 0;
-    if (Player_GetUnk290(0) == 0 && !Craft_IsBoosting(0)) {
+    if (Player_GetCraftType(0) == 0 && !Craft_IsBoosting(0)) {
         if (s->power > 0.0f) {
             s->power = s->power - 4.0f * dt;
             if (s->power < 0.0f)

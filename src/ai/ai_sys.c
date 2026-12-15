@@ -388,10 +388,10 @@ u32 __cdecl Script_GetDifficulty(void)
 }
 RE_HOOK(0x0040B28A, Script_GetDifficulty);
 
-// 0x0040b294: Player_GetUnk290(0); its result stays in eax.
+// 0x0040b294: Player_GetCraftType(0) (player 0's craft type 0..8); its result stays in eax.
 void __cdecl Script_GetCraftType(void)
 {
-    Player_GetUnk290(0);
+    Player_GetCraftType(0);
 }
 RE_HOOK(0x0040B294, Script_GetCraftType);
 

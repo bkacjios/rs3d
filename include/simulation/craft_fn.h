@@ -137,3 +137,10 @@ void __cdecl Craft_UpdateDying(CraftVars* cv, f32 dt);
 void __cdecl Craft_UpdateCrashed(CraftVars* cv, f32 dt);
 void __cdecl Craft_SettleOnGround(CraftVars* cv);
 u8 __cdecl Craft_InCrashGrace(CraftVars* cv);
+// src/craft/craft_fx.c
+void __cdecl CraftFx_PlayHitSound(CraftVars* cv);
+void __cdecl CraftFx_DamageSpeech(CraftVars* cv);
+u8 __cdecl CraftFx_ApplyDamage(CraftVars* cv, f32 damage);   // 1 = the craft died
+void __cdecl CraftFx_Kill(CraftVars* cv);
+// With a craft: sets the rumble listener. Without: rumbles when pos is within radius * 5 (7).
+u8 __cdecl CraftFx_ExplosionRumble(CraftVars* listener, f32* pos, f32 a, f32 radius, f32 b);

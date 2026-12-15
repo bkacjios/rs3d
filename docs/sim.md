@@ -232,8 +232,11 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
 
 - `SecondarySlot.fireOnRelease` (+6, from g_LoopFlags bit 0x400) makes the button release
   trigger instead of the press.
-- The weapon is "offline" while player 0's cv+0x290 is 0 and player 0 is not boosting
-  (`Craft_IsBoosting`); `power` (+0x24) then drains at 4/s.
+- The weapon is "offline" while player 0 flies the X-wing (cv+0x290 `craftSel` == 0, read by
+  `Player_GetCraftType`) and is not boosting (`Craft_IsBoosting`); `power` (+0x24) then drains
+  at 4/s. cv+0x290 is written by `GameLoop_CreatePlayerCraft` (0x46b8ee) from the per-player
+  craft choice; the AT-ST walker set-up (0x462421) writes 0 and then puts the walker cockpit's
+  object id over its high half (+0x292).
 - In the cockpit view, rockets aim 0.02 x up lower (craft type 5: 0.01 x up and 0.05 x right).
 - `Weapon_Fire` damage scale: the per-type tables give 1.0 (1.7 upgraded); homing type 8 1.5/2.2.
 

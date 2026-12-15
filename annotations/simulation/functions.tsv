@@ -163,11 +163,11 @@
 00413a5e	Craft_ResetControls	void __cdecl Craft_ResetControls(CraftVars *cv)	latches controller actions
 00413ad6	Craft_OnHit	void __cdecl Craft_OnHit(CraftVars *cv, ObjHitMsg *hit)	MSG_HIT for player craft: impact effect, damage, force feedback, pitch/roll kick, cockpit shake (cockpit.cpp)
 # --- src/craft/craft_fx.c
-00413e8e	CraftFx_PlayHitSound	void __cdecl CraftFx_PlayHitSound(CraftVars *cv)	
-00413eb9	CraftFx_ApplyDamage	void __cdecl CraftFx_ApplyDamage(CraftVars *cv, f32 damage)	no damage in crash grace
-0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(CraftVars *cv, s32 level)	[I]
-004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(CraftVars *cv)	
-00414437	CraftFx_ExplosionRumble	u8 __cdecl CraftFx_ExplosionRumble(CraftVars *listener, f32 *pos, s32 unused, f32 radius, s32 unused2)	with listener: remember it (0x645f78); else FF effect 0x10 when pos within radius*5 (7) of it
+00413e8e	CraftFx_PlayHitSound	void __cdecl CraftFx_PlayHitSound(CraftVars *cv)	hit sound fx 0x1b (craft_fx.c)
+00413eb9	CraftFx_ApplyDamage	u8 __cdecl CraftFx_ApplyDamage(CraftVars *cv, f32 damage)	shield damage (none in crash grace); 1 = died; pilot speech by craft type
+0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(CraftVars *cv)	pilot hit comment, every 5 s at most, 50 %
+004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(CraftVars *cv)	shields -1, speech 0xf9, Craft_Die
+00414437	CraftFx_ExplosionRumble	u8 __cdecl CraftFx_ExplosionRumble(CraftVars *listener, f32 *pos, f32 a, f32 radius, f32 b)	with a craft: set the rumble listener; else rumble (FF 0x10) within radius*5 (7)
 00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine emitter object that follows the craft
 00414850	Glow_LoadTexture	void __cdecl Glow_LoadTexture(char *name)	[I] also used by the frontend
 00414948	Glow_DrawSprite	void __cdecl Glow_DrawSprite(void *glow, HalMatrix *m, void *view)	[I]
@@ -420,7 +420,7 @@
 004d9ceb	WorldPc_GetTexture	u16 __cdecl WorldPc_GetTexture(s32 i, s32 *out)	
 004d9d30	Player_GetFrame	ObjFrame * __cdecl Player_GetFrame(s32 player)	&g_Players[p] + 8
 004d9d43	Player_GetFrame2	ObjFrame * __cdecl Player_GetFrame2(s32 player)	same as Player_GetFrame
-004d9d56	Player_GetUnk290	u32 __cdecl Player_GetUnk290(s32 player)	returns g_Players[p] cv+0x290; 0 (with no boost) takes the secondary weapon offline [I]
+004d9d56	Player_GetCraftType	u32 __cdecl Player_GetCraftType(s32 player)	returns g_Players[p] cv+0x290, the player's craft type 0..8 (X Y A V S F I T N), written by GameLoop_CreatePlayerCraft
 004d9d6a	Player_GetZoneList	u16 * __cdecl Player_GetZoneList(s32 player)	&g_Players[p].craft.zones (cv+0x34)
 # --- src/ai/ai.c: AiRec (GameObj.unk_10), health at +0x190 (per-difficulty table or value, see +0x1a7), objId +0x198, mode +0x19a
 00401000	Ai_InitHealth	s32 __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty; with a level record maxHealth = saved health (+0x54)
@@ -525,7 +525,7 @@
 # mission-script API (called through the level script tables)
 0040b280	Script_GetLevel	u32 __cdecl Script_GetLevel(void)	
 0040b28a	Script_GetDifficulty	u32 __cdecl Script_GetDifficulty(void)	
-0040b294	Script_GetCraftType	void __cdecl Script_GetCraftType(void)	Player_GetUnk290(0), result left in eax
+0040b294	Script_GetCraftType	void __cdecl Script_GetCraftType(void)	Player_GetCraftType(0), result left in eax
 0040b2a3	Script_SetFlag	u8 __cdecl Script_SetFlag(s32 flag, u8 value)	returns the old value
 0040b2d5	Script_SetFlags	void __cdecl Script_SetFlags(u8 *flags, u8 value)	0-terminated list
 0040b312	Script_GetFlag	u8 __cdecl Script_GetFlag(s32 flag)	

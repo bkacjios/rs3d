@@ -1581,12 +1581,7 @@ RE_HOOK(0x00413576, Craft_InCrashGrace);
 RE_FUNC(0x00462E52, void, __cdecl, Camera_Setup, (s32 vp, s32 craftType, ObjBody* body));
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
 RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
-// 0x00414437: with a craft, remembers it as the rumble listener; without one, rumbles (effect
-// 0x10) when pos lies within radius * 5 (7 with the 0x2/0x4 rumble options) of it. [I]
-RE_FUNC(0x00414437, u8, __cdecl, CraftFx_ExplosionRumble,
-        (CraftVars* listener, f32* pos, s32 unused, f32 radius, s32 unused2));
-RE_FUNC(0x00413E8E, void, __cdecl, CraftFx_PlayHitSound, (CraftVars* cv));
-RE_FUNC(0x00413EB9, void, __cdecl, CraftFx_ApplyDamage, (CraftVars* cv, f32 damage));
+// CraftFx_* are in src/craft/craft_fx.c (declared in simulation/craft_fn.h).
 // audio effects; argument lists from the call sites.
 RE_FUNC(0x00485543, void, __cdecl, Sfx_BacktrackPos, (f32* posVel, void* unused, f32* out, f32 t));
 RE_FUNC(0x004844CE, void, __cdecl, Sfx_SpawnBurningWreck, (f32* pos, u16 objId, f32 size, u8 persistent));

@@ -112,8 +112,8 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     case 0xd:
         colours = g_ParticleColours + 0x180;
         List_Insert(g_ObjListIds[3], obj);
-        // The player's upgraded torpedo (secondary state 8 [I]) gets its own colours.
-        if ((u16)p->ownerId == Player_GetObjId(0) && Player_GetUnk290(0) == 8) {
+        // Player 0's torpedo from the Naboo starfighter (craft type 8) gets its own colours.
+        if ((u16)p->ownerId == Player_GetObjId(0) && Player_GetCraftType(0) == 8) {
             colours = g_ParticleColours + 0x1a0;
             if (v->lightId != 0xffff) {
                 lp.palette = g_LightPalette;

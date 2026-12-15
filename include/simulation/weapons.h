@@ -194,7 +194,7 @@ RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix*
 
 // Nearest object of `list` (not selfId / ignoreId) touched during dt; 0xffff = none [I].
 u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out);
-RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));
+RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));   // cv+0x290: craft type 0..8
 // audio: smoke trail following parentObj; 7 arguments at the missile call site.
 RE_FUNC(0x0047FFA3, s16, __cdecl, Sfx_CreateTrail,
         (u16 parentObj, f32 width, s16 count, HalVec3* offset, void* colours, s32 a, s32 b));
