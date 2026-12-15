@@ -666,9 +666,10 @@ void __cdecl FontFade_Update(FontFade* fade, f32 scale, f32 dt)
 }
 RE_HOOK(0x00434DB0, FontFade_Update);
 
-// 00434f0d: typewriter text with a glow trail. The object starts with a FontLayer-compatible header
-// (flags, scale, ...) and is registered in the pool itself as a layer; `text` is stored raw.
-FontGlow* __cdecl FontGlow_Create(u16 fontId, u8 a, u8 layer, s16 x, s16 y, u8 glowLen, char* text)
+// 00434f0d: typewriter text with a glow trail (`rate` chars per second, `scale` glyph scale as a float
+// passed by value). The object starts with a FontLayer-compatible header (flags, scale, ...) and is
+// registered in the pool itself as a layer that FontGlow_Update fills from the text layer.
+FontGlow* __cdecl FontGlow_Create(u16 fontId, u8 rate, u8 layer, s16 x, s16 y, u8 alpha, f32 scale)
 {
     FONT_ID_CHECK(fontId, 0x57e);
     Font* f = g_Fonts[fontId];
@@ -679,9 +680,9 @@ FontGlow* __cdecl FontGlow_Create(u16 fontId, u8 a, u8 layer, s16 x, s16 y, u8 g
     g->layer = layer;
     g->x = x;
     g->y = y;
-    g->unk_48 = glowLen;
-    g->text = text;
-    g->unk_46 = a;
+    g->alpha = alpha;
+    g->scale = scale;
+    g->rate = rate;
     g->pool = f->pool;
     g->glowLayer = FontGlow_CreateGlowLayer(f->glyphWidth, f->textureHeight);
     g->glowLayer->rgba[3] = 0;
@@ -710,7 +711,7 @@ void __cdecl FontGlow_Start(FontGlow* g, char* text, u8 glowLen)
     if (g->erasing != 0)
         return;
     g->timer = 0.0f;
-    g->unk_34 = 0;
+    g->trailTimer = 0.0f;
     g->glowLen = glowLen;
     g->unk_455 = 0;
     FRONTEND_ASSERT(g->glowLen <= 0x100, "gl->GlowLen <= FONTS_MAX_GLOW_LEN", "fonts.c", 0x5b4);
@@ -721,6 +722,133 @@ void __cdecl FontGlow_Start(FontGlow* g, char* text, u8 glowLen)
     g->started = 1;
 }
 RE_HOOK(0x0043510B, FontGlow_Start);
+
+// 004351ef: advance the typewriter by dt. Typing: shown = timer * rate glyphs of the text layer are
+// visible and the last glowLen of them are copied into the glow header layer (this object) with a
+// brighter copy of the last glyph position in the glow layer. Erasing: removes the text line by line
+// every 0.05 s. Returns an event: 1 typing started, 2 all text shown, 3 erase started, 4 erase step,
+// 5 erase finished, else 0.
+u8 __cdecl FontGlow_Update(FontGlow* g, f32 dt)
+{
+    u8 event = 0;
+    FontLayer* glow = g->glowLayer;
+    FontLayer* hdr = (FontLayer*)g;     // this object's own FontLayer-compatible header
+    FontLayer* text;
+    u16 count;
+
+    if (g->erasing != 0) {
+        if (g->timer == 0.0f)
+            event = 3;
+        g->timer = g->timer + dt;
+        if (!(g->timer > 0.05f))
+            return event;
+        g->timer = 0.0f;
+        text = Font_GetLayer(g->font, g->layer);
+        u16 firstY = (u16)text->offsets[1];
+        if (event != 3)
+            event = 4;
+        u16 skip = 0;
+        // drop the first line of the text
+        while ((s16)text->offsets[skip * 2 + 1] == (int)firstY) {
+            skip++;
+            if (text->numChars == skip) {
+                g->erasing = 0;
+                if (g->pool != nullptr) {
+                    LayerPool_SetVisible(g->pool, Font_GetLayer(g->font, g->layer), 0);
+                    LayerPool_SetVisible(g->pool, glow, 0);
+                    LayerPool_SetVisible(g->pool, hdr, 0);
+                }
+                return 5;
+            }
+        }
+        text->materials = text->materials + skip;
+        text->offsets = text->offsets + skip * 2;
+        text->numChars = (u16)(text->numChars - skip);
+        // glow the first line that remains
+        u16 n = 0;
+        firstY = (u16)text->offsets[1];
+        while ((s16)text->offsets[n * 2 + 1] == (int)firstY) {
+            if (text->numChars == n)
+                return event;
+            n++;
+        }
+        count = n;
+    } else {
+        if (g->started == 0)
+            return 0;
+        text = Font_GetLayer(g->font, g->layer);
+        if (g->timer == 0.0f)
+            event = 1;
+        g->timer = g->timer + dt;
+        f32 rate = (f32)(u32)g->rate;
+        g->shown = (u16)(int)(g->timer * rate);
+        if (g->shown == 0)
+            g->shown = 1;
+        if ((int)g->shown > (int)(s16)g->total)
+            g->shown = g->total;
+        text->numChars = g->shown;
+        count = (text->numChars > g->glowLen) ? (u16)g->glowLen : text->numChars;
+    }
+
+    Font* f = g_Fonts[g->font];
+    // glow offsets are expressed in the object's scaled space
+    f32 offX = ((g->scale - 1.0f) * (f32)(u32)f->glyphWidth) / (2.0f * g->scale);
+    f32 offY = ((g->scale - 1.0f) * (f32)(u32)f->textureHeight) / (2.0f * g->scale);
+    for (u16 i = 0; i < count; i++) {
+        if (g->erasing == 0) {
+            u32 idx = (u32)text->numChars - count + i;
+            g->glowOffsets[i][0] = (s16)(int)(((f32)(int)text->offsets[idx * 2] - offX) / g->scale + 0.5f);
+            g->glowOffsets[i][1] = (s16)(int)(((f32)(int)text->offsets[idx * 2 + 1] - offY) / g->scale + 0.5f);
+        } else {
+            g->glowOffsets[i][0] = (s16)(int)(((f32)(int)text->offsets[i * 2] - offX) / g->scale + 0.5f);
+            g->glowOffsets[i][1] = (s16)(int)(((f32)(int)text->offsets[i * 2 + 1] - offY) / g->scale + 0.5f);
+        }
+    }
+    hdr->offsets = &g->glowOffsets[0][0];
+    hdr->numChars = count;
+    hdr->materials = (g->erasing != 0) ? text->materials : text->materials + ((u32)text->numChars - count);
+    hdr->x = text->x;
+    hdr->y = text->y;
+    // the header layer is the text colour brightened by 1.2, the glow layer by 1.8 (clamped to 255)
+    for (u32 c = 0; c < 3; c++) {
+        f32 v = (f32)(u32)text->rgba[c] * 1.2f;
+        hdr->rgba[c] = (u8)(int)(v > 255.0f ? 255.0f : v);
+    }
+    hdr->rgba[3] = g->alpha;
+    hdr->scaleX = g->scale;
+    hdr->scaleY = g->scale;
+    glow->x = text->x + (f32)(int)text->offsets[(u32)text->numChars * 2 - 2];
+    glow->y = text->y + (f32)(int)text->offsets[(u32)text->numChars * 2 - 1];
+    for (u32 c = 0; c < 3; c++) {
+        f32 v = (f32)(u32)text->rgba[c] * 1.8f;
+        glow->rgba[c] = (u8)(int)(v > 255.0f ? 255.0f : v);
+    }
+    glow->rgba[3] = (g->erasing != 0) ? 0 : 0x80;
+    if (g->pool != nullptr) {
+        LayerPool_SetVisible(g->pool, glow, glow->rgba[3] != 0);
+        LayerPool_SetVisible(g->pool, hdr, hdr->numChars != 0);
+        LayerPool_SetVisible(g->pool, text, g->shown != 0);
+    }
+    if (g->erasing == 0 && (int)g->shown == (int)(s16)g->total) {
+        if (g->pool != nullptr)
+            LayerPool_SetVisible(g->pool, glow, 0);
+        if (g->unk_455 == 0) {
+            g->unk_455 = 1;
+            event = 2;
+        }
+        if (g->glowLen > 0) {
+            g->trailTimer = g->trailTimer + dt;
+            if (g->trailTimer > 0.033333335f) {
+                g->trailTimer = 0.0f;
+                g->glowLen = (u8)(g->glowLen - 1);
+            }
+        } else {
+            g->started = 0;
+        }
+    }
+    return event;
+}
+RE_HOOK(0x004351EF, FontGlow_Update);
 
 // 00434d59 / 00434d81: front / back layer of a FontFade. The originals return Font_GetLayer's
 // result in EAX, and callers (0x44a9ef, 0x44ac41) use it.

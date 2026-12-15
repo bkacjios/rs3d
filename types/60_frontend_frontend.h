@@ -95,17 +95,17 @@ typedef struct FontGlow {           /* 0x458 bytes: typewriter text with a glow 
     f32  scaleY;                    /* +0x28 */
     u8   unk_2c[4];
     f32  timer;                     /* +0x30 */
-    u32  unk_34;
-    char *text;                     /* +0x38 */
+    f32  trailTimer;                /* +0x34 counts down the glow trail once all text is shown */
+    f32  scale;                     /* +0x38 glyph scale (raw dword passed to FontGlow_Create) */
     u8   font;                      /* +0x3c */
     u8   layer;                     /* +0x3d */
     u16  shown;                     /* +0x3e chars revealed */
     s16  x;                         /* +0x40 */
     s16  y;                         /* +0x42 */
     u16  total;                     /* +0x44 */
-    u8   unk_46;
-    u8   glowLen;                   /* +0x47 */
-    u8   unk_48;
+    u8   rate;                      /* +0x46 chars revealed per second */
+    u8   glowLen;                   /* +0x47 trailing glow glyphs (shrinks to 0, then the glow stops) */
+    u8   alpha;                     /* +0x48 alpha of the object's own header layer */
     u8   unk_49;
     s16  glowOffsets[0x100][2];     /* +0x4a */
     u8   unk_44a[2];
