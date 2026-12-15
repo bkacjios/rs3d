@@ -160,7 +160,9 @@ void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView)
 }
 RE_HOOK(0x0045DE4D, Camera_SetMode);
 
-// 0x0045daf0: make cam the viewport's camera and build the view matrix (+0x2c) from it.
+// 0x0045daf0: make cam the viewport's camera and build the view matrix from it. view is the
+// viewport record + 8 (as Camera_Frame passes it), so the matrix written at
+// view + 0x2c is Viewport + 0x34, after fov (+0x28), near (+0x2c) and far (+0x30).
 void __cdecl Camera_ApplyView(void* viewport, Camera* cam)
 {
     if (cam == NULL)
@@ -484,7 +486,7 @@ void __cdecl Camera_ResetState(Camera* cam)
     cam->respawnTimer = 0.0f;
     cam->targetRef = 0xffff;
     cam->respawnRef = 0;
-    cam->unk_b4 = 0.0f;
+    cam->blockedTimer = 0.0f;
     cam->groundClearance = 0.3515625f;
 }
 RE_HOOK(0x00462633, Camera_ResetState);
@@ -975,10 +977,9 @@ RE_HOOK(0x0046314F, Camera_StartDeathView);
 
 // 0x0045eb30: keep the active camera out of the terrain. Rays go from the camera position to
 // three corners of the near plane (the fourth corner is never tested: the loop runs to 3); a hit
-// moves the camera back along the ray to d from the hit point. Then Camera_GroundClearance.
-// Skipped on level 10 and in the cockpit view; other cameras only get the ground clearance.
-// Quirk kept: d is 2 * viewport+0x2c, which is m[0] of the viewport's view matrix (written by
-// Camera_ApplyView), not a near-plane distance, so the probe size changes with the heading.
+// moves the camera back along the ray to d (twice the near distance) from the hit point. Then
+// Camera_GroundClearance. Skipped on level 10 and in the cockpit view; other cameras only get
+// the ground clearance.
 void __cdecl Camera_ClipToWorld(Camera* cam)
 {
     u8* v = (u8*)(0x00705000 + cam->viewport * 0x12C);
@@ -998,7 +999,7 @@ void __cdecl Camera_ClipToWorld(Camera* cam)
         f32 a = (fov + 2.0f) / 2.0f * 3.1415927f / 180.0f;
         f32 t = (f32)(crt_sin(a) / crt_cos(a));
         c.z = 120.0f / t;
-        f32 d = *(f32*)(v + 0x2c) * 2.0f;
+        f32 d = *(f32*)(v + 0x2c) * 2.0f;   // Viewport near distance (0.1171875)
         hal_VecNormalize(&c);
         c.x = c.x * d;
         c.y = c.y * d;
@@ -1173,4 +1174,436 @@ void __cdecl Camera_Respawn(s32 vp, s32 ref)
     }
 }
 RE_HOOK(0x004642DB, Camera_Respawn);
+
+#define g_CameraBlockList  RE_GLOBAL(0x007071BC, u16)   // object list the tracking ray is tested against
+
+// 0x004601d3: per-frame camera update. In loop mode 5 only the active camera; otherwise every
+// enabled camera of the 16 slots and the 4 tracking cameras: the hand-off delay counts down
+// (its overshoot starts the blend time), then the target check, the position (Camera_UpdateChase)
+// and the orientation (Camera_Update). Then look control and, with flag 0x40, the tracking
+// check of the active camera (also for an inactive viewport).
+static void Camera_UpdateOne(void* viewport, Camera* cam, f32 dt)
+{
+    if (cam->blendDelay > 0.0f) {
+        cam->blendDelay = cam->blendDelay - dt;
+        if (!(cam->blendDelay >= 0.0f)) {
+            cam->blendTime = -cam->blendDelay;
+            cam->blendDelay = 0.0f;
+        }
+    } else {
+        cam->blendTime = cam->blendTime + dt;
+    }
+    Camera_CheckTarget(cam);
+    Camera_UpdateChase(cam, dt);
+    Camera_Update(viewport, cam, dt);
+}
+
+void __cdecl Camera_UpdateAll(f32 dt)
+{
+    for (s32 i = 0; i < 1; i++) {
+        u8* viewport = (u8*)(0x00705000 + i * 0x12C);
+        if (viewport[0]) {
+            if (g_LoopModeCam == 5) {
+                Camera_CheckTarget(Viewport_ActiveCamera(i));
+                Camera_UpdateChase(Viewport_ActiveCamera(i), dt);
+                Camera_Update(viewport, Viewport_ActiveCamera(i), dt);
+            } else {
+                for (s32 k = 0; k < 16; k++) {
+                    Camera* cam = &g_Cameras[i][k];
+                    if (cam->flags & CAMF_ENABLED)
+                        Camera_UpdateOne(viewport, cam, dt);
+                }
+                for (s32 k = 0; k < 4; k++) {
+                    Camera* cam = &g_TrackCameras[i][k];
+                    if (cam->flags & CAMF_ENABLED)
+                        Camera_UpdateOne(viewport, cam, dt);
+                }
+            }
+        }
+        Camera_UpdateLook(Viewport_ActiveCamera(i), dt);
+        if (Viewport_ActiveCamera(i)->flags & 0x40)
+            Camera_UpdateTracking(Viewport_ActiveCamera(i), dt);
+    }
+}
+RE_HOOK(0x004601D3, Camera_UpdateAll);
+
+// 0x004606cb: first object of list (not the player's own object) whose model the ray
+// from + delta hits; 0xffff if none or in loop mode 5.
+u16 __cdecl Camera_FindVisibleObject(HalVec3* from, HalVec3* delta, s32 player, u16 list, WorldHit* out)
+{
+    if (g_LoopModeCam == 5)
+        return 0xffff;
+    u16 self = *(u16*)(0x00704D42 + player * 0x2A0);   // PlayerState.objId
+    ObjListIter it;
+    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
+        GameObj* obj = Obj_Get(id);
+        if (obj->inst != NULL && id != self && Model_RayTest(obj->inst, from, delta, out))
+            return id;
+    }
+    return 0xffff;
+}
+RE_HOOK(0x004606CB, Camera_FindVisibleObject);
+
+// 0x004604c6: cameras with flag 0x40 (death views) keep the craft in sight. When the ground
+// is between the target point and the camera for over 0.5 s, the camera jumps to the hit point.
+// When an object of g_CameraBlockList is in the way for over 0.5 s, the camera rises at 1 per
+// second (y points down). blockedTimer is the timer. Not on level 10 or in loop mode 5.
+void __cdecl Camera_UpdateTracking(Camera* cam, f32 dt)
+{
+    if (g_CurrentLevelId == 10 || g_LoopModeCam == 5 || cam->target == NULL)
+        return;
+    HalVec3 p, d;
+    HalVec3 off = cam->targetOffset;
+    hal_MtxTransformPoint(cam->target, &off, &p);
+    d.x = cam->pos.x - p.x;
+    d.y = cam->pos.y - p.y;
+    d.z = cam->pos.z - p.z;
+    WorldHit hit;
+    if (World_LineOfSight(&p, &d, (void*)0x007064A4, &hit)) {
+        cam->blockedTimer = cam->blockedTimer + dt;
+        if (cam->blockedTimer > 0.5f) {
+            cam->pos = hit.pos;
+            cam->view.t = cam->pos;
+            Camera_ClipToWorld(cam);
+            Camera_SaveListenerPos();
+            cam->blockedTimer = 0.0f;
+        }
+        return;
+    }
+    u16 id = Camera_FindVisibleObject(&p, &d, cam->viewport, g_CameraBlockList, &hit);
+    if (id == 0xffff) {
+        cam->blockedTimer = 0.0f;
+        return;
+    }
+    cam->blockedTimer = cam->blockedTimer + dt;
+    if (cam->blockedTimer > 0.5f) {
+        Obj_GetFrame(id);   // the original computes the distance to it and never uses it
+        cam->pos.y = cam->pos.y - 1.0f * dt;
+        cam->view.t.y = cam->pos.y;
+        Camera_ClipToWorld(cam);
+        Camera_SaveListenerPos();
+    }
+}
+RE_HOOK(0x004604C6, Camera_UpdateTracking);
+
+// 0x0046127b: per-frame camera settings from the craft's Control (not while paused or after
+// the mission). For each enabled chase camera that looks at orient: the rest distance (mode 2:
+// camHeight / 5, mode 3: camHeight, else camDist with maxSpeed = zoom * baseSpeed), and the
+// look-back blend: with the look-back option (g_PlayerCtrlFlags 0x2000000), action 0x10 held,
+// free look on (or dying), the craft in control and no snapping camera, blendTimer rises to
+// 1 s, else falls to 0. offset and targetOffset blend from offsetAlt and lerpFrom to
+// straight behind (x and y 0) by blendTimer. On the speeder (type 8) slots 0 and 1 use
+// camHeight / 2 while looking back (camHeight with actions 0xa or 0xb).
+void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom, f32 dt)
+{
+    if (g_PauseRequested || g_MissionOver || g_PauseActive)
+        return;
+    for (s32 i = 0; i < 16; i++) {
+        Camera* cam = &g_Cameras[player][i];
+        if (!(cam->flags & CAMF_ENABLED) || cam->type != CAMTYPE_CHASE || cam->target != orient)
+            continue;
+        if (cam->mode == 2) {
+            cam->restDist = camHeight / 5.0f;
+        } else if (cam->mode == 3) {
+            cam->restDist = camHeight;
+        } else {
+            cam->restDist = camDist;
+            cam->maxSpeed = zoom * cam->baseSpeed;
+        }
+        if ((g_PlayerCtrlFlags[player] & 0x2000000) && Ctrl_IsActionDown(player, 0x10) &&
+            ((g_PlayerCtrlFlags[player] & 1) || g_PlayerDying) &&
+            !(Player_Craft(player)->statusFlags & 2) && !(Viewport_ActiveCamera(player)->flags & CAMF_NO_SNAP)) {
+            cam->blendTimer = cam->blendTimer + dt;
+            if (cam->blendTimer > 1.0f)
+                cam->blendTimer = 1.0f;
+        } else {
+            cam->blendTimer = cam->blendTimer - dt;
+            if (!(cam->blendTimer >= 0.0f))
+                cam->blendTimer = 0.0f;
+        }
+        if (Player_Craft(cam->viewport)->craftType == 8 && cam->slot < 2 &&
+            Ctrl_IsActionDown(cam->viewport, 0x10) &&
+            ((g_PlayerCtrlFlags[cam->viewport] & 1) || g_PlayerDying)) {
+            cam->restDist = camHeight / 2.0f;
+            if (Ctrl_IsActionDown(cam->viewport, 0xa) || Ctrl_IsActionDown(cam->viewport, 0xb))
+                cam->restDist = camHeight;
+        }
+        HalVec3 back = {0.0f, 0.0f, cam->offsetAlt.z};
+        HalVec3 backTarget = {0.0f, 0.0f, cam->lerpFrom.z};
+        Camera_LerpPos(&cam->offset, &back, &cam->offsetAlt, cam->blendTimer / 1.0f);
+        Camera_LerpPos(&cam->targetOffset, &backTarget, &cam->lerpFrom, cam->blendTimer / 1.0f);
+    }
+}
+RE_HOOK(0x0046127B, Camera_UpdateCraft);
+
+s16 __cdecl App_GetScreenWidth(void);    // main.c
+s16 __cdecl App_GetScreenHeight(void);   // main.c
+#define g_ViewportRects RE_ARRAY(0x005F5640, s32)   // [vp][4]: width, height, centre x, centre y
+
+// 0x00461711: reset the viewports and their cameras. Viewport: inactive, camera slot 0, empty
+// lists, size from g_ViewportRects, fov 65, near 0.1171875, far 93.75, identity view. In this
+// build g_DrawPlayerList is set to 1 first, so viewport 0 (g_AltViewport) gets the screen size.
+void __cdecl Camera_Init(void)
+{
+    g_DrawPlayerList = 1;
+    for (s32 i = 0; i < 1; i++) {
+        Camera_ResetViewport(i);
+        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        v[0] = 0;
+        *(Camera**)(v + 4) = &g_Cameras[i][0];
+        u8* r = v + 8;
+        *(u32*)(r + 0x0) = 0;
+        *(u32*)(r + 0x4) = 0;
+        *(u32*)(r + 0xc) = 0;
+        *(u32*)(r + 0x8) = 0;
+        *(s32*)(r + 0x10) = g_ViewportRects[i * 4 + 0];
+        *(s32*)(r + 0x14) = g_ViewportRects[i * 4 + 1];
+        *(s32*)(r + 0x18) = g_ViewportRects[i * 4 + 2];
+        *(s32*)(r + 0x1c) = g_ViewportRects[i * 4 + 3];
+        *(f32*)(r + 0x20) = 65.0f;
+        *(f32*)(r + 0x24) = 0.1171875f;
+        *(f32*)(r + 0x28) = 93.75f;
+        hal_MtxIdentity((HalMatrix*)(r + 0x2c));
+    }
+    g_AltViewport = (u8*)0x00705000;
+    if (g_DrawPlayerList == 1) {
+        g_AltViewport[0] = 1;
+        u8* r = g_AltViewport + 8;
+        *(s32*)(r + 0x10) = (u16)App_GetScreenWidth();
+        *(s32*)(r + 0x14) = (u16)App_GetScreenHeight();
+        *(s32*)(r + 0x18) = *(s32*)(r + 0x10) / 2;
+        *(s32*)(r + 0x1c) = *(s32*)(r + 0x14) / 2;
+    } else {
+        for (s32 i = 0; i < 1; i++)
+            *(u8*)(0x00705000 + i * 0x12C) = 1;
+    }
+}
+RE_HOOK(0x00461711, Camera_Init);
+
+// 0x00462ec7: the view while the player's craft explodes: tracking camera 1 orbits the craft
+// (Camera_UpdateOrbit) at 2.5..4.5, from the current view, at a random yaw and pitch.
+void __cdecl Camera_StartExplodeView(CraftVars* craft)
+{
+    s32 vp = craft->player;
+    HalMatrix* orient = &Player_Craft(vp)->orient;
+    Camera* cam = &g_TrackCameras[vp][1];
+    Camera_ResetState(cam);
+    cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | 0x40;
+    cam->restDist = 1.0f;
+    cam->groundClearance = 1.5f;
+    cam->type = CAMTYPE_EULER;
+    cam->mode = 0;
+    cam->maxSpeed = 0.0f;
+    cam->speed = 0.0f;
+    cam->restDist = (f32)((cam_fabs(Camera_RandSpread(6.4f)) + 10.0) * 0.25);
+    cam->orbitDistRate = 0.0f;
+    cam->rollRate = 0.075f;
+    cam->lookYaw = (f32)cam_fabs(Camera_RandSpread(0.17777778f));
+    cam->orbitYawRate = 0.0f;
+    cam->lookPitch = (f32)cam_fabs(Camera_RandSpread(1.0666667f));
+    cam->offset = (HalVec3){0.0f, 0.0f, 0.0f};
+    cam->offsetAlt = cam->offset;
+    cam->view = Viewport_ActiveCamera(vp)->view;
+    cam->pos = cam->view.t;
+    Camera_ClipToWorld(cam);
+    cam->follow = orient;
+    cam->target = orient;
+    cam->targetOffset = (HalVec3){0.0f, 0.0f, 0.0f};
+    cam->lerpFrom = (HalVec3){0.0f, 0.0f, 0.0f};
+    Camera_UpdateOrbit(cam, 1.0f / 30.0f);
+    Camera_Switch(vp, 1, 0);
+}
+RE_HOOK(0x00462EC7, Camera_StartExplodeView);
+
+// 0x004638eb: tow cable view (tracking camera 3, set up by Camera_TrackObject): its follow
+// matrix g_CamCutsceneMtx takes the craft matrix, moved to 1 above and 0.75 ahead of the craft,
+// then 2 further out horizontally from the tracked object and 0.25 higher. Not while the tow
+// cutscene camera (g_CameraTracking) runs. dt is unused.
+void __cdecl Camera_UpdateTowView(s32 vp, f32 dt)
+{
+    (void)dt;
+    if (g_CameraTracking)
+        return;
+    Camera* cam = &g_TrackCameras[vp][3];
+    if (!(cam->flags & CAMF_ENABLED))
+        return;
+    *cam->follow = Player_Craft(vp)->orient;
+    HalVec3 p = {0.0f, -1.0f, 0.75f};
+    hal_MtxTransformPoint(cam->follow, &p, &p);
+    HalVec3 t = cam->target->t;
+    p.x = p.x - t.x;
+    p.y = p.y - t.y;
+    p.z = p.z - t.z;
+    HalVec3 out = {p.x, 0.0f, p.z};
+    Vec_SafeNormalize(&out);
+    Vec_Scale(&out, 2.0f, &out);
+    out.x = p.x + out.x;
+    out.y = p.y + out.y;
+    out.z = p.z + out.z;
+    p.x = t.x + out.x;
+    p.y = t.y + out.y;
+    p.z = t.z + out.z;
+    p.y = p.y - 0.25f;
+    g_CamCutsceneMtx.t = p;
+}
+RE_HOOK(0x004638EB, Camera_UpdateTowView);
+
+// 0x00463aa8: tow cable view: tracking camera 3 chases g_CamCutsceneMtx (Camera_UpdateTowView)
+// and looks at the object target (7.5 above its origin; y points down), from the current view.
+void __cdecl Camera_TrackObject(s32 vp, u16 target)
+{
+    if (target == 0xffff)
+        Assert_Fail("target_id != NODE_NIL", k_cameraFile, 0xf11);
+    Camera* cam = &g_TrackCameras[vp][3];
+    Camera_ResetState(cam);
+    GameObj* obj = Obj_Get(target);
+    if (obj == NULL)
+        Assert_Fail("obj != NULL", k_cameraFile, 0xf19);
+    u8* inst = obj->inst;
+    if (inst == NULL)
+        return;
+    cam->targetRef = Obj_MakeRef(0xffff, target);
+    cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP;
+    cam->target = (HalMatrix*)(inst + 0x28);
+    cam->follow = &g_CamCutsceneMtx;
+    cam->offset = (HalVec3){0.0f, 0.0f, 0.0f};
+    cam->offsetAlt = cam->offset;
+    cam->targetOffset = (HalVec3){0.0f, -7.5f, 0.0f};
+    cam->lerpFrom = cam->targetOffset;
+    cam->eulerSrc = NULL;
+    cam->blendTimer = 0.0f;
+    cam->minDt = 0.0f;
+    cam->respawnTimer = 0.0f;
+    g_CameraTracking = 0;
+    g_TowCamObj = target;
+    Camera_UpdateTowView(vp, 0.0f);
+    cam->type = CAMTYPE_CHASE;
+    cam->mode = 1;
+    cam->restDist = 0.5f;
+    cam->orbitDistRate = 0.0f;
+    cam->speed = 0.0f;
+    cam->maxSpeed = 3.5f;
+    cam->baseSpeed = 3.5f;
+    cam->groundClearance = 0.3515625f;
+    cam->view = Viewport_ActiveCamera(vp)->view;
+    Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
+    if (Viewport_ActiveCamera(vp)->type == CAMTYPE_BLEND)
+        Camera_Switch(vp, 3, 1);
+    else
+        Camera_HandOff(vp, Viewport_ActiveCamera(vp), cam, NULL, 1.0f, 0.0f);
+}
+RE_HOOK(0x00463AA8, Camera_TrackObject);
+
+void __cdecl Secondary_FreeAll(void);   // xwing.c
+
+// 0x00463fe8 (vp, cam): the tow cable cutscene camera. cam takes a copy of the active camera
+// (which hands its target ref over) and becomes a fixed camera beside the cable's anchor object
+// g_TowCamObj: 37.5 to one side, 100 up, 150 ahead, or 50 to one side and 112.5 ahead looking
+// 12.5 up and 50 ahead (random). It respawns (Camera_Respawn) after 7 s. Not while a snapping
+// camera other than slot 3 is active (then g_CameraTracking is cleared).
+void __cdecl Camera_UpdateCutscene(s32 vp, Camera* cam)
+{
+    Camera* active = Viewport_ActiveCamera(vp);
+    if ((active->flags & CAMF_NO_SNAP) && active->slot != 3) {
+        g_CameraTracking = 0;
+        return;
+    }
+    if (vp < 0)
+        Assert_Fail("v >= 0", k_cameraFile, 0xf75);
+    if (vp >= 1)
+        Assert_Fail("v < MAX_VIEWPORTS", k_cameraFile, 0xf76);
+    *cam = *Viewport_ActiveCamera(vp);
+    Viewport_ActiveCamera(vp)->targetRef = 0xffff;
+    cam->slot = 2;
+    cam->type = CAMTYPE_EULER;
+    cam->mode = 0;
+    cam->respawnTimer = 7.0f;
+    cam->speed = 0.0f;
+    cam->maxSpeed = 0.0f;
+    HalVec3 local;
+    f32 side;
+    if (cam_fabs(Camera_RandSpread(64.0f)) > 0.5) {
+        side = 37.5f;
+        if (cam_fabs(Camera_RandSpread(64.0f)) > 0.5)
+            side = side * -1.0f;
+        local = (HalVec3){side, -100.0f, 150.0f};
+        cam->targetOffset = (HalVec3){0.0f, 0.0f, 0.0f};
+    } else {
+        side = 50.0f;
+        if (cam_fabs(Camera_RandSpread(64.0f)) > 0.5)
+            side = side * -1.0f;
+        local = (HalVec3){side, 0.0f, 112.5f};
+        cam->targetOffset = (HalVec3){0.0f, -12.5f, 50.0f};
+    }
+    if (g_TowCamObj == 0xffff)
+        return;
+    u8* inst = Obj_Get(g_TowCamObj)->inst;
+    if (inst == NULL)
+        return;
+    cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_RESPAWN;
+    cam->target = (HalMatrix*)(inst + 0x28);
+    hal_MtxTransformPoint(cam->target, &local, &cam->pos);
+    cam->lerpFrom = cam->targetOffset;
+    cam->follow = NULL;
+    cam->eulerSrc = NULL;
+    cam->view.t = cam->pos;
+    Camera_ClipToWorld(cam);
+}
+RE_HOOK(0x00463FE8, Camera_UpdateCutscene);
+
+// 0x00463d33 (vp, name): start a level cutscene camera (tracking camera 2) at the level actor
+// name: its position and X/Y/Z rotation (+0x10, +0x1c..+0x24), its duration (+0x60) as the
+// respawn timer, and the actor named at +0x64 (unless "-") as the object it looks at. While
+// the tow cutscene runs (g_CameraTracking) the camera is set up by Camera_UpdateCutscene. Only
+// in loop modes 0 and 7. The name is kept in respawnRef for Camera_Respawn.
+void __cdecl Camera_StartCutscene(s32 vp, const char* name)
+{
+    Secondary_FreeAll();
+    if (g_LoopModeCam != 0 && g_LoopModeCam != 7)
+        return;
+    Camera* cam = &g_TrackCameras[vp][2];
+    if (Viewport_ActiveCamera(vp)->flags & CAMF_RESPAWN)
+        g_CameraTracking = 0;
+    Camera_ResetState(cam);
+    cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_RESPAWN;
+    if (!g_CameraTracking) {
+        u8* cp = cam_ActorFind(name);
+        if (cp == NULL)
+            Assert_Fail("cp != NULL", k_cameraFile, 0xfee);
+        cam->pos = *(HalVec3*)(cp + 0x10);
+        Mtx_FromEuler(&cam->view, 0.0f, 0.0f, 0.0f);
+        hal_MtxRotateX(&cam->view, *(f32*)(cp + 0x1c));
+        hal_MtxRotateY(&cam->view, *(f32*)(cp + 0x20));
+        hal_MtxRotateZ(&cam->view, *(f32*)(cp + 0x24));
+        cam->view.t = cam->pos;
+        HalVec3 unused;
+        Mtx_ToEuler(&cam->view, &unused, cam->euler);
+        Camera_ClipToWorld(cam);
+        cam->respawnTimer = *(f32*)(cp + 0x60);
+        const char* lookName = (const char*)(cp + *(s32*)(cp + 0x64));
+        if (*lookName != '-') {
+            u8* look = cam_ActorFind(lookName);
+            if (look != NULL) {
+                u16 id = *(u16*)(look + 6);
+                if (id != 0xffff) {
+                    u8* inst = Obj_Get(id)->inst;
+                    if (inst != NULL) {
+                        cam->target = (HalMatrix*)(inst + 0x28);
+                        cam->offset = (HalVec3){0.0f, 0.0f, 0.0f};
+                        cam->targetOffset = (HalVec3){0.0f, 0.0f, 0.0f};
+                        cam->lerpFrom = (HalVec3){0.0f, 0.0f, 0.0f};
+                        cam->type = CAMTYPE_EULER;
+                        cam->mode = 0;
+                        cam->targetRef = Obj_MakeRef(0xffff, id);
+                    }
+                }
+            }
+        }
+    } else {
+        Camera_UpdateCutscene(vp, cam);
+    }
+    Camera_Switch(vp, 2, 0);
+    cam->respawnRef = (s32)(intptr_t)name;
+}
+RE_HOOK(0x00463D33, Camera_StartCutscene);
 

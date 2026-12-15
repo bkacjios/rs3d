@@ -568,15 +568,15 @@
 0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target ref list at +0xf4
 0045f109	Camera_Update	void __cdecl Camera_Update(void *vp, void *cam, f32 dt)	orientation by camera type; mode 1 rolls towards the target by Camera+0xac per frame (src/main/camera.cpp)
 0045fd56	Camera_UpdateFreeLook	void __cdecl Camera_UpdateFreeLook(void *cam, f32 dt)	mode 0 free look: turn, roll (action 0x10), move forward
-004601d3	Camera_UpdateAll	void __cdecl Camera_UpdateAll(f32 dt)	[I]
-004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	[I]
-004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(void *cam)	[I]
+004601d3	Camera_UpdateAll	void __cdecl Camera_UpdateAll(f32 dt)	hand-off delay, target check, chase, orientation of every enabled camera; look; tracking
+004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	flag 0x40: ground or g_ObjLists[0xe] object blocks the craft for 0.5 s: jump to the hit / rise
+004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(HalVec3 *from, HalVec3 *delta, s32 player, u16 list, WorldHit *out)	first object of list hit by the ray (Model_RayTest), not the player
 0046078c	Camera_UpdateLook	void __cdecl Camera_UpdateLook(void *cam, f32 dt)	was Camera_UpdateCockpit: lookYaw/lookPitch from the look keys/axes, limits, spring back
 00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	tracked object gone: type 0, mode 0
-0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix *orient, f32 zoom, f32 dt)	chase camera, called from every craft Control (6 args, verified at 0x40c2da)
+0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix *orient, f32 zoom, f32 dt)	chase rest distance, speed, look-back blend; called from every craft Control
 004615d7	Camera_LerpPos	void __cdecl Camera_LerpPos(HalVec3 *out, HalVec3 *to, HalVec3 *from, f32 t)	out = from + t * (to - from)
 00461624	Camera_InitSlots	void __cdecl Camera_InitSlots(void)	clears 2 records of 0x58 at 00705140
-00461711	Camera_Init	void __cdecl Camera_Init(void)	
+00461711	Camera_Init	void __cdecl Camera_Init(void)	viewports: fov 65, near 0.1171875, far 93.75; g_DrawPlayerList = 1
 004618b5	Camera_Control	void __cdecl Camera_Control(f32 dt)	view keys: rear view (action 2), next view (1), direct views
 0046227f	Camera_Switch	void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView)	switch to tracking camera g_TrackCameras[vp][slot] (3 args)
 00462421	Camera_SetupAtstPlayer	s32 __cdecl Camera_SetupAtstPlayer(s32 vp)	was Camera_LoadCockpitModel: AT-ST cheat (progress bit 0x8000) walker + cockpit; nonzero = skip the craft
@@ -585,13 +585,13 @@
 00462882	Camera_RestoreMode	void __cdecl Camera_RestoreMode(s32 vp)	was Camera_Attach: slot 13, then back to CraftVars.cameraMode
 0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(CameraDef *table, s32 vp, ObjBody *body, f32 scale, s32 num)	16 cameras from a per-craft CameraDef table; body unused, num only asserted
 00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craftType, ObjBody *body)	Camera_SetupForCraft(table[type], vp, body, 3/64, cv->cameraMode)
-00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(s32 vp)	[I]
+00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(CraftVars *craft)	orbit view of the exploding craft (tracking camera 1)
 0046314f	Camera_StartDeathView	void __cdecl Camera_StartDeathView(CraftVars *craft)	craft going down: one of 4 views in tracking camera 1
-004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(s32 vp, f32 dt)	speeder tow cable view [I]
+004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(s32 vp, f32 dt)	moves g_CamCutsceneMtx beside the craft, away from the tracked object
 00463a47	Camera_StartTowCutscene	void __cdecl Camera_StartTowCutscene(s32 vp)	"@cable_cam" cutscene request (loop event 0x40)
-00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	asserts obj/target_id [I]
-00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(char *name)	[I]
-00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(void *cam, f32 dt)	[I]
+00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	tow cable view: tracking camera 3 looks at target
+00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(s32 vp, char *name)	level cutscene camera at actor name (tracking camera 2)
+00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(s32 vp, void *cam)	tow cutscene: copy of the active camera, fixed beside g_TowCamObj, 7 s
 004642db	Camera_Respawn	void __cdecl Camera_Respawn(s32 vp, char *actorName)	end of the dying camera: actor type 1 start, 2 position, 0x26 cutscene; else loop event 0x80
 0046444d	Camera_OnRespawn	void __cdecl Camera_OnRespawn(s32 vp)	
 004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	clears the per-frame draw lists of the viewports

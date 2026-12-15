@@ -57,3 +57,6 @@
 0064ade0	g_ListenerPrevPos	HalVec3	Camera_UpdateListener previous position
 005e8d98	g_CockpitLookLimits	CockpitLookLimits[9]	yaw max, pitch min, pitch max by craft type
 007064c0	g_TrackCameras	u8[0xf80]	per viewport (stride 0x3e0): 0 hand-off blend, 1 death view, 2..3 tracking
+0064ae78	g_CamCutsceneMtx	HalMatrix	tow view follow matrix (Camera_UpdateTowView)
+005f7838	g_TowCamObj	u16	tow cable anchor object for the cutscene camera (0xffff none)
+005f5640	g_ViewportRects	s32[4]	viewport width, height, centre x, centre y

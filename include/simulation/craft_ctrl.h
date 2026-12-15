@@ -22,8 +22,8 @@ u8 __cdecl Craft_IsBoosting(u8 player);   // xwing.c
 void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting);
 RE_FUNC(0x0046888A, u8, __cdecl, Ctrl_IsAxisActive, (s32 device, s32 axis));
 RE_FUNC(0x0046841C, f32, __cdecl, Ctrl_GetActionHeldTime, (s32 unused, s32 action));
-RE_FUNC(0x0046127B, void, __cdecl, Camera_UpdateCraft,
-        (s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom, f32 dt));
+void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom,
+                                f32 dt);   // camera_util.c
 // MusyX one-shot 2D effect (audio), __fastcall: fxId in CX, vol in DL, pan on the stack.
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 

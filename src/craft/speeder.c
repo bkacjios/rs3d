@@ -406,10 +406,10 @@ RE_HOOK(0x0041A4B0, Speeder_Init);
 // 0x0041ba07: speeder weapons and the tow cable
 
 RE_FUNC(0x0048CE80, u16, __cdecl, TowCable_FindNearestLeg, (f32 maxDist, f32* outDist, HalVec3* outAnchor, u32* outCorner));
-RE_FUNC(0x00463AA8, void, __cdecl, Camera_TrackObject, (s32 vp, u16 target));
-RE_FUNC(0x004638EB, void, __cdecl, Camera_UpdateTowView, (s32 vp, f32 dt));
+void __cdecl Camera_TrackObject(s32 vp, u16 target);       // camera_util.c
+void __cdecl Camera_UpdateTowView(s32 vp, f32 dt);         // camera_util.c
 void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView);   // camera_util.c
-void __cdecl Camera_StartTowCutscene(s32 vp);   // camera.c
+void __cdecl Camera_StartTowCutscene(s32 vp);   // camera_util.c
 
 // Message 9 record sent to the walker: kind at +0x18 (0xc hooked, 0xd released, 0xe tripped).
 typedef struct TowMsg TowMsg;

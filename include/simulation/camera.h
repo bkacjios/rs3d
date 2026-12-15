@@ -80,7 +80,7 @@ struct Camera {
     f32 rollRate;         // +0xac mode 1: fraction of the roll error removed per frame
                           //       (0.05 / 0.065 / 0.075 by craft type)
     f32 unk_b0;           // +0xb0 10.0 after Camera_ResetState
-    f32 unk_b4;           // +0xb4
+    f32 blockedTimer;     // +0xb4 Camera_UpdateTracking: time the view of the craft is blocked
     f32 groundClearance;  // +0xb8 Camera_GroundClearance keeps the eye this far above the ground
     Camera* blendA;       // +0xbc blend: from camera
     Camera* blendB;       // +0xc0 blend: to camera
@@ -95,7 +95,7 @@ struct Camera {
     f32 lookPitchMin;     // +0xe4 (-45; cockpit: g_CockpitLookLimits)
     f32 lookPitchMax;     // +0xe8 (45; cockpit: g_CockpitLookLimits)
     f32 respawnTimer;     // +0xec flag 0x20: Camera_Respawn when it runs out (then 1000)
-    s32 respawnRef;       // +0xf0 passed to Camera_Respawn
+    s32 respawnRef;       // +0xf0 passed to Camera_Respawn: the cutscene actor's name (char*)
     u16 targetRef;        // +0xf4 Obj_MakeRef list of the tracked object (0xffff none);
                           //       Camera_ReleaseTarget frees it
     u16 pad_f6;
@@ -136,6 +136,16 @@ void __cdecl Camera_ClipToWorld(Camera* cam);
 void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt);
 void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt);
 void __cdecl Camera_Respawn(s32 vp, s32 ref);
+void __cdecl Camera_UpdateAll(f32 dt);
+void __cdecl Camera_Init(void);
+void __cdecl Camera_UpdateTowView(s32 vp, f32 dt);
+void __cdecl Camera_TrackObject(s32 vp, u16 target);
+void __cdecl Camera_UpdateCutscene(s32 vp, Camera* cam);
+void __cdecl Camera_StartCutscene(s32 vp, const char* name);
+void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom, f32 dt);
+void __cdecl Camera_UpdateTracking(Camera* cam, f32 dt);
+struct WorldHit;
+u16 __cdecl Camera_FindVisibleObject(HalVec3* from, HalVec3* delta, s32 player, u16 list, struct WorldHit* out);
 void __cdecl Camera_ReleaseTarget(Camera* cam);
 void __cdecl Camera_CheckTarget(Camera* cam);
 void __cdecl Camera_LerpPos(HalVec3* out, HalVec3* to, HalVec3* from, f32 t);
@@ -154,3 +164,4 @@ void __cdecl Camera_Control(f32 dt);
 void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView);
 struct CraftVars;
 void __cdecl Camera_StartDeathView(struct CraftVars* craft);
+void __cdecl Camera_StartExplodeView(struct CraftVars* craft);

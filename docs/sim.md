@@ -427,8 +427,9 @@ Source: src/craft/cockpit.c (0x40d660..0x40e38b), types in `include/simulation/c
 
 Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
 
-The decompiled helpers around the update (look-at, ground clearance, target ref, set-up,
-respawn, tow cutscene request, draw-list reset) are in src/main/camera_util.c. They are kept
+The rest of the camera code (look-at, ground clearance, target ref, set-up, hand-off, mode
+switch, look input, view keys, orbit, free look, clip to world, tracking, death/explode views,
+tow view, level cutscenes, respawn, init) is in src/main/camera_util.c. They are kept
 apart from camera.c because rogue_camfix.dll links camera.c alone. In that DLL,
 tools/camfix/orig_math.c forwards the helpers camera.c calls to the EXE.
 `Camera_Setup(vp, type, body)` calls `Camera_SetupForCraft(table, vp, body, 3/64,
@@ -469,10 +470,17 @@ CraftVars.cameraMode)` (5 arguments; the Ghidra decompile shows 3).
   Type 4 blends Euler angles (or looks at the shared target); when done the viewport switches to
   `blendB`. Afterwards flag 2, or player option 0x40 outside the cockpit, forces roll 0. Flag 0x20
   counts `respawnTimer` (+0xec) down and calls `Camera_Respawn` (then 1000 s).
+- Viewport record (0x705000 + vp * 0x12c): +0 active, +4 camera, +8 view block passed to
+  `Camera_ApplyView`: +0x18.. size and centre, +0x28 fov 65, +0x2c near 0.1171875, +0x30 far 93.75,
+  +0x34 view matrix (`Camera_Init` 0x461711). `Camera_ClipToWorld` backs the camera off a hit by
+  twice the near distance.
+- Tracking cameras `g_TrackCameras[vp][4]` (0x7064c0): 0 hand-off blend, 1 death/explode view,
+  2 level cutscene (`Camera_StartCutscene`, actor name kept in respawnRef), 3 tow cable view
+  (`Camera_TrackObject` + `Camera_UpdateTowView`).
 - Per-frame constants without dt in the camera path: only the mode-1 roll fraction (step 3,
   both `rollRate` and the blend-timer fraction). Everything else is time-based: the chase speed
   controller (but see minDt below), `Camera_UpdateCraft` (look-back timer +-dt, offsets lerped by
-  the timer), `Camera_Shake`, `Camera_UpdateCockpit`, `Camera_UpdateFreeLook`,
+  the timer), `Camera_UpdateOrbit`, `Camera_UpdateLook`, `Camera_UpdateFreeLook`,
   `Camera_UpdateTracking`, the blend camera (`blendTime += dt`).
   Fix (src/main/camera.c, `Camera_PerFrameFraction`, marked `FIX (not original)`): the fraction
   is applied as `1 - (1 - k)^(dt * 30)`, so the roll converges at the same rate in seconds at any
