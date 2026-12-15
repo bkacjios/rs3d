@@ -84,6 +84,11 @@ RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (ModelInst* inst, void* o
 RE_FUNC(0x00470E81, void, __cdecl, Model_TintInst, (ModelInst* inst, u8* rgba));
 RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));
 
+RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, void* at, f32 a, f32 b, f32 c));   // simulation
+
+RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (void* inst, const char* name, void** outInfo));
+
 // Object frame followed by a scale vector (0x30 bytes): the frame block handed to the shockwave sprite.
 typedef struct SfxFrame {
     ObjFrame f;
@@ -153,3 +158,6 @@ s32 __cdecl Sfx_EmberHandler(GameObj* obj, s16 msg, void* data);
 s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data);
 s32 __cdecl Sfx_SpriteHandler(GameObj* obj, s16 msg, void* data);
 s32 __cdecl Sfx_WakeHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data);
