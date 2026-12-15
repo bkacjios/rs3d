@@ -364,7 +364,7 @@
 00456c96	Slider_Alloc	void *__cdecl Slider_Alloc(Backdrop *a, s16 x, s16 y)	0x78 bytes: track layer, knob layer, shadow
 00456dde	Slider_Update	void __cdecl Slider_Update(LayerPool *pool, f32 v, f32 y, u8 max)	knob alpha = v*255, track scale = max/127, y of both
 00456ee0	Slider_SetStyle	void __cdecl Slider_SetStyle(s8 style)	
-00457046	Tally_Run	void __cdecl Tally_Run(u8 mode, u32 stats, u8 a, u8 b)	end-of-mission tally screen (back%d, mode < NUM_TALLY_MODES)
+00457046	Tally_Run	void __cdecl Tally_Run(u8 player, u32 *stats, u8 level, u8 result)	end-of-mission tally screen (back%d, result < NUM_TALLY_MODES)
 004576e9	Tally_UpdateFlash	void __cdecl Tally_UpdateFlash(u32 *t, f32 a, f32 b)	
 004579a4	Tally_StartMusic	void __cdecl Tally_StartMusic(void)	groups 0xc,0x1d, song 0x1c
 00457a21	Medal_LoadModel	void __cdecl Medal_LoadModel(void)	loads frontend/medal/medal, instantiates "medal", caches the three layer_N HalObjects, then RebelLogo_Load(0,1)
@@ -376,7 +376,7 @@
 004583e4	Tally_ShowResult	void __cdecl Tally_ShowResult(u8 result)	ty_complete / ty_failed / ty_over text
 004586be	Tally_BuildText	u8 __cdecl Tally_BuildText(u32 *s, u8 a, u8 b)	statistics text
 00459403	Tally_SetFontAlpha	void __cdecl Tally_SetFontAlpha(f32 a)	
-00459483	Credits_Run	void __cdecl Credits_Run(u8 a)	ending credits (credits backdrop + scroll)
+00459483	Credits_Run	void __cdecl Credits_Run(u8 player)	ending credits (credits backdrop + scroll)
 004598d2	Credits_InitState	void __cdecl Credits_InitState(void)	
 0045998c	Credits_InitView	void __cdecl Credits_InitView(void)	
 00459a29	Credits_Alloc	u32 *__cdecl Credits_Alloc(void)	0x64 bytes

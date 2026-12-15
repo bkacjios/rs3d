@@ -1155,6 +1155,180 @@ void __cdecl Credits_Run(u8 player)
 }
 RE_HOOK(0x00459483, Credits_Run);
 
+RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
+RE_FUNC(0x004500A3, void, __cdecl, Title_InitGoldMedals, (void));
+RE_FUNC(0x004583E4, void, __cdecl, Tally_ShowResult, (u8 result));
+RE_FUNC(0x004586BE, u8, __cdecl, Tally_BuildText, (u32* stats, u8 level, u8 result));
+RE_FUNC(0x004576E9, void, __cdecl, Tally_UpdateFlash, (u32* view, f32 t, f32 timer));
+RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
+void __cdecl Scroller_RequestStop(Scroller* s);
+void __cdecl Medal_LoadRequirements(void);
+void __cdecl Medal_LoadModel(void);
+void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c);
+
+// 00457046: end-of-mission tally (frontend state 3). `result` (0..3) picks the music and text. Phases in
+// [state]: 0 text fades in once the intro spin is done, 1 wait for a key (or the second song, once started),
+// 2 fade text out, 3 wait >= 1.5 s (result 0 only) or a key, then stop the crawl/music, 4 unused, 5 grow the
+// shadow and finish. The intro spin ramps 0..1 (the original's spin direction local is always 1.0).
+// The text-fade layer is the byte at +0x2f of the layer at 0x64aa14.
+void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 result)
+{
+    u8 done = 0;
+    s32 songs[4] = {0x35, 0x36, 0x36, 0x37};
+    f32 spinT = 0.0f;
+    Title_InitGoldMedals();
+    Tally_StartMusic();
+    Medal_LoadModel();
+    char name[16];
+    sprintf(name, "back%d", crt_rand() % 7 + 1);
+    Backdrop* bg = Backdrop_Load(name, 2, 0x40, 0x20, NULL, RE_GLOBAL(0x00704FF0, u32));
+    RE_GLOBAL(0x0064A474, Backdrop*) = bg;
+    LayerPool_Add(g_FrontendPool2, Backdrop_GetLayer(bg), 0xa);
+    LayerPool_SetVisible(g_FrontendPool2, Backdrop_GetLayer(bg), 1);
+    Backdrop_SetPosition(bg, (s16)0xfec0, (s16)0xff10);
+    Tally_ShowResult(result);
+    Medal_LoadRequirements();
+    u8 spin = Tally_BuildText(stats, level, result);
+    Medal_SetSpin(RE_GLOBAL(0x00649404, u32), spin);
+    f32 spinDir = 1.0f;
+    Medal_SetShadow(spin == 0);
+    Tally_SetFontAlpha(0.0f);
+    if ((u8)result >= 4)
+        gsys_AssertFail("mode < NUM_TALLY_MODES", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\title.c", 0x1526);
+    RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0x1d, (u16)songs[(u8)result], Audio_GetSongData(songs[(u8)result]), NULL);
+    f32 fadeOut = 0.0f;
+    g_FrontendTimer = 0.0f;
+    u8 flagA = 0;
+    f32 grow = 0.0f;
+    f32 reqDelay = 1.0f;
+    f32 fadeIn = 0.0f;
+    f32 holdT = 0.0f;
+    u8 song2 = 0;
+    u32 phase = 0;
+    for (;;) {
+        f32 dt = Frontend_GetFrameDelta();
+        gsys_PollInput();
+        Input_PollMenu();
+        g_FrontendTimer = dt * 30.0f + g_FrontendTimer;
+        crt_rand();
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        g_IntroNodes = 0;
+        switch (phase) {
+        case 0:
+            if (spinT == 1.0f) {
+                fadeIn = fadeIn + dt;
+                if (!(fadeIn <= 1.0f))
+                    fadeIn = 1.0f;
+                RE_GLOBAL(0x0064AA14, FontLayer*)->rgba[3] = (u8)(s32)(fadeIn * 255.0f);
+                if (fadeIn == 1.0f)
+                    phase = 1;
+            }
+            break;
+        case 1:
+            if ((Input_GetMenuKeys(player) & 0xd000) != 0 || song2 != 0)
+                phase = 2;
+            break;
+        case 2:
+            fadeOut = fadeOut + dt;
+            if (!(fadeOut <= 1.0f))
+                fadeOut = 1.0f;
+            Tally_SetFontAlpha(fadeOut);
+            RE_GLOBAL(0x0064AA14, FontLayer*)->rgba[3] = (u8)(s32)((1.0f - fadeOut) * 255.0f);
+            if (fadeOut == 1.0f) {
+                LayerPool_SetVisible(g_FrontendPool, RE_GLOBAL(0x0064AA14, FontLayer*), 0);
+                phase = 3;
+            }
+            break;
+        case 3:
+            holdT = holdT + dt;
+            if (flagA == 0 && !(holdT <= 1.5f) && result == 0)
+                flagA = 1;
+            if ((Input_GetMenuKeys(player) & 0xd000) != 0) {
+                if (RE_GLOBAL(0x0064A960, u32) != 0)
+                    Scroller_RequestStop((Scroller*)RE_GLOBAL(0x0064A960, u32));
+                sndFXStart(0x44, 0x6e, 0x40);
+                sndSeqVolume(0, 0x6d6, RE_GLOBAL(0x0064A47C, u32), 1);
+                hal_IsRenderReady();
+                phase = 5;
+            }
+            Tally_SetFontAlpha(fadeOut);
+            break;
+        case 5: {
+            grow = dt / 2.0f + grow;
+            if (!(grow <= 1.0f)) {
+                grow = 1.0f;
+                done = 1;
+            }
+            FontLayer* l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->scaleX = Math_SmoothStep(grow) * 5.0f;
+            l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->scaleY = Math_SmoothStep(grow) * 5.0f;
+            l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->x = -128.0f * l->scaleX;
+            l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->y = -128.0f * l->scaleY;
+            LayerPool_SetVisible(g_FrontendPool, RE_GLOBAL(0x006493F4, FontLayer*), 1);
+            break;
+        }
+        default:
+            break;
+        }
+        if (!sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
+            reqDelay = reqDelay - dt;
+            if (reqDelay < 0.0f) {
+                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0xc, 0x1c, Audio_GetSongData(0x1c), NULL);
+                song2 = 1;
+            }
+        }
+        if (RE_GLOBAL(0x0064A960, u32) != 0) {
+            if (SpeechQueue_Update(RE_GLOBAL(0x0064A960, SpeechQueue*), dt) == 1) {
+                sndSeqVolume(0x78, 500, RE_GLOBAL(0x0064A47C, u32), 0);
+                RE_GLOBAL(0x0064A960, u32) = 0;
+            }
+        }
+        if (spinDir > 0.0f) {
+            spinT = dt / 2.0f + spinT;
+            if (!(spinT <= 1.0f))
+                spinT = 1.0f;
+        } else {
+            spinT = spinT - dt;
+            if (spinT < 0.0f)
+                spinT = 0.0f;
+        }
+        if (spin != 0) {
+            f32 t = Math_SmoothStep(spinT);
+            Medal_Update((u32*)0x0064A5A8, t, g_FrontendTimer, 0.0f);
+            Medal_UpdateFade(t, 0);
+        } else {
+            f32 t = Math_SmoothStep(spinT);
+            Tally_UpdateFlash((u32*)0x0064A5A8, t, g_FrontendTimer);
+            Medal_UpdateFade(t, 1);
+        }
+        u32 nodes = g_IntroNodes;
+        g_IntroNodes = 0;
+        RE_GLOBAL(0x0064A5B4, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool2);
+        g_IntroDrawList = NULL;
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_FinishView();
+        g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool);
+        RE_GLOBAL(0x0064A5B4, u32) = 0;
+        g_IntroNodes = nodes;
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+        if (done == 1)
+            break;
+        Debug_ScreenshotKey();
+    }
+    hal_BackendEndScene();
+    Title_Shutdown(1);
+    sndSilence();
+    while (!sndIsIdle())
+        ;
+}
+RE_HOOK(0x00457046, Tally_Run);
+
 // 00452db8: refresh the text of the option rows (state 5) of menu `m` for player `player`. Rows with
 // `global == 1` test word 1 of the flag words, but only through the low byte of the masked value
 // (the original keeps it in a byte), and bit 4 is forced on while the byte at 0x649c64 is set.
