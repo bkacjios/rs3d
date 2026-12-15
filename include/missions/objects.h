@@ -246,7 +246,7 @@ static_assert(sizeof(ShotInit) == 0x20, "ShotInit");
 // Body turning of the walker/droid types (Atst/TankDroid UpdateMove). The body has a yaw (yawOfs) and pitch (pitchOfs)
 // in degrees relative to its frame. With a formation (AiGroup accepts) it turns toward the leader (relative to the
 // frame, lowered by the float at dropOfs); otherwise the angles ease back to straight ahead. A turn is at most
-// dt * 30 * rate degrees; above 5 degrees the walking loop starts, under 0.001 it stops (and nothing else happens).
+// dt * 30 * rate degrees; (null sfx callbacks and dropOfs ~0 = unused) above 5 degrees the walking loop starts, under 0.001 it stops (and nothing else happens).
 // The formation branch clamps pitch to [pitchLo, pitchHi] and, if yawLimit, yaw to +-yawLimit.
 typedef void(__cdecl* ObjVarsFn)(void*);
 typedef f32(__cdecl* ObjAngleFn)(HalVec3*, HalVec3*);
@@ -270,7 +270,8 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
         hal_MtxInverse(&inv, &m);
         HalVec3 local;
         hal_MtxTransformPoint(&inv, reinterpret_cast<HalVec3*>(leader), &local);
-        local.y = local.y - VarAt<f32>(vars, dropOfs);
+        if (dropOfs != ~0u)
+            local.y = local.y - VarAt<f32>(vars, dropOfs);
         hal_VecNormalizeTo(&dir, &local);
         hal_MtxSetRotX(&m, pitch);
         hal_MtxRotateY(&m, yaw);
@@ -283,10 +284,11 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
     }
     f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
     if (!(angle > 0.001f)) {
-        stopSfx(vars);
+        if (stopSfx)
+            stopSfx(vars);
         return;
     }
-    if (!(angle <= 5.0f))
+    if (startSfx && !(angle <= 5.0f))
         startSfx(vars);
     f32 maxTurn = dt * 30.0f * VarAt<f32>(vars, rateOfs);
     if (maxTurn < angle)

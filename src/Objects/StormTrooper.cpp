@@ -61,3 +61,67 @@ RE_HOOK(0x004ABE94, Trooper_UpdateFollowLeader);
 // 0x004AAA7E: sends message 0xc (reset) to every object in list 30 (the troopers)
 void __cdecl Trooper_RespawnAll() { msg_SendToList(g_ObjLists[30], 0xc, nullptr); }
 RE_HOOK(0x004AAA7E, Trooper_RespawnAll);
+
+static const char kTrooperFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\StormTrooper.c";
+
+// 0x004ABD12: AI gun callback. The shot leaves from the object frame lowered by 2.4 * scale (+0x44), after turning toward
+// the leader (45 degrees per second).
+s32 __cdecl Trooper_GunCallback(GameObj* obj)
+{
+    static const f32 kSpread[3] = {0.5f, 0.5f, 0.5f};
+    void* vars = obj->mem;
+    u8 frameBuf[0x30];   // the original copies 12 dwords of the object body
+    memcpy(frameBuf, vars, sizeof frameBuf);
+    ObjFrame* gun = reinterpret_cast<ObjFrame*>(frameBuf);
+    gun->pos.y = gun->pos.y - 2.4f * VarAt<f32>(vars, 0x44);
+    Ai_TurnToLeader(VarAt<void*>(vars, 0x38), gun, 10.0f, 45.0f);
+    f32 delay;
+    if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), gun, 0, &delay) == 1) {
+        Ai_FireWeapon(VarAt<void*>(vars, 0x38), 6, gun, kSpread, 1, 10.0f, delay);
+        Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 12.0f, 0.8f, 0x1d, 0x6e, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004ABD12, Trooper_GunCallback);
+
+// 0x004ABB89: AI reset. Move speed (+0x58) comes from the actor; the single gun is only set up while +0x60 is 0.
+void __cdecl Trooper_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    VarAt<u16>(vars, 0x64) = 0;
+    VarAt<u32>(vars, 0x58) = *(u32*)(VarAt<u8*>(vars, 0x34) + 0x90);
+    if (VarAt<f32>(vars, 0x58) <= 0.0f)
+        Assert_Fail("trooper->MoveSpeed > 0.0f", kTrooperFile, 0x9a);
+    VarAt<f32>(vars, 0x5c) = 10.0f;
+    Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(VarAt<u8*>(vars, 0x34) + 0x6c), VarAt<void*>(vars, 0x34));
+    Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(VarAt<u8*>(vars, 0x34) + 0xa0));
+    if (VarAt<s16>(vars, 0x60) == 0) {
+        u8* a = VarAt<u8*>(vars, 0x34);
+        Ai_InitWander(VarAt<void*>(vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xac), *(f32*)(a + g_Difficulty * 4 + 0xb0),
+                      *(f32*)(a + g_Difficulty * 4 + 0xb4), *(f32*)(a + g_Difficulty * 4 + 0xb8));
+        Ai_SetupGun(VarAt<void*>(vars, 0x38), 0x3f800000, 0, 0x3f800000, 0, reinterpret_cast<void*>(Trooper_GunCallback), 0,
+                    10.0f, 15.0f, 0);
+    }
+}
+RE_HOOK(0x004ABB89, Trooper_OnAiReset);
+
+// 0x004ABF58: turning like the walkers, without sounds, drop or clamps (yaw +0x48, pitch +0x4c, rate +0x5c)
+void __cdecl Trooper_UpdateMove(void* vars, f32 dt)
+{
+    Obj_SteerBody(vars, dt, 0x48, 0x4c, 0x5c, ~0u, -1e30f, 1e30f, false, 0.0f, nullptr, nullptr, Trooper_SignedAngleXZ,
+                  Trooper_SignedAnglePitch);
+}
+RE_HOOK(0x004ABF58, Trooper_UpdateMove);
+
+// 0x004AC3EB: swaps in the running ("gt_strun") or stand-and-shoot ("gt_stsht", arg 0) model
+void __cdecl Trooper_SwapModel(void* vars, s32 arg2)
+{
+    Model_FreeInst(VarAt<ModelInst*>(vars, 0x30));
+    const char* name = arg2 == 0 ? "gt_stsht" : "gt_strun";
+    VarAt<ModelInst*>(vars, 0x30) = Model_CreateInst(name);
+    if (VarAt<ModelInst*>(vars, 0x30) == nullptr)
+        Assert_Fail("trooper->inst", kTrooperFile, 0x1ab);
+    Obj_Get(VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198))->inst = VarAt<ModelInst*>(vars, 0x30);
+    Frame_ToMatrix(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x30) + 0x28), static_cast<ObjFrame*>(vars), VarAt<f32>(vars, 0x44));
+}
+RE_HOOK(0x004AC3EB, Trooper_SwapModel);
