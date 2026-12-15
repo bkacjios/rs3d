@@ -246,7 +246,7 @@ RE_HOOK(0x0046888A, Ctrl_IsAxisActive);
 #define g_CtrlDefaultSets   RE_ARRAY(0x005F7FF0, const u16*)   // 4 default binding sets
 #define g_JoystickCountCtl  RE_GLOBAL(0x007ACFA9, u8)
 #define g_CtrlLatches       RE_ARRAY(0x00706C68, u16)    // joystick, mouse, keyboard latch words
-RE_FUNC(0x00466570, void, __cdecl, Ctrl_ResetDevice, (s32 device));
+void __cdecl Ctrl_ResetDevice(s32 device);
 
 // 00466a73: the per-player timers restart (PlayerState +0x298 = 0, +0x29c = 30). During demo
 // playback or recording GameInfo+5 is saved and cleared first.
@@ -330,3 +330,62 @@ void __cdecl Ctrl_FlagForceFeedbackSticks()
     }
 }
 RE_HOOK(0x00468E90, Ctrl_FlagForceFeedbackSticks);
+
+// ---------------------------------------------------------------------------------------
+// Device reset
+// ---------------------------------------------------------------------------------------
+#define g_CtrlRumbleRaw   RE_ARRAY(0x007068C0, f32)         // [device][6]: rumble timers (0,1) + 4 outputs
+#define g_CtrlAxesRaw     RE_ARRAY(0x00706920, f32)         // [device][5] analogue outputs
+#define g_MouseCtrlCur    RE_ARRAY(0x007068A0, s32)         // live mouse deltas (dx,dy,dz)
+#define g_MouseCtrlButtons RE_GLOBAL(0x007068AC, u8)
+#define g_KeyCtrlLatchKeys RE_ARRAY(0x00706961, u8)         // per scan code
+
+// 00466570: device 0 joystick, 1 mouse, 2 keyboard. Clears its live input, latch, axis outputs
+// and held-time table.
+void __cdecl Ctrl_ResetDevice(s32 device)
+{
+    if (device == 0) {
+        GsysJoystickState* js = &g_JoystickStates[g_SelectedJoystick];
+        js->x = 0;
+        js->y = 0;
+        js->z = 0;
+        js->rx = 0;
+        js->ry = 0;
+        js->rz = 0;
+        js->buttons = 0;
+        // Prev state is indexed by the device number (0 here)
+        g_CtrlPrevJoystick[device].buttons = *(u16*)((u8*)&g_CtrlLatchJoy + device * 2);
+        g_CtrlPrevJoystick[device].x = 0;
+        g_CtrlPrevJoystick[device].y = 0;
+        g_CtrlPrevJoystick[device].z = 0;
+        g_CtrlPrevJoystick[device].rx = 0;
+        g_CtrlPrevJoystick[device].ry = 0;
+        g_CtrlPrevJoystick[device].rz = 0;
+    } else if (device == 1) {
+        g_MouseState.dx = 0;
+        g_MouseState.dy = 0;
+        g_MouseState.dz = 0;
+        g_MouseState.buttons = 0;
+        g_MouseCtrlButtons = *((u8*)&g_CtrlLatchJoy + device * 2);
+        g_MouseCtrlCur[0] = 0;
+        g_MouseCtrlCur[1] = 0;
+        g_MouseCtrlCur[2] = 0;
+    } else if (device == 2) {
+        for (int i = 0; i < 0x22; i++) {
+            g_KeyboardState.keys[g_CtrlBindings[2][i]] = 0;
+            g_KeyCtrlLatchKeys[g_CtrlBindings[2][i]] = 0;
+        }
+    }
+    f32* rumble = &g_CtrlRumbleRaw[device * 6];
+    rumble[2] = 0.0f;
+    rumble[3] = 0.0f;
+    rumble[4] = 0.0f;
+    rumble[5] = 0.0f;
+    for (int i = 0; i < 5; i++)
+        g_CtrlAxesRaw[device * 5 + i] = 0.0f;
+    for (int i = 0; i < 0x22; i++)
+        g_CtrlHeldTime[device][i] = 0.0f;
+    rumble[0] = 0.0f;
+    rumble[1] = 0.0f;
+}
+RE_HOOK(0x00466570, Ctrl_ResetDevice);
