@@ -89,7 +89,7 @@ scale +0x38 (f32), font +0x3c, layer +0x3d, shown +0x3e, x +0x40, y +0x42, total
 (chars per second), glowLen +0x47, alpha +0x48, glowOffsets +0x4a, glowLayer +0x44c, pool +0x450,
 erasing +0x454, all-shown +0x455, started +0x456.
 
-## Screen state machine, ported (main_frontend.cpp)
+## Screen state machine, ported (main_frontend.c)
 
 `Frontend_Run`, `Frontend_SelectLevel` (0043c97e, bridge) and `Frontend_SelectCraft` (0043cab5,
 hangar) are ported. Per state mode data (width, height, hal words, sound settings) comes from the
@@ -99,5 +99,5 @@ then tears everything down again. `Shell_CopyDisplayConfig` takes its 0x4c byte 
 The screens themselves (Title, Tally, Scroller, Credits, Intro, Ending, Hangar, Bridge, debug menu)
 still run the original code.
 
-Pilot slots (load_save.cpp): `Save_NewGame`, `Save_LoadSlot`, `Save_StoreCurrent`, `Save_GetSlot`,
+Pilot slots (load_save.c): `Save_NewGame`, `Save_LoadSlot`, `Save_StoreCurrent`, `Save_GetSlot`,
 `Save_PutSlot` are ported.

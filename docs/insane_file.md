@@ -19,7 +19,7 @@ register list in `insane_core.md`.
 
 Every module also publishes `LECMODULE=insane_<name>` = `{Register, Unregister, Startup, Shutdown}`.
 Funcmap corrections: 0051927d..0051c12c are clami interpreter code (lexer/compiler, now `Clami_*`,
-source in `src/Libs/insane/source/clami/Exec.cpp`), 0051c400..0051d12d are palette quantizer helpers
+source in `src/Libs/insane/source/clami/Exec.c`), 0051c400..0051d12d are palette quantizer helpers
 used by Fett `O_graph.c` (`Pal_*`), 0051d3da..0051d5ad belong to stdfile (not streamer),
 0051e5e1/0051e665 to zfilio (not Bundle), and 00520df7/00520e7d/00520f09/005210a1 (plus probably
 00521148..005211d0) to directory (not zlib; zlib 1.0.9 starts at 005211e4 `gzopen`).

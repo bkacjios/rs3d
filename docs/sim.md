@@ -125,7 +125,7 @@ Flight tuning (CraftVars fields set by Init; X Y A V S F I T N = craft types 0..
 | deadzoneX | 0.1 | 0.1 | 0.1 | 0.25 | 0.2 | 0.1 | 0.1 | 0.1 | 0.1 |
 | deadzoneY | 0.1 | 0.15 | 0.1 | 0.25 | 0.15 | 0.1 | 0.1 | 0.1 | 0.1 |
 
-Death path (decompiled, cockpit.cpp): `Craft_Die` (shields gone in the air: DYING, spin +-60
+Death path (decompiled, cockpit.c): `Craft_Die` (shields gone in the air: DYING, spin +-60
 deg/s growing to 180, smoke, death camera, explodes after 6 s) -> `Craft_UpdateDying` (nose drops,
 speed x1.01 per frame, any contact explodes) -> `Craft_Explode` (CRASHED|HIDDEN, explosion
 camera, splash on water or fire + 2..4 explosions, 10..14 debris) -> `Craft_UpdateCrashed`
@@ -133,7 +133,7 @@ camera, splash on water or fire + 2..4 explosions, 10..14 debris) -> `Craft_Upda
 - **Update**: calls `Craft_UpdateEngine` (engine sound pitch, secondary targeting), `Secondary_Fire`
   and `Craft_UpdateTrails`.
 
-### Flight model (src/craft/cockpit.cpp, decompiled)
+### Flight model (src/craft/cockpit.c, decompiled)
 
 Conventions: the world y axis points down (altitude = -pos.y). Angles are degrees in the order
 (yaw, pitch, roll), the order of `Mtx_FromEuler` (its first angle is the heading). The player
@@ -212,7 +212,7 @@ Constant table at 0x5bf458 (f = float, d = double):
 | 5bf510 f | 2.5 | altitude limit depth |
 | 5bf5c4 f | 120 | collide yaw speed |
 
-### Secondary weapons (src/craft/xwing.cpp, decompiled)
+### Secondary weapons (src/craft/xwing.c, decompiled)
 
 There are 2 slots of 0x278 bytes at 0x707ae0 (`g_Secondary`, `SecondarySlot`), one per launcher
 (slot 1 is the Y-wing's second launcher). The type and ammo come from `g_Lives[2]` / `g_Lives[3]`
@@ -237,7 +237,7 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
 - In the cockpit view, rockets aim 0.02 x up lower (craft type 5: 0.01 x up and 0.05 x right).
 - `Weapon_Fire` damage scale: the per-type tables give 1.0 (1.7 upgraded); homing type 8 1.5/2.2.
 
-### Reset, start position and hits (src/craft/cockpit.cpp)
+### Reset, start position and hits (src/craft/cockpit.c)
 
 - `Craft_Reset` (0x413601): velocity 0, fire mode 0 and cameraMode 2 unless respawning
   (invulnerable: 2 s more), attached list renewed, `damageScale` 1 (2 with cheat bit 0x400),
@@ -253,14 +253,14 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
   smoke), damage, rumble 35 + 65 x min(damage/20, 1), pitch/roll kick (hitPitchKick +0x148,
   hitRollKick +0x138) away from the hit, cockpit shake, message 9 kind 0xb to list 15.
 
-### Snowspeeder tow cable (src/craft/speeder.cpp)
+### Snowspeeder tow cable (src/craft/speeder.c)
 
 `Speeder_Update` (0x41ba07): ACT_SECONDARY near a walker leg (within 2.5, height within 1.5)
 hooks the cable (`cablesLeft`, unlimited by default) and halves the speeds. The walker gets
 message 9 kind 0xc (hooked), 0xd (released: second press, or the cable slips: CheckWrap fails or
 the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene).
 
-Cable state (`include/simulation/towcable.h`, src/craft/towcable.cpp): one `TowCable` at 0x708100
+Cable state (`include/simulation/towcable.h`, src/craft/towcable.c): one `TowCable` at 0x708100
 (state 0 idle, 1 attach, 2 paying out, 3 wrapped, 4 released; `serial` counts attaches and is
 passed to the walker, which hands it back to `TowCable_CheckTarget` to release a wrapped cable)
 and a ring of 60 `TowSegment`s (0xe0 bytes, "cable" model instance each) at `*0x7080f8`.
@@ -287,7 +287,7 @@ Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
 - Frame order: `GameLoop_Run` dt = real frame time (1/30 if the timer gives <= 0, clamped to 0.1)
   -> craft Control -> `Camera_UpdateCraft` (0x46127b: sets restDist from the craft's camDist,
   maxSpeed = baseSpeed * zoom in mode 1, the look-back blend of `offset`) -> `Camera_Frame` ->
-  `Camera_UpdateAll` -> `Camera_UpdateChase` (0x45e03b, decompiled in src/main/camera.cpp) per camera.
+  `Camera_UpdateAll` -> `Camera_UpdateChase` (0x45e03b, decompiled in src/main/camera.c) per camera.
 - Types (`Camera.type`): 0 position + Euler, 1 attach to the follow matrix, 2 Euler + offset,
   3 chase, 4 blend between two cameras. After the type: mode 4 shakes; flag 8 keeps the camera
   within 2.5 of the pivot point (and undoes the frame's move when the view faces against the
@@ -298,7 +298,7 @@ Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
   a step below 0.01 is dropped; `speed` moves by `step` towards `desired` and is clamped to
   `<= desired` (drops are immediate).
 
-- Orientation (`Camera_Update` 0x45f109, `(viewport, cam, dt)`, decompiled in src/main/camera.cpp),
+- Orientation (`Camera_Update` 0x45f109, `(viewport, cam, dt)`, decompiled in src/main/camera.c),
   after `Camera_UpdateChase`. `Camera.target` (+0x74, "target_matrix") and `targetOffset` give
   the look-at point. Type 1: look at it with the target's roll, or (flag 0x800, cockpit look)
   target rotation * rot(lookYaw +0xd0, lookPitch +0xe0). Types 2/3, mode != 1: `Camera_LookAt`
@@ -318,7 +318,7 @@ Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
   controller (but see minDt below), `Camera_UpdateCraft` (look-back timer +-dt, offsets lerped by
   the timer), `Camera_Shake`, `Camera_UpdateCockpit`, `Camera_UpdateFreeLook`,
   `Camera_UpdateTracking`, the blend camera (`blendTime += dt`).
-  Fix (src/main/camera.cpp, `Camera_PerFrameFraction`, marked `FIX (not original)`): the fraction
+  Fix (src/main/camera.c, `Camera_PerFrameFraction`, marked `FIX (not original)`): the fraction
   is applied as `1 - (1 - k)^(dt * 30)`, so the roll converges at the same rate in seconds at any
   frame rate; returns k unchanged when dt * 30 rounds to 1 (steady 30 Hz, and `Camera_SetMode`'s
   dt = 1/30). The original rolls in faster above 30 Hz (it does not lag).
@@ -348,14 +348,14 @@ camera speed: the camera "gradually falls behind the ship", and gets worse as th
 (each shorter frame lowers `minDt` further). No integer truncation or float precision issue is
 involved; it is pure frame-time dependence.
 
-Fix (src/main/camera.cpp, `Camera_ChaseStep`, marked `FIX (not original)`): `minDt = dt` every
+Fix (src/main/camera.c, `Camera_ChaseStep`, marked `FIX (not original)`): `minDt = dt` every
 frame (no ratchet, no sub-step) and the dead band is a rate (`0.3 * dt`, = 0.01 at 30 Hz). At a
 steady 30 Hz the result is identical to the original. Build with `-DRE_ORIGINAL_CAMERA` for the
 original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
 
 ## AI (src/ai)
 
-- Target selection (`Ai_SelectTarget` 0x401a6a, src/ai/ai.cpp; `AiTarget` at AiRec+0x114):
+- Target selection (`Ai_SelectTarget` 0x401a6a, src/ai/ai.c; `AiTarget` at AiRec+0x114):
   runs once a second while `target.enabled`. A named actor (`actorName`) wins. Else the nearest
   object (Ai_InRangeXZEx distance, inside `cosLimit`/`range`) of class `mode1`, then `mode2`
   (6 = clear the target). Classes: 0 player list (1); 1/2/3 one list per side (AI mode 1:
@@ -388,7 +388,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
 
 ## World (src/world)
 
-- `World_GetHeight(x, z, cache, out)` (0x4c8ba0, decompiled in src/world/world.cpp; `cache` is
+- `World_GetHeight(x, z, cache, out)` (0x4c8ba0, decompiled in src/world/world.c; `cache` is
   unused) returns the ground height. The map (`g_TileMap` 0x703fa0, `g_MapWidth` x `g_MapHeight`
   at 0x703fd8/da) holds a tile index (& 0x1fff) per cell into 0x1e-byte tile records
   (0x703fa4). A cell is 2 units: 4x4 quads of 0.5, with 5x5 signed height samples at record +5.

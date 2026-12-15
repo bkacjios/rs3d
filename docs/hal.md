@@ -275,13 +275,13 @@ For Vulkan:
 
 ## 10. Source map and behaviour notes (decompiled so far)
 
-Files: `src/hal/hal_misc.cpp` (math, culling, splines), `hal_hook.cpp` (timer hooks), `hal_material.cpp`
-(material slots), `hal_tex.cpp` (texture/material backend dispatch), `hal.cpp` (DL block alloc, uncache
-queue, setters, stopwatches), `hal_frame.cpp` (timing, per-frame reset, render-mode/viewport/clear/border
-emitters), `hal_scene.cpp` (hal_DrawObject / hal_DrawNodeList / hal_CompileObject),
-`src/dx_glue/d3d.cpp` (D3D state ops, flip).
+Files: `src/hal/hal_misc.c` (math, culling, splines), `hal_hook.c` (timer hooks), `hal_material.c`
+(material slots), `hal_tex.c` (texture/material backend dispatch), `hal.c` (DL block alloc, uncache
+queue, setters, stopwatches), `hal_frame.c` (timing, per-frame reset, render-mode/viewport/clear/border
+emitters), `hal_scene.c` (hal_DrawObject / hal_DrawNodeList / hal_CompileObject),
+`src/dx_glue/d3d.c` (D3D state ops, flip).
 
-- **Timer thread** (`hal_hook.cpp`): `hal_HookInit` starts a 10 ms periodic multimedia timer. Each tick
+- **Timer thread** (`hal_hook.c`): `hal_HookInit` starts a 10 ms periodic multimedia timer. Each tick
   takes `g_halHookSemaphore`, calls every non-NULL `g_halHooks[0..7]`, releases it. Shutdown sets
   `g_halHookQuitEvent`; the next tick closes the semaphore, kills the timer, `timeEndPeriod(10)`, and
   sets `g_halHookDoneEvent`, which `hal_HookShutdown` waits for. A Vulkan backend does not need any of it
@@ -319,7 +319,7 @@ emitters), `hal_scene.cpp` (hal_DrawObject / hal_DrawNodeList / hal_CompileObjec
 - **Stopwatches**: RDTSC based; seconds = cycles / (MHz * 1e6). The flip and total stopwatches are -1/-1
   until started; `hal_GetFrameTiming` returns the time since its previous call in `sinceLastCall`.
 
-### 10.1 Mesh, sprite, view and frame-link compilation (src/hal/hal_mesh.cpp, hal_sprite.cpp, hal_view.cpp, hal_link.cpp)
+### 10.1 Mesh, sprite, view and frame-link compilation (src/hal/hal_mesh.c, hal_sprite.c, hal_view.c, hal_link.c)
 
 - **Polygon records** (`hal_EmitPolygon`, 0056a430): dword0 flags (0x80 cull bit, 0x40 lit, 0x30 shading
   mode, 8 quad, 4 textured, 2 translucent, 0x100 skip, 0x10 or (flags&0x60)==0x60 decal); dword1 holds six

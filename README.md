@@ -1,6 +1,6 @@
 # Rogue Squadron 3D decompilation
 
-Readable C++ source for *Star Wars: Rogue Squadron 3D* (PC, v1.0 CD, 1999), built
+Readable C source for *Star Wars: Rogue Squadron 3D* (PC, v1.0 CD, 1999), built
 incrementally: decompiled functions live in `rogue_re.dll`, which is loaded into the
 **original** game EXE and redirects the original functions to the new code
 (the re3 / OpenRCT2 approach). Code not yet decompiled keeps running from the EXE.
@@ -18,10 +18,10 @@ be needed for `#ifdef` version branches.
 GOG (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3): `Rogue Squadron.EXE` is this same
 1.2 build with two byte patches; the data files match 1.2. Steam: the same as GOG (`.rdata`,
 `.data`, `.rsrc`, `.reloc` identical) but wrapped by SteamStub: `.text` is encrypted on disk and
-decrypted by the `.bind` stub after the DLLs load, so `src/re/dllmain.cpp` then installs the
+decrypted by the `.bind` stub after the DLLs load, so `src/re/dllmain.c` then installs the
 hooks from a thread once 0x401000 holds the expected code. In code they are `#ifdef RE_GOG`
 branches, switched by the CMake option `-DRE_GOG=ON` (default OFF = CD 1.2). Until those
-functions are decompiled, `src/re/variants.cpp` applies the same bytes at load:
+functions are decompiled, `src/re/variants.c` applies the same bytes at load:
 - 0x4EC47E in `CD_VerifyDisc`: `mov al,[0x60DB0C]` (a0) becomes `mov [0x60DB0C],al` (a2), so
   eax stays 0 and the CD check is skipped (no-CD).
 - 0x57C489 in `d3d_LockFrameBuffer`: `movsx eax,word [0x73A50C]` becomes `mov eax,0; nop; nop`,
@@ -154,12 +154,12 @@ Rules for replacements:
    callers/callees in `callgraph.tsv` and size in `functions.tsv`.
 2. Put it in `src/<module path>.cpp`, module path from
    `analysis/notes/funcmap.tsv` (mark the file assignment provisional if guessed).
-   CMake globs every `src/**/*.cpp|*.c` into the DLL, so every file there must compile.
-   Work in progress that does not compile yet: name it `*.wip.cpp`, or exclude locally
+   CMake globs every `src/**/*.c|*.c` into the DLL, so every file there must compile.
+   Work in progress that does not compile yet: name it `*.wip.c`, or exclude locally
    with `cmake -B build -DRE_EXCLUDE_REGEX='\.wip\.c(pp)?$|/src/Libs/'`.
    A file may define real (DLL-side) globals only for state that no original code
    touches; anything the EXE still reads or writes must be `RE_GLOBAL` by address.
-3. Write it as readable C++: names from the annotations, types from `types/`, callees via
+3. Write it as readable C (gnu23): names from the annotations, types from `types/`, callees via
    `RE_FUNC` until they are decompiled, globals via `RE_GLOBAL`/`RE_ARRAY`.
 4. Register it: `RE_HOOK(0xADDRESS, Name);`
 5. Build, run hooked, check `.re.log` shows the hook, compare the game against
@@ -167,7 +167,7 @@ Rules for replacements:
 
 ## Progress
 
-Game functions decompiled to C++ (with an `RE_HOOK`), per area of the game.
+Game functions decompiled to C (with an `RE_HOOK`), per area of the game.
 The total is the game's own code; the vendor CRT, zlib and libjpeg are not counted.
 Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once per clone with
 `git config core.hooksPath tools/githooks`).

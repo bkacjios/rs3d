@@ -2,7 +2,7 @@
 
 Sources: `Libs/insane/source/clami/Code.c` (code blocks, threads, compiler driver, 0050db50..00511800),
 `clami/Symbol.c` (symbol tables, 00511800..00512f00) and the interpreter (00512f00..0051c12c, the
-funcmap files it under FILE/?stdfile.c by mistake; we call it `clami/Exec.cpp`). Types:
+funcmap files it under FILE/?stdfile.c by mistake; we call it `clami/Exec.c`). Types:
 `include/insane/script.h` (mirror of `types/73_insane_script.h`). Names are in
 `annotations/insane/parts/script.functions.tsv`.
 
@@ -86,6 +86,6 @@ type, count, byteSize) followed by the data and the guard value 0x61626364; API 
 
 ## Status
 
-- Annotated: 83/83 functions. Source: `clami/Symbol.cpp` (Symtab_*), `clami/Exec.cpp` (interpreter, compile driver).
-- Not yet written: `clami/Code.cpp` (`Script_*`, 0050db50..00511800). Behaviour above comes from the types and the
+- Annotated: 83/83 functions. Source: `clami/Symbol.c` (Symtab_*), `clami/Exec.c` (interpreter, compile driver).
+- Not yet written: `clami/Code.c` (`Script_*`, 0050db50..00511800). Behaviour above comes from the types and the
   Ghidra output; check offsets in `ClamiCode`/`ClamiThread` against the disassembly before hooking.

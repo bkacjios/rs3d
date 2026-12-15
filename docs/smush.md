@@ -4,7 +4,7 @@ Status: reconstructed from `rogue_game.exe` (INSANE `ANIMATE\{Frame,Pcplay,Pager
 `FLOBJECT\D_bloc16.c`, crazyBastard `videoRogue\Pcvidi.c`) and checked against every `.SNM` file
 in the bundles with a reference decoder (all frames decode, stream lengths match, images are
 correct). Types: `decomp/types/74_insane_video.h`. Source: `decomp/src/Libs/insane/source/ANIMATE/`,
-`.../FLOBJECT/D_bloc16.cpp`, `decomp/src/Libs/crazyBastard/source/videoRogue/Pcvidi.cpp`.
+`.../FLOBJECT/D_bloc16.c`, `decomp/src/Libs/crazyBastard/source/videoRogue/Pcvidi.c`.
 
 ## 1. What the game uses it for
 
