@@ -1,0 +1,348 @@
+#addr	name	type	comment
+006b89c4	g_bundleHost	LecShareHost *	
+006b8dc8	g_bundleHostParam	void *	
+006b89c8	g_bundleFilio	FilioVtbl *	chained lower FILIO ("FILIO.chainto")
+006b89c0	g_bundleMemory	MemoryVtbl *	
+006b89cc	g_bundleDebugOut	VirthercVtbl *	
+006b8dcc	g_bundleDebugFlags	u32	
+006b8db8	g_bundleList	LecList	loaded BundleInfo, in bundle number order
+006b89d0	g_bundleSearchDirs	char[5][200]	data search dirs; [0] = "" (current dir)
+00634838	g_bundleSearchDirCount	s32	
+00634770	g_bundleNameFormat	char[8]	"BUNDLE.%03d" (overridable, config tag 1)
+006b8dd0	g_bundleBaseDir	char[200]	prefix for relative names (tag 2; game: \\scoundrel\\data\\fett\\)
+006b8e98	g_bundleLogName	char[264]	lookup log file name (tag 3, /l option)
+006b8fa0	g_bundleLogFile	void *	
+006b8fa8	g_bundleLooseDir	char[200]	loose-file override dir (tag 5)
+00634768	g_bundleDiskSwapFn	BundleDiskSwapFn	
+00632950	g_lecShareHost	LecShareHost	The host interface table given to every register function; Error slot replaced by LecShare_Initialize
+006b2ff0	g_lecReady	s32	1 after all register functions ran; Acquire returns 0 before
+006b2ff4	g_lecDefaultCfg	const char *	LecShare_Initialize defaultCfg (game: "READANIM=insane_auto"), lowest priority
+006b2ff8	g_lecOverrideCfg	const char *	LecShare_Initialize overrideCfg (game: the VIDEO/MOUSE/KEYBOARD/JOYSTICK/MEMORY= string), highest priority
+006b2ffc	g_lecLastStarted	LecShareEntry *	Last LECMODULE entry passed by LecShare_Startup
+006b3000	g_lecCount	u32	Used entries of g_lecEntries
+006b3004	g_lecEntries	LecShareEntry[512]	
+006b4804	g_lecEnumCursor	LecShareEntry *	LecShare_Enumerate cache (reset by Publish/Unpublish/Acquire/Release)
+006b4808	g_lecEnumIndex	s32	
+006b0f88	g_lecEnumClass	char[100]	
+006b0ff0	g_lecCfgBuf	char[8192]	LecShare_ConfigLookup work copy (the returned value points into it)
+006b480c	g_animPlayLastFrame	s32	Written by AnimPlay_ShouldSkipFrame
+006b4810	g_bitmapMemory	MemoryVtbl *	
+006b4814	g_bitmapHost	LecShareHost *	
+006b4818	g_bitmapHostParam	void *	
+006b481c	g_bitmapVideoGetBm	void *	"VIDEO.getbm" interface; slot 1 returns the screen InsaneBitmap
+006ce648	g_memTrackList	LecList	MemTrackNode list of MEMORY=insane_debug
+006ce658	g_memHost	LecShareHost *	
+006ce65c	g_memHostParam	void *	
+006ce660	g_memCurUsage	s32	
+006ce664	g_memMaxUsage	s32	
+006ce670	g_errorRing	char[20][200]	Insane_ErrorPrintf messages
+006cf610	g_errorHead	s32	Next ring slot
+006cf614	g_errorCount	s32	Queued messages (max 19)
+006392a0	g_randomUnseeded	s32	1 until Insane_Random seeds itself
+006cf618	g_randomState	u32	
+006cf61c	g_rleCount	s32	
+006cf620	g_rleState	s32	0 literal, 1 run, 2 need control byte
+006cf624	g_rleRunByte	u8	
+006cf628	g_rleSrc	const u8 *	
+006cf62c	g_polyMemory	MemoryVtbl *	
+006cf630	g_polyFile	FilioVtbl *	"FILE.io"
+006cf634	g_polyDefaultTable	PolyglotTable *	Used when a table argument is 0
+006cf638	g_polyHost	LecShareHost *	
+006cf63c	g_polyHostParam	void *	
+006cf640	g_resMemory	MemoryVtbl *	
+006cf644	g_resFile	FilioVtbl *	
+006cf648	g_resHost	LecShareHost *	
+006cf64c	g_resHostParam	void *	
+006cf650	g_ibMemory	MemoryVtbl *	
+006cf654	g_ibBitmap	BitmapVtbl *	"BITMAP.storage"
+006cf658	g_ibHost	LecShareHost *	
+006cf65c	g_ibHostParam	void *	
+006cf660	g_regHost	LecShareHost *	
+006cf664	g_regHostParam	void *	
+006398c8	g_regRootKey	char[104]	"Software"
+00639930	g_regCompany	char[104]	"LucasArts Entertainment Company"
+00639998	g_regProduct	char[104]	"Generic Product"
+00639a00	g_regVersion	char[104]	
+006cf668	g_regClass	char[16]	Empty class strings for RegCreateKeyExA (4 x 4 bytes)
+006cf678	g_timerMemory	MemoryVtbl *	
+006cf67c	g_timerRate	s32	Hz, default 300 (only feeds the ignored Timer_Start argument)
+006cf680	g_timerWakeEvent	void *	
+006cf688	g_timerJmpBuf	int[16]	
+006cf6c8	g_timerJmpBuf2	int[16]	Never set (longjmp target of a dead path)
+006cf708	g_timerTime	s32	PIT ticks since start
+006cf70c	g_timerHost	LecShareHost *	
+006cf718	g_timerSlots	TimerSlot[20]	Slot 0 unused
+006cf998	g_timerThread	void *	
+006cf99c	g_timerHostParam	void *	
+006cf9a0	g_timerMutex	void *	
+006cf9a4	g_timerTickIncrement	s32	0x4dae = 1193180/60
+006cf9a8	g_timerLastMs	u32	timeGetTime of the last tick
+006cf9ac	g_timerPending	s32	
+006cf9b0	g_timerInTick	s32	
+006cf9b4	g_timerSavedPending	s32	
+006cf9b8	g_timerStartCount	s32	
+006cf9bc	g_timerSuspendCount	s32	
+006cf9c0	g_timerDeferredOff	s32	Never set
+006cf9c4	g_timerDeferredBusy	s32	
+006cf9c8	g_timerResumeFlag	s32	Never set
+006cf9cc	g_timerInDeferred	s32	
+006cf9d0	g_timerDeferredSkip	s32	Never set
+006cf9d8	g_textMemory	MemoryVtbl *	
+006cf9dc	g_textRenderer	TextAnimResVtbl *	"ANIMRES.renderer"
+006cf9e0	g_textCurFont	TextFont *	Font selected while measuring/drawing (^fNN)
+006cf9e4	g_textHost	LecShareHost *	
+006cf9e8	g_textForeignFontName	char[100]	
+006cfa4c	g_textHostParam	void *	
+006cfa50	g_textResource	ResourceVtbl *	"RESOURCE.foreignfont"
+006cfa58	g_textFormatBuf	char[516]	Text_DrawStringF buffer
+006cfc5c	g_textForeignFont	void *	Loaded double-byte font, 0 if none
+006cfc60	g_textDefaultFontSet	TextFont *	
+006cfc64	g_textRawMode	u32	flags & TEXT_RAW during a call
+006cfc68	g_textForeignRes	ResourceVtbl *	
+00639bc0	g_textForeignFontType	s32	-1 none
+00639bc4	g_textForeignGlyphWidth	s32	
+00639bc8	g_textForeignGlyphHeight	s32	
+00639c04	g_textTabWidth	s32	20
+00639c08	g_textBuiltinFont	u32	Base of the built-in font: glyph = base + offset: width, height, 2 unused, 1-bpp rows MSB first
+00639c0c	g_textBuiltinGlyphOffsets	s32[128]	Per character offset from g_textBuiltinFont, 0 = no glyph
+0063a3b4	g_textForeignWidthCopy	s32	
+0063a3b8	g_textForeignHeightCopy	s32	
+006b4988	g_palBoxes	PalBox[256]	median-cut boxes of the palette quantizer
+006b8988	g_palBoxCount	s32	
+00634168	g_stdfileModule	LecModule	"LECMODULE=insane_stdfile"
+006b898c	g_stdfileHost	LecShareHost *	
+006b8994	g_stdfileHostParam	void *	
+006b8990	g_stdfileFilio	FilioCoreVtbl *	FILIO.chainto (game: insane_cache)
+00634178	g_stdfileVtbl	StdFileVtbl	"FILE=insane_stdfile"
+00634250	g_streamerModule	LecModule	
+00634260	g_streamerVtbl	StreamerVtbl	"STREAMER=insane_streamer"
+006b899c	g_streamerHost	LecShareHost *	
+006b89a4	g_streamerHostParam	void *	
+006b8998	g_streamerMemory	MemoryVtbl *	MEMORY.workspace
+006b89a0	g_streamerFilio	FilioCoreVtbl *	FILIO.io (game: insane_zfilio)
+006b89a8	g_streamerFrameReleased	s32	1 once GetFrame has advanced past the previous frame and is still waiting for the next one
+00634570	g_zfilioModule	LecModule	
+00634580	g_zfilioFilioVtbl	FilioCoreVtbl	"FILIO=insane_zfilio"
+006b89b0	g_zfilioHost	LecShareHost *	
+006b89b8	g_zfilioHostParam	void *	
+00708690	g_zfilioFilio	FilioCoreVtbl *	FILIO.chainto (game: insane_bundle)
+006b89ac	g_zfilioMemory	MemoryVtbl *	MEMORY.buffers
+006b89b4	g_zfilioDebugOut	VirthercVtbl *	VIRTHERC.debug (optional)
+00634498	g_zfilioExtCount	s32	
+006344a0	g_zfilioExts	char *[50]	compressed extensions; [0] = ".gz", game adds ".znm"
+00634568	g_zfilioDebugFlags	u32	bit 0: report alloc failures
+00634c80	g_cacheBudget	s32	total bytes of cached data (default 5000000)
+00634c84	g_cacheMaxFileSize	s32	only files smaller than this are cached (default 2000000)
+00634c88	g_cacheModule	LecModule	
+00634c98	g_cacheFilioVtbl	FilioCoreVtbl	"FILIO=insane_cache" (slot 7 = 0)
+00634cb8	g_cacheDebugVtbl	DebugVtbl	"DEBUG=insane_cache"
+006b9080	g_cacheHost	LecShareHost *	
+006b90b4	g_cacheHostParam	void *	
+006b9098	g_cacheFilio	FilioCoreVtbl *	FILIO.chainto (game: insane_bundle)
+006b9078	g_cacheMemory	MemoryVtbl *	MEMORY.buffers
+006b90b0	g_cacheDebugOut	VirthercVtbl *	VIRTHERC.debug
+006b907c	g_cacheBytesUsed	s32	
+006b90a0	g_cacheEntryList	LecList	CacheEntry: in-use first, then idle MRU..LRU; eviction from the tail
+006b9088	g_cacheHandleList	LecList	open CacheFile handles
+006b90b8	g_cacheDebugFlags	u32	
+006b90bc	g_cacheEmptyName	char	"" returned by Cache_DebugDescribe for other values
+00634fb8	g_stdioModule	LecModule	
+00634fc8	g_stdioFilioVtbl	FilioCoreVtbl	"FILIO=insane_stdio"
+006b90c0	g_stdioHost	LecShareHost *	
+006b90c4	g_stdioHostParam	void *	
+00635040	g_directoryModule	LecModule	
+00635050	g_directoryVtbl	DirectoryVtbl	"DIRECTORY=insane_directory"
+006b90cc	g_directoryHost	LecShareHost *	
+006b90d0	g_directoryHostParam	void *	
+006b90c8	g_directoryFile	StdFileVtbl *	FILE.io (acquired, unused)
+00632c90	g_scriptDefaultFunctions	ClamiFunction[2]	built-in natives: sleep
+00632cc0	g_scriptDefaultConstants	ClamiConstant[3]	TRUE=1, FALSE=0
+00632cd8	g_scriptFunctionTable	ClamiFunction *	Script_Config tag 3
+00632cdc	g_scriptConstantTable	ClamiConstant *	Script_Config tag 4
+00632ce0	g_scriptLecModule	LecModule	LECMODULE=insane_clami_script
+00632cf0	g_scriptInterface	ClamiScriptVtbl	SCRIPT=insane_clami
+00632d38	g_scriptDebugInterface	DebugVtbl	DEBUG=insane_clami_debug
+00632d44	g_scriptMaxCode	s32	code block slots
+00632d48	g_scriptMaxThreads	s32	thread slots
+00632d4c	g_scriptPrecompile	s32	1: compile code to the token stream before the first run
+006b4820	g_scriptMemory	MemoryVtbl *	MEMORY.workspace
+006b4824	g_scriptMaxThreadsConfig	s32	
+006b4828	g_scriptFile	ClamiFileVtbl *	FILE.io
+006b482c	g_scriptConstants	ClamiConstant *	
+006b4830	g_scriptHost	LecShareHost *	
+006b4834	g_scriptFunctions	ClamiFunction *	
+006b4838	g_scriptLineBuf	char[200]	Script_GetLine result
+006b4904	g_scriptFunctionCount	s32	
+006b4908	g_scriptDebugOut	ClamiDebugOut *	VIRTHERC.debug
+006b490c	g_scriptMaxCodeConfig	s32	
+006b4910	g_scriptHostParam	void *	
+006b4914	g_scriptConstantCount	s32	
+006b4918	g_scriptSymtab	ClamiSymtabVtbl *	SYMTABLE.variables
+006b491c	g_scriptCode	ClamiCode **	[g_scriptMaxCode], code id n at [n-1]
+006b4920	g_scriptThreads	ClamiThread *	[g_scriptMaxThreads], thread id n at [n-1]
+006b4924	g_scriptDebugFlags	u32	
+006b4928	g_scriptStepMode	s32	nonzero: Clami_Execute returns after each statement
+00633600	g_symLecModule	LecModule	LECMODULE=insane_clami_symtable
+00633610	g_symInterface	ClamiSymtabVtbl	SYMTABLE=insane_clami
+0063364c	g_symMaxTables	s32	
+00633650	g_symTypeSize	u8[16]	element size per ClamiVarType
+00633660	g_symTypeNames	char *[16]	
+006b4934	g_symMemory	MemoryVtbl *	
+006b4938	g_symFile	ClamiFileVtbl *	
+006b493c	g_symMaxTablesConfig	s32	
+006b4940	g_symHost	LecShareHost *	
+006b4944	g_symDebugOut	ClamiDebugOut *	
+006b4948	g_symHostParam	void *	
+006b494c	g_symTableCount	s32	
+006b4950	g_symTables	ClamiSymTable *	
+00633a90	g_clamiOpRightAssoc	u8[64]	1 = right-associative operator (?: = op=)
+00633ad0	g_clamiOpPrecedence	u8[64]	binary operator precedence by operator id
+00633b10	g_clamiTypeSize	u8[16]	
+00633b20	g_clamiKeywords	ClamiKeyword[28]	statement keyword tokens 0..27
+006b4954	g_clamiCompileMark	s32	output position before an identifier (rewound for $f/$k)
+006b4958	g_clamiFunctions	ClamiFunction *	
+006b495c	g_clamiConstants	ClamiConstant *	
+006b4960	g_clamiCompileOut	char *	compile-mode output buffer
+006b4964	g_clamiCompilePos	s32 *	
+006b4968	g_clamiCompileMax	s32	
+006b496c	g_clamiStmtState	s32	
+006b4970	g_clamiSymtab	ClamiSymtabVtbl *	
+006b4974	g_clamiCompiling	s32	
+006b4978	g_clamiFunctionCount	s32	
+006b497c	g_clamiConstantCount	s32	
+006b4980	g_clamiError	s32	
+00609a40	g_videoModule	LecModule	LECMODULE=rogue_video
+00609a50	g_videoVtbl	VideoVtbl	VIDEO=rogue
+00609a80	g_spriteVtbl	SpriteVtbl	SPRITE=rogue
+00609a9c	g_videoConfigParam	s32	Video_Config tag 1 (default 0x13), passed to Video_Init
+00609aa0	g_videoCaps	s32	Video_GetCaps() at init
+00609aa4	g_videoBrightness	s32	0x80 = identity
+00653be0	g_sprites	VidSprite[10]	
+00656750	g_spriteUpdatePending	s32	
+00656754	g_spriteTimerId	s32	
+00656758	g_spriteTimerRefs	s32	
+00657b60	g_videoLockInfo	HalFrameBufferInfo	frame buffer from hal_LockFrameBuffer while Video_Lock is held
+00657b7c	g_videoLockedWidth	s32	
+00657b80	g_videoHost	LecShareHost *	
+00657b88	g_videoBrightnessRamp	u8[256]	
+00657c88	g_videoLockedHeight	s32	
+00657cb0	g_videoHostParam	void *	
+00657cb4	g_videoMutex	void *	HANDLE from CreateMutexA
+00657cb8	g_videoSurfaceLocked	s32	
+00657cbc	g_videoUseBuffer	u8	Video_SetUseBuffer
+00657cc4	g_videoLockDepth	s32	
+00703540	g_videoBuffer	void *	freed by Video_FreeBuffer (MEMORY.workspace)
+00708160	g_videoMemory	MemoryVtbl *	MEMORY.workspace
+00708164	g_videoTimer	TimerVtbl *	TIMER.sprite_thread
+00708180	g_videoPalette	u32[256]	
+00708580	g_videoScreen	InsaneBitmap	640x480 frame buffer description (bits = 0; pixels come from g_videoLockInfo)
+007085d4	g_videoScreenValid	s32	
+007085d8	g_videoBlitDepth	s32	nonzero while a VIDEO blit/grab runs (sprite timer waits)
+007085dc	g_spriteSuppress	s32	nonzero while sprites are being drawn or restored
+007085e0	g_videoColorCount	s32	0xfff (direct colour); < 256 would select the 8-bit path
+007085e4	g_videoColorCount2	s32	0xfff
+007085e8	g_videoBitmapApi	BitmapVtbl *	BITMAP.workspace
+00635500	g_bl16Module	LecModule	LECMODULE=insane_blocky16_flobdec
+00635510	g_bl16Flobdec	FlobdecVtbl	FLOBDEC=insane_blocky16
+00635530	g_bl16MotionVectors	s16[510]	255 (x, y) pairs for block opcodes 0x00..0xf4
+0063592c	g_bl16TableWidth	s32	width the offset tables were built for
+00635930	g_bl16Glyph4X	s32[16]	edge points of the 4x4 glyphs
+00635970	g_bl16Glyph4Y	s32[16]	
+006359b0	g_bl16Glyph8X	s32[16]	edge points of the 8x8 glyphs
+006359f0	g_bl16Glyph8Y	s32[16]	
+00635a30	g_bl16PrevSeq	s32	sequence number of the previous Bl16 frame (-1 after a key frame)
+00635cb0	g_bitMaskTable	u32[9]	n -> top n bits of a byte (0, 0x80, ..., 0xff)
+006b9e40	g_bl16Memory	MemoryVtbl *	
+006b9e44	g_bl16BitmapApi	BitmapVtbl *	BITMAP.clear
+006b9e48	g_bl16Host	LecShareHost *	
+006b9e4c	g_bl16HostParam	void *	
+006b9e50	g_bl16BlitHook	Bl16BlitFn	Bl16_Config tag 1; 0 = Bitmap_BlitLookup
+006b9e54	g_bl16LastBitmap	InsaneBitmap *	bitmap shown by the last decode (Bl16_Config tag 3)
+006b9e58	g_bl16CurBuf	u16 *	buffer the next frame is decoded into
+006b9e5c	g_bl16PixelLookup	u16 *	65536 entries RGB565 -> destination pixel
+006b9e60	g_bl16LookupRedShift	s32	destination format the lookup was built for
+006b9e64	g_bl16LookupGreenShift	s32	
+006b9e68	g_bl16LookupBlueShift	s32	
+006b9e6c	g_bl16BitmapType	s32	
+006b9e70	g_bl16BitmapA	InsaneBitmap *	the three frame buffers (pixels rotate between the pointers below)
+006b9e74	g_bl16BitmapB	InsaneBitmap *	
+006b9e78	g_bl16BitmapC	InsaneBitmap *	
+006b9e7c	g_bl16PixelCount	s32	
+006b9e80	g_bl16Shown	u16 *	buffer decoded by the last frame
+006b9e88	g_bitmapBlendSrcRows	u8[10240]	RGBA scratch rows of Bitmap_BlendRows
+006bc688	g_bitmapBlendDstRows	u8[10240]	
+006bee88	g_bitmapBlendDepth	s32	
+006bee8c	g_bitmapConvertToggle	u32	
+007086c0	g_bl16DeltaBuf0	u16 *	frame before the previous one (opcode 0xf6)
+007086e0	g_bl16Glyph8	Bl16Glyph8[256]	
+00708694	g_bl16RowSkip	s32	Bl16_DecodeBlocks: bytes from the end of a block row to the next (14 * width)
+00708698	g_bl16MvOffsets	s16 *	
+0070869c	g_bl16Glyph8Ptr	Bl16Glyph8 *	
+007086a0	g_bl16ParamColorsBase	u16 *	paramColors - 0xf9 (indexed by opcode)
+007086a4	g_bl16PrevOffset	s32	bytes from the current buffer to g_bl16DeltaBuf1
+007086a8	g_bl16RowsLeft	u8	
+007086a9	g_bl16ColsLeft	u8	
+007086ac	g_bl16Width	s32	
+007086b0	g_bl16BlockCols	u8	
+007086b4	g_bl16Prev2Offset	s32	bytes from the current buffer to g_bl16DeltaBuf0
+007086b8	g_bl16ColorTable	u16 *	
+007086bc	g_bl16Glyph4Ptr	Bl16Glyph4 *	
+00720ae0	g_bl16DeltaBuf1	u16 *	previous frame (motion vector source)
+00720b00	g_bl16Glyph4	Bl16Glyph4[256]	
+00728b00	g_bl16MvOffsetTable	s16[255]	motion vectors as y * width + x
+00728d00	g_bitmapConvertScratch	u8[10240]	two 0x1400-byte RGBA pieces for Bitmap_ConvertPixels
+005c27f0	g_mulDiv255Table	u8[65536]	[a][b] = a * b / 255
+0062d720	g_animStoredCodec	s32	codec index of the chunk kept by 'stor' (-1 none)
+0062d724	g_animLoadReadPos	s32	
+0062d728	g_animFrameModule	LecModule	
+0062d738	g_animFrameVtbl	AnimFrameVtbl	ANIMFRAME=insane
+0062d750	g_animFrameDebug	DebugVtbl	DEBUG=animframe
+006b0658	g_animCodecFlags	u32[100]	
+006b07e8	g_animCodecs	FlobdecVtbl *[100]	every FLOBDEC=* service
+006b0978	g_animCodecTags	u32[100]	
+006b0b08	g_animFrameHostParam	void *	
+006b0b10	g_animFadeTarget	u32[256]	'npal' fade target palette
+006b0f10	g_animFrameDebugFlags	u32	
+006b0f14	g_animCodecCount	s32	
+006b0f18	g_animStoreBuf	u8 *	
+006b0f1c	g_animLoadBuf	u8 *	
+006b0f20	g_animStoreSize	s32	
+006b0f24	g_animLoadSize	s32	
+006b0f28	g_animLoadUsed	s32	
+006b0f2c	g_animFadeSteps	u32	remaining palette fade frames
+006b0f30	g_animLoadSeq	s32	
+006b0f34	g_animLoadId	s32	
+0070867c	g_animFrameMemory	MemoryVtbl *	
+00708680	g_animFrameBitmapApi	BitmapVtbl *	
+00708684	g_animFrameHost	LecShareHost *	
+00708688	g_animFrameDebugOut	VirthercVtbl *	
+0070868c	g_animFrameVideo	VideoVtbl *	VIDEO.display
+0062daa0	g_animPlayModule	LecModule	
+0062dab0	g_animPlayVtbl	AnimPlayVtbl	ANIMPLAY=insane
+0062dae8	g_animPlayDebug	DebugVtbl	
+0062daf4	g_animPlayPumpBlocks	s32	streamer pump size in 2 KB units (5..12)
+006b0f3c	g_animPlayBitmapApi	BitmapVtbl *	
+006b0f40	g_animPlayDefault40	s32	1000 (set by AnimPlay_Register, not read)
+006b0f44	g_animPlayDefault44	s32	0x4b000 (set by AnimPlay_Register, not read)
+006b0f48	g_animPlayTimer	TimerVtbl *	TIMER.clocks
+006b0f4c	g_animPlayHostParam	void *	
+006b0f50	g_animPlaySound	void *	SOUND.lipsync (+8 pause, +0xc resume)
+006b0f54	g_animPlayDebugFlags	u32	
+006b0f58	g_animPlaySoundPaused	s32	
+00708668	g_animPlayDebugOut	VirthercVtbl *	
+0070866c	g_animPlayFrame	AnimFrameVtbl *	ANIMFRAME.render
+00708670	g_animPlayStreamer	StreamerVtbl *	STREAMER.spooler
+00708674	g_animPlayMemory	MemoryVtbl *	
+00708678	g_animPlayHost	LecShareHost *	
+0062df68	g_pageResBuiltin	PageResFile	built-in 640x64 page
+00632770	g_pageResModule	LecModule	
+00632780	g_pageResVtbl	AnimResVtbl	ANIMRES=insane_page
+006b0f60	g_pageResMemory	MemoryVtbl *	
+006b0f64	g_pageScanY	u32	
+006b0f68	g_pageBorderColor	s32	
+006b0f6c	g_pageResBitmapApi	BitmapVtbl *	BITMAP.storage
+006b0f70	g_pageResHost	LecShareHost *	
+006b0f74	g_pageResReader	void *	READANIM.images
+006b0f78	g_pageScanX	u32	
+006b0f7c	g_pageResHostParam	void *	
+006b0f80	g_pageResDefault	PageRes *	
