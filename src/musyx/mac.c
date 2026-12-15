@@ -339,3 +339,141 @@ void __cdecl synthHandle(void)
     synthHandleVoices();
 }
 RE_HOOK(0x00591484, synthHandle);
+
+// ---- macro interpreter ----
+
+#define g_macCurCmd RE_GLOBAL(0x006E18E0, MAC_CMD)
+
+// 0059257c: run one voice's macro. A voice that has just been (re)started (flags & 3) first waits out
+// its start delay, then has its state reset. Commands are copied to g_macCurCmd and executed until one
+// returns non-zero (a wait). Otherwise the running wait is counted down.
+void __fastcall macHandle(SYNTH_VOICE* v)
+{
+    if (v->flags & 3) {
+        if (v->flags & 1) {
+            v->flags &= ~1u;
+            hwBreak((u8)v->vid);
+        }
+        v->waitTime -= g_synthDeltaTime;
+        if ((s32)v->waitTime > 0) return;
+        v->waitTime = 0;
+        if (v->flags & 0x40) {
+            v->prio = 0;
+            v->macStart = NULL;
+            v->flags = 0;
+            return;
+        }
+        inpInit(v);
+        v->pan = (u32)v->orgPan << 16;
+        v->volume = (u32)v->orgVol << 16;
+        v->orgVolume = v->volume;
+        v->midiChan = v->orgMidiChan;
+        v->midiSet = v->orgMidiSet;
+        v->trackId = v->orgTrackId;
+        if (inpGetMidiLastNote(v->midiChan, v->midiSet) == 0xff) v->lastNote = (u8)v->orgNote;
+        else v->lastNote = inpGetMidiLastNote(v->midiChan, v->midiSet);
+        inpSetMidiLastNote(v->midiChan, v->midiSet, (u8)v->orgNote);
+        v->vGroup = v->orgVGroup;
+        v->portTime = 0;
+        v->portDuration = 500;
+        v->portType = 0;
+        v->pbUpRange = 2;
+        v->pbDownRange = 2;
+        v->loopCnt = 0;
+        v->sweepCnt[0] = 0;
+        v->sweepCnt[1] = 0;
+        v->sweepCur[0] = 0;
+        v->sweepCur[1] = 0;
+        v->lfo[0].period = 0;
+        v->lfo[0].value = 0;
+        v->lfo[1].period = 0;
+        v->lfo[1].value = 0;
+        v->trapMacStart = NULL;
+        v->trapMacPC = NULL;
+        v->sampleInfo = 0x4000ac44;
+        v->curPitchWheel = 0x2000;
+        v->unk_be = 0;
+        v->flags &= 8;
+    }
+    if (v->trapMacPC != NULL && !(v->flags & 0x4000000) && (v->flags & 8)) {
+        v->macPC = v->trapMacPC;
+        v->macStart = v->trapMacStart;
+        v->waitTime = 0;
+        v->trapMacPC = NULL;
+        v->trapMacStart = NULL;
+    }
+    if (v->waitTime == 0) {
+        u8 stop;
+        do {
+            MAC_CMD* cmd = &g_macCurCmd;
+            cmd->w0 = v->macPC->w0;
+            cmd->w1 = v->macPC->w1;
+            v->macPC++;
+            switch (cmd->w0 & 0x7f) {
+            case 0x00: stop = mcmdEnd(v, cmd); break;
+            case 0x01: stop = mcmdStop(v, cmd); break;
+            case 0x02: stop = mcmdSplitKey(v, cmd); break;
+            case 0x03: stop = mcmdSplitVel(v, cmd); break;
+            case 0x04: stop = mcmdWait(v, cmd); break;
+            case 0x05: stop = mcmdLoop(v, cmd); break;
+            case 0x06: stop = mcmdGoto(v, cmd); break;
+            case 0x07: stop = mcmdWaitMs(v, cmd); break;
+            case 0x08: stop = mcmdPlayMacro(v, cmd); break;
+            case 0x09: stop = mcmdSendKeyOff(v, cmd); break;
+            case 0x0a: stop = mcmdSplitMod(v, cmd); break;
+            case 0x0b: stop = macCmd_PianoPan(v, cmd); break;
+            case 0x0c: stop = macCmd_SetAdsr(v, cmd); break;
+            case 0x0d: stop = macCmd_ScaleVolume(v, cmd); break;
+            case 0x0e: stop = macCmd_Panning(v, cmd); break;
+            case 0x0f: stop = macCmd_Envelope(v, cmd); break;
+            case 0x10: stop = macCmd_StartSample(v, cmd); break;
+            case 0x11: stop = macCmd_StopSample(v, cmd); break;
+            case 0x12: stop = macCmd_KeyOff(v, cmd); break;
+            case 0x13: stop = mcmdSplitRnd(v, cmd); break;
+            case 0x17: stop = macCmd_RandomNote(v, cmd); break;
+            case 0x18: stop = macCmd_AddNote(v, cmd); break;
+            case 0x19: stop = mcmdSetNote(v, cmd); break;
+            case 0x1a: stop = macCmd_LastNote(v, cmd); break;
+            case 0x1b: stop = macCmd_Portamento(v, cmd); break;
+            case 0x1c: stop = macCmd_Vibrato(v, cmd); break;
+            case 0x1d: stop = macCmd_PitchSweep(v, cmd, 0); break;
+            case 0x1e: stop = macCmd_PitchSweep(v, cmd, 1); break;
+            case 0x1f: stop = macCmd_SetPitch(v, cmd); break;
+            case 0x28: stop = mcmdTrapKeyOff(v, cmd); break;
+            case 0x29: stop = mcmdUntrapKeyOff(v, cmd); break;
+            case 0x30: stop = mcmdAddAgeCount(v, cmd); break;
+            case 0x31: stop = mcmdSetAgeCount(v, cmd); break;
+            case 0x32: stop = mcmdSendFlag(v, cmd); break;
+            case 0x33: stop = mcmdPitchWheelRange(v, cmd); break;
+            case 0x34: stop = macCmd_Op34(v, cmd); break;
+            case 0x35: stop = macCmd_PitchWheelUpdate(v, cmd); break;
+            case 0x36: stop = mcmdSetPriority(v, cmd); break;
+            case 0x37: stop = mcmdAddPriority(v, cmd); break;
+            case 0x38: stop = mcmdAgeCntSpeed(v, cmd); break;
+            case 0x40: stop = macCmd_VolSelect(v, cmd); break;
+            case 0x41: stop = macCmd_PanSelect(v, cmd); break;
+            case 0x42: stop = macCmd_PitchWheelSelect(v, cmd); break;
+            case 0x43: stop = macCmd_ModWheelSelect(v, cmd); break;
+            case 0x44: stop = macCmd_PedalSelect(v, cmd); break;
+            case 0x45: stop = macCmd_PortamentoSelect(v, cmd); break;
+            case 0x46: stop = macCmd_ReverbSelect(v, cmd); break;
+            case 0x50: stop = macCmd_SetupLfo(v, cmd); break;
+            default: stop = 0; break;
+            }
+        } while (stop == 0);
+    } else {
+        if ((v->flags & 4) && !(v->flags & 0x4000000) && (v->flags & 8)) {
+            v->flags &= ~4u;
+            v->waitTime = 0;
+        }
+        if ((v->flags & 0x80000) && !hwIsActive((u8)v->vid)) {
+            v->flags &= ~0x80000u;
+            v->waitTime = 0;
+        }
+        if (v->waitTime != 0xffff) {
+            v->waitTime -= g_synthDeltaTime;
+            if ((s32)v->waitTime < 0) v->waitTime = 0;
+        }
+    }
+}
+RE_HOOK(0x0059257C, macHandle);

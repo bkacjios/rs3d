@@ -104,3 +104,24 @@ void* __fastcall dataGetCurve(u16 id);
 s32  __fastcall dataGetSample(u16 id, void* out);
 u32  __fastcall macStart(u32 macroIdPrioMax, u16 allocId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step,
                          u8 trackId, u8 newVid, u8 vGroup);   // ret 0x24
+u8   __fastcall mcmdEnd(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdStop(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSplitKey(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSplitVel(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSplitMod(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSplitRnd(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdLoop(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdGoto(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdWaitMs(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdPlayMacro(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSendKeyOff(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdTrapKeyOff(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdUntrapKeyOff(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdAddAgeCount(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSetAgeCount(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdAgeCntSpeed(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdAddPriority(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSetPriority(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSendFlag(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdPitchWheelRange(SYNTH_VOICE* sv, MAC_CMD* cmd);
+void __fastcall inpInit(SYNTH_VOICE* sv);
