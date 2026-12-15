@@ -219,7 +219,7 @@
 0058e100	synthTryLegato	s32 __fastcall synthTryLegato(u8 key, u8 midi, u8 midiSet)	if channel porta flag set, retunes existing voices instead of starting new; -1 otherwise
 0058e15e	synthLegatoRetune	s32 __fastcall synthLegatoRetune(u8 key, u8 midi, u8 midiSet)	[?] retunes legato-capable voices on channel to new key, starts portamento, relinks vids; returns new vid
 0058e3c4	macStart	u32 __fastcall macStart(u32 macroIdPrioMax, u16 allocId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u8 trackId, u8 newVid, u8 vGroup)	allocates voice, sets up SYNTH_VOICE for macro (key bit7 = FX), returns internal vid (or public vid if newVid)
-0058e6f4	synthStartLayer	s32 __fastcall synthStartLayer(u16 layerId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u16 trackId, u8 vGroup)	starts every layer entry whose key range matches, chaining voices; args approx [?]
+0058e6f4	synthStartLayer	s32 __fastcall synthStartLayer(u32 layerPrioMax, u16 allocId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u16 trackId, u8 vGroup)	starts every layer entry whose key range matches, chaining voices; args approx [?]
 0058ea44	synthStartSound	s32 __fastcall synthStartSound(u32 idPrioMax, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u16 trackId, u8 vGroup, s16 prioOffset)	dispatch on id&0xc000: 0 macro, 0x4000 keymap, 0x8000 layer
 0058ed9e	synthFXStart	u32 __fastcall synthFXStart(u16 fxId, u8 vol, u8 pan)	vol/pan 0xff -> FX_TAB defaults; key|0x80, midi/set 0xff
 0058ee59	sndFXStart	u32 __fastcall sndFXStart(u16 fxId, u8 vol, u8 pan)	locked public wrapper
@@ -277,7 +277,7 @@
 005907d7	macCmd_SetupLfo	u8 __fastcall macCmd_SetupLfo(void* voice, u32* cmd)	macro op 0x50: LFO[byte1] (2 LFOs at +0x164 stride 0xc) period = w0>>16 ms; LFO value = sine table 0058b9db [?name]
 00590857	macCmd_SetPitch	u8 __fastcall macCmd_SetPitch(void* voice, u32* cmd)	macro op 0x1F SETPITCH: absolute frequency (w0 bytes1-2, Hz) -> ratio via 00599249 into +0x70, flag 0x100 (fixed pitch)
 0059089d	macCmd_SetAdsr	u8 __fastcall macCmd_SetAdsr(void* voice, u32* cmd)	macro op 0x0C SETADSR: table id w0>>8 -> dataGetTable -> MUSYX_ADSR copied to hw voice (00598606); flag 0x200
-00590913	macCmd_PitchSweep	u8 __fastcall macCmd_PitchSweep(void* voice, u32* cmd, s32 idx)	macro ops 0x1D/0x1E PITCHSWEEP1/2 (idx 0/1): count byte1 -> +0x4c[idx]/+0xac[idx], step freq w0>>16 -> +0x84[idx]; then runs WAIT (0058f8fc) with w0=0 so w1 is the interval
+00590913	macCmd_PitchSweep	u8 __fastcall macCmd_PitchSweep(SYNTH_VOICE* v, MAC_CMD* cmd, s32 idx)	macro ops 0x1D/0x1E PITCHSWEEP1/2 (idx 0/1): count byte1 -> +0x4c[idx]/+0xac[idx], step freq w0>>16 -> +0x84[idx]; then runs WAIT (0058f8fc) with w0=0 so w1 is the interval
 005909a4	macCmd_Panning	u8 __fastcall macCmd_Panning(void* voice, u32* cmd)	macro op 0x0E PANNING: start pan byte1, time w0>>16 (ms), width s8 w1 byte0; sets +0x38/+0xa8/+0x3c/+0xa4 and flag 0x8000
 00590a57	macCmd_PianoPan	u8 __fastcall macCmd_PianoPan(void* voice, u32* cmd)	macro op 0x0B PIANOPAN: pan = clamp((key-centerKey byte2)*scale(s8 byte1)/128 + centerPan byte3, 0..127) in 16.16 -> +0x38
 00590aec	mac_ApplyCurve	u32 __fastcall mac_ApplyCurve(u32 value, u8 curveId)	maps 16.16 value through u8[128] curve table (dataGetTable) with linear interpolation; curveId 0 = identity
