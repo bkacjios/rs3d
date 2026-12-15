@@ -24,3 +24,14 @@ void __cdecl LayerPool_SetVisible(LayerPool* pool, FontLayer* layer, u8 visible)
 u8 __cdecl LayerPool_GetVisible(LayerPool* pool, FontLayer* layer);
 FontLayer* __cdecl Font_GetLayer(u16 fontId, u16 layer);
 u16 __cdecl Font_GetMaterialWidth(u16 fontId, s16 materialId);
+
+#define g_GameInfo RE_GLOBAL(0x00704220, GameInfo)
+// GameInfo.progressFlags (+0x28) and unk_2c (+0x2c): 35 passcode/progress bits, 32 per word
+#define g_ProgressWords RE_ARRAY(0x00704248, u32)
+
+RE_FUNC(0x00429778, void, __cdecl, Cutscene_Play_Orig, (u16 level, s8 type, u8 flag));
+RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
+
+#define g_MenuKeys      RE_ARRAY(0x00647CF8, u32)     // [4] keys pressed this frame, per player
+#define g_MenuKeysPrev  RE_ARRAY(0x00647D08, u32)     // [4] keys held last frame
+#define g_InputLocked   RE_GLOBAL(0x00704246, u8)     // GameInfo+0x26: nonzero = menus get no input

@@ -32,3 +32,5 @@
 00647d1c	g_MouseMoveTimeY	u32	
 007041e0	g_FrontendActive	u8	1 while Frontend_Run is active
 00704948	g_SavedCheatFlags	u32	cheatFlags & 0xfffc00 at Cheat_SaveSessionFlags
+00704964	g_ProfileOwnerId	u8	id of the current pilot in the high score table (HighScores_NextOwnerId)
+005f0ca0	g_HighScoreDefaultNames	char *[10]	names of the default high score entries

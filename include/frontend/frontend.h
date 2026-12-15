@@ -3,7 +3,7 @@
 #include "platform/base.h"
 #include "renderer/hal.h"
 
-/* frontend: game front end (src/frontend/*). Owner: frontend. Partial: unknown bytes are unk_XXX (hex offset).
+/* frontend: game front end (src/frontend/ sources). Owner: frontend. Partial: unknown bytes are unk_XXX (hex offset).
  * Mirrored for the DLL in include/frontend/frontend.h. */
 
 /* ------------------------------------------------------------------ */

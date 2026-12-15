@@ -31,7 +31,7 @@
 00428ff4	Shadow_Update	void __cdecl Shadow_Update(LayerPool *pool, void *a, Backdrop *b, f32 t)	
 0042901d	Shadow_UpdateLayers	void __cdecl Shadow_UpdateLayers(LayerPool *pool, void *a, ShadowInfo *info, f32 t)	
 # ---- cheats.c: passcodes (CRC32 of the typed code, 35 entries at 005eb300)
-004291e0	Cheat_Apply	s8 __cdecl Cheat_Apply(char *code, s8 mode, u8 *outHidden)	CRC32 the 10-char code, look it up in g_CheatCodeCrc[35]; mode 0 set / 1 clear / other toggle-query the bit in progressFlags. Returns 0 unknown, 1 disabled, 2 enabled. Codes 7..18 are exclusive (set clears the others)
+004291e0	Cheat_Apply	s8 __cdecl Cheat_Apply(char *code, s8 mode, u8 *outHidden)	CRC32 the 10-char code, look it up in g_CheatCodeCrc[35]; mode 0 set / 1 clear / other toggle-query the bit in progressFlags. Returns 0 for an unknown code (and for code 4), 1 if the cheat is now enabled, 2 if it is now disabled. Codes 7..18 are exclusive (set clears the others)
 00429494	Cheat_CountEnabled	s32 __cdecl Cheat_CountEnabled(void)	
 004294eb	Cheat_FindCode	u8 __cdecl Cheat_FindCode(char *code)	index of the passcode (0x23 = not found)
 00429549	Crc32_Update	u32 __cdecl Crc32_Update(u32 *table, char *data, u32 len)	init 0xfac5fac5, no final xor
@@ -102,7 +102,7 @@
 00432c0a	Cutscene_GetFadeProgress	f32 __cdecl Cutscene_GetFadeProgress(void)	1.0 when no fade (cutscene copy of Fade_GetProgress)
 00432c4b	Frontend_GetTurretModelName	char *__cdecl Frontend_GetTurretModelName(u8 objType)	object type 0xd/0x28/0x2a/0x2b/0x2e/0x41/0x42 -> model name, else NULL
 00432d40	Font_InitAll	void __cdecl Font_InitAll(void)	clears the 12 fonts (g_Fonts), sets idChar 'A'+n, default layout flags 1, width 0x140
-00432e3a	Font_GetVisibleMask	u32 __cdecl Font_GetVisibleMask(u8 fontId)	font->pool field at +0x20 (mapping pointer)
+00432e3a	Font_GetCharMap	u8 *__cdecl Font_GetCharMap(u8 fontId)	the 256-entry char -> glyph map (0xff = glyph missing); used by Subtitles to test for unsupported characters
 00432e5a	Font_Load	void __cdecl Font_Load(void *pool, u16 fontId, u16 numLayers, u16 maxChars)	loads "fonts\\%s%s" mip files, creates per-glyph alpha/solid materials, allocates numLayers FontLayers and the char offset/material pools. Asserts font_id < FONTS_MAX_FONTS (12)
 004338d7	Font_BuildCharMap	void __cdecl Font_BuildCharMap(u8 fontId)	256-entry char -> glyph index (0xff = missing; 0 and 1..6 map to glyph 0)
 004339a3	Font_LoadEffectMaterials	void __cdecl Font_LoadEffectMaterials(s8 skipSolid)	loads the 6 colour glow bitmaps (yellow_bnt...) into alpha/solid materials g_FxMatAlpha[6] g_FxMatSolid[6]
@@ -111,7 +111,7 @@
 00433d0e	Font_SetLayerAlpha	void __cdecl Font_SetLayerAlpha(u16 fontId, u16 layer, s8 alpha)	alpha -1 = opaque (switches to the solid materials), -2 = opaque with alpha materials, 0..255 translucent; hides layer when 0
 00434073	Font_CentreLayer	f32 __cdecl Font_CentreLayer(u16 fontId, u16 layer, f32 scale)	sets layer scale and recomputes the origin so the text stays centred
 00434254	Font_GetLayer	FontLayer *__cdecl Font_GetLayer(u16 fontId, u16 layer)	
-0043429a	Font_SetPoolVisible	void __cdecl Font_SetPoolVisible(u16 fontId, u8 visible)	
+0043429a	Font_AddLayersToPool	void __cdecl Font_AddLayersToPool(u16 fontId, u8 priority)	adds every layer of the font to its LayerPool with the given priority
 0043432a	Font_SetText	FontLayer *__cdecl Font_SetText(u16 fontId, char *text, u16 layer, s16 x, s16 y)	lays out text into the layer (Font_Layout) and registers it in the pool
 00434518	Font_Layout	void __cdecl Font_Layout(u16 fontId, FontLayer *l, u32 maxLen, char *text, s16 x, s16 y)	control codes: \n newline, ~ half-line, \t tab stop, 1..6 icon glyphs; word wrap via g_FontWrapWidth; centred/right via g_FontLayoutFlags
 00434ad4	Font_GetLineOffset	s16 __cdecl Font_GetLineOffset(s16 line)	calls g_FontLineOffsetFn when layout flag 8 is set
@@ -130,8 +130,8 @@
 00435c92	FontGlow_GetGlowLayer	FontLayer *__cdecl FontGlow_GetGlowLayer(FontGlow *g)	
 00435ca0	FontGlow_StartErase	void __cdecl FontGlow_StartErase(FontGlow *g)	
 00435cd2	FontGlow_CreateGlowLayer	FontLayer *__cdecl FontGlow_CreateGlowLayer(u16 w, u16 h)	ZA_fnt glow material layer
-00435f43	Font_GetAlphaMaterial	u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch)	0xffff if the char has no glyph
-00435fe9	Font_GetSolidMaterial	u16 __cdecl Font_GetSolidMaterial(u16 fontId, s8 ch)	also maps chars 1..6 to the effect materials
+00435f43	Font_GetSolidMaterial	u16 __cdecl Font_GetSolidMaterial(u16 fontId, s8 ch)	opaque material of a char, 0xffff if it has no glyph
+00435fe9	Font_GetAlphaMaterial	u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch)	alpha-blended material of a char; chars 1..6 map to the effect glyph materials; 0xffff if none
 004360dc	Font_GetCharWidth	u16 __cdecl Font_GetCharWidth(u16 fontId, s8 ch)	
 00436182	Font_GetHeight	u16 __cdecl Font_GetHeight(u16 fontId)	
 004361c8	Font_GetMaterialWidth	u16 __cdecl Font_GetMaterialWidth(u16 fontId, s16 materialId)	advance width of a glyph material
