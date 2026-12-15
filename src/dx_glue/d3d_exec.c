@@ -234,9 +234,8 @@ static void ExecTexEnv(const u8* cmd)
 }
 
 // 00578c60: run a display list. dl = first command; commands live in HalDLBlocks (data at block+8) chained
-// by DLOP_NEXT_BLOCK. Returns 0 if BeginScene fails, else 1. Quirks kept: DLOP_RENDER_MODE (0x07) resets the
-// CALL nesting depth to 0; the CALL stack has 9 entries and is not bounds-checked. An unknown opcode makes the
-// original spin forever; here it ends the list.
+// by DLOP_NEXT_BLOCK. Returns 0 if BeginScene fails, else 1. Quirk kept: the CALL stack has 9 entries and
+// is not bounds-checked. An unknown opcode makes the original spin forever; here it ends the list.
 u32 __fastcall d3d_ExecuteDL(u8* dl)
 {
     struct { u8* ret; HalDLBlock* block; } stack[9];
@@ -295,8 +294,7 @@ u32 __fastcall d3d_ExecuteDL(u8* dl)
         case DLOP_RENDER_MODE:
             ExecRenderMode(p);
             p += 0x14;
-            depth = 0;
-            continue;
+            break;   // returns to 0x578ca6, past the depth reset at 0x578ca1: CALL depth is kept
         case DLOP_SORT_PASS:
             if (p[1])
                 g_d3d.flags |= D3DF_DECAL_SORT;
