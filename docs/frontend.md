@@ -70,3 +70,34 @@ string with its own colour, alpha and origin). A `LayerPool` z-orders layers fro
 `Font_AddLayersToPool` registers a font's layers. Text can cross-fade (`FontFade`, front/back layer)
 or typewrite with a glow (`FontGlow`). Backdrops are tiled JPEGs decoded by the game's own baseline
 JPEG decoder (`JpegDec_*`, not IJG).
+
+### Font API (include/frontend/fonts.h)
+
+Ported and hooked: `Font_Load` (00432e5a), `Font_SetText` (0043432a), `Font_Layout` (00434518),
+`Font_LoadEffectMaterials` (004339a3), `FontFade_Create/SetText/Update` (00434b2b, 00434c53, 00434db0),
+`FontGlow_Create/Start/Update` (00434f0d, 0043510b, 004351ef) and `FontGlow_CreateGlowLayer` (00435cd2).
+`Font_Detach` (00433c1b) is what audio calls `TextWindow_Destroy`.
+
+`Font_Layout` switches on a byte table at 00434a55: 0 ends, 9 tab, 10 newline, 0x20 space, 0x7e half
+line. Control codes 1..6 are effect glyphs (materials at 006477d6 + 2*c, offsets at 005eea5c + 4*c,
+advance at 005eea57 + c). Word wrap (flag 4) rewrites the space before an overflowing word to a
+newline in the caller's text buffer. Centre (flag 2) and right (flag 0x10) alignment are applied per
+line after the pass.
+
+`FontGlow` starts with a `FontLayer`-compatible header. Fields: timer +0x30, trailTimer +0x34 (f32),
+scale +0x38 (f32), font +0x3c, layer +0x3d, shown +0x3e, x +0x40, y +0x42, total +0x44, rate +0x46
+(chars per second), glowLen +0x47, alpha +0x48, glowOffsets +0x4a, glowLayer +0x44c, pool +0x450,
+erasing +0x454, all-shown +0x455, started +0x456.
+
+## Screen state machine, ported (main_frontend.cpp)
+
+`Frontend_Run`, `Frontend_SelectLevel` (0043c97e, bridge) and `Frontend_SelectCraft` (0043cab5,
+hangar) are ported. Per state mode data (width, height, hal words, sound settings) comes from the
+14 byte entries at 005f0f40. Each loop pass silences sound, reconfigures the video/sound mode with
+`gsys_ChangeMode`, loads the `data` and `data2` resource groups and `front_TXT`, runs the screen,
+then tears everything down again. `Shell_CopyDisplayConfig` takes its 0x4c byte descriptor by value.
+The screens themselves (Title, Tally, Scroller, Credits, Intro, Ending, Hangar, Bridge, debug menu)
+still run the original code.
+
+Pilot slots (load_save.cpp): `Save_NewGame`, `Save_LoadSlot`, `Save_StoreCurrent`, `Save_GetSlot`,
+`Save_PutSlot` are ported.
