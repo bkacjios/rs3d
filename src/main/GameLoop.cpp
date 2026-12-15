@@ -986,3 +986,198 @@ s32 __cdecl GameLoop_OnRespawn(s32 id, f32 dt)
     return 1;
 }
 RE_HOOK(0x0046B6B3, GameLoop_OnRespawn);
+
+// ---- main_GameStateLoop (0046cc75) ---------------------------------------------------
+// The top-level state machine of the game thread (called by the shell after the attract
+// intro): front end -> cutscene -> mission (GameLoop_Init/Run/Shutdown) -> result handling.
+// g_MissionResult codes: 0 died (retry), 1 success, 2 restart, 3 game over, 4 quit,
+// 5 quit demo, 6 back to the front end.
+RE_FUNC(0x0046C2C4, void, __cdecl,    App_SetDisplayMode, (s32 mode));          // body is a bare ret
+RE_FUNC(0x0043C230, void, __cdecl,    Frontend_Run, (void* gameInfo, u8 screen, u8 arg));
+RE_FUNC(0x0043C1C2, u8,   __cdecl,    Frontend_IsLowMemory, ());
+RE_FUNC(0x0043BC6F, u8,   __cdecl,    Settings_GetSeenBit, (u8 bit));
+RE_FUNC(0x0043BCAA, void, __cdecl,    Settings_SetSeenBit, (u8 bit));
+RE_FUNC(0x00429778, void, __cdecl,    Cutscene_Play_, (u16 level, s8 type, u8 flag));
+RE_FUNC(0x0046C920, void, __cdecl,    Main_Nop, ());
+RE_FUNC(0x00588070, u8,   __fastcall, gsys_ChangeMode, (void* video, void* hal, void* sound));
+RE_FUNC(0x00586B90, s32,  __stdcall,  gsys_RegisterResource, (const char* name));
+RE_FUNC(0x00586D40, u8,   __stdcall,  gsys_UnregisterResource, (s32 group));
+RE_FUNC(0x0043BF1C, void, __cdecl,    Cheat_RestoreSessionFlags, ());
+RE_FUNC(0x0043AE82, void, __cdecl,    Save_ResetLives, ());
+RE_FUNC(0x004296A0, void, __cdecl,    Cheat_StartMedalCutscene, (void* medals, s32 arg));
+RE_FUNC(0x0046620C, void, __cdecl,    Demo_RestoreSettings_, ());
+RE_FUNC(0x004661A0, void, __cdecl,    Demo_RequestStop_, ());
+RE_FUNC(0x0043C1D9, void, __cdecl,    Demo_NextIndex, ());
+#define g_GameInfoPtr       reinterpret_cast<void*>(0x00704220)
+#define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
+#define g_ContinueMode      RE_GLOBAL(0x00704961, u8)
+#define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
+#define g_HighestLevel      RE_GLOBAL(0x0070495F, u8)
+#define g_FrontendFlag65    RE_GLOBAL(0x00704965, u8)
+#define g_FirstAttempt      RE_GLOBAL(0x00704FEC, u8)
+#define g_OptFrontendIntro  RE_GLOBAL(0x005F8878, u8)
+#define g_LevelResGroup     RE_GLOBAL(0x007051F0, s32)
+#define g_CutsceneCraftTbl  RE_ARRAY(0x005F8498, u8)   // 4-byte entries, craft of each level's cutscene
+#define g_LevelNum          RE_GLOBAL(0x00704220, u8)
+#define g_CraftNum          RE_GLOBAL(0x00704221, u8)
+#define g_AppDescriptorRaw  0x005F8898
+
+void __cdecl main_GameStateLoop()
+{
+    for (;;) {
+        // ---- top: back at the front end between missions ----
+        g_GameInfoFlags &= ~0x20u;
+        g_GameInfoFlags &= ~0x200u;
+        g_GameInfoFlags &= ~0x400u;
+        g_ProgressFlags &= ~0x20u;
+        App_SetDisplayMode(1);
+        if (g_FrontendFlag60) {
+            if (g_OptFrontendIntro)
+                Frontend_Run(g_GameInfoPtr, 0xa, 0);
+            if (Frontend_IsLowMemory() && Settings_GetSeenBit(5) == 0) {
+                App_SetDisplayMode(1);
+                Frontend_Run(g_GameInfoPtr, 3, 0xb);
+                Settings_SetSeenBit(5);
+            }
+        }
+        if (!g_ContinueMode && g_MissionResult != 6 && g_MissionResult != 5 && g_MissionResult != 3) {
+            App_SetDisplayMode(2);
+            Cutscene_Play_(0x13, 2, 0);
+        }
+
+    front_end:
+        for (;;) {
+            u8 arg = g_GameOverShown ? 4 : 0;
+            App_SetDisplayMode(1);
+            u8 screen = (g_ContinueMode == 1) ? 1 : 2;
+            Frontend_Run(g_GameInfoPtr, screen, arg);
+
+            if (g_GameInfoFlags & 0x400) {
+                // Attract mode: play every level's intro and outro cutscene.
+                g_GameInfoFlags &= ~0x800u;
+                App_SetDisplayMode(2);
+                for (u8 b = 0; b <= 0xf; b++) {
+                    g_CraftNum = g_CutsceneCraftTbl[b * 4];
+                    Cutscene_Play_(b, 0, 0);
+                    if (g_GameInfoFlags & 0x800)
+                        break;
+                    g_CraftNum = g_CutsceneCraftTbl[b * 4];
+                    Cutscene_Play_(b, 1, 0);
+                    if (g_GameInfoFlags & 0x800)
+                        break;
+                }
+                g_GameInfoFlags &= ~0x800u;
+                g_GameInfoFlags &= ~0x400u;
+                g_LevelNum = 0;
+                g_ContinueMode = 0;
+                PC_StartShell();
+                continue;                       // back to 46cd84
+            }
+            g_FirstAttempt = 1;
+
+            for (;;) {
+                if (!(g_GameInfoFlags & 0x100)) {
+                    App_SetDisplayMode(2);
+                    Cutscene_Play_(g_LevelNum, 0, 0);
+                    if ((g_GameInfoFlags & 0x20) && (g_GameInfoFlags & 0x800)) {
+                        // Demo playback was aborted during the cutscene.
+                        g_GameInfoFlags &= ~0x800u;
+                        g_GameInfoFlags &= ~0x20u;
+                        g_MissionResult = 5;
+                        g_ContinueMode = 0;
+                        Demo_NextIndex();
+                        goto front_end;
+                    }
+                }
+                App_SetDisplayMode(0);
+                Demo_RequestStop_();
+                Main_Nop();
+                gsys_ChangeMode(reinterpret_cast<void*>(g_AppDescriptorRaw + 0x10),
+                                reinterpret_cast<void*>(g_AppDescriptorRaw + 0x2c),
+                                reinterpret_cast<void*>(g_AppDescriptorRaw + 0x1c));
+                g_LevelResGroup = gsys_RegisterResource("data");
+                gsys_RegisterResource("data2");
+                GameLoop_Init();
+                GameLoop_Run();
+                GameLoop_Shutdown();
+                gsys_UnregisterResource(g_LevelResGroup);
+                gsys_UnregisterResource(-1);
+                if (g_MissionResult != 4 && g_MissionResult != 5 && g_MissionResult != 1)
+                    Cheat_RestoreSessionFlags();
+
+                bool toGameOver = false;
+                switch (g_MissionResult) {
+                case 0:     // died, no lives lost beyond the retry
+                    g_Lives[0]--;
+                    if (g_Lives[0] > 0) {
+                        App_SetDisplayMode(1);
+                        Frontend_Run(g_GameInfoPtr, 4, 2);
+                        goto next_top;
+                    }
+                    toGameOver = true;
+                    break;
+                case 1: {   // mission complete
+                    App_SetDisplayMode(2);
+                    Cutscene_Play_(g_LevelNum, 1, 0);
+                    u8 prevHighest = g_HighestLevel;
+                    Save_ResetLives();
+                    u32 next = (u32)g_LevelNum + 1;
+                    g_HighestLevel = (next > g_HighestLevel) ? (u8)next : g_HighestLevel;
+                    App_SetDisplayMode(1);
+                    Frontend_Run(g_GameInfoPtr, 4, 0);
+                    if (g_LevelNum >= 0x10)
+                        goto next_top;
+                    if ((g_LevelNum == 0xf && prevHighest <= 0xf) || g_FrontendFlag65) {
+                        App_SetDisplayMode(2);
+                        Cheat_StartMedalCutscene(reinterpret_cast<void*>(0x0070494C), 0);
+                        App_SetDisplayMode(1);
+                        Frontend_Run(g_GameInfoPtr, 9, 0);
+                        g_ContinueMode = 0;
+                        g_GameOverShown = 1;
+                        g_MissionResult = 3;
+                    } else {
+                        g_LevelNum++;
+                    }
+                    goto next_top;
+                }
+                case 2:     // restart
+                    g_FirstAttempt = 0;
+                    g_Lives[0]--;
+                    if (g_Lives[0] > 0) {
+                        App_SetDisplayMode(1);
+                        Frontend_Run(g_GameInfoPtr, 4, 1);
+                        continue;               // straight back to the mission start (46cedf)
+                    }
+                    toGameOver = true;
+                    break;
+                case 3:     // game over
+                    toGameOver = true;
+                    break;
+                case 4:
+                case 5:     // quit / quit demo
+                    Demo_RestoreSettings_();
+                    g_ContinueMode = 0;
+                    Demo_NextIndex();
+                    goto next_top;
+                case 6:     // back to the front end
+                    g_ContinueMode = 0;
+                    g_GameOverShown = 0;
+                    goto next_top;
+                default:
+                    Assert_Fail("FALSE", reinterpret_cast<const char*>(0x005F9278), 0x26f);
+                    continue;                   // 46cedf
+                }
+                if (toGameOver) {
+                    g_ContinueMode = 0;
+                    g_MissionResult = 3;
+                    App_SetDisplayMode(1);
+                    Frontend_Run(g_GameInfoPtr, 4, 3);
+                    g_GameOverShown = 1;
+                    goto next_top;
+                }
+            }
+        }
+    next_top:;
+    }
+}
+RE_HOOK(0x0046CC75, main_GameStateLoop);
