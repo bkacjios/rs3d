@@ -96,7 +96,7 @@
 0040b8ee	Script_GetActorAiValue	f32 __cdecl Script_GetActorAiValue(char *name)	AI record value via 00401171 [I]
 0040b94e	Script_DamageActor	s32 __cdecl Script_DamageActor(char *name, s32 damage)	static actor: subtract health (type 0x14 also spawns 004c1717); object: MSG_HIT type 7. Returns remaining health
 0040badd	Script_SetActorMode	void __cdecl Script_SetActorMode(char *name, s32 mode)	message 9 with mode 0..2
-0040bb39	Script_SetVar70406c	void __cdecl Script_SetVar70406c(s32 value)	
+0040bb39	Script_SetVar70406c	void __cdecl Script_SetVar70406c(f32 value)	
 0040bb46	Script_Say	void __cdecl Script_Say(s32 line)	Speech_Queue(line,'s',0,0x43)
 0040bb5d	Script_SayDelayed	void __cdecl Script_SayDelayed(s32 line, f32 delay)	
 0040bb76	Script_StopSpeech	void __cdecl Script_StopSpeech(void)	
@@ -545,7 +545,7 @@
 0040b4eb	Script_IsRetry	u8 __cdecl Script_IsRetry(void)	
 0040b4fc	Script_SetByte7041de	void __cdecl Script_SetByte7041de(s32 v)	clamped 0..255
 0040b526	Script_AddEvent	u32 __cdecl Script_AddEvent(void *fn, u8 a, u8 b, u8 c, s32 d)	GameEvents_Add
-0040b557	Script_AddDeferredCall	u8 __cdecl Script_AddDeferredCall(void *fn, void *arg)	
+0040b557	Script_AddDeferredCall	u8 __cdecl Script_AddDeferredCall(void *fn, f32 delay)	
 0040b57a	Script_PlayCutscene	void __cdecl Script_PlayCutscene(char *camera)	loop event 0x40
 0040b596	Script_DistanceToActor	f32 __cdecl Script_DistanceToActor(char *name)	player to actor
 0040b64d	Script_GetPlayerHeight	f32 __cdecl Script_GetPlayerHeight(void)	

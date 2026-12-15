@@ -16,3 +16,20 @@
 0064b710	g_modelSimpleStack	u8[96]	
 00704ccc	g_modelSimpleUsed	s32	
 00707a00	g_sphereSlotStack	u8[128]	free g_SphereCache slots (top = g_SphereFreeCount)
+00645a40	g_HeightLimit	f32	Craft_GetHeightLimit
+00645a48	g_GroundPitchBlend	f32	Craft_LimitAltitude: ground-craft pitch blend 0..1
+00645a4c	g_LevelMaxX	f32	level box (Craft_SteerInBounds)
+00645a50	g_LevelMaxZ	f32	
+00645c60	g_GroundRollBlend	f32	Craft_LimitAltitude: ground-craft roll blend 0..1
+00645e70	g_CraftMaxY	f32	lowest flight level (world y points down)
+00645e74	g_LevelMinX	f32	
+00645e78	g_LevelMinZ	f32	
+00645e7c	g_CraftMinY	f32	highest flight level (Craft_GetMinHeight)
+00645f68	g_WarningTimer	f32	speech warning cooldown
+00645f6c	g_HitCommentUrgent	u8	Craft_SayHitComment: next line without speech flag 0x10
+00645f70	g_AutoPitchActive	u8	Craft_Fly: nose being levelled
+00645f74	g_KnockbackRumble	s32	force-feedback strength, fades by 10 per frame
+005e9700	g_WorldUp	HalVec3	(0, 1, 0)
+005e9384	g_RegenEnabled	u8	shields recharge (Craft_RegenShields)
+00705460	g_LevelCentre	HalVec3	Craft_SteerInBounds steers toward it
+0070525c	g_ScriptCounters	s32[8]	[I] mission script counters (length unknown)
