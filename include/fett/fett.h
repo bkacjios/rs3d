@@ -87,3 +87,36 @@ void __cdecl Bitmap_StretchRow(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, 
 void __cdecl Bitmap_ImageConvert(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src);
 void __cdecl Bitmap_ImageScale(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src);
 void __cdecl Bitmap_ImageConvertToFormat(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette);
+
+// "GUI=insane" window service table (0x63a3d0, 42 slots; the pointer is at 0x708640).
+typedef struct GuiVtbl {
+    void (*PollEvents)(void);                                      // +0x00
+    s32 (*PostEvent)(s32 x, s32 y, s32 buttons, s32 key);          // +0x04 returns the key left over
+    void (*SetScreen)(InsaneBitmap *screen);                       // +0x08
+    void (*stub3)(void);                                           // +0x0c
+    void (*stub4)(void);                                           // +0x10
+    void (*stub5)(void);                                           // +0x14
+    s32 (*WinCreate)(void **out, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 a, u32 flags,
+                     void *bitmap, s32 userSize);                  // +0x18
+    void (*WinDestroy)(void **win);                                // +0x1c
+    void (*WinReapDestroyed)(void);                                // +0x20
+    void (*WinResolveRect)(s32 *x, s32 *y, s32 *w, s32 *h, void *parent, u32 flags); // +0x24
+    void (*WinSetMargins)(void *win, s32 left, s32 top, s32 right, s32 bottom);       // +0x28
+    void (*stub11)(void);                                          // +0x2c
+    void (*WinActivatePrevious)(void *win);                        // +0x30
+    void (*WinSetScroll)(void *win, s32 x, s32 y, u32 flags);      // +0x34
+    void (*WinSetClientSize)(void *win, s32 w, s32 h);             // +0x38
+    void (*WinInvalidate)(void *win, InsaneRect *rect, s32 flag);  // +0x3c
+    void (*WinUpdate)(void *win, InsaneRect *clip, s32 flag);      // +0x40 win 0 = the desktop
+    void *slots17_25[9];                                           // +0x44 Win_Create* (dialog, label, button, picture, text, edit, list, scrollbar, custom)
+    void *DlgTextEditor, *DlgSlot27, *DlgFileRequester, *DlgSlot29, *DlgSlot30; // +0x68..
+    void *DlgChooseFromList, *DlgMessageBox, *DlgGetString, *DlgGetStringUpper, *DlgGetStringNumber; // +0x7c..
+    void *DlgEditText, *DlgChooseFromListEx, *DlgRun;              // +0x90..
+    void *DlgProgressOpen, *DlgProgressUpdate, *DlgProgressClose;  // +0x9c..
+} GuiVtbl;
+
+#define g_fettGui RE_GLOBAL(0x00708640, GuiVtbl *)
+
+s32 __cdecl Fett_Begin(void);
+s32 __cdecl Fett_RunFrame(u32 flags);
+void __cdecl Fett_Tick(u32 flags);
