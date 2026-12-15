@@ -15,8 +15,11 @@ update changes no code here: besides the EXE it only replaces `DATA\OUT\DATA.DAT
 copy is in `work/patches/v1.0-data/`. An earlier EXE (update 1.0.1 or the first CD) would
 be needed for `#ifdef` version branches.
 
-GOG/Steam (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3): `Rogue Squadron.EXE` is this
-same 1.2 build with two byte patches; the data files match 1.2. In code they are `#ifdef RE_GOG`
+GOG (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3): `Rogue Squadron.EXE` is this same
+1.2 build with two byte patches; the data files match 1.2. Steam: the same as GOG (`.rdata`,
+`.data`, `.rsrc`, `.reloc` identical) but wrapped by SteamStub: `.text` is encrypted on disk and
+decrypted by the `.bind` stub after the DLLs load, so `src/re/dllmain.cpp` then installs the
+hooks from a thread once 0x401000 holds the expected code. In code they are `#ifdef RE_GOG`
 branches, switched by the CMake option `-DRE_GOG=ON` (default OFF = CD 1.2). Until those
 functions are decompiled, `src/re/variants.cpp` applies the same bytes at load:
 - 0x4EC47E in `CD_VerifyDisc`: `mov al,[0x60DB0C]` (a0) becomes `mov [0x60DB0C],al` (a2), so

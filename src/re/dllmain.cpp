@@ -50,6 +50,45 @@ extern "C" __declspec(dllexport) int RE_Attach(void)
     return 0;
 }
 
+namespace re {
+
+// First bytes of .text (0x401000) of the decrypted EXE. The Steam EXE is wrapped by SteamStub:
+// its .text is encrypted on disk and decrypted by the stub (.bind section) after the DLLs are
+// loaded, so hooks written in DllMain would be overwritten. Then the hooks wait for decryption.
+static const BYTE kTextStart[16] = {0x55, 0x8b, 0xec, 0x51, 0x8b, 0x45, 0x10, 0x89,
+                                    0x45, 0xfc, 0x8b, 0x4d, 0x08, 0x33, 0xd2, 0x8a};
+
+static bool TextDecrypted()
+{
+    return memcmp((const void*)0x00401000, kTextStart, sizeof kTextStart) == 0;
+}
+
+static void Install()
+{
+    ApplyVariantPatches();
+    int n = InstallHooks();
+    Log("rogue_re: %d hook(s) installed", n);
+#ifndef RE_NO_REPLAY
+    ReplayStart();
+#endif
+}
+
+static DWORD WINAPI WaitForDecryption(LPVOID)
+{
+    for (DWORD start = GetTickCount(); GetTickCount() - start < 30000;) {
+        if (TextDecrypted()) {
+            Log("rogue_re: .text decrypted after %lu ms", GetTickCount() - start);
+            Install();
+            return 0;
+        }
+        Sleep(0);
+    }
+    Log("rogue_re: .text never matched the expected code: no hooks");
+    return 0;
+}
+
+} // namespace re
+
 extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 {
     if (reason != DLL_PROCESS_ATTACH)
@@ -61,11 +100,11 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
         re::Log("rogue_re: host is not ROGUE SQUADRON.EXE v1.0 at 0x400000: no hooks");
         return TRUE;
     }
-    re::ApplyVariantPatches();
-    int n = re::InstallHooks();
-    re::Log("rogue_re: %d hook(s) installed", n);
-#ifndef RE_NO_REPLAY
-    re::ReplayStart();
-#endif
+    if (re::TextDecrypted()) {
+        re::Install();
+    } else {
+        re::Log("rogue_re: .text encrypted (SteamStub): installing hooks after decryption");
+        CreateThread(nullptr, 0, re::WaitForDecryption, nullptr, 0, nullptr);
+    }
     return TRUE;
 }

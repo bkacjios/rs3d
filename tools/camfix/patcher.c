@@ -2,8 +2,8 @@
  * falls behind the craft. Run it in the game folder (or pass the folder as argument).
  *   rs3d_camfix.exe [GAMEDIR]             install
  *   rs3d_camfix.exe --uninstall [GAMEDIR] restore the original EXE
- * Known EXEs: the CD / update 1.2 EXE and the GOG/Steam EXE (same build with a no-CD
- * and a frame-buffer-lock byte patch). Install keeps a backup (ROGUE SQUADRON.EXE.camfix-backup), adds an import of
+ * Known EXEs: CD / update 1.2, GOG (same build with a no-CD
+ * and a frame-buffer-lock byte patch) and Steam (SteamStub-wrapped). Install keeps a backup (ROGUE SQUADRON.EXE.camfix-backup), adds an import of
  * rogue_camfix.dll to the EXE and writes that DLL next to it. The DLL replaces one game
  * function, Camera_UpdateChase (0x45E03B); see src/main/camera.cpp in the decomp. */
 #include <stdio.h>
@@ -51,10 +51,9 @@ int main(int argc, char** argv)
 {
     int uninstall = argc > 1 && !strcmp(argv[1], "--uninstall");
     const char* dir = argc > 1 + uninstall ? argv[1 + uninstall] : ".";
-    char exe[1024], bak[1100], dll[1100], tmp[1100];
+    char exe[1024], bak[1100], dll[1100];
     snprintf(exe, sizeof exe, "%s\\ROGUE SQUADRON.EXE", dir);
     snprintf(bak, sizeof bak, "%s.camfix-backup", exe);
-    snprintf(tmp, sizeof tmp, "%s.camfix-new", exe);
     snprintf(dll, sizeof dll, "%s\\rogue_camfix.dll", dir);
     printf("Rogue Squadron 3D chase camera fix\n\n");
 
@@ -85,7 +84,7 @@ int main(int argc, char** argv)
     if (patchedBy >= 0) {
         printf("The EXE (%s) is already patched; updating rogue_camfix.dll.\n", kVariants[patchedBy].name);
     } else if (vi < 0) {
-        printf("Unknown ROGUE SQUADRON.EXE (size %lu, hash %016llx).\nKnown: CD/update 1.2, GOG/Steam. Nothing changed.\n",
+        printf("Unknown ROGUE SQUADRON.EXE (size %lu, hash %016llx).\nKnown: CD/update 1.2, GOG, Steam. Nothing changed.\n",
                (unsigned long)n, h);
         return Done(1);
     } else {
@@ -100,7 +99,9 @@ int main(int argc, char** argv)
             memcpy(p + kRuns[r].off, kRunBytes + kRuns[r].at, kRuns[r].len);
         }
         if (Fnv(p, psize) != kVariants[vi].patchedHash) { printf("Internal error: patch check failed.\n"); return Done(1); }
-        if (!WriteAll(tmp, p, psize) || remove(exe) != 0 || rename(tmp, exe) != 0) {
+        /* Overwrite in place (the backup exists): keeps the file's own name and case, which a
+         * remove + rename would change on case-sensitive file systems (Proton). */
+        if (!WriteAll(exe, p, psize)) {
             printf("Cannot replace %s (is the game running?).\n", exe);
             return Done(1);
         }
