@@ -9,7 +9,7 @@
 RE_FUNC(0x0048B0D8, s32, __cdecl, Speech_Shutdown, (void));
 RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x0044F489, void, __cdecl, SaveSlots_Refresh, (u32 slot, s32 arg, f32 t));
-RE_FUNC(0x004533A8, void*, __cdecl, Starfield_Create, (void));
+void* __cdecl Starfield_Create(void);   // 004533a8, below
 RE_FUNC(0x00453549, void, __cdecl, Starfield_BuildMesh, (f32* s));
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 RE_FUNC(0x00428A72, void, __cdecl, Frontend_NoOp2, (void));
@@ -693,3 +693,120 @@ void* __cdecl Ending_CreateShuttle(void)
     return s;
 }
 RE_HOOK(0x0045C9B9, Ending_CreateShuttle);
+
+// 00455909: fade the letter sprites of a title text: while alpha < 1 every letter of both rows
+// (29 sprites of 0x38 bytes at +0x140 and +0x798) gets the alpha in all four vertex colours, and
+// the flag 0x20 is set on the two row layers (+0xa4, +0xe8)
+void __cdecl TitleText_Fade(s32 t, f32 a)
+{
+    u8* p = (u8*)t;
+    if (!(a < 1.0f))
+        return;
+    for (s32 i = 0; i < 0x1d; i++) {
+        u8* row[2] = { p + 0x140 + i * 0x38, p + 0x798 + i * 0x38 };
+        for (s32 r = 0; r < 2; r++) {
+            u8 v = (u8)(s32)((double)a * 255.0);
+            row[r][0x33] = v;
+            row[r][0x2f] = v;
+            row[r][0x2b] = v;
+            row[r][0x27] = v;
+        }
+    }
+    *(u32*)(p + 0xa4) |= 0x20;
+    *(u32*)(p + 0xe8) |= 0x20;
+}
+RE_HOOK(0x00455909, TitleText_Fade);
+
+// 00456dde: the volume slider: knob alpha follows `v`, track length follows `max` (127 = full), both
+// at screen height y; hidden when v (or the length) is 0
+void __cdecl Slider_Update(LayerPool* pool, f32 v, f32 y, u8 max)
+{
+    Slider* s = RE_GLOBAL(0x00649278, Slider*);
+    FontLayer* track = &s->track;
+    FontLayer* knob = &s->knob;
+    track->scaleX = (f32)max / 127.0f;
+    knob->rgba[3] = (u8)(s32)((double)v * 255.0);
+    track->rgba[3] = knob->rgba[3];
+    knob->y = y;
+    track->y = y;
+    LayerPool_SetVisible(pool, track, (v != 0.0f && track->scaleX != 0.0f) ? 1 : 0);
+    LayerPool_SetVisible(pool, knob, v != 0.0f ? 1 : 0);
+    Shadow_UpdateLayers(pool, pool, &s->shadow, 0.0f);
+}
+RE_HOOK(0x00456DDE, Slider_Update);
+
+// One row of the option table at 0x005f2ac0 (12 bytes, 7 rows)
+typedef struct MenuOptionDef {
+    u16 textOff;        // +0 string id when the progress bit is clear
+    u16 textOn;         // +2 string id when it is set
+    u8  global;         // +4 0: bit tested in the player's own flag word, else in word 1
+    u8  unk_05;
+    u16 bit;            // +6 flag bit (0 = always shown, unless `global` and the 0x704253 switch is off)
+    u16 key;            // +8 matches the caller's `key`
+    u8  unk_0a;
+    u8  variant;        // +0xb matches the caller's `variant`
+} MenuOptionDef;
+#define g_MenuOptionDefs ((const MenuOptionDef*)0x005F2AC0)
+#define g_PlayerFlagWords RE_ARRAY(0x0070423C, u32)
+
+// 00452006: append to the menu `m` (string at +8+4n, state 5 at +0x28+n, row index at +0x74+4n) every
+// table row matching `key` and `variant`; `n` is the running count, returned
+u8 __cdecl Menu_FindItem(u32 player, Menu* m, u16 key, u8 n, s8 variant)
+{
+    u8* mb = (u8*)m;
+    for (u32 i = 0; i < 7; i++) {
+        const MenuOptionDef* d = &g_MenuOptionDefs[i];
+        if (d->bit == 0 && d->global != 0 && RE_GLOBAL(0x00704253, u8) == 0)
+            continue;
+        if (d->key != (u8)key || (u8)variant != d->variant)
+            continue;
+        u32 flags = (d->global == 0) ? g_PlayerFlagWords[player & 0xff] : g_PlayerFlagWords[1];
+        u32 id = (flags & (1u << d->bit)) ? d->textOn : d->textOff;
+        *(const char**)(mb + 8 + n * 4) = TextRes_GetString((s32)id);
+        mb[0x28 + n] = 5;
+        *(u32*)(mb + 0x74 + n * 4) = i;
+        n++;
+    }
+    return n;
+}
+RE_HOOK(0x00452006, Menu_FindItem);
+
+// 004533a8: the 0x1364 byte star mesh: 0x30 quads (0x34 byte records from +0xa4, vertex indices
+// 4n..4n+3 in strip order), a matrix at +0x20, plus pointers to the vertex block (+0x94), index block
+// (+0xa64) and quad list (+0x9c, count +0xa0)
+void* __cdecl Starfield_Create(void)
+{
+    u8* m = (u8*)gsys_malloc(0x1364, 0);
+    FRONTEND_ASSERT(m != NULL, "tl", "title.c", 0xfd1);
+    memset(m, 0, 0x1364);
+    hal_MtxIdentity((HalMatrix*)(m + 0x20));
+    *(u8**)(m + 0x14) = m + 0x50;
+    *(u8**)(m + 0x70) = m + 0x94;
+    *(u8**)(m + 0x74) = m + 0xa64;
+    *(u32*)(m + 0x64) = 0xc0;
+    *(u32*)(m + 0x5c) = 0x8260001;
+    *(u8**)(m + 0x9c) = m + 0xa4;
+    *(u32*)(m + 0xa0) = 0x30;
+    for (u32 i = 0; i < 0x30; i++) {
+        u8* q = m + 0xa4 + i * 0x34;
+        *(u32*)q = 0x9e;
+        *(u32*)(q + 4) = 0xd0c9005;
+        *(u32*)(q + 8) = 0;
+        *(u32*)(q + 8) = 0xffff0000;
+        *(u16*)(q + 0xc) = (u16)(i * 4);
+        *(u16*)(q + 0xe) = (u16)(i * 4 + 1);
+        *(u16*)(q + 0x10) = (u16)(i * 4 + 3);
+        *(u16*)(q + 0x12) = (u16)(i * 4 + 2);
+        *(u16*)(q + 0x1a) = 0;
+        *(u16*)(q + 0x16) = 0;
+        *(u16*)(q + 0x22) = 0x1000;
+        *(u16*)(q + 0x1e) = 0x1000;
+        u32 white = RE_GLOBAL(0x005F29C0, u32);
+        *(u32*)(q + 0x30) = white;
+        *(u32*)(q + 0x2c) = white;
+        *(u32*)(q + 0x28) = white;
+        *(u32*)(q + 0x24) = white;
+    }
+    return m;
+}
+RE_HOOK(0x004533A8, Starfield_Create);

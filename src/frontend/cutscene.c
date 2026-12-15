@@ -451,3 +451,26 @@ void __cdecl Cutscene_ClearMissiles(void)
         *(u32*)((u8*)0x006468B8 + i * 0x30) = 0;
 }
 RE_HOOK(0x0042FF1A, Cutscene_ClearMissiles);
+
+RE_FUNC(0x0056A0F0, u32, __fastcall, hal_GetFrameTiming, (HalFrameTiming* out));
+RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
+
+// 00431c20: like Frontend_GetFrameDelta but without the upper clamp (floor of 1/60 only)
+f32 __cdecl Cutscene_GetFrameTime(void)
+{
+    HalFrameTiming timing;
+    hal_GetFrameTiming(&timing);
+    f32 t = timing.flipTime;
+    RE_GLOBAL(0x00704FE4, u32)++;
+    f32 rem = (f32)crt_fmod((double)t, (double)timing.unk_1c);
+    if (rem > 0.0f) {
+        if ((double)rem / (double)timing.unk_1c < 0.5)
+            t = (f32)((double)t - (double)rem);
+        else
+            t = (f32)(((double)t + (double)timing.unk_1c) - (double)rem);
+    }
+    if (t <= 0.0f)
+        t = 0x1.1111122p-6f;
+    return t;
+}
+RE_HOOK(0x00431C20, Cutscene_GetFrameTime);

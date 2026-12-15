@@ -25,7 +25,7 @@ RE_FUNC(0x00436B08, void, __cdecl, JpegDec_Free, (void* dec));
 RE_FUNC(0x0043840B, void, __cdecl, JpegDec_DecodeStrip, (void* dec, void* out));
 
 void __cdecl Backdrop_Reload(Backdrop* b, char* name, u32 threadId);
-void __cdecl Shadow_UpdateLayers(LayerPool* pool, void* a, ShadowInfo* info, f32 t);
+
 void __cdecl Shadow_Build(LayerPool* pool, ShadowInfo* info, FontLayer* src, s16 w, s16 h, f32 y, u8 flag);
 Backdrop* __cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags);
 char* __cdecl Backdrop_MakeAlphaName(char* name);

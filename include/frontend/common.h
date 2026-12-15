@@ -22,6 +22,7 @@ void __cdecl LayerPool_Add(LayerPool* pool, FontLayer* layer, u8 priority);
 void __cdecl LayerPool_Remove(LayerPool* pool, FontLayer* layer);
 void __cdecl LayerPool_SetVisible(LayerPool* pool, FontLayer* layer, u8 visible);
 u8 __cdecl LayerPool_GetVisible(LayerPool* pool, FontLayer* layer);
+void __cdecl Shadow_UpdateLayers(LayerPool* pool, void* a, ShadowInfo* info, f32 t);   // backdrop.c
 FontLayer* __cdecl Font_GetLayer(u16 fontId, u16 layer);
 u16 __cdecl Font_GetMaterialWidth(u16 fontId, s16 materialId);
 

@@ -332,7 +332,7 @@
 004505f2	Title_UpdateLogoFade	void __cdecl Title_UpdateLogoFade(u32 a, f32 t)	
 0045085a	Menu_Build	u32 *__cdecl Menu_Build(u8 a, u8 b, u32 c)	builds a menu from the screen description (text items, "MAY THE FORCE BE WITH YOU!!!!" credits line, passcode entry)
 00451ee6	Menu_ShowItems	void __cdecl Menu_ShowItems(Menu *m, u32 mask, u8 visible)	lays out the selected menu items as font 5 text
-00452006	Menu_FindItem	u8 __cdecl Menu_FindItem(u32 a, s32 b, u16 c, u8 d, s8 e)	
+00452006	Menu_FindItem	u8 __cdecl Menu_FindItem(u32 player, Menu *m, u16 key, u8 n, s8 variant)	append matching rows of the 7-row option table 005f2ac0 to the menu, returns the new count
 004521b7	Menu_Reset	void __cdecl Menu_Reset(Menu *m)	
 004521d2	Menu_Update	void __cdecl Menu_Update(Menu *m, f32 a, f32 b, s8 c, s8 d)	
 0045286e	Menu_SetPending	void __cdecl Menu_SetPending(Menu *m, u32 v)	
@@ -362,7 +362,7 @@
 00455dea	Passcode_Screen	void __cdecl Passcode_Screen(s32 a, char *b, u32 c, f32 d, u32 e, s8 f)	passcode entry/status screen (h_state)
 00456bf4	Slider_Create	void __cdecl Slider_Create(LayerPool *pool, u32 priority)	
 00456c96	Slider_Alloc	void *__cdecl Slider_Alloc(Backdrop *a, s16 x, s16 y)	0x78 bytes: track layer, knob layer, shadow
-00456dde	Slider_Update	void __cdecl Slider_Update(u32 a, f32 v, u32 b, u8 max)	
+00456dde	Slider_Update	void __cdecl Slider_Update(LayerPool *pool, f32 v, f32 y, u8 max)	knob alpha = v*255, track scale = max/127, y of both
 00456ee0	Slider_SetStyle	void __cdecl Slider_SetStyle(s8 style)	
 00457046	Tally_Run	void __cdecl Tally_Run(u8 mode, u32 stats, u8 a, u8 b)	end-of-mission tally screen (back%d, mode < NUM_TALLY_MODES)
 004576e9	Tally_UpdateFlash	void __cdecl Tally_UpdateFlash(u32 *t, f32 a, f32 b)	

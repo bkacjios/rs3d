@@ -507,3 +507,30 @@ u32 __cdecl Frontend_ReturnZero(void)
     return 0;
 }
 RE_HOOK(0x0043D4F4, Frontend_ReturnZero);
+
+RE_FUNC(0x0056A0F0, u32, __fastcall, hal_GetFrameTiming, (HalFrameTiming* out));
+RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
+#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
+
+// 0043d4fb: frame time from the flip time, rounded to a whole number of refresh periods (field
+// +0x1c of the timing record), counted in g_RenderFrameCount and clamped to 1/60 .. 1/6 s
+f32 __cdecl Frontend_GetFrameDelta(void)
+{
+    HalFrameTiming timing;
+    hal_GetFrameTiming(&timing);
+    f32 t = timing.flipTime;
+    g_RenderFrameCount++;
+    f32 rem = (f32)crt_fmod((double)t, (double)timing.unk_1c);
+    if (rem > 0.0f) {
+        if ((double)rem / (double)timing.unk_1c < 0.5)
+            t = (f32)((double)t - (double)rem);
+        else
+            t = (f32)(((double)t + (double)timing.unk_1c) - (double)rem);
+    }
+    if (t <= 0.0f)
+        t = 0x1.1111122p-6f;   // 1/60
+    if (t > 0x1.555556p-3f)    // 1/6
+        t = 0x1.555556p-3f;
+    return t;
+}
+RE_HOOK(0x0043D4FB, Frontend_GetFrameDelta);
