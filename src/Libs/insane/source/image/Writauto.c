@@ -20,9 +20,9 @@ static inline void *RdPtr(const void *base, int off)   // handle fields are not 
     return p;
 }
 
-RE_FUNC(0x00536A95, s32, __cdecl, ImgWriteAuto_Open, (void **handle, const char *name));
-RE_FUNC(0x00536CA5, s32, __cdecl, ImgWriteAuto_WriteFrame, (void *handle, InsaneBitmap *bm, u32 *palette));
-RE_FUNC(0x00536C18, void, __cdecl, ImgWriteAuto_Close, (void **handle));
+s32 __cdecl ImgWriteAuto_Open(void **handle, const char *name);
+s32 __cdecl ImgWriteAuto_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette);
+void __cdecl ImgWriteAuto_Close(void **handle);
 
 // ---- ImgWriteAuto: Startup acquires the services, Shutdown releases them ----
 #define ImgWriteAuto_host RE_GLOBAL(0x006C52BC, LecShareHost *)
@@ -66,3 +66,86 @@ s32 __cdecl ImgWriteAuto_WriteImage(InsaneBitmap *bm, u32 *palette, char *name)
 }
 RE_HOOK(0x00536CCD, ImgWriteAuto_WriteImage);
 
+
+// Handle of the dispatcher: [0] the chosen writer's vtable, [1] its open handle (8 bytes, MEMORY.workspace).
+#define g_wrAutoMem RE_GLOBAL(0x006C52B4, MemoryVtbl *)
+#define WRITEAUTO_VTBL 0x00636048
+
+// 00536a95: picks the first other WRITEANIM module whose Accepts(name) is true and opens it.
+s32 __cdecl ImgWriteAuto_Open(void **handle, const char *name)
+{
+    void **h = g_wrAutoMem->Alloc(8, STR(0x006362B8), 0xe4);
+    if (h == 0)
+        return -1;
+    s32 count = ImgWriteAuto_host->Exists(STR(0x006362E0));
+    for (s32 i = 0; i < count; i++) {
+        const char *modName = ImgWriteAuto_host->Enumerate(STR(0x006362EC), i);
+        if (modName == 0)
+            continue;
+        h[0] = ImgWriteAuto_host->Acquire(STR(0x006362F8), modName);
+        if (h[0] == 0)
+            continue;
+        ImgWriteVtbl *vt = (ImgWriteVtbl *)h[0];
+        if ((u32)(uintptr_t)vt != WRITEAUTO_VTBL && ((s32(__cdecl *)(const char *))vt->Accepts)(name) != 0) {
+            s32 r = vt->Open(&h[1], name);
+            if (r == 0) {
+                *handle = h;
+                return 0;
+            }
+            ImgWriteAuto_host->Release(h[0]);
+            g_wrAutoMem->Free(h, STR(0x00636364), 0x105);
+            return r;
+        }
+        ImgWriteAuto_host->Release(h[0]);
+    }
+    ImgWriteAuto_host->Error(STR(0x0063630C));
+    g_wrAutoMem->Free(h, STR(0x0063633C), 0xfd);
+    return -1;
+}
+RE_HOOK(0x00536A95, ImgWriteAuto_Open);
+
+// 00536c18
+void __cdecl ImgWriteAuto_Close(void **handle)
+{
+    void **h = *handle;
+    ((ImgWriteVtbl *)h[0])->Close(&h[1]);
+    ImgWriteAuto_host->Release(h[0]);
+    if (*handle != 0)
+        g_wrAutoMem->Free(*handle, STR(0x0063638C), 0x119);
+    *handle = 0;
+}
+RE_HOOK(0x00536C18, ImgWriteAuto_Close);
+
+// 00536c79: WRITEANIM slot 3, forwarded with the inner handle (the two extra stack words are
+// passed on as they are).
+s32 __cdecl ImgWriteAuto_Setup(void *handle, s32 a, s32 b, s32 c)
+{
+    typedef s32(__cdecl * Fn)(void *, s32, s32, s32);
+    void **h = handle;
+    return ((Fn)((ImgWriteVtbl *)h[0])->Setup)(h[1], a, b, c);
+}
+RE_HOOK(0x00536C79, ImgWriteAuto_Setup);
+
+// 00536ca5
+s32 __cdecl ImgWriteAuto_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette)
+{
+    void **h = handle;
+    return ((ImgWriteVtbl *)h[0])->WriteFrame(h[1], bm, palette);
+}
+RE_HOOK(0x00536CA5, ImgWriteAuto_WriteFrame);
+
+// 00536d1b / 00536d4f: slots 7 and 8, forwarded with five further words.
+s32 __cdecl ImgWriteAuto_Slot7(void *handle, s32 a, s32 b, s32 c, s32 d, s32 e)
+{
+    typedef s32(__cdecl * Fn)(void *, s32, s32, s32, s32, s32);
+    void **h = handle;
+    return ((Fn)((ImgWriteVtbl *)h[0])->unk1c)(h[1], a, b, c, d, e);
+}
+RE_HOOK(0x00536D1B, ImgWriteAuto_Slot7);
+s32 __cdecl ImgWriteAuto_Slot8(void *handle, s32 a, s32 b, s32 c, s32 d, s32 e)
+{
+    typedef s32(__cdecl * Fn)(void *, s32, s32, s32, s32, s32);
+    void **h = handle;
+    return ((Fn)((ImgWriteVtbl *)h[0])->unk20)(h[1], a, b, c, d, e);
+}
+RE_HOOK(0x00536D4F, ImgWriteAuto_Slot8);

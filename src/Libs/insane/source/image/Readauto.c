@@ -59,9 +59,9 @@ RE_HOOK(0x00539F4D, ImgPcx_Accepts);
 
 // ---- READANIM "auto" reader: service startup/shutdown and the one-shot ReadImage -----------------
 #define STR(a) ((char *)(a))
-RE_FUNC(0x0053CC53, s32, __cdecl, ImgAuto_Open, (void **handle, const char *name));
-RE_FUNC(0x0053CE98, s32, __cdecl, ImgAuto_GetFrame, (void *handle, u8 *pixels, u32 *palette));
-RE_FUNC(0x0053CE03, void, __cdecl, ImgAuto_Close, (void **handle));
+s32 __cdecl ImgAuto_Open(void **handle, const char *name);
+s32 __cdecl ImgAuto_GetFrame(void *handle, u8 *pixels, u32 *palette);
+void __cdecl ImgAuto_Close(void **handle);
 
 // ---- ImgAuto: Startup acquires the services, Shutdown releases them ----
 #define ImgAuto_host RE_GLOBAL(0x006C5C08, LecShareHost *)
@@ -105,3 +105,62 @@ s32 __cdecl ImgAuto_ReadImage(u8 *pixels, u32 *palette, char *name)
 }
 RE_HOOK(0x0053CC05, ImgAuto_ReadImage);
 
+
+#define g_rdAutoMem RE_GLOBAL(0x006C5C00, MemoryVtbl *)
+#define READAUTO_VTBL 0x00637910
+
+// 0053cc53: like the writer dispatcher, but tries every READANIM module twice: pass 0 matches by
+// extension, pass 1 by file contents (Accepts(name, pass)).
+s32 __cdecl ImgAuto_Open(void **handle, const char *name)
+{
+    void **h = g_rdAutoMem->Alloc(8, STR(0x00637BAC), 0xfb);
+    if (h == 0)
+        return -1;
+    s32 count = ImgAuto_host->Exists(STR(0x00637BD4));
+    for (s32 pass = 0; pass < 2; pass++) {
+        for (s32 i = 0; i < count; i++) {
+            const char *modName = ImgAuto_host->Enumerate(STR(0x00637BE0), i);
+            if (modName == 0)
+                continue;
+            h[0] = ImgAuto_host->Acquire(STR(0x00637BEC), modName);
+            if (h[0] == 0)
+                continue;
+            ImgReadVtbl *vt = (ImgReadVtbl *)h[0];
+            if ((u32)(uintptr_t)vt != READAUTO_VTBL && vt->Accepts(name, pass) != 0) {
+                s32 r = vt->Open(&h[1], name);
+                if (r == 0) {
+                    *handle = h;
+                    return 0;
+                }
+                ImgAuto_host->Release(h[0]);
+                g_rdAutoMem->Free(h, STR(0x00637C54), 0x122);
+                return r;
+            }
+            ImgAuto_host->Release(h[0]);
+        }
+    }
+    ImgAuto_host->Error(STR(0x00637C00));
+    g_rdAutoMem->Free(h, STR(0x00637C2C), 0x118);
+    return -1;
+}
+RE_HOOK(0x0053CC53, ImgAuto_Open);
+
+// 0053ce03
+void __cdecl ImgAuto_Close(void **handle)
+{
+    void **h = *handle;
+    ((ImgReadVtbl *)h[0])->Close(&h[1]);
+    ImgAuto_host->Release(h[0]);
+    if (*handle != 0)
+        g_rdAutoMem->Free(*handle, STR(0x00637C7C), 0x136);
+    *handle = 0;
+}
+RE_HOOK(0x0053CE03, ImgAuto_Close);
+
+// 0053ce98
+s32 __cdecl ImgAuto_GetFrame(void *handle, u8 *pixels, u32 *palette)
+{
+    void **h = handle;
+    return ((ImgReadVtbl *)h[0])->GetFrame(h[1], pixels, palette);
+}
+RE_HOOK(0x0053CE98, ImgAuto_GetFrame);
