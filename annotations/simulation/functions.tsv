@@ -560,7 +560,7 @@
 0045db4f	Camera_SetPosEuler	void __cdecl Camera_SetPosEuler(void *cam, HalVec3 *pos, f32 *hpr)	
 0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(f32 *eye, f32 *target, f32 *hpr)	heading/pitch from eye to target; asserts RS_ABSLE(roll,180)
 0045dd0c	Camera_LookAtEx	void __cdecl Camera_LookAtEx(f32 *eye, f32 *target, f32 *hpr)	same as Camera_LookAt, other caller set
-0045de4d	Camera_SetMode	void __cdecl Camera_SetMode(void *cam, s32 mode)	[I]
+0045de4d	Camera_SetMode	void __cdecl Camera_SetMode(s32 vp, s32 mode, s32 arg)	[I]
 0045e03b	Camera_UpdateChase	void __cdecl Camera_UpdateChase(void *cam, f32 dt)	third-person chase camera [I]
 0045eb30	Camera_ClipToWorld	void __cdecl Camera_ClipToWorld(f32 *from, f32 *to)	keeps the camera above ground / out of terrain [I]
 0045edf0	Camera_GroundClearance	f32 __cdecl Camera_GroundClearance(f32 *pos)	[I]
@@ -587,7 +587,7 @@
 00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craft, CraftVars *cv)	asserts 0 <= v < MAX_VIEWPORTS (1)
 00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(s32 vp)	[I]
 0046314f	Camera_StartDeathView	void __cdecl Camera_StartDeathView(s32 vp)	[I]
-004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(void *cam, f32 dt)	speeder tow cable view [I]
+004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(s32 vp, f32 dt)	speeder tow cable view [I]
 00463a47	Camera_StartTowCutscene	void __cdecl Camera_StartTowCutscene(s32 vp)	[I]
 00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	asserts obj/target_id [I]
 00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(char *name)	[I]
