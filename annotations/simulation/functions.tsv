@@ -271,9 +271,9 @@
 004218b4	Secondary_Update	u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody *body, ModelInst *inst, s32 held, u16 *outTarget, u16 objId)	secondary weapon state machine per type (charge, launcher, lock-on, bomb); 1 = fire now (xwing.cpp)
 0042268f	Secondary_FindTarget	u16 __cdecl Secondary_FindTarget(ObjBody *body, u16 curTarget, HalVec3 *outPos, SecondarySlot *slot, u8 *outClass, f32 dt)	lock-on candidate [I]
 0042292c	Secondary_GetLaunchPoint	u8 __cdecl Secondary_GetLaunchPoint(HalVec3 *out, ObjBody *body, ModelInst *inst)	bomb impact point [I]
-00422ac6	Craft_DrawHud	void __cdecl Craft_DrawHud(u32 player, void *drawArgs, ObjFrame *frame)	targeting reticle / lock-on overlays [I]
-00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *out, u32 a, s8 r, s8 g, s8 b)	[I]
-00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	
+00422ac6	Craft_DrawHud	void __cdecl Craft_DrawHud(u32 player, void **drawArgs, ObjFrame *frame)	secondary HUD: reticle (slot+5), homing lock reticle/marker (types 3, 8), bomb impact marker (4)
+00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *rgba, u8 gauge, u8 on, u8 armed, u8 bomb, f32 power)	green; alpha 100 or 100*(1-gauge/190) (bomb /200), times power
+00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	frees slot 0 HUD materials, lock refs (types 3/8), charge emitters
 00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody *body, ModelInst *inst, s32 type, s32 gun, u16 target)	launches the secondary by type from locator scnd (bomb: zb) (xwing.cpp)
 0042437b	Secondary_GetBombTarget	s32 __cdecl Secondary_GetBombTarget(f32 *out)	slot 0 type 4 with a target
 004243c7	Secondary_IsType4Active	s32 __cdecl Secondary_IsType4Active(void)	

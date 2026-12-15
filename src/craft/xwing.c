@@ -870,6 +870,273 @@ u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst
 }
 RE_HOOK(0x0042292C, Secondary_GetLaunchPoint);
 
+// ---- secondary-weapon HUD ------------------------------------------------------------------
+// The view handed to MSG_DRAW (args[0]).
+typedef struct HudView {
+    u8 unk_00[8];
+    HudSprite* sprites;     // +0x08 overlay sprite list, drawn after the scene
+    u32 unk_0c;
+    s32 width;              // +0x10 screen size, pixels
+    s32 height;             // +0x14
+    u8 unk_18[8];
+    f32 fov;                // +0x20 degrees
+    f32 nearZ;              // +0x24
+    f32 farZ;               // +0x28
+    HalMatrix view;         // +0x2c world to camera
+} HudView;
+
+u8 __cdecl TowCable_IsIdle(void);   // speeder.c
+#define g_HudLoopFlags   RE_GLOBAL(0x00704D24, u32)   // g_LoopFlags; bit 0x100: no HUD
+#define g_ViewportActive(vp) RE_GLOBAL(0x00705000 + (vp) * 0x12C, u8)
+// Lock marker: offset of each sprite from the target point (* lock scale) and its pixel anchor.
+static const f32 kLockMarkerOfs[5][2] = {{0.0f, 0.0f}, {-11.0f, 0.0f}, {11.0f, 0.0f}, {0.0f, -11.0f}, {0.0f, 11.0f}};   // 0x005ea360
+static const u8 kLockMarkerAnchor[5][2] = {{20, 20}, {10, 14}, {22, 14}, {16, 11}, {16, 11}};   // 0x005ea350
+
+// 0x00423a32: reticle colour: green; alpha 100, or while arming 100 * (1 - gauge / 190) (bomb
+// sight: / 200). Without `on` the colour is left as it is. The alpha is then scaled by power.
+void __cdecl Hud_SetColor(u8* rgba, u8 gauge, u8 on, u8 armed, u8 bomb, f32 power)
+{
+    if (on) {
+        if (bomb) {
+            rgba[0] = 0;
+            rgba[1] = 0xff;
+            rgba[2] = 0;
+            rgba[3] = (u8)(s32)((1.0f - (f32)gauge / 200.0f) * 100.0f);
+        } else if (armed) {
+            rgba[0] = 0;
+            rgba[1] = 0xff;
+            rgba[2] = 0;
+            rgba[3] = (u8)(s32)((1.0f - (f32)gauge / 190.0f) * 100.0f);
+        } else {
+            rgba[0] = 0;
+            rgba[1] = 0xff;
+            rgba[2] = 0;
+            rgba[3] = 100;
+        }
+    }
+    rgba[3] = (u8)(s32)((f32)rgba[3] * power);
+}
+RE_HOOK(0x00423A32, Hud_SetColor);
+
+static inline void Hud_Push(HudView* v, HudSprite* spr)
+{
+    spr->next = v->sprites;
+    if (spr->next)
+        v->sprites->prev = spr;
+    spr->prev = NULL;
+    v->sprites = spr;
+}
+
+// cos / sin of half the field of view.
+static inline f32 Hud_Cot(HudView* v)
+{
+    f32 half = v->fov * 0.008726646f;
+    double c = crt_cos(half);
+    return (f32)(c / crt_sin(half));
+}
+
+static inline void Hud_Project(HudView* v, HalVec3* p, f32 cot)
+{
+    HalVec3 t;
+    hal_MtxTransformPoint(&v->view, p, &t);
+    p->x = t.x * cot / t.z * 0.75f;
+    p->y = t.y * cot / t.z;
+    p->z = t.z;
+}
+
+static inline void Hud_Place(HudView* v, HudSprite* spr, HalVec3* p, f32 anchor, f32 sx, f32 sy)
+{
+    spr->x = (f32)(v->width / 2) * p->x - anchor * sx;
+    spr->y = (f32)(v->height / 2) * p->y - anchor * sy;
+    spr->width = (f32)v->width * 0.003125f;
+    spr->height = (f32)v->height * 0.004166667f;
+}
+
+// Points 2 and 6 ahead of the craft (cockpit view: of the cockpit camera, 0.2 higher on the
+// speeder) for the near and far reticle.
+static inline void Hud_ReticlePoints(HalVec3* pt, ObjFrame* frame, HalVec3* up)
+{
+    if (Viewport_Camera(0)[2] == 3) {
+        HalVec3* eye = NULL;   // the original leaves it unset when no viewport is active
+        for (u32 vp = 0; vp < 1; vp++) {
+            if (g_ViewportActive(vp)) {
+                eye = (HalVec3*)((u8*)Viewport_Camera(vp) + 0x4c);   // Camera.view.t
+                break;
+            }
+        }
+        if (Player_GetCraftType(0) != 4) {
+            pt[1].x = frame->fwd.x * 2.0f + eye->x;
+            pt[0].x = pt[1].x;
+            pt[1].y = frame->fwd.y * 2.0f + eye->y;
+            pt[0].y = pt[1].y;
+            pt[1].z = frame->fwd.z * 2.0f + eye->z;
+            pt[0].z = pt[1].z;
+        } else {
+            pt[1].x = frame->fwd.x * 2.0f + eye->x;
+            pt[0].x = pt[1].x;
+            pt[1].y = frame->fwd.y * 2.0f + eye->y + 0.2f;
+            pt[0].y = pt[1].y;
+            pt[1].z = frame->fwd.z * 2.0f + eye->z;
+            pt[0].z = pt[1].z;
+        }
+    } else if (up) {
+        pt[0].x = up->x * 0.3f + frame->pos.x + frame->fwd.x * 2.0f;
+        pt[0].y = up->y * 0.3f + frame->pos.y + frame->fwd.y * 2.0f;
+        pt[0].z = up->z * 0.3f + frame->pos.z + frame->fwd.z * 2.0f;
+        pt[1].x = frame->pos.x + up->x + frame->fwd.x * 6.0f;
+        pt[1].y = frame->pos.y + up->y + frame->fwd.y * 6.0f;
+        pt[1].z = frame->pos.z + up->z + frame->fwd.z * 6.0f;
+    } else {
+        pt[0].x = frame->fwd.x * 2.0f + frame->pos.x;
+        pt[0].y = frame->fwd.y * 2.0f + frame->pos.y;
+        pt[0].z = frame->fwd.z * 2.0f + frame->pos.z;
+        pt[1].x = frame->fwd.x * 6.0f + frame->pos.x;
+        pt[1].y = frame->fwd.y * 6.0f + frame->pos.y;
+        pt[1].z = frame->fwd.z * 6.0f + frame->pos.z;
+    }
+}
+
+// 0x00422ac6: secondary-weapon HUD of player's slot, pushed on the view's overlay list.
+// - With slot.cheat100 set: the two-ring reticle 2 and 6 ahead (raised 0.35 on the speeder,
+//   0.7 on the T-16), coloured by Hud_SetColor. Hidden on the speeder while the tow cable is busy.
+// - Types 3 and 8 (homing), while armed: the lock reticle (alpha gauge * power) and, with a
+//   live lock, the lock marker on the target, scaled 3 * cot / depth (1 .. 5). A lock that goes
+//   behind the camera (depth < 0.1) or off screen is dropped.
+// - Type 4 (bombs), while armed with a launch point: a marker at the predicted impact point
+//   (alpha = gauge), if it is between the near and far planes and on screen.
+// Viewport 0's camera decides the cockpit view; quirk: the cockpit eye is read from the first
+// active viewport, and stays unset if there is none.
+void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
+{
+    if (g_HudLoopFlags & 0x100)
+        return;
+    SecondarySlot* s = &g_Secondary[(u8)player];
+    if (s->cheat100 && Player_GetCraftType(0) == 4 && !TowCable_IsIdle())
+        return;
+    HudView* v = (HudView*)drawArgs[0];
+    f32 sx = (f32)v->width / 640.0f;
+    f32 sy = (f32)v->height / 480.0f;
+    HalVec3 pt[2];
+    if (s->cheat100) {
+        HalVec3 up;
+        if (Player_GetCraftType(0) == 4) {
+            up.x = frame->up.x * 0.35f;
+            up.y = frame->up.y * 0.35f;
+            up.z = frame->up.z * 0.35f;
+        } else if (Player_GetCraftType(0) == 7) {
+            up.x = frame->up.x * 0.7f;
+            up.y = frame->up.y * 0.7f;
+            up.z = frame->up.z * 0.7f;
+        } else {
+            up.z = 0.0f;
+            up.y = 0.0f;
+            up.x = 0.0f;
+        }
+        Hud_ReticlePoints(pt, frame, &up);
+        f32 cot = Hud_Cot(v);
+        for (u32 i = 0; i < 2; i++)
+            Hud_Project(v, &pt[i], cot);
+        Hud_Place(v, &s->hudSprites[0], &pt[0], 32.0f, sx, sy);
+        Hud_SetColor(s->hudSprites[0].rgba, s->gauge, s->cheat100, s->state != 0, s->type == 4 && s->state,
+                     s->power);
+        Hud_Push(v, &s->hudSprites[0]);
+        Hud_Place(v, &s->hudSprites[1], &pt[1], 16.0f, sx, sy);
+        Hud_SetColor(s->hudSprites[1].rgba, s->gauge, s->cheat100, s->state != 0, s->type == 4 && s->state,
+                     s->power);
+        Hud_Push(v, &s->hudSprites[1]);
+    }
+    switch (s->type) {
+    case 3:
+    case 8: {
+        if (!s->state)
+            return;
+        Hud_ReticlePoints(pt, frame, NULL);
+        f32 cot = Hud_Cot(v);
+        for (u32 i = 0; i < 2; i++)
+            Hud_Project(v, &pt[i], cot);
+        Hud_Place(v, &s->hudSprites[8], &pt[0], 32.0f, sx, sy);
+        s->hudSprites[8].rgba[3] = (u8)(s32)((f32)s->gauge * s->power);
+        Hud_Push(v, &s->hudSprites[8]);
+        Hud_Place(v, &s->hudSprites[9], &pt[1], 16.0f, sx, sy);
+        s->hudSprites[9].rgba[3] = s->hudSprites[8].rgba[3];
+        Hud_Push(v, &s->hudSprites[9]);
+        if (s->locked && Ref_GetId(s->lockRef) != 0xffff) {
+            HalVec3 p = s->targetPos;
+            HalVec3 t;
+            cot = Hud_Cot(v);
+            hal_MtxTransformPoint(&v->view, &p, &t);
+            if (!(t.z < 0.1f)) {
+                p.x = t.x * cot / t.z * 0.75f;
+                p.y = t.y * cot / t.z;
+                p.z = t.z;
+                if (!(__builtin_fabs((double)p.x) > (double)1.1f) && !(__builtin_fabs((double)p.y) > (double)1.1f)) {
+                    f32 k = 3.0f * cot / p.z;
+                    if (k < 1.0f || k != k)
+                        k = 1.0f;
+                    else if (k > 5.0f)
+                        k = 5.0f;
+                    f32 ky = (f32)v->height * k / 480.0f;
+                    f32 kx = (f32)v->width / 640.0f * k;
+                    for (u32 i = 0; i < 5; i++) {
+                        HudSprite* spr = &s->hudSprites[3 + i];
+                        spr->x = (f32)(v->width / 2) * p.x + kLockMarkerOfs[i][0] * kx -
+                                 (f32)kLockMarkerAnchor[i][0] * sx;
+                        spr->y = (f32)(v->height / 2) * p.y + kLockMarkerOfs[i][1] * ky -
+                                 (f32)kLockMarkerAnchor[i][1] * sy;
+                        spr->width = (f32)v->width * 0.003125f;
+                        spr->height = (f32)v->height * 0.004166667f;
+                        Hud_Push(v, spr);
+                    }
+                    return;
+                }
+            }
+            List_Free(s->lockRef);
+            s->locked = 0;
+            s->lockTarget = 0xffff;
+        }
+        return;
+    }
+    case 4: {
+        if (!s->state || !s->launchPoint)
+            return;
+        f32 cot = Hud_Cot(v);
+        HalVec3 p;
+        hal_MtxTransformPoint(&v->view, &s->targetPos, &p);
+        if (!(p.z > v->nearZ) || !(p.z < v->farZ))
+            return;
+        p.x = p.x * cot / p.z * 0.75f;
+        p.y = p.y * cot / p.z;
+        if (!(__builtin_fabs((double)p.x) < (double)1.1f) || !(__builtin_fabs((double)p.y) < (double)1.1f))
+            return;
+        Hud_Place(v, &s->hudSprites[2], &p, 20.0f, sx, sy);
+        s->hudSprites[2].rgba[3] = s->gauge;
+        Hud_Push(v, &s->hudSprites[2]);
+        return;
+    }
+    default:
+        return;
+    }
+}
+RE_HOOK(0x00422AC6, Craft_DrawHud);
+
+RE_FUNC(0x005697E0, u32, __fastcall, hal_MaterialFree, (u16 mat));
+
+// 0x00423b20: frees the HUD materials (slot 0's hudTex only; slot 1's are never freed), each
+// homing slot's lock reference and the charge sound emitter.
+void __cdecl Secondary_Free(void)
+{
+    for (u32 i = 0; i < 10; i++)
+        hal_MaterialFree(g_Secondary[0].hudTex[i]);
+    for (u32 slot = 0; slot < 2; slot++) {
+        SecondarySlot* s = &g_Secondary[slot];
+        if ((s->type == 3 || s->type == 8) && s->locked)
+            List_Free(s->lockRef);
+        if (s->emitterActive)
+            sndRemoveEmitter(s->emitter);
+    }
+}
+RE_HOOK(0x00423B20, Secondary_Free);
+
 // 0x0042268f: lock-on search over the object lists named by g_LockLists (0x5ea418: lists 31, 5,
 // 6, 7; the list index is the target class). A candidate is visible (flag 0x100 clear), 0..20
 // away and within acos(0.985) (~10 deg) of the forward axis; the nearest wins (ties: the later

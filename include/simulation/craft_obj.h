@@ -16,11 +16,11 @@ RE_FUNC(0x00471C01, void, __cdecl, Model_ReleaseSphereSlot, (ModelInst* inst));
 void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765, cockpit.cpp
 RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
 void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.cpp
-RE_FUNC(0x00422AC6, void, __cdecl, Craft_DrawHud, (u32 player, void* drawArgs, ObjFrame* frame));
+void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame);   // xwing.c
 RE_FUNC(0x004212A0, u8, __cdecl, Secondary_Setup, (u32 slot, u8 type, u8 ammo, u8 upgraded));
 RE_FUNC(0x0042165B, u8, __cdecl, Secondary_SetupFromProfile, (u8 slot));  // returns the weapon type
 RE_FUNC(0x00421821, void, __cdecl, Secondary_ResetAll, (void));
-RE_FUNC(0x00423B20, void, __cdecl, Secondary_Free, (void));
+void __cdecl Secondary_Free(void);   // xwing.c
 RE_FUNC(0x0041E8E7, void, __cdecl, Trails_Create, (CraftVars* cv, s32 player, void* params));
 RE_FUNC(0x0041E852, void, __cdecl, Trails_Reset, (s32 player));
 RE_FUNC(0x0041EE5A, void, __cdecl, Trails_Free, (s32 player));

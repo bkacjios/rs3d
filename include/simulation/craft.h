@@ -115,6 +115,24 @@ typedef enum CraftStatus {
 
 /* Secondary weapon slot, 2 x 0x278 bytes at 0x707ae0 (g_Secondary), indexed by player.
  * Secondary_Setup fills it, Secondary_Update (0x4218b4) runs its state machine. */
+/* 2D screen sprite (0x30 bytes) in the view's overlay list (HudView.sprites). Secondary_Setup
+ * fills the texture fields; Craft_DrawHud sets position, size and colour each frame. */
+typedef struct HudSprite {
+    struct HudSprite* next; /* +0x00 */
+    struct HudSprite* prev; /* +0x04 */
+    u16  unk_08;            /* +0x08 1 */
+    u16  unk_0a;            /* +0x0a 1 */
+    u16* tex;               /* +0x0c -> SecondarySlot.hudTex[n] */
+    u32  unk_10;
+    u32  unk_14;            /* +0x14 3 */
+    f32  x;                 /* +0x18 screen position, pixels (top left) */
+    f32  y;                 /* +0x1c */
+    u32  unk_20;            /* +0x20 0 */
+    f32  width;             /* +0x24 scale: screen width / 320 */
+    f32  height;            /* +0x28 screen height / 240 */
+    u8   rgba[4];           /* +0x2c [3] alpha */
+} HudSprite;
+
 typedef struct SecondarySlot {
     u8   type;              /* +0x000 weapon type 1..9 (see docs/sim.md "Secondary weapons") */
     u8   state;             /* +0x001 per-type state (Secondary_Update) */
@@ -130,7 +148,8 @@ typedef struct SecondarySlot {
     u8   unk_01e[2];
     f32  timer;             /* +0x020 arming / cooldown timer (0.5 s) */
     f32  power;             /* +0x024 0..1, rises at 4/s while the weapon is usable */
-    u8   hudSprites[0x1e0]; /* +0x028 HUD sprite records (0x30 bytes each) */
+    HudSprite hudSprites[10]; /* +0x028 Craft_DrawHud: [0] [1] reticle (near, far), [2] bomb impact
+                               point, [3..7] lock marker (centre + 4 arrows), [8] [9] lock reticle */
     u16  lockTarget;        /* +0x208 object being locked, 0xffff none */
     u8   unk_20a[2];
     f32  lockTimer;         /* +0x20c 0.8 s to lock, 2.5 s hold after the target is lost */
@@ -368,6 +387,7 @@ typedef struct AiRec {
 } AiRec;
 
 _Static_assert(sizeof(CraftVars) == 0x29c, "CraftVars size");
+_Static_assert(sizeof(HudSprite) == 0x30, "HudSprite size");
 _Static_assert(sizeof(SecondarySlot) == 0x278, "SecondarySlot size");
 _Static_assert(sizeof(AiTarget) == 0x24, "AiTarget size");
 _Static_assert(sizeof(AiGun) == 0x2c, "AiGun size");
