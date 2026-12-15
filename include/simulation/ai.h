@@ -11,6 +11,11 @@ s32 __cdecl Ai_GetHealth(AiRec* ai);
 s32 __cdecl Ai_SubHealth(AiRec* ai, s32 damage);
 s32 __cdecl Ai_GetDamageTaken(AiRec* ai);
 f32 __cdecl Ai_GetHealthFraction(AiRec* ai);
+// Level record ("l3dParam": +6 object id, +0x10 pos, +0x1c Euler, +0x54 saved health) (verified).
+s32 __cdecl Ai_InitHealth(AiRec* ai, s32* healthTable, void* l3dParam);   // returns the table value
+u8 __cdecl Ai_OnDestroyed(AiRec* ai, u8 destroyed, void* l3dParam, u8 savePos, s32* flags);   // returns 1
+void __cdecl Ai_SaveState(AiRec* ai, void* l3dParam);
+u8 __cdecl Ai_IsVisible(HalVec3* center, f32 radius);   // sphere in an active viewport's view
 void __cdecl Ai_SetMode(AiRec* ai, s16 mode);
 s32 __cdecl Ai_GetMode(AiRec* ai);
 s32 __cdecl Obj_GetAiMode(u16 id);
@@ -61,8 +66,6 @@ static inline f32* AiGroup_GetLeaderPos(void* ai, f32* out) { return Ai_GetTarge
 static inline u16 AiGroup_GetLeader(void* ai) { return Ai_GetTargetId(ai); }
 
 // ---- still original -------------------------------------------------------------------------
-RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
-RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));
 // Gun timers (AiGun in craft.h, AiRec+0x138 gun 0, +0x164 gun 1; src/ai/ai.cpp, verified, 10
 // args). period, pause, shots, variance and coneDeg are f32 in the original and are passed here
 // as their bit patterns (the actor data the callers copy): period = burst period (seconds,
@@ -74,4 +77,3 @@ void __cdecl Ai_SetupGun(void* ai, s32 period, s32 pause, s32 shots, s32 varianc
 void __cdecl Ai_UpdateGun(void* ai, f32 dt, s32 unused, s32 which);
 RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
 RE_FUNC(0x004037D7, void, __cdecl, AiMove_SteerToward, (void* frame, f32* to, f32 maxDist, f32* out));
-RE_FUNC(0x004015A7, u8, __cdecl, Ai_IsVisible, (HalVec3* center, f32 radius));

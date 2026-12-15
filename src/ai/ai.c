@@ -7,11 +7,14 @@
 #include "simulation/craft_fire.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
+#include "simulation/weapons.h"   // hal_SphereInView
 #include "missions/objects.h"   // Actor_Find
 
 
 #define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in platform's globals
 #define k_percent     RE_GLOBAL(0x005BF2C0, f32)   // 100.0
+
+static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";
 
 // Health is either a per-difficulty table (healthIsValue == 0) or a plain value.
 static s32* Ai_HealthSlot(AiRec* ai)
@@ -48,6 +51,35 @@ f32 __cdecl Ai_GetHealthFraction(AiRec* ai)
     return (f32)((h / (long double)ai->maxHealth) * (long double)k_percent);
 }
 RE_HOOK(0x00401171, Ai_GetHealthFraction);
+
+// ---------------------------------------------------------------------------------------------
+// Level record (the actor data the object was created from, "l3dParam"). The AI writes back
+// into it so that a respawned object continues where this one stopped:
+//   +0x06 u16 object id (0xffff none), +0x10 position, +0x1c Euler angles,
+//   +0x54 s32 saved health (0x80000000 = not set yet).
+#define AiL3d_ObjId(a)   (*(u16*)((u8*)(a) + 0x06))
+#define AiL3d_Pos(a)     ((f32*)((u8*)(a) + 0x10))
+#define AiL3d_Euler(a)   ((f32*)((u8*)(a) + 0x1c))
+#define AiL3d_Health(a)  (*(s32*)((u8*)(a) + 0x54))
+#define AI_HEALTH_UNSET  ((s32)0x80000000)
+
+// 0x00401000: health from the per-difficulty table. With a level record (healthIsValue == 0)
+// the AI keeps a pointer to the table, and maxHealth is the health saved in the record (first
+// time: the table value). Returns the table value for the current difficulty.
+s32 __cdecl Ai_InitHealth(AiRec* ai, s32* healthTable, void* l3dParam)
+{
+    if (ai->healthIsValue == 0) {
+        ai->health = (s32)(uintptr_t)healthTable;
+        if (AiL3d_Health(l3dParam) == AI_HEALTH_UNSET)
+            AiL3d_Health(l3dParam) = healthTable[g_Difficulty];
+        ai->maxHealth = AiL3d_Health(l3dParam);
+    } else {
+        ai->health = healthTable[g_Difficulty];
+        ai->maxHealth = healthTable[g_Difficulty];
+    }
+    return healthTable[g_Difficulty];
+}
+RE_HOOK(0x00401000, Ai_InitHealth);
 
 // Mode 0..3; the object flags keep 3 - mode in bits 6-7.
 void __cdecl Ai_SetMode(AiRec* ai, s16 mode)
@@ -143,6 +175,54 @@ s32 __cdecl Ai_GetRandomChoice(char* list, char* out)
     return Ai_GetChoice(list, crt_rand() % (s32)*list, out);
 }
 RE_HOOK(0x004016D0, Ai_GetRandomChoice);
+
+// 0x00401718: the AI's object goes away. `destroyed` is 0 when it only leaves (out of range):
+// then the level record is put back on the map (optionally at the object's current position)
+// so it can be created again. Group counters: groupCount is decremented either way,
+// groupCount2 (kills) is incremented when destroyed. Objects created from a level record also
+// apply its game flags (ai->unk_1a5). Returns 1.
+u8 __cdecl Ai_OnDestroyed(AiRec* ai, u8 destroyed, void* l3dParam, u8 savePos, s32* flags)
+{
+    if (ai->healthIsValue == 0) {
+        if (l3dParam == NULL)
+            Assert_Fail("l3dParam != NULL", k_aiFile, 0x193);
+        AiL3d_ObjId(l3dParam) = 0xffff;
+        if (destroyed == 0 && ai->ownsObject == 0 && ai->unk_1a6 == 0) {
+            if (savePos == 1)
+                memcpy(AiL3d_Pos(l3dParam), Obj_GetFrame(ai->objId), 3 * sizeof(f32));
+            Map_AllocNode(l3dParam, (ObjFrame*)AiL3d_Pos(l3dParam));
+        }
+    } else {
+        if (AiL3d_ObjId(l3dParam) == ai->objId)
+            AiL3d_ObjId(l3dParam) = 0xffff;
+        if (destroyed == 0 && ai->ownsObject == 0 && ai->unk_1a6 == 0) {
+            if (ai->groupCount != NULL)
+                *ai->groupCount = *ai->groupCount - 1;
+        } else {
+            if (ai->groupCount != NULL)
+                *ai->groupCount = *ai->groupCount - 1;
+            if (ai->groupCount2 != NULL)
+                *ai->groupCount2 = *ai->groupCount2 + 1;
+        }
+    }
+    if (ai->unk_1a5 != 0 && flags != NULL)
+        Actor_ApplyFlags(flags[0], flags[1], flags[2], flags[3], flags[4], flags[5]);
+    return 1;
+}
+RE_HOOK(0x00401718, Ai_OnDestroyed);
+
+// 0x004018df: store the object's position and Euler angles in its level record.
+void __cdecl Ai_SaveState(AiRec* ai, void* l3dParam)
+{
+    if (ai->healthIsValue == 0) {
+        ObjFrame* frame = Obj_GetFrame(ai->objId);
+        f32 euler[3];
+        Frame_GetEuler(frame, euler);
+        memcpy(AiL3d_Pos(l3dParam), frame, 3 * sizeof(f32));
+        memcpy(AiL3d_Euler(l3dParam), euler, 3 * sizeof(f32));
+    }
+}
+RE_HOOK(0x004018DF, Ai_SaveState);
 
 // ---------------------------------------------------------------------------------------------
 // Range and view tests (0x004011bf..0x004015a7). `frame` is a position followed by a forward
@@ -252,6 +332,22 @@ f32 __cdecl Ai_AngleToEx(f32* frame, f32* target, HalVec3* outAxis, f32* outDist
 }
 RE_HOOK(0x004014DB, Ai_AngleToEx);
 
+// 0x004015a7: is the sphere inside the view of any active viewport (one in this build)? The
+// view record passed to hal_SphereInView is the viewport's +8.
+#define g_AiViewports RE_ARRAY(0x00705000, u8)   // 0x12c-byte viewports, +0 active
+
+u8 __cdecl Ai_IsVisible(HalVec3* center, f32 radius)
+{
+    for (s32 i = 0; i < 1; i++) {
+        u8* vp = &g_AiViewports[i * 0x12c];
+        f32 depth;
+        if (vp[0] != 0 && (u8)hal_SphereInView(vp + 8, NULL, center, radius, &depth) != 0)
+            return 1;
+    }
+    return 0;
+}
+RE_HOOK(0x004015A7, Ai_IsVisible);
+
 // ---------------------------------------------------------------------------------------------
 // Movement helpers (0x004019be, 0x00402b49, 0x00402c27).
 #define k_aiDegToRad  RE_GLOBAL(0x005BF2D0, f32)   // 0.017453292
@@ -346,8 +442,6 @@ static inline bool X87IsZeroAi(f32 x)
 // player cone/range and drops the target found so far once the player is in range.
 #define g_AiPlayerPickChance  RE_ARRAY(0x005E8030, s32)   // 20, 40, 60, 80
 #define g_AiPlayerFirstChance RE_ARRAY(0x005E8040, s32)   // 0, 20, 40, 60
-
-static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";
 
 // Nearest object (by Ai_InRangeXZEx distance) of the given lists inside the AI's cone and range.
 // Each list is walked until its end or the first object with flag 0x10.
