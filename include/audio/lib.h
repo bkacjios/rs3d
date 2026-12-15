@@ -57,3 +57,6 @@ void __fastcall voiceUnblock(s32 voice);
 u32  __fastcall synthGetPortamentoPitch(SYNTH_VOICE* sv);
 s32  __fastcall synthTryLegato(u8 key, u8 midi, u8 midiSet);
 s32  __fastcall synthLegatoRetune(u8 key, u8 midi, u8 midiSet);
+
+// data.c
+FX_TAB* __fastcall dataGetFX(u16 id);
