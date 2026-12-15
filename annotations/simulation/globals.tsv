@@ -47,3 +47,7 @@
 00703fb8	g_HeightBase	f32	
 00703fd8	g_MapWidth	u16	
 00703fda	g_MapHeight	u16	
+00703fc0	g_LevelBoxMinX	f32	level box (map extent)
+00703fc4	g_LevelBoxMaxX	f32	
+00703fcc	g_LevelBoxMinZ	f32	
+00703fd0	g_LevelBoxMaxZ	f32	
