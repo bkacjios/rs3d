@@ -61,6 +61,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
         re::Log("rogue_re: host is not ROGUE SQUADRON.EXE v1.0 at 0x400000: no hooks");
         return TRUE;
     }
+    re::ApplyVariantPatches();
     int n = re::InstallHooks();
     re::Log("rogue_re: %d hook(s) installed", n);
 #ifndef RE_NO_REPLAY

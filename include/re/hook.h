@@ -64,6 +64,9 @@ int InstallHooks();
 // Log to rogue_re.log (in the game's cwd) and OutputDebugString.
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
+// Applies the byte patches of the selected EXE variant (RE_GOG); src/re/variants.cpp.
+void ApplyVariantPatches();
+
 } // namespace re
 
 #define RE_CAT2(a, b) a##b

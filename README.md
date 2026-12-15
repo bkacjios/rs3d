@@ -17,7 +17,8 @@ be needed for `#ifdef` version branches.
 
 GOG/Steam (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3): `Rogue Squadron.EXE` is this
 same 1.2 build with two byte patches; the data files match 1.2. In code they are `#ifdef RE_GOG`
-branches:
+branches, switched by the CMake option `-DRE_GOG=ON` (default OFF = CD 1.2). Until those
+functions are decompiled, `src/re/variants.cpp` applies the same bytes at load:
 - 0x4EC47E in `CD_VerifyDisc`: `mov al,[0x60DB0C]` (a0) becomes `mov [0x60DB0C],al` (a2), so
   eax stays 0 and the CD check is skipped (no-CD).
 - 0x57C489 in `d3d_LockFrameBuffer`: `movsx eax,word [0x73A50C]` becomes `mov eax,0; nop; nop`,

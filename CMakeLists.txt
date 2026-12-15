@@ -21,6 +21,13 @@ file(GLOB_RECURSE RE_SOURCES CONFIGURE_DEPENDS
 # exclude it locally with -DRE_EXCLUDE_REGEX='...'.
 set(RE_EXCLUDE_REGEX "\\.wip\\.c(pp)?$" CACHE STRING "regex of src files to leave out")
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
+# EXE variant (README "Version"): OFF = CD / update 1.2, ON = GOG/Steam (no-CD + frame-buffer
+# lock patch). Code differences are `#ifdef RE_GOG` branches.
+option(RE_GOG "build the GOG/Steam variant" OFF)
+if(RE_GOG)
+    add_compile_definitions(RE_GOG)
+endif()
+
 add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE include types)
@@ -40,7 +47,7 @@ target_link_libraries(wshot PRIVATE gdi32 user32)
 # rogue_camfix.dll: standalone fix of the original chase camera falling behind the craft
 # (src/main/camera.cpp, FIX comments). Only the hook runtime and that file. Shipped inside
 # the patcher built by tools/camfix/build.sh.
-add_library(rogue_camfix SHARED src/re/dllmain.cpp src/re/hook.cpp src/main/camera.cpp
+add_library(rogue_camfix SHARED src/re/dllmain.cpp src/re/hook.cpp src/re/variants.cpp src/main/camera.cpp
     tools/camfix/orig_math.cpp src/re/rogue_re.def)
 set_target_properties(rogue_camfix PROPERTIES PREFIX "" OUTPUT_NAME rogue_camfix)
 target_include_directories(rogue_camfix PRIVATE include types)
