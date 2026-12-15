@@ -91,3 +91,551 @@
 00478330	PlayerAtst_UpdateCamera	void __cdecl PlayerAtst_UpdateCamera(void *vars, f32 dt)	
 004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player-driven AT-ST ("rsFoovars", model atst, anim imp_stuff_atst_walk)
 00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk/turn from controller axes
+# --- src/craft (awing.c start 0040b838..0040bbaa: mission-script helpers, file assignment provisional)
+0040b838	Script_GetActorHealth	s32 __cdecl Script_GetActorHealth(char *name)	actor by name (004cba48): static actor -> per-difficulty health at +0x6c; object -> AI health (0040108c) or message 0xb query; 0x7fffffff if unknown
+0040b8ee	Script_GetActorAiValue	f32 __cdecl Script_GetActorAiValue(char *name)	AI record value via 00401171 [I]
+0040b94e	Script_DamageActor	s32 __cdecl Script_DamageActor(char *name, s32 damage)	static actor: subtract health (type 0x14 also spawns 004c1717); object: MSG_HIT type 7. Returns remaining health
+0040badd	Script_SetActorMode	void __cdecl Script_SetActorMode(char *name, s32 mode)	message 9 with mode 0..2
+0040bb39	Script_SetVar70406c	void __cdecl Script_SetVar70406c(s32 value)	
+0040bb46	Script_Say	void __cdecl Script_Say(s32 line)	Speech_Queue(line,'s',0,0x43)
+0040bb5d	Script_SayDelayed	void __cdecl Script_SayDelayed(s32 line, f32 delay)	
+0040bb76	Script_StopSpeech	void __cdecl Script_StopSpeech(void)	
+0040bb80	Script_QueueBoxSong	void __cdecl Script_QueueBoxSong(void *song, s32 arg)	
+0040bb95	Script_ForceBoxSong	void __cdecl Script_ForceBoxSong(void *song, s32 arg)	
+0040bbaa	Script_PlayJingle	void __cdecl Script_PlayJingle(s32 jingle)	
+# --- src/craft/awing.c
+0040bbc0	Awing_Init	void __cdecl Awing_Init(void *vars, s32 player, u16 status)	finds model nodes (flaps, engines, guns), Craft_Reset, speed setup
+0040bfd1	Awing_Control	void __cdecl Awing_Control(void *vars, f32 dt)	throttle (brake=action 9, boost=action 0xc), Craft_Fly, camera, flap animation
+0040c476	Awing_AnimFlap	void __cdecl Awing_AnimFlap(void *node, void *info, f32 angle)	rebuilds a node matrix with an extra Y rotation
+0040c5d6	Craft_FindAimTarget	u16 __cdecl Craft_FindAimTarget(f32 *pos, f32 *dir, u16 list, f32 maxDist, f32 minDot, f32 *outPos)	nearest object of list inside the aiming cone [I]
+0040c8fc	Craft_FindAimTargetW	void __cdecl Craft_FindAimTargetW(f32 *pos, f32 *dir, u16 list, f32 maxDist, f32 minDot, f32 *outPos)	wrapper of Craft_FindAimTarget [I]
+0040c924	Awing_FireLasers	void __cdecl Awing_FireLasers(void *vars, u32 gun, f32 *target)	
+0040caf1	Awing_Update	void __cdecl Awing_Update(void *vars, f32 dt)	engine sound/trails (Craft_UpdateEngine), weapons, aiming
+0040d047	Awing_AnimEngines	void __cdecl Awing_AnimEngines(void *vars, f32 dt)	
+0040d1a7	Awing_Handler	s32 __cdecl Awing_Handler(GameObj *obj, s16 msg, f32 *data)	player A-wing object (vars 0x4c): create/destroy/update/draw/hit/reset
+# --- src/craft/cockpit.c
+0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(s32 cv, HalVec3 *dir)	[I] asserts ckpt != NULL
+0040d762	Cockpit_Handler	s32 __cdecl Cockpit_Handler(GameObj *obj, s16 msg, f32 *data)	cockpit model object (c_xwg ...) for the first-person view
+0040df80	Cockpit_UpdateGauges	void __cdecl Cockpit_UpdateGauges(s32 vars, u32 flags)	[I]
+0040e09d	Cockpit_UpdateDisplay	void __cdecl Cockpit_UpdateDisplay(s32 vars, u32 flags, f32 dt)	[I]
+0040e33a	Cockpit_FindNamed	void __cdecl Cockpit_FindNamed(char *name)	Model_FindNamed2C on the cockpit instance (result unused)
+0040e354	Cockpit_GetMatrix	void __cdecl Cockpit_GetMatrix(HalMatrix *out)	copies cockpit instance matrix (inst+0x28)
+0040e371	Cockpit_GetParams	void __cdecl Cockpit_GetParams(u32 *a, u32 *b)	
+0040e38b	Craft_LocalToWorld	void __cdecl Craft_LocalToWorld(HalVec3 *pos, HalVec3 *local, ObjFrame *frame)	pos += right*local.x + up*local.y + fwd*local.z (frame at +0x10 fwd, +0x1c up)
+0040e438	Craft_GetHeightLimit	f32 __cdecl Craft_GetHeightLimit(void)	returns 00645a40
+0040e450	Craft_FreeAttached	void __cdecl Craft_FreeAttached(void *cv)	deletes every object in cv->attached (+0x1cc) and stops the engine emitter
+0040e4ce	Craft_StopEngineSound	void __cdecl Craft_StopEngineSound(void *cv)	
+0040e4fc	Craft_PlayForceEffect	void __cdecl Craft_PlayForceEffect(s32 effect, s32 play)	
+0040e5a6	Craft_StopForceEffects	void __cdecl Craft_StopForceEffects(void)	
+0040e5b0	Craft_SayWarning	void __cdecl Craft_SayWarning(s32 line, u16 prio)	speech with 5 s cooldown, not repeating the last line
+0040e5f2	Craft_SayOnce	s32 __cdecl Craft_SayOnce(s32 line, u16 prio)	speech table 00645e80 (14 lines) [I]
+0040e6b7	Craft_ResetSayOnce	void __cdecl Craft_ResetSayOnce(s32 line)	
+0040e706	Craft_TickWarningTimer	void __cdecl Craft_TickWarningTimer(void *cv, f32 dt)	
+0040e72d	Craft_SetVec1a0	void __cdecl Craft_SetVec1a0(u32 player, f32 *v)	g_Players[p] +0x19c..
+0040e75a	Craft_GetMinHeight	f32 __cdecl Craft_GetMinHeight(void)	returns 00645e7c
+0040e765	Craft_PlaceAtStart	void __cdecl Craft_PlaceAtStart(void *cv, f32 *respawnPos)	start position from actor player_StartPosition (or the map centre / nearest checkpoint), sets the world bounds 00645a4c..00645e7c
+0040eaea	Craft_FindCheckpoint	s32 __cdecl Craft_FindCheckpoint(f32 *pos)	nearest active type-2 actor (respawn point) [I]
+0040ebe8	Craft_UpdateInputScale	void __cdecl Craft_UpdateInputScale(void *cv, f32 dt)	[I]
+0040ecce	Craft_Fly	void __cdecl Craft_Fly(void *cv, f32 dt)	player flight model: stick to pitch/yaw/roll rates, banking, auto-level, speed, collision (Craft_Move), death/respawn states
+00410ee7	Craft_PlayEngineSound	void __cdecl Craft_PlayEngineSound(void *cv, s8 type)	
+00410f46	Craft_PlayWindSound	void __cdecl Craft_PlayWindSound(void *cv)	[I]
+00410f71	Craft_AutoLevel	void __cdecl Craft_AutoLevel(void *cv, f32 dt)	[I]
+004111d3	Craft_SayHitComment	void __cdecl Craft_SayHitComment(void)	random speech line
+00411244	Craft_UpdateRumble	void __cdecl Craft_UpdateRumble(void *cv, f32 dt)	force feedback by speed/impacts [I]
+004113b5	Craft_Move	void __cdecl Craft_Move(void *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *levelFlag)	integrates position, terrain/water/object collision, bounce
+00412441	Craft_PlayScrapeSound	void __cdecl Craft_PlayScrapeSound(void *cv)	
+00412514	Craft_UpdateScrapeSound	void __cdecl Craft_UpdateScrapeSound(void *cv)	
+00412571	Craft_UpdateMatrix	void __cdecl Craft_UpdateMatrix(void *cv)	player matrix from frame, scaled
+0041263f	Craft_Explode	void __cdecl Craft_Explode(void *cv, s8 inWater)	death explosion, debris, splash
+00412b23	Craft_ClampToGround	void __cdecl Craft_ClampToGround(void *cv)	[I]
+00412b6d	Craft_Die	void __cdecl Craft_Die(void *cv)	sets death state, stops effects, speech, notifies mission
+00412d2d	Craft_CreateCrashShadow	void __cdecl Craft_CreateCrashShadow(void *cv)	
+00412de0	Craft_UpdateDying	void __cdecl Craft_UpdateDying(void *cv, f32 dt)	spiral down after being destroyed
+004131b8	Craft_UpdateCrashed	void __cdecl Craft_UpdateCrashed(void *cv, f32 dt)	[I]
+004134bc	Craft_SettleOnGround	void __cdecl Craft_SettleOnGround(void *cv)	[I]
+0041356e	Craft_Nop	void __cdecl Craft_Nop(void)	
+00413576	Craft_GetDamageLevel	u16 __cdecl Craft_GetDamageLevel(void *cv)	[I]
+004135c5	Craft_UpdateInvulnerable	void __cdecl Craft_UpdateInvulnerable(void *cv, f32 dt)	[I] status bit 0x40
+00413601	Craft_Reset	void __cdecl Craft_Reset(void *cv)	common player-craft state reset (health, effects, attached list)
+0041384e	Craft_ResetGlobals	void __cdecl Craft_ResetGlobals(void)	
+00413a19	Craft_ResetShields	void __cdecl Craft_ResetShields(void *cv)	[I]
+00413a45	Craft_ResetCounters	void __cdecl Craft_ResetCounters(void)	[I]
+00413a5e	Craft_ResetControls	void __cdecl Craft_ResetControls(void *cv)	latches controller actions
+00413ad6	Craft_OnHit	void __cdecl Craft_OnHit(void *cv, ObjHitMsg *hit)	MSG_HIT for player craft: shields/damage, smoke, force feedback, death
+# --- src/craft/craft_fx.c
+00413e8e	CraftFx_PlayHitSound	void __cdecl CraftFx_PlayHitSound(void *cv)	
+00413eb9	CraftFx_ApplyDamage	void __cdecl CraftFx_ApplyDamage(void *cv, s32 damage)	[I]
+0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(void *cv, s32 level)	[I]
+004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(void *cv)	
+00414437	CraftFx_ShakeFromExplosion	void __cdecl CraftFx_ShakeFromExplosion(f32 *pos, f32 strength)	force feedback by distance [I]
+00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine emitter object that follows the craft
+00414850	Glow_LoadTexture	void __cdecl Glow_LoadTexture(char *name)	[I] also used by the frontend
+00414948	Glow_DrawSprite	void __cdecl Glow_DrawSprite(void *glow, HalMatrix *m, void *view)	[I]
+00414c25	Glow_DrawBeam	void __cdecl Glow_DrawBeam(void *glow, HalMatrix *m, void *view)	[I]
+00414ea1	Glow_Flicker	void __cdecl Glow_Flicker(void *glow)	
+00414f04	Glow_Setup	void __cdecl Glow_Setup(void *glow, char *craftName)	engine glow materials per craft (crm_a, crm_b, eng__c)
+004153ae	Glow_Free	void __cdecl Glow_Free(void *glow)	
+004153e0	Glow_Draw	void __cdecl Glow_Draw(void *glow, void *view, HalMatrix *m)	
+004155ad	Glow_Create	void * __cdecl Glow_Create(char *craftName)	
+004155df	Glow_Handler	s32 __cdecl Glow_Handler(GameObj *obj, s16 msg, void *data)	engine glow object attached to a craft
+00415750	Craft_ComputeView	void __cdecl Craft_ComputeView(void *cv, f32 dt)	[I] camera/cockpit offsets from craft locators
+# --- src/craft/falcon.c
+004165bc	Falcon_BroadcastTarget	void __cdecl Falcon_BroadcastTarget(void *vars)	[I]
+00416690	Falcon_Init	void __cdecl Falcon_Init(void *vars, s32 player, u16 status)	
+0041692f	Falcon_Control	void __cdecl Falcon_Control(void *vars, f32 dt)	
+00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun, f32 *target)	
+00416e8a	Falcon_TurretAngle	f32 __cdecl Falcon_TurretAngle(f32 a, f32 b)	[I]
+00416f79	Falcon_FindNodes	void __cdecl Falcon_FindNodes(void *vars)	gun turrets top/bottom
+004171eb	Falcon_InitTurretNode	void __cdecl Falcon_InitTurretNode(void *node)	
+00417244	Falcon_AimTurrets	void __cdecl Falcon_AimTurrets(void *vars, f32 dt)	
+00417542	Falcon_AnimTurret	void __cdecl Falcon_AnimTurret(void *node, void *info, f32 yaw, f32 pitch)	
+004176c6	Falcon_Update	void __cdecl Falcon_Update(void *vars, f32 dt)	
+0041787f	Falcon_Handler	s32 __cdecl Falcon_Handler(GameObj *obj, s16 msg, f32 *data)	
+# --- src/craft/interceptor.c
+00417d30	Interceptor_Init	void __cdecl Interceptor_Init(void *vars, s32 player, u16 status)	
+00417fc2	Interceptor_Control	void __cdecl Interceptor_Control(void *vars, f32 dt)	
+00418361	Interceptor_FireLasers	void __cdecl Interceptor_FireLasers(void *vars, u32 gun, f32 *target)	
+0041853c	Interceptor_Update	void __cdecl Interceptor_Update(void *vars, f32 dt)	
+0041884f	Interceptor_Handler	s32 __cdecl Interceptor_Handler(GameObj *obj, s16 msg, f32 *data)	
+# --- src/craft/naboo.c
+00418d00	Naboo_Init	void __cdecl Naboo_Init(void *vars, s32 player, u16 status)	
+00419012	Naboo_Control	void __cdecl Naboo_Control(void *vars, f32 dt)	
+0041941f	Naboo_AnimFlap	void __cdecl Naboo_AnimFlap(void *node, void *info, f32 angle)	
+0041957f	Naboo_FireLasers	void __cdecl Naboo_FireLasers(void *vars, u32 gun, f32 *target)	
+00419755	Naboo_Update	void __cdecl Naboo_Update(void *vars, f32 dt)	
+00419a46	Naboo_Handler	s32 __cdecl Naboo_Handler(GameObj *obj, s16 msg, f32 *data)	
+00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(void *cv, f32 speed)	[I] shared by all craft Init
+00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, s32 unused, f32 dt)	[I]
+0041a148	Craft_GetBoostState	s32 __cdecl Craft_GetBoostState(void)	[I]
+0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, s32 a, s32 b)	force-feedback engine rumble by throttle [I]
+# --- src/craft/speeder.c
+0041a4b0	Speeder_Init	void __cdecl Speeder_Init(void *vars, s32 player, u16 status)	
+0041a9c4	Speeder_Control	void __cdecl Speeder_Control(void *vars, f32 dt)	
+0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(void *node, void *info, f32 angle)	
+0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, u32 gun, f32 *target)	
+0041b90a	Speeder_AimDir	void __cdecl Speeder_AimDir(void *vars, f32 *dir)	[I]
+0041ba07	Speeder_Update	void __cdecl Speeder_Update(void *vars, f32 dt)	includes the tow cable (attach to AT-AT legs)
+0041c0b8	Speeder_Handler	s32 __cdecl Speeder_Handler(GameObj *obj, s16 msg, f32 *data)	
+0041c71d	Speeder_NotifyCableCut	void __cdecl Speeder_NotifyCableCut(void)	[I]
+# --- src/craft/t16.c
+0041c780	T16_Init	void __cdecl T16_Init(void *vars, s32 player, u16 status)	
+0041ca09	T16_Control	void __cdecl T16_Control(void *vars, f32 dt)	
+0041ce38	T16_FireLasers	void __cdecl T16_FireLasers(void *vars, u32 gun, f32 *target)	
+0041cf00	T16_Update	void __cdecl T16_Update(void *vars, f32 dt)	
+0041d0a8	T16_Handler	s32 __cdecl T16_Handler(GameObj *obj, s16 msg, f32 *data)	
+# --- src/craft/towcable.c
+0041d560	TowCable_Create	void * __cdecl TowCable_Create(void)	loads gnrc_stuff_tow_cable, single instance "cable"
+0041d61f	TowCable_Reset	void __cdecl TowCable_Reset(void *tc)	
+0041d634	TowCable_Attach	void __cdecl TowCable_Attach(void *tc, f32 *pos)	[I]
+0041d6b6	TowCable_Detach	void __cdecl TowCable_Detach(void *tc)	[I]
+0041d6c0	TowCable_Update	void __cdecl TowCable_Update(void *tc, f32 dt)	rope simulation [I]
+0041df87	TowCable_SegmentMatrix	void __cdecl TowCable_SegmentMatrix(HalMatrix *out, f32 *a, f32 *b)	
+0041e03b	TowCable_SetState	void __cdecl TowCable_SetState(void *tc, s32 state)	[I]
+0041e127	TowCable_Nop	void __cdecl TowCable_Nop(void)	
+0041e12e	TowCable_Draw	void __cdecl TowCable_Draw(void *tc, void *view)	
+0041e2c3	TowCable_Release	void __cdecl TowCable_Release(void *tc)	[I]
+# --- src/craft/trails.c
+0041e2ee	Trails_Stop	void __cdecl Trails_Stop(void *tc)	[I]
+0041e319	Trails_IsActive	s32 __cdecl Trails_IsActive(void)	[I]
+0041e33c	Trails_GetState	s32 __cdecl Trails_GetState(void)	[I]
+0041e377	TowCable_CheckWrap	s32 __cdecl TowCable_CheckWrap(void *tc, f32 dt)	[I] laps around the AT-AT legs
+0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void *tc)	
+0041e640	Trails_KillAll	void __cdecl Trails_KillAll(void)	deletes all wing-tip trail objects
+0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(void)	
+0041e852	Trails_Reset	void __cdecl Trails_Reset(s32 player)	
+0041e8c9	Trails_Clear	void __cdecl Trails_Clear(void)	
+0041e8e7	Trails_Create	void __cdecl Trails_Create(void *cv, s32 player, void *params)	wing-tip trails at locators trail_tn loc 0/1
+0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(void *trails, void *cv)	glw_a, glw_b
+0041ee5a	Trails_Free	void __cdecl Trails_Free(s32 player)	
+# --- src/craft/vwing.c
+0041eeb3	Craft_SetSFoil	void __cdecl Craft_SetSFoil(s32 player, s32 open, f32 time)	[I] wing state shared by craft with folding wings
+0041eee1	Craft_GetSFoil	s8 __cdecl Craft_GetSFoil(s32 player)	[I]
+0041eef7	Craft_GetSFoilTime	f32 __cdecl Craft_GetSFoilTime(s32 player)	[I]
+0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(void *cv, f32 dt)	wing-tip trails by speed and turn rate
+0041f617	Craft_TrailWidth	void __cdecl Craft_TrailWidth(void *cv, void *trail)	[I]
+0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vars, s32 player, u16 status)	
+0041fcae	Vwing_Control	void __cdecl Vwing_Control(void *vars, f32 dt)	
+00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, void *info, f32 angle)	
+004205d3	Vwing_FireLasers	void __cdecl Vwing_FireLasers(void *vars, u32 gun, f32 *target)	
+0042085b	Vwing_Update	void __cdecl Vwing_Update(void *vars, f32 dt)	
+00420d39	Vwing_NextGun	u32 __cdecl Vwing_NextGun(void *vars)	[I]
+00420d83	Vwing_Handler	s32 __cdecl Vwing_Handler(GameObj *obj, s16 msg, f32 *data)	
+# --- src/craft/weapons2.c: secondary weapons, 2 slots x 0x278 at 0x707ae0
+004212a0	Secondary_Setup	u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)	type 1..8 (proton torpedo, cluster missile, homing, bomb, ...) [I]
+004215a3	Secondary_ResetSlot	void __cdecl Secondary_ResetSlot(void *slot)	
+0042165b	Secondary_SetupFromProfile	void __cdecl Secondary_SetupFromProfile(u8 slot)	type/ammo from g_Lives[2..3], upgrades from the cheat/progress bits
+0042171b	Secondary_FreeAll	void __cdecl Secondary_FreeAll(void)	
+# --- src/craft/xwing.c
+00421821	Secondary_ResetAll	void __cdecl Secondary_ResetAll(void)	
+00421865	Secondary_RestoreAmmo	void __cdecl Secondary_RestoreAmmo(void)	ammo = initial ammo for both slots (on respawn)
+004218b4	Craft_UpdateEngine	void __cdecl Craft_UpdateEngine(u32 player, f32 dt, void *pos, void *inst, s8 type)	engine sound pitch, secondary weapon targeting [I]
+0042268f	Secondary_FindTarget	u16 __cdecl Secondary_FindTarget(f32 *pos, u16 list, f32 *dir, s32 a, u8 *out)	[I]
+0042292c	Secondary_GetLaunchPoint	s32 __cdecl Secondary_GetLaunchPoint(void *slot, s32 n, ModelInst *inst)	
+00422ac6	Craft_DrawHud	void __cdecl Craft_DrawHud(u32 player, void *drawArgs, ObjFrame *frame)	targeting reticle / lock-on overlays [I]
+00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *out, u32 a, s8 r, s8 g, s8 b)	[I]
+00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	
+00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(u32 player, u16 objId, void *pos, ModelInst *inst, f32 dt)	[I]
+0042437b	Secondary_GetBombTarget	s32 __cdecl Secondary_GetBombTarget(f32 *out)	slot 0 type 4 with a target
+004243c7	Secondary_IsType4Active	s32 __cdecl Secondary_IsType4Active(void)	
+004243fa	Secondary_GetAmmo	u8 __cdecl Secondary_GetAmmo(void)	slot 0 ammo
+00424410	Craft_IsBoosting	u8 __cdecl Craft_IsBoosting(u8 player)	[I] 006461a8/006461b8
+0042445a	Xwing_Init	void __cdecl Xwing_Init(s32 *vars, s32 player, u16 status)	wngrot_a/b nodes (S-foils)
+004247e1	Xwing_Control	void __cdecl Xwing_Control(void *vars, f32 dt)	
+00424f84	Xwing_FireLasers	void __cdecl Xwing_FireLasers(void *vars, u32 gun, f32 *target)	
+00425170	Xwing_Update	void __cdecl Xwing_Update(void *vars, f32 dt)	
+004255c7	Xwing_Handler	s32 __cdecl Xwing_Handler(GameObj *obj, s16 msg, f32 *data)	
+# --- src/craft/ywing.c
+00425a80	Ywing_Init	void __cdecl Ywing_Init(void *vars, s32 player, u16 status)	
+00425d50	Ywing_Control	void __cdecl Ywing_Control(void *vars, f32 dt)	
+00426055	Ywing_FireLasers	void __cdecl Ywing_FireLasers(void *vars, u32 gun, f32 *target)	
+00426126	Ywing_AimTurret	void __cdecl Ywing_AimTurret(void *vars, f32 dt)	
+004263a1	Ywing_AnimTurret	void __cdecl Ywing_AnimTurret(void *node, void *info, f32 yaw, f32 pitch)	
+0042650d	Ywing_Update	void __cdecl Ywing_Update(void *vars, f32 dt)	
+0042685f	Ywing_Handler	s32 __cdecl Ywing_Handler(GameObj *obj, s16 msg, f32 *data)	
+00426d20	Debug_SaveScreenshot	void __cdecl Debug_SaveScreenshot(void)	hal_CaptureScreen to a numbered .bmp (%s%03d.bmp)
+00427007	Debug_PrintMemory	void __cdecl Debug_PrintMemory(void)	"Available: Phys %d Virt %d", "GSYS used %d"
+# --- src/weapons/explosions.c
+004c2d50	Explosion_SpawnSmall	void __cdecl Explosion_SpawnSmall(f32 *pos)	Explosion object, scale 1
+004c2da8	Explosion_Handler	s32 __cdecl Explosion_Handler(GameObj *obj, s16 msg, void *data)	
+004c300b	Explosion_Spawn	void __cdecl Explosion_Spawn(f32 *pos, f32 scale)	
+004c3068	Fireball_Spawn	void __cdecl Fireball_Spawn(f32 *pos, f32 scale)	
+004c30dc	Fireball_Handler	s32 __cdecl Fireball_Handler(GameObj *obj, s16 msg, void *data)	
+004c3534	Fireball_SpawnEx	void __cdecl Fireball_SpawnEx(f32 *pos, f32 a, f32 b, f32 c)	
+004c359b	Flash_Spawn	void __cdecl Flash_Spawn(f32 *pos, f32 a, f32 b)	
+004c35f8	Flash_Handler	s32 __cdecl Flash_Handler(GameObj *obj, s16 msg, void *data)	
+004c38ca	Explosion_LoadTextures	void __cdecl Explosion_LoadTextures(void)	explo_tex, explh_tex, iexplo_tx, sexplo_tx, smkexp ... per level type
+# --- src/weapons/weapons.c
+004c3a70	Weapon_FindTargetAhead	u16 __cdecl Weapon_FindTargetAhead(ObjBody *src, f32 lead, u16 ignoreId, u16 list, s32 flags)	[I]
+004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 ignoreId, f32 radius, u16 list, u16 list2, s32 flags)	[I]
+004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(f32 *pos)	ground shockwave object (handler 004d40e1)
+004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(f32 *pos, s8 type)	
+004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, void *frame, f32 *vel, u16 targetId, s32 arg)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
+004c418f	Laser_Handler	s32 __cdecl Laser_Handler(GameObj *obj, s16 msg, void *data)	bolt/projectile object: flight, hit tests against target lists, impact effects
+004c546f	Laser_Home	void __cdecl Laser_Home(void *vars, f32 dt)	steers a homing bolt toward its target [I]
+004c56d3	Bomb_Handler	s32 __cdecl Bomb_Handler(GameObj *obj, s16 msg, void *data)	falling bomb: water splash, big explosion, area damage [I]
+004c619b	Bomb_DamageArea	void __cdecl Bomb_DamageArea(f32 *pos, f32 radius, s32 damage)	MSG_HIT to every object in range [I]
+004c6313	Bomb_LoadSprite	void __cdecl Bomb_LoadSprite(void)	weapon_spr_tie_bomb
+004c632f	Weapons_Init	void __cdecl Weapons_Init(void)	loads weapon models/tables (called from GameLoop_Init)
+004c64c8	Weapons_Shutdown	void __cdecl Weapons_Shutdown(void)	
+# --- src/weapons/wpn_missile.c
+004c64e4	Missile_FindTarget	s32 __cdecl Missile_FindTarget(void *vars, f32 range, u16 *outId, u16 list)	[I]
+004c6630	Missile_Handler	s32 __cdecl Missile_Handler(GameObj *obj, s16 msg, void *data)	torpedo / missile object
+004c7657	Missile_StopSound	void __cdecl Missile_StopSound(void *vars)	
+004c767b	Missile_Steer	void __cdecl Missile_Steer(void *vars, f32 dt)	
+004c7bfc	Missile_UpdateSound	void __cdecl Missile_UpdateSound(void *vars)	
+004c7c8c	Missile_PlaySound	void __cdecl Missile_PlaySound(void *vars)	
+004c7cd0	Missile_Turn	void __cdecl Missile_Turn(void *vars, f32 dt)	
+004c7ec5	Missile_Split	u32 __cdecl Missile_Split(u32 vars)	cluster missile: spawns sub-projectiles [I]
+004c80f7	Missile_PickTarget	s32 __cdecl Missile_PickTarget(void *a, s32 b, s32 c, s32 d, void *e)	[I]
+004c81cd	Missile_InitSlots	void __cdecl Missile_InitSlots(void)	4 free slots
+# text table (misfiled in weapons; used by TextResource.c)
+004c8210	TextTable_Load	void __cdecl TextTable_Load(char *name)	[I]
+004c84c9	TextTable_CompareKeys	s32 __cdecl TextTable_CompareKeys(char **a, char **b)	qsort/bsearch comparator
+004c84e2	TextTable_Free	void __cdecl TextTable_Free(void)	
+004c8516	TextTable_GetString	char * __cdecl TextTable_GetString(char *key, char *out, s32 max)	[I]
+004c863d	TextTable_Parse	void __cdecl TextTable_Parse(char *text)	[I]
+# terrain queries (misfiled in weapons; world heightmap 0x703fa0..)
+004c8ba0	World_GetHeight	f32 __cdecl World_GetHeight(f32 x, f32 z, void *unused, f32 *outPlane)	ground height at (x,z); outPlane = {x, ?, z, ...} plane/normal [I]; outside the map returns 005c1450
+004c8fb1	World_GetHeightEx	f32 __cdecl World_GetHeightEx(f32 x, f32 z, void *unused, f32 *outPlane)	height including objects/water [I]
+004c9973	World_LineOfSight	s32 __cdecl World_LineOfSight(f32 *from, f32 *to, void *unused, s32 flags)	segment vs terrain [I]
+004ca507	World_LosStep	f32 __cdecl World_LosStep(f32 a, f32 b, f32 c, f32 d, f32 e)	[I]
+004ca7e6	World_GetSurfaceType	s32 __cdecl World_GetSurfaceType(f32 x, f32 z)	tile flags (water bit 8/0x10) [I]
+# --- src/world/l3d.c (level actors / triggers)
+004ca9d0	Map_AllocNode	s32 __cdecl Map_AllocNode(void *a)	[I] "PANIC: running out of map nodes"
+004cab56	L3d_Load	void __cdecl L3d_Load(char *level)	[I] loads the level actor file, models and objects
+004cba16	L3d_Free	void __cdecl L3d_Free(void)	
+004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040)
+004cba60	Actor_FindIn	void * __cdecl Actor_FindIn(void *table, char *name)	hash = h*33 + c (start 0xffff), 256 buckets at table+0x44
+004cbb36	Actor_GetPosition	void * __cdecl Actor_GetPosition(void *table, f32 *out, char *name)	out = actor +0x1c.. [I]
+004cbb8e	L3d_UpdateTriggers	void __cdecl L3d_UpdateTriggers(void)	per frame: viewer position (player frame or 00704060 in fixed-camera mode)
+004cbbcc	L3d_UpdateTriggersAt	void __cdecl L3d_UpdateTriggersAt(f32 *pos)	[I]
+004cc03b	L3d_IsNearViewer	void __cdecl L3d_IsNearViewer(f32 *pos)	[I]
+004cc0a3	L3d_InRange2D	u8 __cdecl L3d_InRange2D(f32 *a, f32 *b)	(dx/k)^2+(dz/k)^2 <= limit
+004cc0fc	WorldActor_Handler	s32 __cdecl WorldActor_Handler(GameObj *obj, s16 msg, void *data)	[I] static level model with glows
+004cc520	L3d_CheckZone	s32 __cdecl L3d_CheckZone(f32 *pos)	[I]
+004cc6f5	L3d_SpawnActor	void __cdecl L3d_SpawnActor(void *actor)	[I]
+# --- src/world/sky.c
+004cc990	Sky_Handler	s32 __cdecl Sky_Handler(GameObj *obj, s16 msg, void *data)	sky dome, clouds, sun
+004cd254	Sky_LoadClouds	void __cdecl Sky_LoadClouds(void *vars)	gnrc_stuff_tl_clouds
+004cd807	Sky_DrawClouds	void __cdecl Sky_DrawClouds(void *vars, void *view)	[I]
+004cdf16	Sky_BuildDome	void __cdecl Sky_BuildDome(void *vars)	level colours (Level_GetColor1C) [I]
+004ce8d0	Sky_SunAngle	void __cdecl Sky_SunAngle(void *vars)	[I]
+004cea38	Sky_SetupSun	void __cdecl Sky_SetupSun(void *vars)	[I]
+004ceb01	Sky_DrawSunFlare	void __cdecl Sky_DrawSunFlare(void *vars, void *view)	[I] lens flare in screen space
+# --- src/world/tile_cache.c
+004cf5e0	TileCache_Init	void __cdecl TileCache_Init(void)	cached_tiles_pool, cnorm_pool, tile_dcol_bufs
+004cf964	TileCache_Free	void __cdecl TileCache_Free(void)	
+004cf997	TileCache_Nop1	void __cdecl TileCache_Nop1(void)	
+004cf99c	TileCache_Nop2	void __cdecl TileCache_Nop2(void)	
+004cf9a1	TileCache_Nop3	void __cdecl TileCache_Nop3(void)	
+004cf9a6	TileCache_Build	void __cdecl TileCache_Build(void *tile)	[I]
+004cfe84	TileCache_Recurse	void __cdecl TileCache_Recurse(void *tile)	[I]
+004d01ca	TileCache_Subdivide	void __cdecl TileCache_Subdivide(void *tile)	[I]
+004d079b	TileCache_Get	void * __cdecl TileCache_Get(s32 x, s32 z)	[I]
+# --- src/world/tile_light.c
+004d0920	TileLight_Point	void __cdecl TileLight_Point(void *tile, void *light)	[I]
+004d0d89	TileLight_Shade	u32 __cdecl TileLight_Shade(void *a)	[I]
+004d0eba	TileLight_Spot	void __cdecl TileLight_Spot(void *tile, void *light)	[I]
+004d139e	TileLight_Directional	void __cdecl TileLight_Directional(void *tile, void *light)	[I]
+004d1d3b	TileLight_Shadow	void __cdecl TileLight_Shadow(void *tile, void *light)	[I]
+004d27e1	TileLight_ShadowSpan	void __cdecl TileLight_ShadowSpan(void *a)	[I]
+004d2ba7	TileLight_Precalc	void __cdecl TileLight_Precalc(void *map)	[I]
+004d3101	TileLight_ApplyTile	void __cdecl TileLight_ApplyTile(void *tile)	[I]
+004d3205	TileLight_UpdateTile	void __cdecl TileLight_UpdateTile(void *tile)	[I]
+004d3e73	TileLight_Fade	void __cdecl TileLight_Fade(void *tile)	[I]
+004d40e1	Shockwave_Handler	s32 __cdecl Shockwave_Handler(GameObj *obj, s16 msg, void *data)	ground ripple / shockwave object [I]
+004d4774	Shockwave_Deform	void __cdecl Shockwave_Deform(void *vars, f32 dt)	[I]
+004d4c90	L3d_ReadRecordA	void __cdecl L3d_ReadRecordA(void *rec)	[I]
+004d4e2b	L3d_ReadRecordB	void __cdecl L3d_ReadRecordB(void *rec)	[I]
+# --- src/world/world.c
+004d4fc6	World_Handler	s32 __cdecl World_Handler(GameObj *obj, s16 msg, void *data)	terrain object: draw message builds the visible tile set
+004d5543	World_Draw	void __cdecl World_Draw(void *view)	[I]
+004d57d2	World_GetCachedTile	void * __cdecl World_GetCachedTile(s32 i)	
+004d57dc	World_DrawPatches	void __cdecl World_DrawPatches(void *view)	[I]
+004d5b20	World_ClipSpan	void __cdecl World_ClipSpan(void *a)	asserts xa != xb [I]
+004d616a	World_EdgeX	void __cdecl World_EdgeX(void *a)	[I]
+004d62b4	World_EdgeZ	void __cdecl World_EdgeZ(void *a)	[I]
+004d63ff	World_BuildPatch	void __cdecl World_BuildPatch(void *a)	[I]
+004d6a50	World_DrawTiles	void __cdecl World_DrawTiles(void *view)	[I]
+004d72e8	World_LoadCodes	void __cdecl World_LoadCodes(void)	tile code table ("codes") [I]
+004d7be6	World_Init	void __cdecl World_Init(void)	level terrain: fog/border colours, tile cache, heightmap, actors (called from GameLoop_Init)
+004d7dd9	World_Load	void __cdecl World_Load(void)	reads the level map resource [I]
+004d8948	World_InitMapNodes	void __cdecl World_InitMapNodes(void)	map_nodes_pool
+004d8a11	World_Shutdown	void __cdecl World_Shutdown(void)	
+004d8a6f	World_FreeNodes	void __cdecl World_FreeNodes(void)	
+004d8a7f	World_SetVar6507f4	void __cdecl World_SetVar6507f4(s32 v)	
+004d8a8c	World_SetDetail	void __cdecl World_SetDetail(s32 a, s32 b)	[I]
+004d8aa2	World_SetVar6508dc	void __cdecl World_SetVar6508dc(s32 v)	
+004d8aaf	World_UpdateLod	void __cdecl World_UpdateLod(void)	[I]
+# --- src/world/world_pc.c
+004d8bc0	WorldPc_CreateMaterial	void __cdecl WorldPc_CreateMaterial(s32 i)	pcworld_d textures; asserts mat_ids_num < 0xFFFF
+004d8c87	WorldPc_LoadTextures	void __cdecl WorldPc_LoadTextures(char *level)	[I]
+# --- src/world/world_water.c
+004d8e50	World_LoadHeightmap	void __cdecl World_LoadHeightmap(void)	hmap_buffer_t[0/1] [I]
+004d92a3	Water_Update	void __cdecl Water_Update(f32 dt)	[I] per frame from GameLoop_Run
+004d9713	Water_DrawTile	void __cdecl Water_DrawTile(void *a)	[I]
+004d98ed	Water_TileLevel	s32 __cdecl Water_TileLevel(void *a)	[I]
+004d99bc	WorldPc_ResetTextures	void __cdecl WorldPc_ResetTextures(void)	
+004d9b71	Water_Animate	void __cdecl Water_Animate(f32 dt)	[I] per frame after drawing
+004d9ceb	WorldPc_GetTexture	u16 __cdecl WorldPc_GetTexture(s32 i, s32 *out)	
+004d9d30	Player_GetFrame	ObjFrame * __cdecl Player_GetFrame(s32 player)	&g_Players[p] + 8
+004d9d43	Player_GetFrame2	ObjFrame * __cdecl Player_GetFrame2(s32 player)	same as Player_GetFrame
+004d9d56	Player_GetCraftType	u32 __cdecl Player_GetCraftType(s32 player)	
+004d9d6a	Player_GetVelocity	HalVec3 * __cdecl Player_GetVelocity(s32 player)	&g_Players[p] + 0x38 [I]
+# --- src/ai/ai.c: AiRec (GameObj.unk_10), health at +0x190 (per-difficulty table or value, see +0x1a7), objId +0x198, mode +0x19a
+00401000	Ai_InitHealth	void __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty (g_Unk705508); maxHealth at +0x194
+0040108c	Ai_GetHealth	s32 __cdecl Ai_GetHealth(void *ai)	
+004010bd	Ai_SubHealth	s32 __cdecl Ai_SubHealth(void *ai, s32 damage)	returns remaining health
+0040112a	Ai_GetDamageTaken	s32 __cdecl Ai_GetDamageTaken(void *ai)	maxHealth - health
+00401171	Ai_GetHealthFraction	f32 __cdecl Ai_GetHealthFraction(void *ai)	health/maxHealth * 005bf2c0
+004011bf	Ai_InRangeXZ	u32 __cdecl Ai_InRangeXZ(f32 *pos, f32 radius, f32 height, f32 *target)	cylinder test [I]
+0040127f	Ai_InRangeXZEx	s32 __cdecl Ai_InRangeXZEx(f32 *pos, f32 radius, f32 height, f32 *target, f32 *outDelta)	[I]
+00401322	Ai_InViewCone	s32 __cdecl Ai_InViewCone(f32 *frame, f32 radius, f32 height, f32 *target, f32 cosLimit, f32 *outDelta)	[I]
+0040141c	Ai_AngleTo	f32 __cdecl Ai_AngleTo(f32 *frame, f32 *target, f32 *outAxis)	angle between frame forward and the target direction [I]
+004014db	Ai_AngleToEx	s32 __cdecl Ai_AngleToEx(f32 *frame, f32 *target, f32 a, f32 *out)	[I]
+004015a7	Ai_IsVisible	u8 __cdecl Ai_IsVisible(HalVec3 *center, f32 radius)	sphere in any active viewport
+00401610	Ai_GetChoice	s32 __cdecl Ai_GetChoice(char *list, s32 index, char *out)	copies entry index of a '|'-separated list; list[0] is the count
+004016d0	Ai_GetRandomChoice	s32 __cdecl Ai_GetRandomChoice(char *list, char *out)	
+00401711	Ai_ReturnFalse	u8 __cdecl Ai_ReturnFalse(void)	
+00401718	Ai_OnDestroyed	s32 __cdecl Ai_OnDestroyed(void *ai, s8 silent, void *l3dParam, s8 savePos, void *out)	releases the map node, decrements group counters [I]
+004018df	Ai_SaveState	void __cdecl Ai_SaveState(void *ai, void *l3dParam)	stores position/euler back into the level record [I]
+00401954	Ai_SetMode	void __cdecl Ai_SetMode(void *ai, s16 mode)	mode 0..3, mirrored in GameObj.flags bits 6-7 as 3-mode
+004019af	Ai_GetMode	s32 __cdecl Ai_GetMode(void *ai)	
+004019be	Ai_InitWander	void __thiscall Ai_InitWander(void *self, void *ai, f32 angle, f32 a, f32 b, f32 c)	[I]
+00401a6a	Ai_SelectTarget	void __cdecl Ai_SelectTarget(void *ai, f32 dt)	picks the target (player or named actor) [I]
+0040208f	AiLink_Clear	void __cdecl AiLink_Clear(void *link)	link {+0x1a id, +0x1c list, +0x1e node, +0x20 active}
+00402109	AiLink_Set	s32 __cdecl AiLink_Set(void *link, u16 id)	
+0040217a	AiGroup_Leave	s32 __cdecl AiGroup_Leave(void *ai)	[I]
+00402230	AiGroup_UpdateFollow	u32 __cdecl AiGroup_UpdateFollow(void *ai)	[I]
+0040232f	AiGroup_UpdateFormation	u32 __cdecl AiGroup_UpdateFormation(void *ai)	[I]
+0040242d	AiGroup_UpdateRange	u32 __cdecl AiGroup_UpdateRange(void *ai, f32 a, f32 b)	[I]
+00402549	AiGroup_GetLeaderPos	f32 * __cdecl AiGroup_GetLeaderPos(void *ai, f32 *out)	asserts grp != NODE_NIL
+004025e1	AiGroup_GetLeader	void __cdecl AiGroup_GetLeader(void *ai)	
+0040262e	Ai_ClearTarget	void __cdecl Ai_ClearTarget(void *ai)	AiLink_Clear(ai+0x114)
+00402644	Obj_SetFlag10	void __cdecl Obj_SetFlag10(void *obj)	sets bit 0x10 at +0x14
+0040265a	Obj_ClearFlag10	void __cdecl Obj_ClearFlag10(void *obj)	
+00402672	AiGun_Setup	void __cdecl AiGun_Setup(void *gun, s32 a, s32 b, f32 rate, s32 c, s32 d)	[I]
+00402761	Ai_SetupGun	void __cdecl Ai_SetupGun(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e, s32 which, s32 f, s32 g, s32 h)	gun 0 at +0x138, gun 1 at +0x164
+004027bc	AiGun_Update	void __cdecl AiGun_Update(void *ai, void *gun, f32 dt, s32 a)	[I]
+004029df	Ai_UpdateGun	void __cdecl Ai_UpdateGun(void *ai, f32 dt, s32 a, s32 which)	
+00402a26	Ai_FireWeapon	u16 __cdecl Ai_FireWeapon(void *ai, s32 type, void *frame, f32 *vel, u16 target, s32 arg, f32 delay)	Weapon_Fire with the AI object as owner
+00402ac6	AiGun_SetTarget	void __cdecl AiGun_SetTarget(void *gun, s32 target)	
+00402ae9	Ai_SetGunTarget	void __cdecl Ai_SetGunTarget(void *ai, s32 target, s32 which)	
+00402b28	Ai_GetVar14c	f32 __cdecl Ai_GetVar14c(void *ai)	
+00402b36	Ai_SetVar14c	s32 __cdecl Ai_SetVar14c(void *ai, f32 v)	
+00402b49	Ai_TurnToLeader	void __cdecl Ai_TurnToLeader(void *ai, void *frame, f32 a, f32 rate)	[I]
+00402c27	Ai_Wobble	void __cdecl Ai_Wobble(void *ai, void *frame, s8 mode)	[I]
+00402d26	Ai_CollectTargets	s32 __cdecl Ai_CollectTargets(void *a, u16 list, s16 *out)	up to 8 [I]
+00402e41	Ai_FindVisibleTarget	s16 __cdecl Ai_FindVisibleTarget(void *a, u16 list, s16 *out)	[I]
+00402f9d	Ai_FindTargetInList	s16 __cdecl Ai_FindTargetInList(void *a, u16 list)	[I]
+00403042	Ai_SortTargets	void __cdecl Ai_SortTargets(f32 *keys, s16 *ids, s32 lo, s32 hi)	quicksort [I]
+00403127	Ai_SwapTargets	void __cdecl Ai_SwapTargets(f32 *keys, s16 *ids, s32 i, s32 j)	
+0040318d	Ai_FindBestTarget	s32 __cdecl Ai_FindBestTarget(f32 *pos, f32 *dir, f32 range, s32 a, s32 b)	[I]
+004034bb	Obj_GetAiMode	s32 __cdecl Obj_GetAiMode(u16 id)	AI mode, or from flags bits 6-7 when the object has no AI
+# --- src/ai/ai_movement.c: movement controller inside AiRec, mode byte +0x112 (1 path, 2 heading, 3 orbit, 4 follow actor)
+00403509	AiMove_GunAimSpeed	s32 __cdecl AiMove_GunAimSpeed(void *ai, s32 a, s32 which, f32 *out)	[I]
+00403784	AiMove_Lookahead	void __cdecl AiMove_Lookahead(s32 a, void *frame, f32 dist, s32 b, s32 c)	frame advanced by dist along forward [I]
+004037d7	AiMove_SteerToward	void __cdecl AiMove_SteerToward(f32 *from, f32 *to, f32 maxDist, f32 *out)	[I]
+00403876	AiMove_AvoidTerrain	void __cdecl AiMove_AvoidTerrain(void *ai, f32 dt)	[I]
+00403bb9	Ai_CountMode2	void __cdecl Ai_CountMode2(GameObj *obj)	counts objects in mode 2 (007041dc)
+00403c00	Ai_ForwardHit	u8 __cdecl Ai_ForwardHit(s32 a, void *msg)	re-sends a hit (type 7) to a list [I]
+00403c70	AiMove_StartPathA	void __cdecl AiMove_StartPathA(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f)	AiMove_StartPath(...,1)
+00403c9b	AiMove_StartPath	void __cdecl AiMove_StartPath(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g)	mode 1 [I]
+00403f93	AiMove_StartPathB	void __cdecl AiMove_StartPathB(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f)	[I]
+00403fbe	AiMove_SetVariance	s32 __thiscall AiMove_SetVariance(void *self, void *ai, f32 maxVariance, s32 a, f32 b)	asserts MaxVariance >= 0.0f
+0040406b	AiMove_RandomOffset	void __cdecl AiMove_RandomOffset(void *ai)	[I]
+00404198	AiMove_Update	void __cdecl AiMove_Update(void *ai, f32 dt)	dispatch on mode 1..4
+0040421d	AiMove_UpdatePath	void __cdecl AiMove_UpdatePath(void *ai, f32 dt)	mode 1: follow spline path, branching choices
+00405339	AiMove_PickBranch	void __cdecl AiMove_PickBranch(void *ai, void *node)	asserts choice->opt1/opt2 [I]
+0040572e	AiMove_TestFlag	u8 __cdecl AiMove_TestFlag(s32 unused, s32 flag)	game flag 0x70547f[flag]; flag 0 is always true
+00405788	AiMove_PathSpline	void __cdecl AiMove_PathSpline(void *ai, f32 dt)	[I]
+00406104	AiMove_PathEvents	void __cdecl AiMove_PathEvents(void *ai, void *node)	asserts nupf->Time >= 0.0f [I]
+0040667c	AiMove_SetPathParams	u8 __cdecl AiMove_SetPathParams(void *ai, s32 a, s8 b, s8 c, s8 d, s32 e)	[I]
+004066dc	AiMove_SetFlags	void __cdecl AiMove_SetFlags(void *ai, u16 set, u16 clear)	+0x110
+0040671a	AiMove_ResetBlend	void __cdecl AiMove_ResetBlend(void *ai)	
+00406749	AiMove_SetSpeed	void __cdecl AiMove_SetSpeed(void *ai, f32 a, f32 b, f32 c, s8 relative)	[I]
+00406830	AiMove_GetSpeed	f32 __cdecl AiMove_GetSpeed(void *ai)	
+00406874	AiMove_Stop	void __cdecl AiMove_Stop(void *ai)	mode 0
+00406883	AiMove_SetVar40	f32 __cdecl AiMove_SetVar40(void *ai, f32 v)	returns the old value
+004068b7	AiMove_StartHeading	s32 __cdecl AiMove_StartHeading(void *ai, s32 a, s32 b, s32 c)	mode 2, from the current forward vector
+0040696b	AiMove_SetHeading	u32 __cdecl AiMove_SetHeading(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e)	[I]
+004069c9	AiMove_UpdateHeading	void __cdecl AiMove_UpdateHeading(void *ai, f32 dt)	mode 2
+00406ed8	AiMove_StartOrbit	s32 __cdecl AiMove_StartOrbit(void *ai, s32 a, s32 b, s32 c)	mode 3 [I]
+00406f8c	AiMove_SetOrbit	u32 __cdecl AiMove_SetOrbit(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e)	[I]
+00406fea	AiMove_UpdateOrbit	void __cdecl AiMove_UpdateOrbit(void *ai, f32 dt)	mode 3
+00407690	AiMove_StartFollow	s32 __cdecl AiMove_StartFollow(void *ai, char *actor, s32 a, f32 b, s32 c)	mode 4
+00407aa4	AiMove_UpdateFollow	void __cdecl AiMove_UpdateFollow(void *ai, f32 dt)	mode 4: chase/attack the target
+00408f2a	AiMove_Fly	void __cdecl AiMove_Fly(void *ai, f32 dt)	[I] banking/speed integration
+00409a08	AiMove_Evade	void __cdecl AiMove_Evade(void *ai, f32 dt)	[I]
+00409ff0	AiMove_Climb	void __cdecl AiMove_Climb(void *ai, f32 dt)	[I]
+0040a37c	AiMove_Attack	void __cdecl AiMove_Attack(void *ai, f32 dt)	[I]
+0040aa5c	Ai_FindTargetNear	u8 __cdecl Ai_FindTargetNear(void *ai, f32 radius, s32 a)	Weapon_FindTargetNear on list 0xe [I]
+# --- src/ai/ai_sys.c
+0040ab20	Level_CallInit	void __cdecl Level_CallInit(void)	per-level function table 005e8738 (16 bytes per level)
+0040ab33	Level_CallStart	void __cdecl Level_CallStart(void)	
+0040ab46	Level_CallEnd	void __cdecl Level_CallEnd(void)	
+0040ab59	Level_CallUpdate	void __cdecl Level_CallUpdate(s32 arg)	
+0040ab80	AiSys_Init	void __cdecl AiSys_Init(void)	
+0040abb2	AiSys_Free	void __cdecl AiSys_Free(void)	frees both AiVars free lists (00645a34, 00645a38)
+0040ac10	AiSys_Create	s32 __cdecl AiSys_Create(u32 *out, s32 size, GameObj *obj, void *update, s32 a)	allocates AiVars, asserts AiVars->Common.Target.Group [I]
+0040adbb	AiSys_AllocVars	void * __cdecl AiSys_AllocVars(s32 size)	asserts FreeList/node != NULL
+0040b096	AiSys_Destroy	s32 __cdecl AiSys_Destroy(void **vars)	
+0040b0b9	AiSys_FreeVars	void __cdecl AiSys_FreeVars(void **vars)	
+0040b24c	Ai_DeleteIfOwned	void __cdecl Ai_DeleteIfOwned(void *ai)	
+# mission-script API (called through the level script tables)
+0040b280	Script_GetLevel	u32 __cdecl Script_GetLevel(void)	
+0040b28a	Script_GetDifficulty	u32 __cdecl Script_GetDifficulty(void)	
+0040b294	Script_GetCraftType	void __cdecl Script_GetCraftType(void)	
+0040b2a3	Script_SetFlag	u8 __cdecl Script_SetFlag(s32 flag, u8 value)	returns the old value
+0040b2d5	Script_SetFlags	void __cdecl Script_SetFlags(u8 *flags, u8 value)	0-terminated list
+0040b312	Script_GetFlag	u8 __cdecl Script_GetFlag(s32 flag)	
+0040b331	Script_SetCounter	s32 __cdecl Script_SetCounter(s32 i, s32 value)	
+0040b360	Script_AddCounter	s32 __cdecl Script_AddCounter(s32 i, s32 delta)	
+0040b390	Script_GetCounter	s32 __cdecl Script_GetCounter(s32 i)	
+0040b3a9	Script_SetByte7041c0	u8 __cdecl Script_SetByte7041c0(s32 i, u8 v)	
+0040b3ce	Script_SetObjectiveBit	void __cdecl Script_SetObjectiveBit(s32 set, s32 bit)	00704946 bits 1..8
+0040b426	Script_SetBonusBit	void __cdecl Script_SetBonusBit(s32 bit)	00704945 bits 1..8
+0040b452	Script_GetTimer	f32 __cdecl Script_GetTimer(s32 i)	
+0040b461	Script_SetTimer	f32 __cdecl Script_SetTimer(s32 i, f32 v)	
+0040b486	Script_GetMissionTime	f32 __cdecl Script_GetMissionTime(void)	
+0040b491	Script_GetMissionTime2	f32 __cdecl Script_GetMissionTime2(void)	
+0040b49c	Script_Random	s16 __cdecl Script_Random(s32 n)	rand() % n
+0040b4ad	Script_WinMission	void __cdecl Script_WinMission(void)	loop event 4
+0040b4cc	Script_FailMission	void __cdecl Script_FailMission(void)	loop event 8
+0040b4eb	Script_IsRetry	u8 __cdecl Script_IsRetry(void)	
+0040b4fc	Script_SetByte7041de	void __cdecl Script_SetByte7041de(s32 v)	clamped 0..255
+0040b526	Script_AddEvent	u32 __cdecl Script_AddEvent(void *fn, u8 a, u8 b, u8 c, s32 d)	GameEvents_Add
+0040b557	Script_AddDeferredCall	u8 __cdecl Script_AddDeferredCall(void *fn, void *arg)	
+0040b57a	Script_PlayCutscene	void __cdecl Script_PlayCutscene(char *camera)	loop event 0x40
+0040b596	Script_DistanceToActor	f32 __cdecl Script_DistanceToActor(char *name)	player to actor
+0040b64d	Script_GetPlayerHeight	f32 __cdecl Script_GetPlayerHeight(void)	
+0040b665	Script_SendToActor	void __cdecl Script_SendToActor(char *name, s32 a, u8 b, s32 c)	message 5 [I]
+0040b6c8	Script_ActorFollowPathA	u8 __cdecl Script_ActorFollowPathA(char *actor, char *path)	
+0040b78a	Script_ActorFollowPathB	u8 __cdecl Script_ActorFollowPathB(char *actor, char *path)	
+# --- src/main/camera.c (camera record = g_Viewports[v].camera; +0 flags, +8 mode, +0xf4 target ref list)
+0045d6ff	Camera_UpdateListener	void __cdecl Camera_UpdateListener(void)	3D sound listener from the camera (velocity from position delta)
+0045d89b	Camera_SaveFov	void __cdecl Camera_SaveFov(void)	copies camera +0x4c/+0x50 into 0064ade0.. and 00707a80
+0045d8f0	Camera_SetTargets	void __cdecl Camera_SetTargets(s32 vp, u16 *eye, u16 *target, s32 a, s32 b, s32 c)	[I]
+0045daf0	Camera_ApplyView	void __cdecl Camera_ApplyView(void *viewport, void *cam)	view matrix = inverse camera matrix; asserts cam != NULL
+0045db4f	Camera_SetPosEuler	void __cdecl Camera_SetPosEuler(void *cam, HalVec3 *pos, f32 *hpr)	
+0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(f32 *eye, f32 *target, f32 *hpr)	heading/pitch from eye to target; asserts RS_ABSLE(roll,180)
+0045dd0c	Camera_LookAtEx	void __cdecl Camera_LookAtEx(f32 *eye, f32 *target, f32 *hpr)	same as Camera_LookAt, other caller set
+0045de4d	Camera_SetMode	void __cdecl Camera_SetMode(void *cam, s32 mode)	[I]
+0045e03b	Camera_UpdateChase	void __cdecl Camera_UpdateChase(void *cam, f32 dt)	third-person chase camera [I]
+0045eb30	Camera_ClipToWorld	void __cdecl Camera_ClipToWorld(f32 *from, f32 *to)	keeps the camera above ground / out of terrain [I]
+0045edf0	Camera_GroundClearance	f32 __cdecl Camera_GroundClearance(f32 *pos)	[I]
+0045eea3	Camera_Shake	void __cdecl Camera_Shake(void *cam, f32 dt)	[I]
+0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target list at +0xf4
+0045f109	Camera_Update	void __cdecl Camera_Update(void *cam, f32 dt)	mode dispatch: chase, cockpit, free look, fixed [I]
+0045fd56	Camera_UpdateFreeLook	void __cdecl Camera_UpdateFreeLook(void *cam, f32 dt)	[I]
+004601d3	Camera_UpdateAll	void __cdecl Camera_UpdateAll(f32 dt)	[I]
+004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	[I]
+004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(void *cam)	[I]
+0046078c	Camera_UpdateCockpit	void __cdecl Camera_UpdateCockpit(void *cam, f32 dt)	[I]
+00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	drops a dead target reference
+0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(void *cv, f32 dt)	called from every craft Control [I]
+004615d7	Camera_LerpPos	void __cdecl Camera_LerpPos(HalVec3 *out, f32 *to, HalVec3 *from, f32 t)	
+00461624	Camera_InitSlots	void __cdecl Camera_InitSlots(void)	clears 2 records of 0x58 at 00705140
+00461711	Camera_Init	void __cdecl Camera_Init(void)	
+004618b5	Camera_Control	void __cdecl Camera_Control(f32 dt)	view switching from input; asserts cv != NULL [I]
+0046227f	Camera_Switch	void __cdecl Camera_Switch(void *cam, s32 mode)	[I]
+00462421	Camera_LoadCockpitModel	void __cdecl Camera_LoadCockpitModel(s32 craft)	pl_crafts_c_xwg ... / imp_stuff_atst_hi
+0046253d	Camera_ResetViewport	void __cdecl Camera_ResetViewport(s32 vp)	[I]
+00462633	Camera_ResetState	void __cdecl Camera_ResetState(void *cam)	[I]
+00462882	Camera_Attach	void __cdecl Camera_Attach(void *cam, s32 a)	[I]
+0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(s32 vp, s32 craft, void *cv)	per-craft offset table; asserts table != NULL [I]
+00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craft, void *cv)	asserts 0 <= v < MAX_VIEWPORTS (1)
+00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(s32 vp)	[I]
+0046314f	Camera_StartDeathView	void __cdecl Camera_StartDeathView(s32 vp)	[I]
+004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(void *cam, f32 dt)	speeder tow cable view [I]
+00463a47	Camera_StartTowCutscene	void __cdecl Camera_StartTowCutscene(s32 vp)	[I]
+00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	asserts obj/target_id [I]
+00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(char *name)	[I]
+00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(void *cam, f32 dt)	[I]
+004642db	Camera_Respawn	void __cdecl Camera_Respawn(void *cam)	asserts gp != NULL [I]
+0046444d	Camera_OnRespawn	void __cdecl Camera_OnRespawn(s32 vp)	
+004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	
+004645a1	Camera_Frame	void __cdecl Camera_Frame(f32 dt)	updates all cameras and applies the view of each viewport
+00464604	Camera_RenderViews	void __cdecl Camera_RenderViews(void)	[I]
+00464840	Camera_IsObjectVisible	s32 __cdecl Camera_IsObjectVisible(void *a, u16 id)	bounding sphere vs view, used for target selection [I]
+00464ae4	Camera_ClipObject	s32 __cdecl Camera_ClipObject(void *a, void *b)	[I]
+# --- src/main/radar.c (debug keys + HUD/targeting display)
+00475037	Debug_ScreenshotKey	void __cdecl Debug_ScreenshotKey(void)	key 0x59 -> Debug_SaveScreenshot
+00475082	Debug_HandleKeys	void __cdecl Debug_HandleKeys(void)	joystick/mouse enable toggles [I]
+004752ad	Debug_SetDetail	s32 __cdecl Debug_SetDetail(s32 level)	-2 up, -3 down, else set (005f99d0) [I]
+00475368	Debug_InitDetail	void __cdecl Debug_InitDetail(void)	from CPU info [I]
+0047542f	Hud_CreateTempMaterial	void __cdecl Hud_CreateTempMaterial(void)	"tempmat" [I]
+004754d0	Debug_LookupKey	u16 __cdecl Debug_LookupKey(u32 key)	table 005f9a38 [I]
+00475533	Radar_Load	void __cdecl Radar_Load(void *radar)	[I]
+00475fb3	Radar_ResetBlips	void __cdecl Radar_ResetBlips(void *radar)	[I]
+0047616d	Radar_IsEnabled	u8 __cdecl Radar_IsEnabled(void *radar)	+0xdb8
+0047617b	Radar_Update	void __cdecl Radar_Update(void *radar, f32 dt)	[I]
+004764b1	Radar_UpdateSweep	void __cdecl Radar_UpdateSweep(void *radar)	[I]
+0047666c	Radar_DrawRing	void __cdecl Radar_DrawRing(void *radar)	[I]
+0047696a	Radar_ClearBlips	void __cdecl Radar_ClearBlips(void *radar)	[I]
+00476a58	Radar_CollectBlips	void __cdecl Radar_CollectBlips(void *radar)	[I]
+00476f4a	Radar_PlaceBlip	void __cdecl Radar_PlaceBlip(void *radar, u16 id)	[I]
+0047730a	Radar_DrawCompass	void __cdecl Radar_DrawCompass(void *radar)	[I]
+00477871	Radar_FadeIn	void __cdecl Radar_FadeIn(void *radar, f32 dt)	+0xdb4
+004778b0	Radar_Reset	void __cdecl Radar_Reset(void)	
+00477981	Radar_ClearMarkers	void __cdecl Radar_ClearMarkers(void)	
+# --- src/main/rsmath.c leftovers
+0047798f	Radar_AddMarker	void __cdecl Radar_AddMarker(void *actor)	up to 32 actors (0064b9e0) [I]
+00479d64	PlayerAtst_Fire	void __cdecl PlayerAtst_Fire(void *vars, f32 dt)	AT-ST guns: target, locators, Weapon_Fire [I]
+# --- src/main/score.c (HUD: cockpit display, score, messages)
+0047a0bb	PlayerAtst_Footstep	void __cdecl PlayerAtst_Footstep(void *vars)	ground contact, crush objects [I]
+0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 a)	[I]
+0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(void *snode)	asserts snode->fn->list_face[..] [I]
+0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	0xffff hides (flag 0x100) [I]
+0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object: health, shields, score, messages [I]
+0047bbaa	Hud_Layout	void __cdecl Hud_Layout(void *hud)	screen-size dependent [I]
+0047bd10	Hud_DrawHealth	void __cdecl Hud_DrawHealth(void *hud)	[I]
+0047c1af	Hud_UpdateTimers	void __cdecl Hud_UpdateTimers(void *hud)	[I]
+0047c2cc	Hud_PauseInput	void __cdecl Hud_PauseInput(void *hud)	[I]
+0047c45d	Hud_UpdateMenu	void __cdecl Hud_UpdateMenu(void *hud, f32 dt)	in-game pause menu: volume, settings [I]
+0047d455	Hud_Draw	void __cdecl Hud_Draw(void *hud, void *view)	[I]
+0047eecc	Hud_Create	void __cdecl Hud_Create(void)	counts bonus slots from the "CDEFG" table, creates the HUD object
+0047ef36	Hud_Reset	void __cdecl Hud_Reset(void)	message 0xc to the HUD list
+0047ef53	Hud_ShowMessage	void __cdecl Hud_ShowMessage(s32 *text, u8 a)	
+0047ef78	Player_GetHealthFraction	f32 __cdecl Player_GetHealthFraction(s32 player)	
+0047efc0	Craft_SpawnSmoke	void __cdecl Craft_SpawnSmoke(void *a)	particle emitter for damage smoke [I]
