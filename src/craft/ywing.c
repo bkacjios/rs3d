@@ -207,7 +207,7 @@ RE_HOOK(0x004263A1, Ywing_AnimTurret);
 void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    u8* fxMem = ((u8*)(Obj_Get(Player_Craft(cv->player)->unk_28e)->mem));
+    u8* fxMem = ((u8*)(Obj_Get(Player_Craft(cv->player)->cockpitId)->mem));
     if (Craft_IsPlayerControlled(cv)) {
         if (Craft_LaserTrigger(cv, vars->player, dt)) {
             HalVec3 shot;

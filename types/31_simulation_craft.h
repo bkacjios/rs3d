@@ -83,9 +83,9 @@ typedef struct CraftVars {
     HalMatrix orient;       /* +0x250 world matrix; orient.t (+0x274) is the position */
     f32  eulerCopy[3];      /* +0x280 yaw/pitch/roll copied by Craft_UpdateMatrix */
     u8   unk_28c[2];
-    u16  unk_28e;           /* +0x28e GameObj id; Ywing_Update sets its mem+0x14 to 2.0 on a cockpit secondary shot */
+    u16  cockpitId;         /* +0x28e cockpit object (Cockpit_Handler); Ywing_Update hides it for 2 s on a cockpit secondary shot */
     u32  craftSel;          /* +0x290 player's craft type 0..8 (GameLoop_CreatePlayerCraft; Player_GetCraftType). The AT-ST
-                               walker set-up (0x462421) writes 0, then its cockpit object id over the high half (+0x292) */
+                               walker set-up (Camera_SetupAtstPlayer) writes 0 */
     u8   unk_294[8];
 } CraftVars;
 

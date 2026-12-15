@@ -34,7 +34,7 @@ struct Camera {
     u16 type;             // +0x02 CameraType
     u16 mode;             // +0x04 view mode: 1, 2 chase, 3 cockpit, 4 shake
     u16 pad_06;
-    s32 unk_08;           // +0x08 (< 2 for the speeder's look-back zoom)
+    s32 slot;             // +0x08 index in g_Cameras[viewport] (< 2 for the speeder's look-back zoom)
     s32 viewport;         // +0x0c player / viewport index
     HalVec3 pos;          // +0x10 position the camera moves (chase: integrated each frame)
     f32 euler[3];         // +0x1c yaw, pitch, roll
@@ -55,7 +55,8 @@ struct Camera {
     f32 blendTimer;       // +0xa8 look-back blend, 0..1 s (Camera_UpdateCraft, by dt)
     f32 rollRate;         // +0xac mode 1: fraction of the roll error removed per frame
                           //       (0.05 / 0.065 / 0.075 by craft type)
-    u8 unk_b0[0xb8 - 0xb0];
+    f32 unk_b0;           // +0xb0 10.0 after Camera_ResetState
+    f32 unk_b4;           // +0xb4
     f32 groundClearance;  // +0xb8 Camera_GroundClearance keeps the eye this far above the ground
     Camera* blendA;       // +0xbc blend: from camera
     Camera* blendB;       // +0xc0 blend: to camera
@@ -63,9 +64,12 @@ struct Camera {
     f32 blendDuration;    // +0xc8
     f32 blendDelay;       // +0xcc blend runs once this is <= 0
     f32 lookYaw;          // +0xd0 cockpit look / shake orbit angle about Y (degrees)
-    u8 unk_d4[0xe0 - 0xd4];
+    f32 unk_d4;           // +0xd4 80.0 after Camera_ResetState
+    f32 unk_d8;           // +0xd8
+    f32 unk_dc;           // +0xdc
     f32 lookPitch;        // +0xe0 cockpit look angle about X (degrees)
-    u8 unk_e4[0xec - 0xe4];
+    f32 unk_e4;           // +0xe4 -45.0 after Camera_ResetState
+    f32 unk_e8;           // +0xe8 45.0
     f32 respawnTimer;     // +0xec flag 0x20: Camera_Respawn when it runs out (then 1000)
     s32 respawnRef;       // +0xf0 passed to Camera_Respawn
     u16 targetRef;        // +0xf4 Obj_MakeRef list of the tracked object (0xffff none);
@@ -101,6 +105,7 @@ RE_FUNC(0x004642DB, void, __cdecl, Camera_Respawn, (s32 vp, s32 ref));
 void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt);
 
 // Decompiled in camera.c.
+void __cdecl Camera_UpdateListener(f32 dt);
 void __cdecl Camera_SaveListenerPos(void);
 void __cdecl Camera_ApplyView(void* viewport, Camera* cam);
 void __cdecl Camera_SetPosEuler(Camera* cam, HalVec3* pos, f32* hpr);
@@ -116,3 +121,6 @@ void __cdecl Camera_RestoreMode(s32 vp);
 void __cdecl Camera_StartTowCutscene(s32 vp);
 void __cdecl Camera_OnRespawn(s32 vp);
 void __cdecl Camera_ResetDrawList(void);
+s32 __cdecl Camera_SetupAtstPlayer(s32 vp);
+void __cdecl Camera_ResetViewport(s32 vp);
+void __cdecl Camera_ResetState(Camera* cam);

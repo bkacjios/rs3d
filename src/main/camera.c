@@ -299,7 +299,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
     if (cam->flags & CAMF_RESPAWN) {
         cam->respawnTimer = cam->respawnTimer - dt;
         if (!(cam->respawnTimer > 0.0f)) {
-            if (g_CameraTracking != 0 && cam->unk_08 == 3) {
+            if (g_CameraTracking != 0 && cam->slot == 3) {
                 g_CameraTracking = 0;
                 Camera_Respawn(cam->viewport, 0);
             } else {
@@ -485,7 +485,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
     Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
     // Roll locked to 0 by flag 2, or by player option 0x40 outside the cockpit view.
     if ((cam->flags & CAMF_NO_ROLL) ||
-        ((g_PlayerCtrlFlags[cam->viewport] & 0x40) && cam->mode != 3 && cam->unk_08 <= 4)) {
+        ((g_PlayerCtrlFlags[cam->viewport] & 0x40) && cam->mode != 3 && cam->slot <= 4)) {
         cam->euler[2] = 0.0f;
         Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
     }

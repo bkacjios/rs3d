@@ -2018,7 +2018,7 @@ static const char k_cockpitFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\c
 void __cdecl Cockpit_HitShake(CraftVars* cv, HalVec3* dir, f32 strength)
 {
     (void)strength;
-    CockpitVars* ck = (CockpitVars*)Obj_Get(Player_Craft(cv->player)->unk_28e)->mem;
+    CockpitVars* ck = (CockpitVars*)Obj_Get(Player_Craft(cv->player)->cockpitId)->mem;
     if (ck == NULL)
         Assert_Fail("ckpt != NULL", k_cockpitFile, 0xad);
     if (hal_VecDot(dir, &cv->body.frame.fwd) > 0.0f)
