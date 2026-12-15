@@ -15,7 +15,7 @@
 0047fe00	Sfx_SpawnExplosionFlash	void __cdecl Sfx_SpawnExplosionFlash(s32 type, AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 startScale, f32 endScale, f32 lightScale, f32 life)	Adds a dynamic light (craft_fx 00414437) then a shockwave sprite oriented by dir (default up).
 0047fecd	Sfx_SpawnFlash	void __cdecl Sfx_SpawnFlash(AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 depth, f32 startScale, f32 endScale, f32 life)	Shockwave sprite of type 0 without a light.
 0047ff7d	Sfx_SpawnFlashDefault	void __cdecl Sfx_SpawnFlashDefault(AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 startScale, f32 endScale)	Sfx_SpawnFlash with depth 1e-4.
-0047ffa3	Sfx_CreateTrail	s16 __cdecl Sfx_CreateTrail(u16 parentObj, void *xform, s16 count, void *params)	Creates a trail object (Sfx_TrailHandler) following parentObj. [?]
+0047ffa3	Sfx_CreateTrail	s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32 *offset, void *colours, u8 flagA, u8 flagB)	Creates a trail object (Sfx_TrailHandler) following parentObj; 7 args (ret). Verified vs disasm: +c f32, +10 s16, +14/+18 ptrs, +1c/+20 bytes.
 0048003f	Sfx_TrailHandler	s32 __cdecl Sfx_TrailHandler(void *obj, u32 msg, f32 *data)	Trail (smoke/vapour ribbon) handler; asserts TRAIL_NEW_MSG parent_cant_die/watch_group; allocates 0x20c-byte vars.
 00481277	Sfx_CreateTrailAtNode	s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, void *xform, s16 count, void *nodeName, void *params)	As Sfx_CreateTrail but anchored on a named model node. [?]
 00481352	Sfx_KillTrail	void __cdecl Sfx_KillTrail(s16 trailObj)	Sends message 0xc (detach/die) to a trail object.
@@ -28,14 +28,14 @@
 00482450	Sfx_InitWaterSpray	void __cdecl Sfx_InitWaterSpray(void)	Loads gnrc_stuff/wtrspray model and waterwhite_1 texture animation; enables water spray (0064bc88).
 0048266d	Sfx_AttachWaterSpray	s16 __cdecl Sfx_AttachWaterSpray(u16 parentObj, void *params)	Creates a water spray object (type 0) attached to parentObj; returns 0xffff when spray is disabled.
 004826c4	Sfx_WaterSprayHandler	s32 __cdecl Sfx_WaterSprayHandler(void *obj, u16 msg, f32 *data)	Water spray/splash object handler ("water" model).
-004830a1	Sfx_SpawnWaterSplash	void __cdecl Sfx_SpawnWaterSplash(f32 *pos, f32 size, f32 height, void *color, f32 life)	Splash ring spray + dust puff + flash. [?]
+004830a1	Sfx_SpawnWaterSplash	void __cdecl Sfx_SpawnWaterSplash(f32 *pos, f32 size, f32 height, f32 a, f32 life, f32 b)	Splash ring spray + dust puff + flash; 6 args (+8 pos, +c..+1c f32).
 00483197	Sfx_SpawnSmokeEmitter	u16 __cdecl Sfx_SpawnSmokeEmitter(void *pos, s16 parentObj, f32 a, f32 b, f32 c)	Creates a particle emitter (00473344) and attaches it to parentObj. [?]
 0048335d	Sfx_SpawnDustPuff	s32 __cdecl Sfx_SpawnDustPuff(void *pos, f32 size, f32 life)	Particle puff scaled by camera distance; level 4 variant. [?]
 0048351c	Sfx_SpawnFireEmitter	u16 __cdecl Sfx_SpawnFireEmitter(void *pos, s16 parentObj, f32 a, f32 b, f32 c)	Particle emitter variant (colour 0x1400). [?]
 004836f3	Sfx_DistanceToCamera	f32 __cdecl Sfx_DistanceToCamera(f32 *pos)	Length of pos - camera position (g_camera+0x4c).
 0048373c	Sfx_SpawnSmokePuff	s32 __cdecl Sfx_SpawnSmokePuff(void *pos, f32 size, f32 life)	Smoke particle if Sfx_IsVisible; uses 0064bc90 limiter. [?]
 0048393b	Sfx_IsVisible	u32 __cdecl Sfx_IsVisible(f32 *pos, f32 *outDist)	True when pos is in front of the camera and its projected size exceeds a threshold.
-004839d9	Sfx_SpawnGroundImpact	s32 __cdecl Sfx_SpawnGroundImpact(void *pos, void *vel, s16 objId)	Hit-the-ground effect: scorch, occasional debris or smoke; level 0xd extra effect. [?]
+004839d9	Sfx_SpawnGroundImpact	s32 __cdecl Sfx_SpawnGroundImpact(void *pos, void *vel, s16 objId, s32 unused)	Hit-the-ground effect: scorch, occasional debris or smoke; level 0xd extra effect. Body reads only 3 args (+8,+c,+10); callers may push a 4th (unused, cdecl-safe).
 00483c0f	Sfx_SpawnWaterRing	void __cdecl Sfx_SpawnWaterRing(void *pos, f32 r0, f32 r1, void *color, f32 life)	Water spray object type 1. [?]
 00483c7e	Sfx_SpawnEmbers	void __cdecl Sfx_SpawnEmbers(void *pos, f32 size)	Burst of glowing particles (Sfx_EmberHandler), count by camera distance (max 7). [?]
 00483dec	Sfx_EmberHandler	s32 __cdecl Sfx_EmberHandler(void *obj, s16 msg, f32 *data)	Ember/spark particle object handler. [?]
@@ -47,7 +47,7 @@
 00484ea2	Sfx_SpawnBigExplosion	void __cdecl Sfx_SpawnBigExplosion(f32 *pos, f32 scale)	Two flashes plus a ground scorch object (004d40e1) when near the ground.
 00484fd5	Sfx_SpawnSprite	s16 __cdecl Sfx_SpawnSprite(void *pos, u16 objId, void *a, void *b, f32 s0, f32 s1, f32 s2, f32 s3, f32 s4, f32 life)	Billboard sprite object (Sfx_SpriteHandler). [?]
 0048505f	Sfx_SpriteHandler	s32 __cdecl Sfx_SpriteHandler(void *obj, s16 msg, f32 *data)	Billboard sprite handler (scale/alpha over life). [?]
-00485508	Sfx_SpawnSpriteDefault	void __cdecl Sfx_SpawnSpriteDefault(void *pos, u16 objId, void *a, void *b, f32 life)	Sfx_SpawnSprite with default scales (1.333, 1, 1, 3, 0.5).
+00485508	Sfx_SpawnSpriteDefault	void __cdecl Sfx_SpawnSpriteDefault(void *pos, u16 objId, f32 a, f32 b, f32 life)	Sfx_SpawnSprite with default scales (1.333, 1, 1, 3, 0.5); 5 args.
 00485543	Sfx_BacktrackPos	void __cdecl Sfx_BacktrackPos(f32 *posVel, void *unused, f32 *out, f32 t)	out = pos - vel*t (posVel holds pos[3] then vel[3]).
 00485585	Sfx_RandomSurfacePoint	void __cdecl Sfx_RandomSurfacePoint(u16 objId, f32 *outWorld, f32 scale)	Sfx_RandomSurfacePointEx without local output.
 004855a1	Sfx_RandomSurfacePointEx	void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32 *outWorld, f32 *outLocal, f32 scale)	Random point on the camera-facing side of an object's box.
@@ -97,7 +97,7 @@
 0048abb1	SongMgr_QueueBoxSong	void __cdecl SongMgr_QueueBoxSong(void *boxRef, s32 which)	Looks up a L3DP_TYPE_MUSIC (0x10) box and queues its Enter/Choice1/Fallback/Leave song (which 0..3) as override.
 0048ad25	SongMgr_FindSongIndex	s32 __cdecl SongMgr_FindSongIndex(s16 groupId, s16 songId)	Index in g_songTable; loop stops when EITHER field matches (bug: && instead of ||).
 0048ad7a	SongMgr_ForceBoxSong	void __cdecl SongMgr_ForceBoxSong(void *boxRef, s32 which)	As SongMgr_QueueBoxSong, then applies it at once (SongMgr_ApplyOverride(1)).
-0048aeea	SongMgr_Stub2	void __cdecl SongMgr_Stub2(void)	Empty.
+0048aeea	SongMgr_Stub2	void __cdecl SongMgr_Stub2(s32 a, s32 b)	Empty cdecl stub; callers push 2 args (0,0).
 0048aeef	Speech_Stub	void __cdecl Speech_Stub(void)	Empty.
 0048af00	Speech_Init	u8 __cdecl Speech_Init(u8 packageId, u8 volume)	Asserts package 0. Volume/127 is the speech gain. Inits the aux speech player, loads data/speech whole into RAM, registers it with aux_SpeechSetBank, clears 8 channels and the queue.
 0048b0a0	Speech_ResetQueue	void __cdecl Speech_ResetQueue(void)	Empties the 16-entry queue (free count 16), current handle 0, delay/fade timers 0.
@@ -135,7 +135,7 @@
 0048cd69	TextRes_DecodeSay	void __cdecl TextRes_DecodeSay(s32 index)	Copies voice_TXT string index into g_subtitleText (0064c208), decrypts with the key reset to 0xF5, upper-cases a-z.
 0048ce1a	TextRes_GetSayString	s8 * __cdecl TextRes_GetSayString(void)	004c8516(g_subtitleText).
 0048ce2c	TextRes_Free	void __cdecl TextRes_Free(void)	Frees the lngm map and both text tables.
-0048ce80	TowCable_FindNearestLeg	u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32 *outDist, f32 *outMtx4, u32 *outCorner)	Snowspeeder tow cable [?]: nearest object node "llft/llrt/rlrt/rlft/llfb/llrb/rlrb/rlfb" within maxDist; returns object id and 4 node matrices. Misplaced in TextResource.c range.
+0048ce80	TowCable_FindNearestLeg	u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32 *outDist, f32 *outMtx3x4, u32 *outCorner)	Snowspeeder tow cable [?]: nearest object node "llft/llrt/..." within maxDist; returns object id; 3rd arg receives 0xc dwords (48 bytes: 3x4 node matrix, i.e. tow state +0x30..+0x5f, anchor point first), 4th the corner index.
 0058a6e3	sndAddEmitter	u32 __fastcall sndAddEmitter(SND_EMITTER* em, SND_FVECTOR* pos, SND_FVECTOR* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol)	snd3d.c public; returns -1 if sound off; group id = fxId|0x80000000; em==NULL -> one-shot sound, returns vid
 0058a73b	s3dAddEmitter	u32 __fastcall s3dAddEmitter(SND_EMITTER* em, SND_FVECTOR* pos, SND_FVECTOR* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol)	fills emitter; em==NULL uses static temp emitter 006e10a0, computes params and fires sndFXStart once (returns vid); else links into emitter list with flags|0x30000 and returns -1
 0058a8f8	s3dCalcEmitter	void __fastcall s3dCalcEmitter(SND_EMITTER* em, f32* vol, f32* doppler, f32* pan, f32* yUnused, f32* span)	sums volume over all listeners: d=dist/maxDis, v=(1-(comp*d^2+(1-comp)*d))*(maxVol-minVol)+minVol, *listener vol; doppler=speed/(speed+-relSpeed) using 1/60s lookahead; pan/span from normalised listener-space vector
