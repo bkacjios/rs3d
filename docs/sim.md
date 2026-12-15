@@ -262,6 +262,8 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
 
 ## Camera (src/main/camera.c)
 
+Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
+
 - Records: `g_Cameras[player][16]` at 0x705520 (stride 0xf8, 0xf80 per player), struct `Camera` in
   `include/simulation/camera.h`. The viewport's active camera is `Viewport.camera` (0x705004 + vp * 0x12c).
   `Camera_SetupForCraft` (0x46296c) fills the 16 slots from a per-craft table
@@ -282,10 +284,30 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
   a step below 0.01 is dropped; `speed` moves by `step` towards `desired` and is clamped to
   `<= desired` (drops are immediate).
 
-- Orientation (`Camera_Update` 0x45f109, types 2/3): mode 1 turns the view towards the target
-  by `angle * Camera+0xac` per frame (0.05 / 0.065 / 0.075 by craft type), with no dt: a
-  frame-rate dependent lerp (turns in faster above 30 Hz, it does not lag). Other modes use
-  `Camera_LookAt` (immediate).
+- Orientation (`Camera_Update` 0x45f109, `(viewport, cam, dt)`, decompiled in src/main/camera.cpp),
+  after `Camera_UpdateChase`. `Camera.target` (+0x74, "target_matrix") and `targetOffset` give
+  the look-at point. Type 1: look at it with the target's roll, or (flag 0x800, cockpit look)
+  target rotation * rot(lookYaw +0xd0, lookPitch +0xe0). Types 2/3, mode != 1: `Camera_LookAt`
+  with roll 0 (immediate). Types 2/3, mode 1:
+  1. turn the view straight at the target point (immediate, skipped below 0.01 deg);
+  2. roll error = angle between the view's up (swung so the view faces along the target's
+     forward) and the target's up, signed by the target's forward;
+  3. roll the view about its forward axis by `error * k` per frame, k = `rollRate` (+0xac:
+     0.05 / 0.065 / 0.075 by craft type). With the roll button (option 0x2000000, action 0x10)
+     held in alt steering or while dying: no damping (full error), or k = the look-back blend
+     timer (+0xa8, 0..1) while it is non-zero and the craft is inside the level box.
+  Type 4 blends Euler angles (or looks at the shared target); when done the viewport switches to
+  `blendB`. Afterwards flag 2, or player option 0x40 outside the cockpit, forces roll 0. Flag 0x20
+  counts `respawnTimer` (+0xec) down and calls `Camera_Respawn` (then 1000 s).
+- Per-frame constants without dt in the camera path: only the mode-1 roll fraction (step 3,
+  both `rollRate` and the blend-timer fraction). Everything else is time-based: the chase speed
+  controller (but see minDt below), `Camera_UpdateCraft` (look-back timer +-dt, offsets lerped by
+  the timer), `Camera_Shake`, `Camera_UpdateCockpit`, `Camera_UpdateFreeLook`,
+  `Camera_UpdateTracking`, the blend camera (`blendTime += dt`).
+  Fix (src/main/camera.cpp, `Camera_PerFrameFraction`, marked `FIX (not original)`): the fraction
+  is applied as `1 - (1 - k)^(dt * 30)`, so the roll converges at the same rate in seconds at any
+  frame rate; returns k unchanged when dt * 30 rounds to 1 (steady 30 Hz, and `Camera_SetMode`'s
+  dt = 1/30). The original rolls in faster above 30 Hz (it does not lag).
 
 ### Why the chase camera falls behind the ship (original bug)
 

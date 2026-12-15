@@ -3,6 +3,7 @@
 #include "simulation/camera.h"
 #include "simulation/craft_fn.h"
 #include "simulation/sim.h"
+#include <math.h>   // pow (FIX only; the EXE has no pow)
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -229,3 +230,264 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
     Camera_ClipToWorld(cam);
 }
 RE_HOOK(0x0045E03B, Camera_UpdateChase);
+
+// ---- orientation -----------------------------------------------------------------------------
+
+static const f32 k_radToDeg = 57.29578f;
+
+// rsmath.c helpers called through their EXE addresses, so that camera.cpp also links into the
+// standalone rogue_camfix.dll. In rogue_re.dll both addresses are hooked to src/main/rsmath.cpp
+// (Mtx_SetEulerRot, Euler_Lerp), so the same code runs either way.
+RE_FUNC(0x00477D7B, void, __cdecl, Cam_MtxSetEulerRot, (HalMatrix* m, f32 yaw, f32 pitch, f32 roll));
+RE_FUNC(0x00477F1A, void, __cdecl, Cam_EulerLerp, (f32* a, f32* b, f32 t, f32* out));
+
+// Angle in degrees between two unit vectors, as the original computes it: 90 - asin(a.b).
+// The x87 value (not rounded to f32) is returned; callers compare it before storing.
+static long double Camera_AngleBetween(HalVec3* a, HalVec3* b)
+{
+    f32 s = Math_Asin(hal_VecDot(a, b));
+    return 90.0f - (long double)s * k_radToDeg;
+}
+
+// view = rot * view, keeping the view position (rot.t is zeroed first).
+static void Camera_RotateView(Camera* cam, HalMatrix* rot)
+{
+    rot->t.x = 0.0f;
+    rot->t.y = 0.0f;
+    rot->t.z = 0.0f;
+    HalVec3 t = cam->view.t;
+    hal_MtxMul(rot, &cam->view, &cam->view);
+    cam->view.t = t;
+}
+
+// Mode 1 applies a fraction of the remaining roll error each frame (Camera.rollRate, or the
+// look-back blend timer). The original uses the fraction as is, once per frame, so the view
+// rolls in faster the higher the frame rate.
+static f32 Camera_PerFrameFraction(f32 k, f32 dt)
+{
+#ifdef RE_ORIGINAL_CAMERA
+    (void)dt;
+    return k;
+#else
+    // FIX (not original): convert the per-frame fraction k (tuned for 30 Hz) to the fraction
+    // for a frame of dt seconds, 1 - (1 - k)^(dt * 30), so the roll converges at the same rate
+    // in seconds at any frame rate. dt * 30 rounds to exactly 1 in f32 for dt = 1/30, where
+    // this returns k (1 - k and 1 - (1 - k) are exact in double for these k).
+    f32 frames = dt * 30.0f;
+    if (frames == 1.0f)
+        return k;
+    return (f32)(1.0 - pow(1.0 - (double)k, (double)frames));
+#endif
+}
+
+// 0x0045f109: orientation of one camera, after Camera_UpdateChase placed it (Camera_UpdateAll,
+// Camera_SetMode with dt = 1/30, Camera_Switch, Camera_Attach). vp is the camera's viewport
+// record; the blend type writes the camera it finished on into vp+4.
+void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
+{
+    if (g_PauseActive != 0)
+        return;
+    if (vp == nullptr || cam == nullptr)
+        Assert_Fail("mv != NULL && cam != NULL", k_cameraFile, 0x605);
+
+    // (The original also copies cam->euler[2] to a local it never reads.)
+    long double tl = (long double)cam->blendTime / cam->blendDuration;
+    f32 blendT = (f32)tl;
+    if (tl > 1.0)
+        blendT = 1.0f;
+
+    if (cam->flags & CAMF_RESPAWN) {
+        cam->respawnTimer = cam->respawnTimer - dt;
+        if (!(cam->respawnTimer > 0.0f)) {
+            if (g_CameraTracking != 0 && cam->unk_08 == 3) {
+                g_CameraTracking = 0;
+                Camera_Respawn(cam->viewport, 0);
+            } else {
+                Camera_Respawn(cam->viewport, cam->respawnRef);
+            }
+            cam->respawnTimer = 1000.0f;
+        }
+    }
+
+    if ((g_PauseRequested != 0 || g_MissionOver != 0) && g_PlayerDying != 0 &&
+        (cam->flags & CAMF_FREE_LOOK)) {
+        Camera_UpdateFreeLook(cam, dt);
+        return;
+    }
+
+    HalMatrix m;
+    HalVec3 off, p;
+
+    switch (cam->type) {
+    case CAMTYPE_ATTACH:
+        if (cam->target != nullptr) {
+            m = *cam->target;
+            off = cam->targetOffset;
+            if (!X87IsZeroVec(off)) {
+                hal_MtxTransformPoint(&m, &off, &p);
+                m.t = p;
+            }
+            HalVec3 tpos;
+            f32 te[3];
+            Mtx_ToEuler(&m, &tpos, te);
+            if (!(cam->flags & CAMF_LOOK_ANGLES)) {
+                // Look at the target point with the target's roll.
+                Camera_LookAt(&cam->view, &m, cam->euler, te[2]);
+                Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
+            } else {
+                // Cockpit look: target orientation turned by lookYaw (Y) and lookPitch (X).
+                HalVec3 t = cam->view.t;
+                cam->view.t.x = 0.0f;
+                cam->view.t.y = 0.0f;
+                cam->view.t.z = 0.0f;
+                HalQuat qy, qx, q;
+                hal_QuatFromAxisIndex(&qy, 1, cam->lookYaw);
+                hal_QuatFromAxisIndex(&qx, 0, cam->lookPitch);
+                hal_QuatMul(&qy, &qx, &q);
+                HalMatrix r;
+                hal_QuatToMtx(&q, &r);
+                hal_MtxMul(&m, &r, &cam->view);
+                cam->view.t = t;
+            }
+        }
+        break;
+
+    case CAMTYPE_EULER:
+    case CAMTYPE_CHASE:
+        if (cam->target == nullptr)
+            Assert_Fail("cam->target_matrix != NULL", k_cameraFile, 0x64b);
+        m = *cam->target;
+        off = cam->targetOffset;
+        hal_MtxTransformPoint(&m, &off, &p);
+        m.t = p;
+
+        if (cam->mode == 1) {
+            HalVec3 fwd, dir, axis;
+            HalQuat q;
+
+            // 1. Turn the view straight at the target point (immediate).
+            fwd = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
+            Vec_SafeNormalize(&fwd);
+            axis = m.t;
+            dir = { m.t.x - cam->view.t.x, m.t.y - cam->view.t.y, m.t.z - cam->view.t.z };
+            Vec_SafeNormalize(&dir);
+            hal_VecCross(&axis, &fwd, &dir);
+            Vec_SafeNormalize(&axis);
+            long double al = Camera_AngleBetween(&fwd, &dir);
+            f32 angle = (f32)al;
+            if (crt_fabs((double)al) > (double)0.01f) {
+                HalMatrix r;
+                hal_QuatFromAxisAngle(&q, &axis, angle);
+                hal_QuatToMtx(&q, &r);
+                Camera_RotateView(cam, &r);
+            }
+
+            // 2. Roll error: the view's up vector, swung so the view faces along the target's
+            //    forward, against the target's up; signed by the target's forward.
+            fwd = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
+            Vec_SafeNormalize(&fwd);
+            HalVec3 tf = { m.m[2], m.m[5], m.m[8] };
+            Vec_SafeNormalize(&tf);
+            hal_VecCross(&axis, &tf, &fwd);
+            Vec_SafeNormalize(&axis);
+            al = Camera_AngleBetween(&fwd, &tf);
+            hal_QuatFromAxisAngle(&q, &axis, (f32)-al);
+            HalVec3 up = { cam->view.m[1], cam->view.m[4], cam->view.m[7] };
+            Vec_SafeNormalize(&up);
+            HalVec3 swung;
+            hal_QuatRotateVector(&q, &up, &swung);
+            Vec_SafeNormalize(&swung);
+            HalVec3 tu = { m.m[1], m.m[4], m.m[7] };
+            Vec_SafeNormalize(&tu);
+            angle = (f32)Camera_AngleBetween(&swung, &tu);
+            hal_VecCross(&swung, &swung, &tu);
+            tf = { m.m[2], m.m[5], m.m[8] };
+            Vec_SafeNormalize(&tf);
+            if (!(hal_VecDot(&swung, &tf) >= 0.0f))   // x87: NaN negates too
+                angle = -angle;
+
+            // 3. Remove a fraction of the roll error this frame: rollRate normally; with the
+            //    roll button held (alt steering or dying) none at all, or the look-back blend
+            //    timer while it runs.
+            const s32 v = cam->viewport;
+            if (!(g_PlayerCtrlFlags[v] & CTRLF_ROLL_BUTTON)) {
+                angle = angle * Camera_PerFrameFraction(cam->rollRate, dt);
+            } else if ((Ctrl_IsActionDown(v, 0x10) == 0 ||
+                        (!(g_PlayerCtrlFlags[v] & CTRLF_ALT_MODE) && g_PlayerDying == 0)) &&
+                       X87IsZero(cam->blendTimer)) {
+                angle = angle * Camera_PerFrameFraction(cam->rollRate, dt);
+            }
+            if ((g_PlayerCtrlFlags[v] & CTRLF_ROLL_BUTTON) && Ctrl_IsActionDown(v, 0x10) != 0 &&
+                ((g_PlayerCtrlFlags[v] & CTRLF_ALT_MODE) || g_PlayerDying != 0) &&
+                !X87IsZero(cam->blendTimer) &&
+                !(Player_Craft(v)->statusFlags & CRAFTST_OUT_OF_BOUNDS)) {
+                angle = Camera_PerFrameFraction(cam->blendTimer / 1.0f, dt) * angle;
+            }
+
+            if (crt_fabs((double)angle) > (double)0.01f) {
+                axis = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
+                Vec_SafeNormalize(&axis);
+                hal_QuatFromAxisAngle(&q, &axis, angle);
+                hal_QuatToMtx(&q, &m);   // (m is not needed after this in mode 1)
+                Camera_RotateView(cam, &m);
+            }
+        } else {
+            Camera_LookAt(&cam->view, &m, cam->euler, 0.0f);
+            Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], 0.0f);
+        }
+
+        if (cam->eulerSrc != nullptr && cam->mode == 2) {
+            // Take the target's rotation as is.
+            for (int i = 0; i < 9; i++)
+                cam->view.m[i] = m.m[i];
+            Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
+        }
+        break;
+
+    case CAMTYPE_BLEND:
+        if (cam->blendDelay > 0.0f) {
+            cam->view = cam->blendA->view;
+        } else if (!(blendT >= 1.0f)) {
+            Camera* a = cam->blendA;
+            Camera* b = cam->blendB;
+            if (a->type == CAMTYPE_EULER && b->type == CAMTYPE_EULER && a->target == b->target) {
+                m = *a->target;
+                off = a->targetOffset;
+                if (!X87IsZeroVec(off)) {
+                    hal_MtxTransformPoint(&m, &off, &p);
+                    m.t = p;
+                }
+                Camera_LookAt(&cam->view, &m, cam->euler, cam->euler[2]);
+                Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
+            } else {
+                HalVec3 tpos;
+                f32 ea[3], eb[3];
+                Mtx_ToEuler(&a->view, &tpos, ea);
+                Mtx_ToEuler(&b->view, &tpos, eb);
+                Cam_EulerLerp(ea, eb, blendT, cam->euler);
+                Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
+            }
+        } else {
+            // Blend done: the viewport switches to the destination camera.
+            cam->flags &= ~CAMF_ENABLED;
+            Camera_ReleaseTarget(cam);
+            reinterpret_cast<Camera**>(vp)[1] = cam->blendB;
+            cam->blendA->flags &= ~CAMF_ENABLED;
+            Camera_ReleaseTarget(cam->blendA);
+        }
+        break;
+
+    default:
+        Mtx_FromPosEuler(&cam->view, &cam->pos, cam->euler);
+        break;
+    }
+
+    Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
+    // Roll locked to 0 by flag 2, or by player option 0x40 outside the cockpit view.
+    if ((cam->flags & CAMF_NO_ROLL) ||
+        ((g_PlayerCtrlFlags[cam->viewport] & 0x40) && cam->mode != 3 && cam->unk_08 <= 4)) {
+        cam->euler[2] = 0.0f;
+        Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
+    }
+}
+RE_HOOK(0x0045F109, Camera_Update);

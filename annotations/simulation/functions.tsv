@@ -558,7 +558,7 @@
 0045d8f0	Camera_SetTargets	void __cdecl Camera_SetTargets(s32 vp, u16 *eye, u16 *target, s32 a, s32 b, s32 c)	[I]
 0045daf0	Camera_ApplyView	void __cdecl Camera_ApplyView(void *viewport, void *cam)	view matrix = inverse camera matrix; asserts cam != NULL
 0045db4f	Camera_SetPosEuler	void __cdecl Camera_SetPosEuler(void *cam, HalVec3 *pos, f32 *hpr)	
-0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(f32 *eye, f32 *target, f32 *hpr)	heading/pitch from eye to target; asserts RS_ABSLE(roll,180)
+0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(HalMatrix *eye, HalMatrix *target, f32 *hpr, f32 roll)	heading/pitch from eye to target; asserts RS_ABSLE(roll,180)
 0045dd0c	Camera_LookAtEx	void __cdecl Camera_LookAtEx(f32 *eye, f32 *target, f32 *hpr)	same as Camera_LookAt, other caller set
 0045de4d	Camera_SetMode	void __cdecl Camera_SetMode(s32 vp, s32 mode, s32 arg)	[I]
 0045e03b	Camera_UpdateChase	void __cdecl Camera_UpdateChase(void *cam, f32 dt)	third-person chase camera [I]
@@ -566,7 +566,7 @@
 0045edf0	Camera_GroundClearance	f32 __cdecl Camera_GroundClearance(f32 *pos)	[I]
 0045eea3	Camera_Shake	void __cdecl Camera_Shake(void *cam, f32 dt)	[I]
 0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target list at +0xf4
-0045f109	Camera_Update	void __cdecl Camera_Update(void *cam, f32 dt)	mode dispatch: chase, cockpit, free look, fixed [I]
+0045f109	Camera_Update	void __cdecl Camera_Update(void *vp, void *cam, f32 dt)	orientation by camera type; mode 1 rolls towards the target by Camera+0xac per frame (src/main/camera.cpp)
 0045fd56	Camera_UpdateFreeLook	void __cdecl Camera_UpdateFreeLook(void *cam, f32 dt)	[I]
 004601d3	Camera_UpdateAll	void __cdecl Camera_UpdateAll(f32 dt)	[I]
 004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	[I]
@@ -592,7 +592,7 @@
 00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	asserts obj/target_id [I]
 00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(char *name)	[I]
 00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(void *cam, f32 dt)	[I]
-004642db	Camera_Respawn	void __cdecl Camera_Respawn(void *cam)	asserts gp != NULL [I]
+004642db	Camera_Respawn	void __cdecl Camera_Respawn(s32 vp, s32 ref)	asserts gp != NULL [I]
 0046444d	Camera_OnRespawn	void __cdecl Camera_OnRespawn(s32 vp)	
 004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	
 004645a1	Camera_Frame	void __cdecl Camera_Frame(f32 dt)	updates all cameras and applies the view of each viewport
