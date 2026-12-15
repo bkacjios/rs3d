@@ -1,9 +1,26 @@
 // frontend/fonts.c: the layered font system (12 fonts, <=20 text layers each). Original source path
 // D:\Scoundrel\Code\RoguePC\src\frontend\fonts.c.
 //
-// Decompiled here: font table access, layer colour/alpha, material and width lookups, tab stops.
-// Font_Load, Font_Layout (Font_SetText), FontFade and FontGlow stay original for now.
+// Decompiled here: font table access, layer colour/alpha, material and width lookups, tab stops,
+// text layout (Font_Layout/Font_SetText), FontFade create/update/set text, FontGlow create/start.
+// Font_Load and FontGlow_Update: see the end of the file.
 #include "frontend/common.h"
+#include "renderer/hal.h"
+#include <stdio.h>
+
+// HAL / data bindings used by Font_Load, Font_LoadEffectMaterials and FontGlow_CreateGlowLayer.
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+RE_FUNC(0x00586E60, int, __stdcall, gsys_LoadResource, (u32 thread, u16* asyncStatus, int group, const char* name, u16 flags));
+RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
+RE_FUNC(0x005873F0, u32, __stdcall, gsys_GetResourceLength, (int group, const char* name));
+RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, int slot, u32 offset, u32 length, void* dest));
+#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
+#define g_LevelResGroup  RE_GLOBAL(0x007051F0, int)
+#define g_FxBitmapNames  RE_ARRAY(0x005EEA40, const char*)   // [6] "yellow_bnt", "m_bronze", ... (fonts\%s)
+
+void __cdecl FontFade_Update(FontFade* fade, f32 scale, f32 dt);
+FontLayer* __cdecl FontGlow_CreateGlowLayer(u16 w, u16 h);
 
 #define FONT_ID_CHECK(id, line) \
     FRONTEND_ASSERT((id) < 12, "font_id < FONTS_MAX_FONTS", "fonts.c", line)
@@ -218,6 +235,492 @@ void __cdecl Font_SetLayoutMode(u8 flags, u16 centreWidth, u16 wrapWidth)
     g_FontWrapWidth = wrapWidth;
 }
 RE_HOOK(0x00434B08, Font_SetLayoutMode);
+
+// 004339a3: the six glow/icon bitmaps (control codes 1..6 of a text) -> alpha and opaque materials
+// g_FxMatAlpha / g_FxMatSolid. skipSolid: share the alpha material instead of creating an opaque one.
+void __cdecl Font_LoadEffectMaterials(s8 skipSolid)
+{
+    HalMaterial mat = {};
+    mat.flags = 1;
+    mat.scaleU = 1.0f;
+    mat.scaleV = 1.0f;
+    memcpy(mat.name, "___", 4);               // 005f0070
+    char texName[8] = "___";                  // original: static string at 005f0078
+    HalTexInfo tex = {};
+    tex.name = texName;
+    tex.mipCount = 1;
+    for (u32 i = 0; i < 6; i++) {
+        char path[64];
+        sprintf(path, "fonts/%s", g_FxBitmapNames[i]);
+        u8* image = (u8*)Data_Load(path);
+        FRONTEND_ASSERT(image != nullptr, "Image", "fonts.c", 0x352);
+        tex.colourKey = image[8] | (image[9] << 8) | (image[10] << 16);
+        tex.width = *(u16*)(image + 4);
+        tex.height = *(u16*)(image + 6);
+        texName[0] = 'X';
+        texName[1] = (char)('0' + i);
+        mat.name[0] = 'X';
+        mat.name[1] = (char)('0' + i);
+        tex.mip[0] = image + 0xc;
+        mat.name[2] = 'A';
+        texName[2] = 'A';
+        tex.flags = 0x8002;
+        g_FxMatAlpha[i] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
+        FRONTEND_ASSERT(g_FxMatAlpha[i] != 0xffff, "FONTS_FX_MatIDs_ALPHA[i] != HAL_MATERR", "fonts.c", 0x365);
+        if (skipSolid == 0) {
+            mat.name[2] = 'S';
+            texName[2] = 'S';
+            tex.flags = 0x4002;
+            g_FxMatSolid[i] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
+            FRONTEND_ASSERT(g_FxMatSolid[i] != 0xffff, "FONTS_FX_MatIDs_SOLID[i] != HAL_MATERR", "fonts.c", 0x36d);
+        } else {
+            g_FxMatSolid[i] = g_FxMatAlpha[i];
+        }
+        gsys_free(image);
+    }
+}
+RE_HOOK(0x004339A3, Font_LoadEffectMaterials);
+
+// 00432e5a: load a font: reads the mip files "fonts\<name>[_mmN]", creates one alpha and/or opaque
+// material per glyph ("<idChar><char>A|S"), allocates numLayers FontLayers and the per-font pools of
+// maxChars glyph slots per layer. pool = the draw pool the layers register in (may be NULL).
+void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
+{
+    HalMaterial mat = {};
+    mat.flags = 1;
+    mat.scaleU = 1.0f;
+    mat.scaleV = 1.0f;
+    memcpy(mat.name, "___", 4);               // 005efd04
+    char texName[8] = "___";                  // original: static string at 005efd0c
+    HalTexInfo tex = {};
+    tex.name = texName;
+    tex.mipCount = 1;
+    tex.flags = 4;
+    u8 mipCount = 0;
+
+    FONT_ID_CHECK(fontId, 0x2a6);
+    Font* f = g_Fonts[fontId];
+    Font_BuildCharMap((u8)fontId);
+    f->solidMaterials = (u16*)gsys_malloc((u32)f->numGlyphs << 1, 0);
+    f->alphaMaterials = (u16*)gsys_malloc((u32)f->numGlyphs << 1, 0);
+    FRONTEND_ASSERT(f->solidMaterials != nullptr && f->alphaMaterials != nullptr,
+               "f->MaterialIDs_SOLID && f->MaterialIDs_ALPHA", "fonts.c", 0x2ad);
+
+    u8* data[8];
+    for (u32 i = 0; i < 8; i++)
+        data[i] = nullptr;
+    for (u32 lvl = 0; lvl < f->numMips; lvl++) {
+        char suffix[8];
+        char name[64];
+        suffix[0] = 0;
+        if (lvl != 0)
+            sprintf(suffix, "_mm%ld", (long)lvl);
+        sprintf(name, "fonts/%s%s", f->fileName, suffix);
+        u32 len = gsys_GetResourceLength(-1, name);
+        if (len == 0xffffffffu || len == 0)
+            break;
+        data[lvl] = (u8*)gsys_malloc(len, 0);
+        FRONTEND_ASSERT(data[lvl] != nullptr, "FontMEM[i]", "fonts.c", 700);
+        int slot = gsys_LoadResource(g_GameThreadId, nullptr, g_LevelResGroup, name, 0);
+        gsys_GetData(g_GameThreadId, nullptr, slot, 0, len, data[lvl]);
+        gsys_UnloadResource(g_GameThreadId, slot);
+        mipCount = (u8)(lvl + 1);
+        FRONTEND_ASSERT(mipCount <= 8, "mipmap_levels <= FONTS_MAX_MIPMAPS", "fonts.c", 0x2c2);
+    }
+
+    tex.colourKey = data[0][8] | (data[0][9] << 8) | (data[0][10] << 16);
+    tex.height = f->textureHeight;
+    texName[0] = f->idChar;
+    mat.name[0] = f->idChar;
+    for (u32 g = 0; g < f->numGlyphs; g++) {
+        mat.name[1] = f->charList[g];
+        texName[1] = f->charList[g];
+        for (u32 lvl = 0; lvl < mipCount; lvl++) {
+            u32 div = 1u << (lvl & 0x1f);
+            tex.mip[lvl] = data[lvl] + 0xc + (((f->glyphWidth / div + 1) >> 1) * f->glyphHeight / div) * g;
+        }
+        if (mipCount == 1 && fontId != 3) {
+            // single level fonts: trim the glyph to its used width (even number of 4-bit pixels)
+            u16 w = f->widthTable[g];
+            if (fontId == 0 || fontId == 5) {
+                w = (u16)(w + 3);
+                if (f->glyphWidth < w)
+                    w = f->glyphWidth;
+            }
+            u16 newW = (u16)((w + 1) & 0xfffe);
+            for (u16 row = 0; row < f->textureHeight; row++) {
+                u8* src = tex.mip[0] + (int)((u32)row * f->glyphWidth) / 2;
+                u8* dst = tex.mip[0] + (int)((u32)row * newW) / 2;
+                hal_MemCopy(dst, src, (u32)newW / 2);
+            }
+            tex.width = newW;
+        } else {
+            tex.width = f->glyphWidth;
+        }
+        tex.mipCount = mipCount;
+        if (f->hasSolidMaterials == 1) {
+            mat.name[2] = 'S';
+            texName[2] = 'S';
+            tex.flags = 0x4004;
+            f->solidMaterials[g] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
+            FRONTEND_ASSERT(f->solidMaterials[g] != 0xffff, "f->MaterialIDs_SOLID[i] != HAL_MATERR", "fonts.c", 0x305);
+        } else {
+            f->solidMaterials[g] = 0xffff;
+        }
+        if (f->hasAlphaMaterials == 1) {
+            mat.name[2] = 'A';
+            texName[2] = 'A';
+            tex.flags = 0x2004;
+            f->alphaMaterials[g] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
+            FRONTEND_ASSERT(f->alphaMaterials[g] != 0xffff, "f->MaterialIDs_ALPHA[i] != HAL_MATERR", "fonts.c", 0x30e);
+        } else {
+            f->alphaMaterials[g] = 0xffff;
+        }
+    }
+    for (u32 i = 0; i < 8; i++) {
+        if (data[i] != nullptr) {
+            gsys_free(data[i]);
+            data[i] = nullptr;
+        }
+    }
+    for (u32 i = 0; i < 20; i++) {
+        f->solidState[i] = 1;
+        f->layers[i] = nullptr;
+    }
+    FRONTEND_ASSERT(numLayers <= 20, "num_layers <= FONTS_MAX_LAYERS", "fonts.c", 0x321);
+    for (u32 i = 0; i < numLayers; i++) {
+        f->layers[i] = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
+        FRONTEND_ASSERT(f->layers[i] != nullptr, "f->Layers[i]", "fonts.c", 0x324);
+    }
+    for (u32 i = 0; i < numLayers; i++) {
+        FontLayer* l = f->layers[i];
+        memset(l, 0, sizeof(FontLayer));
+        l->unk_0a = 1;
+        l->numChars = 1;
+        l->scaleX = 1.0f;
+        l->scaleY = 1.0f;
+        l->flags = 0x12;
+        l->rgba[0] = l->rgba[1] = l->rgba[2] = l->rgba[3] = 0xff;
+    }
+    f->numLayers = numLayers;
+    f->visibleMask = 0;
+    f->pool = pool;
+    f->tabStops = nullptr;
+    f->maxChars = maxChars;
+    f->offsetPool = (s16*)gsys_malloc((u32)maxChars * 4 * numLayers, 0);
+    f->materialPool = (u16*)gsys_malloc((u32)maxChars * 2 * numLayers, 0);
+    FRONTEND_ASSERT(f->offsetPool != nullptr, "f->OffsetPool", "fonts.c", 0x33b);
+    FRONTEND_ASSERT(f->materialPool != nullptr, "f->MaterialPool", "fonts.c", 0x33c);
+    f->useSolid = f->hasSolidMaterials;
+}
+RE_HOOK(0x00432E5A, Font_Load);
+
+// 00435cd2: a 0x34 byte layer holding one white texture of w x h (<= 64) pixels ("ZA_fnt"); the
+// material id is stored right behind the layer (+0x30) and `materials` points at it.
+FontLayer* __cdecl FontGlow_CreateGlowLayer(u16 w, u16 h)
+{
+    HalMaterial mat = {};
+    mat.flags = 1;
+    mat.scaleU = 1.0f;
+    mat.scaleV = 1.0f;
+    memcpy(mat.name, "ZA_fnt", 7);
+    HalTexInfo tex = {};
+    tex.name = (char*)0x005F0630;             // "ZA_fnt" in the EXE's data (only read)
+    tex.mipCount = 1;
+    tex.flags = 5;
+    FRONTEND_ASSERT((s16)w <= 0x40 && (s16)h <= 0x40, "(xsize <= 64) && (ysize <= 64)", "fonts.c", 0x68b);
+    u8* raw = (u8*)gsys_malloc(0x34, 0);
+    FRONTEND_ASSERT(raw != nullptr, "b", "fonts.c", 0x68d);
+    memset(raw, 0, 0x34);
+    tex.width = w;
+    tex.height = h;
+    tex.mip[0] = (u8*)gsys_malloc((s32)(s16)w * (s32)(s16)h, 0);
+    FRONTEND_ASSERT(tex.mip[0] != nullptr, "tex_info.data[0]", "fonts.c", 0x694);
+    memset(tex.mip[0], 0xff, (s32)(s16)w * (s32)(s16)h);
+    u16 matId = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
+    *(u16*)(raw + 0x30) = matId;
+    FRONTEND_ASSERT(matId != 0xffff, "b->MatID != HAL_MATERR", "fonts.c", 0x697);
+    gsys_free(tex.mip[0]);
+    FontLayer* l = (FontLayer*)raw;
+    l->prev = nullptr;
+    l->next = nullptr;
+    l->unk_0a = 1;
+    l->numChars = 1;
+    l->y = 0.0f;
+    l->x = 0.0f;
+    l->scaleY = 1.0f;
+    l->scaleX = 1.0f;
+    l->unk_20 = 0;
+    l->flags = 3;
+    l->materials = (u16*)(raw + 0x30);
+    l->offsets = nullptr;
+    l->rgba[3] = l->rgba[2] = l->rgba[1] = l->rgba[0] = 0xff;
+    return l;
+}
+RE_HOOK(0x00435CD2, FontGlow_CreateGlowLayer);
+
+// Effect glyph tables of the original (control codes 1..6 in a text select one of six icons).
+#define g_FxGlyphOffset   RE_ARRAY(0x005EEA5C, s16)    // [c*2], [c*2+1]: (x, y) offset of effect glyph c (c = 1..6)
+#define g_FxMatSolidByCode ((u16*)0x006477D6)          // material of effect glyph c = [c] (always the opaque set)
+#define g_FxGlyphAdvance  ((s8*)0x005EEA57)            // advance of effect glyph c = [c]
+
+// 00434518: lay a string out into the layer's material/offset arrays.
+// Control codes: \n new line, ~ half pixel line (y += 1), \t next tab stop, 1..6 effect glyphs, other
+// codes below 0x20 are blank cells. Layout flags (g_FontLayoutFlags): 4 = word wrap at g_FontWrapWidth
+// (REWRITES the space before the overflowing word into '\n' IN THE CALLER'S TEXT), 2 / 0x10 = centre /
+// right align each line within g_FontCentreWidth after the pass.
+void __cdecl Font_Layout(u16 fontId, FontLayer* l, u32 maxLen, char* text, s16 x, s16 y)
+{
+    FONT_ID_CHECK(fontId, 0x47a);
+    Font* f = g_Fonts[fontId];
+    u16* materials = l->materials;
+    s16* offsets = l->offsets;
+    u8 tab = 0;
+    s16 lineY = 0;
+    s32 pos = 0;                    // read index into text
+    s16 curX = Font_GetLineOffset(0);
+    u32 count = 0;                  // glyphs emitted
+
+    for (;;) {
+        u8 c = (u8)text[pos];
+        pos++;
+        if (c == 0)
+            break;
+        if (c == 9) {
+            if (f->tabStops != nullptr) {
+                curX = f->tabStops[tab];
+                if ((int)tab < f->numTabStops - 1)
+                    tab++;
+            }
+            continue;
+        }
+        if (c == 10) {
+            lineY = (s16)(lineY + (u16)f->glyphHeight + f->lineSpacing);
+            curX = Font_GetLineOffset(lineY);
+            tab = 0;
+            continue;
+        }
+        if (c == 0x20) {
+            curX = (s16)(curX + (u16)f->glyphWidth + f->letterSpacing + f->spaceExtra);
+            continue;
+        }
+        if (c == 0x7e) {
+            lineY = (s16)(lineY + 1);
+            curX = Font_GetLineOffset(lineY);
+            tab = 0;
+            continue;
+        }
+        s32 advance;
+        if (c < 0x20) {
+            if (c > 6) {
+                curX = (s16)(curX + (u16)f->glyphWidth + f->letterSpacing);
+                continue;
+            }
+            materials[count] = g_FxMatSolidByCode[c];
+            offsets[count * 2] = (s16)(curX + g_FxGlyphOffset[c * 2]);
+            offsets[count * 2 + 1] = (s16)(lineY + g_FxGlyphOffset[c * 2 + 1]);
+            advance = g_FxGlyphAdvance[c] + f->letterSpacing;
+        } else {
+            u8 glyph = f->charToGlyph[c];
+            if (glyph == 0xff) {
+                curX = (s16)(curX + (u16)f->glyphWidth + f->letterSpacing);
+                continue;
+            }
+            materials[count] = f->useSolid != 0 ? f->solidMaterials[glyph] : f->alphaMaterials[glyph];
+            offsets[count * 2] = curX;
+            offsets[count * 2 + 1] = lineY;
+            u16 w = f->monospace != 0 ? f->glyphWidth : (u16)f->widthTable[glyph];
+            advance = (s16)(w + f->letterSpacing);
+        }
+        curX = (s16)(curX + advance);
+        count++;
+        if ((s8)g_FontLayoutFlags & 4) {
+            if ((s16)curX > (s16)g_FontWrapWidth) {
+                // back up to the last space, dropping the glyphs of the word again
+                for (;;) {
+                    pos--;
+                    if (f->charToGlyph[(u8)text[pos]] != 0xff)
+                        count--;
+                    if (text[pos] == ' ') {
+                        text[pos] = '\n';
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    FRONTEND_ASSERT(count <= maxLen, "c <= max_len", "fonts.c", 0x4d2);
+    l->numChars = (u16)count;
+    l->x = (f32)(int)x;
+    l->y = (f32)(int)y;
+    if (((s8)g_FontLayoutFlags & 0x12) != 0) {
+        // centre (flag 2) or right align (flag 0x10) every line: a new line starts where x does not increase
+        u32 i = 0;
+        while (i < count) {
+            s16 end = (s16)i;
+            for (;;) {
+                if ((u32)(int)end >= count)
+                    break;
+                u32 old = (u32)(int)end;
+                end = (s16)(end + 1);
+                if (old >= count - 1)
+                    continue;
+                if (!(offsets[(int)end * 2] > offsets[(int)end * 2 - 2]))
+                    break;
+            }
+            s16 right = (s16)((s16)Font_GetMaterialWidth(fontId, (s16)materials[(int)end - 1]) +
+                              offsets[(int)end * 2 - 2]);
+            int div = (((s8)g_FontLayoutFlags & 2) != 0) + 1;
+            for (s16 k = (s16)i; k < end; k++)
+                offsets[k * 2] = (s16)(offsets[k * 2] + (s16)(((int)(s16)g_FontCentreWidth - (int)right) / div));
+            i = (u32)(int)end;
+        }
+    }
+}
+RE_HOOK(0x00434518, Font_Layout);
+
+// 0043432a: set the text of one layer of a font. Marks the layer visible, points it at its slice of
+// the font's offset/material pools, lays out the string, registers it in the draw pool.
+FontLayer* __cdecl Font_SetText(u16 fontId, char* text, u16 layer, s16 x, s16 y)
+{
+    FONT_ID_CHECK(fontId, 0x443);
+    Font* f = g_Fonts[fontId];
+    FRONTEND_ASSERT((int)layer <= (int)f->numLayers - 1, "layer_num <= f->MaxLayers-1", "fonts.c", 0x445);
+    f->visibleMask |= 1u << (layer & 0x1f);
+    f->solidState[layer] = f->hasSolidMaterials;
+    FontLayer* l = f->layers[layer];
+    FRONTEND_ASSERT(l != nullptr, "l", "fonts.c", 0x449);
+    l->offsets = f->offsetPool + (u32)f->maxChars * layer * 2;
+    l->materials = f->materialPool + (u32)f->maxChars * layer;
+    Font_Layout(fontId, l, f->maxChars, text, x, y);
+    if (f->pool != nullptr)
+        LayerPool_SetVisible(f->pool, f->layers[layer], l->numChars != 0);
+    if (f->hasSolidMaterials == 0)
+        l->flags |= 1;
+    f->layerOrigin[layer][0] = x;
+    f->layerOrigin[layer][1] = y;
+    return f->layers[layer];
+}
+RE_HOOK(0x0043432A, Font_SetText);
+
+// 00434b2b: cross-fading text: two layers (layer, layer + 1) holding the same text; alpha moves between them.
+FontFade* __cdecl FontFade_Create(u16 fontId, char* text, u8 rate, u16 layer, s16 x, s16 y)
+{
+    FONT_ID_CHECK(fontId, 0x510);
+    Font* f = g_Fonts[fontId];
+    Font_SetText(fontId, text, layer, x, y);
+    Font_SetText(fontId, text, (u16)(layer + 1), x, y);
+    FontFade* fade = (FontFade*)gsys_malloc(sizeof(FontFade), 0);
+    FRONTEND_ASSERT(fade != nullptr, "fi", "fonts.c", 0x517);
+    fade->front = 0;
+    fade->direction = 0;
+    fade->alpha = 0.0f;
+    fade->font = (u8)fontId;
+    fade->layer = (u8)layer;
+    fade->x = x;
+    fade->y = y;
+    fade->rate = rate;
+    fade->text = text;
+    fade->pool = f->pool;
+    FontFade_Update(fade, 1.0f, 0.0f);
+    return fade;
+}
+RE_HOOK(0x00434B2B, FontFade_Create);
+
+// 00434c53: swap front/back, lay the new text out in the new front layer and the old text in the back
+// layer, then (re)start the fade. Returns the front layer id.
+s32 __cdecl FontFade_SetText(FontFade* fade, char* text)
+{
+    fade->front = (u8)(1 - fade->front);
+    Font_SetText(fade->font, text, (u16)(fade->front + fade->layer), fade->x, fade->y);
+    Font_SetText(fade->font, fade->text, (u16)((1 - fade->front) + fade->layer), fade->x, fade->y);
+    if (fade->direction != 0)
+        fade->alpha = (f32)(u8)(fade->direction != -1 ? 0xff : 0);
+    fade->direction = (fade->alpha == 255.0f) ? -1 : 1;
+    fade->text = text;
+    return (u32)fade->front + (u32)fade->layer;
+}
+RE_HOOK(0x00434C53, FontFade_SetText);
+
+// 00434db0: advance the fade by dt seconds (30 alpha units per rate unit per second), clamp, then set
+// the alpha of the two layers: layer = (255 - alpha) * scale, layer + 1 = scale * alpha.
+// `scale` is 1.0 from every caller seen so far (the original's second parameter is a float).
+void __cdecl FontFade_Update(FontFade* fade, f32 scale, f32 dt)
+{
+    Font_GetLayer(fade->font, fade->layer);
+    Font_GetLayer(fade->font, (u16)(fade->layer + 1));
+    if (fade->direction != 0) {
+        f32 step = (f32)((int)fade->direction * (u32)fade->rate);
+        fade->alpha = step * dt * 30.0f + fade->alpha;
+        if (fade->alpha < 0.0f || !(fade->alpha <= 255.0f)) {
+            fade->direction = 0;
+            if (fade->alpha < 0.0f)
+                fade->alpha = 0.0f;
+            if (!(fade->alpha <= 255.0f))
+                fade->alpha = 255.0f;
+        }
+    }
+    Font_SetLayerAlpha(fade->font, fade->layer, (s8)(int)((255.0f - fade->alpha) * scale));
+    Font_SetLayerAlpha(fade->font, (u16)(fade->layer + 1), (s8)(int)(scale * fade->alpha));
+}
+RE_HOOK(0x00434DB0, FontFade_Update);
+
+// 00434f0d: typewriter text with a glow trail. The object starts with a FontLayer-compatible header
+// (flags, scale, ...) and is registered in the pool itself as a layer; `text` is stored raw.
+FontGlow* __cdecl FontGlow_Create(u16 fontId, u8 a, u8 layer, s16 x, s16 y, u8 glowLen, char* text)
+{
+    FONT_ID_CHECK(fontId, 0x57e);
+    Font* f = g_Fonts[fontId];
+    FontGlow* g = (FontGlow*)gsys_malloc(sizeof(FontGlow), 0);
+    FRONTEND_ASSERT(g != nullptr, "gl", "fonts.c", 0x582);
+    memset(g, 0, sizeof(FontGlow));
+    g->font = (u8)fontId;
+    g->layer = layer;
+    g->x = x;
+    g->y = y;
+    g->unk_48 = glowLen;
+    g->text = text;
+    g->unk_46 = a;
+    g->pool = f->pool;
+    g->glowLayer = FontGlow_CreateGlowLayer(f->glyphWidth, f->textureHeight);
+    g->glowLayer->rgba[3] = 0;
+    FontLayer* asLayer = (FontLayer*)g;
+    asLayer->scaleX = 1.0f;
+    asLayer->scaleY = 1.0f;
+    asLayer->flags = 0x12;
+    asLayer->numChars = 1;
+    asLayer->unk_0a = 1;
+    if (f->hasSolidMaterials == 0)
+        asLayer->flags |= 1;
+    if (f->pool != nullptr) {
+        LayerPool_Add(f->pool, asLayer, 10);
+        LayerPool_Add(f->pool, g->glowLayer, 10);
+        LayerPool_SetVisible(f->pool, asLayer, 0);
+        LayerPool_SetVisible(f->pool, g->glowLayer, 0);
+    }
+    Font_SetText(g->font, (char*)0x006477E8, g->layer, g->x, g->y);
+    return g;
+}
+RE_HOOK(0x00434F0D, FontGlow_Create);
+
+// 0043510b: begin typing `text` (ignored while erasing). glowLen <= 0x100 trailing glow glyphs.
+void __cdecl FontGlow_Start(FontGlow* g, char* text, u8 glowLen)
+{
+    if (g->erasing != 0)
+        return;
+    g->timer = 0.0f;
+    g->unk_34 = 0;
+    g->glowLen = glowLen;
+    g->unk_455 = 0;
+    FRONTEND_ASSERT(g->glowLen <= 0x100, "gl->GlowLen <= FONTS_MAX_GLOW_LEN", "fonts.c", 0x5b4);
+    Font_SetText(g->font, text, g->layer, g->x, g->y);
+    FontLayer* l = Font_GetLayer(g->font, g->layer);
+    LayerPool_SetVisible(g->pool, l, 0);
+    g->total = l->numChars;
+    g->started = 1;
+}
+RE_HOOK(0x0043510B, FontGlow_Start);
 
 // 00434d59 / 00434d81: front / back layer of a FontFade. The originals return Font_GetLayer's
 // result in EAX, and callers (0x44a9ef, 0x44ac41) use it.
