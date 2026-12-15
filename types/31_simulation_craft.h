@@ -151,13 +151,34 @@ typedef struct AiLink {
     u8   active;            /* +0x20 */
 } AiLink;
 
+/* AI target selection (AiRec +0x114, Ai_SelectTarget). Its tail (+0x1a..+0x20) is an AiLink. */
+typedef struct AiTarget {
+    f32  cosLimit;          /* +0x00 view cone (cosine) for Ai_InRangeXZEx */
+    f32  range;             /* +0x04 */
+    f32  playerCosLimit;    /* +0x08 cone and range of the "pick the player" roll */
+    f32  playerRange;       /* +0x0c */
+    f32  timer;             /* +0x10 re-select when it runs out: 1 s, 5 s after a player lock change */
+    char *actorName;        /* +0x14 fixed target actor, or NULL */
+    s8   mode1;             /* +0x18 target class (6 = use the caller's) */
+    s8   mode2;             /* +0x19 fallback class (6 = use the caller's) */
+    u16  id;                /* +0x1a AiLink: linked object id, 0xffff none */
+    u16  list;              /* +0x1c */
+    u16  node;              /* +0x1e */
+    u8   active;            /* +0x20 */
+    u8   enabled;           /* +0x21 */
+    u8   idleOnly;          /* +0x22 classes 7-10 (only targets with AI mode 0); also set when the player roll picked the target */
+    u8   playerLock;        /* +0x23 toggles each time the player is picked (or while set) */
+} AiTarget;
+
 /* AI record (GameObj.unk_10). Movement controller at the start, target link at +0x114,
  * guns at +0x138 and +0x164, health at +0x190. */
 typedef struct AiRec {
     u8   unk_000[0x110];
     u16  moveFlags;         /* +0x110 AiMove_SetFlags */
     u8   moveMode;          /* +0x112 0 none, 1 path, 2 heading, 3 orbit, 4 follow */
-    u8   unk_113[0x7d];
+    u8   unk_113;
+    AiTarget target;        /* +0x114 Ai_SelectTarget */
+    u8   unk_138[0x58];
     s32  health;            /* +0x190 value, or s32* per-difficulty table when !healthIsValue */
     s32  maxHealth;         /* +0x194 */
     u16  objId;             /* +0x198 */

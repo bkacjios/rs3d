@@ -6,6 +6,7 @@
 #include "simulation/craft_fire.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
+#include "missions/objects.h"   // Actor_Find
 
 
 #define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in platform's globals
@@ -330,3 +331,192 @@ void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode)
     hal_QuatRotateVector(&q, a2, a2);
 }
 RE_HOOK(0x00402C27, Ai_Wobble);
+
+// ---- target selection ------------------------------------------------------------------------
+
+// Percent chances per difficulty (g_Difficulty) for an AI with mode 1 to consider the player:
+// the plain roll when another target was found, and the "player first" roll that also uses the
+// player cone/range and drops the target found so far once the player is in range.
+#define g_AiPlayerPickChance  RE_ARRAY(0x005E8030, s32)   // 20, 40, 60, 80
+#define g_AiPlayerFirstChance RE_ARRAY(0x005E8040, s32)   // 0, 20, 40, 60
+
+static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";
+
+// Nearest object (by Ai_InRangeXZEx distance) of the given lists inside the AI's cone and range.
+// Each list is walked until its end or the first object with flag 0x10.
+static u16 Ai_FindNearest(AiRec* ai, const u16* lists, s32 count, bool idleOnly, f32* bestDist)
+{
+    AiTarget* t = &ai->target;
+    u16 best = 0xffff;
+    *bestDist = 0.0f;
+    for (s32 i = 0; i < count; i++) {
+        ObjListIter it;
+        u16 id = List_First(g_ObjListIds[lists[i]], &it);
+        if (id == ai->objId)
+            Assert_Fail("TargetID != AI->Common.MyID", k_aiFile, 0x2d3);
+        while (id != 0xffff && !(Obj_Get(id)->flags & 0x10)) {
+            if (!idleOnly || Obj_GetAiMode(id) == 0) {
+                f32 dist;
+                f32* tf = (f32*)Obj_GetFrame(id);
+                if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->objId), t->range, t->cosLimit, tf, &dist) == 1 &&
+                    (best == 0xffff || !(dist >= *bestDist))) {   // x87: NaN counts as nearer
+                    *bestDist = dist;
+                    best = id;
+                }
+            }
+            id = List_Next(&it);
+        }
+    }
+    return best;
+}
+
+// 0x00401a6a: once a second (while target.enabled), pick the AI's target and link it in
+// ai->target. A named actor (target.actorName) wins if it exists. Otherwise the nearest object
+// in range of class mode1 (target.mode1 unless 6), then of class mode2; class 6 clears the
+// target. Mode-1 AIs may then pick the player instead (difficulty rolls). Returns 1 when a
+// target is linked.
+//   class: 0 player list, 1/2/3 one list per side (ai->mode == 1: 9/0/8, else 7/5/6),
+//   4 all four, 5 list 0xc/0xd; 7-10 = 0-3 limited to targets with AI mode 0 (7 = player list
+//   as 0; 8-10 also skip the player roll, like 0).
+u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
+{
+    AiRec* ai = (AiRec*)aiRec;
+    AiTarget* t = &ai->target;
+    AiLink* link = (AiLink*)t;
+    if (t->enabled == 0)
+        return 0;
+    t->timer = t->timer - dt;
+    if (t->timer > 0.0f)
+        return 0;
+    t->timer = 1.0f;
+
+    if (t->actorName != nullptr) {
+        u8* actor = (u8*)Actor_Find(t->actorName);
+        if (actor != nullptr) {
+            u16 id = *(u16*)(actor + 6);
+            if (id != 0xffff && !(Obj_Get(id)->flags & 0x10)) {
+                AiLink_Clear(link);
+                if ((u8)AiLink_Set(link, id) == 1)
+                    return 1;
+            }
+        }
+    }
+
+    if (t->mode1 != 6)
+        mode1 = t->mode1;
+    if (t->mode2 != 6)
+        mode2 = t->mode2;
+
+    const bool side1 = ai->mode == 1;
+    u16 lists[4];
+    s32 count;
+    bool noPlayerRoll, idleOnly;
+    u16 best;
+    f32 bestDist;
+    for (;;) {
+        count = 1;
+        noPlayerRoll = false;
+        idleOnly = false;
+        switch (mode1) {
+        case 7:
+            idleOnly = true;
+            // fall through
+        case 0:
+            lists[0] = 1;
+            noPlayerRoll = true;
+            break;
+        case 8:
+            noPlayerRoll = true;
+            idleOnly = true;
+            // fall through
+        case 1:
+            lists[0] = side1 ? 9 : 7;
+            break;
+        case 9:
+            noPlayerRoll = true;
+            idleOnly = true;
+            // fall through
+        case 2:
+            lists[0] = side1 ? 0 : 5;
+            break;
+        case 10:
+            noPlayerRoll = true;
+            idleOnly = true;
+            // fall through
+        case 3:
+            lists[0] = side1 ? 8 : 6;
+            break;
+        case 4:
+            if (side1) {
+                lists[0] = 0xc; lists[1] = 0; lists[2] = 9; lists[3] = 8;
+            } else {
+                lists[0] = 0xd; lists[1] = 5; lists[2] = 7; lists[3] = 6;
+            }
+            count = 4;
+            break;
+        case 5:
+            lists[0] = side1 ? 0xc : 0xd;
+            break;
+        case 6:
+            AiLink_Clear(link);
+            return 0;
+        default:
+            break;   // (lists[0] left as it is: uninitialised on the first pass)
+        }
+        best = Ai_FindNearest(ai, lists, count, idleOnly, &bestDist);
+        if (best != 0xffff || mode2 == 6)
+            break;
+        mode1 = mode2;
+        mode2 = 6;
+    }
+
+    if (!noPlayerRoll && ai->mode == 1) {
+        bool roll = false;
+        if (best == 0xffff)
+            roll = true;
+        else if (crt_rand() % 100 < g_AiPlayerPickChance[g_Difficulty])
+            roll = true;
+        bool playerFirst = false;
+        f32 range, cosLimit;
+        if (crt_rand() % 100 < g_AiPlayerFirstChance[g_Difficulty]) {
+            roll = true;
+            playerFirst = true;
+            range = t->playerRange;
+            cosLimit = t->playerCosLimit;
+        } else {
+            range = t->range;
+            cosLimit = t->cosLimit;
+        }
+        if (roll) {
+            ObjListIter it;
+            u16 id = List_First(g_ObjListIds[1], &it);
+            while (id != 0xffff && !(Obj_Get(id)->flags & 0x10)) {
+                f32 dist;
+                f32* tf = (f32*)Obj_GetFrame(id);
+                if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->objId), range, cosLimit, tf, &dist) == 1) {
+                    if (playerFirst) {
+                        playerFirst = false;
+                        best = 0xffff;
+                    }
+                    if (best == 0xffff || !(dist >= bestDist)) {
+                        bestDist = dist;
+                        best = id;
+                        idleOnly = true;
+                    }
+                }
+                id = List_Next(&it);
+            }
+        }
+    }
+
+    if (best == Player_GetObjId(0) || t->playerLock == 1) {
+        t->playerLock = t->playerLock == 0 ? 1 : 0;
+        t->timer = 5.0f;
+    }
+    t->idleOnly = idleOnly;
+    AiLink_Clear(link);
+    if (best == 0xffff)
+        return 0;
+    return (u8)AiLink_Set(link, best);
+}
+RE_HOOK(0x00401A6A, Ai_SelectTarget);

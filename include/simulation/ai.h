@@ -28,10 +28,10 @@ void __cdecl Ai_InitWander(void* ai, f32 coneA, f32 rateA, f32 coneB, f32 rateB)
 void __cdecl Ai_TurnToLeader(void* ai, ObjFrame* frame, f32 maxDist, f32 rate);
 // Random jitter of forward/up by ai+0x162 (s8); new random angles only when (u8)mode == 0.
 void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode);
+// Two target classes (levels' actor fields, 6 = clear) and dt; 1 = target linked (verified).
+u8 __cdecl Ai_SelectTarget(void* ai, s32 mode1, s32 mode2, f32 dt);
 
 // ---- still original -------------------------------------------------------------------------
-// Two target-mode ids (levels' actor fields, 6 = keep) and dt; "target found" in AL.
-RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, s32 mode1, s32 mode2, f32 dt));
 RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
 RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));
 RE_FUNC(0x0040217A, u8, __cdecl, AiGroup_Leave, (void* ai));            // 1 = the AI may move itself

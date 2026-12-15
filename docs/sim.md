@@ -341,6 +341,16 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
 
 ## AI (src/ai)
 
+- Target selection (`Ai_SelectTarget` 0x401a6a, src/ai/ai.cpp; `AiTarget` at AiRec+0x114):
+  runs once a second while `target.enabled`. A named actor (`actorName`) wins. Else the nearest
+  object (Ai_InRangeXZEx distance, inside `cosLimit`/`range`) of class `mode1`, then `mode2`
+  (6 = clear the target). Classes: 0 player list (1); 1/2/3 one list per side (AI mode 1:
+  9/0/8, else 7/5/6); 4 all four plus 0xc/0xd; 5 list 0xc/0xd; 7-10 like 0-3 but only targets
+  with AI mode 0. AIs with mode 1 (except classes 0, 7-10) then roll for the player: always when
+  nothing was found, else 20/40/60/80 % by difficulty; a second roll (0/20/40/60 %) uses
+  `playerCosLimit`/`playerRange` and prefers the player over the target found. Picking the
+  player toggles `playerLock` and delays the next selection by 5 s.
+
 - `AiRec` (`types/31_simulation_craft.h`):
   - health at +0x190: either a per-difficulty table indexed by `g_Unk705508`, or a plain value when +0x1a7 is set
   - object id at +0x198
