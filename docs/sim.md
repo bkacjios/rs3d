@@ -256,6 +256,34 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
   smoke), damage, rumble 35 + 65 x min(damage/20, 1), pitch/roll kick (hitPitchKick +0x148,
   hitRollKick +0x138) away from the hit, cockpit shake, message 9 kind 0xb to list 15.
 
+### Damage, pilot speech and rumble (src/craft/craft_fx.c)
+
+- `CraftFx_ApplyDamage(cv, damage)` (0x413eb9) returns u8: shields minus damage (none during
+  the crash grace); at 0 or below (NaN too) `Craft_Die`, the player's trails off, and 1.
+  Otherwise speech by craft type: X-wing / Naboo say the low-shields pair once below 25 %
+  while `g_RegenEnabled` (then cleared); Y-wing, A-wing and Falcon first try say-once lines
+  (level 15 has its own ids); else `CraftFx_DamageSpeech`.
+- `CraftFx_DamageSpeech` (0x41416d): every 5 s at most and on half the hits, a random hit line
+  (not the last one); X-wing, Y-wing and Naboo may say 0x112, a warning pair or 0x102 instead.
+- `CraftFx_Kill` (0x4143ff): shields -1, speech 0xf9, `Craft_Die`.
+- `CraftFx_ExplosionRumble` (0x414437): with a craft it sets the rumble listener; without one
+  it plays force effect 0x10 when the point lies within radius * 5 (* 7 with option bits 2/4).
+
+### Turrets and animated nodes (include/simulation/craft_anim.h)
+
+- Every *_AnimFlap / AnimGun / AnimTurret rebuilds the node's local matrix: identity, pivot
+  out, scale, then the rest rotation and the animated rotation (order differs per craft:
+  Naboo and speeder rotate before the rest rotation), then back from the pivot plus offset.
+- `Craft_FindAimTarget` (0x40c5d6, awing.c) is the auto-aim: lists 0x1f, 5, 6, 7, looking from
+  maxDist/10 behind the craft, objects within maxDist*1.1, lead by distance / shotSpeed, inside
+  the cone; the current target is kept, else the least distance * (1 + (1 - dot) * 180). Its
+  `side` argument (1: not above the hull plane, 2: not below) serves the Falcon turrets.
+- Falcon (falcon.c): two quad-laser turrets (range 18, cone cos 0.89), yaw and barrel pitch
+  turn at 70 deg/s the short way round (`Falcon_TurretAngle`). Bug fixed in the decomp:
+  `Falcon_Init` called `Falcon_FindNodes` with vars only; the original passes (cv, vars).
+- Y-wing (ywing.c): the top ion turret yaws by asin of the target direction's x (15 deg/s)
+  from the "scnd" locator and pitches at most 22.5 degrees, only toward targets below.
+
 ### Snowspeeder tow cable (src/craft/speeder.c)
 
 `Speeder_Update` (0x41ba07): ACT_SECONDARY near a walker leg (within 2.5, height within 1.5)
@@ -467,6 +495,8 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
 - `Actor_Find(name)` finds a level actor. The hash is `h = h*33 + c`, starting at 0xffff,
   with 256 buckets.
 - The sky, the tile cache, tile lighting and water are named but not decompiled.
+- Round 10 re-checked the four World functions against the disassembly (every branch, NaN
+  case and argument order): no differences. The call-count gaps are inlined ftol.
 
 ## Weapons (src/weapons)
 
@@ -502,3 +532,20 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   - MSG 10 (modifier) kinds: 0 target (+2 id, cone/turn data), 1 scale damage (+0x18, clamped
     65535), lasers 2 range / end mode, bombs 6 radius, missiles 3 turn rate + damage, 4 delay.
 - Effects: `Explosion_*`, `Fireball_*`, `Flash_*`, `Shockwave_*`.
+- Missile helpers (wpn_missile.c, decompiled round 10). MissileVars fields: +0x53 avoidGround,
+  +0x5c accel, +0x60 steerTimer / +0x64 steerInterval, +0x68 turnRate (degrees per 1/30 s),
+  +0x6c maxSpeed, +0x74 soundTimer, +0xc3 passTarget.
+  - `Missile_Steer` (0x4c767b): turns toward the target's position plus a look-ahead of
+    4 / vel per axis times 30 * dt (quirk: divides by the velocity, so a fast missile leads
+    less). With avoidGround it pitches up by at most 15 degrees near the ground.
+  - `Missile_Split` (0x4c7ec5): 7 `Weapon_Fire(10, ...)` with `g_SplitMissileSize`, tilted 6.25
+    degrees at 60-degree roll steps; MSG 10 kinds 0 and 5 pass the target on.
+  - `Missile_PickTarget` (0x4c80f7): AiConeQuery over lists 0x1f, 5, 6, 7, filled round robin.
+  - `Missile_FindTarget` (0x4c64e4) has no callers.
+- `Weapon_FindTargetAhead` (weapons.c): quirk: *out is the last object tested, not the nearest.
+- Effects (src/weapons/explosions.c, decompiled): `Explosion_Spawn/SpawnSmall/Handler`,
+  `Fireball_Spawn/SpawnEx/Handler`, `Flash_Spawn/Handler`, `Explosion_LoadTextures`. Each
+  object holds one ViewSprite (EffectVars: pos +0x30, frame +0x3c, age +0x40, alpha +0x44,
+  size +0x48, growth +0x4c, kind +0x50) in list `g_ObjListIds[10]`. `Shockwave_Spawn/SpawnType`
+  (weapons.c) create the DLIGHT object (radius 6, pos.y - 1, flags 0x300, fade 20).
+  `Weapons_Init/Shutdown` load and free the weapon models, sprites and textures.
