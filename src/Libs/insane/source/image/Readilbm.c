@@ -127,3 +127,104 @@ s32 __cdecl ImgIlbm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u3
 }
 RE_HOOK(0x0053C086, ImgIlbm_GetInfo);
 
+
+// ---- IFF decoding helpers -------------------------------------------------------------------------
+#define g_ilbmFile RE_GLOBAL(0x006C541C, FilioVtbl *)
+static inline s32 IlbmGetc(void *file) { return ((s32(__cdecl *)(void *))((void **)g_ilbmFile)[0x2c / 4])(file); }
+
+// 0053c378: reads a chunk id and a size (both 32 bit big endian) into chunk[0], chunk[1].
+// The return value is the last byte read (the original leaves it in eax).
+s32 __cdecl ImgIlbm_ReadChunkHeader(void *file, u32 *chunk)
+{
+    u32 b0 = (u32)IlbmGetc(file), b1 = (u32)IlbmGetc(file), b2 = (u32)IlbmGetc(file), b3 = (u32)IlbmGetc(file);
+    chunk[0] = b0 << 24 | b1 << 16 | b2 << 8 | b3;
+    b0 = (u32)IlbmGetc(file);
+    b1 = (u32)IlbmGetc(file);
+    b2 = (u32)IlbmGetc(file);
+    b3 = (u32)IlbmGetc(file);
+    chunk[1] = b0 << 24 | b1 << 16 | b2 << 8 | b3;
+    return (s32)b3;
+}
+RE_HOOK(0x0053C378, ImgIlbm_ReadChunkHeader);
+
+// 0053c57d: ByteRun1 decompression of one row: reads packets until `count` (clamped to 0x74e) bytes
+// were produced. Note the loop does not stop mid packet: a packet may write past `count`.
+void __cdecl ImgIlbm_UnpackRow(void *file, s32 count, u8 *row)
+{
+    if (count > 0x74e)
+        count = 0x74e;
+    s32 done = 0;
+    do {
+        s32 n = IlbmGetc(file);
+        if (n < 0x80) {
+            n++;
+            do {
+                *row++ = (u8)IlbmGetc(file);
+                done++;
+                n--;
+            } while (n != 0);
+        } else {
+            u8 v = (u8)IlbmGetc(file);
+            n = 0x100 - n;
+            bool more;
+            do {
+                *row++ = v;
+                done++;
+                more = n != 0;
+                n--;
+            } while (more);
+        }
+    } while (done < count);
+}
+RE_HOOK(0x0053C57D, ImgIlbm_UnpackRow);
+
+// 0053c769: converts bitplane data to one byte per bit position: for every byte column of the
+// plane row and each of its 8 bits, collects that bit from `w` consecutive plane rows (stride
+// `rowBytes` = ((nplanes + 15) / 16) * 2) into one output byte (bit i = row i).
+void __cdecl ImgIlbm_PlanesToChunky(const u8 *planes, u8 *dst, s32 w, s32 nplanes)
+{
+    static const u8 bitMask[8] = {0x80, 0x40, 0x20, 0x10, 8, 4, 2, 1};
+    s32 rowBytes = ((nplanes + 15) >> 4) * 2;
+    for (s32 col = 0; col < rowBytes; col++) {
+        for (s32 bit = 0; bit < 8; bit++) {
+            u8 acc = 0;
+            u8 weight = 1;
+            for (s32 x = 0; x < w; x++) {
+                if (planes[col + rowBytes * x] & bitMask[bit])
+                    acc = (u8)(acc + weight);
+                weight = (u8)(weight << 1);
+            }
+            *dst++ = acc;
+        }
+    }
+}
+RE_HOOK(0x0053C769, ImgIlbm_PlanesToChunky);
+
+// 0053c832: CMAP chunk to RGBA palette: `bmhd[1]` bytes are consumed, the first `bytes` of them
+// stored (an alpha 0xff after every third byte), the rest skipped.
+void __cdecl ImgIlbm_ReadCmap(void *file, const s32 *bmhd, u8 *palette, s32 bytes)
+{
+    for (s32 i = 0; i < bmhd[1]; i++) {
+        if (i < bytes) {
+            *palette++ = (u8)IlbmGetc(file);
+            if (i % 3 == 2)
+                *palette++ = 0xff;
+        } else {
+            IlbmGetc(file);
+        }
+    }
+}
+RE_HOOK(0x0053C832, ImgIlbm_ReadCmap);
+
+// 0053c8b7: BMHD chunk (20 bytes); the 16 bit fields at 0, 2, 4, 6, 0xc, 0x10, 0x12 are byte swapped.
+void __cdecl ImgIlbm_ReadBmhd(void *file, u8 *state)
+{
+    g_ilbmFile->Read(file, state, 0x14);
+    static const u8 swapAt[] = {0, 2, 4, 6, 0xc, 0x10, 0x12};
+    for (unsigned i = 0; i < sizeof swapAt; i++) {
+        u8 t = state[swapAt[i]];
+        state[swapAt[i]] = state[swapAt[i] + 1];
+        state[swapAt[i] + 1] = t;
+    }
+}
+RE_HOOK(0x0053C8B7, ImgIlbm_ReadBmhd);
