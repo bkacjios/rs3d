@@ -54,3 +54,183 @@ void __cdecl Shuttle_PlaySfx_4f(void* vars)
         Obj_PlaySfx3D(pos, 20.0f, 0.3f, 0x4f, 0x78, 0x50);
 }
 RE_HOOK(0x004A9AD7, Shuttle_PlaySfx_4f);
+
+
+// 0x004A955E: AI gun callback of the Imperial shuttle kind 0 (also used by kind 1/2's first guns): fires only while the
+// opening animation value (+0x60) is >= 90. The barrel locator alternates by +0x5c: "a_c"/"b_d" pairs, `which` 0 aims
+// (re-arms the AI target), 1 flips the barrel.
+s32 __cdecl Shuttle_AimGun_A(GameObj* obj, s32 which)
+{
+    static const f32 kSpread[3] = {0.4f, 0.4f, 0.8f};
+    void* vars = obj->mem;
+    if (VarAt<f32>(vars, 0x60) >= 90.0f) {
+        ObjFrame gun;
+        const char* name;
+        if (VarAt<s16>(vars, 0x5c) == 0)
+            name = "a_c";
+        else
+            name = "b_d";
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>(name), which == 0 ? 0 : 1, &gun, nullptr, 0);
+        if (which == 0)
+            Ai_SetGunTarget(VarAt<void*>(vars, 0x38), 1.0f / 6.0f, 0);
+        else
+            VarAt<u16>(vars, 0x5c) ^= 1;
+        f32 rate = *(f32*)(VarAt<u8*>(vars, 0x34) + 0xe0 + g_Difficulty * 4);
+        if (rate != 0.0f)
+            Ai_TurnToLeader(VarAt<void*>(vars, 0x38), &gun, 10.0f, rate);
+        f32 delay;
+        if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 0, &delay) == 1) {
+            Ai_FireWeapon(VarAt<void*>(vars, 0x38), 2, &gun, kSpread, 1, 10.0f, delay);
+            Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 18.0f, 0.3f, 0x48, 0x6e, 0x28);
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004A955E, Shuttle_AimGun_A);
+
+// 0x004A971F: second kind of shuttle gun callback: needs the opening value >= 70, locators "a_b" / "c_d" by +0x5c; the turn rate
+// comes from actor +0xe0 for kind 1 and +0x100 otherwise.
+s32 __cdecl Shuttle_AimGun_B(GameObj* obj, s32 which)
+{
+    static const f32 kSpread[3] = {1.0f, 1.0f, 1.0f};
+    void* vars = obj->mem;
+    if (VarAt<f32>(vars, 0x60) >= 70.0f) {
+        ObjFrame gun;
+        const char* name = VarAt<s16>(vars, 0x5c) == 0 ? "a_b" : "c_d";
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>(name), which == 0 ? 0 : 1, &gun, nullptr, 0);
+        if (which == 0)
+            Ai_SetGunTarget(VarAt<void*>(vars, 0x38), 1.0f / 6.0f, 0);
+        else
+            VarAt<u16>(vars, 0x5c) ^= 1;
+        f32 rate;
+        if (VarAt<u8>(vars, 0xc5) == 1)
+            rate = *(f32*)(VarAt<u8*>(vars, 0x34) + 0xe0 + g_Difficulty * 4);
+        else
+            rate = *(f32*)(VarAt<u8*>(vars, 0x34) + 0x100 + g_Difficulty * 4);
+        if (rate != 0.0f)
+            Ai_TurnToLeader(VarAt<void*>(vars, 0x38), &gun, 10.0f, rate);
+        f32 delay;
+        if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 0, &delay) == 1) {
+            Ai_FireWeapon(VarAt<void*>(vars, 0x38), 2, &gun, kSpread, 1, 10.0f, delay);
+            Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 18.0f, 0.3f, 0x48, 0x6e, 0x28);
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004A971F, Shuttle_AimGun_B);
+
+// 0x004A990E: heavy gun of the kind 2 shuttle ("scnd" locator, sub index +0x5c which flips every call). Fires a shell
+// (weapon 0xb) and tells it who leads the group.
+s32 __cdecl Shuttle_AimGun_C(GameObj* obj)
+{
+    static const f32 kSpread[3] = {1.0f, 1.0f, 1.0f};
+    void* vars = obj->mem;
+    if (VarAt<f32>(vars, 0x60) >= 70.0f) {
+        ObjFrame gun;
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("scnd"), VarAt<s16>(vars, 0x5c), &gun, nullptr, 0);
+        VarAt<u16>(vars, 0x5c) ^= 1;
+        f32 rate = *(f32*)(VarAt<u8*>(vars, 0x34) + 0x100 + g_Difficulty * 4);
+        if (rate != 0.0f)
+            Ai_TurnToLeader(VarAt<void*>(vars, 0x38), &gun, 5.0f, rate);
+        f32 delay;
+        if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 1, &delay) == 1) {
+            u16 shell = Ai_FireWeapon(VarAt<void*>(vars, 0x38), 0xb, &gun, kSpread, 0, 5.0f, delay);
+            ShellInit init;
+            init.type = 0;
+            init.zero8 = 0;
+            init.life = 0.0f;
+            init.zeroC = 0;
+            init.minusOne = -1.0f;
+            init.mode = 1;
+            init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
+            msg_SendToList(shell, 10, &init);
+            Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 18.0f, 0.3f, 0x30, 0x78, 0x50);
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004A990E, Shuttle_AimGun_C);
+
+// 0x004A9295: AI reset by kind (+0xc5): 0 uses gun A, 1 gun B, 2 gun B plus the heavy gun C on slot 1.
+void __cdecl Shuttle_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    VarAt<u16>(vars, 0x5e) = 0;
+    VarAt<u16>(vars, 0x5c) = 0;
+    u8* a = VarAt<u8*>(vars, 0x34);
+    Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(a + 0x6c), a);
+    Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(VarAt<u8*>(vars, 0x34) + 0xbc));
+    u8 kind = VarAt<u8>(vars, 0xc5);
+    void* ai = VarAt<void*>(vars, 0x38);
+    if (kind == 0 || kind == 1) {
+        Ai_InitWander(ai, *(f32*)(a + g_Difficulty * 4 + 0xc8), *(f32*)(a + g_Difficulty * 4 + 0xcc),
+                      *(f32*)(a + g_Difficulty * 4 + 0xc8), *(f32*)(a + g_Difficulty * 4 + 0xcc));
+        Ai_SetupGun(ai, *(s32*)(a + 0xd0), *(s32*)(a + 0xd4), *(s32*)(a + 0xd8), *(s32*)(a + 0xdc),
+                    reinterpret_cast<void*>(kind == 0 ? Shuttle_AimGun_A : Shuttle_AimGun_B), 0, 10.0f, 15.0f, 0);
+    } else if (kind == 2) {
+        Ai_InitWander(ai, *(f32*)(a + g_Difficulty * 4 + 0xcc), *(f32*)(a + g_Difficulty * 4 + 0xd0),
+                      *(f32*)(a + g_Difficulty * 4 + 0xcc), *(f32*)(a + g_Difficulty * 4 + 0xd0));
+        Ai_SetupGun(ai, *(s32*)(a + 0xd4), *(s32*)(a + 0xd8), *(s32*)(a + 0xdc), *(s32*)(a + 0xe0),
+                    reinterpret_cast<void*>(Shuttle_AimGun_B), 0, 10.0f, 15.0f, 0);
+        Ai_SetupGun(ai, *(s32*)(a + 0xf0), *(s32*)(a + 0xf4), *(s32*)(a + 0xf8), *(s32*)(a + 0xfc),
+                    reinterpret_cast<void*>(Shuttle_AimGun_C), 1, 5.0f, 50.0f, 0);
+    }
+}
+RE_HOOK(0x004A9295, Shuttle_OnAiReset);
+
+// 0x004A9C27: eased opening timer: +0x68 is the rate (positive opens, negative closes), +0x64 the phase 0..1 and
+// +0x60 the opening angle = (1 - (cos(pi * phase) + 1) / 2) * 110 degrees. The rate clears when a limit is reached.
+void __cdecl Shuttle_UpdateTimers(void* vars, f32 dt)
+{
+    f32& rate = VarAt<f32>(vars, 0x68);
+    f32& phase = VarAt<f32>(vars, 0x64);
+    if (rate <= 0.0f) {
+        if (rate < 0.0f) {
+            phase = rate * dt + phase;
+            if (phase < 0.0f) {
+                phase = 0.0f;
+                rate = 0.0f;
+            }
+            VarAt<f32>(vars, 0x60) = static_cast<f32>((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 110.0);
+        }
+    } else {
+        phase = rate * dt + phase;
+        if (1.0f < phase) {
+            phase = 1.0f;
+            rate = 0.0f;
+        }
+        VarAt<f32>(vars, 0x60) = static_cast<f32>((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 110.0);
+    }
+}
+RE_HOOK(0x004A9C27, Shuttle_UpdateTimers);
+
+// 0x004AA13E: state 2 (falling wreck): moves by the velocity, ends (state 3) near a target or on the ground, gains 2.2/s
+// downward speed and tumbles about the axis +0x70 at +0x7c.
+void __cdecl Shuttle_UpdateDying(void* vars, f32 dt)
+{
+    if (VarAt<s16>(vars, 0x5e) != 2)
+        return;
+    VarAt<f32>(vars, 0) = VarAt<f32>(vars, 0x24) * dt + VarAt<f32>(vars, 0);
+    VarAt<f32>(vars, 4) = VarAt<f32>(vars, 0x28) * dt + VarAt<f32>(vars, 4);
+    VarAt<f32>(vars, 8) = VarAt<f32>(vars, 0x2c) * dt + VarAt<f32>(vars, 8);
+    if (Ai_FindTargetNear(VarAt<void*>(vars, 0x38), dt, 100) == 1)
+        VarAt<u16>(vars, 0x5e) = 3;
+    VarAt<f32>(vars, 0x28) = 2.2f * dt + VarAt<f32>(vars, 0x28);
+    f32 ground = World_GetHeight(VarAt<f32>(vars, 0), VarAt<f32>(vars, 8), g_HeightCache, nullptr);
+    if (ground < VarAt<f32>(vars, 4)) {
+        VarAt<f32>(vars, 4) = ground;
+        VarAt<u16>(vars, 0x5e) = 3;
+    }
+    HalQuat q;
+    hal_QuatFromUnitAxisAngle(&q, reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0x70), -VarAt<f32>(vars, 0x7c));
+    HalVec3 out;
+    hal_QuatRotateVector(&q, reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0xc), &out);
+    VarAt<f32>(vars, 0xc) = out.x;
+    VarAt<f32>(vars, 0x10) = out.y;
+    VarAt<f32>(vars, 0x14) = out.z;
+    hal_QuatRotateVector(&q, reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0x18), &out);
+    VarAt<f32>(vars, 0x18) = out.x;
+    VarAt<f32>(vars, 0x1c) = out.y;
+    VarAt<f32>(vars, 0x20) = out.z;
+}
+RE_HOOK(0x004AA13E, Shuttle_UpdateDying);

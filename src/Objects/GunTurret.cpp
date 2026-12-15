@@ -91,18 +91,6 @@ static const char kTurretFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\G
 #define g_TurretPitchHi RE_ARRAY(0x005FE210, f32)   // per type, stride 2 floats: allowed pitch up (degrees)
 #define g_TurretPitchLo RE_ARRAY(0x005FE214, f32)   // same stride: allowed pitch down (stored as a limit on -pitch)
 
-// Message 10 sent to the artillery shells of the turrets (types 1 and 4).
-struct TurretShotInit {
-    u16 type;      // 0
-    u16 leader;    // group leader's object id
-    f32 life;      // actor ammo value / 30
-    u32 zero8;
-    u32 zeroC;
-    f32 minusOne;  // -1.0
-    u8 mode;       // 2
-    u8 pad[3];
-};
-
 // 0x0049F345: AI gun callback of the standard twin turret: two barrels "a_b" (sub 0 and 1), both must be aimed to fire
 // (weapon type 2). Fires the second barrel with target flag 0. Always returns 0.
 s32 __cdecl Turret_AimGun_A(GameObj* obj)
@@ -129,7 +117,7 @@ RE_HOOK(0x0049F345, Turret_AimGun_A);
 
 // Fires the heavy shell(s) of Turret_AimGun_C / D from the two barrels "a_b". With `twin` (actor flag) both barrels fire
 // per call, otherwise they alternate (+0x74 toggles). A shell can carry a message (actor flag `sendMsg`).
-static void Turret_FireShells(void* vars, ObjFrame* f0, ObjFrame* f1, bool twin, bool sendMsg, const TurretShotInit* init,
+static void Turret_FireShells(void* vars, ObjFrame* f0, ObjFrame* f1, bool twin, bool sendMsg, const ShellInit* init,
                               bool shockwave)
 {
     void* ai = VarAt<void*>(vars, 0x38);
@@ -158,9 +146,9 @@ static void Turret_FireShells(void* vars, ObjFrame* f0, ObjFrame* f1, bool twin,
     }
     if (sendMsg) {
         if (first != 0xffff)
-            msg_SendToList(first, 10, const_cast<TurretShotInit*>(init));
+            msg_SendToList(first, 10, const_cast<ShellInit*>(init));
         if (second != 0xffff)
-            msg_SendToList(second, 10, const_cast<TurretShotInit*>(init));
+            msg_SendToList(second, 10, const_cast<ShellInit*>(init));
     }
     if (first != 0xffff || second != 0xffff)
         Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 19.0f, 0.5f, 0x30, 0x7f, 0x28);
@@ -181,7 +169,7 @@ s32 __cdecl Turret_AimGun_C(GameObj* obj)
         if (*ammo > 0) {
             *ammo = *ammo - (2 - (*(s32*)(actor + 0xc4) != 0));
             result = *ammo < 1;
-            TurretShotInit init;
+            ShellInit init;
             init.type = 0;
             init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
             init.life = static_cast<f32>(*(s32*)(actor + 0xcc + g_Difficulty * 4)) * 0.033333335f;
@@ -229,7 +217,7 @@ s32 __cdecl Turret_AimGun_D(GameObj* obj)
         s32* ammo = reinterpret_cast<s32*>(actor + 0xc4 + g_Difficulty * 4);
         if (leader[1] <= *(f32*)(actor + 0xd4) * 0.25f && *ammo > 0) {
             *ammo = *ammo - (2 - (*(s32*)(actor + 0xc8) != 0));
-            TurretShotInit init;
+            ShellInit init;
             init.type = 0;
             init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
             init.life = static_cast<f32>(*(s32*)(actor + 0xd0 + g_Difficulty * 4)) * 0.033333335f;

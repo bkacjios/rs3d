@@ -325,3 +325,16 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
 // hal_MtxAddTranslation (renderer hooks it as __fastcall(m, x, y, z); the original is __thiscall with 3 stack args and
 // `ret 0xc`; this binding follows the hook until renderer fixes both).
 RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+
+// Message 10 sent to the heavy shells (Turret type 1/4, Shuttle) right after they are fired.
+struct ShellInit {
+    u16 type;      // 0
+    u16 leader;    // group leader's object id
+    f32 life;      // seconds the shell may live (turrets: actor value / 30), 0 for the shuttle
+    u32 zero8;
+    u32 zeroC;
+    f32 minusOne;  // -1.0
+    u8 mode;       // 2 (turret) / 1 (shuttle)
+    u8 pad[3];
+};
+RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range));   // 1 = a target is within range

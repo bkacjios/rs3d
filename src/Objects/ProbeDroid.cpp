@@ -74,7 +74,6 @@ void __cdecl ProbeDroid_PlaySfx_1c(void* vars, f32 dt)
 RE_HOOK(0x004A42B4, ProbeDroid_PlaySfx_1c);
 
 // Original functions used below.
-RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range));   // 1 = a target is within range
 void __cdecl RadarDish_UpdateSpin(void* vars);   // RadarDish.cpp (the probe's spin uses the same fields)
 
 // Idle timer (+0x58): 1 + |((rand & 0x7f) - 64) / 32|, in seconds, with the move timer (+0x54) cleared.
