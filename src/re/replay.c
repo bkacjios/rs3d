@@ -55,7 +55,7 @@ static void QueueChar(u32 ch, u8 scan)
     }
 }
 
-struct KeyName { const char* name; u8 scan; u8 vk; };
+typedef struct KeyName { const char* name; u8 scan; u8 vk; } KeyName;
 static const KeyName kKeys[] = {
     {"ENTER", 0x1C, VK_RETURN}, {"ESC", 0x01, VK_ESCAPE}, {"SPACE", 0x39, VK_SPACE},
     {"TAB", 0x0F, VK_TAB},      {"BACK", 0x0E, VK_BACK},  {"UP", 0xC8, VK_UP},
@@ -72,11 +72,12 @@ static const u8 kLetterScan[] = {0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x
 
 static bool LookupKey(const char* s, u8* scan, u8* vk)
 {
-    for (const KeyName& k : kKeys)
-        if (_stricmp(s, k.name) == 0) { *scan = k.scan; *vk = k.vk; return true; }
+    for (size_t i = 0; i < sizeof kKeys / sizeof kKeys[0]; i++)
+        if (_stricmp(s, kKeys[i].name) == 0) { *scan = kKeys[i].scan; *vk = kKeys[i].vk; return true; }
     if (s[0] && !s[1]) {
         char c = (char)toupper((unsigned char)s[0]);
-        if (const char* p = strchr(kLetters, c)) { *scan = kLetterScan[p - kLetters]; *vk = (u8)c; return true; }
+        const char* p = strchr(kLetters, c);
+        if (p) { *scan = kLetterScan[p - kLetters]; *vk = (u8)c; return true; }
         if (c >= '1' && c <= '9') { *scan = (u8)(0x02 + c - '1'); *vk = (u8)c; return true; }
         if (c == '0') { *scan = 0x0B; *vk = '0'; return true; }
     }
@@ -124,8 +125,8 @@ static bool Peek(u32 addr, const char* type, double* out)
     static const struct { const char* name; int size; } kTypes[] = {
         {"u8", 1}, {"s8", 1}, {"u16", 2}, {"s16", 2}, {"u32", 4}, {"s32", 4}, {"f32", 4}};
     int size = 0;
-    for (auto& t : kTypes)
-        if (!_stricmp(type, t.name)) size = t.size;
+    for (size_t i = 0; i < sizeof kTypes / sizeof kTypes[0]; i++)
+        if (!_stricmp(type, kTypes[i].name)) size = kTypes[i].size;
     if (!size || IsBadReadPtr(p, size))
         return false;
     if (!_stricmp(type, "u8")) *out = *(const u8*)p;
@@ -237,8 +238,8 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
             if (!c || IsBadReadPtr(c, sizeof *c) || !c->follow || IsBadReadPtr(c->follow, sizeof *c->follow)) {
                 re_Log("replay: cam: none");
             } else {
-                const HalVec3& t = c->follow->t;
-                f32 dx = c->pos.x - t.x, dy = c->pos.y - t.y, dz = c->pos.z - t.z;
+                const HalVec3* t = &c->follow->t;
+                f32 dx = c->pos.x - t->x, dy = c->pos.y - t->y, dz = c->pos.z - t->z;
                 re_Log("replay: cam dist %.2f rest %.2f speed %.3f max %.3f minDt %.5f mode %u",
                     sqrtf(dx * dx + dy * dy + dz * dz), c->restDist, c->speed, c->maxSpeed, c->minDt, c->mode);
             }

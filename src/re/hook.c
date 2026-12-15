@@ -6,12 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static re_HookReg* g_hookList = NULL;   // filled by static constructors
+static re_HookReg* g_hookList = NULL;   // filled by RE_HOOK constructors
 
-re_HookReg::re_HookReg(uintptr_t addr, void* fn, const char* n)
-    : original(addr), replacement(fn), name(n), next(g_hookList)
+void re_RegisterHook(re_HookReg* h)
 {
-    g_hookList = this;
+    h->next = g_hookList;
+    g_hookList = h;
 }
 
 // RE_DISABLE=all or RE_DISABLE=name1,name2
