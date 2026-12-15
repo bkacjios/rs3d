@@ -1,5 +1,6 @@
 // Direct3D 6 backend: texture/palette record accessors (d3d_texture.c, 0x00571f50..0x00573180).
 // Records: g_d3dTextures[2048] (D3DTexRecord*), g_d3dPalettes[2048] (D3DPaletteRec).
+#include <stdlib.h>
 #include <string.h>
 #include "re/hook.h"
 #include "renderer/d3d.h"
@@ -383,3 +384,104 @@ void __fastcall d3dtex_TexAnimUnlock(HalTexLock* lock, u8* buf)
     }
 }
 RE_HOOK(0x00572f10, d3dtex_TexAnimUnlock);
+
+// ---- texture format enumeration (0x00573190..0x00573d40) -----------------------------------------------------------
+
+#define g_d3dTexFormats      RE_ARRAY(0x0072dce0, D3DTexFormat)   // 16 entries
+#define g_d3dTexFormatCount  RE_GLOBAL(0x0072dfa0, u8)
+#define g_d3dUVQuirkTable    RE_ARRAY(0x0063b248, D3DUVQuirkEntry)   // {vendor, device, mode}, ends with vendor 0
+#define g_d3dUVQuirkMode     RE_GLOBAL(0x0073a788, u8)
+
+// 005739f0: pick the uv half-texel quirk mode from the (vendor, device) table; 0 if the adapter is not listed.
+void d3dtex_SelectUVQuirkMode(void)
+{
+    g_d3dUVQuirkMode = 0;
+    const D3DUVQuirkEntry* e = g_d3dUVQuirkTable;
+    for (; e->vendorId; e++) {
+        if (e->vendorId == g_ddraw.ident.dwVendorId && e->deviceId == g_ddraw.ident.dwDeviceId) {
+            g_d3dUVQuirkMode = e->mode;
+            return;
+        }
+    }
+}
+RE_HOOK(0x005739f0, d3dtex_SelectUVQuirkMode);
+
+// 00573a40 (stdcall, ret 8): IDirect3DDevice3::EnumTextureFormats callback. Keeps up to 16 formats: luminance (kind 5),
+// PAL4 (kind 0; not on Rendition 1163:2000), PAL8 (1), RGB 16 bit (2) and 32 bit (3); kind |= 0x8000 for formats with
+// alpha bits. Returns 0 to stop when the table is full, else 1.
+s32 __stdcall d3dtex_EnumFormatCallback(DDPIXELFORMAT* pf, void* ctx)
+{
+    (void)ctx;
+    if (g_d3dTexFormatCount == 16)
+        return 0;
+    u32 fl = pf->dwFlags;
+    D3DTexFormat* f;
+    u8 alphaBits;
+    if (fl & 0x20000) {
+        f = &g_d3dTexFormats[g_d3dTexFormatCount++];
+        f->kind = 5;
+        d3dtex_MaskToShiftBits(&f->gShift, &f->gBits, pf->dwRBitMask);
+        d3dtex_MaskToShiftBits(&f->aShift, &f->aBits, pf->dwRGBAlphaBitMask);
+        alphaBits = f->aBits;
+    } else {
+        int rendition = g_ddraw.ident.dwVendorId == 0x1163 && g_ddraw.ident.dwDeviceId == 0x2000;
+        if (!rendition && (fl & 8)) {
+            f = &g_d3dTexFormats[g_d3dTexFormatCount];
+            f->kind = 0;
+            f->ddpf = *pf;
+            g_d3dTexFormatCount++;
+            return 1;
+        }
+        if (fl & 0x20) {
+            f = &g_d3dTexFormats[g_d3dTexFormatCount];
+            f->kind = 1;
+            f->ddpf = *pf;
+            g_d3dTexFormatCount++;
+            return 1;
+        }
+        if (!(fl & 0x40))
+            return 1;
+        f = &g_d3dTexFormats[g_d3dTexFormatCount];
+        if (pf->dwRGBBitCount == 0x20)
+            f->kind = 3;
+        else if (pf->dwRGBBitCount == 0x10)
+            f->kind = 2;
+        else
+            return 1;
+        g_d3dTexFormatCount++;
+        d3dtex_MaskToShiftBits(&f->rShift, &f->rBits, pf->dwRBitMask);
+        d3dtex_MaskToShiftBits(&f->gShift, &f->gBits, pf->dwGBitMask);
+        d3dtex_MaskToShiftBits(&f->bShift, &f->bBits, pf->dwBBitMask);
+        d3dtex_MaskToShiftBits(&f->aShift, &f->aBits, pf->dwRGBAlphaBitMask);
+        alphaBits = f->aBits;
+    }
+    if (alphaBits)
+        f->kind |= D3DTF_HASALPHA;
+    f->ddpf = *pf;
+    return 1;
+}
+RE_HOOK(0x00573a40, d3dtex_EnumFormatCallback);
+
+// 00573bf0 (fastcall, ecx = bestIdx, edx = bestSum, stack bestMax, idx, wantR, wantG, wantB, wantA; ret 0x18):
+// score format `idx` as the sum of |bits - wanted| over R, G, B (and A when wantA != 0) and the largest single error;
+// replace the best entry if the sum is lower, or equal with a max error that is not larger.
+void __fastcall d3dtex_ScoreFormat(s32* bestIdx, s32* bestSum, s32* bestMax, s32 idx, u8 wantR, u8 wantG, u8 wantB,
+                                   u8 wantA)
+{
+    const D3DTexFormat* f = &g_d3dTexFormats[idx];
+    s32 r = abs((s32)f->rBits - wantR);
+    s32 g = abs((s32)f->gBits - wantG);
+    s32 b = abs((s32)f->bBits - wantB);
+    s32 a = wantA ? abs((s32)f->aBits - wantA) : 0;
+    s32 mx = r;
+    if (g > mx) mx = g;
+    if (b > mx) mx = b;
+    if (a > mx) mx = a;
+    s32 sum = r + g + b + a;
+    if (sum <= *bestSum && (sum != *bestSum || mx <= *bestMax)) {
+        *bestIdx = idx;
+        *bestSum = sum;
+        *bestMax = mx;
+    }
+}
+RE_HOOK(0x00573bf0, d3dtex_ScoreFormat);
