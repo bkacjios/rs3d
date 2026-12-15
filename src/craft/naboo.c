@@ -232,3 +232,73 @@ void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep
     g_ThrottleDecel = cv->decelStep;
 }
 RE_HOOK(0x00419F00, Craft_InitSpeed);
+
+// ---- engine force feedback ----------------------------------------------------------------
+#define g_FFDisabled        RE_GLOBAL(0x007ACFA8, u8)
+#define g_GameOptionBits    RE_GLOBAL(0x0070424C, u32)   // 2: engine rumble, 4: throttle kicks [I]
+#define g_EngineRumbleOn    RE_GLOBAL(0x0064618C, u8)    // force effect 0 playing
+#define g_EngineLastSpeed   RE_GLOBAL(0x00646184, f32)
+#define g_EngineSpeedSteady RE_GLOBAL(0x00646188, u8)    // level already set at the end stop
+#define g_EngineSetLevel    RE_GLOBAL(0x005E9BC8, u8)
+RE_FUNC(0x004DE601, u8, __cdecl, FF_SetEffectLevel, (u32 effect, s32 level));
+RE_FUNC(0x0059E600, double, __cdecl, crt_ceil, (double x));
+
+// 0x0041a183: force feedback for the engine, after each throttle step. Effect 0 is the
+// engine rumble (option bit 2), its level 1500 + boostUnits * (speed / scale - cruise), at
+// least 500 (9500 with `boosting`), updated while the speed changes by more than 0.1 per call
+// and once at a speed end stop. Option bit 4: a kick when the throttle target changes and
+// `kick` is set: effect 2 when the step up exceeds 0.9 * accelStep, effect 1 when the step
+// down exceeds 0.9 * decelStep (the speeder leans it 45 degrees with actions 10 / 11).
+// g_Throttle708158 keeps the last target (whole units; 0xffff0001 after Craft_InitSpeed).
+void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting)
+{
+    f32 diff = target - speed;
+    if (g_FFDisabled)
+        return;
+    if (!g_EngineRumbleOn && (g_GameOptionBits & 2)) {
+        FF_PlayEffect(0, -1, -1, -1, 0);
+        g_EngineRumbleOn = 1;
+    } else if (g_EngineRumbleOn && !(g_GameOptionBits & 2)) {
+        FF_StopEffect(0);
+        g_EngineRumbleOn = 0;
+    }
+    if (g_Throttle708158 != 0xffff0001 && !((double)(s32)g_Throttle708158 == (double)target || target != target) && kick &&
+        (g_GameOptionBits & 4)) {
+        if (!((double)g_ThrottleAccel * 0.9 > (double)diff)) {
+            FF_PlayEffect(2, -1, 0, -1, 2);
+        } else if (!(-(double)g_ThrottleDecel * 0.9 < (double)diff) ||
+                   (g_ThrottleCraftType == 1 && !(-g_ThrottleAccel < diff))) {
+            s32 dir = 180;
+            if (g_ThrottleCraftType == 4 && Ctrl_IsActionDown(0, 10))
+                dir -= 45;
+            if (g_ThrottleCraftType == 4 && Ctrl_IsActionDown(0, 11))
+                dir += 45;
+            FF_PlayEffect(1, -1, dir, -1, 2);
+        }
+    } else if ((g_Throttle708158 == 0xffff0001 || !g_EngineRumbleOn) && (g_GameOptionBits & 2)) {
+        FF_PlayEffect(0, -1, -1, -1, 0);
+        g_EngineRumbleOn = 1;
+    }
+    if (g_GameOptionBits & 2) {
+        g_EngineSetLevel = __builtin_fabs((double)(g_EngineLastSpeed - speed)) > (double)0.1f;
+        if (g_EngineSetLevel) {
+            g_EngineSpeedSteady = 0;
+        } else if (!g_EngineSpeedSteady) {
+            f32 x = speed / scale;
+            g_EngineSetLevel = (!(x < g_ThrottleMax) || x == g_ThrottleMin || x != x) ? 1 : 0;
+            g_EngineSpeedSteady = g_EngineSetLevel;
+        }
+        if (g_EngineSetLevel) {
+            f32 c = (f32)crt_ceil((double)((f32)g_ThrottleBoostUnits * (speed / scale - g_ThrottleCruise)));
+            s32 level = (s32)(1500.0f + c);
+            if (boosting)
+                level = 9500;
+            else if ((f32)level < 500.0f)
+                level = 500;
+            FF_SetEffectLevel(0, level);
+            g_EngineLastSpeed = speed;
+        }
+    }
+    g_Throttle708158 = (u32)(s32)target;
+}
+RE_HOOK(0x0041A183, Craft_UpdateEngineEffects);

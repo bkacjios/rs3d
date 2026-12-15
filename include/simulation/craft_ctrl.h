@@ -18,7 +18,8 @@ typedef enum CraftAction CraftAction;
 RE_FUNC(0x00419FB3, void, __cdecl, Craft_ThrottleFromStick, (f32* speed, f32* camDist, s32 holdReset, f32 dt));
 RE_FUNC(0x0041A148, s32, __cdecl, Craft_GetBoostState, (void));           // <0 brake, 0, >0 boost
 RE_FUNC(0x00424410, u8, __cdecl, Craft_IsBoosting, (u8 player));
-RE_FUNC(0x0041A183, void, __cdecl, Craft_UpdateEngineEffects, (f32 target, f32 speed, f32 scale, s32 a, s32 b));
+// 0x0041a183 (naboo.c): engine force feedback; kick: throttle kicks, boosting: full rumble.
+void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting);
 RE_FUNC(0x0041EEB3, void, __cdecl, Craft_SetSFoil, (s32 player, s32 mode, f32 time));
 RE_FUNC(0x0041EEE1, s8, __cdecl, Craft_GetSFoil, (s32 player));
 RE_FUNC(0x0041EEF7, f32, __cdecl, Craft_GetSFoilTime, (s32 player));

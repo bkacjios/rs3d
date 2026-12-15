@@ -207,7 +207,7 @@
 00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep, f32 brakeStep, f32 boostStep, CraftVars *cv)	shared by all craft Init (src/craft/naboo.cpp)
 00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, s32 unused, f32 dt)	[I]
 0041a148	Craft_GetBoostState	s32 __cdecl Craft_GetBoostState(void)	[I]
-0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, s32 a, s32 b)	force-feedback engine rumble by throttle [I]
+0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting)	engine force feedback: rumble effect 0 level, throttle kicks (effects 1, 2)
 # --- src/craft/speeder.c
 0041a4b0	Speeder_Init	void __cdecl Speeder_Init(void *vars, s32 player, u16 status)	
 0041a9c4	Speeder_Control	void __cdecl Speeder_Control(void *vars, f32 dt)	
