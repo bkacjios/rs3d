@@ -60,3 +60,20 @@ s32  __fastcall synthLegatoRetune(u8 key, u8 midi, u8 midiSet);
 
 // data.c
 FX_TAB* __fastcall dataGetFX(u16 id);
+
+// seq.c
+u32  __fastcall seqGetPrivateId(u32 seqId);
+void __fastcall seqVolume(u8 vol, u16 timeMs, u32 seqId, u8 endAction);
+void __fastcall seqStop(u32 seqId);
+void __fastcall seqPause(u32 seqId);
+void __fastcall seqContinue(u32 seqId);
+void __fastcall seqMute(u32 seqId, u32 trackMask0, u32 trackMask1);
+void __fastcall seqSpeed(u32 seqId, u16 speed);
+void __fastcall sndSeqVolume(u8 vol, u16 timeMs, u32 seqId, u8 endAction);
+void __fastcall sndSeqMute(u32 seqId, u32 trackMask0, u32 trackMask1);
+void __fastcall sndSeqSpeed(u32 seqId, u16 speed);
+void __fastcall sndSeqContinue(u32 seqId);
+// fx.c
+u32  __fastcall sndFXCheck(u32 vid);
+u32  __fastcall synthFXKeyOff(u32 vid);
+void __fastcall synthSetBpm(u32 bpm, u8 set);
