@@ -3,19 +3,27 @@
 // still run in the original.
 #include "simulation/craft.h"
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
-// Per-craft vars handed to the A-wing callbacks. The flap pairs are (model node, anim info).
+// Per-craft vars handed to the A-wing callbacks (original names from the asserts: flap_l_tn ...).
+// Node pairs are (anim info, model node).
 struct AwingVars {
     s32 player;            // +0x00
     void* flapInfo[2];     // +0x04 inner flaps, left/right
     void* flapNode[2];     // +0x0c
-    void* flapInfo2[2];    // +0x14 outer flaps
-    void* flapNode2[2];    // +0x1c
-    u8 unk_24[0x1c];
+    void* engInfo[2];      // +0x14 engine pods "rot_b"/"rot_a" (eng_l_tn, eng_r_tn)
+    void* engNode[2];      // +0x1c
+    void* gunInfo[2];      // +0x24 gun nodes "l_gn_trn"/"r_gn_trn"
+    void* gunNode[2];      // +0x2c
+    s16 aimId;             // +0x34 -1 at init [I]
+    u8 unk_36[2];
+    u32 unk_38;
+    u32 unk_3c;
     f32 gunYaw[2];         // +0x40 cockpit view: left gun turns by -yaw*0.8 when in -18..0,
                            //       right gun when in 0..18 [I]
-    u8 unk_48[4];
+    u8 unk_48;
+    u8 unk_49[3];
 };
 
 RE_FUNC(0x0040C476, void, __cdecl, Awing_AnimFlap, (void* node, void* info, f32 angle));
@@ -84,15 +92,16 @@ void __cdecl Awing_Control(AwingVars* vars, f32 dt)
          (!(g_PlayerCtrlFlags[vars->player] & CTRLF_ALT_MODE) && !g_PlayerDying))) {
         f32* axes = g_CtrlAxes[cv->player];
         Awing_AnimFlap(vars->flapNode[0], vars->flapInfo[0], axes[1] * -20.25f * 0.5f);
-        Awing_AnimFlap(vars->flapNode2[0], vars->flapInfo2[0], g_CtrlAxes[cv->player][1] * -31.5f * 0.5f);
+        Awing_AnimFlap(vars->engNode[0], vars->engInfo[0], g_CtrlAxes[cv->player][1] * -31.5f * 0.5f);
         Awing_AnimFlap(vars->flapNode[1], vars->flapInfo[1], g_CtrlAxes[cv->player][1] * -20.25f * 0.5f);
-        Awing_AnimFlap(vars->flapNode2[1], vars->flapInfo2[1], g_CtrlAxes[cv->player][1] * -31.5f * 0.5f);
+        Awing_AnimFlap(vars->engNode[1], vars->engInfo[1], g_CtrlAxes[cv->player][1] * -31.5f * 0.5f);
     }
 }
 RE_HOOK(0x0040BFD1, Awing_Control);
 
-RE_FUNC(0x0040BBC0, void, __cdecl, Awing_Init, (void* vars, s32 player, u16 status));
 RE_FUNC(0x0040CAF1, void, __cdecl, Awing_Update, (void* vars, f32 dt));
+
+void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status);
 
 // 0x0040d1a7: player Awing object (vars 0x4c bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
@@ -100,7 +109,7 @@ s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x4c, "awing", "av != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 740, 749,
         reinterpret_cast<void*>(0x005E89F8), 0.125f, 0.125f, 0, FREE_ATTACHED_FIRST,
-        Awing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Awing_Control), Awing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Awing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Awing_Control), Awing_Update, nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -133,3 +142,52 @@ void __cdecl Awing_FireLasers(AwingVars* vars, u32 gun, f32* outPos)
     Craft_StoreShotPos(outPos, &shot);
 }
 RE_HOOK(0x0040C924, Awing_FireLasers);
+static const CraftTuning kAwingTuning = {
+    .speed = 3.0f,
+    .accelStep = 0.046875f,
+    .decelStep = 0.03125f,
+    .turnScale = 1.6f,
+    .bankTurnGain = 1.8f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -40.0f,
+    .pitchGain = -38.23f,
+    .yawGain = 40.0f,
+    .bankLimit = 65.0f,
+    .pitchLimit = 180.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 2.0f,
+    .unk_138 = 20.0f,
+    .rollImpulseDecay = 10.0f,
+    .unk_144 = 60.0f,
+    .unk_148 = 10.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 50.0f,
+    .deadzoneX = 0.1f,
+    .deadzoneY = 0.1f,
+    .unk_160 = 0.0f,
+    .unk_164 = 0.1f,
+    .unk_168 = 0.4f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.1f,
+};
+
+// 0x0040bbc0: A-wing setup (MSG_CREATE and MSG_RESET): tuning, shields 75, flap/engine/gun
+// nodes, throttle 2.25 .. 5.625 (cruise 3.0).
+void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 2, 75);
+    Craft_ApplyTuning(cv, kAwingTuning);
+    vars->unk_48 = 0;
+    vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "av->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 141);
+    vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "av->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 143);
+    vars->engNode[0] = Craft_FindNode(cv, "rot_b", &vars->engInfo[0], "av->eng_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 146);
+    vars->engNode[1] = Craft_FindNode(cv, "rot_a", &vars->engInfo[1], "av->eng_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 148);
+    vars->gunNode[0] = Craft_FindNode(cv, "l_gn_trn", &vars->gunInfo[0], "av->gun_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 151);
+    vars->gunNode[1] = Craft_FindNode(cv, "r_gn_trn", &vars->gunInfo[1], "av->gun_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 153);
+    vars->aimId = -1;
+    vars->unk_38 = 0;
+    vars->unk_3c = 0;
+    Craft_InitSpeed(2.25f, 3.0f, 5.625f, 0.375f, 0.09375f, 0.09375f, cv);
+}
+RE_HOOK(0x0040BBC0, Awing_Init);

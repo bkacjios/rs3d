@@ -1,9 +1,16 @@
 // Y-wing handler (funcmap ywing.c, 0x00425a80..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
 struct YwingVars {
     s32 player;            // +0x00
+    s16 aimId;             // +0x04 -1 at init [I]
+    u8 unk_06[2];
+    u32 unk_08;
+    u32 unk_0c;
+    void* gunInfo;         // +0x10 top turret "tpgn_trn" (gun_tn)
+    void* gunNode;         // +0x14
 };
 
 // 0x00425d50: throttle, Craft_Fly, chase camera. Unlike the A-wing the target has no cruise
@@ -45,7 +52,6 @@ void __cdecl Ywing_Control(YwingVars* vars, f32 dt)
 }
 RE_HOOK(0x00425D50, Ywing_Control);
 
-RE_FUNC(0x00425A80, void, __cdecl, Ywing_Init, (void* vars, s32 player, u16 status));
 RE_FUNC(0x0042650D, void, __cdecl, Ywing_Update, (void* vars, f32 dt));
 
 // The Y-wing always carries the ion cannon in secondary slot 1 (type 1, 255 shots).
@@ -54,13 +60,15 @@ static void __cdecl Ywing_SetupIonCannon(void)
     Secondary_Setup(1, 1, 0xff, 0);
 }
 
+void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status);
+
 // 0x0042685f: player Ywing object (vars 0x18 bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x18, "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
         reinterpret_cast<void*>(0x005EA790), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
-        Ywing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Ywing_Control), Ywing_Update, Ywing_SetupIonCannon,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Ywing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Ywing_Control), Ywing_Update, Ywing_SetupIonCannon,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -79,3 +87,45 @@ void __cdecl Ywing_FireLasers(YwingVars* vars, u32 gun, f32* outPos)
     Craft_StoreShotPos(outPos, &shot);
 }
 RE_HOOK(0x00426055, Ywing_FireLasers);
+static const CraftTuning kYwingTuning = {
+    .speed = 2.25f,
+    .accelStep = 0.025f,
+    .decelStep = 0.1125f,
+    .turnScale = 1.3f,
+    .bankTurnGain = 2.0f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -40.0f,
+    .pitchGain = -35.0f,
+    .yawGain = 60.0f,
+    .bankLimit = 60.0f,
+    .pitchLimit = 180.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 2.0f,
+    .unk_138 = 10.0f,
+    .rollImpulseDecay = 5.0f,
+    .unk_144 = 40.0f,
+    .unk_148 = 5.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 40.0f,
+    .deadzoneX = 0.1f,
+    .deadzoneY = 0.15f,
+    .unk_160 = 0.0f,
+    .unk_164 = 0.25f,
+    .unk_168 = 0.5f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.25f,
+};
+
+// 0x00425a80: Y-wing setup: tuning, shields 350, turret node, throttle 1.6875 .. 3.375.
+void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 1, 350);
+    Craft_ApplyTuning(cv, kYwingTuning);
+    vars->aimId = -1;
+    vars->unk_08 = 0;
+    vars->unk_0c = 0;
+    vars->gunNode = Craft_FindNode(cv, "tpgn_trn", &vars->gunInfo, "yv->gun_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 139);
+    Craft_InitSpeed(1.6875f, 2.25f, 3.375f, 0.375f, 0.1125f, 0.075f, cv);
+}
+RE_HOOK(0x00425A80, Ywing_Init);

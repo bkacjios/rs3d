@@ -1,5 +1,6 @@
 // X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
 // Per-craft vars of the X-wing callbacks.
@@ -9,7 +10,8 @@ struct XwingVars {
     s32 foilsClosed;       // +0x08 set when the travel reaches 1, cleared when it reaches 0
     void* foilNode[2];     // +0x0c wing nodes, rotated by -/+ (1 - foilT) * 10 degrees of roll
     f32 speedScale;        // +0x14 1.0 open .. 1.5 closed; scales the throttle limits and the zoom
-    u8 unk_18[2];
+    u8 unk_18;
+    u8 unk_19;
     s16 aimId;             // +0x1a auto-aim target object, -1 none
     HalVec3 aimPos;        // +0x1c
 };
@@ -126,8 +128,9 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
 }
 RE_HOOK(0x004247E1, Xwing_Control);
 
-RE_FUNC(0x0042445A, void, __cdecl, Xwing_Init, (void* vars, s32 player, u16 status));
 RE_FUNC(0x00425170, void, __cdecl, Xwing_Update, (void* vars, f32 dt));
+
+void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status);
 
 // 0x004255c7: player Xwing object (vars 0x28 bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
@@ -135,7 +138,7 @@ s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x28, "xwing", "xv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 668, 677,
         reinterpret_cast<void*>(0x005EA5C8), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
-        Xwing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Xwing_Control), Xwing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Xwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Xwing_Control), Xwing_Update, nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -159,3 +162,59 @@ void __cdecl Xwing_FireLasers(XwingVars* vars, u32 gun, f32* outPos)
         Craft_StoreShotPos(outPos, &shot);
 }
 RE_HOOK(0x00424F84, Xwing_FireLasers);
+static const CraftTuning kXwingTuning = {
+    .speed = 2.625f,
+    .accelStep = 0.0625f,
+    .decelStep = 0.0625f,
+    .turnScale = 1.6f,
+    .bankTurnGain = 1.75f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -30.0f,
+    .pitchGain = -30.0f,
+    .yawGain = 40.0f,
+    .bankLimit = 60.0f,
+    .pitchLimit = 180.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 2.0f,
+    .unk_138 = 20.0f,
+    .rollImpulseDecay = 10.0f,
+    .unk_144 = 60.0f,
+    .unk_148 = 10.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 40.0f,
+    .deadzoneX = 0.1f,
+    .deadzoneY = 0.1f,
+    .unk_160 = 0.0f,
+    .unk_164 = 0.1f,
+    .unk_168 = 0.5f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.1f,
+};
+
+// Per-player copies of the S-foil state read by Craft_IsBoosting.
+#define g_XwingFoilsClosed RE_ARRAY(0x006461A8, s32)
+#define g_XwingFoilT       RE_ARRAY(0x006461B8, f32)
+
+// 0x0042445a: X-wing setup: tuning, shields 150, S-foils open, wing nodes at +-10 degrees,
+// throttle 2.25 .. 3.75 (cruise 2.625).
+void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 0, 150);
+    Craft_ApplyTuning(cv, kXwingTuning);
+    Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
+    vars->foilT = 0.0f;
+    vars->foilsClosed = 0;
+    g_XwingFoilsClosed[vars->player] = vars->foilsClosed;
+    g_XwingFoilT[vars->player] = vars->foilT;
+    vars->speedScale = 1.0f;
+    vars->foilNode[0] = Craft_FindNode(cv, "wngrot_a", nullptr, "xv->wing_a != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 175);
+    vars->foilNode[1] = Craft_FindNode(cv, "wngrot_b", nullptr, "xv->wing_b != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 177);
+    Mtx_SetEulerRot(Node_Matrix(vars->foilNode[0]), 0.0f, 0.0f, -10.0f);
+    Mtx_SetEulerRot(Node_Matrix(vars->foilNode[1]), 0.0f, 0.0f, 10.0f);
+    vars->unk_19 = 0;
+    vars->aimId = -1;
+    vars->unk_18 = 0;
+    Craft_InitSpeed(2.25f, 2.625f, 3.75f, 0.375f, 0.1875f, 0.1875f, cv);
+}
+RE_HOOK(0x0042445A, Xwing_Init);

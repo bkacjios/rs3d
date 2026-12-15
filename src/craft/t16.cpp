@@ -1,5 +1,6 @@
 // T-16 Skyhopper handler (funcmap t16.c, 0x0041c780..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
 struct T16Vars {
@@ -16,8 +17,9 @@ void __cdecl T16_Control(T16Vars* vars, f32 dt)
 }
 RE_HOOK(0x0041CA09, T16_Control);
 
-RE_FUNC(0x0041C780, void, __cdecl, T16_Init, (void* vars, s32 player, u16 status));
 RE_FUNC(0x0041CF00, void, __cdecl, T16_Update, (void* vars, f32 dt));
+
+void __cdecl T16_Init(T16Vars* vars, s32 player, u16 status);
 
 // 0x0041d0a8: player T16 object (vars 0x8 bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
@@ -25,7 +27,7 @@ s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x8, "t16", "tv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\t16.c", 438, 447,
         reinterpret_cast<void*>(0x005E9E28), 0.25f, 0.25f, 6, FREE_CIFR_FIRST,
-        T16_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(T16_Control), T16_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(T16_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(T16_Control), T16_Update, nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -51,3 +53,43 @@ void __cdecl T16_FireLasers(T16Vars* vars, u32 gun)
     sndAddEmitter(nullptr, &shot.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x31, 0x64, 0x32);
 }
 RE_HOOK(0x0041CE38, T16_FireLasers);
+static const CraftTuning kT16Tuning = {
+    .speed = 3.0f,
+    .accelStep = 0.2f,
+    .decelStep = 0.1f,
+    .turnScale = 1.8f,
+    .bankTurnGain = 2.0f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -30.0f,
+    .pitchGain = -35.0f,
+    .yawGain = 30.0f,
+    .bankLimit = 60.0f,
+    .pitchLimit = 180.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 2.0f,
+    .unk_138 = 20.0f,
+    .rollImpulseDecay = 10.0f,
+    .unk_144 = 60.0f,
+    .unk_148 = 10.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 40.0f,
+    .deadzoneX = 0.1f,
+    .deadzoneY = 0.1f,
+    .unk_160 = 0.0f,
+    .unk_164 = 0.3f,
+    .unk_168 = 0.5f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.3f,
+};
+
+// 0x0041c780: T-16 setup: tuning, shields 80, throttle 1.875 .. 6.0.
+void __cdecl T16_Init(T16Vars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 7, 80);
+    Craft_ApplyTuning(cv, kT16Tuning);
+    vars->speedScale = 1.0f;
+    Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
+    Craft_InitSpeed(1.875f, 3.0f, 6.0f, 0.375f, 0.3f, 0.6f, cv);
+}
+RE_HOOK(0x0041C780, T16_Init);

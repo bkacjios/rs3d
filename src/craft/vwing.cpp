@@ -1,12 +1,17 @@
 // V-wing handler (funcmap vwing.c, 0x0041f990..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
 struct VwingVars {
     s32 player;            // +0x00
     void* flapInfo[2];     // +0x04
     void* flapNode[2];     // +0x0c
-    u8 unk_14[0xc];
+    u8 unk_14[4];
+    s32 unk_18;
+    u8 unk_1c;
+    u8 unk_1d;
+    u8 unk_1e[2];
     s16 aimId;             // +0x20 auto-aim target object, -1 none
     u8 unk_22[2];
     HalVec3 aimPos;        // +0x24
@@ -122,8 +127,9 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
 }
 RE_HOOK(0x0041FCAE, Vwing_Control);
 
-RE_FUNC(0x0041F990, void, __cdecl, Vwing_Init, (void* vars, s32 player, u16 status));
 RE_FUNC(0x0042085B, void, __cdecl, Vwing_Update, (void* vars, f32 dt));
+
+void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status);
 
 // 0x00420d83: player V-wing object (vars 0x30 bytes). The common craft handler, except that
 // with g_GameInfoFlags3 bit 2 the V-wing gets a bigger shadow and is drawn scaled by 1.4.
@@ -132,12 +138,12 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc normal = {
         0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
         reinterpret_cast<void*>(0x005EA1F0), 0.2f, 0.15f, 1, FREE_CIFR_FIRST,
-        Vwing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Vwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
     };
     static const CraftDesc big = {
         0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
         reinterpret_cast<void*>(0x005EA1F0), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
-        Vwing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Vwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
     };
     bool isBig = (g_GameInfoFlags3 & 2) != 0;
     if (msg != MSG_DRAW || (g_LoopFlags & 4))
@@ -172,7 +178,7 @@ RE_HOOK(0x00420D83, Vwing_Handler);
 void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32* outPos)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    s32 rollMode = *reinterpret_cast<s32*>(reinterpret_cast<u8*>(Player_Craft(vars->player)) + 0x15c);
+    s32 rollMode = Player_Craft(vars->player)->rollMode;
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
@@ -202,3 +208,48 @@ void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32*
     Craft_StoreShotPos(outPos, &shot);
 }
 RE_HOOK(0x004205D3, Vwing_FireLasers);
+static const CraftTuning kVwingTuning = {
+    .speed = 3.0f,
+    .accelStep = 0.15f,
+    .decelStep = 0.33333334f,
+    .turnScale = 1.6f,
+    .bankTurnGain = 1.5f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 20.0f,
+    .rollGain = -40.0f,
+    .pitchGain = -45.0f,
+    .yawGain = 50.0f,
+    .bankLimit = 45.0f,
+    .pitchLimit = 75.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 1.75f,
+    .unk_138 = 20.0f,
+    .rollImpulseDecay = 10.0f,
+    .unk_144 = 60.0f,
+    .unk_148 = 10.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 50.0f,
+    .deadzoneX = 0.25f,
+    .deadzoneY = 0.25f,
+    .unk_160 = 0.0f,
+    .unk_164 = 0.2f,
+    .unk_168 = 0.05f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.2f,
+};
+
+// 0x0041f990: V-wing setup: tuning, shields 150, afterburner off, flap nodes, throttle 2.25 .. 4.5.
+void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 3, 150);
+    Craft_ApplyTuning(cv, kVwingTuning);
+    cv->boostTimer = 0.0f;
+    vars->unk_18 = 0;
+    vars->unk_1c = 0;
+    vars->unk_1d = 0;
+    vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "vv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 147);
+    vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "vv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 149);
+    vars->aimId = -1;
+    Craft_InitSpeed(2.25f, 3.0f, 4.5f, 0.375f, 1.0f, 0.45f, cv);
+}
+RE_HOOK(0x0041F990, Vwing_Init);

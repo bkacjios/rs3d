@@ -1,10 +1,12 @@
 // Naboo starfighter handler (funcmap naboo.c, 0x00418d00..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
 struct NabooVars {
     s32 player;            // +0x00
-    u8 unk_04[2];
+    u8 unk_04;
+    u8 unk_05;
     s16 aimId;             // +0x06 auto-aim target object, -1 none
     HalVec3 aimPos;        // +0x08
     void* flapInfo[2];     // +0x14 tail flaps (anim info), left/right
@@ -65,8 +67,9 @@ void __cdecl Naboo_Control(NabooVars* vars, f32 dt)
 }
 RE_HOOK(0x00419012, Naboo_Control);
 
-RE_FUNC(0x00418D00, void, __cdecl, Naboo_Init, (void* vars, s32 player, u16 status));
 RE_FUNC(0x00419755, void, __cdecl, Naboo_Update, (void* vars, f32 dt));
+
+void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status);
 
 // 0x00419a46: player Naboo object (vars 0x24 bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
@@ -74,7 +77,7 @@ s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x24, "koelsch", "nv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 524, 533,
         reinterpret_cast<void*>(0x005E9A68), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
-        Naboo_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Naboo_Control), Naboo_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Naboo_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Naboo_Control), Naboo_Update, nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -97,3 +100,85 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
         Craft_StoreShotPos(outPos, &shot);
 }
 RE_HOOK(0x0041957F, Naboo_FireLasers);
+static const CraftTuning kNabooTuning = {
+    .speed = 3.0f,
+    .accelStep = 0.1f,
+    .decelStep = 0.1f,
+    .turnScale = 1.6f,
+    .bankTurnGain = 3.0f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -40.0f,
+    .pitchGain = -45.0f,
+    .yawGain = 40.0f,
+    .bankLimit = 60.0f,
+    .pitchLimit = 180.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 2.0f,
+    .unk_138 = 20.0f,
+    .rollImpulseDecay = 10.0f,
+    .unk_144 = 60.0f,
+    .unk_148 = 10.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 40.0f,
+    .deadzoneX = 0.1f,
+    .deadzoneY = 0.1f,
+    .unk_160 = 0.0f,
+    .unk_164 = 0.08f,
+    .unk_168 = 0.32f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.08f,
+};
+
+// 0x00418d00: Naboo starfighter setup: tuning, shields 150, tail flap nodes, throttle 1.6875 .. 6.0.
+void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 8, 150);
+    Craft_ApplyTuning(cv, kNabooTuning);
+    Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
+    vars->unk_04 = 0;
+    vars->aimId = -1;
+    vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "nv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 156);
+    vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "nv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 158);
+    Craft_InitSpeed(1.6875f, 3.0f, 6.0f, 0.375f, 0.3f, 0.3f, cv);
+}
+RE_HOOK(0x00418D00, Naboo_Init);
+
+// ---- analog throttle setup (funcmap naboo.c, provisional: shared by all craft) -------------
+#define g_ThrottleCruise    RE_GLOBAL(0x00646150, f32)
+#define g_ThrottleBoostRange RE_GLOBAL(0x00646154, f32)   // max - cruise
+#define g_ThrottleMin       RE_GLOBAL(0x00646158, f32)
+#define g_ThrottleAccel     RE_GLOBAL(0x0064615C, f32)    // cv->accelStep
+#define g_ThrottleDeadLow   RE_GLOBAL(0x00646160, f32)    // 0.2 stick dead zone (brake side) [I]
+#define g_ThrottleDecel     RE_GLOBAL(0x00646164, f32)    // cv->decelStep
+#define g_ThrottleBrakeStep RE_GLOBAL(0x00646168, f32)
+#define g_ThrottleBoostStep RE_GLOBAL(0x0064616C, f32)
+#define g_ThrottleDeadHigh  RE_GLOBAL(0x00646170, f32)    // 0.2 (boost side) [I]
+#define g_ThrottleBrakeRange RE_GLOBAL(0x00646174, f32)   // cruise - min
+#define g_ThrottleCamStep   RE_GLOBAL(0x00646178, f32)
+#define g_ThrottleMax       RE_GLOBAL(0x0064617C, f32)
+#define g_ThrottleCraftType RE_GLOBAL(0x005E9BC4, u16)
+#define g_ThrottleBoostUnits RE_GLOBAL(0x00708154, s32)   // 5500 / (max - cruise)
+#define g_Throttle708158    RE_GLOBAL(0x00708158, u32)
+
+// 0x00419f00: store the craft's throttle range for Craft_ThrottleFromStick.
+void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep, f32 brakeStep, f32 boostStep,
+                             CraftVars* cv)
+{
+    g_Throttle708158 = 0xffff0001;
+    g_ThrottleDeadLow = 0.2f;
+    g_ThrottleDeadHigh = 0.2f;
+    g_ThrottleBrakeRange = cruise - minSpeed;
+    g_ThrottleBoostRange = maxSpeed - cruise;
+    g_ThrottleBoostUnits = (s32)(5500.0 / ((double)maxSpeed - (double)cruise));
+    g_ThrottleMin = minSpeed;
+    g_ThrottleCruise = cruise;
+    g_ThrottleMax = maxSpeed;
+    g_ThrottleCamStep = camStep;
+    g_ThrottleBrakeStep = brakeStep;
+    g_ThrottleBoostStep = boostStep;
+    g_ThrottleCraftType = cv->craftType;
+    g_ThrottleAccel = cv->accelStep;
+    g_ThrottleDecel = cv->decelStep;
+}
+RE_HOOK(0x00419F00, Craft_InitSpeed);

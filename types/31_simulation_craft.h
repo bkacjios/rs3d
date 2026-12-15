@@ -29,32 +29,42 @@ typedef struct CraftVars {
     f32  turnScale;         /* +0x0f8 stick multiplier; > 1 boosts the yaw rate with action 0x10 */
     f32  bankTurnGain;      /* +0x0fc roll from the turn input, and the bank target */
     f32  altitude;          /* +0x100 -pos.y (the world y axis points down) */
-    u8   unk_104[4];
+    f32  unk_104;           /* +0x104 set per craft by <craft>_Init */
     f32  hoverHeight;       /* +0x108 ground craft: altitude kept above the ground ahead */
-    u8   unk_10c[4];
+    f32  unk_10c;
     f32  rollGain;          /* +0x110 */
     f32  pitchGain;         /* +0x114 */
     f32  yawGain;           /* +0x118 */
-    u8   unk_11c[4];
+    f32  unk_11c;
     f32  bankLimit;         /* +0x120 max bank angle, degrees */
     f32  pitchLimit;        /* +0x124 max pitch angle, degrees */
     f32  deadzoneX;         /* +0x128 dead zone of the turn axis (also used for +y of the pitch axis) */
     f32  deadzoneY;         /* +0x12c dead zone of the pitch axis (-y side) */
     f32  pitchRecoverRate;  /* +0x130 auto pitch recovery gain */
     f32  levelRate;         /* +0x134 auto-level gain */
-    u8   unk_138[4];
+    f32  unk_138;
     f32  rollImpulse;       /* +0x13c added to roll each frame, decays by rollImpulseDecay */
     f32  rollImpulseDecay;  /* +0x140; while dying: roll spin, degrees per second (+-60, grows to +-180) */
-    u8   unk_144[8];
+    f32  unk_144;
+    f32  unk_148;
     f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
     f32  pitchImpulseDecay; /* +0x150 */
-    u8   unk_154[0x24];
+    f32  unk_154;
+    u16  unk_158;
+    u16  unk_15a;
+    s32  rollMode;          /* +0x15c [I] V-wing: 1 shifts the laser start (Vwing_FireLasers) */
+    f32  unk_160;
+    f32  unk_164;
+    f32  unk_168;
+    f32  unk_16c;
+    f32  unk_170;
+    f32  unk_174;
     void *weapon;           /* +0x178 [I] */
-    u8   unk_17c[4];
+    f32  unk_17c;
     u16  statusFlags;       /* +0x180 CraftStatus bits */
     u8   unk_182[2];
     f32  invulnTimer;       /* +0x184 Craft_UpdateInvulnerable: status becomes CRAFTST_PLAYER at 0 */
-    u8   unk_188[4];
+    f32  unk_188;
     f32  explodeTimer;      /* +0x18c dying: Craft_Explode when it runs out (6 s from Craft_Die) */
     f32  boostTimer;        /* +0x190 V-wing afterburner: 12 s on ACT_SPECIAL, counts down */
     u8   unk_194[4];
