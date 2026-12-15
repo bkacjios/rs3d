@@ -39,4 +39,6 @@ RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 
 // backdrop.c
 FontLayer* __cdecl Backdrop_GetLayer(Backdrop* b);
+Backdrop* __cdecl Backdrop_CreateBlank(const char* name, u16 width, u16 height, s8 mode);   // 00427cbc
+void __cdecl Backdrop_SetPosition(Backdrop* b, s16 x, s16 y);                               // 004283a9
 Backdrop* __cdecl Fade_CreateLayer(s16 xsize, s16 ysize);

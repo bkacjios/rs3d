@@ -810,3 +810,48 @@ void* __cdecl Starfield_Create(void)
     return m;
 }
 RE_HOOK(0x004533A8, Starfield_Create);
+
+#define g_MedalShadowBackdrop RE_GLOBAL(0x006497F4, Backdrop*)   // "rebel_sh"/"medal_sh" drop shadow
+#define g_MedalShadowLayer    RE_GLOBAL(0x006497A0, FontLayer*)
+#define g_MedalShadow2Layer   RE_GLOBAL(0x006493F4, FontLayer*)  // second, fixed shadow
+#define g_MedalPoolA          RE_GLOBAL(0x006493F0, LayerPool*)
+#define g_MedalPoolB          RE_GLOBAL(0x006493E0, LayerPool*)
+
+// 004581ae: create the two medal shadow layers (the first one is the rebel logo's when `rebel`)
+void __cdecl Medal_SetShadow(s8 rebel)
+{
+    const char* name = rebel ? "rebel_sh" : "medal_sh";
+    g_MedalShadowBackdrop = Backdrop_CreateBlank(name, 0x40, 0x40, 1);
+    g_MedalShadowLayer = Backdrop_GetLayer(g_MedalShadowBackdrop);
+    g_MedalShadowLayer->flags |= 0x8c00003;
+    g_MedalShadowLayer->rgba[0] = 10;
+    g_MedalShadowLayer->rgba[1] = 0;
+    g_MedalShadowLayer->rgba[2] = 0;
+    g_MedalShadowLayer->rgba[3] = rebel ? 0xff : 0xc8;
+    LayerPool_Add(g_MedalPoolA, g_MedalShadowLayer, 0xf);
+
+    g_MedalShadow2Layer = Backdrop_GetLayer(Backdrop_CreateBlank("medal_sh", 0x40, 0x40, 1));
+    g_MedalShadow2Layer->flags |= 0x2400003;
+    g_MedalShadow2Layer->rgba[0] = 0;
+    g_MedalShadow2Layer->rgba[1] = 0;
+    g_MedalShadow2Layer->rgba[2] = 0;
+    g_MedalShadow2Layer->rgba[3] = 0xff;
+    LayerPool_Add(g_MedalPoolB, g_MedalShadow2Layer, 0xf);
+}
+RE_HOOK(0x004581AE, Medal_SetShadow);
+
+// 004582db: size and place the medal shadow for fade value t (> 0.05 shows it); `mode` makes it 7.5%
+// larger
+void __cdecl Medal_UpdateFade(f32 t, s8 mode)
+{
+    if (t > 0.05f) {
+        f32 k = mode ? 1.075f : 1.0f;
+        FontLayer* l = g_MedalShadowLayer;
+        l->scaleX = (f32)((double)t * 1.675f * 512.0f / 640.0f * k);
+        l->scaleY = (f32)((double)t * 1.675f * k);
+        Backdrop_SetPosition(g_MedalShadowBackdrop, (s16)(s32)(-128.0f * (double)l->scaleX + 14.0f),
+                             (s16)(s32)(-128.0f * (double)l->scaleY + 18.0f));
+    }
+    LayerPool_SetVisible(g_MedalPoolA, g_MedalShadowLayer, t > 0.05f ? 1 : 0);
+}
+RE_HOOK(0x004582DB, Medal_UpdateFade);
