@@ -242,3 +242,35 @@ void __cdecl Bridge_UpdateBriefing(f32 dt)
     }
 }
 RE_HOOK(0x0044A6BC, Bridge_UpdateBriefing);
+
+u32 __cdecl Frontend_NextState(s8 result, s8 lastState, u32 idx);   // main_frontend.c
+
+// 004472c4: build the title line of the level-select screen in one of four 0x30 byte slots
+// (0x648218, round robin via 0x6486c8): "<0x49><new marker 0x4b if still unseen><state text>", or
+// "<0x49><0x57>" when Frontend_NextState has no next state (0xff). The state text ids are
+// 0, 0x4e, 0x50..0x53, 0x4f, 0x54..0x56 for states 0..9.
+char* __cdecl Bridge_FormatLevelName(u8 level, u8 variant)
+{
+    static const u16 stateText[10] = {0, 0x4e, 0x50, 0x51, 0x52, 0x53, 0x4f, 0x54, 0x55, 0x56};
+    u8 isNew = 0;
+    u8 slot = RE_GLOBAL(0x006486C8, u8);
+    u8 st = (u8)Frontend_NextState((s8)level, (s8)variant, RE_GLOBAL(0x006482F0, u8));
+    char* buf = (char*)0x00648218 + slot * 0x30;
+    u32 flags = RE_GLOBAL(0x0070423C, u32);
+    if (st != 0xff) {
+        if ((st == 2 || st == 3) && (flags & 0x800))
+            isNew = 1;
+        if (st == 4 && (flags & 0x10000))
+            isNew = 1;
+        if (st == 5 && (flags & 0x2000))
+            isNew = 1;
+        u8 text = (u8)stateText[st];
+        const char* marker = isNew ? TextRes_GetString(0x4b) : (const char*)0x006486D4;
+        sprintf(buf, "%s%s%s", TextRes_GetString(0x49), marker, TextRes_GetString(text));
+    } else {
+        sprintf(buf, "%s%s", TextRes_GetString(0x49), TextRes_GetString(0x57));
+    }
+    RE_GLOBAL(0x006486C8, u8) = (u8)((RE_GLOBAL(0x006486C8, u8) + 1) & 3);
+    return (char*)0x00648218 + slot * 0x30;
+}
+RE_HOOK(0x004472C4, Bridge_FormatLevelName);
