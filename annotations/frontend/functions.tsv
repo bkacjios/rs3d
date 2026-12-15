@@ -9,7 +9,7 @@
 0042792d	Backdrop_Alloc	Backdrop *__cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags)	gsys_malloc(0x38) + layer(0x10) + tile material id array
 004279f6	Backdrop_CreateSub	Backdrop *__cdecl Backdrop_CreateSub(Backdrop *src, u16 a, u16 b, u32 flags, u16 x, u16 y)	Sub-rectangle backdrop sharing the source's tile materials
 00427c52	Backdrop_CopyTileIds	void __cdecl Backdrop_CopyTileIds(Backdrop *dst, Backdrop *src, u32 first)	
-00427cbc	Backdrop_CreateBlank	Backdrop *__cdecl Backdrop_CreateBlank(u32 id, u16 width, u16 height, s8 mode)	Backdrop with empty tile materials (HalMaterial per tile) and a text layer
+00427cbc	Backdrop_CreateBlank	Backdrop *__cdecl Backdrop_CreateBlank(char *name, u16 width, u16 height, s8 mode)	Backdrop with empty tile materials (HalMaterial per tile) and a text layer
 0042838d	Backdrop_Release	void __cdecl Backdrop_Release(void)	Decrements the live-backdrop counter (DAT_00646220)
 0042839e	Backdrop_GetLayer	FontLayer *__cdecl Backdrop_GetLayer(Backdrop *b)	returns b->layer (+0xc)
 004283a9	Backdrop_SetPosition	void __cdecl Backdrop_SetPosition(Backdrop *b, s16 x, s16 y)	
@@ -26,7 +26,7 @@
 00428a77	Backdrop_ReloadMasked	u32 __cdecl Backdrop_ReloadMasked(Backdrop *b, char *name)	Backdrop_Reload with the game thread id; result low byte cleared
 00428a94	Frontend_ClearByte	u32 __cdecl Frontend_ClearByte(u8 *p)	*p = 0
 00428aa1	Shadow_CreateMaterials	void __cdecl Shadow_CreateMaterials(f32 scale)	builds the GRAD1A/GRAD2A gradient alpha materials used by drop shadows (ShadowLR_Mat/ShadowTD_Mat)
-00428e4f	Shadow_Create	void __cdecl Shadow_Create(LayerPool *pool, Backdrop *b, s32 y, u8 flag)	
+00428e4f	Shadow_Create	void __cdecl Shadow_Create(LayerPool *pool, Backdrop *b, f32 y, u8 flag)	
 00428ea3	Shadow_Build	void __cdecl Shadow_Build(LayerPool *pool, ShadowInfo *info, FontLayer *src, s16 w, s16 h, s32 y, u8 flag)	creates the two shadow layers (ShadowLayers[0..1]) around a rectangle
 00428ff4	Shadow_Update	void __cdecl Shadow_Update(LayerPool *pool, void *a, Backdrop *b, f32 t)	
 0042901d	Shadow_UpdateLayers	void __cdecl Shadow_UpdateLayers(LayerPool *pool, void *a, ShadowInfo *info, f32 t)	

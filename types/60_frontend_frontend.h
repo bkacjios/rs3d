@@ -144,31 +144,40 @@ typedef struct Backdrop {           /* 0x38 bytes */
     u16  unk_36;
 } Backdrop;
 
-typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes (partial) */
-    u8   unk_00[0x10];
+typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes */
+    char matName[8];                /* +0x00 "P?___" material name template (byte 1 = 'A' + index) */
+    char texName[8];                /* +0x08 "Q?___" texture name template */
     s32  curTile;                   /* +0x10 */
-    u8   unk_14[0x24];
-    void *jpegData;                 /* +0x38 */
-    void *alphaData;                /* +0x3c */
-    u8   unk_40[0x2c];
+    HalMaterial mat;                /* +0x14 */
+    HalTexInfo tex;                 /* +0x38 mip[0] = colour data, mip[1] = alpha data */
     void *jpegDec;                  /* +0x6c */
     void *alphaDec;                 /* +0x70 */
 } BackdropLoadState;
 
-typedef struct ShadowInfo {         /* 0x20 bytes at +0x20 of a menu object */
-    FontLayer *layers[2];           /* LR / TD shadow layers */
-    u8   unk_08[0x18];
+typedef struct ShadowInfo {         /* 0x20 bytes at +0x20 of a Backdrop (only 0x14 are used) */
+    FontLayer *layers[2];           /* +0x00 LR / TD shadow layers */
+    FontLayer *src;                 /* +0x08 the layer that casts the shadow */
+    f32  depth;                     /* +0x0c shadow offset/size */
+    u16  w;                         /* +0x10 */
+    u16  h;                         /* +0x12 */
+    u8   unk_14[0xc];
 } ShadowInfo;
 
 /* ------------------------------------------------------------------ */
 /* jpeg.c / layer_util.c: the game's own baseline JPEG decoder */
 typedef struct JpegInfo {           /* 0x30 bytes, copied into the decoder */
-    u8   unk_00[4];
+    u16  tileW;                     /* +0x00 */
+    u16  tileH;                     /* +0x02 */
     u16  flags;                     /* +0x04 bit0/1/2: range-checked fields below */
-    u8   unk_06[10];
+    u16  unk_06;                    /* +0x06 left uninitialised by Backdrop_OpenImages */
+    u32  mode;                      /* +0x08 backdrop image id, 4/5 for the alpha image */
+    u32  unk_0c;                    /* +0x0c */
     s16  param0;                    /* +0x10 */
     s16  param1;                    /* +0x12 */
-    u8   unk_14[0x1c];
+    u8   unk_14[0x14];
+    u16  offX;                      /* +0x28 sub-rectangle origin */
+    u16  offY;                      /* +0x2a */
+    u8   unk_2c[4];
 } JpegInfo;
 
 typedef struct JpegDec {            /* 0x7f0 bytes (partial) */
