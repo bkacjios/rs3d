@@ -18,7 +18,13 @@ typedef struct FettObject {
     s32 unk_06c;              // +0x06c
     u32 color;                // +0x070
     s32 unk_074;              // +0x074
-    u8 unk_078[0x1c];         // +0x078
+    s32 animStart;            // +0x078 timing: start tick
+    s32 animLength;           // +0x07c duration (0 = static)
+    s32 animEaseIn;           // +0x080
+    s32 animEaseOut;          // +0x084
+    s32 unk_088;              // +0x088
+    s32 unk_08c;              // +0x08c
+    s32 unk_090;              // +0x090
     u32 unk_094;              // +0x094
     u32 flags;                // +0x098
     void *code;               // +0x09c
