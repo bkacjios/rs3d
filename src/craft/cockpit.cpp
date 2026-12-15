@@ -1280,7 +1280,6 @@ RE_FUNC(0x00402644, void, __cdecl, Obj_SetFlag10, (GameObj* obj));
 RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
 RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));
 RE_FUNC(0x004DE423, void, __cdecl, FF_StopAll, (void));
-RE_FUNC(0x00477ADC, void, __cdecl, Mtx_ToEuler, (HalMatrix* m, HalVec3* pos, f32* euler));
 // Smoke trail object following objId; returns its id or 0xffff.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 // audio effects. Argument lists from the call sites (the annotations differ):

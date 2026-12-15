@@ -2,6 +2,7 @@
 // Same names and conventions as annotations/simulation/functions.tsv. Other areas may include this
 // to call them directly (the calls then also work with the hooks disabled, via the original).
 #pragma once
+#include "re/hook.h"
 #include "simulation/object.h"
 
 // message.cpp
@@ -57,3 +58,5 @@ void __cdecl Math_SinCosDeg(f32 deg, f32* s, f32* c);
 void __cdecl Mtx_SetEulerRot(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
 void __cdecl Mtx_FromEuler(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
 void __cdecl Mtx_FromPosEuler(HalMatrix* m, HalVec3* pos, f32* euler);
+// rsmath.c, still original: matrix -> position and Euler angles (yaw, pitch, roll).
+RE_FUNC(0x00477ADC, void, __cdecl, Mtx_ToEuler, (HalMatrix* m, HalVec3* pos, f32* euler));

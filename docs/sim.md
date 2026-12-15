@@ -260,6 +260,58 @@ hooks the cable (`cablesLeft`, unlimited by default) and halves the speeds. The 
 message 9 kind 0xc (hooked), 0xd (released: second press, or the cable slips: CheckWrap fails or
 the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene).
 
+## Camera (src/main/camera.c)
+
+- Records: `g_Cameras[player][16]` at 0x705520 (stride 0xf8, 0xf80 per player), struct `Camera` in
+  `include/simulation/camera.h`. The viewport's active camera is `Viewport.camera` (0x705004 + vp * 0x12c).
+  `Camera_SetupForCraft` (0x46296c) fills the 16 slots from a per-craft table
+  (`0x5f7810[craftType]`, 0x3c bytes per entry: mode, type, flags, speed, offsets scaled by 3/64).
+  Entry 0 is the cockpit (type 1 attach), entries 1-3 are chase views (type 3) with
+  speed 8.0 / 4-8.5 / 3.5-8.0.
+- Frame order: `GameLoop_Run` dt = real frame time (1/30 if the timer gives <= 0, clamped to 0.1)
+  -> craft Control -> `Camera_UpdateCraft` (0x46127b: sets restDist from the craft's camDist,
+  maxSpeed = baseSpeed * zoom in mode 1, the look-back blend of `offset`) -> `Camera_Frame` ->
+  `Camera_UpdateAll` -> `Camera_UpdateChase` (0x45e03b, decompiled in src/main/camera.cpp) per camera.
+- Types (`Camera.type`): 0 position + Euler, 1 attach to the follow matrix, 2 Euler + offset,
+  3 chase, 4 blend between two cameras. After the type: mode 4 shakes; flag 8 keeps the camera
+  within 2.5 of the pivot point (and undoes the frame's move when the view faces against the
+  pivot); mode 0 snaps to the pivot at 8.75; then `Camera_ClipToWorld`.
+- Chase (type 3): target = follow matrix (player orient) * offset. The camera moves along
+  (target - pos) at `speed`; it snaps when within 0.01. The speed controller:
+  `desired = min(|dist - restDist|, 1) * maxSpeed`; `step = min(|desired - speed|, maxSpeed) * dt`;
+  a step below 0.01 is dropped; `speed` moves by `step` towards `desired` and is clamped to
+  `<= desired` (drops are immediate).
+
+### Why the chase camera falls behind the ship (original bug)
+
+`Camera.minDt` (+0xa4) is set to 1/30 by `Camera_ResetState` (0x46280f) and afterwards only goes
+down: every frame `Camera_UpdateChase` does
+
+    if (dt > minDt && minDt != 0) { pos += (dt - minDt) * speed * dir; dt = minDt; }
+    minDt = dt;
+
+so `minDt` becomes the shortest frame time seen since the last reset (mission start / respawn),
+and the speed controller and its 0.01 dead band run with `minDt` instead of the real dt. At the
+30 Hz the code was tuned for, `minDt == dt` and the controller is a 1 s first-order lag with a
+0.3 unit/s dead band. On a PC that runs faster than 30 Hz (any modern machine, Wine), one short
+frame (timer jitter, a frame right after a stall) lowers `minDt` for the rest of the mission:
+
+- the speed can only rise by `|desired - speed| * minDt` per frame, i.e. (dt / minDt) times slower;
+- the dead band grows to `0.01 / minDt` units/s (2 ms frame: 5 units/s, 1 ms: 10 units/s);
+- once `maxSpeed * minDt < 0.01` (maxSpeed 8: minDt < 1.25 ms) the speed cannot rise at all.
+
+Speed drops are immediate (`speed = desired` when the camera gets close), but the speed then
+cannot climb back to the craft speed (2-3.5 units/s cruise, more with boost; maxSpeed is 8 in the
+default mode 2). The gap to the target grows every second the craft flies faster than the frozen
+camera speed: the camera "gradually falls behind the ship", and gets worse as the mission goes on
+(each shorter frame lowers `minDt` further). No integer truncation or float precision issue is
+involved; it is pure frame-time dependence.
+
+Fix (src/main/camera.cpp, `Camera_ChaseStep`, marked `FIX (not original)`): `minDt = dt` every
+frame (no ratchet, no sub-step) and the dead band is a rate (`0.3 * dt`, = 0.01 at 30 Hz). At a
+steady 30 Hz the result is identical to the original. Build with `-DRE_ORIGINAL_CAMERA` for the
+original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
+
 ## AI (src/ai)
 
 - `AiRec` (`types/31_simulation_craft.h`):
