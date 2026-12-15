@@ -1,0 +1,847 @@
+// Player flight model (src/craft/cockpit.c, 0x0040e09d..0x00415750). Decompiled from
+// ROGUE SQUADRON.EXE v1.0 and checked instruction by instruction against the disassembly.
+// See docs/sim.md "Flight model" for the overview and the constants.
+//
+// Conventions of this code:
+//  - The world y axis points down: altitude = -pos.y.
+//  - Angles are degrees. CraftVars yaw/pitch/roll (+0xcc) and their rates (+0xd8) follow the
+//    Mtx_FromEuler order (heading, elevation, roll).
+//  - The orientation matrix is Player_Craft(cv->player)->orient (rows m[0..8]); its columns are
+//    right (m0,m3,m6), up (m1,m4,m7) and forward (m2,m5,m8).
+#include <math.h>
+#include "simulation/craft_fn.h"
+
+// Constant table at 0x5bf458 (float unless noted)
+static const f32 k_radToDeg = 57.29578f;      // 5bf48c
+static const f32 k_radToDeg2 = 57.295776f;    // 5bf4f4 (a second, slightly different literal)
+
+// ---------------------------------------------------------------------------------------------
+// 0x0040ebe8: shields recharge for the craft types 0, 1, 5 and 8, at maxHealth/180 per second,
+// unless the craft is destroyed, the difficulty is 3, or regeneration is off.
+void __cdecl Craft_RegenShields(CraftVars* cv, f32 dt)
+{
+    if (!(cv->health > 0.0f))
+        return;
+    if (g_Difficulty == 3)
+        return;
+    if (cv->health == cv->maxHealth)
+        return;
+    if (g_RegenEnabled == 0)
+        return;
+    switch (cv->craftType) {
+    case 0: case 1: case 5: case 8:
+        cv->health = (cv->maxHealth / 180.0f) * dt + cv->health;
+        if (cv->health > cv->maxHealth)
+            cv->health = cv->maxHealth;
+        break;
+    }
+}
+RE_HOOK(0x0040EBE8, Craft_RegenShields);
+
+// ---------------------------------------------------------------------------------------------
+// 0x00410f71: outside the level box the craft gets CRAFTST_OUT_OF_BOUNDS and turns back toward
+// the level centre (yaw rate = remaining angle per second), unless it is steeper than 10 degrees
+// or already within ~5 degrees of the centre heading.
+void __cdecl Craft_SteerInBounds(CraftVars* cv, f32 dt)
+{
+    HalVec3* pos = &cv->body.frame.pos;
+    f32 outside = 0.0f;
+    if (pos->x < g_LevelMinX)
+        outside = g_LevelMinX - pos->x;
+    if (pos->x > g_LevelMaxX)
+        outside = pos->x - g_LevelMaxX;
+    if (pos->z < g_LevelMinZ)
+        outside = g_LevelMinZ - pos->z;
+    if (pos->z > g_LevelMaxZ)
+        outside = pos->z - g_LevelMaxZ;
+
+    HalMatrix* m = &Player_Craft(cv->player)->orient;
+    HalVec3 a = { m->m[0], m->m[3], m->m[6] };   // right
+    HalVec3 b = { 0.0f, -1.0f, 0.0f };
+    f32 bank = (f32)fabs(Math_Asin(hal_VecDot(&a, &b)) * k_radToDeg);
+
+    if (outside > 0.0f) {
+        cv->statusFlags |= CRAFTST_OUT_OF_BOUNDS;
+        a.x = g_LevelCentre.x - pos->x;
+        a.y = g_LevelCentre.y - pos->y;
+        a.z = g_LevelCentre.z - pos->z;
+        a.y = 0.0f;
+        Vec_SafeNormalize(&a);                   // horizontal direction to the centre
+        b = cv->body.frame.fwd;
+        b.y = 0.0f;
+        Vec_SafeNormalize(&b);                   // horizontal heading
+        f32 cosToCentre = hal_VecDot(&b, &a);
+        f32 side = a.x * b.z - a.z * b.x;
+        if (cosToCentre < 0.9961946f && bank < 10.0f) {
+            f32 angle = 90.0f - Math_Asin(cosToCentre) * k_radToDeg;
+            if (side < 0.0f)
+                cv->yawRate = angle * dt;
+            else
+                cv->yawRate = -(angle * dt);
+        }
+    } else {
+        cv->statusFlags &= ~CRAFTST_OUT_OF_BOUNDS;
+    }
+}
+RE_HOOK(0x00410F71, Craft_SteerInBounds);
+
+// ---------------------------------------------------------------------------------------------
+// 0x004113b5: altitude limits and ground following. *pitch, *yaw and *roll are Craft_Fly's
+// copies of the angles from before this frame's rates were applied.
+//  - Scrape effects and sound when the ground is close below the craft.
+//  - Flying craft: a soft ceiling (g_CraftMinY) and floor (g_CraftMaxY), each 2.5 units deep,
+//    bend the forward vector toward level and scale the pitch.
+//  - Ground craft (types 3, 4): hover hoverHeight above the ground 10 frames ahead; the smoothed
+//    ground normals under the craft give the target pitch and roll.
+void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll,
+                                 u8* autoPitch, u8* autoLevel)
+{
+    HalVec3 zero = { 0.0f, 0.0f, 0.0f };
+    u8 ground[2][0x28];                          // World_GetHeightEx records, normal at +0xc
+
+    Craft_UpdateScrapeSound(cv);
+    f32 clearance = World_GetHeight(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache, 0)
+                    - cv->body.frame.pos.y;
+
+    // Surface impact effect parameters per craft type
+    f32 sfxSize = 0.4f;
+    f32 scrapeHeight = 0.2f;
+    f32 sfxScale = 0.7f;
+    switch (cv->craftType) {
+    case 0:
+    case 1:
+        break;
+    case 2:
+        sfxSize = 0.2f;
+        break;
+    case 3:
+        scrapeHeight = 0.3f;
+        break;
+    case 4:                                      // snowspeeder: its own effect, low to the ground
+        scrapeHeight = 0.25f;
+        sfxSize = -0.2f;
+        sfxScale = 0.2f;
+        if (clearance < scrapeHeight) {
+            if (Viewport_Camera(0)[2] != 3)
+                Sfx_SpawnSurfaceImpact(cv->objId, &cv->body.frame.pos, sfxSize, 4.0f, -85.0f,
+                                       0.05f, 0.2f, &zero, sfxScale);
+            Craft_PlayScrapeSound(cv);
+        } else {
+            Craft_StopEngineSound(cv);
+        }
+        scrapeHeight = -10.0f;                   // never true below
+        break;
+    case 5:
+        scrapeHeight = 0.4f;
+        sfxSize = 1.0f;
+        sfxScale = 1.8f;
+        break;
+    case 6:
+        sfxSize = 0.2f;
+        sfxScale = 0.5f;
+        break;
+    case 7:
+        sfxSize = 0.5f;
+        scrapeHeight = 0.4f;
+        sfxScale = 1.0f;
+        break;
+    case 8:
+        sfxSize = 0.2f;
+        sfxScale = 0.2f;
+        break;
+    }
+    if (clearance < scrapeHeight) {
+        if (Viewport_Camera(0)[2] != 3)
+            Sfx_SpawnSurfaceImpact(cv->objId, &cv->body.frame.pos, sfxSize, 10.0f, 60.0f, 0.2f,
+                                   0.5f, &zero, sfxScale);
+        Craft_PlayScrapeSound(cv);
+    } else {
+        Craft_StopEngineSound(cv);
+    }
+
+    f32 ceiling;                                 // highest allowed altitude
+    f32 floorAlt;                                // lowest allowed altitude (flying craft)
+    f32 groundAhead = 0.0f;                      // -height of the ground one frame ahead
+    if (cv->craftType < 3 || cv->craftType > 4) {
+        floorAlt = -g_CraftMaxY;
+        ceiling = -g_CraftMinY;
+        cv->altitude = -cv->body.frame.pos.y;
+    } else {
+        f32 step = cv->speed * dt;
+        f32 x = cv->body.frame.fwd.x * step + cv->body.frame.pos.x;
+        f32 z = cv->body.frame.fwd.z * step + cv->body.frame.pos.z;   // (y is computed and unused)
+        groundAhead = -World_GetHeightEx(x, z, g_HeightCache, ground[0]);
+        floorAlt = -g_CraftMaxY;
+        ceiling = cv->hoverHeight + groundAhead;
+        if (-g_CraftMinY < ceiling)
+            ceiling = -g_CraftMinY;
+        cv->altitude = -cv->body.frame.pos.y;
+        step = cv->speed * dt * 10.0f;
+        x = cv->body.frame.fwd.x * step + cv->body.frame.pos.x;
+        z = cv->body.frame.fwd.z * step + cv->body.frame.pos.z;
+        World_GetHeightEx(x, z, g_HeightCache, ground[1]);
+    }
+
+    f32 t;
+    HalVec3 oldFwd, axis;
+    HalQuat q;
+    if (!(ceiling - 2.5f > cv->altitude)) {
+        // Within 2.5 of the ceiling: t falls from 1 to 0 at the ceiling.
+        if (cv->altitude < ceiling)
+            t = 1.0f - (cv->altitude - (ceiling - 2.5f)) / 2.5f;
+        else
+            t = 0.0f;
+        if (cv->body.frame.fwd.y < 0.0f && cv->speed > 0.0f) {    // climbing
+            oldFwd = cv->body.frame.fwd;
+            cv->body.frame.fwd.y = cv->body.frame.fwd.y * t;
+            hal_VecNormalize(&cv->body.frame.fwd);
+            hal_VecCross(&axis, &oldFwd, &cv->body.frame.fwd);
+            f32 angle = Math_Acos(hal_VecDot(&oldFwd, &cv->body.frame.fwd)) * k_radToDeg2;
+            hal_QuatFromAxisAngle(&q, &axis, angle);
+            hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.fwd);
+            oldFwd = cv->body.frame.up;
+            hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.up);
+            *pitch = *pitch * t;
+            if (cv->pitchRate < 0.0f)
+                cv->pitchRate = cv->pitchRate * t;
+        }
+        if (t == 0.0f)
+            cv->body.frame.pos.y = (cv->altitude - ceiling) * 0.5f + cv->body.frame.pos.y;
+    } else if (cv->craftType == 4 || cv->craftType == 3) {
+        // Ground craft: follow the ground ahead.
+        f32 above = -groundAhead - cv->body.frame.pos.y;
+        f32 far, near;
+        if (cv->craftType == 4) {
+            far = 0.5f;
+            near = 0.25f;
+        } else {
+            far = 0.7f;
+            near = 0.35f;
+        }
+        if (!(above > far)) {
+            if (above > near)
+                t = (far - above) / (far - near);
+            else
+                t = 1.0f;
+
+            HalVec3* n0 = reinterpret_cast<HalVec3*>(ground[0] + 0xc);
+            if (cv->groundNormalValid == 0) {
+                cv->groundNormal[0] = n0[0];
+                cv->groundNormal[1] = *reinterpret_cast<HalVec3*>(ground[1] + 0xc);
+                cv->groundNormalValid = 1;
+            } else {
+                // Move each component toward the new sample by at most dt/2.
+                for (u32 i = 0; i < 2; i++) {
+                    f32* cur = &cv->groundNormal[i].x;
+                    f32* target = reinterpret_cast<f32*>(ground[i] + 0xc);
+                    for (int k = 0; k < 3; k++) {
+                        if (cur[k] < target[k]) {
+                            cur[k] = dt * 0.5f + cur[k];
+                            if (cur[k] > target[k])
+                                cur[k] = target[k];
+                        } else if (cur[k] > target[k]) {
+                            cur[k] = cur[k] - dt * 0.5f;
+                            if (cur[k] < target[k])
+                                cur[k] = target[k];
+                        }
+                    }
+                    hal_VecNormalize(&cv->groundNormal[i]);
+                }
+            }
+
+            // Slope along and across the heading, 60/40 from under the craft and ahead.
+            HalVec3 dir;
+            dir.x = (f32)crt_sin((double)(*yaw * -0.017453292f));
+            dir.y = 0.0f;
+            dir.z = (f32)crt_cos((double)(*yaw * -0.017453292f));
+            f32 pitchNear = -Math_Asin(hal_VecDot(&cv->groundNormal[0], &dir)) * k_radToDeg2;
+            f32 pitchFar = -Math_Asin(hal_VecDot(&cv->groundNormal[1], &dir)) * k_radToDeg2;
+            f32 tmp = dir.z;
+            dir.z = -dir.x;
+            dir.x = tmp;
+            f32 rollNear = -Math_Asin(hal_VecDot(&cv->groundNormal[0], &dir)) * k_radToDeg2;
+            f32 rollFar = -Math_Asin(hal_VecDot(&cv->groundNormal[1], &dir)) * k_radToDeg2;
+            f32 groundPitch = 0.6f * pitchNear + 0.4f * pitchFar;
+            f32 groundRoll = -(0.6f * rollNear + 0.4f * rollFar);
+
+            if (cv->pitchRate > 0.0f)
+                cv->pitchRate = 0.0f;
+
+            if (g_CtrlAxes[0][0] < -0.2f) {
+                g_GroundPitchBlend = 0.0f;       // stick pulled: the player pitches freely
+            } else {
+                if (g_GroundPitchBlend != t) {
+                    if (g_GroundPitchBlend < t) {
+                        g_GroundPitchBlend = 1.25f * dt + g_GroundPitchBlend;
+                        if (g_GroundPitchBlend > t)
+                            g_GroundPitchBlend = t;
+                    } else {
+                        g_GroundPitchBlend = g_GroundPitchBlend - 1.25f * dt;
+                        if (g_GroundPitchBlend < t)
+                            g_GroundPitchBlend = t;
+                    }
+                }
+                *autoPitch = 0;
+                *pitch = (1.0f - g_GroundPitchBlend) * *pitch + groundPitch * g_GroundPitchBlend;
+            }
+
+            if (fabs(g_CtrlAxes[0][1]) > 0.2f) {
+                g_GroundRollBlend = 0.0f;
+            } else {
+                if (g_GroundRollBlend != t) {
+                    if (g_GroundRollBlend < t) {
+                        g_GroundRollBlend = 1.0f * dt + g_GroundRollBlend;
+                        if (g_GroundRollBlend > t)
+                            g_GroundRollBlend = t;
+                    } else {
+                        g_GroundRollBlend = g_GroundRollBlend - 1.0f * dt;
+                        if (g_GroundRollBlend < t)
+                            g_GroundRollBlend = t;
+                    }
+                }
+                *autoLevel = 0;
+                *roll = (1.0f - g_GroundRollBlend) * *roll + groundRoll * g_GroundRollBlend;
+            }
+
+            if (t == 1.0f)
+                cv->body.frame.pos.y = cv->body.frame.pos.y - (near - above) * 0.5f;
+        }
+    } else if (floorAlt - 2.5f > cv->altitude) {
+        // Within 2.5 of the floor: same bend for a descending craft.
+        if (cv->altitude < floorAlt)
+            t = 1.0f - (floorAlt - cv->altitude) / 2.5f;
+        else
+            t = 0.0f;
+        if (cv->body.frame.fwd.y > 0.0f && cv->speed > 0.0f) {
+            oldFwd = cv->body.frame.fwd;
+            cv->body.frame.fwd.y = cv->body.frame.fwd.y * t;
+            hal_VecNormalize(&cv->body.frame.fwd);
+            hal_VecCross(&axis, &oldFwd, &cv->body.frame.fwd);
+            f32 angle = Math_Acos(hal_VecDot(&oldFwd, &cv->body.frame.fwd)) * k_radToDeg2;
+            hal_QuatFromAxisAngle(&q, &axis, angle);
+            hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.fwd);
+            oldFwd = cv->body.frame.up;
+            hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.up);
+            *pitch = *pitch * t;
+            if (cv->pitchRate > 0.0f)
+                cv->pitchRate = cv->pitchRate * t;
+        }
+        if (t == 0.0f)
+            cv->body.frame.pos.y = cv->body.frame.pos.y - (cv->altitude - floorAlt) * 0.5f;
+    }
+
+    Player_Craft(cv->player)->orient.t = cv->body.frame.pos;
+}
+RE_HOOK(0x004113B5, Craft_LimitAltitude);
+
+// ---------------------------------------------------------------------------------------------
+// 0x00412571: player matrix = orientation (with the position) times a uniform model scale,
+// written to the model instance; the angles are copied for other code.
+void __cdecl Craft_UpdateMatrix(CraftVars* cv)
+{
+    HalMatrix scale;
+    HalMatrix* m = &Player_Craft(cv->player)->orient;
+    m->t = cv->body.frame.pos;
+    if (cv->craftType == 5)
+        hal_MtxSetScale(&scale, 0.021875f, 0.021875f, 0.021875f);   // Falcon
+    else
+        hal_MtxSetScale(&scale, 0.0125f, 0.0125f, 0.0125f);
+    hal_MtxMul(m, &scale, reinterpret_cast<HalMatrix*>(reinterpret_cast<u8*>(cv->inst) + 0x28));
+    CraftVars* p = Player_Craft(cv->player);
+    p->eulerCopy[0] = cv->yaw;
+    p->eulerCopy[1] = cv->pitch;
+    p->eulerCopy[2] = cv->roll;
+}
+RE_HOOK(0x00412571, Craft_UpdateMatrix);
+
+// ---------------------------------------------------------------------------------------------
+// 0x0040ecce: one frame of player flight.
+//  1. Stick (with dead zones, squared response) gives yaw, pitch and roll rates; banking turns
+//     add a pitch pull ("bank pull") in the third-person views.
+//  2. Assists: auto pitch levelling, auto roll levelling, bank limit, pitch limit.
+//  3. Craft_SteerInBounds, Craft_LimitAltitude, Craft_Collide (damage, crash, death).
+//  4. The rates rotate the orientation matrix (about a horizontal bank axis, the craft's own
+//     axes, or plain Euler angles for craft types 3 and 4); the craft moves speed*dt along fwd.
+// Rates are degrees per second until step 1 ends, then degrees per frame.
+void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
+{
+    u8 autoLevel = 0;            // roll back to level this frame
+    u8 rightDown = 0;            // dot(right column, (0,-1,0)) > 0
+    ObjBody* body = &cv->body;
+    f32 bankPull = 0.0f;         // pitch rate taken off while banked (third-person turns)
+    f32 bankTarget = 0.0f;
+    f32 rollStep = 0.0f;
+
+    if (g_LoopMode == 7)
+        return;
+
+    if (cv->crashGrace > 0.0f && cv->crashGrace < 1.0f) {
+        cv->crashGrace = cv->crashGrace - dt;
+        if (cv->crashGrace < 0.0f)
+            cv->crashGrace = 0.0f;
+    }
+
+    const s32 p = cv->player;
+
+    // Dead zones. Quirk: the pitch axis subtracts deadzoneX on its positive side.
+    f32 turnIn, pitchIn;
+    if (cv->deadzoneX < fabs(g_CtrlAxes[p][1])) {
+        f32 dz = (g_CtrlAxes[p][1] > 0.0f) ? cv->deadzoneX : -cv->deadzoneX;
+        turnIn = g_CtrlAxes[p][1] - dz;
+    } else {
+        turnIn = 0.0f;
+    }
+    if (cv->deadzoneY < fabs(g_CtrlAxes[p][0])) {
+        f32 dz = (g_CtrlAxes[p][0] > 0.0f) ? cv->deadzoneX : -cv->deadzoneY;
+        pitchIn = g_CtrlAxes[p][0] - dz;
+    } else {
+        pitchIn = 0.0f;
+    }
+    if (Viewport_Camera(p)[2] == 3 || Viewport_Camera(p)[2] == 2) {   // cockpit views
+        turnIn = turnIn * 0.85f;
+        pitchIn = pitchIn * 0.85f;
+    }
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_LINEAR_STICK) && (cv->craftType < 3 || cv->craftType > 4)) {
+        turnIn = (f32)(fabs(turnIn) * (double)turnIn);
+        pitchIn = (f32)(fabs(pitchIn) * (double)pitchIn);
+    }
+
+    HalMatrix* m = &Player_Craft(p)->orient;
+    Craft_TickWarningTimer(cv, dt);
+
+    if (g_PlayerDying != 0 && (Viewport_Camera(p)[0] & 0x80))
+        return;
+    if (Player_Craft(p)->statusFlags & CRAFTST_DYING) {
+        Craft_UpdateDying(cv, dt);
+        return;
+    }
+    if (Player_Craft(p)->statusFlags & CRAFTST_CRASHED) {
+        Craft_UpdateCrashed(cv, dt);
+        return;
+    }
+    if (Player_Craft(p)->statusFlags & CRAFTST_EXPLODED) {
+        Craft_Nop(cv, dt);
+        return;
+    }
+    if (Player_Craft(p)->statusFlags & CRAFTST_INVULN)
+        Craft_UpdateInvulnerable(cv, dt);
+    Craft_RegenShields(cv, dt);
+
+    // Roll button (action 0x10) held in a mode where it rolls. Ctrl_IsActionDown is called
+    // again at every test, as in the original.
+    auto rollHeld = [&]() -> bool {
+        return Ctrl_IsActionDown(p, 0x10) != 0 &&
+               ((g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) || g_PlayerDying != 0);
+    };
+
+    f32 yaw0 = cv->yaw;
+    f32 pitch0 = cv->pitch;
+    f32 roll0 = cv->roll;
+    f32 yawRate = 0.0f;
+    f32 rollRate = 0.0f;
+    f32 pitchRate = 0.0f;
+    f32 scaledTurn = 0.0f;
+    f32 bank;
+    HalVec3 a, b, levelLeft, levelUp, fwd, right;
+
+    a.x = m->m[0]; a.y = m->m[3]; a.z = m->m[6];
+    b.x = 0.0f; b.y = -1.0f; b.z = 0.0f;
+    if (hal_VecDot(&a, &b) > 0.0f)
+        rightDown = 1;
+
+    // Roll from the turn axis (with the roll button: a plain roll, stronger on types 0 and 5)
+    scaledTurn = turnIn * cv->turnScale;
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) || !rollHeld()) {
+        rollRate = rollRate - (-scaledTurn * cv->rollGain * cv->bankTurnGain);
+    } else {
+        rollRate = scaledTurn * cv->rollGain * cv->bankTurnGain;
+        if (cv->craftType == 0 || cv->craftType == 5)
+            rollRate = rollRate * 1.2f;
+    }
+
+    // Yaw from the turn axis
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) || !rollHeld()) {
+        scaledTurn = turnIn * cv->turnScale;
+        yawRate = yawRate - scaledTurn * cv->yawGain * cv->turnScale;
+        switch (cv->craftType) {
+        case 0: case 1: case 2: case 5: case 6: case 7: case 8: {
+            // Bank angle: right column against the up of a level frame with the same heading
+            levelUp.x = 0.0f; levelUp.y = 1.0f; levelUp.z = 0.0f;
+            fwd.x = m->m[2]; fwd.y = m->m[5]; fwd.z = m->m[8];
+            hal_VecCross(&levelLeft, &levelUp, &fwd);
+            hal_VecNormalize(&levelLeft);
+            hal_VecCross(&levelUp, &fwd, &levelLeft);
+            hal_VecNormalize(&levelUp);
+            right.x = m->m[0]; right.y = m->m[3]; right.z = m->m[6];
+            bank = (-Math_Asin(hal_VecDot(&right, &levelUp)) * 180.0f) / 3.1415927f;
+            if ((g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && cv->bankLimit <= fabs(bank))
+                yawRate = yawRate * 0.5f;
+            double yawStep = fabs(yawRate) * (double)dt;
+            double turnPull = fabs(turnIn) * 2.5;
+            bankPull = (f32)((fabs(bank) / cv->bankLimit) * turnPull * yawStep);
+            break;
+        }
+        }
+        // Turning toward the low wing: half the yaw, 1.5x the roll
+        if (yawRate < 0.0f) {
+            if (rightDown) {
+                yawRate = yawRate * 0.5f;
+                rollRate = rollRate * 1.5f;
+            }
+        } else if (!rightDown) {
+            yawRate = yawRate * 0.5f;
+            rollRate = rollRate * 1.5f;
+        }
+    }
+
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)[2] != 3 &&
+        Viewport_Camera(p)[2] != 2)
+        bankPull = 0.0f;
+    if ((rightDown && turnIn > 0.0f) || (!rightDown && turnIn < 0.0f))
+        bankPull = 0.0f;
+    if (Ctrl_IsActionDown(p, 0x10) && !(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && cv->turnScale > 1.0f)
+        yawRate = yawRate * cv->turnScale;
+
+    f32 pitchDelta = -(pitchIn * cv->turnScale) * (cv->pitchGain * cv->turnScale);
+    if (g_PlayerCtrlFlags[p] & CTRLF_INVERT_PITCH)
+        pitchDelta = -pitchDelta;
+    pitchRate = pitchRate + pitchDelta;
+
+    // Impulses (hits): added to the angles, decaying toward zero
+    cv->roll = cv->roll + cv->rollImpulse;
+    if (cv->rollImpulse > 0.0f) {
+        cv->rollImpulse = cv->rollImpulse - cv->rollImpulseDecay;
+        if (cv->rollImpulse < 0.0f)
+            cv->rollImpulse = 0.0f;
+    } else {
+        cv->rollImpulse = cv->rollImpulse + cv->rollImpulseDecay;
+        if (cv->rollImpulse > 0.0f)
+            cv->rollImpulse = 0.0f;
+    }
+    cv->pitch = cv->pitch + cv->pitchImpulse;
+    if (cv->pitchImpulse > 0.0f) {
+        cv->pitchImpulse = cv->pitchImpulse - cv->pitchImpulseDecay;
+        if (cv->pitchImpulse < 0.0f)
+            cv->pitchImpulse = 0.0f;
+    } else {
+        cv->pitchImpulse = cv->pitchImpulse + cv->pitchImpulseDecay;
+        if (cv->pitchImpulse > 0.0f)
+            cv->pitchImpulse = 0.0f;
+    }
+
+    if (!(Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS)) {
+        cv->yawRate = yawRate;
+        cv->pitchRate = pitchRate;
+        cv->rollRate = rollRate;
+    }
+    cv->yawRate = cv->yawRate * dt;
+    cv->pitchRate = cv->pitchRate * dt;
+    cv->rollRate = cv->rollRate * dt;
+
+    // |pitch| in degrees from the horizontal
+    a.x = m->m[2]; a.y = m->m[5]; a.z = m->m[8];
+    a.y = 0.0f;
+    Vec_SafeNormalize(&a);
+    b.x = m->m[2]; b.y = m->m[5]; b.z = m->m[8];
+    f32 pitchDeg = 90.0f - Math_Asin(hal_VecDot(&a, &b)) * k_radToDeg;
+
+    // Auto pitch levelling: stick centred and steeper than 60 degrees (nose down, or level 10)
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_AUTO_PITCH)) {
+        g_AutoPitchActive = 0;
+    } else if (pitchIn == 0.0f && turnIn == 0.0f && !rollHeld()) {
+        if (fabs(pitchDeg) > 60.0) {
+            if (m->m[5] < 0.0f)
+                g_AutoPitchActive = 1;
+            else if (g_GameLevel == 10)
+                g_AutoPitchActive = 1;
+        }
+        if (fabs(pitchDeg) < 0.5)
+            g_AutoPitchActive = 0;
+    } else {
+        g_AutoPitchActive = 0;
+    }
+
+    // Auto roll levelling
+    if ((g_PlayerCtrlFlags[p] & CTRLF_AUTO_LEVEL) && pitchIn == 0.0f && turnIn == 0.0f) {
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) || !rollHeld())
+            autoLevel = 1;
+        else
+            autoLevel = 0;
+    }
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON)) {
+        if (pitchIn == 0.0f && turnIn == 0.0f)
+            autoLevel = 1;
+        else
+            autoLevel = 0;
+    }
+    if (fabs(pitchDeg) >= 75.0)
+        autoLevel = 0;
+    if (fabs(pitchDeg) >= 60.0)
+        cv->yawRate = 0.0f;
+    if (fabs(pitchDeg) >= 45.0)
+        bankPull = (f32)((1.0 - (fabs(pitchDeg) - 45.0) / 45.0) * (double)bankPull);
+    cv->pitchRate = cv->pitchRate - bankPull;
+
+    Craft_SteerInBounds(cv, dt);
+    Craft_LimitAltitude(cv, dt, &pitch0, &yaw0, &roll0, &g_AutoPitchActive, &autoLevel);
+
+    if (Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS) {
+        g_AutoPitchActive = 1;
+        autoLevel = 1;
+    } else if (Ctrl_IsActionDown(p, 3)) {                    // action 3 freezes the rates
+        cv->yawRate = 0.0f;
+        cv->pitchRate = 0.0f;
+        cv->rollRate = 0.0f;
+    }
+    cv->pitchRate = cv->pitchRate + cv->pitchImpulse;
+    cv->rollRate = cv->rollRate + cv->rollImpulse;
+
+    levelUp.x = 0.0f; levelUp.y = 1.0f; levelUp.z = 0.0f;
+    fwd.x = m->m[2]; fwd.y = m->m[5]; fwd.z = m->m[8];
+    hal_VecCross(&levelLeft, &levelUp, &fwd);
+    hal_VecNormalize(&levelLeft);
+    hal_VecCross(&levelUp, &fwd, &levelLeft);
+    hal_VecNormalize(&levelUp);
+    right.x = m->m[0]; right.y = m->m[3]; right.z = m->m[6];
+    bank = (-Math_Asin(hal_VecDot(&right, &levelUp)) * 180.0f) / 3.1415927f;
+
+    Craft_UpdateRumble(cv, dt);
+
+    // Collision
+    HalVec3 oldFwd = body->frame.fwd;
+    u8 groundHit;                // [I] set by Craft_Collide (solid ground rather than water/object)
+    u8 hit = Craft_Collide(cv, dt, &pitch0, &yaw0, &roll0, &groundHit);
+    if (hit == 1) {
+        g_AutoPitchActive = 0;
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & 0x78)) {
+            f32 damage = Craft_InCrashGrace(cv) ? 0.0f : 20.0f;
+            cv->health = cv->health - damage;
+            if (cv->health > 0.0f) {
+                if (!groundHit) {
+                    Craft_PlayCrashSound(cv, 1);
+                    FF_PlayEffect(0xe, -1, -1, -1, 0);
+                } else {
+                    // rumble strength from how much the heading changed
+                    f32 d = hal_VecDot(&oldFwd, &body->frame.fwd);
+                    FF_PlayEffect(0xd, (s32)(100.0f - 15.0f * d), -1, -1, 0);
+                    Craft_PlayCrashSound(cv, 0);
+                }
+            } else {
+                if (!groundHit) {
+                    Craft_Explode(cv, (s8)groundHit);
+                    Craft_SayHitComment(cv);
+                } else {
+                    Craft_Die(cv);
+                }
+                Trails_KillPlayer(0);
+            }
+        }
+    } else if (hit == 2) {
+        g_AutoPitchActive = 0;
+        Craft_PlayWindSound(cv);
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & 0x78)) {
+            if (!groundHit) {
+                Craft_PlayCrashSound(cv, 1);
+            } else {
+                Craft_PlayCrashSound(cv, 0);
+                Craft_CreateCrashShadow(cv);
+            }
+            Craft_Explode(cv, (s8)groundHit);
+            Craft_SayHitComment(cv);
+            Trails_KillPlayer(0);
+            Frame_Orthonormalize(&body->frame);
+        }
+    }
+
+    // Upside down: measure the bank from the other side
+    if (body->frame.up.y < 0.0f)
+        bank = (rightDown ? 180.0f : -180.0f) - bank;
+    f32 levelRoll = -bank * cv->levelRate * dt;
+    if (autoLevel && fabs(bank) > 0.1f)
+        cv->rollRate = levelRoll;
+    if (Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS)
+        cv->rollRate = levelRoll;
+
+    if (g_AutoPitchActive) {
+        a.x = m->m[2]; a.y = m->m[5]; a.z = m->m[8];
+        a.y = 0.0f;
+        Vec_SafeNormalize(&a);
+        b.x = m->m[2]; b.y = m->m[5]; b.z = m->m[8];
+        pitchDeg = 90.0f - Math_Asin(hal_VecDot(&a, &b)) * k_radToDeg;
+        if (body->frame.fwd.y < 0.0f)
+            cv->pitchRate = pitchDeg * cv->pitchRecoverRate * dt;
+        else
+            cv->pitchRate = -pitchDeg * cv->pitchRecoverRate * dt;
+    }
+
+    // Roll-button mode: bank toward a target proportional to the turn input
+    bankTarget = bank + cv->rollRate;
+    if (!rollHeld() && (g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) &&
+        !(Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS) && !Ctrl_IsActionDown(p, 3) &&
+        fabs(m->m[5]) < 0.4f) {
+        // Quirk: the comparison sits inside fabs, so this only tests g_CtrlAxes[p][0] < 0.5.
+        if (fabs((double)(g_CtrlAxes[p][0] < 0.5f)) != 0.0) {
+            bankTarget = -turnIn * cv->bankLimit * cv->bankTurnGain;
+            if (turnIn != 0.0f) {
+                rollStep = (f32)(fabs(bankTarget - bank) * (double)dt);
+                if (rollStep < fabs(cv->rollRate))
+                    cv->rollRate = rollStep;
+                cv->rollRate = (f32)fabs(cv->rollRate);
+                // (both branches of the original test the same thing)
+                if (bankTarget > 0.0f) {
+                    if (bank > bankTarget)
+                        cv->rollRate = -cv->rollRate;
+                } else if (bank > bankTarget) {
+                    cv->rollRate = -cv->rollRate;
+                }
+            }
+        }
+    }
+
+    // Bank limit
+    if ((!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) ||
+         (!(Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS) && !rollHeld() && !autoLevel)) &&
+        cv->bankLimit <= fabs(bankTarget) &&
+        ((rightDown && turnIn < 0.0f) || (!rightDown && turnIn > 0.0f)) &&
+        (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) || fabs(m->m[5]) < 0.3f)) {
+        if (rightDown)
+            cv->rollRate = (f32)(((double)cv->bankLimit - fabs(bank)) * (double)dt);
+        else
+            cv->rollRate = (f32)(-((double)cv->bankLimit - fabs(bank)) * (double)dt);
+    }
+
+    if (fabs(cv->yawRate) < 0.1f)
+        cv->yawRate = 0.0f;
+    if (fabs(cv->pitchRate) < 0.1f)
+        cv->pitchRate = 0.0f;
+    if (fabs(cv->rollRate) < 0.1f)
+        cv->rollRate = 0.0f;
+
+    // The original calls fmod(angle, 180.0) after each sum and discards the result.
+    cv->yaw = yaw0 + cv->yawRate;
+    cv->pitch = pitch0 + cv->pitchRate;
+    cv->roll = roll0 + cv->rollRate;
+
+    // Pitch limit
+    a.x = m->m[2]; a.y = m->m[5]; a.z = m->m[8];
+    b.x = 0.0f; b.y = -1.0f; b.z = 0.0f;
+    f32 climb = Math_Asin(hal_VecDot(&a, &b)) * k_radToDeg;
+    if (climb > cv->pitchLimit && cv->pitchRate < 0.0f) {
+        cv->pitchRate = 0.0f;
+        cv->pitch = pitch0;
+    }
+    if (-cv->pitchLimit > climb && cv->pitchRate > 0.0f) {
+        cv->pitchRate = 0.0f;
+        cv->pitch = pitch0;
+    }
+
+    // Apply the rates to the orientation matrix
+    HalMatrix rot, copy;
+    HalQuat q;
+    switch (cv->craftType) {
+    case 0: case 1: case 2: case 5: case 6: case 7: case 8:
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)[2] != 3 &&
+            Viewport_Camera(p)[2] != 2) {
+            // Pitch about a horizontal axis (perpendicular to the heading); near vertical
+            // flight it blends into the craft's right axis.
+            HalVec3 axis;
+            axis.x = m->m[8];
+            axis.y = 0.0f;
+            axis.z = -m->m[2];
+            f32 horiz = axis.x * axis.x + axis.z * axis.z;
+            if (horiz >= 0.25f) {
+                if (m->m[4] < 0.0f) {                 // upside down: start the flip
+                    axis.x = -axis.x;
+                    axis.y = -axis.y;
+                    axis.z = -axis.z;
+                    if (!(Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS) &&
+                        !(Player_Craft(p)->statusFlags & CRAFTST_FLIPPING)) {
+                        cv->statusFlags |= CRAFTST_FLIPPING;
+                        cv->flipPitchRate = (body->frame.fwd.y < 0.0f) ? -6.0f : 6.0f;
+                    }
+                }
+            } else if (horiz > 0.15f) {
+                f32 t = (horiz - 0.15f) / 0.1f;
+                if (m->m[4] < 0.0f) {
+                    axis.x = -axis.x;
+                    axis.y = -axis.y;
+                    axis.z = -axis.z;
+                }
+                axis.x = t * axis.x + (1.0f - t) * m->m[0];
+                axis.y = t * axis.y + (1.0f - t) * m->m[3];
+                axis.z = t * axis.z + (1.0f - t) * m->m[6];
+            } else {
+                axis.x = m->m[0];
+                axis.y = m->m[3];
+                axis.z = m->m[6];
+            }
+
+            if (Player_Craft(p)->statusFlags & CRAFTST_FLIPPING) {
+                if (!autoLevel) {
+                    // Roll the frame upright by at most 180 degrees per second
+                    HalVec3 side, flatSide, rollAxis, v;
+                    HalQuat fq;
+                    hal_VecCross(&side, &body->frame.up, &body->frame.fwd);
+                    flatSide.x = side.x;
+                    flatSide.y = 0.0f;
+                    flatSide.z = side.z;
+                    hal_VecNormalize(&flatSide);
+                    f32 angle = Math_Acos(hal_VecDot(&side, &flatSide)) * k_radToDeg2;
+                    hal_VecCross(&rollAxis, &side, &flatSide);
+                    f32 maxStep = 180.0f * dt;
+                    hal_QuatFromAxisAngle(&fq, &rollAxis, (maxStep <= angle) ? maxStep : angle);
+                    v = body->frame.fwd;
+                    hal_QuatRotateVector(&fq, &v, &body->frame.fwd);
+                    v = body->frame.up;
+                    hal_QuatRotateVector(&fq, &v, &body->frame.up);
+                    v = body->vel;
+                    hal_QuatRotateVector(&fq, &v, &body->vel);
+                    Frame_ToMatrix(m, &body->frame, 1.0f);
+                    cv->rollRate = 0.0f;
+                }
+                cv->yawRate = 0.0f;
+                cv->pitchRate = cv->flipPitchRate;
+                if (body->frame.up.y > 0.0f)
+                    cv->statusFlags &= ~CRAFTST_FLIPPING;
+            }
+
+            hal_MtxSetRotZ(&rot, -cv->rollRate);
+            copy = *m;
+            hal_MtxMul(&copy, &rot, m);
+            hal_QuatFromAxisAngle(&q, &axis, -cv->pitchRate);
+            hal_MtxMulQuat(m, &q);
+            hal_QuatFromAxisIndex(&q, 1, -cv->yawRate);
+            hal_MtxMulQuat(m, &q);
+        } else {
+            Mtx_FromEuler(&rot, cv->yawRate, cv->pitchRate, cv->rollRate);
+            hal_MtxMul(m, &rot, m);
+        }
+        break;
+    case 3: case 4:
+        Mtx_FromEuler(m, cv->yaw, cv->pitch, 0.0f);
+        break;
+    default:
+        Mtx_FromEuler(&rot, cv->yawRate, cv->pitchRate, cv->rollRate);
+        hal_MtxMul(m, &rot, m);
+        break;
+    }
+    if (cv->craftType > 2 && cv->craftType < 5) {             // ground craft: roll on top
+        Mtx_FromEuler(&rot, 0.0f, 0.0f, cv->roll);
+        hal_MtxMul(m, &rot, m);
+    }
+
+    // Move
+    fwd.x = m->m[2]; fwd.y = m->m[5]; fwd.z = m->m[8];
+    Vec_SafeNormalize(&fwd);
+    body->vel.x = cv->speed * fwd.x;
+    body->vel.y = cv->speed * fwd.y;
+    body->vel.z = cv->speed * fwd.z;
+    body->frame.fwd = fwd;
+    L3d_CheckZone(body, dt, cv->zones);
+    Vec_AddScaled(&body->frame.pos, &body->frame.pos, dt, &body->vel);
+    body->frame.up.x = m->m[1];
+    body->frame.up.y = m->m[4];
+    body->frame.up.z = m->m[7];
+    Craft_UpdateMatrix(cv);
+}
+RE_HOOK(0x0040ECCE, Craft_Fly);

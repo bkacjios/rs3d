@@ -51,31 +51,33 @@ void __cdecl Math_SinCosDeg(f32 deg, f32* s, f32* c)
 }
 RE_HOOK(0x00477E5A, Math_SinCosDeg);
 
-// Sets the 3x3 part of m from (pitch, yaw, roll) in degrees; the translation is not touched.
-void __cdecl Mtx_SetEulerRot(HalMatrix* m, f32 pitch, f32 yaw, f32 roll)
+// Sets the 3x3 part of m from (yaw, pitch, roll) in degrees; the translation is not touched.
+// The forward column becomes (-sin yaw cos pitch, sin pitch, cos yaw cos pitch): the first angle
+// is the heading about the vertical axis, the second the elevation (CraftVars yaw/pitch/roll order).
+void __cdecl Mtx_SetEulerRot(HalMatrix* m, f32 yaw, f32 pitch, f32 roll)
 {
-    f32 sp, cp, sy, cy, sr, cr;
-    Math_SinCosDeg(pitch, &sp, &cp);
-    Math_SinCosDeg(yaw, &sy, &cy);
+    f32 sh, ch, se, ce, sr, cr;
+    Math_SinCosDeg(yaw, &sh, &ch);
+    Math_SinCosDeg(pitch, &se, &ce);
     Math_SinCosDeg(roll, &sr, &cr);
-    m->m[0] = cp * cr - sp * sr * sy;
-    m->m[3] = -sr * cy;
-    m->m[6] = cp * sr * sy + sp * cr;
-    m->m[2] = -sp * cy;
-    m->m[5] = sy;
-    m->m[8] = cp * cy;
-    m->m[1] = sp * cr * sy + cp * sr;
-    m->m[4] = cr * cy;
-    m->m[7] = sp * sr - cp * cr * sy;
+    m->m[0] = ch * cr - sh * sr * se;
+    m->m[3] = -sr * ce;
+    m->m[6] = ch * sr * se + sh * cr;
+    m->m[2] = -sh * ce;
+    m->m[5] = se;
+    m->m[8] = ch * ce;
+    m->m[1] = sh * cr * se + ch * sr;
+    m->m[4] = cr * ce;
+    m->m[7] = sh * sr - ch * cr * se;
 }
 RE_HOOK(0x00477D7B, Mtx_SetEulerRot);
 
-void __cdecl Mtx_FromEuler(HalMatrix* m, f32 pitch, f32 yaw, f32 roll)
+void __cdecl Mtx_FromEuler(HalMatrix* m, f32 yaw, f32 pitch, f32 roll)
 {
     m->t.x = 0.0f;
     m->t.y = 0.0f;
     m->t.z = 0.0f;
-    Mtx_SetEulerRot(m, pitch, yaw, roll);
+    Mtx_SetEulerRot(m, yaw, pitch, roll);
 }
 RE_HOOK(0x00477E97, Mtx_FromEuler);
 

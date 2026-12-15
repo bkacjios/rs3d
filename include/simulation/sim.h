@@ -46,3 +46,12 @@ s32 __cdecl Box_ContainsPoint(HalVec3* p, void* box, s32 ignoreY);
 void __cdecl Model_UncacheDef(ModelDef* def);
 s32 __cdecl Model_GetLocatorEx(ModelInst* inst, char* name, s32 sub, s32* index, ObjFrame* out,
                                HalMatrix* mtx, s32 useMtx);
+
+// rsmath.cpp. Euler angles are (yaw, pitch, roll) in degrees, see Mtx_SetEulerRot.
+void __cdecl Vec_SafeNormalize(HalVec3* v);
+void __cdecl Vec_Scale(HalVec3* out, f32 s, HalVec3* v);
+void __cdecl Vec_AddScaled(HalVec3* out, HalVec3* a, f32 s, HalVec3* b);
+void __cdecl Math_SinCosDeg(f32 deg, f32* s, f32* c);
+void __cdecl Mtx_SetEulerRot(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
+void __cdecl Mtx_FromEuler(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
+void __cdecl Mtx_FromPosEuler(HalMatrix* m, HalVec3* pos, f32* euler);

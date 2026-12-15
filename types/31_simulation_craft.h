@@ -5,60 +5,77 @@
  * so CraftVars of player 0 starts at 0x704d44. Every craft Control/Update gets a pointer to it. */
 typedef struct CraftVars {
     ModelInst *inst;        /* +0x000 craft model instance */
-    ObjBody    body;        /* +0x004 frame + velocity (Player_GetFrame returns &body.frame) */
-    u8   unk_034[0x80];
-    u16  craftType;         /* +0x0b4 0 xwing .. (see docs/sim.md) */
+    ObjBody    body;        /* +0x004 pos, fwd, up, vel (Player_GetFrame returns &body.frame) */
+    u16  zones[0x40];       /* +0x034 trigger-zone actor ids, 0xffff-terminated (L3d_CheckZone;
+                               Player_GetZoneList). Length [I]: the room up to +0xb4 */
+    u16  craftType;         /* +0x0b4 CRAFT_* (types 3/4 fly with plain Euler angles near the ground) */
     u16  objId;             /* +0x0b6 craft GameObj id */
     s32  player;            /* +0x0b8 player / viewport index */
     void *shadow;           /* +0x0bc Shadow* */
-    u8   unk_0c0[0xc];
-    f32  euler[3];          /* +0x0cc pitch, yaw, roll in degrees */
-    f32  pitchRate;         /* +0x0d8 */
-    f32  yawRate;           /* +0x0dc */
+    f32  health;            /* +0x0c0 shields; a crash takes 20 (Craft_Fly) */
+    f32  maxHealth;         /* +0x0c4 Craft_RegenShields refills health toward this */
+    f32  crashGrace;        /* +0x0c8 while > 0 a crash costs no shields; counts down once below 1 */
+    f32  yaw;               /* +0x0cc heading, degrees. yaw/pitch/roll are kept but not wrapped */
+    f32  pitch;             /* +0x0d0 elevation, degrees */
+    f32  roll;              /* +0x0d4 degrees */
+    f32  yawRate;           /* +0x0d8 per frame (degrees per second until Craft_Fly multiplies by dt) */
+    f32  pitchRate;         /* +0x0dc */
     f32  rollRate;          /* +0x0e0 */
-    u8   unk_0e4[4];
+    f32  flipPitchRate;     /* +0x0e4 +-6: pitch rate while CRAFTST_FLIPPING */
     f32  speed;             /* +0x0e8 current speed */
     f32  targetSpeed;       /* +0x0ec throttle target */
     f32  accelStep;         /* +0x0f0 speed change per second when accelerating */
     f32  decelStep;         /* +0x0f4 speed change per second when braking */
-    f32  turnPitch;         /* +0x0f8 [I] */
-    f32  turnYaw;           /* +0x0fc [I] */
-    u8   unk_100[0x10];
-    f32  turnFactor110;     /* +0x110 [I] */
-    f32  turnFactor114;     /* +0x114 [I] */
-    f32  turnFactor118;     /* +0x118 [I] */
+    f32  turnScale;         /* +0x0f8 stick multiplier; > 1 boosts the yaw rate with action 0x10 */
+    f32  bankTurnGain;      /* +0x0fc roll from the turn input, and the bank target */
+    f32  altitude;          /* +0x100 -pos.y (the world y axis points down) */
+    u8   unk_104[4];
+    f32  hoverHeight;       /* +0x108 ground craft: altitude kept above the ground ahead */
+    u8   unk_10c[4];
+    f32  rollGain;          /* +0x110 */
+    f32  pitchGain;         /* +0x114 */
+    f32  yawGain;           /* +0x118 */
     u8   unk_11c[4];
     f32  bankLimit;         /* +0x120 max bank angle, degrees */
-    u8   unk_124[4];
-    f32  deadzoneX;         /* +0x128 stick dead zone */
-    f32  deadzoneY;         /* +0x12c */
-    u8   unk_130[0xc];
-    f32  rollImpulse;       /* +0x13c */
-    f32  rollImpulse2;      /* +0x140 */
+    f32  pitchLimit;        /* +0x124 max pitch angle, degrees */
+    f32  deadzoneX;         /* +0x128 dead zone of the turn axis (also used for +y of the pitch axis) */
+    f32  deadzoneY;         /* +0x12c dead zone of the pitch axis (-y side) */
+    f32  pitchRecoverRate;  /* +0x130 auto pitch recovery gain */
+    f32  levelRate;         /* +0x134 auto-level gain */
+    u8   unk_138[4];
+    f32  rollImpulse;       /* +0x13c added to roll each frame, decays by rollImpulseDecay */
+    f32  rollImpulseDecay;  /* +0x140 */
     u8   unk_144[8];
-    f32  rollDecay;         /* +0x14c */
-    u8   unk_150[0x28];
+    f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
+    f32  pitchImpulseDecay; /* +0x150 */
+    u8   unk_154[0x24];
     void *weapon;           /* +0x178 [I] */
     u8   unk_17c[4];
     u16  statusFlags;       /* +0x180 CraftStatus bits */
-    u8   unk_182[0x4a];
+    u8   unk_182[0x22];
+    HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
+    u8   groundNormalValid; /* +0x1bc */
+    u8   unk_1bd[0xf];
     u16  attachedList;      /* +0x1cc object list of attached objects (Craft_FreeAttached) */
     u8   unk_1ce[0x3a];
     u8   engineEmitter[0x44]; /* +0x208 SND_EMITTER */
     u8   engineEmitterActive; /* +0x24c */
     u8   unk_24d[3];
     HalMatrix orient;       /* +0x250 world matrix; orient.t (+0x274) is the position */
-    u8   unk_280[0x1c];
+    f32  eulerCopy[3];      /* +0x280 yaw/pitch/roll copied by Craft_UpdateMatrix */
+    u8   unk_28c[0x10];
 } CraftVars;
 
 typedef enum CraftStatus {
     CRAFTST_PLAYER      = 0x001,  /* player controlled */
+    CRAFTST_OUT_OF_BOUNDS = 0x002, /* outside the level box: Craft_SteerInBounds turns back, input ignored */
     CRAFTST_DYING       = 0x008,  /* [I] states 8/0x10/0x20/0x40 = destroyed variants */
     CRAFTST_CRASHED     = 0x010,
     CRAFTST_EXPLODED    = 0x020,
     CRAFTST_INVULN      = 0x040,
     CRAFTST_NO_SHADOW   = 0x080,
-    CRAFTST_HIDDEN      = 0x100
+    CRAFTST_HIDDEN      = 0x100,
+    CRAFTST_FLIPPING    = 0x200   /* rolling back upright after flying upside down */
 } CraftStatus;
 
 /* Secondary weapon slot, 2 x 0x278 bytes at 0x707ae0. */

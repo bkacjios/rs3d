@@ -123,50 +123,50 @@
 0040e371	Cockpit_GetParams	void __cdecl Cockpit_GetParams(u32 *a, u32 *b)	
 0040e38b	Craft_LocalToWorld	void __cdecl Craft_LocalToWorld(HalVec3 *pos, HalVec3 *local, ObjFrame *frame)	pos += right*local.x + up*local.y + fwd*local.z (frame at +0x10 fwd, +0x1c up)
 0040e438	Craft_GetHeightLimit	f32 __cdecl Craft_GetHeightLimit(void)	returns 00645a40
-0040e450	Craft_FreeAttached	void __cdecl Craft_FreeAttached(void *cv)	deletes every object in cv->attached (+0x1cc) and stops the engine emitter
-0040e4ce	Craft_StopEngineSound	void __cdecl Craft_StopEngineSound(void *cv)	
+0040e450	Craft_FreeAttached	void __cdecl Craft_FreeAttached(CraftVars *cv)	deletes every object in cv->attached (+0x1cc) and stops the engine emitter
+0040e4ce	Craft_StopEngineSound	void __cdecl Craft_StopEngineSound(CraftVars *cv)	
 0040e4fc	Craft_PlayForceEffect	void __cdecl Craft_PlayForceEffect(s32 effect, s32 play)	
 0040e5a6	Craft_StopForceEffects	void __cdecl Craft_StopForceEffects(void)	
 0040e5b0	Craft_SayWarning	void __cdecl Craft_SayWarning(s32 line, u16 prio)	speech with 5 s cooldown, not repeating the last line
 0040e5f2	Craft_SayOnce	s32 __cdecl Craft_SayOnce(s32 line, u16 prio)	speech table 00645e80 (14 lines) [I]
 0040e6b7	Craft_ResetSayOnce	void __cdecl Craft_ResetSayOnce(s32 line)	
-0040e706	Craft_TickWarningTimer	void __cdecl Craft_TickWarningTimer(void *cv, f32 dt)	
+0040e706	Craft_TickWarningTimer	void __cdecl Craft_TickWarningTimer(CraftVars *cv, f32 dt)	
 0040e72d	Craft_SetVec1a0	void __cdecl Craft_SetVec1a0(u32 player, f32 *v)	g_Players[p] +0x19c..
 0040e75a	Craft_GetMinHeight	f32 __cdecl Craft_GetMinHeight(void)	returns 00645e7c
-0040e765	Craft_PlaceAtStart	void __cdecl Craft_PlaceAtStart(void *cv, f32 *respawnPos)	start position from actor player_StartPosition (or the map centre / nearest checkpoint), sets the world bounds 00645a4c..00645e7c
+0040e765	Craft_PlaceAtStart	void __cdecl Craft_PlaceAtStart(CraftVars *cv, f32 *respawnPos)	start position from actor player_StartPosition (or the map centre / nearest checkpoint), sets the world bounds 00645a4c..00645e7c
 0040eaea	Craft_FindCheckpoint	s32 __cdecl Craft_FindCheckpoint(f32 *pos)	nearest active type-2 actor (respawn point) [I]
-0040ebe8	Craft_UpdateInputScale	void __cdecl Craft_UpdateInputScale(void *cv, f32 dt)	[I]
-0040ecce	Craft_Fly	void __cdecl Craft_Fly(void *cv, f32 dt)	player flight model: stick to pitch/yaw/roll rates, banking, auto-level, speed, collision (Craft_Move), death/respawn states
-00410ee7	Craft_PlayEngineSound	void __cdecl Craft_PlayEngineSound(void *cv, s8 type)	
-00410f46	Craft_PlayWindSound	void __cdecl Craft_PlayWindSound(void *cv)	[I]
-00410f71	Craft_AutoLevel	void __cdecl Craft_AutoLevel(void *cv, f32 dt)	[I]
-004111d3	Craft_SayHitComment	void __cdecl Craft_SayHitComment(void)	random speech line
-00411244	Craft_UpdateRumble	void __cdecl Craft_UpdateRumble(void *cv, f32 dt)	force feedback by speed/impacts [I]
-004113b5	Craft_Move	void __cdecl Craft_Move(void *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *levelFlag)	integrates position, terrain/water/object collision, bounce
-00412441	Craft_PlayScrapeSound	void __cdecl Craft_PlayScrapeSound(void *cv)	
-00412514	Craft_UpdateScrapeSound	void __cdecl Craft_UpdateScrapeSound(void *cv)	
-00412571	Craft_UpdateMatrix	void __cdecl Craft_UpdateMatrix(void *cv)	player matrix from frame, scaled
-0041263f	Craft_Explode	void __cdecl Craft_Explode(void *cv, s8 inWater)	death explosion, debris, splash
-00412b23	Craft_ClampToGround	void __cdecl Craft_ClampToGround(void *cv)	[I]
-00412b6d	Craft_Die	void __cdecl Craft_Die(void *cv)	sets death state, stops effects, speech, notifies mission
-00412d2d	Craft_CreateCrashShadow	void __cdecl Craft_CreateCrashShadow(void *cv)	
-00412de0	Craft_UpdateDying	void __cdecl Craft_UpdateDying(void *cv, f32 dt)	spiral down after being destroyed
-004131b8	Craft_UpdateCrashed	void __cdecl Craft_UpdateCrashed(void *cv, f32 dt)	[I]
-004134bc	Craft_SettleOnGround	void __cdecl Craft_SettleOnGround(void *cv)	[I]
-0041356e	Craft_Nop	void __cdecl Craft_Nop(void)	
-00413576	Craft_GetDamageLevel	u16 __cdecl Craft_GetDamageLevel(void *cv)	[I]
-004135c5	Craft_UpdateInvulnerable	void __cdecl Craft_UpdateInvulnerable(void *cv, f32 dt)	[I] status bit 0x40
-00413601	Craft_Reset	void __cdecl Craft_Reset(void *cv)	common player-craft state reset (health, effects, attached list)
+0040ebe8	Craft_RegenShields	void __cdecl Craft_RegenShields(CraftVars *cv, f32 dt)	shields recharge at maxHealth/180 per s (types 0,1,5,8; not on difficulty 3)
+0040ecce	Craft_Fly	void __cdecl Craft_Fly(CraftVars *cv, f32 dt)	player flight model, decompiled in src/craft/cockpit.cpp
+00410ee7	Craft_PlayCrashSound	void __cdecl Craft_PlayCrashSound(CraftVars *cv, s8 heavy)	emitter at the craft: heavy 1 -> sound 0x3e, 0 -> 0xc
+00410f46	Craft_PlayWindSound	void __cdecl Craft_PlayWindSound(CraftVars *cv)	[I]
+00410f71	Craft_SteerInBounds	void __cdecl Craft_SteerInBounds(CraftVars *cv, f32 dt)	outside the level box: status 2 and yaw back toward g_LevelCentre
+004111d3	Craft_SayHitComment	void __cdecl Craft_SayHitComment(CraftVars *cv)	random speech line
+00411244	Craft_UpdateRumble	void __cdecl Craft_UpdateRumble(CraftVars *cv, f32 dt)	force feedback by speed/impacts [I]
+004113b5	Craft_LimitAltitude	void __cdecl Craft_LimitAltitude(CraftVars *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *autoPitch, u8 *autoLevel)	scrape fx, soft ceiling/floor, ground following for types 3/4
+00412441	Craft_PlayScrapeSound	void __cdecl Craft_PlayScrapeSound(CraftVars *cv)	
+00412514	Craft_UpdateScrapeSound	void __cdecl Craft_UpdateScrapeSound(CraftVars *cv)	
+00412571	Craft_UpdateMatrix	void __cdecl Craft_UpdateMatrix(CraftVars *cv)	player matrix from frame, scaled
+0041263f	Craft_Explode	void __cdecl Craft_Explode(CraftVars *cv, s8 inWater)	death explosion, debris, splash
+00412b23	Craft_ClampToGround	void __cdecl Craft_ClampToGround(CraftVars *cv)	[I]
+00412b6d	Craft_Die	void __cdecl Craft_Die(CraftVars *cv)	sets death state, stops effects, speech, notifies mission
+00412d2d	Craft_CreateCrashShadow	void __cdecl Craft_CreateCrashShadow(CraftVars *cv)	
+00412de0	Craft_UpdateDying	void __cdecl Craft_UpdateDying(CraftVars *cv, f32 dt)	spiral down after being destroyed
+004131b8	Craft_UpdateCrashed	void __cdecl Craft_UpdateCrashed(CraftVars *cv, f32 dt)	[I]
+004134bc	Craft_SettleOnGround	void __cdecl Craft_SettleOnGround(CraftVars *cv)	[I]
+0041356e	Craft_Nop	void __cdecl Craft_Nop(CraftVars *cv, f32 dt)	state CRAFTST_EXPLODED: nothing
+00413576	Craft_InCrashGrace	u8 __cdecl Craft_InCrashGrace(CraftVars *cv)	1 while crashGrace > 0 (a crash then costs no shields)
+004135c5	Craft_UpdateInvulnerable	void __cdecl Craft_UpdateInvulnerable(CraftVars *cv, f32 dt)	[I] status bit 0x40
+00413601	Craft_Reset	void __cdecl Craft_Reset(CraftVars *cv)	common player-craft state reset (health, effects, attached list)
 0041384e	Craft_ResetGlobals	void __cdecl Craft_ResetGlobals(void)	
-00413a19	Craft_ResetShields	void __cdecl Craft_ResetShields(void *cv)	[I]
+00413a19	Craft_ResetShields	void __cdecl Craft_ResetShields(CraftVars *cv)	[I]
 00413a45	Craft_ResetCounters	void __cdecl Craft_ResetCounters(void)	[I]
-00413a5e	Craft_ResetControls	void __cdecl Craft_ResetControls(void *cv)	latches controller actions
-00413ad6	Craft_OnHit	void __cdecl Craft_OnHit(void *cv, ObjHitMsg *hit)	MSG_HIT for player craft: shields/damage, smoke, force feedback, death
+00413a5e	Craft_ResetControls	void __cdecl Craft_ResetControls(CraftVars *cv)	latches controller actions
+00413ad6	Craft_OnHit	void __cdecl Craft_OnHit(CraftVars *cv, ObjHitMsg *hit)	MSG_HIT for player craft: shields/damage, smoke, force feedback, death
 # --- src/craft/craft_fx.c
-00413e8e	CraftFx_PlayHitSound	void __cdecl CraftFx_PlayHitSound(void *cv)	
-00413eb9	CraftFx_ApplyDamage	void __cdecl CraftFx_ApplyDamage(void *cv, s32 damage)	[I]
-0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(void *cv, s32 level)	[I]
-004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(void *cv)	
+00413e8e	CraftFx_PlayHitSound	void __cdecl CraftFx_PlayHitSound(CraftVars *cv)	
+00413eb9	CraftFx_ApplyDamage	void __cdecl CraftFx_ApplyDamage(CraftVars *cv, s32 damage)	[I]
+0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(CraftVars *cv, s32 level)	[I]
+004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(CraftVars *cv)	
 00414437	CraftFx_ShakeFromExplosion	void __cdecl CraftFx_ShakeFromExplosion(f32 *pos, f32 strength)	force feedback by distance [I]
 00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine emitter object that follows the craft
 00414850	Glow_LoadTexture	void __cdecl Glow_LoadTexture(char *name)	[I] also used by the frontend
@@ -178,7 +178,7 @@
 004153e0	Glow_Draw	void __cdecl Glow_Draw(void *glow, void *view, HalMatrix *m)	
 004155ad	Glow_Create	void * __cdecl Glow_Create(char *craftName)	
 004155df	Glow_Handler	s32 __cdecl Glow_Handler(GameObj *obj, s16 msg, void *data)	engine glow object attached to a craft
-00415750	Craft_ComputeView	void __cdecl Craft_ComputeView(void *cv, f32 dt)	[I] camera/cockpit offsets from craft locators
+00415750	Craft_Collide	u8 __cdecl Craft_Collide(CraftVars *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *groundHit)	sweeps locator points along vel: 0 none, 1 hit, 2 fatal crash
 # --- src/craft/falcon.c
 004165bc	Falcon_BroadcastTarget	void __cdecl Falcon_BroadcastTarget(void *vars)	[I]
 00416690	Falcon_Init	void __cdecl Falcon_Init(void *vars, s32 player, u16 status)	
@@ -204,7 +204,7 @@
 0041957f	Naboo_FireLasers	void __cdecl Naboo_FireLasers(void *vars, u32 gun, f32 *target)	
 00419755	Naboo_Update	void __cdecl Naboo_Update(void *vars, f32 dt)	
 00419a46	Naboo_Handler	s32 __cdecl Naboo_Handler(GameObj *obj, s16 msg, f32 *data)	
-00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(void *cv, f32 speed)	[I] shared by all craft Init
+00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(CraftVars *cv, f32 speed)	[I] shared by all craft Init
 00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, s32 unused, f32 dt)	[I]
 0041a148	Craft_GetBoostState	s32 __cdecl Craft_GetBoostState(void)	[I]
 0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, s32 a, s32 b)	force-feedback engine rumble by throttle [I]
@@ -241,18 +241,18 @@
 0041e377	TowCable_CheckWrap	s32 __cdecl TowCable_CheckWrap(void *tc, f32 dt)	[I] laps around the AT-AT legs
 0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void *tc)	
 0041e640	Trails_KillAll	void __cdecl Trails_KillAll(void)	deletes all wing-tip trail objects
-0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(void)	
+0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	
 0041e852	Trails_Reset	void __cdecl Trails_Reset(s32 player)	
 0041e8c9	Trails_Clear	void __cdecl Trails_Clear(void)	
-0041e8e7	Trails_Create	void __cdecl Trails_Create(void *cv, s32 player, void *params)	wing-tip trails at locators trail_tn loc 0/1
-0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(void *trails, void *cv)	glw_a, glw_b
+0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, s32 player, void *params)	wing-tip trails at locators trail_tn loc 0/1
+0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(void *trails, CraftVars *cv)	glw_a, glw_b
 0041ee5a	Trails_Free	void __cdecl Trails_Free(s32 player)	
 # --- src/craft/vwing.c
 0041eeb3	Craft_SetSFoil	void __cdecl Craft_SetSFoil(s32 player, s32 open, f32 time)	[I] wing state shared by craft with folding wings
 0041eee1	Craft_GetSFoil	s8 __cdecl Craft_GetSFoil(s32 player)	[I]
 0041eef7	Craft_GetSFoilTime	f32 __cdecl Craft_GetSFoilTime(s32 player)	[I]
-0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(void *cv, f32 dt)	wing-tip trails by speed and turn rate
-0041f617	Craft_TrailWidth	void __cdecl Craft_TrailWidth(void *cv, void *trail)	[I]
+0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(CraftVars *cv, f32 dt)	wing-tip trails by speed and turn rate
+0041f617	Craft_TrailWidth	void __cdecl Craft_TrailWidth(CraftVars *cv, void *trail)	[I]
 0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vars, s32 player, u16 status)	
 0041fcae	Vwing_Control	void __cdecl Vwing_Control(void *vars, f32 dt)	
 00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, void *info, f32 angle)	
@@ -352,7 +352,7 @@
 004cc03b	L3d_IsNearViewer	void __cdecl L3d_IsNearViewer(f32 *pos)	[I]
 004cc0a3	L3d_InRange2D	u8 __cdecl L3d_InRange2D(f32 *a, f32 *b)	(dx/k)^2+(dz/k)^2 <= limit
 004cc0fc	WorldActor_Handler	s32 __cdecl WorldActor_Handler(GameObj *obj, s16 msg, void *data)	[I] static level model with glows
-004cc520	L3d_CheckZone	s32 __cdecl L3d_CheckZone(f32 *pos)	[I]
+004cc520	L3d_CheckZone	s32 __cdecl L3d_CheckZone(ObjBody *body, f32 dt, u16 *zones)	enter/leave trigger zones (bit 15 = inside), actor types 0x18/0x19 fire events
 004cc6f5	L3d_SpawnActor	void __cdecl L3d_SpawnActor(void *actor)	[I]
 # --- src/world/sky.c
 004cc990	Sky_Handler	s32 __cdecl Sky_Handler(GameObj *obj, s16 msg, void *data)	sky dome, clouds, sun
@@ -421,7 +421,7 @@
 004d9d30	Player_GetFrame	ObjFrame * __cdecl Player_GetFrame(s32 player)	&g_Players[p] + 8
 004d9d43	Player_GetFrame2	ObjFrame * __cdecl Player_GetFrame2(s32 player)	same as Player_GetFrame
 004d9d56	Player_GetCraftType	u32 __cdecl Player_GetCraftType(s32 player)	
-004d9d6a	Player_GetVelocity	HalVec3 * __cdecl Player_GetVelocity(s32 player)	&g_Players[p] + 0x38 [I]
+004d9d6a	Player_GetZoneList	u16 * __cdecl Player_GetZoneList(s32 player)	&g_Players[p].craft.zones (cv+0x34)
 # --- src/ai/ai.c: AiRec (GameObj.unk_10), health at +0x190 (per-difficulty table or value, see +0x1a7), objId +0x198, mode +0x19a
 00401000	Ai_InitHealth	void __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty (g_Unk705508); maxHealth at +0x194
 0040108c	Ai_GetHealth	s32 __cdecl Ai_GetHealth(void *ai)	
@@ -573,7 +573,7 @@
 004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(void *cam)	[I]
 0046078c	Camera_UpdateCockpit	void __cdecl Camera_UpdateCockpit(void *cam, f32 dt)	[I]
 00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	drops a dead target reference
-0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(void *cv, f32 dt)	called from every craft Control [I]
+0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(CraftVars *cv, f32 dt)	called from every craft Control [I]
 004615d7	Camera_LerpPos	void __cdecl Camera_LerpPos(HalVec3 *out, f32 *to, HalVec3 *from, f32 t)	
 00461624	Camera_InitSlots	void __cdecl Camera_InitSlots(void)	clears 2 records of 0x58 at 00705140
 00461711	Camera_Init	void __cdecl Camera_Init(void)	
@@ -583,8 +583,8 @@
 0046253d	Camera_ResetViewport	void __cdecl Camera_ResetViewport(s32 vp)	[I]
 00462633	Camera_ResetState	void __cdecl Camera_ResetState(void *cam)	[I]
 00462882	Camera_Attach	void __cdecl Camera_Attach(void *cam, s32 a)	[I]
-0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(s32 vp, s32 craft, void *cv)	per-craft offset table; asserts table != NULL [I]
-00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craft, void *cv)	asserts 0 <= v < MAX_VIEWPORTS (1)
+0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(s32 vp, s32 craft, CraftVars *cv)	per-craft offset table; asserts table != NULL [I]
+00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craft, CraftVars *cv)	asserts 0 <= v < MAX_VIEWPORTS (1)
 00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(s32 vp)	[I]
 0046314f	Camera_StartDeathView	void __cdecl Camera_StartDeathView(s32 vp)	[I]
 004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(void *cam, f32 dt)	speeder tow cable view [I]
