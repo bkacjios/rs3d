@@ -5,6 +5,22 @@
 #include "frontend/fonts.h"
 #include <stdio.h>
 
+RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x005689D0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
+RE_FUNC(0x00568670, void, __thiscall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005686B0, void, __thiscall, hal_MtxRotateX, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568790, void, __thiscall, hal_MtxRotateY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568870, void, __thiscall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (void* inst, const char* name, void** outInfo));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
+RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
+RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
+f32 __cdecl Math_SmoothStep(f32 t);   // math_utility.c
+bool __cdecl Frontend_IsLowMemory(void);   // main_frontend.c
+
 #define g_PasscodeState ((u8*)0x0064AA18)   // [0] [1] flags, +4 dword
 RE_FUNC(0x0048B0D8, s32, __cdecl, Speech_Shutdown, (void));
 RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
@@ -855,3 +871,186 @@ void __cdecl Medal_UpdateFade(f32 t, s8 mode)
     LayerPool_SetVisible(g_MedalPoolA, g_MedalShadowLayer, t > 0.05f ? 1 : 0);
 }
 RE_HOOK(0x004582DB, Medal_UpdateFade);
+
+// 00456ee0: slider caption (text 0xc1). style 0 uses font 8 / layer 16 at scale 1.0, style 1 font 9 /
+// layer 10 at scale 0.48 with the layer 1.2x taller. Shown only while menu input is locked (the
+// original tests GameInfo+0x26 nonzero); otherwise just hides the layer.
+void __cdecl Slider_SetStyle(s8 style)
+{
+    u8 st = (u8)style;
+    u8 font = st ? 9 : 8;
+    u8 layer = st ? 10 : 16;
+    f32 scale = st ? 0.48f : 1.0f;
+    f32 xoff = (f32)(st ? 0xa0 + 0x34 : 0xa0);
+    if (g_InputLocked) {
+        FontLayer* l = Font_GetLayer(font, layer);
+        Font_SetLayoutMode(2, 0x280, 0);
+        s16 x = (s16)(s32)(-320.0f + xoff);
+        Font_SetText(font, (char*)TextRes_GetString(0xc1), layer, x, 0xbe);
+        Font_SetLayerColour(font, layer, (u8*)0x005F29C4);
+        Font_CentreLayer(font, layer, scale);
+        if (st) l->scaleY *= 1.2f;
+        Font_SetLayerAlpha(font, layer, (s8)0xfe);
+    } else {
+        Font_SetLayerAlpha(font, layer, 0);
+    }
+}
+RE_HOOK(0x00456EE0, Slider_SetStyle);
+
+// 0045b6f9: intro caption layers (font 9, layers 0..9). Layer 8 sits at x = 0x25 - 0x140, the others at
+// x = 0x100 - 0x140; y comes from a table shifted up by 0x50 on the non-low-memory path. Text rows
+// are chosen by Frontend_IsLowMemory (two tables of 10 string pointers at 0x5f2ed0).
+void __cdecl Intro_InitView(void)
+{
+    f32 scales[10] = {0.84f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.4750000f, 0.375f, 0.5f};
+    s16 ys[10] = {-0x20, 0x19, 0x2a, 0x3b, 0x59, 0x6a, 0x7b, 0x9b, 0x97, 0x124};
+    s16 yoff = (s16)(0x14 + (RE_GLOBAL(0x00704253, u8) ? 0x50 : 0));
+    u8 row = Frontend_IsLowMemory() ? 1 : 0;
+    Font_SetLayoutMode(2, 0x280, 0);
+    for (u8 i = 0; i < 10; i++) {
+        s16 x = (s16)((i != 8 ? 0x100 : 0x25) - 0x140);
+        s16 y = (s16)(ys[i] - 0x14 - yoff);
+        char* text = RE_ARRAY(0x005F2ED0, char*)[row * 10 + i];
+        Font_SetText(9, text, i, x, y);
+        Font_SetLayerColour(9, i, (u8*)0x005F29BC);
+        Font_CentreLayer(9, i, scales[i]);
+    }
+}
+RE_HOOK(0x0045B6F9, Intro_InitView);
+
+// 00452db8: refresh the text of the option rows (state 5) of menu `m` for player `player`. Rows with
+// `global == 1` test word 1 of the flag words, but only through the low byte of the masked value
+// (the original keeps it in a byte), and bit 4 is forced on while the byte at 0x649c64 is set.
+void __cdecl Menu_SetItemStates(Menu* m, u32 player)
+{
+    u8* mb = (u8*)m;
+    for (u32 i = 0; i < 8; i++) {
+        if (mb[0x28 + i] != 5)
+            continue;
+        u32 row = *(u32*)(mb + 0x74 + i * 4);
+        const MenuOptionDef* d = &g_MenuOptionDefs[row];
+        u32 id;
+        if (d->global == 1) {
+            u8 on = (u8)(g_PlayerFlagWords[1] & (1u << (d->bit & 31)));
+            if (d->bit == 4 && RE_GLOBAL(0x00649C64, u8) != 0)
+                on = 1;
+            id = on ? d->textOn : d->textOff;
+        } else {
+            u32 hit = g_PlayerFlagWords[player & 0xff] & (1u << (d->bit & 31));
+            id = hit ? d->textOn : d->textOff;
+        }
+        *(const char**)(mb + 8 + i * 4) = TextRes_GetString((s32)id);
+        s32 y = (s32)(i * 0x24) - (s32)(mb[0x95] * 0x24) / 2 + (s16)M16(m, 0x96);
+        Font_SetText(5, *(char**)(mb + 8 + i * 4), (u16)i, -0x140, (s16)y);
+    }
+}
+RE_HOOK(0x00452DB8, Menu_SetItemStates);
+
+// Shared body of Frontend_ProjectPoint (0045af08) and Cutscene_ProjectPoint (00431cbb): compile-time
+// identical but for the two scratch tables. Walks the display list of model `a` (+0x20 -> list at +8,
+// count at +0xc; vertices at a+0x28, normals at a+0x24). For every triangle (or quad if flag 8) it
+// builds, per corner, the unit vertex normal (cached per 6-bit slot in `cache`/`norms`) and projects
+// the direction from point `p` to the corner onto the tangent plane, writing the pair
+// (1 - x) * scale * 4096, (1 - z) * scale * 4096 as two s16 texture coordinates.
+void Model_ProjectLighting(u8* a, HalMatrix* m, f32* p, f32 scale, u16* cache, HalVec3* norms)
+{
+    for (s32 i = 0; i < 0x40; i++)
+        cache[i] = 0xffff;
+    u32* dl = *(u32**)(*(u8**)(a + 0x20) + 8);
+    s32 count = *(s32*)(*(u8**)(a + 0x20) + 0xc);
+    for (; count > 0; count--) {
+        u16* vidx = (u16*)((u8*)dl + ((dl[1] & 0xfc0) >> 4));
+        u16* nidx = (u16*)((u8*)dl + ((dl[1] & 0xfc0000) >> 16));
+        s16* uv = (s16*)(dl + (dl[1] & 0x3f));
+        if (dl[0] & 4) {
+            for (s32 k = ((dl[0] & 8) != 0) + 2; k >= 0; k--) {
+                u32 v = *vidx++;
+                HalVec3* out = &norms[v & 0x3f];
+                if (cache[v & 0x3f] != v) {
+                    cache[v & 0x3f] = (u16)v;
+                    s16* vp = (s16*)(*(u8**)(a + 0x28) + v * 8);
+                    HalVec3 in = {(f32)vp[0], (f32)vp[1], (f32)vp[2]};
+                    hal_MtxRotateVector(m, &in, out);
+                    hal_VecNormalize(out);
+                }
+                s16* np = (s16*)(*(u8**)(a + 0x24) + (u32)*nidx++ * 8);
+                HalVec3 in = {(f32)np[0] / 256.0f, (f32)np[1] / 256.0f, (f32)np[2] / 256.0f};
+                HalVec3 t;
+                hal_MtxTransformPoint(m, &in, &t);
+                t.x = t.x - p[0];
+                t.y = t.y - p[1];
+                t.z = t.z - p[2];
+                hal_VecNormalize(&t);
+                f32 d = (out->x * t.x + out->y * t.y + out->z * t.z) * 2.0f;
+                t.x = t.x - d * out->x;
+                t.y = t.y - d * out->y;
+                t.z = t.z - d * out->z;
+                uv[0] = (s16)(s32)((1.0f - t.x) * scale * 4096.0f);
+                uv[1] = (s16)(s32)((1.0f - t.z) * scale * 4096.0f);
+                uv += 2;
+            }
+        }
+        dl = (u32*)((u8*)dl + ((dl[1] & 0x3f000000) >> 0x16));
+    }
+}
+
+void __cdecl Frontend_ProjectPoint(s32 a, HalMatrix* m, f32* p, f32 scale)
+{
+    Model_ProjectLighting((u8*)a, m, p, scale, (u16*)0x00649710, (HalVec3*)0x00649408);
+}
+RE_HOOK(0x0045AF08, Frontend_ProjectPoint);
+
+// 00457cfe: place the three medal layers ("layer_2".."layer_0" nodes of the medal model) for a medal
+// fade-in. `list` is a 2 dword header (+0 node list head, +4 light block 0x5f2e18); `t` is the fade
+// (nothing happens at <= 0.05), `ang` a running angle in degrees (drives the light direction, the
+// wobble and the three lighting projections), `c` the spin progress. Nodes are pushed on the list
+// head with a shared 0x30 byte matrix copied to node+0x1c.
+void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
+{
+    if (!(t > 0.05f))
+        return;
+    void* model = RE_GLOBAL(0x00649404, void*);
+    RE_GLOBAL(0x005F2E38, f32) = 0.5f;
+    RE_GLOBAL(0x005F2E88, f32) = (f32)crt_sin(ang / 45.0f);
+    RE_GLOBAL(0x005F2E8C, f32) = (f32)crt_cos(ang / 45.0f);
+    RE_GLOBAL(0x005F2E90, f32) = 0.5f;
+    hal_VecNormalize((HalVec3*)0x005F2E30);
+    hal_VecNormalize((HalVec3*)0x005F2E88);
+    list[1] = 0x005F2E18;
+    Model_SetDrawFlags(model, NULL, 0x20, 0x100000);
+
+    f32 eye[3];
+    eye[0] = (f32)(crt_cos(ang * 1.1f * 3.1415927f / 180.0f) * 0.9);
+    eye[1] = (f32)(crt_sin(ang * 1.3f * 3.1415927f / 180.0f) * 0.8);
+    eye[2] = (f32)(crt_sin(ang * 3.1415927f / 180.0f) * 0.5 + 6.0);
+    HalMatrix* mm = (HalMatrix*)((u8*)model + 0x28);
+    Frontend_ProjectPoint(RE_GLOBAL(0x00649840, s32), mm, eye, 0.5f);
+    Frontend_ProjectPoint(RE_GLOBAL(0x00649844, s32), mm, eye, 2.5f);
+    Frontend_ProjectPoint(RE_GLOBAL(0x00649848, s32), mm, eye, 1.0f);
+
+    HalMatrix mtx;
+    hal_MtxSetScale(&mtx, t * 1.54f, t * 1.54f, t * 1.54f);
+    f32 s = Math_SmoothStep(c);
+    if (!(s <= 0.5f))
+        s = 1.0f - s;
+    s = 1.0f - s / 1.4f;
+    hal_MtxPreScale(&mtx, s, s, s);
+    hal_MtxRotateX(&mtx, (f32)(crt_sin(ang / 29.0f) * 2.5 + 180.0));
+    hal_MtxRotateY(&mtx, (f32)(crt_sin(ang / 37.0f) * 2.5));
+    hal_MtxRotateZ(&mtx, Math_SmoothStep(t) * 360.0f + 180.0f);
+    hal_MtxRotateZ(&mtx, Math_SmoothStep(c) * 360.0f);
+    hal_MtxAddTranslation(&mtx, 0.0f, 0.0f, 15.0f);
+    for (u8 i = 0; i < 3; i++) {
+        char name[12];
+        sprintf(name, "layer_%d", 2 - i);
+        u8* node = (u8*)Model_FindNode(model, name, NULL);
+        FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0x1648);
+        memcpy(node + 0x1c, &mtx, 0x30);
+        *(u32*)node = list[0];
+        if (*(u32*)node != 0)
+            *(u32*)(*(u8**)node + 4) = (u32)node;
+        *(u32*)(node + 4) = 0;
+        list[0] = (u32)node;
+    }
+}
+RE_HOOK(0x00457CFE, Medal_Update);

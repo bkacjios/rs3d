@@ -474,3 +474,11 @@ f32 __cdecl Cutscene_GetFrameTime(void)
     return t;
 }
 RE_HOOK(0x00431C20, Cutscene_GetFrameTime);
+
+// 00431cbb: same walk as Frontend_ProjectPoint with the cutscene's own scratch tables
+void Model_ProjectLighting(u8* a, HalMatrix* m, f32* p, f32 scale, u16* cache, HalVec3* norms);   // title.c
+void __cdecl Cutscene_ProjectPoint(s32 a, HalMatrix* m, f32* p, f32 scale)
+{
+    Model_ProjectLighting((u8*)a, m, p, scale, (u16*)0x00646718, (HalVec3*)0x006462A0);
+}
+RE_HOOK(0x00431CBB, Cutscene_ProjectPoint);
