@@ -1,5 +1,6 @@
 // rogue_re.dll entry: verify the host EXE, then install hooks.
 #include "re/hook.h"
+#include "re/replay.h"
 
 #include <windows.h>
 #include <stdarg.h>
@@ -62,5 +63,6 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
     }
     int n = re::InstallHooks();
     re::Log("rogue_re: %d hook(s) installed", n);
+    re::ReplayStart();
     return TRUE;
 }

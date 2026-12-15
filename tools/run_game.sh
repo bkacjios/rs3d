@@ -10,6 +10,10 @@
 #   --timeout SEC  kill the game after SEC seconds (for unattended tests)
 #   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot of the Wine desktop to
 #                  work/logs/<run>.<SEC>s.png (build/wshot.exe + ImageMagick `magick`)
+#   --input SCRIPT replay an input script inside the game (env RE_INPUT, src/re/replay.cpp;
+#                  syntax at the top of that file). Hooked mode only. Log lines "replay:" in .re.log
+#   --fresh-profiles  before the run, reset work/game/PlayerProfiles to the pristine copy
+#                  (work/PlayerProfiles.pristine, saved on first use); known start state
 #
 # Logs (work/logs/<run>.*):  .wine.log  Wine stderr (WINEDEBUG quiet unless set)
 #                            .game.log  the game's own log (ROGUE.LOG / ORIGINAL.LOG)
@@ -25,13 +29,15 @@ export WINEPREFIX="$WORK/wineprefix"
 export WINEDEBUG="${WINEDEBUG:--all}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
 
-EXE="ROGUE SQUADRON.EXE"; MODE=hooked; DESKTOP="800x600"; TIMEOUT=0; SHOT=0
+EXE="ROGUE SQUADRON.EXE"; MODE=hooked; DESKTOP="800x600"; TIMEOUT=0; SHOT=0; INPUT=""; FRESH=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --original) EXE="original.exe"; MODE=original ;;
         --desktop)  DESKTOP="$2"; shift ;;
         --timeout)  TIMEOUT="$2"; shift ;;
         --shot)     SHOT="$2"; shift ;;
+        --input)    INPUT="$(realpath "$2")"; shift ;;
+        --fresh-profiles) FRESH=1 ;;
         --) shift; break ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
@@ -49,6 +55,11 @@ if [ "$MODE" = hooked ]; then
     fi
 fi
 
+if [ "$FRESH" = 1 ]; then
+    PRISTINE="$WORK/PlayerProfiles.pristine"
+    [ -d "$PRISTINE" ] || cp -a "$GAME/PlayerProfiles" "$PRISTINE"
+    rm -rf "$GAME/PlayerProfiles" && cp -a "$PRISTINE" "$GAME/PlayerProfiles"
+fi
 mkdir -p "$WORK/logs"
 RUN="$(date +%Y%m%d-%H%M%S)-$MODE"
 LOG="$WORK/logs/$RUN"
@@ -61,6 +72,10 @@ export "${GLOG}_ENABLE_LOGFILE=1"
 rm -f "$GAME/$GLOG.LOG" "$GAME/rogue_re.log"
 
 cd "$GAME"   # the game resolves all data paths relative to cwd
+if [ -n "$INPUT" ]; then
+    [ "$MODE" = hooked ] || { echo "--input needs the hooked EXE (the replayer is in rogue_re.dll)" >&2; exit 2; }
+    export RE_INPUT="$(winepath -w "$INPUT")"
+fi
 wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
 PID=$!
 echo "run $RUN (pid $PID), logs in $LOG.*"

@@ -6,6 +6,7 @@
 // Argument lists come from the disassembly, not from Ghidra (which shows stack garbage).
 
 #include "re/hook.h"
+#include "re/replay.h"
 #include "insane/video.h"
 
 #define g_animPlayHost        RE_GLOBAL(0x00708678, LecShareHost *)
@@ -244,6 +245,10 @@ s32 __cdecl AnimPlay_PlayFile(const char *name, s32 fps, u32 flags, s32 x, s32 y
     u32 palFlags = 0;
     s32 openResult = 0;
 
+    if (re::ReplayActive()) {   // test harness: no videos during input replay
+        re::Log("replay: skip video %s", name);
+        return 0;
+    }
     if (fps == 0)
         fps = 15;
     if (g_animPlayBitmapApi->Create(&bm, w, h, -1) != 0) {

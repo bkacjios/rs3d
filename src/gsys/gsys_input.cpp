@@ -1,6 +1,7 @@
 // gsys/gsys_input.c (platform): input layer glue (DirectInput device code is still
 // original). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
+#include "re/replay.h"
 #include "platform/base.h"
 #include "platform/input.h"
 
@@ -97,7 +98,10 @@ u8 __cdecl gsys_PollInput()
         return 0;
     if (!gsys_PollKeyboard())
         return 0;
-    return gsys_PollMouse() != 0;
+    u8 ok = gsys_PollMouse() != 0;
+    // Test harness only: replayed input (env RE_INPUT); no effect otherwise.
+    re::ReplayOverlay(g_KeyboardStateBuf, g_MouseStateBuf);
+    return ok;
 }
 RE_HOOK(0x00586180, gsys_PollInput);
 

@@ -1,0 +1,24 @@
+# Boot to Mos Eisley in the X-wing with the existing player (roster has one player, Luke).
+# Run: tools/run_game.sh --input tools/replay/start_mission1.txt   (in flight after ~20 s)
+wait 3500
+tap ENTER          # intro: LucasArts logo
+wait 2000
+tap ENTER          # intro cinematic
+wait 2000
+tap ENTER          # Factor 5 logo -> player roster (glove on "create")
+wait 2000
+tap RIGHT          # remove
+tap RIGHT          # rename
+tap RIGHT          # clone
+tap RIGHT          # start
+tap ENTER          # start -> select level (Ambush at Mos Eisley)
+wait 3000
+tap ENTER          # level -> available craft
+wait 2500
+tap ENTER          # craft -> select your craft (X-wing)
+wait 2500
+tap ENTER          # confirm craft
+wait 2000
+tap ENTER          # briefing
+wait 5000
+tap ENTER          # skip mission intro cutscene -> flying
