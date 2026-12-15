@@ -1,0 +1,73 @@
+// fett Fett (SWEET) screen-object types for DLL source. Mirror of types/80_fett_fett.h
+// (Ghidra-only); keep both in sync. See docs/fett.md.
+#pragma once
+#include "insane/core.h"
+#include "insane/script.h"
+
+struct FettScrObjVtbl;
+
+// One screen object, common header (0x1b0 bytes). Class data follows at +0x1b0.
+typedef struct FettObject {
+    LecNode node;             // +0x000 link in the global object list (0x7085f0)
+    s32 classIndex;           // +0x008 index into the SCROBJECT class table (0x6596f0)
+    char name[40];            // +0x00c object name (obj_ObjectFind key)
+    InsaneRect rect;          // +0x034 x, y, w, h on the view
+    s32 anchors[4][2];        // +0x044 per-edge (mode, value) pairs written by msg 0x109
+    s32 unk_064;              // +0x064
+    s32 unk_068;              // +0x068
+    s32 unk_06c;              // +0x06c
+    u32 color;                // +0x070
+    s32 unk_074;              // +0x074
+    u8 unk_078[0x1c];         // +0x078
+    u32 unk_094;              // +0x094
+    u32 flags;                // +0x098
+    void *code;               // +0x09c
+    u8 unk_0a0[4];            // +0x0a0
+    char linkView[0xc8];      // +0x0a4
+    char linkTarget[0x40];    // +0x16c
+    FettScrObjVtbl *vtbl;     // +0x1ac
+} FettObject;
+
+typedef struct FettScrObjVtbl {
+    char *(*Describe)(s32 what);
+    s32 (*Create)(FettObject **out);
+    void (*Destroy)(FettObject **obj);
+    s32 (*ReadScript)(void *file, FettObject *obj);
+    s32 (*WriteScript)(void *file, FettObject *obj, s32 indent);
+    void *slot5;
+    void *slot6;
+    void *slot7;
+    void (*Refresh)(FettObject *obj, s32 force);
+    void (*Layout)(FettObject *obj, s32 scale, s32 force);
+    s32 (*Draw)(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b);
+    void (*EditText)(FettObject *obj);
+    void (*EditProperties)(FettObject *obj);
+    void *slot13;
+    void *slot14;
+    s32 (*ResizeQuery)(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c);
+    s32 (*MouseEvent)(FettObject *obj, s32 x, s32 y, s32 buttons);
+    s32 (*SetValue)(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d);
+    s32 (*GetValue)(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d);
+} FettScrObjVtbl;
+
+typedef struct ImgReadVtbl {
+    char *(*Describe)(s32 what);
+    s32 (*Open)(void **handle, const char *name);
+    void (*Close)(void **handle);
+    s32 (*GetInfo)(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra);
+    s32 (*GetFrame)(void *handle, u8 *pixels, u32 *palette);
+    s32 (*ReadImage)(u8 *pixels, u32 *palette, const char *name);
+    s32 (*Accepts)(const char *name, s32 pass);
+} ImgReadVtbl;
+
+typedef struct ImgWriteVtbl {
+    char *(*Describe)(s32 what);
+    s32 (*Open)(void **handle, const char *name);
+    void (*Close)(void **handle);
+    s32 (*Setup)(void *handle);
+    s32 (*WriteFrame)(void *handle, InsaneBitmap *bm, u32 *palette);
+    s32 (*WriteImage)(InsaneBitmap *bm, u32 *palette, const char *name);
+    s32 (*Accepts)(const char *name, s32 pass);
+    s32 (*unk1c)(void);
+    s32 (*unk20)(void);
+} ImgWriteVtbl;
