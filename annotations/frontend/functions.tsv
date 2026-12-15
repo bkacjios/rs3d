@@ -313,7 +313,7 @@
 0044a9aa	Bridge_SetHighlight	void __cdecl Bridge_SetHighlight(u8 index, u8 slot, f32 alpha)	slot only used through & 0xff
 # ---- title.c: title screen, save slots, menus, tally, credits, ending
 0044aea0	Title_Run	void __cdecl Title_Run(u8 a, u8 b)	title / main menu / pilot slots state machine (15 KB)
-0044ebb1	Title_UpdateTransition	void __cdecl Title_UpdateTransition(s32 s, u32 b)	
+0044ebb1	Title_UpdateTransition	void __cdecl Title_UpdateTransition(u8 *screen, f32 a)	caption layers of the title transition
 0044ed23	Title_CreateLogo	void __cdecl Title_CreateLogo(void)	LogoShadowLayer, the_head%d, SkywalkerHead
 0044f0c8	SaveSlots_Load	void __cdecl SaveSlots_Load(void)	reads slot info ("Slot[i].SavedGame", level%d, empty)
 0044f317	SaveSlots_Clear	void __cdecl SaveSlots_Clear(void)	3 visible slots

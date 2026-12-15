@@ -960,6 +960,29 @@ void __cdecl Intro_InitView(void)
 }
 RE_HOOK(0x0045B6F9, Intro_InitView);
 
+// 0044ebb1: title transition caption ("\x05" glyph row, font 8 layers 1 and 2) while the screen's
+// state byte (+4) is 0. Positions/scales differ on the low-memory path; alpha is `a` * 254.
+void __cdecl Title_UpdateTransition(u8* screen, f32 a)
+{
+    u8 low = Frontend_IsLowMemory();
+    if (screen[4] != 0)
+        return;
+    const char* t1 = low ? "\x05" : "\x06";
+    Font_SetText(8, (char*)t1, 1, (s16)((low ? 0xa : 0) - 0x8b), (s16)((low ? 3 : 0) - 0xc1));
+    Font_SetText(8, "\x05", 2, -0x86, -0x93);
+    FontLayer* l1 = Font_GetLayer(8, 1);
+    FontLayer* l2 = Font_GetLayer(8, 2);
+    *(u32*)l1->rgba = RE_GLOBAL(0x005F29B8, u32);
+    *(u32*)l2->rgba = RE_GLOBAL(0x005F29BC, u32);
+    Font_CentreLayer(8, 1, low ? 0.75f : 0.6f);
+    Font_CentreLayer(8, 2, 0.6f);
+    l1->scaleY = 0.625f;
+    l2->scaleY = 0.55f;
+    Font_SetLayerAlpha(8, 1, (s8)(s32)(a * 254.0f));
+    Font_SetLayerAlpha(8, 2, (s8)(s32)(a * 254.0f));
+}
+RE_HOOK(0x0044EBB1, Title_UpdateTransition);
+
 RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (u32* view));
 RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
