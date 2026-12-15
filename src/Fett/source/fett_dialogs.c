@@ -179,3 +179,287 @@ s32 __cdecl FettGui_PopupClose(u8 *win)
     return 0;
 }
 RE_HOOK(0x005079EE, FettGui_PopupClose);
+
+// ---- editor menu bar, script editor, database chooser ---------------------------------------------
+// GUI service slots used here: [2] set the font table, [7] destroy, [13] move/scroll, [19] menu button,
+// [24] drop down menu, [29] file dialog, [36] text edit dialog, [37] number chooser dialog.
+#define g_scriptSvc RE_GLOBAL(0x0070865C, void **)    // [1] compile, [2] free, [7] source text copy
+#define g_memSvc RE_GLOBAL(0x00708658, void **)       // [1] free(ptr, file, line)
+#define g_menuBar RE_GLOBAL(0x006B0624, void *)
+#define g_menuBackdrop RE_GLOBAL(0x006B0628, void *)
+#define g_menuFonts RE_GLOBAL(0x006B062C, void *)
+#define g_dbHandle RE_GLOBAL(0x006B0578, void *)
+#define g_dbRecordText RE_ARRAY(0x006B0510, char)
+#define g_dbFieldText RE_ARRAY(0x006B0580, char)
+
+RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf_d, (const char *fmt, ...));
+RE_FUNC(0x0059ED00, size_t, __cdecl, Crt_Strlen, (const char *s));
+RE_FUNC(0x00504158, void *, __cdecl, dbs_DatabaseOpen_d, (const char *dir, const char *name));
+RE_FUNC(0x00504529, void, __cdecl, dbs_DatabaseClose_d, (void *db));
+RE_FUNC(0x00504700, s32, __cdecl, dbs_RecordSeek_d, (void *db, s32 index, s32 mode));
+RE_FUNC(0x00504B3F, s32, __cdecl, dbs_RecordCount_d, (void *db));
+RE_FUNC(0x00504C56, s32, __cdecl, dbs_RecordGet_d, (void *db, char *buf, s32 max));
+RE_FUNC(0x00504CE6, s32, __cdecl, dbs_FieldCount_d, (void *db));
+RE_FUNC(0x00504D91, s32, __cdecl, dbs_FieldGet_d, (void *db, char *buf, s32 max, s32 field));
+
+// 005081d0: builds the top menu bar: the screen sized backdrop window and an 18 pixel strip, and with
+// editorFlags the "X" button and the File / Object / Tools / Config drop down menus (each with the
+// item text table and item id table that sit in the data segment). Returns 0 or the failing window result.
+s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
+{
+    typedef s32(__cdecl * MenuFn)(s32 a, s32 b, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 c, s32 d, s32 e,
+                                  const char *title, s32 id, void *items, s32 count, void *ids);
+    typedef s32(__cdecl * ButtonFn)(s32 a, s32 b, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 c, s32 d, s32 e,
+                                    const char *title, s32 id);
+    s32 width, height;
+    s32 r;
+    ((void(__cdecl *)(s32 *, s32 *))g_screenSvc[0])(&width, &height);
+    ((void(__cdecl *)(void *, s32, void *, void *, void *, void *))g_textSvc[0])(&g_menuFonts, 4, (void *)0x0061A648,
+                                                                                (void *)0x0061EE50, (void *)0x006240A0,
+                                                                                (void *)0x00629B60);
+    ((void(__cdecl *)(void *))g_guiSlots[2])(g_menuFonts);
+    r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBackdrop, 1, 0, 0, 0, width, height, (void *)0x004EB2D4, 0, 0x40021, 0,
+                                            screen, (const char *)0x006B064C);
+    if (r == 0) {
+        r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBar, 1, g_menuBackdrop, width, 0, width, 0x12, (void *)0x004EB2D4, 0,
+                                                0x10000, 0, 0, (const char *)0x006B0650);
+        if (r == 0 && editorFlags != 0) {
+            ((ButtonFn)g_guiSlots[0x4c / 4])(0, 0x14, g_menuBar, 0, 0, 0x10, 0xf, (void *)0x004EB360, 0, 0, 0,
+                                             (const char *)0x0062D2C8, 0x51);
+            MenuFn menu = (MenuFn)g_guiSlots[0x60 / 4];
+            menu(0, 0x1e, g_menuBar, 0x14, 0, 0x50, 0x11, (void *)0x004EB3CD, 0, 0, 0, (const char *)0x0062D2D0, 0x4066,
+                 (void *)0x0061A3A8, 0x11, (void *)0x0061A3F0);
+            menu(0, 0x1e, g_menuBar, 0x64, 0, 0x50, 0x11, (void *)0x004EB68C, 0, 0, 0, (const char *)0x0062D2DC, 0x406f,
+                 (void *)0x0061A438, 0x26, (void *)0x0061A4D0);
+            menu(0, 0x1e, g_menuBar, 0xb4, 0, 0x50, 0x11, (void *)0x004EB938, 0, 0, 0, (const char *)0x0062D2E8, 0x4074,
+                 (void *)0x0061A568, 0xf, (void *)0x006B05E8);
+            menu(0, 0x1e, g_menuBar, 0x104, 0, 0x50, 0x11, (void *)0x004EBA88, 0, 0, 0, (const char *)0x0062D2F4, 0x4063,
+                 (void *)0x0061A5A8, 0x13, (void *)0x0061A5F8);
+        }
+    }
+    Win_Show(0);
+    return r;
+}
+RE_HOOK(0x005081D0, FettGui_BuildMenuBar);
+
+// 0050841b: destroys the menu bar windows and the menu font table.
+void __cdecl FettGui_DestroyMenuBar(void)
+{
+    ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])(&g_menuBar);
+    ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])(&g_menuBackdrop);
+    ((void(__cdecl *)(s32))g_guiSlots[2])(0);
+    ((void(__cdecl *)(void *))g_textSvc[1])(&g_menuFonts);
+}
+RE_HOOK(0x0050841B, FettGui_DestroyMenuBar);
+
+// 0050845f: shifts the menu bar window up (hide: 0) by 18 pixels or back to the top (show: nonzero).
+void __cdecl FettGui_MoveMenuBar(s32 show)
+{
+    ((void(__cdecl *)(void *, s32, s32, s32))g_guiSlots[0x34 / 4])(g_menuBar, 0, show == 0 ? -0x12 : 0, 0);
+}
+RE_HOOK(0x0050845F, FettGui_MoveMenuBar);
+
+// 0050849c: edits the script held in *slot with the text edit dialog, recompiling it (picture, name)
+// and replacing the slot when the edited text is not empty.
+void __cdecl FettGui_EditScript(s32 *slot, void *picture, const char *name, const char *title)
+{
+    char *text = 0;
+    void *source = ((void *(__cdecl *)(s32))g_scriptSvc[7])(*slot);
+    if (((s32(__cdecl *)(s32, const char *, s32, char **, void *))g_guiSlots[0x90 / 4])(0, title, 4000, &text, source) == 0) {
+        if (text != 0 && text[0] != 0) {
+            s32 script = ((s32(__cdecl *)(char *, void *, const char *, s32, s32))g_scriptSvc[1])(text, picture, name,
+                                                                                                 Crt_Strlen(text) + 1, 0);
+            if (script != 0) {
+                ((void(__cdecl *)(s32))g_scriptSvc[2])(*slot);
+                *slot = script;
+            }
+        }
+        if (text != 0) {
+            ((void(__cdecl *)(void *, const char *, s32))g_memSvc[1])(text, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x9b);
+            text = 0;
+        }
+    }
+    if (source != 0)
+        ((void(__cdecl *)(void *, const char *, s32))g_memSvc[1])(source, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x9e);
+}
+RE_HOOK(0x0050849C, FettGui_EditScript);
+
+// 005086e5: text of record n of the open database (cut at the first control character), for the chooser.
+char *__cdecl FettGui_DbRecordName(s32 n)
+{
+    dbs_RecordSeek_d(g_dbHandle, n, 0);
+    dbs_RecordGet_d(g_dbHandle, g_dbRecordText, 100);
+    for (s32 i = 0; i <= 100; i++) {
+        if (g_dbRecordText[i] < ' ') {
+            g_dbRecordText[i] = 0;
+            break;
+        }
+    }
+    return g_dbRecordText;
+}
+RE_HOOK(0x005086E5, FettGui_DbRecordName);
+
+// 00508752: text of field n of the current record, for the chooser.
+char *__cdecl FettGui_DbFieldName(s32 n)
+{
+    dbs_FieldGet_d(g_dbHandle, g_dbFieldText, 100, n);
+    for (s32 i = 0; i <= 100; i++) {
+        if (g_dbFieldText[i] < ' ') {
+            g_dbFieldText[i] = 0;
+            break;
+        }
+    }
+    return g_dbFieldText;
+}
+RE_HOOK(0x00508752, FettGui_DbFieldName);
+
+// 005085a3: "Use Database..." dialog: picks a database file, then (when the pointers are given) a record
+// and a field with the chooser dialogs. -1 when the file dialog is cancelled or a chooser cancelled the record.
+s32 __cdecl FettGui_UseDatabaseDialog(char *dir, char *name, s32 *record, s32 *field)
+{
+    typedef s32(__cdecl * FileDlgFn)(void *parent, const char *title, char *dir, char *name, void *masks, char *dir2,
+                                     char *name2);
+    typedef s32(__cdecl * ChooseFn)(s32 a, const char *title, s32 count, s32 b, s32 *value, void *nameFn);
+    s32 value;
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, "^f02Use Database...", dir, name, (void *)0x0062CA70, dir, name) != 0)
+        return -1;
+    void *db = dbs_DatabaseOpen_d(dir, name);
+    if (db == 0)
+        return 0;
+    s32 nRecords = dbs_RecordCount_d(db);
+    g_dbHandle = db;
+    if (record == 0) {
+        value = 0;
+    } else {
+        value = *record;
+        if (nRecords != 0 && ((ChooseFn)g_guiSlots[0x94 / 4])(0, "^f02Choose Database Record...", nRecords, 1, &value,
+                                                              (void *)FettGui_DbRecordName) != 0)
+            goto done;
+    }
+    if (field != 0) {
+        if (record != 0)
+            *record = value;
+        dbs_RecordSeek_d(db, value, 0);
+        s32 nFields = dbs_FieldCount_d(db);
+        value = *field;
+        if (nFields == 0 || ((ChooseFn)g_guiSlots[0x94 / 4])(0, "^f02Choose Database Field...", nFields, 1, &value,
+                                                             (void *)FettGui_DbFieldName) == 0)
+            *field = value;
+    }
+done:
+    dbs_DatabaseClose_d(db);
+    return 0;
+}
+RE_HOOK(0x005085A3, FettGui_UseDatabaseDialog);
+
+// 005087ae: edits the text file dir/name in the text edit dialog and writes it back. 0 on success (or
+// when the dialog is cancelled: its non zero result is returned), -1 when the work buffer cannot be
+// allocated, -0x68 when the file cannot be opened for writing.
+s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)
+{
+    char path[0x108];
+    char *text;
+    s32 size;
+    s32 result;
+    void *f;
+    typedef void *(__cdecl * AllocFn)(s32 size, const char *file, s32 line);
+    void **fileSvc = RE_GLOBAL(0x00708644, void **);
+    Crt_Sprintf_d(path, "%s%s", dir, name);
+    f = ((void *(__cdecl *)(const char *, const char *))fileSvc[0])(path, "rb");
+    if (f != 0) {
+        ((s32(__cdecl *)(void *, s32, s32))fileSvc[5])(f, 0, 2);     // seek to the end
+        size = ((s32(__cdecl *)(void *))fileSvc[4])(f);              // tell
+        ((s32(__cdecl *)(void *, s32, s32))fileSvc[5])(f, 0, 0);
+    } else {
+        size = 0;
+    }
+    text = ((AllocFn)g_memSvc[0])(size + 1, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x113);
+    result = text != 0 ? 0 : -1;
+    if (result == 0) {
+        if (f != 0) {
+            ((s32(__cdecl *)(void *, char *, s32))fileSvc[2])(f, text, size);
+            ((s32(__cdecl *)(void *))fileSvc[1])(f);
+        }
+        text[size] = 0;
+        result = ((s32(__cdecl *)(s32, const char *, s32, char **, void *))g_guiSlots[0x90 / 4])(0, path, 2000, &text, 0);
+        if (result == 0) {
+            f = ((void *(__cdecl *)(const char *, const char *))fileSvc[0])(path, "wt");
+            if (f == 0) {
+                Insane_ErrorPrintf_d("Can't open file %s for write", path);
+                result = -0x68;
+            } else {
+                ((s32(__cdecl *)(void *, char *, s32))fileSvc[3])(f, text, Crt_Strlen(text));
+                ((s32(__cdecl *)(void *))fileSvc[1])(f);
+            }
+        }
+        if (text != 0) {
+            ((void(__cdecl *)(void *, const char *, s32))g_memSvc[1])(text, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x12b);
+            text = 0;
+        }
+    } else {
+        Insane_ErrorPrintf_d("Can't alloc work buffer");
+        ((s32(__cdecl *)(void *))fileSvc[1])(f);
+    }
+    return result;
+}
+RE_HOOK(0x005087AE, FettGui_EditScriptFile);
+
+// ---- editor alignment dialogs (apply to every selected object) -------------------------------------
+// Object list: sentinel at 0x7085f8, next link at +4. Flag 4 = selected. +0x1dc: laid out flag.
+#define OBJ_LIST_FIRST RE_GLOBAL(0x007085F4, FettObject *)
+#define OBJ_LIST_END ((FettObject *)0x007085F8)
+#define OBJ_NEXT(o) (*(FettObject **)((u8 *)(o) + 4))
+#define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
+
+typedef s32(__cdecl *ValueDlgFn)(s32 parent, const char *title, s32 count, ...);
+
+// which: 0 left (x = v), 1 top (y = v), 2 right (x = v - w), 3 bottom (y = v - h)
+static void FettGui_AlignSelected(s32 which)
+{
+    static const char *const titles[4] = {"Align Left", "Align Top", "Align Right", "Align Bottom"};
+    static const char *const labels[4] = {"X coordinate", "Y coordinate", "X coordinate", "Y coordinate"};
+    s32 value = 0;
+    s32 max = (which & 1) ? 0x1e0 : 0x280;
+    if (((ValueDlgFn)g_guiSlots[0x78 / 4])(0, titles[which], 1, labels[which], &value, 0, max) != 0)
+        return;
+    for (FettObject *o = OBJ_LIST_FIRST; o != OBJ_LIST_END; o = OBJ_NEXT(o)) {
+        if ((o->flags & 4) == 0)
+            continue;
+        switch (which) {
+        case 0: o->rect.x = value; break;
+        case 1: o->rect.y = value; break;
+        case 2: o->rect.x = value - o->rect.w; break;
+        default: o->rect.y = value - o->rect.h; break;
+        }
+        OBJ_LAID_OUT(o) = 0;
+        o->vtbl->Refresh(o, 1);
+    }
+}
+
+// 00508a00 / 00508a9a / 00508b34 / 00508bd4: Align Left / Top / Right / Bottom.
+void __cdecl FettGui_AlignLeftDialog(void) { FettGui_AlignSelected(0); }
+RE_HOOK(0x00508A00, FettGui_AlignLeftDialog);
+void __cdecl FettGui_AlignTopDialog(void) { FettGui_AlignSelected(1); }
+RE_HOOK(0x00508A9A, FettGui_AlignTopDialog);
+void __cdecl FettGui_AlignRightDialog(void) { FettGui_AlignSelected(2); }
+RE_HOOK(0x00508B34, FettGui_AlignRightDialog);
+void __cdecl FettGui_AlignBottomDialog(void) { FettGui_AlignSelected(3); }
+RE_HOOK(0x00508BD4, FettGui_AlignBottomDialog);
+
+// 00508c74: "Set Location" dialog (x, y, width, height) for the first selected object. With nothing
+// selected the original works on an uninitialised pointer; this does nothing.
+void __cdecl FettGui_SetLocationDialog(void)
+{
+    FettObject *o = OBJ_LIST_FIRST;
+    while (o != OBJ_LIST_END && (o->flags & 4) == 0)
+        o = OBJ_NEXT(o);
+    if (o == OBJ_LIST_END)
+        return;
+    if (((ValueDlgFn)g_guiSlots[0x78 / 4])(0, "Set Location", 4, "X coordinate", &o->rect.x, 0, 0x280, "Y coordinate",
+                                           &o->rect.y, 0, 0x1e0, "Width", &o->rect.w, 0, 0x280, "Height", &o->rect.h, 0,
+                                           0x1e0) == 0) {
+        OBJ_LAID_OUT(o) = 0;
+        o->vtbl->Refresh(o, 1);
+    }
+}
+RE_HOOK(0x00508C74, FettGui_SetLocationDialog);

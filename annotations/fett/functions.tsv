@@ -110,7 +110,7 @@
 004f13fd	FettLink_Startup	s32 __cdecl FettLink_Startup(void)	
 004f1476	FettLink_Shutdown	void __cdecl FettLink_Shutdown(void)	
 004f1485	FettLink_AllocEntry	s32 __cdecl FettLink_AllocEntry(LecNode *list, void **out, const char *key, u32 keyLen, const char *text, u32 textLen)	Allocates and links a text-link entry
-004f1564	FettLink_LoadIndex	s32 __cdecl FettLink_LoadIndex(const char *file)	Loads a text-link index file ('Can't open index file %s')
+004f1564	FettLink_LoadIndex	s32 __cdecl FettLink_LoadIndex(const char *dir, const char *name)	Loads a text-link index file ('Can't open index file %s')
 004f19ab	FettLink_FreeAll	void __cdecl FettLink_FreeAll(void)	Frees the link lists and the 64 KB hash table
 004f1a14	FettLink_FreeLists	void __cdecl FettLink_FreeLists(void)	Frees the index and local link lists
 004f1aae	FettLink_Add	s32 __cdecl FettLink_Add(s32 a, s32 b, s32 c, s32 d, const char *text, s32 e)	Allocates a link struct and registers it in the index
@@ -496,23 +496,23 @@
 00507cb1	FettGui_WriteSettingsFile	s32 __cdecl FettGui_WriteSettingsFile(const char *dir, const char *name)	Writes a settings file
 00507ec5	FettGui_ReadObjectsFile	s32 __cdecl FettGui_ReadObjectsFile(const char *dir, const char *name)	Reads an object file
 00507f5f	FettGui_WriteObjectsFile	s32 __cdecl FettGui_WriteObjectsFile(const char *dir, const char *name)	Writes the selected objects
-00507fef	FettGui_Fn507fef		role not identified yet; size 199
-005080b6	FettGui_Fn5080b6		role not identified yet; size 216
-0050818e	FettGui_Fn50818e		role not identified yet; size 55
-005081c5	FettGui_Fn5081c5		role not identified yet; size 10
+00507fef	FettGui_ReadCursorFile	s32 __cdecl FettGui_ReadCursorFile(const char *dir, const char *name)	Loads the cursor picture and makes the 100x130 cursor bitmap
+005080b6	FettGui_ReadFontFile	s32 __cdecl FettGui_ReadFontFile(const char *dir, const char *name)	Adds a font file (max 10) and reloads the font table; -1 when full
+0050818e	FettGui_ReadIndexFile	s32 __cdecl FettGui_ReadIndexFile(const char *dir, const char *name)	Remembers and loads the index file
+005081c5	FettGui_GetViewName	char * __cdecl FettGui_GetViewName(void)	Pointer to the current view file name (0x6aed00)
 005081d0	FettGui_BuildMenuBar	void __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)	Editor menu bar: ^f03X, File, Object, ... menus bound to Fett_Editor*Menu callbacks
-0050841b	FettGui_Fn50841b		role not identified yet; size 68
-0050845f	FettGui_Fn50845f		role not identified yet; size 61
+0050841b	FettGui_DestroyMenuBar	void __cdecl FettGui_DestroyMenuBar(void)	Destroys the menu bar windows and font table
+0050845f	FettGui_MoveMenuBar	void __cdecl FettGui_MoveMenuBar(s32 show)	Moves the menu bar up 18 pixels (show 0) or back
 0050849c	FettGui_EditScript	void __cdecl FettGui_EditScript(void *slot, void *picture, const char *name, const char *title)	Opens the text editor on a script slot
-005085a3	FettGui_UseDatabaseDialog_85a3		role not identified yet; size 322; dialog title "Use Database..."
-005086e5	FettGui_Fn5086e5		role not identified yet; size 109
-00508752	FettGui_Fn508752		role not identified yet; size 92
+005085a3	FettGui_UseDatabaseDialog	s32 __cdecl FettGui_UseDatabaseDialog(char *dir, char *name, s32 *record, s32 *field)	Use Database dialog: file, record and field choosers; -1 cancelled
+005086e5	FettGui_DbRecordName	char * __cdecl FettGui_DbRecordName(s32 n)	Record text for the chooser
+00508752	FettGui_DbFieldName	char * __cdecl FettGui_DbFieldName(s32 n)	Field text for the chooser
 005087ae	FettGui_EditScriptFile	s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)	Edits a script file; 0 ok
-00508a00	FettGui_Fn508a00		role not identified yet; size 154
-00508a9a	FettGui_Fn508a9a		role not identified yet; size 154
-00508b34	FettGui_Fn508b34		role not identified yet; size 160
-00508bd4	FettGui_Fn508bd4		role not identified yet; size 160
-00508c74	FettGui_Fn508c74		role not identified yet; size 199
+00508a00	FettGui_AlignLeftDialog	void __cdecl FettGui_AlignLeftDialog(void)	Align Left dialog, applied to the selected objects
+00508a9a	FettGui_AlignTopDialog	void __cdecl FettGui_AlignTopDialog(void)	Align Top dialog
+00508b34	FettGui_AlignRightDialog	void __cdecl FettGui_AlignRightDialog(void)	Align Right dialog
+00508bd4	FettGui_AlignBottomDialog	void __cdecl FettGui_AlignBottomDialog(void)	Align Bottom dialog
+00508c74	FettGui_SetLocationDialog	void __cdecl FettGui_SetLocationDialog(void)	Set Location (x, y, w, h) dialog for the first selected object
 005307c0	Bitmap_CopyRows	void __cdecl Bitmap_CopyRows(void *dst, void *src, s32 dstX, s32 dstPitch, s32 srcX, s32 srcPitch, u32 bytesPerRow, s32 rows, s32 dstRowStep, s32 srcRowStep)	Row-wise memcpy between two pixel buffers (Video_CopyToScreen, GIF/PCX readers)
 00530830	Bitmap_FillRect	void __cdecl Bitmap_FillRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u8 color)	Clips to clip (or the bitmap) and fills with an 8-bit colour (packed to the bitmap format when kind != 0)
 005309e0	Bitmap_DrawLine	void __cdecl Bitmap_DrawLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, u32 color)	Clipped line (Bresenham per octant); axis aligned lines use HLine/VLine
