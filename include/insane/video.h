@@ -205,7 +205,7 @@ typedef struct AnimPlayer {
     s32 started;        /* +0x6c first frame shown: sync timer starts counting */
 } AnimPlayer;
 
-/* Called by AnimPlay_PlayFile after each decoded frame; returns nonzero to stop. */
+/* Called by AnimPlay_PlayFile after each decoded frame (return value ignored; set anim->stopRequest to stop). */
 typedef s32 (*AnimFrameCallback)(AnimPlayer *anim, void *bm, u32 *palette, u32 drew, u32 palFlags);
 
 typedef struct AnimPlayVtbl {
