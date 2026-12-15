@@ -165,20 +165,20 @@ Rules for replacements:
 5. Build, run hooked, check `.re.log` shows the hook, compare the game against
    `--original` (logs, screenshots, written files) and against `RE_DISABLE=Name`.
 
-## Test (current proof)
+## Progress
 
-Decompiled and hooked so far:
+Game functions decompiled to C++ (with an `RE_HOOK`), per area of the game.
+The total is the game's own code; the vendor CRT, zlib and libjpeg are not counted.
+Regenerate with `tools/progress.py`.
 
-| Address | Function | File | Exercised |
+| Package | Decompiled | Functions | % |
 |---|---|---|---|
-| 0x00588170 | `HAL_GetAppName` | `src/gsys/boot.cpp` | at boot (log/env names) |
-| 0x004DBAD0 | `HighScores_Load` | `src/pc/pc_shell.cpp` | front-end init |
-| 0x004DBA0B | `HighScores_Save` | `src/pc/pc_shell.cpp` | front-end init when no file |
-
-These three are the harness proof. Their owning areas may take them over (move the
-file, rename the function); keep the `RE_HOOK` lines.
-
-Check: delete `work/game/PlayerProfiles/highscores.dat`, run hooked: `.re.log` shows all
-three called, `.game.log` shows "Couldn't READ" then "SAVED", and the file is
-byte-identical to the one the original EXE writes. A second run shows "LOADED". Both
-original and hooked reach the "player roster" front-end screen.
+| platform | 238 | 367 | 65% |
+| renderer | 131 | 405 | 32% |
+| simulation | 213 | 601 | 35% |
+| missions | 542 | 620 | 87% |
+| audio | 136 | 575 | 24% |
+| frontend | 115 | 383 | 30% |
+| insane | 397 | 491 | 81% |
+| fett | 41 | 805 | 5% |
+| **Total** | **1813** | **4247** | **42.7%** |
