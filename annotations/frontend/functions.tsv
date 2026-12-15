@@ -76,7 +76,7 @@
 0042ed6e	Cutscene_FreeList	void __cdecl Cutscene_FreeList(s32 list)	
 0042edb4	Cutscene_CreateTurret	u32 __cdecl Cutscene_CreateTurret(char *name, s32 a, s32 b, u8 c)	i_gtu_hi / i_mtu_hi / megaturret and their destroyed models
 0042f033	Cutscene_InitYWing	void __cdecl Cutscene_InitYWing(s8 level, s8 type)	loads frontend/cut_ywng for (4,1) and (7,0)
-0042f09f	Cutscene_UpdateYWing	void __cdecl Cutscene_UpdateYWing(f32 t, f32 *pos)	
+0042f09f	Cutscene_UpdateYWing	void __cdecl Cutscene_UpdateYWing(const f32 *pos, HalQuat *q)	pose the Y-wing flyby model
 0042f171	Cutscene_BuildScene	void __cdecl Cutscene_BuildScene(s32 script)	builds level-specific models (b_fac_hi, b_pwrtran_hi, cb_trns8, b_20sb_hi...)
 0042fe81	Cutscene_CreateObject	void *__cdecl Cutscene_CreateObject(const char *name, s32 list, u16 *out)	finds the object of the list whose instance name matches (despite the name)
 0042ff1a	Cutscene_ClearMissiles	void __cdecl Cutscene_ClearMissiles(void)	0x40 slots of 0x30

@@ -412,6 +412,33 @@ void __cdecl Cutscene_InitYWing(s8 level, s8 type)
 }
 RE_HOOK(0x0042F033, Cutscene_InitYWing);
 
+RE_FUNC(0x00568670, void, __thiscall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x00568870, void, __thiscall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
+RE_FUNC(0x005686B0, void, __thiscall, hal_MtxRotateX, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005690D0, void, __fastcall, hal_MtxMulQuat, (HalMatrix* m, HalQuat* q));
+RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
+#define g_CutsceneTime RE_GLOBAL(0x00647634, f32)   // seconds since Cutscene_Play started
+
+// 0042f09f: pose the Y-wing flyby model (scale 0.1, wobbling +-4 deg about Z and +-1.5 deg about X
+// with the cutscene time, nudged by (0, 0.09, 0.49), then rotated by q and moved to pos)
+void __cdecl Cutscene_UpdateYWing(const f32* pos, HalQuat* q)
+{
+    u8* inst = RE_GLOBAL(0x00646824, u8*);
+    if (!inst)
+        return;
+    HalMatrix* m = (HalMatrix*)(inst + 0x28);
+    hal_MtxSetScale(m, 0.1f, 0.1f, 0.1f);
+    f32 roll = (f32)(crt_sin((double)g_CutsceneTime * 1.2f) * 4.0);
+    hal_MtxRotateZ(m, roll);
+    f32 pitch = (f32)(crt_sin((double)g_CutsceneTime * 2.0f) * 1.5);
+    hal_MtxRotateX(m, pitch);
+    hal_MtxAddTranslation(m, 0.0f, 0.09f, 0.49f);
+    hal_MtxMulQuat(m, q);
+    hal_MtxAddTranslation(m, pos[0], pos[1], pos[2]);
+}
+RE_HOOK(0x0042F09F, Cutscene_UpdateYWing);
+
 // 00431201: free the object list held in slot `idx` (0x13c bytes per slot, list id at +0xb8
 // of the table at 00647630) together with its first emitter
 void __cdecl Cutscene_SendListMessage(u32 idx)
