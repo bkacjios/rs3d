@@ -10,9 +10,6 @@
 #define g_synthFlags         RE_ARRAY(0x007D1F60, u8)
 #define g_synthVolGroups     ((SYNTH_VOLGROUP*)0x007D7E80)
 
-RE_FUNC(0x0058E3C4, u32, __fastcall, macStart,
-        (u32 macroIdPrioMax, u16 allocId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u8 trackId,
-         u8 newVid, u8 vGroup));                                                              // ret 0x24
 RE_FUNC(0x0058AE85, void, __cdecl, s3dRemoveAllEmitters, (void));
 
 // ---------------------------------------------------------------- global control

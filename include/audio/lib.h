@@ -102,3 +102,5 @@ void __fastcall hwSetADSR(u8 v, u16* adsr);
 void __fastcall inpSetMidiPortaFlag(u8 channel, u8 set, u8 value);
 void* __fastcall dataGetCurve(u16 id);
 s32  __fastcall dataGetSample(u16 id, void* out);
+u32  __fastcall macStart(u32 macroIdPrioMax, u16 allocId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step,
+                         u8 trackId, u8 newVid, u8 vGroup);   // ret 0x24
