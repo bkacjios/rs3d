@@ -472,7 +472,7 @@
 00403127	Ai_SwapTargets	void __cdecl Ai_SwapTargets(f32 *keys, u16 *ids, s32 i, s32 j)	
 0040318d	Ai_FindBestTarget	s32 __cdecl Ai_FindBestTarget(void *query)	cone/distance query over object lists, up to 32 sorted (AiConeQuery)
 004034bb	Obj_GetAiMode	s32 __cdecl Obj_GetAiMode(u16 id)	AI mode, or from flags bits 6-7 when the object has no AI
-# --- src/ai/ai_movement.c: movement controller inside AiRec, mode byte +0x112 (1 path, 2 heading, 3 orbit, 4 follow actor)
+# --- src/ai/ai_movement.c: movement controller inside AiRec, mode byte +0x112 (1 path, 2 roam sphere, 3 roam box, 4 chase the player)
 00403509	AiMove_GunAimSpeed	u8 __cdecl AiMove_GunAimSpeed(void *ai, ObjFrame *gunFrame, s32 which, f32 *out)	line-of-fire check of gun 0/1/AiGun*: 1 = may fire
 00403784	AiMove_Lookahead	u8 __cdecl AiMove_Lookahead(void *ai, ObjBody *target, f32 dist, s32 which, f32 *out)	GunAimSpeed for target moved dist along its forward vector
 004037d7	AiMove_SteerToward	void __cdecl AiMove_SteerToward(void *from, f32 *target, f32 shotSpeed, f32 *out)	lead: target pos + vel * (dist / shotSpeed)
@@ -503,12 +503,12 @@
 00406ed8	AiMove_StartRoamBox	u8 __cdecl AiMove_StartRoamBox(void *ai, void *area, f32 speed, f32 turnRate)	mode 3: roam in a box
 00406f8c	AiMove_SetRoamBox	u8 __cdecl AiMove_SetRoamBox(void *ai, f32 period, f32 periodVar, f32 angle, f32 angleVar, f32 turnRate)	wander inside (mode 3)
 00406fea	AiMove_UpdateRoamBox	void __cdecl AiMove_UpdateRoamBox(void *ai, f32 dt)	mode 3
-00407690	AiMove_StartFollow	s32 __cdecl AiMove_StartFollow(void *ai, char *actor, s32 a, f32 b, s32 c)	mode 4
-00407aa4	AiMove_UpdateFollow	void __cdecl AiMove_UpdateFollow(void *ai, f32 dt)	mode 4: chase/attack the target
-00408f2a	AiMove_Fly	void __cdecl AiMove_Fly(void *ai, f32 dt)	[I] banking/speed integration
-00409a08	AiMove_Evade	void __cdecl AiMove_Evade(void *ai, f32 dt)	[I]
-00409ff0	AiMove_Climb	void __cdecl AiMove_Climb(void *ai, f32 dt)	[I]
-0040a37c	AiMove_Attack	void __cdecl AiMove_Attack(void *ai, f32 dt)	[I]
+00407690	AiMove_StartFollow	u8 __cdecl AiMove_StartFollow(AiRec *ai, char *areaName, f32 cruiseSpeed, f32 maxTurn, s32 skillLevel)	mode 4: chase the player inside an area actor (box/sphere); returns 1
+00407aa4	AiMove_UpdateFollow	void __cdecl AiMove_UpdateFollow(AiRec *ai, f32 dt)	mode 4: chase the player, dodge obstacles (sense grid), stay in area and above ground
+00408f2a	AiMove_Sense	void __cdecl AiMove_Sense(AiRec *ai, f32 dt)	mode 4: fill the 7x3 obstacle grid (AiSense) with terrain and object probes
+00409a08	AiMove_SenseHit	void __cdecl AiMove_SenseHit(s32 probe, HalVec3 *n, f32 dist, AiSense *s)	fill grid cells round a level probe hit from its normal
+00409ff0	AiMove_SenseHitLow	void __cdecl AiMove_SenseHitLow(s32 probe, HalVec3 *n, f32 dist, AiSense *s)	the same for a pitched-down probe
+0040a37c	AiMove_PickDirection	s32 __cdecl AiMove_PickDirection(AiRec *ai, f32 dt, f32 *outPitch, f32 *outYaw)	dodge direction from the grid: 8 none, 0..7 neighbours
 0040aa5c	Ai_FindTargetNear	u8 __cdecl Ai_FindTargetNear(void *ai, f32 radius, s32 a)	Weapon_FindTargetNear on list 0xe [I]
 # --- src/ai/ai_sys.c
 0040ab20	Level_CallInit	void __cdecl Level_CallInit(void)	per-level function table 005e8738 (16 bytes per level)

@@ -154,4 +154,9 @@ u8 __cdecl AiMove_SetRoamBox(AiRec* ai, f32 period, f32 periodVar, f32 angle, f3
 void __cdecl AiMove_UpdateRoam(AiRec* ai, f32 dt);
 void __cdecl AiMove_UpdateRoamBox(AiRec* ai, f32 dt);
 // still original
-RE_FUNC(0x00407AA4, void, __cdecl, AiMove_UpdateFollow, (AiRec* ai, f32 dt));
+void __cdecl AiMove_UpdateFollow(AiRec* ai, f32 dt);                    // mode 4 (chase)
+u8 __cdecl AiMove_StartFollow(AiRec* ai, char* areaName, f32 cruiseSpeed, f32 maxTurn, s32 skillLevel);
+void __cdecl AiMove_Sense(AiRec* ai, f32 dt);
+void __cdecl AiMove_SenseHit(s32 probe, HalVec3* n, f32 dist, AiSense* s);
+void __cdecl AiMove_SenseHitLow(s32 probe, HalVec3* n, f32 dist, AiSense* s);
+s32 __cdecl AiMove_PickDirection(AiRec* ai, f32 dt, f32* outPitch, f32* outYaw);

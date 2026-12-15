@@ -1,6 +1,6 @@
-// AI movement controller (src/ai/ai_movement.c, 0x00403509..0x00408f2a): path following
+// AI movement controller (src/ai/ai_movement.c, 0x00403509..0x0040aa5c): path following
 // (mode 1), roaming inside a sphere (mode 2) or a box (mode 3) around an area actor, and
-// following another object (mode 4). The state lives in AiRec.move (include/simulation/craft.h).
+// chasing the player round obstacles (mode 4). The state lives in AiRec.move (include/simulation/craft.h).
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/sim.md.
 #include "simulation/ai.h"
 #include <string.h>
@@ -1395,3 +1395,893 @@ void __cdecl AiMove_UpdateRoamBox(AiRec* ai, f32 dt)
     AiMove_RoamSteer(ai, r, body, dt);
 }
 RE_HOOK(0x00406FEA, AiMove_UpdateRoamBox);
+
+// ---------------------------------------------------------------------------------------------
+// Mode 4: chase the player, steering round obstacles (AiChase, AiSense)
+
+#define k_mvGridMax       RE_GLOBAL(0x005BF388, f32)  // 255.0: grid byte for a full probe range
+#define k_mvThree         RE_GLOBAL(0x005BF38C, f32)  // 3.0
+#define k_mvHalf          RE_GLOBAL(0x005BF390, f32)  // 0.5
+#define k_mvTen           RE_GLOBAL(0x005BF374, f32)  // 10.0
+#define k_mvTenth         RE_GLOBAL(0x005BF378, f32)  // 0.1
+#define k_mvFive          RE_GLOBAL(0x005BF37C, f32)  // 5.0
+#define k_mvSlowTime      RE_GLOBAL(0x005BF380, f32)  // 1.8
+#define k_mvDodgeSpeed    RE_GLOBAL(0x005BF384, f32)  // 0.4
+#define k_mvNear          RE_GLOBAL(0x005BF394, f32)  // 18.0
+#define k_mvCloseDiv      RE_GLOBAL(0x005BF398, f32)  // 0.075
+#define k_mvLevelEps      RE_GLOBAL(0x005BF39C, f32)  // 1e-6
+#define k_mvRamDamage     RE_GLOBAL(0x005BF3A0, f32)  // 66.666664
+#define k_mvYawFar        RE_GLOBAL(0x005BF3A4, f32)  // -2/3
+#define k_mvYawFarR       RE_GLOBAL(0x005BF3A8, f32)  // 2/3
+#define k_mvYawNear       RE_GLOBAL(0x005BF3AC, f32)  // -1/3
+#define k_mvYawNearR      RE_GLOBAL(0x005BF3B0, f32)  // 1/3
+#define k_mvHalfPi        RE_GLOBAL(0x005BF3B4, f32)  // 1.5707964
+
+RE_FUNC(0x004D9D30, ObjBody*, __cdecl, Player_GetFrame, (s32 player));    // &g_Players[p] + 8
+RE_FUNC(0x004D9D43, ObjBody*, __cdecl, Player_GetFrame2, (s32 player));   // the same
+
+static inline u8 Mv_Ftol8(f32 x)
+{
+    return (u8)(s32)x;
+}
+
+// Grid byte average of two cells: (a + b) / 2.
+static inline u8 Mv_GridAvg(u8 a, u8 b)
+{
+    return Mv_Ftol8((f32)((s32)a + (s32)b) / k_mvTwo);
+}
+
+// Free distances around a probe that hit something at `dist`, from the hit normal in the
+// object's space: up/down (pitch + / - column) from asin(n.z), left/right (yaw - / + row) from
+// asin(n.x). Corners scale one by the other: min(a / dist * b, range).
+typedef struct MvFree {
+    f32 up, down, left, right, range, toByte;
+} MvFree;
+
+static void Mv_FreeAround(MvFree* fr, HalVec3* n, f32 dist, AiSense* s)
+{
+    fr->range = s->range;
+    fr->toByte = k_mvGridMax / fr->range;
+    f32 k = Math_Asin(n->z) / k_mvHalfPi;
+    fr->up = (k_mvOne - k) * dist + dist;
+    if (!(fr->up >= k_mvZero))
+        fr->up = 0.0f;
+    if (fr->up > fr->range)
+        fr->up = fr->range;
+    fr->down = dist - (k_mvOne - k) * dist;
+    if (!(fr->down >= k_mvZero))
+        fr->down = 0.0f;
+    if (fr->down > fr->range)
+        fr->down = fr->range;
+    k = Math_Asin(n->x) / k_mvHalfPi;
+    fr->left = (fr->range - dist) * k + dist;
+    fr->right = dist - (fr->range - dist) * k;
+}
+
+static inline u8 Mv_FreeByte(const MvFree* fr, f32 v)
+{
+    return Mv_Ftol8(v * fr->toByte);
+}
+
+static inline u8 Mv_FreeCorner(const MvFree* fr, f32 a, f32 dist, f32 b)
+{
+    f32 c = a / dist * b;
+    if (c > fr->range)
+        c = fr->range;
+    return Mv_Ftol8(c * fr->toByte);
+}
+
+// 0x00409a08: a level probe (0 ahead, 1 at -2/3, 2 at +2/3 of the yaw spread) hit something:
+// fill the cells around it from the hit normal (object space); cells between two probes take
+// the average of both when the other one is known.
+void __cdecl AiMove_SenseHit(s32 probe, HalVec3* n, f32 dist, AiSense* s)
+{
+    MvFree fr;
+    Mv_FreeAround(&fr, n, dist, s);
+    switch (probe) {
+    case 0:
+        s->grid[3][0] = Mv_FreeByte(&fr, fr.up);
+        s->grid[3][2] = Mv_FreeByte(&fr, fr.down);
+        s->grid[2][1] = s->grid[1][1] == 0xff ? Mv_FreeByte(&fr, fr.left) : Mv_GridAvg(s->grid[1][1], s->grid[3][1]);
+        s->grid[4][1] = s->grid[5][1] == 0xff ? Mv_FreeByte(&fr, fr.right) : Mv_GridAvg(s->grid[5][1], s->grid[3][1]);
+        s->grid[2][0] = Mv_FreeCorner(&fr, fr.left, dist, fr.up);
+        s->grid[4][0] = Mv_FreeCorner(&fr, fr.right, dist, fr.up);
+        s->grid[2][2] = Mv_FreeCorner(&fr, fr.left, dist, fr.down);
+        s->grid[4][2] = Mv_FreeCorner(&fr, fr.right, dist, fr.down);
+        break;
+    case 1:
+        s->grid[1][0] = Mv_FreeByte(&fr, fr.up);
+        s->grid[1][2] = Mv_FreeByte(&fr, fr.down);
+        s->grid[2][1] = s->grid[3][1] == 0xff ? Mv_FreeByte(&fr, fr.right) : Mv_GridAvg(s->grid[3][1], s->grid[1][1]);
+        s->grid[0][1] = Mv_FreeByte(&fr, fr.left);
+        s->grid[2][0] = s->grid[2][0] == 0xff ? Mv_FreeCorner(&fr, fr.right, dist, fr.up)
+                                              : Mv_GridAvg(s->grid[1][0], s->grid[3][0]);
+        s->grid[2][2] = s->grid[2][2] == 0xff ? Mv_FreeCorner(&fr, fr.right, dist, fr.down)
+                                              : Mv_GridAvg(s->grid[1][2], s->grid[3][2]);
+        s->grid[0][0] = Mv_FreeCorner(&fr, fr.left, dist, fr.up);
+        s->grid[0][2] = Mv_FreeCorner(&fr, fr.left, dist, fr.down);
+        break;
+    case 2:
+        s->grid[5][0] = Mv_FreeByte(&fr, fr.up);
+        s->grid[5][2] = Mv_FreeByte(&fr, fr.down);
+        s->grid[4][1] = s->grid[3][1] == 0xff ? Mv_FreeByte(&fr, fr.left) : Mv_GridAvg(s->grid[3][1], s->grid[5][1]);
+        s->grid[6][1] = Mv_FreeByte(&fr, fr.right);
+        s->grid[4][0] = s->grid[4][0] == 0xff ? Mv_FreeCorner(&fr, fr.left, dist, fr.up)
+                                              : Mv_GridAvg(s->grid[5][0], s->grid[3][0]);
+        s->grid[4][2] = s->grid[4][2] == 0xff ? Mv_FreeCorner(&fr, fr.left, dist, fr.down)
+                                              : Mv_GridAvg(s->grid[5][2], s->grid[3][2]);
+        s->grid[6][0] = Mv_FreeCorner(&fr, fr.right, dist, fr.up);
+        s->grid[6][2] = Mv_FreeCorner(&fr, fr.right, dist, fr.down);
+        break;
+    }
+}
+RE_HOOK(0x00409A08, AiMove_SenseHit);
+
+// 0x00409ff0: the same for a probe pitched down (the level one was clear): fills the level
+// column around it ("down" is computed and not used).
+void __cdecl AiMove_SenseHitLow(s32 probe, HalVec3* n, f32 dist, AiSense* s)
+{
+    MvFree fr;
+    Mv_FreeAround(&fr, n, dist, s);
+    switch (probe) {
+    case 0:
+        s->grid[3][1] = Mv_FreeByte(&fr, fr.up);
+        s->grid[2][2] = Mv_FreeByte(&fr, fr.left);
+        s->grid[4][2] = Mv_FreeByte(&fr, fr.right);
+        s->grid[2][1] = Mv_FreeCorner(&fr, fr.left, dist, fr.up);
+        s->grid[4][1] = Mv_FreeCorner(&fr, fr.right, dist, fr.up);
+        break;
+    case 1:
+        s->grid[1][1] = Mv_FreeByte(&fr, fr.up);
+        if (s->grid[3][1] == 0xff) {
+            s->grid[2][2] = Mv_FreeByte(&fr, fr.right);
+            s->grid[2][1] = Mv_FreeCorner(&fr, fr.right, dist, fr.up);
+        } else {
+            s->grid[2][1] = Mv_GridAvg(s->grid[3][1], s->grid[1][1]);
+            s->grid[2][2] = Mv_GridAvg(s->grid[3][2], s->grid[1][2]);
+        }
+        s->grid[0][2] = Mv_FreeByte(&fr, fr.left);
+        s->grid[0][1] = Mv_FreeCorner(&fr, fr.left, dist, fr.up);
+        break;
+    case 2:
+        s->grid[5][1] = Mv_FreeByte(&fr, fr.up);
+        if (s->grid[3][1] == 0xff) {
+            s->grid[4][2] = Mv_FreeByte(&fr, fr.left);
+            s->grid[4][1] = Mv_FreeCorner(&fr, fr.left, dist, fr.up);
+        } else {
+            s->grid[4][1] = Mv_GridAvg(s->grid[3][1], s->grid[5][1]);
+            s->grid[4][2] = Mv_GridAvg(s->grid[3][2], s->grid[5][2]);
+        }
+        s->grid[6][2] = Mv_FreeByte(&fr, fr.right);
+        s->grid[6][1] = Mv_FreeCorner(&fr, fr.right, dist, fr.up);
+        break;
+    }
+}
+RE_HOOK(0x00409FF0, AiMove_SenseHitLow);
+
+// One terrain probe (AiMove_AvoidTerrain flags 1) along dir: grid byte of the free distance.
+// The original pushes the flags byte in a register whose upper bytes are left over; only bit 0
+// is set.
+static u8 Mv_TerrainProbe(AiRec* ai, ObjBody* b, HalVec3* dir, u16* outId, f32* dist, HalVec3* n, u8* hits)
+{
+    AiSense* s = &ai->move.chase.sense;
+    f32 d = AiMove_AvoidTerrain(&b->frame.pos.x, &dir->x, ai->objId, outId, s->range, 0.0f, dist, &n->x, 1, hits);
+    return Mv_Ftol8(d * (k_mvGridMax / s->range));
+}
+
+// One object probe (flags 2) along dir over the free distance of grid cell *cell: a hit
+// shortens the cell. Returns the hit flags.
+static u8 Mv_ObjectProbe(AiRec* ai, ObjBody* b, HalVec3* dir, u16* outId, u8* cell)
+{
+    AiSense* s = &ai->move.chase.sense;
+    u8 hits;
+    f32 d = AiMove_AvoidTerrain(&b->frame.pos.x, &dir->x, ai->objId, outId, (f32)*cell * (s->range / k_mvGridMax),
+                                0.0f, NULL, NULL, 2, &hits);
+    if ((hits & 2) != 0)
+        *cell = Mv_Ftol8(k_mvGridMax / s->range * d);
+    return hits;
+}
+
+// 0x00408f2a (was AiMove_Fly): fill the sense grid. Unless moveFlags 0x40: terrain probes
+// ahead and at -+2/3 yaw; a hit fills the cells round it (AiMove_SenseHit), a clear one is
+// probed again pitched down (AiMove_SenseHitLow on a hit). Unless moveFlags 0x80: object probes
+// ahead (its hit is chase.blockerId), pitched up and down and at -+1/3 yaw shorten their cells.
+// dt is not used.
+void __cdecl AiMove_Sense(AiRec* ai, f32 dt)
+{
+    (void)dt;
+    AiChase* c = &ai->move.chase;
+    AiSense* s = &c->sense;
+    ObjBody b;
+    HalMatrix m, inv;
+    HalVec3 dir, side;
+    HalVec3 normals[3];
+    f32 dists[3];
+    u8 hits[3];
+    u16 hitId;
+    HalQuat qLeft, qRight, qDown, q;
+    u8 haveSide = 0;
+
+    b = *(ObjBody*)Obj_GetFrame(ai->objId);   // rep movs, 12 dwords
+    Frame_ToMatrix(&m, &b.frame, 1.0f);
+    hal_MtxInverse(&inv, &m);
+    memset(s->grid, 0xff, sizeof(s->grid));
+
+    if ((ai->moveFlags & 0x40) == 0) {
+        s->grid[3][1] = Mv_TerrainProbe(ai, &b, &b.frame.fwd, &hitId, &dists[0], &normals[0], &hits[0]);
+        hal_QuatFromUnitAxisAngle(&qLeft, &b.frame.up, k_mvYawFar * s->yawSpread);
+        hal_QuatRotateVector(&qLeft, &b.frame.fwd, &dir);
+        s->grid[1][1] = Mv_TerrainProbe(ai, &b, &dir, &hitId, &dists[1], &normals[1], &hits[1]);
+        hal_QuatFromUnitAxisAngle(&qRight, &b.frame.up, k_mvYawFarR * s->yawSpread);
+        hal_QuatRotateVector(&qRight, &b.frame.fwd, &dir);
+        s->grid[5][1] = Mv_TerrainProbe(ai, &b, &dir, &hitId, &dists[2], &normals[2], &hits[2]);
+
+        for (s32 i = 0; i < 3; i++) {
+            if ((hits[i] & 1) != 0) {
+                hal_MtxRotateVector(&inv, &normals[i], &normals[i]);
+                AiMove_SenseHit(i, &normals[i], dists[i], s);
+                continue;
+            }
+            if (!haveSide) {
+                haveSide = 1;
+                hal_VecCross(&side, &b.frame.up, &b.frame.fwd);
+                hal_QuatFromUnitAxisAngle(&qDown, &side, -s->pitchSpread);
+            }
+            if (i == 0) {
+                hal_QuatRotateVector(&qDown, &b.frame.fwd, &dir);
+                s->grid[3][2] = Mv_TerrainProbe(ai, &b, &dir, &hitId, &dists[0], &normals[0], &hits[0]);
+            } else if (i == 1) {
+                hal_QuatMul(&qLeft, &qDown, &q);
+                hal_QuatRotateVector(&q, &b.frame.fwd, &dir);
+                s->grid[1][2] = Mv_TerrainProbe(ai, &b, &dir, &hitId, &dists[1], &normals[1], &hits[1]);
+            } else {
+                hal_QuatMul(&qRight, &qDown, &q);
+                hal_QuatRotateVector(&q, &b.frame.fwd, &dir);
+                s->grid[5][2] = Mv_TerrainProbe(ai, &b, &dir, &hitId, &dists[2], &normals[2], &hits[2]);
+            }
+            if ((hits[i] & 1) != 0) {
+                hal_MtxRotateVector(&inv, &normals[i], &normals[i]);
+                AiMove_SenseHitLow(i, &normals[i], dists[i], s);
+            }
+        }
+    }
+
+    if ((ai->moveFlags & 0x80) == 0) {
+        if (!haveSide)
+            hal_VecCross(&side, &b.frame.up, &b.frame.fwd);
+        if ((Mv_ObjectProbe(ai, &b, &b.frame.fwd, &hitId, &s->grid[3][1]) & 2) != 0)
+            c->blockerId = hitId;
+        else
+            c->blockerId = 0xffff;
+        hal_QuatFromUnitAxisAngle(&q, &side, s->pitchSpread);
+        hal_QuatRotateVector(&q, &b.frame.fwd, &dir);
+        Mv_ObjectProbe(ai, &b, &dir, &hitId, &s->grid[3][0]);
+        hal_QuatFromUnitAxisAngle(&q, &side, -s->pitchSpread);
+        hal_QuatRotateVector(&q, &b.frame.fwd, &dir);
+        Mv_ObjectProbe(ai, &b, &dir, &hitId, &s->grid[3][2]);
+        hal_QuatFromUnitAxisAngle(&q, &b.frame.up, k_mvYawNear * s->yawSpread);
+        hal_QuatRotateVector(&q, &b.frame.fwd, &dir);
+        Mv_ObjectProbe(ai, &b, &dir, &hitId, &s->grid[2][1]);
+        hal_QuatFromUnitAxisAngle(&q, &b.frame.up, k_mvYawNearR * s->yawSpread);
+        hal_QuatRotateVector(&q, &b.frame.fwd, &dir);
+        Mv_ObjectProbe(ai, &b, &dir, &hitId, &s->grid[4][1]);
+    }
+}
+RE_HOOK(0x00408F2A, AiMove_Sense);
+
+// x > best, a tie decided by a coin (rand & 1).
+static inline int Mv_Better(f32 x, f32 best)
+{
+    return x > best || (Mv_IsEq(x, best) && (crt_rand() & 1) != 0);
+}
+
+// 0x0040a37c (was AiMove_Attack): only when the cell ahead is known and closer than minClear:
+// choose a way round. Per pitch column, rows are searched outward from the centre on both sides
+// for the first one clear of minClear and for the freest one. Preference: a first clear row in
+// the level, then the up column; else the freest rows there; only if those are not clear either,
+// the down column. Returns the direction code: 8 straight on, 0..7 the eight neighbours (0 up,
+// 1 up right, 2 right, 3 down right, 4 down, 5 down left, 6 left, 7 up left; "up" is the
+// pitch + column, "right" the yaw + rows). outPitch/outYaw: degrees. dt is not used.
+s32 __cdecl AiMove_PickDirection(AiRec* ai, f32 dt, f32* outPitch, f32* outYaw)
+{
+    (void)dt;
+    AiSense* s = &ai->move.chase.sense;
+    s32 row = 0;
+    s32 pitchSign = 0;
+    f32 pitch = 0.0f;
+    f32 yaw = 0.0f;
+    s32 code = 8;
+
+    f32 ahead;
+    if (s->grid[3][1] != 0xff && !((ahead = (f32)s->grid[3][1] / k_mvGridMax * s->range) >= s->minClear)) {
+        s32 firstL[3], firstR[3], bestL[3], bestR[3];
+        f32 firstLV[3], firstRV[3], bestLV[3], bestRV[3];
+        for (s32 j = 0; j < 3; j++) {
+            bestR[j] = 3;
+            bestL[j] = 3;
+            firstR[j] = -1;
+            firstL[j] = -1;
+        }
+        firstRV[1] = firstLV[1] = bestRV[1] = bestLV[1] = ahead;
+        firstRV[0] = firstLV[0] = bestRV[0] = bestLV[0] = (f32)s->grid[3][0] / k_mvGridMax * s->range;
+        firstRV[2] = firstLV[2] = bestRV[2] = bestLV[2] = (f32)s->grid[3][2] / k_mvGridMax * s->range;
+        for (s32 r = 2; r >= 0; r--) {
+            for (s32 j = 0; j < 3; j++) {
+                f32 v = (f32)s->grid[r][j] / k_mvGridMax * s->range;
+                if (v > s->minClear && firstL[j] == -1) {
+                    firstL[j] = r;
+                    firstLV[j] = v;
+                }
+                if (v > bestLV[j]) {
+                    bestLV[j] = v;
+                    bestL[j] = r;
+                }
+                v = (f32)s->grid[6 - r][j] / k_mvGridMax * s->range;
+                if (v > s->minClear && firstR[j] == -1) {
+                    firstR[j] = 6 - r;
+                    firstRV[j] = v;
+                }
+                if (v > bestRV[j]) {
+                    bestRV[j] = v;
+                    bestR[j] = 6 - r;
+                }
+            }
+        }
+
+        f32 best = -1.0f;
+        if (firstL[1] != -1 || firstR[1] != -1 || firstL[0] != -1 || firstR[0] != -1) {
+            if (firstL[1] != -1 && firstLV[1] > best) {
+                row = firstL[1];
+                best = firstLV[1];
+                pitchSign = 0;
+            }
+            if (firstR[1] != -1 && Mv_Better(firstRV[1], best)) {
+                row = firstR[1];
+                best = firstRV[1];
+                pitchSign = 0;
+            }
+            if (firstL[0] != -1 && Mv_Better(firstLV[0], best)) {
+                row = firstL[0];
+                best = firstLV[0];
+                pitchSign = 1;
+            }
+            if (firstR[0] != -1 && Mv_Better(firstRV[0], best)) {
+                row = firstR[0];
+                best = firstRV[0];
+                pitchSign = 1;
+            }
+        } else {
+            if (bestLV[1] > best) {
+                row = bestL[1];
+                best = bestLV[1];
+                pitchSign = 0;
+            }
+            if (Mv_Better(bestRV[1], best)) {
+                row = bestR[1];
+                best = bestRV[1];
+                pitchSign = 0;
+            }
+            if (Mv_Better(bestLV[0], best)) {
+                row = bestL[0];
+                best = bestLV[0];
+                pitchSign = 1;
+            }
+            if (Mv_Better(bestRV[0], best)) {
+                row = bestR[0];
+                best = bestRV[0];
+                pitchSign = 1;
+            }
+            if (!(best >= s->minClear)) {
+                if (firstL[2] != -1 && firstLV[2] > best) {
+                    row = firstL[2];
+                    best = firstLV[2];
+                    pitchSign = -1;
+                }
+                if (firstR[2] != -1 && Mv_Better(firstRV[2], best)) {
+                    row = firstR[2];
+                    best = firstRV[2];
+                    pitchSign = -1;
+                }
+                if (!(best >= s->minClear)) {
+                    if (Mv_Better(bestLV[2], best)) {
+                        row = bestL[2];
+                        best = bestLV[2];
+                        pitchSign = -1;
+                    }
+                    if (Mv_Better(bestRV[2], best)) {
+                        row = bestR[2];
+                        best = bestRV[2];
+                        pitchSign = -1;
+                    }
+                }
+            }
+        }
+
+        yaw = s->yawSpread / k_mvThree * (f32)(row - 3);
+        pitch = (f32)pitchSign * s->pitchSpread;
+        if (Mv_IsZero(pitch)) {
+            if (Mv_IsZero(yaw))
+                code = 8;
+            else if (!(yaw >= k_mvZero))
+                code = 6;
+            else
+                code = 2;
+        } else if (pitch > k_mvZero) {
+            if (Mv_IsZero(yaw))
+                code = 0;
+            else if (!(yaw >= k_mvZero))
+                code = 7;
+            else
+                code = 1;
+        } else {
+            if (Mv_IsZero(yaw))
+                code = 4;
+            else if (!(yaw >= k_mvZero))
+                code = 5;
+            else
+                code = 3;
+        }
+    }
+    *outPitch = pitch;
+    *outYaw = yaw;
+    return code;
+}
+RE_HOOK(0x0040A37C, AiMove_PickDirection);
+
+// 0x00407690 : start mode 4. `areaName` names an area actor (type 6
+// box: +0x10 corner, +0x28 size; type 7 sphere: +0x10 centre, +0x1c radius) the AI must stay
+// in; none: its current position (no area). Speeds are per second; maxTurn is clamped to
+// 10..180 degrees per second; skillLevel 0..9 sets skill = 1 - level / 10. Returns 1.
+u8 __cdecl AiMove_StartFollow(AiRec* ai, char* areaName, f32 cruiseSpeed, f32 maxTurn, s32 skillLevel)
+{
+    AiChase* c = &ai->move.chase;
+    AiSense* s = &c->sense;
+    ai->moveMode = 4;
+    u8* area = NULL;
+    if (*areaName != '\0')
+        area = Actor_Find(areaName);
+    if (area != NULL && area[2] == 6) {
+        c->areaType = 1;
+        c->areaPos = *(HalVec3*)(area + 0x10);
+        c->areaSize = *(HalVec3*)(area + 0x28);
+        c->areaCentre.x = *(f32*)(area + 0x28) / k_mvTwo + *(f32*)(area + 0x10);
+        c->areaCentre.y = *(f32*)(area + 0x2c) / k_mvTwo + *(f32*)(area + 0x14);
+        c->areaCentre.z = *(f32*)(area + 0x30) / k_mvTwo + *(f32*)(area + 0x18);
+    } else if (area != NULL && area[2] == 7) {
+        c->areaType = 2;
+        c->areaPos = *(HalVec3*)(area + 0x10);
+        c->areaSize.x = *(f32*)(area + 0x1c);
+        c->areaCentre.x = c->areaPos.x;
+        c->areaCentre.y = c->areaPos.y - c->areaSize.x / k_mvTwo;
+        c->areaCentre.z = c->areaPos.z;
+    } else {
+        c->areaCentre = Obj_GetFrame(ai->objId)->pos;
+        c->areaPos = c->areaCentre;
+        c->areaType = 0;
+    }
+    c->idleTarget.frame.pos = c->areaCentre;
+    c->idleTarget.frame.fwd.x = 0.0f;
+    c->idleTarget.frame.fwd.y = 0.0f;
+    c->idleTarget.frame.fwd.z = 1.0f;
+    c->idleTarget.frame.up.x = 0.0f;
+    c->idleTarget.frame.up.y = 1.0f;
+    c->idleTarget.frame.up.z = 0.0f;
+    c->idleTarget.vel.x = 0.0f;
+    c->idleTarget.vel.y = 0.0f;
+    c->idleTarget.vel.z = 0.0f;
+    c->escaping = 0;
+    c->cruiseSpeed = cruiseSpeed;
+    c->speed = cruiseSpeed;
+    c->speedGoal = cruiseSpeed;
+    c->escapeSpeed = 0.0f;
+    c->chaseSpeed = 0.0f;
+    if (!(maxTurn >= k_mvTen))
+        maxTurn = 10.0f;
+    if (maxTurn > k_mvHalfTurn)
+        maxTurn = 180.0f;
+    c->maxTurn = maxTurn;
+    c->turnRate = maxTurn;
+    c->skill = k_mvOne - (f32)skillLevel / k_mvTen;
+    if (!(c->skill >= k_mvTenth))
+        c->skill = 0.1f;
+    c->behindTurn = (f32)skillLevel / k_mvTen + k_mvOne;
+    c->straightTime = 0.0f;
+    c->lastGoalDist = 10000000.0f;
+    c->targetDist = 10000000.0f;
+    c->returning = 0;
+    s->yawSpread = 11.25f;
+    s->pitchSpread = 22.5f;
+    s->range = c->skill * k_mvFive;
+    if (!(s->range >= k_mvSlowTime))
+        s->range = 1.0f;   // 1.0, below the 1.8 it is compared with
+    s->minClear = c->skill * k_mvTwo;
+    if (!(s->minClear >= k_mvOne))
+        s->minClear = 0.4f;
+    c->closeTimer = 0.0f;
+    memset(s->grid, 0xff, sizeof(s->grid));
+    return 1;
+}
+RE_HOOK(0x00407690, AiMove_StartFollow);
+
+// Start a dodge towards direction (pitch, yaw) from the frame: a point speed * k * skill ahead.
+static void Mv_ChaseDodge(AiChase* c, ObjBody* f, s8 dir, f32 pitch, f32 yaw, f32 k)
+{
+    HalVec3 side, v;
+    HalQuat qp, qy, q;
+    c->escaping = 1;
+    c->lastDir = dir;
+    c->escapeDir = dir;
+    c->sameDirCount = 1;
+    c->newDirCount = 0;
+    c->escapeClear = (f32)c->sense.grid[3][1] * (c->sense.range / k_mvGridMax);
+    if (!(c->escapeClear >= c->sense.minClear))
+        c->escapeSpeed = c->speed / k_mvThree;
+    c->escapeTimer = 0.2f;
+    c->escapeTime = 0.0f;
+    c->escapePitch = pitch;
+    c->escapeYaw = yaw;
+    hal_VecCross(&side, &f->frame.up, &f->frame.fwd);
+    hal_QuatFromUnitAxisAngle(&qp, &side, pitch);
+    hal_QuatFromUnitAxisAngle(&qy, &f->frame.up, yaw);
+    hal_QuatMul(&qy, &qp, &q);
+    hal_QuatRotateVector(&q, &f->frame.fwd, &v);
+    c->escapePoint.x = v.x * c->speed * k * c->skill + f->frame.pos.x;
+    c->escapePoint.y = v.y * c->speed * k * c->skill + f->frame.pos.y;
+    c->escapePoint.z = v.z * c->speed * k * c->skill + f->frame.pos.z;
+    c->goal = c->escapePoint;
+    c->escapeHold = c->sense.range / c->speed;
+}
+
+// The area: outside it (box: any axis outside [pos, pos + size]; sphere: radius), fly back to
+// its centre until 4 units inside (half size, at least 0.5).
+static void Mv_ChaseArea(AiChase* c, ObjBody* f)
+{
+    if (c->areaType == 1) {
+        if (c->returning == 1) {
+            f32 hx = c->areaSize.x / k_mvTwo - k_mvSpeedDiv;
+            if (!(hx > k_mvZero))
+                hx = 0.5f;
+            f32 hy = c->areaSize.y / k_mvTwo - k_mvSpeedDiv;
+            if (!(hy > k_mvZero))
+                hy = 0.5f;
+            f32 hz = c->areaSize.z / k_mvTwo - k_mvSpeedDiv;
+            if (!(hz > k_mvZero))
+                hz = 0.5f;
+            if (c->areaCentre.x - hx < f->frame.pos.x && c->areaCentre.x + hx > f->frame.pos.x &&
+                c->areaCentre.y - hy < f->frame.pos.y && c->areaCentre.y + hy > f->frame.pos.y &&
+                c->areaCentre.z - hz < f->frame.pos.z && c->areaCentre.z + hz > f->frame.pos.z)
+                c->returning = 0;
+            else
+                c->goal = c->areaCentre;
+        } else if (!(f->frame.pos.x >= c->areaPos.x) || !(c->areaPos.x + c->areaSize.x >= f->frame.pos.x) ||
+                   !(f->frame.pos.y >= c->areaPos.y) || !(c->areaPos.y + c->areaSize.y >= f->frame.pos.y) ||
+                   !(f->frame.pos.z >= c->areaPos.z) || !(c->areaPos.z + c->areaSize.z >= f->frame.pos.z)) {
+            c->returning = 1;
+            c->goal = c->areaCentre;
+        }
+    } else if (c->areaType == 2) {
+        HalVec3 d;
+        d.x = f->frame.pos.x - c->areaPos.x;
+        d.y = f->frame.pos.y - c->areaPos.y;
+        d.z = f->frame.pos.z - c->areaPos.z;
+        f32 dist = hal_VecLength(&d);
+        if (c->returning == 1) {
+            f32 r = c->areaSize.x - k_mvSpeedDiv;
+            if (!(r > k_mvZero))
+                r = 0.5f;
+            if (dist >= r)
+                c->goal = c->areaCentre;
+            else
+                c->returning = 0;
+        } else if (dist >= c->areaSize.x) {
+            c->returning = 1;
+            c->goal = c->areaCentre;
+        }
+    }
+}
+
+
+// The chase speed wanted near the target (haveTarget, target ahead): within `near` of it its
+// speed, at most cruise + 1; beyond 18 units cruise + 1. Without a viewport-0 camera in mode 4
+// or more (or flag 0x10), approaching closes in harder on a timer (closeTimer, 2 + skill s).
+static void Mv_ChaseSpeedNear(AiChase* c, ObjBody* target)
+{
+    f32 near = c->sense.range + k_mvTenth;
+    u16* cam = Viewport_Camera(0);
+    u8 watched = (*(s32*)(cam + 4) >= 4 || (cam[0] & 0x10) != 0) ? 1 : 0;
+    if (watched) {
+        if (!(near >= k_mvThree))
+            near = 3.0f;
+        if (c->targetDist > near) {
+            if (c->targetDist >= k_mvNear)
+                c->chaseSpeed = c->cruiseSpeed + k_mvOne;
+            else
+                c->chaseSpeed = 0.0f;
+        } else {
+            c->chaseSpeed = hal_VecLength(&target->vel);
+            if (!(c->cruiseSpeed + k_mvOne >= c->chaseSpeed))
+                c->chaseSpeed = c->cruiseSpeed + k_mvOne;
+        }
+        return;
+    }
+    f32 lim = c->closeTimer > k_mvZero ? k_mvSpeedDiv + c->skill : 3.0f;
+    if (!(near >= lim))
+        near = lim;
+    if (c->targetDist > near) {
+        if (c->targetDist >= k_mvNear)
+            c->chaseSpeed = c->cruiseSpeed + k_mvOne;
+        else if (Mv_IsZero(c->closeTimer))
+            c->chaseSpeed = 0.0f;
+        else
+            c->closeTimer = 0.0f;
+    } else {
+        c->chaseSpeed = hal_VecLength(&target->vel);
+        if (c->closeTimer > k_mvZero)
+            c->chaseSpeed = c->chaseSpeed - c->chaseSpeed / k_mvCloseDiv;
+        else
+            c->closeTimer = k_mvTwo + c->skill;
+        if (!(c->cruiseSpeed + k_mvOne >= c->chaseSpeed))
+            c->chaseSpeed = c->cruiseSpeed + k_mvOne;
+    }
+}
+
+// Blend speed towards speedGoal over speedTime (accelerating takes skill s, slowing down
+// slowTime * skill / 2).
+static void Mv_ChaseSpeedGoal(AiChase* c, f32 goal, f32 slowTime)
+{
+    c->speedGoal = goal;
+    if (!(goal >= k_mvOne))
+        c->speedGoal = 1.0f;
+    if (c->speedGoal > c->speed)
+        c->speedTime = k_mvTwo * c->skill / k_mvTwo;
+    else
+        c->speedTime = slowTime * c->skill / k_mvTwo;
+    c->speedRate = (c->speedGoal - c->speed) / c->speedTime;
+}
+
+static void Mv_ChaseSpeed(AiChase* c, f32 dt)
+{
+    if (!Mv_IsEq(c->speed, c->speedGoal)) {
+        c->speedTime = c->speedTime - dt;
+        if (c->speedTime > k_mvZero)
+            c->speed = c->speedRate * dt + c->speed;
+        else
+            c->speed = c->speedGoal;
+        return;
+    }
+    f32 want;
+    if (Mv_IsZero(c->chaseSpeed) && Mv_IsZero(c->escapeSpeed))
+        want = 0.0f;
+    else if (Mv_IsZero(c->chaseSpeed) && !Mv_IsZero(c->escapeSpeed))
+        want = c->escapeSpeed;
+    else if (!Mv_IsZero(c->chaseSpeed) && Mv_IsZero(c->escapeSpeed))
+        want = c->chaseSpeed;
+    else
+        want = c->escapeSpeed > c->chaseSpeed ? c->escapeSpeed : c->chaseSpeed;
+    if (!Mv_IsZero(want))
+        Mv_ChaseSpeedGoal(c, want, k_mvOne);
+    else if (!Mv_IsEq(c->speedGoal, c->cruiseSpeed))
+        Mv_ChaseSpeedGoal(c, c->cruiseSpeed, k_mvSlowTime);
+    else
+        c->speed = c->speedGoal;
+}
+
+// Rotate the frame's forward and up vectors by q.
+static void Mv_ChaseRotate(HalQuat* q, ObjBody* f, u8 fwdToo)
+{
+    HalVec3 v;
+    if (fwdToo) {
+        hal_QuatRotateVector(q, &f->frame.fwd, &v);
+        f->frame.fwd = v;
+    }
+    hal_QuatRotateVector(q, &f->frame.up, &v);
+    f->frame.up = v;
+}
+
+// MSG 9 kind 6 to itself: crashed (into the ground or the object ahead).
+static void Mv_ChaseCrash(AiRec* ai)
+{
+    AiPathEventMsg m;
+    m.a0 = 0xffffffff;
+    m.kind = 6;
+    msg_SendToList(ai->objId, 9, &m);
+}
+
+// 0x00407aa4: mode 4. Chase the player (the idle target when the player object has flag 0x10),
+// dodging what the sense grid shows ahead (AiMove_PickDirection), staying above the ground and
+// inside the area, matching the target's speed when close, turning at turnRate (behind the
+// target: * behindTurn) and levelling the wings. Under the ground: MSG 9 kind 6 to itself;
+// flying into the object ahead (blockerId, grid cell 0) also hurts that object
+// (66.67 * (3 - its model's +0x48 value)).
+void __cdecl AiMove_UpdateFollow(AiRec* ai, f32 dt)
+{
+    AiChase* c = &ai->move.chase;
+    AiSense* s = &c->sense;
+    ObjBody* f = (ObjBody*)Obj_GetFrame(ai->objId);
+    ObjBody* target;
+    u8 haveTarget;
+    f32 pitch, yaw;
+
+    if ((Obj_Get(Player_GetObjId(0))->flags & 0x10) == 0) {
+        c->targetPos = Player_GetFrame(0)->frame.pos;
+        target = Player_GetFrame2(0);
+        haveTarget = 1;
+    } else {
+        target = &c->idleTarget;
+        c->targetPos = c->idleTarget.frame.pos;
+        haveTarget = 0;
+    }
+
+    AiMove_Sense(ai, dt);
+    s32 dir = AiMove_PickDirection(ai, dt, &pitch, &yaw);
+    f32 k = k_mvDodgeSpeed * c->skill;
+    c->turnRate = c->maxTurn;
+    if (dir >= 0 && dir <= 7) {
+        u8 dodge = 0;
+        if (c->escaping == 0) {
+            dodge = 1;
+        } else {
+            c->escapeTime = c->escapeTime + dt;
+            f32 clear = (f32)s->grid[3][1] * (s->range / k_mvGridMax);
+            if (dir == c->escapeDir) {
+                c->sameDirCount++;
+                c->escapeTimer = c->escapeTimer - dt;
+                if (c->escapeTimer > k_mvZero) {
+                    c->newDirCount = 0;
+                    c->lastDir = c->escapeDir;
+                } else {
+                    c->escapeTimer = 0.2f;
+                    if (clear > c->escapeClear) {
+                        k = k_mvDodgeSpeed * c->skill;
+                    } else {
+                        k = k_mvOne * c->skill;
+                        c->turnRate = 100.0f;
+                    }
+                    dodge = 1;
+                }
+            } else if (dir == c->lastDir) {
+                c->newDirCount++;
+                if (c->newDirCount >= 20 || !(clear >= k_mvOne))
+                    dodge = 1;
+            } else {
+                c->lastDir = (s8)dir;
+                c->newDirCount = 1;
+            }
+        }
+        if (dodge)
+            Mv_ChaseDodge(c, f, (s8)dir, pitch, yaw, k);
+    } else {
+        if (c->escaping != 0) {
+            c->escapeHold = c->escapeHold - dt;
+            if (c->escapeHold > k_mvZero) {
+                c->escapePoint.x = f->frame.fwd.x * c->speed * k * c->skill + f->frame.pos.x;
+                c->escapePoint.y = f->frame.fwd.y * c->speed * k * c->skill + f->frame.pos.y;
+                c->escapePoint.z = f->frame.fwd.z * c->speed * k * c->skill + f->frame.pos.z;
+                c->goal = c->escapePoint;
+            } else {
+                c->escaping = 0;
+            }
+        } else {
+            c->goal = c->targetPos;
+        }
+        c->escapeSpeed = 0.0f;
+    }
+
+    // Ground (y grows downwards): within 0.5 of it, climb to 10 above.
+    f32 ground = World_GetHeight(f->frame.pos.x, f->frame.pos.z, g_AiMoveCache, NULL);
+    if (f->frame.pos.y + k_mvHalf >= ground) {
+        c->goal.x = f->frame.pos.x;
+        c->goal.y = ground - k_mvTen;
+        c->goal.z = f->frame.pos.z;
+        c->turnRate = 100.0f;
+    }
+    Mv_ChaseArea(c, f);
+
+    HalVec3 d;
+    d.x = c->targetPos.x - f->frame.pos.x;
+    d.y = c->targetPos.y - f->frame.pos.y;
+    d.z = c->targetPos.z - f->frame.pos.z;
+    if (c->closeTimer > k_mvZero) {
+        c->closeTimer = c->closeTimer - dt;
+        if (!(c->closeTimer >= k_mvZero))
+            c->closeTimer = 0.0f;
+    }
+    f32 turnK;
+    if (haveTarget) {
+        c->targetDist = hal_VecLength(&d);
+        if (!(hal_VecDot(&d, &f->frame.fwd) >= k_mvZero)) {
+            turnK = c->behindTurn;
+            c->chaseSpeed = 0.0f;
+        } else {
+            turnK = 1.0f;
+            Mv_ChaseSpeedNear(c, target);
+        }
+    } else {
+        turnK = 1.0f;
+        c->targetDist = 1000000.0f;
+        c->chaseSpeed = 0.0f;
+    }
+    Mv_ChaseSpeed(c, dt);
+
+    // Turn towards the goal; flying straight while the goal gets farther, wobble by up to
+    // turnRate * dt.
+    HalQuat q;
+    d.x = c->goal.x - f->frame.pos.x;
+    d.y = c->goal.y - f->frame.pos.y;
+    d.z = c->goal.z - f->frame.pos.z;
+    f32 dist = hal_VecLength(&d);
+    if (!Mv_IsZero(dist)) {
+        hal_VecNormalize(&d);
+        f32 ang = Math_Acos(hal_VecDot(&d, &f->frame.fwd)) * k_mvRadToDeg;
+        if (!Mv_IsZero(ang)) {
+            if (!(c->turnRate * turnK * dt >= ang))
+                ang = c->turnRate * turnK * dt;
+            HalVec3 axis;
+            hal_VecCross(&axis, &f->frame.fwd, &d);
+            hal_QuatFromAxisAngle(&q, &axis, ang);
+            Mv_ChaseRotate(&q, f, 1);
+            Frame_OrthonormalizeSnap(&f->frame);
+            c->straightTime = 0.0f;
+            c->lastGoalDist = dist;
+        } else {
+            c->straightTime = c->straightTime + dt;
+            if (dist > c->lastGoalDist && c->straightTime > k_mvHalf) {
+                f32 r = (f32)(crt_rand() & 0x7f) - k_mvRandHalf;
+                hal_QuatFromUnitAxisAngle(&q, &f->frame.up, r / (k_mvRandHalf / (c->turnRate * dt)));
+                Mv_ChaseRotate(&q, f, 1);
+                Frame_OrthonormalizeSnap(&f->frame);
+            }
+            c->lastGoalDist = dist;
+        }
+    }
+
+    f->vel.x = f->frame.fwd.x * c->speed;
+    f->vel.y = f->frame.fwd.y * c->speed;
+    f->vel.z = f->frame.fwd.z * c->speed;
+    f->frame.pos.x = f->vel.x * dt + f->frame.pos.x;
+    f->frame.pos.y = f->vel.y * dt + f->frame.pos.y;
+    f->frame.pos.z = f->vel.z * dt + f->frame.pos.z;
+
+    // Level the wings by up to turnRate * dt.
+    HalVec3 worldUp = {0.0f, 1.0f, 0.0f};
+    HalVec3 right, level;
+    hal_VecCross(&right, &f->frame.up, &f->frame.fwd);
+    hal_VecCross(&level, &worldUp, &f->frame.fwd);
+    f32 len = hal_VecLength(&level);
+    if (len > k_mvLevelEps) {
+        level.x = level.x / len;
+        level.y = level.y / len;
+        level.z = level.z / len;
+        HalVec3 n;
+        hal_VecCross(&n, &f->frame.fwd, &level);
+        hal_VecNormalize(&n);
+        f32 roll = -Math_Asin(hal_VecDot(&right, &n)) * k_mvRadToDeg;
+        if ((double)(c->turnRate * dt) < crt_fabs((double)roll))
+            roll = c->turnRate * dt * (!(roll >= k_mvZero) ? -1.0f : 1.0f);
+        hal_QuatFromUnitAxisAngle(&q, &f->frame.fwd, roll);
+        Mv_ChaseRotate(&q, f, 0);
+    }
+
+    if (!(ground > f->frame.pos.y)) {
+        Mv_ChaseCrash(ai);
+        return;
+    }
+    if (s->grid[3][1] != 0 || c->blockerId == 0xffff)
+        return;
+    GameObj* hit = Obj_Get(c->blockerId);
+    ModelInst* inst = (ModelInst*)hit->inst;
+    if (inst != NULL) {
+        f32 v = k_mvThree - *(f32*)((u8*)inst->def + 0x48);
+        if (v > k_mvZero) {
+            ObjHitMsg m;
+            m.sourceId = -1;
+            m.unk_02 = 0xffff;
+            m.type = 0;
+            m.damage = (u16)(s32)(k_mvRamDamage * v);
+            m.pos = NULL;
+            msg_SendToList(c->blockerId, MSG_HIT, &m);
+        }
+    }
+    Mv_ChaseCrash(ai);
+}
+RE_HOOK(0x00407AA4, AiMove_UpdateFollow);

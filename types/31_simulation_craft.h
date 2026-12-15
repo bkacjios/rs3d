@@ -274,6 +274,62 @@ typedef struct AiRoam {
     u8   pad_36[2];
 } AiRoam;
 
+/* AI movement, mode 4: chase the player and steer round obstacles (AiRec +0x08;
+ * AiMove_StartChase / AiMove_UpdateChase, src/ai/ai_movement.c). Obstacle sensing: AiSense. */
+typedef struct AiSense {
+    f32  yawSpread;         /* +0x00 11.25: probes at 0, +-1/3, +-2/3 of 3 * this degrees (yaw) */
+    f32  pitchSpread;       /* +0x04 22.5: probes pitched by +-this */
+    f32  range;             /* +0x08 probe length: skill * 5, at least 1 */
+    f32  minClear;          /* +0x0c clearance wanted: skill * 2, at least 0.4 */
+    u8   grid[7][3];        /* +0x10 free distance * 255 / range per direction, 0xff = unknown.
+                             * Row = yaw -1, -2/3, -1/3, 0, 1/3, 2/3, 1 (x 3 * yawSpread);
+                             * column = pitch +, 0, - (x pitchSpread). */
+    u8   pad_25[3];
+} AiSense;
+
+typedef struct AiChase {
+    HalVec3 targetPos;      /* +0x00 (AiRec +0x08) player position, idleTarget.pos without a player */
+    HalVec3 goal;           /* +0x0c point steered at */
+    f32  cruiseSpeed;       /* +0x18 AiMove_StartChase arg 3 */
+    f32  maxTurn;           /* +0x1c degrees per second, 10..180 */
+    f32  speed;             /* +0x20 */
+    f32  turnRate;          /* +0x24 this frame: maxTurn, 100 near obstacles and the ground */
+    f32  targetDist;        /* +0x28 */
+    f32  escapeSpeed;       /* +0x2c speed / 3 while dodging a close obstacle */
+    f32  chaseSpeed;        /* +0x30 */
+    f32  skill;             /* +0x34 1 - arg5 / 10, at least 0.1 */
+    f32  behindTurn;        /* +0x38 1 + arg5 / 10: turn factor with the target behind */
+    f32  speedGoal;         /* +0x3c */
+    f32  speedTime;         /* +0x40 */
+    f32  speedRate;         /* +0x44 */
+    AiSense sense;          /* +0x48 (AiRec +0x50) */
+    HalVec3 escapePoint;    /* +0x70 */
+    f32  escapeTime;        /* +0x7c */
+    f32  escapePitch;       /* +0x80 */
+    f32  escapeYaw;         /* +0x84 */
+    f32  escapeClear;       /* +0x88 clearance ahead when the dodge started */
+    f32  escapeTimer;       /* +0x8c re-check every 0.2 s */
+    s16  sameDirCount;      /* +0x90 */
+    s16  newDirCount;       /* +0x92 frames another direction was picked */
+    s8   escapeDir;         /* +0x94 AiMove_PickDirection code 0..7 */
+    s8   lastDir;           /* +0x95 */
+    u8   escaping;          /* +0x96 */
+    u8   pad_97;
+    ObjBody idleTarget;     /* +0x98 chased when the player object is dead (flag 0x10); not written here */
+    HalVec3 areaPos;        /* +0xc8 (AiRec +0xd0) area actor position (box corner / sphere centre) */
+    HalVec3 areaCentre;     /* +0xd4 */
+    HalVec3 areaSize;       /* +0xe0 box size, or x = sphere radius */
+    s16  areaType;          /* +0xec 0 none, 1 box (actor type 6), 2 sphere (actor type 7) */
+    s16  pad_ee;
+    u16  blockerId;         /* +0xf0 object hit by the forward probe, 0xffff none */
+    s16  returning;         /* +0xf2 outside the area: flying back to its centre */
+    f32  straightTime;      /* +0xf4 time on target without turning */
+    f32  lastGoalDist;      /* +0xf8 */
+    f32  escapeHold;        /* +0xfc keep going straight after a dodge: range / speed seconds */
+    f32  closeTimer;        /* +0x100 */
+    u32  unk_104;
+} AiChase;
+
 /* AI record (GameObj.unk_10). Movement controller at the start, target link at +0x114,
  * guns at +0x138 and +0x164, health at +0x190. */
 typedef struct AiRec {
@@ -281,10 +337,11 @@ typedef struct AiRec {
     union {
         AiPath path;        /* +0x008 mode 1 */
         AiRoam roam;        /* +0x008 modes 2, 3 */
+        AiChase chase;      /* +0x008 mode 4 */
         u8   raw[0x108];
     } move;
     u16  moveFlags;         /* +0x110 AiMove_SetFlags */
-    u8   moveMode;          /* +0x112 0 none, 1 path, 2 heading, 3 orbit, 4 follow */
+    u8   moveMode;          /* +0x112 0 none, 1 path, 2 roam (sphere), 3 roam (box), 4 chase */
     u8   unk_113;
     AiTarget target;        /* +0x114 Ai_SelectTarget */
     AiGun guns[2];          /* +0x138 */
