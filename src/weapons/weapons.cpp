@@ -8,7 +8,6 @@
 #define g_PlayerShotCount RE_GLOBAL(0x007041D4, s32)   // shots fired by player 0 (mission stats) [I]
 
 RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty; called with 0xfa
-RE_FUNC(0x004C6630, s32, __cdecl, Missile_Handler, (GameObj* obj, s16 msg, void* data));
 
 static inline u16 Weapon_Damage(u32 offset)
 {

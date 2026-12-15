@@ -106,6 +106,42 @@ struct BombVars {
 };
 static_assert(sizeof(BombVars) == 0xdc, "BombVars size");
 
+// Missile / torpedo variables (obj->mem, 0xc4 of the 0x100-byte block), wpn_missile.c.
+struct MissileVars {
+    ModelInst* inst;    // +0x00 Model_CreateInst(g_ProjectileModelNames[type])
+    ObjBody body;       // +0x04 obj->frame points here
+    HalVec3 scale;      // +0x34 ProjectileParams.size
+    f32 age;            // +0x40
+    u16 ownerId;        // +0x44
+    u16 lightId;        // +0x46 dynamic light (Shockwave_Handler) or 0xffff
+    u16 damage;         // +0x48
+    s16 type;           // +0x4a 10, 11 missiles, 13 proton torpedo, 14 cluster missile
+    u16 targetList;     // +0x4c
+    u16 targetNode;     // +0x4e
+    s8 homing;          // +0x50 steering toward the target
+    s8 hasTarget;       // +0x51 MSG 10 kind 0 gave a target; homing starts at homeDelay
+    s8 burnedOut;       // +0x52 motor off: Missile_Turn only
+    u8 mode;            // +0x53 MSG 10 kind 0 +0x14 (0 or 1) [I]
+    f32 burnTime;       // +0x54 3 s (cluster: 0.2 s, attract mode 0.8 s, target set: 12 s or given)
+    f32 speed;          // +0x58 launch speed
+    f32 unk_5c;         // +0x5c
+    f32 unk_60;         // +0x60
+    f32 unk_64;         // +0x64 MSG 10 kind 0 +0x04
+    f32 unk_68;         // +0x68 5; MSG 10 kind 0 +0x10 when >= 0
+    f32 turnRate;       // +0x6c 5; MSG 10 kind 0 +0x0c when > 0, kind 3
+    f32 homeDelay;      // +0x70 0.2 s; MSG 10 kind 4
+    f32 unk_74;         // +0x74
+    s16 trailId;        // +0x78 smoke trail (Sfx_CreateTrail)
+    u8 targetIsPlayer;  // +0x7a
+    u8 soundOn;         // +0x7b engine sound emitter below is active
+    u8 emitter[0x44];   // +0x7c MusyX emitter of the engine sound
+    u8 soundSlot;       // +0xc0 index into g_MissileEmitters or 0xff
+    u8 splits;          // +0xc1 cluster missile: Missile_Split at burn-out
+    u8 unk_c2;          // +0xc2 MSG 10 kind 5
+    u8 unk_c3;          // +0xc3 MSG 10 kind 0 on a cluster missile
+};
+static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
+
 // ---- globals ---------------------------------------------------------------------------------
 #define g_LaserEmitters      RE_ARRAY(0x0064C4A8, u8)      // 4 MusyX emitters, 0x44 bytes each
 #define g_LaserEmitterFree   RE_ARRAY(0x0064C474, u8)      // stack of free emitter slots
@@ -118,6 +154,12 @@ static_assert(sizeof(BombVars) == 0xdc, "BombVars size");
 #define g_LightPalette       RE_GLOBAL(0x00704070, void*)
 #define g_BombSpriteId       RE_GLOBAL(0x0064C5F8, u16)
 #define g_AudioDataStatic    RE_GLOBAL(0x007041CF, u8)     // audio g_audioDataStatic: no stats when set
+#define g_MissileEmitters    RE_ARRAY(0x0064C608, u8)      // 4 MusyX emitters, 0x44 bytes each
+#define g_MissileEmitterFree RE_ARRAY(0x0064C718, u8)
+#define g_MissileEmitterCount RE_GLOBAL(0x0064C600, u8)
+#define g_ProjectileModelNames RE_ARRAY(0x00601CE0, const char*) // per type: red_laser, ..., ph_torp
+#define g_MissileLod         RE_ARRAY(0x00601FB0, f32)     // {2, 0, 0.5, 0.5}
+#define g_ParticleColours    RE_GLOBAL(0x00704CC8, u8*)    // trail colour tables (+0x140...)
 #define g_CurrentLevel       RE_GLOBAL(0x00704264, u32)
 #define g_LaserLodPlayer     RE_ARRAY(0x00601D28, f32)     // {2, 4}
 #define g_LaserLodOther      RE_ARRAY(0x00601D20, f32)     // {0.7, 1.2}
@@ -143,8 +185,25 @@ RE_FUNC(0x00484EA2, void, __cdecl, Sfx_SpawnBigExplosion, (HalVec3* pos, f32 sca
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,
         f32* outDepth));
 
+RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (HalVec3* pos, f32 scale));
+RE_FUNC(0x004C3C64, void, __cdecl, Shockwave_Spawn, (HalVec3* pos));
+// Nearest object of `list` (not selfId / ignoreId) touched during dt; 0xffff = none [I].
+RE_FUNC(0x004C3B73, u16, __cdecl, Weapon_FindTargetNear,
+        (ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out));
+RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));
+// audio: smoke trail following parentObj; 7 arguments at the missile call site.
+RE_FUNC(0x0047FFA3, s16, __cdecl, Sfx_CreateTrail,
+        (u16 parentObj, f32 width, s16 count, HalVec3* offset, void* colours, s32 a, s32 b));
+RE_FUNC(0x00481352, void, __cdecl, Sfx_KillTrail, (s16 trailObj));
+// wpn_missile.c helpers, still original
+RE_FUNC(0x004C7657, void, __cdecl, Missile_StopSound, (MissileVars* v));
+RE_FUNC(0x004C767B, void, __cdecl, Missile_Steer, (MissileVars* v, ObjBody* target, f32 dt));
+RE_FUNC(0x004C7CD0, void, __cdecl, Missile_Turn, (MissileVars* v, f32 dt));
+RE_FUNC(0x004C7EC5, void, __cdecl, Missile_Split, (MissileVars* v, f32 dt));
+
 // ---- decompiled (src/weapons/weapons.cpp) ----------------------------------------------------
 s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Laser_Home(LaserVars* v, f32 dt);
 s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId);
+s32 __cdecl Missile_Handler(GameObj* obj, s16 msg, void* data);
