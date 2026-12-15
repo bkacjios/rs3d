@@ -1,0 +1,129 @@
+// Libs/insane/source/image/Readilbm.c (file name from the assert strings): ImgIlbm image reader: service startup/shutdown, handle close and the one-shot ReadImage/WriteImage entry
+// Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
+//
+// The module's state lives in the EXE (.bss at 0x6c52xx..0x6c54xx), bound by address. Its service
+// tables come from the LecShare host (MEMORY.workspace, FILE.io, ...); slot 1 of both is Free.
+#include <string.h>
+
+#include "re/hook.h"
+#include "insane/insane.h"
+#include "fett/fett.h"
+
+#define STR(a) ((char *)(a))
+typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
+typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
+
+static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
+{
+    void *p;
+    memcpy(&p, (const u8 *)base + off, sizeof p);
+    return p;
+}
+
+RE_FUNC(0x0053BD92, s32, __cdecl, ImgIlbm_Open, (void **handle, const char *name));
+RE_FUNC(0x0053C0ED, s32, __cdecl, ImgIlbm_GetFrame, (void *handle, u8 *pixels, u32 *palette));
+
+// ---- ImgIlbm: Startup acquires the services, Shutdown releases them ----
+#define ImgIlbm_host RE_GLOBAL(0x006C5420, LecShareHost *)
+#define ImgIlbm_param RE_GLOBAL(0x006C5BF8, void *)
+// 0053bb67
+s32 __cdecl ImgIlbm_Startup(void)
+{
+    RE_GLOBAL(0x006C5418, void *) = ImgIlbm_host->Acquire(STR(0x006375C8), ImgIlbm_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C541C, void *) = ImgIlbm_host->Acquire(STR(0x006375DC), ImgIlbm_param);   // "FILE.io"
+    
+    if (RE_GLOBAL(0x006C5418, void *) == 0) {
+        ImgIlbm_host->Error(STR(0x006375E4));
+        return -1;
+    }
+    else if (RE_GLOBAL(0x006C541C, void *) == 0) {
+        ImgIlbm_host->Error(STR(0x00637618));
+        return -1;
+    }
+    return 0;
+}
+RE_HOOK(0x0053BB67, ImgIlbm_Startup);
+
+// 0053bbe4
+void __cdecl ImgIlbm_Shutdown(void)
+{
+    ImgIlbm_host->Release(RE_GLOBAL(0x006C5418, void *));
+    ImgIlbm_host->Release(RE_GLOBAL(0x006C541C, void *));
+}
+RE_HOOK(0x0053BBE4, ImgIlbm_Shutdown);
+
+// 0053c02e: frees the file handle (+0x20) and the decoder state ("Readilbm.c" line 319)
+void __cdecl ImgIlbm_Close(void **handle)
+{
+    void *h = *handle;
+    if (h != 0) {
+        ((FreeFn)RE_GLOBAL(0x006C541C, void **)[1])(RdPtr(h, 0x20));
+        if (h != 0)
+            ((MemFreeFn)RE_GLOBAL(0x006C5418, void **)[1])(h, STR(0x006378D8), 319);
+        *handle = 0;
+    }
+}
+RE_HOOK(0x0053C02E, ImgIlbm_Close);
+
+// 0053c32a: open, convert one frame, close
+s32 __cdecl ImgIlbm_ReadImage(u8 *pixels, u32 *palette, char *name)
+{
+    void *h;
+    s32 r = ImgIlbm_Open(&h, name);
+    if (r == 0) {
+        r = ImgIlbm_GetFrame(h, pixels, palette);
+        ImgIlbm_Close(&h);
+    }
+    return r;
+}
+RE_HOOK(0x0053C32A, ImgIlbm_ReadImage);
+
+
+RE_FUNC(0x0059EFB0, int, __cdecl, Crt_Stricmp, (const char *a, const char *b));
+typedef void *(__cdecl * FileOpenFn)(const char *name, const char *mode);
+typedef s32(__cdecl * FileReadFn)(void *file, void *buf, s32 n);
+typedef void(__cdecl * FileCloseFn)(void *file);
+
+static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8 *)base + off, 4); return v; }
+
+// 0053bccd: ".lbm", or (pass != 0) an IFF "FORM....ILBM" header.
+s32 __cdecl ImgIlbm_Accepts(const char *name, s32 pass)
+{
+    s32 len = (s32)strlen(name);
+    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(0x006377D0)) == 0)
+        return 1;
+    if (pass != 0) {
+        void **file = RE_GLOBAL(0x006C541C, void **);
+        void *f = ((FileOpenFn)file[0])(name, STR(0x006377D8));
+        if (f) {
+            u8 header[12];
+            ((FileReadFn)file[2])(f, header, 12);
+            ((FileCloseFn)file[1])(f);
+            if (memcmp(header, STR(0x006377DC), 4) == 0 && memcmp(header + 8, STR(0x006377E4), 4) == 0)
+                return 1;
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x0053BCCD, ImgIlbm_Accepts);
+
+// 0053c086: READANIM slot 3
+s32 __cdecl ImgIlbm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)
+{
+    const u8 *h = (const u8 *)handle;
+    if (!handle)
+        return -0x69;
+    if (width)
+        *width = *(const s16 *)(h + 4);
+    if (height)
+        *height = *(const s16 *)(h + 6);
+    if (extra)
+        *extra = (u32)RdS32(h, 0x2c);
+    if (rate)
+        *rate = 100000;
+    if (pixelKind)
+        *pixelKind = 0;
+    return 0;
+}
+RE_HOOK(0x0053C086, ImgIlbm_GetInfo);
+

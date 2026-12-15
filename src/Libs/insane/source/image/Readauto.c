@@ -56,3 +56,52 @@ s32 __cdecl ImgPcx_Accepts(const char *name, s32 pass)
     return 0;
 }
 RE_HOOK(0x00539F4D, ImgPcx_Accepts);
+
+// ---- READANIM "auto" reader: service startup/shutdown and the one-shot ReadImage -----------------
+#define STR(a) ((char *)(a))
+RE_FUNC(0x0053CC53, s32, __cdecl, ImgAuto_Open, (void **handle, const char *name));
+RE_FUNC(0x0053CE98, s32, __cdecl, ImgAuto_GetFrame, (void *handle, u8 *pixels, u32 *palette));
+RE_FUNC(0x0053CE03, void, __cdecl, ImgAuto_Close, (void **handle));
+
+// ---- ImgAuto: Startup acquires the services, Shutdown releases them ----
+#define ImgAuto_host RE_GLOBAL(0x006C5C08, LecShareHost *)
+#define ImgAuto_param RE_GLOBAL(0x006C5C0C, void *)
+// 0053ca07
+s32 __cdecl ImgAuto_Startup(void)
+{
+    RE_GLOBAL(0x006C5C00, void *) = ImgAuto_host->Acquire(STR(0x00637994), ImgAuto_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C5C04, void *) = ImgAuto_host->Acquire(STR(0x006379A8), ImgAuto_param);   // "FILE.io"
+    
+    if (RE_GLOBAL(0x006C5C00, void *) == 0) {
+        ImgAuto_host->Error(STR(0x006379B0));
+        return -1;
+    }
+    else if (RE_GLOBAL(0x006C5C04, void *) == 0) {
+        ImgAuto_host->Error(STR(0x006379E4));
+        return -1;
+    }
+    return 0;
+}
+RE_HOOK(0x0053CA07, ImgAuto_Startup);
+
+// 0053ca84
+void __cdecl ImgAuto_Shutdown(void)
+{
+    ImgAuto_host->Release(RE_GLOBAL(0x006C5C00, void *));
+    ImgAuto_host->Release(RE_GLOBAL(0x006C5C04, void *));
+}
+RE_HOOK(0x0053CA84, ImgAuto_Shutdown);
+
+// 0053cc05: open, convert one frame, close
+s32 __cdecl ImgAuto_ReadImage(u8 *pixels, u32 *palette, char *name)
+{
+    void *h;
+    s32 r = ImgAuto_Open(&h, name);
+    if (r == 0) {
+        r = ImgAuto_GetFrame(h, pixels, palette);
+        ImgAuto_Close(&h);
+    }
+    return r;
+}
+RE_HOOK(0x0053CC05, ImgAuto_ReadImage);
+
