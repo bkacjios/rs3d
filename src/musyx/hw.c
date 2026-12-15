@@ -299,7 +299,7 @@ void __fastcall hw_NopParam(u32 a) { (void)a; }
 RE_HOOK(0x005986EF, hw_NopParam);
 void __cdecl hw_Nop(void) {}
 RE_HOOK(0x005986FA, hw_Nop);
-void __cdecl hwFlushStream(void) {}
+void __fastcall hwFlushStream(void* buf, u32 n) { (void)buf; (void)n; }   // no-op on PC; takes a range
 RE_HOOK(0x00598712, hwFlushStream);
 
 // 005986ff
