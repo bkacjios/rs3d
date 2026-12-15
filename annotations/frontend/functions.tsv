@@ -310,7 +310,7 @@
 0044a4fc	Bridge_SetBriefingText	void __cdecl Bridge_SetBriefingText(u8 level)	"%s\n%s"
 0044a6bc	Bridge_UpdateBriefing	void __cdecl Bridge_UpdateBriefing(f32 dt)	advances the briefing text glow, starts/stops the briefing speech and click sounds on its events, restarts speech when the timer runs out
 0044a855	Bridge_InitFonts	void __cdecl Bridge_InitFonts(void)	
-0044a9aa	Bridge_SetHighlight	void __cdecl Bridge_SetHighlight(u8 index, u32 flags, u32 arg)	
+0044a9aa	Bridge_SetHighlight	void __cdecl Bridge_SetHighlight(u8 index, u8 slot, f32 alpha)	slot only used through & 0xff
 # ---- title.c: title screen, save slots, menus, tally, credits, ending
 0044aea0	Title_Run	void __cdecl Title_Run(u8 a, u8 b)	title / main menu / pilot slots state machine (15 KB)
 0044ebb1	Title_UpdateTransition	void __cdecl Title_UpdateTransition(s32 s, u32 b)	

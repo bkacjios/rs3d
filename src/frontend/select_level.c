@@ -358,3 +358,81 @@ void __cdecl Bridge_ShowCraftInfo(LayerPool* pool, u8 level)
     }
 }
 RE_HOOK(0x0044A2F2, Bridge_ShowCraftInfo);
+
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x004482C6, void, __cdecl, Bridge_Update, (void));
+RE_FUNC(0x0044953F, void, __cdecl, Bridge_UpdateModels, (f32 dt));
+RE_FUNC(0x00448CBB, void, __cdecl, Bridge_UpdateCamera, (void));
+RE_FUNC(0x0044A9AA, void, __cdecl, Bridge_SetHighlight, (u8 index, u8 slot, f32 alpha));
+f32 __cdecl Frontend_GetFrameDelta(void);
+FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
+void __cdecl Input_PollMenu(void);
+void __cdecl Bridge_UpdateGlow(void);
+void __cdecl Bridge_UpdateBriefing(f32 dt);
+void __cdecl Bridge_CheckExit(void);
+u8 __cdecl Fade_Update(u32 unused0, u32 unused1, f32 dt);
+
+#define g_BridgeDt         RE_GLOBAL(0x0064906C, f32)
+#define g_BridgeClock      RE_GLOBAL(0x006491CC, f32)   // seconds * 30
+#define g_BridgeHlAlpha    RE_GLOBAL(0x00649194, f32)   // 0..1 highlight blend
+#define g_BridgeHlRate     RE_GLOBAL(0x006486E0, f32)
+#define g_BridgeFadeScale  RE_GLOBAL(0x00649268, f32)
+#define g_BridgeResult     RE_GLOBAL(0x0064884C, s32)   // selected level, 0xfffffe = back
+#define g_BridgeView       RE_ARRAY(0x00649130, u32)    // HalView: [0] = node list head, [2] = layer draw list
+
+// Push the model node `obj + 0xc` on the front of the view's node list (an inlined macro)
+static void Bridge_QueueNode(u32* view, u32 obj)
+{
+    *(u32*)(obj + 0xc) = view[0];
+    if (view[0] != 0)
+        *(u32*)(*(u32*)(obj + 0xc) + 4) = obj + 0xc;
+    *(u32*)(obj + 0x10) = 0;
+    view[0] = obj + 0xc;
+}
+
+// 00447f9f: one frame of the level-select bridge; 0xffffff while running, 0xfffffe on back, else the
+// selected level
+s32 __cdecl Bridge_Run(void)
+{
+    g_BridgeDt = Frontend_GetFrameDelta();
+    gsys_PollInput();
+    Input_PollMenu();
+    g_BridgeClock = g_BridgeDt * 30.0f + g_BridgeClock;
+    hal_IsRenderReady();
+    Bridge_UpdateBriefing(g_BridgeDt);
+    Bridge_Update();
+    Bridge_UpdateGlow();
+    Bridge_UpdateSpeech(g_BridgeDt);
+    FontFade_Update(RE_GLOBAL(0x0064919C, FontFade*), g_BridgeFadeScale, g_BridgeDt);
+    FontFade_Update(RE_GLOBAL(0x00648854, FontFade*), g_BridgeFadeScale, g_BridgeDt);
+    g_BridgeHlAlpha = g_BridgeHlRate * g_BridgeDt + g_BridgeHlAlpha;
+    if (g_BridgeHlAlpha > 1.0f)
+        g_BridgeHlAlpha = 1.0f;
+    if (g_BridgeHlAlpha < 0.0f)
+        g_BridgeHlAlpha = 0.0f;
+    Bridge_SetHighlight(RE_GLOBAL(0x006490BC, u8), RE_GLOBAL(0x006491A8, u8), g_BridgeHlAlpha);
+    Font_SetLayerAlpha(2, 0, (s8)(s32)(g_BridgeFadeScale * 255.0f));
+    Bridge_UpdateModels(g_BridgeDt);
+    g_BridgeView[0] = 0;
+    Bridge_UpdateCamera();
+    Bridge_QueueNode(g_BridgeView, RE_GLOBAL(0x0064924C, u32));
+    Bridge_QueueNode(g_BridgeView, RE_GLOBAL(0x0064920C, u32));
+    Bridge_QueueNode(g_BridgeView, RE_GLOBAL(0x0064922C, u32));
+    Bridge_QueueNode(g_BridgeView, RE_GLOBAL(0x006491EC, u32));
+    hal_BeginFrame();
+    g_BridgeView[2] = (u32)LayerPool_BuildDrawList(g_BridgePool);
+    hal_RenderView(g_BridgeView);
+    hal_TerminateFrameDL();
+    hal_EndFrame();
+    Bridge_CheckExit();
+    if (!Fade_Update((u32)g_BridgePool, (u32)g_BridgeView, g_BridgeDt))
+        return 0xffffff;
+    if (g_BridgeResult == 0xfffffe)
+        return 0xfffffe;
+    return g_BridgeResult;
+}
+RE_HOOK(0x00447F9F, Bridge_Run);
