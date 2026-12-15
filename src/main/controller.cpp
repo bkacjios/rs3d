@@ -456,3 +456,61 @@ void __cdecl Ctrl_SelectRegistryJoystick()
     g_SelectedJoystick = 0;
 }
 RE_HOOK(0x00468F07, Ctrl_SelectRegistryJoystick);
+
+// ---------------------------------------------------------------------------------------
+// Binding conflict check
+// ---------------------------------------------------------------------------------------
+#define g_CtrlConflictPairs RE_ARRAY(0x005F8060, u16)        // 16 pairs of actions that must not share an input
+RE_FUNC(0x004143FF, void, __cdecl, CraftFx_Kill, (void* craftVars));
+
+// 00468ac5: counts actions of the pair table that are bound to the same input. After 10
+// conflicts, if one of them is pressed, the player is killed and 0 is returned.
+// The conflict counter is reset only for the first three sets and carries into sets 3, 4 and
+// the keyboard cross-set test (original behaviour).
+s32 __cdecl Ctrl_CheckBindingConflicts()
+{
+    s32 count = 0;
+    bool kill = false;
+    for (int set = 0; set < 5 && !kill; set++) {
+        if (set <= 2)
+            count = 0;
+        for (int k = 0; k < 0x10; k++) {
+            u16 a = g_CtrlConflictPairs[k * 2];
+            u16 b = g_CtrlConflictPairs[k * 2 + 1];
+            if (g_CtrlBindings[set][a] != 0 && g_CtrlBindings[set][a] == g_CtrlBindings[set][b]) {
+                count++;
+                if (count >= 10) {
+                    s32 dev = set > 2 ? 2 : set;
+                    if (Ctrl_IsActionDown(-dev, a) != 0) {
+                        kill = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!kill) {
+        for (int k = 0; k < 0x10; k++) {
+            u16 u = g_CtrlConflictPairs[k * 2];
+            u16 v = g_CtrlConflictPairs[k * 2 + 1];
+            const u16* s2 = g_CtrlBindings[2];
+            const u16* s3 = g_CtrlBindings[3];
+            const u16* s4 = g_CtrlBindings[4];
+            bool hit = (s2[u] != 0 && s3[u] != 0 && (s2[u] == s3[v] || s2[v] == s3[u])) ||
+                       (s2[u] != 0 && s4[u] != 0 && (s2[u] == s4[v] || s2[v] == s4[u])) ||
+                       (s3[u] != 0 && s4[u] != 0 && (s3[u] == s4[v] || s3[v] == s4[u]));
+            if (hit) {
+                count++;
+                if (count >= 10 && Ctrl_IsActionDown(2, u) != 0) {
+                    kill = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!kill)
+        return 1;
+    CraftFx_Kill(reinterpret_cast<void*>(0x00704D44));       // player 0's craft vars
+    return 0;
+}
+RE_HOOK(0x00468AC5, Ctrl_CheckBindingConflicts);
