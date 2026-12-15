@@ -29,7 +29,7 @@
 #define g_maskObjects ((void *)0x00619E78)
 
 void __cdecl wor_CursorFree(void);
-RE_FUNC(0x00507372, void, __cdecl, wor_FontFree, (s32 all));
+s32 __cdecl wor_FontFree(s32 all);
 RE_FUNC(0x00507A46, s32, __cdecl, FettGui_ReadSettingsFile, (const char *dir, const char *name));
 RE_FUNC(0x00507CB1, s32, __cdecl, FettGui_WriteSettingsFile, (const char *dir, const char *name));
 RE_FUNC(0x00507EC5, s32, __cdecl, FettGui_ReadObjectsFile, (const char *dir, const char *name));

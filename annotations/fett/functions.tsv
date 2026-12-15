@@ -481,17 +481,17 @@
 00506f6b	FettView_Save	s32 __cdecl FettView_Save(const char *dir, const char *file)	Writes 'SWEETVIEW\t1\t0' header, templates, objects
 005070cc	wor_CursorLoad	s32 __cdecl wor_CursorLoad(s32 a0, s32 a1)	script native "wor_CursorLoad" (argc 2)
 00507136	wor_CursorFree	s32 __cdecl wor_CursorFree(void)	script native "wor_CursorFree" (argc 0)
-00507178	FettGui_SetCursor	void __cdecl FettGui_SetCursor(s32 cursor)	Selects the mouse cursor shape (draws it into the cursor bitmap and sets the hot spot)
+00507178	FettGui_SetCursor	s32 __cdecl FettGui_SetCursor(s32 cursor)	Selects the mouse cursor shape (draws it into the cursor bitmap, hot spot in the centre); returns the previous shape
 005072bd	wor_FontLoad	s32 __cdecl wor_FontLoad(s32 a0, s32 a1)	script native "wor_FontLoad" (argc 2)
-00507372	wor_FontFree	s32 __cdecl wor_FontFree(s32 a0)	script native "wor_FontFree" (argc 1)
-0050749e	FettGui_FontsDialog_749e		role not identified yet; size 300; dialog title "Fonts"
-005075ca	FettGui_Fn5075ca		role not identified yet; size 263
+00507372	wor_FontFree	s32 __cdecl wor_FontFree(s32 all)	script native "wor_FontFree" (argc 1): drops all fonts or the last one, reloads the rest
+0050749e	FettGui_FontsDialog	void __cdecl FettGui_FontsDialog(void)	Toggles the "Fonts" window (sample line of every loaded font)
+005075ca	FettGui_FontsProc	s32 __cdecl FettGui_FontsProc(u8 *win, s32 msg, s32 code)	Window proc of the fonts window; remembers its rectangle in 0x6ae738
 005076d1	FettGui_LoadIndexDialog	s32 __cdecl FettGui_LoadIndexDialog(void)	Load Index dialog; -1 when cancelled
 0050771c	FettGui_ResetIndex	s32 __cdecl FettGui_ResetIndex(void)	Restores the default index names and frees the links
 0050774a	FettGui_ReloadIndex	s32 __cdecl FettGui_ReloadIndex(void)	Re-reads the current index file
-0050777c	FettGui_Fn50777c		role not identified yet; size 252
-00507878	FettGui_Fn507878		role not identified yet; size 374
-005079ee	FettGui_Fn5079ee		role not identified yet; size 88
+0050777c	FettGui_PopupProc	s32 __cdecl FettGui_PopupProc(u8 *win, s32 msg, s32 code, const char *text)	Popup window proc: black box, grey frame, centred text (userdata)
+00507878	FettGui_Popup	void * __cdecl FettGui_Popup(const char *fmt, ...)	printf style popup window sized to its text; returns window or 0
+005079ee	FettGui_PopupClose	s32 __cdecl FettGui_PopupClose(void *win)	Closes a popup window and frees its bitmap
 00507a46	FettGui_ReadSettingsFile	s32 __cdecl FettGui_ReadSettingsFile(const char *dir, const char *name)	Reads a settings file (callee of FettGui_LoadSettings)
 00507cb1	FettGui_WriteSettingsFile	s32 __cdecl FettGui_WriteSettingsFile(const char *dir, const char *name)	Writes a settings file
 00507ec5	FettGui_ReadObjectsFile	s32 __cdecl FettGui_ReadObjectsFile(const char *dir, const char *name)	Reads an object file
