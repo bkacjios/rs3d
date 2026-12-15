@@ -711,3 +711,6 @@ The table is symmetric: phase 63-k is phase k with its taps reversed. Phases 0-3
 {-289,18413,14997,-340} {-306,17937,15493,-341} {-320,17456,15988,-340} {-330,16970,16480,-337}
 ```
 The float path uses the same table divided by 32768 (floats at 007bf220).
+
+## Decompiled state (round 2)
+Readable C++ now exists for: MusyX data module (src/musyx/data.cpp), group push/pop (group.cpp), sal mixer control + envelope + per-tick driver salMix (sal.cpp), SongMgr state machine (src/main/SongMgr.cpp). For an SDL3 port these are the contract: salMix(numSamples, out) renders s16 stereo from 4 float/int buses; surround folds into L/R one tick late; aux bus is discarded; envelope is linear ADSR in 16.16 ms; the MMX and float mixing kernels (salMixVoiceMMX, Q0-Q3) are still original and are the remaining mixer code to port (4-tap Q15 interpolation, table 00641574).

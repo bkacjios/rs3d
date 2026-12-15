@@ -58,7 +58,7 @@
 00486054	Sfx_SpawnWake	void __cdecl Sfx_SpawnWake(u16 parentObj, void *pos, f32 size, void *a, void *b)	Water wake object (Sfx_WakeHandler) if near camera. [?]
 00486107	Sfx_WakeHandler	s32 __cdecl Sfx_WakeHandler(void *obj, u16 msg, f32 *data)	Wake handler; asserts sizeof(WAKE_VARS) <= OBJ_UMEM_SMALL_SIZE and wake->inst != NULL.
 004867f3	Sfx_AttachEmitterToNode	u32 __cdecl Sfx_AttachEmitterToNode(s16 parentNode, void *pos, void *a, f32 b, f32 c)	Particle emitter attached to a node (asserts Parent != NODE_NIL). [?]
-004869eb	Sfx_SpawnSurfaceImpact	void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, void *pos, f32 size, void *a)	Water wake or level-0xd embers + smoke at an impact point. [?]
+004869eb	Sfx_SpawnSurfaceImpact	void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, void *pos, f32 size, f32 a, f32 b, f32 c, f32 d, void *vel, f32 scale)	Water wake or level-0xd embers + smoke at an impact point. [?]
 00486c70	SfxObj_GetWorldMatrix	void __cdecl SfxObj_GetWorldMatrix(void *node, void *outMtx)	Concatenates parent node matrices (0x30 bytes each) into outMtx; identity when there is no parent.
 00486cfe	SfxObj_RandomDir	void __cdecl SfxObj_RandomDir(f32 *out, s16 spreadDeg)	Random unit direction within spreadDeg, negated.
 00486d5d	SfxObj_DetachHandler	s32 __cdecl SfxObj_DetachHandler(void *obj, u16 msg, f32 *data)	Handler for a model part detached from its parent (SFX_DETACH_VARS): 1 init (unlinks node), 2 destroy, 3 physics with bounces, 0xe collision insert.
