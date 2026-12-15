@@ -1,6 +1,7 @@
 // Missiles and torpedoes (src/weapons/wpn_missile.c, 0x004c6630..). Decompiled from
 // ROGUE SQUADRON.EXE v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "simulation/weapons.h"
+#include "simulation/sfx_audio.h"
 #include "simulation/ai.h"
 #include "simulation/craft_fire.h"
 #include "simulation/craft_fn.h"
@@ -136,7 +137,7 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     offset.y = 0.0f;
     offset.x = offset.y;
     offset.z = -0.1f;
-    v->trailId = Sfx_CreateTrail(obj->id, 0.03f, 0xc, &offset, colours, 0, 1);
+    v->trailId = Sfx_CreateTrail(obj->id, 0.03f, 0xc, &offset.x, colours, 0, 1);
 }
 
 #define g_MissileRayDelta  RE_GLOBAL(0x0064C468, HalVec3)    // Missile_FindTarget scratch

@@ -183,11 +183,7 @@ RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out))
 // out->unk_18, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
 u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D40E1, s32, __cdecl, Shockwave_Handler, (GameObj* obj, s16 msg, void* data));
-// audio. The laser pushes a 4th argument (0) that the callee does not read. Returns 1 when the
-// ground was water-like (the impact sound changes) [I].
-RE_FUNC(0x004839D9, s32, __cdecl, Sfx_SpawnGroundImpact, (HalVec3* pos, HalVec3* dir, s16 ownerId, s32 unused));
-
-RE_FUNC(0x00484EA2, void, __cdecl, Sfx_SpawnBigExplosion, (HalVec3* pos, f32 scale));   // audio
+// Sfx_* (audio visual effects): include/simulation/sfx_audio.h (not here: missions/objects.h binds its own).
 // renderer (hal_misc.cpp), __fastcall: nonzero when the sphere is in the view frustum.
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,
         f32* outDepth));
@@ -195,10 +191,6 @@ RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix*
 // Nearest object of `list` (not selfId / ignoreId) touched during dt; 0xffff = none [I].
 u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));   // cv+0x290: craft type 0..8
-// audio: smoke trail following parentObj; 7 arguments at the missile call site.
-RE_FUNC(0x0047FFA3, s16, __cdecl, Sfx_CreateTrail,
-        (u16 parentObj, f32 width, s16 count, HalVec3* offset, void* colours, s32 a, s32 b));
-RE_FUNC(0x00481352, void, __cdecl, Sfx_KillTrail, (s16 trailObj));
 // wpn_missile.c helpers (decompiled)
 void __cdecl Missile_StopSound(MissileVars* v);
 void __cdecl Missile_PlaySound(MissileVars* v);

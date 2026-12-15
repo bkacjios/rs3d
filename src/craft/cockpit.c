@@ -10,6 +10,7 @@
 //    right (m0,m3,m6), up (m1,m4,m7) and forward (m2,m5,m8).
 #include <math.h>
 #include "simulation/craft_fn.h"
+#include "simulation/sfx_audio.h"
 #include "simulation/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
 
 // Constant table at 0x5bf458 (float unless noted)
@@ -1281,13 +1282,6 @@ RE_FUNC(0x004DE423, void, __cdecl, FF_StopAll, (void));
 // Smoke trail object following objId; returns its id or 0xffff.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 // audio effects. Argument lists from the call sites (the annotations differ):
-RE_FUNC(0x00485508, void, __cdecl, Sfx_SpawnSpriteDefault, (ObjBody* pos, u16 objId, f32 a, f32 b, f32 life));
-RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash, (s32 type, ObjBody* pos, HalVec3* dir, const u8* color,
-        f32 startScale, f32 endScale, f32 lightScale, f32 life));
-RE_FUNC(0x0047F7D4, void, __cdecl, Sfx_RandomConeDir, (HalVec3* dir, HalVec3* out, f32 len, s32 spreadDeg,
-        s32 yawRange, s32 yawBase));
-RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
-RE_FUNC(0x0047F124, void, __cdecl, Sfx_SpawnDebris, (ObjBody* pos, HalVec3* vel, f32 spin, f32 life, f32 scale));
 RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (ObjBody* pos, f32 scale));
 RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (ObjBody* at, f32 halfWidth, f32 halfLength, u32 type));
 
@@ -1345,11 +1339,11 @@ void __cdecl Craft_Explode(CraftVars* cv, s8 inWater)
     Craft_ClampToGround(cv);
     Craft_StopScrapeSound(cv);
     if (inWater == 1 && World_GetSurfaceType(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache) == 1) {
-        Sfx_SpawnWaterSplash(&cv->body, 0.2f, 2.0f, 2.0f, 4.0f, 1.0f);
+        Sfx_SpawnWaterSplash(&cv->body.frame.pos, 0.2f, 2.0f, 2.0f, 4.0f, 1.0f);
     } else {
-        Sfx_SpawnSpriteDefault(&cv->body, cv->objId, 1.875f, 5.625f, 0.2f);
-        Sfx_SpawnExplosionFlash(0x8002, &cv->body, NULL, NULL, 0.1875f, 1.875f, 1.0f, 0.6f);
-        Sfx_SpawnExplosionFlash(0x8001, &cv->body, NULL, flashColor, 0.1875f, 1.875f, 1.0f, 0.4f);
+        Sfx_SpawnSpriteDefault(&cv->body.frame.pos, cv->objId, 1.875f, 5.625f, 0.2f);
+        Sfx_SpawnExplosionFlash(0x8002, &cv->body.frame.pos, NULL, NULL, 0.1875f, 1.875f, 1.0f, 0.6f);
+        Sfx_SpawnExplosionFlash(0x8001, &cv->body.frame.pos, NULL, flashColor, 0.1875f, 1.875f, 1.0f, 0.4f);
         int n = crt_rand() % 3 + 2;
         for (int i = 0; i < n; i++)
             Explosion_Spawn(&cv->body, (f32)crt_fabs((double)(RandCentred127() / 21.333334f + 1.0f)));
@@ -1364,7 +1358,7 @@ void __cdecl Craft_Explode(CraftVars* cv, s8 inWater)
         f32 scale = (f32)(crt_fabs((double)(RandCentred127() / 320.0f)) + 0.2);
         f32 life = (f32)(crt_fabs((double)(RandCentred127() / 128.0f)) + 0.5);
         f32 spin = (f32)(crt_fabs((double)(RandCentred127() / 12.8f)) + 12.0);
-        Sfx_SpawnDebris(&cv->body, &vel, spin, life, scale);
+        Sfx_SpawnDebris(&cv->body.frame.pos, &vel, spin, life, scale);
     }
 }
 RE_HOOK(0x0041263F, Craft_Explode);
@@ -1583,9 +1577,6 @@ RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
 RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
 // CraftFx_* are in src/craft/craft_fx.c (declared in simulation/craft_fn.h).
 // audio effects; argument lists from the call sites.
-RE_FUNC(0x00485543, void, __cdecl, Sfx_BacktrackPos, (f32* posVel, void* unused, f32* out, f32 t));
-RE_FUNC(0x004844CE, void, __cdecl, Sfx_SpawnBurningWreck, (f32* pos, u16 objId, f32 size, u8 persistent));
-RE_FUNC(0x0048373C, s32, __cdecl, Sfx_SpawnSmokePuff, (f32* pos, f32 size, f32 life));
 RE_FUNC(0x0048AEEA, void, __cdecl, SongMgr_Stub2, (void));   // empty; the caller pushes (0, 0)
 // 0x0040d660: cockpit view shake from the hit direction. The caller pushes a third argument
 // (the hit strength) that the function does not read.
@@ -1716,11 +1707,11 @@ void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit)
             break;
         case 12:
             Sfx_BacktrackPos(at, NULL, fxPos, -0.1f);
-            Sfx_SpawnBurningWreck(fxPos, 0xffff, 0.5f * fxScale, 0);
+            Sfx_SpawnBurningWreck((HalVec3*)fxPos, 0xffff, 0.5f * fxScale, 0);
             break;
         default:
             Sfx_BacktrackPos(at, NULL, fxPos, -0.1f);
-            Sfx_SpawnSmokePuff(fxPos, 0.04f * fxScale, 0.02f);
+            Sfx_SpawnSmokePuff((HalVec3*)fxPos, 0.04f * fxScale, 0.02f);
             break;
         }
     }

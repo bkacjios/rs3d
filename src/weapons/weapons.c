@@ -1,6 +1,7 @@
 // Projectile spawning (src/weapons/weapons.c, 0x004c3d33..). Decompiled from ROGUE SQUADRON.EXE
 // v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "simulation/weapons.h"
+#include "simulation/sfx_audio.h"
 
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
 // +0x18 missiles (10, 11, 14), +0x20 type 12, +0x28 type 13, +0x38 default for player 0's shots.
@@ -485,7 +486,7 @@ impact:
         tmp.x = v->body.frame.pos.x - v->body.vel.x * *dtp;
         tmp.y = v->body.frame.pos.y - v->body.vel.y * *dtp;
         tmp.z = v->body.frame.pos.z - v->body.vel.z * *dtp;
-        waterImpact = (u8)Sfx_SpawnGroundImpact(&tmp, &v->body.frame.fwd, v->ownerId, 0);
+        waterImpact = Sfx_SpawnGroundImpact(&tmp, &v->body.frame.fwd, (u16)v->ownerId);
     sound:
         tmp.x = 0.0f;
         tmp.y = 0.0f;

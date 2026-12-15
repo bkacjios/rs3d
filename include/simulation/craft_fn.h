@@ -65,7 +65,7 @@ RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));
 
 // HAL (renderer), MSVC __fastcall: pointers/ints in ECX/EDX, floats on the stack
 RE_FUNC(0x00568900, void, __fastcall, hal_MtxSetRotZ, (HalMatrix* m, f32 deg));
-RE_FUNC(0x00568670, void, __fastcall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x00568670, void, __thiscall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
 RE_FUNC(0x00568BB0, void, __fastcall, hal_QuatFromAxisIndex, (HalQuat* q, u8 axis, f32 deg));
 RE_FUNC(0x00568C50, void, __fastcall, hal_QuatFromAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
 RE_FUNC(0x00568D90, void, __fastcall, hal_QuatRotateVector, (HalQuat* q, HalVec3* in, HalVec3* out));
@@ -81,10 +81,7 @@ RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 d
 // sndAddEmitter, sndAddEmitterEx: include/audio/snd.h. sndRemoveEmitter stays here until audio publishes it.
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
 RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
-// audio: 6 args (pos, size, height, ?, life, ?); pos is the first HalVec3 of the record passed.
-RE_FUNC(0x004830A1, void, __cdecl, Sfx_SpawnWaterSplash, (const void* pos, f32 size, f32 height, f32 a, f32 life, f32 b));
-RE_FUNC(0x004869EB, void, __cdecl, Sfx_SpawnSurfaceImpact,
-        (u16 objId, HalVec3* pos, f32 a, f32 b, f32 c, f32 d, f32 e, HalVec3* vel, f32 scale));
+// Sfx_* (audio visual effects): include/simulation/sfx_audio.h (not here: missions/objects.h binds its own).
 
 // ---- simulation, not decompiled yet ----------------------------------------------------------------
 RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, WorldHit* out));
