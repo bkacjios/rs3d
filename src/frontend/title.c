@@ -919,6 +919,127 @@ void __cdecl Intro_InitView(void)
 }
 RE_HOOK(0x0045B6F9, Intro_InitView);
 
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (u32* view));
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
+RE_FUNC(0x00592E45, void, __cdecl, sndSilence, (void));
+RE_FUNC(0x00593788, u8, __cdecl, sndIsIdle, (void));
+f32 __cdecl Frontend_GetFrameDelta(void);
+void __cdecl Input_PollMenu(void);
+FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
+
+#define g_FrontendTimer   RE_GLOBAL(0x0064A978, f32)
+#define g_IntroNodes      RE_GLOBAL(0x0064A5A8, u32)         // head of the model node list
+#define g_IntroDrawList   RE_GLOBAL(0x0064A5B0, FontLayer*)
+
+static void Intro_SetCaptionAlpha(f32 a)
+{
+    for (u8 i = 0; i < 10; i++)
+        Font_SetLayerAlpha(9, i, (s8)(s32)(a * 254.0f));
+}
+
+// 0045b1f2: first-time intro (frontend state 10). phase 0 fades the captions in, 1 holds them (2 s, 3 s when the
+// 0x704253 switch is on), 2 fades them out; 6 more frames after the fade reaches zero, then it returns.
+// With the switch on a model (`obj`, a local the original never assigns) is also spun and queued; that path
+// reads uninitialised stack in the original, here it is skipped while `obj` is null.
+void __cdecl Intro_Run(void)
+{
+    u8 loops = 6;
+    Intro_InitState();
+    Intro_InitView();
+    f32 alpha = 0.0f;
+    f32 hold = 0.0f;
+    u8 done = 0;
+    g_FrontendTimer = 0.0f;
+    u8 phase = 0;
+    f32 pulse = 1.0f;
+    f32 holdLimit = RE_GLOBAL(0x00704253, u8) ? 3.0f : 2.0f;
+    u8* obj = NULL;
+    for (;;) {
+        f32 dt = Frontend_GetFrameDelta();
+        gsys_PollInput();
+        Input_PollMenu();
+        g_FrontendTimer = g_FrontendTimer + dt;
+        g_IntroNodes = 0;
+        switch (phase) {
+        case 0:
+            alpha = dt * 2.0f + alpha;
+            if (!(alpha <= 1.0f))
+                alpha = 1.0f;
+            Intro_SetCaptionAlpha(alpha);
+            if (alpha == 1.0f)
+                phase = 1;
+            break;
+        case 1:
+            hold = hold + dt;
+            if (!(hold <= holdLimit)) {
+                hold = holdLimit;
+                phase = 2;
+            }
+            break;
+        case 2:
+            alpha = alpha - dt * 2.0f;
+            if (alpha < 0.0f) {
+                alpha = 0.0f;
+                loops--;
+            }
+            Intro_SetCaptionAlpha(alpha);
+            if (alpha == 0.0f && loops == 0)
+                done = 1;
+            break;
+        }
+        Slider_SetStyle(1);
+        if (phase >= 1) {
+            if (!RE_GLOBAL(0x00704253, u8)) {
+                LayerPool_SetVisible(g_FrontendPool, Font_GetLayer(9, 9), 0);
+            } else {
+                f32 g = g_FrontendTimer;
+                f32 s = (f32)(crt_sin((double)g * 10.0) * pulse * (double)0.3f + 1.0);
+                if (!(g <= 1.0f)) {
+                    pulse = pulse - dt * 2.0f;
+                    if (pulse < 0.0f)
+                        pulse = 0.0f;
+                }
+                if (!(g < 0.5f) && g <= 1.0f)
+                    s = (Math_SmoothStep((g - 0.5f) * 2.0f) * 0.95f + 0.05f) * s;
+                if (phase == 2)
+                    s = s * alpha;
+                s = s * 0.018f;
+                if (!(s <= 0.005f) && obj != NULL) {
+                    HalMatrix* m = (HalMatrix*)(obj + 0x28);
+                    hal_MtxSetScale(m, s, s, s);
+                    hal_MtxRotateX(m, -5.0f);
+                    f32 ang = (f32)(crt_sin((double)g * (double)1.2f) * 45.0 + 180.0);
+                    hal_MtxRotateY(m, ang);
+                    hal_MtxAddTranslation(m, 0.0f, 0.5f, 2.4142101f);
+                    *(u32*)(obj + 0xc) = g_IntroNodes;
+                    if (g_IntroNodes != 0)
+                        *(u32*)(*(u32*)(obj + 0xc) + 4) = (u32)(obj + 0xc);
+                    *(u32*)(obj + 0x10) = 0;
+                    g_IntroNodes = (u32)(obj + 0xc);
+                }
+            }
+        }
+        if (done == 1)
+            break;
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool);
+        RE_GLOBAL(0x0064A5B4, u32) = 0;
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+    }
+    hal_BackendEndScene();
+    sndSilence();
+    while (!sndIsIdle())
+        ;
+}
+RE_HOOK(0x0045B1F2, Intro_Run);
+
 // 00452db8: refresh the text of the option rows (state 5) of menu `m` for player `player`. Rows with
 // `global == 1` test word 1 of the flag words, but only through the low byte of the masked value
 // (the original keeps it in a byte), and bit 4 is forced on while the byte at 0x649c64 is set.
@@ -1096,7 +1217,6 @@ void __cdecl TitleText_Place(s32 t, u8 a, f32 b)
 }
 RE_HOOK(0x00454D04, TitleText_Place);
 
-RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (u32* view));
 RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
 
 // Push model node "<fmt><n>" (found in `model`) on the node list `head` with a copy of `mtx`
