@@ -12,7 +12,6 @@ RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, Player_GetFrame, (s32 player));
 RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (ModelInst* inst, const char* name, void** outInfo));
 RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
-RE_FUNC(0x005690D0, void, __fastcall, hal_MtxMulQuat, (HalMatrix* m, void* quat));
 
 #define g_TechPickups   RE_GLOBAL(0x007041DF, u8)    // number of items collected (HUD / statistics)
 #define g_UpgradeFlags  RE_GLOBAL(0x0070423C, u32)   // player upgrade bits
@@ -195,7 +194,7 @@ s32 __cdecl TechItem_Handler(GameObj* obj, s16 msg, void* data)
         if (nodeFlags & 2)
             hal_MtxPreScale(m, f[0x5c / 4], f[0x60 / 4], f[0x64 / 4]);
         if (nodeFlags & 4)
-            hal_MtxMulQuat(m, info + 0x68);
+            hal_MtxMulQuat(m, reinterpret_cast<HalQuat*>(info + 0x68));
         hal_MtxRotateY(m, v->spin);
         f32 hover = static_cast<f32>(crt_sin(v->hoverT * 2.0f * kPi) * 0.5);
         hal_MtxAddTranslation(m, 0.0f, hover, 0.0f);

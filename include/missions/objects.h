@@ -5,21 +5,17 @@
 #include "renderer/hal.h"
 #include "simulation/object.h"
 #include "simulation/sim.h"
+#include "simulation/craft_fn.h"   // Math_Acos
 #include "simulation/extern.h"   // Assert_Fail, hal_Vec*
 #include <string.h>
 
 // --- bindings to original functions of other areas -----------------------------------------
 // audio (MusyX 3D sound): MSVC __fastcall, em in ECX, pos in EDX, the rest on the stack.
-RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter,
-        (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
-RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
-RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx,
-        (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058A6B8, u8, __fastcall, snd3d_IsEmitterLooping, (void* em));
 RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));        // voice id of the emitter or -1
 RE_FUNC(0x0058F6C6, u32, __fastcall, sndFXVolume, (u32 vid, u8 vol));
 // renderer / simulation math
-RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));   // original: ret 4
+// Math_Acos (0x568110) is bound in simulation/craft_fn.h
 // simulation AI (src/ai/ai.cpp; simulation owns the annotations, which are stale for these.
 // Ai_SelectTarget takes two target-mode ids (levels' actor fields, 6 = keep) and dt, and returns "target found" in AL.
 RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, s32 mode1, s32 mode2, f32 dt));
@@ -68,7 +64,7 @@ void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 c
 // and the AiSys* at +0x38. Per type fields follow.
 
 // One-shot positional sound at an object: the originals pass pos + 0x24 bytes (pos + 3 vectors) as dir.
-static inline void Obj_PlaySfx3D(const HalVec3* pos, f32 maxDis, f32 comp, u16 fxId, u8 maxVol, u8 minVol)
+static inline void Obj_PlaySfx3D(HalVec3* pos, f32 maxDis, f32 comp, u16 fxId, u8 maxVol, u8 minVol)
 {
     sndAddEmitter(nullptr, pos, pos + 3, maxDis, comp, 0, fxId, maxVol, minVol);
 }
@@ -77,7 +73,7 @@ static inline void Obj_PlaySfx3D(const HalVec3* pos, f32 maxDis, f32 comp, u16 f
 // voice group 1). flags 7 or 0xf depending on the sound.
 static inline void Obj_StartLoopSfxAt(void* em, void* vars, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol)
 {
-    const HalVec3* pos = static_cast<const HalVec3*>(vars);
+    HalVec3* pos = static_cast<HalVec3*>(vars);
     sndAddEmitterEx(em, pos, pos + 3, maxDis, comp, flags, fxId, 1, maxVol, minVol);
 }
 // Same with the emitter stored inside the vars block at emOfs.
@@ -116,8 +112,6 @@ static inline f32 Obj_SignedAnglePitch(HalVec3* a, HalVec3* b)
 }
 
 // CRT math of the game's static CRT (platform vendor code).
-RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
-RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
 // Raw access to a field of an object's variables block at a byte offset (for blocks whose struct is not mapped yet).
@@ -220,11 +214,9 @@ RE_FUNC(0x00481B7B, void, __cdecl, Sfx_FreeGlows, (u8* glows));
 RE_FUNC(0x00481C4E, void, __cdecl, Sfx_AnimateGlows, (u8* glows, ModelInst* inst, f32 dt));
 RE_FUNC(0x00481D18, void, __cdecl, Sfx_DrawGlows, (u8* glows, ModelInst* inst, void* drawArgs));
 RE_FUNC(0x00485A4A, void, __cdecl, Sfx_SpawnImpactByType, (ObjHitMsg* hit));
-RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 delay, u16 flags));
 // Level map nodes (simulation world): releases the node of a destroyed actor.
 RE_FUNC(0x004CA9D0, s32, __cdecl, Map_AllocNode, (void* actor, ObjFrame* frame));
 RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzero while the viewer is close enough
-RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 // Named actors and AI choice lists (simulation ai/world)
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
 RE_FUNC(0x00401610, s32, __cdecl, Ai_GetChoice, (const char* list, s32 index, char* out));   // returns the next index
