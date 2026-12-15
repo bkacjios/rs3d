@@ -27,6 +27,7 @@ RE_FUNC(0x0040217A, u8, __cdecl, AiGroup_Leave, (void* ai));            // 1 = t
 RE_FUNC(0x00402230, u8, __cdecl, AiGroup_UpdateFollow, (void* ai));     // 1 = the object follows its leader
 RE_FUNC(0x0040242D, u8, __cdecl, AiGroup_UpdateRange, (void* ai, f32 a, f32 b));
 RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));
+RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));   // writes position/euler back to the level record
 RE_FUNC(0x00402AE9, void, __cdecl, Ai_SetGunTarget, (void* ai, f32 dt, s32 which));
 RE_FUNC(0x00402B49, void, __cdecl, Ai_TurnToLeader, (void* ai, ObjFrame* frame, f32 a, f32 rate));
 RE_FUNC(0x00402C27, void, __cdecl, Ai_Wobble, (void* ai, ObjFrame* frame, s32 mode));
@@ -199,6 +200,13 @@ static inline void Obj_AdvanceAnim(void* vars, f32 dt, u8 hold, u32 phaseOfs, u3
         VarAt<f32>(vars, nextOfs) = times[VarAt<IdxT>(vars, idxOfs)];
     }
 }
+
+// renderer animation system (annotated there; the argument roles below come from the object code): MSVC __fastcall.
+RE_FUNC(0x00583A70, s32, __fastcall, asys_Create, (void* data, void* targets));   // (ECX, EDX); returns the animation object handle
+RE_FUNC(0x00583C00, void, __fastcall, asys_Free, (s32 handle));
+RE_FUNC(0x00583C80, s32, __fastcall, asys_EnableTrack, (s32 handle, s32 track));     // returns the track handle
+RE_FUNC(0x00583CE0, void, __fastcall, asys_DisableTrack, (s32 track));
+RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------
 // Models (simulation, src/main/object.c): not decompiled yet, called through the original.

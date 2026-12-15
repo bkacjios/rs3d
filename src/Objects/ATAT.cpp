@@ -180,3 +180,31 @@ void __cdecl Atat_DetachEffects(void* vars, s32 mode)
     }
 }
 RE_HOOK(0x0048FC2B, Atat_DetachEffects);
+
+static const char kAtatFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ATAT.c";
+
+// 0x0048FA3E: switches to the next clip (index +0x6f is set to 1): frees the old animation, rescales the clip length
+// factors (+0x84, +0x88), saves the AI state and rebuilds the animation object from the clip table at +0x70.
+void __cdecl Atat_SwitchAnim(void* vars)
+{
+    asys_DisableTrack(VarAt<s32>(vars, 0x7c));
+    asys_Free(VarAt<s32>(vars, 0x78));
+    VarAt<u8>(vars, 0x6f) = 1;
+    VarAt<f32>(vars, 0x84) = 1.0f / (VarAt<f32>(vars, 0x84) * VarAt<f32>(vars, 0x88));
+    VarAt<f32>(vars, 0x88) = 0.10122f / VarAt<f32>(vars, 0x54);
+    Atat_PlaySfx_60(static_cast<HalVec3*>(vars));
+    VarAt<u8>(vars, 0x6d) = 0;
+    Ai_SaveState(VarAt<void*>(vars, 0x38), VarAt<void*>(vars, 0x34));
+    VarAt<f32>(vars, 0x84) = 1.0f / (VarAt<f32>(vars, 0x84) * VarAt<f32>(vars, 0x88));
+    VarAt<s32>(vars, 0x78) = asys_Create(VarAt<void*>(VarAt<u8*>(vars, 0x30), 0x18),
+                                         VarAt<void*>(vars, 0x70 + VarAt<u8>(vars, 0x6f) * 4));
+    if (VarAt<s32>(vars, 0x78) == 0)
+        Assert_Fail("atat->AnimationObjectHandle != 0", kAtatFile, 0x2e4);
+    VarAt<s32>(vars, 0x7c) = asys_EnableTrack(VarAt<s32>(vars, 0x78), 0);
+    if (VarAt<s32>(vars, 0x7c) == 0)
+        Assert_Fail("atat->AnimationHandle != 0", kAtatFile, 0x2e6);
+    asys_SetLength(VarAt<s32>(vars, 0x78), VarAt<f32>(vars, 0x84));
+    Atat_AdvanceAnim(vars, 10.0f, 1);
+    VarAt<u8>(vars, 0x90) = 0;
+}
+RE_HOOK(0x0048FA3E, Atat_SwitchAnim);
