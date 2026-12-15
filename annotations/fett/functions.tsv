@@ -440,7 +440,7 @@
 00504158	dbs_DatabaseOpen	s32 __cdecl dbs_DatabaseOpen(void *rec, const char *line)	script native "dbs_DatabaseOpen" (argc 2); Parses a database index line '%ld %ld %ld %ld'
 00504529	dbs_DatabaseClose	void __cdecl dbs_DatabaseClose(void *db)	script native "dbs_DatabaseClose" (argc 1); Releases a record (text/scroll objects call it from Destroy/SetValue)
 005046e9	dbs_RecordTell	s32 __cdecl dbs_RecordTell(s32 a0)	script native "dbs_RecordTell" (argc 1)
-00504700	dbs_RecordSeek	s32 __cdecl dbs_RecordSeek(void *db, s32 index)	script native "dbs_RecordSeek" (argc 3); Seeks to a record using quick-seek tables ('Unexpected quickseek location' / 'Unexpected reverse seek')
+00504700	dbs_RecordSeek	s32 __cdecl dbs_RecordSeek(void *db, s32 index, s32 mode)	script native "dbs_RecordSeek" (argc 3); Seeks to a record using quick-seek tables ('Unexpected quickseek location' / 'Unexpected reverse seek')
 00504b3f	dbs_RecordCount	s32 __cdecl dbs_RecordCount(s32 a0)	script native "dbs_RecordCount" (argc 1)
 00504bcc	dbs_RecordSize	s32 __cdecl dbs_RecordSize(s32 a0)	script native "dbs_RecordSize" (argc 1)
 00504c56	dbs_RecordGet	s32 __cdecl dbs_RecordGet(s32 a0, s32 a1, s32 a2)	script native "dbs_RecordGet" (argc 3)
