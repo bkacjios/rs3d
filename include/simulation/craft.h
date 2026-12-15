@@ -337,7 +337,10 @@ typedef struct AiChase {
 /* AI record (GameObj.unk_10). Movement controller at the start, target link at +0x114,
  * guns at +0x138 and +0x164, health at +0x190. */
 typedef struct AiRec {
-    u8   unk_000[8];
+    void *allocPage;        /* +0x000 AiVarsPage * (AiSys_AllocVars) */
+    u8   allocCount;        /* +0x004 slots taken */
+    u8   allocSlot;         /* +0x005 first slot */
+    u8   pad_006[2];
     union {
         AiPath path;        /* +0x008 mode 1 */
         AiRoam roam;        /* +0x008 modes 2, 3 */
@@ -359,6 +362,7 @@ typedef struct AiRec {
     u8   unk_1a5;
     u8   unk_1a6;
     u8   healthIsValue;     /* +0x1a7 */
+    void *vars;             /* +0x1a8 the object's own variables, right after the record (AiSys_Create) */
 } AiRec;
 
 _Static_assert(sizeof(CraftVars) == 0x29c, "CraftVars size");

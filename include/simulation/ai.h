@@ -128,10 +128,10 @@ void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out
 f32 __cdecl AiMove_AvoidTerrain(f32* origin, f32* dir, u16 selfId, u16* outId, f32 range, f32 stopDist,
                                 f32* outDist, f32* outNormal, u32 flags, u8* outHits);
 void __cdecl Ai_CountMode1(GameObj* obj);
-void __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
+u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
                               u8 reset);
-void __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
-void __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
+u8 __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
+u8 __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
 u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 maxVariance, f32 b, f32 turnLimit);
 void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset);
 void __cdecl AiMove_Update(AiRec* ai, f32 dt);

@@ -93,7 +93,7 @@
 00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk/turn from controller axes
 # --- src/craft (awing.c start 0040b838..0040bbaa: mission-script helpers, file assignment provisional)
 0040b838	Script_GetActorHealth	s32 __cdecl Script_GetActorHealth(char *name)	actor by name (004cba48): static actor -> per-difficulty health at +0x6c; object -> AI health (0040108c) or message 0xb query; 0x7fffffff if unknown
-0040b8ee	Script_GetActorAiValue	f32 __cdecl Script_GetActorAiValue(char *name)	AI record value via 00401171 [I]
+0040b8ee	Script_GetActorAiValue	f32 __cdecl Script_GetActorAiValue(char *name)	Ai_GetHealthFraction, 100 without an AI
 0040b94e	Script_DamageActor	s32 __cdecl Script_DamageActor(char *name, s32 damage)	static actor: subtract health (type 0x14 also spawns 004c1717); object: MSG_HIT type 7. Returns remaining health
 0040badd	Script_SetActorMode	void __cdecl Script_SetActorMode(char *name, s32 mode)	message 9 with mode 0..2
 0040bb39	Script_SetVar70406c	void __cdecl Script_SetVar70406c(f32 value)	
@@ -479,9 +479,9 @@
 00403876	AiMove_AvoidTerrain	f32 __cdecl AiMove_AvoidTerrain(f32 *origin, f32 *dir, u16 selfId, u16 *outId, f32 range, f32 stopDist, f32 *outDist, f32 *outNormal, u32 flags, u8 *outHits)	obstacle probe: terrain and object lists; nearest distance
 00403bb9	Ai_CountMode1	void __cdecl Ai_CountMode1(GameObj *obj)	counts objects with AI mode 1 in 0x7041dc
 00403c00	Ai_ForwardHit	s32 __cdecl Ai_ForwardHit(GameObj *obj, u8 *rec)	kind-1 contact record: MSG_HIT type 7 to the record list
-00403c70	AiMove_StartPathA	void __cdecl AiMove_StartPathA(void *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath with reset
-00403c9b	AiMove_StartPath	void __cdecl AiMove_StartPath(void *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c, u8 reset)	mode 1 (AiPath)
-00403f93	AiMove_StartPathB	void __cdecl AiMove_StartPathB(void *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath without reset
+00403c70	AiMove_StartPathA	u8 __cdecl AiMove_StartPathA(AiRec *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath with reset
+00403c9b	AiMove_StartPath	u8 __cdecl AiMove_StartPath(AiRec *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c, u8 reset)	mode 1 (AiPath)
+00403f93	AiMove_StartPathB	u8 __cdecl AiMove_StartPathB(AiRec *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath without reset
 00403fbe	AiMove_SetVariance	u8 __cdecl AiMove_SetVariance(void *ai, f32 maxVariance, f32 b, f32 turnLimit)	
 0040406b	AiMove_RandomOffset	void __cdecl AiMove_RandomOffset(void *ai, HalVec3 *offset)	path offset; roll += sin(2a)*45
 00404198	AiMove_Update	void __cdecl AiMove_Update(void *ai, f32 dt)	dispatch on moveMode 1..4
@@ -509,23 +509,23 @@
 00409a08	AiMove_SenseHit	void __cdecl AiMove_SenseHit(s32 probe, HalVec3 *n, f32 dist, AiSense *s)	fill grid cells round a level probe hit from its normal
 00409ff0	AiMove_SenseHitLow	void __cdecl AiMove_SenseHitLow(s32 probe, HalVec3 *n, f32 dist, AiSense *s)	the same for a pitched-down probe
 0040a37c	AiMove_PickDirection	s32 __cdecl AiMove_PickDirection(AiRec *ai, f32 dt, f32 *outPitch, f32 *outYaw)	dodge direction from the grid: 8 none, 0..7 neighbours
-0040aa5c	Ai_FindTargetNear	u8 __cdecl Ai_FindTargetNear(void *ai, f32 radius, s32 a)	Weapon_FindTargetNear on list 0xe [I]
+0040aa5c	Ai_FindTargetNear	u8 __cdecl Ai_FindTargetNear(AiRec *ai, f32 radius, s32 damage)	nearest list 0x0e object gets MSG 6 (+ MSG_HIT type 7 with damage)
 # --- src/ai/ai_sys.c
 0040ab20	Level_CallInit	void __cdecl Level_CallInit(void)	per-level function table 005e8738 (16 bytes per level)
 0040ab33	Level_CallStart	void __cdecl Level_CallStart(void)	
 0040ab46	Level_CallEnd	void __cdecl Level_CallEnd(void)	
-0040ab59	Level_CallUpdate	void __cdecl Level_CallUpdate(s32 arg)	
+0040ab59	Level_CallUpdate	void __cdecl Level_CallUpdate(f32 dt)	
 0040ab80	AiSys_Init	void __cdecl AiSys_Init(void)	
 0040abb2	AiSys_Free	void __cdecl AiSys_Free(void)	frees both AiVars free lists (00645a34, 00645a38)
-0040ac10	AiSys_Create	s32 __cdecl AiSys_Create(u32 *out, s32 size, GameObj *obj, void *update, s32 a)	allocates AiVars, asserts AiVars->Common.Target.Group [I]
-0040adbb	AiSys_AllocVars	void * __cdecl AiSys_AllocVars(s32 size)	asserts FreeList/node != NULL
-0040b096	AiSys_Destroy	s32 __cdecl AiSys_Destroy(void **vars)	
-0040b0b9	AiSys_FreeVars	void __cdecl AiSys_FreeVars(void **vars)	
-0040b24c	Ai_DeleteIfOwned	void __cdecl Ai_DeleteIfOwned(void *ai)	
+0040ac10	AiSys_Create	u8 __cdecl AiSys_Create(AiRec **out, s32 size, GameObj *obj, void *init, u8 *params)	AiRec + size bytes of object vars (AiRec.vars); init(obj, vars, params)
+0040adbb	AiSys_AllocVars	void * __cdecl AiSys_AllocVars(s32 size)	4 slots of 0x1ac per 0x6c0 page; free/full page lists 00645a34/00645a38
+0040b096	AiSys_Destroy	u8 __cdecl AiSys_Destroy(AiRec **ai)	Ai_ClearTarget + AiSys_FreeVars
+0040b0b9	AiSys_FreeVars	void __cdecl AiSys_FreeVars(void *vars)	empty page freed, full page back to the free list
+0040b24c	Ai_DeleteIfOwned	void __cdecl Ai_DeleteIfOwned(AiRec *ai)	Obj_Delete when ownsObject
 # mission-script API (called through the level script tables)
 0040b280	Script_GetLevel	u32 __cdecl Script_GetLevel(void)	
 0040b28a	Script_GetDifficulty	u32 __cdecl Script_GetDifficulty(void)	
-0040b294	Script_GetCraftType	void __cdecl Script_GetCraftType(void)	
+0040b294	Script_GetCraftType	void __cdecl Script_GetCraftType(void)	Player_GetUnk290(0), result left in eax
 0040b2a3	Script_SetFlag	u8 __cdecl Script_SetFlag(s32 flag, u8 value)	returns the old value
 0040b2d5	Script_SetFlags	void __cdecl Script_SetFlags(u8 *flags, u8 value)	0-terminated list
 0040b312	Script_GetFlag	u8 __cdecl Script_GetFlag(s32 flag)	
@@ -550,8 +550,8 @@
 0040b596	Script_DistanceToActor	f32 __cdecl Script_DistanceToActor(char *name)	player to actor
 0040b64d	Script_GetPlayerHeight	f32 __cdecl Script_GetPlayerHeight(void)	
 0040b665	Script_SendToActor	void __cdecl Script_SendToActor(char *name, s32 a, u8 b, s32 c)	message 5 [I]
-0040b6c8	Script_ActorFollowPathA	u8 __cdecl Script_ActorFollowPathA(char *actor, char *path)	
-0040b78a	Script_ActorFollowPathB	u8 __cdecl Script_ActorFollowPathB(char *actor, char *path)	
+0040b6c8	Script_ActorFollowPathA	u8 __cdecl Script_ActorFollowPathA(char *actor, char *path)	AiMove_StartPathA keeping speed/tangentSmooth of a path in progress
+0040b78a	Script_ActorFollowPathB	u8 __cdecl Script_ActorFollowPathB(char *actor, char *path)	AiMove_StartPathB, only for an actor on a path
 # --- src/main/camera.c (camera record = g_Viewports[v].camera; +0 flags, +8 mode, +0xf4 target ref list)
 0045d6ff	Camera_UpdateListener	void __cdecl Camera_UpdateListener(void)	3D sound listener from the camera (velocity from position delta)
 0045d89b	Camera_SaveFov	void __cdecl Camera_SaveFov(void)	copies camera +0x4c/+0x50 into 0064ade0.. and 00707a80

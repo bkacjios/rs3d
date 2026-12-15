@@ -237,7 +237,7 @@ RE_HOOK(0x00403BB9, Ai_CountMode1);
 // 0x00403c9b: start following path definition `def` at `speed`; `startFrac` is the start
 // position as a fraction of the length (beyond the end: from the start). With `reset` the
 // variance and offset state starts over too.
-void __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
+u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
                               u8 reset)
 {
     AiPath* p = &ai->move.path;
@@ -301,19 +301,20 @@ void __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 
     }
     p->pitchRate = 0.0f;
     p->pitch = 0.0f;
+    return 1;
 }
 RE_HOOK(0x00403C9B, AiMove_StartPath);
 
-// 0x00403c70 / 0x00403f93: AiMove_StartPath with and without the reset.
-void __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44)
+// 0x00403c70 / 0x00403f93: AiMove_StartPath with and without the reset. Return 1.
+u8 __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44)
 {
-    AiMove_StartPath(ai, def, speed, startFrac, unkDc, unkE0, unk44, 1);
+    return AiMove_StartPath(ai, def, speed, startFrac, unkDc, unkE0, unk44, 1);
 }
 RE_HOOK(0x00403C70, AiMove_StartPathA);
 
-void __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44)
+u8 __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44)
 {
-    AiMove_StartPath(ai, def, speed, startFrac, unkDc, unkE0, unk44, 0);
+    return AiMove_StartPath(ai, def, speed, startFrac, unkDc, unkE0, unk44, 0);
 }
 RE_HOOK(0x00403F93, AiMove_StartPathB);
 
