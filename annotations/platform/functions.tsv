@@ -169,7 +169,7 @@
 00468688	Ctrl_UnlatchAction	s32 Ctrl_UnlatchAction(s32 unused, s32 action)	[__cdecl] Inverse of Ctrl_LatchAction; returns 1
 00468700	Ctrl_GetAxisPtr	void * Ctrl_GetAxisPtr(s32 device, s32 axis)	[__cdecl] device 0: s16 field of the selected joystick state chosen by the axis map 0x706c80 (1 x .. 7 pov); device 1: s32 mouse delta by map 0x706c8a; else 0
 0046884a	Ctrl_GetAxis	s16 Ctrl_GetAxis(s32 device, s32 axis)	[__cdecl] Value behind Ctrl_GetAxisPtr, 0 if unmapped
-0046888a	Ctrl_IsAxisActive	s32 Ctrl_IsAxisActive(s32 device, s32 axis)	[__cdecl] |axis| > 20 (joystick) or > 5 (mouse)
+0046888a	Ctrl_IsAxisActive	u8 Ctrl_IsAxisActive(s32 device, s32 axis)	[__cdecl] |axis| > 20 (joystick) or > 5 (mouse)
 004688ec	Ctrl_IsJoyButtonPressed	s32 Ctrl_IsJoyButtonPressed(s32 device, u32 mask)	[__cdecl] Live button bits, or newly pressed POV directions (not set in the previous state 0x707120)
 0046893f	Ctrl_GetPovButtons	u16 Ctrl_GetPovButtons(void)	[__cdecl] Maps the selected joystick POV angle (hundredths of a degree) to 0x1000 up, 0x2000 right, 0x4000 down, 0x8000 left; 0 when centred or joystick disabled
 00468ac5	Ctrl_CheckBindingConflicts	s32 Ctrl_CheckBindingConflicts(void)	[__cdecl] Counts actions in the pair table 0x5f8060 bound to the same input; after 10 conflicts on a pressed action calls 004143ff(0x704d44) and returns 0, else 1

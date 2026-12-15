@@ -81,7 +81,9 @@ typedef struct VideoDeviceList {
     u8          count;            /* +0x00 006df628 */
     u8          driverType[4];    /* +0x01 006df629: 1 Glide, 2 D3D */
     u8          ddrawDevice[4];   /* +0x05 006df62d: passed to ddraw_Init (005812c0) */
-    u8          unk_09[0x17];
+    u8          numModes[4];      /* +0x09 Glide enumerator 00576880: mode count per device */
+    u8          unk_0d[3];
+    void       *modes[4];         /* +0x10 GlideModeEntry* per device (22_renderer_glide.h) */
     VideoDevice devices[4];       /* +0x20 */
 } VideoDeviceList;
 
