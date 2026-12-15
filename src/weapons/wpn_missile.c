@@ -1,19 +1,25 @@
 // Missiles and torpedoes (src/weapons/wpn_missile.c, 0x004c6630..). Decompiled from
 // ROGUE SQUADRON.EXE v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "simulation/weapons.h"
+#include "simulation/ai.h"
+#include "simulation/craft_fire.h"
+#include "simulation/craft_fn.h"
+
+// renderer, __fastcall: out = in / |in|, returns |in|.
+RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));
 
 static const char kMissileFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\wpn_missile.c";
 
 // MSG 10 data for missiles [I].
 typedef struct MissileModifyMsg MissileModifyMsg;
 struct MissileModifyMsg {
-    s16 kind;           // +0x00 0 target, 1 scale damage, 3 turn rate + damage, 4 homing delay, 5 flag
+    s16 kind;           // +0x00 0 target, 1 scale damage, 3 max speed + damage, 4 homing delay, 5 flag
     u16 targetId;       // +0x02 kind 0
-    f32 unk_04;         // +0x04 kind 0 -> unk_64
+    f32 steerInterval;  // +0x04 kind 0: seconds between steering turns
     f32 maxActiveTime;  // +0x08 kind 0: burn time (0 = 12 s), must be >= 0
-    f32 turnRate;       // +0x0c kind 0: used when > 0
-    f32 unk_10;         // +0x10 kind 0: unk_68 when >= 0
-    u8 mode;            // +0x14 kind 0
+    f32 maxSpeed;       // +0x0c kind 0: used when > 0
+    f32 turnRate;       // +0x10 kind 0: degrees per 1/30 s, used when >= 0
+    u8 mode;            // +0x14 kind 0: avoidGround (0 or 1; other values give 1)
     u8 pad_15[3];
     f32 value;          // +0x18 kinds 1, 3, 4
 };
@@ -56,7 +62,7 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     v->body.frame.pos.y = src->fwd.y * ahead + src->pos.y + v->body.vel.y * 1.0f / 30.0f;
     v->body.frame.pos.z = src->fwd.z * ahead + src->pos.z + v->body.vel.z * 1.0f / 30.0f;
     v->speed = hal_VecLength(&v->body.vel);
-    v->unk_5c = 0.0f;
+    v->accel = 0.0f;
     v->damage = p->damage;
     v->ownerId = p->ownerId;
     v->age = 0.0f;
@@ -66,9 +72,9 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     v->homing = 0;
     v->targetList = 0xffff;
     v->burnedOut = 0;
-    v->unk_60 = 0.0f;
-    v->unk_64 = 0.0f;
-    v->mode = 1;
+    v->steerTimer = 0.0f;
+    v->steerInterval = 0.0f;
+    v->avoidGround = 1;
     if (v->type == 0xe) {
         v->burnTime = 0.2f;
         v->splits = 1;
@@ -79,11 +85,11 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     if (g_AudioDataStatic)
         v->burnTime = 0.8f;
     v->unk_c2 = 0;
-    v->unk_c3 = 0;
-    v->unk_68 = 5.0f;
+    v->passTarget = 0;
     v->turnRate = 5.0f;
+    v->maxSpeed = 5.0f;
     v->targetIsPlayer = 0;
-    v->unk_74 = 0.0f;
+    v->soundTimer = 0.0f;
     v->soundSlot = 0xff;
     v->soundOn = 0;
 
@@ -133,6 +139,296 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     v->trailId = Sfx_CreateTrail(obj->id, 0.03f, 0xc, &offset, colours, 0, 1);
 }
 
+#define g_MissileRayDelta  RE_GLOBAL(0x0064C468, HalVec3)    // Missile_FindTarget scratch
+#define g_MissileRayHit    RE_GLOBAL(0x0064C480, WorldHit)   // Missile_FindTarget scratch
+
+// 0x004c64e4: unused (no callers). Casts a ray of half the frame's forward vector from the
+// frame of `vars` (pos at +0x4, fwd at +0x10: a CraftVars-like record, own object id at
+// +0xb6) against the models of `list`; the first object hit returns 1 and *out gets the hit
+// record's normal. A zero forward vector returns 0. `range` is not read.
+s32 __cdecl Missile_FindTarget(u8* vars, f32 range, HalVec3* out, u16 list)
+{
+    (void)range;
+    const ObjFrame* f = (const ObjFrame*)(vars + 4);
+    g_MissileRayDelta.x = f->fwd.x * 0.5f;
+    g_MissileRayDelta.y = f->fwd.y * 0.5f;
+    g_MissileRayDelta.z = f->fwd.z * 0.5f;
+    // NaN counts as zero (fcomp, C3).
+    if (!(g_MissileRayDelta.x < 0.0f || g_MissileRayDelta.x > 0.0f) &&
+        !(g_MissileRayDelta.y < 0.0f || g_MissileRayDelta.y > 0.0f) &&
+        !(g_MissileRayDelta.z < 0.0f || g_MissileRayDelta.z > 0.0f))
+        return 0;
+    ObjListIter it;
+    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
+        if (*(u16*)(vars + 0xb6) == id)
+            continue;
+        GameObj* obj = Obj_Get(id);
+        if (obj->inst && Model_RayTest(obj->inst, (HalVec3*)&f->pos, &g_MissileRayDelta, &g_MissileRayHit)) {
+            *out = g_MissileRayHit.normal;
+            return 1;
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004C64E4, Missile_FindTarget);
+
+// ---------------------------------------------------------------------------------------------
+// Engine sound and steering helpers (0x004c7657..0x004c81cd).
+
+// 0x004c7657: stops the engine sound emitter of a missile that targets the player.
+void __cdecl Missile_StopSound(MissileVars* v)
+{
+    if (v->soundOn == 1) {
+        v->soundOn = 0;
+        sndRemoveEmitter(v->emitter);
+    }
+}
+RE_HOOK(0x004C7657, Missile_StopSound);
+
+// 0x004c7c8c: starts the looping engine sound (fx 0x41) if it is not on.
+void __cdecl Missile_PlaySound(MissileVars* v)
+{
+    if (v->soundOn == 0) {
+        v->soundOn = 1;
+        sndAddEmitterEx(v->emitter, &v->body.frame.pos, &v->body.vel, 24.0f, 0.1f, 7, 0x41, 1, 0x7f, 0x28);
+    }
+}
+RE_HOOK(0x004C7C8C, Missile_PlaySound);
+
+// 0x004c7bfc: warning sound of a missile homing on the player. Within 6 units the engine loops;
+// farther away a one-shot beep (fx 0x40) repeats every dist / 25 seconds.
+void __cdecl Missile_UpdateSound(MissileVars* v, f32 dist, f32 dt)
+{
+    v->soundTimer = v->soundTimer - dt;
+    if (!(dist > 6.0f)) {
+        v->soundTimer = 0.0f;
+        Missile_PlaySound(v);
+    } else if (!(v->soundTimer > 0.0f)) {
+        Missile_StopSound(v);
+        v->soundTimer = dist / 25.0f;
+        sndAddEmitter(NULL, &v->body.frame.pos, &v->body.vel, 24.0f, 0.1f, 0, 0x40, 0x7f, 0x28);
+    }
+}
+RE_HOOK(0x004C7BFC, Missile_UpdateSound);
+
+// Turns fwd and up by q and re-orthonormalizes the frame.
+static inline void Missile_Rotate(MissileVars* v, HalQuat* q)
+{
+    HalVec3 t;
+    hal_QuatRotateVector(q, &v->body.frame.fwd, &t);
+    v->body.frame.fwd = t;
+    hal_QuatRotateVector(q, &v->body.frame.up, &t);
+    v->body.frame.up = t;
+    Frame_Orthonormalize(&v->body.frame);
+}
+
+// Speed builds up by a growing step (accel += 0.4 per call) up to maxSpeed, then the missile
+// moves along fwd.
+static inline void Missile_Advance(MissileVars* v, f32 dt)
+{
+    v->accel = v->accel + 0.4f;
+    v->speed = v->speed + v->accel;
+    if (v->speed > v->maxSpeed)
+        v->speed = v->maxSpeed;
+    v->body.vel.x = v->body.frame.fwd.x * v->speed;
+    v->body.vel.y = v->body.frame.fwd.y * v->speed;
+    v->body.vel.z = v->body.frame.fwd.z * v->speed;
+    v->body.frame.pos.x = v->body.vel.x * dt + v->body.frame.pos.x;
+    v->body.frame.pos.y = v->body.vel.y * dt + v->body.frame.pos.y;
+    v->body.frame.pos.z = v->body.vel.z * dt + v->body.frame.pos.z;
+}
+
+// 0x004c767b: homing. Every steerInterval seconds fwd turns toward the target by at most
+// turnRate degrees per 1/30 s; with avoidGround the missile then pitches up (y points down, so
+// a positive angle about up x flat-fwd) when the ground under a look-ahead point is less than
+// 0.1 below it. Quirk: the look-ahead offset is 4 / vel per axis (not vel / |vel|), times
+// 30 * dt. Then it accelerates and moves (Missile_Advance).
+void __cdecl Missile_Steer(MissileVars* v, ObjBody* target, f32 dt)
+{
+    v->steerTimer = v->steerTimer - dt;
+    if (!(v->steerTimer > 0.0f)) {
+        v->steerTimer = v->steerInterval;
+        HalVec3 dir;
+        dir.x = target->frame.pos.x - v->body.frame.pos.x;
+        dir.y = target->frame.pos.y - v->body.frame.pos.y;
+        dir.z = target->frame.pos.z - v->body.frame.pos.z;
+        if (v->targetIsPlayer)
+            Missile_UpdateSound(v, hal_VecLength(&dir), dt);
+        if (!(hal_VecLength(&dir) >= 4.0f))
+            v->avoidGround = 0;
+        HalVec3 dirN;
+        hal_VecNormalizeTo(&dirN, &dir);
+        HalVec3 axis;
+        hal_VecCross(&axis, &v->body.frame.fwd, &dirN);
+        if (hal_VecLength(&axis) > 1e-5f) {
+            f32 maxTurn = v->turnRate * 30.0f * dt;
+            f32 ang = Math_Acos(hal_VecDot(&dirN, &v->body.frame.fwd)) * 57.29578f;
+            if (ang > maxTurn)
+                ang = maxTurn;
+            else if (-maxTurn > ang)
+                ang = -maxTurn;
+            HalQuat q;
+            hal_QuatFromAxisAngle(&q, &axis, ang);
+            Missile_Rotate(v, &q);
+        }
+        if (v->avoidGround == 1) {
+            f32 step = 30.0f * dt;
+            f32 inv;
+            HalVec3 ahead;
+            inv = (v->body.vel.x == 0.0f || v->body.vel.x != v->body.vel.x) ? 0.0f : 1.0f / v->body.vel.x;
+            ahead.x = inv * 4.0f * step + v->body.frame.pos.x;
+            inv = (v->body.vel.y == 0.0f || v->body.vel.y != v->body.vel.y) ? 0.0f : 1.0f / v->body.vel.y;
+            ahead.y = inv * 4.0f * step + v->body.frame.pos.y;
+            inv = (v->body.vel.z == 0.0f || v->body.vel.z != v->body.vel.z) ? 0.0f : 1.0f / v->body.vel.z;
+            ahead.z = inv * 4.0f * step + v->body.frame.pos.z;
+            f32 below = World_GetHeight(ahead.x, ahead.z, g_HeightCache, NULL) - v->body.frame.pos.y;
+            if (!(below >= 0.1f)) {
+                f32 pitch = (v->turnRate + 2.0f) * v->speed * (30.0f * dt);
+                HalVec3 flat;
+                flat.x = v->body.frame.fwd.x;
+                flat.y = 0.0f;
+                flat.z = v->body.frame.fwd.z;
+                HalVec3 upAxis = { 0.0f, 1.0f, 0.0f };
+                hal_VecNormalize(&flat);
+                HalVec3 side;
+                hal_VecCross(&side, &upAxis, &flat);
+                if (hal_VecLength(&side) > 1e-6f) {
+                    HalQuat q;
+                    if (!(pitch >= 0.0f)) {
+                        hal_QuatFromAxisAngle(&q, &side, pitch >= -15.0f ? pitch : -15.0f);
+                        Missile_Rotate(v, &q);
+                    } else if (pitch > 0.0f) {
+                        hal_QuatFromAxisAngle(&q, &side, pitch > 15.0f ? 15.0f : pitch);
+                        Missile_Rotate(v, &q);
+                    }
+                }
+            }
+        }
+    }
+    Missile_Advance(v, dt);
+}
+RE_HOOK(0x004C767B, Missile_Steer);
+
+// 0x004c7cd0: after burn-out the missile noses over toward +y (down) by up to 15 degrees per
+// call and falls: vel.y gets the growing accel on top of fwd * speed (no maxSpeed cap here).
+void __cdecl Missile_Turn(MissileVars* v, f32 dt)
+{
+    HalVec3 down = { 0.0f, 1.0f, 0.0f };
+    f32 ang = Math_Acos(hal_VecDot(&down, &v->body.frame.fwd)) * 57.29578f;
+    if (crt_fabs((double)ang) > 1.0) {
+        HalVec3 axis;
+        hal_VecCross(&axis, &v->body.frame.fwd, &down);
+        if (hal_VecLength(&axis) > 1e-5f) {
+            // acos * 57.3 is never negative: the first branch is dead. The original leaves q
+            // uninitialized for ang == 0, which the test above excludes.
+            HalQuat q;
+            if (!(ang >= 0.0f))
+                hal_QuatFromUnitAxisAngle(&q, &axis, ang >= -15.0f ? ang : -15.0f);
+            else if (ang > 0.0f)
+                hal_QuatFromUnitAxisAngle(&q, &axis, ang > 15.0f ? 15.0f : ang);
+            Missile_Rotate(v, &q);
+        }
+    }
+    v->accel = v->accel + 0.4f;
+    v->body.vel.x = v->body.frame.fwd.x * v->speed;
+    v->body.vel.y = v->body.frame.fwd.y * v->speed + v->accel;
+    v->body.vel.z = v->body.frame.fwd.z * v->speed;
+    v->body.frame.pos.x = v->body.vel.x * dt + v->body.frame.pos.x;
+    v->body.frame.pos.y = v->body.vel.y * dt + v->body.frame.pos.y;
+    v->body.frame.pos.z = v->body.vel.z * dt + v->body.frame.pos.z;
+}
+RE_HOOK(0x004C7CD0, Missile_Turn);
+
+#define g_SplitMissileSize RE_ARRAY(0x00601FB8, f32)   // Weapon_Fire params of the parts (0.5, 0.5, ...)
+
+// 0x004c80f7: up to `max` targets of the lists {0x1f, 5, 6, 7} in a cone of coneDeg (half
+// angle) within `range` ahead of frame. Fewer than max are repeated round robin to fill `out`;
+// returns the count after filling (max), or 0 when none. max * 2 bytes are copied to out.
+s32 __cdecl Missile_PickTarget(ObjFrame* frame, s32 max, f32 range, f32 coneDeg, u16* out)
+{
+    u8 lists[5] = { 0x1f, 5, 6, 7, 0xff };
+    AiConeQuery q;
+    q.pos = frame->pos;
+    q.dir = frame->fwd;
+    q.coneDeg = coneDeg;
+    q.maxRange = range;
+    q.minRange = 0.0f;
+    q.lists = lists;
+    q.ignoreId = 0xffff;
+    q.skipFlag100 = 1;
+    s32 n = Ai_FindBestTarget(&q);
+    if (n > 0 && n < max) {
+        for (s32 j = 0; n < max; n++, j++)
+            q.ids[n] = q.ids[j];
+    }
+    hal_MemCopy(out, q.ids, (u32)max * 2);
+    return n;
+}
+RE_HOOK(0x004C80F7, Missile_PickTarget);
+
+// 0x004c7ec5: cluster missile burn-out: 7 missiles (type 10) from the current position, one
+// straight ahead and six tilted 6.25 degrees out, 60 degrees apart around fwd. With passTarget
+// each part gets one of up to 7 targets (Missile_PickTarget, 35 units, 35 degrees); every part
+// gets MSG 10 kind 5. Returns 1 (0 only when no part was fired, which cannot happen).
+u8 __cdecl Missile_Split(MissileVars* v, f32 dt)
+{
+    (void)dt;
+    u16 targets[7];
+    s32 n;
+    if (!v->passTarget || (n = Missile_PickTarget(&v->body.frame, 7, 35.0f, 35.0f, targets)) == 0) {
+        v->passTarget = 0;
+        n = 7;
+    }
+    if (n == 0)
+        return 0;
+    MissileModifyMsg m;
+    m.steerInterval = 0.0f;
+    m.maxActiveTime = 15.0f;
+    m.maxSpeed = 10.0f;
+    m.turnRate = 7.5f;
+    m.mode = 1;
+    // The launch frame is read as an ObjBody: vel holds a copy of fwd.
+    ObjBody launch;
+    launch.frame.pos = v->body.frame.pos;
+    HalQuat tilt;
+    for (s32 i = 0; i < 7; i++) {
+        if (i == 0) {
+            launch.frame.fwd = v->body.frame.fwd;
+            launch.frame.up = v->body.frame.up;
+            launch.vel = launch.frame.fwd;
+            HalVec3 axis;
+            hal_VecCross(&axis, &v->body.frame.up, &v->body.frame.fwd);
+            hal_QuatFromUnitAxisAngle(&tilt, &axis, 6.25f);
+        } else {
+            HalQuat roll, q;
+            hal_QuatFromUnitAxisAngle(&roll, &v->body.frame.fwd, (f32)i * 60.0f);
+            hal_QuatMul(&roll, &tilt, &q);
+            hal_QuatRotateVector(&q, &v->body.frame.fwd, &launch.frame.fwd);
+            hal_QuatRotateVector(&q, &v->body.frame.up, &launch.frame.up);
+            launch.vel = launch.frame.fwd;
+        }
+        u16 id = (u16)Weapon_Fire(10, (s16)v->ownerId, &launch.frame, g_SplitMissileSize, 0, v->speed, 1.0f);
+        if (v->passTarget) {
+            m.kind = 0;
+            m.targetId = targets[i];
+            msg_SendToList(id, 10, &m);
+        }
+        m.kind = 5;
+        msg_SendToList(id, 10, &m);
+    }
+    return 1;
+}
+RE_HOOK(0x004C7EC5, Missile_Split);
+
+// 0x004c81cd: all 4 fly-by emitter slots free.
+void __cdecl Missile_InitSlots(void)
+{
+    for (s32 i = 0; i < 4; i++)
+        g_MissileEmitterFree[i] = (u8)i;
+    g_MissileEmitterCount = 4;
+}
+RE_HOOK(0x004C81CD, Missile_InitSlots);
+
 static void Missile_Destroy(MissileVars* v)
 {
     if (v->lightId != 0xffff)
@@ -154,7 +450,7 @@ static void Missile_Update(GameObj* obj, MissileVars* v, f32 dt)
     if (v->burnedOut == 0) {
         if (v->age >= v->burnTime) {
             v->burnedOut = 1;
-            v->unk_5c = 0.0f;
+            v->accel = 0.0f;
             Missile_StopSound(v);
             if ((u16)v->trailId != 0xffff)
                 Sfx_KillTrail(v->trailId);
@@ -272,7 +568,7 @@ static void Missile_Modify(GameObj* obj, MissileVars* v, MissileModifyMsg* m)
     switch (m->kind) {
     case 0:
         if (v->type == 0xe) {
-            v->unk_c3 = 1;   // cluster missiles pass the target to their parts [I]
+            v->passTarget = 1;   // cluster missiles pass the target to their parts [I]
             return;
         }
         if (m->targetId == 0xffff)
@@ -285,7 +581,7 @@ static void Missile_Modify(GameObj* obj, MissileVars* v, MissileModifyMsg* m)
         if (v->targetNode == 0xffff)
             return;
         v->hasTarget = 1;
-        v->unk_64 = m->unk_04;
+        v->steerInterval = m->steerInterval;
         if (!(m->maxActiveTime >= 0.0f))
             Assert_Fail("mc->MaxActiveTime >= 0.0f", kMissileFile, 0x33f);
         if (!(m->maxActiveTime == 0.0f || m->maxActiveTime != m->maxActiveTime))
@@ -293,18 +589,18 @@ static void Missile_Modify(GameObj* obj, MissileVars* v, MissileModifyMsg* m)
         else
             v->burnTime = 12.0f;
         if (m->mode == 0 || m->mode == 1)
-            v->mode = m->mode;
+            v->avoidGround = m->mode;
         else
-            v->mode = 1;
-        if (m->turnRate > 0.0f)
+            v->avoidGround = 1;
+        if (m->maxSpeed > 0.0f)
+            v->maxSpeed = m->maxSpeed;
+        if (m->turnRate >= 0.0f)
             v->turnRate = m->turnRate;
-        if (m->unk_10 >= 0.0f)
-            v->unk_68 = m->unk_10;
         if (m->targetId == Player_GetObjId(0))
             v->targetIsPlayer = 1;
         break;
     case 3:
-        v->turnRate = m->value;
+        v->maxSpeed = m->value;
         // fall through
     case 1:
         Missile_ScaleDamage(v, m->value);

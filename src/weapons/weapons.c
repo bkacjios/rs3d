@@ -28,6 +28,85 @@ static inline void Weapon_SetSize(ProjectileParams* p, f32 s)
     p->size[0] = s;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Hit tests and light flashes (0x004c3a70..0x004c3d33).
+
+// 0x004c3a70: the object of `list` (not ignoreId; 0xffff = none) whose model the sweep
+// src->pos .. + src->vel * lead hits first (smallest out->unk_18 below 2). Quirk: *out is
+// overwritten by every model hit, so it holds the last hit tested, not necessarily the nearest.
+u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out)
+{
+    HalVec3 delta;
+    delta.x = src->vel.x * lead;
+    delta.y = src->vel.y * lead;
+    delta.z = src->vel.z * lead;
+    f32 best = 2.0f;
+    u16 bestId = 0xffff;
+    ObjListIter it;
+    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
+        if (ignoreId != 0xffff && ignoreId == id)
+            continue;
+        GameObj* obj = Obj_Get(id);
+        if (obj->inst && Model_RayTest(obj->inst, &src->frame.pos, &delta, out) && !(out->unk_18 >= best)) {
+            best = out->unk_18;
+            bestId = id;
+        }
+    }
+    return bestId;
+}
+RE_HOOK(0x004C3A70, Weapon_FindTargetAhead);
+
+// 0x004c3b73: the first object of `list` (not selfId, not ignoreId unless 0xffff) whose model
+// the sweep src->pos .. + src->vel * dt hits; 0xffff = none.
+u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out)
+{
+    HalVec3 delta;
+    delta.x = src->vel.x * dt;
+    delta.y = src->vel.y * dt;
+    delta.z = src->vel.z * dt;
+    ObjListIter it;
+    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
+        if (id == selfId || (ignoreId != 0xffff && ignoreId == id))
+            continue;
+        GameObj* obj = Obj_Get(id);
+        if (obj->inst && Model_RayTest(obj->inst, &src->frame.pos, &delta, out))
+            return id;
+    }
+    return 0xffff;
+}
+RE_HOOK(0x004C3B73, Weapon_FindTargetNear);
+
+// Dynamic light flash (Shockwave_Handler is the world's DLIGHT object): radius 6 one unit above
+// pos (y points down), colours `colour` and colour + 0x10 of g_LightPalette, fading in 20 s.
+static inline void Shockwave_Create(HalVec3* pos, u8 colour)
+{
+    DLightParams lp;
+    lp.pos.x = pos->x;
+    lp.pos.y = pos->y - 1.0f;
+    lp.pos.z = pos->z;
+    lp.radius = 6.0f;
+    lp.palette = g_LightPalette;
+    lp.colour = colour;
+    lp.colour2 = (u8)(colour + 0x10);
+    lp.fadeTime = 20.0f;
+    lp.flags = 0x300;
+    Obj_Create(((void*)(Shockwave_Handler)), &lp, 2, 0xf);
+}
+
+// 0x004c3c64: explosion light, palette entries 0 and 0x10.
+void __cdecl Shockwave_Spawn(HalVec3* pos)
+{
+    Shockwave_Create(pos, 0);
+}
+RE_HOOK(0x004C3C64, Shockwave_Spawn);
+
+// 0x004c3cc8: as Shockwave_Spawn with palette entries type and type + 0x10.
+void __cdecl Shockwave_SpawnType(HalVec3* pos, s8 type)
+{
+    Shockwave_Create(pos, (u8)type);
+}
+RE_HOOK(0x004C3CC8, Shockwave_SpawnType);
+
 // 0x004c3d33: creates a projectile object and returns its id (the original returns it in AX).
 // Types: 0 player laser, 1, 4, 5 lasers (other priorities), 8, 9 bombs, 10, 11, 13, 14
 // missiles, 12 charged blast (laser handler), others lasers. damage = table * damageScale.
@@ -568,7 +647,7 @@ static void Bomb_Create(GameObj* obj, ProjectileParams* p)
     BombVars* v = ((BombVars*)(obj->mem));
     if (!v)
         Assert_Fail("wv != NULL", kWeaponsFile, 0x371);
-    BombSprite* s = &v->sprite[0];
+    ViewSprite* s = &v->sprite[0];
     s->z = 0;
     s->y = 0;
     s->x = 0;
@@ -675,8 +754,8 @@ static void Bomb_Draw(BombVars* v, u8* args)
     if (!(u8)hal_SphereInView(*((void**)(args)), NULL, &v->pos, 0.5f, NULL))
         return;
     const f32* cam = ((const f32*)(args + 0x18));
-    BombSprite** head = ((BombSprite**)(*((u8**)(args + 0x48)) + 0x20));
-    BombSprite* s = &v->sprite[0];
+    ViewSprite** head = ((ViewSprite**)(*((u8**)(args + 0x48)) + 0x20));
+    ViewSprite* s = &v->sprite[0];
     s->x = (s16)(s32)((v->pos.x - cam[0]) * 256.0f);
     s->y = (s16)(s32)((v->pos.y - cam[1]) * 256.0f);
     s->z = (s16)(s32)((v->pos.z - cam[2]) * 256.0f);
@@ -739,3 +818,71 @@ s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data)
     return 1;
 }
 RE_HOOK(0x004C56D3, Bomb_Handler);
+
+// ---------------------------------------------------------------------------------------------
+// Set-up (0x004c6313..0x004c64e4).
+
+#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
+#define g_dataArchive    RE_GLOBAL(0x007051F0, s32)   // archive group of the game's data
+#define g_ScriptValue    RE_GLOBAL(0x0070406C, f32)   // Script_SetVar70406c; TIE shots copy it
+
+RE_FUNC(0x0046C343, u16, __cdecl, Texture_LoadResource, (const char* resName, const char* texName, u16 flags));
+RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
+RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
+RE_FUNC(0x00586E60, s32, __stdcall, gsys_LoadResource, (u32 thread, u16* asyncStatus, s32 group, const char* name,
+        u16 flags));
+RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, s32 slot, u32 offset, u32 length,
+        void* dest));
+RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, s32 slot));
+
+// 0x004c6313
+void __cdecl Bomb_LoadSprite(void)
+{
+    g_BombSpriteId = Texture_LoadResource("weapon_spr/tie_bomb", NULL, 0);
+}
+RE_HOOK(0x004C6313, Bomb_LoadSprite);
+
+// 0x004c632f: level start. Loads the "weapons" model package and the projectile models (their
+// first object's node gets flag 0x10000 [I]), the bomb sprite, the explosion textures, the
+// 256-entry RGBA light palette "lights_PAL", the damage table "weapon_info", and frees the
+// laser and missile sound slots.
+void __cdecl Weapons_Init(void)
+{
+    Model_LoadPackage("weapons", NULL, 0, 0);
+    for (s32 i = 0; i < 15; i++) {
+        if (g_ProjectileModelNames[i]) {
+            g_LaserModels[i] = Model_FindPooledDef((char*)g_ProjectileModelNames[i]);
+            u8* a = *(u8**)((u8*)g_LaserModels[i] + 0x10);
+            u8* b = *(u8**)(a + 0x10);
+            *(u32*)(b + 0xc) |= 0x10000;
+        } else {
+            g_LaserModels[i] = NULL;
+        }
+    }
+    Bomb_LoadSprite();
+    Explosion_LoadTextures();
+    g_LightPalette = gsys_malloc(0x400, 0);
+    if (!g_LightPalette)
+        Assert_Fail("wpn_explo_colors != NULL", kWeaponsFile, 0x543);
+    s32 slot = gsys_LoadResource(g_GameThreadId, NULL, g_dataArchive, "lights_PAL", 1);
+    gsys_GetData(g_GameThreadId, NULL, slot, 0, 0x400, g_LightPalette);
+    gsys_UnloadResource(g_GameThreadId, slot);
+    for (s32 i = 0; i < 4; i++)
+        g_LaserEmitterFree[i] = (u8)i;
+    g_LaserEmitterCount = 4;
+    Missile_InitSlots();
+    g_WeaponDamage = (u16*)Data_Load("weapon_info");
+    if (!g_WeaponDamage)
+        Assert_Fail("WeaponPowerTab != NULL", kWeaponsFile, 0x554);
+    g_ScriptValue = 0.5f;
+    g_LaserProbePhase = 0;
+}
+RE_HOOK(0x004C632F, Weapons_Init);
+
+// 0x004c64c8
+void __cdecl Weapons_Shutdown(void)
+{
+    gsys_free(g_WeaponDamage);
+    gsys_free(g_LightPalette);
+}
+RE_HOOK(0x004C64C8, Weapons_Shutdown);

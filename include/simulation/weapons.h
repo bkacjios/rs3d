@@ -77,28 +77,29 @@ struct DLightParams {
     f32 fadeTime;       // +0x1c
 };
 
-// Camera-facing sprite record of the bomb (0x30 bytes), linked into the view's sprite list.
-typedef struct BombSprite BombSprite;
-struct BombSprite {
-    BombSprite* next;   // +0x00
-    BombSprite* prev;   // +0x04
+// Camera-facing sprite record (0x30 bytes) of bombs and explosions.c effects, linked into the
+// view's sprite list (DrawMsgArgs +0x48 -> +0x20) by the MSG_DRAW handlers.
+typedef struct ViewSprite ViewSprite;
+struct ViewSprite {
+    ViewSprite* next;   // +0x00
+    ViewSprite* prev;   // +0x04
     s16 x, y, z;        // +0x08 position relative to the camera, * 256
     u16 pad_0e;
-    u16 flags;          // +0x10 0x300
+    u16 flags;          // +0x10 0x300 (0x100 explosions); | rand() & 0x1c00 for the effects
     u16 sprite;         // +0x12 g_BombSpriteId
     u8 unk_14[0xc];
     f32 width;          // +0x20
     f32 height;         // +0x24
     u16 unk_28;
     u16 unk_2a;
-    u8 rgba[4];         // +0x2c
+    u8 rgba[4];         // +0x2c colour; [3] alpha
 };
-_Static_assert(sizeof(BombSprite) == 0x30, "BombSprite size");
+_Static_assert(sizeof(ViewSprite) == 0x30, "ViewSprite size");
 
 // Bomb variables (gsys_malloc'd, 0xdc bytes): the bomb and two trailing glow sprites.
 typedef struct BombVars BombVars;
 struct BombVars {
-    BombSprite sprite[3];   // +0x00 [0] bomb, [1], [2] trail (alpha 0xc0, 0x60; 1.1x, 1.2x size)
+    ViewSprite sprite[3];   // +0x00 [0] bomb, [1], [2] trail (alpha 0xc0, 0x60; 1.1x, 1.2x size)
     HalVec3 pos;        // +0x90
     HalVec3 trail[2];   // +0x9c each follows the one before by 10 % per frame
     HalVec3 vel;        // +0xb4 y grows by 12 per second (y points down)
@@ -129,16 +130,17 @@ struct MissileVars {
     s8 homing;          // +0x50 steering toward the target
     s8 hasTarget;       // +0x51 MSG 10 kind 0 gave a target; homing starts at homeDelay
     s8 burnedOut;       // +0x52 motor off: Missile_Turn only
-    u8 mode;            // +0x53 MSG 10 kind 0 +0x14 (0 or 1) [I]
+    s8 avoidGround;     // +0x53 Missile_Steer pulls up near the ground; MSG 10 kind 0 +0x14 (0 or 1),
+                        //       cleared within 4 units of the target
     f32 burnTime;       // +0x54 3 s (cluster: 0.2 s, attract mode 0.8 s, target set: 12 s or given)
-    f32 speed;          // +0x58 launch speed
-    f32 unk_5c;         // +0x5c
-    f32 unk_60;         // +0x60
-    f32 unk_64;         // +0x64 MSG 10 kind 0 +0x04
-    f32 unk_68;         // +0x68 5; MSG 10 kind 0 +0x10 when >= 0
-    f32 turnRate;       // +0x6c 5; MSG 10 kind 0 +0x0c when > 0, kind 3
+    f32 speed;          // +0x58 launch speed; grows by accel every frame up to maxSpeed
+    f32 accel;          // +0x5c grows by 0.4 every frame (Missile_Steer, Missile_Turn); 0 at burn-out
+    f32 steerTimer;     // +0x60 Missile_Steer turns when it runs out
+    f32 steerInterval;  // +0x64 steerTimer reload; MSG 10 kind 0 +0x04
+    f32 turnRate;       // +0x68 degrees per 1/30 s; 5; MSG 10 kind 0 +0x10 when >= 0
+    f32 maxSpeed;       // +0x6c 5; MSG 10 kind 0 +0x0c when > 0, kind 3
     f32 homeDelay;      // +0x70 0.2 s; MSG 10 kind 4
-    f32 unk_74;         // +0x74
+    f32 soundTimer;     // +0x74 Missile_UpdateSound: next fly-by sound
     s16 trailId;        // +0x78 smoke trail (Sfx_CreateTrail)
     u8 targetIsPlayer;  // +0x7a
     u8 soundOn;         // +0x7b engine sound emitter below is active
@@ -146,7 +148,7 @@ struct MissileVars {
     u8 soundSlot;       // +0xc0 index into g_MissileEmitters or 0xff
     u8 splits;          // +0xc1 cluster missile: Missile_Split at burn-out
     u8 unk_c2;          // +0xc2 MSG 10 kind 5
-    u8 unk_c3;          // +0xc3 MSG 10 kind 0 on a cluster missile
+    u8 passTarget;      // +0xc3 MSG 10 kind 0 on a cluster missile: Missile_Split aims the parts
 };
 _Static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
 
@@ -177,12 +179,9 @@ _Static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
 // ---- callees ---------------------------------------------------------------------------------
 RE_FUNC(0x00470B6F, ModelInst*, __cdecl, Model_CreateSingleInst, (ModelDef* def, void* buf));
 RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
-// Nearest object of `list` (not ignoreId) hit by the sweep pos..pos + vel * lead; *out gets the
-// hit, out->unk_18 the fraction along the sweep (only fractions < 2 count). 0xffff = none.
-RE_FUNC(0x004C3A70, u16, __cdecl, Weapon_FindTargetAhead,
-        (ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out));
-RE_FUNC(0x004C2D50, void, __cdecl, Explosion_SpawnSmall, (HalVec3* pos));
-RE_FUNC(0x004C3CC8, void, __cdecl, Shockwave_SpawnType, (HalVec3* pos, s8 type));
+// Nearest object of `list` (not ignoreId) hit by the sweep pos..pos + vel * lead (fraction in
+// out->unk_18, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
+u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D40E1, s32, __cdecl, Shockwave_Handler, (GameObj* obj, s16 msg, void* data));
 // audio. The laser pushes a 4th argument (0) that the callee does not read. Returns 1 when the
 // ground was water-like (the impact sound changes) [I].
@@ -193,21 +192,22 @@ RE_FUNC(0x00484EA2, void, __cdecl, Sfx_SpawnBigExplosion, (HalVec3* pos, f32 sca
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,
         f32* outDepth));
 
-RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (HalVec3* pos, f32 scale));
-RE_FUNC(0x004C3C64, void, __cdecl, Shockwave_Spawn, (HalVec3* pos));
 // Nearest object of `list` (not selfId / ignoreId) touched during dt; 0xffff = none [I].
-RE_FUNC(0x004C3B73, u16, __cdecl, Weapon_FindTargetNear,
-        (ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out));
+u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));
 // audio: smoke trail following parentObj; 7 arguments at the missile call site.
 RE_FUNC(0x0047FFA3, s16, __cdecl, Sfx_CreateTrail,
         (u16 parentObj, f32 width, s16 count, HalVec3* offset, void* colours, s32 a, s32 b));
 RE_FUNC(0x00481352, void, __cdecl, Sfx_KillTrail, (s16 trailObj));
-// wpn_missile.c helpers, still original
-RE_FUNC(0x004C7657, void, __cdecl, Missile_StopSound, (MissileVars* v));
-RE_FUNC(0x004C767B, void, __cdecl, Missile_Steer, (MissileVars* v, ObjBody* target, f32 dt));
-RE_FUNC(0x004C7CD0, void, __cdecl, Missile_Turn, (MissileVars* v, f32 dt));
-RE_FUNC(0x004C7EC5, void, __cdecl, Missile_Split, (MissileVars* v, f32 dt));
+// wpn_missile.c helpers (decompiled)
+void __cdecl Missile_StopSound(MissileVars* v);
+void __cdecl Missile_PlaySound(MissileVars* v);
+void __cdecl Missile_UpdateSound(MissileVars* v, f32 dist, f32 dt);
+void __cdecl Missile_Steer(MissileVars* v, ObjBody* target, f32 dt);
+void __cdecl Missile_Turn(MissileVars* v, f32 dt);
+u8 __cdecl Missile_Split(MissileVars* v, f32 dt);
+s32 __cdecl Missile_PickTarget(ObjFrame* frame, s32 max, f32 range, f32 coneDeg, u16* out);
+void __cdecl Missile_InitSlots(void);
 
 // ---- decompiled (src/weapons/weapons.cpp) ----------------------------------------------------
 s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data);
@@ -215,3 +215,30 @@ void __cdecl Laser_Home(LaserVars* v, f32 dt);
 s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId);
 s32 __cdecl Missile_Handler(GameObj* obj, s16 msg, void* data);
+
+// ---- decompiled (src/weapons/explosions.c) ---------------------------------------------------
+void __cdecl Explosion_SpawnSmall(HalVec3* pos);
+void __cdecl Explosion_Spawn(HalVec3* pos, f32 scale);
+void __cdecl Fireball_Spawn(HalVec3* pos, f32 size);
+void __cdecl Fireball_SpawnEx(HalVec3* pos, f32 size, f32 growth, const u8* colour);
+void __cdecl Flash_Spawn(HalVec3* pos, f32 size, const u8* rgba);
+void __cdecl Explosion_LoadTextures(void);
+// src/weapons/weapons.c
+void __cdecl Shockwave_Spawn(HalVec3* pos);
+void __cdecl Shockwave_SpawnType(HalVec3* pos, s8 type);
+
+// MSG_DRAW: places a sprite at pos relative to the camera (DrawMsgArgs +0x18, * 256) and pushes
+// it on the view's sprite list (DrawMsgArgs +0x48 -> +0x20).
+static inline void View_PushSprite(ViewSprite* s, const HalVec3* pos, u8* args)
+{
+    const f32* cam = (const f32*)(args + 0x18);
+    ViewSprite** head = (ViewSprite**)(*(u8**)(args + 0x48) + 0x20);
+    s->x = (s16)(s32)((pos->x - cam[0]) * 256.0f);
+    s->y = (s16)(s32)((pos->y - cam[1]) * 256.0f);
+    s->z = (s16)(s32)((pos->z - cam[2]) * 256.0f);
+    s->next = *head;
+    if (s->next)
+        s->next->prev = s;
+    s->prev = NULL;
+    *head = s;
+}

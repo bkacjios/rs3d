@@ -295,20 +295,20 @@
 00426d20	Debug_SaveScreenshot	void __cdecl Debug_SaveScreenshot(void)	hal_CaptureScreen to a numbered .bmp (%s%03d.bmp)
 00427007	Debug_PrintMemory	void __cdecl Debug_PrintMemory(void)	"Available: Phys %d Virt %d", "GSYS used %d"
 # --- src/weapons/explosions.c
-004c2d50	Explosion_SpawnSmall	void __cdecl Explosion_SpawnSmall(f32 *pos)	Explosion object, scale 1
+004c2d50	Explosion_SpawnSmall	void __cdecl Explosion_SpawnSmall(HalVec3 *pos)	explosion sprite, size 1 (explosions.c)
 004c2da8	Explosion_Handler	s32 __cdecl Explosion_Handler(GameObj *obj, s16 msg, void *data)	
-004c300b	Explosion_Spawn	void __cdecl Explosion_Spawn(f32 *pos, f32 scale)	
-004c3068	Fireball_Spawn	void __cdecl Fireball_Spawn(f32 *pos, f32 scale)	
+004c300b	Explosion_Spawn	void __cdecl Explosion_Spawn(HalVec3 *pos, f32 scale)	explosion sprite (explosions.c)
+004c3068	Fireball_Spawn	void __cdecl Fireball_Spawn(HalVec3 *pos, f32 size)	ion-explosion sprite kind 0: 0.4 size growing to 0.85 size
 004c30dc	Fireball_Handler	s32 __cdecl Fireball_Handler(GameObj *obj, s16 msg, void *data)	
-004c3534	Fireball_SpawnEx	void __cdecl Fireball_SpawnEx(f32 *pos, f32 a, f32 b, f32 c)	
-004c359b	Flash_Spawn	void __cdecl Flash_Spawn(f32 *pos, f32 a, f32 b)	
+004c3534	Fireball_SpawnEx	void __cdecl Fireball_SpawnEx(HalVec3 *pos, f32 size, f32 growth, u8 *colour)	ion-explosion sprite kind 1 (fast, 0.5 s); colour RGB or NULL
+004c359b	Flash_Spawn	void __cdecl Flash_Spawn(HalVec3 *pos, f32 size, u8 *rgba)	smoke-explosion sprite: grows 10 %/frame, rises, fades 512/s
 004c35f8	Flash_Handler	s32 __cdecl Flash_Handler(GameObj *obj, s16 msg, void *data)	
 004c38ca	Explosion_LoadTextures	void __cdecl Explosion_LoadTextures(void)	explo_tex, explh_tex, iexplo_tx, sexplo_tx, smkexp ... per level type
 # --- src/weapons/weapons.c
-004c3a70	Weapon_FindTargetAhead	u16 __cdecl Weapon_FindTargetAhead(ObjBody *src, f32 lead, u16 ignoreId, u16 list, WorldHit *out)	nearest object of list hit by the sweep pos..pos+vel*lead; out->unk_18 = fraction
-004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit *out)	[I]
-004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(f32 *pos)	ground shockwave object (handler 004d40e1)
-004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(f32 *pos, s8 type)	
+004c3a70	Weapon_FindTargetAhead	u16 __cdecl Weapon_FindTargetAhead(ObjBody *src, f32 lead, u16 ignoreId, u16 list, WorldHit *out)	nearest object of list hit by the sweep pos..pos+vel*lead (unk_18 < 2); out = last hit tested
+004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit *out)	first object of list whose model the sweep pos..pos+vel*dt hits
+004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(HalVec3 *pos)	dynamic light flash (Shockwave_Handler = DLIGHT): radius 6, palette 0/0x10, 20 s fade
+004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(HalVec3 *pos, s8 type)	as Shockwave_Spawn with palette entries type, type+0x10
 004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame *frame, void *params, u16 flags, f32 speed, f32 damageScale)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
 004c418f	Laser_Handler	s32 __cdecl Laser_Handler(GameObj *obj, s16 msg, void *data)	bolt/projectile object: flight, hit tests against target lists, impact effects
 004c546f	Laser_Home	void __cdecl Laser_Home(void *vars, f32 dt)	steers a homing bolt toward its target [I]
@@ -318,15 +318,15 @@
 004c632f	Weapons_Init	void __cdecl Weapons_Init(void)	loads weapon models/tables (called from GameLoop_Init)
 004c64c8	Weapons_Shutdown	void __cdecl Weapons_Shutdown(void)	
 # --- src/weapons/wpn_missile.c
-004c64e4	Missile_FindTarget	s32 __cdecl Missile_FindTarget(void *vars, f32 range, u16 *outId, u16 list)	[I]
+004c64e4	Missile_FindTarget	s32 __cdecl Missile_FindTarget(u8 *vars, f32 range, HalVec3 *out, u16 list)	unused: ray of fwd*0.5 from vars+4 against the models of list; out = hit normal
 004c6630	Missile_Handler	s32 __cdecl Missile_Handler(GameObj *obj, s16 msg, void *data)	torpedo / missile object
-004c7657	Missile_StopSound	void __cdecl Missile_StopSound(void *vars)	
-004c767b	Missile_Steer	void __cdecl Missile_Steer(void *vars, ObjBody *target, f32 dt)	
-004c7bfc	Missile_UpdateSound	void __cdecl Missile_UpdateSound(void *vars)	
-004c7c8c	Missile_PlaySound	void __cdecl Missile_PlaySound(void *vars)	
-004c7cd0	Missile_Turn	void __cdecl Missile_Turn(void *vars, f32 dt)	
-004c7ec5	Missile_Split	void __cdecl Missile_Split(void *vars, f32 dt)	cluster missile: spawns sub-projectiles [I]
-004c80f7	Missile_PickTarget	s32 __cdecl Missile_PickTarget(void *a, s32 b, s32 c, s32 d, void *e)	[I]
+004c7657	Missile_StopSound	void __cdecl Missile_StopSound(void *vars)	stops the engine loop (vars+0x7c emitter)
+004c767b	Missile_Steer	void __cdecl Missile_Steer(void *vars, ObjBody *target, f32 dt)	homing turn every steerInterval, ground avoidance, accelerate and move
+004c7bfc	Missile_UpdateSound	void __cdecl Missile_UpdateSound(void *vars, f32 dist, f32 dt)	warning sound of a missile homing on the player
+004c7c8c	Missile_PlaySound	void __cdecl Missile_PlaySound(void *vars)	engine loop fx 0x41
+004c7cd0	Missile_Turn	void __cdecl Missile_Turn(void *vars, f32 dt)	after burn-out: nose over toward +y and fall
+004c7ec5	Missile_Split	u8 __cdecl Missile_Split(void *vars, f32 dt)	cluster missile: 7 type-10 missiles, optional targets; returns 1
+004c80f7	Missile_PickTarget	s32 __cdecl Missile_PickTarget(ObjFrame *frame, s32 max, f32 range, f32 coneDeg, u16 *out)	cone query of lists 0x1f,5,6,7; repeats targets to fill max
 004c81cd	Missile_InitSlots	void __cdecl Missile_InitSlots(void)	4 free slots
 # text table (misfiled in weapons; used by TextResource.c)
 004c8210	TextTable_Load	void __cdecl TextTable_Load(char *name)	[I]
