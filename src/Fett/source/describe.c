@@ -4,6 +4,7 @@
 // The strings are original .rdata; they are referenced by address.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "re/hook.h"
+#include "insane/insane.h"
 #include "fett/fett.h"
 
 #define STR(a) ((char *)(a))
@@ -234,3 +235,67 @@ char *__cdecl ImgIlbm_Describe(s32 what)
     }
 }
 RE_HOOK(0x0053BC0D, ImgIlbm_Describe);
+
+// ---- image dispatchers: slot 100..119 asks the chained modules in turn ---------------------------
+// The dispatcher answers 0..2 itself. For 100 + k it walks every other module of its class (the
+// ones published as "<CLASS>.chainto"), asking each for 100, 101, ... until the k-th non-empty
+// answer (the file extensions) is reached.
+typedef char *(__cdecl * DescribeFn)(s32 what);
+
+static char *imgChainDescribe(LecShareHost *host, const char *className, const char *chainName, void *self,
+                              s32 what, char *fallback)
+{
+    char *text = 0;
+    s32 count = host->Exists(className);
+    for (s32 i = 0; i < count && what >= 100; i++) {
+        const char *name = host->Enumerate(className, i);
+        if (name == 0)
+            continue;
+        DescribeFn *tbl = (DescribeFn *)host->Acquire(chainName, name);
+        if (tbl == 0)
+            continue;
+        if ((void *)tbl != self) {
+            s32 k = 0;
+            do {
+                text = tbl[0](k + 100);
+                k++;
+                if (text != 0 && text[0] != 0)
+                    what--;
+            } while (text != 0 && text[0] != 0 && what >= 100);
+        }
+        host->Release(tbl);
+    }
+    return (what < 100) ? text : fallback;
+}
+
+// 0053693d
+char *__cdecl ImgWriteAuto_Describe(s32 what)
+{
+    switch (what) {
+    case 0: return STR(0x00636158);
+    case 1: return STR(0x00636164);
+    case 2: return STR(0x006361A4);
+    default: break;
+    }
+    if (what < 100 || what >= 120)
+        return STR(0x006C52C4);
+    return imgChainDescribe(RE_GLOBAL(0x006C52BC, LecShareHost *), STR(0x0063628C), STR(0x006362A4),
+                            (void *)0x00636048, what, STR(0x006C52C4));
+}
+RE_HOOK(0x0053693D, ImgWriteAuto_Describe);
+
+// 0053caad
+char *__cdecl ImgAuto_Describe(s32 what)
+{
+    switch (what) {
+    case 0: return STR(0x00637A14);
+    case 1: return STR(0x00637A20);
+    case 2: return STR(0x00637A60);
+    default: break;
+    }
+    if (what < 100 || what >= 120)
+        return STR(0x006C5C10);
+    return imgChainDescribe(RE_GLOBAL(0x006C5C08, LecShareHost *), STR(0x00637B80), STR(0x00637B98),
+                            (void *)0x00637910, what, STR(0x006C5C10));
+}
+RE_HOOK(0x0053CAAD, ImgAuto_Describe);
