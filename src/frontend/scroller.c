@@ -187,3 +187,43 @@ void __cdecl Scroller_LoadPlayerCraft(u8 row)
     }
 }
 RE_HOOK(0x004411CF, Scroller_LoadPlayerCraft);
+
+// 00440135: initialise one scroller quad row: `row` (+8 points at its display-list node at +0x10; word
+// +8 = texture << 16, +0xc..+0x12 the quad indices base, base+1, base+3, base+2, the rest the 0xfc0
+// colour words) and fill `verts` with the four corners ((i - 0.5) * sx + x0, (j - 0.5) * sy + y0, 0)
+void __cdecl Scroller_InitRow(u8* row, u16 tex, f32 x0, f32 y0, f32 sx, f32 sy, f32* verts, u16 base, const u32* flags)
+{
+    u8* q = row + 0x10;
+    *(u32*)(row + 4) = 0;
+    *(u32*)row = 0;
+    *(u8**)(row + 8) = q;
+    *(u32*)(row + 0xc) = 1;
+    *(u32*)q = 0xc;
+    *(u32*)(q + 4) = 0x0a0c9005;
+    *(u32*)(q + 8) = 0;
+    *(u32*)q |= 0x82;
+    *(u32*)(q + 8) = (u32)tex << 16;
+    *(u16*)(q + 0xc) = base;
+    *(u16*)(q + 0xe) = (u16)(base + 1);
+    *(u16*)(q + 0x10) = (u16)(base + 3);
+    *(u16*)(q + 0x12) = (u16)(base + 2);
+    *(u16*)(q + 0x20) = 0;
+    *(u16*)(q + 0x1a) = 0;
+    *(u16*)(q + 0x16) = 0;
+    *(u16*)(q + 0x14) = 0;
+    *(u16*)(q + 0x22) = 0xfc0;
+    *(u16*)(q + 0x1e) = 0xfc0;
+    *(u16*)(q + 0x1c) = 0xfc0;
+    *(u16*)(q + 0x18) = 0xfc0;
+    *(u32*)(q + 0x24) = *flags;
+    s32 k = 0;
+    for (s32 j = 0; j < 2; j++) {
+        for (s32 i = 0; i < 2; i++) {
+            verts[k * 3] = ((f32)i + -0.5f) * sx + x0;
+            verts[k * 3 + 1] = ((f32)j + -0.5f) * sy + y0;
+            verts[k * 3 + 2] = 0.0f;
+            k++;
+        }
+    }
+}
+RE_HOOK(0x00440135, Scroller_InitRow);

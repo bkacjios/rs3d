@@ -262,7 +262,7 @@
 0043f8ef	Scroller_Free	void __cdecl Scroller_Free(void)	
 0043f921	Scroller_SetMatrix	HalMatrix *__cdecl Scroller_SetMatrix(f32 x)	
 0043f965	Scroller_BuildLetters	f32 __cdecl Scroller_BuildLetters(u32 row, void *rows)	builds the crawl text row polygons (Letters, trow->Verts)
-00440135	Scroller_InitRow	void __cdecl Scroller_InitRow(u32 *row, s32 text, f32 a, f32 b, f32 c, f32 d, s32 e, s16 f, u32 *g)	
+00440135	Scroller_InitRow	void __cdecl Scroller_InitRow(u8 *row, u16 tex, f32 x0, f32 y0, f32 sx, f32 sy, f32 *verts, u16 base, const u32 *flags)	fills a quad row node and its 4 corner vertices
 004402cb	Scroller_UncacheObjects	void __cdecl Scroller_UncacheObjects(s32 s)	
 004402f4	Scroller_FreeObjects	void __cdecl Scroller_FreeObjects(s32 s)	
 00440346	Scroller_AddRow	void __cdecl Scroller_AddRow(s32 s, s32 row)	appends to the singly linked list at +0x20
