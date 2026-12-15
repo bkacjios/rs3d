@@ -1,5 +1,5 @@
 // Snowspeeder handler (funcmap speeder.c, 0x0041a4b0..).
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 struct SpeederVars {
@@ -266,3 +266,39 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
     return 1;
 }
 RE_HOOK(0x0041C0B8, Speeder_Handler);
+
+// Turns the shot toward the speeder's aim point. [I]
+RE_FUNC(0x0041B90A, void, __cdecl, Speeder_AimDir, (SpeederVars* vars, ObjFrame* shot));
+
+// 0x0041b6cf: both lasers (locator "ab", sub 0 and 1). Cockpit view: the cockpit offsets
+// (0x5e9be0, 0x5e9bec) and Speeder_AimDir. The gun sound plays between the two muzzles.
+void __cdecl Speeder_FireLasers(SpeederVars* vars, CraftVars* cv)
+{
+    ObjFrame shot;
+    HalMatrix mtx;
+    HalVec3 mid;
+    const void* params = reinterpret_cast<const void*>(0x005E9BD0);
+    if (Craft_InCockpit(cv->player)) {
+        Model_GetLocator(cv->inst, const_cast<char*>("ab"), 0, &shot, &mtx, 0);
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const void*>(0x005E9BE0), cv);
+        Speeder_AimDir(vars, &shot);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+        mid = shot.pos;
+        Model_GetLocator(cv->inst, const_cast<char*>("ab"), 1, &shot, &mtx, 1);
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const void*>(0x005E9BEC), cv);
+        Speeder_AimDir(vars, &shot);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+    } else {
+        Model_GetLocator(cv->inst, const_cast<char*>("ab"), 0, &shot, &mtx, 0);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+        mid = shot.pos;
+        Model_GetLocator(cv->inst, const_cast<char*>("ab"), 1, &shot, &mtx, 1);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+    }
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    mid.x = (shot.pos.x + mid.x) * 0.5f;
+    mid.y = (shot.pos.y + mid.y) * 0.5f;
+    mid.z = (shot.pos.z + mid.z) * 0.5f;
+    sndAddEmitter(nullptr, &mid, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
+}
+RE_HOOK(0x0041B6CF, Speeder_FireLasers);

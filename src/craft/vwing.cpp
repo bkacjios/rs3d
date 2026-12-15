@@ -1,11 +1,15 @@
 // V-wing handler (funcmap vwing.c, 0x0041f990..).
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 struct VwingVars {
     s32 player;            // +0x00
     void* flapInfo[2];     // +0x04
     void* flapNode[2];     // +0x0c
+    u8 unk_14[0xc];
+    s16 aimId;             // +0x20 auto-aim target object, -1 none
+    u8 unk_22[2];
+    HalVec3 aimPos;        // +0x24
 };
 
 // 0x006461a0: 1.0 after the afterburner ran out, until the next analog throttle update
@@ -160,3 +164,41 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
     return 1;
 }
 RE_HOOK(0x00420D83, Vwing_Handler);
+
+// 0x004205d3: one laser from locator "a_b" (sub gun & 1); cockpit offsets at 0x5ea1f8. In roll
+// mode (cv+0x15c == 1) [I] the shot is first moved 0.015 along its up axis turned by `roll`
+// degrees around fwd, and outside the cockpit it then skips the auto-aim. Auto-aim gain: 0.8 in
+// the cockpit (0.6 in roll mode), 0.4 outside.
+void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32* outPos)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    s32 rollMode = *reinterpret_cast<s32*>(reinterpret_cast<u8*>(Player_Craft(vars->player)) + 0x15c);
+    ObjFrame shot;
+    Craft_GunLocator(cv, "a_b", gun & 1, &shot);
+    if (Craft_InCockpit(vars->player))
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005EA1F8) + (gun & 1) * 0xc, cv);
+    bool aim = true;
+    if (rollMode == 1) {
+        HalQuat q;
+        HalVec3 v;
+        hal_QuatFromUnitAxisAngle(&q, &shot.fwd, roll);
+        hal_QuatRotateVector(&q, &shot.up, &v);
+        shot.pos.x = v.x * 0.015f + shot.pos.x;
+        shot.pos.y = v.y * 0.015f + shot.pos.y;
+        shot.pos.z = v.z * 0.015f + shot.pos.z;
+        if (!Craft_InCockpit(vars->player))
+            aim = false;
+    }
+    if (aim && vars->aimId != -1) {
+        f32 gain;
+        if (Craft_InCockpit(vars->player))
+            gain = rollMode == 1 ? 0.6f : 0.8f;
+        else
+            gain = 0.4f;
+        Laser_TurnToward(&shot, &vars->aimPos, gain);
+    }
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA1A0), flags, 12.5f);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    Craft_StoreShotPos(outPos, &shot);
+}
+RE_HOOK(0x004205D3, Vwing_FireLasers);

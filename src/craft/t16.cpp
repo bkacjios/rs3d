@@ -1,5 +1,5 @@
 // T-16 Skyhopper handler (funcmap t16.c, 0x0041c780..).
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 struct T16Vars {
@@ -30,3 +30,24 @@ s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
     return Craft_HandleMsg(obj, msg, data, d);
 }
 RE_HOOK(0x0041D0A8, T16_Handler);
+
+// 0x0041ce38: one laser from locator "a_b" (sub gun & 1). The new laser gets message 10 with
+// {1, ..., +0x18: 0.7} [I], then the gun sound.
+void __cdecl T16_FireLasers(T16Vars* vars, u32 gun)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    ObjFrame shot;
+    Craft_GunLocator(cv, "a_b", gun & 1, &shot);
+    s32 id = Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9E30), 1, 12.5f);
+    struct {
+        u16 kind;          // 1
+        u8 unk_02[0x16];   // left uninitialised by the original
+        f32 value;         // +0x18 0.7
+    } m;
+    m.kind = 1;
+    m.value = 0.7f;
+    msg_SendToList((u16)id, 10, &m);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    sndAddEmitter(nullptr, &shot.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x31, 0x64, 0x32);
+}
+RE_HOOK(0x0041CE38, T16_FireLasers);

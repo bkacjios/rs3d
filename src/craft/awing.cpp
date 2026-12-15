@@ -2,7 +2,7 @@
 // Only Awing_Control is decompiled so far; Init/Update/Fire/Handler and the animation helpers
 // still run in the original.
 #include "simulation/craft.h"
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 // Per-craft vars handed to the A-wing callbacks. The flap pairs are (model node, anim info).
@@ -12,6 +12,10 @@ struct AwingVars {
     void* flapNode[2];     // +0x0c
     void* flapInfo2[2];    // +0x14 outer flaps
     void* flapNode2[2];    // +0x1c
+    u8 unk_24[0x1c];
+    f32 gunYaw[2];         // +0x40 cockpit view: left gun turns by -yaw*0.8 when in -18..0,
+                           //       right gun when in 0..18 [I]
+    u8 unk_48[4];
 };
 
 RE_FUNC(0x0040C476, void, __cdecl, Awing_AnimFlap, (void* node, void* info, f32 angle));
@@ -101,3 +105,31 @@ s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
     return Craft_HandleMsg(obj, msg, data, d);
 }
 RE_HOOK(0x0040D1A7, Awing_Handler);
+
+// 0x0040c924: one laser from gun `gun & 1` (locator "a" left / "b" right). In the cockpit view
+// the shot starts at the cockpit gun offset (table 0x5e8a10) and may be turned around its up
+// axis by gunYaw. The start position goes to *outPos.
+void __cdecl Awing_FireLasers(AwingVars* vars, u32 gun, f32* outPos)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    ObjFrame shot;
+    if ((gun & 1) == 0)
+        Craft_GunLocator(cv, "a", 0, &shot);
+    else
+        Craft_GunLocator(cv, "b", 0, &shot);
+    if (Craft_InCockpit(vars->player)) {
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005E8A10) + (gun & 1) * 0xc, cv);
+        f32 yaw = vars->gunYaw[gun & 1];
+        bool turn = (gun & 1) == 0 ? (yaw < 0.0f && yaw > -18.0f) : (yaw > 0.0f && yaw < 18.0f);
+        if (turn) {
+            HalQuat q;
+            hal_QuatFromUnitAxisAngle(&q, &shot.up, -yaw * 0.8f);
+            HalVec3 v = shot.fwd;
+            hal_QuatRotateVector(&q, &v, &shot.fwd);
+        }
+    }
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E8988), 1, 15.0f);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    Craft_StoreShotPos(outPos, &shot);
+}
+RE_HOOK(0x0040C924, Awing_FireLasers);

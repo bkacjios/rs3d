@@ -1,10 +1,12 @@
 // Naboo starfighter handler (funcmap naboo.c, 0x00418d00..).
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 struct NabooVars {
     s32 player;            // +0x00
-    u8 unk_04[0x10];
+    u8 unk_04[2];
+    s16 aimId;             // +0x06 auto-aim target object, -1 none
+    HalVec3 aimPos;        // +0x08
     void* flapInfo[2];     // +0x14 tail flaps (anim info), left/right
     void* flapNode[2];     // +0x1c
 };
@@ -77,3 +79,21 @@ s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
     return Craft_HandleMsg(obj, msg, data, d);
 }
 RE_HOOK(0x00419A46, Naboo_Handler);
+
+// 0x0041957f: one laser (weapon type 2) from locator "a_b" (sub gun & 1); cockpit offsets at
+// 0x5e9a70; auto-aim 0.8 in the cockpit, 0.4 outside. *outPos if given.
+void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    ObjFrame shot;
+    Craft_GunLocator(cv, "a_b", gun & 1, &shot);
+    if (Craft_InCockpit(vars->player))
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005E9A70) + (gun & 1) * 0xc, cv);
+    if (vars->aimId != -1)
+        Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
+    Weapon_Fire(2, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9A18), 1, 15.0f);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    if (outPos != nullptr)
+        Craft_StoreShotPos(outPos, &shot);
+}
+RE_HOOK(0x0041957F, Naboo_FireLasers);

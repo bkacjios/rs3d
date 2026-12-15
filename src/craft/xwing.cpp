@@ -1,5 +1,5 @@
 // X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 // Per-craft vars of the X-wing callbacks.
@@ -9,6 +9,9 @@ struct XwingVars {
     s32 foilsClosed;       // +0x08 set when the travel reaches 1, cleared when it reaches 0
     void* foilNode[2];     // +0x0c wing nodes, rotated by -/+ (1 - foilT) * 10 degrees of roll
     f32 speedScale;        // +0x14 1.0 open .. 1.5 closed; scales the throttle limits and the zoom
+    u8 unk_18[2];
+    s16 aimId;             // +0x1a auto-aim target object, -1 none
+    HalVec3 aimPos;        // +0x1c
 };
 
 // 0x006461c8: 1.0 after the S-foils opened, until the next analog throttle update (passed to
@@ -137,3 +140,22 @@ s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
     return Craft_HandleMsg(obj, msg, data, d);
 }
 RE_HOOK(0x004255C7, Xwing_Handler);
+
+// 0x00424f84: one laser from gun 0..3 (locator "a" for guns 0/1, "b" for 2/3, sub = gun & 1).
+// Cockpit view: the cockpit gun offsets (table 0x5ea5d0). With an aim target the shot turns
+// toward it by 0.8 (cockpit) or 0.4 of the angle. The start position goes to *outPos if given.
+void __cdecl Xwing_FireLasers(XwingVars* vars, u32 gun, f32* outPos)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    ObjFrame shot;
+    Craft_GunLocator(cv, (gun & 2) == 0 ? "a" : "b", gun & 1, &shot);
+    if (Craft_InCockpit(vars->player))
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005EA5D0) + gun * 0xc, cv);
+    if (vars->aimId != -1)
+        Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA538), 1, 12.5f);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    if (outPos != nullptr)
+        Craft_StoreShotPos(outPos, &shot);
+}
+RE_HOOK(0x00424F84, Xwing_FireLasers);

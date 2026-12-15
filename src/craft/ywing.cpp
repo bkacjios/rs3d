@@ -1,5 +1,5 @@
 // Y-wing handler (funcmap ywing.c, 0x00425a80..).
-#include "simulation/craft_obj.h"
+#include "simulation/craft_fire.h"
 #include "simulation/sim.h"
 
 struct YwingVars {
@@ -65,3 +65,17 @@ s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
     return Craft_HandleMsg(obj, msg, data, d);
 }
 RE_HOOK(0x0042685F, Ywing_Handler);
+
+// 0x00426055: one laser from locator "a" (sub gun & 1); cockpit offsets at 0x5ea798.
+void __cdecl Ywing_FireLasers(YwingVars* vars, u32 gun, f32* outPos)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    ObjFrame shot;
+    Craft_GunLocator(cv, "a", gun & 1, &shot);
+    if (Craft_InCockpit(vars->player))
+        Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005EA798) + (gun & 1) * 0xc, cv);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA760), 1, 12.5f);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    Craft_StoreShotPos(outPos, &shot);
+}
+RE_HOOK(0x00426055, Ywing_FireLasers);
