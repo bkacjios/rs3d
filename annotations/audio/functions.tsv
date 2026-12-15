@@ -212,7 +212,7 @@
 0058da8c	vidGetInternalId	u32 __fastcall vidGetInternalId(u32 vid)	public vid -> internal root voice id or -1
 0058dabb	vidFind	VID_LIST* __fastcall vidFind(u32 vid)	sorted list search
 0058db01	voiceAllocate	s32 __fastcall voiceAllocate(u8 prio, u8 maxVoices, s16 allocId, u8 isFX)	returns voice index or -1; enforces per-sound maxVoices and music/sfx pool limits, steals lowest prio then lowest age
-0058df10	voiceBlock	s32 __cdecl voiceBlock(void)	reserves a voice (prio 0xff) for external use (stream 0059a014), kills its macro
+0058df10	voiceBlock	s32 __fastcall voiceBlock(u8 prio)	reserves a voice (prio 0xff) for external use (stream 0059a014), kills its macro
 0058dfae	voiceUnblock	void __fastcall voiceUnblock(s32 voice)	releases reserved voice
 0058dfe8	synthGetPortamentoPitch	u32 __fastcall synthGetPortamentoPitch(SYNTH_VOICE* sv)	interpolates portStartPitch->curPitch while flag 0x800, advances portTime by dt
 0058e098	synthGetVoiceUnkBE	u16 __fastcall synthGetVoiceUnkBE(u32 vid)	[?] returns sv->unk_be of root voice (0 if not started); no static callers
@@ -241,7 +241,7 @@
 0058f7e9	synthFXKeyOff	u32 __fastcall synthFXKeyOff(u32 vid)	sets KEYOFF flag 8 on every voice in vid chain
 0058f878	sndFXKeyOff	u32 __fastcall sndFXKeyOff(u32 vid)	locked
 0058f8af	macMsToTime	void __fastcall macMsToTime(u32* t)	ms -> internal time (<<8)
-0058f8c7	macTicksToTime	void __fastcall macTicksToTime(SYNTH_VOICE* sv, u32* t)	ticks -> time: t*32000/tempo<<3 (ECX=sv per callers; Ghidra shows int*) [?]
+0058f8c7	macTicksToTime	void __fastcall macTicksToTime(u32* t, SYNTH_VOICE* sv)	ticks -> time: t*32000/tempo<<3 (ECX=sv per callers; Ghidra shows int*) [?]
 0058f8fc	mcmdWait	u8 __fastcall mcmdWait(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x04: w0 b1 bit0 keyoff-wait, b2 bit0 random, b3 bit0 sample-end-wait; w1 bit8 ms, w1>>16 time (0xffff forever)
 0058fa54	mcmdWaitMs	u8 __fastcall mcmdWaitMs(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x07: forces ms flag then mcmdWait
 0058fa76	mcmdEnd	u8 __fastcall mcmdEnd(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x00: frees voice (macStart=0, prio=0, vid=-1)
@@ -264,7 +264,7 @@
 005901c5	mcmdSetPriority	u8 __fastcall mcmdSetPriority(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x36: prio = b1
 005901e5	mcmdSendFlag	u8 __fastcall mcmdSendFlag(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x32: g_synthFlags[b1] = b2 (global flags for game/sequencer)
 00590212	mcmdPitchWheelRange	u8 __fastcall mcmdPitchWheelRange(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x33: up = b2, down = b1
-00590240	macSetPitchAndWait	u8 __fastcall macSetPitchAndWait(SYNTH_VOICE* sv, MAC_CMD* cmd)	curPitch<<=16, rewrites cmd w0=4 and runs mcmdWait with the note cmd's w1 time (shared tail of note cmds)
+00590240	macSetPitchAndWait	u8 __fastcall macSetPitchAndWait(SYNTH_VOICE* sv, MAC_CMD* cmd, u32 ignored)	curPitch<<=16, rewrites cmd w0=4 and runs mcmdWait with the note cmd's w1 time (shared tail of note cmds)
 00590275	macGetDetuneOffset	s32 __fastcall macGetDetuneOffset(SYNTH_VOICE* sv)	detune cents -> pitch delta using next/prev semitone pitch (00598bbb/00598bd2)
 00590316	mcmdSetNote	u8 __fastcall mcmdSetNote(SYNTH_VOICE* sv, MAC_CMD* cmd)	op 0x19: curNote=b1, detune=(s8)b2, pitch from sampleInfo, then wait w1
 0059039a	macCmd_AddNote	u8 __fastcall macCmd_AddNote(void* voice, u32* cmd)	macro op 0x18 ADDNOTE: key(+0x54) = (byte3? origKey +0x52 : curKey) + byte1; detune byte2 -> +0xbc; recompute pitch (00598b60) into +0x70
