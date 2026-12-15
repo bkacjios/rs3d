@@ -198,11 +198,11 @@ void __cdecl Atpt_OnAiReset(GameObj* obj)
     if (VarAt<f32>(vars, 0x58) <= 0.0f)
         Assert_Fail("atpt->TrackingSpeed > 0.0f", kAtptFile, 0xd4);
     u8* a2 = VarAt<u8*>(vars, 0x34);
-    Ai_InitWander(VarAt<void*>(vars, 0x38), *(u32*)(a2 + g_Difficulty * 4 + 0xb4), *(u32*)(a2 + g_Difficulty * 4 + 0xb8),
-                  *(u32*)(a2 + g_Difficulty * 4 + 0xc0), *(u32*)(a2 + g_Difficulty * 4 + 0xc4));
+    Ai_InitWander(VarAt<void*>(vars, 0x38), *(f32*)(a2 + g_Difficulty * 4 + 0xb4), *(f32*)(a2 + g_Difficulty * 4 + 0xb8),
+                  *(f32*)(a2 + g_Difficulty * 4 + 0xc0), *(f32*)(a2 + g_Difficulty * 4 + 0xc4));
     Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc), *(s32*)(actor + 0xd0),
                 *(s32*)(actor + 0xd4), reinterpret_cast<void*>(Atpt_AimGun), 0, 10.0f, 15.0f, 0);
-    Ai_SetMode(VarAt<void*>(vars, 0x38), *(s32*)(VarAt<u8*>(vars, 0x34) + 0xa0));
+    Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(VarAt<u8*>(vars, 0x34) + 0xa0));
 }
 RE_HOOK(0x00491E4F, Atpt_OnAiReset);
 

@@ -203,15 +203,15 @@ void __cdecl Atst_OnAiReset(GameObj* obj)
     }
     VarAt<u8>(vars, 0xfa) = 0;
     VarAt<u8>(vars, 0x7c) = 0;
-    VarAt<u32>(vars, 0x60) = *(u32*)(actor + g_Difficulty * 4 + 0xbc);
+    VarAt<u32>(vars, 0x60) = *(f32*)(actor + g_Difficulty * 4 + 0xbc);
     if (VarAt<f32>(vars, 0x60) <= 0.0f)
         Assert_Fail("atst->TrackingSpeed > 0.0f", kAtstFile, 0xda);
-    Ai_InitWander(VarAt<void*>(vars, 0x38), *(u32*)(actor + g_Difficulty * 4 + 0xb4),
-                  *(u32*)(actor + g_Difficulty * 4 + 0xb8), *(u32*)(actor + g_Difficulty * 4 + 0xc0),
-                  *(u32*)(actor + g_Difficulty * 4 + 0xc4));
+    Ai_InitWander(VarAt<void*>(vars, 0x38), *(f32*)(actor + g_Difficulty * 4 + 0xb4),
+                  *(f32*)(actor + g_Difficulty * 4 + 0xb8), *(f32*)(actor + g_Difficulty * 4 + 0xc0),
+                  *(f32*)(actor + g_Difficulty * 4 + 0xc4));
     Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc), *(s32*)(actor + 0xd0),
                 *(s32*)(actor + 0xd4), reinterpret_cast<void*>(Atst_AimGun), 0, 10.0f, 15.0f, 0);
-    Ai_SetMode(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xa0));
+    Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(actor + 0xa0));
 }
 RE_HOOK(0x00494365, Atst_OnAiReset);
 

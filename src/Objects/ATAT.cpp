@@ -220,7 +220,7 @@ void __cdecl Atat_OnAiReset(GameObj* obj)
     void* vars = obj->mem;
     s32 health = Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(VarAt<u8*>(vars, 0x34) + 0x6c),
                                VarAt<void*>(vars, 0x34));
-    Ai_SetMode(VarAt<void*>(vars, 0x38), *(s32*)(VarAt<u8*>(vars, 0x34) + 0xa0));
+    Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(VarAt<u8*>(vars, 0x34) + 0xa0));
     if (health > 0 && (*(u32*)(VarAt<u8*>(vars, 0x34) + 0x4c) & 0x80000000) == 0) {
         u8* actor = VarAt<u8*>(vars, 0x34);
         VarAt<u8>(vars, 0xe6) = 0;
@@ -228,9 +228,9 @@ void __cdecl Atat_OnAiReset(GameObj* obj)
         VarAt<f32>(vars, 0xf8) = VarAt<f32>(vars, 0xf8) * 3.0f;
         if (VarAt<f32>(vars, 0xf8) <= 0.0f)
             Assert_Fail("atat->TrackingSpeed > 0.0f", kAtatFile, 0x126);
-        Ai_InitWander(VarAt<void*>(vars, 0x38), *(u32*)(actor + g_Difficulty * 4 + 0xb0),
-                      *(u32*)(actor + g_Difficulty * 4 + 0xb4), *(u32*)(actor + g_Difficulty * 4 + 0xbc),
-                      *(u32*)(actor + g_Difficulty * 4 + 0xc0));
+        Ai_InitWander(VarAt<void*>(vars, 0x38), *(f32*)(actor + g_Difficulty * 4 + 0xb0),
+                      *(f32*)(actor + g_Difficulty * 4 + 0xb4), *(f32*)(actor + g_Difficulty * 4 + 0xbc),
+                      *(f32*)(actor + g_Difficulty * 4 + 0xc0));
         Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xc4), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc),
                     *(s32*)(actor + 0xd0), reinterpret_cast<void*>(Atat_AimGun), 0, 10.0f, 15.0f, 0);
         Ai_SetVar14c(VarAt<void*>(vars, 0x38), *(u32*)(actor + 0xd8));

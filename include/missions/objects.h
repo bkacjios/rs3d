@@ -6,11 +6,8 @@
 #include "simulation/object.h"
 #include "simulation/sim.h"
 #include "audio/snd.h"
-#define sndAddEmitter simulation_sndAddEmitter
-#define sndAddEmitterEx simulation_sndAddEmitterEx
 #include "simulation/craft_fn.h"   // Math_Acos
-#undef sndAddEmitter
-#undef sndAddEmitterEx
+#include "simulation/ai.h"         // Ai_* / AiGroup_* / AiMove_* (simulation)
 #include "simulation/craft_obj.h"  // Model_CreateInst/FreeInst/Draw
 #include "simulation/craft_fire.h"  // hal_QuatFromUnitAxisAngle
 #include "simulation/weapons.h"     // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
@@ -18,39 +15,8 @@
 #include <string.h>
 
 // --- bindings to original functions of other areas -----------------------------------------
-// audio (MusyX 3D sound): audio/snd.h. simulation/craft_fn.h still carries its own copies of sndAddEmitter/sndAddEmitterEx/
-// sndRemoveEmitter; they are renamed while it is included so both headers can coexist (remove the renames once simulation drops them).
-// renderer / simulation math
-// Math_Acos (0x568110) is bound in simulation/craft_fn.h
-// simulation AI (src/ai/ai.cpp; simulation owns the annotations, which are stale for these.
-// Ai_SelectTarget takes two target-mode ids (levels' actor fields, 6 = keep) and dt, and returns "target found" in AL.
-RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, s32 mode1, s32 mode2, f32 dt));
-RE_FUNC(0x0040217A, u8, __cdecl, AiGroup_Leave, (void* ai));            // 1 = the AI may move itself this frame
-RE_FUNC(0x00402230, u8, __cdecl, AiGroup_UpdateFollow, (void* ai));     // 1 = the object follows its leader
-RE_FUNC(0x0040242D, u8, __cdecl, AiGroup_UpdateRange, (void* ai, f32 a, f32 b));
-RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));
-RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));   // writes position/euler back to the level record
+// audio (MusyX 3D sound): audio/snd.h. simulation AI: simulation/ai.h. Math_Acos (0x568110) is in simulation/craft_fn.h.
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));   // loads a resource by name
-RE_FUNC(0x00402AE9, void, __cdecl, Ai_SetGunTarget, (void* ai, f32 dt, s32 which));
-RE_FUNC(0x00402B49, void, __cdecl, Ai_TurnToLeader, (void* ai, ObjFrame* frame, f32 a, f32 rate));
-RE_FUNC(0x00402C27, void, __cdecl, Ai_Wobble, (void* ai, ObjFrame* frame, s32 mode));
-RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
-RE_FUNC(0x004025E1, u16, __cdecl, AiGroup_GetLeader, (void* ai));   // object id of the group leader (AX)
-// Weapon_Fire with the AI object as owner; returns the new weapon object id (AX).
-RE_FUNC(0x00402A26, u16, __cdecl, Ai_FireWeapon,
-        (void* ai, s32 type, ObjFrame* frame, const f32* spread, s32 target, f32 arg, f32 delay));
-
-
-// Ai setup used by the *_OnAiReset callbacks (annotations/simulation are stale for these; argument lists from the call sites).
-RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
-RE_FUNC(0x004019BE, void, __cdecl, Ai_InitWander, (void* ai, u32 a, u32 b, u32 c, u32 d));   // raw dwords from the actor record
-RE_FUNC(0x00402761, void, __cdecl, Ai_SetupGun,
-        (void* ai, s32 a, s32 b, s32 c, s32 d, void* callback, s32 which, f32 e, f32 f, s32 g));
-RE_FUNC(0x00402B36, void, __cdecl, Ai_SetVar14c, (void* ai, u32 rawFloat));   // stores a float, passed as raw dword
-RE_FUNC(0x00401954, void, __cdecl, Ai_SetMode, (void* ai, s32 mode));
-RE_FUNC(0x0040232F, u8, __cdecl, AiGroup_UpdateFormation, (void* ai));
-RE_FUNC(0x00402549, f32*, __cdecl, AiGroup_GetLeaderPos, (void* ai, f32* out));
-RE_FUNC(0x004037D7, void, __cdecl, AiMove_SteerToward, (void* vars, f32* to, f32 maxDist, f32* out));
 RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));   // returns the length
 // Effects (audio, src/main/sfx_*.c)
 RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash,
@@ -258,9 +224,6 @@ RE_FUNC(0x004CA9D0, s32, __cdecl, Map_AllocNode, (void* actor, ObjFrame* frame))
 RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzero while the viewer is close enough
 // Named actors and AI choice lists (simulation ai/world)
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
-RE_FUNC(0x00401610, s32, __cdecl, Ai_GetChoice, (const char* list, s32 index, char* out));   // returns the next index
-RE_FUNC(0x004016D0, s32, __cdecl, Ai_GetRandomChoice, (const char* list, char* out));
-RE_FUNC(0x004015A7, u8, __cdecl, Ai_IsVisible, (HalVec3* center, f32 radius));
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
 void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.cpp
 // WorldObjects.cpp

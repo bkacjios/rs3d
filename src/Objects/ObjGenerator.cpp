@@ -104,7 +104,7 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
             if (v->timer > 0.0f) {
                 v->timer = v->timer - dt;
             } else {
-                const char* targets = reinterpret_cast<const char*>(a) + a->targetsOfs;
+                char* targets = reinterpret_cast<char*>(a) + a->targetsOfs;
                 if (*targets == 0)
                     Assert_Fail("*targets != 0", kFile, 0xa4);
                 char name[256];
