@@ -590,7 +590,7 @@ RE_FUNC(0x0046CAF9, u32,  __cdecl,    Level_GetConst800, ());
 RE_FUNC(0x004D7BE6, void, __cdecl,    World_Init, (u32 arg));
 RE_FUNC(0x0046DB96, u16,  __cdecl,    Obj_Create, (void* handler, void* data, s32 type, s32 priority));
 RE_FUNC(0x004D4FC6, void, __cdecl,    World_Handler, ());
-RE_FUNC(0x0046B8EE, void, __cdecl,    GameLoop_CreatePlayerCraft_, (u32* crafts));
+void __cdecl GameLoop_CreatePlayerCraft(u32* crafts);
 RE_FUNC(0x0047EECC, void, __cdecl,    Hud_Create, ());
 RE_FUNC(0x0048AF00, void, __cdecl,    Speech_Init, (u32 arg, u32 volume));
 RE_FUNC(0x0045D380, void, __cdecl,    Audio_UpdateListener, ());
@@ -618,6 +618,68 @@ RE_FUNC(0x00488C9B, void, __cdecl,    SongMgr_Shutdown, ());
 RE_FUNC(0x0045D129, s32,  __cdecl,    AnimSystem_Shutdown, ());
 RE_FUNC(0x0040AB46, void, __cdecl,    Level_CallEnd, ());
 RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
+
+
+// 0046b8ee: creates each active player's craft object and its cockpit object, loading the
+// model packages first when the craft's model is not resident yet.
+RE_FUNC(0x00462421, s32,  __cdecl, Camera_LoadCockpitModel, (s32 player));
+RE_FUNC(0x004705EB, u8,   __cdecl, Model_Exists, (const char* name));
+RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
+RE_FUNC(0x0059EC10, char*, __cdecl, CRT_strcat, (char* dst, const char* src));
+RE_FUNC(0x0040D762, void, __cdecl, Cockpit_Handler, ());
+#define g_CraftNames       RE_ARRAY(0x005F8670, const char*)
+#define g_CraftCreateFns   RE_ARRAY(0x005F8698, void*)
+#define g_CockpitModelNames RE_ARRAY(0x005E8D48, const char*)
+#define g_LevelBoxMinX     RE_GLOBAL(0x00703FC0, f32)
+#define g_LevelBoxMaxX     RE_GLOBAL(0x00703FC4, f32)
+#define g_LevelBoxMinZ     RE_GLOBAL(0x00703FCC, f32)
+#define g_LevelBoxMaxZ     RE_GLOBAL(0x00703FD0, f32)
+#define g_LevelCentre      RE_ARRAY(0x00705460, f32)
+#define g_ProgressFlags    RE_GLOBAL(0x00704248, u32)
+#define g_Unk704258        RE_GLOBAL(0x00704258, u32)
+
+void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
+{
+    // Level centre, used by the world/camera code.
+    g_LevelCentre[0] = (g_LevelBoxMaxX - g_LevelBoxMinX) / 2.0f + g_LevelBoxMinX;
+    g_LevelCentre[1] = 0.0f;
+    g_LevelCentre[2] = (g_LevelBoxMaxZ - g_LevelBoxMinZ) / 2.0f + g_LevelBoxMinZ;
+
+    for (int p = 0; p < 1; p++) {
+        u8* player = g_PlayerActive + p * 0x2a0;
+        if (*player == 0)
+            continue;
+        u32& craftType = *reinterpret_cast<u32*>(player + 0x294);
+        craftType = crafts[p];
+        if (Camera_LoadCockpitModel(p) != 0)
+            return;
+
+        char path[80];
+        if (!Model_Exists(g_CraftNames[craftType])) {
+            const char* dir = (craftType == 6) ? "imp_stuff" : "pl_crafts";
+            CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
+            if (craftType == 3 && (g_ProgressFlags & 2))
+                CRT_strcat(path, "pl_crafts/rmobil");   // quirk: appended to the path, not replacing it
+            if (craftType == 8)
+                CRT_sprintf(path, "%s", g_CraftNames[craftType]);
+            Model_LoadPackage(path, craftType == 8 ? reinterpret_cast<void*>(g_Unk704258) : nullptr,
+                              craftType != 8 ? 1 : 0x8001, 0x10000);
+        }
+
+        f32 arg[8];
+        arg[0] = (f32)p;
+        Obj_Create(g_CraftCreateFns[craftType], arg, 4, 100);
+
+        if (!Model_Exists(g_CockpitModelNames[craftType])) {
+            CRT_sprintf(path, "pl_crafts/%s", g_CockpitModelNames[craftType]);
+            if (craftType == 8)
+                CRT_sprintf(path, "%s", g_CockpitModelNames[craftType]);
+            Model_LoadPackage(path, nullptr, 1, 0x10000);
+        }
+        *reinterpret_cast<u16*>(player + 0x292) = Obj_Create(reinterpret_cast<void*>(Cockpit_Handler), arg, 4, 100);
+    }
+}
+RE_HOOK(0x0046B8EE, GameLoop_CreatePlayerCraft);
 
 #define g_GameInfoBytes  RE_ARRAY(0x00704220, u8)
 #define g_CurrentLevel   RE_GLOBAL(0x00704264, u32)
@@ -715,7 +777,7 @@ void __cdecl GameLoop_Init()
     u32 playerCrafts[1];
     for (int i = 0; i < 1; i++)
         playerCrafts[i] = craft;
-    GameLoop_CreatePlayerCraft_(playerCrafts);
+    GameLoop_CreatePlayerCraft(playerCrafts);
     Hud_Create();
     Speech_Init(0, g_GameInfoBytes[0x32]);
     Audio_UpdateListener();
@@ -771,3 +833,156 @@ void __cdecl GameLoop_Shutdown()
     AiSys_Free();
 }
 RE_HOOK(0x0046ADB5, GameLoop_Shutdown);
+
+// ---- loop events 1-3, 6, 7 -----------------------------------------------------------
+RE_FUNC(0x00421865, void, __cdecl,    Secondary_RestoreAmmo, ());
+RE_FUNC(0x0048A6D1, void, __cdecl,    SongMgr_PlayJingleSong, (s32 song, s32 volume, s32 a, s32 b));
+RE_FUNC(0x00463D33, void, __cdecl,    Camera_StartCutscene, (s32 a, const char* cameraName));
+RE_FUNC(0x004D8A7F, void, __cdecl,    World_SetVar6507f4, (u32 floatBits));
+RE_FUNC(0x0046CA85, s16,  __cdecl,    App_GetScreenHeight_, ());
+RE_FUNC(0x0046CA7A, s16,  __cdecl,    App_GetScreenWidth_, ());
+RE_FUNC(0x0056E2C0, u8,   __fastcall, hal_SetClearRect, (u32 unused, u16 x0, u16 y0, u16 x1, u16 y1, u8 r, u8 g, u8 b));
+RE_FUNC(0x0056E320, u8,   __cdecl,    hal_ClearRectOff, ());
+RE_FUNC(0x004CF99C, void, __cdecl,    TileCache_Nop2, ());
+RE_FUNC(0x004712D5, void, __cdecl,    Model_Uncache, (void* inst));
+RE_FUNC(0x0041E640, void, __cdecl,    Trails_KillAll, (s32 arg));
+RE_FUNC(0x00421821, void, __cdecl,    Secondary_ResetAll, ());
+RE_FUNC(0x0040E765, void, __cdecl,    Craft_PlaceAtStart, (void* craftVars, void* pos));
+RE_FUNC(0x0046444D, void, __cdecl,    Camera_OnRespawn, (s32 player));
+#define g_CurPlayer         RE_GLOBAL(0x00704D34, u8)
+#define g_Lives             RE_ARRAY(0x00704940, s8)
+#define g_Player0Status     RE_GLOBAL(0x00704EC4, u16)         // CraftVars statusFlags: 8/0x10/0x20/0x40 = dying states
+#define g_CutsceneCameraName RE_GLOBAL(0x0064AF08, const char*)
+#define g_CableCamName      RE_GLOBAL(0x005F7834, const char*)
+#define g_CutsceneCamPos    RE_ARRAY(0x00704060, u32)
+#define g_Unk704cc0         RE_GLOBAL(0x00704CC0, u32)
+
+// 0046b3ac, loop events 1-3 (player died / mission won / mission lost): pick the next
+// loop mode. Only acts in play mode (0). Returns 1 when the event is consumed.
+s32 __cdecl GameLoop_OnMissionEnd(s32 id, f32 dt)
+{
+    (void)dt;
+    if (g_LoopMode != 0)
+        return 0;
+    if (id == 3) {
+        g_LoopMode = 3;
+    } else if (id == 2) {
+        g_LoopMode = 4;
+    } else {
+        if (g_GameInfoFlags & 0x20) {            // demo playback: leave the mission
+            g_LoopEvents |= 1;
+            g_MissionResult = 4;
+            return 1;
+        }
+        Secondary_RestoreAmmo();
+        if (g_CurrentLevel == 0x10) {
+            g_LoopEvents |= 4;
+            return 1;
+        }
+        if (g_ProgressFlags & 0x400000)           // extra life cheat/bonus
+            g_Lives[g_CurPlayer]++;
+        g_Lives[g_CurPlayer]--;
+        if (g_Lives[g_CurPlayer] == 0) {
+            g_MissionResult = 3;                  // game over
+            g_LoopEvents |= 1;
+        } else {
+            SongMgr_PlayJingleSong(0x1d, 0x37, 0, 1);
+            g_LoopMode = 1;
+        }
+    }
+    g_LoopSubState = 0;
+    g_LoopTimer = 0.0f;
+    return 1;
+}
+RE_HOOK(0x0046B3AC, GameLoop_OnMissionEnd);
+
+// 0046b519, loop event 6: start the scripted cutscene camera (letterboxed view).
+s32 __cdecl GameLoop_OnCutscene(s32 id, f32 dt)
+{
+    (void)id; (void)dt;
+    if (g_LoopMode != 7 && g_LoopMode != 0)
+        return 0;
+    if (g_CutsceneCameraName == nullptr)
+        Assert_Fail(reinterpret_cast<const char*>(0x005F8804),   // "cut_scene_camera_name != NULL"
+                    reinterpret_cast<const char*>(0x005F87D4), 0x553);
+    if (g_CutsceneCameraName != g_CableCamName) {
+        const u32* actor = static_cast<const u32*>(Actor_Find(g_CutsceneCameraName));
+        g_CutsceneCamPos[0] = actor[4];
+        g_CutsceneCamPos[1] = actor[5];
+        g_CutsceneCamPos[2] = actor[6];
+        g_LoopFlags |= 8;
+        L3d_UpdateTriggers();
+    }
+    Camera_StartCutscene(0, g_CutsceneCameraName);
+    u8* vp = g_Viewports;
+    World_SetVar6507f4(0x3fb4b4b5);
+    *reinterpret_cast<f32*>(vp + 0x28) = 46.041668f;                       // cinematic fov
+    s32 height = (u16)App_GetScreenHeight_();
+    s32 boxH = (height * 0x154) / 0x1e0;                                    // 16:9 style letterbox
+    *reinterpret_cast<u32*>(vp + 0x1c) = boxH;
+    s32 y0 = ((u16)App_GetScreenHeight_() - boxH) / 2;
+    hal_SetClearRect(0, 0, (u16)y0, (u16)App_GetScreenWidth_(), (u16)((u16)App_GetScreenHeight_() - 1 - y0), 0, 0, 0);
+    Subtitles_SetPosition(0, -4);
+    g_LoopFlags |= 4;
+    g_LoopFlags |= 0x100;
+    g_Unk704cc0 = 0;
+    g_LoopMode = 7;
+    g_LoopSubState = 0;
+    g_LoopTimer = 0.0f;
+    g_BlankFrames = 3;
+    TileCache_Nop2();
+    Model_Uncache(nullptr);
+    Trails_KillAll(0);
+    return 1;
+}
+RE_HOOK(0x0046B519, GameLoop_OnCutscene);
+
+// 0046b6b3, loop event 7: respawn after death / leave cutscene mode.
+s32 __cdecl GameLoop_OnRespawn(s32 id, f32 dt)
+{
+    (void)id; (void)dt;
+    if ((g_Player0Status & 0x38) != 0) {
+        g_Lives[g_CurPlayer]--;
+        if (g_Lives[g_CurPlayer] == 0) {
+            g_MissionResult = 3;
+            g_LoopEvents |= 1;
+            return 1;
+        }
+    }
+    if ((g_LoopEvents & 4) || (g_LoopEvents & 8)) {
+        g_LoopMode = ((g_LoopEvents & 4) ? 1 : 0) + 3;
+        g_LoopEvents &= ~4u;
+        g_LoopEvents &= ~8u;
+        g_LoopSubState = 0;
+        g_LoopTimer = 0.0f;
+        return 1;
+    }
+    g_LoopFlags &= ~8u;
+    Secondary_ResetAll();
+    Trails_KillAll(0);
+    Craft_PlaceAtStart(g_PlayerActive + 4, g_PlayerActive + 8);
+    Camera_OnRespawn(0);
+    u8* vp = g_Viewports;
+    World_SetVar6507f4(0x3f800000);
+    *reinterpret_cast<u32*>(vp + 0x1c) = (u16)App_GetScreenHeight_();
+    *reinterpret_cast<f32*>(vp + 0x28) = 65.0f;
+    hal_ClearRectOff();
+    Subtitles_SetPosition(g_GameInfoBytes[1] != 4 ? 0x24 : 0, -10);
+    g_LoopFlags &= ~4u;
+    g_LoopFlags &= ~0x100u;
+    g_LoopMode = 0;
+    g_LoopSubState = 0;
+    g_LoopTimer = 0.0f;
+    g_BlankFrames = 3;
+    TileCache_Nop2();
+    Model_Uncache(nullptr);
+    if ((g_Player0Status & 0x78) != 0) {
+        Secondary_RestoreAmmo();
+        g_LoopMode = 1;
+        g_LoopSubState = 1;
+        g_LoopTimer = 0.0f;
+        g_LoopEvents &= ~2u;
+    }
+    return 1;
+}
+RE_HOOK(0x0046B6B3, GameLoop_OnRespawn);
