@@ -217,3 +217,114 @@ u8 __stdcall hal_SetGamma(f32 gamma)
     return 0;
 }
 RE_HOOK(0x0056ead0, hal_SetGamma);
+
+// ---- Frame-buffer lock, semaphores, suspend/resume (driver dispatchers) ----
+RE_FUNC(0x00577a00, u8, __fastcall, glide_LfbLock, (u8 mode, HalFrameBufferInfo* out));
+RE_FUNC(0x00577ac0, u8, __cdecl, glide_LfbUnlock, (void));
+RE_FUNC(0x0057c3b0, u8, __fastcall, d3d_LockFrameBuffer, (u8 back, HalFrameBufferInfo* info));
+RE_FUNC(0x0057c4b0, u8, __cdecl, d3d_UnlockFrameBuffer, (void));
+RE_FUNC(0x0057b880, u32, __cdecl, d3d_GetVendorQuirk, (void));
+RE_FUNC(0x0057c270, void, __cdecl, d3d_Suspend, (void));
+RE_FUNC(0x0057c2a0, void, __cdecl, d3d_Resume, (void));
+RE_FUNC(0x005779e0, void, __cdecl, glide_Deactivate, (void));
+RE_FUNC(0x005779f0, void, __cdecl, glide_Activate, (void));
+RE_FUNC(0x0056e7c0, void, __cdecl, hal_BackendEndScene, (void));
+RE_FUNC(0x00588040, void, __cdecl, gsys_QuitApp, (void));
+RE_FUNC(0x00569850, u8, __cdecl, hal_MaterialFreeAll, (void));
+RE_FUNC(0x0056a1c0, void, __cdecl, hal_ClearTransBuckets, (void));
+
+#define g_halFBSemaphore    RE_GLOBAL(0x006d0228, HANDLE)
+#define g_halFreeChainA     RE_GLOBAL(0x00743168, HalDLBlock*)
+#define g_halFreeChainB     RE_GLOBAL(0x0074316c, HalDLBlock*)
+
+// 0056eec0
+void hal_CloseRenderSemaphore(void) { CloseHandle(g_halRenderSemaphore); }
+RE_HOOK(0x0056eec0, hal_CloseRenderSemaphore);
+
+// 0056eed0: free both queued DL chains and all materials, then reset the transparency buckets.
+void hal_FreeAll(void)
+{
+    hal_DLFreeChain(g_halFreeChainA);
+    hal_DLFreeChain(g_halFreeChainB);
+    hal_MaterialFreeAll();
+    hal_ClearTransBuckets();
+}
+RE_HOOK(0x0056eed0, hal_FreeAll);
+
+// 0056eef0: end the scene, then ask the application thread to quit.
+void hal_ShutdownCommon(void)
+{
+    hal_BackendEndScene();
+    gsys_QuitApp();
+}
+RE_HOOK(0x0056eef0, hal_ShutdownCommon);
+
+// 0056ef00 / 0056ef20: application deactivated / reactivated.
+void hal_Suspend(void)
+{
+    if (g_halDriverType == 0)
+        glide_Deactivate();
+    else if (g_halDriverType == 1)
+        d3d_Suspend();
+}
+RE_HOOK(0x0056ef00, hal_Suspend);
+
+void hal_Resume(void)
+{
+    g_halModeChanged = 1;
+    if (g_halDriverType == 0)
+        glide_Activate();
+    else if (g_halDriverType == 1)
+        d3d_Resume();
+}
+RE_HOOK(0x0056ef20, hal_Resume);
+
+// 0056ef50 / 0056ef70 / 0056efc0 / 0056f020: the frame-buffer semaphore (initial 1, max 1).
+void hal_CreateFBSemaphore(void) { g_halFBSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL); }
+RE_HOOK(0x0056ef50, hal_CreateFBSemaphore);
+void hal_CloseFBSemaphore(void) { CloseHandle(g_halFBSemaphore); }
+RE_HOOK(0x0056ef70, hal_CloseFBSemaphore);
+void hal_FBLockWait(void) { WaitForSingleObject(g_halFBSemaphore, INFINITE); }
+RE_HOOK(0x0056efc0, hal_FBLockWait);
+void hal_FBLockRelease(void) { ReleaseSemaphore(g_halFBSemaphore, 1, NULL); }
+RE_HOOK(0x0056f020, hal_FBLockRelease);
+
+// 0056ef80: lock the back (or front) buffer for CPU access. Takes the render and frame-buffer
+// semaphores; hal_UnlockFrameBuffer releases them. On an unknown driver nothing is released
+// (original behaviour).
+u8 __fastcall hal_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
+{
+    hal_RenderLock();
+    hal_FBLockWait();
+    if (g_halDriverType == 0)
+        return glide_LfbLock(back, info);
+    if (g_halDriverType == 1)
+        return d3d_LockFrameBuffer(back, info);
+    return 0;
+}
+RE_HOOK(0x0056ef80, hal_LockFrameBuffer);
+
+// 0056efd0
+u8 hal_UnlockFrameBuffer(void)
+{
+    u8 ok = 0;
+    if (g_halDriverType == 0)
+        ok = glide_LfbUnlock();
+    else if (g_halDriverType == 1)
+        ok = d3d_UnlockFrameBuffer();
+    hal_FBLockRelease();
+    hal_RenderUnlock();
+    return ok;
+}
+RE_HOOK(0x0056efd0, hal_UnlockFrameBuffer);
+
+// 0056f040: D3D only. For other drivers the original returns driverType - 1 (leftover EAX).
+s32 hal_GetVendorQuirk(void)
+{
+    if (g_halDriverType == 0)
+        return 0;
+    if (g_halDriverType == 1)
+        return (s32)d3d_GetVendorQuirk();
+    return (s32)g_halDriverType - 1;
+}
+RE_HOOK(0x0056f040, hal_GetVendorQuirk);
