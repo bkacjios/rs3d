@@ -289,8 +289,7 @@ RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));   // g_Player
 // point, *outClass its target class (< 4 and >= 4 play different lock sounds). 0xffff: none.
 RE_FUNC(0x0042268F, u16, __cdecl, Secondary_FindTarget,
         (ObjBody* body, u16 curTarget, HalVec3* outPos, SecondarySlot* slot, u8* outClass, f32 dt));
-// Bomb impact point below/ahead of the craft; returns a value kept in slot->launchPoint [I].
-RE_FUNC(0x0042292C, u8, __cdecl, Secondary_GetLaunchPoint, (HalVec3* out, ObjBody* body, ModelInst* inst));
+u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst);
 RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
 
@@ -830,3 +829,41 @@ void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst,
     }
 }
 RE_HOOK(0x00423BF6, Secondary_Fire);
+
+// 0x0042292c: predicted bomb impact point. Starts at the model's locator 0x5ea510 and steps a
+// ballistic path in 0.1 s slices for at most 5 s: initial velocity = body velocity + 4 * forward,
+// plus 2 downwards (y down), and gravity adds 1.2 to the vertical velocity per slice. Each slice is
+// a World_LineOfSight segment; on a hit *out = contact point and 1 is returned, else 0.
+#define k_bombFwdSpeed  RE_GLOBAL(0x005BF824, f32)   // 4.0
+#define k_bombSlice     RE_GLOBAL(0x005BF840, f32)   // 0.1
+#define k_bombDrop      RE_GLOBAL(0x005BF850, f32)   // 2.0
+#define k_bombMaxTime   RE_GLOBAL(0x005BF854, f32)   // 5.0
+#define k_bombGravity   RE_GLOBAL(0x005BF858, f32)   // 1.2 per slice
+#define g_LosCache      RE_ARRAY(0x007064A4, u8)
+u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst)
+{
+    ObjFrame loc;
+    HalMatrix mtx;
+    Model_GetLocator(inst, (char*)0x005EA510, 0, &loc, &mtx, 0);
+    HalVec3 p = loc.pos;
+    f32 vx = body->frame.fwd.x * k_bombFwdSpeed + body->vel.x;
+    f32 vy = body->frame.fwd.y * k_bombFwdSpeed + body->vel.y + k_bombDrop;
+    f32 vz = body->frame.fwd.z * k_bombFwdSpeed + body->vel.z;
+    for (f32 t = 0.0f; t < k_bombMaxTime; t = t + k_bombSlice) {
+        f32 nx = vx * k_bombSlice + p.x;
+        f32 ny = vy * k_bombSlice + p.y;
+        f32 nz = vz * k_bombSlice + p.z;
+        vy = vy + k_bombGravity;
+        HalVec3 d = { nx - p.x, ny - p.y, nz - p.z };
+        WorldHit hit;
+        if (World_LineOfSight(&p, &d, g_LosCache, &hit) != 0) {
+            *out = hit.pos;
+            return 1;
+        }
+        p.x = nx;
+        p.y = ny;
+        p.z = nz;
+    }
+    return 0;
+}
+RE_HOOK(0x0042292C, Secondary_GetLaunchPoint);
