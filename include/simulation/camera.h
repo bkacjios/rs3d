@@ -138,6 +138,8 @@ void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt);
 void __cdecl Camera_Respawn(s32 vp, s32 ref);
 void __cdecl Camera_UpdateAll(f32 dt);
 void __cdecl Camera_Init(void);
+void __cdecl Camera_Frame(f32 dt);
+void __cdecl Camera_RenderViews(void);
 void __cdecl Camera_UpdateTowView(s32 vp, f32 dt);
 void __cdecl Camera_TrackObject(s32 vp, u16 target);
 void __cdecl Camera_UpdateCutscene(s32 vp, Camera* cam);

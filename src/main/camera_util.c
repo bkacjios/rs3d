@@ -1607,3 +1607,101 @@ void __cdecl Camera_StartCutscene(s32 vp, const char* name)
 }
 RE_HOOK(0x00463D33, Camera_StartCutscene);
 
+// 0x004645a1: per-frame camera update, then each active viewport takes its camera's view.
+void __cdecl Camera_Frame(f32 dt)
+{
+    Camera_UpdateAll(dt);
+    for (s32 i = 0; i < 1; i++) {
+        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        if (v[0])
+            Camera_ApplyView(v + 8, *(Camera**)(v + 4));
+    }
+}
+RE_HOOK(0x004645A1, Camera_Frame);
+
+// hal (renderer), hooked in src/hal.
+s32 hal_GetVendorQuirk(void);
+u8 hal_FinishView(void);
+u8 __fastcall hal_SetClearRectList(void* list);
+u8 __fastcall hal_SetBorderFlagA(u8 on);
+u8 __fastcall hal_SetBorderFlagB(u8 on);
+u8 __fastcall hal_SetBorderFlagC(u8 on);
+u8 __fastcall hal_RenderView(HalView* view);
+void __cdecl Cockpit_GetClipRange(f32* nearZ, f32* farZ);   // cockpit.c
+
+// 0x00464604: draw each active viewport. The view's root takes each of the viewport's draw
+// lists (+0x64..+0x70) in turn: list 0 and list 1 (bitmaps off; clear flag A off after each),
+// then the root the view had before (bitmaps on), then list 2 if set (with the cockpit's
+// near/far planes from Cockpit_GetClipRange, flags A and B on, C off), then list 3 with an
+// identity view matrix. Before list 0 the clear rectangles are list 4 (+0x74); on level 7, or
+// with vendor quirk bits 0-1, the whole screen is cleared; on level 10 nothing is cleared.
+void __cdecl Camera_RenderViews(void)
+{
+    for (s32 i = 0; i < 1; i++) {
+        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        if (!v[0])
+            continue;
+        HalView* view = (HalView*)(v + 8);
+        void** lists = (void**)(v + 0x64);
+        if (hal_GetVendorQuirk() & 3) {
+            hal_SetClearRectList(NULL);
+            hal_SetBorderFlagA(1);
+        } else if (g_CurrentLevelId == 10) {
+            hal_SetBorderFlagA(0);
+        } else if (lists[4] == NULL) {
+            if (g_CurrentLevelId == 7) {
+                hal_SetClearRectList(NULL);
+                hal_SetBorderFlagA(1);
+            } else {
+                hal_SetBorderFlagA(0);
+            }
+        } else {
+            hal_SetClearRectList(&lists[4]);
+            hal_SetBorderFlagA(1);
+        }
+        void* overlay = view->root;
+        view->root = lists[0];
+        void* bitmaps = view->bitmaps;
+        u32 unk0c = view->unk_0c;
+        view->unk_0c = 0;
+        view->bitmaps = NULL;
+        hal_RenderView(view);
+        hal_FinishView();
+        hal_SetBorderFlagA(0);
+        view->root = lists[1];
+        view->unk_0c = 0;
+        view->bitmaps = NULL;
+        hal_RenderView(view);
+        hal_FinishView();
+        hal_SetBorderFlagA(0);
+        view->root = overlay;
+        hal_RenderView(view);
+        view->root = lists[2];
+        if (view->root != NULL) {
+            hal_FinishView();
+            f32 zNear = view->zNear;
+            f32 zFar = view->zFar;
+            Cockpit_GetClipRange(&view->zNear, &view->zFar);
+            hal_SetBorderFlagA(1);
+            hal_SetBorderFlagC(0);
+            hal_SetBorderFlagB(1);
+            hal_SetClearRectList(NULL);
+            hal_RenderView(view);
+            hal_SetBorderFlagC(1);
+            hal_SetBorderFlagA(0);
+            view->zNear = zNear;
+            view->zFar = zFar;
+        }
+        hal_FinishView();
+        view->bitmaps = bitmaps;
+        view->unk_0c = unk0c;
+        view->root = lists[3];
+        HalMatrix* m = (HalMatrix*)(v + 0x34);
+        HalMatrix saved = *m;
+        hal_MtxIdentity(m);
+        hal_RenderView(view);
+        *m = saved;
+    }
+}
+RE_HOOK(0x00464604, Camera_RenderViews);
+
