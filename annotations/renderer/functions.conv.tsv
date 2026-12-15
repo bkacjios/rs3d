@@ -130,18 +130,18 @@
 0056bfe0	hal_ObjectStamp	void __fastcall hal_ObjectStamp(HalObject *obj)	obj->viewStamp = g_halViewStamp
 0056bff0	hal_SetFogDistance	void __fastcall hal_SetFogDistance(HalView *view, f32 dist)	per-object fog distance override (flag 0x80000)
 0056c020	hal_DrawObject	u8 __fastcall hal_DrawObject(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view)	compiles (or reuses cached) DL and adds it to the solid / translucent lists
-0056c280	hal_BuildObjectDL	u8 __fastcall hal_BuildObjectDL(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view)	dispatch by type: sprites 0056c2f0, heightmap 0056ce40, mesh 0056b560
+0056c280	hal_BuildObjectDL	u8 __fastcall hal_BuildObjectDL(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view, f32 fogDist)	dispatch by type: sprites 0056c2f0, heightmap 0056ce40, mesh 0056b560
 0056c2f0	hal_BuildSpriteDL	u32 __fastcall hal_BuildSpriteDL(HalMatrix *modelView, HalObject *obj, HalView *view)	billboards from HalSprite list
-0056c7e0	hal_EmitSprite	u8 * __fastcall hal_EmitSprite(u8 *dl, HalSprite *spr)	one camera-facing quad
+0056c7e0	hal_EmitSprite	u8 * __fastcall hal_EmitSprite(u8 *dl, HalSprite *spr, HalMatrix *modelView)	one camera-facing quad
 0056ce40	hal_BuildHeightmapDL	u32 __fastcall hal_BuildHeightmapDL(HalMatrix *modelView, HalObject *obj, HalView *view)	emits DLOP_HEIGHTMAP records
 0056d020	hal_DrawNodeList	u8 __fastcall hal_DrawNodeList(HalNode *node, HalMatrix *parentModelView, HalMatrix *parentViewToModel, HalView *view)	recursive scene walk; stores modelView+inverse pairs in the frame matrix pool
 0056d110	hal_RenderView	u32 __fastcall hal_RenderView(HalView *view)	compiles a whole view: viewport/projection ops, view lights, scene nodes, bitmaps
-0056d4b0	hal_DrawBitmapList	void __fastcall hal_DrawBitmapList(void *bitmaps, u8 overlay)	records the 2D bitmap range of the current view
-0056d580	hal_EmitBitmap	void __fastcall hal_EmitBitmap(void *bitmap, u32 unused)	tiled 2D image as DLOP_RECT2D ops
+0056d4b0	hal_DrawBitmapList	void __fastcall hal_DrawBitmapList(void *bitmaps, HalView *view, u8 overlay)	records the 2D bitmap range of the current view
+0056d580	hal_EmitBitmap	void __fastcall hal_EmitBitmap(void *bitmap, HalView *view)	tiled 2D image as DLOP_RECT2D ops
 0056dda0	hal_EmitClearRects	u8 * __fastcall hal_EmitClearRects(u8 *dl, u8 clearColor, u8 clearDepth)	
 0056df70	hal_SetClearRectList	u8 __fastcall hal_SetClearRectList(void *list)	
 0056df80	hal_EmitBorders	u8 * __fastcall hal_EmitBorders(u8 *dl)	clear letterbox/border areas
-0056e2c0	hal_SetClearRect	void __fastcall hal_SetClearRect(u8 enable, u16 x0, u16 y0, u16 x1, u16 y1, u16 unused, u8 r, u8 g, u8 b)	
+0056e2c0	hal_SetClearRect	u8 __fastcall hal_SetClearRect(u32 unused, u16 x0, u16 y0, u16 x1, u16 y1, u8 r, u8 g, u8 b)	
 0056e320	hal_ClearRectOff	u8 hal_ClearRectOff(void)	
 0056e330	hal_FinishView	u8 hal_FinishView(void)	
 0056e340	hal_LinkFrameDL	void hal_LinkFrameDL(void)	per view: solid lists, then translucent buckets back-to-front, via DLOP_CALL

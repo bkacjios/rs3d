@@ -318,3 +318,36 @@ emitters), `hal_scene.cpp` (hal_DrawObject / hal_DrawNodeList / hal_CompileObjec
   vertex-fog path computes normalised z (`d3d_NormalizeZ`) and `fogScale = 255/(endZ-startZ)`.
 - **Stopwatches**: RDTSC based; seconds = cycles / (MHz * 1e6). The flip and total stopwatches are -1/-1
   until started; `hal_GetFrameTiming` returns the time since its previous call in `sinceLastCall`.
+
+### 10.1 Mesh, sprite, view and frame-link compilation (src/hal/hal_mesh.cpp, hal_sprite.cpp, hal_view.cpp, hal_link.cpp)
+
+- **Polygon records** (`hal_EmitPolygon`, 0056a430): dword0 flags (0x80 cull bit, 0x40 lit, 0x30 shading
+  mode, 8 quad, 4 textured, 2 translucent, 0x100 skip, 0x10 or (flags&0x60)==0x60 decal); dword1 holds six
+  6-bit offsets in dwords (uv, normals, colours, vertex indices, record length); dword2>>16 is the material.
+  Shading class: flat, face normal with per-vertex colours, per-vertex normals with colour[0], full gouraud.
+  Ops: tri 0x20..0x23, quad 0x30..0x33. DLOP_CULL is emitted when bit 0x80 differs from the previous polygon.
+- **Sorting** (`hal_BuildMeshDL`, 0056b560): opaque bucket index = texture*2+2 (0/1 untextured, bit 0 =
+  decal); translucent bucket index = view depth of the first vertex (0..0x1ff) plus 0x200 for decals.
+  Opaque DL: render mode, LIGHTING, VERTICES, then buckets in ascending index with SORT_PASS and a material
+  op whenever the material changes. Translucent DL goes from bucket 0x3ff down to 0. Colour-keyed textures
+  are treated as translucent unless `g_79081a` is set.
+- **Sprites** (`hal_BuildSpriteDL` 0056c2f0, `hal_EmitSprite` 0056c7e0): each sprite writes 4 view-space
+  vertices (12 floats) into the per-parity sprite pool and emits VERTICES plus QUAD_FT (order 0,1,3,2).
+  Flag bits: 1 rotate, 2 velocity-aligned (uses pos2), 0x200 own colour, 0x400 rotate 90, 0x800 flip U,
+  0x1000 flip V. Quirk: for opaque sprites only the head of each texture bucket is emitted.
+- **Heightmaps** (0056ce40): one DLOP_HEIGHTMAP (0x34 bytes) per patch; the material byte quirk is kept.
+- **View setup DL** (`hal_RenderView`, 0056d110): BEGIN_VIEW, SCREEN, PROJECTION (the matrix built by
+  `Mtx44_Perspective`, 00568270: m[0]=s/aspect, m[5]=s, m[10]=1/d, m[11]=-zNear/d, m[14]=1/zNear,
+  s=1/(tan(fov/2)*zNear), d=zFar-zNear), clear rects and borders, VIEWPORT, view lights, END.
+- **Bitmaps** (`hal_EmitBitmap` 0056d580): tiles become RECT2D ops in their own DL, registered in
+  `g_7481a0[]` (opaque) or the translucent bitmap buckets at 00796760.
+- **Frame link** (`hal_LinkFrameDL` 0056e340): per view, in order: setup DL, underlay bitmaps, solid
+  entries, translucent buckets 0x3f..0 (far to near), overlay bitmaps, translucent bitmap buckets. Each
+  object entry is `LOAD_MATRIX (modelView, or identity 0063b010)`, then if it has a viewToModel
+  `0x53 LIGHT_MATRIX` plus one `0x50 LIGHT` op per object light (0x5c bytes), then `CALL dl`. The tail slot
+  `g_73dbe0` is left unwritten and becomes a JUMP when the next link starts. `hal_TerminateFrameDL` adds the
+  debug text and END.
+- **hal_EndFrame** (0056e7e0): takes the render semaphore, then for D3D: flip first (shows the previous
+  frame), then `d3d_ExecuteDL(frameDL head)`, then releases. The new frame is therefore displayed one flip later.
+- **x87 returns**: `hal_VecNormalize/NormalizeTo` return the length in st(0); `Math_*` are `__stdcall`,
+  results in st(0); `Math_Atan2(y, x)` returns [0, 2pi).
