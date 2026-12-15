@@ -117,3 +117,19 @@ void __cdecl Win_ToggleControl(void *win, u8 *ctl)
         proc(win, 5, 0, *(s32 *)(ctl + 0xc), (*(u32 *)(ctl + 8) & 0x10000) != 0, 0, 0, 0);
 }
 RE_HOOK(0x005657D8, Win_ToggleControl);
+
+RE_FUNC(0x005506F0, void, __cdecl, Rect_Union_w, (InsaneRect *out, const InsaneRect *a, const InsaneRect *b));
+
+// 005678fb: GUI+0x38: sets the client size (+0x74 / +0x78), relayouts and repaints the old and new area.
+void __cdecl Win_SetClientSize(void *win, s32 w, s32 h)
+{
+    u8 *wp = win;
+    InsaneRect area = *(InsaneRect *)(wp + 0x1c);
+    *(s32 *)(wp + 0x74) = w;
+    *(s32 *)(wp + 0x78) = h;
+    Win_Relayout(win, 1);
+    Win_Invalidate(win, 0, 0);
+    Rect_Union_w(&area, &area, (InsaneRect *)(wp + 0x1c));
+    Win_Update_re(0, &area, 0);
+}
+RE_HOOK(0x005678FB, Win_SetClientSize);
