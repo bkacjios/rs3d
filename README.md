@@ -181,5 +181,5 @@ Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once
 | Audio: MusyX music, DirectSound, voice | audio | 459 | 575 | 80% |
 | Front end: menus, pilot profiles, briefings | frontend | 115 | 383 | 30% |
 | INSANE engine runtime: data bundles, files, scripts, video | insane | 397 | 491 | 81% |
-| Fett: PC shell UI, GUI windows, image readers | fett | 399 | 805 | 50% |
-| **Total** | | **2567** | **4247** | **60.4%** |
+| Fett: PC shell UI, GUI windows, image readers | fett | 400 | 805 | 50% |
+| **Total** | | **2568** | **4247** | **60.5%** |

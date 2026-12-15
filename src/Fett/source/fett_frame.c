@@ -43,7 +43,7 @@ RE_FUNC(0x004E8885, s32, __cdecl, JoyMod_GetFullState9,
         (s32 * x, s32 *y, s32 *z, s32 *rx, s32 *ry, s32 *rz, s32 *pov, s32 *buttons, s32 extra));
 RE_FUNC(0x004E8D47, s32, __cdecl, KbdMod_GetScanCode, (s32 consume));
 RE_FUNC(0x004EB20C, void, __cdecl, Fett_ReportErrors, (const char *text));
-RE_FUNC(0x004EED39, void, __cdecl, FettObject_DrawAll, (InsaneBitmap * bm, InsaneRect *clip, s32 ticks, s32 editor));
+void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 editorMode);
 RE_FUNC(0x004F28E8, void, __cdecl, Fett_DebugOverlay, (void));
 RE_FUNC(0x00506620, void, __cdecl, FettView_ApplyPending, (const char *viewFile, const char *target));
 
@@ -161,3 +161,60 @@ void __cdecl Fett_Tick(u32 flags)
     }
 }
 RE_HOOK(0x004EB0AC, Fett_Tick);
+
+// ---- FettObject_DrawAll ---------------------------------------------------------------------------
+RE_FUNC(0x004EC2B4, void, __cdecl, Fett_InputToObjects, (void));
+RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 ticks, s32 invalidate, s32 force));
+RE_FUNC(0x004F05F6, s32, __cdecl, FettObject_DrawOne, (InsaneBitmap * dst, s32 unused, FettObject *obj, u32 color, s32 editor));
+RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
+RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
+#define g_fettInputBusy RE_GLOBAL(0x0065999C, s32)   // nonzero once HandleInput has run for the current view
+#define OBJ_HEAD ((LecNode *)0x007085F0)
+#define OBJ_TAIL ((LecNode *)0x007085F8)
+// Common object header extension: +0x1dc is nonzero once the object has been laid out.
+#define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
+
+// 004eed39: lays out every object that needs it (last to first), clips the dirty rectangles to the
+// bitmap (clearing them black in editor mode, dropping the ones that become empty), then draws every
+// visible object. Colours are the editor's outline colours: selected 0xff (or 0xfeff81+0xff when
+// locked), hidden-by-flag 0x640000, otherwise 0xc832 (+0x639bce when bit 0 is set).
+void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 editorMode)
+{
+    if (g_fettInputBusy == 0)
+        Fett_InputToObjects();
+    for (LecNode *n = OBJ_TAIL->pred; n != OBJ_HEAD; n = n->pred) {
+        FettObject *o = (FettObject *)n;
+        if ((o->flags & 0x100) == 0 || OBJ_LAID_OUT(o) != 0) {
+            FettObject_Relayout(o, ticks, OBJ_LAID_OUT(o) == 0, editorMode);
+            OBJ_LAID_OUT(o) = 1;
+        }
+    }
+    s32 count = FettDirty_GetCount();
+    InsaneRect whole = {0, 0, dst->width, dst->height};
+    for (s32 i = 0; i < count; i++) {
+        InsaneRect *r = FettDirty_Get(i);
+        InsaneRect clipped;
+        if (Rect_Intersect(&clipped, r, &whole) == 0) {
+            *r = clipped;
+            if (editorMode != 0)
+                Bitmap_FillRect(dst, r, r->x, r->y, r->w, r->h, 0);
+        } else {
+            r->h = 0;
+            r->w = 0;
+        }
+    }
+    for (LecNode *n = OBJ_TAIL->pred; n != OBJ_HEAD; n = n->pred) {
+        FettObject *o = (FettObject *)n;
+        if ((o->flags & 0x100) != 0)
+            continue;
+        u32 color;
+        if (o->flags & 4)
+            color = ((o->flags & 0x2000) ? 0xfeff81u : 0) + 0xff;
+        else if (o->flags & 0x10000)
+            color = 0x640000;
+        else
+            color = ((o->flags & 1) ? 0x639bceu : 0) + 0xc832;
+        FettObject_DrawOne(dst, unused, o, color, editorMode);
+    }
+}
+RE_HOOK(0x004EED39, FettObject_DrawAll);
