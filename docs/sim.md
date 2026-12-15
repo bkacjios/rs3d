@@ -371,17 +371,36 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   - mode at +0x19a (0..3)
   - target link at +0x114
   - guns at +0x138 and +0x164
-- Movement mode (+0x112):
+- Movement mode (+0x112), state in `AiRec.move` (`AiPath` / `AiRoam`, src/ai/ai_movement.c):
 
   | mode | behaviour | update function |
   |----|----|----|
   | 0 | none | - |
-  | 1 | spline path with branch choices (`choice->opt1/opt2`) and game-flag tests | `AiMove_UpdatePath` |
-  | 2 | hold heading | `AiMove_UpdateHeading` |
-  | 3 | orbit | `AiMove_UpdateOrbit` |
-  | 4 | follow / attack actor | `AiMove_UpdateFollow` |
+  | 1 | spline path with branch choices (`choice->opt1/opt2`) and game-flag tests | `AiMove_UpdatePath` (original) |
+  | 2 | roam inside a sphere around an area actor | `AiMove_UpdateRoam` |
+  | 3 | roam inside an x/z box from an area actor | `AiMove_UpdateRoamBox` |
+  | 4 | follow / attack actor | `AiMove_UpdateFollow` (original) |
 
+  Roaming (modes 2 and 3): the object flies along its forward vector at `roam.speed` and turns
+  towards `roam.goal` by at most `curTurnRate` degrees per 1/30 s (snapping once within 0.01
+  degrees). The area test uses the position one second ahead. On leaving, the first turn is a
+  half turn back (sphere: about the outward direction; box: about the side's inward normal);
+  later ones aim back in, but only after the object has lined up with the last goal and when the
+  turn needed is under 112.5 degrees. Inside, every `wanderPeriod` (+ random variance) seconds
+  it turns by `wanderAngle` (+ variance) left or right about its up vector. With moveFlags 4
+  (ground units) only the heading counts and the height follows the terrain.
   `AiMove_Update` dispatches on the mode.
+- Target queries (src/ai/ai.c): `Ai_CollectTargets` casts a ray (cut short by the terrain)
+  through one object list and returns up to 8 model hits, nearest first (`AiRayQuery`).
+  `Ai_FindBestTarget` scans several lists for objects inside a cone and a distance band and sorts
+  up to 32 by distance + (1 - cos) * 100 (`AiConeQuery`). Both sort with a recursive quicksort.
+- Guns may fire (`AiMove_GunAimSpeed`) when the gun's ray hits nothing, or when the first object
+  hit other than the AI itself is fair game: for an AI in mode 1 one not in mode 1 (or, with
+  `target.idleOnly`, one in mode 0), for the others one in mode 1.
+- Level records: `Ai_InitHealth` keeps the health in the actor record (+0x54) so a respawned
+  object keeps its damage; `Ai_OnDestroyed` puts a record that only left (not destroyed) back on
+  the map, counts kills (`groupCount2`) and applies the record's game flags; `Ai_SaveState`
+  stores position and Euler angles back.
 - The script API (0040b280..0040bbaa) is used by per-level scripts. The function tables are at
   0x5e8738, 16 bytes per level (init, start, end, update). Game flags are at 0x70547f[n],
   counters at 0x70525c[n], and timers are in `g_LevelTimers`.
