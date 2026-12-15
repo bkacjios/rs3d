@@ -75,6 +75,9 @@ RE_FUNC(0x00533EFA, void, __cdecl, Image_Pack565, (u8 *dst, const u8 *rgba, s32 
 // Original strings (MEMORY service file/line tags and service names).
 #define s_D_bloc16_alloc      RE_ARRAY(0x00635C54, const char) // "F:\btm\INSANE\source\FLOBJECT\D_bloc16.c"
 #define s_D_bloc16_free       RE_ARRAY(0x00635C80, const char)
+#define s_Bl16_ShortName      RE_ARRAY(0x00635B48, const char)
+#define s_Bl16_LongName       RE_ARRAY(0x00635B58, const char)
+#define s_Bl16_Description    RE_ARRAY(0x00635B84, const char)
 
 // Forward declarations
 u32 __cdecl Bl16_Decode(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, u32 *palette,
@@ -163,14 +166,14 @@ RE_HOOK(0x0052C731, Bl16_Shutdown);
 const char *__cdecl Bl16_Describe(s32 what)
 {
     if (what == 0)
-        return "Blocky16 Tile";
+        return s_Bl16_ShortName;       // "Blocky16 Tile"
     if (what == 1)
-        return "Decompresses a block16 tile video";
+        return s_Bl16_LongName;        // "Decompresses a block16 tile video..."
     if (what == 2)
-        return "This module decompresses the block16 tile video format.";
+        return s_Bl16_Description;     // "This module decompresses the blo..."
     return g_bl16EmptyString;
 }
-// Not hooked: the description strings above are paraphrased from the EXE (0x635b48..).
+RE_HOOK(0x0052C75F, Bl16_Describe);
 
 // @ 0x0052C79B  Bl16_GetTag
 u32 __cdecl Bl16_GetTag(void)
