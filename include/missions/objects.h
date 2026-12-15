@@ -281,7 +281,7 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
         hal_MtxTransformPoint(&m, kForward, &cur);
         dir = *kForward;
     }
-    f32 angle = Math_Acos(hal_VecDot(follow ? &cur : kForward, follow ? &dir : &cur)) * 57.29578f;
+    f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
     if (!(angle > 0.001f)) {
         stopSfx(vars);
         return;
@@ -292,19 +292,11 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
     if (maxTurn < angle)
         angle = maxTurn;
     HalVec3 target;
-    if (follow) {
-        hal_VecCross(&axis, &cur, &dir);
-        hal_VecNormalize(&axis);
-        HalQuat q;
-        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
-        hal_QuatRotateVector(&q, &cur, &target);
-    } else {
-        hal_VecCross(&axis, &cur, kForward);
-        hal_VecNormalize(&axis);
-        HalQuat q;
-        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
-        hal_QuatRotateVector(&q, &cur, &target);
-    }
+    hal_VecCross(&axis, &cur, &dir);
+    hal_VecNormalize(&axis);
+    HalQuat q;
+    hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+    hal_QuatRotateVector(&q, &cur, &target);
     axis.x = target.x;
     axis.y = 0.0f;
     axis.z = target.z;
