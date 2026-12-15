@@ -9,6 +9,7 @@
 #include "simulation/craft_fire.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
+#include "missions/objects.h"   // Actor_Find, g_GameCounters
 
 #define g_AiMoveCache     RE_ARRAY(0x007064A4, u8)    // World_GetHeight cache
 #define g_AiGameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80]
@@ -16,6 +17,17 @@
 #define k_mvPercent       RE_GLOBAL(0x005BF2C0, f32)  // 100.0
 #define g_AiObjLists      RE_ARRAY(0x007071A0, u16)   // g_ObjLists
 #define g_AiProbeLists    RE_ARRAY(0x005E8050, u8)    // {list, sphere test} pairs, 0xff ends: 0,1 1,1 5,1 6,0 7,1 8,0 9,1
+#define g_AiPathEventMsg  RE_GLOBAL(0x00645A18, AiPathEventMsg)  // path event 0x4e, sent by AiMove_UpdatePath
+#define k_mvPi            RE_GLOBAL(0x005BF31C, f32)  // 3.1415927
+#define k_mvTiny          RE_GLOBAL(0x005BF330, f32)  // 1e-4 degrees
+#define k_mvEps           RE_GLOBAL(0x005BF368, f32)  // 1e-5
+#define k_mvSpeedDiv      RE_GLOBAL(0x005BF34C, f32)  // 4.0: variance effects scale with speed / 4
+#define k_mvRightAngle    RE_GLOBAL(0x005BF360, f32)  // 90.0
+#define k_mvDegToRad      RE_GLOBAL(0x005BF364, f32)  // 0.017453292
+#define k_mvOneD          RE_GLOBAL(0x005BF320, double) // 1.0
+#define k_mvTwoD          RE_GLOBAL(0x005BF328, double) // 2.0
+#define k_mvQuarterD      RE_GLOBAL(0x005BF358, double) // 0.25
+#define k_mvMinusOne      RE_GLOBAL(0x005BF350, f32)  // -1.0
 #define g_AiMode1Count    RE_GLOBAL(0x007041DC, u16)  // Ai_CountMode1
 
 #define k_mvOne           RE_GLOBAL(0x005BF2F8, f32)  // 1.0
@@ -24,6 +36,8 @@
 #define k_mvQuarter       RE_GLOBAL(0x005BF304, f32)  // 0.25
 #define k_mvTwo           RE_GLOBAL(0x005BF308, f32)  // 2.0
 #define k_mvOffsetRoll    RE_GLOBAL(0x005BF310, double) // 45.0
+#define k_mvMaxFlag       RE_GLOBAL(0x005BF338, f32)  // 256.0 (LAST_GAME_SYSTEM_FLAG)
+#define k_mvMaxCounter    RE_GLOBAL(0x005BF33C, f32)  // 128.0 (MAX_GAME_COUNTERS)
 #define k_mvRadToDeg      RE_GLOBAL(0x005BF318, f32)  // 57.29578
 #define k_mvFps           RE_GLOBAL(0x005BF334, f32)  // 30.0
 #define k_mvHalfTurn      RE_GLOBAL(0x005BF340, f32)  // 180.0
@@ -39,6 +53,24 @@ static inline int Mv_IsZero(f32 x)
 {
     return !(x < 0.0f || x > 0.0f);
 }
+
+// x87 "==" (fcomp + test ah,0x40): NaN compares equal.
+static inline int Mv_IsEq(f32 a, f32 b)
+{
+    return !(a < b || a > b);
+}
+
+// MSG 9 (AI event) data sent to the AI's own object. Kinds: 0 path event 0x1a, 1 flag/counter
+// hint (path event 0x22), 2 new path speed (a0 = f32), 3 a path wait ended, 4 new target
+// classes (path event 0x20), 7 path event 0x4e (a0 = record; sent from g_AiPathEventMsg).
+typedef struct AiPathEventMsg {
+    u32  a0;                // +0x00
+    u32  a1;                // +0x04
+    u8   b8, b9, b10, b11;  // +0x08
+    u32  a3, a4, a5;        // +0x0c
+    u8   kind;              // +0x18
+    u8   pad_19[3];
+} AiPathEventMsg;
 
 // fabs((rand(0..127) - 64) / (64 / range)) + base: a random value in base .. base + range.
 static f32 Mv_RandomAbove(f32 base, f32 range)
@@ -199,24 +231,6 @@ void __cdecl Ai_CountMode1(GameObj* obj)
 }
 RE_HOOK(0x00403BB9, Ai_CountMode1);
 
-// 0x00403c00: passes a contact on as a MSG_HIT of type 7 (no projectile, no position) to the
-// objects of the record's list. Only kind 1 records (whose data starts with the damage).
-// missions binds this as Ai_ForwardHit in missions/objects.h; the record is not typed yet.
-s32 __cdecl Ai_ForwardHit(GameObj* obj, u8* rec)
-{
-    (void)obj;
-    if (*(s32*)(rec + 4) != 1)
-        return 0;
-    ObjHitMsg msg;
-    msg.sourceId = -1;
-    msg.type = 7;
-    msg.damage = **(u16**)(rec + 8);
-    msg.pos = NULL;
-    msg_SendToList(*(u16*)(rec + 2), MSG_HIT, &msg);
-    return 1;
-}
-RE_HOOK(0x00403C00, Ai_ForwardHit);
-
 // ---------------------------------------------------------------------------------------------
 // Mode 1: path
 
@@ -229,64 +243,64 @@ void __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 
     AiPath* p = &ai->move.path;
     ai->moveMode = 1;
     p->def = def;
-    p->unk_28 = 0;
+    p->next = NULL;
     p->nPoints = *(s32*)(def + 0x1c);
     p->points = *(HalVec3**)(def + 0x20);
     p->pointsEnd = *(HalVec3**)(def + 0x20) + *(s32*)(def + 0x1c);
     p->angles.z = 0.0f;
     p->angles.y = 0.0f;
     p->angles.x = 0.0f;
-    p->unk_34 = 0.0f;
-    p->unk_20 = 0.0f;
-    p->unk_18 = 0.0f;
-    p->unk_1c = 1.0f;
+    p->laps = 0;
+    p->groundUp.z = 0.0f;
+    p->groundUp.x = 0.0f;
+    p->groundUp.y = 1.0f;
     p->speed = speed;
     p->targetSpeed = speed;
     p->paramRate = speed / *(f32*)(def + 0x24);
-    p->unk_104 = 0;
-    p->unk_fc = 0;
-    p->unk_fe = 0;
+    p->waitTime = 0.0f;
+    p->waitFlag = 0;
+    p->waitCounter = 0;
     p->param = startFrac * p->paramRate;
     if (p->param > k_mvOne)
         p->param = 0.0f;
     if (*(s32*)(def + 0x28) != 0)
-        p->unk_40 = **(f32**)(def + 0x2c);
+        p->eventParam = **(f32**)(def + 0x2c);
     else
-        p->unk_40 = 10.0f;
-    p->unk_3c = 0.0f;
-    p->unk_44 = unk44;
-    p->unk_38 = 0.0f;
+        p->eventParam = 10.0f;
+    p->eventIdx = 0;
+    memcpy(&p->tangentSmooth, &unk44, sizeof(u32));
+    p->groundHeight = 0.0f;
     ObjFrame* frame = Obj_GetFrame(ai->objId);
     Camera_SplineLookAt(p, (f32*)(def + 0x10), (f32*)frame, &p->angles.x, p->param);
     if (reset != 0) {
         p->maxVariance = 0.0f;
-        p->unk_64[0] = 0.0f;
-        p->unk_64[1] = 0.0f;
-        p->unk_64[2] = 0.0f;
-        p->unk_70 = 2.0f;
-        p->unk_74 = 0.05f;
-        p->unk_78 = 0.022f;
-        p->unk_80 = 0.5f;
-        p->unk_84 = 0.5f;
-        p->unk_88[0] = 0.0f;
-        p->unk_88[4] = 0.0f;
-        p->unk_88[5] = 0.0f;
-        p->unk_88[6] = 0.0f;
-        p->unk_88[2] = 0.0f;
-        p->unk_a8 = 0.0f;
-        hal_QuatFromAxisIndex(&p->unk_bc, 2, 0.0f);
-        p->unk_ac[1] = 0.0f;
-        p->unk_ac[2] = 0.0f;
-        p->unk_ac[3] = 0.0f;
+        p->varianceOverride = 0.0f;
+        p->variance = 0.0f;
+        p->varianceRate = 0.0f;
+        p->varianceTime = 2.0f;
+        p->bobStep = 0.05f;
+        p->rollStep = 0.022f;
+        p->bob = 0.5f;
+        p->bobGoal = 0.5f;
+        p->bobTimer = 0.0f;
+        p->roll = 0.0f;
+        p->rollGoal = 0.0f;
+        p->rollTimer = 0.0f;
+        p->bobDelta = 0.0f;
+        p->rollDelta = 0.0f;
+        hal_QuatFromAxisIndex(&p->turn, 2, 0.0f);
+        p->prevVel.x = 0.0f;
+        p->prevVel.y = 0.0f;
+        p->prevVel.z = 0.0f;
         p->turnLimit = 360.0f;
-        p->varianceB = 0.0f;
-        p->unk_dc = unkDc;
-        p->unk_e0 = unkE0;
-        p->startPos = frame->pos;
+        p->bankScale = 0.0f;
+        memcpy(&p->liftDist, &unkDc, sizeof(u32));
+        memcpy(&p->liftRoll, &unkE0, sizeof(u32));
+        p->splinePos = frame->pos;
         p->offsetLen = 0.0f;
     }
-    p->blend2 = 0.0f;
-    p->blend2Scale = 0.0f;
+    p->pitchRate = 0.0f;
+    p->pitch = 0.0f;
 }
 RE_HOOK(0x00403C9B, AiMove_StartPath);
 
@@ -314,7 +328,7 @@ u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 maxVariance, f32 b, f32 turnLimit)
         Assert_Fail("(TurnLimit >= 0.0f) && (TurnLimit <= 360.0f)", k_mvFile, 0xc6);
     AiPath* p = &ai->move.path;
     p->maxVariance = maxVariance * k_mvQuarter;
-    p->varianceB = b;
+    p->bankScale = b;
     p->turnLimit = turnLimit;
     return 1;
 }
@@ -343,11 +357,457 @@ void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset)
     f32 roll = (f32)(crt_sin((double)(a * k_mvTwo)) * k_mvOffsetRoll);
     p->offsetAngle = a * k_mvRadToDeg;
     p->offsetLen = hal_VecLength(offset);
-    p->unk_ec = 0.0f;
-    p->unk_f0 = 0.5f;
+    p->offsetT = 0.0f;
+    p->offsetRate = 0.5f;
     p->angles.z = p->angles.z + roll;
 }
 RE_HOOK(0x0040406B, AiMove_RandomOffset);
+
+// Path definition (def) fields read by the path code.
+#define Def_S32(d, o) (*(s32*)((u8*)(d) + (o)))
+#define Def_F32(d, o) (*(f32*)((u8*)(d) + (o)))
+#define Def_Length(d) Def_F32(d, 0x24)
+#define Def_Events(d) (*(u8**)((u8*)(d) + 0x2c))   // 8-byte entries: f32 param, u16 link at +6
+
+static void Mv_SetPoints(AiPath* p)
+{
+    p->nPoints = Def_S32(p->def, 0x1c);
+    p->points = *(HalVec3**)((u8*)p->def + 0x20);
+    p->pointsEnd = *(HalVec3**)((u8*)p->def + 0x20) + p->nPoints;
+}
+
+// Turn the frame (fwd, then up) by q.
+static void Mv_RotateFrame(HalQuat* q, ObjFrame* f)
+{
+    HalVec3 v;
+    hal_QuatRotateVector(q, &f->fwd, &v);
+    f->fwd = v;
+    hal_QuatRotateVector(q, &f->up, &v);
+    f->up = v;
+}
+
+// The path's wait condition (AiMove_SetPathParams, choice type 7). Returns 1 while it holds.
+static u8 Mv_PathWait(AiRec* ai, AiPath* p, f32 dt)
+{
+    if (Mv_IsZero(p->waitTime) && p->waitFlag == 0 && p->waitCounter == 0)
+        return 0;
+    if (p->waitTime > k_mvZero) {
+        p->waitTime = p->waitTime - dt;
+        if (p->waitTime > k_mvZero)
+            return 1;
+        p->waitTime = 0.0f;
+    }
+    if (p->waitFlag != 0 && g_AiGameFlags[p->waitFlag] != p->waitFlagValue)
+        return 1;
+    if (p->waitCounter != 0 && g_GameCounters[p->waitCounter] < p->waitCount)
+        return 1;
+    if ((ai->moveFlags & 2) != 0) {
+        AiPathEventMsg m;
+        p->waitCounter = 0;
+        p->waitFlag = 0;
+        m.kind = 3;
+        msg_SendToList(ai->objId, 9, &m);
+    }
+    return 0;
+}
+
+// The end of the path is reached: the def's end-reached counter and flag, then the next path
+// (AiMove_PickBranch). The spline parameter carries over at the new length. Returns 0 when no
+// path follows (ai->ownsObject is set).
+static u8 Mv_PathEnd(AiRec* ai, AiPath* p)
+{
+    void* def = p->def;
+    p->laps = p->laps + 1;
+    if (Def_S32(def, 0x40) != 0) {
+        if (Def_S32(def, 0x40) <= 0 || Def_S32(def, 0x40) > 0x80)
+            Assert_Fail("l3dsp->EndReached_ModCount > 0 && l3dsp->EndReached_ModCount <= MAX_GAME_COUNTERS",
+                        k_mvFile, 0x374);
+        g_GameCounters[Def_S32(def, 0x40)] = g_GameCounters[Def_S32(def, 0x40)] + Def_S32(def, 0x44);
+    }
+    if (Def_S32(def, 0x48) != 0) {
+        if (Def_S32(def, 0x48) <= 0 || Def_S32(def, 0x48) > 0x80)
+            Assert_Fail("l3dsp->EndReached_SetFlag > 0 && l3dsp->EndReached_SetFlag <= MAX_GAME_FLAGS", k_mvFile,
+                        0x379);
+        if (Def_S32(def, 0x4c) != 0 && Def_S32(def, 0x4c) != 1)
+            Assert_Fail("l3dsp->EndReached_SetFlag_to == 0 || l3dsp->EndReached_SetFlag_to == 1", k_mvFile, 0x37a);
+        g_AiGameFlags[Def_S32(def, 0x48)] = *((u8*)def + 0x4c);
+    }
+    if (AiMove_PickBranch(ai, p) == 0) {
+        ai->ownsObject = 1;
+        return 0;
+    }
+    p->param = ((p->param - k_mvOne) / p->paramRate) * (p->speed / Def_Length(p->next));
+    p->paramRate = p->speed / Def_Length(p->next);
+    p->def = p->next;
+    p->next = NULL;
+    Mv_SetPoints(p);
+    f32 roll = p->angles.z;
+    Camera_SplineLookAt(p, (f32*)((u8*)p->def + 0x10), &p->splinePos.x, &p->angles.x, p->param);
+    p->angles.z = roll;
+    p->eventIdx = 0;
+    if (Def_S32(p->def, 0x28) != 0)
+        p->eventParam = *(f32*)Def_Events(p->def);
+    else
+        p->eventParam = 10.0f;
+    return 1;
+}
+
+// Follow the ground normal (moveFlags 0x10): groundUp turns to the normal at 30 degrees per
+// second (snaps under 1e-4 degrees), then the frame turns its up onto groundUp at once.
+static void Mv_FollowGround(AiPath* p, ObjFrame* f, HalVec3* normal, f32 dt)
+{
+    HalVec3 v;
+    HalQuat q;
+    f32 a = Math_Acos(hal_VecDot(&p->groundUp, normal)) * k_mvRadToDeg;
+    if (a > k_mvTiny) {
+        f32 limit = k_mvFps * dt;
+        if (a > limit)
+            a = limit;
+        hal_VecCross(&v, &p->groundUp, normal);
+        hal_QuatFromAxisAngle(&q, &v, a);
+        hal_QuatRotateVector(&q, &p->groundUp, &v);
+        p->groundUp = v;
+    } else {
+        p->groundUp = *normal;
+    }
+    a = Math_Acos(hal_VecDot(&p->groundUp, &f->up)) * k_mvRadToDeg;
+    if (a > k_mvTiny) {
+        hal_VecCross(&v, &f->up, &p->groundUp);
+        hal_QuatFromAxisAngle(&q, &v, a);
+        Mv_RotateFrame(&q, f);
+    }
+}
+
+// 0x00405788: path variance on top of the spline: a vertical bob of amplitude `variance`
+// (cos(bob * pi) / 4), rolled by `roll` around forward, then the frame turns towards the new
+// velocity (at most turnLimit degrees: slerp from the last turn). Both phases ease (1 - cos)
+// to random goals; their steps are per frame (bobStep * speed / 4, rollStep), not per second.
+// The first argument is not used.
+void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt)
+{
+    (void)ai;
+    if (Mv_IsZero(p->maxVariance) && Mv_IsZero(p->varianceOverride) && Mv_IsZero(p->variance)) {
+        hal_QuatFromAxisIndex(&p->turn, 2, 0.0f);
+        p->prevVel.x = 0.0f;
+        p->prevVel.y = 0.0f;
+        p->prevVel.z = 0.0f;
+        return;
+    }
+
+    // Amplitude towards its goal.
+    f32 goal = Mv_IsZero(p->varianceOverride) ? p->maxVariance : p->varianceOverride;
+    if (!Mv_IsEq(p->variance, goal)) {
+        if (Mv_IsZero(p->varianceRate)) {
+            if (Mv_IsZero(p->varianceTime))
+                p->varianceRate = 100000.0f;
+            else
+                p->varianceRate = (f32)(crt_fabs((double)(goal - p->variance)) / p->varianceTime);
+        }
+        if (!(p->variance >= goal)) {
+            p->variance = p->varianceRate * dt + p->variance;
+            if (!(goal - k_mvAligned >= p->variance)) {
+                p->variance = goal;
+                p->varianceRate = 0.0f;
+            }
+        } else {
+            p->variance = p->variance - p->varianceRate * dt;
+            if (goal + k_mvAligned > p->variance) {
+                p->variance = goal;
+                p->varianceRate = 0.0f;
+            }
+        }
+    }
+
+    // Bob phase: every 120 s (or at the goal) a new goal 0.1..0.5 away, alternating direction.
+    p->bobTimer = p->bobTimer - dt;
+    if (!(p->bobTimer > k_mvZero)) {
+        p->bobTimer = 120.0f;
+        f32 step = Mv_RandomAbove(0.1f, 0.4f);
+        if (p->bobDelta > k_mvZero) {
+            p->bobGoal = p->bobGoal - step;
+            if (!(p->bobGoal >= k_mvZero))
+                p->bobGoal = 0.0f;
+        } else {
+            p->bobGoal = p->bobGoal + step;
+            if (p->bobGoal > k_mvOne)
+                p->bobGoal = 1.0f;
+        }
+        p->bobT = 0.0f;
+        p->bobFrom = p->bob;
+        p->bobDelta = p->bobGoal - p->bobFrom;
+    }
+    if (!Mv_IsEq(p->bob, p->bobGoal)) {
+        p->bobT = p->speed / k_mvSpeedDiv * p->bobStep + p->bobT;
+        if (p->bobT >= k_mvOne) {
+            p->bob = p->bobGoal;
+            p->bobTimer = 0.0f;
+        } else {
+            p->bob = (f32)((k_mvOneD - crt_cos((double)(p->bobT * k_mvPi))) / k_mvTwoD * p->bobDelta +
+                           (double)p->bobFrom);
+        }
+    } else {
+        p->bobTimer = 0.0f;
+    }
+
+    // Roll phase: a new goal 10..180 degrees (x speed / 4) the other way round, the short way.
+    p->rollTimer = p->rollTimer - dt;
+    if (!(p->rollTimer > k_mvZero)) {
+        p->rollTimer = 120.0f;
+        f32 d;
+        if (!(p->rollDelta >= k_mvZero))
+            d = Mv_RandomAbove(10.0f, 170.0f);
+        else
+            d = -Mv_RandomAbove(10.0f, 170.0f);
+        d = p->speed / k_mvSpeedDiv * d;
+        p->rollGoal = (f32)crt_fmod((double)(p->roll + d + k_mvFullTurn), 360.0);
+        p->rollT = 0.0f;
+        p->rollFrom = p->roll;
+        d = (f32)crt_fabs((double)(p->rollGoal - p->rollFrom));
+        if (d > k_mvHalfTurn)
+            d = k_mvFullTurn - d;
+        f32 end = (f32)crt_fmod((double)(p->rollFrom + d), 360.0);
+        if (p->rollGoal - k_mvOne > end || p->rollGoal + k_mvOne < end)
+            d = d * k_mvMinusOne;
+        p->rollDelta = d;
+    }
+    if (!Mv_IsEq(p->roll, p->rollGoal)) {
+        p->rollT = p->rollT + p->rollStep;
+        if (p->rollT >= k_mvOne) {
+            p->roll = p->rollGoal;
+            p->rollTimer = 0.0f;
+        } else {
+            p->roll = (f32)((k_mvOneD - crt_cos((double)(p->rollT * k_mvPi))) / k_mvTwoD * p->rollDelta +
+                            (double)p->rollFrom);
+        }
+    } else {
+        p->rollTimer = 0.0f;
+    }
+    p->roll = (f32)crt_fmod((double)p->roll, 360.0);
+
+    // The bob, faded out as the banked roll nears 90 degrees.
+    HalVec3 bob, d;
+    HalQuat q;
+    bob.x = 0.0f;
+    bob.y = (f32)(crt_cos((double)(p->bob * k_mvPi)) * p->variance * k_mvQuarterD);
+    f32 bank = p->speed / k_mvSpeedDiv * p->bankScale * p->angles.z;
+    if (!(bank >= k_mvRightAngle))
+        bob.y = (f32)(crt_cos((double)(bank * k_mvDegToRad)) * (double)bob.y);
+    else
+        bob.y = 0.0f;
+    bob.y = p->speed / k_mvSpeedDiv * bob.y;
+    bob.z = 0.0f;
+    hal_QuatFromUnitAxisAngle(&q, &body->frame.fwd, -p->roll);
+    hal_QuatRotateVector(&q, &bob, &d);
+    body->frame.pos.x = body->frame.pos.x + d.x;
+    body->frame.pos.y = body->frame.pos.y + d.y;
+    body->frame.pos.z = body->frame.pos.z + d.z;
+
+    // Turn towards the velocity including the bob.
+    HalVec3 vel, dv;
+    vel.x = body->vel.x + d.x;
+    vel.y = body->vel.y + d.y;
+    vel.z = body->vel.z + d.z;
+    dv.x = vel.x - p->prevVel.x;
+    dv.y = vel.y - p->prevVel.y;
+    dv.z = vel.z - p->prevVel.z;
+    p->prevVel = vel;
+    if (hal_VecLength(&vel) > k_mvEps && hal_VecLength(&dv) > k_mvEps) {
+        HalVec3 axis;
+        HalQuat t, s;
+        hal_VecNormalize(&vel);
+        hal_VecNormalize(&dv);
+        hal_VecCross(&axis, &dv, &body->frame.fwd);
+        f32 a = Math_Acos(hal_VecDot(&vel, &body->frame.fwd)) * k_mvRadToDeg;
+        a = p->speed / k_mvSpeedDiv * a;
+        hal_QuatFromUnitAxisAngle(&t, &axis, -a);
+        if (a > p->turnLimit) {
+            hal_QuatSlerp(&p->turn, &t, p->turnLimit / a, &s);
+            t = s;
+        }
+        p->turn = t;
+        Mv_RotateFrame(&t, &body->frame);
+        Frame_Orthonormalize(&body->frame);
+    }
+}
+RE_HOOK(0x00405788, AiMove_PathSpline);
+
+// 0x0040421d: mode 1, follow the path spline. Order: the wait condition (holds the object at
+// its spline position), the speed blend, the spline parameter (end: Mv_PathEnd), the frame from
+// the spline (velocity = spline movement / dt; moveFlags 8 levels the pitch), one path event per
+// frame, the lift and RandomOffset offsets (an offset that ends below the ground sends a MSG_HIT
+// type 7), the variance (not while holding), the pitch blend, then a path event 0x4e message
+// or the ground (moveFlags 4: groundHeight / 4 above it; 0x10: follow its normal).
+// Returns 1 after a path event 0x4e, else 0.
+u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
+{
+    AiPath* p = &ai->move.path;
+    ObjBody* body = (ObjBody*)Obj_GetFrame(ai->objId);
+    ObjFrame* f = &body->frame;
+    HalVec3 prev = p->splinePos;
+    HalVec3 v, d;
+    HalQuat q;
+    u8 eventFired = 0;
+
+    u8 holding = Mv_PathWait(ai, p, dt);
+    if (!holding) {
+        if (!Mv_IsEq(p->speed, p->targetSpeed)) {
+            p->blendT = p->blendRate * dt + p->blendT;
+            if (p->blendT >= k_mvOne)
+                p->speed = p->targetSpeed;
+            else
+                p->speed = (f32)(crt_sin((double)(p->blendT * k_mvPi / k_mvTwo)) * p->blendDelta +
+                                 (double)p->blendFrom);
+            p->paramRate = p->speed / Def_Length(p->def);
+            if ((ai->moveFlags & 1) != 0) {
+                AiPathEventMsg m;
+                m.kind = 2;
+                memcpy(&m.a0, &p->speed, sizeof(u32));
+                msg_SendToList(ai->objId, 9, &m);
+            }
+        }
+        p->param = p->paramRate * dt + p->param;
+        if (p->param > k_mvOne && Mv_PathEnd(ai, p) == 0)
+            return 0;
+    }
+
+    Camera_SplineLookAtEx(p, (f32*)((u8*)p->def + 0x10), &p->splinePos.x, &p->angles.x, p->tangentSmooth, 1.0f,
+                          p->param);
+    body->vel.x = (p->splinePos.x - prev.x) / dt;
+    body->vel.y = (p->splinePos.y - prev.y) / dt;
+    body->vel.z = (p->splinePos.z - prev.z) / dt;
+    HalMatrix m;
+    hal_MtxSetRotZ(&m, p->angles.z);
+    hal_MtxRotateX(&m, p->angles.x);
+    hal_MtxRotateY(&m, p->angles.y);
+    f->up.x = m.m[1];
+    f->up.y = m.m[4];
+    f->up.z = m.m[7];
+    f->fwd.x = m.m[2];
+    f->fwd.y = m.m[5];
+    f->fwd.z = m.m[8];
+
+    if ((ai->moveFlags & 8) != 0) {
+        // Remove the pitch: turn about the side axis onto the horizontal.
+        HalVec3 side, level;
+        v.x = 0.0f;
+        v.y = 1.0f;
+        v.z = 0.0f;
+        hal_VecCross(&side, &f->up, &f->fwd);
+        hal_VecCross(&level, &v, &side);
+        hal_VecNormalize(&level);
+        hal_VecCross(&v, &side, &level);
+        hal_VecNormalize(&v);
+        f32 a = Math_Asin(hal_VecDot(&f->fwd, &v)) * k_mvRadToDeg;
+        hal_QuatFromUnitAxisAngle(&q, &side, a);
+        hal_QuatRotateVector(&q, &f->up, &v);
+        f->up = v;
+        hal_QuatRotateVector(&q, &f->fwd, &v);
+        f->fwd = v;
+    }
+
+    if (p->param >= p->eventParam) {
+        // The link table's entry is checked at eventIdx but looked up through the event's link.
+        u8* def = p->def;
+        u8* links = def + 0xd4 + Def_S32(def, 0xd8);
+        if (*(u16*)(links + p->eventIdx * 4) != 7)
+            Assert_Fail("link[sp->EventIdx].ObjectCategory == L3D_CAT_TYPE_SPHERE", k_mvFile, 0x3d5);
+        u16 link = *(u16*)(Def_Events(p->def) + p->eventIdx * 8 + 6);
+        void** nodes = *(void***)((u8*)g_LevelActors + 0x3c);
+        eventFired = AiMove_PathEvents(ai, nodes[*(u16*)(links + link * 4 + 2)]);
+        p->eventIdx = p->eventIdx + 1;
+        if (p->eventIdx < Def_S32(p->def, 0x28))
+            p->eventParam = *(f32*)(Def_Events(p->def) + p->eventIdx * 8);
+        else
+            p->eventParam = 10.0f;
+    }
+
+    if (p->liftDist > k_mvZero) {
+        v.x = 0.0f;
+        v.y = p->liftDist * k_mvQuarter;
+        v.z = 0.0f;
+        hal_QuatFromUnitAxisAngle(&q, &f->fwd, -p->liftRoll);
+        hal_QuatRotateVector(&q, &v, &d);
+        f->pos.x = p->splinePos.x + d.x;
+        f->pos.y = p->splinePos.y + d.y;
+        f->pos.z = p->splinePos.z + d.z;
+    } else {
+        f->pos = p->splinePos;
+    }
+
+    if (p->offsetLen > k_mvZero) {
+        p->offsetT = dt * p->offsetRate + p->offsetT;
+        if (p->offsetT < k_mvOne) {
+            v.z = 0.0f;
+            v.x = 0.0f;
+            v.y = (f32)((k_mvOneD - (crt_cos((double)(p->offsetT * k_mvTwo * k_mvPi)) + k_mvOneD) / k_mvTwoD) *
+                        -(double)p->offsetLen);
+            hal_QuatFromUnitAxisAngle(&q, &f->fwd, p->offsetAngle);
+            hal_QuatRotateVector(&q, &v, &v);   // in place, as the original
+            f->pos.x = f->pos.x + v.x;
+            f->pos.y = f->pos.y + v.y;
+            f->pos.z = f->pos.z + v.z;
+            f32 h = World_GetHeight(f->pos.x, f->pos.z, g_AiMoveCache, NULL);
+            if (h < f->pos.y) {
+                ObjHitMsg hit;
+                hit.sourceId = -1;
+                hit.unk_02 = 0xffff;
+                hit.type = 7;
+                hit.damage = 0xffff;
+                hit.pos = NULL;
+                msg_SendToList(ai->objId, MSG_HIT, &hit);
+            }
+        } else {
+            p->offsetLen = 0.0f;
+        }
+    }
+
+    if (!holding)
+        AiMove_PathSpline(ai, p, body, dt);
+
+    if (!Mv_IsZero(p->pitch) || !Mv_IsZero(p->pitchRate)) {
+        if (p->pitchRate > k_mvZero) {
+            p->pitch = p->pitchRate * dt + p->pitch;
+            if (p->pitch > k_mvOne) {
+                p->pitch = 1.0f;
+                p->pitchRate = 0.0f;
+            }
+        } else if (!(p->pitchRate >= k_mvZero)) {
+            p->pitch = p->pitchRate * dt + p->pitch;
+            if (!(p->pitch >= k_mvZero)) {
+                p->pitch = 0.0f;
+                p->pitchRate = 0.0f;
+            }
+        }
+        // acos(cos(pitch * pi)) / 2: pitch * 90 degrees about the side axis.
+        hal_VecCross(&v, &f->up, &f->fwd);
+        f32 a = Math_Acos((f32)crt_cos((double)(p->pitch * k_mvPi)));
+        if (Def_S32(p->def, 0x50) == 0)
+            hal_QuatFromUnitAxisAngle(&q, &v, a * k_mvRadToDeg / k_mvTwo);
+        else
+            hal_QuatFromUnitAxisAngle(&q, &v, -a * k_mvRadToDeg / k_mvTwo);
+        Mv_RotateFrame(&q, f);
+    }
+
+    if (eventFired) {
+        msg_SendToList(ai->objId, 9, &g_AiPathEventMsg);
+        return 1;
+    }
+    if ((ai->moveFlags & 4) != 0) {
+        if ((ai->moveFlags & 0x10) == 0) {
+            f->pos.y = World_GetHeight(f->pos.x, f->pos.z, g_AiMoveCache, NULL) - p->groundHeight * k_mvQuarter;
+        } else {
+            WorldHit hit;
+            f->pos.y = World_GetHeightEx(f->pos.x, f->pos.z, g_AiMoveCache, &hit) - p->groundHeight * k_mvQuarter;
+            Mv_FollowGround(p, f, &hit.normal, dt);
+        }
+    } else if ((ai->moveFlags & 0x10) != 0) {
+        WorldHit hit;
+        World_GetHeightEx(f->pos.x, f->pos.z, g_AiMoveCache, &hit);
+        Mv_FollowGround(p, f, &hit.normal, dt);
+    }
+    return 0;
+}
+RE_HOOK(0x0040421D, AiMove_UpdatePath);
 
 // 0x00404198: per-frame update of the current movement mode.
 void __cdecl AiMove_Update(AiRec* ai, f32 dt)
@@ -360,6 +820,92 @@ void __cdecl AiMove_Update(AiRec* ai, f32 dt)
     }
 }
 RE_HOOK(0x00404198, AiMove_Update);
+
+// Path definition branch choices: def+0x54, 8 entries of 16 bytes.
+typedef struct AiPathChoice {
+    s32  type;              // 0 / > 7: end; see AiMove_PickBranch
+    f32  opt1;
+    f32  opt2;
+    s32  names;             // offset from the def of a '|'-separated actor name list
+} AiPathChoice;
+
+// Branch: the def named first in the choice's list becomes p->next (laps restart).
+static void AiMove_Branch(AiPath* p, const AiPathChoice* c, s32 random, s32 line)
+{
+    char name[64];
+    char* names = (char*)p->def + c->names;
+    if (random)
+        Ai_GetRandomChoice(names, name);
+    else
+        Ai_GetChoice(names, 0, name);
+    p->next = Actor_Find(name);
+    if (p->next == NULL)
+        Assert_Fail("spline->Next != NULL", k_mvFile, line);
+    p->laps = 0;
+}
+
+// 0x00405339: at the end of a path, pick the next one from the def's choices (first that
+// applies; none: the same path again). Types: 1 repeat while laps <= opt1; 2 branch when
+// mission flag opt1 is opt2 (0/1); 3 branch when counter opt1 (> 0) >= opt2; 4 branch to a
+// random entry; 5 branch; 6 opt1 == 1 sets ai->unk_1a5, returns 0 (no new path); 7 branch,
+// waitTime = opt1, and a reversed def (+0x50 == 1) turns the roll by 180.
+u8 __cdecl AiMove_PickBranch(AiRec* ai, AiPath* p)
+{
+    const AiPathChoice* c = (const AiPathChoice*)((u8*)p->def + 0x54);
+    for (s32 i = 0; i < 8; i++, c++) {
+        switch (c->type) {
+        case 1:
+            if (p->laps <= (s32)c->opt1) {
+                p->next = p->def;
+                return 1;
+            }
+            break;
+        case 2: {
+            if (!(c->opt1 >= k_mvZero) || c->opt1 > k_mvMaxFlag)
+                Assert_Fail("choice->opt1 >= 0 && choice->opt1 <= LAST_GAME_SYSTEM_FLAG", k_mvFile, 0x102);
+            if (!Mv_IsEq(c->opt2, k_mvZero) && !Mv_IsEq(c->opt2, k_mvOne))
+                Assert_Fail("choice->opt2 == 0 || choice->opt2 == 1", k_mvFile, 0x103);
+            u32 set = AiMove_TestFlag(ai, (s32)c->opt1);
+            if (set == (u32)(s32)c->opt2) {
+                AiMove_Branch(p, c, 0, 0x109);
+                return 1;
+            }
+            break;
+        }
+        case 3:
+            if (!(c->opt1 >= k_mvZero) || c->opt1 > k_mvMaxCounter)
+                Assert_Fail("choice->opt1 >= 0 && choice->opt1 <= MAX_GAME_COUNTERS", k_mvFile, 0x110);
+            if ((s32)c->opt1 > 0 && g_GameCounters[(s32)c->opt1] >= (s32)c->opt2) {
+                AiMove_Branch(p, c, 0, 0x115);
+                return 1;
+            }
+            break;
+        case 4:
+            AiMove_Branch(p, c, 1, 0x11e);
+            return 1;
+        case 5:
+            AiMove_Branch(p, c, 0, 0x125);
+            return 1;
+        case 6:
+            if ((s32)c->opt1 == 1)
+                ai->unk_1a5 = 1;
+            return 0;
+        case 7: {
+            AiMove_Branch(p, c, 0, 0x134);
+            memcpy(&p->waitTime, &c->opt1, sizeof(u32));
+            if (*(s32*)((u8*)p->next + 0x50) == 1)
+                p->angles.z = p->angles.z + k_mvHalfTurn;
+            return 1;
+        }
+        default:
+            p->next = p->def;
+            return 1;
+        }
+    }
+    p->next = p->def;
+    return 1;
+}
+RE_HOOK(0x00405339, AiMove_PickBranch);
 
 // 0x0040572e: path event condition: flag 0 is always true, 1..0x80 are mission flags,
 // higher ones go to Ai_ReturnFalse.
@@ -375,17 +921,151 @@ u8 __cdecl AiMove_TestFlag(void* ai, s32 flag)
 }
 RE_HOOK(0x0040572E, AiMove_TestFlag);
 
+// Path event node fields (an actor placed on the path).
+#define Ev_U32(n, o) (*(u32*)((u8*)(n) + (o)))
+#define Ev_S32(n, o) (*(s32*)((u8*)(n) + (o)))
+#define Ev_F32(n, o) (*(f32*)((u8*)(n) + (o)))
+
+// 0x00406104: a path event node is reached. It fires only when its mission flag (+0x28, 0 =
+// none) is set and its counter (+0x2c) is at least +0x30. Then it sets flag +0x3c to +0x40,
+// adds +0x38 to counter +0x34 and acts on its type (+0): 0x1a MSG 9 with +0x44..+0x58;
+// 0x1b speed (+0x44, relative if +0x48, blend time +0x4c); 0x1c variance; 0x1d mark the
+// record (ai->unk_1a6, unk_1a5 if +0x44); 0x20 new target classes, damage scale and target
+// actor, then MSG 9 kind 4; 0x22 MSG 9 kind 1 with the flag/counter still missing; 0x23
+// pitch up (+0x44) or back down over +0x48 s; 0x4e put the record at +0x44 into
+// g_AiPathEventMsg (kind 7). Returns 1 only for 0x4e: AiMove_UpdatePath then sends that message.
+u8 __cdecl AiMove_PathEvents(AiRec* ai, void* node)
+{
+    AiPath* p = &ai->move.path;
+    AiPathEventMsg m;
+    if (Ev_S32(node, 0x28) != 0 && AiMove_TestFlag(ai, Ev_S32(node, 0x28)) == 0)
+        return 0;
+    if (Ev_S32(node, 0x2c) != 0 && g_GameCounters[Ev_S32(node, 0x2c)] < Ev_S32(node, 0x30))
+        return 0;
+    if (Ev_S32(node, 0x3c) != 0)
+        g_AiGameFlags[Ev_S32(node, 0x3c)] = *((u8*)node + 0x40);
+    if (Ev_S32(node, 0x34) != 0)
+        g_GameCounters[Ev_S32(node, 0x34)] = g_GameCounters[Ev_S32(node, 0x34)] + Ev_S32(node, 0x38);
+    switch (*(u16*)node) {
+    case 0x1a:
+        m.kind = 0;
+        m.a0 = Ev_U32(node, 0x44);
+        m.a1 = Ev_U32(node, 0x48);
+        memcpy(&m.b8, (u8*)node + 0x4c, 4);
+        m.a3 = Ev_U32(node, 0x50);
+        m.a4 = Ev_U32(node, 0x54);
+        m.a5 = Ev_U32(node, 0x58);
+        msg_SendToList(ai->objId, 9, &m);
+        break;
+    case 0x1b:
+        if ((ai->moveFlags & 0x20) != 0)
+            break;
+        if (Ev_S32(node, 0x48) != 0)
+            p->targetSpeed = p->speed * Ev_F32(node, 0x44);
+        else
+            p->targetSpeed = Ev_F32(node, 0x44);
+        if (!(p->targetSpeed > k_mvZero))
+            p->targetSpeed = 0.1f;
+        p->blendFrom = p->speed;
+        p->blendDelta = p->targetSpeed - p->speed;
+        if (!Mv_IsZero(p->blendDelta)) {
+            p->blendT = 0.0f;
+            if (!(Ev_F32(node, 0x4c) > k_mvZero)) {
+                p->speed = p->targetSpeed;
+                p->paramRate = p->speed / *(f32*)((u8*)p->def + 0x24);
+            } else {
+                p->blendRate = k_mvOne / Ev_F32(node, 0x4c);
+            }
+        }
+        break;
+    case 0x1c:
+        if ((ai->moveFlags & 0x20) != 0)
+            break;
+        if (Ev_S32(node, 0x48) != 0)
+            p->maxVariance = Ev_F32(node, 0x44) * k_mvQuarter * p->maxVariance;
+        else
+            p->maxVariance = Ev_F32(node, 0x44) * k_mvQuarter;
+        p->varianceTime = Ev_F32(node, 0x4c);
+        break;
+    case 0x1d:
+        if (Ev_S32(node, 0x44) != 0)
+            ai->unk_1a5 = 1;
+        ai->unk_1a6 = 1;
+        break;
+    case 0x20: {
+        ai->target.mode1 = *((s8*)node + 0x44);
+        ai->target.mode2 = *((s8*)node + 0x48);
+        Ai_SetDamageScale(ai, Ev_U32(node, 0x54));
+        char* name = (char*)node + Ev_S32(node, 0x4c);
+        if (*name == '\0' || *name == '-')
+            ai->target.actorName = NULL;
+        else
+            ai->target.actorName = name;
+        ai->target.timer = 0.0f;
+        m.kind = 4;
+        m.a0 = Ev_U32(node, 0x50);
+        m.a1 = Ev_U32(node, 0x54);
+        msg_SendToList(ai->objId, 9, &m);
+        break;
+    }
+    case 0x22: {
+        if ((ai->moveFlags & 0x20) != 0)
+            break;
+        m.kind = 1;
+        m.a0 = Ev_U32(node, 0x44);
+        if (Ev_S32(node, 0x48) == 0 || (u32)g_AiGameFlags[Ev_S32(node, 0x48)] != Ev_U32(node, 0x4c)) {
+            m.b9 = *((u8*)node + 0x48);
+            m.b10 = *((u8*)node + 0x4c);
+        } else {
+            m.b9 = 0;
+            m.b10 = 0;
+        }
+        if (Ev_S32(node, 0x50) == 0 || g_GameCounters[Ev_S32(node, 0x50)] < Ev_S32(node, 0x54)) {
+            m.b8 = *((u8*)node + 0x50);
+            m.a1 = Ev_U32(node, 0x54);
+        } else {
+            m.b8 = 0;
+            m.a1 = 0;
+        }
+        f32 a0;
+        memcpy(&a0, &m.a0, sizeof(a0));
+        if (!Mv_IsZero(a0) || m.b8 != 0 || m.b9 != 0)
+            msg_SendToList(ai->objId, 9, &m);
+        break;
+    }
+    case 0x23:
+        if (Ev_S32(node, 0x44) != 0) {
+            if (!(Ev_F32(node, 0x48) > k_mvZero))
+                Assert_Fail("nupf->Time > 0.0f", k_mvFile, 0x2f4);
+            p->pitchRate = k_mvOne / Ev_F32(node, 0x48);
+            p->pitch = 0.0f;
+        } else {
+            if (!(Ev_F32(node, 0x48) > k_mvZero))
+                Assert_Fail("nupf->Time > 0.0f", k_mvFile, 0x2fa);
+            p->pitchRate = k_mvMinusOne / Ev_F32(node, 0x48);
+            p->pitch = 1.0f;
+        }
+        break;
+    case 0x4e:
+        g_AiPathEventMsg.kind = 7;
+        g_AiPathEventMsg.a0 = (u32)(uintptr_t)((u8*)node + Ev_S32(node, 0x44));
+        return 1;
+    }
+    return 0;
+}
+RE_HOOK(0x00406104, AiMove_PathEvents);
+
 // 0x0040667c: returns 1 in path mode.
 u8 __cdecl AiMove_SetPathParams(AiRec* ai, u32 a, u8 b, u8 c, u8 d, u32 e)
 {
     if (ai->moveMode != 1)
         return 0;
     AiPath* p = &ai->move.path;
-    p->unk_104 = a;
-    p->unk_fc = b;
-    p->unk_fd = c;
-    p->unk_fe = d;
-    p->unk_100 = e;
+    memcpy(&p->waitTime, &a, sizeof(u32));
+    p->waitFlag = b;
+    p->waitFlagValue = c;
+    p->waitCounter = d;
+    p->waitCount = (s32)e;
     return 1;
 }
 RE_HOOK(0x0040667C, AiMove_SetPathParams);
@@ -402,8 +1082,8 @@ RE_HOOK(0x004066DC, AiMove_SetFlags);
 void __cdecl AiMove_ResetBlend(AiRec* ai)
 {
     if (ai->moveMode == 1) {
-        ai->move.path.blend2 = 0.0f;
-        ai->move.path.blend2Scale = 1.0f;
+        ai->move.path.pitchRate = 0.0f;
+        ai->move.path.pitch = 1.0f;
     }
 }
 RE_HOOK(0x0040671A, AiMove_ResetBlend);
@@ -453,13 +1133,13 @@ void __cdecl AiMove_Stop(AiRec* ai)
 }
 RE_HOOK(0x00406874, AiMove_Stop);
 
-// 0x00406883: sets AiPath.unk_38 and returns the old value (0 outside path mode).
+// 0x00406883: sets AiPath.groundHeight (x0.25 height above the ground) and returns the old value (0 outside path mode).
 f32 __cdecl AiMove_SetVar40(AiRec* ai, f32 value)
 {
     f32 old = 0.0f;
     if (ai->moveMode == 1) {
-        old = ai->move.path.unk_38;
-        ai->move.path.unk_38 = value;
+        old = ai->move.path.groundHeight;
+        ai->move.path.groundHeight = value;
     }
     return old;
 }

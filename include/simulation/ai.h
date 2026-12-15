@@ -135,6 +135,10 @@ void __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32
 u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 maxVariance, f32 b, f32 turnLimit);
 void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset);
 void __cdecl AiMove_Update(AiRec* ai, f32 dt);
+u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt);                       // 1 after path event 0x4e
+u8 __cdecl AiMove_PickBranch(AiRec* ai, AiPath* p);                    // 0: no next path
+void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt);   // variance; ai unused
+u8 __cdecl AiMove_PathEvents(AiRec* ai, void* node);                   // 1 for event 0x4e
 u8 __cdecl AiMove_TestFlag(void* ai, s32 flag);
 u8 __cdecl AiMove_SetPathParams(AiRec* ai, u32 a, u8 b, u8 c, u8 d, u32 e);
 void __cdecl AiMove_SetFlags(AiRec* ai, u16 set, u16 clear);
@@ -150,5 +154,4 @@ u8 __cdecl AiMove_SetRoamBox(AiRec* ai, f32 period, f32 periodVar, f32 angle, f3
 void __cdecl AiMove_UpdateRoam(AiRec* ai, f32 dt);
 void __cdecl AiMove_UpdateRoamBox(AiRec* ai, f32 dt);
 // still original
-RE_FUNC(0x0040421D, void, __cdecl, AiMove_UpdatePath, (AiRec* ai, f32 dt));
 RE_FUNC(0x00407AA4, void, __cdecl, AiMove_UpdateFollow, (AiRec* ai, f32 dt));

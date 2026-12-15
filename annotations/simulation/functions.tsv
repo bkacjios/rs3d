@@ -485,11 +485,11 @@
 00403fbe	AiMove_SetVariance	u8 __cdecl AiMove_SetVariance(void *ai, f32 maxVariance, f32 b, f32 turnLimit)	
 0040406b	AiMove_RandomOffset	void __cdecl AiMove_RandomOffset(void *ai, HalVec3 *offset)	path offset; roll += sin(2a)*45
 00404198	AiMove_Update	void __cdecl AiMove_Update(void *ai, f32 dt)	dispatch on moveMode 1..4
-0040421d	AiMove_UpdatePath	void __cdecl AiMove_UpdatePath(void *ai, f32 dt)	mode 1: follow spline path, branching choices
-00405339	AiMove_PickBranch	void __cdecl AiMove_PickBranch(void *ai, void *node)	asserts choice->opt1/opt2 [I]
+0040421d	AiMove_UpdatePath	u8 __cdecl AiMove_UpdatePath(AiRec *ai, f32 dt)	mode 1: follow the path spline (wait, speed blend, end/branch, events, offsets, variance, pitch, ground); 1 after path event 0x4e (src/ai/ai_movement.c)
+00405339	AiMove_PickBranch	u8 __cdecl AiMove_PickBranch(AiRec *ai, AiPath *p)	end of path: choose p->next from the def choices (+0x54, 8 x 16 bytes); 0 = no next path
 0040572e	AiMove_TestFlag	u8 __cdecl AiMove_TestFlag(void *ai, s32 flag)	0 true, 1..0x80 mission flags
-00405788	AiMove_PathSpline	void __cdecl AiMove_PathSpline(void *ai, f32 dt)	[I]
-00406104	AiMove_PathEvents	void __cdecl AiMove_PathEvents(void *ai, void *node)	asserts nupf->Time >= 0.0f [I]
+00405788	AiMove_PathSpline	void __cdecl AiMove_PathSpline(AiRec *ai, AiPath *p, ObjBody *body, f32 dt)	path variance: bob/roll around the spline, turn to the velocity (turnLimit slerp); ai unused
+00406104	AiMove_PathEvents	u8 __cdecl AiMove_PathEvents(AiRec *ai, void *node)	path event node reached (types 0x1a-0x23, 0x4e); 1 only for 0x4e
 0040667c	AiMove_SetPathParams	u8 __cdecl AiMove_SetPathParams(void *ai, u32 a, u8 b, u8 c, u8 d, u32 e)	
 004066dc	AiMove_SetFlags	void __cdecl AiMove_SetFlags(void *ai, u16 set, u16 clear)	+0x110
 0040671a	AiMove_ResetBlend	void __cdecl AiMove_ResetBlend(void *ai)	

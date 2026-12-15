@@ -196,53 +196,63 @@ typedef struct AiPath {
     s32  nPoints;           /* +0x00 (AiRec +0x08) path def +0x1c */
     HalVec3 *points;        /* +0x04 path def +0x20 */
     HalVec3 *pointsEnd;     /* +0x08 points + nPoints */
-    HalVec3 angles;         /* +0x0c Euler angles from the spline; AiMove_RandomOffset adds to .z */
-    f32  unk_18;            /* +0x18 */
-    f32  unk_1c;            /* +0x1c 1.0 */
-    f32  unk_20;            /* +0x20 */
-    void *def;              /* +0x24 path definition: +0x10 offset, +0x1c/+0x20 points, +0x24 length, +0x28/+0x2c speed list */
-    u32  unk_28;            /* +0x28 */
+    HalVec3 angles;         /* +0x0c Euler angles from the spline (x pitch, y yaw, z roll) */
+    HalVec3 groundUp;       /* +0x18 ground normal followed with moveFlags 0x10, (0, 1, 0) at the start */
+    void *def;              /* +0x24 path definition: +0x10 offset, +0x1c/+0x20 points, +0x24 length, +0x28/+0x2c events, +0x40.. end-reached counter/flag, +0x50 reversed, +0x54 choices, +0xd4/+0xd8 links */
+    void *next;             /* +0x28 path def to take at the end ("spline->Next", AiMove_PickBranch) */
     f32  paramRate;         /* +0x2c speed / length: spline parameter per second */
     f32  param;             /* +0x30 0..1 along the spline */
-    f32  unk_34;            /* +0x34 */
-    f32  unk_38;            /* +0x38 AiMove_SetVar40 */
-    f32  unk_3c;            /* +0x3c */
-    f32  unk_40;            /* +0x40 first entry of the def's speed list, else 10 */
-    u32  unk_44;            /* +0x44 AiMove_StartPath arg 6 */
+    s32  laps;              /* +0x34 times round (choice type 1); 0 on a branch */
+    f32  groundHeight;      /* +0x38 x0.25 above the ground with moveFlags 4 (AiMove_SetVar40) */
+    s32  eventIdx;          /* +0x3c next path event (def +0x2c: 8-byte entries, f32 param, u16 link at +6) */
+    f32  eventParam;        /* +0x40 param of the next event, 10 when none is left */
+    f32  tangentSmooth;     /* +0x44 Camera_SplineLookAtEx arg 5 (AiMove_StartPath arg 7) [I] */
     f32  speed;             /* +0x48 AiMove_GetSpeed */
     f32  blendFrom;         /* +0x4c AiMove_SetSpeed: speed blend start */
     f32  targetSpeed;       /* +0x50 */
     f32  blendDelta;        /* +0x54 targetSpeed - blendFrom */
-    f32  blendT;            /* +0x58 0..1 */
+    f32  blendT;            /* +0x58 0..1, eased with sin(t * pi / 2) */
     f32  blendRate;         /* +0x5c 1 / blend time */
+    /* Variance (AiMove_PathSpline): a vertical bob of amplitude `variance` and a random roll of
+     * the bob direction around the forward axis. */
     f32  maxVariance;       /* +0x60 AiMove_SetVariance (x0.25) */
-    f32  unk_64[3];         /* +0x64 */
-    f32  unk_70;            /* +0x70 2.0 */
-    f32  unk_74;            /* +0x74 0.05 */
-    f32  unk_78;            /* +0x78 0.022 */
-    f32  varianceB;         /* +0x7c AiMove_SetVariance arg 2 */
-    f32  unk_80;            /* +0x80 0.5 */
-    f32  unk_84;            /* +0x84 0.5 */
-    f32  unk_88[8];         /* +0x88 */
-    f32  unk_a8;            /* +0xa8 */
-    f32  unk_ac[4];         /* +0xac */
-    HalQuat unk_bc;         /* +0xbc identity (z axis, 0 degrees) */
-    f32  turnLimit;         /* +0xcc degrees, 0..360 (AiMove_SetVariance) */
-    HalVec3 startPos;       /* +0xd0 object position at the start */
-    u32  unk_dc;            /* +0xdc AiMove_StartPath arg 4 */
-    u32  unk_e0;            /* +0xe0 AiMove_StartPath arg 5 */
+    f32  varianceOverride;  /* +0x64 replaces maxVariance as the goal when nonzero */
+    f32  variance;          /* +0x68 current amplitude, moves to the goal at varianceRate */
+    f32  varianceRate;      /* +0x6c per second; 0 = derive from varianceTime */
+    f32  varianceTime;      /* +0x70 2.0; 0 = jump (rate 100000) */
+    f32  bobStep;           /* +0x74 0.05: bob phase step per frame (x speed / 4), not per second */
+    f32  rollStep;          /* +0x78 0.022: roll phase step per frame */
+    f32  bankScale;         /* +0x7c AiMove_SetVariance arg 2: bob fades out as speed/4 * this * roll -> 90 */
+    f32  bob;               /* +0x80 0..1 bob phase (cos(bob * pi)) */
+    f32  bobGoal;           /* +0x84 */
+    f32  bobTimer;          /* +0x88 new goal when it runs out (120 s, or at the goal) */
+    f32  bobT;              /* +0x8c 0..1 ease */
+    f32  bobDelta;          /* +0x90 bobGoal - bobFrom */
+    f32  bobFrom;           /* +0x94 */
+    f32  roll;              /* +0x98 degrees 0..360: direction of the bob around forward */
+    f32  rollGoal;          /* +0x9c */
+    f32  rollTimer;         /* +0xa0 */
+    f32  rollT;             /* +0xa4 */
+    f32  rollDelta;         /* +0xa8 signed, at most 180 */
+    f32  rollFrom;          /* +0xac */
+    HalVec3 prevVel;        /* +0xb0 velocity plus bob of the last frame */
+    HalQuat turn;           /* +0xbc last turn applied to the frame (identity at the start) */
+    f32  turnLimit;         /* +0xcc degrees, 0..360 (AiMove_SetVariance): slerp limit of `turn` */
+    HalVec3 splinePos;      /* +0xd0 position on the spline (before the offsets) */
+    f32  liftDist;          /* +0xdc x0.25: offset along up, rolled by -liftRoll (AiMove_StartPath arg 5) */
+    f32  liftRoll;          /* +0xe0 degrees (arg 6) */
     f32  offsetAngle;       /* +0xe4 AiMove_RandomOffset: degrees */
     f32  offsetLen;         /* +0xe8 0 = no offset */
-    f32  unk_ec;            /* +0xec */
-    f32  unk_f0;            /* +0xf0 0.5 */
-    f32  blend2;            /* +0xf4 AiMove_ResetBlend: 0 */
-    f32  blend2Scale;       /* +0xf8 AiMove_ResetBlend: 1.0 */
-    u8   unk_fc;            /* +0xfc AiMove_SetPathParams */
-    u8   unk_fd;
-    u8   unk_fe;
-    u8   unk_ff;
-    u32  unk_100;           /* +0x100 */
-    u32  unk_104;           /* +0x104 */
+    f32  offsetT;           /* +0xec 0..1, one full (1 - cos) swing */
+    f32  offsetRate;        /* +0xf0 0.5 per second */
+    f32  pitchRate;         /* +0xf4 path event 0x23: +-1 / time (AiMove_ResetBlend: 0) */
+    f32  pitch;             /* +0xf8 0..1: pitch up by pitch * 90 degrees (down on a reversed def) */
+    u8   waitFlag;          /* +0xfc AiMove_SetPathParams: hold while mission flag waitFlag != waitFlagValue */
+    u8   waitFlagValue;     /* +0xfd */
+    u8   waitCounter;       /* +0xfe hold while counter waitCounter < waitCount */
+    u8   pad_ff;
+    s32  waitCount;         /* +0x100 */
+    f32  waitTime;          /* +0x104 hold this long (AiMove_SetPathParams arg 2, choice type 7) */
 } AiPath;
 
 /* AI movement, modes 2 and 3: roam inside a sphere (2) or an axis-aligned box (3) around an
