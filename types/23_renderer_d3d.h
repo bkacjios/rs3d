@@ -86,7 +86,7 @@ typedef struct D3DState {
     D3DDEVICEDESC hel_caps;     /* +0x124 */
     IDirect3DViewport3 *viewport;/* +0x220 */
     u32 flags;                  /* +0x224 1 fixed depth, 2 vsync, 4 cull, 8 fog, 0x10 sort pass, 0x20 alpha blend on,
-                                   0x40 point sampling, 0x80 NVIDIA TNT z-format quirk */
+                                   0x40 linear filtering (selects uv set 1), 0x80 NVIDIA TNT z-format quirk */
     u8 *clipVerts;              /* +0x228 0x28-byte clip-space vertices (0x1000) */
     D3DTLVERTEX *tlVerts;       /* +0x22c screen vertices (0x1000) */
     f32 zFar;                   /* +0x230 */

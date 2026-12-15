@@ -288,17 +288,17 @@
 00578c50	d3d_Nop	void d3d_Nop(void)	
 00578c60	d3d_ExecuteDL	u32 d3d_ExecuteDL(u8 *dl)	[__fastcall] DL interpreter: BeginScene, opcode switch, EndScene
 005796b0	d3d_TransformVertices	void d3d_TransformVertices(void *verts, u32 count, u8 isFloat)	[__cdecl] model -> clip space into d3d.clipVerts with clip codes
-005798d0	d3d_ProjectVertex	void d3d_ProjectVertex(f32 *clip, D3DTLVERTEX *out)	[__cdecl] perspective divide, viewport map, fixed depth, fog in specular alpha
-00579a30	d3d_DrawRect2D	void d3d_DrawRect2D(u8 *rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1)	[__fastcall] DLOP_RECT2D: clipped to viewport, TRIANGLEFAN
+005798d0	d3d_ProjectVertex	void d3d_ProjectVertex(D3DTLVERTEX *out, f32 *clip)	[__cdecl] perspective divide, viewport map, fixed depth, fog in specular alpha; clip vertex +0x24 = outcode (bit patterns compared as ints)
+00579a30	d3d_DrawRect2D	void d3d_DrawRect2D(u8 *rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1)	[__fastcall] rgba bytes r,g,b,a; ret 0x20
 00579d10	d3d_OpTriG	void d3d_OpTriG(HalDLTri *cmd)	[__fastcall] DLOP_TRI_G
-00579d80	d3d_DrawTriangle	void d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 cull)	[__fastcall] trivial accept/reject by clip codes, else d3d_ClipTriangle
-00579f40	d3d_ClipTriangle	void d3d_ClipTriangle(u8 textured, u8 cull)	[__fastcall] homogeneous clip of the staged triangle, draws a fan
-0057a4a0	d3d_SetVertexColors	void d3d_SetVertexColors(u32 *idx, u8 *rgba, u32 count, u32 normals, u32 polyFlags)	[__fastcall] per-vertex colour (and software lighting when on)
+00579d80	d3d_DrawTriangle	void d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 gouraud)	[__fastcall] 5th arg is gouraud (1 = vertex colours), not cull; ret 0xc
+00579f40	d3d_ClipTriangle	void d3d_ClipTriangle(u8 textured, u8 gouraud)	[__fastcall] indices in g_clipTri[3] at 006d1978; 6-plane clipper, jump table 0057a45c, index table 0057a478
+0057a4a0	d3d_SetVertexColors	void d3d_SetVertexColors(D3DTLVERTEX **verts, u32 *rgba, u32 polyFlags, u16 *vtx, u16 *nrm)	[__fastcall] ECX = array of 3/4 TL vertex pointers, EDX = rgba; polyFlags 0x40 lit 0x8 quad 0x2 vertex alpha; ret 0xc
 0057a730	d3d_OpTriGT	void d3d_OpTriGT(HalDLTriTex *cmd)	[__fastcall] DLOP_TRI_GT
 0057a7e0	d3d_OpTriFT	void d3d_OpTriFT(HalDLTriFlatTex *cmd)	[__fastcall] DLOP_TRI_FT (also DLOP_TRI_F)
-0057a850	d3d_SetFlatColor	void d3d_SetFlatColor(u32 *rgba, u32 polyFlags, u16 *vtx, u16 *nrm)	[__fastcall]
+0057a850	d3d_SetFlatColor	void d3d_SetFlatColor(u32 *rgba, u32 polyFlags, u16 *vtx, u16 *nrm)	[__fastcall] ret 8; writes g_d3d.flatColor
 0057a920	d3d_OpQuadG	void d3d_OpQuadG(HalDLQuad *cmd)	[__fastcall] DLOP_QUAD_G
-0057a9b0	d3d_DrawQuad	void d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 cull)	[__fastcall] fan of two triangles or clipped
+0057a9b0	d3d_DrawQuad	void d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 gouraud)	[__fastcall] ret 0x10
 0057ac10	d3d_OpQuadF	void d3d_OpQuadF(HalDLQuadFlat *cmd)	[__fastcall] DLOP_QUAD_F
 0057ac50	d3d_OpQuadGT	void d3d_OpQuadGT(HalDLQuadTex *cmd)	[__fastcall] DLOP_QUAD_GT
 0057ad10	d3d_OpQuadFT	void d3d_OpQuadFT(HalDLQuadFlatTex *cmd)	[__fastcall] DLOP_QUAD_FT
@@ -377,7 +377,7 @@
 00581030	hal_BlitP8To32	void * hal_BlitP8To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *palette, u8 *keyRGB, u8 paletteHasAlpha)	[__fastcall] P8 via palette -> generic 32bpp; edge-pads
 005812c0	ddraw_Init	u32 ddraw_Init(u8 useGuid, u8 fullscreen)	[__fastcall] DirectDrawCreate, QI IDirectDraw4, identifier, caps, cooperative level
 005814e0	ddraw_Shutdown	void ddraw_Shutdown(void)	
-00581510	light_ShadeVertices	void light_ShadeVertices(f32 *outColor, u16 *normalIdx, u32 count, u32 rgba, u32 flags)	[__fastcall] software vertex lighting over view + object lights
+00581510	light_ShadeVertices	void light_ShadeVertices(f32 *out, u16 *vtx, u32 *rgba, u16 *nrm, u32 polyFlags)	[__fastcall] ECX out (4 floats r,g,b,a per vertex), EDX vtx idx, stack rgba, nrm, flags; ret 0xc
 00581e50	light_SetVertexArrays	void light_SetVertexArrays(void *verts, void *vertsExtra, u8 vertsFloat, void *normals, void *arg5, u8 normalsFloat)	[__fastcall] stack: vertsFloat, normals, arg5, normalsFloat. ret 0x10
 00581e90	light_SetMatrix	void light_SetMatrix(HalMatrix *m)	[__fastcall] DLOP_LIGHT_MATRIX
 00581ec0	light_SetAmbient	void light_SetAmbient(void *ctx)	[__fastcall] stores a record pointer read by light_ShadeVertices (+0xc/+0x10), not an RGB value
