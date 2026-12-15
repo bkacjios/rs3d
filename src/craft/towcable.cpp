@@ -1,5 +1,4 @@
-// Snowspeeder tow cable (src/craft/towcable.c). Decompiled from ROGUE SQUADRON.EXE v1.0: the
-// small state functions. TowCable_Update (rope simulation), TowCable_SegmentMatrix,
+// Snowspeeder tow cable (src/craft/towcable.c). Decompiled from ROGUE SQUADRON.EXE v1.0. TowCable_Update (rope simulation), TowCable_SegmentMatrix,
 // TowCable_Draw and TowCable_CheckWrap are still original.
 #include "simulation/towcable.h"
 #include "simulation/craft_obj.h"
@@ -253,3 +252,158 @@ u8 __cdecl TowCable_CheckWrap(ObjBody* body, u8* flags, HalVec3* legs, f32 radiu
     return 0;
 }
 RE_HOOK(0x0041E377, TowCable_CheckWrap);
+
+static inline s32 Tow_Index(s32 head, s32 back)
+{
+    s32 idx = head - back;
+    if (idx < 0)
+        idx += TOW_SEGMENTS;
+    return idx;
+}
+
+// 0x0041d6c0: rope simulation, once per frame from the speeder. hook = the speeder's hook frame;
+// legs = the walker's four leg frames (stride 0x30), or NULL.
+//   attach (1):  first segment from the hook to the attach point.
+//   payout (2):  the head segment stretches from its start to the hook; at 0.33 a new one starts.
+//   payout and wrapped (3): segments 2.. are pulled towards the nearest leg at 0.42 units/s
+//                (not closer than 0.17), then every segment is re-aimed at the next newer one.
+//   released (4): segments and the cable end fall (gravity 0.22 units/s^2, y down) onto the
+//                ground; once all have landed the cable goes idle.
+void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
+{
+    TowCable* tc = &g_TowCable;
+    TowSegment* segs = g_TowSegs;
+    HalVec3 d;
+    f32 len;
+    s32 i;
+    bool released;
+
+    switch (tc->state) {
+    case TOWST_ATTACH:
+        if (tc->hasAnchor)
+            tc->hasAnchor = TowCable_Nop();
+        d = { tc->hook[0] - hook->pos.x, tc->hook[1] - hook->pos.y, tc->hook[2] - hook->pos.z };
+        len = hal_VecLength(&d);
+        if (!X87IsZeroF(len)) {
+            d.x = d.x / len;
+            d.y = d.y / len;
+            d.z = d.z / len;
+            TowCable_SegmentMatrix(tc, &segs[0], &d, len, &hook->pos);
+            segs[0].pos = hook->pos;
+            segs[0].unk_0c = 0.0f;
+            segs[0].settled = 0;
+            segs[0].active = 1;
+            tc->count = 1;
+            tc->state = TOWST_PAYOUT;
+        }
+        return;
+
+    case TOWST_PAYOUT: {
+        if (tc->hasAnchor)
+            tc->hasAnchor = TowCable_Nop();
+        TowSegment* h = &segs[tc->head];
+        d = { h->pos.x - hook->pos.x, h->pos.y - hook->pos.y, h->pos.z - hook->pos.z };
+        len = hal_VecLength(&d);
+        if (!X87IsZeroF(len)) {
+            h->active = 1;
+            d.x = d.x / len;
+            d.y = d.y / len;
+            d.z = d.z / len;
+        }
+        if (h->active) {
+            TowCable_SegmentMatrix(tc, h, &d, len, &hook->pos);
+            if (!(len < 0.33f)) {   // x87: not for NaN
+                tc->head = (u8)((tc->head + 1) % TOW_SEGMENTS);
+                if (tc->count < TOW_SEGMENTS)
+                    tc->count++;
+                TowSegment* n = &segs[tc->head];
+                n->pos = hook->pos;
+                n->unk_0c = 0.0f;
+                n->settled = 0;
+                n->active = 0;
+            }
+        }
+    }
+        // fall through
+    case TOWST_WRAPPED: {
+        if (legs == nullptr)
+            return;
+        const f32 step = dt * 0.42f;
+        for (i = 2; i < tc->count; i++) {
+            TowSegment* seg = &segs[Tow_Index(tc->head, i)];
+            if (!seg->active)
+                continue;
+            f32 best = 1000.0f;
+            HalVec3 bd = { 0.0f, 0.0f, 0.0f };   // (uninitialised in the original; only read
+                                                 //  when no leg is within 1000)
+            for (s32 j = 0; j < 4; j++) {
+                const HalVec3* leg = (const HalVec3*)((const u8*)legs + j * 0x30);
+                d = { leg->x - seg->pos.x, leg->y - seg->pos.y, leg->z - seg->pos.z };
+                f32 l = hal_VecLength(&d);
+                if (best > l) {
+                    best = l;
+                    bd = d;
+                }
+            }
+            if (best > 0.17f) {
+                f32 f = step / best;
+                seg->pos.x = bd.x * f + seg->pos.x;
+                seg->pos.y = bd.y * f + seg->pos.y;
+                seg->pos.z = bd.z * f + seg->pos.z;
+            }
+        }
+        i = 1;
+        TowCable_UpdateEnd(tc);
+        released = false;
+        break;
+    }
+
+    case TOWST_RELEASED:
+        for (i = 0; i < tc->count; i++) {
+            TowSegment* seg = &segs[Tow_Index(tc->head, i)];
+            if (!seg->active)
+                continue;
+            seg->pos.y = seg->unk_0c * dt + seg->pos.y;
+            seg->unk_0c = 0.22f * dt + seg->unk_0c;
+            f32 h = World_GetHeight(seg->pos.x, seg->pos.z, g_HeightCache, nullptr);
+            if (!(h >= seg->pos.y)) {   // x87: NaN lands too
+                seg->pos.y = h;
+                seg->settled = 1;
+            }
+        }
+        tc->end.y = tc->unk_4c * dt + tc->end.y;
+        tc->unk_4c = 0.22f * dt + tc->unk_4c;
+        {
+            f32 h = World_GetHeight(tc->end.x, tc->end.z, g_HeightCache, nullptr);
+            if (!(h >= tc->end.y))
+                tc->end.y = h;
+        }
+        i = 0;
+        released = true;
+        break;
+
+    default:
+        return;
+    }
+
+    // Re-aim each segment (from i on) at the next newer one; the newest at the cable end.
+    bool unsettled = false;
+    for (; i < tc->count; i++) {
+        s32 idx = Tow_Index(tc->head, i);
+        TowSegment* seg = &segs[idx];
+        if (!seg->active)
+            continue;
+        if (i != 0) {
+            TowSegment* next = &segs[Tow_Index(tc->head, i - 1)];
+            d = { next->pos.x - seg->pos.x, next->pos.y - seg->pos.y, next->pos.z - seg->pos.z };
+        } else {
+            d = { tc->end.x - seg->pos.x, tc->end.y - seg->pos.y, tc->end.z - seg->pos.z };
+        }
+        unsettled |= seg->settled == 0;
+        len = hal_VecNormalize(&d);
+        TowCable_SegmentMatrix(tc, seg, &d, len, &seg->pos);
+    }
+    if (!unsettled && released)
+        tc->state = TOWST_IDLE;
+}
+RE_HOOK(0x0041D6C0, TowCable_Update);

@@ -234,3 +234,48 @@ void __cdecl Shuttle_UpdateDying(void* vars, f32 dt)
     VarAt<f32>(vars, 0x20) = out.z;
 }
 RE_HOOK(0x004AA13E, Shuttle_UpdateDying);
+
+// 0x004A9D3F: effects when the shuttle is hit (arg4 == 0xc: only the tumble): the kill (state 0) starts the tumble state
+// +0x5e = 4, with an explosion, a ring shockwave (smaller when +0xc5 is set), smoke and 5..9 debris pieces; mode 1 (damaged)
+// sets +0x5e = 2 and starts a smoke / fire trail. Both then pick a random tumble axis (+0x70) and rate (+0x7c).
+void __cdecl Shuttle_SpawnEffects(void* vars, s32 arg2, s32 arg3, s32 arg4)
+{
+    (void)arg2;
+    (void)arg3;
+    s32 mode = 0;
+    if (arg4 == 0xc)
+        mode = 2;
+    if (mode == 0) {
+        f32 size = VarAt<f32>(vars, 0x4c);
+        Explosion_Spawn(static_cast<HalVec3*>(vars), size * 4.0f);
+        VarAt<u16>(vars, 0x5e) = 4;
+        u8 frame[0x30];
+        hal_MemCopy(frame, vars, 0x30);
+        f32 velScale = VarAt<u8>(vars, 0xc5) == 0 ? 1.0f : 0.6f;
+        *(f32*)(frame + 0x24) = size * velScale;
+        *(f32*)(frame + 0x28) = size * velScale;
+        *(f32*)(frame + 0x2c) = size * velScale;
+        Sfx_SpawnShockwave(2, frame, nullptr, size * 0.8f, size * 1.2f, 0.5f);
+        Sfx_SpawnSmokeEmitter(static_cast<HalVec3*>(vars), 0xffff, 1.0f, 0.7f, 1.2f, 0.5f);
+        s32 count = crt_rand() % 5 + 5;
+        for (s32 i = 0; i < count; i++) {
+            HalVec3 p, v;
+            Sfx_RandomConeDir(&p, &v, VarAt<f32>(vars, 0x4c) / 2.0f, 0x87, 0, 0);
+            p.x = p.x + VarAt<f32>(vars, 0);
+            p.y = p.y + VarAt<f32>(vars, 4);
+            p.z = p.z + VarAt<f32>(vars, 8);
+            Sfx_RandomRange(&v.x, 3.0f, 4.0f);
+            f32 scale = static_cast<f32>(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.30000001192092896);
+            f32 life = static_cast<f32>(crt_fabs(Obj_RandSigned(128.0f)) + 1.0);
+            f32 spin = static_cast<f32>(crt_fabs(Obj_RandSigned(32.0f) * 5.0f) + 40.0);
+            Sfx_SpawnDebris(&p, &v, spin, life, scale);
+        }
+    } else if (mode == 1) {
+        VarAt<u16>(vars, 0x5e) = 2;
+        Obj_SpawnCrippleTrail(vars);
+    } else {
+        VarAt<u16>(vars, 0x5e) = 2;
+    }
+    Obj_RandomTumble(vars, 0x70, 0x7c, 16.0f, 4.0);
+}
+RE_HOOK(0x004A9D3F, Shuttle_SpawnEffects);

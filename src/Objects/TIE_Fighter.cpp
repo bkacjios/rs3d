@@ -268,3 +268,59 @@ void __cdecl Tie_UpdateGuns(void* vars, f32 dt)
         VarAt<u8>(vars, 0xba) = 0;
 }
 RE_HOOK(0x004B0520, Tie_UpdateGuns);
+
+RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, Player_GetFrame, (s32 player));
+void __cdecl Train_PlaySfx_0(void* vars);   // 0x004B0BB9 (lives in Train.cpp, called from Tie code)
+
+// 0x004B0747: effects when a Tie is hit. Mode 0 (killed at close range by the player: arg4 == 0, shooter id3 is the player,
+// closer than 3 and nearly head-on to shooter id2's forward vector): explosion, flash, state 5 (vanish), 3..4 debris
+// pieces half the time. Mode 1 (damaged): falling state 2 (+0xbc = 1) with a smoke / fire trail; arg4 == 0xc: falling only.
+// Then random tumble axis (+0x98) / rate (+0xa4), and a sound unless the variant (+0x8a) is 4.
+void __cdecl Tie_SpawnEffects(void* vars, u16 id2, u16 id3, s32 arg4)
+{
+    s32 mode = 1;
+    if (arg4 == 0 && id3 == Player_GetObjId(0)) {
+        ObjFrame* pf = Player_GetFrame(0);
+        HalVec3 d = {pf->pos.x - VarAt<f32>(vars, 0), pf->pos.y - VarAt<f32>(vars, 4), pf->pos.z - VarAt<f32>(vars, 8)};
+        if (hal_VecLength(&d) < 3.0f) {
+            ObjFrame* shooter = Obj_GetFrame(id2);
+            if (hal_VecDot(&shooter->fwd, reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0xc)) < -0.9396926f)
+                mode = 0;
+        }
+    }
+    if (arg4 == 0xc)
+        mode = 2;
+    if (mode == 0) {
+        Explosion_Spawn(static_cast<HalVec3*>(vars), VarAt<f32>(vars, 0x8c) * 4.0f);
+        HalVec3 dir;
+        Sfx_RandomDirFromCamera(nullptr, &dir, 0.0f, 0, 5, 1);
+        Sfx_SpawnExplosionFlash(1, static_cast<HalVec3*>(vars), &dir, nullptr, 0.1f, 0.7f, 0.15f, 1.0f);
+        VarAt<u8>(vars, 0x87) = 5;
+        if ((crt_rand() & 1) != 0) {
+            s32 count = (crt_rand() & 1) + 3;
+            for (s32 i = 0; i < count; i++) {
+                HalVec3 p, v;
+                Sfx_RandomConeDir(&p, &v, VarAt<f32>(vars, 0x8c) / 2.0f, 0x87, 0, 0);
+                p.x = p.x + VarAt<f32>(vars, 0);
+                p.y = p.y + VarAt<f32>(vars, 4);
+                p.z = p.z + VarAt<f32>(vars, 8);
+                Sfx_RandomRange(&v.x, 3.0f, 4.0f);
+                f32 scale = static_cast<f32>(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.30000001192092896);
+                f32 life = static_cast<f32>(crt_fabs(Obj_RandSigned(106.66666412353516f)) + 0.8999999761581421);
+                f32 spin = static_cast<f32>(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 16.0);
+                Sfx_SpawnDebris(&p, &v, spin, life, scale);
+            }
+        }
+    } else if (mode == 1) {
+        VarAt<u8>(vars, 0x87) = 2;
+        VarAt<u8>(vars, 0xbc) = 1;
+        Obj_SpawnCrippleTrail(vars);
+    } else {
+        VarAt<u8>(vars, 0x87) = 2;
+        VarAt<u8>(vars, 0xbc) = 1;
+    }
+    Obj_RandomTumble(vars, 0x98, 0xa4, 6.400000095367432f, 8.0);
+    if (VarAt<s16>(vars, 0x8a) != 4)
+        Train_PlaySfx_0(vars);
+}
+RE_HOOK(0x004B0747, Tie_SpawnEffects);

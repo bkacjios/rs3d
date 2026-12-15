@@ -61,6 +61,5 @@ void __cdecl TowCable_Draw(void* drawArgs);
 u8 __cdecl TowCable_CheckWrap(ObjBody* body, u8* flags, HalVec3* legs, f32 radius, u8* laps);
 void __cdecl TowCable_SegmentMatrix(TowCable* tc, TowSegment* seg, HalVec3* dir, f32 length, HalVec3* pos);
 
-// ---- still original --------------------------------------------------------------------------
-// Rope simulation; state = the walker's four leg frames (stride 0x30), or NULL.
-RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, void* state, f32 dt));
+// Rope simulation; legs = the walker's four leg frames (stride 0x30), or NULL.
+void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt);

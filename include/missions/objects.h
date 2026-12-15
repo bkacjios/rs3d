@@ -329,6 +329,40 @@ RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 
 
 RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));   // same caveat
 
+// More audio effect spawners used by the crippled / dying object effects (0x47F9B6: ring shockwave of `frame`, 0x48351C: fire
+// emitter attached to object `parentObj`, 0x484BE7: random direction relative to the camera, 0x47EFC0: smoke trail).
+RE_FUNC(0x0047F9B6, void, __cdecl, Sfx_SpawnShockwave, (s32 type, void* frame, void* dir, f32 a, f32 b, f32 c));
+RE_FUNC(0x0048351C, u16, __cdecl, Sfx_SpawnFireEmitter, (HalVec3* pos, s32 parentObj, f32 a, f32 b, f32 c, f32 d));
+RE_FUNC(0x00484BE7, void, __cdecl, Sfx_RandomDirFromCamera, (void* a, HalVec3* out, f32 b, s32 c, s32 d, s32 e));
+RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
+
+// A random value in [-1, 1) as (rand & 0x7f) - 64 over `div`.
+static inline f32 Obj_RandSigned(f32 div) { return static_cast<f32>((crt_rand() & 0x7f) - 64) / div; }
+
+// Random 1-in-3 smoke / smoke trail / fire emitter that follows a crippled object (the AI's object id sits at ai+0x198).
+static inline void Obj_SpawnCrippleTrail(void* vars)
+{
+    u16 id = VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198);
+    switch (crt_rand() % 3) {
+    case 0: Sfx_SpawnSmokeEmitter(static_cast<HalVec3*>(vars), id, 2.0f, 0.7f, 1.2f, 1.5f); break;
+    case 1: Craft_SpawnSmoke(id, static_cast<ObjBody*>(vars), 0.6f, 20.0f, 3.0f); break;
+    case 2: Sfx_SpawnFireEmitter(static_cast<HalVec3*>(vars), id, 1.0f, 0.5f, 0.0f, 5.0f); break;
+    }
+}
+
+// Random unit tumble axis at vars+axisOfs (retried until non-zero) and a spin rate |rand/div| + base at vars+rateOfs.
+static inline void Obj_RandomTumble(void* vars, s32 axisOfs, s32 rateOfs, f32 div, double base)
+{
+    HalVec3* axis = reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + axisOfs);
+    do {
+        axis->x = Obj_RandSigned(64.0f);
+        axis->y = Obj_RandSigned(64.0f);
+        axis->z = Obj_RandSigned(64.0f);
+    } while (hal_VecLength(axis) == 0.0f);
+    hal_VecNormalize(axis);
+    VarAt<f32>(vars, rateOfs) = static_cast<f32>(crt_fabs(Obj_RandSigned(div)) + base);
+}
+
 // Draw-frame helpers shared by the Convoy / AttackCraft / Train / Devastator UpdateDrawFrames: the node matrix at
 // node+0x1c is rebuilt from the node's info record `info` (flags +0x4c: 1 pivot at +0x50, 2 scale at +0x5c,
 // 4 quaternion at +0x68, 8 offset at +0x78). Begin = identity, -pivot, scale, quaternion; the caller adds its rotations;
