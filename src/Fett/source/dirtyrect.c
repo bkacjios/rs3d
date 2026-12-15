@@ -1,0 +1,162 @@
+// Fett/source/Dirty.c (file name guessed): the SWEET dirty rectangle list. Screen objects add the
+// rectangles they redraw; the frame loop reads them back and FettDirty_Flush empties the list.
+// Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
+//
+// The original code still reads this state, so everything is bound by address. String literals
+// and the module tables the original publishes live in the EXE's .rdata and are referenced there.
+#include <string.h>
+
+#include "re/hook.h"
+#include "fett/fett.h"
+#include "insane/insane.h"
+
+RE_FUNC(0x005506F0, void, __cdecl, Rect_Union, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
+RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
+RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
+
+#define DIRTY_MAX 50
+
+#define g_dirtyHost     RE_GLOBAL(0x006A5F78, LecShareHost *)
+#define g_dirtyVirtherc RE_GLOBAL(0x006A5F7C, void **)       // VIRTHERC "dump_rects" window service
+#define g_dirtyRects    RE_ARRAY(0x006A5F80, InsaneRect)     // DIRTY_MAX entries
+#define g_dirtyParam    RE_GLOBAL(0x006A62B0, void *)
+#define g_dirtyCount    RE_GLOBAL(0x006A62B4, s32)
+#define g_fettDirtyFlags RE_GLOBAL(0x006A62B8, u32)          // bits 30/31: dump the rects to a window
+#define g_virtherc      RE_GLOBAL(0x00708618, void **)       // VIRTHERC service of the shell
+
+typedef void *(__cdecl * Fn0)(void);
+typedef void *(__cdecl * Fn1)(void *);
+typedef void (__cdecl * Fn3)(s32, s32, void *);
+typedef void (__cdecl * FnPrintf)(const char *, ...);
+
+// 00502ee0: LECMODULE "swe_dirtyrect" and its debug interface (tables at 0x6196d8 / 0x6196e8).
+s32 __cdecl FettDirty_Register(LecShareHost *host, void *param)
+{
+    g_dirtyHost = host;
+    g_dirtyParam = param;
+    host->Publish(RE_ARRAY(0x006196F4, char), RE_ARRAY(0x006196D8, void));
+    g_dirtyHost->Publish(RE_ARRAY(0x0061970C, char), RE_ARRAY(0x006196E8, void));
+    return 0;
+}
+RE_HOOK(0x00502EE0, FettDirty_Register);
+
+void __cdecl FettDirty_Unregister(void)   // 00502f21
+{
+    g_dirtyHost->Unpublish(RE_ARRAY(0x00619728, char));
+    g_dirtyHost->Unpublish(RE_ARRAY(0x00619744, char));
+}
+RE_HOOK(0x00502F21, FettDirty_Unregister);
+
+// 00502f47: acquires the "VIRTHERC=dump_rects" window service used by the debug dump.
+s32 __cdecl FettDirty_Startup(void)
+{
+    g_dirtyCount = 0;
+    g_dirtyVirtherc = (void **)g_dirtyHost->Acquire(RE_ARRAY(0x0061975C, char), g_dirtyParam);
+    return 0;
+}
+RE_HOOK(0x00502F47, FettDirty_Startup);
+
+void __cdecl FettDirty_Shutdown(void)   // 00502f74
+{
+    if (g_dirtyVirtherc)
+        g_dirtyHost->Release(g_dirtyVirtherc);
+}
+RE_HOOK(0x00502F74, FettDirty_Shutdown);
+
+// 00502f94: called once per frame after drawing. With the debug flags set the rectangles are
+// printed to the "Dirty Rectangles" window; the list is always cleared.
+void __cdecl FettDirty_Flush(void *debugBitmap)
+{
+    (void)debugBitmap;
+    if (g_dirtyVirtherc && (g_fettDirtyFlags & 0xc0000000u) != 0) {
+        void **w = g_dirtyVirtherc;
+        void *a = ((Fn1)w[6])((void *)0x20);
+        a = ((Fn1)w[7])(a);
+        ((Fn3)w[5])(0, 0, a);
+        ((void (__cdecl *)(s32, s32))w[0])(0, 0);
+        ((Fn1)w[3])(RE_ARRAY(0x00619770, char));
+        for (s32 i = 0; i < g_dirtyCount; i++) {
+            ((FnPrintf)g_virtherc[3])(RE_ARRAY(0x00619784, char), g_dirtyRects[i].x, g_dirtyRects[i].y,
+                                       g_dirtyRects[i].w, g_dirtyRects[i].h);
+        }
+    }
+    g_dirtyCount = 0;
+}
+RE_HOOK(0x00502F94, FettDirty_Flush);
+
+// 0050309c: adds r to the list. Empty rects are ignored. If r overlaps (or touches, Rect_Intersect
+// returns 0 for "non-empty") an entry, that entry grows to the union and is then merged with every
+// other entry it now overlaps. With a full list (50) everything folds into entry 0.
+void __cdecl FettDirty_Add(InsaneRect *r)
+{
+    InsaneRect tmp;
+    if (r->w <= 0 || r->h <= 0)
+        return;
+    s32 i = g_dirtyCount;
+    for (;;) {
+        i--;
+        if (i < 0) {
+            if (g_dirtyCount < DIRTY_MAX) {
+                g_dirtyRects[g_dirtyCount] = *r;
+                g_dirtyCount++;
+                return;
+            }
+            Rect_Union(&g_dirtyRects[0], &g_dirtyRects[0], r);
+            return;
+        }
+        if (Rect_Intersect(&tmp, r, &g_dirtyRects[i]) == 0)
+            break;
+    }
+    s32 m = i;
+    Rect_Union(&g_dirtyRects[m], &g_dirtyRects[m], r);
+    s32 n = g_dirtyCount;
+    for (;;) {
+        s32 j = n - 1;
+        if (j < 0)
+            break;
+        n = j;
+        if (j != m && Rect_Intersect(&tmp, &g_dirtyRects[m], &g_dirtyRects[j]) == 0) {
+            Rect_Union(&g_dirtyRects[j], &g_dirtyRects[j], &g_dirtyRects[m]);
+            memmove(&g_dirtyRects[m], &g_dirtyRects[m + 1], (size_t)(g_dirtyCount - m - 1) * sizeof(InsaneRect));
+            m = (m < j) ? n - 1 : j;
+            g_dirtyCount--;
+            n = g_dirtyCount;
+        }
+    }
+}
+RE_HOOK(0x0050309C, FettDirty_Add);
+
+void __cdecl FettDirty_AddXYWH(s32 x, s32 y, s32 w, s32 h)   // 0050306e
+{
+    InsaneRect r = {x, y, w, h};
+    FettDirty_Add(&r);
+}
+RE_HOOK(0x0050306E, FettDirty_AddXYWH);
+
+s32 __cdecl FettDirty_GetCount(void) { return g_dirtyCount; }   // 0050327e
+RE_HOOK(0x0050327E, FettDirty_GetCount);
+
+InsaneRect *__cdecl FettDirty_Get(s32 index)   // 00503288
+{
+    if (index < 0 || g_dirtyCount <= index)
+        Insane_ErrorPrintf(RE_ARRAY(0x006197C0, char), RE_ARRAY(0x00619798, char), 0xf3);
+    return &g_dirtyRects[index];
+}
+RE_HOOK(0x00503288, FettDirty_Get);
+
+// 005032c0: DEBUG=swe_dirtyrect_debug slot 0.
+char *__cdecl FettDirty_DebugDescribe(s32 what)
+{
+    switch (what) {
+    case 0: return RE_ARRAY(0x006197E4, char);   // "Dirty Rectangles"
+    case 1: return RE_ARRAY(0x006197F8, char);
+    case 2: return RE_ARRAY(0x00619818, char);
+    default: return RE_ARRAY(0x006A62BC, char);  // ""
+    }
+}
+RE_HOOK(0x005032C0, FettDirty_DebugDescribe);
+
+void __cdecl FettDirty_DebugSetFlags(u32 flags) { g_fettDirtyFlags = flags; }   // 005032fc
+RE_HOOK(0x005032FC, FettDirty_DebugSetFlags);
+u32 __cdecl FettDirty_DebugGetFlags(void) { return g_fettDirtyFlags; }          // 00503309
+RE_HOOK(0x00503309, FettDirty_DebugGetFlags);

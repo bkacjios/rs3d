@@ -399,7 +399,7 @@
 00503493	sou_SoundStart	s32 __cdecl sou_SoundStart(s32 slot, s32 vol, s32 pan)	script native "sou_SoundStart" (argc 4); sndFXStart of the bound sample
 005034e9	sou_SoundSetVol	s32 __cdecl sou_SoundSetVol(s32 a0, s32 a1)	script native "sou_SoundSetVol" (argc 2)
 00503518	sou_SoundGetVol	s32 __cdecl sou_SoundGetVol(s32 a0)	script native "sou_SoundGetVol" (argc 1)
-00503547	FettDirty_Fn503547		role not identified yet; size 139
+00503547	FettSound_Play	s32 __cdecl FettSound_Play(s32 slot, s32 vol, s32 pan)	clamps vol/pan (outside 0..0x7f: 0xff), plays bound sample, drops voice id; used by FettObject_HandleInput
 005035d2	sou_SoundLoadAllSounds	void __cdecl sou_SoundLoadAllSounds(void)	script native "sou_SoundLoadAllSounds" (argc 0); binds sample ids 1..0x93 to slots 1..0x93
 00503610	FettApi_GetSavedGames	void __cdecl FettApi_GetSavedGames(s32 a)	script native "GetSavedGames" (argc 1); GAME[2]
 00503625	FettApi_SetSavedGame	void __cdecl FettApi_SetSavedGame(s32 a, s32 b, s32 c)	script native "SetSavedGame" (argc 3); GAME[3]
