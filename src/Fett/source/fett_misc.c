@@ -14,6 +14,8 @@ RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH, (s32 x, s32 y, s32 w, s32 
 RE_FUNC(0x00504700, s32, __cdecl, dbs_RecordSeek, (void *rec, s32 index, s32 mode));
 RE_FUNC(0x00531F90, void, __cdecl, Bitmap_FrameRect,
         (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
+RE_FUNC(0x005309E0, void, __cdecl, Bitmap_DrawLine,
+        (InsaneBitmap * bm, InsaneRect *clip, s32 x1, s32 y1, s32 x2, s32 y2, u32 color));
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect,
         (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 RE_FUNC(0x00532030, void, __cdecl, Bitmap_FillRectBlend,
@@ -172,6 +174,34 @@ s32 __cdecl gra_DrawBoxAlpha(ClamiNativeCtx *ctx, s32 x, s32 y, s32 w, s32 h, s3
     return 0;
 }
 RE_HOOK(0x00503CD2, gra_DrawBoxAlpha);
+
+// 00503b64: script native gra_DrawRectAlpha: a one pixel blended frame (four edges), then a plain frame.
+s32 __cdecl gra_DrawRectAlpha(ClamiNativeCtx *ctx, s32 x, s32 y, s32 w, s32 h, s32 color, s32 alpha)
+{
+    FettDrawTarget *t = (FettDrawTarget *)ctx->user;
+    FettDirty_AddXYWH(x, y, w, h);
+    Bitmap_FillRectBlend(t->bitmap, t->clip, x, y, w, 1, (u32)color, (u32)alpha);
+    Bitmap_FillRectBlend(t->bitmap, t->clip, x, y + h - 1, w, 1, (u32)color, (u32)alpha);
+    Bitmap_FillRectBlend(t->bitmap, t->clip, x, y + 1, 1, h - 2, (u32)color, (u32)alpha);
+    Bitmap_FillRectBlend(t->bitmap, t->clip, x + w - 1, y + 1, 1, h - 2, (u32)color, (u32)alpha);
+    Bitmap_FrameRect(t->bitmap, t->clip, x, y, w, h, (u32)color);
+    return 0;
+}
+RE_HOOK(0x00503B64, gra_DrawRectAlpha);
+
+// 00503d22: script native gra_DrawLine: the bounding box becomes dirty.
+s32 __cdecl gra_DrawLine(ClamiNativeCtx *ctx, s32 x1, s32 y1, s32 x2, s32 y2, s32 color)
+{
+    FettDrawTarget *t = (FettDrawTarget *)ctx->user;
+    s32 dy = y1 - y2 < 0 ? -(y1 - y2) : y1 - y2;
+    s32 dx = x1 - x2 < 0 ? -(x1 - x2) : x1 - x2;
+    s32 top = y1 < y2 ? y1 : y2;
+    s32 left = x1 < x2 ? x1 : x2;
+    FettDirty_AddXYWH(left, top, dx + 1, dy + 1);
+    Bitmap_DrawLine(t->bitmap, t->clip, x1, y1, x2, y2, (u32)color);
+    return 0;
+}
+RE_HOOK(0x00503D22, gra_DrawLine);
 
 // 00503ded: formatted text through the text service (0x70862c slot 7). The original forwards 12 stack
 // words after ctx unchanged (a1 is the y position; the rest are the format string and its arguments),

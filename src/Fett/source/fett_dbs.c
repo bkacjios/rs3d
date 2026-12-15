@@ -129,3 +129,58 @@ s32 __cdecl dbs_FieldSize(s32 rec, s32 field)
     return len + 1;
 }
 RE_HOOK(0x00504EAF, dbs_FieldSize);
+
+// ---- the three open database slots (0x6a6ac8) -------------------------------------------------------
+#define g_dbSlots  RE_ARRAY(0x006A6AC8, u8 *)
+#define g_dbState  RE_GLOBAL(0x006A6AD4, s32)
+#define g_dbState2 RE_GLOBAL(0x006A6AD8, s32)
+#define MEM_SVC    RE_GLOBAL(0x00708658, void **)
+
+typedef void(__cdecl * MemFreeFn)(void *p, const char *file, s32 line);
+
+// 00503f00
+void __cdecl FettDb_Startup(void)
+{
+    for (s32 i = 0; i < 3; i++)
+        g_dbSlots[i] = 0;
+    g_dbState = 1;
+    g_dbState2 = 0;
+}
+RE_HOOK(0x00503F00, FettDb_Startup);
+
+// Closes the file, frees the line buffer (+0x120) and the record of every open slot. The two callers
+// differ only in the source lines passed to Free and in the state word they set afterwards.
+static void FreeDbSlots(const char *bufFile, s32 bufLine, const char *recFile, s32 recLine)
+{
+    for (s32 i = 0; i < 3; i++) {
+        if (g_dbSlots[i] != 0) {
+            u8 *r = g_dbSlots[i];
+            if (*(s32 *)(r + 0x10c) != 0)
+                ((SvcFn)FILE_SVC[1])(*(s32 *)(r + 0x10c));
+            if (*(s32 *)(g_dbSlots[i] + 0x120) != 0) {
+                if (*(s32 *)(g_dbSlots[i] + 0x120) != 0)
+                    ((MemFreeFn)MEM_SVC[1])(*(void **)(g_dbSlots[i] + 0x120), bufFile, bufLine);
+                *(s32 *)(g_dbSlots[i] + 0x120) = 0;
+            }
+            if (g_dbSlots[i] != 0)
+                ((MemFreeFn)MEM_SVC[1])(g_dbSlots[i], recFile, recLine);
+            g_dbSlots[i] = 0;
+        }
+    }
+}
+
+// 00503f46: Fett_Shutdown path.
+void __cdecl FettDb_Shutdown(void)
+{
+    FreeDbSlots(RE_ARRAY(0x00619930, char), 0x3a, RE_ARRAY(0x0061995C, char), 0x3b);
+    g_dbState = 0;
+}
+RE_HOOK(0x00503F46, FettDb_Shutdown);
+
+// 0050404f: same, used when the databases are reset (state word 5).
+void __cdecl FettDb_Reset(void)
+{
+    FreeDbSlots(RE_ARRAY(0x00619988, char), 0x4d, RE_ARRAY(0x006199B4, char), 0x4e);
+    g_dbState2 = 5;
+}
+RE_HOOK(0x0050404F, FettDb_Reset);

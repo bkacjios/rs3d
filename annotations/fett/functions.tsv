@@ -427,7 +427,7 @@
 00503ae3	reg_RegistryReadData	s32 __cdecl reg_RegistryReadData(s32 a0, s32 a1, s32 a2)	script native "reg_RegistryReadData" (argc 3)
 00503aff	reg_RegistryWriteString	s32 __cdecl reg_RegistryWriteString(s32 a0, s32 a1)	script native "reg_RegistryWriteString" (argc 2)
 00503b18	gra_DrawRect	s32 __cdecl gra_DrawRect(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4)	script native "gra_DrawRect" (argc 5, ctx first)
-00503b64	FettDb_Fn503b64		role not identified yet; size 290
+00503b64	gra_DrawRectAlpha		role not identified yet; size 290
 00503c86	gra_DrawBox	s32 __cdecl gra_DrawBox(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4)	script native "gra_DrawBox" (argc 5, ctx first)
 00503cd2	gra_DrawBoxAlpha	s32 __cdecl gra_DrawBoxAlpha(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5)	script native "gra_DrawBoxAlpha" (argc 6, ctx first)
 00503d22	gra_DrawLine	s32 __cdecl gra_DrawLine(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4)	script native "gra_DrawLine" (argc 5, ctx first)
@@ -436,7 +436,7 @@
 00503e74	FettApi_strstri	s32 __cdecl FettApi_strstri(s32 a0, s32 a1)	script native "strstri" (argc 2)
 00503f00	FettDb_Startup	void __cdecl FettDb_Startup(void)	Sets up the databases (called from Fett_Initialize)
 00503f46	FettDb_Shutdown	void __cdecl FettDb_Shutdown(void)	Called from Fett_Shutdown
-0050404f	FettDb_Fn50404f		role not identified yet; size 265
+0050404f	FettDb_Reset		role not identified yet; size 265
 00504158	dbs_DatabaseOpen	s32 __cdecl dbs_DatabaseOpen(void *rec, const char *line)	script native "dbs_DatabaseOpen" (argc 2); Parses a database index line '%ld %ld %ld %ld'
 00504529	dbs_DatabaseClose	void __cdecl dbs_DatabaseClose(void *db)	script native "dbs_DatabaseClose" (argc 1); Releases a record (text/scroll objects call it from Destroy/SetValue)
 005046e9	dbs_RecordTell	s32 __cdecl dbs_RecordTell(s32 a0)	script native "dbs_RecordTell" (argc 1)
