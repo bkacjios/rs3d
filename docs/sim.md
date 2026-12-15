@@ -297,6 +297,14 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
   vertex normals of the triangle, each from the samples on both sides of the vertex (from the
   neighbour tiles at tile edges; quirk: on the low x / z side column / row 2 of the neighbour is
   read instead of 3), interpolated and normalised.
+- `World_LineOfSight(from, delta, cache, out)` (0x4c9973, decompiled) walks the map cells along
+  the segment in cell units (x, z / 2) and sample units (y). A cell whose maximum height (tile
+  record +3) is above the segment's lower end gets the exact test `World_LosStep` (7 args: start
+  in quad units, heights, step, tile record), which intersects the ray with the 32 triangles of
+  the tile. Returns 1 on a hit; `out` then gets World_GetHeight at the hit point,
+  `dist = |delta| * t` and `unk_18 = t`.
+- `World_GetSurfaceType(x, z, cache)` (0x4ca7e6, decompiled): 1 (water) when the tile has flag 8,
+  or flag 0x10 and the quad's corner sample >= `g_WaterSampleLevel` (0x703dc0). No bounds check.
 - `Actor_Find(name)` finds a level actor. The hash is `h = h*33 + c`, starting at 0xffff,
   with 256 buckets.
 - The sky, the tile cache, tile lighting and water are named but not decompiled.

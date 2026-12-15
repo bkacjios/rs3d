@@ -235,13 +235,6 @@ RE_HOOK(0x004C8FB1, World_GetHeightEx);
 
 // ---------------------------------------------------------------------------------------------
 // Line of sight over the heightmap: 0x004c9973 World_LineOfSight, 0x004ca507 World_LosStep.
-//
-// Quirk (original bug): World_LineOfSight indexes the tile map and the tile records from the
-// ADDRESSES of the g_TileMap / g_TileRecords pointer variables (0x703fa0 / 0x703fa4) instead of
-// the arrays they point to, so it walks over the simulation globals that follow them in .bss. The test
-// therefore answers from unrelated data; it is kept as it is.
-#define g_LosTileMap     RE_ARRAY(0x00703FA0, u16)
-#define g_LosTileRecords RE_ARRAY(0x00703FA4, u8)
 
 // 0x004ca507: first crossing of the ray (a, b, c) + s * (d, e, f), s in [0, 1), with the 32
 // triangles of one tile (coordinates in quad units, heights in sample units); 1.0 = none. A
@@ -285,7 +278,7 @@ RE_HOOK(0x004CA507, World_LosStep);
 
 static inline const u8* World_LosRecord(const u16* tile)
 {
-    return g_LosTileRecords + (*tile & 0x1fff) * 0x1e;
+    return g_TileRecords + (*tile & 0x1fff) * 0x1e;
 }
 
 // Fraction of a tile coordinate inside its tile (negative coordinates: 1 + p - trunc(p)).
@@ -317,15 +310,15 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
     s32 outside = 0;
     u16* tile;
     if (!(px >= 0.0f)) {
-        tile = g_LosTileMap;
+        tile = g_TileMap;
         outside = 1;
     } else if (!((f32)w > px)) {
-        tile = g_LosTileMap + w - 1;
+        tile = g_TileMap + w - 1;
         outside = 1;
     } else if (!(dx >= 0.0f) && !(px - (f32)(s32)px != 0.0f && px == px)) {
-        tile = g_LosTileMap + (s32)px - 1;   // on a tile edge moving down: the tile below
+        tile = g_TileMap + (s32)px - 1;   // on a tile edge moving down: the tile below
     } else {
-        tile = g_LosTileMap + (s32)px;
+        tile = g_TileMap + (s32)px;
     }
     if (!((f32)hgt > pz)) {
         tile += w * (hgt - 1);
@@ -434,3 +427,24 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
     return 1;
 }
 RE_HOOK(0x004C9973, World_LineOfSight);
+
+#define g_WaterSampleLevel RE_GLOBAL(0x00703DC0, s32)   // tile flag 0x10: water at samples >= this [I]
+
+// 0x004ca7e6: 1 when (x, z) is water: tile flag 8 (all water), or flag 0x10 and the quad's
+// corner sample (qx, qz) at or above g_WaterSampleLevel. Quirk: no map bounds check. `cache` is
+// not used.
+s32 __cdecl World_GetSurfaceType(f32 x, f32 z, void* cache)
+{
+    (void)cache;
+    s32 cx, qx, cz, qz;
+    f32 fx, fz;
+    World_SplitCoord(x - g_LevelBoxMinX, g_LevelBoxMaxX, &cx, &qx, &fx);
+    World_SplitCoord(z - g_LevelBoxMinZ, g_LevelBoxMaxZ, &cz, &qz, &fz);
+    const u8* rec = World_TileAt(cx, cz);
+    if (rec[2] & 8)
+        return 1;
+    if ((rec[2] & 0x10) && Tile_Sample(rec, qx, qz) >= g_WaterSampleLevel)
+        return 1;
+    return 0;
+}
+RE_HOOK(0x004CA7E6, World_GetSurfaceType);
