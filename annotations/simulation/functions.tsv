@@ -240,19 +240,19 @@
 0041e33c	TowCable_IsIdle	u8 __cdecl TowCable_IsIdle(void)	1 when the cable state is 0 or 4
 0041e377	TowCable_CheckWrap	u8 __cdecl TowCable_CheckWrap(void *body, u8 *flags, HalVec3 *legs, f32 radius, u8 *laps)	laps around the walker legs; 0 = cable slips
 0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void)	
-0041e640	Trails_KillAll	void __cdecl Trails_KillAll(void)	deletes all wing-tip trail objects
-0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	
-0041e852	Trails_Reset	void __cdecl Trails_Reset(s32 player)	
-0041e8c9	Trails_Clear	void __cdecl Trails_Clear(void)	
-0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, s32 player, void *params)	wing-tip trails at locators trail_tn loc 0/1
-0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(void *trails, CraftVars *cv)	glw_a, glw_b
-0041ee5a	Trails_Free	void __cdecl Trails_Free(s32 player)	
+0041e640	Trails_KillAll	void __cdecl Trails_KillAll(u8 player)	deletes the player's trail objects (wing and boost); wing state idle (trails.c)
+0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	as Trails_KillAll, but state TRAILST_OFF until Trails_Reset (craft dying)
+0041e852	Trails_Reset	void __cdecl Trails_Reset(u8 player)	
+0041e8c9	Trails_Clear	void __cdecl Trails_Clear(CraftVars *cv)	glow: prev speed = cv->speed, scale 1
+0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, u8 player, void *params)	wing-tip trails from the craft trail table (include/simulation/trails.h)
+0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(CraftVars *cv)	glw_a, glw_b quads by craft type
+0041ee5a	Trails_Free	void __cdecl Trails_Free(u8 player)	
 # --- src/craft/vwing.c
-0041eeb3	Craft_SetSFoil	void __cdecl Craft_SetSFoil(s32 player, s32 open, f32 time)	[I] wing state shared by craft with folding wings
-0041eee1	Craft_GetSFoil	s8 __cdecl Craft_GetSFoil(s32 player)	[I]
-0041eef7	Craft_GetSFoilTime	f32 __cdecl Craft_GetSFoilTime(s32 player)	[I]
-0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(s32 player, f32 dt)	wing-tip trails by speed and turn rate
-0041f617	Craft_TrailWidth	void __cdecl Craft_TrailWidth(CraftVars *cv, void *trail)	[I]
+0041eeb3	Craft_SetSFoil	void __cdecl Craft_SetSFoil(u8 player, u8 state, f32 time)	wing-trail state request; time > 0 drops it to 0 after that many seconds
+0041eee1	Craft_GetSFoil	u8 __cdecl Craft_GetSFoil(u8 player)	[I]
+0041eef7	Craft_GetSFoilTime	f32 __cdecl Craft_GetSFoilTime(u8 player)	[I]
+0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(u8 player, f32 dt)	wing trails by S-foil state, boost trails by speed/boost
+0041f617	Trails_UpdateGlow	void __cdecl Trails_UpdateGlow(CraftVars *cv, f32 dt)	was Craft_TrailWidth: scales the glow quads by speed/accel, turns them by bank
 0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vars, s32 player, u16 status)	
 0041fcae	Vwing_Control	void __cdecl Vwing_Control(void *vars, f32 dt)	
 00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, void *info, f32 pitchDeg)	node matrix: rest rotation then pitch
