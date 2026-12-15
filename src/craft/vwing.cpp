@@ -7,11 +7,12 @@ struct VwingVars {
     s32 player;            // +0x00
     void* flapInfo[2];     // +0x04
     void* flapNode[2];     // +0x0c
-    u8 unk_14[4];
-    s32 unk_18;
-    u8 unk_1c;
-    u8 unk_1d;
-    u8 unk_1e[2];
+    f32 spin;              // +0x14 gatling mode: barrel angle, degrees (800/s, wraps at 360)
+    f32 heat;              // +0x18 gatling heat: +100/s while firing, -20/s otherwise
+    u8 overheated;         // +0x1c set above 100 heat; cleared below 30
+    u8 waitRelease;        // +0x1d trigger held through an overheat: no fire until released
+    u8 shotCount;          // +0x1e gatling shots; every 6th shot is a tracer (FireLasers flag)
+    u8 unk_1f;
     s16 aimId;             // +0x20 auto-aim target object, -1 none
     u8 unk_22[2];
     HalVec3 aimPos;        // +0x24
@@ -126,7 +127,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
 }
 RE_HOOK(0x0041FCAE, Vwing_Control);
 
-RE_FUNC(0x0042085B, void, __cdecl, Vwing_Update, (void* vars, f32 dt));
+void __cdecl Vwing_Update(VwingVars* vars, f32 dt);
 
 void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status);
 
@@ -137,12 +138,12 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc normal = {
         0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
         reinterpret_cast<void*>(0x005EA1F0), 0.2f, 0.15f, 1, FREE_CIFR_FIRST,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Vwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Vwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Update), nullptr,
     };
     static const CraftDesc big = {
         0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
         reinterpret_cast<void*>(0x005EA1F0), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Vwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Vwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Update), nullptr,
     };
     bool isBig = (g_GameInfoFlags3 & 2) != 0;
     if (msg != MSG_DRAW || (g_LoopFlags & 4))
@@ -243,12 +244,103 @@ void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status)
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 3, 150);
     Craft_ApplyTuning(cv, kVwingTuning);
     cv->boostTimer = 0.0f;
-    vars->unk_18 = 0;
-    vars->unk_1c = 0;
-    vars->unk_1d = 0;
+    vars->heat = 0.0f;
+    vars->overheated = 0;
+    vars->waitRelease = 0;
     vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "vv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 147);
     vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "vv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 149);
     vars->aimId = -1;
     Craft_InitSpeed(2.25f, 3.0f, 4.5f, 0.375f, 1.0f, 0.45f, cv);
 }
 RE_HOOK(0x0041F990, Vwing_Init);
+
+RE_FUNC(0x0040E5B0, void, __cdecl, Craft_SayWarning, (s32 line, u16 prio));
+
+// V-wing speech lines: the low byte of the level mask gives base - 0xe4 outside level 15.
+static inline s32 Vwing_Line(s32 base)
+{
+    return g_GameLevel != 0xf ? base - 0xe4 : base;
+}
+
+// 0x00420d39: the gatling cools by 20 heat per second.
+void __cdecl Vwing_Cool(VwingVars* vars, f32 dt)
+{
+    if (vars->heat > 0.0f) {
+        vars->heat -= 20.0f * dt;
+        if (vars->heat < 0.0f)
+            vars->heat = 0.0f;
+    }
+}
+RE_HOOK(0x00420D39, Vwing_Cool);
+
+// Overheat lockout shared by both fire modes: true when the guns may fire.
+static bool Vwing_CanFire(VwingVars* vars, f32 dt, bool say)
+{
+    if (!(vars->heat < 30.0f) && vars->overheated) {
+        Vwing_Cool(vars, dt);
+        vars->waitRelease = 1;
+        if (say)
+            Craft_SayOnce(Vwing_Line(0x211), 1);
+        return false;
+    }
+    vars->overheated = 0;
+    return !vars->waitRelease;
+}
+
+// 0x0042085b: mode 0 alternates the two guns (refireDelay, no heat); mode 1 is the gatling: both
+// guns at +-spin (unk_168), heats up and locks out above 100 until cooled below 30. While the
+// refire timer runs nothing else of the player block runs (secondary, mode key). Action 0xf
+// toggles the mode and announces the gatling.
+void __cdecl Vwing_Update(VwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    if (Craft_IsPlayerControlled(cv)) {
+        if (cv->refireTimer > 0.0f) {
+            cv->refireTimer -= dt;
+            goto aim;
+        }
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE)) {
+            HalVec3 shot;
+            if (cv->fireMode == 1) {
+                if (Vwing_CanFire(vars, dt, true)) {
+                    cv->refireTimer += cv->unk_168;
+                    Vwing_FireLasers(vars, 0, vars->spin, vars->shotCount % 6 == 0, &shot.x);
+                    vars->shotCount++;
+                    Vwing_FireLasers(vars, 1, -vars->spin, vars->shotCount % 6 == 0, &shot.x);
+                    vars->shotCount++;
+                    vars->spin += 800.0f * dt;
+                    if (vars->spin > 360.0f)
+                        vars->spin -= 360.0f;
+                    vars->heat += 100.0f * dt;
+                    if (vars->heat > 100.0f) {
+                        vars->overheated = 1;
+                        Craft_SayOnce(Vwing_Line(0x212), 1);
+                        Craft_SayOnce(Vwing_Line(0x213), 1);
+                    }
+                    sndAddEmitter(nullptr, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
+                }
+            } else if (Vwing_CanFire(vars, dt, false)) {
+                cv->refireTimer += cv->refireDelay;
+                Vwing_FireLasers(vars, cv->gunIndex, 0.0f, 1, &shot.x);
+                cv->gunIndex ^= 1;
+                sndAddEmitter(nullptr, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
+            }
+        } else {
+            Vwing_Cool(vars, dt);
+            vars->waitRelease = 0;
+        }
+        Craft_UpdateSecondary(cv, vars->player, dt);
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            cv->fireMode ^= 1;
+            cv->gunIndex = 0;
+            vars->spin = 0.0f;
+            vars->shotCount = 0;
+            if (Player_Craft(vars->player)->fireMode == 1)
+                Craft_SayWarning(Vwing_Line(0x210), 9);
+        }
+    }
+aim:
+    vars->aimId = (s16)Craft_FindAimTargetW(&cv->body, &vars->aimPos, (u16)vars->aimId, 10.0f, 0.987f, 12.5f);
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x0042085B, Vwing_Update);
