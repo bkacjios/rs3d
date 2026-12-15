@@ -90,7 +90,7 @@
 005697e0	hal_MaterialFree	u32 __fastcall hal_MaterialFree(u16 mat)	frees the texture when no other material uses it
 00569850	hal_MaterialFreeAll	u8 hal_MaterialFreeAll(void)	
 00569880	hal_MaterialGetTexSize	u8 __fastcall hal_MaterialGetTexSize(u16 mat, u16 *outW, u16 *outH)	0 if the material is untextured
-005698b0	hal_MaterialCreateAuto	void __fastcall hal_MaterialCreateAuto(HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	allocates a free slot then hal_MaterialCreate
+005698b0	hal_MaterialCreateAuto	u32 __fastcall hal_MaterialCreateAuto(HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	allocates a free slot then hal_MaterialCreate
 00569900	hal_MaterialCreate	u32 __fastcall hal_MaterialCreate(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u8 reset, u8 reuseTex)	fills g_halMaterials[idx]; creates texture if tex != NULL; asserts strlen(name)<=16
 00569a20	hal_MaterialReload	u32 __fastcall hal_MaterialReload(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	replaces texture of an existing material
 00569b00	hal_MaterialFind	u16 __fastcall hal_MaterialFind(char *name)	strncmp 16 over g_halMaterials; 0xffff if missing
