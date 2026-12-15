@@ -239,3 +239,256 @@ s32 __cdecl GameLoop_OnEvent8(s32 id, f32 dt)
     return 1;
 }
 RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
+
+// ---- GameLoop_Run (0046a3e4) -------------------------------------------------
+#include <stddef.h>
+#include "simulation/object.h"   // ObjFrame
+
+#define g_LoopFlagsRun    g_LoopFlags
+#define g_GameInfoFlags   RE_GLOBAL(0x00704240, u32)
+#define g_DemoIndex       RE_GLOBAL(0x00704244, u8)
+#define g_BlankFrames     RE_GLOBAL(0x00704CE0, s32)
+#define g_MissionTime     RE_GLOBAL(0x00704268, f32)
+#define g_MissionTime2    RE_GLOBAL(0x00704CDC, f32)
+#define g_LevelTimers     RE_ARRAY(0x00704D00, f32)
+#define g_LoopEventTable  RE_ARRAY(0x005F8620, LoopEventEntry)
+#define g_FrameCount      RE_GLOBAL(0x00705504, u32)
+#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
+#define g_DrawPlayerList  RE_GLOBAL(0x007051F8, u32)
+#define g_WorldNodeId     RE_GLOBAL(0x00704260, u16)
+#define g_ObjLists        RE_ARRAY(0x007071A0, u16)
+#define g_Viewports       RE_ARRAY(0x00705000, u8)           // 300-byte records
+#define g_MinFrameTime    RE_GLOBAL(0x005C0380, f32)
+#define g_MaxFrameTime    RE_GLOBAL(0x005C0384, f32)
+#define g_BorderRGB       RE_ARRAY(0x00703F88, u8)
+
+RE_FUNC(0x0046625A, void, __cdecl,    Demo_Start, (s32 index));
+RE_FUNC(0x00466549, f32,  __cdecl,    Demo_GetFrameTime, (f32 fallback));
+RE_FUNC(0x0056A0F0, u32,  __fastcall, hal_GetFrameTiming, (void* out));
+RE_FUNC(0x00586180, u8,   __cdecl,    gsys_PollInput, ());
+RE_FUNC(0x00466AE7, void, __cdecl,    Ctrl_Update, (f32 dt));
+RE_FUNC(0x0046AE36, void, __cdecl,    GameLoop_ModePlay, (f32 dt));
+RE_FUNC(0x0046B04A, void, __cdecl,    GameLoop_ModeDeath, (f32 dt));
+RE_FUNC(0x0040AB59, void, __cdecl,    Level_CallUpdate, (f32 dt));
+RE_FUNC(0x0046D80A, s32,  __cdecl,    msg_SendToList, (u16 list, s16 msg, void* data));
+RE_FUNC(0x004D92A3, void, __cdecl,    Water_Update, (f32 dt));
+RE_FUNC(0x00469C51, s32,  __cdecl,    GameEvents_Update, (f32 dt));
+RE_FUNC(0x0048B717, void, __cdecl,    Speech_Update, (f32 dt));
+RE_FUNC(0x0048BE89, void, __cdecl,    Subtitles_Update, (f32 dt));
+RE_FUNC(0x004618B5, void, __cdecl,    Camera_Control, ());          // takes no argument (caller pushes none)
+RE_FUNC(0x004645A1, void, __cdecl,    Camera_Frame, (f32 dt));
+RE_FUNC(0x0045D6FF, void, __cdecl,    Camera_UpdateListener, (f32 dt));
+RE_FUNC(0x00489A15, void, __cdecl,    SongMgr_Update, (f32 dt));
+RE_FUNC(0x004CBB8E, void, __cdecl,    L3d_UpdateTriggers, ());
+RE_FUNC(0x0056A210, u32,  __cdecl,    hal_BeginFrame, ());
+RE_FUNC(0x004644C2, void, __cdecl,    Camera_ResetDrawList, ());
+RE_FUNC(0x0046F44C, void, __cdecl,    Frame_FromMatrix, (ObjFrame* out, void* m));
+RE_FUNC(0x0056E960, u8,   __fastcall, hal_ClearObjectViewFlags, (void* obj));
+RE_FUNC(0x0048BD5C, void, __cdecl,    Subtitles_Draw, (void* overlay));
+RE_FUNC(0x0048C52A, void, __cdecl,    TexAnim_Tick, (f32 dt));
+RE_FUNC(0x0048C9B0, void, __cdecl,    TexAnim_Update, (f32 dt));
+RE_FUNC(0x004D9B71, void, __cdecl,    Water_Animate, (f32 dt));
+RE_FUNC(0x0056EA70, u8,   __fastcall, hal_SetBorderColor, (u8 r, u8 g, u8 b));
+RE_FUNC(0x0056DF70, u8,   __fastcall, hal_SetClearRectList, (void* list));
+RE_FUNC(0x0056EA90, u8,   __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056D110, u32,  __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x00464604, void, __cdecl,    Camera_RenderViews, ());
+RE_FUNC(0x0056E780, u32,  __cdecl,    hal_TerminateFrameDL, ());
+RE_FUNC(0x0056E7E0, u8,   __cdecl,    hal_EndFrame, ());
+RE_FUNC(0x00475082, void, __cdecl,    Debug_HandleKeys, ());
+RE_FUNC(0x00474DED, s32,  __cdecl,    Particle_AdaptDetailLevel, (f32 dt));
+RE_FUNC(0x004752AD, s32,  __cdecl,    Debug_SetDetail, (s32 level));
+RE_FUNC(0x0056E7C0, void, __cdecl,    hal_BackendEndScene, ());
+
+// Message 3 argument (update): the frame time.
+struct UpdateMsg { f32 dt; u32 zero; };
+
+// Message 4 argument (draw), built per viewport on the stack of GameLoop_Run.
+struct DrawMsg {
+    void*    list[6];     // +0x00 &vp->overlayHead, &vp->drawList[0..4]
+    ObjFrame frame;       // +0x18 camera frame (Frame_FromMatrix of camera+0x28)
+    u8       unused[12];  // +0x3c never written
+    void*    node;        // +0x48 &vp->node2 (+0xe8 of the viewport)
+    u32      zero;        // +0x4c
+};
+static_assert(offsetof(DrawMsg, node) == 0x48, "DrawMsg layout");
+
+static inline void ViewportSet32(u8* vp, u32 off, u32 value) { *reinterpret_cast<u32*>(vp + off) = value; }
+
+// Update-message targets in the original order (index into g_ObjLists).
+static const u8 kUpdateLists[14] = {3, 4, 1, 0x0a, 5, 0, 6, 8, 7, 9, 0x1f, 0x1b, 0x1c, 0x1e};
+// Draw-message targets.
+static const u8 kDrawLists[12] = {3, 4, 1, 5, 0, 6, 8, 7, 9, 0x0a, 0x1a, 0x0b};
+
+// 0046a3e4: mission frame loop, runs until LOOP_EXIT. One iteration is one frame:
+// timing, input, loop events, mode handler, object update messages (3), camera,
+// song/speech, then building the draw lists (message 4) and rendering.
+void __cdecl GameLoop_Run()
+{
+    DrawMsg draw;
+    UpdateMsg upd;
+    struct { f32 f[10]; } timing;      // HalFrameTiming; sinceLastCall at +0x24
+
+    draw.zero = 0;
+    upd.zero = 0;
+    g_BlankFrames = 3;
+    if (g_GameInfoFlags & 0x20)
+        Demo_Start(g_DemoIndex);
+
+    while ((g_LoopFlags & LOOP_EXIT) == 0) {
+        hal_GetFrameTiming(&timing);
+        f32 since = timing.f[9];
+        f32 dt = (since > g_MinFrameTime) ? since : 0.033333335f;   // at least 1/30 s
+        if (dt > g_MaxFrameTime)
+            dt = 0.1f;                                              // clamp long frames
+        if (g_GameInfoFlags & 0x20)
+            dt = Demo_GetFrameTime(dt);
+        upd.dt = dt;
+
+        gsys_PollInput();
+        Ctrl_Update(dt);
+
+        // Conditional loop events (pause, unpause, quit fade, ...).
+        for (int i = 0; (u8)g_LoopEventTable[i].id != 0xff; i++) {
+            u8 id = (u8)g_LoopEventTable[i].id;
+            if ((g_LoopEvents & (1u << id)) != 0 && g_LoopEventTable[i].fn(id, dt) != 0)
+                g_LoopEvents &= ~(1u << id);
+        }
+
+        switch (g_LoopMode) {
+        case 0: GameLoop_ModePlay(dt); break;
+        case 1: GameLoop_ModeDeath(dt); break;
+        case 3: GameLoop_ModeEndingLose(); break;   // 0046af45
+        case 4: GameLoop_ModeEndingWin(); break;    // 0046af8a
+        case 5: GameLoop_ModeNop(); break;
+        case 6: GameLoop_ModeQuitFade(dt); break;
+        }
+
+        if ((g_LoopFlags & LOOP_PAUSED) == 0) {
+            g_MissionTime += dt;
+            g_MissionTime2 += dt;
+            for (int i = 0; i < 8; i++)
+                g_LevelTimers[i] += dt;
+            if (g_LoopMode == 0)
+                Level_CallUpdate(dt);
+            for (int i = 0; i < 14; i++)
+                msg_SendToList(g_ObjLists[kUpdateLists[i]], 3, &upd);
+            Water_Update(dt);
+            GameEvents_Update(dt);
+        } else {
+            Water_Update(0.0f);
+        }
+        Speech_Update(dt);
+        Subtitles_Update(dt);
+        msg_SendToList(g_ObjLists[0x0b], 3, &upd);   // HUD list: updated while paused too
+        Camera_Control();
+        Camera_Frame(dt);
+        Camera_UpdateListener(dt);
+        SongMgr_Update(dt);
+        L3d_UpdateTriggers();
+        g_FrameCount++;
+
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        Camera_ResetDrawList();
+
+        // Build the draw lists of every active viewport (one in this build).
+        for (int v = 0; v < 1; v++) {
+            u8* vp = g_Viewports + v * 300;
+            if (vp[0] == 0)
+                continue;
+            draw.list[0] = vp + 0x08;
+            draw.list[1] = vp + 0x64;
+            draw.list[2] = vp + 0x68;
+            draw.list[3] = vp + 0x6c;
+            draw.list[4] = vp + 0x70;
+            draw.list[5] = vp + 0x74;
+            ViewportSet32(vp, 0x74, 0);                  // drawList[4]
+            ViewportSet32(vp, 0x78, (u32)(vp + 0x7c));   // poolNext
+            Frame_FromMatrix(&draw.frame, *reinterpret_cast<u8**>(vp + 4) + 0x28);
+            // Overlay sentinel node (+0x9c): empty, chained to node2.
+            ViewportSet32(vp, 0xa8, 0);
+            ViewportSet32(vp, 0xa4, 0);
+            ViewportSet32(vp, 0xa0, 0);
+            ViewportSet32(vp, 0x9c, 0);
+            ViewportSet32(vp, 0xb0, 0);
+            ViewportSet32(vp, 0xac, (u32)(vp + 0xe8));
+            // View matrix at +0xb8: identity rotation, translation = camera position
+            // (inlined hal_MtxSetTranslation 005685b0).
+            {
+                f32* m = reinterpret_cast<f32*>(vp + 0xb8);
+                m[0] = m[4] = m[8] = 1.0f;
+                m[1] = m[2] = m[3] = m[5] = m[6] = m[7] = 0.0f;
+                m[9] = draw.frame.pos.x;
+                m[10] = draw.frame.pos.y;
+                m[11] = draw.frame.pos.z;
+            }
+            // node2 (+0xe8): view node with a far distance of 524288.0 (0x49000000).
+            ViewportSet32(vp, 0xf0, 0);
+            ViewportSet32(vp, 0xec, 0);
+            ViewportSet32(vp, 0xe8, 0);
+            ViewportSet32(vp, 0xf4, 0x49000000);
+            ViewportSet32(vp, 0xf8, 0);
+            ViewportSet32(vp, 0x100, 0);
+            ViewportSet32(vp, 0xfc, 0);
+            ViewportSet32(vp, 0x108, 0);
+            hal_ClearObjectViewFlags(vp + 0xe8);
+            draw.node = vp + 0xe8;
+
+            for (int i = 0; i < 12; i++)
+                msg_SendToList(g_ObjLists[kDrawLists[i]], 4, &draw);
+            if (g_DrawPlayerList == 1 && g_WorldNodeId != 0xffff)
+                msg_SendToList(g_WorldNodeId, 4, &draw);
+
+            // Subtitles draw into the overlay list; then chain the sentinel node at its head.
+            Subtitles_Draw(vp + 0x08);
+            u32 head = *reinterpret_cast<u32*>(vp + 0x08);
+            ViewportSet32(vp, 0x9c, head);
+            if (head != 0)
+                *reinterpret_cast<u32*>(head + 4) = (u32)(vp + 0x9c);
+            ViewportSet32(vp, 0xa0, 0);
+            ViewportSet32(vp, 0x08, (u32)(vp + 0x9c));
+        }
+
+        if ((g_LoopFlags & LOOP_PAUSED) == 0) {
+            TexAnim_Tick(dt);
+            TexAnim_Update(dt);
+        }
+        Water_Animate(dt);
+
+        if (g_BlankFrames > 0) {
+            // First frames after a (re)start are rendered black.
+            hal_SetBorderColor(0, 0, 0);
+            for (int v = 0; v < 1; v++) {
+                u8* vp = g_Viewports + v * 300;
+                if (vp[0] == 0)
+                    continue;
+                ViewportSet32(vp, 0x64, 0);
+                ViewportSet32(vp, 0x68, 0);
+                ViewportSet32(vp, 0x6c, 0);
+                ViewportSet32(vp, 0x70, 0);
+                ViewportSet32(vp, 0x74, 0);
+                ViewportSet32(vp, 0x78, (u32)(vp + 0x7c));
+                hal_SetClearRectList(nullptr);
+                hal_SetBorderFlagA(1);
+                ViewportSet32(vp, 0x08, 0);
+                ViewportSet32(vp, 0x14, 0);
+                ViewportSet32(vp, 0x10, 0);
+                hal_RenderView(vp + 0x08);
+            }
+            g_BlankFrames--;
+        } else {
+            hal_SetBorderColor(g_BorderRGB[0], g_BorderRGB[1], g_BorderRGB[2]);
+            Camera_RenderViews();
+        }
+
+        g_RenderFrameCount++;
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+        Debug_HandleKeys();
+        Particle_AdaptDetailLevel(dt);
+        Debug_SetDetail(-1);
+    }
+    hal_BackendEndScene();
+}
+RE_HOOK(0x0046A3E4, GameLoop_Run);
