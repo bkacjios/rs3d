@@ -28,10 +28,10 @@ typedef struct SortNode {
 void __fastcall d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 gouraud);
 void __cdecl d3d_TransformVertices(void* verts, u32 count, u8 isFloat);
 
-// Original code, not ported yet (heightmap grid generation, cdecl / fastcall + 4 stack args, callee pops).
-RE_FUNC(0x00582110, void, __fastcall, hmap_BuildGrid,
-        (u32 a, u32 b, const u8* sel, f32* scales, u32 flag, u32 size));
-RE_FUNC(0x005837d0, s32, __cdecl, hmap_GenerateGrid, (s32 size, f32 sx, f32 sy, f32 sz));
+// src/hal/hmap.c
+void __fastcall hmap_BuildGrid(const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift,
+                               u32 size);
+s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz);
 
 // 0057b1e0 (ECX = i0, EDX = i1, stack i2, textured; ret 8): insert triangle (i0,i1,i2) of the loaded clip
 // vertices into the sorted list, keyed by (z0+z1+z2)/3. The first node is always written to slot 0 (the list
@@ -120,7 +120,7 @@ void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured)
     const u16* sp = (const u16*)(c + 0x16);
     for (int i = 0; i < 5; i++)
         scales[i] = (f32)sp[i] * (1.0f / 65536.0f);   // 0x5e2ebc
-    hmap_BuildGrid(*(u32*)(c + 0x24), *(u32*)(c + 0x28), c + 0x10, scales, c[0x15], *(u16*)(c + 0x20));
+    hmap_BuildGrid(*(const s8**)(c + 0x24), *(const u8**)(c + 0x28), c + 0x10, scales, c[0x15], *(u16*)(c + 0x20));
     const f32 k = (1.0f / 256.0f);   // 0x5e2ea0
     s32 count = hmap_GenerateGrid(*(s16*)(c + 0x22), *(s16*)(c + 8) * k, *(s16*)(c + 0xa) * k,
                                   *(s16*)(c + 0xc) * k);
