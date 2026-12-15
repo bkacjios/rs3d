@@ -5,8 +5,7 @@
 // jingles ask for a different song; SongMgr_SelectNext decides what plays next ("pending") from a
 // small state machine, SongMgr_StartNext performs the switch (plain start, resume of a paused
 // song from the 8-entry cache, or a MusyX crossfade). Everything is driven by SongMgr_Update,
-// once per frame. Not decompiled here (still original): SongMgr_Reset's callers LoadJingles,
-// LoadLevelSongs, Shutdown.
+// once per frame.
 #include "re/hook.h"
 #include "audio/gsys_decl.h"
 #include "audio/songmgr.h"
@@ -961,3 +960,148 @@ void __cdecl SongMgr_ForceBoxSong(const void* boxName, int which)
     QueueBoxSong(boxName, which, true, 0x7D4);
 }
 RE_HOOK(0x0048AD7A, SongMgr_ForceBoxSong);
+
+// ---- loading and shutdown ----
+int __cdecl Audio_PushGroup(uint16_t groupId);                // main/audio.cpp
+int __cdecl Audio_LoadSong(uint32_t thread, int songId);      // main/audio.cpp
+void __cdecl Audio_FreeSong(int songId);                      // main/audio.cpp
+
+static void AssertOk(const void* v, const char* expr, int line)
+{
+    if (!v) gsys_AssertFail(expr, kSrc, line);
+}
+static void LoadSongChecked(int songId, int line)
+{
+    if (!Audio_LoadSong(g_GameThreadId, songId))
+        gsys_AssertFail("res != FALSE", kSrc, line);
+}
+
+// 0048882e: forget the 14 music box states.
+void __cdecl SongMgr_ClearBoxStates()
+{
+    for (int i = 0; i < 14; ++i)
+        RE_ARRAY(0x00704CA0, int16_t)[i] = -1;
+}
+RE_HOOK(0x0048882E, SongMgr_ClearBoxStates);
+
+// 00488870: reset everything and load the jingle songs (plus level specific ones).
+int __cdecl SongMgr_LoadJingles()
+{
+    SongMgr_Reset(1);
+    g_smStarted = 0;
+    g_smBoxEnterDelay = 0;
+    g_smBoxMaxLoops = 0;
+    g_smBoxLoops = g_smBoxMaxLoops;
+    g_smBoxInterruptLoops = 0;
+    g_smBoxUnk30 = g_smBoxInterruptLoops;
+    g_smBoxChoiceDelay = 0;
+    Audio_PushGroup(0x1D);
+    LoadSongChecked(0x35, 0x594);
+    LoadSongChecked(0x36, 0x596);
+    LoadSongChecked(0x37, 0x598);
+    LoadSongChecked(0x3C, 0x59A);
+    // Per level extras (levels 3..18 map to cases through a byte table in the original).
+    switch (g_CurrentLevel) {
+    case 3:
+        LoadSongChecked(0x3A, 0x5A1);
+        break;
+    case 8:
+        LoadSongChecked(0x39, 0x5A5);
+        break;
+    case 9:
+        LoadSongChecked(0x3A, 0x5A9);
+        LoadSongChecked(0x3B, 0x5AB);
+        break;
+    case 18:
+        LoadSongChecked(0x3B, 0x5AF);
+        break;
+    default:
+        break;
+    }
+    Audio_PushGroup(0x1E);
+    LoadSongChecked(0x59, 0x5B8);
+    return 1;
+}
+RE_HOOK(0x00488870, SongMgr_LoadJingles);
+
+// 00488c9b: stop the playing songs, free every song and reset.
+int __cdecl SongMgr_Shutdown()
+{
+    if (g_smCrossfading)
+        sndSeqStop(g_smNext.seqId);
+    sndSeqStop(g_smCurrent.seqId);
+    Audio_FreeSong(-1);
+    SongMgr_Reset(1);
+    return 1;
+}
+RE_HOOK(0x00488C9B, SongMgr_Shutdown);
+
+// 00488ce3: load every song the level's music boxes can request, plus the level default.
+// Groups are pushed in ascending priority order (insertion sorted linked list, head node 0).
+void __cdecl SongMgr_LoadLevelSongs()
+{
+    struct Node { int16_t index; int16_t priority; int16_t groupId; int16_t next; };
+    int maxSongs = 0;
+    while ((uint16_t)g_songTable[maxSongs].groupId != 0xFFFF) ++maxSongs;
+    if (maxSongs == 0) gsys_AssertFail("MaxSongs != 0", kSrc, 0x4A0);
+    uint8_t* used = (uint8_t*)gsys_malloc(maxSongs, 0);
+    AssertOk(used, "List != NULL", 0x4A2);
+    memset(used, 0, maxSongs);
+
+    uint8_t* header = RE_GLOBAL(0x00704040, uint8_t*);
+    uint32_t actorCount = *(uint32_t*)(header + 0x30);
+    for (uint32_t i = 0; i < actorCount; ++i) {
+        uint8_t* actor = (*(uint8_t***)(header + 0x34))[i];
+        if (!(*(uint32_t*)(actor + 0x34) & 0x80)) continue;     // not a music box
+        static const struct { int ofs; const char* expr; int line; } fields[4] = {
+            { 0x3C, "box->EnterMusic < MaxSongs+2", 0x4AC }, { 0x40, "box->Choice1 < MaxSongs+2", 0x4AF },
+            { 0x44, "box->Fallback < MaxSongs+2", 0x4B7 },   { 0x48, "box->LeaveMusic < MaxSongs+2", 0x4BA } };
+        for (auto& f : fields) {
+            uint32_t v = *(uint32_t*)(actor + f.ofs);
+            if (!(v < (uint32_t)maxSongs + 2)) gsys_AssertFail(f.expr, kSrc, f.line);
+            if (v >= 2) used[v - 2] = 1;
+        }
+    }
+    used[SongMgr_GetLevelSongIndex(g_CurrentLevel)] = 1;
+
+    int wanted = 0;
+    for (int i = 0; i < maxSongs; ++i)
+        if (used[i]) ++wanted;
+    if (wanted > 0) {
+        Node* list = (Node*)gsys_malloc(wanted * 8 + 8, 0);
+        AssertOk(list, "Push != NULL", 0x4CD);
+        list[0].priority = -1;
+        list[0].next = -1;
+        for (int i = 0; i < wanted + 1; ++i) list[i].index = (int16_t)i;
+        int k = 1;
+        for (int i = 0; i < maxSongs; ++i) {
+            if (!used[i]) continue;
+            Node* node = &list[k++];
+            node->priority = g_songTable[i].priority;
+            node->groupId = g_songTable[i].groupId;
+            Node* cur = list;
+            while (cur->next != -1 && list[cur->next].priority <= node->priority)
+                cur = &list[cur->next];
+            node->next = cur->next;
+            cur->next = node->index;
+        }
+        for (Node* cur = list; cur->next != -1;) {
+            cur = &list[cur->next];
+            Audio_PushGroup((uint16_t)cur->groupId);
+        }
+        for (int i = 0; i < maxSongs; ++i)
+            if (used[i])
+                LoadSongChecked(g_songTable[i].songId, 0x4FB);
+        gsys_free(list);
+    }
+    gsys_free(used);
+}
+RE_HOOK(0x00488CE3, SongMgr_LoadLevelSongs);
+
+// 00488cd7
+uint8_t __cdecl SongMgr_LoadLevel()
+{
+    SongMgr_LoadLevelSongs();
+    return 1;
+}
+RE_HOOK(0x00488CD7, SongMgr_LoadLevel);
