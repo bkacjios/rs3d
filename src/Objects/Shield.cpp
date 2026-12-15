@@ -68,3 +68,43 @@ void __cdecl PowerGen_OnAiReset(GameObj* obj)
     Ai_SetMode(VarAt<AiRec*>(vars, 0x6c), *(s16*)(VarAt<u8*>(vars, 0x68) + 0x8c));
 }
 RE_HOOK(0x004A2B81, PowerGen_OnAiReset);
+
+// 0x004A2C13: one of the eight generator armour plates (index `arg2`, position at vars+0x10c + 12 * index, object id
+// at +0x108, +0x104) is shot off: 12 sparks flying out of it (every second one with a small explosion), four flashes,
+// then the plate object is deleted and the destroyed-plate counter (+0x124) goes up.
+void __cdecl PowerGen_SpawnEffects(void* vars, u32 arg2)
+{
+    HalVec3 up = {0.0f, 1.0f, 0.0f};
+    u8 color[4] = {0xff, 0xff, 0xff, 0x80};
+    u32 idx = arg2 & 0xff;
+    HalVec3* at = reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + idx * 0xc + 0x10c);
+    for (u8 i = 0; i < 0xc; i++) {
+        HalVec3 p, v;
+        Sfx_RandomConeDir(&p, &v, 1.5f, 0x78, 0, 0);
+        p.x = at->x + p.x;
+        p.y = at->y + p.y;
+        p.z = at->z + p.z;
+        Sfx_RandomRange(&v.x, 2.0f, 4.0f);
+        f32 scale = static_cast<f32>((crt_fabs(Obj_RandSigned(320.0f)) + 0.6000000238418579) * 1.5);
+        f32 life = static_cast<f32>((crt_fabs(Obj_RandSigned(128.0f)) + 1.0) * 3.0 + 6.0);
+        f32 spin = static_cast<f32>(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0);
+        Sfx_SpawnDebris(&p, &v, spin, life, scale);
+        if ((i & 1) != 0) {
+            Sfx_RandomConeDir(&p, &v, 5.0f, 0x78, 0, 0);
+            Sfx_RandomRange(&p.x, 0.25f, 1.5f);
+            p.x = at->x + p.x;
+            p.y = at->y + p.y;
+            p.z = at->z + p.z;
+            Explosion_Spawn(&p, Obj_RandSigned(16.0f) + 10.0f);
+        }
+    }
+    Sfx_SpawnExplosionFlash(0, at, &up, color, 0.5f, 15.0f, 1.5f, 0.5f);
+    Sfx_SpawnExplosionFlash(0, at, &up, color, 0.5f, 14.0f, 1.5f, 1.0f);
+    Sfx_SpawnExplosionFlash(0, at, &up, color, 0.5f, 13.0f, 1.5f, 1.5f);
+    Sfx_SpawnExplosionFlash(2, at, &up, color, 0.5f, 12.0f, 0.75f, 0.25f);
+    Obj_Delete(VarAt<u16>(vars, idx * 2 + 0x108));
+    VarAt<u16>(vars, idx * 2 + 0x108) = 0xffff;
+    VarAt<u16>(vars, idx * 2 + 0x104) = 0xffff;
+    VarAt<u8>(vars, 0x124) = VarAt<u8>(vars, 0x124) + 1;
+}
+RE_HOOK(0x004A2C13, PowerGen_SpawnEffects);

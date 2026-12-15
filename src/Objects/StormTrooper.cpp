@@ -125,3 +125,15 @@ void __cdecl Trooper_SwapModel(void* vars, s32 arg2)
     Frame_ToMatrix(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x30) + 0x28), static_cast<ObjFrame*>(vars), VarAt<f32>(vars, 0x44));
 }
 RE_HOOK(0x004AC3EB, Trooper_SwapModel);
+
+// 0x004ABE16: the trooper keeps its gun armed while the leader's target is in the player's range: (re)arms gun 0 with
+// the fixed timings (1.0, 0, 1.0, 0) and fires through Trooper_GunCallback.
+void __cdecl Trooper_UpdateFollowGun(void* vars, f32 dt)
+{
+    if (Ai_HasTarget(VarAt<void*>(vars, 0x38)) == 1 && Ai_TargetInPlayerRange(VarAt<void*>(vars, 0x38)) == 1) {
+        Ai_SetupGun(VarAt<void*>(vars, 0x38), 0x3f800000, 0, 0x3f800000, 0, reinterpret_cast<void*>(Trooper_GunCallback), 0, 10.0f,
+                    15.0f, 0);
+        Ai_UpdateGun(VarAt<void*>(vars, 0x38), dt, 0, 0);
+    }
+}
+RE_HOOK(0x004ABE16, Trooper_UpdateFollowGun);

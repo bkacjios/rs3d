@@ -336,6 +336,8 @@ RE_FUNC(0x0048351C, u16, __cdecl, Sfx_SpawnFireEmitter, (HalVec3* pos, s32 paren
 RE_FUNC(0x00484BE7, void, __cdecl, Sfx_RandomDirFromCamera, (void* a, HalVec3* out, f32 b, s32 c, s32 d, s32 e));
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 
+RE_FUNC(0x004842B8, void, __cdecl, Sfx_GetObjectExtents, (u16 objId, f32* out, f32* out2));   // model half extents
+
 // A random value in [-1, 1) as (rand & 0x7f) - 64 over `div`.
 static inline f32 Obj_RandSigned(f32 div) { return static_cast<f32>((crt_rand() & 0x7f) - 64) / div; }
 

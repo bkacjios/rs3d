@@ -80,3 +80,67 @@ void __cdecl Vehicle_InitVars(GameObj* obj)
     Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(VarAt<u8*>(vars, 0x34) + 0xac));
 }
 RE_HOOK(0x0049D057, Vehicle_InitVars);
+
+// 0x0049D510: effects when a vehicle dies; by death kind (+0x3c): 0 explosion + shockwave + 5..7 debris + shadow, 1 big
+// (ring shockwave around the model centre with the model extents as its velocity, explosion, 15 pieces), 2..4 explosion.
+void __cdecl Vehicle_SpawnEffects(void* vars)
+{
+    f32 extents[3];
+    HalVec3 center;
+    Sfx_GetObjectExtents(VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198), extents, nullptr);
+    Object_GetCenter(VarAt<void*>(vars, 0x30), &center);
+    f32 size = VarAt<f32>(vars, 0x40);
+    switch (VarAt<u16>(vars, 0x3c)) {
+    case 0: {
+        Shockwave_Spawn(static_cast<HalVec3*>(vars));
+        Explosion_Spawn(static_cast<HalVec3*>(vars), size * 1.2000000476837158f);
+        s32 count = crt_rand() % 3 + 5;
+        for (s32 i = 0; i < count; i++) {
+            HalVec3 p, v;
+            Sfx_RandomConeDir(&p, &v, VarAt<f32>(vars, 0x40) / 4.0f, 0x46, 0, 0);
+            p.x = p.x + VarAt<f32>(vars, 0);
+            p.y = p.y + VarAt<f32>(vars, 4);
+            p.z = p.z + VarAt<f32>(vars, 8);
+            Sfx_RandomRange(&v.x, 1.0f, 2.0f);
+            f32 scale = static_cast<f32>(crt_fabs(Obj_RandSigned(320.0f)) + 0.20000000298023224);
+            f32 life = static_cast<f32>(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.6000000238418579);
+            f32 spin = static_cast<f32>(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0);
+            Sfx_SpawnDebris(&p, &v, spin, life, scale);
+        }
+        Shadow_CreateObject(vars, 1.0f * VarAt<f32>(vars, 0x44), 1.5f * VarAt<f32>(vars, 0x44), 0xc);
+        break;
+    }
+    case 1: {
+        f32 frame[12];   // pos (model centre), forward and up of the vehicle, extents as velocity
+        frame[0] = center.x;
+        frame[1] = center.y;
+        frame[2] = center.z;
+        for (int i = 0; i < 6; i++)
+            frame[3 + i] = VarAt<f32>(vars, 0xc + i * 4);
+        frame[9] = extents[0];
+        frame[10] = extents[1];
+        frame[11] = extents[2];
+        Sfx_SpawnShockwave(2, frame, nullptr, 0.8f, 1.2f, 0.6f);
+        Explosion_Spawn(static_cast<HalVec3*>(vars), size * 5.0f);
+        Shockwave_Spawn(static_cast<HalVec3*>(vars));
+        for (s32 i = 0; i < 0xf; i++) {
+            HalVec3 p, v;
+            Sfx_RandomConeDir(&p, &v, VarAt<f32>(vars, 0x40) / 4.0f, 0x32, 0, 0);
+            p.x = p.x + VarAt<f32>(vars, 0);
+            p.y = p.y + VarAt<f32>(vars, 4);
+            p.z = p.z + VarAt<f32>(vars, 8);
+            Sfx_RandomRange(&v.x, 1.5f, 4.0f);
+            f32 scale = static_cast<f32>(crt_fabs(Obj_RandSigned(320.0f)) + 0.20000000298023224);
+            f32 life = static_cast<f32>(crt_fabs(Obj_RandSigned(25.600000381469727f)) + 2.5);
+            f32 spin = static_cast<f32>(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0);
+            Sfx_SpawnDebris(&p, &v, spin, life, scale);
+        }
+        Shadow_CreateObject(vars, 6.0f * VarAt<f32>(vars, 0x44), 10.0f * VarAt<f32>(vars, 0x44), 0xc);
+        break;
+    }
+    case 2:
+    case 3:
+    case 4: Explosion_Spawn(static_cast<HalVec3*>(vars), size * 3.0f); break;
+    }
+}
+RE_HOOK(0x0049D510, Vehicle_SpawnEffects);

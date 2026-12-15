@@ -1,6 +1,7 @@
 // AI record helpers (src/ai/ai.c, 0x00401000..0x004034bb): health, mode, object links and
 // '|'-separated choice lists. Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/sim.md.
 #include "simulation/ai.h"
+#include <string.h>
 #include "simulation/craft.h"
 #include "simulation/craft_fn.h"
 #include "simulation/craft_fire.h"
@@ -331,6 +332,12 @@ void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode)
     hal_QuatRotateVector(&q, a2, a2);
 }
 RE_HOOK(0x00402C27, Ai_Wobble);
+
+// x87 `fcomp 0.0; test ah,0x40`: NaN counts as zero.
+static inline bool X87IsZeroAi(f32 x)
+{
+    return !(x < 0.0f || x > 0.0f);
+}
 
 // ---- target selection ------------------------------------------------------------------------
 
@@ -668,3 +675,118 @@ void __cdecl Ai_SetGunTarget(void* ai, f32 delay, s32 which)
     AiGun_SetTarget((u8*)ai + (which == 0 ? 0x138 : 0x164), delay);
 }
 RE_HOOK(0x00402AE9, Ai_SetGunTarget);
+
+// ---- gun timers (0x00402672..0x00402a26) --------------------------------------------------------
+
+static inline f32 Ai_BitsToF32(s32 bits)
+{
+    f32 f;
+    memcpy(&f, &bits, 4);
+    return f;
+}
+
+typedef s32(__cdecl* AiGunCallback)(GameObj* obj, s32 burst);
+
+// 0x00402672
+static void __cdecl AiGun_Setup(AiGun* gun, f32 period, f32 pause, f32 shots, f32 variance, void* callback,
+                                f32 e, f32 f, f32 coneDeg)
+{
+    gun->period = period;
+    gun->pause = pause;
+    gun->shots = (s16)(s32)shots;
+    if (gun->shots == 0)
+        gun->shots++;
+    gun->variance = variance;
+    gun->callback = callback;
+    gun->timer = 0.0f;
+    gun->armed = 1;
+    gun->shot = 0;
+    gun->delay = 0.0f;
+    gun->burst = 0;
+    gun->damageScale = 1.0f;
+    gun->unk_24 = (s16)(s32)(f * 100.0f);
+    gun->unk_26 = (s16)(s32)(e * 100.0f);
+    if (coneDeg > 45.0f)
+        coneDeg = 45.0f;
+    gun->cone = (u8)(s32)(coneDeg * 2.8222222f);
+    gun->unk_29 = 0;
+    gun->unk_20 = 0;
+}
+RE_HOOK(0x00402672, AiGun_Setup);
+
+// 0x00402761: the float arguments arrive as bit patterns (see ai.h).
+void __cdecl Ai_SetupGun(void* ai, s32 period, s32 pause, s32 shots, s32 variance, void* callback, s32 which,
+                         f32 e, f32 f, s32 coneDeg)
+{
+    AiGun* gun = &((AiRec*)ai)->guns[which == 0 ? 0 : 1];
+    AiGun_Setup(gun, Ai_BitsToF32(period), Ai_BitsToF32(pause), Ai_BitsToF32(shots), Ai_BitsToF32(variance),
+                callback, e, f, Ai_BitsToF32(coneDeg));
+}
+RE_HOOK(0x00402761, Ai_SetupGun);
+
+// 0x004027bc: per-frame gun timer. When the shot timer runs out the callback fires (burst 0);
+// after `shots` shots the gun pauses (`pause` seconds, unarmed) or starts over. While a burst
+// delay runs, every expiry calls the callback with an increasing burst number. A callback
+// returning nonzero detaches it (the gun stops). `unused` is never read.
+static void __cdecl AiGun_Update(AiRec* ai, AiGun* gun, f32 dt, s32 unused)
+{
+    (void)unused;
+    if (gun->callback == nullptr)
+        return;
+    AiGunCallback cb;
+    gun->timer = gun->timer - dt;
+    if (gun->timer > 0.0f && !(gun->delay > 0.0f))
+        return;
+
+    if (gun->delay > 0.0f) {
+        gun->delay = gun->delay - dt;
+        if (!(gun->delay > 0.0f) && gun->armed != 0) {
+            gun->delay = 0.0f;
+            gun->burst++;
+            cb = (AiGunCallback)gun->callback;
+            if (cb(Obj_Get(ai->objId), gun->burst) != 0)
+                gun->callback = nullptr;
+        }
+        return;
+    }
+
+    if (gun->armed == 0) {
+        // End of the pause: re-arm, the next update fires.
+        gun->timer = 0.0f;
+        gun->armed = 1;
+        gun->shot = 0;
+        gun->delay = 0.0f;
+        gun->burst = 0;
+        return;
+    }
+
+    gun->delay = 0.0f;
+    gun->burst = 0;
+    cb = (AiGunCallback)gun->callback;
+    if (cb(Obj_Get(ai->objId), 0) != 0)
+        gun->callback = nullptr;
+    gun->shot++;
+    if (gun->shot >= gun->shots) {
+        if (!X87IsZeroAi(gun->pause)) {
+            gun->armed = 0;
+            gun->timer = gun->pause;
+            return;
+        }
+        gun->shot = 0;
+    }
+    gun->timer = gun->period / (f32)gun->shots;
+    if (!X87IsZeroAi(gun->variance)) {
+        double t = gun->timer;
+        s32 r = crt_rand() & 0x7f;
+        gun->timer = (f32)(crt_fabs((double)(((f32)r - 64.0f) / (64.0f / gun->variance))) + t);
+    }
+}
+RE_HOOK(0x004027BC, AiGun_Update);
+
+// 0x004029df
+void __cdecl Ai_UpdateGun(void* ai, f32 dt, s32 unused, s32 which)
+{
+    AiRec* rec = (AiRec*)ai;
+    AiGun_Update(rec, &rec->guns[which == 0 ? 0 : 1], dt, unused);
+}
+RE_HOOK(0x004029DF, Ai_UpdateGun);

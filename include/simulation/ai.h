@@ -66,10 +66,11 @@ RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));
 // Gun timers (AiRec+0x138 gun 0, +0x164 gun 1). Arguments a, b, c, d and e..g are f32 in the
 // original (passed here as their bit patterns): a = burst period (seconds, divided by the shot
 // count), b = pause after a burst (0 = none), c = shots per burst (ftol, at least 1), d = random
-// variance, e/f = x100 to s16, g = cone in degrees (> 45 -> 45). Verified (10 args).
-RE_FUNC(0x00402761, void, __cdecl, Ai_SetupGun,
-        (void* ai, s32 a, s32 b, s32 c, s32 d, void* callback, s32 which, f32 e, f32 f, s32 g));
-RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));
+// variance, e/f = x100 to s16, g = cone in degrees (> 45 -> 45). Verified (10 args). AiGun in craft.h.
+void __cdecl Ai_SetupGun(void* ai, s32 period, s32 pause, s32 shots, s32 variance, void* callback, s32 which,
+                         f32 e, f32 f, s32 coneDeg);
+// Gun timer of gun `which` (verified; the third argument is not used).
+void __cdecl Ai_UpdateGun(void* ai, f32 dt, s32 unused, s32 which);
 RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
 RE_FUNC(0x004037D7, void, __cdecl, AiMove_SteerToward, (void* frame, f32* to, f32 maxDist, f32* out));
 RE_FUNC(0x004015A7, u8, __cdecl, Ai_IsVisible, (HalVec3* center, f32 radius));
