@@ -77,3 +77,8 @@ typedef struct ImgWriteVtbl {
     s32 (*unk1c)(void);
     s32 (*unk20)(void);
 } ImgWriteVtbl;
+
+// Bitmap sprite/glyph stamping (src/Libs/insane/source/image/bitblit.c). The source only supplies an
+// alpha mask: `color` is the stamp colour, `alpha` selects a row of the blend table at 0x5c27f0.
+void __cdecl Bitmap_StretchRow(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src, u32 *palette,
+                               s32 w, s32 h, u32 alpha, u32 color, s32 bufIdx);

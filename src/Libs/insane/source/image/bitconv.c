@@ -196,8 +196,6 @@ RE_HOOK(0x00533D46, Bitmap_LookupRowAlt);
 RE_FUNC(0x005506D0, void, __cdecl, Mem_Copy, (void *dst, const void *src, u32 n));
 RE_FUNC(0x00531BEE, void, __cdecl, Bitmap_HLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, u32 color));
 RE_FUNC(0x00531D2C, void, __cdecl, Bitmap_VLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, u32 color));
-RE_FUNC(0x0053370D, void, __cdecl, Bitmap_StretchRow,
-        (s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6, s32 a7, s32 a8, s32 a9));
 
 // 005307c0: copies `rows` rows of `bytes` bytes between two pixel buffers (dst/src row pitches are
 // separate); the start is offset by (x, y) in each.
@@ -225,8 +223,9 @@ void __cdecl Bitmap_FrameRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, 
 RE_HOOK(0x00531F90, Bitmap_FrameRect);
 
 // 00533a05: forwards its ten arguments to Bitmap_StretchRow.
-void __cdecl Bitmap_StretchRowWrap(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6, s32 a7, s32 a8, s32 a9)
+void __cdecl Bitmap_StretchRowWrap(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src, u32 *palette,
+                                   s32 w, s32 h, u32 alpha, u32 color, s32 bufIdx)
 {
-    Bitmap_StretchRow(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9);
+    Bitmap_StretchRow(dstPtr, dst, srcPtr, src, palette, w, h, alpha, color, bufIdx);
 }
 RE_HOOK(0x00533A05, Bitmap_StretchRowWrap);

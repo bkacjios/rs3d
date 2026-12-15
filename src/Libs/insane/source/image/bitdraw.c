@@ -159,3 +159,129 @@ void __cdecl Bitmap_FillRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s
     }
 }
 RE_HOOK(0x00530830, Bitmap_FillRect);
+
+RE_FUNC(0x0052F874, s32, __cdecl, Bitmap_UnpackToRGBA, (const u8 *src, InsaneBitmap *bm, s32 count, u32 *palette, u8 *rgba));
+#define g_blendTable RE_ARRAY(0x005C27F0, u8)  // [alpha * 256 + v] = v * alpha / 255
+#define g_rgbaScratch RE_ARRAY(0x006BEE98, u8) // unpacked RGBA row
+
+// 00532030: fill with alpha blend. `alpha` 0..255: dst = color * alpha + dst * (255 - alpha) (via the table).
+// Indexed bitmaps ignore alpha and fill solid.
+void __cdecl Bitmap_FillRectBlend(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color, s32 alpha)
+{
+    u8 pixel[20];
+    if (clip == 0) {
+        if (y < 0) {
+            h += y;
+            y = 0;
+        }
+        if (bm->height < y + h)
+            h = bm->height - y;
+        if (x < 0) {
+            w += x;
+            x = 0;
+        }
+        if (bm->width < x + w)
+            w = bm->width - x;
+    } else {
+        if (y < clip->y) {
+            h += y - clip->y;
+            y = clip->y;
+        }
+        if (clip->y + clip->h < y + h)
+            h = clip->y + clip->h - y;
+        if (x < clip->x) {
+            w += x - clip->x;
+            x = clip->x;
+        }
+        if (clip->x + clip->w < x + w)
+            w = clip->x + clip->w - x;
+    }
+    if (w <= 0 || h <= 0)
+        return;
+    if (bm->kind == 0)
+        pixel[0] = (u8)color;
+    else
+        Bitmap_PackFromRGBA(pixel, bm, 1, 0, (u8 *)&color);
+    u8 *row = bm->bits + bm->pitch * y + x * bm->bytesPerPixel;
+    if (bm->kind == 0) {
+        for (s32 n = h; n > 0; n--) {
+            Bitmap_FillSpan(row, bm, w, pixel);
+            row += bm->pitch;
+        }
+        return;
+    }
+    const u8 *srcTab = g_blendTable + alpha * 256;
+    const u8 *dstTab = g_blendTable + (0xff - alpha) * 256;
+    bool direct = bm->kind == 2 && bm->bytesPerPixel == 4 && bm->redShift == 0 && bm->greenShift == 8
+                  && bm->blueShift == 16;
+    u8 *scratch = g_rgbaScratch;
+    u32 cr = srcTab[color & 0xff];
+    u32 cg = srcTab[(color >> 8) & 0xff];
+    u32 cb = srcTab[(color >> 16) & 0xff];
+    for (s32 n = h; n > 0; n--) {
+        if (direct)
+            scratch = row;
+        else if (Bitmap_UnpackToRGBA(row, bm, w, 0, scratch) != 0)
+            return;
+        u8 *p = scratch;
+        for (s32 i = w; i > 0; i--, p += 4) {
+            p[0] = (u8)(cr + dstTab[p[0]]);
+            p[1] = (u8)(cg + dstTab[p[1]]);
+            p[2] = (u8)(cb + dstTab[p[2]]);
+        }
+        if (!direct && Bitmap_PackFromRGBA(row, bm, w, 0, scratch) != 0)
+            return;
+        row += bm->pitch;
+    }
+}
+RE_HOOK(0x00532030, Bitmap_FillRectBlend);
+
+// 005323b0: filled ellipse inscribed in the box (x,y)-(w,h) using the midpoint algorithm; the frame
+// is the filled shape in `light`. (`dark` is unused.) Note w and h are the opposite corner here:
+// the semi-axes come from |x - w| and |y - h|.
+void __cdecl Bitmap_FrameRectBevel(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 light, u32 dark)
+{
+    (void)dark;
+    s32 cx0 = (x + w) / 2;
+    s32 cy0 = (y + h) / 2;
+    s32 cx1 = (x + 1 + w) / 2;
+    s32 cy1 = (y + 1 + h) / 2;
+    s32 dx = x - w;
+    if (dx < 0)
+        dx = -dx;
+    s32 dy = y - h;
+    if (dy < 0)
+        dy = -dy;
+    s32 b = dy / 2;
+    s32 col = 0;
+    s32 a2 = (dx / 2) * (dx / 2);
+    s32 b2 = b * b;
+    s32 err = (b2 - a2 * b) + a2 / 4;
+    s32 t1 = 0;
+    s32 t2 = a2 * 2 * b;
+    while (t1 < t2) {
+        Bitmap_VLine(bm, clip, cx0 - col, cy0 - b, (cy1 - cy0) + b * 2 + 1, light);
+        Bitmap_VLine(bm, clip, cx1 + col, cy0 - b, (cy1 - cy0) + b * 2 + 1, light);
+        if (err > 0) {
+            b--;
+            t2 -= a2 * 2;
+            err -= t2;
+        }
+        col++;
+        t1 += b2 * 2;
+        err += b2 + t1;
+    }
+    err += (((a2 - b2) * 3) / 2 - (t1 + t2)) / 2;
+    for (; b >= 0; b--) {
+        Bitmap_HLine(bm, clip, cx0 - col, cy0 - b, (cx1 - cx0) + col * 2 + 1, light);
+        Bitmap_HLine(bm, clip, cx0 - col, cy1 + b, (cx1 - cx0) + col * 2 + 1, light);
+        if (err < 0) {
+            col++;
+            t1 += b2 * 2;
+            err += t1;
+        }
+        t2 -= a2 * 2;
+        err += a2 - t2;
+    }
+}
+RE_HOOK(0x005323B0, Bitmap_FrameRectBevel);

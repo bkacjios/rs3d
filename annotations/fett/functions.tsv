@@ -519,18 +519,18 @@
 00531bee	Bitmap_HLine	void __cdecl Bitmap_HLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 len, u32 color)	Clipped horizontal span
 00531d2c	Bitmap_VLine	void __cdecl Bitmap_VLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 len, u32 color)	Clipped vertical span
 00531f90	Bitmap_FrameRect	void __cdecl Bitmap_FrameRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color)	One pixel rectangle outline
-00532030	Bitmap_FillRectBlend	void __cdecl Bitmap_FillRectBlend(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color)	Fill with alpha blend (unpacks, blends, repacks rows)
-005323b0	Bitmap_FrameRectBevel	void __cdecl Bitmap_FrameRectBevel(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 light, u32 dark)	Bevelled frame (map node boxes)
+00532030	Bitmap_FillRectBlend	void __cdecl Bitmap_FillRectBlend(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color, s32 alpha)	Fill with alpha blend through the table at 0x5c27f0 (alpha 0..255)
+005323b0	Bitmap_FillEllipse	void __cdecl Bitmap_FillEllipse(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 light, u32 dark)	Filled ellipse (midpoint algorithm) between corners (x,y)-(w,h); dark unused (map node bubbles)
 00532640	Bitmap_QuantizeToPalette	void __cdecl Bitmap_QuantizeToPalette(void *src, void *dst, s32 w, s32 h, u32 *palette)	Maps a true colour image to the nearest palette entry (graphic import)
 005328ec	Bitmap_QuantizeRow	void __cdecl Bitmap_QuantizeRow(void *a, void *b, s32 count)	helper of Bitmap_QuantizeToPalette
 00532ae0	Bitmap_ImageFilter	void __cdecl Bitmap_ImageFilter(void *a, void *b)	front of Bitmap_ImageFilterCore (graphic import)
-00532b90	Bitmap_ImageScale	void __cdecl Bitmap_ImageScale(void *a, void *b)	Graphic import helper (work bitmap)
-00532eff	Bitmap_ImageConvert	void __cdecl Bitmap_ImageConvert(void *a, void *b)	Pixel format conversion used by TGA reader/graphic import
-00533267	Bitmap_ImageConvertToFormat	void __cdecl Bitmap_ImageConvertToFormat(void *a, void *b)	Converts an image to the target bitmap format (TGA reader/writer)
-00533420	Bitmap_StretchBlit	void __cdecl Bitmap_StretchBlit(void *args)	Scaled/stretched blit for page cells (PageRes_Draw)
-0053370d	Bitmap_StretchRow	void __cdecl Bitmap_StretchRow(void *args)	Stretch helper (unpack, blend, pack)
-00533a05	Bitmap_StretchRowWrap	void __cdecl Bitmap_StretchRowWrap(void *args)	wrapper of Bitmap_StretchRow
-00533a3a	Bitmap_StretchSetup	void __cdecl Bitmap_StretchSetup(void *args)	
+00532b90	Bitmap_BlitRotate90	void __cdecl Bitmap_BlitRotate90(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src)	Clipped copy of src rotated 90 degrees (same bytes per pixel)
+00532eff	Bitmap_BlitMirrorH	void __cdecl Bitmap_BlitMirrorH(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src)	Clipped copy of src mirrored left to right (same bytes per pixel)
+00533267	Bitmap_BlitFlipV	void __cdecl Bitmap_BlitFlipV(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette)	Clipped copy of src flipped top to bottom, converting pixel format per row (Bitmap_ConvertPixels)
+00533420	Bitmap_StampMask	void __cdecl Bitmap_StampMask(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette, u32 alpha, u32 color)	Clipped stamp of the source alpha mask in a solid colour (glyphs); alpha low 16 bits 0 = no-op; guarded against re-entry via 0x6c5298
+0053370d	Bitmap_StampRow	void __cdecl Bitmap_StampRow(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src, u32 *palette, s32 w, s32 h, u32 alpha, u32 color, s32 bufIdx)	Stamp rows: source alpha (scaled by blend row alpha) blends color into dst; >=0xf0 opaque, <=0x10 skipped
+00533a05	Bitmap_StampRowWrap	void __cdecl Bitmap_StampRowWrap(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src, u32 *palette, s32 w, s32 h, u32 alpha, u32 color, s32 bufIdx)	forwards to Bitmap_StampRow
+00533a3a	Bitmap_StampMaskIndexed	void __cdecl Bitmap_StampMaskIndexed(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src, u32 *palette, s32 w, s32 h, u32 alpha, u8 value)	Indexed to indexed: writes value where the palette entry alpha bit 7 is set
 00533ae0	Bitmap_FillSpan	void __cdecl Bitmap_FillSpan(u8 *dst, InsaneBitmap *bm, s32 count, const u8 *pixel)	Fills count pixels with one packed pixel value (1,2,3,4 bytes per pixel)
 00533ca4	Bitmap_LookupRow	void __cdecl Bitmap_LookupRow(void *a, void *b, void *dst, const u16 *src, u32 count, s8 bytesPerPixel, const void *table)	8-bit indices through a palette table to 1/2/3/4 byte pixels
 00533d46	Bitmap_LookupRowAlt	void __cdecl Bitmap_LookupRowAlt(void *a, void *b, void *dst, const u16 *src, u32 count, s8 bytesPerPixel, const void *table)	variant of Bitmap_LookupRow
