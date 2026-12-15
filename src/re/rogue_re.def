@@ -1,0 +1,3 @@
+LIBRARY rogue_re.dll
+EXPORTS
+    RE_Attach @1

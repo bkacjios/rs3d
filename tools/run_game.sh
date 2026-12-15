@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Launch Rogue Squadron 3D under Wine.
+#
+#   tools/run_game.sh [--original] [--desktop WxH] [--timeout SEC] [--shot SEC] [-- args...]
+#
+#   --original     run work/game/original.exe (unmodified) instead of the
+#                  patched "ROGUE SQUADRON.EXE" that loads rogue_re.dll
+#   --desktop WxH  size of the Wine virtual desktop (default 800x600). The game
+#                  ALWAYS runs inside a virtual desktop, never on the real display.
+#   --timeout SEC  kill the game after SEC seconds (for unattended tests)
+#   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot of the Wine desktop to
+#                  work/logs/<run>.<SEC>s.png (build/wshot.exe + ImageMagick `magick`)
+#
+# Logs (work/logs/<run>.*):  .wine.log  Wine stderr (WINEDEBUG quiet unless set)
+#                            .game.log  the game's own log (ROGUE.LOG / ORIGINAL.LOG)
+#                            .re.log    rogue_re.dll hook log (hooked runs)
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK="$ROOT/work"
+GAME="$WORK/game"
+export WINEPREFIX="$WORK/wineprefix"
+export WINEDEBUG="${WINEDEBUG:--all}"
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+
+EXE="ROGUE SQUADRON.EXE"; MODE=hooked; DESKTOP="800x600"; TIMEOUT=0; SHOT=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --original) EXE="original.exe"; MODE=original ;;
+        --desktop)  DESKTOP="$2"; shift ;;
+        --timeout)  TIMEOUT="$2"; shift ;;
+        --shot)     SHOT="$2"; shift ;;
+        --) shift; break ;;
+        *) echo "unknown option $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+[ -f "$WINEPREFIX/system.reg" ] || { echo "run tools/setup_wine.sh first" >&2; exit 1; }
+if [ "$MODE" = hooked ]; then
+    DLL="$ROOT/decomp/build/rogue_re.dll"
+    [ -f "$DLL" ] && cp "$DLL" "$GAME/rogue_re.dll"
+    [ -f "$GAME/rogue_re.dll" ] || { echo "no rogue_re.dll: build decomp first" >&2; exit 1; }
+    # Unpatched (identical to original.exe)? Add the rogue_re.dll import.
+    if cmp -s "$GAME/original.exe" "$GAME/$EXE"; then
+        python3 "$ROOT/decomp/tools/patch_exe.py" || exit 1
+    fi
+fi
+
+mkdir -p "$WORK/logs"
+RUN="$(date +%Y%m%d-%H%M%S)-$MODE"
+LOG="$WORK/logs/$RUN"
+# The game appends its debug log to <NAME>.LOG in cwd when the environment
+# variable <NAME>_ENABLE_LOGFILE is set (getenv in FUN_00588200). NAME is the
+# exe basename from the command line, cut at the first '.' or ' ', upper-cased.
+# (<NAME>_ENABLE_LOG would also open an on-screen console: not used.)
+GLOG="$( [ $MODE = original ] && echo ORIGINAL || echo ROGUE )"
+export "${GLOG}_ENABLE_LOGFILE=1"
+rm -f "$GAME/$GLOG.LOG" "$GAME/rogue_re.log"
+
+cd "$GAME"   # the game resolves all data paths relative to cwd
+wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
+PID=$!
+echo "run $RUN (pid $PID), logs in $LOG.*"
+
+if [ "$SHOT" != 0 ]; then
+    # wshot.exe (tools/wshot) runs on the same Wine desktop and grabs it.
+    ( prev=0
+      for t in ${SHOT//,/ }; do
+          sleep $((t - prev)); prev=$t
+          wine explorer "/desktop=Rogue,$DESKTOP" "$(winepath -w "$ROOT/decomp/build/wshot.exe")" \
+              "$(winepath -w "$LOG.${t}s.bmp")" >/dev/null 2>&1
+          # explorer returns before wshot has written the file
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$LOG.${t}s.bmp" ] && break; sleep 1; done; sleep 1
+          [ -f "$LOG.${t}s.bmp" ] && magick "$LOG.${t}s.bmp" "$LOG.${t}s.png" && rm -f "$LOG.${t}s.bmp" \
+              && echo "screenshot: $LOG.${t}s.png"
+      done ) &
+fi
+if [ "$TIMEOUT" -gt 0 ]; then
+    ( sleep "$TIMEOUT"; WINEPREFIX="$WINEPREFIX" wineserver -k ) &
+    KILLER=$!
+fi
+wait $PID; RC=$?
+WINEPREFIX="$WINEPREFIX" wineserver -w
+[ -n "${KILLER:-}" ] && kill "$KILLER" 2>/dev/null
+wait 2>/dev/null
+[ -f "$GAME/$GLOG.LOG" ]     && cp "$GAME/$GLOG.LOG" "$LOG.game.log"
+[ -f "$GAME/rogue_re.log" ]  && cp "$GAME/rogue_re.log" "$LOG.re.log"
+echo "exit $RC"
+exit $RC

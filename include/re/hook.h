@@ -1,0 +1,86 @@
+// Hook runtime for incremental decompilation of ROGUE SQUADRON.EXE (v1.0 CD).
+//
+// rogue_re.dll is loaded into the original game process (the patched EXE
+// imports it). At DLL attach it overwrites the first 5 bytes of each
+// registered original function with `JMP replacement`, so every caller in
+// the original code runs our C++ instead. Everything not yet decompiled stays
+// original and is reached by address.
+//
+// Three tools, all keyed by the original virtual address (image base 0x400000):
+//
+//   1. Replace an original function:
+//
+//        int __cdecl HighScores_Load() { ... }
+//        RE_HOOK(0x004DBAD0, HighScores_Load);
+//
+//      The replacement must have the original calling convention and
+//      argument layout (see "Calling conventions" below).
+//
+//   2. Call an original function (not yet decompiled, or hooked: a call to a
+//      hooked address lands in our replacement, which is what the game does):
+//
+//        RE_FUNC(0x0059EBF0, FILE*, __cdecl, crt_fopen, (const char* path, const char* mode));
+//        FILE* f = crt_fopen(path, "rb");
+//
+//   3. Refer to an original global:
+//
+//        #define g_highScores RE_GLOBAL(0x00647AF2, HighScoreEntry[10])
+//        #define g_logFileName RE_ARRAY(0x006DFA8C, char)   // char*
+//
+// Calling conventions (MSVC 5 vs. MinGW GCC, i386):
+//   __cdecl    identical.
+//   __stdcall  identical (MinGW decorates names; irrelevant, we bind by address).
+//   __fastcall identical: ECX, EDX, rest on stack, callee pops.
+//   __thiscall MSVC: `this` in ECX, args on stack, callee pops. GCC supports
+//              __thiscall (= __attribute__((thiscall))) on free functions, so
+//              write methods as free functions with an explicit first `self`
+//              parameter:   int __thiscall Craft_Update(Craft* self, float dt);
+//              (Fallback if a compiler lacks it: __fastcall with an unused
+//              second `int edx` parameter has the same ABI.)
+//   Ghidra often labels MSVC CRT functions __thiscall because of stray ECX
+//   use (lock helpers); check the callers' stack cleanup before trusting it.
+//   Return values: EAX (EDX:EAX for 64-bit), float/double in ST0 in both.
+//   Structs returned by value differ between compilers: avoid; use pointers.
+//
+// Hooks can be disabled at run time for A/B testing (the original code then
+// runs): set RE_DISABLE=name1,name2 or RE_DISABLE=all in the environment.
+#pragma once
+
+#include <stdint.h>
+
+namespace re {
+
+struct HookReg {
+    uintptr_t original;     // original function address in the game EXE
+    void* replacement;      // our function
+    const char* name;       // for logs and RE_DISABLE
+    HookReg* next;
+    HookReg(uintptr_t addr, void* fn, const char* n);
+};
+
+// Write all registered JMPs. Called once from DllMain. Returns hook count.
+int InstallHooks();
+
+// Log to rogue_re.log (in the game's cwd) and OutputDebugString.
+void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+
+} // namespace re
+
+#define RE_CAT2(a, b) a##b
+#define RE_CAT(a, b) RE_CAT2(a, b)
+
+// Register `fn` as the replacement for the original function at `addr`.
+// Place at file scope after the function definition.
+#define RE_HOOK(addr, fn) \
+    static ::re::HookReg RE_CAT(re_hook_, __LINE__)((uintptr_t)(addr), (void*)&(fn), #fn)
+
+// Declare a callable pointer to an original function.
+//   RE_FUNC(0x00587A50, void, __cdecl, Log_Printf, (const char* fmt, ...));
+#define RE_FUNC(addr, ret, cc, name, params) \
+    static ret (cc* const name) params = reinterpret_cast<ret (cc*) params>(addr)
+
+// Lvalue of an original global of type `type` at `addr`.
+#define RE_GLOBAL(addr, type) (*reinterpret_cast<type*>(addr))
+
+// Pointer to an original global array of `type` at `addr` (indexable).
+#define RE_ARRAY(addr, type) (reinterpret_cast<type*>(addr))

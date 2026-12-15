@@ -1,0 +1,28 @@
+REGEDIT4
+
+; Registry state for running Rogue Squadron 3D (v1.0 CD) under Wine.
+; Imported by tools/setup_wine.sh. Game is 32-bit, so under a WoW64
+; prefix its HKLM\SOFTWARE view is HKLM\SOFTWARE\Wow6432Node.
+; VDEVICE: wined3d's DirectDraw device description (game log lists devices).
+; Values as the installer and the ROGUE.EXE launcher
+; normally write them.
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\LucasArts Entertainment Company LLC\Rogue Squadron\v1.0]
+"Install Path"="C:\\Rogue"
+"Executable"="C:\\Rogue\\Rogue Squadron.exe"
+"Source Path"="D:\\"
+"Source Dir"="D:\\"
+"CD Path"="D:\\"
+"Driver"="D3D"
+"VDEVICE"="DirectDraw HAL"
+"SoundCard"="TRUE"
+"3DSetup"="TRUE"
+"DefVidID"="0"
+
+; D: = work/cd, a read-only mirror of the CD's \ROGUE dir.
+; The game's CD check (FUN_004ec466) needs: GetDriveType(CD Path)==DRIVE_CDROM,
+; fopen("<CD>\Rogue\Data\bundle.000","w") to FAIL, volume label starting
+; "ROGUE_1_00" (from work/cd/.windows-label), and
+; rogue\images\zScrnWipePageflip.TGA of size 0xB00000 in the CD data.
+[HKEY_LOCAL_MACHINE\Software\Wine\Drives]
+"d:"="cdrom"

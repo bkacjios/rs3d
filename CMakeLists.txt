@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.20)
+if(NOT CMAKE_TOOLCHAIN_FILE)
+    set(CMAKE_TOOLCHAIN_FILE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/i686-w64-mingw32.cmake)
+endif()
+project(rogue_re C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+# rogue_re.dll: hook runtime + decompiled game code. Loaded by the patched
+# "ROGUE SQUADRON.EXE" (see tools/patch_exe.py); redirects original functions
+# to the replacements in src/.
+file(GLOB_RECURSE RE_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
+# Work in progress that does not compile yet: name it *.wip.cpp / *.wip.c, or
+# exclude it locally with -DRE_EXCLUDE_REGEX='...'.
+set(RE_EXCLUDE_REGEX "\\.wip\\.c(pp)?$" CACHE STRING "regex of src files to leave out")
+list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
+add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
+set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
+target_include_directories(rogue_re PRIVATE include types)
+target_compile_options(rogue_re PRIVATE
+    -Wall -Wno-unused-function
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+# Self-contained DLL: only system DLLs (kernel32, msvcrt, user32) at runtime.
+# Image base far above the game's 0x400000-0x7FF000 image.
+target_link_options(rogue_re PRIVATE -static -static-libgcc -static-libstdc++
+    -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)
+
+# wshot.exe: tiny in-Wine screenshot tool (captures the Wine virtual desktop).
+add_executable(wshot tools/wshot/wshot.c)
+target_link_options(wshot PRIVATE -static -mwindows)
+target_link_libraries(wshot PRIVATE gdi32 user32)
