@@ -48,7 +48,7 @@ typedef struct CraftVars {
     f32  levelRate;         /* +0x134 auto-level gain */
     u8   unk_138[4];
     f32  rollImpulse;       /* +0x13c added to roll each frame, decays by rollImpulseDecay */
-    f32  rollImpulseDecay;  /* +0x140 */
+    f32  rollImpulseDecay;  /* +0x140; while dying: roll spin, degrees per second (+-60, grows to +-180) */
     u8   unk_144[8];
     f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
     f32  pitchImpulseDecay; /* +0x150 */
@@ -58,7 +58,8 @@ typedef struct CraftVars {
     u16  statusFlags;       /* +0x180 CraftStatus bits */
     u8   unk_182[2];
     f32  invulnTimer;       /* +0x184 Craft_UpdateInvulnerable: status becomes CRAFTST_PLAYER at 0 */
-    u8   unk_188[8];
+    u8   unk_188[4];
+    f32  explodeTimer;      /* +0x18c dying: Craft_Explode when it runs out (6 s from Craft_Die) */
     f32  boostTimer;        /* +0x190 V-wing afterburner: 12 s on ACT_SPECIAL, counts down */
     u8   unk_194[4];
     HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */

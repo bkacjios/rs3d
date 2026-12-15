@@ -1262,3 +1262,313 @@ finish:
     return result;
 }
 RE_HOOK(0x00415750, Craft_Collide);
+
+// ============================================================================================
+// Death and crash (cockpit.c 0x0041263f..0x004135c4)
+// ============================================================================================
+
+#define g_LoopFlagsC     RE_GLOBAL(0x00704D24, u32)    // g_LoopFlags; 0x100: the player is down
+#define g_LoopEventsC    RE_GLOBAL(0x00704D38, u32)    // g_LoopEvents
+#define g_CurPlayer      RE_GLOBAL(0x00704D34, u8)
+// Per-viewport fixed camera objects, stride 0x3e0 (the default chase camera of each player). [I]
+#define g_ViewCameras    (reinterpret_cast<u8*>(0x007065B8))
+
+RE_FUNC(0x0042171B, void, __cdecl, Secondary_FreeAll, (void));
+RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
+RE_FUNC(0x0041C71D, void, __cdecl, Speeder_NotifyCableCut, (void));
+RE_FUNC(0x00402644, void, __cdecl, Obj_SetFlag10, (GameObj* obj));
+RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
+RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));
+RE_FUNC(0x004DE423, void, __cdecl, FF_StopAll, (void));
+RE_FUNC(0x00477ADC, void, __cdecl, Mtx_ToEuler, (HalMatrix* m, HalVec3* pos, f32* euler));
+// Smoke trail object following objId; returns its id or 0xffff.
+RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
+// audio effects. Argument lists from the call sites (the annotations differ):
+RE_FUNC(0x004830A1, void, __cdecl, Sfx_SpawnWaterSplash, (ObjBody* pos, f32 size, f32 height, f32 a, f32 life, f32 b));
+RE_FUNC(0x00485508, void, __cdecl, Sfx_SpawnSpriteDefault, (ObjBody* pos, u16 objId, f32 a, f32 b, f32 life));
+RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash, (s32 type, ObjBody* pos, HalVec3* dir, const u8* color,
+        f32 startScale, f32 endScale, f32 lightScale, f32 life));
+RE_FUNC(0x0047F7D4, void, __cdecl, Sfx_RandomConeDir, (HalVec3* dir, HalVec3* out, f32 len, s32 spreadDeg,
+        s32 yawRange, s32 yawBase));
+RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
+RE_FUNC(0x0047F124, void, __cdecl, Sfx_SpawnDebris, (ObjBody* pos, HalVec3* vel, f32 spin, f32 life, f32 scale));
+RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (ObjBody* pos, f32 scale));
+RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (ObjBody* at, f32 halfWidth, f32 halfLength, u32 type));
+
+// rand() & 0x7f, centred: -64..63
+static inline f32 RandCentred127()
+{
+    return (f32)(crt_rand() & 0x7f) - 64.0f;
+}
+
+// 0x0041263f: the craft hits the ground (or water) for good. Weapons and attached objects go,
+// the craft becomes CRASHED|HIDDEN|NO_SHADOW, the camera switches to the explosion view, then
+// either a water splash (inWater on water surface) or fire, two flashes and 2..4 explosions, and
+// always 10..14 debris pieces.
+void __cdecl Craft_Explode(CraftVars* cv, s8 inWater)
+{
+    u8 flashColor[4] = {0x9c, 0x52, 0x10, 0xff};
+    u16 status = Player_Craft(cv->player)->statusFlags;
+    if ((status & CRAFTST_CRASHED) || (status & CRAFTST_EXPLODED))
+        return;
+    Secondary_FreeAll();
+    Speeder_NotifyCableCut();
+    Craft_FreeAttached(cv);
+    cv->attachedList = List_Create(nullptr);
+    Craft_ClampToGround(cv);
+    g_LoopFlagsC |= 0x100;
+    cv->statusFlags &= ~(CRAFTST_PLAYER | CRAFTST_DYING);
+    cv->statusFlags |= CRAFTST_HIDDEN | CRAFTST_NO_SHADOW | CRAFTST_CRASHED;
+    cv->invulnTimer = 0.5f;
+    cv->body.vel.y = 0.0f;
+    Obj_SetFlag10(Obj_Get(cv->objId));
+    cv->rollImpulseDecay = 0.0f;
+
+    // Explosion view unless the player's own fixed camera is watching from elsewhere.
+    u16* cam = Viewport_Camera(cv->player);
+    HalVec3 d;
+    d.x = cv->body.frame.pos.x - reinterpret_cast<f32*>(cam)[4];
+    d.y = cv->body.frame.pos.y - reinterpret_cast<f32*>(cam)[5];
+    d.z = cv->body.frame.pos.z - reinterpret_cast<f32*>(cam)[6];
+    f32 dist = hal_VecLength(&d);
+    u8* ownCamera = g_ViewCameras + cv->player * 0x3e0;
+    if (Viewport_Camera(cv->player)[2] == 3 || (!(cam[0] & 0x10) && cam[2] == 2 && dist < 0.75f)) {
+        Camera_StartExplodeView(cv);
+    } else if (reinterpret_cast<u8*>(cam) != ownCamera) {
+        if (!(cam[0] & 0x10))
+            Camera_StartExplodeView(cv);
+        else if (cam[1] != 4)
+            Camera_StartExplodeView(cv);
+        else if (*reinterpret_cast<u8**>(reinterpret_cast<u8*>(cam) + 0xc0) != ownCamera)
+            Camera_StartExplodeView(cv);
+    }
+
+    cv->health = 0.0f;
+    FF_StopAll();
+    FF_PlayEffect(0x12, -1, -1, 1200, 0);
+    Craft_ClampToGround(cv);
+    Craft_StopScrapeSound(cv);
+    if (inWater == 1 && World_GetSurfaceType(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache) == 1) {
+        Sfx_SpawnWaterSplash(&cv->body, 0.2f, 2.0f, 2.0f, 4.0f, 1.0f);
+    } else {
+        Sfx_SpawnSpriteDefault(&cv->body, cv->objId, 1.875f, 5.625f, 0.2f);
+        Sfx_SpawnExplosionFlash(0x8002, &cv->body, nullptr, nullptr, 0.1875f, 1.875f, 1.0f, 0.6f);
+        Sfx_SpawnExplosionFlash(0x8001, &cv->body, nullptr, flashColor, 0.1875f, 1.875f, 1.0f, 0.4f);
+        int n = crt_rand() % 3 + 2;
+        for (int i = 0; i < n; i++)
+            Explosion_Spawn(&cv->body, (f32)crt_fabs((double)(RandCentred127() / 21.333334f + 1.0f)));
+    }
+    int n = crt_rand() % 5 + 10;
+    HalVec3 coneDir;   // passed to Sfx_RandomConeDir without being set, as in the original
+    HalVec3 vel;
+    for (int i = 0; i < n; i++) {
+        Sfx_RandomConeDir(&coneDir, &vel, 2.0f, 0x3c, 0, 0);
+        Sfx_RandomRange(&vel.x, 3.0f, 4.0f);
+        // arguments are evaluated right to left: scale, life, spin
+        f32 scale = (f32)(crt_fabs((double)(RandCentred127() / 320.0f)) + 0.2);
+        f32 life = (f32)(crt_fabs((double)(RandCentred127() / 128.0f)) + 0.5);
+        f32 spin = (f32)(crt_fabs((double)(RandCentred127() / 12.8f)) + 12.0);
+        Sfx_SpawnDebris(&cv->body, &vel, spin, life, scale);
+    }
+}
+RE_HOOK(0x0041263F, Craft_Explode);
+
+// 0x00412b23: keep the craft 0.125 above the ground under it (y points down).
+void __cdecl Craft_ClampToGround(CraftVars* cv)
+{
+    WorldHit hit;
+    World_GetHeight(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache, &hit);
+    if (hit.pos.y <= cv->body.frame.pos.y)
+        cv->body.frame.pos.y = hit.pos.y - 0.125f;
+}
+RE_HOOK(0x00412B23, Craft_ClampToGround);
+
+// 0x00412b6d: shields gone in the air: the craft becomes DYING and spirals down (spin +-60 by
+// chance), smoking, with the death camera; Craft_UpdateDying explodes it after 6 s or on contact.
+void __cdecl Craft_Die(CraftVars* cv)
+{
+    u16 status = Player_Craft(cv->player)->statusFlags;
+    if ((status & CRAFTST_DYING) || (status & CRAFTST_CRASHED) || (status & CRAFTST_EXPLODED))
+        return;
+    Secondary_FreeAll();
+    Speeder_NotifyCableCut();
+    g_LoopFlagsC |= 0x100;
+    cv->statusFlags &= ~CRAFTST_PLAYER;
+    cv->statusFlags |= CRAFTST_DYING;
+    if ((f32)(crt_rand() & 0x3f) / 64.0f < 0.5f)
+        cv->rollImpulseDecay = -60.0f;
+    else
+        cv->rollImpulseDecay = 60.0f;
+    cv->health = 0.0f;
+    Craft_SayHitComment(cv);
+    cv->explodeTimer = 6.0f;
+    Camera_StartDeathView(cv);
+    u16 smoke = Craft_SpawnSmoke(cv->objId, &cv->body, 1.0f, 20.0f, 3.0f);
+    if (smoke != 0xffff)
+        List_Insert(cv->attachedList, Obj_Get(smoke));
+    Obj_SetFlag10(Obj_Get(cv->objId));
+    FF_StopAll();
+    FF_PlayEffect(0x11, -1, -1, -1, 0);
+    Craft_StopScrapeSound(cv);
+}
+RE_HOOK(0x00412B6D, Craft_Die);
+
+// 0x00412d2d: on land (surface type != 1, water), lay the wreck flat and leave a scorch shadow.
+void __cdecl Craft_CreateCrashShadow(CraftVars* cv)
+{
+    if (World_GetSurfaceType(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache) == 1)
+        return;
+    cv->body.frame.fwd.y = 0.0f;
+    hal_VecNormalize(&cv->body.frame.fwd);
+    cv->body.frame.up.x = 0.0f;
+    cv->body.frame.up.y = 1.0f;
+    cv->body.frame.up.z = 0.0f;
+    Frame_Orthonormalize(&cv->body.frame);
+    Frame_ToMatrix(&Player_Craft(cv->player)->orient, &cv->body.frame, 1.0f);
+    Shadow_CreateObject(&cv->body, 0.375f, 0.46875f, 0xc);
+}
+RE_HOOK(0x00412D2D, Craft_CreateCrashShadow);
+
+// 0x00412de0: DYING. The nose drops (fwd.y grows by 0.5/s, 0.25/s once pointing down, capped at
+// 0.5), the craft rolls by the spin rate, speeds up 1% per frame, and explodes when the timer
+// runs out or it touches anything. The spin rate grows by 2 per frame up to +-180.
+void __cdecl Craft_UpdateDying(CraftVars* cv, f32 dt)
+{
+    HalMatrix* m = &Player_Craft(cv->player)->orient;
+    ObjFrame* f = &cv->body.frame;
+    if (f->fwd.y < 0.0f)
+        f->fwd.y = 0.5f * dt + f->fwd.y;
+    else
+        f->fwd.y = 0.25f * dt + f->fwd.y;
+    if (f->fwd.y > 0.5f)
+        f->fwd.y = 0.5f;
+    Vec_SafeNormalize(&f->fwd);
+    HalQuat q;
+    hal_QuatFromAxisAngle(&q, &f->fwd, cv->rollImpulseDecay * dt);
+    hal_QuatRotateVector(&q, &f->up, &f->up);
+    Vec_SafeNormalize(&f->up);
+    Frame_Orthonormalize(f);
+    Frame_ToMatrix(m, f, 1.0f);
+    cv->body.vel.x = cv->speed * f->fwd.x;
+    cv->body.vel.y = cv->speed * f->fwd.y;
+    cv->body.vel.z = cv->speed * f->fwd.z;
+    cv->speed = cv->speed * 1.01f;
+    Vec_AddScaled(&f->pos, &f->pos, dt, &cv->body.vel);
+    m->t = f->pos;
+    HalVec3 pos;
+    Mtx_ToEuler(m, &pos, &cv->yaw);
+    Frame_FromMatrix(f, m);
+    if (cv->explodeTimer > 0.0f) {
+        cv->explodeTimer = cv->explodeTimer - dt;
+        if (cv->explodeTimer < 0.0f) {
+            cv->explodeTimer = 0.0f;
+            Craft_Explode(cv, 0);
+        }
+    }
+    Craft_ApplyKnockback(cv, dt);
+    u8 groundHit;
+    u8 hit = Craft_Collide(cv, dt, &cv->yaw, &cv->pitch, &cv->roll, &groundHit);
+    if (hit == 1 || hit == 2) {
+        if (groundHit == 0) {
+            Craft_PlayCrashSound(cv, 1);
+        } else {
+            Craft_PlayCrashSound(cv, 0);
+            Craft_CreateCrashShadow(cv);
+        }
+        Craft_Explode(cv, (s8)groundHit);
+        if (hit == 2)
+            Frame_Orthonormalize(f);
+    } else if (cv->rollImpulseDecay > 0.0f) {
+        cv->rollImpulseDecay = cv->rollImpulseDecay + 2.0f;
+        if (cv->rollImpulseDecay > 180.0f)
+            cv->rollImpulseDecay = 180.0f;
+    } else {
+        cv->rollImpulseDecay = cv->rollImpulseDecay - 2.0f;
+        if (cv->rollImpulseDecay < -180.0f)
+            cv->rollImpulseDecay = -180.0f;
+    }
+    Frame_Orthonormalize(f);
+    Frame_ToMatrix(m, f, 1.0f);
+    Craft_UpdateMatrix(cv);
+}
+RE_HOOK(0x00412DE0, Craft_UpdateDying);
+
+// 0x004131b8: CRASHED. The wreck slides (x/z velocity x0.75 per frame) while invulnTimer runs,
+// and a mode-4 camera's +0xd8 value eases back to 0 by 0.5 per frame. Then the craft is hidden
+// and Craft_SettleOnGround ends the life.
+void __cdecl Craft_UpdateCrashed(CraftVars* cv, f32 dt)
+{
+    s32 player = cv->player;
+    cv->invulnTimer = cv->invulnTimer - dt;
+    if (cv->invulnTimer <= 0.0f) {
+        cv->statusFlags |= CRAFTST_HIDDEN;
+        Craft_SettleOnGround(cv);
+        return;
+    }
+    // quirk: only positive x or z velocity moves the wreck
+    if (cv->body.vel.x > 0.0f || cv->body.vel.z > 0.0f) {
+        cv->body.frame.pos.x = cv->body.vel.x * dt + cv->body.frame.pos.x;
+        cv->body.frame.pos.z = cv->body.vel.z * dt + cv->body.frame.pos.z;
+        Vec_Scale(&cv->body.vel, 0.75f, &cv->body.vel);
+        if (hal_VecLength(&cv->body.vel) < 0.025f) {
+            cv->body.vel.x = 0.0f;
+            cv->body.vel.y = 0.0f;
+            cv->body.vel.z = 0.0f;
+            cv->speed = 0.0f;
+        }
+    }
+    Craft_ClampToGround(cv);
+    Vec_SafeNormalize(&cv->body.frame.fwd);
+    HalQuat q;
+    hal_QuatFromAxisAngle(&q, &cv->body.frame.fwd, 0.0f);
+    hal_QuatRotateVector(&q, &cv->body.frame.up, &cv->body.frame.up);
+    Vec_SafeNormalize(&cv->body.frame.up);
+    Frame_Orthonormalize(&cv->body.frame);
+    Frame_ToMatrix(&Player_Craft(player)->orient, &cv->body.frame, 1.0f);
+    Craft_UpdateMatrix(cv);
+    u16* cam = Viewport_Camera(cv->player);
+    if (cam[2] == 4) {
+        f32* v = reinterpret_cast<f32*>(reinterpret_cast<u8*>(Viewport_Camera(cv->player)) + 0xd8);
+        if (*v >= 0.0f) {
+            *v = *v - 0.5f;
+            if (*v < 0.0f)
+                *v = 0.0f;
+        } else {
+            *v = *v + 0.5f;
+            if (*v > 0.0f)
+                *v = 0.0f;
+        }
+    }
+}
+RE_HOOK(0x004131B8, Craft_UpdateCrashed);
+
+// 0x004134bc: the wreck is done: EXPLODED for 20 s (the respawn delay), and in single-player
+// the game loop gets event 2 (player lost a life) for this player.
+void __cdecl Craft_SettleOnGround(CraftVars* cv)
+{
+    if (Player_Craft(cv->player)->statusFlags & CRAFTST_EXPLODED)
+        return;
+    cv->statusFlags &= ~(CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_PLAYER);
+    cv->statusFlags |= CRAFTST_EXPLODED;
+    cv->invulnTimer = 20.0f;
+    cv->health = 0.0f;
+    Frame_Orthonormalize(&cv->body.frame);
+    Craft_ClampToGround(cv);
+    if (g_LoopMode == 0) {
+        g_CurPlayer = (u8)cv->player;
+        g_LoopEventsC |= 2;
+    }
+}
+RE_HOOK(0x004134BC, Craft_SettleOnGround);
+
+// 0x00413576: a crash costs no shields while crashGrace > 0; a fresh grace (exactly 1.0) starts
+// counting down here.
+u8 __cdecl Craft_InCrashGrace(CraftVars* cv)
+{
+    if (cv->crashGrace <= 0.0f)
+        return 0;
+    if (cv->crashGrace == 1.0f)
+        cv->crashGrace = cv->crashGrace - 0.01f;
+    return 1;
+}
+RE_HOOK(0x00413576, Craft_InCrashGrace);

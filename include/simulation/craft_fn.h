@@ -101,12 +101,7 @@ RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 RE_FUNC(0x004CC520, s32, __cdecl, L3d_CheckZone, (ObjBody* body, f32 dt, u16* zones));
 RE_FUNC(0x0041E749, void, __cdecl, Trails_KillPlayer, (u8 player));
 RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
-RE_FUNC(0x0041263F, void, __cdecl, Craft_Explode, (CraftVars* cv, s8 inWater));
-RE_FUNC(0x00412B6D, void, __cdecl, Craft_Die, (CraftVars* cv));
-RE_FUNC(0x00412D2D, void, __cdecl, Craft_CreateCrashShadow, (CraftVars* cv));
-RE_FUNC(0x00412DE0, void, __cdecl, Craft_UpdateDying, (CraftVars* cv, f32 dt));
-RE_FUNC(0x004131B8, void, __cdecl, Craft_UpdateCrashed, (CraftVars* cv, f32 dt));
-RE_FUNC(0x00413576, u8, __cdecl, Craft_InCrashGrace, (CraftVars* cv));
+
 
 // ---- simulation, decompiled (src/craft/cockpit.cpp) ------------------------------------------------
 #define g_WarningTimer   RE_GLOBAL(0x00645F68, f32)
@@ -131,3 +126,11 @@ void __cdecl Craft_SteerInBounds(CraftVars* cv, f32 dt);
 void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll,
                                  u8* autoPitch, u8* autoLevel);
 void __cdecl Craft_UpdateMatrix(CraftVars* cv);
+void __cdecl Craft_Explode(CraftVars* cv, s8 inWater);
+void __cdecl Craft_Die(CraftVars* cv);
+void __cdecl Craft_ClampToGround(CraftVars* cv);
+void __cdecl Craft_CreateCrashShadow(CraftVars* cv);
+void __cdecl Craft_UpdateDying(CraftVars* cv, f32 dt);
+void __cdecl Craft_UpdateCrashed(CraftVars* cv, f32 dt);
+void __cdecl Craft_SettleOnGround(CraftVars* cv);
+u8 __cdecl Craft_InCrashGrace(CraftVars* cv);
