@@ -13,11 +13,11 @@
 0047f9b6	Sfx_SpawnShockwave	void __cdecl Sfx_SpawnShockwave(s32 type, void *xform, void *color, f32 startScale, f32 endScale, f32 life)	Spawns an expanding flash/shockwave sprite object (handler Sfx_ShockwaveHandler); types 0/1 suppressed when 0064af0c is set (except level 0x13). [?]
 0047fa1b	Sfx_ShockwaveHandler	s32 __cdecl Sfx_ShockwaveHandler(void *obj, u16 msg, f32 *data)	Message handler: scale grows by a sine curve over life, alpha fades; types 2/3 recolour from palettes 00704120/007040c0.
 0047fe00	Sfx_SpawnExplosionFlash	void __cdecl Sfx_SpawnExplosionFlash(s32 type, AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 startScale, f32 endScale, f32 lightScale, f32 life)	Adds a dynamic light (craft_fx 00414437) then a shockwave sprite oriented by dir (default up).
-0047fecd	Sfx_SpawnFlash	void __cdecl Sfx_SpawnFlash(AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 depth, f32 startScale, f32 endScale, f32 life)	Shockwave sprite of type 0 without a light.
-0047ff7d	Sfx_SpawnFlashDefault	void __cdecl Sfx_SpawnFlashDefault(AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 startScale, f32 endScale)	Sfx_SpawnFlash with depth 1e-4.
+0047fecd	Sfx_SpawnFlash	void __cdecl Sfx_SpawnFlash(HalVec3 *pos, HalVec3 *dir, void *color, f32 startScale, f32 endScale, f32 life)	Shockwave sprite of type 0 without a light.
+0047ff7d	Sfx_SpawnFlashDefault	void __cdecl Sfx_SpawnFlashDefault(HalVec3 *pos, HalVec3 *dir, void *color, f32 endScale, f32 life)	Sfx_SpawnFlash with depth 1e-4.
 0047ffa3	Sfx_CreateTrail	s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32 *offset, void *colours, u8 flagA, u8 flagB)	Creates a trail object (Sfx_TrailHandler) following parentObj; 7 args (ret). Verified vs disasm: +c f32, +10 s16, +14/+18 ptrs, +1c/+20 bytes.
 0048003f	Sfx_TrailHandler	s32 __cdecl Sfx_TrailHandler(void *obj, u32 msg, f32 *data)	Trail (smoke/vapour ribbon) handler; asserts TRAIL_NEW_MSG parent_cant_die/watch_group; allocates 0x20c-byte vars.
-00481277	Sfx_CreateTrailAtNode	s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, void *xform, s16 count, void *nodeName, void *params)	As Sfx_CreateTrail but anchored on a named model node. [?]
+00481277	Sfx_CreateTrailAtNode	s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char *nodeName, u8 sub, void *colours, u8 flagA)	As Sfx_CreateTrail but anchored on a named model node. [?]
 00481352	Sfx_KillTrail	void __cdecl Sfx_KillTrail(s16 trailObj)	Sends message 0xc (detach/die) to a trail object.
 00481377	Sfx_AttachGlow	u8 __cdecl Sfx_AttachGlow(u8 *glow, void *model, s8 *nodeName, u32 glowType, s32 index, u32 flags)	Recursively finds model nodes named like "glwa"/"glwb"/"glwc" and binds a glow sprite (type&0x1f selects size/colour tables 005fa8b0/005fa900).
 004815a1	Sfx_AttachCraftGlows	u32 __cdecl Sfx_AttachCraftGlows(u8 *glow, s32 *model)	Per-craft table of engine/light glow node names and glow types; calls Sfx_AttachGlow for each.
@@ -37,7 +37,7 @@
 0048393b	Sfx_IsVisible	u32 __cdecl Sfx_IsVisible(f32 *pos, f32 *outDist)	True when pos is in front of the camera and its projected size exceeds a threshold.
 004839d9	Sfx_SpawnGroundImpact	s32 __cdecl Sfx_SpawnGroundImpact(void *pos, void *vel, s16 objId, s32 unused)	Hit-the-ground effect: scorch, occasional debris or smoke; level 0xd extra effect. Body reads only 3 args (+8,+c,+10); callers may push a 4th (unused, cdecl-safe).
 00483c0f	Sfx_SpawnWaterRing	void __cdecl Sfx_SpawnWaterRing(void *pos, f32 r0, f32 r1, void *color, f32 life)	Water spray object type 1. [?]
-00483c7e	Sfx_SpawnEmbers	void __cdecl Sfx_SpawnEmbers(void *pos, f32 size)	Burst of glowing particles (Sfx_EmberHandler), count by camera distance (max 7). [?]
+00483c7e	Sfx_SpawnEmbers	void __cdecl Sfx_SpawnEmbers(HalVec3 *pos, f32 size)	Burst of glowing particles (Sfx_EmberHandler), count by camera distance (max 7). [?]
 00483dec	Sfx_EmberHandler	s32 __cdecl Sfx_EmberHandler(void *obj, s16 msg, f32 *data)	Ember/spark particle object handler. [?]
 00484243	Sfx_SpawnWaterColumn	void __cdecl Sfx_SpawnWaterColumn(void *pos, void *dir, f32 r0, f32 r1, void *color, void *b, f32 life)	Water spray object type 3. [?]
 004842b8	Sfx_GetObjectExtents	void __cdecl Sfx_GetObjectExtents(u16 objId, f32 *halfSize, f32 *center)	Object bounding box half-extents (scaled by the node matrix) and centre.
@@ -135,7 +135,7 @@
 0048cd69	TextRes_DecodeSay	void __cdecl TextRes_DecodeSay(s32 index)	Copies voice_TXT string index into g_subtitleText (0064c208), decrypts with the key reset to 0xF5, upper-cases a-z.
 0048ce1a	TextRes_GetSayString	s8 * __cdecl TextRes_GetSayString(void)	004c8516(g_subtitleText).
 0048ce2c	TextRes_Free	void __cdecl TextRes_Free(void)	Frees the lngm map and both text tables.
-0048ce80	TowCable_FindNearestLeg	u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32 *outDist, f32 *outMtx3x4, u32 *outCorner)	Snowspeeder tow cable [?]: nearest object node "llft/llrt/..." within maxDist; returns object id; 3rd arg receives 0xc dwords (48 bytes: 3x4 node matrix, i.e. tow state +0x30..+0x5f, anchor point first), 4th the corner index.
+0048ce80	TowCable_FindNearestLeg	u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32 *outDist, ObjFrame *outFrames, s32 *outCorner)	Snowspeeder tow cable [?]: nearest object node "llft/llrt/..." within maxDist; returns object id; 3rd arg receives 0xc dwords (48 bytes: 3x4 node matrix, i.e. tow state +0x30..+0x5f, anchor point first), 4th the corner index.
 0058a6e3	sndAddEmitter	u32 __fastcall sndAddEmitter(SND_EMITTER* em, SND_FVECTOR* pos, SND_FVECTOR* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol)	snd3d.c public; returns -1 if sound off; group id = fxId|0x80000000; em==NULL -> one-shot sound, returns vid
 0058a73b	s3dAddEmitter	u32 __fastcall s3dAddEmitter(SND_EMITTER* em, SND_FVECTOR* pos, SND_FVECTOR* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol)	fills emitter; em==NULL uses static temp emitter 006e10a0, computes params and fires sndFXStart once (returns vid); else links into emitter list with flags|0x30000 and returns -1
 0058a8f8	s3dCalcEmitter	void __fastcall s3dCalcEmitter(SND_EMITTER* em, f32* vol, f32* doppler, f32* pan, f32* yUnused, f32* span)	sums volume over all listeners: d=dist/maxDis, v=(1-(comp*d^2+(1-comp)*d))*(maxVol-minVol)+minVol, *listener vol; doppler=speed/(speed+-relSpeed) using 1/60s lookahead; pan/span from normalised listener-space vector
