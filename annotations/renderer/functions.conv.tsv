@@ -330,8 +330,8 @@
 0057c4e0	d3d_EmitTextureOps	u8 * __fastcall d3d_EmitTextureOps(u8 *dl, u16 mat, u8 flags)	DLOP_TEXTURE + DLOP_TEXENV
 0057c590	d3d_EmitOpaqueOps	u8 * __fastcall d3d_EmitOpaqueOps(u8 *dl, u32 objFlags, u16 mat, u8 flags)	DLOP_DEPTH, [DLOP_MATERIAL], DLOP_BLEND 0
 0057c650	d3d_EmitTransOps	u8 * __fastcall d3d_EmitTransOps(u8 *dl, u32 objFlags, u16 mat, u8 flags)	DLOP_DEPTH (no z write), [DLOP_MATERIAL], DLOP_BLEND 1
-0057c700	hal_AddHook	u32 __fastcall hal_AddHook(HalHookFn fn)	10 ms timer hook; up to 8
-0057c730	hal_RemoveHook	void __fastcall hal_RemoveHook(HalHookFn fn)	
+0057c700	hal_AddHook	u32 __fastcall hal_AddHook(void *fn)	10 ms timer hook; up to 8
+0057c730	hal_RemoveHook	void __fastcall hal_RemoveHook(void *fn)	
 0057c760	hal_ClearHooks	void hal_ClearHooks(void)	
 0057c780	hal_HookInit	void hal_HookInit(void)	starts timeSetEvent(10 ms) with callback 0057c810 and its events/semaphore
 0057c890	hal_HookShutdown	void hal_HookShutdown(void)	
