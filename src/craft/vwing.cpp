@@ -1,0 +1,119 @@
+// V-wing handler (funcmap vwing.c, 0x0041f990..).
+#include "simulation/craft_ctrl.h"
+#include "simulation/sim.h"
+
+struct VwingVars {
+    s32 player;            // +0x00
+    void* flapInfo[2];     // +0x04
+    void* flapNode[2];     // +0x0c
+};
+
+// 0x006461a0: 1.0 after the afterburner ran out, until the next analog throttle update
+// (Craft_ThrottleFromStick holdReset, through __ftol).
+#define g_VwingBurnerEnded RE_GLOBAL(0x006461A0, f32)
+
+RE_FUNC(0x00420473, void, __cdecl, Vwing_AnimFlap, (void* node, void* info, f32 angle));
+RE_FUNC(0x0040E5F2, s32, __cdecl, Craft_SayOnce, (s32 line, u16 prio));
+
+// Speech line, with the original's quirk: only the low byte of the -1 mask is cleared, so the
+// line is `base` on level 15 and base - 0xe4 everywhere else.
+static s32 Vwing_LevelLine(s32 base)
+{
+    return (g_GameLevel != 0xf ? (s32)0xFFFFFF1C : 0) + base;
+}
+
+// 0x0041fcae: throttle 2.25 .. 4.5 (brake 1.0 per frame, boost 0.45, creep 1.0 up to 3.0),
+// yaw gain 50 (90 while braking, 30 during the afterburner), and the afterburner: ACT_SPECIAL
+// sets cv->boostTimer to 12 s; the target is pinned at 6.0 while more than 6 s remain, then
+// capped at 3.0.
+void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    f32 camDist = 0.375f;
+
+    if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
+        f32 target = cv->targetSpeed;
+        if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
+            cv->boostTimer == 0.0f) {
+            Craft_ThrottleFromStick(&target, &camDist, (s32)g_VwingBurnerEnded, dt);
+            g_VwingBurnerEnded = 0.0f;
+        }
+        // The original takes hal_VecDot(first matrix column, (0,-1,0)) here and drops the result.
+        if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) || Ctrl_IsActionDown(vars->player, ACT_BOOST) ||
+            cv->boostTimer != 0.0f) {
+            cv->yawGain = 50.0f;
+        } else {
+            target = target - 1.0f;
+            camDist = camDist - 0.375f;
+            cv->yawGain = 90.0f;
+        }
+        if (cv->boostTimer > 0.0f)
+            cv->yawGain = 30.0f;
+        if (target < 2.25f)
+            target = 2.25f;
+        if (Ctrl_IsActionDown(vars->player, ACT_BOOST) && !Ctrl_IsActionDown(vars->player, ACT_BRAKE) &&
+            cv->boostTimer == 0.0f) {
+            target = target + 0.45f;
+            camDist = camDist + 0.375f;
+        }
+        if (((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(vars->player, ACT_BRAKE)) ||
+             Ctrl_IsActionDown(vars->player, ACT_BOOST)) &&
+            cv->boostTimer == 0.0f) {
+            if (Craft_GetSFoil(0) == 0)
+                Craft_SetSFoil(0, 1, 0.0f);
+        } else if (Craft_GetSFoil(0) == 1 && Craft_GetSFoilTime(0) == 0.0f) {
+            Craft_SetSFoil(0, 1, 0.5f);
+        }
+        if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
+            !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
+            cv->speed < 3.0f && cv->boostTimer == 0.0f) {
+            target = target + 1.0f;
+            if (target > 3.0f)
+                target = 3.0f;
+        }
+        if (target > 4.5f)
+            target = 4.5f;
+
+        if (cv->boostTimer <= 0.0f) {
+            if (Ctrl_IsActionDown(vars->player, ACT_SPECIAL)) {
+                cv->boostTimer = 12.0f;
+                // two identical emitters one unit behind the craft, moving along the third
+                // matrix column
+                for (int i = 0; i < 2; i++) {
+                    HalMatrix* m = &Player_Craft(vars->player)->orient;
+                    HalVec3 v = {0.0f, 0.0f, -1.0f};
+                    HalVec3 pos;
+                    hal_MtxTransformPoint(m, &v, &pos);
+                    v.x = m->m[2];
+                    v.y = m->m[5];
+                    v.z = m->m[8];
+                    sndAddEmitter(nullptr, &pos, &v, 20.0f, 0.0f, 0, 0x25, 0x78, 0);
+                }
+                Craft_SayOnce(Vwing_LevelLine(0x20f), 9);
+                FF_PlayEffect(6, -1, -1, -1, 2);
+                Craft_SetSFoil(0, 2, 10.8f);
+            }
+        } else {
+            if (cv->boostTimer > 6.0f) {
+                target = 6.0f;
+            } else if (target > 3.0f) {
+                target = 3.0f;
+                FF_PlayEffect(7, -1, -1, -1, 2);
+                g_VwingBurnerEnded = 1.0f;
+            }
+            cv->boostTimer = cv->boostTimer - dt;
+            if (cv->boostTimer < 0.0f)
+                cv->boostTimer = 0.0f;
+            if (Ctrl_IsActionDown(vars->player, ACT_SPECIAL))
+                Craft_SayOnce(Vwing_LevelLine(0x214), 9);
+        }
+        Craft_UpdateEngineEffects(target, cv->speed, 1.0f, cv->boostTimer == 0.0f, target == 6.0f);
+        cv->targetSpeed = target;
+        Craft_StepSpeed(cv, target);
+    }
+    Craft_Fly(cv, dt);
+    Camera_UpdateCraft(vars->player, 0.375f, 0.375f, &Player_Craft(vars->player)->orient, 1.0f, dt);
+    Vwing_AnimFlap(vars->flapNode[0], vars->flapInfo[0], g_CtrlAxes[cv->player][1] * 45.0f);
+    Vwing_AnimFlap(vars->flapNode[1], vars->flapInfo[1], g_CtrlAxes[cv->player][1] * -45.0f);
+}
+RE_HOOK(0x0041FCAE, Vwing_Control);

@@ -2,7 +2,7 @@
 // Only Awing_Control is decompiled so far; Init/Update/Fire/Handler and the animation helpers
 // still run in the original.
 #include "simulation/craft.h"
-#include "simulation/craft_fn.h"
+#include "simulation/craft_ctrl.h"
 #include "simulation/sim.h"
 
 // Per-craft vars handed to the A-wing callbacks. The flap pairs are (model node, anim info).
@@ -14,22 +14,6 @@ struct AwingVars {
     void* flapNode2[2];    // +0x1c
 };
 
-enum {
-    ACT_LOOK = 3,          // [I]
-    ACT_BRAKE = 9,
-    ACT_BOOST = 0xc,
-    ACT_VIEW = 0x10,       // [I]
-};
-
-RE_FUNC(0x00419FB3, void, __cdecl, Craft_ThrottleFromStick, (f32* speed, f32* camDist, s32 unused, f32 dt));
-RE_FUNC(0x0041A148, s32, __cdecl, Craft_GetBoostState, (void));
-RE_FUNC(0x0041A183, void, __cdecl, Craft_UpdateEngineEffects, (f32 target, f32 speed, f32 scale, s32 a, s32 b));
-RE_FUNC(0x0041EEB3, void, __cdecl, Craft_SetSFoil, (s32 player, s32 mode, f32 time));
-RE_FUNC(0x0041EEE1, s8, __cdecl, Craft_GetSFoil, (s32 player));
-RE_FUNC(0x0041EEF7, f32, __cdecl, Craft_GetSFoilTime, (s32 player));
-RE_FUNC(0x0046888A, u8, __cdecl, Ctrl_IsAxisActive, (s32 device, s32 axis));
-RE_FUNC(0x0046127B, void, __cdecl, Camera_UpdateCraft,
-        (s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom, f32 dt));
 RE_FUNC(0x0040C476, void, __cdecl, Awing_AnimFlap, (void* node, void* info, f32 angle));
 
 // 0x0040bfd1: throttle, Craft_Fly, chase camera and flap animation.

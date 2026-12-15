@@ -1,0 +1,64 @@
+// Naboo starfighter handler (funcmap naboo.c, 0x00418d00..).
+#include "simulation/craft_ctrl.h"
+#include "simulation/sim.h"
+
+struct NabooVars {
+    s32 player;            // +0x00
+    u8 unk_04[0x10];
+    void* flapInfo[2];     // +0x14 tail flaps (anim info), left/right
+    void* flapNode[2];     // +0x1c
+};
+
+RE_FUNC(0x0041941F, void, __cdecl, Naboo_AnimFlap, (void* node, void* info, f32 angle));
+
+// 0x00419012: throttle 1.6875 .. 6.0 (steps 0.3, cruise creep to 3.0, 0.3 per second of boost
+// held), hard bank on ACT_VIEW like the X-wing, Craft_Fly, chase camera, tail flaps follow the
+// turn axis (+-45 degrees). No boost effect state (Craft_SetSFoil) for this craft.
+void __cdecl Naboo_Control(NabooVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+
+    if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
+        f32 target = cv->targetSpeed;
+        f32 camDist = 0.375f;
+        if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST))
+            Craft_ThrottleFromStick(&target, &camDist, 0, dt);
+        if (Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
+            target = target - 0.3f;
+            camDist = camDist - 0.375f;
+        }
+        if (!Ctrl_IsActionDown(vars->player, ACT_VIEW) || (g_PlayerCtrlFlags[vars->player] & CTRLF_ALT_MODE)) {
+            cv->bankLimit = 60.0f;
+        } else {
+            cv->bankLimit = 85.0f;
+            target = target - 0.3f;
+            camDist = camDist - 0.375f;
+        }
+        if (target < 1.6875f)
+            target = 1.6875f;
+        target = Ctrl_GetActionHeldTime(vars->player, ACT_BOOST) / 1.0f * 0.3f + target;
+        Ctrl_GetActionHeldTime(vars->player, ACT_BOOST);   // result unused in the original
+        if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
+            !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
+            cv->speed < 3.0f) {
+            target = target + 0.3f;
+            if (target > 3.0f)
+                target = 3.0f;
+        }
+        if (target > 6.0f)
+            target = 6.0f;
+        if (camDist < 0.0f)
+            camDist = 0.0f;
+        if (cv->speed >= 6.0f)
+            camDist = 0.0f;
+        Craft_UpdateEngineEffects(target, cv->speed, 1.0f, 1, 0);
+        cv->targetSpeed = target;
+        Craft_StepSpeed(cv, target);
+    }
+    Craft_Fly(cv, dt);
+    f32 zoom = (cv->speed - 1.6875f) / 4.3125f + 1.0f;
+    Camera_UpdateCraft(vars->player, 0.375f, 0.375f, &Player_Craft(vars->player)->orient, zoom, dt);
+    Naboo_AnimFlap(vars->flapNode[0], vars->flapInfo[0], g_CtrlAxes[cv->player][1] * 45.0f);
+    Naboo_AnimFlap(vars->flapNode[1], vars->flapInfo[1], g_CtrlAxes[cv->player][1] * -45.0f);
+}
+RE_HOOK(0x00419012, Naboo_Control);

@@ -1,0 +1,124 @@
+// X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
+#include "simulation/craft_ctrl.h"
+#include "simulation/sim.h"
+
+// Per-craft vars of the X-wing callbacks.
+struct XwingVars {
+    s32 player;            // +0x00
+    f32 foilT;             // +0x04 S-foil travel: 0 = open (attack), 1 = closed (cruise)
+    s32 foilsClosed;       // +0x08 set when the travel reaches 1, cleared when it reaches 0
+    void* foilNode[2];     // +0x0c wing nodes, rotated by -/+ (1 - foilT) * 10 degrees of roll
+    f32 speedScale;        // +0x14 1.0 open .. 1.5 closed; scales the throttle limits and the zoom
+};
+
+// 0x006461c8: 1.0 after the S-foils opened, until the next analog throttle update (passed to
+// Craft_ThrottleFromStick as holdReset, through __ftol).
+#define g_XwingFoilsOpened RE_GLOBAL(0x006461C8, f32)
+
+// 0x004247e1: throttle (scaled by the S-foil state), S-foil toggle on ACT_SPECIAL, Craft_Fly,
+// chase camera. Brake and hard bank (ACT_VIEW) both take 0.1875 off the target per frame; the
+// boost hold time adds to it. Limits: 2.25 .. 3.75 x speedScale; with the S-foils moving the
+// target is pinned at the maximum. Cruise creep goes up to 2.625 x speedScale.
+void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+
+    if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
+        f32 target = cv->targetSpeed;
+        f32 camDist = 0.28125f;
+        if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
+            vars->foilsClosed == 0) {
+            Craft_ThrottleFromStick(&target, &camDist, (s32)g_XwingFoilsOpened, dt);
+            g_XwingFoilsOpened = 0.0f;
+        }
+        if (Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
+            target = target - 0.1875f;
+            camDist = camDist - 0.375f;
+        }
+        if (!Ctrl_IsActionDown(vars->player, ACT_VIEW) || (g_PlayerCtrlFlags[vars->player] & CTRLF_ALT_MODE)) {
+            cv->bankLimit = 60.0f;
+        } else {
+            // hard bank: steeper bank, slows down like the brake
+            cv->bankLimit = 85.0f;
+            target = target - 0.1875f;
+            camDist = camDist - 0.375f;
+        }
+        if (target < 2.25f * vars->speedScale)
+            target = 2.25f * vars->speedScale;
+        target = Ctrl_GetActionHeldTime(vars->player, ACT_BOOST) / 1.0f * 0.1875f + target;
+        // The original reads the boost hold time a second time into a clamped local it never uses.
+        Ctrl_GetActionHeldTime(vars->player, ACT_BOOST);
+
+        if (((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(vars->player, ACT_BRAKE)) ||
+             Ctrl_IsActionDown(vars->player, ACT_BOOST)) &&
+            Craft_IsBoosting((u8)vars->player)) {
+            if (Craft_GetSFoil(0) == 0)
+                Craft_SetSFoil(0, 1, 0.0f);
+        } else if (Craft_GetSFoil(0) == 1 && Craft_GetSFoilTime(0) == 0.0f) {
+            Craft_SetSFoil(0, 1, 0.5f);
+        }
+        if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
+            !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
+            cv->speed < 2.625f) {
+            target = target + 0.1875f;
+            if (target > 2.625f * vars->speedScale)
+                target = 2.625f * vars->speedScale;
+        }
+        if (vars->foilT != 0.0f)
+            target = 3.75f * vars->speedScale;
+        if (target > 3.75f * vars->speedScale)
+            target = 3.75f * vars->speedScale;
+        if (camDist < 0.0f)
+            camDist = 0.0f;
+        if (cv->speed >= 3.75f * vars->speedScale)
+            camDist = 0.0f;
+        Craft_UpdateEngineEffects(target, cv->speed, vars->speedScale, vars->foilsClosed == 0,
+                                  vars->foilT > 0.0f);
+        cv->targetSpeed = target;
+        Craft_StepSpeed(cv, target);
+
+        // S-foils: ACT_SPECIAL starts the travel from either end; it runs over 1 s.
+        if (vars->foilsClosed == 0) {
+            if (vars->foilT == 0.0f) {
+                if (Ctrl_IsActionDown(vars->player, ACT_SPECIAL)) {
+                    Craft_PlayFoilSound(cv, vars->player, 0x4d, 0x20);
+                    vars->foilT = vars->foilT + dt;
+                    sndAddEmitter(nullptr, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.4f, 0, 0x25, 0x7a, 0);
+                    FF_PlayEffect(3, -1, -1, -1, 2);
+                    Craft_SetSFoil(0, 2, 1.5f);
+                }
+            } else {
+                vars->foilT = vars->foilT + dt;
+                if (vars->foilT > 1.0f) {
+                    vars->foilT = 1.0f;
+                    vars->foilsClosed = 1;
+                    cv->turnScale = 1.2800001f;
+                }
+            }
+        } else if (vars->foilT == 1.0f) {
+            // brake also opens the S-foils
+            if (Ctrl_IsActionDown(vars->player, ACT_SPECIAL) || Ctrl_IsActionDown(vars->player, ACT_BRAKE)) {
+                Craft_PlayFoilSound(cv, vars->player, 0x37, 0x1f);
+                vars->foilT = vars->foilT - dt;
+                FF_PlayEffect(4, -1, -1, -1, 2);
+            }
+        } else {
+            vars->foilT = vars->foilT - dt;
+            if (vars->foilT < 0.0f) {
+                vars->foilT = 0.0f;
+                vars->foilsClosed = 0;
+                cv->turnScale = 1.6f;
+                g_XwingFoilsOpened = 1.0f;
+            }
+        }
+        vars->speedScale = vars->foilT * 0.5f + 1.0f;
+        f32 angle = (1.0f - vars->foilT) * 10.0f;
+        Mtx_SetEulerRot(Node_Matrix(vars->foilNode[0]), 0.0f, 0.0f, -angle);
+        Mtx_SetEulerRot(Node_Matrix(vars->foilNode[1]), 0.0f, 0.0f, angle);
+    }
+    Craft_Fly(cv, dt);
+    // The original computes a speed-based zoom here and overwrites it with speedScale.
+    Camera_UpdateCraft(vars->player, 0.28125f, 0.28125f, &Player_Craft(vars->player)->orient,
+                       vars->speedScale, dt);
+}
+RE_HOOK(0x004247E1, Xwing_Control);

@@ -58,7 +58,9 @@ typedef struct CraftVars {
     u16  statusFlags;       /* +0x180 CraftStatus bits */
     u8   unk_182[2];
     f32  invulnTimer;       /* +0x184 Craft_UpdateInvulnerable: status becomes CRAFTST_PLAYER at 0 */
-    u8   unk_188[0x10];
+    u8   unk_188[8];
+    f32  boostTimer;        /* +0x190 V-wing afterburner: 12 s on ACT_SPECIAL, counts down */
+    u8   unk_194[4];
     HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
