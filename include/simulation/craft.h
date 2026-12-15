@@ -75,7 +75,9 @@ typedef struct CraftVars {
     HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
-    u8   unk_1bd[0xb];
+    u8   unk_1bd[3];
+    s32  ffEffect;          /* +0x1c0 gsys force effect handle, -1 none (Craft_PlayForceEffect) */
+    s32  ffEffectType;      /* +0x1c4 its table index */
     s32  cameraMode;        /* +0x1c8 camera mode to return to (Camera_SetMode); Craft_Reset sets 2 */
     u16  attachedList;      /* +0x1cc object list of attached objects (Craft_FreeAttached) */
     u8   unk_1ce[0x3a];

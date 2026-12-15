@@ -4,7 +4,6 @@
 #include "simulation/craft_fn.h"
 #include "simulation/craft_fire.h"
 
-RE_FUNC(0x0040E5B0, void, __cdecl, Craft_SayWarning, (s32 line, u16 prio));
 
 #define g_LastPilotLine   RE_GLOBAL(0x005E9380, s32)   // Craft_SayOnce/SayWarning: last line spoken
 #define g_HitLines        RE_ARRAY(0x005E9350, s32)    // [6] pilot hit lines

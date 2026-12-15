@@ -10,7 +10,7 @@ RE_FUNC(0x004C3D33, s32, __cdecl, Weapon_Fire,
 // pos += the craft-local offset `local` (x along up x fwd, y along up, z along fwd); `cv` is read
 // as a frame 4 bytes before its body (fwd at +0x10, up at +0x1c). Used for the cockpit view,
 // whose guns sit off the model's locators.
-RE_FUNC(0x0040E38B, void, __cdecl, Craft_LocalToWorld, (HalVec3* pos, const void* local, CraftVars* cv));
+void __cdecl Craft_LocalToWorld(HalVec3* pos, const void* local, CraftVars* cv);   // cockpit.c
 // renderer, __fastcall: q = rotation by deg around the unit axis
 RE_FUNC(0x00568CE0, void, __fastcall, hal_QuatFromUnitAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
 
@@ -103,4 +103,10 @@ static inline bool Craft_IsPlayerControlled(CraftVars* cv)
 }
 
 // Speech line once per cooldown; returns nonzero when it was queued.
-RE_FUNC(0x0040E5F2, s32, __cdecl, Craft_SayOnce, (s32 line, u16 prio));
+// cockpit.c: pilot speech
+u8 __cdecl Craft_SayOnce(s32 line, u16 prio);
+void __cdecl Craft_SayWarning(s32 line, u16 prio);
+void __cdecl Craft_ResetSayOnce(s32 line);
+void __cdecl Craft_PlayForceEffect(CraftVars* cv, s32 effect);
+void __cdecl Craft_StopForceEffects(void);
+void __cdecl Craft_SetKnockback(u32 player, f32* v);

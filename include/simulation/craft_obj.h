@@ -14,7 +14,7 @@ RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (ModelInst* inst));
 RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));
 RE_FUNC(0x00471C01, void, __cdecl, Model_ReleaseSphereSlot, (ModelInst* inst));
 void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765, cockpit.cpp
-RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
+void __cdecl Craft_FreeAttached(CraftVars* cv);   // cockpit.c
 void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.cpp
 void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame);   // xwing.c
 RE_FUNC(0x004212A0, u8, __cdecl, Secondary_Setup, (u32 slot, u8 type, u8 ammo, u8 upgraded));

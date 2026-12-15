@@ -1274,11 +1274,11 @@ RE_HOOK(0x00415750, Craft_Collide);
 #define g_ViewCameras    (((u8*)(0x007065B8)))
 
 RE_FUNC(0x0042171B, void, __cdecl, Secondary_FreeAll, (void));
-RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
 RE_FUNC(0x0041C71D, void, __cdecl, Speeder_NotifyCableCut, (void));
 RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
 RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));
-RE_FUNC(0x004DE423, void, __cdecl, FF_StopAll, (void));
+void __cdecl FF_StopAll(void);   // src/gsys/cifr.c
+void __cdecl Craft_FreeAttached(CraftVars* cv);
 // Smoke trail object following objId; returns its id or 0xffff.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 // audio effects. Argument lists from the call sites (the annotations differ):
@@ -1572,6 +1572,122 @@ RE_HOOK(0x00413576, Craft_InCrashGrace);
 #define g_SavedCheatFlags RE_GLOBAL(0x00704948, u32)   // frontend: session cheat bits
 #define g_MissionOver     RE_GLOBAL(0x007064A0, u8)    // [I] set at the end of a mission: hits ignored
 #define g_ObjLists        RE_ARRAY(0x007071A0, u16)
+#define g_GameInfoFlags1  RE_GLOBAL(0x00704240, u32)   // bits 0x20 / 0x40: no craft force effects [I]
+#define g_CraftFFParams   ((u8*)0x00645EB8)            // 0xc-byte gsys_FFPlayEffect params per effect
+RE_FUNC(0x00584DF0, u8, __fastcall, gsys_FFIsEffectValid, (s32 id));
+RE_FUNC(0x00584D50, u8, __fastcall, gsys_FFStopEffect, (s32 id));
+RE_FUNC(0x00584C50, s32, __fastcall, gsys_FFPlayEffect, (u8 joystick, u16* params));
+
+// 0x0040e38b: pos += right * local.x + up * local.y + fwd * local.z (right = up x fwd).
+void __cdecl Craft_LocalToWorld(HalVec3* pos, const void* local, CraftVars* cv)
+{
+    const f32* l = (const f32*)local;
+    HalVec3 right;
+    hal_VecCross(&right, &cv->body.frame.up, &cv->body.frame.fwd);
+    pos->x = right.x * l[0] + cv->body.frame.up.x * l[1] + cv->body.frame.fwd.x * l[2] + pos->x;
+    pos->y = right.y * l[0] + cv->body.frame.up.y * l[1] + cv->body.frame.fwd.y * l[2] + pos->y;
+    pos->z = right.z * l[0] + cv->body.frame.up.z * l[1] + cv->body.frame.fwd.z * l[2] + pos->z;
+}
+RE_HOOK(0x0040E38B, Craft_LocalToWorld);
+
+// 0x0040e450: deletes every object attached to the craft, frees the list, stops the scrape loop.
+void __cdecl Craft_FreeAttached(CraftVars* cv)
+{
+    if (cv->attachedList != 0xffff) {
+        u16 id;
+        while ((id = Ref_GetId(cv->attachedList)) != 0xffff)
+            Obj_Delete(id);
+        List_Free(cv->attachedList);
+        cv->attachedList = 0xffff;
+    }
+    Craft_StopScrapeSound(cv);
+}
+RE_HOOK(0x0040E450, Craft_FreeAttached);
+
+// 0x0040e4fc: plays craft force effect `effect` (params table 0x645eb8) on the player's
+// joystick, replacing the current one unless that has a higher number and is still valid.
+// Quirk: the validity test is given the player index, not the effect handle.
+void __cdecl Craft_PlayForceEffect(CraftVars* cv, s32 effect)
+{
+    if ((g_GameInfoFlags1 & 0x20) || (g_GameInfoFlags1 & 0x40))
+        return;
+    if (g_LoopMode != 0)
+        return;
+    if (cv->ffEffectType > effect && gsys_FFIsEffectValid(cv->player))
+        return;
+    if (cv->ffEffect != -1)
+        gsys_FFStopEffect(cv->ffEffect);
+    cv->ffEffect = gsys_FFPlayEffect((u8)cv->player, (u16*)(g_CraftFFParams + effect * 0xc));
+    if (cv->ffEffect != -1)
+        cv->ffEffectType = effect;
+}
+RE_HOOK(0x0040E4FC, Craft_PlayForceEffect);
+
+// 0x0040e5a6
+void __cdecl Craft_StopForceEffects(void)
+{
+    FF_StopAll();
+}
+RE_HOOK(0x0040E5A6, Craft_StopForceEffects);
+
+// 0x0040e5b0: pilot line, unless it is the last one spoken or 0x28c (none); 5 s cooldown.
+void __cdecl Craft_SayWarning(s32 line, u16 prio)
+{
+    if (line == g_LastPilotLine || line == 0x28c)
+        return;
+    Speech_Queue(line, 0x73, 0.0f, prio);
+    g_WarningTimer = 5.0f;
+    g_LastPilotLine = line;
+}
+RE_HOOK(0x0040E5B0, Craft_SayWarning);
+
+// 0x0040e5f2: a line of the say-once table is spoken once per mission (Craft_ResetSayOnce
+// re-arms it); other lines always. Line 0x104 (level 15: 0x28c) is louder. 1 when spoken.
+u8 __cdecl Craft_SayOnce(s32 line, u16 prio)
+{
+    if (line == 0x28c)
+        return 0;
+    for (s32 i = 0; i < 14; i++) {
+        if (g_PilotLines[i] == line) {
+            if (g_PilotLineSaid[i])
+                return 0;
+            g_PilotLineSaid[i] = 1;
+            break;
+        }
+    }
+    if (line == (g_GameLevel != 15 ? 0x104 : 0x28c))
+        Speech_Queue(line, 0x78, 0.0f, prio);
+    else
+        Speech_Queue(line, 0x73, 0.0f, prio);
+    g_WarningTimer = 5.0f;
+    g_LastPilotLine = line;
+    return 1;
+}
+RE_HOOK(0x0040E5F2, Craft_SayOnce);
+
+// 0x0040e6b7
+void __cdecl Craft_ResetSayOnce(s32 line)
+{
+    if (line == 0x28c)
+        return;
+    for (s32 i = 0; i < 14; i++) {
+        if (g_PilotLines[i] == line) {
+            g_PilotLineSaid[i] = 0;
+            break;
+        }
+    }
+}
+RE_HOOK(0x0040E6B7, Craft_ResetSayOnce);
+
+// 0x0040e72d: sets the player's knockback vector.
+void __cdecl Craft_SetKnockback(u32 player, f32* v)
+{
+    CraftVars* cv = Player_Craft((u8)player);
+    cv->knockback.x = v[0];
+    cv->knockback.y = v[1];
+    cv->knockback.z = v[2];
+}
+RE_HOOK(0x0040E72D, Craft_SetKnockback);
 RE_FUNC(0x00462E52, void, __cdecl, Camera_Setup, (s32 vp, s32 craftType, ObjBody* body));
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
 RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));

@@ -265,7 +265,6 @@ void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status)
 }
 RE_HOOK(0x0041F990, Vwing_Init);
 
-RE_FUNC(0x0040E5B0, void, __cdecl, Craft_SayWarning, (s32 line, u16 prio));
 
 // V-wing speech lines: the low byte of the level mask gives base - 0xe4 outside level 15.
 static inline s32 Vwing_Line(s32 base)

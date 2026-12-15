@@ -121,17 +121,17 @@
 0040e33a	Cockpit_FindNamed	void __cdecl Cockpit_FindNamed(char *name)	Model_FindNamed2C on the cockpit instance (result unused)
 0040e354	Cockpit_GetMatrix	void __cdecl Cockpit_GetMatrix(HalMatrix *out)	copies cockpit instance matrix (inst+0x28)
 0040e371	Cockpit_GetParams	void __cdecl Cockpit_GetParams(u32 *a, u32 *b)	
-0040e38b	Craft_LocalToWorld	void __cdecl Craft_LocalToWorld(HalVec3 *pos, HalVec3 *local, ObjFrame *frame)	pos += right*local.x + up*local.y + fwd*local.z (frame at +0x10 fwd, +0x1c up)
+0040e38b	Craft_LocalToWorld	void __cdecl Craft_LocalToWorld(HalVec3 *pos, HalVec3 *local, CraftVars *cv)	pos += right*local.x + up*local.y + fwd*local.z (frame at +0x10 fwd, +0x1c up)
 0040e438	Craft_GetHeightLimit	f32 __cdecl Craft_GetHeightLimit(void)	returns 00645a40
 0040e450	Craft_FreeAttached	void __cdecl Craft_FreeAttached(CraftVars *cv)	deletes every object in cv->attached (+0x1cc) and stops the engine emitter
 0040e4ce	Craft_StopScrapeSound	void __cdecl Craft_StopScrapeSound(CraftVars *cv)	stops the scrape loop emitter (cv+0x208)
-0040e4fc	Craft_PlayForceEffect	void __cdecl Craft_PlayForceEffect(s32 effect, s32 play)	
+0040e4fc	Craft_PlayForceEffect	void __cdecl Craft_PlayForceEffect(CraftVars *cv, s32 effect)	craft force effect from table 0x645eb8; cv+0x1c0 handle, +0x1c4 index
 0040e5a6	Craft_StopForceEffects	void __cdecl Craft_StopForceEffects(void)	
 0040e5b0	Craft_SayWarning	void __cdecl Craft_SayWarning(s32 line, u16 prio)	speech with 5 s cooldown, not repeating the last line
-0040e5f2	Craft_SayOnce	s32 __cdecl Craft_SayOnce(s32 line, u16 prio)	speech table 00645e80 (14 lines) [I]
+0040e5f2	Craft_SayOnce	u8 __cdecl Craft_SayOnce(s32 line, u16 prio)	say-once table 0x645e80 (14 lines); 1 when spoken
 0040e6b7	Craft_ResetSayOnce	void __cdecl Craft_ResetSayOnce(s32 line)	
 0040e706	Craft_TickWarningTimer	void __cdecl Craft_TickWarningTimer(CraftVars *cv, f32 dt)	
-0040e72d	Craft_SetVec1a0	void __cdecl Craft_SetVec1a0(u32 player, f32 *v)	g_Players[p] +0x19c..
+0040e72d	Craft_SetKnockback	void __cdecl Craft_SetKnockback(u32 player, f32 *v)	cv->knockback (+0x198) = v
 0040e75a	Craft_GetMinHeight	f32 __cdecl Craft_GetMinHeight(void)	returns 00645e7c
 0040e765	Craft_PlaceAtStart	void __cdecl Craft_PlaceAtStart(CraftVars *cv, f32 *respawnPos)	start position from actor player_StartPosition (or the map centre / nearest checkpoint), sets the world bounds 00645a4c..00645e7c
 0040eaea	Craft_FindCheckpoint	void * __cdecl Craft_FindCheckpoint(f32 *pos)	nearest active type-2 actor (respawn point) [I]

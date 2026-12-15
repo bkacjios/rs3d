@@ -401,8 +401,6 @@ RE_HOOK(0x0041A4B0, Speeder_Init);
 // 0x0041ba07: speeder weapons and the tow cable
 
 RE_FUNC(0x0048CE80, u16, __cdecl, TowCable_FindNearestLeg, (f32 maxDist, f32* outDist, HalVec3* outAnchor, u32* outCorner));
-RE_FUNC(0x0040E5B0, void, __cdecl, Craft_SayWarning, (s32 line, u16 prio));
-RE_FUNC(0x0040E6B7, void, __cdecl, Craft_ResetSayOnce, (s32 line));
 RE_FUNC(0x00463AA8, void, __cdecl, Camera_TrackObject, (s32 vp, u16 target));
 RE_FUNC(0x004638EB, void, __cdecl, Camera_UpdateTowView, (s32 vp, f32 dt));
 RE_FUNC(0x0045DE4D, void, __cdecl, Camera_SetMode, (s32 vp, s32 mode, s32 arg));
