@@ -5,6 +5,7 @@
 #include "re/hook.h"
 #include "renderer/hal.h"
 #include <windows.h>
+#include <string.h>
 #include <x86intrin.h>
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
@@ -347,3 +348,95 @@ s32 hal_GetVendorQuirk(void)
     return (s32)g_halDriverType - 1;
 }
 RE_HOOK(0x0056f040, hal_GetVendorQuirk);
+
+// ---- Shutdown, debug text, misc ----
+RE_FUNC(0x0057c890, void, __cdecl, hal_HookShutdown, (void));
+RE_FUNC(0x005696c0, void, __cdecl, hal_TexFreeAll, (void));
+RE_FUNC(0x00577950, void, __cdecl, glide_Shutdown, (void));
+RE_FUNC(0x0057c240, void, __cdecl, d3d_Shutdown, (void));
+
+#define g_halDebugChars     RE_ARRAY(0x0073a7a0, HalDebugChar)   // [0x800]
+#define g_halDebugCharCount RE_GLOBAL(0x0073d7a0, s16)
+#define g_halDebugEnable    RE_GLOBAL(0x0073d7a4, u8)
+#define g_halDebugCursorX   RE_GLOBAL(0x0073d7a6, u16)
+#define g_halDebugCursorY   RE_GLOBAL(0x0073d7a8, u16)
+#define g_halDLCopyA        RE_GLOBAL(0x0073d7d0, void*)         // 0x6000-byte buffers allocated by hal_Init
+#define g_halDLCopyB        RE_GLOBAL(0x0073d7d4, void*)
+#define g_halBlitInvertAlpha RE_GLOBAL(0x006d26fc, u8)
+
+// 0056ee50: tear everything down. (The 0xc000-byte buffers at 007905d0/d4 are not freed, like the original.)
+u8 hal_Shutdown(void)
+{
+    hal_HookShutdown();
+    hal_CloseFBSemaphore();
+    hal_DLFreeChain(g_halFreeChainA);
+    hal_DLFreeChain(g_halFreeChainB);
+    if (g_halDLCopyA)
+        gsys_free(g_halDLCopyA);
+    if (g_halDLCopyB)
+        gsys_free(g_halDLCopyB);
+    hal_TexFreeAll();
+    if (g_halDriverType == 0)
+        glide_Shutdown();
+    else if (g_halDriverType == 1)
+        d3d_Shutdown();
+    hal_CloseRenderSemaphore();
+    return 1;
+}
+RE_HOOK(0x0056ee50, hal_Shutdown);
+
+// 0056f570: queue one character (cell position x, y in pixels) for the debug text overlay; dropped when
+// the overlay is off or the 0x800-character queue is full. `c` is a stack argument.
+void __fastcall hal_DebugPutChar(s16 x, s16 y, char c)
+{
+    s16 n = g_halDebugCharCount;
+    if (n >= 0x800 || !g_halDebugEnable)
+        return;
+    g_halDebugChars[n].x = x;
+    g_halDebugChars[n].y = y;
+    g_halDebugChars[n].c = c;
+    g_halDebugCharCount = n + 1;
+}
+RE_HOOK(0x0056f570, hal_DebugPutChar);
+
+// 0056f5c0: print a string at the debug cursor (8x8 cells; \t = next multiple of 64, \n = new line at x = 16,
+// space advances without drawing). Leaves the cursor at the start of the next line.
+void __fastcall hal_DebugPrint(char* s)
+{
+    if (!*s) {
+        g_halDebugCursorY += 8;
+        g_halDebugCursorX = 0x10;
+        return;
+    }
+    u16 x = g_halDebugCursorX;
+    for (; *s; s++) {
+        switch (*s) {
+        case '\t':
+            x = (u16)((x & 0xffc0) + 0x40);
+            break;
+        case '\n':
+            g_halDebugCursorY += 8;
+            x = 0x10;
+            break;
+        case ' ':
+            x += 8;
+            break;
+        default:
+            hal_DebugPutChar((s16)x, (s16)g_halDebugCursorY, *s);
+            x = (u16)(g_halDebugCursorX + 8);
+            break;
+        }
+        g_halDebugCursorX = x;
+    }
+    g_halDebugCursorY += 8;
+    g_halDebugCursorX = 0x10;
+}
+RE_HOOK(0x0056f5c0, hal_DebugPrint);
+
+// 0057c8d0
+void __fastcall hal_BlitSetInvertAlpha(u8 invert) { g_halBlitInvertAlpha = invert; }
+RE_HOOK(0x0057c8d0, hal_BlitSetInvertAlpha);
+
+// 00584550: dword copy then byte tail (n on the stack).
+void __fastcall hal_MemCopy(void* dst, void* src, u32 n) { memcpy(dst, src, n); }
+RE_HOOK(0x00584550, hal_MemCopy);

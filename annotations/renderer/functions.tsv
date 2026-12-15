@@ -50,10 +50,10 @@
 00568390	hal_Mtx44MulMtx	void hal_Mtx44MulMtx(HalMatrix44 *proj, HalMatrix *m, HalMatrix44 *out)	[__fastcall] out = proj * m (4x4 by affine); used by DLOP_LOAD_MATRIX
 00568400	hal_MtxInverse	void hal_MtxInverse(HalMatrix *out, HalMatrix *in)	[__fastcall] general 3x3 inverse plus translation
 00568550	hal_MtxIdentity	void hal_MtxIdentity(HalMatrix *m)	[__fastcall]
-00568580	hal_MtxAddTranslation	void hal_MtxAddTranslation(HalMatrix *m, f32 x, f32 y, f32 z)	[__fastcall] m.t += (x,y,z)
-005685b0	hal_MtxSetTranslation	void hal_MtxSetTranslation(HalMatrix *m, f32 x, f32 y, f32 z)	[__fastcall] m = identity with translation (x,y,z)
-005685f0	hal_MtxPreScale	void hal_MtxPreScale(HalMatrix *m, f32 sx, f32 sy, f32 sz)	[__fastcall] m = diag(sx,sy,sz) * m
-00568670	hal_MtxSetScale	void hal_MtxSetScale(HalMatrix *m, f32 sx, f32 sy, f32 sz)	[__fastcall] m = diag(sx,sy,sz), zero translation
+00568580	hal_MtxAddTranslation	void hal_MtxAddTranslation(HalMatrix *m, f32 x, f32 y, f32 z)	[__thiscall] ret 0xc. m.t += (x,y,z)
+005685b0	hal_MtxSetTranslation	void hal_MtxSetTranslation(HalMatrix *m, f32 x, f32 y, f32 z)	[__thiscall] m = identity with translation (x,y,z)
+005685f0	hal_MtxPreScale	void hal_MtxPreScale(HalMatrix *m, f32 sx, f32 sy, f32 sz)	[__thiscall] m = diag(sx,sy,sz) * m
+00568670	hal_MtxSetScale	void hal_MtxSetScale(HalMatrix *m, f32 sx, f32 sy, f32 sz)	[__thiscall] m = diag(sx,sy,sz), zero translation
 005686b0	hal_MtxRotateX	void hal_MtxRotateX(HalMatrix *m, f32 deg)	[__fastcall] m = RotX(deg) * m
 00568740	hal_MtxSetRotX	void hal_MtxSetRotX(HalMatrix *m, f32 deg)	[__fastcall] m = rotation about X (degrees), zero translation
 00568790	hal_MtxRotateY	void hal_MtxRotateY(HalMatrix *m, f32 deg)	[__fastcall]
@@ -63,8 +63,8 @@
 00568950	hal_MtxTransformPoint	void hal_MtxTransformPoint(HalMatrix *m, HalVec3 *in, HalVec3 *out)	[__fastcall] out = R*in + t
 005689d0	hal_MtxRotateVector	void hal_MtxRotateVector(HalMatrix *m, HalVec3 *in, HalVec3 *out)	[__fastcall] out = R*in
 00568a50	hal_VecLength	f32 hal_VecLength(HalVec3 *v)	[__fastcall]
-00568a80	hal_VecNormalize	void hal_VecNormalize(HalVec3 *v)	[__fastcall]
-00568ac0	hal_VecNormalizeTo	void hal_VecNormalizeTo(HalVec3 *out, HalVec3 *in)	[__fastcall]
+00568a80	hal_VecNormalize	f32 hal_VecNormalize(HalVec3 *v)	[__fastcall] returns the length (left in st(0))
+00568ac0	hal_VecNormalizeTo	f32 hal_VecNormalizeTo(HalVec3 *out, HalVec3 *in)	[__fastcall] returns the length (left in st(0))
 00568b00	hal_VecDot	f32 hal_VecDot(HalVec3 *a, HalVec3 *b)	[__fastcall]
 00568b20	hal_VecCross	void hal_VecCross(HalVec3 *a, HalVec3 *b, HalVec3 *out)	[__fastcall]
 00568ba0	hal_VecCross2D	f32 hal_VecCross2D(f32 *a, f32 *b)	[__fastcall] a.x*b.y - a.y*b.x
@@ -129,18 +129,18 @@
 0056bfe0	hal_ObjectStamp	void hal_ObjectStamp(HalObject *obj)	[__fastcall] obj->viewStamp = g_halViewStamp
 0056bff0	hal_SetFogDistance	void hal_SetFogDistance(HalView *view, f32 dist)	[__fastcall] per-object fog distance override (flag 0x80000)
 0056c020	hal_DrawObject	u8 hal_DrawObject(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view)	[__fastcall] compiles (or reuses cached) DL and adds it to the solid / translucent lists
-0056c280	hal_BuildObjectDL	u8 hal_BuildObjectDL(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view)	[__fastcall] dispatch by type: sprites 0056c2f0, heightmap 0056ce40, mesh 0056b560
+0056c280	hal_BuildObjectDL	u8 hal_BuildObjectDL(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view, f32 fogDist)	[__fastcall] dispatch by type: sprites 0056c2f0, heightmap 0056ce40, mesh 0056b560
 0056c2f0	hal_BuildSpriteDL	u32 hal_BuildSpriteDL(HalMatrix *modelView, HalObject *obj, HalView *view)	[__fastcall] billboards from HalSprite list
-0056c7e0	hal_EmitSprite	u8 * hal_EmitSprite(u8 *dl, HalSprite *spr)	[__fastcall] one camera-facing quad
+0056c7e0	hal_EmitSprite	u8 * hal_EmitSprite(u8 *dl, HalSprite *spr, HalMatrix *modelView)	[__fastcall] one camera-facing quad
 0056ce40	hal_BuildHeightmapDL	u32 hal_BuildHeightmapDL(HalMatrix *modelView, HalObject *obj, HalView *view)	[__fastcall] emits DLOP_HEIGHTMAP records
 0056d020	hal_DrawNodeList	u8 hal_DrawNodeList(HalNode *node, HalMatrix *parentModelView, HalMatrix *parentViewToModel, HalView *view)	[__fastcall] recursive scene walk; stores modelView+inverse pairs in the frame matrix pool
 0056d110	hal_RenderView	u32 hal_RenderView(HalView *view)	[__fastcall] compiles a whole view: viewport/projection ops, view lights, scene nodes, bitmaps
-0056d4b0	hal_DrawBitmapList	void hal_DrawBitmapList(void *bitmaps, u8 overlay)	[__fastcall] records the 2D bitmap range of the current view
-0056d580	hal_EmitBitmap	void hal_EmitBitmap(void *bitmap, u32 unused)	[__fastcall] tiled 2D image as DLOP_RECT2D ops
+0056d4b0	hal_DrawBitmapList	void hal_DrawBitmapList(void *bitmaps, HalView *view, u8 overlay)	[__fastcall] records the 2D bitmap range of the current view
+0056d580	hal_EmitBitmap	void hal_EmitBitmap(void *bitmap, HalView *view)	[__fastcall] tiled 2D image as DLOP_RECT2D ops
 0056dda0	hal_EmitClearRects	u8 * hal_EmitClearRects(u8 *dl, u8 clearColor, u8 clearDepth)	[__fastcall]
 0056df70	hal_SetClearRectList	u8 hal_SetClearRectList(void *list)	[__fastcall]
 0056df80	hal_EmitBorders	u8 * hal_EmitBorders(u8 *dl)	[__fastcall] clear letterbox/border areas
-0056e2c0	hal_SetClearRect	void hal_SetClearRect(u8 enable, u16 x0, u16 y0, u16 x1, u16 y1, u16 unused, u8 r, u8 g, u8 b)	[__fastcall]
+0056e2c0	hal_SetClearRect	u8 hal_SetClearRect(u32 unused, u16 x0, u16 y0, u16 x1, u16 y1, u8 r, u8 g, u8 b)	[__fastcall]
 0056e320	hal_ClearRectOff	u8 hal_ClearRectOff(void)	
 0056e330	hal_FinishView	u8 hal_FinishView(void)	
 0056e340	hal_LinkFrameDL	void hal_LinkFrameDL(void)	per view: solid lists, then translucent buckets back-to-front, via DLOP_CALL
@@ -171,7 +171,7 @@
 0056ee50	hal_Shutdown	u32 hal_Shutdown(void)	
 0056eec0	hal_CloseRenderSemaphore	void hal_CloseRenderSemaphore(void)	
 0056eed0	hal_FreeAll	void hal_FreeAll(void)	free all DL blocks and materials
-0056eef0	hal_ShutdownCommon	void hal_ShutdownCommon(void)	
+0056eef0	hal_ShutdownCommon	void hal_ShutdownCommon(void)	hal_BackendEndScene then gsys_QuitApp 00588040
 0056ef00	hal_Suspend	void hal_Suspend(void)	app deactivated: Glide 005779e0 / D3D 0057c270
 0056ef20	hal_Resume	void hal_Resume(void)	Glide 005779f0 / D3D 0057c2a0
 0056ef50	hal_CreateFBSemaphore	void hal_CreateFBSemaphore(void)	
@@ -283,7 +283,7 @@
 00577a00	glide_LfbLock	u8 glide_LfbLock(u8 mode, HalFrameBufferInfo * out)	[__fastcall] grLfbLock: mode&0x7f==0 -> WRITE_ONLY front buffer, else back buffer, READ_ONLY if mode&0x80 else WRITE_ONLY; 565, upper-left, no pixel pipeline; out = ptr past top border, width/height, stride, RGB565 desc. Mode saved in 006d12f8. funcmap says d3d.c: belongs to glide.c
 00577ac0	glide_LfbUnlock	u8 glide_LfbUnlock(void)	grLfbUnlock with the type/buffer of the last glide_LfbLock. funcmap says d3d.c: belongs to glide.c
 00577af0	d3d_ReportError	void d3d_ReportError(char *what, HRESULT_ hr)	[__fastcall] "Error while %s : %s" with the DDERR/D3DERR name
-005789b0	d3d_SetIdentityTransforms	s32 d3d_SetIdentityTransforms(IDirect3DDevice3 *dev, f32 zNear, f32 zFar)	[__fastcall] SetTransform WORLD/VIEW/PROJECTION (the game transforms on the CPU)
+005789b0	d3d_SetIdentityTransforms	s32 d3d_SetIdentityTransforms(IDirect3DDevice3 *dev, f32 zNear, f32 zFar)	[__thiscall] ret 8. SetTransform WORLD/VIEW/PROJECTION (the game transforms on the CPU)
 00578c10	d3d_Flip	void d3d_Flip(void)	primary->Flip(NULL, WAIT or WAIT|NOVSYNC); restores surfaces on DDERR_SURFACELOST
 00578c50	d3d_Nop	void d3d_Nop(void)	
 00578c60	d3d_ExecuteDL	u32 d3d_ExecuteDL(u8 *dl)	[__fastcall] DL interpreter: BeginScene, opcode switch, EndScene
@@ -305,7 +305,7 @@
 0057ad80	d3d_DrawHeightmap	void d3d_DrawHeightmap(u32 *cmd, u8 textured)	[__fastcall] DLOP_HEIGHTMAP grid patch
 0057b1e0	d3d_SortInsert	void d3d_SortInsert(u32 i0, u32 i1, u32 i2, u8 textured)	[__fastcall] depth-sorted primitive insert
 0057b420	d3d_SetViewport	void d3d_SetViewport(HalDLViewport *cmd)	[__fastcall] SetViewport2 + fog setup
-0057b550	d3d_ClearBorders	void d3d_ClearBorders(u32 a, u32 b, u32 width, u32 d)	[__fastcall] clears letterbox borders on the back buffer
+0057b550	d3d_ClearBorders	void d3d_ClearBorders(u16 x0, u16 y0, u16 x1, u16 y1)	[__fastcall] clears the inclusive rectangle to black over a full-mode viewport (x1,y1 on stack), restores viewport. ret 8
 0057b640	d3d_Clear	void d3d_Clear(HalDLClear *cmd)	[__fastcall] Viewport3::Clear2
 0057b6d0	d3d_SetDepthState	void d3d_SetDepthState(u8 zTest, u8 zWrite)	[__fastcall] ZFUNC LESSEQUAL / ALWAYS, ZWRITEENABLE
 0057b720	d3d_AlphaBlendOff	void d3d_AlphaBlendOff(void)	
@@ -319,12 +319,12 @@
 0057bbf0	d3d_SetMode	u32 d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync)	[__fastcall] SetDisplayMode, primary+back, IDirect3D3, z-buffer, device, viewport, caps
 0057c120	d3d_EnumZBufferCallback	HRESULT_ d3d_EnumZBufferCallback(DDPIXELFORMAT *pf, void *ctx)	[__stdcall] keeps the deepest z format (TNT: must equal bpp)
 0057c170	d3d_ReleaseDevice	void d3d_ReleaseDevice(void)	
-0057c1a0	d3d_Init	u32 d3d_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 p6, u32 p7)	[__fastcall] ddraw_Init then d3d_SetMode
+0057c1a0	d3d_Init	u32 d3d_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 vsync, u32 p7)	[__fastcall] allocates clip/TL vertex buffers, hmap_Init, then d3d_SetMode (p7 unused). ret 0x14
 0057c240	d3d_Shutdown	void d3d_Shutdown(void)	
 0057c270	d3d_Suspend	void d3d_Suspend(void)	restore desktop display mode
 0057c2a0	d3d_Resume	void d3d_Resume(void)	
 0057c2e0	d3d_SetGamma	u8 d3d_SetGamma(f32 gamma)	[__stdcall] IDirectDrawGammaControl::SetGammaRamp
-0057c3b0	d3d_LockFrameBuffer	u32 d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo *info)	[__fastcall]
+0057c3b0	d3d_LockFrameBuffer	u8 d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo *info)	[__fastcall] Lock primary/back surface, fill info; pixels = lpSurface + borderTop*pitch (RE_GOG: no row offset)
 0057c4b0	d3d_UnlockFrameBuffer	u8 d3d_UnlockFrameBuffer(void)	
 0057c4e0	d3d_EmitTextureOps	u8 * d3d_EmitTextureOps(u8 *dl, u16 mat, u8 flags)	[__fastcall] DLOP_TEXTURE + DLOP_TEXENV
 0057c590	d3d_EmitOpaqueOps	u8 * d3d_EmitOpaqueOps(u8 *dl, u32 objFlags, u16 mat, u8 flags)	[__fastcall] DLOP_DEPTH, [DLOP_MATERIAL], DLOP_BLEND 0
@@ -378,9 +378,9 @@
 005812c0	ddraw_Init	u32 ddraw_Init(u8 useGuid, u8 fullscreen)	[__fastcall] DirectDrawCreate, QI IDirectDraw4, identifier, caps, cooperative level
 005814e0	ddraw_Shutdown	void ddraw_Shutdown(void)	
 00581510	light_ShadeVertices	void light_ShadeVertices(f32 *outColor, u16 *normalIdx, u32 count, u32 rgba, u32 flags)	[__fastcall] software vertex lighting over view + object lights
-00581e50	light_SetVertexArrays	void light_SetVertexArrays(void *verts, void *normals, u8 isFloat, void *p4, void *p5, u8 p6)	[__fastcall]
+00581e50	light_SetVertexArrays	void light_SetVertexArrays(void *verts, void *vertsExtra, u8 vertsFloat, void *normals, void *arg5, u8 normalsFloat)	[__fastcall] stack: vertsFloat, normals, arg5, normalsFloat. ret 0x10
 00581e90	light_SetMatrix	void light_SetMatrix(HalMatrix *m)	[__fastcall] DLOP_LIGHT_MATRIX
-00581ec0	light_SetAmbient	void light_SetAmbient(u32 rgb)	[__fastcall]
+00581ec0	light_SetAmbient	void light_SetAmbient(void *ctx)	[__fastcall] stores a record pointer read by light_ShadeVertices (+0xc/+0x10), not an RGB value
 00581ed0	light_InitPool	void light_InitPool(void)	free list of 0x58-byte records
 00581f10	light_FreeObjectLights	void light_FreeObjectLights(void)	DLOP_POP_LIGHTS
 00581f60	light_Add	void light_Add(HalLight *src, u8 viewLight)	[__fastcall] DLOP_LIGHT
@@ -391,15 +391,15 @@
 00583880	hmap_Init	u32 hmap_Init(void)	
 005838f0	hmap_Shutdown	void hmap_Shutdown(void)	
 00583920	asys_Init	u32 asys_Init(void)	resets animation slots
-00583960	asys_Alloc	s32 asys_Alloc(void *data, void *targets, u32 numFrames)	[__fastcall] returns 1-based handle
-00583a70	asys_Create	void asys_Create(void *data, void *targets)	[__fastcall]
-00583ac0	asys_FlattenNodes	void asys_FlattenNodes(void *root)	[__fastcall]
+00583960	asys_Alloc	s32 asys_Alloc(HalMatrix **targets, void *data, u32 numTargets)	[__fastcall] returns 1-based handle, 0 if no slot is free (numTargets on stack, ret 4)
+00583a70	asys_Create	s32 asys_Create(HalNode *root, void *data)	[__fastcall] ECX = model node tree, EDX = relocated clip; flattens the tree into a matrix pointer array; returns handle
+00583ac0	asys_FlattenNodes	void asys_FlattenNodes(HalNode *root)	[__fastcall] appends &node->local for node, children, siblings to the array at 006de568
 00583b00	asys_Relocate	void asys_Relocate(u32 *data)	[__fastcall] turns file offsets into pointers
 00583c00	asys_Free	void asys_Free(s32 handle)	[__fastcall]
 00583c80	asys_EnableTrack	s32 asys_EnableTrack(s32 handle, s32 track)	[__fastcall]
 00583cc0	asys_IsValid	u32 asys_IsValid(u32 handle)	[__fastcall]
 00583ce0	asys_DisableTrack	void asys_DisableTrack(u32 handle)	[__fastcall]
-00583d10	asys_Sample	void asys_Sample(void *track, void *out, f32 t)	[__fastcall] binary search of key times
+00583d10	asys_Sample	void asys_Sample(u32 handle, u32 track, f32 u)	[__fastcall] for every node of the track: binary search of the s16 key times (u scaled by 4096) -> per-node key index/fraction in the state array. ret 4
 00583e90	asys_SetTime	void asys_SetTime(s32 handle, f32 t)	[__fastcall]
 00583f20	asys_SetLength	void asys_SetLength(s32 handle, f32 len)	[__fastcall]
 00583f70	asys_Apply	void asys_Apply(s32 handle)	[__fastcall] writes sampled transforms to the targets
