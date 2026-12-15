@@ -12,6 +12,7 @@ enum CameraType {
     CAMTYPE_CHASE  = 3,   // flies after the follow matrix's offset point at a limited speed
     CAMTYPE_BLEND  = 4,   // blends between two other cameras
 };
+typedef enum CameraType CameraType;
 
 enum CameraFlag {
     CAMF_ENABLED    = 0x0001,
@@ -24,7 +25,9 @@ enum CameraFlag {
     CAMF_LOOK_ANGLES = 0x0800,  // attach: view = target matrix * rot(lookYaw, lookPitch)
     CAMF_NO_ROLL    = 0x0002,   // Camera_Update: roll forced to 0
 };
+typedef enum CameraFlag CameraFlag;
 
+typedef struct Camera Camera;
 struct Camera {
     u16 flags;            // +0x00 CameraFlag
     u16 type;             // +0x02 CameraType
@@ -65,13 +68,13 @@ struct Camera {
     s32 respawnRef;       // +0xf0 passed to Camera_Respawn
     void* targetList;     // +0xf4 Camera_ReleaseTarget frees it
 };
-static_assert(sizeof(Camera) == 0xf8, "Camera size");
-static_assert(offsetof(Camera, view.t) == 0x4c, "Camera.view.t");
-static_assert(offsetof(Camera, minDt) == 0xa4, "Camera.minDt");
-static_assert(offsetof(Camera, lookYaw) == 0xd0, "Camera.lookYaw");
-static_assert(offsetof(Camera, targetList) == 0xf4, "Camera.targetList");
+_Static_assert(sizeof(Camera) == 0xf8, "Camera size");
+_Static_assert(offsetof(Camera, view.t) == 0x4c, "Camera.view.t");
+_Static_assert(offsetof(Camera, minDt) == 0xa4, "Camera.minDt");
+_Static_assert(offsetof(Camera, lookYaw) == 0xd0, "Camera.lookYaw");
+_Static_assert(offsetof(Camera, targetList) == 0xf4, "Camera.targetList");
 
-#define g_Cameras        (reinterpret_cast<Camera (*)[16]>(0x00705520))   // [player][slot]
+#define g_Cameras        (((Camera (*)[16])(0x00705520)))   // [player][slot]
 #define g_PauseActive    RE_GLOBAL(0x007051F5, u8)
 #define g_PauseRequested RE_GLOBAL(0x007051F6, u8)
 #define g_MissionOver    RE_GLOBAL(0x007064A0, u8)
@@ -79,7 +82,7 @@ static_assert(offsetof(Camera, targetList) == 0xf4, "Camera.targetList");
 
 static inline Camera* Viewport_ActiveCamera(s32 vp)
 {
-    return *reinterpret_cast<Camera**>(0x00705004 + vp * 0x12C);
+    return *((Camera**)(0x00705004 + vp * 0x12C));
 }
 
 // Still original (camera.c).

@@ -41,7 +41,9 @@ enum CraftFreeOrder {
     FREE_CIFR_FIRST_WEAPONS_EARLY,    // Cifr, Craft_FreeAttached, Secondary/Trails, shadow, model
     FREE_ATTACHED_FIRST_WEAPONS_EARLY,// Craft_FreeAttached, Cifr, Secondary/Trails, shadow, model
 };
+typedef enum CraftFreeOrder CraftFreeOrder;
 
+typedef struct CraftDesc CraftDesc;
 struct CraftDesc {
     u32 varsSize;          // per-craft vars, gsys_malloc'ed in MSG_CREATE
     const char* model;
@@ -65,11 +67,11 @@ static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDes
 {
     void* vars = gsys_malloc(d.varsSize, 0);
     obj->mem = vars;
-    if (vars == nullptr)
+    if (vars == NULL)
         Assert_Fail(d.varsExpr, d.file, d.varsLine);
     CraftVars* cv = Player_Craft((s32)params[0]);
     cv->inst = Model_CreateInst(d.model);
-    if (cv->inst == nullptr)
+    if (cv->inst == NULL)
         Assert_Fail("cv->inst != NULL", d.file, d.instLine);
     cv->objId = obj->id;
     obj->inst = cv->inst;
@@ -77,11 +79,11 @@ static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDes
     u16 status = 0;
     if (params[0] >= 0.0f) {
         // PlayerState+2: the player's craft object id (Player_GetObjId)
-        *reinterpret_cast<u16*>(reinterpret_cast<u8*>(Player_Craft((s32)params[0])) - 2) = obj->id;
+        *((u16*)(((u8*)(Player_Craft((s32)params[0]))) - 2)) = obj->id;
         cv->player = (s32)params[0];
         status = CRAFTST_PLAYER;
     }
-    Craft_PlaceAtStart(cv, nullptr);
+    Craft_PlaceAtStart(cv, NULL);
     d.init(vars, (s32)params[0], status);
     return vars;
 }
@@ -97,8 +99,8 @@ static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const Cra
     List_Insert(g_ObjListIds[0xe], obj);
     cv->shadow = Shadow_Create(d.shadowW, d.shadowL, d.shadowType);
     u16 soundParams[2] = {obj->id, cv->craftType};
-    Obj_Create(reinterpret_cast<void*>(EngineSound_Handler), soundParams, 1, 100);
-    Obj_Create(reinterpret_cast<void*>(Glow_Handler), &obj->id, 1, 100);
+    Obj_Create(((void*)(EngineSound_Handler)), soundParams, 1, 100);
+    Obj_Create(((void*)(Glow_Handler)), &obj->id, 1, 100);
 }
 
 static inline void Craft_HandleDestroy(CraftVars* cv, CraftFreeOrder order)
@@ -165,25 +167,25 @@ static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const Craft
         return 1;
     switch (msg) {
     case MSG_CREATE: {
-        vars = Craft_HandleCreate(obj, static_cast<f32*>(data), d);
-        Craft_HandleCreateTail(obj, Player_Craft((s32) * static_cast<f32*>(data)), d);
+        vars = Craft_HandleCreate(obj, ((f32*)(data)), d);
+        Craft_HandleCreateTail(obj, Player_Craft((s32) * ((f32*)(data))), d);
         break;
     }
     case MSG_DESTROY:
-        Craft_HandleDestroy(Player_Craft(*static_cast<s32*>(vars)), d.freeOrder);
+        Craft_HandleDestroy(Player_Craft(*((s32*)(vars))), d.freeOrder);
         break;
     case MSG_UPDATE:
-        d.control(vars, *static_cast<f32*>(data));
-        d.update(vars, *static_cast<f32*>(data));
+        d.control(vars, *((f32*)(data)));
+        d.update(vars, *((f32*)(data)));
         break;
     case MSG_DRAW:
-        Craft_HandleDraw(Player_Craft(*static_cast<s32*>(vars)), static_cast<void**>(data));
+        Craft_HandleDraw(Player_Craft(*((s32*)(vars))), ((void**)(data)));
         break;
     case MSG_HIT:
-        Craft_HandleHit(Player_Craft(*static_cast<s32*>(vars)), static_cast<ObjHitMsg*>(data));
+        Craft_HandleHit(Player_Craft(*((s32*)(vars))), ((ObjHitMsg*)(data)));
         break;
     case MSG_RESET:
-        Craft_HandleReset(vars, Player_Craft(*static_cast<s32*>(vars)), d);
+        Craft_HandleReset(vars, Player_Craft(*((s32*)(vars))), d);
         break;
     }
     return 1;

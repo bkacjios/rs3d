@@ -215,9 +215,9 @@ typedef struct AiRec {
     u8   healthIsValue;     /* +0x1a7 */
 } AiRec;
 
-static_assert(sizeof(CraftVars) == 0x29c, "CraftVars size");
-static_assert(sizeof(SecondarySlot) == 0x278, "SecondarySlot size");
-static_assert(sizeof(AiTarget) == 0x24, "AiTarget size");
-static_assert(sizeof(AiGun) == 0x2c, "AiGun size");
-static_assert(__builtin_offsetof(AiRec, target) == 0x114 && __builtin_offsetof(AiRec, health) == 0x190, "AiRec layout");
-static_assert(sizeof(WorldHit) == 0x28, "WorldHit size");
+_Static_assert(sizeof(CraftVars) == 0x29c, "CraftVars size");
+_Static_assert(sizeof(SecondarySlot) == 0x278, "SecondarySlot size");
+_Static_assert(sizeof(AiTarget) == 0x24, "AiTarget size");
+_Static_assert(sizeof(AiGun) == 0x2c, "AiGun size");
+_Static_assert(__builtin_offsetof(AiRec, target) == 0x114 && __builtin_offsetof(AiRec, health) == 0x190, "AiRec layout");
+_Static_assert(sizeof(WorldHit) == 0x28, "WorldHit size");

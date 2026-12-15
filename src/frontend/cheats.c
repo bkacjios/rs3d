@@ -1,0 +1,133 @@
+// frontend/cheats.c: passcodes. A typed code is hashed (CRC32 variant) and looked up in a table of
+// 35 hashes; the table index is the bit set in GameInfo.progressFlags (two u32 words).
+// Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cheats.c.
+#include "frontend/common.h"
+
+#define g_CheatCodeCrc      RE_ARRAY(0x005EB300, u32)   // [35]
+#define g_CheatSavableList  RE_ARRAY(0x005EB390, s8)    // -1 terminated
+#define g_MedalTier         RE_GLOBAL(0x00647620, u8)
+
+enum { NUM_CHEATS = 0x23, CHEAT_CODE_LEN = 10 };
+
+// 0042959e: 256-entry table, reflected polynomial 0xedb88320. The caller frees it.
+u32* __cdecl Crc32_BuildTable(void)
+{
+    u32* table = (u32*)gsys_malloc(0x400, 0);
+    FRONTEND_ASSERT(table != NULL, "code_table != NULL", "cheats.c", 0x116);
+    for (u32 i = 0; i < 0x100; i++) {
+        u32 c = i;
+        for (u32 bit = 0; bit < 8; bit++)
+            c = (c & 1) ? (c >> 1) ^ 0xedb88320u : c >> 1;
+        table[i] = c;
+    }
+    return table;
+}
+RE_HOOK(0x0042959E, Crc32_BuildTable);
+
+// 00429549: start value 0xfac5fac5, no final xor; chars are sign-extended (only the low byte used).
+u32 __cdecl Crc32_Update(u32* table, const char* data, u32 len)
+{
+    u32 crc = 0xfac5fac5u;
+    for (u32 i = 0; i < len; i++)
+        crc = table[(crc ^ (u32)(int)data[i]) & 0xff] ^ (crc >> 8);
+    return crc;
+}
+RE_HOOK(0x00429549, Crc32_Update);
+
+// 00429642: the cheats that are written to the profile are listed in a -1 terminated table.
+u8 __cdecl Cheat_IsSavable(u8 cheat)
+{
+    for (u8 i = 0;; i++) {
+        if (g_CheatSavableList[i] == -1)
+            return 0;
+        if (g_CheatSavableList[i] == (s8)cheat)
+            return 1;
+    }
+}
+RE_HOOK(0x00429642, Cheat_IsSavable);
+
+// 00429494
+s32 __cdecl Cheat_CountEnabled(void)
+{
+    s32 n = 0;
+    for (u32 i = 0; i < NUM_CHEATS; i++)
+        if (g_ProgressWords[i >> 5] & (1u << (i & 0x1f)))
+            n++;
+    return n;
+}
+RE_HOOK(0x00429494, Cheat_CountEnabled);
+
+// 004294eb: index of a code in the table, NUM_CHEATS when unknown.
+u8 __cdecl Cheat_FindCode(const char* code)
+{
+    u32* table = Crc32_BuildTable();
+    u32 crc = Crc32_Update(table, code, CHEAT_CODE_LEN);
+    u32 i = 0;
+    while (i < NUM_CHEATS && g_CheatCodeCrc[i] != crc)
+        i++;
+    gsys_free(table);
+    return (u8)i;
+}
+RE_HOOK(0x004294EB, Cheat_FindCode);
+
+// 004291e0: mode 0 enables the cheat, 1 disables it, anything else only queries it.
+// Cheats 7..18 are mutually exclusive (enabling one clears the others).
+// *outSavable = 1 when the cheat is one of the savable ones.
+// Returns 0 for an unknown code (or cheat 4), 1 if the cheat is now on, 2 if it is now off.
+s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
+{
+    u32* table = Crc32_BuildTable();
+    u32 crc = Crc32_Update(table, code, CHEAT_CODE_LEN);
+    bool found = false;
+    bool enabled = false;
+    u8 i;
+    for (i = 0; i < NUM_CHEATS; i++) {
+        if (g_CheatCodeCrc[i] != crc)
+            continue;
+        u32& word = g_ProgressWords[i >> 5];
+        u32 bit = 1u << (i & 0x1f);
+        if (mode == 0)
+            word |= bit;
+        else if (mode == 1)
+            word &= ~bit;
+        enabled = (word & bit) != 0;
+        found = true;
+        if (enabled && i > 6 && i < 0x13) {
+            for (u8 k = 7; k < 0x13; k++)
+                g_ProgressWords[k >> 5] &= ~(1u << (k & 0x1f));
+            g_ProgressWords[i >> 5] |= bit;
+        }
+        break;
+    }
+    gsys_free(table);
+    *outSavable = 0;
+    if (found && Cheat_IsSavable(i))
+        *outSavable = 1;
+    if (found && i == 4)
+        found = false;
+    return found ? (s8)(2 - (enabled ? 1 : 0)) : 0;
+}
+RE_HOOK(0x004291E0, Cheat_Apply);
+
+// 004296a0: overall tier of the 16 main missions: 0 = a mission without medal, 1 = all bronze or
+// better, 2 = all silver or better, 3 = all gold. Starts the special cutscene 3 (type 2).
+void __cdecl Cheat_StartMedalCutscene(const u8* medals, u8 flag)
+{
+    g_MedalTier = 1;
+    bool silver = true;
+    bool gold = true;
+    for (u8 i = 0; i < 0x10; i++) {
+        if (medals[i] < 3)
+            gold = false;
+        if (medals[i] < 2)
+            silver = false;
+        if (medals[i] == 0)
+            g_MedalTier = 0;
+    }
+    if (silver)
+        g_MedalTier = 2;
+    if (gold)
+        g_MedalTier = 3;
+    Cutscene_Play_Orig(3, 2, flag);
+}
+RE_HOOK(0x004296A0, Cheat_StartMedalCutscene);

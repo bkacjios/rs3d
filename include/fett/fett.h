@@ -4,7 +4,7 @@
 #include "insane/core.h"
 #include "insane/script.h"
 
-struct FettScrObjVtbl;
+typedef struct FettScrObjVtbl FettScrObjVtbl;
 
 // One screen object, common header (0x1b0 bytes). Class data follows at +0x1b0.
 typedef struct FettObject {

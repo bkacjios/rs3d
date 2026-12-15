@@ -17,7 +17,7 @@ RE_FUNC(0x00568CE0, void, __fastcall, hal_QuatFromUnitAxisAngle, (HalQuat* q, Ha
 // Gun locator of the craft model.
 static inline void Craft_GunLocator(CraftVars* cv, const char* name, s32 sub, ObjFrame* out)
 {
-    Model_GetLocator(cv->inst, const_cast<char*>(name), sub, out, nullptr, 0);
+    Model_GetLocator(cv->inst, ((char*)(name)), sub, out, NULL, 0);
 }
 
 // Auto-aim: turn the shot (fwd and up) toward `target` by `gain` of the angle between them.

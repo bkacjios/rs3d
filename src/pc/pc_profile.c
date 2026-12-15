@@ -1,0 +1,562 @@
+// src/?pc/?pc_shell.c (platform): pilot roster, profile files and settings plumbing.
+// Decompiled from ROGUE SQUADRON.EXE v1.0 (0x004da1db..0x004db8c4).
+//
+// Profile files live in .\PlayerProfiles\Player_NN.sav with a backup copy in
+// .\PlayerProfiles\Backup\Player_NN.bak. File I/O goes through the
+// game's own static CRT (RE_FUNC), never ours.
+#include "re/hook.h"
+#include "platform/base.h"
+#include "platform/game.h"
+
+#include <string.h>
+
+// ---- game CRT / helpers ------------------------------------------------
+typedef struct GameFile GameFile;
+RE_FUNC(0x0059EBF0, GameFile*, __cdecl, game_fopen, (const char* path, const char* mode));
+RE_FUNC(0x0059E9A0, int, __cdecl, game_fclose, (GameFile* f));
+RE_FUNC(0x005A14C0, u32, __cdecl, game_fread, (void* buf, u32 size, u32 n, GameFile* f));
+RE_FUNC(0x0059E740, u32, __cdecl, game_fwrite, (const void* buf, u32 size, u32 n, GameFile* f));
+RE_FUNC(0x0059E470, int, __cdecl, game_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x005A1DF0, int, __cdecl, game_mkdir, (const char* path));
+RE_FUNC(0x005A1DA0, int, __cdecl, game_remove, (const char* path));
+RE_FUNC(0x005A1E40, u32, __cdecl, game_filelength, (int fd));
+RE_FUNC(0x00587A50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
+RE_FUNC(0x004D9F40, u8, __cdecl, Registry_ReadValue, (u8* buf, const char* name, u32 size));
+RE_FUNC(0x004DA085, u8, __cdecl, Registry_WriteValue, (u8* buf, const char* name, u32 size));
+RE_FUNC(0x00429642, u8, __cdecl, Cheat_IsSavable, (u8 cheat));
+RE_FUNC(0x0043B2F2, void, __cdecl, Save_UnpackMedals, (ProfileProgress* p, u8* medals19));
+RE_FUNC(0x0043AD75, void, __cdecl, Save_NewGame, (const char* pilotName, u8 slot));
+RE_FUNC(0x0043BD11, void, __cdecl, Settings_ApplyAudio, ());
+RE_FUNC(0x005861E0, u8, __fastcall, gsys_FFSetDisabled, (u8 disabled));
+RE_FUNC(0x004668B5, void, __cdecl, Ctrl_SetBindings,
+        (s32 player, u16* joyButtons, u16* mouseButtons, u16* keys1, u16* keys2, u16* keys3,
+         u16* joyAxes, u16* mouseAxes, u8* joyOptions, u8* mouseOptions));
+
+// ---- globals -----------------------------------------------------------
+#define g_PlayerCount     RE_GLOBAL(0x00703968, s32)
+#define g_CurrentPlayer   RE_GLOBAL(0x0070396C, s8)
+#define g_Roster          RE_ARRAY(0x00703970, RosterEntry)
+#define g_Settings        RE_GLOBAL(0x007035E0, ProfileSettings)
+#define g_SettingsClean   RE_GLOBAL(0x00602CCC, u8)    // settings of the current pilot are unmodified
+#define g_SettingsLoaded  RE_GLOBAL(0x00652FAC, u8)    // current pilot's profile already loaded
+#define g_RescanRoster    RE_GLOBAL(0x00603598, u8)    // 1 = Roster_Scan must rebuild the list
+#define g_Resolutions     RE_ARRAY(0x00603520, u32)   // rows of {w, h, id}, w == 0 ends
+#define g_GameInfo        RE_GLOBAL(0x00704220, GameInfo)
+#define g_FettDb          RE_GLOBAL(0x00708638, void**)
+#define g_lngmMap         RE_GLOBAL(0x0064C724, void*)
+#define g_OptSoundLevel   RE_GLOBAL(0x005F8884, s32)
+#define g_OptSoundFreq    RE_GLOBAL(0x005F8888, s32)
+#define g_FFJoystick0     RE_GLOBAL(0x0070438A, u8)    // g_InputDevices.joysticks[0].forceFeedback
+#define g_VideoFeatureBits RE_GLOBAL(0x007035AC, u32)
+#define g_AudioBits       RE_GLOBAL(0x007035A8, u32)
+#define g_AudioRate       RE_GLOBAL(0x0070359C, u32)
+#define g_VideoWidth      RE_GLOBAL(0x00703592, u16)
+#define g_VideoHeight     RE_GLOBAL(0x00703594, u16)
+#define g_DefaultsA       RE_ARRAY(0x00603508, u32)
+#define g_DefaultsB       RE_ARRAY(0x006034F0, u32)
+#define g_DefaultsC       RE_ARRAY(0x006034D8, u32)
+#define g_PathBuf         RE_ARRAY(0x00652F40, char)   // scratch for Roster_DeleteFiles
+#define g_SavePathBuf     RE_ARRAY(0x00652F08, char)
+#define g_BackupPathBuf   RE_ARRAY(0x00652F78, char)
+#define g_CopyBuf         RE_ARRAY(0x00652ED0, u8)     // 50 byte chunk buffer of File_Move
+
+static const char kPlayerFmt[] = ".\\PlayerProfiles\\Player_%.2d.sav";
+static const char kBackupFmt[] = ".\\PlayerProfiles\\Backup\\Player_%.2d.bak";
+static const char kProfilesDir[] = ".\\PlayerProfiles";
+static const char kBackupDir[] = ".\\PlayerProfiles\\Backup";
+static const char kCurrentPlayerKey[] = "CurrentPlayer";
+
+// Fett database: +0x18 reads a value, +0x1c writes one (both cdecl, 5 args).
+typedef void (__cdecl* FettGetFn)(s32 table, s32 a, s32 b, s32 c, void* out);
+typedef void (__cdecl* FettSetFn)(s32 table, s32 a, s32 b, s32 c, s32 value);
+static inline FettGetFn FettGet() { return (FettGetFn)g_FettDb[6]; }
+static inline FettSetFn FettSet() { return (FettSetFn)g_FettDb[7]; }
+
+// 004da1db: copies the video and hal descriptor fields of src into dst.
+// Not hooked here: the AppDescriptor is passed by value and owned by the shell glue.
+
+// 004da20b: pushes the current pilot's ProfileSettings to the game globals and controller.
+void __cdecl Settings_Apply()
+{
+    if (g_CurrentPlayer < 0)
+        return;
+    ProfileSettings* s = &g_Settings;
+
+    // force feedback is disabled unless the device has it and the pilot enabled it
+    if (g_FFJoystick0 == 0)
+        gsys_FFSetDisabled(1);
+    else
+        gsys_FFSetDisabled(s->deviceOptions[0][5] == 0);
+
+    g_GameInfo.volume[0] = (u8)s->volume[0];
+    g_GameInfo.volume[1] = (u8)s->volume[1];
+    g_GameInfo.volume[2] = (u8)s->volume[2];
+    Settings_ApplyAudio();
+
+    if (s->videoFeature == 0) g_VideoFeatureBits &= ~1u; else g_VideoFeatureBits |= 1u;
+
+    int i = 0;
+    while (g_Resolutions[i * 3 + 0] != 0) {
+        if (s->resolutionId == g_Resolutions[i * 3 + 2]) {
+            g_VideoWidth = (u16)g_Resolutions[i * 3 + 0];
+            g_VideoHeight = (u16)g_Resolutions[i * 3 + 1];
+            break;
+        }
+        i++;
+    }
+    if (g_Resolutions[i * 3 + 0] == 0) {   // not found (the original reads one row past the table)
+        g_VideoWidth = 0x280;
+        g_VideoHeight = 0x1e0;
+    }
+
+    if (s->generalOption[0] == 0) g_GameInfo.cheatFlags &= ~0x002u; else g_GameInfo.cheatFlags |= 0x002;
+    if (s->generalOption[1] == 0) g_GameInfo.cheatFlags &= ~0x004u; else g_GameInfo.cheatFlags |= 0x004;
+    if (s->generalOption[2] == 0) g_GameInfo.cheatFlags &= ~0x100u; else g_GameInfo.cheatFlags |= 0x100;
+    if (s->generalOption[3] == 0) g_GameInfo.cheatFlags &= ~0x010u; else g_GameInfo.cheatFlags |= 0x010;
+    // option 4 is inverted
+    if (s->generalOption[4] == 0) g_GameInfo.flags |= 0x10; else g_GameInfo.flags &= ~0x10u;
+
+    s->passcodeMask[0] = g_GameInfo.progressFlags;
+    s->passcodeMask[1] = g_GameInfo.unk_2c;
+    s->passcode30 = (g_GameInfo.progressFlags & 0x40000000) != 0;
+
+    if (g_OptSoundLevel < 0 && s->audioLowCost == 0)
+        g_AudioBits |= 1;
+    if (g_OptSoundFreq < 0)
+        g_AudioRate = (s->audioQuality == 0) ? 0x2b11 : 0x5622;
+
+    Ctrl_SetBindings(0, s->bindings[0], s->bindings[1], s->bindings[2], s->bindings[3],
+                     s->bindings[4], s->axes[0], s->axes[1], (u8*)s->deviceOptions[0],
+                     (u8*)s->deviceOptions[1]);
+}
+RE_HOOK(0x004DA20B, Settings_Apply);
+
+// 004da4d6: reads the game globals back into the settings.
+void __cdecl Shell_SettingsStore()
+{
+    g_Settings.volume[0] = g_GameInfo.volume[0];
+    g_Settings.volume[1] = g_GameInfo.volume[1];
+    g_Settings.volume[2] = g_GameInfo.volume[2];
+    g_Settings.generalOption[0] = (g_GameInfo.cheatFlags & 0x002) != 0;
+    g_Settings.generalOption[1] = (g_GameInfo.cheatFlags & 0x004) != 0;
+    g_Settings.generalOption[2] = (g_GameInfo.cheatFlags & 0x100) != 0;
+    g_Settings.generalOption[3] = (g_GameInfo.cheatFlags & 0x010) != 0;
+    g_Settings.generalOption[4] = (g_GameInfo.flags & 0x10) == 0;
+}
+RE_HOOK(0x004DA4D6, Shell_SettingsStore);
+
+// 004da7fc: first PLAYERnn file number (0..10) not used by another roster entry.
+void __cdecl Roster_AssignFileNumber(s32 index)
+{
+    for (int n = 0; n <= 10; n++) {
+        int j = 0;
+        while (j < g_PlayerCount && (j == index || g_Roster[j].fileNumber != n))
+            j++;
+        if (j == g_PlayerCount) {
+            g_Roster[index].fileNumber = n;
+            return;
+        }
+    }
+}
+RE_HOOK(0x004DA7FC, Roster_AssignFileNumber);
+
+// 004da5bb: restores the default bindings/options of all five input sets through the Fett
+// database, then picks a free file number for the current pilot.
+void __cdecl Settings_ResetDefaults()
+{
+    s32 v;
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 0x22; j++) {
+            FettGet()(9, 0, i, j, &v);
+            FettSet()(0, i, j, 0, v);
+        }
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 5; j++) {
+            FettGet()(9, 1, i, j, &v);
+            FettSet()(1, i, j, 0, v);
+        }
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 6; j++) {
+            FettGet()(9, 2, i, j, &v);
+            FettSet()(2, i, j, 0, v);
+        }
+    for (int i = 0; i < 5; i++)
+        FettSet()(5, i, 0, 0, (s32)g_DefaultsA[i]);
+    if ((s32)(intptr_t)g_lngmMap > 0)   // quirk: signed compare of the pointer in the original
+        FettSet()(5, 4, 0, 0, 1);
+    FettGet()(9, 5, 6, 0, 0);   // quirk: null output pointer
+    for (int i = 0; i < 5; i++)
+        FettSet()(3, i, 0, 0, (s32)g_DefaultsB[i]);
+    for (int i = 0; i < 5; i++)
+        FettSet()(4, i, 0, 0, (s32)g_DefaultsC[i]);
+    Roster_AssignFileNumber(g_CurrentPlayer);
+}
+RE_HOOK(0x004DA5BB, Settings_ResetDefaults);
+
+// 004dac3a: number of the 19 missions whose medal equals `medal` (progress by value).
+s32 __cdecl Roster_CountMedals(ProfileProgress progress, s32 medal)
+{
+    u8 medals[20];
+    Save_UnpackMedals(&progress, medals);
+    s32 n = 0;
+    for (int i = 0; i < 0x13; i++)
+        if (medals[i] == (u8)medal)
+            n++;
+    return n;
+}
+RE_HOOK(0x004DAC3A, Roster_CountMedals);
+
+// 004daaa2: GAME GetSetting category 6.
+void __cdecl Roster_Query(s32 what, s32 index, s32 field, u32* out)
+{
+    switch (what) {
+    case 0: *out = g_PlayerCount; break;
+    case 1: *out = (u32)(s32)g_CurrentPlayer; break;
+    case 2:
+        switch (field) {
+        case 0: *out = (u32)(uintptr_t)&g_Roster[index]; break;
+        case 1: *out = g_Roster[index].progress.missionsCompleted; break;
+        case 2: *out = g_Roster[index].progress.rank; break;
+        case 3: *out = Roster_CountMedals(g_Roster[index].progress, 3); break;
+        case 4: *out = Roster_CountMedals(g_Roster[index].progress, 2); break;
+        case 5: *out = Roster_CountMedals(g_Roster[index].progress, 1); break;
+        case 6: *out = g_Roster[index].fromBackup; break;
+        }
+        break;
+    case 6:   // copies the current pilot's progress out
+        memcpy(out, &g_Roster[(u8)g_CurrentPlayer].progress, sizeof(ProfileProgress));
+        break;
+    }
+}
+RE_HOOK(0x004DAAA2, Roster_Query);
+
+// 004dafd6: deletes the profile and its backup.
+void __cdecl Roster_DeleteFiles(s32 index)
+{
+    game_sprintf(g_PathBuf, kPlayerFmt, g_Roster[index].fileNumber);
+    game_remove(g_PathBuf);
+    game_sprintf(g_PathBuf, kBackupFmt, g_Roster[index].fileNumber);
+    game_remove(g_PathBuf);
+}
+RE_HOOK(0x004DAFD6, Roster_DeleteFiles);
+
+// 004db1df: copies `from` to `to` in 50 byte chunks, then removes `from`
+// (turns the old save into the backup).
+void __cdecl File_Move(const char* from, const char* to)
+{
+    GameFile* in = game_fopen(from, "rb");
+    if (!in)
+        return;
+    GameFile* out = game_fopen(to, "wb");
+    if (!out) {
+        game_fclose(in);
+        return;
+    }
+    u32 left = game_filelength(*(int*)((u8*)in + 0x10));
+    while (left > 0x32) {
+        game_fread(g_CopyBuf, 1, 0x32, in);
+        game_fwrite(g_CopyBuf, 1, 0x32, out);
+        left -= 0x32;
+    }
+    if (left != 0) {
+        game_fread(g_CopyBuf, 1, left, in);
+        game_fwrite(g_CopyBuf, 1, left, out);
+    }
+    game_fclose(in);
+    game_fclose(out);
+    game_remove(from);
+}
+RE_HOOK(0x004DB1DF, File_Move);
+
+// 004db751: reads a ProfileFile into g_Roster[index] and g_Settings.
+// Returns 0 on success, 1 on failure (missing, short read, version != 1.15).
+u8 __cdecl Profile_Load(s32 index, const char* path)
+{
+    u32 version = 0;
+    u8 failed = 0;
+    GameFile* f = game_fopen(path, "rb");
+    if (!f) {
+        failed = 1;
+    } else {
+        if (game_fread(&version, 1, 4, f) == 0) {
+            failed = 1;
+        } else if (version == 0x1000f) {
+            RosterEntry* r = &g_Roster[index];
+            if (game_fread(r->name, 1, 0x14, f) == 0) failed = 1;
+            if (game_fread(&r->rosterOrder, 1, 4, f) == 0) failed = 1;
+            if (game_fread(&r->progress, 1, 0x44, f) == 0) failed = 1;
+            if (game_fread(&g_Settings, 1, 0x388, f) == 0) failed = 1;
+        } else {
+            failed = 1;
+        }
+        game_fclose(f);
+    }
+    if (failed == 0) {
+        gsys_LogPrintf("LoadPlayer: Found valid data in settings file \"%s\".  Version %d.%d\n",
+                       path, version >> 16, version & 0xffff);
+    } else if (version != 0) {
+        gsys_LogPrintf("LoadPlayer: Nonexistant or Invalid RoguePC settings file \"%s\", using defaults.\n", path);
+        gsys_LogPrintf("    Found version %d.%d, expecting version %d.%d.\n",
+                       version >> 16, version & 0xffff, 1, 0xf);
+    }
+    return failed;
+}
+RE_HOOK(0x004DB751, Profile_Load);
+
+// 004db8c4: writes a ProfileFile. Quirk: stores rosterOrder = index first.
+// Returns 0 on success, 1 on failure.
+u8 __cdecl Profile_Save(s32 index, const char* path)
+{
+    u32 version = 0x1000f;
+    u8 failed = 0;
+    GameFile* f = game_fopen(path, "wb");
+    if (!f) {
+        failed = 1;
+    } else {
+        RosterEntry* r = &g_Roster[index];
+        if (game_fwrite(&version, 1, 4, f) == 0) failed = 1;
+        if (game_fwrite(r->name, 1, 0x14, f) == 0) failed = 1;
+        r->rosterOrder = index;
+        if (game_fwrite(&r->rosterOrder, 1, 4, f) == 0) failed = 1;
+        if (game_fwrite(&r->progress, 1, 0x44, f) == 0) failed = 1;
+        if (game_fwrite(&g_Settings, 1, 0x388, f) == 0) failed = 1;
+        game_fclose(f);
+    }
+    if (failed == 0)
+        gsys_LogPrintf("SavePlayer: Saved player %d, file \"%s\", version %d.%d.\n",
+                       index, path, version >> 16, version & 0xffff);
+    else
+        gsys_LogPrintf("SavePlayer: Couldn't write file \"%s\".  Disk full or file is READ-ONLY.\n", path);
+    return failed;
+}
+RE_HOOK(0x004DB8C4, Profile_Save);
+
+// 004db037: writes the current pilot (backing up the previous file first). Only the
+// savable cheats stay in the saved passcode mask.
+void __cdecl Roster_SaveCurrentPlayer()
+{
+    u32 mask0 = g_GameInfo.progressFlags;
+    u32 mask1 = g_GameInfo.unk_2c;
+    if (g_PlayerCount == 0 || g_CurrentPlayer < 0)
+        return;
+    if (g_SettingsClean != 0) {
+        g_GameInfo.progressFlags = g_Settings.passcodeMask[0];
+        g_GameInfo.unk_2c = g_Settings.passcodeMask[1];
+        return;
+    }
+    int index = g_CurrentPlayer;
+    s32 fileNo = g_Roster[index].fileNumber;
+    g_Settings.passcodeMask[0] = 0;
+    g_Settings.passcodeMask[1] = 0;
+    for (int bit = 0; bit < 0x23; bit++) {
+        u32 word = (bit >> 5) ? mask1 : mask0;
+        if ((word & (1u << (bit & 0x1f))) && Cheat_IsSavable((u8)bit))
+            g_Settings.passcodeMask[bit >> 5] |= 1u << (bit & 0x1f);
+    }
+    game_mkdir(kProfilesDir);
+    game_mkdir(kBackupDir);
+    game_sprintf(g_SavePathBuf, kPlayerFmt, fileNo);
+    game_sprintf(g_BackupPathBuf, kBackupFmt, fileNo);
+    File_Move(g_SavePathBuf, g_BackupPathBuf);
+    if (Profile_Save(index, g_SavePathBuf) == 0)
+        g_SettingsClean = 1;
+    g_Settings.passcodeMask[0] = mask0;
+    g_Settings.passcodeMask[1] = mask1;
+    g_GameInfo.progressFlags = mask0;
+    g_GameInfo.unk_2c = mask1;
+}
+RE_HOOK(0x004DB037, Roster_SaveCurrentPlayer);
+
+// 004db616: fills order[11] with file numbers in rosterOrder order (-1 empty), compacted.
+void __cdecl Roster_Sort(s32* order)
+{
+    s32 count = g_PlayerCount;
+    for (int i = 0; i < 11; i++)
+        order[i] = -1;
+    for (int i = 0; i < count; i++) {
+        s32 pos = (s32)g_Roster[i].rosterOrder;
+        while (pos < count && order[pos] != -1)
+            pos++;
+        if (pos == 11) {
+            pos = (s32)g_Roster[i].rosterOrder;
+            do {
+                pos--;
+                if (pos < 0) break;
+            } while (order[pos] != -1);
+        }
+        order[pos] = g_Roster[i].fileNumber;
+    }
+    u32 out = 0;
+    for (int i = 0; i < 11; i++) {
+        if (order[i] != -1) {
+            order[out] = order[i];
+            out++;
+            if ((s32)out < i)
+                order[i] = -1;
+        }
+    }
+}
+RE_HOOK(0x004DB616, Roster_Sort);
+
+// 004db2df: loads every profile of .\PlayerProfiles (falling back to the backups) when a rescan
+// is requested, otherwise reloads the current pilot's settings.
+void __cdecl Roster_Scan()
+{
+    char path[52];
+    if (g_RescanRoster == 0) {
+        if (g_PlayerCount != 0) {
+            if (g_SettingsLoaded == 0 && g_CurrentPlayer >= 0) {
+                int index = g_CurrentPlayer;
+                game_sprintf(path, kPlayerFmt, g_Roster[index].fileNumber);
+                if (Profile_Load(index, path) == 0) {
+                    g_SettingsLoaded = 1;
+                } else {
+                    game_sprintf(path, kBackupFmt, g_Roster[index].fileNumber);
+                    if (Profile_Load(index, path) == 0)
+                        g_SettingsLoaded = 1;
+                    else
+                        Settings_ResetDefaults();
+                }
+            }
+            if (g_SettingsLoaded != 0) {
+                g_GameInfo.progressFlags = g_Settings.passcodeMask[0];
+                g_GameInfo.unk_2c = g_Settings.passcodeMask[1];
+            }
+        }
+        return;
+    }
+
+    g_RescanRoster = 0;
+    s32 order[11];
+    s32 n = 0;
+    for (int file = 0; file < 11; file++) {
+        game_sprintf(path, kPlayerFmt, file);
+        if (Profile_Load(n, path) == 0) {
+            g_Roster[n].fileNumber = file;
+            n++;
+        } else {
+            game_sprintf(path, kBackupFmt, file);
+            if (Profile_Load(n, path) == 0) {
+                g_Roster[n].fileNumber = file;
+                n++;
+            }
+        }
+    }
+    g_PlayerCount = n;
+    Roster_Sort(order);
+    n = 0;
+    for (int i = 0; i < g_PlayerCount; i++) {
+        s32 file = order[i];
+        game_sprintf(path, kPlayerFmt, file);
+        if (Profile_Load(n, path) == 0) {
+            g_Roster[n].fileNumber = file;
+            g_Roster[n].fromBackup = 0;
+            n++;
+        } else {
+            game_sprintf(path, kBackupFmt, file);
+            if (Profile_Load(n, path) == 0) {
+                // restore the primary file from the backup
+                game_sprintf(path, kPlayerFmt, file);
+                g_Roster[n].fileNumber = file;
+                g_Roster[n].fromBackup = 1;
+                Profile_Save(n, path);
+                n++;
+            }
+        }
+    }
+    g_PlayerCount = n;
+    g_SettingsLoaded = 0;
+    Registry_ReadValue((u8*)&g_CurrentPlayer, kCurrentPlayerKey, 4);
+    if (g_CurrentPlayer < 0)
+        g_CurrentPlayer = -1;
+    else if (g_PlayerCount <= g_CurrentPlayer)
+        g_CurrentPlayer = (s8)(g_PlayerCount - 1);
+}
+RE_HOOK(0x004DB2DF, Roster_Scan);
+
+// 004daf0c: saves, loads src, copies its roster entry to dst (optionally with a new file number
+// and name), saves as dst and reloads the previous pilot.
+void __cdecl Roster_CopyPlayer(s32 dst, s32 src, u8 newFile, const char* name)
+{
+    Roster_SaveCurrentPlayer();
+    s8 previous = g_CurrentPlayer;
+    g_CurrentPlayer = (s8)src;
+    g_SettingsLoaded = 0;
+    Roster_Scan();
+    memcpy(&g_Roster[dst], &g_Roster[src], sizeof(RosterEntry));
+    g_CurrentPlayer = (s8)dst;
+    if (newFile != 0)
+        Roster_AssignFileNumber(dst);
+    if (name != 0) {
+        strcpy(g_Roster[dst].name, name);
+        strcpy(g_Roster[dst].progress.pilotName, name);
+    }
+    g_SettingsClean = 0;
+    Roster_SaveCurrentPlayer();
+    g_SettingsLoaded = 0;
+    g_CurrentPlayer = previous;
+    Roster_Scan();
+}
+RE_HOOK(0x004DAF0C, Roster_CopyPlayer);
+
+// 004dac97: GAME SetSetting category 6. 1 select pilot `arg`, 2 rename (flag 0), 3 delete the
+// current pilot, 4 create with name `arg`, 5 clone `index` with name `arg`, 6 set current
+// progress from the 0x44 byte block `arg`. Always rewrites the registry CurrentPlayer.
+void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
+{
+    s32 dst = g_PlayerCount;
+    switch (op) {
+    case 1:
+        Roster_SaveCurrentPlayer();
+        if (g_CurrentPlayer != arg) {
+            g_CurrentPlayer = (s8)arg;
+            g_SettingsLoaded = 0;
+            g_SettingsClean = 1;
+        }
+        break;
+    case 2:
+        if (flag == 0)
+            strcpy(g_Roster[index].name, (const char*)(intptr_t)arg);
+        g_SettingsClean = 0;
+        break;
+    case 3:
+        if (g_PlayerCount > 0) {
+            Roster_DeleteFiles(g_CurrentPlayer);
+            g_SettingsClean = 1;
+            for (s32 i = g_CurrentPlayer; i < g_PlayerCount - 1; i++)
+                Roster_CopyPlayer(i, i + 1, 0, 0);
+            g_PlayerCount--;
+            if (g_CurrentPlayer == g_PlayerCount)
+                g_CurrentPlayer--;
+        }
+        break;
+    case 4:
+        Roster_SaveCurrentPlayer();
+        if (g_PlayerCount < 0xb) {
+            s32 slot = g_PlayerCount;
+            s32 previous;
+            const char* name;
+            g_PlayerCount++;
+            FettGet()(6, 1, 0, 0, &previous);
+            FettSet()(6, 1, 0, 0, slot);
+            FettSet()(6, 2, slot, 0, arg);
+            Settings_ResetDefaults();
+            FettGet()(6, 2, slot, 0, &name);
+            Save_NewGame(name, (u8)slot);
+            FettSet()(6, 1, 0, 0, previous);
+        }
+        break;
+    case 5:
+        if (g_PlayerCount < 0xb) {
+            g_PlayerCount++;
+            Roster_CopyPlayer(dst, index, 1, (const char*)(intptr_t)arg);
+        }
+        break;
+    case 6:
+        memcpy(&g_Roster[(u8)g_CurrentPlayer].progress, (const void*)(intptr_t)arg, 0x44);
+        g_SettingsClean = 0;
+        break;
+    }
+    Registry_WriteValue((u8*)&g_CurrentPlayer, kCurrentPlayerKey, 4);
+}
+RE_HOOK(0x004DAC97, Roster_Command);

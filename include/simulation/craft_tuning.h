@@ -11,6 +11,7 @@ RE_FUNC(0x0046855C, void, __cdecl, Ctrl_SetActionHeldTime, (s32 unused, s32 acti
 void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep, f32 brakeStep, f32 boostStep,
                              CraftVars* cv);
 
+typedef struct CraftTuning CraftTuning;
 struct CraftTuning {
     f32 speed;
     f32 accelStep;
@@ -102,7 +103,7 @@ static inline void* Craft_FindNode(CraftVars* cv, const char* name, void** info,
                                    const char* file, int line)
 {
     void* node = Model_FindNode(cv->inst, name, info);
-    if (node == nullptr)
+    if (node == NULL)
         Assert_Fail(expr, file, line);
     return node;
 }

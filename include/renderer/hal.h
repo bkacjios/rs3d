@@ -292,7 +292,7 @@ typedef struct HalTexLock {
 /* ------------------------------------------------------------------ */
 /* Scene                                                                */
 
-struct HalObject;
+typedef struct HalObject HalObject;
 struct HalLight;
 
 /* Light (0x58 bytes, copied verbatim into DLOP_LIGHT). */

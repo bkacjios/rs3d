@@ -94,6 +94,7 @@ enum ClamiFunctionFlags {
     CLAMI_FN_RETSHORT = 4,  /* result sign-extended from 16 bits */
     CLAMI_FN_RETCHAR = 8    /* result sign-extended from 8 bits */
 };
+typedef enum ClamiFunctionFlags ClamiFunctionFlags;
 
 /* Native function table entry (24 bytes); table ends with name == 0. */
 typedef struct ClamiFunction {

@@ -4,6 +4,7 @@
 #include "simulation/craft_obj.h"
 
 // Creation record of a projectile object (MSG_CREATE data of Laser/Bomb/Missile_Handler).
+typedef struct ProjectileParams ProjectileParams;
 struct ProjectileParams {
     f32 size[3];        // +0x00 params * 0.25, or a per-type default
     ObjFrame* frame;    // +0x0c launch frame, read as an ObjBody (0x30 bytes are copied)
@@ -14,7 +15,7 @@ struct ProjectileParams {
     u16 damage;         // +0x1c
     u16 pad;
 };
-static_assert(sizeof(ProjectileParams) == 0x20, "ProjectileParams size");
+_Static_assert(sizeof(ProjectileParams) == 0x20, "ProjectileParams size");
 
 // Laser bolt variables (obj->mem). Homing types (1, 4, 5) get a 0x108-byte gsys_malloc block,
 // the others use the object's own 0x100-byte block and never touch +0xe8...
@@ -23,6 +24,8 @@ enum LaserTypeBits {
     LASER_EXPLODE_AT_END = 0x40,    // end of life is an impact (MSG 10 kind 2, mode 1)
     LASER_NO_GROUND     = 0x80,     // no terrain test (MSG 10 kind 2, mode != 0)
 };
+typedef enum LaserTypeBits LaserTypeBits;
+typedef struct LaserVars LaserVars;
 struct LaserVars {
     u8 inst[0x9c];      // +0x00 single-object ModelInst (Model_CreateSingleInst); matrix at +0x28
     ObjBody body;       // +0x9c frame (obj->frame points here) and velocity
@@ -44,9 +47,10 @@ struct LaserVars {
     u8 homing;          // +0x104
     u8 pad_105[3];
 };
-static_assert(sizeof(LaserVars) == 0x108, "LaserVars size");
+_Static_assert(sizeof(LaserVars) == 0x108, "LaserVars size");
 
 // MSG 10 (weapon modifier) data, sent by the craft secondary code and the mission scripts [I].
+typedef struct LaserModifyMsg LaserModifyMsg;
 struct LaserModifyMsg {
     s16 kind;           // +0x00 0 home on target, 1 scale damage, 2 set range / end mode
     u16 targetId;       // +0x02 kind 0
@@ -60,6 +64,7 @@ struct LaserModifyMsg {
 
 // Dynamic light parameters (Shockwave_Handler MSG_CREATE and MSG 0x1000; the handler is the
 // DLIGHT object of the world code, despite its name).
+typedef struct DLightParams DLightParams;
 struct DLightParams {
     HalVec3 pos;        // +0x00
     f32 radius;         // +0x0c
@@ -73,6 +78,7 @@ struct DLightParams {
 };
 
 // Camera-facing sprite record of the bomb (0x30 bytes), linked into the view's sprite list.
+typedef struct BombSprite BombSprite;
 struct BombSprite {
     BombSprite* next;   // +0x00
     BombSprite* prev;   // +0x04
@@ -87,9 +93,10 @@ struct BombSprite {
     u16 unk_2a;
     u8 rgba[4];         // +0x2c
 };
-static_assert(sizeof(BombSprite) == 0x30, "BombSprite size");
+_Static_assert(sizeof(BombSprite) == 0x30, "BombSprite size");
 
 // Bomb variables (gsys_malloc'd, 0xdc bytes): the bomb and two trailing glow sprites.
+typedef struct BombVars BombVars;
 struct BombVars {
     BombSprite sprite[3];   // +0x00 [0] bomb, [1], [2] trail (alpha 0xc0, 0x60; 1.1x, 1.2x size)
     HalVec3 pos;        // +0x90
@@ -104,9 +111,10 @@ struct BombVars {
     u8 exploded;        // +0xd9 MSG_DESTROY plays the explosion
     u8 pad_da[2];
 };
-static_assert(sizeof(BombVars) == 0xdc, "BombVars size");
+_Static_assert(sizeof(BombVars) == 0xdc, "BombVars size");
 
 // Missile / torpedo variables (obj->mem, 0xc4 of the 0x100-byte block), wpn_missile.c.
+typedef struct MissileVars MissileVars;
 struct MissileVars {
     ModelInst* inst;    // +0x00 Model_CreateInst(g_ProjectileModelNames[type])
     ObjBody body;       // +0x04 obj->frame points here
@@ -140,7 +148,7 @@ struct MissileVars {
     u8 unk_c2;          // +0xc2 MSG 10 kind 5
     u8 unk_c3;          // +0xc3 MSG 10 kind 0 on a cluster missile
 };
-static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
+_Static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
 
 // ---- globals ---------------------------------------------------------------------------------
 #define g_LaserEmitters      RE_ARRAY(0x0064C4A8, u8)      // 4 MusyX emitters, 0x44 bytes each

@@ -10,6 +10,7 @@ enum CraftAction {
     ACT_VIEW = 0x10,       // [I] also "roll"/hard-bank with CTRLF_ROLL_BUTTON
     ACT_SPECIAL = 0x11,    // craft special: X-wing S-foils, Y-wing/Falcon/V-wing alternate modes
 };
+typedef enum CraftAction CraftAction;
 
 // ---- callees: simulation craft helpers still original, and other areas -------------------------
 // Analog throttle: moves *speed toward the stick throttle; a nonzero low byte of holdReset
@@ -48,7 +49,7 @@ static inline void Craft_StepSpeed(CraftVars* cv, f32 target)
 // Model node of a moving part: its local matrix is at +0x1c.
 static inline HalMatrix* Node_Matrix(void* node)
 {
-    return reinterpret_cast<HalMatrix*>(static_cast<u8*>(node) + 0x1c);
+    return ((HalMatrix*)(((u8*)(node)) + 0x1c));
 }
 
 // One-shot sound at the craft: 2D when the camera is in the cockpit (mode 3), else a 3D
@@ -58,11 +59,12 @@ static inline void Craft_PlayFoilSound(CraftVars* cv, s32 player, u16 fx2d, u16 
     if (Viewport_Camera(player)[2] == 3)
         sndFXStart(fx2d, 0x78, 0x40);
     else
-        sndAddEmitter(nullptr, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.0f, 0, fx3d, 0x5a, 0);
+        sndAddEmitter(NULL, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.0f, 0, fx3d, 0x5a, 0);
 }
 
 // Constants of the "scaled" throttle shared by the Falcon, T-16 and TIE Interceptor Control functions
 // (each craft inlines the same code with its own literals).
+typedef struct ScaledThrottle ScaledThrottle;
 struct ScaledThrottle {
     f32 camDist;           // chase distance (also the camera height)
     f32 step;              // brake step and cruise-creep step per frame

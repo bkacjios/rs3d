@@ -3,7 +3,7 @@
 // rogue_re.dll is loaded into the original game process (the patched EXE
 // imports it). At DLL attach it overwrites the first 5 bytes of each
 // registered original function with `JMP replacement`, so every caller in
-// the original code runs our C++ instead. Everything not yet decompiled stays
+// the original code runs our C instead. Everything not yet decompiled stays
 // original and is reached by address.
 //
 // Three tools, all keyed by the original virtual address (image base 0x400000):
@@ -48,42 +48,44 @@
 
 #include <stdint.h>
 
-namespace re {
+typedef struct re_HookReg {
+    uintptr_t original;          // original function address in the game EXE
+    void* replacement;           // our function
+    const char* name;            // for logs and RE_DISABLE
+    struct re_HookReg* next;
+} re_HookReg;
 
-struct HookReg {
-    uintptr_t original;     // original function address in the game EXE
-    void* replacement;      // our function
-    const char* name;       // for logs and RE_DISABLE
-    HookReg* next;
-    HookReg(uintptr_t addr, void* fn, const char* n);
-};
+// Adds `h` to the hook list (RE_HOOK does this from a constructor at DLL load).
+void re_RegisterHook(re_HookReg* h);
 
 // Write all registered JMPs. Called once from DllMain. Returns hook count.
-int InstallHooks();
+int InstallHooks(void);
 
 // Log to rogue_re.log (in the game's cwd) and OutputDebugString.
-void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
-// Applies the byte patches of the selected EXE variant (RE_GOG); src/re/variants.cpp.
-void ApplyVariantPatches();
-
-} // namespace re
+// Applies the byte patches of the selected EXE variant (RE_GOG); src/re/variants.c.
+void ApplyVariantPatches(void);
 
 #define RE_CAT2(a, b) a##b
 #define RE_CAT(a, b) RE_CAT2(a, b)
 
 // Register `fn` as the replacement for the original function at `addr`.
 // Place at file scope after the function definition.
-#define RE_HOOK(addr, fn) \
-    static ::re::HookReg RE_CAT(re_hook_, __LINE__)((uintptr_t)(addr), (void*)&(fn), #fn)
+#define RE_HOOK(addr, fn)                                                                   \
+    static re_HookReg RE_CAT(re_hook_, __LINE__) = {(uintptr_t)(addr), (void*)&(fn), #fn, 0}; \
+    __attribute__((constructor)) static void RE_CAT(re_hookreg_, __LINE__)(void)            \
+    {                                                                                       \
+        re_RegisterHook(&RE_CAT(re_hook_, __LINE__));                                       \
+    }
 
 // Declare a callable pointer to an original function.
 //   RE_FUNC(0x00587A50, void, __cdecl, Log_Printf, (const char* fmt, ...));
 #define RE_FUNC(addr, ret, cc, name, params) \
-    static ret (cc* const name) params = reinterpret_cast<ret (cc*) params>(addr)
+    static ret(cc* const name) params __attribute__((unused)) = (ret(cc*) params)(addr)
 
 // Lvalue of an original global of type `type` at `addr`.
-#define RE_GLOBAL(addr, type) (*reinterpret_cast<type*>(addr))
+#define RE_GLOBAL(addr, type) (*(type*)(addr))
 
 // Pointer to an original global array of `type` at `addr` (indexable).
-#define RE_ARRAY(addr, type) (reinterpret_cast<type*>(addr))
+#define RE_ARRAY(addr, type) ((type*)(addr))

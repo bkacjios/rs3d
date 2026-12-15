@@ -15,7 +15,7 @@
 /* Application descriptor (static .data at 005f8898, 0x4c bytes used). */
 /* Returned by hal_helper_ParseCommandLine (0046bd9f); pointer kept in g_AppDesc (007905c8). */
 
-struct VideoDeviceList;
+typedef struct VideoDeviceList VideoDeviceList;
 struct GsysThread;
 
 typedef void (*AppPreInitFn)(struct VideoDeviceList *devices);   /* 0046bb80 App_SelectVideoDevice */

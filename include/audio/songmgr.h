@@ -2,6 +2,7 @@
 #pragma once
 #include <stdint.h>
 
+typedef struct SongMgrRequest SongMgrRequest;
 struct SongMgrRequest {         // 0x24 bytes
     uint32_t seqId;             // MusyX sequence id, -1 none; bit 31 = crossfade pending
     int16_t  groupId;
@@ -17,8 +18,9 @@ struct SongMgrRequest {         // 0x24 bytes
     uint16_t fadeIn;            // ms
     uint8_t  pad14[0x10];
 };
-static_assert(sizeof(SongMgrRequest) == 0x24, "SongMgrRequest");
+_Static_assert(sizeof(SongMgrRequest) == 0x24, "SongMgrRequest");
 
+typedef struct SongMgrStackEntry SongMgrStackEntry;
 struct SongMgrStackEntry {      // g_smStack[8], 0x1c bytes
     uint32_t seqId;
     int16_t  groupId;
@@ -27,12 +29,13 @@ struct SongMgrStackEntry {      // g_smStack[8], 0x1c bytes
     uint8_t  volume;
     uint8_t  pad0b[0x11];
 };
-static_assert(sizeof(SongMgrStackEntry) == 0x1c, "SongMgrStackEntry");
+_Static_assert(sizeof(SongMgrStackEntry) == 0x1c, "SongMgrStackEntry");
 
+typedef struct SongTableEntry SongTableEntry;
 struct SongTableEntry {         // g_songTable @ 005fb4d0, 49 entries, terminated by groupId -1
     int16_t  groupId;
     uint16_t songId;
     uint8_t  volume;
     uint8_t  priority;
 };
-static_assert(sizeof(SongTableEntry) == 6, "SongTableEntry");
+_Static_assert(sizeof(SongTableEntry) == 6, "SongTableEntry");

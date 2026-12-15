@@ -11,7 +11,7 @@
 // and the matrix of the player named by cv->player through this array, not through cv.
 static inline CraftVars* Player_Craft(s32 player)
 {
-    return reinterpret_cast<CraftVars*>(0x00704D44 + player * 0x2A0);
+    return ((CraftVars*)(0x00704D44 + player * 0x2A0));
 }
 
 #define g_LoopMode       RE_GLOBAL(0x00704D28, u32)
@@ -29,16 +29,17 @@ enum PlayerCtrlFlag {
     CTRLF_NO_CRASH      = 0x1000000, // [I] collisions do not hurt (cheat)
     CTRLF_ROLL_BUTTON   = 0x2000000, // [I] action 0x10 turns the turn axis into roll
 };
+typedef enum PlayerCtrlFlag PlayerCtrlFlag;
 // GameInfo word at 0x704248 (cheatFlags[3]), game-wide craft options [I]:
 //   0x00000002 big V-wing (model drawn at 1.4x, bigger shadow)
 //   0x20000000 snowspeeder air brake turns twice as hard while the boost state is up
 #define g_GameInfoFlags3 RE_GLOBAL(0x00704248, u32)
 // Combined analog stick per device: [0] pitch axis, [1] turn axis (stride 0x14).
-#define g_CtrlAxes       (reinterpret_cast<f32 (*)[5]>(0x00706920))
+#define g_CtrlAxes       (((f32 (*)[5])(0x00706920)))
 // Viewport camera object: +0 u16 flags (0x80: dying camera), +4 u16 camera mode (2, 3 = cockpit).
 static inline u16* Viewport_Camera(s32 player)
 {
-    return *reinterpret_cast<u16**>(0x00705004 + player * 0x12C);
+    return *((u16**)(0x00705004 + player * 0x12C));
 }
 
 // Level box and altitude limits (set by Craft_PlaceAtStart)

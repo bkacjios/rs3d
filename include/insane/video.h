@@ -83,11 +83,13 @@ enum FlobResult {
     FLOB_PAL_BLACK = 4,     /* palette must be blacked out first */
     FLOB_STOP = 0x80        /* stop the animation */
 };
+typedef enum FlobResult FlobResult;
 
 /* Decode flags (AnimFrame_RenderFrame builds them from the player flags). */
 enum FlobDecodeFlags {
     FLOB_SKIP = 4           /* player is late: Bl16 skips subcodec 2-4 frames that are not kept as reference (swap 0) */
 };
+typedef enum FlobDecodeFlags FlobDecodeFlags;
 
 typedef struct FlobdecVtbl {
     const char *(*Describe)(s32 what);         /* +0x00 0 short, 1 long name, 2 description */
@@ -172,6 +174,7 @@ enum AnimState {
     ANIM_STATE_SWAP = 0x70617773, /* 'paws' (swap / pause) */
     ANIM_STATE_WAIT = 0x77616974  /* 'wait' */
 };
+typedef enum AnimState AnimState;
 
 /* Player (0x70 bytes, MEMORY alloc in AnimPlay_Open). */
 typedef struct AnimPlayer {

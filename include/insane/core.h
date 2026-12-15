@@ -248,15 +248,15 @@ typedef struct TextVtbl {
                      u32 bg, u32 flags, char c);                           /* +0x20 */
 } TextVtbl;
 
-static_assert(sizeof(MemTrackNode) == 0x1c, "MemTrackNode is 0x1c bytes");
-static_assert(sizeof(TimerSlot) == 0x20, "TimerSlot is 0x20 bytes");
-static_assert(sizeof(TimerVtbl) == 0x24, "TimerVtbl has 9 slots");
-static_assert(sizeof(RegistryVtbl) == 0x1c, "RegistryVtbl has 7 slots");
-static_assert(sizeof(PolyglotTable) == 0x10, "PolyglotTable is 16 bytes");
-static_assert(sizeof(InsaneBitmap) == 0x54, "InsaneBitmap header is 0x54 bytes");
-static_assert(sizeof(ImageBank) == 0x20, "ImageBank header is 0x20 bytes");
-static_assert(sizeof(ImageBankSlot) == 0x10, "ImageBankSlot is 16 bytes");
-static_assert(sizeof(ImageBankEntry) == 0x14, "ImageBankEntry is 20 bytes");
-static_assert(sizeof(TextFont) == 0x18, "TextFont is 0x18 bytes");
-static_assert(sizeof(TextAnimResVtbl) == 0x20, "TextAnimResVtbl covers 8 slots");
-static_assert(sizeof(LecShareEntry) == 12, "LecShareEntry is 12 bytes");
+_Static_assert(sizeof(MemTrackNode) == 0x1c, "MemTrackNode is 0x1c bytes");
+_Static_assert(sizeof(TimerSlot) == 0x20, "TimerSlot is 0x20 bytes");
+_Static_assert(sizeof(TimerVtbl) == 0x24, "TimerVtbl has 9 slots");
+_Static_assert(sizeof(RegistryVtbl) == 0x1c, "RegistryVtbl has 7 slots");
+_Static_assert(sizeof(PolyglotTable) == 0x10, "PolyglotTable is 16 bytes");
+_Static_assert(sizeof(InsaneBitmap) == 0x54, "InsaneBitmap header is 0x54 bytes");
+_Static_assert(sizeof(ImageBank) == 0x20, "ImageBank header is 0x20 bytes");
+_Static_assert(sizeof(ImageBankSlot) == 0x10, "ImageBankSlot is 16 bytes");
+_Static_assert(sizeof(ImageBankEntry) == 0x14, "ImageBankEntry is 20 bytes");
+_Static_assert(sizeof(TextFont) == 0x18, "TextFont is 0x18 bytes");
+_Static_assert(sizeof(TextAnimResVtbl) == 0x20, "TextAnimResVtbl covers 8 slots");
+_Static_assert(sizeof(LecShareEntry) == 12, "LecShareEntry is 12 bytes");

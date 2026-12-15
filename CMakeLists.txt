@@ -2,11 +2,15 @@ cmake_minimum_required(VERSION 3.20)
 if(NOT CMAKE_TOOLCHAIN_FILE)
     set(CMAKE_TOOLCHAIN_FILE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/i686-w64-mingw32.cmake)
 endif()
-project(rogue_re C CXX)
+project(rogue_re C)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# The game was written in C (MSVC 5): the decomp is C too. gnu23: bool, nullptr, static_assert, enums with a fixed type and
+# anonymous structs/unions.
+set(CMAKE_C_STANDARD 23)
+set(CMAKE_C_EXTENSIONS ON)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/re/prelude.h)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
@@ -15,11 +19,10 @@ endif()
 # "ROGUE SQUADRON.EXE" (see tools/patch_exe.py); redirects original functions
 # to the replacements in src/.
 file(GLOB_RECURSE RE_SOURCES CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
-# Work in progress that does not compile yet: name it *.wip.cpp / *.wip.c, or
+# Work in progress that does not compile yet: name it *.wip.c, or
 # exclude it locally with -DRE_EXCLUDE_REGEX='...'.
-set(RE_EXCLUDE_REGEX "\\.wip\\.c(pp)?$" CACHE STRING "regex of src files to leave out")
+set(RE_EXCLUDE_REGEX "\\.wip\\.c$" CACHE STRING "regex of src files to leave out")
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
 # EXE variant (README "Version"): OFF = CD / update 1.2, ON = GOG/Steam (no-CD + frame-buffer
 # lock patch). Code differences are `#ifdef RE_GOG` branches.
@@ -32,11 +35,10 @@ add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE include types)
 target_compile_options(rogue_re PRIVATE
-    -Wall -Wno-unused-function
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+    -Wall -Wno-unused-function)
 # Self-contained DLL: only system DLLs (kernel32, msvcrt, user32) at runtime.
 # Image base far above the game's 0x400000-0x7FF000 image.
-target_link_options(rogue_re PRIVATE -static -static-libgcc -static-libstdc++
+target_link_options(rogue_re PRIVATE -static -static-libgcc
     -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)
 
 # wshot.exe: tiny in-Wine screenshot tool (captures the Wine virtual desktop).
@@ -45,28 +47,26 @@ target_link_options(wshot PRIVATE -static -mwindows)
 target_link_libraries(wshot PRIVATE gdi32 user32)
 
 # rogue_camfix.dll: standalone fix of the original chase camera falling behind the craft
-# (src/main/camera.cpp, FIX comments). Only the hook runtime and that file. Shipped inside
+# (src/main/camera.c, FIX comments). Only the hook runtime and that file. Shipped inside
 # the patcher built by tools/camfix/build.sh.
-add_library(rogue_camfix SHARED src/re/dllmain.cpp src/re/hook.cpp src/re/variants.cpp src/main/camera.cpp
-    tools/camfix/orig_math.cpp src/re/rogue_re.def)
+add_library(rogue_camfix SHARED src/re/dllmain.c src/re/hook.c src/re/variants.c src/main/camera.c
+    tools/camfix/orig_math.c src/re/rogue_re.def)
 set_target_properties(rogue_camfix PROPERTIES PREFIX "" OUTPUT_NAME rogue_camfix)
 target_include_directories(rogue_camfix PRIVATE include types)
 target_compile_definitions(rogue_camfix PRIVATE RE_NO_REPLAY)
-target_compile_options(rogue_camfix PRIVATE -O2 -Wall -Wno-unused-function
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
-target_link_options(rogue_camfix PRIVATE -static -static-libgcc -static-libstdc++ -s
+target_compile_options(rogue_camfix PRIVATE -O2 -Wall -Wno-unused-function)
+target_link_options(rogue_camfix PRIVATE -static -static-libgcc -s
     -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)
 
 # IFORCE2.dll: the same camera fix as a proxy of the game's own IFORCE2.dll (original renamed to
 # IFORCE2_orig.dll), so the EXE stays unchanged: needed for Steam (SteamStub refuses a
 # modified EXE), works for every variant.
-add_library(iforce2_camfix SHARED src/re/dllmain.cpp src/re/hook.cpp src/re/variants.cpp
-    src/main/camera.cpp tools/camfix/orig_math.cpp tools/camfix/iforce2_proxy.c
+add_library(iforce2_camfix SHARED src/re/dllmain.c src/re/hook.c src/re/variants.c
+    src/main/camera.c tools/camfix/orig_math.c tools/camfix/iforce2_proxy.c
     tools/camfix/iforce2_proxy.def)
 set_target_properties(iforce2_camfix PROPERTIES PREFIX "" OUTPUT_NAME IFORCE2)
 target_include_directories(iforce2_camfix PRIVATE include types)
 target_compile_definitions(iforce2_camfix PRIVATE RE_NO_REPLAY)
-target_compile_options(iforce2_camfix PRIVATE -O2 -Wall -Wno-unused-function
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
-target_link_options(iforce2_camfix PRIVATE -static -static-libgcc -static-libstdc++ -s
+target_compile_options(iforce2_camfix PRIVATE -O2 -Wall -Wno-unused-function)
+target_link_options(iforce2_camfix PRIVATE -static -static-libgcc -s
     -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)

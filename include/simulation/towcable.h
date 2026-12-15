@@ -11,8 +11,10 @@ enum TowCableState {
     TOWST_WRAPPED  = 3,   // TowCable_Wrap: tied off around the walker
     TOWST_RELEASED = 4,   // TowCable_Release, or wrapped and the target died
 };
+typedef enum TowCableState TowCableState;
 
 // One rope segment (0xe0 bytes).
+typedef struct TowSegment TowSegment;
 struct TowSegment {
     HalVec3 pos;          // +0x00
     f32 unk_0c;           // +0x0c 0 when placed
@@ -22,10 +24,11 @@ struct TowSegment {
     u8 settled;           // +0xdd
     u8 pad_de[2];
 };
-static_assert(sizeof(TowSegment) == 0xe0, "TowSegment size");
+_Static_assert(sizeof(TowSegment) == 0xe0, "TowSegment size");
 
 #define TOW_SEGMENTS 60
 
+typedef struct TowCable TowCable;
 struct TowCable {
     u8 state;             // +0x00 TowCableState
     u8 head;              // +0x01 newest segment (ring of TOW_SEGMENTS)
@@ -37,7 +40,7 @@ struct TowCable {
     f32 unk_4c;           // +0x4c cleared by Release / Wrap
     u32 serial;           // +0x50 attach counter (TowCable_GetSerial, TowCable_CheckTarget)
 };
-static_assert(sizeof(TowCable) == 0x54, "TowCable size");
+_Static_assert(sizeof(TowCable) == 0x54, "TowCable size");
 
 #define g_TowCable  RE_GLOBAL(0x00708100, TowCable)
 #define g_TowSegs   RE_GLOBAL(0x007080F8, TowSegment*)   // "tc_info"

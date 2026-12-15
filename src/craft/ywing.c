@@ -1,0 +1,179 @@
+// Y-wing handler (funcmap ywing.c, 0x00425a80..).
+#include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
+#include "simulation/sim.h"
+
+typedef struct YwingVars YwingVars;
+struct YwingVars {
+    s32 player;            // +0x00
+    s16 aimId;             // +0x04 -1 at init [I]
+    u8 unk_06[2];
+    u32 unk_08;
+    u32 unk_0c;
+    void* gunInfo;         // +0x10 top turret "tpgn_trn" (gun_tn)
+    void* gunNode;         // +0x14
+};
+
+// 0x00425d50: throttle, Craft_Fly, chase camera. Unlike the A-wing the target has no cruise
+// creep: brake -0.1125, boost +0.075 per frame, target kept in 1.6875..3.375.
+void __cdecl Ywing_Control(YwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    f32 camDist = 0.28125f;
+
+    if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
+        f32 target = cv->targetSpeed;
+        if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST))
+            Craft_ThrottleFromStick(&target, &camDist, 0, dt);
+        if (Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
+            target = target - 0.1125f;
+            camDist = camDist - 0.375f;
+        }
+        if (target < 1.6875f)
+            target = 1.6875f;
+        if (Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
+            target = target + 0.075f;
+            camDist = camDist + 0.375f;
+        }
+        if ((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(vars->player, ACT_BRAKE)) ||
+            Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
+            if (Craft_GetSFoil(0) == 0)
+                Craft_SetSFoil(0, 1, 0.0f);
+        } else if (Craft_GetSFoil(0) == 1 && Craft_GetSFoilTime(0) == 0.0f) {
+            Craft_SetSFoil(0, 1, 0.5f);
+        }
+        if (target > 3.375f)
+            target = 3.375f;
+        Craft_UpdateEngineEffects(target, cv->speed, 1.0f, 1, 0);
+        cv->targetSpeed = target;
+        Craft_StepSpeed(cv, target);
+    }
+    Craft_Fly(cv, dt);
+    Camera_UpdateCraft(vars->player, 0.28125f, 0.28125f, &Player_Craft(vars->player)->orient, 1.0f, dt);
+}
+RE_HOOK(0x00425D50, Ywing_Control);
+
+void __cdecl Ywing_Update(YwingVars* vars, f32 dt);
+
+// The Y-wing always carries the ion cannon in secondary slot 1 (type 1, 255 shots).
+static void __cdecl Ywing_SetupIonCannon(void)
+{
+    Secondary_Setup(1, 1, 0xff, 0);
+}
+
+void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status);
+
+// 0x0042685f: player Ywing object (vars 0x18 bytes): create/destroy/update/draw/hit/reset.
+s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x18, "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
+        ((void*)(0x005EA790)), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
+        ((void (__cdecl*)(void*, s32, u16))(Ywing_Init)), ((void (__cdecl*)(void*, f32))(Ywing_Control)), ((void (__cdecl*)(void*, f32))(Ywing_Update)), Ywing_SetupIonCannon,
+    };
+    return Craft_HandleMsg(obj, msg, data, d);
+}
+RE_HOOK(0x0042685F, Ywing_Handler);
+
+// 0x00426055: one laser from locator "a" (sub gun & 1); cockpit offsets at 0x5ea798.
+void __cdecl Ywing_FireLasers(YwingVars* vars, u32 gun, f32* outPos)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    ObjFrame shot;
+    Craft_GunLocator(cv, "a", gun & 1, &shot);
+    if (Craft_InCockpit(vars->player))
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005EA798)) + (gun & 1) * 0xc, cv);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005EA760)), 1, 12.5f, cv->damageScale);
+    FF_PlayEffect(8, -1, -1, -1, 0);
+    Craft_StoreShotPos(outPos, &shot);
+}
+RE_HOOK(0x00426055, Ywing_FireLasers);
+static const CraftTuning kYwingTuning = {
+    .speed = 2.25f,
+    .accelStep = 0.025f,
+    .decelStep = 0.1125f,
+    .turnScale = 1.3f,
+    .bankTurnGain = 2.0f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -40.0f,
+    .pitchGain = -35.0f,
+    .yawGain = 60.0f,
+    .bankLimit = 60.0f,
+    .pitchLimit = 180.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 2.0f,
+    .hitRollKick = 10.0f,
+    .rollImpulseDecay = 5.0f,
+    .unk_144 = 40.0f,
+    .hitPitchKick = 5.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 40.0f,
+    .deadzoneX = 0.1f,
+    .deadzoneY = 0.15f,
+    .refireTimer = 0.0f,
+    .refireDelay = 0.25f,
+    .unk_168 = 0.5f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.25f,
+};
+
+// 0x00425a80: Y-wing setup: tuning, shields 350, turret node, throttle 1.6875 .. 3.375.
+void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 1, 350);
+    Craft_ApplyTuning(cv, kYwingTuning);
+    vars->aimId = -1;
+    vars->unk_08 = 0;
+    vars->unk_0c = 0;
+    vars->gunNode = Craft_FindNode(cv, "tpgn_trn", &vars->gunInfo, "yv->gun_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 139);
+    Craft_InitSpeed(1.6875f, 2.25f, 3.375f, 0.375f, 0.1125f, 0.075f, cv);
+}
+RE_HOOK(0x00425A80, Ywing_Init);
+
+RE_FUNC(0x00426126, void, __cdecl, Ywing_AimTurret, (CraftVars* cv, YwingVars* vars, f32 dt));
+
+// 0x0042650d: lasers (mode 0 alternates the two guns, mode 1 fires both; sound 2 at the shot),
+// the proton torpedoes (slot 0, action 0xe) and the ion cannon (slot 1, action 0x11), then the
+// top turret.
+void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    u8* fxMem = ((u8*)(Obj_Get(Player_Craft(cv->player)->unk_28e)->mem));
+    if (Craft_IsPlayerControlled(cv)) {
+        if (Craft_LaserTrigger(cv, vars->player, dt)) {
+            HalVec3 shot;
+            if (cv->fireMode == 1) {
+                cv->refireTimer += cv->unk_168;
+                Ywing_FireLasers(vars, cv->gunIndex, &shot.x);
+                Ywing_FireLasers(vars, cv->gunIndex + 1, &shot.x);
+                cv->gunIndex ^= 2;
+            } else {
+                cv->refireTimer += cv->refireDelay;
+                Ywing_FireLasers(vars, cv->gunIndex, &shot.x);
+                cv->gunIndex = (cv->gunIndex + 1) & 1;
+            }
+            sndAddEmitter(NULL, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
+        }
+        u16 target;
+        if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+                               cv->objId)) {
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->secondaryType, cv->gunIndex, target);
+            if (Craft_InCockpit(cv->player))
+                *((f32*)(fxMem + 0x14)) = 2.0f;
+            FF_PlayEffect(9, -1, -1, -1, 0);
+        }
+        if (Secondary_Update(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,
+                               cv->objId)) {
+            Secondary_Fire(1, cv->objId, &cv->body, cv->inst, 1, cv->gunIndex, target);
+            FF_PlayEffect(5, -1, -1, -1, 0);
+        }
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            cv->fireMode ^= 1;
+            cv->gunIndex = 0;
+        }
+    }
+    Ywing_AimTurret(cv, vars, dt);
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x0042650D, Ywing_Update);
