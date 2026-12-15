@@ -134,3 +134,108 @@ void __stdcall App_GameThreadMain(GsysThread* self)
     PC_StartShell();
 }
 RE_HOOK(0x0046CC00, App_GameThreadMain);
+
+// ---- loop event handlers (platform, round 2) ------------------------------------
+// The loop-event table (0x5f8620) maps event bits of g_LoopEvents to these handlers;
+// a handler returns nonzero to clear its bit.
+#define g_LoopMode        RE_GLOBAL(0x00704D28, u32)
+#define g_PauseKeepMenu   RE_GLOBAL(0x00704D2C, u8)
+#define g_PauseActive     RE_GLOBAL(0x007051F5, u8)
+#define g_PauseRequested  RE_GLOBAL(0x007051F6, u8)
+#define g_PlayerDying     RE_GLOBAL(0x00704FED, u8)
+#define g_MusicDucked     RE_GLOBAL(0x007041CE, u8)
+#define g_PlayerActive    RE_ARRAY(0x00704D40, u8)      // PlayerState array, stride 0x2a0
+
+RE_FUNC(0x0046833E, s32,  __cdecl,    Ctrl_IsActionDown_, (s32 player, s32 action));
+RE_FUNC(0x0046861E, void, __cdecl,    Ctrl_LatchAction_, (s32 player, s32 action));
+RE_FUNC(0x00468688, void, __cdecl,    Ctrl_UnlatchAction_, (s32 player, s32 action));
+RE_FUNC(0x00593722, void, __fastcall, sndVolume2, (u8 volume, u32 timeMs, u32 channel));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 volume, u32 timeMs, u32 channel));
+RE_FUNC(0x00489961, void, __cdecl,    SongMgr_FadeOutAll, (f32 seconds));
+RE_FUNC(0x0048BAEE, void, __cdecl,    Speech_BeginHold, ());
+RE_FUNC(0x0048BB04, void, __cdecl,    Speech_EndHold, ());
+RE_FUNC(0x00573D40, void, __cdecl,    hal_IsRenderReady, ());
+RE_FUNC(0x00584E20, void, __fastcall, gsys_FFStopAll, (u32 keepMenu));
+
+// 0046b141, loop event 0: fade to black and quit.
+s32 __cdecl GameLoop_OnQuitFade(s32 id, f32 dt)
+{
+    (void)id; (void)dt;
+    for (int p = 0; p < 1; p++)
+        Ctrl_UnlatchAction_(p, 0xd);
+    if (g_LoopMode != 6) {
+        g_LoopMode = 6;
+        sndVolume(0, 1000, 0xff);
+        g_LoopTimer = 1.1f;
+    }
+    return 1;
+}
+RE_HOOK(0x0046B141, GameLoop_OnQuitFade);
+
+// 0046b1a4, loop event 4: pause.
+s32 __cdecl GameLoop_OnPause(s32 id, f32 dt)
+{
+    (void)id; (void)dt;
+    if (g_LoopMode == 0) {
+        g_LoopMode = 5;
+        g_LoopFlags |= 1;
+        g_PauseKeepMenu = (g_LoopFlags & 0x100) == 0;   // evaluated after bit 0 was set
+        g_LoopFlags |= 0x100;
+        g_PauseActive = 1;
+        g_PauseRequested = 1;
+        gsys_FFStopAll(g_PauseKeepMenu);
+        sndVolume2(0x32, 500, 0xfd);
+        sndVolume2(0, 500, 0xfe);
+        Speech_BeginHold();
+        g_MusicDucked = 0;
+        for (int p = 0; p < 1; p++) {
+            u8* player = g_PlayerActive + p * 0x2a0;
+            if (*player != 0 && Ctrl_IsActionDown_(p, 0) != 0 && g_PauseActive == 0 && g_PlayerDying == 0) {
+                // (never true here: g_PauseActive was just set; kept as in the original)
+                *(u32*)(player + 0x298) = 0;
+                *(u32*)(player + 0x29c) = 0x1e;
+                Ctrl_LatchAction_(p, 0xd);
+            }
+        }
+    }
+    return 1;
+}
+RE_HOOK(0x0046B1A4, GameLoop_OnPause);
+
+// 0046b2c5, loop event 5: unpause.
+s32 __cdecl GameLoop_OnUnpause(s32 id, f32 dt)
+{
+    (void)id; (void)dt;
+    if (g_LoopMode == 5) {
+        g_LoopMode = 0;
+        u32 flags = g_LoopFlags & ~1u;
+        if (g_PauseKeepMenu != 0)
+            flags = g_LoopFlags & ~0x101u;   // clears the menu bit as well
+        g_LoopFlags = flags;
+        g_PauseActive = 0;
+        g_PauseRequested = 0;
+        sndVolume2(0x7f, 500, 0xfd);
+        sndVolume2(0x7f, 500, 0xfe);
+        Speech_EndHold();
+        for (int p = 0; p < 1; p++) {
+            u8* player = g_PlayerActive + p * 0x2a0;
+            if (*player != 0 && g_PauseActive == 0 && g_PlayerDying == 0)
+                Ctrl_UnlatchAction_(p, 0xd);
+            hal_IsRenderReady();
+        }
+    }
+    return 1;
+}
+RE_HOOK(0x0046B2C5, GameLoop_OnUnpause);
+
+// 0046b4e0, loop event 8: while dying, fade the music and advance the death sub-state.
+s32 __cdecl GameLoop_OnEvent8(s32 id, f32 dt)
+{
+    (void)id; (void)dt;
+    if (g_LoopMode == 1) {
+        SongMgr_FadeOutAll(0.75f);
+        g_LoopSubState++;
+    }
+    return 1;
+}
+RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
