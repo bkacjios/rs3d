@@ -1,5 +1,6 @@
 // Snowspeeder handler (funcmap speeder.c, 0x0041a4b0..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
 struct SpeederVars {
@@ -9,6 +10,9 @@ struct SpeederVars {
     void* flapInfo[4];     // +0x1c
     u8 unk_2c;
     u8 slow;               // +0x2d [I] half-speed mode (towing?): every speed limit is halved
+    u8 unk_2e;
+    u8 unk_2f;             // +0x2f 0xff at init
+    u8 tow[0xf0];          // +0x30 tow cable state (TowCable_Update); +0xdc u16 target id, +0xec flag
 };
 
 enum {
@@ -156,7 +160,7 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
 }
 RE_HOOK(0x0041A9C4, Speeder_Control);
 
-RE_FUNC(0x0041A4B0, void, __cdecl, Speeder_Init, (void* vars, s32 player, u16 status));
+void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status);
 RE_FUNC(0x0041BA07, void, __cdecl, Speeder_Update, (void* vars, f32 dt));
 // Tow cable (speeder.c): one cable, owned by the speeder object.
 RE_FUNC(0x0041D560, void*, __cdecl, TowCable_Create, (void));
@@ -187,7 +191,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x120, "snowspeeder", "sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c", 911, 920,
         reinterpret_cast<void*>(0x00646198), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
-        Speeder_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Speeder_Control), Speeder_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Speeder_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Speeder_Control), Speeder_Update, nullptr,
     };
     SpeederVars* vars = static_cast<SpeederVars*>(obj->mem);
 
@@ -207,7 +211,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
             cv = Player_Craft(vars->player);
             ObjFrame hook;
             Model_GetLocator(cv->inst, const_cast<char*>("scnd"), 0, &hook, nullptr, 0);
-            TowCable_Update(&hook, reinterpret_cast<u8*>(vars) + 0x30, *data);
+            TowCable_Update(&hook, vars->tow, *data);
             Craft_UpdateTrails(0, *data);
             break;
         }
@@ -301,3 +305,72 @@ void __cdecl Speeder_FireLasers(SpeederVars* vars, CraftVars* cv)
     sndAddEmitter(nullptr, &mid, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
 }
 RE_HOOK(0x0041B6CF, Speeder_FireLasers);
+
+static const CraftTuning kSpeederTuning = {
+    .turnScale = 1.4f,
+    .bankTurnGain = 1.8f,
+    .unk_104 = 15.0f,
+    .hoverHeight = 10.0f,
+    .rollGain = -40.0f,
+    .pitchGain = -40.0f,
+    .yawGain = 35.0f,
+    .bankLimit = 35.0f,
+    .pitchLimit = 35.0f,
+    .pitchRecoverRate = 0.75f,
+    .levelRate = 3.0f,
+    .unk_138 = 20.0f,
+    .rollImpulseDecay = 10.0f,
+    .unk_144 = 60.0f,
+    .unk_148 = 10.0f,
+    .pitchImpulseDecay = 5.0f,
+    .unk_154 = 40.0f,
+    .deadzoneX = 0.2f,
+    .deadzoneY = 0.15f,
+    .refireTimer = 0.0f,
+    .refireDelay = 0.137f,
+    .unk_168 = 0.0f,
+    .unk_170 = 0.0f,
+    .unk_174 = 0.0f,
+};
+
+RE_FUNC(0x0041D61F, void, __cdecl, TowCable_Reset, (void));
+#define g_PlayerCheatFlags RE_ARRAY(0x0070423C, u32)   // GameInfo.cheatFlags, one per player
+
+// Speeds of the two speeder modes; Init reads `slow` before it clears it.
+static inline f32 Speeder_Pick(const SpeederVars* vars, f32 normal, f32 slow)
+{
+    return vars->slow ? slow : normal;
+}
+
+// 0x0041a4b0: snowspeeder setup: shields 150, speed 2.625 (accel/decel = max / 30), the air brake
+// and tail flap nodes, tow cable reset, throttle 1.875 .. 3.5625.
+void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status)
+{
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 4, 150);
+    cv->speed = Speeder_Pick(vars, 2.625f, 1.3125f);
+    cv->targetSpeed = Speeder_Pick(vars, 2.625f, 1.3125f);
+    cv->accelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
+    cv->decelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
+    Craft_ApplyTuning(cv, kSpeederTuning, false);
+    cv->unk_10c = 1.0f;
+    g_PlayerCheatFlags[player] &= ~0x2000000u;
+    vars->brakeT[0] = 0.0f;
+    vars->brakeT[1] = 0.0f;
+    const char* file = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c";
+    vars->flapNode[0] = Craft_FindNode(cv, "botrns_l", &vars->flapInfo[0], "sv->flap_a != NULL", file, 147);
+    vars->flapNode[1] = Craft_FindNode(cv, "botrns_r", &vars->flapInfo[1], "sv->flap_b != NULL", file, 149);
+    vars->flapNode[2] = Craft_FindNode(cv, "uptrns_l", &vars->flapInfo[2], "sv->flap_c != NULL", file, 151);
+    vars->flapNode[3] = Craft_FindNode(cv, "uptrns_r", &vars->flapInfo[3], "sv->flap_d != NULL", file, 153);
+    *reinterpret_cast<u32*>(cv->unk_194) = 4;
+    TowCable_Reset();
+    vars->unk_2c = 0;
+    vars->slow = 0;
+    vars->tow[0xec] = 0;
+    vars->unk_2f = 0xff;
+    g_CameraTracking = 0;
+    *reinterpret_cast<u16*>(&vars->tow[0xdc]) = 0xffff;
+    Craft_InitSpeed(Speeder_Pick(vars, 1.875f, 0.9375f), Speeder_Pick(vars, 2.625f, 1.3125f),
+                    Speeder_Pick(vars, 3.5625f, 1.78125f), 0.09375f, Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0f,
+                    Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0f, cv);
+}
+RE_HOOK(0x0041A4B0, Speeder_Init);
