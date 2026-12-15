@@ -70,11 +70,11 @@
 004ed304	FettObject_ReadObjList	s32 __cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSubView)	Parses the OBJLIST/OBJECT blocks of a view file: creates objects by class name ('Unknown screen object' on error)
 004ed828	FettObject_WriteObjList	s32 __cdecl FettObject_WriteObjList(void *file, s32 indent)	Writes 'OBJLIST n' / 'OBJECT class' blocks
 004edb86	FettObject_Count		role not identified yet; size 59
-004edbc1	FettObject_Fn4edbc1		role not identified yet; size 122
+004edbc1	FettObject_RelayoutSelected		role not identified yet; size 122
 004edc3b	FettObject_MoveSelectedDialog	void __cdecl FettObject_MoveSelectedDialog(void)	Editor: 'Move selected objects' (vertical/horizontal shift)
-004edd60	FettObject_Fn4edd60		role not identified yet; size 99
-004eddc3	FettObject_Fn4eddc3		role not identified yet; size 80
-004ede13	FettObject_Fn4ede13		role not identified yet; size 96
+004edd60	FettObject_ToggleSelectedLock		role not identified yet; size 99
+004eddc3	FettObject_EnableAll		role not identified yet; size 80
+004ede13	FettObject_EnableSelected		role not identified yet; size 96
 004ede73	FettObject_HandleInput	s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX, s32 mouseY, s32 buttons, s32 prevButtons, s32 ticks, s32 editorMode, s32 *cursorFlag)	Per-frame input dispatch over the object list: hit tests, hover/press/release, class MouseEvent, ~CODE and ~LINK handling, editor selection/drag/resize
 004eec5d	FettObject_Fn4eec5d		role not identified yet; size 220
 004eed39	FettObject_DrawAll	void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 editorMode)	Draws every object whose rect intersects a dirty rectangle
@@ -83,16 +83,16 @@
 004ef02a	obj_ObjectFind	FettObject * __cdecl obj_ObjectFind(const char *name)	script native "obj_ObjectFind" (argc 1); obj_ObjectFind: by name in the global list; logs 'Unfound object' when debugging
 004ef0b3	obj_ObjectGetCurrent	s32 __cdecl obj_ObjectGetCurrent(void)	script native "obj_ObjectGetCurrent" (argc 0)
 004ef0bd	obj_ObjectGetHilite	s32 __cdecl obj_ObjectGetHilite(void)	script native "obj_ObjectGetHilite" (argc 0)
-004ef0c7	FettObject_Fn4ef0c7		role not identified yet; size 81
-004ef118	FettObject_Fn4ef118		role not identified yet; size 81
+004ef0c7	FettObject_EditTextSelected		role not identified yet; size 81
+004ef118	FettObject_EditPropertiesSelected		role not identified yet; size 81
 004ef169	FettObject_Fn4ef169		role not identified yet; size 273
 004ef27a	FettObject_LinkToViewDialog_f27a		role not identified yet; size 308; dialog title "Link to View..."
 004ef3ae	FettObject_Fn4ef3ae		role not identified yet; size 267
-004ef4c9	FettObject_Fn4ef4c9		role not identified yet; size 124
-004ef545	FettObject_Fn4ef545		role not identified yet; size 81
-004ef596	FettObject_Fn4ef596		role not identified yet; size 81
+004ef4c9	FettObject_DestroySelected		role not identified yet; size 124
+004ef545	FettObject_Slot13Selected		role not identified yet; size 81
+004ef596	FettObject_Slot14Selected		role not identified yet; size 81
 004ef5e7	FettObject_Fn4ef5e7		role not identified yet; size 244
-004ef6db	FettObject_Fn4ef6db		role not identified yet; size 112
+004ef6db	FettObject_NthBySelection		role not identified yet; size 112
 004ef74b	FettObject_SelectObjectDialog_f74b		role not identified yet; size 325; dialog title "Select Object"
 004ef890	FettObject_Fn4ef890		role not identified yet; size 263
 004ef997	FettObject_Select	void __cdecl FettObject_Select(FettObject *obj, s32 a, s32 b, s32 c)	Editor selection helper (calls FettObject_SetHilite)
