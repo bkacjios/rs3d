@@ -299,7 +299,7 @@
 0044828a	Bridge_Shutdown	void __cdecl Bridge_Shutdown(void)	
 004482c6	Bridge_Update	void __cdecl Bridge_Update(void)	level%d models, mission selection, camera
 00448cbb	Bridge_UpdateCamera	void __cdecl Bridge_UpdateCamera(void)	
-0044923e	Bridge_UpdateText	void __cdecl Bridge_UpdateText(void)	
+0044923e	Bridge_CheckExit	void __cdecl Bridge_CheckExit(void)	exit-key check: stop glow, show leave text once or start Bridge_FadeMusic (state 4); was Bridge_UpdateText
 00449399	Bridge_FadeMusic	void __cdecl Bridge_FadeMusic(void)	fades music/effects, stops speech, hides craft models, starts the screen fade
 0044944a	Bridge_UpdateGlow	void __cdecl Bridge_UpdateGlow(void)	
 0044953f	Bridge_UpdateModels	void __cdecl Bridge_UpdateModels(f32 dt)	

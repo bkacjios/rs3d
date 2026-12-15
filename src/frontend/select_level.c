@@ -2,6 +2,7 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\select_level.c.
 #include "frontend/common.h"
 #include "frontend/fonts.h"
+#include <stdio.h>
 
 #define g_BridgePool   RE_GLOBAL(0x006486D8, LayerPool*)
 #define g_BridgeSpeech RE_GLOBAL(0x006491C0, SpeechQueue*)
@@ -118,3 +119,75 @@ void __cdecl Bridge_InitFonts(void)
     }
 }
 RE_HOOK(0x0044A855, Bridge_InitFonts);
+
+RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
+RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
+RE_FUNC(0x0058F878, u32, __fastcall, sndFXKeyOff, (u32 vid));
+u32 __cdecl Input_GetMenuKeys(u32 player);
+u8 __cdecl Fade_IsActive(void);
+
+// 0044923e: leave check of the bridge: when a state-2/3 screen (no popup 0x6491bc, glow idle) gets
+// the 0x4000 key, or a leave request (0x649190) is pending, and the status text fade is done: stop
+// the glow/engine hum, then either show the "leave?" text (0x39) once (0x649054 == 1) or, with the
+// screen fade idle, start the exit (Bridge_FadeMusic, state 4).
+void __cdecl Bridge_CheckExit(void)
+{
+    u8 go = 0;
+    u8 state = RE_GLOBAL(0x006491B4, u8);
+    if ((state == 2 || state == 3) && RE_GLOBAL(0x006491BC, u8) == 0 && RE_GLOBAL(0x006491E0, s8) == 0 &&
+        (Input_GetMenuKeys(RE_GLOBAL(0x00649068, u8)) & 0x4000) && RE_GLOBAL(0x00649190, u8) == 0)
+        go = 1;
+    if (go || RE_GLOBAL(0x00649190, u8) != 0) {
+        if (FontFade_IsBusy(RE_GLOBAL(0x00648854, FontFade*)) == 0) {
+            if (RE_GLOBAL(0x00648850, u8)) {
+                FontGlow_StartErase(RE_GLOBAL(0x00649128, FontGlow*));
+                if (RE_GLOBAL(0x005F24E0, s32) != -1) {
+                    sndFXKeyOff(RE_GLOBAL(0x005F24E0, u32));
+                    RE_GLOBAL(0x005F24E0, s32) = -1;
+                }
+                RE_GLOBAL(0x00648850, u8) = 0;
+                RE_GLOBAL(0x006491C8, u8) = 1;
+            }
+            if (RE_GLOBAL(0x00649054, u8) == 1) {
+                FontFade_SetText(RE_GLOBAL(0x00648854, FontFade*), TextRes_GetString(0x39));
+                sndFXStart(0x19, 0x5f, 0x40);
+                RE_GLOBAL(0x006491B4, u8) = 2;
+                RE_GLOBAL(0x006486E0, f32) = 1.0f;
+                RE_GLOBAL(0x00649054, u8) = 0;
+            } else if (!Fade_IsActive()) {
+                Bridge_FadeMusic();
+                RE_GLOBAL(0x006491B4, u8) = 4;
+                RE_GLOBAL(0x006491BC, u8) = 0;
+                RE_GLOBAL(0x0064884C, u32) = 0xfffffe;
+            }
+        }
+    }
+}
+RE_HOOK(0x0044923E, Bridge_CheckExit);
+
+u32 __cdecl Level_GetCraftMaskBasic(s32 level);
+
+// 0044a4fc: briefing hint text of font 2 layer 1: strings 0x48 (+ 0x4b when the 0x400 progress bit
+// is set), "0x4d\n0x4a", then (0x4b when bit 0x20000 is set) + 0x4c. The Y position is -3 when exactly
+// one craft (excluding bit 8) is available for `level`, else 208.
+void __cdecl Bridge_SetBriefingText(u8 level)
+{
+    char text[0x100];
+    u32 mask = Level_GetCraftMaskBasic(level) & 0xfffffeff;
+    s32 count = 0;
+    for (u8 i = 0; i < 9; i++)
+        if (mask & (1u << i))
+            count++;
+    u32 flags = RE_GLOBAL(0x0070423C, u32);
+    const char* a = (flags & 0x400) ? TextRes_GetString(0x4b) : (const char*)0x00649270;
+    sprintf(text, "%s%s", TextRes_GetString(0x48), a);
+    const char* s4a = TextRes_GetString(0x4a);
+    const char* s4d = TextRes_GetString(0x4d);
+    sprintf(text + strlen(text), "%s\n%s", s4d, s4a);
+    const char* b = (flags & 0x20000) ? TextRes_GetString(0x4b) : (const char*)0x00649274;
+    sprintf(text + strlen(text), "%s%s", b, TextRes_GetString(0x4c));
+    s16 y = (count == 1) ? -3 : 0xd0;
+    Font_SetText(2, text, 1, -0x140, y);
+    Font_SetLayerColour(2, 1, (u8*)0x005F24D4);
+}
+RE_HOOK(0x0044A4FC, Bridge_SetBriefingText);
