@@ -1,0 +1,224 @@
+// Animation library "asys" (0x00583920..0x00583f5d): hierarchical node animation used by the walkers
+// (ATAT/ATST/...). A clip (AsysData) holds tracks; a track animates one node of a model's node
+// tree. A handle (1..32) names an instance (AsysSlot) that binds a clip to the matrices of a node tree.
+// asys_Sample (0x583d10) and asys_Apply (0x583f70) are still original.
+#include "re/hook.h"
+#include "renderer/hal.h"
+
+RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+RE_FUNC(0x00583D10, void, __fastcall, asys_Sample, (u32 handle, u32 track, f32 u));   // u in 0..1
+
+// Clip file (offsets relocated to pointers by asys_Relocate).
+typedef struct AsysNodeAnim {       // 0x1c bytes
+    u32  numKeys;                   // +0x00
+    u32  unk_04;
+    s16 *keyTimes;                  // +0x08
+    void *unk_0c, *unk_10, *unk_14, *unk_18;   // +0x0c.. key value arrays (relocated if non-NULL)
+} AsysNodeAnim;
+
+typedef struct AsysTrack {          // 0x10 bytes: one animation (e.g. "walk") of the clip
+    AsysNodeAnim *nodes;            // +0x00 one per animated node
+    u32  unk_04, unk_08;
+    u16  unk_0c;
+    u16  numNodes;                  // +0x0e
+} AsysTrack;
+
+typedef struct AsysData {
+    u32  numTracks;                 // +0x00
+    AsysTrack *tracks;              // +0x04 (file offset until relocated)
+} AsysData;
+
+// Per-track playback state of an instance.
+typedef struct AsysNodeState {      // 8 bytes per node
+    s32  key;
+    f32  frac;
+} AsysNodeState;
+
+typedef struct AsysTrackState {     // 0x10 bytes
+    f32  time;                      // +0x00 written by asys_SetTime
+    f32  length;                    // +0x04 seconds (default 1.0)
+    u8   enabled;                   // +0x08
+    u8   pad[3];
+    AsysNodeState *nodes;           // +0x0c
+} AsysTrackState;
+
+typedef struct AsysSlot {           // 0x14 bytes
+    HalMatrix **targets;            // +0x00 per-node matrix pointers (flattened node tree)
+    u32  numTargets;                // +0x04
+    AsysData *data;                 // +0x08
+    AsysTrackState *state;          // +0x0c
+    u8   inUse;                     // +0x10
+    u8   ownsTargets;               // +0x11 targets array allocated by asys_Create
+    u8   pad[2];
+} AsysSlot;
+
+#define ASYS_MAX 32
+#define g_asysSlots   RE_ARRAY(0x006de2e8, AsysSlot)    // handle h -> g_asysSlots[h - 1]
+#define g_asysFlatPtr RE_GLOBAL(0x006de568, HalMatrix**)
+
+// 00583920
+u32 asys_Init(void)
+{
+    for (u16 i = 0; i < ASYS_MAX; i++) {
+        g_asysSlots[i].targets = NULL;
+        g_asysSlots[i].numTargets = 0;
+        g_asysSlots[i].data = NULL;
+        g_asysSlots[i].inUse = 0;
+    }
+    return 1;
+}
+RE_HOOK(0x00583920, asys_Init);
+
+// 00583cc0
+u32 __fastcall asys_IsValid(u32 handle)
+{
+    return handle != 0 && handle <= ASYS_MAX && g_asysSlots[handle - 1].inUse == 1;
+}
+RE_HOOK(0x00583cc0, asys_IsValid);
+
+// 00583960: find a free slot and set up per-track state. `numTargets` is a stack argument. Returns the handle or 0.
+s32 __fastcall asys_Alloc(HalMatrix** targets, AsysData* data, u32 numTargets)
+{
+    u32 i;
+    for (i = 0; i < ASYS_MAX; i++) {
+        if (!g_asysSlots[i].inUse)
+            break;
+    }
+    if (i >= ASYS_MAX)
+        return 0;
+    AsysSlot* s = &g_asysSlots[i];
+    s->targets = targets;
+    s->numTargets = numTargets;
+    s->data = data;
+    s->state = gsys_malloc(data->numTracks * sizeof(AsysTrackState), 0);
+    s->inUse = 1;
+    s->ownsTargets = 0;
+    for (u32 t = 0; t < s->data->numTracks; t++) {
+        AsysTrackState* ts = &s->state[t];
+        ts->time = 0.0f;
+        ts->length = 1.0f;
+        ts->enabled = 0;
+        ts->nodes = gsys_malloc(numTargets * sizeof(AsysNodeState), 0);
+        ts->nodes[0].key = 0;
+        ts->nodes[0].frac = 0.0f;
+    }
+    return (s32)(i + 1);
+}
+RE_HOOK(0x00583960, asys_Alloc);
+
+// 00583ac0: collect the local matrix (+0x1c) of every node of the tree (depth first: node, children, siblings).
+void __fastcall asys_FlattenNodes(HalNode* node)
+{
+    do {
+        *g_asysFlatPtr++ = &node->local;
+        if (node->children)
+            asys_FlattenNodes(node->children);
+        node = node->next;
+    } while (node);
+}
+RE_HOOK(0x00583ac0, asys_FlattenNodes);
+
+// 00583a70: instance a clip on the model's node tree `root`. Returns the handle (0 if no slot is free).
+s32 __fastcall asys_Create(HalNode* root, AsysData* data)
+{
+    u32 n = data->tracks->numNodes;
+    HalMatrix** flat = gsys_malloc(n * 4, 0);
+    g_asysFlatPtr = flat;
+    asys_FlattenNodes(root);
+    s32 h = asys_Alloc(flat, data, n);
+    if (h)
+        g_asysSlots[h - 1].ownsTargets = 1;
+    return h;
+}
+RE_HOOK(0x00583a70, asys_Create);
+
+// 00583b00: turn the file offsets of a clip into pointers (only if not done yet).
+void __fastcall asys_Relocate(AsysData* data)
+{
+    u8* base = (u8*)data;
+    if (!data->tracks)
+        return;
+    data->tracks = (AsysTrack*)((u8*)data->tracks + (uintptr_t)base);
+    for (u32 t = 0; t < data->numTracks; t++) {
+        AsysTrack* tr = &data->tracks[t];
+        if (!tr->nodes)
+            continue;
+        tr->nodes = (AsysNodeAnim*)((u8*)tr->nodes + (uintptr_t)base);
+        for (u32 j = 0; j < tr->numNodes; j++) {
+            AsysNodeAnim* n = &tr->nodes[j];
+            void** fields[5] = {(void**)&n->keyTimes, &n->unk_0c, &n->unk_10, &n->unk_14, &n->unk_18};
+            for (int k = 0; k < 5; k++) {
+                if (*fields[k])
+                    *fields[k] = (u8*)*fields[k] + (uintptr_t)base;
+            }
+        }
+    }
+}
+RE_HOOK(0x00583b00, asys_Relocate);
+
+// 00583c00
+void __fastcall asys_Free(s32 handle)
+{
+    AsysSlot* s = &g_asysSlots[handle - 1];
+    for (u32 t = 0; t < s->data->numTracks; t++)
+        gsys_free(s->state[t].nodes);
+    gsys_free(s->state);
+    if (s->ownsTargets)
+        gsys_free(s->targets);
+    s->targets = NULL;
+    s->numTargets = 0;
+    s->data = NULL;
+    s->inUse = 0;
+}
+RE_HOOK(0x00583c00, asys_Free);
+
+// 00583c80: start playing a track; returns a track handle (handle << 16 | track), 0 if invalid.
+s32 __fastcall asys_EnableTrack(s32 handle, s32 track)
+{
+    if (!asys_IsValid(handle))
+        return 0;
+    g_asysSlots[handle - 1].state[track].enabled |= 1;
+    return (handle << 16) + track;
+}
+RE_HOOK(0x00583c80, asys_EnableTrack);
+
+// 00583ce0: `trackHandle` as returned by asys_EnableTrack.
+void __fastcall asys_DisableTrack(u32 trackHandle)
+{
+    u32 h = trackHandle >> 16;
+    if (asys_IsValid(h))
+        g_asysSlots[h - 1].state[trackHandle & 0xffff].enabled = 0;
+}
+RE_HOOK(0x00583ce0, asys_DisableTrack);
+
+// 00583f20: set the length (seconds) of every track.
+void __fastcall asys_SetLength(s32 handle, f32 len)
+{
+    if (!asys_IsValid(handle))
+        return;
+    AsysSlot* s = &g_asysSlots[handle - 1];
+    for (u32 t = 0; t < s->data->numTracks; t++)
+        s->state[t].length = len;
+}
+RE_HOOK(0x00583f20, asys_SetLength);
+
+// 00583e90: sample every track at time `t` (clamped to 0..length, normalised by the length).
+void __fastcall asys_SetTime(s32 handle, f32 t)
+{
+    if (!asys_IsValid(handle))
+        return;
+    AsysSlot* s = &g_asysSlots[handle - 1];
+    for (u32 i = 0; i < s->data->numTracks; i++) {
+        f32 len = s->state[i].length;
+        f32 x;
+        if (t < 0.0f)
+            x = 0.0f;
+        else if (t <= len)
+            x = t;
+        else
+            x = len;
+        asys_Sample(handle, i, x / len);
+    }
+}
+RE_HOOK(0x00583e90, asys_SetTime);
