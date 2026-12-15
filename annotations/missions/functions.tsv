@@ -305,7 +305,7 @@
 0048f110	Atat_AdvanceAnim	void __cdecl Atat_AdvanceAnim(void *vars, f32 dt, u8 flag)	[I] AdvanceAnim
 0048f230	Atat_PlaySfx_8	void __cdecl Atat_PlaySfx_8(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 0048f258	Atat_PlaySfx_9	void __cdecl Atat_PlaySfx_9(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
-0048f280	Atat_AimGun	s32 __cdecl Atat_AimGun(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+0048f280	Atat_AimGun	s32 __cdecl Atat_AimGun(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 0048f39b	Atat_UpdateFollowLeader	u8 __cdecl Atat_UpdateFollowLeader(void *vars)	follow the group leader (AiGroup_Leave/UpdateFollow)
 0048f41e	Atat_UpdateMove	void __cdecl Atat_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 0048f8ec	Atat_SignedAngleXZ	f32 __cdecl Atat_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
@@ -313,8 +313,8 @@
 0048f9f4	Atat_StartLoopSfx_49	void __cdecl Atat_StartLoopSfx_49(void *vars)	starts a looping 3D sound emitter stored in the object vars
 0048fa3e	Atat_SwitchAnim	void __cdecl Atat_SwitchAnim(void *vars)	switches the skeletal animation (asys_*)
 0048fb88	Atat_PlaySfx_60	void __cdecl Atat_PlaySfx_60(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
-0048fbb0	Atat_AttachEffects	void __cdecl Atat_AttachEffects(void *vars, s32 arg2)	creates attached effect objects at model locators
-0048fc2b	Atat_DetachEffects	void __cdecl Atat_DetachEffects(void *vars, s32 arg2)	deletes the attached effect objects
+0048fbb0	Atat_AttachEffects	void __cdecl Atat_AttachEffects(void *vars, GameObj *obj)	creates attached effect objects at model locators
+0048fc2b	Atat_DetachEffects	void __cdecl Atat_DetachEffects(void *vars, s32 mode)	deletes the attached effect objects
 0048fca1	Atat_StompNearby	void __cdecl Atat_StompNearby(void *vars)	[I] StompNearby
 0048fdc1	Atat_SpawnEffects_A	void __cdecl Atat_SpawnEffects_A(void *vars, s32 arg2)	spawns explosion/particle/debris effects
 004903d0	Atat_PlaySfx_21	void __cdecl Atat_PlaySfx_21(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
@@ -328,8 +328,8 @@
 0049202d	Atpt_AdvanceAnim	void __cdecl Atpt_AdvanceAnim(void *vars, f32 dt, u8 flag)	[I] AdvanceAnim
 00492155	Atpt_PlaySfx_62	void __cdecl Atpt_PlaySfx_62(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 0049217d	Atpt_PlaySfx_63	void __cdecl Atpt_PlaySfx_63(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
-004921a5	Atpt_AimGun	s32 __cdecl Atpt_AimGun(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004922bb	Atpt_SelectTarget	void __cdecl Atpt_SelectTarget(void *vars)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
+004921a5	Atpt_AimGun	s32 __cdecl Atpt_AimGun(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+004922bb	Atpt_SelectTarget	void __cdecl Atpt_SelectTarget(void *vars, f32 dt)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
 0049230a	Atpt_UpdateFollowLeader	u8 __cdecl Atpt_UpdateFollowLeader(void *vars)	follow the group leader (AiGroup_Leave/UpdateFollow)
 004923b1	Atpt_UpdateMove	void __cdecl Atpt_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 0049280c	Atpt_SignedAngleXZ	f32 __cdecl Atpt_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
@@ -343,8 +343,8 @@
 0049451f	Atst_AdvanceAnim	void __cdecl Atst_AdvanceAnim(void *vars, f32 dt, u8 flag)	[I] AdvanceAnim
 00494667	Atst_PlaySfx_5	void __cdecl Atst_PlaySfx_5(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 0049468f	Atst_PlaySfx_6	void __cdecl Atst_PlaySfx_6(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
-004946b7	Atst_AimGun	s32 __cdecl Atst_AimGun(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-00494804	Atst_SelectTarget	void __cdecl Atst_SelectTarget(void *vars)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
+004946b7	Atst_AimGun	s32 __cdecl Atst_AimGun(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+00494804	Atst_SelectTarget	void __cdecl Atst_SelectTarget(void *vars, f32 dt)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
 00494854	Atst_UpdateFollowLeader	u8 __cdecl Atst_UpdateFollowLeader(void *vars)	follow the group leader (AiGroup_Leave/UpdateFollow)
 004948fb	Atst_UpdateMove	void __cdecl Atst_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 00494d61	Atst_SignedAngleXZ	f32 __cdecl Atst_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
@@ -379,10 +379,10 @@
 00499f44	Convoy_StopLoopSfx_A	void __cdecl Convoy_StopLoopSfx_A(void *vars)	removes the looping sound emitter if running
 00499f77	Convoy_StartLoopSfx_4c	void __cdecl Convoy_StartLoopSfx_4c(void *vars)	starts a looping 3D sound emitter stored in the object vars
 0049a040	Convoy_StopLoopSfx_B	void __cdecl Convoy_StopLoopSfx_B(void *vars)	removes the looping sound emitter if running
-0049a06d	Convoy_AimGun_A	s32 __cdecl Convoy_AimGun_A(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-0049a199	Convoy_AimGun_B	s32 __cdecl Convoy_AimGun_B(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+0049a06d	Convoy_AimGun_A	s32 __cdecl Convoy_AimGun_A(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+0049a199	Convoy_AimGun_B	s32 __cdecl Convoy_AimGun_B(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 0049a2c5	Convoy_AimGun_C	s32 __cdecl Convoy_AimGun_C(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-0049a445	Convoy_AimGun_D	s32 __cdecl Convoy_AimGun_D(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+0049a445	Convoy_AimGun_D	s32 __cdecl Convoy_AimGun_D(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 0049a571	Convoy_UpdateFollowLeader	void __cdecl Convoy_UpdateFollowLeader(void *vars, f32 dt)	follow the group leader (AiGroup_Leave/UpdateFollow)
 0049a67e	Convoy_UpdateMove	void __cdecl Convoy_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 0049acae	Convoy_SignedAngleXZ	f32 __cdecl Convoy_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
@@ -392,7 +392,7 @@
 0049afa0	Convoy_UpdateDrawFrames	void __cdecl Convoy_UpdateDrawFrames(void *vars)	[I] UpdateDrawFrames
 0049b336	Convoy_UpdateSpin	void __cdecl Convoy_UpdateSpin(void *vars, f32 dt)	advances a rotation angle by dt and rebuilds the matrix
 0049b430	Destroyable_Handler	s32 __cdecl Destroyable_Handler(GameObj *obj, s16 msg, u16 id)	object message handler (MSG_CREATE/DESTROY/UPDATE/DRAW/HIT/...); created by Actor_Spawn for actor types 0x14
-0049c36e	Destroyable_PlaySfx	void __cdecl Destroyable_PlaySfx(void *vars, u16 id)	one-shot 3D sound (sndAddEmitter) at the object
+0049c36e	Destroyable_PlaySfx	void __cdecl Destroyable_PlaySfx(void *vars, u16 fxId)	one-shot 3D sound (sndAddEmitter) at the object
 0049c399	Destroyable_SwapModel	u32 __cdecl Destroyable_SwapModel(GameObj *obj, void *arg2)	replaces the model instance (destroyed/damaged model)
 0049c5f0	Vehicle_Handler	s32 __cdecl Vehicle_Handler(GameObj *obj, s16 msg, void *data)	object message handler (MSG_CREATE/DESTROY/UPDATE/DRAW/HIT/...); created by Actor_Spawn for actor types 0x46
 0049d057	Vehicle_InitVars	void __cdecl Vehicle_InitVars(GameObj *obj)	[I] InitVars
@@ -408,10 +408,10 @@
 0049f2f0	Turret_PlaySfx_2a	void __cdecl Turret_PlaySfx_2a(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 0049f318	Turret_StopLoopSfx	void __cdecl Turret_StopLoopSfx(void *vars)	removes the looping sound emitter if running
 0049f345	Turret_AimGun_A	s32 __cdecl Turret_AimGun_A(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-0049f4a4	Turret_AimGun_B	s32 __cdecl Turret_AimGun_B(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+0049f4a4	Turret_AimGun_B	s32 __cdecl Turret_AimGun_B(GameObj *obj, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 0049f557	Turret_AimGun_C	u32 __cdecl Turret_AimGun_C(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 0049f97a	Turret_AimGun_D	s32 __cdecl Turret_AimGun_D(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-0049fea5	Turret_SelectTarget	void __cdecl Turret_SelectTarget(void *vars)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
+0049fea5	Turret_SelectTarget	void __cdecl Turret_SelectTarget(void *vars, f32 dt)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
 0049fed5	Turret_UpdateMove	void __cdecl Turret_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 004a02f4	Turret_SignedAngleXZ	f32 __cdecl Turret_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
 004a0399	Turret_SignedAnglePitch	f32 __cdecl Turret_SignedAnglePitch(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors (sign from b.y)
@@ -419,7 +419,7 @@
 004a0452	Turret_SwapModel	void __cdecl Turret_SwapModel(void *vars)	replaces the model instance (destroyed/damaged model)
 004a0588	Turret_UpdateTimers	void __cdecl Turret_UpdateTimers(void *vars, f32 dt)	advances hit/flash timers by dt
 004a0630	NonDestructible_Handler	s32 __cdecl NonDestructible_Handler(GameObj *obj, s16 msg, u16 id)	object message handler (MSG_CREATE/DESTROY/UPDATE/DRAW/HIT/...); created by Actor_Spawn for actor types 0x33,0x36,0x44,0x4b,0x4f
-004a0b21	NonDestructible_PlaySfx	void __cdecl NonDestructible_PlaySfx(GameObj *obj, u16 id)	one-shot 3D sound (sndAddEmitter) at the object
+004a0b21	NonDestructible_PlaySfx	void __cdecl NonDestructible_PlaySfx(void *vars, u16 id)	one-shot 3D sound (sndAddEmitter) at the object
 004a0b4f	NonDestructible_OnPlayerHit	void __cdecl NonDestructible_OnPlayerHit(void *vars, s32 arg2)	[I] OnPlayerHit
 004a0bc0	ObjGen_Handler	s32 __cdecl ObjGen_Handler(GameObj *obj, s16 msg, void *data)	object message handler (MSG_CREATE/DESTROY/UPDATE/DRAW/HIT/...); created by Actor_Spawn for actor types 0x19
 004a10e0	PowerGen_Handler	s32 __cdecl PowerGen_Handler(GameObj *obj, s16 msg, void *data)	object message handler (MSG_CREATE/DESTROY/UPDATE/DRAW/HIT/...); created by Actor_Spawn for actor types 0x4a
@@ -435,7 +435,7 @@
 004a4394	ProbeDroid_OnAiReset	void __cdecl ProbeDroid_OnAiReset(GameObj *obj)	callback given to AiSys_Create: Ai_InitHealth/Ai_SetMode and per-type state reset
 004a44f8	ProbeDroid_FollowLeader	s32 __cdecl ProbeDroid_FollowLeader(GameObj *obj)	[I] FollowLeader
 004a4679	ProbeDroid_PlaySfx_1d	void __cdecl ProbeDroid_PlaySfx_1d(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
-004a46a1	ProbeDroid_SelectTarget	void __cdecl ProbeDroid_SelectTarget(void *vars)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
+004a46a1	ProbeDroid_SelectTarget	u8 __cdecl ProbeDroid_SelectTarget(void *vars, f32 dt)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
 004a46d3	ProbeDroid_UpdateGun	void __cdecl ProbeDroid_UpdateGun(void *vars, f32 dt)	[I] UpdateGun
 004a4707	ProbeDroid_PickWanderTarget	void __cdecl ProbeDroid_PickWanderTarget(void *vars)	[I] PickWanderTarget
 004a4886	ProbeDroid_UpdateMove	void __cdecl ProbeDroid_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
@@ -454,7 +454,7 @@
 004a6b8a	Shield_FxDraw	void __cdecl Shield_FxDraw(void *vars)	[I] FxDraw
 004a6fbe	Shield_FxUpdate	void __cdecl Shield_FxUpdate(void *vars, f32 dt)	[I] FxUpdate
 004a7181	Shield_FxFree	void __cdecl Shield_FxFree(void *vars)	[I] FxFree
-004a7191	Shield_FxFindFreeRipple	s32 __cdecl Shield_FxFindFreeRipple(void *vars)	[I] FxFindFreeRipple
+004a7191	Shield_FxFindFreeRipple	void * __cdecl Shield_FxFindFreeRipple(void *vars)	[I] FxFindFreeRipple
 004a71d8	Shield_FxStartRipple	void __cdecl Shield_FxStartRipple(void *vars, s32 arg2, s32 arg3)	[I] FxStartRipple
 004a7327	Shield_FxHandler	s32 __cdecl Shield_FxHandler(GameObj *obj, s16 msg, u16 id)	[I] FxHandler
 004a79e2	Shield_LoadPalette	void __cdecl Shield_LoadPalette(void)	[I] LoadPalette
@@ -480,9 +480,9 @@
 004abcc2	Trooper_PlaySfx_4e	void __cdecl Trooper_PlaySfx_4e(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 004abcea	Trooper_PlaySfx_c	void __cdecl Trooper_PlaySfx_c(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 004abd12	Trooper_GunCallback	s32 __cdecl Trooper_GunCallback(GameObj *obj)	[I] GunCallback
-004abdd2	Trooper_SelectTarget	void __cdecl Trooper_SelectTarget(void *vars)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
+004abdd2	Trooper_SelectTarget	void __cdecl Trooper_SelectTarget(void *vars, f32 dt)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
 004abe16	Trooper_UpdateFollowGun	void __cdecl Trooper_UpdateFollowGun(void *vars, f32 dt)	follow the group leader and fire guns
-004abe94	Trooper_UpdateFollowLeader	void __cdecl Trooper_UpdateFollowLeader(void *vars)	follow the group leader (AiGroup_Leave/UpdateFollow)
+004abe94	Trooper_UpdateFollowLeader	void __cdecl Trooper_UpdateFollowLeader(void *vars, f32 dt)	follow the group leader (AiGroup_Leave/UpdateFollow)
 004abf58	Trooper_UpdateMove	void __cdecl Trooper_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 004ac2e3	Trooper_SignedAngleXZ	f32 __cdecl Trooper_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
 004ac388	Trooper_SignedAnglePitch	f32 __cdecl Trooper_SignedAnglePitch(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors (sign from b.y)
@@ -494,10 +494,10 @@
 004ad50b	TankDroid_StopLoopSfx_A	void __cdecl TankDroid_StopLoopSfx_A(void *vars)	removes the looping sound emitter if running
 004ad535	TankDroid_StartLoopSfx_3b	void __cdecl TankDroid_StartLoopSfx_3b(void *vars)	starts a looping 3D sound emitter stored in the object vars
 004ad570	TankDroid_StopLoopSfx_B	void __cdecl TankDroid_StopLoopSfx_B(void *vars)	removes the looping sound emitter if running
-004ad59d	TankDroid_AimGunCallback0	void __cdecl TankDroid_AimGunCallback0(s32 arg1, s32 arg2)	[I] AimGunCallback0
-004ad5b4	TankDroid_AimGun	s32 __cdecl TankDroid_AimGun(GameObj *obj, s32 arg2, s32 arg3)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004ad797	TankDroid_AimGunCallback1	void __cdecl TankDroid_AimGunCallback1(s32 arg1, s32 arg2)	[I] AimGunCallback1
-004ad7ae	TankDroid_SelectTarget	void __cdecl TankDroid_SelectTarget(void *vars)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
+004ad59d	TankDroid_AimGunCallback0	s32 __cdecl TankDroid_AimGunCallback0(s32 a, s32 b)	[I] AimGunCallback0
+004ad5b4	TankDroid_AimGun	s32 __cdecl TankDroid_AimGun(s32 a, s32 b, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+004ad797	TankDroid_AimGunCallback1	s32 __cdecl TankDroid_AimGunCallback1(s32 a, s32 b)	[I] AimGunCallback1
+004ad7ae	TankDroid_SelectTarget	void __cdecl TankDroid_SelectTarget(void *vars, f32 dt)	Ai_SelectTarget with the actor sight range; sets the attack state when a target is found
 004ad7fe	TankDroid_UpdateFollowLeader	void __cdecl TankDroid_UpdateFollowLeader(void *vars, f32 dt)	follow the group leader (AiGroup_Leave/UpdateFollow)
 004ad8fd	TankDroid_UpdateMove	void __cdecl TankDroid_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 004add33	TankDroid_SignedAngleXZ	f32 __cdecl TankDroid_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
@@ -522,7 +522,7 @@
 004b0520	Tie_UpdateGuns	void __cdecl Tie_UpdateGuns(void *vars, f32 dt)	[I] UpdateGuns
 004b071f	Tie_PlaySfx_30	void __cdecl Tie_PlaySfx_30(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 004b0747	Tie_SpawnEffects	void __cdecl Tie_SpawnEffects(void *vars, u16 id2, u16 id3, s32 arg4)	spawns explosion/particle/debris effects
-004b0bb9	Train_PlaySfx_0	void __cdecl Train_PlaySfx_0(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
+004b0bb9	Train_PlaySfx_0	void __cdecl Train_PlaySfx_0(void *vars)	one-shot 3D sound (sndAddEmitter) at the object
 004b0c10	Train_Handler	s32 __cdecl Train_Handler(GameObj *obj, s16 msg, void *data)	object message handler (MSG_CREATE/DESTROY/UPDATE/DRAW/HIT/...); created by Actor_Spawn for actor types 0x2f,0x30,0x31,0x34,0x35
 004b2421	Train_OnAiReset	void __cdecl Train_OnAiReset(GameObj *obj, s32 arg2)	callback given to AiSys_Create: Ai_InitHealth/Ai_SetMode and per-type state reset
 004b2916	Train_PlaySfx_23	void __cdecl Train_PlaySfx_23(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
@@ -534,9 +534,9 @@
 004b2ab5	Train_AimGun_A	s32 __cdecl Train_AimGun_A(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 004b2c02	Train_AimGun_B	s32 __cdecl Train_AimGun_B(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 004b2d49	Train_AimGun_C	s32 __cdecl Train_AimGun_C(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004b2e96	Train_AimGunCallback0	void __cdecl Train_AimGunCallback0(s32 arg1, s32 arg2)	[I] AimGunCallback0
-004b2ead	Train_AimGun_D	s32 __cdecl Train_AimGun_D(GameObj *obj, s32 arg2, s32 arg3)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004b323a	Train_AimGunCallback1	void __cdecl Train_AimGunCallback1(s32 arg1, s32 arg2)	[I] AimGunCallback1
+004b2e96	Train_AimGunCallback0	s32 __cdecl Train_AimGunCallback0(s32 a, s32 b)	[I] AimGunCallback0
+004b2ead	Train_AimGun_D	s32 __cdecl Train_AimGun_D(s32 a, s32 b, s32 which)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+004b323a	Train_AimGunCallback1	s32 __cdecl Train_AimGunCallback1(s32 a, s32 b)	[I] AimGunCallback1
 004b3251	Train_AimGun_E	s32 __cdecl Train_AimGun_E(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
 004b33f5	Train_UpdateFollow	void __cdecl Train_UpdateFollow(void *vars, f32 dt)	[I] UpdateFollow
 004b385e	Train_UpdateMove_A	void __cdecl Train_UpdateMove_A(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
