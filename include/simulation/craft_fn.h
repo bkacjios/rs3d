@@ -99,7 +99,6 @@ RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 #define g_CollideLocators RE_ARRAY(0x005E970C, char*)
 #define g_WorldUp        RE_GLOBAL(0x005E9700, HalVec3)   // (0, 1, 0)
 RE_FUNC(0x004CC520, s32, __cdecl, L3d_CheckZone, (ObjBody* body, f32 dt, u16* zones));
-RE_FUNC(0x0041E749, void, __cdecl, Trails_KillPlayer, (u8 player));
 RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
 
 
@@ -141,3 +140,5 @@ u8 __cdecl CraftFx_ApplyDamage(CraftVars* cv, f32 damage);   // 1 = the craft di
 void __cdecl CraftFx_Kill(CraftVars* cv);
 // With a craft: sets the rumble listener. Without: rumbles when pos is within radius * 5 (7).
 u8 __cdecl CraftFx_ExplosionRumble(CraftVars* listener, f32* pos, f32 a, f32 radius, f32 b);
+
+#include "simulation/trails.h"   // Trails_*, Craft_Set/GetSFoil, Craft_UpdateTrails (trails.c)

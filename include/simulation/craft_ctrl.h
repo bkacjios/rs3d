@@ -20,9 +20,6 @@ s32 __cdecl Craft_GetBoostState(void);   // naboo.c: <0 brake, 0, >0 boost
 u8 __cdecl Craft_IsBoosting(u8 player);   // xwing.c
 // 0x0041a183 (naboo.c): engine force feedback; kick: throttle kicks, boosting: full rumble.
 void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting);
-RE_FUNC(0x0041EEB3, void, __cdecl, Craft_SetSFoil, (s32 player, s32 mode, f32 time));
-RE_FUNC(0x0041EEE1, s8, __cdecl, Craft_GetSFoil, (s32 player));
-RE_FUNC(0x0041EEF7, f32, __cdecl, Craft_GetSFoilTime, (s32 player));
 RE_FUNC(0x0046888A, u8, __cdecl, Ctrl_IsAxisActive, (s32 device, s32 axis));
 RE_FUNC(0x0046841C, f32, __cdecl, Ctrl_GetActionHeldTime, (s32 unused, s32 action));
 RE_FUNC(0x0046127B, void, __cdecl, Camera_UpdateCraft,

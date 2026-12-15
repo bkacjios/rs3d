@@ -21,9 +21,6 @@ u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded);   // xwing.
 u8 __cdecl Secondary_SetupFromProfile(u8 slot);   // returns the weapon type
 void __cdecl Secondary_ResetAll(void);
 void __cdecl Secondary_Free(void);   // xwing.c
-RE_FUNC(0x0041E8E7, void, __cdecl, Trails_Create, (CraftVars* cv, s32 player, void* params));
-RE_FUNC(0x0041E852, void, __cdecl, Trails_Reset, (s32 player));
-RE_FUNC(0x0041EE5A, void, __cdecl, Trails_Free, (s32 player));
 RE_FUNC(0x00414510, s32, __cdecl, EngineSound_Handler, (GameObj* obj, s16 msg, void* data));
 RE_FUNC(0x004155DF, s32, __cdecl, Glow_Handler, (GameObj* obj, s16 msg, void* data));
 // other areas

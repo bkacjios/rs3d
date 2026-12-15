@@ -67,7 +67,6 @@ u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f
 // 0x0040c8fc: Craft_FindAimTarget with side 0.
 u16 __cdecl Craft_FindAimTargetW(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
                                  f32 shotSpeed);
-RE_FUNC(0x0041EF0D, void, __cdecl, Craft_UpdateTrails, (s32 player, f32 dt));
 
 enum {
     ACT_FIRE = 0xd,
