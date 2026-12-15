@@ -8,8 +8,6 @@
 // die or survive they set a flag and/or add to counters (Actor_ApplyEventResult).
 #include "missions/objects.h"
 
-#define g_GameFlags     RE_ARRAY(0x0070547F, u8)   // [1..0x80], index 0 unused
-#define g_GameCounters  RE_ARRAY(0x0070525C, s32)  // [1..0x80], index 0 unused
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\WorldObjects.c";
 static const s32 kMaxGameFlags = 0x80;
