@@ -1,0 +1,31 @@
+// simulation: original functions of other areas (and the CRT) that the simulation code calls.
+// Bound by address; a call lands in the owning area's replacement if it hooked one.
+#pragma once
+#include "re/hook.h"
+#include "platform/base.h"
+#include "renderer/hal.h"
+
+// CRT / runtime
+RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* file, int line));
+RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
+
+// gsys (platform)
+RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+
+// HAL math (renderer, src/hal/hal_misc.cpp). MSVC __fastcall: two pointers in ECX/EDX, rest on stack.
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
+RE_FUNC(0x00568400, void, __fastcall, hal_MtxInverse, (HalMatrix* out, HalMatrix* in));
+RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x005686B0, void, __fastcall, hal_MtxRotateX, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568740, void, __fastcall, hal_MtxSetRotX, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568790, void, __fastcall, hal_MtxRotateY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568820, void, __fastcall, hal_MtxSetRotY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568870, void, __fastcall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x005689D0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568A50, f32, __fastcall, hal_VecLength, (HalVec3* v));
+RE_FUNC(0x00568A80, void, __fastcall, hal_VecNormalize, (HalVec3* v));
+RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
+RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
