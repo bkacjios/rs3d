@@ -143,3 +143,40 @@ u8 __cdecl Atat_UpdateFollowLeader(void* vars)
     return followed;
 }
 RE_HOOK(0x0048F39B, Atat_UpdateFollowLeader);
+
+// 0x0048F110: walk cycle clock (phase +0xf0, length +0x84, wrap value +0x80, event cursor s8 +0xe7, next event time
+// +0xf4). Only runs while +0x6f == 0. Events alternate the two footstep sounds (tables at 0x5FC6C8 / 0x5FC6F0:
+// times .139 .202 .378 .447 .632 .712 .881 .954 then 2.0, actions 0 1 0 1 0 1 0 1).
+void __cdecl Atat_AdvanceAnim(void* vars, f32 dt, u8 hold)
+{
+    if (VarAt<u8>(vars, 0x6f) == 0)
+        Obj_AdvanceAnim<s8>(vars, dt, hold, 0xf0, 0x84, 0x80, 0xe7, 0xf4, reinterpret_cast<const f32*>(0x005FC6C8),
+                            reinterpret_cast<const s8*>(0x005FC6F0), Atat_PlaySfx_8, Atat_PlaySfx_9);
+}
+RE_HOOK(0x0048F110, Atat_AdvanceAnim);
+
+// 0x0048FBB0: creates the two smoke/steam attachments "sb" and "sh" on the walker (object ids at +0xe0 / +0xe2),
+// offset below the hull by 20 and 5 times the scale at +0x54
+void __cdecl Atat_AttachEffects(void* vars, GameObj* obj)
+{
+    HalVec3 offset = {0.0f, 0.0f, 0.0f};
+    offset.y = -20.0f * VarAt<f32>(vars, 0x54);
+    VarAt<u16>(vars, 0xe0) = Attach_CreateAtLocator(obj->id, const_cast<char*>("sb"), &offset);
+    offset.y = -5.0f * VarAt<f32>(vars, 0x54);
+    VarAt<u16>(vars, 0xe2) = Attach_CreateAtLocator(obj->id, const_cast<char*>("sh"), &offset);
+}
+RE_HOOK(0x0048FBB0, Atat_AttachEffects);
+
+// 0x0048FC2B: deletes the attachments: mode < 2 the first, mode != 1 the second
+void __cdecl Atat_DetachEffects(void* vars, s32 mode)
+{
+    if (mode < 2 && VarAt<u16>(vars, 0xe0) != 0xffff) {
+        Obj_Delete(VarAt<u16>(vars, 0xe0));
+        VarAt<u16>(vars, 0xe0) = 0xffff;
+    }
+    if (mode != 1 && VarAt<u16>(vars, 0xe2) != 0xffff) {
+        Obj_Delete(VarAt<u16>(vars, 0xe2));
+        VarAt<u16>(vars, 0xe2) = 0xffff;
+    }
+}
+RE_HOOK(0x0048FC2B, Atat_DetachEffects);

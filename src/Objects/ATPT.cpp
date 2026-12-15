@@ -112,3 +112,19 @@ s32 __cdecl Atpt_AimGun(GameObj* obj, s32 which)
     return 0;
 }
 RE_HOOK(0x004921A5, Atpt_AimGun);
+
+// 0x0049202D: walk cycle clock for clip +0x84 (0..2; others do nothing): phase +0x70, length +0xa0, wrap +0x9c,
+// event cursor s16 +0x78, next event time +0x74. Events alternate sounds 0x62 / 0x63.
+void __cdecl Atpt_AdvanceAnim(void* vars, f32 dt, u8 hold)
+{
+    const f32* times;
+    const s8* actions;
+    switch (VarAt<s16>(vars, 0x84)) {
+    case 0: times = reinterpret_cast<const f32*>(0x005FCCE0); actions = reinterpret_cast<const s8*>(0x005FCCF4); break;
+    case 1: times = reinterpret_cast<const f32*>(0x005FCCF8); actions = reinterpret_cast<const s8*>(0x005FCD08); break;
+    case 2: times = reinterpret_cast<const f32*>(0x005FCD10); actions = reinterpret_cast<const s8*>(0x0064C3B0); break;
+    default: return;
+    }
+    Obj_AdvanceAnim<s16>(vars, dt, hold, 0x70, 0xa0, 0x9c, 0x78, 0x74, times, actions, Atpt_PlaySfx_62, Atpt_PlaySfx_63);
+}
+RE_HOOK(0x0049202D, Atpt_AdvanceAnim);

@@ -125,3 +125,19 @@ void __cdecl Atst_StartLoopSfx_49(void* vars)
     }
 }
 RE_HOOK(0x00494E69, Atst_StartLoopSfx_49);
+
+// 0x0049451F: walk cycle clock for clip +0x7e (0..2; others do nothing): phase +0xac, length +0x98, wrap +0x94,
+// event cursor s8 +0xfb, next event time +0xb0. Events alternate sounds 5 / 6.
+void __cdecl Atst_AdvanceAnim(void* vars, f32 dt, u8 hold)
+{
+    const f32* times;
+    const s8* actions;
+    switch (VarAt<s16>(vars, 0x7e)) {
+    case 0: times = reinterpret_cast<const f32*>(0x005FD278); actions = reinterpret_cast<const s8*>(0x005FD28C); break;
+    case 1: times = reinterpret_cast<const f32*>(0x005FD290); actions = reinterpret_cast<const s8*>(0x005FD298); break;
+    case 2: times = reinterpret_cast<const f32*>(0x005FD2A0); actions = reinterpret_cast<const s8*>(0x005FD2B0); break;
+    default: return;
+    }
+    Obj_AdvanceAnim<s8>(vars, dt, hold, 0xac, 0x98, 0x94, 0xfb, 0xb0, times, actions, Atst_PlaySfx_5, Atst_PlaySfx_6);
+}
+RE_HOOK(0x0049451F, Atst_AdvanceAnim);

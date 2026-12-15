@@ -174,6 +174,32 @@ static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rat
     pos->z = pos->z + out.z;
 }
 
+// Animation clock shared by the walker types (AdvanceAnim). The phase (0..1 of the current clip) advances by
+// dt / clip length; past 1 it restarts from the wrap value and the event cursor resets. Unless `hold` is set, the sound
+// events of the clip fire when the phase reaches the next time of the `times` table (clip event times, 2.0 ends it);
+// `actions` says which of the two sounds an event plays (0 = sfx0). IdxT is the width of the cursor in the vars.
+template <class IdxT>
+static inline void Obj_AdvanceAnim(void* vars, f32 dt, u8 hold, u32 phaseOfs, u32 lengthOfs, u32 wrapOfs, u32 idxOfs,
+                                   u32 nextOfs, const f32* times, const s8* actions, void(__cdecl* sfx0)(HalVec3*),
+                                   void(__cdecl* sfx1)(HalVec3*))
+{
+    f32& phase = VarAt<f32>(vars, phaseOfs);
+    phase = dt / VarAt<f32>(vars, lengthOfs) + phase;
+    if (phase > 1.0f) {
+        VarAt<u32>(vars, phaseOfs) = VarAt<u32>(vars, wrapOfs);
+        VarAt<IdxT>(vars, idxOfs) = 0;
+        VarAt<f32>(vars, nextOfs) = times[VarAt<IdxT>(vars, idxOfs)];
+    } else if (hold == 0 && !(phase < VarAt<f32>(vars, nextOfs))) {
+        s32 act = actions[VarAt<IdxT>(vars, idxOfs)];
+        VarAt<IdxT>(vars, idxOfs) = VarAt<IdxT>(vars, idxOfs) + 1;
+        if (act == 0)
+            sfx0(static_cast<HalVec3*>(vars));
+        else
+            sfx1(static_cast<HalVec3*>(vars));
+        VarAt<f32>(vars, nextOfs) = times[VarAt<IdxT>(vars, idxOfs)];
+    }
+}
+
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------
 // Models (simulation, src/main/object.c): not decompiled yet, called through the original.
 RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
