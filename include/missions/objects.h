@@ -339,3 +339,9 @@ struct ShellInit {
     u8 pad[3];
 };
 RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range));   // 1 = a target is within range
+
+// renderer particle helpers (0x474B52: fills ObjEmitterParams with defaults, taking position/direction from `frame` when set;
+// 0x473404: links emitter `id` to object `objId` with a local offset and velocity inheritance).
+RE_FUNC(0x00474B52, void, __cdecl, Particle_InitParams, (ObjEmitterParams* p, void* frame, s32 unused));
+RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));
+#define g_ParticleColors RE_GLOBAL(0x00704CC8, u32*)

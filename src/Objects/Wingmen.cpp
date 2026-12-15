@@ -469,3 +469,174 @@ s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
     return 0;
 }
 RE_HOOK(0x004B83D4, Wingman_UpdateMove);
+
+// 0x004B80F4: smoke trail of a crippled wingman: three emitters attached to the AI's object (id at ai+0x198) just behind
+// the nose: dark smoke, light smoke and a short upward puff.
+void __cdecl Wingman_SpawnEffects(void* vars)
+{
+    u16 attachTo = VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198);
+    f32 offset[3] = {0.0f, 0.05f, -0.2f};
+    ObjEmitterParams p;
+    // 1: big dark smoke
+    Particle_InitParams(&p, vars, 0);
+    p.frames = g_ParticleSprites + 0xc;
+    p.numFrames = 2;
+    p.colors = g_ParticleColors;
+    p.numColors = 16;
+    p.sizeStart = 0x55;
+    p.sizeEnd = 0x100;
+    p.unk58 = 1.0f;
+    p.flags |= 2;
+    p.vel[2] = -1.0f;
+    p.vel[0] = -1.0f;
+    p.vel[1] = -0.4f;
+    p.spreadDir = 5;
+    p.spreadSide = 5;
+    p.spawnRadius = 0.1f;
+    p.drag = 0.8f;
+    p.meshFlags |= 0x9000000;
+    p.rate = 20.0f;
+    p.life = 1.2f;
+    p.maxParticles = 0x50;
+    Particle_AttachEmitter(Particle_CreateEmitter(&p), attachTo, offset, 0.0f);
+    // 2: small smoke
+    Particle_InitParams(&p, vars, 0);
+    p.frames = g_ParticleSprites + 6;
+    p.numFrames = 6;
+    p.colors = g_ParticleColors;
+    p.numColors = 16;
+    p.sizeStart = 4;
+    p.sizeEnd = 4;
+    p.unk58 = 1.0f;
+    p.flags = (p.flags & 0xfffe) | 2;
+    p.vel[2] = -1.0f;
+    p.vel[0] = -1.0f;
+    p.vel[1] = -0.4f;
+    p.spreadDir = 5;
+    p.spreadSide = 5;
+    p.spawnRadius = 0.1f;
+    p.drag = 0.8f;
+    p.rate = 20.0f;
+    p.life = 1.2f;
+    p.maxParticles = 0x50;
+    Particle_AttachEmitter(Particle_CreateEmitter(&p), attachTo, offset, 0.0f);
+    // 3: short upward puff
+    Particle_InitParams(&p, vars, 0);
+    p.frames = g_ParticleSprites;
+    p.numFrames = 6;
+    p.colors = g_ParticleColors;
+    p.numColors = 16;
+    p.sizeStart = 8;
+    p.sizeEnd = 0x15;
+    p.unk58 = 1.0f;
+    p.flags = (p.flags & 0xfffe) | 2;
+    p.vel[2] = 0.0f;
+    p.vel[0] = 0.0f;
+    p.vel[1] = 0.5f;
+    p.spreadDir = 5;
+    p.spreadSide = 5;
+    p.spawnRadius = 0.1f;
+    p.drag = 0.0f;
+    p.rate = 20.0f;
+    p.life = 0.5f;
+    p.maxParticles = 0x14;
+    Particle_AttachEmitter(Particle_CreateEmitter(&p), attachTo, offset, 0.0f);
+}
+RE_HOOK(0x004B80F4, Wingman_SpawnEffects);
+
+#define g_WingMissionTime RE_GLOBAL(0x00704268, f32)   // seconds since the mission start
+// Speech ids of the wingman types 0..6 (actor +0x90): first call, repeat call, "badly damaged".
+static const s32 kWingSpeechFirst[7] = {0x1e4, 0x26, 0x257, 0x96, 0xbc, 0x1af, 0x3b};
+static const s32 kWingSpeechRepeat[7] = {0x221, 0x23, 0x254, 0x93, 0xb5, 0x1ac, 0x3e};
+static const s32 kWingSpeechHurt[7] = {0x1ee, 0x29, 0x25a, 0x99, 0xcb, 0x1b2, 0x41};
+static const s32 kWingSpeechIntro[7] = {0x1e7, 0x24, 0x255, 0x94, 0xbb, 0x1ad, 0x3c};
+
+// 0x004B7906: chatter of a wingman (not while a cutscene runs, and never type 7). `what` 0 = in-flight lines: the first
+// call speaks, then one line every ~1e6 s (effectively never again); once the shield fraction is under 50 a "damaged"
+// line plays. 2 = a delayed (5 s + 0..7 * 3.5 s) opening line for types 0 and 4. 3 = a random acknowledgement per type.
+// 4 = one delayed (3 s + |noise|) intro line per wingman (+0x84 flag).
+void __cdecl Wingman_PlaySpeech(void* vars, s32 arg2, s32 what)
+{
+    (void)arg2;
+    if (g_LoopMode != 0)
+        return;
+    s32 type = *(s32*)(VarAt<u8*>(vars, 0x34) + 0x90);
+    if (type == 7)
+        return;
+    f32* chatterTime = &VarAt<f32>(vars, 0x68);
+    f32 delay = 0.0f;
+    s32 id = -1;
+    switch (what) {
+    case 0: {
+        s32 hurt = -1;
+        if (type >= 0 && type <= 6) {
+            if (*chatterTime == 0.0f) {
+                *chatterTime = g_WingMissionTime;
+                VarAt<f32>(vars, 0x6c) = 30.0f;
+                id = kWingSpeechFirst[type];
+            } else if (VarAt<f32>(vars, 0x6c) <= g_WingMissionTime - *chatterTime) {
+                *chatterTime = g_WingMissionTime;
+                VarAt<f32>(vars, 0x6c) = 1000000.0f;
+                id = kWingSpeechRepeat[type];
+            }
+            if (VarAt<u8>(vars, 0x74) == 0 && Ai_GetHealthFraction(VarAt<AiRec*>(vars, 0x38)) <= 50.0f) {
+                VarAt<u8>(vars, 0x74) = 1;
+                hurt = kWingSpeechHurt[type];
+            }
+        }
+        if (id != -1)
+            Speech_Queue(id, 's', delay, 0);
+        if (hurt != -1)
+            Speech_Queue(hurt, 's', delay, 0);
+        break;
+    }
+    case 2:
+        if (VarAt<u8>(vars, 0x7c) == 0) {
+            if (VarAt<f32>(vars, 0x78) == 0.0f) {
+                f32 base = g_WingMissionTime + 5.0f;
+                s32 r = crt_rand() & 7;
+                VarAt<f32>(vars, 0x78) = static_cast<f32>(r) * 3.5f + base;
+            }
+            if (VarAt<f32>(vars, 0x78) <= g_WingMissionTime) {
+                VarAt<u8>(vars, 0x7c) = 1;
+                if (type == 0)
+                    id = 0x1ea;
+                else if (type == 4)
+                    id = 0xcc;
+                if (id != -1)
+                    Speech_Queue(id, 's', delay, 9);
+            }
+        }
+        break;
+    case 3:
+        switch (type) {
+        case 0: id = crt_rand() % 6 + 0x1fd; break;
+        case 1: id = crt_rand() % 5 + 0x1e; break;
+        case 2: id = crt_rand() % 3 + 0x260; break;
+        case 3: id = 0x9f; break;
+        case 4: id = (crt_rand() & 3) + 0xd1; break;
+        case 5: id = crt_rand() % 6 + 0x1b8; break;
+        case 6: id = 0x47; break;
+        }
+        if (id != -1)
+            Speech_Queue(id, 's', delay, 1);
+        break;
+    case 4:
+        if (VarAt<u8>(vars, 0x84) == 0) {
+            if (VarAt<f32>(vars, 0x80) == 0.0f) {
+                double now = g_WingMissionTime;
+                VarAt<f32>(vars, 0x80) =
+                    static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 32.0f) + now + 3.0);
+            }
+            if (VarAt<f32>(vars, 0x80) <= g_WingMissionTime) {
+                VarAt<u8>(vars, 0x84) = 1;
+                if (type >= 0 && type <= 6)
+                    id = kWingSpeechIntro[type];
+                if (id != -1)
+                    Speech_Queue(id, 's', delay, 1);
+            }
+        }
+        break;
+    }
+}
+RE_HOOK(0x004B7906, Wingman_PlaySpeech);
