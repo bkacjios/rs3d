@@ -436,3 +436,194 @@ s32 __cdecl Bridge_Run(void)
     return g_BridgeResult;
 }
 RE_HOOK(0x00447F9F, Bridge_Run);
+
+RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
+RE_FUNC(0x0045D488, void, __cdecl, Audio_PushGroup, (u16 groupId));
+RE_FUNC(0x0045D4B4, void, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
+RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
+RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
+RE_FUNC(0x004CAB56, void*, __cdecl, L3d_Load, (const char* name));
+RE_FUNC(0x004CBA60, u8*, __cdecl, Actor_FindIn, (void* table, const char* name));
+RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
+RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
+RE_FUNC(0x004706D7, u8*, __cdecl, Model_CreateInst, (const char* name));
+RE_FUNC(0x004339A3, void, __cdecl, Font_LoadEffectMaterials, (s8 skipSolid));
+RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
+RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));
+RE_FUNC(0x00449D5D, void, __cdecl, Bridge_UpdateIcons, (void));
+RE_FUNC(0x00428A6D, void, __cdecl, Frontend_NoOp1, (void));
+char* __cdecl Hangar_ParseLabel(const char* s);   // select_craft.c
+Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void* palette, u32 threadId);   // backdrop.c
+
+#define BR_REC(i, off, T)   (*(T*)(0x006486E8 + (u32)(i) * 0x58 + (off)))   // 4 linked records of 0x58 bytes
+#define BR_OBJ(i, off, T)   (*(T*)(0x006491E8 + (u32)(i) * 0x20 + (off)))   // 4 level objects: name, inst, actor, ...
+#define BR_W32(addr, v)     (RE_GLOBAL(addr, u32) = (v))
+#define BR_W8(addr, v)      (RE_GLOBAL(addr, u8) = (v))
+
+// 00447680: set up the bridge: pick the first level of `firstMask` as the current one, init the sound,
+// the node records and per-screen constants, load frontend/bridge (L3d actors and the four models
+// +bridge -console -steps -lights), fonts/text, the level backdrop and craft icons. Constants are
+// written as raw words (floats in the comments).
+void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
+{
+    RE_GLOBAL(0x006491A4, u32) = lastMask;
+    if ((firstMask & lastMask) == 0)
+        firstMask = 1;
+    RE_GLOBAL(0x006490BC, u8) = 0xff;
+    for (u32 i = 0; i < 0x13; i++) {
+        if (firstMask & (1u << i)) {
+            RE_GLOBAL(0x006490BC, u8) = (u8)i;
+            RE_GLOBAL(0x00649050, u8) = RE_GLOBAL(0x006490BC, u8);
+            RE_GLOBAL(0x006491A8, u8) = RE_GLOBAL(0x00649050, u8);
+            break;
+        }
+    }
+    if (RE_GLOBAL(0x006490BC, u8) == 0xff)
+        gsys_AssertFail("curr_level != 0xff", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_level.c", 0xe3);
+    BR_W8(0x00649054, 0);
+    BR_W32(0x0064884C, 0xffffff);
+    BR_W8(0x00648850, 0);
+    BR_W8(0x006491C8, 0);
+    BR_W8(0x006491E0, 0);
+    BR_W32(0x0064926C, 0x3f800000);
+    BR_W8(0x00649190, 0);
+    BR_W32(0x00649070, 0x40000000);
+    BR_W32(0x00649194, 0);
+    BR_W32(0x006486E0, 0);
+    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+    BR_W32(0x006491C0, 0);
+    BR_W8(0x006491A0, 0);
+    Audio_PushGroup(3);
+    Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), 5);
+    sndVolume(0x74, 0, 0xfd);
+    sndVolume(0x7f, 0, 0xfe);
+    RE_GLOBAL(0x00649124, u32) = sndSeqPlay(3, 5, Audio_GetSongData(5), NULL);
+    RE_GLOBAL(0x00649060, u32) = sndFXStart(0x2b, 0x3c, 0x40);
+    RE_GLOBAL(0x00649068, u8) = curLevel;
+    BR_W32(0x00704FE4, 0);
+    BR_W32(0x006491B0, 0);
+    RE_GLOBAL(0x006491CC, u32) = RE_GLOBAL(0x006491B0, u32);
+    BR_W32(0x00649134, 0x6486e8);
+    BR_W32(0x00649138, 0);
+    BR_W32(0x0064913C, 0);
+    BR_W32(0x00649140, 0x280);
+    BR_W32(0x00649144, 0x154);
+    BR_W32(0x00649148, 0x140);
+    BR_W32(0x0064914C, 0xaa);
+    BR_W32(0x00649150, 0x42340000);   // 45.0
+    BR_W32(0x00649154, 0x3df00000);   // 0.1171875
+    BR_W32(0x00649158, 0x42c35000);   // 97.65625
+    hal_MtxIdentity((HalMatrix*)0x0064915C);
+    hal_SetBorderFlagA(1);
+    hal_SetBorderFlagB(1);
+    hal_SetBorderFlagC(0);
+    g_BridgePool = LayerPool_Create(0x40);
+    for (u32 i = 0; i < 4; i++) {
+        BR_REC(i, 4, u32) = i > 0 ? 0x006486E8 + (i - 1) * 0x58 : 0;
+        BR_REC(i, 0, u32) = i < 3 ? 0x006486E8 + (i + 1) * 0x58 : 0;
+        BR_REC(i, 8, u8) = 1;
+        BR_REC(i, 0xc, u32) = 0;
+        BR_REC(i, 0x10, u32) = 0;
+        BR_REC(i, 0x14, u32) = 0;
+        BR_REC(i, 0x18, u32) = 0;
+        BR_REC(i, 0x1c, u32) = 0x3f800000;
+        BR_REC(i, 0x20, u32) = 0;
+        BR_REC(i, 0x24, u32) = 0x3e99999a;   // 0.3
+        BR_REC(i, 0x28, u32) = 0x3e99999a;
+        BR_REC(i, 0x2c, u32) = 0x3e99999a;
+        BR_REC(i, 0x30, u32) = 0;
+        BR_REC(i, 0x34, u32) = 0x3f800000;
+    }
+    BR_W8(0x00648748, 0);
+    BR_W32(0x00648764, 0x3dcccccd);   // 0.1
+    BR_W32(0x00648768, 0x3dcccccd);
+    BR_W32(0x0064876C, 0x3dcccccd);
+    BR_W8(0x006487A0, 2);
+    BR_W32(0x006487BC, 0x3f800000);
+    BR_W32(0x006487C0, 0x3f800000);
+    BR_W32(0x006487C4, 0x3fe66666);   // 1.8
+    BR_W32(0x006487A4, 0);
+    BR_W32(0x006487A8, 0xc1000000);   // -8.0
+    BR_W32(0x006487AC, 0);
+    BR_W32(0x006487C8, 0x425c0000);   // 55.0
+    BR_W8(0x006487F8, 2);
+    BR_W32(0x00648814, 0x3f4ccccd);   // 0.8
+    BR_W32(0x00648818, 0x3f4ccccd);
+    BR_W32(0x0064881C, 0x3f4ccccd);
+    BR_W32(0x006487FC, 0);
+    BR_W32(0x00648800, 0);
+    BR_W32(0x00648804, 0);
+    BR_W32(0x00648820, 0x437a0000);   // 250.0
+    void* level = L3d_Load("frontend/bridge");
+    RE_GLOBAL(0x006490C0, void*) = level;
+    if (RE_GLOBAL(0x006490C0, void*) == NULL)
+        gsys_AssertFail("bridge_level != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_level.c", 0x12e);
+    u32 n = 0;
+    BR_OBJ(n, 0, const char*) = "+bridge";
+    n++;
+    BR_OBJ(n, 0, const char*) = "-console";
+    n++;
+    BR_OBJ(n, 0, const char*) = "-steps";
+    n++;
+    BR_OBJ(n, 0, const char*) = "-lights";
+    n++;
+    if (n != 4)
+        gsys_AssertFail("i == FRONT_MAX_OBJ", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_level.c", 0x136);
+    Model_InitSystem();
+    Model_LoadPackage("frontend/bridge/bridge", NULL, 0, 0);
+    for (u32 i = 0; i < 4; i++) {
+        BR_OBJ(i, 4, u8*) = Model_CreateInst(Hangar_ParseLabel(BR_OBJ(i, 0, const char*)));
+        if (BR_OBJ(i, 4, u8*) == NULL)
+            gsys_AssertFail("level_objs[i].Inst != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_level.c", 0x13d);
+        hal_MtxIdentity((HalMatrix*)(BR_OBJ(i, 4, u8*) + 0x28));
+        Model_SetDrawFlags(BR_OBJ(i, 4, u8*), NULL, 0x14800000, 0);
+        BR_OBJ(i, 8, u8*) = Actor_FindIn(RE_GLOBAL(0x006490C0, void*), BR_OBJ(i, 0, const char*) + 1);
+        u8* g = BR_OBJ(i, 8, u8*);
+        if (g == NULL)
+            gsys_AssertFail("g != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_level.c", 0x145);
+        memcpy(&BR_OBJ(i, 0xc, u8), g + 0x10, 12);
+        BR_OBJ(i, 0x18, u8*) = g + 0x1c;
+        BR_OBJ(i, 0x1c, u32) = *(u32*)(g + 0x28);
+    }
+    Model_SetDrawFlags(BR_OBJ(0, 4, u8*), NULL, 0x40000, 0);
+    Font_LoadEffectMaterials(0);
+    Font_Load(g_BridgePool, 0, 10, 0x80);
+    Font_Load(g_BridgePool, 2, 2, 0x80);
+    Font_Load(g_BridgePool, 6, 1, 0x200);
+    Font_SetLayoutMode(2, 0x280, 0);
+    Font_AddLayersToPool(0, 0xa);
+    Font_AddLayersToPool(2, 0xa);
+    Font_AddLayersToPool(6, 0x14);
+    Font_SetLayerColour(0, 0, (u8*)0x005F24D4);
+    Font_SetLayerColour(0, 1, (u8*)0x005F24D4);
+    Font_SetLayerColour(0, 2, (u8*)0x005F24D0);
+    Font_SetLayerColour(0, 3, (u8*)0x005F24D0);
+    Bridge_SetBriefingText(0);
+    RE_GLOBAL(0x0064919C, FontFade*) = FontFade_Create(0, TextRes_GetString(RE_GLOBAL(0x006490BC, u8)), 0x10, 0, -320, 0x75);
+    RE_GLOBAL(0x00648854, FontFade*) = FontFade_Create(0, TextRes_GetString(0x39), 0x10, 2, -320, -163);
+    Font_SetLayerColour(0, 2, (u8*)0x005F24D4);
+    Font_SetText(2, TextRes_GetString(0x37), 0, -320, 0x97);
+    Font_SetLayerColour(6, 0, (u8*)0x005F24D8);
+    RE_GLOBAL(0x00649128, FontGlow*) = FontGlow_Create(6, 0x3c, 0, -212, -95, 0x96, 1.35f);
+    char name[0x24];
+    sprintf(name, "level%d", RE_GLOBAL(0x006490BC, u8));
+    RE_GLOBAL(0x0064905C, Backdrop*) = Backdrop_Load(name, 2, 0x40, 0x14, (void*)4, RE_GLOBAL(0x00704FF0, u32));
+    RE_GLOBAL(0x00648E98, FontLayer*) = Backdrop_GetLayer(RE_GLOBAL(0x0064905C, Backdrop*));
+    RE_GLOBAL(0x00648E98, FontLayer*)->flags |= 0x9000003;
+    RE_GLOBAL(0x006486E4, u32) = 0x006490C8;
+    memcpy((void*)0x006490C8, RE_GLOBAL(0x00648E98, FontLayer*), sizeof(FontLayer));
+    Bridge_UpdateIcons();
+    Bridge_LoadCraftIcons(g_BridgePool);
+    Bridge_InitFonts();
+    LayerPool_Add(g_BridgePool, RE_GLOBAL(0x00648E98, FontLayer*), 0xa);
+    LayerPool_Add(g_BridgePool, RE_GLOBAL(0x006486E4, FontLayer*), 0xa);
+    LayerPool_SetVisible(g_BridgePool, RE_GLOBAL(0x00648E98, FontLayer*), 1);
+    LayerPool_SetVisible(g_BridgePool, RE_GLOBAL(0x006486E4, FontLayer*), 1);
+    Bridge_ShowCraftInfo(g_BridgePool, RE_GLOBAL(0x006490BC, u8));
+    Frontend_NoOp1();
+    BR_W8(0x006491BC, 0);
+    BR_W8(0x006491B4, 0);
+}
+RE_HOOK(0x00447680, Bridge_Init);
