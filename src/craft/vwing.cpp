@@ -22,7 +22,6 @@ struct VwingVars {
 #define g_VwingBurnerEnded RE_GLOBAL(0x006461A0, f32)
 
 RE_FUNC(0x00420473, void, __cdecl, Vwing_AnimFlap, (void* node, void* info, f32 angle));
-RE_FUNC(0x0040E5F2, s32, __cdecl, Craft_SayOnce, (s32 line, u16 prio));
 
 // Speech line, with the original's quirk: only the low byte of the -1 mask is cleared, so the
 // line is `base` on level 15 and base - 0xe4 everywhere else.

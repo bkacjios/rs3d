@@ -55,7 +55,6 @@ s32 __cdecl Falcon_Handler(GameObj* obj, s16 msg, f32* data)
 }
 RE_HOOK(0x0041787F, Falcon_Handler);
 
-RE_FUNC(0x0040E5F2, s32, __cdecl, Craft_SayOnce, (s32 line, u16 prio));
 
 // 0x00416d5e: a pair of lasers from the gun pair `gun` (locator "a_b" or "c_d", table 0x5e9740),
 // sub 0 then sub 1, plus the gun sound and a comment line (0x28c on level 15, 0x133 elsewhere).

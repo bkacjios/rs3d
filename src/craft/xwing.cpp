@@ -10,8 +10,8 @@ struct XwingVars {
     s32 foilsClosed;       // +0x08 set when the travel reaches 1, cleared when it reaches 0
     void* foilNode[2];     // +0x0c wing nodes, rotated by -/+ (1 - foilT) * 10 degrees of roll
     f32 speedScale;        // +0x14 1.0 open .. 1.5 closed; scales the throttle limits and the zoom
-    u8 unk_18;
-    u8 unk_19;
+    u8 blockedSaid;        // +0x18 "S-foils closed" warning given for this trigger press
+    u8 secGun;             // +0x19 secondary launcher, toggled per shot
     s16 aimId;             // +0x1a auto-aim target object, -1 none
     HalVec3 aimPos;        // +0x1c
 };
@@ -128,7 +128,72 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
 }
 RE_HOOK(0x004247E1, Xwing_Control);
 
-RE_FUNC(0x00425170, void, __cdecl, Xwing_Update, (void* vars, f32 dt));
+// Per-player copies of the S-foil state read by Craft_IsBoosting.
+#define g_XwingFoilsClosed RE_ARRAY(0x006461A8, s32)
+#define g_XwingFoilT       RE_ARRAY(0x006461B8, f32)
+
+void __cdecl Xwing_FireLasers(XwingVars* vars, u32 gun, f32* outPos);
+
+// 0x00425170: lasers only with the S-foils open (closed: one "S-foils" speech warning per trigger
+// press once they are 95% closed). Modes: 0 one gun at a time (sound 2 at the shot), 1 pairs
+// (unk_168, sound 3), 2 all four (unk_168 * 1.5, sound 4); action 0xf cycles them. The
+// secondary alternates two launchers. Auto-aim reaches 16 in the cockpit, 9 outside.
+void __cdecl Xwing_Update(XwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    if (Craft_IsPlayerControlled(cv)) {
+        g_XwingFoilsClosed[vars->player] = vars->foilsClosed;
+        g_XwingFoilT[vars->player] = vars->foilT;
+        if (cv->refireTimer > 0.0f) {
+            cv->refireTimer -= dt;
+        } else if (Ctrl_IsActionDown(vars->player, ACT_FIRE)) {
+            if (vars->foilsClosed == 1) {
+                if (!vars->blockedSaid) {
+                    vars->blockedSaid = 1;
+                    if (vars->foilT > 0.95f)
+                        Craft_SayOnce((g_GameLevel != 0xf ? (s32)0xFFFFFEA8 : 0) + 0x28c, 9);
+                }
+            } else if (cv->fireMode == 1) {
+                cv->refireTimer += cv->unk_168;
+                Xwing_FireLasers(vars, cv->gunIndex, nullptr);
+                Xwing_FireLasers(vars, cv->gunIndex + 1, nullptr);
+                cv->gunIndex ^= 2;
+                sndAddEmitter(nullptr, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.2f, 0, 3, 0x5a, 0x28);
+            } else if (cv->fireMode == 2) {
+                cv->refireTimer = (f32)(cv->refireTimer + cv->unk_168 * 1.5);
+                Xwing_FireLasers(vars, 0, nullptr);
+                Xwing_FireLasers(vars, 1, nullptr);
+                Xwing_FireLasers(vars, 2, nullptr);
+                Xwing_FireLasers(vars, 3, nullptr);
+                sndAddEmitter(nullptr, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.2f, 0, 4, 0x5a, 0x28);
+            } else {
+                HalVec3 shot;
+                cv->refireTimer += cv->refireDelay;
+                Xwing_FireLasers(vars, cv->gunIndex, &shot.x);
+                cv->gunIndex = (cv->gunIndex + 1) & 3;
+                sndAddEmitter(nullptr, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
+            }
+        } else {
+            vars->blockedSaid = 0;
+        }
+        u16 target;
+        if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+                               cv->objId)) {
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, vars->secGun, target);
+            vars->secGun ^= 1;
+            FF_PlayEffect(9, -1, -1, -1, 0);
+        }
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            if (++cv->fireMode >= 3)
+                cv->fireMode = 0;
+            cv->gunIndex = 0;
+        }
+    }
+    f32 range = Craft_InCockpit(vars->player) ? 16.0f : 9.0f;
+    vars->aimId = (s16)Craft_FindAimTargetW(&cv->body, &vars->aimPos, (u16)vars->aimId, range, 0.992f, 12.5f);
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x00425170, Xwing_Update);
 
 void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status);
 
@@ -138,7 +203,7 @@ s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x28, "xwing", "xv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 668, 677,
         reinterpret_cast<void*>(0x005EA5C8), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Xwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Xwing_Control), Xwing_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Xwing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Xwing_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Xwing_Update), nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -192,9 +257,6 @@ static const CraftTuning kXwingTuning = {
     .unk_174 = 0.1f,
 };
 
-// Per-player copies of the S-foil state read by Craft_IsBoosting.
-#define g_XwingFoilsClosed RE_ARRAY(0x006461A8, s32)
-#define g_XwingFoilT       RE_ARRAY(0x006461B8, f32)
 
 // 0x0042445a: X-wing setup: tuning, shields 150, S-foils open, wing nodes at +-10 degrees,
 // throttle 2.25 .. 3.75 (cruise 2.625).
@@ -212,9 +274,9 @@ void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status)
     vars->foilNode[1] = Craft_FindNode(cv, "wngrot_b", nullptr, "xv->wing_b != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 177);
     Mtx_SetEulerRot(Node_Matrix(vars->foilNode[0]), 0.0f, 0.0f, -10.0f);
     Mtx_SetEulerRot(Node_Matrix(vars->foilNode[1]), 0.0f, 0.0f, 10.0f);
-    vars->unk_19 = 0;
+    vars->secGun = 0;
     vars->aimId = -1;
-    vars->unk_18 = 0;
+    vars->blockedSaid = 0;
     Craft_InitSpeed(2.25f, 2.625f, 3.75f, 0.375f, 0.1875f, 0.1875f, cv);
 }
 RE_HOOK(0x0042445A, Xwing_Init);

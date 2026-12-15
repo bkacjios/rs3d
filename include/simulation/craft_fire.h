@@ -93,3 +93,6 @@ static inline bool Craft_IsPlayerControlled(CraftVars* cv)
 {
     return (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) != 0;
 }
+
+// Speech line once per cooldown; returns nonzero when it was queued.
+RE_FUNC(0x0040E5F2, s32, __cdecl, Craft_SayOnce, (s32 line, u16 prio));
