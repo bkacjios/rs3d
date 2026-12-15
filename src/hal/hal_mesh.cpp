@@ -399,7 +399,9 @@ u8 __fastcall hal_BuildObjectDL(HalMatrix* modelView, HalMatrix* viewToModel, Ha
     if (obj->flags & HALOBJ_FIXEDDEPTH)
         hal_SetFogDistance(view, obj->fogDist);
     if (obj->flags & HALOBJ_SPRITES)
+        return (u8)hal_BuildSpriteDL(modelView, obj, view);
     if (obj->flags & HALOBJ_HEIGHTMAP)
+        return (u8)hal_BuildHeightmapDL(modelView, obj, view);
     return (u8)hal_BuildMeshDL(modelView, viewToModel, obj, view, 1);
 }
 RE_HOOK(0x0056c280, hal_BuildObjectDL);
