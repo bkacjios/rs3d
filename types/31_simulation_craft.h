@@ -151,6 +151,26 @@ typedef struct AiLink {
     u8   active;            /* +0x20 */
 } AiLink;
 
+/* AI gun timer (AiRec +0x138 gun 0, +0x164 gun 1; AiGun_Setup / AiGun_Update). */
+typedef struct AiGun {
+    f32  period;            /* +0x00 burst period: shot interval = period / shots */
+    f32  pause;             /* +0x04 pause after a burst (0 = fire continuously) */
+    f32  variance;          /* +0x08 random interval jitter: |rand(0..127) - 64| / (64 / variance) */
+    f32  timer;             /* +0x0c time to the next shot */
+    f32  delay;             /* +0x10 burst delay (Ai_SetGunTarget): callback(obj, n) per expiry */
+    f32  damageScale;       /* +0x14 gun 0: the AI's damage scale (Ai_Get/SetDamageScale), 1.0 */
+    void *callback;         /* +0x18 s32 (*)(GameObj *obj, s32 burst): nonzero stops the gun */
+    s16  shots;             /* +0x1c shots per burst (at least 1) */
+    s16  shot;              /* +0x1e */
+    u32  unk_20;            /* +0x20 */
+    s16  unk_24;            /* +0x24 ftol(arg 8 * 100) */
+    s16  unk_26;            /* +0x26 ftol(arg 7 * 100) */
+    s8   burst;             /* +0x28 delay expiries since the last shot */
+    u8   unk_29;            /* +0x29 */
+    u8   cone;              /* +0x2a ftol(coneDeg * 2.8222), coneDeg <= 45 */
+    u8   armed;             /* +0x2b 0 during the pause */
+} AiGun;
+
 /* AI target selection (AiRec +0x114, Ai_SelectTarget). Its tail (+0x1a..+0x20) is an AiLink. */
 typedef struct AiTarget {
     f32  cosLimit;          /* +0x00 view cone (cosine) for Ai_InRangeXZEx */
@@ -178,7 +198,7 @@ typedef struct AiRec {
     u8   moveMode;          /* +0x112 0 none, 1 path, 2 heading, 3 orbit, 4 follow */
     u8   unk_113;
     AiTarget target;        /* +0x114 Ai_SelectTarget */
-    u8   unk_138[0x58];
+    AiGun guns[2];          /* +0x138 */
     s32  health;            /* +0x190 value, or s32* per-difficulty table when !healthIsValue */
     s32  maxHealth;         /* +0x194 */
     u16  objId;             /* +0x198 */

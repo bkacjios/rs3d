@@ -456,8 +456,8 @@
 0040265a	Obj_ClearFlag10	void __cdecl Obj_ClearFlag10(void *obj)	
 00402672	AiGun_Setup	void __cdecl AiGun_Setup(void *gun, f32 period, f32 pause, f32 shots, f32 variance, void *callback, f32 e, f32 f, f32 coneDeg)	9 args, verified
 00402761	Ai_SetupGun	void __cdecl Ai_SetupGun(void *ai, f32 period, f32 pause, f32 shots, f32 variance, void *callback, s32 which, f32 e, f32 f, f32 coneDeg)	gun 0 at +0x138, gun 1 at +0x164; verified
-004027bc	AiGun_Update	void __cdecl AiGun_Update(void *ai, void *gun, f32 dt, s32 a)	[I]
-004029df	Ai_UpdateGun	void __cdecl Ai_UpdateGun(void *ai, f32 dt, s32 a, s32 which)	
+004027bc	AiGun_Update	void __cdecl AiGun_Update(void *ai, void *gun, f32 dt, s32 unused)	shot timer, bursts, pause; callback(obj, burst)
+004029df	Ai_UpdateGun	void __cdecl Ai_UpdateGun(void *ai, f32 dt, s32 unused, s32 which)	
 00402a26	Ai_FireWeapon	u16 __cdecl Ai_FireWeapon(void *ai, s32 type, ObjFrame *frame, f32 *spread, s32 flags, f32 speed, f32 delay)	Weapon_Fire with the AI object as owner; delay >= 0 sends MSG 10 kind 2
 00402ac6	AiGun_SetTarget	void __cdecl AiGun_SetTarget(void *gun, f32 delay)	burst delay (+0x10) of an armed gun
 00402ae9	Ai_SetGunTarget	void __cdecl Ai_SetGunTarget(void *ai, f32 delay, s32 which)	

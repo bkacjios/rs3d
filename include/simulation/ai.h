@@ -63,10 +63,11 @@ static inline u16 AiGroup_GetLeader(void* ai) { return Ai_GetTargetId(ai); }
 // ---- still original -------------------------------------------------------------------------
 RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
 RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));
-// Gun timers (AiRec+0x138 gun 0, +0x164 gun 1). Arguments a, b, c, d and e..g are f32 in the
-// original (passed here as their bit patterns): a = burst period (seconds, divided by the shot
-// count), b = pause after a burst (0 = none), c = shots per burst (ftol, at least 1), d = random
-// variance, e/f = x100 to s16, g = cone in degrees (> 45 -> 45). Verified (10 args). AiGun in craft.h.
+// Gun timers (AiGun in craft.h, AiRec+0x138 gun 0, +0x164 gun 1; src/ai/ai.cpp, verified, 10
+// args). period, pause, shots, variance and coneDeg are f32 in the original and are passed here
+// as their bit patterns (the actor data the callers copy): period = burst period (seconds,
+// divided by the shot count), pause after a burst (0 = none), shots per burst (ftol, at least
+// 1), random variance, e/f = x100 to s16, coneDeg <= 45.
 void __cdecl Ai_SetupGun(void* ai, s32 period, s32 pause, s32 shots, s32 variance, void* callback, s32 which,
                          f32 e, f32 f, s32 coneDeg);
 // Gun timer of gun `which` (verified; the third argument is not used).
