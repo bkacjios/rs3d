@@ -68,6 +68,13 @@ RE_FUNC(0x005690D0, void, __fastcall, hal_MtxMulQuat, (HalMatrix* m, HalQuat* q)
 RE_FUNC(0x0046833E, s32, __cdecl, Ctrl_IsActionDown, (s32 device, s32 action));
 RE_FUNC(0x004DE1DD, u8, __cdecl, FF_PlayEffect, (u32 effect, s32 gain, s32 direction, s32 durationMs, u8 rumbleMask));
 // audio effect: 9 arguments (annotations/audio lists 4
+RE_FUNC(0x004DE3AE, u8, __cdecl, FF_StopEffect, (u32 effect));
+RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 delay, u16 flags));
+// MusyX (audio), __fastcall
+RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis,
+        f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
+RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
+RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
 RE_FUNC(0x004869EB, void, __cdecl, Sfx_SpawnSurfaceImpact,
         (u16 objId, HalVec3* pos, f32 a, f32 b, f32 c, f32 d, f32 e, HalVec3* vel, f32 scale));
 
@@ -77,28 +84,32 @@ RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, v
 RE_FUNC(0x004C8FB1, f32, __cdecl, World_GetHeightEx, (f32 x, f32 z, void* cache, void* outInfo));
 RE_FUNC(0x004CC520, s32, __cdecl, L3d_CheckZone, (ObjBody* body, f32 dt, u16* zones));
 RE_FUNC(0x0041E749, void, __cdecl, Trails_KillPlayer, (u8 player));
-RE_FUNC(0x0040E4CE, void, __cdecl, Craft_StopEngineSound, (CraftVars* cv));
-RE_FUNC(0x0040E706, void, __cdecl, Craft_TickWarningTimer, (CraftVars* cv, f32 dt));
-RE_FUNC(0x00410EE7, void, __cdecl, Craft_PlayCrashSound, (CraftVars* cv, s8 heavy));
-RE_FUNC(0x00410F46, void, __cdecl, Craft_PlayWindSound, (CraftVars* cv));
-RE_FUNC(0x004111D3, void, __cdecl, Craft_SayHitComment, (CraftVars* cv));
-RE_FUNC(0x00411244, void, __cdecl, Craft_UpdateRumble, (CraftVars* cv, f32 dt));
-RE_FUNC(0x00412441, void, __cdecl, Craft_PlayScrapeSound, (CraftVars* cv));
-RE_FUNC(0x00412514, void, __cdecl, Craft_UpdateScrapeSound, (CraftVars* cv));
+RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
 RE_FUNC(0x0041263F, void, __cdecl, Craft_Explode, (CraftVars* cv, s8 inWater));
 RE_FUNC(0x00412B6D, void, __cdecl, Craft_Die, (CraftVars* cv));
 RE_FUNC(0x00412D2D, void, __cdecl, Craft_CreateCrashShadow, (CraftVars* cv));
 RE_FUNC(0x00412DE0, void, __cdecl, Craft_UpdateDying, (CraftVars* cv, f32 dt));
 RE_FUNC(0x004131B8, void, __cdecl, Craft_UpdateCrashed, (CraftVars* cv, f32 dt));
-RE_FUNC(0x0041356E, void, __cdecl, Craft_Nop, (CraftVars* cv, f32 dt));
 RE_FUNC(0x00413576, u8, __cdecl, Craft_InCrashGrace, (CraftVars* cv));
-RE_FUNC(0x004135C5, void, __cdecl, Craft_UpdateInvulnerable, (CraftVars* cv, f32 dt));
 // Sweeps the craft's locator points along the velocity against terrain, water and objects.
 // Returns 0 (nothing), 1 (hit: damage and bounce) or 2 (fatal crash); *inWater set on water.
 RE_FUNC(0x00415750, u8, __cdecl, Craft_Collide,
         (CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll, u8* inWater));
 
 // ---- simulation, decompiled (src/craft/cockpit.cpp) ------------------------------------------------
+#define g_WarningTimer   RE_GLOBAL(0x00645F68, f32)
+#define g_HitCommentUrgent RE_GLOBAL(0x00645F6C, u8)
+#define g_KnockbackRumble RE_GLOBAL(0x00645F74, s32)
+void __cdecl Craft_StopScrapeSound(CraftVars* cv);
+void __cdecl Craft_TickWarningTimer(CraftVars* cv, f32 dt);
+void __cdecl Craft_PlayCrashSound(CraftVars* cv, s8 heavy);
+void __cdecl Craft_PlayWindSound(CraftVars* cv);
+void __cdecl Craft_SayHitComment(CraftVars* cv);
+void __cdecl Craft_ApplyKnockback(CraftVars* cv, f32 dt);
+void __cdecl Craft_PlayScrapeSound(CraftVars* cv);
+void __cdecl Craft_UpdateScrapeSound(CraftVars* cv);
+void __cdecl Craft_Nop(CraftVars* cv, f32 dt);
+void __cdecl Craft_UpdateInvulnerable(CraftVars* cv, f32 dt);
 void __cdecl Craft_RegenShields(CraftVars* cv, f32 dt);
 void __cdecl Craft_Fly(CraftVars* cv, f32 dt);
 void __cdecl Craft_SteerInBounds(CraftVars* cv, f32 dt);

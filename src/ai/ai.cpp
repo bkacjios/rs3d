@@ -4,7 +4,6 @@
 #include "simulation/extern.h"
 #include "simulation/sim.h"
 
-RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 
 #define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in platform's globals
 #define k_percent     RE_GLOBAL(0x005BF2C0, f32)   // 100.0

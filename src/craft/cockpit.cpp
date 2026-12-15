@@ -127,7 +127,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
                                        0.05f, 0.2f, &zero, sfxScale);
             Craft_PlayScrapeSound(cv);
         } else {
-            Craft_StopEngineSound(cv);
+            Craft_StopScrapeSound(cv);
         }
         scrapeHeight = -10.0f;                   // never true below
         break;
@@ -156,7 +156,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
                                    0.5f, &zero, sfxScale);
         Craft_PlayScrapeSound(cv);
     } else {
-        Craft_StopEngineSound(cv);
+        Craft_StopScrapeSound(cv);
     }
 
     f32 ceiling;                                 // highest allowed altitude
@@ -605,7 +605,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     right.x = m->m[0]; right.y = m->m[3]; right.z = m->m[6];
     bank = (-Math_Asin(hal_VecDot(&right, &levelUp)) * 180.0f) / 3.1415927f;
 
-    Craft_UpdateRumble(cv, dt);
+    Craft_ApplyKnockback(cv, dt);
 
     // Collision
     HalVec3 oldFwd = body->frame.fwd;
@@ -845,3 +845,135 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     Craft_UpdateMatrix(cv);
 }
 RE_HOOK(0x0040ECCE, Craft_Fly);
+
+// ---------------------------------------------------------------------------------------------
+// Small helpers
+
+// 0x0040e4ce
+void __cdecl Craft_StopScrapeSound(CraftVars* cv)
+{
+    if (cv->scrapeEmitterActive != 0) {
+        cv->scrapeEmitterActive = 0;
+        sndRemoveEmitter(cv->scrapeEmitter);
+    }
+}
+RE_HOOK(0x0040E4CE, Craft_StopScrapeSound);
+
+// 0x0040e706: cooldown of the warning speech (Craft_SayWarning)
+void __cdecl Craft_TickWarningTimer(CraftVars* cv, f32 dt)
+{
+    (void)cv;
+    if (g_WarningTimer > 0.0f)
+        g_WarningTimer = g_WarningTimer - dt;
+}
+RE_HOOK(0x0040E706, Craft_TickWarningTimer);
+
+// 0x00410ee7: one-shot crash sound at the craft (sound 0x3e when heavy, else 0xc)
+void __cdecl Craft_PlayCrashSound(CraftVars* cv, s8 heavy)
+{
+    if ((u8)heavy == 0)
+        sndAddEmitter(0, &cv->body.frame.pos, &cv->body.vel, 24.0f, 0.2f, 0, 0xc, 0x73, 0x28);
+    else
+        sndAddEmitter(0, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x3e, 0x7a, 0x28);
+}
+RE_HOOK(0x00410EE7, Craft_PlayCrashSound);
+
+// 0x00410f46
+void __cdecl Craft_PlayWindSound(CraftVars* cv)
+{
+    sndAddEmitter(0, &cv->body.frame.pos, &cv->body.vel, 24.0f, 0.5f, 0, 0x22, 0x7e, 0x32);
+}
+RE_HOOK(0x00410F46, Craft_PlayWindSound);
+
+// 0x004111d3: one of three pilot lines after a crash (0x1fe.. on level 15, else 0x116..)
+void __cdecl Craft_SayHitComment(CraftVars* cv)
+{
+    (void)cv;
+    u16 flags = 0x30;
+    u32 pick = (u32)crt_rand() & 3;
+    if (pick > 2)
+        pick = 2;
+    if (g_HitCommentUrgent != 0) {
+        flags &= ~0x10;
+        g_HitCommentUrgent = 0;
+    }
+    s32 base = (g_GameLevel != 15) ? 0x116 : 0x1fe;
+    Speech_Queue(base + (s32)pick, 0x73, 0.0f, flags);
+}
+RE_HOOK(0x004111D3, Craft_SayHitComment);
+
+// 0x00411244: moves the craft by the knockback velocity (then clears it) and drives the
+// force-feedback effect 0xf: 100/80/60 by push strength, fading by 10 per frame afterwards.
+void __cdecl Craft_ApplyKnockback(CraftVars* cv, f32 dt)
+{
+    cv->body.frame.pos.x = cv->knockback.x * dt + cv->body.frame.pos.x;
+    cv->body.frame.pos.y = cv->knockback.y * dt + cv->body.frame.pos.y;
+    cv->body.frame.pos.z = cv->knockback.z * dt + cv->body.frame.pos.z;
+    if (cv->knockback.x == 0.0f && cv->knockback.y == 0.0f && cv->knockback.z == 0.0f) {
+        if (g_KnockbackRumble != 0) {
+            FF_PlayEffect(0xf, g_KnockbackRumble, -1, -1, 0);
+            g_KnockbackRumble = g_KnockbackRumble - 10;
+            if (g_KnockbackRumble == 0)
+                FF_StopEffect(0xf);
+        }
+    } else {
+        f32 len = hal_VecLength(&cv->knockback);
+        g_KnockbackRumble = 40;
+        if (len < 0.4)
+            FF_PlayEffect(0xf, 100, -1, -1, 0);
+        else if (len < 0.8)
+            FF_PlayEffect(0xf, 0x50, -1, -1, 0);
+        else
+            FF_PlayEffect(0xf, 0x3c, -1, -1, 0);
+    }
+    cv->knockback.z = 0.0f;
+    cv->knockback.y = 0.0f;
+    cv->knockback.x = 0.0f;
+}
+RE_HOOK(0x00411244, Craft_ApplyKnockback);
+
+// 0x00412441: starts the looping scrape sound (0x7f on surface type 1, else 0x7e)
+void __cdecl Craft_PlayScrapeSound(CraftVars* cv)
+{
+    if (cv->scrapeEmitterActive != 0 || g_LoopMode != 0)
+        return;
+    if (!(Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER))
+        return;
+    cv->scrapeEmitterActive = 1;
+    s32 surface = World_GetSurfaceType(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache);
+    if (surface == 1)
+        sndAddEmitter(cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.vel, 18.0f, 0.6f, 0xf, 0x7f,
+                      0x7d, 0x50);
+    else
+        sndAddEmitter(cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.vel, 18.0f, 0.6f, 0xf, 0x7e,
+                      0x7d, 0x50);
+}
+RE_HOOK(0x00412441, Craft_PlayScrapeSound);
+
+// 0x00412514: moves the scrape emitter. Quirk: passes the forward vector as the velocity.
+void __cdecl Craft_UpdateScrapeSound(CraftVars* cv)
+{
+    if (cv->scrapeEmitterActive == 0 || g_LoopMode != 0)
+        return;
+    if (!(Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER))
+        return;
+    snd3d_SetEmitter(cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.frame.fwd, 0x7d);
+}
+RE_HOOK(0x00412514, Craft_UpdateScrapeSound);
+
+// 0x0041356e: state CRAFTST_EXPLODED does nothing
+void __cdecl Craft_Nop(CraftVars* cv, f32 dt)
+{
+    (void)cv;
+    (void)dt;
+}
+RE_HOOK(0x0041356E, Craft_Nop);
+
+// 0x004135c5
+void __cdecl Craft_UpdateInvulnerable(CraftVars* cv, f32 dt)
+{
+    cv->invulnTimer = cv->invulnTimer - dt;
+    if (cv->invulnTimer <= 0.0f)
+        cv->statusFlags = CRAFTST_PLAYER;
+}
+RE_HOOK(0x004135C5, Craft_UpdateInvulnerable);

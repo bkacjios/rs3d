@@ -124,7 +124,7 @@
 0040e38b	Craft_LocalToWorld	void __cdecl Craft_LocalToWorld(HalVec3 *pos, HalVec3 *local, ObjFrame *frame)	pos += right*local.x + up*local.y + fwd*local.z (frame at +0x10 fwd, +0x1c up)
 0040e438	Craft_GetHeightLimit	f32 __cdecl Craft_GetHeightLimit(void)	returns 00645a40
 0040e450	Craft_FreeAttached	void __cdecl Craft_FreeAttached(CraftVars *cv)	deletes every object in cv->attached (+0x1cc) and stops the engine emitter
-0040e4ce	Craft_StopEngineSound	void __cdecl Craft_StopEngineSound(CraftVars *cv)	
+0040e4ce	Craft_StopScrapeSound	void __cdecl Craft_StopScrapeSound(CraftVars *cv)	stops the scrape loop emitter (cv+0x208)
 0040e4fc	Craft_PlayForceEffect	void __cdecl Craft_PlayForceEffect(s32 effect, s32 play)	
 0040e5a6	Craft_StopForceEffects	void __cdecl Craft_StopForceEffects(void)	
 0040e5b0	Craft_SayWarning	void __cdecl Craft_SayWarning(s32 line, u16 prio)	speech with 5 s cooldown, not repeating the last line
@@ -141,9 +141,9 @@
 00410f46	Craft_PlayWindSound	void __cdecl Craft_PlayWindSound(CraftVars *cv)	[I]
 00410f71	Craft_SteerInBounds	void __cdecl Craft_SteerInBounds(CraftVars *cv, f32 dt)	outside the level box: status 2 and yaw back toward g_LevelCentre
 004111d3	Craft_SayHitComment	void __cdecl Craft_SayHitComment(CraftVars *cv)	random speech line
-00411244	Craft_UpdateRumble	void __cdecl Craft_UpdateRumble(CraftVars *cv, f32 dt)	force feedback by speed/impacts [I]
+00411244	Craft_ApplyKnockback	void __cdecl Craft_ApplyKnockback(CraftVars *cv, f32 dt)	pos += knockback*dt, rumble effect 0xf, clears knockback
 004113b5	Craft_LimitAltitude	void __cdecl Craft_LimitAltitude(CraftVars *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *autoPitch, u8 *autoLevel)	scrape fx, soft ceiling/floor, ground following for types 3/4
-00412441	Craft_PlayScrapeSound	void __cdecl Craft_PlayScrapeSound(CraftVars *cv)	
+00412441	Craft_PlayScrapeSound	void __cdecl Craft_PlayScrapeSound(CraftVars *cv)	starts the scrape loop (0x7f on surface 1, else 0x7e)
 00412514	Craft_UpdateScrapeSound	void __cdecl Craft_UpdateScrapeSound(CraftVars *cv)	
 00412571	Craft_UpdateMatrix	void __cdecl Craft_UpdateMatrix(CraftVars *cv)	player matrix from frame, scaled
 0041263f	Craft_Explode	void __cdecl Craft_Explode(CraftVars *cv, s8 inWater)	death explosion, debris, splash

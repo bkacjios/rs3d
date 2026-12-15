@@ -56,14 +56,17 @@ typedef struct CraftVars {
     void *weapon;           /* +0x178 [I] */
     u8   unk_17c[4];
     u16  statusFlags;       /* +0x180 CraftStatus bits */
-    u8   unk_182[0x22];
+    u8   unk_182[2];
+    f32  invulnTimer;       /* +0x184 Craft_UpdateInvulnerable: status becomes CRAFTST_PLAYER at 0 */
+    u8   unk_188[0x10];
+    HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
     u8   unk_1bd[0xf];
     u16  attachedList;      /* +0x1cc object list of attached objects (Craft_FreeAttached) */
     u8   unk_1ce[0x3a];
-    u8   engineEmitter[0x44]; /* +0x208 SND_EMITTER */
-    u8   engineEmitterActive; /* +0x24c */
+    u8   scrapeEmitter[0x44]; /* +0x208 SND_EMITTER of the ground-scrape loop */
+    u8   scrapeEmitterActive; /* +0x24c */
     u8   unk_24d[3];
     HalMatrix orient;       /* +0x250 world matrix; orient.t (+0x274) is the position */
     f32  eulerCopy[3];      /* +0x280 yaw/pitch/roll copied by Craft_UpdateMatrix */
