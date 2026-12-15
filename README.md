@@ -15,6 +15,14 @@ update changes no code here: besides the EXE it only replaces `DATA\OUT\DATA.DAT
 copy is in `work/patches/v1.0-data/`. An earlier EXE (update 1.0.1 or the first CD) would
 be needed for `#ifdef` version branches.
 
+GOG/Steam (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3): `Rogue Squadron.EXE` is this
+same 1.2 build with two byte patches; the data files match 1.2. In code they are `#ifdef RE_GOG`
+branches:
+- 0x4EC47E in `CD_VerifyDisc`: `mov al,[0x60DB0C]` (a0) becomes `mov [0x60DB0C],al` (a2), so
+  eax stays 0 and the CD check is skipped (no-CD).
+- 0x57C489 in `d3d_LockFrameBuffer`: `movsx eax,word [0x73A50C]` becomes `mov eax,0; nop; nop`,
+  so the locked frame-buffer pointer gets no row offset.
+
 ## Layout
 
 ```
