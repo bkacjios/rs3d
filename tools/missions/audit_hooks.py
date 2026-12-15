@@ -2,18 +2,23 @@
 """missions: compare each RE_HOOK'd function in the given source files with the original code.
 Per function prints: original/compiled `ret N`, conditional-branch count, and call count; flags differences.
 Usage: audit_hooks.py src/Objects/*.cpp [--all]   (needs build/rogue_re.dll and the original EXE)
-Environment: RS_ROOT (default: parent of the repo) for work/bin/rogue_game.exe and the Ghidra export."""
+Environment: RS_DLL (default build/rogue_re.dll), RS_ROOT (default: parent of the repo) for work/bin/rogue_game.exe and the Ghidra export."""
 import os, re, subprocess, sys
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ROOT = os.environ.get('RS_ROOT', os.path.dirname(REPO))
 EXE = ROOT + '/work/bin/rogue_game.exe'
-DLL = REPO + '/build/rogue_re.dll'
+DLL = os.environ.get('RS_DLL', REPO + '/build/rogue_re.dll')
 FT = ROOT + '/analysis/ghidra/export/game/functions.tsv'
 sizes = {}
 for l in open(FT):
     p = l.split('\t')
     try: sizes[int(p[0], 16)] = int(p[2])
-    except ValueError: pass
+    except (ValueError, IndexError): pass
+# fallback when the Ghidra export is missing or partial (apply.sh rewrites it): distance to the next function in the funcmap
+FM = ROOT + '/analysis/notes/funcmap.tsv'
+if os.path.exists(FM):
+    fa = sorted(int(l.split('\t')[0], 16) for l in open(FM).read().split('\n')[1:] if l.strip())
+    for x, y in zip(fa, fa[1:]): sizes.setdefault(x, y - x)
 syms = {}; addrs = []
 for l in subprocess.check_output(['nm', '-n', DLL]).decode().split('\n'):
     p = l.split()
@@ -21,7 +26,7 @@ for l in subprocess.check_output(['nm', '-n', DLL]).decode().split('\n'):
     if len(p) == 3 and p[1] in 'Tt': syms.setdefault(p[2], int(p[0], 16))
 def find_sym(fn):
     for s in syms:
-        if re.fullmatch(r'_{1,2}(Z\d+)?%s(@\d+)?(\D.*)?' % re.escape(fn), s) or re.match(r'__Z\d+%s[A-Z]' % re.escape(fn), s): return s
+        if re.fullmatch(r'(?:@|_{1,2})(Z\d+)?%s(@\d+)?' % re.escape(fn), s) or re.match(r'__Z\d+%s[A-Z]' % re.escape(fn), s): return s
     return None
 def stats(lines):
     ret = set(); jcc = 0; call = 0; jmp = 0; global LASTCALLS; LASTCALLS = []
@@ -35,7 +40,7 @@ def stats(lines):
         elif op == 'call': call += 1; LASTCALLS.append(arg.strip())
     return sorted(ret), jcc, call, jmp
 def orig(a):
-    sz = sizes.get(a, 0)
+    sz = sizes.get(a, 0) or 16   # functions of unknown size: first 16 bytes only
     out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % a, '--stop-address=%#x' % (a + sz), EXE]).decode().split('\n')
     return stats(out)
 def comp(sym):
@@ -50,7 +55,7 @@ for path in [x for x in sys.argv[1:] if not x.startswith('--')]:
         if not s: print('%08x %s: no symbol' % (a, fn)); continue
         o = orig(a); oc = list(LASTCALLS); c = comp(s); cc = list(LASTCALLS)
         flag = []
-        if o[0] != c[0]: flag.append('RET')
+        if o[0] != c[0] and not (not c[0] and c[3]): flag.append('RET')   # no ret + a jmp = tail call (callee pops)
         if o[1] != c[1]: flag.append('JCC')
         if o[2] != c[2]: flag.append('CALL')
         if flag or show_all:
