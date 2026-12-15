@@ -321,3 +321,7 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
             pitch = pitchLo;
     }
 }
+
+// hal_MtxAddTranslation (renderer hooks it as __fastcall(m, x, y, z); the original is __thiscall with 3 stack args and
+// `ret 0xc`; this binding follows the hook until renderer fixes both).
+RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));

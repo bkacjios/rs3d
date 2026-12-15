@@ -10,7 +10,6 @@ static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Technol
 
 RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, Player_GetFrame, (s32 player));
 RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (ModelInst* inst, const char* name, void** outInfo));
-RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 
 #define g_TechPickups   RE_GLOBAL(0x007041DF, u8)    // number of items collected (HUD / statistics)
