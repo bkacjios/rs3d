@@ -71,6 +71,19 @@ RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0048C617, u16, __cdecl, TexAnim_Load, (char* materialName, char* resName));
 RE_FUNC(0x0048C451, void, __cdecl, TexAnim_Play, (u16 idx, f32 fps, u16 flags));
 
+RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));
+RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius, f32* outDepth));
+
+RE_FUNC(0x005685B0, void, __fastcall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+
+RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
+RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
+
+RE_FUNC(0x00470C63, ModelInst*, __cdecl, Model_CloneSingleInst, (char* name));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (ModelInst* inst, void* objList, u32 set, u32 clear));
+RE_FUNC(0x00470E81, void, __cdecl, Model_TintInst, (ModelInst* inst, u8* rgba));
+RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));
+
 // Object frame followed by a scale vector (0x30 bytes): the frame block handed to the shockwave sprite.
 typedef struct SfxFrame {
     ObjFrame f;
@@ -134,3 +147,9 @@ void __cdecl Sfx_DrawGlows(u8* glow, ModelInst* inst, u8* view);
 void __cdecl Sfx_UpdateLevelStrikes(void);
 void __cdecl Sfx_Init(void);
 void __cdecl Sfx_InitWaterSpray(void);
+
+// ---- handlers (sfx_handlers.c) ----
+s32 __cdecl Sfx_EmberHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_SpriteHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_WakeHandler(GameObj* obj, s16 msg, void* data);
