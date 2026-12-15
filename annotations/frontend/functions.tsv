@@ -1,0 +1,400 @@
+# frontend front end: addr<TAB>name<TAB>prototype<TAB>comment. Generated from names.txt by gen.sh; edit names.txt.
+# addr|name|prototype override (or empty)|comment ; header lines start with #
+# ---- backdrop.c: tiled JPEG backdrops, fade layer, drop shadows
+00427070	Backdrop_Load	Backdrop *__cdecl Backdrop_Load(char *name, s32 mode, s16 tileW, s16 tileH, void *palette, u32 threadId)	Allocate a Backdrop, open its JPEG tiles ("backdrop/%s"), decode them into tile materials, close the JPEGs. mode bit1/2 = has second (alpha) image
+0042719f	Backdrop_Reload	void __cdecl Backdrop_Reload(Backdrop *b, char *name, u32 threadId)	Re-decode the tiles of an existing backdrop from another image
+004271e9	Backdrop_OpenImages	void __cdecl Backdrop_OpenImages(Backdrop *b, BackdropLoadState *st, char *name, u32 threadId)	Loads "backdrop/%s" (+ "P____"/"Q_____" alpha variants), builds the JPEG decoders
+00427766	Backdrop_DecodeTiles	void __cdecl Backdrop_DecodeTiles(Backdrop *b, BackdropLoadState *st, u32 numTiles)	Decodes tile r->curr_tile of each image into the tile materials (names "%03ld")
+004278e5	Backdrop_CloseImages	void __cdecl Backdrop_CloseImages(Backdrop *b, BackdropLoadState *st)	
+0042792d	Backdrop_Alloc	Backdrop *__cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags)	gsys_malloc(0x38) + layer(0x10) + tile material id array
+004279f6	Backdrop_CreateSub	Backdrop *__cdecl Backdrop_CreateSub(Backdrop *src, u16 a, u16 b, u32 flags, u16 x, u16 y)	Sub-rectangle backdrop sharing the source's tile materials
+00427c52	Backdrop_CopyTileIds	void __cdecl Backdrop_CopyTileIds(Backdrop *dst, Backdrop *src, u32 first)	
+00427cbc	Backdrop_CreateBlank	Backdrop *__cdecl Backdrop_CreateBlank(u32 id, u16 width, u16 height, s8 mode)	Backdrop with empty tile materials (HalMaterial per tile) and a text layer
+0042838d	Backdrop_Release	void __cdecl Backdrop_Release(void)	Decrements the live-backdrop counter (DAT_00646220)
+0042839e	Backdrop_GetLayer	FontLayer *__cdecl Backdrop_GetLayer(Backdrop *b)	returns b->layer (+0xc)
+004283a9	Backdrop_SetPosition	void __cdecl Backdrop_SetPosition(Backdrop *b, s16 x, s16 y)	
+004283d9	Backdrop_HasAlphaSuffix	u8 __cdecl Backdrop_HasAlphaSuffix(char *name)	searches the file name for "alpha"
+0042844c	Fade_CreateLayer	FontLayer *__cdecl Fade_CreateLayer(u16 width, u16 height)	full-screen black tiled layer used for fades; asserts (xsize&63)==0 && (ysize&15)==0
+00428840	Fade_Init	void __cdecl Fade_Init(void)	g_FadeLayerBase = Fade_CreateLayer(0x40,0x10)
+00428856	Fade_Begin	void __cdecl Fade_Begin(LayerPool *pool, s32 priority, f32 duration)	starts a fade-to-black on the shared layer
+0042895a	Fade_IsActive	u8 __cdecl Fade_IsActive(void)	
+0042896b	Fade_Update	u32 __cdecl Fade_Update(u32 a, u32 b, f32 dt)	advances the fade alpha; true when finished
+004289f1	Fade_End	void __cdecl Fade_End(LayerPool *pool)	
+00428a2c	Fade_GetProgress	f32 __cdecl Fade_GetProgress(void)	1.0 when no fade
+00428a6d	Frontend_NoOp1	void __cdecl Frontend_NoOp1(void)	empty
+00428a72	Frontend_NoOp2	void __cdecl Frontend_NoOp2(void)	empty
+00428a77	Backdrop_ReloadMasked	u32 __cdecl Backdrop_ReloadMasked(Backdrop *b, char *name)	Backdrop_Reload with the game thread id; result low byte cleared
+00428a94	Frontend_ClearByte	u32 __cdecl Frontend_ClearByte(u8 *p)	*p = 0
+00428aa1	Shadow_CreateMaterials	void __cdecl Shadow_CreateMaterials(f32 scale)	builds the GRAD1A/GRAD2A gradient alpha materials used by drop shadows (ShadowLR_Mat/ShadowTD_Mat)
+00428e4f	Shadow_Create	void __cdecl Shadow_Create(LayerPool *pool, Backdrop *b, s32 y, u8 flag)	
+00428ea3	Shadow_Build	void __cdecl Shadow_Build(LayerPool *pool, ShadowInfo *info, FontLayer *src, s16 w, s16 h, s32 y, u8 flag)	creates the two shadow layers (ShadowLayers[0..1]) around a rectangle
+00428ff4	Shadow_Update	void __cdecl Shadow_Update(LayerPool *pool, void *a, Backdrop *b, f32 t)	
+0042901d	Shadow_UpdateLayers	void __cdecl Shadow_UpdateLayers(LayerPool *pool, void *a, ShadowInfo *info, f32 t)	
+# ---- cheats.c: passcodes (CRC32 of the typed code, 35 entries at 005eb300)
+004291e0	Cheat_Apply	s8 __cdecl Cheat_Apply(char *code, s8 mode, u8 *outHidden)	CRC32 the 10-char code, look it up in g_CheatCodeCrc[35]; mode 0 set / 1 clear / other toggle-query the bit in progressFlags. Returns 0 unknown, 1 disabled, 2 enabled. Codes 7..18 are exclusive (set clears the others)
+00429494	Cheat_CountEnabled	s32 __cdecl Cheat_CountEnabled(void)	
+004294eb	Cheat_FindCode	u8 __cdecl Cheat_FindCode(char *code)	index of the passcode (0x23 = not found)
+00429549	Crc32_Update	u32 __cdecl Crc32_Update(u32 *table, char *data, u32 len)	init 0xfac5fac5, no final xor
+0042959e	Crc32_BuildTable	u32 *__cdecl Crc32_BuildTable(void)	0x400-byte table, poly 0xedb88320; caller frees
+00429642	Cheat_IsSavable	u8 __cdecl Cheat_IsSavable(u8 cheat)	true if cheat is in the -1 terminated list at 005eb390
+004296a0	Cheat_StartMedalCutscene	void __cdecl Cheat_StartMedalCutscene(u8 *medals, u8 flag)	computes the overall medal tier (0..3) of 16 missions into 00647620 and plays cutscene (3,2)
+# ---- cutscene.c
+00429778	Cutscene_Play	void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)	type 0/1/2 = intro/per-level/special. Sets the game up, runs a self-contained frame loop, tears down
+0042a0a8	Cutscene_NoOp	u32 __cdecl Cutscene_NoOp(void)	
+0042a0b2	Cutscene_IsPlayable	u8 __cdecl Cutscene_IsPlayable(u8 level, u8 type)	level<16 && type<2, with exception (3,2)
+0042a133	Cutscene_LoadScript	void *__cdecl Cutscene_LoadScript(s8 level, u32 type)	loads "cuts/id%d_%s" and creates the cut_objs
+0042a460	Cutscene_NoOp2	void __cdecl Cutscene_NoOp2(void)	
+0042a465	Cutscene_SetupWorld	void __cdecl Cutscene_SetupWorld(u32 level)	Model_InitSystem + world nodes (big_cor, atst, atat, wrld_dvfx)
+0042a719	Cutscene_ShutdownWorld	void __cdecl Cutscene_ShutdownWorld(void)	
+0042a728	Cutscene_InitNodeMatrices	void __cdecl Cutscene_InitNodeMatrices(u32 *out, HalMatrix *m)	
+0042a891	Cutscene_SendDrawMessages	void __cdecl Cutscene_SendDrawMessages(s32 *view)	msg 4 to object lists 3,4,...
+0042a96d	Cutscene_RenderView	void __cdecl Cutscene_RenderView(HalView *view, s8 flag)	
+0042abe1	Cutscene_CreateInstance	u32 *__cdecl Cutscene_CreateInstance(s32 a, s32 b, u32 c, HalMatrix *m, u32 d)	
+0042aed3	Cutscene_PlaceObject	void __cdecl Cutscene_PlaceObject(u32 a, f32 *pos, f32 b, f32 c, s8 d)	
+0042b12f	Cutscene_FindKeyframe	u32 __cdecl Cutscene_FindKeyframe(s32 track, f32 *out, f32 t)	
+0042b1c2	Cutscene_CreateCrafts	void __cdecl Cutscene_CreateCrafts(s32 script, s8 a, s8 b)	creates the player craft models and effects of the cut_objs (awing, vwing, rmobil...)
+0042bc9e	Cutscene_FindObject	u32 __cdecl Cutscene_FindObject(s32 script, s32 name, u32 id)	
+0042bcf4	Cutscene_UpdateTracks	void __cdecl Cutscene_UpdateTracks(s32 *state, s32 script, f32 dt, void *out)	
+0042c402	Cutscene_AttachObject	void *__cdecl Cutscene_AttachObject(s32 script, u32 id, HalMatrix *m, u32 arg)	
+0042c8b3	Cutscene_LinkNode	void __cdecl Cutscene_LinkNode(u32 *list, s32 node)	
+0042c917	Cutscene_UnlinkNode	void __cdecl Cutscene_UnlinkNode(s32 *list, s32 *node)	asserts "parent"
+0042ca35	Cutscene_ProcessEvent	u8 __cdecl Cutscene_ProcessEvent(s32 script, u32 id, u8 a, u32 b, s8 c)	
+0042d55f	Cutscene_FindGroup	s16 __cdecl Cutscene_FindGroup(u32 id)	asserts group != 0xffff
+0042d5f0	Cutscene_ResetState	void __cdecl Cutscene_ResetState(s32 script)	
+0042d8d6	Cutscene_UpdateTimers	void __cdecl Cutscene_UpdateTimers(s32 script)	
+0042db0a	Cutscene_UpdateExtraObjects	void __cdecl Cutscene_UpdateExtraObjects(s32 script)	
+0042dbf1	Cutscene_InitDisplay	void __cdecl Cutscene_InitDisplay(s32 *out, s8 type)	saves g_AppDescriptor, 640x480 display, loads data2 and game_TXT
+0042ddf2	Cutscene_ReleaseResources	void __cdecl Cutscene_ReleaseResources(void)	TextRes_Free + gsys_UnregisterResource
+0042de1f	Cutscene_UpdateListener	void __cdecl Cutscene_UpdateListener(s32 a, s32 b)	3D sound listener from the cutscene camera
+0042e358	Cutscene_UpdateSound3D	void __cdecl Cutscene_UpdateSound3D(s32 a, s32 b, f32 dt)	
+0042e6a9	Cutscene_ClearSlots	void __cdecl Cutscene_ClearSlots(void)	16 effect slots of 0x14 bytes
+0042e702	Cutscene_AllocSlot	void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)	
+0042e792	Cutscene_StartWingRot	void __cdecl Cutscene_StartWingRot(void)	wngrot_a / wngrot_b rotation nodes
+0042e915	Cutscene_UpdateWingRot	void __cdecl Cutscene_UpdateWingRot(f32 dt)	
+0042eabf	Cutscene_ApplyTransform	void __cdecl Cutscene_ApplyTransform(s32 a, s32 b, f32 x, f32 y, f32 z)	
+0042ecbb	Cutscene_FindNode	u32 __cdecl Cutscene_FindNode(s32 *model, s32 name, s32 flag)	
+0042ed6e	Cutscene_FreeList	void __cdecl Cutscene_FreeList(s32 list)	
+0042edb4	Cutscene_CreateTurret	u32 __cdecl Cutscene_CreateTurret(char *name, s32 a, s32 b, u8 c)	i_gtu_hi / i_mtu_hi / megaturret and their destroyed models
+0042f033	Cutscene_InitYWing	void __cdecl Cutscene_InitYWing(s8 level, s8 type)	loads frontend/cut_ywng for (4,1) and (7,0)
+0042f09f	Cutscene_UpdateYWing	void __cdecl Cutscene_UpdateYWing(f32 t, f32 *pos)	
+0042f171	Cutscene_BuildScene	void __cdecl Cutscene_BuildScene(s32 script)	builds level-specific models (b_fac_hi, b_pwrtran_hi, cb_trns8, b_20sb_hi...)
+0042fe81	Cutscene_CreateObject	GameObj *__cdecl Cutscene_CreateObject(char *name, s32 a, u16 *out)	
+0042ff1a	Cutscene_ClearMissiles	void __cdecl Cutscene_ClearMissiles(void)	0x40 slots of 0x30
+0042ff4b	Cutscene_FindFreeMissile	void __cdecl Cutscene_FindFreeMissile(void *m)	
+0042ff98	Cutscene_UpdateMissiles	void __cdecl Cutscene_UpdateMissiles(s32 *state, f32 dt)	i_missile models
+00430780	Cutscene_InitFire	void __cdecl Cutscene_InitFire(void)	allocates the 3 fire_colors tables
+00430956	Cutscene_UpdateObject	void __cdecl Cutscene_UpdateObject(u8 id, u8 a, f32 *pos, f32 *out)	asserts cut_objs[id].Instance != NULL
+0043110f	Cutscene_ComputeBounds	void __cdecl Cutscene_ComputeBounds(s32 obj)	
+00431201	Cutscene_SendListMessage	void __cdecl Cutscene_SendListMessage(u32 idx)	
+004312ae	Cutscene_LoadCraftModel	void __cdecl Cutscene_LoadCraftModel(s32 obj, s8 craft)	pl_crafts/xwing..falcon
+0043154a	Cutscene_SetFovA	f32 __cdecl Cutscene_SetFovA(u32 a)	
+004318a5	Cutscene_SetFovB	void __cdecl Cutscene_SetFovB(u32 a)	
+00431c20	Cutscene_GetFrameTime	f32 __cdecl Cutscene_GetFrameTime(void)	
+00431cbb	Cutscene_ProjectPoint	void __cdecl Cutscene_ProjectPoint(s32 a, HalMatrix *m, f32 *p, u32 b)	same as Frontend_ProjectPoint
+00431f8f	Cutscene_CreateBackdrop	Backdrop *__cdecl Cutscene_CreateBackdrop(u32 a, u16 w, u16 h, s8 mode)	private copy of Backdrop_CreateBlank (cutscene.c)
+0043266f	Cutscene_GetBackdropLayer	FontLayer *__cdecl Cutscene_GetBackdropLayer(Backdrop *b)	
+0043267a	Cutscene_FadeBegin	void __cdecl Cutscene_FadeBegin(u32 a, LayerPool *pool, f32 duration)	private copy of Fade_Begin
+00432753	Cutscene_CreateFadeLayer	FontLayer *__cdecl Cutscene_CreateFadeLayer(u16 w, u16 h)	private copy of Fade_CreateLayer
+00432b46	Cutscene_FadeIsActive	u8 __cdecl Cutscene_FadeIsActive(void)	
+00432b57	Cutscene_FadeUpdate	u32 __cdecl Cutscene_FadeUpdate(u32 a, u32 b, f32 dt)	
+00432bdd	Cutscene_FadeEnd	void __cdecl Cutscene_FadeEnd(LayerPool *pool)	
+# ---- fonts.c
+00432c0a	Cutscene_GetFadeProgress	f32 __cdecl Cutscene_GetFadeProgress(void)	1.0 when no fade (cutscene copy of Fade_GetProgress)
+00432c4b	Frontend_GetTurretModelName	char *__cdecl Frontend_GetTurretModelName(u8 objType)	object type 0xd/0x28/0x2a/0x2b/0x2e/0x41/0x42 -> model name, else NULL
+00432d40	Font_InitAll	void __cdecl Font_InitAll(void)	clears the 12 fonts (g_Fonts), sets idChar 'A'+n, default layout flags 1, width 0x140
+00432e3a	Font_GetVisibleMask	u32 __cdecl Font_GetVisibleMask(u8 fontId)	font->pool field at +0x20 (mapping pointer)
+00432e5a	Font_Load	void __cdecl Font_Load(void *pool, u16 fontId, u16 numLayers, u16 maxChars)	loads "fonts\\%s%s" mip files, creates per-glyph alpha/solid materials, allocates numLayers FontLayers and the char offset/material pools. Asserts font_id < FONTS_MAX_FONTS (12)
+004338d7	Font_BuildCharMap	void __cdecl Font_BuildCharMap(u8 fontId)	256-entry char -> glyph index (0xff = missing; 0 and 1..6 map to glyph 0)
+004339a3	Font_LoadEffectMaterials	void __cdecl Font_LoadEffectMaterials(s8 skipSolid)	loads the 6 colour glow bitmaps (yellow_bnt...) into alpha/solid materials g_FxMatAlpha[6] g_FxMatSolid[6]
+00433c1b	Font_Detach	void __cdecl Font_Detach(u16 fontId)	clears mapping/material pointers and the layer mask (does not free). audio Subtitles_Shutdown calls it
+00433c82	Font_SetLayerColour	void __cdecl Font_SetLayerColour(u16 fontId, u16 layer, u8 *rgb)	
+00433d0e	Font_SetLayerAlpha	void __cdecl Font_SetLayerAlpha(u16 fontId, u16 layer, s8 alpha)	alpha -1 = opaque (switches to the solid materials), -2 = opaque with alpha materials, 0..255 translucent; hides layer when 0
+00434073	Font_CentreLayer	f32 __cdecl Font_CentreLayer(u16 fontId, u16 layer, f32 scale)	sets layer scale and recomputes the origin so the text stays centred
+00434254	Font_GetLayer	FontLayer *__cdecl Font_GetLayer(u16 fontId, u16 layer)	
+0043429a	Font_SetPoolVisible	void __cdecl Font_SetPoolVisible(u16 fontId, u8 visible)	
+0043432a	Font_SetText	FontLayer *__cdecl Font_SetText(u16 fontId, char *text, u16 layer, s16 x, s16 y)	lays out text into the layer (Font_Layout) and registers it in the pool
+00434518	Font_Layout	void __cdecl Font_Layout(u16 fontId, FontLayer *l, u32 maxLen, char *text, s16 x, s16 y)	control codes: \n newline, ~ half-line, \t tab stop, 1..6 icon glyphs; word wrap via g_FontWrapWidth; centred/right via g_FontLayoutFlags
+00434ad4	Font_GetLineOffset	s16 __cdecl Font_GetLineOffset(s16 line)	calls g_FontLineOffsetFn when layout flag 8 is set
+00434b08	Font_SetLayoutMode	void __cdecl Font_SetLayoutMode(u8 flags, u16 centreWidth, u16 wrapWidth)	flags 2 centre,0x10 right, 4 wrap, 8 line callback; 1 default
+00434b2b	FontFade_Create	FontFade *__cdecl FontFade_Create(u16 fontId, char *text, u8 rate, u16 layer, s16 x, s16 y)	text cross-fade: two layers (layer, layer+1)
+00434c53	FontFade_SetText	s32 __cdecl FontFade_SetText(FontFade *f, char *text)	swaps the two layers and starts a fade to the new text
+00434d59	FontFade_GetFront	void __cdecl FontFade_GetFront(FontFade *f)	
+00434d81	FontFade_GetBack	void __cdecl FontFade_GetBack(FontFade *f)	
+00434db0	FontFade_Update	void __cdecl FontFade_Update(FontFade *f, u32 unused, f32 dt)	
+00434efb	FontFade_IsBusy	u8 __cdecl FontFade_IsBusy(FontFade *f)	
+00434f0d	FontGlow_Create	FontGlow *__cdecl FontGlow_Create(u16 fontId, u8 a, u8 layer, s16 x, s16 y, u8 glowLen, u32 arg)	typewriter + glow text object (0x458 bytes)
+0043510b	FontGlow_Start	void __cdecl FontGlow_Start(FontGlow *g, char *text, u8 glowLen)	asserts GlowLen <= FONTS_MAX_GLOW_LEN
+004351ef	FontGlow_Update	u8 __cdecl FontGlow_Update(FontGlow *g, f32 dt)	reveals/erases the characters; returns event code (3 start,4 step,5 done)
+00435c51	FontGlow_IsIdle	u8 __cdecl FontGlow_IsIdle(FontGlow *g)	
+00435c8a	FontGlow_NoOp	u32 __cdecl FontGlow_NoOp(u32 a)	
+00435c92	FontGlow_GetGlowLayer	FontLayer *__cdecl FontGlow_GetGlowLayer(FontGlow *g)	
+00435ca0	FontGlow_StartErase	void __cdecl FontGlow_StartErase(FontGlow *g)	
+00435cd2	FontGlow_CreateGlowLayer	FontLayer *__cdecl FontGlow_CreateGlowLayer(u16 w, u16 h)	ZA_fnt glow material layer
+00435f43	Font_GetAlphaMaterial	u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch)	0xffff if the char has no glyph
+00435fe9	Font_GetSolidMaterial	u16 __cdecl Font_GetSolidMaterial(u16 fontId, s8 ch)	also maps chars 1..6 to the effect materials
+004360dc	Font_GetCharWidth	u16 __cdecl Font_GetCharWidth(u16 fontId, s8 ch)	
+00436182	Font_GetHeight	u16 __cdecl Font_GetHeight(u16 fontId)	
+004361c8	Font_GetMaterialWidth	u16 __cdecl Font_GetMaterialWidth(u16 fontId, s16 materialId)	advance width of a glyph material
+00436309	Font_SetLineOffsetFn	void __cdecl Font_SetLineOffsetFn(void *fn)	
+00436316	Font_SetTabStops	void __cdecl Font_SetTabStops(u16 fontId, s16 *stops, u8 count)	
+00436370	Font_ClearTabStops	void __cdecl Font_ClearTabStops(u16 fontId)	
+004363c8	Font_GetLayerHeight	s32 __cdecl Font_GetLayerHeight(u16 fontId, u16 layer)	
+0043646e	Font_GetLineAdvance	s32 __cdecl Font_GetLineAdvance(u16 fontId)	
+004364c1	Font_UseSolidMaterials	void __cdecl Font_UseSolidMaterials(u16 fontId, s8 enable)	
+# ---- jpeg.c: the game's own baseline JPEG decoder
+00436520	JpegDec_Create	JpegDec *__cdecl JpegDec_Create(char *file, JpegInfo *info, char *buf, u32 size)	allocs 0x7f0 decoder state, parses headers
+004368ed	JpegDec_Init	u32 __cdecl JpegDec_Init(JpegDec *d, JpegInfo *info)	copies config, validates, allocs buffers
+00436b08	JpegDec_Free	void __cdecl JpegDec_Free(JpegDec *d)	
+00436caa	JpegDec_FindJfif	s32 __cdecl JpegDec_FindJfif(JpegDec *d)	looks for FFE0 "JFIF"
+00436e6c	JpegDec_ParseSOF	u32 __cdecl JpegDec_ParseSOF(JpegDec *d)	
+0043729f	JpegDec_ParseDQT	u32 __cdecl JpegDec_ParseDQT(JpegDec *d)	
+0043747e	JpegDec_ParseDHT	u32 __cdecl JpegDec_ParseDHT(JpegDec *d)	
+004376af	JpegDec_ParseSOS	u8 __cdecl JpegDec_ParseSOS(JpegDec *d)	
+00437a6d	JpegDec_AllocBlocks	void __cdecl JpegDec_AllocBlocks(JpegDec *d)	
+00437aec	JpegDec_BuildRangeLimit	void __cdecl JpegDec_BuildRangeLimit(JpegDec *d)	ColorRangeLimitTab
+00437c62	JpegDec_ComputeMcus	u32 __cdecl JpegDec_ComputeMcus(JpegDec *d)	
+00437e28	JpegDec_BuildHuffTable	u32 __cdecl JpegDec_BuildHuffTable(u32 a, u32 b, s32 table)	
+00437f83	JpegDec_BuildHuffCodes	u32 __cdecl JpegDec_BuildHuffCodes(JpegDec *d, u32 tableId)	
+00438136	JpegDec_BuildHuffLookup	u32 __cdecl JpegDec_BuildHuffLookup(JpegDec *d, u32 tableId)	
+00438253	JpegDec_InitIdctTables	void __cdecl JpegDec_InitIdctTables(JpegDec *d)	
+0043840b	JpegDec_DecodeStrip	u32 __cdecl JpegDec_DecodeStrip(JpegDec *d, void *dest)	decodes the next strip of MCU rows into the destination buffer
+# ---- layer_util.c: IDCT/huffman of the JPEG decoder + the layer pool (z-ordered list of FontLayers)
+0043981b	JpegDec_DecodeMcuRow	u8 __cdecl JpegDec_DecodeMcuRow(JpegDec *d)	returns true when all MCU rows are done
+00439a27	JpegDec_Idct8x8	void __cdecl JpegDec_Idct8x8(JpegDec *d, u32 comp, s16 *coef, s32 destOff, s32 row)	float AAN IDCT with range-limit clamp
+0043a132	JpegDec_DecodeBlock	void __cdecl JpegDec_DecodeBlock(JpegDec *d, u32 comp, s16 *out)	DC delta + AC run/size decoding into a 64-entry block
+0043a2ff	JpegDec_GetBits	s32 __cdecl JpegDec_GetBits(JpegDec *d, u8 n)	
+0043a39a	JpegDec_GetBit	u32 __cdecl JpegDec_GetBit(JpegDec *d)	handles FF00 stuffing and EOI
+0043a473	JpegDec_DecodeHuff	u8 __cdecl JpegDec_DecodeHuff(JpegDec *d, u32 tableId)	
+0043a5b0	LayerPool_Create	LayerPool *__cdecl LayerPool_Create(u16 maxLayers)	asserts num_layers < 256; items = {FontLayer*, u8 priority, u8 visible} x max
+0043a64c	LayerPool_Destroy	void __cdecl LayerPool_Destroy(LayerPool *p)	
+0043a665	LayerPool_Add	void __cdecl LayerPool_Add(LayerPool *p, FontLayer *l, u8 priority)	sorted insert by priority, ignores duplicates
+0043a806	LayerPool_Remove	void __cdecl LayerPool_Remove(LayerPool *p, FontLayer *l)	
+0043a922	LayerPool_SetVisible	void __cdecl LayerPool_SetVisible(LayerPool *p, FontLayer *l, u8 visible)	
+0043a97d	LayerPool_GetVisible	u8 __cdecl LayerPool_GetVisible(LayerPool *p, FontLayer *l)	
+0043a9d7	LayerPool_SetPriority	void __cdecl LayerPool_SetPriority(LayerPool *p, FontLayer *l, u8 priority)	
+0043aa6f	LayerPool_BuildDrawList	FontLayer *__cdecl LayerPool_BuildDrawList(LayerPool *p)	links the visible, non-empty layers (next at +0, prev at +4) and returns the head
+# ---- load_save.c: profile progress, high scores and settings, in memory
+0043ac40	LoadSave_Init	void __cdecl LoadSave_Init(void)	boot: renders 0x20 black frames, clears g_SettingsBlock, GameInfo, loads defaults
+0043ad75	Save_NewGame	void __cdecl Save_NewGame(char *pilotName, u8 slot)	3 lives, clears progress, name <= 20 chars
+0043ae82	Save_ResetLives	void __cdecl Save_ResetLives(void)	g_Lives[0] = 3
+0043aeb8	Save_LoadSlot	void __cdecl Save_LoadSlot(u8 slot)	copies a slot's ProfileProgress into the live game state, unpacks medals
+0043afed	Save_ResetMission	void __cdecl Save_ResetMission(void)	lives for the craft, clears per-mission flags
+0043b062	Save_StoreCurrent	ProfileProgress *__cdecl Save_StoreCurrent(u8 slot)	name, lives, highest level, flags, packed medals, timestamp -> slot
+0043b131	Save_NoOp1	u8 __cdecl Save_NoOp1(void)	
+0043b13b	Save_NoOp2	u8 __cdecl Save_NoOp2(void)	
+0043b145	Save_GetSlot	ProfileProgress *__cdecl Save_GetSlot(u8 slot)	reads the slot through g_FettDb, clamps missionsCompleted <= 16
+0043b1c3	Save_PutSlot	void __cdecl Save_PutSlot(ProfileProgress *p, u8 slot)	copy into the 11-slot array, mark used, persist through Game_SetSetting
+0043b285	Save_ClearSlot	void __cdecl Save_ClearSlot(u8 slot)	
+0043b2f2	Save_UnpackMedals	void __cdecl Save_UnpackMedals(ProfileProgress *p, u8 *medals19)	2 bits per mission
+0043b355	Save_PackMedals	void __cdecl Save_PackMedals(ProfileProgress *p, u8 *medals19)	
+0043b403	HighScores_InitDefaults	void __cdecl HighScores_InitDefaults(void)	10 names from the table at 005f0ca0, descending scores
+0043b47d	Save_Commit	void __cdecl Save_Commit(void)	empty on PC (N64: write controller pak)
+0043b482	Save_ClearDirtyFlag	void __cdecl Save_ClearDirtyFlag(void)	
+0043b48e	Save_ResetPakState	void __cdecl Save_ResetPakState(void)	
+0043b49d	HighScores_GetTable	HighScoreRecord *__cdecl HighScores_GetTable(void)	
+0043b4a7	HighScores_NextOwnerId	u8 __cdecl HighScores_NextOwnerId(void)	first unused non-zero owner id (1..255)
+0043b55f	HighScores_Insert	void __cdecl HighScores_Insert(u8 mission)	score = bronze|silver<<5|gold<<10 of the current medals; inserts/sorts into the table, saves
+0043b820	HighScores_Rank	s32 __cdecl HighScores_Rank(u32 index)	weighted score (bronze+2 silver+4 gold)*2, +1 for the current owner
+0043b88d	HighScores_Set	void __cdecl HighScores_Set(u32 index, u16 packedScore, u8 mission)	
+0043b8fb	Settings_Load	void __cdecl Settings_Load(void)	copies the saved settings block into GameInfo (flags, volume, progress flags, language)
+0043baa8	Settings_Store	void __cdecl Settings_Store(void)	inverse of Settings_Load
+0043bbbe	Settings_DefaultCheatFlags	void __cdecl Settings_DefaultCheatFlags(void)	cheatFlags = 0x337
+0043bc1f	Settings_DefaultVolume	void __cdecl Settings_DefaultVolume(void)	volumes 0x7f
+0043bc6f	Settings_GetSeenBit	u8 __cdecl Settings_GetSeenBit(u8 bit)	
+0043bcaa	Settings_SetSeenBit	void __cdecl Settings_SetSeenBit(u8 bit)	
+0043bd11	Settings_ApplyAudio	void __cdecl Settings_ApplyAudio(void)	master/music volume, speech volume and output mode from GameInfo.volume
+0043bde8	GameInfo_Reset	void __cdecl GameInfo_Reset(void)	
+0043be3b	Settings_ResetAll	void __cdecl Settings_ResetAll(void)	
+0043be4f	Settings_ClearSaved	void __cdecl Settings_ClearSaved(void)	clears the 0x414-byte settings block, default high scores
+0043be72	Craft_GetStartingLives	u8 __cdecl Craft_GetStartingLives(u8 craft, s8 level)	per-craft starting lives
+# ---- main_frontend.c
+0043bf08	Cheat_SaveSessionFlags	void __cdecl Cheat_SaveSessionFlags(void)	g_SavedCheatFlags = cheatFlags & 0xfffc00
+0043bf1c	Cheat_RestoreSessionFlags	void __cdecl Cheat_RestoreSessionFlags(void)	
+0043bf5a	Cheat_NoteUnlock	void __cdecl Cheat_NoteUnlock(s8 craft)	craft 4 -> flag 0x2000, craft 9 -> 0x800
+0043bf96	Cheat_GetUnlockMessage	char *__cdecl Cheat_GetUnlockMessage(s8 craft)	builds "Cheat unlocked" text for the newly set cheatFlags bits
+0043c1c2	Frontend_IsLowMemory	bool __cdecl Frontend_IsLowMemory(void)	gsys_GetMemoryModel() == 1
+0043c1d9	Demo_NextIndex	u32 __cdecl Demo_NextIndex(void)	advances the attract-demo counter (6 per set, 5 sets)
+0043c230	Frontend_Run	void __cdecl Frontend_Run(GameInfo *info, u8 startState, s32 arg)	the front-end state machine: loops over states until a mission or quit is chosen
+0043c97e	Frontend_SelectLevel	bool __cdecl Frontend_SelectLevel(u8 *info, void *scene)	runs the level-select (bridge) screen
+0043cab5	Frontend_SelectCraft	bool __cdecl Frontend_SelectCraft(GameInfo *info, u8 level, u32 index)	runs the hangar craft-select screen
+0043cb2d	Frontend_DebugMenu	u32 __cdecl Frontend_DebugMenu(s8 which, char *title)	text menu drawn with hal_DebugPrint: 1 levels, 2 cutscenes, 3 difficulty, 4 ALPHA..DELTA, 5 INTRO/EXTRO/SPECIAL
+0043cec8	Level_GetCraftMask	u32 __cdecl Level_GetCraftMask(u32 level)	bit mask of craft selectable for a level (cheats add more)
+0043d04a	Level_GetCraftMaskBasic	u32 __cdecl Level_GetCraftMaskBasic(s32 level)	
+0043d15c	Frontend_LevelToChapter	u32 __cdecl Frontend_LevelToChapter(u8 level)	0->0, 5->1, 10->2, 15->3
+0043d1bd	Frontend_NextState	u32 __cdecl Frontend_NextState(s8 result, s8 lastState, u32 idx)	maps a mission result to the next frontend state
+0043d2e0	Frontend_GetDifficulty	u32 __cdecl Frontend_GetDifficulty(u8 level)	4 for levels < 5, else 5
+# ---- math_utility.c
+0043d2f8	Medals_UpdateCheatUnlocks	void __cdecl Medals_UpdateCheatUnlocks(u8 *medals19)	sets cheatFlags 0x200000/0x400000/0x800000 (all of missions 1-16 at >=bronze/silver/gold) and 0x40000..0x100000 for 17-19
+0043d4f4	Frontend_ReturnZero	u32 __cdecl Frontend_ReturnZero(void)	
+0043d4fb	Frontend_GetFrameDelta	f32 __cdecl Frontend_GetFrameDelta(void)	frame time with flip-time quantisation, clamped 1/60..1/6; increments g_RenderFrameCount
+0043d5b0	Spline_EvalOffset	void __cdecl Spline_EvalOffset(void *spline, f32 *offset, HalVec3 *out)	
+0043d5f5	Camera_SplineLookAt	void __cdecl Camera_SplineLookAt(void *spline, f32 *offset, f32 *outPos, f32 *angles, f32 t)	
+0043d62a	Camera_SplineLookAtEx	void __cdecl Camera_SplineLookAtEx(void *spline, f32 *offset, f32 *outPos, f32 *angles, f32 smooth, u32 unused, f32 t)	derives yaw/pitch/roll from the spline tangent
+0043d9c4	Math_SmoothStep	f32 __cdecl Math_SmoothStep(f32 t)	ease in/out: 2t^2 below 0.5
+0043da43	Frustum_TestBox	u32 __cdecl Frustum_TestBox(s32 view, HalMatrix *m, f32 *min, f32 *max, s8 skipDepth)	transforms the 8 corners of a box and tests them against the view frustum
+0043e04e	Vec3_Lerp	void __cdecl Vec3_Lerp(f32 *out, f32 *a, f32 *b, f32 t)	asserts 0 <= t <= 1
+# ---- medals.c
+0043e0f0	Medal_LoadRequirements	void __cdecl Medal_LoadRequirements(void)	loads "medal_info" (19 levels x 3 medals x 12 bytes)
+0043e124	Medal_GetRequirement	MedalRequirement *__cdecl Medal_GetRequirement(u8 level, u8 medalType)	medalType 1 bronze..3 gold
+0043e1ed	Medal_GetPercentDestroyed	u8 __cdecl Medal_GetPercentDestroyed(MissionStats *s)	destroyed*100/total, max 100
+0043e22d	Medal_Earned	u8 __cdecl Medal_Earned(s8 level, MissionStats *s)	highest medal 0..3 whose requirements are all met; level 0x10 uses s->medal
+0043e29f	Medal_CheckRequirements	u8 __cdecl Medal_CheckRequirements(MedalRequirement *r, MissionStats *s)	bits: 1 time, 2 score, 4 percent, 8 lives, 0x10 other; 0x1f = all met
+0043e346	Medals_ComputeRank	u8 __cdecl Medals_ComputeRank(u8 *medals19)	sum of 1<<(medal-1) over missions >> 2, max 15
+# ---- queue.c: menu input + speech queue
+0043e3d0	Input_ClearMenuKeys	void __cdecl Input_ClearMenuKeys(void)	
+0043e41d	Input_GetEnabled	u8 __cdecl Input_GetEnabled(void)	
+0043e424	Input_PollMenu	void __cdecl Input_PollMenu(void)	per frame: g_MenuKeys[i] = events(i), edge detection into g_MenuKeyPrev
+0043e4be	Input_GetMenuKeys	u32 __cdecl Input_GetMenuKeys(u32 player)	
+0043e4d2	Input_ReadPlayer	u32 __cdecl Input_ReadPlayer(u8 player)	0 when input is locked (g_InputLocked)
+0043e500	Input_ClearMenuBits	void __cdecl Input_ClearMenuBits(u32 player, u32 bits)	
+0043e52a	Input_WaitRelease	void __cdecl Input_WaitRelease(u8 player)	polls until no key is down
+0043e54b	Input_ReadAxisX	f32 __cdecl Input_ReadAxisX(u8 player)	0 (stub)
+0043e579	Input_ReadAxisY	f32 __cdecl Input_ReadAxisY(u8 player)	0 (stub)
+0043e5a7	Input_ReadDevices	u32 __cdecl Input_ReadDevices(u8 player)	bit mask: 1 select/space, 0x4000 cancel/esc, 0x8000 ok/enter, 0x800000 left, 0x400000 right, 0x100000 up, 0x200000 down; from joystick, keyboard and mouse
+0043e932	Input_ReadAxisXImpl	void __cdecl Input_ReadAxisXImpl(u8 player)	empty
+0043e969	Input_ReadAxisYImpl	void __cdecl Input_ReadAxisYImpl(u8 player)	empty
+0043e9a0	SpeechQueue_Create	SpeechQueue *__cdecl SpeechQueue_Create(s16 *ids, f32 gap, u8 volume)	-1 terminated list of up to 8 sample ids played back to back
+0043ea9e	SpeechQueue_Update	u8 __cdecl SpeechQueue_Update(SpeechQueue *q, f32 dt)	returns 1 when finished (and frees)
+# ---- scroller.c: Star Wars opening crawl / planet scroller
+0043ec20	Scroller_RequestStop	void __cdecl Scroller_RequestStop(Scroller *s)	
+0043ec30	Scroller_Run	void __cdecl Scroller_Run(u8 mode, u8 chapter)	runs the opening crawl ("frontend/starwars", planet_%d)
+0043f809	Scroller_InitView	void __cdecl Scroller_InitView(void)	
+0043f8ef	Scroller_Free	void __cdecl Scroller_Free(void)	
+0043f921	Scroller_SetMatrix	HalMatrix *__cdecl Scroller_SetMatrix(f32 x)	
+0043f965	Scroller_BuildLetters	f32 __cdecl Scroller_BuildLetters(u32 row, void *rows)	builds the crawl text row polygons (Letters, trow->Verts)
+00440135	Scroller_InitRow	void __cdecl Scroller_InitRow(u32 *row, s32 text, f32 a, f32 b, f32 c, f32 d, s32 e, s16 f, u32 *g)	
+004402cb	Scroller_UncacheObjects	void __cdecl Scroller_UncacheObjects(s32 s)	
+004402f4	Scroller_FreeObjects	void __cdecl Scroller_FreeObjects(s32 s)	
+00440346	Scroller_AddRow	void __cdecl Scroller_AddRow(s32 s, s32 row)	appends to the singly linked list at +0x20
+0044038e	Scroller_AddObject	void __cdecl Scroller_AddObject(s32 s, s32 obj)	list at +0x10
+004403d6	Scroller_UpdateSound	void __cdecl Scroller_UpdateSound(u32 idx)	3D fly-by sounds
+0044089d	Scroller_PlayFlyBy	void __cdecl Scroller_PlayFlyBy(f32 a, f32 b, u32 idx)	
+00440b36	Scroller_HwCallLocked	void __cdecl Scroller_HwCallLocked(void)	snd_HwCallLocked
+00440b40	Scroller_StartFlyBy	void __cdecl Scroller_StartFlyBy(u32 idx)	"+starwars"/"-starwars_logo" fly_objs
+0044112f	Scroller_FreeFlyBy	void __cdecl Scroller_FreeFlyBy(u32 idx)	
+004411cf	Scroller_LoadPlayerCraft	void __cdecl Scroller_LoadPlayerCraft(u32 idx)	pl_crafts/<craft> for GameInfo.craft
+# ---- select_craft.c: hangar screen
+00441360	Hangar_ParseLabel	char *__cdecl Hangar_ParseLabel(char *s)	measures text up to '#' or '*'
+004413d5	Hangar_Init	void __cdecl Hangar_Init(u8 a, s8 level, u32 craftMask, u8 index)	loads "frontend/hangar", hangar_objs, crafts available for the level
+00443015	Hangar_AddEntry	void __cdecl Hangar_AddEntry(u16 *outId, u32 model, u16 flags)	
+00443070	Hangar_Run	u32 __cdecl Hangar_Run(u8 index)	one frame of the hangar: input, update, draw; returns 0xffffff while running, 0xfffffe on back
+0044341d	Hangar_UpdateVisible	void __cdecl Hangar_UpdateVisible(u32 idx)	frustum test per entry
+004435e3	Hangar_Shutdown	void __cdecl Hangar_Shutdown(void)	
+00443637	Hangar_UpdateLights	void __cdecl Hangar_UpdateLights(void)	
+00443b88	Hangar_Draw	void __cdecl Hangar_Draw(u32 frame)	big per-frame hangar update (craft rotation, wngrot_a/b wing animation, camera)
+0044624c	Hangar_DrawObjects	void __cdecl Hangar_DrawObjects(void)	
+00446b6d	Hangar_LoadShadows	void __cdecl Hangar_LoadShadows(void)	pl_crafts/shadows_TM
+00446c2d	Hangar_InitList	void __cdecl Hangar_InitList(u32 *list, u16 count, s32 mem)	
+00446f39	Hangar_SetEntryFlag	void __cdecl Hangar_SetEntryFlag(s32 list, u8 flag)	
+00446f7d	Hangar_HandleInput	void __cdecl Hangar_HandleInput(void)	
+004470b1	Hangar_SetCamera	void __cdecl Hangar_SetCamera(u32 *a, u32 *b)	
+00447102	Hangar_UpdateCamera	u32 __cdecl Hangar_UpdateCamera(u32 a, u32 b, f32 dt)	
+0044720a	Hangar_CreateLabel	void __cdecl Hangar_CreateLabel(u8 a, u8 b)	
+00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 a, s8 b, u32 c)	
+# ---- select_level.c: briefing bridge
+004472c4	Bridge_FormatLevelName	char *__cdecl Bridge_FormatLevelName(u8 level, u8 variant)	"%s%s%s" mission name + subtitle
+00447483	Bridge_ApplyTransform	void __cdecl Bridge_ApplyTransform(s32 a, s32 b, f32 x, f32 y, f32 z)	
+00447680	Bridge_Init	void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)	loads "frontend/bridge", +bridge/-console/-steps models; asserts curr_level != 0xff
+00447f9f	Bridge_Run	s32 __cdecl Bridge_Run(void)	one frame; returns 0xffffff while running, 0xfffffe on back, else level
+0044828a	Bridge_Shutdown	void __cdecl Bridge_Shutdown(void)	
+004482c6	Bridge_Update	void __cdecl Bridge_Update(void)	level%d models, mission selection, camera
+00448cbb	Bridge_UpdateCamera	void __cdecl Bridge_UpdateCamera(void)	
+0044923e	Bridge_UpdateText	void __cdecl Bridge_UpdateText(void)	
+00449399	Bridge_FadeMusic	void __cdecl Bridge_FadeMusic(void)	sndSeqVolume/sndVolume fade
+0044944a	Bridge_UpdateGlow	void __cdecl Bridge_UpdateGlow(void)	
+0044953f	Bridge_UpdateModels	void __cdecl Bridge_UpdateModels(f32 dt)	
+00449d5d	Bridge_UpdateIcons	void __cdecl Bridge_UpdateIcons(void)	
+0044a0e4	Bridge_LoadCraftIcons	void __cdecl Bridge_LoadCraftIcons(u32 a)	xwing, ywing, awing, vwing, speeder, falcon
+0044a2f2	Bridge_ShowCraftInfo	void __cdecl Bridge_ShowCraftInfo(u32 a, u8 level)	
+0044a4c7	Bridge_UpdateSpeech	void __cdecl Bridge_UpdateSpeech(f32 dt)	SpeechQueue_Update
+0044a4fc	Bridge_SetBriefingText	void __cdecl Bridge_SetBriefingText(u8 level)	"%s\n%s"
+0044a6bc	Bridge_UpdateBriefing	void __cdecl Bridge_UpdateBriefing(f32 dt)	
+0044a855	Bridge_InitFonts	void __cdecl Bridge_InitFonts(void)	
+0044a9aa	Bridge_SetHighlight	void __cdecl Bridge_SetHighlight(u8 index, u32 flags, u32 arg)	
+# ---- title.c: title screen, save slots, menus, tally, credits, ending
+0044aea0	Title_Run	void __cdecl Title_Run(u8 a, u8 b)	title / main menu / pilot slots state machine (15 KB)
+0044ebb1	Title_UpdateTransition	void __cdecl Title_UpdateTransition(s32 s, u32 b)	
+0044ed23	Title_CreateLogo	void __cdecl Title_CreateLogo(void)	LogoShadowLayer, the_head%d, SkywalkerHead
+0044f0c8	SaveSlots_Load	void __cdecl SaveSlots_Load(void)	reads slot info ("Slot[i].SavedGame", level%d, empty)
+0044f317	SaveSlots_Clear	void __cdecl SaveSlots_Clear(void)	3 visible slots
+0044f472	SaveSlots_Select	void __cdecl SaveSlots_Select(u8 slot, u32 arg)	
+0044f489	SaveSlots_Refresh	void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t)	
+0044f911	SaveSlots_UpdateScroll	void __cdecl SaveSlots_UpdateScroll(u32 a, f32 dt)	
+0044faaf	SaveSlots_GetSlotIndex	u32 __cdecl SaveSlots_GetSlotIndex(s32 s)	
+0044fb8c	SaveSlots_Update	void __cdecl SaveSlots_Update(f32 dt)	
+0044fda3	SaveSlots_SetColours	void __cdecl SaveSlots_SetColours(u32 a, s8 b, s8 c, s8 d, s8 e)	
+0044fe79	Title_FormatMedals	void __cdecl Title_FormatMedals(s32 s)	asserts medal_array[i] <= MEDAL_GOLD
+0045005a	Title_SetFontAlpha	void __cdecl Title_SetFontAlpha(f32 a)	
+004500a3	Title_InitGoldMedals	void __cdecl Title_InitGoldMedals(void)	frontend/gold_TM
+0045032d	Title_Shutdown	void __cdecl Title_Shutdown(s8 stopSpeech)	
+00450348	Title_StartMusic	void __cdecl Title_StartMusic(void)	Audio_PushGroup(1), song 1
+004503e5	Title_CreateLayer	void __cdecl Title_CreateLayer(u32 a, f32 b, u32 *c, f32 d)	"layer_%d"
+004505f2	Title_UpdateLogoFade	void __cdecl Title_UpdateLogoFade(u32 a, f32 t)	
+0045085a	Menu_Build	u32 *__cdecl Menu_Build(u8 a, u8 b, u32 c)	builds a menu from the screen description (text items, "MAY THE FORCE BE WITH YOU!!!!" credits line, passcode entry)
+00451ee6	Menu_ShowItems	void __cdecl Menu_ShowItems(Menu *m, u32 mask, s8 visible)	
+00452006	Menu_FindItem	u8 __cdecl Menu_FindItem(u32 a, s32 b, u16 c, u8 d, s8 e)	
+004521b7	Menu_Reset	void __cdecl Menu_Reset(Menu *m)	
+004521d2	Menu_Update	void __cdecl Menu_Update(Menu *m, f32 a, f32 b, s8 c, s8 d)	
+0045286e	Menu_SetPending	void __cdecl Menu_SetPending(Menu *m, u32 v)	
+00452895	Menu_UpdatePending	void __cdecl Menu_UpdatePending(Menu *m, f32 dt)	
+00452b04	Menu_SetupConfirm	void __cdecl Menu_SetupConfirm(Menu *m, u8 a, s8 b)	text strings 0xbd, 0xbf
+00452c01	Menu_Setup	void *__cdecl Menu_Setup(void *def)	copies the 0xf8-byte menu definition and localises the item text
+00452cfd	Menu_SetupDifficulty	void __cdecl Menu_SetupDifficulty(Menu *m)	
+00452db8	Menu_SetItemStates	void __cdecl Menu_SetItemStates(Menu *m, u32 a)	
+00452fa4	Star_Alloc	void *__cdecl Star_Alloc(void)	0x18 bytes
+00452fe3	Star_Init	void __cdecl Star_Init(u32 *s, u32 a, u32 b, u32 c)	
+00453027	Star_Update	bool __cdecl Star_Update(f32 *s, f32 dt)	
+004533a8	Starfield_Create	void *__cdecl Starfield_Create(void)	0x1364 bytes
+00453549	Starfield_BuildMesh	void __cdecl Starfield_BuildMesh(f32 *s)	asserts num_tiles <= TITLE_MAX_POLYGON_TILES
+00453d67	Title_NoOp3	u32 __cdecl Title_NoOp3(void)	
+004542ea	Title_NoOp4	void __cdecl Title_NoOp4(u32 a, u32 b)	
+00454746	Title_NoOp5	void __cdecl Title_NoOp5(void)	
+004548e0	Title_GetTextWidth	u32 __cdecl Title_GetTextWidth(s16 x)	
+00454944	TitleText_Create	void *__cdecl TitleText_Create(void)	0x14d4-byte animated letter text (A-Z!?&)
+00454d04	TitleText_Place	void __cdecl TitleText_Place(s32 t, u8 a, f32 b)	
+00454f5b	TitleText_Start	void __cdecl TitleText_Start(s32 t, u32 a, u32 b)	
+00454f92	TitleText_Update	u8 __cdecl TitleText_Update(s32 *t, s32 *u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 f)	asserts j < TITLE_NUM_LETTERS
+00455693	TitleText_Draw	void __cdecl TitleText_Draw(HalView *view, f32 t)	
+00455909	TitleText_Fade	void __cdecl TitleText_Fade(s32 t, f32 a)	
+00455a08	TitleText_Step	u16 __cdecl TitleText_Step(s8 a, u16 b, f32 c, s32 d, u32 e, u8 f)	
+00455d62	Passcode_Submit	void __cdecl Passcode_Submit(char *code)	Cheat_Apply and show the result
+00455dc8	Passcode_Reset	void *__cdecl Passcode_Reset(void)	
+00455dea	Passcode_Screen	void __cdecl Passcode_Screen(s32 a, char *b, u32 c, f32 d, u32 e, s8 f)	passcode entry/status screen (h_state)
+00456bf4	Slider_Create	void __cdecl Slider_Create(u32 a, u32 pool)	
+00456c96	Slider_Alloc	void *__cdecl Slider_Alloc(u32 a, s16 x, s16 y)	0x78 bytes
+00456dde	Slider_Update	void __cdecl Slider_Update(u32 a, f32 v, u32 b, u8 max)	
+00456ee0	Slider_SetStyle	void __cdecl Slider_SetStyle(s8 style)	
+00457046	Tally_Run	void __cdecl Tally_Run(u8 mode, u32 stats, u8 a, u8 b)	end-of-mission tally screen (back%d, mode < NUM_TALLY_MODES)
+004576e9	Tally_UpdateFlash	void __cdecl Tally_UpdateFlash(u32 *t, f32 a, f32 b)	
+004579a4	Tally_StartMusic	void __cdecl Tally_StartMusic(void)	groups 0xc,0x1d, song 0x1c
+00457a21	Medal_LoadModel	void __cdecl Medal_LoadModel(void)	frontend/medal/medal
+00457b6f	RebelLogo_Load	void __cdecl RebelLogo_Load(s8 a, s8 b)	gnrc_stuff/r_logo_ref
+00457cfe	Medal_Update	void __cdecl Medal_Update(u32 *m, f32 a, f32 b, u32 c)	
+0045807e	Medal_SetSpin	void __cdecl Medal_SetSpin(u32 a, u8 mode)	
+004581ae	Medal_SetShadow	void __cdecl Medal_SetShadow(s8 rebel)	rebel_sh / medal_sh
+004582db	Medal_UpdateFade	void __cdecl Medal_UpdateFade(f32 t, s8 mode)	
+004583e4	Tally_ShowResult	void __cdecl Tally_ShowResult(u8 result)	ty_complete / ty_failed / ty_over text
+004586be	Tally_BuildText	u8 __cdecl Tally_BuildText(u32 *s, u8 a, u8 b)	statistics text
+00459403	Tally_SetFontAlpha	void __cdecl Tally_SetFontAlpha(f32 a)	
+00459483	Credits_Run	void __cdecl Credits_Run(u8 a)	ending credits (credits backdrop + scroll)
+004598d2	Credits_InitState	void __cdecl Credits_InitState(void)	
+0045998c	Credits_InitView	void __cdecl Credits_InitView(void)	
+00459a29	Credits_Alloc	u32 *__cdecl Credits_Alloc(void)	0x64 bytes
+00459b05	Credits_Update	void __cdecl Credits_Update(s32 *c, u32 a, f32 dt)	
+00459da0	Credits_Parse	u32 __cdecl Credits_Parse(s32 *c)	credit script: ':' commands, layers, group sizes 1..3
+0045a78f	Credits_AllocLines	void __cdecl Credits_AllocLines(s32 c)	
+0045a869	Credits_Layout	u32 __cdecl Credits_Layout(u32 *c, f32 dt)	asserts strlen(c->Left) < 4000 etc.
+0045aeb4	Credits_Free	void __cdecl Credits_Free(s32 c)	
+0045af08	Frontend_ProjectPoint	void __cdecl Frontend_ProjectPoint(s32 a, HalMatrix *m, f32 *p, u32 b)	
+0045b1dc	Frontend_LookupString	void __cdecl Frontend_LookupString(s32 idx)	TextRes_GetString(idx + 0x92)
+0045b1f2	Intro_Run	void __cdecl Intro_Run(void)	frontend state 10: first-time intro sequence
+0045b612	Intro_InitState	void __cdecl Intro_InitState(void)	
+0045b6f9	Intro_InitView	void __cdecl Intro_InitView(void)	
+0045b880	Ending_Run	void __cdecl Ending_Run(u8 a)	frontend state 0xb: ending / "ROGUE TITLE" screen with music and medal ceremony
+0045c786	Ending_StartMusic	void __cdecl Ending_StartMusic(void)	group 0x1d, song 0x3b
+0045c823	Ending_LoadLevel	void __cdecl Ending_LoadLevel(void)	level/lv_5/ref_TM
+0045c9b9	Ending_CreateShuttle	void *__cdecl Ending_CreateShuttle(void)	0x50 bytes
+0045ca82	Ending_UpdateShuttle	void __cdecl Ending_UpdateShuttle(s32 *s, char *name, f32 dt, void *a)	imp_shuttle, wngrot_a/b
+0045d066	Title_NoOp6	void __cdecl Title_NoOp6(void)	
+0045d06b	Title_NoOp7	void __cdecl Title_NoOp7(void)	
+0045d070	Frontend_FormatTitle	void __cdecl Frontend_FormatTitle(void)	"%s %s" title text for the current language
