@@ -1,0 +1,269 @@
+#addr	name	type	comment
+# ---- application descriptor and command-line options (src/main/hal_helper.c data)
+005f8620	g_LoopEventTable	LoopEventEntry[10]	per-frame conditional handlers, id 0xff terminates
+005f8670	g_CraftNames	char *[9]	xwing ywing awing vwing snowspeeder falcon tieinter t16 koelsch
+005f8698	g_CraftCreateFns	void *[9]	object create function per craft type
+005f8870	g_OptLodLevel	s32	-l N
+005f8874	g_OptIdfEnabled	s32	-i clears
+005f8878	g_OptFrontendIntro	s32	nonzero: run frontend screen 10 first
+005f887c	g_OptCrap	s32	-c clears ("No Crap")
+005f8880	g_OptOpkgType	s32	-o 0..1
+005f8884	g_OptSoundLevel	s32	-s 0..4 (4 default)
+005f8888	g_OptSoundFreq	s32	-f 1/2/4
+005f888c	g_OptVideoDevice	s32	-d N; -2 = not given (use registry), -1 = Glide
+005f8890	g_ReadVideoRegistry	u8	cleared after the first registry read
+005f8898	g_AppDescriptor	AppDescriptor	static application descriptor
+005f8eb0	g_LevelParams	LevelParams[19]	per-level parameters
+007905c8	g_AppDesc	AppDescriptor *	set by WinMain
+# ---- boot.c
+00796620	g_hInstance	void *
+00796624	g_CmdLine	char *
+00796628	g_hMainWnd	void *	"HALClass" window
+0079662c	g_LogWindowId	u16
+00796630	g_OsMinorVersion	u32
+00796634	g_OsMajorVersion	u32
+00796638	g_OsBuild	u32
+0079663c	g_PageSize	u32
+00796640	g_AllocGranularity	u32
+00796644	g_NumProcessors	u32
+00796648	g_ProcessorMask	u32
+0079664c	g_OsType	u8	0 Win95, 1 Win98, 2 NT
+0079664d	g_CpuType	u8	0 386, 1 486, 2 Pentium, 0xff other
+0079664e	g_CpuMHz	u16	used for RDTSC timing
+00796650	g_AppActive	u8	cleared on deactivate; hal_EndFrame sleeps while 0
+00796651	g_LogWindowEnabled	u8	<APP>_ENABLE_LOG
+00796652	g_LogFileEnabled	u8	<APP>_ENABLE_LOGFILE
+006df400	g_hAppDoneEvent	void *
+006df404	g_AppTimerId	u32
+006df408	g_hAppQuitEvent	void *
+006df40c	g_LogPrintfBuf	char[256]
+006df50c	g_FpuControlWord	u16
+006df510	g_SoundInitialized	u8
+006df514	g_hAppTimerSem	void *
+006df518	g_CpuCycleAccum	f32	MHz calibration accumulator
+006df51c	g_AppThreadId	u32
+006df520	g_MessageLoopRunning	u8
+006df524	g_AppNameBuf	char[256]
+006df624	g_hCalibrateEvent	void *
+006df628	g_VideoDevices	VideoDeviceList
+006dfa88	g_hAppTimerDoneEvent	void *
+006dfa8c	g_LogFileName	char[256]
+006dfb8c	g_CalibrateTsc	u32[2]
+006dfb98	g_AppWasDeactivated	u8
+# ---- gsys_memory.c
+006de578	g_GsysMem	GsysMemState
+006de5c8	g_FFEffectSerial	s32
+007acee0	g_FFEffects	GsysFFEffectSlot[16]
+# ---- gsys_input.c
+006de5b0	g_KeyCharCS	u8[24]	CRITICAL_SECTION
+006de5d0	g_InputTable	u32[384]	128 x 12 bytes, first word -1 = free
+006debd0	g_EnumJoystickObjects	u32 *	EnumObjects callback target
+006debd8	g_KeyCharQueue	GsysKeyChar[64]
+006dedd8	g_JoystickStateBuf	GsysJoystickState *
+006deddc	g_MouseStateBuf	GsysMouseState *
+006dede0	g_KeyCharCount	u8
+006dede4	g_KeyboardStateBuf	GsysKeyboardState *
+006dede8	g_KeyCharQueueEnabled	u8
+007acfa0	g_DirectInput	void *	IDirectInputA*
+007acfa4	g_DirectInputVersion	u32
+007acfa8	g_FFDisabled	u8
+007acfa9	g_JoystickCount	u8
+007acfac	g_Joysticks	GsysJoystick[4]
+007bed7c	g_KeyboardDevice	void *
+007bed80	g_KeyboardInstance	u8[560]	DIDEVICEINSTANCEA
+007befb0	g_KeyboardAcquired	u8
+007befb1	g_KeyboardLost	u8
+007befb4	g_MouseDevice	void *
+007befb8	g_MouseInstance	u8[560]	DIDEVICEINSTANCEA
+007bf1e8	g_MouseAcquired	u8
+007bf1e9	g_MouseLost	u8
+007bf1ec	g_MouseCaps	u8[44]	DIDEVCAPS
+# ---- gsys_resource.c
+006dedf0	g_ResCacheSize	u32
+006dedf8	g_ResSlots	GsysResSlot[16]
+006def78	g_ResJobs	GsysResJob[8]
+006df138	g_ResRootDir	GsysResEntry *
+006df13c	g_ResCache	void *
+006df140	g_ResCS	u8[24]	CRITICAL_SECTION
+006df158	g_ResFreeJobs	u32
+006df15c	g_ResDataFile	GsysFile *	data.dat
+006df160	g_ResCacheSize2	u32
+006df164	g_ResCurJob	u32
+006df168	g_ResFreeRequests	u32
+006df170	g_ResRequests	GsysResRequest[8]
+006df2b0	g_ResRootCount	u32
+006df2b4	g_ResHeader	GsysResEntry *	data.hdr image
+006df2b8	g_ResGroups	GsysResGroup[4]
+006df3ec	g_ResThreadId	u32
+006df3f0	g_ResJobRing	u32
+006df3f4	g_ResRequestRing	u32
+006df3f8	g_ResHeaderSize	u32
+006df3fc	g_ResUnused	u32
+# ---- gsys_thread.c
+006dfba0	g_MsgSerial	u16
+006dfba4	g_LastThreadId	u32
+006dfba8	g_ThreadList	GsysThread *
+006dfbb0	g_ThreadCS	u8[24]	CRITICAL_SECTION
+006dfbc8	g_ThreadsInitialized	u8
+006dfbd0	g_ErrorPrintfBuf	char[2048]
+006e03d0	g_ErrorToLog	u32
+006e03d4	g_ArenaSize	u32
+006e03d8	g_ArenaFree	u32
+006e03dc	g_ArenaEnd	GsysArenaBlock *
+006e03e0	g_ArenaHead	GsysArenaBlock *
+# ---- gsys_file.c
+006e03e8	g_FileError	u32	GSYS_FERR_*
+006e03f0	g_FileCS	u8[24]	CRITICAL_SECTION
+006e0408	g_DataDir	char[264]
+006e0510	g_Files	GsysFile[8]
+006e0d90	g_FileSysInitialized	u8
+# ---- gsys_logwin.c
+006e0d94	g_CurLogWindow	u16
+007482c0	g_LogWindows	GsysLogWindow[9]	slot 0 unused
+007905a0	g_LogWndClass	u8[40]	WNDCLASSA
+007acea0	g_MainWndClass	u8[40]	WNDCLASSA
+# ---- game state block (src/main)
+0064af08	g_CutsceneCameraName	char *
+0064af20	g_DeferredCalls	u8[768]	48 x 16 bytes {fn, arg, u8 active, u8, u8 used} (GameLoop 00469f15)
+00704220	g_GameInfo	GameInfo	mission setup, passed to the frontend
+00704260	g_WorldNodeId	s32	world object node
+00704264	g_CurrentLevel	u32	copy of g_GameInfo.level for the running mission
+00704268	g_MissionTime	f32	seconds, not advanced while paused
+00704280	g_InputDevices	GsysInputDevices
+00704940	g_Lives	s8[4]	per player
+00704944	g_MissionResult	u8	MISSION_RESULT_*
+0070495f	g_HighestLevel	u8	highest unlocked mission
+00704960	g_FrontendFlag60	u8
+00704961	g_ContinueMode	u8	1 = continue current game
+00704962	g_GameOverShown	u8
+00704965	g_FrontendFlag65	u8
+00704cd4	g_OptAllFx	u8	-a
+00704cd5	g_OptOpkgGiven	u8	-o given
+00704cd8	g_VideoDeviceListPtr	VideoDeviceList *
+00704cdc	g_MissionTime2	f32
+00704ce0	g_BlankFrames	s32	frames drawn black after a mission (re)start (3)
+00704d00	g_LevelTimers	f32[8]	advanced with dt while not paused
+00704d20	g_LoopSubState	u8
+00704d24	g_LoopFlags	u32	LOOP_*
+00704d28	g_LoopMode	u32	LOOPMODE_*
+00704d2c	g_PauseKeepMenu	u8
+00704d30	g_LoopTimer	f32
+00704d34	g_CurPlayer	u32
+00704d38	g_LoopEvents	u32	bit n triggers g_LoopEventTable id n
+00704d40	g_Players	PlayerState[1]
+00704fe0	g_Unk704fe0	u32
+00704fe4	g_RenderFrameCount	u32
+00704fe8	g_GameFlags704fe8	u32
+00704fec	g_FirstAttempt	u8
+00704fed	g_PlayerDying	u8
+00704ff0	g_GameThreadId	u32	gsys thread id of the game thread (for resource calls)
+00704ff4	g_OpkgType	u32
+00705000	g_Viewports	Viewport[1]
+0070512c	g_HudFlags	u32
+007051f0	g_LevelResGroup	s32	gsys resource group of the running level
+007051f4	g_Unk7051f4	u8
+007051f5	g_PauseActive	u8
+007051f6	g_PauseRequested	u8
+007051f8	g_DrawPlayerList	u32	1 = draw message also to g_WorldNodeId
+00705200	g_DebugPosText	char[96]
+00705504	g_FrameCount	u32
+00705508	g_Unk705508	u32	g_GameInfo.unk_02 at mission start
+007071a0	g_ObjLists	u16[32]	object/message list ids (OBJLIST_*)
+007041f0	g_MouseState	GsysMouseState	mouse input buffer filled by gsys_PollInput (GSYS_INPUT_MOUSE)
+007048c0	g_JoystickStates	GsysJoystickState[4]	joystick input buffers (GSYS_INPUT_JOYSTICK); demo playback writes [g_SelectedJoystick]
+00704980	g_KeyboardState	GsysKeyboardState	keyboard input buffer (GSYS_INPUT_KEYBOARD)
+0064aec0	g_DemoSavedCheatFlags	u32	Demo_SaveSettings backup of GameInfo.cheatFlags
+0064aec4	g_DemoSavedVolume	u8[3]	backup of GameInfo.volume
+0064aec8	g_DemoSavedFlags	u32	backup of GameInfo.flags
+0064aecc	g_DemoData	f32 *	current demo, 12-byte records
+0064aed0	g_DemoSavedInfo05	u8	backup of GameInfo+5
+0064aed4	g_SelectedJoystick	u8	joystick used by the virtual controller (registry JoystickGUID)
+0064aedc	g_DemoFrame	s32	current demo record (ends at 840, data runs out at 900)
+0064aee0	g_KeyAxisX	f32	keyboard-driven analog axis, ramps to -1..1
+0064aee4	g_KeyAxisY	f32	
+0064aee8	g_MouseAxis	f32[3]	accumulated mouse deltas, clamped to +-sensitivity
+0064aef8	g_MouseAxisTimer	f32[3]	Ctrl_DecayMouseAxis timers
+005f7fc8	g_CtrlJoystickEnabled	u8	
+005f7fcc	g_CtrlMouseEnabled	u8	
+005f7fd0	g_CtrlKeyboardEnabled	u8	
+005f7fd4	g_CtrlJoystickInvert	u8[3]	
+005f7fd8	g_CtrlMouseInvert	u8[3]	
+005f7fe0	g_CtrlMouseSensitivity	s32[3]	
+005f7ff0	g_CtrlDefaultBindings	u16 *[4]	default binding sets (34 actions each)
+005f8060	g_CtrlConflictPairs	u16[32]	16 {action, action} pairs that may not share an input
+00706c68	g_CtrlLatchJoy	u16	actions masked until released (joystick)
+00706c6a	g_CtrlLatchMouse	u16	
+00706c80	g_CtrlJoyAxisMap	u16[5]	1 x, 2 y, 3 z, 4 rx, 5 ry, 6 rz, 7 pov
+00706c8a	g_CtrlMouseAxisMap	u16[5]	1 dx, 2 dy, 3 dz
+00706ca0	g_CtrlBindings	u16[5][34]	per input set: 0 joystick buttons, 1 mouse buttons, 2-4 keyboard scan codes
+00706e00	g_CtrlKeyLatch	u16[34]	
+00706920	g_CtrlAxes	f32[3][5]	per device analog outputs; [0] is the combined result read by craft code
+007068c0	g_CtrlRumble	f32[3][6]	per device timers; [0][0]/[0][1] force feedback rumble, [x][2..5] POV hold
+00706e60	g_CtrlHeldTime	f32[5][34]	seconds each action has been held, per input set
+00707120	g_CtrlPrevJoystick	GsysJoystickState[3]	previous frame's input per device
+007079e0	g_SphereFreeCount	s32	free slots in 0x707a00
+007071e0	g_SphereCache	f32[64][4]	Object_GetBoundingSphere cache [I size]
+00703529	g_ShellLeave	u8	leave the Fett front end loop
+0070352a	g_ShellQuitToggle	u8	
+00703540	g_ShellTiles	u32 *	8-byte {textureId, dirty} per backdrop tile
+00703544	g_ShellWidth	s32	
+00703548	g_ShellHeight	s32	
+0070354c	g_ShellTileW	s32	
+00703550	g_ShellTileH	s32	
+00703554	g_ShellTileCount	s32	
+00703560	g_ShellBytesPerPixel	s32	
+00703564	g_ShellExit	u8	
+007035e0	g_Settings	ProfileSettings	settings of the current pilot
+00703968	g_PlayerCount	s32	
+0070396c	g_CurrentPlayer	s8	registry CurrentPlayer
+00703970	g_Roster	RosterEntry[11]	
+00703dbc	g_VideoModeCount	u32	
+00605464	g_ShellResult	u16	FettMain_FruteLoop result
+00605468	g_ShellFirstStart	u8	
+00653004	g_ShellQuitState	u8	3 = quit confirmed
+00653008	g_ShellRestart	u8	
+006530b4	g_ShellTilesCreated	u8	
+006530b8	g_GameModHost	LecShareHost *	
+00602ccc	g_SettingsClean	u8	cleared by Game_SetSetting
+00603520	g_Resolutions	u32[10][3]	{width, height, id}; count bounded by the flag at 0x603598 [I]
+00652fb0	g_VideoDeviceName	char[64]	registry VDEVICE
+00608d8c	g_ExplainEnabled	s32	
+00653130	g_CifrDevice	void *	DirectInput device 2 interface of the first joystick
+00653134	g_CifrDevice1	void *	
+00653140	g_FFEffectPlaying	u8[19]	
+00653158	g_CifrProject	CifrProject	
+006090e0	g_CifrLoadedSet	u8	9 = none
+00608f58	g_CifrEffectNames	char *[19]	
+00608fa8	g_CifrGroupEnds	s32[6]	
+00657cdc	g_JoyModHost	LecShareHost *	
+00657cfc	g_JoyModSource	GsysJoystickState *	
+00657d0c	g_JoyModRefs	s32	
+00657d10	g_KbdModHost	LecShareHost *	
+00657d18	g_KbdRing	u32[256][2]	{key code, scan code}
+00658618	g_KbdModSource	GsysKeyboardState *	
+00658620	g_KbdKeys	u8[256]	
+00658720	g_KbdRingHead	s32	
+00658724	g_KbdRingTail	s32	
+00658728	g_KbdModRefs	s32	
+00658738	g_MouseModSource	GsysMouseState *	
+00658744	g_MouseModHost	LecShareHost *	
+006587dc	g_MouseModRefs	s32	
+006587e0	g_MouseX	s32	
+006587e4	g_MouseY	s32	
+006587e8	g_MouseButtons	u32	
+00658798	g_MouseVisibleStack	u8[16]	
+006587d8	g_MouseVisibleTop	s32	
+0065881c	g_MemModHost	LecShareHost *	
+00658824	g_InsaneMemUsed	s32	bytes allocated through MEMORY=rogue
+00658828	g_LecLogCounter	s32	
+00658830	g_LecUseRogueVideo	s32	nonzero: "VIDEO=rogue" else "VIDEO=insane"
+00658834	g_LecUseRogueMemory	s32	
+00658838	g_LecUseRogueMouse	s32	
+0065883c	g_LecUseRogueKeyboard	s32	
+00658840	g_LecUseRogueJoystick	s32	
+00658844	g_LecSleepTable	void *	
+00658848	g_LecDefaults	char[256]	service defaults string for LecMain [I size]
+00658948	g_LecDefaults2	char[256]	same for LecMain_Restart [I size]
+00708614	g_LecShare	LecShareHost *	
+00708638	g_FettDb	void *	Fett interface table (+0x18, +0x1c defaults; +0x20 run)
+00708608	g_FettShell	void *	

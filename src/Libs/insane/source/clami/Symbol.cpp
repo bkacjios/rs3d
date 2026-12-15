@@ -555,4 +555,1155 @@ RE_HOOK(0x00512d93, Symtab_Resize);
 // Not hooked (only reached through save/load and the debug view; kept for reference):
 // Symtab_Config (variadic), Symtab_Save, Symtab_Load, Symtab_Dump.
 
-//@@INTERP@@
+// ============================================================================================
+// Interpreter core
+// ============================================================================================
+//
+// A thread's ClamiExec holds a stack of ClamiNest entries (the "nesting stack", 50 deep). The
+// top entry's state says what the thread is doing; Clami_Execute dispatches on it. Reading a
+// token is itself a state (9..15): it stores the token in exec->token and pops, and the state
+// below consumes it on the next turn. Each nesting level also owns a ClamiExprFrame for the
+// operator-precedence expression evaluator. nest.skip != 0 means "parse but do not execute";
+// it is how false branches, loop exits and the whole compile pass are run.
+
+static inline ClamiNest *Top(ClamiExec *x) { return &x->nest[x->depth]; }
+static inline ClamiExprFrame *Frame(ClamiExec *x) { return &x->frame[x->depth]; }
+
+// Push a state; the new entry inherits "skipping" from the current top. Like the original,
+// depth is incremented before the overflow check.
+static s32 Push(ClamiExec *x, s32 state)
+{
+    s32 skip = Top(x)->skip;
+    x->depth++;
+    if (x->depth > 49)
+        return CLAMI_ERR_NESTING;
+    Top(x)->state = state;
+    Top(x)->skip = skip != 0;
+    return 0;
+}
+static inline void Pop(ClamiExec *x) { x->depth--; }
+static inline s32 PcOffset(ClamiExec *x) { return (s32)(x->pc - x->base); }
+
+// @ 0x00512f00  Clami_NativeSleep
+// Built-in "sleep()": the thread stops for this Script_RunThreads call.
+s32 __cdecl Clami_NativeSleep(ClamiNativeCtx *ctx)
+{
+    ctx->yield = 1;
+    return 0;
+}
+
+// @ 0x00512f20  Clami_Init
+s32 __cdecl Clami_Init(ClamiFunction *functions, s32 functionCount, ClamiConstant *constants,
+                       s32 constantCount, ClamiSymtabVtbl *symtab)
+{
+    g_clamiSymtab = symtab;
+    g_clamiFunctions = functions;
+    g_clamiFunctionCount = functionCount;
+    g_clamiConstants = constants;
+    g_clamiConstantCount = constantCount;
+    return 0;
+}
+
+// @ 0x00512f52  Clami_Term
+void __cdecl Clami_Term(void)
+{
+}
+
+s32 __cdecl Clami_Execute(ClamiExec *x, s32 step);
+
+// @ 0x00512f57  Clami_Compile
+// Runs the interpreter with the top entry marked "skip" and the token writers enabled: every
+// token read is appended to out as a compact escape sequence (see insane_script.md).
+s32 __cdecl Clami_Compile(ClamiExec *x, s32 step, char *out, s32 *outPos, s32 outMax)
+{
+    g_clamiCompileOut = out;
+    g_clamiCompilePos = outPos;
+    g_clamiCompileMax = outMax;
+    g_clamiCompiling = 1;
+    Top(x)->skip = (Top(x)->skip & 1) | 2;
+    s32 r = Clami_Execute(x, step);
+    g_clamiCompiling = 0;
+    return r;
+}
+
+s32 __cdecl Clami_BeginStatement(ClamiExec *x, s32 token);
+s32 __cdecl Clami_StepControl(ClamiExec *x, s32 token, const char *name, s32 nameLen);
+s32 __cdecl Clami_BeginDeclaration(ClamiExec *x, s32 token);
+s32 __cdecl Clami_StepDeclaration(ClamiExec *x, s32 token, const char *text, s32 len);
+s32 __cdecl Clami_StepParameters(ClamiExec *x, s32 token, const char *name, s32 nameLen);
+s32 __cdecl Clami_StepExpression(ClamiExec *x);
+
+static inline bool InControlRange(s32 st) { return (st > 0x10 && st < 0x29) || (st > 0x90 && st < 0xa9); }
+
+// @ 0x00512fd0  Clami_Execute
+// Returns 0 when a step finished (expression evaluated, or step mode) or the thread yielded,
+// -1 when the thread is done, or an error code (already reported by Clami_ReportError).
+s32 __cdecl Clami_Execute(ClamiExec *x, s32 step)
+{
+    for (;;) {
+        ClamiNest *top = Top(x);
+        switch (top->state) {
+        case CLAMI_ST_TOP:
+            if (x->pc >= x->end)
+                return CLAMI_DONE;
+            {
+                s32 r = Push(x, CLAMI_ST_STATEMENT);
+                if (r != 0)
+                    return r;
+            }
+            break;
+
+        default:
+            while (InControlRange(Top(x)->state)) {
+                g_clamiError = Clami_StepControl(x, x->token, x->base + x->tokValue, x->tokLen);
+                if (g_clamiError != 0)
+                    return Clami_ReportError(g_clamiError);
+            }
+            while (Top(x)->state > 0x31 && Top(x)->state < 0x42) {
+                g_clamiError = Clami_StepDeclaration(x, x->token, x->base + x->tokValue, x->tokLen);
+                if (g_clamiError != 0)
+                    return Clami_ReportError(g_clamiError);
+            }
+            while (Top(x)->state > 0 && Top(x)->state < 5) {
+                g_clamiError = Clami_StepParameters(x, x->token, x->base + x->tokValue, x->tokLen);
+                if (g_clamiError != 0)
+                    return Clami_ReportError(g_clamiError);
+            }
+            break;
+
+        case CLAMI_ST_STATEMENT:
+        case CLAMI_ST_CONSUME:
+            g_clamiStmtState = top->state;
+            Pop(x);
+            x->token = (s16)Clami_ReadKeyword(x, 0);
+            if (x->token < 0) {
+                if (Top(x)->state == CLAMI_ST_TOP)
+                    return CLAMI_DONE;          // end of text at statement level
+                return Clami_ReportError(x->token);
+            }
+            if (g_clamiStmtState != CLAMI_ST_CONSUME && x->token != 0x22 /* skipped $j block */) {
+                if (x->token == 0x1f) {         // not a keyword: expression statement
+                    s32 r = Push(x, CLAMI_ST_EXPR);
+                    if (r != 0)
+                        return r;
+                } else {
+                    g_clamiError = Clami_BeginStatement(x, x->token);
+                    if (g_clamiError != 0)
+                        return Clami_ReportError(g_clamiError);
+                    g_clamiError = Clami_BeginDeclaration(x, x->token);
+                    if (g_clamiError != 0)
+                        return Clami_ReportError(g_clamiError);
+                }
+            }
+            break;
+
+        case CLAMI_ST_PEEK:
+            x->token = (s16)Clami_ReadKeyword(x, 1);
+            Pop(x);
+            if (x->token < 0) {
+                if (x->token == CLAMI_ERR_EOF) {
+                    // end of text after an if: drop the pending else-peeks
+                    while (Top(x)->state == CLAMI_ST_IF_PEEK || Top(x)->state == (CLAMI_ST_IF_PEEK | CLAMI_ST_SKIPPED))
+                        Pop(x);
+                    if (Top(x)->state == CLAMI_ST_TOP)
+                        return CLAMI_DONE;
+                }
+                return Clami_ReportError(x->token);
+            }
+            break;
+
+        case CLAMI_ST_EXPR:
+        case 0x46: case 0x47: case 0x48: case 0x49: case 0x4a:
+        case 0x4b: case 0x4c: case 0x4d: case 0x4e:
+            x->token = (s16)Clami_StepExpression(x);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            return 0;                           // one expression step per call
+
+        case CLAMI_ST_READ_OPERAND:
+            x->token = (s16)Clami_ReadOperand(x, &x->tokValue, &x->tokLen);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        case CLAMI_ST_READ_OPERATOR:
+            x->token = (s16)Clami_ReadOperator(x, 0);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        case CLAMI_ST_READ_UNARY_OP:
+            x->token = (s16)Clami_ReadOperator(x, 1);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        case CLAMI_ST_READ_IDENT:
+            x->token = (s16)Clami_ReadIdentifier(x, &x->tokValue, &x->tokLen);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        case CLAMI_ST_READ_DECLEND:
+            x->token = (s16)Clami_ReadDeclEnd(x);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        case CLAMI_ST_READ_TERM:
+            x->token = (s16)Clami_ReadTerminator(x, top->jumpPatch);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        case CLAMI_ST_SKIP_BODY:
+            x->token = (s16)Clami_SkipFunctionBody(x, &x->tokValue, &x->tokLen);
+            if (x->token < 0)
+                return Clami_ReportError(x->token);
+            Pop(x);
+            break;
+        }
+        if (step != 0)
+            return 0;
+    }
+}
+
+// Push `first` then `second` (both inheriting skip); used by every compound statement.
+static s32 Push2(ClamiExec *x, s32 first, s32 second)
+{
+    s32 r = Push(x, first);
+    if (r != 0)
+        return r;
+    return Push(x, second);
+}
+
+// @ 0x0051380b  Clami_BeginStatement
+// Keyword tokens: 0 for, 1 if, 2 while, 3 break, 4 continue, 5 do, 6 else, 7 goto, 8 return,
+// 0x1c '{', 0x1d '}'. for/if/while already consumed their '(' (Clami_ReadKeyword).
+s32 __cdecl Clami_BeginStatement(ClamiExec *x, s32 token)
+{
+    switch (token) {
+    case 0:  // for ( init ; cond ; incr ) body
+        return Push2(x, CLAMI_ST_FOR_INIT, CLAMI_ST_EXPR);
+    case 1:  // if ( cond ) then [else ...]
+        return Push2(x, CLAMI_ST_IF, CLAMI_ST_EXPR);
+    case 2: {  // while ( cond ) body
+        s32 r = Push(x, CLAMI_ST_WHILE);
+        if (r != 0)
+            return r;
+        Top(x)->pos1 = PcOffset(x);                 // re-evaluate the condition from here
+        return Push(x, CLAMI_ST_EXPR);
+    }
+    case 3: case 4: case 7: case 0x1e:  // break, continue, goto
+        Insane_ErrorPrintf("Sorry, not implemented yet");
+        return CLAMI_ERR_SYNTAX;
+    case 5: {  // do body while ( cond );
+        s32 r = Push(x, CLAMI_ST_DO);
+        if (r != 0)
+            return r;
+        Top(x)->pos1 = PcOffset(x);
+        return Push(x, CLAMI_ST_STATEMENT);
+    }
+    case 6:
+        return CLAMI_ERR_UNEXPECTED_ELSE;
+    case 8:  // return expr ;
+        return Push2(x, CLAMI_ST_RETURN, CLAMI_ST_EXPR);
+    case 0x1c:  // {
+        return Push2(x, CLAMI_ST_BLOCK, CLAMI_ST_STATEMENT);
+    case 0x1d:  // }
+        if (Top(x)->state != CLAMI_ST_BLOCK)
+            return CLAMI_ERR_UNEXPECTED_RBRACE;
+        Pop(x);
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+// skip flag helpers: bit1 = disabled at this level, bit0 = inherited
+static inline void Disable(ClamiNest *n) { n->skip = (n->skip & 1) | 2; }
+static inline void Enable(ClamiNest *n) { n->skip &= 1; }
+
+// @ 0x00513f69  Clami_StepControl
+// token is exec->token: the terminator returned by the expression just evaluated (1 ')',
+// 2 ',', 3 ';'), or the keyword peeked/consumed. The condition value is exec->result.
+// Every skippable body is bracketed by a $j placeholder (EmitJumpPlaceholder) and its patch
+// (PatchJump) so that compiled code can jump over it instead of parsing it.
+s32 __cdecl Clami_StepControl(ClamiExec *x, s32 token, const char *name, s32 nameLen)
+{
+    (void)name; (void)nameLen;
+    ClamiNest *n = Top(x);
+    switch (n->state) {
+    case CLAMI_ST_IF:
+        if (token != 1)
+            return CLAMI_ERR_RPAREN_EXPECTED;
+        if (x->result == 0) {
+            n->state = CLAMI_ST_IF_THEN | CLAMI_ST_SKIPPED;
+            Disable(n);
+        } else {
+            n->state = CLAMI_ST_IF_THEN;
+            Enable(n);
+        }
+        Clami_EmitJumpPlaceholder(x);
+        return Push(x, CLAMI_ST_STATEMENT);
+    case CLAMI_ST_IF_THEN:
+    case CLAMI_ST_IF_THEN | CLAMI_ST_SKIPPED:
+        Clami_PatchJump(x);
+        n->state++;
+        return Push(x, CLAMI_ST_PEEK);
+    case CLAMI_ST_IF_PEEK:
+    case CLAMI_ST_IF_PEEK | CLAMI_ST_SKIPPED:
+        if (token == 6) {               // else
+            n->state++;
+            return Push(x, CLAMI_ST_CONSUME);
+        }
+        Pop(x);
+        return 0;
+    case CLAMI_ST_IF_ELSE:
+    case CLAMI_ST_IF_ELSE | CLAMI_ST_SKIPPED:
+        if (n->state == CLAMI_ST_IF_ELSE)
+            Disable(n);                 // then-branch ran: skip the else branch
+        else
+            Enable(n);
+        n->state++;
+        Clami_EmitJumpPlaceholder(x);
+        return Push(x, CLAMI_ST_STATEMENT);
+    case CLAMI_ST_IF_END:
+    case CLAMI_ST_IF_END | CLAMI_ST_SKIPPED:
+        Clami_PatchJump(x);
+        Pop(x);
+        return 0;
+
+    case CLAMI_ST_WHILE:
+        if (token != 1)
+            return CLAMI_ERR_RPAREN_EXPECTED;
+        if (x->result == 0) {
+            n->state = CLAMI_ST_WHILE_BODY | CLAMI_ST_SKIPPED;
+            Disable(n);
+        } else {
+            n->state = CLAMI_ST_WHILE_BODY;
+            Enable(n);
+        }
+        Clami_EmitJumpPlaceholder(x);
+        return Push(x, CLAMI_ST_STATEMENT);
+    case CLAMI_ST_WHILE_BODY:
+        Clami_PatchJump(x);
+        if (n->skip != 0) {
+            Pop(x);
+            return 0;
+        }
+        x->pc = x->base + n->pos1;     // back to the condition
+        n->state = CLAMI_ST_WHILE;
+        return Push(x, CLAMI_ST_EXPR);
+
+    case CLAMI_ST_FOR_INIT:
+        if (token != 2) {               // ',' evaluates another init expression
+            if (token != 3)
+                return CLAMI_ERR_SEMICOLON_EXPECTED;
+            n->state++;
+            n->pos1 = PcOffset(x);      // condition start
+        }
+        return Push(x, CLAMI_ST_EXPR);
+    case CLAMI_ST_FOR_COND:
+        if (token != 2) {
+            if (token != 3)
+                return CLAMI_ERR_SEMICOLON_EXPECTED;
+            n->state = x->result == 0 ? (CLAMI_ST_FOR_INCR | CLAMI_ST_SKIPPED) : CLAMI_ST_FOR_INCR;
+            n->pos2 = PcOffset(x);      // increment start
+            Disable(n);                 // the increment is only parsed here
+        }
+        Clami_EmitJumpPlaceholder(x);
+        return Push(x, CLAMI_ST_EXPR);
+    case CLAMI_ST_FOR_INCR:
+        Enable(n);
+        // fall through
+    case CLAMI_ST_FOR_INCR | CLAMI_ST_SKIPPED:
+        Clami_PatchJump(x);
+        if (token != 2) {
+            if (token != 1)
+                return CLAMI_ERR_RPAREN_EXPECTED;
+            n->state++;
+        }
+        Clami_EmitJumpPlaceholder(x);
+        return Push(x, CLAMI_ST_STATEMENT);
+    case CLAMI_ST_FOR_BODY:
+        Clami_PatchJump(x);
+        if (n->skip != 0) {
+            Pop(x);
+            return 0;
+        }
+        n->state++;
+        x->pc = x->base + n->pos2;     // run the increment
+        return Push(x, CLAMI_ST_EXPR);
+    case CLAMI_ST_FOR_NEXT:
+        n->state = CLAMI_ST_FOR_COND;
+        x->pc = x->base + n->pos1;     // then the condition again
+        return Push(x, CLAMI_ST_EXPR);
+
+    case CLAMI_ST_DO:
+        n->state++;
+        return Push(x, CLAMI_ST_CONSUME);
+    case CLAMI_ST_DO_WHILE:
+        if (token != 2)
+            return CLAMI_ERR_MISSING_WHILE;
+        n->state++;
+        return Push(x, CLAMI_ST_EXPR);
+    case CLAMI_ST_DO_COND:
+        if (token != 1)
+            return CLAMI_ERR_RPAREN_EXPECTED;
+        if (x->result == 0 || n->skip != 0) {
+            n->state++;
+            s32 r = Push(x, CLAMI_ST_READ_TERM);
+            if (r != 0)
+                return r;
+            Top(x)->jumpPatch = 0;
+            return 0;
+        }
+        n->state = CLAMI_ST_DO;
+        x->pc = x->base + n->pos1;
+        return Push(x, CLAMI_ST_STATEMENT);
+    case CLAMI_ST_DO_END:
+        if (token != 3)
+            return CLAMI_ERR_SEMICOLON_EXPECTED;
+        Pop(x);
+        return 0;
+
+    case CLAMI_ST_RETURN:
+        Pop(x);
+        if (Top(x)->skip == 0)
+            return CLAMI_DONE;          // value is in exec->result
+        return 0;
+    case CLAMI_ST_BLOCK:
+        return Push(x, CLAMI_ST_STATEMENT);
+
+    case CLAMI_ST_WHILE_BODY | CLAMI_ST_SKIPPED:
+    case CLAMI_ST_FOR_BODY | CLAMI_ST_SKIPPED:
+        Clami_PatchJump(x);
+        Pop(x);
+        return 0;
+    }
+    return 0;
+}
+
+// @ 0x0051507e  Clami_BeginDeclaration
+// static (9) / public (10) set the storage and consume the following type keyword; a type
+// keyword (13..26: char uchar short ushort long ulong int uint #define string pchar pshort
+// plong pint) starts a local declaration.
+s32 __cdecl Clami_BeginDeclaration(ClamiExec *x, s32 token)
+{
+    s32 r;
+    switch (token) {
+    case 9:
+    case 10:
+        if ((r = Push(x, CLAMI_ST_DECL)) != 0)
+            return r;
+        Top(x)->mode = token == 9 ? 1 : 2;
+        return Push(x, CLAMI_ST_CONSUME);
+    case 11:
+    case 12:  // unsigned, signed
+        Insane_ErrorPrintf("Sorry, Keyword not yet implemented");
+        return CLAMI_ERR_SYNTAX;
+    default:
+        if (token > 12 && token < 27) {
+            if ((r = Push(x, CLAMI_ST_DECL)) != 0)
+                return r;
+            Top(x)->mode = 0;
+        }
+        return 0;
+    }
+}
+
+// Table a declaration goes to: public -> 0 (global), static -> code statics, else the
+// thread's locals, except top-level declarations of a root thread, which go to the table
+// the code block was created with.
+static s32 DeclTable(ClamiExec *x, bool topLevelToGlobals)
+{
+    ClamiNest *n = Top(x);
+    if (n->mode & 2)
+        return 0;
+    if (n->mode & 1)
+        return x->native.statics;
+    if (topLevelToGlobals && x->native.isRoot != 0 && x->depth == 1)
+        return x->native.globals;
+    return x->native.locals;
+}
+
+// @ 0x005153c3  Clami_StepDeclaration
+// type name [= expr] {, name ...} ;     type name[size] [= { e, ... } | = "text"] ;
+// type name ( params ) { body }         (function definition)
+// Variables already present in a non-local table keep their value (flag 4: static
+// initialisers run once). token comes from Clami_ReadIdentifier: 1 ';' 2 '=' 3 '[' 4 '('
+// 5 ','; from Clami_ReadDeclEnd: 1 ';' 2 ',' 3 '={' 4 '="'; from Clami_ReadTerminator:
+// 2 ',' 3 ';' 6 '};' 7 '},'; or from an expression.
+s32 __cdecl Clami_StepDeclaration(ClamiExec *x, s32 token, const char *text, s32 len)
+{
+    ClamiNest *n = Top(x);
+    s32 r;
+    switch (n->state) {
+    case CLAMI_ST_DECL:
+        if (token < 13 || token > 26)
+            return CLAMI_ERR_TYPE_EXPECTED;
+        n->kind = (s16)token;
+        n->state = CLAMI_ST_DECL_NAME;
+        return Push(x, CLAMI_ST_READ_IDENT);
+
+    case CLAMI_ST_DECL_NAME:
+        switch (token) {
+        case 1: case 2: case 5:
+            if (n->skip == 0) {
+                s32 table = DeclTable(x, true);
+                void *old = g_clamiSymtab->FindN(table, text, 0, 0, len);
+                void *var = g_clamiSymtab->AllocN(table, text, n->kind - 13, 1, len);
+                if (var == 0)
+                    return CLAMI_ERR_OUT_OF_MEMORY;
+                if (var == old && table != x->native.locals)
+                    n->mode |= 4;
+            }
+            if (token == 1) {
+                Pop(x);
+            } else if (token == 2) {
+                n->state = CLAMI_ST_DECL_INIT;
+                n->pos1 = (s32)(text - x->base);
+                n->pos2 = len;
+                return Push(x, CLAMI_ST_EXPR);
+            } else {
+                return Push(x, CLAMI_ST_READ_IDENT);
+            }
+            return 0;
+        case 3:
+            n->state = CLAMI_ST_DECL_ARRAY;
+            n->pos1 = (s32)(text - x->base);
+            n->pos2 = len;
+            return Push(x, CLAMI_ST_EXPR);
+        case 4:
+            n->state = CLAMI_ST_DECL_PROC;
+            n->pos1 = (s32)(text - x->base);
+            n->pos2 = len;
+            return Push(x, CLAMI_ST_SKIP_BODY);
+        default:
+            return CLAMI_ERR_SEMICOLON_EXPECTED;
+        }
+
+    case CLAMI_ST_DECL_PROC:
+        if (token == 0) {
+            s32 table = (n->mode & 2) ? 0 : (n->mode & 1) ? x->native.statics : x->native.globals;
+            if (Script_CreateProcCode(table, x->native.statics, x->native.self, x->base + n->pos1,
+                                      n->pos2, text, text + len) == 0)
+                return CLAMI_ERR_OUT_OF_MEMORY;
+        }
+        Pop(x);
+        return 0;
+
+    case CLAMI_ST_DECL_ARRAY:
+        if (token != 4)
+            return CLAMI_ERR_RBRACKET_EXPECTED;
+        if (n->skip == 0) {
+            s32 table = DeclTable(x, true);
+            void *old = g_clamiSymtab->FindN(table, x->base + n->pos1, 0, 0, n->pos2);
+            // quirk: arrays always get at least 2 elements (count 1 would read as a scalar)
+            s32 count = x->result < 2 ? 2 : x->result;
+            void *var = g_clamiSymtab->AllocN(table, x->base + n->pos1, n->kind - 13, count, n->pos2);
+            if (var == 0)
+                return CLAMI_ERR_OUT_OF_MEMORY;
+            if (var == old && table != x->native.locals)
+                n->mode |= 4;
+        }
+        n->state = CLAMI_ST_DECL_ARRAY_END;
+        return Push(x, CLAMI_ST_READ_DECLEND);
+
+    case CLAMI_ST_DECL_ARRAY_END:
+        switch (token) {
+        case 1:
+            Pop(x);
+            return 0;
+        case 2:
+            n->state = CLAMI_ST_DECL_NAME;
+            return Push(x, CLAMI_ST_READ_IDENT);
+        case 3:
+            n->state = CLAMI_ST_DECL_LIST;
+            n->jumpPatch = 0;           // element index
+            return Push(x, CLAMI_ST_EXPR);
+        case 4:
+            n->state = CLAMI_ST_DECL_STRING;
+            n->jumpPatch = 0;
+            return Push(x, CLAMI_ST_EXPR);
+        default:
+            return CLAMI_ERR_SEMICOLON_EXPECTED;
+        }
+
+    case CLAMI_ST_DECL_INIT:
+        if (n->skip == 0 && (n->mode & 4) == 0) {
+            void *var = g_clamiSymtab->FindN(x->native.locals, x->base + n->pos1, 0, 0, n->pos2);
+            if (var == 0)
+                return CLAMI_ERR_VAR_UNKNOWN;
+            if (g_clamiSymtab->SetValue(var, 0, x->result) != 0)
+                return -2;
+        }
+        if (token == 2) {
+            n->state = CLAMI_ST_DECL_NAME;
+            return Push(x, CLAMI_ST_READ_IDENT);
+        }
+        if (token != 3 && token != 8)
+            return CLAMI_ERR_SEMICOLON_EXPECTED;
+        Pop(x);
+        return 0;
+
+    case CLAMI_ST_DECL_LIST:
+        if (n->skip == 0 && (n->mode & 4) == 0) {
+            void *var = g_clamiSymtab->FindN(x->native.locals, x->base + n->pos1, 0, 0, n->pos2);
+            if (var == 0)
+                return CLAMI_ERR_VAR_UNKNOWN;
+            s32 value = x->result;
+            s16 i = n->jumpPatch++;
+            if (g_clamiSymtab->SetValue(var, i, value) != 0)
+                return -2;
+        }
+        if (token == 2)
+            return Push(x, CLAMI_ST_EXPR);
+        if (token == 6) {               // };
+            Pop(x);
+            return 0;
+        }
+        if (token != 7)                 // },
+            return CLAMI_ERR_RBRACE_EXPECTED;
+        n->state = CLAMI_ST_DECL_NAME;
+        return Push(x, CLAMI_ST_READ_IDENT);
+
+    case CLAMI_ST_DECL_STRING:
+        if (n->skip == 0 && (n->mode & 4) == 0) {
+            s32 count;
+            void *var = g_clamiSymtab->FindN(x->native.locals, x->base + n->pos1, 0, &count, n->pos2);
+            if (var == 0)
+                return CLAMI_ERR_VAR_UNKNOWN;
+            if ((u32)count < strlen((const char *)x->result) + 1)
+                return CLAMI_ERR_INDEX;
+            strcpy((char *)var, (const char *)x->result);
+        }
+        if (token == 2) {
+            n->state = CLAMI_ST_DECL_NAME;
+            return Push(x, CLAMI_ST_READ_IDENT);
+        }
+        if (token != 3)
+            return CLAMI_ERR_SEMICOLON_EXPECTED;
+        Pop(x);
+        return 0;
+    }
+    (void)r;
+    return 0;
+}
+
+// @ 0x0051663c  Clami_StepParameters
+// A called function's code is "(type name, ...) { body }"; its thread starts in state 1.
+// The caller's arguments are in frame[depth].args (copied by Script_CallFunction).
+s32 __cdecl Clami_StepParameters(ClamiExec *x, s32 token, const char *name, s32 nameLen)
+{
+    ClamiNest *n = Top(x);
+    ClamiExprFrame *f = Frame(x);
+    s32 r;
+    switch (n->state) {
+    case CLAMI_ST_PROLOGUE:
+        n->state = CLAMI_ST_PROLOGUE2;
+        if ((r = Push(x, CLAMI_ST_READ_TERM)) != 0)
+            return r;
+        Top(x)->jumpPatch = 0;
+        return 0;
+    case CLAMI_ST_PROLOGUE2:
+        if (token == 1) {               // "()"
+            if (n->skip == 0 && f->argc != 0)
+                return CLAMI_ERR_WRONG_ARGS;
+            n->state = CLAMI_ST_TOP;
+            return 0;
+        }
+        n->state = CLAMI_ST_PARAM_TYPE;
+        return Push(x, CLAMI_ST_CONSUME);
+    case CLAMI_ST_PARAM_TYPE:
+        if (token < 13 || token > 26)
+            return CLAMI_ERR_TYPE_EXPECTED;
+        n->kind = (s16)token;
+        n->state = CLAMI_ST_PARAM_NAME;
+        return Push(x, CLAMI_ST_READ_IDENT);
+    case CLAMI_ST_PARAM_NAME:
+        if (token < 5 || token > 6)
+            return CLAMI_ERR_RPAREN_EXPECTED;
+        if (n->skip == 0) {
+            if (f->argc <= f->argBound)
+                return CLAMI_ERR_WRONG_ARGS;
+            void *var = g_clamiSymtab->AllocN(x->native.locals, name, n->kind - 13, 1, nameLen);
+            if (var == 0)
+                return CLAMI_ERR_OUT_OF_MEMORY;
+            if (g_clamiSymtab->SetValue(var, 0, f->args[f->argBound]) != 0)
+                return -2;
+        }
+        f->argBound++;
+        if (token == 6) {               // ')'
+            if (n->skip == 0 && f->argBound != f->argc)
+                return CLAMI_ERR_WRONG_ARGS;
+            n->state = CLAMI_ST_TOP;
+            return 0;
+        }
+        n->state = CLAMI_ST_PARAM_TYPE;
+        return Push(x, CLAMI_ST_CONSUME);
+    }
+    return 0;
+}
+
+s32 __cdecl Clami_InternString(ClamiExec *x, const char *s, s32 len, s32 *out);
+s32 __cdecl Clami_CallFunction(ClamiExec *x, s32 fn, s32 len, s32 *out);
+s32 __cdecl Clami_FetchOperand(ClamiExec *x, const char *name, s32 len, s32 index, s32 indexed, s32 *out);
+s32 __cdecl Clami_ReduceOperators(ClamiExec *x, s32 op);
+
+// Push a READ_TERM state that knows the current paren level.
+static s32 PushTerm(ClamiExec *x, s16 level)
+{
+    s32 r = Push(x, CLAMI_ST_READ_TERM);
+    if (r != 0)
+        return r;
+    Top(x)->jumpPatch = level;
+    return 0;
+}
+
+// @ 0x00516b91  Clami_StepExpression
+// Operator-precedence evaluation over the operand/operator stacks of frame[depth]. Operand
+// kinds from Clami_ReadOperand: 1 '(' 2 script call name( 3 native call 4 constant
+// 5 variable 6 name[ 7 "string" 8 compiled string 9 '!' 10 '~' 11 '-' 12 '&' 13 '--' 14 '++'.
+// Returns the terminator kind (1 ')' 2 ',' 3 ';' 4 ']' 6 '};' 7 '},') with the value in
+// exec->result, 0 to continue, or an error.
+s32 __cdecl Clami_StepExpression(ClamiExec *x)
+{
+    ClamiNest *n = Top(x);
+    ClamiExprFrame *f = Frame(x);
+    s32 value;
+    s32 r;
+    switch (n->state) {
+    case CLAMI_ST_EXPR_START:
+        if (x->token != 0) {            // empty expression: value 1 (e.g. "for(;;)")
+            x->result = 1;
+            Pop(x);
+            return x->token;
+        }
+        n->state = CLAMI_ST_EXPR_OPERAND;
+        return Push(x, CLAMI_ST_READ_OPERAND);
+
+    case CLAMI_ST_EXPR_OPERAND:
+        switch (x->token) {
+        case 1: case 13: case 14:
+            if (x->token == 14)
+                n->mode |= 8;           // prefix ++ (quirk: applies to every later operand too)
+            else if (x->token == 13)
+                n->mode |= 0x10;        // prefix --
+            else if (x->token == 1)
+                f->level++;
+            return Push(x, CLAMI_ST_READ_OPERAND);
+        case 2: case 3:
+            n->kind = x->token;
+            n->pos1 = x->tokValue;
+            n->pos2 = x->tokLen;
+            n->state = CLAMI_ST_EXPR_CALL;
+            if ((r = Push(x, CLAMI_ST_READ_TERM)) != 0)
+                return r;
+            Top(x)->jumpPatch = 0;
+            return 0;
+        case 4:
+            value = x->tokValue;
+            break;
+        case 5:
+            f->operands[f->operandCount].nameOff = x->tokValue;
+            f->operands[f->operandCount].nameLen = x->tokLen;
+            f->operands[f->operandCount].index = -1;
+            if ((r = Clami_FetchOperand(x, x->base + x->tokValue, x->tokLen, 0, 0, &value)) != 0)
+                return r;
+            break;
+        case 6:
+            n->pos1 = x->tokValue;
+            n->pos2 = x->tokLen;
+            n->state = CLAMI_ST_EXPR_INDEX;
+            return Push(x, CLAMI_ST_EXPR);
+        case 7:
+            if (n->skip == 0 && (r = Clami_InternString(x, x->base + x->tokValue, x->tokLen, &value)) != 0)
+                return r;
+            break;
+        case 8:
+            value = (s32)(x->base + x->tokValue);
+            break;
+        case 11: case 12:
+            n->mode |= 1;               // next operator is read as unary
+            // fall through
+        case 9: case 10:
+            value = 0;                  // unary operators work on a dummy 0 left operand
+            break;
+        default:
+            return CLAMI_ERR_BAD_OPERAND;
+        }
+        break;
+
+    case CLAMI_ST_EXPR_INDEX:
+        if (x->token != 4)
+            return CLAMI_ERR_RBRACKET_EXPECTED;
+        f->operands[f->operandCount].nameOff = n->pos1;
+        f->operands[f->operandCount].nameLen = n->pos2;
+        f->operands[f->operandCount].index = x->result;
+        if (f->operands[f->operandCount].index < 0)
+            return CLAMI_ERR_INDEX;
+        if ((r = Clami_FetchOperand(x, x->base + n->pos1, n->pos2, x->result, 1, &value)) != 0)
+            return r;
+        break;
+
+    case CLAMI_ST_EXPR_CALL:
+        f->argc = 0;
+        n->pos1 = x->tokValue;
+        n->pos2 = x->tokLen;
+        if (x->token == 0) {            // arguments follow
+            n->state = CLAMI_ST_EXPR_ARG;
+            return Push(x, CLAMI_ST_EXPR);
+        }
+        goto invoke;
+
+    case CLAMI_ST_EXPR_ARG:
+        if (x->token != 2 && x->token != 1)
+            return CLAMI_ERR_RPAREN_EXPECTED;
+        if (f->argc > 15)
+            return CLAMI_ERR_WRONG_ARGS;
+        f->args[f->argc] = x->result;
+        f->argc++;
+        if (x->token == 2)
+            return Push(x, CLAMI_ST_EXPR);
+        if (x->token != 1)
+            return CLAMI_ERR_RPAREN_EXPECTED;
+        // fall through
+    case CLAMI_ST_EXPR_INVOKE:
+    invoke:
+        x->native.repeat = 0;
+        if ((r = Clami_CallFunction(x, n->pos1, n->pos2, &value)) != 0)
+            return r;
+        // a native that set repeat is called again on the next step (polling natives)
+        n->state = x->native.repeat != 0 ? CLAMI_ST_EXPR_INVOKE : CLAMI_ST_EXPR_CALLED;
+        return 0;
+
+    case CLAMI_ST_EXPR_CALLED:
+        value = x->result;              // native result, or a called script thread's return
+        break;
+
+    case CLAMI_ST_EXPR_TERM:
+        if (x->token == 0) {            // no terminator: an operator follows
+            n->state = CLAMI_ST_EXPR_OPERATOR;
+            u16 unary = n->mode & 1;
+            if ((r = Push(x, unary ? CLAMI_ST_READ_UNARY_OP : CLAMI_ST_READ_OPERATOR)) != 0)
+                return r;
+            return 0;
+        }
+        if ((r = Clami_ReduceOperators(x, 0x1d)) != 0)
+            return r;
+        x->result = n->skip == 0 ? f->operands[f->operandCount - 1].value : 0;
+        Pop(x);
+        return x->token;
+
+    case CLAMI_ST_EXPR_OPERATOR: {
+        s32 op = x->token;
+        if (op == 0x1c || op == 0x1b) {         // postfix -- / ++
+            if (n->skip == 0) {
+                ClamiOperand *o = &f->operands[f->operandCount - 1];
+                if (o->nameOff < 0)
+                    return CLAMI_ERR_ASSIGN_TO_EXPR;
+                s32 type, count;
+                s32 *var = (s32 *)g_clamiSymtab->FindN(x->native.locals, x->base + o->nameOff, &type,
+                                                        &count, o->nameLen);
+                if (var != 0) {
+                    bool noIndex = o->index < 0;
+                    bool isArray = count > 1;
+                    s32 index = noIndex ? 0 : o->index;
+                    s32 delta = op == 0x1c ? -1 : 1;
+                    if (isArray && noIndex)
+                        return CLAMI_ERR_POINTER_EXPECTED;
+                    if (isArray || noIndex) {
+                        s32 v = g_clamiSymtab->GetValue(var, index);
+                        g_clamiSymtab->SetValue(var, index, v + delta);
+                    } else {                    // p[i]++ through a pointer variable
+                        switch (type) {
+                        case CLAMI_PCHAR:  ((s8 *)*var)[index] += (s8)delta; break;
+                        case CLAMI_PSHORT: ((s16 *)*var)[index] += (s16)delta; break;
+                        case CLAMI_PLONG:
+                        case CLAMI_PINT:   ((s32 *)*var)[index] += delta; break;
+                        default:           return CLAMI_ERR_POINTER_EXPECTED;
+                        }
+                    }
+                }
+            }
+        } else if (op == 0x1a) {                // ')'
+            if (f->level-- == 0)
+                return CLAMI_ERR_UNEXPECTED_RPAREN;
+        }
+        if (op != 0x1c && op != 0x1b && (r = Clami_ReduceOperators(x, op)) != 0)
+            return r;
+        if (op == 0x1a || op == 0x1c || op == 0x1b) {
+            s16 level = f->level;
+            n->state = CLAMI_ST_EXPR_TERM;
+            return PushTerm(x, level);
+        }
+        f->ops[f->opCount] = (s16)op;
+        f->opCount++;
+        if (f->opCount > 14)
+            return CLAMI_ERR_OPERATOR_OVERFLOW;
+        n->state = CLAMI_ST_EXPR_OPERAND;
+        return Push(x, CLAMI_ST_READ_OPERAND);
+    }
+
+    default:  // CLAMI_ST_EXPR: start a new expression
+        f->operandCount = 0;
+        f->opCount = 0;
+        f->level = 0;
+        f->operands[0].nameOff = -1;
+        n->mode = 0;
+        n->state = CLAMI_ST_EXPR_START;
+        if ((r = Push(x, CLAMI_ST_READ_TERM)) != 0)
+            return r;
+        Top(x)->jumpPatch = 0;
+        return 0;
+    }
+
+    // push the operand value, then look for a terminator at the current paren level
+    f->operands[f->operandCount].level = f->level;
+    f->operands[f->operandCount].value = value;
+    f->operandCount++;
+    if (f->operandCount >= 15)
+        return CLAMI_ERR_OPERAND_OVERFLOW;
+    f->operands[f->operandCount].nameOff = -1;
+    s16 level = f->level;
+    n->state = CLAMI_ST_EXPR_TERM;
+    return PushTerm(x, level);
+}
+
+// Hash used to share identical string literals.
+static s32 StringHash(const u8 *s, s32 len)
+{
+    if (len < 8) {
+        s32 h = len << 12;
+        for (s32 i = 0; i < len; i++)
+            h += s[i];
+        return h;
+    }
+    return len * 0x1000 + *(const s32 *)s + *(const s32 *)(s + len - 4);
+}
+
+// Decodes one escape at s[i] ('\\' already seen); returns the byte and advances i.
+// Octal: \ooo with first digit 0..2 (the original computes it with byte arithmetic that
+// equals d0*64 + d1*8 + d2 mod 256).
+static u8 DecodeEscape(const u8 *s, s32 &i, s32 len)
+{
+    u8 c = '\\';
+    switch (s[i + 1]) {
+    case '0': case '1': case '2':
+        if (i < len - 3) {
+            c = (u8)(s[i + 1] * 0x40 | (s[i + 2] * 8 + 0x80) | (s[i + 3] - '0'));
+            i += 3;
+        }
+        break;
+    case '\\': i += 1; break;
+    case 'n': i += 1; c = '\n'; break;
+    case 'r': i += 1; c = '\r'; break;
+    case 't': i += 1; c = '\t'; break;
+    }
+    return c;
+}
+
+// @ 0x00518207  Clami_InternString
+// String literals become <data> variables "$STRING_%08X" in the global table: {s32 hash,
+// s32 rawLen, chars..., 0}. A literal equal to an existing one (same hash, raw length and
+// decoded text) reuses it; other names with the hash are skipped by probing hash+1, ...
+// Quirk: a record with the same hash and length but different text is not skipped: Alloc
+// returns that same record (same type and size) and it is overwritten with the new text.
+s32 __cdecl Clami_InternString(ClamiExec *x, const char *str, s32 len, s32 *out)
+{
+    (void)x;
+    const u8 *s = (const u8 *)str;
+    char name[40];
+    s32 dummy;
+    s32 hash = StringHash(s, len);
+    for (s32 probe = 0;; probe++) {
+        sprintf(name, "$STRING_%08X", hash + probe);
+        s32 *rec = (s32 *)g_clamiSymtab->Find(0, name, 0, &dummy);
+        if (rec == 0)
+            break;
+        if (hash != rec[0] || len != rec[1])
+            continue;
+        s32 i = 0, j = 0;
+        while (i < len) {
+            s32 c = (s8)s[i];
+            if (c == '\\' && i < len - 1) {
+                switch (s[i + 1]) {
+                case '0': case '1': case '2':
+                    if (i < len - 3) {
+                        c = ((s8)s[i + 1] - '0') * 0x40 | ((s8)s[i + 2] * 8 - 0x180) | ((s8)s[i + 3] - '0');
+                        i += 3;
+                    }
+                    break;
+                case '\\': i++; break;
+                case 'n': i++; c = '\n'; break;
+                case 'r': i++; c = '\r'; break;
+                case 't': i++; c = '\t'; break;
+                }
+            }
+            if (((s8 *)rec)[8 + j] != c)
+                break;
+            i++;
+            j++;
+        }
+        if (i >= len) {
+            *out = (s32)(rec + 2);
+            return 0;
+        }
+        break;   // same hash and length, other text: falls into Alloc with this name
+    }
+    s32 *rec = (s32 *)g_clamiSymtab->Alloc(0, name, CLAMI_DATA, len + 9);
+    if (rec == 0)
+        return CLAMI_ERR_OUT_OF_MEMORY;
+    rec[0] = hash;
+    rec[1] = len;
+    s32 k = 0;
+    for (s32 m = 0; m < len; m++) {
+        u8 c = s[m];
+        if (c == '\\' && m < len - 1)
+            c = DecodeEscape(s, m, len);
+        ((u8 *)rec)[8 + k++] = c;
+    }
+    ((u8 *)rec)[8 + k] = 0;
+    *out = (s32)(rec + 2);
+    return 0;
+}
+
+typedef s32(__cdecl *NativeFn)(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32,
+                               s32, s32);
+typedef s32(__cdecl *NativeCtxFn)(ClamiNativeCtx *, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32,
+                                  s32, s32, s32, s32, s32, s32);
+
+// @ 0x00518651  Clami_CallFunction
+// kind 3: native g_clamiFunctions[fn], always called with all 16 argument slots (unused
+// ones hold stale values). Otherwise fn/len name a script function, run as a child thread.
+s32 __cdecl Clami_CallFunction(ClamiExec *x, s32 fn, s32 len, s32 *out)
+{
+    ClamiNest *n = Top(x);
+    ClamiExprFrame *f = Frame(x);
+    if (n->kind == 3) {
+        ClamiFunction *nf = &g_clamiFunctions[fn];
+        if (f->argc < -nf->argc || (nf->argc >= 0 && nf->argc != f->argc))
+            return CLAMI_ERR_WRONG_ARGS;
+        if (n->skip == 0) {
+            const s32 *a = f->args;
+            if ((nf->flags & CLAMI_FN_PASSCTX) == 0)
+                *out = ((NativeFn)nf->fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9],
+                                          a[10], a[11], a[12], a[13], a[14], a[15]);
+            else
+                *out = ((NativeCtxFn)nf->fn)(&x->native, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7],
+                                             a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
+        }
+        if (nf->flags & CLAMI_FN_RETSHORT)
+            *out = (s16)*out;
+        if (nf->flags & CLAMI_FN_RETCHAR)
+            *out = (s8)*out;
+        x->result = *out;
+    } else if (n->skip == 0 &&
+               Script_CallFunction(x->native.statics, x->native.self, x->base + fn, len) == 0) {
+        char name[80];
+        s32 m = len < 0x50 ? len : 0x4f;
+        strncpy(name, x->base + fn, m);
+        name[m] = 0;
+        Insane_ErrorPrintf("Error calling function '%s'", name);
+        return CLAMI_ERR_FUNC_UNKNOWN;
+    }
+    return 0;
+}
+
+// @ 0x00518bcb  Clami_FetchOperand
+// Reads a variable (or element `index` when indexed) from the locals chain. Prefix ++/--
+// (nest.mode 8/0x10) are applied here: the variable is updated and the new value returned.
+// An array used without index yields its address.
+s32 __cdecl Clami_FetchOperand(ClamiExec *x, const char *name, s32 len, s32 index, s32 indexed, s32 *out)
+{
+    ClamiNest *n = Top(x);
+    s32 delta = (n->mode & 8) != 0;
+    if (n->mode & 0x10)
+        delta = -1;
+    if (n->skip != 0)
+        return 0;
+    s32 type, count;
+    s32 *var = (s32 *)g_clamiSymtab->FindN(x->native.locals, name, &type, &count, len);
+    if (var == 0) {
+        char msg[80];
+        s32 m = len < 0x50 ? len : 0x4f;
+        strncpy(msg, name, m);
+        msg[m] = 0;
+        Insane_ErrorPrintf("Unknown operand '%s'", msg);
+        return CLAMI_ERR_VAR_UNKNOWN;
+    }
+    bool isArray = count > 1;
+    if (isArray && indexed == 0) {
+        if (n->mode & 0x18)
+            return CLAMI_ERR_POINTER_EXPECTED;
+        *out = (s32)var;
+        return 0;
+    }
+    if (!isArray && indexed != 0) {         // p[i] through a pointer variable
+        switch (type) {
+        case CLAMI_PCHAR:
+            *out = ((s8 *)*var)[index] + delta;
+            if (delta != 0)
+                ((s8 *)*var)[index] = (s8)*out;
+            break;
+        case CLAMI_PSHORT:
+            *out = ((s16 *)*var)[index] + delta;
+            if (delta != 0)
+                ((s16 *)*var)[index] = (s16)*out;
+            break;
+        case CLAMI_PLONG:
+        case CLAMI_PINT:
+            *out = ((s32 *)*var)[index] + delta;
+            if (delta != 0)
+                ((s32 *)*var)[index] = *out;
+            break;
+        default:
+            return CLAMI_ERR_POINTER_EXPECTED;
+        }
+        return 0;
+    }
+    *out = g_clamiSymtab->GetValue(var, index) + delta;
+    if (delta != 0)
+        g_clamiSymtab->SetValue(var, index, *out);
+    return 0;
+}
+
+// @ 0x00518e5d  Clami_ReduceOperators
+// Applies stacked operators of the same paren level while the incoming operator `op` binds
+// less tightly (or equally, for left-associative ones). op 0x1d (end of expression) reduces
+// everything; op 0x1a ')' reduces at least one.
+s32 __cdecl Clami_ReduceOperators(ClamiExec *x, s32 op)
+{
+    ClamiExprFrame *f = Frame(x);
+    bool first = true;
+    while (f->operandCount > 1 &&
+           f->operands[f->operandCount - 1].level == f->operands[f->operandCount - 2].level) {
+        s32 top = f->ops[f->opCount - 1];
+        bool reduce = (op == 0x1a && first) || op == 0x1d ||
+                      g_clamiOpPrecedence[op] < g_clamiOpPrecedence[top] ||
+                      (g_clamiOpPrecedence[op] == g_clamiOpPrecedence[top] && g_clamiOpRightAssoc[top] == 0);
+        if (!reduce)
+            break;
+        if (Top(x)->skip == 0) {
+            s32 r = Clami_EvalOperator(x, f->operandCount - 2, f->operandCount - 1, f->opCount - 1,
+                                       &f->operands[f->operandCount - 2].value);
+            if (r != 0)
+                return r;
+        }
+        f->operands[f->operandCount - 2].level = f->level;
+        f->operands[f->operandCount - 2].nameOff = -1;
+        f->opCount--;
+        f->operandCount--;
+        first = false;
+    }
+    f->operands[f->operandCount - 1].level = f->level;
+    return 0;
+}
+
+// The interpreter core is not hooked yet: it is large and only verified by reading. The
+// built-in sleep() and the trivial init functions are safe to replace.
+RE_HOOK(0x00512f00, Clami_NativeSleep);
+RE_HOOK(0x00512f20, Clami_Init);
+RE_HOOK(0x00512f57, Clami_Compile);

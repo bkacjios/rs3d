@@ -15,6 +15,9 @@
 #                            .game.log  the game's own log (ROGUE.LOG / ORIGINAL.LOG)
 #                            .re.log    rogue_re.dll hook log (hooked runs)
 set -uo pipefail
+# One game run at a time: all runs share work/game and work/wineprefix.
+exec 8>"$(cd "$(dirname "$0")/../.." && pwd)/work/game.lock"
+flock 8
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$ROOT/work"
 GAME="$WORK/game"
