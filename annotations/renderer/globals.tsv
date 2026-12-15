@@ -276,3 +276,15 @@
 00797e80	g_halTransList	HalTransEntry[512]	
 0079ae80	g_halMaterials	HalMaterial[2048]	material table
 007ace80	g_halDLEnd	u8 *	write limit of the current DL block (block + 0x1007)
+006d18a8	g_sortHead	s16	sorted triangle list: last inserted node (search hint), then flush cursor; -1 = empty
+006d18ac	g_sortCount	s16	nodes used (SortNode 0x18 bytes at 0x6d1ae8)
+006d18ae	g_sortTail	s16	last node in sort order; heightmap flush starts here and walks prev
+006d18f0	g_sortDir	u8	sort direction
+006d26e8	g_d3dEnumIndex	u8	running index of enumerated D3D devices
+006d1518	g_d3dEnumDDCaps	DDCAPS *	points at a STACK local of d3d_EnumDeviceCallback while modes are enumerated
+006d15a0	g_d3dEnumModes	u8 *	mode record array of the device being enumerated
+006d15a8	g_d3dModeStore	u8[4][0xc0]	mode records (u16 w, u16 h, u8 bpp, u8 pad) x 32 per device
+006d19a0	g_clipListB	u32[10]	second ping-pong index list of d3d_ClipTriangle (first is g_clipTri 0x6d1978)
+006d19c8	g_clipOut	D3DTLVERTEX[9]	polygon produced by d3d_ClipTriangle
+0072b568	g_hmapShift	u8	log2 height-sample spacing
+0072b574	g_hmapSide	u16	grid side in vertices
