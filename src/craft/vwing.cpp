@@ -1,5 +1,5 @@
 // V-wing handler (funcmap vwing.c, 0x0041f990..).
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 struct VwingVars {
@@ -117,3 +117,46 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
     Vwing_AnimFlap(vars->flapNode[1], vars->flapInfo[1], g_CtrlAxes[cv->player][1] * -45.0f);
 }
 RE_HOOK(0x0041FCAE, Vwing_Control);
+
+RE_FUNC(0x0041F990, void, __cdecl, Vwing_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x0042085B, void, __cdecl, Vwing_Update, (void* vars, f32 dt));
+
+// 0x00420d83: player V-wing object (vars 0x30 bytes). The common craft handler, except that
+// with g_GameInfoFlags3 bit 2 the V-wing gets a bigger shadow and is drawn scaled by 1.4.
+s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc normal = {
+        0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
+        reinterpret_cast<void*>(0x005EA1F0), 0.2f, 0.15f, 1, FREE_CIFR_FIRST,
+        Vwing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
+    };
+    static const CraftDesc big = {
+        0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
+        reinterpret_cast<void*>(0x005EA1F0), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
+        Vwing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Vwing_Control), Vwing_Update, nullptr,
+    };
+    bool isBig = (g_GameInfoFlags3 & 2) != 0;
+    if (msg != MSG_DRAW || (g_LoopFlags & 4))
+        return Craft_HandleMsg(obj, msg, data, isBig ? big : normal);
+
+    CraftVars* cv = Player_Craft(*static_cast<s32*>(obj->mem));
+    void** args = reinterpret_cast<void**>(data);
+    Model_ReleaseSphereSlot(cv->inst);
+    if (cv->statusFlags & CRAFTST_HIDDEN)
+        return 1;
+    if (Viewport_Camera(cv->player)[2] != 3) {
+        if (isBig) {
+            // scale the root node matrix (inst +0x28) in place
+            HalMatrix scale;
+            HalMatrix* root = reinterpret_cast<HalMatrix*>(reinterpret_cast<u8*>(cv->inst) + 0x28);
+            hal_MtxSetScale(&scale, 1.4f, 1.4f, 1.4f);
+            hal_MtxMul(root, &scale, root);
+        }
+        Model_Draw(args[0], cv->inst, &cv->body.frame, 1.0f);
+        if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
+            Shadow_Draw(args[2], args[0], &cv->body.frame, cv->shadow);
+    }
+    Craft_DrawHud(0, args, &cv->body.frame);
+    return 1;
+}
+RE_HOOK(0x00420D83, Vwing_Handler);

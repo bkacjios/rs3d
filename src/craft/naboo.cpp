@@ -1,5 +1,5 @@
 // Naboo starfighter handler (funcmap naboo.c, 0x00418d00..).
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 struct NabooVars {
@@ -62,3 +62,18 @@ void __cdecl Naboo_Control(NabooVars* vars, f32 dt)
     Naboo_AnimFlap(vars->flapNode[1], vars->flapInfo[1], g_CtrlAxes[cv->player][1] * -45.0f);
 }
 RE_HOOK(0x00419012, Naboo_Control);
+
+RE_FUNC(0x00418D00, void, __cdecl, Naboo_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x00419755, void, __cdecl, Naboo_Update, (void* vars, f32 dt));
+
+// 0x00419a46: player Naboo object (vars 0x24 bytes): create/destroy/update/draw/hit/reset.
+s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x24, "koelsch", "nv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 524, 533,
+        reinterpret_cast<void*>(0x005E9A68), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
+        Naboo_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Naboo_Control), Naboo_Update, nullptr,
+    };
+    return Craft_HandleMsg(obj, msg, data, d);
+}
+RE_HOOK(0x00419A46, Naboo_Handler);

@@ -1,5 +1,5 @@
 // Snowspeeder handler (funcmap speeder.c, 0x0041a4b0..).
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 struct SpeederVars {
@@ -15,10 +15,6 @@ enum {
     ACT_AIRBRAKE_L = 10,   // [I] left air brake: hard turn
     ACT_AIRBRAKE_R = 11,
 };
-
-// GameInfo word at 0x704248 (cheatFlags[3]); bit 0x20000000 doubles the air-brake yaw gain
-// while the boost state is up. [I]
-#define g_GameInfoFlags3 RE_GLOBAL(0x00704248, u32)
 
 RE_FUNC(0x0041B57B, void, __cdecl, Speeder_AnimFlap, (void* mtx, void* info, f32 angle));
 
@@ -159,3 +155,114 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
                        vars->slow ? 0.75f : 1.0f, dt);
 }
 RE_HOOK(0x0041A9C4, Speeder_Control);
+
+RE_FUNC(0x0041A4B0, void, __cdecl, Speeder_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x0041BA07, void, __cdecl, Speeder_Update, (void* vars, f32 dt));
+// Tow cable (speeder.c): one cable, owned by the speeder object.
+RE_FUNC(0x0041D560, void*, __cdecl, TowCable_Create, (void));
+RE_FUNC(0x0041E5F0, void, __cdecl, TowCable_Free, (void));
+RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, void* state, f32 dt));
+RE_FUNC(0x0041E12E, void, __cdecl, TowCable_Draw, (void* drawArgs));
+// Annotated as Trails_IsActive: moves the cable from state 3 to 4 when `target` is the object
+// it is wrapped around, and returns the old state. [I]
+RE_FUNC(0x0041E319, s32, __cdecl, TowCable_CheckTarget, (void* target));
+RE_FUNC(0x0041EF0D, void, __cdecl, Craft_UpdateTrails, (s32 player, f32 dt));
+
+// 0x0064aea8: set by the camera code while it follows another object (the tow-cable view):
+// the speeder then only runs its cable. [I]
+#define g_CameraTracking RE_GLOBAL(0x0064AEA8, u8)
+// 0x00646190: the speeder vars, also kept in a global
+#define g_SpeederVars    RE_GLOBAL(0x00646190, SpeederVars*)
+
+// Message 9 carries a record with an object class at +0x18 and the object at +4. [I]
+static void Speeder_OnMsg9(u8* data)
+{
+    if ((s8)data[0x18] == 0xe)
+        TowCable_CheckTarget(*reinterpret_cast<void**>(data + 4));
+}
+
+// 0x0041c0b8: player snowspeeder object (vars 0x120 bytes, also in g_SpeederVars). The common
+// craft handler plus the tow cable; while g_CameraTracking is set only the cable is simulated.
+s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x120, "snowspeeder", "sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c", 911, 920,
+        reinterpret_cast<void*>(0x00646198), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
+        Speeder_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Speeder_Control), Speeder_Update, nullptr,
+    };
+    SpeederVars* vars = static_cast<SpeederVars*>(obj->mem);
+
+    if (g_CameraTracking != 0) {
+        CraftVars* cv;
+        switch (msg) {
+        case MSG_DESTROY:
+            cv = Player_Craft(vars->player);
+            Craft_FreeAttached(cv);
+            gsys_free(cv->shadow);
+            Model_FreeInst(cv->inst);
+            Secondary_Free();
+            Trails_Free(0);
+            TowCable_Free();
+            break;
+        case MSG_UPDATE: {
+            cv = Player_Craft(vars->player);
+            ObjFrame hook;
+            Model_GetLocator(cv->inst, const_cast<char*>("scnd"), 0, &hook, nullptr, 0);
+            TowCable_Update(&hook, reinterpret_cast<u8*>(vars) + 0x30, *data);
+            Craft_UpdateTrails(0, *data);
+            break;
+        }
+        case MSG_DRAW:
+            cv = Player_Craft(vars->player);
+            Model_ReleaseSphereSlot(cv->inst);
+            TowCable_Draw(data);
+            break;
+        case 9:
+            Speeder_OnMsg9(reinterpret_cast<u8*>(data));
+            break;
+        }
+        return 1;
+    }
+    if (msg != MSG_DESTROY && (g_LoopFlags & 4))
+        return 1;
+    switch (msg) {
+    case MSG_CREATE:
+        vars = static_cast<SpeederVars*>(Craft_HandleCreate(obj, data, d));
+        g_SpeederVars = vars;
+        // Craft_HandleCreateTail with the cable created between the weapons and the trails
+        {
+            CraftVars* cv = Player_Craft((s32)data[0]);
+            cv->weapon = reinterpret_cast<void*>((u32)Secondary_SetupFromProfile(0));
+            TowCable_Create();
+            Trails_Create(cv, 0, d.trailParams);
+            List_Insert(g_ObjListIds[1], obj);
+            List_Insert(g_ObjListIds[0xe], obj);
+            cv->shadow = Shadow_Create(d.shadowW, d.shadowL, d.shadowType);
+            u16 soundParams[2] = {obj->id, cv->craftType};
+            Obj_Create(reinterpret_cast<void*>(EngineSound_Handler), soundParams, 1, 100);
+            Obj_Create(reinterpret_cast<void*>(Glow_Handler), &obj->id, 1, 100);
+        }
+        break;
+    case MSG_DESTROY:
+        Craft_HandleDestroy(Player_Craft(vars->player), FREE_CIFR_FIRST);
+        TowCable_Free();
+        break;
+    case MSG_DRAW: {
+        CraftVars* cv = Player_Craft(vars->player);
+        if (!(cv->statusFlags & CRAFTST_HIDDEN)) {
+            Craft_HandleDraw(cv, reinterpret_cast<void**>(data));
+            TowCable_Draw(data);
+        } else {
+            Model_ReleaseSphereSlot(cv->inst);
+        }
+        break;
+    }
+    case 9:
+        Speeder_OnMsg9(reinterpret_cast<u8*>(data));
+        break;
+    default:
+        return Craft_HandleMsg(obj, msg, data, d);
+    }
+    return 1;
+}
+RE_HOOK(0x0041C0B8, Speeder_Handler);

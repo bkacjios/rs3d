@@ -1,5 +1,5 @@
 // Y-wing handler (funcmap ywing.c, 0x00425a80..).
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 struct YwingVars {
@@ -44,3 +44,24 @@ void __cdecl Ywing_Control(YwingVars* vars, f32 dt)
     Camera_UpdateCraft(vars->player, 0.28125f, 0.28125f, &Player_Craft(vars->player)->orient, 1.0f, dt);
 }
 RE_HOOK(0x00425D50, Ywing_Control);
+
+RE_FUNC(0x00425A80, void, __cdecl, Ywing_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x0042650D, void, __cdecl, Ywing_Update, (void* vars, f32 dt));
+
+// The Y-wing always carries the ion cannon in secondary slot 1 (type 1, 255 shots).
+static void __cdecl Ywing_SetupIonCannon(void)
+{
+    Secondary_Setup(1, 1, 0xff, 0);
+}
+
+// 0x0042685f: player Ywing object (vars 0x18 bytes): create/destroy/update/draw/hit/reset.
+s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x18, "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
+        reinterpret_cast<void*>(0x005EA790), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
+        Ywing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Ywing_Control), Ywing_Update, Ywing_SetupIonCannon,
+    };
+    return Craft_HandleMsg(obj, msg, data, d);
+}
+RE_HOOK(0x0042685F, Ywing_Handler);

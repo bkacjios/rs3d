@@ -2,7 +2,7 @@
 // Only Awing_Control is decompiled so far; Init/Update/Fire/Handler and the animation helpers
 // still run in the original.
 #include "simulation/craft.h"
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 // Per-craft vars handed to the A-wing callbacks. The flap pairs are (model node, anim info).
@@ -86,3 +86,18 @@ void __cdecl Awing_Control(AwingVars* vars, f32 dt)
     }
 }
 RE_HOOK(0x0040BFD1, Awing_Control);
+
+RE_FUNC(0x0040BBC0, void, __cdecl, Awing_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x0040CAF1, void, __cdecl, Awing_Update, (void* vars, f32 dt));
+
+// 0x0040d1a7: player Awing object (vars 0x4c bytes): create/destroy/update/draw/hit/reset.
+s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x4c, "awing", "av != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 740, 749,
+        reinterpret_cast<void*>(0x005E89F8), 0.125f, 0.125f, 0, FREE_ATTACHED_FIRST,
+        Awing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Awing_Control), Awing_Update, nullptr,
+    };
+    return Craft_HandleMsg(obj, msg, data, d);
+}
+RE_HOOK(0x0040D1A7, Awing_Handler);

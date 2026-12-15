@@ -28,6 +28,10 @@ enum PlayerCtrlFlag {
     CTRLF_NO_CRASH      = 0x1000000, // [I] collisions do not hurt (cheat)
     CTRLF_ROLL_BUTTON   = 0x2000000, // [I] action 0x10 turns the turn axis into roll
 };
+// GameInfo word at 0x704248 (cheatFlags[3]), game-wide craft options [I]:
+//   0x00000002 big V-wing (model drawn at 1.4x, bigger shadow)
+//   0x20000000 snowspeeder air brake turns twice as hard while the boost state is up
+#define g_GameInfoFlags3 RE_GLOBAL(0x00704248, u32)
 // Combined analog stick per device: [0] pitch axis, [1] turn axis (stride 0x14).
 #define g_CtrlAxes       (reinterpret_cast<f32 (*)[5]>(0x00706920))
 // Viewport camera object: +0 u16 flags (0x80: dying camera), +4 u16 camera mode (2, 3 = cockpit).

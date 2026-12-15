@@ -1,5 +1,5 @@
 // TIE Interceptor handler (funcmap interceptor.c, 0x00417d30..).
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 struct InterceptorVars {
@@ -15,3 +15,18 @@ void __cdecl Interceptor_Control(InterceptorVars* vars, f32 dt)
     Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, k);
 }
 RE_HOOK(0x00417FC2, Interceptor_Control);
+
+RE_FUNC(0x00417D30, void, __cdecl, Interceptor_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x0041853C, void, __cdecl, Interceptor_Update, (void* vars, f32 dt));
+
+// 0x0041884f: player Interceptor object (vars 0x18 bytes): create/destroy/update/draw/hit/reset.
+s32 __cdecl Interceptor_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x18, "tie_inter", "iv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\interceptor.c", 479, 488,
+        reinterpret_cast<void*>(0x00646148), 0.125f, 0.125f, 7, FREE_ATTACHED_FIRST,
+        Interceptor_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Interceptor_Control), Interceptor_Update, nullptr,
+    };
+    return Craft_HandleMsg(obj, msg, data, d);
+}
+RE_HOOK(0x0041884F, Interceptor_Handler);

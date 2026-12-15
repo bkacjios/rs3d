@@ -1,5 +1,5 @@
 // X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
-#include "simulation/craft_ctrl.h"
+#include "simulation/craft_obj.h"
 #include "simulation/sim.h"
 
 // Per-craft vars of the X-wing callbacks.
@@ -122,3 +122,18 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
                        vars->speedScale, dt);
 }
 RE_HOOK(0x004247E1, Xwing_Control);
+
+RE_FUNC(0x0042445A, void, __cdecl, Xwing_Init, (void* vars, s32 player, u16 status));
+RE_FUNC(0x00425170, void, __cdecl, Xwing_Update, (void* vars, f32 dt));
+
+// 0x004255c7: player Xwing object (vars 0x28 bytes): create/destroy/update/draw/hit/reset.
+s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static const CraftDesc d = {
+        0x28, "xwing", "xv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 668, 677,
+        reinterpret_cast<void*>(0x005EA5C8), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
+        Xwing_Init, reinterpret_cast<void (__cdecl*)(void*, f32)>(Xwing_Control), Xwing_Update, nullptr,
+    };
+    return Craft_HandleMsg(obj, msg, data, d);
+}
+RE_HOOK(0x004255C7, Xwing_Handler);
