@@ -738,3 +738,186 @@ fail:
     return 0xffff;
 }
 RE_HOOK(0x005724b0, d3dtex_CreateTexture);
+
+// ---- d3dtex_Init (0x00573190) ----------------------------------------------------------------------------------------
+
+// Accumulates the best format of one search. Strictly lower scores win unless a rule says otherwise.
+typedef struct FmtPick {
+    s32 idx;
+    s32 sum;
+} FmtPick;
+
+static inline void pick_better(FmtPick* p, s32 i, s32 score)
+{
+    if (score < p->sum) {
+        p->idx = i;
+        p->sum = score;
+    }
+}
+
+#define FMT_ASSERT(bestIdx, line) \
+    do { \
+        if ((bestIdx) == 0xffff) \
+            Assert_Fail((const char*)0x0063b38c /* "mini!=0xFFFF" */, (const char*)0x0063b280, (line)); \
+    } while (0)
+
+// 00573190: clear the texture and palette tables, enumerate the texture formats the device supports and choose, for each
+// source class, the format whose channel sizes are closest to what the converters want. The result is stored in the
+// g_d3dFmt* indices. A search that finds nothing asserts and stores 0xffff.
+void d3dtex_Init(void)
+{
+    for (int i = 0; i < 0x800; i++)
+        g_d3dTextures[i] = NULL;
+    for (int i = 0; i < 0x800; i++)
+        g_d3dPalettes[i].rgb = NULL;
+    d3dtex_SelectUVQuirkMode();
+    g_d3dTexFormatCount = 0;
+    g_d3d.device->lpVtbl->EnumTextureFormats(g_d3d.device, (D3DEnumPixelFormatsCallback)d3dtex_EnumFormatCallback, NULL);
+
+    const s32 n = g_d3dTexFormatCount;
+    const D3DTexFormat* ft = g_d3dTexFormats;
+#define KIND(i) (ft[i].kind & 0xf)
+#define IS_RGB(i) (KIND(i) == 2 || KIND(i) == 3)
+#define HAS_ALPHA(i) ((ft[i].kind & 0x8000) != 0)
+
+    // formats picked by the shared scorer (sum of channel errors, ties broken by the largest error)
+    struct { s32 best, sum, max; } sc;
+#define SC_BEGIN() (sc.best = 0xffff, sc.sum = 0x100, sc.max = 0x100)
+
+    SC_BEGIN();
+    for (s32 i = 0; i < n; i++)
+        if (IS_RGB(i))
+            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 5, 5, 5, 1);
+    FMT_ASSERT(sc.best, 0x632);
+    g_d3dFmtRGBA16 = sc.best;
+
+    SC_BEGIN();
+    for (s32 i = 0; i < n; i++)
+        if (IS_RGB(i) && HAS_ALPHA(i))
+            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 5, 5, 5, 8);
+    FMT_ASSERT(sc.best, 0x650);
+    g_d3dFmtRGBA16AlphaPlane = sc.best;
+
+    SC_BEGIN();
+    for (s32 i = 0; i < n; i++)
+        if (IS_RGB(i))
+            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 0);
+    FMT_ASSERT(sc.best, 0x66b);
+    g_d3dFmtRGBA32 = sc.best;
+
+    SC_BEGIN();
+    for (s32 i = 0; i < n; i++)
+        if (IS_RGB(i) && HAS_ALPHA(i))
+            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 8);
+    FMT_ASSERT(sc.best, 0x688);
+    g_d3dFmtRGBA32Alpha = sc.best;
+
+    // CI4 (no alpha): palettised formats and RGB ones (penalised by 0x20) close to 8 bits per channel; a PAL4 format wins ties
+    FmtPick p = {0xffff, 0x100};
+    for (s32 i = 0; i < n; i++) {
+        u32 k = KIND(i);
+        s32 score = abs((s32)ft[i].bBits - 8) + abs((s32)ft[i].gBits - 8) + abs((s32)ft[i].rBits - 8);
+        if (k == 2 || k == 3) {
+            pick_better(&p, i, score + 0x20);
+        } else if (k == 0 || k == 1) {
+            if (score < p.sum || (score == p.sum && k == 0)) {
+                p.idx = i;
+                p.sum = score;
+            }
+        }
+    }
+    FMT_ASSERT(p.idx, 0x6c0);
+    g_d3dFmtCI4 = p.idx;
+
+    // CI4 / CI8 with alpha or colour key: RGB formats with alpha close to 8888
+    p = (FmtPick){0xffff, 0x100};
+    for (s32 i = 0; i < n; i++)
+        if (IS_RGB(i) && HAS_ALPHA(i))
+            pick_better(&p, i, abs((s32)ft[i].aBits - 8) + abs((s32)ft[i].bBits - 8) + abs((s32)ft[i].gBits - 8) +
+                                   abs((s32)ft[i].rBits - 8));
+    FMT_ASSERT(p.idx, 0x6e0);
+    g_d3dFmtCI8Alpha = p.idx;
+    g_d3dFmtCI4Alpha = p.idx;
+
+    // CI8 (no alpha): PAL8 or RGB closest to 888
+    p = (FmtPick){0xffff, 0x100};
+    for (s32 i = 0; i < n; i++) {
+        u32 k = KIND(i);
+        s32 score = abs((s32)ft[i].bBits - 8) + abs((s32)ft[i].gBits - 8) + abs((s32)ft[i].rBits - 8);
+        if (k == 2 || k == 3)
+            pick_better(&p, i, score + 0x20);
+        else if (k == 1)
+            pick_better(&p, i, score);
+    }
+    FMT_ASSERT(p.idx, 0x70d);
+    g_d3dFmtCI8 = p.idx;
+
+    // I4 (no alpha): luminance formats with 4 bit L, or RGB ones with G (counted twice) and B near 4
+    p = (FmtPick){0xffff, 0x100};
+    for (s32 i = 0; i < n; i++) {
+        u32 k = KIND(i);
+        if (k == 2 || k == 3)
+            pick_better(&p, i, abs((s32)ft[i].bBits - 4) + 2 * abs((s32)ft[i].gBits - 4) + 0x20);
+        else if (k == 5)
+            pick_better(&p, i, abs((s32)ft[i].gBits - 4));
+    }
+    FMT_ASSERT(p.idx, 0x73a);
+    g_d3dFmtI4 = p.idx;
+
+    // IA4: alpha-capable formats, luminance 4/4 or RGB with G, A and B near 4
+    p = (FmtPick){0xffff, 0x100};
+    for (s32 i = 0; i < n; i++) {
+        if (!HAS_ALPHA(i))
+            continue;
+        u32 k = KIND(i);
+        if (k == 2 || k == 3)
+            pick_better(&p, i, abs((s32)ft[i].aBits - 4) + 2 * abs((s32)ft[i].gBits - 4) + 0x20 + abs((s32)ft[i].bBits - 4));
+        else if (k == 5)
+            pick_better(&p, i, abs((s32)ft[i].aBits - 4) + abs((s32)ft[i].gBits - 4));
+    }
+    FMT_ASSERT(p.idx, 0x76a);
+    g_d3dFmtIA4 = p.idx;
+
+    // I8 (no alpha): RGB 888 by the shared scorer, luminance by the distance of L from 8 (which then sets the maximum too)
+    SC_BEGIN();
+    for (s32 i = 0; i < n; i++) {
+        u32 k = KIND(i);
+        if (k == 2 || k == 3) {
+            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 0);
+        } else if (k == 5) {
+            s32 score = abs((s32)ft[i].gBits - 8);
+            if (score < sc.sum) {
+                sc.best = i;
+                sc.sum = score;
+                sc.max = score;
+            }
+        }
+    }
+    FMT_ASSERT(sc.best, 0x792);
+    g_d3dFmtI8 = sc.best;
+
+    // IA8: alpha-capable RGB 8888 by the shared scorer, luminance by L and A near 8
+    SC_BEGIN();
+    for (s32 i = 0; i < n; i++) {
+        if (!HAS_ALPHA(i))
+            continue;
+        u32 k = KIND(i);
+        if (k == 2 || k == 3) {
+            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 8);
+        } else if (k == 5) {
+            s32 score = abs((s32)ft[i].aBits - 8) + abs((s32)ft[i].gBits - 8);
+            if (score < sc.sum) {
+                sc.best = i;
+                sc.sum = score;
+                sc.max = score;
+            }
+        }
+    }
+    FMT_ASSERT(sc.best, 0x7bd);
+    g_d3dFmtIA8 = sc.best;
+#undef KIND
+#undef IS_RGB
+#undef HAS_ALPHA
+#undef SC_BEGIN
+}
+RE_HOOK(0x00573190, d3dtex_Init);
