@@ -31,3 +31,4 @@ RE_FUNC(0x00568A50, f32, __fastcall, hal_VecLength, (HalVec3* v));
 RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
 RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
+RE_FUNC(0x00568D10, void, __fastcall, hal_QuatMul, (HalQuat* a, HalQuat* b, HalQuat* out));   // out = a * b, no aliasing

@@ -282,6 +282,11 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
   a step below 0.01 is dropped; `speed` moves by `step` towards `desired` and is clamped to
   `<= desired` (drops are immediate).
 
+- Orientation (`Camera_Update` 0x45f109, types 2/3): mode 1 turns the view towards the target
+  by `angle * Camera+0xac` per frame (0.05 / 0.065 / 0.075 by craft type), with no dt: a
+  frame-rate dependent lerp (turns in faster above 30 Hz, it does not lag). Other modes use
+  `Camera_LookAt` (immediate).
+
 ### Why the chase camera falls behind the ship (original bug)
 
 `Camera.minDt` (+0xa4) is set to 1/30 by `Camera_ResetState` (0x46280f) and afterwards only goes

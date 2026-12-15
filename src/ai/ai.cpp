@@ -1,7 +1,9 @@
 // AI record helpers (src/ai/ai.c, 0x00401000..0x004034bb): health, mode, object links and
 // '|'-separated choice lists. Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/sim.md.
+#include "simulation/ai.h"
 #include "simulation/craft.h"
 #include "simulation/craft_fn.h"
+#include "simulation/craft_fire.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
 
@@ -247,3 +249,84 @@ f32 __cdecl Ai_AngleToEx(f32* frame, f32* target, HalVec3* outAxis, f32* outDist
     return angle;
 }
 RE_HOOK(0x004014DB, Ai_AngleToEx);
+
+// ---------------------------------------------------------------------------------------------
+// Movement helpers (0x004019be, 0x00402b49, 0x00402c27).
+#define k_aiDegToRad  RE_GLOBAL(0x005BF2D0, f32)   // 0.017453292
+#define k_aiQuarter   RE_GLOBAL(0x005BF2D4, f32)   // 0.25
+#define k_aiThirtieth RE_GLOBAL(0x005BF2D8, f32)   // 1/30
+#define k_aiMinTurn   RE_GLOBAL(0x005BF2E8, double) // 0.1 degrees
+#define k_aiHalfRange RE_GLOBAL(0x005BF2E4, f32)   // 64.0: (rand & 0x7f) - 64 is -64..63
+#define k_aiWobbleDeg RE_GLOBAL(0x005BF2F0, f32)   // 0.35433072 = 45 / 127
+#define g_AiWobblePitch RE_GLOBAL(0x00645A14, f32) // shared by every AI: last random angles
+#define g_AiWobbleRoll  RE_GLOBAL(0x00645A10, f32)
+
+// 0x004019be: wander parameters. The cones are stored as cosines, the rates quartered; +0x124
+// gets a random start delay of 0..29 frames at 30 Hz.
+void __cdecl Ai_InitWander(void* ai, f32 coneA, f32 rateA, f32 coneB, f32 rateB)
+{
+    u8* p = (u8*)ai;
+    *(f32*)(p + 0x114) = (f32)crt_cos((double)(coneA * k_aiDegToRad));
+    *(f32*)(p + 0x118) = rateA * k_aiQuarter;
+    *(f32*)(p + 0x11c) = (f32)crt_cos((double)(coneB * k_aiDegToRad));
+    *(f32*)(p + 0x120) = rateB * k_aiQuarter;
+    s32 r = crt_rand() % 30;
+    *(f32*)(p + 0x124) = (f32)r * k_aiThirtieth;
+    p[0x135] = 1;
+    p[0x136] = 0;
+    p[0x137] = 0;
+}
+RE_HOOK(0x004019BE, Ai_InitWander);
+
+// 0x00402b49: steer towards the group leader's position (limited by AiMove_SteerToward to
+// maxDist) and turn the frame's axes (+0xc, +0x18) by the angle, clamped to +-rate degrees.
+// Turns under 0.1 degrees are skipped.
+void __cdecl Ai_TurnToLeader(void* ai, ObjFrame* frame, f32 maxDist, f32 rate)
+{
+    f32 leaderBuf[3];
+    f32* leader = AiGroup_GetLeaderPos(ai, leaderBuf);
+    HalVec3 axis;
+    AiMove_SteerToward(frame, leader, maxDist, &axis.x);
+    f32 target[3] = { axis.x, axis.y, axis.z };
+    f32 angle = Ai_AngleTo((f32*)frame, target, &axis);
+    if (!(crt_fabs((double)angle) > k_aiMinTurn))
+        return;
+    if (angle > rate)
+        angle = rate;
+    else if (-rate > angle)
+        angle = -rate;
+    HalQuat q;
+    hal_QuatFromAxisAngle(&q, &axis, angle);
+    HalVec3* a1 = (HalVec3*)((u8*)frame + 0xc);
+    HalVec3* a2 = (HalVec3*)((u8*)frame + 0x18);
+    hal_QuatRotateVector(&q, a1, a1);
+    hal_QuatRotateVector(&q, a2, a2);
+}
+RE_HOOK(0x00402B49, Ai_TurnToLeader);
+
+// 0x00402c27: random jitter of amplitude ai+0x162 * 45/127 degrees about (axis2 x axis1) and
+// axis2. The two angles are globals: with (u8)mode != 0 the last angles (of any AI) are reused.
+void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode)
+{
+    s8 amount = *((s8*)ai + 0x162);
+    if (amount == 0)
+        return;
+    HalVec3* a1 = (HalVec3*)((u8*)frame + 0xc);
+    HalVec3* a2 = (HalVec3*)((u8*)frame + 0x18);
+    HalVec3 side;
+    hal_VecCross(&side, a2, a1);
+    if ((u8)mode == 0) {
+        f32 amp = (f32)amount * k_aiWobbleDeg;
+        s32 r = crt_rand() & 0x7f;
+        g_AiWobblePitch = (f32)(((long double)r - k_aiHalfRange) / ((long double)k_aiHalfRange / amp));
+        r = crt_rand() & 0x7f;
+        g_AiWobbleRoll = (f32)(((long double)r - k_aiHalfRange) / ((long double)k_aiHalfRange / amp));
+    }
+    HalQuat qa, qb, q;
+    hal_QuatFromUnitAxisAngle(&qa, &side, g_AiWobblePitch);
+    hal_QuatFromUnitAxisAngle(&qb, a2, g_AiWobbleRoll);
+    hal_QuatMul(&qb, &qa, &q);
+    hal_QuatRotateVector(&q, a1, a1);
+    hal_QuatRotateVector(&q, a2, a2);
+}
+RE_HOOK(0x00402C27, Ai_Wobble);
