@@ -367,3 +367,105 @@ void __cdecl Wingman_UpdateBank(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x004B8928, Wingman_UpdateBank);
+
+// 0x004B83D4: movement of a wingman by state (+0x5c). State 2 (shot down): gains 1.2/s downward speed, rolls the
+// nose down toward vertical (the angle between forward and world up above 67.5 degrees is turned by at most 0.6 degrees
+// per frame plus a 2 degree roll about Z), falls with the velocity (+0x24) and crashes (state 3) when the ground
+// (height at +0x58 under the model) is reached: the wreck stays for +0x60 = 0.5 s timers, the loop emitter object
+// (+0x50) and the shadow block (+0x3c) are freed. Other states: slides along the velocity for 3 seconds (+0x54) over
+// the ground, tilting to the ground normal by at most 5 degrees, with a crash sound every 0.5 s while falling, then
+// state 4. Always ends by refreshing the model matrix.
+s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
+{
+    HalVec3 up = {0.0f, 1.0f, 0.0f};
+    f32* pos = static_cast<f32*>(vars);
+    HalVec3* fwd = reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0xc);
+    HalVec3* upAxis = reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0x18);
+    WorldHit hit;
+    if (VarAt<u8>(vars, 0x5c) == 2) {
+        VarAt<f32>(vars, 0x28) = 1.2f * dt + VarAt<f32>(vars, 0x28);
+        f32 angle = Math_Acos(hal_VecDot(&up, fwd)) * 57.29578f;
+        if (67.5f < angle) {
+            HalVec3 axis;
+            hal_VecCross(&axis, fwd, &up);
+            if (0.0001f < hal_VecLength(&axis)) {
+                HalQuat roll, turn, both;
+                hal_QuatFromAxisIndex(&roll, 2, 2.0f);
+                hal_QuatFromAxisAngle(&turn, &axis, angle <= 0.6f ? angle : 0.6f);
+                hal_QuatMul(&turn, &roll, &both);
+                hal_QuatRotateVector(&both, fwd, fwd);
+                hal_QuatRotateVector(&both, upAxis, upAxis);
+            }
+        }
+        pos[0] = pos[9] * dt + pos[0];
+        pos[1] = pos[10] * dt + pos[1];
+        pos[2] = pos[11] * dt + pos[2];
+        Ai_FindTargetNear(VarAt<void*>(vars, 0x38), dt, 10);
+        Frame_Orthonormalize(static_cast<ObjFrame*>(vars));
+        f32 ground = World_GetHeight(pos[0], pos[2], g_HeightCache, &hit);
+        if (ground <= pos[1] - VarAt<f32>(vars, 0x58)) {
+            VarAt<f32>(vars, 0x64) = ground;
+            pos[1] = ground - VarAt<f32>(vars, 0x58);
+            VarAt<u32>(vars, 0x54) = 0;
+            VarAt<u8>(vars, 0x5c) = 3;
+            Wingman_PlaySfx_c(static_cast<HalVec3*>(vars));
+            VarAt<f32>(vars, 0x60) = 0.5f;
+            if (VarAt<s16>(vars, 0x50) != -1) {
+                Obj_Delete(VarAt<u16>(vars, 0x50));
+                VarAt<u16>(vars, 0x50) = 0xffff;
+            }
+            if (VarAt<void*>(vars, 0x3c) != nullptr) {
+                gsys_free(VarAt<void*>(vars, 0x3c));
+                VarAt<void*>(vars, 0x3c) = nullptr;
+            }
+        }
+    } else {
+        VarAt<f32>(vars, 0x54) = VarAt<f32>(vars, 0x54) + dt;
+        if (3.0f <= VarAt<f32>(vars, 0x54)) {
+            Ai_SaveState(VarAt<void*>(vars, 0x38), VarAt<void*>(vars, 0x34));
+            VarAt<u8>(vars, 0x5c) = 4;
+            Wingman_PlaySfx_22(static_cast<HalVec3*>(vars));
+        } else {
+            pos[0] = VarAt<f32>(vars, 0x24) * dt + pos[0];
+            pos[2] = VarAt<f32>(vars, 0x2c) * dt + pos[2];
+            pos[1] = World_GetHeight(pos[0], pos[2], g_HeightCache, &hit) - VarAt<f32>(vars, 0x58);
+            if (VarAt<f32>(vars, 0x64) <= pos[1]) {
+                pos[9] = pos[9] * 0.96f;
+                pos[11] = pos[11] * 0.96f;
+            } else {
+                if (VarAt<f32>(vars, 0x54) < 2.0f) {
+                    HalQuat q;
+                    hal_QuatFromUnitAxisAngle(&q, upAxis, 2.0f);
+                    hal_QuatRotateVector(&q, fwd, fwd);
+                    hal_QuatRotateVector(&q, upAxis, upAxis);
+                    Frame_Orthonormalize(static_cast<ObjFrame*>(vars));
+                }
+                VarAt<f32>(vars, 0x64) = pos[1];
+                pos[9] = pos[9] * 0.9f;
+                pos[11] = pos[11] * 0.9f;
+            }
+            f32 angle = Math_Acos(hal_VecDot(&hit.normal, upAxis)) * 57.29578f;
+            if (2.0f < angle) {
+                HalVec3 axis;
+                hal_VecCross(&axis, upAxis, &hit.normal);
+                if (0.0001f < hal_VecLength(&axis)) {
+                    HalQuat q;
+                    hal_QuatFromAxisAngle(&q, &axis, angle <= 5.0f ? angle : 5.0f);
+                    hal_QuatRotateVector(&q, fwd, fwd);
+                    hal_QuatRotateVector(&q, upAxis, upAxis);
+                    Frame_Orthonormalize(static_cast<ObjFrame*>(vars));
+                }
+            }
+            VarAt<f32>(vars, 0x60) = VarAt<f32>(vars, 0x60) - dt;
+            if (VarAt<f32>(vars, 0x60) <= 0.0f) {
+                VarAt<f32>(vars, 0x60) = 0.5f;
+                Wingman_PlaySfx_c(static_cast<HalVec3*>(vars));
+            }
+            if (Ai_FindTargetNear(VarAt<void*>(vars, 0x38), dt, 10) == 1)
+                VarAt<u32>(vars, 0x54) = 0;
+        }
+    }
+    Frame_ToMatrix(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x30) + 0x28), static_cast<ObjFrame*>(vars), VarAt<f32>(vars, 0x44));
+    return 0;
+}
+RE_HOOK(0x004B83D4, Wingman_UpdateMove);
