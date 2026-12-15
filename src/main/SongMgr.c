@@ -1109,3 +1109,11 @@ uint8_t __cdecl SongMgr_LoadLevel()
     return 1;
 }
 RE_HOOK(0x00488CD7, SongMgr_LoadLevel);
+
+// Empty original functions (debug leftovers of the PC build). Stub2 is called with two pushed arguments (cdecl).
+void __cdecl SongMgr_Stub0(void) {}
+RE_HOOK(0x00488860, SongMgr_Stub0);
+void __cdecl SongMgr_Stub1(void) {}
+RE_HOOK(0x0048886A, SongMgr_Stub1);
+void __cdecl SongMgr_Stub2(void) {}
+RE_HOOK(0x0048AEEA, SongMgr_Stub2);

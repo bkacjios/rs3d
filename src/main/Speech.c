@@ -411,3 +411,7 @@ int __cdecl Speech_GetCurrent(float* timeLeft)
     return g_speechCurId;
 }
 RE_HOOK(0x0048BB10, Speech_GetCurrent);
+
+// 0048aeef: empty original function.
+void __cdecl Speech_Stub(void) {}
+RE_HOOK(0x0048AEEF, Speech_Stub);

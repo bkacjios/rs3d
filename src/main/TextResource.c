@@ -70,6 +70,8 @@ static int __cdecl TextRes_Load(const char* fileName, uint8_t sayMode)
     return 1;
 }
 
+RE_HOOK(0x0048CA90, TextRes_Load);
+
 // 0048ccf2: load the optional lngm.dat override map, then the game text file.
 void __cdecl TextRes_LoadGame(const char* fileName)
 {

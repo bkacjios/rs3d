@@ -904,12 +904,12 @@ typedef struct TEXTRES_HEADER {    /* *_TXT header, little-endian, 0x1c bytes */
 } TEXTRES_HEADER;
 
 typedef struct TEXANIM_SLOT {      /* @ 0064c1b0[8], 10 bytes */
-    /* 0x00 */ s16 materialId;
-    /* 0x02 */ u8  a;
-    /* 0x03 */ u8  b;
-    /* 0x04 */ s16 rate;            /* 8.8 frames per second */
-    /* 0x06 */ s16 accum;
-    /* 0x08 */ s16 flags;           /* 0 = free; bit0 = direction */
+    /* 0x00 */ u16 tex;             /* texture handle (hal_TexGetPalette of the material) */
+    /* 0x02 */ u8  first;           /* first palette entry rotated */
+    /* 0x03 */ u8  count;           /* number of entries rotated */
+    /* 0x04 */ u16 flags;           /* 0 = free; bit0 = direction (set: +1, clear: -1) */
+    /* 0x06 */ u16 rate;            /* 8.8 steps per second */
+    /* 0x08 */ u16 accum;           /* 8.8 accumulator; one step per 0x100 */
 } TEXANIM_SLOT;
 /* audio audio: MusyX PC stream API, hw dispatch, software mixers (sal), game speech player, GSM 06.10 decoder. */
 /* audio aux range: MusyX PC software mixer (hw / sal layers), MusyX stream API,
