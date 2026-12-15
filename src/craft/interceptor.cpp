@@ -84,7 +84,7 @@ void __cdecl Interceptor_FireLasers(InterceptorVars* vars, u32 gun)
         if (vars->aimId != -1)
             Laser_TurnToward(&shot, &vars->aimPos, 0.8f);
     }
-    Weapon_Fire(2, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9938), 1, 12.5f);
+    Weapon_Fire(2, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9938), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(nullptr, &shot.pos, &cv->body.vel, 15.0f, 0.2f, 0, 0xb, 0x6e, 0x3c);
 }

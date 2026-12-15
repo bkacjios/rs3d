@@ -60,7 +60,7 @@ void __cdecl T16_FireLasers(T16Vars* vars, u32 gun)
     CraftVars* cv = Player_Craft(vars->player);
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
-    s32 id = Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9E30), 1, 12.5f);
+    s32 id = Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9E30), 1, 12.5f, cv->damageScale);
     struct {
         u16 kind;          // 1
         u8 unk_02[0x16];   // left uninitialised by the original

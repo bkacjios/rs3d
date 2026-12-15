@@ -60,10 +60,10 @@ typedef struct CraftVars {
     f32  refireTimer;       /* +0x160 counts down; lasers fire at <= 0, then += refireDelay */
     f32  refireDelay;       /* +0x164 seconds between laser shots, per craft */
     f32  unk_168;
-    f32  unk_16c;           /* +0x16c Craft_Reset: 1.0, 2.0 with cheat bit 0x400 [I] */
+    f32  damageScale;       /* +0x16c 7th Weapon_Fire argument of the lasers: 1.0, 2.0 with cheat bit 0x400 */
     f32  unk_170;
     f32  unk_174;
-    void *weapon;           /* +0x178 [I] */
+    u32  secondaryType;     /* +0x178 secondary weapon type of slot 0 (Secondary_SetupFromProfile) */
     f32  unk_17c;
     u16  statusFlags;       /* +0x180 CraftStatus bits */
     u8   unk_182[2];

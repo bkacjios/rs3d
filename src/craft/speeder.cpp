@@ -235,7 +235,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         // Craft_HandleCreateTail with the cable created between the weapons and the trails
         {
             CraftVars* cv = Player_Craft((s32)data[0]);
-            cv->weapon = reinterpret_cast<void*>((u32)Secondary_SetupFromProfile(0));
+            cv->secondaryType = Secondary_SetupFromProfile(0);
             TowCable_Create();
             Trails_Create(cv, 0, d.trailParams);
             List_Insert(g_ObjListIds[1], obj);
@@ -285,18 +285,18 @@ void __cdecl Speeder_FireLasers(SpeederVars* vars, CraftVars* cv)
         Model_GetLocator(cv->inst, const_cast<char*>("ab"), 0, &shot, &mtx, 0);
         Craft_LocalToWorld(&shot.pos, reinterpret_cast<const void*>(0x005E9BE0), cv);
         Speeder_AimDir(vars, &shot);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
         mid = shot.pos;
         Model_GetLocator(cv->inst, const_cast<char*>("ab"), 1, &shot, &mtx, 1);
         Craft_LocalToWorld(&shot.pos, reinterpret_cast<const void*>(0x005E9BEC), cv);
         Speeder_AimDir(vars, &shot);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
     } else {
         Model_GetLocator(cv->inst, const_cast<char*>("ab"), 0, &shot, &mtx, 0);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
         mid = shot.pos;
         Model_GetLocator(cv->inst, const_cast<char*>("ab"), 1, &shot, &mtx, 1);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f);
+        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
     }
     FF_PlayEffect(8, -1, -1, -1, 0);
     mid.x = (shot.pos.x + mid.x) * 0.5f;

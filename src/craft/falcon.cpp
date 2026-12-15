@@ -65,9 +65,9 @@ void __cdecl Falcon_FireLasers(FalconVars* vars, u32 gun)
     ObjFrame shot;
     HalMatrix mtx;
     Model_GetLocator(cv->inst, name, 0, &shot, &mtx, 0);
-    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9748), 1, 12.5f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9748), 1, 12.5f, cv->damageScale);
     Model_GetLocator(cv->inst, name, 1, &shot, &mtx, 1);
-    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9748), 1, 12.5f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E9748), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(nullptr, &shot.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x2f, 0x6e, 0x3c);
     Craft_SayOnce((g_GameLevel != 0xf ? (s32)0xFFFFFEA7 : 0) + 0x28c, 9);

@@ -179,7 +179,7 @@ void __cdecl Xwing_Update(XwingVars* vars, f32 dt)
         u16 target;
         if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
                                cv->objId)) {
-            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, vars->secGun, target);
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->secondaryType, vars->secGun, target);
             vars->secGun ^= 1;
             FF_PlayEffect(9, -1, -1, -1, 0);
         }
@@ -221,7 +221,7 @@ void __cdecl Xwing_FireLasers(XwingVars* vars, u32 gun, f32* outPos)
         Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005EA5D0) + gun * 0xc, cv);
     if (vars->aimId != -1)
         Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
-    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA538), 1, 12.5f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA538), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     if (outPos != nullptr)
         Craft_StoreShotPos(outPos, &shot);
@@ -682,3 +682,152 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
     return fire;
 }
 RE_HOOK(0x004218B4, Secondary_Update);
+
+// ---------------------------------------------------------------------------------------------
+// 0x00423bf6: secondary weapon launch
+
+// Per-type tables, indexed by SecondarySlot.upgraded (0 normal, 1 upgraded).
+#define g_SecSpeedType2      RE_ARRAY(0x005EA3B0, f32)   // {9, 11}
+#define g_SecDamageType2     RE_ARRAY(0x005EA3B8, f32)   // {1, 1.7}
+#define g_SecSpeedType5      RE_ARRAY(0x005EA3C0, f32)   // {9, 11}
+#define g_SecDamageType5     RE_ARRAY(0x005EA3C8, f32)   // {1, 1.7}
+#define g_SecHomingA3        RE_ARRAY(0x005EA3D0, f32)   // {9, 11}  homing record +0x0c, type 3
+#define g_SecHomingB3        RE_ARRAY(0x005EA3D8, f32)   // {10, 11} homing record +0x10, type 3
+#define g_SecDamageType3     RE_ARRAY(0x005EA3E0, f32)   // {1, 1.7}
+#define g_SecHomingA8        RE_ARRAY(0x005EA3E8, f32)   // {7.5, 9.5}
+#define g_SecHomingB8        RE_ARRAY(0x005EA3F0, f32)   // {9, 10}
+#define g_SecDamageType8     RE_ARRAY(0x005EA3F8, f32)   // {1.5, 2.2}
+#define g_SecSpeedType7      RE_ARRAY(0x005EA400, f32)   // {9, 11}
+#define g_SecDamageType7     RE_ARRAY(0x005EA408, f32)   // {1, 1.7}
+#define g_SecDamageBomb      RE_ARRAY(0x005EA410, f32)   // {1, 1.7}
+#define g_SecParamsOne       (reinterpret_cast<const void*>(0x005EA428))   // {1, 1, 1}
+#define g_SecCockpitOffset   (reinterpret_cast<const void*>(0x005EA438))   // {0, -0.1, -1.2}
+
+// Message 10 to a fresh projectile: homing setup.
+struct HomingMsg {
+    u16 unk_00;     // +0x00 0
+    u16 target;     // +0x02 object to home on
+    u32 unk_04;     // +0x04 0
+    f32 unk_08;     // +0x08 10.0
+    f32 turnA;      // +0x0c per-type table [I]
+    f32 turnB;      // +0x10 per-type table [I]
+    u8  unk_14;     // +0x14 0
+    u8  pad[3];
+};
+
+static void Secondary_LaunchSound(ObjBody* body, u16 fx)
+{
+    sndAddEmitter(nullptr, &body->frame.pos, &body->vel, 18.0f, 0.2f, 0, fx, 0x78, 0);
+}
+
+// Types: 1 charged blast (projectile 0xc), 2 and 5 rockets (0xa, 0xd), 3 and 8 homing missiles
+// (0xa, 0xd; a quick shot without a lock flies like type 5), 4 bomb (8, from locator "zb"),
+// 7 and 9 projectile 0xe (9 also gets message 10). The cockpit-view adjustments look at
+// player 0's camera and craft type.
+void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst, s32 type, s32 gun, u16 target)
+{
+    SecondarySlot* s = &g_Secondary[(u8)slot];
+    ObjBody shot;            // frame plus a velocity (read by the bomb)
+    HalMatrix locMtx;
+    HalVec3 v;
+    CraftVars* p0 = Player_Craft(0);
+    switch (type) {
+    case 3:
+    case 8:
+        if (!s->quickShot) {
+            Model_GetLocator(inst, const_cast<char*>("scnd"), gun, &shot.frame, &locMtx, 0);
+            HomingMsg msg;
+            u16 proj;
+            if (type == 3) {
+                proj = (u16)Weapon_Fire(10, objId, &shot.frame, g_SecParamsOne, 1, 4.0f, g_SecDamageType3[s->upgraded]);
+                msg.turnA = g_SecHomingA3[s->upgraded];
+                msg.turnB = g_SecHomingB3[s->upgraded];
+            } else {
+                proj = (u16)Weapon_Fire(0xd, objId, &shot.frame, g_SecParamsOne, 1, 4.0f, g_SecDamageType8[s->upgraded]);
+                msg.turnA = g_SecHomingA8[s->upgraded];
+                msg.turnB = g_SecHomingB8[s->upgraded];
+            }
+            msg.unk_00 = 0;
+            msg.target = target;
+            msg.unk_04 = 0;
+            msg.unk_08 = 10.0f;
+            msg.unk_14 = 0;
+            msg_SendToList(proj, 10, &msg);
+            Secondary_LaunchSound(body, 0x46);
+            break;
+        }
+        s->quickShot = 0;
+        // fall through: unguided, as type 5 (the type != 2 branch below)
+    case 2:
+    case 5:
+        Model_GetLocator(inst, const_cast<char*>("scnd"), gun, &shot.frame, &locMtx, 0);
+        if (Viewport_Camera(p0->player)[2] == 3) {
+            // Cockpit view: aim the rocket a little down (and, on craft type 5, to the side).
+            if (p0->craftType == 5) {
+                hal_VecCross(&v, &shot.frame.fwd, &shot.frame.up);
+                shot.frame.fwd.x = shot.frame.fwd.x - v.x * 0.05f;
+                shot.frame.fwd.y = shot.frame.fwd.y - v.y * 0.05f;
+                shot.frame.fwd.z = shot.frame.fwd.z - v.z * 0.05f;
+                shot.frame.fwd.x = shot.frame.fwd.x - shot.frame.up.x * 0.01f;
+                shot.frame.fwd.y = shot.frame.fwd.y - shot.frame.up.y * 0.01f;
+                shot.frame.fwd.z = shot.frame.fwd.z - shot.frame.up.z * 0.01f;
+            } else {
+                shot.frame.fwd.x = shot.frame.fwd.x - shot.frame.up.x * 0.02f;
+                shot.frame.fwd.y = shot.frame.fwd.y - shot.frame.up.y * 0.02f;
+                shot.frame.fwd.z = shot.frame.fwd.z - shot.frame.up.z * 0.02f;
+            }
+        }
+        if (type == 2)
+            Weapon_Fire(10, objId, &shot.frame, g_SecParamsOne, 1, g_SecSpeedType2[s->upgraded], g_SecDamageType2[s->upgraded]);
+        else
+            Weapon_Fire(0xd, objId, &shot.frame, g_SecParamsOne, 1, g_SecSpeedType5[s->upgraded], g_SecDamageType5[s->upgraded]);
+        Secondary_LaunchSound(body, 0x46);
+        break;
+    case 4:
+        // Bomb: drops with the craft's velocity plus 4 * fwd and 2 down.
+        Model_GetLocator(inst, const_cast<char*>("zb"), 0, &shot.frame, &locMtx, 0);
+        shot.vel.x = body->frame.fwd.x * 4.0f + body->vel.x;
+        shot.vel.y = body->frame.fwd.y * 4.0f + body->vel.y + 2.0f;
+        shot.vel.z = body->frame.fwd.z * 4.0f + body->vel.z;
+        Weapon_Fire(8, objId, &shot.frame, nullptr, 0, 0.0f, g_SecDamageBomb[s->upgraded]);
+        Secondary_LaunchSound(body, 0x47);
+        break;
+    case 7:
+    case 9: {
+        Model_GetLocator(inst, const_cast<char*>("scnd"), gun, &shot.frame, &locMtx, 0);
+        u16 proj = (u16)Weapon_Fire(0xe, objId, &shot.frame, g_SecParamsOne, 1, g_SecSpeedType7[s->upgraded],
+                                    g_SecDamageType7[s->upgraded]);
+        if (type == 9) {
+            // Only the first word is set in the original; the rest is stack garbage.
+            HomingMsg msg = {};
+            msg.unk_00 = 0;
+            msg_SendToList(proj, 10, &msg);
+        }
+        Secondary_LaunchSound(body, 0x46);
+        break;
+    }
+    case 1: {
+        // Charged blast: size and damage grow with the charge time (3 s to full).
+        Model_GetLocator(inst, const_cast<char*>("scnd"), gun, &shot.frame, &locMtx, 0);
+        if (Viewport_Camera(p0->player)[2] == 3 && p0->craftType == 1)
+            Craft_LocalToWorld(&shot.frame.pos, g_SecCockpitOffset, p0);
+        HalMatrix unused;
+        Frame_ToMatrix(&unused, &shot.frame, 1.0f);   // result not used
+        f32 level = s->charge / 3.0f;
+        if (level > 1.0f)
+            level = 1.0f;
+        f32 size = (level < 0.25f || level != level) ? 0.25f : level;
+        HalVec3 params;
+        params.x = 3.0f * size;
+        params.y = 3.0f * size;
+        params.z = 5.0f * size;
+        level = level + 0.1f;
+        if (level > 1.0f)
+            level = 1.0f;
+        Weapon_Fire(0xc, objId, &shot.frame, &params, 1, 10.0f, 4.0f * level);
+        sndAddEmitter(nullptr, &body->frame.pos, &body->vel, 20.0f, 0.2f, 0, 0x34, 0x78, 0x3c);
+        break;
+    }
+    }
+}
+RE_HOOK(0x00423BF6, Secondary_Fire);

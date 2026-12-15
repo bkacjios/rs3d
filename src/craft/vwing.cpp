@@ -203,7 +203,7 @@ void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32*
             gain = 0.4f;
         Laser_TurnToward(&shot, &vars->aimPos, gain);
     }
-    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA1A0), flags, 12.5f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA1A0), flags, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }

@@ -1635,7 +1635,7 @@ void __cdecl Craft_ClearGroundBlend(void)
 RE_HOOK(0x00413A45, Craft_ClearGroundBlend);
 
 // 0x00413a5e: buttons held across the reset must be released before they act again. The original
-// also loads cv->weapon into a dead local.
+// also loads cv->secondaryType into a dead local.
 void __cdecl Craft_ResetControls(CraftVars* cv)
 {
     Ctrl_LatchAction(cv->player, 0);
@@ -1668,7 +1668,7 @@ void __cdecl Craft_Reset(CraftVars* cv)
     Craft_FreeAttached(cv);
     cv->attachedList = List_Create(nullptr);
     // cheat bit 0x400 doubles this factor [I]
-    cv->unk_16c = (g_PlayerCtrlFlags[cv->player] & 0x400) ? 2.0f : 1.0f;
+    cv->damageScale = (g_PlayerCtrlFlags[cv->player] & 0x400) ? 2.0f : 1.0f;
     cv->crashGrace = (g_SavedCheatFlags & 0x20000) ? 1.0f : 0.0f;
     cv->unk_188 = 0.0f;
     cv->explodeTimer = 0.0f;

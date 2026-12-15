@@ -137,7 +137,7 @@ void __cdecl Awing_FireLasers(AwingVars* vars, u32 gun, f32* outPos)
             hal_QuatRotateVector(&q, &v, &shot.fwd);
         }
     }
-    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E8988), 1, 15.0f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005E8988), 1, 15.0f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }
@@ -231,7 +231,7 @@ void __cdecl Awing_Update(AwingVars* vars, f32 dt)
         u16 target;
         if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
                                cv->objId)) {
-            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, vars->secGun, target);
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->secondaryType, vars->secGun, target);
             vars->secGun ^= 1;
             FF_PlayEffect(9, -1, -1, -1, 0);
         }

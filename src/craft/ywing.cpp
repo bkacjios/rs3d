@@ -82,7 +82,7 @@ void __cdecl Ywing_FireLasers(YwingVars* vars, u32 gun, f32* outPos)
     Craft_GunLocator(cv, "a", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
         Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005EA798) + (gun & 1) * 0xc, cv);
-    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA760), 1, 12.5f);
+    Weapon_Fire(0, cv->objId, &shot, reinterpret_cast<const void*>(0x005EA760), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }
@@ -157,14 +157,14 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
         u16 target;
         if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
                                cv->objId)) {
-            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, cv->gunIndex, target);
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->secondaryType, cv->gunIndex, target);
             if (Craft_InCockpit(cv->player))
                 *reinterpret_cast<f32*>(fxMem + 0x14) = 2.0f;
             FF_PlayEffect(9, -1, -1, -1, 0);
         }
         if (Secondary_Update(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,
                                cv->objId)) {
-            Secondary_Fire(1, cv->objId, &cv->body, cv->inst, reinterpret_cast<void*>(1), cv->gunIndex, target);
+            Secondary_Fire(1, cv->objId, &cv->body, cv->inst, 1, cv->gunIndex, target);
             FF_PlayEffect(5, -1, -1, -1, 0);
         }
         if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {

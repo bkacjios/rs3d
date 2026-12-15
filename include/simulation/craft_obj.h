@@ -91,7 +91,7 @@ static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const Cra
 {
     if (d.afterInit)
         d.afterInit();
-    cv->weapon = reinterpret_cast<void*>((u32)Secondary_SetupFromProfile(0));
+    cv->secondaryType = Secondary_SetupFromProfile(0);
     Trails_Create(cv, 0, d.trailParams);
     List_Insert(g_ObjListIds[1], obj);
     List_Insert(g_ObjListIds[0xe], obj);

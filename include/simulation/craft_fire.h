@@ -3,9 +3,10 @@
 #include "simulation/craft_obj.h"
 
 // Projectile spawn (weapons.c, still original). params: 3 floats (scaled by the weapon code),
-// flags 1 for the player's lasers [I], speed in units per second [I]. Returns the object id.
+// flags 1 for the player's lasers [I], speed in units per second [I], damageScale multiplies
+// the damage (ftol(damage * scale)): the lasers pass cv->damageScale. Returns the object id.
 RE_FUNC(0x004C3D33, s32, __cdecl, Weapon_Fire,
-        (s32 type, s16 ownerId, ObjFrame* frame, const void* params, u16 flags, f32 speed));
+        (s32 type, s16 ownerId, ObjFrame* frame, const void* params, u16 flags, f32 speed, f32 damageScale));
 // pos += the craft-local offset `local` (x along up x fwd, y along up, z along fwd); `cv` is read
 // as a frame 4 bytes before its body (fwd at +0x10, up at +0x1c). Used for the cockpit view,
 // whose guns sit off the model's locators.
@@ -56,8 +57,8 @@ static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
 // 0x004218b4 (xwing.cpp): secondary weapon state machine; nonzero when a shot goes off this frame.
 u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
                             u16 objId);
-RE_FUNC(0x00423BF6, void, __cdecl, Secondary_Fire,
-        (s32 player, u16 objId, ObjBody* body, ModelInst* inst, void* type, u16 gun, u16 target));
+// 0x00423bf6 (xwing.cpp): launches the secondary weapon `type` from locator "scnd" sub `gun`.
+void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst, s32 type, s32 gun, u16 target);
 // Picks the auto-aim target ahead of the craft; returns its id or 0xffff.
 RE_FUNC(0x0040C8FC, u16, __cdecl, Craft_FindAimTargetW,
         (ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed));
@@ -86,7 +87,7 @@ static inline void Craft_UpdateSecondary(CraftVars* cv, s32 player, f32 dt)
     u16 target;
     if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(player, ACT_SECONDARY), &target,
                            cv->objId)) {
-        Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, cv->gunIndex, target);
+        Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->secondaryType, cv->gunIndex, target);
         FF_PlayEffect(9, -1, -1, -1, 0);
     }
 }

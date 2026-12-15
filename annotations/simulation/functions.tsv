@@ -274,7 +274,7 @@
 00422ac6	Craft_DrawHud	void __cdecl Craft_DrawHud(u32 player, void *drawArgs, ObjFrame *frame)	targeting reticle / lock-on overlays [I]
 00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *out, u32 a, s8 r, s8 g, s8 b)	[I]
 00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	
-00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(s32 player, u16 objId, ObjBody *body, ModelInst *inst, void *type, u16 gun, u16 target)	[I]
+00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody *body, ModelInst *inst, s32 type, s32 gun, u16 target)	launches the secondary by type from locator scnd (bomb: zb) (xwing.cpp)
 0042437b	Secondary_GetBombTarget	s32 __cdecl Secondary_GetBombTarget(f32 *out)	slot 0 type 4 with a target
 004243c7	Secondary_IsType4Active	s32 __cdecl Secondary_IsType4Active(void)	
 004243fa	Secondary_GetAmmo	u8 __cdecl Secondary_GetAmmo(void)	slot 0 ammo
@@ -309,7 +309,7 @@
 004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 ignoreId, f32 radius, u16 list, u16 list2, s32 flags)	[I]
 004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(f32 *pos)	ground shockwave object (handler 004d40e1)
 004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(f32 *pos, s8 type)	
-004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame *frame, void *params, u16 flags, f32 speed)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
+004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame *frame, void *params, u16 flags, f32 speed, f32 damageScale)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
 004c418f	Laser_Handler	s32 __cdecl Laser_Handler(GameObj *obj, s16 msg, void *data)	bolt/projectile object: flight, hit tests against target lists, impact effects
 004c546f	Laser_Home	void __cdecl Laser_Home(void *vars, f32 dt)	steers a homing bolt toward its target [I]
 004c56d3	Bomb_Handler	s32 __cdecl Bomb_Handler(GameObj *obj, s16 msg, void *data)	falling bomb: water splash, big explosion, area damage [I]
