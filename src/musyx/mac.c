@@ -10,7 +10,7 @@
 #define g_synthOutputRate   RE_GLOBAL(0x007DE90C, u32)
 
 u32 __cdecl sndRand(void);
-RE_FUNC(0x005914B1, void, __cdecl, synthHandleVoices, (void));
+void __cdecl synthHandleVoices(void);
 
 // 00590857 ... helpers ---------------------------------------------------------------------
 
@@ -480,3 +480,228 @@ void __fastcall macHandle(SYNTH_VOICE* v)
     }
 }
 RE_HOOK(0x0059257C, macHandle);
+
+// ---- per-update voice processing ----
+
+#define g_synthVolGroups     ((SYNTH_VOLGROUP*)0x007D7E80)
+#define g_synthStudioVolume  RE_ARRAY(0x007CEC00, u8)
+#define g_sndMonoOutput      RE_GLOBAL(0x007D1660, u8)
+
+s16  __fastcall sndSin(u16 angle);
+void __fastcall hwStart(u8 v, u8 studio);
+void __fastcall hw_ClearAdsrState(u8 v);
+void __cdecl    hwSetPriority(void);
+void __fastcall hwSetPitch(u8 v, u16 pitch);
+void __fastcall hwSetVolume(u8 v, u32 vol, u32 pan, u32 span, u32 reverb);
+u32  __cdecl    hwFreqShiftUpSemis(u16 freq, s32 semis);
+u32  __cdecl    hwFreqShiftDownSemis(u16 freq, s32 semis);
+void __cdecl    hwFreqBendUp(u16 bend, u32* outLo, u32* outHi, u16 freq);
+void __cdecl    hwFreqBendDown(u16 bend, u32* outLo, u32* outHi, u16 freq);
+
+static s32 ClampPan(s32 v) { return v < 0 ? 0 : (v > 0x7f0000 ? 0x7f0000 : v); }
+
+// 005914b1: for every voice: run its macro, LFOs, vibrato and pitch sweeps, controller flags (pedal,
+// portamento), deferred start / key-off, age, pan and volume slides; then work out the final pitch
+// (portamento, pitch wheel, vibrato, sweep, doppler) and volume/pan/surround/reverb (voice volume times
+// two group volumes, the master group, the studio volume and the MIDI controllers) and hand them to the
+// hardware layer. Finally step the 32 volume groups.
+void __cdecl synthHandleVoices(void)
+{
+    for (s32 i = 0; i < (s32)g_synthNumVoices; i++) {
+        SYNTH_VOICE* v = &g_synthVoice[i];
+        if (v->macStart != NULL) macHandle(v);
+        if (v->blocked) continue;
+
+        for (s32 k = 0; k < 2; k++) {
+            if (v->lfo[k].period != 0) {
+                v->lfo[k].time += g_synthDeltaTime;
+                v->lfo[k].value = sndSin((u16)(((v->lfo[k].time % v->lfo[k].period) << 4) / (v->lfo[k].period >> 8)));
+            }
+        }
+        if (v->flags & 0x2000) {
+            v->vibTime += g_synthDeltaTime;
+            v->vibOffset = sndSin((u16)(((v->vibTime % v->vibPeriod) << 4) / (v->vibPeriod >> 8)));
+        }
+        for (s32 k = 0; k < 2; k++) {
+            if (v->sweepCnt[k] != 0) {
+                v->sweepReload[k]--;
+                if (v->sweepReload[k] == 0) {
+                    v->sweepReload[k] = v->sweepCnt[k];
+                    v->sweepCur[k] = 0;
+                } else {
+                    v->sweepCur[k] += v->sweepAdd[k];
+                }
+            }
+        }
+        if (v->midiChan == 0xff) {
+            v->flags &= 0xfbffffff;
+        } else if (inpGetPedal(v) < 0x1f81) {
+            v->flags &= 0xfbffffff;
+        } else {
+            v->flags |= 0x4000000;
+        }
+        if (!(v->flags & 0x1000) && !(v->flags & 0x10) && v->midiChan != 0xff) {
+            if (inpGetPortamento(v) < 0x1f81) {
+                v->flags &= 0xfffff7ff;
+                inpSetMidiPortaFlag(v->midiChan, v->midiSet, 0);
+            } else {
+                if (!(v->flags & 0x800)) mac_StartPortamento(v);
+                v->flags |= 0x800;
+            }
+        }
+        if (v->flags & 0x20) {
+            v->flags &= 0xffffffdf;
+            v->flags |= 0x10;
+            hwStart((u8)i, (u8)(i * 0x17c));
+        }
+        if ((v->flags & 0x80) && !(v->flags & 0x4000000)) {
+            v->flags &= 0xffffff6f;
+            hw_ClearAdsrState((u8)i);
+        }
+        if (v->flags & 0x40000) {
+            v->flags &= 0xfffbffff;
+            hwSetPriority();
+        }
+        if (v->age != 0) v->age -= (u32)v->ageSpeed * g_synthDeltaTime;
+        if (v->flags & 0x8000) {
+            v->pan = v->panTarget - (v->panTime >> 8) * v->panStep;
+            if ((s32)v->pan < 0) v->pan = 0;
+            if (v->pan > 0x7f0000) v->pan = 0x7f0000;
+            v->panTime -= g_synthDeltaTime;
+            if (v->panTime == 0) {
+                v->flags &= 0xffff7fff;
+                v->pan = v->panTarget;
+            }
+        }
+
+        // pitch
+        u32 pitch = synthGetPortamentoPitch(v);
+        s32 wheel = 0x2000;
+        s32 bend = 0;
+        if (!(v->flags & 0x20010)) {
+            wheel = v->curPitchWheel;
+            bend = 1;
+        } else if (v->midiChan != 0xff) {
+            wheel = inpGetPitchBend(v);
+            v->curPitchWheel = (u16)wheel;
+            bend = 1;
+        }
+        if (bend && wheel != 0x2000) {
+            s32 d = wheel - 0x2000;
+            u32 lo, hi;
+            if (d < 0) {
+                s32 scaled = -d * v->pbUpRange;
+                s32 frac = scaled & 0x7f;
+                hwFreqBendDown((u16)(scaled >> 7), &lo, &hi, (u16)(pitch >> 16));
+                pitch = lo - (((lo - hi) * (u32)frac) >> 7);
+            } else {
+                s32 scaled = d * v->pbDownRange;
+                s32 frac = scaled & 0x7f;
+                hwFreqBendUp((u16)(scaled >> 7), &lo, &hi, (u16)(pitch >> 16));
+                pitch = lo + (((hi - lo) * (u32)frac) >> 7);
+            }
+            if ((s32)pitch < 0) pitch = 0;
+            else if (pitch <= 0xffff) pitch <<= 16;
+            else pitch = 0xffff0000;
+        }
+        if (v->flags & 0x2000) {
+            u16 freq = (u16)(pitch >> 16);
+            s32 prod;
+            s32 n;
+            if (v->vibOffset < 0) {
+                n = (s32)(hwFreqShiftDownSemis(freq, v->vibKeyRange) & 0xffff);
+                if (v->vibCentRange != 0) {
+                    s32 det = (s32)(hwFreqDetuneDown((u16)n) & 0xffff);
+                    n = n - (s32)(v->vibCentRange * (u32)(n - det)) / 100;
+                }
+                prod = v->vibOffset * (s32)((pitch >> 16) - (u32)n);
+            } else {
+                n = (s32)(hwFreqShiftUpSemis(freq, v->vibKeyRange) & 0xffff);
+                if (v->vibCentRange != 0) {
+                    s32 up = (s32)(hwFreqDetuneUp((u16)n) & 0xffff);
+                    n = n + ((up - n) * (s32)v->vibCentRange) / 100;
+                }
+                prod = v->vibOffset * (n - (s32)(pitch >> 16));
+            }
+            s32 vib = prod >> 12;
+            s32 depth;
+            if ((v->flags & 0x4000) && v->midiChan != 0xff) depth = (s32)inpGetModulation(v) >> 7;
+            else depth = 0x40;
+            s32 sum = (s32)(pitch >> 16) + (vib >> 6) * depth;
+            if (sum > 0x7fff) pitch = 0x7fff0000;
+            else if (sum >= 0) pitch += (u32)((vib << 10) * depth);
+            else pitch = 0;
+        }
+        pitch += (u32)(v->sweepCur[0] + v->sweepCur[1]);
+        if (v->midiChan != 0xff) pitch = ((pitch >> 16) * inpGetDoppler(v)) >> 13;
+        else pitch = pitch >> 16;
+        hwSetPitch((u8)i, (u16)pitch);
+
+        // volume
+        if (v->flags & 0x10000) {
+            v->volume = v->envTarget - (v->envTime >> 8) * (u32)v->envStep;
+            if ((s32)v->volume < 0) v->volume = 0;
+            if ((s32)v->volume > 0x7f0000) v->volume = 0x7f0000;
+            v->envTime -= g_synthDeltaTime;
+            if ((s32)v->envTime <= 0) {
+                v->flags &= 0xfffeffff;
+                v->volume = v->envTarget;
+            }
+        }
+        s32 pan = (s32)v->pan;
+        u8 midiChan = v->midiChan;
+        s32 vol = (s32)v->volume;
+        vol = (vol >> 7) * (g_synthVolGroups[v->vGroup].volume2 >> 16);
+        vol = (vol >> 7) * (g_synthVolGroups[v->vGroup].volume >> 16);
+        vol = (vol >> 7) * (g_synthVolGroups[(v->isFX != 0) + 0x15].volume >> 16);
+        if (v->trackId != 0xff) vol = (vol >> 7) * g_synthStudioVolume[v->trackId];
+        s32 span;
+        if (midiChan != 0xff) {
+            vol = (vol >> 7) * ((s32)inpGetVolume(v) >> 7);
+            if (pan != 0x800000) pan = ClampPan(pan + (((s32)inpGetPanning(v) >> 7) - 0x40) * 0x10000);
+            span = (s32)inpGetSurPanning(v) << 9;
+            if (span > 0x7f0000) span = 0x7f0000;
+        } else {
+            span = 0;
+        }
+        if (g_sndMonoOutput) {
+            pan = 0x400000;
+            span = 0;
+        }
+        s32 reverb;
+        if (midiChan != 0xff) {
+            reverb = (((s32)inpGetReverb(v) >> 7) * vol) >> 7;
+            if (reverb > 0x7f0000) reverb = 0x7f0000;
+        } else {
+            reverb = 0;
+        }
+        v->unk_be = (u16)(vol >> 8);
+        hwSetVolume((u8)i, (u32)vol, (u32)pan, (u32)span, (u32)reverb);
+    }
+
+    for (s32 i = 0; i < 0x20; i++) {
+        SYNTH_VOLGROUP* g = &g_synthVolGroups[i];
+        if (g->time != 0) {
+            g->volume = g->target - (g->time >> 8) * g->step;
+            if (g->volume < 0) g->volume = 0;
+            g->time -= (s32)g_synthDeltaTime;
+            if (g->time <= 0) {
+                g->volume = g->target;
+                g->time = 0;
+                if (g->endAction == 1) seqStop(g->seqId);
+                else if (g->endAction == 2) seqPause(g->seqId);
+                else if (g->endAction == 3) seqMute(g->seqId, 0, 0);
+            }
+        }
+        if (g->time2 != 0) {
+            g->volume2 = g->target2 - (g->time2 >> 8) * g->step2;
+            if (g->volume2 < 0) g->volume2 = 0;
+            g->time2 -= (s32)g_synthDeltaTime;
+            if (g->time2 <= 0) {
+                g->volume2 = g->target2;
+                g->time2 = 0;
+            }
+        }
+    }
+}
+RE_HOOK(0x005914B1, synthHandleVoices);
