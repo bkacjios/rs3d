@@ -79,8 +79,8 @@
 005690d0	hal_MtxMulQuat	void __fastcall hal_MtxMulQuat(HalMatrix *m, HalQuat *q)	m = m * QuatToMtx(q)
 00569100	hal_SphereInView	u32 __fastcall hal_SphereInView(void *camera, HalMatrix *m, HalVec3 *center, f32 radius, f32 *outDepth)	frustum test of a bounding sphere; m NULL = camera+0x2c; returns 0 when outside; writes view-space depth to outDepth if non-NULL
 005694b0	hal_SplineEval	void __fastcall hal_SplineEval(void *keys, HalVec3 *out, f32 t)	keyed spline: finds segment by time then calls hal_SplineSegment
-00569510	hal_SplineSegment	void __fastcall hal_SplineSegment(void *k0, void *k1, f32 t, HalVec3 *out)	cubic segment between two keys
-00569610	hal_Mtx44MulVec4	void __fastcall hal_Mtx44MulVec4(HalMatrix44 *m, f32 *in, f32 *out)	
+00569510	hal_SplineSegment	void __fastcall hal_SplineSegment(void *keys, int idx, f32 t, HalVec3 *out)	cubic segment between two keys
+00569610	hal_Mtx44MulVec4	void __fastcall hal_Mtx44MulVec4(f32 *dst, f32 *mat, f32 *vec)	
 005696a0	hal_TexInit	void hal_TexInit(void)	backend: Glide 00571090 / D3D 00573190 (format enumeration)
 005696c0	hal_TexFreeAll	void hal_TexFreeAll(void)	backend: Glide 005711e0 / D3D 00573ce0 (free every texture and palette)
 005696e0	hal_TexFree	void __fastcall hal_TexFree(u16 tex)	ECX passed through to backend: Glide 005708f0 / D3D 00572460
@@ -91,7 +91,7 @@
 00569850	hal_MaterialFreeAll	u8 hal_MaterialFreeAll(void)	
 00569880	hal_MaterialGetTexSize	u8 __fastcall hal_MaterialGetTexSize(u16 mat, u16 *outW, u16 *outH)	0 if the material is untextured
 005698b0	hal_MaterialCreateAuto	void __fastcall hal_MaterialCreateAuto(HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	allocates a free slot then hal_MaterialCreate
-00569900	hal_MaterialCreate	u32 __fastcall hal_MaterialCreate(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u8 reset)	fills g_halMaterials[idx]; creates texture if tex != NULL; asserts strlen(name)<=16
+00569900	hal_MaterialCreate	u32 __fastcall hal_MaterialCreate(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u8 reset, u8 reuseTex)	fills g_halMaterials[idx]; creates texture if tex != NULL; asserts strlen(name)<=16
 00569a20	hal_MaterialReload	u32 __fastcall hal_MaterialReload(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	replaces texture of an existing material
 00569b00	hal_MaterialFind	u16 __fastcall hal_MaterialFind(char *name)	strncmp 16 over g_halMaterials; 0xffff if missing
 00569b50	hal_TexRotatePalette	u8 __fastcall hal_TexRotatePalette(u16 tex, u8 first, u16 count, s8 dir)	palette cycling: Glide 00570800 / D3D 005722e0
@@ -155,8 +155,8 @@
 0056e960	hal_ClearObjectViewFlags	u8 __fastcall hal_ClearObjectViewFlags(HalObject *obj)	obj->flags2 = 0
 0056e970	hal_UncacheObject	u8 __fastcall hal_UncacheObject(HalObject *obj)	queues obj->dlBlocks for freeing, clears CACHE|CACHED
 0056e9c0	hal_SetDefaultRenderMode	u32 __fastcall hal_SetDefaultRenderMode(u32 mode)	
-0056e9e0	hal_SetFog	u32 __stdcall hal_SetFog(u32 rgb, f32 start, f32 end)	Glide 00576630+00576660; D3D 0057b770+0057b7b0
-0056ea30	hal_SetFogColor	u32 __stdcall hal_SetFogColor(u32 rgb)	
+0056e9e0	hal_SetFog	u32 __fastcall hal_SetFog(u32 r, u32 g, u32 b, f32 start, f32 end)	Glide 00576630+00576660; D3D 0057b770+0057b7b0
+0056ea30	hal_SetFogColor	u32 __fastcall hal_SetFogColor(u32 r, u32 g, u32 b)	
 0056ea60	hal_EnableFog	u8 __fastcall hal_EnableFog(u8 on)	
 0056ea70	hal_SetBorderColor	u8 __fastcall hal_SetBorderColor(u8 r, u8 g, u8 b)	
 0056ea90	hal_SetBorderFlagA	u8 __fastcall hal_SetBorderFlagA(u8 on)	
