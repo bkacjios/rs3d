@@ -74,7 +74,7 @@ RE_FUNC(0x0048C451, void, __cdecl, TexAnim_Play, (u16 idx, f32 fps, u16 flags));
 RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius, f32* outDepth));
 
-RE_FUNC(0x005685B0, void, __fastcall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 
 RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
 RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
@@ -86,7 +86,7 @@ RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjF
 
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, void* at, f32 a, f32 b, f32 c));   // simulation
 
-RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (void* inst, const char* name, void** outInfo));
 
 // Object frame followed by a scale vector (0x30 bytes): the frame block handed to the shockwave sprite.

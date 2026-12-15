@@ -113,7 +113,7 @@ void __fastcall hal_MtxIdentity(HalMatrix* m)
 RE_HOOK(0x00568550, hal_MtxIdentity);
 
 // 00568580
-void __fastcall hal_MtxAddTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
+void __thiscall hal_MtxAddTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
 {
     m->t.x = x + m->t.x;
     m->t.y = y + m->t.y;
@@ -122,7 +122,7 @@ void __fastcall hal_MtxAddTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
 RE_HOOK(0x00568580, hal_MtxAddTranslation);
 
 // 005685b0: identity rotation with translation (x, y, z).
-void __fastcall hal_MtxSetTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
+void __thiscall hal_MtxSetTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
 {
     SetIdentityRotation(m);
     m->t.x = x;
@@ -131,10 +131,10 @@ void __fastcall hal_MtxSetTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
 }
 RE_HOOK(0x005685b0, hal_MtxSetTranslation);
 
-void __fastcall hal_MtxSetScale(HalMatrix* m, f32 sx, f32 sy, f32 sz);
+void __thiscall hal_MtxSetScale(HalMatrix* m, f32 sx, f32 sy, f32 sz);
 
 // 005685f0: m = diag(sx, sy, sz) * m (translation scaled too).
-void __fastcall hal_MtxPreScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
+void __thiscall hal_MtxPreScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
 {
     HalMatrix s;
     hal_MtxSetScale(&s, sx, sy, sz);
@@ -143,7 +143,7 @@ void __fastcall hal_MtxPreScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
 RE_HOOK(0x005685f0, hal_MtxPreScale);
 
 // 00568670
-void __fastcall hal_MtxSetScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
+void __thiscall hal_MtxSetScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
 {
     m->m[0] = sx; m->m[1] = 0.0f; m->m[2] = 0.0f;
     m->m[3] = 0.0f; m->m[4] = sy; m->m[5] = 0.0f;

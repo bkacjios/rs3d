@@ -328,11 +328,10 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
     }
 }
 
-// hal_MtxAddTranslation (renderer hooks it as __fastcall(m, x, y, z); the original is __thiscall with 3 stack args and
-// `ret 0xc`; this binding follows the hook until renderer fixes both).
-RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+// hal_Mtx* are __thiscall (ecx = matrix, 3 stack args, ret 0xc).
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 
-RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));   // same caveat
+RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 
 // More audio effect spawners used by the crippled / dying object effects (0x47F9B6: ring shockwave of `frame`, 0x48351C: fire
 // emitter attached to object `parentObj`, 0x484BE7: random direction relative to the camera, 0x47EFC0: smoke trail).

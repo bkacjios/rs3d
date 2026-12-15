@@ -5,6 +5,8 @@
 
 #define g_d3d   RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw RE_GLOBAL(0x0072b580, DDrawState)
+#define g_halWidth  RE_GLOBAL(0x007907e0, s16)
+#define g_halHeight RE_GLOBAL(0x007907e2, s16)
 
 RE_FUNC(0x0057b860, f32, __stdcall, d3d_NormalizeZ, (f32 z));
 
@@ -129,3 +131,55 @@ void __fastcall d3d_ApplyFog(HalDLViewport*)
     g_d3d.fogScale = 255.0f / (g_d3d.fogEndZ - g_d3d.fogStartZ);
 }
 RE_HOOK(0x0057b7d0, d3d_ApplyFog);
+
+RE_FUNC(0x00573010, void, __fastcall, d3dtex_MaskToShiftBits, (u8* outShift, u8* outBits, u32 mask));
+#define g_d3dBackLocked RE_GLOBAL(0x006d26e9, u8)
+
+// 0057c3b0: lock the primary or back buffer and describe it in `info` (HalFrameBufferInfo). Returns 1 on success.
+// The first-pixel pointer is lpSurface plus borderTop rows; the GOG/Steam EXE patches the row offset to 0.
+u8 __fastcall d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
+{
+    DDSURFACEDESC2 desc;
+    IDirectDrawSurface4* surf = back ? g_d3d.backBuffer : g_d3d.primary;
+
+    desc.dwSize = sizeof(DDSURFACEDESC2);
+    if (surf->lpVtbl->Lock(surf, NULL, &desc, 1 /* DDLOCK_WAIT */, NULL) != 0)
+        return 0;
+
+    info->width = g_halWidth;
+    info->height = g_halHeight;
+    info->bpp = (u8)desc.ddpfPixelFormat.dwRGBBitCount;
+    info->type = 4;
+    d3dtex_MaskToShiftBits(&info->rShift, &info->rBits, desc.ddpfPixelFormat.dwRBitMask);
+    d3dtex_MaskToShiftBits(&info->gShift, &info->gBits, desc.ddpfPixelFormat.dwGBitMask);
+    d3dtex_MaskToShiftBits(&info->bShift, &info->bBits, desc.ddpfPixelFormat.dwBBitMask);
+    if (desc.ddpfPixelFormat.dwFlags & 1 /* DDPF_ALPHAPIXELS */) {
+        d3dtex_MaskToShiftBits(&info->aShift, &info->aBits, desc.ddpfPixelFormat.dwRGBAlphaBitMask);
+    } else {
+        info->aBits = 0;
+        info->aShift = 0;
+    }
+
+    if (desc.dwFlags & 0x1ff9ee)
+        info->pitch = desc.lPitch;
+    else
+        info->pitch = (s32)((u32)info->width * info->bpp) / 8;
+
+#ifdef RE_GOG
+    const s32 rowOffset = 0;
+#else
+    const s32 rowOffset = g_d3d.borderTop;
+#endif
+    info->pixels = (u8*)desc.lpSurface + rowOffset * info->pitch;
+    g_d3dBackLocked = back;
+    return 1;
+}
+RE_HOOK(0x0057c3b0, d3d_LockFrameBuffer);
+
+// 0057c4b0: unlock the surface locked by d3d_LockFrameBuffer.
+u8 d3d_UnlockFrameBuffer(void)
+{
+    IDirectDrawSurface4* surf = g_d3dBackLocked ? g_d3d.backBuffer : g_d3d.primary;
+    return surf->lpVtbl->Unlock(surf, NULL) == 0;
+}
+RE_HOOK(0x0057c4b0, d3d_UnlockFrameBuffer);

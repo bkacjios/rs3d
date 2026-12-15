@@ -17,8 +17,8 @@ struct NodeAnimInfo {
 };
 
 // Not in a simulation header yet (missions/objects.h binds them too: a TU must not include both).
-RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
-RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 
 // The node's local matrix.
 static inline HalMatrix* NodeAnim_Matrix(void* node)
