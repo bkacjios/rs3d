@@ -55,9 +55,9 @@ typedef char BundleDirPath[200];
 #define g_bundleDebugTable      RE_ARRAY(0x00634870, void *)         // DEBUG=insane_bundle
 
 // LecList helpers (?memory.c) and the game's CRT.
-RE_FUNC(0x00550A90, void, __cdecl, List_Init, (LecList *list));
-RE_FUNC(0x00550ABD, void, __cdecl, List_Insert, (LecNode *node, void *where, s32 toTail));
-RE_FUNC(0x00550B29, void, __cdecl, List_Remove, (LecNode *node));
+RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList *list));
+RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (LecNode *node, void *where, s32 toTail));
+RE_FUNC(0x00550B29, void, __cdecl, LecList_Remove, (LecNode *node));
 RE_FUNC(0x005A2560, int, __cdecl, game_printf, (const char *fmt, ...));
 RE_FUNC(0x005A4340, int, __cdecl, game_getch, ());
 
@@ -135,7 +135,7 @@ s32 Bundle_Startup(void)
         return -1;
     }
 
-    List_Init(&g_bundleList);
+    LecList_Init(&g_bundleList);
     for (s32 n = 0; n < kMaxBundles; n++) {
         char name[200];
         sprintf(name, g_bundleNameFormat, n);
@@ -152,7 +152,7 @@ s32 Bundle_Startup(void)
                 g_bundleHost->Error("Bundle Module: Cannot allocate memory for Bundle Header.\n");
             } else {
                 g_bundleFilio->Read(f, (u8 *)b + 0x66, hdrSize);
-                List_Insert(&b->node, ListEnd(&g_bundleList), 1);
+                LecList_Insert(&b->node, ListEnd(&g_bundleList), 1);
                 b->index = n;
                 strcpy(b->fileName, name);
                 b->hdr = (BundleHeader *)((u8 *)b + 0x66);
@@ -184,7 +184,7 @@ void Bundle_Shutdown(void)
     // Note: open bundle data files are not closed here.
     while (g_bundleList.first != ListEnd(&g_bundleList)) {
         LecNode *n = g_bundleList.first;
-        List_Remove(n);
+        LecList_Remove(n);
         if (n)
             g_bundleMemory->Free(n, kSrcFile, 0x159);
     }

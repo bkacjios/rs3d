@@ -51,9 +51,9 @@ RE_FUNC(0x0059FB70, void *, __cdecl, game_realloc, (void *p, u32 size));
 RE_FUNC(0x005A2560, int, __cdecl, game_printf, (const char *fmt, ...));
 RE_FUNC(0x005A2DD0, int, __cdecl, game_vsprintf, (char *buf, const char *fmt, va_list args));
 
-void __cdecl List_Init(LecList *list);
-void __cdecl List_Insert(LecNode *node, LecNode *ref, s32 before);
-void __cdecl List_Remove(LecNode *node);
+void __cdecl LecList_Init(LecList *list);
+void __cdecl LecList_Insert(LecNode *node, LecNode *ref, s32 before);
+void __cdecl LecList_Remove(LecNode *node);
 s32 __cdecl MemDebug_Track(void *block, u32 size, const char *file, s32 line, const char *what);
 s32 __cdecl MemDebug_Untrack(void *block, u32 size, const char *file, s32 line, const char *what);
 void __cdecl Mem_CopyAsm(void *dst, const void *src, u32 n);
@@ -73,7 +73,7 @@ s32 __cdecl Memory_Register(LecShareHost *host, void *param)
     g_memHost->Publish(kNameInsane, g_memInsaneTable);
     g_memHost->Publish(kNameDebug, g_memDebugTable);
     g_memCurUsage = 0;
-    List_Init(&g_memTrackList);
+    LecList_Init(&g_memTrackList);
     return 0;
 }
 RE_HOOK(0x005501C0, Memory_Register);
@@ -93,7 +93,7 @@ void __cdecl Memory_Unregister(void)
         MemTrackNode *t = (MemTrackNode *)g_memTrackList.first;
         const char *state = t->allocCount > 0 ? "Unfreed" : t->allocCount == 0 ? "Freed" : "Freed Twice";
         game_printf("%-16s,\tline %4d:\t%8ld bytes, [%08lx]\tstatus = %s\n", t->file, t->line, t->size, t->block, state);
-        List_Remove(&t->node);
+        LecList_Remove(&t->node);
         game_free(t);
     }
 }
@@ -135,7 +135,7 @@ s32 __cdecl MemDebug_Track(void *block, u32 size, const char *file, s32 line, co
         t->line = line;
         t->file = file;
         t->allocCount = 1;
-        List_Insert(&t->node, (LecNode *)&g_memTrackList, 0);
+        LecList_Insert(&t->node, (LecNode *)&g_memTrackList, 0);
     }
     return 0;
 }
@@ -285,20 +285,20 @@ u32 __cdecl Insane_Random(s32 range)
     return ((g_randomState >> 3) & 0xFFFF) * (u32)range >> 16;
 }
 
-// @ 0x00550a90  List_Init
-void __cdecl List_Init(LecList *list)
+// @ 0x00550a90  LecList_Init
+void __cdecl LecList_Init(LecList *list)
 {
     list->nullPred = 0;
     list->first = (LecNode *)&list->last; // tail sentinel
     list->last = (LecNode *)list;         // head sentinel
     list->nullSucc = 0;
 }
-RE_HOOK(0x00550A90, List_Init);
+RE_HOOK(0x00550A90, LecList_Init);
 
-// @ 0x00550abd  List_Insert
+// @ 0x00550abd  LecList_Insert
 // before == 0: insert after ref (ref = the list itself = head sentinel -> new first node).
 // before != 0: insert before ref (ref = (LecNode *)&list->last = tail sentinel -> new last node).
-void __cdecl List_Insert(LecNode *node, LecNode *ref, s32 before)
+void __cdecl LecList_Insert(LecNode *node, LecNode *ref, s32 before)
 {
     if (before == 0) {
         node->pred = ref;
@@ -314,17 +314,17 @@ void __cdecl List_Insert(LecNode *node, LecNode *ref, s32 before)
         ref->pred = node;
     }
 }
-RE_HOOK(0x00550ABD, List_Insert);
+RE_HOOK(0x00550ABD, LecList_Insert);
 
-// @ 0x00550b29  List_Remove
-void __cdecl List_Remove(LecNode *node)
+// @ 0x00550b29  LecList_Remove
+void __cdecl LecList_Remove(LecNode *node)
 {
     if (node->pred)
         node->pred->succ = node->succ;
     if (node->succ)
         node->succ->pred = node->pred;
 }
-RE_HOOK(0x00550B29, List_Remove);
+RE_HOOK(0x00550B29, LecList_Remove);
 
 // @ 0x00550b60  Mem_Set
 void __cdecl Mem_Set(void *dst, u8 value, u32 n) { Mem_SetAsm(dst, value, n); }

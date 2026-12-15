@@ -39,9 +39,9 @@ enum { kDebugTrace = 0x80000, kDebugDump = (s32)0xc0000000 };
 
 // LecList helpers (?memory.c, insane core). where: list header (insert at head) or a node
 // (before == 1: insert before it).
-RE_FUNC(0x00550a90, void, __cdecl, List_Init, (LecList *list));
-RE_FUNC(0x00550abd, void, __cdecl, List_Insert, (void *node, void *where, s32 before));
-RE_FUNC(0x00550b29, void, __cdecl, List_Remove, (void *node));
+RE_FUNC(0x00550a90, void, __cdecl, LecList_Init, (LecList *list));
+RE_FUNC(0x00550abd, void, __cdecl, LecList_Insert, (void *node, void *where, s32 before));
+RE_FUNC(0x00550b29, void, __cdecl, LecList_Remove, (void *node));
 RE_FUNC(0x0059efb0, int, __cdecl, crt_stricmp, (const char *a, const char *b));
 
 // VIRTHERC=debug slots used by the dump (only Printf is named in insane.h).
@@ -121,8 +121,8 @@ s32 __cdecl Cache_Startup(void)
         g_cacheHost->Error("Cache Module: Cannot allocate memory services.");
         return -1;
     }
-    List_Init(&g_cacheEntryList);
-    List_Init(&g_cacheHandleList);
+    LecList_Init(&g_cacheEntryList);
+    LecList_Init(&g_cacheHandleList);
     g_cacheBytesUsed = 0;
     return 0;
 }
@@ -162,7 +162,7 @@ CacheFile *__cdecl Cache_Open(const char *name, const char *mode)
     CacheFile *f = (CacheFile *)g_cacheMemory->Alloc(sizeof(CacheFile), kSrcFile, 0x11a);
     if (f == 0)
         return 0;
-    List_Insert(f, &g_cacheHandleList, 0);
+    LecList_Insert(f, &g_cacheHandleList, 0);
     f->file = 0;
     f->readOnly = IsCacheableMode(mode) ? 1 : 0;
     f->entry = 0;
@@ -182,8 +182,8 @@ CacheFile *__cdecl Cache_Open(const char *name, const char *mode)
             Cache_FreeEntry(e);
         } else {
             if (n != g_cacheEntryList.first) { // move to the front (most recently used)
-                List_Remove(e);
-                List_Insert(e, &g_cacheEntryList, 0);
+                LecList_Remove(e);
+                LecList_Insert(e, &g_cacheEntryList, 0);
             }
             f->entry = e;
             e->refCount++;
@@ -222,7 +222,7 @@ CacheFile *__cdecl Cache_Open(const char *name, const char *mode)
             CacheEntry *ne;
             if (g_cacheBytesUsed + size <= g_cacheBudget &&
                 (ne = (CacheEntry *)g_cacheMemory->Alloc(sectors + 300 + size, kSrcFile, 0x194)) != 0) {
-                List_Insert(ne, &g_cacheEntryList, 0);
+                LecList_Insert(ne, &g_cacheEntryList, 0);
                 strcpy(ne->name, name);
                 ne->data = ne->loaded + sectors;
                 ne->size = size;
@@ -261,11 +261,11 @@ void __cdecl Cache_Close(CacheFile *f)
             }
             if (e->discardOnClose == 0) {
                 // Becomes the most recently used idle entry: insert before the first idle one.
-                List_Remove(e);
+                LecList_Remove(e);
                 LecNode *n = g_cacheEntryList.first;
                 while (n != EntryListEnd() && ((CacheEntry *)n)->refCount != 0)
                     n = n->succ;
-                List_Insert(e, n, 1);
+                LecList_Insert(e, n, 1);
             } else {
                 Cache_FreeEntry(e);
             }
@@ -371,7 +371,7 @@ RE_HOOK(0x0052079c, Cache_Flush);
 // @ 0x005207be  Cache_FreeHandle
 void __cdecl Cache_FreeHandle(CacheFile *f)
 {
-    List_Remove(f);
+    LecList_Remove(f);
     if (f != 0)
         g_cacheMemory->Free(f, kSrcFile, 0x293);
 }
@@ -386,7 +386,7 @@ void __cdecl Cache_FreeEntry(CacheEntry *e)
     if (e->file != 0)
         g_cacheFilio->Close(e->file);
     g_cacheBytesUsed -= e->size;
-    List_Remove(e);
+    LecList_Remove(e);
     if (e != 0)
         g_cacheMemory->Free(e, kSrcFile, 0x2b4);
 }

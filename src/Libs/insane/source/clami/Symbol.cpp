@@ -62,9 +62,9 @@ static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Symbol.c";
 #define g_clamiTypeSize       RE_ARRAY(0x00633B10, u8)        // [16]
 
 // ---- callees ---------------------------------------------------------------------------------
-RE_FUNC(0x00550A90, void, __cdecl, List_Init, (LecList *list));
-RE_FUNC(0x00550ABD, void, __cdecl, List_Insert, (void *node, void *ref, s32 before));
-RE_FUNC(0x00550B29, void, __cdecl, List_Remove, (void *node));
+RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList *list));
+RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (void *node, void *ref, s32 before));
+RE_FUNC(0x00550B29, void, __cdecl, LecList_Remove, (void *node));
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 RE_FUNC(0x005506D0, void, __cdecl, Mem_Copy, (void *dst, const void *src, u32 n));
 // Code.c
@@ -284,7 +284,7 @@ s32 __cdecl Symtab_Load(void *f)
         s32 index = GetBE32(f);
         g_symFile->Read(f, &g_symTables[index], sizeof(ClamiSymTable));
         s32 nvars = GetBE32(f);
-        List_Init(&g_symTables[index].vars);
+        LecList_Init(&g_symTables[index].vars);
         for (s32 v = 0; v < nvars; v++) {
             g_symFile->Read(f, tag, 4);
             u32 size = GetBE32(f);
@@ -293,7 +293,7 @@ s32 __cdecl Symtab_Load(void *f)
                 return -1;
             g_symTableCount++;   // quirk: counts variables, not tables
             g_symFile->Read(f, rec, size);
-            List_Insert(rec, &g_symTables[index].vars.last, 1);
+            LecList_Insert(rec, &g_symTables[index].vars.last, 1);
         }
     }
     return 0;
@@ -308,7 +308,7 @@ s32 __cdecl Symtab_CreateTable(s32 parent)
     if (i < g_symMaxTables) {
         g_symTables[i].inUse = 1;
         g_symTableCount++;
-        List_Init(&g_symTables[i].vars);
+        LecList_Init(&g_symTables[i].vars);
         g_symTables[i].parent = parent;
     } else {
         g_symHost->Error("Cannot allocate symbol table.");
@@ -370,7 +370,7 @@ void *__cdecl Symtab_AllocN(s32 table, const char *name, s32 type, s32 count, s3
         return 0;
     }
     memset(v, 0, size + 0x3c);
-    List_Insert(v, &t->vars, 0);            // insert at the head
+    LecList_Insert(v, &t->vars, 0);            // insert at the head
     s32 n = nameLen < 41 ? nameLen : 40;
     strncpy(v->name, name, n);
     v->name[n] = 0;                          // quirk: a 40-char name writes its NUL into type...
@@ -389,7 +389,7 @@ void __cdecl Symtab_Free(void *var)
         return;
     if (v->type == CLAMI_PROC)
         Script_FreeProcVar((s32 *)var);
-    List_Remove(v);
+    LecList_Remove(v);
     if (v != 0)
         g_symMemory->Free(v, kSrcFile, 0x296);
 }
@@ -424,8 +424,8 @@ void *__cdecl Symtab_Fetch(s32 table, const char *name, s32 *type, s32 *count, s
             break;
     }
     ClamiVariable *v = (ClamiVariable *)n;
-    List_Remove(v);
-    List_Insert(v, &t->vars, 0);
+    LecList_Remove(v);
+    LecList_Insert(v, &t->vars, 0);
     if (type != 0)
         *type = v->type;
     if (count != 0)
