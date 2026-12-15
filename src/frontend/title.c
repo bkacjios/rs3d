@@ -1465,3 +1465,57 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
     Font_SetLayerAlpha(5, 9, (s8)alpha);
 }
 RE_HOOK(0x004521D2, Menu_Update);
+
+RE_FUNC(0x004706D7, void*, __cdecl, Model_CreateInst, (const char* name));
+RE_FUNC(0x00471CFC, void*, __cdecl, Model_FindNamed2C, (void* inst, const char* name));
+RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s32 to));
+#define g_MedalModel       RE_GLOBAL(0x00649404, void*)      // "medal" model instance
+#define g_MedalLayerObj    RE_ARRAY(0x00649840, u8*)         // [3] HalObject of layer_0..layer_2
+#define g_RebelLogoInst    RE_ARRAY(0x006493F8, void*)       // [3] "r_logo_ref" instances
+#define g_RebelFaceNode    RE_GLOBAL(0x0064A478, u8**)
+#define g_FrontendMaterial RE_GLOBAL(0x0064A974, u16)
+
+// 00457b6f: load the rebel logo model(s) (3 when `a`, else 1; flags 0x460008, +0x200000 when a); with `b`
+// find the "wnd_a" node and set it up as the logo's face (flag 8 off, 0x1000000 on, material remap)
+void __cdecl RebelLogo_Load(s8 a, s8 b)
+{
+    Model_LoadPackage("gnrc_stuff/r_logo_ref", NULL, 0, 0);
+    for (u8 i = 0; i < ((u8)a ? 3 : 1); i++) {
+        g_RebelLogoInst[i] = Model_CreateInst("r_logo_ref");
+        FRONTEND_ASSERT(g_RebelLogoInst[i] != NULL, "RebelLogo[i]", "title.c", 0xc0c);
+        Model_SetDrawFlags(g_RebelLogoInst[i], NULL, 0x460008, 0);
+        if ((u8)a)
+            Model_SetDrawFlags(g_RebelLogoInst[i], NULL, 0x200000, 0);
+    }
+    if ((u8)b) {
+        g_RebelFaceNode = (u8**)Model_FindNamed2C(g_RebelLogoInst[0], "wnd_a");
+        FRONTEND_ASSERT(g_RebelFaceNode != NULL, "RebelRefFaceNode", "title.c", 0xc15);
+        *(u32*)(*g_RebelFaceNode + 0xc) = (*(u32*)(*g_RebelFaceNode + 0xc) & ~8u) | 0x1000000;
+        Model_RemapMaterial(*g_RebelFaceNode, 0xffff, g_FrontendMaterial);
+    } else {
+        g_RebelFaceNode = NULL;
+    }
+}
+RE_HOOK(0x00457B6F, RebelLogo_Load);
+
+// 00457a21: load the medal model package, instantiate "medal", hide nothing yet: each of the three
+// layer_N nodes keeps its HalObject (g_MedalLayerObj[N]) with draw flag 8 cleared and the frontend
+// material remapped; then also loads the single rebel logo
+void __cdecl Medal_LoadModel(void)
+{
+    Model_LoadPackage("frontend/medal/medal", NULL, 0, 0);
+    g_MedalModel = Model_CreateInst("medal");
+    FRONTEND_ASSERT(g_MedalModel != NULL, "Medal", "title.c", 0x1606);
+    Model_SetDrawFlags(g_MedalModel, NULL, 0x1060000, 0);
+    for (u8 i = 0; i < 3; i++) {
+        char name[16];
+        sprintf(name, "layer_%d", i);
+        u8* node = (u8*)Model_FindNode(g_MedalModel, name, NULL);
+        FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0x160e);
+        g_MedalLayerObj[i] = *(u8**)(*(u8**)(node + 0x10) + 8);
+        *(u32*)(g_MedalLayerObj[i] + 0xc) &= 0xfffffff7u;
+        Model_RemapMaterial(g_MedalLayerObj[i], 0xffff, g_FrontendMaterial);
+    }
+    RebelLogo_Load(0, 1);
+}
+RE_HOOK(0x00457A21, Medal_LoadModel);

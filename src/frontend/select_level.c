@@ -1,6 +1,7 @@
 // frontend/select_level.c: briefing bridge (level select). Only small helpers are ported so far.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\select_level.c.
 #include "frontend/common.h"
+#include "frontend/fonts.h"
 
 #define g_BridgePool   RE_GLOBAL(0x006486D8, LayerPool*)
 #define g_BridgeSpeech RE_GLOBAL(0x006491C0, SpeechQueue*)
@@ -40,7 +41,6 @@ RE_FUNC(0x0043EC20, void, __cdecl, Scroller_RequestStop, (Scroller* s));
 RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
 RE_FUNC(0x00473139, void, __cdecl, Particle_UncacheModel, (void* model));
 RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
-RE_FUNC(0x00435C51, u8, __cdecl, FontGlow_IsIdle, (void* glow));
 RE_FUNC(0x00428856, void, __cdecl, Fade_Begin, (LayerPool* pool, const s32* screen, f32 speed));
 
 #define g_BridgeGlowDir    RE_GLOBAL(0x006491E0, s8)    // -1 fading out, 1 fading in, 0 idle
@@ -68,7 +68,7 @@ RE_HOOK(0x00449399, Bridge_FadeMusic);
 // pending (0x6491c8) fade-in is started; fading out stops at 0.3 (then idle), fading in at 1.0.
 void __cdecl Bridge_UpdateGlow(void)
 {
-    if (RE_GLOBAL(0x006491C8, u8) != 0 && FontGlow_IsIdle(RE_GLOBAL(0x00649128, void*)) != 0) {
+    if (RE_GLOBAL(0x006491C8, u8) != 0 && FontGlow_IsIdle(RE_GLOBAL(0x00649128, FontGlow*)) != 0) {
         g_BridgeGlowDir = 1;
         RE_GLOBAL(0x006491C8, u8) = 0;
     }
@@ -94,3 +94,27 @@ void __cdecl Bridge_UpdateGlow(void)
     }
 }
 RE_HOOK(0x0044944A, Bridge_UpdateGlow);
+
+void __cdecl LayerPool_SetPriority(LayerPool* pool, FontLayer* layer, u8 priority);   // layer_util.c
+
+// 0044a855: font 0 layers of the bridge: 6 and 9 hold "XX" (the two level-name pick marks, priority
+// 0x19), 4/7 and 5/8 the "{" and "}" arrows; all start invisible in the menu colour
+void __cdecl Bridge_InitFonts(void)
+{
+    Font_SetText(0, (char*)0x005F299C, 6, -0x140, 0x72);
+    Font_SetText(0, (char*)0x005F29A0, 9, -0x140, 0x72);
+    Font_CentreLayer(0, 6, 1.0f);
+    Font_CentreLayer(0, 9, 1.0f);
+    LayerPool_SetPriority(g_BridgePool, Font_GetLayer(0, 6), 0x19);
+    LayerPool_SetPriority(g_BridgePool, Font_GetLayer(0, 9), 0x19);
+    Font_SetText(0, (char*)0x005F29A4, 4, -0x140, 0x76);
+    Font_SetText(0, (char*)0x005F29A8, 7, -0x140, 0x76);
+    Font_SetText(0, (char*)0x005F29AC, 5, -0x140, 0x76);
+    Font_SetText(0, (char*)0x005F29B0, 8, -0x140, 0x76);
+    for (u8 i = 4; i < 10; i++) {
+        Font_SetLayerAlpha(0, i, 0);
+        Font_SetLayerColour(0, i, (u8*)0x005F24D4);
+        Font_CentreLayer(0, i, 1.0f);
+    }
+}
+RE_HOOK(0x0044A855, Bridge_InitFonts);

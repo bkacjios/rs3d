@@ -367,7 +367,7 @@
 00457046	Tally_Run	void __cdecl Tally_Run(u8 mode, u32 stats, u8 a, u8 b)	end-of-mission tally screen (back%d, mode < NUM_TALLY_MODES)
 004576e9	Tally_UpdateFlash	void __cdecl Tally_UpdateFlash(u32 *t, f32 a, f32 b)	
 004579a4	Tally_StartMusic	void __cdecl Tally_StartMusic(void)	groups 0xc,0x1d, song 0x1c
-00457a21	Medal_LoadModel	void __cdecl Medal_LoadModel(void)	frontend/medal/medal
+00457a21	Medal_LoadModel	void __cdecl Medal_LoadModel(void)	loads frontend/medal/medal, instantiates "medal", caches the three layer_N HalObjects, then RebelLogo_Load(0,1)
 00457b6f	RebelLogo_Load	void __cdecl RebelLogo_Load(s8 a, s8 b)	gnrc_stuff/r_logo_ref
 00457cfe	Medal_Update	void __cdecl Medal_Update(u32 *m, f32 a, f32 b, f32 c)	
 0045807e	Medal_SetSpin	void __cdecl Medal_SetSpin(u32 a, u8 mode)	
