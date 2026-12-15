@@ -66,8 +66,65 @@ The player record `g_Players` is at 0x704d40, stride 0x2a0. `CraftVars` is at
 | X-wing | 0042445a | 004247e1 | 00425170 | 00424f84 | 004255c7 |
 | Y-wing | 00425a80 | 00425d50 | 0042650d | 00426055 | 0042685f |
 
-- **Control**: reads the throttle. Action 9 is brake and action 0xc is boost.
-  The A-wing default speed range is 2.25..5.625. Control then calls `Craft_Fly` and `Camera_UpdateCraft`.
+Init, Control, FireLasers and Handler are decompiled for all 9 craft (Speeder_Init still
+original). Update and the animation helpers still run in the original.
+
+- **Handler** (`include/simulation/craft_obj.h`, `Craft_HandleMsg`): the 9 copies differ only in vars
+  size, model name, shadow size/type, trail table and the order of the frees. Messages: 1 create
+  (params[0] = player as float; < 0 = not a player craft), 2 destroy, 3 update (Control then
+  Update), 4 draw (model not in cockpit view 3, shadow, HUD), 5 hit (Craft_OnHit, then delete the
+  projectile), 0xc reset (respawn, INVULN for 2 s). Paused (`g_LoopFlags & 4`): only destroy.
+  Extras: Y-wing gets the ion cannon (`Secondary_Setup(1, 1, 255, 0)`); V-wing with
+  `g_GameInfoFlags3 & 2` is drawn 1.4x with a bigger shadow; the speeder owns the tow cable
+  and, while `g_CameraTracking` (0x64aea8) is set, only runs the cable.
+- **Init**: `Craft_InitBegin` (status, craft type, `Craft_Reset`, shields), the tuning table
+  (`Craft_ApplyTuning`, `include/simulation/craft_tuning.h`), model nodes, then `Craft_InitSpeed`
+  (stick throttle range). With `g_GameInfoFlags3 & 0x40` every craft has 40 shields.
+- **Control**: throttle (action 9 brake, 0xc boost, 0x10 hard bank, 0x11 craft special), then
+  `Craft_Fly` and `Camera_UpdateCraft`. Speed follows the target by accelStep/decelStep per frame.
+- **FireLasers**: gun locator, cockpit gun offset (`Craft_LocalToWorld`) in view 3, auto-aim
+  toward the vars' aim target (turn by 0.8 of the angle in the cockpit, 0.4 outside), then
+  `Weapon_Fire(type 0 or 2, ..., speed 12.5 or 15)` and force feedback effect 8.
+
+| craft | type | shields | min | cruise | max | brake/boost step | special |
+|----|----|----|----|----|----|----|----|
+| X-wing | 0 | 150 | 2.25 | 2.625 | 3.75 (x1.5 S-foils closed) | 0.1875 | S-foils (0x11), hard bank |
+| Y-wing | 1 | 350 | 1.6875 | 2.25 | 3.375 | 0.1125 / 0.075 | ion cannon slot 1 |
+| A-wing | 2 | 75 | 2.25 | 3.0 | 5.625 | 0.09375 | |
+| V-wing | 3 | 150 | 2.25 | 3.0 | 4.5 (6.0 afterburner) | 1.0 / 0.45 | afterburner 12 s (0x11) |
+| Speeder | 4 | | 1.875 | 2.625 | 3.5625 (halved in slow mode) | | air brakes (10/11), tow cable |
+| Falcon | 5 | 400 | 2.25 | 3.0 | 5.625 | 0.09375 / 0.1875 | |
+| Interceptor | 6 | 50 | 2.25 | 3.375 | 4.5 | 0.225 / 0.45 | |
+| T-16 | 7 | 80 | 1.875 | 3.0 | 6.0 | 0.3 / 0.6 | |
+| Naboo | 8 | 150 | 1.6875 | 3.0 | 6.0 | 0.3 | hard bank |
+
+Flight tuning (CraftVars fields set by Init; X Y A V S F I T N = craft types 0..8):
+
+| field | X | Y | A | V | S | F | I | T | N |
+|----|----|----|----|----|----|----|----|----|----|
+| speed | 2.625 | 2.25 | 3.0 | 3.0 | - | 3.0 | 3.375 | 3.0 | 3.0 |
+| accelStep | 0.0625 | 0.025 | 0.046875 | 0.15 | - | 0.0625 | 0.15 | 0.2 | 0.1 |
+| decelStep | 0.0625 | 0.1125 | 0.03125 | 0.33333334 | - | 0.03125 | 0.075 | 0.1 | 0.1 |
+| turnScale | 1.6 | 1.3 | 1.6 | 1.6 | 1.4 | 1.3 | 1.6 | 1.8 | 1.6 |
+| bankTurnGain | 1.75 | 2.0 | 1.8 | 1.5 | 1.8 | 2.0 | 2.0 | 2.0 | 3.0 |
+| hoverHeight | 10.0 | 10.0 | 10.0 | 20.0 | 10.0 | 10.0 | 10.0 | 10.0 | 10.0 |
+| rollGain | -30.0 | -40.0 | -40.0 | -40.0 | -40.0 | -30.0 | -35.0 | -30.0 | -40.0 |
+| pitchGain | -30.0 | -35.0 | -38.23 | -45.0 | -40.0 | -45.0 | -45.0 | -35.0 | -45.0 |
+| yawGain | 40.0 | 60.0 | 40.0 | 50.0 | 35.0 | 40.0 | 40.0 | 30.0 | 40.0 |
+| bankLimit | 60.0 | 60.0 | 65.0 | 45.0 | 35.0 | 60.0 | 60.0 | 60.0 | 60.0 |
+| pitchLimit | 180.0 | 180.0 | 180.0 | 75.0 | 35.0 | 180.0 | 180.0 | 180.0 | 180.0 |
+| pitchRecoverRate | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 |
+| levelRate | 2.0 | 2.0 | 2.0 | 1.75 | 3.0 | 2.0 | 2.0 | 2.0 | 2.0 |
+| rollImpulseDecay | 10.0 | 5.0 | 10.0 | 10.0 | 10.0 | 10.0 | 10.0 | 10.0 | 10.0 |
+| pitchImpulseDecay | 5.0 | 5.0 | 5.0 | 5.0 | 5.0 | 5.0 | 5.0 | 5.0 | 5.0 |
+| deadzoneX | 0.1 | 0.1 | 0.1 | 0.25 | 0.2 | 0.1 | 0.1 | 0.1 | 0.1 |
+| deadzoneY | 0.1 | 0.15 | 0.1 | 0.25 | 0.15 | 0.1 | 0.1 | 0.1 | 0.1 |
+
+Death path (decompiled, cockpit.cpp): `Craft_Die` (shields gone in the air: DYING, spin +-60
+deg/s growing to 180, smoke, death camera, explodes after 6 s) -> `Craft_UpdateDying` (nose drops,
+speed x1.01 per frame, any contact explodes) -> `Craft_Explode` (CRASHED|HIDDEN, explosion
+camera, splash on water or fire + 2..4 explosions, 10..14 debris) -> `Craft_UpdateCrashed`
+(slides 0.5 s) -> `Craft_SettleOnGround` (EXPLODED for 20 s, loop event 2 = life lost).
 - **Update**: calls `Craft_UpdateEngine` (engine sound pitch, secondary targeting), `Secondary_Fire`
   and `Craft_UpdateTrails`.
 
