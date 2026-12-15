@@ -79,6 +79,8 @@ RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 d
 RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis,
         f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
+RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis,
+        f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
 RE_FUNC(0x004869EB, void, __cdecl, Sfx_SpawnSurfaceImpact,
         (u16 objId, HalVec3* pos, f32 a, f32 b, f32 c, f32 d, f32 e, HalVec3* vel, f32 scale));

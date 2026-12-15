@@ -15,7 +15,6 @@
 #define g_LevelBoxMaxZ   RE_GLOBAL(0x00703FD0, f32)
 #define g_MapWidth       RE_GLOBAL(0x00703FD8, u16)    // map cells along x
 #define g_MapHeight      RE_GLOBAL(0x00703FDA, u16)    // map cells along z
-RE_FUNC(0x0059E274, double, __cdecl, crt_sqrt, (double x));
 
 // Tile record: 5x5 signed height samples at +5 (row = z, 5 bytes per row); a map cell is 4x4
 // quads of 0.5 units, so a tile spans 2 units.

@@ -8,6 +8,7 @@
 // CRT / runtime
 RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* file, int line));
 RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
+RE_FUNC(0x0059E274, double, __cdecl, crt_sqrt, (double x));
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 
 // gsys (platform)
