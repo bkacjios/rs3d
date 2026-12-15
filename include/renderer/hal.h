@@ -356,7 +356,7 @@ typedef enum HalObjectFlags {
 typedef struct HalObject {
     struct HalObject *next;     /* +0x00 */
     u32  unk_04;
-    u32  unk_08;
+    struct HalObject *source;/* +0x08 object that owns the compiled DL (instances: the shared original) */
     u32  flags;                 /* +0x0c HalObjectFlags */
     struct HalLight *lights;    /* +0x10 object-local lights */
     u32  numVerts;              /* +0x14 */
