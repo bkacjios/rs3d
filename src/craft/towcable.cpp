@@ -253,6 +253,12 @@ u8 __cdecl TowCable_CheckWrap(ObjBody* body, u8* flags, HalVec3* legs, f32 radiu
 }
 RE_HOOK(0x0041E377, TowCable_CheckWrap);
 
+// x87 `fcomp 0.0; test ah,0x40`: NaN counts as zero.
+static inline bool Tow_IsZero(f32 x)
+{
+    return !(x < 0.0f || x > 0.0f);
+}
+
 static inline s32 Tow_Index(s32 head, s32 back)
 {
     s32 idx = head - back;
@@ -284,7 +290,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
             tc->hasAnchor = TowCable_Nop();
         d = { tc->hook[0] - hook->pos.x, tc->hook[1] - hook->pos.y, tc->hook[2] - hook->pos.z };
         len = hal_VecLength(&d);
-        if (!X87IsZeroF(len)) {
+        if (!Tow_IsZero(len)) {
             d.x = d.x / len;
             d.y = d.y / len;
             d.z = d.z / len;
@@ -304,7 +310,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
         TowSegment* h = &segs[tc->head];
         d = { h->pos.x - hook->pos.x, h->pos.y - hook->pos.y, h->pos.z - hook->pos.z };
         len = hal_VecLength(&d);
-        if (!X87IsZeroF(len)) {
+        if (!Tow_IsZero(len)) {
             h->active = 1;
             d.x = d.x / len;
             d.y = d.y / len;
@@ -312,7 +318,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
         }
         if (h->active) {
             TowCable_SegmentMatrix(tc, h, &d, len, &hook->pos);
-            if (!(len < 0.33f)) {   // x87: not for NaN
+            if (len >= 0.33f) {   // x87: not for NaN
                 tc->head = (u8)((tc->head + 1) % TOW_SEGMENTS);
                 if (tc->count < TOW_SEGMENTS)
                     tc->count++;

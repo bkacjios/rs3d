@@ -266,7 +266,13 @@ passed to the walker, which hands it back to `TowCable_CheckTarget` to release a
 and a ring of 60 `TowSegment`s (0xe0 bytes, "cable" model instance each) at `*0x7080f8`.
 `TowCable_SegmentMatrix` builds (side, up, dir) around world up, scaled (0.0004, 0.0004, length).
 `TowCable_Draw` widens the strand with the camera distance ((d - 1.2) * 6.2, clamped 1..15).
-`TowCable_Update` (rope simulation) and `TowCable_CheckWrap` are still original.
+`TowCable_Update`: attach places segment 0 (hook to attach point); while paying out the head
+segment stretches to the hook and a new one starts at 0.33 units; with the walker's legs given,
+segments 2.. are pulled towards the nearest leg at 0.42 units/s (not closer than 0.17) and all
+are re-aimed at the next newer one; released segments fall (0.22 units/s^2) to the ground and the
+cable goes idle once all have landed. `TowCable_CheckWrap` follows the speeder from leg to leg
+(flags: direction, current leg); skipping a leg or turning back slips the cable, passing leg 0
+(up) or 3 (down) counts a lap.
 
 ## Camera (src/main/camera.c)
 
