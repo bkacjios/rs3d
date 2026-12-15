@@ -56,3 +56,17 @@ target_compile_options(rogue_camfix PRIVATE -O2 -Wall -Wno-unused-function
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 target_link_options(rogue_camfix PRIVATE -static -static-libgcc -static-libstdc++ -s
     -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)
+
+# IFORCE2.dll: the same camera fix as a proxy of the game's own IFORCE2.dll (original renamed to
+# IFORCE2_orig.dll), so the EXE stays unchanged: needed for Steam (SteamStub refuses a
+# modified EXE), works for every variant.
+add_library(iforce2_camfix SHARED src/re/dllmain.cpp src/re/hook.cpp src/re/variants.cpp
+    src/main/camera.cpp tools/camfix/orig_math.cpp tools/camfix/iforce2_proxy.c
+    tools/camfix/iforce2_proxy.def)
+set_target_properties(iforce2_camfix PROPERTIES PREFIX "" OUTPUT_NAME IFORCE2)
+target_include_directories(iforce2_camfix PRIVATE include types)
+target_compile_definitions(iforce2_camfix PRIVATE RE_NO_REPLAY)
+target_compile_options(iforce2_camfix PRIVATE -O2 -Wall -Wno-unused-function
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+target_link_options(iforce2_camfix PRIVATE -static -static-libgcc -static-libstdc++ -s
+    -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)

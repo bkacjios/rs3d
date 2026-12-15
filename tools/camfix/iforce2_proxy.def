@@ -1,0 +1,13 @@
+LIBRARY IFORCE2.dll
+EXPORTS
+    "_IFCreateEffectStructs@12" = px_IFCreateEffectStructs @1
+    "_IFCreateEffects@12" = px_IFCreateEffects @2
+    "_IFLoadProjectFile@8" = px_IFLoadProjectFile @3
+    "_IFLoadProjectObjectPointer@8" = px_IFLoadProjectObjectPointer @4
+    "_IFLoadProjectPointer@8" = px_IFLoadProjectPointer @5
+    "_IFLoadProjectResource@12" = px_IFLoadProjectResource @6
+    "_IFReleaseEffectStructs@8" = px_IFReleaseEffectStructs @7
+    "_IFReleaseEffects@8" = px_IFReleaseEffects @8
+    "_IFReleaseProject@4" = px_IFReleaseProject @9
+    "_IForceDLLMain@12" = px_IForceDLLMain @10
+    RE_Attach
