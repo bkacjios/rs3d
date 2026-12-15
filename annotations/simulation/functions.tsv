@@ -224,19 +224,19 @@
 0041cf00	T16_Update	void __cdecl T16_Update(void *vars, f32 dt)	
 0041d0a8	T16_Handler	s32 __cdecl T16_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/towcable.c
-0041d560	TowCable_Create	void * __cdecl TowCable_Create(void)	loads gnrc_stuff_tow_cable, single instance "cable"
+0041d560	TowCable_Create	void __cdecl TowCable_Create(void)	loads gnrc_stuff/tow_cable, 60 "cable" instances (src/craft/towcable.cpp)
 0041d61f	TowCable_Reset	void __cdecl TowCable_Reset(void)	g_TowCable.state = 0
 0041d634	TowCable_Attach	void __cdecl TowCable_Attach(ObjFrame *frame, f32 *anchor, u8 *flags)	copies frame (0x30 bytes) to +4, anchor (or none) to +0x34, state 1, clears flags[0..1], +0x50 count++
-0041d6b6	TowCable_GetTarget	void * __cdecl TowCable_GetTarget(void)	returns g_TowCable+0x50
+0041d6b6	TowCable_GetSerial	u32 __cdecl TowCable_GetSerial(void)	attach counter g_TowCable+0x50
 0041d6c0	TowCable_Update	void __cdecl TowCable_Update(ObjFrame *hook, void *state, f32 dt)	rope simulation [I]
 0041df87	TowCable_SegmentMatrix	void __cdecl TowCable_SegmentMatrix(HalMatrix *out, f32 *a, f32 *b)	
-0041e03b	TowCable_SetState	void __cdecl TowCable_SetState(void *tc, s32 state)	[I]
-0041e127	TowCable_Nop	void __cdecl TowCable_Nop(void)	
+0041e03b	TowCable_UpdateEnd	void __cdecl TowCable_UpdateEnd(void *tc)	tc->end = head segment pos + forward column (0 when not placed)
+0041e127	TowCable_Nop	u8 __cdecl TowCable_Nop(void)	returns 0
 0041e12e	TowCable_Draw	void __cdecl TowCable_Draw(void *drawArgs)	
-0041e2c3	TowCable_Release	void __cdecl TowCable_Release(void)	state 4, SetState, clear +0x4c
+0041e2c3	TowCable_Release	void __cdecl TowCable_Release(void)	state 4, UpdateEnd, clear +0x4c
 # --- src/craft/trails.c
-0041e2ee	TowCable_Wrap	void __cdecl TowCable_Wrap(void)	state 3, SetState, clear +0x4c [I]
-0041e319	TowCable_CheckTarget	s32 __cdecl TowCable_CheckTarget(void *target)	state 3 -> 4 when target is the wrapped object (g_TowCable+0x50); returns the old state
+0041e2ee	TowCable_Wrap	void __cdecl TowCable_Wrap(void)	state 3, UpdateEnd, clear +0x4c [I]
+0041e319	TowCable_CheckTarget	u32 __cdecl TowCable_CheckTarget(u32 serial)	state 3 -> 4 when serial is the current attach serial; returns the old state
 0041e33c	TowCable_IsIdle	u8 __cdecl TowCable_IsIdle(void)	1 when the cable state is 0 or 4
 0041e377	TowCable_CheckWrap	u8 __cdecl TowCable_CheckWrap(ObjBody *body, u8 *flags, f32 *anchor, f32 radius, u8 *laps)	[I] laps around the AT-AT legs; 0 when the cable slips
 0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void)	

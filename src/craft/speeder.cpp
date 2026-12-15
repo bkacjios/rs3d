@@ -2,6 +2,7 @@
 #include "simulation/craft_fire.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
+#include "simulation/towcable.h"
 
 struct SpeederVars {
     s32 player;            // +0x00
@@ -181,14 +182,7 @@ RE_HOOK(0x0041A9C4, Speeder_Control);
 
 void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status);
 void __cdecl Speeder_Update(SpeederVars* vars, f32 dt);
-// Tow cable (speeder.c): one cable, owned by the speeder object.
-RE_FUNC(0x0041D560, void*, __cdecl, TowCable_Create, (void));
-RE_FUNC(0x0041E5F0, void, __cdecl, TowCable_Free, (void));
-RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, HalVec3* state, f32 dt));
-RE_FUNC(0x0041E12E, void, __cdecl, TowCable_Draw, (void* drawArgs));
-// Moves the cable from state 3 to 4 when `target` is the object
-// it is wrapped around, and returns the old state. [I]
-RE_FUNC(0x0041E319, s32, __cdecl, TowCable_CheckTarget, (void* target));
+// Tow cable: include/simulation/towcable.h (one cable, owned by the speeder object).
 
 // 0x0064aea8: set by the camera code while it follows another object (the tow-cable view):
 // the speeder then only runs its cable. [I]
@@ -200,7 +194,7 @@ RE_FUNC(0x0041E319, s32, __cdecl, TowCable_CheckTarget, (void* target));
 static void Speeder_OnMsg9(u8* data)
 {
     if ((s8)data[0x18] == 0xe)
-        TowCable_CheckTarget(*reinterpret_cast<void**>(data + 4));
+        TowCable_CheckTarget(*reinterpret_cast<u32*>(data + 4));
 }
 
 // 0x0041c0b8: player snowspeeder object (vars 0x120 bytes, also in g_SpeederVars). The common
@@ -352,7 +346,6 @@ static const CraftTuning kSpeederTuning = {
     .unk_174 = 0.0f,
 };
 
-RE_FUNC(0x0041D61F, void, __cdecl, TowCable_Reset, (void));
 #define g_PlayerCheatFlags RE_ARRAY(0x0070423C, u32)   // GameInfo.cheatFlags, one per player
 
 // Speeds of the two speeder modes; Init reads `slow` before it clears it.
@@ -398,11 +391,6 @@ RE_HOOK(0x0041A4B0, Speeder_Init);
 // 0x0041ba07: speeder weapons and the tow cable
 
 RE_FUNC(0x0048CE80, u16, __cdecl, TowCable_FindNearestLeg, (f32 maxDist, f32* outDist, HalVec3* outAnchor, u32* outCorner));
-RE_FUNC(0x0041D634, void, __cdecl, TowCable_Attach, (ObjFrame* frame, f32* anchor, u8* flags));
-RE_FUNC(0x0041E33C, u8, __cdecl, TowCable_IsIdle, (void));
-RE_FUNC(0x0041E2C3, void, __cdecl, TowCable_Release, (void));
-RE_FUNC(0x0041E2EE, void, __cdecl, TowCable_Wrap, (void));
-RE_FUNC(0x0041D6B6, void*, __cdecl, TowCable_GetTarget, (void));
 // Laps of the cable around the legs: nonzero while the tow holds. [I]
 RE_FUNC(0x0041E377, u8, __cdecl, TowCable_CheckWrap, (ObjBody* body, u8* flags, HalVec3* anchor, f32 radius, u8* laps));
 RE_FUNC(0x0040E5B0, void, __cdecl, Craft_SayWarning, (s32 line, u16 prio));
@@ -416,7 +404,7 @@ RE_FUNC(0x00463A47, void, __cdecl, Camera_StartTowCutscene, (s32 vp));
 struct TowMsg {
     u16 objId;          // +0x00 kind 0xe: the speeder
     u16 pad;
-    void* target;       // +0x04 kind 0xe: TowCable_GetTarget()
+    u32 serial;         // +0x04 kind 0xe: TowCable_GetSerial() (the walker passes it back to TowCable_CheckTarget)
     u8 unk_08[0x10];
     u8 kind;            // +0x18
     u8 pad_19[3];
@@ -539,7 +527,7 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
             if (vars->wrapTime > 0.5f) {
                 msg.kind = 0xe;
                 msg.objId = cv->objId;
-                msg.target = TowCable_GetTarget();
+                msg.serial = TowCable_GetSerial();
                 msg_SendToList(vars->legId, 9, &msg);
                 TowCable_Wrap();
                 vars->towing = 0;
