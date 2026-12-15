@@ -26,3 +26,9 @@ REGEDIT4
 ; rogue\images\zScrnWipePageflip.TGA of size 0xB00000 in the CD data.
 [HKEY_LOCAL_MACHINE\Software\Wine\Drives]
 "d:"="cdrom"
+
+; Unattended runs: a crash must not open winedbg's "Program Error" dialog
+; (it blocks until someone clicks it). The process just dies; the crash
+; backtrace still goes to the run's .wine.log.
+[HKEY_CURRENT_USER\Software\Wine\WineDbg]
+"ShowCrashDialog"=dword:00000000
