@@ -13,10 +13,10 @@
 | 3 | Corellia | | 13 | Sullust |
 | 4 | GerrardV | | 14 | MoffSeerdon |
 | 5 | JadeMoon | | 15 | Calamari |
-| 6 | ConstructionYards | | 16-18 | Bonus1..3 (names uncertain; 18 looks like Hoth) |
-| 7 | KileII | | 19 | Unused (four 7-byte stubs) |
-| 8 | Kessel1 | | | |
-| 9 | Kessel2 | | | |
+| 6 | ConstructionYards | | 16 | Bonus1 (Tatooine Beggar's Canyon race, c5_l1) |
+| 7 | KileII | | 19 | Unused (four 7-byte stubs; lv_j is the developer test level `level_default`) |
+| 8 | Kessel1 (both 8 and 9 are named "Kessel" in the text table; lv_8 = c2_l5, train and gun turrets) | 17 | Bonus2 (Death Star trench run, c5_l2) |
+| 9 | Kessel2 (lv_9 = c2_l6, fuel/power and bunkers) | 18 | Bonus3 (Battle of Hoth, c5_l3) |
 
 * `init` clears the per-level state variables (0x00653A58..0x00653BD8, named `g_<Level>_Var<offset>`; four are f32 timers), sets
   flags/counters and registers events. Called once at level load.
