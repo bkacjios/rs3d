@@ -100,7 +100,7 @@
 004f00a7	FettObject_HitHandle	s32 __cdecl FettObject_HitHandle(FettObject *obj, s32 x, s32 y)	Editor: which resize handle (1..8) is under the point, 9 body, 10 outside
 004f0251	FettObject_HitTest	s32 __cdecl FettObject_HitTest(FettObject *obj, s32 x, s32 y, s32 allowHidden, s32 usePolygon, s32 margin)	Point in object rect (or in its HITPOLY polygon)
 004f03c8	FettObject_Relayout	void __cdecl FettObject_Relayout(FettObject *obj, s32 ticks, s32 invalidate, s32 force)	Computes the 16.16 animation scale from the object's timing fields and calls the class Layout slot
-004f05f6	FettObject_DrawOne	s32 __cdecl FettObject_DrawOne(InsaneBitmap *dst, FettObject *obj, InsaneRect *clip, s32 a, s32 b)	Calls the class Draw slot for one object; HITPOLY outline in the editor
+004f05f6	FettObject_DrawOne	s32 __cdecl FettObject_DrawOne(InsaneBitmap *dst, s32 unused, FettObject *obj, u32 color, s32 editorMode)	Calls the class Draw slot for one object; HITPOLY outline in the editor (color = outline colour)
 004f09a7	FettObject_DrawShade	void __cdecl FettObject_DrawShade(FettObject *obj, InsaneBitmap *dst, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f)	Draws the object's translucent colour overlay (flags 0xe00 == 0x800)
 004f0c44	FettObject_DrawEditorFrame	void __cdecl FettObject_DrawEditorFrame(FettObject *obj, InsaneBitmap *dst, s32 a, s32 b)	Editor selection frame and handles
 004f11a4	FettObject_SetHoverFlags	void __cdecl FettObject_SetHoverFlags(s32 on)	For every object with flag 4: sets/clears flag 0x8000
@@ -562,11 +562,11 @@
 00536a8e	ImgWriteAuto_Accepts	s32 __cdecl ImgWriteAuto_Accepts(const char *name, s32 pass)	WRITEANIM vtbl+0x18
 00536a95	ImgWriteAuto_Open	s32 __cdecl ImgWriteAuto_Open(void **handle, const char *name)	WRITEANIM vtbl+0x04
 00536c18	ImgWriteAuto_Close	void __cdecl ImgWriteAuto_Close(void **handle)	WRITEANIM vtbl+0x08
-00536c79	ImgWriteAuto_Setup	s32 __cdecl ImgWriteAuto_Setup(void *handle)	WRITEANIM vtbl+0x0c
+00536c79	ImgWriteAuto_Setup	s32 __cdecl ImgWriteAuto_Setup(void *handle, s32 a, s32 b, s32 c)	WRITEANIM vtbl+0x0c, forwards three words
 00536ca5	ImgWriteAuto_WriteFrame	s32 __cdecl ImgWriteAuto_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette)	WRITEANIM vtbl+0x10
 00536ccd	ImgWriteAuto_WriteImage	s32 __cdecl ImgWriteAuto_WriteImage(InsaneBitmap *bm, u32 *palette, const char *name)	WRITEANIM vtbl+0x14
-00536d1b	ImgWriteAuto_Slot7	s32 __cdecl ImgWriteAuto_Slot7(void)	WRITEANIM vtbl+0x1c
-00536d4f	ImgWriteAuto_Slot8	s32 __cdecl ImgWriteAuto_Slot8(void)	WRITEANIM vtbl+0x20
+00536d1b	ImgWriteAuto_Slot7	s32 __cdecl ImgWriteAuto_Slot7(void *handle, s32 a, s32 b, s32 c, s32 d, s32 e)	WRITEANIM vtbl+0x1c, forwards five words
+00536d4f	ImgWriteAuto_Slot8	s32 __cdecl ImgWriteAuto_Slot8(void *handle, s32 a, s32 b, s32 c, s32 d, s32 e)	WRITEANIM vtbl+0x20, forwards five words
 005374b0	ImgTga_Register	s32 __cdecl ImgTga_Register(LecShareHost *host, void *param)	LECMODULE=insane_readtga, READANIM=insane_tga (Targa)
 005374f1	ImgTga_Unregister	void __cdecl ImgTga_Unregister(void)	
 00537517	ImgTga_Startup	s32 __cdecl ImgTga_Startup(void)	acquires MEMORY.workspace, FILE.io (and BITMAP) services
@@ -576,8 +576,8 @@
 0053770d	ImgTga_Open	s32 __cdecl ImgTga_Open(void **handle, const char *name)	READANIM vtbl+0x04
 00537855	ImgTga_Close	void __cdecl ImgTga_Close(void **handle)	READANIM vtbl+0x08
 005378bb	ImgTga_GetInfo	s32 __cdecl ImgTga_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
-00537992	ImgTga_GetFrame	s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
-00537faf	ImgTga_ReadRows	void __cdecl ImgTga_ReadRows(void *handle, u8 *pixels)	row decoder (raw and RLE) of ImgTga_GetFrame
+00537992	ImgTga_GetFrame	s32 __cdecl ImgTga_GetFrame(void *handle, InsaneBitmap *pixels, u32 *palette)	READANIM vtbl+0x10; pixels is the destination bitmap
+00537faf	ImgTga_ReadRows	s32 __cdecl ImgTga_ReadRows(void *file, u8 *pixels, s32 bpp, s32 count)	RLE packet decoder of ImgTga_GetFrame; -1 on EOF
 00538195	ImgTga_ReadImage	s32 __cdecl ImgTga_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
 005381f0	ImgBm_Register	s32 __cdecl ImgBm_Register(LecShareHost *host, void *param)	LECMODULE=insane_readbm, READANIM=insane_bm (Jedi Knight BM)
 00538231	ImgBm_Unregister	void __cdecl ImgBm_Unregister(void)	
@@ -623,13 +623,13 @@
 0053aadf	ImgFlic_Close	void __cdecl ImgFlic_Close(void **handle)	READANIM vtbl+0x08
 0053ab3a	ImgFlic_GetInfo	s32 __cdecl ImgFlic_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
 0053abaa	ImgFlic_ReadFrame	void __cdecl ImgFlic_ReadFrame(void *flic, u8 *pixels)	reads the next frame header and dispatches the chunks
-0053ae77	ImgFlic_ReadColor256	void __cdecl ImgFlic_ReadColor256(void *flic, void *palette)	chunk 4 COLOR_256
-0053afa4	ImgFlic_ReadColor64	void __cdecl ImgFlic_ReadColor64(void *flic, void *palette)	chunk 11 COLOR_64
+0053ae77	ImgFlic_ReadColor256	void __cdecl ImgFlic_ReadColor256(void *flic, u32 *palette)	chunk 4 COLOR_256
+0053afa4	ImgFlic_ReadColor64	void __cdecl ImgFlic_ReadColor64(void *flic, u32 *palette)	chunk 11 COLOR_64
 0053b0ea	ImgFlic_DeltaFlc	void __cdecl ImgFlic_DeltaFlc(void *flic, u8 *pixels)	chunk 7 DELTA_FLC (SS2)
-0053b4b4	ImgFlic_DeltaFli	void __cdecl ImgFlic_DeltaFli(void *flic, u8 *pixels)	chunk 12 DELTA_FLI (LC)
-0053b75c	ImgFlic_Black	void __cdecl ImgFlic_Black(void *flic, u8 *pixels)	chunk 13 BLACK
-0053b794	ImgFlic_ByteRun	void __cdecl ImgFlic_ByteRun(void *flic, u8 *pixels)	chunk 15 BYTE_RUN
-0053b9c6	ImgFlic_Copy	void __cdecl ImgFlic_Copy(void *flic, u8 *pixels)	chunk 16 FLI_COPY
+0053b4b4	ImgFlic_DeltaFli	void __cdecl ImgFlic_DeltaFli(void *flic, InsaneBitmap *bm)	chunk 12 DELTA_FLI (LC)
+0053b75c	ImgFlic_Black	void __cdecl ImgFlic_Black(void *flic, InsaneBitmap *bm)	chunk 13 BLACK
+0053b794	ImgFlic_ByteRun	void __cdecl ImgFlic_ByteRun(void *flic, InsaneBitmap *bm)	chunk 15 BYTE_RUN
+0053b9c6	ImgFlic_Copy	void __cdecl ImgFlic_Copy(void *flic, InsaneBitmap *bm)	chunk 16 FLI_COPY
 0053baaf	ImgFlic_ReadImage	s32 __cdecl ImgFlic_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
 0053bb00	ImgIlbm_Register	s32 __cdecl ImgIlbm_Register(LecShareHost *host, void *param)	LECMODULE=insane_readilbm, READANIM=insane_ilbm (EA IFF-ILBM / PBM)
 0053bb41	ImgIlbm_Unregister	void __cdecl ImgIlbm_Unregister(void)	
@@ -804,3 +804,5 @@
 00568110	Math_Acos	f32 __cdecl Math_Acos(f32 x)	pi/2 - Math_Asin(x)
 00568130	Math_Atan2	f32 __cdecl Math_Atan2(f32 y, f32 x)	angle of (x,y) in radians, 0 for the zero vector
 00568270	Mtx44_Perspective	void __cdecl Mtx44_Perspective(f32 *m, f32 fov)	Builds a 4x4 projection matrix from a field of view (hal_RenderView)
+0053cec0	ImgAuto_CountChain	s32 __cdecl ImgAuto_CountChain(void *fileSvc, const char *name)	counts the files of an image sequence name (name, name2, ...); stored in the TGA handle
+0053cf6f	ImgAuto_ChainName	s32 __cdecl ImgAuto_ChainName(char *dst, const char *src, s32 n)	builds the n-th file name of an image sequence
