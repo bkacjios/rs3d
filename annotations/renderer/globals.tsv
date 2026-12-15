@@ -1,0 +1,278 @@
+# renderer renderer globals (hal, d3d, ddraw, glide, d3d_texture, renderer helpers)
+005e2ea4	g_d3dTexelBias	f32	0.5f, used as 0.5/(srcDim-1) uv bias
+005e4eb8	IID_IDirect3DTexture2	GUID_	{93281502-8CF8-11D0-89AB-00A0C9054129}
+005f9928	g_detailLow	f32	adaptive detail value at low altitude (init 16, 14.8..16)
+005f992c	g_detailHigh	f32	adaptive detail value at high altitude (init 24, <=24)
+005fb2b8	g_shadowPolyTemplate	ShadowPoly[4]	initial 2x2 quad grid over 3x3 vertices
+0063aff4	g_halRenderModeTable	u8[8]	(objFlags >> 22) & 7 -> render mode
+0063b208	g_glideLodFromLog2	GrLOD_t[9]	log2(size) 0..8 -> GR_LOD_1..GR_LOD_256 (8-log2); smallLod read at index+1
+0063b22c	g_glideAspectTable	GrAspectRatio_t[7]	indexed by log2(h)-log2(w)+3 -> GR_ASPECT_8x1..1x8 (code uses base 0063b238 with signed index)
+0063b248	g_d3dUVQuirkTable	D3DUVQuirkEntry[4]	
+0063b3a0	g_glideOne	f32	1.0 (clip w compare / 1/w numerator)
+0063b3a4	g_glideFogAlphaMax	f32	255.0
+0063b3a8	g_glideSnapBias	f32	786432.0 (3<<18) vertex snap constant subtracted after adding to centre
+0063b3ac	g_glideS16VertScale	f32	1/256 for s16 vertex input of DL op 0b
+0063b3b0	g_glideClipPlaneOrder	u8[6]	outcode order used by clipper {0x20 near, 2 x+, 4 x-, 8 y+, 0x10 y-, 1 far}
+0063b3b8	g_glideResTable	GlideResEntry[16]	grSstWinOpen resolutions {res, w, h}, 0-terminated (320x200..1600x1200, 400x300)
+0064ab18	g_animHandles	AnimSystemHandle[16]	AnimSystem.c loaded animation cache (0x240 bytes)
+0064b770	g_particleFreeHead	u16	free list head index, 0xffff none
+0064b778	g_particleTestForce	ParticleForce	static point force used by Particle_CreateTestEmitter (0064b778..0064b79b)
+0064b79c	particle_pool	Particle *	128 particles x 0x6c (0x3600)
+0064b8a8	g_detailLowPrev	f32	previous g_detailLow (change detection)
+0064b8ac	g_detailHighPrev	f32	previous g_detailHigh
+0064bd0c	g_shadowLosChecks	s32	line-of-sight tests done this frame (max 3)
+0064bd10	g_shadowLosFrame	s32	frame number (00704fe4) of g_shadowLosChecks
+0064c1a8	g_texAnimCount	int	number of TexAnim slots
+0064c1ac	g_texAnims	TexAnim *	TexAnim slot table
+006d01d8	g_halClearRectList	void *	
+006d01fc	g_halSwRender	HalStopwatch	
+006d0204	g_halSwFrame	HalStopwatch	
+006d020c	g_halSwTotal	HalStopwatch	
+006d0214	g_halSwFlip	HalStopwatch	
+006d0220	g_halClearPending	u8	
+006d0224	g_halRenderSemaphore	HANDLE_	
+006d0228	g_halFBSemaphore	HANDLE_	
+006d022c	g_glideSplitPalette	u32[192]	256-entry palette (0x400 bytes) built by glide_TexInit when 2 TMUs, but writes overlap g_glideSpriteVerts @006d0560 (typed short to avoid overlap); downloaded only for split-mode textures (dead path)
+006d052c	g_d3dFmtI8	s32	format index for source kind 5 (I8) without alpha: L closest to 8 or RGB closest to 888
+006d0530	g_d3dFmtIA4	s32	format index for kind 4 with alpha (flags&0xec00): alpha-capable L/A closest to 4/4 or RGB with G/B/A near 4 (G counted x2)
+006d0534	g_d3dFmtCI8	s32	format index for kind 1 (CI8) without alpha/key: PAL8 or RGB closest to 888 (RGB gets +0x20 penalty)
+006d0538	g_d3dFmtCI4Alpha	s32	format index for kind 0 (CI4) with flags&0xc000 (alpha/colour key): alpha RGB closest to 8888
+006d053c	g_d3dFmtRGBA32	s32	format index for kind 3 (RGBA32) without alpha: best RGB 8,8,8
+006d0540	g_d3dFmtRGBA16	s32	format index for kind 2 (RGBA16/5551) without alpha plane: best RGB 5,5,5,A1
+006d0544	g_d3dFmtIA8	s32	format index for kind 5 with alpha (flags&0xec00): alpha L closest to 8/8 or alpha RGB 8888
+006d0548	g_d3dFmtCI8Alpha	s32	format index for kind 1 with flags&0xc000; same value as g_d3dFmtCI4Alpha
+006d054c	g_d3dFmtCI4	s32	format index for kind 0 without alpha/key: PAL4 preferred on ties, else PAL8/RGB closest to 888
+006d0550	g_d3dFmtI4	s32	format index for kind 4 (I4) without alpha: L closest to 4 or RGB
+006d0554	g_d3dFmtRGBA32Alpha	s32	format index for kind 3 with 0x8000: alpha RGB 8,8,8,8
+006d0558	g_d3dFmtRGBA16AlphaPlane	s32	format index for kind 2 with 0x400/0x800 alpha plane: alpha RGB 5,5,5,8
+006d0560	g_glideSpriteVerts	GrVertex[4]	static quad of glide_DrawSprite2D (DL op 40)
+006d0650	g_glideViewMatrixPtr	f32 *	DL op 06: matrix used as left operand of op 05
+006d0654	g_glideSortCur	s16	terrain sort list cursor
+006d0656	g_glideSortPrev	s16	terrain sort list scratch
+006d0658	g_glideSortCount	s16	terrain sort pool used entries
+006d065a	g_glideSortHead	s16	terrain sort list head (first to draw)
+006d0660	g_glideMatrix	f32[16]	current 4x4 row-major transform (DL op 05 result = *g_glideViewMatrixPtr x cmd matrix via 00568390); used by glide_TransformVertices
+006d06a0	g_glideSortDir	u8	terrain triangle order (= ~cmd[0x2e] & 1)
+006d06a4	g_glideClipPoly	s32[10]	clipper ping buffer: polygon vertex indices, -1 terminated (006d06b0 = -1 after a triangle)
+006d06cc	g_glideClipPoly2	s32[10]	clipper pong buffer
+006d06f8	g_glideSortTris	GlideSortTri[128]	terrain depth-sort pool (0x18 per node); 128 = space up to 006d12f8, real capacity unknown
+006d12f8	g_glideLfbLockMode	u8	mode of last glide_LfbLock
+006d12fa	g_glideModeLists	GlideModeEntry[4][2]	per-board mode lists written by glide_EnumerateDevices (stride 0xc = 2 entries; 3rd mode overlaps next board)
+006d132c	g_glideDll	void *	HMODULE of glide2x.dll
+006d1330	g_ConvertAndDownloadRle	PFN_ConvertAndDownloadRle	_ConvertAndDownloadRle@64 from glide2x.dll (loaded, unused)
+006d1334	g_grAADrawLine	PFN_grAADrawLine	_grAADrawLine@8 from glide2x.dll (loaded, unused)
+006d1338	g_grAADrawPoint	PFN_grAADrawPoint	_grAADrawPoint@4 from glide2x.dll (loaded, unused)
+006d133c	g_grAADrawPolygon	PFN_grAADrawPolygon	_grAADrawPolygon@12 from glide2x.dll (loaded, unused)
+006d1340	g_grAADrawPolygonVertexList	PFN_grAADrawPolygonVertexList	_grAADrawPolygonVertexList@8 from glide2x.dll (loaded, unused)
+006d1344	g_grAADrawTriangle	PFN_grAADrawTriangle	_grAADrawTriangle@24 from glide2x.dll (loaded, unused)
+006d1348	g_grAlphaBlendFunction	PFN_grAlphaBlendFunction	_grAlphaBlendFunction@16 from glide2x.dll (used)
+006d134c	g_grAlphaCombine	PFN_grAlphaCombine	_grAlphaCombine@20 from glide2x.dll (used)
+006d1350	g_grAlphaControlsITRGBLighting	PFN_grAlphaControlsITRGBLighting	_grAlphaControlsITRGBLighting@4 from glide2x.dll (loaded, unused)
+006d1354	g_grAlphaTestFunction	PFN_grAlphaTestFunction	_grAlphaTestFunction@4 from glide2x.dll (used)
+006d1358	g_grAlphaTestReferenceValue	PFN_grAlphaTestReferenceValue	_grAlphaTestReferenceValue@4 from glide2x.dll (used)
+006d135c	g_grBufferClear	PFN_grBufferClear	_grBufferClear@12 from glide2x.dll (used)
+006d1360	g_grBufferNumPending	PFN_grBufferNumPending	_grBufferNumPending@0 from glide2x.dll (used)
+006d1364	g_grBufferSwap	PFN_grBufferSwap	_grBufferSwap@4 from glide2x.dll (used)
+006d1368	g_grCheckForRoom	PFN_grCheckForRoom	_grCheckForRoom@4 from glide2x.dll (loaded, unused)
+006d136c	g_grChromakeyMode	PFN_grChromakeyMode	_grChromakeyMode@4 from glide2x.dll (loaded, unused)
+006d1370	g_grChromakeyValue	PFN_grChromakeyValue	_grChromakeyValue@4 from glide2x.dll (loaded, unused)
+006d1374	g_grClipWindow	PFN_grClipWindow	_grClipWindow@16 from glide2x.dll (used)
+006d1378	g_grColorCombine	PFN_grColorCombine	_grColorCombine@20 from glide2x.dll (used)
+006d137c	g_grColorMask	PFN_grColorMask	_grColorMask@8 from glide2x.dll (used)
+006d1380	g_grConstantColorValue	PFN_grConstantColorValue	_grConstantColorValue@4 from glide2x.dll (used)
+006d1384	g_grConstantColorValue4	PFN_grConstantColorValue4	_grConstantColorValue4@16 from glide2x.dll (loaded, unused)
+006d1388	g_grCullMode	PFN_grCullMode	_grCullMode@4 from glide2x.dll (used)
+006d138c	g_grDepthBiasLevel	PFN_grDepthBiasLevel	_grDepthBiasLevel@4 from glide2x.dll (loaded, unused)
+006d1390	g_grDepthBufferFunction	PFN_grDepthBufferFunction	_grDepthBufferFunction@4 from glide2x.dll (used)
+006d1394	g_grDepthBufferMode	PFN_grDepthBufferMode	_grDepthBufferMode@4 from glide2x.dll (used)
+006d1398	g_grDepthMask	PFN_grDepthMask	_grDepthMask@4 from glide2x.dll (used)
+006d139c	g_grDisableAllEffects	PFN_grDisableAllEffects	_grDisableAllEffects@0 from glide2x.dll (loaded, unused)
+006d13a0	g_grDitherMode	PFN_grDitherMode	_grDitherMode@4 from glide2x.dll (used)
+006d13a4	g_grDrawLine	PFN_grDrawLine	_grDrawLine@8 from glide2x.dll (loaded, unused)
+006d13a8	g_grDrawPlanarPolygon	PFN_grDrawPlanarPolygon	_grDrawPlanarPolygon@12 from glide2x.dll (loaded, unused)
+006d13ac	g_grDrawPlanarPolygonVertexList	PFN_grDrawPlanarPolygonVertexList	_grDrawPlanarPolygonVertexList@8 from glide2x.dll (used)
+006d13b0	g_grDrawPoint	PFN_grDrawPoint	_grDrawPoint@4 from glide2x.dll (loaded, unused)
+006d13b4	g_grDrawPolygon	PFN_grDrawPolygon	_grDrawPolygon@12 from glide2x.dll (used)
+006d13b8	g_grDrawPolygonVertexList	PFN_grDrawPolygonVertexList	_grDrawPolygonVertexList@8 from glide2x.dll (used)
+006d13bc	g_grDrawTriangle	PFN_grDrawTriangle	_grDrawTriangle@12 from glide2x.dll (used)
+006d13c0	g_grErrorSetCallback	PFN_grErrorSetCallback	_grErrorSetCallback@4 from glide2x.dll (loaded, unused)
+006d13c4	g_grFogColorValue	PFN_grFogColorValue	_grFogColorValue@4 from glide2x.dll (used)
+006d13c8	g_grFogMode	PFN_grFogMode	_grFogMode@4 from glide2x.dll (used)
+006d13cc	g_grFogTable	PFN_grFogTable	_grFogTable@4 from glide2x.dll (loaded, unused)
+006d13d0	g_grGammaCorrectionValue	PFN_grGammaCorrectionValue	_grGammaCorrectionValue@4 from glide2x.dll (used)
+006d13d4	g_grGlideGetState	PFN_grGlideGetState	_grGlideGetState@4 from glide2x.dll (loaded, unused)
+006d13d8	g_grGlideGetVersion	PFN_grGlideGetVersion	_grGlideGetVersion@4 from glide2x.dll (loaded, unused)
+006d13dc	g_grGlideInit	PFN_grGlideInit	_grGlideInit@0 from glide2x.dll (used)
+006d13e0	g_grGlideSetState	PFN_grGlideSetState	_grGlideSetState@4 from glide2x.dll (loaded, unused)
+006d13e4	g_grGlideShamelessPlug	PFN_grGlideShamelessPlug	_grGlideShamelessPlug@4 from glide2x.dll (loaded, unused)
+006d13e8	g_grGlideShutdown	PFN_grGlideShutdown	_grGlideShutdown@0 from glide2x.dll (used)
+006d13ec	g_grHints	PFN_grHints	_grHints@8 from glide2x.dll (used)
+006d13f0	g_grLfbConstantAlpha	PFN_grLfbConstantAlpha	_grLfbConstantAlpha@4 from glide2x.dll (loaded, unused)
+006d13f4	g_grLfbConstantDepth	PFN_grLfbConstantDepth	_grLfbConstantDepth@4 from glide2x.dll (loaded, unused)
+006d13f8	g_grLfbLock	PFN_grLfbLock	_grLfbLock@24 from glide2x.dll (used)
+006d13fc	g_grLfbReadRegion	PFN_grLfbReadRegion	_grLfbReadRegion@28 from glide2x.dll (loaded, unused)
+006d1400	g_grLfbUnlock	PFN_grLfbUnlock	_grLfbUnlock@8 from glide2x.dll (used)
+006d1404	g_grLfbWriteColorFormat	PFN_grLfbWriteColorFormat	_grLfbWriteColorFormat@4 from glide2x.dll (loaded, unused)
+006d1408	g_grLfbWriteColorSwizzle	PFN_grLfbWriteColorSwizzle	_grLfbWriteColorSwizzle@8 from glide2x.dll (loaded, unused)
+006d140c	g_grLfbWriteRegion	PFN_grLfbWriteRegion	_grLfbWriteRegion@32 from glide2x.dll (loaded, unused)
+006d1410	g_grRenderBuffer	PFN_grRenderBuffer	_grRenderBuffer@4 from glide2x.dll (loaded, unused)
+006d1414	g_grResetTriStats	PFN_grResetTriStats	_grResetTriStats@0 from glide2x.dll (loaded, unused)
+006d1418	g_grSplash	PFN_grSplash	_grSplash@20 from glide2x.dll (loaded, unused)
+006d141c	g_grSstControl	PFN_grSstControl	_grSstControl@4 from glide2x.dll (used)
+006d1420	g_grSstIdle	PFN_grSstIdle	_grSstIdle@0 from glide2x.dll (loaded, unused)
+006d1424	g_grSstIsBusy	PFN_grSstIsBusy	_grSstIsBusy@0 from glide2x.dll (used)
+006d1428	g_grSstOrigin	PFN_grSstOrigin	_grSstOrigin@4 from glide2x.dll (loaded, unused)
+006d142c	g_grSstPerfStats	PFN_grSstPerfStats	_grSstPerfStats@4 from glide2x.dll (loaded, unused)
+006d1430	g_grSstQueryBoards	PFN_grSstQueryBoards	_grSstQueryBoards@4 from glide2x.dll (used)
+006d1434	g_grSstQueryHardware	PFN_grSstQueryHardware	_grSstQueryHardware@4 from glide2x.dll (used)
+006d1438	g_grSstResetPerfStats	PFN_grSstResetPerfStats	_grSstResetPerfStats@0 from glide2x.dll (loaded, unused)
+006d143c	g_grSstScreenHeight	PFN_grSstScreenHeight	_grSstScreenHeight@0 from glide2x.dll (loaded, unused)
+006d1440	g_grSstScreenWidth	PFN_grSstScreenWidth	_grSstScreenWidth@0 from glide2x.dll (loaded, unused)
+006d1444	g_grSstSelect	PFN_grSstSelect	_grSstSelect@4 from glide2x.dll (used)
+006d1448	g_grSstStatus	PFN_grSstStatus	_grSstStatus@0 from glide2x.dll (loaded, unused)
+006d144c	g_grSstVRetraceOn	PFN_grSstVRetraceOn	_grSstVRetraceOn@0 from glide2x.dll (loaded, unused)
+006d1450	g_grSstVideoLine	PFN_grSstVideoLine	_grSstVideoLine@0 from glide2x.dll (loaded, unused)
+006d1454	g_grSstWinClose	PFN_grSstWinClose	_grSstWinClose@0 from glide2x.dll (used)
+006d1458	g_grSstWinOpen	PFN_grSstWinOpen	_grSstWinOpen@28 from glide2x.dll (used)
+006d145c	g_grTexCalcMemRequired	PFN_grTexCalcMemRequired	_grTexCalcMemRequired@16 from glide2x.dll (loaded, unused)
+006d1460	g_grTexClampMode	PFN_grTexClampMode	_grTexClampMode@12 from glide2x.dll (used)
+006d1464	g_grTexCombine	PFN_grTexCombine	_grTexCombine@28 from glide2x.dll (used)
+006d1468	g_grTexCombineFunction	PFN_grTexCombineFunction	_grTexCombineFunction@8 from glide2x.dll (loaded, unused)
+006d146c	g_grTexDetailControl	PFN_grTexDetailControl	_grTexDetailControl@16 from glide2x.dll (loaded, unused)
+006d1470	g_grTexDownloadMipMap	PFN_grTexDownloadMipMap	_grTexDownloadMipMap@16 from glide2x.dll (used)
+006d1474	g_grTexDownloadMipMapLevel	PFN_grTexDownloadMipMapLevel	_grTexDownloadMipMapLevel@32 from glide2x.dll (loaded, unused)
+006d1478	g_grTexDownloadMipMapLevelPartial	PFN_grTexDownloadMipMapLevelPartial	_grTexDownloadMipMapLevelPartial@ from glide2x.dll (loaded, unused)
+006d147c	g_grTexDownloadTable	PFN_grTexDownloadTable	_grTexDownloadTable@12 from glide2x.dll (used)
+006d1480	g_grTexDownloadTablePartial	PFN_grTexDownloadTablePartial	_grTexDownloadTablePartial@20 from glide2x.dll (used)
+006d1484	g_grTexFilterMode	PFN_grTexFilterMode	_grTexFilterMode@12 from glide2x.dll (used)
+006d1488	g_grTexLodBiasValue	PFN_grTexLodBiasValue	_grTexLodBiasValue@8 from glide2x.dll (loaded, unused)
+006d148c	g_grTexMaxAddress	PFN_grTexMaxAddress	_grTexMaxAddress@4 from glide2x.dll (used)
+006d1490	g_grTexMinAddress	PFN_grTexMinAddress	_grTexMinAddress@4 from glide2x.dll (used)
+006d1494	g_grTexMipMapMode	PFN_grTexMipMapMode	_grTexMipMapMode@12 from glide2x.dll (used)
+006d1498	g_grTexMultibase	PFN_grTexMultibase	_grTexMultibase@8 from glide2x.dll (loaded, unused)
+006d149c	g_grTexMultibaseAddress	PFN_grTexMultibaseAddress	_grTexMultibaseAddress@20 from glide2x.dll (loaded, unused)
+006d14a0	g_grTexNCCTable	PFN_grTexNCCTable	_grTexNCCTable@8 from glide2x.dll (loaded, unused)
+006d14a4	g_grTexSource	PFN_grTexSource	_grTexSource@16 from glide2x.dll (used)
+006d14a8	g_grTexTextureMemRequired	PFN_grTexTextureMemRequired	_grTexTextureMemRequired@8 from glide2x.dll (used)
+006d14ac	g_grTriStats	PFN_grTriStats	_grTriStats@8 from glide2x.dll (loaded, unused)
+006d14b0	g_gu3dfGetInfo	PFN_gu3dfGetInfo	_gu3dfGetInfo@8 from glide2x.dll (loaded, unused)
+006d14b4	g_gu3dfLoad	PFN_gu3dfLoad	_gu3dfLoad@8 from glide2x.dll (loaded, unused)
+006d14b8	g_guAADrawTriangleWithClip	PFN_guAADrawTriangleWithClip	_guAADrawTriangleWithClip@12 from glide2x.dll (loaded, unused)
+006d14bc	g_guAlphaSource	PFN_guAlphaSource	_guAlphaSource@4 from glide2x.dll (loaded, unused)
+006d14c0	g_guColorCombineFunction	PFN_guColorCombineFunction	_guColorCombineFunction@4 from glide2x.dll (loaded, unused)
+006d14c4	g_guDrawPolygonVertexListWithClip	PFN_guDrawPolygonVertexListWithClip	_guDrawPolygonVertexListWithClip@ from glide2x.dll (loaded, unused)
+006d14c8	g_guDrawTriangleWithClip	PFN_guDrawTriangleWithClip	_guDrawTriangleWithClip@12 from glide2x.dll (loaded, unused)
+006d14cc	g_guEncodeRLE16	PFN_guEncodeRLE16	_guEncodeRLE16@16 from glide2x.dll (loaded, unused)
+006d14d0	g_guEndianSwapBytes	PFN_guEndianSwapBytes	_guEndianSwapBytes@4 from glide2x.dll (loaded, unused)
+006d14d4	g_guEndianSwapWords	PFN_guEndianSwapWords	_guEndianSwapWords@4 from glide2x.dll (loaded, unused)
+006d14d8	g_guFogGenerateExp	PFN_guFogGenerateExp	_guFogGenerateExp@8 from glide2x.dll (loaded, unused)
+006d14dc	g_guFogGenerateExp2	PFN_guFogGenerateExp2	_guFogGenerateExp2@8 from glide2x.dll (loaded, unused)
+006d14e0	g_guFogGenerateLinear	PFN_guFogGenerateLinear	_guFogGenerateLinear@12 from glide2x.dll (loaded, unused)
+006d14e4	g_guFogTableIndexToW	PFN_guFogTableIndexToW	_guFogTableIndexToW@4 from glide2x.dll (loaded, unused)
+006d14e8	g_guTexAllocateMemory	PFN_guTexAllocateMemory	_guTexAllocateMemory@60 from glide2x.dll (loaded, unused)
+006d14ec	g_guTexChangeAttributes	PFN_guTexChangeAttributes	_guTexChangeAttributes@48 from glide2x.dll (loaded, unused)
+006d14f0	g_guTexCombineFunction	PFN_guTexCombineFunction	_guTexCombineFunction@8 from glide2x.dll (loaded, unused)
+006d14f4	g_guTexCreateColorMipMap	PFN_guTexCreateColorMipMap	_guTexCreateColorMipMap@0 from glide2x.dll (loaded, unused)
+006d14f8	g_guTexDownloadMipMap	PFN_guTexDownloadMipMap	_guTexDownloadMipMap@12 from glide2x.dll (loaded, unused)
+006d14fc	g_guTexDownloadMipMapLevel	PFN_guTexDownloadMipMapLevel	_guTexDownloadMipMapLevel@12 from glide2x.dll (loaded, unused)
+006d1500	g_guTexGetCurrentMipMap	PFN_guTexGetCurrentMipMap	_guTexGetCurrentMipMap@4 from glide2x.dll (loaded, unused)
+006d1504	g_guTexGetMipMapInfo	PFN_guTexGetMipMapInfo	_guTexGetMipMapInfo@4 from glide2x.dll (loaded, unused)
+006d1508	g_guTexMemQueryAvail	PFN_guTexMemQueryAvail	_guTexMemQueryAvail@4 from glide2x.dll (loaded, unused)
+006d150c	g_guTexMemReset	PFN_guTexMemReset	_guTexMemReset@0 from glide2x.dll (loaded, unused)
+006d1510	g_guTexSource	PFN_guTexSource	_guTexSource@4 from glide2x.dll (loaded, unused)
+006d1514	g_glideDllLoaded	u8	1 once glide_LoadDll succeeded
+006d26ec	g_halHookSemaphore	HANDLE_	
+006d26f0	g_halHookQuitEvent	HANDLE_	
+006d26f4	g_halHookTimerId	u32	
+006d26f8	g_halHookDoneEvent	HANDLE_	
+006d26fc	g_halBlitInvertAlpha	u8	
+006d271c	g_lightFreeList	HalLight *	
+006d2750	g_lightViewLights	HalLight *	
+006d2758	g_lightPool	HalLight[32]	
+006de2e0	g_lightObjectLights	HalLight *	
+00704ca0	g_shadowMaterials	s16[14]	HAL material per shadow type, -1 = not loaded (reset by 0048882e)
+00704cc4	g_particleSprites	u16 *	part_spr: material index per sprite frame (default ParticleEmitterParams.frames)
+00704cc8	g_particleColors	u32 *	part_pal: RGBA colour table (128 entries; alpha patched from +0x200)
+0072b580	g_ddraw	DDrawState	DirectDraw objects, identifier, caps
+0072bcc0	g_d3dTextures	D3DTexRecord *[2048]	
+0072dce0	g_d3dTexFormats	D3DTexFormat[16]	
+0072dfa0	g_d3dTexFormatCount	u8	
+0072dfa4	g_glideTexFrame	u32	frame counter for TMU LRU (glide_TexNextFrame)
+0072dfc0	g_glideNumTmus	u8	TMUs used (1 or 2)
+0072dfc1	g_glideTexResetFlag	u8	set by glide_TexInit on Voodoo1 when 0073ffec&0x1000; enables glide_TexMemReset
+0072dfc4	g_glideTmuMinAddr	u32[2]	grTexMinAddress per TMU
+0072dfcc	g_glideTmuMaxAddr	u32[2]	grTexMaxAddress per TMU
+0072dfe0	g_glideHwConfig	GrHwConfiguration	grSstQueryBoards/grSstQueryHardware result (0x94 bytes)
+0072e074	g_glideFlags	u32	GlideFlags bits (const oow, iterated rgba, cull, vsync, fog, gamma ok, swap pending)
+0072e078	g_glideBorderTop	s16	letterbox rows above viewport (cleared by DL op 11)
+0072e07a	g_glideBorderBottom	s16	letterbox rows below viewport
+0072e07c	g_glideCurRes	s32	current GrScreenResolution_t, 0xff = window closed
+0072e080	g_glideBoard	u8	selected SST index
+0072e084	g_glideConstOow	f32	constant FBI 1/w (DL op 07): f[0x10]/(f[0x0c]*52428) [* f[8] if f[4] >= 0]; also sprite oow
+0072e088	g_glideNear	f32	DL op 04 f32 +0x0c
+0072e08c	g_glideFar	f32	DL op 04 f32 +0x10
+0072e090	g_glideWRatio	f32	near*52428/far
+0072e094	g_glideWScale	f32	1/g_glideWRatio; vertex oow = (1/w)*this
+0072e098	g_glideFogStart	f32	fog start (view z)
+0072e09c	g_glideFogEnd	f32	start + 32/density
+0072e0a0	g_glideFogStartN	f32	normalised (compared as int bits against xv.z)
+0072e0a4	g_glideFogEndN	f32	normalised
+0072e0a8	g_glideFogScale	f32	255/(endN-startN)
+0072e0ac	g_glideNextVert	s32	next free index in vertex buffers (clipper appends here)
+0072e0b0	g_glideCenterX	f32	DL op 0c +4
+0072e0b4	g_glideCenterY	f32	DL op 0c +8
+0072e0b8	g_glideCenterXSnap	f32	centerX + 786432
+0072e0bc	g_glideCenterYSnap	f32	centerY + 786432
+0072e0c0	g_glideHalfW	f32	DL op 0c +0xc * 0.5
+0072e0c4	g_glideHalfH	f32	DL op 0c +0x10 * 0.5
+0072e0cc	g_glideXfVerts	GlideXfVertex *	0x28000 bytes (0x1000 entries), alloc in glide_Init
+0072e0d0	g_glideVerts	GrVertex *	0x3c000 bytes (0x1000 GrVertex), alloc in glide_Init
+0072e0d4	g_glideCurTex	GlideTexture *	texture bound by DL op 0f
+0072e0d8	g_glideTexTmuSel	u8	1 if current texture lives only on TMU1 (st written to tmuvtx[1]) else 0
+0072e0dc	g_glideCurMaterial	void *	&g_halMaterials[idx] (0x24-byte record) of last op 0a/0f
+0072e0e0	g_glideLightingOn	u8	DL op 52 b[1] (ddraw.c lighting); reset by op 11
+0072e0e1	g_glideSavedNoSplash	char[256]	saved FX_GLIDE_NO_SPLASH env value, restored at shutdown
+0072e4e8	g_glideTexUsed	GlideTexBlock *[2]	per-TMU used list, most recently bound first (LRU tail = eviction candidate)
+0072e4f0	g_glideTexFree	GlideTexBlock *[2]	per-TMU free list (unsorted, coalesced on free)
+0072e500	g_glidePalettes	GlidePaletteSlot[2048]	palette slots
+00732500	g_glideTextures	GlideTexture *[2048]	texture index -> record (index = material +2 texture idx)
+00734500	g_d3dPalettes	D3DPaletteRec[2048]	
+0073a500	g_d3d	D3DState	Direct3D backend state ("d3d.")
+0073a788	g_d3dUVQuirkMode	u8	
+0073a7a0	g_halDebugChars	HalDebugChar[2048]	
+0073d7a0	g_halDebugCharCount	u16	
+0073d7a2	g_halDebugFontMaterial	u16	
+0073d7a4	g_halDebugEnable	u8	
+0073d7a6	g_halDebugCursorX	s16	
+0073d7a8	g_halDebugCursorY	s16	
+0073d7b4	g_halTriCount	u32	hal stats: triangles submitted (+1 tri, +2 quad)
+0073d7bc	g_halViewIndex	u32	
+0073d7c0	g_halUncacheCount	u32	
+0073d7c4	g_halMatrixPoolCur	HalMatrix *	next modelView/inverse pair (0x60 bytes) in the frame matrix pool
+0073d7d0	g_halMatrixPool0	HalMatrix *	0x6000 bytes, even frames
+0073d7d4	g_halMatrixPool1	HalMatrix *	odd frames
+0073d7e0	g_halUncacheList	HalDLBlock *[256]	
+0073dc00	g_halViewRecords	HalViewRecord[16]	
+0073dd20	g_halSolidList	HalSolidEntry[1024]	
+00743164	g_halFogStart	f32	
+00743174	g_halSolidCount	u32	
+007905d0	g_halSpritePool0	u8 *	0xc000 bytes sprite vertices, even frames
+007905d4	g_halSpritePool1	u8 *	
+007907e0	g_halWidth	s16	
+007907e2	g_halHeight	s16	visible height
+007907e4	g_halBorderTop	s16	
+007907e6	g_halModeHeight	s16	height + top + bottom border
+007907e8	g_halAspect	f32	4/3
+007907ec	g_halBpp	u16	
+007907f0	g_halDefaultRenderMode	u8	default DLOP_RENDER_MODE b1
+007907f4	g_halHooks	HalHookFn[8]	called from the 10 ms timer thread
+00790814	g_halFrameStamp	u32	
+00790818	g_halFrameParity	u8	selects the double-buffered matrix / sprite pools
+00790819	g_halFogEnable	u8	
+00790830	g_halDriverType	u8	0 Glide, 1 Direct3D
+00790831	g_halModeChanged	u8	set when the display mode was lost/changed; read-and-clear by hal_TakeModeChanged
+00796654	g_halTransCount	u32	
+00796660	g_halTransBuckets	HalTransEntry *[64]	64 depth buckets per view (0x60 stride... per view)
+00797e80	g_halTransList	HalTransEntry[512]	
+0079ae80	g_halMaterials	HalMaterial[2048]	material table
+007ace80	g_halDLEnd	u8 *	write limit of the current DL block (block + 0x1007)

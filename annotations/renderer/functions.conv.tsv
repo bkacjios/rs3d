@@ -1,0 +1,407 @@
+# renderer renderer. Full prototypes with calling conventions; functions.tsv is GENERATED from this
+# file by stripping the convention (Ghidra signature parser limitation.
+0045d0f0	AnimSystem_Init	int AnimSystem_Init(void)	calls asys init 00583920, clears g_animHandles[16]; returns 1
+0045d129	AnimSystem_Shutdown	int AnimSystem_Shutdown(void)	gsys_free every loaded anim, re-init asys 00583920; returns 1
+0045d183	AnimSystem_Load	void * AnimSystem_Load(char * name)	find-or-load anim resource by name (asserts strlen<32, free slot); loads via Data_LoadResource 00469116 then relocates via 00583b00(ECX=data). Called with e.g. imp_stuff_atst_walk
+0045d2b0	Audio_LoadSoundBanks	void Audio_LoadSoundBanks(void)	MISATTRIBUTED (audio.c): loads sound/proj_SND, pool_SND, sdir_SND, samp_SND and starts MusyX 00596db2
+0045d380	Audio_UpdateListener	void Audio_UpdateListener(void)	MISATTRIBUTED (audio.c): copies camera (00705004) pos/axes to 00707a80.. and calls MusyX listener update 0058b021
+00469130	Downscale_HalveTexture	int Downscale_HalveTexture(DownscaleTexInfo * ti)	halves an RGB24 (fmt&0xf==3) single-level texture in place with 2x2 box filter (edges preserved); returns nonzero if done. Called by object resource loader 0046fa6c when load flags &2 (and again for &4)
+0046996d	Downscale_Sample2x2	void Downscale_Sample2x2(u16 * rgbOut, u8 * src, int srcWidth, f32 x, f32 y)	averages 2x2 RGB24 texels at (x,y)-(x+0.5..) rounded; result u16[3]
+00469b70	GameLoop_ResetPlayerState	void GameLoop_ResetPlayerState(void)	MISATTRIBUTED (likely GameLoop.c): for player block 00704d40 (stride 0x2a0) Mtx34_Identity(+0x254), clears flags/state bytes 007051f4..; called from GameLoop init 00469fa0
+00473139	Particle_UncacheModel	void Particle_UncacheModel(void * * model)	probably object.c: Particle_UncacheModelNodes((*model)->root @+0x10)
+0047314f	Particle_UncacheModelNodes	void Particle_UncacheModelNodes(void * node)	walk model node tree (next +0, child +0xc, mesh list +0x10); for each HAL mesh with flags&0x10 call hal 0056e970 (uncache) and set flags|=8
+004731e0	Particle_Init	void Particle_Init(void)	allocate particle_pool (128 x 0x6c), build free list, load part_spr (frame table) and part_pal (colour table, alpha bytes copied from table+0x200)
+0047331c	Particle_Shutdown	void Particle_Shutdown(void)	free particle_pool, part_spr, part_pal
+00473344	Particle_CreateEmitter	u16 Particle_CreateEmitter(ParticleEmitterParams * params)	Obj_Create(Particle_EmitterHandler, params, 4, 0xf); returns object id
+00473369	Particle_DestroyEmitter	void Particle_DestroyEmitter(u16 id)	Obj_Delete 0046e051
+0047337b	Particle_AddForce	void Particle_AddForce(s16 id, ParticleForce * force)	adds force to first free of 2 slots (emitter+0x11c), null terminates
+00473404	Particle_AttachEmitter	void Particle_AttachEmitter(s16 id, s16 objId, f32 * offset, f32 velInherit)	link emitter to object (0046e8d2), set local offset +0x12c and velocity inherit +0x144
+004734b1	Particle_SetEmitterPos	void Particle_SetEmitterPos(s16 id, f32 * pos)	set emitter world position
+00473504	Particle_GetEmitter	ParticleEmitter * Particle_GetEmitter(s16 id)	message 0x1000 GET_VARS; NULL if invalid. No callers
+00473545	Particle_EmitterHandler	int Particle_EmitterHandler(void * obj, u32 msg, void * data)	object message handler: 1 create (alloc 0x14c, copy 0x80 params, init HAL object, add to list 007071b4), 2 destroy (kill particles with dt=10000), 3 update (data=f32* dt: accumulate spawn), 4 draw (data=draw ctx; follow attached object, spawn, update particles, cull sphere, link HAL object into view list), 0x1000 return vars
+00473ca7	Particle_Spawn	u16 Particle_Spawn(ParticleEmitter * em, f32 * baseVel, u16 * listHead, f32 * offset)	take particle from free list, random spawn offset/velocity (quat spread), life, frame/colour/size anim init; flag 0x40 creates child object via params.childHandler; returns index or 0xffff
+004742cb	Particle_UpdateList	void Particle_UpdateList(ParticleEmitter * em, f32 dt, f32 * emitterDelta, void * * spriteList, void * drawCtx)	age/free dead particles, apply forces+drag, integrate, advance frame/colour/size anim, write s16 sprite pos and link ParticleSprite into spriteList; child-object particles get msg 4
+00474b52	Particle_InitParams	void Particle_InitParams(ParticleEmitterParams * p, ShadowFrame * frame, int unused)	fill defaults (radius 5, rate 10, life 2, size 12, sprites part_spr, flags 1); pos/dir/side from frame if non-NULL
+00474cd7	Particle_CreateTestEmitter	void Particle_CreateTestEmitter(u16 objId)	debug: emitter on object with part_spr/part_pal and static point force @0064b778, attached to player 00704dfa. No callers
+00474de0	Particle_DebugPrint	void Particle_DebugPrint(char * text)	hal debug font print 0056f5c0(ECX=text). No callers
+00474ded	Particle_AdaptDetailLevel	int Particle_AdaptDetailLevel(f32 dt)	probably radar.c/world: frame-rate driven terrain detail: fps<15 lowers, fps>20 raises 005f9928/005f992c (16/24, clamps 14.8..24), passes to 004d8a8c; returns u8 changed
+004876f2	SfxObj_InitEffects	void SfxObj_InitEffects(void)	MISATTRIBUTED (sfx_jens/sfx_obj): calls 00482082 (load gnrc_stuff_sfx) and 00482450
+00487710	Shadow_LoadMaterial	void Shadow_LoadMaterial(int type)	if g_shadowMaterials[type]==-1 load pl_crafts_shadows_TM, take image #type, fix up 0046c2d0, fmt|=0x2000, hal_CreateMaterial 005698b0; also ensures types 9..12 loaded
+0048785b	Shadow_Create	Shadow * Shadow_Create(f32 halfWidth, f32 halfLength, u32 type)	alloc 0x1cc Shadow, load material type&0xf, init geometry; defaults heightShift 0.5, fadeHeight 2, maxAlpha 1, alpha 0xff
+00487927	Shadow_InitGeometry	void Shadow_InitGeometry(Shadow * sh, f32 uScale, f32 vScale, u16 material)	init HAL object/mesh (flags 0x02960001, 9 verts), copy 4 quad template 005fb2b8, set material; types 5 and 12 use half UVs. uScale/vScale (1.0) unused
+00487b58	Shadow_Draw	void Shadow_Draw(void * * renderList, void * view, ShadowFrame * frame, Shadow * sh)	project shadow onto terrain under frame (offset along light dir 00703fe8 by height), sphere cull, throttled (3/frame) camera line-of-sight test 004c9973 drives alpha fade, alpha by height, conform grid, set matrix, link into renderList. frame NULL = static (use stored translation)
+00487f49	Shadow_ConformToTerrain	void Shadow_ConformToTerrain(f32 * center, Shadow * sh, ShadowFrame * frame, f32 unused1, f32 unused2)	compute 3x3 vertex grid oriented by frame fwd (sign by up.y), heights from terrain 004c8ba0 minus centre height
+00488412	Shadow_SetAlpha	void Shadow_SetAlpha(ShadowPrimList * prims, u8 alpha)	write alpha byte (+0x27) of each poly
+00488456	Shadow_CreateObject	void Shadow_CreateObject(ShadowFrame * frame, f32 halfWidth, f32 halfLength, u16 type)	spawn static shadow object (handler 0048848f) under a destroyed/static object
+0048848f	Shadow_ObjectHandler	int Shadow_ObjectHandler(void * obj, s16 msg, void * data)	1 create: Shadow_Create, fadeHeight 100, heightShift 0, mesh flags |0x8000000, list 007071d4; 2 free; 4 draw if 004cc03b(pos) else delete
+004885f3	Shadow_CreateDecal	void Shadow_CreateDecal(f32 x, f32 z, f32 halfWidth, f32 halfLength, u16 type)	spawn fading ground decal object (handler 00488632); caller 004839d9 (sfx_jens explosion)
+00488632	Shadow_DecalHandler	int Shadow_DecalHandler(void * obj, u32 msg, f32 * data)	1 create flat decal at (x,terrain,z), list 007071b4; 2 free; 3 fade 0.5/sec then delete; 4 draw
+0048bd4d	Subtitles_Clear	void Subtitles_Clear(void)	MISATTRIBUTED (Subtitles.c): *g_subtitle (007041c8) = -1
+0048bd5c	Subtitles_Draw	void Subtitles_Draw(void * overlay)	MISATTRIBUTED (Subtitles.c): link subtitle text node (font 007041cc) into overlay list (+8), position from overlay w/h (+0x10/+0x14); called per frame by GameLoop
+0048be89	Subtitles_Update	void Subtitles_Update(f32 dt)	MISATTRIBUTED (Subtitles.c): layout/wrap current subtitle string (TextResource 0048ce1a), scroll lines over time
+0048c380	TexAnim_Init	void TexAnim_Init(int count)	g_texAnimCount=count; alloc count*0x1c (records are 0x10: over-allocation) and clear flags
+0048c3ee	TexAnim_Shutdown	void TexAnim_Shutdown(void)	free used slots' buffers and the table
+0048c451	TexAnim_Play	void TexAnim_Play(u16 idx, f32 fps, u16 flags)	speed=fps*256, flags|0xc000 (used+playing)
+0048c4b3	TexAnim_SetSpeed	void TexAnim_SetSpeed(u16 idx, f32 fps)	speed=fps*256. No callers
+0048c4f0	TexAnim_GetFrame	u32 TexAnim_GetFrame(u16 idx)	(framePos>>8) % numFrames. No callers
+0048c52a	TexAnim_Tick	void TexAnim_Tick(f32 dt)	advance playing anims; on frame change hal_TexAnimSetFrame 00569d80(ECX=buf, EDX=buf+0x14+frame*frameSize)
+0048c617	TexAnim_Load	u16 TexAnim_Load(char * materialName, char * resName)	material by name 00569b00, hal_TexAnimBegin 00569b90 fills 0x14 info; load resource of N texture images, alloc info+N*frameSize, convert each frame via 00569be0; returns slot or 0xffff
+0048c8aa	TextResource_ResetSlots	void TextResource_ResetSlots(void)	MISATTRIBUTED (TextResource.c): clears 8 x 0x14 entries @0064c1b4
+005682e0	hal_MtxMul	void __fastcall hal_MtxMul(HalMatrix *a, HalMatrix *b, HalMatrix *out)	out = a * b (affine 3x4); out may alias neither input
+00568390	hal_Mtx44MulMtx	void __fastcall hal_Mtx44MulMtx(HalMatrix44 *proj, HalMatrix *m, HalMatrix44 *out)	out = proj * m (4x4 by affine); used by DLOP_LOAD_MATRIX
+00568400	hal_MtxInverse	void __fastcall hal_MtxInverse(HalMatrix *out, HalMatrix *in)	general 3x3 inverse plus translation
+00568550	hal_MtxIdentity	void __fastcall hal_MtxIdentity(HalMatrix *m)	
+00568580	hal_MtxAddTranslation	void __fastcall hal_MtxAddTranslation(HalMatrix *m, f32 x, f32 y, f32 z)	m.t += (x,y,z)
+005685b0	hal_MtxSetTranslation	void __fastcall hal_MtxSetTranslation(HalMatrix *m, f32 x, f32 y, f32 z)	m = identity with translation (x,y,z)
+005685f0	hal_MtxPreScale	void __fastcall hal_MtxPreScale(HalMatrix *m, f32 sx, f32 sy, f32 sz)	m = diag(sx,sy,sz) * m
+00568670	hal_MtxSetScale	void __fastcall hal_MtxSetScale(HalMatrix *m, f32 sx, f32 sy, f32 sz)	m = diag(sx,sy,sz), zero translation
+005686b0	hal_MtxRotateX	void __fastcall hal_MtxRotateX(HalMatrix *m, f32 deg)	m = RotX(deg) * m
+00568740	hal_MtxSetRotX	void __fastcall hal_MtxSetRotX(HalMatrix *m, f32 deg)	m = rotation about X (degrees), zero translation
+00568790	hal_MtxRotateY	void __fastcall hal_MtxRotateY(HalMatrix *m, f32 deg)	
+00568820	hal_MtxSetRotY	void __fastcall hal_MtxSetRotY(HalMatrix *m, f32 deg)	
+00568870	hal_MtxRotateZ	void __fastcall hal_MtxRotateZ(HalMatrix *m, f32 deg)	
+00568900	hal_MtxSetRotZ	void __fastcall hal_MtxSetRotZ(HalMatrix *m, f32 deg)	
+00568950	hal_MtxTransformPoint	void __fastcall hal_MtxTransformPoint(HalMatrix *m, HalVec3 *in, HalVec3 *out)	out = R*in + t
+005689d0	hal_MtxRotateVector	void __fastcall hal_MtxRotateVector(HalMatrix *m, HalVec3 *in, HalVec3 *out)	out = R*in
+00568a50	hal_VecLength	f32 __fastcall hal_VecLength(HalVec3 *v)	
+00568a80	hal_VecNormalize	void __fastcall hal_VecNormalize(HalVec3 *v)	
+00568ac0	hal_VecNormalizeTo	void __fastcall hal_VecNormalizeTo(HalVec3 *out, HalVec3 *in)	
+00568b00	hal_VecDot	f32 __fastcall hal_VecDot(HalVec3 *a, HalVec3 *b)	
+00568b20	hal_VecCross	void __fastcall hal_VecCross(HalVec3 *a, HalVec3 *b, HalVec3 *out)	
+00568ba0	hal_VecCross2D	f32 __fastcall hal_VecCross2D(f32 *a, f32 *b)	a.x*b.y - a.y*b.x
+00568bb0	hal_QuatFromAxisIndex	void __fastcall hal_QuatFromAxisIndex(HalQuat *q, u8 axis, f32 deg)	axis 0/1/2 = X/Y/Z
+00568c50	hal_QuatFromAxisAngle	void __fastcall hal_QuatFromAxisAngle(HalQuat *q, HalVec3 *axis, f32 deg)	normalizes axis first
+00568ce0	hal_QuatFromUnitAxisAngle	void __fastcall hal_QuatFromUnitAxisAngle(HalQuat *q, HalVec3 *axis, f32 deg)	axis must be unit length
+00568d10	hal_QuatMul	void __fastcall hal_QuatMul(HalQuat *a, HalQuat *b, HalQuat *out)	
+00568d90	hal_QuatRotateVector	void __fastcall hal_QuatRotateVector(HalQuat *q, HalVec3 *in, HalVec3 *out)	
+00568e40	hal_QuatToMtx	void __fastcall hal_QuatToMtx(HalQuat *q, HalMatrix *m)	writes 3x3 part only
+00568f60	hal_QuatSlerp	void __fastcall hal_QuatSlerp(HalQuat *a, HalQuat *b, f32 t, HalQuat *out)	
+005690d0	hal_MtxMulQuat	void __fastcall hal_MtxMulQuat(HalMatrix *m, HalQuat *q)	m = m * QuatToMtx(q)
+00569100	hal_SphereInView	u32 __fastcall hal_SphereInView(void *camera, HalMatrix *m, HalVec3 *center, f32 radius, f32 *outDepth)	frustum test of a bounding sphere; m NULL = camera+0x2c; returns 0 when outside; writes view-space depth to outDepth if non-NULL
+005694b0	hal_SplineEval	void __fastcall hal_SplineEval(void *keys, HalVec3 *out, f32 t)	keyed spline: finds segment by time then calls hal_SplineSegment
+00569510	hal_SplineSegment	void __fastcall hal_SplineSegment(void *k0, void *k1, f32 t, HalVec3 *out)	cubic segment between two keys
+00569610	hal_Mtx44MulVec4	void __fastcall hal_Mtx44MulVec4(HalMatrix44 *m, f32 *in, f32 *out)	
+005696a0	hal_TexInit	void hal_TexInit(void)	backend: Glide 00571090 / D3D 00573190 (format enumeration)
+005696c0	hal_TexFreeAll	void hal_TexFreeAll(void)	backend: Glide 005711e0 / D3D 00573ce0 (free every texture and palette)
+005696e0	hal_TexFree	void __fastcall hal_TexFree(u16 tex)	ECX passed through to backend: Glide 005708f0 / D3D 00572460
+00569700	hal_TexCreate	u16 __fastcall hal_TexCreate(u16 oldTex, u8 **mipData, u8 *palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 alphaPlaneShift, u32 *colourKey, char *name)	returns handle or 0xffff. Glide 00570960 / D3D 005724b0
+00569780	hal_TexGetSize	void __fastcall hal_TexGetSize(u16 tex, u16 *outW, u16 *outH)	ECX/EDX passed through: Glide 00570c80 / D3D 00572e40
+005697b0	hal_TexCheckFlags	u8 __fastcall hal_TexCheckFlags(u16 tex, u16 flags)	Glide 00570cc0 / D3D 00572e80; result ignored, always returns 1
+005697e0	hal_MaterialFree	u32 __fastcall hal_MaterialFree(u16 mat)	frees the texture when no other material uses it
+00569850	hal_MaterialFreeAll	u8 hal_MaterialFreeAll(void)	
+00569880	hal_MaterialGetTexSize	u8 __fastcall hal_MaterialGetTexSize(u16 mat, u16 *outW, u16 *outH)	0 if the material is untextured
+005698b0	hal_MaterialCreateAuto	void __fastcall hal_MaterialCreateAuto(HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	allocates a free slot then hal_MaterialCreate
+00569900	hal_MaterialCreate	u32 __fastcall hal_MaterialCreate(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u8 reset)	fills g_halMaterials[idx]; creates texture if tex != NULL; asserts strlen(name)<=16
+00569a20	hal_MaterialReload	u32 __fastcall hal_MaterialReload(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	replaces texture of an existing material
+00569b00	hal_MaterialFind	u16 __fastcall hal_MaterialFind(char *name)	strncmp 16 over g_halMaterials; 0xffff if missing
+00569b50	hal_TexRotatePalette	u8 __fastcall hal_TexRotatePalette(u16 tex, u8 first, u16 count, s8 dir)	palette cycling: Glide 00570800 / D3D 005722e0
+00569b90	hal_TexAnimBegin	u32 __fastcall hal_TexAnimBegin(u16 mat, HalTexLock *lock)	fills lock (material, flags, buffer size); Glide 00570ce0 / D3D 00572ea0
+00569be0	hal_TexAnimConvertFrame	u32 __fastcall hal_TexAnimConvertFrame(HalTexLock *lock, HalTexInfo *src, void *dst, void *palette)	convert one animation frame into backend format (Glide 00570210+00570620; D3D 00571210+00572020)
+00569d80	hal_TexAnimUpload	u32 __fastcall hal_TexAnimUpload(HalTexLock *lock, u8 *frame)	copies a converted frame into the texture; Glide 00570d60 / D3D 00572f10
+00569de0	hal_TexGetPalette	u16 __fastcall hal_TexGetPalette(u16 tex)	Glide 005708d0 / D3D 00572440
+00569e30	hal_TexGetPixelFormat	void __fastcall hal_TexGetPixelFormat(u16 tex, HalPixelFormatDesc *out)	Glide 00570e80 / D3D 00573070
+00569e70	hal_DLAllocBlock	HalDLBlock * hal_DLAllocBlock(void)	gsys_malloc a 0x1008 block, link it after the current tail of g_halDLTail
+00569ee0	hal_DLFreeChain	void __fastcall hal_DLFreeChain(HalDLBlock *b)	
+00569f00	hal_DLBlockFromData	HalDLBlock * __fastcall hal_DLBlockFromData(u8 *data)	data - 8
+00569f10	hal_TimerStartRender	void hal_TimerStartRender(void)	rdtsc stopwatch
+00569f20	hal_TimerStopRender	void hal_TimerStopRender(void)	
+00569f60	hal_TimerStartFrame	void hal_TimerStartFrame(void)	
+00569f70	hal_TimerStopFrame	void hal_TimerStopFrame(void)	
+00569fb0	hal_TimerStartTotal	void hal_TimerStartTotal(void)	
+00569fc0	hal_TimerStopTotal	void hal_TimerStopTotal(void)	
+0056a000	hal_TimerStartFlip	void hal_TimerStartFlip(void)	
+0056a010	hal_TimerStopFlip	void hal_TimerStopFlip(void)	
+0056a080	hal_TimerReset	void hal_TimerReset(void)	
+0056a0f0	hal_GetFrameTiming	u32 __fastcall hal_GetFrameTiming(HalFrameTiming *out)	seconds from rdtsc / CPU MHz
+0056a1c0	hal_ClearTransBuckets	void hal_ClearTransBuckets(void)	
+0056a210	hal_BeginFrame	u32 hal_BeginFrame(void)	reset per-frame lists and matrix pool, flip frame parity, start a new frame DL; backend begin (Glide 00570090 / D3D 00587660)
+0056a2c0	hal_ResetFrameDL	void hal_ResetFrameDL(void)	
+0056a2f0	hal_ClearSortTables	void hal_ClearSortTables(void)	
+0056a330	hal_EmitRenderMode	u8 * __fastcall hal_EmitRenderMode(u8 *dl, u32 objFlags, HalView *view)	writes DLOP_RENDER_MODE from object flags (filter, fixed depth, fog)
+0056a430	hal_EmitPolygon	u32 __fastcall hal_EmitPolygon(u8 **dl, u32 *poly, u32 curMaterial, u32 flags, u32 mode)	converts one packed N64-style polygon record into DLOP_TRI_*/QUAD_* (+ material ops); returns record length
+0056b460	hal_TexGetFlags	u16 __fastcall hal_TexGetFlags(u16 tex)	Glide 00570fb0 / D3D 00573160
+0056b490	hal_IsAlphaTestSupported	u8 hal_IsAlphaTestSupported(void)	D3D 00573180; Glide: always
+0056b4b0	hal_CompileObject	u32 __fastcall hal_CompileObject(HalObject *obj, HalMatrix *parent, HalView *view)	compile an object DL outside the scene walk (flags |= CACHE); returns 0 for sprite/heightmap objects
+0056b560	hal_BuildMeshDL	u32 __fastcall hal_BuildMeshDL(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view, u8 addToLists)	compile a mesh object: opaque polys sorted by material into solidDL, translucent ones into transDL
+0056be90	hal_NextSortStamp	u8 * hal_NextSortStamp(void)	bumps the material sort stamp; returns scratch area 00790840
+0056bef0	hal_EmitOpaqueMaterial	u8 * __fastcall hal_EmitOpaqueMaterial(u8 *dl, u16 mat, u32 unused, u32 flags)	textured: 0057c4e0 then 0057c590; untextured: 0057c590(flags|4)
+0056bf40	hal_EmitTransMaterial	u8 * __fastcall hal_EmitTransMaterial(u8 *dl, u16 mat, u32 unused, u32 flags)	as hal_EmitOpaqueMaterial with 0057c650
+0056bfa0	hal_ObjectBeginDL	void __fastcall hal_ObjectBeginDL(HalObject *obj)	start a private block chain for a cached object
+0056bfe0	hal_ObjectStamp	void __fastcall hal_ObjectStamp(HalObject *obj)	obj->viewStamp = g_halViewStamp
+0056bff0	hal_SetFogDistance	void __fastcall hal_SetFogDistance(f32 dist)	per-object fog distance override (flag 0x80000)
+0056c020	hal_DrawObject	u8 __fastcall hal_DrawObject(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view)	compiles (or reuses cached) DL and adds it to the solid / translucent lists
+0056c280	hal_BuildObjectDL	void __fastcall hal_BuildObjectDL(HalMatrix *modelView, HalMatrix *viewToModel, HalObject *obj, HalView *view)	dispatch by type: sprites 0056c2f0, heightmap 0056ce40, mesh 0056b560
+0056c2f0	hal_BuildSpriteDL	u32 __fastcall hal_BuildSpriteDL(HalMatrix *modelView, HalObject *obj, HalView *view)	billboards from HalSprite list
+0056c7e0	hal_EmitSprite	u8 * __fastcall hal_EmitSprite(u8 *dl, HalSprite *spr)	one camera-facing quad
+0056ce40	hal_BuildHeightmapDL	u32 __fastcall hal_BuildHeightmapDL(HalMatrix *modelView, HalObject *obj, HalView *view)	emits DLOP_HEIGHTMAP records
+0056d020	hal_DrawNodeList	u8 __fastcall hal_DrawNodeList(HalNode *node, HalMatrix *parentModelView, HalMatrix *parentViewToModel, HalView *view)	recursive scene walk; stores modelView+inverse pairs in the frame matrix pool
+0056d110	hal_RenderView	u32 __fastcall hal_RenderView(HalView *view)	compiles a whole view: viewport/projection ops, view lights, scene nodes, bitmaps
+0056d4b0	hal_DrawBitmapList	void __fastcall hal_DrawBitmapList(void *bitmaps, u8 overlay)	records the 2D bitmap range of the current view
+0056d580	hal_EmitBitmap	void __fastcall hal_EmitBitmap(void *bitmap, u32 unused)	tiled 2D image as DLOP_RECT2D ops
+0056dda0	hal_EmitClearRects	void __fastcall hal_EmitClearRects(u8 *dl, u8 clearColor, u8 clearDepth)	
+0056df70	hal_SetClearRectList	u8 __fastcall hal_SetClearRectList(void *list)	
+0056df80	hal_EmitBorders	u8 * __fastcall hal_EmitBorders(u8 *dl)	clear letterbox/border areas
+0056e2c0	hal_SetClearRect	void __fastcall hal_SetClearRect(u8 enable, u16 x0, u16 y0, u16 x1, u16 y1, u16 unused, u8 r, u8 g, u8 b)	
+0056e320	hal_ClearRectOff	u8 hal_ClearRectOff(void)	
+0056e330	hal_FinishView	u8 hal_FinishView(void)	
+0056e340	hal_LinkFrameDL	void hal_LinkFrameDL(void)	per view: solid lists, then translucent buckets back-to-front, via DLOP_CALL
+0056e720	hal_EmitObjectLights	void __fastcall hal_EmitObjectLights(u8 *dl, HalObject *obj)	DLOP_LIGHT (b1=0) per object light
+0056e780	hal_TerminateFrameDL	u32 hal_TerminateFrameDL(void)	link + debug text + DLOP_END
+0056e7c0	hal_BackendEndScene	void hal_BackendEndScene(void)	Glide 005766d0 / D3D 00587660
+0056e7e0	hal_EndFrame	u8 hal_EndFrame(void)	terminate DL, execute it on the backend, flip, timing
+0056e900	hal_FreeUncached	void hal_FreeUncached(void)	frees DL chains queued by hal_UncacheObject
+0056e930	hal_RenderLock	void hal_RenderLock(void)	WaitForSingleObject(g_halRenderSemaphore)
+0056e940	hal_RenderUnlock	void hal_RenderUnlock(void)	
+0056e960	hal_ClearObjectViewFlags	u8 __fastcall hal_ClearObjectViewFlags(HalObject *obj)	obj->flags2 = 0
+0056e970	hal_UncacheObject	u8 __fastcall hal_UncacheObject(HalObject *obj)	queues obj->dlBlocks for freeing, clears CACHE|CACHED
+0056e9c0	hal_SetDefaultRenderMode	u32 __fastcall hal_SetDefaultRenderMode(u32 mode)	
+0056e9e0	hal_SetFog	u32 __stdcall hal_SetFog(u32 rgb, f32 start, f32 end)	Glide 00576630+00576660; D3D 0057b770+0057b7b0
+0056ea30	hal_SetFogColor	u32 __stdcall hal_SetFogColor(u32 rgb)	
+0056ea60	hal_EnableFog	u8 __fastcall hal_EnableFog(u8 on)	
+0056ea70	hal_SetBorderColor	u8 __fastcall hal_SetBorderColor(u8 r, u8 g, u8 b)	
+0056ea90	hal_SetBorderFlagA	u8 __fastcall hal_SetBorderFlagA(u8 on)	
+0056eaa0	hal_SetBorderFlagB	u8 __fastcall hal_SetBorderFlagB(u8 on)	
+0056eab0	hal_SetBorderFlagC	u8 __fastcall hal_SetBorderFlagC(u8 on)	
+0056eac0	hal_TakeModeChanged	u8 hal_TakeModeChanged(void)	returns and clears g_halModeChanged
+0056ead0	hal_SetGamma	u8 __stdcall hal_SetGamma(f32 gamma)	Glide 005779b0 / D3D 0057c2e0
+0056eb10	hal_Init	u32 __fastcall hal_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 p6, u8 p7, u8 driver, u32 p9, u32 p10)	driver 0 = Glide (005777a0), 1 = D3D (0057c1a0); backend gets (w, h, bpp, top, bottom, p9, p10); then hal_InitCommon. Called from gsys 00588566 with an AppVideoMode
+0056ebd0	hal_CreateRenderSemaphore	void hal_CreateRenderSemaphore(void)	
+0056ec00	hal_InitCommon	u32 __fastcall hal_InitCommon(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u8 driver)	display globals, mat_default, DL/matrix/sprite pools, debug font
+0056edb0	hal_SetDefaultFog	void hal_SetDefaultFog(void)	hal_SetFog(0xff, 400.0, 0.1)
+0056edd0	hal_SetMode	void __fastcall hal_SetMode(u16 width, u16 height, u16 bpp, u16 borderTop, u16 borderBottom, u8 driver, u32 p7, u32 p8, u32 p9)	mode change: Glide 00576710 / D3D 0057bbf0
+0056ee50	hal_Shutdown	u32 hal_Shutdown(void)	
+0056eec0	hal_CloseRenderSemaphore	void hal_CloseRenderSemaphore(void)	
+0056eed0	hal_FreeAll	void hal_FreeAll(void)	free all DL blocks and materials
+0056eef0	hal_ShutdownCommon	void hal_ShutdownCommon(void)	
+0056ef00	hal_Suspend	void hal_Suspend(void)	app deactivated: Glide 005779e0 / D3D 0057c270
+0056ef20	hal_Resume	void hal_Resume(void)	Glide 005779f0 / D3D 0057c2a0
+0056ef50	hal_CreateFBSemaphore	void hal_CreateFBSemaphore(void)	
+0056ef70	hal_CloseFBSemaphore	void hal_CloseFBSemaphore(void)	
+0056ef80	hal_LockFrameBuffer	u32 __fastcall hal_LockFrameBuffer(u8 back, HalFrameBufferInfo *info)	Glide 00577a00 / D3D 0057c3b0
+0056efc0	hal_FBLockWait	void hal_FBLockWait(void)	
+0056efd0	hal_UnlockFrameBuffer	u8 hal_UnlockFrameBuffer(void)	Glide 00577ac0 / D3D 0057c4b0
+0056f020	hal_FBLockRelease	void hal_FBLockRelease(void)	
+0056f040	hal_GetVendorQuirk	s32 hal_GetVendorQuirk(void)	D3D only: 0057b880
+0056f060	hal_CaptureScreen	u32 __fastcall hal_CaptureScreen(u8 **outPixels, u16 *outW, u16 *outH, u8 *outBpp)	24-bit copy of the front buffer
+0056f2d0	hal_EmitDebugText	u8 * __fastcall hal_EmitDebugText(u8 *dl)	DLOP_RECT2D per queued debug character
+0056f570	hal_DebugPutChar	void __fastcall hal_DebugPutChar(s16 x, s16 y, char c)	
+0056f5c0	hal_DebugPrint	void __fastcall hal_DebugPrint(char *s)	at the text cursor, handles newline
+0056f650	hal_DebugFontInit	void __fastcall hal_DebugFontInit(u32 unused)	loads "dbg_font" material
+0056f780	glide_TexMemInit	u8 glide_TexMemInit(void)	Glide texture cache: per TMU (g_glideNumTmus) creates one free GlideTexBlock {start=g_glideTmuMinAddr[t], size=max-min}; clears used lists; resets g_glideTexFrame. funcmap says hal/hal.c; really glide texture cache
+0056f800	glide_TexMemShutdown	void glide_TexMemShutdown(void)	gsys_free every block node of the used and free lists of each TMU
+0056f860	glide_TexBlockFree	u8 __fastcall glide_TexBlockFree(GlideTexBlock * blk, u8 coalesce)	evict: owner->tmuBlock[blk->tmu]=NULL, unlink from LRU used list; if coalesce merge with an address-adjacent free block (node freed) else push on free list. Returns 1
+0056f930	glide_TexAllocTmu	u8 __fastcall glide_TexAllocTmu(GlideTexture * tex)	size = (grTexTextureMemRequired(BOTH,&tex->info)+0x7ff)&~0x7ff (2 KB granularity); 1 TMU: first-fit on TMU0; 2 TMUs: first-fit on TMU0 unless TMU0 has no fit or TMU1 has more total free bytes, then TMU1; split mode allocates info on TMU0 and info2 on TMU1. Calls glide_TexAllocOnTmu
+0056fad0	glide_TexAllocOnTmu	u8 __fastcall glide_TexAllocOnTmu(GlideTexture * tex, u8 tmu, u8 sizeIdx, GlideTexBlock * fit, u32 * sizes)	if fit!=NULL carve it (glide_TexBlockTake). Else LRU eviction: walk used list from tail (oldest) and evict the first block >= sizes[sizeIdx] (spins on grSstIsBusy if it was used this frame; also frees the texture's block on the other TMU); if none fits, grSstIsBusy-wait and evict every block on that TMU, then allocate
+0056fc70	glide_TexBlockTake	u8 __fastcall glide_TexBlockTake(GlideTexBlock * freeBlk, GlideTexBlock ** out, u32 size, u8 tmu, GlideTexture * owner, GlideTexBlock ** freeHead, GlideTexBlock ** usedHead)	carve size bytes from the start of freeBlk (whole node reused if exact, else new 0x1c node; remainder re-merged with neighbours), link at head of used list, set lastFrame=g_glideTexFrame, owner; *out=node
+0056fd90	glide_TexBind	u8 __fastcall glide_TexBind(GlideTexture * tex)	make texture resident: if blocks exist move them to LRU head and stamp frame, else glide_TexAllocTmu+glide_TexDownload. Then palette upload every bind: CI4 -> grTexDownloadTablePartial(tmu,GR_TEXTABLE_PALETTE,pal,0,15), CI8 -> grTexDownloadTable(tmu,GR_TEXTABLE_PALETTE,pal) on each resident TMU (split mode downloads g_glideSplitPalette). Returns 0 if TMU memory exhausted
+0056ffe0	glide_TexDownload	void __fastcall glide_TexDownload(GlideTexture * tex)	info.data=tex->texels; grTexDownloadMipMap(tmu, block->start, GR_MIPMAPLEVELMASK_BOTH, &tex->info) on the TMU owning the block (split: info on TMU0, info2 = texels+texW*texH*2 on TMU1)
+00570090	glide_TexNextFrame	void glide_TexNextFrame(void)	++g_glideTexFrame (LRU frame stamp); via thunk 005766c0 from hal_BeginFrame 0056a210
+005700a0	glide_TexSetupInfo	void __fastcall glide_TexSetupInfo(GlideTexture * tex, GrTexInfo * info, GrTexInfo * info2)	from width/height: ceil-log2 each side, aspect clamped to 8:1 (short side enlarged); texWidth/texHeight=1<<log; info->largeLod = GR_LOD of long side (table 0063b208), smallLod = GR_LOD of long side >> (numLods-1), aspectRatio (table 0063b22c), format by kind (see notes); clears tex->splitTmu
+00570210	glide_TexConvert	void __fastcall glide_TexConvert(u8 * dst, u16 texIdx, u8 ** mip, u8 * palette, u8 alphaPlaneShift, u32 * colourKey)	for each of numLods levels converts mip[i] (N64-style CI4/CI8/RGBA16/RGBA32/I4/I8 with optional alpha plane mip[i+1]) into dst in the Glide format using hal_blit converters 0057cae0..0057f430; level dims halve each step
+005705e0	glide_PaletteGet	GuTexPalette * __fastcall glide_PaletteGet(u16 palIdx)	return g_glidePalettes[palIdx].data
+005705f0	glide_PaletteFree	void __fastcall glide_PaletteFree(u16 palIdx)	gsys_free palette data and clear slot
+00570620	glide_PaletteConvert	u8 __fastcall glide_PaletteConvert(u32 * dst, u16 texFlags, u8 * src, u8 first, u16 count, u8 srcHasAlpha, u8 * colourKey)	converts count RGB (or RGBA if srcHasAlpha) entries to 0xAARRGGBB; alpha = src alpha, else 0 when RGB == colourKey, else 0xff. Fails if first+count > 16 (CI4) / 256 (CI8)
+00570740	glide_PaletteCreate	u16 __fastcall glide_PaletteCreate(u16 palIdx, u8 * src, u16 texFlags, u32 * colourKey)	palIdx 0xffff = first free of 0x800 slots; allocates 16/256 u32 entries and fills via glide_PaletteConvert(alpha = flags&0x8000, key only if flags&0x4000). Returns slot or 0xffff
+00570800	glide_PaletteRotate	u8 __fastcall glide_PaletteRotate(u16 palIdx, u8 first, u16 count, s8 dir)	palette animation: rotates entries [first,first+count) by one (dir<0 towards lower index, else upward). Host copy only, uploaded at next glide_TexBind. Via hal 00569b50
+005708d0	glide_TexGetPaletteIdx	u16 __fastcall glide_TexGetPaletteIdx(u16 texIdx)	tex->paletteIdx or 0xffff if no texture (hal 00569de0)
+005708f0	glide_TexFree	void __fastcall glide_TexFree(u16 texIdx)	free texels, evict TMU blocks (glide_TexBlockFree), free palette, free record, clear slot (hal 005696e0)
+00570960	glide_TexCreate	u16 __fastcall glide_TexCreate(u16 replaceIdx, u8 ** mip, u8 * palette, u16 width, u16 height, u16 flags, u8 numLods, u8 alphaPlaneShift, u32 * colourKey, char * name)	hal 00569700 Glide path (args = HalTexInfo fields). Frees replaceIdx if !=0xffff, takes first free slot of 0x800, allocs 0x7c record, glide_TexSetupInfo, computes s/t scale+bias, allocs texMemSize host buffer, glide_TexConvert, CI kinds get glide_PaletteCreate, then glide_TexBind (upload). Returns texIdx or 0xffff
+00570c80	glide_TexGetSize	void __fastcall glide_TexGetSize(u16 texIdx, u16 * width, u16 * height)	source dimensions, 0/0 if slot empty (hal 00569780)
+00570cc0	glide_TexFlagsEqual	u8 __fastcall glide_TexFlagsEqual(u16 texIdx, u16 flags)	1 if texture exists and tex->flags == flags (hal 005697b0)
+00570ce0	glide_TexLock	void __fastcall glide_TexLock(u16 texIdx, HalTexLock * lock)	fills lock: bufferSize = texMemSize + palette bytes (CI4 0x30/0x40, CI8 0x300/0x400), +0x10 = tex->texels, colourKey, texFlags (hal 00569b90)
+00570d60	glide_TexUnlock	void __fastcall glide_TexUnlock(HalTexLock * lock, u8 * src)	memcpy (00584550) texel part of src into tex->texels and the palette part into the palette slot, then glide_TexDownload if resident (hal 00569d80)
+00570e60	glide_TexIsResident	u8 __fastcall glide_TexIsResident(GlideTexture * tex)	tmuBlock[0] or tmuBlock[1] non-NULL
+00570e80	glide_TexGetFormatDesc	void __fastcall glide_TexGetFormatDesc(u16 texIdx, HalPixelFormatDesc * out)	describe Glide texel format: CI -> type 2 bpp 8 (16 with alpha: AP88); RGBA16 -> 1555 or 4444; RGBA32 -> 4444; I4/I8 -> type 8 bpp 8 (IA44/AI88) (hal 00569e30)
+00570fb0	glide_TexGetFlags	u16 __fastcall glide_TexGetFlags(u16 texIdx)	tex->flags (hal 0056b460 tests bit 0x4000 colour key)
+00570fd0	glide_TexMemReset	void glide_TexMemReset(void)	only if g_glideTexResetFlag: free all block lists, mark every texture non-resident, re-query grTexMinAddress/grTexMaxAddress, glide_TexMemInit. No static callers
+00571070	glide_TexBlockListFree	void __fastcall glide_TexBlockListFree(GlideTexBlock * head)	gsys_free a block list
+00571090	glide_TexInit	void glide_TexInit(void)	clear texture and palette tables; g_glideNumTmus from GrHwConfiguration nTexelfx of the selected board (SST96 field differs, AT3D=1), clamped to 2; g_glideTexResetFlag = Voodoo1 && (0073ffec & 0x1000); query TMU min/max address; with 2 TMUs build g_glideSplitPalette; glide_TexMemInit (hal 005696a0)
+005711e0	glide_TexShutdown	void glide_TexShutdown(void)	glide_TexFree all 0x800, glide_PaletteFree all 0x800, glide_TexMemShutdown (hal 005696c0)
+00571210	d3dtex_ConvertImage	u8 __fastcall d3dtex_ConvertImage(void *dst, u16 texIdx, u8 **mipData, u8 *paletteRGB, u8 alphaPlaneShift, u32 *colourKey)	Converts the game source image (all rec->mipCount levels) into dst (locked surface memory or texanim shadow buffer). Destination pitch is rec->surfW pixels (lpPitch is ignored). Source kind is rec->flags&0xf; target format is g_d3dTexFormats[g_d3dFmt*]. Calls hal_blit converters 0057c8e0..00581030. Before converting it copies g_d3dInvertAlpha (0073a784) into the blit global via 0057c8d0. Returns 1 if the destination stays palettised (raw index copy), 0 if converted to RGB/L. Each mip level halves dstW/srcW/srcH. Alpha-plane flags 0x400/0x800 read mipData[i+1] as a separate alpha map scaled up by 1<<alphaPlaneShift. Callers: 005724b0 (create) and hal 00569be0 (texanim, which passes alphaPlaneShift=1). ret 0x10
+00571f50	d3dtex_GetPaletteData	u8 * __fastcall d3dtex_GetPaletteData(u16 palIdx)	returns g_d3dPalettes[palIdx].rgb (RGB triplets)
+00571f70	d3dtex_FreePalette	void __fastcall d3dtex_FreePalette(u16 palIdx)	if rgb!=0: free rgb, clear it, Release() the IDirectDrawPalette if any
+00571fb0	d3dtex_UploadPaletteEntries	void __fastcall d3dtex_UploadPaletteEntries(u16 palIdx, u16 count)	expands rgb triplets to PALETTEENTRY[count] (flags 0) on stack and calls IDirectDrawPalette::SetEntries(pal,0,0,count,entries) (vtbl+0x18) if a DDraw palette exists
+00572020	d3dtex_CopyPaletteRange	u8 __fastcall d3dtex_CopyPaletteRange(u8 *dst, u8 *src, u8 first, u16 end, u8 hasAlpha, int mode)	texanim helper: copies (end-first) RGB triplets src->dst (from index 0 of both). Returns 0 without copying if hasAlpha!=0 or mode!=0. Called by hal 00569be0 with (lockbuf+size-0x30 or -0x300, palette, 0, 16 or 256, flags>>15, 0). ret 0x10
+00572080	d3dtex_CreatePalette	u16 __fastcall d3dtex_CreatePalette(u16 palIdx, u8 *rgb, u16 count)	palIdx 0xffff = first free slot of 0x800. Mallocs and copies count*3 RGB bytes and stores count. Calls IDirectDraw4::CreatePalette (vtbl+0x14) with flags (count==16 ? DDPCAPS_4BIT : DDPCAPS_8BIT|DDPCAPS_ALLOW256)|DDPCAPS_INITIALIZE. Returns idx; on failure reports "creating palette", frees, returns 0xffff. (Ghidra decomp wrongly shows return 0; asm returns saved palIdx.) ret 4
+005721e0	d3dtex_CreateSoftPalette	u16 __fastcall d3dtex_CreateSoftPalette(u16 palIdx, u8 *rgb, u16 count)	same as CreatePalette but no IDirectDrawPalette (ddpal=NULL). Used for CI sources that were converted to RGB so the palette stays available for texanim. Returns palIdx or 0xffff. ret 4
+005722e0	d3dtex_RotatePalette	u8 __fastcall d3dtex_RotatePalette(u16 palIdx, u8 first, u16 count, s8 dir)	palette cycling: rotates entries [first, first+count) by one (dir<0: towards lower index, first entry wraps to end; dir>=0: towards higher index). Requires first+count < pal.count. Then UploadPaletteEntries. Returns 1 on success, else 0. Called via hal 00569b50 from tex_anim 0048c9b0. ret 8
+00572440	d3dtex_GetPaletteIndex	u16 __fastcall d3dtex_GetPaletteIndex(u16 texIdx)	rec->palIdx, or 0xffff if no texture. Called via hal 00569de0
+00572460	d3dtex_FreeTexture	void __fastcall d3dtex_FreeTexture(u16 texIdx)	frees the palette if any, Release() on rec->d3dTex then rec->surface, frees the record, clears the slot. Called via hal 005696e0, by CreateTexture (re-create) and by FreeAll
+005724b0	d3dtex_CreateTexture	u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8 **mipData, u8 *paletteRGB, u16 width, u16 height, u16 flags, u8 mipCount, u8 alphaPlaneShift, u32 *colourKey, char *name)	Backend for hal_CreateTexture 00569700 (called from hal_material 00569900 with fields of HalTexInfo; mipData = &texinfo->mip[0]). Frees oldTexIdx if not 0xffff, allocs a 0x64 record in the first free slot. Calls SelectFormatAndSize, then CreateSurface (DDSD_CAPS|HEIGHT|WIDTH|PIXELFORMAT, DDSCAPS_TEXTURE, DDSCAPS2_TEXTUREMANAGE). GetSurfaceDesc: if palettised, CreatePalette(16/256)+SetPalette. Lock(DDLOCK_WAIT|DDLOCK_WRITEONLY), ConvertImage, Unlock, QueryInterface(IID_IDirect3DTexture2). CI sources converted to RGB get a soft palette. Only mipCount==1 is accepted (flags&0x1000 forces 1); otherwise fails. Returns texIdx or 0xffff. ret 0x20
+005727e0	d3dtex_SelectFormatAndSize	DDPIXELFORMAT * __fastcall d3dtex_SelectFormatAndSize(u16 *outSurfW, u16 *outSurfH, DDPIXELFORMAT *outPf, f32 *uScale, f32 *vScale, f32 *uBias, f32 *vBias, u32 *outBytes, D3DTexRecord *rec)	Chooses g_d3dFmt* from rec->flags and copies the DDPIXELFORMAT into the surface desc. Rounds src w/h up to powers of 2, clamped to min tex size (>=16). Applies SQUAREONLY or the max aspect ratio. Asserts max width/height. Computes the byte size (PAL4 w*h/2, PAL8 w*h, else bpp*w*h/8). Fills the two uv scale/bias sets per g_d3dUVQuirkMode. Returns &g_d3dTexFormats[i].ddpf (stored in rec->pf). ret 0x1c
+00572e20	d3dtex_GetDDPalette	IDirectDrawPalette * __fastcall d3dtex_GetDDPalette(u16 palIdx)	g_d3dPalettes[palIdx].ddpal
+00572e40	d3dtex_GetSize	void __fastcall d3dtex_GetSize(u16 texIdx, u16 *outW, u16 *outH)	source width/height (rec+4/+6), 0/0 if none. Called via hal 00569780 (material reuse check). ret 4
+00572e80	d3dtex_FlagsEqual	u8 __fastcall d3dtex_FlagsEqual(u16 texIdx, u16 flags)	returns rec->flags==flags (0 if no texture). Called via hal 005697b0 (reuse texture in place if same w/h/flags)
+00572ea0	d3dtex_TexAnimBeginLock	void __fastcall d3dtex_TexAnimBeginLock(u16 texIdx, HalTexLock *lock)	texanim "lock": fills lock->texIndex, bufferSize (= rec->byteSize + pal.count*3 if palettised), colourKey, texFlags, and clears lock->ownsBuffer. No DDraw lock here. Called via hal 00569b90 (tex_anim 0048c617)
+00572f10	d3dtex_TexAnimUnlock	void __fastcall d3dtex_TexAnimUnlock(HalTexLock *lock, u8 *buf)	Lock(surface, DDLOCK_WAIT|WRITEONLY), memcpy(lpSurface, buf, bufferSize-palBytes) (assumes pitch==width*bpp), Unlock. Errors are reported as "texanim-lock"/"texanim-unlock". If palettised, copies the trailing palette bytes into the palette rgb and calls UploadPaletteEntries. Called via hal 00569d80 (tex_anim 0048c52a)
+00573010	d3dtex_MaskToShiftBits	void __fastcall d3dtex_MaskToShiftBits(u8 *outShift, u8 *outBits, u32 mask)	lowest set bit index and contiguous bit count of a channel mask (0/0 if mask==0). ret 4
+00573070	d3dtex_GetPixelFormatDesc	void __fastcall d3dtex_GetPixelFormatDesc(u16 texIdx, HalPixelFormatDesc *out)	describes the texture's surface pixel format (type 1 PAL4, 2 PAL8, 4 RGB, 8 luminance; bpp; shift/bits per channel; for luminance L copied to R,G,B). Called via hal 00569e30 (from 0047542f)
+00573160	d3dtex_GetFlags	u16 __fastcall d3dtex_GetFlags(u16 texIdx)	rec->flags (no null check). hal 0056b460 returns (flags>>14)&1 = colour-keyed
+00573180	d3d_IsAlphaTestSupported	u8 d3d_IsAlphaTestSupported(void)	returns g_d3dAlphaTestSupported (0073a786, set in 0057bbf0 from hal_caps dwAlphaCmpCaps). Via hal 0056b490
+00573190	d3dtex_Init	void d3dtex_Init(void)	clears the texture and palette tables, calls SelectUVQuirkMode, enumerates texture formats via IDirect3DDevice3::EnumTextureFormats (vtbl+0x20, callback 00573a40). Picks the best format for each source class into g_d3dFmt* (asserts "mini!=0xFFFF"). Via hal 005696a0 (from 0056ec00)
+005739f0	d3dtex_SelectUVQuirkMode	void d3dtex_SelectUVQuirkMode(void)	OUTSIDE funcmap scope (funcmap: hal/?hal_render.c med) but only called by d3dtex_Init - likely d3d_texture.c. Looks up (vendorId,deviceId) in g_d3dUVQuirkTable (0063b248) and sets g_d3dUVQuirkMode (0073a788, default 0)
+00573a40	d3dtex_EnumFormatCallback	s32 __stdcall d3dtex_EnumFormatCallback(DDPIXELFORMAT *pf, void *ctx)	EnumTextureFormats callback (no funcmap entry; same file). Stops at 16 entries (returns 0). Accepts DDPF_LUMINANCE (kind 5); PAL4 (kind 0, skipped on Rendition 0x1163/0x2000); PAL8 (kind 1); RGB 16bpp (kind 2) or 32bpp (kind 3). Sets kind 0x8000 if alpha bits!=0. Fills shift/bits and copies the DDPIXELFORMAT. Returns 1 (continue). ret 8
+00573bf0	d3dtex_ScoreFormat	void __fastcall d3dtex_ScoreFormat(s32 *bestIdx, s32 *bestSum, s32 *bestMax, s32 idx, u8 wantR, u8 wantG, u8 wantB, u8 wantA)	OUTSIDE funcmap scope (funcmap: hal/?hal_render.c med). Score = sum of |bits-want| over R,G,B (+A if wantA!=0); also tracks the max single error. Replaces best if sum<best, or sum==best and max<=bestMax. ret 0x18
+00573ce0	d3dtex_FreeAll	void d3dtex_FreeAll(void)	OUTSIDE funcmap scope (funcmap: hal/?hal_render.c med). FreeTexture(0..0x7ff) then FreePalette(0..0x7ff). Via hal 005696c0 (from 0056ee50)
+00573d10	hal_TimerStart	void hal_TimerStart(u32 * t)	rdtsc -> t[0..1]; preserves all registers
+00573d22	hal_TimerLap	u32 hal_TimerLap(u32 * t)	rdtsc; returns low 32 bits of (now - *t) and stores now into t
+00573d40	hal_IsRenderReady	u8 hal_IsRenderReady(void)	stub, always 1; called by hal_EndFrame and ~23 game sites
+00573d50	glide_SwapBuffers	void glide_SwapBuffers(void)	grBufferSwap(g_glideFlags&GLIDEF_VSYNC ? 1 : 0); clears GLIDEF_SWAP_PENDING. Called at start of hal_EndFrame (shows previous frame) and by glide_Flush
+00573d70	glide_NormalizeDepth	f32 __stdcall glide_NormalizeDepth(f32 z)	(z - g_glideNear) / (g_glideFar - g_glideNear)
+00573d90	glide_RenderFrame	u8 __fastcall glide_RenderFrame(u8 * dl)	sets GLIDEF_SWAP_PENDING and tail-jumps into glide_ExecuteDisplayList (ECX = root DL from 0073d7c8)
+00573da0	glide_ExecuteDisplayList	u8 __fastcall glide_ExecuteDisplayList(u8 * dl)	Glide DL interpreter (opcodes 00..11, 20..23, 30..33, 40, 41, 50..53, FF), call stack of 8 {cmd, block}; timed via hal 00569f10/00569f20. See glide_notes.md
+00574850	glide_TransformVertices	void glide_TransformVertices(void * src, s32 count, u8 isFloat)	DL op 0b: src = s16[4] (x,y,z,pad scaled 1/256) or f32[3] verts; xf = g_glideMatrix (4x4 row-major @006d0660) * v into g_glideXfVerts[i], glide_ProjectVertex into g_glideVerts[i]; g_glideNextVert = count
+00574a70	glide_ProjectVertex	void glide_ProjectVertex(GrVertex * out, GlideXfVertex * xv)	clip outcode; if inside: q=1/w, x = xow*g_glideHalfW + g_glideCenterXSnap - 786432 (3<<18 snap), y likewise, xv->oow = q*g_glideWScale, out->oow = that or g_glideConstOow (GLIDEF_CONST_OOW); with GLIDEF_FOG out->a = clamp((z-fogStart)*fogScale, 0, 255)
+00574bd0	glide_DrawSprite2D	void __thiscall glide_DrawSprite2D(u32 * rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1)	DL op 40: screen-space textured rectangle; clips to screen (UV adjusted), grConstantColorValue(*rgba), fills static GrVertex quad @006d0560 (oow = g_glideConstOow, st scaled by bound texture), grDrawPolygonVertexList(4) on SST96/AT3D else grDrawPlanarPolygonVertexList(4)
+00574eb0	glide_DrawTriGouraud	void __fastcall glide_DrawTriGouraud(u8 * cmd)	DL ops 20 (and 22): glide_SetVertexColours(cmd+0x14 rgba[3]) then glide_DrawTriangle(idx[0..2], untextured, gouraud)
+00574f30	glide_DrawTriangle	void __fastcall glide_DrawTriangle(u16 i0, u16 i1, u16 i2, u8 textured, u8 gouraud)	++hal tri counter 0073d7b4; trivial reject if outcodes AND != 0; all inside: (textured) tmuvtx[sel].sow/tow = u*oow, v*oow, both TMU oow = xv.oow, grDrawTriangle; else Sutherland-Hodgman clip via glide_ClipDrawPolygon
+00575110	glide_ClipDrawPolygon	void __fastcall glide_ClipDrawPolygon(u8 textured, u8 gouraud)	clips polygon index list g_glideClipPoly (-1 terminated) against planes in order 0063b3b0 {near,x+,x-,y+,y-,far}; new vertices appended at g_glideNextVert (interpolates xyzw, rgba if gouraud, uv if textured, re-projects); grDrawPolygon(n, idx, g_glideVerts)
+005755b0	glide_SetVertexColours	void __fastcall glide_SetVertexColours(GrVertex ** v, u8 * rgba, u32 flags, u16 * idx, void * light)	writes r,g,b (and a unless GLIDEF_FOG, which instead uses grConstantColorValue(rgba[0])) for 3 or 4 (flags&8) vertices; flags&2 = per-vertex alpha; flags&0x40 with lighting (g_glideLightingOn) computes colours via ddraw.c 00581510
+005758f0	glide_DrawTriGouraudTex	void __fastcall glide_DrawTriGouraudTex(u8 * cmd)	DL op 21: colours, xv.u/v = (uv + bias)*scale of current texture for 3 verts (UV f32 pairs at +0x20), glide_DrawTriangle(textured, gouraud)
+005759c0	glide_DrawTriFlatTex	void __fastcall glide_DrawTriFlatTex(u8 * cmd)	DL op 23: glide_SetFlatColour(cmd+0x10), UV at +0x14, glide_DrawTriangle(textured, flat)
+00575a40	glide_SetFlatColour	void __fastcall glide_SetFlatColour(u8 * rgba, u32 flags, u16 * idx, void * light)	grConstantColorValue(*rgba) or, flags&0x40 with lighting on, lit colour from 00581510
+00575ac0	glide_DrawQuadGouraud	void __fastcall glide_DrawQuadGouraud(u8 * cmd)	DL op 30: glide_SetVertexColours(rgba[4]) + glide_DrawQuad(untextured, gouraud)
+00575b60	glide_DrawQuad	void __fastcall glide_DrawQuad(u16 i0, u16 i1, u16 i2, u16 i3, u8 textured, u8 gouraud)	tri counter += 2; all inside -> grDrawPolygon(4); else clip as two triangles (0,1,2),(0,2,3)
+00575de0	glide_DrawQuadFlat	void __fastcall glide_DrawQuadFlat(u8 * cmd)	DL op 32: flat colour + glide_DrawQuad(untextured, flat)
+00575e20	glide_DrawQuadGouraudTex	void __fastcall glide_DrawQuadGouraudTex(u8 * cmd)	DL op 31: colours + 4 UVs at +0x28, glide_DrawQuad(textured, gouraud)
+00575f00	glide_DrawQuadFlatTex	void __fastcall glide_DrawQuadFlatTex(u8 * cmd)	DL op 33: flat colour + 4 UVs at +0x14, glide_DrawQuad(textured, flat)
+00575f90	glide_DrawTerrainPatch	void __fastcall glide_DrawTerrainPatch(u8 * cmd, u8 textured)	DL op 41: heightmap patch (ddraw.c heightmap 00582110/005837d0, grid N=0072b574): colours from 0072b564, UV = grid position, glide_TransformVertices; builds depth-sorted triangle list (glide_SortTriInsert, direction by cmd+0x2e) incl. crack-fill triangles on edges whose neighbour LOD differs (cmd+0x10 vs +0x11..+0x14); draws in order, toggling grCullMode for noCull tris when culling on
+005763f0	glide_SortTriInsert	void __fastcall glide_SortTriInsert(s32 i0, s32 i1, s32 i2, u8 noCull)	insert triangle into doubly linked depth-sorted list (pool @006d06f8, key = mean z * 1/3, order g_glideSortDir)
+00576630	glide_SetFogColour	void __fastcall glide_SetFogColour(u8 r, u8 g, u8 b)	grFogColorValue(0xff<<24 | b<<16 | g<<8 | r) (hal 0056e9e0 / 0056ea30)
+00576660	glide_SetFogRange	void __stdcall glide_SetFogRange(f32 start, f32 density)	g_glideFogStart = start; g_glideFogEnd = start + 32/density (hal 0056e9e0)
+00576680	glide_UpdateFogRange	void glide_UpdateFogRange(void)	fog start/end normalised to near..far (glide_NormalizeDepth); g_glideFogScale = 255/(end-start). Called by DL op 04
+005766c0	thunk_glide_TexNextFrame	void thunk_glide_TexNextFrame(void)	jmp 00570090
+005766d0	glide_Flush	void glide_Flush(void)	if GLIDEF_SWAP_PENDING swap now; spin until grBufferNumPending()==0 and !grSstIsBusy() (hal 0056e7c0)
+00576710	glide_SetMode	u8 __fastcall glide_SetMode(s16 width, s16 height, s32 bpp, s16 borderTop, s16 borderBottom, u8 flags)	find GlideResEntry with w==width && h==height+borderTop+borderBottom (bpp unused); store borders, GLIDEF_VSYNC = flags&1, GLIDEF_GAMMA_OK if board type != SST96; if resolution changed: grSstWinClose (if open), grSstWinOpen(hwnd 00796628, res, 60Hz, ABGR, UPPER_LEFT, 2 colour, 1 aux), grGammaCorrectionValue(1.3). Returns success (hal 0056edd0)
+00576850	glide_IsDllPresent	u8 glide_IsDllPresent(void)	SearchPathA("glide2x.dll")
+00576880	glide_EnumerateDevices	void __fastcall glide_EnumerateDevices(VideoDeviceList * list)	sets FX_GLIDE_NO_SPLASH=1 (saving old value), loads DLL, grSstQueryBoards/grGlideInit/grSstQueryHardware; per board adds "Voodoo/Banshee/Voodoo Rush (SST96)/Voodoo Rush (AT3D)/Voodoo2/Unknown (Glide)" with modes 640x480 always, +800x600 if fbRam>=4, +1024x768 if SLI or fbRam>=8 (Banshee: fbRam=8); grGlideShutdown (called by boot 00587d60)
+00576bd0	glide_LoadDll	s32 glide_LoadDll(void)	LoadLibraryA("glide2x.dll") into g_glideDll and GetProcAddress of all 121 _grXxx@N / _guXxx@N exports into 006d1330..006d1510; 0 if any missing
+005777a0	glide_Init	u8 __fastcall glide_Init(s16 width, s16 height, s32 bpp, s16 borderTop, s16 borderBottom, u8 flags, u8 board)	hal 0056eb10 Glide path: DLL check/load, grSstQueryBoards, board < num_sst, alloc g_glideXfVerts (0x28000) and g_glideVerts (0x3c000), heightmap init 00583880, grGlideInit, grSstQueryHardware, grSstSelect(board), glide_SetMode. Logs "Glide subsystem ok."
+00577950	glide_Shutdown	void glide_Shutdown(void)	grSstWinClose, grGlideShutdown, free vertex buffers, heightmap shutdown 005838f0, restore FX_GLIDE_NO_SPLASH env (hal 0056ee50)
+005779b0	glide_SetGamma	u8 __stdcall glide_SetGamma(f32 gamma)	grGammaCorrectionValue(gamma) if GLIDEF_GAMMA_OK; returns whether applied (hal 0056ead0)
+005779e0	glide_Deactivate	void glide_Deactivate(void)	grSstControl(GR_CONTROL_DEACTIVATE) (hal 0056ef00, app focus loss)
+005779f0	glide_Activate	void glide_Activate(void)	grSstControl(GR_CONTROL_ACTIVATE). funcmap says dx_glue/?d3d.c: belongs to glide.c
+00577a00	glide_LfbLock	u8 __fastcall glide_LfbLock(u8 mode, HalFrameBufferInfo * out)	grLfbLock: mode&0x7f==0 -> WRITE_ONLY front buffer, else back buffer, READ_ONLY if mode&0x80 else WRITE_ONLY; 565, upper-left, no pixel pipeline; out = ptr past top border, width/height, stride, RGB565 desc. Mode saved in 006d12f8. funcmap says d3d.c: belongs to glide.c
+00577ac0	glide_LfbUnlock	u8 glide_LfbUnlock(void)	grLfbUnlock with the type/buffer of the last glide_LfbLock. funcmap says d3d.c: belongs to glide.c
+00577af0	d3d_ReportError	void __fastcall d3d_ReportError(char *what, HRESULT_ hr)	"Error while %s : %s" with the DDERR/D3DERR name
+005789b0	d3d_SetIdentityTransforms	s32 __fastcall d3d_SetIdentityTransforms(IDirect3DDevice3 *dev, f32 zNear, f32 zFar)	SetTransform WORLD/VIEW/PROJECTION (the game transforms on the CPU)
+00578c10	d3d_Flip	void d3d_Flip(void)	primary->Flip(NULL, WAIT or WAIT|NOVSYNC); restores surfaces on DDERR_SURFACELOST
+00578c50	d3d_Nop	void d3d_Nop(void)	
+00578c60	d3d_ExecuteDL	u32 __fastcall d3d_ExecuteDL(u8 *dl)	DL interpreter: BeginScene, opcode switch, EndScene
+005796b0	d3d_TransformVertices	void __cdecl d3d_TransformVertices(void *verts, u32 count, u8 isFloat)	model -> clip space into d3d.clipVerts with clip codes
+005798d0	d3d_ProjectVertex	void __cdecl d3d_ProjectVertex(f32 *clip, D3DTLVERTEX *out)	perspective divide, viewport map, fixed depth, fog in specular alpha
+00579a30	d3d_DrawRect2D	void __fastcall d3d_DrawRect2D(u8 *rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1)	DLOP_RECT2D: clipped to viewport, TRIANGLEFAN
+00579d10	d3d_OpTriG	void __fastcall d3d_OpTriG(HalDLTri *cmd)	DLOP_TRI_G
+00579d80	d3d_DrawTriangle	void __fastcall d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 cull)	trivial accept/reject by clip codes, else d3d_ClipTriangle
+00579f40	d3d_ClipTriangle	void __fastcall d3d_ClipTriangle(u8 textured, u8 cull)	homogeneous clip of the staged triangle, draws a fan
+0057a4a0	d3d_SetVertexColors	void __fastcall d3d_SetVertexColors(u32 *idx, u8 *rgba, u32 count, u32 normals, u32 polyFlags)	per-vertex colour (and software lighting when on)
+0057a730	d3d_OpTriGT	void __fastcall d3d_OpTriGT(HalDLTriTex *cmd)	DLOP_TRI_GT
+0057a7e0	d3d_OpTriFT	void __fastcall d3d_OpTriFT(HalDLTriFlatTex *cmd)	DLOP_TRI_FT (also DLOP_TRI_F)
+0057a850	d3d_SetFlatColor	void __fastcall d3d_SetFlatColor(u32 *rgba, u32 polyFlags, u16 *vtx, u16 *nrm)	
+0057a920	d3d_OpQuadG	void __fastcall d3d_OpQuadG(HalDLQuad *cmd)	DLOP_QUAD_G
+0057a9b0	d3d_DrawQuad	void __fastcall d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 cull)	fan of two triangles or clipped
+0057ac10	d3d_OpQuadF	void __fastcall d3d_OpQuadF(HalDLQuadFlat *cmd)	DLOP_QUAD_F
+0057ac50	d3d_OpQuadGT	void __fastcall d3d_OpQuadGT(HalDLQuadTex *cmd)	DLOP_QUAD_GT
+0057ad10	d3d_OpQuadFT	void __fastcall d3d_OpQuadFT(HalDLQuadFlatTex *cmd)	DLOP_QUAD_FT
+0057ad80	d3d_DrawHeightmap	void __fastcall d3d_DrawHeightmap(u32 *cmd, u8 textured)	DLOP_HEIGHTMAP grid patch
+0057b1e0	d3d_SortInsert	void __fastcall d3d_SortInsert(u32 i0, u32 i1, u32 i2, u8 textured)	depth-sorted primitive insert
+0057b420	d3d_SetViewport	void __fastcall d3d_SetViewport(HalDLViewport *cmd)	SetViewport2 + fog setup
+0057b550	d3d_ClearBorders	void __fastcall d3d_ClearBorders(u32 a, u32 b, u32 width, u32 d)	clears letterbox borders on the back buffer
+0057b640	d3d_Clear	void __fastcall d3d_Clear(HalDLClear *cmd)	Viewport3::Clear2
+0057b6d0	d3d_SetDepthState	void __fastcall d3d_SetDepthState(u8 zTest, u8 zWrite)	ZFUNC LESSEQUAL / ALWAYS, ZWRITEENABLE
+0057b720	d3d_AlphaBlendOff	void d3d_AlphaBlendOff(void)	
+0057b730	d3d_AlphaBlendOn	void d3d_AlphaBlendOn(void)	
+0057b770	d3d_SetFogColor	void __fastcall d3d_SetFogColor(u8 r, u8 g, u8 b)	FOGCOLOR
+0057b7b0	d3d_SetFogRange	void __stdcall d3d_SetFogRange(f32 start, f32 end)	
+0057b7d0	d3d_ApplyFog	void __fastcall d3d_ApplyFog(HalDLViewport *vp)	fog start/end -> screen z and scale
+0057b860	d3d_NormalizeZ	f32 __stdcall d3d_NormalizeZ(f32 z)	
+0057b880	d3d_GetVendorQuirk	u32 d3d_GetVendorQuirk(void)	TI 0x104c/0x3d07 and 0x12d2/0x18 device ids
+0057b8c0	d3d_EnumerateDevices	void __fastcall d3d_EnumerateDevices(void *list)	DirectDrawEnumerate callback chain (includes nested callbacks)
+0057bbf0	d3d_SetMode	u32 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync)	SetDisplayMode, primary+back, IDirect3D3, z-buffer, device, viewport, caps
+0057c120	d3d_EnumZBufferCallback	HRESULT_ __stdcall d3d_EnumZBufferCallback(DDPIXELFORMAT *pf, void *ctx)	keeps the deepest z format (TNT: must equal bpp)
+0057c170	d3d_ReleaseDevice	void d3d_ReleaseDevice(void)	
+0057c1a0	d3d_Init	u32 __fastcall d3d_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 p6, u32 p7)	ddraw_Init then d3d_SetMode
+0057c240	d3d_Shutdown	void d3d_Shutdown(void)	
+0057c270	d3d_Suspend	void d3d_Suspend(void)	restore desktop display mode
+0057c2a0	d3d_Resume	void d3d_Resume(void)	
+0057c2e0	d3d_SetGamma	u8 __stdcall d3d_SetGamma(f32 gamma)	IDirectDrawGammaControl::SetGammaRamp
+0057c3b0	d3d_LockFrameBuffer	u32 __fastcall d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo *info)	
+0057c4b0	d3d_UnlockFrameBuffer	u8 d3d_UnlockFrameBuffer(void)	
+0057c4e0	d3d_EmitTextureOps	u8 * __fastcall d3d_EmitTextureOps(u8 *dl, u16 mat, u8 flags)	DLOP_TEXTURE + DLOP_TEXENV
+0057c590	d3d_EmitOpaqueOps	u8 * __fastcall d3d_EmitOpaqueOps(u8 *dl, u32 objFlags, u16 mat, u8 flags)	DLOP_DEPTH, [DLOP_MATERIAL], DLOP_BLEND 0
+0057c650	d3d_EmitTransOps	u8 * __fastcall d3d_EmitTransOps(u8 *dl, u32 objFlags, u16 mat, u8 flags)	DLOP_DEPTH (no z write), [DLOP_MATERIAL], DLOP_BLEND 1
+0057c700	hal_AddHook	u32 __fastcall hal_AddHook(HalHookFn fn)	10 ms timer hook; up to 8
+0057c730	hal_RemoveHook	void __fastcall hal_RemoveHook(HalHookFn fn)	
+0057c760	hal_ClearHooks	void hal_ClearHooks(void)	
+0057c780	hal_HookInit	void hal_HookInit(void)	starts timeSetEvent(10 ms) with callback 0057c810 and its events/semaphore
+0057c890	hal_HookShutdown	void hal_HookShutdown(void)	
+0057c8d0	hal_BlitSetInvertAlpha	void __fastcall hal_BlitSetInvertAlpha(u8 invert)	
+0057c8e0	hal_BlitExpandAlphaPlane	u8 * __fastcall hal_BlitExpandAlphaPlane(u8 *plane, u16 width, u16 height, u8 log2Scale, u32 planeMode)	gsys_malloc width*height A8 buffer; nearest-upsample alpha plane by 1<<log2Scale; planeMode&1: plane is 4bpp packed (nibble replicated n|n<<4) else 8bpp; caller frees with gsys_free
+0057cae0	hal_BlitI4ToAI88	void * __fastcall hal_BlitI4ToAI88(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *keyIndex, u32 flags)	I4 (2px/byte, hi first) -> 8-bit I (no flag 8) or AI88 (flag 8); flag 4: A=I (~I if g_halBlitInvertAlpha); keyIndex: A=0 where nibble==*key>>4; returns dst end
+0057ce90	hal_BlitI4AlphaPlaneToAI88	void * __fastcall hal_BlitI4AlphaPlaneToAI88(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 planeMode, u32 *alphaInfo)	I4 colour + separate alpha plane (alphaInfo[0]=plane ptr, alphaInfo[1]=log2Scale) -> AI88 (byte0 I, byte1 A)
+0057cf50	hal_BlitI4AlphaPlaneTo16	void * __fastcall hal_BlitI4AlphaPlaneTo16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u32 planeMode, u32 *alphaInfo)	I4 + alpha plane -> generic 16bpp (channel shift/bits from format table)
+0057d150	hal_BlitI4AlphaPlaneTo32	void * __fastcall hal_BlitI4AlphaPlaneTo32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u32 planeMode, u32 *alphaInfo)	I4 + alpha plane -> generic 32bpp
+0057d390	hal_BlitI4ToAI44	void * __fastcall hal_BlitI4ToAI44(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *keyIndex, u32 flags)	flags 0: raw copy of I4 rows (packed, no pitch skip); flag 4: AI44 A=I, edge-pads to dstW x dstH (quirk: invert only on odd pixel); key: AI44 A=0xF/0
+0057d5c0	hal_BlitI8ToAI44	void * __fastcall hal_BlitI8ToAI44(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *keyIndex, u32 flags)	I8 -> flags 0: packed I4 (2px/byte); flag 4: AI44 A=I (invert odd pixels only, quirk); key: AI44 A=(hi nibble!=key)
+0057d780	hal_BlitP4ToP8Keyed	void * __fastcall hal_BlitP4ToP8Keyed(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *paletteRGB, u8 *keyRGB)	P4 -> P8 indices; keyRGB!=NULL: AP88 (idx, A=0 if palette[idx] RGB==key else 0xFF)
+0057d8f0	hal_BlitP4Copy	void * __fastcall hal_BlitP4Copy(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 unused, u8 swapNibbles)	P4 -> P4 byte copy; swapNibbles reverses pixel order within byte (D3D low-nibble-first)
+0057d9c0	hal_BlitP4ToAP88PalAlpha	void * __fastcall hal_BlitP4ToAP88PalAlpha(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *paletteRGBA, u32 unused)	P4 -> AP88, A=palette[idx].a (4-byte entries, +3), optional invert; edge-pads to dstW x dstH
+0057db50	hal_BlitP8ToAP88PalAlpha	void * __fastcall hal_BlitP8ToAP88PalAlpha(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *paletteRGBA, u32 unused)	P8 -> AP88, A=palette[idx].a, optional invert; edge-pads
+0057dc70	hal_BlitP8ToP8Keyed	void * __fastcall hal_BlitP8ToP8Keyed(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *paletteRGB, u8 *keyRGB)	P8 copy with edge padding; keyRGB!=NULL: AP88 A=0 on key colour else 0xFF
+0057dea0	hal_BlitIA44ToAI44	void * __fastcall hal_BlitIA44ToAI44(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 unused)	src byte I hi/A lo -> A hi/I lo (nibble swap), A optionally inverted; edge-pads
+0057e0b0	hal_BlitIA88ToAI44	void * __fastcall hal_BlitIA88ToAI44(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 unused)	IA88 (byte0 I, byte1 A) -> AI44, A optionally inverted
+0057e140	hal_BlitIA44ToAI88	void * __fastcall hal_BlitIA44ToAI88(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 unused)	IA44 -> AI88 (nibbles replicated), A optionally inverted
+0057e200	hal_BlitI8ToAI88	void * __fastcall hal_BlitI8ToAI88(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 *keyIndex, u32 flags)	I8 -> flags 0: I8 copy; flag 4: AI88 A=I, edge-pads; key: AI88 A=(I!=*key)
+0057e3a0	hal_BlitI8AlphaPlaneToAI88	void * __fastcall hal_BlitI8AlphaPlaneToAI88(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 planeMode, u32 *alphaInfo)	I8 + alpha plane -> AI88
+0057e430	hal_BlitI8AlphaPlaneToAI44	void * __fastcall hal_BlitI8AlphaPlaneToAI44(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 planeMode, u32 *alphaInfo)	I8 + alpha plane -> AI44
+0057e4d0	hal_BlitI8AlphaPlaneTo16	void * __fastcall hal_BlitI8AlphaPlaneTo16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u32 planeMode, u32 *alphaInfo)	I8 + alpha plane -> generic 16bpp; edge-pads
+0057e6f0	hal_BlitI8AlphaPlaneTo32	void * __fastcall hal_BlitI8AlphaPlaneTo32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u32 planeMode, u32 *alphaInfo)	I8 + alpha plane -> generic 32bpp; edge-pads
+0057e920	hal_BlitIA88ToAI88	void * __fastcall hal_BlitIA88ToAI88(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u32 unused)	u16 copy; invert flag XORs 0x00FF (byte0, i.e. I not A: original quirk)
+0057e9e0	hal_Blit1555To16	void * __fastcall hal_Blit1555To16(void *dst, u16 dstW, u16 dstH, u16 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB, u32 planeMode, u32 *alphaInfo)	ARGB1555 src -> generic 16bpp; A from bit15, or alpha plane (planeMode&3), or colour key (RGB8 compare); edge-pads
+0057eca0	hal_Blit1555To32	void * __fastcall hal_Blit1555To32(void *dst, u16 dstW, u16 dstH, u16 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB, u32 planeMode, u32 *alphaInfo)	ARGB1555 -> generic 32bpp; same alpha rules
+0057efa0	hal_BlitRGB24To16	void * __fastcall hal_BlitRGB24To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB)	RGB888 (R,G,B bytes) -> generic 16bpp; A=0xFF (0 if inverted) or key; edge-pads
+0057f1b0	hal_BlitRGB24ToARGB8332	void * __fastcall hal_BlitRGB24ToARGB8332(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH)	RGB888 -> 16-bit: byte0 RGB332, byte1 A=0x80 (Glide ARGB_8332)
+0057f260	hal_BlitRGB24To32	void * __fastcall hal_BlitRGB24To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB)	RGB888 -> generic 32bpp; A=0xFF/0 or key
+0057f430	hal_BlitRGBA32To16	void * __fastcall hal_BlitRGBA32To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u32 unused)	RGBA8888 (R,G,B,A bytes) -> generic 16bpp; A optionally inverted
+0057f5a0	hal_BlitRGBA32To32	void * __fastcall hal_BlitRGBA32To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u32 unused)	RGBA8888 -> generic 32bpp; A optionally inverted
+0057f740	hal_BlitI4To16	void * __fastcall hal_BlitI4To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB, u32 flags)	I4 -> generic 16bpp grey, A=I (~I if inverted) or key (I vs key RGB); edge-pads; flags unused
+0057f960	hal_BlitI8To16	void * __fastcall hal_BlitI8To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB, u32 flags)	I8 -> generic 16bpp grey, A=I or key; edge-pads
+0057fb70	hal_BlitI4To32	void * __fastcall hal_BlitI4To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB, u32 flags)	I4 -> generic 32bpp grey; edge-pads
+0057fdb0	hal_BlitI8To32	void * __fastcall hal_BlitI8To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB, u32 flags)	I8 -> generic 32bpp grey; edge-pads
+0057ffd0	hal_BlitIA44To16	void * __fastcall hal_BlitIA44To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB)	IA44 (I hi, A lo) -> generic 16bpp; A inverted opt or key; edge-pads
+00580220	hal_BlitIA88To16	void * __fastcall hal_BlitIA88To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB)	IA88 (byte0 I, byte1 A) -> generic 16bpp; edge-pads
+00580430	hal_BlitIA44To32	void * __fastcall hal_BlitIA44To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB)	IA44 -> generic 32bpp; edge-pads
+00580680	hal_BlitIA88To32	void * __fastcall hal_BlitIA88To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *keyRGB)	IA88 -> generic 32bpp; edge-pads
+005808a0	hal_BlitP4To16	void * __fastcall hal_BlitP4To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *palette, u8 *keyRGB, u8 paletteHasAlpha)	P4 via palette -> generic 16bpp; paletteHasAlpha: 4-byte RGBA entries (A=entry[3]) else 3-byte RGB (A=0xFF); key -> A=0/0xFF; edge-pads
+00580b20	hal_BlitP4To32	void * __fastcall hal_BlitP4To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *palette, u8 *keyRGB, u8 paletteHasAlpha)	P4 via palette -> generic 32bpp; edge-pads
+00580de0	hal_BlitP8To16	void * __fastcall hal_BlitP8To16(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *palette, u8 *keyRGB, u8 paletteHasAlpha)	P8 via palette -> generic 16bpp; edge-pads
+00581030	hal_BlitP8To32	void * __fastcall hal_BlitP8To32(void *dst, u16 dstW, u16 dstH, u8 *src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits, u8 *palette, u8 *keyRGB, u8 paletteHasAlpha)	P8 via palette -> generic 32bpp; edge-pads
+005812c0	ddraw_Init	u32 __fastcall ddraw_Init(u8 useGuid, u8 fullscreen)	DirectDrawCreate, QI IDirectDraw4, identifier, caps, cooperative level
+005814e0	ddraw_Shutdown	void ddraw_Shutdown(void)	
+00581510	light_ShadeVertices	void __fastcall light_ShadeVertices(f32 *outColor, u16 *normalIdx, u32 count, u32 rgba, u32 flags)	software vertex lighting over view + object lights
+00581e50	light_SetVertexArrays	void __fastcall light_SetVertexArrays(void *verts, void *normals, u8 isFloat, void *p4, void *p5, u8 p6)	
+00581e90	light_SetMatrix	void __fastcall light_SetMatrix(HalMatrix *m)	DLOP_LIGHT_MATRIX
+00581ec0	light_SetAmbient	void __fastcall light_SetAmbient(u32 rgb)	
+00581ed0	light_InitPool	void light_InitPool(void)	free list of 0x58-byte records
+00581f10	light_FreeObjectLights	void light_FreeObjectLights(void)	DLOP_POP_LIGHTS
+00581f60	light_Add	void __fastcall light_Add(HalLight *src, u8 viewLight)	DLOP_LIGHT
+00581fb0	light_Prepare	void light_Prepare(void)	DLOP_LIGHTING: transforms all lights into object space
+00581ff0	light_Transform	void __fastcall light_Transform(HalLight *l, HalMatrix *m)	type 1 directional, 2 point, 3 spot
+00582110	hmap_BuildGrid	void __fastcall hmap_BuildGrid(void *dst, u32 stride, s8 *heights, f32 *scale, u8 flags, u32 count)	heightmap grid from s8 heights
+005837d0	hmap_GenerateGrid	s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz)	
+00583880	hmap_Init	u32 hmap_Init(void)	
+005838f0	hmap_Shutdown	void hmap_Shutdown(void)	
+00583920	asys_Init	u32 asys_Init(void)	resets animation slots
+00583960	asys_Alloc	s32 __fastcall asys_Alloc(void *data, void *targets, u32 numFrames)	returns 1-based handle
+00583a70	asys_Create	void __fastcall asys_Create(void *data, void *targets)	
+00583ac0	asys_FlattenNodes	void __fastcall asys_FlattenNodes(void *root)	
+00583b00	asys_Relocate	void __fastcall asys_Relocate(u32 *data)	turns file offsets into pointers
+00583c00	asys_Free	void __fastcall asys_Free(s32 handle)	
+00583c80	asys_EnableTrack	s32 __fastcall asys_EnableTrack(s32 handle, s32 track)	
+00583cc0	asys_IsValid	u32 __fastcall asys_IsValid(u32 handle)	
+00583ce0	asys_DisableTrack	void __fastcall asys_DisableTrack(u32 handle)	
+00583d10	asys_Sample	void __fastcall asys_Sample(void *track, void *out, f32 t)	binary search of key times
+00583e90	asys_SetTime	void __fastcall asys_SetTime(s32 handle, f32 t)	
+00583f20	asys_SetLength	void __fastcall asys_SetLength(s32 handle, f32 len)	
+00583f70	asys_Apply	void __fastcall asys_Apply(s32 handle)	writes sampled transforms to the targets
+00584550	hal_MemCopy	void __fastcall hal_MemCopy(void *dst, void *src, u32 n)	dword copy

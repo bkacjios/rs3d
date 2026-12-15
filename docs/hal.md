@@ -1,0 +1,272 @@
+# HAL: the renderer interface (for a Vulkan backend)
+
+Rogue Squadron's renderer is Factor 5's "HAL", a library ported from the N64 game. The game
+never calls Direct3D or Glide. It calls `hal_*` functions (hal.c, hal_misc.c, hal_material.c,
+hal_hook.c), which compile the scene into a **byte-coded display list (DL)**. At the end of the
+frame one of two backends executes the DL:
+
+| Backend | Files | Selected by |
+|---|---|---|
+| Glide 2 (3dfx) | glide.c, glide_glue (`glide2x.dll` loaded at run time) | `g_halDriverType` (0x00790830) = 0 |
+| Direct3D 6 | d3d.c, d3d_texture.c, ddraw.c (IDirectDraw4, IDirect3D3, IDirect3DDevice3) | `g_halDriverType` = 1 |
+
+Every backend-specific HAL function is a two-way switch on `g_halDriverType`. A Vulkan port
+needs to replace **only the backend layer**: the DL executor, texture functions, mode setup,
+flip, framebuffer lock and gamma. The scene compiler (hal.c) and the DL format can stay.
+
+Types: `decomp/types/21_renderer_hal.h` (HAL), `23_renderer_d3d.h` (D3D state), `20_renderer_dx.h` (COM).
+Addresses below are in the original EXE. Most HAL functions are MSVC `__fastcall`: the first two
+integer or pointer arguments go in ECX and EDX, floats and the rest go on the stack, and the
+callee pops.
+
+## 1. Frame lifecycle (called by the game loop)
+
+```
+hal_BeginFrame()                 0056a210  reset lists, flip matrix/sprite pools, begin DL
+for each viewport v:
+    hal_RenderView(&v->hal)      0056d110  compile the view (see 2)
+    hal_FinishView()             0056e330
+hal_EndFrame()                   0056e7e0  link + terminate DL, run it on the backend, flip
+hal_GetFrameTiming(&t)           0056a0f0  seconds (rdtsc based)
+```
+
+`hal_EndFrame`:
+1. `hal_TerminateFrameDL` (0056e780). `hal_LinkFrameDL` (0056e340) appends, for each view,
+   `DLOP_CALL` to every opaque list, then to the translucent lists from back to front (64 depth
+   buckets per view). After that come the debug font text (`hal_EmitDebugText`) and `DLOP_END`.
+2. Backend execution: D3D `d3d_ExecuteDL` (00578c60) runs BeginScene, the interpreter, then
+   EndScene. Glide runs 00573d50 / 00573da0.
+3. Flip: D3D `d3d_Flip` (00578c10) calls `Flip(NULL, DDFLIP_WAIT [| DDFLIP_NOVSYNC])`. On
+   `DDERR_SURFACELOST` it restores the surfaces. Glide calls `grBufferSwap`.
+4. It frees the DL chains queued by `hal_UncacheObject`, then updates the timing stopwatches.
+
+Threading: `g_halRenderSemaphore` (006d0224) is held while the DL is built and executed
+(`hal_RenderLock` / `hal_RenderUnlock`). A 10 ms multimedia timer (`hal_HookInit`, 0057c780)
+calls up to 8 registered `HalHookFn` (`hal_AddHook` / `hal_RemoveHook`) on another thread.
+The game uses these hooks for input and audio polling. `hal_LockFrameBuffer` is serialised by
+`g_halFBSemaphore`.
+
+## 2. Scene model and compilation
+
+```
+HalView (game Viewport+0, 0x00705000, stride 300)
+  +0x00 HalNode *root      scene graph (next/children lists, HalMatrix local at +0x1c)
+  +0x04 HalLight *lights   view lights
+  +0x08 2D bitmap list
+  +0x10..0x1c width, height, centerX, centerY (ints, pixels)
+  +0x20 fov (deg), +0x24 zNear, +0x28 zFar
+HalNode.objects -> HalObject list (flags at +0x0c select mesh / sprites / heightmap)
+```
+
+`hal_RenderView` emits the per-view state ops, then walks the tree with `hal_DrawNodeList`
+(0056d020):
+- per-view ops: `DLOP_BEGIN_VIEW`, `DLOP_VIEWPORT`, `DLOP_SCREEN`, `DLOP_PROJECTION`, and
+  `DLOP_CLEAR` / borders
+- view lights: `DLOP_LIGHT b1=1`
+- the walk concatenates matrices on the CPU. For each node with objects it stores the
+  modelView and its inverse (`0x60` bytes) in the double-buffered frame matrix pool
+  (`g_halMatrixPoolCur`).
+
+For each object, `hal_DrawObject` (0056c020) does the following:
+- If `HALOBJ_CACHED` is set and the DL is valid, it reuses `obj->solidDL` / `obj->transDL`.
+- Otherwise it compiles them through `hal_BuildObjectDL`: mesh `hal_BuildMeshDL` (0056b560),
+  sprites `hal_BuildSpriteDL` (0056c2f0), heightmap `hal_BuildHeightmapDL` (0056ce40).
+- It adds `{dl, modelView, viewToModel, obj}` to the solid list (max 0x400), and the
+  translucent part to a depth bucket (max 0x200).
+
+Mesh compilation converts N64-style packed polygon records (`hal_EmitPolygon`, 0056a430) into
+DL primitives. It sorts opaque polygons by material: one state block per material change, then
+all its triangles. Each object DL starts with:
+- `DLOP_RENDER_MODE`: point filtering, fixed depth (sky), fog enable, fog start
+- `DLOP_LOAD_MATRIX`: modelView
+- `DLOP_LIGHT_MATRIX` + object lights + `DLOP_LIGHTING`, if lit
+- `DLOP_VERTICES`: the vertex array, s16 8.8 fixed or f32; it is transformed once per object
+
+Primitives then index into that array.
+
+### Object flags (`HalObject.flags`, 0x0c)
+| Bit | Meaning |
+|---|---|
+| 0x4 | instance (geometry shared via +0x08) |
+| 0x8 / 0x10 | cache the compiled DL / DL valid |
+| 0x260 | rebuild every frame |
+| 0x8000 | point sampling |
+| 0x10000 | no fog |
+| 0x20000 / 0x40000 | no z-test / no z-write |
+| 0x80000 | fixed depth + own fog distance (+0x1c) |
+| 0x1c00000 | render-mode table index |
+| 0x40000000 | sprite list |
+| 0x80000000 | heightmap |
+
+## 3. Display list format
+
+Blocks of 0x1000 bytes (`HalDLBlock {next, prev, data[]}`); `0xFF` = continue in the next
+block. A command is a 4-byte header `{u8 op, u8 b1, u16 w2}` followed by its payload.
+
+| Op | Size | Meaning |
+|---|---|---|
+| 00 | 4 | end / return |
+| 01 | 8 | jump to ptr |
+| 02 | 8 | call ptr (depth 9) |
+| 03 | 8 | clear viewport: b1 colour, b2 depth, rgba |
+| 04 | 0x14 | viewport rect s16 x0,y0,x1,y1; f32 zNear, zFar (also sets fog range) |
+| 05 | 8 | clip matrix = projection * HalMatrix* |
+| 06 | 8 | projection HalMatrix44* |
+| 07 | 0x14 | render mode: b1 dither/quality; flags 1 point filter, 2 fixed depth, 4 fog; fogStart, near/fogDist, 2 depth params |
+| 08 | 4 | sort pass (b1) |
+| 09 | 4 | depth: b1 z-test (LESSEQUAL / ALWAYS), b2 z-write |
+| 0A | 4 | untextured material (u16) |
+| 0B | 0x14 | vertices: b1 0 = s16x3+pad (x/256), 1 = f32x3; ptr, normals, count, normal count |
+| 0C | 0x14 | screen centre x, y, width, height |
+| 0D | 4 | cull: 0 none, 1 back faces |
+| 0E | 4 | blend: 0 opaque, 1 SRCALPHA/INVSRCALPHA, 2 ONE/ONE |
+| 0F | 4 | textured material (u16): bind texture, clamp, colour key / alpha test, filter, uv scale/bias |
+| 10 | 4 | texture env: b1 1 modulate, 0 decal |
+| 11 | 4 | begin view: z enable, perspective, gouraud |
+| 20/21 | 0x20/0x38 | triangle gouraud (u16 v[3], u16 n[3], rgba[3]) / + uv[3] |
+| 22/23 | 0x14/0x2c | triangle flat / + uv |
+| 30/31 | 0x28/0x48 | quad gouraud / + uv (drawn as a fan) |
+| 32/33 | 0x14/0x34 | quad flat / + uv |
+| 40 | 0x28 | 2D rect: x0,y0,x1,y1,u0,v0,u1,v1, rgba (HUD, fonts, bitmaps) |
+| 41 | 0x34 | heightmap patch (terrain / water grid) |
+| 50 | 0x5c | light (HalLight, b1 1 = view light) |
+| 51 | 4 | drop object lights |
+| 52 | 4 | lighting enable |
+| 53 | 8 | light matrix |
+
+Primitive `polyFlags` (+4): 0x40 lit (use normals), 0x02 per-vertex alpha. Colours are RGBA
+bytes. UVs are floats in texel-normalized space: the backend multiplies them by the texture's
+uv scale and adds its bias.
+
+## 4. Vertex pipeline (backend side)
+
+The game does **all** transform, clipping, lighting and fog on the CPU. The D3D backend uses
+pre-transformed vertices only (`D3DFVF_TLVERTEX` 0x1c4, `D3DTLVERTEX` 0x20 bytes):
+1. `DLOP_VERTICES`: `d3d_TransformVertices` (005796b0) multiplies by the clip matrix into
+   `g_d3d.clipVerts` (0x28 bytes each, clip code at +0x24).
+2. Primitives: `d3d_DrawTriangle` / `d3d_DrawQuad`. If all vertices are inside, it projects
+   (`d3d_ProjectVertex`): sx = cx + x/w*halfW, sz from zNear/zFar, rhw = 1/w. It sets colour
+   and specular, then `DrawPrimitive(TRIANGLELIST or TRIANGLEFAN, 0x1c4, …, 0x1c)`. Otherwise
+   it clips homogeneously (`d3d_ClipTriangle`).
+3. Fog is per vertex in specular alpha: `255 - (z - fogStartZ) * fogScale`, with
+   `D3DRENDERSTATE_FOGENABLE` and the colour from `hal_SetFog`.
+4. Fixed-depth objects (sky) use constant `z` / `rhw` (`g_d3d.fixedZ`, `fixedRhw`).
+5. Lighting: `light_ShadeVertices` (00581510) handles directional, point and spot lights in
+   object space (`light_Prepare` transforms the lights with the `DLOP_LIGHT_MATRIX`).
+
+A Vulkan backend can keep this CPU path (a dynamic vertex buffer of screen-space vertices,
+orthographic projection, depth from `sz`) or move transform and clip to a vertex shader. In
+that case use the clip matrix from op 05 / 06, and evaluate fog and lighting in shaders with
+the same formulas.
+
+## 5. Render state summary
+
+| HAL | D3D6 | Glide 2 |
+|---|---|---|
+| z-test / z-write (op 09) | ZFUNC LESSEQUAL / ALWAYS, ZWRITEENABLE | grDepthBufferFunction, grDepthMask |
+| z-buffer | ZENABLE TRUE or USEW if WBUFFER cap; z-buffer depth = the deepest enumerated format (NVIDIA TNT: = bpp) | w-buffer |
+| blend (op 0E) | ALPHABLENDENABLE + SRC/DEST blend | grAlphaBlendFunction |
+| cull (op 0D) | CULLMODE NONE / CW | grCullMode |
+| texture env (op 10) | TEXTUREMAPBLEND MODULATE / DECAL (stage 0 COLOROP) | grTexCombine |
+| point filter | TEXTUREMAG/MIN POINT vs LINEAR | grTexFilterMode |
+| alpha test / colour key | ALPHATESTENABLE, ALPHAREF, or COLORKEYENABLE when no alpha test | grChromakeyMode |
+| fog | FOGENABLE, FOGCOLOR, vertex fog in specular alpha | grFogMode / per-vertex fog |
+| dither | DITHERENABLE from op 07 b1 | grDitherMode |
+
+## 6. Textures and materials
+
+- **Materials**: `g_halMaterials[0x800]` (0x0079ae80, `HalMaterial` 0x24 bytes). Fields: flags
+  (bit0 textured), backend texture handle, uv scale, and a 16-char name. Index 0 is
+  `mat_default`.
+- **Material functions**: `hal_MaterialCreate` (00569900) and `hal_MaterialFind` (by name).
+  `hal_MaterialFree` frees the texture when its last user goes away.
+- **Source images** (`HalTexInfo`): up to 8 mip pointers, an RGB palette, w/h, a mip count,
+  an alpha-plane shift, flags and a colour key.
+
+Source kinds (flags & 0xf):
+
+| Value | Kind |
+|---|---|
+| 0 | CI4 |
+| 1 | CI8 |
+| 2 | RGBA5551 |
+| 3 | RGBA8888 |
+| 4 | I4 / IA4 |
+| 5 | I8 / IA8 |
+
+Texture flags:
+
+| Flag | Meaning |
+|---|---|
+| 0x400 / 0x800 | separate 8-bit / 4-bit alpha map in `mip[1]`, scaled by `1<<shift` |
+| 0x1000 | single level |
+| 0x2000 | alpha from intensity |
+| 0x4000 | colour key |
+| 0x8000 | has alpha |
+
+- **D3D textures** (d3d_texture.c):
+  - Init enumerates texture formats and picks, for each source kind, the closest format by bit
+    distance (`g_d3dFmt*`).
+  - Surfaces are created with `DDSCAPS2_TEXTUREMANAGE`, so the runtime manages video memory
+    (no game-side eviction).
+  - A texture is a power-of-two surface no smaller than the device minimum, with only one mip
+    level.
+  - The pixel converters are `hal_Blit*` (0057c8e0..00581030).
+  - CI textures with alpha or a colour key are expanded to an alpha RGB format; otherwise they
+    keep an `IDirectDrawPalette`.
+  - UV scale = (srcW-1)/surfW. A bias of 0.5/(n-1) is added on some cards (quirk table at
+    0x0063b248).
+- **Glide textures**: TMU memory is managed by the HAL. See `22_renderer_glide.h` / glide notes.
+- **Animated textures** (tex_anim):
+  - `hal_TexAnimBegin` fills a `HalTexLock`, then each frame is pre-converted with
+    `hal_TexAnimConvertFrame`.
+  - `hal_TexAnimUpload` copies the converted frame into the texture with Lock/memcpy/Unlock
+    and updates the palette.
+  - `hal_TexRotatePalette` does palette cycling.
+
+For Vulkan:
+- Convert sources once to RGBA8 (or keep CI with a palette texture for palette cycling).
+- Store the uv scale/bias per texture.
+- Implement the texanim upload as a staging copy.
+
+## 7. Display mode, initialisation, shutdown
+
+- **Init**: `hal_Init(w, h, bpp, borderTop, borderBottom, …, driver, …)` (0056eb10).
+  1. Backend init: D3D `d3d_Init` (0057c1a0), which runs `ddraw_Init` then `d3d_SetMode`.
+  2. `hal_InitCommon` (0056ec00) sets the globals, `mat_default`, the pools and the debug font.
+- **Display globals**: `g_halWidth/Height/BorderTop/ModeHeight` (0x007907e0..). The physical
+  mode height is `h + top + bottom`. The letterbox borders are cleared each frame
+  (`hal_EmitBorders`).
+- **D3D `d3d_SetMode`** (0057bbf0):
+  1. `SetCooperativeLevel(hwnd, 0xc11)` (exclusive fullscreen), then `SetDisplayMode(w, h+top+bottom, bpp)`.
+  2. Primary flip chain with 1 back buffer, then `QI(IDirect3D3)`.
+  3. Temporary HAL device to read caps.
+  4. `EnumZBufferFormats`, create the z-buffer and attach it.
+  5. `CreateDevice(IID_IDirect3DHALDevice, back buffer)`, then `CreateViewport` / `AddViewport` / `SetCurrentViewport`.
+- **Mode change**: `hal_SetMode` (0056edd0). `hal_TakeModeChanged` reports that a mode was
+  lost.
+- **Suspend / resume**: `hal_Suspend` / `hal_Resume` (app focus).
+- **Gamma**: `hal_SetGamma(f32)`, which uses `IDirectDrawGammaControl` when DDCAPS2 has 0x100000.
+- **Shutdown**: `hal_Shutdown` (0056ee50).
+
+## 8. Other entry points the game uses
+
+| Function | Purpose |
+|---|---|
+| hal_SetFog(rgb, start, end) / hal_SetFogColor / hal_EnableFog | global fog; per-object fog distance via `hal_SetFogDistance` |
+| hal_SetBorderColor / hal_SetClearRect / hal_SetClearRectList | letterbox and clear rects |
+| hal_LockFrameBuffer(back, info) / hal_UnlockFrameBuffer | CPU access to the 16-bit framebuffer (movies, screen wipes) |
+| hal_CaptureScreen | 24-bit screenshot |
+| hal_DebugPrint / hal_DebugPutChar | debug text overlay |
+| hal_CompileObject / hal_UncacheObject / hal_ClearObjectViewFlags | object DL cache control |
+| hal_SphereInView | frustum culling helper |
+| hal_Mtx*, hal_Vec*, hal_Quat* (0x005682e0..) | math library (fastcall, HalMatrix = 3x3 + translation) |
+| asys_* (00583920..) | skeletal keyframe animation (walkers), used through AnimSystem.c |
+
+## 9. Quirks to keep
+
+- `hal_TexCheckFlags` ignores the backend result and always returns 1.
+- The D3D texture converters write with pitch = surface width and ignore `lPitch`.
+- The D3D path rejects textures with more than one mip level. Glide supports mipmaps.
+- On NVIDIA TNT, the z-buffer depth must equal the colour depth (`g_d3d.flags & 0x80`).
+- TexAnim_Init allocates count*0x1c bytes for 0x10-byte records.
