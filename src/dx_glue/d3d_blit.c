@@ -542,3 +542,452 @@ void* __fastcall hal_BlitI8ToAI44(u8* dst, u16 dstW, u16 dstH, const u8* src, u1
     return dst;
 }
 RE_HOOK(0x0057d5c0, hal_BlitI8ToAI44);
+
+// ---- padded generic targets from I8 + alpha plane and IA sources --------------------------------------------------------
+
+typedef struct PlaneSt {
+    const u8* src;
+    const u8* plane;
+} PlaneSt;
+
+static u32 i8plane_pixel(void* p, const ChFmt* f)
+{
+    PlaneSt* s = p;
+    u8 v = *s->src++;
+    u8 a = *s->plane++;
+    return ch_pack(f, v, v, v, a);
+}
+
+// 0057e4d0 / 0057e6f0 (ecx dst, edx dstW, stack dstH, src, srcW, srcH, eight channel parameters, planeMode, alphaInfo; ret
+// 0x38): I8 plus alpha plane to a generic 16 / 32 bpp format, padded to dstW x dstH.
+void* __fastcall hal_BlitI8AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const u32* alphaInfo)
+{
+    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    ChFmt f = BLIT_FMT;
+    PlaneSt st = {src, plane};
+    void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 2, i8plane_pixel, &st, &f);
+    gsys_free(plane);
+    return r;
+}
+RE_HOOK(0x0057e4d0, hal_BlitI8AlphaPlaneTo16);
+
+void* __fastcall hal_BlitI8AlphaPlaneTo32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const u32* alphaInfo)
+{
+    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    ChFmt f = BLIT_FMT;
+    PlaneSt st = {src, plane};
+    void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 4, i8plane_pixel, &st, &f);
+    gsys_free(plane);
+    return r;
+}
+RE_HOOK(0x0057e6f0, hal_BlitI8AlphaPlaneTo32);
+
+typedef struct IaSt {
+    const u8* src;
+    const u8* key;
+} IaSt;
+
+// IA44: intensity in the high nibble, alpha in the low one.
+static u32 ia44_pixel(void* p, const ChFmt* f)
+{
+    IaSt* s = p;
+    u8 b = *s->src++;
+    u8 i = nib8(b >> 4), a;
+    if (!s->key)
+        a = g_halBlitInvertAlpha ? (u8)~nib8(b & 0xf) : nib8(b & 0xf);
+    else
+        a = (i == s->key[0] && i == s->key[1] && i == s->key[2]) ? 0 : 0xff;
+    return ch_pack(f, i, i, i, a);
+}
+
+// IA88: byte 0 intensity, byte 1 alpha (inverted when g_halBlitInvertAlpha; a key replaces it).
+static u32 ia88_pixel(void* p, const ChFmt* f)
+{
+    IaSt* s = p;
+    u8 i = s->src[0];
+    u8 a = g_halBlitInvertAlpha ? (u8)~s->src[1] : s->src[1];
+    s->src += 2;
+    if (s->key)
+        a = (i == s->key[0] && i == s->key[1] && i == s->key[2]) ? 0 : 0xff;
+    return ch_pack(f, i, i, i, a);
+}
+
+// 0057ffd0 / 00580430 (IA44) and 00580220 / 00580680 (IA88), to generic 16 / 32 bpp padded to dstW x dstH (ecx dst, edx dstW,
+// stack dstH, src, srcW, srcH, eight channel parameters, keyRGB; ret 0x34).
+void* __fastcall hal_BlitIA44To16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* keyRGB)
+{
+    ChFmt f = BLIT_FMT;
+    IaSt st = {src, keyRGB};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 2, ia44_pixel, &st, &f);
+}
+RE_HOOK(0x0057ffd0, hal_BlitIA44To16);
+
+void* __fastcall hal_BlitIA44To32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* keyRGB)
+{
+    ChFmt f = BLIT_FMT;
+    IaSt st = {src, keyRGB};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 4, ia44_pixel, &st, &f);
+}
+RE_HOOK(0x00580430, hal_BlitIA44To32);
+
+void* __fastcall hal_BlitIA88To16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* keyRGB)
+{
+    ChFmt f = BLIT_FMT;
+    IaSt st = {src, keyRGB};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 2, ia88_pixel, &st, &f);
+}
+RE_HOOK(0x00580220, hal_BlitIA88To16);
+
+void* __fastcall hal_BlitIA88To32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* keyRGB)
+{
+    ChFmt f = BLIT_FMT;
+    IaSt st = {src, keyRGB};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 4, ia88_pixel, &st, &f);
+}
+RE_HOOK(0x00580680, hal_BlitIA88To32);
+
+// ---- RGB source formats ---------------------------------------------------------------------------------------------
+
+typedef struct RgbSt {
+    const u8* src;      // RGB24 / RGBA32 bytes
+    const u16* src16;   // ARGB1555
+    const u8* key;
+    const u8* plane;    // expanded alpha plane for 1555, or NULL
+    u32 stride;
+} RgbSt;
+
+// RGB24: alpha is 0xff (0 when inverting) or, with a key, 0 where all three channels equal the key.
+static u32 rgb24_pixel(void* p, const ChFmt* f)
+{
+    RgbSt* s = p;
+    u8 r = s->src[0], g = s->src[1], b = s->src[2];
+    s->src += 3;
+    u8 a;
+    if (!s->key)
+        a = g_halBlitInvertAlpha ? 0 : 0xff;
+    else
+        a = (r == s->key[0] && g == s->key[1] && b == s->key[2]) ? 0 : 0xff;
+    return ch_pack(f, r, g, b, a);
+}
+
+// ARGB1555: channels expanded to 8 bits by bit replication; alpha is bit 15, the expanded plane (planeMode & 3) or the
+// key test (RGB8 comparison, no inversion); the invert flag applies to bit 15 and plane alpha only.
+static u32 argb1555_pixel(void* p, const ChFmt* f)
+{
+    RgbSt* s = p;
+    u16 v = *s->src16++;
+    u8 r5 = (v >> 10) & 0x1f, g5 = (v >> 5) & 0x1f, b5 = v & 0x1f;
+    u8 r = (u8)((r5 << 3) | (r5 >> 2)), g = (u8)((g5 << 3) | (g5 >> 2)), b = (u8)((b5 << 3) | (b5 >> 2));
+    u8 a;
+    if (!s->key) {
+        a = s->plane ? *s->plane++ : (u8)((v & 0x8000) ? 0xff : 0);
+        if (g_halBlitInvertAlpha)
+            a = (u8)~a;
+    } else {
+        a = (r == s->key[0] && g == s->key[1] && b == s->key[2]) ? 0 : 0xff;
+    }
+    return ch_pack(f, r, g, b, a);
+}
+
+// 0057efa0 (16, padded to dstW x dstH) / 0057f260 (32): RGB888 to generic 16 / 32 bpp (ecx dst, edx dstW, stack dstH, src,
+// srcW, srcH, eight channel parameters, keyRGB; ret 0x34).
+void* __fastcall hal_BlitRGB24To16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* keyRGB)
+{
+    ChFmt f = BLIT_FMT;
+    RgbSt st = {src, NULL, keyRGB, NULL, 0};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 2, rgb24_pixel, &st, &f);
+}
+RE_HOOK(0x0057efa0, hal_BlitRGB24To16);
+
+void* __fastcall hal_BlitRGB24To32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* keyRGB)
+{
+    // unlike the 16 bit form this one does not pad: the destination skips dstW - srcW pixels per row
+    ChFmt f = BLIT_FMT;
+    RgbSt st = {src, NULL, keyRGB, NULL, 0};
+    u32* d = (u32*)dst;
+    for (u32 y = 0; y < srcH; y++) {
+        for (u32 x = 0; x < srcW; x++)
+            *d++ = rgb24_pixel(&st, &f);
+        d += (u32)dstW - srcW;
+    }
+    return d;
+}
+RE_HOOK(0x0057f260, hal_BlitRGB24To32);
+
+// 0057e9e0 (16) / 0057eca0 (32): ARGB1555 to generic 16 / 32 bpp, padded to dstW x dstH (stack dstH, src, srcW, srcH,
+// eight channel parameters, keyRGB, planeMode, alphaInfo; ret 0x3c). planeMode & 3 selects an alpha plane taken from
+// alphaInfo as in the I4/I8 plane converters.
+void* __fastcall hal_Blit1555To16(u8* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, BLIT_FMT_ARGS,
+                                  const u8* keyRGB, u32 planeMode, const u32* alphaInfo)
+{
+    ChFmt f = BLIT_FMT;
+    u8* plane = NULL;
+    if (planeMode & 3)
+        plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    RgbSt st = {NULL, src, keyRGB, plane, 0};
+    void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 2, argb1555_pixel, &st, &f);
+    if (planeMode & 3)
+        gsys_free(plane);
+    return r;
+}
+RE_HOOK(0x0057e9e0, hal_Blit1555To16);
+
+void* __fastcall hal_Blit1555To32(u8* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, BLIT_FMT_ARGS,
+                                  const u8* keyRGB, u32 planeMode, const u32* alphaInfo)
+{
+    ChFmt f = BLIT_FMT;
+    u8* plane = NULL;
+    if (planeMode & 3)
+        plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    RgbSt st = {NULL, src, keyRGB, plane, 0};
+    void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 4, argb1555_pixel, &st, &f);
+    if (planeMode & 3)
+        gsys_free(plane);
+    return r;
+}
+RE_HOOK(0x0057eca0, hal_Blit1555To32);
+
+// 0057f1b0 (ecx dst, edx dstW, stack dstH, src, srcW, srcH; ret 0x10): RGB888 to 16 bit with byte 0 an RGB332 value and
+// byte 1 a constant 0x80 (Glide ARGB8332). The arithmetic is done on bytes like the original, which makes the
+// green field wrap in the 0x18 mask.
+void* __fastcall hal_BlitRGB24ToARGB8332(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH)
+{
+    for (u32 y = 0; y < srcH; y++) {
+        for (u32 x = 0; x < srcW; x++) {
+            u8 r = src[0], g = src[1], b = src[2];
+            src += 3;
+            u8 gg = (u8)((u8)((g >> 3) & 0xf8) - (u8)(g << 3)) & 0x18;
+            u8 rr = (u8)((u8)(r & 0xe0) - (u8)(r << 5));
+            u8 bb = (u8)((u8)(b >> 5) - b) & 7;
+            dst[0] = gg | rr | bb;
+            dst[1] = 0x80;
+            dst += 2;
+        }
+        dst += ((u32)dstW - srcW) * 2;
+    }
+    return dst;
+}
+RE_HOOK(0x0057f1b0, hal_BlitRGB24ToARGB8332);
+
+// RGBA32 (bytes R, G, B, A; alpha inverted when g_halBlitInvertAlpha) to generic 16 / 32 bpp. Rows are not padded; the
+// destination skips dstW - srcW pixels per row. 0057f430 (16) / 0057f5a0 (32), ecx dst, edx dstW, stack dstH, src, srcW,
+// srcH, eight channel parameters, unused; ret 0x34.
+void* __fastcall hal_BlitRGBA32To16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 unused)
+{
+    ChFmt f = BLIT_FMT;
+    u16* d = (u16*)dst;
+    for (u32 y = 0; y < srcH; y++) {
+        for (u32 x = 0; x < srcW; x++) {
+            u8 a = g_halBlitInvertAlpha ? (u8)~src[3] : src[3];
+            *d++ = (u16)ch_pack(&f, src[0], src[1], src[2], a);
+            src += 4;
+        }
+        d += (u32)dstW - srcW;
+    }
+    return d;
+}
+RE_HOOK(0x0057f430, hal_BlitRGBA32To16);
+
+void* __fastcall hal_BlitRGBA32To32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 unused)
+{
+    ChFmt f = BLIT_FMT;
+    u32* d = (u32*)dst;
+    for (u32 y = 0; y < srcH; y++) {
+        for (u32 x = 0; x < srcW; x++) {
+            u8 a = g_halBlitInvertAlpha ? (u8)~src[3] : src[3];
+            *d++ = ch_pack(&f, src[0], src[1], src[2], a);
+            src += 4;
+        }
+        d += (u32)dstW - srcW;
+    }
+    return d;
+}
+RE_HOOK(0x0057f5a0, hal_BlitRGBA32To32);
+
+// ---- paletted sources ------------------------------------------------------------------------------------------------
+
+typedef struct PalSt {
+    const u8* src;
+    u32 idx;            // pixel index within the row (P4)
+    const u8* palette;
+    const u8* key;
+    bool nibbles;
+    bool hasAlpha;      // 4 byte RGBA entries instead of 3 byte RGB
+} PalSt;
+
+static u32 pal_index(PalSt* s)
+{
+    if (!s->nibbles)
+        return *s->src++;
+    u8 n;
+    if ((s->idx & 1) == 0) {
+        n = *s->src >> 4;
+    } else {
+        n = *s->src & 0xf;
+        s->src++;
+    }
+    s->idx++;
+    return n;
+}
+
+// Palette lookup: RGB (alpha 0xff, or 0 when inverting) or RGBA (alpha inverted when requested); a key replaces alpha by
+// 0 for entries equal to it and 0xff otherwise.
+static u32 pal_pixel(void* p, const ChFmt* f)
+{
+    PalSt* s = p;
+    u32 i = pal_index(s);
+    u8 r, g, b, a;
+    if (!s->hasAlpha) {
+        const u8* e = s->palette + i * 3;
+        r = e[0];
+        g = e[1];
+        b = e[2];
+        a = g_halBlitInvertAlpha ? 0 : 0xff;
+    } else {
+        const u8* e = s->palette + i * 4;
+        r = e[0];
+        g = e[1];
+        b = e[2];
+        a = g_halBlitInvertAlpha ? (u8)~e[3] : e[3];
+    }
+    if (s->key)
+        a = (r == s->key[0] && g == s->key[1] && b == s->key[2]) ? 0 : 0xff;
+    return ch_pack(f, r, g, b, a);
+}
+
+// 005808a0 / 00580b20 (P4) and 00580de0 / 00581030 (P8) to generic 16 / 32 bpp, padded to dstW x dstH (ecx dst, edx dstW,
+// stack dstH, src, srcW, srcH, eight channel parameters, palette, keyRGB, paletteHasAlpha (a byte); ret 0x3c).
+void* __fastcall hal_BlitP4To16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* palette, const u8* keyRGB, u8 paletteHasAlpha)
+{
+    ChFmt f = BLIT_FMT;
+    PalSt st = {src, 0, palette, keyRGB, true, paletteHasAlpha != 0};
+    return blit_rows(dst, dstW, dstH, srcH, (u16)((srcW + 1) & 0xfffe), 2, pal_pixel, &st, &f);
+}
+RE_HOOK(0x005808a0, hal_BlitP4To16);
+
+void* __fastcall hal_BlitP4To32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* palette, const u8* keyRGB, u8 paletteHasAlpha)
+{
+    ChFmt f = BLIT_FMT;
+    PalSt st = {src, 0, palette, keyRGB, true, paletteHasAlpha != 0};
+    return blit_rows(dst, dstW, dstH, srcH, (u16)((srcW + 1) & 0xfffe), 4, pal_pixel, &st, &f);
+}
+RE_HOOK(0x00580b20, hal_BlitP4To32);
+
+void* __fastcall hal_BlitP8To16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* palette, const u8* keyRGB, u8 paletteHasAlpha)
+{
+    ChFmt f = BLIT_FMT;
+    PalSt st = {src, 0, palette, keyRGB, false, paletteHasAlpha != 0};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 2, pal_pixel, &st, &f);
+}
+RE_HOOK(0x00580de0, hal_BlitP8To16);
+
+void* __fastcall hal_BlitP8To32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, const u8* palette, const u8* keyRGB, u8 paletteHasAlpha)
+{
+    ChFmt f = BLIT_FMT;
+    PalSt st = {src, 0, palette, keyRGB, false, paletteHasAlpha != 0};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 4, pal_pixel, &st, &f);
+}
+RE_HOOK(0x00581030, hal_BlitP8To32);
+
+// AP88 pixel (index in byte 0, alpha in byte 1) taken from the alpha of a 4 byte palette entry.
+static u32 ap88_palalpha_pixel(void* p, const ChFmt* f)
+{
+    PalSt* s = p;
+    u32 i = pal_index(s);
+    u8 a = s->palette[i * 4 + 3];
+    if (g_halBlitInvertAlpha)
+        a = (u8)~a;
+    return i | ((u32)a << 8);
+}
+
+// 0057d9c0 (P4) / 0057db50 (P8) (ecx dst, edx dstW, stack dstH, src, srcW, srcH, paletteRGBA, unused; ret 0x18): paletted to AP88
+// (index byte, alpha byte) with the alpha from the palette entry, padded to dstW x dstH.
+void* __fastcall hal_BlitP4ToAP88PalAlpha(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA,
+                                          u32 unused)
+{
+    PalSt st = {src, 0, paletteRGBA, NULL, true, true};
+    return blit_rows(dst, dstW, dstH, srcH, (u16)((srcW + 1) & 0xfffe), 2, ap88_palalpha_pixel, &st, NULL);
+}
+RE_HOOK(0x0057d9c0, hal_BlitP4ToAP88PalAlpha);
+
+void* __fastcall hal_BlitP8ToAP88PalAlpha(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA,
+                                          u32 unused)
+{
+    PalSt st = {src, 0, paletteRGBA, NULL, false, true};
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 2, ap88_palalpha_pixel, &st, NULL);
+}
+RE_HOOK(0x0057db50, hal_BlitP8ToAP88PalAlpha);
+
+// AP88 pixel with alpha 0 where the palette colour equals the key.
+static u32 ap88_key_pixel(void* p, const ChFmt* f)
+{
+    PalSt* s = p;
+    u32 i = pal_index(s);
+    const u8* e = s->palette + i * 3;
+    u8 a = (e[0] == s->key[0] && e[1] == s->key[1] && e[2] == s->key[2]) ? 0 : 0xff;
+    return i | ((u32)a << 8);
+}
+
+static u32 p8_plain_pixel(void* p, const ChFmt* f) { return pal_index(p); }
+
+// 0057dc70 (ecx dst, edx dstW, stack dstH, src, srcW, srcH, paletteRGB, keyRGB; ret 0x18): P8 copy padded to dstW x dstH;
+// with a key the output is AP88 (index, alpha 0 on the key colour, else 0xff).
+void* __fastcall hal_BlitP8ToP8Keyed(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB,
+                                     const u8* keyRGB)
+{
+    PalSt st = {src, 0, paletteRGB, keyRGB, false, false};
+    if (!keyRGB)
+        return blit_rows(dst, dstW, dstH, srcH, srcW, 1, p8_plain_pixel, &st, NULL);
+    return blit_rows(dst, dstW, dstH, srcH, srcW, 2, ap88_key_pixel, &st, NULL);
+}
+RE_HOOK(0x0057dc70, hal_BlitP8ToP8Keyed);
+
+// 0057d780 (same arguments; ret 0x18): P4 unpacked to one index byte per pixel, or with a key to AP88 pairs; rows are not
+// padded, the destination skips dstW - pw pixels.
+void* __fastcall hal_BlitP4ToP8Keyed(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB,
+                                     const u8* keyRGB)
+{
+    u32 pw = ((u32)srcW + 1) & 0xfffe;
+    for (u32 y = 0; y < srcH; y++) {
+        if ((u16)pw) {
+            for (u32 n = (pw + 1) >> 1; n; n--) {
+                u8 hi = *src >> 4, lo = *src & 0xf;
+                src++;
+                if (!keyRGB) {
+                    dst[0] = hi;
+                    dst[1] = lo;
+                    dst += 2;
+                } else {
+                    const u8* e = paletteRGB + hi * 3;
+                    dst[0] = hi;
+                    dst[1] = (e[0] == keyRGB[0] && e[1] == keyRGB[1] && e[2] == keyRGB[2]) ? 0 : 0xff;
+                    e = paletteRGB + lo * 3;
+                    dst[2] = lo;
+                    dst[3] = (e[0] == keyRGB[0] && e[1] == keyRGB[1] && e[2] == keyRGB[2]) ? 0 : 0xff;
+                    dst += 4;
+                }
+            }
+        }
+        dst += keyRGB ? (dstW - pw) * 2 : (dstW - pw);
+    }
+    return dst;
+}
+RE_HOOK(0x0057d780, hal_BlitP4ToP8Keyed);
+
+// 0057d8f0 (ecx dst, edx dstW, stack dstH, src, srcW, srcH, unused, swapNibbles (a byte); ret 0x18): P4 byte copy, with
+// swapNibbles the two pixels of each byte exchange places (low nibble first for Direct3D).
+void* __fastcall hal_BlitP4Copy(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 unused, u8 swapNibbles)
+{
+    u32 pw = ((u32)srcW + 1) & 0xfffe;
+    for (u32 y = 0; y < srcH; y++) {
+        if ((u16)pw) {
+            for (u32 n = (pw + 1) >> 1; n; n--) {
+                u8 b = *src++;
+                *dst++ = swapNibbles ? (u8)((b >> 4) | (b << 4)) : b;
+            }
+        }
+        dst += (s32)((u32)dstW - pw) >> 1;
+    }
+    return dst;
+}
+RE_HOOK(0x0057d8f0, hal_BlitP4Copy);
