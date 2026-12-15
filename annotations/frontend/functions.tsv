@@ -308,7 +308,7 @@
 0044a2f2	Bridge_ShowCraftInfo	void __cdecl Bridge_ShowCraftInfo(u32 a, u8 level)	
 0044a4c7	Bridge_UpdateSpeech	void __cdecl Bridge_UpdateSpeech(f32 dt)	SpeechQueue_Update
 0044a4fc	Bridge_SetBriefingText	void __cdecl Bridge_SetBriefingText(u8 level)	"%s\n%s"
-0044a6bc	Bridge_UpdateBriefing	void __cdecl Bridge_UpdateBriefing(f32 dt)	
+0044a6bc	Bridge_UpdateBriefing	void __cdecl Bridge_UpdateBriefing(f32 dt)	advances the briefing text glow, starts/stops the briefing speech and click sounds on its events, restarts speech when the timer runs out
 0044a855	Bridge_InitFonts	void __cdecl Bridge_InitFonts(void)	
 0044a9aa	Bridge_SetHighlight	void __cdecl Bridge_SetHighlight(u8 index, u32 flags, u32 arg)	
 # ---- title.c: title screen, save slots, menus, tally, credits, ending

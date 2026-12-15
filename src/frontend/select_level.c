@@ -191,3 +191,54 @@ void __cdecl Bridge_SetBriefingText(u8 level)
     Font_SetLayerColour(2, 1, (u8*)0x005F24D4);
 }
 RE_HOOK(0x0044A4FC, Bridge_SetBriefingText);
+
+SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume);   // queue.c
+
+// Start the level briefing speech (sample 0x279 + level at 0x6490bc), volume 0x6e
+static void Bridge_StartSpeech(void)
+{
+    s16 ids[2];
+    ids[0] = (s16)(RE_GLOBAL(0x006490BC, u8) + 0x279);
+    ids[1] = -1;
+    g_BridgeSpeech = SpeechQueue_Create(ids, 0.7f, 0x6e);
+    RE_GLOBAL(0x006491A0, u8) = 1;
+    RE_GLOBAL(0x00649070, f32) = -10.0f;
+}
+
+// 0044a6bc: advance the briefing text glow by dt and react to its events (1 start: begin the speech
+// unless running, typing sound; 2 step done: release it; 3 end: stop speech, release it, click;
+// 4: click). While no popup is open (0x6491bc), a timer (0x649070) counts down and restarts the
+// speech when it passes 0 (not in state 4, no speech running)
+void __cdecl Bridge_UpdateBriefing(f32 dt)
+{
+    switch (FontGlow_Update(RE_GLOBAL(0x00649128, FontGlow*), dt)) {
+    case 1:
+        if (g_BridgeSpeech == NULL)
+            Bridge_StartSpeech();
+        RE_GLOBAL(0x005F24E0, u32) = sndFXStart(0x43, 0x32, 0x40);
+        break;
+    case 2:
+        sndFXKeyOff(RE_GLOBAL(0x005F24E0, u32));
+        RE_GLOBAL(0x005F24E0, s32) = -1;
+        break;
+    case 3:
+        if (g_BridgeSpeech)
+            Scroller_RequestStop((Scroller*)g_BridgeSpeech);
+        sndFXKeyOff(RE_GLOBAL(0x005F24E0, u32));
+        sndFXStart(0x42, 0x55, 0x40);
+        break;
+    case 4:
+        sndFXStart(0x42, 0x55, 0x40);
+        break;
+    default:
+        break;
+    }
+    if (RE_GLOBAL(0x006491BC, u8) == 0) {
+        f32* timer = (f32*)0x00649070;
+        *timer = *timer - dt;
+        if (*timer > -5.0f && *timer < 0.0f && RE_GLOBAL(0x006491A0, u8) == 0 && g_BridgeSpeech == NULL &&
+            RE_GLOBAL(0x006491B4, u8) != 4)
+            Bridge_StartSpeech();
+    }
+}
+RE_HOOK(0x0044A6BC, Bridge_UpdateBriefing);
