@@ -80,6 +80,7 @@ void __fastcall hwdMix(void* fpuVoices, u32 numSamples, s16* out);
 typedef s32 (__stdcall *COM_a0)(void*);
 typedef s32 (__stdcall *COM_a1)(void*, void*);
 typedef s32 (__stdcall *COM_a2)(void*, void*, void*);
+typedef s32 (__stdcall *COM_a3p)(void*, void*, void*, void*);   // CreateSoundBuffer(desc, out, pUnkOuter)
 typedef s32 (__stdcall *COM_a3)(void*, u32, u32, u32);
 typedef s32 (__stdcall *COM_a1i)(void*, s32);
 typedef s32 (__stdcall *COM_lock)(void*, u32, u32, void*, void*, void*, void*, u32);
@@ -365,7 +366,7 @@ u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFr
     desc.dwBufferBytes = (*rate * 2 * g_dsWaveFormat.nBlockAlign + 0xf) & 0xfffffff0;
     desc.lpwfxFormat = &g_dsWaveFormat;
     if (g_dsIsNT) desc.dwBufferBytes <<= 2;
-    hr = COM(g_dsDevice, CreateSoundBuffer, COM_a2, &desc, &g_dsSecondary);
+    hr = COM(g_dsDevice, CreateSoundBuffer, COM_a3p, &desc, &g_dsSecondary, NULL);
     if (hr != 0) {
         ds_ReportError("Could not create secondary buffer", hr);
         return result;
@@ -450,7 +451,7 @@ u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u3
                     memset(&pd, 0, 0x14);
                     pd.dwSize = 0x14;
                     pd.dwFlags = 1;
-                    hr = COM(g_dsDevice, CreateSoundBuffer, COM_a2, &pd, &g_dsPrimary);
+                    hr = COM(g_dsDevice, CreateSoundBuffer, COM_a3p, &pd, &g_dsPrimary, NULL);
                     if (hr == 0) {
                         g_dsSelectedDevice = (u16)i;
                         result = ds_CreateBuffers(rate, stereo, bits, outBufferFrames, outDeviceName);

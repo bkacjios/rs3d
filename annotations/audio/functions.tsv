@@ -6,28 +6,28 @@
 0045d624	Audio_FreeSong	void __cdecl Audio_FreeSong(s32 songId)	Frees resident song data for songId, or every slot when songId == -1.
 0045d6c0	Audio_GetSongData	void * __cdecl Audio_GetSongData(s32 songId)	Returns resident _SNG data for songId or NULL. Ghidra FID mislabels it as CRT __get_fname.
 0047f124	Sfx_SpawnDebris	void __cdecl Sfx_SpawnDebris(AUDIO_Vec3 *pos, AUDIO_Vec3 *vel, f32 spin, f32 life, f32 scale)	Visual effect (not audio): creates a "debris1" model object with handler Sfx_DebrisHandler.
-0047f169	Sfx_DebrisHandler	s32 __cdecl Sfx_DebrisHandler(void *obj, u16 msg, f32 *data)	Object message handler for flying debris: 1 init, 2 destroy, 3 physics (gravity, ground bounce via terrain height, spin), 4 draw.
+0047f169	Sfx_DebrisHandler	s32 __cdecl Sfx_DebrisHandler(GameObj *obj, s16 msg, void *data)	Object message handler for flying debris: 1 init, 2 destroy, 3 physics (gravity, ground bounce via terrain height, spin), 4 draw.
 0047f7d4	Sfx_RandomConeDir	void __cdecl Sfx_RandomConeDir(AUDIO_Vec3 *dir, AUDIO_Vec3 *out, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase)	Random direction around dir within a cone (degrees), scaled. [?]
 0047f894	Sfx_RandomConeDirMin	void __cdecl Sfx_RandomConeDirMin(AUDIO_Vec3 *dir, AUDIO_Vec3 *out, f32 len, s32 spreadDeg, s32 minDeg, s32 yawRange, s32 yawBase)	As Sfx_RandomConeDir with a minimum cone angle. [?]
 0047f95d	Sfx_RandomRange	void __cdecl Sfx_RandomRange(f32 *out, f32 lo, f32 hi)	*out = lo + (hi-lo)*(rand()&0xfff)/4096.
 0047f9b6	Sfx_SpawnShockwave	void __cdecl Sfx_SpawnShockwave(s32 type, void *xform, void *color, f32 startScale, f32 endScale, f32 life)	Spawns an expanding flash/shockwave sprite object (handler Sfx_ShockwaveHandler); types 0/1 suppressed when 0064af0c is set (except level 0x13). [?]
-0047fa1b	Sfx_ShockwaveHandler	s32 __cdecl Sfx_ShockwaveHandler(void *obj, u16 msg, f32 *data)	Message handler: scale grows by a sine curve over life, alpha fades; types 2/3 recolour from palettes 00704120/007040c0.
+0047fa1b	Sfx_ShockwaveHandler	s32 __cdecl Sfx_ShockwaveHandler(GameObj *obj, s16 msg, void *data)	Message handler: scale grows by a sine curve over life, alpha fades; types 2/3 recolour from palettes 00704120/007040c0.
 0047fe00	Sfx_SpawnExplosionFlash	void __cdecl Sfx_SpawnExplosionFlash(s32 type, AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 startScale, f32 endScale, f32 lightScale, f32 life)	Adds a dynamic light (craft_fx 00414437) then a shockwave sprite oriented by dir (default up).
 0047fecd	Sfx_SpawnFlash	void __cdecl Sfx_SpawnFlash(HalVec3 *pos, HalVec3 *dir, void *color, f32 startScale, f32 endScale, f32 life)	Shockwave sprite of type 0 without a light.
 0047ff7d	Sfx_SpawnFlashDefault	void __cdecl Sfx_SpawnFlashDefault(HalVec3 *pos, HalVec3 *dir, void *color, f32 endScale, f32 life)	Sfx_SpawnFlash with depth 1e-4.
 0047ffa3	Sfx_CreateTrail	s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32 *offset, void *colours, u8 flagA, u8 flagB)	Creates a trail object (Sfx_TrailHandler) following parentObj; 7 args (ret). Verified vs disasm: +c f32, +10 s16, +14/+18 ptrs, +1c/+20 bytes.
-0048003f	Sfx_TrailHandler	s32 __cdecl Sfx_TrailHandler(void *obj, u32 msg, f32 *data)	Trail (smoke/vapour ribbon) handler; asserts TRAIL_NEW_MSG parent_cant_die/watch_group; allocates 0x20c-byte vars.
+0048003f	Sfx_TrailHandler	s32 __cdecl Sfx_TrailHandler(GameObj *obj, s16 msg, void *data)	Trail (smoke/vapour ribbon) handler; asserts TRAIL_NEW_MSG parent_cant_die/watch_group; allocates 0x20c-byte vars.
 00481277	Sfx_CreateTrailAtNode	s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char *nodeName, u8 sub, void *colours, u8 flagA)	As Sfx_CreateTrail but anchored on a named model node. [?]
 00481352	Sfx_KillTrail	void __cdecl Sfx_KillTrail(s16 trailObj)	Sends message 0xc (detach/die) to a trail object.
-00481377	Sfx_AttachGlow	u8 __cdecl Sfx_AttachGlow(u8 *glow, void *model, s8 *nodeName, u32 glowType, s32 index, u32 flags)	Recursively finds model nodes named like "glwa"/"glwb"/"glwc" and binds a glow sprite (type&0x1f selects size/colour tables 005fa8b0/005fa900).
-004815a1	Sfx_AttachCraftGlows	u32 __cdecl Sfx_AttachCraftGlows(u8 *glow, s32 *model)	Per-craft table of engine/light glow node names and glow types; calls Sfx_AttachGlow for each.
+00481377	Sfx_AttachGlow	u8 __cdecl Sfx_AttachGlow(u8 *glow, ModelInst *inst, char *name, u32 flags, s32 sub, u16 phase)	Recursively finds model nodes named like "glwa"/"glwb"/"glwc" and binds a glow sprite (type&0x1f selects size/colour tables 005fa8b0/005fa900).
+004815a1	Sfx_AttachCraftGlows	u32 __cdecl Sfx_AttachCraftGlows(u8 *glow, ModelInst *inst)	Per-craft table of engine/light glow node names and glow types; calls Sfx_AttachGlow for each.
 00481b7b	Sfx_FreeGlows	void __cdecl Sfx_FreeGlows(u8 *glow)	Returns glow slots to the free list (0064bc80) and frees child arrays.
-00481c4e	Sfx_AnimateGlows	void __cdecl Sfx_AnimateGlows(u8 *glow, void *a, void *b)	Advances glow blink phase (0..3) using rate table 005fa818; recursive over groups (flag 0x80).
-00481d18	Sfx_DrawGlows	void __cdecl Sfx_DrawGlows(u8 *glow, void *model, void *camera)	Computes glow intensity from view angle and blink phase and queues glow sprites; recursive.
+00481c4e	Sfx_AnimateGlows	void __cdecl Sfx_AnimateGlows(u8 *glow, void *unused, f32 dt)	Advances glow blink phase (0..3) using rate table 005fa818; recursive over groups (flag 0x80).
+00481d18	Sfx_DrawGlows	void __cdecl Sfx_DrawGlows(u8 *glow, ModelInst *inst, u8 *view)	Computes glow intensity from view angle and blink phase and queues glow sprites; recursive.
 00482082	Sfx_Init	void __cdecl Sfx_Init(void)	Loads gnrc_stuff/sfx, sets up light-source models (i_ltsrc_hi...), allocates 255 glow slots (0x30 bytes each).
 00482450	Sfx_InitWaterSpray	void __cdecl Sfx_InitWaterSpray(void)	Loads gnrc_stuff/wtrspray model and waterwhite_1 texture animation; enables water spray (0064bc88).
 0048266d	Sfx_AttachWaterSpray	s16 __cdecl Sfx_AttachWaterSpray(u16 parentObj, void *params)	Creates a water spray object (type 0) attached to parentObj; returns 0xffff when spray is disabled.
-004826c4	Sfx_WaterSprayHandler	s32 __cdecl Sfx_WaterSprayHandler(void *obj, u16 msg, f32 *data)	Water spray/splash object handler ("water" model).
+004826c4	Sfx_WaterSprayHandler	s32 __cdecl Sfx_WaterSprayHandler(GameObj *obj, s16 msg, void *data)	Water spray/splash object handler ("water" model).
 004830a1	Sfx_SpawnWaterSplash	void __cdecl Sfx_SpawnWaterSplash(f32 *pos, f32 size, f32 height, f32 a, f32 life, f32 b)	Splash ring spray + dust puff + flash; 6 args (+8 pos, +c..+1c f32).
 00483197	Sfx_SpawnSmokeEmitter	u16 __cdecl Sfx_SpawnSmokeEmitter(void *pos, s16 parentObj, f32 a, f32 b, f32 c)	Creates a particle emitter (00473344) and attaches it to parentObj. [?]
 0048335d	Sfx_SpawnDustPuff	s32 __cdecl Sfx_SpawnDustPuff(void *pos, f32 size, f32 life)	Particle puff scaled by camera distance; level 4 variant. [?]
@@ -38,15 +38,15 @@
 004839d9	Sfx_SpawnGroundImpact	s32 __cdecl Sfx_SpawnGroundImpact(void *pos, void *vel, s16 objId, s32 unused)	Hit-the-ground effect: scorch, occasional debris or smoke; level 0xd extra effect. Body reads only 3 args (+8,+c,+10); callers may push a 4th (unused, cdecl-safe).
 00483c0f	Sfx_SpawnWaterRing	void __cdecl Sfx_SpawnWaterRing(void *pos, f32 r0, f32 r1, void *color, f32 life)	Water spray object type 1. [?]
 00483c7e	Sfx_SpawnEmbers	void __cdecl Sfx_SpawnEmbers(HalVec3 *pos, f32 size)	Burst of glowing particles (Sfx_EmberHandler), count by camera distance (max 7). [?]
-00483dec	Sfx_EmberHandler	s32 __cdecl Sfx_EmberHandler(void *obj, s16 msg, f32 *data)	Ember/spark particle object handler. [?]
+00483dec	Sfx_EmberHandler	s32 __cdecl Sfx_EmberHandler(GameObj *obj, s16 msg, void *data)	Ember/spark particle object handler. [?]
 00484243	Sfx_SpawnWaterColumn	void __cdecl Sfx_SpawnWaterColumn(void *pos, void *dir, f32 r0, f32 r1, void *color, void *b, f32 life)	Water spray object type 3. [?]
 004842b8	Sfx_GetObjectExtents	void __cdecl Sfx_GetObjectExtents(u16 objId, f32 *halfSize, f32 *center)	Object bounding box half-extents (scaled by the node matrix) and centre.
 004844ce	Sfx_SpawnBurningWreck	void __cdecl Sfx_SpawnBurningWreck(void *pos, u16 objId, f32 size, u8 persistent)	Fire light (004c3534) plus optional long-lived smoke object (Sfx_WreckSmokeHandler). [?]
-00484534	Sfx_WreckSmokeHandler	s32 __cdecl Sfx_WreckSmokeHandler(void *obj, u16 msg, f32 *data)	Object handler with 0xf8-byte malloc'd data (asserts obj->data != NULL). [?]
-00484be7	Sfx_RandomDirFromCamera	void __cdecl Sfx_RandomDirFromCamera(f32 *in, f32 *out, f32 len, s32 range, s32 base, u8 mode)	Random direction in camera space. [?]
+00484534	Sfx_WreckSmokeHandler	s32 __cdecl Sfx_WreckSmokeHandler(GameObj *obj, s16 msg, void *data)	Object handler with 0xf8-byte malloc'd data (asserts obj->data != NULL). [?]
+00484be7	Sfx_RandomDirFromCamera	void __cdecl Sfx_RandomDirFromCamera(HalVec3 *outScaled, HalVec3 *dir, f32 scale, s32 spread, s32 base, u8 mode)	Random direction in camera space. [?]
 00484ea2	Sfx_SpawnBigExplosion	void __cdecl Sfx_SpawnBigExplosion(f32 *pos, f32 scale)	Two flashes plus a ground scorch object (004d40e1) when near the ground.
 00484fd5	Sfx_SpawnSprite	s16 __cdecl Sfx_SpawnSprite(void *pos, u16 objId, void *a, void *b, f32 s0, f32 s1, f32 s2, f32 s3, f32 s4, f32 life)	Billboard sprite object (Sfx_SpriteHandler). [?]
-0048505f	Sfx_SpriteHandler	s32 __cdecl Sfx_SpriteHandler(void *obj, s16 msg, f32 *data)	Billboard sprite handler (scale/alpha over life). [?]
+0048505f	Sfx_SpriteHandler	s32 __cdecl Sfx_SpriteHandler(GameObj *obj, s16 msg, void *data)	Billboard sprite handler (scale/alpha over life). [?]
 00485508	Sfx_SpawnSpriteDefault	void __cdecl Sfx_SpawnSpriteDefault(void *pos, u16 objId, f32 a, f32 b, f32 life)	Sfx_SpawnSprite with default scales (1.333, 1, 1, 3, 0.5); 5 args.
 00485543	Sfx_BacktrackPos	void __cdecl Sfx_BacktrackPos(f32 *posVel, void *unused, f32 *out, f32 t)	out = pos - vel*t (posVel holds pos[3] then vel[3]).
 00485585	Sfx_RandomSurfacePoint	void __cdecl Sfx_RandomSurfacePoint(u16 objId, f32 *outWorld, f32 scale)	Sfx_RandomSurfacePointEx without local output.
@@ -56,14 +56,14 @@
 00485a4a	Sfx_SpawnImpactByType	void __cdecl Sfx_SpawnImpactByType(void *hit)	Effect selection by hit type (hit+4): 8/9 none, 10/11/13/14 flare, 12 burning wreck, default smoke + flare.
 00485b34	Sfx_UpdateLevelStrikes	void __cdecl Sfx_UpdateLevelStrikes(void)	Level 0xd only: periodically picks a ground object near the camera, spawns embers/flash/smoke/debris there, and plays 3D sfx 0x7d via sndAddEmitter(NULL,pos,0,18.0,0.5,0,0x7d,90,20).
 00486054	Sfx_SpawnWake	void __cdecl Sfx_SpawnWake(u16 parentObj, void *pos, f32 size, void *a, void *b)	Water wake object (Sfx_WakeHandler) if near camera. [?]
-00486107	Sfx_WakeHandler	s32 __cdecl Sfx_WakeHandler(void *obj, u16 msg, f32 *data)	Wake handler; asserts sizeof(WAKE_VARS) <= OBJ_UMEM_SMALL_SIZE and wake->inst != NULL.
+00486107	Sfx_WakeHandler	s32 __cdecl Sfx_WakeHandler(GameObj *obj, s16 msg, void *data)	Wake handler; asserts sizeof(WAKE_VARS) <= OBJ_UMEM_SMALL_SIZE and wake->inst != NULL.
 004867f3	Sfx_AttachEmitterToNode	u32 __cdecl Sfx_AttachEmitterToNode(s16 parentNode, void *pos, void *a, f32 b, f32 c)	Particle emitter attached to a node (asserts Parent != NODE_NIL). [?]
 004869eb	Sfx_SpawnSurfaceImpact	void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, void *pos, f32 size, f32 a, f32 b, f32 c, f32 d, void *vel, f32 scale)	Water wake or level-0xd embers + smoke at an impact point. [?]
-00486c70	SfxObj_GetWorldMatrix	void __cdecl SfxObj_GetWorldMatrix(void *node, void *outMtx)	Concatenates parent node matrices (0x30 bytes each) into outMtx; identity when there is no parent.
-00486cfe	SfxObj_RandomDir	void __cdecl SfxObj_RandomDir(f32 *out, s16 spreadDeg)	Random unit direction within spreadDeg, negated.
-00486d5d	SfxObj_DetachHandler	s32 __cdecl SfxObj_DetachHandler(void *obj, u16 msg, f32 *data)	Handler for a model part detached from its parent (SFX_DETACH_VARS): 1 init (unlinks node), 2 destroy, 3 physics with bounces, 0xe collision insert.
+00486c70	SfxObj_GetWorldMatrix	void __cdecl SfxObj_GetWorldMatrix(void *node, HalMatrix *out)	Concatenates parent node matrices (0x30 bytes each) into outMtx; identity when there is no parent.
+00486cfe	SfxObj_RandomDir	void __cdecl SfxObj_RandomDir(HalVec3 *out, s16 range)	Random unit direction within spreadDeg, negated.
+00486d5d	SfxObj_DetachHandler	s32 __cdecl SfxObj_DetachHandler(GameObj *obj, s16 msg, void *data)	Handler for a model part detached from its parent (SFX_DETACH_VARS): 1 init (unlinks node), 2 destroy, 3 physics with bounces, 0xe collision insert.
 00487627	SfxObj_InitDetachParams	void __cdecl SfxObj_InitDetachParams(f32 *params)	Default detach params: random dir *k, gravity -2, bounce 0.5, spin 360.
-004876b9	SfxObj_Detach	void __cdecl SfxObj_Detach(u16 *vars, void *obj, void *params)	Creates a detach object for an object part using SfxObj_DetachHandler.
+004876b9	SfxObj_Detach	void __cdecl SfxObj_Detach(u16 *out, GameObj *obj, void *params)	Creates a detach object for an object part using SfxObj_DetachHandler.
 0048882e	SongMgr_ClearBoxStates	void __cdecl SongMgr_ClearBoxStates(void)	Sets the 14 s16 entries at 00704ca0 to -1. [?]
 00488860	SongMgr_Stub0	void __cdecl SongMgr_Stub0(void)	Empty.
 0048886a	SongMgr_Stub1	void __cdecl SongMgr_Stub1(void)	Empty.
