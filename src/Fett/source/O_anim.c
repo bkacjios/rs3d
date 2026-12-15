@@ -37,3 +37,42 @@ void __cdecl FettAnim_Destroy(FettObject **obj)
     }
 }
 RE_HOOK(0x004F2D80, FettAnim_Destroy);
+
+#define g_animScriptLine RE_ARRAY(0x00669B08, char)
+
+// 004f2e21: "%lx %d %d" (+0x3f8, +0x3f0, +0x3f4), "%ld %ld %d %d %d" (+0x40c, +0x410, +0x400, +0x404, +0x408),
+// two skipped lines, then the two record references (+0x1e0, +0x2a8) which are copied to +0x2e8 / +0x3b0.
+s32 __cdecl FettAnim_ReadScript(void *file, FettObject *obj)
+{
+    g_fettFile->Gets(file, g_animScriptLine, 0xc7);
+    g_fettFile->Gets(file, g_animScriptLine, 0xc7);
+    Crt_Sscanf(g_animScriptLine, "%lx %d %d", FPTR(obj, 0x3f8), FPTR(obj, 0x3f0), FPTR(obj, 0x3f4));
+    g_fettFile->Gets(file, g_animScriptLine, 0x4f);
+    Crt_Sscanf(g_animScriptLine, "%ld %ld %d %d %d", FPTR(obj, 0x40c), FPTR(obj, 0x410), FPTR(obj, 0x400),
+               FPTR(obj, 0x404), FPTR(obj, 0x408));
+    g_fettFile->Gets(file, g_animScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_animScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x1e0), FettSkipTokens(g_animScriptLine, 0));
+    g_fettFile->Gets(file, g_animScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x2a8), FettSkipTokens(g_animScriptLine, 0));
+    Crt_Strcpy(FCHARS(obj, 0x2e8), FCHARS(obj, 0x1e0));
+    Crt_Strcpy(FCHARS(obj, 0x3b0), FCHARS(obj, 0x2a8));
+    return 0;
+}
+RE_HOOK(0x004F2E21, FettAnim_ReadScript);
+
+// 004f2fab
+s32 __cdecl FettAnim_WriteScript(void *file, FettObject *obj, s32 indent)
+{
+    char pad[80];
+    FettClassIndent(pad, indent, STR(0x0060EFEC));
+    g_fettFile->Printf(file, "%sANIM\n", pad);
+    g_fettFile->Printf(file, "%s   %lx %d %d\n", pad, FIELD(obj, 0x3f8), FIELD(obj, 0x3f0), FIELD(obj, 0x3f4));
+    g_fettFile->Printf(file, "%s   %ld %ld %d %d %d\n", pad, FIELD(obj, 0x40c), FIELD(obj, 0x410), FIELD(obj, 0x400),
+                       FIELD(obj, 0x404), FIELD(obj, 0x408));
+    g_fettFile->Printf(file, "%s   \n", pad);
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x1e0));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x2a8));
+    return 0;
+}
+RE_HOOK(0x004F2FAB, FettAnim_WriteScript);

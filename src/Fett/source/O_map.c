@@ -1,0 +1,212 @@
+// Fett/source/O_map.c (assert path): the MAPNODE and NAVMAP classes. Create, Destroy and the script
+// text reader/writer of both.
+// MAPNODE (0x450 bytes): a named point on the navigation map. LecNode at +0x1e0 links it into the
+// mapnode list (0x66c530, count 0x66c564); name +0x1e8, name2 +0x21a, +0x24c flags, +0x250/0x254/0x258
+// colours, +0x25c..0x264 ints, +0x278 entry count, 50 byte text entries from +0x27c.
+// NAVMAP (0x378 bytes): LecNode at +0x1e0 (list 0x66c550, count 0x66c330); +0x2f0 centre node name,
+// +0x324..0x334 colours, +0x33c..0x348 and +0x350..0x358 ints, +0x360 a handle from 004f1e90.
+// Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
+#include "fett_classio.h"
+
+void __cdecl LecList_Insert(LecNode *node, LecNode *ref, s32 before);
+void __cdecl LecList_Remove(LecNode *node);
+
+RE_FUNC(0x004ECC05, void, __cdecl, FettObject_Destroy, (FettObject * obj));
+RE_FUNC(0x004F1E90, s32, __cdecl, FettObject_Fn4f1e90, (void));
+RE_FUNC(0x004F1EA7, void, __cdecl, FettObject_Fn4f1ea7, (s32 handle));
+RE_FUNC(0x004F9B1F, void, __cdecl, FettRadio_Fn4f9b1f, (FettObject * obj));
+
+#define g_mapScriptLine RE_ARRAY(0x0066C338, char)
+#define g_navScriptLine RE_ARRAY(0x0066AFA8, char)
+#define MAPNODE_LIST ((LecNode *)0x0066C530)
+#define MAPNODE_FIRST RE_GLOBAL(0x0066C534, LecNode *)   // list head's successor
+#define MAPNODE_END ((LecNode *)0x0066C538)
+#define NAVMAP_LIST ((LecNode *)0x0066C550)
+#define g_mapNodeCount RE_GLOBAL(0x0066C564, s32)
+#define g_navMapCount RE_GLOBAL(0x0066C330, s32)
+#define MAPNODE_FROM_NODE(n) ((FettObject *)((u8 *)(n) - 0x1e0))
+
+// 004f5cdc
+s32 __cdecl FettMapNode_Create(FettObject **out)
+{
+    s32 r = FettClassAlloc(out, 0x450, 0x006131F8, 0xfa);
+    if (r != 0)
+        return r;
+    FettObject *o = *out;
+    FIELD(o, 0x250) = RE_GLOBAL(0x0061307C, s32);
+    FIELD(o, 0x258) = RE_GLOBAL(0x00613084, s32);
+    FIELD(o, 0x254) = RE_GLOBAL(0x00613080, s32);
+    FIELD(o, 0x25c) = 3;
+    Crt_Strcpy(FCHARS(o, 0x1e8), "Node");
+    LecList_Insert((LecNode *)FCHARS(o, 0x1e0), MAPNODE_LIST, 0);
+    FIELD(o, 0x260) = RE_GLOBAL(0x0066C6A4, s32);
+    FIELD(o, 0x264) = RE_GLOBAL(0x0066C6A8, s32);
+    if (RE_GLOBAL(0x0066C6A0, s32) == 1)
+        FIELD(o, 0x24c) |= 2;
+    else if (RE_GLOBAL(0x0066C6A0, s32) == 2)
+        FIELD(o, 0x24c) |= 1;
+    g_mapNodeCount++;
+    return 0;
+}
+RE_HOOK(0x004F5CDC, FettMapNode_Create);
+
+// 004f5e11
+void __cdecl FettMapNode_Destroy(FettObject **obj)
+{
+    FettObject *o = *obj;
+    if (obj == 0) {
+        Insane_ErrorPrintf("%s line %d: Free Null handle.", "D:\\Scoundrel\\Code\\Fett\\source\\O_map.c", 0x123);
+    } else if (o == 0) {
+        Insane_ErrorPrintf("%s line %d: Free Null object.", "D:\\Scoundrel\\Code\\Fett\\source\\O_map.c", 0x124);
+    } else {
+        LecList_Remove((LecNode *)FCHARS(o, 0x1e0));
+        g_mapNodeCount--;
+        if (*obj != 0)
+            g_fettMem->Free(*obj, "D:\\Scoundrel\\Code\\Fett\\source\\O_map.c", 0x12a);
+        *obj = 0;
+    }
+}
+RE_HOOK(0x004F5E11, FettMapNode_Destroy);
+
+// 004f5eab: name, name2, "%ld %lx %lx %lx", "%d %d %d", 4 skipped lines, entry count, entries.
+s32 __cdecl FettMapNode_ReadScript(void *file, FettObject *obj)
+{
+    g_fettFile->Gets(file, g_mapScriptLine, 0xc7);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x1e8), g_mapScriptLine);
+    g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x21a), g_mapScriptLine);
+    g_fettFile->Gets(file, g_mapScriptLine, 0xc7);
+    Crt_Sscanf(g_mapScriptLine, "%ld %lx %lx %lx", FPTR(obj, 0x24c), FPTR(obj, 0x250), FPTR(obj, 0x254),
+               FPTR(obj, 0x258));
+    g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+    Crt_Sscanf(g_mapScriptLine, "%d %d %d", FPTR(obj, 0x25c), FPTR(obj, 0x260), FPTR(obj, 0x264));
+    g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+    Crt_Sscanf(g_mapScriptLine, "%d", FPTR(obj, 0x278));
+    for (s32 i = 0; i < FIELD(obj, 0x278); i++) {
+        g_fettFile->Gets(file, g_mapScriptLine, 0x4f);
+        FettDb_ReadRecordRef(FCHARS(obj, 0x27c + i * 0x32), g_mapScriptLine);
+    }
+    return 0;
+}
+RE_HOOK(0x004F5EAB, FettMapNode_ReadScript);
+
+// 004f6080
+s32 __cdecl FettMapNode_WriteScript(void *file, FettObject *obj, s32 indent)
+{
+    char pad[80];
+    FettClassIndent(pad, indent, STR(0x00613300));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x1e8));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x21a));
+    g_fettFile->Printf(file, "%s   %ld %lx %lx %lx\n", pad, FIELD(obj, 0x24c), FIELD(obj, 0x250), FIELD(obj, 0x254),
+                       FIELD(obj, 0x258));
+    g_fettFile->Printf(file, "%s   %d %d %d\n", pad, FIELD(obj, 0x25c), FIELD(obj, 0x260), FIELD(obj, 0x264));
+    g_fettFile->Printf(file, "%s   0\n", pad);
+    g_fettFile->Printf(file, "%s    \n", pad);
+    g_fettFile->Printf(file, "%s    \n", pad);
+    g_fettFile->Printf(file, "%s   %d\n", pad, FIELD(obj, 0x278));
+    for (s32 i = 0; i < FIELD(obj, 0x278); i++)
+        g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x27c + i * 0x32));
+    return 0;
+}
+RE_HOOK(0x004F6080, FettMapNode_WriteScript);
+
+// 004f76ca: centres the map on the first mapnode and marks every mapnode (flag 1, +0x44c cleared).
+s32 __cdecl FettNavMap_Create(FettObject **out)
+{
+    s32 r = FettClassAlloc(out, 0x378, 0x006134F8, 0x400);
+    if (r != 0)
+        return r;
+    FettObject *o = *out;
+    LecList_Insert((LecNode *)FCHARS(o, 0x1e0), NAVMAP_LIST, 0);
+    g_navMapCount++;
+    FIELD(o, 0x324) = (s32)0xffa0a0a0;
+    FIELD(o, 0x328) = (s32)0xffffffff;
+    FIELD(o, 0x334) = (s32)0xff0000b4;
+    FIELD(o, 0x32c) = (s32)0xff803c3c;
+    FIELD(o, 0x330) = (s32)0xffff7878;
+    FIELD(o, 0x360) = FettObject_Fn4f1e90();
+    if (g_mapNodeCount != 0) {
+        FettObject *first = MAPNODE_FROM_NODE(MAPNODE_FIRST);
+        FIELD(o, 0x350) = first->rect.x + first->rect.w / 2;
+        FIELD(o, 0x354) = first->rect.y + first->rect.h / 2;
+        Crt_Strcpy(FCHARS(o, 0x2f0), FCHARS(first, 0x1e8));
+        for (LecNode *n = MAPNODE_FIRST; n != MAPNODE_END; n = n->succ) {
+            FettObject *m = MAPNODE_FROM_NODE(n);
+            m->flags |= 1;
+            FIELD(m, 0x44c) = 0;
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004F76CA, FettNavMap_Create);
+
+// 004f7875: the last navmap takes all mapnodes with it.
+void __cdecl FettNavMap_Destroy(FettObject **obj)
+{
+    FettObject *o = *obj;
+    if (obj == 0) {
+        Insane_ErrorPrintf("%s line %d: Free Null handle.", "D:\\Scoundrel\\Code\\Fett\\source\\O_map.c", 0x437);
+    } else if (o == 0) {
+        Insane_ErrorPrintf("%s line %d: Free Null object.", "D:\\Scoundrel\\Code\\Fett\\source\\O_map.c", 0x438);
+    } else {
+        if (FIELD(o, 0x360) != 0)
+            FettObject_Fn4f1ea7(FIELD(o, 0x360));
+        LecList_Remove((LecNode *)FCHARS(o, 0x1e0));
+        g_navMapCount--;
+        if (g_navMapCount == 0) {
+            for (LecNode *n = MAPNODE_FIRST; n != MAPNODE_END; n = MAPNODE_FIRST)
+                FettObject_Destroy(MAPNODE_FROM_NODE(n));
+        }
+        if (*obj != 0)
+            g_fettMem->Free(*obj, "D:\\Scoundrel\\Code\\Fett\\source\\O_map.c", 0x44e);
+        *obj = 0;
+    }
+}
+RE_HOOK(0x004F7875, FettNavMap_Destroy);
+
+// 004f797e: "%d %d %d" centre, colours, "%d %d %d %d" (a zero pair at +0x344/+0x348 becomes 255), three
+// record references (+0x1e8, +0x2b0, +0x2f0), then the radio refresh helper.
+s32 __cdecl FettNavMap_ReadScript(void *file, FettObject *obj)
+{
+    g_fettFile->Gets(file, g_navScriptLine, 0x4f);
+    Crt_Sscanf(g_navScriptLine, "%d %d %d", FPTR(obj, 0x350), FPTR(obj, 0x354), FPTR(obj, 0x358));
+    g_fettFile->Gets(file, g_navScriptLine, 0x4f);
+    Crt_Sscanf(g_navScriptLine, "%ld %lx %lx %lx %lx %lx", FPTR(obj, 0x34c), FPTR(obj, 0x324), FPTR(obj, 0x328),
+               FPTR(obj, 0x32c), FPTR(obj, 0x330), FPTR(obj, 0x334));
+    g_fettFile->Gets(file, g_navScriptLine, 0x4f);
+    Crt_Sscanf(g_navScriptLine, "%d %d %d %d", FPTR(obj, 0x33c), FPTR(obj, 0x340), FPTR(obj, 0x344),
+               FPTR(obj, 0x348));
+    if (FIELD(obj, 0x344) == 0 && FIELD(obj, 0x348) == 0) {
+        FIELD(obj, 0x348) = 0xff;
+        FIELD(obj, 0x344) = 0xff;
+    }
+    g_fettFile->Gets(file, g_navScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x1e8), FettSkipTokens(g_navScriptLine, 0));
+    g_fettFile->Gets(file, g_navScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x2b0), FettSkipTokens(g_navScriptLine, 0));
+    g_fettFile->Gets(file, g_navScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x2f0), FettSkipTokens(g_navScriptLine, 0));
+    FettRadio_Fn4f9b1f(obj);
+    return 0;
+}
+RE_HOOK(0x004F797E, FettNavMap_ReadScript);
+
+// 004f7b6f
+s32 __cdecl FettNavMap_WriteScript(void *file, FettObject *obj, s32 indent)
+{
+    char pad[80];
+    FettClassIndent(pad, indent, STR(0x00613608));
+    g_fettFile->Printf(file, "%s   %d %d %d\n", pad, FIELD(obj, 0x350), FIELD(obj, 0x354), FIELD(obj, 0x358));
+    g_fettFile->Printf(file, "%s   %ld %lx %lx %lx %lx %lx\n", pad, FIELD(obj, 0x34c), FIELD(obj, 0x324),
+                       FIELD(obj, 0x328), FIELD(obj, 0x32c), FIELD(obj, 0x330), FIELD(obj, 0x334));
+    g_fettFile->Printf(file, "%s   %d %d %d %d\n", pad, FIELD(obj, 0x33c), FIELD(obj, 0x340), FIELD(obj, 0x344),
+                       FIELD(obj, 0x348));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x1e8));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x2b0));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x2f0));
+    return 0;
+}
+RE_HOOK(0x004F7B6F, FettNavMap_WriteScript);

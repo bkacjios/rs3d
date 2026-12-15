@@ -43,3 +43,46 @@ void __cdecl FettScroll_Destroy(FettObject **obj)
     }
 }
 RE_HOOK(0x004F3C65, FettScroll_Destroy);
+
+#define g_scrollScriptLine RE_ARRAY(0x00669BE0, char)
+
+// 004f3d22: a 0x4f line and a 0xc7 line are skipped, then "%ld %lx %lx %d %d %d %d %d" (+0x9bc, +0x1e0,
+// +0x1e4, +0x9cc..+0x9dc), "%d %d %d %d" (+0xaf4..+0xb00), the record references at +0x9ec and +0xab4
+// (+0xab4 reads its own line), and "%d %d" (+0x9e4, +0x9e8).
+s32 __cdecl FettScroll_ReadScript(void *file, FettObject *obj)
+{
+    g_fettFile->Gets(file, g_scrollScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_scrollScriptLine, 0xc7);
+    Crt_Sscanf(g_scrollScriptLine, "%ld %lx %lx %d %d %d %d %d", FPTR(obj, 0x9bc), FPTR(obj, 0x1e0),
+               FPTR(obj, 0x1e4), FPTR(obj, 0x9cc), FPTR(obj, 0x9d0), FPTR(obj, 0x9d4), FPTR(obj, 0x9d8),
+               FPTR(obj, 0x9dc));
+    g_fettFile->Gets(file, g_scrollScriptLine, 0x4f);
+    Crt_Sscanf(g_scrollScriptLine, "%d %d %d %d", FPTR(obj, 0xaf4), FPTR(obj, 0xaf8), FPTR(obj, 0xafc),
+               FPTR(obj, 0xb00));
+    g_fettFile->Gets(file, g_scrollScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0x9ec), FettSkipTokens(g_scrollScriptLine, 0));
+    g_fettFile->Gets(file, g_scrollScriptLine, 0x4f);
+    FettDb_ReadRecordRef(FCHARS(obj, 0xab4), FettSkipTokens(g_scrollScriptLine, 0));
+    g_fettFile->Gets(file, g_scrollScriptLine, 0x4f);
+    Crt_Sscanf(g_scrollScriptLine, "%d %d", FPTR(obj, 0x9e4), FPTR(obj, 0x9e8));
+    return 0;
+}
+RE_HOOK(0x004F3D22, FettScroll_ReadScript);
+
+// 004f3ebd
+s32 __cdecl FettScroll_WriteScript(void *file, FettObject *obj, s32 indent)
+{
+    char pad[80];
+    FettClassIndent(pad, indent, STR(0x00610E0C));
+    g_fettFile->Printf(file, "%sSCRL\n", pad);
+    g_fettFile->Printf(file, "%s   %ld %lx %lx %d %d %d %d %d\n", pad, FIELD(obj, 0x9bc), FIELD(obj, 0x1e0),
+                       FIELD(obj, 0x1e4), FIELD(obj, 0x9cc), FIELD(obj, 0x9d0), FIELD(obj, 0x9d4), FIELD(obj, 0x9d8),
+                       FIELD(obj, 0x9dc));
+    g_fettFile->Printf(file, "%s   %d %d %d %d\n", pad, FIELD(obj, 0xaf4), FIELD(obj, 0xaf8), FIELD(obj, 0xafc),
+                       FIELD(obj, 0xb00));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x9ec));
+    g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0xab4));
+    g_fettFile->Printf(file, "%s   %d %d\n", pad, FIELD(obj, 0x9e4), FIELD(obj, 0x9e8));
+    return 0;
+}
+RE_HOOK(0x004F3EBD, FettScroll_WriteScript);

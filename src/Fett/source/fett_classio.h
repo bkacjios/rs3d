@@ -8,6 +8,8 @@
 
 #define STR(a) ((char *)(a))
 #define FIELD(o, off) (*(s32 *)((u8 *)(o) + (off)))
+#define FPTR(o, off) ((s32 *)((u8 *)(o) + (off)))   // address of the int at +off
+#define FCHARS(o, off) ((char *)((u8 *)(o) + (off)))   // address of the text at +off
 
 typedef struct FettMemSvc {   // MEMORY service (0x708658)
     void *(*Alloc)(u32 size, const char *file, s32 line);
@@ -15,7 +17,11 @@ typedef struct FettMemSvc {   // MEMORY service (0x708658)
 } FettMemSvc;
 
 typedef struct FettFileSvc {   // FILE service (0x708644)
-    void *slots0_7[8];
+    void *slots0_2[3];                                         // +0 open, +4 close, +8 read
+    s32 (*Write)(void *file, const void *buf, s32 n);          // +0x0c
+    s32 (*Tell)(void *file);                                   // +0x10
+    s32 (*Seek)(void *file, s32 pos, s32 whence);               // +0x14
+    void *slots6_7[2];
     char *(*Gets)(void *file, char *buf, s32 n);               // +0x20 reads one line
     void *slot9;
     s32 (*Printf)(void *file, const char *fmt, ...);           // +0x28
@@ -27,6 +33,9 @@ typedef struct FettFileSvc {   // FILE service (0x708644)
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 RE_FUNC(0x005A24A0, int, __cdecl, Crt_Sscanf, (const char *buf, const char *fmt, ...));
 RE_FUNC(0x0059EC20, char *, __cdecl, Crt_Strcat, (char *dst, const char *src));
+RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
+s32 __cdecl str_SkipTokens(s32 text, s32 n);   // fett_misc.c; also the line parser of the ReadScript functions
+RE_FUNC(0x00505220, s32, __cdecl, FettDb_ReadRecordRef, (void *out, const char *text));   // copies/looks up a record reference
 
 // Allocates and zeroes an object of `size` bytes (vtbl slot 1). Returns 0 and stores it in *out, or -1.
 static inline s32 FettClassAlloc(FettObject **out, u32 size, u32 fileStr, s32 line)
@@ -44,4 +53,9 @@ static inline void FettClassIndent(char *buf, s32 indent, const char *space)
     buf[0] = 0;
     for (s32 i = 0; i < indent; i++)
         Crt_Strcat(buf, space);
+}
+
+static inline char *FettSkipTokens(char *line, s32 n)
+{
+    return (char *)str_SkipTokens((s32)line, n);
 }
