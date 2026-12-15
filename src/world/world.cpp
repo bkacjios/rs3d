@@ -105,3 +105,130 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, WorldHit* out)
     return h;
 }
 RE_HOOK(0x004C8BA0, World_GetHeight);
+
+static inline const u8* World_TileAt(s32 cx, s32 cz)
+{
+    return g_TileRecords + (g_TileMap[cx + cz * g_MapWidth] & 0x1fff) * 0x1e;
+}
+
+// Unit vertex normal from the height differences across a vertex: (dx, 256 / heightScale, dz)
+// normalised (sqrt in double, the components divided as floats).
+static inline void World_VertexNormal(HalVec3* n, s32 dx, s32 dz, f32 up)
+{
+    f32 a = (f32)dx;
+    f32 b = (f32)dz;
+    f32 len = (f32)crt_sqrt((double)(a * a + up * up + b * b));
+    n->x = a / len;
+    n->y = up / len;
+    n->z = b / len;
+}
+
+// 0x004c8fb1: World_GetHeight with a smooth normal: the height is the same triangle
+// interpolation, the normal interpolates the three vertex normals of the triangle (each from
+// the samples on both sides of the vertex, taken from the neighbouring tiles at the tile
+// edges). Quirk: on the low x / low z side the neighbour tile's sample comes from column / row
+// 2 instead of 3. `cache` is not used.
+f32 __cdecl World_GetHeightEx(f32 x, f32 z, void* cache, WorldHit* out)
+{
+    (void)cache;
+    f32 up = 256.0f / g_HeightScale;
+    s32 cx, qx, cz, qz;
+    f32 fx, fz;
+    World_SplitCoord(x - g_LevelBoxMinX, g_LevelBoxMaxX, &cx, &qx, &fx);
+    World_SplitCoord(z - g_LevelBoxMinZ, g_LevelBoxMaxZ, &cz, &qz, &fz);
+    if (cx < 0 || cx >= (s32)g_MapWidth || cz < 0 || cz >= (s32)g_MapHeight) {
+        if (out) {
+            out->pos.x = x;
+            out->pos.y = 0.0f;
+            out->pos.z = z;
+            out->normal.x = 0.0f;
+            out->normal.y = 1.0f;
+            out->normal.z = 0.0f;
+        }
+        return 0.0f;
+    }
+    const u8* rec = World_TileAt(cx, cz);
+    f32 scale = g_HeightScale / 256.0f;
+    // Quad corners.
+    s32 s00 = Tile_Sample(rec, qx, qz);
+    s32 s10 = Tile_Sample(rec, qx + 1, qz);
+    s32 s01 = Tile_Sample(rec, qx, qz + 1);
+    s32 s11 = Tile_Sample(rec, qx + 1, qz + 1);
+    // Samples one step outside the quad: x - 1, x + 2 (rows qz, qz + 1), z - 1, z + 2.
+    s32 xm0, xm1, xp0, xp1, zm0, zm1, zp0, zp1;
+    if (qx == 0) {
+        const u8* t = cx > 0 ? World_TileAt(cx - 1, cz) : rec;
+        xm0 = Tile_Sample(t, 2, qz);
+        xm1 = Tile_Sample(t, 2, qz + 1);
+    } else {
+        xm0 = Tile_Sample(rec, qx - 1, qz);
+        xm1 = Tile_Sample(rec, qx - 1, qz + 1);
+    }
+    if (qx == 3) {
+        const u8* t = cx < (s32)g_MapWidth - 1 ? World_TileAt(cx + 1, cz) : rec;
+        xp0 = Tile_Sample(t, 1, qz);
+        xp1 = Tile_Sample(t, 1, qz + 1);
+    } else {
+        xp0 = Tile_Sample(rec, qx + 2, qz);
+        xp1 = Tile_Sample(rec, qx + 2, qz + 1);
+    }
+    if (qz == 0) {
+        const u8* t = cz > 0 ? World_TileAt(cx, cz - 1) : rec;
+        zm0 = Tile_Sample(t, qx, 2);
+        zm1 = Tile_Sample(t, qx + 1, 2);
+    } else {
+        zm0 = Tile_Sample(rec, qx, qz - 1);
+        zm1 = Tile_Sample(rec, qx + 1, qz - 1);
+    }
+    if (qz == 3) {
+        const u8* t = cz < (s32)g_MapHeight - 1 ? World_TileAt(cx, cz + 1) : rec;
+        zp0 = Tile_Sample(t, qx, 1);
+        zp1 = Tile_Sample(t, qx + 1, 1);
+    } else {
+        zp0 = Tile_Sample(rec, qx, qz + 2);
+        zp1 = Tile_Sample(rec, qx + 1, qz + 2);
+    }
+    HalVec3 n00, n11, nc;   // vertex normals at (qx, qz), (qx+1, qz+1) and the third corner
+    World_VertexNormal(&n00, xm0 - s10, zm0 - s01, up);
+    World_VertexNormal(&n11, s01 - xp1, s10 - zp1, up);
+    f32 h;
+    if (!(fx - fz < 0.0f || fx - fz != fx - fz)) {
+        // Lower-right triangle, third corner (qx+1, qz).
+        h = (1.0f - fx) * (f32)(s00 - s10);
+        h = (f32)(s11 - s10) * fz + h;
+        h = (f32)s10 + h;
+        if (out) {
+            World_VertexNormal(&nc, s00 - xp0, zm1 - s11, up);
+            out->normal.x = (n00.x - nc.x) * (1.0f - fx) + nc.x + (n11.x - nc.x) * fz;
+            out->normal.y = (n00.y - nc.y) * (1.0f - fx) + nc.y + (n11.y - nc.y) * fz;
+            out->normal.z = (n00.z - nc.z) * (1.0f - fx) + nc.z + (n11.z - nc.z) * fz;
+        }
+    } else {
+        // Upper-left triangle, third corner (qx, qz+1).
+        h = (f32)(s11 - s01) * fx;
+        h = (1.0f - fz) * (f32)(s00 - s01) + h;
+        h = (f32)s01 + h;
+        if (out) {
+            World_VertexNormal(&nc, xm1 - s11, s00 - zp0, up);
+            out->normal.x = (n11.x - nc.x) * fx + nc.x + (n00.x - nc.x) * (1.0f - fz);
+            out->normal.y = (n11.y - nc.y) * fx + nc.y + (n00.y - nc.y) * (1.0f - fz);
+            out->normal.z = (n11.z - nc.z) * fx + nc.z + (n00.z - nc.z) * (1.0f - fz);
+        }
+    }
+    if (out) {
+        f32 inv = (f32)(1.0 / crt_sqrt((double)(out->normal.x * out->normal.x + out->normal.y * out->normal.y +
+                                                 out->normal.z * out->normal.z)));
+        out->normal.x = out->normal.x * inv;
+        out->normal.y = out->normal.y * inv;
+        out->normal.z = out->normal.z * inv;
+    }
+    h = h * scale;
+    h = h + g_HeightBase;
+    if (out) {
+        out->pos.x = x;
+        out->pos.y = h;
+        out->pos.z = z;
+    }
+    return h;
+}
+RE_HOOK(0x004C8FB1, World_GetHeightEx);
