@@ -25,9 +25,9 @@ RE_FUNC(0x00593477, u8, __fastcall, synthIsFadeOutActive, (u8 group));
 RE_FUNC(0x0058EA44, s32, __fastcall, synthStartSound,
         (u32 idPrioMax, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u16 trackId, u8 vGroup,
          s16 prioOffset));                                                                  // ret 0x20
-RE_FUNC(0x0059710B, u32, __fastcall, sndSeqPlayEx, (u16 sgid, u16 sid, void* arrfile, void* para, u8 irq_call)); // ret 0xc
-RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 sgid, u16 sid, void* arrfile, void* para));              // ret 8
-RE_FUNC(0x005944BC, void, __fastcall, seqSetProgram, (SEQ_INSTANCE* seq, u8 prog, u8 channel));
+u32 __fastcall sndSeqPlayEx(u16 sgid, u16 sid, void* arrfile, void* para, u8 irq_call);   // ret 0xc
+u32 __fastcall sndSeqPlay(u16 sgid, u16 sid, void* arrfile, void* para);                 // ret 8
+void __fastcall seqSetProgram(SEQ_INSTANCE* seq, u8 prog, u8 channel);                   // ret 4
 
 #define LOCKED(call)                    \
     do {                                \
@@ -696,3 +696,194 @@ void __cdecl seqInit(void)
     g_seqNextId = 0;
 }
 RE_HOOK(0x00596985, seqInit);
+
+// ---- starting songs ----
+
+#define g_synthStudioVolume RE_ARRAY(0x007CEC00, u8)
+#define g_groupStack        RE_ARRAY(0x007C3B80, u8*)
+#define g_groupStackDepth   RE_GLOBAL(0x007C3BC0, s16)
+
+// 005945ec: map[prog] = index of the page entry for that program, 0xff = none. The page ends at the
+// entry whose program is 0xff.
+void __fastcall seqBuildPageMap(u8* map, MUSYX_PAGE_ENTRY* page)
+{
+    for (u8 i = 0; i < 0x80; i++) map[i] = 0xff;
+    u8 idx = 0;
+    for (MUSYX_PAGE_ENTRY* e = page; e->program != 0xff; e++) map[e->program] = idx++;
+}
+RE_HOOK(0x005945EC, seqBuildPageMap);
+
+// 0059441f: give a slot the next free 31-bit sequence id (ids still in use are skipped)
+u32 __fastcall seqAllocId(u32 slot)
+{
+    for (;;) {
+        u32 id = g_seqNextId;
+        u32 next = (g_seqNextId + 1) & 0x7fffffff;
+        for (u32 i = 0; i < 8; i++) {
+            if (g_seqInstance[i].isFree == 0 && g_seqInstance[i].seqId == g_seqNextId) {
+                id = 0xffffffff;
+                break;
+            }
+        }
+        g_seqNextId = next;
+        if (id != 0xffffffff) {
+            g_seqInstance[slot].seqId = id;
+            return id;
+        }
+    }
+}
+RE_HOOK(0x0059441F, seqAllocId);
+
+// 005944bc: channel program (drum page for channel 9) as objectId << 16 | priority << 8 | max voices
+void __fastcall seqSetProgram(SEQ_INSTANCE* seq, u8 prog, u8 channel)
+{
+    if (channel == 9) {
+        u8 i = seq->drumMap[prog];
+        if (i != 0xff)
+            seq->chanProgram[9] = (u32)seq->drumPage[i].objectId << 16 | (u32)seq->drumPage[i].priority << 8 |
+                                  seq->drumPage[i].maxVoices;
+    } else {
+        u8 i = seq->normMap[prog];
+        if (i != 0xff)
+            seq->chanProgram[channel] = (u32)seq->normPage[i].objectId << 16 | (u32)seq->normPage[i].priority << 8 |
+                                        seq->normPage[i].maxVoices;
+    }
+}
+RE_HOOK(0x005944BC, seqSetProgram);
+
+// 00593de0: take a free slot of the 8, build the program maps, apply the play parameters, reset the 64
+// tracks and tempo, then apply the MIDI setup (programs, volume, pan, reverb, chorus). Returns the new
+// seq id or -1 when all slots are in use.
+u32 __fastcall seqStartPlay(MUSYX_PAGE_ENTRY* normPage, MUSYX_PAGE_ENTRY* drumPage, MUSYX_MIDISETUP* setup,
+                            SNG_HEADER* song, SND_PLAYPARA* para)
+{
+    u32 slot;
+    for (slot = 0; slot < 8 && g_seqInstance[slot].isFree == 0; slot++) {
+    }
+    if (slot == 8) return 0xffffffff;
+    SEQ_INSTANCE* s = &g_seqInstance[slot];
+    s->pendingFadeActive = 0;
+    s->normPage = normPage;
+    s->drumPage = drumPage;
+    s->song = song;
+    seqBuildPageMap(s->normMap, s->normPage);
+    seqBuildPageMap(s->drumMap, s->drumPage);
+    u8 set = (u8)slot;
+    s->defVolGroup = set + 0x17;
+    for (s32 i = 0; i < 0x40; i++) s->trackVolGroup[i] = s->defVolGroup;
+    if (para == NULL) {
+        s->trackEnable[0] = 0xffffffff;
+        s->trackEnable[1] = 0xffffffff;
+        s->speed = 0x100;
+    } else {
+        if (para->flags & 1) {
+            s->trackEnable[0] = para->trackMute[0];
+            s->trackEnable[1] = para->trackMute[1];
+        } else {
+            s->trackEnable[0] = 0xffffffff;
+            s->trackEnable[1] = 0xffffffff;
+        }
+        s->speed = (para->flags & 2) ? para->speed : 0x100;
+        if (para->flags & 8) {
+            for (s32 i = 0; i < para->numTrackGroups; i++) {
+                s->trackVolGroup[para->trackGroups[i * 2]] = para->trackGroups[i * 2 + 1];
+                synthSetVolGroupType(para->trackGroups[i * 2 + 1], 0);
+            }
+        }
+        if (para->flags & 4) {
+            synthVolume(para->volume, para->volTime, s->defVolGroup, 0, 0);
+            for (s32 i = 0; i < para->numVolGroups; i++)
+                synthVolume(para->volume, para->volTime, para->volGroups[i], 0, 0);
+        }
+    }
+    s->bpm = song->initialTempo;
+    synthSetBpm(s->bpm, set);
+    s->tempoTable = (SNG_TEMPO_ENTRY*)((u8*)song + song->tempoTableOff);
+    s->tempoCur = s->tempoTable;
+    s->tempoFrac = 0;
+    s->tempoTick = 0;
+    s->noLoop = 0;
+    u32 tableOff = song->trackTableOff;
+    for (s32 i = 0; i < 0x40; i++) {
+        g_synthStudioVolume[i] = 0x7f;
+        s->track[i].frac = 0;
+        s->track[i].tick = 0;
+        s->pattern[i].frac = 0;
+        ((u32*)&s->pattern[i])[1] = 0;
+        ((u32*)&s->pattern[i])[2] = 0;
+        u32 off = *(u32*)((u8*)song + i * 4 + tableOff);
+        if (off == 0) {
+            s->track[i].base = NULL;
+            s->track[i].cur = NULL;
+        } else {
+            s->track[i].base = (SNG_TRACK_ENTRY*)((u8*)song + off);
+            s->track[i].cur = s->track[i].base;
+        }
+    }
+    s->activeNotes = NULL;
+    s->releasedNotes = NULL;
+    for (s32 i = 0; i < 0x10; i++) inpResetMidiCtrl((u8)i, set);
+    for (s32 i = 0; i < 0x10; i++) s->chanProgram[i] = 0xffffffff;
+    MUSYX_PAGE_ENTRY* page = s->normPage;
+    u8* map = s->normMap;
+    for (s32 pass = 0; pass < 2; pass++) {
+        for (s32 i = 0; i < 0x80; i++) {
+            u8 idx = map[i];
+            if (idx != 0xff && page[idx].defaultChannel != 0xff)
+                s->chanProgram[page[idx].defaultChannel] = (u32)page[idx].objectId << 16 |
+                                                            (u32)page[idx].priority << 8 | page[idx].maxVoices;
+        }
+        page = s->drumPage;
+        map = s->drumMap;
+    }
+    if (setup != NULL) {
+        for (s32 i = 0; i < 0x10; i++) {
+            seqSetProgram(s, setup->channel[i].program, (u8)i);
+            inpSetMidiCtrl(7, (u8)i, set, setup->channel[i].volume);
+            inpSetMidiCtrl(10, (u8)i, set, setup->channel[i].panning);
+            inpSetMidiCtrl(0x5b, (u8)i, set, setup->channel[i].reverb);
+            inpSetMidiCtrl(0x5d, (u8)i, set, setup->channel[i].chorus);
+        }
+    }
+    s->loopCount = 0;
+    if (para == NULL) s->playing = 1;
+    else if (!(para->flags & 0x10)) s->playing = 1;
+    u32 id = seqAllocId(slot);
+    s->isFree = 0;
+    return id;
+}
+RE_HOOK(0x00593DE0, seqStartPlay);
+
+// 0059710b: find the song group sgid among the pushed groups, the MIDI setup of song sid inside it, and
+// start it. Locks the mixer unless irq_call.
+u32 __fastcall sndSeqPlayEx(u16 sgid, u16 sid, void* arrfile, void* para, u8 irq_call)
+{
+    if (!g_sndActive) return 0xffffffff;
+    for (s32 i = 0; i < g_groupStackDepth; i++) {
+        u8* g = g_groupStack[i];
+        if (*(u16*)(g + 4) != sgid) continue;
+        if (*(s16*)(g + 6) == 0) {
+            MUSYX_PAGE_ENTRY* norm = (MUSYX_PAGE_ENTRY*)(g + *(s32*)(g + 0x1c) + 8);
+            MUSYX_PAGE_ENTRY* drum = (MUSYX_PAGE_ENTRY*)(g + *(s32*)(g + 0x20) + 8);
+            for (MUSYX_MIDISETUP* m = (MUSYX_MIDISETUP*)(g + *(s32*)(g + 0x24) + 8); m->songId != 0xffff; m++) {
+                if (m->songId != sid) continue;
+                u32 r;
+                if (irq_call == 0) {
+                    hwDisableIrq();
+                    r = seqStartPlay(norm, drum, m, arrfile, para);
+                    hwEnableIrq();
+                } else {
+                    r = seqStartPlay(norm, drum, m, arrfile, para);
+                }
+                return r;
+            }
+        }
+        return 0xffffffff;
+    }
+    return 0xffffffff;
+}
+RE_HOOK(0x0059710B, sndSeqPlayEx);
+
+// 00597258
+u32 __fastcall sndSeqPlay(u16 sgid, u16 sid, void* arrfile, void* para) { return sndSeqPlayEx(sgid, sid, arrfile, para, 0); }
+RE_HOOK(0x00597258, sndSeqPlay);
