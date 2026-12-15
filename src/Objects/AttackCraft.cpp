@@ -22,3 +22,44 @@ f32 __cdecl AttackCraft_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return Obj_SignedAnglePitch(a, b);
 }
 RE_HOOK(0x00497B92, AttackCraft_SignedAnglePitch);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x00497BF5: two hit flash timers (+0xa4[i], ramp +0xac[i])
+void __cdecl AttackCraft_UpdateTimers(void* vars, f32 dt)
+{
+    for (int i = 0; i < 2; i++)
+        Obj_StepFlashTimer(&VarAt<f32>(vars, 0xa4 + i * 4), &VarAt<f32>(vars, 0xac + i * 4), dt);
+}
+RE_HOOK(0x00497BF5, AttackCraft_UpdateTimers);
+
+// Per craft type pitch offsets added to the follow tilt (0x5FD8C8 + type * 0x60, two floats used)
+#define g_AttackCraftTilt RE_ARRAY(0x005FD8C8, f32)
+
+// 0x00497022: formation following of the two wing guns. Only craft types 0 and 1 (vars +0x99) follow; the tilt of
+// gun i is vars +0x7c[i] plus the type's table entry, the yaw is vars +0x74[i].
+void __cdecl AttackCraft_UpdateFollowLeader(void* vars, f32 dt)
+{
+    u8 type = VarAt<u8>(vars, 0x99);
+    for (int i = 0; i < 2; i++) {
+        if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1) {
+            u8 saved[0x30];
+            memcpy(saved, vars, sizeof saved);
+            u8 followed = 0;
+            u8 t = VarAt<u8>(vars, 0x99);
+            Obj_TiltFrameForFollow(vars, saved, VarAt<f32>(vars, 0x7c + i * 4) + g_AttackCraftTilt[type * 0x18 + i],
+                                   VarAt<f32>(vars, 0x74 + i * 4));
+            if (t <= 1) {
+                followed = AiGroup_UpdateFollow(VarAt<void*>(vars, 0x38));
+                if (followed == 1) {
+                    switch (i) {
+                    case 0: Ai_UpdateGun(VarAt<void*>(vars, 0x38), dt, 0, 0); break;
+                    case 1: Ai_UpdateGun(VarAt<void*>(vars, 0x38), dt, 0, 1); break;
+                    }
+                }
+            }
+            memcpy(vars, saved, sizeof saved);
+        }
+    }
+}
+RE_HOOK(0x00497022, AttackCraft_UpdateFollowLeader);

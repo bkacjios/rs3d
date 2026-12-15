@@ -6,18 +6,35 @@
 #include "simulation/object.h"
 #include "simulation/sim.h"
 #include "simulation/extern.h"   // Assert_Fail, hal_Vec*
+#include <string.h>
 
 // --- bindings to original functions of other areas -----------------------------------------
 // audio (MusyX 3D sound): MSVC __fastcall, em in ECX, pos in EDX, the rest on the stack.
 RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter,
         (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
+RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));        // voice id of the emitter or -1
+RE_FUNC(0x0058F6C6, u32, __fastcall, sndFXVolume, (u32 vid, u8 vol));
 // renderer / simulation math
 RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));   // original: ret 4
-// simulation AI: Ai_SelectTarget leaves "target found" in AL (annotation says void).
-RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, f32 range));
+// simulation AI (src/ai/ai.cpp; simulation owns the annotations, which are stale for these.
+// Ai_SelectTarget takes two target-mode ids (levels' actor fields, 6 = keep) and dt, and returns "target found" in AL.
+RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, s32 mode1, s32 mode2, f32 dt));
+RE_FUNC(0x0040217A, u8, __cdecl, AiGroup_Leave, (void* ai));            // 1 = the AI may move itself this frame
+RE_FUNC(0x00402230, u8, __cdecl, AiGroup_UpdateFollow, (void* ai));     // 1 = the object follows its leader
+RE_FUNC(0x0040242D, u8, __cdecl, AiGroup_UpdateRange, (void* ai, f32 a, f32 b));
+RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));
+RE_FUNC(0x00402AE9, void, __cdecl, Ai_SetGunTarget, (void* ai, f32 dt, s32 which));
+RE_FUNC(0x00402B49, void, __cdecl, Ai_TurnToLeader, (void* ai, ObjFrame* frame, f32 a, f32 rate));
+RE_FUNC(0x00402C27, void, __cdecl, Ai_Wobble, (void* ai, ObjFrame* frame, s32 mode));
+RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
+RE_FUNC(0x004025E1, u16, __cdecl, AiGroup_GetLeader, (void* ai));   // object id of the group leader (AX)
+// Weapon_Fire with the AI object as owner; returns the new weapon object id (AX).
+RE_FUNC(0x00402A26, u16, __cdecl, Ai_FireWeapon,
+        (void* ai, s32 type, ObjFrame* frame, const f32* spread, s32 target, f32 arg, f32 delay));
 
 // --- globals shared by the object sources ---------------------------------------------------------------
+#define g_Difficulty    RE_GLOBAL(0x00705508, u32)   // same text as simulation/craft_fn.h
 #define g_ObjLists      RE_ARRAY(0x007071A0, u16)   // object list ids (OBJLIST_*), see platform/game.h
 #define g_GameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80], index 0 unused
 #define g_GameCounters  RE_ARRAY(0x0070525C, s32)   // mission counters [1..0x80], index 0 unused
@@ -78,6 +95,40 @@ static inline f32 Obj_SignedAnglePitch(HalVec3* a, HalVec3* b)
 {
     f32 deg = Math_Acos(hal_VecDot(a, b) / (hal_VecLength(b) * hal_VecLength(a))) * 57.29578f;
     return 0.0f < b->y ? -deg : deg;
+}
+
+// Raw access to a field of an object's variables block at a byte offset (for blocks whose struct is not mapped yet).
+template <class T> static inline T& VarAt(void* vars, u32 ofs)
+{
+    return *reinterpret_cast<T*>(static_cast<u8*>(vars) + ofs);
+}
+
+// Hit flash timer shared by all vehicle types: t runs 0..1 after a hit while amp ramps up to 1 (first 0.2) and back
+// down to 0; at t > 1 the timer parks at 1 and amp is 0. A timer already at 1 (or more) is idle.
+static inline void Obj_StepFlashTimer(f32* t, f32* amp, f32 dt)
+{
+    if (*t < 1.0f) {
+        *t = *t + dt;
+        if (*t > 1.0f) {
+            *t = 1.0f;
+            *amp = 0.0f;
+        } else if (*t < 0.2f) {
+            *amp = *t * 5.0f;
+        } else {
+            *amp = 1.0f - (*t - 0.2f) * 1.25f;
+        }
+    }
+}
+
+// Start of every *_UpdateFollowLeader: the object's forward and up vectors (vars+0xc, +0x18) are rebuilt from the saved
+// copy of the 0x30 byte frame, rotated by pitch (about X) then yaw (about Y), so the group code sees them tilted.
+static inline void Obj_TiltFrameForFollow(void* vars, const u8* saved, f32 pitch, f32 yaw)
+{
+    HalMatrix m;
+    hal_MtxSetRotX(&m, pitch);
+    hal_MtxRotateY(&m, yaw);
+    hal_MtxTransformPoint(&m, (HalVec3*)(saved + 0xc), (HalVec3*)((u8*)vars + 0xc));
+    hal_MtxTransformPoint(&m, (HalVec3*)(saved + 0x18), (HalVec3*)((u8*)vars + 0x18));
 }
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------

@@ -78,3 +78,41 @@ void __cdecl Atat_PlaySfx_21(HalVec3* pos)
     Obj_PlaySfx3D(pos, 24.0f, 0.6f, 0x21, 0x7D, 0x50);
 }
 RE_HOOK(0x004903D0, Atat_PlaySfx_21);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// Parameter block of message 10 sent to a freshly fired walker shell (only the used fields are set).
+struct WalkerShotInit {
+    u16 field_00;     // 0
+    u16 leader;       // group leader's object id
+    u8  pad_04[8];
+    f32 field_0c;     // 5.0
+    f32 field_10;     // 10.0 (ATAT) or a difficulty scaled value (ATPT)
+};
+
+// 0x0048F280: AI gun callback. which 0 = the first barrel (locator "a", also re-arms the aim), else "b".
+// Fires weapon type 5 when the aim allows it. Always returns 0.
+s32 __cdecl Atat_AimGun(GameObj* obj, s32 which)
+{
+    static const f32 kSpread[3] = {3.0f, 3.0f, 3.0f};
+    void* vars = obj->mem;
+    ObjFrame gun;
+    if (which == 0) {
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("a"), 0, &gun, nullptr, 0);
+        Ai_SetGunTarget(VarAt<void*>(vars, 0x38), 1.0f / 15.0f, 0);
+    } else {
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("b"), 0, &gun, nullptr, 0);
+    }
+    if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 0, nullptr) == 1) {
+        WalkerShotInit init;
+        init.field_00 = 0;
+        init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
+        init.field_0c = 5.0f;
+        init.field_10 = 10.0f;
+        u16 shot = Ai_FireWeapon(VarAt<void*>(vars, 0x38), 5, &gun, kSpread, 1, 10.0f, -1.0f);
+        msg_SendToList(shot, 10, &init);
+        Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 20.0f, 0.4f, 0xd, 0x78, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x0048F280, Atat_AimGun);

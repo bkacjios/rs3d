@@ -36,3 +36,25 @@ f32 __cdecl Train_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return Obj_SignedAnglePitch(a, b);
 }
 RE_HOOK(0x004B43B7, Train_SignedAnglePitch);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x004B0BB9: one-shot sound 1 at the train (vars starts with the frame); only when the byte at +0x86 is set.
+// Afterwards the voice of the emitter at vars+0x40 (the loop emitter), if it has one, is set to volume 0x7f.
+void __cdecl Train_PlaySfx_0(void* vars)
+{
+    if (VarAt<u8>(vars, 0x86) != 0) {
+        Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 24.0f, 0.8f, 1, 0x7f, 0x50);
+        sndFXVolume(sndCheckEmitter(reinterpret_cast<u8*>(vars) + 0x40), 0x7f);
+    }
+}
+RE_HOOK(0x004B0BB9, Train_PlaySfx_0);
+
+// 0x004B49D4: three hit flash timers (+0x10[i], ramp +0x1c[i]) in the block pointed to by ai+0x1a8
+void __cdecl Train_UpdateTimers(void* vars, f32 dt)
+{
+    u8* t = VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8);
+    for (int i = 0; i < 3; i++)
+        Obj_StepFlashTimer(&reinterpret_cast<f32*>(t + 0x10)[i], &reinterpret_cast<f32*>(t + 0x1c)[i], dt);
+}
+RE_HOOK(0x004B49D4, Train_UpdateTimers);

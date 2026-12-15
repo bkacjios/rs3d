@@ -29,3 +29,41 @@ f32 __cdecl TankDroid_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return Obj_SignedAnglePitch(a, b);
 }
 RE_HOOK(0x004ADDD8, TankDroid_SignedAnglePitch);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x004AD7AE: target selection (actor modes +0xa8 / +0xac); a hit sets the attack flag (+0xf3)
+void __cdecl TankDroid_SelectTarget(void* vars, f32 dt)
+{
+    u8* actor = VarAt<u8*>(vars, 0x34);
+    if (Ai_SelectTarget(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xa8), *(s32*)(actor + 0xac), dt) != 0)
+        VarAt<u8>(vars, 0xf3) = 1;
+}
+RE_HOOK(0x004AD7AE, TankDroid_SelectTarget);
+
+// 0x004ADE82: hit flash timer (+0xf8) and its ramp (+0xfc)
+void __cdecl TankDroid_UpdateTimers(void* vars, f32 dt)
+{
+    Obj_StepFlashTimer(&VarAt<f32>(vars, 0xf8), &VarAt<f32>(vars, 0xfc), dt);
+}
+RE_HOOK(0x004ADE82, TankDroid_UpdateTimers);
+
+// 0x004AD7FE: formation following (pitch +0x58, yaw +0x54). While following, the cannon is updated every frame and a
+// second gun once a target is inside 80 units (range value taken from the actor, indexed by difficulty).
+void __cdecl TankDroid_UpdateFollowLeader(void* vars, f32 dt)
+{
+    void* ai = VarAt<void*>(vars, 0x38);
+    if (AiGroup_Leave(ai) == 1) {
+        u8 saved[0x30];
+        memcpy(saved, vars, sizeof saved);
+        Obj_TiltFrameForFollow(vars, saved, VarAt<f32>(vars, 0x58), VarAt<f32>(vars, 0x54));
+        if (AiGroup_UpdateFollow(VarAt<void*>(vars, 0x38)) == 1) {
+            Ai_UpdateGun(VarAt<void*>(vars, 0x38), dt, 0, 0);
+            f32 range = *(f32*)(VarAt<u8*>(vars, 0x34) + g_Difficulty * 4 + 0xd4);
+            if (AiGroup_UpdateRange(VarAt<void*>(vars, 0x38), 80.0f, range) == 1)
+                Ai_UpdateGun(VarAt<void*>(vars, 0x38), dt, 0, 1);
+        }
+        memcpy(vars, saved, sizeof saved);
+    }
+}
+RE_HOOK(0x004AD7FE, TankDroid_UpdateFollowLeader);

@@ -36,3 +36,13 @@ void __cdecl ProbeDroid_PlaySfx_1d(HalVec3* pos)
     Obj_PlaySfx3D(pos, 20.0f, 0.5f, 0x1d, 0x73, 0x00);
 }
 RE_HOOK(0x004A4679, ProbeDroid_PlaySfx_1d);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x004A46A1: target selection (actor modes +0x98 / +0x9c); passes "target found" on in AL
+u8 __cdecl ProbeDroid_SelectTarget(void* vars, f32 dt)
+{
+    u8* actor = VarAt<u8*>(vars, 0x34);
+    return Ai_SelectTarget(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0x98), *(s32*)(actor + 0x9c), dt);
+}
+RE_HOOK(0x004A46A1, ProbeDroid_SelectTarget);

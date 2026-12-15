@@ -43,3 +43,72 @@ f32 __cdecl Atpt_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return Obj_SignedAnglePitch(a, b);
 }
 RE_HOOK(0x004928B1, Atpt_SignedAnglePitch);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x004922BB: like Atst_SelectTarget; a hit sets the 16 bit attack state (+0x6c) to 1
+void __cdecl Atpt_SelectTarget(void* vars, f32 dt)
+{
+    u8* actor = VarAt<u8*>(vars, 0x34);
+    if (Ai_SelectTarget(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xac), *(s32*)(actor + 0xb0), dt) != 0)
+        VarAt<u16>(vars, 0x6c) = 1;
+}
+RE_HOOK(0x004922BB, Atpt_SelectTarget);
+
+// 0x00492914: hit flash timer (+0x5c) and its ramp (+0x60)
+void __cdecl Atpt_UpdateTimers(void* vars, f32 dt)
+{
+    Obj_StepFlashTimer(&VarAt<f32>(vars, 0x5c), &VarAt<f32>(vars, 0x60), dt);
+}
+RE_HOOK(0x00492914, Atpt_UpdateTimers);
+
+// 0x0049230A: formation following (pitch +0x68, yaw +0x64); returns 1 when the group code moved the walker
+u8 __cdecl Atpt_UpdateFollowLeader(void* vars)
+{
+    u8 followed = 0;
+    if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1) {
+        u8 saved[0x30];
+        memcpy(saved, vars, sizeof saved);
+        Obj_TiltFrameForFollow(vars, saved, VarAt<f32>(vars, 0x68), VarAt<f32>(vars, 0x64));
+        if (AiGroup_UpdateFollow(VarAt<void*>(vars, 0x38)) == 1)
+            followed = 1;
+        memcpy(vars, saved, sizeof saved);
+    }
+    return followed;
+}
+RE_HOOK(0x0049230A, Atpt_UpdateFollowLeader);
+
+// Parameter block of message 10 sent to a freshly fired walker shell (see ATAT.cpp).
+struct PtShotInit {
+    u16 field_00;
+    u16 leader;
+    u8  pad_04[8];
+    f32 field_0c;
+    f32 field_10;
+};
+
+// 0x004921A5: AI gun callback. Locator "a_b" with sub index `which`; which 0 re-arms the aim and clears +0x5c.
+// Fires weapon type 4. Always returns 0.
+s32 __cdecl Atpt_AimGun(GameObj* obj, s32 which)
+{
+    static const f32 kSpread[3] = {2.0f, 2.0f, 2.0f};
+    void* vars = obj->mem;
+    ObjFrame gun;
+    Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("a_b"), which, &gun, nullptr, 0);
+    if (which == 0) {
+        Ai_SetGunTarget(VarAt<void*>(vars, 0x38), 1.0f / 15.0f, 0);
+        VarAt<u32>(vars, 0x5c) = 0;
+    }
+    if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 0, nullptr) == 1) {
+        PtShotInit init;
+        init.field_00 = 0;
+        init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
+        init.field_0c = 5.0f;
+        init.field_10 = *(f32*)(VarAt<u8*>(vars, 0x34) + g_Difficulty * 4 + 0xd8);
+        u16 shot = Ai_FireWeapon(VarAt<void*>(vars, 0x38), 4, &gun, kSpread, 1, 10.0f, -1.0f);
+        msg_SendToList(shot, 10, &init);
+        Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 20.0f, 0.4f, 0xd, 0x78, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004921A5, Atpt_AimGun);

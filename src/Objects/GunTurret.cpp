@@ -36,3 +36,22 @@ f32 __cdecl Turret_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return Obj_SignedAnglePitch(a, b);
 }
 RE_HOOK(0x004A0399, Turret_SignedAnglePitch);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x0049FEA5: target selection with the turret's sight mode (actor +0x94, second mode 6 = unchanged); the attack state
+// (+0x72) is set to 1 whether or not a target was found.
+void __cdecl Turret_SelectTarget(void* vars, f32 dt)
+{
+    u8* actor = VarAt<u8*>(vars, 0x34);
+    Ai_SelectTarget(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0x94), 6, dt);
+    VarAt<u16>(vars, 0x72) = 1;
+}
+RE_HOOK(0x0049FEA5, Turret_SelectTarget);
+
+// 0x004A0588: hit flash timer (+0x7c) and its ramp (+0x80)
+void __cdecl Turret_UpdateTimers(void* vars, f32 dt)
+{
+    Obj_StepFlashTimer(&VarAt<f32>(vars, 0x7c), &VarAt<f32>(vars, 0x80), dt);
+}
+RE_HOOK(0x004A0588, Turret_UpdateTimers);
