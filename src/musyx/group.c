@@ -29,8 +29,6 @@ RE_FUNC(0x0059877E, void*, __fastcall, hwTransAddr, (void* addr));
 #define g_groupStack      RE_ARRAY(0x007C3B80, uint8_t*)
 #define g_groupStackDepth RE_GLOBAL(0x007C3BC0, int16_t)
 
-namespace {
-
 typedef struct SdirEntry SdirEntry;
 struct SdirEntry {          // 24 bytes in sdir_SND
     uint16_t sampleId;      // 0xffff ends the list
@@ -65,11 +63,11 @@ struct Group {              // proj_SND group record
     int32_t  macroList, sdirList, tableList, keymapList, layerList, fxTable;   // offsets from +8
 };
 
-inline uint16_t* IdList(const Group* g, int32_t off) { return (uint16_t*)((uint8_t*)g + off + 8); }
+static inline uint16_t* IdList(const Group* g, int32_t off) { return (uint16_t*)((uint8_t*)g + off + 8); }
 
 // Pool objects are chained {u32 size, u16 id, ...}; size -1 ends the chain. The payload the data
 // module wants starts at +8 (layers: entries at +0xc, count at +8).
-void* PoolFindObject(uint16_t id, void* chain)
+static void* PoolFindObject(uint16_t id, void* chain)
 {
     int32_t* p = (int32_t*)chain;
     for (;;) {
@@ -78,12 +76,10 @@ void* PoolFindObject(uint16_t id, void* chain)
         p = (int32_t*)((uint8_t*)p + *p);
     }
 }
-void* PoolFindSection(uint16_t id, void* pool, int section)
+static void* PoolFindSection(uint16_t id, void* pool, int section)
 {
     return PoolFindObject(id, (uint8_t*)pool + ((int32_t*)pool)[section]);
 }
-
-} // namespace
 
 // 00596a46
 void __cdecl seqResetIdCounter() { g_seqNextId = 0; }
@@ -122,29 +118,31 @@ RE_HOOK(0x00596C7C, sdir_Find);
 void __fastcall sndPushGroup_InsertMacros(uint16_t* ids, void* pool)
 {
     for (; *ids != 0xFFFF; ++ids)
-        if (void* o = pool_FindMacro(*ids, pool)) dataInsertMacro(*ids, (uint8_t*)o + 8);
+        { void* o = pool_FindMacro(*ids, pool); if (o) dataInsertMacro(*ids, (uint8_t*)o + 8); }
 }
 RE_HOOK(0x00596EC5, sndPushGroup_InsertMacros);
 
 void __fastcall sndPushGroup_InsertTables(uint16_t* ids, void* pool)
 {
     for (; *ids != 0xFFFF; ++ids)
-        if (void* o = pool_FindTable(*ids, pool)) dataInsertCurve(*ids, (uint8_t*)o + 8);
+        { void* o = pool_FindTable(*ids, pool); if (o) dataInsertCurve(*ids, (uint8_t*)o + 8); }
 }
 RE_HOOK(0x00596A6E, sndPushGroup_InsertTables);
 
 void __fastcall sndPushGroup_InsertKeymaps(uint16_t* ids, void* pool)
 {
     for (; *ids != 0xFFFF; ++ids)
-        if (void* o = pool_FindKeymap(*ids, pool)) dataInsertKeymap(*ids, (uint8_t*)o + 8);
+        { void* o = pool_FindKeymap(*ids, pool); if (o) dataInsertKeymap(*ids, (uint8_t*)o + 8); }
 }
 RE_HOOK(0x00596B23, sndPushGroup_InsertKeymaps);
 
 void __fastcall sndPushGroup_InsertLayers(uint16_t* ids, void* pool)
 {
     for (; *ids != 0xFFFF; ++ids)
-        if (void* o = pool_FindLayer(*ids, pool))
-            dataInsertLayer(*ids, (uint8_t*)o + 0xC, *(uint16_t*)((uint8_t*)o + 8));
+    {
+        void* o = pool_FindLayer(*ids, pool);
+        if (o) dataInsertLayer(*ids, (uint8_t*)o + 0xC, *(uint16_t*)((uint8_t*)o + 8));
+    }
 }
 RE_HOOK(0x00596B97, sndPushGroup_InsertLayers);
 
@@ -163,8 +161,8 @@ RE_HOOK(0x00596C13, sndPushGroup_InsertSDir);
 void __fastcall sndPushGroup_InsertFx(SfxTable* tab)
 {
     for (int i = 0; i < tab->count; ++i) {
-        const SfxEntry& e = tab->entries[i];
-        dataInsertFX(e.fxId, e.macroId, e.panning, e.volume, e.priority, e.maxVoices, e.key);
+        const SfxEntry* e = &tab->entries[i];
+        dataInsertFX(e->fxId, e->macroId, e->panning, e->volume, e->priority, e->maxVoices, e->key);
     }
 }
 RE_HOOK(0x00596CDC, sndPushGroup_InsertFx);

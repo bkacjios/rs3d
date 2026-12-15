@@ -63,9 +63,8 @@ struct HalBitmap {
     u8 rgba[4];        // +0x2c
 };
 
-namespace {
 
-inline u8* Reserve(u8* dl, u32 n)
+static inline u8* Reserve(u8* dl, u32 n)
 {
     if (g_halDLEnd < dl + n) {
         *dl = DLOP_NEXT_BLOCK;
@@ -76,10 +75,9 @@ inline u8* Reserve(u8* dl, u32 n)
     return dl;
 }
 
-inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
-inline f32 Recip1(f32 n) { return (f32)(1.0L / (long double)n + 1.0L); }
+static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
+static inline f32 Recip1(f32 n) { return (f32)(1.0L / (long double)n + 1.0L); }
 
-} // namespace
 
 // 0056d580: emit one 2D bitmap as a separate DL block (g_halBitmapDL / translucent bitmap
 // buckets, drawn after the 3D lists): render mode, then one DLOP_RECT2D per non-empty tile.

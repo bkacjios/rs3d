@@ -7,7 +7,6 @@
 // 1 on success and 0 on failure (full table, duplicate id, unknown id); callers read AL.
 #include "audio/musyx.h"
 
-using namespace musyx;
 
 #define g_dataNumFX       RE_GLOBAL(0x007CCBC4, int32_t)
 #define g_dataFXTab       RE_ARRAY(0x007CCBE0, FxTab)
@@ -29,9 +28,10 @@ static const int kMaxMacros  = 0x400;
 // ---- generic sorted-table helpers (the original repeats this code per table) ----
 
 // Insert (id, ptr, count) keeping the table sorted. 0 if the id exists or the table is full.
-static uint32_t InsertSorted(DataIdPtr* tab, int32_t& num, uint16_t id, void* ptr, uint16_t count,
+static uint32_t InsertSorted(DataIdPtr* tab, int32_t* pnum, uint16_t id, void* ptr, uint16_t count,
                               bool keepCount)
 {
+    int32_t num = *pnum;
     hwDisableIrq();
     int pos = 0;
     while (pos < num && tab[pos].id < id) ++pos;
@@ -41,6 +41,7 @@ static uint32_t InsertSorted(DataIdPtr* tab, int32_t& num, uint16_t id, void* pt
     }
     for (int i = num; i > pos; --i) tab[i] = tab[i - 1];
     ++num;
+    *pnum = num;
     tab[pos].id = id;
     tab[pos].ptr = ptr;
     if (keepCount) tab[pos].count = count;      // only the layer table keeps a count
@@ -48,8 +49,9 @@ static uint32_t InsertSorted(DataIdPtr* tab, int32_t& num, uint16_t id, void* pt
     return 1;
 }
 
-static uint32_t RemoveSorted(DataIdPtr* tab, int32_t& num, uint16_t id)
+static uint32_t RemoveSorted(DataIdPtr* tab, int32_t* pnum, uint16_t id)
 {
+    int32_t num = *pnum;
     hwDisableIrq();
     int pos = 0;
     while (pos < num && tab[pos].id != id) ++pos;
@@ -59,6 +61,7 @@ static uint32_t RemoveSorted(DataIdPtr* tab, int32_t& num, uint16_t id)
     }
     for (int i = pos + 1; i < num; ++i) tab[i - 1] = tab[i];
     --num;
+    *pnum = num;
     hwEnableIrq();
     return 1;
 }
@@ -66,39 +69,39 @@ static uint32_t RemoveSorted(DataIdPtr* tab, int32_t& num, uint16_t id)
 // ---- keymaps (0058c705, 0058c83a) ----
 uint32_t __fastcall dataInsertKeymap(uint16_t id, void* keymap)
 {
-    return InsertSorted(g_dataKeymapTab, g_dataNumKeymaps, id, keymap, 0, false);
+    return InsertSorted(g_dataKeymapTab, &g_dataNumKeymaps, id, keymap, 0, false);
 }
 RE_HOOK(0x0058C705, dataInsertKeymap);
 
 uint32_t __fastcall dataRemoveKeymap(uint16_t id)
 {
-    return RemoveSorted(g_dataKeymapTab, g_dataNumKeymaps, id);
+    return RemoveSorted(g_dataKeymapTab, &g_dataNumKeymaps, id);
 }
 RE_HOOK(0x0058C83A, dataRemoveKeymap);
 
 // ---- layers (0058c8f2, 0058ca38) ----
 uint32_t __fastcall dataInsertLayer(uint16_t id, void* layer, uint16_t count)
 {
-    return InsertSorted(g_dataLayerTab, g_dataNumLayers, id, layer, count, true);
+    return InsertSorted(g_dataLayerTab, &g_dataNumLayers, id, layer, count, true);
 }
 RE_HOOK(0x0058C8F2, dataInsertLayer);
 
 uint32_t __fastcall dataRemoveLayer(uint16_t id)
 {
-    return RemoveSorted(g_dataLayerTab, g_dataNumLayers, id);
+    return RemoveSorted(g_dataLayerTab, &g_dataNumLayers, id);
 }
 RE_HOOK(0x0058CA38, dataRemoveLayer);
 
 // ---- curves: ADSR / envelope tables from the pool (0058caf0, 0058cc25) ----
 uint32_t __fastcall dataInsertCurve(uint16_t id, void* table)
 {
-    return InsertSorted(g_dataCurveTab, g_dataNumCurves, id, table, 0, false);
+    return InsertSorted(g_dataCurveTab, &g_dataNumCurves, id, table, 0, false);
 }
 RE_HOOK(0x0058CAF0, dataInsertCurve);
 
 uint32_t __fastcall dataRemoveCurve(uint16_t id)
 {
-    return RemoveSorted(g_dataCurveTab, g_dataNumCurves, id);
+    return RemoveSorted(g_dataCurveTab, &g_dataNumCurves, id);
 }
 RE_HOOK(0x0058CC25, dataRemoveCurve);
 
@@ -155,15 +158,15 @@ uint32_t __fastcall dataInsertFX(uint16_t id, uint16_t macro, uint8_t pan, uint8
         for (int i = g_dataNumFX; i > pos; --i) g_dataFXTab[i] = g_dataFXTab[i - 1];
         ++g_dataNumFX;
     }
-    FxTab& fx = g_dataFXTab[pos];
-    fx.id = id;
-    fx.macro = macro;
-    fx.panning = pan;
-    fx.volume = vol;
-    fx.priority = prio;
-    fx.maxVoices = maxVoices;
-    fx.key = key;
-    fx.vGroup = 0x1F;
+    FxTab* fx = &g_dataFXTab[pos];
+    fx->id = id;
+    fx->macro = macro;
+    fx->panning = pan;
+    fx->volume = vol;
+    fx->priority = prio;
+    fx->maxVoices = maxVoices;
+    fx->key = key;
+    fx->vGroup = 0x1F;
     hwEnableIrq();
     return 1;
 }
@@ -193,18 +196,18 @@ RE_HOOK(0x0058D092, dataRemoveFX);
 uint32_t __fastcall dataInsertMacro(uint16_t id, void* macro)
 {
     hwDisableIrq();
-    MacroHash& bucket = g_dataMacroHash[id >> 6];
+    MacroHash* bucket = &g_dataMacroHash[id >> 6];
     uint32_t base;      // start of this bucket's run
     uint32_t pos;       // insertion point
-    if (bucket.count == 0) {
-        bucket.start = (uint16_t)g_dataNumMacros;
+    if (bucket->count == 0) {
+        bucket->start = (uint16_t)g_dataNumMacros;
         base = pos = (uint16_t)g_dataNumMacros;
     } else {
-        base = bucket.start;
+        base = bucket->start;
         int i = 0;
-        while (i < bucket.count && g_dataMacroTab[base + i].id < id) ++i;
+        while (i < bucket->count && g_dataMacroTab[base + i].id < id) ++i;
         pos = base + i;
-        if (i < bucket.count && g_dataMacroTab[pos].id == id) {
+        if (i < bucket->count && g_dataMacroTab[pos].id == id) {
             hwEnableIrq();
             return 0;
         }
@@ -218,7 +221,7 @@ uint32_t __fastcall dataInsertMacro(uint16_t id, void* macro)
     for (int i = g_dataNumMacros; i > (int)pos; --i) g_dataMacroTab[i] = g_dataMacroTab[i - 1];
     g_dataMacroTab[pos].id = id;
     g_dataMacroTab[pos].ptr = macro;
-    ++bucket.count;
+    ++bucket->count;
     ++g_dataNumMacros;
     hwEnableIrq();
     return 1;
@@ -228,17 +231,17 @@ RE_HOOK(0x0058D154, dataInsertMacro);
 uint32_t __fastcall dataRemoveMacro(uint16_t id)
 {
     hwDisableIrq();
-    MacroHash& bucket = g_dataMacroHash[id >> 6];
-    if (bucket.count != 0) {
-        uint32_t base = bucket.start;
+    MacroHash* bucket = &g_dataMacroHash[id >> 6];
+    if (bucket->count != 0) {
+        uint32_t base = bucket->start;
         int i = 0;
-        while (i < bucket.count && g_dataMacroTab[base + i].id != id) ++i;
-        if (i < bucket.count) {
+        while (i < bucket->count && g_dataMacroTab[base + i].id != id) ++i;
+        if (i < bucket->count) {
             for (int j = (int)(base + i + 1); j < g_dataNumMacros; ++j)
                 g_dataMacroTab[j - 1] = g_dataMacroTab[j];
             for (int b = 0; b < 0x200; ++b)
                 if (base < g_dataMacroHash[b].start) --g_dataMacroHash[b].start;
-            --bucket.count;
+            --bucket->count;
             --g_dataNumMacros;
         }
     }
@@ -293,11 +296,11 @@ static const DataIdPtr* FindId(const DataIdPtr* tab, int32_t num, uint16_t id)
 // 0058d53c
 void* __fastcall dataGetMacro(uint16_t id)
 {
-    const MacroHash& bucket = g_dataMacroHash[id >> 6];
-    if (bucket.count == 0) return NULL;
+    const MacroHash* bucket = &g_dataMacroHash[id >> 6];
+    if (bucket->count == 0) return NULL;
     DataIdPtr key = {NULL, id, 0};
-    const DataIdPtr* e = (const DataIdPtr*)sndBSearch(&key, g_dataMacroTab + bucket.start,
-                                                      bucket.count, sizeof(DataIdPtr), (DataCmp)dataMacroCmp);
+    const DataIdPtr* e = (const DataIdPtr*)sndBSearch(&key, g_dataMacroTab + bucket->start,
+                                                      bucket->count, sizeof(DataIdPtr), (DataCmp)dataMacroCmp);
     return e ? e->ptr : NULL;
 }
 RE_HOOK(0x0058D53C, dataGetMacro);

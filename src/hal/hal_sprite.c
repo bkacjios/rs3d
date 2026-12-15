@@ -37,9 +37,8 @@ RE_FUNC(0x00568ba0, f32, __fastcall, hal_VecCross2D, (f32* a, f32* b));
 #define g_halPatchCount    RE_GLOBAL(0x0073d7b8, u32)   // heightmap patches emitted (stat)
 #define g_halWhite         RE_GLOBAL(0x0063b008, u32)   // 0xffffffff, default sprite colour
 
-namespace {
 
-inline u8* Reserve(u8* dl, u32 n)
+static inline u8* Reserve(u8* dl, u32 n)
 {
     if (g_halDLEnd < dl + n) {
         *dl = DLOP_NEXT_BLOCK;
@@ -50,9 +49,9 @@ inline u8* Reserve(u8* dl, u32 n)
     return dl;
 }
 
-inline void Put16(u8* d, u32 off, u16 v) { memcpy(d + off, &v, 2); }
-inline void Put32(u8* d, u32 off, u32 v) { memcpy(d + off, &v, 4); }
-inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
+static inline void Put16(u8* d, u32 off, u16 v) { memcpy(d + off, &v, 2); }
+static inline void Put32(u8* d, u32 off, u32 v) { memcpy(d + off, &v, 4); }
+static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
 
 typedef struct SortNode SortNode;
 struct SortNode {
@@ -63,7 +62,6 @@ struct SortNode {
 enum { SPR_ROTATE = 1, SPR_ALIGN = 2, SPR_TRANSLUCENT = 0x100, SPR_OWNCOLOUR = 0x200, SPR_ROT90 = 0x400,
        SPR_FLIPU = 0x800, SPR_FLIPV = 0x1000 };
 
-} // namespace
 
 // 0056c7e0: emit one camera-facing sprite: 4 view-space vertices in the per-frame sprite pool,
 // then DLOP_VERTICES (float, 4 verts, no normals) and a textured flat quad (op 0x33).

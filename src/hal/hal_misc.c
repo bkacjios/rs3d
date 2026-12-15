@@ -606,10 +606,10 @@ void __fastcall hal_SplineSegment(void* k0, int idx, f32 t, HalVec3* out)
     const HalVec3* keys = *(const HalVec3**)((u8*)k0 + 4);
     f32 pts[16];
     for (int i = 0; i < 4; i++) {
-        const HalVec3& k = keys[idx - 3 + i];
-        pts[i * 4 + 0] = k.x;
-        pts[i * 4 + 1] = k.y;
-        pts[i * 4 + 2] = k.z;
+        const HalVec3* k = &keys[idx - 3 + i];
+        pts[i * 4 + 0] = k->x;
+        pts[i * 4 + 1] = k->y;
+        pts[i * 4 + 2] = k->z;
         pts[i * 4 + 3] = 0.0f;
     }
     f32 tv[4] = {t * t * t, t * t, t, 1.0f};

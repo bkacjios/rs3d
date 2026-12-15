@@ -8,8 +8,6 @@
 RE_FUNC(0x00598530, void, __cdecl, hwDisableIrq, (void));
 RE_FUNC(0x0059855B, void, __cdecl, hwEnableIrq, (void));
 
-namespace musyx {
-
 // Sorted lookup entry used by the macro, keymap, curve and layer tables (8 bytes).
 typedef struct DataIdPtr DataIdPtr;
 struct DataIdPtr {
@@ -61,4 +59,3 @@ struct SampleInfo {     // filled by dataGetSample
 };
 _Static_assert(sizeof(SampleInfo) == 0x1c, "SampleInfo");
 
-} // namespace musyx

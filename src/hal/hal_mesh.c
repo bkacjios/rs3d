@@ -40,10 +40,9 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 #define g_halMatrixPoolCur RE_GLOBAL(0x0073d7c4, HalMatrix*)
 
-namespace {
 
 // Reserve n bytes for a command: continue in a fresh block when the current one is full.
-inline u8* Reserve(u8* dl, u32 n)
+static inline u8* Reserve(u8* dl, u32 n)
 {
     if (g_halDLEnd < dl + n) {
         *dl = DLOP_NEXT_BLOCK;
@@ -54,9 +53,9 @@ inline u8* Reserve(u8* dl, u32 n)
     return dl;
 }
 
-inline void Put16(u8* d, u32 off, u16 v) { memcpy(d + off, &v, 2); }
-inline void Put32(u8* d, u32 off, u32 v) { memcpy(d + off, &v, 4); }
-inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
+static inline void Put16(u8* d, u32 off, u16 v) { memcpy(d + off, &v, 2); }
+static inline void Put32(u8* d, u32 off, u32 v) { memcpy(d + off, &v, 4); }
+static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
 
 // One sort-list node (8 bytes, allocated sequentially from the scratch table).
 typedef struct SortNode SortNode;
@@ -65,7 +64,6 @@ struct SortNode {
     u32* poly;
 };
 
-} // namespace
 
 // 0056b460: 1 if the texture has a colour key (the only flag the mesh compiler cares about).
 static u8 TexHasColourKey(u16 tex)
@@ -172,21 +170,21 @@ RE_HOOK(0x0056a430, hal_EmitPolygon);
 static u32 TransBucket(HalMatrix* modelView, HalObject* obj, const u32* poly)
 {
     u32 vi = *(const u16*)(poly + ((poly[1] >> 18) & 0x3f));
-    const HalMatrix& m = *modelView;
+    const HalMatrix* m = modelView;
     f32 z;
     if (obj->flags & 1) {
         const f32* v = (const f32*)obj->verts + vi * 3;
-        z = v[1] * m.m[7] + v[2] * m.m[8];
-        z = v[0] * m.m[6] + z;
+        z = v[1] * m->m[7] + v[2] * m->m[8];
+        z = v[0] * m->m[6] + z;
     } else {
         const s16* v = (const s16*)obj->verts + vi * 4;
         f32 x = (f32)v[0] * (1.0f / 256.0f);
         f32 y = (f32)v[1] * (1.0f / 256.0f);
         f32 zz = (f32)v[2] * (1.0f / 256.0f);
-        z = y * m.m[7] + zz * m.m[8];
-        z = x * m.m[6] + z;
+        z = y * m->m[7] + zz * m->m[8];
+        z = x * m->m[6] + z;
     }
-    z += m.t.z;
+    z += m->t.z;
     int b = (int)(z * 256.0f * (1.0f / 64.0f));
     if (b < 0)
         b = 0;

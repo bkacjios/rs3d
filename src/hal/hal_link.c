@@ -49,9 +49,8 @@ RE_FUNC(0x00588010, void, __cdecl, gsys_AppThreadDone, (void));
 #define g_halInsetB        RE_GLOBAL(0x0079082c, u8)
 #define g_halInsetOn       RE_GLOBAL(0x0079082e, u8)
 
-namespace {
 
-inline u8* Reserve(u8* dl, u32 n)
+static inline u8* Reserve(u8* dl, u32 n)
 {
     if (g_halDLEnd < dl + n) {
         *dl = DLOP_NEXT_BLOCK;
@@ -62,7 +61,7 @@ inline u8* Reserve(u8* dl, u32 n)
     return dl;
 }
 
-inline u8* EmitCall(u8* dl, const void* target)
+static inline u8* EmitCall(u8* dl, const void* target)
 {
     dl = Reserve(dl, 8);
     dl[0] = DLOP_CALL;
@@ -70,7 +69,6 @@ inline u8* EmitCall(u8* dl, const void* target)
     return dl + 8;
 }
 
-} // namespace
 
 // 0056e2c0: set the inset-frame rectangle and colour (drawn by hal_EmitBorders as bands around the
 // 3D view). __fastcall with one ignored leading argument (ECX): (ignored, x0, y0, x1, y1, r, g, b).
@@ -149,20 +147,20 @@ void hal_LinkFrameDL(void)
         g_halFrameDL = dl;
     }
     for (u32 v = 0; v < g_halViewIndex; v++) {
-        const HalViewRecord& rec = g_halViewRecords[v];
+        const HalViewRecord* rec = &g_halViewRecords[v];
         void** buckets = (void**)(g_halBucketBase + v * 0x180);
-        dl = EmitCall(dl, g_halSolidList[rec.firstSolid].dl);
-        for (u32 i = rec.bitmapFirst; (int)i < (int)rec.bitmapEnd; i++)
+        dl = EmitCall(dl, g_halSolidList[rec->firstSolid].dl);
+        for (u32 i = rec->bitmapFirst; (int)i < (int)rec->bitmapEnd; i++)
             dl = EmitCall(dl, g_halBitmapDL[i]);
-        for (u32 i = rec.firstSolid + 1; i < rec.endSolid; i++) {
-            const HalSolidEntry& e = g_halSolidList[i];
-            dl = EmitEntry(dl, e.modelView, e.viewToModel, e.object, e.dl);
+        for (u32 i = rec->firstSolid + 1; i < rec->endSolid; i++) {
+            const HalSolidEntry* e = &g_halSolidList[i];
+            dl = EmitEntry(dl, e->modelView, e->viewToModel, e->object, e->dl);
         }
         for (int b = 0x3f; b >= 0; b--) {
             for (HalTransEntry* t = (HalTransEntry*)buckets[b]; t; t = t->next)
                 dl = EmitEntry(dl, t->modelView, t->viewToModel, t->object, t->dl);
         }
-        for (u32 i = rec.bitmapFirstA; (int)i < (int)rec.bitmapEndA; i++)
+        for (u32 i = rec->bitmapFirstA; (int)i < (int)rec->bitmapEndA; i++)
             dl = EmitCall(dl, g_halBitmapDL[i]);
         for (int b = 0x5f; b >= 0x40; b--) {
             for (u32* n = (u32*)buckets[b]; n; n = (u32*)(uintptr_t)n[0])

@@ -195,12 +195,12 @@ void __cdecl SongMgr_PushSong()
 {
     if (g_smStackPtr > 7)
         gsys_AssertFail("sm_StackPtr < SM_STACK_SIZE", kSrc, 0x450);
-    SongMgrStackEntry& e = g_smStack[g_smStackPtr];
-    e.seqId = g_smSaved.seqId;
-    e.groupId = g_smSaved.groupId;
-    e.songId = g_smSaved.songId;
-    e.volume = g_smSaved.volume;
-    e.songIndex = g_smSaved.songIndex;
+    SongMgrStackEntry* e = &g_smStack[g_smStackPtr];
+    e->seqId = g_smSaved.seqId;
+    e->groupId = g_smSaved.groupId;
+    e->songId = g_smSaved.songId;
+    e->volume = g_smSaved.volume;
+    e->songIndex = g_smSaved.songIndex;
     g_smStackPtr++;
 }
 RE_HOOK(0x0048AA5C, SongMgr_PushSong);
@@ -211,12 +211,12 @@ void __cdecl SongMgr_PopSong()
     if (g_smStackPtr == 0)
         gsys_AssertFail("sm_StackPtr != 0", kSrc, 0x462);
     g_smStackPtr--;
-    const SongMgrStackEntry& e = g_smStack[g_smStackPtr];
-    g_smBoxSong.seqId = e.seqId;
-    g_smBoxSong.groupId = e.groupId;
-    g_smBoxSong.songId = e.songId;
-    g_smBoxSong.volume = e.volume;
-    g_smBoxSong.songIndex = e.songIndex;
+    const SongMgrStackEntry* e = &g_smStack[g_smStackPtr];
+    g_smBoxSong.seqId = e->seqId;
+    g_smBoxSong.groupId = e->groupId;
+    g_smBoxSong.songId = e->songId;
+    g_smBoxSong.volume = e->volume;
+    g_smBoxSong.songIndex = e->songIndex;
 }
 RE_HOOK(0x0048AB06, SongMgr_PopSong);
 
@@ -777,10 +777,10 @@ void __cdecl SongMgr_PlayInitial(const MusicBoxParams* params)
         g_smInitial.songId = 0xFFFF;
         g_smInitial.volume = 0;
     } else {
-        const SongTableEntry& t = g_songTable[params->enterSong - 2];
-        g_smInitial.groupId = t.groupId;
-        g_smInitial.songId = t.songId;
-        g_smInitial.volume = t.volume;
+        const SongTableEntry* t = &g_songTable[params->enterSong - 2];
+        g_smInitial.groupId = t->groupId;
+        g_smInitial.songId = t->songId;
+        g_smInitial.volume = t->volume;
     }
     g_smInitial.stopOld = 0;
     g_smInitial.muteOld = 0;
@@ -870,10 +870,10 @@ uint32_t __cdecl SongMgr_EnterBox(const MusicBoxParams* box)
             g_smBoxSong.volume = g_smSaved.volume;
             g_smBoxSong.songIndex = 1;
         } else {
-            const SongTableEntry& t = g_songTable[box->enterSong - 2];
-            g_smBoxSong.groupId = t.groupId;
-            g_smBoxSong.songId = t.songId;
-            g_smBoxSong.volume = t.volume;
+            const SongTableEntry* t = &g_songTable[box->enterSong - 2];
+            g_smBoxSong.groupId = t->groupId;
+            g_smBoxSong.songId = t->songId;
+            g_smBoxSong.volume = t->volume;
             g_smBoxSong.songIndex = box->enterSong;
         }
     } else {
@@ -885,10 +885,10 @@ uint32_t __cdecl SongMgr_EnterBox(const MusicBoxParams* box)
         } else if (box->enterSong == 1) {
             g_smBoxSong.songIndex = 1;
         } else {
-            const SongTableEntry& t = g_songTable[box->enterSong - 2];
-            g_smBoxSong.groupId = t.groupId;
-            g_smBoxSong.songId = t.songId;
-            g_smBoxSong.volume = t.volume;
+            const SongTableEntry* t = &g_songTable[box->enterSong - 2];
+            g_smBoxSong.groupId = t->groupId;
+            g_smBoxSong.songId = t->songId;
+            g_smBoxSong.volume = t->volume;
             g_smBoxSong.songIndex = box->enterSong;
         }
     }
@@ -1043,7 +1043,7 @@ RE_HOOK(0x00488C9B, SongMgr_Shutdown);
 // Groups are pushed in ascending priority order (insertion sorted linked list, head node 0).
 void __cdecl SongMgr_LoadLevelSongs()
 {
-    struct Node { int16_t index; int16_t priority; int16_t groupId; int16_t next; };
+    typedef struct Node { int16_t index; int16_t priority; int16_t groupId; int16_t next; } Node;
     int maxSongs = 0;
     while ((uint16_t)g_songTable[maxSongs].groupId != 0xFFFF) ++maxSongs;
     if (maxSongs == 0) gsys_AssertFail("MaxSongs != 0", kSrc, 0x4A0);
@@ -1056,12 +1056,13 @@ void __cdecl SongMgr_LoadLevelSongs()
     for (uint32_t i = 0; i < actorCount; ++i) {
         uint8_t* actor = (*(uint8_t***)(header + 0x34))[i];
         if (!(*(uint32_t*)(actor + 0x34) & 0x80)) continue;     // not a music box
-        static const struct { int ofs; const char* expr; int line; } fields[4] = {
+        static const struct SongField { int ofs; const char* expr; int line; } fields[4] = {
             { 0x3C, "box->EnterMusic < MaxSongs+2", 0x4AC }, { 0x40, "box->Choice1 < MaxSongs+2", 0x4AF },
             { 0x44, "box->Fallback < MaxSongs+2", 0x4B7 },   { 0x48, "box->LeaveMusic < MaxSongs+2", 0x4BA } };
-        for (auto& f : fields) {
-            uint32_t v = *(uint32_t*)(actor + f.ofs);
-            if (!(v < (uint32_t)maxSongs + 2)) gsys_AssertFail(f.expr, kSrc, f.line);
+        for (int fi = 0; fi < 4; ++fi) {
+            const struct SongField* f = &fields[fi];
+            uint32_t v = *(uint32_t*)(actor + f->ofs);
+            if (!(v < (uint32_t)maxSongs + 2)) gsys_AssertFail(f->expr, kSrc, f->line);
             if (v >= 2) used[v - 2] = 1;
         }
     }

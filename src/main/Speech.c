@@ -74,7 +74,7 @@ RE_FUNC(0x00593722, void, __fastcall, sndVolume2, (uint8_t vol, uint16_t timeMs,
 RE_FUNC(0x0048BD0C, void, __cdecl, Subtitles_Show, (uint16_t textIndex, int speechHandle));
 RE_FUNC(0x0048BD4D, void, __cdecl, Subtitles_Clear, (void));
 
-static uint32_t& channelId(uint8_t handle) { return g_speechChannelId[handle - 1]; }
+#define channelId(handle) (g_speechChannelId[(uint8_t)(handle) - 1])
 
 // 0048b0a0: empty the queue, no current line, timers 0.
 void __cdecl Speech_ResetQueue()
@@ -240,11 +240,11 @@ void __cdecl Speech_Queue(int speechId, uint8_t volume, float delay, uint16_t fl
                     delay = 0.5f;      // leave time for the music to duck
                 g_speechDelay = delay;
             }
-            SpeechQueueEntry& e = g_speechQueue[g_speechQueueTail];
-            e.speechId = (int16_t)speechId;
-            e.flags = flags;
-            e.volume = volume;
-            e.delay = delay;
+            SpeechQueueEntry* e = &g_speechQueue[g_speechQueueTail];
+            e->speechId = (int16_t)speechId;
+            e->flags = flags;
+            e->volume = volume;
+            e->delay = delay;
             g_speechQueueTail = (g_speechQueueTail + 1) & 0xF;
             g_speechQueueFree--;
         }
@@ -278,11 +278,11 @@ void __cdecl Speech_QueueFront(int16_t speechId, uint8_t volume, float delay, ui
             if (delay < 0.5f && g_musicDucked == 0 && (flags & 6))
                 delay = 0.5f;
             g_speechDelay = delay;
-            SpeechQueueEntry& e = g_speechQueue[g_speechQueueHead];
-            e.speechId = speechId;
-            e.flags = flags;
-            e.volume = volume;
-            e.delay = delay;
+            SpeechQueueEntry* e = &g_speechQueue[g_speechQueueHead];
+            e->speechId = speechId;
+            e->flags = flags;
+            e->volume = volume;
+            e->delay = delay;
             g_speechQueueFree--;
         }
         if (flags & SPEECH_F_LOCK)
@@ -306,9 +306,9 @@ void __cdecl Speech_Update(float dt)
     } else if (Speech_IsPlaying(g_speechCurHandle) == 0 &&
                (g_speechHold == 0 ||
                 (g_speechFade <= 0.0f && (g_speechQueue[g_speechQueueHead].flags & SPEECH_F_DURINGHOLD)))) {
-        SpeechQueueEntry& head = g_speechQueue[g_speechQueueHead];
+        SpeechQueueEntry* head = &g_speechQueue[g_speechQueueHead];
         if (g_speechDelay > 0.0f) {
-            if (g_musicDucked == 0 && (head.flags & 6)) {
+            if (g_musicDucked == 0 && (head->flags & 6)) {
                 g_speechDelay -= dt;
                 if (g_speechDelay < 0.5f) {
                     sndVolume2(0x46, 600, 0xFD);
@@ -321,10 +321,10 @@ void __cdecl Speech_Update(float dt)
                     g_speechDelay = 0.0f;
             }
         } else {
-            g_speechCurHandle = Speech_PlaySample((uint16_t)head.speechId, head.volume);
-            g_speechCurId = (uint16_t)head.speechId;
-            if ((head.flags & SPEECH_F_SUBTITLE) && !(g_debugFlags & 0x10))
-                Subtitles_Show((uint16_t)g_speechSampleMap[(uint16_t)head.speechId], (int)channelId(g_speechCurHandle));
+            g_speechCurHandle = Speech_PlaySample((uint16_t)head->speechId, head->volume);
+            g_speechCurId = (uint16_t)head->speechId;
+            if ((head->flags & SPEECH_F_SUBTITLE) && !(g_debugFlags & 0x10))
+                Subtitles_Show((uint16_t)g_speechSampleMap[(uint16_t)head->speechId], (int)channelId(g_speechCurHandle));
             g_speechQueueHead = (g_speechQueueHead + 1) & 0xF;
             g_speechQueueFree++;
             if (g_speechQueueTail == g_speechQueueHead)

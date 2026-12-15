@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-typedef struct SndListener SndListener;
+typedef struct AudioSongSlot AudioSongSlot;
 struct AudioSongSlot {          // g_songSlots[16] @ 0064adf0
     int32_t songId;             // -1 = free
     void*   data;               // _SNG file contents

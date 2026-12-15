@@ -26,7 +26,6 @@ typedef int32_t __attribute__((may_alias)) AliasS32;
 typedef int16_t __attribute__((may_alias)) AliasS16;
 typedef float   __attribute__((may_alias)) AliasF32;
 
-namespace {
 
 typedef struct SalVoice SalVoice;
 struct SalVoice {               // 0x70 bytes, g_salVoices @ 007bfa20 (64 voices)
@@ -89,7 +88,6 @@ struct SalMixParams {
 };
 _Static_assert(sizeof(SalMixParams) == 0xD0, "SalMixParams");
 
-} // namespace
 
 #define g_salVoices     RE_ARRAY(0x007BFA20, SalVoice)
 #define g_salNumVoices  RE_GLOBAL(0x007C1620, uint32_t)
@@ -140,60 +138,60 @@ RE_HOOK(0x0059B12E, salLerp16);
 // (the voice can be freed), 1 otherwise. Linear attack/decay/release, times in ms (16.16).
 uint8_t __fastcall salEnvUpdate(uint8_t voice)
 {
-    SalVoice& v = g_salVoices[voice];
+    SalVoice* v = &g_salVoices[voice];
     bool release = false;       // start the release (from states 0-2)
     bool decay = false;
 
-    switch (v.envState) {
+    switch (v->envState) {
     case 0:
-        v.envTime += g_salTickMs;
-        if (v.keyOn) {
-            if ((v.envTime >> 16) < v.attackMs) {
-                v.envLevel = v.envTime / v.attackMs;
+        v->envTime += g_salTickMs;
+        if (v->keyOn) {
+            if ((v->envTime >> 16) < v->attackMs) {
+                v->envLevel = v->envTime / v->attackMs;
                 return 1;
             }
-            v.envState = 1;
-            v.envTime -= (uint32_t)v.attackMs << 16;
+            v->envState = 1;
+            v->envTime -= (uint32_t)v->attackMs << 16;
             decay = true;
         } else {
             release = true;
         }
         break;
     case 1:
-        v.envTime += g_salTickMs;
-        if (v.keyOn) decay = true; else release = true;
+        v->envTime += g_salTickMs;
+        if (v->keyOn) decay = true; else release = true;
         break;
     case 2:
-        if (v.keyOn) return 1;
+        if (v->keyOn) return 1;
         release = true;
         break;
     case 3:
-        v.envTime += g_salTickMs;       // release continues below
+        v->envTime += g_salTickMs;       // release continues below
         break;
     default:
         return 1;
     }
 
     if (decay) {
-        if ((v.envTime >> 16) < v.decayMs) {
-            v.envLevel = (uint32_t)salLerp16((int32_t)(v.envTime / v.decayMs), 0x10000, (int32_t)v.sustain);
+        if ((v->envTime >> 16) < v->decayMs) {
+            v->envLevel = (uint32_t)salLerp16((int32_t)(v->envTime / v->decayMs), 0x10000, (int32_t)v->sustain);
             return 1;
         }
-        v.envState = 2;
-        v.envLevel = v.sustain;
-        if (v.keyOn) return 1;      // sustain
+        v->envState = 2;
+        v->envLevel = v->sustain;
+        if (v->keyOn) return 1;      // sustain
         release = true;
     }
     if (release) {
-        v.envState = 3;
-        v.envTime = 0;
-        v.releaseFrom = v.envLevel;
+        v->envState = 3;
+        v->envTime = 0;
+        v->releaseFrom = v->envLevel;
     }
-    if ((v.envTime >> 16) < v.releaseMs) {
-        v.envLevel = (uint32_t)salLerp16((int32_t)(v.envTime / v.releaseMs), (int32_t)v.releaseFrom, 0);
+    if ((v->envTime >> 16) < v->releaseMs) {
+        v->envLevel = (uint32_t)salLerp16((int32_t)(v->envTime / v->releaseMs), (int32_t)v->releaseFrom, 0);
         return 1;
     }
-    v.envLevel = 0;
+    v->envLevel = 0;
     return 0;
 }
 RE_HOOK(0x0059AF46, salEnvUpdate);
@@ -201,10 +199,10 @@ RE_HOOK(0x0059AF46, salEnvUpdate);
 // 0059b156: force the release phase from the current level.
 void __fastcall salVoiceBreak(uint8_t voice)
 {
-    SalVoice& v = g_salVoices[voice];
-    v.envTime = 0;
-    v.envState = 3;
-    v.releaseFrom = v.envLevel;
+    SalVoice* v = &g_salVoices[voice];
+    v->envTime = 0;
+    v->envState = 3;
+    v->releaseFrom = v->envLevel;
 }
 RE_HOOK(0x0059B156, salVoiceBreak);
 
@@ -218,19 +216,19 @@ RE_HOOK(0x0059C03D, salIsActive);
 // and decay, full sustain, 40 ms release.
 void __fastcall salSetupSample(uint8_t voice, HwSampleInfo* info, uint8_t resetADSR)
 {
-    SalVoice& v = g_salVoices[voice];
+    SalVoice* v = &g_salVoices[voice];
     if (resetADSR) {
-        v.attackMs = 0;
-        v.decayMs = 0;
-        v.sustain = 0x10000;
-        v.releaseMs = 0x28;
+        v->attackMs = 0;
+        v->decayMs = 0;
+        v->sustain = 0x10000;
+        v->releaseMs = 0x28;
     }
-    v.base = info->base;
-    v.posInt = info->start;
-    v.posFrac = 0;
-    v.loopStart = info->loopStart;
-    v.end = info->end;
-    v.loopLength = info->loopLength;
+    v->base = info->base;
+    v->posInt = info->start;
+    v->posFrac = 0;
+    v->loopStart = info->loopStart;
+    v->end = info->end;
+    v->loopLength = info->loopLength;
 }
 RE_HOOK(0x0059C059, salSetupSample);
 
@@ -244,12 +242,12 @@ RE_HOOK(0x0059C156, salSetPitch);
 // 0059c1aa
 void __fastcall salStart(uint8_t voice)
 {
-    SalVoice& v = g_salVoices[voice];
-    v.keyOn = 1;
-    salEnvReset(&v);
-    v.snapGains = 1;
-    v.active = 1;
-    memset(v.lastOut, 0, 0x20);
+    SalVoice* v = &g_salVoices[voice];
+    v->keyOn = 1;
+    salEnvReset(v);
+    v->snapGains = 1;
+    v->active = 1;
+    memset(v->lastOut, 0, 0x20);
 }
 RE_HOOK(0x0059C1AA, salStart);
 
@@ -266,16 +264,16 @@ RE_HOOK(0x0059C333, salSatAdd32);
 // float mode: the f32 last outputs.
 void __fastcall salStop(uint8_t voice)
 {
-    SalVoice& v = g_salVoices[voice];
+    SalVoice* v = &g_salVoices[voice];
     if (!g_salUseFloat) {
-        const uint8_t* lo = (const uint8_t*)v.lastOut;
+        const uint8_t* lo = (const uint8_t*)v->lastOut;
         for (int i = 0; i < 4; ++i)
             salSatAdd32((AliasS32*)&g_salDeclick[i], *(const AliasS16*)(lo + 6 + 8 * i));
     } else {
-        const AliasF32* lo = (const AliasF32*)v.lastOut;
+        const AliasF32* lo = (const AliasF32*)v->lastOut;
         for (int i = 0; i < 4; ++i) g_salDeclick[i] += lo[i];
     }
-    v.active = 0;
+    v->active = 0;
 }
 RE_HOOK(0x0059C21F, salStop);
 
@@ -286,22 +284,22 @@ RE_HOOK(0x0059C3C4, salOff);
 // 0059c3e1: ECX = voice, EDX = right, stack = left, surround, aux (Q15).
 void __fastcall salSetGains(uint8_t voice, int16_t right, int16_t left, int16_t surround, int16_t aux)
 {
-    SalVoice& v = g_salVoices[voice];
-    v.gain[0] = right;
-    v.gain[1] = left;
-    v.gain[2] = surround;
-    v.gain[3] = aux;
+    SalVoice* v = &g_salVoices[voice];
+    v->gain[0] = right;
+    v->gain[1] = left;
+    v->gain[2] = surround;
+    v->gain[3] = aux;
 }
 RE_HOOK(0x0059C3E1, salSetGains);
 
 // 0059c44e: adsr = {attackMs, decayMs, sustain (12-bit), releaseMs}.
 void __fastcall salSetADSR(uint8_t voice, const uint16_t* adsr)
 {
-    SalVoice& v = g_salVoices[voice];
-    v.attackMs = adsr[0];
-    v.decayMs = adsr[1];
-    v.sustain = (uint32_t)adsr[2] << 4;
-    v.releaseMs = adsr[3];
+    SalVoice* v = &g_salVoices[voice];
+    v->attackMs = adsr[0];
+    v->decayMs = adsr[1];
+    v->sustain = (uint32_t)adsr[2] << 4;
+    v->releaseMs = adsr[3];
 }
 RE_HOOK(0x0059C44E, salSetADSR);
 
@@ -364,8 +362,8 @@ uint32_t __fastcall salMix(uint32_t numSamples, int16_t* out)
     else salBusInitFloat(numSamples);
 
     for (uint32_t vi = 0; vi < g_salNumVoices; ++vi) {
-        SalVoice& v = g_salVoices[vi];
-        if (!v.active) continue;
+        SalVoice* v = &g_salVoices[vi];
+        if (!v->active) continue;
 
         SalMixParams p;
         p.busRight = g_salBusRight;
@@ -378,15 +376,15 @@ uint32_t __fastcall salMix(uint32_t numSamples, int16_t* out)
 
         // Target gains for the end of this tick: Q15 gain * 16.16 envelope level (unity = 2^31).
         int32_t target[4];
-        for (int b = 0; b < 4; ++b) target[b] = (int32_t)((uint32_t)(int32_t)v.gain[b] * v.envLevel);
-        if (v.snapGains)
-            for (int b = 0; b < 4; ++b) v.curGain[b] = target[b];
+        for (int b = 0; b < 4; ++b) target[b] = (int32_t)((uint32_t)(int32_t)v->gain[b] * v->envLevel);
+        if (v->snapGains)
+            for (int b = 0; b < 4; ++b) v->curGain[b] = target[b];
 
         if (!g_salUseFloat) {
             // Integer ramp: per-sample step, staggered over lanes 0..3 so the kernel can do 4 at a time.
             int32_t cur[4], step[4];
             for (int b = 0; b < 4; ++b) {
-                cur[b] = v.curGain[b];
+                cur[b] = v->curGain[b];
                 step[b] = (int32_t)((uint32_t)target[b] - (uint32_t)cur[b]) / (int32_t)numSamples;
             }
             for (int k = 0; k < 4; ++k)
@@ -398,31 +396,31 @@ uint32_t __fastcall salMix(uint32_t numSamples, int16_t* out)
         } else {
             float scale = 4.0f / ((float)numSamples * 2147483648.0f);   // per-4-sample step / 2^31
             for (int b = 0; b < 4; ++b) {
-                p.f.step[b] = (float)(int32_t)((uint32_t)target[b] - (uint32_t)v.curGain[b]) * scale;
-                p.f.gain[b] = (float)v.curGain[b] * 4.656612873077393e-10f;   // 2^-31
+                p.f.step[b] = (float)(int32_t)((uint32_t)target[b] - (uint32_t)v->curGain[b]) * scale;
+                p.f.gain[b] = (float)v->curGain[b] * 4.656612873077393e-10f;   // 2^-31
             }
         }
-        for (int b = 0; b < 4; ++b) v.curGain[b] = target[b];
+        for (int b = 0; b < 4; ++b) v->curGain[b] = target[b];
 
         // Looping: wrap at loop end while the key is held (or the loop lies inside the sample).
-        if (v.loopLength == 0 || (v.keyOn == 0 && v.loopStart + v.loopLength < v.end)) {
-            p.wrapAt = v.end + 8;
-            p.wrapTo = v.end;
-            if (v.end <= v.posInt + numSamples) alive = 0;      // runs off the end this tick
+        if (v->loopLength == 0 || (v->keyOn == 0 && v->loopStart + v->loopLength < v->end)) {
+            p.wrapAt = v->end + 8;
+            p.wrapTo = v->end;
+            if (v->end <= v->posInt + numSamples) alive = 0;      // runs off the end this tick
         } else {
-            p.wrapAt = v.loopStart + v.loopLength;
-            p.wrapTo = v.loopStart;
+            p.wrapAt = v->loopStart + v->loopLength;
+            p.wrapTo = v->loopStart;
         }
-        p.sample = v.base;
-        p.stepInt = v.pitch >> 16;
-        p.stepFrac = v.pitch << 16;
-        p.posInt = v.posInt;
-        p.posFrac = v.posFrac;
+        p.sample = v->base;
+        p.stepInt = v->pitch >> 16;
+        p.stepFrac = v->pitch << 16;
+        p.posInt = v->posInt;
+        p.posFrac = v->posFrac;
 
         if (!g_salUseFloat) {
             salMixVoiceMMX(&p);
             // The original copies 8 dwords (32 bytes of s16 last outputs).
-            memcpy(v.lastOut, p.lastOut, sizeof v.lastOut);
+            memcpy(v->lastOut, p.lastOut, sizeof v->lastOut);
         } else {
             switch (g_salQuality) {
             case 0: salMixVoiceQ0(&p); break;
@@ -430,12 +428,12 @@ uint32_t __fastcall salMix(uint32_t numSamples, int16_t* out)
             case 2: salMixVoiceQ2(&p); break;
             case 3: salMixVoiceQ3(&p); p.lastOut[3] = 0; p.lastOut[2] = 0; break;
             }
-            for (int b = 0; b < 4; ++b) v.lastOut[b] = p.lastOut[b];
+            for (int b = 0; b < 4; ++b) v->lastOut[b] = p.lastOut[b];
         }
-        v.posInt = p.posInt;
-        v.posFrac = p.posFrac;
-        v.snapGains = 0;
-        v.active = alive;
+        v->posInt = p.posInt;
+        v->posFrac = p.posFrac;
+        v->snapGains = 0;
+        v->active = alive;
     }
 
     if (!g_salUseFloat) {
