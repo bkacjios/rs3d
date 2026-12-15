@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""missions: compare each RE_HOOK'd function in the given source files with the original code.
+Per function prints: original/compiled `ret N`, conditional-branch count, and call count; flags differences.
+Usage: audit_hooks.py src/Objects/*.cpp [--all]   (needs build/rogue_re.dll and the original EXE)
+Environment: RS_ROOT (default: parent of the repo) for work/bin/rogue_game.exe and the Ghidra export."""
+import os, re, subprocess, sys
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+ROOT = os.environ.get('RS_ROOT', os.path.dirname(REPO))
+EXE = ROOT + '/work/bin/rogue_game.exe'
+DLL = REPO + '/build/rogue_re.dll'
+FT = ROOT + '/analysis/ghidra/export/game/functions.tsv'
+sizes = {}
+for l in open(FT):
+    p = l.split('\t')
+    try: sizes[int(p[0], 16)] = int(p[2])
+    except ValueError: pass
+syms = {}; addrs = []
+for l in subprocess.check_output(['nm', '-n', DLL]).decode().split('\n'):
+    p = l.split()
+    if len(p) == 3 and p[1] in 'TtDdBbRr': addrs.append(int(p[0], 16))
+    if len(p) == 3 and p[1] in 'Tt': syms.setdefault(p[2], int(p[0], 16))
+def find_sym(fn):
+    for s in syms:
+        if re.fullmatch(r'_{1,2}(Z\d+)?%s(@\d+)?(\D.*)?' % re.escape(fn), s) or re.match(r'__Z\d+%s[A-Z]' % re.escape(fn), s): return s
+    return None
+def stats(lines):
+    ret = set(); jcc = 0; call = 0; jmp = 0; global LASTCALLS; LASTCALLS = []
+    for t in lines:
+        m = re.match(r'\s*[0-9a-f]+:\t(?:[0-9a-f]{2} )+\s*\t?(\S+)\s*(.*)', t)
+        if not m: continue
+        op, arg = m.group(1), m.group(2)
+        if op.startswith('ret'): ret.add(arg.strip())
+        elif op.startswith('j') and op != 'jmp': jcc += 1
+        elif op == 'jmp': jmp += 1
+        elif op == 'call': call += 1; LASTCALLS.append(arg.strip())
+    return sorted(ret), jcc, call, jmp
+def orig(a):
+    sz = sizes.get(a, 0)
+    out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % a, '--stop-address=%#x' % (a + sz), EXE]).decode().split('\n')
+    return stats(out)
+def comp(sym):
+    start = syms[sym]; stop = min([x for x in addrs if x > start] or [start + 0x2000])   # up to the next symbol
+    out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % start, '--stop-address=%#x' % stop, DLL]).decode().split('\n')
+    return stats(out)
+show_all = '--all' in sys.argv
+for path in [x for x in sys.argv[1:] if not x.startswith('--')]:
+    for m in re.finditer(r'RE_HOOK\((0x[0-9A-Fa-f]+),\s*(\w+)\)', open(path).read()):
+        a = int(m.group(1), 16); fn = m.group(2)
+        s = find_sym(fn)
+        if not s: print('%08x %s: no symbol' % (a, fn)); continue
+        o = orig(a); oc = list(LASTCALLS); c = comp(s); cc = list(LASTCALLS)
+        flag = []
+        if o[0] != c[0]: flag.append('RET')
+        if o[1] != c[1]: flag.append('JCC')
+        if o[2] != c[2]: flag.append('CALL')
+        if flag or show_all:
+            if '--calls' in sys.argv and 'CALL' in flag: print('   orig calls', oc, '\n   new calls ', cc)
+            print('%08x %-40s orig ret=%s jcc=%d call=%d | new ret=%s jcc=%d call=%d  %s' % (a, fn, o[0], o[1], o[2], c[0], c[1], c[2], ' '.join(flag)))
+
+# --- one-shot sound wrappers: compare the Obj_PlaySfx3D arguments with the pushes before `call sndAddEmitter` ---
+import struct
+def f2b(x): return struct.unpack('<I', struct.pack('<f', float(x.rstrip('f'))))[0]
+bad = 0; n = 0
+for path in [x for x in sys.argv[1:] if not x.startswith('--')]:
+    src = open(path).read()
+    for m in re.finditer(r'void __cdecl (\w+)\(HalVec3\* pos\)\s*\{(?:[^{}]*?)Obj_PlaySfx3D\(pos, ([\d.]+f), ([\d.]+f), (\w+), (0x[0-9A-F]+), (0x[0-9A-F]+)\);', src):
+        h = re.search(r'RE_HOOK\((0x[0-9A-Fa-f]+), %s\)' % m.group(1), src)
+        if not h: continue
+        a = int(h.group(1), 16); sz = sizes[a]
+        out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % a, '--stop-address=%#x' % (a + sz), EXE]).decode().split('\n')
+        pushes = []
+        for t in out:
+            mm = re.match(r'\s*[0-9a-f]+:\t(?:[0-9a-f]{2} )+\s*\t?push\s+(0x[0-9a-f]+)', t)
+            if mm: pushes.append(int(mm.group(1), 16))
+        want = [int(m.group(6), 16), int(m.group(5), 16), int(m.group(4), 0), 0, f2b(m.group(3)), f2b(m.group(2))]
+        got = pushes[-6:]  # immediates before the call: mn, mx, fx, 0, comp, range (pos and dir are register pushes)
+        n += 1
+        if got != want:
+            bad += 1; print('SFX MISMATCH %08x %s: original %s, source %s' % (a, m.group(1), [hex(x) for x in got], [hex(x) for x in want]))
+print('sfx wrappers checked: %d, mismatches: %d' % (n, bad))
