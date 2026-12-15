@@ -669,17 +669,17 @@
 00556777	Gui_Unregister	void __cdecl Gui_Unregister(void)	
 005567ae	Gui_Startup	s32 __cdecl Gui_Startup(void)	Acquires BITMAP.buffers, DIRECTORY.find, KEYBOARD.input
 005569c6	Gui_Shutdown	void __cdecl Gui_Shutdown(void)	
-00556a62	Gui_Fn556a62		role not identified yet; size 215
-00556b39	Gui_Fn556b39		role not identified yet; size 117
+00556a62	Gui_Acquire	s32 __cdecl Gui_Acquire(InsaneBitmap *screen, s32 w, s32 h, s32 unused)	Reference counted setup; the first call creates the root window
+00556b39	Gui_Release	void __cdecl Gui_Release(void)	Drops a reference; the last frees the root window
 00556bae	Gui_SetScreen	void __cdecl Gui_SetScreen(InsaneBitmap *screen)	GUI+0x08: sets the target bitmap and caches its font metrics
-00556bf7	Gui_Stub3	void __cdecl Gui_Stub3(void)	GUI+0x0c empty
-00556c01	Gui_Stub4	void __cdecl Gui_Stub4(void)	GUI+0x10 empty
-00556c06	Gui_Stub5	void __cdecl Gui_Stub5(void)	GUI+0x14 empty
-00556c0d	Gui_PollEvents	void __cdecl Gui_PollEvents(void)	GUI+0x00: reads mouse state and the pending key, then Gui_PostEvent
-00556c52	Gui_PostEvent	void __cdecl Gui_PostEvent(s32 x, s32 y, s32 buttons, s32 key)	GUI+0x04: window event dispatch (mouse buttons/keys to the focus window and its parents)
-00556c6f	Gui_DispatchEvent	void __cdecl Gui_DispatchEvent(s32 x, s32 y, s32 buttons, s32 key)	Core of Gui_PostEvent: hit test, capture, click/double click, key routing
-00556d4f	Dlg_Fn556d4f		role not identified yet; size 526
-00556f5d	Dlg_Fn556f5d		role not identified yet; size 194
+00556bf7	Gui_GetScreen	InsaneBitmap * __cdecl Gui_GetScreen(void)	GUI slot: current screen bitmap
+00556c01	Gui_Slot_Nop	void __cdecl Gui_Slot_Nop(void)	empty GUI slot
+00556c06	Gui_Slot_Zero	s32 __cdecl Gui_Slot_Zero(void)	GUI slot returning 0
+00556c0d	Gui_PollEvents	s32 __cdecl Gui_PollEvents(void)	GUI slot 0: mouse + key then dispatch
+00556c52	Gui_PostEvent	s32 __cdecl Gui_PostEvent(s32 x, s32 y, s32 buttons, s32 key)	GUI slot 1
+00556c6f	Gui_DispatchEvent	s32 __cdecl Gui_DispatchEvent(s32 x, s32 y, s32 buttons, s32 key)	Returns key if unhandled, -1 if nothing handled, else 0
+00556d4f	Gui_RouteMouse_	s32 __cdecl Gui_RouteMouse_(u8 *win, s32 x, s32 y, s32 buttons, s32 prevX, s32 prevY, s32 prevButtons)	Mouse routing through the window tree
+00556f5d	Gui_RouteKey	s32 __cdecl Gui_RouteKey(u8 *win, s32 key)	Key routing through the window tree
 00557020	Dlg_ProgressOpen	void * __cdecl Dlg_ProgressOpen(const char *title, s32 a, s32 b)	GUI+0x9c: opens the progress dialog ('Processing Records', Cancel button)
 00557263	Dlg_ProgressUpdate	s32 __cdecl Dlg_ProgressUpdate(void **dlg, s32 cur, s32 max, const char *fmt, ...)	GUI+0xa0: updates bar and text, returns nonzero when cancelled
 005575d6	Dlg_ProgressClose	void __cdecl Dlg_ProgressClose(void *dlg)	GUI+0xa4
