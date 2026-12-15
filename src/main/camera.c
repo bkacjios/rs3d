@@ -13,9 +13,9 @@ static inline bool X87IsZero(f32 x)
     return !(x < 0.0f || x > 0.0f);
 }
 
-static inline bool X87IsZeroVec(const HalVec3& v)
+static inline bool X87IsZeroVec(const HalVec3* v)
 {
-    return X87IsZero(v.x) && X87IsZero(v.y) && X87IsZero(v.z);
+    return X87IsZero(v->x) && X87IsZero(v->y) && X87IsZero(v->z);
 }
 
 // Chase camera (type 3): moves cam->pos towards the target point (the follow matrix's offset
@@ -41,7 +41,7 @@ static f32 Camera_ChaseStep(Camera* cam, f32* dtInOut)
 
     HalMatrix m = *cam->follow;
     HalVec3 off = cam->offset;
-    if (!X87IsZeroVec(off)) {
+    if (!X87IsZeroVec(&off)) {
         HalVec3 p;
         hal_MtxTransformPoint(&m, &off, &p);
         m.t = p;
@@ -151,7 +151,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
             Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
         }
         off = cam->offset;
-        if (!X87IsZeroVec(off)) {
+        if (!X87IsZeroVec(&off)) {
             hal_MtxTransformPoint(&cam->view, &off, &p);
             cam->view.t = p;
         }
@@ -160,7 +160,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
     case CAMTYPE_EULER:
         off = cam->offset;
         Mtx_FromPosEuler(&cam->view, &cam->pos, cam->euler);
-        if (!X87IsZeroVec(off)) {
+        if (!X87IsZeroVec(&off)) {
             hal_MtxTransformPoint(&cam->view, &off, &p);
             cam->view.t = p;
         }
@@ -204,7 +204,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
             // Keep within 2.5 of the pivot point.
             hal_MtxTransformPoint(cam->target, &cam->targetOffset, &p);
             HalVec3 d = { cam->pos.x - p.x, cam->pos.y - p.y, cam->pos.z - p.z };
-            if (!X87IsZeroVec(d) && hal_VecLength(&d) >= 2.5f) {
+            if (!X87IsZeroVec(&d) && hal_VecLength(&d) >= 2.5f) {
                 Vec_SafeNormalize(&d);
                 Vec_AddScaled(&cam->pos, &p, 2.5f, &d);
                 cam->view.t = cam->pos;
@@ -220,7 +220,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         // Snap to the pivot when 8.75 or more away from its point.
         hal_MtxTransformPoint(cam->target, &cam->targetOffset, &p);
         HalVec3 d = { cam->pos.x - p.x, cam->pos.y - p.y, cam->pos.z - p.z };
-        if (!X87IsZeroVec(d) && hal_VecLength(&d) >= 8.75f) {
+        if (!X87IsZeroVec(&d) && hal_VecLength(&d) >= 8.75f) {
             cam->view = *cam->target;
             cam->pos = cam->view.t;
             Camera_SaveFov();
@@ -323,7 +323,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
         if (cam->target != NULL) {
             m = *cam->target;
             off = cam->targetOffset;
-            if (!X87IsZeroVec(off)) {
+            if (!X87IsZeroVec(&off)) {
                 hal_MtxTransformPoint(&m, &off, &p);
                 m.t = p;
             }
@@ -366,10 +366,10 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             HalQuat q;
 
             // 1. Turn the view straight at the target point (immediate).
-            fwd = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
+            fwd = (HalVec3){ cam->view.m[2], cam->view.m[5], cam->view.m[8] };
             Vec_SafeNormalize(&fwd);
             axis = m.t;
-            dir = { m.t.x - cam->view.t.x, m.t.y - cam->view.t.y, m.t.z - cam->view.t.z };
+            dir = (HalVec3){ m.t.x - cam->view.t.x, m.t.y - cam->view.t.y, m.t.z - cam->view.t.z };
             Vec_SafeNormalize(&dir);
             hal_VecCross(&axis, &fwd, &dir);
             Vec_SafeNormalize(&axis);
@@ -384,7 +384,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
 
             // 2. Roll error: the view's up vector, swung so the view faces along the target's
             //    forward, against the target's up; signed by the target's forward.
-            fwd = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
+            fwd = (HalVec3){ cam->view.m[2], cam->view.m[5], cam->view.m[8] };
             Vec_SafeNormalize(&fwd);
             HalVec3 tf = { m.m[2], m.m[5], m.m[8] };
             Vec_SafeNormalize(&tf);
@@ -401,7 +401,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             Vec_SafeNormalize(&tu);
             angle = (f32)Camera_AngleBetween(&swung, &tu);
             hal_VecCross(&swung, &swung, &tu);
-            tf = { m.m[2], m.m[5], m.m[8] };
+            tf = (HalVec3){ m.m[2], m.m[5], m.m[8] };
             Vec_SafeNormalize(&tf);
             if (!(hal_VecDot(&swung, &tf) >= 0.0f))   // x87: NaN negates too
                 angle = -angle;
@@ -425,7 +425,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             }
 
             if (crt_fabs((double)angle) > (double)0.01f) {
-                axis = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
+                axis = (HalVec3){ cam->view.m[2], cam->view.m[5], cam->view.m[8] };
                 Vec_SafeNormalize(&axis);
                 hal_QuatFromAxisAngle(&q, &axis, angle);
                 hal_QuatToMtx(&q, &m);   // (m is not needed after this in mode 1)
@@ -453,7 +453,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             if (a->type == CAMTYPE_EULER && b->type == CAMTYPE_EULER && a->target == b->target) {
                 m = *a->target;
                 off = a->targetOffset;
-                if (!X87IsZeroVec(off)) {
+                if (!X87IsZeroVec(&off)) {
                     hal_MtxTransformPoint(&m, &off, &p);
                     m.t = p;
                 }

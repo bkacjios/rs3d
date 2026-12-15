@@ -114,7 +114,7 @@ void __cdecl Bitmap_Relocate(void* header, s32 base)
 RE_HOOK(0x0046C2D0, Bitmap_Relocate);
 
 // ---- object helpers (00466142, 00466160) --------------------------------
-struct PLATFORM_HalVec3 { f32 x, y, z; };
+typedef struct PLATFORM_HalVec3 { f32 x, y, z; } PLATFORM_HalVec3;
 RE_FUNC(0x00568950, void, __fastcall, PLATFORM_hal_MtxTransformPoint, (void* m, PLATFORM_HalVec3* in, PLATFORM_HalVec3* out));
 RE_FUNC(0x0046D35C, u16, __cdecl, PLATFORM_List_Create, (void* owner));
 

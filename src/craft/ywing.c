@@ -71,7 +71,7 @@ s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x005EA790)), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Ywing_Init)), ((void (__cdecl*)(void*, f32))(Ywing_Control)), ((void (__cdecl*)(void*, f32))(Ywing_Update)), Ywing_SetupIonCannon,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x0042685F, Ywing_Handler);
 
@@ -122,7 +122,7 @@ static const CraftTuning kYwingTuning = {
 void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 1, 350);
-    Craft_ApplyTuning(cv, kYwingTuning);
+    Craft_ApplyTuning(cv, &kYwingTuning, true);
     vars->aimId = -1;
     vars->unk_08 = 0;
     vars->unk_0c = 0;

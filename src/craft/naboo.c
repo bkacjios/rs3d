@@ -80,7 +80,7 @@ s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x005E9A68)), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
         ((void (__cdecl*)(void*, s32, u16))(Naboo_Init)), ((void (__cdecl*)(void*, f32))(Naboo_Control)), ((void (__cdecl*)(void*, f32))(Naboo_Update)), NULL,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x00419A46, Naboo_Handler);
 
@@ -174,7 +174,7 @@ static const CraftTuning kNabooTuning = {
 void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 8, 150);
-    Craft_ApplyTuning(cv, kNabooTuning);
+    Craft_ApplyTuning(cv, &kNabooTuning, true);
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
     vars->secGun = 0;
     vars->aimId = -1;

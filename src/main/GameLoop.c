@@ -368,7 +368,7 @@ void __cdecl GameLoop_ModeDeath(f32 dt)
 RE_HOOK(0x0046B04A, GameLoop_ModeDeath);
 
 // Message 3 argument (update): the frame time.
-struct UpdateMsg { f32 dt; u32 zero; };
+typedef struct UpdateMsg { f32 dt; u32 zero; } UpdateMsg;
 
 // Message 4 argument (draw), built per viewport on the stack of GameLoop_Run.
 typedef struct DrawMsg DrawMsg;
@@ -650,8 +650,8 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
         u8* player = g_PlayerActive + p * 0x2a0;
         if (*player == 0)
             continue;
-        u32& craftType = *((u32*)(player + 0x294));
-        craftType = crafts[p];
+        u32 craftType = crafts[p];
+        *((u32*)(player + 0x294)) = craftType;
         if (Camera_LoadCockpitModel(p) != 0)
             return;
 

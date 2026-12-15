@@ -206,7 +206,7 @@ s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x005EA5C8)), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
         ((void (__cdecl*)(void*, s32, u16))(Xwing_Init)), ((void (__cdecl*)(void*, f32))(Xwing_Control)), ((void (__cdecl*)(void*, f32))(Xwing_Update)), NULL,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x004255C7, Xwing_Handler);
 
@@ -264,7 +264,7 @@ static const CraftTuning kXwingTuning = {
 void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 0, 150);
-    Craft_ApplyTuning(cv, kXwingTuning);
+    Craft_ApplyTuning(cv, &kXwingTuning, true);
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
     vars->foilT = 0.0f;
     vars->foilsClosed = 0;

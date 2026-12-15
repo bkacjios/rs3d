@@ -43,38 +43,38 @@ struct CraftTuning {
 };
 
 // The tuning stores of <craft>_Init, then the rates and impulses every craft clears.
-static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning& t, bool setSpeed = true)
+static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning* t, bool setSpeed)
 {
     if (setSpeed) {
-        cv->speed = t.speed;
-        cv->targetSpeed = t.speed;
-        cv->accelStep = t.accelStep;
-        cv->decelStep = t.decelStep;
+        cv->speed = t->speed;
+        cv->targetSpeed = t->speed;
+        cv->accelStep = t->accelStep;
+        cv->decelStep = t->decelStep;
     }
-    cv->turnScale = t.turnScale;
-    cv->bankTurnGain = t.bankTurnGain;
-    cv->unk_104 = t.unk_104;
-    cv->hoverHeight = t.hoverHeight;
-    cv->rollGain = t.rollGain;
-    cv->pitchGain = t.pitchGain;
-    cv->yawGain = t.yawGain;
-    cv->bankLimit = t.bankLimit;
-    cv->pitchLimit = t.pitchLimit;
-    cv->pitchRecoverRate = t.pitchRecoverRate;
-    cv->levelRate = t.levelRate;
-    cv->hitRollKick = t.hitRollKick;
-    cv->rollImpulseDecay = t.rollImpulseDecay;
-    cv->unk_144 = t.unk_144;
-    cv->hitPitchKick = t.hitPitchKick;
-    cv->pitchImpulseDecay = t.pitchImpulseDecay;
-    cv->unk_154 = t.unk_154;
-    cv->deadzoneX = t.deadzoneX;
-    cv->deadzoneY = t.deadzoneY;
-    cv->refireTimer = t.refireTimer;
-    cv->refireDelay = t.refireDelay;
-    cv->unk_168 = t.unk_168;
-    cv->unk_170 = t.unk_170;
-    cv->unk_174 = t.unk_174;
+    cv->turnScale = t->turnScale;
+    cv->bankTurnGain = t->bankTurnGain;
+    cv->unk_104 = t->unk_104;
+    cv->hoverHeight = t->hoverHeight;
+    cv->rollGain = t->rollGain;
+    cv->pitchGain = t->pitchGain;
+    cv->yawGain = t->yawGain;
+    cv->bankLimit = t->bankLimit;
+    cv->pitchLimit = t->pitchLimit;
+    cv->pitchRecoverRate = t->pitchRecoverRate;
+    cv->levelRate = t->levelRate;
+    cv->hitRollKick = t->hitRollKick;
+    cv->rollImpulseDecay = t->rollImpulseDecay;
+    cv->unk_144 = t->unk_144;
+    cv->hitPitchKick = t->hitPitchKick;
+    cv->pitchImpulseDecay = t->pitchImpulseDecay;
+    cv->unk_154 = t->unk_154;
+    cv->deadzoneX = t->deadzoneX;
+    cv->deadzoneY = t->deadzoneY;
+    cv->refireTimer = t->refireTimer;
+    cv->refireDelay = t->refireDelay;
+    cv->unk_168 = t->unk_168;
+    cv->unk_170 = t->unk_170;
+    cv->unk_174 = t->unk_174;
     cv->rollImpulse = 0.0f;
     cv->pitchImpulse = 0.0f;
     cv->unk_11c = 0.0f;

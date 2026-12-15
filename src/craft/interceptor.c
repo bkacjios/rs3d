@@ -17,7 +17,7 @@ struct InterceptorVars {
 void __cdecl Interceptor_Control(InterceptorVars* vars, f32 dt)
 {
     static const ScaledThrottle k = {0.375f, 0.225f, 0.375f, 2.25f, 0.45f, 3.375f, 4.5f, 2.25f, false};
-    Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, k);
+    Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, &k);
 }
 RE_HOOK(0x00417FC2, Interceptor_Control);
 
@@ -69,7 +69,7 @@ s32 __cdecl Interceptor_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x00646148)), 0.125f, 0.125f, 7, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Interceptor_Init)), ((void (__cdecl*)(void*, f32))(Interceptor_Control)), ((void (__cdecl*)(void*, f32))(Interceptor_Update)), NULL,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x0041884F, Interceptor_Handler);
 
@@ -124,7 +124,7 @@ static const CraftTuning kInterceptorTuning = {
 void __cdecl Interceptor_Init(InterceptorVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 6, 50);
-    Craft_ApplyTuning(cv, kInterceptorTuning);
+    Craft_ApplyTuning(cv, &kInterceptorTuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
     vars->aimId = -1;

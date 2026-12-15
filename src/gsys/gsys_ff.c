@@ -31,7 +31,7 @@ struct FFDiEffect {
     u32 typeParamsSize;
     void* typeParams;
 };
-struct FFDiPeriodic { u32 magnitude; s32 offset; u32 phase; u32 period; };
+typedef struct FFDiPeriodic { u32 magnitude; s32 offset; u32 phase; u32 period; } FFDiPeriodic;
 
 // IDirectInputDevice2 / IDirectInputEffect vtable slots.
 typedef int (__stdcall *CreateEffectFn)(void* self, const void* guid, const FFDiEffect* eff, void** out, void* outer);

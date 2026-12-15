@@ -63,16 +63,16 @@ struct CraftDesc {
 // Parts of the handler, so craft files with extras can use them one by one.
 
 // MSG_CREATE. params[0] is the player index as a float; below 0 the craft is not the player's.
-static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDesc& d)
+static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDesc* d)
 {
-    void* vars = gsys_malloc(d.varsSize, 0);
+    void* vars = gsys_malloc(d->varsSize, 0);
     obj->mem = vars;
     if (vars == NULL)
-        Assert_Fail(d.varsExpr, d.file, d.varsLine);
+        Assert_Fail(d->varsExpr, d->file, d->varsLine);
     CraftVars* cv = Player_Craft((s32)params[0]);
-    cv->inst = Model_CreateInst(d.model);
+    cv->inst = Model_CreateInst(d->model);
     if (cv->inst == NULL)
-        Assert_Fail("cv->inst != NULL", d.file, d.instLine);
+        Assert_Fail("cv->inst != NULL", d->file, d->instLine);
     cv->objId = obj->id;
     obj->inst = cv->inst;
     obj->frame = &cv->body;
@@ -84,20 +84,20 @@ static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDes
         status = CRAFTST_PLAYER;
     }
     Craft_PlaceAtStart(cv, NULL);
-    d.init(vars, (s32)params[0], status);
+    d->init(vars, (s32)params[0], status);
     return vars;
 }
 
 // MSG_CREATE, second half: weapons, trails, object lists, shadow, engine sound and glow objects.
-static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const CraftDesc& d)
+static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const CraftDesc* d)
 {
-    if (d.afterInit)
-        d.afterInit();
+    if (d->afterInit)
+        d->afterInit();
     cv->secondaryType = Secondary_SetupFromProfile(0);
-    Trails_Create(cv, 0, d.trailParams);
+    Trails_Create(cv, 0, d->trailParams);
     List_Insert(g_ObjListIds[1], obj);
     List_Insert(g_ObjListIds[0xe], obj);
-    cv->shadow = Shadow_Create(d.shadowW, d.shadowL, d.shadowType);
+    cv->shadow = Shadow_Create(d->shadowW, d->shadowL, d->shadowType);
     u16 soundParams[2] = {obj->id, cv->craftType};
     Obj_Create(((void*)(EngineSound_Handler)), soundParams, 1, 100);
     Obj_Create(((void*)(Glow_Handler)), &obj->id, 1, 100);
@@ -148,19 +148,19 @@ static inline void Craft_HandleHit(CraftVars* cv, ObjHitMsg* hit)
 }
 
 // MSG_RESET: respawn at the last position, invulnerable for 2 s.
-static inline void Craft_HandleReset(void* vars, CraftVars* cv, const CraftDesc& d)
+static inline void Craft_HandleReset(void* vars, CraftVars* cv, const CraftDesc* d)
 {
     cv->statusFlags &= ~CRAFTST_EXPLODED;
     cv->statusFlags |= CRAFTST_INVULN;
     cv->invulnTimer = 2.0f;
     Craft_PlaceAtStart(cv, &cv->body.frame.pos.x);
-    d.init(vars, cv->player, CRAFTST_INVULN);
+    d->init(vars, cv->player, CRAFTST_INVULN);
     Secondary_ResetAll();
     Trails_Reset(0);
 }
 
 // The whole handler for the craft without extras. Always returns 1.
-static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const CraftDesc& d)
+static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const CraftDesc* d)
 {
     void* vars = obj->mem;
     if (msg != MSG_DESTROY && (g_LoopFlags & 4))
@@ -172,11 +172,11 @@ static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const Craft
         break;
     }
     case MSG_DESTROY:
-        Craft_HandleDestroy(Player_Craft(*((s32*)(vars))), d.freeOrder);
+        Craft_HandleDestroy(Player_Craft(*((s32*)(vars))), d->freeOrder);
         break;
     case MSG_UPDATE:
-        d.control(vars, *((f32*)(data)));
-        d.update(vars, *((f32*)(data)));
+        d->control(vars, *((f32*)(data)));
+        d->update(vars, *((f32*)(data)));
         break;
     case MSG_DRAW:
         Craft_HandleDraw(Player_Craft(*((s32*)(vars))), ((void**)(data)));

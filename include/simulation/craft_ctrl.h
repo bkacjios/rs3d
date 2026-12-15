@@ -78,22 +78,22 @@ struct ScaledThrottle {
 };
 
 // Body of Falcon_Control / T16_Control / Interceptor_Control. *scale is reset to 1 after the speed update.
-static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f32 dt, const ScaledThrottle& k)
+static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f32 dt, const ScaledThrottle* k)
 {
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         f32 target = cv->targetSpeed;
-        f32 camDist = k.camDist;
+        f32 camDist = k->camDist;
         if (!Ctrl_IsActionDown(player, ACT_BRAKE) && !Ctrl_IsActionDown(player, ACT_BOOST))
             Craft_ThrottleFromStick(&target, &camDist, 0, dt);
         if (Ctrl_IsActionDown(player, ACT_BRAKE) && !Ctrl_IsActionDown(player, ACT_BOOST)) {
-            target = target - k.step;
-            camDist = camDist - k.camStep;
+            target = target - k->step;
+            camDist = camDist - k->camStep;
         }
-        if (target < k.minSpeed * *scale)
-            target = k.minSpeed * *scale;
-        target = Ctrl_GetActionHeldTime(player, ACT_BOOST) / 1.0f * k.holdGain + target;
+        if (target < k->minSpeed * *scale)
+            target = k->minSpeed * *scale;
+        target = Ctrl_GetActionHeldTime(player, ACT_BOOST) / 1.0f * k->holdGain + target;
         Ctrl_GetActionHeldTime(player, ACT_BOOST);   // read again into a local the original never uses
-        if (!k.engineGlow) {
+        if (!k->engineGlow) {
         } else if ((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(player, ACT_BRAKE)) ||
                    Ctrl_IsActionDown(player, ACT_BOOST)) {
             if (Craft_GetSFoil(0) == 0)
@@ -104,23 +104,23 @@ static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f3
         // cruise creep; note the unscaled speed test against the scaled clamp
         if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
             !Ctrl_IsActionDown(player, ACT_BRAKE) && !Ctrl_IsActionDown(player, ACT_BOOST) &&
-            cv->speed < k.cruise) {
-            target = target + k.step;
-            if (target > k.cruise * *scale)
-                target = k.cruise * *scale;
+            cv->speed < k->cruise) {
+            target = target + k->step;
+            if (target > k->cruise * *scale)
+                target = k->cruise * *scale;
         }
         if (camDist < 0.0f)
             camDist = 0.0f;
-        if (cv->speed >= k.maxSpeed * *scale)
+        if (cv->speed >= k->maxSpeed * *scale)
             camDist = 0.0f;
-        if (target > k.maxSpeed * *scale)
-            target = k.maxSpeed * *scale;
+        if (target > k->maxSpeed * *scale)
+            target = k->maxSpeed * *scale;
         Craft_UpdateEngineEffects(target, cv->speed, *scale, 1, 0);
         cv->targetSpeed = target;
         Craft_StepSpeed(cv, target);
         *scale = 1.0f;
     }
     Craft_Fly(cv, dt);
-    f32 zoom = (cv->speed - k.minSpeed * *scale) / (k.zoomRange * *scale) + 1.0f;
-    Camera_UpdateCraft(player, k.camDist, k.camDist, &Player_Craft(player)->orient, zoom, dt);
+    f32 zoom = (cv->speed - k->minSpeed * *scale) / (k->zoomRange * *scale) + 1.0f;
+    Camera_UpdateCraft(player, k->camDist, k->camDist, &Player_Craft(player)->orient, zoom, dt);
 }

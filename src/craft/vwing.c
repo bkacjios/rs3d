@@ -148,7 +148,7 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
     };
     bool isBig = (g_GameInfoFlags3 & 2) != 0;
     if (msg != MSG_DRAW || (g_LoopFlags & 4))
-        return Craft_HandleMsg(obj, msg, data, isBig ? big : normal);
+        return Craft_HandleMsg(obj, msg, data, isBig ? &big : &normal);
 
     CraftVars* cv = Player_Craft(*((s32*)(obj->mem)));
     void** args = ((void**)(data));
@@ -243,7 +243,7 @@ static const CraftTuning kVwingTuning = {
 void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 3, 150);
-    Craft_ApplyTuning(cv, kVwingTuning);
+    Craft_ApplyTuning(cv, &kVwingTuning, true);
     cv->boostTimer = 0.0f;
     vars->heat = 0.0f;
     vars->overheated = 0;

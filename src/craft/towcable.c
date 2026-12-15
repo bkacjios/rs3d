@@ -288,7 +288,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
     case TOWST_ATTACH:
         if (tc->hasAnchor)
             tc->hasAnchor = TowCable_Nop();
-        d = { tc->hook[0] - hook->pos.x, tc->hook[1] - hook->pos.y, tc->hook[2] - hook->pos.z };
+        d = (HalVec3){ tc->hook[0] - hook->pos.x, tc->hook[1] - hook->pos.y, tc->hook[2] - hook->pos.z };
         len = hal_VecLength(&d);
         if (!Tow_IsZero(len)) {
             d.x = d.x / len;
@@ -308,7 +308,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
         if (tc->hasAnchor)
             tc->hasAnchor = TowCable_Nop();
         TowSegment* h = &segs[tc->head];
-        d = { h->pos.x - hook->pos.x, h->pos.y - hook->pos.y, h->pos.z - hook->pos.z };
+        d = (HalVec3){ h->pos.x - hook->pos.x, h->pos.y - hook->pos.y, h->pos.z - hook->pos.z };
         len = hal_VecLength(&d);
         if (!Tow_IsZero(len)) {
             h->active = 1;
@@ -344,7 +344,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
                                                  //  when no leg is within 1000)
             for (s32 j = 0; j < 4; j++) {
                 const HalVec3* leg = (const HalVec3*)((const u8*)legs + j * 0x30);
-                d = { leg->x - seg->pos.x, leg->y - seg->pos.y, leg->z - seg->pos.z };
+                d = (HalVec3){ leg->x - seg->pos.x, leg->y - seg->pos.y, leg->z - seg->pos.z };
                 f32 l = hal_VecLength(&d);
                 if (best > l) {
                     best = l;
@@ -401,9 +401,9 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
             continue;
         if (i != 0) {
             TowSegment* next = &segs[Tow_Index(tc->head, i - 1)];
-            d = { next->pos.x - seg->pos.x, next->pos.y - seg->pos.y, next->pos.z - seg->pos.z };
+            d = (HalVec3){ next->pos.x - seg->pos.x, next->pos.y - seg->pos.y, next->pos.z - seg->pos.z };
         } else {
-            d = { tc->end.x - seg->pos.x, tc->end.y - seg->pos.y, tc->end.z - seg->pos.z };
+            d = (HalVec3){ tc->end.x - seg->pos.x, tc->end.y - seg->pos.y, tc->end.z - seg->pos.z };
         }
         unsettled |= seg->settled == 0;
         len = hal_VecNormalize(&d);

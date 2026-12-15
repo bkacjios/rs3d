@@ -14,7 +14,7 @@ struct FalconVars {
 void __cdecl Falcon_Control(FalconVars* vars, f32 dt)
 {
     static const ScaledThrottle k = {0.65625f, 0.09375f, 0.65625f, 2.25f, 0.1875f, 3.0f, 5.625f, 3.375f, true};
-    Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, k);
+    Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, &k);
 }
 RE_HOOK(0x0041692F, Falcon_Control);
 
@@ -52,7 +52,7 @@ s32 __cdecl Falcon_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x00646140)), 0.6125f, 0.6125f, 5, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Falcon_Init)), ((void (__cdecl*)(void*, f32))(Falcon_Control)), ((void (__cdecl*)(void*, f32))(Falcon_Update)), NULL,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x0041787F, Falcon_Handler);
 
@@ -110,7 +110,7 @@ RE_FUNC(0x00416F79, void, __cdecl, Falcon_FindNodes, (FalconVars* vars));
 void __cdecl Falcon_Init(FalconVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 5, 400);
-    Craft_ApplyTuning(cv, kFalconTuning);
+    Craft_ApplyTuning(cv, &kFalconTuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
     Falcon_FindNodes(vars);

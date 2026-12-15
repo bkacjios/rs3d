@@ -14,7 +14,7 @@ struct T16Vars {
 void __cdecl T16_Control(T16Vars* vars, f32 dt)
 {
     static const ScaledThrottle k = {0.375f, 0.3f, 0.375f, 1.875f, 0.6f, 3.0f, 6.0f, 4.125f, true};
-    Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, k);
+    Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, &k);
 }
 RE_HOOK(0x0041CA09, T16_Control);
 
@@ -50,7 +50,7 @@ s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x005E9E28)), 0.25f, 0.25f, 6, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(T16_Init)), ((void (__cdecl*)(void*, f32))(T16_Control)), ((void (__cdecl*)(void*, f32))(T16_Update)), NULL,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x0041D0A8, T16_Handler);
 
@@ -108,7 +108,7 @@ static const CraftTuning kT16Tuning = {
 void __cdecl T16_Init(T16Vars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 7, 80);
-    Craft_ApplyTuning(cv, kT16Tuning);
+    Craft_ApplyTuning(cv, &kT16Tuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
     Craft_InitSpeed(1.875f, 3.0f, 6.0f, 0.375f, 0.3f, 0.6f, cv);

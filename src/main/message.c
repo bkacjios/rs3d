@@ -30,24 +30,24 @@ static const int NUM_NODES = 0x800;
 static const int NUM_OBJS = 0xc0;
 static const int MAX_GROUPS_MEMBER = 16;
 
-static inline ObjNode& Node(u16 id) { return g_nodesPool[id]; }
+static inline ObjNode* Node(u16 id) { return &g_nodesPool[id]; }
 
 // Puts node at the head of the free list (it must already be unlinked).
 static inline void Node_PushFree(u16 node)
 {
-    Node(node).next = g_nodeFreeHead;
+    Node(node)->next = g_nodeFreeHead;
     if (g_nodeFreeHead != NODE_NIL)
-        Node(g_nodeFreeHead).prev = node;
-    Node(node).prev = NODE_NIL;
+        Node(g_nodeFreeHead)->prev = node;
+    Node(node)->prev = NODE_NIL;
     g_nodeFreeHead = node;
 }
 
 static inline void Node_Unlink(u16 node)
 {
-    if (Node(node).next != NODE_NIL)
-        Node(Node(node).next).prev = Node(node).prev;
-    if (Node(node).prev != NODE_NIL)
-        Node(Node(node).prev).next = Node(node).next;
+    if (Node(node)->next != NODE_NIL)
+        Node(Node(node)->next)->prev = Node(node)->prev;
+    if (Node(node)->prev != NODE_NIL)
+        Node(Node(node)->prev)->next = Node(node)->next;
 }
 
 // 0046d250
@@ -62,15 +62,15 @@ void __cdecl Node_InitPool()
         g_nodesPool[i].next = (u16)(i + 1);
     }
     // Node 0: head of the all-objects list, node 1: its tail sentinel.
-    Node(0).prev = NODE_NIL;
-    Node(0).next = 1;
-    Node(1).prev = 0; // overwritten below: the original stores both
-    Node(1).next = NODE_NIL;
-    Node(1).next = NODE_NIL;
-    Node(1).prev = NODE_NIL;
+    Node(0)->prev = NODE_NIL;
+    Node(0)->next = 1;
+    Node(1)->prev = 0; // overwritten below: the original stores both
+    Node(1)->next = NODE_NIL;
+    Node(1)->next = NODE_NIL;
+    Node(1)->prev = NODE_NIL;
     // Free list: 2 .. 2047
-    Node(2).prev = NODE_NIL;
-    Node(NUM_NODES - 1).next = NODE_NIL;
+    Node(2)->prev = NODE_NIL;
+    Node(NUM_NODES - 1)->next = NODE_NIL;
     g_nodeFreeHead = 2;
 }
 RE_HOOK(0x0046D250, Node_InitPool);
@@ -87,9 +87,9 @@ RE_HOOK(0x0046D342, Node_ShutdownPool);
 static inline u16 Node_PopFree()
 {
     u16 node = g_nodeFreeHead;
-    g_nodeFreeHead = Node(node).next;
+    g_nodeFreeHead = Node(node)->next;
     if (g_nodeFreeHead != NODE_NIL)
-        Node(g_nodeFreeHead).prev = NODE_NIL;
+        Node(g_nodeFreeHead)->prev = NODE_NIL;
     return node;
 }
 
@@ -100,9 +100,9 @@ u16 __cdecl List_Create(GameObj* owner)
     if (g_nodeFreeHead == NODE_NIL)
         return NODE_NIL;
     u16 node = Node_PopFree();
-    Node(node).prev = NODE_NIL;
-    Node(node).next = NODE_NIL;
-    Node(node).obj = NULL;
+    Node(node)->prev = NODE_NIL;
+    Node(node)->next = NODE_NIL;
+    Node(node)->obj = NULL;
     if (owner != NULL) {
         if (owner->numGroups >= MAX_GROUPS_MEMBER)
             Assert_Fail("obj->num_groups_member < MAX_GROUPS_MEMBER", kFile, 0x99);
@@ -127,19 +127,19 @@ u16 __cdecl List_Insert(u16 list, GameObj* obj)
     u16 node = Node_PopFree();
 
     u16 after = list;
-    for (u16 cur = list; cur != NODE_NIL; cur = Node(cur).next) {
-        if (Node(cur).obj != NULL) {
-            if (Node(cur).obj->priority <= priority)
+    for (u16 cur = list; cur != NODE_NIL; cur = Node(cur)->next) {
+        if (Node(cur)->obj != NULL) {
+            if (Node(cur)->obj->priority <= priority)
                 break;
             after = cur;
         }
     }
-    Node(node).next = Node(after).next;
-    if (Node(node).next != NODE_NIL)
-        Node(Node(node).next).prev = node;
-    Node(node).prev = after;
-    Node(after).next = node;
-    Node(node).obj = obj;
+    Node(node)->next = Node(after)->next;
+    if (Node(node)->next != NODE_NIL)
+        Node(Node(node)->next)->prev = node;
+    Node(node)->prev = after;
+    Node(after)->next = node;
+    Node(node)->obj = obj;
     if (obj != NULL) {
         obj->groups[obj->numGroups] = node;
         obj->numGroups++;
@@ -174,23 +174,23 @@ s32 __cdecl msg_SendToList(u16 list, s16 msg, void* data)
     u16 node = list;
     while (node != NODE_NIL) {
         u16 next;
-        GameObj* obj = Node(node).obj;
+        GameObj* obj = Node(node)->obj;
         if (obj == NULL) {
-            next = Node(node).next;
+            next = Node(node)->next;
         } else {
             obj->lock++;
             if ((obj->flags & OBJF_DELETED) == 0) {
-                u16 prev = Node(node).prev;
-                next = Node(node).next;
+                u16 prev = Node(node)->prev;
+                next = Node(node)->next;
                 s32 keepGoing = ((ObjHandlerFn)obj->handler)(obj, msg, data);
                 if (keepGoing == 0)
                     next = NODE_NIL;
-                else if (Node(node).prev == prev)
-                    next = Node(node).next;          // current node still in place
-                else if (next != NODE_NIL && Node(next).prev != prev)
+                else if (Node(node)->prev == prev)
+                    next = Node(node)->next;          // current node still in place
+                else if (next != NODE_NIL && Node(next)->prev != prev)
                     next = NODE_NIL;                 // list changed around us
             } else {
-                next = Node(node).next;
+                next = Node(node)->next;
             }
             obj->lock--;
             if (obj->lock == 0 && (obj->flags & OBJF_DELETED) != 0)
@@ -245,13 +245,13 @@ RE_HOOK(0x0046DA88, Obj_ShutdownPool);
 // (lowest priority first) and deletes the first object that is not locked.
 void __cdecl Obj_DeleteLowestPriority()
 {
-    u16 node = Node(1).prev;
+    u16 node = Node(1)->prev;
     while (true) {
         if (node == NODE_NIL)
             return;
-        if (Node(node).obj != NULL && Node(node).obj->lock == 0)
+        if (Node(node)->obj != NULL && Node(node)->obj->lock == 0)
             break;
-        node = Node(node).prev;
+        node = Node(node)->prev;
     }
     Obj_Delete(node);
 }
@@ -280,7 +280,7 @@ static u16 Obj_CreateWith(void* handler, void* params, u16 flags, s8 priority, s
     obj->id = List_Create(obj);
     if (obj->id == NODE_NIL)
         Assert_Fail("obj->id != NODE_NIL", kFile, lineId);
-    Node(obj->id).obj = obj;
+    Node(obj->id)->obj = obj;
     List_Insert(0, obj);
     Obj_AllocMem(obj);
     msg_SendToList(obj->id, createMsg, params);
@@ -366,7 +366,7 @@ RE_HOOK(0x0046DCCB, Obj_AllocMem);
 // are only marked; msg_SendToList deletes them when the last lock is released.
 void __cdecl Obj_Delete(u16 id)
 {
-    GameObj* obj = Node(id).obj;
+    GameObj* obj = Node(id)->obj;
     if (obj == NULL)
         return;
     if (obj->lock != 0) {
@@ -431,14 +431,14 @@ RE_HOOK(0x0046E263, Obj_FreeMem);
 // 0046e422
 GameObj* __cdecl Obj_Get(u16 id)
 {
-    return Node(id).obj;
+    return Node(id)->obj;
 }
 RE_HOOK(0x0046E422, Obj_Get);
 
 // 0046e438
 ObjFrame* __cdecl Obj_GetFrame(u16 id)
 {
-    GameObj* obj = Node(id).obj;
+    GameObj* obj = Node(id)->obj;
     return obj != NULL ? (ObjFrame*)obj->frame : NULL;
 }
 RE_HOOK(0x0046E438, Obj_GetFrame);
@@ -446,18 +446,18 @@ RE_HOOK(0x0046E438, Obj_GetFrame);
 static inline void Iter_Set(ObjListIter* it, u16 node)
 {
     it->cur = node;
-    it->next = Node(node).next;
-    it->nextNext = it->next == NODE_NIL ? NODE_NIL : Node(it->next).next;
+    it->next = Node(node)->next;
+    it->nextNext = it->next == NODE_NIL ? NODE_NIL : Node(it->next)->next;
 }
 
 // The iterator is still valid if the next node is where it was when the iterator was filled.
 static inline bool Iter_Valid(const ObjListIter* it)
 {
     u16 next = it->next;
-    if (next == Node(it->cur).next)
+    if (next == Node(it->cur)->next)
         return true;
-    return next != NODE_NIL && it->nextNext == Node(next).next &&
-           (it->nextNext == NODE_NIL || next == Node(it->nextNext).prev);
+    return next != NODE_NIL && it->nextNext == Node(next)->next &&
+           (it->nextNext == NODE_NIL || next == Node(it->nextNext)->prev);
 }
 
 // 0046e464: id of the first object at or after node `list`.
@@ -467,13 +467,13 @@ u16 __cdecl List_First(u16 list, ObjListIter* it)
     while (true) {
         if (node == NODE_NIL)
             return NODE_NIL;
-        if (Node(node).obj != NULL)
+        if (Node(node)->obj != NULL)
             break;
-        node = Node(node).next;
+        node = Node(node)->next;
     }
     if (it != NULL)
         Iter_Set(it, node);
-    return Node(node).obj->id;
+    return Node(node)->obj->id;
 }
 RE_HOOK(0x0046E464, List_First);
 
@@ -482,10 +482,10 @@ u16 __cdecl List_Next(ObjListIter* it)
 {
     if (!Iter_Valid(it))
         return NODE_NIL;
-    for (u16 node = it->next; node != NODE_NIL; node = Node(node).next) {
-        if (Node(node).obj != NULL) {
+    for (u16 node = it->next; node != NODE_NIL; node = Node(node)->next) {
+        if (Node(node)->obj != NULL) {
             Iter_Set(it, node);
-            return Node(node).obj->id;
+            return Node(node)->obj->id;
         }
     }
     return NODE_NIL;
@@ -500,10 +500,10 @@ ObjFrame* __cdecl List_FirstFrame(u16 list, ObjListIter* it)
     while (true) {
         if (node == NODE_NIL)
             return NULL;
-        obj = Node(node).obj;
+        obj = Node(node)->obj;
         if (obj != NULL && obj->frame != NULL)
             break;
-        node = Node(node).next;
+        node = Node(node)->next;
     }
     if (it != NULL)
         Iter_Set(it, node);
@@ -516,8 +516,8 @@ ObjFrame* __cdecl List_NextFrame(ObjListIter* it)
 {
     if (!Iter_Valid(it))
         return NULL;
-    for (u16 node = it->next; node != NODE_NIL; node = Node(node).next) {
-        GameObj* obj = Node(node).obj;
+    for (u16 node = it->next; node != NODE_NIL; node = Node(node)->next) {
+        GameObj* obj = Node(node)->obj;
         if (obj != NULL && obj->frame != NULL) {
             Iter_Set(it, node);
             return (ObjFrame*)obj->frame;
@@ -533,10 +533,10 @@ u16 __cdecl Obj_MakeRef(u16 ownerId, u16 targetId)
 {
     (void)ownerId;
     s16 ref = -1;
-    if (targetId != NODE_NIL && Node(targetId).obj != NULL) {
+    if (targetId != NODE_NIL && Node(targetId)->obj != NULL) {
         ref = (s16)List_Create(NULL);
         if (ref != -1)
-            List_Insert((u16)ref, Node(targetId).obj);
+            List_Insert((u16)ref, Node(targetId)->obj);
     }
     return (u16)ref;
 }
@@ -548,12 +548,12 @@ void __cdecl List_Free(u16 list)
 {
     u16 node = list;
     while (node != NODE_NIL) {
-        u16 next = Node(node).next;
-        if (Node(node).obj == NULL) {
+        u16 next = Node(node)->next;
+        if (Node(node)->obj == NULL) {
             Node_Unlink(node);
             Node_PushFree(node);
         } else {
-            Node_Remove(node, Node(node).obj);
+            Node_Remove(node, Node(node)->obj);
         }
         node = next;
     }
@@ -563,9 +563,9 @@ RE_HOOK(0x0046E945, List_Free);
 // 0046eacf: id of the object in the first node after the head.
 u16 __cdecl Ref_GetId(u16 list)
 {
-    if (list == NODE_NIL || Node(list).next == NODE_NIL)
+    if (list == NODE_NIL || Node(list)->next == NODE_NIL)
         return NODE_NIL;
-    return Node(Node(list).next).obj->id;
+    return Node(Node(list)->next)->obj->id;
 }
 RE_HOOK(0x0046EACF, Ref_GetId);
 
@@ -574,7 +574,7 @@ u16 __cdecl Node_Next(u16 node)
 {
     if (node == NODE_NIL)
         return NODE_NIL;
-    return Node(node).next;
+    return Node(node)->next;
 }
 RE_HOOK(0x0046EB29, Node_Next);
 

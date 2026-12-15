@@ -244,7 +244,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         return 1;
     switch (msg) {
     case MSG_CREATE:
-        vars = ((SpeederVars*)(Craft_HandleCreate(obj, data, d)));
+        vars = ((SpeederVars*)(Craft_HandleCreate(obj, data, &d)));
         g_SpeederVars = vars;
         // Craft_HandleCreateTail with the cable created between the weapons and the trails
         {
@@ -278,7 +278,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         Speeder_OnMsg9(((u8*)(data)));
         break;
     default:
-        return Craft_HandleMsg(obj, msg, data, d);
+        return Craft_HandleMsg(obj, msg, data, &d);
     }
     return 1;
 }
@@ -364,7 +364,7 @@ void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status)
     cv->targetSpeed = Speeder_Pick(vars, 2.625f, 1.3125f);
     cv->accelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
     cv->decelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
-    Craft_ApplyTuning(cv, kSpeederTuning, false);
+    Craft_ApplyTuning(cv, &kSpeederTuning, false);
     cv->unk_10c = 1.0f;
     g_PlayerCheatFlags[player] &= ~0x2000000u;
     vars->brakeT[0] = 0.0f;

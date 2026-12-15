@@ -429,10 +429,8 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
 
     // Roll button (action 0x10) held in a mode where it rolls. Ctrl_IsActionDown is called
     // again at every test, as in the original.
-    auto rollHeld = [&]() -> bool {
-        return Ctrl_IsActionDown(p, 0x10) != 0 &&
-               ((g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) || g_PlayerDying != 0);
-    };
+#define rollHeld() (Ctrl_IsActionDown(p, 0x10) != 0 && \
+                    ((g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) || g_PlayerDying != 0))
 
     f32 yaw0 = cv->yaw;
     f32 pitch0 = cv->pitch;
@@ -1005,12 +1003,12 @@ RE_HOOK(0x0040E75A, Craft_GetMinHeight);
 // Returns 0 none, 1 hit, 2 crash. *pitch / *yaw are Craft_Fly's angle copies.
 u8 __cdecl Craft_Collide(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll, u8* groundHit)
 {
-    struct CollideHit {
+    typedef struct CollideHit {
         u8 kind;        // 0 object, 1 ground
         u8 point;       // probe point index
         u16 target;     // object id
         WorldHit info;
-    };
+    } CollideHit;
     (void)roll;
     u8 result = 0;
     ObjBody pts[6];

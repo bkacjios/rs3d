@@ -112,7 +112,7 @@ s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(0x005E89F8)), 0.125f, 0.125f, 0, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Awing_Init)), ((void (__cdecl*)(void*, f32))(Awing_Control)), ((void (__cdecl*)(void*, f32))(Awing_Update)), NULL,
     };
-    return Craft_HandleMsg(obj, msg, data, d);
+    return Craft_HandleMsg(obj, msg, data, &d);
 }
 RE_HOOK(0x0040D1A7, Awing_Handler);
 
@@ -178,7 +178,7 @@ static const CraftTuning kAwingTuning = {
 void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 2, 75);
-    Craft_ApplyTuning(cv, kAwingTuning);
+    Craft_ApplyTuning(cv, &kAwingTuning, true);
     vars->secGun = 0;
     vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "av->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 141);
     vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "av->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 143);
@@ -199,9 +199,9 @@ static const HalVec3 kAwingRight = {1.0f, 0.0f, 0.0f};   // 0x5e8a38
 static const HalVec3 kAwingUp = {0.0f, -1.0f, 0.0f};     // 0x5e8a28
 
 // Yaw of a gun at x offset `gunX` toward the target (craft space, y flattened), in degrees.
-static f32 Awing_GunYaw(const HalVec3& local, f32 gunX)
+static f32 Awing_GunYaw(const HalVec3* local, f32 gunX)
 {
-    HalVec3 v = {local.x + gunX, 0.0f, local.z};
+    HalVec3 v = {local->x + gunX, 0.0f, local->z};
     hal_VecNormalize(&v);
     return Math_Asin(hal_VecDot(&v, ((HalVec3*)(&kAwingRight)))) * 57.295776f;
 }
@@ -259,8 +259,8 @@ void __cdecl Awing_Update(AwingVars* vars, f32 dt)
         HalVec3 local;
         hal_MtxTransformPoint(&inv, &aimPos, &local);
         if (hal_VecLength(&local) > 0.0f) {
-            vars->gunYaw[0] = Awing_GunYaw(local, -0.4f);
-            vars->gunYaw[1] = Awing_GunYaw(local, 0.4f);
+            vars->gunYaw[0] = Awing_GunYaw(&local, -0.4f);
+            vars->gunYaw[1] = Awing_GunYaw(&local, 0.4f);
             local.x = 0.0f;
             hal_VecNormalize(&local);
             vars->gunPitchTarget = Math_Asin(hal_VecDot(&local, ((HalVec3*)(&kAwingUp)))) * 57.295776f;
