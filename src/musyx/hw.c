@@ -30,8 +30,8 @@ u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u3
 u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFrames, char* outDeviceName);
 u8 __cdecl ds_Shutdown(void);
 u8 __cdecl ds_ReleaseBuffers(void);
-RE_FUNC(0x0059AB6C, u8, __fastcall, salInit, (u32 numVoices, u32 rate, u32 bufSamples, u32 auxEnable, u32 quality));
-RE_FUNC(0x0059AE06, void, __cdecl, salExit, (void));
+u8 __fastcall salInit(u32 numVoices, u32 rate, u32 bufSamples, u32 auxEnable, u32 quality);
+void __cdecl salExit(void);
 RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
 RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 

@@ -82,3 +82,8 @@ typedef struct ImgWriteVtbl {
 // alpha mask: `color` is the stamp colour, `alpha` selects a row of the blend table at 0x5c27f0.
 void __cdecl Bitmap_StretchRow(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src, u32 *palette,
                                s32 w, s32 h, u32 alpha, u32 color, s32 bufIdx);
+
+// Bitmap draw helpers (image/bitimage.c)
+void __cdecl Bitmap_ImageConvert(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src);
+void __cdecl Bitmap_ImageScale(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src);
+void __cdecl Bitmap_ImageConvertToFormat(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette);

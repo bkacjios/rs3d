@@ -10,7 +10,7 @@
 // Two numeric paths, chosen once by g_salUseFloat (set in salInit):
 //   MMX (g_salUseFloat == 0, quality 0 on a CPU with MMX): s16 buses, Q15 4-tap interpolation.
 //   float (everything else): f32 buses; kernels Q0..Q3 = {4-tap, 4-tap R/L only, nearest, nearest R/L only}.
-// The per-voice kernels (salMixVoiceMMX / Q0..Q3), the MMX bus init/output and salInit/salExit stay
+// The per-voice kernels (salMixVoiceMMX / Q0..Q3) and the MMX bus init/output stay
 // original code; this file holds the control functions, the envelope, and the per-tick driver.
 //
 // Convention: __fastcall (voice index in ECX, 2nd arg EDX, rest on the stack); the kernels are cdecl
@@ -449,3 +449,67 @@ uint32_t __fastcall salMix(uint32_t numSamples, int16_t* out)
     return next / g_salAuxRingCount;
 }
 RE_HOOK(0x0059B193, salMix);
+
+// ---------------------------------------------------------------- init / exit
+
+#define g_hwChunkFramesInit RE_GLOBAL(0x007CCBCC, uint32_t)
+#define g_salBusMem         RE_GLOBAL(0x007C1734, void*)
+#define g_salQualityMap     RE_ARRAY(0x00641974, uint8_t)
+#define g_salInterpTabQ15   RE_ARRAY(0x00641574, int16_t)
+#define g_salInterpTabF     RE_ARRAY(0x007BF220, float)
+RE_FUNC(0x0059F720, void*, __cdecl, sal_malloc, (uint32_t size));
+RE_FUNC(0x005A00F0, void, __cdecl, sal_free, (void* p));
+
+// 00599da2: cpuid(1).EDX bit 23
+uint8_t __cdecl hwCpuHasMMX(void)
+{
+    unsigned a, b, c, d;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1));
+    return (d & 0x800000) != 0;
+}
+RE_HOOK(0x00599DA2, hwCpuHasMMX);
+
+// 0059ab6c: pick the numeric path, allocate the buses, clear the aux ring. Returns 0, or 3 when out of memory.
+// auxEnable gives 64 aux ring slots, otherwise 1. quality&3 indexes {0,1,2,3}; quality 0 with MMX is the
+// integer path, anything else is float.
+uint8_t __fastcall salInit(uint32_t numVoices, uint32_t rate, uint32_t bufSamplesIgnored, uint32_t auxEnable,
+                           uint32_t quality)
+{
+    (void)bufSamplesIgnored;
+    uint32_t chunk = g_hwChunkFramesInit;
+    g_salAuxRingCount = auxEnable ? 0x40 : 1;
+    g_salQuality = g_salQualityMap[quality & 3];
+    if (g_salQuality == 0) g_salUseFloat = hwCpuHasMMX() ? 0 : 1;
+    else g_salUseFloat = 1;
+    uint32_t w = g_salUseFloat ? 4 : 2;     // bytes per bus sample
+    uint32_t busBytes = w * chunk;
+    g_salBusMem = sal_malloc(busBytes * (g_salAuxRingCount + 4));
+    if (!g_salBusMem) return 3;
+    g_salBusLeft = (uint8_t*)g_salBusMem + busBytes;
+    g_salBusSurround[0] = (uint8_t*)g_salBusMem + busBytes * 2;
+    g_salBusSurround[1] = (uint8_t*)g_salBusMem + busBytes * 3;
+    g_hwOutputRate = rate;
+    g_salBusRight = g_salBusMem;
+    for (uint32_t i = 0; i < g_salAuxRingCount; i++) {
+        g_salBusAux[i] = (uint8_t*)g_salBusMem + (i + 4) * busBytes;
+        memset(g_salBusAux[i], 0, busBytes);
+    }
+    g_salAuxRingIdx = 0;
+    g_salSurroundToggle = 0;
+    g_salNumVoices = numVoices;
+    memset(g_salBusSurround[0], 0, busBytes);
+    memset(g_salBusSurround[1], 0, busBytes);
+    for (uint32_t i = 0; i < g_salNumVoices; i++) g_salVoices[i].active = 0;
+    g_salDeclick[0] = 0;
+    g_salDeclick[1] = 0;
+    g_salDeclick[2] = 0;
+    g_salDeclick[3] = 0;
+    if (g_salUseFloat)
+        for (uint32_t i = 0; i < 0x200; i++) g_salInterpTabF[i] = (float)(int)g_salInterpTabQ15[i] * (1.0f / 32768.0f);
+    return 0;
+}
+RE_HOOK(0x0059AB6C, salInit);
+
+// 0059ae06
+void __cdecl salExit(void) { sal_free(g_salBusMem); }
+RE_HOOK(0x0059AE06, salExit);
