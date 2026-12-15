@@ -371,15 +371,20 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   - mode at +0x19a (0..3)
   - target link at +0x114
   - guns at +0x138 and +0x164
-- Movement mode (+0x112), state in `AiRec.move` (`AiPath` / `AiRoam`, src/ai/ai_movement.c):
+  - +0x00 allocator header, +0x1a8 `vars`: the object's own variables, which follow the
+    0x1ac-byte record. `AiSys_Create` (src/ai/ai_sys.c) takes one block from `AiSys_AllocVars`:
+    pages of four 0x1ac-byte slots, with a free-page list and a full-page list. A block takes
+    ceil(size / 0x1ac) adjacent slots. The first-fit search stops one slot short, so a new page
+    is opened more often than needed.
+- Movement mode (+0x112), state in `AiRec.move` (`AiPath` / `AiRoam` / `AiChase`, src/ai/ai_movement.c):
 
   | mode | behaviour | update function |
   |----|----|----|
   | 0 | none | - |
-  | 1 | spline path with branch choices (`choice->opt1/opt2`) and game-flag tests | `AiMove_UpdatePath` (original) |
+  | 1 | spline path with branch choices (`choice->opt1/opt2`) and game-flag tests | `AiMove_UpdatePath` |
   | 2 | roam inside a sphere around an area actor | `AiMove_UpdateRoam` |
   | 3 | roam inside an x/z box from an area actor | `AiMove_UpdateRoamBox` |
-  | 4 | follow / attack actor | `AiMove_UpdateFollow` (original) |
+  | 4 | chase the player round obstacles | `AiMove_UpdateFollow` |
 
   Roaming (modes 2 and 3): the object flies along its forward vector at `roam.speed` and turns
   towards `roam.goal` by at most `curTurnRate` degrees per 1/30 s (snapping once within 0.01
@@ -390,6 +395,35 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   it turns by `wanderAngle` (+ variance) left or right about its up vector. With moveFlags 4
   (ground units) only the heading counts and the height follows the terrain.
   `AiMove_Update` dispatches on the mode.
+
+  Path (mode 1): the spline parameter advances at speed / length. The speed blends towards a new
+  target speed on a sine curve. Path events (`AiMove_PathEvents`) run at the spline nodes. At the
+  end of a path, `AiMove_PickBranch` picks the next one: a random choice, or a choice by game
+  flag or counter. It can also wait for a flag or counter. Without a next path the AI gets
+  `ownsObject`. `AiMove_PathSpline` adds a random lateral variance, bob and roll, the offset
+  angle/length and, for ground units, terrain following.
+
+  Chase (mode 4, `AiChase`): the AI flies at the player (or at its idle target while the player
+  object has flag 0x10), at `speed`, turning at most `turnRate` degrees per second. When the
+  target is behind, the rate is multiplied by `behindTurn`. Each frame `AiMove_Sense` fills the
+  `AiSense` grid: 7 yaw rows x 3 pitch columns of free distances, stored as bytes scaled to
+  `range` (skill * 5).
+  - Terrain probes go ahead and at +-2/3 of the yaw spread. A probe that hits fills the cells
+    round it from the hit normal (`AiMove_SenseHit`). A clear one is repeated pitched down
+    (`AiMove_SenseHitLow`).
+  - Object probes go ahead, up, down and at +-1/3 of the spread. They shorten their cells. The
+    object straight ahead becomes `blockerId`.
+  - `AiMove_PickDirection` acts when the cell ahead is closer than `minClear`. It picks the first
+    clear row (or the freest), level before up before down, and breaks ties with rand() & 1.
+    It returns a code 0..7, or 8 for none.
+  - A dodge steers at a point ahead in that direction. It is re-checked every 0.2 s, and the AI
+    then holds course for range / speed seconds.
+  - Within 0.5 of the ground the goal becomes 10 units above it (y grows downwards). With an
+    area actor (box type 6, sphere type 7) the AI flies back to its centre once it leaves.
+  - Near the player it matches the player's speed. Flying straight while the goal gets farther,
+    it wobbles randomly.
+  - Under the ground, or at grid distance 0 to `blockerId`, it sends itself MSG 9 kind 6. The
+    blocker first gets a MSG_HIT of 66.67 * (3 - its model's +0x48 value).
 - Target queries (src/ai/ai.c): `Ai_CollectTargets` casts a ray (cut short by the terrain)
   through one object list and returns up to 8 model hits, nearest first (`AiRayQuery`).
   `Ai_FindBestTarget` scans several lists for objects inside a cone and a distance band and sorts
