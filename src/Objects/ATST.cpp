@@ -115,3 +115,13 @@ s32 __cdecl Atst_AimGun(GameObj* obj, s32 which)
     return 0;
 }
 RE_HOOK(0x004946B7, Atst_AimGun);
+
+// 0x00494E69: starts the walking loop once (+0xf8 = running, emitter at +0xb4)
+void __cdecl Atst_StartLoopSfx_49(void* vars)
+{
+    if (VarAt<u8>(vars, 0xf8) == 0) {
+        VarAt<u8>(vars, 0xf8) = 1;
+        Obj_StartLoopSfx(vars, 0xb4, 8.0f, 0.5f, 7, 0x49, 0x6e, 0x28);
+    }
+}
+RE_HOOK(0x00494E69, Atst_StartLoopSfx_49);

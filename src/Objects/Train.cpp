@@ -58,3 +58,30 @@ void __cdecl Train_UpdateTimers(void* vars, f32 dt)
         Obj_StepFlashTimer(&reinterpret_cast<f32*>(t + 0x10)[i], &reinterpret_cast<f32*>(t + 0x1c)[i], dt);
 }
 RE_HOOK(0x004B49D4, Train_UpdateTimers);
+
+// 0x004B29CA: engine loop kept in the block at ai+0x1a8 (+0xb1 = running, +0xb2 = volume 0x78, emitter at +0x6c);
+// started for variants 0 and 3 of vars +0xb2
+void __cdecl Train_StartLoopSfx_45(void* vars)
+{
+    u8* p = VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8);
+    switch (VarAt<u8>(vars, 0xb2)) {
+    case 0:
+    case 3:
+        p[0xb1] = 1;
+        p[0xb2] = 0x78;
+        Obj_StartLoopSfxAt(p + 0x6c, vars, 10.0f, 0.6f, 0xf, 0x45, 0x78, 0);
+        break;
+    }
+}
+RE_HOOK(0x004B29CA, Train_StartLoopSfx_45);
+
+// 0x004B441A: second loop in the same block (+0xb0 = running, emitter at +0x28)
+void __cdecl Train_StartLoopSfx_27(void* vars)
+{
+    u8* p = VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8);
+    if (p[0xb0] == 0) {
+        p[0xb0] = 1;
+        Obj_StartLoopSfxAt(p + 0x28, vars, 8.0f, 0.1f, 7, 0x27, 0x6e, 0x28);
+    }
+}
+RE_HOOK(0x004B441A, Train_StartLoopSfx_27);

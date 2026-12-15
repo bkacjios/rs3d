@@ -46,3 +46,10 @@ u8 __cdecl ProbeDroid_SelectTarget(void* vars, f32 dt)
     return Ai_SelectTarget(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0x98), *(s32*)(actor + 0x9c), dt);
 }
 RE_HOOK(0x004A46A1, ProbeDroid_SelectTarget);
+
+// 0x004A41E3: hover loop, emitter at +0x98 (no running flag)
+void __cdecl ProbeDroid_StartLoopSfx_1e(void* vars)
+{
+    Obj_StartLoopSfx(vars, 0x98, 15.0f, 0.8f, 0xf, 0x1e, 0x6e, 0);
+}
+RE_HOOK(0x004A41E3, ProbeDroid_StartLoopSfx_1e);

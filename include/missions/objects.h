@@ -13,6 +13,8 @@
 RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter,
         (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
+RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx,
+        (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));        // voice id of the emitter or -1
 RE_FUNC(0x0058F6C6, u32, __fastcall, sndFXVolume, (u32 vid, u8 vol));
 // renderer / simulation math
@@ -66,6 +68,19 @@ void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 c
 static inline void Obj_PlaySfx3D(const HalVec3* pos, f32 maxDis, f32 comp, u16 fxId, u8 maxVol, u8 minVol)
 {
     sndAddEmitter(nullptr, pos, pos + 3, maxDis, comp, 0, fxId, maxVol, minVol);
+}
+
+// Starts a looping positional sound: emitter `em` follows the object at `vars` (pos = vars, dir = vars + 0x24,
+// voice group 1). flags 7 or 0xf depending on the sound.
+static inline void Obj_StartLoopSfxAt(void* em, void* vars, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol)
+{
+    const HalVec3* pos = static_cast<const HalVec3*>(vars);
+    sndAddEmitterEx(em, pos, pos + 3, maxDis, comp, flags, fxId, 1, maxVol, minVol);
+}
+// Same with the emitter stored inside the vars block at emOfs.
+static inline void Obj_StartLoopSfx(void* vars, u32 emOfs, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol)
+{
+    Obj_StartLoopSfxAt(static_cast<u8*>(vars) + emOfs, vars, maxDis, comp, flags, fxId, maxVol, minVol);
 }
 
 // Removes a looping emitter when its "running" byte is 1 (flagOfs / emitterOfs are offsets in the vars).

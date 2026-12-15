@@ -116,3 +116,13 @@ s32 __cdecl Atat_AimGun(GameObj* obj, s32 which)
     return 0;
 }
 RE_HOOK(0x0048F280, Atat_AimGun);
+
+// 0x0048F9F4: starts the engine loop once (+0x93 = running, emitter at +0x94)
+void __cdecl Atat_StartLoopSfx_49(void* vars)
+{
+    if (VarAt<u8>(vars, 0x93) == 0) {
+        VarAt<u8>(vars, 0x93) = 1;
+        Obj_StartLoopSfx(vars, 0x94, 9.0f, 0.1f, 7, 0x49, 0x6e, 0x28);
+    }
+}
+RE_HOOK(0x0048F9F4, Atat_StartLoopSfx_49);

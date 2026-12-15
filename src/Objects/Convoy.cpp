@@ -48,3 +48,33 @@ void __cdecl Convoy_UpdateFollowLeader(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x0049A571, Convoy_UpdateFollowLeader);
+
+// 0x00499F77: engine loop (+0xce = running, +0xcc = 0x2000, emitter at +0x88); three variants by +0xcf
+void __cdecl Convoy_StartLoopSfx_4c(void* vars)
+{
+    VarAt<u8>(vars, 0xce) = 1;
+    VarAt<u16>(vars, 0xcc) = 0x2000;
+    switch (VarAt<u8>(vars, 0xcf)) {
+    case 0: Obj_StartLoopSfx(vars, 0x88, 5.0f, 0.4f, 0xf, 0x4c, 0x50, 0); break;
+    case 1: Obj_StartLoopSfx(vars, 0x88, 5.0f, 0.1f, 0xf, 0x4c, 0x50, 0); break;
+    case 2: Obj_StartLoopSfx(vars, 0x88, 8.0f, 0.6f, 0xf, 0x4c, 0x78, 0); break;
+    }
+}
+RE_HOOK(0x00499F77, Convoy_StartLoopSfx_4c);
+
+// 0x0049ADB6: second loop, state and emitter live in the block at ai+0x1a8 (flag +0x46, 0x2000 at +0x44, emitter at
+// +0); for variants 0..2 of +0xcf (all identical)
+void __cdecl Convoy_StartLoopSfx_4b(void* vars)
+{
+    u8* p = VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8);
+    if (p[0x46] == 0) {
+        p[0x46] = 1;
+        VarAt<u16>(p, 0x44) = 0x2000;
+        switch (VarAt<u8>(vars, 0xcf)) {
+        case 0:
+        case 1:
+        case 2: Obj_StartLoopSfxAt(p, vars, 8.0f, 0.1f, 7, 0x4b, 0x7f, 0x28); break;
+        }
+    }
+}
+RE_HOOK(0x0049ADB6, Convoy_StartLoopSfx_4b);

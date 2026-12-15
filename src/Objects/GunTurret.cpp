@@ -55,3 +55,14 @@ void __cdecl Turret_UpdateTimers(void* vars, f32 dt)
     Obj_StepFlashTimer(&VarAt<f32>(vars, 0x7c), &VarAt<f32>(vars, 0x80), dt);
 }
 RE_HOOK(0x004A0588, Turret_UpdateTimers);
+
+// 0x004A03FC: loop (+0xd2 = running, +0xd0 = 0x2000, emitter at +0x8c)
+void __cdecl Turret_StartLoopSfx_27(void* vars)
+{
+    if (VarAt<u8>(vars, 0xd2) == 0) {
+        VarAt<u8>(vars, 0xd2) = 1;
+        VarAt<u16>(vars, 0xd0) = 0x2000;
+        Obj_StartLoopSfx(vars, 0x8c, 8.0f, 0.1f, 7, 0x27, 0x64, 0x28);
+    }
+}
+RE_HOOK(0x004A03FC, Turret_StartLoopSfx_27);

@@ -67,3 +67,21 @@ void __cdecl TankDroid_UpdateFollowLeader(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x004AD7FE, TankDroid_UpdateFollowLeader);
+
+// 0x004AD535: tread loop (+0xf1 = running, emitter at +0xac)
+void __cdecl TankDroid_StartLoopSfx_3b(void* vars)
+{
+    VarAt<u8>(vars, 0xf1) = 1;
+    Obj_StartLoopSfx(vars, 0xac, 12.0f, 0.5f, 0xf, 0x3b, 0x78, 0);
+}
+RE_HOOK(0x004AD535, TankDroid_StartLoopSfx_3b);
+
+// 0x004ADE3B: second loop (+0xf0 = running, emitter at +0x68)
+void __cdecl TankDroid_StartLoopSfx_4a(void* vars)
+{
+    if (VarAt<u8>(vars, 0xf0) == 0) {
+        VarAt<u8>(vars, 0xf0) = 1;
+        Obj_StartLoopSfx(vars, 0x68, 8.0f, 0.1f, 7, 0x4a, 0x6e, 0x28);
+    }
+}
+RE_HOOK(0x004ADE3B, TankDroid_StartLoopSfx_4a);

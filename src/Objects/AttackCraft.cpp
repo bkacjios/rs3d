@@ -63,3 +63,15 @@ void __cdecl AttackCraft_UpdateFollowLeader(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x00497022, AttackCraft_UpdateFollowLeader);
+
+// 0x00496A15: engine loop of craft types 0 and 1 (+0xf8 = running, +0xf9 = volume 0x78, emitter at +0xb4)
+void __cdecl AttackCraft_StartLoopSfx_4c(void* vars)
+{
+    u8 type = VarAt<u8>(vars, 0x99);
+    if (type == 0 || type == 1) {
+        VarAt<u8>(vars, 0xf8) = 1;
+        VarAt<u8>(vars, 0xf9) = 0x78;
+        Obj_StartLoopSfx(vars, 0xb4, 8.0f, 0.6f, 0xf, 0x4c, 0x78, 0);
+    }
+}
+RE_HOOK(0x00496A15, AttackCraft_StartLoopSfx_4c);

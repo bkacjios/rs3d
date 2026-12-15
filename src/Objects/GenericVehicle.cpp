@@ -8,3 +8,58 @@ void __cdecl Vehicle_StopLoopSfx(void* vars)
     Obj_StopLoopSfx(vars, 0xa4, 0x60);
 }
 RE_HOOK(0x0049D404, Vehicle_StopLoopSfx);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+// The vehicle kind is the s16 at vars +0x3c.
+
+// 0x0049D0E9: one-shot sound by kind 0..4 (anything else is silent)
+void __cdecl Vehicle_PlaySfx_21_23_22_24(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    switch (VarAt<s16>(vars, 0x3c)) {
+    case 0: Obj_PlaySfx3D(pos, 20.0f, 0.8f, 0x21, 0x7f, 0x50); break;
+    case 1: Obj_PlaySfx3D(pos, 24.0f, 0.8f, 0x23, 0x7f, 0x50); break;
+    case 2: Obj_PlaySfx3D(pos, 24.0f, 0.8f, 0x22, 0x7f, 0x50); break;
+    case 3: Obj_PlaySfx3D(pos, 24.0f, 0.8f, 0x21, 0x7f, 0x50); break;
+    case 4: Obj_PlaySfx3D(pos, 24.0f, 0.8f, 0x24, 0x7f, 0x50); break;
+    }
+}
+RE_HOOK(0x0049D0E9, Vehicle_PlaySfx_21_23_22_24);
+
+// 0x0049D1DD: one-shot sound 0x2a by kind 0..4
+void __cdecl Vehicle_PlaySfx_2a(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    switch (VarAt<s16>(vars, 0x3c)) {
+    case 0: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x2a, 0x6e, 0x50); break;
+    case 1: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x2a, 0x7d, 0x50); break;
+    case 2: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x2a, 0x6e, 0x50); break;
+    case 3: Obj_PlaySfx3D(pos, 12.0f, 0.5f, 0x2a, 0x6e, 0x50); break;
+    case 4: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x2a, 0x6e, 0x50); break;
+    }
+}
+RE_HOOK(0x0049D1DD, Vehicle_PlaySfx_2a);
+
+// 0x0049D2D1: engine loop by kind 0..3 (+0xa4 = running, +0xa5 = volume, emitter at +0x60)
+void __cdecl Vehicle_StartLoopSfx_52_3d_6b_6c(void* vars)
+{
+    switch (VarAt<s16>(vars, 0x3c)) {
+    case 0:
+        VarAt<u8>(vars, 0xa4) = 1; VarAt<u8>(vars, 0xa5) = 0x78;
+        Obj_StartLoopSfx(vars, 0x60, 9.0f, 0.6f, 0xf, 0x52, 0x78, 0);
+        break;
+    case 1:
+        VarAt<u8>(vars, 0xa4) = 1; VarAt<u8>(vars, 0xa5) = 0x7d;
+        Obj_StartLoopSfx(vars, 0x60, 18.0f, 0.8f, 0xf, 0x3d, 0x7d, 0);
+        break;
+    case 2:
+        VarAt<u8>(vars, 0xa4) = 1; VarAt<u8>(vars, 0xa5) = 0x78;
+        Obj_StartLoopSfx(vars, 0x60, 15.0f, 0.6f, 0xf, 0x6b, 0x78, 0);
+        break;
+    case 3:
+        VarAt<u8>(vars, 0xa4) = 1; VarAt<u8>(vars, 0xa5) = 0x7c;
+        Obj_StartLoopSfx(vars, 0x60, 15.0f, 0.6f, 0xf, 0x6c, 0x7c, 0);
+        break;
+    }
+}
+RE_HOOK(0x0049D2D1, Vehicle_StartLoopSfx_52_3d_6b_6c);

@@ -64,3 +64,23 @@ void __cdecl Tie_PlaySfx_30(HalVec3* pos)
     Obj_PlaySfx3D(pos, 14.0f, 0.8f, 0x30, 0x6E, 0x3C);
 }
 RE_HOOK(0x004B071F, Tie_PlaySfx_30);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x004AFCA0: engine loop (+0x86 = running, +0x84 = 0x2000, emitter at +0x40)
+void __cdecl Tie_StartLoopSfx_7(void* vars)
+{
+    VarAt<u8>(vars, 0x86) = 1;
+    VarAt<u16>(vars, 0x84) = 0x2000;
+    Obj_StartLoopSfx(vars, 0x40, 21.0f, 0.6f, 0xf, 7, 0x7f, 0x28);
+}
+RE_HOOK(0x004AFCA0, Tie_StartLoopSfx_7);
+
+// 0x004AFCE4: same state, other sound (0x51)
+void __cdecl Tie_StartLoopSfx_51(void* vars)
+{
+    VarAt<u8>(vars, 0x86) = 1;
+    VarAt<u16>(vars, 0x84) = 0x2000;
+    Obj_StartLoopSfx(vars, 0x40, 12.0f, 0.6f, 0xf, 0x51, 0x7f, 0x3c);
+}
+RE_HOOK(0x004AFCE4, Tie_StartLoopSfx_51);
