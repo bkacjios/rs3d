@@ -79,7 +79,9 @@ typedef struct CraftVars {
     u8   unk_24d[3];
     HalMatrix orient;       /* +0x250 world matrix; orient.t (+0x274) is the position */
     f32  eulerCopy[3];      /* +0x280 yaw/pitch/roll copied by Craft_UpdateMatrix */
-    u8   unk_28c[0x10];
+    u8   unk_28c[2];
+    u16  unk_28e;           /* +0x28e GameObj id; Ywing_Update sets its mem+0x14 to 2.0 on a cockpit secondary shot */
+    u8   unk_290[0xc];
 } CraftVars;
 
 /* Hit record filled by World_GetHeightEx, World_LineOfSight and Craft_SweepObjects. 0x28 bytes. */

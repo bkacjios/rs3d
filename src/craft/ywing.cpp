@@ -52,7 +52,7 @@ void __cdecl Ywing_Control(YwingVars* vars, f32 dt)
 }
 RE_HOOK(0x00425D50, Ywing_Control);
 
-RE_FUNC(0x0042650D, void, __cdecl, Ywing_Update, (void* vars, f32 dt));
+void __cdecl Ywing_Update(YwingVars* vars, f32 dt);
 
 // The Y-wing always carries the ion cannon in secondary slot 1 (type 1, 255 shots).
 static void __cdecl Ywing_SetupIonCannon(void)
@@ -68,7 +68,7 @@ s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x18, "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
         reinterpret_cast<void*>(0x005EA790), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Ywing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Ywing_Control), Ywing_Update, Ywing_SetupIonCannon,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Ywing_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Ywing_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Ywing_Update), Ywing_SetupIonCannon,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -129,3 +129,50 @@ void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status)
     Craft_InitSpeed(1.6875f, 2.25f, 3.375f, 0.375f, 0.1125f, 0.075f, cv);
 }
 RE_HOOK(0x00425A80, Ywing_Init);
+
+RE_FUNC(0x00426126, void, __cdecl, Ywing_AimTurret, (CraftVars* cv, YwingVars* vars, f32 dt));
+
+// 0x0042650d: lasers (mode 0 alternates the two guns, mode 1 fires both; sound 2 at the shot),
+// the proton torpedoes (slot 0, action 0xe) and the ion cannon (slot 1, action 0x11), then the
+// top turret.
+void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    u8* fxMem = static_cast<u8*>(Obj_Get(Player_Craft(cv->player)->unk_28e)->mem);
+    if (Craft_IsPlayerControlled(cv)) {
+        if (Craft_LaserTrigger(cv, vars->player, dt)) {
+            HalVec3 shot;
+            if (cv->fireMode == 1) {
+                cv->refireTimer += cv->unk_168;
+                Ywing_FireLasers(vars, cv->gunIndex, &shot.x);
+                Ywing_FireLasers(vars, cv->gunIndex + 1, &shot.x);
+                cv->gunIndex ^= 2;
+            } else {
+                cv->refireTimer += cv->refireDelay;
+                Ywing_FireLasers(vars, cv->gunIndex, &shot.x);
+                cv->gunIndex = (cv->gunIndex + 1) & 1;
+            }
+            sndAddEmitter(nullptr, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
+        }
+        u16 target;
+        if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+                               cv->objId)) {
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, cv->gunIndex, target);
+            if (Craft_InCockpit(cv->player))
+                *reinterpret_cast<f32*>(fxMem + 0x14) = 2.0f;
+            FF_PlayEffect(9, -1, -1, -1, 0);
+        }
+        if (Craft_UpdateEngine(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,
+                               cv->objId)) {
+            Secondary_Fire(1, cv->objId, &cv->body, cv->inst, reinterpret_cast<void*>(1), cv->gunIndex, target);
+            FF_PlayEffect(5, -1, -1, -1, 0);
+        }
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            cv->fireMode ^= 1;
+            cv->gunIndex = 0;
+        }
+    }
+    Ywing_AimTurret(cv, vars, dt);
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x0042650D, Ywing_Update);
