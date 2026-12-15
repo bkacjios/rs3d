@@ -554,27 +554,27 @@
 0040b78a	Script_ActorFollowPathB	u8 __cdecl Script_ActorFollowPathB(char *actor, char *path)	AiMove_StartPathB, only for an actor on a path
 # --- src/main/camera.c (camera record = g_Viewports[v].camera; +0 flags, +8 mode, +0xf4 target ref list)
 0045d6ff	Camera_UpdateListener	void __cdecl Camera_UpdateListener(void)	3D sound listener from the camera (velocity from position delta)
-0045d89b	Camera_SaveFov	void __cdecl Camera_SaveFov(void)	copies camera +0x4c/+0x50 into 0064ade0.. and 00707a80
-0045d8f0	Camera_SetTargets	void __cdecl Camera_SetTargets(s32 vp, u16 *eye, u16 *target, s32 a, s32 b, s32 c)	[I]
-0045daf0	Camera_ApplyView	void __cdecl Camera_ApplyView(void *viewport, void *cam)	view matrix = inverse camera matrix; asserts cam != NULL
+0045d89b	Camera_SaveListenerPos	void __cdecl Camera_SaveListenerPos(void)	was Camera_SaveFov: listener pos and prev pos = viewport 0 camera pos (camera_util.c)
+0045d8f0	Camera_SetTargets	void __cdecl Camera_SetTargets(s32 vp, void *from, void *to, HalMatrix *m, f32 a, f32 b)	blend set-up [I]
+0045daf0	Camera_ApplyView	void __cdecl Camera_ApplyView(void *viewport, void *cam)	sets the viewport camera, view matrix (+0x2c) = inverse(cam->view)
 0045db4f	Camera_SetPosEuler	void __cdecl Camera_SetPosEuler(void *cam, HalVec3 *pos, f32 *hpr)	
-0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(HalMatrix *eye, HalMatrix *target, f32 *hpr, f32 roll)	heading/pitch from eye to target; asserts RS_ABSLE(roll,180)
-0045dd0c	Camera_LookAtEx	void __cdecl Camera_LookAtEx(f32 *eye, f32 *target, f32 *hpr)	same as Camera_LookAt, other caller set
+0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(HalMatrix *eye, HalMatrix *target, f32 *hpr, f32 roll)	heading/pitch from eye to target (degrees); roll always written
+0045dd0c	Camera_LookAtPoint	void __cdecl Camera_LookAtPoint(HalVec3 *eye, HalVec3 *target, f32 *hpr, f32 roll)	was Camera_LookAtEx: points; roll written only when apart
 0045de4d	Camera_SetMode	void __cdecl Camera_SetMode(s32 vp, s32 mode, s32 arg)	[I]
 0045e03b	Camera_UpdateChase	void __cdecl Camera_UpdateChase(void *cam, f32 dt)	third-person chase camera [I]
 0045eb30	Camera_ClipToWorld	void __cdecl Camera_ClipToWorld(void *cam)	keeps the camera above ground / out of terrain [I]
-0045edf0	Camera_GroundClearance	f32 __cdecl Camera_GroundClearance(f32 *pos)	[I]
+0045edf0	Camera_GroundClearance	void __cdecl Camera_GroundClearance(void *cam)	keeps view.t groundClearance (+0xb8) above the ground; not on level 10 / mode 3
 0045eea3	Camera_Shake	void __cdecl Camera_Shake(void *cam, f32 dt)	[I]
-0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target list at +0xf4
+0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target ref list at +0xf4
 0045f109	Camera_Update	void __cdecl Camera_Update(void *vp, void *cam, f32 dt)	orientation by camera type; mode 1 rolls towards the target by Camera+0xac per frame (src/main/camera.cpp)
 0045fd56	Camera_UpdateFreeLook	void __cdecl Camera_UpdateFreeLook(void *cam, f32 dt)	[I]
 004601d3	Camera_UpdateAll	void __cdecl Camera_UpdateAll(f32 dt)	[I]
 004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	[I]
 004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(void *cam)	[I]
 0046078c	Camera_UpdateCockpit	void __cdecl Camera_UpdateCockpit(void *cam, f32 dt)	[I]
-00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	drops a dead target reference
+00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	tracked object gone: type 0, mode 0
 0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix *orient, f32 zoom, f32 dt)	chase camera, called from every craft Control (6 args, verified at 0x40c2da)
-004615d7	Camera_LerpPos	void __cdecl Camera_LerpPos(HalVec3 *out, f32 *to, HalVec3 *from, f32 t)	
+004615d7	Camera_LerpPos	void __cdecl Camera_LerpPos(HalVec3 *out, HalVec3 *to, HalVec3 *from, f32 t)	out = from + t * (to - from)
 00461624	Camera_InitSlots	void __cdecl Camera_InitSlots(void)	clears 2 records of 0x58 at 00705140
 00461711	Camera_Init	void __cdecl Camera_Init(void)	
 004618b5	Camera_Control	void __cdecl Camera_Control(f32 dt)	view switching from input; asserts cv != NULL [I]
@@ -582,19 +582,19 @@
 00462421	Camera_LoadCockpitModel	void __cdecl Camera_LoadCockpitModel(s32 craft)	pl_crafts_c_xwg ... / imp_stuff_atst_hi
 0046253d	Camera_ResetViewport	void __cdecl Camera_ResetViewport(s32 vp)	[I]
 00462633	Camera_ResetState	void __cdecl Camera_ResetState(void *cam)	[I]
-00462882	Camera_Attach	void __cdecl Camera_Attach(void *cam, s32 a)	[I]
-0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(s32 vp, s32 craft, CraftVars *cv)	per-craft offset table; asserts table != NULL [I]
-00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craft, CraftVars *cv)	asserts 0 <= v < MAX_VIEWPORTS (1)
+00462882	Camera_RestoreMode	void __cdecl Camera_RestoreMode(s32 vp)	was Camera_Attach: slot 13, then back to CraftVars.cameraMode
+0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(void *table, s32 vp, ObjBody *body, f32 scale, s32 mode)	5 args (Camera_Setup); fills the 16 camera slots from a per-craft table
+00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craftType, ObjBody *body)	Camera_SetupForCraft(table[type], vp, body, 3/64, cv->cameraMode)
 00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(s32 vp)	[I]
 0046314f	Camera_StartDeathView	void __cdecl Camera_StartDeathView(s32 vp)	[I]
 004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(s32 vp, f32 dt)	speeder tow cable view [I]
-00463a47	Camera_StartTowCutscene	void __cdecl Camera_StartTowCutscene(s32 vp)	[I]
+00463a47	Camera_StartTowCutscene	void __cdecl Camera_StartTowCutscene(s32 vp)	"@cable_cam" cutscene request (loop event 0x40)
 00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	asserts obj/target_id [I]
 00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(char *name)	[I]
 00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(void *cam, f32 dt)	[I]
 004642db	Camera_Respawn	void __cdecl Camera_Respawn(s32 vp, s32 ref)	asserts gp != NULL [I]
 0046444d	Camera_OnRespawn	void __cdecl Camera_OnRespawn(s32 vp)	
-004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	
+004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	clears the per-frame draw lists of the viewports
 004645a1	Camera_Frame	void __cdecl Camera_Frame(f32 dt)	updates all cameras and applies the view of each viewport
 00464604	Camera_RenderViews	void __cdecl Camera_RenderViews(void)	[I]
 00464840	Model_RayTest	s32 __cdecl Model_RayTest(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	ray vs model (bounding sphere first) [I]

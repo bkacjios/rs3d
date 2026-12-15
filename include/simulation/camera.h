@@ -4,6 +4,7 @@
 // of the record is not laid out yet. See docs/sim.md "Camera".
 #pragma once
 #include "simulation/extern.h"
+#include "simulation/object.h"
 
 enum CameraType {
     CAMTYPE_FIXED  = 0,   // position + Euler
@@ -54,7 +55,8 @@ struct Camera {
     f32 blendTimer;       // +0xa8 look-back blend, 0..1 s (Camera_UpdateCraft, by dt)
     f32 rollRate;         // +0xac mode 1: fraction of the roll error removed per frame
                           //       (0.05 / 0.065 / 0.075 by craft type)
-    u8 unk_b0[0xbc - 0xb0];
+    u8 unk_b0[0xb8 - 0xb0];
+    f32 groundClearance;  // +0xb8 Camera_GroundClearance keeps the eye this far above the ground
     Camera* blendA;       // +0xbc blend: from camera
     Camera* blendB;       // +0xc0 blend: to camera
     f32 blendTime;        // +0xc4
@@ -66,13 +68,16 @@ struct Camera {
     u8 unk_e4[0xec - 0xe4];
     f32 respawnTimer;     // +0xec flag 0x20: Camera_Respawn when it runs out (then 1000)
     s32 respawnRef;       // +0xf0 passed to Camera_Respawn
-    void* targetList;     // +0xf4 Camera_ReleaseTarget frees it
+    u16 targetRef;        // +0xf4 Obj_MakeRef list of the tracked object (0xffff none);
+                          //       Camera_ReleaseTarget frees it
+    u16 pad_f6;
 };
 _Static_assert(sizeof(Camera) == 0xf8, "Camera size");
 _Static_assert(offsetof(Camera, view.t) == 0x4c, "Camera.view.t");
 _Static_assert(offsetof(Camera, minDt) == 0xa4, "Camera.minDt");
 _Static_assert(offsetof(Camera, lookYaw) == 0xd0, "Camera.lookYaw");
-_Static_assert(offsetof(Camera, targetList) == 0xf4, "Camera.targetList");
+_Static_assert(offsetof(Camera, targetRef) == 0xf4, "Camera.targetRef");
+_Static_assert(offsetof(Camera, groundClearance) == 0xb8, "Camera.groundClearance");
 
 #define g_Cameras        (((Camera (*)[16])(0x00705520)))   // [player][slot]
 #define g_PauseActive    RE_GLOBAL(0x007051F5, u8)
@@ -86,14 +91,28 @@ static inline Camera* Viewport_ActiveCamera(s32 vp)
 }
 
 // Still original (camera.c).
-RE_FUNC(0x0045D89B, void, __cdecl, Camera_SaveFov, (void));
 RE_FUNC(0x0045EB30, void, __cdecl, Camera_ClipToWorld, (Camera* cam));
 RE_FUNC(0x0045EEA3, void, __cdecl, Camera_Shake, (Camera* cam, f32 dt));
 // Sets hpr[0..1] (heading, pitch) to look from eye->t at target->t, hpr[2] = roll.
-RE_FUNC(0x0045DBC6, void, __cdecl, Camera_LookAt, (HalMatrix* eye, HalMatrix* target, f32* hpr, f32 roll));
-RE_FUNC(0x0045F0D1, void, __cdecl, Camera_ReleaseTarget, (Camera* cam));
 RE_FUNC(0x0045FD56, void, __cdecl, Camera_UpdateFreeLook, (Camera* cam, f32 dt));
 RE_FUNC(0x004642DB, void, __cdecl, Camera_Respawn, (s32 vp, s32 ref));
 
 // 0x0045f109 (camera.cpp). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).
 void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt);
+
+// Decompiled in camera.c.
+void __cdecl Camera_SaveListenerPos(void);
+void __cdecl Camera_ApplyView(void* viewport, Camera* cam);
+void __cdecl Camera_SetPosEuler(Camera* cam, HalVec3* pos, f32* hpr);
+void __cdecl Camera_LookAt(HalMatrix* eye, HalMatrix* target, f32* hpr, f32 roll);
+void __cdecl Camera_LookAtPoint(HalVec3* eye, HalVec3* target, f32* hpr, f32 roll);
+void __cdecl Camera_GroundClearance(Camera* cam);
+void __cdecl Camera_ReleaseTarget(Camera* cam);
+void __cdecl Camera_CheckTarget(Camera* cam);
+void __cdecl Camera_LerpPos(HalVec3* out, HalVec3* to, HalVec3* from, f32 t);
+void __cdecl Camera_InitSlots(void);
+void __cdecl Camera_Setup(s32 vp, s32 craftType, ObjBody* body);
+void __cdecl Camera_RestoreMode(s32 vp);
+void __cdecl Camera_StartTowCutscene(s32 vp);
+void __cdecl Camera_OnRespawn(s32 vp);
+void __cdecl Camera_ResetDrawList(void);

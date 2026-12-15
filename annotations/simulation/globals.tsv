@@ -54,3 +54,4 @@
 00645a3c	g_Cockpit	void *	CockpitVars of the cockpit object (simulation/cockpit_view.h)
 0070815c	g_GlowMaterial	u16	canopy env-map material (Glow_LoadTexture)
 00646180	g_ThrottleHoldTimer	f32	Craft_ThrottleFromStick: slow decel while > 0
+0064ade0	g_ListenerPrevPos	HalVec3	Camera_UpdateListener previous position

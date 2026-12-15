@@ -427,6 +427,13 @@ Source: src/craft/cockpit.c (0x40d660..0x40e38b), types in `include/simulation/c
 
 Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
 
+The decompiled helpers around the update (look-at, ground clearance, target ref, set-up,
+respawn, tow cutscene request, draw-list reset) are in src/main/camera_util.c. They are kept
+apart from camera.c because rogue_camfix.dll links camera.c alone. In that DLL,
+tools/camfix/orig_math.c forwards the helpers camera.c calls to the EXE.
+`Camera_Setup(vp, type, body)` calls `Camera_SetupForCraft(table, vp, body, 3/64,
+CraftVars.cameraMode)` (5 arguments; the Ghidra decompile shows 3).
+
 - Records: `g_Cameras[player][16]` at 0x705520 (stride 0xf8, 0xf80 per player), struct `Camera` in
   `include/simulation/camera.h`. The viewport's active camera is `Viewport.camera` (0x705004 + vp * 0x12c).
   `Camera_SetupForCraft` (0x46296c) fills the 16 slots from a per-craft table

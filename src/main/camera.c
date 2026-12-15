@@ -184,7 +184,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
             Vec_AddScaled(&cam->pos, &a, t, &cam->pos);
             cam->view.t = cam->pos;
             if (cam == Viewport_ActiveCamera(cam->viewport))
-                Camera_SaveFov();
+                Camera_SaveListenerPos();
         }
         break;
     }
@@ -223,7 +223,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         if (!X87IsZeroVec(&d) && hal_VecLength(&d) >= 8.75f) {
             cam->view = *cam->target;
             cam->pos = cam->view.t;
-            Camera_SaveFov();
+            Camera_SaveListenerPos();
         }
     }
 

@@ -13,6 +13,7 @@
 #include "audio/sfx.h"
 #include "simulation/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
 #include "simulation/cockpit_view.h"
+#include "simulation/camera.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -1689,7 +1690,7 @@ void __cdecl Craft_SetKnockback(u32 player, f32* v)
     cv->knockback.z = v[2];
 }
 RE_HOOK(0x0040E72D, Craft_SetKnockback);
-RE_FUNC(0x00462E52, void, __cdecl, Camera_Setup, (s32 vp, s32 craftType, ObjBody* body));
+// Camera_Setup: simulation/camera.h (camera.c).
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
 RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
 // CraftFx_* are in src/craft/craft_fx.c (declared in simulation/craft_fn.h).
@@ -1996,7 +1997,6 @@ RE_HOOK(0x0040E765, Craft_PlaceAtStart);
 // ---------------------------------------------------------------------------------------------
 // Cockpit model of the first-person view (0x0040d660..0x0040e38b), types in simulation/cockpit_view.h.
 
-#include "simulation/camera.h"
 #include "simulation/craft_ctrl.h"   // ACT_*
 
 RE_FUNC(0x0047A3AB, void, __cdecl, Hud_SetupFace, (void* face, HalObject** obj, s8 flag));
