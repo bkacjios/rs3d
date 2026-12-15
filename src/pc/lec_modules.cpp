@@ -186,3 +186,112 @@ void* __cdecl MemMod_Realloc(void* p, s32 size)
     return block + 1;
 }
 RE_HOOK(0x004EA135, MemMod_Realloc);
+
+// ---- game module (LECMODULE=game, GAME=game) -----------------------------
+// The shell (front end) talks to the game through the GAME interface table at 0x608da0.
+#define g_GameModHost  RE_GLOBAL(0x006530B8, LecHost*)
+#define g_GameModParam RE_GLOBAL(0x006530BC, void*)
+#define g_ShellQuitToggleMod RE_GLOBAL(0x0070352A, u8)
+#define g_ShellLeaveMod      RE_GLOBAL(0x00703529, u8)
+#define g_ShellExitMod       RE_GLOBAL(0x00703564, u8)
+#define g_CurrentPlayerMod   RE_GLOBAL(0x0070396C, s8)
+#define g_ExplainEnabled     RE_GLOBAL(0x00608D8C, s32)
+
+RE_FUNC(0x0043B145, void*, __cdecl, Save_GetSlot, (u8 slot));
+RE_FUNC(0x0043AEB8, void, __cdecl, Save_LoadSlot, (u8 slot));
+
+s32 __cdecl GameMod_Register(LecHost* host, void* param)   // 004dc980
+{
+    g_GameModHost = host;
+    g_GameModParam = param;
+    host->Publish((const char*)0x00608DCC, (void*)0x00608D90);   // LECMODULE=game
+    g_GameModHost->Publish((const char*)0x00608DDC, (void*)0x00608DA0);   // GAME=game
+    return 0;
+}
+RE_HOOK(0x004DC980, GameMod_Register);
+
+void __cdecl GameMod_Unregister()   // 004dc9c1
+{
+    g_GameModHost->Unpublish((const char*)0x00608DE8);
+    g_GameModHost->Unpublish((const char*)0x00608DF4);
+}
+RE_HOOK(0x004DC9C1, GameMod_Unregister);
+
+// 004dc9e7: clears the shell exit flags.
+s32 __cdecl GameMod_Startup()
+{
+    g_ShellLeaveMod = 0;
+    g_ShellQuitToggleMod = 0;
+    g_ShellExitMod = 0;
+    return 0;
+}
+RE_HOOK(0x004DC9E7, GameMod_Startup);
+
+// 004dca08, GAME[0]: leave the shell to play the selected pilot's game.
+s32 __cdecl Game_StartMission()
+{
+    g_ShellQuitToggleMod = 0;
+    g_ShellLeaveMod = 1;
+    Save_GetSlot((u8)g_CurrentPlayerMod);
+    Save_LoadSlot((u8)g_CurrentPlayerMod);
+    return 0;
+}
+RE_HOOK(0x004DCA08, Game_StartMission);
+
+// GAME[2..5] are stubs returning 0.
+s32 __cdecl Game_Stub2() { return 0; }   // 004dca6c
+RE_HOOK(0x004DCA6C, Game_Stub2);
+s32 __cdecl Game_Stub3() { return 0; }   // 004dca73
+RE_HOOK(0x004DCA73, Game_Stub3);
+s32 __cdecl Game_Stub4() { return 0; }   // 004dca7a
+RE_HOOK(0x004DCA7A, Game_Stub4);
+s32 __cdecl Game_Stub5() { return 0; }   // 004dca81
+RE_HOOK(0x004DCA81, Game_Stub5);
+
+s32 __cdecl Game_SetExplainEnabled(s32 enabled)   // 004dd46b
+{
+    g_ExplainEnabled = enabled;
+    return 0;
+}
+RE_HOOK(0x004DD46B, Game_SetExplainEnabled);
+
+// ---- passcode list of the current pilot --------------------------------
+RE_FUNC(0x004291E0, s8, __cdecl, Cheat_Apply, (const char* code, s8 mode, u8* outHidden));
+RE_FUNC(0x004294EB, u8, __cdecl, Cheat_FindCode, (const char* code));
+#define g_PasscodeTextsMod RE_ARRAY(0x00703624, char)   // 35 slots of 11 bytes (ProfileSettings.passcodeText)
+
+// 004dbd78: applies the 10 character code; when it names a known passcode its text (up to the
+// first '-', else 10 chars) is remembered for the options screen. Returns whether it applied.
+u32 __cdecl Passcode_Add(const char* code)
+{
+    size_t n = 10;
+    u8 hidden = 0;
+    s8 applied = Cheat_Apply(code, 0, &hidden);
+    u8 slot = Cheat_FindCode(code);
+    if (slot < 0x23) {
+        const char* dash = strchr(code, '-');
+        if (dash)
+            n = (size_t)(dash - code);
+        strncpy(g_PasscodeTextsMod + slot * 11, code, n);
+    }
+    return applied != 0;
+}
+RE_HOOK(0x004DBD78, Passcode_Add);
+
+// 004dbe0f: pads the code with '-' to 10 chars, removes the cheat, clears the stored text.
+u32 __cdecl Passcode_Remove(const char* code)
+{
+    u8 hidden = 0;
+    char padded[12];
+    size_t len = strlen(code);
+    strcpy(padded, code);
+    for (; (int)len < 10; len++)
+        padded[len] = '-';
+    padded[10] = 0;   // the original leaves this byte uninitialised
+    s8 removed = Cheat_Apply(padded, 1, &hidden);
+    u8 slot = Cheat_FindCode(padded);
+    if (slot < 0x23)
+        g_PasscodeTextsMod[slot * 11] = 0;
+    return removed != 0;
+}
+RE_HOOK(0x004DBE0F, Passcode_Remove);

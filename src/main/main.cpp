@@ -112,3 +112,25 @@ void __cdecl Bitmap_Relocate(void* header, s32 base)
         p[9] += base;
 }
 RE_HOOK(0x0046C2D0, Bitmap_Relocate);
+
+// ---- object helpers (00466142, 00466160) --------------------------------
+struct PLATFORM_HalVec3 { f32 x, y, z; };
+RE_FUNC(0x00568950, void, __fastcall, PLATFORM_hal_MtxTransformPoint, (void* m, PLATFORM_HalVec3* in, PLATFORM_HalVec3* out));
+RE_FUNC(0x0046D35C, u16, __cdecl, PLATFORM_List_Create, (void* owner));
+
+// 00466142: world position of the object's mesh centre: object matrix (+0x28) applied to
+// the mesh header's centre (+0x4c of the pointer stored at +0).
+void __cdecl Object_GetCenter(void* obj, f32* out)
+{
+    PLATFORM_hal_MtxTransformPoint((u8*)obj + 0x28, (PLATFORM_HalVec3*)(*(u8**)obj + 0x4c), (PLATFORM_HalVec3*)out);
+}
+RE_HOOK(0x00466142, Object_GetCenter);
+
+// 00466160: creates the 32 object lists (OBJLIST_*), ids stored in g_ObjLists (0x7071a0).
+void __cdecl ObjLists_Create()
+{
+    u16* lists = RE_ARRAY(0x007071A0, u16);
+    for (int i = 0; i < 0x20; i++)
+        lists[i] = PLATFORM_List_Create(0);
+}
+RE_HOOK(0x00466160, ObjLists_Create);
