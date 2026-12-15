@@ -177,7 +177,7 @@ void __cdecl Xwing_Update(XwingVars* vars, f32 dt)
             vars->blockedSaid = 0;
         }
         u16 target;
-        if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+        if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
                                cv->objId)) {
             Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, vars->secGun, target);
             vars->secGun ^= 1;
@@ -280,3 +280,405 @@ void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status)
     Craft_InitSpeed(2.25f, 2.625f, 3.75f, 0.375f, 0.1875f, 0.1875f, cv);
 }
 RE_HOOK(0x0042445A, Xwing_Init);
+
+// ---------------------------------------------------------------------------------------------
+// Secondary weapon state machine (0x004218b4, annotated earlier as Craft_UpdateEngine)
+
+RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));   // g_Players[p] cv+0x290 [I]
+// Best lock-on candidate ahead of body (curTarget is kept when still valid); *outPos its aim
+// point, *outClass its target class (< 4 and >= 4 play different lock sounds). 0xffff: none.
+RE_FUNC(0x0042268F, u16, __cdecl, Secondary_FindTarget,
+        (ObjBody* body, u16 curTarget, HalVec3* outPos, SecondarySlot* slot, u8* outClass, f32 dt));
+// Bomb impact point below/ahead of the craft; returns a value kept in slot->launchPoint [I].
+RE_FUNC(0x0042292C, u8, __cdecl, Secondary_GetLaunchPoint, (HalVec3* out, ObjBody* body, ModelInst* inst));
+RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
+RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));
+RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
+
+enum { SFX_SECONDARY_EMPTY = 0x67, SFX_LOCK_SMALL = 0x68, SFX_LOCK_BIG = 0x69, SFX_CHARGE = 0x3a };
+
+// Trigger edge in the default mode: a press after the button was up. Keeps slot->released.
+static bool Secondary_Pressed(SecondarySlot* s, u8 held)
+{
+    if (!held) {
+        s->released = 1;
+        return false;
+    }
+    if (s->released && held) {
+        s->released = 0;
+        return true;
+    }
+    return false;
+}
+
+static void Secondary_PlayEmpty()
+{
+    sndFXStart(SFX_SECONDARY_EMPTY, 0x5a, 0x40);
+}
+
+// Lock-on (types 3, 8): state 1 arms for 0.5 s, state 2 searches and locks a target
+// (0.8 s on the same candidate), state 3 cools down, state 4 waits for the button to go up.
+static bool Secondary_UpdateLockOn(SecondarySlot* s, u8 held, bool offline, f32 dt, ObjBody* body,
+                                   u16* outTarget, u16 objId)
+{
+    bool fire = false;
+    switch (s->state) {
+    case 0:
+        if (held) {
+            if (s->ammo != 0 && !offline) {
+                s->state = 1;
+                s->gauge = 0;
+                s->timer = 0.5f;
+                s->released = 0;
+                s->holdTime = 0.0f;
+            } else {
+                Secondary_PlayEmpty();
+                s->state = 4;
+            }
+        }
+        break;
+    case 1:
+        if (!offline) {
+            s->holdTime += dt;
+            s->timer -= dt;
+            if (!(s->timer > 0.0f)) {
+                s->gauge = 190;
+                s->state = 2;
+                s->lockTarget = 0xffff;
+                s->locked = 0;
+                s->lockRef = 0xffff;
+                break;
+            }
+            s->gauge = (u8)(190 - (u8)(s32)(190.0f * s->timer / 0.5f));
+            if (!s->fireOnRelease) {
+                if (!held) {
+                    s->released = 1;
+                    break;
+                }
+                if (!(s->released && held))
+                    break;
+                s->released = 0;
+                // A quick tap fires straight away, without a lock.
+                if (s->holdTime < 0.42f) {
+                    fire = true;
+                    s->quickShot = 1;
+                }
+            } else {
+                if (held)
+                    break;
+                s->released = 1;
+            }
+        }
+        s->state = 3;
+        s->timer = 0.5f - s->timer;
+        break;
+    case 2: {
+        if (offline) {
+            if (s->locked)
+                List_Free(s->lockRef);
+            s->locked = 0;
+            s->lockTarget = 0xffff;
+            s->state = 3;
+            s->timer = 0.5f;
+            break;
+        }
+        HalVec3 pos;
+        u8 cls;
+        u16 found = Secondary_FindTarget(body, s->lockTarget, &pos, s, &cls, dt);
+        if (!s->locked) {
+            if (found == 0xffff || found != s->lockTarget) {
+                s->lockTimer = 0.8f;
+                s->lockTarget = found;
+            } else {
+                s->lockTimer -= dt;
+                if (s->lockTimer < 0.0f) {
+                    s->locked = 1;
+                    s->targetPos = pos;
+                    s->lockTimer = 2.5f;
+                    s->lockRef = Obj_MakeRef(objId, s->lockTarget);
+                    sndFXStart(cls < 4 ? SFX_LOCK_SMALL : SFX_LOCK_BIG, 0x6e, 0xff);
+                }
+            }
+        } else {
+            bool keep = false;
+            if (found == s->lockTarget) {
+                s->targetPos = pos;
+                s->lockTimer = 2.5f;
+                if (Ref_GetId(s->lockRef) != 0xffff)
+                    keep = true;
+                else
+                    s->lockTimer = 0.8f;
+            } else {
+                // Out of sight: keep the lock for up to 2.5 s while the object lives.
+                s->lockTimer -= dt;
+                if (!(s->lockTimer < 0.0f)) {
+                    if (Ref_GetId(s->lockRef) != 0xffff) {
+                        GameObj* obj = Obj_Get(s->lockTarget);
+                        if (obj) {
+                            if (obj->inst)
+                                Object_GetCenter(obj->inst, &s->targetPos);
+                            else
+                                s->targetPos = *reinterpret_cast<HalVec3*>(obj->frame);
+                        }
+                        keep = true;
+                    } else {
+                        s->lockTimer = 0.8f;
+                    }
+                }
+            }
+            if (!keep) {
+                s->locked = 0;
+                s->lockTarget = 0xffff;
+                List_Free(s->lockRef);
+            }
+        }
+        if (!s->fireOnRelease) {
+            if (!Secondary_Pressed(s, held))
+                break;
+        } else if (held) {
+            break;
+        }
+        if (s->locked) {
+            fire = true;
+            *outTarget = s->lockTarget;
+            List_Free(s->lockRef);
+        }
+        s->locked = 0;
+        s->lockTarget = 0xffff;
+        s->state = 3;
+        s->timer = 0.5f;
+        break;
+    }
+    case 3:
+        s->timer -= dt;
+        if (!(s->timer > 0.0f)) {
+            s->gauge = 0;
+            s->state = 0;
+            break;
+        }
+        s->gauge = (u8)(s32)(190.0f * s->timer / 0.5f);
+        if (!offline) {
+            if (!s->fireOnRelease) {
+                if (!Secondary_Pressed(s, held))
+                    break;
+            } else if (!held) {
+                break;
+            }
+            if (s->ammo != 0) {
+                s->state = 1;
+                s->timer = 0.5f;
+            }
+        }
+        break;
+    case 4:
+        if (!held)
+            s->state = 0;
+        break;
+    }
+    return fire;
+}
+
+// Bombs (type 4): armed only while the craft is upright (up.y > 0). State 1 arms (0.5 s), state 2
+// is ready, state 3 cools down, state 4 waits for the button to go up. The launch point is
+// tracked in states 1..3.
+static bool Secondary_UpdateBomb(SecondarySlot* s, u8 held, bool offline, f32 dt, ObjBody* body,
+                                 ModelInst* inst)
+{
+    bool fire = false;
+    switch (s->state) {
+    case 0:
+        if (held) {
+            if (s->ammo != 0 && !offline) {
+                if (body->frame.up.y > 0.0f) {
+                    s->state = 1;
+                    s->gauge = 0;
+                    s->timer = 0.5f;
+                    s->released = 0;
+                }
+            } else {
+                Secondary_PlayEmpty();
+                s->state = 4;
+            }
+        }
+        break;
+    case 1:
+        if (!offline) {
+            s->timer -= dt;
+            if (s->timer > 0.0f) {
+                s->gauge = (u8)(200 - (u8)(s32)(200.0f * s->timer / 0.5f));
+            } else {
+                s->gauge = 200;
+                s->state = 2;
+            }
+            s->launchPoint = Secondary_GetLaunchPoint(&s->targetPos, body, inst);
+            if (!s->fireOnRelease) {
+                if (!held) {
+                    s->released = 1;
+                } else if (s->released && held) {
+                    s->released = 0;
+                    fire = true;
+                    goto cooldown;
+                }
+            } else if (!held) {
+                fire = true;
+                goto cooldown;
+            }
+            if (body->frame.up.y > 0.0f)
+                break;
+        }
+    cooldown:
+        s->state = 3;
+        s->timer = 0.5f - s->timer;
+        break;
+    case 2:
+        s->launchPoint = Secondary_GetLaunchPoint(&s->targetPos, body, inst);
+        if (!offline) {
+            if (!s->fireOnRelease) {
+                if (!held) {
+                    s->released = 1;
+                } else if (s->released && held) {
+                    s->released = 0;
+                    fire = true;
+                    goto cooldownFull;
+                }
+            } else if (!held) {
+                fire = true;
+                goto cooldownFull;
+            }
+            if (body->frame.up.y > 0.0f)
+                break;
+        }
+    cooldownFull:
+        s->state = 3;
+        s->timer = 0.5f;
+        break;
+    case 3:
+        s->timer -= dt;
+        if (s->timer > 0.0f) {
+            s->gauge = (u8)(s32)(200.0f * s->timer / 0.5f);
+        } else {
+            s->gauge = 0;
+            s->state = held ? 4 : 0;
+        }
+        s->launchPoint = Secondary_GetLaunchPoint(&s->targetPos, body, inst);
+        if (!offline && s->ammo != 0 && body->frame.up.y > 0.0f) {
+            if (!s->fireOnRelease) {
+                if (!Secondary_Pressed(s, held))
+                    break;
+            } else if (!held) {
+                break;
+            }
+            s->state = 1;
+            s->timer = 0.5f;
+        }
+        break;
+    case 4:
+        if (!held)
+            s->state = 0;
+        break;
+    }
+    return fire;
+}
+
+// 0x004218b4: one frame of the secondary weapon of slot (0, or 1 for the Y-wing's second
+// launcher). held is the button (low byte). Returns 1 when a shot must be fired (the caller then
+// calls Secondary_Fire; *outTarget is set for a locked shot) and spends one round of ammo.
+// The weapon is offline while player 0's cv+0x290 word is 0 and player 0 is not boosting; then
+// slot->power drains at 4/s, else it refills to 1. Both checks always look at player 0.
+u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
+                            u16 objId)
+{
+    SecondarySlot* s = &g_Secondary[(u8)slot];
+    u8 down = (u8)held;
+    bool fire = false;
+    bool offline;
+    s->cheat100 = (g_PlayerCtrlFlags[0] & 0x100) != 0;
+    if (Player_GetUnk290(0) == 0 && !Craft_IsBoosting(0)) {
+        if (s->power > 0.0f) {
+            s->power = s->power - 4.0f * dt;
+            if (s->power < 0.0f)
+                s->power = 0.0f;
+        }
+        offline = true;
+    } else {
+        if (s->power < 1.0f) {
+            s->power = 4.0f * dt + s->power;
+            if (s->power > 1.0f)
+                s->power = 1.0f;
+        }
+        offline = false;
+    }
+
+    switch (s->type) {
+    case 1:
+        // Charged shot: the charge sound rises in pitch over 2.7 s; releasing fires.
+        switch (s->state) {
+        case 0:
+            if (down) {
+                if (s->ammo != 0 && !offline) {
+                    s->state = 1;
+                    s->charge = 0.0f;
+                    sndAddEmitter(s->emitter, &body->frame.pos, &body->vel, 18.0f, 0.2f, 7, SFX_CHARGE, 100, 60);
+                    sndFXPitchBend(sndCheckEmitter(s->emitter), 0);
+                    s->emitterActive = 1;
+                } else {
+                    Secondary_PlayEmpty();
+                    s->state = 2;
+                }
+            }
+            break;
+        case 1: {
+            s->charge += dt;
+            f32 level = s->charge / 3.0f + 0.1f;
+            if (level > 1.0f)
+                level = 1.0f;
+            if (!down || offline) {
+                sndRemoveEmitter(s->emitter);
+                s->emitterActive = 0;
+                if (offline) {
+                    s->state = 2;
+                } else {
+                    s->state = 0;
+                    if (s->charge > 0.0f)
+                        fire = true;
+                }
+            } else {
+                snd3d_SetEmitter(s->emitter, &body->frame.pos, &body->vel, 100);
+                u16 pitch = (u16)(s32)(16383.0f * level);
+                sndFXPitchBend(sndCheckEmitter(s->emitter), pitch);
+            }
+            break;
+        }
+        case 2:
+            if (!down)
+                s->state = 0;
+            break;
+        }
+        break;
+    case 2: case 5: case 7: case 9:
+        // Plain launcher: one shot per press.
+        if (s->state == 0) {
+            if (down) {
+                if (s->ammo != 0 && !offline)
+                    fire = true;
+                else
+                    Secondary_PlayEmpty();
+                s->state = 1;
+            }
+        } else if (s->state == 1 && !down) {
+            s->state = 0;
+        }
+        break;
+    case 3: case 8:
+        fire = Secondary_UpdateLockOn(s, down, offline, dt, body, outTarget, objId);
+        break;
+    case 4:
+        fire = Secondary_UpdateBomb(s, down, offline, dt, body, inst);
+        break;
+    }
+
+    if (s->ammo != 0xff && fire && s->ammo != 0)
+        s->ammo--;
+    return fire;
+}
+RE_HOOK(0x004218B4, Secondary_Update);

@@ -1769,3 +1769,129 @@ void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit)
     msg_SendToList(g_ObjLists[0xf], 9, msg);
 }
 RE_HOOK(0x00413AD6, Craft_OnHit);
+
+// ---------------------------------------------------------------------------------------------
+// Start position (0x0040e765, 0x0040eaea)
+
+// Level actor fields read by the start code (records of g_LevelActors, see types/40_missions_mission.h).
+struct StartActor {
+    u16  type;          // +0x00 2 = checkpoint (respawn point)
+    u8   pad_02[0xe];
+    HalVec3 pos;        // +0x10
+    HalVec3 euler;      // +0x1c rotations about x, y, z in degrees
+    u8   pad_28[0x38];
+    s32  flag;          // +0x60 checkpoint: game flag that must be set (0 none)
+    s32  counter;       // +0x64 checkpoint: game counter ... (0 none)
+    s32  counterMin;    // +0x68 ... that must be >= this
+    u8   pad_6c[0x18];
+    f32  flightMinY;    // +0x84 player_StartPosition: altitude band (used when min < max)
+    f32  flightMaxY;    // +0x88
+    f32  border;        // +0x8c inset of the level box
+};
+struct ActorTable {
+    u32 count;
+    StartActor** actors;
+};
+#define g_LevelActors    RE_GLOBAL(0x00704040, ActorTable*)
+#define g_GameFlags      RE_ARRAY(0x0070547F, u8)      // indexed 1..0x80
+#define g_GameCounters   RE_ARRAY(0x0070525C, s32)     // indexed 1..0x80
+#define g_LevelBoxMinX   RE_GLOBAL(0x00703FC0, f32)
+#define g_LevelBoxMaxX   RE_GLOBAL(0x00703FC4, f32)
+#define g_LevelBoxMinZ   RE_GLOBAL(0x00703FCC, f32)
+#define g_LevelBoxMaxZ   RE_GLOBAL(0x00703FD0, f32)
+RE_FUNC(0x004CBA48, StartActor*, __cdecl, Actor_Find, (const char* name));
+RE_FUNC(0x0040265A, void, __cdecl, Obj_ClearFlag10, (GameObj* obj));
+
+// 0x0040eaea: the nearest enabled checkpoint (actor type 2) to pos, or null. A checkpoint is
+// enabled when its game flag is set and its game counter has reached the minimum (either
+// condition is skipped when its index is 0).
+StartActor* __cdecl Craft_FindCheckpoint(f32* pos)
+{
+    f32 best = 1.0e7f;
+    StartActor* found = nullptr;
+    for (u32 i = 0; i < g_LevelActors->count; i++) {
+        if (g_LevelActors->actors[i]->type != 2)
+            continue;
+        StartActor* a = g_LevelActors->actors[i];
+        if (a->flag != 0 && g_GameFlags[a->flag] == 0)
+            continue;
+        if (a->counter != 0 && g_GameCounters[a->counter] < a->counterMin)
+            continue;
+        HalVec3 d;
+        d.x = pos[0] - a->pos.x;
+        d.y = pos[1] - a->pos.y;
+        d.z = pos[2] - a->pos.z;
+        f32 dist = hal_VecLength(&d);
+        if (dist < best) {
+            best = dist;
+            found = a;
+        }
+    }
+    return found;
+}
+RE_HOOK(0x0040EAEA, Craft_FindCheckpoint);
+
+// 0x0040e765: puts the craft at the checkpoint nearest respawnPos, else at the actor
+// player_StartPosition, else 10 units above the ground in the middle of the level, facing +z.
+// The two fresh-start cases also set the level box (inset by the actor's border, or 15) and
+// the altitude band (the actor's, or -15..15). Clears flag 0x10 of the craft object.
+void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos)
+{
+    StartActor* start = nullptr;
+    StartActor* checkpoint = nullptr;
+    HalVec3 euler;
+    if (respawnPos)
+        checkpoint = Craft_FindCheckpoint(respawnPos);
+    if (respawnPos == nullptr || checkpoint == nullptr) {
+        start = Actor_Find("player_StartPosition");
+        if (start) {
+            cv->body.frame.pos.x = start->pos.x;
+            cv->body.frame.pos.y = start->pos.y;
+            cv->body.frame.pos.z = start->pos.z;
+            euler = start->euler;
+            g_LevelMinX = g_LevelBoxMinX + start->border;
+            g_LevelMaxX = g_LevelBoxMaxX - start->border;
+            g_LevelMinZ = g_LevelBoxMinZ + start->border;
+            g_LevelMaxZ = g_LevelBoxMaxZ - start->border;
+            // fcomp/C0: also taken when unordered
+            if (!(start->flightMinY >= start->flightMaxY)) {
+                g_CraftMinY = start->flightMinY;
+                g_CraftMaxY = start->flightMaxY;
+            } else {
+                g_CraftMinY = -15.0f;
+                g_CraftMaxY = 15.0f;
+            }
+        } else {
+            cv->body.frame.pos.x = (g_LevelBoxMaxX - g_LevelBoxMinX) / 2.0f + g_LevelBoxMinX;
+            cv->body.frame.pos.z = (g_LevelBoxMaxZ - g_LevelBoxMinZ) / 2.0f + g_LevelBoxMinZ;
+            cv->body.frame.pos.y =
+                World_GetHeight(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache, nullptr) - 10.0f;
+            euler.x = 0.0f;
+            euler.y = 0.0f;
+            euler.z = 1.0f;   // sic: a direction, used as a 1 degree z rotation
+            g_LevelMinX = g_LevelBoxMinX + 15.0f;
+            g_LevelMaxX = g_LevelBoxMaxX - 15.0f;
+            g_LevelMinZ = g_LevelBoxMinZ + 15.0f;
+            g_LevelMaxZ = g_LevelBoxMaxZ - 15.0f;
+            g_CraftMinY = -15.0f;
+            g_CraftMaxY = 15.0f;
+        }
+    } else {
+        cv->body.frame.pos.x = checkpoint->pos.x;
+        cv->body.frame.pos.y = checkpoint->pos.y;
+        cv->body.frame.pos.z = checkpoint->pos.z;
+        euler = checkpoint->euler;
+    }
+    HalMatrix* m = &Player_Craft(cv->player)->orient;
+    Mtx_FromEuler(m, 0.0f, 0.0f, 0.0f);
+    hal_MtxRotateX(m, euler.x);
+    hal_MtxRotateY(m, euler.y);
+    hal_MtxRotateZ(m, euler.z);
+    Player_Craft(cv->player)->orient.t.x = cv->body.frame.pos.x;
+    Player_Craft(cv->player)->orient.t.y = cv->body.frame.pos.y;
+    Player_Craft(cv->player)->orient.t.z = cv->body.frame.pos.z;
+    Frame_FromMatrix(&cv->body.frame, m);
+    Mtx_ToEuler(m, &euler, &cv->yaw);
+    Obj_ClearFlag10(Obj_Get(cv->objId));
+}
+RE_HOOK(0x0040E765, Craft_PlaceAtStart);

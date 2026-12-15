@@ -155,14 +155,14 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
             sndAddEmitter(nullptr, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
         }
         u16 target;
-        if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+        if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
                                cv->objId)) {
             Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, cv->gunIndex, target);
             if (Craft_InCockpit(cv->player))
                 *reinterpret_cast<f32*>(fxMem + 0x14) = 2.0f;
             FF_PlayEffect(9, -1, -1, -1, 0);
         }
-        if (Craft_UpdateEngine(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,
+        if (Secondary_Update(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,
                                cv->objId)) {
             Secondary_Fire(1, cv->objId, &cv->body, cv->inst, reinterpret_cast<void*>(1), cv->gunIndex, target);
             FF_PlayEffect(5, -1, -1, -1, 0);

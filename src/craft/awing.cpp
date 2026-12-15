@@ -229,7 +229,7 @@ void __cdecl Awing_Update(AwingVars* vars, f32 dt)
             }
         }
         u16 target;
-        if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+        if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
                                cv->objId)) {
             Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, vars->secGun, target);
             vars->secGun ^= 1;

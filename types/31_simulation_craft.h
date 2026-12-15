@@ -107,15 +107,39 @@ typedef enum CraftStatus {
     CRAFTST_FLIPPING    = 0x200   /* rolling back upright after flying upside down */
 } CraftStatus;
 
-/* Secondary weapon slot, 2 x 0x278 bytes at 0x707ae0. */
+/* Secondary weapon slot, 2 x 0x278 bytes at 0x707ae0 (g_Secondary), indexed by player.
+ * Secondary_Setup fills it, Secondary_Update (0x4218b4) runs its state machine. */
 typedef struct SecondarySlot {
-    u8   type;              /* +0x000 1..8 */
-    u8   active;            /* +0x001 */
-    u8   ammo;              /* +0x002 */
-    u8   initialAmmo;       /* +0x003 */
-    u8   unk_004[0x20];
-    f32  unk_024;           /* +0x024 */
-    u8   unk_028[0x250];
+    u8   type;              /* +0x000 weapon type 1..9 (see docs/sim.md "Secondary weapons") */
+    u8   state;             /* +0x001 per-type state (Secondary_Update) */
+    u8   ammo;              /* +0x002 0xff = unlimited */
+    u8   initialAmmo;       /* +0x003 restored on respawn */
+    u8   upgraded;          /* +0x004 */
+    u8   cheat100;          /* +0x005 copy of cheatFlags[0] bit 0x100 [I] */
+    u8   fireOnRelease;     /* +0x006 g_LoopFlags bit 0x400: the release of the button fires */
+    u8   released;          /* +0x007 the button was up since the last trigger */
+    u8   gauge;             /* +0x008 HUD arming / lock gauge, 0..200 */
+    u8   unk_009;
+    u16  hudTex[10];        /* +0x00a ov_target... HUD textures */
+    u8   unk_01e[2];
+    f32  timer;             /* +0x020 arming / cooldown timer (0.5 s) */
+    f32  power;             /* +0x024 0..1, rises at 4/s while the weapon is usable */
+    u8   hudSprites[0x1e0]; /* +0x028 HUD sprite records (0x30 bytes each) */
+    u16  lockTarget;        /* +0x208 object being locked, 0xffff none */
+    u8   unk_20a[2];
+    f32  lockTimer;         /* +0x20c 0.8 s to lock, 2.5 s hold after the target is lost */
+    u8   locked;            /* +0x210 */
+    u8   quickShot;         /* +0x211 [I] released within 0.42 s: fired without a lock */
+    u16  lockRef;           /* +0x212 Obj_MakeRef list that holds the target */
+    u8   unk_214[4];
+    f32  holdTime;          /* +0x218 time the button has been held while arming */
+    HalVec3 targetPos;      /* +0x21c locked target / bomb launch point */
+    u8   launchPoint;       /* +0x228 Secondary_GetLaunchPoint result */
+    u8   unk_229[3];
+    f32  charge;            /* +0x22c type 1: charge time */
+    u8   emitter[0x44];     /* +0x230 SND_EMITTER of the type-1 charge sound */
+    u8   emitterActive;     /* +0x274 */
+    u8   unk_275[3];
 } SecondarySlot;
 
 /* Link to another object kept in a one-entry object list (AiLink_Set / AiLink_Clear). */

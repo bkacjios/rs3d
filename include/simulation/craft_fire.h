@@ -52,8 +52,10 @@ static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
 }
 
 // ---- per-frame weapon update shared by the <craft>_Update functions ---------------------------
-RE_FUNC(0x004218B4, u8, __cdecl, Craft_UpdateEngine,
-        (s32 player, f32 dt, ObjBody* body, ModelInst* inst, s32 secondaryHeld, u16* outTarget, u16 objId));
+#define g_Secondary RE_ARRAY(0x00707AE0, SecondarySlot)
+// 0x004218b4 (xwing.cpp): secondary weapon state machine; nonzero when a shot goes off this frame.
+u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
+                            u16 objId);
 RE_FUNC(0x00423BF6, void, __cdecl, Secondary_Fire,
         (s32 player, u16 objId, ObjBody* body, ModelInst* inst, void* type, u16 gun, u16 target));
 // Picks the auto-aim target ahead of the craft; returns its id or 0xffff.
@@ -78,11 +80,11 @@ static inline bool Craft_LaserTrigger(CraftVars* cv, s32 player, f32 dt)
     return Ctrl_IsActionDown(player, ACT_FIRE) != 0;
 }
 
-// Secondary weapon (action 0xe): Craft_UpdateEngine locks the target and says when to fire.
+// Secondary weapon (action 0xe): Secondary_Update locks the target and says when to fire.
 static inline void Craft_UpdateSecondary(CraftVars* cv, s32 player, f32 dt)
 {
     u16 target;
-    if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(player, ACT_SECONDARY), &target,
+    if (Secondary_Update(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(player, ACT_SECONDARY), &target,
                            cv->objId)) {
         Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, cv->gunIndex, target);
         FF_PlayEffect(9, -1, -1, -1, 0);

@@ -13,7 +13,7 @@ RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
 RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (ModelInst* inst));
 RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));
 RE_FUNC(0x00471C01, void, __cdecl, Model_ReleaseSphereSlot, (ModelInst* inst));
-RE_FUNC(0x0040E765, void, __cdecl, Craft_PlaceAtStart, (CraftVars* cv, ObjBody* respawn));
+void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765, cockpit.cpp
 RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
 void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.cpp
 RE_FUNC(0x00422AC6, void, __cdecl, Craft_DrawHud, (u32 player, void* drawArgs, ObjFrame* frame));
@@ -151,7 +151,7 @@ static inline void Craft_HandleReset(void* vars, CraftVars* cv, const CraftDesc&
     cv->statusFlags &= ~CRAFTST_EXPLODED;
     cv->statusFlags |= CRAFTST_INVULN;
     cv->invulnTimer = 2.0f;
-    Craft_PlaceAtStart(cv, &cv->body);
+    Craft_PlaceAtStart(cv, &cv->body.frame.pos.x);
     d.init(vars, cv->player, CRAFTST_INVULN);
     Secondary_ResetAll();
     Trails_Reset(0);

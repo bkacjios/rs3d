@@ -134,7 +134,7 @@
 0040e72d	Craft_SetVec1a0	void __cdecl Craft_SetVec1a0(u32 player, f32 *v)	g_Players[p] +0x19c..
 0040e75a	Craft_GetMinHeight	f32 __cdecl Craft_GetMinHeight(void)	returns 00645e7c
 0040e765	Craft_PlaceAtStart	void __cdecl Craft_PlaceAtStart(CraftVars *cv, f32 *respawnPos)	start position from actor player_StartPosition (or the map centre / nearest checkpoint), sets the world bounds 00645a4c..00645e7c
-0040eaea	Craft_FindCheckpoint	s32 __cdecl Craft_FindCheckpoint(f32 *pos)	nearest active type-2 actor (respawn point) [I]
+0040eaea	Craft_FindCheckpoint	void * __cdecl Craft_FindCheckpoint(f32 *pos)	nearest active type-2 actor (respawn point) [I]
 0040ebe8	Craft_RegenShields	void __cdecl Craft_RegenShields(CraftVars *cv, f32 dt)	shields recharge at maxHealth/180 per s (types 0,1,5,8; not on difficulty 3)
 0040ecce	Craft_Fly	void __cdecl Craft_Fly(CraftVars *cv, f32 dt)	player flight model, decompiled in src/craft/cockpit.cpp
 00410ee7	Craft_PlayCrashSound	void __cdecl Craft_PlayCrashSound(CraftVars *cv, s8 heavy)	emitter at the craft: heavy 1 -> sound 0x3e, 0 -> 0xc
@@ -268,9 +268,9 @@
 # --- src/craft/xwing.c
 00421821	Secondary_ResetAll	void __cdecl Secondary_ResetAll(void)	
 00421865	Secondary_RestoreAmmo	void __cdecl Secondary_RestoreAmmo(void)	ammo = initial ammo for both slots (on respawn)
-004218b4	Craft_UpdateEngine	u8 __cdecl Craft_UpdateEngine(s32 player, f32 dt, ObjBody *body, ModelInst *inst, s32 secondaryHeld, u16 *outTarget, u16 objId)	engine sound pitch, secondary weapon targeting [I]
-0042268f	Secondary_FindTarget	u16 __cdecl Secondary_FindTarget(f32 *pos, u16 list, f32 *dir, s32 a, u8 *out)	[I]
-0042292c	Secondary_GetLaunchPoint	s32 __cdecl Secondary_GetLaunchPoint(void *slot, s32 n, ModelInst *inst)	
+004218b4	Secondary_Update	u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody *body, ModelInst *inst, s32 held, u16 *outTarget, u16 objId)	secondary weapon state machine per type (charge, launcher, lock-on, bomb); 1 = fire now (xwing.cpp)
+0042268f	Secondary_FindTarget	u16 __cdecl Secondary_FindTarget(ObjBody *body, u16 curTarget, HalVec3 *outPos, SecondarySlot *slot, u8 *outClass, f32 dt)	lock-on candidate [I]
+0042292c	Secondary_GetLaunchPoint	u8 __cdecl Secondary_GetLaunchPoint(HalVec3 *out, ObjBody *body, ModelInst *inst)	bomb impact point [I]
 00422ac6	Craft_DrawHud	void __cdecl Craft_DrawHud(u32 player, void *drawArgs, ObjFrame *frame)	targeting reticle / lock-on overlays [I]
 00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *out, u32 a, s8 r, s8 g, s8 b)	[I]
 00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	
@@ -420,7 +420,7 @@
 004d9ceb	WorldPc_GetTexture	u16 __cdecl WorldPc_GetTexture(s32 i, s32 *out)	
 004d9d30	Player_GetFrame	ObjFrame * __cdecl Player_GetFrame(s32 player)	&g_Players[p] + 8
 004d9d43	Player_GetFrame2	ObjFrame * __cdecl Player_GetFrame2(s32 player)	same as Player_GetFrame
-004d9d56	Player_GetCraftType	u32 __cdecl Player_GetCraftType(s32 player)	
+004d9d56	Player_GetUnk290	u32 __cdecl Player_GetUnk290(s32 player)	returns g_Players[p] cv+0x290; 0 (with no boost) takes the secondary weapon offline [I]
 004d9d6a	Player_GetZoneList	u16 * __cdecl Player_GetZoneList(s32 player)	&g_Players[p].craft.zones (cv+0x34)
 # --- src/ai/ai.c: AiRec (GameObj.unk_10), health at +0x190 (per-difficulty table or value, see +0x1a7), objId +0x198, mode +0x19a
 00401000	Ai_InitHealth	void __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty (g_Unk705508); maxHealth at +0x194

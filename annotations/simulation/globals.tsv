@@ -38,3 +38,4 @@
 00645f58	g_PilotLineSaid	u8[14]	1 once the say-once line was spoken
 007064a0	g_MissionOver	u8	[I] hits on the player ignored, camera/HUD stop pausing
 00645f78	g_RumbleListener	CraftVars *	CraftFx_ExplosionRumble listener
+00707ae0	g_Secondary	SecondarySlot[2]	secondary weapon per player
