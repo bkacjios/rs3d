@@ -1278,7 +1278,7 @@ RE_HOOK(0x00415750, Craft_Collide);
 void __cdecl Secondary_FreeAll(void);   // xwing.c
 void __cdecl Speeder_NotifyCableCut(void);   // speeder.c
 RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
-RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));
+// Camera_StartDeathView: simulation/camera.h (camera_util.c).
 void __cdecl FF_StopAll(void);   // src/gsys/cifr.c
 void __cdecl Craft_FreeAttached(CraftVars* cv);
 // Smoke trail object following objId; returns its id or 0xffff.

@@ -426,3 +426,21 @@ typedef struct CraftGlow {          /* 0x34, Glow_Handler obj->mem or Glow_Creat
     f32  minSpeed;                  /* +0x2c */
     f32  maxSpeed;                  /* +0x30 */
 } CraftGlow;
+
+typedef struct CameraDef {          /* 0x3c, per-craft camera table entry (0x5f7810[type], 16 each) */
+    u16  mode;
+    u16  type;
+    u16  flags;
+    u16  pad_06;
+    f32  speed;                     /* +0x08 */
+    HalVec3 pos;                    /* +0x0c */
+    f32  euler[3];                  /* +0x18 */
+    HalVec3 offset;                 /* +0x24 */
+    HalVec3 targetOffset;           /* +0x30 */
+} CameraDef;
+
+typedef struct CockpitLookLimits {  /* 0xc, table at 0x5e8d98 by craft type */
+    f32  yawMax;
+    f32  pitchMin;
+    f32  pitchMax;
+} CockpitLookLimits;

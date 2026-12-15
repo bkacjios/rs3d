@@ -623,7 +623,7 @@ RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
 
 // 0046b8ee: creates each active player's craft object and its cockpit object, loading the
 // model packages first when the craft's model is not resident yet.
-RE_FUNC(0x00462421, s32,  __cdecl, Camera_LoadCockpitModel, (s32 player));
+RE_FUNC(0x00462421, s32,  __cdecl, Camera_SetupAtstPlayer, (s32 player));
 RE_FUNC(0x004705EB, u8,   __cdecl, Model_Exists, (const char* name));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
 RE_FUNC(0x0059EC10, char*, __cdecl, CRT_strcpy, (char* dst, const char* src));
@@ -652,7 +652,7 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             continue;
         u32 craftType = crafts[p];
         *((u32*)(player + 0x294)) = craftType;
-        if (Camera_LoadCockpitModel(p) != 0)
+        if (Camera_SetupAtstPlayer(p) != 0)
             return;
 
         char path[80];
