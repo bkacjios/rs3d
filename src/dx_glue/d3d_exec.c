@@ -42,8 +42,7 @@ void __fastcall d3d_OpQuadF(HalDLQuadFlat* cmd);
 void __fastcall d3d_OpQuadGT(HalDLQuadTex* cmd);
 void __fastcall d3d_OpQuadFT(HalDLQuadFlatTex* cmd);
 
-// Original code, not ported yet.
-RE_FUNC(0x0057ad80, void, __fastcall, d3d_DrawHeightmap, (u32* cmd, u8 textured));
+void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured);
 
 // D3DState.flags
 enum {
