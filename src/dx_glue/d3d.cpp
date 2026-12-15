@@ -20,7 +20,6 @@ enum {
     D3DRENDERSTATE_FOGTABLEEND = 0x25
 };
 enum { D3D_FLAG_VSYNC = 2 };
-enum { D3DRASTER_ZBIAS_OR_ZFUNC_ALWAYS = 8 }; // dwRasterCaps bit tested for the z function
 enum { DDERR_SURFACELOST_ = (int)0x887601C2 };
 
 static inline void SetRS(u32 state, u32 value)
@@ -67,15 +66,14 @@ void __fastcall d3d_Clear(HalDLClear* cmd)
 }
 RE_HOOK(0x0057b640, d3d_Clear);
 
-// 0057b6d0 DLOP_DEPTH: z test (LESSEQUAL, or ALWAYS when off) and z write. No-op without z-buffer.
-// ZFUNC values: LESSEQUAL = 4, ALWAYS = 8. The raster-cap bit 3 (ZTEST) picks which "off"
-// encoding the driver gets: with the cap the off value is 8-4 = 4?? (kept as the original arithmetic).
+// 0057b6d0 DLOP_DEPTH: z test and z write; no-op without a z-buffer. Test on = D3DCMP_LESSEQUAL (4)
+// if the device reports the ZTEST raster cap (0x8), else D3DCMP_LESS (2); test off = D3DCMP_ALWAYS (8).
 void __fastcall d3d_SetDepthState(u8 zTest, u8 zWrite)
 {
     if (!g_d3d.useZBuffer)
         return;
     u32 mask = (g_d3d.hal_caps.dpcTriCaps.dwRasterCaps & 8) ? 0xfffffffcu : 0xfffffffau;
-    u32 zfunc = (zTest ? mask : 0u) + 8;   // test on: 8-4 = 4 (LESSEQUAL) or 8-6 = 2 (LESS); off: 8 (ALWAYS)
+    u32 zfunc = (zTest ? mask : 0u) + 8;   // 8-4 = 4, 8-6 = 2, or 8
     SetRS(D3DRENDERSTATE_ZFUNC, zfunc);
     SetRS(D3DRENDERSTATE_ZWRITEENABLE, zWrite != 0);
 }
