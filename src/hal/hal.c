@@ -5,12 +5,11 @@
 #include "re/hook.h"
 #include "renderer/hal.h"
 #include <windows.h>
+#include <x86intrin.h>
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
-RE_FUNC(0x00573d10, void, __cdecl, hal_TimerStart, (u32* sw));
-RE_FUNC(0x00573d22, u32, __cdecl, hal_TimerLap, (u32* sw));
 RE_FUNC(0x00576630, void, __fastcall, glide_SetFogColour, (u32 r, u32 g, u32 b));
 RE_FUNC(0x00576660, void, __stdcall, glide_SetFogRange, (f32 start, f32 density));
 RE_FUNC(0x005779b0, u8, __stdcall, glide_SetGamma, (f32 gamma));
@@ -81,6 +80,26 @@ RE_HOOK(0x00569ee0, hal_DLFreeChain);
 
 // 00569f00 hal_DLBlockFromData(data) = (HalDLBlock*)(data - 8): 4 bytes, too short to hook; inline where needed.
 // (not hooked: 4 bytes)
+
+// 00573d10 / 00573d22: stopwatch = RDTSC timestamp (lo, hi). hal_TimerLap returns the elapsed low
+// 32 bits and restarts the stopwatch.
+void __cdecl hal_TimerStart(u32* sw)
+{
+    unsigned long long now = __rdtsc();
+    sw[0] = (u32)now;
+    sw[1] = (u32)(now >> 32);
+}
+RE_HOOK(0x00573d10, hal_TimerStart);
+
+u32 __cdecl hal_TimerLap(u32* sw)
+{
+    unsigned long long now = __rdtsc();
+    u32 elapsed = (u32)now - sw[0];
+    sw[0] = (u32)now;
+    sw[1] = (u32)(now >> 32);
+    return elapsed;
+}
+RE_HOOK(0x00573d22, hal_TimerLap);
 
 // RDTSC stopwatches. hal_TimerLap returns elapsed cycles (low 32 bits); seconds = cycles / (MHz * 1e6).
 static f32 CyclesToSeconds(u32 cycles)

@@ -8,7 +8,12 @@
 #define g_halWidth  RE_GLOBAL(0x007907e0, s16)
 #define g_halHeight RE_GLOBAL(0x007907e2, s16)
 
-RE_FUNC(0x0057b860, f32, __stdcall, d3d_NormalizeZ, (f32 z));
+// 0057b860: eye-space z -> 0..1 between the near and far planes (used for vertex fog).
+f32 __stdcall d3d_NormalizeZ(f32 z)
+{
+    return (z - g_d3d.zNear) / (g_d3d.zFar - g_d3d.zNear);
+}
+RE_HOOK(0x0057b860, d3d_NormalizeZ);
 
 enum {
     D3DRENDERSTATE_ZWRITEENABLE = 0x0e,
