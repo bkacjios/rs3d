@@ -7,6 +7,7 @@
 #include "re/hook.h"
 #include "platform/base.h"
 #include "platform/input.h"
+#include <string.h>
 
 typedef u16 CtrlBindRow[34];
 typedef f32 CtrlTimeRow[34];
@@ -389,3 +390,69 @@ void __cdecl Ctrl_ResetDevice(s32 device)
     rumble[1] = 0.0f;
 }
 RE_HOOK(0x00466570, Ctrl_ResetDevice);
+
+// ---------------------------------------------------------------------------------------
+// Mouse axis decay, registry joystick selection
+// ---------------------------------------------------------------------------------------
+
+// 0046811f: mouse axis falls off in steps once the mouse stops. The timer is reset to 1.5 s
+// on movement and counts down while idle; the axis is scaled by 0.75 / 0.5 / 0.25 per time band
+// and zeroed once the timer has run out. A paused game (loop mode 5) clears the timer.
+void __cdecl Ctrl_DecayMouseAxis(f32 dt, s16 delta, f32* axis, f32* timer)
+{
+    f32 t = *timer;
+    if (delta != 0) {
+        *timer = 1.5f;
+    } else if (RE_GLOBAL(0x00704D28, s32) == 5) {
+        t = 0.0f;
+        *timer = 0.0f;
+    } else if (t > 0.0) {
+        *timer = *timer - dt;
+    }
+    if (t >= 0.6 && t <= 0.9)
+        *axis = (f32)(*axis * 0.75);
+    else if (t >= 0.3 && t <= 0.6)
+        *axis = (f32)(*axis * 0.5);
+    else if (t >= 0.0 && t <= 0.3)
+        *axis = (f32)(*axis * 0.25);
+    else if (t <= 0.0f)
+        *axis = 0.0f;
+}
+RE_HOOK(0x0046811F, Ctrl_DecayMouseAxis);
+
+typedef int (__stdcall *StringFromGUID2Fn)(const void* guid, wchar_t* out, int cch);
+RE_FUNC(0x004D9F40, u8, __cdecl, Registry_ReadValue, (char* out, const char* name, int size));
+
+// 00468f07: registry "JoystickGUID" picks the joystick whose instance GUID string matches;
+// falls back to joystick 0.
+void __cdecl Ctrl_SelectRegistryJoystick()
+{
+    char regValue[0x100];
+    char guidNarrow[0x100];
+    wchar_t guidWide[0x80];
+    Registry_ReadValue(regValue, reinterpret_cast<const char*>(0x005F82B4), 0x100);
+    u8 count = RE_GLOBAL(0x007ACFA9, u8);
+    for (u8 i = 0; i < count; i++) {
+        const void* guid = RE_ARRAY(0x007ACFAC, GsysJoystick)[i].instance + 4;
+        int len = RE_GLOBAL(0x005BF2AC, StringFromGUID2Fn)(guid, guidWide, 0x100);
+        if (len == 0)
+            Assert_Fail(reinterpret_cast<const char*>(0x005F82F4), reinterpret_cast<const char*>(0x005F82C4), 0x6ea);
+        // narrow the (ASCII) wide string by dropping the zero bytes, up to and including '}'
+        const char* raw = reinterpret_cast<const char*>(guidWide);
+        int out = 0;
+        int idx = 0;
+        char last;
+        do {
+            if (raw[idx] != 0)
+                guidNarrow[out++] = raw[idx];
+            last = raw[idx];
+            idx++;
+        } while (last != '}');
+        if (strncmp(regValue, guidNarrow, (size_t)out) == 0) {
+            g_SelectedJoystick = i;
+            return;
+        }
+    }
+    g_SelectedJoystick = 0;
+}
+RE_HOOK(0x00468F07, Ctrl_SelectRegistryJoystick);
