@@ -40,7 +40,7 @@ done
 
 [ -f "$WINEPREFIX/system.reg" ] || { echo "run tools/setup_wine.sh first" >&2; exit 1; }
 if [ "$MODE" = hooked ]; then
-    DLL="$ROOT/decomp/build/rogue_re.dll"
+    DLL="${RE_DLL:-$ROOT/decomp/build/rogue_re.dll}"   # RE_DLL: run a pinned DLL copy
     [ -f "$DLL" ] && cp "$DLL" "$GAME/rogue_re.dll"
     [ -f "$GAME/rogue_re.dll" ] || { echo "no rogue_re.dll: build decomp first" >&2; exit 1; }
     # Unpatched (identical to original.exe)? Add the rogue_re.dll import.
