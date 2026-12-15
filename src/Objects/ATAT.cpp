@@ -208,3 +208,129 @@ void __cdecl Atat_SwitchAnim(void* vars)
     VarAt<u8>(vars, 0x90) = 0;
 }
 RE_HOOK(0x0048FA3E, Atat_SwitchAnim);
+
+// ---- round 4 ---------------------------------------------------------------------------------------------------
+
+// 0x0048EE89: AI reset callback. Ai_SetMode (actor +0xa0) runs before the state test. A live walker whose actor flag
+// 0x80000000 (+0x4c) is clear is fully set up: state +0xe6 = 0, turn rate +0xf8 = actor +0xb8[difficulty] * 3 (asserted
+// > 0), wander, gun (callback Atat_AimGun) and the AI's +0x14c value (actor +0xd8). A live walker with the flag keeps
+// state 3 (no AI), a dead one state 4.
+void __cdecl Atat_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    s32 health = Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(VarAt<u8*>(vars, 0x34) + 0x6c),
+                               VarAt<void*>(vars, 0x34));
+    Ai_SetMode(VarAt<void*>(vars, 0x38), *(s32*)(VarAt<u8*>(vars, 0x34) + 0xa0));
+    if (health > 0 && (*(u32*)(VarAt<u8*>(vars, 0x34) + 0x4c) & 0x80000000) == 0) {
+        u8* actor = VarAt<u8*>(vars, 0x34);
+        VarAt<u8>(vars, 0xe6) = 0;
+        VarAt<u32>(vars, 0xf8) = *(u32*)(VarAt<u8*>(vars, 0x34) + g_Difficulty * 4 + 0xb8);
+        VarAt<f32>(vars, 0xf8) = VarAt<f32>(vars, 0xf8) * 3.0f;
+        if (VarAt<f32>(vars, 0xf8) <= 0.0f)
+            Assert_Fail("atat->TrackingSpeed > 0.0f", kAtatFile, 0x126);
+        Ai_InitWander(VarAt<void*>(vars, 0x38), *(u32*)(actor + g_Difficulty * 4 + 0xb0),
+                      *(u32*)(actor + g_Difficulty * 4 + 0xb4), *(u32*)(actor + g_Difficulty * 4 + 0xbc),
+                      *(u32*)(actor + g_Difficulty * 4 + 0xc0));
+        Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xc4), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc),
+                    *(s32*)(actor + 0xd0), reinterpret_cast<void*>(Atat_AimGun), 0, 10.0f, 15.0f, 0);
+        Ai_SetVar14c(VarAt<void*>(vars, 0x38), *(u32*)(actor + 0xd8));
+    } else if (health > 0) {
+        VarAt<u8>(vars, 0xe6) = 3;
+    } else {
+        VarAt<u8>(vars, 0xe6) = 4;
+    }
+}
+RE_HOOK(0x0048EE89, Atat_OnAiReset);
+
+// 0x0048F41E: per-frame turning, like Atst_UpdateMove but with its own limits: +0x58 yaw clamped to +-22, +0x5c pitch
+// to +-30 (formation branch only), turn rate +0xf8 (degrees per second, no extra factor). The walking loop sound runs
+// while the remaining angle is above 5 degrees. The formation branch steers toward the leader (10 units) and aims at a
+// body relative point scaled with the model scale (+0x54).
+void __cdecl Atat_UpdateMove(void* vars, f32 dt)
+{
+    static HalVec3* const kForward = reinterpret_cast<HalVec3*>(0x005FC6A8);   // (0, 0, 1)
+    if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt<void*>(vars, 0x38)) == 1) {
+        f32 leaderBuf[12];
+        f32* leader = AiGroup_GetLeaderPos(VarAt<void*>(vars, 0x38), leaderBuf);
+        HalVec3 steer;
+        AiMove_SteerToward(vars, leader, 10.0f, &steer.x);
+        HalMatrix m, inv;
+        Frame_ToMatrix(&m, static_cast<ObjFrame*>(vars), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        HalVec3 local, dir, cur;
+        hal_MtxTransformPoint(&inv, &steer, &local);
+        local.x = -0.851764976978302f * VarAt<f32>(vars, 0x54) + local.x;
+        local.y = 55.25859832763672f * VarAt<f32>(vars, 0x54) + local.y;
+        local.z = -33.59379959106445f * VarAt<f32>(vars, 0x54) + local.z;
+        hal_VecNormalizeTo(&dir, &local);
+        hal_MtxSetRotX(&m, VarAt<f32>(vars, 0x5c));
+        hal_MtxRotateY(&m, VarAt<f32>(vars, 0x58));
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
+        if (!(angle > 0.001f)) {
+            Atat_StopLoopSfx(vars);
+            return;
+        }
+        if (!(angle <= 5.0f))
+            Atat_StartLoopSfx_49(vars);
+        else
+            Atat_StopLoopSfx(vars);
+        if (VarAt<f32>(vars, 0xf8) * dt < angle)
+            angle = VarAt<f32>(vars, 0xf8) * dt;
+        HalVec3 axis;
+        hal_VecCross(&axis, &cur, &dir);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &dir);
+        axis.x = dir.x;
+        axis.y = 0.0f;
+        axis.z = dir.z;
+        angle = Atat_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle);
+        hal_MtxTransformPoint(&m, &dir, &axis);
+        axis.x = 0.0f;
+        VarAt<f32>(vars, 0x58) = angle;
+        VarAt<f32>(vars, 0x5c) = Atat_SignedAnglePitch(kForward, &axis);
+        if (!(VarAt<f32>(vars, 0x58) <= 22.0f))
+            VarAt<f32>(vars, 0x58) = 22.0f;
+        else if (VarAt<f32>(vars, 0x58) < -22.0f)
+            VarAt<f32>(vars, 0x58) = -22.0f;
+        if (!(VarAt<f32>(vars, 0x5c) <= 30.0f))
+            VarAt<f32>(vars, 0x5c) = 30.0f;
+        else if (VarAt<f32>(vars, 0x5c) < -30.0f)
+            VarAt<f32>(vars, 0x5c) = -30.0f;
+    } else {
+        HalMatrix m;
+        hal_MtxSetRotX(&m, VarAt<f32>(vars, 0x5c));
+        hal_MtxRotateY(&m, VarAt<f32>(vars, 0x58));
+        HalVec3 cur, axis, dir;
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
+        if (!(angle > 0.001f)) {
+            Atat_StopLoopSfx(vars);
+            return;
+        }
+        if (!(angle <= 5.0f))
+            Atat_StartLoopSfx_49(vars);
+        else
+            Atat_StopLoopSfx(vars);
+        if (VarAt<f32>(vars, 0xf8) * dt < angle)
+            angle = VarAt<f32>(vars, 0xf8) * dt;
+        hal_VecCross(&axis, &cur, kForward);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &dir);
+        axis.x = dir.x;
+        axis.y = 0.0f;
+        axis.z = dir.z;
+        angle = Atat_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle);
+        hal_MtxTransformPoint(&m, &dir, &axis);
+        axis.x = 0.0f;
+        VarAt<f32>(vars, 0x58) = angle;
+        VarAt<f32>(vars, 0x5c) = Atat_SignedAnglePitch(kForward, &axis);
+    }
+}
+RE_HOOK(0x0048F41E, Atat_UpdateMove);

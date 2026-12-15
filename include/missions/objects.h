@@ -5,7 +5,12 @@
 #include "renderer/hal.h"
 #include "simulation/object.h"
 #include "simulation/sim.h"
+#include "audio/snd.h"
+#define sndAddEmitter simulation_sndAddEmitter
+#define sndAddEmitterEx simulation_sndAddEmitterEx
 #include "simulation/craft_fn.h"   // Math_Acos
+#undef sndAddEmitter
+#undef sndAddEmitterEx
 #include "simulation/craft_obj.h"  // Model_CreateInst/FreeInst/Draw
 #include "simulation/craft_fire.h"  // hal_QuatFromUnitAxisAngle
 #include "simulation/weapons.h"     // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
@@ -13,10 +18,8 @@
 #include <string.h>
 
 // --- bindings to original functions of other areas -----------------------------------------
-// audio (MusyX 3D sound): MSVC __fastcall, em in ECX, pos in EDX, the rest on the stack.
-RE_FUNC(0x0058A6B8, u8, __fastcall, snd3d_IsEmitterLooping, (void* em));
-RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));        // voice id of the emitter or -1
-RE_FUNC(0x0058F6C6, u32, __fastcall, sndFXVolume, (u32 vid, u8 vol));
+// audio (MusyX 3D sound): audio/snd.h. simulation/craft_fn.h still carries its own copies of sndAddEmitter/sndAddEmitterEx/
+// sndRemoveEmitter; they are renamed while it is included so both headers can coexist (remove the renames once simulation drops them).
 // renderer / simulation math
 // Math_Acos (0x568110) is bound in simulation/craft_fn.h
 // simulation AI (src/ai/ai.cpp; simulation owns the annotations, which are stale for these.
@@ -43,6 +46,7 @@ RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, vo
 RE_FUNC(0x004019BE, void, __cdecl, Ai_InitWander, (void* ai, u32 a, u32 b, u32 c, u32 d));   // raw dwords from the actor record
 RE_FUNC(0x00402761, void, __cdecl, Ai_SetupGun,
         (void* ai, s32 a, s32 b, s32 c, s32 d, void* callback, s32 which, f32 e, f32 f, s32 g));
+RE_FUNC(0x00402B36, void, __cdecl, Ai_SetVar14c, (void* ai, u32 rawFloat));   // stores a float, passed as raw dword
 RE_FUNC(0x00401954, void, __cdecl, Ai_SetMode, (void* ai, s32 mode));
 RE_FUNC(0x0040232F, u8, __cdecl, AiGroup_UpdateFormation, (void* ai));
 RE_FUNC(0x00402549, f32*, __cdecl, AiGroup_GetLeaderPos, (void* ai, f32* out));
