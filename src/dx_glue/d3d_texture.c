@@ -502,8 +502,8 @@ RE_HOOK(0x00573bf0, d3dtex_ScoreFormat);
 #define g_d3dFmtRGBA16AlphaPlane RE_GLOBAL(0x006d0558, s32)
 
 RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* file, int line));
-RE_FUNC(0x00571210, u8, __fastcall, d3dtex_ConvertImage,
-        (void* dst, u16 texIdx, u8** mipData, const u8* paletteRGB, u8 alphaPlaneShift, u32* colourKey));
+u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* paletteRGB, u8 alphaPlaneShift,
+                                  const u32* colourKey);   // d3d_blit.c
 
 #define TEXC_FILE "d3d_texture.c"   // 0x0063b280
 
