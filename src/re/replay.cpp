@@ -16,12 +16,19 @@
 //   move X Y                game cursor to X Y (640x480 game screen)
 // While a script runs, videos (AnimPlay_PlayFile) are skipped.
 //   click X Y [right]       move, press, release
+//   peek ADDR TYPE          log the value at ADDR (hex); TYPE u8 s8 u16 s16 u32 s32 f32
+//   until ADDR TYPE VALUE [TIMEOUT_MS]   wait until the value equals VALUE (default timeout 30 s)
+//   cam                     log the active chase camera: distance behind its target, restDist, speed, minDt
+//   state                   log frontend state, shell result, mission result, level, craft
+// Memory reads are guarded (IsBadReadPtr), so a bad address logs instead of crashing.
 // KEY: ENTER ESC SPACE TAB BACK UP DOWN LEFT RIGHT LCTRL LSHIFT LALT F1..F10, A..Z, 0..9.
 #include "re/hook.h"
 #include "re/replay.h"
+#include "simulation/camera.h"
 
 #include <windows.h>
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -113,6 +120,27 @@ static void MouseTo(int x, int y)
     Sleep(120);
 }
 
+// Reads a value of `type` at `addr` as a double; false if the type is unknown or unreadable.
+static bool Peek(u32 addr, const char* type, double* out)
+{
+    const void* p = (const void*)(uintptr_t)addr;
+    static const struct { const char* name; int size; } kTypes[] = {
+        {"u8", 1}, {"s8", 1}, {"u16", 2}, {"s16", 2}, {"u32", 4}, {"s32", 4}, {"f32", 4}};
+    int size = 0;
+    for (auto& t : kTypes)
+        if (!_stricmp(type, t.name)) size = t.size;
+    if (!size || IsBadReadPtr(p, size))
+        return false;
+    if (!_stricmp(type, "u8")) *out = *(const u8*)p;
+    else if (!_stricmp(type, "s8")) *out = *(const s8*)p;
+    else if (!_stricmp(type, "u16")) *out = *(const u16*)p;
+    else if (!_stricmp(type, "s16")) *out = *(const s16*)p;
+    else if (!_stricmp(type, "u32")) *out = *(const u32*)p;
+    else if (!_stricmp(type, "s32")) *out = *(const s32*)p;
+    else *out = *(const f32*)p;
+    return true;
+}
+
 static DWORD WINAPI ReplayThread(LPVOID arg)
 {
     HANDLE f = CreateFileA((const char*)arg, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -189,6 +217,38 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
                 PostKey(sc, v, false);
                 Sleep(60);
             }
+        } else if (!_stricmp(cmd, "peek") && n >= 3) {
+            double v;
+            u32 addr = strtoul(a, nullptr, 16);
+            if (Peek(addr, b, &v)) Log("replay: peek %08lx %s = %g", (unsigned long)addr, b, v);
+            else Log("replay: peek %08lx %s: unreadable", (unsigned long)addr, b);
+        } else if (!_stricmp(cmd, "until") && n >= 4) {
+            char e[32] = {};
+            sscanf(line, "%*s %*s %*s %*s %31s", e);
+            u32 addr = strtoul(a, nullptr, 16);
+            double want = atof(d), v = 0;
+            DWORD limit = e[0] ? (DWORD)atoi(e) : 30000, start = GetTickCount();
+            bool ok = false;
+            while (GetTickCount() - start < limit) {
+                if (Peek(addr, b, &v) && v == want) { ok = true; break; }
+                Sleep(20);
+            }
+            Log("replay: until %08lx %s == %g: %s after %lu ms (value %g)", (unsigned long)addr, b, want,
+                ok ? "ok" : "TIMEOUT", GetTickCount() - start, v);
+        } else if (!_stricmp(cmd, "cam")) {
+            Camera* c = Viewport_ActiveCamera(0);
+            if (!c || IsBadReadPtr(c, sizeof *c) || !c->follow || IsBadReadPtr(c->follow, sizeof *c->follow)) {
+                Log("replay: cam: none");
+            } else {
+                const HalVec3& t = c->follow->t;
+                f32 dx = c->pos.x - t.x, dy = c->pos.y - t.y, dz = c->pos.z - t.z;
+                Log("replay: cam dist %.2f rest %.2f speed %.3f max %.3f minDt %.5f mode %u",
+                    sqrtf(dx * dx + dy * dy + dz * dz), c->restDist, c->speed, c->maxSpeed, c->minDt, c->mode);
+            }
+        } else if (!_stricmp(cmd, "state")) {
+            const u8* gi = (const u8*)0x00704220;   // GameInfo: +0 level, +1 craft
+            Log("replay: state frontend %u shell %u mission %u level %u craft %u", g_FrontendState, g_ShellResult,
+                *(const u8*)0x00704944, gi[0], gi[1]);
         } else if (!_stricmp(cmd, "move") && n >= 3) {
             MouseTo(atoi(a), atoi(b));
         } else if (!_stricmp(cmd, "click") && n >= 3) {
