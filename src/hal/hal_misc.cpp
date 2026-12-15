@@ -638,3 +638,93 @@ void __fastcall hal_SplineEval(void* keys, HalVec3* out, f32 t)
     hal_SplineSegment(keys, idx + 2, (t - times[idx - 1]) / (times[idx] - times[idx - 1]), out);
 }
 RE_HOOK(0x005694b0, hal_SplineEval);
+
+// ---------------------------------------------------------------------------------------------
+// asin / acos / atan2 (0x00568020 .. 0x00568270). __stdcall, result in st(0). Polynomial
+// approximations: asin(v) ~ v + v^3/6 + 0.075 v^5 + 0.0446 v^7 + 0.0474 v^9 (the series is
+// skipped for |v| < 0.001); outside |x| < 0.7071 it uses asin(x) = +-pi/2 -+ asin(sqrt(1-x^2)).
+
+static x87 AsinSeries(x87 v)
+{
+    x87 v2 = v * v;
+    x87 v3 = v2 * v;
+    x87 v5 = v3 * v2;
+    x87 v7 = v5 * v2;
+    x87 v9 = v7 * v2;
+    x87 s = v9 * (x87)0.0474460013f + v7 * (x87)0.0446428582f;
+    s = s + v5 * (x87)0.075f;
+    s = s + v3 * (x87)0.1666666716f;
+    return v + s;
+}
+
+// 00568020: Math_Asin(x), radians in [-pi/2, pi/2].
+f32 __stdcall Math_Asin(f32 x)
+{
+    const f32 kHalfPi = 1.5707963705f;
+    if (x > 0.9999989867f)
+        return kHalfPi;
+    if (x < -0.9999989867f)
+        return -kHalfPi;
+    x87 v;
+    bool direct = false;
+    if (x < 0.7071067691f && x > -0.7071067691f) {
+        v = x;
+        direct = true;
+    } else {
+        v = x87_sqrt(1.0L - (x87)x * x);
+        if (x < 0.0f)
+            v = -v;
+    }
+    if (v >= (x87)0.001f || v <= (x87)-0.001f)
+        v = AsinSeries(v);
+    if (direct)
+        return (f32)v;
+    return (f32)(x < 0.0f ? (x87)-kHalfPi - v : (x87)kHalfPi - v);
+}
+RE_HOOK(0x00568020, Math_Asin);
+
+// 00568110: Math_Acos(x) = pi/2 - asin(x).
+f32 __stdcall Math_Acos(f32 x) { return (f32)((x87)1.5707963705f - (x87)Math_Asin(x)); }
+RE_HOOK(0x00568110, Math_Acos);
+
+// 00568130: Math_Atan2(p, q): the angle (0 .. 2*pi, NOT -pi..pi) whose sine is p/r and cosine q/r
+// with r = sqrt(p^2+q^2); 0 if r is 0 or the input is not positive-definite. Argument order is
+// (sin, cos) = (y, x). Computed with asin of the smaller-magnitude component.
+f32 __stdcall Math_Atan2(f32 p, f32 q)
+{
+    const f32 pi = 3.1415927410f, twoPi = 6.2831854820f, halfPi = 1.5707963705f, threeHalfPi = 4.7123889923f;
+    x87 r2 = (x87)p * p + (x87)q * q;
+    if (!(r2 > 0.0L))
+        return 0.0f;
+    x87 r = x87_sqrt(r2);
+    q = (f32)((x87)q / r);
+    p = (f32)((x87)p / r);
+    if (fabsf(q) > fabsf(p)) {
+        if (p >= 0.0f)
+            return q >= 0.0f ? Math_Asin(p) : (f32)((x87)pi - Math_Asin(p));
+        return q >= 0.0f ? (f32)((x87)twoPi - Math_Asin(-p)) : (f32)((x87)Math_Asin(-p) + pi);
+    }
+    if (p >= 0.0f)
+        return q >= 0.0f ? (f32)((x87)halfPi - Math_Asin(q)) : (f32)((x87)Math_Asin(-q) + halfPi);
+    return q >= 0.0f ? (f32)((x87)Math_Asin(q) + threeHalfPi) : (f32)((x87)threeHalfPi - Math_Asin(-q));
+}
+RE_HOOK(0x00568130, Math_Atan2);
+
+// 00568270: Mtx44_Perspective(out, fovDeg, aspect, zNear, zFar). __fastcall (out in ECX), ret 0x10.
+// Not a standard projection: with s = 1/(tan(fov/2) * zNear), d = zFar - zNear it writes
+// m[0] = s/aspect, m[5] = s, m[10] = 1/d, m[11] = -zNear/d, m[14] = 1/zNear; everything else 0.
+void __fastcall Mtx44_Perspective(HalMatrix44* out, f32 fovDeg, f32 aspect, f32 zNear, f32 zFar)
+{
+    for (int i = 0; i < 16; i++)
+        out->m[i] = 0.0f;
+    x87 a = ((x87)fovDeg * (x87)3.1415927410f) * (x87)0.0027777778450f;
+    x87 t = x87_sin(a) / x87_cos(a);
+    x87 s = 1.0L / (t * zNear);
+    out->m[0] = (f32)(s / aspect);
+    out->m[5] = (f32)s;
+    x87 d = (x87)zFar - zNear;
+    out->m[10] = (f32)(1.0L / d);
+    out->m[11] = -(f32)((x87)zNear / d);
+    out->m[14] = (f32)(1.0L / zNear);
+}
+RE_HOOK(0x00568270, Mtx44_Perspective);
