@@ -229,7 +229,7 @@
 004f9458	FettNavMap_EditProperties	void __cdecl FettNavMap_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
 004f9910	FettRadio_Fn4f9910		role not identified yet; size 84
 004f9964	FettRadio_Fn4f9964		role not identified yet; size 291
-004f9a87	FettNavMap_Slot13	void __cdecl FettNavMap_Slot13(void)	vtbl+0x34 stub
+004f9a87	FettNavMap_ChooseFileDialog	void __cdecl FettNavMap_ChooseFileDialog(FettObject *obj)	vtbl slot 13: choose an image file
 004f9afe	FettNavMap_Slot14	void __cdecl FettNavMap_Slot14(void)	vtbl+0x38 stub
 004f9b03	FettNavMap_ResizeQuery	s32 __cdecl FettNavMap_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
 004f9b0a	FettNavMap_MouseEvent	s32 __cdecl FettNavMap_MouseEvent(FettObject *obj, s32 x, s32 y, s32 buttons)	vtbl+0x40
@@ -249,7 +249,7 @@
 004fa280	FettRadio_Slot6	void __cdecl FettRadio_Slot6(void)	vtbl+0x18 stub
 004fa285	FettRadio_Slot7	void __cdecl FettRadio_Slot7(void)	vtbl+0x1c stub
 004fa28a	FettRadio_Refresh	void __cdecl FettRadio_Refresh(FettObject *obj, s32 force)	vtbl+0x20 rebuilds cached layout
-004fa5df	FettRadio_Layout	void __cdecl FettRadio_Layout(FettObject *obj, s32 scale, s32 force)	vtbl+0x24
+004fa5df	FettRadio_Layout	void __cdecl FettRadio_Layout(FettObject *obj, s32 scale, s32 force)	dirties the rect when the hilite state changed
 004fa683	FettRadio_Draw	s32 __cdecl FettRadio_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
 004fa944	FettRadio_EditText	void __cdecl FettRadio_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004fa9a8	FettRadio_EditProperties	void __cdecl FettRadio_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
@@ -273,7 +273,7 @@
 004fb1d9	FettArrow_Slot6	void __cdecl FettArrow_Slot6(void)	vtbl+0x18 stub
 004fb1de	FettArrow_Slot7	void __cdecl FettArrow_Slot7(void)	vtbl+0x1c stub
 004fb1e3	FettArrow_Refresh	void __cdecl FettArrow_Refresh(FettObject *obj, s32 force)	vtbl+0x20 rebuilds cached layout
-004fb1e8	FettArrow_Layout	void __cdecl FettArrow_Layout(FettObject *obj, s32 scale, s32 force)	vtbl+0x24
+004fb1e8	FettArrow_Layout	void __cdecl FettArrow_Layout(FettObject *obj, s32 scale, s32 force)	scaled arrow extent; dirties when changed
 004fb2b4	FettArrow_Draw	s32 __cdecl FettArrow_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
 004fbcd6	FettArrow_EditText	void __cdecl FettArrow_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004fbcdb	FettArrow_EditProperties	void __cdecl FettArrow_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
@@ -356,7 +356,7 @@
 00500b64	FettGraphic_Fn500b64		role not identified yet; size 130
 00500bfa	FettGraphic_Fn500bfa		role not identified yet; size 861
 00500f67	FettGraphic_Fn500f67		role not identified yet; size 426
-00501111	FettGraphic_Slot13	void __cdecl FettGraphic_Slot13(void)	vtbl+0x34 stub
+00501111	FettGraphic_ChooseFileDialog	void __cdecl FettGraphic_ChooseFileDialog(FettObject *obj)	vtbl slot 13: choose an image file
 005011ab	FettGraphic_Slot14	void __cdecl FettGraphic_Slot14(void)	vtbl+0x38 stub
 005011b9	FettGraphic_ResizeQuery	s32 __cdecl FettGraphic_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
 0050163c	Pal_NearestOrBox	s32 __cdecl Pal_NearestOrBox(void *pal, s32 first, s32 count, s32 r, s32 g, s32 b)	With the colour box table 0x6a5f60 loaded: box index of r,g,b; otherwise Pal_FindNearestColorFwd

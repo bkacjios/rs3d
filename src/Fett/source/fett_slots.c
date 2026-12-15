@@ -166,3 +166,93 @@ s32 __cdecl FettRadio_MouseEvent(FettObject *obj, s32 x, s32 y, s32 buttons)
     return 0;
 }
 RE_HOOK(0x004FAD2E, FettRadio_MouseEvent);
+
+// ---- layout and dialog slots of RADIO, ARROW, TEXT, GRAPHIC, NAVMAP ---------------------------------------
+
+RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add_s, (InsaneRect *r));
+RE_FUNC(0x004FCF16, void, __cdecl, FettText_Refresh_re, (FettObject *obj, s32 force));
+RE_FUNC(0x005017BC, void, __cdecl, FettGraphic_LoadImage_re, (FettObject *obj, const char *dir, const char *name, s32 a));
+RE_FUNC(0x004F9B1F, void, __cdecl, FettNavMap_LoadImage_re, (FettObject *obj));
+
+// 004fa5df: RADIO Layout: remembers the hilite/pressed state (+0x2dc) and dirties the rectangle when it
+// changed (and the state is not a fully set one), when never laid out, or when forced.
+void __cdecl FettRadio_Layout(FettObject *obj, s32 scale, s32 force)
+{
+    s32 state = ((obj->flags & 4) != 0 ? 1 : 0) | ((obj->flags & 0x1000) != 0 ? 2 : 0);
+    s32 dirty;
+    if (FIELD(obj, 0x2d8) == 0)
+        dirty = 1;
+    else if ((state & 3) != (FIELD(obj, 0x2dc) & 3) && (obj->flags & 0xe00) == 0x600)
+        dirty = 1;
+    else
+        dirty = force != 0;
+    if (dirty) {
+        FettDirty_Add_s(&obj->rect);
+        FIELD(obj, 0x2d8) = 1;
+    }
+    FIELD(obj, 0x2dc) = state;
+}
+RE_HOOK(0x004FA5DF, FettRadio_Layout);
+
+// 004fb1e8: ARROW Layout: the arrow's extent (from the direction table at 0x614d60: bit 0x500 vertical,
+// 0xa00 horizontal) scaled by the 16.16 factor when the style bits 0..1 are set; dirties the rectangle
+// when the extent changed.
+void __cdecl FettArrow_Layout(FettObject *obj, s32 scale, s32 force)
+{
+    s16 bits = ((s16 *)0x00614D60)[FIELD(obj, 0x1e4)];
+    s32 extent = 0;
+    if (bits & 0x500)
+        extent += obj->rect.h - 4;
+    if (bits & 0xa00)
+        extent += obj->rect.w - 4;
+    if (FIELD(obj, 0x1f0) & 3)
+        extent = (extent * scale) >> 16;
+    if (force != 0 || FIELD(obj, 0x1f4) == 0 || extent != FIELD(obj, 0x1f8))
+        FettDirty_Add_s(&obj->rect);
+    FIELD(obj, 0x1f4) = 1;
+    FIELD(obj, 0x1f8) = extent;
+}
+RE_HOOK(0x004FB1E8, FettArrow_Layout);
+
+// 004fe063: TEXT EditText: database texts (flag 0x80) choose a database record/field, others edit the
+// text (100 characters).
+void __cdecl FettText_EditText(FettObject *obj)
+{
+    if (FIELD(obj, 0x1f0) & 0x80) {
+        FettGui_UseDatabaseDialog_s(FCHARS(obj, 0x21c), FCHARS(obj, 0x2e4), FPTR(obj, 0x214), FPTR(obj, 0x218));
+        if (FIELD(obj, 0x210) != 0) {
+            dbs_DatabaseClose_s((void *)FIELD(obj, 0x210));
+            FIELD(obj, 0x210) = 0;
+        }
+    } else {
+        const char *cur = FIELD(obj, 0x1e0) != 0 ? (const char *)FIELD(obj, 0x1e0) : (const char *)0x006729B8;
+        ((TextDlgFn)g_guiSlots[0x90 / 4])(0, (const char *)0x00617720, 100, (char **)FPTR(obj, 0x1e0), cur);
+    }
+    FettText_Refresh_re(obj, 1);
+}
+RE_HOOK(0x004FE063, FettText_EditText);
+
+// 00501111: GRAPHIC slot 13: asks for an image file and loads it.
+void __cdecl FettGraphic_ChooseFileDialog(FettObject *obj)
+{
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)0x006193B0, (char *)0x006A5E58, (char *)0x006A5F20,
+                                          (void *)0x00618A48, (char *)0x006A5E58, (char *)0x006A5F20) == 0) {
+        Crt_Strcpy(FCHARS(obj, 0x200), (const char *)0x006A5E58);
+        Crt_Strcpy(FCHARS(obj, 0x2c8), (const char *)0x006A5F20);
+        FettGraphic_LoadImage_re(obj, FCHARS(obj, 0x200), FCHARS(obj, 0x2c8), 1);
+        FIELD(obj, 0xb58) = 0;
+    }
+}
+RE_HOOK(0x00501111, FettGraphic_ChooseFileDialog);
+
+// 004f9a87: NAVMAP slot 13: asks for an image file and loads it.
+void __cdecl FettNavMap_ChooseFileDialog(FettObject *obj)
+{
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)0x00613694, (char *)0x0066C598, (char *)0x0066C660,
+                                          (void *)0x00613088, (char *)0x0066C598, (char *)0x0066C660) == 0) {
+        Crt_Strcpy(FCHARS(obj, 0x1e8), (const char *)0x0066C598);
+        Crt_Strcpy(FCHARS(obj, 0x2b0), (const char *)0x0066C660);
+        FettNavMap_LoadImage_re(obj);
+    }
+}
+RE_HOOK(0x004F9A87, FettNavMap_ChooseFileDialog);
