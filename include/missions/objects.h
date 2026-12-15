@@ -327,6 +327,36 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
 // `ret 0xc`; this binding follows the hook until renderer fixes both).
 RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 
+RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));   // same caveat
+
+// Draw-frame helpers shared by the Convoy / AttackCraft / Train / Devastator UpdateDrawFrames: the node matrix at
+// node+0x1c is rebuilt from the node's info record `info` (flags +0x4c: 1 pivot at +0x50, 2 scale at +0x5c,
+// 4 quaternion at +0x68, 8 offset at +0x78). Begin = identity, -pivot, scale, quaternion; the caller adds its rotations;
+// End puts the pivot (plus offset) back.
+static inline void Obj_NodeMatrixBegin(HalMatrix* m, u8* info)
+{
+    u32 flags = *reinterpret_cast<u32*>(info + 0x4c);
+    f32* f = reinterpret_cast<f32*>(info);
+    hal_MtxIdentity(m);
+    if (flags & 1)
+        hal_MtxAddTranslation(m, -f[0x50 / 4], -f[0x54 / 4], -f[0x58 / 4]);
+    if (flags & 2)
+        hal_MtxPreScale(m, f[0x5c / 4], f[0x60 / 4], f[0x64 / 4]);
+    if (flags & 4)
+        hal_MtxMulQuat(m, reinterpret_cast<HalQuat*>(info + 0x68));
+}
+static inline void Obj_NodeMatrixEnd(HalMatrix* m, u8* info)
+{
+    u32 flags = *reinterpret_cast<u32*>(info + 0x4c);
+    f32* f = reinterpret_cast<f32*>(info);
+    if ((flags & 8) && (flags & 1))
+        hal_MtxAddTranslation(m, f[0x78 / 4] + f[0x50 / 4], f[0x7c / 4] + f[0x54 / 4], f[0x80 / 4] + f[0x58 / 4]);
+    else if ((flags & 8) && !(flags & 1))
+        hal_MtxAddTranslation(m, f[0x78 / 4], f[0x7c / 4], f[0x80 / 4]);
+    else if (flags & 1)
+        hal_MtxAddTranslation(m, f[0x50 / 4], f[0x54 / 4], f[0x58 / 4]);
+}
+
 // Message 10 sent to the heavy shells (Turret type 1/4, Shuttle) right after they are fired.
 struct ShellInit {
     u16 type;      // 0
