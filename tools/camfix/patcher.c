@@ -1,10 +1,11 @@
 /* rs3d_camfix.exe: patches Star Wars: Rogue Squadron 3D v1.0 so the chase camera no longer
  * falls behind the craft. Run it in the game folder (or pass the folder as argument).
  *   rs3d_camfix.exe [GAMEDIR]             install
- *   rs3d_camfix.exe --uninstall [GAMEDIR] restore the original EXE
- * Known EXEs: CD / update 1.2, GOG (same build with a no-CD
- * and a frame-buffer-lock byte patch) and Steam (SteamStub-wrapped). Install keeps a backup (ROGUE SQUADRON.EXE.camfix-backup), adds an import of
- * rogue_camfix.dll to the EXE and writes that DLL next to it. The DLL replaces one game
+ *   rs3d_camfix.exe --uninstall [GAMEDIR] undo
+ * CD / update 1.2 and GOG EXEs: install keeps a backup (ROGUE SQUADRON.EXE.camfix-backup), adds
+ * an import of rogue_camfix.dll to the EXE and writes that DLL next to it.
+ * Steam EXE (SteamStub refuses a modified EXE): the EXE stays unchanged; IFORCE2.DLL is renamed
+ * to IFORCE2_orig.dll and replaced by a proxy that forwards to it and carries the fix. The DLL replaces one game
  * function, Camera_UpdateChase (0x45E03B); see src/main/camera.cpp in the decomp. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,41 @@ static int WriteAll(const char* path, const unsigned char* p, size_t n)
     return fclose(f) == 0 && ok;
 }
 
+static int Exists(const char* path)
+{
+    FILE* f = fopen(path, "rb");
+    if (f) fclose(f);
+    return f != NULL;
+}
+
+/* Steam: install or remove the IFORCE2.dll proxy. */
+static int Proxy(const char* dir, const char* variant, int uninstall)
+{
+    char ifc[1100], orig[1100];
+    snprintf(ifc, sizeof ifc, "%s\\IFORCE2.DLL", dir);
+    snprintf(orig, sizeof orig, "%s\\IFORCE2_orig.dll", dir);
+    if (uninstall) {
+        if (!Exists(orig)) { printf("The IFORCE2.dll proxy is not installed; nothing to undo.\n"); return 1; }
+        if (remove(ifc) != 0 || rename(orig, ifc) != 0) {
+            printf("Cannot restore %s (is the game running?).\n", ifc);
+            return 1;
+        }
+        printf("Original IFORCE2.DLL restored.\n");
+        return 0;
+    }
+    if (Exists(orig)) {
+        printf("The proxy is already installed; updating it.\n");
+    } else {
+        if (!Exists(ifc)) { printf("Cannot find %s.\n", ifc); return 1; }
+        if (rename(ifc, orig) != 0) { printf("Cannot rename %s (is the game running?).\n", ifc); return 1; }
+    }
+    if (!WriteAll(ifc, kProxyDll, sizeof kProxyDll)) { printf("Cannot write %s.\n", ifc); return 1; }
+    printf("%s EXE left unchanged. Installed the camera fix as %s (original: %s).\n"
+           "Done. A Steam \"verify files\" undoes it; or run: rs3d_camfix.exe --uninstall\n",
+           variant, ifc, orig);
+    return 0;
+}
+
 static int Done(int code)
 {
     printf("\nPress Enter to close.");
@@ -66,6 +102,10 @@ int main(int argc, char** argv)
         if (n == kVariants[i].size && h == kVariants[i].hash) vi = i;
         if (n == kVariants[i].patchedSize && h == kVariants[i].patchedHash) patchedBy = i;
     }
+
+    for (int i = 0; i < (int)(sizeof kProxyVariants / sizeof kProxyVariants[0]); i++)
+        if (kProxyVariants[i].size && n == kProxyVariants[i].size && h == kProxyVariants[i].hash)
+            return Done(Proxy(dir, kProxyVariants[i].name, uninstall));
 
     if (uninstall) {
         if (patchedBy < 0) { printf("The EXE is not patched by this tool; nothing to undo.\n"); return Done(1); }

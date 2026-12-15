@@ -53,7 +53,20 @@ def variant(orig_path):
     return orig, patched, runs
 
 
-def main(out_path, dll_path, *variants):
+def main(out_path, dll_path, *specs):
+    # proxy:NAME=EXE: an EXE that is left unchanged; the fix goes in as an IFORCE2.dll proxy
+    # (--proxy-dll=PATH). Used for Steam: SteamStub refuses a modified EXE.
+    proxy_dll = b""
+    proxies, variants = [], []
+    for spec in specs:
+        if spec.startswith("--proxy-dll="):
+            proxy_dll = open(spec.split("=", 1)[1], "rb").read()
+        elif spec.startswith("proxy:"):
+            name, path = spec[6:].split("=", 1)
+            data = open(path, "rb").read()
+            proxies.append((name, len(data), fnv1a64(data)))
+        else:
+            variants.append(spec)
     blob = b""
     rows, vrows = [], []
     for spec in variants:
@@ -77,6 +90,13 @@ def main(out_path, dll_path, *variants):
         for v in vrows:
             f.write('    {"%s", %du, 0x%016xull, %du, 0x%016xull, %du, %du},\n' % v)
         f.write("};\n")
+        f.write("static const struct { const char* name; unsigned size; unsigned long long hash; } kProxyVariants[] = {\n")
+        for v in proxies:
+            f.write('    {"%s", %du, 0x%016xull},\n' % v)
+        if not proxies:
+            f.write('    {"", 0u, 0ull},\n')
+        f.write("};\n")
+        f.write(carray("kProxyDll", proxy_dll))
         f.write(carray("kRunBytes", blob))
         f.write(carray("kDll", dll))
     print("%d patch bytes, dll %d bytes -> %s" % (len(blob), len(dll), out_path))
