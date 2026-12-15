@@ -26,7 +26,7 @@
 #define g_dataMacroHash      ((u16(*)[2])0x007DE920)    // 512 buckets {count, start}
 
 RE_FUNC(0x00596A60, void, __cdecl, sndResetGroupStack, (void));
-RE_FUNC(0x00599DC0, void, __cdecl, streamInit, (void));
+void __cdecl streamInit(void);
 void __fastcall salFree(void* p);
 u8 __fastcall hwInit(void* hwnd, u32* rate, u16 voices, u8 flag, u16 numStudios, u32 outputMode);
 u8 __fastcall hwReinit(u32* rate, u16 voices, u16 numStudios, u32 outputMode);
