@@ -285,3 +285,144 @@ void __cdecl Bitmap_FrameRectBevel(InsaneBitmap *bm, InsaneRect *clip, s32 x, s3
     }
 }
 RE_HOOK(0x005323B0, Bitmap_FrameRectBevel);
+
+// Writes one packed pixel (bpp bytes) to p.
+static inline void PutPixel(u8 *p, s32 bpp, u32 pixel)
+{
+    switch (bpp) {
+    case 1: *p = (u8)pixel; break;
+    case 2: memcpy(p, &pixel, 2); break;
+    case 3: memcpy(p, &pixel, 3); break;
+    case 4: memcpy(p, &pixel, 4); break;
+    }
+}
+
+// Bresenham walk of n pixels from p. `major` is the pointer step of the major axis, `minor` the step
+// taken when the error term goes negative. err is advanced by `inc` per pixel and by `wrap` when negative.
+static inline void WalkLine(u8 *p, s32 bpp, u32 pixel, s32 n, s32 err, s32 major, s32 inc, s32 wrap, s32 minor)
+{
+    while (n-- > 0) {
+        PutPixel(p, bpp, pixel);
+        p += major;
+        err += inc;
+        if (err < 0) {
+            err += wrap;
+            p += minor;
+        }
+    }
+}
+
+// 005309e0: clipped line. Axis aligned lines go to Bitmap_HLine/VLine; others are clipped to the
+// rectangle (Cohen-Sutherland style with integer division) and drawn with a Bresenham walk per octant.
+// The octant tests (including the `dy == dx` tie-breaks) follow the original.
+void __cdecl Bitmap_DrawLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, u32 color)
+{
+    if (y0 == y1) {
+        s32 len = x0 - x1;
+        if (len < 0)
+            len = -len;
+        Bitmap_HLine(bm, clip, x0 < x1 ? x0 : x1, y0, len + 1, color);
+        return;
+    }
+    if (x0 == x1) {
+        s32 len = y0 - y1;
+        if (len < 0)
+            len = -len;
+        Bitmap_VLine(bm, clip, x0, y0 < y1 ? y0 : y1, len + 1, color);
+        return;
+    }
+    s32 minX, minY, maxX, maxY;
+    if (clip == 0) {
+        minX = 0;
+        minY = 0;
+        maxX = bm->width - 1;
+        maxY = bm->height - 1;
+    } else {
+        minX = clip->x;
+        minY = clip->y;
+        maxX = clip->x - 1 + clip->w;
+        maxY = clip->y - 1 + clip->h;
+    }
+    if (x1 != x0) {
+        if (x0 < minX) {
+            if (x1 < minX)
+                return;
+            y0 = y1 + ((y0 - y1) * (minX - x1)) / (x0 - x1);
+            x0 = minX;
+        } else if (maxX < x0) {
+            if (maxX < x1)
+                return;
+            y0 = y1 + ((y0 - y1) * (maxX - x1)) / (x0 - x1);
+            x0 = maxX;
+        }
+    }
+    if (x1 == x0) {
+        if (x1 < minX || maxX < x1)
+            return;
+    } else if (x1 < minX) {
+        y1 = y0 + ((y1 - y0) * (minX - x0)) / (x1 - x0);
+        x1 = minX;
+    } else if (maxX < x1) {
+        y1 = y0 + ((y1 - y0) * (maxX - x0)) / (x1 - x0);
+        x1 = maxX;
+    }
+    if (y1 != y0) {
+        if (y0 < minY) {
+            if (y1 < minY)
+                return;
+            x0 = x1 + ((x0 - x1) * (minY - y1)) / (y0 - y1);
+            y0 = minY;
+        } else if (maxY < y0) {
+            if (maxY < y1)
+                return;
+            x0 = x1 + ((x0 - x1) * (maxY - y1)) / (y0 - y1);
+            y0 = maxY;
+        }
+    }
+    if (y1 == y0) {
+        if (y1 < minY || maxY < y1)
+            return;
+    } else if (y1 < minY) {
+        x1 = x0 + ((x1 - x0) * (minY - y0)) / (y1 - y0);
+        y1 = minY;
+    } else if (maxY < y1) {
+        x1 = x0 + ((x1 - x0) * (maxY - y0)) / (y1 - y0);
+        y1 = maxY;
+    }
+    u32 pixel = 0;
+    if (bm->kind == 0)
+        pixel = (u8)color;
+    else
+        Bitmap_PackFromRGBA((u8 *)&pixel, bm, 1, 0, (u8 *)&color);
+    s32 bpp = bm->bytesPerPixel;
+    if (bpp < 1 || bpp > 4)
+        return;
+    s32 pitch = bm->pitch;
+    u8 *p = bm->bits + pitch * y0 + x0 * bpp;
+    s32 dx = x1 - x0;
+    s32 dy = y1 - y0;
+    if (dx >= 0 && dy >= 0) {
+        if (dy < dx)
+            WalkLine(p, bpp, pixel, dx + 1, dx >> 1, bpp, -dy, dx, pitch);
+        else
+            WalkLine(p, bpp, pixel, dy + 1, dy >> 1, pitch, -dx, dy, bpp);
+    } else if (dy < 0) {
+        if (dx < 0) {
+            if (dy == dx || -dx < -dy)
+                WalkLine(p, bpp, pixel, 1 - dy, (-dy) >> 1, -pitch, dx, -dy, -bpp);
+            else
+                WalkLine(p, bpp, pixel, 1 - dx, (-dx) >> 1, -bpp, dy, -dx, -pitch);
+        } else if (-dy < dx) {
+            WalkLine(p, bpp, pixel, dx + 1, dx >> 1, bpp, dy, dx, -pitch);
+        } else {
+            WalkLine(p, bpp, pixel, 1 - dy, (-dy) >> 1, -pitch, -dx, -dy, bpp);
+        }
+    } else {
+        // dx < 0, dy >= 0
+        if (-dy == dx || -dx < dy)
+            WalkLine(p, bpp, pixel, dy + 1, dy >> 1, pitch, dx, dy, -bpp);
+        else
+            WalkLine(p, bpp, pixel, 1 - dx, (-dx) >> 1, -bpp, -dy, -dx, pitch);
+    }
+}
+RE_HOOK(0x005309E0, Bitmap_DrawLine);
