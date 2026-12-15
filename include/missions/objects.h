@@ -113,6 +113,11 @@ static inline f32 Obj_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return 0.0f < b->y ? -deg : deg;
 }
 
+// CRT math of the game's static CRT (platform vendor code).
+RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
+RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
+RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
+
 // Raw access to a field of an object's variables block at a byte offset (for blocks whose struct is not mapped yet).
 template <class T> static inline T& VarAt(void* vars, u32 ofs)
 {
@@ -145,6 +150,28 @@ static inline void Obj_TiltFrameForFollow(void* vars, const u8* saved, f32 pitch
     hal_MtxRotateY(&m, yaw);
     hal_MtxTransformPoint(&m, (HalVec3*)(saved + 0xc), (HalVec3*)((u8*)vars + 0xc));
     hal_MtxTransformPoint(&m, (HalVec3*)(saved + 0x18), (HalVec3*)((u8*)vars + 0x18));
+}
+
+// Hover bob shared by the vehicle types: the phase (-1..1) advances by rate*dt, wraps by 2, and the object (a frame at
+// vars+0) is shifted along the local up axis by sin(pi * phase) * actor amplitude * 0.25. The amplitude is a float in
+// the level actor record (vars+0x34) at ampOfs.
+static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rateOfs, u32 ampOfs)
+{
+    f32& phase = VarAt<f32>(vars, phaseOfs);
+    phase = dt * VarAt<f32>(vars, rateOfs) + phase;
+    if (phase > 1.0f)
+        phase = phase - 2.0f;
+    HalMatrix m;
+    Frame_ToMatrix(&m, static_cast<ObjFrame*>(vars), 1.0f);
+    HalVec3 v = {0.0f, 0.0f, 0.0f};
+    f32 amp = *reinterpret_cast<f32*>(VarAt<u8*>(vars, 0x34) + ampOfs);
+    v.y = static_cast<f32>(crt_sin(static_cast<double>(phase) * 3.1415927410125732) * amp * 0.25);
+    HalVec3 out;
+    hal_MtxTransformPoint(&m, &v, &out);
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    pos->x = pos->x + out.x;
+    pos->y = pos->y + out.y;
+    pos->z = pos->z + out.z;
 }
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------

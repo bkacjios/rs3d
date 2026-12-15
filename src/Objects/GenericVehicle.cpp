@@ -63,3 +63,7 @@ void __cdecl Vehicle_StartLoopSfx_52_3d_6b_6c(void* vars)
     }
 }
 RE_HOOK(0x0049D2D1, Vehicle_StartLoopSfx_52_3d_6b_6c);
+
+// 0x0049D42E: hover bob (phase +0x48, rate +0x4c, amplitude actor +0xa8)
+void __cdecl Vehicle_UpdateSpin(void* vars, f32 dt) { Obj_UpdateHoverSpin(vars, dt, 0x48, 0x4c, 0xa8); }
+RE_HOOK(0x0049D42E, Vehicle_UpdateSpin);

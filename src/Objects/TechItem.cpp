@@ -13,9 +13,6 @@ RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (ModelInst* inst, const char
 RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x005685F0, void, __fastcall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x005690D0, void, __fastcall, hal_MtxMulQuat, (HalMatrix* m, void* quat));
-RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
-RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
-RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
 #define g_TechPickups   RE_GLOBAL(0x007041DF, u8)    // number of items collected (HUD / statistics)
 #define g_UpgradeFlags  RE_GLOBAL(0x0070423C, u32)   // player upgrade bits

@@ -126,3 +126,20 @@ void __cdecl Atat_StartLoopSfx_49(void* vars)
     }
 }
 RE_HOOK(0x0048F9F4, Atat_StartLoopSfx_49);
+
+// 0x0048F39B: formation following; the walker's frame is taken from model locator "a" while the group code runs.
+// Returns 1 when the group code moved it.
+u8 __cdecl Atat_UpdateFollowLeader(void* vars)
+{
+    u8 followed = 0;
+    if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1) {
+        u8 saved[0x30];
+        memcpy(saved, vars, sizeof saved);
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("a"), 0, static_cast<ObjFrame*>(vars), nullptr, 0);
+        if (AiGroup_UpdateFollow(VarAt<void*>(vars, 0x38)) == 1)
+            followed = 1;
+        memcpy(vars, saved, sizeof saved);
+    }
+    return followed;
+}
+RE_HOOK(0x0048F39B, Atat_UpdateFollowLeader);

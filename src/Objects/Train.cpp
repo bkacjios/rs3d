@@ -98,3 +98,17 @@ void __cdecl Train_StopLoopSfx_B(void* vars)
     Obj_StopLoopSfx(VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8), 0xb1, 0x6c);
 }
 RE_HOOK(0x004B2A79, Train_StopLoopSfx_B);
+
+// 0x004B5915: wheel roll bob. The phase/rate pair lives in the block at ai+0x1a8 ([0] phase -1..1, [1] rate); the
+// train's height gets sin(pi * phase) * actor amplitude (+0xa0) * 0.25 added.
+void __cdecl Train_UpdateWheelRoll(void* vars, f32 dt)
+{
+    f32* p = VarAt<f32*>(VarAt<u8*>(vars, 0x38), 0x1a8);
+    p[0] = dt * p[1] + p[0];
+    if (p[0] > 1.0f)
+        p[0] = p[0] - 2.0f;
+    double y = VarAt<f32>(vars, 4);
+    f32 amp = *reinterpret_cast<f32*>(VarAt<u8*>(vars, 0x34) + 0xa0);
+    VarAt<f32>(vars, 4) = static_cast<f32>(crt_sin(static_cast<double>(p[0]) * 3.1415927410125732) * amp * 0.25 + y);
+}
+RE_HOOK(0x004B5915, Train_UpdateWheelRoll);

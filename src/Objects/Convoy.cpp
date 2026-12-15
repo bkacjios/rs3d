@@ -125,3 +125,7 @@ void __cdecl Convoy_PlaySfx_2a(void* vars)
     }
 }
 RE_HOOK(0x00499EAF, Convoy_PlaySfx_2a);
+
+// 0x0049B336: hover bob (phase +0x80, rate +0x84, amplitude actor +0xa4)
+void __cdecl Convoy_UpdateSpin(void* vars, f32 dt) { Obj_UpdateHoverSpin(vars, dt, 0x80, 0x84, 0xa4); }
+RE_HOOK(0x0049B336, Convoy_UpdateSpin);

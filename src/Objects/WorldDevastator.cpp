@@ -56,3 +56,7 @@ void __cdecl Devastator_PlaySfx_75_77(void* vars)
     Obj_PlaySfx3D(pos, 25.0f, 0.8f, 0x77, 0x7f, 0x64);
 }
 RE_HOOK(0x004BB7E2, Devastator_PlaySfx_75_77);
+
+// 0x004BAC53: hover bob (phase +0x54, rate +0x58, amplitude actor +0xa4)
+void __cdecl Devastator_UpdateSpin(void* vars, f32 dt) { Obj_UpdateHoverSpin(vars, dt, 0x54, 0x58, 0xa4); }
+RE_HOOK(0x004BAC53, Devastator_UpdateSpin);

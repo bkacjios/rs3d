@@ -86,3 +86,7 @@ void __cdecl AttackCraft_PlaySfx_2a(void* vars)
     }
 }
 RE_HOOK(0x004969AB, AttackCraft_PlaySfx_2a);
+
+// 0x00498252: hover bob (phase +0x84, rate +0x88, amplitude actor +0xa4)
+void __cdecl AttackCraft_UpdateSpin(void* vars, f32 dt) { Obj_UpdateHoverSpin(vars, dt, 0x84, 0x88, 0xa4); }
+RE_HOOK(0x00498252, AttackCraft_UpdateSpin);
