@@ -141,3 +141,46 @@ void __cdecl Atst_AdvanceAnim(void* vars, f32 dt, u8 hold)
     Obj_AdvanceAnim<s8>(vars, dt, hold, 0xac, 0x98, 0x94, 0xfb, 0xb0, times, actions, Atst_PlaySfx_5, Atst_PlaySfx_6);
 }
 RE_HOOK(0x0049451F, Atst_AdvanceAnim);
+
+static const char kAtstFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ATST.c";
+
+// 0x0049536C: starts the clip requested in +0xab (1: clip 2, 2: clip 1 and cursor +0x94 cleared, 3: clip 0; other
+// values do nothing but the old animation is already freed). The clip length factors +0x98 / +0x9c are rescaled with the
+// model scale (+0x54), the animation is rebuilt from the clip table at +0x80 and advanced once.
+void __cdecl Atst_SwitchAnim(void* vars)
+{
+    asys_DisableTrack(VarAt<s32>(vars, 0x90));
+    asys_Free(VarAt<s32>(vars, 0x8c));
+    switch (VarAt<u8>(vars, 0xab)) {
+    case 1:
+        VarAt<s16>(vars, 0x7e) = 2;
+        VarAt<f32>(vars, 0x98) = 1.0f / (VarAt<f32>(vars, 0x98) * VarAt<f32>(vars, 0x9c));
+        VarAt<f32>(vars, 0x9c) = 0.35576921701431274f / VarAt<f32>(vars, 0x54);
+        break;
+    case 2:
+        VarAt<u32>(vars, 0x94) = 0;
+        VarAt<s16>(vars, 0x7e) = 1;
+        VarAt<f32>(vars, 0x98) = 1.0f / (VarAt<f32>(vars, 0x98) * VarAt<f32>(vars, 0x9c));
+        VarAt<f32>(vars, 0x9c) = 1.6818181276321411f / VarAt<f32>(vars, 0x54);
+        break;
+    case 3:
+        VarAt<s16>(vars, 0x7e) = 0;
+        VarAt<f32>(vars, 0x98) = 1.0f / (VarAt<f32>(vars, 0x98) * VarAt<f32>(vars, 0x9c));
+        VarAt<f32>(vars, 0x9c) = 0.5f / VarAt<f32>(vars, 0x54);
+        break;
+    default:
+        return;
+    }
+    VarAt<f32>(vars, 0x98) = 1.0f / (VarAt<f32>(vars, 0x98) * VarAt<f32>(vars, 0x9c));
+    VarAt<s32>(vars, 0x8c) = asys_Create(VarAt<void*>(VarAt<u8*>(vars, 0x30), 0x18),
+                                         VarAt<void*>(vars, 0x80 + VarAt<s16>(vars, 0x7e) * 4));
+    if (VarAt<s32>(vars, 0x8c) == 0)
+        Assert_Fail("atst->AnimationObjectHandle != 0", kAtstFile, 0x2f1);
+    VarAt<s32>(vars, 0x90) = asys_EnableTrack(VarAt<s32>(vars, 0x8c), 0);
+    if (VarAt<s32>(vars, 0x90) == 0)
+        Assert_Fail("atst->AnimationHandle != 0", kAtstFile, 0x2f3);
+    asys_SetLength(VarAt<s32>(vars, 0x8c), VarAt<f32>(vars, 0x98));
+    Atst_AdvanceAnim(vars, 10.0f, 1);
+    VarAt<u8>(vars, 0xab) = 0;
+}
+RE_HOOK(0x0049536C, Atst_SwitchAnim);

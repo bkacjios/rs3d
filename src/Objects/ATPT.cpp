@@ -128,3 +128,45 @@ void __cdecl Atpt_AdvanceAnim(void* vars, f32 dt, u8 hold)
     Obj_AdvanceAnim<s16>(vars, dt, hold, 0x70, 0xa0, 0x9c, 0x78, 0x74, times, actions, Atpt_PlaySfx_62, Atpt_PlaySfx_63);
 }
 RE_HOOK(0x0049202D, Atpt_AdvanceAnim);
+
+static const char kAtptFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ATPT.c";
+
+// 0x004929A9: starts the clip requested in +0xb3 (1: clip 2, 2: clip 1 and cursor +0x9c cleared, 3: clip 0; other values
+// do nothing but the old animation is already freed); same scheme as Atst_SwitchAnim with the clip table at +0x88.
+void __cdecl Atpt_SwitchAnim(void* vars)
+{
+    asys_DisableTrack(VarAt<s32>(vars, 0x98));
+    asys_Free(VarAt<s32>(vars, 0x94));
+    switch (VarAt<u8>(vars, 0xb3)) {
+    case 1:
+        VarAt<s16>(vars, 0x84) = 2;
+        VarAt<f32>(vars, 0xa0) = 1.0f / (VarAt<f32>(vars, 0xa0) * VarAt<f32>(vars, 0xa4));
+        VarAt<f32>(vars, 0xa4) = 0.14399999380111694f / VarAt<f32>(vars, 0x54);
+        break;
+    case 2:
+        VarAt<u32>(vars, 0x9c) = 0;
+        VarAt<s16>(vars, 0x84) = 1;
+        VarAt<f32>(vars, 0xa0) = 1.0f / (VarAt<f32>(vars, 0xa0) * VarAt<f32>(vars, 0xa4));
+        VarAt<f32>(vars, 0xa4) = 0.07499999552965164f / VarAt<f32>(vars, 0x54);
+        break;
+    case 3:
+        VarAt<s16>(vars, 0x84) = 0;
+        VarAt<f32>(vars, 0xa0) = 1.0f / (VarAt<f32>(vars, 0xa0) * VarAt<f32>(vars, 0xa4));
+        VarAt<f32>(vars, 0xa4) = 0.05999999865889549f / VarAt<f32>(vars, 0x54);
+        break;
+    default:
+        return;
+    }
+    VarAt<f32>(vars, 0xa0) = 1.0f / (VarAt<f32>(vars, 0xa0) * VarAt<f32>(vars, 0xa4));
+    VarAt<s32>(vars, 0x94) = asys_Create(VarAt<void*>(VarAt<u8*>(vars, 0x30), 0x18),
+                                         VarAt<void*>(vars, 0x88 + VarAt<s16>(vars, 0x84) * 4));
+    if (VarAt<s32>(vars, 0x94) == 0)
+        Assert_Fail("atpt->AnimationObjectHandle != 0", kAtptFile, 0x278);
+    VarAt<s32>(vars, 0x98) = asys_EnableTrack(VarAt<s32>(vars, 0x94), 0);
+    if (VarAt<s32>(vars, 0x98) == 0)
+        Assert_Fail("atpt->AnimationHandle != 0", kAtptFile, 0x27a);
+    asys_SetLength(VarAt<s32>(vars, 0x94), VarAt<f32>(vars, 0xa0));
+    Atpt_AdvanceAnim(vars, 10.0f, 1);
+    VarAt<u8>(vars, 0xb3) = 0;
+}
+RE_HOOK(0x004929A9, Atpt_SwitchAnim);
