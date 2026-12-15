@@ -20,7 +20,12 @@ Round 3 (hand decompiled and checked branch by branch against the disassembly, 9
 UpdateFollowLeader, AimGun (ATAT/ATPT/ATST/Turret_B/Convoy A,B,D), AdvanceAnim and SwitchAnim (the three walkers),
 Atat Attach/DetachEffects, hover bob helpers (UpdateSpin, Train_UpdateWheelRoll), RadarDish_UpdateSpin, every
 StartLoopSfx/StopLoopSfx and per-kind PlaySfx, Train_PlaySfx_0, level reset hooks and small callbacks.
-Still named only (about 140 functions): all `*_Handler`, `*_UpdateMove`, `*_OnAiReset`, `*_SpawnEffects`, `*_SwapModel`,
+Round 4: walker OnAiReset (Atst, Atpt, Atat) and UpdateMove (turn toward the leader/formation with a quaternion step; yaw/pitch
+limits Atst +-360/+-20, Atpt +-25/+-25, Atat +-22/+-30; rates at vars +0x60 / +0x58 / +0xf8), Atst_SwapModel (death effects, wreck
+model "atstdest"), Atpt_SpawnEffects (dust emitter, ObjEmitterParams), Atat StompNearby (message 9 to list 0x11 within a foot radius),
+Atat_SpawnEffects_A (kind 0 explosion, kind 1 head) and _B (dust along the object face). The dead `switch (level)` behind an always
+true test in the original death effects is not reproduced.
+Still named only (about 130 functions): all `*_Handler`, `*_UpdateMove`, `*_OnAiReset`, `*_SpawnEffects`, `*_SwapModel`,
 `*_UpdateDrawFrames`, the other AimGun variants and the Devastator/Train/Wingman internals.
 
 Shared building blocks in include/missions/objects.h (each documents its original):
