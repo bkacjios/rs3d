@@ -22,7 +22,7 @@ import pefile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-DLL_NAME = b"rogue_re.dll"
+DLL_NAME = os.environ.get("RE_PATCH_DLL", "rogue_re.dll").encode()  # tools/camfix sets another
 IMPORT_NAME = b"RE_Attach"
 EXPECTED_TIMESTAMP = 0x3777F753  # ROGUE SQUADRON.EXE v1.0 CD
 

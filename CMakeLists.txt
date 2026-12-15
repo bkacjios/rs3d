@@ -36,3 +36,16 @@ target_link_options(rogue_re PRIVATE -static -static-libgcc -static-libstdc++
 add_executable(wshot tools/wshot/wshot.c)
 target_link_options(wshot PRIVATE -static -mwindows)
 target_link_libraries(wshot PRIVATE gdi32 user32)
+
+# rogue_camfix.dll: standalone fix of the original chase camera falling behind the craft
+# (src/main/camera.cpp, FIX comments). Only the hook runtime and that file. Shipped inside
+# the patcher built by tools/camfix/build.sh.
+add_library(rogue_camfix SHARED src/re/dllmain.cpp src/re/hook.cpp src/main/camera.cpp
+    tools/camfix/orig_math.cpp src/re/rogue_re.def)
+set_target_properties(rogue_camfix PROPERTIES PREFIX "" OUTPUT_NAME rogue_camfix)
+target_include_directories(rogue_camfix PRIVATE include types)
+target_compile_definitions(rogue_camfix PRIVATE RE_NO_REPLAY)
+target_compile_options(rogue_camfix PRIVATE -O2 -Wall -Wno-unused-function
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+target_link_options(rogue_camfix PRIVATE -static -static-libgcc -static-libstdc++ -s
+    -Wl,--image-base,0x10000000 -Wl,--enable-stdcall-fixup)

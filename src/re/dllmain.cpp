@@ -63,6 +63,8 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
     }
     int n = re::InstallHooks();
     re::Log("rogue_re: %d hook(s) installed", n);
+#ifndef RE_NO_REPLAY
     re::ReplayStart();
+#endif
     return TRUE;
 }
