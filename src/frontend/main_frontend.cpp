@@ -199,7 +199,7 @@ RE_FUNC(0x0044AEA0, void, __cdecl, Title_Run, (u8 arg0, u8 mode));
 RE_FUNC(0x00457046, void, __cdecl, Tally_Run, (u8 arg0, void* stats, u8 level, u8 arg));
 RE_FUNC(0x0043EC30, void, __cdecl, Scroller_Run, (u8 arg0, u8 chapter));
 RE_FUNC(0x00459483, void, __cdecl, Credits_Run, (u8 arg0));
-RE_FUNC(0x0045B1F2, void, __cdecl, Intro_Run, (u8 arg0));
+RE_FUNC(0x0045B1F2, void, __cdecl, Intro_Run, (void));
 RE_FUNC(0x0045B880, void, __cdecl, Ending_Run, (u8 arg0));
 RE_FUNC(0x004413D5, void, __cdecl, Hangar_Init, (u8 a, s8 level, u32 craftMask, u8 index));
 RE_FUNC(0x00443070, u32, __cdecl, Hangar_Run, (u8 index));
@@ -452,7 +452,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             }
             break;
         case 10:    // intro movie
-            Intro_Run(0);
+            Intro_Run();
             g_FrontendState = 0xf;
             introPlayed = true;
             break;
