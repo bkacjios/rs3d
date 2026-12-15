@@ -301,3 +301,120 @@ void __cdecl Settings_ResetAll(void)
     Settings_Store();
 }
 RE_HOOK(0x0043BE3B, Settings_ResetAll);
+
+// ---------------------------------------------------------------------------------------------
+// Pilot slots (the PC shell keeps the real files; these move a slot into / out of the live game state)
+// ---------------------------------------------------------------------------------------------
+#include <windows.h>
+#include <stdio.h>
+
+#define g_SlotStaging      RE_GLOBAL(0x00647C08, ProfileProgress)     // scratch slot built by Save_StoreCurrent
+#define g_MedalArray       RE_ARRAY(0x0070494C, u8)                   // [0x13] medal (0..3) per mission
+#define g_ContinueMode     RE_GLOBAL(0x00704961, u8)
+#define g_FettDb           RE_GLOBAL(0x00708638, void*)               // table of function pointers
+RE_FUNC(0x004DCF42, s32, __cdecl, Game_SetSetting, (s32 category, s32 a, s32 b, s32 c, u32 value));
+RE_FUNC(0x0059ED00, size_t, __cdecl, crt_strlen, (const char* s));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+// 0043b145 calls through the Fett table (+0x18): cdecl (category, a, b, c, ptr); fills the slot from the pilot file
+typedef s32(__cdecl* FettGetSettingFn)(s32, s32, s32, s32, void*);
+void __cdecl Save_Commit(void);
+u8 __cdecl HighScores_NextOwnerId(void);
+void __cdecl Save_UnpackMedals(ProfileProgress* p, u8* out);
+void __cdecl Save_PackMedals(ProfileProgress* p, const u8* medals);
+
+// 0043b1c3: copy a slot into the in-memory slot array, mark it used and current, persist it
+// (Game_SetSetting 6 = write this pilot's progress, 7 = save the roster).
+void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot)
+{
+    FRONTEND_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1ef);
+    if (p->missionsCompleted > 0x10)
+        p->missionsCompleted = 0x10;
+    if (p != &g_SaveSlots[slot])
+        hal_MemCopy(&g_SaveSlots[slot], p, sizeof(ProfileProgress));
+    g_SaveSlotUsedMask |= (u8)(1u << (slot & 0x1f));
+    g_CurrentSaveSlot = slot;
+    Save_Commit();
+    Game_SetSetting(6, 6, 0, 0, (u32)(uintptr_t)p);
+    Game_SetSetting(7, 0, 0, 0, 0);
+}
+RE_HOOK(0x0043B1C3, Save_PutSlot);
+
+// 0043b145: read a slot from the pilot file (through the Fett table), clamp missionsCompleted to 16.
+ProfileProgress* __cdecl Save_GetSlot(u8 slot)
+{
+    ((FettGetSettingFn)*(void**)((u8*)g_FettDb + 0x18))(6, 6, 0, 0, &g_SaveSlots[slot]);
+    FRONTEND_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
+    ProfileProgress* p = &g_SaveSlots[slot];
+    if (p->missionsCompleted > 0x10)
+        p->missionsCompleted = 0x10;
+    return p;
+}
+RE_HOOK(0x0043B145, Save_GetSlot);
+
+// 0043b062: build a ProfileProgress from the live game state (name, lives, highest level, cheat
+// flags 10-23, owner id, packed medals, "date  time" stamp) in the staging slot and store it.
+ProfileProgress* __cdecl Save_StoreCurrent(u8 slot)
+{
+    crt_strcpy(g_SlotStaging.pilotName, g_ProfileName);
+    g_SlotStaging.rank = (u8)g_Lives[1];
+    g_SlotStaging.missionsCompleted = g_HighestLevel;
+    g_SlotStaging.progressFlags = g_GameInfo.cheatFlags & 0xfffc00;
+    g_SlotStaging.highScoreId = g_ProfileOwnerId;
+    Save_PackMedals(&g_SlotStaging, g_MedalArray);
+    SYSTEMTIME now;
+    char timeStr[20];
+    char dateStr[20];
+    GetLocalTime(&now);
+    GetTimeFormatA(0x400, 0x80000000, &now, nullptr, timeStr, 0x14);
+    GetDateFormatA(0x400, 1, &now, nullptr, dateStr, 0x14);
+    sprintf(g_SlotStaging.timestamp, "%s  %s", dateStr, timeStr);
+    Save_PutSlot(&g_SlotStaging, slot);
+    return &g_SlotStaging;
+}
+RE_HOOK(0x0043B062, Save_StoreCurrent);
+
+// 0043ad75: start a new pilot in `slot`: 3 lives, no progress, medals cleared, name (<= 20 chars).
+void __cdecl Save_NewGame(const char* pilotName, u8 slot)
+{
+    Save_ResetLives();
+    g_Lives[1] = 0;
+    crt_strcpy(g_ProfileName, pilotName);
+    FRONTEND_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) < MAX_PLAYER_NAME_LEN", "load_save.c", 0xf1);
+    g_GameInfo.cheatFlags &= 0xff0003ffu;
+    g_HighestLevel = 0;
+    memset(g_MedalArray, 0, 0x13);
+    g_GameInfo.level = 0;
+    g_GameInfo.unk_04 = slot;
+    g_ContinueMode = 1;
+    if (g_ProgressWords[0] & 0x1000000)
+        g_GameInfo.cheatFlags |= 0x3fc00;
+    g_ProfileOwnerId = HighScores_NextOwnerId();
+    Save_StoreCurrent(slot);
+}
+RE_HOOK(0x0043AD75, Save_NewGame);
+
+// 0043aeb8: make a stored slot the current pilot: lives, name, cheat flags 10-23, highest level
+// (also the selected level), owner id, medals.
+void __cdecl Save_LoadSlot(u8 slot)
+{
+    Save_ResetLives();
+    ProfileProgress* p = &g_SaveSlots[slot];
+    g_Lives[1] = (s8)p->rank;
+    crt_strcpy(g_ProfileName, p->pilotName);
+    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & 0xff0003ffu) | (p->progressFlags & 0xfffc00u);
+    g_HighestLevel = p->missionsCompleted;
+    g_GameInfo.level = p->missionsCompleted;
+    g_ProfileOwnerId = p->highScoreId;
+    g_GameInfo.unk_04 = slot;
+    u8 medals[0x14];
+    Save_UnpackMedals(p, medals);
+    hal_MemCopy(g_MedalArray, medals, 0x13);
+    g_ContinueMode = 1;
+    if (g_ProgressWords[0] & 0x1000000)
+        g_GameInfo.cheatFlags |= 0x3fc00;
+    if (g_CurrentSaveSlot != slot) {
+        g_CurrentSaveSlot = slot;
+        Save_Commit();
+    }
+}
+RE_HOOK(0x0043AEB8, Save_LoadSlot);
