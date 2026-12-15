@@ -7,6 +7,14 @@ incrementally: decompiled functions live in `rogue_re.dll`, which is loaded into
 The game is playable at every step, and each rewritten function can be checked
 against the original by switching its hook off.
 
+Version: the EXE (sha256 90c94640..., PE timestamp 1999-06-28, "Version 1.000 (US_Build 59)")
+is byte-identical to the EXE the official update 1.2 (`rogueupd12.exe`, sha256 70984854...)
+installs, so this source is the 1.2 code (Naboo Starfighter, Voodoo 3/Banshee fix). The
+update changes no code here: besides the EXE it only replaces `DATA\OUT\DATA.DAT`
+(31670192 -> 31762480 bytes). The test install (`work/game`) uses the 1.2 data; the CD
+copy is in `work/patches/v1.0-data/`. An earlier EXE (update 1.0.1 or the first CD) would
+be needed for `#ifdef` version branches.
+
 ## Layout
 
 ```

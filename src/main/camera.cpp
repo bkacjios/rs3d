@@ -193,7 +193,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
 
     if (cam->flags & CAMF_LEASH) {
         // Horizontal forward of the pivot and of the view.
-        HalVec3 pf = { cam->pivot->m[2], cam->pivot->m[5], cam->pivot->m[8] };
+        HalVec3 pf = { cam->target->m[2], cam->target->m[5], cam->target->m[8] };
         pf.y = 0.0f;
         Vec_SafeNormalize(&pf);
         HalVec3 vf = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
@@ -201,7 +201,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         Vec_SafeNormalize(&vf);
         if (hal_VecDot(&pf, &vf) >= 0.0f) {
             // Keep within 2.5 of the pivot point.
-            hal_MtxTransformPoint(cam->pivot, &cam->pivotOffset, &p);
+            hal_MtxTransformPoint(cam->target, &cam->targetOffset, &p);
             HalVec3 d = { cam->pos.x - p.x, cam->pos.y - p.y, cam->pos.z - p.z };
             if (!X87IsZeroVec(d) && hal_VecLength(&d) >= 2.5f) {
                 Vec_SafeNormalize(&d);
@@ -217,10 +217,10 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
 
     if (cam->mode == 0 && !(cam->flags & CAMF_NO_SNAP) && !(cam->flags & CAMF_NO_SNAP2)) {
         // Snap to the pivot when 8.75 or more away from its point.
-        hal_MtxTransformPoint(cam->pivot, &cam->pivotOffset, &p);
+        hal_MtxTransformPoint(cam->target, &cam->targetOffset, &p);
         HalVec3 d = { cam->pos.x - p.x, cam->pos.y - p.y, cam->pos.z - p.z };
         if (!X87IsZeroVec(d) && hal_VecLength(&d) >= 8.75f) {
-            cam->view = *cam->pivot;
+            cam->view = *cam->target;
             cam->pos = cam->view.t;
             Camera_SaveFov();
         }

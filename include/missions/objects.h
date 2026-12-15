@@ -228,3 +228,102 @@ RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
 void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.cpp
 // WorldObjects.cpp
 u32 __cdecl Actor_SpawnAlt(void* holder);
+
+// Parameter block of message 10 sent to a freshly fired shell (the shell's handler reads leader, range and flag).
+struct ShotInit {
+    u16 type;       // +0x00
+    u16 leader;     // +0x02 group leader's object id
+    u8  pad_04[8];
+    f32 f0c;        // +0x0c
+    f32 f10;        // +0x10
+    f32 f14;        // +0x14
+    f32 value;      // +0x18
+    u8  flag;       // +0x1c
+    u8  pad_1d[3];
+};
+static_assert(sizeof(ShotInit) == 0x20, "ShotInit");
+
+// Body turning of the walker/droid types (Atst/TankDroid UpdateMove). The body has a yaw (yawOfs) and pitch (pitchOfs)
+// in degrees relative to its frame. With a formation (AiGroup accepts) it turns toward the leader (relative to the
+// frame, lowered by the float at dropOfs); otherwise the angles ease back to straight ahead. A turn is at most
+// dt * 30 * rate degrees; above 5 degrees the walking loop starts, under 0.001 it stops (and nothing else happens).
+// The formation branch clamps pitch to [pitchLo, pitchHi] and, if yawLimit, yaw to +-yawLimit.
+typedef void(__cdecl* ObjVarsFn)(void*);
+typedef f32(__cdecl* ObjAngleFn)(HalVec3*, HalVec3*);
+static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u32 rateOfs, u32 dropOfs, f32 pitchLo,
+                                 f32 pitchHi, bool clampYaw, f32 yawLimit, ObjVarsFn startSfx, ObjVarsFn stopSfx,
+                                 ObjAngleFn angleXZ, ObjAngleFn anglePitch)
+{
+    HalVec3* const kForward = reinterpret_cast<HalVec3*>(0x005FD258);   // (0, 0, 1)
+    f32& yaw = VarAt<f32>(vars, yawOfs);
+    f32& pitch = VarAt<f32>(vars, pitchOfs);
+    HalMatrix m;
+    HalVec3 cur, dir, axis;
+    bool follow = false;
+    if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt<void*>(vars, 0x38)) == 1)
+        follow = true;
+    if (follow) {
+        f32 leaderBuf[12];
+        f32* leader = AiGroup_GetLeaderPos(VarAt<void*>(vars, 0x38), leaderBuf);
+        HalMatrix inv;
+        Frame_ToMatrix(&m, static_cast<ObjFrame*>(vars), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        HalVec3 local;
+        hal_MtxTransformPoint(&inv, reinterpret_cast<HalVec3*>(leader), &local);
+        local.y = local.y - VarAt<f32>(vars, dropOfs);
+        hal_VecNormalizeTo(&dir, &local);
+        hal_MtxSetRotX(&m, pitch);
+        hal_MtxRotateY(&m, yaw);
+        hal_MtxTransformPoint(&m, kForward, &cur);
+    } else {
+        hal_MtxSetRotX(&m, pitch);
+        hal_MtxRotateY(&m, yaw);
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        dir = *kForward;
+    }
+    f32 angle = Math_Acos(hal_VecDot(follow ? &cur : kForward, follow ? &dir : &cur)) * 57.29578f;
+    if (!(angle > 0.001f)) {
+        stopSfx(vars);
+        return;
+    }
+    if (!(angle <= 5.0f))
+        startSfx(vars);
+    f32 maxTurn = dt * 30.0f * VarAt<f32>(vars, rateOfs);
+    if (maxTurn < angle)
+        angle = maxTurn;
+    HalVec3 target;
+    if (follow) {
+        hal_VecCross(&axis, &cur, &dir);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &target);
+    } else {
+        hal_VecCross(&axis, &cur, kForward);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &target);
+    }
+    axis.x = target.x;
+    axis.y = 0.0f;
+    axis.z = target.z;
+    angle = angleXZ(kForward, &axis);
+    hal_MtxSetRotY(&m, -angle);
+    hal_MtxTransformPoint(&m, &target, &axis);
+    axis.x = 0.0f;
+    yaw = angle;
+    pitch = anglePitch(kForward, &axis);
+    if (follow) {
+        if (clampYaw) {
+            if (!(yaw <= yawLimit))
+                yaw = yawLimit;
+            else if (yaw < -yawLimit)
+                yaw = -yawLimit;
+        }
+        if (!(pitch <= pitchHi))
+            pitch = pitchHi;
+        else if (pitch < pitchLo)
+            pitch = pitchLo;
+    }
+}
