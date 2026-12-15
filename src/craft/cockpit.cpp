@@ -97,7 +97,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
                                  u8* autoPitch, u8* autoLevel)
 {
     HalVec3 zero = { 0.0f, 0.0f, 0.0f };
-    u8 ground[2][0x28];                          // World_GetHeightEx records, normal at +0xc
+    WorldHit ground[2];                          // under the craft, and 10 frames ahead
 
     Craft_UpdateScrapeSound(cv);
     f32 clearance = World_GetHeight(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache, 0)
@@ -170,7 +170,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
         f32 step = cv->speed * dt;
         f32 x = cv->body.frame.fwd.x * step + cv->body.frame.pos.x;
         f32 z = cv->body.frame.fwd.z * step + cv->body.frame.pos.z;   // (y is computed and unused)
-        groundAhead = -World_GetHeightEx(x, z, g_HeightCache, ground[0]);
+        groundAhead = -World_GetHeightEx(x, z, g_HeightCache, &ground[0]);
         floorAlt = -g_CraftMaxY;
         ceiling = cv->hoverHeight + groundAhead;
         if (-g_CraftMinY < ceiling)
@@ -179,7 +179,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
         step = cv->speed * dt * 10.0f;
         x = cv->body.frame.fwd.x * step + cv->body.frame.pos.x;
         z = cv->body.frame.fwd.z * step + cv->body.frame.pos.z;
-        World_GetHeightEx(x, z, g_HeightCache, ground[1]);
+        World_GetHeightEx(x, z, g_HeightCache, &ground[1]);
     }
 
     f32 t;
@@ -224,16 +224,15 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
             else
                 t = 1.0f;
 
-            HalVec3* n0 = reinterpret_cast<HalVec3*>(ground[0] + 0xc);
             if (cv->groundNormalValid == 0) {
-                cv->groundNormal[0] = n0[0];
-                cv->groundNormal[1] = *reinterpret_cast<HalVec3*>(ground[1] + 0xc);
+                cv->groundNormal[0] = ground[0].normal;
+                cv->groundNormal[1] = ground[1].normal;
                 cv->groundNormalValid = 1;
             } else {
                 // Move each component toward the new sample by at most dt/2.
                 for (u32 i = 0; i < 2; i++) {
                     f32* cur = &cv->groundNormal[i].x;
-                    f32* target = reinterpret_cast<f32*>(ground[i] + 0xc);
+                    f32* target = &ground[i].normal.x;
                     for (int k = 0; k < 3; k++) {
                         if (cur[k] < target[k]) {
                             cur[k] = dt * 0.5f + cur[k];
@@ -977,3 +976,289 @@ void __cdecl Craft_UpdateInvulnerable(CraftVars* cv, f32 dt)
         cv->statusFlags = CRAFTST_PLAYER;
 }
 RE_HOOK(0x004135C5, Craft_UpdateInvulnerable);
+
+// 0x0040e438 / 0x0040e75a
+f32 __cdecl Craft_GetHeightLimit(void)
+{
+    return g_HeightLimit;
+}
+RE_HOOK(0x0040E438, Craft_GetHeightLimit);
+
+f32 __cdecl Craft_GetMinHeight(void)
+{
+    return g_CraftMinY;
+}
+RE_HOOK(0x0040E75A, Craft_GetMinHeight);
+
+// ---------------------------------------------------------------------------------------------
+// 0x00415750: collision of the player craft for this frame's move (vel * dt).
+// Probe points: the craft position (0) and the locators zt, zb, zl, zr, zf (1..5). Each point
+// is swept against the objects of the classes in g_CollideClasses and against the ground; the
+// nearest hit turns the craft away (up to 5 rounds, the move recomputed after each):
+//   zl/zr: yaw away at 120 deg/s; zt/zb: pitch away at 180 deg/s;
+//   centre/zf: a nearly head-on hit (|angle of up to the normal| < 15 deg, nose into the
+//   surface) on the ground, or on an object with impact >= 0.7, is a fatal crash (2);
+//   otherwise pitch away, and on the ground the centre point snaps to the contact.
+// Afterwards the craft is pushed out of the ground below the move, and objects that were hit
+// get message 6 (query) and, unless handled, a HIT for 6..40 damage (500 on a fatal crash).
+// Returns 0 none, 1 hit, 2 crash. *pitch / *yaw are Craft_Fly's angle copies.
+u8 __cdecl Craft_Collide(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll, u8* groundHit)
+{
+    struct CollideHit {
+        u8 kind;        // 0 object, 1 ground
+        u8 point;       // probe point index
+        u16 target;     // object id
+        WorldHit info;
+    };
+    (void)roll;
+    u8 result = 0;
+    ObjBody pts[6];
+    CollideHit hits[12];
+    WorldHit objInfo;
+    WorldHit groundInfo;
+    HalVec3 delta, tmp, dir, axis;
+    HalMatrix rot, copy;
+    HalQuat q;
+    u32 best = 0;
+    u32 count, i, j;
+    u16 id = 0xffff;
+    f32 upAngle, fwdAngle = 0.0f;
+    CollideHit* h;
+
+    if (dt == 0.0f)
+        return 0;
+
+    delta.x = cv->body.vel.x * dt;
+    delta.y = cv->body.vel.y * dt;
+    delta.z = cv->body.vel.z * dt;
+    if (delta.x != 0.0f || delta.y != 0.0f || delta.z != 0.0f) {
+        HalMatrix* m = &Player_Craft(cv->player)->orient;
+        u32 round = 0;
+        do {
+            pts[0] = cv->body;
+            for (i = 1; i < 6; i++)
+                Model_GetLocator(cv->inst, g_CollideLocators[i], 0, &pts[i].frame, 0, 0);
+
+            if (Viewport_Camera(0)[2] == 3) {
+                // Cockpit view: the zf probe moves along the craft's up axis
+                f32 r, u, f;
+                switch (cv->craftType) {
+                case 0:
+                    f = 0.0f; r = f; u = -8.2f;
+                    break;
+                case 3:
+                    f = 0.0f; r = f; u = -1.0f;
+                    break;
+                default:
+                    f = 0.0f; u = f; r = u;
+                    break;
+                }
+                ObjFrame* zf = &pts[5].frame;
+                hal_VecCross(&tmp, &zf->up, &zf->fwd);
+                zf->pos.x = tmp.x * r + zf->up.x * u + zf->fwd.x * f + zf->pos.x;
+                zf->pos.y = tmp.y * r + zf->up.y * u + zf->fwd.y * f + zf->pos.y;
+                zf->pos.z = tmp.z * r + zf->up.z * u + zf->fwd.z * f + zf->pos.z;
+            }
+
+            count = 0;
+            for (i = 0; i < 6; i++) {
+                for (j = 0; g_CollideClasses[j] != 0xffff; j++) {
+                    id = Craft_SweepObjects(&pts[i].frame, &delta, cv->objId, dt, &objInfo,
+                                            g_ObjListIds[g_CollideClasses[j]]);
+                    if (id != 0xffff)
+                        break;
+                }
+                if (g_CollideClasses[j] != 0xffff) {
+                    hits[count].target = id;
+                    hits[count].info = objInfo;
+                    hits[count].kind = 0;
+                    hits[count].point = (u8)i;
+                    count++;
+                }
+            }
+            for (i = 0; i < 6; i++) {
+                if (World_LineOfSight(&pts[i].frame.pos, &delta, g_HeightCache, &hits[count].info)) {
+                    hits[count].kind = 1;
+                    hits[count].point = (u8)i;
+                    count++;
+                }
+            }
+            if (count == 0)
+                break;
+
+            best = 0;
+            for (j = 1; j < count; j++) {
+                if (hits[best].info.dist > hits[j].info.dist)
+                    best = j;
+            }
+            h = &hits[best];
+
+            switch (h->point) {
+            case 3:                                          // zl
+                hal_MtxSetRotY(&rot, 120.0f * dt);
+                *yaw = *yaw - 120.0f * dt;
+                if (cv->yawRate > 0.0f)
+                    cv->yawRate = 0.0f;
+                break;
+            case 4:                                          // zr
+                hal_MtxSetRotY(&rot, -120.0f * dt);
+                *yaw = 120.0f * dt + *yaw;
+                if (cv->yawRate < 0.0f)
+                    cv->yawRate = 0.0f;
+                break;
+            case 1:                                          // zt
+                if (h->kind == 1)
+                    goto groundBump;
+                hal_MtxSetRotX(&rot, -180.0f * dt);
+                *pitch = 180.0f * dt + *pitch;
+                if (cv->pitchRate < 0.0f)
+                    cv->pitchRate = 0.0f;
+                break;
+            case 2:                                          // zb
+                if (h->kind == 1)
+                    goto groundBump;
+                hal_MtxSetRotX(&rot, 180.0f * dt);
+                *pitch = *pitch - 180.0f * dt;
+                if (cv->pitchRate > 0.0f)
+                    cv->pitchRate = 0.0f;
+                break;
+            case 0:                                          // centre
+            case 5:                                          // zf
+                upAngle = Math_Asin(hal_VecDot(&cv->body.frame.up, &h->info.normal)) * k_radToDeg2;
+                fwdAngle = Math_Acos(hal_VecDot(&cv->body.frame.fwd, &h->info.normal)) * k_radToDeg2;
+                if (fabs(upAngle) < 15.0) {
+                    if (!(fwdAngle < 90.0f)) {
+                        hal_MtxIdentity(&rot);
+                        break;
+                    }
+                    if (h->kind == 0) {
+                        if (h->info.impact < 0.7f)
+                            goto steep;
+                    } else if (h->kind != 1) {
+                        hal_MtxIdentity(&rot);
+                        break;
+                    }
+                    // Fatal: stop at the contact point
+                    cv->body.frame.pos = h->info.pos;
+                    cv->body.vel.z = 0.0f;
+                    cv->body.vel.y = 0.0f;
+                    cv->body.vel.x = 0.0f;
+                    cv->speed = 0.0f;
+                    result = 2;
+                    goto finish;
+                }
+            steep:
+                if (fwdAngle > 90.0f) {
+                    if (h->kind == 1)
+                        goto groundBump;
+                    hal_MtxSetRotX(&rot, -180.0f * dt);
+                    *pitch = 180.0f * dt + *pitch;
+                    if (cv->pitchRate < 0.0f)
+                        cv->pitchRate = 0.0f;
+                    break;
+                }
+                if (h->kind == 1)
+                    goto groundBump;
+                hal_MtxSetRotX(&rot, 180.0f * dt);
+                *pitch = *pitch - 180.0f * dt;
+                if (cv->pitchRate > 0.0f)
+                    cv->pitchRate = 0.0f;
+                break;
+            groundBump:
+                // Ground under a pitch probe: the centre point snaps to the contact and the
+                // frame tilts toward the surface; then pitch up.
+                if (h->point == 0) {
+                    cv->body.frame.pos = h->info.pos;
+                    if (fwdAngle < 90.0f) {
+                        hal_VecCross(&tmp, &cv->body.frame.up, &h->info.normal);
+                        hal_QuatFromAxisAngle(&q, &tmp, (90.0f - fwdAngle) * 1.25f);
+                        tmp = cv->body.frame.fwd;
+                        hal_QuatRotateVector(&q, &tmp, &cv->body.frame.fwd);
+                        tmp = cv->body.frame.up;
+                        hal_QuatRotateVector(&q, &tmp, &cv->body.frame.up);
+                    }
+                }
+                hal_MtxSetRotX(&rot, 180.0f * dt);
+                *pitch = *pitch - 180.0f * dt;
+                if (cv->pitchRate > 0.0f)
+                    cv->pitchRate = 0.0f;
+                break;
+            }
+
+            copy = *m;
+            hal_MtxMul(&copy, &rot, m);
+            Frame_FromMatrix(&cv->body.frame, m);
+            result = 1;
+            cv->body.vel.x = cv->body.frame.fwd.x * cv->speed;
+            delta.x = cv->body.vel.x * dt;
+            cv->body.vel.y = cv->body.frame.fwd.y * cv->speed;
+            delta.y = cv->body.vel.y * dt;
+            cv->body.vel.z = cv->body.frame.fwd.z * cv->speed;
+            delta.z = cv->body.vel.z * dt;
+            round++;
+        } while (round < 5);
+    }
+
+    // Push out of the ground below the end of the move
+    {
+        f32 ground = World_GetHeight(cv->body.frame.pos.x + delta.x, cv->body.frame.pos.z + delta.z,
+                                     g_HeightCache, &groundInfo);
+        if (Craft_GetMinHeight() > ground)
+            ground = Craft_GetMinHeight();
+        if (cv->body.frame.pos.y + delta.y > ground) {
+            tmp.x = (cv->body.frame.pos.x + delta.x) - 0.02f * groundInfo.normal.x;
+            tmp.y = ground - 0.02f * groundInfo.normal.y;
+            tmp.z = (cv->body.frame.pos.z + delta.z) - 0.02f * groundInfo.normal.z;
+            dir.x = tmp.x - cv->body.frame.pos.x;
+            dir.y = tmp.y - cv->body.frame.pos.y;
+            dir.z = tmp.z - cv->body.frame.pos.z;
+            hal_VecNormalize(&dir);
+            cv->body.frame.pos = tmp;
+            // turn the forward vector onto the push direction
+            fwdAngle = Math_Acos(hal_VecDot(&cv->body.frame.fwd, &dir)) * k_radToDeg2;
+            hal_VecCross(&axis, &cv->body.frame.fwd, &dir);
+            hal_QuatFromAxisAngle(&q, &axis, fwdAngle);
+            tmp = cv->body.frame.fwd;
+            hal_QuatRotateVector(&q, &tmp, &cv->body.frame.fwd);
+            tmp = cv->body.frame.up;
+            hal_QuatRotateVector(&q, &tmp, &cv->body.frame.up);
+            cv->body.vel.x = cv->body.frame.fwd.x * cv->speed;
+            cv->body.vel.y = cv->body.frame.fwd.y * cv->speed;
+            cv->body.vel.z = cv->body.frame.fwd.z * cv->speed;
+        }
+    }
+
+finish:
+    if (result != 0) {
+        h = &hits[best];
+        *groundHit = h->kind;
+        if (*groundHit == 0) {
+            struct { u16 objId; u8 handled; } query;
+            query.objId = Player_GetObjId(0);
+            query.handled = 0;
+            msg_SendToList(h->target, 6, &query);
+            if (query.handled == 0) {
+                f32 damage = (5.0f - h->info.impact) * 8.0f;
+                if (damage < 6.0f)
+                    damage = 6.0f;
+                else if (damage > 40.0f)
+                    damage = 40.0f;
+                ObjHitMsg hit;
+                hit.sourceId = -1;
+                hit.unk_02 = 0xffff;
+                hit.unk_04 = 0;
+                hit.damage = (result == 2) ? 500 : (u16)(s32)damage;
+                hit.pos = 0;
+                msg_SendToList(h->target, 5, &hit);
+            }
+        }
+        // Quirk: can never be true, so the "landed upside down" crash is dead code.
+        if (cv->craftType == 4 && cv->craftType == 3) {
+            if (hal_VecDot(&cv->body.frame.up, &g_WorldUp) < 0.035f)
+                result = 2;
+        }
+    }
+    Frame_ToMatrix(&Player_Craft(cv->player)->orient, &cv->body.frame, 1.0f);
+    return result;
+}
+RE_HOOK(0x00415750, Craft_Collide);

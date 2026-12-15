@@ -44,6 +44,8 @@ void __cdecl Frame_SetRotation(ObjFrame* f, f32 rx, f32 ry, f32 rz);
 void __cdecl Frame_GetEuler(ObjFrame* f, f32* out);
 s32 __cdecl Box_ContainsPoint(HalVec3* p, void* box, s32 ignoreY);
 void __cdecl Model_UncacheDef(ModelDef* def);
+s32 __cdecl Model_GetLocator(ModelInst* inst, char* name, s32 sub, ObjFrame* out, HalMatrix* mtx,
+                             s32 useMtx);
 s32 __cdecl Model_GetLocatorEx(ModelInst* inst, char* name, s32 sub, s32* index, ObjFrame* out,
                                HalMatrix* mtx, s32 useMtx);
 

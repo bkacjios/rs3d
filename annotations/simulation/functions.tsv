@@ -180,7 +180,7 @@
 004155df	Glow_Handler	s32 __cdecl Glow_Handler(GameObj *obj, s16 msg, void *data)	engine glow object attached to a craft
 00415750	Craft_Collide	u8 __cdecl Craft_Collide(CraftVars *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *groundHit)	sweeps locator points along vel: 0 none, 1 hit, 2 fatal crash
 # --- src/craft/falcon.c
-004165bc	Falcon_BroadcastTarget	void __cdecl Falcon_BroadcastTarget(void *vars)	[I]
+004165bc	Craft_SweepObjects	u16 __cdecl Craft_SweepObjects(ObjFrame *pt, HalVec3 *delta, u16 selfId, f32 dt, WorldHit *out, u16 list)	first object of list hit by the sweep pt..pt+delta (0xffff none); used by Craft_Collide
 00416690	Falcon_Init	void __cdecl Falcon_Init(void *vars, s32 player, u16 status)	
 0041692f	Falcon_Control	void __cdecl Falcon_Control(void *vars, f32 dt)	
 00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun, f32 *target)	
@@ -335,11 +335,11 @@
 004c8516	TextTable_GetString	char * __cdecl TextTable_GetString(char *key, char *out, s32 max)	[I]
 004c863d	TextTable_Parse	void __cdecl TextTable_Parse(char *text)	[I]
 # terrain queries (misfiled in weapons; world heightmap 0x703fa0..)
-004c8ba0	World_GetHeight	f32 __cdecl World_GetHeight(f32 x, f32 z, void *unused, f32 *outPlane)	ground height at (x,z); outPlane = {x, ?, z, ...} plane/normal [I]; outside the map returns 005c1450
-004c8fb1	World_GetHeightEx	f32 __cdecl World_GetHeightEx(f32 x, f32 z, void *unused, f32 *outPlane)	height including objects/water [I]
-004c9973	World_LineOfSight	s32 __cdecl World_LineOfSight(f32 *from, f32 *to, void *unused, s32 flags)	segment vs terrain [I]
+004c8ba0	World_GetHeight	f32 __cdecl World_GetHeight(f32 x, f32 z, void *cache, WorldHit *out)	ground height at (x,z); out (may be NULL) gets the normal
+004c8fb1	World_GetHeightEx	f32 __cdecl World_GetHeightEx(f32 x, f32 z, void *cache, WorldHit *out)	height including objects [I]
+004c9973	World_LineOfSight	s32 __cdecl World_LineOfSight(HalVec3 *from, HalVec3 *delta, void *cache, WorldHit *out)	ground hit along from..from+delta
 004ca507	World_LosStep	f32 __cdecl World_LosStep(f32 a, f32 b, f32 c, f32 d, f32 e)	[I]
-004ca7e6	World_GetSurfaceType	s32 __cdecl World_GetSurfaceType(f32 x, f32 z)	tile flags (water bit 8/0x10) [I]
+004ca7e6	World_GetSurfaceType	s32 __cdecl World_GetSurfaceType(f32 x, f32 z, void *cache)	1 = water [I]
 # --- src/world/l3d.c (level actors / triggers)
 004ca9d0	Map_AllocNode	s32 __cdecl Map_AllocNode(void *a)	[I] "PANIC: running out of map nodes"
 004cab56	L3d_Load	void __cdecl L3d_Load(char *level)	[I] loads the level actor file, models and objects

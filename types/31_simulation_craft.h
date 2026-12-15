@@ -69,6 +69,16 @@ typedef struct CraftVars {
     u8   unk_28c[0x10];
 } CraftVars;
 
+/* Hit record filled by World_GetHeightEx, World_LineOfSight and Craft_SweepObjects. 0x28 bytes. */
+typedef struct WorldHit {
+    HalVec3 pos;            /* +0x00 contact point */
+    HalVec3 normal;         /* +0x0c surface normal */
+    f32  unk_18;
+    f32  dist;              /* +0x1c [I] distance along the sweep; the nearest hit wins */
+    f32  impact;            /* +0x20 [I] object hits: < 0.7 is a glancing contact; damage = (5 - impact) * 8 */
+    f32  unk_24;
+} WorldHit;
+
 typedef enum CraftStatus {
     CRAFTST_PLAYER      = 0x001,  /* player controlled */
     CRAFTST_OUT_OF_BOUNDS = 0x002, /* outside the level box: Craft_SteerInBounds turns back, input ignored */

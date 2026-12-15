@@ -47,6 +47,7 @@ static inline u16* Viewport_Camera(s32 player)
 #define g_AutoPitchActive RE_GLOBAL(0x00645F70, u8)    // Craft_Fly: nose is being levelled
 #define g_GroundPitchBlend RE_GLOBAL(0x00645A48, f32)  // Craft_LimitAltitude ground-craft blends
 #define g_GroundRollBlend  RE_GLOBAL(0x00645C60, f32)
+#define g_HeightLimit    RE_GLOBAL(0x00645A40, f32)
 #define g_RegenEnabled   RE_GLOBAL(0x005E9384, u8)
 #define g_HeightCache    RE_ARRAY(0x007064A4, u8)      // passed to World_GetHeight*
 
@@ -79,9 +80,20 @@ RE_FUNC(0x004869EB, void, __cdecl, Sfx_SpawnSurfaceImpact,
         (u16 objId, HalVec3* pos, f32 a, f32 b, f32 c, f32 d, f32 e, HalVec3* vel, f32 scale));
 
 // ---- simulation, not decompiled yet ----------------------------------------------------------------
-RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, void* outInfo));
-// outInfo: 0x28-byte record, the ground normal at +0xc
-RE_FUNC(0x004C8FB1, f32, __cdecl, World_GetHeightEx, (f32 x, f32 z, void* cache, void* outInfo));
+RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, WorldHit* out));
+RE_FUNC(0x004C8FB1, f32, __cdecl, World_GetHeightEx, (f32 x, f32 z, void* cache, WorldHit* out));
+// Ground hit along from..from+delta; nonzero when hit, *out filled.
+RE_FUNC(0x004C9973, s32, __cdecl, World_LineOfSight, (HalVec3* from, HalVec3* delta, void* cache, WorldHit* out));
+// First object of `list` (not selfId) hit by the sweep pt..pt+delta: its id, or 0xffff.
+RE_FUNC(0x004165BC, u16, __cdecl, Craft_SweepObjects,
+        (ObjFrame* pt, HalVec3* delta, u16 selfId, f32 dt, WorldHit* out, u16 list));
+RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
+#define g_ObjListIds     RE_ARRAY(0x007071A0, u16)     // list id per object class
+// 0x5e970c: u16 object classes the craft collides with ({0xe, 0xffff}); the same address as a
+// char* table holds the collision locator names for indices 1..5: zt, zb, zl, zr, zf.
+#define g_CollideClasses RE_ARRAY(0x005E970C, u16)
+#define g_CollideLocators RE_ARRAY(0x005E970C, char*)
+#define g_WorldUp        RE_GLOBAL(0x005E9700, HalVec3)   // (0, 1, 0)
 RE_FUNC(0x004CC520, s32, __cdecl, L3d_CheckZone, (ObjBody* body, f32 dt, u16* zones));
 RE_FUNC(0x0041E749, void, __cdecl, Trails_KillPlayer, (u8 player));
 RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
@@ -91,10 +103,6 @@ RE_FUNC(0x00412D2D, void, __cdecl, Craft_CreateCrashShadow, (CraftVars* cv));
 RE_FUNC(0x00412DE0, void, __cdecl, Craft_UpdateDying, (CraftVars* cv, f32 dt));
 RE_FUNC(0x004131B8, void, __cdecl, Craft_UpdateCrashed, (CraftVars* cv, f32 dt));
 RE_FUNC(0x00413576, u8, __cdecl, Craft_InCrashGrace, (CraftVars* cv));
-// Sweeps the craft's locator points along the velocity against terrain, water and objects.
-// Returns 0 (nothing), 1 (hit: damage and bounce) or 2 (fatal crash); *inWater set on water.
-RE_FUNC(0x00415750, u8, __cdecl, Craft_Collide,
-        (CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll, u8* inWater));
 
 // ---- simulation, decompiled (src/craft/cockpit.cpp) ------------------------------------------------
 #define g_WarningTimer   RE_GLOBAL(0x00645F68, f32)
@@ -110,6 +118,9 @@ void __cdecl Craft_PlayScrapeSound(CraftVars* cv);
 void __cdecl Craft_UpdateScrapeSound(CraftVars* cv);
 void __cdecl Craft_Nop(CraftVars* cv, f32 dt);
 void __cdecl Craft_UpdateInvulnerable(CraftVars* cv, f32 dt);
+f32 __cdecl Craft_GetHeightLimit(void);
+f32 __cdecl Craft_GetMinHeight(void);
+u8 __cdecl Craft_Collide(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll, u8* groundHit);
 void __cdecl Craft_RegenShields(CraftVars* cv, f32 dt);
 void __cdecl Craft_Fly(CraftVars* cv, f32 dt);
 void __cdecl Craft_SteerInBounds(CraftVars* cv, f32 dt);
