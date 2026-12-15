@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-RE_FUNC(0x004D9F40, u8, __cdecl, Registry_ReadValue, (u8* buf, const char* name, u32 size));
+RE_FUNC(0x004D9F40, u8, __cdecl, PcRegistry_ReadValue, (u8* buf, const char* name, u32 size));
 
 #define g_ShellLeave      RE_GLOBAL(0x00703529, u8)   // leave the front end loop
 #define g_ShellQuitToggle RE_GLOBAL(0x0070352A, u8)
@@ -25,7 +25,7 @@ char* __cdecl Shell_GetVideoDeviceName()
 {
     if (g_ReadVdevice) {
         g_ReadVdevice = 0;
-        Registry_ReadValue((u8*)g_VideoDeviceName, "VDEVICE", 0x40);
+        PcRegistry_ReadValue((u8*)g_VideoDeviceName, "VDEVICE", 0x40);
     }
     return g_VideoDeviceName;
 }

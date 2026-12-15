@@ -20,7 +20,7 @@
 // 004d9f40: reads a value into buf (size bytes). 0 ok, 1 value missing or
 // empty, 0xff NULL argument. Quirk kept: when any parent key is missing the
 // result is 0 (success) and buf is untouched.
-u8 __cdecl Registry_ReadValue(u8* buf, const char* name, u32 size)
+u8 __cdecl PcRegistry_ReadValue(u8* buf, const char* name, u32 size)
 {
     if (buf == NULL || name == NULL)
         return 0xff;
@@ -51,11 +51,11 @@ u8 __cdecl Registry_ReadValue(u8* buf, const char* name, u32 size)
         RegCloseKey(hSoftware);
     return result;
 }
-RE_HOOK(0x004D9F40, Registry_ReadValue);
+RE_HOOK(0x004D9F40, PcRegistry_ReadValue);
 
 // 004da085: creates the key path if needed and writes a REG_DWORD. 0, or -1
 // on failure (or NULL name).
-s32 __cdecl Registry_WriteValue(u8* data, const char* name, u32 size)
+s32 __cdecl PcRegistry_WriteValue(u8* data, const char* name, u32 size)
 {
     if (name == NULL)
         return -1;
@@ -82,4 +82,4 @@ s32 __cdecl Registry_WriteValue(u8* data, const char* name, u32 size)
     if (hSoftware != NULL) RegCloseKey(hSoftware);
     return status != 0 ? -1 : 0;
 }
-RE_HOOK(0x004DA085, Registry_WriteValue);
+RE_HOOK(0x004DA085, PcRegistry_WriteValue);

@@ -421,7 +421,7 @@ void __cdecl Ctrl_DecayMouseAxis(f32 dt, s16 delta, f32* axis, f32* timer)
 RE_HOOK(0x0046811F, Ctrl_DecayMouseAxis);
 
 typedef int (__stdcall *StringFromGUID2Fn)(const void* guid, wchar_t* out, int cch);
-RE_FUNC(0x004D9F40, u8, __cdecl, Registry_ReadValue, (char* out, const char* name, int size));
+RE_FUNC(0x004D9F40, u8, __cdecl, PcRegistry_ReadValue, (char* out, const char* name, int size));
 
 // 00468f07: registry "JoystickGUID" picks the joystick whose instance GUID string matches;
 // falls back to joystick 0.
@@ -430,7 +430,7 @@ void __cdecl Ctrl_SelectRegistryJoystick()
     char regValue[0x100];
     char guidNarrow[0x100];
     wchar_t guidWide[0x80];
-    Registry_ReadValue(regValue, ((const char*)(0x005F82B4)), 0x100);
+    PcRegistry_ReadValue(regValue, ((const char*)(0x005F82B4)), 0x100);
     u8 count = RE_GLOBAL(0x007ACFA9, u8);
     for (u8 i = 0; i < count; i++) {
         const void* guid = RE_ARRAY(0x007ACFAC, GsysJoystick)[i].instance + 4;

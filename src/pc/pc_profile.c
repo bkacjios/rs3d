@@ -21,8 +21,8 @@ RE_FUNC(0x005A1DF0, int, __cdecl, game_mkdir, (const char* path));
 RE_FUNC(0x005A1DA0, int, __cdecl, game_remove, (const char* path));
 RE_FUNC(0x005A1E40, u32, __cdecl, game_filelength, (int fd));
 RE_FUNC(0x00587A50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
-RE_FUNC(0x004D9F40, u8, __cdecl, Registry_ReadValue, (u8* buf, const char* name, u32 size));
-RE_FUNC(0x004DA085, u8, __cdecl, Registry_WriteValue, (u8* buf, const char* name, u32 size));
+RE_FUNC(0x004D9F40, u8, __cdecl, PcRegistry_ReadValue, (u8* buf, const char* name, u32 size));
+RE_FUNC(0x004DA085, u8, __cdecl, PcRegistry_WriteValue, (u8* buf, const char* name, u32 size));
 RE_FUNC(0x00429642, u8, __cdecl, Cheat_IsSavable, (u8 cheat));
 RE_FUNC(0x0043B2F2, void, __cdecl, Save_UnpackMedals, (ProfileProgress* p, u8* medals19));
 RE_FUNC(0x0043AD75, void, __cdecl, Save_NewGame, (const char* pilotName, u8 slot));
@@ -466,7 +466,7 @@ void __cdecl Roster_Scan()
     }
     g_PlayerCount = n;
     g_SettingsLoaded = 0;
-    Registry_ReadValue((u8*)&g_CurrentPlayer, kCurrentPlayerKey, 4);
+    PcRegistry_ReadValue((u8*)&g_CurrentPlayer, kCurrentPlayerKey, 4);
     if (g_CurrentPlayer < 0)
         g_CurrentPlayer = -1;
     else if (g_PlayerCount <= g_CurrentPlayer)
@@ -557,6 +557,6 @@ void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
         g_SettingsClean = 0;
         break;
     }
-    Registry_WriteValue((u8*)&g_CurrentPlayer, kCurrentPlayerKey, 4);
+    PcRegistry_WriteValue((u8*)&g_CurrentPlayer, kCurrentPlayerKey, 4);
 }
 RE_HOOK(0x004DAC97, Roster_Command);

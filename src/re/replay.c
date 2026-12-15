@@ -233,6 +233,26 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
             }
             re_Log("replay: until %08lx %s == %g: %s after %lu ms (value %g)", (unsigned long)addr, b, want,
                 ok ? "ok" : "TIMEOUT", GetTickCount() - start, v);
+        } else if (!_stricmp(cmd, "tapuntil") && n >= 4 && LookupKey(a, &scan, &vk)) {
+            // tapuntil KEY ADDR TYPE VALUE [TIMEOUT]: taps KEY every 300 ms until the value matches.
+            char c4[32] = {}, e[32] = {};
+            sscanf(line, "%*s %*s %*s %*s %31s %31s", c4, e);
+            u32 addr = strtoul(b, NULL, 16);
+            double want = atof(c4), v = 0;
+            DWORD limit = e[0] ? (DWORD)atoi(e) : 60000, start = GetTickCount();
+            bool ok = false;
+            int taps = 0;
+            while (GetTickCount() - start < limit) {
+                if (Peek(addr, d, &v) && v == want) { ok = true; break; }
+                Tap(scan, vk, 80);
+                taps++;
+                for (int i = 0; i < 11; i++) {
+                    if (Peek(addr, d, &v) && v == want) break;
+                    Sleep(20);
+                }
+            }
+            re_Log("replay: tapuntil %s %08lx %s == %g: %s after %lu ms, %d taps (value %g)", a,
+                (unsigned long)addr, d, want, ok ? "ok" : "TIMEOUT", GetTickCount() - start, taps, v);
         } else if (!_stricmp(cmd, "cam")) {
             Camera* c = Viewport_ActiveCamera(0);
             if (!c || IsBadReadPtr(c, sizeof *c) || !c->follow || IsBadReadPtr(c->follow, sizeof *c->follow)) {

@@ -220,8 +220,8 @@
 0046cb62	Level_GetConst2000	u32 Level_GetConst2000(void)	[__cdecl] per-level switch compiled out by if(1): always 2000; used by 004d8948
 0046cc00	App_GameThreadMain	void App_GameThreadMain(GsysThread *self)	[__stdcall] AppDescriptor.appMain: game thread entry; inits input buffers, fonts, srand(1), load/save, radar, then PC_StartShell
 0046cc75	main_GameStateLoop	void main_GameStateLoop(void)	[__cdecl] front end / mission state machine
-004d9f40	Registry_ReadValue	u8 Registry_ReadValue(u8 *buf, char *name, u32 size)	[__cdecl] HKLM\Software\LucasArts Entertainment Company LLC\Rogue Squadron\v1.0; 0 on success, 1 when the value is missing or empty, 0xff for NULL arguments. Quirk: a missing key returns 0
-004da085	Registry_WriteValue	s32 Registry_WriteValue(u8 *data, char *name, u32 size)	[__cdecl] creates the key path, writes REG_DWORD; 0 or -1
+004d9f40	PcRegistry_ReadValue	u8 PcRegistry_ReadValue(u8 *buf, char *name, u32 size)	[__cdecl] HKLM\Software\LucasArts Entertainment Company LLC\Rogue Squadron\v1.0; 0 on success, 1 when the value is missing or empty, 0xff for NULL arguments. Quirk: a missing key returns 0
+004da085	PcRegistry_WriteValue	s32 PcRegistry_WriteValue(u8 *data, char *name, u32 size)	[__cdecl] creates the key path, writes REG_DWORD; 0 or -1
 004da1db	Shell_CopyDisplayConfig	void Shell_CopyDisplayConfig(AppDescriptor *dst, AppDescriptor src)	[__cdecl] copies video (+0x10, +0x14, +0x18 u16) and hal (+0x2c, +0x30) fields from a by-value descriptor
 004da20b	Settings_Apply	void Settings_Apply(void)	[__cdecl] pushes the in-memory ProfileSettings (0x7035e0) to game globals and controller
 004da4d6	Shell_SettingsStore	void Settings_Store(void)	[__cdecl] reads game globals back into ProfileSettings
