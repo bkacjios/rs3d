@@ -32,17 +32,17 @@ void __fastcall light_Add(HalLight* src, u8 viewLight);
 void __fastcall light_SetVertexArrays(void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5,
                                       u8 normalsFloat);
 
+void __cdecl d3d_TransformVertices(void* verts, u32 count, u8 isFloat);
+void __fastcall d3d_DrawRect2D(u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1);
+void __fastcall d3d_OpTriG(HalDLTri* cmd);
+void __fastcall d3d_OpTriGT(HalDLTriTex* cmd);
+void __fastcall d3d_OpTriFT(HalDLTriFlatTex* cmd);
+void __fastcall d3d_OpQuadG(HalDLQuad* cmd);
+void __fastcall d3d_OpQuadF(HalDLQuadFlat* cmd);
+void __fastcall d3d_OpQuadGT(HalDLQuadTex* cmd);
+void __fastcall d3d_OpQuadFT(HalDLQuadFlatTex* cmd);
+
 // Original code, not ported yet.
-RE_FUNC(0x005796b0, void, __cdecl, d3d_TransformVertices, (void* verts, u32 count, u8 isFloat));
-RE_FUNC(0x00579a30, void, __fastcall, d3d_DrawRect2D,
-        (u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1));
-RE_FUNC(0x00579d10, void, __fastcall, d3d_OpTriG, (void* cmd));
-RE_FUNC(0x0057a730, void, __fastcall, d3d_OpTriGT, (void* cmd));
-RE_FUNC(0x0057a7e0, void, __fastcall, d3d_OpTriFT, (void* cmd));
-RE_FUNC(0x0057a920, void, __fastcall, d3d_OpQuadG, (void* cmd));
-RE_FUNC(0x0057ac10, void, __fastcall, d3d_OpQuadF, (void* cmd));
-RE_FUNC(0x0057ac50, void, __fastcall, d3d_OpQuadGT, (void* cmd));
-RE_FUNC(0x0057ad10, void, __fastcall, d3d_OpQuadFT, (void* cmd));
 RE_FUNC(0x0057ad80, void, __fastcall, d3d_DrawHeightmap, (u32* cmd, u8 textured));
 
 // D3DState.flags
@@ -358,35 +358,35 @@ u32 __fastcall d3d_ExecuteDL(u8* dl)
             p += 4;
             break;
         case DLOP_TRI_G:
-            d3d_OpTriG(p);
+            d3d_OpTriG((HalDLTri*)p);
             p += 0x20;
             break;
         case DLOP_TRI_GT:
-            d3d_OpTriGT(p);
+            d3d_OpTriGT((HalDLTriTex*)p);
             p += 0x38;
             break;
         case DLOP_TRI_F:   // uses the gouraud handler (kept), command is 0x14 bytes
-            d3d_OpTriG(p);
+            d3d_OpTriG((HalDLTri*)p);
             p += 0x14;
             break;
         case DLOP_TRI_FT:
-            d3d_OpTriFT(p);
+            d3d_OpTriFT((HalDLTriFlatTex*)p);
             p += 0x2c;
             break;
         case DLOP_QUAD_G:
-            d3d_OpQuadG(p);
+            d3d_OpQuadG((HalDLQuad*)p);
             p += 0x28;
             break;
         case DLOP_QUAD_GT:
-            d3d_OpQuadGT(p);
+            d3d_OpQuadGT((HalDLQuadTex*)p);
             p += 0x48;
             break;
         case DLOP_QUAD_F:
-            d3d_OpQuadF(p);
+            d3d_OpQuadF((HalDLQuadFlat*)p);
             p += 0x14;
             break;
         case DLOP_QUAD_FT:
-            d3d_OpQuadFT(p);
+            d3d_OpQuadFT((HalDLQuadFlatTex*)p);
             p += 0x34;
             break;
         case DLOP_RECT2D: {
