@@ -49,12 +49,14 @@ The game uses these hooks for input and audio polling. `hal_LockFrameBuffer` is 
 ## 2. Scene model and compilation
 
 ```
-HalView (game Viewport+0, 0x00705000, stride 300)
+HalView (a stack local built by the game's render code at 00429778 and passed to hal_RenderView;
+         NOT the Viewport record at 0x00705000)
   +0x00 HalNode *root      scene graph (next/children lists, HalMatrix local at +0x1c)
   +0x04 HalLight *lights   view lights
   +0x08 2D bitmap list
   +0x10..0x1c width, height, centerX, centerY (ints, pixels)
   +0x20 fov (deg), +0x24 zNear, +0x28 zFar
+  +0x2c HalMatrix view matrix (world -> view; used by hal_SphereInView and hal_CompileObject)
 HalNode.objects -> HalObject list (flags at +0x0c select mesh / sprites / heightmap)
 ```
 
@@ -270,3 +272,49 @@ For Vulkan:
 - The D3D path rejects textures with more than one mip level. Glide supports mipmaps.
 - On NVIDIA TNT, the z-buffer depth must equal the colour depth (`g_d3d.flags & 0x80`).
 - TexAnim_Init allocates count*0x1c bytes for 0x10-byte records.
+
+## 10. Source map and behaviour notes (decompiled so far)
+
+Files: `src/hal/hal_misc.cpp` (math, culling, splines), `hal_hook.cpp` (timer hooks), `hal_material.cpp`
+(material slots), `hal_tex.cpp` (texture/material backend dispatch), `hal.cpp` (DL block alloc, uncache
+queue, setters, stopwatches), `hal_frame.cpp` (timing, per-frame reset, render-mode/viewport/clear/border
+emitters), `hal_scene.cpp` (hal_DrawObject / hal_DrawNodeList / hal_CompileObject),
+`src/dx_glue/d3d.cpp` (D3D state ops, flip).
+
+- **Timer thread** (`hal_hook.cpp`): `hal_HookInit` starts a 10 ms periodic multimedia timer. Each tick
+  takes `g_halHookSemaphore`, calls every non-NULL `g_halHooks[0..7]`, releases it. Shutdown sets
+  `g_halHookQuitEvent`; the next tick closes the semaphore, kills the timer, `timeEndPeriod(10)`, and
+  sets `g_halHookDoneEvent`, which `hal_HookShutdown` waits for. A Vulkan backend does not need any of it
+  unless the game still registers hooks.
+- **Materials**: slot flags 0 = free, bit0 = textured. `hal_MaterialCreate(idx, tmpl, tex, reset, reuseTex)`
+  (5 args: reset restores defaults flags=2 scale 1.0; reuseTex passes the old texture handle so the backend
+  replaces the texture in place). `hal_MaterialReload` keeps the texture when size matches (the flag check
+  `hal_TexCheckFlags` always succeeds). `hal_MaterialFree` frees the backend texture only when no other
+  slot shares the handle. Backend contract for textures: create(old, mips, palette, w, h, flags, mipCount,
+  alphaShift, colourKey*, name) -> handle/0xffff, free, getSize, flagsEqual, getPalette, getFormatDesc,
+  rotatePalette, animLock/unlock (see 21_renderer_hal.h HalTexLock).
+- **DL block chains**: `g_halDLHeadPtr`/`g_halDLTailPtr` (00741d40/00743160) hold the *addresses* of the
+  head and tail variables of the chain being built. The frame chain heads are `00743168[parity]` with the
+  shared tail at `0073d7d8`; a cacheable object redirects them to `obj->dlBlocks`/`obj->dlTail`
+  (`hal_ObjectBeginDL`). `hal_DLAllocBlock` appends a 0x1008-byte block; every emitter writes
+  `DLOP_NEXT_BLOCK` and switches block when the command does not fit (`g_halDLEnd` = block + 0xfff).
+- **Frame start** (`hal_BeginFrame`): frees the chain that parity used two frames ago, resets counters,
+  switches the 0x6000-byte matrix pool, clears the 16 x 0x180-byte translucent bucket tables, and tells
+  the backend (Glide texture cache next frame).
+- **Object submission** (`hal_DrawObject`): `HalObject.flags` INSTANCE (4) uses `obj->source`'s compiled DL;
+  CACHE (8)/CACHED (0x10) keep the DL between frames; DYNAMIC (0x260) forces a rebuild every frame. Opaque
+  DLs go to `g_halSolidList` (max 0x400), translucent ones to `g_halTransBuckets[view*0x60 + bucket]` with
+  bucket = clamp(trunc(modelView.t.z*256)/512, 0, 63), nodes in `g_halTransList` (max 0x200).
+  `hal_DrawNodeList` walks the node tree: modelView = parent * local, viewToModel = inverse(local) *
+  parentViewToModel, copies both into the matrix pool when the node has objects.
+- **Clear and borders**: `DLOP_VIEWPORT` (z range 0.5..1.0) followed by `DLOP_CLEAR` per rectangle.
+  Clear rects (`hal_SetClearRectList`, `{u32 count; s16 rect[4]...}`, y relative to the top border) are
+  clipped to the current viewport; without a list the whole viewport is cleared. `hal_EmitBorders` clears
+  the four bands around the 3D view (insets at 00790822..00790828, colour 0079082a..c).
+- **Render mode** (`hal_EmitRenderMode`): flag bit0 point sampling (obj 0x8000), bit1 fixed depth (0x80000),
+  bit2 fog (global fog on and obj NOFOG clear). `dither` byte = default (`hal_SetDefaultRenderMode`) or
+  the quality table entry (flags>>22 & 7). Depth range = view zNear/zFar (0.2..1.0 without a view).
+- **Fog** (D3D): `d3d_SetFogRange(start, end)` stores `fogStart = start`, `fogEnd = 32/end + start`; the
+  vertex-fog path computes normalised z (`d3d_NormalizeZ`) and `fogScale = 255/(endZ-startZ)`.
+- **Stopwatches**: RDTSC based; seconds = cycles / (MHz * 1e6). The flip and total stopwatches are -1/-1
+  until started; `hal_GetFrameTiming` returns the time since its previous call in `sinceLastCall`.
