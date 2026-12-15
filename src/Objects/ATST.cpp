@@ -184,3 +184,173 @@ void __cdecl Atst_SwitchAnim(void* vars)
     VarAt<u8>(vars, 0xab) = 0;
 }
 RE_HOOK(0x0049536C, Atst_SwitchAnim);
+
+// ---- round 4 ---------------------------------------------------------------------------------------------------
+
+// 0x00494365: AI reset callback. +0x64/+0x68 = hit flash timer / amplitude, restarted. Ai_InitHealth reads the health
+// table at actor +0x6c; a dead walker gets state 2, a live one state 0 with the per-difficulty tracking speed (+0x60,
+// actor +0xbc[difficulty], asserted > 0), wander (actor +0xb4..+0xc4[difficulty]), the gun (callback Atst_AimGun) and the
+// start mode (actor +0xa0).
+void __cdecl Atst_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    u8* actor = VarAt<u8*>(vars, 0x34);
+    VarAt<f32>(vars, 0x64) = 1.0f;
+    VarAt<f32>(vars, 0x68) = 0.0f;
+    if (Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(actor + 0x6c), actor) < 1) {
+        VarAt<u8>(vars, 0xfa) = 2;
+        return;
+    }
+    VarAt<u8>(vars, 0xfa) = 0;
+    VarAt<u8>(vars, 0x7c) = 0;
+    VarAt<u32>(vars, 0x60) = *(u32*)(actor + g_Difficulty * 4 + 0xbc);
+    if (VarAt<f32>(vars, 0x60) <= 0.0f)
+        Assert_Fail("atst->TrackingSpeed > 0.0f", kAtstFile, 0xda);
+    Ai_InitWander(VarAt<void*>(vars, 0x38), *(u32*)(actor + g_Difficulty * 4 + 0xb4),
+                  *(u32*)(actor + g_Difficulty * 4 + 0xb8), *(u32*)(actor + g_Difficulty * 4 + 0xc0),
+                  *(u32*)(actor + g_Difficulty * 4 + 0xc4));
+    Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc), *(s32*)(actor + 0xd0),
+                *(s32*)(actor + 0xd4), reinterpret_cast<void*>(Atst_AimGun), 0, 10.0f, 15.0f, 0);
+    Ai_SetMode(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xa0));
+}
+RE_HOOK(0x00494365, Atst_OnAiReset);
+
+// 0x004948FB: per-frame turning. +0x58 yaw, +0x5c pitch (degrees, the body's tilt relative to the frame), +0x60 turn
+// rate. With a formation (group code accepted the frame) the walker turns toward the leader's position (relative to the
+// body, lowered by +0x6c); otherwise the current tilt is eased back to straight ahead. Each frame turns at most
+// dt*30*rate degrees. The turn starts the walking loop above 5 degrees and stops it below 0.001.
+void __cdecl Atst_UpdateMove(void* vars, f32 dt)
+{
+    static HalVec3* const kForward = reinterpret_cast<HalVec3*>(0x005FD258);   // (0, 0, 1)
+    if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt<void*>(vars, 0x38)) == 1) {
+        f32 leaderBuf[12];
+        f32* leader = AiGroup_GetLeaderPos(VarAt<void*>(vars, 0x38), leaderBuf);
+        HalMatrix m, inv;
+        Frame_ToMatrix(&m, static_cast<ObjFrame*>(vars), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        HalVec3 local, dir, cur;
+        hal_MtxTransformPoint(&inv, reinterpret_cast<HalVec3*>(leader), &local);
+        local.y = local.y - VarAt<f32>(vars, 0x6c);
+        hal_VecNormalizeTo(&dir, &local);
+        hal_MtxSetRotX(&m, VarAt<f32>(vars, 0x5c));
+        hal_MtxRotateY(&m, VarAt<f32>(vars, 0x58));
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
+        if (!(angle > 0.001f)) {
+            Atst_StopLoopSfx(vars);
+            return;
+        }
+        if (!(angle <= 5.0f))
+            Atst_StartLoopSfx_49(vars);
+        if (dt * 30.0f * VarAt<f32>(vars, 0x60) < angle)
+            angle = dt * 30.0f * VarAt<f32>(vars, 0x60);
+        HalVec3 axis;
+        hal_VecCross(&axis, &cur, &dir);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &dir);
+        axis.x = dir.x;
+        axis.y = 0.0f;
+        axis.z = dir.z;
+        angle = Atst_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle);
+        hal_MtxTransformPoint(&m, &dir, &axis);
+        axis.x = 0.0f;
+        VarAt<f32>(vars, 0x58) = angle;
+        VarAt<f32>(vars, 0x5c) = Atst_SignedAnglePitch(kForward, &axis);
+        // clamp: yaw to +-360, pitch to +-20
+        if (!(VarAt<f32>(vars, 0x58) <= 360.0f))
+            VarAt<f32>(vars, 0x58) = 360.0f;
+        else if (VarAt<f32>(vars, 0x58) < -360.0f)
+            VarAt<f32>(vars, 0x58) = -360.0f;
+        if (!(VarAt<f32>(vars, 0x5c) <= 20.0f))
+            VarAt<f32>(vars, 0x5c) = 20.0f;
+        else if (VarAt<f32>(vars, 0x5c) < -20.0f)
+            VarAt<f32>(vars, 0x5c) = -20.0f;
+    } else {
+        HalMatrix m;
+        hal_MtxSetRotX(&m, VarAt<f32>(vars, 0x5c));
+        hal_MtxRotateY(&m, VarAt<f32>(vars, 0x58));
+        HalVec3 cur, axis, dir;
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
+        if (!(angle > 0.001f)) {
+            Atst_StopLoopSfx(vars);
+            return;
+        }
+        if (!(angle <= 5.0f))
+            Atst_StartLoopSfx_49(vars);
+        if (dt * 30.0f * VarAt<f32>(vars, 0x60) < angle)
+            angle = dt * 30.0f * VarAt<f32>(vars, 0x60);
+        hal_VecCross(&axis, &cur, kForward);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &dir);
+        axis.x = dir.x;
+        axis.y = 0.0f;
+        axis.z = dir.z;
+        angle = Atst_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle);
+        hal_MtxTransformPoint(&m, &dir, &axis);
+        axis.x = 0.0f;
+        VarAt<f32>(vars, 0x58) = angle;
+        VarAt<f32>(vars, 0x5c) = Atst_SignedAnglePitch(kForward, &axis);
+    }
+}
+RE_HOOK(0x004948FB, Atst_UpdateMove);
+
+// 0x00494EB3: death. Frees the walk animation, spawns the explosion (center of the model unless actor +0xa8 is set),
+// shockwave, flashes, smoke and 5..7 debris pieces. Actor +0xa8 chooses the aftermath: 0 swaps in the wreck model "atstdest"
+// (state 2, the AI saves its state), 1 puts a shadow under the corpse, anything else just goes to state 3.
+// (The original keeps an unreachable switch on the level number behind an always true test.)
+void __cdecl Atst_SwapModel(void* vars)
+{
+    u8 flashColor[4] = {0x9c, 0x52, 0x10, 0xff};
+    if (VarAt<s32>(vars, 0x80) != 0) {
+        VarAt<s32>(vars, 0x80) = 0;
+        asys_DisableTrack(VarAt<s32>(vars, 0x90));
+        asys_Free(VarAt<s32>(vars, 0x8c));
+    }
+    HalVec3 center = {VarAt<f32>(vars, 0), VarAt<f32>(vars, 4), VarAt<f32>(vars, 8)};
+    if (*(s32*)(VarAt<u8*>(vars, 0x34) + 0xa8) == 0)
+        Object_GetCenter(VarAt<ModelInst*>(vars, 0x30), &center);
+    f32 scale = VarAt<f32>(vars, 0x54) * 2.0f;
+    Explosion_Spawn(&center, VarAt<f32>(vars, 0x50) * 4.0f);
+    Shockwave_Spawn(static_cast<HalVec3*>(vars));
+    Atst_PlaySfx_21_B(static_cast<HalVec3*>(vars));
+    Sfx_SpawnExplosionFlash(0x8002, &center, nullptr, nullptr, 0.75f * scale, 1.2f * scale, 1.0f, 0.6f);
+    Sfx_SpawnExplosionFlash(0x8001, &center, nullptr, flashColor, 0.75f * scale, 0.9f * scale, 1.0f, 0.4f);
+    Sfx_SpawnSmokeEmitter(&center, 0xffff, 1.6f, 0.5f * scale, 1.5f, 1.0f);
+    s32 pieces = crt_rand() % 3 + 5;
+    for (s32 i = 0; i < pieces; i++) {
+        HalVec3 pos, vel;
+        Sfx_RandomConeDir(&pos, &vel, VarAt<f32>(vars, 0x50) / 2.0f, 0x3c, 0, 0);
+        pos.x = pos.x + center.x;
+        pos.y = pos.y + center.y;
+        pos.z = pos.z + center.z;
+        Sfx_RandomRange(&vel.x, 3.0f, 4.0f);
+        f32 s = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 320.0f) + 0.20000000298023224);
+        f32 life = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 128.0f) + 1.7999999523162842);
+        f32 spin = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 12.800000190734863f) + 12.0);
+        Sfx_SpawnDebris(&pos, &vel, spin, life, s);
+    }
+    s32 after = *(s32*)(VarAt<u8*>(vars, 0x34) + 0xa8);
+    if (after == 0) {
+        Model_FreeInst(VarAt<ModelInst*>(vars, 0x30));
+        VarAt<ModelInst*>(vars, 0x30) = Model_CreateInst("atstdest");
+        if (VarAt<ModelInst*>(vars, 0x30) == nullptr)
+            Assert_Fail("atst->inst", kAtstFile, 0x29c);
+        Frame_ToMatrix(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x30) + 0x28), static_cast<ObjFrame*>(vars),
+                       VarAt<f32>(vars, 0x54));
+        Obj_Get(VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198))->inst = VarAt<ModelInst*>(vars, 0x30);
+        VarAt<u8>(vars, 0xfa) = 2;
+        Ai_SaveState(VarAt<void*>(vars, 0x38), VarAt<void*>(vars, 0x34));
+    } else {
+        if (after == 1)
+            Shadow_CreateObject(vars, 1.75f * VarAt<f32>(vars, 0x54), 2.25f * VarAt<f32>(vars, 0x54), 0xc);
+        VarAt<u8>(vars, 0xfa) = 3;
+    }
+}
+RE_HOOK(0x00494EB3, Atst_SwapModel);

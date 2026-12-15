@@ -6,6 +6,9 @@
 #include "simulation/object.h"
 #include "simulation/sim.h"
 #include "simulation/craft_fn.h"   // Math_Acos
+#include "simulation/craft_obj.h"  // Model_CreateInst/FreeInst/Draw
+#include "simulation/craft_fire.h"  // hal_QuatFromUnitAxisAngle
+#include "simulation/weapons.h"     // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
 #include "simulation/extern.h"   // Assert_Fail, hal_Vec*
 #include <string.h>
 
@@ -33,6 +36,39 @@ RE_FUNC(0x004025E1, u16, __cdecl, AiGroup_GetLeader, (void* ai));   // object id
 // Weapon_Fire with the AI object as owner; returns the new weapon object id (AX).
 RE_FUNC(0x00402A26, u16, __cdecl, Ai_FireWeapon,
         (void* ai, s32 type, ObjFrame* frame, const f32* spread, s32 target, f32 arg, f32 delay));
+
+
+// Ai setup used by the *_OnAiReset callbacks (annotations/simulation are stale for these; argument lists from the call sites).
+RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
+RE_FUNC(0x004019BE, void, __cdecl, Ai_InitWander, (void* ai, u32 a, u32 b, u32 c, u32 d));   // raw dwords from the actor record
+RE_FUNC(0x00402761, void, __cdecl, Ai_SetupGun,
+        (void* ai, s32 a, s32 b, s32 c, s32 d, void* callback, s32 which, f32 e, f32 f, s32 g));
+RE_FUNC(0x00401954, void, __cdecl, Ai_SetMode, (void* ai, s32 mode));
+RE_FUNC(0x0040232F, u8, __cdecl, AiGroup_UpdateFormation, (void* ai));
+RE_FUNC(0x00402549, f32*, __cdecl, AiGroup_GetLeaderPos, (void* ai, f32* out));
+RE_FUNC(0x004037D7, void, __cdecl, AiMove_SteerToward, (void* vars, f32* to, f32 maxDist, f32* out));
+RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));   // returns the length
+// Effects (audio, src/main/sfx_*.c)
+RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash,
+        (s32 type, HalVec3* pos, HalVec3* dir, const u8* color, f32 startScale, f32 endScale, f32 lightScale, f32 life));
+RE_FUNC(0x00483197, u16, __cdecl, Sfx_SpawnSmokeEmitter, (HalVec3* pos, s32 parentObj, f32 a, f32 b, f32 c, f32 d));
+RE_FUNC(0x0047F7D4, void, __cdecl, Sfx_RandomConeDir,
+        (HalVec3* out, HalVec3* vel, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase));
+RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
+RE_FUNC(0x0047F124, void, __cdecl, Sfx_SpawnDebris, (HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale));
+RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (void* frame, f32 halfWidth, f32 halfLength, s32 type));
+
+
+// Particle emitter creation parameters (renderer, types/24_renderer_renderfx.h ParticleEmitterParams), 0x80 bytes.
+struct ObjEmitterParams {
+    f32 radius; f32 pos[3]; f32 vel[3]; f32 speedVar; f32 dir[3]; f32 side[3]; f32 spawnRadius;
+    s16 spreadDir; s16 spreadSide; f32 rate; f32 rateVar; f32 rateDecay; f32 life; f32 lifeVar; f32 drag;
+    f32 unk58; f32 unk5c; void* childHandler; u16* frames; u32* colors; u8 numFrames; u8 numColors; u16 pad6e;
+    u16 sizeStart; u16 sizeEnd; s16 maxParticles; u16 pad76; u32 meshFlags; u16 flags; u16 pad7e;
+};
+static_assert(sizeof(ObjEmitterParams) == 0x80, "ObjEmitterParams");
+RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (ObjEmitterParams* params));   // returns the object id
+#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)   // sprite material table (default emitter frames)
 
 // --- globals shared by the object sources ---------------------------------------------------------------
 #define g_Difficulty    RE_GLOBAL(0x00705508, u32)   // same text as simulation/craft_fn.h
@@ -205,9 +241,6 @@ RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------
 // Models (simulation, src/main/object.c): not decompiled yet, called through the original.
-RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
-RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (ModelInst* inst));
-RE_FUNC(0x004715B2, u8, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));   // 1 = drawn
 // audio effects
 RE_FUNC(0x004815A1, u32, __cdecl, Sfx_AttachCraftGlows, (u8* glows, ModelInst* inst));
 RE_FUNC(0x00481B7B, void, __cdecl, Sfx_FreeGlows, (u8* glows));

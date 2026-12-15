@@ -21,4 +21,10 @@ tap ENTER          # confirm craft
 wait 2000
 tap ENTER          # briefing
 wait 5000
-tap ENTER          # skip mission intro cutscene -> flying
+tap ENTER          # hangar launch cutscene (or mission intro)
+wait 2500
+tap ENTER          # chapter crawl, when shown
+wait 2500
+tap ENTER          # mission intro cutscene
+wait 2500
+tap ENTER          # extra: Enter in flight does nothing harmful

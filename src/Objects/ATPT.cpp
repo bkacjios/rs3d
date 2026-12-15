@@ -175,3 +175,155 @@ RE_HOOK(0x004929A9, Atpt_SwitchAnim);
 #define g_AtptLevelState RE_GLOBAL(0x0064C3AC, u32)
 void __cdecl Atpt_ResetLevel() { g_AtptLevelState = 0; }
 RE_HOOK(0x004906C0, Atpt_ResetLevel);
+
+// ---- round 4 ---------------------------------------------------------------------------------------------------
+
+// 0x00491E4F: AI reset callback (same shape as Atst_OnAiReset). A dead walker gets state word +0x6c = 3. A live one:
+// state 0, flash timer +0x5c = 1 / +0x60 = 0, +0x6e = 0, turn rate +0x58 = actor +0xbc[difficulty] * 10 (asserted > 0).
+void __cdecl Atpt_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    if (Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(VarAt<u8*>(vars, 0x34) + 0x6c),
+                      VarAt<void*>(vars, 0x34)) < 1) {
+        VarAt<s16>(vars, 0x6c) = 3;
+        return;
+    }
+    u8* actor = VarAt<u8*>(vars, 0x34);
+    VarAt<s16>(vars, 0x6c) = 0;
+    VarAt<f32>(vars, 0x5c) = 1.0f;
+    VarAt<f32>(vars, 0x60) = 0.0f;
+    VarAt<s16>(vars, 0x6e) = 0;
+    VarAt<u32>(vars, 0x58) = *(u32*)(VarAt<u8*>(vars, 0x34) + g_Difficulty * 4 + 0xbc);
+    VarAt<f32>(vars, 0x58) = VarAt<f32>(vars, 0x58) * 10.0f;
+    if (VarAt<f32>(vars, 0x58) <= 0.0f)
+        Assert_Fail("atpt->TrackingSpeed > 0.0f", kAtptFile, 0xd4);
+    u8* a2 = VarAt<u8*>(vars, 0x34);
+    Ai_InitWander(VarAt<void*>(vars, 0x38), *(u32*)(a2 + g_Difficulty * 4 + 0xb4), *(u32*)(a2 + g_Difficulty * 4 + 0xb8),
+                  *(u32*)(a2 + g_Difficulty * 4 + 0xc0), *(u32*)(a2 + g_Difficulty * 4 + 0xc4));
+    Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc), *(s32*)(actor + 0xd0),
+                *(s32*)(actor + 0xd4), reinterpret_cast<void*>(Atpt_AimGun), 0, 10.0f, 15.0f, 0);
+    Ai_SetMode(VarAt<void*>(vars, 0x38), *(s32*)(VarAt<u8*>(vars, 0x34) + 0xa0));
+}
+RE_HOOK(0x00491E4F, Atpt_OnAiReset);
+
+// 0x004923B1: per-frame turning (see Atst_UpdateMove). +0x64 yaw, +0x68 pitch, both clamped to +-25 degrees, +0x58 turn
+// rate. With a formation the walker steers (AiMove_SteerToward, 10 units) toward the leader and aims at the point
+// offset by a model-scale dependent vector (the gun muzzle, relative to the body); at most rate*dt degrees per frame.
+// Without a formation the tilt eases back to straight ahead at dt*30*rate.
+void __cdecl Atpt_UpdateMove(void* vars, f32 dt)
+{
+    static HalVec3* const kForward = reinterpret_cast<HalVec3*>(0x005FCCC0);   // (0, 0, 1)
+    if (AiGroup_Leave(VarAt<void*>(vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt<void*>(vars, 0x38)) == 1) {
+        f32 leaderBuf[12];
+        f32* leader = AiGroup_GetLeaderPos(VarAt<void*>(vars, 0x38), leaderBuf);
+        HalVec3 steer;
+        AiMove_SteerToward(vars, leader, 10.0f, &steer.x);
+        HalMatrix m, inv;
+        Frame_ToMatrix(&m, static_cast<ObjFrame*>(vars), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        HalVec3 local, dir, cur;
+        hal_MtxTransformPoint(&inv, &steer, &local);
+        local.x = -0.03391199931502342f * VarAt<f32>(vars, 0x54) + local.x;
+        local.y = 13.614700317382812f * VarAt<f32>(vars, 0x54) + local.y;
+        local.z = -6.708089828491211f * VarAt<f32>(vars, 0x54) + local.z;
+        hal_VecNormalizeTo(&dir, &local);
+        hal_MtxSetRotX(&m, VarAt<f32>(vars, 0x68));
+        hal_MtxRotateY(&m, VarAt<f32>(vars, 0x64));
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
+        if (!(angle > 0.001f))
+            return;
+        if (VarAt<f32>(vars, 0x58) * dt < angle)
+            angle = VarAt<f32>(vars, 0x58) * dt;
+        HalVec3 axis;
+        hal_VecCross(&axis, &cur, &dir);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &dir);
+        axis.x = dir.x;
+        axis.y = 0.0f;
+        axis.z = dir.z;
+        angle = Atpt_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle);
+        hal_MtxTransformPoint(&m, &dir, &axis);
+        axis.x = 0.0f;
+        VarAt<f32>(vars, 0x64) = angle;
+        VarAt<f32>(vars, 0x68) = Atpt_SignedAnglePitch(kForward, &axis);
+        if (!(VarAt<f32>(vars, 0x64) <= 25.0f))
+            VarAt<f32>(vars, 0x64) = 25.0f;
+        else if (VarAt<f32>(vars, 0x64) < -25.0f)
+            VarAt<f32>(vars, 0x64) = -25.0f;
+        if (!(VarAt<f32>(vars, 0x68) <= 25.0f))
+            VarAt<f32>(vars, 0x68) = 25.0f;
+        else if (VarAt<f32>(vars, 0x68) < -25.0f)
+            VarAt<f32>(vars, 0x68) = -25.0f;
+    } else {
+        HalMatrix m;
+        hal_MtxSetRotX(&m, VarAt<f32>(vars, 0x68));
+        hal_MtxRotateY(&m, VarAt<f32>(vars, 0x64));
+        HalVec3 cur, axis, dir;
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
+        if (!(angle > 0.001f))
+            return;
+        if (dt * 30.0f * VarAt<f32>(vars, 0x58) < angle)
+            angle = dt * 30.0f * VarAt<f32>(vars, 0x58);
+        hal_VecCross(&axis, &cur, kForward);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &dir);
+        axis.x = dir.x;
+        axis.y = 0.0f;
+        axis.z = dir.z;
+        angle = Atpt_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle);
+        hal_MtxTransformPoint(&m, &dir, &axis);
+        axis.x = 0.0f;
+        VarAt<f32>(vars, 0x64) = angle;
+        VarAt<f32>(vars, 0x68) = Atpt_SignedAnglePitch(kForward, &axis);
+    }
+}
+RE_HOOK(0x004923B1, Atpt_UpdateMove);
+
+// 0x00490554: smoke/dust puff at the walker's feet: a short lived (1.5 s) downward drifting emitter, coloured by the
+// surface under it (0x7040e0 over land, 0x704080 otherwise).
+void __cdecl Atpt_SpawnEffects(void* vars)
+{
+    ObjEmitterParams p;
+    memset(&p, 0, sizeof p);
+    const f32 sizeStartScale = 1.5f, sizeEndScale = 2.25f;
+    p.radius = 5.0f;
+    p.pos[0] = VarAt<f32>(vars, 0);
+    p.pos[1] = VarAt<f32>(vars, 4);
+    p.pos[2] = VarAt<f32>(vars, 8);
+    p.vel[0] = 0.0f; p.vel[1] = -2.0f; p.vel[2] = 0.0f;
+    p.speedVar = 0.0f;
+    p.dir[0] = 0.0f; p.dir[1] = 0.0f; p.dir[2] = 1.0f;
+    p.side[0] = 1.0f; p.side[1] = 0.0f; p.side[2] = 0.0f;
+    p.spawnRadius = 0.1f;
+    p.spreadDir = 0;
+    p.spreadSide = 0;
+    p.rate = 16.0f;
+    p.rateVar = 0.0f;
+    p.rateDecay = 0.0f;
+    p.life = 1.5f;
+    p.lifeVar = 0.0f;
+    p.drag = 0.8f;
+    p.unk58 = 1.0f;
+    p.unk5c = 0.0f;
+    p.frames = g_ParticleSprites + 0xe;
+    p.numFrames = 1;
+    p.colors = World_GetSurfaceType(VarAt<f32>(vars, 0), VarAt<f32>(vars, 8), g_HeightCache) == 0
+                   ? reinterpret_cast<u32*>(0x007040E0)
+                   : reinterpret_cast<u32*>(0x00704080);
+    p.numColors = 16;
+    p.sizeStart = static_cast<u16>(static_cast<s32>(256.0f * sizeStartScale));
+    p.sizeEnd = static_cast<u16>(static_cast<s32>(256.0f * sizeEndScale));
+    p.maxParticles = 8;
+    p.meshFlags = 0x9000000;
+    p.flags = 1;
+    Particle_CreateEmitter(&p);
+}
+RE_HOOK(0x00490554, Atpt_SpawnEffects);
