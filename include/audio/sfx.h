@@ -49,6 +49,28 @@ RE_FUNC(0x004C3534, void, __cdecl, Fireball_SpawnEx, (f32* pos, f32 a, f32 b, f3
 RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (f32* pos, f32 scale));
 RE_FUNC(0x00414437, u8, __cdecl, CraftFx_ExplosionRumble, (void* listener, f32* pos, f32 a, f32 radius, f32 b));
 
+RE_FUNC(0x00568CE0, void, __fastcall, hal_QuatFromUnitAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
+RE_FUNC(0x00568C50, void, __fastcall, hal_QuatFromAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
+RE_FUNC(0x00568D90, void, __fastcall, hal_QuatRotateVector, (HalQuat* q, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));
+RE_FUNC(0x00568020, f32, __stdcall, Math_Asin, (f32 x));
+RE_FUNC(0x00471E76, s32, __cdecl, Model_FindLocator, (ModelInst* inst, char* name, s32* index));
+
+RE_FUNC(0x0056E960, u8, __fastcall, hal_ClearObjectViewFlags, (HalObject* obj));
+RE_FUNC(0x0046FA6C, void, __cdecl, Model_LoadPackage, (char* name, void* tint, u32 texFlags, u32 objFlags));
+RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (char* name));
+RE_FUNC(0x004705EB, s32, __cdecl, Model_Exists, (char* name));
+RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (ModelInst* inst));
+RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s32 to));
+RE_FUNC(0x00569B00, u16, __fastcall, hal_MaterialFind, (char* name));
+RE_FUNC(0x005697E0, u32, __fastcall, hal_MaterialFree, (u16 mat));
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (void* tmpl, void* tex, u32 reset));
+RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (char* name));
+RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
+RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
+RE_FUNC(0x0048C617, u16, __cdecl, TexAnim_Load, (char* materialName, char* resName));
+RE_FUNC(0x0048C451, void, __cdecl, TexAnim_Play, (u16 idx, f32 fps, u16 flags));
+
 // Object frame followed by a scale vector (0x30 bytes): the frame block handed to the shockwave sprite.
 typedef struct SfxFrame {
     ObjFrame f;
@@ -97,3 +119,18 @@ void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 
 u16 __cdecl Sfx_AttachEmitterToNode(u16 parentObj, HalVec3* pos, f32* offset, f32 size, f32 rate, u32* colors);
 void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale);
 void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32* outWorld, f32* outLocal, f32 scale);
+
+// ---- sfx_obj.c ----
+void __cdecl SfxObj_GetWorldMatrix(void* node, HalMatrix* out);
+void __cdecl SfxObj_RandomDir(HalVec3* out, s16 range);
+void __cdecl SfxObj_InitDetachParams(f32* p);
+void __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params);
+void __cdecl Sfx_RandomDirFromCamera(HalVec3* outScaled, HalVec3* dir, f32 scale, s32 spread, s32 base, u8 mode);
+u8 __cdecl Sfx_AttachGlow(u8* glow, ModelInst* inst, char* name, u32 flags, s32 sub, u16 phase);
+u32 __cdecl Sfx_AttachCraftGlows(u8* glow, ModelInst* inst);
+void __cdecl Sfx_FreeGlows(u8* glow);
+void __cdecl Sfx_AnimateGlows(u8* glow, void* unused, f32 dt);
+void __cdecl Sfx_DrawGlows(u8* glow, ModelInst* inst, u8* view);
+void __cdecl Sfx_UpdateLevelStrikes(void);
+void __cdecl Sfx_Init(void);
+void __cdecl Sfx_InitWaterSpray(void);
