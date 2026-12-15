@@ -285,8 +285,14 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
 
 ## World (src/world)
 
-- `World_GetHeight(x, z, _, outPlane)` returns the ground height. The heightmap is at 0x703fa0
-  with a 0x1e-byte tile record. Tile flag 8 or 0x10 marks water (`World_GetSurfaceType`).
+- `World_GetHeight(x, z, cache, out)` (0x4c8ba0, decompiled in src/world/world.cpp; `cache` is
+  unused) returns the ground height. The map (`g_TileMap` 0x703fa0, `g_MapWidth` x `g_MapHeight`
+  at 0x703fd8/da) holds a tile index (& 0x1fff) per cell into 0x1e-byte tile records
+  (0x703fa4). A cell is 2 units: 4x4 quads of 0.5, with 5x5 signed height samples at record +5.
+  Each quad is two triangles split on fx == fz; height = sample * (0x703fb0 / 256) + 0x703fb8.
+  Outside the map the height is 0 with normal (0, 1, 0). Coordinates outside the level box are
+  wrapped by 2 units first (quirk: the upper test compares x - minX with the absolute maxX).
+  Tile flag 8 or 0x10 marks water (`World_GetSurfaceType`).
 - `Actor_Find(name)` finds a level actor. The hash is `h = h*33 + c`, starting at 0xffff,
   with 256 buckets.
 - The sky, the tile cache, tile lighting and water are named but not decompiled.

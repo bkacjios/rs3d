@@ -41,3 +41,9 @@
 00707ae0	g_Secondary	SecondarySlot[2]	secondary weapon per player
 0064c478	g_WeaponDamage	u16 *	damage per difficulty, u16[4] blocks by weapon class (+0x38 player 0 default)
 007041d4	g_PlayerShotCount	s32	[I] shots fired by player 0 (Weapon_Fire)
+00703fa0	g_TileMap	u16 *	tile index per map cell (& 0x1fff)
+00703fa4	g_TileRecords	u8 *	0x1e-byte tile records, 5x5 s8 heights at +5
+00703fb0	g_HeightScale	f32	height units per 256 sample steps
+00703fb8	g_HeightBase	f32	
+00703fd8	g_MapWidth	u16	
+00703fda	g_MapHeight	u16	
