@@ -15,6 +15,7 @@ RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter,
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
 RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx,
         (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
+RE_FUNC(0x0058A6B8, u8, __fastcall, snd3d_IsEmitterLooping, (void* em));
 RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));        // voice id of the emitter or -1
 RE_FUNC(0x0058F6C6, u32, __fastcall, sndFXVolume, (u32 vid, u8 vol));
 // renderer / simulation math

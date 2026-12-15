@@ -47,3 +47,12 @@ u8 __cdecl Devastator_UpdateFollowLeader(void* vars)
     return followed;
 }
 RE_HOOK(0x004BEFDB, Devastator_UpdateFollowLeader);
+
+// 0x004BB7E2: two one-shot sounds at once (0x75 and 0x77)
+void __cdecl Devastator_PlaySfx_75_77(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    Obj_PlaySfx3D(pos, 25.0f, 0.8f, 0x75, 0x7f, 0x64);
+    Obj_PlaySfx3D(pos, 25.0f, 0.8f, 0x77, 0x7f, 0x64);
+}
+RE_HOOK(0x004BB7E2, Devastator_PlaySfx_75_77);

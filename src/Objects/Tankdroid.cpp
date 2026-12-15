@@ -85,3 +85,9 @@ void __cdecl TankDroid_StartLoopSfx_4a(void* vars)
     }
 }
 RE_HOOK(0x004ADE3B, TankDroid_StartLoopSfx_4a);
+
+// 0x004AD50B / 0x004AD570: stop the two loops (flag +0xf0 / emitter +0x68, flag +0xf1 / emitter +0xac)
+void __cdecl TankDroid_StopLoopSfx_A(void* vars) { Obj_StopLoopSfx(vars, 0xf0, 0x68); }
+RE_HOOK(0x004AD50B, TankDroid_StopLoopSfx_A);
+void __cdecl TankDroid_StopLoopSfx_B(void* vars) { Obj_StopLoopSfx(vars, 0xf1, 0xac); }
+RE_HOOK(0x004AD570, TankDroid_StopLoopSfx_B);

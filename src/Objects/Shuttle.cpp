@@ -32,3 +32,25 @@ void __cdecl Shuttle_StartLoopSfx_39(void* vars)
         Obj_StartLoopSfx(vars, 0x80, 18.0f, 0.6f, 0xf, 0x53, 0x7f, 0x28);
 }
 RE_HOOK(0x004A9B34, Shuttle_StartLoopSfx_39);
+
+// 0x004A9A7A: one-shot 0x22; kind +0xc5 == 3 is louder and closer
+void __cdecl Shuttle_PlaySfx_22(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    if (VarAt<u8>(vars, 0xc5) != 3)
+        Obj_PlaySfx3D(pos, 24.0f, 0.3f, 0x22, 0x7d, 0x50);
+    else
+        Obj_PlaySfx3D(pos, 24.0f, 0.8f, 0x22, 0x7f, 0x50);
+}
+RE_HOOK(0x004A9A7A, Shuttle_PlaySfx_22);
+
+// 0x004A9AD7: one-shot 0x4f by kind
+void __cdecl Shuttle_PlaySfx_4f(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    if (VarAt<u8>(vars, 0xc5) != 3)
+        Obj_PlaySfx3D(pos, 18.0f, 0.1f, 0x4f, 0x78, 0x50);
+    else
+        Obj_PlaySfx3D(pos, 20.0f, 0.3f, 0x4f, 0x78, 0x50);
+}
+RE_HOOK(0x004A9AD7, Shuttle_PlaySfx_4f);

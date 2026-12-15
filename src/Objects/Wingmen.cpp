@@ -29,3 +29,17 @@ void __cdecl Wingman_PlaySfx_22(HalVec3* pos)
     Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x22, 0x7E, 0x32);
 }
 RE_HOOK(0x004B8900, Wingman_PlaySfx_22);
+
+// ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
+
+// 0x004B8B10: stops the engine loop (+0xf0 = running, emitter at +0xa0) unless the wingman is flagged (+0x5d), and only
+// when the emitter is still looping
+void __cdecl Wingman_StopLoopSfx(void* vars)
+{
+    if (VarAt<u8>(vars, 0x5d) == 0 && VarAt<u8>(vars, 0xf0) != 0 &&
+        snd3d_IsEmitterLooping(static_cast<u8*>(vars) + 0xa0) != 0) {
+        VarAt<u8>(vars, 0xf0) = 0;
+        sndRemoveEmitter(static_cast<u8*>(vars) + 0xa0);
+    }
+}
+RE_HOOK(0x004B8B10, Wingman_StopLoopSfx);

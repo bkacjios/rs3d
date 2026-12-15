@@ -85,3 +85,16 @@ void __cdecl Train_StartLoopSfx_27(void* vars)
     }
 }
 RE_HOOK(0x004B441A, Train_StartLoopSfx_27);
+
+// 0x004B298E / 0x004B2A79: stop the two loops kept in the block at ai+0x1a8 (flag +0xb0 / emitter +0x28, flag +0xb1 /
+// emitter +0x6c)
+void __cdecl Train_StopLoopSfx_A(void* vars)
+{
+    Obj_StopLoopSfx(VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8), 0xb0, 0x28);
+}
+RE_HOOK(0x004B298E, Train_StopLoopSfx_A);
+void __cdecl Train_StopLoopSfx_B(void* vars)
+{
+    Obj_StopLoopSfx(VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8), 0xb1, 0x6c);
+}
+RE_HOOK(0x004B2A79, Train_StopLoopSfx_B);

@@ -78,3 +78,50 @@ void __cdecl Convoy_StartLoopSfx_4b(void* vars)
     }
 }
 RE_HOOK(0x0049ADB6, Convoy_StartLoopSfx_4b);
+
+// 0x00499F44: stops the loop kept in the block at ai+0x1a8 (flag +0x46, emitter at +0)
+void __cdecl Convoy_StopLoopSfx_A(void* vars)
+{
+    u8* p = VarAt<u8*>(VarAt<u8*>(vars, 0x38), 0x1a8);
+    Obj_StopLoopSfx(p, 0x46, 0);
+}
+RE_HOOK(0x00499F44, Convoy_StopLoopSfx_A);
+
+// 0x0049A040: stops the engine loop (flag +0xce, emitter +0x88)
+void __cdecl Convoy_StopLoopSfx_B(void* vars) { Obj_StopLoopSfx(vars, 0xce, 0x88); }
+RE_HOOK(0x0049A040, Convoy_StopLoopSfx_B);
+
+// 0x004987AB: one-shot sound 0x21 by car type (+0x99): 0 or 1, other values are silent
+void __cdecl Convoy_PlaySfx_21(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    switch (VarAt<u8>(vars, 0x99)) {
+    case 0: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x21, 0x7d, 0x50); break;
+    case 1: Obj_PlaySfx3D(pos, 24.0f, 0.7f, 0x21, 0x7d, 0x50); break;
+    }
+}
+RE_HOOK(0x004987AB, Convoy_PlaySfx_21);
+
+// 0x00499E1A: one-shot by variant (+0xcf): 0 and 1 play 0x21, 2 plays 0x22
+void __cdecl Convoy_PlaySfx_21_22(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    switch (VarAt<u8>(vars, 0xcf)) {
+    case 0: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x21, 0x7d, 0x50); break;
+    case 1: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x21, 0x7d, 0x50); break;
+    case 2: Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x22, 0x7d, 0x50); break;
+    }
+}
+RE_HOOK(0x00499E1A, Convoy_PlaySfx_21_22);
+
+// 0x00499EAF: one-shot sound 0x2a for variants 0..2 (+0xcf, identical)
+void __cdecl Convoy_PlaySfx_2a(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    switch (VarAt<u8>(vars, 0xcf)) {
+    case 0:
+    case 1:
+    case 2: Obj_PlaySfx3D(pos, 20.0f, 0.5f, 0x2a, 0x78, 0x50); break;
+    }
+}
+RE_HOOK(0x00499EAF, Convoy_PlaySfx_2a);

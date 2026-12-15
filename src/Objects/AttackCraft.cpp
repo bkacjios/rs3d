@@ -75,3 +75,14 @@ void __cdecl AttackCraft_StartLoopSfx_4c(void* vars)
     }
 }
 RE_HOOK(0x00496A15, AttackCraft_StartLoopSfx_4c);
+
+// 0x004969AB: one-shot 0x2a by craft type (+0x99) 0 or 1
+void __cdecl AttackCraft_PlaySfx_2a(void* vars)
+{
+    HalVec3* pos = static_cast<HalVec3*>(vars);
+    switch (VarAt<u8>(vars, 0x99)) {
+    case 0: Obj_PlaySfx3D(pos, 20.0f, 0.5f, 0x2a, 0x7d, 0x50); break;
+    case 1: Obj_PlaySfx3D(pos, 24.0f, 0.4f, 0x2a, 0x7d, 0x50); break;
+    }
+}
+RE_HOOK(0x004969AB, AttackCraft_PlaySfx_2a);

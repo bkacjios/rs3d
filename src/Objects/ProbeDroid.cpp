@@ -53,3 +53,22 @@ void __cdecl ProbeDroid_StartLoopSfx_1e(void* vars)
     Obj_StartLoopSfx(vars, 0x98, 15.0f, 0.8f, 0xf, 0x1e, 0x6e, 0);
 }
 RE_HOOK(0x004A41E3, ProbeDroid_StartLoopSfx_1e);
+
+// 0x004A42B4: periodic hum: every 5 s (timer at +0xdc) the sound is played when the first player is within 10 units
+void __cdecl ProbeDroid_PlaySfx_1c(void* vars, f32 dt)
+{
+    f32& timer = VarAt<f32>(vars, 0xdc);
+    timer = timer - dt;
+    if (timer <= 0.0f) {
+        timer = 5.0f;
+        u16 player = List_First(g_ObjLists[1], nullptr);
+        if (player != 0xffff) {
+            ObjFrame* pf = Obj_GetFrame(player);
+            HalVec3* me = static_cast<HalVec3*>(vars);
+            HalVec3 d = {pf->pos.x - me->x, pf->pos.y - me->y, pf->pos.z - me->z};
+            if (hal_VecLength(&d) <= 10.0f)
+                Obj_PlaySfx3D(me, 10.0f, 0.2f, 0x1c, 0x78, 0x50);
+        }
+    }
+}
+RE_HOOK(0x004A42B4, ProbeDroid_PlaySfx_1c);
