@@ -437,6 +437,45 @@ s32 __cdecl Bridge_Run(void)
 }
 RE_HOOK(0x00447F9F, Bridge_Run);
 
+RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x005690D0, void, __thiscall, hal_MtxMulQuat, (HalMatrix* m, const f32* q));
+RE_FUNC(0x00568870, void, __thiscall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
+
+// 00447483: build the matrices (at +0x1c) of two bridge models from their transform records `ta`/`tb`
+// (a, b = the models, c, d = their records): optional -origin translation (flag 1), pre-scale (2),
+// quaternion (4), then the roll about Z (negated for the second one) and the position (flag 8 adds
+// +0x78 offsets to the origin)
+void __cdecl Bridge_ApplyTransform(u8* a, u8* b, u8* ta, u8* tb, f32 roll)
+{
+    if (a == NULL || b == NULL)
+        return;
+    for (u16 i = 0; i < 2; i++) {
+        HalMatrix* m = (HalMatrix*)((i == 0 ? a : b) + 0x1c);
+        u8* t = i == 0 ? ta : tb;
+        u32 flags;
+        hal_MtxIdentity(m);
+        flags = *(u32*)(t + 0x4c);
+        if (flags & 1)
+            hal_MtxAddTranslation(m, -*(f32*)(t + 0x50), -*(f32*)(t + 0x54), -*(f32*)(t + 0x58));
+        if (*(u32*)(t + 0x4c) & 2)
+            hal_MtxPreScale(m, *(f32*)(t + 0x5c), *(f32*)(t + 0x60), *(f32*)(t + 0x64));
+        if (*(u32*)(t + 0x4c) & 4)
+            hal_MtxMulQuat(m, (const f32*)(t + 0x68));
+        hal_MtxRotateZ(m, i == 0 ? roll : -roll);
+        if ((*(u32*)(t + 0x4c) & 8) && (*(u32*)(t + 0x4c) & 1)) {
+            hal_MtxAddTranslation(m, *(f32*)(t + 0x78) + *(f32*)(t + 0x50), *(f32*)(t + 0x7c) + *(f32*)(t + 0x54),
+                                  *(f32*)(t + 0x80) + *(f32*)(t + 0x58));
+        } else if ((*(u32*)(t + 0x4c) & 8) && !(*(u32*)(t + 0x4c) & 1)) {
+            hal_MtxAddTranslation(m, *(f32*)(t + 0x78), *(f32*)(t + 0x7c), *(f32*)(t + 0x80));
+        } else if (*(u32*)(t + 0x4c) & 1) {
+            hal_MtxAddTranslation(m, *(f32*)(t + 0x50), *(f32*)(t + 0x54), *(f32*)(t + 0x58));
+        }
+    }
+}
+RE_HOOK(0x00447483, Bridge_ApplyTransform);
+
 RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
 RE_FUNC(0x0045D488, void, __cdecl, Audio_PushGroup, (u16 groupId));
 RE_FUNC(0x0045D4B4, void, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
@@ -448,7 +487,6 @@ RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
 RE_FUNC(0x004706D7, u8*, __cdecl, Model_CreateInst, (const char* name));
 RE_FUNC(0x004339A3, void, __cdecl, Font_LoadEffectMaterials, (s8 skipSolid));
-RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
 RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
 RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));

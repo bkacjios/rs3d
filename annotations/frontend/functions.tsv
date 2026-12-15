@@ -293,7 +293,7 @@
 00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 level, s8 variant, f32 dt)	
 # ---- select_level.c: briefing bridge
 004472c4	Bridge_FormatLevelName	char *__cdecl Bridge_FormatLevelName(u8 level, u8 variant)	"%s%s%s" mission name + subtitle
-00447483	Bridge_ApplyTransform	void __cdecl Bridge_ApplyTransform(s32 a, s32 b, f32 x, f32 y, f32 z)	
+00447483	Bridge_ApplyTransform	void __cdecl Bridge_ApplyTransform(u8 *a, u8 *b, u8 *ta, u8 *tb, f32 roll)	matrices of two bridge models from their transform records
 00447680	Bridge_Init	void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)	loads "frontend/bridge", +bridge/-console/-steps models; asserts curr_level != 0xff
 00447f9f	Bridge_Run	s32 __cdecl Bridge_Run(void)	one frame; returns 0xffffff while running, 0xfffffe on back, else level
 0044828a	Bridge_Shutdown	void __cdecl Bridge_Shutdown(void)	
