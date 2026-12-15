@@ -242,6 +242,7 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 
 // ---- GameLoop_Run (0046a3e4) -------------------------------------------------
 #include <stddef.h>
+#include <string.h>
 #include "simulation/object.h"   // ObjFrame
 
 #define g_LoopFlagsRun    g_LoopFlags
@@ -267,8 +268,16 @@ RE_FUNC(0x00466549, f32,  __cdecl,    Demo_GetFrameTime, (f32 fallback));
 RE_FUNC(0x0056A0F0, u32,  __fastcall, hal_GetFrameTiming, (void* out));
 RE_FUNC(0x00586180, u8,   __cdecl,    gsys_PollInput, ());
 RE_FUNC(0x00466AE7, void, __cdecl,    Ctrl_Update, (f32 dt));
-RE_FUNC(0x0046AE36, void, __cdecl,    GameLoop_ModePlay, (f32 dt));
-RE_FUNC(0x0046B04A, void, __cdecl,    GameLoop_ModeDeath, (f32 dt));
+RE_FUNC(0x00593DB0, u8,   __cdecl,    snd_GetBusyFlag, ());
+RE_FUNC(0x004D9D7D, u16,  __cdecl,    Player_GetObjId, (u8 player));
+RE_FUNC(0x0047EF36, void, __cdecl,    Hud_Reset, ());
+RE_FUNC(0x0040AB33, void, __cdecl,    Level_CallStart, ());
+RE_FUNC(0x00489141, void, __cdecl,    SongMgr_Restart, ());
+RE_FUNC(0x004AAA7E, void, __cdecl,    Trooper_RespawnAll, ());
+RE_FUNC(0x0048BA8D, void, __cdecl,    Speech_Disable, ());
+RE_FUNC(0x0048BADB, void, __cdecl,    Speech_Enable, ());
+RE_FUNC(0x0056F5C0, void, __fastcall, hal_DebugPrint, (char* text));
+RE_FUNC(0x0059E470, int,  __cdecl,    CRT_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0040AB59, void, __cdecl,    Level_CallUpdate, (f32 dt));
 RE_FUNC(0x0046D80A, s32,  __cdecl,    msg_SendToList, (u16 list, s16 msg, void* data));
 RE_FUNC(0x004D92A3, void, __cdecl,    Water_Update, (f32 dt));
@@ -299,6 +308,64 @@ RE_FUNC(0x00475082, void, __cdecl,    Debug_HandleKeys, ());
 RE_FUNC(0x00474DED, s32,  __cdecl,    Particle_AdaptDetailLevel, (f32 dt));
 RE_FUNC(0x004752AD, s32,  __cdecl,    Debug_SetDetail, (s32 level));
 RE_FUNC(0x0056E7C0, void, __cdecl,    hal_BackendEndScene, ());
+
+
+#define g_CheatFlags      RE_GLOBAL(0x0070423C, u32)
+#define g_DebugPosText    RE_ARRAY(0x00705200, char)
+#define g_DeathPlayer     RE_GLOBAL(0x00704D34, u8)
+
+// 0046ae36, loop mode 0 (play): a pressed pause action (action 0) requests the pause
+// loop event and latches the button; optionally prints the player position.
+void __cdecl GameLoop_ModePlay()
+{
+    for (int p = 0; p < 1; p++) {
+        u8* player = g_PlayerActive + p * 0x2a0;
+        if (*player != 0 && Ctrl_IsActionDown_(p, 0) != 0 && g_PauseActive == 0 && g_PlayerDying == 0) {
+            g_LoopEvents |= 0x10;
+            g_PauseRequested = 1;
+            *(u32*)(player + 0x298) = 0;
+            *(u32*)(player + 0x29c) = 0x1e;
+            Ctrl_LatchAction_(p, 0xd);
+        }
+    }
+    if (g_CheatFlags & 0x8000000) {
+        const f32* pos = reinterpret_cast<const f32*>(g_PlayerActive + 0x278);
+        CRT_sprintf(g_DebugPosText, reinterpret_cast<const char*>(0x005F87BC), (double)pos[0], (double)pos[1], (double)pos[2]);
+        hal_DebugPrint(g_DebugPosText);
+    }
+}
+RE_HOOK(0x0046AE36, GameLoop_ModePlay);
+
+// 0046b04a, loop mode 1 (player died). g_LoopSubState: 0 waiting (1 s once the sound is
+// idle, else 7 s), 1 send message 12 to the player object, 2 wait 1 s then restart the
+// mission state (HUD, level, songs, troopers, speech) and go back to play mode.
+void __cdecl GameLoop_ModeDeath(f32 dt)
+{
+    g_LoopTimer += dt;
+    if (snd_GetBusyFlag() == 0 && g_LoopSubState == 0 && g_LoopTimer > 1.0f)
+        g_LoopSubState = 1;
+    if (g_LoopSubState == 0) {
+        if (g_LoopTimer > 7.0f)
+            g_LoopSubState = 1;
+        return;
+    }
+    if (g_LoopSubState == 1) {
+        msg_SendToList(Player_GetObjId(g_DeathPlayer), 0xc, nullptr);
+        g_LoopTimer = 0.0f;
+        g_LoopSubState = 2;
+    } else if (g_LoopSubState == 2) {
+        if (!(g_LoopTimer < 1.0f)) {
+            Hud_Reset();
+            Level_CallStart();
+            SongMgr_Restart();
+            Trooper_RespawnAll();
+            Speech_Disable();
+            Speech_Enable();
+            g_LoopMode = 0;
+        }
+    }
+}
+RE_HOOK(0x0046B04A, GameLoop_ModeDeath);
 
 // Message 3 argument (update): the frame time.
 struct UpdateMsg { f32 dt; u32 zero; };
@@ -356,7 +423,7 @@ void __cdecl GameLoop_Run()
         }
 
         switch (g_LoopMode) {
-        case 0: GameLoop_ModePlay(dt); break;
+        case 0: GameLoop_ModePlay(); break;
         case 1: GameLoop_ModeDeath(dt); break;
         case 3: GameLoop_ModeEndingLose(); break;   // 0046af45
         case 4: GameLoop_ModeEndingWin(); break;    // 0046af8a
@@ -492,3 +559,215 @@ void __cdecl GameLoop_Run()
     hal_BackendEndScene();
 }
 RE_HOOK(0x0046A3E4, GameLoop_Run);
+
+// ---- GameLoop_Init / GameLoop_Shutdown ------------------------------------------
+RE_FUNC(0x0046D250, void, __cdecl,    Node_InitPool, ());
+RE_FUNC(0x0046D9C8, void, __cdecl,    Obj_InitPool, ());
+RE_FUNC(0x00466160, void, __cdecl,    ObjLists_Create_, ());
+RE_FUNC(0x0046F820, void, __cdecl,    Model_InitSystem, ());
+RE_FUNC(0x0056EA60, u8,   __fastcall, hal_EnableFog, (u8 on));
+RE_FUNC(0x0048C380, void, __cdecl,    TexAnim_Init, (s32 count));
+RE_FUNC(0x0048C8AA, void, __cdecl,    TextResource_ResetSlots, ());
+RE_FUNC(0x0045D2B0, void, __cdecl,    Audio_LoadSoundBanks, ());
+RE_FUNC(0x0045D0F0, s32,  __cdecl,    AnimSystem_Init, ());
+RE_FUNC(0x0040AB80, void, __cdecl,    AiSys_Init, ());
+RE_FUNC(0x00469C20, void, __cdecl,    GameEvents_Reset, ());
+RE_FUNC(0x004731E0, void, __cdecl,    Particle_Init, ());
+RE_FUNC(0x0048882E, void, __cdecl,    SongMgr_ClearBoxStates, ());
+RE_FUNC(0x0056E9C0, u32,  __fastcall, hal_SetDefaultRenderMode, (u32 mode));
+RE_FUNC(0x0048CCF2, void, __cdecl,    TextRes_LoadGame, (const char* name));
+RE_FUNC(0x0048BB70, void, __cdecl,    Subtitles_Init, ());
+RE_FUNC(0x0048BC6E, void, __cdecl,    Subtitles_SetPosition, (s32 x, s32 y));
+RE_FUNC(0x0043AFED, void, __cdecl,    Save_ResetMission, ());
+RE_FUNC(0x0043BF08, void, __cdecl,    Cheat_SaveSessionFlags, ());
+RE_FUNC(0x00469B70, void, __cdecl,    GameLoop_ResetPlayerState, ());
+RE_FUNC(0x00466A73, void, __cdecl,    Ctrl_ResetPlayerTimers_, ());
+RE_FUNC(0x00461624, void, __cdecl,    Camera_InitSlots, ());
+RE_FUNC(0x00461711, void, __cdecl,    Camera_Init, ());
+RE_FUNC(0x0045DB4F, void, __cdecl,    Camera_SetPosEuler, (void* cam, void* pos, void* euler));
+RE_FUNC(0x004C632F, void, __cdecl,    Weapons_Init, ());
+RE_FUNC(0x0046CAF9, u32,  __cdecl,    Level_GetConst800, ());
+RE_FUNC(0x004D7BE6, void, __cdecl,    World_Init, (u32 arg));
+RE_FUNC(0x0046DB96, u16,  __cdecl,    Obj_Create, (void* handler, void* data, s32 type, s32 priority));
+RE_FUNC(0x004D4FC6, void, __cdecl,    World_Handler, ());
+RE_FUNC(0x0046B8EE, void, __cdecl,    GameLoop_CreatePlayerCraft_, (u32* crafts));
+RE_FUNC(0x0047EECC, void, __cdecl,    Hud_Create, ());
+RE_FUNC(0x0048AF00, void, __cdecl,    Speech_Init, (u32 arg, u32 volume));
+RE_FUNC(0x0045D380, void, __cdecl,    Audio_UpdateListener, ());
+RE_FUNC(0x00488870, void, __cdecl,    SongMgr_LoadJingles, ());
+RE_FUNC(0x00488CD7, void, __cdecl,    SongMgr_LoadLevel, ());
+RE_FUNC(0x004CBA48, void*, __cdecl,   Actor_Find, (const char* name));
+RE_FUNC(0x0040AB20, void, __cdecl,    Level_CallInit, ());
+RE_FUNC(0x004876F2, void, __cdecl,    SfxObj_InitEffects, ());
+RE_FUNC(0x004CF997, void, __cdecl,    TileCache_Nop1, (u32 arg));
+RE_FUNC(0x0048B0D8, void, __cdecl,    Speech_Shutdown, ());
+RE_FUNC(0x0048BCEC, void, __cdecl,    Subtitles_Shutdown, ());
+RE_FUNC(0x004C64C8, void, __cdecl,    Weapons_Shutdown, ());
+RE_FUNC(0x004C0CAF, void, __cdecl,    Actor_ReturnTrue, ());
+RE_FUNC(0x0048CE2C, void, __cdecl,    TextRes_Free, ());
+RE_FUNC(0x0046DA88, void, __cdecl,    Obj_ShutdownPool, ());
+RE_FUNC(0x0047331C, void, __cdecl,    Particle_Shutdown, ());
+RE_FUNC(0x0045D431, void, __cdecl,    Audio_RemoveListener, ());
+RE_FUNC(0x0045D440, void, __cdecl,    Audio_Shutdown, ());
+RE_FUNC(0x0048C3EE, void, __cdecl,    TexAnim_Shutdown, ());
+RE_FUNC(0x0046F942, void, __cdecl,    Model_FreeAll, ());
+RE_FUNC(0x0046D342, void, __cdecl,    Node_ShutdownPool, ());
+RE_FUNC(0x004CBA16, void, __cdecl,    L3d_Free, ());
+RE_FUNC(0x004D8A11, void, __cdecl,    World_Shutdown, ());
+RE_FUNC(0x00488C9B, void, __cdecl,    SongMgr_Shutdown, ());
+RE_FUNC(0x0045D129, s32,  __cdecl,    AnimSystem_Shutdown, ());
+RE_FUNC(0x0040AB46, void, __cdecl,    Level_CallEnd, ());
+RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
+
+#define g_GameInfoBytes  RE_ARRAY(0x00704220, u8)
+#define g_CurrentLevel   RE_GLOBAL(0x00704264, u32)
+#define g_Unk705508      RE_GLOBAL(0x00705508, u32)
+#define g_Unk7051f4      RE_GLOBAL(0x007051F4, u8)
+#define g_OpkgFlag704ff6 RE_GLOBAL(0x00704FF6, u8)
+#define g_Byte705500     RE_GLOBAL(0x00705500, u8)
+#define g_Byte705130     RE_GLOBAL(0x00705130, u8)
+#define g_MissionSeconds RE_GLOBAL(0x007041D0, u32)
+
+// 00469fa0: start of a mission: subsystems, object lists, controls, camera, world,
+// player craft, HUD, speech and music, then the level's own init.
+void __cdecl GameLoop_Init()
+{
+    const u8 level = g_GameInfoBytes[0];
+    const u8 craft = g_GameInfoBytes[1];
+
+    if ((g_GameInfoFlags & 0x20) || (g_GameInfoFlags & 0x40))
+        crt_srand(1);                               // deterministic RNG for demos / replays
+    Node_InitPool();
+    Obj_InitPool();
+    ObjLists_Create_();
+    Model_InitSystem();
+    hal_EnableFog(1);
+    TexAnim_Init(0x10);
+    TextResource_ResetSlots();
+    Audio_LoadSoundBanks();
+    AnimSystem_Init();
+    AiSys_Init();
+    GameEvents_Reset();
+    Particle_Init();
+    SongMgr_ClearBoxStates();
+    hal_SetDefaultRenderMode(1);
+    TextRes_LoadGame(reinterpret_cast<const char*>(0x005F8708));   // "game.TXT"
+    Subtitles_Init();
+    Subtitles_SetPosition(craft != 4 ? 0x24 : 0, -10);
+    g_Unk705508 = g_GameInfoBytes[2];
+    g_CurrentLevel = level;
+    g_LoopMode = 0;
+    g_LoopFlags = 0;
+    g_LoopEvents = 0;
+    g_BlankFrames = 0;
+    Save_ResetMission();
+    Cheat_SaveSessionFlags();
+    if (g_CurrentLevel == 10)
+        g_LoopFlags |= 0x200;
+    if (g_CheatFlags & 0x10)
+        g_LoopFlags &= ~0x80u;
+    else
+        g_LoopFlags |= 0x80;
+    g_PauseActive = 0;
+    g_Unk7051f4 = 0;
+    g_PauseRequested = 0;
+    g_PlayerDying = 0;
+    g_OpkgFlag704ff6 = 0;
+    g_Byte705500 = 0;
+    g_Byte705130 = 0;
+    g_FrameCount = 0;
+    g_RenderFrameCount = g_FrameCount;
+    memset(reinterpret_cast<void*>(0x00705260), 0, 0x200);   // mission script counters
+    memset(reinterpret_cast<void*>(0x00705480), 0, 0x80);
+    GameLoop_ResetPlayerState();
+    Ctrl_ResetPlayerTimers_();
+
+    int p;
+    for (p = 0; p < 1; p++) {
+        Ctrl_LatchAction_(p, 0);
+        Ctrl_LatchAction_(p, 2);
+        Ctrl_LatchAction_(p, 1);
+        Ctrl_LatchAction_(p, 0xf);
+        if (craft != 1)
+            Ctrl_LatchAction_(p, 0x11);
+    }
+    Ctrl_LatchAction_(p, 0x21);                       // p == 1 here (as in the original)
+    Camera_InitSlots();
+    Camera_Init();
+
+    for (int i = 0; i < 1; i++) {
+        u8* vp = g_Viewports + i * 300;
+        u8* cam = reinterpret_cast<u8*>(0x00705520) + i * 0xf80;
+        if (vp[0] != 0) {
+            *reinterpret_cast<u16*>(cam) &= 0xfffe;
+            *reinterpret_cast<u32*>(cam + 0x74) = 0x00704F94 + i * 0x2a0;
+            Camera_SetPosEuler(cam, reinterpret_cast<void*>(0x0064AF10), reinterpret_cast<void*>(0x0064AF10));
+            *reinterpret_cast<u16*>(cam + 2) = 2;
+        }
+    }
+    Weapons_Init();
+    World_Init(Level_GetConst800());
+    g_WorldNodeId = Obj_Create(reinterpret_cast<void*>(World_Handler), nullptr, 4, 100);
+    if (g_WorldNodeId == 0xffff)
+        Assert_Fail(reinterpret_cast<const char*>(0x005F8744),    // "world_node_id != NODE_NIL"
+                    reinterpret_cast<const char*>(0x005F8714), 0x11e);
+
+    u32 playerCrafts[1];
+    for (int i = 0; i < 1; i++)
+        playerCrafts[i] = craft;
+    GameLoop_CreatePlayerCraft_(playerCrafts);
+    Hud_Create();
+    Speech_Init(0, g_GameInfoBytes[0x32]);
+    Audio_UpdateListener();
+    SongMgr_LoadJingles();
+    SongMgr_LoadLevel();
+    sndVolume(0x7a, 1000, 0xfe);
+    g_MissionTime = 0.0f;
+    g_MissionTime2 = 0.0f;
+    for (int i = 0; i < 8; i++)
+        g_LevelTimers[i] = 0.0f;
+    RE_GLOBAL(0x007041D0, u32) = 0;
+    RE_GLOBAL(0x007041D4, u32) = 0;
+    RE_GLOBAL(0x007041D8, u32) = 0;
+    RE_GLOBAL(0x007041DC, u16) = 0;
+    RE_GLOBAL(0x007041DE, u8) = 0;
+    RE_GLOBAL(0x007041DF, u8) = 0;
+    Hud_Reset();
+    void* start = Actor_Find(reinterpret_cast<const char*>(0x005F8760));   // "player StartPosition"
+    if (start == nullptr)
+        Assert_Fail(reinterpret_cast<const char*>(0x005F87A8),            // "pl_param != NULL"
+                    reinterpret_cast<const char*>(0x005F8778), 0x150);
+    Level_CallInit();
+    SfxObj_InitEffects();
+    if (g_CurrentLevel != 10)
+        TileCache_Nop1(0x1000);
+}
+RE_HOOK(0x00469FA0, GameLoop_Init);
+
+// 0046adb5: end of a mission: store the mission time (seconds, truncated), fade the
+// music and tear the subsystems down in roughly reverse order.
+void __cdecl GameLoop_Shutdown()
+{
+    g_MissionSeconds = (u32)(s32)g_MissionTime;
+    SongMgr_FadeOutAll(0.8f);
+    Speech_Disable();
+    Speech_Shutdown();
+    Subtitles_Shutdown();
+    Weapons_Shutdown();
+    Actor_ReturnTrue();
+    TextRes_Free();
+    Obj_ShutdownPool();
+    Particle_Shutdown();
+    Audio_RemoveListener();
+    Audio_Shutdown();
+    TexAnim_Shutdown();
+    Model_FreeAll();
+    Node_ShutdownPool();
+    L3d_Free();
+    World_Shutdown();
+    SongMgr_Shutdown();
+    AnimSystem_Shutdown();
+    Level_CallEnd();
+    AiSys_Free();
+}
+RE_HOOK(0x0046ADB5, GameLoop_Shutdown);
