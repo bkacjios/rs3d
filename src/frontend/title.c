@@ -370,7 +370,7 @@ RE_HOOK(0x00456BF4, Slider_Create);
 #define M8(m, o)  (*(u8*)((u8*)(m) + (o)))
 #define M16(m, o) (*(u16*)((u8*)(m) + (o)))
 #define M32(m, o) (*(u32*)((u8*)(m) + (o)))
-RE_FUNC(0x00451EE6, void, __cdecl, Menu_ShowItems, (Menu* m, u32 mask, u8 flag));
+void __cdecl Menu_ShowItems(Menu* m, u32 mask, u8 visible);
 u32 __cdecl SaveSlots_GetSlotIndex(Menu* m);
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
 
@@ -554,3 +554,90 @@ u32 __cdecl SaveSlots_GetSlotIndex(Menu* m)
     return (u8)first;
 }
 RE_HOOK(0x0044FAAF, SaveSlots_GetSlotIndex);
+
+// 00451ee6: lay out the menu's items selected by `mask` as text on font 5 (one layer each,
+// centred vertically around +0x96, 0x24 pixels apart), and remember each layer's start position
+// at +0xb0 / +0xd0 (x / y). visible == 1 starts them hidden (alpha 0). Item count at +0x95,
+// texts at +8, offsets at +0x30/+0x32 (s16 pairs), scales at +0x54.
+void __cdecl Menu_ShowItems(Menu* m, u32 mask, u8 visible)
+{
+    for (u32 i = 0; i < M8(m, 0x95); i++) {
+        if ((mask & (1u << (i & 0x1f))) == 0)
+            continue;
+        u16 layer = (u16)i;
+        s32 y = (s32)(i * 0x24) - (s32)(M8(m, 0x95) * 0x24) / 2 + *(s16*)((u8*)m + 0x96) +
+                *(s16*)((u8*)m + 0x32 + i * 4);
+        Font_SetText(5, *(char**)((u8*)m + 8 + i * 4), layer, (s16)(*(s16*)((u8*)m + 0x30 + i * 4) - 0x140), (s16)y);
+        Font_CentreLayer(5, layer, *(f32*)((u8*)m + 0x54 + i * 4));
+        if (visible == 1)
+            Font_SetLayerAlpha(5, layer, 0);
+        FontLayer* l = Font_GetLayer(5, layer);
+        *(f32*)((u8*)m + 0xb0 + i * 4) = l->x;
+        *(f32*)((u8*)m + 0xd0 + i * 4) = l->y;
+    }
+}
+RE_HOOK(0x00451EE6, Menu_ShowItems);
+
+// 0045998c: credits music and reverb: group 0x20, song 0x5e
+void __cdecl Credits_InitView(void)
+{
+    u8* p = (u8*)0x0064A480;
+    *(u16*)(p + 0x00) = 0xa0;
+    *(u8*)(p + 0x1a) = 1;
+    *(u16*)(p + 0x02) = 0xa0;
+    *(u8*)(p + 0x12) = 0x78;
+    *(u8*)(p + 0x1b) = 0x32;
+    *(u8*)(p + 0x1c) = 1;
+    *(u16*)(p + 0x1e) = 0x51e;
+    *(u16*)(p + 0x20) = 0xf5c;
+    *(u16*)(p + 0x22) = 0x1999;
+    *(u16*)(p + 0x24) = 0x800;
+    snd_HwCallIfActive(p);
+    Audio_PushGroup(0x20);
+    Audio_LoadSong(g_GameThread, 0x5e);
+    sndVolume(0x7f, 0x32, 0xfe);
+    sndVolume(0x78, 0x32, 0xfd);
+}
+RE_HOOK(0x0045998C, Credits_InitView);
+
+// 0045807e: spin speeds (3 axes) and scales (3 axes) of the medal models: the rows of the medal
+// model tables at 005f2d84/005f2ddc (gold) and 005f2e3c/005f2e94 (the other medals), as float bits
+void __cdecl Medal_SetSpin(u32 unused, u8 mode)
+{
+    (void)unused;
+    switch (mode) {
+    case 0:
+        RE_GLOBAL(0x005F2D84, u32) = 0x3e54ad4c;
+        RE_GLOBAL(0x005F2D88, u32) = 0x3e4ccccd;
+        RE_GLOBAL(0x005F2D8C, u32) = 0x3e44ec4f;
+        RE_GLOBAL(0x005F2DDC, u32) = 0x3fb33333;
+        RE_GLOBAL(0x005F2DE0, u32) = 0x3fac0831;
+        RE_GLOBAL(0x005F2DE4, u32) = 0x3fa872b0;
+        break;
+    case 1:
+        RE_GLOBAL(0x005F2E3C, u32) = 0x3dcccccd;
+        RE_GLOBAL(0x005F2E40, u32) = 0x3d9fbe77;
+        RE_GLOBAL(0x005F2E44, u32) = 0x3d9fbe77;
+        RE_GLOBAL(0x005F2E94, u32) = 0x3f95c28f;
+        RE_GLOBAL(0x005F2E98, u32) = 0x3f333333;
+        RE_GLOBAL(0x005F2E9C, u32) = 0x3efae148;
+        break;
+    case 2:
+        RE_GLOBAL(0x005F2E3C, u32) = 0x3dcccccd;
+        RE_GLOBAL(0x005F2E40, u32) = 0x3dcccccd;
+        RE_GLOBAL(0x005F2E44, u32) = 0x3dcccccd;
+        RE_GLOBAL(0x005F2E94, u32) = 0x3fb33333;
+        RE_GLOBAL(0x005F2E98, u32) = 0x3fb33333;
+        RE_GLOBAL(0x005F2E9C, u32) = 0x3fb33333;
+        break;
+    case 3:
+        RE_GLOBAL(0x005F2E3C, u32) = 0;
+        RE_GLOBAL(0x005F2E40, u32) = 0;
+        RE_GLOBAL(0x005F2E44, u32) = 0;
+        RE_GLOBAL(0x005F2E94, u32) = 0x3fd9999a;
+        RE_GLOBAL(0x005F2E98, u32) = 0x3f9851ec;
+        RE_GLOBAL(0x005F2E9C, u32) = 0;
+        break;
+    }
+}
+RE_HOOK(0x0045807E, Medal_SetSpin);

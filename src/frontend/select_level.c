@@ -33,3 +33,64 @@ void __cdecl Bridge_Shutdown(void)
     Speech_Shutdown();
 }
 RE_HOOK(0x0044828A, Bridge_Shutdown);
+
+RE_FUNC(0x00594EE1, void, __fastcall, sndSeqVolume, (u8 vol, u16 timeMs, u32 seqId, u8 endAction));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
+RE_FUNC(0x0043EC20, void, __cdecl, Scroller_RequestStop, (Scroller* s));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
+RE_FUNC(0x00473139, void, __cdecl, Particle_UncacheModel, (void* model));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x00435C51, u8, __cdecl, FontGlow_IsIdle, (void* glow));
+RE_FUNC(0x00428856, void, __cdecl, Fade_Begin, (LayerPool* pool, const s32* screen, f32 speed));
+
+#define g_BridgeGlowDir    RE_GLOBAL(0x006491E0, s8)    // -1 fading out, 1 fading in, 0 idle
+#define g_BridgeGlowValue  RE_GLOBAL(0x0064926C, f32)
+#define g_BridgeGlowStep   RE_GLOBAL(0x0064906C, f32)
+
+// 00449399: leave the bridge: fade the music and effects out over 400 ms, stop the speech,
+// hide both craft models and start the screen fade
+void __cdecl Bridge_FadeMusic(void)
+{
+    sndSeqVolume(0, 400, RE_GLOBAL(0x00649124, u32), 1);
+    sndVolume(0, 400, 0xfe);
+    if (g_BridgeSpeech)
+        Scroller_RequestStop((Scroller*)g_BridgeSpeech);
+    Model_SetDrawFlags(RE_GLOBAL(0x0064922C, void*), NULL, 0x10000000, 0);
+    Model_SetDrawFlags(RE_GLOBAL(0x0064924C, void*), NULL, 0x10000000, 0);
+    Particle_UncacheModel(RE_GLOBAL(0x0064922C, void*));
+    Particle_UncacheModel(RE_GLOBAL(0x0064924C, void*));
+    hal_IsRenderReady();
+    Fade_Begin(g_BridgePool, (const s32*)0x00649130, 24.0f);
+}
+RE_HOOK(0x00449399, Bridge_FadeMusic);
+
+// 0044944a: ramp the highlight glow value up/down by a fixed step. Once the text glow is idle a
+// pending (0x6491c8) fade-in is started; fading out stops at 0.3 (then idle), fading in at 1.0.
+void __cdecl Bridge_UpdateGlow(void)
+{
+    if (RE_GLOBAL(0x006491C8, u8) != 0 && FontGlow_IsIdle(RE_GLOBAL(0x00649128, void*)) != 0) {
+        g_BridgeGlowDir = 1;
+        RE_GLOBAL(0x006491C8, u8) = 0;
+    }
+    if (g_BridgeGlowDir == -1) {
+        if (g_BridgeGlowValue <= 0.3f) {
+            g_BridgeGlowValue = 0.3f;
+            g_BridgeGlowDir = 0;
+        } else {
+            g_BridgeGlowValue = g_BridgeGlowValue - g_BridgeGlowStep;
+            if (g_BridgeGlowValue <= 0.0f)
+                g_BridgeGlowValue = 0.0f;
+        }
+    } else if (g_BridgeGlowDir == 1) {
+        if (g_BridgeGlowValue >= 1.0f) {
+            g_BridgeGlowValue = 1.0f;
+            g_BridgeGlowDir = 0;
+            RE_GLOBAL(0x00648850, u8) = 0;
+        } else {
+            g_BridgeGlowValue = g_BridgeGlowValue + g_BridgeGlowStep;
+            if (g_BridgeGlowValue >= 1.0f)
+                g_BridgeGlowValue = 1.0f;
+        }
+    }
+}
+RE_HOOK(0x0044944A, Bridge_UpdateGlow);

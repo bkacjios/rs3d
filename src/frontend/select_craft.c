@@ -99,3 +99,64 @@ void __cdecl Hangar_SetLabel(u8 level, s8 variant, f32 dt)
     FontFade_Update(g_HangarLabel, g_HangarFadeScale, dt);
 }
 RE_HOOK(0x00447268, Hangar_SetLabel);
+
+RE_FUNC(0x0043D9C4, f32, __cdecl, Math_SmoothStep, (f32 t));
+RE_FUNC(0x0043E04E, void, __cdecl, Vec3_Lerp, (f32* out, const f32* a, const f32* b, f32 t));
+RE_FUNC(0x0043E4BE, u32, __cdecl, Input_GetMenuKeys, (u32 player));
+RE_FUNC(0x0043E9A0, SpeechQueue*, __cdecl, SpeechQueue_Create, (const s16* ids, f32 gap, u8 volume));
+RE_FUNC(0x0043EC20, void, __cdecl, Scroller_RequestStop, (Scroller* s));
+
+#define g_HangarCamBlend    RE_GLOBAL(0x00648154, f32)    // position blend 0..1
+#define g_HangarTargetBlend RE_GLOBAL(0x006484B4, f32)    // target blend 0..1
+#define g_HangarSpeech      RE_GLOBAL(0x006484E0, SpeechQueue*)
+#define g_HangarSpeechTimer RE_GLOBAL(0x00648698, f32)
+#define g_HangarSpeechCraft RE_GLOBAL(0x00648690, u8)
+#define g_HangarSpoken      RE_ARRAY(0x006484F7, u8)      // per craft: speech already played
+#define g_HangarCraftMap    RE_ARRAY(0x005F1A68, u8)      // selected index -> craft
+#define g_HangarSpeechIds   RE_ARRAY(0x005F1B64, const s16*) // per craft: -1 terminated speech ids
+
+// 00446f7d: pressing a menu key (0xf) arms the craft's briefing speech again; a speech for
+// another craft is stopped. After the timer passes 5 s (and < 6 s) the craft's speech queue starts.
+void __cdecl Hangar_HandleInput(void)
+{
+    if ((Input_GetMenuKeys(RE_GLOBAL(0x006482F0, u8)) & 0xf) != 0) {
+        u16 craft = g_HangarCraftMap[RE_GLOBAL(0x006481D8, u8)];
+        g_HangarSpoken[craft] = 0;
+        if (g_HangarSpeech == NULL) {
+            g_HangarSpeechTimer = 5.01f;
+        } else if (craft != g_HangarSpeechCraft) {
+            Scroller_RequestStop((Scroller*)g_HangarSpeech);
+            RE_GLOBAL(0x00648400, u8) = 1;
+        }
+    }
+    if (RE_GLOBAL(0x006486B0, u8) < 5 && g_HangarSpeechTimer > 5.0f && g_HangarSpeechTimer < 6.0f) {
+        u16 craft = g_HangarCraftMap[RE_GLOBAL(0x006481D8, u8)];
+        if (g_HangarSpeech == NULL && g_HangarSpoken[craft] == 0) {
+            g_HangarSpeech = SpeechQueue_Create(g_HangarSpeechIds[craft], 0.7f, 0x78);
+            g_HangarSpoken[craft] = 1;
+            g_HangarSpeechTimer = 6.0f;
+            g_HangarSpeechCraft = (u8)craft;
+        }
+    }
+}
+RE_HOOK(0x00446F7D, Hangar_HandleInput);
+
+// 00447102: advance the two camera blends (position over 7.5 s, target over 5 s) and ease the
+// camera between the two stored poses; returns 1 once both blends are complete
+u8 __cdecl Hangar_UpdateCamera(f32* posOut, f32* targetOut, f32 dt)
+{
+    if (g_HangarCamBlend < 1.0f) {
+        g_HangarCamBlend = dt / 7.5f + g_HangarCamBlend;
+        if (g_HangarCamBlend > 1.0f)
+            g_HangarCamBlend = 1.0f;
+    }
+    if (g_HangarTargetBlend < 1.0f) {
+        g_HangarTargetBlend = dt / 5.0f + g_HangarTargetBlend;
+        if (g_HangarTargetBlend >= 1.0f)
+            g_HangarTargetBlend = 1.0f;
+    }
+    Vec3_Lerp((f32*)0x006484B8, (f32*)0x006481E0, posOut, Math_SmoothStep(g_HangarCamBlend));
+    Vec3_Lerp((f32*)0x006486A0, (f32*)0x006482D8, targetOut, Math_SmoothStep(g_HangarTargetBlend));
+    return !(g_HangarTargetBlend < 1.0f) && !(g_HangarCamBlend < 1.0f);
+}
+RE_HOOK(0x00447102, Hangar_UpdateCamera);

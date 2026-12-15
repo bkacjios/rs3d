@@ -286,9 +286,9 @@
 00446b6d	Hangar_LoadShadows	void __cdecl Hangar_LoadShadows(void)	pl_crafts/shadows_TM
 00446c2d	Hangar_InitList	void __cdecl Hangar_InitList(u32 *list, u16 count, s32 mem)	
 00446f39	Hangar_SetEntryFlag	void __cdecl Hangar_SetEntryFlag(s32 list, u8 flag)	
-00446f7d	Hangar_HandleInput	void __cdecl Hangar_HandleInput(void)	
+00446f7d	Hangar_HandleInput	void __cdecl Hangar_HandleInput(void)	re-arms/starts the craft briefing speech queue
 004470b1	Hangar_SetCamera	void __cdecl Hangar_SetCamera(u32 *a, u32 *b)	
-00447102	Hangar_UpdateCamera	u32 __cdecl Hangar_UpdateCamera(u32 a, u32 b, f32 dt)	
+00447102	Hangar_UpdateCamera	u8 __cdecl Hangar_UpdateCamera(f32 *posOut, f32 *targetOut, f32 dt)	advances both camera blends; 1 when both done
 0044720a	Hangar_CreateLabel	void __cdecl Hangar_CreateLabel(u8 a, u8 b)	
 00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 level, s8 variant, f32 dt)	
 # ---- select_level.c: briefing bridge
@@ -300,7 +300,7 @@
 004482c6	Bridge_Update	void __cdecl Bridge_Update(void)	level%d models, mission selection, camera
 00448cbb	Bridge_UpdateCamera	void __cdecl Bridge_UpdateCamera(void)	
 0044923e	Bridge_UpdateText	void __cdecl Bridge_UpdateText(void)	
-00449399	Bridge_FadeMusic	void __cdecl Bridge_FadeMusic(void)	sndSeqVolume/sndVolume fade
+00449399	Bridge_FadeMusic	void __cdecl Bridge_FadeMusic(void)	fades music/effects, stops speech, hides craft models, starts the screen fade
 0044944a	Bridge_UpdateGlow	void __cdecl Bridge_UpdateGlow(void)	
 0044953f	Bridge_UpdateModels	void __cdecl Bridge_UpdateModels(f32 dt)	
 00449d5d	Bridge_UpdateIcons	void __cdecl Bridge_UpdateIcons(void)	
@@ -331,7 +331,7 @@
 004503e5	Title_CreateLayer	void __cdecl Title_CreateLayer(u32 a, f32 b, u32 *c, f32 d)	"layer_%d"
 004505f2	Title_UpdateLogoFade	void __cdecl Title_UpdateLogoFade(u32 a, f32 t)	
 0045085a	Menu_Build	u32 *__cdecl Menu_Build(u8 a, u8 b, u32 c)	builds a menu from the screen description (text items, "MAY THE FORCE BE WITH YOU!!!!" credits line, passcode entry)
-00451ee6	Menu_ShowItems	void __cdecl Menu_ShowItems(Menu *m, u32 mask, s8 visible)	
+00451ee6	Menu_ShowItems	void __cdecl Menu_ShowItems(Menu *m, u32 mask, u8 visible)	lays out the selected menu items as font 5 text
 00452006	Menu_FindItem	u8 __cdecl Menu_FindItem(u32 a, s32 b, u16 c, u8 d, s8 e)	
 004521b7	Menu_Reset	void __cdecl Menu_Reset(Menu *m)	
 004521d2	Menu_Update	void __cdecl Menu_Update(Menu *m, f32 a, f32 b, s8 c, s8 d)	
