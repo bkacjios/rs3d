@@ -13,7 +13,7 @@ RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter,
         (void* em, const HalVec3* pos, const HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
 // renderer / simulation math
-RE_FUNC(0x00568110, f32, __cdecl, Math_Acos, (f32 x));
+RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));   // original: ret 4
 // simulation AI: Ai_SelectTarget leaves "target found" in AL (annotation says void).
 RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, f32 range));
 
