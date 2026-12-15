@@ -1,0 +1,18 @@
+# simulation globals: addr<TAB>name<TAB>type<TAB>comment
+0064b228	g_nodeFreeHead	u16	first free node in nodes_pool
+0064b22c	g_objFreeStack	GameObj **	192 pointers into obj_pool
+0064b230	g_objMemPagesLarge	ObjMemPage *	pages of 0x100-byte blocks
+0064b234	g_nodesPool	ObjNode *	nodes_pool, 2048 entries
+0064b238	g_objPool	GameObj *	obj_pool, 192 entries
+0064b23c	g_objMemPagesSmall	ObjMemPage *	pages of 0x80-byte blocks
+00704cd0	g_objFreeTop	s32	index of the top of g_objFreeStack (-1 = pool empty)
+0064b240	g_modelBuckets	u16[25]	model directory hash buckets
+0064b274	g_modelEvenCount	s32	instances tested on even frames
+0064b278	g_modelSimpleBlocks	u8 *	96 x 0x9c simple instance blocks
+0064b27c	g_modelDirFree	u16	
+0064b280	g_modelOddCount	s32	
+0064b288	g_modelDir	ModelDirEntry[96]	
+0064b708	g_modelSimpleFree	s32	
+0064b710	g_modelSimpleStack	u8[96]	
+00704ccc	g_modelSimpleUsed	s32	
+00707a00	g_sphereSlotStack	u8[128]	free g_SphereCache slots (top = g_SphereFreeCount)

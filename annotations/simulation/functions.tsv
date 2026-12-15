@@ -1,0 +1,93 @@
+# simulation simulation core: addr<TAB>name<TAB>prototype (with calling convention)<TAB>comment
+# --- src/main/message.c: object pool, node lists, messages
+0046d250	Node_InitPool	void __cdecl Node_InitPool(void)	nodes_pool: 2048 x ObjNode (0x4000). Node 0 = head of the all-objects list, node 1 its tail sentinel; free list starts at 2
+0046d342	Node_ShutdownPool	void __cdecl Node_ShutdownPool(void)	
+0046d35c	List_Create	u16 __cdecl List_Create(GameObj *owner)	takes a free node as a new list head; owner (may be NULL) records it in groups[] (assert num_groups < MAX_GROUPS=16)
+0046d459	List_Insert	u16 __cdecl List_Insert(u16 list, GameObj *obj)	links obj into list after the last member with priority > obj->priority; returns the new node (0xffff if obj has 16 groups)
+0046d679	Node_Remove	void __cdecl Node_Remove(u16 node, GameObj *obj)	removes node from obj->groups, unlinks it and returns it to the free list
+0046d80a	msg_SendToList	s32 __cdecl msg_SendToList(u16 list, s16 msg, void *data)	calls handler(obj,msg,data) for each live object in the chain starting at node list; stops when a handler returns 0; deletes objects flagged OBJF_DELETED when unlocked
+0046d9c8	Obj_InitPool	void __cdecl Obj_InitPool(void)	obj_pool 192 x 0x3c, free stack g_objFreeStack, g_objFreeTop = 191
+0046da88	Obj_ShutdownPool	void __cdecl Obj_ShutdownPool(void)	deletes every object, frees memory pages and pools
+0046db18	Obj_DeleteLowestPriority	void __cdecl Obj_DeleteLowestPriority(void)	walks the all-objects list from the tail (node 1) and deletes the first unlocked object
+0046db96	Obj_Create	u16 __cdecl Obj_Create(void *handler, void *params, u16 flags, s8 priority)	allocates a GameObj, inserts it in list 0, allocates mem, sends MSG_CREATE(params); returns obj id
+0046dccb	Obj_AllocMem	void __cdecl Obj_AllocMem(GameObj *obj)	takes a 0x100 (or 0x80 when OBJF_SMALL_MEM) block from the fullest ObjMemPage; none when OBJF_NO_MEM
+0046df1c	Obj_CreateAlt	u16 __cdecl Obj_CreateAlt(void *handler, void *params, u16 flags, s8 priority)	same as Obj_Create but sends message 8 instead of MSG_CREATE (only WorldObjects 004c1145)
+0046e051	Obj_Delete	void __cdecl Obj_Delete(u16 id)	if unlocked: MSG_DESTROY, Obj_FreeMem, free all group nodes, return to pool; else sets OBJF_DELETED
+0046e263	Obj_FreeMem	void __cdecl Obj_FreeMem(GameObj *obj)	returns obj->mem to its page (or gsys_free when OBJF_NO_MEM); clears flags 1|2
+0046e422	Obj_Get	GameObj * __cdecl Obj_Get(u16 id)	
+0046e438	Obj_GetFrame	ObjFrame * __cdecl Obj_GetFrame(u16 id)	obj->frame or NULL
+0046e464	List_First	u16 __cdecl List_First(u16 list, ObjListIter *it)	first live object id at or after node list; fills the iterator
+0046e537	List_Next	u16 __cdecl List_Next(ObjListIter *it)	next object id; 0xffff when the iterator was invalidated or at the end
+0046e69a	List_FirstFrame	ObjFrame * __cdecl List_FirstFrame(u16 list, ObjListIter *it)	like List_First, skips objects without frame
+0046e76f	List_NextFrame	ObjFrame * __cdecl List_NextFrame(ObjListIter *it)	
+0046e8d2	Obj_MakeRef	u16 __cdecl Obj_MakeRef(u16 ownerId, u16 targetId)	weak reference: a new list holding only target (ownerId unused). Ref_GetId(ref) != targetId once the target is deleted
+0046e945	List_Free	void __cdecl List_Free(u16 list)	frees every node of the chain (list heads to the free list, member nodes via Node_Remove)
+0046eacf	Ref_GetId	u16 __cdecl Ref_GetId(u16 list)	object id of the first node after the head, 0xffff if empty
+0046eb29	Node_Next	u16 __cdecl Node_Next(u16 node)	
+0046eb57	Attach_CreateOffset	u16 __cdecl Attach_CreateOffset(u16 parentId, HalVec3 *offset)	attachment in ATTACH_OFFSET mode, priority parent+1, updated once with dt=1/30
+0046ebdd	Attach_Handler	s32 __cdecl Attach_Handler(GameObj *obj, s16 msg, void *data)	attachment object (AttachVars): follows parent by relative matrix, locator or offset; deletes itself when the parent is gone
+0046f10c	Attach_CreateRelative	u16 __cdecl Attach_CreateRelative(u16 parentId, ObjFrame *frame)	ATTACH_RELATIVE: keeps frame relative to the parent's current frame
+0046f18b	Attach_CreateAtLocator	u16 __cdecl Attach_CreateAtLocator(u16 parentId, char *locator, HalVec3 *offset)	ATTACH_HARDPOINT: follows a named locator of the parent's model; offset (may be NULL) is added along the locator axes
+# --- src/main/object.c: frames, model packages and instances
+0046f260	Frame_ToMatrix	void __cdecl Frame_ToMatrix(HalMatrix *out, ObjFrame *f, f32 scale)	columns (up x fwd, up, fwd) * scale, t = pos
+0046f34a	Frame_ToMatrixScaled	void __cdecl Frame_ToMatrixScaled(HalMatrix *out, ObjFrame *f, HalVec3 *scale)	per-axis scale
+0046f44c	Frame_FromMatrix	void __cdecl Frame_FromMatrix(ObjFrame *out, HalMatrix *m)	pos = t, fwd = column 2, up = column 1, then Frame_Orthonormalize
+0046f4c8	Frame_Orthonormalize	void __cdecl Frame_Orthonormalize(ObjFrame *f)	normalize fwd, up = fwd x (up x fwd) normalized
+0046f513	Frame_OrthonormalizeSnap	void __cdecl Frame_OrthonormalizeSnap(ObjFrame *f)	Frame_Orthonormalize then zero components with |c| < 005c0398
+0046f626	Frame_SetRotation	void __cdecl Frame_SetRotation(ObjFrame *f, f32 rx, f32 ry, f32 rz)	degrees, R = RotX(rx) * RotY(ry) * RotZ(rz); fwd = column 2, up = column 1
+0046f68a	Frame_GetEuler	void __cdecl Frame_GetEuler(ObjFrame *f, f32 *out)	out = {pitch, yaw, roll} degrees (roll 0 or 180)
+0046f76e	Box_ContainsPoint	s32 __cdecl Box_ContainsPoint(HalVec3 *p, void *box, s32 ignoreY)	box+0x10 min xyz, box+0x28 size xyz
+0046f820	Model_InitSystem	void __cdecl Model_InitSystem(void)	model directory (96 entries, 25 buckets), sphere slot stack, simple_blocks pool (96 x 0x9c)
+0046f942	Model_FreeAll	void __cdecl Model_FreeAll(void)	
+0046f9ba	Model_CompileNodeTree	void __cdecl Model_CompileNodeTree(void *node, void *skipList)	hal_CompileObject for every object in the node tree not in skipList
+0046fa6c	Model_LoadPackage	void __cdecl Model_LoadPackage(char *name, void *tint, u32 texFlags, u32 objFlags)	loads <name>.HMT (materials/textures, halved when texFlags&2/4) and <name>.HOB (models), relocates and registers every model by name. g_OpkgType selects a numbered variant
+004705eb	Model_Exists	s32 __cdecl Model_Exists(char *name)	
+004706d7	Model_CreateInst	ModelInst * __cdecl Model_CreateInst(char *name)	builds a ModelInst (node records 0x4c + object copies 0x44); NULL if the model is unknown
+00470b6f	Model_CreateSingleInst	ModelInst * __cdecl Model_CreateSingleInst(ModelDef *def, ModelInst *buf)	single-object instance (0x9c bytes, buf may be NULL)
+00470c63	Model_CloneSingleInst	ModelInst * __cdecl Model_CloneSingleInst(char *name)	copies the model's first object (flags 0x1001)
+00470e81	Model_TintInst	void __cdecl Model_TintInst(ModelInst *inst, u8 *rgba)	scales the vertex colours of the single object by rgba/255
+004710e0	Model_FreeInst	void __cdecl Model_FreeInst(ModelInst *inst)	
+0047121d	Model_UncacheDef	void __cdecl Model_UncacheDef(ModelDef *def)	hal_UncacheObject for every cached object of all LODs
+004712d5	Model_Uncache	void __cdecl Model_Uncache(ModelInst *inst)	NULL: every model without flag 2
+0047136c	Model_FindPooledDef	ModelDef * __cdecl Model_FindPooledDef(char *name)	def if it exists and uses the simple block pool
+0047147e	Model_SetLod	void __cdecl Model_SetLod(ModelInst *inst, s32 lod)	
+004715b2	Model_Draw	s32 __cdecl Model_Draw(void *view, ModelInst *inst, ObjFrame *frame, f32 scale)	visibility test (alternate frames), LOD choice, links the instance into the view's draw list; 1 if drawn
+004719a6	Model_IsVisible	u8 __cdecl Model_IsVisible(void *view, ModelInst *inst, ObjFrame *frame, f32 scale)	
+004719c9	Model_DrawGrowing	s32 __cdecl Model_DrawGrowing(void *view, ModelInst *inst, ObjFrame *frame, f32 scale, f32 grow)	scale increases with distance (grow * dist/viewDist, capped)
+00471c01	Model_ReleaseSphereSlot	void __cdecl Model_ReleaseSphereSlot(ModelInst *inst)	
+00471c50	Model_FindNode	ModelNode * __cdecl Model_FindNode(ModelInst *inst, char *name, void **outInfo)	by node name (9 chars); outInfo = skeleton entry data
+00471cfc	Model_FindNamed2C	void * __cdecl Model_FindNamed2C(ModelInst *inst, char *name)	table def+0x2c, 12-byte entries, name at +4 (7 chars)
+00471d73	Model_GetRadius	f32 __cdecl Model_GetRadius(ModelInst *inst)	def->radius
+00471d89	Model_SetDrawFlags	void __cdecl Model_SetDrawFlags(ModelInst *inst, void *objList, u32 set, u32 clear)	inst: whole node tree, else the given HalObject list
+00471dcc	Model_RemapMaterial	void __cdecl Model_RemapMaterial(void *obj, u16 from, s32 to)	replaces material id from (0xffff = any) in every primitive of a HalObject chain
+00471e76	Model_FindLocator	u8 __cdecl Model_FindLocator(ModelInst *inst, char *name, s32 *index)	returns locator count of the group (0 = not found)
+00471f3f	Model_GetLocator	s32 __cdecl Model_GetLocator(ModelInst *inst, char *name, s32 sub, ObjFrame *out, HalMatrix *mtx, s32 useMtx)	locator frame in model space (node matrices concatenated); mtx receives the node matrix
+0047213f	Model_GetLocatorEx	s32 __cdecl Model_GetLocatorEx(ModelInst *inst, char *name, s32 sub, s32 *index, ObjFrame *out, HalMatrix *mtx, s32 useMtx)	name NULL: by group index *index; else finds the group and stores its index
+00472398	Model_GetLocatorRaw	ModelLocator * __cdecl Model_GetLocatorRaw(ModelInst *inst, char *name, s32 sub)	
+0047244e	Model_LocatorIterFirst	u8 __cdecl Model_LocatorIterFirst(ModelInst *inst, void *iter)	iter: char name[6], u16 count, ptr next
+004724c7	Model_LocatorIterNext	u8 __cdecl Model_LocatorIterNext(void *iter)	
+0047253e	HalObjList_SetFlags	void __cdecl HalObjList_SetFlags(void *objList, u32 set, u32 clear)	obj->flags = (flags & ~clear) | set for a HalObject chain
+00472574	HalNodeTree_SetFlags	void __cdecl HalNodeTree_SetFlags(void *node, u32 set, u32 clear)	
+004725d4	Model_RelocObjects	void __cdecl Model_RelocObjects(void *obj, s32 base, s32 texBase, void *matMap, void *skipList)	file offsets to pointers, material ids remapped through matMap
+004727a4	Model_RelocNodes	void __cdecl Model_RelocNodes(void *node, s32 base, s32 texBase, void *matMap, void *skipList)	relocates the node tree and builds each node matrix (pivot, scale, quaternion, translation)
+004729d4	Model_TintObjects	void __cdecl Model_TintObjects(void *objList, void *tint)	vertex colours times tint (float rgb)
+004730ec	Model_TintNodes	void __cdecl Model_TintNodes(void *node, void *tint)	
+# --- src/main/GameEvents.c
+00469c20	GameEvents_Reset	s32 __cdecl GameEvents_Reset(void)	clears all 48 DeferredCall slots
+00469c51	GameEvents_Update	s32 __cdecl GameEvents_Update(f32 dt)	fires DeferredCalls whose flag/counter condition holds (kind 0) or whose delay ran out (kind 1)
+00469d9d	GameEvents_Add	s32 __cdecl GameEvents_Add(void *fn, u8 flag, u8 flagState, u8 counter, s32 value, u8 counterLT)	asserts Flag < MAX_GAME_FLAGS(0x80), Counter < MAX_GAME_COUNTERS; returns 0 when all 48 slots are used
+# --- src/main/rsmath.c
+00477a20	Vec_SafeNormalize	void __cdecl Vec_SafeNormalize(HalVec3 *v)	unchanged when length < 005c04b0
+00477a6b	Vec_Scale	void __cdecl Vec_Scale(HalVec3 *out, f32 s, HalVec3 *v)	
+00477a9b	Vec_AddScaled	void __cdecl Vec_AddScaled(HalVec3 *out, HalVec3 *a, f32 s, HalVec3 *b)	out = a + s*b
+00477adc	Mtx_ToEuler	void __cdecl Mtx_ToEuler(HalMatrix *m, HalVec3 *pos, f32 *euler)	
+00477d7b	Mtx_SetEulerRot	void __cdecl Mtx_SetEulerRot(HalMatrix *m, f32 a, f32 b, f32 c)	3x3 part only
+00477e5a	Math_SinCosDeg	void __cdecl Math_SinCosDeg(f32 deg, f32 *s, f32 *c)	
+00477e97	Mtx_FromEuler	void __cdecl Mtx_FromEuler(HalMatrix *m, f32 a, f32 b, f32 c)	t = 0
+00477ed2	Mtx_FromPosEuler	void __cdecl Mtx_FromPosEuler(HalMatrix *m, HalVec3 *pos, f32 *euler)	
+00477f1a	Euler_Lerp	void __cdecl Euler_Lerp(f32 *a, f32 *b, f32 t, f32 *out)	
+00477f7c	Angle_Lerp	f32 __cdecl Angle_Lerp(f32 a, f32 b, f32 t)	shortest way across +-180, result fmod 180
+004780ca	PlayerAtst_Reset	void __cdecl PlayerAtst_Reset(void *vars, u16 status)	resets the player record (g_Players[0]) for the walker
+00478330	PlayerAtst_UpdateCamera	void __cdecl PlayerAtst_UpdateCamera(void *vars, f32 dt)	
+004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player-driven AT-ST ("rsFoovars", model atst, anim imp_stuff_atst_walk)
+00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk/turn from controller axes

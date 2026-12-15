@@ -44,18 +44,6 @@
 0050c673	LecShare_StripBlanks	void __cdecl LecShare_StripBlanks(char *s)	Removes all characters <= ' ' or > 0x7f in place
 0050c6d6	LecShare_StrICmp	s32 __cdecl LecShare_StrICmp(const char *a, const char *b)	Case-insensitive strcmp (tolower 005a2b90)
 0050c757	LecShare_StrNICmp	s32 __cdecl LecShare_StrNICmp(const char *a, const char *b, s32 n)	Case-insensitive strncmp
-0050c7f0	AnimPlay_Rewind	s32 __cdecl AnimPlay_Rewind(void *player)	Really ANIMATE/Pcplay.c: rewinds the reader (+0x60) and resets the chunk state to 'null', frame -1 counters cleared
-0050c864	AnimPlay_Nop	void __cdecl AnimPlay_Nop(void)	Really Pcplay.c: empty
-0050c869	AnimPlay_Step	s32 __cdecl AnimPlay_Step(void *player, void *a2, void *bm, s32 a4, s32 a5, void *pal, s32 a7, u32 *dirty, s32 a9, u32 flags, s32 a11)	Really Pcplay.c: SMUSH chunk state machine ('FLHD','ANNO','SHDR','FRME','swap','end ','wait','null'); decodes the next frame. Returns 5 when data is not yet available, -2 on error
-0050ce75	AnimPlay_ReadChunk	void __cdecl AnimPlay_ReadChunk(void *player, s32 size)	Really Pcplay.c: reads the next chunk through the reader (DAT_00708670+0x14) or the preloaded source (DAT_0070866c+0x14) into +0x24
-0050cf26	AnimPlay_ShouldSkipFrame	s32 __cdecl AnimPlay_ShouldSkipFrame(void *player)	Really Pcplay.c: 1 while seeking before the target frame
-0050cf9d	AnimPlay_DecodeFrame	s32 __cdecl AnimPlay_DecodeFrame(void *player, void *a2, void *bm, s32 a4, s32 a5, void *pal, s32 a7, u32 *dirty, s32 a9, u32 flags, s32 a11)	Really Pcplay.c: clears bm unless flag 4, calls the frame decoder (DAT_0070866c+8)
-0050d03c	AnimPlay_ParseHeader	void __cdecl AnimPlay_ParseHeader(void *player, u8 *shdr, void *pal, u32 *dirty)	Really Pcplay.c: header chunk: copies the 0x400-byte palette at +0x16 unless flag 0x2000, frame count = s16 at +2, rate = 1000000 / u32 at +0xe
-0050d0cc	AnimPlay_IsSeeking	s32 __cdecl AnimPlay_IsSeeking(void *player)	Really Pcplay.c: ANIMPLAY slot 6
-0050d0d7	AnimPlay_Abort	void __cdecl AnimPlay_Abort(void *player)	Really Pcplay.c: ANIMPLAY slot 7; tells the decoder to stop and sets the abort flag (+0x54)
-0050d0ed	AnimPlay_Seek	s32 __cdecl AnimPlay_Seek(void *player, s32 pos, u32 flags, s32 first, s32 count, s32 loop)	Really Pcplay.c: ANIMPLAY slot 8
-0050d146	AnimPlay_SetRange	void __cdecl AnimPlay_SetRange(void *player, s32 first, s32 count)	Really Pcplay.c
-0050d169	AnimPlay_SetPause	s32 __cdecl AnimPlay_SetPause(void *player, s32 mode)	Really Pcplay.c: ANIMPLAY slot 9; 2 toggles, 4 single step, 5 query, else set. Returns the state
 0050d1d0	Bitmap_Register	s32 __cdecl Bitmap_Register(LecShareHost *host, void *param)	Publishes LECMODULE=insane_bitmap and BITMAP=insane
 0050d211	Bitmap_Unregister	void __cdecl Bitmap_Unregister(void)	
 0050d237	Bitmap_Startup	s32 __cdecl Bitmap_Startup(void)	Acquires MEMORY.workspace and VIDEO.getbm (optional; needed for type -1)
@@ -488,3 +476,17 @@
 0052f592	Bitmap_ConvertPixels	s32 __cdecl Bitmap_ConvertPixels(const u8 *src, InsaneBitmap *srcBm, s32 count, u32 *palette, u8 *dst, InsaneBitmap *dstBm, const void *lookup)	Converts count pixels between formats (via RGBA in 0x500-pixel pieces)
 0052f874	Bitmap_UnpackToRGBA	s32 __cdecl Bitmap_UnpackToRGBA(const u8 *src, InsaneBitmap *bm, s32 count, u32 *palette, u8 *rgba)	
 0053000e	Bitmap_PackFromRGBA	s32 __cdecl Bitmap_PackFromRGBA(u8 *dst, InsaneBitmap *bm, s32 count, u32 *palette, const u8 *rgba)	
+0050c7f0	AnimPlay_Rewind	s32 __cdecl AnimPlay_Rewind(void *player)	Really ANIMATE/Pcplay.c: rewinds the reader (+0x60) and resets the chunk state to 'null', frame -1 counters cleared
+0050c864	AnimPlay_Nop	void __cdecl AnimPlay_Nop(void)	Really Pcplay.c: empty
+0050c869	AnimPlay_Step	s32 __cdecl AnimPlay_Step(void *player, void *a2, void *bm, s32 a4, s32 a5, void *pal, s32 a7, u32 *dirty, s32 a9, u32 flags, s32 a11)	Really Pcplay.c: SMUSH chunk state machine ('FLHD','ANNO','SHDR','FRME','swap','end ','wait','null'); decodes the next frame. Returns 5 when data is not yet available, -2 on error
+0050ce75	AnimPlay_ReadChunk	void __cdecl AnimPlay_ReadChunk(void *player, s32 size)	Really Pcplay.c: reads the next chunk through the reader (DAT_00708670+0x14) or the preloaded source (DAT_0070866c+0x14) into +0x24
+0050cf26	AnimPlay_ShouldSkipFrame	s32 __cdecl AnimPlay_ShouldSkipFrame(void *player)	Really Pcplay.c: 1 while seeking before the target frame
+0050cf9d	AnimPlay_DecodeFrame	s32 __cdecl AnimPlay_DecodeFrame(void *player, void *a2, void *bm, s32 a4, s32 a5, void *pal, s32 a7, u32 *dirty, s32 a9, u32 flags, s32 a11)	Really Pcplay.c: clears bm unless flag 4, calls the frame decoder (DAT_0070866c+8)
+0050d03c	AnimPlay_ParseHeader	void __cdecl AnimPlay_ParseHeader(void *player, u8 *shdr, void *pal, u32 *dirty)	Really Pcplay.c: header chunk: copies the 0x400-byte palette at +0x16 unless flag 0x2000, frame count = s16 at +2, rate = 1000000 / u32 at +0xe
+0050d0cc	AnimPlay_IsSeeking	s32 __cdecl AnimPlay_IsSeeking(void *player)	Really Pcplay.c: ANIMPLAY slot 6
+0050d0d7	AnimPlay_Abort	void __cdecl AnimPlay_Abort(void *player)	Really Pcplay.c: ANIMPLAY slot 7; tells the decoder to stop and sets the abort flag (+0x54)
+0050d0ed	AnimPlay_Seek	s32 __cdecl AnimPlay_Seek(void *player, s32 pos, u32 flags, s32 first, s32 count, s32 loop)	Really Pcplay.c: ANIMPLAY slot 8
+0050d146	AnimPlay_SetRange	void __cdecl AnimPlay_SetRange(void *player, s32 first, s32 count)	Really Pcplay.c
+0050d169	AnimPlay_SetPause	s32 __cdecl AnimPlay_SetPause(void *player, s32 mode)	Really Pcplay.c: ANIMPLAY slot 9; 2 toggles, 4 single step, 5 query, else set. Returns the state
+004e5e00	Sprite_Create	s32 __cdecl Sprite_Create(s32 *id, s32 w, s32 h, s32 flags)	SPRITE+0x00. First free of 10 slots; creates image + composite + saveUnder bitmaps; *id = slot + 1; -0x65 on failure, -1 never
+004e5ffd	Sprite_Destroy	void __cdecl Sprite_Destroy(s32 *id)	SPRITE+0x04. Restores the area under the sprite, frees its 3 bitmaps, *id = 0

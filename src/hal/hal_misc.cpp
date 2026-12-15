@@ -11,6 +11,7 @@
 // 0x005e2e68 (deg->rad/2) for quaternions. It uses the x87 fsin/fcos instructions; we use them
 // too, so the results match bit for bit where the original keeps the 80-bit value. Quirk kept:
 // some functions round the radian value to float before fcos and some don't. Each one is noted.
+#include <math.h>
 #include "re/hook.h"
 #include "renderer/hal.h"
 
@@ -396,3 +397,241 @@ void __fastcall hal_QuatToMtx(HalQuat* q, HalMatrix* m)
     m->m[8] = 1.0f - (sy * q->y + xx);
 }
 RE_HOOK(0x00568e40, hal_QuatToMtx);
+
+// ---------------------------------------------------------------------------------------------
+// Quaternion product, slerp, frustum test, splines (00568d10 .. 00569610)
+
+// 00568d10: out = a * b (Hamilton product, w first). out must not alias a or b: the original
+// writes out->w before reading the vector parts again.
+void __fastcall hal_QuatMul(HalQuat* a, HalQuat* b, HalQuat* out)
+{
+    HalVec3 cross;
+    f32 ww = a->w * b->w;
+    f32 dot = hal_VecDot((HalVec3*)&a->x, (HalVec3*)&b->x);
+    out->w = ww - dot;
+    hal_VecCross(&cross, (HalVec3*)&a->x, (HalVec3*)&b->x);
+    out->x = a->w * b->x + a->x * b->w + cross.x;
+    out->y = b->y * a->w + a->y * b->w + cross.y;
+    out->z = b->z * a->w + a->z * b->w + cross.z;
+}
+RE_HOOK(0x00568d10, hal_QuatMul);
+
+// 00568f60: spherical interpolation, out = slerp(a, b, t). Intermediate values stay in x87
+// registers in the original; the angle and sine are rounded to double. The CRT acos at 005a3e10
+// is replaced with libm acos.
+// Quirk kept: when a.b is close to -1 (opposite quaternions) the original builds the orthogonal
+// quaternion (-a.y, a.x, -a.w, a.z) into out and blends towards it with sin() over a quarter
+// turn, and the w component of out is left as a.z (it is not blended).
+void __fastcall hal_QuatSlerp(HalQuat* a, HalQuat* b, f32 t, HalQuat* out)
+{
+    double dot = (double)((x87)a->z * b->z + (x87)a->y * b->y + (x87)a->w * b->w + (x87)a->x * b->x);
+    // (the original sums in the order z, y, w(+0xc), x; only rounding noise differs)
+    if (dot + 1.0 > 1e-5) {
+        x87 s1, s2; // weight of a, weight of b
+        if (1.0 - dot <= 1e-5) {
+            s1 = (x87)1.0f - (x87)t;
+            s2 = (x87)t;
+        } else {
+            double theta = acos(dot);
+            double sn = (double)x87_sqrt((x87)(1.0 - dot * dot));
+            s1 = x87_sin(((x87)1.0f - (x87)t) * theta / sn);
+            s2 = x87_sin((x87)t * theta / sn);
+        }
+        out->x = (f32)((x87)a->x * s1 + (x87)b->x * s2);
+        out->y = (f32)((x87)a->y * s1 + (x87)b->y * s2);
+        out->z = (f32)((x87)a->z * s1 + (x87)b->z * s2);
+        out->w = (f32)((x87)a->w * s1 + (x87)b->w * s2);
+        return;
+    }
+    const double kQuarterTurn = 1.5707963267948966; // 005e2e78
+    out->x = -a->y;
+    out->y = a->x;
+    out->z = -a->w;
+    out->w = a->z;
+    x87 s1 = x87_sin(((x87)1.0f - (x87)t) * kQuarterTurn);
+    x87 s2 = x87_sin((x87)t * kQuarterTurn);
+    out->x = (f32)((x87)out->x * s2 + (x87)a->x * s1);
+    out->y = (f32)((x87)out->y * s2 + (x87)a->y * s1);
+    out->z = (f32)((x87)out->z * s2 + (x87)a->z * s1);
+}
+RE_HOOK(0x00568f60, hal_QuatSlerp);
+
+// 005690d0: m = QuatToMtx(q) * m (q applied after m).
+void __fastcall hal_MtxMulQuat(HalMatrix* m, HalQuat* q)
+{
+    HalMatrix r;
+    hal_QuatToMtx(q, &r);
+    hal_MtxMul(&r, m, m);
+}
+RE_HOOK(0x005690d0, hal_MtxMulQuat);
+
+// Cached cot(fov/2) used by the projection (006d01d0 = fov key, 006d01d4 = cot value).
+#define g_cotFovKey RE_GLOBAL(0x006d01d0, f32)
+#define g_cotFovVal RE_GLOBAL(0x006d01d4, f32)
+#define g_halWidth        RE_GLOBAL(0x007907e0, s16)
+#define g_halModeHeight   RE_GLOBAL(0x007907e6, s16)
+#define g_halAspect       RE_GLOBAL(0x007907e8, f32)
+
+static x87 CotHalfFov(f32 fovDeg)
+{
+    if (fovDeg == g_cotFovKey)
+        return g_cotFovVal;
+    g_cotFovKey = fovDeg;
+    x87 half = (x87)fovDeg * g_degToRadHalf;
+    x87 c = x87_cos(half) / x87_sin(half);
+    g_cotFovVal = (f32)c;
+    return c;
+}
+
+// 00569100: is a bounding sphere (centre in the space of m, radius in world units; radius 0 =
+// point) inside the view frustum? camera is a HalView-like record (+0x10 width, +0x14 height,
+// +0x20 fov, +0x24 zNear, +0x28 zFar, +0x2c default view matrix). m == NULL uses camera+0x2c.
+// outDepth, if given, receives the view-space z of the centre. The original returns garbage in
+// the upper bits of EAX when it answers "outside"; callers only look at AL, so we return 0/1.
+// The sphere is treated as a circle in the projected x/y plane (distance of its centre to the
+// screen rectangle corners/edges against the projected radius).
+u32 __fastcall hal_SphereInView(void* camera, HalMatrix* m, HalVec3* center, f32 radius, f32* outDepth)
+{
+    const u8* cam = (const u8*)camera;
+    const f32 zNear = *(const f32*)(cam + 0x24);
+    const f32 zFar = *(const f32*)(cam + 0x28);
+    const f32 fov = *(const f32*)(cam + 0x20);
+    const s32 viewW = *(const s32*)(cam + 0x10);
+    const s32 viewH = *(const s32*)(cam + 0x14);
+    if (!m)
+        m = (HalMatrix*)(cam + 0x2c);
+    HalVec3 p;
+    hal_MtxTransformPoint(m, center, &p);
+    if (outDepth)
+        *outDepth = p.z;
+
+    // x half-extent of the frustum at unit distance, relative to y
+    x87 aspect = ((x87)g_halModeHeight / (x87)g_halWidth) * ((x87)viewW / (x87)viewH) * g_halAspect;
+
+    if (radius == 0.0f) {
+        if (p.z <= 0.0f || p.z >= zFar)
+            return 0;
+        x87 k = CotHalfFov(fov) / p.z;
+        f32 fx = (f32)(((x87)p.x * k) / aspect);
+        f32 fy = (f32)((x87)p.y * k);
+        if (-1.0f >= fx || 1.0f <= fx || fy <= -1.0f)
+            return 0;
+        return fy < 1.0f ? 1 : 0;
+    }
+
+    HalVec3 axis;
+    static const HalVec3 kDiag = {0.57735026f, 0.57735026f, 0.57735026f}; // 0063af60
+    hal_MtxRotateVector(m, (HalVec3*)&kDiag, &axis);
+    f32 r = sqrtf(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z) * radius;
+    if (p.z + r <= 0.0f)
+        return 0;
+    f32 z = p.z < zNear ? zNear : p.z; // sphere centre clamped to the near plane
+    if (z - r >= zFar)
+        return 0;
+    x87 k = CotHalfFov(fov) / z;
+    x87 rad = k * r; // projected radius
+    f32 px = (f32)((x87)p.x * k);
+    f32 py = (f32)((x87)p.y * k);
+    f32 left = (f32)(-aspect - px);   // distance from the centre to the left edge ( > 0: centre is left of it)
+    f32 bottom = -1.0f - py;
+    x87 right = aspect - px;
+    f32 top = 1.0f - py;
+
+    // d2 = squared distance from the centre to the nearest rectangle corner/edge
+    x87 e;      // outside distance in x (edge value)
+    bool edge;  // true: only one axis outside, compare |e| to rad
+    x87 d2;
+    if (right >= 0.0f) {
+        if (left > 0.0f) {
+            // centre left of the frustum
+            if (top >= 0.0f) {
+                if (bottom <= 0.0f)
+                    return rad > left ? 1 : 0;
+                d2 = (x87)bottom * bottom;
+            } else {
+                d2 = (x87)top * top;
+            }
+            d2 = (x87)left * left + d2;
+            return rad * rad > d2 ? 1 : 0;
+        }
+        if (top >= 0.0f) {
+            if (bottom <= 0.0f)
+                return 1; // centre inside
+            return rad > bottom ? 1 : 0;
+        }
+        e = top;
+        edge = true;
+    } else {
+        if (top >= 0.0f) {
+            if (bottom <= 0.0f) {
+                e = right;
+                edge = true;
+            } else {
+                d2 = (x87)bottom * bottom;
+                edge = false;
+            }
+        } else {
+            d2 = (x87)top * top;
+            edge = false;
+        }
+        if (!edge) {
+            d2 = right * right + d2;
+            return rad * rad > d2 ? 1 : 0;
+        }
+    }
+    (void)edge;
+    return rad > (e < 0 ? -e : e) ? 1 : 0;
+}
+RE_HOOK(0x00569100, hal_SphereInView);
+
+// 00569610: dst = vec * mat (row vector times 4x4; dst[j] = sum_i vec[i] * mat[i*4 + j]).
+void __fastcall hal_Mtx44MulVec4(f32* dst, f32* mat, f32* vec)
+{
+    f32 v0 = vec[0], v1 = vec[1], v2 = vec[2], v3 = vec[3];
+    dst[0] = (f32)((x87)mat[0] * v0 + (x87)mat[4] * v1 + (x87)mat[8] * v2 + (x87)mat[12] * v3);
+    dst[1] = (f32)((x87)mat[5] * v1 + (x87)mat[9] * v2 + (x87)mat[1] * v0 + (x87)mat[13] * v3);
+    dst[2] = (f32)((x87)mat[6] * v1 + (x87)mat[10] * v2 + (x87)mat[2] * v0 + (x87)mat[14] * v3);
+    dst[3] = (f32)((x87)mat[7] * v1 + (x87)mat[11] * v2 + (x87)mat[3] * v0 + (x87)mat[15] * v3);
+}
+RE_HOOK(0x00569610, hal_Mtx44MulVec4);
+
+// 00569510: one cubic (Catmull-Rom style) segment of a key spline. k0->+4 points at the key
+// positions (HalVec3 each); the segment uses keys idx-3 .. idx. t in [0,1]. Basis matrix at
+// 0063af6c. out = (t^3, t^2, t, 1) * Basis * [P(idx-3); P(idx-2); P(idx-1); P(idx)].
+void __fastcall hal_SplineSegment(void* k0, int idx, f32 t, HalVec3* out)
+{
+    const HalVec3* keys = *(const HalVec3**)((u8*)k0 + 4);
+    f32 pts[16];
+    for (int i = 0; i < 4; i++) {
+        const HalVec3& k = keys[idx - 3 + i];
+        pts[i * 4 + 0] = k.x;
+        pts[i * 4 + 1] = k.y;
+        pts[i * 4 + 2] = k.z;
+        pts[i * 4 + 3] = 0.0f;
+    }
+    f32 tv[4] = {t * t * t, t * t, t, 1.0f};
+    f32 coef[4], res[4];
+    hal_Mtx44MulVec4(coef, (f32*)0x0063af6c, tv);
+    hal_Mtx44MulVec4(res, pts, coef);
+    out->x = res[0];
+    out->y = res[1];
+    out->z = res[2];
+}
+RE_HOOK(0x00569510, hal_SplineSegment);
+
+// 005694b0: keyed spline at time t. keys+8 -> sorted key times. Finds the first time > t (index
+// 0 if even times[0] > t, which reads times[-1]: original quirk) and evaluates segment idx+2.
+void __fastcall hal_SplineEval(void* keys, HalVec3* out, f32 t)
+{
+    const f32* times = *(const f32**)((u8*)keys + 8);
+    int idx = 0;
+    if (times[0] <= t) {
+        const f32* p = times;
+        do {
+            p++;
+            idx++;
+        } while (*p <= t);
+    }
+    hal_SplineSegment(keys, idx + 2, (t - times[idx - 1]) / (times[idx] - times[idx - 1]), out);
+}
+RE_HOOK(0x005694b0, hal_SplineEval);
