@@ -573,7 +573,7 @@
 004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(void *cam)	[I]
 0046078c	Camera_UpdateCockpit	void __cdecl Camera_UpdateCockpit(void *cam, f32 dt)	[I]
 00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	drops a dead target reference
-0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(CraftVars *cv, f32 dt)	called from every craft Control [I]
+0046127b	Camera_UpdateCraft	void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix *orient, f32 zoom, f32 dt)	chase camera, called from every craft Control (6 args, verified at 0x40c2da)
 004615d7	Camera_LerpPos	void __cdecl Camera_LerpPos(HalVec3 *out, f32 *to, HalVec3 *from, f32 t)	
 00461624	Camera_InitSlots	void __cdecl Camera_InitSlots(void)	clears 2 records of 0x58 at 00705140
 00461711	Camera_Init	void __cdecl Camera_Init(void)	
