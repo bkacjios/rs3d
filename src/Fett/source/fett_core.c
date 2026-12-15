@@ -36,7 +36,7 @@ void __cdecl Fett_Shutdown(void)
     FettDb_Fn506146();
     FettDb_Shutdown();
     FettGui_Fn50841b();
-    ((SvcFn)g_bitmapSvc[2])(g_fettScreen);   // BITMAP service +8: free the screen bitmap
+    ((void(__cdecl *)(s32 *))g_bitmapSvc[2])(&g_fettScreen);   // BITMAP service +8: free *pp and clear it
 }
 RE_HOOK(0x004EAC5E, Fett_Shutdown);
 
