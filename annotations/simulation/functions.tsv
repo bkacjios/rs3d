@@ -341,7 +341,7 @@
 004ca507	World_LosStep	f32 __cdecl World_LosStep(f32 a, f32 b, f32 c, f32 d, f32 e, f32 f, u8 *tileRec)	first crossing of a ray with the 32 triangles of one tile (1.0 = none)
 004ca7e6	World_GetSurfaceType	s32 __cdecl World_GetSurfaceType(f32 x, f32 z, void *cache)	1 = water [I]
 # --- src/world/l3d.c (level actors / triggers)
-004ca9d0	Map_AllocNode	s32 __cdecl Map_AllocNode(void *a)	[I] "PANIC: running out of map nodes"
+004ca9d0	Map_AllocNode	s32 __cdecl Map_AllocNode(void *actor, ObjFrame *frame)	[I] "PANIC: running out of map nodes"
 004cab56	L3d_Load	void __cdecl L3d_Load(char *level)	[I] loads the level actor file, models and objects
 004cba16	L3d_Free	void __cdecl L3d_Free(void)	
 004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040)
@@ -349,7 +349,7 @@
 004cbb36	Actor_GetPosition	void * __cdecl Actor_GetPosition(void *table, f32 *out, char *name)	out = actor +0x1c.. [I]
 004cbb8e	L3d_UpdateTriggers	void __cdecl L3d_UpdateTriggers(void)	per frame: viewer position (player frame or 00704060 in fixed-camera mode)
 004cbbcc	L3d_UpdateTriggersAt	void __cdecl L3d_UpdateTriggersAt(f32 *pos)	[I]
-004cc03b	L3d_IsNearViewer	void __cdecl L3d_IsNearViewer(f32 *pos)	[I]
+004cc03b	L3d_IsNearViewer	s32 __cdecl L3d_IsNearViewer(f32 *pos)	[I]
 004cc0a3	L3d_InRange2D	u8 __cdecl L3d_InRange2D(f32 *a, f32 *b)	(dx/k)^2+(dz/k)^2 <= limit
 004cc0fc	WorldActor_Handler	s32 __cdecl WorldActor_Handler(GameObj *obj, s16 msg, void *data)	[I] static level model with glows
 004cc520	L3d_CheckZone	s32 __cdecl L3d_CheckZone(ObjBody *body, f32 dt, u16 *zones)	enter/leave trigger zones (bit 15 = inside), actor types 0x18/0x19 fire events
@@ -441,16 +441,16 @@
 004018df	Ai_SaveState	void __cdecl Ai_SaveState(void *ai, void *l3dParam)	stores position/euler back into the level record [I]
 00401954	Ai_SetMode	void __cdecl Ai_SetMode(void *ai, s16 mode)	mode 0..3, mirrored in GameObj.flags bits 6-7 as 3-mode
 004019af	Ai_GetMode	s32 __cdecl Ai_GetMode(void *ai)	
-004019be	Ai_InitWander	void __thiscall Ai_InitWander(void *self, void *ai, f32 angle, f32 a, f32 b, f32 c)	[I]
-00401a6a	Ai_SelectTarget	void __cdecl Ai_SelectTarget(void *ai, f32 dt)	picks the target (player or named actor) [I]
+004019be	Ai_InitWander	void __cdecl Ai_InitWander(void *ai, f32 coneA, f32 rateA, f32 coneB, f32 rateB)	[I]
+00401a6a	Ai_SelectTarget	u8 __cdecl Ai_SelectTarget(void *ai, s32 mode1, s32 mode2, f32 dt)	picks the target (player or named actor) [I]
 0040208f	AiLink_Clear	void __cdecl AiLink_Clear(void *link)	link {+0x1a id, +0x1c list, +0x1e node, +0x20 active}
 00402109	AiLink_Set	s32 __cdecl AiLink_Set(void *link, u16 id)	
-0040217a	AiGroup_Leave	s32 __cdecl AiGroup_Leave(void *ai)	[I]
-00402230	AiGroup_UpdateFollow	u32 __cdecl AiGroup_UpdateFollow(void *ai)	[I]
+0040217a	AiGroup_Leave	u8 __cdecl AiGroup_Leave(void *ai)	[I]
+00402230	AiGroup_UpdateFollow	u8 __cdecl AiGroup_UpdateFollow(void *ai)	[I]
 0040232f	AiGroup_UpdateFormation	u32 __cdecl AiGroup_UpdateFormation(void *ai)	[I]
-0040242d	AiGroup_UpdateRange	u32 __cdecl AiGroup_UpdateRange(void *ai, f32 a, f32 b)	[I]
+0040242d	AiGroup_UpdateRange	u8 __cdecl AiGroup_UpdateRange(void *ai, f32 a, f32 b)	[I]
 00402549	AiGroup_GetLeaderPos	f32 * __cdecl AiGroup_GetLeaderPos(void *ai, f32 *out)	asserts grp != NODE_NIL
-004025e1	AiGroup_GetLeader	void __cdecl AiGroup_GetLeader(void *ai)	
+004025e1	AiGroup_GetLeader	u16 __cdecl AiGroup_GetLeader(void *ai)	
 0040262e	Ai_ClearTarget	void __cdecl Ai_ClearTarget(void *ai)	AiLink_Clear(ai+0x114)
 00402644	Obj_SetFlag10	void __cdecl Obj_SetFlag10(void *obj)	sets bit 0x10 at +0x14
 0040265a	Obj_ClearFlag10	void __cdecl Obj_ClearFlag10(void *obj)	
@@ -458,13 +458,13 @@
 00402761	Ai_SetupGun	void __cdecl Ai_SetupGun(void *ai, s32 a, s32 b, s32 c, s32 d, s32 e, s32 which, s32 f, s32 g, s32 h)	gun 0 at +0x138, gun 1 at +0x164
 004027bc	AiGun_Update	void __cdecl AiGun_Update(void *ai, void *gun, f32 dt, s32 a)	[I]
 004029df	Ai_UpdateGun	void __cdecl Ai_UpdateGun(void *ai, f32 dt, s32 a, s32 which)	
-00402a26	Ai_FireWeapon	u16 __cdecl Ai_FireWeapon(void *ai, s32 type, void *frame, f32 *vel, u16 target, s32 arg, f32 delay)	Weapon_Fire with the AI object as owner
+00402a26	Ai_FireWeapon	u16 __cdecl Ai_FireWeapon(void *ai, s32 type, void *frame, f32 *spread, s32 target, f32 arg, f32 delay)	Weapon_Fire with the AI object as owner
 00402ac6	AiGun_SetTarget	void __cdecl AiGun_SetTarget(void *gun, s32 target)	
-00402ae9	Ai_SetGunTarget	void __cdecl Ai_SetGunTarget(void *ai, s32 target, s32 which)	
+00402ae9	Ai_SetGunTarget	void __cdecl Ai_SetGunTarget(void *ai, f32 dt, s32 which)	
 00402b28	Ai_GetVar14c	f32 __cdecl Ai_GetVar14c(void *ai)	
 00402b36	Ai_SetVar14c	s32 __cdecl Ai_SetVar14c(void *ai, f32 v)	
-00402b49	Ai_TurnToLeader	void __cdecl Ai_TurnToLeader(void *ai, void *frame, f32 a, f32 rate)	[I]
-00402c27	Ai_Wobble	void __cdecl Ai_Wobble(void *ai, void *frame, s8 mode)	[I]
+00402b49	Ai_TurnToLeader	void __cdecl Ai_TurnToLeader(void *ai, void *frame, f32 maxDist, f32 rate)	[I]
+00402c27	Ai_Wobble	void __cdecl Ai_Wobble(void *ai, void *frame, s32 mode)	[I]
 00402d26	Ai_CollectTargets	s32 __cdecl Ai_CollectTargets(void *a, u16 list, s16 *out)	up to 8 [I]
 00402e41	Ai_FindVisibleTarget	s16 __cdecl Ai_FindVisibleTarget(void *a, u16 list, s16 *out)	[I]
 00402f9d	Ai_FindTargetInList	s16 __cdecl Ai_FindTargetInList(void *a, u16 list)	[I]
@@ -562,7 +562,7 @@
 0045dd0c	Camera_LookAtEx	void __cdecl Camera_LookAtEx(f32 *eye, f32 *target, f32 *hpr)	same as Camera_LookAt, other caller set
 0045de4d	Camera_SetMode	void __cdecl Camera_SetMode(s32 vp, s32 mode, s32 arg)	[I]
 0045e03b	Camera_UpdateChase	void __cdecl Camera_UpdateChase(void *cam, f32 dt)	third-person chase camera [I]
-0045eb30	Camera_ClipToWorld	void __cdecl Camera_ClipToWorld(f32 *from, f32 *to)	keeps the camera above ground / out of terrain [I]
+0045eb30	Camera_ClipToWorld	void __cdecl Camera_ClipToWorld(void *cam)	keeps the camera above ground / out of terrain [I]
 0045edf0	Camera_GroundClearance	f32 __cdecl Camera_GroundClearance(f32 *pos)	[I]
 0045eea3	Camera_Shake	void __cdecl Camera_Shake(void *cam, f32 dt)	[I]
 0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target list at +0xf4
