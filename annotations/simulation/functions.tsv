@@ -106,12 +106,12 @@
 # --- src/craft/awing.c
 0040bbc0	Awing_Init	void __cdecl Awing_Init(void *vars, s32 player, u16 status)	finds model nodes (flaps, engines, guns), Craft_Reset, speed setup
 0040bfd1	Awing_Control	void __cdecl Awing_Control(void *vars, f32 dt)	throttle (brake=action 9, boost=action 0xc), Craft_Fly, camera, flap animation
-0040c476	Awing_AnimFlap	void __cdecl Awing_AnimFlap(void *node, void *info, f32 angle)	rebuilds a node matrix with an extra Y rotation
-0040c5d6	Craft_FindAimTarget	u16 __cdecl Craft_FindAimTarget(f32 *pos, f32 *dir, u16 list, f32 maxDist, f32 minDot, f32 *outPos)	nearest object of list inside the aiming cone [I]
-0040c8fc	Craft_FindAimTargetW	u16 __cdecl Craft_FindAimTargetW(ObjBody *body, f32 *aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed)	wrapper of Craft_FindAimTarget
+0040c476	Awing_AnimFlap	void __cdecl Awing_AnimFlap(void *node, NodeAnimInfo *info, f32 yawDeg)	node matrix: rest rotation then yaw (craft_anim.h)
+0040c5d6	Craft_FindAimTarget	u16 __cdecl Craft_FindAimTarget(ObjBody *body, HalVec3 *aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed, u8 side)	auto-aim over lists 0x1f,5,6,7 with lead; side 1/2 = not above/below the hull plane
+0040c8fc	Craft_FindAimTargetW	u16 __cdecl Craft_FindAimTargetW(ObjBody *body, HalVec3 *aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed)	Craft_FindAimTarget with side 0
 0040c924	Awing_FireLasers	void __cdecl Awing_FireLasers(void *vars, u32 gun, f32 *outPos)	
 0040caf1	Awing_Update	void __cdecl Awing_Update(void *vars, f32 dt)	engine sound/trails (Craft_UpdateEngine), weapons, aiming
-0040d047	Awing_AnimGun	void __cdecl Awing_AnimGun(void *node, void *info, f32 pitch)	gun-pod node matrix with the pitch
+0040d047	Awing_AnimGun	void __cdecl Awing_AnimGun(void *node, NodeAnimInfo *info, f32 pitchDeg)	node matrix: rest rotation then pitch
 0040d1a7	Awing_Handler	s32 __cdecl Awing_Handler(GameObj *obj, s16 msg, f32 *data)	player A-wing object (vars 0x4c): create/destroy/update/draw/hit/reset
 # --- src/craft/cockpit.c
 0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(CraftVars *cv, HalVec3 *dir, f32 strength)	[I] asserts ckpt != NULL; strength is pushed but not read
@@ -184,11 +184,11 @@
 00416690	Falcon_Init	void __cdecl Falcon_Init(void *vars, s32 player, u16 status)	
 0041692f	Falcon_Control	void __cdecl Falcon_Control(void *vars, f32 dt)	
 00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun)	
-00416e8a	Falcon_TurretAngle	f32 __cdecl Falcon_TurretAngle(f32 a, f32 b)	[I]
-00416f79	Falcon_FindNodes	void __cdecl Falcon_FindNodes(void *vars)	gun turrets top/bottom
-004171eb	Falcon_InitTurretNode	void __cdecl Falcon_InitTurretNode(void *node)	
-00417244	Falcon_AimTurrets	void __cdecl Falcon_AimTurrets(CraftVars *cv, void *vars, f32 dt)	
-00417542	Falcon_AnimTurret	void __cdecl Falcon_AnimTurret(void *node, void *info, f32 yaw, f32 pitch)	
+00416e8a	Falcon_TurretAngle	f32 __cdecl Falcon_TurretAngle(f32 cur, f32 target, f32 dt)	turn toward target at 70 deg/s the short way, wrap 0..360; snap within 0.35
+00416f79	Falcon_FindNodes	void __cdecl Falcon_FindNodes(CraftVars *cv, FalconVars *vars)	turret nodes top_trns/rohr_t_1/top_tr_2/rohr_t_2, parent chains, pivots
+004171eb	Falcon_InitTurretNode	void __cdecl Falcon_InitTurretNode(HalMatrix *out, void *node, void *root)	product of the parent node matrices up to root
+00417244	Falcon_AimTurrets	void __cdecl Falcon_AimTurrets(CraftVars *cv, FalconVars *vars, f32 dt)	two turrets: target per side (range 18, cos 0.89), yaw/pitch at 70 deg/s
+00417542	Falcon_AnimTurret	void __cdecl Falcon_AnimTurret(void *node, NodeAnimInfo *info, f32 deg, u8 axis)	rest rotation then yaw (0) or pitch (1)
 004176c6	Falcon_Update	void __cdecl Falcon_Update(void *vars, f32 dt)	
 0041787f	Falcon_Handler	s32 __cdecl Falcon_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/interceptor.c
@@ -200,7 +200,7 @@
 # --- src/craft/naboo.c
 00418d00	Naboo_Init	void __cdecl Naboo_Init(void *vars, s32 player, u16 status)	
 00419012	Naboo_Control	void __cdecl Naboo_Control(void *vars, f32 dt)	
-0041941f	Naboo_AnimFlap	void __cdecl Naboo_AnimFlap(void *node, void *info, f32 angle)	
+0041941f	Naboo_AnimFlap	void __cdecl Naboo_AnimFlap(void *node, NodeAnimInfo *info, f32 pitchDeg)	node matrix: pitch then rest rotation
 0041957f	Naboo_FireLasers	void __cdecl Naboo_FireLasers(void *vars, u32 gun)	
 00419755	Naboo_Update	void __cdecl Naboo_Update(void *vars, f32 dt)	
 00419a46	Naboo_Handler	s32 __cdecl Naboo_Handler(GameObj *obj, s16 msg, f32 *data)	
@@ -211,7 +211,7 @@
 # --- src/craft/speeder.c
 0041a4b0	Speeder_Init	void __cdecl Speeder_Init(void *vars, s32 player, u16 status)	
 0041a9c4	Speeder_Control	void __cdecl Speeder_Control(void *vars, f32 dt)	
-0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(void *node, void *info, f32 angle)	
+0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(HalMatrix *m, NodeAnimInfo *info, f32 pitchDeg)	matrix: pitch then rest rotation
 0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, CraftVars *cv)	
 0041b90a	Speeder_AimDir	void __cdecl Speeder_AimDir(void *vars, f32 *dir)	[I]
 0041ba07	Speeder_Update	void __cdecl Speeder_Update(void *vars, f32 dt)	lasers, tow cable hook/release/trip, secondary gauges, auto-aim, trails (speeder.cpp)
@@ -255,7 +255,7 @@
 0041f617	Craft_TrailWidth	void __cdecl Craft_TrailWidth(CraftVars *cv, void *trail)	[I]
 0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vars, s32 player, u16 status)	
 0041fcae	Vwing_Control	void __cdecl Vwing_Control(void *vars, f32 dt)	
-00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, void *info, f32 angle)	
+00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, NodeAnimInfo *info, f32 pitchDeg)	node matrix: rest rotation then pitch
 004205d3	Vwing_FireLasers	void __cdecl Vwing_FireLasers(void *vars, u32 gun, f32 roll, u8 flags, f32 *outPos)	
 0042085b	Vwing_Update	void __cdecl Vwing_Update(void *vars, f32 dt)	
 00420d39	Vwing_NextGun	u32 __cdecl Vwing_NextGun(void *vars)	[I]
@@ -288,8 +288,8 @@
 00425a80	Ywing_Init	void __cdecl Ywing_Init(void *vars, s32 player, u16 status)	
 00425d50	Ywing_Control	void __cdecl Ywing_Control(void *vars, f32 dt)	
 00426055	Ywing_FireLasers	void __cdecl Ywing_FireLasers(void *vars, u32 gun, f32 *outPos)	
-00426126	Ywing_AimTurret	void __cdecl Ywing_AimTurret(CraftVars *cv, void *vars, f32 dt)	
-004263a1	Ywing_AnimTurret	void __cdecl Ywing_AnimTurret(void *node, void *info, f32 yaw, f32 pitch)	
+00426126	Ywing_AimTurret	void __cdecl Ywing_AimTurret(CraftVars *cv, YwingVars *vars, f32 dt)	top turret: yaw asin toward target at 15 deg/s, pitch <= 22.5 snaps
+004263a1	Ywing_AnimTurret	void __cdecl Ywing_AnimTurret(void *node, NodeAnimInfo *info, f32 yawDeg, f32 pitchDeg)	rest rotation, pitch, yaw
 0042650d	Ywing_Update	void __cdecl Ywing_Update(void *vars, f32 dt)	
 0042685f	Ywing_Handler	s32 __cdecl Ywing_Handler(GameObj *obj, s16 msg, f32 *data)	
 00426d20	Debug_SaveScreenshot	void __cdecl Debug_SaveScreenshot(void)	hal_CaptureScreen to a numbered .bmp (%s%03d.bmp)

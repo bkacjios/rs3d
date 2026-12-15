@@ -1,5 +1,6 @@
 // Y-wing handler (funcmap ywing.c, 0x00425a80..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_anim.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
@@ -8,9 +9,9 @@ struct YwingVars {
     s32 player;            // +0x00
     s16 aimId;             // +0x04 -1 at init [I]
     u8 unk_06[2];
-    u32 unk_08;
-    u32 unk_0c;
-    void* gunInfo;         // +0x10 top turret "tpgn_trn" (gun_tn)
+    f32 turretYawTarget;   // +0x08 degrees: asin of the target's side offset (-90 .. 90)
+    f32 turretYaw;         // +0x0c follows turretYawTarget at 15 deg/s
+    NodeAnimInfo* gunInfo; // +0x10 top turret "tpgn_trn" (gun_tn)
     void* gunNode;         // +0x14
 };
 
@@ -124,14 +125,81 @@ void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status)
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 1, 350);
     Craft_ApplyTuning(cv, &kYwingTuning, true);
     vars->aimId = -1;
-    vars->unk_08 = 0;
-    vars->unk_0c = 0;
-    vars->gunNode = Craft_FindNode(cv, "tpgn_trn", &vars->gunInfo, "yv->gun_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 139);
+    vars->turretYawTarget = 0.0f;
+    vars->turretYaw = 0.0f;
+    vars->gunNode = Craft_FindNode(cv, "tpgn_trn", (void**)&vars->gunInfo, "yv->gun_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 139);
     Craft_InitSpeed(1.6875f, 2.25f, 3.375f, 0.375f, 0.1125f, 0.075f, cv);
 }
 RE_HOOK(0x00425A80, Ywing_Init);
 
-RE_FUNC(0x00426126, void, __cdecl, Ywing_AimTurret, (CraftVars* cv, YwingVars* vars, f32 dt));
+// Turret muzzle offset in cockpit view (Craft_LocalToWorld).
+static const HalVec3 kYwingTurretCockpit = {0.0f, -0.1f, -1.2f};   // 0x005ea7c0
+static const HalVec3 kYwingRight = {1.0f, 0.0f, 0.0f};             // 0x005ea7b0
+
+// 0x00426126: the top ion turret aims at the auto-aim target (range 11, cone cos 0.965, shot
+// speed 10): yaw = asin of the target direction's x in the craft frame, measured from the
+// "scnd" locator (or the cockpit offset in cockpit view); it pitches up to 22.5 degrees, only
+// toward a target below the locator. The yaw turns at 15 deg/s, the pitch snaps.
+void __cdecl Ywing_AimTurret(CraftVars* cv, YwingVars* vars, f32 dt)
+{
+    HalVec3 aim;
+    f32 pitch;
+    u16 id = Craft_FindAimTargetW(&cv->body, &aim, (u16)vars->aimId, 11.0f, 0.965f, 10.0f);
+    if (id != 0xffff) {
+        HalMatrix world, inv;
+        ObjFrame loc;
+        HalVec3 l, d;
+        vars->aimId = (s16)id;
+        Frame_ToMatrix(&world, &cv->body.frame, 1.0f);
+        hal_MtxInverse(&inv, &world);
+        Model_GetLocator(cv->inst, "scnd", 0, &loc, NULL, 0);
+        if (Viewport_Camera(vars->player)[2] == 3)
+            Craft_LocalToWorld(&loc.pos, &kYwingTurretCockpit, cv);
+        hal_MtxTransformPoint(&inv, &aim, &d);
+        hal_MtxTransformPoint(&inv, &loc.pos, &l);
+        d.x = d.x - l.x;
+        d.y = d.y - l.y;
+        d.z = d.z - l.z;
+        hal_VecNormalize(&d);
+        f32 y = d.y;
+        d.y = 0.0f;
+        f32 horiz = hal_VecNormalize(&d);
+        vars->turretYawTarget = Math_Asin(hal_VecDot(&d, (HalVec3*)&kYwingRight)) * 57.29578f;
+        if (y < 0.0f) {
+            pitch = Math_Acos(horiz) * 57.29578f;
+            if (pitch > 22.5f)
+                pitch = 22.5f;
+        } else {
+            pitch = 0.0f;
+        }
+    } else {
+        vars->turretYawTarget = 0.0f;
+        pitch = 0.0f;
+    }
+    if (vars->turretYaw < vars->turretYawTarget) {
+        vars->turretYaw = 15.0f * dt + vars->turretYaw;
+        if (vars->turretYaw > vars->turretYawTarget)
+            vars->turretYaw = vars->turretYawTarget;
+    } else {
+        vars->turretYaw = vars->turretYaw - 15.0f * dt;
+        if (vars->turretYaw < vars->turretYawTarget)
+            vars->turretYaw = vars->turretYawTarget;
+    }
+    Ywing_AnimTurret(vars->gunNode, vars->gunInfo, vars->turretYaw, pitch);
+}
+RE_HOOK(0x00426126, Ywing_AimTurret);
+
+// 0x004263a1: rest rotation, then pitch, then yaw.
+void __cdecl Ywing_AnimTurret(void* node, NodeAnimInfo* info, f32 yawDeg, f32 pitchDeg)
+{
+    HalMatrix* m = NodeAnim_Matrix(node);
+    NodeAnim_Begin(m, info);
+    NodeAnim_Rest(m, info);
+    hal_MtxRotateX(m, pitchDeg);
+    hal_MtxRotateY(m, yawDeg);
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x004263A1, Ywing_AnimTurret);
 
 // 0x0042650d: lasers (mode 0 alternates the two guns, mode 1 fires both; sound 2 at the shot),
 // the proton torpedoes (slot 0, action 0xe) and the ion cannon (slot 1, action 0x11), then the

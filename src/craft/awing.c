@@ -3,6 +3,7 @@
 // still run in the original.
 #include "simulation/craft.h"
 #include "simulation/craft_fire.h"
+#include "simulation/craft_anim.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
@@ -27,7 +28,107 @@ struct AwingVars {
     u8 unk_49[3];
 };
 
-RE_FUNC(0x0040C476, void, __cdecl, Awing_AnimFlap, (void* node, void* info, f32 angle));
+#define g_AimLists RE_ARRAY(0x005E8A00, u16)   // object classes auto-aim looks at: 0x1f, 5, 6, 7, 0xffff
+RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
+
+// 0x0040c5d6: auto-aim. Looks from maxDist/10 behind the craft at every live object of the aim
+// lists between that distance and maxDist*1.1 whose lead point (distance / shotSpeed seconds
+// ahead on its velocity; none for speed 0) lies inside the cone (dot with fwd > minDot) and on
+// the asked side of the hull. The current target is kept as soon as it passes; otherwise the
+// one with the least distance * (1 + (1 - dot) * 180) wins.
+u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
+                                f32 shotSpeed, u8 side)
+{
+    f32 back = maxDist * 0.1f;
+    HalVec3 eye;
+    eye.x = body->frame.pos.x - body->frame.fwd.x * back;
+    eye.y = body->frame.pos.y - body->frame.fwd.y * back;
+    eye.z = body->frame.pos.z - body->frame.fwd.z * back;
+    maxDist = maxDist * 1.1f;
+    u16 best = 0xffff;
+    f32 bestScore = 0.0f;
+    for (s32 k = 0; g_AimLists[k] != 0xffff; k++) {
+        ObjListIter it;
+        for (u16 id = List_First(g_ObjListIds[g_AimLists[k]], &it); id != 0xffff; id = List_Next(&it)) {
+            GameObj* obj = Obj_Get(id);
+            if (obj->flags & 0x100)
+                continue;
+            HalVec3 c;
+            if (obj->inst)
+                Object_GetCenter(obj->inst, &c);
+            else
+                c = ((ObjFrame*)obj->frame)->pos;
+            HalVec3 d;
+            d.x = c.x - eye.x;
+            d.y = c.y - eye.y;
+            d.z = c.z - eye.z;
+            f32 dist = hal_VecLength(&d);
+            if (!(dist < maxDist) || !(dist > back))
+                continue;
+            d.x = d.x / dist;
+            d.y = d.y / dist;
+            d.z = d.z / dist;
+            HalVec3 lead;
+            if (!(shotSpeed == 0.0f || shotSpeed != shotSpeed)) {
+                f32 t = dist / shotSpeed;
+                ObjBody* ob = (ObjBody*)obj->frame;
+                lead.x = ob->vel.x * t + c.x;
+                lead.y = ob->vel.y * t + c.y;
+                lead.z = ob->vel.z * t + c.z;
+                d.x = lead.x - eye.x;
+                d.y = lead.y - eye.y;
+                d.z = lead.z - eye.z;
+                hal_VecNormalize(&d);
+            } else {
+                lead = c;
+            }
+            f32 dot = hal_VecDot(&d, &body->frame.fwd);
+            if (!(dot > minDot))
+                continue;
+            switch (side) {
+            case 1:
+                if (hal_VecDot(&body->frame.up, &d) > 0.0f)
+                    continue;
+                break;
+            case 2:
+                if (!(hal_VecDot(&body->frame.up, &d) >= 0.0f))
+                    continue;
+                break;
+            }
+            if (id == currentId) {
+                *aimPos = lead;
+                return currentId;
+            }
+            dist = ((1.0f - dot) * 180.0f + 1.0f) * dist;
+            if (best != 0xffff && bestScore < dist)
+                continue;
+            best = id;
+            bestScore = dist;
+            *aimPos = lead;
+        }
+    }
+    return best;
+}
+RE_HOOK(0x0040C5D6, Craft_FindAimTarget);
+
+// 0x0040c8fc
+u16 __cdecl Craft_FindAimTargetW(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
+                                 f32 shotSpeed)
+{
+    return Craft_FindAimTarget(body, aimPos, currentId, maxDist, minDot, shotSpeed, 0);
+}
+RE_HOOK(0x0040C8FC, Craft_FindAimTargetW);
+
+// 0x0040c476: rest rotation, then the flap's yaw.
+void __cdecl Awing_AnimFlap(void* node, NodeAnimInfo* info, f32 yawDeg)
+{
+    HalMatrix* m = NodeAnim_Matrix(node);
+    NodeAnim_Begin(m, info);
+    NodeAnim_Rest(m, info);
+    hal_MtxRotateY(m, yawDeg);
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x0040C476, Awing_AnimFlap);
 
 // 0x0040bfd1: throttle, Craft_Fly, chase camera and flap animation.
 // Throttle: brake/boost step the target by 0.09375 per frame; the target stays in 2.25..5.625;
@@ -193,7 +294,16 @@ void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status)
 }
 RE_HOOK(0x0040BBC0, Awing_Init);
 
-RE_FUNC(0x0040D047, void, __cdecl, Awing_AnimGun, (void* node, void* info, f32 pitch));
+// 0x0040d047: rest rotation, then the gun pod's pitch.
+void __cdecl Awing_AnimGun(void* node, NodeAnimInfo* info, f32 pitchDeg)
+{
+    HalMatrix* m = NodeAnim_Matrix(node);
+    NodeAnim_Begin(m, info);
+    NodeAnim_Rest(m, info);
+    hal_MtxRotateX(m, pitchDeg);
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x0040D047, Awing_AnimGun);
 
 static const HalVec3 kAwingRight = {1.0f, 0.0f, 0.0f};   // 0x5e8a38
 static const HalVec3 kAwingUp = {0.0f, -1.0f, 0.0f};     // 0x5e8a28

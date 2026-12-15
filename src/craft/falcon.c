@@ -1,5 +1,6 @@
 // Millennium Falcon handler (funcmap falcon.c, 0x00416690..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_anim.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
@@ -7,6 +8,16 @@ typedef struct FalconVars FalconVars;
 struct FalconVars {
     s32 player;            // +0x00
     f32 speedScale;        // +0x04 throttle limit multiplier; Falcon_Control resets it to 1 each frame
+    NodeAnimInfo* info[4]; // +0x08 top turret base "top_trns", its barrels "rohr_t_1",
+                           //       bottom turret base "top_tr_2", its barrels "rohr_t_2"
+    void* node[4];         // +0x18
+    u16 target[2];         // +0x28 turret target ids (0xffff none); top, bottom
+    HalMatrix baseMtx[2];  // +0x2c each turret base's parent chain up to the model root
+    HalVec3 pivot[2];      // +0x8c each base's pivot (0 without one)
+    f32 yawTarget[2];      // +0xa4 degrees 0..360
+    f32 yaw[2];            // +0xac
+    f32 pitchTarget[2];    // +0xb4 degrees
+    f32 pitch[2];          // +0xbc
 };
 
 // 0x0041692f: A-wing-like throttle (2.25 .. 5.625, cruise 3.0, steps 0.09375) scaled by
@@ -19,7 +30,7 @@ void __cdecl Falcon_Control(FalconVars* vars, f32 dt)
 RE_HOOK(0x0041692F, Falcon_Control);
 
 void __cdecl Falcon_FireLasers(FalconVars* vars, u32 gun);
-RE_FUNC(0x00417244, void, __cdecl, Falcon_AimTurrets, (CraftVars* cv, FalconVars* vars, f32 dt));
+void __cdecl Falcon_AimTurrets(CraftVars* cv, FalconVars* vars, f32 dt);
 
 // 0x004176c6: the T-16 weapon update (the gun index is passed as a byte), then the turrets.
 void __cdecl Falcon_Update(FalconVars* vars, f32 dt)
@@ -104,7 +115,7 @@ static const CraftTuning kFalconTuning = {
     .unk_174 = 0.1f,
 };
 
-RE_FUNC(0x00416F79, void, __cdecl, Falcon_FindNodes, (FalconVars* vars));
+void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* vars);
 
 // 0x00416690: Falcon setup: tuning, shields 400, turret nodes, throttle 2.25 .. 5.625.
 void __cdecl Falcon_Init(FalconVars* vars, s32 player, u16 status)
@@ -113,7 +124,146 @@ void __cdecl Falcon_Init(FalconVars* vars, s32 player, u16 status)
     Craft_ApplyTuning(cv, &kFalconTuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
-    Falcon_FindNodes(vars);
+    Falcon_FindNodes(cv, vars);
     Craft_InitSpeed(2.25f, 3.0f, 5.625f, 0.65625f, 0.09375f, 0.1875f, cv);
 }
 RE_HOOK(0x00416690, Falcon_Init);
+
+// 0x00416e8a: turns a turret angle (degrees, 0..360) toward target at 70 deg/s the short way
+// round; snaps to it within 0.35 degrees.
+f32 __cdecl Falcon_TurretAngle(f32 cur, f32 target, f32 dt)
+{
+    if (__builtin_fabs((double)(target - cur)) > (double)0.35f) {
+        f32 step;
+        if (target > cur)
+            step = (target - cur > 180.0f) ? -70.0f * dt : 70.0f * dt;
+        else
+            step = (cur - target > 180.0f) ? 70.0f * dt : -70.0f * dt;
+        cur = cur + step;
+        if (cur < 0.0f)
+            cur = 360.0f + cur;
+        else if (cur > 360.0f)
+            cur = cur - 360.0f;
+    } else {
+        cur = target;
+    }
+    return cur;
+}
+RE_HOOK(0x00416E8A, Falcon_TurretAngle);
+
+// 0x004171eb: out = the product of the local matrices of node's parents up to (not including)
+// root: the turret base's frame in model space.
+void __cdecl Falcon_InitTurretNode(HalMatrix* out, void* node, void* root)
+{
+    hal_MtxIdentity(out);
+    for (u8* n = *(u8**)((u8*)node + 8); n != NULL && n != root; n = *(u8**)(n + 8)) {
+        HalMatrix prev = *out;
+        hal_MtxMul(NodeAnim_Matrix(n), &prev, out);
+    }
+}
+RE_HOOK(0x004171EB, Falcon_InitTurretNode);
+
+static inline void* Falcon_FindNode(CraftVars* cv, const char* name, NodeAnimInfo** info, const char* expr, int line)
+{
+    return Craft_FindNode(cv, name, (void**)info, expr, "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\falcon.c", line);
+}
+
+// 0x00416f79: the two quad-laser turrets (base and barrels each), their parent chains and
+// pivots; no targets, all angles 0. Falcon_Init passes the craft too (the old binding left
+// it out, so the original read vars as cv).
+void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* vars)
+{
+    vars->node[0] = Falcon_FindNode(cv, "top_trns", &vars->info[0], "fv->gun_t1_tn != NULL", 0x1b1);
+    vars->node[1] = Falcon_FindNode(cv, "rohr_t_1", &vars->info[1], "fv->gun_t2_tn != NULL", 0x1b3);
+    vars->node[2] = Falcon_FindNode(cv, "top_tr_2", &vars->info[2], "fv->gun_b1_tn != NULL", 0x1b6);
+    vars->node[3] = Falcon_FindNode(cv, "rohr_t_2", &vars->info[3], "fv->gun_b2_tn != NULL", 0x1b8);
+    Falcon_InitTurretNode(&vars->baseMtx[0], vars->node[0], (u8*)cv->inst + 0xc);
+    Falcon_InitTurretNode(&vars->baseMtx[1], vars->node[2], (u8*)cv->inst + 0xc);
+    if (vars->info[0]->flags & 1) {
+        vars->pivot[0] = vars->info[0]->pivot;
+    } else {
+        vars->pivot[0].z = 0.0f;
+        vars->pivot[0].y = 0.0f;
+        vars->pivot[0].x = 0.0f;
+    }
+    if (vars->info[2]->flags & 1) {
+        vars->pivot[1] = vars->info[2]->pivot;
+    } else {
+        vars->pivot[1].z = 0.0f;
+        vars->pivot[1].y = 0.0f;
+        vars->pivot[1].x = 0.0f;
+    }
+    vars->target[1] = 0xffff;
+    vars->target[0] = 0xffff;
+    vars->yaw[1] = 0.0f;
+    vars->yaw[0] = 0.0f;
+    vars->yawTarget[1] = 0.0f;
+    vars->yawTarget[0] = 0.0f;
+    vars->pitch[1] = 0.0f;
+    vars->pitch[0] = 0.0f;
+    vars->pitchTarget[1] = 0.0f;
+    vars->pitchTarget[0] = 0.0f;
+}
+RE_HOOK(0x00416F79, Falcon_FindNodes);
+
+// 0x00417244: each turret picks a target within 18 (cone cos 0.89, shot speed 12.5) on its own
+// side of the hull (top: side 1, bottom: side 2) and turns toward it at 70 deg/s; without one
+// it turns back to 0. The barrels only pitch toward a target below the top turret's base or
+// above the bottom one's; otherwise they level out.
+void __cdecl Falcon_AimTurrets(CraftVars* cv, FalconVars* vars, f32 dt)
+{
+    for (u32 i = 0; i < 2; i++) {
+        HalVec3 aim;
+        u16 id = Craft_FindAimTarget(&cv->body, &aim, vars->target[i], 18.0f, 0.89f, 12.5f, (u8)(i + 1));
+        if (id != 0xffff) {
+            HalMatrix world, inv;
+            HalVec3 local, d;
+            vars->target[i] = id;
+            hal_MtxMul((HalMatrix*)((u8*)cv->inst + 0x28), &vars->baseMtx[i], &world);
+            hal_MtxInverse(&inv, &world);
+            hal_MtxTransformPoint(&inv, &aim, &local);
+            d.x = local.x - vars->pivot[i].x;
+            d.y = local.y - vars->pivot[i].y;
+            d.z = local.z - vars->pivot[i].z;
+            hal_VecNormalize(&d);
+            f32 y = d.y;
+            d.y = 0.0f;
+            f32 horiz = hal_VecNormalize(&d);
+            vars->yawTarget[i] = Math_Acos(d.z) * 57.29578f;
+            if (d.x < 0.0f)
+                vars->yawTarget[i] = 360.0f - vars->yawTarget[i];
+            if ((y < 0.0f && i == 0) || (y > 0.0f && i == 1))
+                vars->pitchTarget[i] = Math_Acos(horiz) * 57.29578f;
+            else
+                vars->pitchTarget[i] = 0.0f;
+        } else {
+            vars->yawTarget[i] = 0.0f;
+            vars->pitchTarget[i] = 0.0f;
+        }
+        vars->yaw[i] = Falcon_TurretAngle(vars->yaw[i], vars->yawTarget[i], dt);
+        vars->pitch[i] = Falcon_TurretAngle(vars->pitch[i], vars->pitchTarget[i], dt);
+    }
+    Falcon_AnimTurret(vars->node[0], vars->info[0], vars->yaw[0], 0);
+    Falcon_AnimTurret(vars->node[1], vars->info[1], vars->pitch[0], 1);
+    Falcon_AnimTurret(vars->node[2], vars->info[2], vars->yaw[1], 0);
+    Falcon_AnimTurret(vars->node[3], vars->info[3], -vars->pitch[1], 1);
+}
+RE_HOOK(0x00417244, Falcon_AimTurrets);
+
+// 0x00417542: rest rotation, then yaw (axis 0) or pitch (axis 1).
+void __cdecl Falcon_AnimTurret(void* node, NodeAnimInfo* info, f32 deg, u8 axis)
+{
+    HalMatrix* m = NodeAnim_Matrix(node);
+    NodeAnim_Begin(m, info);
+    NodeAnim_Rest(m, info);
+    switch (axis) {
+    case 0:
+        hal_MtxRotateY(m, deg);
+        break;
+    case 1:
+        hal_MtxRotateX(m, deg);
+        break;
+    }
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x00417542, Falcon_AnimTurret);

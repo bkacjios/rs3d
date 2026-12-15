@@ -1,5 +1,6 @@
 // V-wing handler (funcmap vwing.c, 0x0041f990..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_anim.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
@@ -23,7 +24,16 @@ struct VwingVars {
 // (Craft_ThrottleFromStick holdReset, through __ftol).
 #define g_VwingBurnerEnded RE_GLOBAL(0x006461A0, f32)
 
-RE_FUNC(0x00420473, void, __cdecl, Vwing_AnimFlap, (void* node, void* info, f32 angle));
+// 0x00420473: rest rotation, then the flap's pitch.
+void __cdecl Vwing_AnimFlap(void* node, NodeAnimInfo* info, f32 pitchDeg)
+{
+    HalMatrix* m = NodeAnim_Matrix(node);
+    NodeAnim_Begin(m, info);
+    NodeAnim_Rest(m, info);
+    hal_MtxRotateX(m, pitchDeg);
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x00420473, Vwing_AnimFlap);
 
 // Speech line, with the original's quirk: only the low byte of the -1 mask is cleared, so the
 // line is `base` on level 15 and base - 0xe4 everywhere else.

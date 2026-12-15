@@ -1,5 +1,6 @@
 // Snowspeeder handler (funcmap speeder.c, 0x0041a4b0..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_anim.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 #include "simulation/towcable.h"
@@ -41,7 +42,15 @@ enum {
     ACT_AIRBRAKE_R = 11,
 };
 
-RE_FUNC(0x0041B57B, void, __cdecl, Speeder_AnimFlap, (void* mtx, void* info, f32 angle));
+// 0x0041b57b: as Naboo_AnimFlap, but it takes the node's matrix itself.
+void __cdecl Speeder_AnimFlap(HalMatrix* m, NodeAnimInfo* info, f32 pitchDeg)
+{
+    NodeAnim_Begin(m, info);
+    hal_MtxRotateX(m, pitchDeg);
+    NodeAnim_Rest(m, info);
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x0041B57B, Speeder_AnimFlap);
 
 // Every flap node hands its local matrix (+0x1c) to Speeder_AnimFlap.
 static inline void Speeder_Flap(SpeederVars* vars, int i, f32 angle)

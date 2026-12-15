@@ -59,9 +59,14 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
                             u16 objId);
 // 0x00423bf6 (xwing.cpp): launches the secondary weapon `type` from locator "scnd" sub `gun`.
 void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst, s32 type, s32 gun, u16 target);
-// Picks the auto-aim target ahead of the craft; returns its id or 0xffff.
-RE_FUNC(0x0040C8FC, u16, __cdecl, Craft_FindAimTargetW,
-        (ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed));
+// 0x0040c5d6 (awing.c): auto-aim target ahead of the craft (lists 0x1f, 5, 6, 7); returns its id
+// or 0xffff and the lead-corrected aim point. side 1: only targets not above the hull plane,
+// 2: only those not below it, 0: any.
+u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
+                                f32 shotSpeed, u8 side);
+// 0x0040c8fc: Craft_FindAimTarget with side 0.
+u16 __cdecl Craft_FindAimTargetW(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
+                                 f32 shotSpeed);
 RE_FUNC(0x0041EF0D, void, __cdecl, Craft_UpdateTrails, (s32 player, f32 dt));
 
 enum {

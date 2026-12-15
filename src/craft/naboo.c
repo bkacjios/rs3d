@@ -1,5 +1,6 @@
 // Naboo starfighter handler (funcmap naboo.c, 0x00418d00..).
 #include "simulation/craft_fire.h"
+#include "simulation/craft_anim.h"
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
@@ -14,7 +15,16 @@ struct NabooVars {
     void* flapNode[2];     // +0x1c
 };
 
-RE_FUNC(0x0041941F, void, __cdecl, Naboo_AnimFlap, (void* node, void* info, f32 angle));
+// 0x0041941f: the flap's pitch, then the rest rotation.
+void __cdecl Naboo_AnimFlap(void* node, NodeAnimInfo* info, f32 pitchDeg)
+{
+    HalMatrix* m = NodeAnim_Matrix(node);
+    NodeAnim_Begin(m, info);
+    hal_MtxRotateX(m, pitchDeg);
+    NodeAnim_Rest(m, info);
+    NodeAnim_End(m, info);
+}
+RE_HOOK(0x0041941F, Naboo_AnimFlap);
 
 // 0x00419012: throttle 1.6875 .. 6.0 (steps 0.3, cruise creep to 3.0, 0.3 per second of boost
 // held), hard bank on ACT_VIEW like the X-wing, Craft_Fly, chase camera, tail flaps follow the
