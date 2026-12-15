@@ -165,6 +165,7 @@ void __cdecl Bridge_CheckExit(void)
 }
 RE_HOOK(0x0044923E, Bridge_CheckExit);
 
+u32 __cdecl Level_GetCraftMask(u32 level);
 u32 __cdecl Level_GetCraftMaskBasic(s32 level);
 
 // 0044a4fc: briefing hint text of font 2 layer 1: strings 0x48 (+ 0x4b when the 0x400 progress bit
@@ -274,3 +275,86 @@ char* __cdecl Bridge_FormatLevelName(u8 level, u8 variant)
     return (char*)0x00648218 + slot * 0x30;
 }
 RE_HOOK(0x004472C4, Bridge_FormatLevelName);
+
+#define BR_ASSERT(cond, text, line) FRONTEND_ASSERT(cond, text, "select_level.c", line)
+RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
+
+#define g_ShipImages    RE_ARRAY(0x00649078, u16)         // [9] material per craft icon (HAL_MATERR if missing)
+#define g_ShipLayers    RE_ARRAY(0x00648EA0, FontLayer)   // [9] one single-glyph layer per icon
+#define g_ShipIconPos   RE_ARRAY(0x00649100, s16)         // [9][2] icon x,y in 640x480 screen pixels
+#define g_ShipScaleX    RE_ARRAY(0x005F24E8, f32)         // [9]
+#define g_ShipScaleY    RE_ARRAY(0x005F2510, f32)         // [9]
+#define g_ShipSlotPos   RE_ARRAY(0x005F2538, s16)         // [8 icons-1][8 slots][x,y] icon layout per count
+
+// 0044a0e4: load the nine craft icon bitmaps "blueprints/<name>" (xwing ... t16, xwing), make a
+// material of each and a one-glyph layer (scale from the 005f24e8/005f2510 tables, alpha 0xff)
+// in the bridge pool. The icon record is relocated in place and freed again after the material
+// was made.
+void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
+{
+    static const char* const names[9] = {"xwing", "ywing", "awing", "vwing", "speeder",
+                                          "falcon", "interceptor", "t16", "xwing"};
+    for (u32 i = 0; i < 9; i++) {
+        char path[32];
+        sprintf(path, "blueprints/%s", names[i]);
+        void* data = Data_Load(path);
+        BR_ASSERT(data != NULL, "tmp", 0x478);
+        HalTexInfo* tex = (HalTexInfo*)((u8*)data + 4);
+        Bitmap_Relocate(tex, (s32)tex);
+        HalMaterial mat = {};   // the original leaves all but the flags and name uninitialised
+        mat.flags = 1;
+        mat.scaleU = 1.0f;
+        mat.scaleV = 1.0f;
+        crt_strcpy(mat.name, tex->name);
+        *(u16*)((u8*)tex + 0x2e) = 0x2004;
+        g_ShipImages[i] = (u16)hal_MaterialCreateAuto(&mat, tex, 1);
+        BR_ASSERT(g_ShipImages[i] != 0xffff, "ShipImages[i] != HAL_MATERR", 0x483);
+        FontLayer* l = &g_ShipLayers[i];
+        memset(l, 0, sizeof(*l));
+        l->materials = &g_ShipImages[i];
+        l->unk_0a = 1;
+        l->numChars = 1;
+        l->scaleX = g_ShipScaleX[i];
+        l->scaleY = g_ShipScaleY[i];
+        l->flags = 3;
+        l->rgba[0] = 0;
+        l->rgba[1] = 0;
+        l->rgba[2] = 0;
+        l->rgba[3] = 0xff;
+        LayerPool_Add(pool, l, 10);
+        gsys_free(data);
+    }
+}
+RE_HOOK(0x0044A0E4, Bridge_LoadCraftIcons);
+
+#define g_CraftIconTint   RE_ARRAY(0x005F24D8, u32)   // [0] tint of an available craft, [1] of a locked one
+
+// 0044a2f2: lay out the craft icons of a level. Icon i is shown when craft i is selectable
+// (mask2: Level_GetCraftMaskBasic) and takes the next slot of the row for that many icons; it is
+// tinted by whether the full mask (Level_GetCraftMask) also has it.
+void __cdecl Bridge_ShowCraftInfo(LayerPool* pool, u8 level)
+{
+    u32 mask1 = Level_GetCraftMask(level) & ~0x100u;
+    u32 mask2 = Level_GetCraftMaskBasic(level) & ~0x100u;
+    s32 count = 0;
+    for (u32 i = 0; i < 9; i++)
+        if (mask2 & (1u << i))
+            count++;
+    s32 slot = 0;
+    for (u32 i = 0; i < 9; i++) {
+        FontLayer* l = &g_ShipLayers[i];
+        if (mask2 & (1u << i)) {
+            const s16* p = &g_ShipSlotPos[(count - 1) * 16 + slot * 2];
+            l->x = (f32)(((double)p[0] / 1.5f - 32.0f) * 640.0f / 512.0f);   // x87: one rounding at the store
+            g_ShipIconPos[i * 2] = (s16)(s32)l->x;
+            l->y = (f32)(((double)p[1] / 1.1f - 75.0f) * 340.0f / 340.0f);
+            g_ShipIconPos[i * 2 + 1] = (s16)(s32)l->y;
+            slot++;
+        }
+        *(u32*)l->rgba = (mask1 & (1u << i)) ? g_CraftIconTint[0] : g_CraftIconTint[1];
+        LayerPool_SetVisible(pool, l, (mask2 & (1u << i)) != 0);
+    }
+}
+RE_HOOK(0x0044A2F2, Bridge_ShowCraftInfo);
