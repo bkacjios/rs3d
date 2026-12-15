@@ -193,3 +193,63 @@ void __cdecl TowCable_Draw(void* drawArgs)
     }
 }
 RE_HOOK(0x0041E12E, TowCable_Draw);
+
+// 0x0041e377: follow the speeder around the walker's four legs (frames at stride 0x30 from
+// `legs`). flags[0] = direction (0 none yet, 1 increasing leg index, 2 decreasing), flags[1] =
+// current leg. Returns 0 (the cable slips) when the nearest leg is farther than radius or the
+// speeder skipped a leg / turned back; a full lap (passing leg 0 going up, leg 3 going down)
+// increments *laps.
+u8 __cdecl TowCable_CheckWrap(ObjBody* body, u8* flags, HalVec3* legs, f32 radius, u8* laps)
+{
+    const HalVec3* pos = (const HalVec3*)body;
+    f32 best = 1000.0f;
+    u8 nearest;   // (uninitialised in the original if no distance compares below 1000)
+    for (u8 i = 0; i < 4; i++) {
+        const HalVec3* leg = (const HalVec3*)((const u8*)legs + i * 0x30);
+        HalVec3 d = { leg->x - pos->x, leg->y - pos->y, leg->z - pos->z };
+        f32 len = hal_VecLength(&d);
+        if (!(len >= best)) {   // x87: NaN counts as nearer
+            best = len;
+            nearest = i;
+        }
+    }
+    if (best > radius)
+        return 0;
+    const u8 leg = flags[1];
+    if (nearest == leg)
+        return 1;
+    const u8 next = leg == 3 ? 0 : leg + 1;
+    const u8 prev = leg == 0 ? 3 : leg - 1;
+    switch (flags[0]) {
+    case 0:
+        if (nearest == next) {
+            flags[1] = nearest;
+            flags[0] = 1;
+            return 1;
+        }
+        if (nearest == prev) {
+            flags[1] = nearest;
+            flags[0] = 2;
+            return 1;
+        }
+        return 0;
+    case 1:
+        if (nearest == next) {
+            if (next == 0)
+                (*laps)++;
+            flags[1] = next;
+            return 1;
+        }
+        return 0;
+    case 2:
+        if (nearest == prev) {
+            if (prev == 3)
+                (*laps)++;
+            flags[1] = prev;
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+RE_HOOK(0x0041E377, TowCable_CheckWrap);

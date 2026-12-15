@@ -57,6 +57,8 @@ u32 __cdecl TowCable_CheckTarget(u32 serial);  // returns the state before the c
 u8 __cdecl TowCable_IsIdle(void);
 void __cdecl TowCable_Free(void);
 void __cdecl TowCable_Draw(void* drawArgs);
+// Laps of the cable around the walker's legs: 1 while the tow holds (verified).
+u8 __cdecl TowCable_CheckWrap(ObjBody* body, u8* flags, HalVec3* legs, f32 radius, u8* laps);
 void __cdecl TowCable_SegmentMatrix(TowCable* tc, TowSegment* seg, HalVec3* dir, f32 length, HalVec3* pos);
 
 // ---- still original --------------------------------------------------------------------------
