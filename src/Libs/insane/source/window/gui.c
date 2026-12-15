@@ -36,6 +36,7 @@
 #define g_lastX RE_GLOBAL(0x006CFC7C, s32)
 
 RE_FUNC(0x00566880, s32, __cdecl, Win_Create, (void **out, s32 a, s32 b, s32 c, s32 w, s32 h, s32 d, s32 e, s32 f, s32 g, s32 i));
+
 RE_FUNC(0x00566ABD, void, __cdecl, Win_Destroy, (void **win));
 RE_FUNC(0x00566B25, void, __cdecl, Win_ReapDestroyed, (void));
 

@@ -769,10 +769,10 @@
 00565105	Win_Fn565105		role not identified yet; size 576
 00565345	Win_Fn565345		role not identified yet; size 996
 00565729	Win_Fn565729		role not identified yet; size 175
-005657d8	Win_Fn5657d8		role not identified yet; size 113
+005657d8	Win_ToggleControl	void __cdecl Win_ToggleControl(void *win, u8 *ctl)	Toggles flag 0x10000 of a control, repaints and notifies
 00565849	Win_Fn565849		role not identified yet; size 639
 00565ad0	Win_CreateLabel	s32 __cdecl Win_CreateLabel(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags)	GUI+0x48 (guess): class proc 00565c1d, 0x10 bytes data
-00565c1d	Win_Fn565c1d		role not identified yet; size 74
+00565c1d	Win_ClassProc	s32 __cdecl Win_ClassProc(u8 *win, s32 msg, s32 a, s32 unused, s32 p1, s32 p2, s32 p3, s32 p4)	Forwards a message to the class proc with the class data as 4th argument
 00565c70	Win_CreateDialog	s32 __cdecl Win_CreateDialog(void *userData, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *title, s32 e, s32 f)	GUI+0x44 (guess from usage by the progress/message dialogs): window with class proc 00565f4f, 0x30 bytes class data
 00565f4f	Win_Fn565f4f		role not identified yet; size 451
 00566112	Win_Fn566112		role not identified yet; size 433
@@ -782,7 +782,7 @@
 00566880	Win_Create	s32 __cdecl Win_Create(void **out, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 a, u32 flags, void *bitmap, s32 userSize)	GUI+0x18: allocates a window object with userSize bytes of class data, links it into the parent, creates its backing bitmap (unless flags&3)
 00566abd	Win_Destroy	void __cdecl Win_Destroy(void **win)	GUI+0x1c: marks the window for deferred destruction
 00566b25	Win_ReapDestroyed	void __cdecl Win_ReapDestroyed(void)	GUI+0x20: frees windows marked by Win_Destroy
-00566b5a	Win_Fn566b5a		role not identified yet; size 119
+00566b5a	Win_FindDestroyed	s32 __cdecl Win_FindDestroyed(u8 *win)	Finds and unlinks the first window marked destroyed; 1 if found
 00566bd1	Win_Fn566bd1		role not identified yet; size 289
 00566cf2	Win_ResolveRect	void __cdecl Win_ResolveRect(s32 *x, s32 *y, s32 *w, s32 *h, void *parent, u32 flags)	GUI+0x24: converts relative/percent/anchored coordinates (flags 0x100.. 0x8000) against the parent client size
 00566e9b	Win_SetMargins	void __cdecl Win_SetMargins(void *win, s32 left, s32 top, s32 right, s32 bottom)	GUI+0x28: sets client margins and relayouts
