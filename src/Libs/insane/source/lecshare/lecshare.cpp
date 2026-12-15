@@ -498,14 +498,22 @@ s32 __cdecl LecShare_DefaultError(void) { return 0; }
 RE_HOOK(0x0050C66C, LecShare_DefaultError);
 
 // @ 0x0050c673  LecShare_StripBlanks
+static inline char *in_end(char *s) { return s + strlen(s); }
+
 void __cdecl LecShare_StripBlanks(char *s)
 {
     char *out = s;
     for (char *in = s; *in; in++) {
-        if (*in > ' ' && *in <= 0x7f) // signed char: bytes >= 0x80 are dropped too
-            *out++ = *in;
+        if (*in > ' ' && *in <= 0x7f) { // signed char: bytes >= 0x80 are dropped too
+            if (out != in)
+                *out = *in;
+            out++;
+        }
     }
-    *out = '\0';
+    // Write only when something was removed: callers pass string literals that live in the DLL's
+    // read-only data (the original EXE had them in writable .data).
+    if (out != in_end(s))
+        *out = '\0';
 }
 RE_HOOK(0x0050C673, LecShare_StripBlanks);
 

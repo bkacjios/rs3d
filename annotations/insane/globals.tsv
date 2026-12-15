@@ -13,7 +13,7 @@
 006b8e98	g_bundleLogName	char[264]	lookup log file name (tag 3, /l option)
 006b8fa0	g_bundleLogFile	void *	
 006b8fa8	g_bundleLooseDir	char[200]	loose-file override dir (tag 5)
-00634768	g_bundleDiskSwapFn	BundleDiskSwapFn	
+00634768	g_bundleDiskSwapFn	void *	 (BundleDiskSwapFn)
 00632950	g_lecShareHost	LecShareHost	The host interface table given to every register function; Error slot replaced by LecShare_Initialize
 006b2ff0	g_lecReady	s32	1 after all register functions ran; Acquire returns 0 before
 006b2ff4	g_lecDefaultCfg	const char *	LecShare_Initialize defaultCfg (game: "READANIM=insane_auto"), lowest priority
@@ -256,7 +256,7 @@
 006b9e44	g_bl16BitmapApi	BitmapVtbl *	BITMAP.clear
 006b9e48	g_bl16Host	LecShareHost *	
 006b9e4c	g_bl16HostParam	void *	
-006b9e50	g_bl16BlitHook	Bl16BlitFn	Bl16_Config tag 1; 0 = Bitmap_BlitLookup
+006b9e50	g_bl16BlitHook	void *	Bl16_Config tag 1; 0 = Bitmap_BlitLookup (Bl16BlitFn)
 006b9e54	g_bl16LastBitmap	InsaneBitmap *	bitmap shown by the last decode (Bl16_Config tag 3)
 006b9e58	g_bl16CurBuf	u16 *	buffer the next frame is decoded into
 006b9e5c	g_bl16PixelLookup	u16 *	65536 entries RGB565 -> destination pixel

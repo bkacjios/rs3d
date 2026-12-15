@@ -19,7 +19,7 @@
 0051f9fa	Bundle_DebugGetFlags	u32 __cdecl Bundle_DebugGetFlags(void)	
 0051fa04	Bundle_OpenDataFile	s32 __cdecl Bundle_OpenDataFile(BundleInfo *b)	Closes every other open bundle, tries "<searchdir><fileName>" for each search dir, accepts the first file longer than dataOffset; else calls disk-swap callback and retries. 0 ok, -1 fail
 0050b6a9	Bitmap_GetPixel	u32 __cdecl Bitmap_GetPixel(InsaneBitmap *bm, s32 x, s32 y)	Reads one pixel: indexed bitmaps return the byte, others go through the pixel converter 0052f874. Used by Pageres (funcmap puts it in lecshare.c)
-0050b720	LecShare_Initialize	LecShareHost * __cdecl LecShare_Initialize(LecErrorFn errorFn, LecRegisterEntry *list, const char *defaultCfg, const char *overrideCfg)	Clears the registry, stores the error hook and the two config strings, calls every register function of the 0-terminated list with (host, param), then sets g_lecReady (Acquire works only after that). Returns &g_lecShareHost
+0050b720	LecShare_Initialize	LecShareHost * __cdecl LecShare_Initialize(void *errorFn, LecRegisterEntry *list, const char *defaultCfg, const char *overrideCfg)	Clears the registry, stores the error hook and the two config strings, calls every register function of the 0-terminated list with (host, param), then sets g_lecReady (Acquire works only after that). Returns &g_lecShareHost
 0050b79c	LecShare_UnregisterAll	s32 __cdecl LecShare_UnregisterAll(void)	Calls LecModule.Unregister of every "LECMODULE=" entry, last published first
 0050b840	LecShare_Startup	s32 __cdecl LecShare_Startup(void)	Calls LecModule.Startup of every "LECMODULE=" entry in publish order; on failure prints "LecShare_Startup: Failed with module %s.", shuts down the started ones and returns the code
 0050b93d	LecShare_Shutdown	s32 __cdecl LecShare_Shutdown(void)	Calls LecModule.Shutdown from g_lecLastStarted back to the first entry. Returns 1 if nothing was started
@@ -138,7 +138,7 @@
 00552b7b	Timer_Stop	void __cdecl Timer_Stop(void)	Last stop closes the mutex, thread and event handles (the thread exits because the start count is 0)
 00552bbe	Timer_Suspend	void __cdecl Timer_Suspend(void)	
 00552be7	Timer_Resume	void __cdecl Timer_Resume(void)	
-00552c18	Timer_Add	s32 __cdecl Timer_Add(TimerCallback fn, s32 period, u32 flags, void *user)	First free slot 1..19, 0 if full
+00552c18	Timer_Add	s32 __cdecl Timer_Add(void *fn, s32 period, u32 flags, void *user)	First free slot 1..19, 0 if full
 00552cd7	Timer_Remove	void __cdecl Timer_Remove(s32 id)	
 00552cf8	Timer_SetPeriod	void __cdecl Timer_SetPeriod(s32 id, s32 period)	
 00552d28	Timer_Wait	void __cdecl Timer_Wait(s32 ticks)	Busy-waits until g_timerTime advanced by ticks
@@ -421,7 +421,7 @@
 00509cd2	AnimPlay_Unregister	void __cdecl AnimPlay_Unregister(void)	
 00509d09	AnimPlay_Startup	s32 __cdecl AnimPlay_Startup(void)	Acquires MEMORY.workspace, VIRTHERC.debug, STREAMER.spooler, ANIMFRAME.render, BITMAP.buffers, TIMER.clocks, SOUND.lipsync (none published in this exe)
 00509e6f	AnimPlay_Shutdown	void __cdecl AnimPlay_Shutdown(void)	
-00509f06	AnimPlay_PlayFile	s32 __cdecl AnimPlay_PlayFile(const char *name, s32 fps, u32 flags, s32 x, s32 y, s32 w, s32 h, s32 arg8, s32 arg9, AnimFrameCallback cb, s32 loops, s32 bufSize, s32 maxFrame)	ANIMPLAY+0x00. Blocking player: render bitmap w x h, Open/Update/Present until the end, callback stop or loops (0 = forever)
+00509f06	AnimPlay_PlayFile	s32 __cdecl AnimPlay_PlayFile(const char *name, s32 fps, u32 flags, s32 x, s32 y, s32 w, s32 h, s32 arg8, s32 arg9, void *cb, s32 loops, s32 bufSize, s32 maxFrame)	ANIMPLAY+0x00. Blocking player: render bitmap w x h, Open/Update/Present until the end, callback stop or loops (0 = forever)
 0050a112	AnimPlay_Open	s32 __cdecl AnimPlay_Open(AnimPlayer **out, const char *name, s32 fps, s32 bufSize, s32 maxFrame, u32 flags)	ANIMPLAY+0x04. Allocates the player, streamer, starts the frame and sync timers (1193180 / fps PIT ticks)
 0050a363	AnimPlay_GetFrameTimeMs	s32 __cdecl AnimPlay_GetFrameTimeMs(AnimPlayer *anim)	ANIMPLAY+0x08
 0050a385	AnimPlay_Update	s32 __cdecl AnimPlay_Update(AnimPlayer *anim, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 *palette, u32 *drew, u32 *palFlags, s32 arg9, s32 arg10)	ANIMPLAY+0x0c. Adapts the streamer pump size (5..12 x 2 KB) to the buffer fill, then AnimPlay_Step

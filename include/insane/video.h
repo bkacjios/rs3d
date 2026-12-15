@@ -148,8 +148,8 @@ typedef struct Bl16Glyph8 {
 } Bl16Glyph8;
 
 /* Optional replacement for the final blit of a decoded Bl16 frame (Bl16_Config tag 1). */
-typedef u32 (*Bl16BlitFn)(void *dst, s32 *clip, s32 x, s32 y, void *src, u32 *palette,
-                          const u16 *lookup);
+typedef u32 (*Bl16BlitFn)(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src,
+                          u32 *palette, const u16 *lookup);
 
 /* ---- ANIMFRAME=insane (0x62d738): frame chunk dispatcher ---- */
 typedef struct AnimFrameVtbl {

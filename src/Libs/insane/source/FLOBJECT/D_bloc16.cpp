@@ -101,8 +101,8 @@ s32 __cdecl Bl16_Register(LecShareHost *host, void *param)
 {
     g_bl16Host = host;
     g_bl16HostParam = param;
-    g_bl16Host->Publish("LECMODULE=insane_blocky16_flobdec", &g_bl16Module);
-    g_bl16Host->Publish("FLOBDEC=insane_blocky16", &g_bl16Flobdec);
+    g_bl16Host->Publish((char *)"LECMODULE=insane_blocky16_flobdec", &g_bl16Module);
+    g_bl16Host->Publish((char *)"FLOBDEC=insane_blocky16", &g_bl16Flobdec);
     return 0;
 }
 RE_HOOK(0x0052C5A0, Bl16_Register);
