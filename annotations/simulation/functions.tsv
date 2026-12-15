@@ -32,7 +32,7 @@
 0046f260	Frame_ToMatrix	void __cdecl Frame_ToMatrix(HalMatrix *out, ObjFrame *f, f32 scale)	columns (up x fwd, up, fwd) * scale, t = pos
 0046f34a	Frame_ToMatrixScaled	void __cdecl Frame_ToMatrixScaled(HalMatrix *out, ObjFrame *f, HalVec3 *scale)	per-axis scale
 0046f44c	Frame_FromMatrix	void __cdecl Frame_FromMatrix(ObjFrame *out, HalMatrix *m)	pos = t, fwd = column 2, up = column 1, then Frame_Orthonormalize
-0046f4c8	Frame_Orthonormalize	void __cdecl Frame_Orthonormalize(ObjFrame *f)	normalize fwd, up = fwd x (up x fwd) normalized
+0046f4c8	Frame_Orthonormalize	void __cdecl Frame_Orthonormalize(ObjFrame *f)	normalize fwd; right = up x fwd normalized; up = fwd x right
 0046f513	Frame_OrthonormalizeSnap	void __cdecl Frame_OrthonormalizeSnap(ObjFrame *f)	Frame_Orthonormalize then zero components with |c| < 005c0398
 0046f626	Frame_SetRotation	void __cdecl Frame_SetRotation(ObjFrame *f, f32 rx, f32 ry, f32 rz)	degrees, R = RotX(rx) * RotY(ry) * RotZ(rz); fwd = column 2, up = column 1
 0046f68a	Frame_GetEuler	void __cdecl Frame_GetEuler(ObjFrame *f, f32 *out)	out = {pitch, yaw, roll} degrees (roll 0 or 180)
