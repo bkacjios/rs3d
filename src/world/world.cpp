@@ -232,3 +232,205 @@ f32 __cdecl World_GetHeightEx(f32 x, f32 z, void* cache, WorldHit* out)
     return h;
 }
 RE_HOOK(0x004C8FB1, World_GetHeightEx);
+
+// ---------------------------------------------------------------------------------------------
+// Line of sight over the heightmap: 0x004c9973 World_LineOfSight, 0x004ca507 World_LosStep.
+//
+// Quirk (original bug): World_LineOfSight indexes the tile map and the tile records from the
+// ADDRESSES of the g_TileMap / g_TileRecords pointer variables (0x703fa0 / 0x703fa4) instead of
+// the arrays they point to, so it walks over the simulation globals that follow them in .bss. The test
+// therefore answers from unrelated data; it is kept as it is.
+#define g_LosTileMap     RE_ARRAY(0x00703FA0, u16)
+#define g_LosTileRecords RE_ARRAY(0x00703FA4, u8)
+
+// 0x004ca507: first crossing of the ray (a, b, c) + s * (d, e, f), s in [0, 1), with the 32
+// triangles of one tile (coordinates in quad units, heights in sample units); 1.0 = none. A
+// crossing only counts when it lies inside the quad being tested. A start a hair below 0 in x
+// or z is moved into the next tile period (+4).
+f32 __cdecl World_LosStep(f32 a, f32 b, f32 c, f32 d, f32 e, f32 f, const u8* rec)
+{
+    if (!(a + d >= -0.001f))
+        a = a + 4.0f;
+    if (!(c + f >= -0.001f))
+        c = c + 4.0f;
+    f32 best = 1.0f;
+    for (s32 j = 0; j < 4; j++) {
+        for (s32 i = 0; i < 4; i++) {
+            // Triangle at corner (i+1, j+1).
+            f32 gx = (f32)(Tile_Sample(rec, i, j + 1) - Tile_Sample(rec, i + 1, j + 1)) * 1.0f;
+            f32 gz = (f32)(Tile_Sample(rec, i + 1, j) - Tile_Sample(rec, i + 1, j + 1)) * 1.0f;
+            f32 num = ((f32)i + 1.0f - a) * gx + ((f32)Tile_Sample(rec, i + 1, j + 1) - b) +
+                      ((f32)j + 1.0f - c) * gz;
+            f32 den = gx * d + e + gz * f;
+            if (num >= 0.0f && !(num >= den)) {
+                f32 s = num / den;
+                if (!(s >= best) && (s32)(d * s + a) == i && (s32)(f * s + c) == j)
+                    best = s;
+            }
+            // Triangle at corner (i, j).
+            gx = (f32)(Tile_Sample(rec, i, j) - Tile_Sample(rec, i + 1, j)) * 1.0f;
+            gz = (f32)(Tile_Sample(rec, i, j) - Tile_Sample(rec, i, j + 1)) * 1.0f;
+            num = ((f32)i - a) * gx + ((f32)Tile_Sample(rec, i, j) - b) + ((f32)j - c) * gz;
+            den = gx * d + e + gz * f;
+            if (num >= 0.0f && !(num >= den)) {
+                f32 s = num / den;
+                if (!(s >= best) && (s32)(d * s + a) == i && (s32)(f * s + c) == j)
+                    best = s;
+            }
+        }
+    }
+    return best;
+}
+RE_HOOK(0x004CA507, World_LosStep);
+
+static inline const u8* World_LosRecord(const u16* tile)
+{
+    return g_LosTileRecords + (*tile & 0x1fff) * 0x1e;
+}
+
+// Fraction of a tile coordinate inside its tile (negative coordinates: 1 + p - trunc(p)).
+static inline f32 World_LosFrac(f32 p)
+{
+    return p >= 0.0f ? p - (f32)(s32)p : (1.0f + p) - (f32)(s32)p;
+}
+
+// 0x004c9973: walks the tiles along from..from+delta. Each tile whose maximum height (record
+// +3) is above the segment's lower end gets the exact triangle test (World_LosStep). Returns 1
+// on a ground hit; out (may be NULL) then gets World_GetHeight at the hit point, dist = |delta| * t
+// and unk_18 = t. `cache` is only passed on to World_GetHeight.
+s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldHit* out)
+{
+    f32 t = 0.0f;
+    // Position and direction in tile units (x, z) and sample units (y).
+    f32 px = (from->x - g_LevelBoxMinX) / 2.0f;
+    if (px == 0.0f || px != px)
+        px = 0.1f;
+    f32 pz = (from->z - g_LevelBoxMinZ) / 2.0f;
+    if (pz == 0.0f || pz != pz)
+        pz = 0.1f;
+    f32 py = (from->y - g_HeightBase) / g_HeightScale * 256.0f;
+    f32 dx = delta->x / 2.0f;
+    f32 dz = delta->z / 2.0f;
+    f32 dy = delta->y / g_HeightScale * 256.0f;
+    s32 w = g_MapWidth;
+    s32 hgt = g_MapHeight;
+    s32 outside = 0;
+    u16* tile;
+    if (!(px >= 0.0f)) {
+        tile = g_LosTileMap;
+        outside = 1;
+    } else if (!((f32)w > px)) {
+        tile = g_LosTileMap + w - 1;
+        outside = 1;
+    } else if (!(dx >= 0.0f) && !(px - (f32)(s32)px != 0.0f && px == px)) {
+        tile = g_LosTileMap + (s32)px - 1;   // on a tile edge moving down: the tile below
+    } else {
+        tile = g_LosTileMap + (s32)px;
+    }
+    if (!((f32)hgt > pz)) {
+        tile += w * (hgt - 1);
+        outside = 1;
+    } else if (!(pz >= 0.0f)) {
+        outside = 1;
+    } else if (!(dz >= 0.0f) && !(pz - (f32)(s32)pz != 0.0f && pz == pz)) {
+        tile += w * ((s32)pz - 1);
+    } else {
+        tile += w * (s32)pz;
+    }
+    if (!((f32)w > px + dx) || !(px + dx >= 0.0f))
+        outside = 1;
+    if (!((f32)hgt > pz + dz) || !(pz + dz >= 0.0f))
+        outside = 1;
+
+    for (;;) {
+        // Distance to the next tile edge along x and z.
+        f32 stepX, stepZ;
+        if (px >= 0.0f) {
+            stepX = dx >= 0.0f ? (f32)((s32)px + 1) - px : (f32)(s32)px - px;
+            if (stepX == 0.0f || stepX != stepX)
+                stepX = -1.0f;
+        } else {
+            stepX = dx >= 0.0f ? (1.0f - (f32)(s32)px) - px : -1.0f - (px - (f32)(s32)px);
+        }
+        if (pz >= 0.0f) {
+            stepZ = dz >= 0.0f ? (f32)((s32)pz + 1) - pz : (f32)(s32)pz - pz;
+            if (stepZ == 0.0f || stepZ != stepZ)
+                stepZ = -1.0f;
+        } else {
+            stepZ = dz >= 0.0f ? (1.0f - (f32)(s32)pz) - pz : -1.0f - (pz - (f32)(s32)pz);
+        }
+        f32 fracX = (dx == 0.0f || dx != dx) ? 1.0f : stepX / dx;
+        f32 fracZ = (dz == 0.0f || dz != dz) ? 1.0f : stepZ / dz;
+
+        if (fracX >= 1.0f && fracZ >= 1.0f) {
+            // The rest of the segment stays in this tile.
+            if ((dx == 0.0f || dx != dx) && (dz == 0.0f || dz != dz))
+                break;
+            const u8* rec = World_LosRecord(tile);
+            f32 top = (f32)(s8)rec[3];
+            if (!(top >= py) || !(top >= py + dy)) {
+                f32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f, dx * 4.0f, dy,
+                                      dz * 4.0f, rec);
+                if (!(r >= 1.0f))
+                    t = (r - r * t) + t;
+                else
+                    t = 1.0f;
+            } else {
+                t = 1.0f;
+            }
+            break;
+        }
+
+        const u8* rec = World_LosRecord(tile);
+        f32 top = (f32)(s8)rec[3];
+        if (!(fracX >= fracZ)) {
+            // The next edge crossed is an x edge.
+            if (!(top >= py) || !(top >= dy * fracX + py)) {
+                f32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f, stepX * 4.0f,
+                                      dy * fracX, dz * fracX * 4.0f, rec);
+                if (!(r >= 1.0f)) {
+                    t = fracX * r * (1.0f - t) + t;
+                    break;
+                }
+            }
+            t = (1.0f - t) * fracX + t;
+            pz = dz * fracX + pz;
+            dz = dz - dz * fracX;
+            py = dy * fracX + py;
+            dy = dy - dy * fracX;
+            px = px + stepX;
+            dx = dx - stepX;
+            if (!outside || ((s32)px > 0 && (s32)px < (s32)g_MapWidth))
+                tile += dx >= 0.0f ? 1 : -1;
+        } else {
+            // The next edge crossed is a z edge.
+            if (!(top >= py) || !(top >= dy * fracZ + py)) {
+                f32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f,
+                                      dx * fracZ * 4.0f, dy * fracZ, stepZ * 4.0f, rec);
+                if (!(r >= 1.0f)) {
+                    t = fracZ * r * (1.0f - t) + t;
+                    break;
+                }
+            }
+            t = (1.0f - t) * fracZ + t;
+            px = dx * fracZ + px;
+            dx = dx - dx * fracZ;
+            py = dy * fracZ + py;
+            dy = dy - dy * fracZ;
+            pz = pz + stepZ;
+            dz = dz - stepZ;
+            if (!outside || ((s32)pz > 0 && (s32)pz < (s32)g_MapHeight))
+                tile += dz >= 0.0f ? (s32)g_MapWidth : -(s32)g_MapWidth;
+        }
+    }
+
+    if (t >= 1.0f)
+        return 0;
+    if (out) {
+        World_GetHeight(delta->x * t + from->x, delta->z * t + from->z, cache, out);
+        out->dist = (f32)(crt_sqrt((double)(delta->x * delta->x + delta->y * delta->y + delta->z * delta->z)) * t);
+        out->unk_18 = t;
+    }
+    return 1;
+}
+RE_HOOK(0x004C9973, World_LineOfSight);
