@@ -185,3 +185,100 @@ void __cdecl Hangar_LoadShadows(void)
     gsys_free(data);
 }
 RE_HOOK(0x00446B6D, Hangar_LoadShadows);
+
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (u32* view));
+RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));
+RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x0048C52A, void, __cdecl, TexAnim_Tick, (f32 dt));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
+RE_FUNC(0x00428856, void, __cdecl, Fade_Begin, (LayerPool* pool, const s32* screen, f32 speed));
+RE_FUNC(0x0042896B, u8, __cdecl, Fade_Update, (LayerPool* pool, const s32* screen, f32 dt));
+RE_FUNC(0x0042895A, u8, __cdecl, Fade_IsActive, (void));
+RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
+RE_FUNC(0x00443B88, void, __cdecl, Hangar_Draw, (u32 frame));
+RE_FUNC(0x00443637, void, __cdecl, Hangar_UpdateLights, (void));
+RE_FUNC(0x0044341D, void, __cdecl, Hangar_UpdateVisible, (u32 idx));
+RE_FUNC(0x0044624C, void, __cdecl, Hangar_DrawObjects, (void));
+f32 __cdecl Frontend_GetFrameDelta(void);
+void __cdecl Input_PollMenu(void);
+FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
+
+#define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
+#define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
+#define g_HangarView        RE_ARRAY(0x00648430, u32)     // [0] node list, [2] layer draw list
+#define g_HangarResult      RE_GLOBAL(0x006482F4, s32)    // 0xfffffe = back
+#define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
+#define g_HangarCraftLabel  RE_ARRAY(0x005F1A70, u8)      // selected index -> label variant
+
+// 00443070: one frame of the hangar; 0xffffff while running, else the result (0xfffffe on back)
+u32 __cdecl Hangar_Run(u8 index)
+{
+    g_HangarDt = Frontend_GetFrameDelta();
+    gsys_PollInput();
+    Input_PollMenu();
+    g_HangarClock = g_HangarDt * 30.0f + g_HangarClock;
+    hal_IsRenderReady();
+    hal_BeginFrame();
+    FontFade_Update(RE_GLOBAL(0x00648494, FontFade*), g_HangarFadeScale, g_HangarDt);
+    Font_SetLayerAlpha(0, 0, (s8)(s32)(g_HangarFadeScale * 255.0f));
+    Font_SetLayerAlpha(2, 0, (s8)(s32)(RE_GLOBAL(0x006485E8, f32) * g_HangarFadeScale * 255.0f));
+    if (g_HangarSpeech != NULL && SpeechQueue_Update(g_HangarSpeech, g_HangarDt) == 1) {
+        g_HangarSpeech = NULL;
+        if (g_HangarCraftMap[g_HangarSelected] != g_HangarSpeechCraft) {
+            f32 delay = RE_GLOBAL(0x00648400, u8) ? 5.0f : 3.0f;
+            g_HangarSpeechTimer = delay;
+            RE_GLOBAL(0x00648400, u8) = 0;
+        }
+    }
+    TexAnim_Tick(g_HangarDt);
+    Hangar_SetLabel(index, (s8)g_HangarCraftLabel[g_HangarSelected], g_HangarDt);
+    Hangar_Draw(index);
+    g_HangarView[0] = 0;
+    g_HangarView[2] = 0;
+    Hangar_UpdateLights();
+    Hangar_UpdateVisible(RE_GLOBAL(0x006481F0, u16));
+    Hangar_UpdateVisible(RE_GLOBAL(0x006484B0, u16));
+    if (RE_GLOBAL(0x006484DC, u16) == 0x30)
+        Hangar_UpdateVisible(RE_GLOBAL(0x0064869C, u16));
+    hal_SetBorderFlagA(1);
+    hal_SetBorderFlagC(0);
+    hal_SetBorderFlagB(1);
+    for (s32 i = 0; i < (s32)RE_GLOBAL(0x006484DC, u16); i++) {
+        u16 f = *(u16*)(g_HangarEntries + i * 0x260 + 0x40);
+        if (!(f & 0x800) && (f & 4))
+            Hangar_UpdateVisible((u16)i);
+    }
+    hal_RenderView(g_HangarView);
+    hal_FinishView();
+    hal_SetBorderFlagA(0);
+    g_HangarView[0] = 0;
+    g_HangarView[2] = (u32)LayerPool_BuildDrawList(g_HangarPool);
+    Hangar_DrawObjects();
+    for (s32 i = 0; i < (s32)RE_GLOBAL(0x006484DC, u16); i++) {
+        u16 f = *(u16*)(g_HangarEntries + i * 0x260 + 0x40);
+        if (!(f & 0x800) && (f & 2) && !(f & 4))
+            Hangar_UpdateVisible((u16)i);
+    }
+    hal_RenderView(g_HangarView);
+    hal_TerminateFrameDL();
+    hal_EndFrame();
+    if ((Input_GetMenuKeys(RE_GLOBAL(0x006482F0, u8)) & 0x4000) && !Fade_IsActive()) {
+        sndVolume(0, 400, 0xfd);
+        sndVolume(0, 400, 0xfe);
+        g_HangarResult = 0xfffffe;
+        if (g_HangarSpeech != NULL)
+            Scroller_RequestStop((Scroller*)g_HangarSpeech);
+        Fade_Begin(g_HangarPool, (const s32*)g_HangarView, 24.0f);
+    }
+    if (Fade_Update(g_HangarPool, (const s32*)g_HangarView, g_HangarDt))
+        return g_HangarResult;
+    return 0xffffff;
+}
+RE_HOOK(0x00443070, Hangar_Run);
