@@ -20,8 +20,8 @@ RE_FUNC(0x0056bf40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u3
 RE_FUNC(0x00570fb0, u16, __fastcall, glide_TexGetFlags, (u16 tex));
 RE_FUNC(0x00573160, u16, __fastcall, d3dtex_GetFlags, (u16 tex));
 RE_FUNC(0x0056bff0, void, __fastcall, hal_SetFogDistance, (HalView* view, f32 dist));
-RE_FUNC(0x0056c2f0, u32, __fastcall, hal_BuildSpriteDL, (HalMatrix* modelView, HalObject* obj, HalView* view));
-RE_FUNC(0x0056ce40, u32, __fastcall, hal_BuildHeightmapDL, (HalMatrix* modelView, HalObject* obj, HalView* view));
+u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* view);
+u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalView* view);
 
 #define g_halMaterials     RE_ARRAY(0x0079ae80, HalMaterial)
 #define g_halDriverType    RE_GLOBAL(0x00790830, u8)
@@ -399,9 +399,7 @@ u8 __fastcall hal_BuildObjectDL(HalMatrix* modelView, HalMatrix* viewToModel, Ha
     if (obj->flags & HALOBJ_FIXEDDEPTH)
         hal_SetFogDistance(view, obj->fogDist);
     if (obj->flags & HALOBJ_SPRITES)
-        return (u8)hal_BuildSpriteDL(modelView, obj, view);
     if (obj->flags & HALOBJ_HEIGHTMAP)
-        return (u8)hal_BuildHeightmapDL(modelView, obj, view);
     return (u8)hal_BuildMeshDL(modelView, viewToModel, obj, view, 1);
 }
 RE_HOOK(0x0056c280, hal_BuildObjectDL);
