@@ -1,0 +1,168 @@
+// Fett/source/fett_slots.c: small class slots (GetValue / SetValue / MouseEvent / editor dialogs) of the
+// ANIM, SCROLL, FIELD and RADIO classes, read from the disassembly. Field offsets are into the object.
+// Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
+#include "fett_classio.h"
+
+#define g_guiSlots RE_GLOBAL(0x00708640, void **)
+
+RE_FUNC(0x0059EFB0, s32, __cdecl, Crt_Stricmp, (const char *a, const char *b));
+RE_FUNC(0x005508FB, s32, __cdecl, Rect_Contains, (const InsaneRect *r, s32 x, s32 y));
+RE_FUNC(0x004F30FC, void, __cdecl, FettAnim_Refresh_re, (FettObject *obj, s32 force));
+RE_FUNC(0x004F4042, void, __cdecl, FettScroll_Refresh_re, (FettObject *obj, s32 force));
+RE_FUNC(0x004FA28A, void, __cdecl, FettRadio_Refresh_re, (FettObject *obj, s32 force));
+RE_FUNC(0x004FC32B, void, __cdecl, FettField_Refresh_re, (FettObject *obj, s32 force));
+RE_FUNC(0x00504529, void, __cdecl, dbs_DatabaseClose_s, (void *db));
+RE_FUNC(0x005085A3, s32, __cdecl, FettGui_UseDatabaseDialog_s, (char *dir, char *name, s32 *record, s32 *field));
+
+typedef s32(__cdecl *ValueDlgFn)(s32 parent, const char *title, s32 count, ...);
+typedef s32(__cdecl *TextDlgFn)(s32 parent, const char *title, s32 max, char **text, const char *initial);
+typedef s32(__cdecl *FileDlgFn)(s32 parent, const char *title, char *dir, char *name, void *masks, char *dir2, char *name2);
+typedef s32(__cdecl *WinProc)(void *win, s32 msg, s32 a, s32 ud, s32 p1, s32 p2, s32 p3, s32 p4);
+
+// ---- ANIM (module and file name at +0x2e8 / +0x3b0, chosen copies at +0x1e0 / +0x2a8) -------------------
+
+// 004f3806: slot 13: asks for an animation file; on OK stores dir/name and refreshes.
+s32 __cdecl FettAnim_ChooseFileDialog(FettObject *obj)
+{
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)0x0060F0D8, FCHARS(obj, 0x1e0), FCHARS(obj, 0x2a8),
+                                          (void *)0x0060EDB8, FCHARS(obj, 0x1e0), FCHARS(obj, 0x2a8)) == 0) {
+        Crt_Strcpy(FCHARS(obj, 0x2e8), FCHARS(obj, 0x1e0));
+        Crt_Strcpy(FCHARS(obj, 0x3b0), FCHARS(obj, 0x2a8));
+        FettAnim_Refresh_re(obj, 1);
+    }
+    return 0;
+}
+RE_HOOK(0x004F3806, FettAnim_ChooseFileDialog);
+
+// 004f38ae: SetValue. msg 1 (a = dir, b = name, c = force): loads another animation file; msg 3: frame (a).
+s32 __cdecl FettAnim_SetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)
+{
+    if (msg == 1) {
+        if (a != 0 && b != 0) {
+            if (Crt_Stricmp(FCHARS(obj, 0x2e8), (const char *)a) != 0 || Crt_Stricmp(FCHARS(obj, 0x3b0), (const char *)b) != 0 ||
+                c != 0) {
+                Crt_Strcpy(FCHARS(obj, 0x2e8), (const char *)a);
+                Crt_Strcpy(FCHARS(obj, 0x3b0), (const char *)b);
+                FettAnim_Refresh_re(obj, 1);
+            }
+        }
+    } else if (msg == 3) {
+        FIELD(obj, 0x3f0) = a;
+        FettAnim_Refresh_re(obj, 1);
+    }
+    return 0;
+}
+RE_HOOK(0x004F38AE, FettAnim_SetValue);
+
+// 004f3976: GetValue. msg 2: *a = 1 when a clip is loaded (+0x3fc) and not playing (+0x418).
+s32 __cdecl FettAnim_GetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)
+{
+    if (msg == 2 && a != 0)
+        *(s32 *)a = (FIELD(obj, 0x3fc) != 0 && FIELD(obj, 0x418) == 0) ? 1 : 0;
+    return 0;
+}
+RE_HOOK(0x004F3976, FettAnim_GetValue);
+
+// ---- SCROLL (list: database at +0x9e0, selected item +0x9e4, first visible +0xb04, rect +0xb08) ---------
+
+// 004f4e08: EditText: pick another database / record / field, then refresh.
+void __cdecl FettScroll_EditText(FettObject *obj)
+{
+    if (FIELD(obj, 0x9e0) != 0) {
+        dbs_DatabaseClose_s((void *)FIELD(obj, 0x9e0));
+        FIELD(obj, 0x9e0) = 0;
+    }
+    FettGui_UseDatabaseDialog_s(FCHARS(obj, 0x9ec), FCHARS(obj, 0xab4), FPTR(obj, 0x9e4), FPTR(obj, 0x9e8));
+    FettScroll_Refresh_re(obj, 1);
+}
+RE_HOOK(0x004F4E08, FettScroll_EditText);
+
+// 004f572b: MouseEvent: a click inside the list rectangle selects the item under y.
+s32 __cdecl FettScroll_MouseEvent(FettObject *obj, s32 x, s32 y, s32 buttons)
+{
+    if (Rect_Contains((const InsaneRect *)FPTR(obj, 0xb08), x, y) != 0) {
+        s32 item = (y - FIELD(obj, 0xb0c)) / FIELD(obj, 0x9c8);
+        if (item >= 0 && item < FIELD(obj, 0x9c0) && FIELD(obj, 0xb04) + item < FIELD(obj, 0x9c4)) {
+            FIELD(obj, 0x9e4) = FIELD(obj, 0xb04) + item;
+            FIELD(obj, 0xb1c) = 0;
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004F572B, FettScroll_MouseEvent);
+
+// 004f5b1b: GetValue. msg 1: a = database dir, b = name; msg 4: *a = first visible item; msg 0x100: *a = selection.
+s32 __cdecl FettScroll_GetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)
+{
+    if (msg == 0x100) {
+        if (a != 0)
+            *(s32 *)a = FIELD(obj, 0x9e4);
+    } else if (msg == 1) {
+        if (a != 0)
+            Crt_Strcpy((char *)a, FCHARS(obj, 0x9ec));
+        if (b != 0)
+            Crt_Strcpy((char *)b, FCHARS(obj, 0xab4));
+    } else if (msg == 4) {
+        if (a != 0)
+            *(s32 *)a = FIELD(obj, 0xb04);
+    }
+    return 0;
+}
+RE_HOOK(0x004F5B1B, FettScroll_GetValue);
+
+// ---- FIELD (edit window handle at +0x1e0, max characters +0x1e4) --------------------------------------
+
+// 004fc4d8: properties dialog: maximum character count (1..50).
+void __cdecl FettField_EditProperties(FettObject *obj)
+{
+    s32 count = FIELD(obj, 0x1e4);
+    if (((ValueDlgFn)g_guiSlots[0x78 / 4])(0, "Field Properties", 1, "Max character count", &count, 1, 0x32) == 0) {
+        FIELD(obj, 0x1e4) = count;
+        FettField_Refresh_re(obj, 1);
+    }
+}
+RE_HOOK(0x004FC4D8, FettField_EditProperties);
+
+// 004fc564: GetValue. msg 1: asks the edit window to put its text into a (window proc message 0xc).
+s32 __cdecl FettField_GetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)
+{
+    if (msg == 1 && a != 0 && FIELD(obj, 0x1e0) != 0) {
+        u8 *win = (u8 *)FIELD(obj, 0x1e0);
+        WinProc proc = *(WinProc *)(win + 0x50);
+        if (proc != 0)
+            proc(win, 0xc, 0x18, 0, a, 0, 0, 0);
+    }
+    return 0;
+}
+RE_HOOK(0x004FC564, FettField_GetValue);
+
+// ---- RADIO (text at +0x20c, value at +0x228 scaled by +0x234 over the object's height) -----------------
+
+// 004fa944: EditText: edit the label (100 characters).
+void __cdecl FettRadio_EditText(FettObject *obj)
+{
+    const char *cur = FIELD(obj, 0x20c) != 0 ? (const char *)FIELD(obj, 0x20c) : (const char *)0x0066EDEC;
+    ((TextDlgFn)g_guiSlots[0x90 / 4])(0, "^f02Edit Text", 100, (char **)FPTR(obj, 0x20c), cur);
+    FettRadio_Refresh_re(obj, 1);
+}
+RE_HOOK(0x004FA944, FettRadio_EditText);
+
+// 004fad2e: MouseEvent: while a button is held, the value follows y inside the object (slider).
+s32 __cdecl FettRadio_MouseEvent(FettObject *obj, s32 x, s32 y, s32 buttons)
+{
+    if (buttons != 0) {
+        s32 top = obj->rect.y;
+        s32 h = obj->rect.h;
+        if (y > top + h - 1)
+            y = top + h - 1;
+        else if (y < top)
+            y = top;
+        s32 value = (y - top) * FIELD(obj, 0x234) / h;
+        if (value != FIELD(obj, 0x228)) {
+            FIELD(obj, 0x228) = value;
+            FIELD(obj, 0x2d8) = 0;
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004FAD2E, FettRadio_MouseEvent);

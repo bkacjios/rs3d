@@ -149,7 +149,7 @@
 004f3412	FettAnim_Draw	s32 __cdecl FettAnim_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
 004f3630	FettAnim_EditText	void __cdecl FettAnim_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004f3643	FettAnim_EditProperties	void __cdecl FettAnim_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
-004f3806	FettAnim_Slot13	void __cdecl FettAnim_Slot13(void)	vtbl+0x34 stub
+004f3806	FettAnim_ChooseFileDialog	s32 __cdecl FettAnim_ChooseFileDialog(FettObject *obj)	vtbl slot 13: asks for an animation file
 004f389b	FettAnim_Slot14	void __cdecl FettAnim_Slot14(void)	vtbl+0x38 stub
 004f38a0	FettAnim_ResizeQuery	s32 __cdecl FettAnim_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
 004f38a7	FettAnim_MouseEvent	s32 __cdecl FettAnim_MouseEvent(FettObject *obj, s32 x, s32 y, s32 buttons)	vtbl+0x40
