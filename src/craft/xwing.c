@@ -1137,6 +1137,197 @@ void __cdecl Secondary_Free(void)
 }
 RE_HOOK(0x00423B20, Secondary_Free);
 
+// ---- slot setup (weapons2.c 0x004212a0..0x004218b4, 0x0042437b..) --------------------------
+RE_FUNC(0x0046C343, u16, __cdecl, Texture_LoadResource, (const char* resName, const char* texName, u16 flags));
+#define g_HudTexNames        ((const char* const*)0x005EA388)   // [10] "ov/ov_target" .. "ov/ov_mtrack"
+#define g_ProfileSecondary   RE_GLOBAL(0x00704942, u8)    // GameInfo: secondary weapon type
+#define g_ProfileSecAmmo     RE_GLOBAL(0x00704943, u8)
+#define g_SecUpgradeFlags    RE_GLOBAL(0x0070423C, u32)   // GameInfo cheat/upgrade bits (player 0)
+
+static inline void Hud_InitSprite(HudSprite* spr, u16* tex)
+{
+    spr->unk_08 = 1;
+    spr->unk_0a = 1;
+    spr->unk_20 = 0;
+    spr->unk_14 = 3;
+    spr->tex = tex;
+}
+
+// 0x004215a3: back to idle (lock dropped for types 3 and 8); power 0 while player 0 flies the
+// X-wing with closed S-foils (Craft_IsBoosting false), else 1.
+void __cdecl Secondary_ResetSlot(SecondarySlot* s)
+{
+    switch (s->type) {
+    case 3:
+    case 8:
+        s->state = 0;
+        s->locked = 0;
+        s->quickShot = 0;
+        break;
+    case 1:
+    case 2:
+    case 4:
+    case 5:
+        s->state = 0;
+        break;
+    }
+    if (Player_GetCraftType(0) == 0 && !Craft_IsBoosting(0))
+        s->power = 0.0f;
+    else
+        s->power = 1.0f;
+}
+RE_HOOK(0x004215A3, Secondary_ResetSlot);
+
+// 0x004212a0: weapon type, ammo (0xff unlimited) and the HUD sprites ("ov/ov_*" textures:
+// reticle and lock reticle yellow, lock marker red with alpha 0xbe). Returns the type.
+u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)
+{
+    SecondarySlot* s = &g_Secondary[(u8)slot];
+    s->type = type;
+    s->ammo = ammo;
+    s->initialAmmo = ammo;
+    s->upgraded = upgraded;
+    s->cheat100 = (g_SecUpgradeFlags & 0x100) != 0;
+    s->fireOnRelease = (g_HudLoopFlags & 0x400) != 0;
+    for (u32 i = 0; i < 10; i++) {
+        s->hudTex[i] = Texture_LoadResource(g_HudTexNames[i], NULL, 0x2000);
+        if (s->hudTex[i] == 0xffff)
+            Assert_Fail("l->mid[i]!=HAL_MATERR", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\weapons2.c", 0x1b0);
+    }
+    Hud_InitSprite(&s->hudSprites[0], &s->hudTex[0]);
+    s->hudSprites[1] = s->hudSprites[0];
+    s->hudSprites[1].tex = &s->hudTex[1];
+    s->hudSprites[8] = s->hudSprites[0];
+    s->hudSprites[8].tex = &s->hudTex[8];
+    s->hudSprites[8].rgba[0] = 0xff;
+    s->hudSprites[8].rgba[1] = 0xd2;
+    s->hudSprites[8].rgba[2] = 0;
+    s->hudSprites[9] = s->hudSprites[8];
+    s->hudSprites[9].tex = &s->hudTex[9];
+    s->hudSprites[2].unk_08 = 1;
+    s->hudSprites[2].unk_0a = 1;
+    s->hudSprites[2].unk_20 = 0;
+    s->hudSprites[2].unk_14 = 3;
+    s->hudSprites[2].rgba[0] = 0xff;
+    s->hudSprites[2].rgba[1] = 0xd2;
+    s->hudSprites[2].rgba[2] = 0;
+    s->hudSprites[2].tex = &s->hudTex[2];
+    for (u32 i = 0; i < 5; i++) {
+        HudSprite* spr = &s->hudSprites[3 + i];
+        spr->unk_08 = 1;
+        spr->unk_0a = 1;
+        spr->unk_20 = 0;
+        spr->unk_14 = 3;
+        spr->rgba[0] = 0xff;
+        spr->rgba[1] = 0;
+        spr->rgba[2] = 0;
+        spr->rgba[3] = 0xbe;
+        spr->tex = &s->hudTex[3 + i];
+    }
+    Secondary_ResetSlot(s);
+    for (u32 i = 0; i < 2; i++)
+        g_Secondary[i].emitterActive = 0;
+    return s->type;
+}
+RE_HOOK(0x004212A0, Secondary_Setup);
+
+// 0x0042165b: slot 0 takes the profile's weapon; upgraded by cheat bit 0x800 (types 2, 3),
+// 0x10000 (type 4) or 0x2000 (types 5, 8). Other slots get the same type, never upgraded.
+u8 __cdecl Secondary_SetupFromProfile(u8 slot)
+{
+    u8 upgraded;
+    if (slot == 0) {
+        switch (g_ProfileSecondary) {
+        case 2:
+        case 3:
+            upgraded = (g_SecUpgradeFlags & 0x800) != 0;
+            break;
+        case 4:
+            upgraded = (g_SecUpgradeFlags & 0x10000) != 0;
+            break;
+        case 5:
+        case 8:
+            upgraded = (g_SecUpgradeFlags & 0x2000) != 0;
+            break;
+        default:
+            upgraded = 0;
+            break;
+        }
+    } else {
+        upgraded = 0;
+    }
+    return Secondary_Setup(slot, g_ProfileSecondary, g_ProfileSecAmmo, upgraded);
+}
+RE_HOOK(0x0042165B, Secondary_SetupFromProfile);
+
+// 0x0042171b: drops locks, stops the charge sound and resets both slots.
+void __cdecl Secondary_FreeAll(void)
+{
+    for (u8 slot = 0; slot < 2; slot++) {
+        SecondarySlot* s = &g_Secondary[slot];
+        if ((s->type == 3 || s->type == 8) && s->locked)
+            List_Free(s->lockRef);
+        if (s->emitterActive) {
+            sndRemoveEmitter(s->emitter);
+            s->emitterActive = 0;
+        }
+        Secondary_ResetSlot(s);
+    }
+}
+RE_HOOK(0x0042171B, Secondary_FreeAll);
+
+// 0x00421821
+void __cdecl Secondary_ResetAll(void)
+{
+    for (u8 slot = 0; slot < 2; slot++)
+        Secondary_ResetSlot(&g_Secondary[slot]);
+}
+RE_HOOK(0x00421821, Secondary_ResetAll);
+
+// 0x00421865
+void __cdecl Secondary_RestoreAmmo(void)
+{
+    for (u8 slot = 0; slot < 2; slot++)
+        g_Secondary[slot].ammo = g_Secondary[slot].initialAmmo;
+}
+RE_HOOK(0x00421865, Secondary_RestoreAmmo);
+
+// 0x0042437b: slot 0's predicted bomb impact point while the bomb sight is up.
+u8 __cdecl Secondary_GetBombTarget(HalVec3* out)
+{
+    SecondarySlot* s = &g_Secondary[0];
+    if (s->type == 4 && s->state && s->launchPoint) {
+        *out = s->targetPos;
+        return 1;
+    }
+    return 0;
+}
+RE_HOOK(0x0042437B, Secondary_GetBombTarget);
+
+// 0x004243c7: slot 0 is a bomb bay and armed.
+u8 __cdecl Secondary_IsType4Active(void)
+{
+    return g_Secondary[0].type == 4 && g_Secondary[0].state;
+}
+RE_HOOK(0x004243C7, Secondary_IsType4Active);
+
+// 0x004243fa
+u8 __cdecl Secondary_GetAmmo(void)
+{
+    return g_Secondary[0].ammo;
+}
+RE_HOOK(0x004243FA, Secondary_GetAmmo);
+
+// 0x00424410: 0 only while the player's X-wing S-foils are closed (state 1) and more than
+// 95 % through the move; the X-wing then flies faster and its secondary is offline.
+u8 __cdecl Craft_IsBoosting(u8 player)
+{
+    if (g_XwingFoilsClosed[player] == 1 && g_XwingFoilT[player] > 0.95f)
+        return 0;
+    return 1;
+}
+RE_HOOK(0x00424410, Craft_IsBoosting);
+
 // 0x0042268f: lock-on search over the object lists named by g_LockLists (0x5ea418: lists 31, 5,
 // 6, 7; the list index is the target class). A candidate is visible (flag 0x100 clear), 0..20
 // away and within acos(0.985) (~10 deg) of the forward axis; the nearest wins (ties: the later

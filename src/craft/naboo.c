@@ -302,3 +302,16 @@ void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick
     g_Throttle708158 = (u32)(s32)target;
 }
 RE_HOOK(0x0041A183, Craft_UpdateEngineEffects);
+
+#define g_StickThrottle     RE_GLOBAL(0x00706928, f32)   // g_CtrlAxes[0][2]
+
+// 0x0041a148: the stick throttle beyond its dead zones: 1 boost, -1 brake, 0.
+s32 __cdecl Craft_GetBoostState(void)
+{
+    if (g_StickThrottle > g_ThrottleDeadHigh)
+        return 1;
+    if (-g_ThrottleDeadLow > g_StickThrottle)
+        return -1;
+    return 0;
+}
+RE_HOOK(0x0041A148, Craft_GetBoostState);

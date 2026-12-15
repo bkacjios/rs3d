@@ -1273,7 +1273,7 @@ RE_HOOK(0x00415750, Craft_Collide);
 // Per-viewport fixed camera objects, stride 0x3e0 (the default chase camera of each player). [I]
 #define g_ViewCameras    (((u8*)(0x007065B8)))
 
-RE_FUNC(0x0042171B, void, __cdecl, Secondary_FreeAll, (void));
+void __cdecl Secondary_FreeAll(void);   // xwing.c
 RE_FUNC(0x0041C71D, void, __cdecl, Speeder_NotifyCableCut, (void));
 RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
 RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));

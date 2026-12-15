@@ -17,9 +17,9 @@ void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765
 void __cdecl Craft_FreeAttached(CraftVars* cv);   // cockpit.c
 void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.cpp
 void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame);   // xwing.c
-RE_FUNC(0x004212A0, u8, __cdecl, Secondary_Setup, (u32 slot, u8 type, u8 ammo, u8 upgraded));
-RE_FUNC(0x0042165B, u8, __cdecl, Secondary_SetupFromProfile, (u8 slot));  // returns the weapon type
-RE_FUNC(0x00421821, void, __cdecl, Secondary_ResetAll, (void));
+u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded);   // xwing.c
+u8 __cdecl Secondary_SetupFromProfile(u8 slot);   // returns the weapon type
+void __cdecl Secondary_ResetAll(void);
 void __cdecl Secondary_Free(void);   // xwing.c
 RE_FUNC(0x0041E8E7, void, __cdecl, Trails_Create, (CraftVars* cv, s32 player, void* params));
 RE_FUNC(0x0041E852, void, __cdecl, Trails_Reset, (s32 player));

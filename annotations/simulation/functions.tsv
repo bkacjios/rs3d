@@ -261,8 +261,8 @@
 00420d39	Vwing_NextGun	u32 __cdecl Vwing_NextGun(void *vars)	[I]
 00420d83	Vwing_Handler	s32 __cdecl Vwing_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/weapons2.c: secondary weapons, 2 slots x 0x278 at 0x707ae0
-004212a0	Secondary_Setup	u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)	type 1..8 (proton torpedo, cluster missile, homing, bomb, ...) [I]
-004215a3	Secondary_ResetSlot	void __cdecl Secondary_ResetSlot(void *slot)	
+004212a0	Secondary_Setup	u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)	type, ammo, HUD textures ov/ov_* and sprites; returns type
+004215a3	Secondary_ResetSlot	void __cdecl Secondary_ResetSlot(SecondarySlot *s)	idle state, lock dropped (3, 8); power 0 for the X-wing with closed S-foils
 0042165b	Secondary_SetupFromProfile	u8 __cdecl Secondary_SetupFromProfile(u8 slot)	type/ammo from g_Lives[2..3], upgrades from the cheat/progress bits; returns the weapon type
 0042171b	Secondary_FreeAll	void __cdecl Secondary_FreeAll(void)	
 # --- src/craft/xwing.c
@@ -275,10 +275,10 @@
 00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *rgba, u8 gauge, u8 on, u8 armed, u8 bomb, f32 power)	green; alpha 100 or 100*(1-gauge/190) (bomb /200), times power
 00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	frees slot 0 HUD materials, lock refs (types 3/8), charge emitters
 00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody *body, ModelInst *inst, s32 type, s32 gun, u16 target)	launches the secondary by type from locator scnd (bomb: zb) (xwing.cpp)
-0042437b	Secondary_GetBombTarget	s32 __cdecl Secondary_GetBombTarget(f32 *out)	slot 0 type 4 with a target
+0042437b	Secondary_GetBombTarget	u8 __cdecl Secondary_GetBombTarget(HalVec3 *out)	slot 0 bomb impact point while armed
 004243c7	Secondary_IsType4Active	s32 __cdecl Secondary_IsType4Active(void)	
 004243fa	Secondary_GetAmmo	u8 __cdecl Secondary_GetAmmo(void)	slot 0 ammo
-00424410	Craft_IsBoosting	u8 __cdecl Craft_IsBoosting(u8 player)	[I] 006461a8/006461b8
+00424410	Craft_IsBoosting	u8 __cdecl Craft_IsBoosting(u8 player)	0 while the X-wing S-foils are closed (state 1, t > 0.95)
 0042445a	Xwing_Init	void __cdecl Xwing_Init(s32 *vars, s32 player, u16 status)	wngrot_a/b nodes (S-foils)
 004247e1	Xwing_Control	void __cdecl Xwing_Control(void *vars, f32 dt)	
 00424f84	Xwing_FireLasers	void __cdecl Xwing_FireLasers(void *vars, u32 gun, f32 *outPos)	
