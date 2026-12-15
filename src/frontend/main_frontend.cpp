@@ -171,3 +171,332 @@ u32 __cdecl Frontend_GetDifficulty(u8 level)
     return level < 5 ? 4 : 5;
 }
 RE_HOOK(0x0043D2E0, Frontend_GetDifficulty);
+
+// ---------------------------------------------------------------------------------------------
+// Screen state machine
+// ---------------------------------------------------------------------------------------------
+
+// Originals called from the screen state machine (all cdecl unless noted; the screens are not decompiled yet).
+RE_FUNC(0x00592E45, void, __cdecl, sndSilence, (void));
+RE_FUNC(0x00593788, u8, __cdecl, sndIsIdle, (void));
+RE_FUNC(0x00588070, void, __fastcall, gsys_ChangeMode, (void* video, void* hal, void* sound));
+RE_FUNC(0x00586B90, int, __stdcall, gsys_RegisterResource, (const char* name));
+RE_FUNC(0x00586D40, void, __stdcall, gsys_UnregisterResource, (int group));
+RE_FUNC(0x00488860, void, __cdecl, SongMgr_Stub0, (int arg));
+RE_FUNC(0x0048886A, void, __cdecl, SongMgr_Stub1, (void));
+RE_FUNC(0x0045D2B0, void, __cdecl, Audio_LoadSoundBanks, (void));
+RE_FUNC(0x0045D440, void, __cdecl, Audio_Shutdown, (void));
+RE_FUNC(0x0048CCF2, void, __cdecl, TextRes_LoadGame, (const char* name));
+RE_FUNC(0x0048CE2C, void, __cdecl, TextRes_Free, (void));
+RE_FUNC(0x00428840, void, __cdecl, Fade_Init, (void));
+RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
+RE_FUNC(0x004DBF00, void, __cdecl, PC_StartShell, (void));
+RE_FUNC(0x004DC052, void, __cdecl, FettMain_ShutdownFett, (void));
+RE_FUNC(0x004DC09A, u16, __cdecl, FettMain_FruteLoop, (u32 arg, u32 freeMask));
+RE_FUNC(0x004D9D92, u32, __cdecl, AddCraft_LoadKoelsch, (u32 arg));
+RE_FUNC(0x0043CB2D, u32, __cdecl, Frontend_DebugMenu, (u8 kind, const char* title));
+RE_FUNC(0x0044AEA0, void, __cdecl, Title_Run, (u8 arg0, u8 mode));
+RE_FUNC(0x00457046, void, __cdecl, Tally_Run, (u8 arg0, void* stats, u8 level, u8 arg));
+RE_FUNC(0x0043EC30, void, __cdecl, Scroller_Run, (u8 arg0, u8 chapter));
+RE_FUNC(0x00459483, void, __cdecl, Credits_Run, (u8 arg0));
+RE_FUNC(0x0045B1F2, void, __cdecl, Intro_Run, (u8 arg0));
+RE_FUNC(0x0045B880, void, __cdecl, Ending_Run, (u8 arg0));
+RE_FUNC(0x004413D5, void, __cdecl, Hangar_Init, (u8 a, s8 level, u32 craftMask, u8 index));
+RE_FUNC(0x00443070, u32, __cdecl, Hangar_Run, (u8 index));
+RE_FUNC(0x004435E3, void, __cdecl, Hangar_Shutdown, (void));
+RE_FUNC(0x00447680, void, __cdecl, Bridge_Init, (u8 curLevel, u32 firstMask, u32 lastMask));
+RE_FUNC(0x00447F9F, s32, __cdecl, Bridge_Run, (void));
+RE_FUNC(0x0044828A, void, __cdecl, Bridge_Shutdown, (void));
+RE_FUNC(0x00475037, void, __cdecl, Debug_ScreenshotKey, (void));
+
+void __cdecl Save_ClearDirtyFlag(void);     // load_save.cpp
+void __cdecl Save_ResetPakState(void);      // load_save.cpp
+void __cdecl Input_ClearMenuKeys(void);     // queue.cpp
+
+// AppDescriptor (0x4c bytes) passed BY VALUE to Shell_CopyDisplayConfig(dst, src): 19 dwords on the stack.
+struct AppDescriptorBytes { u32 w[19]; };
+RE_FUNC(0x004DA1DB, void, __cdecl, Shell_CopyDisplayConfig, (void* dst, AppDescriptorBytes src));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+
+#define g_FrontendState     RE_GLOBAL(0x00647CE4, u16)
+#define g_FrontendActive    RE_GLOBAL(0x007041E0, u8)
+#define g_AppDescriptorLive ((u8*)0x005F8898)       // current AppDescriptor (0x4c bytes)
+#define g_SavedAppDescriptor ((u8*)0x00647C98)      // copy taken on entry, restored on exit
+#define g_ShellDescriptor   ((u8*)0x00703580)       // scratch AppDescriptor for the shell loop
+#define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
+#define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
+#define g_Unk704963         RE_GLOBAL(0x00704963, u8)
+#define g_ShellQuitState    RE_GLOBAL(0x00653004, u8)
+#define g_ShellResult       RE_GLOBAL(0x00605464, u16)
+#define g_MissionResult     RE_GLOBAL(0x00704944, u8)
+#define g_Unk704254         RE_GLOBAL(0x00704254, u8)
+#define g_Unk704258         RE_GLOBAL(0x00704258, u32)
+#define g_VideoFeature      RE_GLOBAL(0x00703604, u32)       // g_Settings.videoFeature
+#define g_VideoDeviceList   RE_GLOBAL(0x00704CD8, u8*)       // per device: driverType at [dev + 1]
+#define g_DemoLevelTable    RE_ARRAY(0x005F1020, u8)         // level of each attract demo
+#define g_FrontendResGroup  RE_GLOBAL(0x007051F0, int)
+#define g_ScreenModes       RE_ARRAY(0x005F0F40, u8)         // [state * 14]: width, height, hal 08/0a (u16), sound enabled/voices/channels
+
+// Per frontend state video/audio mode, from the table at 005f0f40 (14 bytes per state).
+static void Frontend_ApplyScreenMode()
+{
+    const u8* e = &g_ScreenModes[(u32)g_FrontendState * 14];
+    u8* d = g_AppDescriptorLive;
+    *(u16*)(d + 0x12) = *(const u16*)(e + 0);     // video.width
+    *(u16*)(d + 0x14) = *(const u16*)(e + 2);     // video.height
+    *(u16*)(d + 0x34) = *(const u16*)(e + 4);     // hal.unk_08
+    *(u16*)(d + 0x36) = *(const u16*)(e + 6);     // hal.unk_0a
+    d[0x20] = e[8];                               // sound.enabled
+    d[0x21] = e[9];                               // sound.voices
+    d[0x22] = e[10];                              // sound.channels
+    // hal flag bit 0 (hardware 3D): off for the shell/title states when the device driver type is 1
+    u32* halFlags = (u32*)(d + 0x2c);
+    bool forceOff = false;
+    if (g_VideoFeature != 0) {
+        u8 device = d[0x38];
+        if (g_VideoDeviceList[device + 1] == 1) {
+            u32 st = g_FrontendState;
+            if (st == 1 || (st > 2 && st < 0xe))
+                forceOff = true;
+        }
+    }
+    if (forceOff)
+        *halFlags &= ~1u;
+    else if (g_VideoFeature != 0)
+        *halFlags |= 1;
+    else
+        *halFlags &= ~1u;
+}
+
+// Start the demo of the current attract index: level from the demo table, default craft of that level.
+static void Frontend_StartDemo()
+{
+    g_GameInfo.level = g_DemoLevelTable[g_GameInfo.demoIndex];
+    g_GameInfo.craft = (u8)g_LevelDefaultCraft[g_GameInfo.level];
+    g_GameInfo.unk_02 = 0;
+}
+
+// 0043c97e: level select (the "bridge"). The player may pick levels up to the highest unlocked one
+// (15 at most; cheats/progress bits extend it to the bonus levels 16, 17, 18). Returns false on back.
+// `info` points at the level byte (GameInfo.level). The 2nd parameter is passed on to Bridge_Init.
+bool __cdecl Frontend_SelectLevel(u8* info, u8 bridgeArg)
+{
+    u32 highest = g_HighestLevel;
+    if (highest > 0xf)
+        highest = 0xf;
+    if (g_ProgressWords[0] & 1)
+        highest = 0xf;
+    if ((g_GameInfo.cheatFlags & 0x200000) || (g_ProgressWords[0] & 0x4000000))
+        highest = 0x10;
+    if ((g_GameInfo.cheatFlags & 0x400000) || (g_ProgressWords[0] & 0x8000000))
+        highest = 0x11;
+    if ((g_GameInfo.cheatFlags & 0x800000) || (g_ProgressWords[0] & 0x10000000))
+        highest = 0x12;
+    u32 current = (*info > highest) ? highest : *info;
+    Bridge_Init(bridgeArg, 1u << (current & 0x1f), (1u << ((highest + 1) & 0x1f)) - 1);
+    s32 r;
+    do {
+        r = Bridge_Run();
+        Debug_ScreenshotKey();
+    } while (r == 0xffffff);
+    Bridge_Shutdown();
+    if (r != 0xfffffe) {
+        *info = (u8)r;
+        info[2] = 0;
+    }
+    return r != 0xfffffe;
+}
+RE_HOOK(0x0043C97E, Frontend_SelectLevel);
+
+// 0043cab5: craft select (hangar) for level `index`. Returns false on back.
+bool __cdecl Frontend_SelectCraft(GameInfo* info, u8 level, u32 index)
+{
+    u32 mask = Level_GetCraftMask(index);
+    Hangar_Init(level, (s8)g_LevelDefaultCraft[index], mask, (u8)index);
+    u32 r;
+    do {
+        r = Hangar_Run((u8)index);
+        Debug_ScreenshotKey();
+    } while (r == 0xffffff);
+    Hangar_Shutdown();
+    if (r != 0xfffffe)
+        info->craft = (u8)r;
+    return r != 0xfffffe;
+}
+RE_HOOK(0x0043CAB5, Frontend_SelectCraft);
+
+// 0043c230: the front-end state machine. Runs screens until a mission is chosen (state 0xe/0xf).
+// States: see docs/frontend.md. startState/arg come from the main loop (arg is passed to Title_Run
+// and Tally_Run: why the shell/tally is entered). Leaves GameInfo.unk_03 = next state number.
+void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
+{
+    bool introPlayed = false;
+    g_FrontendState = startState;
+    g_FrontendActive = 1;
+    hal_MemCopy(g_SavedAppDescriptor, g_AppDescriptorLive, 0x4c);
+    Input_ClearMenuKeys();
+    for (;;) {
+        sndSilence();
+        while (sndIsIdle() == 0) {
+        }
+        Frontend_ApplyScreenMode();
+        gsys_ChangeMode(g_AppDescriptorLive + 0x10, g_AppDescriptorLive + 0x2c, g_AppDescriptorLive + 0x1c);
+        SongMgr_Stub0(1);
+        g_FrontendResGroup = gsys_RegisterResource("data");
+        gsys_RegisterResource("data2");
+        Audio_LoadSoundBanks();
+        TextRes_LoadGame("front_TXT");
+        Save_ClearDirtyFlag();
+        Fade_Init();
+
+        switch (g_FrontendState) {
+        case 0: {   // hangar: pick the craft, then the scroller (chapter intro) or the mission directly
+            g_Unk704258 = AddCraft_LoadKoelsch(0);
+            if (!Frontend_SelectCraft(info, 0, info->level)) {
+                g_FrontendState = 1;
+            } else {
+                g_FrontendState = (Frontend_LevelToChapter(info->level) == 0xff) ? 0xe : 7;
+            }
+            break;
+        }
+        case 1: {   // shell: level select
+            PC_StartShell();
+            if (!Frontend_SelectLevel(&info->level, 0)) {
+                g_FrontendState = 2;
+                g_ShellQuitState = 2;
+            } else if (info->level == 0x10) {
+                g_GameInfo.craft = 7;
+                g_FrontendState = (Frontend_LevelToChapter(info->level) == 0xff) ? 0xe : 7;
+            } else {
+                g_FrontendState = 0;
+            }
+            break;
+        }
+        case 2: {   // title menu through the Fett shell loop
+            if (g_FrontendFlag60 != 0) {
+                g_ShellQuitState = 1;
+                g_FrontendFlag60 = 0;
+            }
+            if (g_GameOverShown == 1) {
+                g_FrontendState = 0xc;
+                break;
+            }
+            AppDescriptorBytes saved;
+            memcpy(&saved, g_SavedAppDescriptor, sizeof(saved));
+            Shell_CopyDisplayConfig(g_ShellDescriptor, saved);
+            g_FrontendState = FettMain_FruteLoop(10, 10);
+            AppDescriptorBytes shell;
+            memcpy(&shell, g_ShellDescriptor, sizeof(shell));
+            Shell_CopyDisplayConfig(g_SavedAppDescriptor, shell);
+            if (g_GameInfo.flags & 0x20) {      // attract demo requested
+                Frontend_StartDemo();
+                g_FrontendFlag60 = 0;
+                g_FrontendState = 0xf;
+            }
+            break;
+        }
+        case 3:     // title screen, entered from the shell with a reason in `arg`
+            Title_Run(0, (u8)arg);
+            g_Unk704254 = 0;
+            if (arg == 0xb) {
+                g_FrontendState = 0xf;
+            } else if (g_GameInfo.flags & 0x20) {
+                Frontend_StartDemo();
+                g_FrontendFlag60 = 0;
+                g_FrontendState = 0xf;
+            } else if (g_GameInfo.flags & 0x200) {
+                g_GameInfo.flags &= ~0x200u;
+                g_FrontendFlag60 = 0;
+                g_FrontendState = 0xb;      // ending
+            } else if (g_ProgressWords[0] & 0x200000) {
+                g_FrontendFlag60 = 0;
+                g_FrontendState = 9;        // credits
+            } else if (g_ProgressWords[0] & 0x2000000) {
+                g_FrontendFlag60 = 0;
+                g_FrontendState = 0xf;
+            } else {
+                g_FrontendFlag60 = 0;
+                g_GameOverShown = 0;
+                g_Unk704963 = 0;
+                g_FrontendState = 1;
+            }
+            arg = 0;
+            break;
+        case 4:     // mission results
+            Tally_Run(0, (void*)0x007041D0, info->level, (u8)arg);
+            g_FrontendState = 0xf;
+            break;
+        case 5:     // debug: difficulty
+            info->unk_02 = (u8)Frontend_DebugMenu(3, "CHOOSE DIFFICULTY:");
+            g_FrontendState = 6;
+            break;
+        case 6:     // debug: controller style
+            info->unk_05 = (u8)Frontend_DebugMenu(4, "CHOOSE CONTROLLER STYLE:");
+            g_FrontendState = 0;
+            break;
+        case 7:     // chapter intro scroller
+            Scroller_Run(0, (u8)Frontend_LevelToChapter(info->level));
+            g_FrontendState = 0xe;
+            break;
+        case 8:     // debug: cutscene type
+            info->unk_3d = (u8)Frontend_DebugMenu(5, "CHOOSE CUTSCENE TYPE:");
+            g_FrontendState = 0xe;
+            break;
+        case 9:     // credits
+            Credits_Run(0);
+            if (g_ShellResult == 9) {
+                g_FrontendState = 2;
+                g_ShellQuitState = 2;
+            } else {
+                g_FrontendState = 0xf;
+            }
+            break;
+        case 10:    // intro movie
+            Intro_Run(0);
+            g_FrontendState = 0xf;
+            introPlayed = true;
+            break;
+        case 0xb:   // ending
+            Ending_Run(0);
+            g_ProgressWords[0] &= ~0x20u;
+            g_FrontendState = 0xc;
+            if (g_GameInfo.flags & 0x400)
+                g_FrontendState = 0xf;
+            break;
+        case 0xc:   // title screen after a game over
+            Title_Run(0, 6);
+            g_Unk704254 = 0;
+            if (g_MissionResult == 3) {
+                g_GameOverShown = 0;
+                PC_StartShell();
+            }
+            g_FrontendState = 2;
+            g_ShellQuitState = 2;
+            break;
+        case 0xd:
+            Title_Run(0, 0x12);
+            g_FrontendState = 2;
+            g_ShellQuitState = 2;
+            break;
+        default:
+            FRONTEND_ASSERT(false, "FALSE", "main_frontend.c", 0x25e);
+        }
+
+        hal_BackendEndScene();
+        Audio_Shutdown();
+        TextRes_Free();
+        gsys_UnregisterResource(g_FrontendResGroup);
+        gsys_UnregisterResource(-1);
+        Save_ResetPakState();
+        SongMgr_Stub1();
+        if (g_FrontendState == 0xe || g_FrontendState == 0xf) {
+            if (!introPlayed)
+                FettMain_ShutdownFett();
+            break;
+        }
+    }
+    info->unk_03 = (u8)Frontend_NextState((s8)info->level, (s8)info->craft, 0);
+    hal_MemCopy(g_AppDescriptorLive, g_SavedAppDescriptor, 0x4c);
+    g_FrontendActive = 0;
+}
+RE_HOOK(0x0043C230, Frontend_Run);
