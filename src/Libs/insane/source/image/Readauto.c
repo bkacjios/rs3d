@@ -3,6 +3,7 @@
 //
 // Only the leaf functions are written here. The readers are LECMODULEs whose Register functions
 // publish string literals in the DLL's .rdata, so they are left to the original code.
+#include <stdio.h>
 #include <string.h>
 
 #include "re/hook.h"
@@ -164,3 +165,63 @@ s32 __cdecl ImgAuto_GetFrame(void *handle, u8 *pixels, u32 *palette)
     return ((ImgReadVtbl *)h[0])->GetFrame(h[1], pixels, palette);
 }
 RE_HOOK(0x0053CE98, ImgAuto_GetFrame);
+
+// ---- numbered file chains (NAME001.EXT, NAME002.EXT, ...) ---------------------------------------
+typedef void *(__cdecl * ChainOpenFn)(const char *name, const char *mode);
+typedef void(__cdecl * ChainCloseFn)(void *file);
+
+// 0053cf6f: dst = name of the file `n` steps after src: the last run of at least 3 digits that ends
+// the name or precedes the extension is incremented by ONE (n only distinguishes 0 = plain copy;
+// quirk). Returns 0, -1 if there is no such number, -2 if the result is longer than the original.
+s32 __cdecl ImgAuto_ChainName(char *dst, const char *src, s32 n)
+{
+    if (n == 0) {
+        strcpy(dst, src);
+        return 0;
+    }
+    for (s32 i = (s32)strlen(src) - 1; i >= 0; i--) {
+        if (src[i] < '0' || src[i] > '9')
+            continue;
+        if (src[i + 1] != '.' && src[i + 1] != 0)
+            continue;
+        s32 end = i;
+        do {
+            i--;
+        } while (i >= 0 && src[i] >= '0' && src[i] <= '9');
+        s32 start = i + 1;
+        if (end - start + 1 < 3)
+            continue;
+        if (start != 0)
+            strncpy(dst, src, (size_t)start);
+        dst[start] = 0;
+        s32 num;
+        sscanf(src + start, "%d", &num);
+        sprintf(dst + start, "%0*d", end - start + 1, num + 1);
+        if (strlen(dst) > (size_t)(end + 1))
+            return -2;
+        strcat(dst, src + end + 1);
+        return 0;
+    }
+    return -1;
+}
+RE_HOOK(0x0053CF6F, ImgAuto_ChainName);
+
+// 0053cec0: how many consecutive files exist, counting `name` as the first (0 if it does not exist).
+s32 __cdecl ImgAuto_CountChain(void *fileSvc, const char *name)
+{
+    char cur[204];
+    char next[200];
+    s32 count = 0;
+    void **svc = (void **)fileSvc;
+    strcpy(cur, name);
+    while (ImgAuto_ChainName(next, cur, count) == 0) {
+        void *f = ((ChainOpenFn)svc[0])(next, "rb");
+        if (f == 0)
+            break;
+        ((ChainCloseFn)svc[1])(f);
+        count++;
+        strcpy(cur, next);
+    }
+    return count;
+}
+RE_HOOK(0x0053CEC0, ImgAuto_CountChain);
