@@ -58,6 +58,8 @@ RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash,
 RE_FUNC(0x00483197, u16, __cdecl, Sfx_SpawnSmokeEmitter, (HalVec3* pos, s32 parentObj, f32 a, f32 b, f32 c, f32 d));
 RE_FUNC(0x0047F7D4, void, __cdecl, Sfx_RandomConeDir,
         (HalVec3* out, HalVec3* vel, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase));
+RE_FUNC(0x00485508, void, __cdecl, Sfx_SpawnSpriteDefault, (HalVec3* pos, s32 objId, f32 a, f32 b, f32 life));
+RE_FUNC(0x004858E7, void, __cdecl, Sfx_GetObjectFace, (u16 objId, f32* origin, f32* edgeU, f32* edgeV, f32 scale));
 RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
 RE_FUNC(0x0047F124, void, __cdecl, Sfx_SpawnDebris, (HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale));
 RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (void* frame, f32 halfWidth, f32 halfLength, s32 type));
@@ -260,5 +262,6 @@ RE_FUNC(0x00401610, s32, __cdecl, Ai_GetChoice, (const char* list, s32 index, ch
 RE_FUNC(0x004016D0, s32, __cdecl, Ai_GetRandomChoice, (const char* list, char* out));
 RE_FUNC(0x004015A7, u8, __cdecl, Ai_IsVisible, (HalVec3* center, f32 radius));
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
+void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.cpp
 // WorldObjects.cpp
 u32 __cdecl Actor_SpawnAlt(void* holder);

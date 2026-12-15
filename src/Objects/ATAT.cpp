@@ -334,3 +334,118 @@ void __cdecl Atat_UpdateMove(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x0048F41E, Atat_UpdateMove);
+
+// 0x0048FCA1: foot stomp. Cycles through the four feet ("sf1".."sf4", index +0x6e): every object of list 0x11 that is
+// lower than 0.05 above the foot and within (scale / 0.042175) * 0.3239 of it in the ground plane gets message 9
+// (the data block is 0x1c bytes, only byte +0x18 = 9 is set).
+void __cdecl Atat_StompNearby(void* vars)
+{
+    char name[4] = {'s', 'f', static_cast<char>(VarAt<u8>(vars, 0x6e) + '1'), 0};
+    ObjFrame foot;
+    Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), name, 0, &foot, nullptr, 0);
+    ObjListIter it;
+    u8 data[0x1c] = {};
+    for (u16 id = List_First(g_ObjLists[0x11], &it); id != 0xffff; id = List_Next(&it)) {
+        ObjFrame* f = Obj_GetFrame(id);
+        f32 dy = f->pos.y - foot.pos.y;
+        if (dy < 0.05f) {
+            f32 dx = f->pos.x - foot.pos.x;
+            f32 dz = f->pos.z - foot.pos.z;
+            f32 radius = (VarAt<f32>(vars, 0x54) / 0.04217499867081642f) * 0.3239000141620636f;
+            if (!(radius * radius < dz * dz + dx * dx)) {
+                data[0x18] = 9;
+                msg_SendToList(id, 9, data);
+            }
+        }
+    }
+    VarAt<u8>(vars, 0x6e) = (VarAt<u8>(vars, 0x6e) + 1) & 3;
+}
+RE_HOOK(0x0048FCA1, Atat_StompNearby);
+
+// 0x0048FDC1: effects of a dying walker, kind 0 = the explosion (sprite, explosion, shockwave, three flashes, 80 debris
+// pieces, two shadows under the wreck), kind 1 = the head ("sh" locator): small explosion, smoke, 12 pieces, shockwave,
+// shadow, and actor flag 0x40000000. (The original keeps a dead switch on the level behind an always true test.)
+void __cdecl Atat_SpawnEffects_A(void* vars, s32 kind)
+{
+    u8 flashColor[4] = {0x9c, 0x52, 0x10, 0xff};
+    ObjFrame loc;
+    if (kind == 0) {
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("sb"), 0, &loc, nullptr, 0);
+        HalVec3 pos = loc.pos;
+        f32 s = VarAt<f32>(vars, 0x54) * 23.710729598999023f;
+        Sfx_SpawnSpriteDefault(&pos, 0xffff, 10.0f * s, 30.0f * s, 0.5f);
+        Explosion_Spawn(&pos, VarAt<f32>(vars, 0x50) * 4.0f);
+        Shockwave_Spawn(static_cast<HalVec3*>(vars));
+        Atat_PlaySfx_21(static_cast<HalVec3*>(vars));
+        s32 pieces = 0x50;
+        Sfx_SpawnExplosionFlash(0x8002, &pos, nullptr, nullptr, 2.2f * s, 3.5f * s, 1.0f, 1.0f);
+        Sfx_SpawnExplosionFlash(0x8003, &pos, nullptr, nullptr, 2.0f * s, 3.3f * s, 1.0f, 0.9f);
+        Sfx_SpawnExplosionFlash(1, &pos, nullptr, flashColor, 1.0f * s, 4.9f * s, 1.5f, 2.0f);
+        for (s32 i = 0; i < pieces; i++) {
+            HalVec3 p, v;
+            Sfx_RandomConeDir(&p, &v, VarAt<f32>(vars, 0x50) / 2.0f, 0xa0, 0, 0);
+            p.x = p.x + pos.x;
+            p.y = p.y + pos.y;
+            p.z = p.z + pos.z;
+            Sfx_RandomRange(&v.x, 1.5f, 3.0f);
+            f32 scale = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 213.3333282470703f) + 0.30000001192092896);
+            f32 life = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 25.600000381469727f) + 2.0);
+            f32 spin = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 8.0f) + 15.0);
+            Sfx_SpawnDebris(&p, &v, spin, life, scale);
+        }
+        Shadow_CreateObject(&loc, 38.400001525878906f * VarAt<f32>(vars, 0x54), 64.0f * VarAt<f32>(vars, 0x54), 0xc);
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("sh"), 0, &loc, nullptr, 0);
+        Shadow_CreateObject(&loc, 30.0f * VarAt<f32>(vars, 0x54), 35.0f * VarAt<f32>(vars, 0x54), 0xc);
+    } else if (kind == 1) {
+        Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("sh"), 0, &loc, nullptr, 0);
+        HalVec3 pos = loc.pos;
+        f32 s = VarAt<f32>(vars, 0x54) * 23.710729598999023f;
+        Atat_PlaySfx_21(static_cast<HalVec3*>(vars));
+        pos.y = pos.y - 0.5f;
+        Explosion_Spawn(&pos, s * 3.0f);
+        Sfx_SpawnExplosionFlash(2, &pos, nullptr, nullptr, 0.4f * s, 0.7f * s, 1.0f, 1.0f);
+        Sfx_SpawnSmokeEmitter(reinterpret_cast<HalVec3*>(&loc), 0xffff, 2.0f, 1.0f * s, 0.800000011920929f, 0.6f);
+        for (s32 i = 0; i < 12; i++) {
+            HalVec3 p, v;
+            Sfx_RandomConeDir(&p, &v, VarAt<f32>(vars, 0x50) / 8.0f, 0xa0, 0, 0);
+            p.x = p.x + pos.x;
+            p.y = p.y + pos.y;
+            p.z = p.z + pos.z;
+            Sfx_RandomRange(&v.x, 1.5f, 3.0f);
+            f32 scale = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 320.0f) + 0.30000001192092896);
+            f32 life = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 42.66666793823242f) + 1.0);
+            f32 spin = static_cast<f32>(crt_fabs(static_cast<f32>((crt_rand() & 0x7f) - 64.0f) / 12.800000190734863f) + 12.0);
+            Sfx_SpawnDebris(&p, &v, spin, life, scale);
+        }
+        Shockwave_Spawn(static_cast<HalVec3*>(vars));
+        Shadow_CreateObject(&loc, 30.0f * VarAt<f32>(vars, 0x54), 35.0f * VarAt<f32>(vars, 0x54), 0xc);
+        *(u32*)(VarAt<u8*>(vars, 0x34) + 0x4c) |= 0x40000000;
+    }
+}
+RE_HOOK(0x0048FDC1, Atat_SpawnEffects_A);
+
+// 0x004903F8: dust puffs along the foot of the walker: the face of the AI's object (locator "sb" minus half the face
+// edges) is walked in three steps along edge V and, offset by edge U, again; Atpt_SpawnEffects is called on each point
+// with the ground height (World_GetHeight).
+void __cdecl Atat_SpawnEffects_B(void* vars)
+{
+    ObjFrame loc;
+    Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("sb"), 0, &loc, nullptr, 0);
+    f32 origin[3], edgeU[3], edgeV[3];
+    Sfx_GetObjectFace(VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198), origin, edgeU, edgeV, 0.699999988079071f);
+    origin[0] = (loc.pos.x - edgeU[0] / 2.0f) - edgeV[0] / 2.0f;
+    origin[1] = (loc.pos.y - edgeU[1] / 2.0f) - edgeV[1] / 2.0f;
+    origin[2] = (loc.pos.z - edgeU[2] / 2.0f) - edgeV[2] / 2.0f;
+    for (s32 i = 0; i < 3; i++) {
+        f32 p[3];
+        p[0] = edgeV[0] / 2.0f * static_cast<f32>(i) + origin[0];
+        p[2] = edgeV[2] / 2.0f * static_cast<f32>(i) + origin[2];
+        p[1] = World_GetHeight(p[0], p[2], g_HeightCache, nullptr);
+        Atpt_SpawnEffects(p);
+        p[0] = origin[0] + edgeU[0] + edgeV[0] / 2.0f * static_cast<f32>(i);
+        p[2] = origin[2] + edgeU[2] + edgeV[2] / 2.0f * static_cast<f32>(i);
+        p[1] = World_GetHeight(p[0], p[2], g_HeightCache, nullptr);
+        Atpt_SpawnEffects(p);
+    }
+}
+RE_HOOK(0x004903F8, Atat_SpawnEffects_B);
