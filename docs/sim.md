@@ -71,42 +71,84 @@ The player record `g_Players` is at 0x704d40, stride 0x2a0. `CraftVars` is at
 - **Update**: calls `Craft_UpdateEngine` (engine sound pitch, secondary targeting), `Secondary_Fire`
   and `Craft_UpdateTrails`.
 
-### Flight model (`Craft_Fly` 0040ecce, `Craft_Move` 004113b5)
+### Flight model (src/craft/cockpit.cpp, decompiled)
 
-The constants are in a table at 0x5bf458:
+Conventions: the world y axis points down (altitude = -pos.y). Angles are degrees in the order
+(yaw, pitch, roll), the order of `Mtx_FromEuler` (its first angle is the heading). The player
+matrix `g_Players[p].craft.orient` has the columns right (m0,m3,m6), up (m1,m4,m7), fwd (m2,m5,m8).
+`CraftVars.body` is pos/fwd/up/vel at +4..+0x34; +0x34 is the trigger-zone id list
+(`Player_GetZoneList`, `L3d_CheckZone`), not a velocity.
+
+`Craft_Fly` (0040ecce), per frame:
+
+1. Stick: `g_CtrlAxes[p][1]` (turn) minus dead zone `deadzoneX`, `[0]` (pitch) minus `deadzoneY`
+   (quirk: its positive side subtracts `deadzoneX`). x0.85 in the cockpit views (camera mode 2/3).
+   Squared response (`|x|*x`) unless ctrl flag 0x80, and not for craft types 3/4.
+2. State: status 8 -> `Craft_UpdateDying`, 0x10 -> `Craft_UpdateCrashed`, 0x20 -> nothing,
+   0x40 -> `Craft_UpdateInvulnerable` then fly. `Craft_RegenShields`: health += maxHealth/180 per s
+   (types 0,1,5,8, not on difficulty 3).
+3. Rates (deg/s): roll = turn*turnScale*rollGain*bankTurnGain; yaw = -turn*turnScale^2*yawGain;
+   pitch = -pitch*turnScale^2*pitchGain (negated with ctrl flag 8). Turning toward the low wing
+   halves yaw and multiplies roll by 1.5. In third-person views a "bank pull"
+   |bank|/bankLimit * |turn|*2.5 * |yaw|*dt is taken off the pitch rate (scaled down above 45 deg).
+   Impulses `rollImpulse`/`pitchImpulse` are added to the angles and decay linearly.
+   Rates are then multiplied by dt. Out of bounds (status 2) keeps the rates set by
+   `Craft_SteerInBounds`.
+4. Assists: |pitch| >= 60 zeroes yaw. Auto pitch (ctrl flag 2): stick centred and |pitch| > 60
+   (nose down, or level 10) -> pitchRate = pitchDeg*pitchRecoverRate*dt until |pitch| < 0.5.
+   Auto level (ctrl flag 4, or always without flag 0x2000000, stick centred, |pitch| < 75):
+   rollRate = -bank*levelRate*dt. Bank limit `bankLimit`, pitch limit `pitchLimit`. Rates below
+   0.1 deg are zeroed. The angles are summed; fmod(angle, 180) is called and its result dropped.
+5. `Craft_SteerInBounds` (level box g_LevelMin/MaxX/Z, steer toward g_LevelCentre),
+   `Craft_LimitAltitude`, `Craft_ApplyKnockback` (pos += knockback*dt, rumble),
+   `Craft_Collide` (below). A hit costs 20 shields unless `crashGrace` > 0 or ctrl flag 0x1000000;
+   at 0 the craft explodes or dies.
+6. Orientation: types 3/4 use `Mtx_FromEuler(yaw, pitch, 0)` then roll; other types in a
+   cockpit view (or ctrl flag 1) multiply by the Euler rate matrix; otherwise roll about z,
+   pitch about a horizontal axis (blending into the right axis when the nose is within ~23 deg
+   of vertical), yaw about local y. Flying upside down starts CRAFTST_FLIPPING (0x200): pitch at
+   +-6 deg/frame and roll upright at <= 180 deg/s until up.y > 0.
+7. vel = speed * fwd; pos += vel*dt; `Craft_UpdateMatrix` (scale 0.0125, Falcon 0.021875).
+
+`Craft_LimitAltitude` (004113b5): scrape sound/effect when ground clearance < 0.2..0.4 by type.
+Flying craft: soft ceiling at -g_CraftMinY and floor at -g_CraftMaxY, each 2.5 deep: t = 0..1
+scales fwd.y (re-normalised, up rotated with it) and the pitch; at t = 0 half the overshoot is
+pushed back. Ground craft (types 3, 4): ceiling = hoverHeight above the ground one frame ahead;
+within 0.5/0.25 (type 4) or 0.7/0.35 of the ground the smoothed normals (under the craft, 10
+frames ahead, 60/40) set target pitch and roll, blended in at 1.25/s and 1/s unless the stick
+is used.
+
+`Craft_Collide` (00415750): probes = craft position + locators zt, zb, zl, zr, zf (table at
+0x5e970c). Each is swept along vel*dt against object class 0xe and the ground; the nearest hit
+wins, up to 5 rounds: zl/zr yaw away at 120 deg/s, zt/zb pitch away at 180 deg/s; centre/zf
+head-on (|asin(up.n)| < 15 deg, fwd into the surface) on ground, or on an object with impact
+>= 0.7, is fatal (returns 2, speed 0). Then a push out of the ground under the end point.
+Hit objects get message 6 and, unless handled, MSG_HIT for clamp((5-impact)*8, 6, 40) damage
+(500 when fatal). Returns 0/1/2.
+
+Constant table at 0x5bf458 (f = float, d = double):
 
 | addr | value | use |
 |----|----|----|
-| 5bf458 | 0.0 | zero |
-| 5bf45c | 2.0 | |
-| 5bf460 | 10.0 | |
-| 5bf464 | 15.0 | |
-| 5bf468 | 180.0 | radians to degrees: rate = -x * 180 / pi |
-| 5bf46c | 1.0 | pitch/turn factors clamp to [0, 1] |
-| 5bf470 | 0.85 | stick input damping |
-| 5bf474 | 1.2 | |
-| 5bf478 | pi | |
-| 5bf47c | 0.5 | |
-| 5bf484 (double) | 2.5 | |
-| 5bf488 | 1.5 | |
-| 5bf48c | 57.29578 | pitch = 90 - acos(m[5]) * 57.29578 |
-| 5bf490 | 90.0 | |
-| 5bf49c (double) | 60.0 | steep-pitch limit, degrees |
-| 5bf4a4 (double) | 0.5 | |
-| 5bf4ac (double) | 75.0 | |
-
-The flow, with details still [I]:
-
-1. Stick axes `g_CtrlAxes[player][0/1]` pass through the dead zones (cv+0x128/0x12c) and are scaled by 0.85.
-2. The scaled axes give pitch, yaw and roll rates (cv+0xd8..0xe0). The turn factors are at cv+0xf8..0x118.
-3. Bank follows the yaw input, up to `bankLimit` (cv+0x120). When there is no input,
-   `Craft_AutoLevel` returns the roll to zero.
-4. A roll impulse (cv+0x13c/0x140) decays at the rate in cv+0x14c.
-5. Speed moves toward `targetSpeed` by `accelStep` or `decelStep` per second.
-6. `Craft_Move` moves the position along the forward vector. It then tests terrain
-   (`World_GetHeight`), water and objects, bounces off, and scrapes (sound and rumble).
-7. When the craft dies, `Craft_Die` calls `Craft_UpdateDying` (spiral down), then `Craft_Explode`,
-   then `Craft_UpdateCrashed`. Respawn goes through `Craft_PlaceAtStart`.
+| 5bf468 f | 180 | bank = -asin(...)*180/pi; flip roll speed |
+| 5bf46c f | 1 | |
+| 5bf470 f | 0.85 | cockpit stick scale |
+| 5bf474 f | 1.2 | roll-button roll for types 0, 5 |
+| 5bf47c f | 0.5 | |
+| 5bf480 d | 2.5 | bank pull |
+| 5bf488 f | 1.5 | roll toward the low wing |
+| 5bf48c f | 57.29578 | rad to deg |
+| 5bf490 f | 90 | |
+| 5bf498 d | 60 | steep pitch: no yaw, auto pitch |
+| 5bf4a0 d | 0.5 | auto pitch done |
+| 5bf4a8 d | 75 | no auto level above |
+| 5bf4b0 d | 45 | bank pull fade start |
+| 5bf4c8 d | 0.1 | rate dead band |
+| 5bf4d0 d | 0.4 / 5bf4e0 d 0.3 | |fwd.y| limits in roll-button mode |
+| 5bf4e8 f | 0.25 / 5bf4ec 0.15 / 5bf4f0 0.1 | bank-axis blend near vertical |
+| 5bf4f4 f | 57.295776 | rad to deg (second literal) |
+| 5bf510 f | 2.5 | altitude limit depth |
+| 5bf5c4 f | 120 | collide yaw speed |
 
 ### Secondary weapons
 
