@@ -351,12 +351,12 @@
 00454746	Title_NoOp5	void __cdecl Title_NoOp5(void)	
 004548e0	Title_GetTextWidth	u16 __cdecl Title_GetTextWidth(s16 x)	
 00454944	TitleText_Create	void *__cdecl TitleText_Create(void)	0x14d4-byte animated letter text (A-Z!?&)
-00454d04	TitleText_Place	void __cdecl TitleText_Place(s32 t, u8 a, f32 b)	
+00454d04	TitleText_Place	void __cdecl TitleText_Place(s32 t, u8 a, f32 b)	places letter a of the title wheel on the 29-slot ring: quad vertices at t+0xdf0, normal at t+0x1360
 00454f5b	TitleText_Start	void __cdecl TitleText_Start(s32 t, u32 a, u32 b)	
-00454f92	TitleText_Update	u8 __cdecl TitleText_Update(s32 *t, s32 *u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 f)	asserts j < TITLE_NUM_LETTERS
-00455693	TitleText_Draw	void __cdecl TitleText_Draw(HalView *view, f32 t)	
+00454f92	TitleText_Update	u8 __cdecl TitleText_Update(u32 *t, u8 *u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 f)	spin/snap physics of the letter wheel, poses it into view list t, returns the letter facing the camera; asserts j < TITLE_NUM_LETTERS
+00455693	TitleText_Draw	void __cdecl TitleText_Draw(u32 *view, f32 t)	renders the view list, then queues the wobbling letter-wheel overlay nodes layer_1/0 and layer_3/2
 00455909	TitleText_Fade	void __cdecl TitleText_Fade(s32 t, f32 a)	
-00455a08	TitleText_Step	u16 __cdecl TitleText_Step(s8 a, u16 b, f32 c, s32 d, u32 e, u8 f)	
+00455a08	Title_StepConfirm	u16 __cdecl Title_StepConfirm(s8 reset, u16 b, f32 dt, s32 menu, f32 alpha, u8 player)	save-slot erase confirm dialog state machine (0 fade out slots, 1 fade in, 2 wait for answer); was TitleText_Step
 00455d62	Passcode_Submit	void __cdecl Passcode_Submit(const char *code)	Cheat_Apply and show the result
 00455dc8	Passcode_Reset	void *__cdecl Passcode_Reset(void)	
 00455dea	Passcode_Screen	void __cdecl Passcode_Screen(s32 a, char *b, u32 c, f32 d, u32 e, s8 f)	passcode entry/status screen (h_state)

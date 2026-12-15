@@ -1054,3 +1054,287 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
     }
 }
 RE_HOOK(0x00457CFE, Medal_Update);
+
+RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
+
+// 00454d04: place letter `a` of the title text `t` on a ring of 29 slots (radius 2.0, starting
+// 0.1083 rad before slot 0). Writes the letter quad's 4 vertices (12 byte positions at t+0xdf0,
+// 4 per letter: x +-halfwidth along the tangent, y row 0/1 half units, z) and the outward-pointing
+// unit normal at t+0x1360 (12 bytes per letter), then sets flag 0x40 in t+0xa4.
+void __cdecl TitleText_Place(s32 t, u8 a, f32 b)
+{
+    u8* tp = (u8*)t;
+    f32 ang = ((f32)a * 6.2831855f) / 29.0f - 0.10833079f;
+    f32 w = (f32)(s16)Font_GetCharWidth(5, (*(const char**)0x005F2D00)[a]);
+    f32 px = (f32)(crt_cos(ang) * 2.0);
+    f32 pz = (f32)(crt_sin(ang) * 2.0);
+    HalVec3 up = {0.0f, 1.0f, 0.0f};
+    HalVec3 radial = {px, 0.0f, pz};
+    HalVec3 tangent;
+    hal_VecNormalize(&radial);
+    hal_VecCross(&tangent, &radial, &up);
+    tangent.x = (w / 80.0f) * tangent.x;
+    tangent.y = (w / 80.0f) * tangent.y;
+    tangent.z = (w / 80.0f) * tangent.z;
+    s32 v = (s32)a << 2;
+    for (s32 row = 0; row < 2; row++) {
+        for (s32 col = 0; col < 2; col++) {
+            f32* out = (f32*)(tp + 0xdf0 + v * 0xc);
+            out[0] = (col == 0 ? -1.0f : 1.0f) * tangent.x * b + px;
+            out[1] = ((f32)row + -0.5f) * 0.5f * b;
+            out[2] = (col == 0 ? -1.0f : 1.0f) * tangent.z * b + pz;
+            v++;
+        }
+    }
+    HalVec3* n = (HalVec3*)(tp + 0x1360 + a * 0xc);
+    n->x = -px;
+    n->y = 0.0f;
+    n->z = -pz;
+    hal_VecNormalize(n);
+    *(u32*)(tp + 0xa4) |= 0x40;
+}
+RE_HOOK(0x00454D04, TitleText_Place);
+
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (u32* view));
+RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
+
+// Push model node "<fmt><n>" (found in `model`) on the node list `head` with a copy of `mtx`
+// (title.c inlines this at every site; assert lines differ).
+static void TitleNode_Push(u32* head, void* model, int n, const HalMatrix* mtx, int line)
+{
+    char name[16];
+    sprintf(name, "layer_%d", n);
+    u8* node = (u8*)Model_FindNode(model, name, NULL);
+    FRONTEND_ASSERT(node != NULL, "tn", "title.c", line);
+    memcpy(node + 0x1c, mtx, 0x30);
+    *(u32*)node = head[0];
+    if (*(u32*)node != 0)
+        *(u32*)(*(u8**)node + 4) = (u32)node;
+    *(u32*)(node + 4) = 0;
+    head[0] = (u32)node;
+}
+
+// 00455693: draw the title letters model: renders the previous list, then (for t > 0.05) wobbles
+// the wheel (angle g = float at 0x64a978) and queues "layer_1","layer_0", renders again, and queues
+// "layer_3","layer_2" for the next frame
+void __cdecl TitleText_Draw(u32* view, f32 t)
+{
+    hal_RenderView(view);
+    hal_FinishView();
+    view[0] = 0;
+    if (!(t > 0.05f))
+        return;
+    f32 g = RE_GLOBAL(0x0064A978, f32);
+    void* model = RE_GLOBAL(0x0064A96C, void*);
+    HalMatrix mtx;
+    hal_MtxSetScale(&mtx, t * 0.12f, t * 0.11f, t * 0.12f);
+    hal_MtxRotateX(&mtx, (f32)(crt_sin(g / 45.0f) * 2.0 + 2.5));
+    hal_MtxRotateY(&mtx, (f32)(crt_sin(g / 35.0f) * 4.5));
+    hal_MtxAddTranslation(&mtx, 0.0f, 0.1f, 2.4142101f);
+    for (u8 i = 0; i < 2; i++)
+        TitleNode_Push(view, model, 1 - i, &mtx, 0xc4c);
+    hal_RenderView(view);
+    hal_FinishView();
+    view[0] = 0;
+    for (u8 i = 0; i < 2; i++)
+        TitleNode_Push(view, model, 3 - i, &mtx, 0xc58);
+}
+RE_HOOK(0x00455693, TitleText_Draw);
+
+u32 __cdecl Input_GetMenuKeys(u32 player);
+void __cdecl Input_ClearMenuBits(u32 player, u32 bits);
+void __cdecl Save_ClearSlot(u8 slot);
+void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e);
+void __cdecl Menu_SetPending(Menu* m, u32 v);
+RE_FUNC(0x004521D2, void, __cdecl, Menu_Update, (Menu* m, f32 a, f32 b, s8 c, s8 d));
+void __cdecl Menu_SetupConfirm(Menu* m, u8 a, s8 b);
+RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
+
+#define g_TitleConfirmCount RE_GLOBAL(0x0064A964, u8)   // 0 = first "erase" prompt, 1 = second
+#define g_TitleConfirmState RE_GLOBAL(0x0064A970, u8)   // 0 fade menu out, 1 fade in, 2 wait for answer
+#define g_TitleConfirmFade  RE_GLOBAL(0x00649838, f32)
+
+// 00455a08: the title's save-slot confirm dialog. `reset` (1) clears the state. Otherwise drives the
+// three states: 0 fades the slot cards out (and opens the confirm menu `m`, text 0xbe on the second
+// ask), 1 fades back, 2 waits for accept/cancel: accept on item 3 asks again, then erases the slot
+// selected at 0x64a9cc; accept elsewhere or the confirm click return 9. Returns `b` unless
+// answered (0xffff on no key at all is the "no answer yet" marker).
+u16 __cdecl Title_StepConfirm(s8 reset, u16 b, f32 dt, s32 menu, f32 alpha, u8 player)
+{
+    u8* m = (u8*)menu;
+    if ((u8)reset == 1) {
+        g_TitleConfirmCount = 0;
+        g_TitleConfirmState = g_TitleConfirmCount;
+        g_TitleConfirmFade = 0.0f;
+        return 0;
+    }
+    switch (g_TitleConfirmState) {
+    case 0:
+    case 1: {
+        if (g_TitleConfirmState == 0) {
+            g_TitleConfirmFade = dt * 2.0f + g_TitleConfirmFade;
+            if (!(g_TitleConfirmFade <= 1.0f))
+                g_TitleConfirmFade = 1.0f;
+            SaveSlots_SetColours(1.0f - g_TitleConfirmFade, g_TitleConfirmCount == 0, 1, 0, 0);
+        } else {
+            g_TitleConfirmFade = g_TitleConfirmFade - dt * 2.0f;
+            if (g_TitleConfirmFade < 0.0f) {
+                g_TitleConfirmFade = 0.0f;
+                g_TitleConfirmState = 2;
+            }
+            SaveSlots_SetColours(1.0f - g_TitleConfirmFade, 0, 1, 0, 0);
+        }
+        FontLayer* l = Font_GetLayer(5, m[0x94]);
+        Font_SetLayerAlpha(5, 8, (s8)(s32)(85.0f * alpha * ((f32)l->rgba[3] / 255.0f)));
+        if (g_TitleConfirmState == 0 && g_TitleConfirmFade == 1.0f) {
+            Menu_SetupConfirm((Menu*)m, 0xd, 0);
+            if (g_TitleConfirmCount) {
+                *(const char**)(m + 0x10) = TextRes_GetString(0xbe);
+                *(f32*)(m + 0x5c) = 1.2f;
+                Menu_ShowItems((Menu*)m, 4, 0);
+            }
+            Menu_Update((Menu*)m, dt, alpha, 0, 0);
+            g_TitleConfirmState = 1;
+        }
+        break;
+    }
+    case 2:
+        if (Input_GetMenuKeys(player) & 0x9000) {
+            if (m[0x94] == 3) {
+                if (g_TitleConfirmCount == 0) {
+                    sndFXStart(0x6a, 0x64, 0x40);
+                    g_TitleConfirmCount++;
+                    g_TitleConfirmState = 0;
+                    break;
+                }
+                sndFXStart(0x18, 0x5f, 0x40);
+                Save_ClearSlot(RE_GLOBAL(0x0064A9CC, u8));
+                s32 slot = RE_GLOBAL(0x0064A9CC, s8) * 0x48;
+                *(u32*)(0x0064A88C + slot) = 0;
+                *(u8*)(0x0064A894 + slot) = 0;
+                crt_strcpy((char*)(0x0064A890 + slot), "---");
+                RE_GLOBAL(0x0064AAC8, u32) = 0;
+                RE_GLOBAL(0x0064AAD8, u8) = 0;
+                RE_GLOBAL(0x0064AAD0, u8) = 1;
+            } else {
+                sndFXStart(0x19, 0x64, 0x40);
+            }
+            RE_GLOBAL(0x0064AAC4, f32) = 1.0f;
+            RE_GLOBAL(0x0064AACC, u8) = 0;
+            RE_GLOBAL(0x0064AAD4, u8) = 1;
+            Menu_SetPending((Menu*)m, (u32)TextRes_GetString(0xa8));
+            b = 9;
+        } else {
+            Input_ClearMenuBits(player, 0xd000);
+            b = 0xffff;
+        }
+        break;
+    }
+    return b;
+}
+RE_HOOK(0x00455A08, Title_StepConfirm);
+
+RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
+RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
+u32 __cdecl Input_ReadPlayer(u8 player);
+void __cdecl TitleText_Fade(s32 t, f32 a);
+
+// 00454f92: per-frame update of the title letter wheel `u` (29 letters on a ring, 360/29 degrees
+// apart). Player `a` input (when `d`) spins it: keys 0x400100 add 7.5 deg/s^2 up to 150, keys 0x800200
+// subtract; with no input friction slows it and it snaps to the nearest letter slot (+10 deg
+// offset) once slow. Then the wheel is posed (view `t` list: node u+0x4c, optionally the TitleText_Draw
+// overlay when screen `e` is 0xd or 0xe, then u itself) while fade `b` > 0.05. Returns the letter
+// facing the camera and re-places it (scale pulse when `f`) with TitleText_Place; `c` = dt.
+u8 __cdecl TitleText_Update(u32* t, u8* u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 f)
+{
+    f32* vel = (f32*)(u + 0x14bc);
+    f32* pos = (f32*)(u + 0x14c0);
+    f32* timer = (f32*)(u + 0x14c4);
+    if (d && (Input_ReadPlayer((u8)a) & 0x400100)) {
+        *vel = *vel + 7.5f;
+        if (150.0f < *vel)
+            *vel = 150.0f;
+    } else if (d && (Input_ReadPlayer((u8)a) & 0x800200)) {
+        *vel = *vel - 7.5f;
+        if (*vel < -150.0f)
+            *vel = -150.0f;
+    } else if (*vel != 0.0f) {
+        if (*vel < 0.0f) {
+            *vel = (f32)(crt_fabs((double)*vel) * 5.0 / 25.0 + (double)*vel);
+            if (!(*vel <= -20.0f))
+                *vel = -20.0f;
+        } else if (*vel > 0.0f) {
+            *vel = (f32)((double)*vel - crt_fabs((double)*vel) * 5.0 / 25.0);
+            if (*vel < 20.0f)
+                *vel = 20.0f;
+        }
+        f32 snap = (f32)(((double)*pos - crt_fmod((double)*pos, 12.413793563842773)) + 10.0);
+        if (crt_fabs((double)*vel) < 25.0) {
+            f32 diff = (*pos < snap) ? snap - *pos : *pos - snap;
+            if (diff < 0.5f) {
+                *pos = snap;
+                *vel = 0.0f;
+            }
+        }
+    }
+    *pos = c * *vel + *pos;
+    if (*pos < 0.0f)
+        *pos = *pos + 360.0f;
+    if (!(*pos < 360.0f))
+        *pos = *pos - 360.0f;
+
+    if (b > 0.05f) {
+        f32 w = (RE_GLOBAL(0x0064A978, f32) / 30.0f) * 3.2f;
+        HalMatrix* m = (HalMatrix*)(u + 0x1c);
+        hal_MtxSetScale(m, 0.34f, 0.34f, 0.34f);
+        hal_MtxRotateY(m, (1.0f - b) * 69.69f + *pos);
+        hal_MtxRotateX(m, *(f32*)(u + 0x14cc));
+        hal_MtxAddTranslation(m, 0.0f, *(f32*)(u + 0x14c8), 2.4142101f - (1.0f - b) * 0.8172f);
+        hal_MemCopy(u + 0x68, u + 0x1c, 0x30);
+        *(u32*)(u + 0xa4) &= 0xffffff9f;
+        *(u32*)(u + 0xe8) &= 0xffffff9f;
+        t[1] = 0x005F2D08;
+        RE_GLOBAL(0x005F2D14, u32) = 0;
+        RE_GLOBAL(0x005F2D18, f32) = *(f32*)(u + 0x14c8);
+        RE_GLOBAL(0x005F2D1C, u32) = 0x3ed41358;
+        RE_GLOBAL(0x005F2D2C, f32) = (f32)(crt_sin((double)w) * 0.35 + 1.1);
+        RE_GLOBAL(0x005F2D30, f32) = (f32)(crt_sin((double)w) * 0.3 + 1.1);
+        RE_GLOBAL(0x005F2D34, f32) = (f32)(crt_sin((double)w) * 0.25 + 1.1);
+        RE_GLOBAL(0x005F2D38, f32) = (f32)(crt_sin((double)((RE_GLOBAL(0x0064A978, f32) / 30.0f) * 7.2f)) * 7.5 + 20.0);
+        *(u32*)(u + 0xa4) |= 0x20;
+        TitleText_Fade((s32)u, b);
+        *(u32*)(u + 0x4c) = t[0];
+        if (*(u32*)(u + 0x4c) != 0)
+            *(u32*)(*(u32*)(u + 0x4c) + 4) = (u32)(u + 0x4c);
+        *(u32*)(u + 0x50) = 0;
+        t[0] = (u32)(u + 0x4c);
+        if ((u16)e == 0xd || (u16)e == 0xe)
+            TitleText_Draw(t, b);
+        *(u32*)u = t[0];
+        if (*(u32*)u != 0)
+            *(u32*)(*(u32*)u + 4) = (u32)u;
+        *(u32*)(u + 4) = 0;
+        t[0] = (u32)u;
+    } else {
+        u[0x14d0] = 0xff;
+        *timer = 0.0f;
+    }
+
+    u8 idx = (u8)(s32)(crt_fmod((double)(*pos + 270.0f + 0.040277779f), 360.0) / 360.0 * 29.0 + 0.75);
+    if (idx >= 0x1d)
+        idx -= 0x1d;
+    FRONTEND_ASSERT(idx < 0x1d, "j < TITLE_NUM_LETTERS", "title.c", 0x129e);
+    if (idx != u[0x14d0]) {
+        if (u[0x14d0] != 0xff) {
+            TitleText_Place((s32)u, u[0x14d0], 1.0f);
+            sndFXStart(0x7a, 0x6e, 0x40);
+        }
+        u[0x14d0] = idx;
+        *timer = 0.0f;
+    }
+    f32 scale = f ? (f32)((crt_sin((double)(*timer * 6.2f)) * 0.2 + 0.1) * b + 1.0) : 1.0f;
+    TitleText_Place((s32)u, idx, scale);
+    *timer = *timer + c;
+    return idx;
+}
+RE_HOOK(0x00454F92, TitleText_Update);
