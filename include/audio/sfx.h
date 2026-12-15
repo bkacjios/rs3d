@@ -161,3 +161,5 @@ s32 __cdecl Sfx_WakeHandler(GameObj* obj, s16 msg, void* data);
 s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data);
 s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data);
 s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_WaterSprayHandler(GameObj* obj, s16 msg, void* data);
+s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data);

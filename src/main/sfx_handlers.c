@@ -1,5 +1,6 @@
 // main/sfx_handlers.c (funcmap name): Obj_Create handlers of the visual effects (embers, wreck smoke, sprites, ...).
 #include "audio/sfx.h"
+#include <string.h>
 
 // Queue node `node` (inside an effect's mem) on the glow/effect draw list of the view (view+0x48 -> head at +0x20).
 static void Sfx_QueueDraw(u8* node, u8* view)
@@ -767,3 +768,442 @@ s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data)
     return 1;
 }
 RE_HOOK(0x00486D5D, SfxObj_DetachHandler);
+
+// 004826c4: water spray. Type byte at +0x68: 0 = spray column that follows its owner and sits on the ground, 1 = growing
+// water ring, 2 = jumping splash (spawns a flash at the apex), 3 = like 2 but with a caller supplied tint.
+// Params: +0 HalVec3* size, +4 HalVec3* position (types 1-3), +8 u32* tint (type 3), +0xc f32 growth speed,
+// +0x10 f32 rate, +0x18 f32 arc speed, +0x1c u16 owner, +0x1e u8 type.
+// Mem: +0 frame copy (0x30), +0x30 model, +0x34 size, +0x40 tint rgba, +0x44 model scale, +0x48 progress,
+// +0x4c/+0x50 wobble phases (type 0) or arc speed/angle, +0x54 arc base, +0x58 height scale, +0x5c growth, +0x60 rate,
+// +0x64 owner object, +0x66 owner reference, +0x68 type, +0x69 flag.
+s32 __cdecl Sfx_WaterSprayHandler(GameObj* obj, s16 msg, void* data)
+{
+    u8* m = (u8*)obj->mem;
+    switch ((u16)msg) {
+    case 1: {
+        u8* p = (u8*)data;
+        MU16(0x64) = *(u16*)(p + 0x1c);
+        *(HalVec3*)(m + 0x34) = **(HalVec3**)p;
+        f32 big = MF(0x34) > MF(0x38) ? MF(0x34) : MF(0x38);
+        if (!(MF(0x3c) > big)) {
+        } else {
+            big = MF(0x3c);
+        }
+        MU8(0x68) = p[0x1e];
+        u8 type = MU8(0x68);
+        if (type == 0) {
+            *(ModelInst**)(m + 0x30) = Model_CreateInst((char*)0x005FB028);
+            if (!MU32(0x30)) Assert_Fail((char*)0x005FB064, (char*)0x005FB034, 0xe0);
+            Model_SetDrawFlags(*(ModelInst**)(m + 0x30), NULL, 0x9010000, 0);
+            memcpy(m, Obj_GetFrame(MU16(0x64)), 0x30);
+            MF(4) = World_GetHeight(MF(0), MF(8), g_HeightCache, NULL);
+            MF(0x2c) = 0.0f;
+            MF(0x28) = 0.0f;
+            MF(0x24) = 0.0f;
+            MU16(0x66) = Obj_MakeRef(0xffff, MU16(0x64));
+            if (MU16(0x66) == 0xffff) {
+                Obj_Delete(obj->id);
+                return 1;
+            }
+            MF(0x44) = *(f32*)(**(u8***)(m + 0x30) + 0x44) * big;
+            MF(0x50) = (f32)crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f));
+            MU32(0x54) = MU32(0x38);
+            MF(0x4c) = (f32)crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f));
+            MU8(0x69) = 1;
+            MF(0x58) = 1.0f;
+        } else if (type >= 1 && type <= 3) {
+            *(ModelInst**)(m + 0x30) = Model_CloneSingleInst((char*)0x005FB080);
+            if (!MU32(0x30)) Assert_Fail((char*)0x005FB0BC, (char*)0x005FB08C, 0xf8);
+            Model_SetDrawFlags(*(ModelInst**)(m + 0x30), NULL, 0x9010000, 0);
+            *(HalVec3*)m = **(HalVec3**)(p + 4);
+            MF(0xc) = 0.0f;
+            MF(0x10) = 0.0f;
+            MF(0x14) = 1.0f;
+            MF(0x18) = 0.0f;
+            MF(0x1c) = 1.0f;
+            MF(0x20) = 0.0f;
+            MF(0x2c) = 0.0f;
+            MF(0x28) = 0.0f;
+            MF(0x24) = 0.0f;
+            MU32(0x5c) = *(u32*)(p + 0xc);
+            MU32(0x60) = *(u32*)(p + 0x10);
+            MF(0x48) = 0.0f;
+            if (type == 3) {
+                MU32(0x40) = **(u32**)(p + 8);
+            } else {
+                MU8(0x40) = 0xff;
+                MU8(0x41) = 0xff;
+                MU8(0x42) = 0xff;
+                MU8(0x43) = 0xff;
+            }
+            Model_TintInst(*(ModelInst**)(m + 0x30), m + 0x40);
+            MU16(0x66) = 0xffff;
+            MF(0x44) = *(f32*)(**(u8***)(m + 0x30) + 0x44) * big;
+            if (type == 2 || type == 3) {
+                MU32(0x4c) = *(u32*)(p + 0x18);
+                MF(0x50) = Math_Asin(MF(0x38) / MF(0x4c));
+                MF(0x54) = 3.1415927410125732f - MF(0x50);
+                MU8(0x69) = 0;
+                MF(0x58) = MF(0x34) + MF(0x5c);
+            }
+        }
+        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        return 1;
+    }
+    case 2: {
+        if (MU16(0x66) != 0xffff) List_Free(MU16(0x66));
+        if (MU32(0x30) && MU8(0x68) <= 3) Model_FreeInst(*(ModelInst**)(m + 0x30));
+        return 1;
+    }
+    case 3: {
+        f32 dt = *(f32*)data;
+        u8 type = MU8(0x68);
+        if (type == 0) {
+            u16 ref = Ref_GetId(MU16(0x66));
+            if (ref == 0xffff) {
+                Obj_Delete(obj->id);
+                return 1;
+            }
+            memcpy(m, Obj_GetFrame(MU16(0x64)), 0x30);
+            MF(0xc) = 0.0f;
+            MF(0x10) = 0.0f;
+            MF(0x14) = 1.0f;
+            MF(0x18) = 0.0f;
+            MF(0x1c) = 1.0f;
+            MF(0x20) = 0.0f;
+            MF(4) = World_GetHeight(MF(0), MF(8), g_HeightCache, NULL);
+            MU8(0x69) = World_GetSurfaceType(MF(0), MF(8), g_HeightCache) != 0;
+            if (!MU8(0x69)) {
+                MF(0x58) = MF(0x58) - dt * 2.0f;
+                if (!(MF(0x58) > 0.0f)) MF(0x58) = 0.0f;
+            } else {
+                MF(0x58) = MF(0x58) + dt;
+                if (!(MF(0x58) <= 1.0f)) MF(0x58) = 1.0f;
+            }
+            MF(0x50) = MF(0x50) + dt;
+            if (!(MF(0x50) < 1.0f)) MF(0x50) = MF(0x50) - 1.0f;
+            MF(0x4c) = dt * 1.600000023841858f + MF(0x4c);
+            if (!(MF(0x4c) < 1.0f)) MF(0x4c) = MF(0x4c) - 1.0f;
+            double base = (double)MF(0x54);
+            double a = (crt_sin((double)(MF(0x50) * 3.1415927410125732f * 2.0f)) + 1.0) / 2.0;
+            double b = (crt_sin((double)(MF(0x4c) * 3.1415927410125732f * 2.0f)) + 1.0) / 2.0;
+            MF(0x38) = (f32)(b * 2.0 * a + base);
+            if (!(MF(0x38) > 0.0f)) MU32(0x38) = 0x38d1b717;
+            return 1;
+        }
+        if (type >= 1 && type <= 3) {
+            MF(0x48) = MF(0x60) * dt + MF(0x48);
+            if (!(MF(0x48) < 1.0f)) {
+                Obj_Delete(obj->id);
+                return 1;
+            }
+            MF(0x34) = MF(0x5c) * MF(0x60) * dt + MF(0x34);
+            MF(0x3c) = MF(0x5c) * MF(0x60) * dt + MF(0x3c);
+            MU8(0x43) = (u8)(s32)(255.0f - 255.0f * MF(0x48));
+            Model_TintInst(*(ModelInst**)(m + 0x30), m + 0x40);
+            if (type == 2 || type == 3) {
+                MF(0x50) = MF(0x54) * MF(0x60) * dt + MF(0x50);
+                MF(0x38) = (f32)crt_sin((double)MF(0x50)) * MF(0x4c);
+                if (!(MF(0x38) > 0.0f)) MU32(0x38) = 0x3c23d70a;
+            }
+            if (type == 2 && !MU8(0x69) && MF(0x48) > 0.4000000059604645f) {
+                MU8(0x69) = 1;
+                HalVec3 pos;
+                pos.x = MF(0);
+                pos.y = MF(4) - RE_GLOBAL(0x00703DC8, f32) - 0.05000000074505806f;
+                pos.z = MF(8);
+                Sfx_SpawnFlash(&pos, NULL, NULL, 0.009999999776482582f, MF(0x58) * 0.6000000238418579f,
+                               1.0f / MF(0x60) * 2.200000047683716f);
+            }
+            return 1;
+        }
+        return 1;
+    }
+    case 4: {
+        void** args = (void**)data;
+        u8 type = MU8(0x68);
+        if (type == 0) {
+            HalVec3 v = {MF(0x34), MF(0x38) * MF(0x58), MF(0x3c)};
+            if (MF(0x58) > 0.0f) {
+                Frame_ToMatrixScaled((HalMatrix*)(*(u8**)(m + 0x30) + 0x28), (ObjFrame*)m, &v);
+                Model_Draw(args[0], *(ModelInst**)(m + 0x30), (ObjFrame*)m, MF(0x44));
+            }
+        } else if (type >= 1 && type <= 3) {
+            Frame_ToMatrixScaled((HalMatrix*)(*(u8**)(m + 0x30) + 0x28), (ObjFrame*)m, (HalVec3*)(m + 0x34));
+            Model_Draw(args[0], *(ModelInst**)(m + 0x30), (ObjFrame*)m, MF(0x44));
+        }
+        return 1;
+    }
+    }
+    return 1;
+}
+RE_HOOK(0x004826C4, Sfx_WaterSprayHandler);
+
+
+// Trail ribbon entry i of the 8-entry ring at mem+0x248: 16 bytes, left point s16[3] (+0), right point s16[3] (+8), both
+// in 1/256 world units relative to the trail's last anchor (mem+0x1c).
+#define TRAIL_RING(m, i) ((s16*)((m) + 0x248 + (((s32)(i)) % 8) * 16))
+
+static void Sfx_TrailStoreEntry(s16* e, const f32* d, const f32* w)
+{
+    e[0] = (s16)(s32)((d[0] - w[0]) * 256.0f);
+    e[1] = (s16)(s32)((d[1] - w[1]) * 256.0f);
+    e[2] = (s16)(s32)((d[2] - w[2]) * 256.0f);
+    e[4] = (s16)(s32)((d[0] + w[0]) * 256.0f);
+    e[5] = (s16)(s32)((d[1] + w[1]) * 256.0f);
+    e[6] = (s16)(s32)((d[2] + w[2]) * 256.0f);
+}
+
+// 0048003f: ribbon trail behind an object or one of its model locators. Params (see Sfx_CreateTrail): +0 u16 parent,
+// +2 s16 sample rate, +4 u8 locator sub, +8 s32 locator index, +0xc f32 width, +0x10 HalVec3* offset, +0x14 colour
+// pointer, +0x18 u8 parent-may-die flag, +0x19 u8 per-segment colours.
+// Mem (0x2c8): +0 parent reference, +2 parent id, +4 sample count, +6 segments left, +8 sampled-this-frame flag,
+// +9 dying flag, +0xa fade rate, +0xb locator sub, +0xc locator index, +0x10 width, +0x14 sample accumulator,
+// +0x18 samples per second, +0x1c last anchor, +0x28 offset, +0x34 colour, +0x38 colour table, +0x3c draw-list node,
+// +0x58 translation matrix, +0x9c vertex count, +0xd8 segment count, +0xdc 7 segment records (0x34 each),
+// +0x248 point ring. Messages: 1 create, 2 destroy, 3 update, 4 draw, 12 start fading.
+s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
+{
+    u8* m = (u8*)obj->mem;
+    switch ((u16)msg) {
+    case 1: {
+        u8* p = (u8*)data;
+        m = (u8*)gsys_malloc(0x2c8, 0);
+        obj->mem = m;
+        if (!m) Assert_Fail((char*)0x005FAD30, (char*)0x005FAD00, 0x296);
+        u16 ref = p[0x18] ? 0xffff : (u16)Obj_MakeRef(0xffff, *(u16*)p);
+        MU16(0) = ref;
+        if (!p[0x18] && MU16(0) == 0xffff) Assert_Fail((char*)0x005FAD70, (char*)0x005FAD40, 0x29b);
+        MU16(2) = *(u16*)p;
+        hal_MemCopy(m + 0x3c, (void*)0x0064BA68, 0x20c);
+        MU32(0x4c) = (u32)(m + 0x88);
+        MU32(0xa8) = (u32)(m + 0xcc);
+        MU32(0xac) = (u32)(m + 0x248);
+        MU32(0xd4) = (u32)(m + 0xdc);
+        if (*(u32*)(p + 0x14) == 0) {
+            MU8(0x36) = 0xff;
+            MU8(0x35) = 0xff;
+            MU8(0x34) = 0xff;
+            MU8(0x37) = 0x80;
+        } else {
+            MU32(0x34) = **(u32**)(p + 0x14);
+        }
+        u8* seg = m + 0xdc;
+        for (s32 i = 0; i < 7; i++) {
+            *(u32*)(seg + 0x24) = MU32(0x34);
+            *(u32*)(seg + 0x28) = MU32(0x34);
+            *(u32*)(seg + 0x2c) = MU32(0x34);
+            *(u32*)(seg + 0x30) = MU32(0x34);
+            seg += 0x34;
+        }
+        MU8(8) = 0;
+        MU8(9) = 0;
+        MU8(0xa) = 0;
+        MU32(0x38) = p[0x19] ? *(u32*)(p + 0x14) : 0;
+        MU16(4) = 0;
+        MU16(6) = 6;
+        MU32(0x10) = *(u32*)(p + 0xc);
+        MU32(0xc) = *(u32*)(p + 8);
+        MU8(0xb) = p[4];
+        if (*(u32*)(p + 0x10)) *(HalVec3*)(m + 0x28) = **(HalVec3**)(p + 0x10);
+        MF(0x14) = 0.0f;
+        MF(0x18) = 210.0f / (f32)*(s16*)(p + 2);
+        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        RE_GLOBAL(0x0064BC7C, s32) = RE_GLOBAL(0x0064BC7C, s32) + 1;
+        return 1;
+    }
+    case 2:
+        List_Free(MU16(0));
+        RE_GLOBAL(0x0064BC7C, s32) = RE_GLOBAL(0x0064BC7C, s32) - 1;
+        return 1;
+    case 12:
+        MU8(0xa) = 0x80;
+        return 1;
+    case 3: {
+        f32 dt = *(f32*)data;
+        if (MU8(9) != 0 || (MU16(0) != 0xffff && Ref_GetId(MU16(0)) == 0xffff)) {
+            MU16(6) = MU16(6) - 1;
+            if (MU16(6) == 0) {
+                Obj_Delete(obj->id);
+                return 1;
+            }
+            return 1;
+        }
+        MU8(8) = 1;
+        MF(0x14) = MF(0x18) * dt + MF(0x14);
+        if (MU8(0xa) != 0) {
+            f32 fade = (f32)MU8(0xa) * 2.0f * dt;
+            u8* seg = m + 0xdc;
+            if ((f32)MU8(0x103) <= fade) {
+                Obj_Delete(obj->id);
+                return 1;
+            }
+            for (s32 i = 7; i > 0; i--, seg += 0x34) {
+                seg[0x27] = (u8)(s32)((f32)seg[0x27] - fade);
+                seg[0x2b] = (u8)(s32)((f32)seg[0x2b] - fade);
+                seg[0x2f] = (u8)(s32)((f32)seg[0x2f] - fade);
+                seg[0x33] = (u8)(s32)((f32)seg[0x33] - fade);
+            }
+        }
+        return 1;
+    }
+    case 4: {
+        void** args = (void**)data;
+        u16 parentId = MU16(0) != 0xffff ? Ref_GetId(MU16(0)) : MU16(2);
+        f32 v58[3], v80[3];
+        if (MU8(8) && (MU16(0) == 0xffff || Ref_GetId(MU16(0)) != 0xffff)) {
+            ObjFrame* frame = Obj_GetFrame(parentId);
+            if (frame) {
+                if (MU16(4) == 0) {
+                    *(HalVec3*)(m + 0x1c) = *(HalVec3*)frame;
+                    hal_MtxSetTranslation((HalMatrix*)(m + 0x58), MF(0x1c), MF(0x20), MF(0x24));
+                }
+                if ((s32)MU32(0xc) >= 0) {
+                    GameObj* owner = Obj_Get(parentId);
+                    ObjFrame loc;
+                    Model_GetLocatorEx(*(ModelInst**)((u8*)owner + 0xc), NULL, MU8(0xb), (s32*)(m + 0xc), &loc, NULL, 0);
+                    hal_VecCross((HalVec3*)v58, (HalVec3*)&loc.fwd, (HalVec3*)&loc.up);
+                    v80[0] = loc.pos.x;
+                    v80[1] = loc.pos.y;
+                    v80[2] = loc.pos.z;
+                } else {
+                    HalMatrix mat;
+                    Frame_ToMatrix(&mat, frame, 1.0f);
+                    hal_MtxTransformPoint(&mat, (HalVec3*)(m + 0x28), (HalVec3*)v80);
+                    u8* cam = RE_GLOBAL(0x00705004, u8*);
+                    v58[0] = v80[0] - *(f32*)(cam + 0x4c);
+                    v58[1] = v80[1] - *(f32*)(cam + 0x50);
+                    v58[2] = v80[2] - *(f32*)(cam + 0x54);
+                    hal_VecCross((HalVec3*)v58, &frame->fwd, (HalVec3*)v58);
+                    hal_VecNormalize((HalVec3*)v58);
+                    if (v58[0] > 0.0f) {
+                        v58[0] = -v58[0];
+                        v58[1] = -v58[1];
+                        v58[2] = -v58[2];
+                    }
+                }
+                v80[0] = v80[0] - MF(0x1c);
+                v80[1] = v80[1] - MF(0x20);
+                v80[2] = v80[2] - MF(0x24);
+                if (v80[0] * v80[0] + v80[1] * v80[1] + v80[2] * v80[2] > 4096.0f) {
+                    // Jumped too far (teleport): restart relative to the parent's position.
+                    v80[0] = v80[0] - (frame->pos.x - MF(0x1c));
+                    v80[1] = v80[1] - (frame->pos.y - MF(0x20));
+                    v80[2] = v80[2] - (frame->pos.z - MF(0x24));
+                }
+                v58[0] *= MF(0x10);
+                v58[1] *= MF(0x10);
+                v58[2] *= MF(0x10);
+                if (MU16(4) == 0) {
+                    Sfx_TrailStoreEntry(TRAIL_RING(m, 0), v80, v58);
+                    MF(0x14) = 0.0f;
+                    MU16(4) = MU16(4) + 1;
+                } else if (MF(0x14) > 1.0f) {
+                    s16* prev = TRAIL_RING(m, (s32)MU16(4) - 1);
+                    f32 dl[3], dr[3];
+                    dl[0] = (v80[0] - v58[0]) * 256.0f - (f32)prev[0];
+                    dl[1] = (v80[1] - v58[1]) * 256.0f - (f32)prev[1];
+                    dl[2] = (v80[2] - v58[2]) * 256.0f - (f32)prev[2];
+                    dr[0] = (v80[0] + v58[0]) * 256.0f - (f32)prev[4];
+                    dr[1] = (v80[1] + v58[1]) * 256.0f - (f32)prev[5];
+                    dr[2] = (v80[2] + v58[2]) * 256.0f - (f32)prev[6];
+                    s16 pl[3] = {prev[0], prev[1], prev[2]};
+                    s16 pr[3] = {prev[4], prev[5], prev[6]};
+                    f32 t = 1.0f;
+                    while (MF(0x14) - t > 0.0f) {
+                        f32 frac = t / MF(0x14);
+                        s16* e = TRAIL_RING(m, MU16(4));
+                        e[0] = (s16)(s32)((f32)pl[0] + dl[0] * frac);
+                        e[1] = (s16)(s32)((f32)pl[1] + dl[1] * frac);
+                        e[2] = (s16)(s32)((f32)pl[2] + dl[2] * frac);
+                        e[4] = (s16)(s32)((f32)pr[0] + dr[0] * frac);
+                        e[5] = (s16)(s32)((f32)pr[1] + dr[1] * frac);
+                        e[6] = (s16)(s32)((f32)pr[2] + dr[2] * frac);
+                        MU16(4) = MU16(4) + 1;
+                        t += 1.0f;
+                    }
+                    MF(0x14) = MF(0x14) - (t - 1.0f);
+                }
+                if (MF(0x14) > 0.0f) Sfx_TrailStoreEntry(TRAIL_RING(m, MU16(4)), v80, v58);
+                MU8(8) = 0;
+            }
+        }
+        // Submit the ribbon.
+        s32 count, start;
+        u16 pts;
+        s16* head;
+        if (MU16(4) > 1 || (MU16(4) > 0 && MF(0x14) > 0.0f)) {
+            if (MF(0x14) > 0.0f) {
+                count = MU16(4);
+                if (count > (s32)MU16(6) + 1) count = (s32)MU16(6) + 1;
+                start = (s32)MU16(4) - count;
+                head = TRAIL_RING(m, MU16(4));
+                pts = MU16(4);
+                if (pts > 8) pts = 8;
+            } else {
+                count = (s32)MU16(4) - 1;
+                if (count > (s32)MU16(6)) count = MU16(6);
+                start = (s32)MU16(4) - (count + 1);
+                head = TRAIL_RING(m, (s32)MU16(4) - 1);
+                pts = MU16(4);
+                if (pts > 7) pts = 7;
+            }
+            start = start % 8;
+            s16* first = (s16*)(m + 0x248 + start * 16);
+            f32 d0 = (f32)(first[0] - head[0]) / 512.0f;
+            f32 d1 = (f32)(first[1] - head[1]) / 512.0f;
+            f32 d2 = (f32)(first[2] - head[2]) / 512.0f;
+            v58[0] = (f32)head[0] / 256.0f + MF(0x1c) + d0;
+            v58[1] = (f32)head[1] / 256.0f + MF(0x20) + d1;
+            v58[2] = (f32)head[2] / 256.0f + MF(0x24) + d2;
+            f32 radius = (f32)crt_sqrt((double)(d0 * d0 + d1 * d1 + d2 * d2));
+            if (hal_SphereInView(args[0], NULL, (HalVec3*)v58, radius, NULL) & 0xff) {
+                u8* seg = m + 0xdc;
+                u8* col = (u8*)MU32(0x38);
+                MU32(0xd8) = count;
+                MU32(0x9c) = pts * 2 + 2;
+                u16 vtx = 0x1000;
+                u16 step = (u16)(0x1000 / count);
+                for (s32 i = count; i > 0; i--, seg += 0x34) {
+                    *(u16*)(seg + 0xc) = start * 2;
+                    *(u16*)(seg + 0xe) = start * 2 + 1;
+                    start = (start + 1) % 8;
+                    *(u16*)(seg + 0x12) = start * 2;
+                    *(u16*)(seg + 0x10) = start * 2 + 1;
+                    *(u16*)(seg + 0x1a) = vtx;
+                    *(u16*)(seg + 0x16) = vtx;
+                    vtx = vtx - step;
+                    *(u16*)(seg + 0x22) = vtx;
+                    *(u16*)(seg + 0x1e) = vtx;
+                    if (col) {
+                        seg[0x28] = col[0];
+                        seg[0x24] = seg[0x28];
+                        seg[0x29] = col[1];
+                        seg[0x25] = seg[0x29];
+                        seg[0x2a] = col[2];
+                        seg[0x26] = seg[0x2a];
+                        col += 4;
+                        seg[0x30] = col[0];
+                        seg[0x2c] = seg[0x30];
+                        seg[0x31] = col[1];
+                        seg[0x2d] = seg[0x31];
+                        seg[0x32] = col[2];
+                        seg[0x2e] = seg[0x32];
+                    }
+                }
+                if (parentId == Player_GetObjId(0)
+                    && ((RE_GLOBAL(0x00704EC4, u16) & 0x100) || *(u16*)(RE_GLOBAL(0x00705004, u8*) + 4) == 3))
+                    return 1;
+                u32** head_ = (u32**)args[0];
+                MU32(0x3c) = (u32)head_[0];
+                if (MU32(0x3c)) *(u32*)(MU32(0x3c) + 4) = (u32)(m + 0x3c);
+                head_[0] = (u32*)(m + 0x3c);
+                MU32(0x40) = 0;
+            }
+        }
+        return 1;
+    }
+    }
+    return 1;
+}
+RE_HOOK(0x0048003F, Sfx_TrailHandler);
