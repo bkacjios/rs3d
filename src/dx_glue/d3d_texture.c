@@ -485,3 +485,256 @@ void __fastcall d3dtex_ScoreFormat(s32* bestIdx, s32* bestSum, s32* bestMax, s32
     }
 }
 RE_HOOK(0x00573bf0, d3dtex_ScoreFormat);
+
+// ---- texture creation (0x005724b0..0x00572e20) ----------------------------------------------------------------------
+
+#define g_d3dFmtI8              RE_GLOBAL(0x006d052c, s32)   // format indices into g_d3dTexFormats, picked by d3dtex_Init
+#define g_d3dFmtIA4             RE_GLOBAL(0x006d0530, s32)
+#define g_d3dFmtCI8             RE_GLOBAL(0x006d0534, s32)
+#define g_d3dFmtCI4Alpha        RE_GLOBAL(0x006d0538, s32)
+#define g_d3dFmtRGBA32          RE_GLOBAL(0x006d053c, s32)
+#define g_d3dFmtRGBA16          RE_GLOBAL(0x006d0540, s32)
+#define g_d3dFmtIA8             RE_GLOBAL(0x006d0544, s32)
+#define g_d3dFmtCI8Alpha        RE_GLOBAL(0x006d0548, s32)
+#define g_d3dFmtCI4             RE_GLOBAL(0x006d054c, s32)
+#define g_d3dFmtI4              RE_GLOBAL(0x006d0550, s32)
+#define g_d3dFmtRGBA32Alpha     RE_GLOBAL(0x006d0554, s32)
+#define g_d3dFmtRGBA16AlphaPlane RE_GLOBAL(0x006d0558, s32)
+
+RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* file, int line));
+RE_FUNC(0x00571210, u8, __fastcall, d3dtex_ConvertImage,
+        (void* dst, u16 texIdx, u8** mipData, const u8* paletteRGB, u8 alphaPlaneShift, u32* colourKey));
+
+#define TEXC_FILE "d3d_texture.c"   // 0x0063b280
+
+// 005727e0 (fastcall, ecx = outSurfW, edx = outSurfH, stack outPf, uScale, vScale, uBias, vBias, outBytes, rec; ret 0x1c):
+// pick the surface format of a texture record from its source kind (rec->flags & 0xf) and alpha flags, copy that
+// DDPIXELFORMAT to outPf, size the surface (powers of two covering the source, at least 16, square or within the
+// aspect limit of the device), compute the byte size and the two uv scale / bias sets (see g_d3dUVQuirkMode).
+// Returns the format table's own DDPIXELFORMAT (stored in rec->pf).
+// uScale etc. are f32[2]: [0] and [1] are the uv sets used without / with bilinear filtering (D3DState flag 0x40).
+DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* outW, u16* outH, DDPIXELFORMAT* outPf, f32* uScale,
+                                                     f32* vScale, f32* uBias, f32* vBias, u32* outBytes,
+                                                     D3DTexRecord* rec)
+{
+    u16 fl = rec->flags;
+    const u8* fmt = (const u8*)rec;   // an unknown kind copies from the record itself (never happens)
+    s32 idx = 0;
+    int known = 1;
+    switch (fl & 0xf) {
+    case 0: idx = (fl & 0xc000) ? g_d3dFmtCI4Alpha : g_d3dFmtCI4; break;
+    case 1: idx = (fl & 0xc000) ? g_d3dFmtCI8Alpha : g_d3dFmtCI8; break;
+    case 2: idx = (fl & 0x0c00) ? g_d3dFmtRGBA16AlphaPlane : g_d3dFmtRGBA16; break;
+    case 3: idx = (fl & 0x8000) ? g_d3dFmtRGBA32Alpha : g_d3dFmtRGBA32; break;
+    case 4: idx = (fl & 0xec00) ? g_d3dFmtIA4 : g_d3dFmtI4; break;
+    case 5: idx = (fl & 0xec00) ? g_d3dFmtIA8 : g_d3dFmtI8; break;
+    default: known = 0; break;
+    }
+    if (known)
+        fmt = (const u8*)&g_d3dTexFormats[idx];
+    DDPIXELFORMAT* tablePf = (DDPIXELFORMAT*)(fmt + 0xc);
+    *outPf = *tablePf;
+
+    s32 sw = (s32)rec->srcW - 1, sh = (s32)rec->srcH - 1;   // the bit counts use 16 bit decrements
+    u8 bw = 0, bh = 0;
+    for (u16 v = (u16)sw; v; v >>= 1)
+        bw++;
+    for (u16 v = (u16)sh; v; v >>= 1)
+        bh++;
+    *outW = (u16)(1u << (bw & 31));
+    *outH = (u16)(1u << (bh & 31));
+
+    D3DDEVICEDESC* caps = &g_d3d.hal_caps;
+    if (caps->dwMinTextureWidth < 0x10)
+        caps->dwMinTextureWidth = 0x10;
+    if (caps->dwMinTextureHeight < 0x10)
+        caps->dwMinTextureHeight = 0x10;
+    if (*outW < caps->dwMinTextureWidth)
+        *outW = (u16)caps->dwMinTextureWidth;
+    if (*outH < caps->dwMinTextureHeight)
+        *outH = (u16)caps->dwMinTextureHeight;
+
+    if (caps->dpcTriCaps.dwTextureCaps & 0x20) {   // D3DPTEXTURECAPS_SQUAREONLY
+        if (*outW != *outH) {
+            if (*outW < *outH)
+                *outW = *outH;
+            else
+                *outH = *outW;
+        }
+    } else if (caps->dwMaxTextureAspectRatio) {
+        long double ratio = (long double)*outW / (long double)*outH;
+        if (ratio > (long double)caps->dwMaxTextureAspectRatio) {
+            // too wide: make the surface taller (original: ftol(ratio / aspect * h))
+            *outH = (u16)(s32)((ratio / (long double)caps->dwMaxTextureAspectRatio) * (long double)*outH);
+            if (*outH > caps->dwMaxTextureHeight)
+                Assert_Fail((const char*)0x0063b344, (const char*)0x0063b280, 0x252);
+        }
+    }
+    if (caps->dwMaxTextureWidth && caps->dwMaxTextureHeight) {
+        if (*outW > caps->dwMaxTextureWidth)
+            Assert_Fail((const char*)0x0063b320, (const char*)0x0063b280, 0x25b);
+        if (*outH > caps->dwMaxTextureHeight)
+            Assert_Fail((const char*)0x0063b344, (const char*)0x0063b280, 0x25c);
+    }
+
+    u32 pfFlags = ((const DDPIXELFORMAT*)(fmt + 0xc))->dwFlags;
+    if (pfFlags & 8)
+        *outBytes = (u32)((s32)((u32)*outW * *outH) / 2);
+    else if (pfFlags & 0x20)
+        *outBytes = (u32)*outW * *outH;
+    else
+        *outBytes = (((const DDPIXELFORMAT*)(fmt + 0xc))->dwRGBBitCount * *outW * *outH) >> 3;
+
+    // uv scale: (src - 1) / surface; bias: half a texel in source units. Modes: 0,1 both sets identical; 2: set 1 as
+    // the others, set 0 without bias unless the driver is >= 10.1; 3: set 0 has no u bias.
+    f32 us = (f32)((long double)sw / (long double)*outW);
+    f32 vs = (f32)((long double)sh / (long double)*outH);
+    f32 ub = (f32)(0.5L / (long double)sw);
+    f32 vb = (f32)(0.5L / (long double)sh);
+    switch (g_d3dUVQuirkMode) {
+    case 0:
+    case 1:
+        uScale[0] = uScale[1] = us;
+        vScale[0] = vScale[1] = vs;
+        uBias[0] = uBias[1] = ub;
+        vBias[0] = vBias[1] = vb;
+        break;
+    case 2: {
+        uScale[1] = us;
+        vScale[1] = vs;
+        uBias[1] = ub;
+        vBias[1] = vb;
+        u32 lo = g_ddraw.ident.liDriverVersionLo, hi = g_ddraw.ident.liDriverVersionHi;
+        s16 hiw = (s16)hi;
+        if (hiw > 10 || (hiw == 10 && (s16)(lo >> 16) >= 1)) {
+            uScale[0] = uScale[1];
+            vScale[0] = vScale[1];
+            uBias[0] = uBias[1];
+            vBias[0] = vBias[1];
+        } else {
+            uScale[0] = us;
+            vScale[0] = vs;
+            uBias[0] = 0.0f;
+            vBias[0] = 0.0f;
+        }
+        break;
+    }
+    case 3:
+        uScale[0] = us;
+        vScale[0] = vs;
+        uBias[0] = 0.0f;
+        vBias[0] = vb;
+        uScale[1] = us;
+        vScale[1] = vs;
+        uBias[1] = ub;
+        vBias[1] = vb;
+        break;
+    default:
+        break;
+    }
+    return tablePf;
+}
+RE_HOOK(0x005727e0, d3dtex_SelectFormatAndSize);
+
+// 005724b0 (fastcall, ecx = oldTexIdx or 0xffff (freed first), edx = mipData, stack paletteRGB, width, height, flags,
+// mipCount, alphaPlaneShift, colourKey, name; ret 0x20): create a DirectDraw texture surface (managed texture), convert the
+// source image into it and keep the record in the first free texture slot. Only single-level textures work (flags & 0x1000
+// forces mipCount 1; any other mipCount fails). Returns the texture index or 0xffff.
+u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8** mipData, const u8* paletteRGB, u16 width, u16 height, u16 flags,
+                                    u8 mipCount, u8 alphaPlaneShift, u32* colourKey, const char* name)
+{
+    if (oldTexIdx != 0xffff)
+        d3dtex_FreeTexture(oldTexIdx);
+
+    u16 texIdx = 0;
+    while (g_d3dTextures[texIdx]) {
+        texIdx++;
+        if (texIdx >= 0x800)
+            break;
+    }
+    if (texIdx == 0x800)
+        return 0xffff;
+    D3DTexRecord** slot = &g_d3dTextures[texIdx];
+    D3DTexRecord* rec = gsys_malloc(0x64, 0);
+    *slot = rec;
+    if (!rec)
+        return 0xffff;
+
+    u32 nameLen = 0;
+    while (name[nameLen])
+        nameLen++;
+    memcpy(rec->name, name, nameLen + 1);   // the original copies strlen + 1 bytes without a bound
+    rec->flags = flags;
+    rec->srcW = width;
+    rec->srcH = height;
+    rec->mipCount = (flags & 0x1000) ? 1 : mipCount;
+    int hasKey = (flags & 0x4000) != 0;
+    if (hasKey)
+        rec->colourKey = *colourKey;
+
+    DDSURFACEDESC2 desc;
+    memset(&desc, 0, sizeof desc);
+    desc.dwSize = 0x7c;
+    rec->pf = d3dtex_SelectFormatAndSize(&rec->surfW, &rec->surfH, &desc.ddpfPixelFormat, rec->uScale, rec->vScale,
+                                         rec->uBias, rec->vBias, &rec->byteSize, rec);
+    HRESULT_ hr;
+    if (rec->mipCount == 1) {
+        desc.dwFlags = 0x1007;            // DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT
+        desc.ddsCaps.dwCaps = 0x1000;     // DDSCAPS_TEXTURE
+        desc.ddsCaps.dwCaps2 = 0x10;      // DDSCAPS2_TEXTUREMANAGE
+        desc.dwWidth = rec->surfW;
+        desc.dwHeight = rec->surfH;
+        hr = g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &rec->surface, NULL);
+        if (hr != 0) {
+            d3d_ReportError((const char*)0x0063b2a4 /* "creating texture surface" */, hr);
+            goto fail;
+        }
+        IDirectDrawSurface4* surf = rec->surface;
+        surf->lpVtbl->GetSurfaceDesc(surf, &desc);
+        u32 pfFlags = desc.ddpfPixelFormat.dwFlags;
+        if (pfFlags & 0x28) {   // palettised surface: 16 or 256 entry DirectDraw palette
+            u16 pal = d3dtex_CreatePalette(0xffff, paletteRGB, (pfFlags & 8) ? 0x10 : 0x100);
+            rec->palIdx = pal;
+            if (pal == 0xffff)
+                goto failRelease;
+            hr = surf->lpVtbl->SetPalette(surf, d3dtex_GetDDPalette(pal));
+            if (hr != 0) {
+                d3d_ReportError((const char*)0x0063b310 /* "setting palette" */, hr);
+                goto failRelease;
+            }
+        } else {
+            rec->palIdx = 0xffff;
+        }
+        surf = rec->surface;
+        hr = surf->lpVtbl->Lock(surf, NULL, &desc, 0x21, NULL);   // DDLOCK_WAIT | DDLOCK_WRITEONLY
+        if (hr != 0) {
+            d3d_ReportError((const char*)0x0063b2c0 /* "locking texture surface" */, hr);
+            goto failRelease;
+        }
+        u8 stayedPalettised = d3dtex_ConvertImage(desc.lpSurface, texIdx, mipData, paletteRGB, alphaPlaneShift,
+                                                  hasKey ? &rec->colourKey : NULL);
+        hr = rec->surface->lpVtbl->Unlock(rec->surface, NULL);
+        if (hr != 0) {
+            d3d_ReportError((const char*)0x0063b2d8 /* "unlocking texture surface" */, hr);
+            goto failRelease;
+        }
+        hr = rec->surface->lpVtbl->QueryInterface(rec->surface, (GUID_*)0x005e4eb8 /* IID_IDirect3DTexture2 */,
+                                                  (void**)&rec->d3dTex);
+        if (hr != 0) {
+            d3d_ReportError((const char*)0x0063b2f4 /* "querying texture interface" */, hr);
+            goto failRelease;
+        }
+        // a palettised source converted to RGB / luminance keeps a software copy of its palette (for palette cycling)
+        u16 kind = rec->flags & 0xf;
+        if ((kind == 0 || kind == 1) && !stayedPalettised)
+            rec->palIdx = d3dtex_CreateSoftPalette(0xffff, paletteRGB, kind == 0 ? 0x10 : 0x100);
+        return texIdx;
+    failRelease:
+        rec->surface->lpVtbl->Release(rec->surface);
+    }
+fail:
+    gsys_free(rec);
+    *slot = NULL;
+    return 0xffff;
+}
+RE_HOOK(0x005724b0, d3dtex_CreateTexture);
