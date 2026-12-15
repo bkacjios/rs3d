@@ -320,7 +320,7 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
             g_mouseButtons = right ? 2 : 1;
             PostMessageA(g_hMainWnd, right ? WM_RBUTTONDOWN : WM_LBUTTONDOWN, right ? MK_RBUTTON : MK_LBUTTON,
                          MAKELPARAM(x, y));
-            Sleep(100);
+            Sleep(300);   // a 100 ms press was not seen by the Fett shell's mouse poll
             g_mouseButtons = 0;
             PostMessageA(g_hMainWnd, right ? WM_RBUTTONUP : WM_LBUTTONUP, 0, MAKELPARAM(x, y));
         } else {
