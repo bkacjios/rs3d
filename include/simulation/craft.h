@@ -135,7 +135,7 @@ typedef struct SecondarySlot {
     u8   locked;            /* +0x210 */
     u8   quickShot;         /* +0x211 [I] released within 0.42 s: fired without a lock */
     u16  lockRef;           /* +0x212 Obj_MakeRef list that holds the target */
-    u8   unk_214[4];
+    f32  lockSwitchTime;    /* +0x214 time a closer candidate has been seen while the lock target is still valid; switches at 2 s */
     f32  holdTime;          /* +0x218 time the button has been held while arming */
     HalVec3 targetPos;      /* +0x21c locked target / bomb launch point */
     u8   launchPoint;       /* +0x228 Secondary_GetLaunchPoint result */

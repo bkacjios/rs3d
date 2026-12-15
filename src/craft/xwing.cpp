@@ -287,8 +287,8 @@ RE_HOOK(0x0042445A, Xwing_Init);
 RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetUnk290, (s32 player));   // g_Players[p] cv+0x290 [I]
 // Best lock-on candidate ahead of body (curTarget is kept when still valid); *outPos its aim
 // point, *outClass its target class (< 4 and >= 4 play different lock sounds). 0xffff: none.
-RE_FUNC(0x0042268F, u16, __cdecl, Secondary_FindTarget,
-        (ObjBody* body, u16 curTarget, HalVec3* outPos, SecondarySlot* slot, u8* outClass, f32 dt));
+u16 __cdecl Secondary_FindTarget(ObjBody* body, u16 curTarget, HalVec3* outPos, SecondarySlot* slot,
+                                 u8* outClass, f32 dt);
 u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst);
 RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
@@ -867,3 +867,72 @@ u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst
     return 0;
 }
 RE_HOOK(0x0042292C, Secondary_GetLaunchPoint);
+
+// 0x0042268f: lock-on search over the object lists named by g_LockLists (0x5ea418: lists 31, 5,
+// 6, 7; the list index is the target class). A candidate is visible (flag 0x100 clear), 0..20
+// away and within acos(0.985) (~10 deg) of the forward axis; the nearest wins (ties: the later
+// one). While the current target is still a candidate, a different nearest one takes over only
+// after slot->lockSwitchTime reaches 2 s. Returns the new target id (0xffff: none).
+#define k_lockMinDist  RE_GLOBAL(0x005BF820, f32)   // 0.0
+#define k_lockMaxDist  RE_GLOBAL(0x005BF848, f32)   // 20.0
+#define k_lockMinDot   RE_GLOBAL(0x005BF84C, f32)   // 0.985
+#define k_lockSwitch   RE_GLOBAL(0x005BF850, f32)   // 2.0
+#define g_LockLists    RE_ARRAY(0x005EA418, s16)    // object list kinds, -1 terminated
+#define g_ObjListIds   RE_ARRAY(0x007071A0, u16)
+u16 __cdecl Secondary_FindTarget(ObjBody* body, u16 curTarget, HalVec3* outPos, SecondarySlot* slot,
+                                 u8* outClass, f32 dt)
+{
+    u16 best = 0xffff;
+    bool curSeen = false;
+    f32 bestDist = 0.0f;
+    HalVec3 bestPos = {}, curPos = {};
+    u8 bestClass = 0, curClass = 0;
+    for (s32 cls = 0; g_LockLists[cls] != -1; cls++) {
+        ObjListIter it;
+        for (u16 id = List_First(g_ObjListIds[(u16)g_LockLists[cls]], &it); id != 0xffff; id = List_Next(&it)) {
+            GameObj* obj = Obj_Get(id);
+            if (obj->flags & 0x100)
+                continue;
+            HalVec3 c;
+            if (obj->inst == nullptr)
+                c = *(HalVec3*)obj->frame;
+            else
+                Object_GetCenter(obj->inst, &c);
+            HalVec3 d = { c.x - body->frame.pos.x, c.y - body->frame.pos.y, c.z - body->frame.pos.z };
+            f32 dist = hal_VecLength(&d);
+            if (!(dist > k_lockMinDist) || !(dist < k_lockMaxDist))
+                continue;
+            d.x = d.x / dist;
+            d.y = d.y / dist;
+            d.z = d.z / dist;
+            if (!(hal_VecDot(&d, &body->frame.fwd) > k_lockMinDot))
+                continue;
+            if (id == curTarget) {
+                curSeen = true;
+                curPos = c;
+                curClass = (u8)cls;
+            }
+            if (best == 0xffff || bestDist >= dist) {
+                bestPos = c;
+                bestClass = (u8)cls;
+                bestDist = dist;
+                best = id;
+            }
+        }
+    }
+    if (curSeen && best != curTarget) {
+        slot->lockSwitchTime = slot->lockSwitchTime + dt;
+        if (!(slot->lockSwitchTime >= k_lockSwitch)) {
+            *outPos = curPos;   // keep the current target for now
+            *outClass = curClass;
+            return curTarget;
+        }
+    }
+    slot->lockSwitchTime = 0.0f;
+    if (best != 0xffff) {
+        *outPos = bestPos;
+        *outClass = bestClass;
+    }
+    return best;
+}
+RE_HOOK(0x0042268F, Secondary_FindTarget);
