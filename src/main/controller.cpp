@@ -235,3 +235,98 @@ u8 __cdecl Ctrl_IsAxisActive(s32 device, s32 axis)
     return 0;
 }
 RE_HOOK(0x0046888A, Ctrl_IsAxisActive);
+
+// ---- bindings and setup (platform, round 2) -----------------------------------
+#define g_GameInfoFlags     RE_GLOBAL(0x00704240, u32)
+#define g_GameInfo05        RE_GLOBAL(0x00704225, u8)
+#define g_DemoSavedInfo05   RE_GLOBAL(0x0064AED0, u8)
+#define g_CtrlJoyInvert     RE_ARRAY(0x005F7FD4, u8)     // 3 flags
+#define g_CtrlMouseInvert   RE_ARRAY(0x005F7FD8, u8)     // 3 flags
+#define g_CtrlMouseSens     RE_ARRAY(0x005F7FE0, s32)    // 3 entries, all set to the same value
+#define g_CtrlDefaultSets   RE_ARRAY(0x005F7FF0, const u16*)   // 4 default binding sets
+#define g_JoystickCountCtl  RE_GLOBAL(0x007ACFA9, u8)
+#define g_CtrlLatches       RE_ARRAY(0x00706C68, u16)    // joystick, mouse, keyboard latch words
+RE_FUNC(0x00466570, void, __cdecl, Ctrl_ResetDevice, (s32 device));
+
+// 00466a73: the per-player timers restart (PlayerState +0x298 = 0, +0x29c = 30). During demo
+// playback or recording GameInfo+5 is saved and cleared first.
+void __cdecl Ctrl_ResetPlayerTimers()
+{
+    if ((g_GameInfoFlags & 0x20) || (g_GameInfoFlags & 0x40)) {
+        g_DemoSavedInfo05 = g_GameInfo05;
+        g_GameInfo05 = 0;
+    }
+    for (int p = 0; p < 1; p++) {
+        u8* player = RE_ARRAY(0x00704D40, u8) + p * 0x2a0;
+        *(u32*)(player + 0x298) = 0;
+        *(u32*)(player + 0x29c) = 0x1e;
+    }
+}
+RE_HOOK(0x00466A73, Ctrl_ResetPlayerTimers);
+
+// 004667f7: loads default binding set `set` (0..3) as the bindings of input set `device`.
+void __cdecl Ctrl_LoadDefaultBindings(s32 device, s32 set)
+{
+    if (device < 0)
+        Assert_Fail((const char*)0x005F8158, (const char*)0x005F8128, 0x2e8);   // "0 <= player"
+    if (set < 0)
+        Assert_Fail((const char*)0x005F8194, (const char*)0x005F8164, 0x2ea);   // "0 <= set"
+    if (set > 3)
+        Assert_Fail((const char*)0x005F81D0, (const char*)0x005F81A0, 0x2eb);   // "set < MAX_CONTROL_SETS"
+    g_CtrlLatches[device] = 0;
+    Ctrl_ResetDevice(device);
+    const u16* src = g_CtrlDefaultSets[set];
+    for (int i = 0; i < 0x22; i++)
+        g_CtrlBindings[device][i] = src[i];
+}
+RE_HOOK(0x004667F7, Ctrl_LoadDefaultBindings);
+
+// 004668b5: installs a pilot's bindings, axis maps and device options (only player 0 exists).
+// Option blocks are u16 arrays used byte-wise: [0] enable, [2] [4] [6] invert flags, mouse [8] sensitivity.
+void __cdecl Ctrl_SetBindings(s32 player, u16* joyButtons, u16* mouseButtons, u16* keys1, u16* keys2,
+                              u16* keys3, u16* joyAxes, u16* mouseAxes, u8* joyOptions, u8* mouseOptions)
+{
+    if (player < 0)
+        Assert_Fail((const char*)0x005F8218, (const char*)0x005F81E8, 0x311);   // "0 <= player"
+    if (player > 0)
+        Assert_Fail((const char*)0x005F8254, (const char*)0x005F8224, 0x312);   // "player < MAX_PLAYERS"
+    for (int d = 0; d < 3; d++) {
+        g_CtrlLatches[d] = 0;
+        Ctrl_ResetDevice(d);
+    }
+    for (int i = 0; i < 0x22; i++) {
+        g_CtrlBindings[0][i] = joyButtons[i];
+        g_CtrlBindings[1][i] = mouseButtons[i];
+        g_CtrlBindings[2][i] = keys1[i];
+        g_CtrlBindings[3][i] = keys2[i];
+        g_CtrlBindings[4][i] = keys3[i];
+    }
+    for (int i = 0; i < 5; i++) {
+        g_CtrlJoyAxisMap[i] = joyAxes[i];
+        g_CtrlMouseAxisMap[i] = mouseAxes[i];
+    }
+    g_CtrlJoystickEnabled = joyOptions[0];
+    g_CtrlJoyInvert[0] = joyOptions[2];
+    g_CtrlJoyInvert[1] = joyOptions[4];
+    g_CtrlJoyInvert[2] = joyOptions[6];
+    g_CtrlMouseEnabled = mouseOptions[0];
+    g_CtrlMouseInvert[0] = mouseOptions[2];
+    g_CtrlMouseInvert[1] = mouseOptions[4];
+    g_CtrlMouseInvert[2] = mouseOptions[6];
+    g_CtrlMouseSens[2] = *(u16*)(mouseOptions + 8);
+    g_CtrlMouseSens[0] = g_CtrlMouseSens[2];
+    g_CtrlMouseSens[1] = g_CtrlMouseSens[2];
+}
+RE_HOOK(0x004668B5, Ctrl_SetBindings);
+
+// 00468e90: joysticks with force feedback (device record byte +0x05, i.e. `povs` in the
+// Ghidra struct) get axisMask bit 0x40. Device records are 0x108 bytes at 0x70437d.
+void __cdecl Ctrl_FlagForceFeedbackSticks()
+{
+    for (u8 i = 0; i < g_JoystickCountCtl; i++) {
+        u8* dev = RE_ARRAY(0x0070437D, u8) + i * 0x108;
+        if (dev[0xc] > 0)                   // 0x704389
+            *(u16*)(dev + 9) |= 0x40;      // 0x704386
+    }
+}
+RE_HOOK(0x00468E90, Ctrl_FlagForceFeedbackSticks);
