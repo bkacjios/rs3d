@@ -711,6 +711,47 @@ void* __cdecl Ending_CreateShuttle(void)
 }
 RE_HOOK(0x0045C9B9, Ending_CreateShuttle);
 
+RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
+RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
+RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
+RE_FUNC(0x00414850, void, __cdecl, Glow_LoadTexture, (const char* name));
+RE_FUNC(0x0046D250, void, __cdecl, Node_InitPool, (void));
+RE_FUNC(0x0046D9C8, void, __cdecl, Obj_InitPool, (void));
+RE_FUNC(0x00466160, void, __cdecl, ObjLists_Create, (void));
+RE_FUNC(0x004731E0, void, __cdecl, Particle_Init, (void));
+
+// 0045c823: set up the ending scene: 640x300 view, two 0x10 layer pools, font 5 (priority 0x19 for
+// layers 8, 10, 12), the model/effect pools and the "level/lv_5/ref_TM" reflection texture
+void __cdecl Ending_LoadLevel(void)
+{
+    Frontend_SetViewport(300, 0x96);
+    hal_SetBorderFlagA(1);
+    hal_SetBorderFlagC(0);
+    hal_SetBorderFlagB(1);
+    hal_SetDefaultRenderMode(1);
+    hal_IsRenderReady();
+    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    g_FrontendPool = LayerPool_Create(0x10);
+    g_FrontendPool2 = LayerPool_Create(0x10);
+    g_RenderFrameCount = 0;
+    Font_Load(g_FrontendPool, 5, 0xd, 0x80);
+    Font_SetLayoutMode(2, 0x280, 0);
+    Font_AddLayersToPool(5, 0x14);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 8), 0x19);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 10), 0x19);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 12), 0x19);
+    Model_InitSystem();
+    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+    Frontend_NoOp1();
+    TexAnim_Init(0x20);
+    Glow_LoadTexture("level/lv_5/ref_TM");
+    Node_InitPool();
+    Obj_InitPool();
+    ObjLists_Create();
+    Particle_Init();
+}
+RE_HOOK(0x0045C823, Ending_LoadLevel);
+
 // 00455909: fade the letter sprites of a title text: while alpha < 1 every letter of both rows
 // (29 sprites of 0x38 bytes at +0x140 and +0x798) gets the alpha in all four vertex colours, and
 // the flag 0x20 is set on the two row layers (+0xa4, +0xe8)
