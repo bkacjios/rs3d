@@ -334,9 +334,9 @@
 00451ee6	Menu_ShowItems	void __cdecl Menu_ShowItems(Menu *m, u32 mask, u8 visible)	lays out the selected menu items as font 5 text
 00452006	Menu_FindItem	u8 __cdecl Menu_FindItem(u32 player, Menu *m, u16 key, u8 n, s8 variant)	append matching rows of the 7-row option table 005f2ac0 to the menu, returns the new count
 004521b7	Menu_Reset	void __cdecl Menu_Reset(Menu *m)	
-004521d2	Menu_Update	void __cdecl Menu_Update(Menu *m, f32 a, f32 b, s8 c, s8 d)	
+004521d2	Menu_Update	void __cdecl Menu_Update(Menu *m, f32 a, f32 b, s8 c, s8 d)	per-frame menu update: pulsing selection colour, slide-in, selection shadow layers 8/10, alpha
 0045286e	Menu_SetPending	void __cdecl Menu_SetPending(Menu *m, u32 v)	
-00452895	Menu_UpdatePending	void __cdecl Menu_UpdatePending(Menu *m, f32 dt)	
+00452895	Menu_UpdatePending	void __cdecl Menu_UpdatePending(Menu *m, f32 dt)	cross-fades the menu message line (pending text at +0xac) between layers 9/0xa and 0xb/0xc
 00452b04	Menu_SetupConfirm	void __cdecl Menu_SetupConfirm(Menu *m, u8 a, s8 b)	text strings 0xbd, 0xbf
 00452c01	Menu_Setup	void *__cdecl Menu_Setup(Menu *def)	copies the 0xf8-byte menu definition to 0064a4a8 (returns the copy), then localises the source
 00452cfd	Menu_SetupDifficulty	void __cdecl Menu_SetupDifficulty(Menu *m)	

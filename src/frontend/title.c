@@ -1146,7 +1146,7 @@ void __cdecl Input_ClearMenuBits(u32 player, u32 bits);
 void __cdecl Save_ClearSlot(u8 slot);
 void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e);
 void __cdecl Menu_SetPending(Menu* m, u32 v);
-RE_FUNC(0x004521D2, void, __cdecl, Menu_Update, (Menu* m, f32 a, f32 b, s8 c, s8 d));
+void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d);
 void __cdecl Menu_SetupConfirm(Menu* m, u8 a, s8 b);
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 
@@ -1338,3 +1338,130 @@ u8 __cdecl TitleText_Update(u32* t, u8* u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 
     return idx;
 }
 RE_HOOK(0x00454F92, TitleText_Update);
+
+// 00452895: the menu's message line (text pointer at +0xac, cross-fade timer at +0xa4, 1 -> 0): a new
+// text first appears on layers 0xb/0xc (the fade-in pair; 0xc is the 5px lower shadow) while layers
+// 9/0xa (the old line) fade out; once the timer runs out the text moves to 9/0xa at full alpha and
+// the pending pointer is cleared
+void __cdecl Menu_UpdatePending(Menu* m, f32 dt)
+{
+    u8* mb = (u8*)m;
+    f32* timer = (f32*)(mb + 0xa4);
+    char** text = (char**)(mb + 0xac);
+    if (*text != NULL && *timer == 0.0f) {
+        FontLayer* l = Font_GetLayer(5, 9);
+        Font_SetText(5, *text, 0xb, -0x140, (s16)(s32)l->y);
+        Font_SetText(5, *text, 0xc, -0x13b, (s16)(s32)(l->y + 5.0f));
+        Font_CentreLayer(5, 0xb, 1.0f);
+        Font_SetLayerColour(5, 0xb, (u8*)0x005F29C4);
+        *timer = 1.0f;
+    }
+    if (*timer > 0.0f) {
+        *timer = *timer - dt;
+        if (*timer < 0.0f)
+            *timer = 0.0f;
+        Font_SetLayerAlpha(5, 9, (s8)(s32)(*timer * 255.0f));
+        Font_SetLayerAlpha(5, 0xa, (s8)(s32)(*timer * 85.0f));
+        Font_SetLayerAlpha(5, 0xb, (s8)(s32)((1.0f - *timer) * 255.0f));
+        Font_SetLayerAlpha(5, 0xc, (s8)(s32)((1.0f - *timer) * 85.0f));
+        if (*timer == 0.0f) {
+            FontLayer* l = Font_GetLayer(5, 9);
+            Font_SetText(5, *text, 9, -0x140, (s16)(s32)l->y);
+            Font_SetText(5, *text, 0xa, -0x13b, (s16)(s32)(l->y + 5.0f));
+            Font_SetLayerAlpha(5, 9, (s8)0xfe);
+            Font_SetLayerAlpha(5, 0xa, 0x55);
+            Font_SetLayerAlpha(5, 0xb, 0);
+            Font_SetLayerAlpha(5, 0xc, 0);
+            *text = NULL;
+        }
+    }
+}
+RE_HOOK(0x00452895, Menu_UpdatePending);
+
+#define g_MenuTextColours ((const u8*)0x005F29C4)   // [0..2] selected pulse base colour; +4 (5f29c8) dimmed item colour
+
+static s16 ClampColour(s32 v)
+{
+    s16 s = (s16)v;
+    return s < 0 ? 0 : (s > 0xff ? 0xff : s);
+}
+
+// 004521d2: per-frame update of a menu (font 5, one layer per item, up to 8 items): colours, slide-in
+// from alternating sides, drop shadow layers 8 (selection) and 10 (title line), alpha. `a` = dt,
+// `b` = 0..1 fade (1 = fully shown), `c` = 1: also set per-item colours/alpha, `d` = 1: also slide
+// the item layers in (alternating left/right 250, 300, ... pixels away, scaled by 1 - SmoothStep(b)).
+// m+0xa0 is a phase for the pulsing selection colour, m+0x9c the selection shadow offset (ramps to 5).
+void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
+{
+    u8* mb = (u8*)m;
+    f32* phase = (f32*)(mb + 0xa0);
+    *phase = a * 2.0f + *phase;
+    double bd = (double)b;
+    s16 r = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 20.0 + (double)g_MenuTextColours[0] - 20.0);
+    s16 g = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 55.0 + (double)g_MenuTextColours[1] - 55.0);
+    s16 bl = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 10.0 + (double)g_MenuTextColours[2]);
+    u8 pulse[4] = {(u8)ClampColour(r), (u8)ClampColour(g), (u8)ClampColour(bl), 0};
+    u8 flip = 0;
+    f32 slide = 250.0f;
+    s16 alpha = (s16)(s32)(Math_SmoothStep(b) * 254.0f);
+
+    if ((u8)d == 1) {
+        FontLayer* l = Font_GetLayer(5, 9);
+        l->x = Math_SmoothStep(1.0f - b) * (flip ? -1.0f : 1.0f) * slide + *(f32*)(mb + 0xf0);
+        slide += 50.0f;
+        flip = !flip;
+        if (mb[4] == 8) {
+            f32 v = (1.0f - Math_SmoothStep(RE_GLOBAL(0x006493E8, u8) ? 1.0f : b) / 1.75f) * 255.0f;
+            FontLayer* bl2 = Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*));
+            bl2->flags |= 2;
+            bl2->rgba[0] = (u8)(s32)v;
+            bl2->rgba[1] = (u8)(s32)v;
+            bl2->rgba[2] = (u8)(s32)v;
+            bl2->rgba[3] = 0xff;
+        }
+    }
+    for (u16 i = 0; i < mb[0x95]; i++) {
+        if (!(*(u16*)(mb + 0x98) & (1u << i)))
+            continue;
+        const u8* col = (const u8*)0x005F29C8;
+        if (i == mb[0x94])
+            col = pulse;
+        if (mb[0x28 + i] == 0)
+            col = g_MenuTextColours;
+        if (mb[4] == 1 && mb[0x94] == 0 && i == 1)
+            col = pulse;
+        Font_SetLayerColour(5, i, (u8*)col);
+        if ((u8)c == 1) {
+            Font_SetLayerAlpha(5, i, (s8)alpha);
+            if ((u8)d == 1) {
+                FontLayer* l = Font_GetLayer(5, i);
+                l->x = Math_SmoothStep(1.0f - b) * (flip ? -1.0f : 1.0f) * slide + *(f32*)(mb + 0xb0 + i * 4);
+                flip = !flip;
+                slide += 50.0f;
+            }
+        }
+    }
+    f32* shadow = (f32*)(mb + 0x9c);
+    if (*shadow < 5.0f || b < 1.0f) {
+        *shadow = a * 14.0f + *shadow;
+        if (!(*shadow < 5.0f))
+            *shadow = 5.0f;
+        FontLayer* l10 = Font_GetLayer(5, 0xa);
+        FontLayer* l9 = Font_GetLayer(5, 9);
+        hal_MemCopy(l10, l9, 0x30);
+        l10->x = 5.0f * b + l9->x;
+        l10->y = b * 5.0f + l9->y;
+        *(u32*)&l10->rgba = RE_GLOBAL(0x005F29B8, u32);
+        FontLayer* l8 = Font_GetLayer(5, 8);
+        FontLayer* sel = Font_GetLayer(5, mb[0x94]);
+        hal_MemCopy(l8, sel, 0x30);
+        l8->x = sel->x + *shadow;
+        l8->y = *shadow + sel->y;
+        *(u32*)&l8->rgba = RE_GLOBAL(0x005F29B8, u32);
+    }
+    FontLayer* sel = Font_GetLayer(5, mb[0x94]);
+    Font_SetLayerAlpha(5, 8, (s8)(s32)(85.0f * b * ((f32)sel->rgba[3] / 255.0f)));
+    Font_SetLayerAlpha(5, 0xa, (s8)(s32)(85.0f * b));
+    Font_SetLayerAlpha(5, 9, (s8)alpha);
+}
+RE_HOOK(0x004521D2, Menu_Update);
