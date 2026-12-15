@@ -205,8 +205,8 @@
 004f6e9c	FettMapNode_EditProperties	void __cdecl FettMapNode_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
 004f7190	FettMapNode_AliasNodeDialog_7190		role not identified yet; size 920; dialog title "Alias Node..."
 004f7538	FettMapNode_Fn4f7538		role not identified yet; size 73
-004f7581	FettMapNode_Fn4f7581		role not identified yet; size 82
-004f75d3	FettMapNode_Fn4f75d3		role not identified yet; size 77
+004f7581	FettMapNode_NodeAt	s32 __cdecl FettMapNode_NodeAt(s32 n)	n-th node of the list at 0x66c534, returns node+8
+004f75d3	FettMapNode_ChooseNode	s32 __cdecl FettMapNode_ChooseNode(s32 parent, FettObject *obj)	chooser dialog (GUI+0x94) over the node names; index or -1
 004f7620	FettMapNode_Fn4f7620		role not identified yet; size 24
 004f7638	FettMapNode_Slot13	void __cdecl FettMapNode_Slot13(void)	vtbl+0x34 stub
 004f763d	FettMapNode_Slot14	void __cdecl FettMapNode_Slot14(void)	vtbl+0x38 stub
@@ -227,7 +227,7 @@
 004f82b7	FettNavMap_Draw	s32 __cdecl FettNavMap_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
 004f940e	FettNavMap_EditText	void __cdecl FettNavMap_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004f9458	FettNavMap_EditProperties	void __cdecl FettNavMap_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
-004f9910	FettRadio_Fn4f9910		role not identified yet; size 84
+004f9910	FettRadio_EditMode	s32 __cdecl FettRadio_EditMode(s32 a, s32 b, s32 mode)	mode 0/1/2 runs slot 4f9a87 / 4f940e / 4f9964 on 0x66c560
 004f9964	FettRadio_Fn4f9964		role not identified yet; size 291
 004f9a87	FettNavMap_ChooseFileDialog	void __cdecl FettNavMap_ChooseFileDialog(FettObject *obj)	vtbl slot 13: choose an image file
 004f9afe	FettNavMap_Slot14	void __cdecl FettNavMap_Slot14(void)	vtbl+0x38 stub
@@ -362,12 +362,12 @@
 0050163c	Pal_NearestOrBox	s32 __cdecl Pal_NearestOrBox(void *pal, s32 first, s32 count, s32 r, s32 g, s32 b)	With the colour box table 0x6a5f60 loaded: box index of r,g,b; otherwise Pal_FindNearestColorFwd
 0050168b	FettGraphic_Fn50168b		role not identified yet; size 305
 005017bc	FettGraphic_Fn5017bc		role not identified yet; size 2598
-00502202	FettGraphic_Fn502202		role not identified yet; size 77
+00502202	FettGraphic_CopyImage	InsaneBitmap *__cdecl FettGraphic_CopyImage(InsaneBitmap *img, s32 depth, u32 *palette)	creates a bitmap of the size of img and blits img into it
 0050224f	FettGraphic_Fn50224f		role not identified yet; size 162
 005022f1	FettGraphic_Fn5022f1		role not identified yet; size 60
-0050232d	FettGraphic_Fn50232d		role not identified yet; size 95
+0050232d	FettGraphic_SetFrame	void __cdecl FettGraphic_SetFrame(FettObject *obj, s32 index, InsaneBitmap *img, u32 *palette)	stores a copy as frame index (table at +0x414) and the palette at +0x14
 0050238c	FettGraphic_Fn50238c		role not identified yet; size 337
-005024dd	FettGraphic_Fn5024dd		role not identified yet; size 81
+005024dd	FettGraphic_ImageInfo	void __cdecl FettGraphic_ImageInfo(s32 *img, s32 *a, s32 *b, s32 *c, s32 *d)	reads +8, +0xc, +0x10, +4 of an image
 0050252e	FettGraphic_Fn50252e		role not identified yet; size 144
 005025be	FettGraphic_Fn5025be		role not identified yet; size 144
 0050264e	FettGraphic_Fn50264e		role not identified yet; size 144

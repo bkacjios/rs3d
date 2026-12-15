@@ -133,3 +133,49 @@ void __cdecl Win_SetClientSize(void *win, s32 w, s32 h)
     Win_Update_re(0, &area, 0);
 }
 RE_HOOK(0x005678FB, Win_SetClientSize);
+
+RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect_w, (InsaneRect *out, const InsaneRect *a, const InsaneRect *b));
+RE_FUNC(0x005671EE, void, __cdecl, Win_UpdateRegion, (void *win, void *top, InsaneRect *rects, s32 *count, s32 flag));
+
+// 00567119: GUI+0x40: repaints `win` (0 = the desktop) clipped to `clip` (0 = whole window). The callee gets
+// room for 625 rectangles and a count, since it may split the area around overlapping windows.
+void __cdecl Win_Update(void *win, InsaneRect *clip, s32 flag)
+{
+    InsaneRect rects[625];
+    s32 count = 1;
+    u8 *w = win;
+    if (g_guiRoot == 0)
+        return;
+    if (w == 0)
+        w = g_guiRoot;
+    if (clip == 0)
+        rects[0] = *(InsaneRect *)(w + 0x1c);
+    else if (Rect_Intersect_w(&rects[0], clip, (InsaneRect *)(w + 0x1c)) != 0)
+        return;
+    while (*(u8 **)(w + 0x64) != 0 && (W_FLAGS(w) & 2) != 0)
+        w = *(u8 **)(w + 0x64);
+    Win_UpdateRegion(w, w, rects, &count, flag);
+}
+RE_HOOK(0x00567119, Win_Update);
+
+// 00567827: GUI+0x34: client scroll offset (+0x6c, +0x70). flag 2 = add to the current offset, flag 1 = offset
+// so that (x, y) is relative to the window's origin, otherwise absolute.
+void __cdecl Win_SetScroll(void *win, s32 x, s32 y, u32 flags)
+{
+    u8 *w = win;
+    InsaneRect area = *(InsaneRect *)(w + 0x1c);
+    if (flags & 2) {
+        *(s32 *)(w + 0x6c) += x;
+        *(s32 *)(w + 0x70) += y;
+    } else if (flags & 1) {
+        *(s32 *)(w + 0x6c) = x + *(s32 *)(w + 0x1c) - *(s32 *)(w + 0xc);
+        *(s32 *)(w + 0x70) = y + *(s32 *)(w + 0x20) - *(s32 *)(w + 0x10);
+    } else {
+        *(s32 *)(w + 0x6c) = x;
+        *(s32 *)(w + 0x70) = y;
+    }
+    Win_Relayout(win, 0);
+    Rect_Union_w(&area, &area, (InsaneRect *)(w + 0x1c));
+    Win_Update(0, &area, 0);
+}
+RE_HOOK(0x00567827, Win_SetScroll);
