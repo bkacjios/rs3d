@@ -472,10 +472,11 @@ RE_HOOK(0x00590275, macGetDetuneOffset);
 // 00590316: SETNOTE: curNote = byte1, detune = (s8)byte2, pitch from the sample info, then wait
 u8 __fastcall mcmdSetNote(SYNTH_VOICE* sv, MAC_CMD* cmd)
 {
+    u32 oldPitch = sv->curPitch;   // pushed as the (unused) third argument of macSetPitchAndWait
     sv->curNote = (u8)(cmd->w0 >> 8);
     sv->curPitch = hwCalcPitchFromKey((u8)sv->curNote, sv->sampleInfo) & 0xffff;
     sv->detune = (s8)(cmd->w0 >> 16);
     sv->curPitch += macGetDetuneOffset(sv);
-    return macSetPitchAndWait(sv, cmd, 0);
+    return macSetPitchAndWait(sv, cmd, oldPitch);
 }
 RE_HOOK(0x00590316, mcmdSetNote);

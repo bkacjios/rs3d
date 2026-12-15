@@ -17,23 +17,25 @@ RE_FUNC(0x005914B1, void, __cdecl, synthHandleVoices, (void));
 // 0059039a: ADDNOTE: key = (byte3 ? original key : current key) + byte1; detune = byte2
 u8 __fastcall macCmd_AddNote(SYNTH_VOICE* v, MAC_CMD* cmd)
 {
+    u32 oldPitch = v->curPitch;   // pushed as the (unused) third argument of macSetPitchAndWait
     if ((cmd->w0 >> 24) == 0) v->curNote = (u16)(v->curNote + (cmd->w0 >> 8 & 0xff));
     else v->curNote = (u16)(v->orgNote + (cmd->w0 >> 8 & 0xff));
     v->curPitch = hwCalcPitchFromKey((u8)v->curNote, v->sampleInfo) & 0xffff;
     v->detune = (s8)(cmd->w0 >> 16);
     v->curPitch += macGetDetuneOffset(v);
-    return macSetPitchAndWait(v, cmd, 0);
+    return macSetPitchAndWait(v, cmd, oldPitch);
 }
 RE_HOOK(0x0059039A, macCmd_AddNote);
 
 // 0059045b: LASTNOTE: key = last note of the channel + byte1
 u8 __fastcall macCmd_LastNote(SYNTH_VOICE* v, MAC_CMD* cmd)
 {
+    u32 oldPitch = v->curPitch;   // pushed as the (unused) third argument of macSetPitchAndWait
     v->curNote = (u16)(v->lastNote + (cmd->w0 >> 8 & 0xff));
     v->curPitch = hwCalcPitchFromKey((u8)v->curNote, v->sampleInfo) & 0xffff;
     v->detune = (s8)(cmd->w0 >> 16);
     v->curPitch += macGetDetuneOffset(v);
-    return macSetPitchAndWait(v, cmd, 0);
+    return macSetPitchAndWait(v, cmd, oldPitch);
 }
 RE_HOOK(0x0059045B, macCmd_LastNote);
 
@@ -59,9 +61,10 @@ u8 __fastcall macCmd_StartSample(SYNTH_VOICE* v, MAC_CMD* cmd)
     v->sampleAddr = g_macSampleInfo.addr;
     v->flags |= 0x20;
     if (v->flags & 0x100) return 0;
+    u32 oldPitch = v->curPitch;
     v->curPitch = hwCalcPitchFromKey((u8)v->curNote, v->sampleInfo) & 0xffff;
     v->curPitch += macGetDetuneOffset(v);
-    return macSetPitchAndWait(v, cmd, 0);
+    return macSetPitchAndWait(v, cmd, oldPitch);
 }
 RE_HOOK(0x005904ED, macCmd_StartSample);
 
@@ -195,7 +198,7 @@ RE_HOOK(0x00590D6D, mac_TimeToMs);
 u8 __fastcall macCmd_ScaleVolume(SYNTH_VOICE* v, MAC_CMD* cmd)
 {
     u32 base = (cmd->w1 >> 8 & 0xff) == 0 ? v->volume : v->orgVolume;
-    v->volume = (u32)((s32)(base * (cmd->w0 >> 8 & 0xff)) >> 7);
+    v->volume = (base * (cmd->w0 >> 8 & 0xff)) >> 7;
     v->volume += (cmd->w0 >> 16 & 0xff) * 0x10000;
     if (v->volume > 0x7f0000) v->volume = 0x7f0000;
     v->volume = mac_ApplyCurve(v->volume, (u8)(cmd->w0 >> 24));
@@ -211,7 +214,7 @@ u8 __fastcall macCmd_Envelope(SYNTH_VOICE* v, MAC_CMD* cmd)
     else macMsToTime(&v->envTime);
     u32 ms = mac_TimeToMs(v->envTime);
     if (ms == 0) ms = 1;
-    u32 target = (u32)((s32)(v->volume * (cmd->w0 >> 8 & 0xff)) >> 7) + (cmd->w0 >> 16 & 0xff) * 0x10000;
+    u32 target = ((v->volume * (cmd->w0 >> 8 & 0xff)) >> 7) + (cmd->w0 >> 16 & 0xff) * 0x10000;
     if (target > 0x7f0000) target = 0x7f0000;
     v->envTarget = mac_ApplyCurve(target, (u8)(cmd->w0 >> 24));
     v->envStep = (s32)(v->envTarget - v->volume) / (s32)ms;
