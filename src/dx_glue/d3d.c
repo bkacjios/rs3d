@@ -198,8 +198,7 @@ RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x00587a10, void, __fastcall, gsys_LogLine, (const char* text));
 RE_FUNC(0x00583880, u8, __cdecl, hmap_Init, (void));
 RE_FUNC(0x005838f0, void, __cdecl, hmap_Shutdown, (void));
-RE_FUNC(0x0057bbf0, u8, __fastcall, d3d_SetMode,
-        (s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync));
+u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync);
 #define g_hMainWnd RE_GLOBAL(0x00796628, HWND)
 
 // 0057c120: EnumZBufferFormats callback. Keeps the deepest z-buffer format (with the TNT quirk only
@@ -306,7 +305,7 @@ u8 __stdcall d3d_SetGamma(f32 gamma)
 RE_HOOK(0x0057c2e0, d3d_SetGamma);
 
 // ---- Viewport and border clear (0x0057b420, 0x0057b550) ----
-RE_FUNC(0x005789b0, s32, __thiscall, d3d_SetIdentityTransforms, (IDirect3DDevice3* dev, f32 zNear, f32 zFar));
+s32 __thiscall d3d_SetIdentityTransforms(IDirect3DDevice3* dev, f32 zNear, f32 zFar);
 #define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
 
 // 0057b420 DLOP_VIEWPORT: set the D3D viewport to the command's pixel rectangle (an invalid rectangle
