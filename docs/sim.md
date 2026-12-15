@@ -212,10 +212,53 @@ Constant table at 0x5bf458 (f = float, d = double):
 | 5bf510 f | 2.5 | altitude limit depth |
 | 5bf5c4 f | 120 | collide yaw speed |
 
-### Secondary weapons
+### Secondary weapons (src/craft/xwing.cpp, decompiled)
 
-There are 2 slots of 0x278 bytes at 0x707ae0 (`SecondarySlot`). The type and ammo come from
-`g_Lives[2]` / `g_Lives[3]` (`Secondary_SetupFromProfile`).
+There are 2 slots of 0x278 bytes at 0x707ae0 (`g_Secondary`, `SecondarySlot`), one per launcher
+(slot 1 is the Y-wing's second launcher). The type and ammo come from `g_Lives[2]` / `g_Lives[3]`
+(`Secondary_SetupFromProfile`); the type is also kept in `CraftVars.secondaryType` (+0x178).
+Ammo 0xff is unlimited.
+
+`Secondary_Update` (0x4218b4) runs every frame from `<craft>_Update` and returns 1 when a shot
+goes off (the caller then calls `Secondary_Fire`, and one round is spent):
+
+| type | behaviour | projectile (`Secondary_Fire`) |
+|----|----|----|
+| 1 | hold to charge (pitch-rising sound 0x3a, 3 s to full), release fires | 0xc, size 3/3/5 x max(charge, 0.25), damage scale 4 x (charge + 0.1) |
+| 2, 5 | one shot per press | 0xa / 0xd, speed and damage from tables by `upgraded` |
+| 3, 8 | homing: 0.5 s arming, then a target must stay in view 0.8 s to lock (sound 0x68/0x69); the next press fires at it. A tap within 0.42 s fires unguided (as type 5) | 0xa / 0xd at speed 4, message 10 (homing record) to the missile |
+| 4 | bomb: only while upright (up.y > 0); 0.5 s arming; launch point tracked | 8 from locator "zb", velocity = craft vel + 4 fwd + 2 down |
+| 7, 9 | one shot per press | 0xe (9 also gets message 10) |
+
+- `SecondarySlot.fireOnRelease` (+6, from g_LoopFlags bit 0x400) makes the button release
+  trigger instead of the press.
+- The weapon is "offline" while player 0's cv+0x290 is 0 and player 0 is not boosting
+  (`Craft_IsBoosting`); `power` (+0x24) then drains at 4/s.
+- In the cockpit view, rockets aim 0.02 x up lower (craft type 5: 0.01 x up and 0.05 x right).
+- `Weapon_Fire` damage scale: the per-type tables give 1.0 (1.7 upgraded); homing type 8 1.5/2.2.
+
+### Reset, start position and hits (src/craft/cockpit.cpp)
+
+- `Craft_Reset` (0x413601): velocity 0, fire mode 0 and cameraMode 2 unless respawning
+  (invulnerable: 2 s more), attached list renewed, `damageScale` 1 (2 with cheat bit 0x400),
+  crashGrace 1 with saved cheat 0x20000, camera setup, controls latched, say-once pilot lines
+  reset (`Craft_ResetGlobals`: ids differ on level 15), roll button off for ground craft (3, 4),
+  force-feedback effect set by craft type.
+- `Craft_PlaceAtStart` (0x40e765): nearest enabled checkpoint (actor type 2, game flag and
+  counter conditions) to the respawn point, else actor `player_StartPosition` (its +0x84/+0x88
+  altitude band and +0x8c box inset), else the level centre 10 above the ground with a 15 inset
+  and the band -15..15.
+- `Craft_OnHit` (0x413ad6): ignored while dying, after the mission (0x7064a0), with the no-crash
+  cheat, or with status & 0x78. Impact effect by hit type (10/11/13 explosion, 12 fire, else
+  smoke), damage, rumble 35 + 65 x min(damage/20, 1), pitch/roll kick (hitPitchKick +0x148,
+  hitRollKick +0x138) away from the hit, cockpit shake, message 9 kind 0xb to list 15.
+
+### Snowspeeder tow cable (src/craft/speeder.cpp)
+
+`Speeder_Update` (0x41ba07): ACT_SECONDARY near a walker leg (within 2.5, height within 1.5)
+hooks the cable (`cablesLeft`, unlimited by default) and halves the speeds. The walker gets
+message 9 kind 0xc (hooked), 0xd (released: second press, or the cable slips: CheckWrap fails or
+the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene).
 
 ## AI (src/ai)
 
@@ -250,7 +293,9 @@ There are 2 slots of 0x278 bytes at 0x707ae0 (`SecondarySlot`). The type and amm
 
 ## Weapons (src/weapons)
 
-- `Weapon_Fire(type, owner, frame, vel, target, arg)` creates a projectile. Its damage comes from a
-  table indexed by difficulty, with +0x38 added for the player's shots.
+- `Weapon_Fire(type, owner, frame, params, flags, speed, damageScale)` (7 args) creates a
+  projectile and returns its id. Base damage comes from a table indexed by difficulty (+0x38
+  for the player's shots), times damageScale (ftol). Player lasers pass `CraftVars.damageScale`.
+  A bomb reads a velocity right after the frame (an `ObjBody`).
 - Projectile handlers: `Laser_Handler`, `Bomb_Handler`, `Missile_Handler`. Effects:
   `Explosion_*`, `Fireball_*`, `Flash_*`, `Shockwave_*`.
