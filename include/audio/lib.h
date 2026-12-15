@@ -77,3 +77,28 @@ void __fastcall sndSeqContinue(u32 seqId);
 u32  __fastcall sndFXCheck(u32 vid);
 u32  __fastcall synthFXKeyOff(u32 vid);
 void __fastcall synthSetBpm(u32 bpm, u8 set);
+
+// data.c
+void* __fastcall dataGetMacro(u16 id);
+void __fastcall hwKeyOffFast(u8 v);
+u8   __cdecl    hwVoiceInStartup(void);
+void __cdecl    seqStopAll(void);
+u32  __cdecl    sndRand(void);
+u32  __fastcall synthKeyOffVoice(u32 internalVid);
+void __fastcall synthKillAllVoices(u8 musicOnly);
+u16  __fastcall inpGetModulation(SYNTH_VOICE* sv);
+u32  __cdecl hwFreqDetuneUp(u16 freq);
+u32  __cdecl hwFreqDetuneDown(u16 freq);
+void __fastcall macMsToTime(u32* t);
+u8   __fastcall mcmdWait(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall mcmdSetNote(SYNTH_VOICE* sv, MAC_CMD* cmd);
+u8   __fastcall macSetPitchAndWait(SYNTH_VOICE* sv, MAC_CMD* cmd, u32 ignored);   // ret 4: callers push a dummy
+s32  __fastcall macGetDetuneOffset(SYNTH_VOICE* sv);
+void __fastcall macTicksToTime(u32* t, SYNTH_VOICE* sv);
+u32  __cdecl    salFpu_FreqToPitch(u32 freq);
+void __fastcall hwInitSamplePlayback(u8 v, void* sampleInfo, u8 resetAdsr);
+void __fastcall hwFastRelease(u8 v, u8 keyOff);
+void __fastcall hwSetADSR(u8 v, u16* adsr);
+void __fastcall inpSetMidiPortaFlag(u8 channel, u8 set, u8 value);
+void* __fastcall dataGetCurve(u16 id);
+s32  __fastcall dataGetSample(u16 id, void* out);
