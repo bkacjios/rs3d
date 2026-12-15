@@ -194,10 +194,89 @@ typedef struct AiTarget {
     u8   playerLock;        /* +0x23 toggles each time the player is picked (or while set) */
 } AiTarget;
 
+/* AI movement, mode 1: follow a path spline (AiRec +0x08; AiMove_StartPath, src/ai/ai_movement.c).
+ * The first three fields are the spline header that Camera_SplineLookAt reads. */
+typedef struct AiPath {
+    s32  nPoints;           /* +0x00 (AiRec +0x08) path def +0x1c */
+    HalVec3 *points;        /* +0x04 path def +0x20 */
+    HalVec3 *pointsEnd;     /* +0x08 points + nPoints */
+    HalVec3 angles;         /* +0x0c Euler angles from the spline; AiMove_RandomOffset adds to .z */
+    f32  unk_18;            /* +0x18 */
+    f32  unk_1c;            /* +0x1c 1.0 */
+    f32  unk_20;            /* +0x20 */
+    void *def;              /* +0x24 path definition: +0x10 offset, +0x1c/+0x20 points, +0x24 length, +0x28/+0x2c speed list */
+    u32  unk_28;            /* +0x28 */
+    f32  paramRate;         /* +0x2c speed / length: spline parameter per second */
+    f32  param;             /* +0x30 0..1 along the spline */
+    f32  unk_34;            /* +0x34 */
+    f32  unk_38;            /* +0x38 AiMove_SetVar40 */
+    f32  unk_3c;            /* +0x3c */
+    f32  unk_40;            /* +0x40 first entry of the def's speed list, else 10 */
+    u32  unk_44;            /* +0x44 AiMove_StartPath arg 6 */
+    f32  speed;             /* +0x48 AiMove_GetSpeed */
+    f32  blendFrom;         /* +0x4c AiMove_SetSpeed: speed blend start */
+    f32  targetSpeed;       /* +0x50 */
+    f32  blendDelta;        /* +0x54 targetSpeed - blendFrom */
+    f32  blendT;            /* +0x58 0..1 */
+    f32  blendRate;         /* +0x5c 1 / blend time */
+    f32  maxVariance;       /* +0x60 AiMove_SetVariance (x0.25) */
+    f32  unk_64[3];         /* +0x64 */
+    f32  unk_70;            /* +0x70 2.0 */
+    f32  unk_74;            /* +0x74 0.05 */
+    f32  unk_78;            /* +0x78 0.022 */
+    f32  varianceB;         /* +0x7c AiMove_SetVariance arg 2 */
+    f32  unk_80;            /* +0x80 0.5 */
+    f32  unk_84;            /* +0x84 0.5 */
+    f32  unk_88[8];         /* +0x88 */
+    f32  unk_a8;            /* +0xa8 */
+    f32  unk_ac[4];         /* +0xac */
+    HalQuat unk_bc;         /* +0xbc identity (z axis, 0 degrees) */
+    f32  turnLimit;         /* +0xcc degrees, 0..360 (AiMove_SetVariance) */
+    HalVec3 startPos;       /* +0xd0 object position at the start */
+    u32  unk_dc;            /* +0xdc AiMove_StartPath arg 4 */
+    u32  unk_e0;            /* +0xe0 AiMove_StartPath arg 5 */
+    f32  offsetAngle;       /* +0xe4 AiMove_RandomOffset: degrees */
+    f32  offsetLen;         /* +0xe8 0 = no offset */
+    f32  unk_ec;            /* +0xec */
+    f32  unk_f0;            /* +0xf0 0.5 */
+    f32  blend2;            /* +0xf4 AiMove_ResetBlend: 0 */
+    f32  blend2Scale;       /* +0xf8 AiMove_ResetBlend: 1.0 */
+    u8   unk_fc;            /* +0xfc AiMove_SetPathParams */
+    u8   unk_fd;
+    u8   unk_fe;
+    u8   unk_ff;
+    u32  unk_100;           /* +0x100 */
+    u32  unk_104;           /* +0x104 */
+} AiPath;
+
+/* AI movement, modes 2 and 3: roam inside a sphere (2) or an axis-aligned box (3) around an
+ * area actor (AiRec +0x08; AiMove_StartRoam / AiMove_StartRoamBox). */
+typedef struct AiRoam {
+    HalVec3 goal;           /* +0x00 wanted forward direction */
+    f32  turnRate;          /* +0x0c degrees per frame at 30 fps, turning back inside */
+    f32  curTurnRate;       /* +0x10 */
+    f32  speed;             /* +0x14 */
+    f32  wanderTimer;       /* +0x18 */
+    f32  wanderAngle;       /* +0x1c degrees */
+    f32  wanderAngleVar;    /* +0x20 */
+    f32  wanderPeriod;      /* +0x24 seconds; 0 = fly straight */
+    f32  wanderPeriodVar;   /* +0x28 */
+    f32  wanderTurnRate;    /* +0x2c */
+    u8  *area;              /* +0x30 area actor: +0x10 centre / box corner, +0x1c radius, +0x28 box size */
+    u8   turning;           /* +0x34 */
+    u8   aligned;           /* +0x35 reached the goal direction since the last re-aim */
+    u8   pad_36[2];
+} AiRoam;
+
 /* AI record (GameObj.unk_10). Movement controller at the start, target link at +0x114,
  * guns at +0x138 and +0x164, health at +0x190. */
 typedef struct AiRec {
-    u8   unk_000[0x110];
+    u8   unk_000[8];
+    union {
+        AiPath path;        /* +0x008 mode 1 */
+        AiRoam roam;        /* +0x008 modes 2, 3 */
+        u8   raw[0x108];
+    } move;
     u16  moveFlags;         /* +0x110 AiMove_SetFlags */
     u8   moveMode;          /* +0x112 0 none, 1 path, 2 heading, 3 orbit, 4 follow */
     u8   unk_113;
@@ -219,5 +298,7 @@ _Static_assert(sizeof(CraftVars) == 0x29c, "CraftVars size");
 _Static_assert(sizeof(SecondarySlot) == 0x278, "SecondarySlot size");
 _Static_assert(sizeof(AiTarget) == 0x24, "AiTarget size");
 _Static_assert(sizeof(AiGun) == 0x2c, "AiGun size");
+_Static_assert(sizeof(AiPath) == 0x108, "AiPath size");
+_Static_assert(__builtin_offsetof(AiRec, moveFlags) == 0x110, "AiRec move");
 _Static_assert(__builtin_offsetof(AiRec, target) == 0x114 && __builtin_offsetof(AiRec, health) == 0x190, "AiRec layout");
 _Static_assert(sizeof(WorldHit) == 0x28, "WorldHit size");

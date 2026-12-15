@@ -33,3 +33,10 @@ RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
 RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
 RE_FUNC(0x00568D10, void, __fastcall, hal_QuatMul, (HalQuat* a, HalQuat* b, HalQuat* out));   // out = a * b, no aliasing
 RE_FUNC(0x00568E40, void, __fastcall, hal_QuatToMtx, (HalQuat* q, HalMatrix* m));   // rotation; m.t = 0
+
+// HAL (renderer, src/hal/hal_misc.c, decompiled): angle 0..2*pi of (cos q, sin p). stdcall.
+f32 __stdcall Math_Atan2(f32 p, f32 q);
+
+// Camera (frontend, still original): evaluate the spline header (count, points, end) at t; writes
+// the position to outPos and Euler angles to angles.
+RE_FUNC(0x0043D5F5, void, __cdecl, Camera_SplineLookAt, (void* spline, f32* offset, f32* outPos, f32* angles, f32 t));

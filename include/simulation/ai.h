@@ -16,6 +16,7 @@ s32 __cdecl Ai_InitHealth(AiRec* ai, s32* healthTable, void* l3dParam);   // ret
 u8 __cdecl Ai_OnDestroyed(AiRec* ai, u8 destroyed, void* l3dParam, u8 savePos, s32* flags);   // returns 1
 void __cdecl Ai_SaveState(AiRec* ai, void* l3dParam);
 u8 __cdecl Ai_IsVisible(HalVec3* center, f32 radius);   // sphere in an active viewport's view
+u8 __cdecl Ai_ReturnFalse(void* ai, s32 flag);           // AiMove_TestFlag for flags above 0x80
 void __cdecl Ai_SetMode(AiRec* ai, s16 mode);
 s32 __cdecl Ai_GetMode(AiRec* ai);
 s32 __cdecl Obj_GetAiMode(u16 id);
@@ -115,4 +116,35 @@ void __cdecl Ai_SetupGun(void* ai, s32 period, s32 pause, s32 shots, s32 varianc
 // Gun timer of gun `which` (verified; the third argument is not used).
 void __cdecl Ai_UpdateGun(void* ai, f32 dt, s32 unused, s32 which);
 RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
-RE_FUNC(0x004037D7, void, __cdecl, AiMove_SteerToward, (void* frame, f32* to, f32 maxDist, f32* out));
+
+// ---- movement (src/ai/ai_movement.c) --------------------------------------------------------
+// AiPath / AiRoam: AiRec.move (craft.h). Mode in AiRec.moveMode: 1 path, 2 roam in a sphere,
+// 3 roam in a box, 4 follow. Ai_ForwardHit (0x403c00) is bound in missions/objects.h.
+u8 __cdecl AiMove_Lookahead(void* ai, ObjBody* target, f32 dist, s32 which, f32* out);
+// Lead: where target (pos, fwd, up, vel) is once a shot of shotSpeed covers the distance.
+void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out);
+void __cdecl Ai_CountMode1(GameObj* obj);
+void __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
+                              u8 reset);
+void __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
+void __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
+u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 maxVariance, f32 b, f32 turnLimit);
+void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset);
+void __cdecl AiMove_Update(AiRec* ai, f32 dt);
+u8 __cdecl AiMove_TestFlag(void* ai, s32 flag);
+u8 __cdecl AiMove_SetPathParams(AiRec* ai, u32 a, u8 b, u8 c, u8 d, u32 e);
+void __cdecl AiMove_SetFlags(AiRec* ai, u16 set, u16 clear);
+void __cdecl AiMove_ResetBlend(AiRec* ai);
+void __cdecl AiMove_SetSpeed(AiRec* ai, f32 speed, f32 minSpeed, f32 blendTime, u8 relative);
+f32 __cdecl AiMove_GetSpeed(AiRec* ai);
+void __cdecl AiMove_Stop(AiRec* ai);
+f32 __cdecl AiMove_SetVar40(AiRec* ai, f32 value);
+u8 __cdecl AiMove_StartRoam(AiRec* ai, u8* area, f32 speed, f32 turnRate);      // mode 2 (sphere)
+u8 __cdecl AiMove_StartRoamBox(AiRec* ai, u8* area, f32 speed, f32 turnRate);   // mode 3 (box)
+u8 __cdecl AiMove_SetRoam(AiRec* ai, f32 period, f32 periodVar, f32 angle, f32 angleVar, f32 turnRate);
+u8 __cdecl AiMove_SetRoamBox(AiRec* ai, f32 period, f32 periodVar, f32 angle, f32 angleVar, f32 turnRate);
+void __cdecl AiMove_UpdateRoam(AiRec* ai, f32 dt);
+void __cdecl AiMove_UpdateRoamBox(AiRec* ai, f32 dt);
+// still original
+RE_FUNC(0x0040421D, void, __cdecl, AiMove_UpdatePath, (AiRec* ai, f32 dt));
+RE_FUNC(0x00407AA4, void, __cdecl, AiMove_UpdateFollow, (AiRec* ai, f32 dt));

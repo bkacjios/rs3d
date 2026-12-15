@@ -176,6 +176,15 @@ s32 __cdecl Ai_GetRandomChoice(char* list, char* out)
 }
 RE_HOOK(0x004016D0, Ai_GetRandomChoice);
 
+// 0x00401711: condition hook for mission flags above 0x80 (AiMove_TestFlag); always false.
+u8 __cdecl Ai_ReturnFalse(void* ai, s32 flag)
+{
+    (void)ai;
+    (void)flag;
+    return 0;
+}
+RE_HOOK(0x00401711, Ai_ReturnFalse);
+
 // 0x00401718: the AI's object goes away. `destroyed` is 0 when it only leaves (out of range):
 // then the level record is put back on the map (optionally at the object's current position)
 // so it can be created again. Group counters: groupCount is decremented either way,
