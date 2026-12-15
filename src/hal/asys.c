@@ -1,13 +1,13 @@
 // Animation library "asys" (0x00583920..0x00583f5d): hierarchical node animation used by the walkers
 // (ATAT/ATST/...). A clip (AsysData) holds tracks; a track animates one node of a model's node
 // tree. A handle (1..32) names an instance (AsysSlot) that binds a clip to the matrices of a node tree.
-// asys_Sample (0x583d10) and asys_Apply (0x583f70) are still original.
+// asys_Apply (0x583f70) is still original.
 #include "re/hook.h"
 #include "renderer/hal.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
-RE_FUNC(0x00583D10, void, __fastcall, asys_Sample, (u32 handle, u32 track, f32 u));   // u in 0..1
+void __fastcall asys_Sample(u32 handle, u32 track, f32 u);
 
 // Clip file (offsets relocated to pointers by asys_Relocate).
 typedef struct AsysNodeAnim {       // 0x1c bytes
@@ -202,6 +202,59 @@ void __fastcall asys_SetLength(s32 handle, f32 len)
         s->state[t].length = len;
 }
 RE_HOOK(0x00583f20, asys_SetLength);
+
+// 00583d10 (fastcall, ecx handle, edx track, stack u; ret 4): position every node of `track` on its key list for the
+// normalised time u (0..1, scaled by 4096 into the s16 key time domain). Per node the state receives the index of the key
+// at or before the time and the fraction towards the next key; a node without keys, or the last key, gets fraction 0.
+// A time before the first key gives key -1 and reads the time array one entry early, as in the original.
+void __fastcall asys_Sample(u32 handle, u32 track, f32 u)
+{
+    s16 t = (s16)(s32)(u * 4096.0f);
+    AsysSlot* slot = &g_asysSlots[handle - 1];
+    AsysTrack* tr = &slot->data->tracks[track];
+    AsysNodeState* ns = slot->state[track].nodes;
+    for (u32 n = 0; n < tr->numNodes; n++) {
+        AsysNodeAnim* node = &tr->nodes[n];
+        s32 numKeys = (s32)node->numKeys;
+        if (numKeys == 0) {
+            ns[n].key = 0;
+            ns[n].frac = 0.0f;
+            continue;
+        }
+        const s16* kt = node->keyTimes;
+        // binary search over 1-based positions; kt[pos - 1] is the time of key pos - 1 (zero based)
+        s32 pos = (numKeys + 1) >> 1;
+        s32 lo = 1, hi = numKeys;
+        if (t != kt[pos - 1]) {
+            for (;;) {
+                if (t >= kt[pos - 1])
+                    lo = pos + 1;
+                else
+                    hi = pos - 1;
+                if (lo >= hi) {
+                    pos = lo;
+                    if (kt[lo - 1] > t)
+                        pos = lo - 1;
+                    break;
+                }
+                pos = (hi + lo) >> 1;
+                if (t == kt[pos - 1])
+                    break;
+            }
+        }
+        s32 key = pos - 1;
+        ns[n].key = key;
+        if (key == numKeys - 1) {
+            ns[n].frac = 0.0f;
+        } else {
+            s32 a = (s32)t - kt[key];
+            s32 b = (s32)kt[key + 1] - kt[key];
+            ns[n].frac = (f32)((long double)a / (long double)b);
+        }
+    }
+    slot->state[track].time = u;
+}
+RE_HOOK(0x00583d10, asys_Sample);
 
 // 00583e90: sample every track at time `t` (clamped to 0..length, normalised by the length).
 void __fastcall asys_SetTime(s32 handle, f32 t)
