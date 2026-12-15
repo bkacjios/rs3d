@@ -115,7 +115,7 @@ static f32 Camera_ChaseStep(Camera* cam, f32* dtInOut)
 // 0x0045e03b: per-frame update of one camera (Camera_UpdateAll, Camera_SetMode, Camera_Switch).
 // Builds the view matrix by camera type, then applies shake, the pivot leash and snap, and the
 // terrain clip. The chase type may shorten dt (original only), and the rest of the function
-// (Camera_Shake) sees the shortened value.
+// (Camera_UpdateOrbit) sees the shortened value.
 void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
 {
     if (g_PauseActive != 0)
@@ -190,7 +190,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
     }
 
     if (cam->mode == 4)
-        Camera_Shake(cam, dt);
+        Camera_UpdateOrbit(cam, dt);
 
     if (cam->flags & CAMF_LEASH) {
         // Horizontal forward of the pivot and of the view.

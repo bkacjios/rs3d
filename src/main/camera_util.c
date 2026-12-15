@@ -471,9 +471,9 @@ void __cdecl Camera_ResetState(Camera* cam)
     cam->blendDuration = 1.0f;
     cam->blendDelay = 0.0f;
     cam->lookYaw = 0.0f;
-    cam->unk_d8 = 0.0f;
+    cam->orbitYawRate = 0.0f;
     cam->lookPitch = 0.0f;
-    cam->unk_dc = 0.0f;
+    cam->orbitDistRate = 0.0f;
     cam->lookYawMax = 80.0f;
     cam->lookPitchMin = -45.0f;
     cam->lookPitchMax = 45.0f;
@@ -893,12 +893,12 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
         cam->type = CAMTYPE_EULER;
         cam->mode = 4;
         cam->restDist = (f32)((cam_fabs(Camera_RandSpread(6.4f)) + 10.0) * 0.25);
-        cam->unk_dc = -0.125f;
+        cam->orbitDistRate = -0.125f;
         cam->lookYaw = (f32)cam_fabs(Camera_RandSpread(0.17777778f));
         if (cam_fabs(Camera_RandSpread(64.0f)) < 0.5)
-            cam->unk_d8 = 45.0f;
+            cam->orbitYawRate = 45.0f;
         else
-            cam->unk_d8 = -45.0f;
+            cam->orbitYawRate = -45.0f;
         cam->lookPitch = 45.0f;
         cam->offset = (HalVec3){0.0f, 0.0f, 0.0f};
         cam->view = Viewport_ActiveCamera(vp)->view;
@@ -909,11 +909,11 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
         cam->maxSpeed = 5.0f;
         cam->speed = 5.0f;
         cam->restDist = (f32)((cam_fabs(Camera_RandSpread(6.4f)) + 10.0) * 0.25);
-        cam->unk_dc = 0.0f;
+        cam->orbitDistRate = 0.0f;
         cam->rollRate = 0.075f;
         cam->flags |= 0x40;
         cam->lookYaw = (f32)cam_fabs(Camera_RandSpread(0.17777778f));
-        cam->unk_d8 = 0.0f;
+        cam->orbitYawRate = 0.0f;
         if (cam_fabs(Camera_RandSpread(64.0f)) < 0.5)
             cam->lookYaw = -cam->lookYaw;
         cam->lookPitch = (f32)cam_fabs(Camera_RandSpread(1.0666667f));
@@ -926,7 +926,7 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
         cam->maxSpeed = 6.0f;
         cam->speed = 6.0f;
         cam->restDist = 0.625f;
-        cam->unk_dc = 0.0f;
+        cam->orbitDistRate = 0.0f;
         cam->offset.x = Camera_RandSpread(21.333334f) * 0.25f;
         cam->offset.y = -0.375f;
         cam->offset.z = -0.75f;
@@ -972,4 +972,205 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
     Camera_Switch(vp, 1, 0);
 }
 RE_HOOK(0x0046314F, Camera_StartDeathView);
+
+// 0x0045eb30: keep the active camera out of the terrain. Rays go from the camera position to
+// three corners of the near plane (the fourth corner is never tested: the loop runs to 3); a hit
+// moves the camera back along the ray to d from the hit point. Then Camera_GroundClearance.
+// Skipped on level 10 and in the cockpit view; other cameras only get the ground clearance.
+// Quirk kept: d is 2 * viewport+0x2c, which is m[0] of the viewport's view matrix (written by
+// Camera_ApplyView), not a near-plane distance, so the probe size changes with the heading.
+void __cdecl Camera_ClipToWorld(Camera* cam)
+{
+    u8* v = (u8*)(0x00705000 + cam->viewport * 0x12C);
+    if (g_CurrentLevelId == 10 || Viewport_ActiveCamera(cam->viewport)->mode == 3)
+        return;
+    if ((cam->flags & CAMF_RESPAWN) || (cam->flags & CAMF_LOOK_ANGLES)) {
+        Camera_GroundClearance(cam);
+        return;
+    }
+    if (cam == Viewport_ActiveCamera(cam->viewport)) {
+        s32 w = *(s32*)(v + 0x18);
+        s32 h = *(s32*)(v + 0x1c);
+        f32 fov = *(f32*)(v + 0x28);
+        HalVec3 c;
+        c.x = (f32)((double)(-w) / 2.0 * (240.0 / (double)h));
+        c.y = (f32)((double)(-h) / 2.0 * (240.0 / (double)h));
+        f32 a = (fov + 2.0f) / 2.0f * 3.1415927f / 180.0f;
+        f32 t = (f32)(crt_sin(a) / crt_cos(a));
+        c.z = 120.0f / t;
+        f32 d = *(f32*)(v + 0x2c) * 2.0f;
+        hal_VecNormalize(&c);
+        c.x = c.x * d;
+        c.y = c.y * d;
+        c.z = c.z * d;
+        HalVec3 corner[4];
+        hal_MtxTransformPoint(&cam->view, &c, &corner[0]);
+        c.x = -c.x;
+        hal_MtxTransformPoint(&cam->view, &c, &corner[1]);
+        c.y = -c.y;
+        hal_MtxTransformPoint(&cam->view, &c, &corner[2]);
+        c.x = -c.x;
+        hal_MtxTransformPoint(&cam->view, &c, &corner[3]);
+        for (s32 i = 0; i < 3; i++) {
+            HalVec3 dir = {corner[i].x - cam->pos.x, corner[i].y - cam->pos.y, corner[i].z - cam->pos.z};
+            WorldHit hit;
+            if (World_LineOfSight(&cam->pos, &dir, (void*)0x007064A4, &hit)) {
+                Vec_SafeNormalize(&dir);
+                dir.x = -dir.x;
+                dir.y = -dir.y;
+                dir.z = -dir.z;
+                cam_AddScaled(&cam->pos, &hit.pos, d, &dir);
+                cam->view.t = cam->pos;
+            }
+        }
+    }
+    Camera_GroundClearance(cam);
+}
+RE_HOOK(0x0045EB30, Camera_ClipToWorld);
+
+RE_FUNC(0x0059E3D0, double, __cdecl, cam_fmod, (double x, double y));
+
+// 0x0045eea3 (was Camera_Shake): mode 4, orbit around the target matrix at restDist, at angles
+// lookYaw (about Y) and lookPitch (about X). restDist changes by orbitDistRate (down to 1.5),
+// lookYaw by orbitYawRate. With CAMF_ORBIT_LOCAL the orbit turns with the target.
+// Quirks kept: the target point (target * offset) is computed and never used (left out here, it
+// has no side effects), and fmod(lookYaw, 180) is called and its result thrown away.
+void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt)
+{
+    HalQuat yaw, pitch, q;
+    HalMatrix rot;
+    hal_QuatFromAxisIndex(&yaw, 1, cam->lookYaw);
+    hal_QuatFromAxisIndex(&pitch, 0, cam->lookPitch);
+    hal_QuatMul(&yaw, &pitch, &q);
+    hal_QuatToMtx(&q, &rot);
+    cam->restDist = cam->orbitDistRate * dt + cam->restDist;
+    if (!(cam->restDist >= 1.5f)) {
+        cam->restDist = 1.5f;
+        cam->orbitDistRate = 0.0f;
+    }
+    HalVec3 p = {0.0f, 0.0f, cam->restDist};
+    hal_MtxRotateVector(&rot, &p, &p);
+    if (cam->flags & CAMF_ORBIT_LOCAL) {
+        hal_MtxTransformPoint(cam->target, &p, &p);
+    } else {
+        p.x = p.x + cam->target->t.x;
+        p.y = p.y + cam->target->t.y;
+        p.z = p.z + cam->target->t.z;
+    }
+    cam->view.t = p;
+    cam->pos = p;
+    cam->lookYaw = cam->orbitYawRate * dt + cam->lookYaw;
+    cam_fmod(cam->lookYaw, 180.0);
+}
+RE_HOOK(0x0045EEA3, Camera_UpdateOrbit);
+
+s32 __cdecl Ctrl_IsJoyButtonPressed(s32 device, u32 mask);   // controller.c
+
+// 0x0045fd56: free-look camera (mode 0; the dying camera while paused or after the mission).
+// Turns the view by stick, look axes or look keys; with action 0x10 (and the free-look option
+// or while dying) the stick rolls; otherwise stick Y moves it forward at 2.5 per second.
+// Quirk kept: joystick button 1 multiplies the speed by 10 and then divides it by 10 again.
+void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt)
+{
+    if (cam->mode != 0)
+        return;
+    f32 speed = 0.0f, roll = 0.0f, pitch = 0.0f, yaw = 0.0f;
+    if (Ctrl_IsActionDown(0, 3) &&
+        (cam_fabs(g_CtrlAxes[0][1]) > 0.1 || cam_fabs(g_CtrlAxes[0][0]) > 0.1)) {
+        if (cam_fabs(g_CtrlAxes[0][1]) > 0.1)
+            yaw = g_CtrlAxes[0][1] * -90.0f * dt;
+        if (cam_fabs(g_CtrlAxes[0][0]) > 0.1)
+            pitch = g_CtrlAxes[0][0] * 90.0f * dt;
+    } else if (Ctrl_IsAxisActive(0, 3) || Ctrl_IsAxisActive(1, 3) ||
+               Ctrl_IsAxisActive(0, 4) || Ctrl_IsAxisActive(1, 4)) {
+        if (cam_fabs(g_CtrlAxes[0][4]) > 0.1)
+            yaw = g_CtrlAxes[0][4] * -90.0f * dt;
+        if (cam_fabs(g_CtrlAxes[0][3]) > 0.1)
+            pitch = g_CtrlAxes[0][3] * 90.0f * dt;
+    } else if (Ctrl_IsActionDown(0, 0x16) || Ctrl_IsActionDown(0, 0x17) ||
+               Ctrl_IsActionDown(0, 0x18) || Ctrl_IsActionDown(0, 0x19)) {
+        if (Ctrl_IsActionDown(0, 0x16))
+            yaw = 45.0f * dt;
+        if (Ctrl_IsActionDown(0, 0x17))
+            yaw = -45.0f * dt;
+        if (Ctrl_IsActionDown(0, 0x18))
+            pitch = -45.0f * dt;
+        if (Ctrl_IsActionDown(0, 0x19))
+            pitch = 45.0f * dt;
+    } else if (Ctrl_IsActionDown(0, 0x10) && ((g_PlayerCtrlFlags[0] & 1) || g_PlayerDying)) {
+        if (cam_fabs(g_CtrlAxes[0][1]) > 0.1)
+            roll = g_CtrlAxes[0][1] * -90.0f * dt;
+    } else {
+        if (cam_fabs(g_CtrlAxes[0][0]) > 0.1)
+            speed = (f32)(g_CtrlAxes[0][0] * 2.5);
+        if (cam_fabs(g_CtrlAxes[0][1]) > 0.1)
+            yaw = g_CtrlAxes[0][1] * -90.0f * dt;
+    }
+    if (Ctrl_IsJoyButtonPressed(0, 1))
+        speed = speed * 10.0f;
+    if (Ctrl_IsJoyButtonPressed(0, 1))
+        speed = speed / 10.0f;
+    HalMatrix rot;
+    Mtx_FromEuler(&rot, yaw, pitch, roll);
+    HalVec3 t = cam->view.t;
+    hal_MtxMul(&cam->view, &rot, &cam->view);
+    cam->view.t = t;
+    Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
+    if (speed != 0.0f) {
+        cam->pos.x = speed * dt * cam->view.m[2] + cam->pos.x;
+        cam->pos.y = speed * dt * cam->view.m[5] + cam->pos.y;
+        cam->pos.z = speed * dt * cam->view.m[8] + cam->pos.z;
+        cam->view.t = cam->pos;
+    }
+    Camera_ClipToWorld(cam);
+}
+RE_HOOK(0x0045FD56, Camera_UpdateFreeLook);
+
+RE_FUNC(0x004CBA48, void*, __cdecl, cam_ActorFind, (const char* name));   // Actor_Find
+void __cdecl Trails_KillAll(u8 player);                                  // trails.c
+void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);         // cockpit.c
+#define g_LoopEventsResp   RE_GLOBAL(0x00704D38, u32)
+
+// 0x004642db: end of the dying camera. ref names a level actor whose name field (+0x68 offset
+// from the record) names where to go on: actor type 1 = the craft's start, type 2 = copy the
+// actor position into the craft body, type 0x26 = a cutscene camera (loop event 0x40). Every
+// other case raises loop event 0x80 (respawn).
+void __cdecl Camera_Respawn(s32 vp, s32 ref)
+{
+    CraftVars* cv = Player_Craft(vp);
+    const char* name = NULL;
+    Camera_ReleaseTarget(Viewport_ActiveCamera(vp));
+    if (ref != 0) {
+        u8* actor = cam_ActorFind((const char*)ref);
+        name = (const char*)(actor + *(s32*)(actor + 0x68));
+    }
+    if (ref == 0 || *name == '-' || *name == '\0') {
+        g_LoopEventsResp |= 0x80;
+        return;
+    }
+    s16* gp = cam_ActorFind(name);
+    if (gp == NULL)
+        Assert_Fail("gp != NULL", k_cameraFile, 0x106f);
+    switch ((u16)gp[0]) {
+    case 2:
+        *(f32*)((u8*)cv + 4) = *(f32*)((u8*)gp + 0x10);
+        *(f32*)((u8*)cv + 8) = *(f32*)((u8*)gp + 0x14);
+        *(f32*)((u8*)cv + 0xc) = *(f32*)((u8*)gp + 0x18);
+        g_LoopEventsResp |= 0x80;
+        break;
+    case 1:
+        Trails_KillAll(0);
+        Craft_PlaceAtStart(cv, NULL);
+        g_LoopEventsResp |= 0x80;
+        break;
+    case 0x26:
+        g_CutsceneCamName = name;
+        g_LoopEventsResp |= 0x40;
+        break;
+    default:
+        g_LoopEventsResp |= 0x80;
+        break;
+    }
+}
+RE_HOOK(0x004642DB, Camera_Respawn);
 

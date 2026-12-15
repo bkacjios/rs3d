@@ -25,6 +25,7 @@ enum CameraFlag {
     CAMF_NO_SNAP2   = 0x0400,
     CAMF_LOOK_ANGLES = 0x0800,  // attach: view = target matrix * rot(lookYaw, lookPitch)
     CAMF_NO_ROLL    = 0x0002,   // Camera_Update: roll forced to 0
+    CAMF_ORBIT_LOCAL = 0x0004,  // mode 4: orbit in the target matrix's space (else world axes)
 };
 typedef enum CameraFlag CameraFlag;
 
@@ -88,8 +89,8 @@ struct Camera {
     f32 blendDelay;       // +0xcc blend runs once this is <= 0
     f32 lookYaw;          // +0xd0 cockpit look / shake orbit angle about Y (degrees)
     f32 lookYawMax;       // +0xd4 |lookYaw| limit (80; cockpit: g_CockpitLookLimits)
-    f32 unk_d8;           // +0xd8
-    f32 unk_dc;           // +0xdc
+    f32 orbitYawRate;     // +0xd8 mode 4: lookYaw change per second (degrees)
+    f32 orbitDistRate;    // +0xdc mode 4: restDist change per second (stops at 1.5)
     f32 lookPitch;        // +0xe0 cockpit look angle about X (degrees)
     f32 lookPitchMin;     // +0xe4 (-45; cockpit: g_CockpitLookLimits)
     f32 lookPitchMax;     // +0xe8 (45; cockpit: g_CockpitLookLimits)
@@ -118,13 +119,6 @@ static inline Camera* Viewport_ActiveCamera(s32 vp)
     return *((Camera**)(0x00705004 + vp * 0x12C));
 }
 
-// Still original (camera.c).
-RE_FUNC(0x0045EB30, void, __cdecl, Camera_ClipToWorld, (Camera* cam));
-RE_FUNC(0x0045EEA3, void, __cdecl, Camera_Shake, (Camera* cam, f32 dt));
-// Sets hpr[0..1] (heading, pitch) to look from eye->t at target->t, hpr[2] = roll.
-RE_FUNC(0x0045FD56, void, __cdecl, Camera_UpdateFreeLook, (Camera* cam, f32 dt));
-RE_FUNC(0x004642DB, void, __cdecl, Camera_Respawn, (s32 vp, s32 ref));
-
 // 0x0045f109 (camera.cpp). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).
 void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt);
 
@@ -138,6 +132,10 @@ void __cdecl Camera_SetPosEuler(Camera* cam, HalVec3* pos, f32* hpr);
 void __cdecl Camera_LookAt(HalMatrix* eye, HalMatrix* target, f32* hpr, f32 roll);
 void __cdecl Camera_LookAtPoint(HalVec3* eye, HalVec3* target, f32* hpr, f32 roll);
 void __cdecl Camera_GroundClearance(Camera* cam);
+void __cdecl Camera_ClipToWorld(Camera* cam);
+void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt);
+void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt);
+void __cdecl Camera_Respawn(s32 vp, s32 ref);
 void __cdecl Camera_ReleaseTarget(Camera* cam);
 void __cdecl Camera_CheckTarget(Camera* cam);
 void __cdecl Camera_LerpPos(HalVec3* out, HalVec3* to, HalVec3* from, f32 t);

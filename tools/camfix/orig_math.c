@@ -19,3 +19,9 @@ typedef void(__cdecl* CamFn)(Camera*);
 void __cdecl Camera_SaveListenerPos(void) { ((VoidFn)0x0045D89B)(); }
 void __cdecl Camera_LookAt(HalMatrix* eye, HalMatrix* target, f32* hpr, f32 roll) { ((LookAtFn)0x0045DBC6)(eye, target, hpr, roll); }
 void __cdecl Camera_ReleaseTarget(Camera* cam) { ((CamFn)0x0045F0D1)(cam); }
+void __cdecl Camera_ClipToWorld(Camera* cam) { ((CamFn)0x0045EB30)(cam); }
+typedef void(__cdecl* CamDtFn)(Camera*, f32);
+void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt) { ((CamDtFn)0x0045EEA3)(cam, dt); }
+void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt) { ((CamDtFn)0x0045FD56)(cam, dt); }
+typedef void(__cdecl* RespawnFn)(s32, s32);
+void __cdecl Camera_Respawn(s32 vp, s32 ref) { ((RespawnFn)0x004642DB)(vp, ref); }
