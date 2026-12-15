@@ -66,8 +66,8 @@ The player record `g_Players` is at 0x704d40, stride 0x2a0. `CraftVars` is at
 | X-wing | 0042445a | 004247e1 | 00425170 | 00424f84 | 004255c7 |
 | Y-wing | 00425a80 | 00425d50 | 0042650d | 00426055 | 0042685f |
 
-Init, Control, FireLasers and Handler are decompiled for all 9 craft (Speeder_Init still
-original). Update and the animation helpers still run in the original.
+Init, Control, FireLasers and Handler are decompiled for all 9 craft, and Update for all of them except the
+speeder. The animation helpers still run in the original.
 
 - **Handler** (`include/simulation/craft_obj.h`, `Craft_HandleMsg`): the 9 copies differ only in vars
   size, model name, shadow size/type, trail table and the order of the frees. Messages: 1 create
@@ -82,6 +82,11 @@ original). Update and the animation helpers still run in the original.
   (stick throttle range). With `g_GameInfoFlags3 & 0x40` every craft has 40 shields.
 - **Control**: throttle (action 9 brake, 0xc boost, 0x10 hard bank, 0x11 craft special), then
   `Craft_Fly` and `Camera_UpdateCraft`. Speed follows the target by accelStep/decelStep per frame.
+- **Update**: lasers on action 0xd when refireTimer <= 0 (then += refireDelay, or unk_168 for
+  multi-gun modes), secondary on 0xe (`Craft_UpdateEngine` then `Secondary_Fire`, FF effect 9),
+  laser mode on 0xf (X-wing/Interceptor 3 modes; A/Y/Naboo/V toggle 2), auto-aim target, trails.
+  X-wing cannot fire with S-foils closed. V-wing mode 1 is a gatling: heat +100/s, overheat at
+  100 locks fire until heat < 30 and the trigger is released (cools 20/s).
 - **FireLasers**: gun locator, cockpit gun offset (`Craft_LocalToWorld`) in view 3, auto-aim
   toward the vars' aim target (turn by 0.8 of the angle in the cockpit, 0.4 outside), then
   `Weapon_Fire(type 0 or 2, ..., speed 12.5 or 15)` and force feedback effect 8.
