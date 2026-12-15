@@ -440,7 +440,7 @@
 005986ef	hw_NopParam	void __fastcall hw_NopParam(u32 a)	[?] Empty; wrapped by 00593b8d (guarded by sound-active).
 005986fa	hw_Nop	void __cdecl hw_Nop(void)	[?] Empty; called by 00593bab inside hwDisableIrq/hwEnableIrq.
 005986ff	hwGetPos	u32 __fastcall hwGetPos(u8 v)	-> 0059a9d9 current sample position. Used by stream handler 00599df6.
-00598712	hwFlushStream	void __cdecl hwFlushStream(void)	[?] Empty on PC; called by stream handler 00599df6 after stream data callback.
+00598712	hwFlushStream	void __fastcall hwFlushStream(void* buf, u32 n)	[?] Empty on PC; called by stream handler 00599df6 after stream data callback.
 00598722	hw_CopyLoopGuard	void __fastcall hw_CopyLoopGuard(s16* buf, s32 n)	Copies 4 s16 samples buf[0..3] to buf[n..n+3] (interpolation guard past loop end). Caller 00599fbb.
 0059877e	hwTransAddr	void* __fastcall hwTransAddr(void* addr)	Identity (no ARAM on PC). Caller 00596c13.
 0059878c	hw_SetOutputPaused	void __fastcall hw_SetOutputPaused(u8 paused)	g_dsPaused: ds_GetWritableBytes Stops the buffer / stops mixing while set. Via 00593dba.

@@ -26,12 +26,10 @@
 #define g_salPanTab      RE_ARRAY(0x0064155C, f32)
 #define g_salGainScale   RE_GLOBAL(0x00641568, f32)
 
-RE_FUNC(0x00597EDE, u8, __fastcall, ds_InitDirectSound,
-        (void* hwnd, u32* rate, u8* stereo, u8* bits, u32* outBufferFrames, char* outDeviceName));
-RE_FUNC(0x00597BD2, u8, __fastcall, ds_CreateBuffers,
-        (u32* rate, u8* stereo, u8* bits, u32* outBufferFrames, char* outDeviceName));
-RE_FUNC(0x0059824F, u8, __cdecl, ds_Shutdown, (void));
-RE_FUNC(0x005981ED, u8, __cdecl, ds_ReleaseBuffers, (void));
+u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u32* outBufferFrames, char* outDeviceName);
+u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFrames, char* outDeviceName);
+u8 __cdecl ds_Shutdown(void);
+u8 __cdecl ds_ReleaseBuffers(void);
 RE_FUNC(0x0059AB6C, u8, __fastcall, salInit, (u32 numVoices, u32 rate, u32 bufSamples, u32 auxEnable, u32 quality));
 RE_FUNC(0x0059AE06, void, __cdecl, salExit, (void));
 RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
