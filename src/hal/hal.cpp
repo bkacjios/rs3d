@@ -1,0 +1,219 @@
+// HAL core helpers (hal/hal.c): display-list block allocation, uncache queue, render lock,
+// simple state setters and the RDTSC stopwatches. 0x00569e70.., 0x00569f10.., 0x0056e900..
+//
+// Most of these are driver dispatchers: g_halDriverType 0 = Glide, 1 = Direct3D (see docs/hal.md).
+#include "re/hook.h"
+#include "renderer/hal.h"
+#include <windows.h>
+
+RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
+RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+RE_FUNC(0x00573d10, void, __cdecl, hal_TimerStart, (u32* sw));
+RE_FUNC(0x00573d22, u32, __cdecl, hal_TimerLap, (u32* sw));
+RE_FUNC(0x00576630, void, __fastcall, glide_SetFogColour, (u32 r, u32 g, u32 b));
+RE_FUNC(0x00576660, void, __stdcall, glide_SetFogRange, (f32 start, f32 density));
+RE_FUNC(0x005779b0, u8, __stdcall, glide_SetGamma, (f32 gamma));
+RE_FUNC(0x0057b770, void, __fastcall, d3d_SetFogColor, (u32 r, u32 g, u32 b));
+RE_FUNC(0x0057b7b0, void, __stdcall, d3d_SetFogRange, (f32 start, f32 end));
+RE_FUNC(0x0057c2e0, u8, __stdcall, d3d_SetGamma, (f32 gamma));
+
+#define g_halDriverType         RE_GLOBAL(0x00790830, u8)   // 0 Glide, 1 Direct3D
+#define g_halModeChanged        RE_GLOBAL(0x00790831, u8)
+#define g_halFogEnable          RE_GLOBAL(0x00790819, u8)
+#define g_halDefaultRenderMode  RE_GLOBAL(0x007907f0, u32)  // written as a dword (original quirk)
+#define g_halRenderModeDefaults RE_ARRAY(0x0063aff8, u32)   // table 0063aff4: entry n at +4+4n is the default mode word
+#define g_halRenderSemaphore    RE_GLOBAL(0x006d0224, HANDLE)
+#define g_halUncacheCount       RE_GLOBAL(0x0073d7c0, u32)
+#define g_halUncacheList        RE_ARRAY(0x0073d7e0, HalDLBlock*)   // [HAL_MAX_UNCACHE]
+// Display-list block chain being built: these two globals hold the *addresses* of the head and
+// tail pointers (frame chain or an object's private chain, switched by the DL compiler).
+#define g_halDLHeadPtr          RE_GLOBAL(0x00741d40, HalDLBlock**)
+#define g_halDLTailPtr          RE_GLOBAL(0x00743160, HalDLBlock**)
+#define g_halBorderFlagA        RE_GLOBAL(0x0079081b, u8)
+#define g_halBorderFlagB        RE_GLOBAL(0x0079081c, u8)
+#define g_halBorderFlagC        RE_GLOBAL(0x0079081d, u8)
+#define g_halBorderR            RE_GLOBAL(0x0079081e, u8)
+#define g_halBorderG            RE_GLOBAL(0x0079081f, u8)
+#define g_halBorderB            RE_GLOBAL(0x00790820, u8)
+#define g_CpuMHz                RE_GLOBAL(0x0079664e, u16)
+#define g_halSwRender           RE_ARRAY(0x006d01fc, u32)
+#define g_halSwFrame            RE_ARRAY(0x006d0204, u32)
+#define g_halSwTotal            RE_ARRAY(0x006d020c, u32)
+#define g_halTimeRender         RE_GLOBAL(0x006d01f0, f32)
+#define g_halTimeFrame          RE_GLOBAL(0x006d01f4, f32)
+#define g_halTimeTotal          RE_GLOBAL(0x006d01f8, f32)
+
+// 00569e70: allocate a 0x1008-byte display-list block and append it to the chain being built.
+// Returns NULL after the assert if the allocation failed.
+HalDLBlock* hal_DLAllocBlock(void)
+{
+    HalDLBlock* b = (HalDLBlock*)gsys_malloc(sizeof(HalDLBlock), 0);
+    if (!b) {
+        hal_AssertFail("rm!=NULL", "hal.c", 0x35);
+        return NULL;
+    }
+    HalDLBlock* tail = *g_halDLTailPtr;
+    if (!tail) {
+        b->next = NULL;
+        b->prev = NULL;
+        *g_halDLHeadPtr = b;
+    } else {
+        tail->next = b;
+        b->next = NULL;
+        b->prev = tail;
+    }
+    *g_halDLTailPtr = b;
+    return b;
+}
+RE_HOOK(0x00569e70, hal_DLAllocBlock);
+
+// 00569ee0: free a whole block chain.
+void __fastcall hal_DLFreeChain(HalDLBlock* b)
+{
+    while (b) {
+        HalDLBlock* next = b->next;
+        gsys_free(b);
+        b = next;
+    }
+}
+RE_HOOK(0x00569ee0, hal_DLFreeChain);
+
+// 00569f00 hal_DLBlockFromData(data) = (HalDLBlock*)(data - 8): 4 bytes, too short to hook; inline where needed.
+// (not hooked: 4 bytes)
+
+// RDTSC stopwatches. hal_TimerLap returns elapsed cycles (low 32 bits); seconds = cycles / (MHz * 1e6).
+static f32 CyclesToSeconds(u32 cycles)
+{
+    return (f32)((long double)cycles / ((long double)g_CpuMHz * 1000000.0f));
+}
+
+// 00569f10 .. 00569fc0: render / frame / total stopwatches (the flip stopwatch is elsewhere).
+void hal_TimerStartRender(void) { hal_TimerStart(g_halSwRender); }
+RE_HOOK(0x00569f10, hal_TimerStartRender);
+void hal_TimerStopRender(void) { g_halTimeRender = CyclesToSeconds(hal_TimerLap(g_halSwRender)); }
+RE_HOOK(0x00569f20, hal_TimerStopRender);
+void hal_TimerStartFrame(void) { hal_TimerStart(g_halSwFrame); }
+RE_HOOK(0x00569f60, hal_TimerStartFrame);
+void hal_TimerStopFrame(void) { g_halTimeFrame = CyclesToSeconds(hal_TimerLap(g_halSwFrame)); }
+RE_HOOK(0x00569f70, hal_TimerStopFrame);
+void hal_TimerStartTotal(void) { hal_TimerStart(g_halSwTotal); }
+RE_HOOK(0x00569fb0, hal_TimerStartTotal);
+void hal_TimerStopTotal(void) { g_halTimeTotal = CyclesToSeconds(hal_TimerLap(g_halSwTotal)); }
+RE_HOOK(0x00569fc0, hal_TimerStopTotal);
+
+// 0056e900: free the display-list chains queued by hal_UncacheObject (the queue itself is
+// reset by the frame code).
+void hal_FreeUncached(void)
+{
+    for (u32 i = 0; i < g_halUncacheCount; i++)
+        hal_DLFreeChain(g_halUncacheList[i]);
+}
+RE_HOOK(0x0056e900, hal_FreeUncached);
+
+// 0056e930 / 0056e940: the render semaphore serialises hal_EndFrame against FB access.
+void hal_RenderLock(void) { WaitForSingleObject(g_halRenderSemaphore, INFINITE); }
+RE_HOOK(0x0056e930, hal_RenderLock);
+void hal_RenderUnlock(void) { ReleaseSemaphore(g_halRenderSemaphore, 1, NULL); }
+RE_HOOK(0x0056e940, hal_RenderUnlock);
+
+// 0056e960
+u8 __fastcall hal_ClearObjectViewFlags(HalObject* obj)
+{
+    obj->flags2 = 0;
+    return 1;
+}
+RE_HOOK(0x0056e960, hal_ClearObjectViewFlags);
+
+// 0056e970: queue the object's private DL chain for freeing at the end of the frame and drop its
+// CACHE|CACHED flags so it is recompiled.
+u8 __fastcall hal_UncacheObject(HalObject* obj)
+{
+    if (g_halUncacheCount >= HAL_MAX_UNCACHE)
+        hal_AssertFail("hal_uncache_num<HAL_MAX_UNCACHE", "hal.c", 0xa26);
+    g_halUncacheList[g_halUncacheCount] = obj->dlBlocks;
+    g_halUncacheCount++;
+    obj->flags &= ~(HALOBJ_CACHE | HALOBJ_CACHED);
+    return 1;
+}
+RE_HOOK(0x0056e970, hal_UncacheObject);
+
+// 0056e9c0: pick the default DLOP_RENDER_MODE word from the quality table (0063aff4).
+u32 __fastcall hal_SetDefaultRenderMode(u32 mode)
+{
+    g_halDefaultRenderMode = g_halRenderModeDefaults[mode & 0xff];
+    return 1;
+}
+RE_HOOK(0x0056e9c0, hal_SetDefaultRenderMode);
+
+// 0056e9e0: fog colour (r,g in ECX/EDX, b on the stack) and range. For Glide start/density go to
+// glide_SetFogRange, for D3D to d3d_SetFogRange (end -> 32/end + start). Always returns 1.
+u32 __fastcall hal_SetFog(u32 r, u32 g, u32 b, f32 start, f32 end)
+{
+    if (g_halDriverType == 0) {
+        glide_SetFogColour(r, g, b);
+        glide_SetFogRange(start, end);
+    } else if (g_halDriverType == 1) {
+        d3d_SetFogColor(r, g, b);
+        d3d_SetFogRange(start, end);
+    }
+    return 1;
+}
+RE_HOOK(0x0056e9e0, hal_SetFog);
+
+// 0056ea30
+u32 __fastcall hal_SetFogColor(u32 r, u32 g, u32 b)
+{
+    if (g_halDriverType == 0)
+        glide_SetFogColour(r, g, b);
+    else if (g_halDriverType == 1)
+        d3d_SetFogColor(r, g, b);
+    return 1;
+}
+RE_HOOK(0x0056ea30, hal_SetFogColor);
+
+// 0056ea60: only 9 bytes; no hook needed beyond the plain store.
+u8 __fastcall hal_EnableFog(u8 on)
+{
+    g_halFogEnable = on;
+    return 1;
+}
+RE_HOOK(0x0056ea60, hal_EnableFog);
+
+// 0056ea70: colour of the letterbox borders above/below the 3D view.
+u8 __fastcall hal_SetBorderColor(u8 r, u8 g, u8 b)
+{
+    g_halBorderR = r;
+    g_halBorderB = b;
+    g_halBorderG = g;
+    return 1;
+}
+RE_HOOK(0x0056ea70, hal_SetBorderColor);
+
+// 0056ea90 / 0056eaa0 / 0056eab0: three border flags (meaning not established).
+u8 __fastcall hal_SetBorderFlagA(u8 on) { g_halBorderFlagA = on; return 1; }
+RE_HOOK(0x0056ea90, hal_SetBorderFlagA);
+u8 __fastcall hal_SetBorderFlagB(u8 on) { g_halBorderFlagB = on; return 1; }
+RE_HOOK(0x0056eaa0, hal_SetBorderFlagB);
+u8 __fastcall hal_SetBorderFlagC(u8 on) { g_halBorderFlagC = on; return 1; }
+RE_HOOK(0x0056eab0, hal_SetBorderFlagC);
+
+// 0056eac0: read-and-clear "display mode changed".
+u8 hal_TakeModeChanged(void)
+{
+    u8 v = g_halModeChanged;
+    g_halModeChanged = 0;
+    return v;
+}
+RE_HOOK(0x0056eac0, hal_TakeModeChanged);
+
+// 0056ead0
+u8 __stdcall hal_SetGamma(f32 gamma)
+{
+    if (g_halDriverType == 0)
+        return glide_SetGamma(gamma);
+    if (g_halDriverType == 1)
+        return d3d_SetGamma(gamma);
+    return 0;
+}
+RE_HOOK(0x0056ead0, hal_SetGamma);
