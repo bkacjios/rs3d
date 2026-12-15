@@ -4,6 +4,7 @@
 #include "frontend/common.h"
 #include "frontend/fonts.h"
 #include <stdio.h>
+#include <stddef.h>
 
 RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x005689D0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
@@ -1519,3 +1520,299 @@ void __cdecl Medal_LoadModel(void)
     RebelLogo_Load(0, 1);
 }
 RE_HOOK(0x00457A21, Medal_LoadModel);
+
+// ---------------------------------------------------------------------------------------------
+// Menu_Build (0045085a): fills the one global menu definition at 006492e8 for screen `a`
+// ---------------------------------------------------------------------------------------------
+typedef struct MenuLayout {         // 006492e8; fields beyond +0x9c are set by Menu_ShowItems/Menu_Update
+    const char* title;              // +0x00
+    u8   unk_04;                    // +0x04 set to the screen id
+    u8   style;                     // +0x05 (screen id, then overridden per screen)
+    u8   pad_06[2];
+    const char* items[8];           // +0x08 item texts (an empty text hides the item)
+    u8   kind[8];                   // +0x28 item type: 0 label, 1 button, 0x19 "back" ...
+    s16  pos[9][2];                 // +0x30 per item (x,y) offset; [8] is the title offset
+    f32  scale[8];                  // +0x54
+    u32  value[8];                  // +0x74 value the item returns
+    u8   selected;                  // +0x94
+    u8   count;                     // +0x95
+    s16  yBase;                     // +0x96 vertical offset of the whole list
+    u16  mask;                      // +0x98 items with a non-empty text
+    u8   pad_9a[2];
+    u32  unk_9c;                    // +0x9c (float 0.0 at the end of Menu_Build)
+} MenuLayout;
+_Static_assert(offsetof(MenuLayout, value) == 0x74, "MenuLayout");
+_Static_assert(offsetof(MenuLayout, mask) == 0x98, "MenuLayout");
+
+#define g_MenuLayout    (*(MenuLayout*)0x006492E8)
+#define g_MenuTitleOrigin RE_ARRAY(0x006493D8, u32)   // [2] x,y of text layer 9 (bit copies of the f32)
+#define g_MenuLastItem  RE_GLOBAL(0x0064A470, s8)     // item to preselect on the difficulty-like screen (-1 none)
+#define g_language      RE_GLOBAL(0x00704226, u8)
+#define g_Difficulty    RE_GLOBAL(0x00649804, s8)
+#define g_TitleIndex    RE_GLOBAL(0x00649854, u8)
+#define g_TitleNames    RE_ARRAY(0x005F2F28, const char*) // [n][2]: (name, id) pairs, stride 8
+#define g_LanguageText  RE_ARRAY(0x005F2B18, u16)         // text id per language
+#define g_DifficultyRows ((const u8*)0x005F29E8)          // 0x24 byte rows: +0 title id, +0x10 s16 x offset
+
+u32 __cdecl Frontend_GetDifficulty(u8 level);
+
+// screen ids: 0 profile, 1 save slots, 2 main menu, 3 options, 4 erase confirm, 5 pilot name,
+// 6 mission options, 7 passcode, 8 difficulty, 9 language, 10 quit confirm, 11 ..., 12 credits, 13 ...
+u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
+{
+    MenuLayout* m = &g_MenuLayout;
+    u8 i = 0;
+    m->style = a;
+    m->unk_04 = a;
+    m->yBase = 0x28;
+    *(u32*)((u8*)m + 0xa4) = 0;     // Menu_Update's timer and pending selection
+    *(u32*)((u8*)m + 0xac) = 0;
+    for (u8 k = 0; k < 8; k++) {
+        m->pos[k][0] = 0;
+        m->pos[k][1] = 0;
+        m->scale[k] = 1.0f;
+    }
+    m->pos[8][1] = 0;
+    m->pos[8][0] = 0;
+    m->selected = 0;
+    switch (a) {
+    case 0:
+        m->title = (const char*)0x0064AAE0;
+        m->yBase = 0xa5;
+        m->items[i] = TextRes_GetString(0xa2); m->kind[i] = 1; m->value[i] = 1; i++;
+        m->items[i] = TextRes_GetString(0xa3); m->kind[i] = 1; m->value[i] = 2; i++;
+        m->pos[0][0] = (s16)0xff64;
+        m->pos[1][0] = (s16)0xff71;
+        break;
+    case 1:
+        m->title = TextRes_GetString(0xa8);
+        m->yBase = -0x23;
+        m->items[i] = (const char*)0x0064AAE4; m->kind[i] = 3; i++;
+        m->items[i] = (const char*)0x0064AAE8; m->kind[i] = 0; i++;
+        m->items[i] = (const char*)0x0064AAEC; m->kind[i] = 0; i++;
+        m->items[i] = (const char*)0x0064AAF0; m->kind[i] = 0; i++;
+        m->items[i] = TextRes_GetString(0xa9); m->kind[i] = 9; i++;
+        SaveSlots_GetSlotIndex((Menu*)m);
+        m->pos[2][0] = (s16)0xffba;
+        m->pos[3][0] = 0x46;
+        m->pos[0][1] = 0x8c;
+        m->pos[1][1] = 0x87;
+        m->pos[2][1] = 0xbb;
+        m->pos[3][1] = 0x97;
+        m->pos[4][1] = 0x9f;
+        m->scale[0] = 0.9f;
+        m->scale[1] = 0.6f;
+        m->scale[2] = 0.6f;
+        m->scale[3] = 0.6f;
+        break;
+    case 2:
+        m->style = 0;
+        m->title = TextRes_GetString(0xa3);
+        if (!(g_ProgressWords[0] & 0x80000) && !(g_ProgressWords[0] & 0x100000)) {
+            m->items[i] = TextRes_GetString(0xac); m->kind[i] = 1; m->value[i] = 8; i++;
+            m->items[i] = TextRes_GetString(0xaf); m->kind[i] = 1; m->value[i] = 4; i++;
+            m->items[i] = TextRes_GetString(0xb0); m->kind[i] = 1; m->value[i] = 7; i++;
+            m->items[i] = (const char*)0x0064AAF4; i++;
+            m->items[i] = TextRes_GetString(0xb1); m->kind[i] = 1; m->value[i] = 3; i++;
+            m->items[i] = TextRes_GetString(0xb2); m->kind[i] = 1; m->value[i] = 6; i++;
+            m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+            m->yBase = 0x1e;
+            m->pos[8][1] = 10;
+            m->pos[7][1] = (s16)0xfff6;
+            m->pos[6][1] = m->pos[7][1];
+            m->pos[5][1] = m->pos[6][1];
+            m->pos[4][1] = m->pos[5][1];
+        } else {
+            m->items[i] = TextRes_GetString(0xac); m->kind[i] = 1; m->value[i] = 8; i++;
+            m->items[i] = TextRes_GetString(0xaf); m->kind[i] = 1; m->value[i] = 4; i++;
+            m->items[i] = TextRes_GetString(0xde); m->kind[i] = 0x1a; i++;
+            m->items[i] = TextRes_GetString(0xb0); m->kind[i] = 1; m->value[i] = 7; i++;
+            m->items[i] = TextRes_GetString(0xb1); m->kind[i] = 1; m->value[i] = 3; i++;
+            m->items[i] = TextRes_GetString(0xb2); m->kind[i] = 1; m->value[i] = 6; i++;
+            m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+            m->yBase = 0x14;
+            m->pos[8][1] = 10;
+            m->pos[7][1] = 0x14;
+            m->pos[6][1] = m->pos[7][1];
+            m->pos[5][1] = m->pos[6][1];
+            m->pos[4][1] = m->pos[5][1];
+        }
+        break;
+    case 3: {
+        m->style = 2;
+        m->title = TextRes_GetString(0xb1);
+        i = Menu_FindItem(b, (Menu*)m, 3, i, 0);
+        const char* lang = TextRes_GetString(g_LanguageText[g_language]);
+        const char* label = TextRes_GetString(0xb5);
+        sprintf((char*)0x0064A9A8, "%s: %s", label, lang);
+        if (Frontend_IsLowMemory()) {
+            m->items[i] = TextRes_GetString(0xb5); m->kind[i] = 1; m->value[i] = 9; i++;
+        } else {
+            m->items[i] = (const char*)0x0064AAF8; i++;
+        }
+        m->items[i] = TextRes_GetString(0xb6); m->kind[i] = 0xe; i++;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        break;
+    }
+    case 4:
+        m->style = 2;
+        m->title = TextRes_GetString(0xaf);
+        m->items[i] = TextRes_GetString(0xaa); m->kind[i] = 1; m->value[i] = 10; i++;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        m->yBase = -0x56;
+        m->pos[0][0] = (s16)0xff60;
+        m->pos[0][1] = 0x134;
+        m->pos[1][0] = 0xa0;
+        m->pos[1][1] = 0xfe;
+        m->selected = 1;
+        break;
+    case 5:
+        m->style = 2;
+        Frontend_FormatTitle((char*)0x0064A9A8);
+        m->title = (const char*)0x0064A9A8;
+        m->yBase = -0x5a;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        m->pos[0][1] = 0x109;
+        break;
+    case 6:
+        m->style = 2;
+        m->title = TextRes_GetString(0xb2);
+        m->items[i] = TextRes_GetString(0xb7); m->kind[i] = 0x15; i++;
+        m->items[i] = TextRes_GetString(0xb8); m->kind[i] = 0x16; i++;
+        m->items[i] = TextRes_GetString(0xb9); m->kind[i] = 0x17; i++;
+        i = Menu_FindItem(b, (Menu*)m, 6, 3, 0);
+        m->items[i] = (const char*)0x0064AB04; i++;
+        m->items[i] = TextRes_GetString(0xb6); m->kind[i] = 0xf; i++;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        break;
+    case 7:
+        m->style = 2;
+        m->title = TextRes_GetString(0xb0);
+        m->yBase = -0x19;
+        m->items[i] = (const char*)0x005F4014; m->kind[i] = 0x14; i++;   // "12345678", reset to dashes
+        strcpy((char*)0x005F4014, (const char*)0x005F4020);
+        m->items[i] = (const char*)0x0064AB08; i++;
+        m->items[i] = TextRes_GetString(0xbc); m->kind[i] = 0x12; i++;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x13; i++;
+        m->scale[0] = 1.4f;
+        m->pos[2][1] = 0x8e;
+        m->pos[3][0] = (s16)0xfffc;
+        m->pos[3][1] = 0xa5;
+        break;
+    case 8: {
+        s8 d = g_Difficulty;
+        m->style = 2;
+        m->title = TextRes_GetString(*(const u16*)(g_DifficultyRows + d * 0x24));
+        m->yBase = -0x28;
+        if (d > 0) {
+            m->items[i] = (const char*)0x005F400C; m->kind[i] = 7; i++;   // "<<<"
+        } else {
+            m->items[i] = (const char*)0x0064AAFC; m->kind[i] = 0; i++;
+        }
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 6; i++;
+        if ((s32)d < (s32)(Frontend_GetDifficulty(RE_GLOBAL(0x0070495F, u8)) & 0xff)) {
+            m->items[i] = (const char*)0x005F4010; m->kind[i] = 8; i++;   // ">>>"
+        } else {
+            m->items[i] = (const char*)0x0064AB00; m->kind[i] = 0; i++;
+        }
+        m->pos[0][0] = (s16)0xff60;
+        m->pos[2][0] = 0xa0;
+        m->pos[0][1] = 0x10b;
+        m->pos[1][1] = 0xe7;
+        m->pos[2][1] = 0xc3;
+        m->pos[8][0] = (s16)(*(const s16*)(g_DifficultyRows + 0x10 + g_Difficulty * 0x24) + 0xa0);
+        m->pos[8][1] = (s16)0xfff6;
+        if (g_MenuLastItem != -1 && strlen(m->items[g_MenuLastItem]) != 0)
+            m->selected = (u8)g_MenuLastItem;
+        else
+            m->selected = 1;
+        break;
+    }
+    case 9:
+        m->style = 3;
+        m->title = TextRes_GetString(0xb5);
+        for (u32 k = 0; k < 5; k++) {
+            m->items[i] = TextRes_GetString(0x7a + k); m->kind[i] = 0x18; m->value[i] = k; i++;
+        }
+        if (!(c & 8)) {
+            m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        }
+        break;
+    case 10: {
+        m->style = 4;
+        const char* t1 = TextRes_GetString(0xaf);
+        const char* t2 = TextRes_GetString(0xaa);
+        sprintf((char*)0x00649280, "%s %s", t2, t1);
+        m->title = (const char*)0x00649280;
+        m->yBase = 0x55;
+        m->items[i] = TextRes_GetString(0xbf); m->kind[i] = 0x1b; i++;
+        m->items[i] = TextRes_GetString(0xc0); m->kind[i] = 1; m->value[i] = 4; i++;
+        m->pos[0][0] = (s16)0xff80;
+        m->pos[0][1] = 0;
+        m->pos[1][0] = 0x80;
+        m->pos[1][1] = (s16)0xffdc;
+        m->selected = 1;
+        break;
+    }
+    case 11:
+        m->title = TextRes_GetString(0xde);
+        m->items[i] = TextRes_GetString(0xdf); m->kind[i] = 1; m->value[i] = 0xc; i++;
+        m->items[i] = TextRes_GetString(0xe0); m->kind[i] = 1; m->value[i] = 0xd; i++;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        m->scale[0] = 0.9f;
+        m->scale[1] = 0.9f;
+        m->scale[2] = 0.9f;
+        break;
+    case 12:
+        m->title = (const char*)0x0064AB0C;
+        m->style = 0xb;
+        m->items[i] = (const char*)0x005F402C; m->kind[i] = 0x1c; i++;   // "<<<"
+        m->items[i] = (const char*)0x005F4030; m->kind[i] = 0x1e; i++;   // "MAY THE FORCE BE WITH YOU!!!!" buffer
+        m->items[i] = (const char*)0x005F4050; m->kind[i] = 0x1d; i++;   // ">>>"
+        strcpy((char*)0x005F4030, g_TitleNames[g_TitleIndex * 2]);
+        m->pos[0][0] = (s16)0xff0d;
+        m->pos[0][1] = 0x7d;
+        m->pos[1][1] = 0x59;
+        m->pos[2][0] = 0xf3;
+        m->pos[2][1] = 0x35;
+        m->scale[0] = 0.9f;
+        m->scale[1] = 0.9f;
+        m->scale[2] = 0.9f;
+        m->selected = 2;
+        break;
+    case 13:
+        m->title = (const char*)0x0064AB10;
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 1; m->value[i] = 0xb; i++;
+        break;
+    }
+    m->count = i;
+    FRONTEND_ASSERT(m->count <= 8, "i <= TITLE_MAX_ENTRIES", "title.c", 0xded);
+    m->mask = 0;
+    for (u8 k = 0; k < m->count; k++)
+        if (strlen(m->items[k]) != 0)
+            m->mask |= (u16)(1u << (k & 31));
+    while (!(m->mask & (1u << (m->selected & 31))) || m->kind[m->selected] == 0)
+        m->selected++;
+    for (u8 k = 0; k < m->count; k++)
+        if (m->mask & (1u << (k & 31)))
+            m->pos[k][1] += (m->kind[k] != 0x19) ? 0 : 0x12;
+    Menu_ShowItems((Menu*)m, (1u << (m->count & 31)) - 1, 1);
+    s32 half = (s32)(m->count * 0x24) / 2;
+    s16 ty = (s16)(-0x48 - half + m->yBase + m->pos[8][1]);
+    s16 tx = (s16)(m->pos[8][0] - 0x140);
+    Font_SetText(5, (char*)m->title, 9, tx, ty);
+    Font_SetLayerColour(5, 9, (u8*)0x005F29C4);
+    FontLayer* l = Font_GetLayer(5, 9);
+    g_MenuTitleOrigin[0] = *(u32*)&l->x;
+    g_MenuTitleOrigin[1] = *(u32*)&l->y;
+    m->unk_9c = 0;
+    f32 f = *(f32*)&m->unk_9c;
+    s16 y = (s16)(s32)((double)(-half + m->yBase) + (double)f * 5.0f / 6.0f + m->pos[0][1]);
+    s16 x = (s16)(s32)(((double)-320.0f + (double)f) + m->pos[0][0]);
+    Font_SetText(5, (char*)m->items[0], 8, x, y);
+    Font_SetLayerAlpha(5, 8, 0);
+    Font_SetText(5, (char*)m->title, 10, tx, ty);
+    Font_SetLayerAlpha(5, 10, 0);
+    return (u32*)m;
+}
+RE_HOOK(0x0045085A, Menu_Build);
