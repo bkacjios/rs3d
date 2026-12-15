@@ -365,7 +365,7 @@ typedef struct HalObject {
     u8  *solidDL;               /* +0x34 compiled opaque DL (or NULL) */
     u8  *transDL;               /* +0x38 compiled translucent DL (or NULL) */
     HalDLBlock *dlBlocks;       /* +0x3c private block chain when cached; queued for free by hal_UncacheObject */
-    u32  unk_40;
+    HalDLBlock *dlTail;         /* +0x40 tail of the private chain while it is being built (hal_ObjectBeginDL) */
 } HalObject;
 
 /* Scene graph node. Game records embed it (particle emitter +0x80, shadow +0x20). */
