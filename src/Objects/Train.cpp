@@ -123,3 +123,75 @@ s32 __cdecl Train_AimGunCallback0(s32 a, s32 b) { return Train_AimGun_D(a, b, 0)
 RE_HOOK(0x004B2E96, Train_AimGunCallback0);
 s32 __cdecl Train_AimGunCallback1(s32 a, s32 b) { return Train_AimGun_D(a, b, 1); }
 RE_HOOK(0x004B323A, Train_AimGunCallback1);
+
+static const char kTrainFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Train.c";
+#define g_TrainSpeechTimeA RE_GLOBAL(0x0064C3FC, f32)   // time of the last "train hit" line (types 0..2)
+#define g_TrainSpeechTimeB RE_GLOBAL(0x0064C3F8, f32)   // same for types 3 / 4
+#define g_Train_MissionTime RE_GLOBAL(0x00704268, f32)
+
+// 0x004B59A0: hit message. The player shooting the train (types 0..2: any non-fire hit type; 3/4: any hit) plays a
+// comment at most every 10 seconds (separate clocks for the two groups).
+void __cdecl Train_OnHit(void* vars, ObjHitMsg* msg)
+{
+    if (msg->sourceId == -1)
+        return;
+    s32 id = -1;
+    f32* clock = nullptr;
+    switch (VarAt<u8>(vars, 0xb2)) {
+    case 0:
+    case 1:
+    case 2:
+        if (msg->type != 0xc && Player_GetObjId(0) == msg->unk_02) {
+            id = 0x15d;
+            clock = &g_TrainSpeechTimeA;
+        }
+        break;
+    case 3:
+    case 4:
+        if (Player_GetObjId(0) == msg->unk_02) {
+            id = (crt_rand() & 1) != 0 ? 0xaa : 0xc4;
+            clock = &g_TrainSpeechTimeB;
+        }
+        break;
+    default: return;
+    }
+    if (id != -1 && !(g_Train_MissionTime - *clock < 10.0f)) {
+        *clock = g_Train_MissionTime;
+        Speech_Queue(id, 's', 0.0f, 2);
+    }
+}
+RE_HOOK(0x004B59A0, Train_OnHit);
+
+// 0x004B4E00: cars (+0xca ids, +0xea alive flags, count +0xfa) of a type 0/3 train blow up one after another from the
+// last one backwards once the train is flagged (+0xfd): a car whose AI health is gone is told (message 9, kind 10).
+void __cdecl Train_ChainExplosion(void* vars)
+{
+    u8 type = VarAt<u8>(vars, 0xb2);
+    if ((type == 0 || type == 3) && VarAt<u8>(vars, 0xfd) == 1) {
+        for (s32 i = VarAt<s16>(vars, 0xfa) - 1; i >= 0; i--) {
+            if (VarAt<u8>(vars, 0xea + i) == 1) {
+                AiRec* ai = reinterpret_cast<AiRec*>(Obj_Get(VarAt<u16>(vars, 0xca + i * 2))->unk_10);
+                if (Ai_GetHealth(ai) > 0)
+                    return;
+                u8 msg[0x20];
+                msg[0x18] = 10;
+                VarAt<u8>(vars, 0xea + i) = 0;
+                msg_SendToList(VarAt<u16>(vars, 0xca + i * 2), 9, msg);
+            }
+        }
+    }
+}
+RE_HOOK(0x004B4E00, Train_ChainExplosion);
+
+// 0x004B56A5: wreck model by train type (3/4: "r_tr_dst", others "tr_destro"), matrix from the frame at scale +0x88
+void __cdecl Train_SwapModel(void* vars)
+{
+    Model_FreeInst(VarAt<ModelInst*>(vars, 0x30));
+    u8 type = VarAt<u8>(vars, 0xb2);
+    VarAt<ModelInst*>(vars, 0x30) = Model_CreateInst((type == 3 || type == 4) ? "r_tr_dst" : "tr_destro");
+    if (VarAt<ModelInst*>(vars, 0x30) == nullptr)
+        Assert_Fail("train->inst", kTrainFile, 0x605);
+    Obj_Get(VarAt<u16>(VarAt<u8*>(vars, 0x38), 0x198))->inst = VarAt<ModelInst*>(vars, 0x30);
+    Frame_ToMatrix(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x30) + 0x28), static_cast<ObjFrame*>(vars), VarAt<f32>(vars, 0x88));
+}
+RE_HOOK(0x004B56A5, Train_SwapModel);

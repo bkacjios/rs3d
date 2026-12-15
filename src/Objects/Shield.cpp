@@ -55,3 +55,16 @@ void* __cdecl Shield_FxFindFreeRipple(void* vars)
     return nullptr;
 }
 RE_HOOK(0x004A7191, Shield_FxFindFreeRipple);
+
+// 0x004A2B81 (PowerGen, vars layout of the generator: actor at +0x68, AI at +0x6c): resets the eight armour slots
+// (+0xd4[i]) to the actor's hit points for the difficulty, the state byte +0x125 and the AI.
+void __cdecl PowerGen_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    VarAt<u8>(vars, 0x125) = 0;
+    for (int i = 0; i < 8; i++)
+        VarAt<u32>(vars, 0xd4 + i * 4) = *(u32*)(VarAt<u8*>(vars, 0x68) + 0x6c + g_Difficulty * 4);
+    Ai_InitHealth(VarAt<void*>(vars, 0x6c), reinterpret_cast<s32*>(VarAt<u8*>(vars, 0x68) + 0x6c), VarAt<void*>(vars, 0x68));
+    Ai_SetMode(VarAt<AiRec*>(vars, 0x6c), *(s16*)(VarAt<u8*>(vars, 0x68) + 0x8c));
+}
+RE_HOOK(0x004A2B81, PowerGen_OnAiReset);
