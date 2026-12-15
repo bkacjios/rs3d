@@ -4,6 +4,7 @@
 #include "simulation/towcable.h"
 #include "simulation/craft_obj.h"
 #include "simulation/weapons.h"
+#include "simulation/camera.h"
 
 static const char k_towFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\towcable.c";
 
@@ -130,3 +131,65 @@ void __cdecl TowCable_Free(void)
     gsys_free(g_TowSegs);
 }
 RE_HOOK(0x0041E5F0, TowCable_Free);
+
+// Up vector the segments are built around.
+#define k_towUp RE_GLOBAL(0x005E9ED0, HalVec3)   // (0, 1, 0)
+
+// 0x0041df87: segment matrix: columns (side, up, dir) at pos, scaled (0.0004, 0.0004, length)
+// in model space (the cable model is a unit-length strand along z). tc is not used.
+void __cdecl TowCable_SegmentMatrix(TowCable* tc, TowSegment* seg, HalVec3* dir, f32 length, HalVec3* pos)
+{
+    (void)tc;
+    HalMatrix m;
+    m.t = *pos;
+    m.m[2] = dir->x;
+    m.m[5] = dir->y;
+    m.m[8] = dir->z;
+    HalVec3 side, up;
+    hal_VecCross(&side, &k_towUp, dir);
+    hal_VecNormalize(&side);
+    m.m[0] = side.x;
+    m.m[3] = side.y;
+    m.m[6] = side.z;
+    hal_VecCross(&up, dir, &side);
+    m.m[1] = up.x;
+    m.m[4] = up.y;
+    m.m[7] = up.z;
+    HalMatrix scale;
+    hal_MtxSetScale(&scale, 0.0004f, 0.0004f, length);
+    hal_MtxMul(&m, &scale, &seg->mtx);
+}
+RE_HOOK(0x0041DF87, TowCable_SegmentMatrix);
+
+// 0x0041e12e: draw the placed segments, newest first. The strand is widened with the distance
+// from viewport 0's camera (width factor (dist - 1.2) * 6.2, clamped to 1..15) so it stays
+// visible far away. drawArgs[0] is the view handed to Model_Draw.
+void __cdecl TowCable_Draw(void* drawArgs)
+{
+    TowCable* tc = &g_TowCable;
+    if (tc->state == TOWST_IDLE)
+        return;
+    for (s32 i = 0; i < tc->count; i++) {
+        s32 idx = tc->head - i;
+        if (idx < 0)
+            idx += TOW_SEGMENTS;
+        TowSegment* seg = &g_TowSegs[idx];
+        if (seg->active == 0)
+            continue;
+        Camera* cam = Viewport_ActiveCamera(0);
+        HalVec3 d = { seg->pos.x - cam->pos.x, seg->pos.y - cam->pos.y, seg->pos.z - cam->pos.z };
+        long double wl = ((long double)hal_VecLength(&d) - 1.2f) * 6.2f;
+        f32 w = (f32)wl;
+        if (!(wl >= 1.0f))   // x87: NaN too
+            w = 1.0f;
+        else if (w > 15.0f)
+            w = 15.0f;
+        HalVec3 center = { seg->mtx.m[6] * 0.165f + seg->pos.x, seg->mtx.m[7] * 0.165f + seg->pos.y,
+                           seg->mtx.m[8] * 0.165f + seg->pos.z };
+        HalMatrix scale;
+        hal_MtxSetScale(&scale, w, w, 1.0f);
+        hal_MtxMul(&seg->mtx, &scale, (HalMatrix*)(seg->inst + 0x28));
+        Model_Draw(*(void**)drawArgs, (ModelInst*)seg->inst, (ObjFrame*)&center, 0.33f);
+    }
+}
+RE_HOOK(0x0041E12E, TowCable_Draw);

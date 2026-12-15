@@ -260,6 +260,14 @@ hooks the cable (`cablesLeft`, unlimited by default) and halves the speeds. The 
 message 9 kind 0xc (hooked), 0xd (released: second press, or the cable slips: CheckWrap fails or
 the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene).
 
+Cable state (`include/simulation/towcable.h`, src/craft/towcable.cpp): one `TowCable` at 0x708100
+(state 0 idle, 1 attach, 2 paying out, 3 wrapped, 4 released; `serial` counts attaches and is
+passed to the walker, which hands it back to `TowCable_CheckTarget` to release a wrapped cable)
+and a ring of 60 `TowSegment`s (0xe0 bytes, "cable" model instance each) at `*0x7080f8`.
+`TowCable_SegmentMatrix` builds (side, up, dir) around world up, scaled (0.0004, 0.0004, length).
+`TowCable_Draw` widens the strand with the camera distance ((d - 1.2) * 6.2, clamped 1..15).
+`TowCable_Update` (rope simulation) and `TowCable_CheckWrap` are still original.
+
 ## Camera (src/main/camera.c)
 
 Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).

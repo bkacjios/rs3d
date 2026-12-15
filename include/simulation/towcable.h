@@ -56,8 +56,9 @@ void __cdecl TowCable_Wrap(void);
 u32 __cdecl TowCable_CheckTarget(u32 serial);  // returns the state before the call
 u8 __cdecl TowCable_IsIdle(void);
 void __cdecl TowCable_Free(void);
+void __cdecl TowCable_Draw(void* drawArgs);
+void __cdecl TowCable_SegmentMatrix(TowCable* tc, TowSegment* seg, HalVec3* dir, f32 length, HalVec3* pos);
 
 // ---- still original --------------------------------------------------------------------------
 // Rope simulation; state = the walker's four leg frames (stride 0x30), or NULL.
 RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, void* state, f32 dt));
-RE_FUNC(0x0041E12E, void, __cdecl, TowCable_Draw, (void* drawArgs));
