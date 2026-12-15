@@ -118,8 +118,8 @@
 00434b08	Font_SetLayoutMode	void __cdecl Font_SetLayoutMode(u8 flags, u16 centreWidth, u16 wrapWidth)	flags 2 centre,0x10 right, 4 wrap, 8 line callback; 1 default
 00434b2b	FontFade_Create	FontFade *__cdecl FontFade_Create(u16 fontId, char *text, u8 rate, u16 layer, s16 x, s16 y)	text cross-fade: two layers (layer, layer+1)
 00434c53	FontFade_SetText	s32 __cdecl FontFade_SetText(FontFade *f, char *text)	swaps the two layers and starts a fade to the new text
-00434d59	FontFade_GetFront	void __cdecl FontFade_GetFront(FontFade *f)	
-00434d81	FontFade_GetBack	void __cdecl FontFade_GetBack(FontFade *f)	
+00434d59	FontFade_GetFront	FontLayer *__cdecl FontFade_GetFront(FontFade *f)	
+00434d81	FontFade_GetBack	FontLayer *__cdecl FontFade_GetBack(FontFade *f)	
 00434db0	FontFade_Update	void __cdecl FontFade_Update(FontFade *f, u32 unused, f32 dt)	
 00434efb	FontFade_IsBusy	u8 __cdecl FontFade_IsBusy(FontFade *f)	
 00434f0d	FontGlow_Create	FontGlow *__cdecl FontGlow_Create(u16 fontId, u8 a, u8 layer, s16 x, s16 y, u8 glowLen, u32 arg)	typewriter + glow text object (0x458 bytes)

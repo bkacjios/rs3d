@@ -219,16 +219,17 @@ void __cdecl Font_SetLayoutMode(u8 flags, u16 centreWidth, u16 wrapWidth)
 }
 RE_HOOK(0x00434B08, Font_SetLayoutMode);
 
-// 00434d59 / 00434d81: touch the front / back layer of a FontFade (result unused).
-void __cdecl FontFade_GetFront(FontFade* fade)
+// 00434d59 / 00434d81: front / back layer of a FontFade. The originals return Font_GetLayer's
+// result in EAX, and callers (0x44a9ef, 0x44ac41) use it.
+FontLayer* __cdecl FontFade_GetFront(FontFade* fade)
 {
-    Font_GetLayer(fade->font, (u16)(fade->front + fade->layer));
+    return Font_GetLayer(fade->font, (u16)(fade->front + fade->layer));
 }
 RE_HOOK(0x00434D59, FontFade_GetFront);
 
-void __cdecl FontFade_GetBack(FontFade* fade)
+FontLayer* __cdecl FontFade_GetBack(FontFade* fade)
 {
-    Font_GetLayer(fade->font, (u16)((1 - fade->front) + fade->layer));
+    return Font_GetLayer(fade->font, (u16)((1 - fade->front) + fade->layer));
 }
 RE_HOOK(0x00434D81, FontFade_GetBack);
 

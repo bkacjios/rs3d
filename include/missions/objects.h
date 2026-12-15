@@ -22,10 +22,10 @@ RE_FUNC(0x00401A6A, u8, __cdecl, Ai_SelectTarget, (void* ai, f32 range));
 // (types/41_missions_objects.h ObjVarsHeader): ObjBody at +0, ModelInst* at +0x30, the level actor record at +0x34
 // and the AiSys* at +0x38. Per type fields follow.
 
-// One-shot positional sound at an object: dir is the forward vector stored after pos (ObjFrame layout).
+// One-shot positional sound at an object: the originals pass pos + 0x24 bytes (pos + 3 vectors) as dir.
 static inline void Obj_PlaySfx3D(const HalVec3* pos, f32 maxDis, f32 comp, u16 fxId, u8 maxVol, u8 minVol)
 {
-    sndAddEmitter(nullptr, pos, pos + 1, maxDis, comp, 0, fxId, maxVol, minVol);
+    sndAddEmitter(nullptr, pos, pos + 3, maxDis, comp, 0, fxId, maxVol, minVol);
 }
 
 // Removes a looping emitter when its "running" byte is 1 (flagOfs / emitterOfs are offsets in the vars).
