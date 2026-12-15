@@ -86,32 +86,13 @@ typedef struct LoopEventEntry {
 typedef struct PlayerState {
     u8  active;         /* +0x000 704d40 */
     u8  unk_001;
-    u16 unk_002;        /* +0x002 704d42 */
-    u32 unk_004;        /* +0x004 704d44 */
-    u8  unk_008[0xb0];  /* +0x008 704d48 */
-    u16 unk_0b8;        /* +0x0b8 704df8 state (0,5,7) */
-    u16 craftNode;      /* +0x0ba 704dfa object/node id of the craft [I] */
-    u32 playerIndex;    /* +0x0bc 704dfc */
-    u8  unk_0c0[4];
-    f32 unk_0c4;        /* +0x0c4 704e04 */
-    f32 unk_0c8;        /* +0x0c8 704e08 */
-    u8  unk_0cc[0x90];
-    u16 unk_15c;        /* +0x15c 704e9c */
-    u8  unk_15e[2];
-    u32 unk_160;        /* +0x160 704ea0 */
-    f32 unk_164;        /* +0x164 704ea4 */
-    u8  unk_168[0x1c];
-    u16 statusFlags;    /* +0x184 704ec4 bits 3/4/5/6 = destroyed variants */
-    u8  unk_186[0x46];
-    u32 unk_1cc;        /* +0x1cc 704f0c */
-    u8  unk_1d0[0x84];
-    u8  unk_254[0x24];  /* +0x254 704f94 camera/view sub-block */
-    f32 pos[3];         /* +0x278 704fb8 position (debug text "X=%.3f Y=%.3f Z=%.3f") */
-    u8  unk_284[0xe];
-    u16 craftObject;    /* +0x292 704fd2 object created for the craft */
-    u32 craftType;      /* +0x294 704fd4 GameInfo.craft at mission start */
-    u32 unk_298;        /* +0x298 704fd8 */
-    u32 unk_29c;        /* +0x29c 704fdc */
+    u16 objId;          /* +0x002 704d42 player craft object id (Player_GetObjId) */
+    /* +0x004 .. +0x2a0: the simulation CraftVars (0x29c bytes, types/31_simulation_craft.h). Parse order
+     * (31 after 12) forbids embedding by value, so it is an opaque blob here; simulation code
+     * addresses it as (CraftVars *)(&player->craftVars). Known fields inside the blob:
+     * +0xb8 u16 state, +0xba u16 craftNode, +0x184 u16 statusFlags, +0x278 f32 pos[3],
+     * +0x292 u16 craftObject, +0x294 u32 craftType, +0x298 u32 timer, +0x29c u32 timer2. */
+    u8  craftVars[0x29c];
 } PlayerState;
 
 /* ------------------------------------------------------------------ */

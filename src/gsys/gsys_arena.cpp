@@ -224,18 +224,22 @@ int __cdecl gsys_MapPriority(u8 priority)
 RE_HOOK(0x005889A0, gsys_MapPriority);
 
 // 00588ce0: appends (or, with atHead, stores at the read position) a message.
-// Quirk kept: atHead does not move head, so it overwrites the oldest slot,
-// and nothing is returned although callers test a result. `flags` is unused.
-void __cdecl gsys_QueuePut(GsysMsgQueue* q, GsysMsg* msg, u32 flags, u8 atHead)
+// Quirk kept: atHead does not move head, so it overwrites the oldest slot.
+// ABI: callers compare EAX with -1 afterwards. The original leaves the new element
+// count in EAX on the append path and the queue pointer on the atHead path.
+// `flags` is unused. (The original also stores head into its own 4th argument slot,
+// which is dead.)
+s32 __cdecl gsys_QueuePut(GsysMsgQueue* q, GsysMsg* msg, u32 flags, u8 atHead)
 {
     (void)flags;
     if (atHead == 0) {
         q->slots[(q->head + q->count) % q->capacity] = msg;
         q->count++;
-        return;
+        return (s32)q->count;
     }
     q->slots[q->head] = msg;
     q->count++;
+    return (s32)(intptr_t)q;
 }
 RE_HOOK(0x00588CE0, gsys_QueuePut);
 

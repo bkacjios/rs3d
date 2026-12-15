@@ -124,7 +124,7 @@
 007acea0	g_MainWndClass	u8[40]	WNDCLASSA
 # ---- game state block (src/main)
 0064af08	g_CutsceneCameraName	char *
-0064af20	g_DeferredCalls	u8[768]	48 x 16 bytes {fn, arg, u8 active, u8, u8 used} (GameLoop 00469f15)
+0064af20	g_DeferredCalls	DeferredCall[48]	48 x 16 bytes {fn, arg, u8 active, u8, u8 used} (GameLoop 00469f15)
 00704220	g_GameInfo	GameInfo	mission setup, passed to the frontend
 00704260	g_WorldNodeId	s32	world object node
 00704264	g_CurrentLevel	u32	copy of g_GameInfo.level for the running mission
@@ -165,7 +165,7 @@
 007051f5	g_PauseActive	u8
 007051f6	g_PauseRequested	u8
 007051f8	g_DrawPlayerList	u32	1 = draw message also to g_WorldNodeId
-00705200	g_DebugPosText	char[96]
+00705200	g_DebugPosText	char[92]
 00705504	g_FrameCount	u32
 00705508	g_Unk705508	u32	g_GameInfo.unk_02 at mission start
 007071a0	g_ObjLists	u16[32]	object/message list ids (OBJLIST_*)
@@ -201,7 +201,7 @@
 007068c0	g_CtrlRumble	f32[3][6]	per device timers; [0][0]/[0][1] force feedback rumble, [x][2..5] POV hold
 00706e60	g_CtrlHeldTime	f32[5][34]	seconds each action has been held, per input set
 00707120	g_CtrlPrevJoystick	GsysJoystickState[3]	previous frame's input per device
-007079e0	g_SphereFreeCount	s32	free slots in 0x707a00
+007079e0	g_SphereFreeCount	u16	free slots in 0x707a00
 007071e0	g_SphereCache	f32[64][4]	Object_GetBoundingSphere cache [I size]
 00703529	g_ShellLeave	u8	leave the Fett front end loop
 0070352a	g_ShellQuitToggle	u8	

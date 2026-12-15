@@ -230,7 +230,7 @@
 004da085	Registry_WriteValue	s32 __cdecl Registry_WriteValue(u8 *data, char *name, u32 size)	creates the key path, writes REG_DWORD; 0 or -1
 004da1db	Shell_CopyDisplayConfig	void __cdecl Shell_CopyDisplayConfig(AppDescriptor *dst, AppDescriptor src)	copies video (+0x10, +0x14, +0x18 u16) and hal (+0x2c, +0x30) fields from a by-value descriptor
 004da20b	Settings_Apply	void __cdecl Settings_Apply(void)	pushes the in-memory ProfileSettings (0x7035e0) to game globals and controller
-004da4d6	Settings_Store	void __cdecl Settings_Store(void)	reads game globals back into ProfileSettings
+004da4d6	Shell_SettingsStore	void __cdecl Settings_Store(void)	reads game globals back into ProfileSettings
 004da5bb	Settings_ResetDefaults	void __cdecl Settings_ResetDefaults(void)	defaults via the Fett database (0x708638 +0x18/+0x1c)
 004da7fc	Roster_AssignFileNumber	void __cdecl Roster_AssignFileNumber(s32 index)	first unused PLAYERnn number
 004da876	Shell_InitFettDefaults	void __cdecl Shell_InitFettDefaults(void)	video mode list, settings, roster scan before the Fett front end starts
