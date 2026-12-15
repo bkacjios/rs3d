@@ -17,7 +17,11 @@
 // While a script runs, videos (AnimPlay_PlayFile) are skipped.
 //   click X Y [right]       move, press, release
 //   peek ADDR TYPE          log the value at ADDR (hex); TYPE u8 s8 u16 s16 u32 s32 f32
-//   until ADDR TYPE VALUE [TIMEOUT_MS]   wait until the value equals VALUE (default timeout 30 s)
+//   until ADDR TYPE [OP] VALUE [TIMEOUT_MS]   wait until the compare holds (OP == or !=, default ==;
+//                           default timeout 30 s)
+//   tapuntil KEY ADDR TYPE VALUE [TIMEOUT_MS]  tap KEY every ~300 ms until the value equals VALUE
+//   if ADDR TYPE OP VALUE COMMAND...   run COMMAND only if the compare holds (OP == != < > <= >=)
+// A timed-out until/tapuntil stops the script, so later taps never land on the wrong screen.
 //   cam                     log the active chase camera: distance behind its target, restDist, speed, minDt
 //   state                   log frontend state, shell result, mission result, level, craft
 // Memory reads are guarded (IsBadReadPtr), so a bad address logs instead of crashing.
@@ -139,6 +143,18 @@ static bool Peek(u32 addr, const char* type, double* out)
     return true;
 }
 
+// Evaluates "v OP want"; false for an unknown OP.
+static bool Compare(double v, const char* op, double want)
+{
+    if (!strcmp(op, "==")) return v == want;
+    if (!strcmp(op, "!=")) return v != want;
+    if (!strcmp(op, "<")) return v < want;
+    if (!strcmp(op, ">")) return v > want;
+    if (!strcmp(op, "<=")) return v <= want;
+    if (!strcmp(op, ">=")) return v >= want;
+    return false;
+}
+
 static DWORD WINAPI ReplayThread(LPVOID arg)
 {
     HANDLE f = CreateFileA((const char*)arg, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -181,6 +197,20 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
         lineNo++;
         char* c = strchr(line, '#');
         if (c) *c = 0;
+        {
+            // if ADDR TYPE OP VALUE COMMAND...: strip the prefix when the compare holds, else skip.
+            char w[8] = {}, ia[32] = {}, it[16] = {}, iop[8] = {}, iv[32] = {};
+            int used = 0;
+            if (sscanf(line, "%7s %31s %15s %7s %31s %n", w, ia, it, iop, iv, &used) == 5 && !_stricmp(w, "if")) {
+                double v = 0;
+                bool ok = Peek(strtoul(ia, NULL, 16), it, &v) && Compare(v, iop, atof(iv));
+                re_Log("replay: +%lu ms line %d: if %s %s %s %s (value %g): %s", GetTickCount() - t0, lineNo, ia,
+                    it, iop, iv, v, ok ? "yes" : "no, skipped");
+                if (!ok)
+                    continue;
+                memmove(line, line + used, strlen(line + used) + 1);
+            }
+        }
         char cmd[32] = {}, a[256] = {}, b[64] = {}, d[64] = {};
         int n = sscanf(line, "%31s %255s %63s %63s", cmd, a, b, d);
         if (n <= 0)
@@ -221,18 +251,27 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
             if (Peek(addr, b, &v)) re_Log("replay: peek %08lx %s = %g", (unsigned long)addr, b, v);
             else re_Log("replay: peek %08lx %s: unreadable", (unsigned long)addr, b);
         } else if (!_stricmp(cmd, "until") && n >= 4) {
-            char e[32] = {};
-            sscanf(line, "%*s %*s %*s %*s %31s", e);
-            u32 addr = strtoul(a, NULL, 16);
+            char e[32] = {}, f2[32] = {}, op[8] = "==";
+            sscanf(line, "%*s %*s %*s %*s %31s %31s", e, f2);
             double want = atof(d), v = 0;
+            if (strspn(d, "=!<>") == strlen(d)) {   // until ADDR TYPE OP VALUE [TIMEOUT]
+                snprintf(op, sizeof op, "%s", d);
+                want = atof(e);
+                memcpy(e, f2, sizeof e);
+            }
+            u32 addr = strtoul(a, NULL, 16);
             DWORD limit = e[0] ? (DWORD)atoi(e) : 30000, start = GetTickCount();
             bool ok = false;
             while (GetTickCount() - start < limit) {
-                if (Peek(addr, b, &v) && v == want) { ok = true; break; }
+                if (Peek(addr, b, &v) && Compare(v, op, want)) { ok = true; break; }
                 Sleep(20);
             }
-            re_Log("replay: until %08lx %s == %g: %s after %lu ms (value %g)", (unsigned long)addr, b, want,
+            re_Log("replay: until %08lx %s %s %g: %s after %lu ms (value %g)", (unsigned long)addr, b, op, want,
                 ok ? "ok" : "TIMEOUT", GetTickCount() - start, v);
+            if (!ok) {
+                re_Log("replay: until timed out, stopping the script");
+                break;
+            }
         } else if (!_stricmp(cmd, "tapuntil") && n >= 4 && LookupKey(a, &scan, &vk)) {
             // tapuntil KEY ADDR TYPE VALUE [TIMEOUT]: taps KEY every 300 ms until the value matches.
             char c4[32] = {}, e[32] = {};
@@ -253,6 +292,10 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
             }
             re_Log("replay: tapuntil %s %08lx %s == %g: %s after %lu ms, %d taps (value %g)", a,
                 (unsigned long)addr, d, want, ok ? "ok" : "TIMEOUT", GetTickCount() - start, taps, v);
+            if (!ok) {
+                re_Log("replay: tapuntil timed out, stopping the script");
+                break;
+            }
         } else if (!_stricmp(cmd, "cam")) {
             Camera* c = Viewport_ActiveCamera(0);
             if (!c || IsBadReadPtr(c, sizeof *c) || !c->follow || IsBadReadPtr(c->follow, sizeof *c->follow)) {
@@ -284,6 +327,8 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
             re_Log("replay: line %d: bad command", lineNo);
         }
     }
+    CloseHandle(f);
+    g_active = false;
     return 0;
 }
 

@@ -1,11 +1,9 @@
-# Boot to Mos Eisley in the X-wing with the existing player (roster has one player, Luke).
-# Run: tools/run_game.sh --input tools/replay/start_mission1.txt
-# Frontend state (u16 at 0x647CE4): 2 = player roster, 14 = in flight.
-tapuntil ENTER 647CE4 u16 2 30000   # skip the intros until the roster (glove on "create")
-wait 300
-tap RIGHT          # remove
-tap RIGHT          # rename
-tap RIGHT          # clone
-tap RIGHT          # start
-tap ENTER          # start -> level select
-tapuntil ENTER 647CE4 u16 14 60000  # level, craft, briefing, cutscenes until in flight
+# Boot to the first mission (Ambush at Mos Eisley) and fly.
+# Works with any number of pilots: one is created only when the roster is empty.
+tapuntil ENTER 647CE4 u16 2 30000        # skip the intros until the pilot roster
+wait 1500                                # roster fades in
+if 703968 s32 == 0 click 75 33           # no pilots (g_PlayerCount): "create"
+if 703968 s32 == 0 wait 1500
+click 570 107                            # "start"
+until 647CE4 u16 != 2 10000              # left the roster (stops the script otherwise)
+tapuntil ENTER 647CE4 u16 14 60000       # level, craft, briefing, cutscenes until in flight
