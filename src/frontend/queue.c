@@ -19,7 +19,7 @@ typedef u32 (__stdcall* TimeGetTimeFn)(void);
 #define g_MouseMoveTimeX RE_GLOBAL(0x00647D18, u32)
 #define g_MouseMoveTimeY RE_GLOBAL(0x00647D1C, u32)
 
-struct JoyButtonMap { u32 menuKey; u32 buttonMask; };       // 8 entries at 005f13d0
+typedef struct JoyButtonMap { u32 menuKey; u32 buttonMask; } JoyButtonMap;       // 8 entries at 005f13d0
 #define g_JoyButtonMap RE_ARRAY(0x005F13D0, JoyButtonMap)
 
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
@@ -43,46 +43,46 @@ RE_HOOK(0x0043E3D0, Input_ClearMenuKeys);
 u32 __cdecl Input_ReadDevices(u8 /*player*/)
 {
     u32 keys = 0;
-    const GsysJoystickState& joy = g_JoystickStates[g_SelectedJoystick];
-    if (joy.valid == 1) {
+    const GsysJoystickState* joy = &g_JoystickStates[g_SelectedJoystick];
+    if ((*joy).valid == 1) {
         for (u32 i = 0; i < 8; i++)
-            if (joy.buttons & g_JoyButtonMap[i].buttonMask)
+            if ((*joy).buttons & g_JoyButtonMap[i].buttonMask)
                 keys |= g_JoyButtonMap[i].menuKey;
-        if ((double)(int)joy.x < -256.0) keys |= 0x800000;
-        if (256.0 < (double)(int)joy.x) keys |= 0x400000;
-        if ((double)(int)joy.y < -256.0) keys |= 0x100000;
-        if (256.0 < (double)(int)joy.y) keys |= 0x200000;
+        if ((double)(int)(*joy).x < -256.0) keys |= 0x800000;
+        if (256.0 < (double)(int)(*joy).x) keys |= 0x400000;
+        if ((double)(int)(*joy).y < -256.0) keys |= 0x100000;
+        if (256.0 < (double)(int)(*joy).y) keys |= 0x200000;
     }
-    const GsysKeyboardState& kb = g_KeyboardState;
-    if (kb.valid == 1) {
-        if (kb.keys[0x1c] || kb.keys[0x9c]) keys |= 0x8000;   // enter, keypad enter
-        if (kb.keys[0x01]) keys |= 0x4000;                    // escape
-        if (kb.keys[0x39]) keys |= 1;                         // space
-        if (kb.keys[0xcb]) keys |= 0x800000;                  // left
-        if (kb.keys[0xcd]) keys |= 0x400000;                  // right
-        if (kb.keys[0xd0]) keys |= 0x100000;                  // down
-        if (kb.keys[0xc8]) keys |= 0x200000;                  // up
+    const GsysKeyboardState* kb = &g_KeyboardState;
+    if ((*kb).valid == 1) {
+        if ((*kb).keys[0x1c] || (*kb).keys[0x9c]) keys |= 0x8000;   // enter, keypad enter
+        if ((*kb).keys[0x01]) keys |= 0x4000;                    // escape
+        if ((*kb).keys[0x39]) keys |= 1;                         // space
+        if ((*kb).keys[0xcb]) keys |= 0x800000;                  // left
+        if ((*kb).keys[0xcd]) keys |= 0x400000;                  // right
+        if ((*kb).keys[0xd0]) keys |= 0x100000;                  // down
+        if ((*kb).keys[0xc8]) keys |= 0x200000;                  // up
     }
-    const GsysMouseState& mouse = g_MouseState;
-    if (mouse.valid == 1) {
-        if (mouse.buttons & 1) keys |= 0x8000;
-        if (mouse.buttons & 2) keys |= 0x4000;
+    const GsysMouseState* mouse = &g_MouseState;
+    if ((*mouse).valid == 1) {
+        if ((*mouse).buttons & 1) keys |= 0x8000;
+        if ((*mouse).buttons & 2) keys |= 0x4000;
         if (g_MouseMoveTimeX != 0 && fabs((double)(game_timeGetTime() - g_MouseMoveTimeX)) > 500.0)
             g_MouseMoveTimeX = 0;
         if (g_MouseMoveTimeY != 0 && fabs((double)(game_timeGetTime() - g_MouseMoveTimeY)) > 500.0)
             g_MouseMoveTimeY = 0;
-        if (fabs((double)mouse.dx) > 30.0 && g_MouseMoveTimeX == 0) {
+        if (fabs((double)(*mouse).dx) > 30.0 && g_MouseMoveTimeX == 0) {
             g_MouseMoveTimeX = game_timeGetTime();
-            if (mouse.dx < -30)
+            if ((*mouse).dx < -30)
                 keys |= 0x800000;
-            else if (mouse.dx > 30)
+            else if ((*mouse).dx > 30)
                 keys |= 0x400000;
         }
-        if (fabs((double)mouse.dy) > 30.0 && g_MouseMoveTimeY == 0) {
+        if (fabs((double)(*mouse).dy) > 30.0 && g_MouseMoveTimeY == 0) {
             g_MouseMoveTimeY = game_timeGetTime();
-            if (mouse.dy < -30)
+            if ((*mouse).dy < -30)
                 keys |= 0x100000;
-            if (mouse.dy > 30)
+            if ((*mouse).dy > 30)
                 keys |= 0x200000;
         }
     }

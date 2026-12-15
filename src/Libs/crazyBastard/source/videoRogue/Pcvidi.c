@@ -234,32 +234,32 @@ s32 __cdecl Video_Init(s32 param)
     (void)param;
     g_videoMutex = CreateMutexA(0, FALSE, 0);
     if (Video_Lock("video_Initialize") != 0) {
-        InsaneBitmap &scr = g_videoScreen;
-        scr.width = kScreenWidth;
-        scr.height = kScreenHeight;
-        scr.bytesPerPixel = (g_videoLockInfo.bpp + 7) >> 3;
-        scr.pitch = g_videoLockInfo.pitch;
-        scr.bitsPerPixel = g_videoLockInfo.bpp;
+        InsaneBitmap * scr = &g_videoScreen;
+        (*scr).width = kScreenWidth;
+        (*scr).height = kScreenHeight;
+        (*scr).bytesPerPixel = (g_videoLockInfo.bpp + 7) >> 3;
+        (*scr).pitch = g_videoLockInfo.pitch;
+        (*scr).bitsPerPixel = g_videoLockInfo.bpp;
         if (g_videoLockInfo.format != kHalTexformRgba && g_videoLockInfo.format != kHalTexformGray)
             Assert_Fail("lockInfo.format.flags == HAL_TEXFORM_RGBA || lockInfo.format.flags == HAL_TEXFORM_GRAY",
                         "D:\\Scoundrel\\Libs\\crazyBastard\\source\\videoRogue\\Pcvidi.c", 0x2ae);
         g_videoColorCount = 0xfff;
         g_videoColorCount2 = 0xfff;
-        scr.unk18 = 0;
-        scr.unk1c = 0;
-        scr.kind = 1; // direct colour
-        scr.fmt24 = g_videoLockInfo.rBits;
-        scr.fmt28 = g_videoLockInfo.gBits;
-        scr.blueBits = g_videoLockInfo.bBits;
-        scr.alphaBits = g_videoLockInfo.aBits;
-        scr.redShift = g_videoLockInfo.rShift;
-        scr.greenShift = g_videoLockInfo.gShift;
-        scr.blueShift = g_videoLockInfo.bShift;
-        scr.alphaShift = g_videoLockInfo.aShift;
-        scr.redLoss = 8 - g_videoLockInfo.rBits;
-        scr.greenLoss = 8 - g_videoLockInfo.gBits;
-        scr.blueLoss = 8 - g_videoLockInfo.bBits;
-        scr.alphaLoss = 8 - g_videoLockInfo.aBits;
+        (*scr).unk18 = 0;
+        (*scr).unk1c = 0;
+        (*scr).kind = 1; // direct colour
+        (*scr).fmt24 = g_videoLockInfo.rBits;
+        (*scr).fmt28 = g_videoLockInfo.gBits;
+        (*scr).blueBits = g_videoLockInfo.bBits;
+        (*scr).alphaBits = g_videoLockInfo.aBits;
+        (*scr).redShift = g_videoLockInfo.rShift;
+        (*scr).greenShift = g_videoLockInfo.gShift;
+        (*scr).blueShift = g_videoLockInfo.bShift;
+        (*scr).alphaShift = g_videoLockInfo.aShift;
+        (*scr).redLoss = 8 - g_videoLockInfo.rBits;
+        (*scr).greenLoss = 8 - g_videoLockInfo.gBits;
+        (*scr).blueLoss = 8 - g_videoLockInfo.bBits;
+        (*scr).alphaLoss = 8 - g_videoLockInfo.aBits;
         g_videoScreenValid = 1;
     }
     Video_Unlock("video_Initialize");

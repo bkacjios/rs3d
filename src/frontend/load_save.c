@@ -148,10 +148,10 @@ RE_HOOK(0x0043B4A7, HighScores_NextOwnerId);
 // 0043b820: ordering key: (bronze + 2 silver + 4 gold) * 2, plus 1 for the current pilot's entries
 s32 __cdecl HighScores_Rank(u32 index)
 {
-    const HighScoreRecord& r = g_HighScoreTable[index & 0xff];
-    u32 s = r.packedScore;
+    const HighScoreRecord* r = &g_HighScoreTable[index & 0xff];
+    u32 s = (*r).packedScore;
     s32 rank = (s32)(((s & 0x1f) + ((s >> 5) & 0x1f) * 2 + ((s >> 10) & 0x1f) * 4) * 2);
-    if (r.ownerId == g_ProfileOwnerId)
+    if ((*r).ownerId == g_ProfileOwnerId)
         rank++;
     return rank;
 }
@@ -160,11 +160,11 @@ RE_HOOK(0x0043B820, HighScores_Rank);
 // 0043b88d: entry = current pilot name (upper-cased in place), mission, score, owner
 void __cdecl HighScores_Set(u32 index, u16 packedScore, u8 mission)
 {
-    HighScoreRecord& r = g_HighScoreTable[index & 0xff];
-    crt_strcpy(r.name, crt_strupr(g_ProfileName));
-    r.mission = mission;
-    r.packedScore = packedScore;
-    r.ownerId = g_ProfileOwnerId;
+    HighScoreRecord* r = &g_HighScoreTable[index & 0xff];
+    crt_strcpy((*r).name, crt_strupr(g_ProfileName));
+    (*r).mission = mission;
+    (*r).packedScore = packedScore;
+    (*r).ownerId = g_ProfileOwnerId;
 }
 RE_HOOK(0x0043B88D, HighScores_Set);
 

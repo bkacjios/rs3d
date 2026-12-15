@@ -326,12 +326,12 @@ void __cdecl Turret_UpdateMove(void* vars, f32 dt)
     VarAt(f32, vars, 0x5c) = angle + 180.0f;
     VarAt(f32, vars, 0x60) = Turret_SignedAnglePitch(kForward, &axis) + 180.0f;
     s32 type = VarAt(s16, vars, 0x70);
-    f32& pitch = VarAt(f32, vars, 0x60);
-    if (pitch <= 180.0f) {
-        if (-pitch < g_TurretPitchLo[type * 2])
-            pitch = -g_TurretPitchLo[type * 2];
-    } else if (g_TurretPitchHi[type * 2] < 360.0f - pitch) {
-        pitch = 360.0f - g_TurretPitchHi[type * 2];
+    f32* pitch = &VarAt(f32, vars, 0x60);
+    if ((*pitch) <= 180.0f) {
+        if (-(*pitch) < g_TurretPitchLo[type * 2])
+            (*pitch) = -g_TurretPitchLo[type * 2];
+    } else if (g_TurretPitchHi[type * 2] < 360.0f - (*pitch)) {
+        (*pitch) = 360.0f - g_TurretPitchHi[type * 2];
     }
     if (slow)
         Turret_StopLoopSfx(vars);

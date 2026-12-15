@@ -50,6 +50,7 @@ RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (ObjEmitterParams* par
 #define g_GameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80], index 0 unused
 #define g_GameCounters  RE_ARRAY(0x0070525C, s32)   // mission counters [1..0x80], index 0 unused
 // Level actor table (Actor_LoadModels): +0x34 points to the array of actor records, indexed by actor number.
+typedef struct LevelActorTable LevelActorTable;
 struct LevelActorTable { u8 pad_00[0x34]; void** actors; };
 #define g_LevelActors   RE_GLOBAL(0x00704040, LevelActorTable*)
 
@@ -162,15 +163,15 @@ static inline void Obj_TiltFrameForFollow(void* vars, const u8* saved, f32 pitch
 // the level actor record (vars+0x34) at ampOfs.
 static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rateOfs, u32 ampOfs)
 {
-    f32& phase = VarAt(f32, vars, phaseOfs);
-    phase = dt * VarAt(f32, vars, rateOfs) + phase;
-    if (phase > 1.0f)
-        phase = phase - 2.0f;
+    f32* phase = &VarAt(f32, vars, phaseOfs);
+    *phase = dt * VarAt(f32, vars, rateOfs) + *phase;
+    if (*phase > 1.0f)
+        *phase = *phase - 2.0f;
     HalMatrix m;
     Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
     HalVec3 v = {0.0f, 0.0f, 0.0f};
     f32 amp = *((f32*)(VarAt(u8*, vars, 0x34) + ampOfs));
-    v.y = ((f32)(crt_sin(((double)(phase)) * 3.1415927410125732) * amp * 0.25));
+    v.y = ((f32)(crt_sin(((double)(*phase)) * 3.1415927410125732) * amp * 0.25));
     HalVec3 out;
     hal_MtxTransformPoint(&m, &v, &out);
     HalVec3* pos = ((HalVec3*)(vars));
@@ -183,27 +184,30 @@ static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rat
 // dt / clip length; past 1 it restarts from the wrap value and the event cursor resets. Unless `hold` is set, the sound
 // events of the clip fire when the phase reaches the next time of the `times` table (clip event times, 2.0 ends it);
 // `actions` says which of the two sounds an event plays (0 = sfx0). IdxT is the width of the cursor in the vars.
-template <class IdxT>
-static inline void Obj_AdvanceAnim(void* vars, f32 dt, u8 hold, u32 phaseOfs, u32 lengthOfs, u32 wrapOfs, u32 idxOfs,
-                                   u32 nextOfs, const f32* times, const s8* actions, void(__cdecl* sfx0)(HalVec3*),
-                                   void(__cdecl* sfx1)(HalVec3*))
-{
-    f32& phase = VarAt(f32, vars, phaseOfs);
-    phase = dt / VarAt(f32, vars, lengthOfs) + phase;
-    if (phase > 1.0f) {
-        VarAt(u32, vars, phaseOfs) = VarAt(u32, vars, wrapOfs);
-        VarAt(IdxT, vars, idxOfs) = 0;
-        VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)];
-    } else if (hold == 0 && !(phase < VarAt(f32, vars, nextOfs))) {
-        s32 act = actions[VarAt(IdxT, vars, idxOfs)];
-        VarAt(IdxT, vars, idxOfs) = VarAt(IdxT, vars, idxOfs) + 1;
-        if (act == 0)
-            sfx0(((HalVec3*)(vars)));
-        else
-            sfx1(((HalVec3*)(vars)));
-        VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)];
-    }
+#define OBJ_DEFINE_ADVANCE_ANIM(IdxT) \
+static inline void Obj_AdvanceAnim_##IdxT(void* vars, f32 dt, u8 hold, u32 phaseOfs, u32 lengthOfs, u32 wrapOfs, \
+                                          u32 idxOfs, u32 nextOfs, const f32* times, const s8* actions, \
+                                          void(__cdecl* sfx0)(HalVec3*), void(__cdecl* sfx1)(HalVec3*)) \
+{ \
+    f32* phase = &VarAt(f32, vars, phaseOfs); \
+    *phase = dt / VarAt(f32, vars, lengthOfs) + *phase; \
+    if (*phase > 1.0f) { \
+        VarAt(u32, vars, phaseOfs) = VarAt(u32, vars, wrapOfs); \
+        VarAt(IdxT, vars, idxOfs) = 0; \
+        VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)]; \
+    } else if (hold == 0 && !(*phase < VarAt(f32, vars, nextOfs))) { \
+        s32 act = actions[VarAt(IdxT, vars, idxOfs)]; \
+        VarAt(IdxT, vars, idxOfs) = VarAt(IdxT, vars, idxOfs) + 1; \
+        if (act == 0) \
+            sfx0(((HalVec3*)(vars))); \
+        else \
+            sfx1(((HalVec3*)(vars))); \
+        VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)]; \
+    } \
 }
+OBJ_DEFINE_ADVANCE_ANIM(s8)
+OBJ_DEFINE_ADVANCE_ANIM(s16)
+#define Obj_AdvanceAnim(IdxT, ...) Obj_AdvanceAnim_##IdxT(__VA_ARGS__)
 
 // renderer animation system (annotated there; the argument roles below come from the object code): MSVC __fastcall.
 RE_FUNC(0x00583A70, s32, __fastcall, asys_Create, (void* data, void* targets));   // (ECX, EDX); returns the animation object handle
@@ -257,8 +261,8 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
                                  ObjAngleFn angleXZ, ObjAngleFn anglePitch)
 {
     HalVec3* const kForward = ((HalVec3*)(0x005FD258));   // (0, 0, 1)
-    f32& yaw = VarAt(f32, vars, yawOfs);
-    f32& pitch = VarAt(f32, vars, pitchOfs);
+    f32* yawp = &VarAt(f32, vars, yawOfs);
+    f32* pitchp = &VarAt(f32, vars, pitchOfs);
     HalMatrix m;
     HalVec3 cur, dir, axis;
     bool follow = false;
@@ -275,12 +279,12 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
         if (dropOfs != ~0u)
             local.y = local.y - VarAt(f32, vars, dropOfs);
         hal_VecNormalizeTo(&dir, &local);
-        hal_MtxSetRotX(&m, pitch);
-        hal_MtxRotateY(&m, yaw);
+        hal_MtxSetRotX(&m, (*pitchp));
+        hal_MtxRotateY(&m, (*yawp));
         hal_MtxTransformPoint(&m, kForward, &cur);
     } else {
-        hal_MtxSetRotX(&m, pitch);
-        hal_MtxRotateY(&m, yaw);
+        hal_MtxSetRotX(&m, (*pitchp));
+        hal_MtxRotateY(&m, (*yawp));
         hal_MtxTransformPoint(&m, kForward, &cur);
         dir = *kForward;
     }
@@ -308,19 +312,19 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
     hal_MtxSetRotY(&m, -angle);
     hal_MtxTransformPoint(&m, &target, &axis);
     axis.x = 0.0f;
-    yaw = angle;
-    pitch = anglePitch(kForward, &axis);
+    (*yawp) = angle;
+    (*pitchp) = anglePitch(kForward, &axis);
     if (follow) {
         if (clampYaw) {
-            if (!(yaw <= yawLimit))
-                yaw = yawLimit;
-            else if (yaw < -yawLimit)
-                yaw = -yawLimit;
+            if (!((*yawp) <= yawLimit))
+                (*yawp) = yawLimit;
+            else if ((*yawp) < -yawLimit)
+                (*yawp) = -yawLimit;
         }
-        if (!(pitch <= pitchHi))
-            pitch = pitchHi;
-        else if (pitch < pitchLo)
-            pitch = pitchLo;
+        if (!((*pitchp) <= pitchHi))
+            (*pitchp) = pitchHi;
+        else if ((*pitchp) < pitchLo)
+            (*pitchp) = pitchLo;
     }
 }
 

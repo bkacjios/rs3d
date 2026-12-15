@@ -138,7 +138,7 @@ void __cdecl Atst_AdvanceAnim(void* vars, f32 dt, u8 hold)
     case 2: times = ((const f32*)(0x005FD2A0)); actions = ((const s8*)(0x005FD2B0)); break;
     default: return;
     }
-    Obj_AdvanceAnim<s8>(vars, dt, hold, 0xac, 0x98, 0x94, 0xfb, 0xb0, times, actions, Atst_PlaySfx_5, Atst_PlaySfx_6);
+    Obj_AdvanceAnim(s8, vars, dt, hold, 0xac, 0x98, 0x94, 0xfb, 0xb0, times, actions, Atst_PlaySfx_5, Atst_PlaySfx_6);
 }
 RE_HOOK(0x0049451F, Atst_AdvanceAnim);
 

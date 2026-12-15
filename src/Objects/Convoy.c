@@ -273,10 +273,10 @@ void __cdecl Convoy_UpdateMove(void* vars, f32 dt)
             hal_MtxInverse(&inv, &m);
             HalVec3 local, dir, cur;
             hal_MtxTransformPoint(&inv, ((HalVec3*)(target)), &local);
-            const ConvoyTurretTable& t = g_ConvoyTurrets[car];
-            local.x = t.aimOfs[i][0] * VarAt(f32, vars, 0x60) + local.x;
-            local.y = t.aimOfs[i][1] * VarAt(f32, vars, 0x60) + local.y;
-            local.z = t.aimOfs[i][2] * VarAt(f32, vars, 0x60) + local.z;
+            const ConvoyTurretTable* t = &g_ConvoyTurrets[car];
+            local.x = (*t).aimOfs[i][0] * VarAt(f32, vars, 0x60) + local.x;
+            local.y = (*t).aimOfs[i][1] * VarAt(f32, vars, 0x60) + local.y;
+            local.z = (*t).aimOfs[i][2] * VarAt(f32, vars, 0x60) + local.z;
             hal_VecNormalizeTo(&dir, &local);
             hal_MtxSetRotX(&m, *pitch);
             hal_MtxRotateY(&m, *yaw);
@@ -306,18 +306,18 @@ void __cdecl Convoy_UpdateMove(void* vars, f32 dt)
             axis.x = 0.0f;
             *yaw = angle;
             *pitch = Convoy_SignedAnglePitch(kFwd, &axis);
-            if (!(*yaw <= t.yawMax[i])) {
-                *yaw = t.yawMax[i];
+            if (!(*yaw <= (*t).yawMax[i])) {
+                *yaw = (*t).yawMax[i];
                 startSfx = false;
-            } else if (*yaw < t.yawMin[i]) {
-                *yaw = t.yawMin[i];
+            } else if (*yaw < (*t).yawMin[i]) {
+                *yaw = (*t).yawMin[i];
                 startSfx = false;
             }
-            if (!(*pitch <= t.pitchMax[i])) {
-                *pitch = t.pitchMax[i];
+            if (!(*pitch <= (*t).pitchMax[i])) {
+                *pitch = (*t).pitchMax[i];
                 startSfx = false;
-            } else if (*pitch < t.pitchMin[i]) {
-                *pitch = t.pitchMin[i];
+            } else if (*pitch < (*t).pitchMin[i]) {
+                *pitch = (*t).pitchMin[i];
                 startSfx = false;
             }
             if (startSfx)

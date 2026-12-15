@@ -151,7 +151,7 @@ RE_HOOK(0x0048F39B, Atat_UpdateFollowLeader);
 void __cdecl Atat_AdvanceAnim(void* vars, f32 dt, u8 hold)
 {
     if (VarAt(u8, vars, 0x6f) == 0)
-        Obj_AdvanceAnim<s8>(vars, dt, hold, 0xf0, 0x84, 0x80, 0xe7, 0xf4, ((const f32*)(0x005FC6C8)),
+        Obj_AdvanceAnim(s8, vars, dt, hold, 0xf0, 0x84, 0x80, 0xe7, 0xf4, ((const f32*)(0x005FC6C8)),
                             ((const s8*)(0x005FC6F0)), Atat_PlaySfx_8, Atat_PlaySfx_9);
 }
 RE_HOOK(0x0048F110, Atat_AdvanceAnim);

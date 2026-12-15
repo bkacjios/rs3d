@@ -12,7 +12,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-#include <cctype>
+#include <ctype.h>
 
 #include "re/hook.h"
 #include "insane/insane.h"

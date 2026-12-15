@@ -182,24 +182,24 @@ RE_HOOK(0x004A9295, Shuttle_OnAiReset);
 // +0x60 the opening angle = (1 - (cos(pi * phase) + 1) / 2) * 110 degrees. The rate clears when a limit is reached.
 void __cdecl Shuttle_UpdateTimers(void* vars, f32 dt)
 {
-    f32& rate = VarAt(f32, vars, 0x68);
-    f32& phase = VarAt(f32, vars, 0x64);
-    if (rate <= 0.0f) {
-        if (rate < 0.0f) {
-            phase = rate * dt + phase;
-            if (phase < 0.0f) {
-                phase = 0.0f;
-                rate = 0.0f;
+    f32* rate = &VarAt(f32, vars, 0x68);
+    f32* phase = &VarAt(f32, vars, 0x64);
+    if ((*rate) <= 0.0f) {
+        if ((*rate) < 0.0f) {
+            (*phase) = (*rate) * dt + (*phase);
+            if ((*phase) < 0.0f) {
+                (*phase) = 0.0f;
+                (*rate) = 0.0f;
             }
-            VarAt(f32, vars, 0x60) = ((f32)((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
+            VarAt(f32, vars, 0x60) = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
         }
     } else {
-        phase = rate * dt + phase;
-        if (1.0f < phase) {
-            phase = 1.0f;
-            rate = 0.0f;
+        (*phase) = (*rate) * dt + (*phase);
+        if (1.0f < (*phase)) {
+            (*phase) = 1.0f;
+            (*rate) = 0.0f;
         }
-        VarAt(f32, vars, 0x60) = ((f32)((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
+        VarAt(f32, vars, 0x60) = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
     }
 }
 RE_HOOK(0x004A9C27, Shuttle_UpdateTimers);

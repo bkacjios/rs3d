@@ -623,75 +623,75 @@ static void FillGlyph(u8 *block, const u16 *offsets0, u8 count0, const u16 *offs
 }
 
 // Motion vector / explicit offset opcodes (op <= 0xf5). Returns the byte offset into delta1.
-static s32 MotionOffset(Bl16BlockCtx &c, u8 op)
+static s32 MotionOffset(Bl16BlockCtx *c, u8 op)
 {
     s32 mv;
     if (op == 0xf5) {
-        mv = (s16)Rd16(c.src + 1) * 2;
-        c.src += 3;
+        mv = (s16)Rd16(c->src + 1) * 2;
+        c->src += 3;
     } else {
-        mv = c.mvOffsets[op] * 2;
-        c.src += 1;
+        mv = c->mvOffsets[op] * 2;
+        c->src += 1;
     }
-    return mv + c.prevOffset;
+    return mv + c->prevOffset;
 }
 
 // @ 0x0052E967  Bl16_Block2x2 (asm: esi stream, edi block, ebp pitch)
-static void Bl16_Block2x2(Bl16BlockCtx &c, u8 *block)
+static void Bl16_Block2x2(Bl16BlockCtx *c, u8 *block)
 {
-    u8 op = c.src[0];
-    s32 p = c.pitch;
+    u8 op = c->src[0];
+    s32 p = c->pitch;
     if (op <= 0xf5) {
         CopyBlock(block, p, MotionOffset(c, op), 2);
         return;
     }
     if (op == 0xff || op == 0xf8) {                 // 4 raw pixels: row 0, row 1
-        u32 r0 = Rd32(c.src + 1), r1 = Rd32(c.src + 5);
+        u32 r0 = Rd32(c->src + 1), r1 = Rd32(c->src + 5);
         memcpy(block, &r0, 4);
         memcpy(block + p, &r1, 4);
-        c.src += 9;
+        c->src += 9;
         return;
     }
     if (op > 0xfd) {                                // 0xfe raw fill
-        FillBlock(block, p, Rd16(c.src + 1), 2);
-        c.src += 3;
+        FillBlock(block, p, Rd16(c->src + 1), 2);
+        c->src += 3;
         return;
     }
     if (op == 0xfd) {
-        FillBlock(block, p, c.colorTable[c.src[1]], 2);
-        c.src += 2;
+        FillBlock(block, p, c->colorTable[c->src[1]], 2);
+        c->src += 2;
         return;
     }
     if (op > 0xf8) {                                // 0xf9..0xfc
-        FillBlock(block, p, c.paramColors[op - 0xf9], 2);
-        c.src += 1;
+        FillBlock(block, p, c->paramColors[op - 0xf9], 2);
+        c->src += 1;
         return;
     }
     if (op == 0xf7) {                               // 4 colour-table pixels
-        const u8 *s = c.src;
-        ((u16 *)block)[0] = c.colorTable[s[1]];
-        ((u16 *)block)[1] = c.colorTable[s[2]];
-        ((u16 *)(block + p))[0] = c.colorTable[s[3]];
-        ((u16 *)(block + p))[1] = c.colorTable[s[4]];
-        c.src += 5;
+        const u8 *s = c->src;
+        ((u16 *)block)[0] = c->colorTable[s[1]];
+        ((u16 *)block)[1] = c->colorTable[s[2]];
+        ((u16 *)(block + p))[0] = c->colorTable[s[3]];
+        ((u16 *)(block + p))[1] = c->colorTable[s[4]];
+        c->src += 5;
         return;
     }
     // 0xf6: copy from delta0
-    c.src += 1;
-    CopyBlock(block, p, c.prev2Offset, 2);
+    c->src += 1;
+    CopyBlock(block, p, c->prev2Offset, 2);
 }
 
 // Shared body of the 8x8 and 4x4 levels.
-static void BlockLevel(Bl16BlockCtx &c, u8 *block, s32 n)
+static void BlockLevel(Bl16BlockCtx *c, u8 *block, s32 n)
 {
-    u8 op = c.src[0];
-    s32 p = c.pitch;
+    u8 op = c->src[0];
+    s32 p = c->pitch;
     if (op <= 0xf5) {
         CopyBlock(block, p, MotionOffset(c, op), n);
         return;
     }
     if (op == 0xff) {                               // four sub-blocks
-        c.src += 1;
+        c->src += 1;
         s32 h = n / 2;
         u8 *quads[4] = {block, block + h * 2, block + h * p, block + h * p + h * 2};
         for (s32 i = 0; i < 4; i++) {
@@ -704,34 +704,34 @@ static void BlockLevel(Bl16BlockCtx &c, u8 *block, s32 n)
     }
     u16 fill;
     if (op > 0xfd) {                                // 0xfe raw fill
-        fill = Rd16(c.src + 1);
-        c.src += 3;
+        fill = Rd16(c->src + 1);
+        c->src += 3;
     } else if (op == 0xfd) {
-        fill = c.colorTable[c.src[1]];
-        c.src += 2;
+        fill = c->colorTable[c->src[1]];
+        c->src += 2;
     } else if (op >= 0xf9) {
-        fill = c.paramColors[op - 0xf9];
-        c.src += 1;
+        fill = c->paramColors[op - 0xf9];
+        c->src += 1;
     } else if (op == 0xf8 || op == 0xf7) {          // glyph
         u32 colors;
-        u8 g = c.src[1];
+        u8 g = c->src[1];
         if (op == 0xf7) {
-            colors = ((u32)c.colorTable[c.src[3]] << 16) | c.colorTable[c.src[2]];
-            c.src += 4;
+            colors = ((u32)c->colorTable[c->src[3]] << 16) | c->colorTable[c->src[2]];
+            c->src += 4;
         } else {
-            colors = Rd32(c.src + 2);
-            c.src += 6;
+            colors = Rd32(c->src + 2);
+            c->src += 6;
         }
         if (n == 8)
-            FillGlyph(block, c.glyph8[g].offsets0, c.glyph8[g].count0, c.glyph8[g].offsets1,
-                      c.glyph8[g].count1, colors);
+            FillGlyph(block, c->glyph8[g].offsets0, c->glyph8[g].count0, c->glyph8[g].offsets1,
+                      c->glyph8[g].count1, colors);
         else
-            FillGlyph(block, c.glyph4[g].offsets0, c.glyph4[g].count0, c.glyph4[g].offsets1,
-                      c.glyph4[g].count1, colors);
+            FillGlyph(block, c->glyph4[g].offsets0, c->glyph4[g].count0, c->glyph4[g].offsets1,
+                      c->glyph4[g].count1, colors);
         return;
     } else {                                        // 0xf6: copy from delta0
-        c.src += 1;
-        CopyBlock(block, p, c.prev2Offset, n);
+        c->src += 1;
+        CopyBlock(block, p, c->prev2Offset, n);
         return;
     }
     FillBlock(block, p, fill, n);
@@ -768,7 +768,7 @@ void __cdecl Bl16_DecodeBlocks(u16 *dst, const u8 *src, s32 prevOffset, s32 prev
     do {
         u8 cols = blockCols;
         do {
-            BlockLevel(c, block, 8);
+            BlockLevel(&c, block, 8);
             block += 16;
         } while (--cols != 0);
         block += rowSkip;

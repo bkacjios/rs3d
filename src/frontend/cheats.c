@@ -84,13 +84,13 @@ s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
     for (i = 0; i < NUM_CHEATS; i++) {
         if (g_CheatCodeCrc[i] != crc)
             continue;
-        u32& word = g_ProgressWords[i >> 5];
+        u32* word = &g_ProgressWords[i >> 5];
         u32 bit = 1u << (i & 0x1f);
         if (mode == 0)
-            word |= bit;
+            (*word) |= bit;
         else if (mode == 1)
-            word &= ~bit;
-        enabled = (word & bit) != 0;
+            (*word) &= ~bit;
+        enabled = ((*word) & bit) != 0;
         found = true;
         if (enabled && i > 6 && i < 0x13) {
             for (u8 k = 7; k < 0x13; k++)

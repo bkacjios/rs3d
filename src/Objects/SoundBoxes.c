@@ -172,9 +172,9 @@ u8 __cdecl SoundBox_UpdateTrigger(SoundBoxVars* v, f32 dt)
         return remove;
     ObjFrame* player = Obj_GetFrame(id);
     // The original also computes the position one step ahead (pos + vel * dt) but never uses it.
-    const HalVec3& pos = player->pos;
+    const HalVec3* pos = &player->pos;
 
-    if (pos.x < box[0] || !(pos.x <= maxX) || pos.z < box[2] || !(pos.z <= maxZ)) {
+    if ((*pos).x < box[0] || !((*pos).x <= maxX) || (*pos).z < box[2] || !((*pos).z <= maxZ)) {
         // Outside the outer rectangle: leaving.
         if (v->inside == 1) {
             v->inside = 0;
@@ -227,7 +227,7 @@ u8 __cdecl SoundBox_UpdateTrigger(SoundBoxVars* v, f32 dt)
         innerMaxX = v->innerMaxX;
         innerMaxZ = v->innerMaxZ;
     }
-    if (minX <= pos.x && pos.x <= innerMaxX && minZ <= pos.z && pos.z <= innerMaxZ && v->inside == 0) {
+    if (minX <= (*pos).x && (*pos).x <= innerMaxX && minZ <= (*pos).z && (*pos).z <= innerMaxZ && v->inside == 0) {
         v->inside = 1;
         SoundBoxSongParams p;
         p.enterSong = (u16)a->enterSong;

@@ -1487,20 +1487,20 @@ static s32 StringHash(const u8 *s, s32 len)
 // Decodes one escape at s[i] ('\\' already seen); returns the byte and advances i.
 // Octal: \ooo with first digit 0..2 (the original computes it with byte arithmetic that
 // equals d0*64 + d1*8 + d2 mod 256).
-static u8 DecodeEscape(const u8 *s, s32 &i, s32 len)
+static u8 DecodeEscape(const u8 *s, s32 *i, s32 len)
 {
     u8 c = '\\';
-    switch (s[i + 1]) {
+    switch (s[*i + 1]) {
     case '0': case '1': case '2':
-        if (i < len - 3) {
-            c = (u8)(s[i + 1] * 0x40 | (s[i + 2] * 8 + 0x80) | (s[i + 3] - '0'));
-            i += 3;
+        if (*i < len - 3) {
+            c = (u8)(s[*i + 1] * 0x40 | (s[*i + 2] * 8 + 0x80) | (s[*i + 3] - '0'));
+            *i += 3;
         }
         break;
-    case '\\': i += 1; break;
-    case 'n': i += 1; c = '\n'; break;
-    case 'r': i += 1; c = '\r'; break;
-    case 't': i += 1; c = '\t'; break;
+    case '\\': *i += 1; break;
+    case 'n': *i += 1; c = '\n'; break;
+    case 'r': *i += 1; c = '\r'; break;
+    case 't': *i += 1; c = '\t'; break;
     }
     return c;
 }
@@ -1562,7 +1562,7 @@ s32 __cdecl Clami_InternString(ClamiExec *x, const char *str, s32 len, s32 *out)
     for (s32 m = 0; m < len; m++) {
         u8 c = s[m];
         if (c == '\\' && m < len - 1)
-            c = DecodeEscape(s, m, len);
+            c = DecodeEscape(s, &m, len);
         ((u8 *)rec)[8 + k++] = c;
     }
     ((u8 *)rec)[8 + k] = 0;

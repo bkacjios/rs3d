@@ -113,9 +113,9 @@ FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool)
     u8 n = 0;
     list[0] = NULL;
     for (u8 i = 0; i < pool->count; i++) {
-        const LayerPoolItem& item = pool->items[i];
-        FontLayer* l = item.layer;
-        if (item.visible != 0 && ((l->flags & 1) == 0 || l->rgba[3] != 0) && l->numChars != 0 &&
+        const LayerPoolItem* item = &pool->items[i];
+        FontLayer* l = (*item).layer;
+        if ((*item).visible != 0 && ((l->flags & 1) == 0 || l->rgba[3] != 0) && l->numChars != 0 &&
             l->unk_0a != 0)
             list[n++] = l;
     }

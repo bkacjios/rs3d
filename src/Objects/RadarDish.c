@@ -31,24 +31,24 @@ RE_HOOK(0x004A5C10, RadarDish_StopLoopSfx);
 // While stopped (step <= 0) the angle shrinks by 0.9 per call and restarts the cycle (step 0.05, factor 1.1) below 0.05.
 void __cdecl RadarDish_UpdateSpin(void* vars)
 {
-    f32& angle = VarAt(f32, vars, 0x48);
-    f32& step = VarAt(f32, vars, 0x4c);
-    f32& accel = VarAt(f32, vars, 0x50);
-    if (step > 0.0f) {
-        if (angle > 0.5f) {
-            accel = accel * 0.98f;
-            if (accel < 1.0f)
-                accel = 1.0f;
+    f32* angle = &VarAt(f32, vars, 0x48);
+    f32* step = &VarAt(f32, vars, 0x4c);
+    f32* accel = &VarAt(f32, vars, 0x50);
+    if ((*step) > 0.0f) {
+        if ((*angle) > 0.5f) {
+            (*accel) = (*accel) * 0.98f;
+            if ((*accel) < 1.0f)
+                (*accel) = 1.0f;
         }
-        step = step * accel;
-        angle = 1.0f * step;
-        if (accel == 1.0f || !(angle < 1.0f))
-            step = 0.0f;
+        (*step) = (*step) * (*accel);
+        (*angle) = 1.0f * (*step);
+        if ((*accel) == 1.0f || !((*angle) < 1.0f))
+            (*step) = 0.0f;
     } else {
-        angle = angle * 0.9f;
-        if (angle < 0.05f) {
-            step = 0.05f;
-            accel = 1.1f;
+        (*angle) = (*angle) * 0.9f;
+        if ((*angle) < 0.05f) {
+            (*step) = 0.05f;
+            (*accel) = 1.1f;
         }
     }
 }

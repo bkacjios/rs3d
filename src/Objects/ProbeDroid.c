@@ -57,10 +57,10 @@ RE_HOOK(0x004A41E3, ProbeDroid_StartLoopSfx_1e);
 // 0x004A42B4: periodic hum: every 5 s (timer at +0xdc) the sound is played when the first player is within 10 units
 void __cdecl ProbeDroid_PlaySfx_1c(void* vars, f32 dt)
 {
-    f32& timer = VarAt(f32, vars, 0xdc);
-    timer = timer - dt;
-    if (timer <= 0.0f) {
-        timer = 5.0f;
+    f32* timer = &VarAt(f32, vars, 0xdc);
+    (*timer) = (*timer) - dt;
+    if ((*timer) <= 0.0f) {
+        (*timer) = 5.0f;
         u16 player = List_First(g_ObjLists[1], NULL);
         if (player != 0xffff) {
             ObjFrame* pf = Obj_GetFrame(player);

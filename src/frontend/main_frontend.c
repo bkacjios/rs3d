@@ -214,7 +214,7 @@ void __cdecl Save_ResetPakState(void);      // load_save.cpp
 void __cdecl Input_ClearMenuKeys(void);     // queue.cpp
 
 // AppDescriptor (0x4c bytes) passed BY VALUE to Shell_CopyDisplayConfig(dst, src): 19 dwords on the stack.
-struct AppDescriptorBytes { u32 w[19]; };
+typedef struct AppDescriptorBytes { u32 w[19]; } AppDescriptorBytes;
 RE_FUNC(0x004DA1DB, void, __cdecl, Shell_CopyDisplayConfig, (void* dst, AppDescriptorBytes src));
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
 

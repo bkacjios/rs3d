@@ -4,7 +4,7 @@
 // One high-priority thread ticks every 16 ms of timeGetTime and runs the registered callbacks. Time is
 // counted in PIT ticks (1193180 Hz), 0x4dae per 16 ms tick. See decomp/docs/insane_core.md section 3.
 
-#include <csetjmp>
+#include <setjmp.h>
 #include <windows.h>
 
 #include "re/hook.h"

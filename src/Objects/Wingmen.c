@@ -337,28 +337,28 @@ RE_HOOK(0x004B6930, Wingman_OnAiReset);
 // sound's emitter in step while it runs.
 void __cdecl Wingman_UpdateBank(void* vars, f32 dt)
 {
-    f32& rate = VarAt(f32, vars, 0xec);
-    f32& phase = VarAt(f32, vars, 0xe8);
-    f32& angle = VarAt(f32, vars, 0xe4);
-    if (rate <= 0.0f) {
-        if (rate < 0.0f) {
-            phase = rate * dt + phase;
-            if (phase < 0.0f) {
-                phase = 0.0f;
-                rate = 0.0f;
+    f32* rate = &VarAt(f32, vars, 0xec);
+    f32* phase = &VarAt(f32, vars, 0xe8);
+    f32* angle = &VarAt(f32, vars, 0xe4);
+    if ((*rate) <= 0.0f) {
+        if ((*rate) < 0.0f) {
+            (*phase) = (*rate) * dt + (*phase);
+            if ((*phase) < 0.0f) {
+                (*phase) = 0.0f;
+                (*rate) = 0.0f;
             }
-            angle = ((f32)((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 10.0));
+            (*angle) = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 10.0));
         }
     } else {
-        phase = rate * dt + phase;
-        if (1.0f < phase) {
-            phase = 1.0f;
-            rate = 0.0f;
+        (*phase) = (*rate) * dt + (*phase);
+        if (1.0f < (*phase)) {
+            (*phase) = 1.0f;
+            (*rate) = 0.0f;
         }
-        angle = ((f32)((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 10.0));
+        (*angle) = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 10.0));
     }
-    hal_MtxSetRotZ(((HalMatrix*)(VarAt(u8*, vars, 0x98) + 0x1c)), angle);
-    hal_MtxSetRotZ(((HalMatrix*)(VarAt(u8*, vars, 0x9c) + 0x1c)), -angle);
+    hal_MtxSetRotZ(((HalMatrix*)(VarAt(u8*, vars, 0x98) + 0x1c)), (*angle));
+    hal_MtxSetRotZ(((HalMatrix*)(VarAt(u8*, vars, 0x9c) + 0x1c)), -(*angle));
     if (VarAt(u8, vars, 0xf0) != 0) {
         VarAt(u8, vars, 0xf0) = snd3d_IsEmitterLooping(((u8*)(vars)) + 0xa0);
         if (VarAt(u8, vars, 0xf0) != 0)
