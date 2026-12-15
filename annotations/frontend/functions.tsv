@@ -272,7 +272,7 @@
 00440b36	Scroller_HwCallLocked	void __cdecl Scroller_HwCallLocked(void)	snd_HwCallLocked
 00440b40	Scroller_StartFlyBy	void __cdecl Scroller_StartFlyBy(u32 idx)	"+starwars"/"-starwars_logo" fly_objs
 0044112f	Scroller_FreeFlyBy	void __cdecl Scroller_FreeFlyBy(u32 idx)	
-004411cf	Scroller_LoadPlayerCraft	void __cdecl Scroller_LoadPlayerCraft(u32 idx)	pl_crafts/<craft> for GameInfo.craft
+004411cf	Scroller_LoadPlayerCraft	void __cdecl Scroller_LoadPlayerCraft(u8 row)	appends the player craft string (0x704221) to the 4-slot list of row `row`; the row name is the craft's second string
 # ---- select_craft.c: hangar screen
 00441360	Hangar_ParseLabel	char *__cdecl Hangar_ParseLabel(const char *s)	copies text after the first char up to '#' or '*' into a shared buffer
 004413d5	Hangar_Init	void __cdecl Hangar_Init(u8 a, s8 level, u32 craftMask, u8 index)	loads "frontend/hangar", hangar_objs, crafts available for the level

@@ -161,3 +161,29 @@ void __cdecl Scroller_FreeFlyBy(u32 idx)
         Model_FreeInst(*(void**)((u8*)0x00647DC8 + i * 0x90));
 }
 RE_HOOK(0x0044112F, Scroller_FreeFlyBy);
+
+// 004411cf: remember the player's craft (GameInfo.craft at 0x704221, 0..8) for scroller row `row`.
+// Each row (0x10 bytes at 0x5f14a0) keeps a name at +0 and, at +0x40 (0x5f14e0), up to four craft
+// strings; the craft's string is appended unless it is already listed. The two strings per craft
+// are 0x5f195c.. literals in the original's data.
+void __cdecl Scroller_LoadPlayerCraft(u8 row)
+{
+    static const u32 listed[9] = {0x5f195c, 0x5f1974, 0x5f198c, 0x5f19a4, 0x5f19bc, 0x5f19e0, 0x5f19fc, 0x5f1a1c, 0x5f1a30};
+    static const u32 named[9] = {0x5f196c, 0x5f1984, 0x5f199c, 0x5f19b4, 0x5f19d4, 0x5f19f4, 0x5f1a10, 0x5f1a2c, 0x5f1a38};
+    u8 craft = RE_GLOBAL(0x00704221, u8);
+    if (craft > 8)
+        return;
+    const char* a = (const char*)listed[craft];
+    const char* b = (const char*)named[craft];
+    RE_ARRAY(0x005F14A0, u32)[(u32)row * 4] = (u32)b;
+    for (u8 k = 0; k < 4; k++) {
+        u32* slot = &RE_ARRAY(0x005F14E0, u32)[(u32)row * 4 + k];
+        if (*slot == 0) {
+            *slot = (u32)a;
+            return;
+        }
+        if (strcmp((const char*)*slot, a) == 0)
+            return;
+    }
+}
+RE_HOOK(0x004411CF, Scroller_LoadPlayerCraft);
