@@ -293,6 +293,10 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
   Outside the map the height is 0 with normal (0, 1, 0). Coordinates outside the level box are
   wrapped by 2 units first (quirk: the upper test compares x - minX with the absolute maxX).
   Tile flag 8 or 0x10 marks water (`World_GetSurfaceType`).
+- `World_GetHeightEx` (0x4c8fb1, decompiled) has the same height but a smooth normal: the three
+  vertex normals of the triangle, each from the samples on both sides of the vertex (from the
+  neighbour tiles at tile edges; quirk: on the low x / z side column / row 2 of the neighbour is
+  read instead of 3), interpolated and normalised.
 - `Actor_Find(name)` finds a level actor. The hash is `h = h*33 + c`, starting at 0xffff,
   with 256 buckets.
 - The sky, the tile cache, tile lighting and water are named but not decompiled.
@@ -303,5 +307,31 @@ the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene)
   projectile and returns its id. Base damage comes from a table indexed by difficulty (+0x38
   for the player's shots), times damageScale (ftol). Player lasers pass `CraftVars.damageScale`.
   A bomb reads a velocity right after the frame (an `ObjBody`).
-- Projectile handlers: `Laser_Handler`, `Bomb_Handler`, `Missile_Handler`. Effects:
-  `Explosion_*`, `Fireball_*`, `Flash_*`, `Shockwave_*`.
+- Projectile handlers (decompiled, layouts in `include/simulation/weapons.h`):
+  - `Laser_Handler` (weapons.c): `LaserVars`. Homing types 1, 4, 5 get a 0x108-byte gsys_malloc
+    block (never freed). A bolt starts 1/30 s ahead plus the model length. It lives 1.5 s
+    (player 1.875 s); after that it shrinks (size.z -= 0.2, damage -1 per frame) until gone, or
+    explodes when MSG 10 kind 2 mode 1 set the 0x40 bit. Object hits use
+    `Weapon_FindTargetAhead` over 3.5 frames of travel, spread over 3 frames: obj->flags & 0x600
+    is the frame phase (g_RenderFrameCount % 3) in which the bolt tests, and a hit beyond 34 % /
+    67 % of the sweep moves the bolt to a later phase. The owner is immune for the first second.
+    A hit sends MSG_HIT {self, owner, type, damage, pos}; the receiver clears sourceId when it
+    takes the hit (then a small explosion). Ground: hit when `height <= y` (y points down), then
+    `Sfx_SpawnGroundImpact` and an impact sound. A dynamic light (`Shockwave_Handler`, which is
+    the world DLIGHT object) follows the player's bolts and AI bolts not aimed > 10 deg down.
+    4 shared fly-by emitters within 1.5 units of the listener. Class query (MSG 0xb): 0x1000,
+    0x1001 for type 12.
+  - `Bomb_Handler`: `BombVars` (0xdc, malloc'd): three camera-facing sprites (bomb + 2 trail
+    sprites that follow at 10 % per frame), gravity 12/s^2 on vel.y. On an object hit or the
+    ground: `Bomb_DamageArea` (radius 2.5, damage * sqrt((r - d) / r), type 9, to class 0xe
+    except the object hit directly), water splash on surface type 1; MSG_DESTROY plays the big
+    explosion. age is never advanced, so the owner can never be hit. Class 0x1005.
+  - `Missile_Handler` (wpn_missile.c): `MissileVars` (0xc4). Motor burns 3 s (cluster 0.2 s,
+    12 s or the given time once a target is set); then `Missile_Turn` only. With a target
+    (MSG 10 kind 0) homing starts after homeDelay (0.2 s) through `Missile_Steer`. Hits use
+    `Weapon_FindTargetNear`; missiles are themselves in class 0xe (can be shot: type 11 only).
+    Smoke trail via `Sfx_CreateTrail`; cluster missiles call `Missile_Split` at burn-out.
+    Classes 0x1002 (10, 11), 0x1003 (13), 0x1004 (14).
+  - MSG 10 (modifier) kinds: 0 target (+2 id, cone/turn data), 1 scale damage (+0x18, clamped
+    65535), lasers 2 range / end mode, bombs 6 radius, missiles 3 turn rate + damage, 4 delay.
+- Effects: `Explosion_*`, `Fireball_*`, `Flash_*`, `Shockwave_*`.
