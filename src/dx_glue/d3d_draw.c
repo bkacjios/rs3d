@@ -30,11 +30,9 @@ typedef struct D3DClipVert {
 enum { D3DF_FIXED_DEPTH = 0x01, D3DF_FOG = 0x08 };
 enum { D3DFVF_TLVERTEX_ = 0x1c4, D3DDP_NOCLIP_NOLIGHT_ = 0x1c, D3DPT_TRIANGLELIST_ = 4, D3DPT_TRIANGLEFAN_ = 6 };
 
-// Original code, not ported yet.
-// 00581510 (still original): software lighting of up to 4 vertices into out[4 per vertex] (r,g,b,a floats 0..255).
+// 00581510 (src/hal/light.c): software lighting of up to 4 vertices into out[4 per vertex] (r,g,b,a floats 0..255).
 // ECX = out, EDX = vtx index array, stack: rgba (vertex colours from the command), nrm index array, polyFlags.
-RE_FUNC(0x00581510, void, __fastcall, light_ShadeVertices,
-        (f32* out, u16* vtx, u32* rgba, u16* nrm, u32 polyFlags));
+void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgba, const u16* nrm, u32 polyFlags);
 void __fastcall d3d_ClipTriangle(u8 textured, u8 gouraud);
 
 static inline s32 Bits(f32 f)
