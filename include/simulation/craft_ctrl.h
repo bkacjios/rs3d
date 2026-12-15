@@ -15,7 +15,7 @@ typedef enum CraftAction CraftAction;
 // ---- callees: simulation craft helpers still original, and other areas -------------------------
 // Analog throttle: moves *speed toward the stick throttle; a nonzero low byte of holdReset
 // re-arms the 2 s hold that keeps the craft from slowing down right after a boost.
-RE_FUNC(0x00419FB3, void, __cdecl, Craft_ThrottleFromStick, (f32* speed, f32* camDist, s32 holdReset, f32 dt));
+void __cdecl Craft_ThrottleFromStick(f32* speed, f32* camDist, u8 holdReset, f32 dt);   // naboo.c
 s32 __cdecl Craft_GetBoostState(void);   // naboo.c: <0 brake, 0, >0 boost
 u8 __cdecl Craft_IsBoosting(u8 player);   // xwing.c
 // 0x0041a183 (naboo.c): engine force feedback; kick: throttle kicks, boosting: full rumble.

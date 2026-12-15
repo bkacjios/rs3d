@@ -1275,7 +1275,7 @@ RE_HOOK(0x00415750, Craft_Collide);
 #define g_ViewCameras    (((u8*)(0x007065B8)))
 
 void __cdecl Secondary_FreeAll(void);   // xwing.c
-RE_FUNC(0x0041C71D, void, __cdecl, Speeder_NotifyCableCut, (void));
+void __cdecl Speeder_NotifyCableCut(void);   // speeder.c
 RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
 RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));
 void __cdecl FF_StopAll(void);   // src/gsys/cifr.c

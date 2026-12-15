@@ -315,3 +315,41 @@ s32 __cdecl Craft_GetBoostState(void)
     return 0;
 }
 RE_HOOK(0x0041A148, Craft_GetBoostState);
+
+#define g_ThrottleHoldTimer RE_GLOBAL(0x00646180, f32)   // > 0: slow down only by brakeStep / 2
+
+// 0x00419fb3: move *speed toward the speed the stick throttle asks for: cruise in the dead zone,
+// down to min at -0.95, up to max at 0.9. Speeding up goes by boostStep per call; slowing down
+// snaps to the target, except for 2 s after a nonzero holdReset (X-wing foils opening, V-wing
+// burner): then it goes by brakeStep / 2 and stops short when the gap is smaller than that.
+// *camDist follows the stick by camStep (twice on craft type 4 while boosting).
+void __cdecl Craft_ThrottleFromStick(f32* speed, f32* camDist, u8 holdReset, f32 dt)
+{
+    f32 target;
+    if (Craft_GetBoostState() < 0) {
+        f32 f = (g_StickThrottle + g_ThrottleDeadLow) / (-0.95f + g_ThrottleDeadLow);
+        target = g_ThrottleCruise - f * g_ThrottleBrakeRange;
+    } else if (Craft_GetBoostState() > 0) {
+        f32 f = (g_StickThrottle - g_ThrottleDeadHigh) / (0.9f - g_ThrottleDeadHigh);
+        target = f * g_ThrottleBoostRange + g_ThrottleCruise;
+    } else {
+        target = g_ThrottleCruise;
+    }
+    if (holdReset)
+        g_ThrottleHoldTimer = 2.0f;
+    else if (g_ThrottleHoldTimer > 0.0f)
+        g_ThrottleHoldTimer -= dt;
+
+    if (target > *speed || !(g_ThrottleHoldTimer > 0.0f)) {
+        if (target - *speed > g_ThrottleBoostStep)
+            *speed += g_ThrottleBoostStep;
+        else
+            *speed = target;
+    } else if (g_ThrottleHoldTimer > 0.0f && !(g_ThrottleBrakeStep / 2.0f > *speed - target)) {
+        *speed = *speed - g_ThrottleBrakeStep / 2.0f;
+    }
+    *camDist = g_StickThrottle * g_ThrottleCamStep + *camDist;
+    if (g_ThrottleCraftType == 4 && Craft_GetBoostState() > 0)
+        *camDist = g_StickThrottle * g_ThrottleCamStep + *camDist;
+}
+RE_HOOK(0x00419FB3, Craft_ThrottleFromStick);

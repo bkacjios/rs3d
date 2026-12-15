@@ -293,8 +293,13 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
 }
 RE_HOOK(0x0041C0B8, Speeder_Handler);
 
-// Turns the shot toward the speeder's aim point. [I]
-RE_FUNC(0x0041B90A, void, __cdecl, Speeder_AimDir, (SpeederVars* vars, ObjFrame* shot));
+// 0x0041b90a: cockpit auto-aim: turn the shot 60 % of the way toward the aim target, if any.
+void __cdecl Speeder_AimDir(SpeederVars* vars, ObjFrame* shot)
+{
+    if (vars->aimId != 0xffff)
+        Laser_TurnToward(shot, &vars->aimPos, 0.6f);
+}
+RE_HOOK(0x0041B90A, Speeder_AimDir);
 
 // 0x0041b6cf: both lasers (locator "ab", sub 0 and 1). Cockpit view: the cockpit offsets
 // (0x5e9be0, 0x5e9bec) and Speeder_AimDir. The gun sound plays between the two muzzles.
@@ -561,3 +566,18 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
     Craft_UpdateTrails(0, dt);
 }
 RE_HOOK(0x0041BA07, Speeder_Update);
+
+RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));   // cv+0x290
+
+// 0x0041c71d (Speeder_NotifyCableCut): when player 0's snowspeeder dies or crashes with its cable
+// hooked on a walker, tell the walker the cable is released (message 9 kind 0xd). Only `kind` of
+// the message is set, as in the original.
+void __cdecl Speeder_NotifyCableCut(void)
+{
+    TowMsg msg;
+    if (Player_GetCraftType(0) == 4 && g_SpeederVars->towing && g_SpeederVars->slow) {
+        msg.kind = 0xd;
+        msg_SendToList(g_SpeederVars->legId, 9, &msg);
+    }
+}
+RE_HOOK(0x0041C71D, Speeder_NotifyCableCut);

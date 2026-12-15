@@ -205,7 +205,7 @@
 00419755	Naboo_Update	void __cdecl Naboo_Update(void *vars, f32 dt)	
 00419a46	Naboo_Handler	s32 __cdecl Naboo_Handler(GameObj *obj, s16 msg, f32 *data)	
 00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep, f32 brakeStep, f32 boostStep, CraftVars *cv)	shared by all craft Init (src/craft/naboo.cpp)
-00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, s32 unused, f32 dt)	[I]
+00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, u8 holdReset, f32 dt)	analog throttle toward the stick speed; holdReset re-arms a 2 s slow-decel hold (g_ThrottleHoldTimer)
 0041a148	Craft_GetBoostState	s32 __cdecl Craft_GetBoostState(void)	[I]
 0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting)	engine force feedback: rumble effect 0 level, throttle kicks (effects 1, 2)
 # --- src/craft/speeder.c
@@ -213,10 +213,10 @@
 0041a9c4	Speeder_Control	void __cdecl Speeder_Control(void *vars, f32 dt)	
 0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(HalMatrix *m, void *info, f32 pitchDeg)	matrix: pitch then rest rotation
 0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, CraftVars *cv)	
-0041b90a	Speeder_AimDir	void __cdecl Speeder_AimDir(void *vars, f32 *dir)	[I]
+0041b90a	Speeder_AimDir	void __cdecl Speeder_AimDir(void *vars, ObjFrame *shot)	cockpit auto-aim: turn the shot 0.6 toward vars->aimPos
 0041ba07	Speeder_Update	void __cdecl Speeder_Update(void *vars, f32 dt)	lasers, tow cable hook/release/trip, secondary gauges, auto-aim, trails (speeder.cpp)
 0041c0b8	Speeder_Handler	s32 __cdecl Speeder_Handler(GameObj *obj, s16 msg, f32 *data)	
-0041c71d	Speeder_NotifyCableCut	void __cdecl Speeder_NotifyCableCut(void)	[I]
+0041c71d	Speeder_NotifyCableCut	void __cdecl Speeder_NotifyCableCut(void)	message 9 kind 0xd to the walker when the hooked speeder dies
 # --- src/craft/t16.c
 0041c780	T16_Init	void __cdecl T16_Init(void *vars, s32 player, u16 status)	
 0041ca09	T16_Control	void __cdecl T16_Control(void *vars, f32 dt)	

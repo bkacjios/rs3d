@@ -301,6 +301,15 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
 - `Secondary_Setup` loads the ten "ov/ov_*" textures and initialises the sprites;
   `Secondary_ResetSlot` sets power 0 while player 0's X-wing has its S-foils closed.
 
+### Analog throttle (src/craft/naboo.c)
+
+- `Craft_InitSpeed` stores the craft's min, cruise and max speed and steps. `Craft_ThrottleFromStick`
+  (0x419fb3) maps the throttle axis to a target speed: cruise inside the dead zones (0.2), down
+  to min at -0.95, up to max at 0.9. Speeding up goes by boostStep per call. Slowing down snaps to
+  the target, except for 2 s after holdReset (X-wing foils opening, V-wing burner end). Then it
+  goes by brakeStep / 2 and stops short of the target. The chase distance follows the stick by
+  camStep (twice for craft type 4 while boosting).
+
 ### Engine force feedback (src/craft/naboo.c)
 
 - `Craft_UpdateEngineEffects(target, speed, scale, kick, boosting)` (0x41a183): with option bit
