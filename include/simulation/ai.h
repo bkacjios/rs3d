@@ -40,6 +40,17 @@ u8 __cdecl Ai_TargetInCone(void* ai, f32 range, f32 coneDeg);   // radius range/
 // model centre (Object_GetCenter). Asserts that the target list exists.
 f32* __cdecl Ai_GetTargetFrame(void* ai, f32* out);
 u16 __cdecl Ai_GetTargetId(void* ai);                    // 0xffff none
+// Weapon_Fire from the AI's object with its damage scale; delay >= 0 sends the shot a MSG 10
+// kind 2 (range = delay, mode 1, or 2 when delay is 0). Returns the shot id (verified).
+u16 __cdecl Ai_FireWeapon(void* ai, s32 type, ObjFrame* frame, const f32* spread, s32 flags, f32 speed,
+                          f32 delay);
+// Starts gun `which`'s burst delay (only while it has a callback and is armed) (verified).
+void __cdecl Ai_SetGunTarget(void* ai, f32 delay, s32 which);
+void __cdecl Obj_SetFlag10(GameObj* obj);                // object flag 0x10: ignored as a target
+void __cdecl Obj_ClearFlag10(GameObj* obj);
+f32 __cdecl Ai_GetDamageScale(void* ai);                 // AiRec+0x14c (gun 0 +0x14), 1.0 by default
+u8 __cdecl Ai_SetDamageScale(void* ai, u32 rawFloat);    // returns 1
+static inline void Ai_SetVar14c(void* ai, u32 rawFloat) { Ai_SetDamageScale(ai, rawFloat); }   // old name
 
 // Old names of the target checks (round 6; missions call sites). Please switch to the Ai_* names.
 static inline u8 AiGroup_Leave(void* ai) { return Ai_HasTarget(ai); }
@@ -52,13 +63,13 @@ static inline u16 AiGroup_GetLeader(void* ai) { return Ai_GetTargetId(ai); }
 // ---- still original -------------------------------------------------------------------------
 RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
 RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));
+// Gun timers (AiRec+0x138 gun 0, +0x164 gun 1). Arguments a, b, c, d and e..g are f32 in the
+// original (passed here as their bit patterns): a = burst period (seconds, divided by the shot
+// count), b = pause after a burst (0 = none), c = shots per burst (ftol, at least 1), d = random
+// variance, e/f = x100 to s16, g = cone in degrees (> 45 -> 45). Verified (10 args).
 RE_FUNC(0x00402761, void, __cdecl, Ai_SetupGun,
         (void* ai, s32 a, s32 b, s32 c, s32 d, void* callback, s32 which, f32 e, f32 f, s32 g));
 RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));
-RE_FUNC(0x00402A26, u16, __cdecl, Ai_FireWeapon,
-        (void* ai, s32 type, ObjFrame* frame, const f32* spread, s32 target, f32 arg, f32 delay));
-RE_FUNC(0x00402AE9, void, __cdecl, Ai_SetGunTarget, (void* ai, f32 dt, s32 which));
-RE_FUNC(0x00402B36, void, __cdecl, Ai_SetVar14c, (void* ai, u32 rawFloat));
 RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
 RE_FUNC(0x004037D7, void, __cdecl, AiMove_SteerToward, (void* frame, f32* to, f32 maxDist, f32* out));
 RE_FUNC(0x004015A7, u8, __cdecl, Ai_IsVisible, (HalVec3* center, f32 radius));

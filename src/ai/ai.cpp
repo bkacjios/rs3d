@@ -606,3 +606,65 @@ u16 __cdecl Ai_GetTargetId(void* aiRec)
     return List_First(list, nullptr);
 }
 RE_HOOK(0x004025E1, Ai_GetTargetId);
+
+// ---- guns and firing -------------------------------------------------------------------------
+
+// 0x00402644 / 0x0040265a: object flag 0x10 (skipped by target selection and the link checks).
+void __cdecl Obj_SetFlag10(GameObj* obj)
+{
+    obj->flags |= 0x10;
+}
+RE_HOOK(0x00402644, Obj_SetFlag10);
+
+void __cdecl Obj_ClearFlag10(GameObj* obj)
+{
+    obj->flags &= ~0x10;
+}
+RE_HOOK(0x0040265A, Obj_ClearFlag10);
+
+// 0x00402b28
+f32 __cdecl Ai_GetDamageScale(void* ai)
+{
+    return *(f32*)((u8*)ai + 0x14c);
+}
+RE_HOOK(0x00402B28, Ai_GetDamageScale);
+
+// 0x00402b36
+u8 __cdecl Ai_SetDamageScale(void* ai, u32 rawFloat)
+{
+    *(u32*)((u8*)ai + 0x14c) = rawFloat;
+    return 1;
+}
+RE_HOOK(0x00402B36, Ai_SetDamageScale);
+
+// 0x00402a26
+u16 __cdecl Ai_FireWeapon(void* aiRec, s32 type, ObjFrame* frame, const f32* spread, s32 flags, f32 speed,
+                          f32 delay)
+{
+    AiRec* ai = (AiRec*)aiRec;
+    u16 shot = (u16)Weapon_Fire(type, ai->objId, frame, spread, (u8)flags, speed, Ai_GetDamageScale(ai));
+    if (delay >= 0.0f) {   // x87: skipped for NaN too
+        LaserModifyMsg m = {};
+        m.kind = 2;
+        m.value = delay;
+        m.mode = delay == 0.0f ? 2 : 1;
+        msg_SendToList(shot, 10, &m);
+    }
+    return shot;
+}
+RE_HOOK(0x00402A26, Ai_FireWeapon);
+
+// 0x00402ac6: gun burst delay, only for an armed gun with a callback.
+static void __cdecl AiGun_SetTarget(u8* gun, f32 delay)
+{
+    if (*(void**)(gun + 0x18) != nullptr && gun[0x2b] != 0)
+        *(f32*)(gun + 0x10) = delay;
+}
+RE_HOOK(0x00402AC6, AiGun_SetTarget);
+
+// 0x00402ae9
+void __cdecl Ai_SetGunTarget(void* ai, f32 delay, s32 which)
+{
+    AiGun_SetTarget((u8*)ai + (which == 0 ? 0x138 : 0x164), delay);
+}
+RE_HOOK(0x00402AE9, Ai_SetGunTarget);

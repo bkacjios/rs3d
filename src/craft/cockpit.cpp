@@ -10,6 +10,7 @@
 //    right (m0,m3,m6), up (m1,m4,m7) and forward (m2,m5,m8).
 #include <math.h>
 #include "simulation/craft_fn.h"
+#include "simulation/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -1276,7 +1277,6 @@ RE_HOOK(0x00415750, Craft_Collide);
 RE_FUNC(0x0042171B, void, __cdecl, Secondary_FreeAll, (void));
 RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
 RE_FUNC(0x0041C71D, void, __cdecl, Speeder_NotifyCableCut, (void));
-RE_FUNC(0x00402644, void, __cdecl, Obj_SetFlag10, (GameObj* obj));
 RE_FUNC(0x00462EC7, void, __cdecl, Camera_StartExplodeView, (CraftVars* cv));
 RE_FUNC(0x0046314F, void, __cdecl, Camera_StartDeathView, (CraftVars* cv));
 RE_FUNC(0x004DE423, void, __cdecl, FF_StopAll, (void));
@@ -1798,7 +1798,6 @@ struct ActorTable {
 #define g_LevelBoxMinZ   RE_GLOBAL(0x00703FCC, f32)
 #define g_LevelBoxMaxZ   RE_GLOBAL(0x00703FD0, f32)
 RE_FUNC(0x004CBA48, StartActor*, __cdecl, Actor_Find, (const char* name));
-RE_FUNC(0x0040265A, void, __cdecl, Obj_ClearFlag10, (GameObj* obj));
 
 // 0x0040eaea: the nearest enabled checkpoint (actor type 2) to pos, or null. A checkpoint is
 // enabled when its game flag is set and its game counter has reached the minimum (either
