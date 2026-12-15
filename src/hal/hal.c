@@ -440,3 +440,16 @@ RE_HOOK(0x0057c8d0, hal_BlitSetInvertAlpha);
 // 00584550: dword copy then byte tail (n on the stack).
 void __fastcall hal_MemCopy(void* dst, void* src, u32 n) { memcpy(dst, src, n); }
 RE_HOOK(0x00584550, hal_MemCopy);
+
+// 0056edb0: white fog, start 400.0, density 0.1.
+void hal_SetDefaultFog(void) { hal_SetFog(0xff, 0xff, 0xff, 400.0f, 0.1f); }
+RE_HOOK(0x0056edb0, hal_SetDefaultFog);
+
+// 0056ebd0: the render semaphore (initial 1, max 1) taken by hal_RenderLock.
+void hal_CreateRenderSemaphore(void)
+{
+    g_halRenderSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
+    if (!g_halRenderSemaphore)
+        hal_AssertFail((const char*)0x0063b150, (const char*)0x0063b04c, 0xa10);
+}
+RE_HOOK(0x0056ebd0, hal_CreateRenderSemaphore);
