@@ -14,6 +14,8 @@
 #define g_rectVerts    RE_ARRAY(0x006d18f8, D3DTLVERTEX)   // [4] scratch for DrawRect2D
 #define g_triVerts     RE_ARRAY(0x006d1520, D3DTLVERTEX)   // [4] scratch for DrawTriangle/DrawQuad
 #define g_clipTri      RE_ARRAY(0x006d1978, u32)           // [3] vertex indices handed to d3d_ClipTriangle
+#define g_clipListB    RE_ARRAY(0x006d19a0, u32)           // second ping-pong index list of the clipper
+#define g_clipOut      RE_ARRAY(0x006d19c8, D3DTLVERTEX)   // clipped polygon handed to DrawPrimitive (fan)
 
 // Clip-space vertex, 0x28 bytes, g_d3d.clipVerts[] (written by d3d_TransformVertices, uv by the Op* handlers).
 typedef struct D3DClipVert {
@@ -33,7 +35,7 @@ enum { D3DFVF_TLVERTEX_ = 0x1c4, D3DDP_NOCLIP_NOLIGHT_ = 0x1c, D3DPT_TRIANGLELIS
 // ECX = out, EDX = vtx index array, stack: rgba (vertex colours from the command), nrm index array, polyFlags.
 RE_FUNC(0x00581510, void, __fastcall, light_ShadeVertices,
         (f32* out, u16* vtx, u32* rgba, u16* nrm, u32 polyFlags));
-RE_FUNC(0x00579f40, void, __fastcall, d3d_ClipTriangle, (u8 textured, u8 gouraud));
+void __fastcall d3d_ClipTriangle(u8 textured, u8 gouraud);
 
 static inline s32 Bits(f32 f)
 {
@@ -419,3 +421,155 @@ void __fastcall d3d_OpQuadFT(HalDLQuadFlatTex* cmd)
     d3d_DrawQuad(cmd->quad.v[0], cmd->quad.v[1], cmd->quad.v[2], cmd->quad.v[3], 1, 0);
 }
 RE_HOOK(0x0057ad10, d3d_OpQuadFT);
+
+// 00579f40: Sutherland-Hodgman clip of the triangle g_clipTri[0..2] (clip-vertex indices, list terminated by -1)
+// against the six planes given by the outcode bits {0x20 z<0, 2 x>w, 4 -x>w, 8 y>w, 0x10 -y>w, 1 z>1}, ping-ponging
+// between index lists A (0x6d1978) and B (0x6d19a0, 10 entries each). Crossing edges create new vertices at
+// index n = g_d3d.numVerts++ (numVerts itself is not written back); the intersection is computed from the inside
+// vertex P towards the outside vertex Q. gouraud: colour bytes interpolated (round to nearest); textured: raw uv
+// interpolated. New vertices are projected with d3d_ProjectVertex. The result is drawn as a triangle fan.
+void __fastcall d3d_ClipTriangle(u8 textured, u8 gouraud)
+{
+    static const u8 planeBits[6] = {0x20, 2, 4, 8, 0x10, 1};   // 0x63c1d4
+    D3DClipVert* const clip = (D3DClipVert*)g_d3d.clipVerts;
+    D3DTLVERTEX* const tl = g_d3d.tlVerts;
+    u32* const listA = g_clipTri;
+    u32* const listB = g_clipListB;
+    u32 n = g_d3d.numVerts;   // next free vertex index
+    u32 count = 0;
+    u32* dst = listA;
+
+    listA[3] = 0xffffffff;
+    for (int plane = 0; plane < 6; plane++) {
+        u8 bit = planeBits[plane];
+        u32* src = (plane & 1) ? listB : listA;
+        dst = (plane & 1) ? listA : listB;
+        if (src[0] == 0xffffffff)
+            return;
+        count = 0;
+        const u32* p = src;
+        u32 cur = src[0];
+        D3DClipVert* cc = &clip[cur];
+        D3DTLVERTEX* ct = &tl[cur];
+        do {
+            if (!(cc->code & bit))
+                dst[count++] = cur;
+            u32 nxt = *++p;
+            if (nxt == 0xffffffff)
+                nxt = src[0];
+            D3DClipVert* nc = &clip[nxt];
+            D3DTLVERTEX* nt = &tl[nxt];
+            if ((nc->code ^ cc->code) & bit) {
+                dst[count++] = n;
+                D3DClipVert* nv = &clip[n];
+                D3DTLVERTEX* nvt = &tl[n];
+                n++;
+                // P = inside vertex, Q = outside vertex (edge direction normalised)
+                D3DClipVert *P, *Q;
+                D3DTLVERTEX *pt, *qt;
+                if (cc->code & bit) {
+                    P = nc; Q = cc; pt = nt; qt = ct;
+                } else {
+                    P = cc; Q = nc; pt = ct; qt = nt;
+                }
+                f32 t = 0.0f;
+                switch (bit) {
+                case 0x20:   // z = 0
+                    t = (-P->z) / (Q->z - P->z);
+                    nv->x = (Q->x - P->x) * t + P->x;
+                    nv->y = (Q->y - P->y) * t + P->y;
+                    nv->z = 0.0f;
+                    nv->w = (Q->w - P->w) * t + P->w;
+                    break;
+                case 1:      // z = 1
+                    t = (1.0f - P->z) / (Q->z - P->z);
+                    nv->x = (Q->x - P->x) * t + P->x;
+                    nv->y = (Q->y - P->y) * t + P->y;
+                    nv->z = 1.0f;
+                    nv->w = (Q->w - P->w) * t + P->w;
+                    break;
+                case 2: {    // x = w
+                    f32 a = Q->w - P->w;
+                    t = (P->w - P->x) / ((Q->x - P->x) - a);
+                    nv->w = a * t + P->w;
+                    nv->x = nv->w;
+                    nv->y = (Q->y - P->y) * t + P->y;
+                    nv->z = (Q->z - P->z) * t + P->z;
+                    break;
+                }
+                case 4: {    // x = -w
+                    f32 a = Q->w - P->w;
+                    t = (P->w + P->x) / ((P->x - Q->x) - a);
+                    nv->w = a * t + P->w;
+                    nv->x = -nv->w;
+                    nv->y = (Q->y - P->y) * t + P->y;
+                    nv->z = (Q->z - P->z) * t + P->z;
+                    break;
+                }
+                case 8: {    // y = w
+                    f32 a = Q->w - P->w;
+                    t = (P->w - P->y) / ((Q->y - P->y) - a);
+                    nv->x = (Q->x - P->x) * t + P->x;
+                    nv->w = a * t + P->w;
+                    nv->y = nv->w;
+                    nv->z = (Q->z - P->z) * t + P->z;
+                    break;
+                }
+                case 0x10: { // y = -w
+                    f32 a = Q->w - P->w;
+                    t = (P->w + P->y) / ((P->y - Q->y) - a);
+                    nv->x = (Q->x - P->x) * t + P->x;
+                    nv->w = a * t + P->w;
+                    nv->y = -nv->w;
+                    nv->z = (Q->z - P->z) * t + P->z;
+                    break;
+                }
+                default:     // unreachable; the original leaves the position unwritten and t stale
+                    break;
+                }
+                if (gouraud) {
+                    // colour bytes B,G,R,A at +0x10..+0x13: P + (Q - P) * t, rounded to nearest
+                    const u8* pc = (const u8*)&pt->color;
+                    const u8* qc = (const u8*)&qt->color;
+                    u8* oc = (u8*)&nvt->color;
+                    static const u8 order[4] = {2, 1, 0, 3};
+                    for (int k = 0; k < 4; k++) {
+                        int o = order[k];
+                        int d = (int)qc[o] - (int)pc[o];
+                        oc[o] = (u8)((int)lrintf((f32)d * t) + pc[o]);
+                    }
+                }
+                if (textured) {
+                    nv->u = (Q->u - P->u) * t + P->u;
+                    nv->v = (Q->v - P->v) * t + P->v;
+                }
+                d3d_ProjectVertex(nvt, nv);
+            }
+            cur = nxt;
+            cc = nc;
+            ct = nt;
+        } while (*p != 0xffffffff);
+        dst[count] = 0xffffffff;
+    }
+    if (count == 0)
+        return;
+
+    if (textured) {
+        for (u32 i = 0; i < count; i++) {
+            D3DClipVert* c = &clip[dst[i]];
+            D3DTLVERTEX* t = &tl[dst[i]];
+            t->tu = (g_d3d.uOffset + c->u) * g_d3d.uScale;
+            t->tv = (g_d3d.vOffset + c->v) * g_d3d.vScale;
+            if (!gouraud)
+                t->color = g_d3d.flatColor;
+        }
+    } else if (!gouraud) {
+        for (u32 i = 0; i < count; i++)
+            tl[dst[i]].color = g_d3d.flatColor;
+    }
+    for (u32 i = 0; i < count; i++)
+        g_clipOut[i] = tl[dst[i]];
+    g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, g_clipOut, count,
+                                        D3DDP_NOCLIP_NOLIGHT_);
+}
+RE_HOOK(0x00579f40, d3d_ClipTriangle);
