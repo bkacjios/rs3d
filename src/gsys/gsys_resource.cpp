@@ -50,8 +50,11 @@ RE_FUNC(0x00589980, u32,   __stdcall, gsys_filelength, (GsysFile* f));
 RE_FUNC(0x00589680, u8,    __stdcall, gsys_fclose, (GsysFile* f));
 RE_FUNC(0x00589740, u8,    __stdcall, gsys_fseek, (GsysFile* f, s32 offset, s32 whence));
 RE_FUNC(0x00589840, u32,   __stdcall, gsys_fread, (void* buf, u32 size, u32 count, GsysFile* f));
-RE_FUNC(0x00586B90, s32,   __stdcall, gsys_RegisterResource_, (const char* name));
-RE_FUNC(0x00586D40, u8,    __stdcall, gsys_UnregisterResource_, (s32 group));
+RE_FUNC(0x00588E50, u8,    __stdcall, gsys_PutbackMsg, (u32 id, GsysMsg* msg));
+RE_FUNC(0x00588F40, u32,   __stdcall, gsys_GetMsgResult, (GsysMsg* msg));
+#define g_ResRequests    RE_ARRAY(0x006DF170, GsysResRequest) // 8, stride 0x28
+
+u8 __stdcall gsys_UnregisterResource(s32 group);
 
 // 005869b0: next free job ring index, -1 if all 8 are busy.
 int __cdecl gsys_AllocJob()
@@ -399,7 +402,7 @@ RE_HOOK(0x00586A00, gsys_SetupPCResourceManager);
 // 00586b50: shutdown (always succeeds).
 u8 __cdecl gsys_ShutdownResourceManager()
 {
-    gsys_UnregisterResource_(-1);
+    gsys_UnregisterResource(-1);
     gsys_Nop();
     u32 thread = g_ResThreadId;
     g_ResUnused = 0;
@@ -410,3 +413,385 @@ u8 __cdecl gsys_ShutdownResourceManager()
     return 1;
 }
 RE_HOOK(0x00586B50, gsys_ShutdownResourceManager);
+
+// ---------------------------------------------------------------------------------------
+// part 2: client side (directory lookup and request senders)
+// ---------------------------------------------------------------------------------------
+
+// 00586fa0: next free request slot, -1 if all 8 are in flight.
+int __cdecl gsys_AllocJobMsg()
+{
+    u32 idx = g_ResRequestRing;
+    if (g_ResFreeRequests == 0) {
+        gsys_ErrorPrintf("_gsys_AllocJobMsg(): No more free data job messages!\n");
+        return -1;
+    }
+    g_ResRequestRing = (idx + 1) & 7;
+    g_ResFreeRequests--;
+    return (int)idx;
+}
+RE_HOOK(0x00586FA0, gsys_AllocJobMsg);
+
+// Wait for the 0x80ff reply, handing other messages back to the thread's queue.
+static GsysMsg* WaitReply(u32 thread)
+{
+    GsysMsg* m;
+    for (;;) {
+        m = gsys_WaitMsg(thread);
+        if (m->id == 0x80ff)
+            break;
+        gsys_PutbackMsg(thread, m);
+    }
+    return m;
+}
+
+// 00586b90: load a top-level directory ("data", "data2"); returns group 0..3 or -1.
+// Root directory records are 0x20 bytes: name (NUL-terminated) at +0, data offset at +0x1c.
+s32 __stdcall gsys_RegisterResource(const char* name)
+{
+    EnterCriticalSection(&g_ResCS);
+    const char* fmt;
+    s32 count = (s32)g_ResRootCount;
+    s32 i = 0;
+    if (count > 0) {
+        const u8* rec = reinterpret_cast<const u8*>(g_ResRootDir);
+        for (; i < count; i++, rec += 0x20) {
+            if (strcmp(reinterpret_cast<const char*>(rec), name) == 0)
+                break;
+        }
+    }
+    if (i == count) {
+        gsys_ErrorPrintf("gsys_RegisterResource(): \"%s\" does not exist!\n", name);
+        LeaveCriticalSection(&g_ResCS);
+        return -1;
+    }
+    u32 base = *reinterpret_cast<u32*>(reinterpret_cast<u8*>(g_ResRootDir) + i * 0x20 + 0x1c);
+
+    int g = 0;
+    while (g < 4 && g_ResGroups[g].used != 0)
+        g++;
+    if (g == 4) {
+        fmt = "gsys_RegisterResource(): No more free resource handles!\n";
+    } else if (!gsys_fseek(g_ResDataFile, base, 0)) {
+        fmt = "gsys_RegisterResource(): Error locating the resource header!\n";
+    } else {
+        u32 hdr[2];
+        if (gsys_fread(hdr, 1, 8, g_ResDataFile) != 8) {
+            fmt = "gsys_RegisterResource(): Error reading the resource header!\n";
+        } else {
+            u32 size = hdr[1] & 0x7fffffff;
+            GsysResGroup* grp = &g_ResGroups[g];
+            grp->dir = static_cast<GsysResEntry*>(gsys_malloc(size, 9));
+            if (grp->dir == nullptr) {
+                fmt = "gsys_RegisterResource(): No free memory!\n";
+            } else {
+                grp->used = 1;
+                grp->baseOffset = base;
+                grp->unk_00[0] = 0;
+                grp->path[0] = 0;
+                grp->entryCount = size >> 5;
+                if (!gsys_fseek(g_ResDataFile, hdr[0] + base, 0)) {
+                    fmt = "gsys_RegisterResource(): Error locating the resource directory!\n";
+                } else if (gsys_fread(grp->dir, 1, size, g_ResDataFile) == size) {
+                    LeaveCriticalSection(&g_ResCS);
+                    return g;
+                } else {
+                    fmt = "gsys_RegisterResource(): Error reading the resource directory!\n";
+                }
+            }
+        }
+    }
+    gsys_ErrorPrintf(fmt);
+    LeaveCriticalSection(&g_ResCS);
+    return -1;
+}
+RE_HOOK(0x00586B90, gsys_RegisterResource);
+
+// Free every cached slot that belongs to group `g`.
+static void ReleaseGroupSlots(u32 g)
+{
+    for (int i = 0; i < 16; i++) {
+        GsysResSlot* s = &g_ResSlots[i];
+        if (s->used == 1 && s->group == g) {
+            if (s->data != nullptr)
+                gsys_ArenaFree(s->data);
+            s->used = 0;
+        }
+    }
+}
+
+// 00586d40: group -1 = release all groups.
+u8 __stdcall gsys_UnregisterResource(s32 group)
+{
+    EnterCriticalSection(&g_ResCS);
+    if (group == -1) {
+        for (u32 g = 0; g < 4; g++) {
+            GsysResGroup* grp = &g_ResGroups[g];
+            if (grp->used == 1) {
+                ReleaseGroupSlots(g);
+                gsys_free(grp->dir);
+                grp->used = 0;
+            }
+        }
+        LeaveCriticalSection(&g_ResCS);
+        return 1;
+    }
+    const char* fmt;
+    if ((u32)group >= 4) {
+        fmt = "gsys_UnregisterResource(): Illegal ID (%d)!\n";
+    } else if (g_ResGroups[group].used == 0) {
+        fmt = "gsys_UnregisterResource(): Resource %d not used!\n";
+    } else {
+        ReleaseGroupSlots((u32)group);
+        gsys_Nop();
+        gsys_free(g_ResGroups[group].dir);
+        g_ResGroups[group].used = 0;
+        LeaveCriticalSection(&g_ResCS);
+        return 1;
+    }
+    gsys_ErrorPrintf(fmt, group);
+    LeaveCriticalSection(&g_ResCS);
+    return 0;
+}
+RE_HOOK(0x00586D40, gsys_UnregisterResource);
+
+// 00587060: look up "path-prefix/name" in a group's directory tree, one '/' component at a time.
+GsysResEntry* __cdecl gsys_FindResource(s32 group, const char* name, u8 quiet)
+{
+    char buf[0x100];
+    char comp[0x14];
+
+    if ((u32)group >= 4) {
+        gsys_ErrorPrintf("__gsys_FindResource(): Illegal resource id!\n");
+        return nullptr;
+    }
+    GsysResGroup* grp = &g_ResGroups[group];
+    if (grp->used == 0) {
+        gsys_ErrorPrintf("__gsys_FindResource(): Resource %d not used!\n", group);
+        return nullptr;
+    }
+    strcpy(buf, grp->path);
+    if (buf[0] != 0 && buf[strlen(buf) - 1] != '/')
+        strcat(buf, "/");
+    strcat(buf, name);
+    strcat(buf, "/");
+    if (buf[0] == '/') {
+        gsys_ErrorPrintf("__GSYS_FindResource(): Resource name may not begin with a slash ('/')!\n");
+        return nullptr;
+    }
+
+    GsysResEntry* e = grp->dir;
+    s32 left = (s32)grp->entryCount;
+    char* p = strchr(buf, '/');
+    char* next = p + 1;
+    strncpy(comp, buf, (size_t)(p - buf));
+    comp[p - buf] = 0;
+
+    for (;;) {
+        if (strncmp(comp, e->name, 0x10) == 0) {
+            if ((e->flags & GSYS_RES_DIR) == 0)
+                return e;                           // found
+            left = (s32)(e->childBytes >> 5);
+            char* q = strchr(next, '/');
+            if (q == nullptr) {
+                if (quiet == 0)
+                    gsys_ErrorPrintf("__GSYS_FindResource(): Resource \"%s\" not found!\n", buf);
+                return nullptr;
+            }
+            strncpy(comp, next, (size_t)(q - next));
+            comp[q - next] = 0;
+            next = q + 1;
+            e++;
+            left--;
+        } else if ((e->flags & GSYS_RES_DIR) == 0) {
+            e++;
+            left--;
+        } else {
+            u32 n = (u32)(e->childBytes >> 5);       // skip whole subtree
+            e += n;
+            left -= (s32)n;
+        }
+        if (left <= 0) {
+            if (quiet == 0)
+                gsys_ErrorPrintf("__gsys_FindResource(): Resource \"%s\" not found!\n", buf);
+            return nullptr;
+        }
+    }
+}
+RE_HOOK(0x00587060, gsys_FindResource);
+
+// 00586ff0: group -1 = search all registered groups; on success *group is the one that matched.
+GsysResEntry* __cdecl gsys_FindResourceAnyGroup(s32* group, const char* name, u8 quiet)
+{
+    if (*group != -1)
+        return gsys_FindResource(*group, name, quiet);
+    for (s32 i = 0; i < 4; i++) {
+        if (g_ResGroups[i].used != 0) {
+            GsysResEntry* e = gsys_FindResource(i, name, quiet);
+            if (e != nullptr) {
+                *group = i;
+                return e;
+            }
+        }
+    }
+    return nullptr;
+}
+RE_HOOK(0x00586FF0, gsys_FindResourceAnyGroup);
+
+// 00586e60: sync (asyncStatus NULL) returns the slot; async returns -1 and later sets *asyncStatus.
+s32 __stdcall gsys_LoadResource(u32 thread, u16* asyncStatus, s32 group, const char* name, u16 flags)
+{
+    EnterCriticalSection(&g_ResCS);
+    GsysResEntry* e = gsys_FindResourceAnyGroup(&group, name, 0);
+    if (e == nullptr) {
+        gsys_ErrorPrintf("gsys_LoadResource(): \"%s\" (%d) not found!\n", name, group);
+        LeaveCriticalSection(&g_ResCS);
+        return 0;
+    }
+    int j = gsys_AllocJobMsg();
+    if (j == -1) {
+        gsys_ErrorPrintf("gsys_LoadResource(): Job queue is full!\n");
+        LeaveCriticalSection(&g_ResCS);
+        return 0;
+    }
+    GsysResRequest* r = &g_ResRequests[j];
+    r->hdr.id = 0x8000;
+    r->senderThread = thread;
+    r->arg0 = (u32)e;
+    r->arg1 = (u32)group;
+    *reinterpret_cast<u16*>(&r->arg2) = flags;      // only the low word is written
+    s32 result;
+    if (asyncStatus == nullptr) {
+        GsysMsg local;
+        r->reply = &local;
+        local.id = 0x80ff;
+        gsys_SendMsg(thread, g_ResThreadId, &r->hdr, 1);
+        result = (s32)WaitReply(thread)->result;
+    } else {
+        *asyncStatus = 0xffff;
+        r->reply = reinterpret_cast<GsysMsg*>(asyncStatus);
+        gsys_SendMsg(thread, g_ResThreadId, &r->hdr, 1);
+        result = -1;
+    }
+    LeaveCriticalSection(&g_ResCS);
+    return result;
+}
+RE_HOOK(0x00586E60, gsys_LoadResource);
+
+// 005872d0
+u8 __stdcall gsys_UnloadResource(u32 thread, s32 slot)
+{
+    EnterCriticalSection(&g_ResCS);
+    int j = gsys_AllocJobMsg();
+    if (j == -1) {
+        gsys_ErrorPrintf("gsys_UnloadResource(): Job queue is full!\n");
+        LeaveCriticalSection(&g_ResCS);
+        return 0;
+    }
+    GsysMsg local;
+    local.id = 0x80ff;
+    GsysResRequest* r = &g_ResRequests[j];
+    r->hdr.id = 0x8001;
+    r->senderThread = thread;
+    r->reply = &local;
+    r->arg0 = (u32)slot;
+    gsys_SendMsg(thread, g_ResThreadId, &r->hdr, 1);
+    WaitReply(thread);
+    LeaveCriticalSection(&g_ResCS);
+    return 1;
+}
+RE_HOOK(0x005872D0, gsys_UnloadResource);
+
+// 00587390: 0 = not found, 1 = file, 2 = directory.
+u8 __stdcall gsys_ResourceExists(s32 group, const char* name)
+{
+    EnterCriticalSection(&g_ResCS);
+    GsysResEntry* e = gsys_FindResourceAnyGroup(&group, name, 1);
+    u8 r = 0;
+    if (e != nullptr)
+        r = (e->flags & GSYS_RES_DIR) ? 2 : 1;
+    LeaveCriticalSection(&g_ResCS);
+    return r;
+}
+RE_HOOK(0x00587390, gsys_ResourceExists);
+
+// 005873f0: allocation size (+0x40 slack for compressed resources).
+u32 __stdcall gsys_GetResourceLength(s32 group, const char* name)
+{
+    EnterCriticalSection(&g_ResCS);
+    GsysResEntry* e = gsys_FindResourceAnyGroup(&group, name, 0);
+    if (e == nullptr) {
+        gsys_ErrorPrintf("gsys_GetResourceLength(): \"%s\" not found!\n", name);
+    } else if (e->flags & GSYS_RES_DIR) {
+        gsys_ErrorPrintf("gsys_GetResourceLength(): \"%s\" is a directory!\n", name);
+    } else {
+        u32 len = (u32)e->packedSize;
+        u32 extra = (e->packedSize == -1 || (e->flags & 0x44)) ? 0 : 0x40;
+        if ((e->flags & GSYS_RES_STORED) == 0)
+            len = e->size;
+        LeaveCriticalSection(&g_ResCS);
+        return extra + len;
+    }
+    LeaveCriticalSection(&g_ResCS);
+    return 0;
+}
+RE_HOOK(0x005873F0, gsys_GetResourceLength);
+
+// 00587480: data size.
+u32 __stdcall gsys_GetResourceSize(s32 group, const char* name)
+{
+    EnterCriticalSection(&g_ResCS);
+    GsysResEntry* e = gsys_FindResourceAnyGroup(&group, name, 0);
+    if (e == nullptr) {
+        gsys_ErrorPrintf("gsys_GetResourceLength(): \"%s\" not found!\n", name);
+    } else if (e->flags & GSYS_RES_DIR) {
+        gsys_ErrorPrintf("gsys_GetResourceLength(): \"%s\" is a directory!\n", name);
+    } else {
+        u32 v = (e->flags & GSYS_RES_STORED) ? (u32)e->packedSize : e->size;
+        LeaveCriticalSection(&g_ResCS);
+        return v;
+    }
+    LeaveCriticalSection(&g_ResCS);
+    return 0;
+}
+RE_HOOK(0x00587480, gsys_GetResourceSize);
+
+// 00587500: copy `length` bytes at `offset` of a loaded resource into dest.
+u8 __stdcall gsys_GetData(u32 thread, u16* asyncStatus, s32 slot, u32 offset, u32 length, void* dest)
+{
+    EnterCriticalSection(&g_ResCS);
+    if ((u32)slot >= 0x10) {
+        gsys_ErrorPrintf("gsys_GetData(): Illegal resource handle (%d)!\n", slot);
+    } else if (g_ResSlots[slot].used == 0) {
+        gsys_ErrorPrintf("gsys_GetData(): Resource %d is not used!\n", slot);
+    } else {
+        int j = gsys_AllocJobMsg();
+        if (j == -1) {
+            gsys_ErrorPrintf("gsys_GetData(): Job queue is full!\n");
+        } else {
+            GsysResRequest* r = &g_ResRequests[j];
+            r->hdr.id = 0x8002;
+            r->senderThread = thread;
+            r->arg0 = (u32)slot;
+            r->arg1 = offset;
+            r->arg2 = length;
+            r->arg3 = dest;
+            if (asyncStatus == nullptr) {
+                GsysMsg local;
+                r->reply = &local;
+                local.id = 0x80ff;
+                gsys_SendMsg(thread, g_ResThreadId, &r->hdr, 1);
+                GsysMsg* m = WaitReply(thread);
+                u8 res = (u8)gsys_GetMsgResult(m);
+                LeaveCriticalSection(&g_ResCS);
+                return res;
+            }
+            *asyncStatus = 0xffff;
+            r->reply = reinterpret_cast<GsysMsg*>(asyncStatus);
+            gsys_SendMsg(thread, g_ResThreadId, &r->hdr, 1);
+        }
+    }
+    LeaveCriticalSection(&g_ResCS);
+    return 0;
+}
+RE_HOOK(0x00587500, gsys_GetData);
