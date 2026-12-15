@@ -143,7 +143,6 @@
 007041ce	g_musicDucked	u8	Music ducked for speech.
 007041cf	g_audioDataStatic	u8	When set, Audio_Shutdown keeps the sound data buffers.
 00704226	g_language	u8	0 EN, 1 DE, 2 FR, 3 IT, 4 ES (inferred from file content).
-007051f0	g_dataArchive	void*	Archive handle used to open sound/%s_SNG and *_TXT (owned by file system package).
 00707a8c	g_sndProj	void*	proj_SND data (freed by Audio_Shutdown).
 00707a90	g_sndPool	void*	pool_SND data.
 00707abc	g_sndSdir	void*	sdir_SND data.
