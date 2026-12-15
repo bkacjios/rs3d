@@ -304,3 +304,63 @@ u8 __stdcall d3d_SetGamma(f32 gamma)
     return ok;
 }
 RE_HOOK(0x0057c2e0, d3d_SetGamma);
+
+// ---- Viewport and border clear (0x0057b420, 0x0057b550) ----
+RE_FUNC(0x005789b0, s32, __thiscall, d3d_SetIdentityTransforms, (IDirect3DDevice3* dev, f32 zNear, f32 zFar));
+#define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
+
+// 0057b420 DLOP_VIEWPORT: set the D3D viewport to the command's pixel rectangle (an invalid rectangle
+// falls back to the whole mode), remember z near/far for vertex fog and reload the identity transforms.
+void __fastcall d3d_SetViewport(HalDLViewport* cmd)
+{
+    if (cmd->x0 < 0 || cmd->y0 < 0 || (int)(u16)cmd->x1 >= (int)g_halWidth || (int)(u16)cmd->y1 >= (int)g_halModeHeight ||
+        (u16)cmd->x0 > (u16)cmd->x1 || (u16)cmd->y0 > (u16)cmd->y1) {
+        cmd->y0 = 0;
+        cmd->x0 = 0;
+        // The original reads width as a dword (width + height << 16) and keeps the low word.
+        cmd->x1 = (s16)(*(u32*)0x007907e0 - 1);
+        cmd->y1 = (s16)(g_halModeHeight - 1);
+    }
+    g_d3d.zNear = cmd->zNear;
+    g_d3d.zFar = cmd->zFar;
+
+    D3DVIEWPORT2 vp;
+    s32 w = (s32)(u16)cmd->x1 - (s32)(u16)cmd->x0 + 1;
+    s32 h = (s32)(u16)cmd->y1 - (s32)(u16)cmd->y0 + 1;
+    vp.dwSize = sizeof(D3DVIEWPORT2);
+    vp.dwX = (u16)cmd->x0;
+    vp.dwY = (u16)cmd->y0;
+    vp.dwWidth = w;
+    vp.dwHeight = h;
+    vp.dvClipX = 0.0f;
+    vp.dvClipY = 0.0f;
+    vp.dvClipWidth = (f32)w;
+    vp.dvClipHeight = (f32)h;
+    vp.dvMinZ = 0.0f;
+    vp.dvMaxZ = 1.0f;
+    g_d3d.viewport->lpVtbl->SetViewport2(g_d3d.viewport, &vp);
+    d3d_SetIdentityTransforms(g_d3d.device, 1.0f, g_d3d.zFar / g_d3d.zNear);
+}
+RE_HOOK(0x0057b420, d3d_SetViewport);
+
+// 0057b550: clear the rectangle (x0,y0)-(x1,y1) inclusive to black on the whole-mode viewport (used for
+// the letterbox borders), then restore the current viewport. x1, y1 are stack arguments.
+void __fastcall d3d_ClearBorders(u16 x0, u16 y0, u16 x1, u16 y1)
+{
+    D3DVIEWPORT2 saved, full;
+    saved.dwSize = sizeof(D3DVIEWPORT2);
+    g_d3d.viewport->lpVtbl->GetViewport2(g_d3d.viewport, &saved);
+    full = saved;
+    full.dwX = 0;
+    full.dwY = 0;
+    full.dwWidth = g_d3d.width;
+    full.dwHeight = g_d3d.modeHeight;
+    full.dvClipWidth = (f32)g_d3d.width;
+    full.dvClipHeight = (f32)g_d3d.modeHeight;
+    g_d3d.viewport->lpVtbl->SetViewport2(g_d3d.viewport, &full);
+
+    D3DRECT_ r = {x0, y0, (s32)x1 + 1, (s32)y1 + 1};
+    g_d3d.viewport->lpVtbl->Clear2(g_d3d.viewport, 1, &r, 1 /* D3DCLEAR_TARGET */, 0, 1.0f, 0);
+    g_d3d.viewport->lpVtbl->SetViewport2(g_d3d.viewport, &saved);
+}
+RE_HOOK(0x0057b550, d3d_ClearBorders);
