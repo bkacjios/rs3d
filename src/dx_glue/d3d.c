@@ -188,3 +188,119 @@ u8 d3d_UnlockFrameBuffer(void)
     return surf->lpVtbl->Unlock(surf, NULL) == 0;
 }
 RE_HOOK(0x0057c4b0, d3d_UnlockFrameBuffer);
+
+// ---- Device lifetime, mode switching and gamma (0x0057c120..0x0057c3a1) ----
+#include <math.h>
+#include <windows.h>
+
+RE_FUNC(0x005846f0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+RE_FUNC(0x00587a10, void, __fastcall, gsys_LogLine, (const char* text));
+RE_FUNC(0x00583880, u8, __cdecl, hmap_Init, (void));
+RE_FUNC(0x005838f0, void, __cdecl, hmap_Shutdown, (void));
+RE_FUNC(0x0057bbf0, u8, __fastcall, d3d_SetMode,
+        (s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync));
+#define g_hMainWnd RE_GLOBAL(0x00796628, HWND)
+
+// 0057c120: EnumZBufferFormats callback. Keeps the deepest z-buffer format (with the TNT quirk only
+// one matching the display depth) and copies its DDPIXELFORMAT to `ctx`. Always continues.
+HRESULT_ __stdcall d3d_EnumZBufferCallback(DDPIXELFORMAT* pf, void* ctx)
+{
+    if (pf->dwFlags & 0x400 /* DDPF_ZBUFFER */) {
+        u32 depth = pf->dwRGBBitCount;
+        if (g_d3d.zBufferDepth < depth) {
+            if (!(g_d3d.flags & 0x80) || g_d3d.bpp == depth) {
+                g_d3d.zBufferDepth = depth;
+                *(DDPIXELFORMAT*)ctx = *pf;
+            }
+        }
+    }
+    return 1;
+}
+RE_HOOK(0x0057c120, d3d_EnumZBufferCallback);
+
+// 0057c170: release viewport, device, Direct3D and the primary surface.
+void d3d_ReleaseDevice(void)
+{
+    g_d3d.viewport->lpVtbl->Release(g_d3d.viewport);
+    g_d3d.device->lpVtbl->Release(g_d3d.device);
+    g_d3d.d3d->lpVtbl->Release(g_d3d.d3d);
+    g_d3d.primary->lpVtbl->Release(g_d3d.primary);
+}
+RE_HOOK(0x0057c170, d3d_ReleaseDevice);
+
+// 0057c1a0: allocate the vertex buffers, init the heightmap and set the mode. `p7` is unused.
+u32 __fastcall d3d_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 vsync, u32 p7)
+{
+    (void)p7;
+    g_d3d.clipVerts = gsys_malloc(0x28000, 0x80);
+    if (!g_d3d.clipVerts) {
+        gsys_LogLine((const char*)0x0063d6f0);      // "Fatal: Could not allocate memory."
+        return 0;
+    }
+    g_d3d.tlVerts = gsys_malloc(0x20000, 0x80);
+    if (!g_d3d.tlVerts) {
+        gsys_free(g_d3d.clipVerts);
+        gsys_LogLine((const char*)0x0063d6f0);
+        return 0;
+    }
+    if (!hmap_Init()) {
+        gsys_LogLine((const char*)0x0063d714);      // "Fatal: Could not initialize heightmap subsystem."
+        return 0;
+    }
+    g_d3d.width = -1;
+    return d3d_SetMode(width, height, bpp, borderTop, borderBottom, vsync) != 0;
+}
+RE_HOOK(0x0057c1a0, d3d_Init);
+
+// 0057c240
+void d3d_Shutdown(void)
+{
+    d3d_ReleaseDevice();
+    g_ddraw.dd4->lpVtbl->RestoreDisplayMode(g_ddraw.dd4);
+    hmap_Shutdown();
+    gsys_free(g_d3d.clipVerts);
+    gsys_free(g_d3d.tlVerts);
+}
+RE_HOOK(0x0057c240, d3d_Shutdown);
+
+// 0057c270 / 0057c2a0: app deactivated (windowed, desktop mode) / reactivated (exclusive fullscreen,
+// 0xc11 = FULLSCREEN|EXCLUSIVE|ALLOWREBOOT|NOWINDOWCHANGES? and the game mode again).
+void d3d_Suspend(void)
+{
+    g_ddraw.dd4->lpVtbl->RestoreDisplayMode(g_ddraw.dd4);
+    g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc08);
+}
+RE_HOOK(0x0057c270, d3d_Suspend);
+
+void d3d_Resume(void)
+{
+    g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc11);
+    g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, g_d3d.width, g_d3d.modeHeight, g_d3d.bpp, 0, 0);
+}
+RE_HOOK(0x0057c2a0, d3d_Resume);
+
+// 0057c2e0: set a gamma ramp (i/255)^(1/gamma) through IDirectDrawGammaControl, if the driver can
+// calibrate gamma (DDCAPS2_CANCALIBRATEGAMMA). Returns 1 on success.
+u8 __stdcall d3d_SetGamma(f32 gamma)
+{
+    u8 ok = 0;
+    if (!(g_ddraw.driverCaps.dwCaps2 & 0x100000))
+        return 0;
+    IDirectDrawGammaControl* gc;
+    if (g_ddraw.dd4->lpVtbl->QueryInterface(g_ddraw.dd4, (GUID_*)0x005e4bc8, (void**)&gc) != 0)
+        return 0;
+    DDGAMMARAMP ramp;
+    f32 invGamma = 1.0f / gamma;
+    for (int i = 0; i < 256; i++) {
+        u16 v = (u16)(s32)(pow((double)i * (double)(1.0f / 255.0f), (double)invGamma) * 255.0);
+        ramp.red[i] = v;
+        ramp.green[i] = v;
+        ramp.blue[i] = v;
+    }
+    if (gc->lpVtbl->SetGammaRamp(gc, 0, &ramp) == 0)
+        ok = 1;
+    gc->lpVtbl->Release(gc);
+    return ok;
+}
+RE_HOOK(0x0057c2e0, d3d_SetGamma);
