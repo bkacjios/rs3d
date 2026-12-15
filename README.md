@@ -169,16 +169,17 @@ Rules for replacements:
 
 Game functions decompiled to C++ (with an `RE_HOOK`), per area of the game.
 The total is the game's own code; the vendor CRT, zlib and libjpeg are not counted.
-Regenerate with `tools/progress.py`.
+Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once per clone with
+`git config core.hooksPath tools/githooks`).
 
 | Area | Name | Decompiled | Functions | % |
 |---|---|---|---|---|
 | Platform and boot: gsys layer, input, main loop | platform | 238 | 367 | 65% |
 | Renderer: DirectDraw/Direct3D/Glide, render effects | renderer | 131 | 405 | 32% |
 | Game objects, craft flight, weapons, AI, camera | simulation | 213 | 601 | 35% |
-| Missions: level scripts, object handlers | missions | 542 | 620 | 87% |
+| Missions: level scripts, object handlers | missions | 546 | 620 | 88% |
 | Audio: MusyX music, DirectSound, voice | audio | 136 | 575 | 24% |
 | Front end: menus, pilot profiles, briefings | frontend | 115 | 383 | 30% |
 | INSANE engine runtime: data bundles, files, scripts, video | insane | 397 | 491 | 81% |
 | Fett: PC shell UI, GUI windows, image readers | fett | 41 | 805 | 5% |
-| **Total** | | **1813** | **4247** | **42.7%** |
+| **Total** | | **1817** | **4247** | **42.8%** |
