@@ -30,16 +30,28 @@ void __cdecl Ai_TurnToLeader(void* ai, ObjFrame* frame, f32 maxDist, f32 rate);
 void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode);
 // Two target classes (levels' actor fields, 6 = clear) and dt; 1 = target linked (verified).
 u8 __cdecl Ai_SelectTarget(void* ai, s32 mode1, s32 mode2, f32 dt);
+// Target link checks (ai->target, verified). Each returns 0 and keeps nothing when there is no
+// linked target; a dead target (object flag 0x10) is unlinked.
+u8 __cdecl Ai_HasTarget(void* ai);
+u8 __cdecl Ai_TargetInPlayerRange(void* ai);             // playerRange / playerCosLimit cone
+u8 __cdecl Ai_TargetInRange(void* ai);                   // range / cosLimit cone
+u8 __cdecl Ai_TargetInCone(void* ai, f32 range, f32 coneDeg);   // radius range/4, cos(coneDeg)
+// Target frame (pos, fwd, up, vel: 0x30 bytes); with out and a model, a copy whose pos is the
+// model centre (Object_GetCenter). Asserts that the target list exists.
+f32* __cdecl Ai_GetTargetFrame(void* ai, f32* out);
+u16 __cdecl Ai_GetTargetId(void* ai);                    // 0xffff none
+
+// Old names of the target checks (round 6; missions call sites). Please switch to the Ai_* names.
+static inline u8 AiGroup_Leave(void* ai) { return Ai_HasTarget(ai); }
+static inline u8 AiGroup_UpdateFollow(void* ai) { return Ai_TargetInPlayerRange(ai); }
+static inline u8 AiGroup_UpdateFormation(void* ai) { return Ai_TargetInRange(ai); }
+static inline u8 AiGroup_UpdateRange(void* ai, f32 a, f32 b) { return Ai_TargetInCone(ai, a, b); }
+static inline f32* AiGroup_GetLeaderPos(void* ai, f32* out) { return Ai_GetTargetFrame(ai, out); }
+static inline u16 AiGroup_GetLeader(void* ai) { return Ai_GetTargetId(ai); }
 
 // ---- still original -------------------------------------------------------------------------
 RE_FUNC(0x00401000, s32, __cdecl, Ai_InitHealth, (void* ai, s32* healthTable, void* actor));   // > 0 = alive
 RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));
-RE_FUNC(0x0040217A, u8, __cdecl, AiGroup_Leave, (void* ai));            // 1 = the AI may move itself
-RE_FUNC(0x00402230, u8, __cdecl, AiGroup_UpdateFollow, (void* ai));     // 1 = follows its leader
-RE_FUNC(0x0040232F, u8, __cdecl, AiGroup_UpdateFormation, (void* ai));
-RE_FUNC(0x0040242D, u8, __cdecl, AiGroup_UpdateRange, (void* ai, f32 a, f32 b));
-RE_FUNC(0x00402549, f32*, __cdecl, AiGroup_GetLeaderPos, (void* ai, f32* out));
-RE_FUNC(0x004025E1, u16, __cdecl, AiGroup_GetLeader, (void* ai));      // object id (AX)
 RE_FUNC(0x00402761, void, __cdecl, Ai_SetupGun,
         (void* ai, s32 a, s32 b, s32 c, s32 d, void* callback, s32 which, f32 e, f32 f, s32 g));
 RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));

@@ -279,13 +279,13 @@ void __cdecl Ai_InitWander(void* ai, f32 coneA, f32 rateA, f32 coneB, f32 rateB)
 }
 RE_HOOK(0x004019BE, Ai_InitWander);
 
-// 0x00402b49: steer towards the group leader's position (limited by AiMove_SteerToward to
+// 0x00402b49: steer towards the target's position (limited by AiMove_SteerToward to
 // maxDist) and turn the frame's axes (+0xc, +0x18) by the angle, clamped to +-rate degrees.
 // Turns under 0.1 degrees are skipped.
 void __cdecl Ai_TurnToLeader(void* ai, ObjFrame* frame, f32 maxDist, f32 rate)
 {
-    f32 leaderBuf[3];
-    f32* leader = AiGroup_GetLeaderPos(ai, leaderBuf);
+    f32 leaderBuf[12];   // frame + velocity (0x30 bytes, Ai_GetTargetFrame copies all of it)
+    f32* leader = Ai_GetTargetFrame(ai, leaderBuf);
     HalVec3 axis;
     AiMove_SteerToward(frame, leader, maxDist, &axis.x);
     f32 target[3] = { axis.x, axis.y, axis.z };
@@ -520,3 +520,89 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
     return (u8)AiLink_Set(link, best);
 }
 RE_HOOK(0x00401A6A, Ai_SelectTarget);
+
+// ---- target link checks (0x0040217a..0x0040262e) ----------------------------------------------
+
+// Linked target id, or 0xffff (unlinking it) when the link is not set up or the target is dead.
+static u16 Ai_LiveTarget(AiTarget* t)
+{
+    if (t->enabled == 0 || t->active == 0 || t->list == 0xffff || t->node == 0xffff || t->id == 0xffff)
+        return 0xffff;
+    u16 id = List_First(t->list, nullptr);
+    if (id == 0xffff || (Obj_Get(id)->flags & 0x10)) {
+        AiLink_Clear((AiLink*)t);
+        return 0xffff;
+    }
+    return id;
+}
+
+// 0x0040217a
+u8 __cdecl Ai_HasTarget(void* aiRec)
+{
+    return Ai_LiveTarget(&((AiRec*)aiRec)->target) != 0xffff ? 1 : 0;
+}
+RE_HOOK(0x0040217A, Ai_HasTarget);
+
+// 0x00402230
+u8 __cdecl Ai_TargetInPlayerRange(void* aiRec)
+{
+    AiRec* ai = (AiRec*)aiRec;
+    AiTarget* t = &ai->target;
+    u16 id = Ai_LiveTarget(t);
+    if (id == 0xffff)
+        return 0;
+    f32* tf = (f32*)Obj_GetFrame(id);
+    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->objId), t->playerRange, t->playerCosLimit, tf) == 1 ? 1 : 0;
+}
+RE_HOOK(0x00402230, Ai_TargetInPlayerRange);
+
+// 0x0040232f
+u8 __cdecl Ai_TargetInRange(void* aiRec)
+{
+    AiRec* ai = (AiRec*)aiRec;
+    AiTarget* t = &ai->target;
+    u16 id = Ai_LiveTarget(t);
+    if (id == 0xffff)
+        return 0;
+    f32* tf = (f32*)Obj_GetFrame(id);
+    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->objId), t->range, t->cosLimit, tf) == 1 ? 1 : 0;
+}
+RE_HOOK(0x0040232F, Ai_TargetInRange);
+
+// 0x0040242d: range is scaled by 0.25 (5bf2d4), the cone is in degrees.
+u8 __cdecl Ai_TargetInCone(void* aiRec, f32 range, f32 coneDeg)
+{
+    AiRec* ai = (AiRec*)aiRec;
+    u16 id = Ai_LiveTarget(&ai->target);
+    if (id == 0xffff)
+        return 0;
+    f32* tf = (f32*)Obj_GetFrame(id);
+    f32 cosLimit = (f32)crt_cos((double)(coneDeg * 0.017453292f));
+    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->objId), range * 0.25f, cosLimit, tf) == 1 ? 1 : 0;
+}
+RE_HOOK(0x0040242D, Ai_TargetInCone);
+
+// 0x00402549
+f32* __cdecl Ai_GetTargetFrame(void* aiRec, f32* out)
+{
+    u16 list = ((AiRec*)aiRec)->target.list;
+    if (list == 0xffff)
+        Assert_Fail("grp != NODE_NIL", k_aiFile, 0x3c6);
+    GameObj* obj = Obj_Get(List_First(list, nullptr));
+    if (out == nullptr || obj->inst == nullptr)
+        return (f32*)obj->frame;
+    hal_MemCopy(out, obj->frame, 0x30);
+    Object_GetCenter(obj->inst, (HalVec3*)out);
+    return out;
+}
+RE_HOOK(0x00402549, Ai_GetTargetFrame);
+
+// 0x004025e1
+u16 __cdecl Ai_GetTargetId(void* aiRec)
+{
+    u16 list = ((AiRec*)aiRec)->target.list;
+    if (list == 0xffff)
+        Assert_Fail("grp != NODE_NIL", k_aiFile, 0x3df);
+    return List_First(list, nullptr);
+}
+RE_HOOK(0x004025E1, Ai_GetTargetId);
