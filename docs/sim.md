@@ -284,6 +284,31 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
 - Y-wing (ywing.c): the top ion turret yaws by asin of the target direction's x (15 deg/s)
   from the "scnd" locator and pitches at most 22.5 degrees, only toward targets below.
 
+### Secondary-weapon HUD (src/craft/xwing.c)
+
+- `Craft_DrawHud(player, args, frame)` (0x422ac6) fills SecondarySlot.hudSprites (10 HudSprite
+  records, 0x30 bytes) and pushes them on the view's overlay list (HudView +0x08). Screen
+  position = (screen size / 2) * projected point - anchor * (screen / 640x480); the projection
+  is x * cot(fov/2) / z * 0.75, y * cot / z.
+  - Slot byte +5 (`cheat100`, from cheat/option bit 0x100) turns on the two-ring reticle 2 and
+    6 units ahead (raised 0.35 on the speeder, 0.7 on the T-16; from the cockpit camera in
+    cockpit view). Its colour comes from `Hud_SetColor`: green, alpha 100 or fading with the
+    arming gauge, times the slot's power.
+  - Types 3 and 8 while armed: the yellow lock reticle; with a live lock the red lock marker
+    (centre + 4 arrows) on the target, spread by 3 * cot / depth clamped to 1..5. A lock behind
+    the camera (depth < 0.1) or off screen (|x| or |y| > 1.1) is dropped.
+  - Type 4 while armed with a launch point: the yellow impact marker (alpha = gauge).
+- `Secondary_Setup` loads the ten "ov/ov_*" textures and initialises the sprites;
+  `Secondary_ResetSlot` sets power 0 while player 0's X-wing has its S-foils closed.
+
+### Engine force feedback (src/craft/naboo.c)
+
+- `Craft_UpdateEngineEffects(target, speed, scale, kick, boosting)` (0x41a183): with option bit
+  2 the engine rumble (effect 0) runs at level 1500 + boostUnits * (speed/scale - cruise), at
+  least 500, 9500 while boosting. With bit 4 and `kick`, a change of throttle target gives a
+  kick: effect 2 for a step up beyond 0.9 * accelStep, effect 1 for a step down beyond
+  0.9 * decelStep (speeder: leaned 45 degrees by actions 10 / 11).
+
 ### Snowspeeder tow cable (src/craft/speeder.c)
 
 `Speeder_Update` (0x41ba07): ACT_SECONDARY near a walker leg (within 2.5, height within 1.5)
