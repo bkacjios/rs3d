@@ -64,8 +64,8 @@
 00568950	hal_MtxTransformPoint	void __fastcall hal_MtxTransformPoint(HalMatrix *m, HalVec3 *in, HalVec3 *out)	out = R*in + t
 005689d0	hal_MtxRotateVector	void __fastcall hal_MtxRotateVector(HalMatrix *m, HalVec3 *in, HalVec3 *out)	out = R*in
 00568a50	hal_VecLength	f32 __fastcall hal_VecLength(HalVec3 *v)	
-00568a80	hal_VecNormalize	void __fastcall hal_VecNormalize(HalVec3 *v)	
-00568ac0	hal_VecNormalizeTo	void __fastcall hal_VecNormalizeTo(HalVec3 *out, HalVec3 *in)	
+00568a80	hal_VecNormalize	f32 __fastcall hal_VecNormalize(HalVec3 *v)	returns the length (left in st(0))
+00568ac0	hal_VecNormalizeTo	f32 __fastcall hal_VecNormalizeTo(HalVec3 *out, HalVec3 *in)	returns the length (left in st(0))
 00568b00	hal_VecDot	f32 __fastcall hal_VecDot(HalVec3 *a, HalVec3 *b)	
 00568b20	hal_VecCross	void __fastcall hal_VecCross(HalVec3 *a, HalVec3 *b, HalVec3 *out)	
 00568ba0	hal_VecCross2D	f32 __fastcall hal_VecCross2D(f32 *a, f32 *b)	a.x*b.y - a.y*b.x

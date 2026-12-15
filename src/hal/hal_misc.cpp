@@ -263,22 +263,25 @@ f32 __fastcall hal_VecLength(HalVec3* v)
 RE_HOOK(0x00568a50, hal_VecLength);
 
 // 00568a80: no zero-length check (divides by 0 like the original).
-void __fastcall hal_VecNormalize(HalVec3* v)
+// Returns the length: the original leaves it (unrounded) in st(0), and ~150 callers store it.
+x87 __fastcall hal_VecNormalize(HalVec3* v)
 {
-    f32 len = (f32)x87_sqrt(v->z * v->z + v->y * v->y + v->x * v->x);
-    v->x = v->x / len;
-    v->y = v->y / len;
-    v->z = v->z / len;
+    x87 len = x87_sqrt((x87)v->z * v->z + (x87)v->y * v->y + (x87)v->x * v->x);
+    v->x = (f32)(v->x / len);
+    v->y = (f32)(v->y / len);
+    v->z = (f32)(v->z / len);
+    return len;
 }
 RE_HOOK(0x00568a80, hal_VecNormalize);
 
-// 00568ac0
-void __fastcall hal_VecNormalizeTo(HalVec3* out, HalVec3* in)
+// 00568ac0: returns the length in st(0), as hal_VecNormalize.
+x87 __fastcall hal_VecNormalizeTo(HalVec3* out, HalVec3* in)
 {
-    f32 len = (f32)x87_sqrt(in->z * in->z + in->y * in->y + in->x * in->x);
-    out->x = in->x / len;
-    out->y = in->y / len;
-    out->z = in->z / len;
+    x87 len = x87_sqrt((x87)in->z * in->z + (x87)in->y * in->y + (x87)in->x * in->x);
+    out->x = (f32)(in->x / len);
+    out->y = (f32)(in->y / len);
+    out->z = (f32)(in->z / len);
+    return len;
 }
 RE_HOOK(0x00568ac0, hal_VecNormalizeTo);
 

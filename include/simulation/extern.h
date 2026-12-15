@@ -26,6 +26,6 @@ RE_FUNC(0x00568870, void, __fastcall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
 RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x005689D0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x00568A50, f32, __fastcall, hal_VecLength, (HalVec3* v));
-RE_FUNC(0x00568A80, void, __fastcall, hal_VecNormalize, (HalVec3* v));
+RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
 RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
