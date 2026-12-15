@@ -16,7 +16,23 @@ Ported (hooked) functions:
 * WorldObjects spawn code (Actor_Spawn/SpawnAlt, gates, stage counts, ApplyFlags, ApplyEventResult), hand checked.
 * Hand-decompiled handlers: SoundBox (0x4AA290, UpdateTrigger, InitLinks), NonDestructible (0x4A0630), ObjGenerator
   (0x4A0BC0), TechItem (0x4ADF40). Each has its vars struct with static_asserted offsets.
-The remaining handlers (about 235 functions, 200 KB) are named only.
+Round 3 (hand decompiled and checked branch by branch against the disassembly, 93 more hooks): SelectTarget, UpdateTimers,
+UpdateFollowLeader, AimGun (ATAT/ATPT/ATST/Turret_B/Convoy A,B,D), AdvanceAnim and SwitchAnim (the three walkers),
+Atat Attach/DetachEffects, hover bob helpers (UpdateSpin, Train_UpdateWheelRoll), RadarDish_UpdateSpin, every
+StartLoopSfx/StopLoopSfx and per-kind PlaySfx, Train_PlaySfx_0, level reset hooks and small callbacks.
+Still named only (about 140 functions): all `*_Handler`, `*_UpdateMove`, `*_OnAiReset`, `*_SpawnEffects`, `*_SwapModel`,
+`*_UpdateDrawFrames`, the other AimGun variants and the Devastator/Train/Wingman internals.
+
+Shared building blocks in include/missions/objects.h (each documents its original):
+`Obj_StepFlashTimer` (hit flash: t 0..1, ramp up 0.2 then down), `Obj_TiltFrameForFollow` (follow-leader prologue),
+`Obj_UpdateHoverSpin`, `Obj_AdvanceAnim` (walker clip clock with footstep events), `Obj_StartLoopSfx[At]`, `VarAt<T>(vars, ofs)`
+for vars blocks whose struct is not mapped yet. Vehicle types keep the AiSys at vars+0x38; Train and Convoy keep per-car state in
+the block pointed to by AiSys+0x1a8.
+
+Facts learned (the Ghidra output was wrong about all of them): `Ai_SelectTarget(ai, mode1, mode2, dt)` takes four arguments
+(the actor's sight modes, 6 = keep); AI gun callbacks are `s32 (GameObj *obj, s32 which)` returning 0 and fire through
+`AiMove_GunAimSpeed` + `Ai_FireWeapon` (the shell then gets message 10 with a small init block); `Trooper_UpdateFollowLeader`
+has a dead branch (constant condition) calling Trooper_UpdateFollowGun, which is therefore unreachable.
 
 Tools (tools/missions, paths from common.py, env RS_ROOT / MISSIONS_OUT):
 * `audit_hooks.py src/Objects/*.cpp [--all] [--calls]` compares every hook with the original: `ret N`, conditional-branch and
