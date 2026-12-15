@@ -1,0 +1,91 @@
+// audio: visual effects (Sfx_*, SfxObj_*), src/main/sfx_holger.c, sfx_jens.c, sfx_obj.c (0047f124-004876b9).
+// Not audio: explosions, flashes, trails, glows, water spray, smoke and debris objects. They are built on
+// Obj_Create handlers (simulation/sim.h) and the particle emitters of renderer. All functions are __cdecl.
+// missions (include/missions/objects.h) still binds some of these by address: a TU must not see both headers.
+#pragma once
+#include "re/hook.h"
+#include "platform/base.h"
+#include "renderer/hal.h"
+#include "simulation/object.h"
+#include "simulation/sim.h"
+#include "simulation/extern.h"
+#include "simulation/camera.h"
+
+// ---- renderer particle emitters (types/24_renderer_renderfx.h ParticleEmitterParams, 0x80 bytes) ----
+typedef struct SfxEmitterParams {
+    f32 radius; HalVec3 pos; HalVec3 vel; f32 speedVar; HalVec3 dir; HalVec3 side; f32 spawnRadius;
+    s16 spreadDir; s16 spreadSide; f32 rate; f32 rateVar; f32 rateDecay; f32 life; f32 lifeVar; f32 drag;
+    f32 unk58; f32 unk5c; void* childHandler; u16* frames; u32* colors; u8 numFrames; u8 numColors; u16 pad6e;
+    u16 sizeStart; u16 sizeEnd; s16 maxParticles; u16 pad76; u32 meshFlags; u16 flags; u16 pad7e;
+} SfxEmitterParams;
+_Static_assert(sizeof(SfxEmitterParams) == 0x80, "SfxEmitterParams");
+
+RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (SfxEmitterParams* params));
+RE_FUNC(0x0047337B, void, __cdecl, Particle_AddForce, (s16 id, void* force));
+RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));
+#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)   // sprite material table
+#define g_ParticleColors  RE_GLOBAL(0x00704CC8, u32*)   // colour table (part_pal)
+
+// ---- globals of the effect code ----
+#define g_sfxReduced     RE_GLOBAL(0x0064AF0C, u8)      // reduced-effects flag (halves sizes, skips some flashes)
+#define g_sfxWaterSpray  RE_GLOBAL(0x0064BC88, u8)      // water spray model loaded (Sfx_InitWaterSpray)
+#define g_waterLevelOffs RE_GLOBAL(0x00703DC8, f32)     // subtracted from the ground height of water
+#define g_missionTime    RE_GLOBAL(0x00704268, f32)
+#define g_lastDecalTime  RE_GLOBAL(0x0064BCDC, f32)     // time of the last ground decal of the player
+#define g_sfxForceDust   ((void*)0x0064BCB8)            // particle force of the dust puff
+#define g_sfxForceSmoke  ((void*)0x0064BC90)            // particle force of the smoke puff
+#define g_sfxRingColor   ((void*)0x00704080)
+#define g_sfxHitColor    ((void*)0x007040E0)
+
+// ---- original functions and globals of other areas (own bindings: simulation/craft_fn.h binds Sfx_* too) ----
+#define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
+#define g_HeightCache  RE_ARRAY(0x007064A4, u8)
+RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
+RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
+RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, void* out));
+RE_FUNC(0x004C359B, void, __cdecl, Flash_Spawn, (f32* pos, f32 scale, void* color));
+RE_FUNC(0x004885F3, void, __cdecl, Shadow_CreateDecal, (f32 x, f32 z, f32 halfWidth, f32 halfLength, u16 type));
+RE_FUNC(0x004C3534, void, __cdecl, Fireball_SpawnEx, (f32* pos, f32 a, f32 b, f32 c));
+RE_FUNC(0x00414437, u8, __cdecl, CraftFx_ExplosionRumble, (void* listener, f32* pos, f32 a, f32 radius, f32 b));
+
+// Object frame followed by a scale vector (0x30 bytes): the frame block handed to the shockwave sprite.
+typedef struct SfxFrame {
+    ObjFrame f;
+    f32 scale[3];
+} SfxFrame;
+_Static_assert(sizeof(SfxFrame) == 0x30, "SfxFrame");
+
+// ---- sfx_holger.c ----
+void __cdecl Sfx_SpawnDebris(HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale);
+void __cdecl Sfx_RandomConeDir(HalVec3* dir, HalVec3* out, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase);
+void __cdecl Sfx_RandomConeDirMin(HalVec3* dir, HalVec3* out, f32 len, s32 spreadDeg, s32 minDeg, s32 yawRange, s32 yawBase);
+void __cdecl Sfx_RandomRange(f32* out, f32 lo, f32 hi);
+void __cdecl Sfx_SpawnShockwave(s32 type, void* frame, void* color, f32 startScale, f32 endScale, f32 life);
+void __cdecl Sfx_SpawnExplosionFlash(s32 type, HalVec3* pos, HalVec3* dir, void* color, f32 startScale, f32 endScale,
+                                     f32 lightScale, f32 life);
+void __cdecl Sfx_SpawnFlash(HalVec3* pos, HalVec3* dir, void* color, f32 startScale, f32 endScale, f32 life);
+void __cdecl Sfx_SpawnFlashDefault(HalVec3* pos, HalVec3* dir, void* color, f32 endScale, f32 life);
+s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32* offset, void* colours, u8 flagA, u8 flagB);
+s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char* nodeName, u8 sub, void* colours, u8 flagA);
+void __cdecl Sfx_KillTrail(s16 trailObj);
+
+// ---- sfx_jens.c ----
+void __cdecl Sfx_SpawnWaterSplash(HalVec3* pos, f32 size, f32 height, f32 a, f32 life, f32 b);
+u16 __cdecl Sfx_SpawnSmokeEmitter(HalVec3* pos, s16 parentObj, f32 size, f32 a, f32 rate, f32 count);
+u16 __cdecl Sfx_SpawnDustPuff(HalVec3* pos, f32 size, f32 life);
+u16 __cdecl Sfx_SpawnFireEmitter(HalVec3* pos, s16 parentObj, f32 size, f32 a, f32 rate, f32 count);
+f32 __cdecl Sfx_DistanceToCamera(HalVec3* pos);
+u16 __cdecl Sfx_SpawnSmokePuff(HalVec3* pos, f32 size, f32 life);
+u8 __cdecl Sfx_IsVisible(HalVec3* pos, f32* outDist);
+u8 __cdecl Sfx_SpawnGroundImpact(HalVec3* pos, HalVec3* vel, u16 objId);
+void __cdecl Sfx_SpawnWaterRing(HalVec3* pos, f32 r0, f32 r1, f32 a, f32 life);
+void __cdecl Sfx_SpawnEmbers(HalVec3* pos, f32 size);   // callers may push two more (ignored) arguments
+void __cdecl Sfx_GetObjectExtents(u16 objId, f32* halfSize, f32* center);
+void __cdecl Sfx_RandomSurfacePointLocal(u16 objId, f32* outLocal, f32 scale);
+void __cdecl Sfx_SpawnWaterColumn(HalVec3* pos, HalVec3* dir, f32 r0, f32 r1, f32 a, f32 b, f32 life);
+void __cdecl Sfx_SpawnBurningWreck(HalVec3* pos, u16 objId, f32 size, u8 persistent);
+s16 __cdecl Sfx_SpawnSprite(HalVec3* pos, u16 objId, f32 a, f32 b, f32 s0, f32 s1, f32 s2, f32 s3, f32 s4, f32 life);
+void __cdecl Sfx_SpawnSpriteDefault(HalVec3* pos, u16 objId, f32 a, f32 b, f32 life);
+void __cdecl Sfx_BacktrackPos(f32* posVel, void* unused, f32* out, f32 t);
+void __cdecl Sfx_RandomSurfacePoint(u16 objId, f32* outWorld, f32 scale);
+void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32* outWorld, f32* outLocal, f32 scale);

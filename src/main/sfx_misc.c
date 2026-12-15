@@ -5,7 +5,8 @@
 #include "renderer/hal.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
-#include "simulation/craft_fn.h"
+#include "simulation/camera.h"
+
 #include "audio/types.h"
 
 // hal_material (renderer), __fastcall
@@ -55,6 +56,7 @@ void __cdecl TexAnim_Update(f32 dt)
 RE_HOOK(0x0048C9B0, TexAnim_Update);
 
 // ---- tow cable ----
+RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 #define g_towLegNames  RE_ARRAY(0x005FC6F8, const char*)   // "llft","llrt","rlrt","rlft","llfb","llrb","rlrb","rlfb", NULL
 #define g_objListAll   RE_GLOBAL(0x007071C0, u16)         // list id iterated by the leg search (never written by code)
 
