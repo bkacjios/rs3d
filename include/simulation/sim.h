@@ -62,3 +62,8 @@ void __cdecl Euler_Lerp(f32* a, f32* b, f32 t, f32* out);   // per-angle Angle_L
 ModelDef* __cdecl Model_FindPooledDef(char* name);   // src/main/object.cpp
 // rsmath.c, still original: matrix -> position and Euler angles (yaw, pitch, roll).
 RE_FUNC(0x00477ADC, void, __cdecl, Mtx_ToEuler, (HalMatrix* m, HalVec3* pos, f32* euler));
+
+// object.c, still original (0x00464840, Ghidra "Camera_IsObjectVisible"): does the ray
+// origin..origin+delta hit the model instance (bounding sphere first)? Fills out; nonzero = hit.
+struct WorldHit;
+RE_FUNC(0x00464840, s32, __cdecl, Model_RayTest, (void* inst, HalVec3* origin, HalVec3* delta, struct WorldHit* out));

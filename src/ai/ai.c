@@ -429,6 +429,177 @@ void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode)
 }
 RE_HOOK(0x00402C27, Ai_Wobble);
 
+// ---------------------------------------------------------------------------------------------
+// Target queries (0x00402d26..0x004034bb). Ai_CollectTargets: the objects of one list that a
+// ray hits (model test), nearest first, the ray cut short by the terrain. Ai_FindBestTarget:
+// the objects of several lists inside a cone and a distance band, best first.
+#define g_AiObjLists  RE_ARRAY(0x007071A0, u16)   // g_ObjLists (message.c)
+#define g_AiLosCache  RE_ARRAY(0x007064A4, u8)    // World_LineOfSight cache
+
+// 0x00403127
+void __cdecl Ai_SwapTargets(f32* keys, u16* ids, s32 i, s32 j)
+{
+    f32 k = keys[i];
+    keys[i] = keys[j];
+    keys[j] = k;
+    u16 id = ids[i];
+    ids[i] = ids[j];
+    ids[j] = id;
+}
+RE_HOOK(0x00403127, Ai_SwapTargets);
+
+// 0x00403042: quicksort of keys[lo..hi] (and ids with them), smallest first. The pivot is the
+// middle element; a NaN key counts as smaller.
+void __cdecl Ai_SortTargets(f32* keys, u16* ids, s32 lo, s32 hi)
+{
+    if (lo >= hi)
+        return;
+    Ai_SwapTargets(keys, ids, lo, (lo + hi) / 2);
+    s32 last = lo;
+    for (s32 i = lo + 1; i <= hi; i++) {
+        if (!(keys[i] >= keys[lo]))
+            Ai_SwapTargets(keys, ids, ++last, i);
+    }
+    Ai_SwapTargets(keys, ids, lo, last);
+    Ai_SortTargets(keys, ids, lo, last - 1);
+    Ai_SortTargets(keys, ids, last + 1, hi);
+}
+RE_HOOK(0x00403042, Ai_SortTargets);
+
+// Next object of q->iter that the ray hits; its hit distance goes to q->hitDist.
+static u16 Ai_NextRayHit(AiRayQuery* q, u16 id)
+{
+    for (; id != 0xffff; id = List_Next(&q->iter)) {
+        GameObj* obj = Obj_Get(id);
+        WorldHit hit;
+        if (Model_RayTest(obj->inst, &q->origin, &q->delta, &hit) != 0) {
+            q->hitDist = hit.unk_18;
+            return id;
+        }
+    }
+    q->done = 1;
+    return 0xffff;
+}
+
+// 0x00402e41: start a ray query from ray (pos, then direction at +0xc) over q->range along
+// the direction; the terrain shortens it (q->range becomes the terrain hit distance). Returns
+// the first object of `list` the ray hits, or 0xffff.
+u16 __cdecl Ai_FindVisibleTarget(f32* ray, u16 list, AiRayQuery* q)
+{
+    q->done = 0;
+    memcpy(&q->origin, ray, sizeof(HalVec3));
+    q->hitDist = 0.0f;
+    q->count = 0;
+    q->delta.x = ray[3] * q->range;
+    q->delta.y = ray[4] * q->range;
+    q->delta.z = ray[5] * q->range;
+    WorldHit hit;
+    if (World_LineOfSight(&q->origin, &q->delta, g_AiLosCache, &hit) != 0) {
+        q->delta.x = hit.pos.x - q->origin.x;
+        q->delta.y = hit.pos.y - q->origin.y;
+        q->delta.z = hit.pos.z - q->origin.z;
+        q->range = hit.dist;
+    }
+    return Ai_NextRayHit(q, List_First(list, &q->iter));
+}
+RE_HOOK(0x00402E41, Ai_FindVisibleTarget);
+
+// 0x00402f9d: next object the ray hits, or 0xffff (also once the query is done).
+u16 __cdecl Ai_FindTargetInList(AiRayQuery* q)
+{
+    if (q->done != 0)
+        return 0xffff;
+    return Ai_NextRayHit(q, List_Next(&q->iter));
+}
+RE_HOOK(0x00402F9D, Ai_FindTargetInList);
+
+// 0x00402d26: up to 8 ray hits in q->ids / q->dists, nearest first. Returns the count.
+s32 __cdecl Ai_CollectTargets(f32* ray, u16 list, AiRayQuery* q)
+{
+    u16 id = Ai_FindVisibleTarget(ray, list, q);
+    while (q->count < 8 && id != 0xffff) {
+        q->dists[q->count] = q->hitDist;
+        q->ids[q->count] = id;
+        q->count++;
+        id = Ai_FindTargetInList(q);
+    }
+    if (q->count > 2) {
+        Ai_SortTargets(q->dists, q->ids, 0, q->count - 1);
+    } else if (q->count == 2 && q->dists[0] > q->dists[1]) {
+        f32 d = q->dists[0];
+        u16 i = q->ids[0];
+        q->dists[0] = q->dists[1];
+        q->ids[0] = q->ids[1];
+        q->dists[1] = d;
+        q->ids[1] = i;
+    }
+    return q->count;
+}
+RE_HOOK(0x00402D26, Ai_CollectTargets);
+
+// 0x0040318d: objects of the lists q->lists (0xff-terminated g_ObjLists indices) inside the
+// cone q->coneDeg around q->dir and between minRange and maxRange of q->pos, except
+// q->ignoreId (and, with skipFlag100, objects with flag 0x100). The position is the model
+// centre, else the frame. Up to 32 in q->ids sorted by distance + (1 - cos) * 100. Returns
+// the count; q->ids[0] is 0xffff when there is none.
+s32 __cdecl Ai_FindBestTarget(AiConeQuery* q)
+{
+    f32 keys[32];
+    s32 n = 0;
+    f32 cosLimit = (f32)crt_cos((double)(q->coneDeg * k_aiDegToRad));
+    q->ids[0] = 0xffff;
+    for (s32 i = 0; q->lists[i] != 0xff; i++) {
+        ObjListIter it;
+        for (u16 id = List_First(g_AiObjLists[q->lists[i]], &it); id != 0xffff; id = List_Next(&it)) {
+            if (id == q->ignoreId)
+                continue;
+            GameObj* obj = Obj_Get(id);
+            if (q->skipFlag100 != 0 && (obj->flags & 0x100) != 0)
+                continue;
+            HalVec3 d;
+            f32* p;
+            if (obj->inst != NULL) {
+                Object_GetCenter(obj->inst, &d);
+                p = &d.x;
+            } else if (obj->frame != NULL) {
+                p = (f32*)obj->frame;
+            } else {
+                continue;
+            }
+            d.x = p[0] - q->pos.x;
+            d.y = p[1] - q->pos.y;
+            d.z = p[2] - q->pos.z;
+            f32 d2 = d.x * d.x + d.y * d.y + d.z * d.z;
+            if (!(q->maxRange * q->maxRange >= d2))
+                continue;
+            if (q->minRange * q->minRange > d2)
+                continue;
+            f32 dot = hal_VecDot(&q->dir, &d);
+            f32 c = dot / hal_VecLength(&d);
+            if (!(c >= cosLimit))
+                continue;
+            q->ids[n] = id;
+            keys[n] = (f32)(crt_sqrt((double)d2) + (double)((k_aiOne - c) * k_percent));
+            n++;
+            if (n == 32)
+                goto sort;
+        }
+    }
+sort:
+    if (n > 2) {
+        Ai_SortTargets(keys, q->ids, 0, n - 1);
+    } else if (n == 2 && keys[0] > keys[1]) {
+        f32 k = keys[0];
+        u16 id = q->ids[0];
+        keys[0] = keys[1];
+        q->ids[0] = q->ids[1];
+        keys[1] = k;
+        q->ids[1] = id;
+    }
+    return n;
+}
+RE_HOOK(0x0040318D, Ai_FindBestTarget);
+
 // x87 `fcomp 0.0; test ah,0x40`: NaN counts as zero.
 static inline bool X87IsZeroAi(f32 x)
 {

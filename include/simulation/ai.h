@@ -65,6 +65,45 @@ static inline u8 AiGroup_UpdateRange(void* ai, f32 a, f32 b) { return Ai_TargetI
 static inline f32* AiGroup_GetLeaderPos(void* ai, f32* out) { return Ai_GetTargetFrame(ai, out); }
 static inline u16 AiGroup_GetLeader(void* ai) { return Ai_GetTargetId(ai); }
 
+// Ray query (Ai_CollectTargets etc., 0x60 bytes; the caller sets range).
+typedef struct AiRayQuery {
+    s16  count;             /* +0x00 */
+    u16  ids[8];            /* +0x02 nearest first */
+    u16  pad_12;
+    f32  range;             /* +0x14 ray length; cut to the terrain hit */
+    s16  done;              /* +0x18 iteration finished */
+    u16  pad_1a;
+    f32  hitDist;           /* +0x1c last hit (WorldHit.unk_18) */
+    f32  dists[8];          /* +0x20 */
+    ObjListIter iter;       /* +0x40 */
+    u16  pad_46;
+    HalVec3 delta;          /* +0x48 ray vector */
+    HalVec3 origin;         /* +0x54 */
+} AiRayQuery;
+_Static_assert(sizeof(AiRayQuery) == 0x60, "AiRayQuery size");
+
+// Cone query (Ai_FindBestTarget, 0x6c bytes).
+typedef struct AiConeQuery {
+    HalVec3 pos;            /* +0x00 */
+    HalVec3 dir;            /* +0x0c */
+    f32  coneDeg;           /* +0x18 half angle */
+    f32  maxRange;          /* +0x1c */
+    f32  minRange;          /* +0x20 */
+    u8  *lists;             /* +0x24 g_ObjLists indices, 0xff-terminated */
+    u16  ignoreId;          /* +0x28 */
+    u8   skipFlag100;       /* +0x2a skip objects with GameObj flag 0x100 */
+    u8   pad_2b;
+    u16  ids[32];           /* +0x2c best first; ids[0] = 0xffff when none */
+} AiConeQuery;
+_Static_assert(sizeof(AiConeQuery) == 0x6c, "AiConeQuery size");
+
+void __cdecl Ai_SwapTargets(f32* keys, u16* ids, s32 i, s32 j);
+void __cdecl Ai_SortTargets(f32* keys, u16* ids, s32 lo, s32 hi);   // quicksort, smallest key first
+u16 __cdecl Ai_FindVisibleTarget(f32* ray, u16 list, AiRayQuery* q);   // ray: pos, dir at +0xc
+u16 __cdecl Ai_FindTargetInList(AiRayQuery* q);
+s32 __cdecl Ai_CollectTargets(f32* ray, u16 list, AiRayQuery* q);      // up to 8, returns count
+s32 __cdecl Ai_FindBestTarget(AiConeQuery* q);                         // up to 32, returns count
+
 // ---- still original -------------------------------------------------------------------------
 // Gun timers (AiGun in craft.h, AiRec+0x138 gun 0, +0x164 gun 1; src/ai/ai.cpp, verified, 10
 // args). period, pause, shots, variance and coneDeg are f32 in the original and are passed here

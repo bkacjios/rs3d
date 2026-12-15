@@ -423,7 +423,7 @@
 004d9d56	Player_GetUnk290	u32 __cdecl Player_GetUnk290(s32 player)	returns g_Players[p] cv+0x290; 0 (with no boost) takes the secondary weapon offline [I]
 004d9d6a	Player_GetZoneList	u16 * __cdecl Player_GetZoneList(s32 player)	&g_Players[p].craft.zones (cv+0x34)
 # --- src/ai/ai.c: AiRec (GameObj.unk_10), health at +0x190 (per-difficulty table or value, see +0x1a7), objId +0x198, mode +0x19a
-00401000	Ai_InitHealth	void __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty (g_Unk705508); maxHealth at +0x194
+00401000	Ai_InitHealth	s32 __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty; with a level record maxHealth = saved health (+0x54)
 0040108c	Ai_GetHealth	s32 __cdecl Ai_GetHealth(void *ai)	
 004010bd	Ai_SubHealth	s32 __cdecl Ai_SubHealth(void *ai, s32 damage)	returns remaining health
 0040112a	Ai_GetDamageTaken	s32 __cdecl Ai_GetDamageTaken(void *ai)	maxHealth - health
@@ -433,12 +433,12 @@
 00401322	Ai_InViewCone	u8 __cdecl Ai_InViewCone(f32 *frame, f32 radius, f32 cosLimit, f32 *target, f32 unused, HalVec3 *outAxis)	
 0040141c	Ai_AngleTo	f32 __cdecl Ai_AngleTo(f32 *frame, f32 *target, HalVec3 *outAxis)	angle between frame forward and the target direction
 004014db	Ai_AngleToEx	f32 __cdecl Ai_AngleToEx(f32 *frame, f32 *target, HalVec3 *outAxis, f32 *outDist)	
-004015a7	Ai_IsVisible	u8 __cdecl Ai_IsVisible(HalVec3 *center, f32 radius)	sphere in any active viewport
+004015a7	Ai_IsVisible	u8 __cdecl Ai_IsVisible(HalVec3 *center, f32 radius)	sphere in an active viewport (hal_SphereInView on viewport+8)
 00401610	Ai_GetChoice	s32 __cdecl Ai_GetChoice(char *list, s32 index, char *out)	copies entry index of a '|'-separated list; list[0] is the count
 004016d0	Ai_GetRandomChoice	s32 __cdecl Ai_GetRandomChoice(char *list, char *out)	
 00401711	Ai_ReturnFalse	u8 __cdecl Ai_ReturnFalse(void)	
-00401718	Ai_OnDestroyed	s32 __cdecl Ai_OnDestroyed(void *ai, s8 silent, void *l3dParam, s8 savePos, void *out)	releases the map node, decrements group counters [I]
-004018df	Ai_SaveState	void __cdecl Ai_SaveState(void *ai, void *l3dParam)	stores position/euler back into the level record [I]
+00401718	Ai_OnDestroyed	u8 __cdecl Ai_OnDestroyed(void *ai, u8 destroyed, void *l3dParam, u8 savePos, s32 *flags)	puts the level record back on the map unless destroyed; group counters; Actor_ApplyFlags
+004018df	Ai_SaveState	void __cdecl Ai_SaveState(void *ai, void *l3dParam)	stores position/euler back into the level record
 00401954	Ai_SetMode	void __cdecl Ai_SetMode(void *ai, s16 mode)	mode 0..3, mirrored in GameObj.flags bits 6-7 as 3-mode
 004019af	Ai_GetMode	s32 __cdecl Ai_GetMode(void *ai)	
 004019be	Ai_InitWander	void __cdecl Ai_InitWander(void *ai, f32 coneA, f32 rateA, f32 coneB, f32 rateB)	[I]
@@ -465,12 +465,12 @@
 00402b36	Ai_SetDamageScale	u8 __cdecl Ai_SetDamageScale(void *ai, f32 v)	returns 1
 00402b49	Ai_TurnToLeader	void __cdecl Ai_TurnToLeader(void *ai, void *frame, f32 maxDist, f32 rate)	[I]
 00402c27	Ai_Wobble	void __cdecl Ai_Wobble(void *ai, void *frame, s32 mode)	[I]
-00402d26	Ai_CollectTargets	s32 __cdecl Ai_CollectTargets(void *a, u16 list, s16 *out)	up to 8 [I]
-00402e41	Ai_FindVisibleTarget	s16 __cdecl Ai_FindVisibleTarget(void *a, u16 list, s16 *out)	[I]
-00402f9d	Ai_FindTargetInList	s16 __cdecl Ai_FindTargetInList(void *a, u16 list)	[I]
-00403042	Ai_SortTargets	void __cdecl Ai_SortTargets(f32 *keys, s16 *ids, s32 lo, s32 hi)	quicksort [I]
-00403127	Ai_SwapTargets	void __cdecl Ai_SwapTargets(f32 *keys, s16 *ids, s32 i, s32 j)	
-0040318d	Ai_FindBestTarget	s32 __cdecl Ai_FindBestTarget(f32 *pos, f32 *dir, f32 range, s32 a, s32 b)	[I]
+00402d26	Ai_CollectTargets	s32 __cdecl Ai_CollectTargets(f32 *ray, u16 list, void *query)	up to 8 objects the ray hits, nearest first (AiRayQuery)
+00402e41	Ai_FindVisibleTarget	u16 __cdecl Ai_FindVisibleTarget(f32 *ray, u16 list, void *query)	starts a ray query (terrain-limited), first hit
+00402f9d	Ai_FindTargetInList	u16 __cdecl Ai_FindTargetInList(void *query)	next ray hit
+00403042	Ai_SortTargets	void __cdecl Ai_SortTargets(f32 *keys, u16 *ids, s32 lo, s32 hi)	quicksort, smallest first
+00403127	Ai_SwapTargets	void __cdecl Ai_SwapTargets(f32 *keys, u16 *ids, s32 i, s32 j)	
+0040318d	Ai_FindBestTarget	s32 __cdecl Ai_FindBestTarget(void *query)	cone/distance query over object lists, up to 32 sorted (AiConeQuery)
 004034bb	Obj_GetAiMode	s32 __cdecl Obj_GetAiMode(u16 id)	AI mode, or from flags bits 6-7 when the object has no AI
 # --- src/ai/ai_movement.c: movement controller inside AiRec, mode byte +0x112 (1 path, 2 heading, 3 orbit, 4 follow actor)
 00403509	AiMove_GunAimSpeed	s32 __cdecl AiMove_GunAimSpeed(void *ai, s32 a, s32 which, f32 *out)	[I]
@@ -597,7 +597,7 @@
 004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	
 004645a1	Camera_Frame	void __cdecl Camera_Frame(f32 dt)	updates all cameras and applies the view of each viewport
 00464604	Camera_RenderViews	void __cdecl Camera_RenderViews(void)	[I]
-00464840	Camera_IsObjectVisible	s32 __cdecl Camera_IsObjectVisible(void *a, u16 id)	bounding sphere vs view, used for target selection [I]
+00464840	Model_RayTest	s32 __cdecl Model_RayTest(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	ray vs model (bounding sphere first) [I]
 00464ae4	Camera_ClipObject	s32 __cdecl Camera_ClipObject(void *a, void *b)	[I]
 # --- src/main/radar.c (debug keys + HUD/targeting display)
 00475037	Debug_ScreenshotKey	void __cdecl Debug_ScreenshotKey(void)	key 0x59 -> Debug_SaveScreenshot
