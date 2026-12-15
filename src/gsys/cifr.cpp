@@ -31,7 +31,6 @@ RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void,  __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x0059EC10, char*, __cdecl,   CRT_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0059DCF0, void,  __cdecl,   CRT_assertfail, (const char* expr, const char* file, int line));
-RE_FUNC(0x004DE6DE, void,  __cdecl,   FF_ApplyStickRumble_, (u32 mask, s32 mode));
 
 #define VT(obj, off) (*reinterpret_cast<void***>(obj))[(off) / 4]
 typedef int (__stdcall *EffGetParamsFn)(void* self, void* eff, u32 flags);
@@ -446,6 +445,65 @@ u8 __cdecl Cifr_LoadEffectSet(s32 set)
 }
 RE_HOOK(0x004DE0E0, Cifr_LoadEffectSet);
 
+// Joystick axis clamp windows set by FF_ApplyStickRumble (floats at 006090e4..00609100).
+#define g_StickWin       RE_ARRAY(0x006090E4, f32)   // [0..3] x: A,B (hard), C,D (soft); [4..7] y: E,F,G,H
+#define g_OptIdfEnabled  RE_GLOBAL(0x005F8874, u8)
+#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
+#define g_RumbleLast     RE_ARRAY(0x00653138, f32)   // [0],[1] last rumble value seen per motor
+#define JOY_AXIS(sel, n) (*reinterpret_cast<s16*>(0x007048C4 + (u32)(sel) * 0x1c + (n) * 2))
+
+// clamp(cur, lo, hi) exactly as the original: cur < lo ? lo : (cur <= hi ? cur : hi)
+static f32 ClampWin(s16 cur, f32 lo, f32 hi)
+{
+    if ((f32)cur < lo)
+        return lo;
+    return (f32)cur <= hi ? (f32)cur : hi;
+}
+
+// 004de6de: push the stick axis into the per-effect window while a rumble timer is active.
+// mode 1 = right-hand effect window, 2 = left-hand; mask bit0/bit1 = motor that just started.
+void __cdecl FF_ApplyStickRumble(u32 mask, s32 mode)
+{
+    if (g_FFDisabled != 0 || g_OptIdfEnabled == 0 || (g_GameFlags & 0x20) || (g_GameFlags & 0x40))
+        return;
+    if (g_CifrLoadedSet < 9 && mode > -1) {
+        const s32* t = reinterpret_cast<const s32*>(0x00608FC0 + (u32)g_CifrLoadedSet * 0x20);
+        g_StickWin[0] = (f32)t[0];
+        g_StickWin[1] = (f32)t[1];
+        g_StickWin[2] = (f32)t[2];
+        g_StickWin[3] = (f32)t[3];
+        if (mode == 2) {
+            g_StickWin[5] = (f32)t[5];
+            g_StickWin[7] = (f32)t[7];
+            g_StickWin[6] = -1024.0f;
+            g_StickWin[4] = -1024.0f;
+        } else if (mode == 1) {
+            g_StickWin[4] = (f32)t[4];
+            g_StickWin[6] = (f32)t[6];
+            g_StickWin[7] = 1024.0f;
+            g_StickWin[5] = 1024.0f;
+        }
+    }
+    for (int m = 0; m < 2; m++) {
+        if (mask & (1u << m))
+            g_RumbleLast[m] = g_CtrlRumble[m];
+        f32 rumble = g_CtrlRumble[m];
+        if (!(rumble > 0.0f))
+            continue;
+        f32 saved = g_RumbleLast[m];
+        double scaled = (double)saved * 0.6;
+        s16* axis = &JOY_AXIS(g_SelectedJoystick, m);
+        f32* w = &g_StickWin[m * 4];
+        // m == 0 uses A,B / C,D (x); m == 1 uses E,F / G,H (y)
+        if (scaled <= (double)rumble && !(rumble > saved)) {
+            *axis = (s16)(s32)ClampWin(*axis, w[0], w[1]);
+        } else if (rumble >= 0.0 && !(scaled < (double)rumble)) {
+            *axis = (s16)(s32)ClampWin(*axis, w[2], w[3]);
+        }
+    }
+}
+RE_HOOK(0x004DE6DE, FF_ApplyStickRumble);
+
 // 004de1dd: play effect `effectId` with optional gain/direction/duration overrides (< 0 = keep).
 // rumbleMask bit0/bit1 start the controller rumble timers for the primary/secondary motor.
 u8 __cdecl FF_PlayEffect(u32 effectId, s32 gain, s32 direction, s32 durationMs, u8 rumbleMask)
@@ -484,7 +542,7 @@ u8 __cdecl FF_PlayEffect(u32 effectId, s32 gain, s32 direction, s32 durationMs, 
             g_CtrlRumble[0] = level;
         if (rumbleMask & 2)
             g_CtrlRumble[1] = level;
-        FF_ApplyStickRumble_(rumbleMask, (s32)effectId);
+        FF_ApplyStickRumble(rumbleMask, (s32)effectId);
     }
     g_FFEffectPlaying[effectId] = 1;
     return 1;
