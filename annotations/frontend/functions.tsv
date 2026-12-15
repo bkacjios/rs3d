@@ -174,7 +174,7 @@
 0043a9d7	LayerPool_SetPriority	void __cdecl LayerPool_SetPriority(LayerPool *p, FontLayer *l, u8 priority)	
 0043aa6f	LayerPool_BuildDrawList	FontLayer *__cdecl LayerPool_BuildDrawList(LayerPool *p)	links the visible, non-empty layers (next at +0, prev at +4) and returns the head
 # ---- load_save.c: profile progress, high scores and settings, in memory
-0043ac40	LoadSave_Init	void __cdecl LoadSave_Init(void)	boot: renders 0x20 black frames, clears g_SettingsBlock, GameInfo, loads defaults
+0043ac40	LoadSave_Init	void __cdecl LoadSave_Init(void)	boot: 32 black frames, clear settings block and GameInfo, 8 more frames, Settings_Load
 0043ad75	Save_NewGame	void __cdecl Save_NewGame(char *pilotName, u8 slot)	3 lives, clears progress, name <= 20 chars
 0043ae82	Save_ResetLives	void __cdecl Save_ResetLives(void)	g_Lives[0] = 3
 0043aeb8	Save_LoadSlot	void __cdecl Save_LoadSlot(u8 slot)	copies a slot's ProfileProgress into the live game state, unpacks medals
@@ -320,10 +320,10 @@
 0044f472	SaveSlots_Select	void __cdecl SaveSlots_Select(u8 slot, u32 arg)	
 0044f489	SaveSlots_Refresh	void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t)	
 0044f911	SaveSlots_UpdateScroll	void __cdecl SaveSlots_UpdateScroll(u32 a, f32 dt)	
-0044faaf	SaveSlots_GetSlotIndex	u32 __cdecl SaveSlots_GetSlotIndex(s32 s)	
+0044faaf	SaveSlots_GetSlotIndex	u32 __cdecl SaveSlots_GetSlotIndex(Menu *m)	fills the menu's slot entries in rotated order, shows the first card's medal counts; returns its index
 0044fb8c	SaveSlots_Update	void __cdecl SaveSlots_Update(f32 dt)	
-0044fda3	SaveSlots_SetColours	void __cdecl SaveSlots_SetColours(u32 a, s8 b, s8 c, s8 d, s8 e)	
-0044fe79	Title_FormatMedals	void __cdecl Title_FormatMedals(s32 s)	asserts medal_array[i] <= MEDAL_GOLD
+0044fda3	SaveSlots_SetColours	void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e)	
+0044fe79	Title_FormatMedals	void __cdecl Title_FormatMedals(const u8 *medals19)	gold/silver/bronze counts on font 8 layers 1..3 (NULL = empty slot)
 0045005a	Title_SetFontAlpha	void __cdecl Title_SetFontAlpha(f32 a)	
 004500a3	Title_InitGoldMedals	void __cdecl Title_InitGoldMedals(void)	frontend/gold_TM
 0045032d	Title_Shutdown	void __cdecl Title_Shutdown(s8 stopSpeech)	

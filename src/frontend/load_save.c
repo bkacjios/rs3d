@@ -431,3 +431,114 @@ u8 __cdecl Save_NoOp2(void)
     return g_CurrentSaveSlot;
 }
 RE_HOOK(0x0043B13B, Save_NoOp2);
+
+RE_FUNC(0x004DBA0B, void, __cdecl, HighScores_Save, (void));
+#define g_HighScoreRank RE_GLOBAL(0x00704254, u8)   // 1 + index of the current pilot's entry after an insert
+
+// 0043b55f: record the current pilot's medal tally for `mission` in the high-score table. The
+// score packs the number of bronze/silver/gold medals of the 19 missions (5 bits each). The
+// pilot's own entry is replaced when there is one; otherwise the score goes in front of the
+// first entry it ties or beats (the rest shift down, the last entry falls off). Then the table
+// is bubble-sorted by HighScores_Rank, the pilot's rank noted and the table saved.
+void __cdecl HighScores_Insert(u8 mission)
+{
+    g_HighScoreRank = 0;
+    u8 count[4] = {0, 0, 0, 0};      // the original leaves count[0] uninitialised; it is never read
+    for (s32 i = 0; i < 0x13; i++) {
+        if (g_MedalArray[i] > 0)
+            count[g_MedalArray[i]]++;
+    }
+    s32 score = count[1] | (count[2] << 5) | (count[3] << 10);
+
+    s32 own = -1;
+    for (s32 i = 0; i < 10; i++) {
+        if (g_HighScoreTable[i].ownerId == g_ProfileOwnerId) {
+            own = i;
+            break;
+        }
+    }
+    if (own != -1) {
+        HighScores_Set((u8)own, (u16)score, mission);
+    } else {
+        for (s32 i = 0; i < 10; i++) {
+            if (score < HighScores_Rank((u8)i))
+                continue;
+            for (s32 j = 8; j >= i; j--)
+                g_HighScoreTable[j + 1] = g_HighScoreTable[j];
+            HighScores_Set((u8)i, (u16)score, mission);
+            break;
+        }
+    }
+    for (s32 i = 0; i < 10; i++) {
+        for (s32 j = i + 1; j < 10; j++) {
+            if (HighScores_Rank((u8)i) < HighScores_Rank((u8)j)) {
+                HighScoreRecord tmp = g_HighScoreTable[i];
+                g_HighScoreTable[i] = g_HighScoreTable[j];
+                g_HighScoreTable[j] = tmp;
+            }
+        }
+    }
+    g_HighScoreRank = 0;
+    for (s32 i = 0; i < 10; i++) {
+        if (g_HighScoreTable[i].ownerId == g_ProfileOwnerId) {
+            g_HighScoreRank = (u8)(i + 1);
+            break;
+        }
+    }
+    HighScores_Save();
+}
+RE_HOOK(0x0043B55F, HighScores_Insert);
+
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x0056EA70, u8, __fastcall, hal_SetBorderColor, (u8 r, u8 g, u8 b));
+RE_FUNC(0x0043E41D, u8, __cdecl, Input_GetEnabled, (void));
+
+// 0043ac40: boot: show black for 32 frames (empty 320x224 view, FOV 45), clear the settings
+// block and GameInfo, reset the front-end flags, 8 more frames, then load the saved settings
+void __cdecl LoadSave_Init(void)
+{
+    u32 view[0x68 / 4];
+    memset(view, 0, 0x5c);
+    view[4] = 0x140;
+    view[5] = 0xe0;
+    view[6] = 0xa0;
+    view[7] = 0x70;
+    view[8] = 0x42340000;       // 45.0f
+    view[9] = 0x3f000000;       // 0.5f
+    view[10] = 0x41200000;      // 10.0f
+    hal_MtxIdentity((HalMatrix*)&view[11]);
+    hal_SetBorderColor(0, 0, 0);
+    for (u32 i = 0; i < 0x20; i++) {
+        gsys_PollInput();
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        hal_RenderView(view);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+    }
+    memset((void*)0x006477F0, 0, 0x414);
+    GameInfo_Reset();
+    RE_GLOBAL(0x007041E0, u8) = 0;      // g_FrontendActive
+    RE_GLOBAL(0x007041CF, u8) = 0;
+    RE_GLOBAL(0x00704200, u8) = 0;
+    RE_GLOBAL(0x0070426C, u8) = 0;
+    RE_GLOBAL(0x00704960, u8) = 1;
+    RE_GLOBAL(0x00704961, u8) = 0;
+    for (u32 i = 0; i < 8; i++) {
+        gsys_PollInput();
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        hal_RenderView(view);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+    }
+    g_InputLocked = (Input_GetEnabled() != 0) ? 0 : 1;
+    Settings_Load();
+}
+RE_HOOK(0x0043AC40, LoadSave_Init);

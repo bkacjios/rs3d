@@ -371,7 +371,7 @@ RE_HOOK(0x00456BF4, Slider_Create);
 #define M16(m, o) (*(u16*)((u8*)(m) + (o)))
 #define M32(m, o) (*(u32*)((u8*)(m) + (o)))
 RE_FUNC(0x00451EE6, void, __cdecl, Menu_ShowItems, (Menu* m, u32 mask, u8 flag));
-RE_FUNC(0x0044FAAF, u32, __cdecl, SaveSlots_GetSlotIndex, (Menu* m));
+u32 __cdecl SaveSlots_GetSlotIndex(Menu* m);
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
 
 // 00452b04: confirm dialog ("yes"/"no" texts 0xbd, 0xbf, 0xc0): items 2..4 shown; `b` removes one
@@ -451,3 +451,106 @@ void* __cdecl Menu_Setup(Menu* def)
     return (void*)0x0064A4A8;
 }
 RE_HOOK(0x00452C01, Menu_Setup);
+
+RE_FUNC(0x0043A9D7, void, __cdecl, LayerPool_SetPriority, (LayerPool* pool, FontLayer* layer, u8 priority));
+
+// The save-slot picker draws 3 slot cards of 0x48 bytes at 0064a880 (partial layout)
+#define SLOT(i)   ((u8*)0x0064A880 + (u32)(i) * 0x48)
+
+// 0044f317: reset the three visible slot cards
+void __cdecl SaveSlots_Clear(void)
+{
+    for (u8 i = 0; i < 3; i++) {
+        u8* s = SLOT(i);
+        *(u32*)(s + 0x00) = 0;
+        *(u16*)(s + 0x04) = 0;
+        *(u16*)(s + 0x06) = 0;
+        *(u32*)(s + 0x08) = 0x3f800000;
+        *(u32*)(s + 0x0c) = 0;
+        s[0x14] = 0;
+        s[0x14] = 0;
+        s[0x16] = 0;
+        *(u32*)(s + 0x18) = 0;
+        s[0x20] = 0;
+        s[0x21] = 0;
+        s[0x41] = 3;
+        *(u32*)(s + 0x1c) = 0x3f800000;
+        s[0x15] = 1;
+        *(u32*)(s + 0x44) = 0;
+    }
+}
+RE_HOOK(0x0044F317, SaveSlots_Clear);
+
+// 0044fda3: slot text fade. c: set the alpha (a*254) of font 5 layers 2..4; b: store `a` as the
+// alpha (+0x1c) of each card, skipping the selected card unless d is set and the others when e is
+void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e)
+{
+    if (c) {
+        for (u8 i = 2; i < 5; i++)
+            Font_SetLayerAlpha(5, i, (s8)(s32)(a * RE_GLOBAL(0x005BFF00, f32)));
+    }
+    if (b) {
+        s32 selected = RE_GLOBAL(0x0064A9CC, s8);
+        for (u8 i = 0; i < 3; i++) {
+            if ((s32)i == selected && !d)
+                continue;
+            if ((s32)i != selected && e)
+                continue;
+            *(f32*)(SLOT(i) + 0x1c) = a;
+        }
+    }
+}
+RE_HOOK(0x0044FDA3, SaveSlots_SetColours);
+
+// 0044fe79: the medal count line (gold / silver / bronze) of the title's slot card; `medals` is
+// 19 medal levels (0..3) or NULL for an empty slot
+void __cdecl Title_FormatMedals(const u8* medals)
+{
+    u8 count[4] = {0, 0, 0, 0};
+    char text[0x40];
+    if (medals) {
+        for (u8 i = 0; i < 0x13; i++) {
+            FRONTEND_ASSERT(medals[i] <= 3, "medal_array[i] <= MEDAL_GOLD", "title.c", 0xb54);
+            count[medals[i]]++;
+        }
+    }
+    sprintf(text, "~%d\n\n~~~~~~~~~%d\n\n~~~~~~~~%d", count[3], count[2], count[1]);
+    Font_SetText(8, (char*)0x005F3F5C, 1, -0xb4, -0x7f);
+    Font_SetText(8, text, 2, -0xbc, -0x7f);
+    Font_SetText(8, text, 3, -0xbb, -0x7d);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 1), 0xf);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 2), 0xa);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 3), 0xc);
+    Font_SetLayerColour(8, 1, (u8*)0x005F29BC);
+    Font_SetLayerColour(8, 2, (u8*)0x005F29BC);
+    Font_SetLayerColour(8, 3, (u8*)0x005F29B8);
+    Font_CentreLayer(8, 1, 1.0f);
+    Font_CentreLayer(8, 2, 1.2f);
+    Font_CentreLayer(8, 3, 1.2f);
+    Title_SetFontAlpha(0.0f);
+}
+RE_HOOK(0x0044FE79, Title_FormatMedals);
+
+RE_FUNC(0x0043B2F2, void, __cdecl, Save_UnpackMedals, (void* progress, u8* medals19));
+
+// 0044faaf: fill the menu's three slot entries (+8, +0x10, +0x14: card addresses; +0xc: the
+// first card's text) in rotated order for the current scroll position, and show the medal
+// count of the card that ends up first. Returns that card's index.
+u32 __cdecl SaveSlots_GetSlotIndex(Menu* m)
+{
+    u8 medals[0x14];
+    s8 first = (s8)((3 - RE_GLOBAL(0x00649C6C, s8)) % 3);
+    M32(m, 0x8) = (u32)(0x0064A890 + (s32)first * 0x48);
+    M32(m, 0xc) = (u32)TextRes_GetString(*(u8*)(0x0064A894 + (s32)first * 0x48) + 0x92);
+    M32(m, 0x10) = (u32)(0x0064A890 + ((first + 1) % 3) * 0x48);
+    M32(m, 0x14) = (u32)(0x0064A890 + ((first + 2) % 3) * 0x48);
+    u32 progress = *(u32*)(0x0064A88C + (s32)first * 0x48);
+    if (progress != 0) {
+        Save_UnpackMedals((void*)progress, medals);
+        Title_FormatMedals(medals);
+    } else {
+        Title_FormatMedals(NULL);
+    }
+    return (u8)first;
+}
+RE_HOOK(0x0044FAAF, SaveSlots_GetSlotIndex);
