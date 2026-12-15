@@ -1,0 +1,171 @@
+// HAL start-up and mode change (hal/hal_init.c): hal_Init 0x0056eb10, hal_InitCommon 0x0056ec00 and hal_SetMode 0x0056edd0.
+// The driver is picked by the driver argument: 0 Glide, 1 Direct3D.
+#include <windows.h>
+#include <string.h>
+#include "re/hook.h"
+#include "renderer/hal.h"
+
+RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
+RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+RE_FUNC(0x00587A10, void, __fastcall, gsys_LogLine, (const char* text));
+
+// Backends. The arguments are passed through untouched (the callees read the low half they need): ecx width, edx height,
+// then bpp, borderTop, borderBottom and the backend specific words on the stack.
+RE_FUNC(0x005777A0, u32, __fastcall, glide_Init, (u32 width, u32 height, u32 bpp, u32 top, u32 bottom, u32 a, u32 b));
+RE_FUNC(0x0057C1A0, u32, __fastcall, d3d_Init, (u32 width, u32 height, u32 bpp, u32 top, u32 bottom, u32 a, u32 b));
+RE_FUNC(0x00576710, u32, __fastcall, glide_SetMode, (u32 width, u32 height, u32 bpp, u32 top, u32 bottom, u32 a));
+RE_FUNC(0x0057BBF0, u32, __fastcall, d3d_SetMode, (u32 width, u32 height, u32 bpp, u32 top, u32 bottom, u32 a));
+
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+RE_FUNC(0x005696A0, void, __cdecl, hal_TexInit, (void));
+RE_FUNC(0x0056A2F0, void, __cdecl, hal_ClearSortTables, (void));
+RE_FUNC(0x0056EDB0, void, __cdecl, hal_SetDefaultFog, (void));
+RE_FUNC(0x0056EA60, u8, __fastcall, hal_EnableFog, (u8 on));
+RE_FUNC(0x0056EA70, u8, __fastcall, hal_SetBorderColor, (u8 r, u8 g, u8 b));
+RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
+RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));
+RE_FUNC(0x0056DF70, u8, __fastcall, hal_SetClearRectList, (void* list));
+RE_FUNC(0x0056B490, u8, __cdecl, hal_IsAlphaTestSupported, (void));
+RE_FUNC(0x0056E320, u8, __cdecl, hal_ClearRectOff, (void));
+RE_FUNC(0x0056A080, void, __cdecl, hal_TimerReset, (void));
+RE_FUNC(0x0057C760, void, __cdecl, hal_ClearHooks, (void));
+RE_FUNC(0x0057C780, void, __cdecl, hal_HookInit, (void));
+RE_FUNC(0x0056EF50, void, __cdecl, hal_CreateFBSemaphore, (void));
+RE_FUNC(0x0056EBD0, void, __cdecl, hal_CreateRenderSemaphore, (void));
+
+#define g_halWidth              RE_GLOBAL(0x007907e0, s16)
+#define g_halHeight             RE_GLOBAL(0x007907e2, s16)
+#define g_halBorderTop          RE_GLOBAL(0x007907e4, s16)
+#define g_halModeHeight         RE_GLOBAL(0x007907e6, s16)
+#define g_halAspect             RE_GLOBAL(0x007907e8, f32)
+#define g_halBpp                RE_GLOBAL(0x007907ec, u16)
+#define g_halFrameParity        RE_GLOBAL(0x00790818, u8)
+#define g_halDriverType         RE_GLOBAL(0x00790830, u8)
+#define g_halModeChanged        RE_GLOBAL(0x00790831, u8)
+#define g_halFrameStamp         RE_GLOBAL(0x00790814, u32)
+#define g_halDefaultRenderMode  RE_GLOBAL(0x007907f0, u32)   // written as a dword (original quirk)
+#define g_halAlphaTest          RE_GLOBAL(0x0079081a, u8)
+#define g_halMatrixPool0        RE_GLOBAL(0x0073d7d0, void*)
+#define g_halMatrixPool1        RE_GLOBAL(0x0073d7d4, void*)
+#define g_halSpritePool0        RE_GLOBAL(0x007905d0, void*)
+#define g_halSpritePool1        RE_GLOBAL(0x007905d4, void*)
+#define g_halUnk743168          RE_GLOBAL(0x00743168, u32)   // cleared with the mode, purpose not yet known
+#define g_halUnk74316c          RE_GLOBAL(0x0074316c, u32)
+#define g_halMaterials          RE_ARRAY(0x0079ae80, HalMaterial)
+
+// 0056ec00 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, driver; ret 0x10): set the display
+// globals, reset the material table, create the default material and the matrix / sprite pools (two of each for the
+// double buffered frames) and reset the dependent subsystems. Returns 0 if the default material or a pool could not be
+// created.
+u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 borderBottom, u32 driver)
+{
+    g_halWidth = (s16)width;
+    g_halHeight = (s16)height;
+    g_halBorderTop = (s16)borderTop;
+    g_halModeHeight = (s16)((u32)height + borderTop + borderBottom);
+    g_halBpp = (u16)bpp;
+    g_halAspect = 1.3333334f;
+    g_halDriverType = (u8)driver;
+    g_halFrameParity = 0;
+    g_halModeChanged = 0;
+    g_halUnk743168 = 0;
+    g_halUnk74316c = 0;
+    for (int i = 0; i < 0x800; i++)
+        g_halMaterials[i].flags = 0;
+
+    HalMaterial tmpl;
+    memset(&tmpl, 0, sizeof tmpl);
+    tmpl.texture = 0xffff;
+    memcpy(tmpl.name, "mat_default", 12);
+    tmpl.flags = 2;
+    if ((u16)hal_MaterialCreateAuto(&tmpl, NULL, 1) == 0xffff)
+        return 0;
+    g_halMatrixPool0 = gsys_malloc(0x6000, 0);
+    if (!g_halMatrixPool0)
+        return 0;
+    g_halMatrixPool1 = gsys_malloc(0x6000, 0);
+    if (!g_halMatrixPool1) {
+        gsys_free(g_halMatrixPool0);
+        return 0;
+    }
+    g_halSpritePool0 = gsys_malloc(0xc000, 0);
+    if (!g_halSpritePool0) {
+        gsys_free(g_halMatrixPool1);
+        gsys_free(g_halMatrixPool0);
+        return 0;
+    }
+    g_halSpritePool1 = gsys_malloc(0xc000, 0);
+    if (!g_halSpritePool1) {
+        gsys_free(g_halSpritePool0);
+        gsys_free(g_halMatrixPool1);
+        gsys_free(g_halMatrixPool0);
+        return 0;
+    }
+    hal_TexInit();
+    hal_ClearSortTables();
+    hal_SetDefaultFog();
+    hal_EnableFog(0);
+    hal_SetBorderColor(0, 0, 0x3c);
+    hal_SetBorderFlagA(1);
+    hal_SetBorderFlagB(1);
+    hal_SetBorderFlagC(1);
+    hal_SetClearRectList(NULL);
+    g_halFrameStamp = 1;
+    g_halDefaultRenderMode = 2;
+    g_halAlphaTest = hal_IsAlphaTestSupported();
+    hal_ClearRectOff();
+    hal_TimerReset();
+    return 1;
+}
+RE_HOOK(0x0056ec00, hal_InitCommon);
+
+// 0056eb10 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, unused, unused, driver, a, b; ret 0x20):
+// start the driver (Glide or Direct3D, `a` and `b` are its extra arguments: Direct3D vsync and flags) and then the common
+// layer, the hooks and the two semaphores. With an unknown driver the "backend succeeded" result is the low byte of
+// borderBottom, as in the original. Returns 1 on success.
+u8 __fastcall hal_Init(u32 width, u32 height, u32 bpp, u32 borderTop, u32 borderBottom, u32 unused1, u32 unused2, u32 driver,
+                       u32 a, u32 b)
+{
+    u8 ok;
+    if ((u8)driver == 0)
+        ok = (u8)glide_Init(width, height, bpp, borderTop, borderBottom, a, b);
+    else if ((u8)driver == 1)
+        ok = (u8)d3d_Init(width, height, bpp, borderTop, borderBottom, a, b);
+    else
+        ok = (u8)borderBottom;
+    if (!ok) {
+        gsys_LogLine("*** Gfx driver level could not be initialized.");
+        return 0;
+    }
+    if (!hal_InitCommon((u16)width, (u16)height, bpp, borderTop, borderBottom, driver)) {
+        gsys_LogLine("*** Logic level could not be initialized (Out of memory?).");
+        return 0;
+    }
+    hal_ClearHooks();
+    hal_HookInit();
+    hal_CreateFBSemaphore();
+    hal_CreateRenderSemaphore();
+    return 1;
+}
+RE_HOOK(0x0056eb10, hal_Init);
+
+// 0056edd0 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, unused, unused, driver, vsync; ret 0x1c): change the
+// display mode through the driver and, if that worked, re-run hal_InitCommon (which resets the materials and pools).
+// Returns 0 if the driver refused (for an unknown driver the low byte of borderBottom decides), else hal_InitCommon's result.
+u8 __fastcall hal_SetMode(u32 width, u32 height, u32 bpp, u32 borderTop, u32 borderBottom, u32 unused1, u32 unused2, u32 driver,
+                          u32 vsync)
+{
+    u8 ok;
+    if ((u8)driver == 0)
+        ok = (u8)glide_SetMode(width, height, bpp, borderTop, borderBottom, vsync);
+    else if ((u8)driver == 1)
+        ok = (u8)d3d_SetMode(width, height, bpp, borderTop, borderBottom, vsync);
+    else
+        ok = (u8)borderBottom;
+    if (!ok)
+        return 0;
+    return hal_InitCommon((u16)width, (u16)height, bpp, borderTop, borderBottom, driver);
+}
+RE_HOOK(0x0056edd0, hal_SetMode);
