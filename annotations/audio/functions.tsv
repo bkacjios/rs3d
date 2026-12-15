@@ -194,7 +194,7 @@
 0058d092	dataRemoveFX	u32 __fastcall dataRemoveFX(u16 id)	
 0058d154	dataInsertMacro	u32 __fastcall dataInsertMacro(u16 id, void* macro)	hash bucket id>>6 (512 buckets) over sorted table of max 0x400
 0058d33f	dataRemoveMacro	u32 __fastcall dataRemoveMacro(u16 id)	
-0058d49d	sndBSearch	void* __fastcall sndBSearch(void* key, void* base, u32 num, u32 size, s32 (__cdecl *cmp)(void*, void*))	binary search, returns element or 0
+0058d49d	sndBSearch	void* __fastcall sndBSearch(void* key, void* base, u32 num, u32 size, void* cmp)	binary search, returns element or 0
 0058d521	dataMacroCmp	s32 __cdecl dataMacroCmp(DATA_ID_PTR* a, DATA_ID_PTR* b)	id at +4
 0058d53c	dataGetMacro	MAC_CMD* __fastcall dataGetMacro(u16 id)	via hash bucket + bsearch
 0058d5d2	dataSDirCmp	s32 __cdecl dataSDirCmp(DATA_SDIR_REF* a, DATA_SDIR_REF* b)	id at +8
@@ -482,7 +482,7 @@
 00599dc0	streamInit	void __cdecl streamInit(void)	clears stream table 007c1760[numVoices] (0x18 bytes each)
 00599df6	streamHandle	void __cdecl streamHandle(void)	per mix tick: for each active stream compare voice play pos with last pos and call user callback(buf1,len1,buf2,len2,user) for the consumed region (split at wrap)
 00599fbb	streamFixGuards	void __cdecl streamFixGuards(void)	for each active stream copy first 4 samples past buffer end (4-tap interpolation guard)
-0059a014	sndStreamAlloc	s32 __fastcall sndStreamAlloc(u8 prio, s16* buffer, u32 numSamples, u32 freq, u8 vol, u8 pan, u8 span, u8 auxVol, SND_STREAM_UPDATE_CALLBACK cb, u32 user)	allocates voice (0058df10), looping sample over whole buffer, pitch=freq/outRate*4096, vol/pan/span<<16; returns voice id or -1
+0059a014	sndStreamAlloc	s32 __fastcall sndStreamAlloc(u8 prio, s16* buffer, u32 numSamples, u32 freq, u8 vol, u8 pan, u8 span, u8 auxVol, void* cb, u32 user)	allocates voice (0058df10), cb is SND_STREAM_UPDATE_CALLBACK; looping sample over whole buffer, pitch=freq/outRate*4096, vol/pan/span<<16; returns voice id or -1
 0059a162	sndStreamAllocLength	u32 __fastcall sndStreamAllocLength(u32 numSamples)	bytes = numSamples*2 + 8 (4 guard samples)
 0059a174	sndStreamMixParameter	void __fastcall sndStreamMixParameter(s32 stid, u8 vol, u8 pan, u8 span)	locks, hwSetVolume(vol<<16,pan<<16,span<<16)
 0059a1db	sndStreamFree	void __fastcall sndStreamFree(s32 stid)	clears stream entry, frees voice (0058dfae)

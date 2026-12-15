@@ -170,32 +170,34 @@ typedef struct SYNTH_VOICE {
 } SYNTH_VOICE; /* 0x17c */
 
 /* SYNTH_VOICE.flags (0x24) */
-#define SYNTH_VOICE_FLAG_HWACTIVE      0x00000001 /* hw voice still busy at (re)start: break it first */
-#define SYNTH_VOICE_FLAG_STARTPENDING  0x00000002 /* allocated, macro not yet initialised by macHandle */
-#define SYNTH_VOICE_FLAG_WAITKEYOFF    0x00000004 /* WAIT ends on key-off */
-#define SYNTH_VOICE_FLAG_KEYOFF        0x00000008 /* key-off received */
-#define SYNTH_VOICE_FLAG_LEGATO        0x00000010 /* [?] voice may be retuned by legato/portamento start */
-#define SYNTH_VOICE_FLAG_SAMPLEPLAYING 0x00000020 /* STARTSAMPLE done */
-#define SYNTH_VOICE_FLAG_KILL          0x00000040 /* free voice at next macHandle */
-#define SYNTH_VOICE_FLAG_HWKEYOFF      0x00000080 /* KEYOFF macro cmd */
-#define SYNTH_VOICE_FLAG_FIXEDPITCH    0x00000100 /* SETPITCH used */
-#define SYNTH_VOICE_FLAG_ADSR          0x00000200 /* SETADSR used */
-#define SYNTH_VOICE_FLAG_PORTAMENTO    0x00000800 /* portamento slide running */
-#define SYNTH_VOICE_FLAG_PORTA_CTRL    0x00001000 /* portamento controlled by MIDI ctrl */
-#define SYNTH_VOICE_FLAG_VIBRATO       0x00002000
-#define SYNTH_VOICE_FLAG_VIB_MODWHEEL  0x00004000
-#define SYNTH_VOICE_FLAG_PANSLIDE      0x00008000
-#define SYNTH_VOICE_FLAG_ENVELOPE      0x00010000
-#define SYNTH_VOICE_FLAG_UNK20000      0x00020000 /* cmd 0x35 */
-#define SYNTH_VOICE_FLAG_UNK40000      0x00040000 /* cmd 0x34 */
-#define SYNTH_VOICE_FLAG_WAITSAMPLEEND 0x00080000
-#define SYNTH_VOICE_FLAG_VOLSEL        0x00100000
-#define SYNTH_VOICE_FLAG_PANSEL        0x00200000
-#define SYNTH_VOICE_FLAG_PITCHWSEL     0x00400000
-#define SYNTH_VOICE_FLAG_MODWSEL       0x00800000
-#define SYNTH_VOICE_FLAG_REVERBSEL     0x01000000
-#define SYNTH_VOICE_FLAG_PEDAL_PORTASEL 0x02000000
-#define SYNTH_VOICE_FLAG_SUSTAINED     0x04000000 /* key-off held back (pedal) */
+enum SYNTH_VOICE_FLAGS {
+    SYNTH_VOICE_FLAG_HWACTIVE = 0x00000001, /* hw voice still busy at (re)start: break it first */
+    SYNTH_VOICE_FLAG_STARTPENDING = 0x00000002, /* allocated, macro not yet initialised by macHandle */
+    SYNTH_VOICE_FLAG_WAITKEYOFF = 0x00000004, /* WAIT ends on key-off */
+    SYNTH_VOICE_FLAG_KEYOFF = 0x00000008, /* key-off received */
+    SYNTH_VOICE_FLAG_LEGATO = 0x00000010, /* [?] voice may be retuned by legato/portamento start */
+    SYNTH_VOICE_FLAG_SAMPLEPLAYING = 0x00000020, /* STARTSAMPLE done */
+    SYNTH_VOICE_FLAG_KILL = 0x00000040, /* free voice at next macHandle */
+    SYNTH_VOICE_FLAG_HWKEYOFF = 0x00000080, /* KEYOFF macro cmd */
+    SYNTH_VOICE_FLAG_FIXEDPITCH = 0x00000100, /* SETPITCH used */
+    SYNTH_VOICE_FLAG_ADSR = 0x00000200, /* SETADSR used */
+    SYNTH_VOICE_FLAG_PORTAMENTO = 0x00000800, /* portamento slide running */
+    SYNTH_VOICE_FLAG_PORTA_CTRL = 0x00001000, /* portamento controlled by MIDI ctrl */
+    SYNTH_VOICE_FLAG_VIBRATO = 0x00002000,
+    SYNTH_VOICE_FLAG_VIB_MODWHEEL = 0x00004000,
+    SYNTH_VOICE_FLAG_PANSLIDE = 0x00008000,
+    SYNTH_VOICE_FLAG_ENVELOPE = 0x00010000,
+    SYNTH_VOICE_FLAG_UNK20000 = 0x00020000, /* cmd 0x35 */
+    SYNTH_VOICE_FLAG_UNK40000 = 0x00040000, /* cmd 0x34 */
+    SYNTH_VOICE_FLAG_WAITSAMPLEEND = 0x00080000,
+    SYNTH_VOICE_FLAG_VOLSEL = 0x00100000,
+    SYNTH_VOICE_FLAG_PANSEL = 0x00200000,
+    SYNTH_VOICE_FLAG_PITCHWSEL = 0x00400000,
+    SYNTH_VOICE_FLAG_MODWSEL = 0x00800000,
+    SYNTH_VOICE_FLAG_REVERBSEL = 0x01000000,
+    SYNTH_VOICE_FLAG_PEDAL_PORTASEL = 0x02000000,
+    SYNTH_VOICE_FLAG_SUSTAINED = 0x04000000, /* key-off held back (pedal) */
+};
 
 /* public voice id list node (pool of nodes, used list 006e1480 sorted by vid, free list 006e14a4) */
 typedef struct VID_LIST {

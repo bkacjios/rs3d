@@ -1,7 +1,5 @@
 /* audio audio: DirectSound backend and MusyX PC hardware layer. */
 /* audio audio - DirectSound glue (dx_glue/?dsound.c) + MusyX PC hw layer wrappers. */
-#ifndef AUDIO_DS_TYPES_H
-#define AUDIO_DS_TYPES_H
 
 /* Minimal COM vtables. Every method is __stdcall with 'this' first. */
 typedef struct DS_IDirectSoundVtbl {
@@ -120,4 +118,3 @@ typedef struct SND_FMATRIX {
     /* 0x24 */ f32 t[3];            /* translation */
 } SND_FMATRIX;
 
-#endif
