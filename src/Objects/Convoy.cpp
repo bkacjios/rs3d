@@ -134,3 +134,38 @@ RE_HOOK(0x0049B336, Convoy_UpdateSpin);
 #define g_ConvoyLevelState RE_GLOBAL(0x0064C3F0, u32)
 void __cdecl Convoy_ResetLevel() { g_ConvoyLevelState = 0; }
 RE_HOOK(0x00498820, Convoy_ResetLevel);
+
+// Per car type (vars +0xcf) fire parameters of the Convoy guns: spread vector and an extra argument (always 10)
+struct ConvoyGunTable {
+    f32 spread[3];
+    f32 arg;
+};
+#define g_ConvoyGuns RE_ARRAY(0x005FDBA0, ConvoyGunTable)
+
+// Shared body of the Convoy gun callbacks A/B/D: fires `weaponType` from locator "a"; the sound differs.
+static s32 Convoy_AimGunCommon(GameObj* obj, s32 weaponType, f32 maxDis, f32 comp, u8 maxVol)
+{
+    void* vars = obj->mem;
+    ObjFrame gun;
+    Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("a"), 0, &gun, nullptr, 0);
+    u8 car = VarAt<u8>(vars, 0xcf);
+    f32 turn = *(f32*)(VarAt<u8*>(vars, 0x34) + g_Difficulty * 4 + 0xdc);
+    if (turn != 0.0f)
+        Ai_TurnToLeader(VarAt<void*>(vars, 0x38), &gun, g_ConvoyGuns[car].arg, turn);
+    f32 delay;
+    if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 0, &delay) == 1) {
+        VarAt<u32>(vars, 0xdc) = 0;
+        Ai_FireWeapon(VarAt<void*>(vars, 0x38), weaponType, &gun, g_ConvoyGuns[car].spread, 1, g_ConvoyGuns[car].arg, delay);
+        Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), maxDis, comp, 0x48, maxVol, 0x28);
+    }
+    return 0;
+}
+
+// 0x0049A06D / 0x0049A199 / 0x0049A445: AI gun callbacks (weapon types 0, 2, 0). The pointer to the second per-car
+// block read first by the original is unused.
+s32 __cdecl Convoy_AimGun_A(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, 0, 18.0f, 0.5f, 0x6e); }
+RE_HOOK(0x0049A06D, Convoy_AimGun_A);
+s32 __cdecl Convoy_AimGun_B(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, 2, 18.0f, 0.4f, 0x6e); }
+RE_HOOK(0x0049A199, Convoy_AimGun_B);
+s32 __cdecl Convoy_AimGun_D(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, 0, 19.0f, 0.5f, 0x78); }
+RE_HOOK(0x0049A445, Convoy_AimGun_D);

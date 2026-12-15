@@ -66,3 +66,22 @@ void __cdecl Turret_StartLoopSfx_27(void* vars)
     }
 }
 RE_HOOK(0x004A03FC, Turret_StartLoopSfx_27);
+
+// 0x0049F4A4: AI gun callback for the second barrel: locator "a", wobble, and fire weapon type 0 when the aim allows.
+// Always returns 0.
+s32 __cdecl Turret_AimGun_B(GameObj* obj, s32 which)
+{
+    (void)which;
+    static const f32 kSpread[3] = {2.0f, 2.0f, 4.0f};
+    void* vars = obj->mem;
+    ObjFrame gun;
+    Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("a"), 0, &gun, nullptr, 0);
+    Ai_Wobble(VarAt<void*>(vars, 0x38), &gun, 0);
+    f32 delay;
+    if (AiMove_GunAimSpeed(VarAt<void*>(vars, 0x38), &gun, 0, &delay) == 1) {
+        Ai_FireWeapon(VarAt<void*>(vars, 0x38), 0, &gun, kSpread, 1, 10.0f, delay);
+        Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 15.0f, 0.5f, 0x16, 0x7f, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x0049F4A4, Turret_AimGun_B);
