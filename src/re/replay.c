@@ -20,6 +20,7 @@
 //   until ADDR TYPE [OP] VALUE [TIMEOUT_MS]   wait until the compare holds (OP == or !=, default ==;
 //                           default timeout 30 s)
 //   tapuntil KEY ADDR TYPE VALUE [TIMEOUT_MS]  tap KEY every ~300 ms until the value equals VALUE
+//   clickuntil X Y ADDR TYPE VALUE [TIMEOUT_MS]  click X Y every ~400 ms until the value equals VALUE
 //   if ADDR TYPE OP VALUE COMMAND...   run COMMAND only if the compare holds (OP == != < > <= >=)
 // A timed-out until/tapuntil stops the script, so later taps never land on the wrong screen.
 //   cam                     log the active chase camera: distance behind its target, restDist, speed, minDt
@@ -123,6 +124,19 @@ static void MouseTo(int x, int y)
 }
 
 // Reads a value of `type` at `addr` as a double; false if the type is unknown or unreadable.
+// Moves the game cursor to X Y and presses/releases a mouse button there.
+static void Click(int x, int y, bool right)
+{
+    MouseTo(x, y);
+    Sleep(50);
+    g_mouseButtons = right ? 2 : 1;
+    PostMessageA(g_hMainWnd, right ? WM_RBUTTONDOWN : WM_LBUTTONDOWN, right ? MK_RBUTTON : MK_LBUTTON,
+                 MAKELPARAM(x, y));
+    Sleep(300);   // a 100 ms press was not seen by the Fett shell's mouse poll
+    g_mouseButtons = 0;
+    PostMessageA(g_hMainWnd, right ? WM_RBUTTONUP : WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+}
+
 static bool Peek(u32 addr, const char* type, double* out)
 {
     const void* p = (const void*)(uintptr_t)addr;
@@ -296,6 +310,29 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
                 re_Log("replay: tapuntil timed out, stopping the script");
                 break;
             }
+        } else if (!_stricmp(cmd, "clickuntil") && n >= 4) {
+            // clickuntil X Y ADDR TYPE VALUE [TIMEOUT]: the first click also skips a screen's fade-in.
+            char t4[16] = {}, v5[32] = {}, e[32] = {};
+            sscanf(line, "%*s %*s %*s %*s %15s %31s %31s", t4, v5, e);
+            int x = atoi(a), y = atoi(b);
+            u32 addr = strtoul(d, NULL, 16);
+            double want = atof(v5), v = 0;
+            DWORD limit = e[0] ? (DWORD)atoi(e) : 30000, start = GetTickCount();
+            bool ok = false;
+            int clicks = 0;
+            while (GetTickCount() - start < limit) {
+                if (Peek(addr, t4, &v) && v == want) { ok = true; break; }
+                Click(x, y, false);
+                clicks++;
+                for (int i = 0; i < 20 && !(Peek(addr, t4, &v) && v == want); i++)
+                    Sleep(20);
+            }
+            re_Log("replay: clickuntil %d %d %08lx %s == %g: %s after %lu ms, %d clicks (value %g)", x, y,
+                (unsigned long)addr, t4, want, ok ? "ok" : "TIMEOUT", GetTickCount() - start, clicks, v);
+            if (!ok) {
+                re_Log("replay: clickuntil timed out, stopping the script");
+                break;
+            }
         } else if (!_stricmp(cmd, "cam")) {
             Camera* c = Viewport_ActiveCamera(0);
             if (!c || IsBadReadPtr(c, sizeof *c) || !c->follow || IsBadReadPtr(c->follow, sizeof *c->follow)) {
@@ -313,16 +350,7 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
         } else if (!_stricmp(cmd, "move") && n >= 3) {
             MouseTo(atoi(a), atoi(b));
         } else if (!_stricmp(cmd, "click") && n >= 3) {
-            int x = atoi(a), y = atoi(b);
-            bool right = n >= 4 && !_stricmp(d, "right");
-            MouseTo(x, y);
-            Sleep(50);
-            g_mouseButtons = right ? 2 : 1;
-            PostMessageA(g_hMainWnd, right ? WM_RBUTTONDOWN : WM_LBUTTONDOWN, right ? MK_RBUTTON : MK_LBUTTON,
-                         MAKELPARAM(x, y));
-            Sleep(300);   // a 100 ms press was not seen by the Fett shell's mouse poll
-            g_mouseButtons = 0;
-            PostMessageA(g_hMainWnd, right ? WM_RBUTTONUP : WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+            Click(atoi(a), atoi(b), n >= 4 && !_stricmp(d, "right"));
         } else {
             re_Log("replay: line %d: bad command", lineNo);
         }

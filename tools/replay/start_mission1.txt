@@ -1,9 +1,8 @@
 # Boot to the first mission (Ambush at Mos Eisley) and fly.
 # Works with any number of pilots: one is created only when the roster is empty.
 tapuntil ENTER 647CE4 u16 2 30000        # skip the intros until the Fett shell (pilot roster)
-wait 6000                                # the roster fades in; input before that is lost
-if 703968 s32 == 0 click 75 33           # no pilots (g_PlayerCount): "create"
+if 703968 s32 == 0 wait 6000             # no pilots (g_PlayerCount): let the roster fade in,
+if 703968 s32 == 0 click 75 33           #   then "create"
 if 703968 s32 == 0 wait 1500
-click 570 107                            # "start"
-until 647CE4 u16 == 1 10000              # level select (stops the script otherwise)
+clickuntil 570 107 647CE4 u16 1 15000    # "start" (the first click skips the fade-in) until level select
 tapuntil ENTER 647CE4 u16 14 60000       # level, craft, briefing, cutscenes until in flight
