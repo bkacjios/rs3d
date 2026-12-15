@@ -625,7 +625,7 @@ RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
 RE_FUNC(0x00462421, s32,  __cdecl, Camera_LoadCockpitModel, (s32 player));
 RE_FUNC(0x004705EB, u8,   __cdecl, Model_Exists, (const char* name));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
-RE_FUNC(0x0059EC10, char*, __cdecl, CRT_strcat, (char* dst, const char* src));
+RE_FUNC(0x0059EC10, char*, __cdecl, CRT_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0040D762, void, __cdecl, Cockpit_Handler, ());
 #define g_CraftNames       RE_ARRAY(0x005F8670, const char*)
 #define g_CraftCreateFns   RE_ARRAY(0x005F8698, void*)
@@ -659,7 +659,7 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             const char* dir = (craftType == 6) ? "imp_stuff" : "pl_crafts";
             CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
             if (craftType == 3 && (g_ProgressFlags & 2))
-                CRT_strcat(path, "pl_crafts/rmobil");   // quirk: appended to the path, not replacing it
+                CRT_strcpy(path, "pl_crafts/rmobil");   // replaces the path (wheelchair model)
             if (craftType == 8)
                 CRT_sprintf(path, "%s", g_CraftNames[craftType]);
             Model_LoadPackage(path, craftType == 8 ? reinterpret_cast<void*>(g_Unk704258) : nullptr,
