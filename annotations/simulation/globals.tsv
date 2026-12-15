@@ -33,3 +33,8 @@
 005e9384	g_RegenEnabled	u8	shields recharge (Craft_RegenShields)
 00705460	g_LevelCentre	HalVec3	Craft_SteerInBounds steers toward it
 0070525c	g_ScriptCounters	s32[8]	[I] mission script counters (length unknown)
+005e9380	g_LastPilotLine	s32	last say-once/warning speech id (-1 none)
+00645e80	g_PilotLines	s32[14]	say-once speech ids, set per level by Craft_ResetGlobals
+00645f58	g_PilotLineSaid	u8[14]	1 once the say-once line was spoken
+007064a0	g_MissionOver	u8	[I] hits on the player ignored, camera/HUD stop pausing
+00645f78	g_RumbleListener	CraftVars *	CraftFx_ExplosionRumble listener

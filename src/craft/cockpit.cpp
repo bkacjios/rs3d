@@ -1246,7 +1246,7 @@ finish:
                 ObjHitMsg hit;
                 hit.sourceId = -1;
                 hit.unk_02 = 0xffff;
-                hit.unk_04 = 0;
+                hit.type = 0;
                 hit.damage = (result == 2) ? 500 : (u16)(s32)damage;
                 hit.pos = 0;
                 msg_SendToList(h->target, 5, &hit);
@@ -1572,3 +1572,200 @@ u8 __cdecl Craft_InCrashGrace(CraftVars* cv)
     return 1;
 }
 RE_HOOK(0x00413576, Craft_InCrashGrace);
+
+// ---------------------------------------------------------------------------------------------
+// Reset and hit handling (0x00413601..0x00413e8e)
+
+#define g_LastPilotLine   RE_GLOBAL(0x005E9380, s32)   // Craft_SayOnce/SayWarning: last line spoken
+#define g_PilotLines      RE_ARRAY(0x00645E80, s32)    // [14] say-once speech ids (Craft_SayOnce)
+#define g_PilotLineSaid   RE_ARRAY(0x00645F58, u8)     // [14] 1 once the line was spoken
+#define g_SavedCheatFlags RE_GLOBAL(0x00704948, u32)   // frontend: session cheat bits
+#define g_MissionOver     RE_GLOBAL(0x007064A0, u8)    // [I] set at the end of a mission: hits ignored
+#define g_ObjLists        RE_ARRAY(0x007071A0, u16)
+RE_FUNC(0x00462E52, void, __cdecl, Camera_Setup, (s32 vp, s32 craftType, ObjBody* body));
+RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
+RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
+// 0x00414437: with a craft, remembers it as the rumble listener; without one, rumbles (effect
+// 0x10) when pos lies within radius * 5 (7 with the 0x2/0x4 rumble options) of it. [I]
+RE_FUNC(0x00414437, u8, __cdecl, CraftFx_ExplosionRumble,
+        (CraftVars* listener, f32* pos, s32 unused, f32 radius, s32 unused2));
+RE_FUNC(0x00413E8E, void, __cdecl, CraftFx_PlayHitSound, (CraftVars* cv));
+RE_FUNC(0x00413EB9, void, __cdecl, CraftFx_ApplyDamage, (CraftVars* cv, f32 damage));
+// audio effects; argument lists from the call sites.
+RE_FUNC(0x00485543, void, __cdecl, Sfx_BacktrackPos, (f32* posVel, void* unused, f32* out, f32 t));
+RE_FUNC(0x004844CE, void, __cdecl, Sfx_SpawnBurningWreck, (f32* pos, u16 objId, f32 size, u8 persistent));
+RE_FUNC(0x0048373C, s32, __cdecl, Sfx_SpawnSmokePuff, (f32* pos, f32 size, f32 life));
+RE_FUNC(0x0048AEEA, void, __cdecl, SongMgr_Stub2, (void));   // empty; the caller pushes (0, 0)
+// 0x0040d660: cockpit view shake from the hit direction. The caller pushes a third argument
+// (the hit strength) that the function does not read.
+RE_FUNC(0x0040D660, void, __cdecl, Cockpit_HitShake, (CraftVars* cv, HalVec3* dir, f32 strength));
+
+// 0x0041384e: the 14 say-once pilot lines become unsaid; their ids depend on the level
+// (level 15 has its own pilot, whose lines are 0x206.. and 0x28c "none").
+void __cdecl Craft_ResetGlobals(void)
+{
+    for (s32 i = 0; i < 14; i++)
+        g_PilotLineSaid[i] = 0;
+    // Each pair: level 15, other levels. 0x28c is "no line".
+    static const s32 kLines[14][2] = {
+        {0x28c, 0x104}, {0x28c, 0x272}, {0x28c, 0x134}, {0x206, 0x122}, {0x207, 0x123},
+        {0x208, 0x124}, {0x20f, 0x12b}, {0x212, 0x12e}, {0x213, 0x12f}, {0x211, 0x12d},
+        {0x214, 0x130}, {0x28c, 0x131}, {0x28c, 0x132}, {0x28c, 0x133},
+    };
+    for (s32 i = 0; i < 14; i++)
+        g_PilotLines[i] = kLines[i][g_GameLevel != 15 ? 1 : 0];
+}
+RE_HOOK(0x0041384E, Craft_ResetGlobals);
+
+// 0x00413a19 (was Craft_ResetShields)
+void __cdecl Craft_ClearKnockback(CraftVars* cv)
+{
+    cv->knockback.z = 0.0f;
+    cv->knockback.y = 0.0f;
+    cv->knockback.x = 0.0f;
+}
+RE_HOOK(0x00413A19, Craft_ClearKnockback);
+
+// 0x00413a45 (was Craft_ResetCounters)
+void __cdecl Craft_ClearGroundBlend(void)
+{
+    g_GroundPitchBlend = 0.0f;
+    g_GroundRollBlend = 0.0f;
+}
+RE_HOOK(0x00413A45, Craft_ClearGroundBlend);
+
+// 0x00413a5e: buttons held across the reset must be released before they act again. The original
+// also loads cv->weapon into a dead local.
+void __cdecl Craft_ResetControls(CraftVars* cv)
+{
+    Ctrl_LatchAction(cv->player, 0);
+    Ctrl_LatchAction(cv->player, 2);
+    Ctrl_LatchAction(cv->player, 1);
+    Ctrl_LatchAction(cv->player, 0xf);
+    Ctrl_LatchAction(cv->player, 0x21);
+}
+RE_HOOK(0x00413A5E, Craft_ResetControls);
+
+// 0x00413601: state shared by every <craft>_Init and respawn. A craft that is still invulnerable
+// (respawn) keeps its fire mode and gets 2 s of invulnerability; otherwise fire mode and timers
+// restart.
+void __cdecl Craft_Reset(CraftVars* cv)
+{
+    g_WarningTimer = 0.0f;
+    g_LastPilotLine = -1;
+    g_RegenEnabled = 1;
+    cv->body.vel.x = 0.0f;
+    cv->body.vel.y = 0.0f;
+    cv->body.vel.z = 0.0f;
+    if (!(Player_Craft(cv->player)->statusFlags & CRAFTST_INVULN)) {
+        cv->invulnTimer = 0.0f;
+        cv->fireMode = 0;
+        cv->unk_1c8 = 2;
+        cv->attachedList = 0xffff;
+    } else {
+        cv->invulnTimer = 2.0f;
+    }
+    Craft_FreeAttached(cv);
+    cv->attachedList = List_Create(nullptr);
+    // cheat bit 0x400 doubles this factor [I]
+    cv->unk_16c = (g_PlayerCtrlFlags[cv->player] & 0x400) ? 2.0f : 1.0f;
+    cv->crashGrace = (g_SavedCheatFlags & 0x20000) ? 1.0f : 0.0f;
+    cv->unk_188 = 0.0f;
+    cv->explodeTimer = 0.0f;
+    cv->unk_17c = 0.0f;
+    Camera_Setup(cv->player, cv->craftType, &cv->body);
+    Craft_ClearGroundBlend();
+    Craft_ClearKnockback(cv);
+    g_LoopFlagsC &= ~0x100u;
+    Craft_ResetControls(cv);
+    Craft_ResetGlobals();
+    // Ground craft (types 3, 4) never use the roll button.
+    if (cv->craftType >= 3 && cv->craftType <= 4)
+        g_PlayerCtrlFlags[cv->player] &= ~(u32)CTRLF_ROLL_BUTTON;
+    else
+        g_PlayerCtrlFlags[cv->player] |= CTRLF_ROLL_BUTTON;
+    FF_StopAll();
+    Cifr_LoadEffectSet(cv->craftType);
+    CraftFx_ExplosionRumble(cv, nullptr, 0, 0.0f, 0);
+    g_AutoPitchActive = 0;
+    cv->groundNormalValid = 0;
+}
+RE_HOOK(0x00413601, Craft_Reset);
+
+// 0x00413ad6: MSG_HIT on a player craft. Ignored while dying, after the mission, with the
+// no-crash cheat, or when the craft is dying/crashed/exploded/invulnerable (status & 0x78).
+//  - Impact effect at the hit point (backed off 0.1): explosion for hit types 10, 11, 13,
+//    burning wreck for 12, smoke puff otherwise; scaled per craft type.
+//  - Damage, then force feedback 0xc at 35 + 65 * strength (strength = damage / 20, 0..1).
+//  - Pitch and roll kicks away from the hit, cockpit shake.
+//  - Message 9 (record byte +0x18 = 0xb) to object list 15.
+void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit)
+{
+    f32* at = hit->pos;
+    if (g_PlayerDying || g_MissionOver)
+        return;
+    if ((g_PlayerCtrlFlags[cv->player] & CTRLF_NO_CRASH) ||
+        (Player_Craft(cv->player)->statusFlags & 0x78))
+        return;
+
+    if (at) {
+        CraftFx_PlayHitSound(cv);
+        f32 fxScale = 0.0f;   // the original leaves it unset for types > 8 (none exist)
+        switch (cv->craftType) {
+        case 0: case 2: case 8: fxScale = 0.2f; break;
+        case 3: case 4: case 6: fxScale = 0.3f; break;
+        case 1: case 7:         fxScale = 0.55f; break;
+        case 5:                 fxScale = 0.8f; break;
+        }
+        f32 fxPos[3];
+        switch (hit->type) {
+        case 10: case 11: case 13:
+            Sfx_BacktrackPos(at, nullptr, fxPos, -0.1f);
+            Explosion_Spawn(reinterpret_cast<ObjBody*>(fxPos), 0.6f * fxScale);
+            break;
+        case 12:
+            Sfx_BacktrackPos(at, nullptr, fxPos, -0.1f);
+            Sfx_SpawnBurningWreck(fxPos, 0xffff, 0.5f * fxScale, 0);
+            break;
+        default:
+            Sfx_BacktrackPos(at, nullptr, fxPos, -0.1f);
+            Sfx_SpawnSmokePuff(fxPos, 0.04f * fxScale, 0.02f);
+            break;
+        }
+    }
+
+    CraftFx_ApplyDamage(cv, (f32)hit->damage);
+    f32 strength = (f32)hit->damage / 20.0f;
+    if (strength > 1.0f)
+        strength = 1.0f;
+    if (strength < 0.0f)
+        strength = 0.0f;
+    FF_PlayEffect(0xc, (s32)(strength * 65.0f + 35.0f), -1, -1, 0);
+
+    if (at) {
+        HalVec3 away;
+        away.x = cv->body.frame.pos.x - at[0];
+        away.y = cv->body.frame.pos.y - at[1];
+        away.z = cv->body.frame.pos.z - at[2];
+        // Nose kicks up when the hit and the craft's up vector are on the same side.
+        f32 upY = cv->body.frame.up.y;
+        if ((away.y > 0.0f && upY > 0.0f) || (away.y < 0.0f && upY < 0.0f))
+            cv->pitchImpulse = cv->hitPitchKick * strength + cv->pitchImpulse;
+        else
+            cv->pitchImpulse = cv->pitchImpulse - cv->hitPitchKick * strength;
+        Vec_SafeNormalize(&away);
+        f32 ahead = hal_VecDot(&away, &cv->body.frame.fwd);
+        if (ahead > 0.0f)
+            cv->rollImpulse = cv->hitRollKick * strength + cv->rollImpulse;
+        else
+            cv->rollImpulse = cv->rollImpulse - cv->hitRollKick * strength;
+        // The original also computes (s32)(ahead * 8 - 0.5) & 7 here and never uses it.
+        Cockpit_HitShake(cv, &away, strength);
+    }
+    SongMgr_Stub2();
+    // Uninitialised in the original except byte +0x18.
+    u8 msg[0x1c] = {};
+    msg[0x18] = 0xb;
+    msg_SendToList(g_ObjLists[0xf], 9, msg);
+}
+RE_HOOK(0x00413AD6, Craft_OnHit);

@@ -15,7 +15,7 @@ RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjF
 RE_FUNC(0x00471C01, void, __cdecl, Model_ReleaseSphereSlot, (ModelInst* inst));
 RE_FUNC(0x0040E765, void, __cdecl, Craft_PlaceAtStart, (CraftVars* cv, ObjBody* respawn));
 RE_FUNC(0x0040E450, void, __cdecl, Craft_FreeAttached, (CraftVars* cv));
-RE_FUNC(0x00413AD6, void, __cdecl, Craft_OnHit, (CraftVars* cv, ObjHitMsg* hit));
+void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.cpp
 RE_FUNC(0x00422AC6, void, __cdecl, Craft_DrawHud, (u32 player, void* drawArgs, ObjFrame* frame));
 RE_FUNC(0x004212A0, u8, __cdecl, Secondary_Setup, (u32 slot, u8 type, u8 ammo, u8 upgraded));
 RE_FUNC(0x0042165B, u8, __cdecl, Secondary_SetupFromProfile, (u8 slot));  // returns the weapon type

@@ -103,7 +103,7 @@ typedef struct ObjBody {
 typedef struct ObjHitMsg {
     s16  sourceId;      /* +0 object id of the projectile (deleted by the receiver when != -1) [I] */
     u16  unk_02;
-    u16  unk_04;
+    u16  type;          /* +4 hit kind: 10, 11, 13 explosive, 12 fire (Craft_OnHit effects) [I] */
     u16  damage;        /* +6 */
     f32 *pos;           /* +8 impact position (may be NULL) */
 } ObjHitMsg;

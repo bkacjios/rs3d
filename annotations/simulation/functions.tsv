@@ -108,13 +108,13 @@
 0040bfd1	Awing_Control	void __cdecl Awing_Control(void *vars, f32 dt)	throttle (brake=action 9, boost=action 0xc), Craft_Fly, camera, flap animation
 0040c476	Awing_AnimFlap	void __cdecl Awing_AnimFlap(void *node, void *info, f32 angle)	rebuilds a node matrix with an extra Y rotation
 0040c5d6	Craft_FindAimTarget	u16 __cdecl Craft_FindAimTarget(f32 *pos, f32 *dir, u16 list, f32 maxDist, f32 minDot, f32 *outPos)	nearest object of list inside the aiming cone [I]
-0040c8fc	Craft_FindAimTargetW	void __cdecl Craft_FindAimTargetW(f32 *pos, f32 *dir, u16 list, f32 maxDist, f32 minDot, f32 *outPos)	wrapper of Craft_FindAimTarget [I]
-0040c924	Awing_FireLasers	void __cdecl Awing_FireLasers(void *vars, u32 gun, f32 *target)	
+0040c8fc	Craft_FindAimTargetW	u16 __cdecl Craft_FindAimTargetW(ObjBody *body, f32 *aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed)	wrapper of Craft_FindAimTarget
+0040c924	Awing_FireLasers	void __cdecl Awing_FireLasers(void *vars, u32 gun, f32 *outPos)	
 0040caf1	Awing_Update	void __cdecl Awing_Update(void *vars, f32 dt)	engine sound/trails (Craft_UpdateEngine), weapons, aiming
-0040d047	Awing_AnimEngines	void __cdecl Awing_AnimEngines(void *vars, f32 dt)	
+0040d047	Awing_AnimGun	void __cdecl Awing_AnimGun(void *node, void *info, f32 pitch)	gun-pod node matrix with the pitch
 0040d1a7	Awing_Handler	s32 __cdecl Awing_Handler(GameObj *obj, s16 msg, f32 *data)	player A-wing object (vars 0x4c): create/destroy/update/draw/hit/reset
 # --- src/craft/cockpit.c
-0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(s32 cv, HalVec3 *dir)	[I] asserts ckpt != NULL
+0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(CraftVars *cv, HalVec3 *dir, f32 strength)	[I] asserts ckpt != NULL; strength is pushed but not read
 0040d762	Cockpit_Handler	s32 __cdecl Cockpit_Handler(GameObj *obj, s16 msg, f32 *data)	cockpit model object (c_xwg ...) for the first-person view
 0040df80	Cockpit_UpdateGauges	void __cdecl Cockpit_UpdateGauges(s32 vars, u32 flags)	[I]
 0040e09d	Cockpit_UpdateDisplay	void __cdecl Cockpit_UpdateDisplay(s32 vars, u32 flags, f32 dt)	[I]
@@ -156,18 +156,18 @@
 0041356e	Craft_Nop	void __cdecl Craft_Nop(CraftVars *cv, f32 dt)	state CRAFTST_EXPLODED: nothing
 00413576	Craft_InCrashGrace	u8 __cdecl Craft_InCrashGrace(CraftVars *cv)	1 while crashGrace > 0 (a crash then costs no shields)
 004135c5	Craft_UpdateInvulnerable	void __cdecl Craft_UpdateInvulnerable(CraftVars *cv, f32 dt)	[I] status bit 0x40
-00413601	Craft_Reset	void __cdecl Craft_Reset(CraftVars *cv)	common player-craft state reset (health, effects, attached list)
-0041384e	Craft_ResetGlobals	void __cdecl Craft_ResetGlobals(void)	
-00413a19	Craft_ResetShields	void __cdecl Craft_ResetShields(CraftVars *cv)	[I]
-00413a45	Craft_ResetCounters	void __cdecl Craft_ResetCounters(void)	[I]
+00413601	Craft_Reset	void __cdecl Craft_Reset(CraftVars *cv)	common player-craft state reset (cockpit.cpp)
+0041384e	Craft_ResetGlobals	void __cdecl Craft_ResetGlobals(void)	say-once pilot lines: flags cleared, ids by level (15 has its own pilot)
+00413a19	Craft_ClearKnockback	void __cdecl Craft_ClearKnockback(CraftVars *cv)	knockback (+0x198) = 0 (cockpit.cpp)
+00413a45	Craft_ClearGroundBlend	void __cdecl Craft_ClearGroundBlend(void)	g_GroundPitchBlend = g_GroundRollBlend = 0
 00413a5e	Craft_ResetControls	void __cdecl Craft_ResetControls(CraftVars *cv)	latches controller actions
-00413ad6	Craft_OnHit	void __cdecl Craft_OnHit(CraftVars *cv, ObjHitMsg *hit)	MSG_HIT for player craft: shields/damage, smoke, force feedback, death
+00413ad6	Craft_OnHit	void __cdecl Craft_OnHit(CraftVars *cv, ObjHitMsg *hit)	MSG_HIT for player craft: impact effect, damage, force feedback, pitch/roll kick, cockpit shake (cockpit.cpp)
 # --- src/craft/craft_fx.c
 00413e8e	CraftFx_PlayHitSound	void __cdecl CraftFx_PlayHitSound(CraftVars *cv)	
-00413eb9	CraftFx_ApplyDamage	void __cdecl CraftFx_ApplyDamage(CraftVars *cv, s32 damage)	[I]
+00413eb9	CraftFx_ApplyDamage	void __cdecl CraftFx_ApplyDamage(CraftVars *cv, f32 damage)	no damage in crash grace
 0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(CraftVars *cv, s32 level)	[I]
 004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(CraftVars *cv)	
-00414437	CraftFx_ShakeFromExplosion	void __cdecl CraftFx_ShakeFromExplosion(f32 *pos, f32 strength)	force feedback by distance [I]
+00414437	CraftFx_ExplosionRumble	u8 __cdecl CraftFx_ExplosionRumble(CraftVars *listener, f32 *pos, s32 unused, f32 radius, s32 unused2)	with listener: remember it (0x645f78); else FF effect 0x10 when pos within radius*5 (7) of it
 00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine emitter object that follows the craft
 00414850	Glow_LoadTexture	void __cdecl Glow_LoadTexture(char *name)	[I] also used by the frontend
 00414948	Glow_DrawSprite	void __cdecl Glow_DrawSprite(void *glow, HalMatrix *m, void *view)	[I]
@@ -183,28 +183,28 @@
 004165bc	Craft_SweepObjects	u16 __cdecl Craft_SweepObjects(ObjFrame *pt, HalVec3 *delta, u16 selfId, f32 dt, WorldHit *out, u16 list)	first object of list hit by the sweep pt..pt+delta (0xffff none); used by Craft_Collide
 00416690	Falcon_Init	void __cdecl Falcon_Init(void *vars, s32 player, u16 status)	
 0041692f	Falcon_Control	void __cdecl Falcon_Control(void *vars, f32 dt)	
-00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun, f32 *target)	
+00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun)	
 00416e8a	Falcon_TurretAngle	f32 __cdecl Falcon_TurretAngle(f32 a, f32 b)	[I]
 00416f79	Falcon_FindNodes	void __cdecl Falcon_FindNodes(void *vars)	gun turrets top/bottom
 004171eb	Falcon_InitTurretNode	void __cdecl Falcon_InitTurretNode(void *node)	
-00417244	Falcon_AimTurrets	void __cdecl Falcon_AimTurrets(void *vars, f32 dt)	
+00417244	Falcon_AimTurrets	void __cdecl Falcon_AimTurrets(CraftVars *cv, void *vars, f32 dt)	
 00417542	Falcon_AnimTurret	void __cdecl Falcon_AnimTurret(void *node, void *info, f32 yaw, f32 pitch)	
 004176c6	Falcon_Update	void __cdecl Falcon_Update(void *vars, f32 dt)	
 0041787f	Falcon_Handler	s32 __cdecl Falcon_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/interceptor.c
 00417d30	Interceptor_Init	void __cdecl Interceptor_Init(void *vars, s32 player, u16 status)	
 00417fc2	Interceptor_Control	void __cdecl Interceptor_Control(void *vars, f32 dt)	
-00418361	Interceptor_FireLasers	void __cdecl Interceptor_FireLasers(void *vars, u32 gun, f32 *target)	
+00418361	Interceptor_FireLasers	void __cdecl Interceptor_FireLasers(void *vars, u32 gun)	
 0041853c	Interceptor_Update	void __cdecl Interceptor_Update(void *vars, f32 dt)	
 0041884f	Interceptor_Handler	s32 __cdecl Interceptor_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/naboo.c
 00418d00	Naboo_Init	void __cdecl Naboo_Init(void *vars, s32 player, u16 status)	
 00419012	Naboo_Control	void __cdecl Naboo_Control(void *vars, f32 dt)	
 0041941f	Naboo_AnimFlap	void __cdecl Naboo_AnimFlap(void *node, void *info, f32 angle)	
-0041957f	Naboo_FireLasers	void __cdecl Naboo_FireLasers(void *vars, u32 gun, f32 *target)	
+0041957f	Naboo_FireLasers	void __cdecl Naboo_FireLasers(void *vars, u32 gun)	
 00419755	Naboo_Update	void __cdecl Naboo_Update(void *vars, f32 dt)	
 00419a46	Naboo_Handler	s32 __cdecl Naboo_Handler(GameObj *obj, s16 msg, f32 *data)	
-00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(CraftVars *cv, f32 speed)	[I] shared by all craft Init
+00419f00	Craft_InitSpeed	void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep, f32 brakeStep, f32 boostStep, CraftVars *cv)	shared by all craft Init (src/craft/naboo.cpp)
 00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, s32 unused, f32 dt)	[I]
 0041a148	Craft_GetBoostState	s32 __cdecl Craft_GetBoostState(void)	[I]
 0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, s32 a, s32 b)	force-feedback engine rumble by throttle [I]
@@ -212,7 +212,7 @@
 0041a4b0	Speeder_Init	void __cdecl Speeder_Init(void *vars, s32 player, u16 status)	
 0041a9c4	Speeder_Control	void __cdecl Speeder_Control(void *vars, f32 dt)	
 0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(void *node, void *info, f32 angle)	
-0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, u32 gun, f32 *target)	
+0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, CraftVars *cv)	
 0041b90a	Speeder_AimDir	void __cdecl Speeder_AimDir(void *vars, f32 *dir)	[I]
 0041ba07	Speeder_Update	void __cdecl Speeder_Update(void *vars, f32 dt)	includes the tow cable (attach to AT-AT legs)
 0041c0b8	Speeder_Handler	s32 __cdecl Speeder_Handler(GameObj *obj, s16 msg, f32 *data)	
@@ -220,26 +220,26 @@
 # --- src/craft/t16.c
 0041c780	T16_Init	void __cdecl T16_Init(void *vars, s32 player, u16 status)	
 0041ca09	T16_Control	void __cdecl T16_Control(void *vars, f32 dt)	
-0041ce38	T16_FireLasers	void __cdecl T16_FireLasers(void *vars, u32 gun, f32 *target)	
+0041ce38	T16_FireLasers	void __cdecl T16_FireLasers(void *vars, u32 gun)	
 0041cf00	T16_Update	void __cdecl T16_Update(void *vars, f32 dt)	
 0041d0a8	T16_Handler	s32 __cdecl T16_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/towcable.c
 0041d560	TowCable_Create	void * __cdecl TowCable_Create(void)	loads gnrc_stuff_tow_cable, single instance "cable"
-0041d61f	TowCable_Reset	void __cdecl TowCable_Reset(void *tc)	
-0041d634	TowCable_Attach	void __cdecl TowCable_Attach(void *tc, f32 *pos)	[I]
-0041d6b6	TowCable_Detach	void __cdecl TowCable_Detach(void *tc)	[I]
-0041d6c0	TowCable_Update	void __cdecl TowCable_Update(void *tc, f32 dt)	rope simulation [I]
+0041d61f	TowCable_Reset	void __cdecl TowCable_Reset(void)	g_TowCable.state = 0
+0041d634	TowCable_Attach	void __cdecl TowCable_Attach(ObjFrame *frame, f32 *anchor, u8 *flags)	copies frame (0x30 bytes) to +4, anchor (or none) to +0x34, state 1, clears flags[0..1], +0x50 count++
+0041d6b6	TowCable_GetTarget	void * __cdecl TowCable_GetTarget(void)	returns g_TowCable+0x50
+0041d6c0	TowCable_Update	void __cdecl TowCable_Update(ObjFrame *hook, void *state, f32 dt)	rope simulation [I]
 0041df87	TowCable_SegmentMatrix	void __cdecl TowCable_SegmentMatrix(HalMatrix *out, f32 *a, f32 *b)	
 0041e03b	TowCable_SetState	void __cdecl TowCable_SetState(void *tc, s32 state)	[I]
 0041e127	TowCable_Nop	void __cdecl TowCable_Nop(void)	
-0041e12e	TowCable_Draw	void __cdecl TowCable_Draw(void *tc, void *view)	
-0041e2c3	TowCable_Release	void __cdecl TowCable_Release(void *tc)	[I]
+0041e12e	TowCable_Draw	void __cdecl TowCable_Draw(void *drawArgs)	
+0041e2c3	TowCable_Release	void __cdecl TowCable_Release(void)	state 4, SetState, clear +0x4c
 # --- src/craft/trails.c
-0041e2ee	Trails_Stop	void __cdecl Trails_Stop(void *tc)	[I]
-0041e319	Trails_IsActive	s32 __cdecl Trails_IsActive(void)	[I]
-0041e33c	Trails_GetState	s32 __cdecl Trails_GetState(void)	[I]
+0041e2ee	TowCable_Wrap	void __cdecl TowCable_Wrap(void)	state 3, SetState, clear +0x4c [I]
+0041e319	TowCable_CheckTarget	s32 __cdecl TowCable_CheckTarget(void *target)	state 3 -> 4 when target is the wrapped object (g_TowCable+0x50); returns the old state
+0041e33c	TowCable_IsIdle	u8 __cdecl TowCable_IsIdle(void)	1 when the cable state is 0 or 4
 0041e377	TowCable_CheckWrap	s32 __cdecl TowCable_CheckWrap(void *tc, f32 dt)	[I] laps around the AT-AT legs
-0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void *tc)	
+0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void)	
 0041e640	Trails_KillAll	void __cdecl Trails_KillAll(void)	deletes all wing-tip trail objects
 0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	
 0041e852	Trails_Reset	void __cdecl Trails_Reset(s32 player)	
@@ -251,44 +251,44 @@
 0041eeb3	Craft_SetSFoil	void __cdecl Craft_SetSFoil(s32 player, s32 open, f32 time)	[I] wing state shared by craft with folding wings
 0041eee1	Craft_GetSFoil	s8 __cdecl Craft_GetSFoil(s32 player)	[I]
 0041eef7	Craft_GetSFoilTime	f32 __cdecl Craft_GetSFoilTime(s32 player)	[I]
-0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(CraftVars *cv, f32 dt)	wing-tip trails by speed and turn rate
+0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(s32 player, f32 dt)	wing-tip trails by speed and turn rate
 0041f617	Craft_TrailWidth	void __cdecl Craft_TrailWidth(CraftVars *cv, void *trail)	[I]
 0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vars, s32 player, u16 status)	
 0041fcae	Vwing_Control	void __cdecl Vwing_Control(void *vars, f32 dt)	
 00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, void *info, f32 angle)	
-004205d3	Vwing_FireLasers	void __cdecl Vwing_FireLasers(void *vars, u32 gun, f32 *target)	
+004205d3	Vwing_FireLasers	void __cdecl Vwing_FireLasers(void *vars, u32 gun, f32 roll, u8 flags, f32 *outPos)	
 0042085b	Vwing_Update	void __cdecl Vwing_Update(void *vars, f32 dt)	
 00420d39	Vwing_NextGun	u32 __cdecl Vwing_NextGun(void *vars)	[I]
 00420d83	Vwing_Handler	s32 __cdecl Vwing_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/weapons2.c: secondary weapons, 2 slots x 0x278 at 0x707ae0
 004212a0	Secondary_Setup	u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)	type 1..8 (proton torpedo, cluster missile, homing, bomb, ...) [I]
 004215a3	Secondary_ResetSlot	void __cdecl Secondary_ResetSlot(void *slot)	
-0042165b	Secondary_SetupFromProfile	void __cdecl Secondary_SetupFromProfile(u8 slot)	type/ammo from g_Lives[2..3], upgrades from the cheat/progress bits
+0042165b	Secondary_SetupFromProfile	u8 __cdecl Secondary_SetupFromProfile(u8 slot)	type/ammo from g_Lives[2..3], upgrades from the cheat/progress bits; returns the weapon type
 0042171b	Secondary_FreeAll	void __cdecl Secondary_FreeAll(void)	
 # --- src/craft/xwing.c
 00421821	Secondary_ResetAll	void __cdecl Secondary_ResetAll(void)	
 00421865	Secondary_RestoreAmmo	void __cdecl Secondary_RestoreAmmo(void)	ammo = initial ammo for both slots (on respawn)
-004218b4	Craft_UpdateEngine	void __cdecl Craft_UpdateEngine(u32 player, f32 dt, void *pos, void *inst, s8 type)	engine sound pitch, secondary weapon targeting [I]
+004218b4	Craft_UpdateEngine	u8 __cdecl Craft_UpdateEngine(s32 player, f32 dt, ObjBody *body, ModelInst *inst, s32 secondaryHeld, u16 *outTarget, u16 objId)	engine sound pitch, secondary weapon targeting [I]
 0042268f	Secondary_FindTarget	u16 __cdecl Secondary_FindTarget(f32 *pos, u16 list, f32 *dir, s32 a, u8 *out)	[I]
 0042292c	Secondary_GetLaunchPoint	s32 __cdecl Secondary_GetLaunchPoint(void *slot, s32 n, ModelInst *inst)	
 00422ac6	Craft_DrawHud	void __cdecl Craft_DrawHud(u32 player, void *drawArgs, ObjFrame *frame)	targeting reticle / lock-on overlays [I]
 00423a32	Hud_SetColor	void __cdecl Hud_SetColor(u8 *out, u32 a, s8 r, s8 g, s8 b)	[I]
 00423b20	Secondary_Free	void __cdecl Secondary_Free(void)	
-00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(u32 player, u16 objId, void *pos, ModelInst *inst, f32 dt)	[I]
+00423bf6	Secondary_Fire	void __cdecl Secondary_Fire(s32 player, u16 objId, ObjBody *body, ModelInst *inst, void *type, u16 gun, u16 target)	[I]
 0042437b	Secondary_GetBombTarget	s32 __cdecl Secondary_GetBombTarget(f32 *out)	slot 0 type 4 with a target
 004243c7	Secondary_IsType4Active	s32 __cdecl Secondary_IsType4Active(void)	
 004243fa	Secondary_GetAmmo	u8 __cdecl Secondary_GetAmmo(void)	slot 0 ammo
 00424410	Craft_IsBoosting	u8 __cdecl Craft_IsBoosting(u8 player)	[I] 006461a8/006461b8
 0042445a	Xwing_Init	void __cdecl Xwing_Init(s32 *vars, s32 player, u16 status)	wngrot_a/b nodes (S-foils)
 004247e1	Xwing_Control	void __cdecl Xwing_Control(void *vars, f32 dt)	
-00424f84	Xwing_FireLasers	void __cdecl Xwing_FireLasers(void *vars, u32 gun, f32 *target)	
+00424f84	Xwing_FireLasers	void __cdecl Xwing_FireLasers(void *vars, u32 gun, f32 *outPos)	
 00425170	Xwing_Update	void __cdecl Xwing_Update(void *vars, f32 dt)	
 004255c7	Xwing_Handler	s32 __cdecl Xwing_Handler(GameObj *obj, s16 msg, f32 *data)	
 # --- src/craft/ywing.c
 00425a80	Ywing_Init	void __cdecl Ywing_Init(void *vars, s32 player, u16 status)	
 00425d50	Ywing_Control	void __cdecl Ywing_Control(void *vars, f32 dt)	
-00426055	Ywing_FireLasers	void __cdecl Ywing_FireLasers(void *vars, u32 gun, f32 *target)	
-00426126	Ywing_AimTurret	void __cdecl Ywing_AimTurret(void *vars, f32 dt)	
+00426055	Ywing_FireLasers	void __cdecl Ywing_FireLasers(void *vars, u32 gun, f32 *outPos)	
+00426126	Ywing_AimTurret	void __cdecl Ywing_AimTurret(CraftVars *cv, void *vars, f32 dt)	
 004263a1	Ywing_AnimTurret	void __cdecl Ywing_AnimTurret(void *node, void *info, f32 yaw, f32 pitch)	
 0042650d	Ywing_Update	void __cdecl Ywing_Update(void *vars, f32 dt)	
 0042685f	Ywing_Handler	s32 __cdecl Ywing_Handler(GameObj *obj, s16 msg, f32 *data)	
@@ -309,7 +309,7 @@
 004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 ignoreId, f32 radius, u16 list, u16 list2, s32 flags)	[I]
 004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(f32 *pos)	ground shockwave object (handler 004d40e1)
 004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(f32 *pos, s8 type)	
-004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, void *frame, f32 *vel, u16 targetId, s32 arg)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
+004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame *frame, void *params, u16 flags, f32 speed)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
 004c418f	Laser_Handler	s32 __cdecl Laser_Handler(GameObj *obj, s16 msg, void *data)	bolt/projectile object: flight, hit tests against target lists, impact effects
 004c546f	Laser_Home	void __cdecl Laser_Home(void *vars, f32 dt)	steers a homing bolt toward its target [I]
 004c56d3	Bomb_Handler	s32 __cdecl Bomb_Handler(GameObj *obj, s16 msg, void *data)	falling bomb: water splash, big explosion, area damage [I]

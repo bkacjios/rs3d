@@ -167,7 +167,7 @@ RE_FUNC(0x0041D560, void*, __cdecl, TowCable_Create, (void));
 RE_FUNC(0x0041E5F0, void, __cdecl, TowCable_Free, (void));
 RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, void* state, f32 dt));
 RE_FUNC(0x0041E12E, void, __cdecl, TowCable_Draw, (void* drawArgs));
-// Annotated as Trails_IsActive: moves the cable from state 3 to 4 when `target` is the object
+// Moves the cable from state 3 to 4 when `target` is the object
 // it is wrapped around, and returns the old state. [I]
 RE_FUNC(0x0041E319, s32, __cdecl, TowCable_CheckTarget, (void* target));
 
@@ -318,10 +318,10 @@ static const CraftTuning kSpeederTuning = {
     .pitchLimit = 35.0f,
     .pitchRecoverRate = 0.75f,
     .levelRate = 3.0f,
-    .unk_138 = 20.0f,
+    .hitRollKick = 20.0f,
     .rollImpulseDecay = 10.0f,
     .unk_144 = 60.0f,
-    .unk_148 = 10.0f,
+    .hitPitchKick = 10.0f,
     .pitchImpulseDecay = 5.0f,
     .unk_154 = 40.0f,
     .deadzoneX = 0.2f,

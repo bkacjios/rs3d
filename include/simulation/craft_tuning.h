@@ -3,7 +3,7 @@
 #pragma once
 #include "simulation/craft_obj.h"
 
-RE_FUNC(0x00413601, void, __cdecl, Craft_Reset, (CraftVars* cv));
+void __cdecl Craft_Reset(CraftVars* cv);   // 0x00413601, cockpit.cpp
 RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (ModelInst* inst, const char* name, void** outInfo));
 RE_FUNC(0x0046855C, void, __cdecl, Ctrl_SetActionHeldTime, (s32 unused, s32 action, s32 seconds));
 
@@ -26,10 +26,10 @@ struct CraftTuning {
     f32 pitchLimit;
     f32 pitchRecoverRate;
     f32 levelRate;
-    f32 unk_138;
+    f32 hitRollKick;
     f32 rollImpulseDecay;
     f32 unk_144;
-    f32 unk_148;
+    f32 hitPitchKick;
     f32 pitchImpulseDecay;
     f32 unk_154;
     f32 deadzoneX;
@@ -61,10 +61,10 @@ static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning& t, bool s
     cv->pitchLimit = t.pitchLimit;
     cv->pitchRecoverRate = t.pitchRecoverRate;
     cv->levelRate = t.levelRate;
-    cv->unk_138 = t.unk_138;
+    cv->hitRollKick = t.hitRollKick;
     cv->rollImpulseDecay = t.rollImpulseDecay;
     cv->unk_144 = t.unk_144;
-    cv->unk_148 = t.unk_148;
+    cv->hitPitchKick = t.hitPitchKick;
     cv->pitchImpulseDecay = t.pitchImpulseDecay;
     cv->unk_154 = t.unk_154;
     cv->deadzoneX = t.deadzoneX;

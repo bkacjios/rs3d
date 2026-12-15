@@ -46,11 +46,11 @@ typedef struct CraftVars {
     f32  deadzoneY;         /* +0x12c dead zone of the pitch axis (-y side) */
     f32  pitchRecoverRate;  /* +0x130 auto pitch recovery gain */
     f32  levelRate;         /* +0x134 auto-level gain */
-    f32  unk_138;
+    f32  hitRollKick;       /* +0x138 Craft_OnHit: roll impulse per unit of hit strength */
     f32  rollImpulse;       /* +0x13c added to roll each frame, decays by rollImpulseDecay */
     f32  rollImpulseDecay;  /* +0x140; while dying: roll spin, degrees per second (+-60, grows to +-180) */
     f32  unk_144;
-    f32  unk_148;
+    f32  hitPitchKick;      /* +0x148 Craft_OnHit: pitch impulse per unit of hit strength */
     f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
     f32  pitchImpulseDecay; /* +0x150 */
     f32  unk_154;
@@ -60,7 +60,7 @@ typedef struct CraftVars {
     f32  refireTimer;       /* +0x160 counts down; lasers fire at <= 0, then += refireDelay */
     f32  refireDelay;       /* +0x164 seconds between laser shots, per craft */
     f32  unk_168;
-    f32  unk_16c;
+    f32  unk_16c;           /* +0x16c Craft_Reset: 1.0, 2.0 with cheat bit 0x400 [I] */
     f32  unk_170;
     f32  unk_174;
     void *weapon;           /* +0x178 [I] */
@@ -75,7 +75,8 @@ typedef struct CraftVars {
     HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
-    u8   unk_1bd[0xf];
+    u8   unk_1bd[0xb];
+    s32  unk_1c8;           /* +0x1c8 set to 2 by Craft_Reset (not on respawn) */
     u16  attachedList;      /* +0x1cc object list of attached objects (Craft_FreeAttached) */
     u8   unk_1ce[0x3a];
     u8   scrapeEmitter[0x44]; /* +0x208 SND_EMITTER of the ground-scrape loop */
