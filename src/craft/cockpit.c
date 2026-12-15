@@ -12,6 +12,7 @@
 #include "simulation/craft_fn.h"
 #include "audio/sfx.h"
 #include "simulation/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
+#include "simulation/cockpit_view.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -978,11 +979,11 @@ void __cdecl Craft_UpdateInvulnerable(CraftVars* cv, f32 dt)
 RE_HOOK(0x004135C5, Craft_UpdateInvulnerable);
 
 // 0x0040e438 / 0x0040e75a
-f32 __cdecl Craft_GetHeightLimit(void)
+f32 __cdecl Cockpit_GetHideTimer(void)
 {
-    return g_HeightLimit;
+    return g_CockpitHideTimer;
 }
-RE_HOOK(0x0040E438, Craft_GetHeightLimit);
+RE_HOOK(0x0040E438, Cockpit_GetHideTimer);
 
 f32 __cdecl Craft_GetMinHeight(void)
 {
@@ -1694,9 +1695,6 @@ RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
 // CraftFx_* are in src/craft/craft_fx.c (declared in simulation/craft_fn.h).
 // audio effects; argument lists from the call sites.
 RE_FUNC(0x0048AEEA, void, __cdecl, SongMgr_Stub2, (void));   // empty; the caller pushes (0, 0)
-// 0x0040d660: cockpit view shake from the hit direction. The caller pushes a third argument
-// (the hit strength) that the function does not read.
-RE_FUNC(0x0040D660, void, __cdecl, Cockpit_HitShake, (CraftVars* cv, HalVec3* dir, f32 strength));
 
 // 0x0041384e: the 14 say-once pilot lines become unsaid; their ids depend on the level
 // (level 15 has its own pilot, whose lines are 0x206.. and 0x28c "none").
@@ -1994,3 +1992,256 @@ void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos)
     Obj_ClearFlag10(Obj_Get(cv->objId));
 }
 RE_HOOK(0x0040E765, Craft_PlaceAtStart);
+
+// ---------------------------------------------------------------------------------------------
+// Cockpit model of the first-person view (0x0040d660..0x0040e38b), types in simulation/cockpit_view.h.
+
+#include "simulation/camera.h"
+#include "simulation/craft_ctrl.h"   // ACT_*
+
+RE_FUNC(0x0047A3AB, void, __cdecl, Hud_SetupFace, (void* face, HalObject** obj, s8 flag));
+RE_FUNC(0x0047A664, void, __cdecl, Hud_SetText, (void* face, u16 material, u8* colour));
+RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));
+#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)
+u8 __cdecl Secondary_IsType4Active(void);   // xwing.c
+RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
+void __cdecl Model_FreeInst(ModelInst* inst);   // src/main/object.c
+void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // src/main/object.c
+u8 __cdecl Secondary_GetAmmo(void);         // xwing.c
+void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/main/object.c
+
+static const char k_cockpitFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\cockpit.c";
+
+// 0x0040d660: sway the cockpit model away from a hit: x by 0.005 against the side of the hit
+// (dir in front: -), y by 0.005 (+ when dir.y and the craft's up.y have the same sign). The caller
+// pushes the hit strength, which is not read.
+void __cdecl Cockpit_HitShake(CraftVars* cv, HalVec3* dir, f32 strength)
+{
+    (void)strength;
+    CockpitVars* ck = (CockpitVars*)Obj_Get(Player_Craft(cv->player)->unk_28e)->mem;
+    if (ck == NULL)
+        Assert_Fail("ckpt != NULL", k_cockpitFile, 0xad);
+    if (hal_VecDot(dir, &cv->body.frame.fwd) > 0.0f)
+        ck->sway.x -= 0.005f;
+    else
+        ck->sway.x += 0.005f;
+    // x87: a NaN counts as below 0 in the second test.
+    if ((dir->y > 0.0f && cv->body.frame.up.y > 0.0f) ||
+        (!(dir->y >= 0.0f) && !(cv->body.frame.up.y >= 0.0f)))
+        ck->sway.y += 0.005f;
+    else
+        ck->sway.y -= 0.005f;
+}
+RE_HOOK(0x0040D660, Cockpit_HitShake);
+
+// Spring a sway component back toward 0 by 0.00125 per frame.
+static void Cockpit_Settle(f32* v)
+{
+    if (*v > 0.0f) {
+        *v -= 0.00125f;
+        if (!(*v >= 0.0f))
+            *v = 0.0f;
+    } else {
+        *v += 0.00125f;
+        if (*v > 0.0f)
+            *v = 0.0f;
+    }
+}
+
+// 0x0040d762: the cockpit object. MSG_CREATE data: f32 player. MSG_UPDATE places the cockpit
+// model at the craft (scaled, with the sway) and sets the cockpit camera's eye offset. MSG_DRAW
+// draws it in the cockpit view while option bit 0x20 is set, the craft is shown and not hidden,
+// and (in flight) the type-4 secondary view is not armed.
+s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
+{
+    CockpitVars* ck = (CockpitVars*)obj->mem;
+    f32* dt = (f32*)data;
+    switch ((u16)msg) {
+    case MSG_CREATE:
+        ck = (CockpitVars*)gsys_malloc(sizeof(CockpitVars), 0);
+        obj->mem = ck;
+        if (ck == NULL)
+            Assert_Fail("cv != NULL", k_cockpitFile, 0x17a);
+        ck->player = (s32)*(f32*)data;
+        ck->inst = Model_CreateInst(g_CockpitModels[Player_GetCraftType(ck->player)]);
+        if (ck->inst == NULL)
+            Assert_Fail("cv->cockpit_inst != NULL", k_cockpitFile, 0x180);
+        hal_MtxIdentity(&((ModelNode*)((u8*)ck->inst + 0xc))->local);
+        List_Insert(g_ObjListIds[10], obj);
+        Model_SetDrawFlags(ck->inst, NULL, 0x10008, 0);
+        ck->sway.x = 0.0f;
+        ck->sway.y = 0.0f;
+        ck->sway.z = 0.0f;
+        ck->hideTimer = 0.0f;
+        g_CockpitHideTimer = ck->hideTimer;
+        g_Cockpit = ck;
+        hal_MtxIdentity(&((ModelNode*)((u8*)ck->inst + 0xc))->local);
+        Cockpit_InitLights(ck, (u8)Player_GetCraftType(ck->player));
+        break;
+
+    case MSG_DESTROY:
+        Model_FreeInst(ck->inst);   // ck itself is not freed
+        break;
+
+    case MSG_UPDATE: {
+        s32 p = ck->player;
+        CraftVars* cv = Player_Craft(p);
+        g_CockpitHideTimer = ck->hideTimer;
+        f32 scale = g_CockpitScales[Player_GetCraftType(p)];
+        HalVec3 eye;
+        Vec_Scale(&eye, scale, &g_CockpitOffsets[Player_GetCraftType(p)]);
+        HalMatrix m = cv->orient;
+        if (Player_GetCraftType(p) == 5) {   // Falcon: the cockpit sits off to the side
+            HalVec3 side = {eye.x, 0.0f, 0.0f};
+            HalVec3 at;
+            hal_MtxTransformPoint(&m, &side, &at);
+            m.t = at;
+        }
+        f32 gain = -0.005f;
+        if (cv->statusFlags & CRAFTST_PLAYER) {
+            if (Ctrl_IsActionDown(p, ACT_VIEW) && !(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE))
+                gain *= 1.3f;
+            if ((!Ctrl_IsActionDown(p, ACT_VIEW) ||
+                 (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && !g_PlayerDying)) &&
+                !Ctrl_IsActionDown(p, ACT_LOOK) && crt_fabs(g_CtrlAxes[p][1]) > (double)0.1f) {
+                if (!(crt_fabs(ck->sway.x) >= (double)0.025f)) {
+                    ck->sway.x += g_CtrlAxes[p][1] * gain;
+                    if (crt_fabs(ck->sway.x) > (double)0.025f)
+                        ck->sway.x = ck->sway.x > 0.0f ? 0.025f : -0.025f;
+                }
+                ck->sway.y += g_CtrlAxes[p][0] * 0.005f;
+                if (crt_fabs(ck->sway.y) > (double)0.015f)
+                    ck->sway.y = ck->sway.y > 0.0f ? 0.015f : -0.015f;
+            }
+            ck->sway.z = g_CtrlAxes[p][0] * 0.005f;
+            Cockpit_Settle(&ck->sway.x);
+            Cockpit_Settle(&ck->sway.y);
+            ck->hideTimer -= *dt;
+            if (!(ck->hideTimer >= 0.0f))
+                ck->hideTimer = 0.0f;
+            g_CockpitHideTimer = ck->hideTimer;
+        } else {
+            ck->hideTimer = 0.0f;
+            g_CockpitHideTimer = ck->hideTimer;
+        }
+        Camera* cam = Viewport_ActiveCamera(p);
+        if (cam->mode != 3)
+            cam = &g_Cameras[p][0];
+        cam->offset.x = eye.x;
+        cam->offset.y = -eye.y + cam->offsetAlt.y;
+        cam->offset.z = -eye.z + cam->offsetAlt.z;
+        HalVec3 pos;
+        hal_MtxTransformPoint(&m, &ck->sway, &pos);
+        HalMatrix sc;
+        hal_MtxSetScale(&sc, scale, scale, scale);
+        hal_MtxMul(&m, &sc, &m);   // as in the original: out is the first input
+        m.t = pos;
+        ((ModelNode*)((u8*)ck->inst + 0xc))->local = m;
+        Cockpit_UpdateLights(ck, (u8)Player_GetCraftType(p), *dt);
+        break;
+    }
+
+    case MSG_DRAW: {
+        s32 p = ck->player;
+        CraftVars* cv = Player_Craft(p);
+        f32 t = ck->hideTimer;
+        if (Viewport_ActiveCamera(p)->mode == 3 && (g_PlayerCtrlFlags[p] & 0x20) &&
+            !(cv->statusFlags & CRAFTST_HIDDEN) && !(t < 0.0f || t > 0.0f) &&
+            (!Secondary_IsType4Active() || !Secondary_GetAmmo() || !(cv->statusFlags & CRAFTST_PLAYER))) {
+            g_CockpitClipFar = g_CockpitFarZ[Player_GetCraftType(p)];
+            g_CockpitClipNear = g_CockpitNearZ[Player_GetCraftType(p)];
+            // Link the model at the head of the draw list (DrawMsgArgs[3]).
+            void*** list = (void***)((void**)data)[3];
+            ck->inst->drawNext = *list;
+            if (ck->inst->drawNext != NULL)
+                ((void**)ck->inst->drawNext)[1] = &ck->inst->drawNext;
+            *list = &ck->inst->drawNext;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x0040D762, Cockpit_Handler);
+
+// 0x0040df80 (was Cockpit_UpdateGauges): find the warning-light meshes of the cockpit model.
+// Quirk: lights that are missing are skipped, but Cockpit_UpdateLights reads the blink row by
+// slot, so a missing light shifts the rows of the later ones.
+void __cdecl Cockpit_InitLights(CockpitVars* ck, u8 craftType)
+{
+    CockpitLightDef* defs = g_CockpitLights[craftType];
+    if (defs == NULL)
+        return;
+    ck->numLights = 0;
+    for (u8 i = 0; defs[i].name != NULL; i++) {
+        HalObject** o = Cockpit_FindNamed((char*)defs[i].name);
+        if (o == NULL)
+            continue;
+        Hud_SetupFace(ck->lights[ck->numLights], o, 1);
+        ck->lightTimer[ck->numLights] = g_CockpitBlink[defs[i].blink][0];
+        ck->lightPhase[ck->numLights] = 0;
+        ck->numLights++;
+    }
+}
+RE_HOOK(0x0040DF80, Cockpit_InitLights);
+
+// 0x0040e09d (was Cockpit_UpdateDisplay): blink the warning lights: phases off, fade in, on,
+// fade out, each g_CockpitBlink[blink][phase] seconds. The alpha goes into byte 3 of the shared
+// colour (red, green or white by the name's 6th letter).
+void __cdecl Cockpit_UpdateLights(CockpitVars* ck, u8 craftType, f32 dt)
+{
+    CockpitLightDef* defs = g_CockpitLights[craftType];
+    u8* colour = g_CockpitWhite;   // the original leaves it unset for other letters (none exist)
+    if (defs == NULL)
+        return;
+    for (u8 i = 0; i < ck->numLights; i++) {
+        ck->lightTimer[i] -= dt;
+        if (!(ck->lightTimer[i] > 0.0f)) {
+            ck->lightPhase[i] = (ck->lightPhase[i] + 1) & 3;
+            ck->lightTimer[i] = g_CockpitBlink[defs[i].blink][ck->lightPhase[i]];
+        }
+        f32 f = ck->lightTimer[i] / g_CockpitBlink[defs[i].blink][ck->lightPhase[i]];
+        u8 alpha = 0;
+        switch (ck->lightPhase[i]) {
+        case 0: alpha = 0; break;
+        case 1: alpha = (u8)(s32)((1.0f - f) * 255.0f); break;
+        case 2: alpha = 0xff; break;
+        case 3: alpha = (u8)(s32)(f * 255.0f); break;
+        }
+        switch (defs[i].name[5]) {
+        case 'r': colour = g_CockpitRed; break;
+        case 'g': colour = g_CockpitGreen; break;
+        case 'w': colour = g_CockpitWhite; break;
+        }
+        colour[3] = alpha;
+        if (ck->lightPhase[i] == 0)
+            Hud_SetText(ck->lights[i], 0xffff, colour);
+        else
+            Hud_SetText(ck->lights[i], g_ParticleSprites[0x12], colour);
+    }
+}
+RE_HOOK(0x0040E09D, Cockpit_UpdateLights);
+
+// 0x0040e33a: a named mesh of the cockpit model (Model_FindNamed2C).
+HalObject** __cdecl Cockpit_FindNamed(char* name)
+{
+    return (HalObject**)Model_FindNamed2C(g_Cockpit->inst, name);
+}
+RE_HOOK(0x0040E33A, Cockpit_FindNamed);
+
+// 0x0040e354: the cockpit model's matrix (radar).
+void __cdecl Cockpit_GetMatrix(HalMatrix* out)
+{
+    *out = ((ModelNode*)((u8*)g_Cockpit->inst + 0xc))->local;
+}
+RE_HOOK(0x0040E354, Cockpit_GetMatrix);
+
+// 0x0040e371 (was Cockpit_GetParams): near and far plane of the cockpit pass (camera.c).
+void __cdecl Cockpit_GetClipRange(f32* nearZ, f32* farZ)
+{
+    *nearZ = g_CockpitClipNear;
+    *farZ = g_CockpitClipFar;
+}
+RE_HOOK(0x0040E371, Cockpit_GetClipRange);

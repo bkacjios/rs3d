@@ -114,15 +114,15 @@
 0040d047	Awing_AnimGun	void __cdecl Awing_AnimGun(void *node, void *info, f32 pitchDeg)	node matrix: rest rotation then pitch
 0040d1a7	Awing_Handler	s32 __cdecl Awing_Handler(GameObj *obj, s16 msg, f32 *data)	player A-wing object (vars 0x4c): create/destroy/update/draw/hit/reset
 # --- src/craft/cockpit.c
-0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(CraftVars *cv, HalVec3 *dir, f32 strength)	[I] asserts ckpt != NULL; strength is pushed but not read
-0040d762	Cockpit_Handler	s32 __cdecl Cockpit_Handler(GameObj *obj, s16 msg, f32 *data)	cockpit model object (c_xwg ...) for the first-person view
-0040df80	Cockpit_UpdateGauges	void __cdecl Cockpit_UpdateGauges(s32 vars, u32 flags)	[I]
-0040e09d	Cockpit_UpdateDisplay	void __cdecl Cockpit_UpdateDisplay(s32 vars, u32 flags, f32 dt)	[I]
-0040e33a	Cockpit_FindNamed	void __cdecl Cockpit_FindNamed(char *name)	Model_FindNamed2C on the cockpit instance (result unused)
-0040e354	Cockpit_GetMatrix	void __cdecl Cockpit_GetMatrix(HalMatrix *out)	copies cockpit instance matrix (inst+0x28)
-0040e371	Cockpit_GetParams	void __cdecl Cockpit_GetParams(u32 *a, u32 *b)	
+0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(CraftVars *cv, HalVec3 *dir, f32 strength)	cockpit sway from a hit; strength is pushed but not read
+0040d762	Cockpit_Handler	s32 __cdecl Cockpit_Handler(GameObj *obj, s16 msg, void *data)	cockpit model object (CockpitVars, simulation/cockpit_view.h)
+0040df80	Cockpit_InitLights	void __cdecl Cockpit_InitLights(void *ck, u8 craftType)	was Cockpit_UpdateGauges: warning-light meshes (ckpg*)
+0040e09d	Cockpit_UpdateLights	void __cdecl Cockpit_UpdateLights(void *ck, u8 craftType, f32 dt)	was Cockpit_UpdateDisplay: blink phases
+0040e33a	Cockpit_FindNamed	HalObject ** __cdecl Cockpit_FindNamed(char *name)	Model_FindNamed2C on the cockpit instance
+0040e354	Cockpit_GetMatrix	void __cdecl Cockpit_GetMatrix(HalMatrix *out)	cockpit model matrix (radar)
+0040e371	Cockpit_GetClipRange	void __cdecl Cockpit_GetClipRange(f32 *nearZ, f32 *farZ)	was Cockpit_GetParams: near/far of the cockpit pass
 0040e38b	Craft_LocalToWorld	void __cdecl Craft_LocalToWorld(HalVec3 *pos, HalVec3 *local, CraftVars *cv)	pos += right*local.x + up*local.y + fwd*local.z (frame at +0x10 fwd, +0x1c up)
-0040e438	Craft_GetHeightLimit	f32 __cdecl Craft_GetHeightLimit(void)	returns 00645a40
+0040e438	Cockpit_GetHideTimer	f32 __cdecl Cockpit_GetHideTimer(void)	was Craft_GetHeightLimit: g_CockpitHideTimer (cockpit not drawn while > 0)
 0040e450	Craft_FreeAttached	void __cdecl Craft_FreeAttached(CraftVars *cv)	deletes every object in cv->attached (+0x1cc) and stops the engine emitter
 0040e4ce	Craft_StopScrapeSound	void __cdecl Craft_StopScrapeSound(CraftVars *cv)	stops the scrape loop emitter (cv+0x208)
 0040e4fc	Craft_PlayForceEffect	void __cdecl Craft_PlayForceEffect(CraftVars *cv, s32 effect)	craft force effect from table 0x645eb8; cv+0x1c0 handle, +0x1c4 index
@@ -168,16 +168,16 @@
 0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(CraftVars *cv)	pilot hit comment, every 5 s at most, 50 %
 004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(CraftVars *cv)	shields -1, speech 0xf9, Craft_Die
 00414437	CraftFx_ExplosionRumble	u8 __cdecl CraftFx_ExplosionRumble(CraftVars *listener, f32 *pos, f32 a, f32 radius, f32 b)	with a craft: set the rumble listener; else rumble (FF 0x10) within radius*5 (7)
-00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine emitter object that follows the craft
-00414850	Glow_LoadTexture	void __cdecl Glow_LoadTexture(char *name)	[I] also used by the frontend
-00414948	Glow_DrawSprite	void __cdecl Glow_DrawSprite(void *glow, HalMatrix *m, void *view)	[I]
-00414c25	Glow_DrawBeam	void __cdecl Glow_DrawBeam(void *glow, HalMatrix *m, void *view)	[I]
-00414ea1	Glow_Flicker	void __cdecl Glow_Flicker(void *glow)	
-00414f04	Glow_Setup	void __cdecl Glow_Setup(void *glow, char *craftName)	engine glow materials per craft (crm_a, crm_b, eng__c)
-004153ae	Glow_Free	void __cdecl Glow_Free(void *glow)	
-004153e0	Glow_Draw	void __cdecl Glow_Draw(void *glow, void *view, HalMatrix *m)	
-004155ad	Glow_Create	void * __cdecl Glow_Create(char *craftName)	
-004155df	Glow_Handler	s32 __cdecl Glow_Handler(GameObj *obj, s16 msg, void *data)	engine glow object attached to a craft
+00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine sound object of a craft: pitch from speed and dive (EngineSound, simulation/glow.h)
+00414850	Glow_LoadTexture	u16 __cdecl Glow_LoadTexture(char *name)	canopy env-map material (g_GlowMaterial); also used by the frontend
+00414948	Glow_MapCanopy	void __cdecl Glow_MapCanopy(HalObject *obj, HalMatrix *m, HalVec3 *eye)	was Glow_DrawSprite: wnd_a UVs from the view direction
+00414c25	Glow_MapChrome	void __cdecl Glow_MapChrome(HalObject *obj, HalMatrix *m, HalVec3 *eye)	was Glow_DrawBeam: crm_a/b UVs from the reflected view direction (normal not rotated)
+00414ea1	Glow_Flicker	void __cdecl Glow_Flicker(TrailGlowVert *verts, TrailGlowVert *rest, u16 amount)	engine flame z jitter
+00414f04	Glow_Setup	void __cdecl Glow_Setup(ModelInst *inst, CraftGlow *g, u16 unused)	effect meshes by model name (wnd_a, eng_a/b, crm_a/b)
+004153ae	Glow_Free	void __cdecl Glow_Free(CraftGlow *g)	
+004153e0	Glow_Draw	void __cdecl Glow_Draw(CraftGlow *g, HalVec3 *eye, f32 speed)	
+004155ad	Glow_Create	CraftGlow * __cdecl Glow_Create(ModelInst *inst)	frontend craft models
+004155df	Glow_Handler	s32 __cdecl Glow_Handler(GameObj *obj, s16 msg, void *data)	model effects object of a craft (CraftGlow)
 00415750	Craft_Collide	u8 __cdecl Craft_Collide(CraftVars *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *groundHit)	sweeps locator points along vel: 0 none, 1 hit, 2 fatal crash
 # --- src/craft/falcon.c
 004165bc	Craft_SweepObjects	u16 __cdecl Craft_SweepObjects(ObjFrame *pt, HalVec3 *delta, u16 selfId, f32 dt, WorldHit *out, u16 list)	first object of list hit by the sweep pt..pt+delta (0xffff none); used by Craft_Collide
@@ -625,7 +625,7 @@
 # --- src/main/score.c (HUD: cockpit display, score, messages)
 0047a0bb	PlayerAtst_Footstep	void __cdecl PlayerAtst_Footstep(void *vars)	ground contact, crush objects [I]
 0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 a)	[I]
-0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(void *snode)	asserts snode->fn->list_face[..] [I]
+0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(void *face, HalObject **obj, s8 flag)	asserts snode->fn->vertex_num == 4; 3 args (Cockpit_InitLights)
 0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	0xffff hides (flag 0x100) [I]
 0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object: health, shields, score, messages [I]
 0047bbaa	Hud_Layout	void __cdecl Hud_Layout(void *hud)	screen-size dependent [I]

@@ -53,7 +53,7 @@ static inline u16* Viewport_Camera(s32 player)
 #define g_AutoPitchActive RE_GLOBAL(0x00645F70, u8)    // Craft_Fly: nose is being levelled
 #define g_GroundPitchBlend RE_GLOBAL(0x00645A48, f32)  // Craft_LimitAltitude ground-craft blends
 #define g_GroundRollBlend  RE_GLOBAL(0x00645C60, f32)
-#define g_HeightLimit    RE_GLOBAL(0x00645A40, f32)
+#define g_CockpitHideTimer    RE_GLOBAL(0x00645A40, f32)
 #define g_RegenEnabled   RE_GLOBAL(0x005E9384, u8)
 #define g_HeightCache    RE_ARRAY(0x007064A4, u8)      // passed to World_GetHeight*
 
@@ -116,7 +116,7 @@ void __cdecl Craft_PlayScrapeSound(CraftVars* cv);
 void __cdecl Craft_UpdateScrapeSound(CraftVars* cv);
 void __cdecl Craft_Nop(CraftVars* cv, f32 dt);
 void __cdecl Craft_UpdateInvulnerable(CraftVars* cv, f32 dt);
-f32 __cdecl Craft_GetHeightLimit(void);
+f32 __cdecl Cockpit_GetHideTimer(void);
 f32 __cdecl Craft_GetMinHeight(void);
 u8 __cdecl Craft_Collide(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll, u8* groundHit);
 void __cdecl Craft_RegenShields(CraftVars* cv, f32 dt);

@@ -383,3 +383,46 @@ typedef struct AiRec {
     u8   healthIsValue;     /* +0x1a7 */
     void *vars;             /* +0x1a8 the object's own variables, right after the record (AiSys_Create) */
 } AiRec;
+
+/* ------------------------------------------------------------------ */
+/* Engine sound and model effects (src/craft/craft_fx.c; DLL mirror include/simulation/glow.h). */
+typedef struct TrailGlowVert {
+    s16  pos[3];
+    u16  unk_06;
+} TrailGlowVert;
+
+typedef struct EngineSoundDef {     /* 0x18, table at 0x5e9420 by craft type */
+    u16  fx;
+    u8   minVol;
+    u8   maxVol;
+    f32  comp;
+    f32  maxDis;
+    f32  minSpeed;
+    f32  maxSpeed;
+    u16  pitchRange;
+    u16  climbPitch;
+} EngineSoundDef;
+
+typedef struct EngineSound {        /* EngineSound_Handler obj->mem */
+    u16  craftId;
+    u16  craftRef;
+    u16  craftType;
+    u8   unk_06;
+    u8   pad_07;
+    u8   emitter[0x44];
+    EngineSoundDef *def;            /* +0x4c */
+} EngineSound;
+
+typedef struct CraftGlow {          /* 0x34, Glow_Handler obj->mem or Glow_Create */
+    u16  objId;
+    s16  kind;                      /* +0x02 model kind 0..8, -1 none */
+    ModelInst *inst;                /* +0x04 */
+    HalObject **wnd;                /* +0x08 "wnd_a" */
+    HalObject **crm[2];             /* +0x0c "crm_a", "crm_b" */
+    HalObject **eng[2];             /* +0x14 "eng_a", "eng_b" */
+    TrailGlowVert *engRest[2];      /* +0x1c */
+    s16  unk_24[2];
+    u8   pad_28[4];
+    f32  minSpeed;                  /* +0x2c */
+    f32  maxSpeed;                  /* +0x30 */
+} CraftGlow;

@@ -330,6 +330,90 @@ cable goes idle once all have landed. `TowCable_CheckWrap` follows the speeder f
 (flags: direction, current leg); skipping a leg or turning back slips the cable, passing leg 0
 (up) or 3 (down) counts a lap.
 
+### Trails
+
+Source: src/craft/trails.c (0x41e640..0x41f98b), types in `include/simulation/trails.h`.
+
+- State: one `TrailSet` (0x18 bytes) per player at 0x7080e0. Only player 0 exists: the tow cable
+  pointer follows at 0x7080f8. `Trails_Create(cv, player, params)` takes the craft's
+  `CraftDesc.trailParams` (count + `TrailDef[]`, 16 bytes each: locator name and index, flags,
+  width, life). It allocates two id lists, `loc[0]` (wing) and `loc[1]` (boost), with 0xffff for
+  "none".
+- Wing trails (`TRAILF_WING`) follow the S-foil state that the craft code requests with
+  `Craft_SetSFoil(player, state, time)`. State 1 uses colour table 0x5e9f80 and life * 6. State 2
+  uses 0x5e9f90 and life * 7. The width is width * 0.0035. A nonzero time drops the request back
+  to 0 after that many seconds. A changed request deletes the trails, and the next frame makes
+  them again (idle -> on).
+- `Trails_KillAll` sets state 0 (idle), so trails come back. `Trails_KillPlayer` (craft dying)
+  sets state 2: no wing trails until `Trails_Reset`.
+- Boost trails (`TRAILF_BOOST`, width * 0.008, life * 3, colour 0x5e9f78) are shown by craft type:
+  A-wing (0) while `Craft_IsBoosting(0)` is 0 (as written: inverted), 2 above speed 4.5,
+  3 above 3.6, 7 above 3.9, 8 above 4.8, others never.
+- Levels 5 and 0x11: no boost trails, and only wing trails with a colour index (flags high
+  nibble) are made.
+- Speed glow (`Trails_UpdateGlow`, was Craft_TrailWidth): the quads of the "glw_a" mesh
+  (A-wing also "glw_b"; types 1, 2, 3, 7 glw_a only; max 4 quads) are scaled about their centres.
+  The target scale is a linear map of speed (table 0x5e9fa0, `TrailGlowTuning` per craft type),
+  plus a gain for acceleration or minus a gain for deceleration, clamped at maxAccel. The scale
+  moves toward the target at growRate / shrinkRate per second and is capped at 2.2. Each quad
+  is then turned about its normal by dot(world up, craft up) * 90 degrees. The vertices are
+  written back into the mesh as s16. `Trails_SetupGlow` clears the mesh's cache flag for this.
+
+### Engine sound and glow
+
+Source: src/craft/craft_fx.c (0x414510..0x41574f), types in `include/simulation/glow.h`. The craft's
+MSG_CREATE creates two helper objects.
+
+- `EngineSound_Handler` (data: craft id, craft type) owns a 3D emitter at the craft's position and
+  velocity. Its tuning comes from `EngineSoundDef` (0x5e9420, per craft type: fx, volumes, range,
+  speed range, pitch). With progress bit 2 (the "rmobil" model of craft type 3), player 0's craft
+  uses fx 0x78. Every frame the pitch bend is
+  `8192 - fwd.y * climbPitch + pitchRange * (speed + 0.5 - minSpeed) / (maxSpeed - minSpeed)`,
+  clamped to 0..0x3fff. Diving raises the pitch. A hidden player craft (`CRAFTST_HIDDEN`) is set
+  to volume 0.
+- `Glow_Handler` (data: craft id) keeps a `CraftGlow` in obj->mem and sets the model's LOD table
+  to 0x5e95d0. `Glow_Setup` identifies the model by name (awing, vwing, xwing, ywing, snowspeeder,
+  falcon, tie_inter, t16, koelsch). Other models get no effects. On MSG_DRAW (`Glow_Draw`):
+  - "wnd_a" (canopy) gets material `g_GlowMaterial` (`Glow_LoadTexture`, U scale 0.2).
+    `Glow_MapCanopy` sets its UVs from the eye-to-vertex direction: u = (1 - d.x) * 4,
+    v = (1 - d.z) * 4.
+  - "crm_a"/"crm_b" (chrome, koelsch only): `Glow_MapChrome` reflects the view direction about the
+    vertex normal and uses r.x, r.z. Quirk: the normal is not rotated into world space. In the
+    frontend the eye is moved 70 % of the way from the model to the camera.
+  - "eng_a"/"eng_b" (engine flames, one per frame alternately): `Glow_Flicker` pushes the z of the
+    vertices near vertex 0's z back by rand() % amount. The amount is
+    1 + 1024 * (speed + 0.5 - min) / (max - min), with a speed range per model.
+- `Glow_Create` / `Glow_Draw` / `Glow_LoadTexture` are also used by the frontend craft screens.
+
+### Cockpit view
+
+Source: src/craft/cockpit.c (0x40d660..0x40e38b), types in `include/simulation/cockpit_view.h`.
+
+- `Cockpit_Handler` (created by GameLoop_CreatePlayerCraft, data f32 player) allocates
+  `CockpitVars` (0x1e8 bytes, pointer in `g_Cockpit` 0x645a3c). It loads the model `c_xwg`,
+  `c_ywg`, `c_awg`, `c_vwg`, `c_spdr`, `c_fal`, `c_tie`, `c_t16` or `c_kolsch` by craft type.
+  Quirk: MSG_DESTROY frees the model but not the 0x1e8-byte block.
+- MSG_UPDATE: the model is placed at the craft's matrix, scaled per craft type (0x5e8d70), and
+  offset by `sway`. The cockpit camera's offset is set from the scaled eye offset (0x5e8cd8). The
+  Falcon moves the matrix by the eye's x first. The sway follows the sticks:
+  - x += turn * -0.005 (* 1.3 while ACT_VIEW in normal steering), up to +-0.025;
+  - y += pitch * 0.005, up to +-0.015;
+  - z = pitch * 0.005.
+  It is skipped with ACT_LOOK, in a dead zone of 0.1 on the turn axis, or with ACT_VIEW in the
+  alternative steering. x and y spring back by 0.00125 per frame. `Cockpit_HitShake` kicks x and
+  y by 0.005 on a hit.
+- `hideTimer` counts down (Ywing_Update sets it to 2 s on a cockpit secondary shot). It is copied
+  to `g_CockpitHideTimer`, which the camera and radar read with `Cockpit_GetHideTimer` (was
+  Craft_GetHeightLimit).
+- MSG_DRAW links the model into the draw list in the cockpit view (camera mode 3) when all of
+  these hold: option bit 0x20 is set, the craft is not `CRAFTST_HIDDEN`, `hideTimer` is 0, and no
+  type-4 secondary with ammo is armed. It also sets the cockpit pass's near/far planes per craft
+  type (`Cockpit_GetClipRange`; default 0.117 / 93.75).
+- Warning lights: meshes named in a list per craft type (0x5e9080, "ckpg1r" ...). They blink
+  through off, fade in, on and fade out, with phase lengths from `g_CockpitBlink[row]`. The alpha
+  goes into byte 3 of a shared red, green or white colour. Quirk: a missing mesh shifts the blink
+  rows of the later lights.
+
 ## Camera (src/main/camera.c)
 
 Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).

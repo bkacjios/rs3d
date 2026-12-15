@@ -16,7 +16,7 @@
 0064b710	g_modelSimpleStack	u8[96]	
 00704ccc	g_modelSimpleUsed	s32	
 00707a00	g_sphereSlotStack	u8[128]	free g_SphereCache slots (top = g_SphereFreeCount)
-00645a40	g_HeightLimit	f32	Craft_GetHeightLimit
+00645a40	g_CockpitHideTimer	f32	copy of CockpitVars.hideTimer (Cockpit_GetHideTimer)
 00645a48	g_GroundPitchBlend	f32	Craft_LimitAltitude: ground-craft pitch blend 0..1
 00645a4c	g_LevelMaxX	f32	level box (Craft_SteerInBounds)
 00645a50	g_LevelMaxZ	f32	
@@ -51,3 +51,5 @@
 00703fc4	g_LevelBoxMaxX	f32	
 00703fcc	g_LevelBoxMinZ	f32	
 00703fd0	g_LevelBoxMaxZ	f32	
+00645a3c	g_Cockpit	void *	CockpitVars of the cockpit object (simulation/cockpit_view.h)
+0070815c	g_GlowMaterial	u16	canopy env-map material (Glow_LoadTexture)

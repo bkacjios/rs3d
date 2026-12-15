@@ -161,3 +161,387 @@ u8 __cdecl CraftFx_ExplosionRumble(CraftVars* listener, f32* pos, f32 a, f32 rad
     return 1;
 }
 RE_HOOK(0x00414437, CraftFx_ExplosionRumble);
+
+// ---------------------------------------------------------------------------------------------
+// Engine sound object and model effects (0x00414510..0x0041574f), types in include/simulation/glow.h.
+
+#include "simulation/glow.h"
+#include "simulation/camera.h"
+
+RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
+RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
+RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x005873F0, u32, __stdcall, gsys_GetResourceLength, (int group, char* name));
+RE_FUNC(0x00586E60, int, __stdcall, gsys_LoadResource, (u32 thread, u16* asyncStatus, int group, char* name, u16 flags));
+RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, int slot, u32 offset, u32 length, void* dest));
+RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (void* tmpl, void* tex, u32 reset));
+RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));   // returns the length
+void __cdecl Bitmap_Relocate(void* header, s32 base);                 // src/main/main.c
+void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);         // src/main/object.c
+void __cdecl Model_RemapMaterial(void* obj, u16 from, s32 to);       // src/main/object.c
+
+#define g_GameThreadId    RE_GLOBAL(0x00704FF0, u32)
+#define g_DataArchive     RE_GLOBAL(0x007051F0, s32)
+#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
+#define g_FrontendActive  RE_GLOBAL(0x007041E0, u8)
+#define g_GlowLodDist     ((f32*)0x005E95D0)   // LOD distances of a craft model with effects
+// Per-call caches of transformed normals / view directions, 16 slots keyed by index & 15.
+#define g_GlowNormals     RE_ARRAY(0x00645F80, HalVec3)
+#define g_GlowNormalKey   RE_ARRAY(0x00646040, u16)
+#define g_GlowDirKey      RE_ARRAY(0x00646060, u16)
+#define g_GlowDirs        RE_ARRAY(0x00646080, HalVec3)
+
+static const char k_craftFxFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\craft_fx.c";
+
+// 0x00414510: a 3D engine sound that follows a craft (created by the craft's MSG_CREATE with
+// EngineSoundParams). The pitch rises with speed and with diving.
+s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
+{
+    EngineSound* v = (EngineSound*)obj->mem;
+    EngineSoundDef* def = v->def;
+    switch ((u16)msg) {
+    case MSG_CREATE: {
+        EngineSoundParams* p = (EngineSoundParams*)data;
+        v->craftId = p->craftId;
+        v->craftType = p->craftType;
+        def = &g_EngineSoundDefs[v->craftType];
+        v->def = def;
+        v->unk_06 = 0;
+        ObjBody* body = (ObjBody*)Obj_GetFrame(v->craftId);
+        if (body == NULL) {
+            Obj_Delete(obj->id);
+            return 1;
+        }
+        v->craftRef = Obj_MakeRef(obj->id, v->craftId);
+        // Progress/cheat bit 2 swaps craft type 3 for the "rmobil" model (GameLoop.c): own sound.
+        u16 fx;
+        if ((g_GameInfoFlags3 & 2) && v->craftType == 3 && v->craftId == Player_GetObjId(0))
+            fx = 0x78;
+        else
+            fx = def->fx;
+        sndAddEmitter(v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xf, fx,
+                      def->maxVol, def->minVol);
+        List_Insert(g_ObjListIds[0x1c], obj);
+        break;
+    }
+    case MSG_DESTROY:
+        List_Free(v->craftRef);
+        sndRemoveEmitter(v->emitter);
+        break;
+    case MSG_UPDATE: {
+        u16 id = Ref_GetId(v->craftRef);
+        ObjBody* body;
+        if (id == 0xffff || (body = (ObjBody*)Obj_GetFrame(id)) == NULL) {
+            Obj_Delete(obj->id);
+            return 1;
+        }
+        if (id == Player_GetObjId(0) && (Player_Craft(0)->statusFlags & CRAFTST_HIDDEN)) {
+            snd3d_SetEmitter(v->emitter, &body->frame.pos, &body->vel, 0);   // silent
+            break;
+        }
+        snd3d_SetEmitter(v->emitter, &body->frame.pos, &body->vel, def->maxVol);
+        s32 pitch = (s32)(-body->frame.fwd.y * (f32)def->climbPitch + 8192.0f);
+        f32 speed = (f32)crt_sqrt(body->vel.x * body->vel.x + body->vel.y * body->vel.y +
+                                  body->vel.z * body->vel.z);
+        f32 t = (0.5f + speed - def->minSpeed) / (def->maxSpeed - def->minSpeed);
+        pitch = (s32)((f32)pitch + (f32)def->pitchRange * t);
+        if (pitch < 0)
+            pitch = 0;
+        else if (pitch > 0x3fff)
+            pitch = 0x3fff;
+        sndFXPitchBend(sndCheckEmitter(v->emitter), (u16)pitch);
+        break;
+    }
+    default:
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x00414510, EngineSound_Handler);
+
+// 0x00414850: load the canopy reflection texture `name` from the data archive as a material
+// (U scale 0.2, wrapping) and return its id (also kept in g_GlowMaterial). Also called by the
+// frontend.
+u16 __cdecl Glow_LoadTexture(char* name)
+{
+    HalMaterial tmpl;   // name is left uninitialised, as in the original
+    u32 size = gsys_GetResourceLength(g_DataArchive, name);
+    u8* data = (u8*)gsys_malloc(size, 0);
+    if (data == NULL)
+        Assert_Fail("data != NULL", k_craftFxFile, 0x49);
+    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_DataArchive, name, 0);
+    gsys_GetData(g_GameThreadId, NULL, slot, 0, size, data);
+    gsys_UnloadResource(g_GameThreadId, slot);
+    Bitmap_Relocate(data + 4, (s32)(data + 4));
+    tmpl.flags = 1;
+    tmpl.scaleU = 0.2f;
+    tmpl.scaleV = 1.0f;
+    tmpl.unk_0c = 0;
+    tmpl.unk_10 = 1;
+    *(u16*)(data + 0x32) |= 0x300;   // texture header +0x2e: wrap flags
+    g_GlowMaterial = (u16)hal_MaterialCreateAuto(&tmpl, data + 4, 1);
+    gsys_free(data);
+    return g_GlowMaterial;
+}
+RE_HOOK(0x00414850, Glow_LoadTexture);
+
+// Polygon record helpers (HalMesh.polys): word 1 holds the byte offsets of the normal index list
+// (bits 6..11, in dwords), the vertex index list (bits 18..23, in dwords), the UV list (bits 0..5,
+// in dwords) and the record length (bits 24..29, in dwords). Word 0 bit 3: quad.
+static inline u16* Poly_NormalIdx(u32* poly) { return (u16*)((u8*)poly + ((poly[1] & 0xfc0) >> 4)); }
+static inline u16* Poly_VertIdx(u32* poly) { return (u16*)((u8*)poly + ((poly[1] & 0xfc0000) >> 16)); }
+static inline s16* Poly_UV(u32* poly) { return (s16*)(poly + (poly[1] & 0x3f)); }
+static inline u32* Poly_Next(u32* poly) { return (u32*)((u8*)poly + ((poly[1] & 0x3f000000) >> 22)); }
+
+// Direction from eye to vertex `idx` of obj, transformed by m, normalised.
+static void Glow_EyeDir(HalObject* obj, HalMatrix* m, HalVec3* eye, u16 idx, HalVec3* out)
+{
+    s16* p = (s16*)obj->verts + idx * 4;
+    HalVec3 v;
+    v.x = (f32)p[0] / 256.0f;
+    v.y = (f32)p[1] / 256.0f;
+    v.z = (f32)p[2] / 256.0f;
+    hal_MtxTransformPoint(m, &v, out);
+    out->x -= eye->x;
+    out->y -= eye->y;
+    out->z -= eye->z;
+    hal_VecNormalize(out);
+}
+
+// 0x00414948 (was Glow_DrawSprite): canopy UVs from the view direction of each vertex:
+// u = (1 - dir.x) * 4, v = (1 - dir.z) * 4 (4.12 fixed point). The normals are transformed and
+// cached too, but not used.
+void __cdecl Glow_MapCanopy(HalObject* obj, HalMatrix* m, HalVec3* eye)
+{
+    for (s32 i = 0; i < 16; i++) {
+        g_GlowDirKey[i] = 0xffff;
+        g_GlowNormalKey[i] = 0xffff;
+    }
+    HalMesh* mesh = (HalMesh*)obj->prims;
+    u32* poly = mesh->polys;
+    for (s32 n = mesh->numPolys; n > 0; n--) {
+        u16* nIdx = Poly_NormalIdx(poly);
+        u16* vIdx = Poly_VertIdx(poly);
+        s16* uv = Poly_UV(poly);
+        for (s32 k = ((poly[0] & 8) != 0) + 2; k >= 0; k--) {
+            u16 ni = *nIdx++;
+            if (g_GlowNormalKey[ni & 0xf] != ni) {
+                g_GlowNormalKey[ni & 0xf] = ni;
+                s16* np = (s16*)obj->normals + ni * 4;
+                HalVec3 nv = {(f32)np[0], (f32)np[1], (f32)np[2]};
+                hal_MtxRotateVector(m, &nv, &g_GlowNormals[ni & 0xf]);
+                hal_VecNormalize(&g_GlowNormals[ni & 0xf]);
+            }
+            u16 vi = *vIdx++;
+            HalVec3* dir = &g_GlowDirs[vi & 0xf];
+            if (g_GlowDirKey[vi & 0xf] != vi) {
+                g_GlowDirKey[vi & 0xf] = vi;
+                Glow_EyeDir(obj, m, eye, vi, dir);
+            }
+            uv[0] = (s16)(s32)((1.0f - dir->x) * 4.0f * 4096.0f);
+            uv[1] = (s16)(s32)((1.0f - dir->z) * 4.0f * 4096.0f);
+            uv += 2;
+        }
+        poly = Poly_Next(poly);
+    }
+}
+RE_HOOK(0x00414948, Glow_MapCanopy);
+
+// 0x00414c25 (was Glow_DrawBeam): chrome UVs from the view direction reflected about the vertex
+// normal: u = r.x, v = r.z (4.12). Quirk: the normal stays in model space (not rotated by m).
+// The caches are reset but not used.
+void __cdecl Glow_MapChrome(HalObject* obj, HalMatrix* m, HalVec3* eye)
+{
+    for (s32 i = 0; i < 16; i++) {
+        g_GlowDirKey[i] = 0xffff;
+        g_GlowNormalKey[i] = 0xffff;
+    }
+    HalMesh* mesh = (HalMesh*)obj->prims;
+    u32* poly = mesh->polys;
+    for (s32 n = mesh->numPolys; n > 0; n--) {
+        u16* nIdx = Poly_NormalIdx(poly);
+        u16* vIdx = Poly_VertIdx(poly);
+        s16* uv = Poly_UV(poly);
+        for (s32 k = ((poly[0] & 8) != 0) + 2; k >= 0; k--) {
+            HalVec3 dir, nrm, r;
+            Glow_EyeDir(obj, m, eye, *vIdx, &dir);
+            s16* np = (s16*)obj->normals + *nIdx * 4;
+            HalVec3 nv = {(f32)np[0], (f32)np[1], (f32)np[2]};
+            hal_VecNormalizeTo(&nrm, &nv);
+            f32 d2 = (nrm.x * dir.x + nrm.y * dir.y + nrm.z * dir.z) * 2.0f;
+            r.x = dir.x - d2 * nrm.x;
+            r.y = dir.y - d2 * nrm.y;
+            r.z = dir.z - d2 * nrm.z;
+            hal_VecNormalize(&r);
+            uv[0] = (s16)(s32)(r.x * 4096.0f);
+            uv[1] = (s16)(s32)(r.z * 4096.0f);
+            vIdx++;
+            nIdx++;
+            uv += 2;
+        }
+        poly = Poly_Next(poly);
+    }
+}
+RE_HOOK(0x00414C25, Glow_MapChrome);
+
+// 0x00414ea1: jitter the z of the flame's back vertices: every vertex from the first one on, while
+// its rest z is within 16 of vertex 0's, moves back by rand() % amount. Quirk: stops only at the
+// first vertex that is 16 or more beyond vertex 0 (no count check).
+void __cdecl Glow_Flicker(TrailGlowVert* verts, TrailGlowVert* rest, u16 amount)
+{
+    for (s32 i = 0;; i++) {
+        s16 z = rest[i].pos[2];
+        if (z - rest[0].pos[2] >= 16)
+            break;
+        verts[i].pos[2] = (s16)(z - crt_rand() % (s32)amount);
+    }
+}
+RE_HOOK(0x00414EA1, Glow_Flicker);
+
+// 0x00414f04: find the effect meshes of a craft model. The model is identified by its name;
+// other models get kind -1 and nothing else is set. `unused` is the craft object id.
+void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* g, u16 unused)
+{
+    static const char* const kinds[] = {"awing", "vwing", "xwing", "ywing", "snowspeeder",
+                                        "falcon", "tie_inter", "koelsch", "t16"};
+    static const s16 kindIds[] = {0, 1, 2, 3, 4, 5, 6, 8, 7};
+    static const f32 speeds[9][2] = {
+        {3.0f, 5.625f}, {3.0f, 4.5f}, {1.875f, 3.75f}, {2.25f, 3.375f}, {2.625f, 3.5625f},
+        {2.25f, 5.625f}, {2.625f, 4.5f}, {2.25f, 6.0f}, {2.25f, 6.0f},
+    };
+    (void)unused;
+    const char* name = ((ModelDef*)inst->def)->name;
+    g->kind = -1;
+    for (u32 i = 0; i < 9; i++) {
+        if (crt_strcmp(name, kinds[i]) == 0) {
+            g->kind = kindIds[i];
+            break;
+        }
+    }
+    if (g->kind < 0)
+        return;
+
+    g->inst = inst;
+    g->wnd = (HalObject**)Model_FindNamed2C(inst, (char*)"wnd_a");
+    if (g->wnd != NULL) {
+        (*g->wnd)->flags &= ~HALOBJ_CACHE;   // UVs change every frame
+        Model_RemapMaterial(*g->wnd, 0xffff, g_GlowMaterial);
+    }
+    g->crm[0] = NULL;
+    g->crm[1] = NULL;
+    for (s32 i = 0; i < 2; i++) {
+        g->engRest[i] = (TrailGlowVert*)gsys_malloc(0x80, 0);
+        if (g->engRest[i] == NULL)
+            Assert_Fail("var->eng_vert[i] != NULL", k_craftFxFile, 0x112);
+        char nodeName[16];
+        crt_sprintf(nodeName, "eng_%c", i + 'a');
+        g->eng[i] = (HalObject**)Model_FindNamed2C(inst, nodeName);
+        if (g->eng[i] != NULL) {
+            (*g->eng[i])->flags &= ~HALOBJ_CACHE;
+            hal_MemCopy(g->engRest[i], (*g->eng[i])->verts, 0x80);
+        }
+        g->unk_24[i] = 0;
+    }
+    if (g->kind == 8) {
+        g->crm[0] = (HalObject**)Model_FindNamed2C(inst, (char*)"crm_a");
+        if (g->crm[0] != NULL)
+            (*g->crm[0])->flags &= ~HALOBJ_CACHE;
+        g->crm[1] = (HalObject**)Model_FindNamed2C(inst, (char*)"crm_b");
+        if (g->crm[1] != NULL)
+            (*g->crm[1])->flags &= ~HALOBJ_CACHE;
+    }
+    g->minSpeed = speeds[g->kind][0];
+    g->maxSpeed = speeds[g->kind][1];
+}
+RE_HOOK(0x00414F04, Glow_Setup);
+
+// 0x004153ae. Quirk: a model without effects (kind -1) never set engRest.
+void __cdecl Glow_Free(CraftGlow* g)
+{
+    for (s32 i = 0; i < 2; i++)
+        gsys_free(g->engRest[i]);
+}
+RE_HOOK(0x004153AE, Glow_Free);
+
+// 0x004153e0: map the canopy and chrome for the eye position, then flicker one flame per frame
+// (eng_a on odd frames, eng_b on even ones) by up to 1 + 1024 * (speed + 0.5 - min) / (max - min).
+// In the frontend the chrome is mapped for an eye 70 % of the way from the model to the camera.
+void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
+{
+    f32 t = (speed + 0.5 - g->minSpeed) / (g->maxSpeed - g->minSpeed);
+    if (!(t >= 0.0f))   // x87: NaN counts as below 0
+        t = 0.0f;
+    u16 amount = (u16)(s32)(1024.0f * t + 1.0f);
+    HalMatrix* m = &((ModelNode*)((u8*)g->inst + 0xc))->local;   // root node matrix (+0x28)
+    if (g->wnd != NULL)
+        Glow_MapCanopy(*g->wnd, m, eye);
+    if (g->crm[0] != NULL) {
+        HalVec3 e;
+        if (g_FrontendActive) {
+            e.x = (eye->x - m->t.x) * 0.7f + m->t.x;
+            e.y = (eye->y - m->t.y) * 0.7f + m->t.y;
+            e.z = (eye->z - m->t.z) * 0.7f + m->t.z;
+        } else {
+            e = *eye;
+        }
+        Glow_MapChrome(*g->crm[0], m, &e);
+        if (g->crm[1] != NULL)
+            Glow_MapChrome(*g->crm[1], m, &e);
+    }
+    if (g_RenderFrameCount & 1) {
+        if (g->eng[0] != NULL)
+            Glow_Flicker((TrailGlowVert*)(*g->eng[0])->verts, g->engRest[0], amount);
+    } else if (g->eng[1] != NULL) {
+        Glow_Flicker((TrailGlowVert*)(*g->eng[1])->verts, g->engRest[1], amount);
+    }
+}
+RE_HOOK(0x004153E0, Glow_Draw);
+
+// 0x004155ad: effects of a frontend model.
+CraftGlow* __cdecl Glow_Create(ModelInst* inst)
+{
+    CraftGlow* g = (CraftGlow*)gsys_malloc(sizeof(CraftGlow), 0);
+    if (g != NULL)
+        Glow_Setup(inst, g, 0xffff);
+    return g;
+}
+RE_HOOK(0x004155AD, Glow_Create);
+
+// 0x004155df: the effects object of a craft (MSG_CREATE data: the craft object id).
+s32 __cdecl Glow_Handler(GameObj* obj, s16 msg, void* data)
+{
+    CraftGlow* g = (CraftGlow*)obj->mem;
+    ModelInst* inst;
+    switch ((u16)msg) {
+    case MSG_CREATE:
+        g->objId = *(u16*)data;
+        inst = (ModelInst*)Obj_Get(g->objId)->inst;
+        if (inst == NULL) {
+            Obj_Delete(obj->id);
+            return 1;
+        }
+        Glow_Setup(inst, g, g->objId);
+        inst->lodDist = g_GlowLodDist;
+        List_Insert(g_ObjListIds[0x1a], obj);
+        break;
+    case MSG_DESTROY:
+        Glow_Free(g);
+        break;
+    case MSG_DRAW: {
+        inst = (ModelInst*)Obj_Get(g->objId)->inst;
+        if (inst == NULL)
+            break;
+        ObjBody* body = (ObjBody*)Obj_GetFrame(g->objId);
+        f32 speed = (f32)crt_sqrt(body->vel.x * body->vel.x + body->vel.y * body->vel.y +
+                                  body->vel.z * body->vel.z);
+        HalVec3 eye = Viewport_ActiveCamera(0)->view.t;
+        Glow_Draw(g, &eye, speed);
+        break;
+    }
+    default:
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x004155DF, Glow_Handler);

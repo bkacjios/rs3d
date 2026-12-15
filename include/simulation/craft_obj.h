@@ -5,6 +5,7 @@
 #pragma once
 #include "simulation/craft_ctrl.h"
 #include "simulation/sim.h"
+#include "simulation/glow.h"   // EngineSound_Handler, Glow_Handler (craft_fx.c)
 
 #define g_LoopFlags      RE_GLOBAL(0x00704D24, u32)    // bit 4: paused, objects get no messages but MSG_DESTROY
 
@@ -21,8 +22,6 @@ u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded);   // xwing.
 u8 __cdecl Secondary_SetupFromProfile(u8 slot);   // returns the weapon type
 void __cdecl Secondary_ResetAll(void);
 void __cdecl Secondary_Free(void);   // xwing.c
-RE_FUNC(0x00414510, s32, __cdecl, EngineSound_Handler, (GameObj* obj, s16 msg, void* data));
-RE_FUNC(0x004155DF, s32, __cdecl, Glow_Handler, (GameObj* obj, s16 msg, void* data));
 // other areas
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));           // audio force feedback
 RE_FUNC(0x0048785B, void*, __cdecl, Shadow_Create, (f32 halfWidth, f32 halfLength, u32 type));
