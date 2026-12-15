@@ -428,11 +428,11 @@
 004010bd	Ai_SubHealth	s32 __cdecl Ai_SubHealth(void *ai, s32 damage)	returns remaining health
 0040112a	Ai_GetDamageTaken	s32 __cdecl Ai_GetDamageTaken(void *ai)	maxHealth - health
 00401171	Ai_GetHealthFraction	f32 __cdecl Ai_GetHealthFraction(void *ai)	health/maxHealth * 005bf2c0
-004011bf	Ai_InRangeXZ	u32 __cdecl Ai_InRangeXZ(f32 *pos, f32 radius, f32 height, f32 *target)	cylinder test [I]
-0040127f	Ai_InRangeXZEx	s32 __cdecl Ai_InRangeXZEx(f32 *pos, f32 radius, f32 height, f32 *target, f32 *outDelta)	[I]
-00401322	Ai_InViewCone	s32 __cdecl Ai_InViewCone(f32 *frame, f32 radius, f32 height, f32 *target, f32 cosLimit, f32 *outDelta)	[I]
-0040141c	Ai_AngleTo	f32 __cdecl Ai_AngleTo(f32 *frame, f32 *target, f32 *outAxis)	angle between frame forward and the target direction [I]
-004014db	Ai_AngleToEx	s32 __cdecl Ai_AngleToEx(f32 *frame, f32 *target, f32 a, f32 *out)	[I]
+004011bf	Ai_InRangeXZ	u8 __cdecl Ai_InRangeXZ(f32 *frame, f32 radius, f32 cosLimit, f32 *target)	cylinder test
+0040127f	Ai_InRangeXZEx	u8 __cdecl Ai_InRangeXZEx(f32 *frame, f32 radius, f32 cosLimit, f32 *target, f32 *outDist)	
+00401322	Ai_InViewCone	u8 __cdecl Ai_InViewCone(f32 *frame, f32 radius, f32 cosLimit, f32 *target, f32 unused, HalVec3 *outAxis)	
+0040141c	Ai_AngleTo	f32 __cdecl Ai_AngleTo(f32 *frame, f32 *target, HalVec3 *outAxis)	angle between frame forward and the target direction
+004014db	Ai_AngleToEx	f32 __cdecl Ai_AngleToEx(f32 *frame, f32 *target, HalVec3 *outAxis, f32 *outDist)	
 004015a7	Ai_IsVisible	u8 __cdecl Ai_IsVisible(HalVec3 *center, f32 radius)	sphere in any active viewport
 00401610	Ai_GetChoice	s32 __cdecl Ai_GetChoice(char *list, s32 index, char *out)	copies entry index of a '|'-separated list; list[0] is the count
 004016d0	Ai_GetRandomChoice	s32 __cdecl Ai_GetRandomChoice(char *list, char *out)	

@@ -1,6 +1,7 @@
 // AI record helpers (src/ai/ai.c, 0x00401000..0x004034bb): health, mode, object links and
 // '|'-separated choice lists. Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/sim.md.
 #include "simulation/craft.h"
+#include "simulation/craft_fn.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
 
@@ -138,3 +139,111 @@ s32 __cdecl Ai_GetRandomChoice(char* list, char* out)
     return Ai_GetChoice(list, crt_rand() % (s32)*list, out);
 }
 RE_HOOK(0x004016D0, Ai_GetRandomChoice);
+
+// ---------------------------------------------------------------------------------------------
+// Range and view tests (0x004011bf..0x004015a7). `frame` is a position followed by a forward
+// vector (frame + 3). The angle helpers return degrees. The tests return their result in AL.
+#define k_aiOne      RE_GLOBAL(0x005BF2C4, f32)   // 1.0
+#define k_aiZero     RE_GLOBAL(0x005BF2C8, f32)   // 0.0
+#define k_aiRadToDeg RE_GLOBAL(0x005BF2CC, f32)   // 57.29578
+
+static inline f32 Ai_Cos(f32* frame, HalVec3* delta)
+{
+    f32 dot = hal_VecDot((HalVec3*)(frame + 3), delta);
+    f32 fwdLen = hal_VecLength((HalVec3*)(frame + 3));
+    return dot / (hal_VecLength(delta) * fwdLen);
+}
+
+// 0x004011bf: target inside the infinite vertical cylinder of `radius` and in front within
+// cosLimit. Within 1 unit (squared xz) any target not behind (cos >= 0) passes.
+u8 __cdecl Ai_InRangeXZ(f32* frame, f32 radius, f32 cosLimit, f32* target)
+{
+    HalVec3 d;
+    d.x = target[0] - frame[0];
+    d.y = target[1] - frame[1];
+    d.z = target[2] - frame[2];
+    f32 d2 = d.x * d.x + d.z * d.z;
+    if (!(radius * radius >= d2))
+        return 0;
+    f32 c = Ai_Cos(frame, &d);
+    if (!(d2 >= k_aiOne) && c >= k_aiZero)
+        return 1;
+    if (!(c >= cosLimit))
+        return 0;
+    return 1;
+}
+RE_HOOK(0x004011BF, Ai_InRangeXZ);
+
+// 0x0040127f: Ai_InRangeXZ without the close-range case; *outDist = |target - pos|.
+u8 __cdecl Ai_InRangeXZEx(f32* frame, f32 radius, f32 cosLimit, f32* target, f32* outDist)
+{
+    HalVec3 d;
+    d.x = target[0] - frame[0];
+    d.y = target[1] - frame[1];
+    d.z = target[2] - frame[2];
+    if (!(radius * radius >= d.x * d.x + d.z * d.z))
+        return 0;
+    if (!(Ai_Cos(frame, &d) >= cosLimit))
+        return 0;
+    *outDist = hal_VecLength(&d);
+    return 1;
+}
+RE_HOOK(0x0040127F, Ai_InRangeXZEx);
+
+// The turn axis forward x delta, normalized unless it is zero.
+static inline void Ai_TurnAxis(f32* frame, HalVec3* delta, HalVec3* out)
+{
+    HalVec3 axis;
+    hal_VecCross(&axis, (HalVec3*)(frame + 3), delta);
+    if (hal_VecLength(&axis) != k_aiZero)
+        hal_VecNormalize(&axis);
+    *out = axis;
+}
+
+// 0x00401322: as Ai_InRangeXZEx, but the direction is normalized first and *outAxis gets the
+// turn axis towards the target. `unused` is never read.
+u8 __cdecl Ai_InViewCone(f32* frame, f32 radius, f32 cosLimit, f32* target, f32 unused, HalVec3* outAxis)
+{
+    (void)unused;
+    HalVec3 d;
+    d.x = target[0] - frame[0];
+    d.y = target[1] - frame[1];
+    d.z = target[2] - frame[2];
+    if (!(radius * radius >= d.x * d.x + d.z * d.z))
+        return 0;
+    hal_VecNormalize(&d);
+    f32 c = Ai_Cos(frame, &d);
+    if (!(c >= cosLimit))
+        return 0;
+    (void)(Math_Acos(c) * k_aiRadToDeg);   // computed and dropped
+    Ai_TurnAxis(frame, &d, outAxis);
+    return 1;
+}
+RE_HOOK(0x00401322, Ai_InViewCone);
+
+// 0x0040141c: angle in degrees between the forward vector and the target; *outAxis = turn axis.
+f32 __cdecl Ai_AngleTo(f32* frame, f32* target, HalVec3* outAxis)
+{
+    HalVec3 d;
+    d.x = target[0] - frame[0];
+    d.y = target[1] - frame[1];
+    d.z = target[2] - frame[2];
+    f32 angle = Math_Acos(Ai_Cos(frame, &d)) * k_aiRadToDeg;
+    Ai_TurnAxis(frame, &d, outAxis);
+    return angle;
+}
+RE_HOOK(0x0040141C, Ai_AngleTo);
+
+// 0x004014db: Ai_AngleTo that also stores the distance in *outDist.
+f32 __cdecl Ai_AngleToEx(f32* frame, f32* target, HalVec3* outAxis, f32* outDist)
+{
+    HalVec3 d;
+    d.x = target[0] - frame[0];
+    d.y = target[1] - frame[1];
+    d.z = target[2] - frame[2];
+    *outDist = hal_VecLength(&d);
+    f32 angle = Math_Acos(Ai_Cos(frame, &d)) * k_aiRadToDeg;
+    Ai_TurnAxis(frame, &d, outAxis);
+    return angle;
+}
+RE_HOOK(0x004014DB, Ai_AngleToEx);
