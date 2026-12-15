@@ -611,7 +611,7 @@
 00539ffb	ImgPcx_Open	s32 __cdecl ImgPcx_Open(void **handle, const char *name)	READANIM vtbl+0x04
 0053a156	ImgPcx_Close	void __cdecl ImgPcx_Close(void **handle)	READANIM vtbl+0x08
 0053a1c2	ImgPcx_GetInfo	s32 __cdecl ImgPcx_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
-0053a23b	ImgPcx_GetFrame	s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
+0053a23b	ImgPcx_GetFrame	s32 __cdecl ImgPcx_GetFrame(void *handle, InsaneBitmap *pixels, u32 *palette)	READANIM vtbl+0x10
 0053a51c	ImgPcx_ReadImage	s32 __cdecl ImgPcx_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
 0053a570	ImgFlic_Register	s32 __cdecl ImgFlic_Register(LecShareHost *host, void *param)	LECMODULE=insane_readflic, READANIM=insane_flic (Autodesk FLI/FLC)
 0053a5b1	ImgFlic_Unregister	void __cdecl ImgFlic_Unregister(void)	
@@ -642,13 +642,13 @@
 0053c086	ImgIlbm_GetInfo	s32 __cdecl ImgIlbm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
 0053c0ed	ImgIlbm_GetFrame	s32 __cdecl ImgIlbm_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
 0053c32a	ImgIlbm_ReadImage	s32 __cdecl ImgIlbm_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
-0053c378	ImgIlbm_ReadChunkHeader	s32 __cdecl ImgIlbm_ReadChunkHeader(void *file, void *chunk)	IFF chunk id + size
-0053c42a	ImgIlbm_ReadPbmRows	void __cdecl ImgIlbm_ReadPbmRows(void *file, void *bmhd, u8 *pixels, s32 w, s32 h)	chunky (PBM) rows
-0053c57d	ImgIlbm_UnpackRow	void __cdecl ImgIlbm_UnpackRow(void *file, void *bmhd, u8 *row, s32 bytes)	ByteRun1 row decompression
-0053c64f	ImgIlbm_ReadIlbmRows	void __cdecl ImgIlbm_ReadIlbmRows(void *file, void *bmhd, u8 *pixels, s32 w, s32 h)	planar (ILBM) rows
-0053c769	ImgIlbm_PlanesToChunky	void __cdecl ImgIlbm_PlanesToChunky(void *planes, u8 *dst, s32 w, s32 nplanes)	bitplanes to bytes
-0053c832	ImgIlbm_ReadCmap	void __cdecl ImgIlbm_ReadCmap(void *file, void *bmhd, u32 *palette, s32 bytes)	CMAP chunk to ARGB palette
-0053c8b7	ImgIlbm_ReadBmhd	void __cdecl ImgIlbm_ReadBmhd(void *file, void *state)	BMHD chunk
+0053c378	ImgIlbm_ReadChunkHeader	s32 __cdecl ImgIlbm_ReadChunkHeader(void *file, u32 *chunk)	IFF chunk id + size
+0053c42a	ImgIlbm_ReadPbmRows	void __cdecl ImgIlbm_ReadPbmRows(void *file, const u8 *bmhd, u8 *pixels, s32 w, s32 h)	chunky (PBM) rows
+0053c57d	ImgIlbm_UnpackRow	void __cdecl ImgIlbm_UnpackRow(void *file, s32 count, u8 *row)	ByteRun1 row decompression
+0053c64f	ImgIlbm_ReadIlbmRows	void __cdecl ImgIlbm_ReadIlbmRows(void *file, const u8 *bmhd, u8 *pixels, s32 w, s32 h)	planar (ILBM) rows
+0053c769	ImgIlbm_PlanesToChunky	void __cdecl ImgIlbm_PlanesToChunky(const u8 *planes, u8 *dst, s32 planeCount, s32 width)	bitplanes to bytes
+0053c832	ImgIlbm_ReadCmap	void __cdecl ImgIlbm_ReadCmap(void *file, const s32 *bmhd, u8 *palette, s32 bytes)	CMAP chunk to ARGB palette
+0053c8b7	ImgIlbm_ReadBmhd	void __cdecl ImgIlbm_ReadBmhd(void *file, u8 *state)	BMHD chunk
 0053c9a0	ImgAuto_Register	s32 __cdecl ImgAuto_Register(LecShareHost *host, void *param)	LECMODULE=insane_readauto, READANIM=insane_auto (auto-detect, chains to the other READANIM readers)
 0053c9e1	ImgAuto_Unregister	void __cdecl ImgAuto_Unregister(void)	
 0053ca07	ImgAuto_Startup	s32 __cdecl ImgAuto_Startup(void)	acquires MEMORY.workspace, FILE.io (and BITMAP) services

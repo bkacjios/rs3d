@@ -178,13 +178,15 @@ void __cdecl ImgIlbm_UnpackRow(void *file, s32 count, u8 *row)
 }
 RE_HOOK(0x0053C57D, ImgIlbm_UnpackRow);
 
-// 0053c769: converts bitplane data to one byte per bit position: for every byte column of the
-// plane row and each of its 8 bits, collects that bit from `w` consecutive plane rows (stride
-// `rowBytes` = ((nplanes + 15) / 16) * 2) into one output byte (bit i = row i).
-void __cdecl ImgIlbm_PlanesToChunky(const u8 *planes, u8 *dst, s32 w, s32 nplanes)
+// 0053c769: converts one row of bitplane data to chunky pixels. `planeCount` plane rows of
+// rowBytes = ((width + 15) / 16) * 2 bytes follow each other; for every byte column and each of its
+// 8 bits one output pixel is built from that bit of every plane (plane i = bit i). Writes
+// rowBytes * 8 pixels.
+void __cdecl ImgIlbm_PlanesToChunky(const u8 *planes, u8 *dst, s32 planeCount, s32 width)
 {
     static const u8 bitMask[8] = {0x80, 0x40, 0x20, 0x10, 8, 4, 2, 1};
-    s32 rowBytes = ((nplanes + 15) >> 4) * 2;
+    s32 w = planeCount;
+    s32 rowBytes = ((width + 15) >> 4) * 2;
     for (s32 col = 0; col < rowBytes; col++) {
         for (s32 bit = 0; bit < 8; bit++) {
             u8 acc = 0;
@@ -228,3 +230,52 @@ void __cdecl ImgIlbm_ReadBmhd(void *file, u8 *state)
     }
 }
 RE_HOOK(0x0053C8B7, ImgIlbm_ReadBmhd);
+
+#define g_ilbmRow RE_ARRAY(0x006C5428, u8)   // one decoded scanline
+RE_FUNC(0x005506D0, void, __cdecl, Mem_Copy, (void *dst, const void *src, u32 n));
+
+// 0053c42a: PBM (chunky) rows: reads bmhd height rows of bmhd width bytes (raw or ByteRun1) and
+// copies the first min(bmhd width, w) bytes of each row that is inside h into pixels (pitch w).
+void __cdecl ImgIlbm_ReadPbmRows(void *file, const u8 *bmhd, u8 *pixels, s32 w, s32 h)
+{
+    s16 bw = *(const s16 *)bmhd, bh = *(const s16 *)(bmhd + 2);
+    if (bmhd[10] == 0) {
+        for (s32 row = 0; row < bh; row++) {
+            for (s32 x = 0; x < bw; x++)
+                g_ilbmRow[x] = (u8)IlbmGetc(file);
+            if (row < h)
+                Mem_Copy(pixels + row * w, g_ilbmRow, bw < w ? (u32)bw : (u32)w);
+        }
+    } else if (bmhd[10] == 1) {
+        for (s32 row = 0; row < bh; row++) {
+            ImgIlbm_UnpackRow(file, bw, g_ilbmRow);
+            if (row < h)
+                Mem_Copy(pixels + row * w, g_ilbmRow, bw < w ? (u32)bw : (u32)w);
+        }
+    }
+}
+RE_HOOK(0x0053C42A, ImgIlbm_ReadPbmRows);
+
+// 0053c64f: planar rows: each row is bmhd planes (+8) of ((w + 15) / 16) * 2 bytes, converted to
+// chunky into pixels + w * row for rows inside h.
+void __cdecl ImgIlbm_ReadIlbmRows(void *file, const u8 *bmhd, u8 *pixels, s32 w, s32 h)
+{
+    s32 rowBytes = ((w + 15) >> 4) * 2;
+    bool packed = true;
+    if (bmhd[10] == 0)
+        packed = false;
+    else if (bmhd[10] != 1)
+        return;
+    s16 bw = *(const s16 *)bmhd, bh = *(const s16 *)(bmhd + 2);
+    for (s32 row = 0; row < bh; row++) {
+        if (packed) {
+            ImgIlbm_UnpackRow(file, rowBytes * bmhd[8], g_ilbmRow);
+        } else {
+            for (s32 i = 0; i < rowBytes * bmhd[8]; i++)
+                g_ilbmRow[i] = (u8)IlbmGetc(file);
+        }
+        if (row < h)
+            ImgIlbm_PlanesToChunky(g_ilbmRow, pixels + w * row, bmhd[8], w < bw ? w : bw);
+    }
+}
+RE_HOOK(0x0053C64F, ImgIlbm_ReadIlbmRows);
