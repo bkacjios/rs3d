@@ -115,11 +115,12 @@ void __cdecl Ai_SetupGun(void* ai, s32 period, s32 pause, s32 shots, s32 varianc
                          f32 e, f32 f, s32 coneDeg);
 // Gun timer of gun `which` (verified; the third argument is not used).
 void __cdecl Ai_UpdateGun(void* ai, f32 dt, s32 unused, s32 which);
-RE_FUNC(0x00403509, u8, __cdecl, AiMove_GunAimSpeed, (void* ai, ObjFrame* gunFrame, s32 which, f32* out));
 
 // ---- movement (src/ai/ai_movement.c) --------------------------------------------------------
 // AiPath / AiRoam: AiRec.move (craft.h). Mode in AiRec.moveMode: 1 path, 2 roam in a sphere,
 // 3 roam in a box, 4 follow. Ai_ForwardHit (0x403c00) is bound in missions/objects.h.
+// Line-of-fire check of gun `which` (0, 1 or an AiGun*): 1 = may fire (ai_movement.c).
+u8 __cdecl AiMove_GunAimSpeed(void* ai, ObjFrame* gunFrame, s32 which, f32* out);
 u8 __cdecl AiMove_Lookahead(void* ai, ObjBody* target, f32 dist, s32 which, f32* out);
 // Lead: where target (pos, fwd, up, vel) is once a shot of shotSpeed covers the distance.
 void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out);

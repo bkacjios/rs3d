@@ -166,11 +166,11 @@ typedef struct AiGun {
     void *callback;         /* +0x18 s32 (*)(GameObj *obj, s32 burst): nonzero stops the gun */
     s16  shots;             /* +0x1c shots per burst (at least 1) */
     s16  shot;              /* +0x1e */
-    u32  unk_20;            /* +0x20 */
-    s16  unk_24;            /* +0x24 ftol(arg 8 * 100) */
+    f32  fireRange;         /* +0x20 line-of-fire ray length, cut by the terrain (AiMove_GunAimSpeed) */
+    s16  rangeX100;         /* +0x24 ftol(arg 8 * 100): line-of-fire range in 1/100 units */
     s16  unk_26;            /* +0x26 ftol(arg 7 * 100) */
     s8   burst;             /* +0x28 delay expiries since the last shot */
-    u8   unk_29;            /* +0x29 */
+    u8   blocked;           /* +0x29 the terrain cut the line of fire */
     u8   cone;              /* +0x2a ftol(coneDeg * 2.8222), coneDeg <= 45 */
     u8   armed;             /* +0x2b 0 during the pause */
 } AiGun;

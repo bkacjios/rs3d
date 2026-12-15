@@ -978,13 +978,13 @@ static void __cdecl AiGun_Setup(AiGun* gun, f32 period, f32 pause, f32 shots, f3
     gun->delay = 0.0f;
     gun->burst = 0;
     gun->damageScale = 1.0f;
-    gun->unk_24 = (s16)(s32)(f * 100.0f);
+    gun->rangeX100 = (s16)(s32)(f * 100.0f);
     gun->unk_26 = (s16)(s32)(e * 100.0f);
     if (coneDeg > 45.0f)
         coneDeg = 45.0f;
     gun->cone = (u8)(s32)(coneDeg * 2.8222222f);
-    gun->unk_29 = 0;
-    gun->unk_20 = 0;
+    gun->blocked = 0;
+    gun->fireRange = 0.0f;
 }
 RE_HOOK(0x00402672, AiGun_Setup);
 

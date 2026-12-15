@@ -12,6 +12,8 @@
 
 #define g_AiMoveCache     RE_ARRAY(0x007064A4, u8)    // World_GetHeight cache
 #define g_AiGameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80]
+#define g_AiObjList0e     RE_GLOBAL(0x007071BC, u16)  // g_ObjLists[0xe]
+#define k_mvPercent       RE_GLOBAL(0x005BF2C0, f32)  // 100.0
 #define g_AiMode1Count    RE_GLOBAL(0x007041DC, u16)  // Ai_CountMode1
 
 #define k_mvOne           RE_GLOBAL(0x005BF2F8, f32)  // 1.0
@@ -45,6 +47,46 @@ static f32 Mv_RandomAbove(f32 base, f32 range)
 
 // ---------------------------------------------------------------------------------------------
 // Aiming helpers
+
+// 0x00403509: may the gun fire? Casts a ray from `gunFrame` (pos, fwd) over the gun's range
+// (AiGun.rangeX100 / 100) through object list 0xe. `which` is gun 0, gun 1 or an AiGun*. The gun
+// records whether the terrain cut the ray (AiGun.blocked) and the ray length (fireRange); *out gets
+// the cut length, else 0. Returns 1 when nothing is hit or the first object hit (other than
+// the AI itself) is fair game: for an AI in mode 1 one not in mode 1 (with target.idleOnly:
+// one in mode 0), for the others one in mode 1.
+u8 __cdecl AiMove_GunAimSpeed(void* aiv, ObjFrame* gunFrame, s32 which, f32* out)
+{
+    AiRec* ai = (AiRec*)aiv;
+    AiGun* gun = which == 0 ? &ai->guns[0] : which == 1 ? &ai->guns[1] : (AiGun*)(uintptr_t)which;
+    f32 range = (f32)gun->rangeX100 / k_mvPercent;
+    AiRayQuery q;
+    q.range = range;
+    u8 blocked = 0;
+    s32 n = Ai_CollectTargets((f32*)gunFrame, g_AiObjList0e, &q);
+    if (q.range < range || q.range > range) {
+        blocked = 1;
+        if (out != NULL)
+            *out = q.range;
+    } else if (out != NULL) {
+        *out = 0.0f;
+    }
+    gun->blocked = blocked;
+    gun->fireRange = q.range;
+    if (n == 0)
+        return 1;
+    for (s32 i = 0; i < n; i++) {
+        if (q.ids[i] != ai->objId) {
+            s32 mode = Obj_GetAiMode(q.ids[i]);
+            if (ai->mode == 1)
+                return ai->target.idleOnly == 0 ? mode != 1 : mode == 0;
+            return mode == 1;
+        }
+        if (i + 1 == n)
+            return 1;
+    }
+    return 0;
+}
+RE_HOOK(0x00403509, AiMove_GunAimSpeed);
 
 // 0x00403784: AiMove_GunAimSpeed for `target` moved `dist` along its forward vector.
 u8 __cdecl AiMove_Lookahead(void* ai, ObjBody* target, f32 dist, s32 which, f32* out)
