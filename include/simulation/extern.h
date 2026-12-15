@@ -40,3 +40,7 @@ f32 __stdcall Math_Atan2(f32 p, f32 q);
 // Camera (frontend, still original): evaluate the spline header (count, points, end) at t; writes
 // the position to outPos and Euler angles to angles.
 RE_FUNC(0x0043D5F5, void, __cdecl, Camera_SplineLookAt, (void* spline, f32* offset, f32* outPos, f32* angles, f32 t));
+
+// object.c, still original: ray origin..origin+dir against the instance's bounding sphere;
+// the hit parameter in units of |dir| (a large constant on a miss).
+RE_FUNC(0x00465FEB, f32, __cdecl, Object_RaySphereHit, (void* inst, f32* origin, f32* dir));

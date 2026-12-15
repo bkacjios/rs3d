@@ -124,6 +124,9 @@ u8 __cdecl AiMove_GunAimSpeed(void* ai, ObjFrame* gunFrame, s32 which, f32* out)
 u8 __cdecl AiMove_Lookahead(void* ai, ObjBody* target, f32 dist, s32 which, f32* out);
 // Lead: where target (pos, fwd, up, vel) is once a shot of shotSpeed covers the distance.
 void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out);
+// Obstacle probe: terrain (flags 1) and object lists (flags 2); returns the nearest distance.
+f32 __cdecl AiMove_AvoidTerrain(f32* origin, f32* dir, u16 selfId, u16* outId, f32 range, f32 stopDist,
+                                f32* outDist, f32* outNormal, u32 flags, u8* outHits);
 void __cdecl Ai_CountMode1(GameObj* obj);
 void __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
                               u8 reset);

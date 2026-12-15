@@ -473,10 +473,10 @@
 0040318d	Ai_FindBestTarget	s32 __cdecl Ai_FindBestTarget(void *query)	cone/distance query over object lists, up to 32 sorted (AiConeQuery)
 004034bb	Obj_GetAiMode	s32 __cdecl Obj_GetAiMode(u16 id)	AI mode, or from flags bits 6-7 when the object has no AI
 # --- src/ai/ai_movement.c: movement controller inside AiRec, mode byte +0x112 (1 path, 2 heading, 3 orbit, 4 follow actor)
-00403509	AiMove_GunAimSpeed	s32 __cdecl AiMove_GunAimSpeed(void *ai, s32 a, s32 which, f32 *out)	[I]
+00403509	AiMove_GunAimSpeed	u8 __cdecl AiMove_GunAimSpeed(void *ai, ObjFrame *gunFrame, s32 which, f32 *out)	line-of-fire check of gun 0/1/AiGun*: 1 = may fire
 00403784	AiMove_Lookahead	u8 __cdecl AiMove_Lookahead(void *ai, ObjBody *target, f32 dist, s32 which, f32 *out)	GunAimSpeed for target moved dist along its forward vector
 004037d7	AiMove_SteerToward	void __cdecl AiMove_SteerToward(void *from, f32 *target, f32 shotSpeed, f32 *out)	lead: target pos + vel * (dist / shotSpeed)
-00403876	AiMove_AvoidTerrain	void __cdecl AiMove_AvoidTerrain(void *ai, f32 dt)	[I]
+00403876	AiMove_AvoidTerrain	f32 __cdecl AiMove_AvoidTerrain(f32 *origin, f32 *dir, u16 selfId, u16 *outId, f32 range, f32 stopDist, f32 *outDist, f32 *outNormal, u32 flags, u8 *outHits)	obstacle probe: terrain and object lists; nearest distance
 00403bb9	Ai_CountMode1	void __cdecl Ai_CountMode1(GameObj *obj)	counts objects with AI mode 1 in 0x7041dc
 00403c00	Ai_ForwardHit	s32 __cdecl Ai_ForwardHit(GameObj *obj, u8 *rec)	kind-1 contact record: MSG_HIT type 7 to the record list
 00403c70	AiMove_StartPathA	void __cdecl AiMove_StartPathA(void *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath with reset

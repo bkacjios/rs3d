@@ -14,6 +14,8 @@
 #define g_AiGameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80]
 #define g_AiObjList0e     RE_GLOBAL(0x007071BC, u16)  // g_ObjLists[0xe]
 #define k_mvPercent       RE_GLOBAL(0x005BF2C0, f32)  // 100.0
+#define g_AiObjLists      RE_ARRAY(0x007071A0, u16)   // g_ObjLists
+#define g_AiProbeLists    RE_ARRAY(0x005E8050, u8)    // {list, sphere test} pairs, 0xff ends: 0,1 1,1 5,1 6,0 7,1 8,0 9,1
 #define g_AiMode1Count    RE_GLOBAL(0x007041DC, u16)  // Ai_CountMode1
 
 #define k_mvOne           RE_GLOBAL(0x005BF2F8, f32)  // 1.0
@@ -120,6 +122,71 @@ void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out
     out[2] = target[11] * t + target[2];
 }
 RE_HOOK(0x004037D7, AiMove_SteerToward);
+
+// 0x00403876: obstacle probe along origin + dir * range. flags 1: terrain (World_LineOfSight;
+// *outId = 0xffff, *outNormal = the smooth ground normal there, *outDist), flags 2: the
+// objects of the lists in g_AiProbeLists (model ray test or bounding sphere). Each scan
+// stops at the object `selfId` (the rest of that list is skipped). outHits gets 1 for the
+// terrain, 2 for an object; *outId is the nearest object. Returns the nearest distance
+// (range when nothing is hit), early once one is no farther than stopDist.
+f32 __cdecl AiMove_AvoidTerrain(f32* origin, f32* dir, u16 selfId, u16* outId, f32 range, f32 stopDist,
+                                f32* outDist, f32* outNormal, u32 flags, u8* outHits)
+{
+    f32 best = range;
+    *outId = selfId;
+    *outHits = 0;
+    if (Mv_IsZero(range))
+        return best;
+    HalVec3 delta;
+    WorldHit hit;
+    delta.x = dir[0] * range;
+    delta.y = dir[1] * range;
+    delta.z = dir[2] * range;
+    if ((flags & 0xff & 1) != 0 && World_LineOfSight((HalVec3*)origin, &delta, g_AiMoveCache, &hit) != 0) {
+        delta.x = hit.pos.x - origin[0];
+        delta.y = hit.pos.y - origin[1];
+        delta.z = hit.pos.z - origin[2];
+        *outId = 0xffff;
+        World_GetHeightEx(hit.pos.x, hit.pos.z, g_AiMoveCache, &hit);
+        outNormal[0] = hit.normal.x;
+        outNormal[1] = hit.normal.y;
+        outNormal[2] = hit.normal.z;
+        *outHits = *outHits | 1;
+        if (outDist != NULL)
+            *outDist = hit.dist;
+        best = hit.dist;
+        if (!(best > stopDist))
+            return best;
+    }
+    if ((flags & 0xff & 2) == 0)
+        return best;
+    for (s32 i = 0; g_AiProbeLists[i * 2] != 0xff; i++) {
+        ObjListIter it;
+        u8 sphere = g_AiProbeLists[i * 2 + 1];
+        for (u16 id = List_First(g_AiObjLists[g_AiProbeLists[i * 2]], &it); id != 0xffff && id != selfId;
+             id = List_Next(&it)) {
+            GameObj* obj = Obj_Get(id);
+            if (obj->inst == NULL)
+                continue;
+            if (sphere == 0) {
+                if (Model_RayTest(obj->inst, (HalVec3*)origin, &delta, &hit) == 0 || hit.dist >= best)
+                    continue;
+                best = hit.dist;
+            } else {
+                f32 t = Object_RaySphereHit(obj->inst, origin, &delta.x);
+                if (!(t > 0.0f) || t >= best)
+                    continue;
+                best = t;
+            }
+            *outId = id;
+            *outHits = *outHits | 2;
+            if (!(best > stopDist))
+                return best;
+        }
+    }
+    return best;
+}
+RE_HOOK(0x00403876, AiMove_AvoidTerrain);
 
 // ---------------------------------------------------------------------------------------------
 // Small helpers between the aiming and the path code
