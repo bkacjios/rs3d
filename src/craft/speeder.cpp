@@ -166,7 +166,6 @@ RE_FUNC(0x0041E12E, void, __cdecl, TowCable_Draw, (void* drawArgs));
 // Annotated as Trails_IsActive: moves the cable from state 3 to 4 when `target` is the object
 // it is wrapped around, and returns the old state. [I]
 RE_FUNC(0x0041E319, s32, __cdecl, TowCable_CheckTarget, (void* target));
-RE_FUNC(0x0041EF0D, void, __cdecl, Craft_UpdateTrails, (s32 player, f32 dt));
 
 // 0x0064aea8: set by the camera code while it follows another object (the tow-cable view):
 // the speeder then only runs its cable. [I]

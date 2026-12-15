@@ -17,7 +17,27 @@ void __cdecl T16_Control(T16Vars* vars, f32 dt)
 }
 RE_HOOK(0x0041CA09, T16_Control);
 
-RE_FUNC(0x0041CF00, void, __cdecl, T16_Update, (void* vars, f32 dt));
+void __cdecl T16_FireLasers(T16Vars* vars, u32 gun);
+
+// 0x0041cf00: lasers (alternating guns, 0.3 s apart), secondary, fire mode, trails.
+void __cdecl T16_Update(T16Vars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    if (Craft_IsPlayerControlled(cv)) {
+        if (Craft_LaserTrigger(cv, vars->player, dt)) {
+            cv->refireTimer += cv->refireDelay;
+            T16_FireLasers(vars, cv->gunIndex);
+            cv->gunIndex ^= 1;
+        }
+        Craft_UpdateSecondary(cv, vars->player, dt);
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            cv->fireMode = (cv->fireMode + 1) & 3;
+            cv->gunIndex = 0;
+        }
+    }
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x0041CF00, T16_Update);
 
 void __cdecl T16_Init(T16Vars* vars, s32 player, u16 status);
 
@@ -27,7 +47,7 @@ s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x8, "t16", "tv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\t16.c", 438, 447,
         reinterpret_cast<void*>(0x005E9E28), 0.25f, 0.25f, 6, FREE_CIFR_FIRST,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(T16_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(T16_Control), T16_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(T16_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(T16_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(T16_Update), nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -76,8 +96,8 @@ static const CraftTuning kT16Tuning = {
     .unk_154 = 40.0f,
     .deadzoneX = 0.1f,
     .deadzoneY = 0.1f,
-    .unk_160 = 0.0f,
-    .unk_164 = 0.3f,
+    .refireTimer = 0.0f,
+    .refireDelay = 0.3f,
     .unk_168 = 0.5f,
     .unk_170 = 0.0f,
     .unk_174 = 0.3f,

@@ -54,11 +54,11 @@ typedef struct CraftVars {
     f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
     f32  pitchImpulseDecay; /* +0x150 */
     f32  unk_154;
-    u16  unk_158;
+    u16  gunIndex;          /* +0x158 gun that fires next (toggled per shot; 0 on fire mode change) */
     u16  unk_15a;
-    s32  rollMode;          /* +0x15c [I] V-wing: 1 shifts the laser start (Vwing_FireLasers) */
-    f32  unk_160;
-    f32  unk_164;
+    s32  fireMode;          /* +0x15c laser mode 0..3, cycled by action 0xf; V-wing: 1 shifts the laser start */
+    f32  refireTimer;       /* +0x160 counts down; lasers fire at <= 0, then += refireDelay */
+    f32  refireDelay;       /* +0x164 seconds between laser shots, per craft */
     f32  unk_168;
     f32  unk_16c;
     f32  unk_170;

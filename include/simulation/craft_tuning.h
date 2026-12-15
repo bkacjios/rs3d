@@ -34,8 +34,8 @@ struct CraftTuning {
     f32 unk_154;
     f32 deadzoneX;
     f32 deadzoneY;
-    f32 unk_160;
-    f32 unk_164;
+    f32 refireTimer;
+    f32 refireDelay;
     f32 unk_168;
     f32 unk_170;
     f32 unk_174;
@@ -69,8 +69,8 @@ static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning& t, bool s
     cv->unk_154 = t.unk_154;
     cv->deadzoneX = t.deadzoneX;
     cv->deadzoneY = t.deadzoneY;
-    cv->unk_160 = t.unk_160;
-    cv->unk_164 = t.unk_164;
+    cv->refireTimer = t.refireTimer;
+    cv->refireDelay = t.refireDelay;
     cv->unk_168 = t.unk_168;
     cv->unk_170 = t.unk_170;
     cv->unk_174 = t.unk_174;
@@ -80,7 +80,7 @@ static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning& t, bool s
     cv->yawRate = 0.0f;
     cv->pitchRate = 0.0f;
     cv->rollRate = 0.0f;
-    cv->unk_158 = 0;
+    cv->gunIndex = 0;
 }
 
 // Start of every <craft>_Init: status, player, craft type, Craft_Reset, shields. With

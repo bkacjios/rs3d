@@ -20,7 +20,43 @@ void __cdecl Interceptor_Control(InterceptorVars* vars, f32 dt)
 }
 RE_HOOK(0x00417FC2, Interceptor_Control);
 
-RE_FUNC(0x0041853C, void, __cdecl, Interceptor_Update, (void* vars, f32 dt));
+void __cdecl Interceptor_FireLasers(InterceptorVars* vars, u32 gun);
+
+// 0x0041853c: four guns. Fire mode 0: one gun at a time (refireDelay); 1: pairs (unk_168);
+// 2: all four (unk_168 * 1.5). Action 0xf cycles the 3 modes. Then the auto-aim target.
+void __cdecl Interceptor_Update(InterceptorVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    if (Craft_IsPlayerControlled(cv)) {
+        if (Craft_LaserTrigger(cv, vars->player, dt)) {
+            if (cv->fireMode == 1) {
+                cv->refireTimer += cv->unk_168;
+                Interceptor_FireLasers(vars, cv->gunIndex);
+                Interceptor_FireLasers(vars, cv->gunIndex + 1);
+                cv->gunIndex ^= 2;
+            } else if (cv->fireMode == 2) {
+                cv->refireTimer = (f32)(cv->refireTimer + cv->unk_168 * 1.5);
+                Interceptor_FireLasers(vars, 0);
+                Interceptor_FireLasers(vars, 1);
+                Interceptor_FireLasers(vars, 2);
+                Interceptor_FireLasers(vars, 3);
+            } else {
+                cv->refireTimer += cv->refireDelay;
+                Interceptor_FireLasers(vars, cv->gunIndex);
+                cv->gunIndex = (cv->gunIndex + 1) & 3;
+            }
+        }
+        Craft_UpdateSecondary(cv, vars->player, dt);
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            if (++cv->fireMode >= 3)
+                cv->fireMode = 0;
+            cv->gunIndex = 0;
+        }
+    }
+    vars->aimId = (s16)Craft_FindAimTargetW(&cv->body, &vars->aimPos, (u16)vars->aimId, 8.0f, 0.992f, 12.5f);
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x0041853C, Interceptor_Update);
 
 void __cdecl Interceptor_Init(InterceptorVars* vars, s32 player, u16 status);
 
@@ -30,7 +66,7 @@ s32 __cdecl Interceptor_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x18, "tie_inter", "iv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\interceptor.c", 479, 488,
         reinterpret_cast<void*>(0x00646148), 0.125f, 0.125f, 7, FREE_ATTACHED_FIRST,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Interceptor_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Interceptor_Control), Interceptor_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Interceptor_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Interceptor_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Interceptor_Update), nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -76,8 +112,8 @@ static const CraftTuning kInterceptorTuning = {
     .unk_154 = 40.0f,
     .deadzoneX = 0.1f,
     .deadzoneY = 0.1f,
-    .unk_160 = 0.0f,
-    .unk_164 = 0.08f,
+    .refireTimer = 0.0f,
+    .refireDelay = 0.08f,
     .unk_168 = 0.32f,
     .unk_170 = 0.0f,
     .unk_174 = 0.08f,

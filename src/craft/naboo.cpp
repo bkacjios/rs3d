@@ -5,7 +5,7 @@
 
 struct NabooVars {
     s32 player;            // +0x00
-    u8 unk_04;
+    u8 secGun;             // +0x04 secondary launcher, toggled per shot
     u8 unk_05;
     s16 aimId;             // +0x06 auto-aim target object, -1 none
     HalVec3 aimPos;        // +0x08
@@ -67,7 +67,7 @@ void __cdecl Naboo_Control(NabooVars* vars, f32 dt)
 }
 RE_HOOK(0x00419012, Naboo_Control);
 
-RE_FUNC(0x00419755, void, __cdecl, Naboo_Update, (void* vars, f32 dt));
+void __cdecl Naboo_Update(NabooVars* vars, f32 dt);
 
 void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status);
 
@@ -77,7 +77,7 @@ s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x24, "koelsch", "nv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 524, 533,
         reinterpret_cast<void*>(0x005E9A68), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Naboo_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Naboo_Control), Naboo_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Naboo_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Naboo_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Naboo_Update), nullptr,
     };
     return Craft_HandleMsg(obj, msg, data, d);
 }
@@ -100,6 +100,45 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
         Craft_StoreShotPos(outPos, &shot);
 }
 RE_HOOK(0x0041957F, Naboo_FireLasers);
+
+// 0x00419755: fire mode 0 alternates guns (refireDelay), mode 1 fires both (unk_168); each volley
+// plays laser sound 0x71 at the shot. Action 0xf toggles the mode. The secondary alternates
+// its two launchers. Auto-aim range is 8 in and out of the cockpit (the original tests the
+// camera mode and picks 8.0 both ways).
+void __cdecl Naboo_Update(NabooVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    if (Craft_IsPlayerControlled(cv)) {
+        if (Craft_LaserTrigger(cv, vars->player, dt)) {
+            if (cv->fireMode == 1) {
+                cv->refireTimer += cv->unk_168;
+                Naboo_FireLasers(vars, cv->gunIndex, nullptr);
+                Naboo_FireLasers(vars, cv->gunIndex + 1, nullptr);
+                sndAddEmitter(nullptr, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x71, 0x5a, 0x28);
+            } else {
+                HalVec3 shot;
+                cv->refireTimer += cv->refireDelay;
+                Naboo_FireLasers(vars, cv->gunIndex, &shot.x);
+                cv->gunIndex ^= 1;
+                sndAddEmitter(nullptr, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 0x71, 0x5a, 0x28);
+            }
+        }
+        u16 target;
+        if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SECONDARY), &target,
+                               cv->objId)) {
+            Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, vars->secGun, target);
+            vars->secGun ^= 1;
+            FF_PlayEffect(9, -1, -1, -1, 0);
+        }
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+            cv->fireMode ^= 1;
+            cv->gunIndex = 0;
+        }
+    }
+    vars->aimId = (s16)Craft_FindAimTargetW(&cv->body, &vars->aimPos, (u16)vars->aimId, 8.0f, 0.992f, 15.0f);
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x00419755, Naboo_Update);
 static const CraftTuning kNabooTuning = {
     .speed = 3.0f,
     .accelStep = 0.1f,
@@ -123,8 +162,8 @@ static const CraftTuning kNabooTuning = {
     .unk_154 = 40.0f,
     .deadzoneX = 0.1f,
     .deadzoneY = 0.1f,
-    .unk_160 = 0.0f,
-    .unk_164 = 0.08f,
+    .refireTimer = 0.0f,
+    .refireDelay = 0.08f,
     .unk_168 = 0.32f,
     .unk_170 = 0.0f,
     .unk_174 = 0.08f,
@@ -136,7 +175,7 @@ void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status)
     CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 8, 150);
     Craft_ApplyTuning(cv, kNabooTuning);
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
-    vars->unk_04 = 0;
+    vars->secGun = 0;
     vars->aimId = -1;
     vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "nv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 156);
     vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "nv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 158);

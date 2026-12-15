@@ -178,13 +178,13 @@ RE_HOOK(0x00420D83, Vwing_Handler);
 void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32* outPos)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    s32 rollMode = Player_Craft(vars->player)->rollMode;
+    s32 fireMode = Player_Craft(vars->player)->fireMode;
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
         Craft_LocalToWorld(&shot.pos, reinterpret_cast<const u8*>(0x005EA1F8) + (gun & 1) * 0xc, cv);
     bool aim = true;
-    if (rollMode == 1) {
+    if (fireMode == 1) {
         HalQuat q;
         HalVec3 v;
         hal_QuatFromUnitAxisAngle(&q, &shot.fwd, roll);
@@ -198,7 +198,7 @@ void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32*
     if (aim && vars->aimId != -1) {
         f32 gain;
         if (Craft_InCockpit(vars->player))
-            gain = rollMode == 1 ? 0.6f : 0.8f;
+            gain = fireMode == 1 ? 0.6f : 0.8f;
         else
             gain = 0.4f;
         Laser_TurnToward(&shot, &vars->aimPos, gain);
@@ -231,8 +231,8 @@ static const CraftTuning kVwingTuning = {
     .unk_154 = 50.0f,
     .deadzoneX = 0.25f,
     .deadzoneY = 0.25f,
-    .unk_160 = 0.0f,
-    .unk_164 = 0.2f,
+    .refireTimer = 0.0f,
+    .refireDelay = 0.2f,
     .unk_168 = 0.05f,
     .unk_170 = 0.0f,
     .unk_174 = 0.2f,

@@ -50,3 +50,46 @@ static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
     out[1] = shot->pos.y;
     out[2] = shot->pos.z;
 }
+
+// ---- per-frame weapon update shared by the <craft>_Update functions ---------------------------
+RE_FUNC(0x004218B4, u8, __cdecl, Craft_UpdateEngine,
+        (s32 player, f32 dt, ObjBody* body, ModelInst* inst, s32 secondaryHeld, u16* outTarget, u16 objId));
+RE_FUNC(0x00423BF6, void, __cdecl, Secondary_Fire,
+        (s32 player, u16 objId, ObjBody* body, ModelInst* inst, void* type, u16 gun, u16 target));
+// Picks the auto-aim target ahead of the craft; returns its id or 0xffff.
+RE_FUNC(0x0040C8FC, u16, __cdecl, Craft_FindAimTargetW,
+        (ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed));
+RE_FUNC(0x0041EF0D, void, __cdecl, Craft_UpdateTrails, (s32 player, f32 dt));
+
+enum {
+    ACT_FIRE = 0xd,
+    ACT_SECONDARY = 0xe,
+    ACT_FIRE_MODE = 0xf,
+};
+
+// Refire countdown: true when the fire button may shoot this frame. The original compares
+// timer <= 0 with fcomp, so a NaN timer also fires.
+static inline bool Craft_LaserTrigger(CraftVars* cv, s32 player, f32 dt)
+{
+    if (cv->refireTimer > 0.0f) {
+        cv->refireTimer -= dt;
+        return false;
+    }
+    return Ctrl_IsActionDown(player, ACT_FIRE) != 0;
+}
+
+// Secondary weapon (action 0xe): Craft_UpdateEngine locks the target and says when to fire.
+static inline void Craft_UpdateSecondary(CraftVars* cv, s32 player, f32 dt)
+{
+    u16 target;
+    if (Craft_UpdateEngine(0, dt, &cv->body, cv->inst, Ctrl_IsActionDown(player, ACT_SECONDARY), &target,
+                           cv->objId)) {
+        Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->weapon, cv->gunIndex, target);
+        FF_PlayEffect(9, -1, -1, -1, 0);
+    }
+}
+
+static inline bool Craft_IsPlayerControlled(CraftVars* cv)
+{
+    return (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) != 0;
+}
