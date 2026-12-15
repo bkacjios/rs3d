@@ -10,7 +10,50 @@
 #include "fett/fett.h"
 
 RE_FUNC(0x0053000E, s32, __cdecl, Bitmap_PackFromRGBA, (u8 * dst, InsaneBitmap *bm, s32 count, u32 *palette, const u8 *rgba));
-RE_FUNC(0x00533AE0, void, __cdecl, Bitmap_FillSpan, (u8 * dst, InsaneBitmap *bm, s32 count, const u8 *pixel));
+void __cdecl Bitmap_FillSpan(u8 *dst, InsaneBitmap *bm, s32 count, const u8 *pixel);
+
+// 00533ae0: fills count pixels (1 to 4 bytes each, by bm->bytesPerPixel) with the packed pixel. When all
+// bytes of the pixel are the same it uses one memset. A count of 0 or less in the copy loops runs
+// on until it wraps (the original tests the count before decrementing it); callers pass real lengths.
+void __cdecl Bitmap_FillSpan(u8 *dst, InsaneBitmap *bm, s32 count, const u8 *pixel)
+{
+    switch (bm->bytesPerPixel) {
+    case 1: memset(dst, pixel[0], (u32)count); break;
+    case 2:
+        if (pixel[0] == pixel[1]) {
+            memset(dst, pixel[0], (u32)count << 1);
+        } else {
+            while (count-- != 0) {
+                memcpy(dst, pixel, 2);
+                dst += 2;
+            }
+        }
+        break;
+    case 3:
+        if (pixel[0] == pixel[1] && pixel[2] == pixel[1]) {
+            memset(dst, pixel[0], (u32)(count + count + count));
+        } else {
+            while (count-- != 0) {
+                *dst++ = pixel[0];
+                *dst++ = pixel[1];
+                *dst++ = pixel[2];
+            }
+        }
+        break;
+    case 4:
+        if (pixel[0] == pixel[1] && pixel[2] == pixel[1] && pixel[3] == pixel[1]) {
+            memset(dst, pixel[0], (u32)count << 2);
+        } else {
+            while (count-- != 0) {
+                memcpy(dst, pixel, 4);
+                dst += 4;
+            }
+        }
+        break;
+    default: break;
+    }
+}
+RE_HOOK(0x00533AE0, Bitmap_FillSpan);
 
 // 00531bee: horizontal span clipped to clip (or the bitmap when clip is 0).
 void __cdecl Bitmap_HLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 len, u32 color)
