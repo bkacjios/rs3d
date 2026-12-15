@@ -920,6 +920,7 @@ void __cdecl Intro_InitView(void)
 RE_HOOK(0x0045B6F9, Intro_InitView);
 
 RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (u32* view));
+RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
 RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
 RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
@@ -1039,6 +1040,120 @@ void __cdecl Intro_Run(void)
         ;
 }
 RE_HOOK(0x0045B1F2, Intro_Run);
+
+RE_FUNC(0x00428856, void, __cdecl, Fade_Begin, (LayerPool* pool, const s32* screen, f32 speed));
+RE_FUNC(0x004289F1, void, __cdecl, Fade_End, (LayerPool* pool, const s32* screen));
+RE_FUNC(0x0042896B, u8, __cdecl, Fade_Update, (LayerPool* pool, const s32* screen, f32 dt));
+RE_FUNC(0x0042895A, u8, __cdecl, Fade_IsActive, (void));
+RE_FUNC(0x00594EE1, void, __fastcall, sndSeqVolume, (u8 vol, u16 timeMs, u32 seqId, u8 endAction));
+RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
+RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
+RE_FUNC(0x00593BAB, void, __cdecl, snd_HwCallLocked, (void));
+RE_FUNC(0x00475037, void, __cdecl, Debug_ScreenshotKey, (void));
+RE_FUNC(0x00459B05, void, __cdecl, Credits_Update, (u32* c, f32 a, f32 dt));
+u32 __cdecl Input_GetMenuKeys(u32 player);
+Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void* palette, u32 threadId);   // backdrop.c
+
+// 00459483: ending credits (frontend state after Ending_Run). The shared timer 0x64a978 runs in 1/30 s units.
+// Phase 0 scrolls (any of the 0xd000 keys, or the flag at 0x64984c, ends it), phase 1 winds the scroll speed
+// down, fades the pool out and the music, phase 2 waits for the fade. The "medal_sh" blank layer grows in
+// while `shown` > 0.05.
+void __cdecl Credits_Run(u8 player)
+{
+    Credits_InitState();
+    Backdrop* bg = Backdrop_Load("credits", 2, 0x40, 0x1e, NULL, RE_GLOBAL(0x00704FF0, u32));
+    RE_GLOBAL(0x0064A474, Backdrop*) = bg;
+    Credits_InitView();
+    LayerPool_Add(g_FrontendPool, Backdrop_GetLayer(bg), 0xa);
+    LayerPool_SetVisible(g_FrontendPool, Backdrop_GetLayer(bg), 1);
+    Backdrop_SetPosition(bg, (s16)0xfec0, (s16)0xff6a);
+    FontLayer* shade = Backdrop_GetLayer(Backdrop_CreateBlank("medal_sh", 0x40, 0x40, 1));
+    RE_GLOBAL(0x006493F4, FontLayer*) = shade;
+    shade->flags |= 0x2400003;
+    shade->rgba[0] = 0;
+    shade->rgba[1] = 0;
+    shade->rgba[2] = 0;
+    shade->rgba[3] = 0xff;
+    LayerPool_Add(g_FrontendPool2, shade, 0xf);
+    u32* c = Credits_Alloc();
+    g_FrontendTimer = 0.0f;
+    f32 scrollA = 1.0f;
+    f32 clock = 0.0f;
+    u8 musicStarted = 0;
+    u8 done = 0;
+    u32 phase = 0;
+    RE_GLOBAL(0x0064984C, u8) = 0;
+    f32 shown = 1.0f;
+    for (;;) {
+        f32 dt = Frontend_GetFrameDelta();
+        dt = dt * 0.9744f;
+        gsys_PollInput();
+        Input_PollMenu();
+        g_FrontendTimer = dt * 30.0f + g_FrontendTimer;
+        crt_rand();
+        clock = clock + dt;
+        if (!(clock <= 0.5f) && !musicStarted) {
+            RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0x20, 0x5e, Audio_GetSongData(0x5e), NULL);
+            musicStarted = 1;
+        }
+        g_IntroNodes = 0;
+        switch (phase) {
+        case 0:
+            shown = shown - dt * 1.5f;
+            if (shown < 0.0f)
+                shown = 0.0f;
+            Credits_Update(c, scrollA, dt);
+            if (RE_GLOBAL(0x0064984C, u8) != 0 || (Input_GetMenuKeys(player) & 0xd000) != 0)
+                phase = 1;
+            break;
+        case 1:
+            scrollA = scrollA - dt;
+            if (scrollA < 0.0f)
+                scrollA = 0.0f;
+            Credits_Update(c, 1.0f, dt);
+            if (scrollA == 0.0f && !Fade_IsActive()) {
+                Fade_Begin(g_FrontendPool2, (const s32*)0x0064A5A8, 16.0f);
+                sndSeqVolume(0, 400, RE_GLOBAL(0x0064A47C, u32), 1);
+                phase = 2;
+            }
+            break;
+        case 2:
+            if (Fade_Update(g_FrontendPool2, (const s32*)0x0064A5A8, dt))
+                done = 1;
+            break;
+        }
+        if (shown > 0.05f) {
+            FontLayer* l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->scaleX = Math_SmoothStep(shown) * 5.0f;
+            l->scaleY = Math_SmoothStep(shown) * 5.0f;
+            l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->x = -128.0f * l->scaleX;
+            l = RE_GLOBAL(0x006493F4, FontLayer*);
+            l->y = -128.0f * l->scaleY;
+        }
+        LayerPool_SetVisible(g_FrontendPool2, RE_GLOBAL(0x006493F4, FontLayer*), shown > 0.05f ? 1 : 0);
+        if (done == 1)
+            break;
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool);
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_FinishView();
+        g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool2);
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+        Debug_ScreenshotKey();
+    }
+    hal_BackendEndScene();
+    Fade_End(g_FrontendPool2, (const s32*)0x0064A5A8);
+    Title_Shutdown(0);
+    sndSilence();
+    while (!sndIsIdle())
+        ;
+    snd_HwCallLocked();
+}
+RE_HOOK(0x00459483, Credits_Run);
 
 // 00452db8: refresh the text of the option rows (state 5) of menu `m` for player `player`. Rows with
 // `global == 1` test word 1 of the flag words, but only through the low byte of the masked value
@@ -1217,7 +1332,6 @@ void __cdecl TitleText_Place(s32 t, u8 a, f32 b)
 }
 RE_HOOK(0x00454D04, TitleText_Place);
 
-RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
 
 // Push model node "<fmt><n>" (found in `model`) on the node list `head` with a copy of `mtx`
 // (title.c inlines this at every site; assert lines differ).
