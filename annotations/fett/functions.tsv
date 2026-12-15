@@ -61,7 +61,7 @@
 004ec973	FettObject_Cleanup	void __cdecl FettObject_Cleanup(void)	FettObject_DestroyAll
 004ec9b8	FettObject_DestroyAll	void __cdecl FettObject_DestroyAll(void)	Destroys every object in the global list
 004ec9e3	FettObject_NewFromMenu	FettObject * __cdecl FettObject_NewFromMenu(void)	Editor: 'Choose an object type' list, creates the object
-004eca7c	FettObject_MarkDirty	void __cdecl FettObject_MarkDirty(FettObject *obj)	Adds the object's rectangle to the dirty list
+004eca7c	FettObject_SetHilite	void __cdecl FettObject_MarkDirty(FettObject *obj)	Adds the object's rectangle to the dirty list
 004ecac2	FettObject_Create	FettObject * __cdecl FettObject_Create(const char *name, s32 classIndex)	Calls the class Create slot, links the object into the list, default rect 0,0,100,100
 004ecc05	FettObject_Destroy	void __cdecl FettObject_Destroy(FettObject *obj)	Unlinks, frees code thread, calls the class Destroy slot
 004ecca3	obj_ObjectActivate	s32 __cdecl obj_ObjectActivate(FettObject *obj, s32 a, s32 b, s32 c, s32 d, s32 e)	script native "obj_ObjectActivate" (argc 6); Class MouseEvent slot; then goes to the linked view (flags bit3) or starts the object code (bit4); returns -1/-2 when the view changes
@@ -69,7 +69,7 @@
 004ed0a1	obj_ObjectGetVal	s32 __cdecl obj_ObjectGetVal(s32 unused, FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u32 *d)	script native "obj_ObjectGetVal" (argc 6); obj_ObjectGetVal: reads back what FettObject_SetVal sets
 004ed304	FettObject_ReadObjList	s32 __cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSubView)	Parses the OBJLIST/OBJECT blocks of a view file: creates objects by class name ('Unknown screen object' on error)
 004ed828	FettObject_WriteObjList	s32 __cdecl FettObject_WriteObjList(void *file, s32 indent)	Writes 'OBJLIST n' / 'OBJECT class' blocks
-004edb86	FettObject_Fn4edb86		role not identified yet; size 59
+004edb86	FettObject_Count		role not identified yet; size 59
 004edbc1	FettObject_Fn4edbc1		role not identified yet; size 122
 004edc3b	FettObject_MoveSelectedDialog	void __cdecl FettObject_MoveSelectedDialog(void)	Editor: 'Move selected objects' (vertical/horizontal shift)
 004edd60	FettObject_Fn4edd60		role not identified yet; size 99
@@ -95,7 +95,7 @@
 004ef6db	FettObject_Fn4ef6db		role not identified yet; size 112
 004ef74b	FettObject_SelectObjectDialog_f74b		role not identified yet; size 325; dialog title "Select Object"
 004ef890	FettObject_Fn4ef890		role not identified yet; size 263
-004ef997	FettObject_Select	void __cdecl FettObject_Select(FettObject *obj, s32 a, s32 b, s32 c)	Editor selection helper (calls FettObject_MarkDirty)
+004ef997	FettObject_Select	void __cdecl FettObject_Select(FettObject *obj, s32 a, s32 b, s32 c)	Editor selection helper (calls FettObject_SetHilite)
 004efa38	FettObject_ResizeDrag	void __cdecl FettObject_ResizeDrag(FettObject *obj, s32 handle, s32 dx, s32 dy, s32 viewW, s32 viewH, s32 apply)	Editor: drag one of 8 resize handles; clamps to the view and the class ResizeQuery slot
 004f00a7	FettObject_HitHandle	s32 __cdecl FettObject_HitHandle(FettObject *obj, s32 x, s32 y)	Editor: which resize handle (1..8) is under the point, 9 body, 10 outside
 004f0251	FettObject_HitTest	s32 __cdecl FettObject_HitTest(FettObject *obj, s32 x, s32 y, s32 allowHidden, s32 usePolygon, s32 margin)	Point in object rect (or in its HITPOLY polygon)
