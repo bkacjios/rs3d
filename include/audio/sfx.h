@@ -46,6 +46,7 @@ RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, v
 RE_FUNC(0x004C359B, void, __cdecl, Flash_Spawn, (f32* pos, f32 scale, void* color));
 RE_FUNC(0x004885F3, void, __cdecl, Shadow_CreateDecal, (f32 x, f32 z, f32 halfWidth, f32 halfLength, u16 type));
 RE_FUNC(0x004C3534, void, __cdecl, Fireball_SpawnEx, (f32* pos, f32 a, f32 b, f32 c));
+RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (f32* pos, f32 scale));
 RE_FUNC(0x00414437, u8, __cdecl, CraftFx_ExplosionRumble, (void* listener, f32* pos, f32 a, f32 radius, f32 b));
 
 // Object frame followed by a scale vector (0x30 bytes): the frame block handed to the shockwave sprite.
@@ -88,4 +89,11 @@ s16 __cdecl Sfx_SpawnSprite(HalVec3* pos, u16 objId, f32 a, f32 b, f32 s0, f32 s
 void __cdecl Sfx_SpawnSpriteDefault(HalVec3* pos, u16 objId, f32 a, f32 b, f32 life);
 void __cdecl Sfx_BacktrackPos(f32* posVel, void* unused, f32* out, f32 t);
 void __cdecl Sfx_RandomSurfacePoint(u16 objId, f32* outWorld, f32 scale);
+void __cdecl Sfx_GetObjectFace(u16 objId, f32* origin, f32* edgeX, f32* edgeZ, f32 scale);
+void __cdecl Sfx_SpawnImpactByType(u8* rec);
+void __cdecl Sfx_SpawnBigExplosion(HalVec3* pos, f32 scale);
+u16 __cdecl Sfx_AttachWaterSpray(u16 objId, f32* dims);
+void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale);
+u16 __cdecl Sfx_AttachEmitterToNode(u16 parentObj, HalVec3* pos, f32* offset, f32 size, f32 rate, u32* colors);
+void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale);
 void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32* outWorld, f32* outLocal, f32 scale);
