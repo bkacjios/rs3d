@@ -13,12 +13,12 @@
 0042838d	Backdrop_Release	void __cdecl Backdrop_Release(void)	Decrements the live-backdrop counter (DAT_00646220)
 0042839e	Backdrop_GetLayer	FontLayer *__cdecl Backdrop_GetLayer(Backdrop *b)	returns b->layer (+0xc)
 004283a9	Backdrop_SetPosition	void __cdecl Backdrop_SetPosition(Backdrop *b, s16 x, s16 y)	
-004283d9	Backdrop_HasAlphaSuffix	u8 __cdecl Backdrop_HasAlphaSuffix(char *name)	searches the file name for "alpha"
-0042844c	Fade_CreateLayer	FontLayer *__cdecl Fade_CreateLayer(u16 width, u16 height)	full-screen black tiled layer used for fades; asserts (xsize&63)==0 && (ysize&15)==0
+004283d9	Backdrop_MakeAlphaName	char *__cdecl Backdrop_MakeAlphaName(char *name)	builds "<name>alpha" in a shared 0x40 byte buffer, returns it
+0042844c	Fade_CreateLayer	Backdrop *__cdecl Fade_CreateLayer(s16 xsize, s16 ysize)	blank 4-bit white backdrop (64x16 tile material shared by all tiles); asserts (xsize&63)==0 && (ysize&15)==0
 00428840	Fade_Init	void __cdecl Fade_Init(void)	g_FadeLayerBase = Fade_CreateLayer(0x40,0x10)
-00428856	Fade_Begin	void __cdecl Fade_Begin(LayerPool *pool, s32 priority, f32 duration)	starts a fade-to-black on the shared layer
+00428856	Fade_Begin	void __cdecl Fade_Begin(LayerPool *pool, const s32 *screen, f32 speed)	starts a fade-to-black on the shared layer; screen+0x10/+0x14 = width/height
 0042895a	Fade_IsActive	u8 __cdecl Fade_IsActive(void)	
-0042896b	Fade_Update	u32 __cdecl Fade_Update(u32 a, u32 b, f32 dt)	advances the fade alpha; true when finished
+0042896b	Fade_Update	u8 __cdecl Fade_Update(u32 unused0, u32 unused1, f32 dt)	advances the fade alpha; 1 once it held 255 for >10 frames
 004289f1	Fade_End	void __cdecl Fade_End(LayerPool *pool)	
 00428a2c	Fade_GetProgress	f32 __cdecl Fade_GetProgress(void)	1.0 when no fade
 00428a6d	Frontend_NoOp1	void __cdecl Frontend_NoOp1(void)	empty
@@ -53,7 +53,7 @@
 0042aed3	Cutscene_PlaceObject	void __cdecl Cutscene_PlaceObject(u32 a, f32 *pos, f32 b, f32 c, s8 d)	
 0042b12f	Cutscene_FindKeyframe	u32 __cdecl Cutscene_FindKeyframe(s32 track, f32 *out, f32 t)	
 0042b1c2	Cutscene_CreateCrafts	void __cdecl Cutscene_CreateCrafts(s32 script, s8 a, s8 b)	creates the player craft models and effects of the cut_objs (awing, vwing, rmobil...)
-0042bc9e	Cutscene_FindObject	u32 __cdecl Cutscene_FindObject(s32 script, s32 name, u32 id)	
+0042bc9e	Cutscene_BytesDiffer	u8 __cdecl Cutscene_BytesDiffer(const char *a, const char *b, u32 len)	1 when the first len bytes differ
 0042bcf4	Cutscene_UpdateTracks	void __cdecl Cutscene_UpdateTracks(s32 *state, s32 script, f32 dt, void *out)	
 0042c402	Cutscene_AttachObject	void *__cdecl Cutscene_AttachObject(s32 script, u32 id, HalMatrix *m, u32 arg)	
 0042c8b3	Cutscene_LinkNode	void __cdecl Cutscene_LinkNode(u32 *list, s32 node)	
@@ -93,8 +93,8 @@
 00431cbb	Cutscene_ProjectPoint	void __cdecl Cutscene_ProjectPoint(s32 a, HalMatrix *m, f32 *p, u32 b)	same as Frontend_ProjectPoint
 00431f8f	Cutscene_CreateBackdrop	Backdrop *__cdecl Cutscene_CreateBackdrop(u32 a, u16 w, u16 h, s8 mode)	private copy of Backdrop_CreateBlank (cutscene.c)
 0043266f	Cutscene_GetBackdropLayer	FontLayer *__cdecl Cutscene_GetBackdropLayer(Backdrop *b)	
-0043267a	Cutscene_FadeBegin	void __cdecl Cutscene_FadeBegin(u32 a, LayerPool *pool, f32 duration)	private copy of Fade_Begin
-00432753	Cutscene_CreateFadeLayer	FontLayer *__cdecl Cutscene_CreateFadeLayer(u16 w, u16 h)	private copy of Fade_CreateLayer
+0043267a	Cutscene_FadeBegin	void __cdecl Cutscene_FadeBegin(LayerPool *pool, const s32 *screen, f32 speed)	private copy of Fade_Begin
+00432753	Cutscene_CreateFadeLayer	Backdrop *__cdecl Cutscene_CreateFadeLayer(s16 w, s16 h)	private copy of Fade_CreateLayer (RGBA16, tiles rounded up)
 00432b46	Cutscene_FadeIsActive	u8 __cdecl Cutscene_FadeIsActive(void)	
 00432b57	Cutscene_FadeUpdate	u32 __cdecl Cutscene_FadeUpdate(u32 a, u32 b, f32 dt)	
 00432bdd	Cutscene_FadeEnd	void __cdecl Cutscene_FadeEnd(LayerPool *pool)	
@@ -251,8 +251,8 @@
 0043e54b	Input_ReadAxisX	f32 __cdecl Input_ReadAxisX(u8 player)	0 (stub)
 0043e579	Input_ReadAxisY	f32 __cdecl Input_ReadAxisY(u8 player)	0 (stub)
 0043e5a7	Input_ReadDevices	u32 __cdecl Input_ReadDevices(u8 player)	bit mask: 1 select/space, 0x4000 cancel/esc, 0x8000 ok/enter, 0x800000 left, 0x400000 right, 0x100000 up, 0x200000 down; from joystick, keyboard and mouse
-0043e932	Input_ReadAxisXImpl	void __cdecl Input_ReadAxisXImpl(u8 player)	empty
-0043e969	Input_ReadAxisYImpl	void __cdecl Input_ReadAxisYImpl(u8 player)	empty
+0043e932	Input_ReadAxisXImpl	f32 __cdecl Input_ReadAxisXImpl(u8 player)	joystick axis 0 / 1024 (arg ignored)
+0043e969	Input_ReadAxisYImpl	f32 __cdecl Input_ReadAxisYImpl(u8 player)	joystick axis 1 / 1024 (arg ignored)
 0043e9a0	SpeechQueue_Create	SpeechQueue *__cdecl SpeechQueue_Create(s16 *ids, f32 gap, u8 volume)	-1 terminated list of up to 8 sample ids played back to back
 0043ea9e	SpeechQueue_Update	u8 __cdecl SpeechQueue_Update(SpeechQueue *q, f32 dt)	returns 1 when finished (and frees)
 # ---- scroller.c: Star Wars opening crawl / planet scroller
@@ -274,7 +274,7 @@
 0044112f	Scroller_FreeFlyBy	void __cdecl Scroller_FreeFlyBy(u32 idx)	
 004411cf	Scroller_LoadPlayerCraft	void __cdecl Scroller_LoadPlayerCraft(u32 idx)	pl_crafts/<craft> for GameInfo.craft
 # ---- select_craft.c: hangar screen
-00441360	Hangar_ParseLabel	char *__cdecl Hangar_ParseLabel(char *s)	measures text up to '#' or '*'
+00441360	Hangar_ParseLabel	char *__cdecl Hangar_ParseLabel(const char *s)	copies text after the first char up to '#' or '*' into a shared buffer
 004413d5	Hangar_Init	void __cdecl Hangar_Init(u8 a, s8 level, u32 craftMask, u8 index)	loads "frontend/hangar", hangar_objs, crafts available for the level
 00443015	Hangar_AddEntry	void __cdecl Hangar_AddEntry(u16 *outId, u32 model, u16 flags)	
 00443070	Hangar_Run	u32 __cdecl Hangar_Run(u8 index)	one frame of the hangar: input, update, draw; returns 0xffffff while running, 0xfffffe on back
@@ -290,7 +290,7 @@
 004470b1	Hangar_SetCamera	void __cdecl Hangar_SetCamera(u32 *a, u32 *b)	
 00447102	Hangar_UpdateCamera	u32 __cdecl Hangar_UpdateCamera(u32 a, u32 b, f32 dt)	
 0044720a	Hangar_CreateLabel	void __cdecl Hangar_CreateLabel(u8 a, u8 b)	
-00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 a, s8 b, u32 c)	
+00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 level, s8 variant, f32 dt)	
 # ---- select_level.c: briefing bridge
 004472c4	Bridge_FormatLevelName	char *__cdecl Bridge_FormatLevelName(u8 level, u8 variant)	"%s%s%s" mission name + subtitle
 00447483	Bridge_ApplyTransform	void __cdecl Bridge_ApplyTransform(s32 a, s32 b, f32 x, f32 y, f32 z)	
@@ -386,7 +386,7 @@
 0045a869	Credits_Layout	u32 __cdecl Credits_Layout(u32 *c, f32 dt)	asserts strlen(c->Left) < 4000 etc.
 0045aeb4	Credits_Free	void __cdecl Credits_Free(s32 c)	
 0045af08	Frontend_ProjectPoint	void __cdecl Frontend_ProjectPoint(s32 a, HalMatrix *m, f32 *p, u32 b)	
-0045b1dc	Frontend_LookupString	void __cdecl Frontend_LookupString(s32 idx)	TextRes_GetString(idx + 0x92)
+0045b1dc	Frontend_LookupString	const char *__cdecl Frontend_LookupString(s32 idx)	TextRes_GetString(idx + 0x92)
 0045b1f2	Intro_Run	void __cdecl Intro_Run(void)	frontend state 10: first-time intro sequence
 0045b612	Intro_InitState	void __cdecl Intro_InitState(void)	
 0045b6f9	Intro_InitView	void __cdecl Intro_InitView(void)	

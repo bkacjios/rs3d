@@ -197,3 +197,41 @@ u8 __cdecl SpeechQueue_Update(SpeechQueue* q, f32 dt)
     return 0;
 }
 RE_HOOK(0x0043EA9E, SpeechQueue_Update);
+
+// 0043e41d: menu input is always available (PC build)
+u8 __cdecl Input_GetEnabled(void)
+{
+    return 1;
+}
+RE_HOOK(0x0043E41D, Input_GetEnabled);
+
+// 0043e932 / 0043e969: x / y of the selected joystick's first axis pair, scaled by 1/1024. The
+// argument is ignored (overwritten with g_SelectedJoystick); the result is left in st0 and no
+// caller reads it.
+#define JOY_AXIS(sel, n) (*((s16*)(0x007048C4 + (u32)(sel) * 0x1c + (n) * 2)))
+f32 __cdecl Input_ReadAxisXImpl(u8 player)
+{
+    (void)player;
+    return (f32)JOY_AXIS(g_SelectedJoystick, 0) / 1024.0;
+}
+RE_HOOK(0x0043E932, Input_ReadAxisXImpl);
+
+f32 __cdecl Input_ReadAxisYImpl(u8 player)
+{
+    (void)player;
+    return (f32)JOY_AXIS(g_SelectedJoystick, 1) / 1024.0;
+}
+RE_HOOK(0x0043E969, Input_ReadAxisYImpl);
+
+// 0043e54b / 0043e579: stick axes for menus; 0 while input is locked
+f32 __cdecl Input_ReadAxisX(u8 player)
+{
+    return g_InputLocked ? 0.0f : Input_ReadAxisXImpl(player);
+}
+RE_HOOK(0x0043E54B, Input_ReadAxisX);
+
+f32 __cdecl Input_ReadAxisY(u8 player)
+{
+    return g_InputLocked ? 0.0f : Input_ReadAxisYImpl(player);
+}
+RE_HOOK(0x0043E579, Input_ReadAxisY);

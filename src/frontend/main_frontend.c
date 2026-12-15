@@ -500,3 +500,10 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
     g_FrontendActive = 0;
 }
 RE_HOOK(0x0043C230, Frontend_Run);
+
+// 0043d4f4
+u32 __cdecl Frontend_ReturnZero(void)
+{
+    return 0;
+}
+RE_HOOK(0x0043D4F4, Frontend_ReturnZero);

@@ -418,3 +418,16 @@ void __cdecl Save_LoadSlot(u8 slot)
     }
 }
 RE_HOOK(0x0043AEB8, Save_LoadSlot);
+
+// 0043b131 / 0043b13b: read back the used-slot mask and the current slot
+u8 __cdecl Save_NoOp1(void)
+{
+    return g_SaveSlotUsedMask;
+}
+RE_HOOK(0x0043B131, Save_NoOp1);
+
+u8 __cdecl Save_NoOp2(void)
+{
+    return g_CurrentSaveSlot;
+}
+RE_HOOK(0x0043B13B, Save_NoOp2);

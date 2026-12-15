@@ -75,3 +75,25 @@ void __cdecl Vec3_Lerp(f32* out, f32* a, f32* b, f32 t)
     out[2] = b[2] * t + a[2] * inv;
 }
 RE_HOOK(0x0043E04E, Vec3_Lerp);
+
+RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (void* keys, HalVec3* out, f32 t));
+RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx,
+        (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, f32 one, f32 t));
+
+// 0043d5b0: spline position at t = 0 plus an offset
+void __cdecl Spline_EvalOffset(void* spline, const HalVec3* offset, HalVec3* out)
+{
+    hal_SplineEval(spline, out, 0.0f);
+    out->x += offset->x;
+    out->y += offset->y;
+    out->z += offset->z;
+}
+RE_HOOK(0x0043D5B0, Spline_EvalOffset);
+
+// 0043d5f5: Camera_SplineLookAtEx with smooth = one = 1.0, then roll cleared
+void __cdecl Camera_SplineLookAt(void* spline, f32* offset, f32* outPos, f32* angles, f32 t)
+{
+    Camera_SplineLookAtEx(spline, offset, outPos, angles, 1.0f, 1.0f, t);
+    angles[2] = 0.0f;
+}
+RE_HOOK(0x0043D5F5, Camera_SplineLookAt);

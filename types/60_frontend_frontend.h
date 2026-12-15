@@ -128,14 +128,16 @@ typedef struct BackdropInfo {       /* 0x10 bytes */
 } BackdropInfo;
 
 typedef struct Backdrop {           /* 0x38 bytes */
-    u16  unk_00;
-    u16  unk_02;
-    u8   unk_04[4];
+    u16  tileW;                     /* +0x00 pixel width of one tile (64) */
+    u16  tileH;                     /* +0x02 pixel height of one tile (16) */
+    u16  mipCount;                  /* +0x04 1 */
+    u8   unk_06[2];
     u32  numTiles;                  /* +0x08 */
     FontLayer *layer;               /* +0x0c */
     BackdropInfo *info;             /* +0x10 */
     u16 *tileMaterials;             /* +0x14 */
-    u8   unk_18[4];
+    u8   index;                     /* +0x18 value of g_BackdropCount when created (names the materials) */
+    u8   unk_19[3];
     u32  flags;                     /* +0x1c bit1/2: second image (alpha) */
     u8   unk_20[0x14];
     u16  unk_34;

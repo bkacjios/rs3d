@@ -1015,3 +1015,10 @@ void __cdecl Font_UseSolidMaterials(u16 fontId, s8 enable)
     g_Fonts[fontId]->useSolid = 1 - (enable != 0);
 }
 RE_HOOK(0x004364C1, Font_UseSolidMaterials);
+
+// 00435c8a: returns its argument
+u32 __cdecl FontGlow_NoOp(u32 a)
+{
+    return a;
+}
+RE_HOOK(0x00435C8A, FontGlow_NoOp);

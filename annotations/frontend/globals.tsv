@@ -4,9 +4,9 @@
 005eb390	g_CheatSavableList	s8[8]	-1 terminated list of cheats that are stored in the profile
 00647620	g_MedalTier	u8	0..3: overall medal tier of missions 1-16 (Cheat_StartMedalCutscene)
 00646220	g_BackdropCount	s8	live backdrops
-00646224	g_FadeLayerActive	FontLayer *	layer of the running fade, NULL when none
-0064622c	g_FadeLayerBase	FontLayer *	full-screen black fade layer (Fade_Init)
-006477ac	g_CutsceneFadeLayer	FontLayer *	cutscene.c private fade layer
+00646224	g_FadeLayerActive	Backdrop *	backdrop of the running fade, NULL when none
+0064622c	g_FadeLayerBase	Backdrop *	full-screen black fade backdrop (Fade_Init)
+006477ac	g_CutsceneFadeLayer	Backdrop *	cutscene.c private fade layer
 006477b8	g_FontWrapWidth	u16	line width for word wrap (layout flag 4)
 006477bc	g_FontLayoutFlags	u8	Font_SetLayoutMode: 1 left, 2 centre, 4 wrap, 8 line callback, 0x10 right
 006477c0	g_FontLineOffsetFn	void *	s16 (*)(s16 line, ...): per-line x offset when flag 8 is set
