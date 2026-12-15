@@ -542,7 +542,7 @@
 0059d447	SpeechPlayer_FindSlot	s32 __fastcall SpeechPlayer_FindSlot(s32 id)	trivial accessor
 0059d49f	SpeechPlayer_StopSlot	void __fastcall SpeechPlayer_StopSlot(u32 slot)	state1: free buffer; state2: decoder->finished, slot state 3 countdown 4 ticks
 0059d527	SpeechPlayer_IsPlaying	u8 __fastcall SpeechPlayer_IsPlaying(s32 id)	trivial accessor
-0059d56f	SpeechPlayer_SetMix	u8 __fastcall SpeechPlayer_SetMix(s32 id, u8 vol, u8 pan, u8 span)	updates live stream via sndStreamMixParameter
+0059d56f	SpeechPlayer_SetMix	u8 __fastcall SpeechPlayer_SetMix(s32 id, u8 vol, u8 pan, u8 span, u8 unk)	5 args (ret 0xc), 5th unknown; updates live stream via sndStreamMixParameter
 0059d622	SpeechPlayer_TimerTick	void __cdecl SpeechPlayer_TimerTick(void)	10 ms HAL timer callback: decode GSM frames, start stream when prefilled, retire finished slots
 0059d91c	SpeechPlayer_StreamCallback	u8 __fastcall SpeechPlayer_StreamCallback(s16* buf1, u32 len1, s16* buf2, u32 len2, u32 slot)	consumes len1+len2 from decoder ring, samplesPlayed+=; returns 0 (decoder writes straight into the stream buffer)
 0059d97b	SpeechPlayer_LockRaw	void __cdecl SpeechPlayer_LockRaw(void)	WaitForSingleObject

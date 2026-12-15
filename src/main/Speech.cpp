@@ -65,7 +65,8 @@ RE_FUNC(0x0059DA6A, uint8_t, __fastcall, SpeechPlayer_SetBank, (void* bank, uint
 RE_FUNC(0x0059D0B0, int, __fastcall, SpeechPlayer_Play, (uint32_t index, uint32_t rate, uint8_t prio, uint8_t vol, uint8_t pan, uint8_t span, uint8_t auxVol));
 RE_FUNC(0x0059D3FA, uint8_t, __fastcall, SpeechPlayer_Stop, (int id));
 RE_FUNC(0x0059D527, uint8_t, __fastcall, SpeechPlayer_IsPlaying, (int id));
-RE_FUNC(0x0059D56F, uint8_t, __fastcall, SpeechPlayer_SetMix, (int id, uint8_t vol, uint8_t pan, uint8_t span));
+// 5 args: id in ECX, vol in DL, three stack bytes (ret 0xc). The fifth is unknown; callers pass 0.
+RE_FUNC(0x0059D56F, uint8_t, __fastcall, SpeechPlayer_SetMix, (int id, uint8_t vol, uint8_t pan, uint8_t span, uint8_t unk));
 RE_FUNC(0x0059D9A3, float, __fastcall, SpeechPlayer_GetProgress, (int id, float* durationSec));
 RE_FUNC(0x00593722, void, __fastcall, sndVolume2, (uint8_t vol, uint16_t timeMs, uint8_t group));
 RE_FUNC(0x0048BD0C, void, __cdecl, Subtitles_Show, (uint16_t textIndex, int speechHandle));
@@ -196,7 +197,7 @@ RE_HOOK(0x0048B2D5, Speech_IsPlaying);
 void __cdecl Speech_SetHandleVolume(uint8_t handle, uint8_t volume)
 {
     if (channelId(handle) != 0xFFFFFFFFu)
-        SpeechPlayer_SetMix(channelId(handle), volume, 0x40, 0);
+        SpeechPlayer_SetMix(channelId(handle), volume, 0x40, 0, 0);
 }
 RE_HOOK(0x0048B397, Speech_SetHandleVolume);
 
