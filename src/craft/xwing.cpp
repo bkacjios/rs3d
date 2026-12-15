@@ -292,7 +292,6 @@ RE_FUNC(0x0042268F, u16, __cdecl, Secondary_FindTarget,
 // Bomb impact point below/ahead of the craft; returns a value kept in slot->launchPoint [I].
 RE_FUNC(0x0042292C, u8, __cdecl, Secondary_GetLaunchPoint, (HalVec3* out, ObjBody* body, ModelInst* inst));
 RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
-RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
 
 enum { SFX_SECONDARY_EMPTY = 0x67, SFX_LOCK_SMALL = 0x68, SFX_LOCK_BIG = 0x69, SFX_CHARGE = 0x3a };

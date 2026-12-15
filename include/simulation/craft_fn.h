@@ -4,6 +4,7 @@
 #include "simulation/craft.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
+#include "audio/snd.h"
 
 // ---- player records -------------------------------------------------------------------------
 // g_Players (0x704d40, stride 0x2a0) holds the CraftVars at +4. The flight code reads the status
@@ -76,11 +77,8 @@ RE_FUNC(0x004DE1DD, u8, __cdecl, FF_PlayEffect, (u32 effect, s32 gain, s32 direc
 RE_FUNC(0x004DE3AE, u8, __cdecl, FF_StopEffect, (u32 effect));
 RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 delay, u16 flags));
 // MusyX (audio), __fastcall
-RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis,
-        f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
+// sndAddEmitter, sndAddEmitterEx: include/audio/snd.h. sndRemoveEmitter stays here until audio publishes it.
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
-RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis,
-        f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
 RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
 // audio: 6 args (pos, size, height, ?, life, ?); pos is the first HalVec3 of the record passed.
 RE_FUNC(0x004830A1, void, __cdecl, Sfx_SpawnWaterSplash, (const void* pos, f32 size, f32 height, f32 a, f32 life, f32 b));
