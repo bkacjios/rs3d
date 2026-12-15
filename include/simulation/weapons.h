@@ -72,6 +72,40 @@ struct DLightParams {
     f32 fadeTime;       // +0x1c
 };
 
+// Camera-facing sprite record of the bomb (0x30 bytes), linked into the view's sprite list.
+struct BombSprite {
+    BombSprite* next;   // +0x00
+    BombSprite* prev;   // +0x04
+    s16 x, y, z;        // +0x08 position relative to the camera, * 256
+    u16 pad_0e;
+    u16 flags;          // +0x10 0x300
+    u16 sprite;         // +0x12 g_BombSpriteId
+    u8 unk_14[0xc];
+    f32 width;          // +0x20
+    f32 height;         // +0x24
+    u16 unk_28;
+    u16 unk_2a;
+    u8 rgba[4];         // +0x2c
+};
+static_assert(sizeof(BombSprite) == 0x30, "BombSprite size");
+
+// Bomb variables (gsys_malloc'd, 0xdc bytes): the bomb and two trailing glow sprites.
+struct BombVars {
+    BombSprite sprite[3];   // +0x00 [0] bomb, [1], [2] trail (alpha 0xc0, 0x60; 1.1x, 1.2x size)
+    HalVec3 pos;        // +0x90
+    HalVec3 trail[2];   // +0x9c each follows the one before by 10 % per frame
+    HalVec3 vel;        // +0xb4 y grows by 12 per second (y points down)
+    f32 scale[3];       // +0xc0 size[0] (not read again)
+    f32 age;            // +0xcc stays 0: the owner can never be hit
+    f32 radius;         // +0xd0 blast radius, 2.5 (MSG 10 kind 6 sets it)
+    u16 ownerId;        // +0xd4
+    u16 damage;         // +0xd6
+    u8 type;            // +0xd8 8 or 9
+    u8 exploded;        // +0xd9 MSG_DESTROY plays the explosion
+    u8 pad_da[2];
+};
+static_assert(sizeof(BombVars) == 0xdc, "BombVars size");
+
 // ---- globals ---------------------------------------------------------------------------------
 #define g_LaserEmitters      RE_ARRAY(0x0064C4A8, u8)      // 4 MusyX emitters, 0x44 bytes each
 #define g_LaserEmitterFree   RE_ARRAY(0x0064C474, u8)      // stack of free emitter slots
@@ -82,6 +116,8 @@ struct DLightParams {
 #define g_RenderFrameCount   RE_GLOBAL(0x00704FE4, u32)
 #define g_ListenerPos        RE_GLOBAL(0x00707A80, HalVec3) // camera position (Audio_UpdateListener)
 #define g_LightPalette       RE_GLOBAL(0x00704070, void*)
+#define g_BombSpriteId       RE_GLOBAL(0x0064C5F8, u16)
+#define g_AudioDataStatic    RE_GLOBAL(0x007041CF, u8)     // audio g_audioDataStatic: no stats when set
 #define g_CurrentLevel       RE_GLOBAL(0x00704264, u32)
 #define g_LaserLodPlayer     RE_ARRAY(0x00601D28, f32)     // {2, 4}
 #define g_LaserLodOther      RE_ARRAY(0x00601D20, f32)     // {0.7, 1.2}
@@ -102,6 +138,13 @@ RE_FUNC(0x004D40E1, s32, __cdecl, Shockwave_Handler, (GameObj* obj, s16 msg, voi
 // ground was water-like (the impact sound changes) [I].
 RE_FUNC(0x004839D9, s32, __cdecl, Sfx_SpawnGroundImpact, (HalVec3* pos, HalVec3* dir, s16 ownerId, s32 unused));
 
+RE_FUNC(0x00484EA2, void, __cdecl, Sfx_SpawnBigExplosion, (HalVec3* pos, f32 scale));   // audio
+// renderer (hal_misc.cpp), __fastcall: nonzero when the sphere is in the view frustum.
+RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,
+        f32* outDepth));
+
 // ---- decompiled (src/weapons/weapons.cpp) ----------------------------------------------------
 s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Laser_Home(LaserVars* v, f32 dt);
+s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data);
+void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId);

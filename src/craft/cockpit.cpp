@@ -1284,7 +1284,6 @@ RE_FUNC(0x00477ADC, void, __cdecl, Mtx_ToEuler, (HalMatrix* m, HalVec3* pos, f32
 // Smoke trail object following objId; returns its id or 0xffff.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 // audio effects. Argument lists from the call sites (the annotations differ):
-RE_FUNC(0x004830A1, void, __cdecl, Sfx_SpawnWaterSplash, (ObjBody* pos, f32 size, f32 height, f32 a, f32 life, f32 b));
 RE_FUNC(0x00485508, void, __cdecl, Sfx_SpawnSpriteDefault, (ObjBody* pos, u16 objId, f32 a, f32 b, f32 life));
 RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash, (s32 type, ObjBody* pos, HalVec3* dir, const u8* color,
         f32 startScale, f32 endScale, f32 lightScale, f32 life));

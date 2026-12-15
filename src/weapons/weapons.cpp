@@ -5,11 +5,9 @@
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
 // +0x18 missiles (10, 11, 14), +0x20 type 12, +0x28 type 13, +0x38 default for player 0's shots.
 #define g_WeaponDamage    RE_GLOBAL(0x0064C478, u16*)
-#define g_AudioDataStatic RE_GLOBAL(0x007041CF, u8)    // audio g_audioDataStatic; when set no shot is counted
 #define g_PlayerShotCount RE_GLOBAL(0x007041D4, s32)   // shots fired by player 0 (mission stats) [I]
 
 RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty; called with 0xfa
-RE_FUNC(0x004C56D3, s32, __cdecl, Bomb_Handler, (GameObj* obj, s16 msg, void* data));
 RE_FUNC(0x004C6630, s32, __cdecl, Missile_Handler, (GameObj* obj, s16 msg, void* data));
 
 static inline u16 Weapon_Damage(u32 offset)
@@ -528,3 +526,217 @@ s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data)
     return 1;
 }
 RE_HOOK(0x004C418F, Laser_Handler);
+
+// ---------------------------------------------------------------------------------------------
+// Bombs (types 8, 9): 0x004c56d3 Bomb_Handler, 0x004c619b Bomb_DamageArea.
+
+// 0x004c619b: MSG_HIT (type 9, no source, no position) to every object of class 0xe within the
+// blast radius except ignoreId (the object hit directly).
+// damage = ftol(sqrt((r - dist) / r) * v->damage).
+void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId)
+{
+    ObjHitMsg m;
+    m.sourceId = -1;
+    m.unk_02 = 0xffff;
+    m.type = 9;
+    m.pos = nullptr;
+    ObjListIter it;
+    for (u16 id = List_First(g_ObjListIds[0xe], &it); id != 0xffff; id = List_Next(&it)) {
+        if (id == ignoreId)
+            continue;
+        void* inst = Obj_Get(id)->inst;
+        if (!inst)
+            continue;
+        HalVec3 d;
+        Object_GetCenter(inst, &d);
+        d.x = d.x - v->pos.x;
+        d.y = d.y - v->pos.y;
+        d.z = d.z - v->pos.z;
+        f32 dist2 = d.x * d.x + d.y * d.y + d.z * d.z;
+        if (!(v->radius * v->radius >= dist2))
+            continue;
+        double damage = (double)v->damage;
+        double r = (double)v->radius;
+        m.damage = (u16)(s32)(crt_sqrt((r - crt_sqrt((double)dist2)) / v->radius) * damage);
+        msg_SendToList(id, MSG_HIT, &m);
+    }
+}
+RE_HOOK(0x004C619B, Bomb_DamageArea);
+
+static void Bomb_Create(GameObj* obj, ProjectileParams* p)
+{
+    obj->mem = gsys_malloc(sizeof(BombVars), 0);
+    BombVars* v = static_cast<BombVars*>(obj->mem);
+    if (!v)
+        Assert_Fail("wv != NULL", kWeaponsFile, 0x371);
+    BombSprite* s = &v->sprite[0];
+    s->z = 0;
+    s->y = 0;
+    s->x = 0;
+    s->unk_2a = 0;
+    s->unk_28 = 0;
+    s->flags = 0x300;
+    s->rgba[0] = 0xff;
+    s->rgba[1] = 0xff;
+    s->rgba[2] = 0xff;
+    s->rgba[3] = 0xff;
+    s->sprite = g_BombSpriteId;
+    s->height = p->size[0];
+    s->width = s->height;
+    // The launch frame is an ObjBody: the bomb keeps the carrier's velocity.
+    ObjBody* src = reinterpret_cast<ObjBody*>(p->frame);
+    v->vel = src->vel;
+    v->scale[0] = p->size[0];
+    v->pos.x = v->vel.x * 1.0f / 30.0f + src->frame.pos.x;
+    v->pos.y = v->vel.y * 1.0f / 30.0f + src->frame.pos.y;
+    v->pos.z = v->vel.z * 1.0f / 30.0f + src->frame.pos.z;
+    v->sprite[1] = v->sprite[0];
+    v->sprite[2] = v->sprite[0];
+    v->trail[0] = v->pos;
+    v->trail[1] = v->pos;
+    v->scale[1] = v->scale[0];
+    v->scale[2] = v->scale[0];
+    v->sprite[1].rgba[3] = 0xc0;
+    v->sprite[2].rgba[3] = 0x60;
+    v->sprite[1].width = v->sprite[0].width * 1.1f;
+    v->sprite[1].height = v->sprite[0].height * 1.1f;
+    v->sprite[2].width = v->sprite[0].width * 1.2f;
+    v->sprite[2].height = v->sprite[0].height * 1.2f;
+    v->damage = p->damage;
+    v->ownerId = p->ownerId;
+    v->age = 0.0f;
+    v->type = (u8)p->type;
+    v->radius = 2.5f;
+    v->exploded = 0;
+    List_Insert(g_ObjListIds[4], obj);
+}
+
+static void Bomb_Update(GameObj* obj, BombVars* v, f32 dt)
+{
+    v->pos.x = v->vel.x * dt + v->pos.x;
+    v->pos.y = v->vel.y * dt + v->pos.y;
+    v->pos.z = v->vel.z * dt + v->pos.z;
+    HalVec3 d;
+    d.x = v->trail[0].x - v->pos.x;
+    d.y = v->trail[0].y - v->pos.y;
+    d.z = v->trail[0].z - v->pos.z;
+    v->trail[0].x = d.x * 0.1f + v->pos.x;
+    v->trail[0].y = d.y * 0.1f + v->pos.y;
+    v->trail[0].z = d.z * 0.1f + v->pos.z;
+    d.x = v->trail[1].x - v->trail[0].x;
+    d.y = v->trail[1].y - v->trail[0].y;
+    d.z = v->trail[1].z - v->trail[0].z;
+    v->trail[1].x = d.x * 0.1f + v->trail[0].x;
+    v->trail[1].y = d.y * 0.1f + v->trail[0].y;
+    v->trail[1].z = d.z * 0.1f + v->trail[0].z;
+    v->vel.y = 12.0f * dt + v->vel.y;   // gravity
+
+    ObjBody body;
+    body.frame.pos = v->pos;
+    body.vel = v->vel;
+    body.frame.up.x = 0.0f;
+    body.frame.up.y = 0.0f;
+    body.frame.up.z = 0.0f;
+    body.frame.fwd.x = 0.0f;
+    body.frame.fwd.y = 0.0f;
+    body.frame.fwd.z = 1.0f;
+    WorldHit hit;
+    u16 ignore = !(v->age >= 1.0f) ? v->ownerId : 0xffff;
+    u16 hitId = Weapon_FindTargetAhead(&body, dt, ignore, g_ObjListIds[0xe], &hit);
+    if (hitId != 0xffff) {
+        if (!g_AudioDataStatic && v->ownerId == Player_GetObjId(0))
+            g_PlayerHitCount = g_PlayerHitCount + 1;
+        ObjHitMsg m;
+        m.sourceId = (s16)obj->id;
+        m.unk_02 = v->ownerId;
+        m.type = v->type;
+        m.damage = v->damage;
+        m.pos = &hit.pos.x;
+        msg_SendToList(hitId, MSG_HIT, &m);
+        v->exploded = 1;
+    } else {
+        // Ground: quirk as for the lasers, "height <= y" is a hit (y points down).
+        f32 h = World_GetHeight(v->pos.x, v->pos.z, g_HeightCache, nullptr);
+        if (h > v->pos.y)
+            return;
+        v->pos.y = h;
+        if (World_GetSurfaceType(v->pos.x, v->pos.z, g_HeightCache) == 1)
+            Sfx_SpawnWaterSplash(&v->pos, 0.6f, 1.2f, 1.0f, 2.0f, 0.5f);
+    }
+    if (v->radius > 0.0f)
+        Bomb_DamageArea(v, hitId);
+    v->exploded = 1;
+    Obj_Delete(obj->id);
+}
+
+// MSG_DRAW: the bomb and its trail are camera-relative sprites (* 256) pushed on the view's
+// sprite list (DrawMsgArgs +0x48 -> +0x20).
+static void Bomb_Draw(BombVars* v, u8* args)
+{
+    if (!(u8)hal_SphereInView(*reinterpret_cast<void**>(args), nullptr, &v->pos, 0.5f, nullptr))
+        return;
+    const f32* cam = reinterpret_cast<const f32*>(args + 0x18);
+    BombSprite** head = reinterpret_cast<BombSprite**>(*reinterpret_cast<u8**>(args + 0x48) + 0x20);
+    BombSprite* s = &v->sprite[0];
+    s->x = (s16)(s32)((v->pos.x - cam[0]) * 256.0f);
+    s->y = (s16)(s32)((v->pos.y - cam[1]) * 256.0f);
+    s->z = (s16)(s32)((v->pos.z - cam[2]) * 256.0f);
+    s->next = *head;
+    if (s->next)
+        s->next->prev = s;
+    s->prev = nullptr;
+    *head = s;
+    for (s32 i = 0; i < 2; i++) {
+        s = &v->sprite[i + 1];
+        s->x = (s16)(s32)((v->trail[i].x - cam[0]) * 256.0f);
+        s->y = (s16)(s32)((v->trail[i].y - cam[1]) * 256.0f);
+        s->z = (s16)(s32)((v->trail[i].z - cam[2]) * 256.0f);
+        s->next = *head;
+        if (s->next)
+            s->next->prev = s;
+        s->prev = nullptr;
+        *head = s;
+    }
+}
+
+// 0x004c56d3
+s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data)
+{
+    BombVars* v = static_cast<BombVars*>(obj->mem);
+    switch ((u16)msg) {
+    case MSG_CREATE:
+        Bomb_Create(obj, static_cast<ProjectileParams*>(data));
+        break;
+    case MSG_DESTROY:
+        // gsys_malloc'd memory is not freed here.
+        if (v->exploded) {
+            HalVec3 zero = { 0.0f, 0.0f, 0.0f };
+            Sfx_SpawnBigExplosion(&v->pos, 1.0f);
+            sndAddEmitter(nullptr, &v->pos, &zero, 24.0f, 0.4f, 0, v->type == 8 ? 0x21 : 0x6e, 0x78, 0x50);
+        }
+        break;
+    case MSG_UPDATE:
+        Bomb_Update(obj, v, *static_cast<f32*>(data));
+        return 1;
+    case MSG_DRAW:
+        Bomb_Draw(v, static_cast<u8*>(data));
+        break;
+    case 10: {
+        LaserModifyMsg* m = static_cast<LaserModifyMsg*>(data);
+        if (m->kind == 1) {
+            f32 dmg = (f32)v->damage * m->value;
+            if (dmg > 65535.0f)
+                dmg = 65535.0f;
+            v->damage = (u16)(s32)dmg;
+        } else if (m->kind == 6) {
+            v->radius = m->value;
+        }
+        break;
+    }
+    case 0xb:
+        static_cast<u16*>(data)[1] = 0x1005;   // class query
+        return 1;
+    }
+    return 1;
+}
+RE_HOOK(0x004C56D3, Bomb_Handler);
