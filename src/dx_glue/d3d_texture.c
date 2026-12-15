@@ -1,5 +1,6 @@
 // Direct3D 6 backend: texture/palette record accessors (d3d_texture.c, 0x00571f50..0x00573180).
 // Records: g_d3dTextures[2048] (D3DTexRecord*), g_d3dPalettes[2048] (D3DPaletteRec).
+#include <string.h>
 #include "re/hook.h"
 #include "renderer/d3d.h"
 
@@ -145,3 +146,240 @@ void d3dtex_FreeAll(void)
         d3dtex_FreePalette((u16)i);
 }
 RE_HOOK(0x00573ce0, d3dtex_FreeAll);
+
+// ---- palettes (0x00572080..0x00572440), pixel format description, texanim lock ----------------------------------
+
+RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+void __fastcall d3d_ReportError(const char* what, HRESULT_ hr);
+
+// First free palette slot at or after the start, 0x800 if none (the original scans with a u16 counter).
+static u16 d3dtex_FindFreePalette(void)
+{
+    u16 i = 0;
+    do {
+        if (!g_d3dPalettes[i].rgb)
+            break;
+        i++;
+    } while (i < 0x800);
+    return i;
+}
+
+// 00572080 (fastcall, ecx = palIdx or 0xffff, edx = RGB triplets, stack count; ret 4): create a palette slot with a
+// DirectDraw palette (16 entries: 4 bit, else 8 bit with 256 entries). Returns the index or 0xffff.
+// The original builds the PALETTEENTRY list in a 0x400 byte stack buffer.
+u16 __fastcall d3dtex_CreatePalette(u16 palIdx, const u8* rgb, u16 count)
+{
+    PALETTEENTRY_ entries[0x100];
+    u16 idx = palIdx;
+    if (idx == 0xffff)
+        idx = d3dtex_FindFreePalette();
+    if (idx == 0x800)
+        return 0xffff;
+    D3DPaletteRec* p = &g_d3dPalettes[idx];
+    p->rgb = gsys_malloc(count * 3u, 0);
+    if (!p->rgb)
+        return 0xffff;
+    for (u32 i = 0; i < count * 3u; i++)
+        p->rgb[i] = rgb[i];
+    p->count = count;
+    u8* e = (u8*)entries;
+    for (u32 i = 0; i < count; i++) {
+        e[i * 4 + 0] = rgb[i * 3 + 0];
+        e[i * 4 + 1] = rgb[i * 3 + 1];
+        e[i * 4 + 2] = rgb[i * 3 + 2];
+        e[i * 4 + 3] = 0;
+    }
+    // DDPCAPS_4BIT | DDPCAPS_INITIALIZE or DDPCAPS_8BIT | DDPCAPS_ALLOW256 | DDPCAPS_INITIALIZE
+    u32 caps = (count != 16 ? 0x43 : 0) + 1;
+    caps |= 0x8;
+    HRESULT_ hr = g_ddraw.dd4->lpVtbl->CreatePalette(g_ddraw.dd4, caps, entries, &p->ddpal, NULL);
+    if (hr == 0)
+        return idx;
+    d3d_ReportError((const char*)0x0063b290 /* "creating palette" */, hr);
+    gsys_free(p->rgb);
+    p->rgb = NULL;
+    return 0xffff;
+}
+RE_HOOK(0x00572080, d3dtex_CreatePalette);
+
+// 005721e0 (same arguments): palette without a DirectDraw palette (software conversion only).
+u16 __fastcall d3dtex_CreateSoftPalette(u16 palIdx, const u8* rgb, u16 count)
+{
+    u16 idx = palIdx;
+    if (idx == 0xffff)
+        idx = d3dtex_FindFreePalette();
+    if (idx == 0x800)
+        return 0xffff;
+    D3DPaletteRec* p = &g_d3dPalettes[idx];
+    p->rgb = gsys_malloc(count * 3u, 0);
+    if (!p->rgb)
+        return 0xffff;
+    for (u32 i = 0; i < count * 3u; i++)
+        p->rgb[i] = rgb[i];
+    p->count = count;
+    p->ddpal = NULL;
+    return idx;
+}
+RE_HOOK(0x005721e0, d3dtex_CreateSoftPalette);
+
+// 005722e0 (fastcall, ecx = palIdx, edx = first, stack count, dir; ret 8): palette cycling of entries
+// [first, first + count). dir < 0: entries move down one slot and the first one goes to the end; dir >= 0: entries
+// move up one slot and the last one is written to entry 0 (not entry `first`: quirk of the original).
+// Returns 0 if the palette is free or the range leaves the palette.
+u8 __fastcall d3dtex_RotatePalette(u16 palIdx, u8 first, u16 count, s8 dir)
+{
+    D3DPaletteRec* pal = &g_d3dPalettes[palIdx];
+    u8* rgb = pal->rgb;
+    if (!rgb)
+        return 0;
+    s32 end = (s32)count + first;
+    if (end >= (s32)pal->count)
+        return 0;
+    u8 c0, c1, c2;
+    if (dir < 0) {
+        const u8* s = rgb + first * 3;
+        c0 = s[0];
+        c1 = s[1];
+        c2 = s[2];
+        u32 endOff = (u32)end * 3;
+        s32 off = (s32)((u16)first + 1) * 3;
+        while ((s32)(off & 0xffff) < (s32)endOff) {
+            u32 o = off & 0xffff;
+            rgb[o - 3] = rgb[o];
+            rgb[o - 2] = rgb[o + 1];
+            rgb[o - 1] = rgb[o + 2];
+            off += 3;
+        }
+        rgb[endOff - 3] = c0;
+        rgb[endOff - 2] = c1;
+        rgb[endOff - 1] = c2;
+    } else {
+        const u8* s = rgb + (u32)end * 3;
+        c0 = s[-3];
+        c1 = s[-2];
+        c2 = s[-1];
+        s32 low = first * 3;
+        s32 off = ((s32)(u16)first + (s32)count) * 3 - 3;
+        while ((s32)(off & 0xffff) > low) {
+            u32 o = off & 0xffff;
+            rgb[o] = rgb[o - 3];
+            rgb[o + 1] = rgb[o - 2];
+            rgb[o + 2] = rgb[o - 1];
+            off -= 3;
+        }
+        rgb[0] = c0;
+        rgb[2] = c2;
+        rgb[1] = c1;
+    }
+    d3dtex_UploadPaletteEntries(palIdx, count);
+    return 1;
+}
+RE_HOOK(0x005722e0, d3dtex_RotatePalette);
+
+// 00573010 (ecx = outShift, edx = outBits, stack mask; ret 4): index of the lowest set bit and the length of the run of
+// set bits above it. A zero mask gives 0 / 0.
+void __fastcall d3dtex_MaskToShiftBits(u8* outShift, u8* outBits, u32 mask)
+{
+    u32 bit = 1;
+    *outShift = 0;
+    if (!(mask & 1)) {
+        while (*outShift < 0x20) {
+            bit <<= 1;
+            (*outShift)++;
+            if (mask & bit)
+                break;
+        }
+    }
+    u8 s = *outShift;
+    if (s == 0x20) {
+        *outShift = 0;
+        *outBits = 0;
+        return;
+    }
+    u8 n = s;
+    while ((mask & bit) && n < 0x20) {
+        bit <<= 1;
+        n++;
+    }
+    *outBits = n - s;
+}
+RE_HOOK(0x00573010, d3dtex_MaskToShiftBits);
+
+// 00573070: describe the pixel format of a texture surface (type 1 PAL4, 2 PAL8, 4 RGB, 8 luminance).
+void __fastcall d3dtex_GetPixelFormatDesc(u16 texIdx, HalPixelFormatDesc* out)
+{
+    D3DTexRecord* t = g_d3dTextures[texIdx];
+    DDPIXELFORMAT* pf = t->pf;
+    u32 fl = pf->dwFlags;
+    if (fl & 0x8) {
+        out->bpp = 4;
+        out->type = 1;
+        return;
+    }
+    if (fl & 0x20) {
+        out->bpp = 8;
+        out->type = 2;
+        return;
+    }
+    if (!(fl & 0x20000)) {
+        out->type = 4;
+        out->bpp = (u8)pf->dwRGBBitCount;
+        d3dtex_MaskToShiftBits(&out->rShift, &out->rBits, t->pf->dwRBitMask);
+        d3dtex_MaskToShiftBits(&out->gShift, &out->gBits, t->pf->dwGBitMask);
+        d3dtex_MaskToShiftBits(&out->bShift, &out->bBits, t->pf->dwBBitMask);
+        d3dtex_MaskToShiftBits(&out->aShift, &out->aBits, t->pf->dwRGBAlphaBitMask);
+        return;
+    }
+    out->type = 8;
+    out->bpp = (u8)pf->dwRGBBitCount;
+    d3dtex_MaskToShiftBits(&out->gShift, &out->gBits, t->pf->dwRBitMask);
+    d3dtex_MaskToShiftBits(&out->aShift, &out->aBits, t->pf->dwRGBAlphaBitMask);
+    out->rBits = out->bBits = out->gBits;
+    out->rShift = out->bShift = out->gShift;
+}
+RE_HOOK(0x00573070, d3dtex_GetPixelFormatDesc);
+
+// 00572ea0: fill a texanim lock descriptor (no DirectDraw lock yet); the buffer holds the surface bytes followed by the
+// palette (count * 3 bytes) of a palettised texture.
+void __fastcall d3dtex_TexAnimBeginLock(u16 texIdx, HalTexLock* lock)
+{
+    lock->texIdx = texIdx;
+    lock->bufferSize = g_d3dTextures[texIdx]->byteSize;
+    *(u32*)lock->colourKey = g_d3dTextures[texIdx]->colourKey;
+    lock->texFlags = g_d3dTextures[texIdx]->flags;
+    if (g_d3dTextures[texIdx]->palIdx != 0xffff)
+        lock->bufferSize += g_d3dPalettes[g_d3dTextures[texIdx]->palIdx].count * 3u;
+    lock->ownsBuffer = 0;
+}
+RE_HOOK(0x00572ea0, d3dtex_TexAnimBeginLock);
+
+// 00572f10: write a texanim buffer back: lock the surface, copy the pixel bytes (assumes pitch == width * bpp), unlock,
+// then copy the trailing palette and upload it. DDLOCK_WAIT | DDLOCK_WRITEONLY.
+void __fastcall d3dtex_TexAnimUnlock(HalTexLock* lock, u8* buf)
+{
+    D3DTexRecord** slot = &g_d3dTextures[(u16)lock->texIdx];
+    D3DTexRecord* t = *slot;
+    u32 n = lock->bufferSize;
+    if (t->palIdx != 0xffff)
+        n -= g_d3dPalettes[t->palIdx].count * 3u;
+    DDSURFACEDESC2 desc;
+    memset(&desc, 0, sizeof desc);
+    desc.dwSize = 0x7c;
+    HRESULT_ hr = t->surface->lpVtbl->Lock(t->surface, NULL, &desc, 0x21, NULL);
+    if (hr == 0) {
+        hal_MemCopy(desc.lpSurface, buf, n);
+        hr = (*slot)->surface->lpVtbl->Unlock((*slot)->surface, NULL);
+        if (hr != 0)
+            d3d_ReportError((const char*)0x0063b37c /* "texanim-unlock" */, hr);
+    } else {
+        d3d_ReportError((const char*)0x0063b36c /* "texanim-lock" */, hr);
+    }
+    u16 pi = (*slot)->palIdx;
+    if (pi != 0xffff) {
+        u32 pn = g_d3dPalettes[pi].count * 3u;
+        hal_MemCopy(d3dtex_GetPaletteData(pi), buf + n, pn);
+        d3dtex_UploadPaletteEntries(pi, g_d3dPalettes[pi].count);
+    }
+}
+RE_HOOK(0x00572f10, d3dtex_TexAnimUnlock);
