@@ -1,5 +1,5 @@
 // main/sfx_handlers.c (funcmap name): Obj_Create handlers of the visual effects (embers, wreck smoke, sprites, ...).
-#include "audio/sfx.h"
+#include "sfx_local.h"
 #include <string.h>
 
 // Queue node `node` (inside an effect's mem) on the glow/effect draw list of the view (view+0x48 -> head at +0x20).

@@ -1,7 +1,7 @@
 // main/sfx_holger.c (funcmap name): explosion and trail effects, 0047f124-00482081. Visual only.
 // Every spawner fills a parameter block on the stack and creates an object with a handler (Obj_Create); the
 // handlers that are not decompiled yet are referenced by address.
-#include "audio/sfx.h"
+#include "sfx_local.h"
 
 #define SFX_DEBRIS_HANDLER     ((void*)0x0047F169)
 #define SFX_SHOCKWAVE_HANDLER  ((void*)0x0047FA1B)

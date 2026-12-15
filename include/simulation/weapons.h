@@ -183,7 +183,7 @@ RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out))
 // out->unk_18, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
 u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D40E1, s32, __cdecl, Shockwave_Handler, (GameObj* obj, s16 msg, void* data));
-// Sfx_* (audio visual effects): include/simulation/sfx_audio.h (not here: missions/objects.h binds its own).
+// Sfx_* (audio visual effects): include audio/sfx.h.
 // renderer (hal_misc.cpp), __fastcall: nonzero when the sphere is in the view frustum.
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,
         f32* outDepth));

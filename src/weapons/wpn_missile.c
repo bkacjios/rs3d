@@ -1,7 +1,7 @@
 // Missiles and torpedoes (src/weapons/wpn_missile.c, 0x004c6630..). Decompiled from
 // ROGUE SQUADRON.EXE v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "simulation/weapons.h"
-#include "simulation/sfx_audio.h"
+#include "audio/sfx.h"
 #include "simulation/ai.h"
 #include "simulation/craft_fire.h"
 #include "simulation/craft_fn.h"

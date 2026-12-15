@@ -1,5 +1,5 @@
 // main/sfx_jens.c (funcmap name): water spray, smoke, dust, fire and impact effects, 00482082-00486c6f. Visual only.
-#include "audio/sfx.h"
+#include "sfx_local.h"
 
 #define SFX_WATERSPRAY_HANDLER ((void*)0x004826C4)
 #define SFX_WRECKSMOKE_HANDLER ((void*)0x00484534)

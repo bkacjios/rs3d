@@ -81,7 +81,7 @@ RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 d
 // sndAddEmitter, sndAddEmitterEx: include/audio/snd.h. sndRemoveEmitter stays here until audio publishes it.
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
 RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
-// Sfx_* (audio visual effects): include/simulation/sfx_audio.h (not here: missions/objects.h binds its own).
+// Sfx_* (audio visual effects): include audio/sfx.h.
 
 // ---- simulation, not decompiled yet ----------------------------------------------------------------
 RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, WorldHit* out));

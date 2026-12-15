@@ -6,6 +6,7 @@
 #include "simulation/object.h"
 #include "simulation/sim.h"
 #include "audio/snd.h"
+#include "audio/sfx.h"    // Sfx_* (audio visual effects)
 #include "simulation/craft_fn.h"   // Math_Acos
 #include "simulation/ai.h"         // Ai_* / AiGroup_* / AiMove_* (simulation)
 #include "simulation/craft_tuning.h"  // Model_FindNode
@@ -19,16 +20,6 @@
 // audio (MusyX 3D sound): audio/snd.h. simulation AI: simulation/ai.h. Math_Acos (0x568110) is in simulation/craft_fn.h.
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));   // loads a resource by name
 RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));   // returns the length
-// Effects (audio, src/main/sfx_*.c)
-RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash,
-        (s32 type, HalVec3* pos, HalVec3* dir, const u8* color, f32 startScale, f32 endScale, f32 lightScale, f32 life));
-RE_FUNC(0x00483197, u16, __cdecl, Sfx_SpawnSmokeEmitter, (HalVec3* pos, s32 parentObj, f32 a, f32 b, f32 c, f32 d));
-RE_FUNC(0x0047F7D4, void, __cdecl, Sfx_RandomConeDir,
-        (HalVec3* out, HalVec3* vel, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase));
-RE_FUNC(0x00485508, void, __cdecl, Sfx_SpawnSpriteDefault, (HalVec3* pos, s32 objId, f32 a, f32 b, f32 life));
-RE_FUNC(0x004858E7, void, __cdecl, Sfx_GetObjectFace, (u16 objId, f32* origin, f32* edgeU, f32* edgeV, f32 scale));
-RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
-RE_FUNC(0x0047F124, void, __cdecl, Sfx_SpawnDebris, (HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale));
 RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (void* frame, f32 halfWidth, f32 halfLength, s32 type));
 
 
@@ -218,12 +209,6 @@ RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------
 // Models (simulation, src/main/object.c): not decompiled yet, called through the original.
-// audio effects
-RE_FUNC(0x004815A1, u32, __cdecl, Sfx_AttachCraftGlows, (u8* glows, ModelInst* inst));
-RE_FUNC(0x00481B7B, void, __cdecl, Sfx_FreeGlows, (u8* glows));
-RE_FUNC(0x00481C4E, void, __cdecl, Sfx_AnimateGlows, (u8* glows, ModelInst* inst, f32 dt));
-RE_FUNC(0x00481D18, void, __cdecl, Sfx_DrawGlows, (u8* glows, ModelInst* inst, void* drawArgs));
-RE_FUNC(0x00485A4A, void, __cdecl, Sfx_SpawnImpactByType, (ObjHitMsg* hit));
 // Level map nodes (simulation world): releases the node of a destroyed actor.
 RE_FUNC(0x004CA9D0, s32, __cdecl, Map_AllocNode, (void* actor, ObjFrame* frame));
 RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzero while the viewer is close enough
@@ -333,14 +318,10 @@ RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 
 
 RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 
-// More audio effect spawners used by the crippled / dying object effects (0x47F9B6: ring shockwave of `frame`, 0x48351C: fire
-// emitter attached to object `parentObj`, 0x484BE7: random direction relative to the camera, 0x47EFC0: smoke trail).
-RE_FUNC(0x0047F9B6, void, __cdecl, Sfx_SpawnShockwave, (s32 type, void* frame, void* dir, f32 a, f32 b, f32 c));
-RE_FUNC(0x0048351C, u16, __cdecl, Sfx_SpawnFireEmitter, (HalVec3* pos, s32 parentObj, f32 a, f32 b, f32 c, f32 d));
-RE_FUNC(0x00484BE7, void, __cdecl, Sfx_RandomDirFromCamera, (void* a, HalVec3* out, f32 b, s32 c, s32 d, s32 e));
+// Smoke trail spawner (0x47EFC0) used by the crippled / dying object effects. The audio spawners they also use
+// (Sfx_SpawnShockwave, Sfx_SpawnFireEmitter, Sfx_RandomDirFromCamera, ...) come from audio/sfx.h.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 
-RE_FUNC(0x004842B8, void, __cdecl, Sfx_GetObjectExtents, (u16 objId, f32* out, f32* out2));   // model half extents
 
 // A random value in [-1, 1) as (rand & 0x7f) - 64 over `div`.
 static inline f32 Obj_RandSigned(f32 div) { return ((f32)((crt_rand() & 0x7f) - 64)) / div; }

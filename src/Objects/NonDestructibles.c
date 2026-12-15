@@ -168,7 +168,7 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
             if (hit->type == HIT_TYPE_RAM && v->isRammable == 1) {
                 Actor_ApplyFlags(a->hitFlag, a->hitFlagState, a->hitCounter, a->hitDelta, a->hitCounter2, a->hitDelta2);
             } else {
-                Sfx_SpawnImpactByType(hit);
+                Sfx_SpawnImpactByType((u8*)hit);
                 NonDestructible_PlaySfx(v, 0xc);
                 NonDestructible_OnPlayerHit(v, hit);
             }

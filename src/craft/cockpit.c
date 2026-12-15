@@ -10,7 +10,7 @@
 //    right (m0,m3,m6), up (m1,m4,m7) and forward (m2,m5,m8).
 #include <math.h>
 #include "simulation/craft_fn.h"
-#include "simulation/sfx_audio.h"
+#include "audio/sfx.h"
 #include "simulation/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
 
 // Constant table at 0x5bf458 (float unless noted)

@@ -1,5 +1,5 @@
 // main/sfx_obj.c (funcmap name): detachable pieces, camera relative random directions and engine glows, 00481377-004876b9.
-#include "audio/sfx.h"
+#include "sfx_local.h"
 #include "audio/snd.h"
 
 #define SFX_EMBER_HANDLER_ADDR ((void*)0x00483DEC)
