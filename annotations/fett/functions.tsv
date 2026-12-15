@@ -66,7 +66,7 @@
 004ecc05	FettObject_Destroy	void __cdecl FettObject_Destroy(FettObject *obj)	Unlinks, frees code thread, calls the class Destroy slot
 004ecca3	obj_ObjectActivate	s32 __cdecl obj_ObjectActivate(FettObject *obj, s32 a, s32 b, s32 c, s32 d, s32 e)	script native "obj_ObjectActivate" (argc 6); Class MouseEvent slot; then goes to the linked view (flags bit3) or starts the object code (bit4); returns -1/-2 when the view changes
 004ecd46	obj_ObjectSetVal	s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)	script native "obj_ObjectSetVal" (argc 6); obj_ObjectSetVal: generic messages 0x101 rect, 0x102 flags (hidden/visible), 0x103..0x108 colours/params, 0x109 anchors, 0x10a flags; anything else goes to the class SetValue slot. msg 2 sets the text
-004ed0a1	obj_ObjectGetVal	s32 __cdecl obj_ObjectGetVal(s32 unused, FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u32 *d)	script native "obj_ObjectGetVal" (argc 6); obj_ObjectGetVal: reads back what FettObject_SetVal sets
+004ed0a1	obj_ObjectGetVal	s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u32 *d)	script native; 6 arguments (the old 7th was a mislabel)
 004ed304	FettObject_ReadObjList	s32 __cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSubView)	Parses the OBJLIST/OBJECT blocks of a view file: creates objects by class name ('Unknown screen object' on error)
 004ed828	FettObject_WriteObjList	s32 __cdecl FettObject_WriteObjList(void *file, s32 indent)	Writes 'OBJLIST n' / 'OBJECT class' blocks
 004edb86	FettObject_Count		role not identified yet; size 59
@@ -118,7 +118,7 @@
 004f1e90	FettObject_Fn4f1e90		role not identified yet; size 23
 004f1ea7	FettObject_Fn4f1ea7		role not identified yet; size 224
 004f1f87	FettObject_Fn4f1f87		role not identified yet; size 58
-004f1fc1	FettLink_DumpLocal	void __cdecl FettLink_DumpLocal(void *out)	Debug dump 'Local Links'
+004f1fc1	FettLink_HitTest	char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)	Hit test of the object links at (x, y); returns the link text, sets *objOut
 004f220a	FettObject_Fn4f220a		role not identified yet; size 27
 004f2225	FettObject_Fn4f2225		role not identified yet; size 64
 004f2265	FettDebug_Fn4f2265		role not identified yet; size 1013
@@ -359,7 +359,7 @@
 00501111	FettGraphic_Slot13	void __cdecl FettGraphic_Slot13(void)	vtbl+0x34 stub
 005011ab	FettGraphic_Slot14	void __cdecl FettGraphic_Slot14(void)	vtbl+0x38 stub
 005011b9	FettGraphic_ResizeQuery	s32 __cdecl FettGraphic_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
-0050163c	FettGraphic_Fn50163c		role not identified yet; size 79
+0050163c	Pal_NearestOrBox	s32 __cdecl Pal_NearestOrBox(void *pal, s32 first, s32 count, s32 r, s32 g, s32 b)	With the colour box table 0x6a5f60 loaded: box index of r,g,b; otherwise Pal_FindNearestColorFwd
 0050168b	FettGraphic_Fn50168b		role not identified yet; size 305
 005017bc	FettGraphic_Fn5017bc		role not identified yet; size 2598
 00502202	FettGraphic_Fn502202		role not identified yet; size 77
@@ -461,8 +461,8 @@
 005059bb	prc_SortDatabase	void __cdecl prc_SortDatabase(s32 a, s32 b, s32 c, s32 d, s32 e)	script native "prc_SortDatabase" (argc 5); Editor 'Create Database...': scans a text file into records with a progress dialog ('Processing Records')
 00505c7e	prc_FilterDatabase	void __cdecl prc_FilterDatabase(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 mode)	script native "prc_FilterDatabase" (argc 7); Editor 'Check Against...' database consistency check (modes 0..3)
 00505fa0	FettGui_Startup	void __cdecl FettGui_Startup(void)	Initialises fonts/cursors/indices (called from Fett_Initialize)
-00506146	FettDb_Fn506146		role not identified yet; size 119
-005061bd	FettGui_RunStartupScript	void __cdecl FettGui_RunStartupScript(void *slot, const char *name)	'Global Init Script': loads the startup script (startup.s)
+00506146	FettGui_Shutdown	void __cdecl FettGui_Shutdown(void)	Frees cursors, fonts, the picture table and the GUI windows
+005061bd	FettGui_RunStartupScript	s32 __cdecl FettGui_RunStartupScript(const char *dir, const char *name)	'Global Init Script': loads dir+name, compiles and runs it once
 00506282	FettGui_LoadSettings	void __cdecl FettGui_LoadSettings(void *slot, const char *name)	Loads swe.set (also editor File menu 'Load Settings...')
 005062ec	FettGui_SaveSettings	void __cdecl FettGui_SaveSettings(void)	Editor 'Save Settings...'
 00506337	FettGui_LoadObjects	void __cdecl FettGui_LoadObjects(void)	Editor 'Load Object...'
@@ -470,32 +470,32 @@
 00506421	FettGui_EraseView	void __cdecl FettGui_EraseView(void)	Destroys all objects and resets view state (before loading a view)
 005065bc	FettGui_LoadViewDialog	void __cdecl FettGui_LoadViewDialog(void)	Editor 'Load View...'
 00506607	FettGui_LoadViewByName	void __cdecl FettGui_LoadViewByName(const char *file)	FettView_Load with current dir
-00506620	FettView_ApplyPending	void __cdecl FettView_ApplyPending(const char *viewFile, const char *target)	Loads the queued view and logs 'Time to load %s: %1.3f'
+00506620	FettView_ApplyPending	s32 __cdecl FettView_ApplyPending(const char *dir, const char *file)	Runs exit scripts, loads the view (timed), runs enter scripts
 005067ca	FettGui_SaveViewDialog	void __cdecl FettGui_SaveViewDialog(void)	Editor 'Save View...' ('Overwrite existing file?')
-005068a1	FettGui_Fn5068a1		role not identified yet; size 159
+005068a1	FettView_RunLoopScripts	void __cdecl FettView_RunLoopScripts(void)	Runs the view and object loop scripts (code 0x66) once
 00506940	FettGui_ShowScriptsDisabled	void __cdecl FettGui_ShowScriptsDisabled(s32 arg)	Shows the 'Scripts Disabled' notice after script errors (Fett_ReportErrors)
-005069e6	FettGui_Fn5069e6		role not identified yet; size 47
-00506a15	FettGui_EditEnterCodeDialog_6a15		role not identified yet; size 198; dialog title "Edit Enter Code"
-00506aeb	FettGui_SetOverlayTemplateDialog_6aeb		role not identified yet; size 100; dialog title "Set Overlay Template..."
+005069e6	FettGui_ScriptsDisabledProc	s32 __cdecl FettGui_ScriptsDisabledProc(void *win, s32 msg, s32 code)	Window proc of the Scripts Disabled window
+00506a15	FettGui_EditScriptMenu	void __cdecl FettGui_EditScriptMenu(s32 which)	0 enter, 1 exit, 2 loop code, 3 script file
+00506aeb	FettGui_SetTemplateDialog	s32 __cdecl FettGui_SetTemplateDialog(s32 overlay)	Overlay (nonzero) or underlay template file dialog
 00506b4f	FettView_Load	s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 keep)	Opens '<dir>/<file>' (.slb), reads the header line, parses objects (FettObject_ReadObjList), loads referenced fonts/cursor/index; 'Can't load view %s' on failure
 00506f6b	FettView_Save	s32 __cdecl FettView_Save(const char *dir, const char *file)	Writes 'SWEETVIEW\t1\t0' header, templates, objects
 005070cc	wor_CursorLoad	s32 __cdecl wor_CursorLoad(s32 a0, s32 a1)	script native "wor_CursorLoad" (argc 2)
 00507136	wor_CursorFree	s32 __cdecl wor_CursorFree(void)	script native "wor_CursorFree" (argc 0)
-00507178	FettGui_Fn507178		role not identified yet; size 325
+00507178	FettGui_SetCursor	void __cdecl FettGui_SetCursor(s32 cursor)	Selects the mouse cursor shape (draws it into the cursor bitmap and sets the hot spot)
 005072bd	wor_FontLoad	s32 __cdecl wor_FontLoad(s32 a0, s32 a1)	script native "wor_FontLoad" (argc 2)
 00507372	wor_FontFree	s32 __cdecl wor_FontFree(s32 a0)	script native "wor_FontFree" (argc 1)
 0050749e	FettGui_FontsDialog_749e		role not identified yet; size 300; dialog title "Fonts"
 005075ca	FettGui_Fn5075ca		role not identified yet; size 263
-005076d1	FettGui_LoadIndexDialog_76d1		role not identified yet; size 75; dialog title "Load Index..."
-0050771c	FettGui_Fn50771c		role not identified yet; size 46
-0050774a	FettGui_Fn50774a		role not identified yet; size 50
+005076d1	FettGui_LoadIndexDialog	s32 __cdecl FettGui_LoadIndexDialog(void)	Load Index dialog; -1 when cancelled
+0050771c	FettGui_ResetIndex	s32 __cdecl FettGui_ResetIndex(void)	Restores the default index names and frees the links
+0050774a	FettGui_ReloadIndex	s32 __cdecl FettGui_ReloadIndex(void)	Re-reads the current index file
 0050777c	FettGui_Fn50777c		role not identified yet; size 252
 00507878	FettGui_Fn507878		role not identified yet; size 374
 005079ee	FettGui_Fn5079ee		role not identified yet; size 88
-00507a46	FettGui_Fn507a46		role not identified yet; size 619
-00507cb1	FettGui_Fn507cb1		role not identified yet; size 532
-00507ec5	FettGui_Fn507ec5		role not identified yet; size 154
-00507f5f	FettGui_Fn507f5f		role not identified yet; size 144
+00507a46	FettGui_ReadSettingsFile	s32 __cdecl FettGui_ReadSettingsFile(const char *dir, const char *name)	Reads a settings file (callee of FettGui_LoadSettings)
+00507cb1	FettGui_WriteSettingsFile	s32 __cdecl FettGui_WriteSettingsFile(const char *dir, const char *name)	Writes a settings file
+00507ec5	FettGui_ReadObjectsFile	s32 __cdecl FettGui_ReadObjectsFile(const char *dir, const char *name)	Reads an object file
+00507f5f	FettGui_WriteObjectsFile	s32 __cdecl FettGui_WriteObjectsFile(const char *dir, const char *name)	Writes the selected objects
 00507fef	FettGui_Fn507fef		role not identified yet; size 199
 005080b6	FettGui_Fn5080b6		role not identified yet; size 216
 0050818e	FettGui_Fn50818e		role not identified yet; size 55
@@ -503,11 +503,11 @@
 005081d0	FettGui_BuildMenuBar	void __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)	Editor menu bar: ^f03X, File, Object, ... menus bound to Fett_Editor*Menu callbacks
 0050841b	FettGui_Fn50841b		role not identified yet; size 68
 0050845f	FettGui_Fn50845f		role not identified yet; size 61
-0050849c	FettGui_Fn50849c		role not identified yet; size 263
+0050849c	FettGui_EditScript	void __cdecl FettGui_EditScript(void *slot, void *picture, const char *name, const char *title)	Opens the text editor on a script slot
 005085a3	FettGui_UseDatabaseDialog_85a3		role not identified yet; size 322; dialog title "Use Database..."
 005086e5	FettGui_Fn5086e5		role not identified yet; size 109
 00508752	FettGui_Fn508752		role not identified yet; size 92
-005087ae	FettGui_Fn5087ae		role not identified yet; size 590
+005087ae	FettGui_EditScriptFile	s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)	Edits a script file; 0 ok
 00508a00	FettGui_Fn508a00		role not identified yet; size 154
 00508a9a	FettGui_Fn508a9a		role not identified yet; size 154
 00508b34	FettGui_Fn508b34		role not identified yet; size 160
@@ -521,9 +521,9 @@
 00531f90	Bitmap_FrameRect	void __cdecl Bitmap_FrameRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color)	One pixel rectangle outline
 00532030	Bitmap_FillRectBlend	void __cdecl Bitmap_FillRectBlend(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color, s32 alpha)	Fill with alpha blend through the table at 0x5c27f0 (alpha 0..255)
 005323b0	Bitmap_FillEllipse	void __cdecl Bitmap_FillEllipse(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 light, u32 dark)	Filled ellipse (midpoint algorithm) between corners (x,y)-(w,h); dark unused (map node bubbles)
-00532640	Bitmap_QuantizeToPalette	void __cdecl Bitmap_QuantizeToPalette(void *src, void *dst, s32 w, s32 h, u32 *palette)	Maps a true colour image to the nearest palette entry (graphic import)
-005328ec	Bitmap_QuantizeRow	void __cdecl Bitmap_QuantizeRow(void *a, void *b, s32 count)	helper of Bitmap_QuantizeToPalette
-00532ae0	Bitmap_ImageFilter	void __cdecl Bitmap_ImageFilter(void *a, void *b)	front of Bitmap_ImageFilterCore (graphic import)
+00532640	Bitmap_QuantizeToPalette	void __cdecl Bitmap_QuantizeToPalette(InsaneBitmap *dst, InsaneBitmap *src, s32 dstX, s32 dstY, s32 dstW, s32 dstH, s32 srcX, s32 srcY, s32 srcW, s32 srcH, const u8 *palette, s32 first, s32 count)	Area-average resample of an 8 bit image, matched back to palette[first..first+count)
+005328ec	Bitmap_QuantizeRow	void __cdecl Bitmap_QuantizeRow(s32 *sumR, s32 *sumG, s32 *sumB, s32 *total, s32 *unused, const u8 *src, const u8 *palette, s32 x0, s32 x1, s32 weight, u8 flag)	Accumulates palette colours of one source row span (12 bit fixed point)
+00532ae0	Bitmap_ImageFilter	void __cdecl Bitmap_ImageFilter(InsaneBitmap *out, const s32 *clip, s32 x, s32 y, s32 w, s32 h, InsaneBitmap *bm, s32 srcX, s32 srcY, s32 arg, s32 dy)	h spans of w pixels from successive source rows (Bresenham row stepping)
 00532b90	Bitmap_BlitRotate90	void __cdecl Bitmap_BlitRotate90(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src)	Clipped copy of src rotated 90 degrees (same bytes per pixel)
 00532eff	Bitmap_BlitMirrorH	void __cdecl Bitmap_BlitMirrorH(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src)	Clipped copy of src mirrored left to right (same bytes per pixel)
 00533267	Bitmap_BlitFlipV	void __cdecl Bitmap_BlitFlipV(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette)	Clipped copy of src flipped top to bottom, converting pixel format per row (Bitmap_ConvertPixels)
@@ -540,7 +540,7 @@
 00533f74	Bitmap_UnpackRow565	void __cdecl Bitmap_UnpackRow565(u8 *rgba, const u8 *src, s32 count)	inverse
 00533ff8	Bitmap_PackRow565BGR	void __cdecl Bitmap_PackRow565BGR(u8 *dst, const u8 *rgba, s32 count)	RGBA to B5:G6:R5 (red shift 0, blue shift 11)
 00534065	Bitmap_UnpackRow565BGR	void __cdecl Bitmap_UnpackRow565BGR(u8 *rgba, const u8 *src, s32 count)	inverse
-005340d0	Bitmap_ImageFilterCore	void __cdecl Bitmap_ImageFilterCore(void *a, void *b)	8070 byte image filter used by the graphic import path
+005340d0	Bitmap_ImageFilterCore	void __cdecl Bitmap_ImageFilterCore(InsaneBitmap *bm, const s32 *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 step, const u8 *src)	Clipped line drawn from a source pixel row with a DDA source step, 1 to 4 bytes per pixel
 00536070	ImgWriteTga_Register	s32 __cdecl ImgWriteTga_Register(LecShareHost *host, void *param)	LECMODULE=insane_writetga, WRITEANIM=insane_tga (Targa)
 005360b1	ImgWriteTga_Unregister	void __cdecl ImgWriteTga_Unregister(void)	
 005360d7	ImgWriteTga_Startup	s32 __cdecl ImgWriteTga_Startup(void)	acquires services

@@ -14,13 +14,13 @@ RE_FUNC(0x0051CA71, u8, __cdecl, Pal_LookupBoxTable, (void *tab, s32 count, u8 r
 RE_FUNC(0x0051C400, s32, __cdecl, Pal_FindNearestColorFwd, (void *pal, s32 first, s32 count, s32 r, s32 g, s32 b));
 #define g_palBoxTable RE_GLOBAL(0x006A5F60, void *)
 
-s32 __cdecl FettGraphic_Fn50163c(void *pal, s32 first, s32 count, s32 r, s32 g, s32 b)
+s32 __cdecl Pal_NearestOrBox(void *pal, s32 first, s32 count, s32 r, s32 g, s32 b)
 {
     if (g_palBoxTable != 0)
         return Pal_LookupBoxTable(g_palBoxTable, 0x100, (u8)r, (u8)g, (u8)b);
     return Pal_FindNearestColorFwd(pal, first, count, r, g, b);
 }
-RE_HOOK(0x0050163C, FettGraphic_Fn50163c);
+RE_HOOK(0x0050163C, Pal_NearestOrBox);
 
 // 005328ec: accumulates the palette colours of the source pixels covering the fixed point (12 bit
 // fraction) span [x0, x1) of one source row into sums[0..2] (R, G, B) and *total. The partial
@@ -100,7 +100,7 @@ void __cdecl Bitmap_QuantizeToPalette(InsaneBitmap *dst, InsaneBitmap *src, s32 
             }
             // x87 compare: taken when 0.5 * unused is below the total or the compare is unordered
             if (!((double)unused * 0.5 >= (double)total) && total != 0) {
-                *out++ = (u8)(first + FettGraphic_Fn50163c((void *)palette, first, count, r / total, g / total, b / total));
+                *out++ = (u8)(first + Pal_NearestOrBox((void *)palette, first, count, r / total, g / total, b / total));
             } else {
                 out++;
             }
