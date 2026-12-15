@@ -1,0 +1,121 @@
+// Small vector / Euler helpers (src/main/rsmath.c, 0x00477a20..0x00478010).
+// Decompiled from ROGUE SQUADRON.EXE v1.0. Angles are degrees; see docs/sim.md.
+// Not decompiled yet: Mtx_ToEuler (0x00477adc) and the player AT-ST code in this file.
+#include "simulation/object.h"
+#include "simulation/extern.h"
+
+RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
+RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
+RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
+
+#define k_minLength   RE_GLOBAL(0x005C04B0, f32)  // 1e-4
+#define k_zero        RE_GLOBAL(0x005C04C0, f32)
+#define k_degToRad    RE_GLOBAL(0x005C04D4, f32)
+#define k_180         RE_GLOBAL(0x005C04D8, f32)
+#define k_360         RE_GLOBAL(0x005C04DC, f32)
+
+// Normalizes v in place; leaves it unchanged when it is shorter than 1e-4.
+void __cdecl Vec_SafeNormalize(HalVec3* v)
+{
+    f32 len = hal_VecLength(v);
+    if (k_minLength <= len) {
+        v->x = v->x / len;
+        v->y = v->y / len;
+        v->z = v->z / len;
+    }
+}
+RE_HOOK(0x00477A20, Vec_SafeNormalize);
+
+void __cdecl Vec_Scale(HalVec3* out, f32 s, HalVec3* v)
+{
+    out->x = v->x * s;
+    out->y = v->y * s;
+    out->z = v->z * s;
+}
+RE_HOOK(0x00477A6B, Vec_Scale);
+
+// out = a + s * b
+void __cdecl Vec_AddScaled(HalVec3* out, HalVec3* a, f32 s, HalVec3* b)
+{
+    out->x = b->x * s + a->x;
+    out->y = b->y * s + a->y;
+    out->z = b->z * s + a->z;
+}
+RE_HOOK(0x00477A9B, Vec_AddScaled);
+
+void __cdecl Math_SinCosDeg(f32 deg, f32* s, f32* c)
+{
+    f32 rad = deg * k_degToRad;
+    *c = (f32)crt_cos((double)rad);
+    *s = (f32)crt_sin((double)rad);
+}
+RE_HOOK(0x00477E5A, Math_SinCosDeg);
+
+// Sets the 3x3 part of m from (pitch, yaw, roll) in degrees; the translation is not touched.
+void __cdecl Mtx_SetEulerRot(HalMatrix* m, f32 pitch, f32 yaw, f32 roll)
+{
+    f32 sp, cp, sy, cy, sr, cr;
+    Math_SinCosDeg(pitch, &sp, &cp);
+    Math_SinCosDeg(yaw, &sy, &cy);
+    Math_SinCosDeg(roll, &sr, &cr);
+    m->m[0] = cp * cr - sp * sr * sy;
+    m->m[3] = -sr * cy;
+    m->m[6] = cp * sr * sy + sp * cr;
+    m->m[2] = -sp * cy;
+    m->m[5] = sy;
+    m->m[8] = cp * cy;
+    m->m[1] = sp * cr * sy + cp * sr;
+    m->m[4] = cr * cy;
+    m->m[7] = sp * sr - cp * cr * sy;
+}
+RE_HOOK(0x00477D7B, Mtx_SetEulerRot);
+
+void __cdecl Mtx_FromEuler(HalMatrix* m, f32 pitch, f32 yaw, f32 roll)
+{
+    m->t.x = 0.0f;
+    m->t.y = 0.0f;
+    m->t.z = 0.0f;
+    Mtx_SetEulerRot(m, pitch, yaw, roll);
+}
+RE_HOOK(0x00477E97, Mtx_FromEuler);
+
+void __cdecl Mtx_FromPosEuler(HalMatrix* m, HalVec3* pos, f32* euler)
+{
+    m->t.x = pos->x;
+    m->t.y = pos->y;
+    m->t.z = pos->z;
+    Mtx_SetEulerRot(m, euler[0], euler[1], euler[2]);
+}
+RE_HOOK(0x00477ED2, Mtx_FromPosEuler);
+
+// Interpolates between two angles in [-180, 180], going the short way across +-180.
+f32 __cdecl Angle_Lerp(f32 a, f32 b, f32 t)
+{
+    f32 r;
+    if ((k_zero <= a && k_zero <= b) || (a <= k_zero && b <= k_zero)) {
+        r = (((b + k_180) - (a + k_180)) * t + a + k_180) - k_180;
+    } else {
+        double sum = crt_fabs((double)b) + crt_fabs((double)a);
+        f32 span = (f32)sum;
+        f32 step = span;
+        if ((double)k_180 <= sum)
+            step = k_360 - span;
+        step = step * t;
+        if (a <= k_zero)
+            r = (k_180 < span) ? a - step : a + step;
+        else
+            r = (k_180 < span) ? a + step : a - step;
+    }
+    // The original computes fmod(r, 180.0) here and throws the result away.
+    crt_fmod((double)r, 180.0);
+    return r;
+}
+RE_HOOK(0x00477F7C, Angle_Lerp);
+
+void __cdecl Euler_Lerp(f32* a, f32* b, f32 t, f32* out)
+{
+    out[0] = Angle_Lerp(a[0], b[0], t);
+    out[1] = Angle_Lerp(a[1], b[1], t);
+    out[2] = Angle_Lerp(a[2], b[2], t);
+}
+RE_HOOK(0x00477F1A, Euler_Lerp);
