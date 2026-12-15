@@ -99,7 +99,7 @@ RE_HOOK(0x00531BEE, Bitmap_HLine);
 void __cdecl Bitmap_VLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 len, u32 color)
 {
     s32 lastCol;
-    u32 pixel;
+    u8 pixel[20]; // the 16-bit packers write a pixel pair even for count 1
     s32 pitch = bm->pitch;
     if (clip == 0) {
         if (y < 0) {
@@ -128,30 +128,30 @@ void __cdecl Bitmap_VLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 
     }
     if (x <= lastCol && len > 0) {
         if (bm->kind == 0)
-            pixel = (u8)color;
+            pixel[0] = (u8)color;
         else
-            Bitmap_PackFromRGBA((u8 *)&pixel, bm, 1, 0, (u8 *)&color);
+            Bitmap_PackFromRGBA(pixel, bm, 1, 0, (u8 *)&color);
         u8 *p;
         switch (bm->bytesPerPixel) {
         case 1:
             p = bm->bits + x + pitch * y;
             for (; len != 0; len--, p += pitch)
-                *p = (u8)pixel;
+                *p = pixel[0];
             break;
         case 2:
             p = bm->bits + x * 2 + pitch * y;
             for (; len != 0; len--, p += pitch)
-                memcpy(p, &pixel, 2);
+                memcpy(p, pixel, 2);
             break;
         case 3:
             p = bm->bits + x * 3 + pitch * y;
             for (; len != 0; len--, p += pitch)
-                memcpy(p, &pixel, 3);
+                memcpy(p, pixel, 3);
             break;
         case 4:
             p = bm->bits + x * 4 + pitch * y;
             for (; len != 0; len--, p += pitch)
-                memcpy(p, &pixel, 4);
+                memcpy(p, pixel, 4);
             break;
         }
     }
@@ -435,8 +435,11 @@ void __cdecl Bitmap_DrawLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0,
     u32 pixel = 0;
     if (bm->kind == 0)
         pixel = (u8)color;
-    else
-        Bitmap_PackFromRGBA((u8 *)&pixel, bm, 1, 0, (u8 *)&color);
+    else {
+        u8 packed[20]; // the 16-bit packers write a pixel pair even for count 1
+        Bitmap_PackFromRGBA(packed, bm, 1, 0, (u8 *)&color);
+        memcpy(&pixel, packed, 4);
+    }
     s32 bpp = bm->bytesPerPixel;
     if (bpp < 1 || bpp > 4)
         return;
