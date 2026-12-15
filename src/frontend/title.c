@@ -641,3 +641,55 @@ void __cdecl Medal_SetSpin(u32 unused, u8 mode)
     }
 }
 RE_HOOK(0x0045807E, Medal_SetSpin);
+
+// 00454f5b: start a title text animation: reset the scroll (+0x14bc), set the start constant (+0x14c0,
+// 86.8997f) and the two parameters (+0x14c8/+0x14cc)
+void __cdecl TitleText_Start(s32 t, u32 a, u32 b)
+{
+    u8* p = (u8*)t;
+    *(u32*)(p + 0x14c0) = 0x42adcca5;   // 86.8997f
+    *(f32*)(p + 0x14bc) = 0.0f;
+    *(u32*)(p + 0x14c8) = a;
+    *(u32*)(p + 0x14cc) = b;
+}
+RE_HOOK(0x00454F5B, TitleText_Start);
+
+// 0045a78f: line buffers of a credits state: slots 2..15 get 0x80 bytes, slots 0/1 0x1000 bytes
+void __cdecl Credits_AllocLines(s32 c)
+{
+    u32* lines = (u32*)(c + 0x18);
+    for (u8 i = 0; i < 0x10; i++) {
+        if (i >= 2) {
+            lines[i] = (u32)gsys_malloc(0x80, 0);
+            FRONTEND_ASSERT(lines[i] != 0, "c->Mid[i-2]", "title.c", 0x19b8);
+        }
+    }
+    lines[0] = (u32)gsys_malloc(0x1000, 0);
+    lines[1] = (u32)gsys_malloc(0x1000, 0);
+    FRONTEND_ASSERT(lines[0] != 0 && lines[1] != 0, "c->Left && c->Right", "title.c", 0x19be);
+    *(u32*)(c + 0x58) = 0;
+    *(f32*)(c + 0x5c) = 18.5f;
+}
+RE_HOOK(0x0045A78F, Credits_AllocLines);
+
+RE_FUNC(0x0046FA6C, void, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
+RE_FUNC(0x004876F2, void, __cdecl, SfxObj_InitEffects, (void));
+
+// 0045c9b9: 0x50 byte ending-shuttle state; loads the 18 model packages listed at 0x005f3290 (16
+// bytes apiece, name first), picks a random one (+1)
+void* __cdecl Ending_CreateShuttle(void)
+{
+    u8* s = (u8*)gsys_malloc(0x50, 0);
+    FRONTEND_ASSERT(s != NULL, "mb", "title.c", 0x1d4f);
+    memset(s, 0, 0x50);
+    for (u8 i = 0; i < 0x12; i++)
+        Model_LoadPackage(*(const char**)((u8*)0x005F3290 + i * 16), NULL, 0, 0);
+    SfxObj_InitEffects();
+    *(u32*)s = 2;
+    s[1] = (u8)(crt_rand() % 0x12);
+    *(u32*)(s + 4) = 0;
+    *(u32*)(s + 8) = 0;
+    *(u32*)(s + 0x10) = 0;
+    return s;
+}
+RE_HOOK(0x0045C9B9, Ending_CreateShuttle);

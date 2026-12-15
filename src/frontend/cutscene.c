@@ -443,3 +443,11 @@ const char* __cdecl Frontend_GetTurretModelName(u8 objType)
     }
 }
 RE_HOOK(0x00432C4B, Frontend_GetTurretModelName);
+
+// 0042ff1a: free all 64 missile slots (word at +0 of each 0x30 byte record)
+void __cdecl Cutscene_ClearMissiles(void)
+{
+    for (u32 i = 0; i < 0x40; i++)
+        *(u32*)((u8*)0x006468B8 + i * 0x30) = 0;
+}
+RE_HOOK(0x0042FF1A, Cutscene_ClearMissiles);

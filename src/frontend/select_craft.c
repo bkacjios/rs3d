@@ -160,3 +160,28 @@ u8 __cdecl Hangar_UpdateCamera(f32* posOut, f32* targetOut, f32 dt)
     return !(g_HangarTargetBlend < 1.0f) && !(g_HangarCamBlend < 1.0f);
 }
 RE_HOOK(0x00447102, Hangar_UpdateCamera);
+
+RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+#define g_ShadowMaterials RE_ARRAY(0x00704CA0, s16)   // [14] material per craft shadow
+
+// 00446b6d: load the 14 craft shadow bitmaps from "pl_crafts/shadows_TM" (a list of length-prefixed
+// texture records, each a HalTexInfo at +4), mark them alpha (flag 0x2000) and make a material of each
+void __cdecl Hangar_LoadShadows(void)
+{
+    u8* data = (u8*)Data_Load("pl_crafts/shadows_TM");
+    for (s32 i = 0; i < 14; i++) {
+        u8* rec = data;
+        for (s32 k = 0; k < i; k++)
+            rec = (u8*)(((uintptr_t)rec + *(u32*)rec + 7) & ~3u);
+        Bitmap_Relocate(rec + 4, (s32)(rec + 4));
+        *(u16*)(rec + 0x32) |= 0x2000;
+        HalMaterial mat = {};   // the original leaves all but the flags uninitialised
+        mat.flags = 1;
+        mat.scaleU = 1.0f;
+        mat.scaleV = 1.0f;
+        g_ShadowMaterials[i] = (s16)hal_MaterialCreateAuto(&mat, (HalTexInfo*)(rec + 4), 1);
+    }
+    gsys_free(data);
+}
+RE_HOOK(0x00446B6D, Hangar_LoadShadows);

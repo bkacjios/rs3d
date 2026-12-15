@@ -105,3 +105,59 @@ void __cdecl Scroller_AddObject(u8* s, ScrollerNode* obj)
     Scroller_Append((ScrollerNode**)(s + 0x10), obj);
 }
 RE_HOOK(0x0044038E, Scroller_AddObject);
+
+RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (void* inst));
+RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
+RE_FUNC(0x0056EA30, u32, __fastcall, hal_SetFogColor, (u32 r, u32 g, u32 b));
+RE_FUNC(0x0056EA60, u8, __fastcall, hal_EnableFog, (u8 on));
+RE_FUNC(0x004CAB56, void*, __cdecl, L3d_LoadScene, (const char* name));
+
+// The 0x28 byte view description the crawl hands to the renderer (0x006480cc).
+typedef struct ScrollerView {
+    u32 org[3];
+    u32 width, height;      // 640 x 300
+    u32 centreX, centreY;   // 320, 150
+    f32 fov;                // 45.0
+    f32 nearZ;              // 0.1171875
+    f32 farZ;               // 78.125
+} ScrollerView;
+#define g_ScrollerView RE_GLOBAL(0x006480CC, ScrollerView)
+
+// 0043f809: set up the crawl: view, render mode, fog, font 3 in its own pool and the "starwars" scene
+void __cdecl Scroller_InitView(void)
+{
+    g_ScrollerView.org[0] = 0;
+    g_ScrollerView.org[1] = 0;
+    g_ScrollerView.org[2] = 0;
+    g_ScrollerView.width = 0x280;
+    g_ScrollerView.height = 0x12c;
+    g_ScrollerView.centreX = 0x140;
+    g_ScrollerView.centreY = 0x96;
+    g_ScrollerView.fov = 45.0f;
+    g_ScrollerView.nearZ = 0.1171875f;
+    g_ScrollerView.farZ = 78.125f;
+    hal_SetDefaultRenderMode(0);
+    hal_SetFogColor(0, 0, 0);
+    hal_EnableFog(1);
+    g_ScrollerBufC = LayerPool_Create(8);
+    g_ScrollerBufB = LayerPool_Create(8);
+    Font_Load((LayerPool*)g_ScrollerBufC, 3, 1, 0x10);
+    g_ScrollerBufA = L3d_LoadScene("frontend/starwars");
+    FRONTEND_ASSERT(g_ScrollerBufA != NULL, "scroller_level != NULL", "scroller.c", 0x1de);
+}
+RE_HOOK(0x0043F809, Scroller_InitView);
+
+// 0044112f: free the model instances of the two fly-by slots and of the first N craft rows
+// (N from a per-fly-by table)
+#define g_FlyByCraftCount ((const u8*)0x005F149C)
+void __cdecl Scroller_FreeFlyBy(u32 idx)
+{
+    for (u8 i = 0; i < 2; i++) {
+        void* inst = *(void**)((u8*)0x00647D5C + i * 0x30);
+        if (inst)
+            Model_FreeInst(inst);
+    }
+    for (u8 i = 0; i < g_FlyByCraftCount[idx & 0xff]; i++)
+        Model_FreeInst(*(void**)((u8*)0x00647DC8 + i * 0x90));
+}
+RE_HOOK(0x0044112F, Scroller_FreeFlyBy);
