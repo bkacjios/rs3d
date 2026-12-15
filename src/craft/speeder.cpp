@@ -8,12 +8,31 @@ struct SpeederVars {
     f32 brakeT[2];         // +0x04 left/right air brake travel, 0 .. 0.5 s
     void* flapNode[4];     // +0x0c air brakes left/right, then the two tail flaps
     void* flapInfo[4];     // +0x1c
-    u8 unk_2c;
-    u8 slow;               // +0x2d [I] half-speed mode (towing?): every speed limit is halved
-    u8 unk_2e;
-    u8 unk_2f;             // +0x2f 0xff at init
-    u8 tow[0xf0];          // +0x30 tow cable state (TowCable_Update); +0xdc u16 target id, +0xec flag
+    u8 towing;             // +0x2c the tow cable is out (hooked or flying back)
+    u8 slow;               // +0x2d the cable is hooked on a walker leg: every speed limit is halved
+    u8 wrapSaid;           // +0x2e "keep going" line given for this tow
+    u8 cablesLeft;         // +0x2f tow cable shots left, 0xff unlimited (the default)
+    // +0x30..+0xf0: tow cable state handed to TowCable_Update; starts with the anchor point on
+    // the leg (TowCable_FindNearestLeg) and has the anchor velocity at +0x54.
+    HalVec3 anchor;        // +0x30
+    u8 tow_3c[0x18];
+    HalVec3 anchorVel;     // +0x54
+    u8 tow_60[0x90];
+    u16 legId;             // +0xf0 walker the cable is (or would be) hooked on, 0xffff none
+    u16 pad_f2;
+    u32 legCorner;         // +0xf4 TowCable_FindNearestLeg [I]
+    f32 wrapTime;          // +0xf8 time spent after the third lap
+    HalVec3 attachPos;     // +0xfc craft position when the cable hooked
+    u8 cableFlags[2];      // +0x108 TowCable_Attach / TowCable_CheckWrap
+    u8 laps;               // +0x10a laps around the legs
+    u8 pad_10b;
+    u16 aimId;             // +0x10c auto-aim target, 0xffff none
+    u16 pad_10e;
+    HalVec3 aimPos;        // +0x110
+    u8 secondaryLatch;     // +0x11c the secondary button was down last frame
+    u8 pad_11d[3];
 };
+static_assert(sizeof(SpeederVars) == 0x120, "SpeederVars size");
 
 enum {
     ACT_AIRBRAKE_L = 10,   // [I] left air brake: hard turn
@@ -161,11 +180,11 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
 RE_HOOK(0x0041A9C4, Speeder_Control);
 
 void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status);
-RE_FUNC(0x0041BA07, void, __cdecl, Speeder_Update, (void* vars, f32 dt));
+void __cdecl Speeder_Update(SpeederVars* vars, f32 dt);
 // Tow cable (speeder.c): one cable, owned by the speeder object.
 RE_FUNC(0x0041D560, void*, __cdecl, TowCable_Create, (void));
 RE_FUNC(0x0041E5F0, void, __cdecl, TowCable_Free, (void));
-RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, void* state, f32 dt));
+RE_FUNC(0x0041D6C0, void, __cdecl, TowCable_Update, (ObjFrame* hook, HalVec3* state, f32 dt));
 RE_FUNC(0x0041E12E, void, __cdecl, TowCable_Draw, (void* drawArgs));
 // Moves the cable from state 3 to 4 when `target` is the object
 // it is wrapped around, and returns the old state. [I]
@@ -191,7 +210,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
     static const CraftDesc d = {
         0x120, "snowspeeder", "sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c", 911, 920,
         reinterpret_cast<void*>(0x00646198), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
-        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Speeder_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Speeder_Control), Speeder_Update, nullptr,
+        reinterpret_cast<void (__cdecl*)(void*, s32, u16)>(Speeder_Init), reinterpret_cast<void (__cdecl*)(void*, f32)>(Speeder_Control), reinterpret_cast<void (__cdecl*)(void*, f32)>(Speeder_Update), nullptr,
     };
     SpeederVars* vars = static_cast<SpeederVars*>(obj->mem);
 
@@ -211,7 +230,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
             cv = Player_Craft(vars->player);
             ObjFrame hook;
             Model_GetLocator(cv->inst, const_cast<char*>("scnd"), 0, &hook, nullptr, 0);
-            TowCable_Update(&hook, vars->tow, *data);
+            TowCable_Update(&hook, &vars->anchor, *data);
             Craft_UpdateTrails(0, *data);
             break;
         }
@@ -363,14 +382,187 @@ void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status)
     vars->flapNode[3] = Craft_FindNode(cv, "uptrns_r", &vars->flapInfo[3], "sv->flap_d != NULL", file, 153);
     *reinterpret_cast<u32*>(cv->unk_194) = 4;
     TowCable_Reset();
-    vars->unk_2c = 0;
+    vars->towing = 0;
     vars->slow = 0;
-    vars->tow[0xec] = 0;
-    vars->unk_2f = 0xff;
+    vars->secondaryLatch = 0;
+    vars->cablesLeft = 0xff;
     g_CameraTracking = 0;
-    *reinterpret_cast<u16*>(&vars->tow[0xdc]) = 0xffff;
+    vars->aimId = 0xffff;
     Craft_InitSpeed(Speeder_Pick(vars, 1.875f, 0.9375f), Speeder_Pick(vars, 2.625f, 1.3125f),
                     Speeder_Pick(vars, 3.5625f, 1.78125f), 0.09375f, Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0f,
                     Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0f, cv);
 }
 RE_HOOK(0x0041A4B0, Speeder_Init);
+
+// ---------------------------------------------------------------------------------------------
+// 0x0041ba07: speeder weapons and the tow cable
+
+RE_FUNC(0x0048CE80, u16, __cdecl, TowCable_FindNearestLeg, (f32 maxDist, f32* outDist, HalVec3* outAnchor, u32* outCorner));
+RE_FUNC(0x0041D634, void, __cdecl, TowCable_Attach, (ObjFrame* frame, f32* anchor, u8* flags));
+RE_FUNC(0x0041E33C, u8, __cdecl, TowCable_IsIdle, (void));
+RE_FUNC(0x0041E2C3, void, __cdecl, TowCable_Release, (void));
+RE_FUNC(0x0041E2EE, void, __cdecl, TowCable_Wrap, (void));
+RE_FUNC(0x0041D6B6, void*, __cdecl, TowCable_GetTarget, (void));
+// Laps of the cable around the legs: nonzero while the tow holds. [I]
+RE_FUNC(0x0041E377, u8, __cdecl, TowCable_CheckWrap, (ObjBody* body, u8* flags, HalVec3* anchor, f32 radius, u8* laps));
+RE_FUNC(0x0040E5B0, void, __cdecl, Craft_SayWarning, (s32 line, u16 prio));
+RE_FUNC(0x0040E6B7, void, __cdecl, Craft_ResetSayOnce, (s32 line));
+RE_FUNC(0x00463AA8, void, __cdecl, Camera_TrackObject, (s32 vp, u16 target));
+RE_FUNC(0x004638EB, void, __cdecl, Camera_UpdateTowView, (s32 vp, f32 dt));
+RE_FUNC(0x0045DE4D, void, __cdecl, Camera_SetMode, (s32 vp, s32 mode, s32 arg));
+RE_FUNC(0x00463A47, void, __cdecl, Camera_StartTowCutscene, (s32 vp));
+
+// Message 9 record sent to the walker: kind at +0x18 (0xc hooked, 0xd released, 0xe tripped).
+struct TowMsg {
+    u16 objId;          // +0x00 kind 0xe: the speeder
+    u16 pad;
+    void* target;       // +0x04 kind 0xe: TowCable_GetTarget()
+    u8 unk_08[0x10];
+    u8 kind;            // +0x18
+    u8 pad_19[3];
+};
+
+// Pilot lines (level 15 has its own pilot, see Craft_ResetGlobals)
+static inline s32 Speeder_Line(s32 normal, s32 level15)
+{
+    return g_GameLevel != 15 ? normal : level15;
+}
+
+// Lasers on ACT_FIRE; the tow cable on ACT_SECONDARY:
+//  - While no cable is out, the "tow cable ready" line plays when a walker leg is within 2.5.
+//  - A press with a leg in reach and within 1.5 in height hooks the cable (one of cablesLeft,
+//    message 9 kind 0xc to the walker, camera follows the walker). A press while towing, or
+//    the cable slipping (TowCable_CheckWrap fails, or the height differs by more than 2.6),
+//    releases it (kind 0xd).
+//  - After the third lap, 0.5 s more trips the walker (kind 0xe, tow cutscene).
+// Then the secondary state machine (button never held: it only keeps the gauges running), the
+// auto-aim target and the wing-tip trails.
+void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    TowMsg msg = {};    // only the fields named here are set in the original
+    if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
+        if (!(cv->refireTimer > 0.0f)) {
+            if (Ctrl_IsActionDown(vars->player, ACT_FIRE)) {
+                cv->refireTimer = cv->refireTimer + cv->refireDelay;
+                // The original also pushes refireDelay as an unread third argument.
+                Speeder_FireLasers(vars, cv);
+            }
+        } else {
+            cv->refireTimer = cv->refireTimer - dt;
+        }
+        ObjFrame hook;
+        Model_GetLocator(cv->inst, const_cast<char*>("scnd"), 0, &hook, nullptr, 0);
+        f32 dist;
+        if (!vars->towing && !(g_WarningTimer > 0.0f)) {
+            vars->legId = TowCable_FindNearestLeg(2.5f, &dist, &vars->anchor, &vars->legCorner);
+            if (vars->legId != 0xffff)
+                Craft_SayOnce(Speeder_Line(0x125, 0x209), 9);
+            else
+                Craft_ResetSayOnce(Speeder_Line(0x125, 0x209));
+        }
+
+        bool release = false;
+        if (Ctrl_IsActionDown(vars->player, ACT_SECONDARY)) {
+            if (!vars->secondaryLatch) {
+                vars->secondaryLatch = 1;
+                if (!vars->towing && TowCable_IsIdle()) {
+                    if (vars->cablesLeft) {
+                        vars->legId = TowCable_FindNearestLeg(2.5f, &dist, &vars->anchor, &vars->legCorner);
+                        if (vars->legId != 0xffff) {
+                            if (!(crt_fabs(vars->anchor.y - cv->body.frame.pos.y) > 1.5)) {
+                                TowCable_Attach(&hook, nullptr, vars->cableFlags);
+                                vars->towing = 1;
+                                vars->slow = 1;
+                                vars->wrapSaid = 0;
+                                vars->wrapTime = 0.0f;
+                                vars->laps = 0;
+                                vars->attachPos = cv->body.frame.pos;
+                                sndAddEmitter(nullptr, &vars->anchor, &vars->anchorVel, 20.0f, 0.2f, 0, 0x6a, 0x78, 0x3c);
+                                FF_PlayEffect(9, -1, -1, -1, 2);
+                                Camera_TrackObject(cv->player, vars->legId);
+                                msg.kind = 0xc;
+                                msg_SendToList(vars->legId, 9, &msg);
+                                if (vars->cablesLeft != 0xff)
+                                    vars->cablesLeft--;
+                            } else {
+                                vars->slow = 0;
+                            }
+                        } else {
+                            vars->slow = 0;
+                        }
+                        // sic: the "empty" click also plays after a successful shot
+                        sndFXStart(0x67, 0x5a, 0xff);
+                    } else {
+                        sndFXStart(0x67, 0x5a, 0xff);
+                    }
+                } else if (vars->towing) {
+                    release = true;
+                }
+            }
+        } else {
+            vars->secondaryLatch = 0;
+        }
+
+        // The original jumps back here after a release caused by the cable slipping, so the
+        // cable then gets a second TowCable_Update in the same frame.
+        for (;;) {
+            if (release) {
+                if (vars->slow) {
+                    msg.kind = 0xd;
+                    msg_SendToList(vars->legId, 9, &msg);
+                    FF_PlayEffect(10, -1, -1, -1, 2);
+                }
+                TowCable_Release();
+                vars->towing = 0;
+                vars->slow = 0;
+                Camera_SetMode(cv->player, cv->cameraMode, 1);
+                g_LoopFlags &= ~0x100u;
+                release = false;
+            }
+            if (vars->towing)
+                Camera_UpdateTowView(cv->player, dt);
+            TowCable_Update(&hook, &vars->anchor, dt);
+            if (!vars->slow)
+                break;
+            if (!TowCable_CheckWrap(&cv->body, vars->cableFlags, &vars->anchor, 3.2f, &vars->laps) ||
+                crt_fabs(vars->attachPos.y - cv->body.frame.pos.y) > 2.6) {
+                release = true;
+                continue;
+            }
+            if (vars->laps >= 3)
+                vars->wrapTime = vars->wrapTime + dt;
+            if (vars->laps == 2 && !vars->wrapSaid) {
+                vars->wrapSaid = 1;
+                Craft_SayWarning(Speeder_Line(0x12a, 0x20e), 9);
+            }
+            if (vars->wrapTime > 0.5f) {
+                msg.kind = 0xe;
+                msg.objId = cv->objId;
+                msg.target = TowCable_GetTarget();
+                msg_SendToList(vars->legId, 9, &msg);
+                TowCable_Wrap();
+                vars->towing = 0;
+                vars->slow = 0;
+                // Both branches say the same line.
+                if ((crt_rand() & 7) == 0)
+                    Craft_SayWarning(Speeder_Line(0x128, 0x20c), 9);
+                else
+                    Craft_SayWarning(Speeder_Line(0x128, 0x20c), 9);
+                FF_PlayEffect(10, -1, -1, -1, 2);
+                Camera_StartTowCutscene(cv->player);
+                g_LoopFlags &= ~0x100u;
+            }
+            break;
+        }
+    }
+    u16 target;
+    Secondary_Update(0, dt, &cv->body, cv->inst, 0, &target, cv->objId);
+    target = Craft_FindAimTargetW(&cv->body, &vars->aimPos, vars->aimId, 10.0f, 0.987f, 12.5f);
+    if (target != 0xffff)
+        vars->aimId = target;
+    else
+        vars->aimId = 0xffff;
+    Craft_UpdateTrails(0, dt);
+}
+RE_HOOK(0x0041BA07, Speeder_Update);

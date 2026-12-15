@@ -1660,7 +1660,7 @@ void __cdecl Craft_Reset(CraftVars* cv)
     if (!(Player_Craft(cv->player)->statusFlags & CRAFTST_INVULN)) {
         cv->invulnTimer = 0.0f;
         cv->fireMode = 0;
-        cv->unk_1c8 = 2;
+        cv->cameraMode = 2;
         cv->attachedList = 0xffff;
     } else {
         cv->invulnTimer = 2.0f;

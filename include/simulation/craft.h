@@ -76,7 +76,7 @@ typedef struct CraftVars {
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
     u8   unk_1bd[0xb];
-    s32  unk_1c8;           /* +0x1c8 set to 2 by Craft_Reset (not on respawn) */
+    s32  cameraMode;        /* +0x1c8 camera mode to return to (Camera_SetMode); Craft_Reset sets 2 */
     u16  attachedList;      /* +0x1cc object list of attached objects (Craft_FreeAttached) */
     u8   unk_1ce[0x3a];
     u8   scrapeEmitter[0x44]; /* +0x208 SND_EMITTER of the ground-scrape loop */

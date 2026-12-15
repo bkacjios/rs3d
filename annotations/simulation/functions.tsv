@@ -214,7 +214,7 @@
 0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(void *node, void *info, f32 angle)	
 0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, CraftVars *cv)	
 0041b90a	Speeder_AimDir	void __cdecl Speeder_AimDir(void *vars, f32 *dir)	[I]
-0041ba07	Speeder_Update	void __cdecl Speeder_Update(void *vars, f32 dt)	includes the tow cable (attach to AT-AT legs)
+0041ba07	Speeder_Update	void __cdecl Speeder_Update(void *vars, f32 dt)	lasers, tow cable hook/release/trip, secondary gauges, auto-aim, trails (speeder.cpp)
 0041c0b8	Speeder_Handler	s32 __cdecl Speeder_Handler(GameObj *obj, s16 msg, f32 *data)	
 0041c71d	Speeder_NotifyCableCut	void __cdecl Speeder_NotifyCableCut(void)	[I]
 # --- src/craft/t16.c
@@ -238,7 +238,7 @@
 0041e2ee	TowCable_Wrap	void __cdecl TowCable_Wrap(void)	state 3, SetState, clear +0x4c [I]
 0041e319	TowCable_CheckTarget	s32 __cdecl TowCable_CheckTarget(void *target)	state 3 -> 4 when target is the wrapped object (g_TowCable+0x50); returns the old state
 0041e33c	TowCable_IsIdle	u8 __cdecl TowCable_IsIdle(void)	1 when the cable state is 0 or 4
-0041e377	TowCable_CheckWrap	s32 __cdecl TowCable_CheckWrap(void *tc, f32 dt)	[I] laps around the AT-AT legs
+0041e377	TowCable_CheckWrap	u8 __cdecl TowCable_CheckWrap(ObjBody *body, u8 *flags, f32 *anchor, f32 radius, u8 *laps)	[I] laps around the AT-AT legs; 0 when the cable slips
 0041e5f0	TowCable_Free	void __cdecl TowCable_Free(void)	
 0041e640	Trails_KillAll	void __cdecl Trails_KillAll(void)	deletes all wing-tip trail objects
 0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	
