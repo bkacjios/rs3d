@@ -60,3 +60,8 @@ RE_HOOK(0x004BB7E2, Devastator_PlaySfx_75_77);
 // 0x004BAC53: hover bob (phase +0x54, rate +0x58, amplitude actor +0xa4)
 void __cdecl Devastator_UpdateSpin(void* vars, f32 dt) { Obj_UpdateHoverSpin(vars, dt, 0x54, 0x58, 0xa4); }
 RE_HOOK(0x004BAC53, Devastator_UpdateSpin);
+
+// 0x004B8B60: level reset hook, clears the type's static state byte
+#define g_DevastatorLevelState RE_GLOBAL(0x0064C400, u8)
+void __cdecl Devastator_ResetLevel() { g_DevastatorLevelState = 0; }
+RE_HOOK(0x004B8B60, Devastator_ResetLevel);

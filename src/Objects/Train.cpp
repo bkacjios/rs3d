@@ -112,3 +112,14 @@ void __cdecl Train_UpdateWheelRoll(void* vars, f32 dt)
     VarAt<f32>(vars, 4) = static_cast<f32>(crt_sin(static_cast<double>(p[0]) * 3.1415927410125732) * amp * 0.25 + y);
 }
 RE_HOOK(0x004B5915, Train_UpdateWheelRoll);
+
+// 0x004B5910: empty (level reset hook of a type without static state)
+void __cdecl Train_Nop() {}
+RE_HOOK(0x004B5910, Train_Nop);
+
+// 0x004B2E96 / 0x004B323A: AI gun callbacks, forward to Train_AimGun_D with gun index 0 / 1 (not decompiled yet)
+RE_FUNC(0x004B2EAD, s32, __cdecl, Train_AimGun_D, (s32 a, s32 b, s32 which));
+s32 __cdecl Train_AimGunCallback0(s32 a, s32 b) { return Train_AimGun_D(a, b, 0); }
+RE_HOOK(0x004B2E96, Train_AimGunCallback0);
+s32 __cdecl Train_AimGunCallback1(s32 a, s32 b) { return Train_AimGun_D(a, b, 1); }
+RE_HOOK(0x004B323A, Train_AimGunCallback1);

@@ -129,3 +129,8 @@ RE_HOOK(0x00499EAF, Convoy_PlaySfx_2a);
 // 0x0049B336: hover bob (phase +0x80, rate +0x84, amplitude actor +0xa4)
 void __cdecl Convoy_UpdateSpin(void* vars, f32 dt) { Obj_UpdateHoverSpin(vars, dt, 0x80, 0x84, 0xa4); }
 RE_HOOK(0x0049B336, Convoy_UpdateSpin);
+
+// 0x00498820: level reset hook, clears the type's static state word
+#define g_ConvoyLevelState RE_GLOBAL(0x0064C3F0, u32)
+void __cdecl Convoy_ResetLevel() { g_ConvoyLevelState = 0; }
+RE_HOOK(0x00498820, Convoy_ResetLevel);

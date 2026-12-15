@@ -278,3 +278,7 @@ void __cdecl Actor_ApplyEventResult(void* actor, u8 success)
     }
 }
 RE_HOOK(0x004C17FD, Actor_ApplyEventResult);
+
+// 0x004C0CAF: constant true (AL = 1)
+u8 __cdecl Actor_ReturnTrue() { return 1; }
+RE_HOOK(0x004C0CAF, Actor_ReturnTrue);

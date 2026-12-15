@@ -28,6 +28,7 @@ RE_FUNC(0x00402230, u8, __cdecl, AiGroup_UpdateFollow, (void* ai));     // 1 = t
 RE_FUNC(0x0040242D, u8, __cdecl, AiGroup_UpdateRange, (void* ai, f32 a, f32 b));
 RE_FUNC(0x004029DF, void, __cdecl, Ai_UpdateGun, (void* ai, f32 dt, s32 a, s32 which));
 RE_FUNC(0x004018DF, void, __cdecl, Ai_SaveState, (void* ai, void* actor));   // writes position/euler back to the level record
+RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));   // loads a resource by name
 RE_FUNC(0x00402AE9, void, __cdecl, Ai_SetGunTarget, (void* ai, f32 dt, s32 which));
 RE_FUNC(0x00402B49, void, __cdecl, Ai_TurnToLeader, (void* ai, ObjFrame* frame, f32 a, f32 rate));
 RE_FUNC(0x00402C27, void, __cdecl, Ai_Wobble, (void* ai, ObjFrame* frame, s32 mode));

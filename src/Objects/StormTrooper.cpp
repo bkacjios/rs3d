@@ -57,3 +57,7 @@ void __cdecl Trooper_UpdateFollowLeader(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x004ABE94, Trooper_UpdateFollowLeader);
+
+// 0x004AAA7E: sends message 0xc (reset) to every object in list 30 (the troopers)
+void __cdecl Trooper_RespawnAll() { msg_SendToList(g_ObjLists[30], 0xc, nullptr); }
+RE_HOOK(0x004AAA7E, Trooper_RespawnAll);

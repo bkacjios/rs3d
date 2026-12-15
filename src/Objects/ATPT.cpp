@@ -170,3 +170,8 @@ void __cdecl Atpt_SwitchAnim(void* vars)
     VarAt<u8>(vars, 0xb3) = 0;
 }
 RE_HOOK(0x004929A9, Atpt_SwitchAnim);
+
+// 0x004906C0: level reset hook, clears the type's static state word
+#define g_AtptLevelState RE_GLOBAL(0x0064C3AC, u32)
+void __cdecl Atpt_ResetLevel() { g_AtptLevelState = 0; }
+RE_HOOK(0x004906C0, Atpt_ResetLevel);

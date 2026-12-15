@@ -43,3 +43,7 @@ void __cdecl Wingman_StopLoopSfx(void* vars)
     }
 }
 RE_HOOK(0x004B8B10, Wingman_StopLoopSfx);
+
+// 0x004B781D: constant 1 (callback slot that always agrees)
+s32 __cdecl Wingman_ReturnTrue() { return 1; }
+RE_HOOK(0x004B781D, Wingman_ReturnTrue);

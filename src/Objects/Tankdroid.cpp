@@ -91,3 +91,10 @@ void __cdecl TankDroid_StopLoopSfx_A(void* vars) { Obj_StopLoopSfx(vars, 0xf0, 0
 RE_HOOK(0x004AD50B, TankDroid_StopLoopSfx_A);
 void __cdecl TankDroid_StopLoopSfx_B(void* vars) { Obj_StopLoopSfx(vars, 0xf1, 0xac); }
 RE_HOOK(0x004AD570, TankDroid_StopLoopSfx_B);
+
+// 0x004AD59D / 0x004AD797: AI gun callbacks, forward to TankDroid_AimGun with gun index 0 / 1 (not decompiled yet)
+RE_FUNC(0x004AD5B4, s32, __cdecl, TankDroid_AimGun, (s32 a, s32 b, s32 which));
+s32 __cdecl TankDroid_AimGunCallback0(s32 a, s32 b) { return TankDroid_AimGun(a, b, 0); }
+RE_HOOK(0x004AD59D, TankDroid_AimGunCallback0);
+s32 __cdecl TankDroid_AimGunCallback1(s32 a, s32 b) { return TankDroid_AimGun(a, b, 1); }
+RE_HOOK(0x004AD797, TankDroid_AimGunCallback1);
