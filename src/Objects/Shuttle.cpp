@@ -137,9 +137,9 @@ s32 __cdecl Shuttle_AimGun_C(GameObj* obj)
             u16 shell = Ai_FireWeapon(VarAt<void*>(vars, 0x38), 0xb, &gun, kSpread, 0, 5.0f, delay);
             ShellInit init;
             init.type = 0;
-            init.zero8 = 0;
+            init.p8 = 0.0f;
             init.life = 0.0f;
-            init.zeroC = 0;
+            init.pC = 0.0f;
             init.minusOne = -1.0f;
             init.mode = 1;
             init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));

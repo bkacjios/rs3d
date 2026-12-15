@@ -47,3 +47,323 @@ RE_HOOK(0x004B8B10, Wingman_StopLoopSfx);
 // 0x004B781D: constant 1 (callback slot that always agrees)
 s32 __cdecl Wingman_ReturnTrue() { return 1; }
 RE_HOOK(0x004B781D, Wingman_ReturnTrue);
+
+// ---- round 5 ------------------------------------------------------------------------------------------------------
+// Vars: +0x53 weapon kind, +0x5c state (0 flying, 2 falling, 3 down, 4 gone), +0x5d wingman type (0..7 selects the gun
+// callback), +0x5e barrel cursor, +0xf0 loop sound running.
+
+static const f32 kWingGunRange = 16.0f;   // table at 0x006002E8, 16.0 for all eight types
+static const f32 kWingSpread[8][3] = {{2, 2, 4}, {1, 1, 2}, {2, 2, 4}, {2, 2, 4}, {2, 2, 4}, {2, 2, 4}, {2, 2, 4}, {2, 2, 4}};
+
+// 0x004B6FFB: fires the wingman's weapon from `frame` after turning toward the leader (actor +0xe0). Returns 1 when the
+// aim allowed a shot. Weapon kind (arg4): 2 / 5 missiles (types 10 / 0xd), 3 a missile that is told its leader, 4 type 8
+// (no ammo), others lasers (type 12 for kind 1, else 0). Each kind plays its own sound.
+u8 __cdecl Wingman_PlaySfx_46_47(void* vars, ObjFrame* frame, s32 arg3, s32 kind)
+{
+    (void)arg3;
+    u8 fired = 0;
+    void* ai = VarAt<void*>(vars, 0x38);
+    f32 rate = *(f32*)(VarAt<u8*>(vars, 0x34) + 0xe0 + g_Difficulty * 4);
+    if (rate != 0.0f)
+        Ai_TurnToLeader(ai, frame, kWingGunRange, rate);
+    f32 delay;
+    if (AiMove_GunAimSpeed(ai, frame, 0, &delay) == 1) {
+        fired = 1;
+        HalVec3* pos = static_cast<HalVec3*>(vars);
+        switch (kind) {
+        case 2:
+            Ai_FireWeapon(ai, 10, frame, nullptr, 0, 6.0f, delay);
+            Obj_PlaySfx3D(pos, 18.0f, 0.2f, 0x46, 0x78, 0);
+            break;
+        case 3: {
+            ShellInit init;
+            init.type = 0;
+            init.leader = AiGroup_GetLeader(ai);
+            init.life = 0.0f;
+            init.p8 = 10.0f;
+            init.pC = 6.0f;
+            init.minusOne = -1.0f;
+            init.mode = 0;
+            u16 shot = Ai_FireWeapon(ai, 10, frame, nullptr, 1, 6.0f, 0.0f);
+            if (shot != 0xffff)
+                msg_SendToList(shot, 10, &init);
+            Obj_PlaySfx3D(pos, 18.0f, 0.2f, 0x46, 0x78, 0);
+            break;
+        }
+        case 4:
+            Ai_FireWeapon(ai, 8, frame, nullptr, 0, 0.0f, 0.0f);
+            Obj_PlaySfx3D(pos, 18.0f, 0.2f, 0x47, 0x78, 0);
+            break;
+        case 5:
+            Ai_FireWeapon(ai, 0xd, frame, nullptr, 1, 6.0f, delay);
+            Obj_PlaySfx3D(pos, 18.0f, 0.2f, 0x46, 0x78, 0);
+            break;
+        default:
+            Ai_FireWeapon(ai, kind != 1 ? 0 : 12, frame, kWingSpread[VarAt<u8>(vars, 0x5d)], 1, kWingGunRange, delay);
+            break;
+        }
+    }
+    return fired;
+}
+RE_HOOK(0x004B6FFB, Wingman_PlaySfx_46_47);
+
+// Locator + fire shared by the callbacks; `sfx` plays when it fired.
+static u8 Wingman_FireFrom(void* vars, const char* locator, s32 sub)
+{
+    ObjFrame frame;
+    Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>(locator), sub, &frame, nullptr, 0);
+    return Wingman_PlaySfx_46_47(vars, &frame, 0, VarAt<u8>(vars, 0x53));
+}
+static void Wingman_ShotSfx(void* vars, u16 id, u8 maxVol, u8 minVol)
+{
+    Obj_PlaySfx3D(reinterpret_cast<HalVec3*>(vars), 20.0f, 0.2f, id, maxVol, minVol);
+}
+
+// 0x004B6E36: gun callback A (types 0): barrels "a","a","b","b" (subs 0,1,0,1) in turn, or "scnd" alternating for kinds 2/3.
+s32 __cdecl Wingman_GunCallback_A(GameObj* obj)
+{
+    void* vars = obj->mem;
+    const char* name = nullptr;
+    s32 sub = 0;
+    u8 kind = VarAt<u8>(vars, 0x53);
+    if (kind < 2 || (kind > 3 && kind != 5)) {
+        switch (VarAt<u8>(vars, 0x5e)) {
+        case 0: name = "a"; sub = 0; break;
+        case 1: name = "a"; sub = 1; break;
+        case 2: name = "b"; sub = 0; break;
+        case 3: name = "b"; sub = 1; break;
+        }
+        VarAt<u8>(vars, 0x5e) = (VarAt<u8>(vars, 0x5e) + 1) & 3;
+        if (Wingman_FireFrom(vars, name, sub) == 1) {
+            if (VarAt<u8>(vars, 0x53) == 1)
+                Wingman_ShotSfx(vars, 0x34, 0x78, 0x3c);
+            else
+                Wingman_ShotSfx(vars, 2, 0x5a, 0x28);
+        }
+    } else {
+        VarAt<u8>(vars, 0x5e) = (VarAt<u8>(vars, 0x5e) & 1) ^ 1;
+        Wingman_FireFrom(vars, "scnd", VarAt<u8>(vars, 0x5e));
+    }
+    return 0;
+}
+RE_HOOK(0x004B6E36, Wingman_GunCallback_A);
+
+// 0x004B727E: gun callback for type 1 wingmen (which = 0 re-arms the AI target)
+s32 __cdecl Wingman_AimGun(GameObj* obj, s32 which)
+{
+    void* vars = obj->mem;
+    u8 kind = VarAt<u8>(vars, 0x53);
+    if (kind == 1) {
+        const char* name = nullptr;
+        if (VarAt<u8>(vars, 0x5e) == 0)
+            name = "scnd";
+        if (Wingman_FireFrom(vars, name, 0) == 1)
+            Wingman_ShotSfx(vars, 0x34, 0x78, 0x3c);
+    } else if (kind == 4) {
+        Wingman_FireFrom(vars, "zb", 0);
+    } else {
+        const char* name = nullptr;
+        s32 sub = 0;
+        u8 c = VarAt<u8>(vars, 0x5e);
+        if (c == 0) {
+            name = "a";
+            sub = 0;
+        } else if (c == 1) {
+            name = "a";
+            sub = 1;
+        }
+        VarAt<u8>(vars, 0x5e) = VarAt<u8>(vars, 0x5e) ^ 1;
+        u8 fired = Wingman_FireFrom(vars, name, sub);
+        if (which == 0)
+            Ai_SetGunTarget(VarAt<void*>(vars, 0x38), 1.0f / 30.0f, 0);
+        if (fired == 1)
+            Wingman_ShotSfx(vars, 2, 0x5a, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004B727E, Wingman_AimGun);
+
+// 0x004B7488: callback B: barrels "a" / "b" in turn
+s32 __cdecl Wingman_GunCallback_B(GameObj* obj)
+{
+    void* vars = obj->mem;
+    const char* name = nullptr;
+    u8 c = VarAt<u8>(vars, 0x5e);
+    if (c == 0)
+        name = "a";
+    else if (c == 1)
+        name = "b";
+    VarAt<u8>(vars, 0x5e) = VarAt<u8>(vars, 0x5e) ^ 1;
+    if (Wingman_FireFrom(vars, name, 0) == 1)
+        Wingman_ShotSfx(vars, 2, 0x5a, 0x28);
+    return 0;
+}
+RE_HOOK(0x004B7488, Wingman_GunCallback_B);
+
+// 0x004B7567: callback C: "a_b" sub 0 / 1 in turn
+s32 __cdecl Wingman_GunCallback_C(GameObj* obj)
+{
+    void* vars = obj->mem;
+    const char* name = nullptr;
+    s32 sub = 0;
+    u8 c = VarAt<u8>(vars, 0x5e);
+    if (c == 0) {
+        name = "a_b";
+        sub = 0;
+    } else if (c == 1) {
+        name = "a_b";
+        sub = 1;
+    }
+    VarAt<u8>(vars, 0x5e) = VarAt<u8>(vars, 0x5e) ^ 1;
+    if (Wingman_FireFrom(vars, name, sub) == 1)
+        Wingman_ShotSfx(vars, 2, 0x5a, 0x28);
+    return 0;
+}
+RE_HOOK(0x004B7567, Wingman_GunCallback_C);
+
+// 0x004B7646: callback D: both barrels "ab" (sub 0 and 1) fire together
+s32 __cdecl Wingman_GunCallback_D(GameObj* obj)
+{
+    void* vars = obj->mem;
+    u8 fired = Wingman_FireFrom(vars, "ab", 0);
+    fired = fired | Wingman_FireFrom(vars, "ab", 1);
+    if (fired == 1)
+        Wingman_ShotSfx(vars, 2, 0x5a, 0x28);
+    return 0;
+}
+RE_HOOK(0x004B7646, Wingman_GunCallback_D);
+
+// 0x004B7714: callback E: pair "a_b" or "c_d" (alternating), both subs fire
+s32 __cdecl Wingman_GunCallback_E(GameObj* obj)
+{
+    void* vars = obj->mem;
+    const char* name = nullptr;
+    u8 c = VarAt<u8>(vars, 0x5e);
+    if (c == 0)
+        name = "a_b";
+    else if (c == 1)
+        name = "c_d";
+    VarAt<u8>(vars, 0x5e) = VarAt<u8>(vars, 0x5e) ^ 1;
+    u8 fired = Wingman_FireFrom(vars, name, 0);
+    fired = fired | Wingman_FireFrom(vars, name, 1);
+    if (fired == 1)
+        Wingman_ShotSfx(vars, 0x2f, 0x6e, 0x3c);
+    return 0;
+}
+RE_HOOK(0x004B7714, Wingman_GunCallback_E);
+
+// 0x004B7827: callback F: "a_b" sub 0 / 1 in turn, sound 0x31
+s32 __cdecl Wingman_GunCallback_F(GameObj* obj)
+{
+    void* vars = obj->mem;
+    const char* name = nullptr;
+    s32 sub = 0;
+    u8 c = VarAt<u8>(vars, 0x5e);
+    if (c == 0) {
+        name = "a_b";
+        sub = 0;
+    } else if (c == 1) {
+        name = "a_b";
+        sub = 1;
+    }
+    VarAt<u8>(vars, 0x5e) = VarAt<u8>(vars, 0x5e) ^ 1;
+    if (Wingman_FireFrom(vars, name, sub) == 1)
+        Wingman_ShotSfx(vars, 0x31, 0x64, 0x32);
+    return 0;
+}
+RE_HOOK(0x004B7827, Wingman_GunCallback_F);
+
+// 0x004B6ABE: registers the gun callback of the wingman type (+0x5d) with the AI
+void __cdecl Wingman_SetupGun(void* vars)
+{
+    u8* a = VarAt<u8*>(vars, 0x34);
+    VarAt<u8>(vars, 0x5e) = 0;
+    VarAt<u8>(vars, 0x5f) = 0;
+    u8 type = VarAt<u8>(vars, 0x5d);
+    void* cb;
+    switch (type) {
+    case 0: cb = reinterpret_cast<void*>(Wingman_GunCallback_A); break;
+    case 1: cb = reinterpret_cast<void*>(Wingman_AimGun); break;
+    case 2: cb = reinterpret_cast<void*>(Wingman_GunCallback_B); break;
+    case 3: cb = reinterpret_cast<void*>(Wingman_GunCallback_C); break;
+    case 4: cb = reinterpret_cast<void*>(Wingman_GunCallback_D); break;
+    case 5: cb = reinterpret_cast<void*>(Wingman_GunCallback_E); break;
+    case 6: cb = reinterpret_cast<void*>(Wingman_ReturnTrue); break;
+    case 7: cb = reinterpret_cast<void*>(Wingman_GunCallback_F); break;
+    default: return;
+    }
+    Ai_SetupGun(VarAt<void*>(vars, 0x38), *(s32*)(a + 0xd0), *(s32*)(a + 0xd4), *(s32*)(a + 0xd8), *(s32*)(a + 0xdc), cb, 0,
+                0x41800000, 15.0f, 0);
+}
+RE_HOOK(0x004B6ABE, Wingman_SetupGun);
+
+// 0x004B6930: AI reset. No health: state 4 (+0x5c) and +0x84 = 1. Otherwise the wander/mode are set up and the two
+// rotor nodes "wngrot_a" / "wngrot_b" are looked up (actor +0x8c == 0); the bank timer starts at 10 / 1.0 when
+// actor +0xb4 is set.
+void __cdecl Wingman_OnAiReset(GameObj* obj)
+{
+    void* vars = obj->mem;
+    u8* a = VarAt<u8*>(vars, 0x34);
+    memset(static_cast<u8*>(vars) + 0x68, 0, 0x30);
+    if (Ai_InitHealth(VarAt<void*>(vars, 0x38), reinterpret_cast<s32*>(a + 0x6c), a) < 1) {
+        VarAt<u8>(vars, 0x5c) = 4;
+        VarAt<u8>(vars, 0x84) = 1;
+    } else {
+        Ai_InitWander(VarAt<void*>(vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xc0), *(f32*)(a + g_Difficulty * 4 + 0xc4),
+                      *(f32*)(a + g_Difficulty * 4 + 0xc8), *(f32*)(a + g_Difficulty * 4 + 0xcc));
+        Ai_SetMode(VarAt<AiRec*>(vars, 0x38), *(s16*)(a + 0xac));
+        VarAt<u8>(vars, 0x5c) = 0;
+    }
+    VarAt<u8>(vars, 0x53) = 0;
+    VarAt<u8>(vars, 0xf4) = 0;
+    if (*(s32*)(a + 0x8c) == 0) {
+        if (*(s32*)(a + 0xb4) == 0) {
+            VarAt<f32>(vars, 0xe4) = 0.0f;
+            VarAt<f32>(vars, 0xe8) = 0.0f;
+        } else {
+            VarAt<f32>(vars, 0xe4) = 10.0f;
+            VarAt<f32>(vars, 0xe8) = 1.0f;
+        }
+        VarAt<f32>(vars, 0xec) = 0.0f;
+        VarAt<void*>(vars, 0x98) = Model_FindNode(VarAt<ModelInst*>(vars, 0x30), "wngrot_a", nullptr);
+        VarAt<void*>(vars, 0x9c) = Model_FindNode(VarAt<ModelInst*>(vars, 0x30), "wngrot_b", nullptr);
+        VarAt<u8>(vars, 0xf0) = 0;
+    }
+}
+RE_HOOK(0x004B6930, Wingman_OnAiReset);
+
+// 0x004B8928: rotor tilt. +0xec is the rate (>0 opens, <0 closes), +0xe8 the phase 0..1 and +0xe4 the angle in degrees
+// = (1 - (cos(pi * phase) + 1) / 2) * 10; the nodes at +0x98 / +0x9c turn about Z by +angle / -angle. Keeps the loop
+// sound's emitter in step while it runs.
+void __cdecl Wingman_UpdateBank(void* vars, f32 dt)
+{
+    f32& rate = VarAt<f32>(vars, 0xec);
+    f32& phase = VarAt<f32>(vars, 0xe8);
+    f32& angle = VarAt<f32>(vars, 0xe4);
+    if (rate <= 0.0f) {
+        if (rate < 0.0f) {
+            phase = rate * dt + phase;
+            if (phase < 0.0f) {
+                phase = 0.0f;
+                rate = 0.0f;
+            }
+            angle = static_cast<f32>((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 10.0);
+        }
+    } else {
+        phase = rate * dt + phase;
+        if (1.0f < phase) {
+            phase = 1.0f;
+            rate = 0.0f;
+        }
+        angle = static_cast<f32>((1.0 - (crt_cos(phase * 3.1415927410125732) + 1.0) / 2.0) * 10.0);
+    }
+    hal_MtxSetRotZ(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x98) + 0x1c), angle);
+    hal_MtxSetRotZ(reinterpret_cast<HalMatrix*>(VarAt<u8*>(vars, 0x9c) + 0x1c), -angle);
+    if (VarAt<u8>(vars, 0xf0) != 0) {
+        VarAt<u8>(vars, 0xf0) = snd3d_IsEmitterLooping(static_cast<u8*>(vars) + 0xa0);
+        if (VarAt<u8>(vars, 0xf0) != 0)
+            snd3d_SetEmitter(static_cast<u8*>(vars) + 0xa0, static_cast<HalVec3*>(vars),
+                             reinterpret_cast<HalVec3*>(static_cast<u8*>(vars) + 0x24), VarAt<u8>(vars, 0xf1));
+    }
+}
+RE_HOOK(0x004B8928, Wingman_UpdateBank);

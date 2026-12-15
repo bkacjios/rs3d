@@ -173,8 +173,8 @@ s32 __cdecl Turret_AimGun_C(GameObj* obj)
             init.type = 0;
             init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
             init.life = static_cast<f32>(*(s32*)(actor + 0xcc + g_Difficulty * 4)) * 0.033333335f;
-            init.zero8 = 0;
-            init.zeroC = 0;
+            init.p8 = 0.0f;
+            init.pC = 0.0f;
             init.minusOne = -1.0f;
             init.mode = 2;
             ObjFrame f0, f1;
@@ -221,8 +221,8 @@ s32 __cdecl Turret_AimGun_D(GameObj* obj)
             init.type = 0;
             init.leader = AiGroup_GetLeader(VarAt<void*>(vars, 0x38));
             init.life = static_cast<f32>(*(s32*)(actor + 0xd0 + g_Difficulty * 4)) * 0.033333335f;
-            init.zero8 = 0;
-            init.zeroC = 0;
+            init.p8 = 0.0f;
+            init.pC = 0.0f;
             init.minusOne = -1.0f;
             init.mode = 2;
             Model_GetLocator(VarAt<ModelInst*>(vars, 0x30), const_cast<char*>("a_b"), 0, &f0, &m, 0);

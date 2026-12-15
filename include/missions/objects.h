@@ -8,6 +8,7 @@
 #include "audio/snd.h"
 #include "simulation/craft_fn.h"   // Math_Acos
 #include "simulation/ai.h"         // Ai_* / AiGroup_* / AiMove_* (simulation)
+#include "simulation/craft_tuning.h"  // Model_FindNode
 #include "simulation/craft_obj.h"  // Model_CreateInst/FreeInst/Draw
 #include "simulation/craft_fire.h"  // hal_QuatFromUnitAxisAngle
 #include "simulation/weapons.h"     // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
@@ -330,11 +331,11 @@ RE_FUNC(0x00568580, void, __fastcall, hal_MtxAddTranslation, (HalMatrix* m, f32 
 struct ShellInit {
     u16 type;      // 0
     u16 leader;    // group leader's object id
-    f32 life;      // seconds the shell may live (turrets: actor value / 30), 0 for the shuttle
-    u32 zero8;
-    u32 zeroC;
-    f32 minusOne;  // -1.0
-    u8 mode;       // 2 (turret) / 1 (shuttle)
+    f32 life;      // +4 seconds the shell may live (turrets: actor value / 30), 0 for the shuttle
+    f32 p8;        // +8 (wingman proton torpedo: 10.0)
+    f32 pC;        // +0xc (wingman: 6.0)
+    f32 minusOne;  // +0x10 -1.0
+    u8 mode;       // +0x14: 2 (turret) / 1 (shuttle) / 0 (wingman)
     u8 pad[3];
 };
 RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range));   // 1 = a target is within range
