@@ -204,15 +204,41 @@ RE_FUNC(0x0042895A, u8, __cdecl, Fade_IsActive, (void));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
 RE_FUNC(0x00443B88, void, __cdecl, Hangar_Draw, (u32 frame));
 RE_FUNC(0x00443637, void, __cdecl, Hangar_UpdateLights, (void));
-RE_FUNC(0x0044341D, void, __cdecl, Hangar_UpdateVisible, (u32 idx));
+RE_FUNC(0x0043DA43, u8, __cdecl, Frustum_TestBox, (u32* view, HalMatrix* m, f32* min, f32* max, s8 skipDepth));
 RE_FUNC(0x0044624C, void, __cdecl, Hangar_DrawObjects, (void));
 f32 __cdecl Frontend_GetFrameDelta(void);
 void __cdecl Input_PollMenu(void);
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
 
+#define g_HangarView        RE_ARRAY(0x00648430, u32)     // [0] node list, [2] layer draw list
+
+// 0044341d: frustum-test hangar entry `idx` (u16) and mark byte +0x259 (visible); a visible entry is
+// pushed on the front of the view's node list. Entries flagged 8 are always visible, flag 0x10
+// skips the depth planes of the test. +4 is the entry's model instance (matrix at +0x28).
+void __cdecl Hangar_UpdateVisible(u32 idx)
+{
+    u8* e = g_HangarEntries + (u32)(u16)idx * 0x260;
+    u16 flags = *(u16*)(e + 0x40);
+    if ((flags & 8) == 0) {
+        u8* inst = *(u8**)(e + 4);
+        if (!Frustum_TestBox(g_HangarView, (HalMatrix*)(inst + 0x28), (f32*)(*(u8**)inst + 0x5c),
+                             (f32*)(*(u8**)inst + 0x68), (flags & 0x10) == 0x10)) {
+            e[0x259] = 0;
+            return;
+        }
+    }
+    u8* inst = *(u8**)(e + 4);
+    *(u32*)(inst + 0xc) = g_HangarView[0];
+    if (g_HangarView[0] != 0)
+        *(u32*)(*(u32*)(inst + 0xc) + 4) = (u32)(inst + 0xc);
+    *(u32*)(inst + 0x10) = 0;
+    g_HangarView[0] = (u32)(inst + 0xc);
+    e[0x259] = 1;
+}
+RE_HOOK(0x0044341D, Hangar_UpdateVisible);
+
 #define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
 #define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
-#define g_HangarView        RE_ARRAY(0x00648430, u32)     // [0] node list, [2] layer draw list
 #define g_HangarResult      RE_GLOBAL(0x006482F4, s32)    // 0xfffffe = back
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
 #define g_HangarCraftLabel  RE_ARRAY(0x005F1A70, u8)      // selected index -> label variant
