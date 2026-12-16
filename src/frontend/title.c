@@ -1114,7 +1114,83 @@ RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void*
 RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
 RE_FUNC(0x00593BAB, void, __cdecl, snd_HwCallLocked, (void));
 RE_FUNC(0x00475037, void, __cdecl, Debug_ScreenshotKey, (void));
-RE_FUNC(0x00459B05, void, __cdecl, Credits_Update, (u32* c, f32 a, f32 dt));
+RE_FUNC(0x00459DA0, u32, __cdecl, Credits_Parse, (u32* c));
+RE_FUNC(0x0045A869, u32, __cdecl, Credits_Layout, (u32* c, f32 dt));
+void __cdecl Credits_Update(u32* c, f32 a, f32 dt);
+
+#define CR_U8(c, off)  (*(u8*)((u8*)(c) + (off)))
+#define CR_U32(c, off) (*(u32*)((u8*)(c) + (off)))
+#define CR_F32(c, off) (*(f32*)((u8*)(c) + (off)))
+
+// 00459b05: credits state machine. c+0x14 state: 0 parse the next page, 1 fade in (t += 3 dt),
+// 2 hold (c+8 counts down from 6 s), 3 fade out, 4 the page is laid out line by line while fading in
+// (used when the script flag c+0x15 is set). c+0x10 is the mask of used layers (font 9), c+0xc the fade
+// value t; `a` scales the final alpha.
+void __cdecl Credits_Update(u32* c, f32 a, f32 dt)
+{
+    switch (CR_U8(c, 0x14)) {
+    case 0:
+        CR_U32(c, 0x10) = Credits_Parse(c);
+        if (CR_U32(c, 0x10) != 0) {
+            for (u8 i = 0; i < 16; i++)
+                if (!(CR_U32(c, 0x10) & (1u << i)))
+                    LayerPool_SetVisible(RE_GLOBAL(0x006493E0, LayerPool*), Font_GetLayer(9, i), 0);
+            CR_F32(c, 0xc) = 0.0f;
+            CR_U8(c, 0x14) = 1;
+        } else if (CR_U8(c, 0x15) == 1) {
+            Credits_AllocLines((s32)c);
+            CR_F32(c, 0xc) = 0.0f;
+            CR_U8(c, 0x14) = 4;
+            break;
+        }
+        // fall through
+    case 1: {
+        double t = (double)dt * (double)3.0f + (double)CR_F32(c, 0xc);
+        CR_F32(c, 0xc) = (f32)t;
+        if (!((double)CR_F32(c, 0xc) <= 1.0)) {
+            CR_F32(c, 8) = 6.0f;
+            CR_F32(c, 0xc) = 1.0f;
+            CR_U8(c, 0x14) = 2;
+        }
+        break;
+    }
+    case 2:
+        CR_F32(c, 8) = (f32)((double)CR_F32(c, 8) - (double)dt);
+        if (CR_F32(c, 8) < 0.0f) {
+            if (CR_U8(c, 0x60) != 0)
+                RE_GLOBAL(0x0064984C, u8) = 1;
+            else
+                CR_U8(c, 0x14) = 3;
+        }
+        break;
+    case 3:
+        CR_F32(c, 0xc) = (f32)((double)CR_F32(c, 0xc) - (double)dt * (double)3.0f);
+        if (CR_F32(c, 0xc) < 0.0f) {
+            CR_F32(c, 0xc) = 0.0f;
+            CR_U8(c, 0x14) = 0;
+        }
+        break;
+    case 4:
+        CR_F32(c, 0xc) = (f32)((double)dt / (double)3.0f + (double)CR_F32(c, 0xc));
+        if (!(CR_F32(c, 0xc) <= 1.0f))
+            CR_F32(c, 0xc) = 1.0f;
+        if (Credits_Layout(c, dt) & 0xff) {
+            char ch;
+            do {
+                ch = **(char**)c;
+                (*(char**)c)++;
+            } while (ch != 0x7e);
+            CR_F32(c, 0xc) = 0.0f;
+            CR_U8(c, 0x14) = 0;
+        }
+        break;
+    }
+    u8 alpha = (u8)(s32)((double)CR_F32(c, 0xc) * (double)a * (double)254.0f);
+    for (u8 i = 0; i < 16; i++)
+        if (CR_U32(c, 0x10) & (1u << i))
+            Font_SetLayerAlpha(9, i, (s8)alpha);
+}
+RE_HOOK(0x00459B05, Credits_Update);
 u32 __cdecl Input_GetMenuKeys(u32 player);
 Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void* palette, u32 threadId);   // backdrop.c
 
