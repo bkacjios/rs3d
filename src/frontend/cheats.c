@@ -2,12 +2,13 @@
 // 35 hashes; the table index is the bit set in GameInfo.progressFlags (two u32 words).
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cheats.c.
 #include "frontend/common.h"
+#include "frontend/cheats.h"   // the 35 codes, checksums and effects
 
 #define g_CheatCodeCrc      RE_ARRAY(0x005EB300, u32)   // [35]
 #define g_CheatSavableList  RE_ARRAY(0x005EB390, s8)    // -1 terminated
 #define g_MedalTier         RE_GLOBAL(0x00647620, u8)
 
-enum { NUM_CHEATS = 0x23, CHEAT_CODE_LEN = 10 };
+enum { CHEAT_CODE_LEN = 10 };
 
 // 0042959e: 256-entry table, reflected polynomial 0xedb88320. The caller frees it.
 u32* __cdecl Crc32_BuildTable(void)
@@ -83,8 +84,8 @@ s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
     u32 crc = Crc32_Update(table, code, CHEAT_CODE_LEN);
 #ifdef RE_V10
     // 1.0: after cheat 4 the next code was meant as the key of the Naboo starfighter (leaks the table)
-    if (g_ProgressWords[0] & 0x10) {
-        g_ProgressWords[0] &= ~0x10u;
+    if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_NABOO_KEY)) {
+        g_ProgressWords[0] &= ~CHEAT_BIT(CHEAT_NABOO_KEY);
         RE_GLOBAL(0x00704258, s32) = AddCraft_LoadKoelsch((s32)crc);
         return 0;
     }
@@ -103,8 +104,8 @@ s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
             (*word) &= ~bit;
         enabled = ((*word) & bit) != 0;
         found = true;
-        if (enabled && i > 6 && i < 0x13) {
-            for (u8 k = 7; k < 0x13; k++)
+        if (enabled && i >= CHEAT_HEAD_FIRST && i <= CHEAT_HEAD_LAST) {
+            for (u8 k = CHEAT_HEAD_FIRST; k <= CHEAT_HEAD_LAST; k++)
                 g_ProgressWords[k >> 5] &= ~(1u << (k & 0x1f));
             g_ProgressWords[i >> 5] |= bit;
         }
@@ -114,7 +115,7 @@ s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
     *outSavable = 0;
     if (found && Cheat_IsSavable(i))
         *outSavable = 1;
-    if (found && i == 4)
+    if (found && i == CHEAT_NABOO_KEY)
         found = false;
     return found ? (s8)(2 - (enabled ? 1 : 0)) : 0;
 }

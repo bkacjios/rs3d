@@ -33,6 +33,8 @@ counts steps once, then waits 500 ms before repeating. `GameInfo.inputLocked` (0
 
 ## Passcodes and cheats (cheats.c)
 
+All codes, checksums and effects: `include/frontend/cheats.h`.
+
 A typed 10-character code is hashed with CRC32 (reflected polynomial 0xedb88320, start value
 0xfac5fac5, no final xor) and looked up in `g_CheatCodeCrc` (005eb300, 35 entries). The table index
 is the bit set in the 64-bit progress word at 0x704248 (`GameInfo.progressFlags` plus the following
