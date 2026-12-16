@@ -53,12 +53,12 @@ enum {  // CachedTile.flags
 typedef struct HeightPatch {
     struct HeightPatch* next;   // +0x00
     struct HeightPatch* prev;   // +0x04
-    s16 x, y, z;            // +0x08 position relative to the terrain node, 1/256 units
+    s16 x, y, z;            // +0x08 position relative to the terrain node, 1/256 units, y = 0
     u16 unk_0e;
     u8  lod;                // +0x10 0 = all vertices, 1 every second, 2 corners only
     u8  edgeLod[4];         // +0x11 left, right, up, down: the coarser of both sides
     u8  unk_15;
-    u16 morph[5];           // +0x16 blend to the next coarser lod (0..0xffff): the edges, inside
+    u16 morph[5];           // +0x16 blend to the next coarser lod (0..0xffff): inside, then the edges
     u16 unk_20;             // = 5
     u16 unk_22;             // = 0x80
     const s8* heights;      // +0x24 25 samples
@@ -103,7 +103,46 @@ _Static_assert(__builtin_offsetof(CachedTile, baked) == 0x54, "CachedTile.baked"
 
 enum { MAPNODE_TILE = 0, MAPNODE_LIGHT = 1, MAPNODE_STATIC_LIGHT = 2 };   // MapNode.kind
 
+#define g_MapFile        RE_GLOBAL(0x00703F40, MapFile*)    // the level map resource (world_load.c)
+#define g_CurrentLevel   RE_GLOBAL(0x00704264, s32)         // 10 has no terrain
+#define g_ViewScale      RE_GLOBAL(0x006507F4, f32)         // view distance factor (World_SetVar6507f4)
+#define g_WorldMaxTiles  RE_GLOBAL(0x00650740, u16)         // visible tiles at most (World_Init)
+#define g_SortedPool     RE_GLOBAL(0x00703F90, struct VisibleTile*)   // sorted_pool: g_WorldMaxTiles entries
+#define g_WorldDetailTab RE_GLOBAL(0x006508DC, const f32*)  // squared distances of the LOD ranges
+#define g_WorldViewDist  RE_GLOBAL(0x00602710, f32)         // view distance in tiles
+#define g_WorldFogColor  RE_ARRAY(0x00703F88, u8)           // rgb
+#define g_WorldFogBase   RE_GLOBAL(0x00703F44, f32)         // fog start as a fraction of the far plane
+#define g_InFrontend     RE_GLOBAL(0x007041CF, u8)          // set in the frontend (audio: g_audioDataStatic)
+#define g_HudFlags       RE_GLOBAL(0x0070512C, u32)
+#define g_GameFlags704fe8 RE_GLOBAL(0x00704FE8, u32)
+#define g_ViewCamera     RE_GLOBAL(0x00705004, u8*)         // g_Viewports[0].camera; its matrix is at +0x28
+
+// Level map resource "<level>/hmp"; World_Load turns the two offsets into pointers.
+typedef struct MapFile {
+    f32      minX;          // +0x00
+    f32      heightBase;    // +0x04
+    f32      minZ;          // +0x08
+    u32      unk_0c;
+    f32      heightScale;   // +0x10 per sample step
+    u32      unk_14;
+    u16      numRecs;       // +0x18
+    u16      numCodes;      // +0x1a
+    union { u32 recsOfs; TileRec* recs; };              // +0x1c
+    union { u32 lightsOfs; struct MapLights* lights; }; // +0x20
+    u16      width, height; // +0x24
+    u16      tiles[];       // +0x28 per cell: record number
+} MapFile;
+_Static_assert(__builtin_offsetof(MapFile, tiles) == 0x28, "MapFile");
+
+typedef struct MapLights {
+    s32      count;         // +0x00
+    u8       ambient[4];    // +0x04 terrain
+    u8       ambientObj[4]; // +0x08 [I]
+    TileLightRec recs[];    // +0x0c
+} MapLights;
+
 // tile_cache.c
+void __cdecl TileCache_Init(s32 n);
 CachedTile* __cdecl TileCache_Get(s32 x, s32 z, s32 useExisting);
 CachedTile* __cdecl TileCache_GetOutside(s32 x, s32 z);
 void __cdecl TileCache_Touch(CachedTile* t, f32 use);
@@ -120,3 +159,16 @@ void __cdecl TileLight_UpdateTile(CachedTile* t);
 
 // world_water.c
 u32* __cdecl Water_TileLevel(void* tile);
+void __cdecl Water_Init(WorldMap* map, s32 numRecs);
+void __cdecl Water_DrawTile(void* tile);
+
+// world.c, world_draw.c
+void* __cdecl World_AgeTiles(void);
+void __cdecl World_InitMapNodes(s32 n);
+s32 __cdecl World_ScanLeftEdge(HalVec3* a, HalVec3* b, s32 idx);
+s32 __cdecl World_ScanRightEdge(HalVec3* a, HalVec3* b, s32 idx);
+HeightPatch* __cdecl World_Draw(HalVec3* centre, HeightPatch** nearList, f32 fovDeg);
+
+// world_pc.c
+void __cdecl World_UpdateLod(void* view);
+void __cdecl WorldPc_LoadTextures(u8* map, u32 count, const char* name);

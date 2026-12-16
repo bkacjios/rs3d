@@ -82,3 +82,25 @@
 00704018	g_DynColorBufs	u8 *[2]	tile_dcol_bufs
 00704028	g_DynColorFree	s32	blocks left this frame
 00704030	g_DynColorBuf	u8 *	this frame's buffer
+00703f40	g_MapFile	void *	level map resource (MapFile, tile_local.h)
+00703f44	g_WorldFogBase	f32	fog start as a fraction of the far plane
+00703f60	g_WorldName	char[0x24]	"level/lv_N"
+00703f88	g_WorldFogColor	u8[3]	
+00703f90	g_SortedPool	void *	sorted_pool: 0x18-byte VisibleTile entries
+00703de0	g_WorldLights	u8[0x160]	4 HalLight records: viewport 0's light list
+00650738	g_GridX	s32	map cell of view grid column 0
+0065073c	g_GridZ	s32	
+006508d4	g_GridCols	s32	
+006508d8	g_GridRows	s32	
+006508e0	g_GridTop	s8[0x1000]	view grid: highest sample step in view per cell, 0x80 outside
+006518e0	g_GridBottom	s8[0x1000]	
+0064c738	g_GridTiles	void *[0x1000]	view grid: VisibleTile per cell
+00650740	g_WorldMaxTiles	u16	
+00650898	g_ViewPyramid	HalVec3[5]	eye and far corners in map cells
+00602714	g_ViewReach	f32	
+006507f4	g_ViewScale	f32	
+00652d34	g_WaterOn	u8	
+00652a48	g_WaterAmp	f32	
+00652d48	g_WaterRecs	u8[0xf0]	[2 frames][4 parities] TileRec
+00652e38	g_WaterSines	f32[8]	
+00652e70	g_WaterMap	u8[0x58]	WorldMap around the 4 water template tiles

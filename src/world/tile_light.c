@@ -150,14 +150,16 @@ static u8 Light_Clamp(f32 c)
     return (u8)(s32)v;
 }
 
+// volatile: the original rounds every intermediate value to f32 here.
+
 // Adds a light with distance falloff to rgb: colour * (n . d) * (1 / |d| - 1 / radius) with d
 // from the light to the vertex (normals point down like +y). Lights behind the surface or out of
 // range add nothing; within 0.01 units the full colour is added.
-static void Light_AddPoint(f32* rgb, const TileLightRec* l, const HalVec3* n, f32 x, f32 y, f32 z)
+static void Light_AddPoint(volatile f32* rgb, const TileLightRec* l, const HalVec3* n, f32 x, f32 y, f32 z)
 {
-    f32 d = x - l->pos.x;
-    f32 dot = n->x * d;
-    f32 d2 = d * d;
+    volatile f32 d = x - l->pos.x;
+    volatile f32 dot = n->x * d;
+    volatile f32 d2 = d * d;
     d = y - l->pos.y;
     dot = n->y * d + dot;
     d2 = d * d + d2;
@@ -170,7 +172,7 @@ static void Light_AddPoint(f32* rgb, const TileLightRec* l, const HalVec3* n, f3
         for (s32 c = 0; c < 3; c++)
             rgb[c] = rgb[c] + l->color[c];
     } else {
-        f32 k = (f32)((1.0 / crt_sqrt((double)d2) - 1.0f / l->radius) * (double)dot);
+        volatile f32 k = (f32)((1.0 / crt_sqrt((double)d2) - 1.0f / l->radius) * (double)dot);
         for (s32 c = 0; c < 3; c++)
             rgb[c] = l->color[c] * k + rgb[c];
     }
@@ -182,8 +184,8 @@ static void Light_AddPoint(f32* rgb, const TileLightRec* l, const HalVec3* n, f3
 void __cdecl TileLight_BakeVertex(u8* out, const HalVec3* n, TileLightRec** lights, f32 x, f32 y, f32 z)
 {
     const TileLightRec* sun = g_WorldMap.sun[0];
-    f32 rgb[3];
-    f32 dot = n->x * sun->pos.x + n->y * sun->pos.y + n->z * sun->pos.z;
+    volatile f32 rgb[3];
+    volatile f32 dot = n->x * sun->pos.x + n->y * sun->pos.y + n->z * sun->pos.z;
     for (s32 c = 0; c < 3; c++)
         rgb[c] = dot > 0.0f ? sun->color[c] * dot + g_WorldMap.ambient[c] : g_WorldMap.ambient[c];
 
@@ -193,15 +195,15 @@ void __cdecl TileLight_BakeVertex(u8* out, const HalVec3* n, TileLightRec** ligh
             Light_AddPoint(rgb, l, n, x, y, z);
             continue;
         }
-        f32 dx = x - l->pos.x;
+        volatile f32 dx = x - l->pos.x;
         if (!(dx >= 0.0f))
             dx = -dx;
-        f32 dz = z - l->pos.z;
+        volatile f32 dz = z - l->pos.z;
         if (!(dz >= 0.0f))
             dz = -dz;
         if (dx >= l->radius || dz >= l->radius)
             continue;
-        f32 k = (f32)crt_sqrt((double)(1.0f - (dx > dz ? dx : dz) / l->radius));
+        volatile f32 k = (f32)crt_sqrt((double)(1.0f - (dx > dz ? dx : dz) / l->radius));
         for (s32 c = 0; c < 3; c++)
             rgb[c] = l->color[c] * k + rgb[c];
     }
@@ -214,7 +216,7 @@ RE_HOOK(0x004D27E1, TileLight_BakeVertex);
 void __cdecl TileLight_AddLights(u8* out, const HalVec3* n, TileLightRec** lights, const u8* base,
                                  f32 x, f32 y, f32 z)
 {
-    f32 rgb[3];
+    volatile f32 rgb[3];
     for (s32 c = 0; c < 3; c++)
         rgb[c] = (f32)base[c];
     for (; *lights != NULL; lights++)

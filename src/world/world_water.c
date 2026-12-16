@@ -6,6 +6,7 @@
 // this file includes only the record types: a TU must not see a binding and the definition.
 #include "re/hook.h"
 #include "simulation/craft.h"
+#include "tile_local.h"
 
 #define g_PlayerBase(p) ((u8*)0x00704D40 + (p) * 0x2A0)
 #define PlayerCraft(p)  ((CraftVars*)(g_PlayerBase(p) + 4))
@@ -54,7 +55,7 @@ RE_HOOK(0x004D9D7D, Player_GetObjId);
 // (texture number, material id). The animated code's pair gets 0x8000 | index of the current
 // frame's pair; bit 14 of it (set elsewhere) asks for an update.
 
-#define g_WorldCodes     RE_GLOBAL(0x00703FAC, u16*)
+#define g_WorldCodes     (g_WorldMap.codes)
 #define g_TexAnimCount   RE_GLOBAL(0x00652EC8, s32)
 #define g_TexAnimOrder   RE_ARRAY(0x00652E60, u8)       // [16] update order (indices into g_TexAnims)
 
@@ -224,3 +225,153 @@ u32* __cdecl Water_TileLevel(void* tile)
     return TILE_VERTS(tile);
 }
 RE_HOOK(0x004D98ED, Water_TileLevel);
+
+#define g_WaterOn      RE_GLOBAL(0x00652D34, u8)           // the map has water
+#define g_WaterAmp     RE_GLOBAL(0x00652A48, f32)          // wave height in sample steps
+#define g_WaterAmpY    RE_GLOBAL(0x00703DC8, f32)          // the same in world units [I]
+#define g_WaterPhaseX  RE_GLOBAL(0x00652D30, f32)
+#define g_WaterPhaseZ  RE_GLOBAL(0x00652A4C, f32)
+#define g_WaterRateX   RE_GLOBAL(0x00652D40, f32)          // in half turns per second
+#define g_WaterRateZ   RE_GLOBAL(0x00652D44, f32)
+#define g_WaterRecs    RE_ARRAY(0x00652D48, TileRec)       // [2 frames][4 parities]
+#define g_WaterSines   RE_ARRAY(0x00652E38, f32)           // [8]
+#define g_WaterMap     RE_GLOBAL(0x00652E70, WorldMap)     // 4x4 cells around the template tiles
+#define g_WaterMapTiles RE_ARRAY(0x006528E8, u16)          // [16]
+#define g_WaterTemplates RE_ARRAY(0x00652A50, CachedTile)  // [4], the same as g_WaterTiles
+
+RE_FUNC(0x004CBA48, s32*, __cdecl, ww_ActorFind, (const char* name));
+RE_FUNC(0x0059E334, double, __cdecl, ww_sin, (double x));
+
+// 0x004d8e50 (was World_LoadHeightmap): water from the player start actor: +0x60 depth of the
+// water line below sample 127 (0 no water), +0x64 wave height, +0x68/+0x6c wave speeds. Marks the
+// records at (8) or partly at (0x10) the water line and their map cells (0x2000, area marks
+// cleared), and sets up the 4 template tiles and the map they are lit with.
+void __cdecl Water_Init(WorldMap* map, s32 numRecs)
+{
+    g_WaterOn = 0;
+    s32* start = ww_ActorFind("player_StartPosition");
+    if (start == NULL || start[0x60 / 4] == 0)
+        return;
+    s32 level = 127 - start[0x60 / 4];
+    g_WaterSampleLevel = level;
+    g_WaterAmp = (f32)start[0x64 / 4];
+    g_WaterAmpY = g_WaterAmp * map->heightScale / 256.0f;
+    g_WaterRateX = *(f32*)&start[0x68 / 4];
+    g_WaterRateZ = *(f32*)&start[0x6c / 4];
+    for (s32 i = 0; i < numRecs; i++) {
+        TileRec* r = &map->recs[i];
+        if (r->minH >= level) {
+            r->flags |= 8;
+            r->minH = (s8)(s32)((f32)level - g_WaterAmp);
+            r->maxH = (s8)(s32)((f32)level + g_WaterAmp);
+            g_WaterOn = 1;
+        } else if (r->maxH >= level) {
+            r->flags |= 0x10;
+            r->maxH = (s8)(s32)((f32)level + g_WaterAmp);
+            g_WaterOn = 1;
+        }
+    }
+
+    s32 shore = 0;
+    for (s32 i = 0; i < map->width * map->height; i++) {
+        u8 flags = map->recs[map->tiles[i] & 0x1fff].flags;
+        if (flags & 0x18) {
+            map->tiles[i] = (map->tiles[i] | 0x2000) & 0x3fff;
+            // The tile number is unchanged: 0x2000 is above it.
+            if (flags & 0x10)
+                shore++;
+        }
+    }
+    if (shore > 0) {
+        g_WaterBufs[0] = gsys_malloc(shore * 25, 0);
+        if (g_WaterBufs[0] == NULL)
+            Assert_Fail("hmap_buffer_t[0] != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world_water.c", 0x9f);
+        g_WaterBufs[1] = gsys_malloc(shore * 25, 0);
+        if (g_WaterBufs[1] == NULL)
+            Assert_Fail("hmap_buffer_t[1] != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world_water.c", 0xa1);
+    }
+
+    g_WaterMap = *map;
+    g_WaterMap.tiles = g_WaterMapTiles;
+    g_WaterMap.width = 4;
+    g_WaterMap.height = 4;
+    g_WaterMap.recs = g_WaterRecs;
+    g_WaterMap.cells = NULL;
+    for (s32 i = 0; i < 4; i++) {
+        CachedTile* t = &g_WaterTemplates[i];
+        t->x = (s16)(i % 2 + 1);
+        t->z = (s16)(i / 2 + 1);
+        t->patch.lod = 0;
+        for (s32 k = 0; k < 5; k++)
+            t->norm[k] = 0;
+        t->flags = 0;
+        t->mapNode = 0xffff;
+    }
+    for (s32 z = 0; z < 4; z++) {
+        for (s32 x = 0; x < 4; x++)
+            g_WaterMapTiles[z * 4 + x] = (u16)((x + 1) % 2 + (z + 1) % 2 * 2);
+    }
+    g_WaterPhaseZ = 0.0f;
+    g_WaterPhaseX = 0.0f;
+    g_WaterFrame = 0;
+    g_WaterBufUsed = 0;
+}
+RE_HOOK(0x004D8E50, Water_Init);
+
+static inline s8 Water_Height(s32 i, f32 wave)
+{
+    return (s8)(s32)((long double)g_WaterSines[i] * wave + g_WaterSampleLevel);
+}
+
+// Two rows of water tiles make one wave length (8 steps) along z, two columns one along x: fills
+// the left and right tile from 5 phases starting at `phase`, which it returns advanced.
+static f32 Water_FillPair(s8* left, s8* right, f32 start)
+{
+    volatile f32 phase = start;
+    for (s32 row = 0; row < 5; row++) {
+        volatile f32 wave = ww_sin((double)phase) * (long double)g_WaterAmp;
+        for (s32 i = 0; i < 4; i++) {
+            left[i] = Water_Height(i, wave);
+            right[i] = Water_Height(4 + i, wave);
+        }
+        right[4] = left[0];
+        left[4] = right[0];
+        left += 5;
+        right += 5;
+        phase = phase + 0.7853982f;
+    }
+    return phase;
+}
+
+// 0x004d92a3: moves the waves into the other frame's sample buffers and lights the 4 template
+// tiles again.
+void __cdecl Water_Update(f32 dt)
+{
+    if (g_WaterOn == 0)
+        return;
+    g_WaterBufUsed = 0;
+    g_WaterFrame = g_WaterFrame == 0;
+    volatile f32 phase = 3.1415927f * (long double)g_WaterRateX * dt + g_WaterPhaseX;
+    g_WaterPhaseX = phase;
+    volatile f32 phaseZ = 3.1415927f * (long double)g_WaterRateZ * dt + g_WaterPhaseZ;
+    g_WaterPhaseZ = phaseZ;
+    for (s32 i = 0; i < 8; i++) {
+        g_WaterSines[i] = (f32)ww_sin((double)phase);
+        phase = phase + 0.7853982f;
+    }
+    TileRec* recs = &g_WaterRecs[g_WaterFrame * 4];
+    f32 next = Water_FillPair(recs[0].h, recs[1].h, phaseZ);
+    Water_FillPair(recs[2].h, recs[3].h, next - 0.7853982f);    // the edge row is shared
+
+    g_WaterMap.recs = recs;
+    for (s32 i = 0; i < 4; i++) {
+        CachedTile* t = &g_WaterTemplates[i];
+        t->patch.heights = recs[i].h;
+        TileNorm_Corners(t, &g_WaterMap);
+        TileNorm_Middles(t, &g_WaterMap);
+        TileNorm_Rest(t, &g_WaterMap);
+        TileLight_Bake(t);
+        t->baked[0][3] = 1;
+    }
+}
+RE_HOOK(0x004D92A3, Water_Update);

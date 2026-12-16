@@ -388,18 +388,18 @@
 004d4c90	L3d_MarkTiles8000	void __cdecl L3d_MarkTiles8000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordA) map cells in the world rectangle |= 0x8000, tile record flag |= 1
 004d4e2b	L3d_MarkTiles4000	void __cdecl L3d_MarkTiles4000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordB) map cells |= 0x4000, tile record flag |= 2
 # --- src/world/world.c
-004d4fc6	World_Handler	s32 __cdecl World_Handler(GameObj *obj, s16 msg, void *data)	terrain object: draw message builds the visible tile set
-004d5543	World_Draw	void __cdecl World_Draw(void *view)	[I]
+004d4fc6	World_Handler	s32 __cdecl World_Handler(GameObj *obj, s16 msg, void *data)	msg 1 creates the terrain HAL objects and the sky object, 4 draws terrain, fog and sky. Always returns 1
+004d5543	World_Draw	void * __cdecl World_Draw(HalVec3 *centre, void **nearList, f32 fovDeg)	visible terrain patches for viewport 0: returns the far list (NULL none), *nearList those within the fog distance; centre = their origin
 004d57d2	World_AgeTiles	void * __cdecl World_AgeTiles(void)	calls TileCache_Age; result unused by World_Draw
-004d57dc	World_DrawPatches	void __cdecl World_DrawPatches(void *view)	[I]
-004d5b20	World_ClipSpan	void __cdecl World_ClipSpan(void *a)	asserts xa != xb [I]
+004d57dc	World_CullCells	void __cdecl World_CullCells(HalVec3 *pts)	(was World_DrawPatches) view pyramid (eye + 4 corners, map cells) into the 64-wide min/max height grid
+004d5b20	World_ClipSpan	void __cdecl World_ClipSpan(HalVec3 *a, HalVec3 *b, HalVec3 *c, f32 scale)	enters one pyramid triangle into the top or bottom height grid; asserts "xa == xb"
 004d616a	World_ScanLeftEdge	s32 __cdecl World_ScanLeftEdge(HalVec3 *a, HalVec3 *b, s32 idx)	(was World_EdgeX) left span table 00650750 per map row; returns the next row index
 004d62b4	World_ScanRightEdge	s32 __cdecl World_ScanRightEdge(HalVec3 *a, HalVec3 *b, s32 idx)	(was World_EdgeZ) right span table 006507f8
-004d63ff	World_BuildPatch	void __cdecl World_BuildPatch(void *a)	[I]
-004d6a50	World_DrawTiles	void __cdecl World_DrawTiles(void *view)	[I]
-004d72e8	World_LoadCodes	void __cdecl World_LoadCodes(void)	tile code table ("codes") [I]
-004d7be6	World_Init	void __cdecl World_Init(void)	level terrain: fog/border colours, tile cache, heightmap, actors (called from GameLoop_Init)
-004d7dd9	World_Load	void __cdecl World_Load(void)	reads the level map resource [I]
+004d63ff	World_CollectTiles	void * __cdecl World_CollectTiles(HalVec3 *eye, HalVec3 *centre)	(was World_BuildPatch) cached tiles in view, sorted by distance; returns the farthest entry
+004d6a50	World_LinkPatches	s32 __cdecl World_LinkPatches(void *list, void **nearList)	(was World_DrawTiles) LOD, edge matching, water and light update, HAL patch lists; returns a cost
+004d72e8	World_FlattenTiles	void __cdecl World_FlattenTiles(void)	(was World_LoadCodes) moves samples of low-detail tiles (record flags 1, 2) onto the coarse surface
+004d7be6	World_Init	void __cdecl World_Init(s32 maxTiles)	level terrain: tile cache, map, actors, water, fog and view distances (called from GameLoop_Init)
+004d7dd9	World_Load	s32 __cdecl World_Load(s32 tilesOnly, char *level, char *name)	reads "<level>/hmp", "<name>_TEX", "<name>_TEXT"; sun, static lights, viewport 0 lights. Returns 1
 004d8948	World_InitMapNodes	void __cdecl World_InitMapNodes(s32 n)	map_nodes_pool
 004d8a11	World_Shutdown	void __cdecl World_Shutdown(void)	
 004d8a6f	World_FreeNodes	void __cdecl World_FreeNodes(void)	
@@ -411,8 +411,8 @@
 004d8bc0	WorldPc_CreateMaterial	u16 __cdecl WorldPc_CreateMaterial(u8 *textures, u16 *ids, s32 i)	pcworld%d: 64x64 CI4 + 16-colour palette (0x830 bytes each); asserts mat_ids[num]!=0xFFFF
 004d8c87	WorldPc_LoadTextures	void __cdecl WorldPc_LoadTextures(u8 *map, u32 count, char *name)	materials for the tile codes (map +0xc pairs) and animated texture frames
 # --- src/world/world_water.c
-004d8e50	World_LoadHeightmap	void __cdecl World_LoadHeightmap(void)	hmap_buffer_t[0/1] [I]
-004d92a3	Water_Update	void __cdecl Water_Update(f32 dt)	[I] per frame from GameLoop_Run
+004d8e50	Water_Init	void __cdecl Water_Init(void *map, s32 numRecs)	(was World_LoadHeightmap) water level/waves from player_StartPosition, marks water records and cells, template tiles
+004d92a3	Water_Update	void __cdecl Water_Update(f32 dt)	advances the waves (double-buffered samples) and relights the 4 template tiles
 004d9713	Water_DrawTile	void __cdecl Water_DrawTile(void *tile)	tile samples (+0x44) -> this frame water heights (flag 0x40 all water) or a per-frame mixed copy
 004d98ed	Water_TileLevel	u32 * __cdecl Water_TileLevel(void *tile)	vertex dwords (+0x54) with water ones from the parity template; quirk: sets byte +0x57 = 1
 004d99bc	World_InitTexAnims	void __cdecl World_InitTexAnims(u32 start)	(was WorldPc_ResetTextures) PC build: clears the count and returns; the record parser after it is dead code
