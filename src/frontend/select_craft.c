@@ -205,7 +205,7 @@ RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
 RE_FUNC(0x00443B88, void, __cdecl, Hangar_Draw, (u32 frame));
 void __cdecl Hangar_UpdateLights(void);
 RE_FUNC(0x0043DA43, u8, __cdecl, Frustum_TestBox, (u32* view, HalMatrix* m, f32* min, f32* max, s8 skipDepth));
-RE_FUNC(0x0044624C, void, __cdecl, Hangar_DrawObjects, (void));
+void __cdecl Hangar_DrawObjects(void);
 f32 __cdecl Frontend_GetFrameDelta(void);
 void __cdecl Input_PollMenu(void);
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
@@ -251,6 +251,8 @@ RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
 #define g_HangarLightY     RE_ARRAY(0x00648410, f32)     // [8] last height used to set the light's glow
 #define g_HangarOptionA    RE_GLOBAL(0x006482F8, u8)
 #define g_HangarOptionB    RE_GLOBAL(0x00648694, u8)
+#define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
+#define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
 #define g_HangarObjCount   RE_GLOBAL(0x006484DC, u16)
 
 // push a node on the front of the hangar view's node list (+0 next, +4 prev)
@@ -407,8 +409,100 @@ void __cdecl Hangar_InitList(u32* list, u16 count, s32 mem)
 }
 RE_HOOK(0x00446C2D, Hangar_InitList);
 
-#define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
-#define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
+RE_FUNC(0x0043D5F5, void, __cdecl, Camera_SplineLookAt, (void* spline, f32* offset, f32* outPos, f32* angles, f32 t));
+RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, u32 unused, f32 t));
+RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
+RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));
+RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pb));
+RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, f32* pos, f32* vel, u8 volume));
+RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
+
+#define g_HangarPlayerEntry RE_GLOBAL(0x00648164, u8)    // entry that gets the full-strength glow
+#define g_HangarPlayerGlow  RE_GLOBAL(0x006481F8, f32)
+#define g_HangarSlideA      RE_GLOBAL(0x006485E4, u16)   // entries that slide sideways (flip direction at +-14)
+#define g_HangarDriftA      RE_GLOBAL(0x006481F0, u16)   // entries that drift left, wrapping at -50
+#define g_HangarDriftB      RE_GLOBAL(0x006484B0, u16)
+#define g_HangarOptEntryA   RE_GLOBAL(0x006485DC, u16)   // entry shown only while g_HangarOptionA
+#define g_HangarOptEntryB   RE_GLOBAL(0x006485E0, u16)   // entry shown only while g_HangarOptionB
+
+// 0044624c: animate every hangar entry (not flagged 2) and place its model; then frustum-cull it.
+// Entry layout (0x260 bytes): +4 model instance (matrix at +0x28), +8 camera/spline owner, +0xc/+0x10/+0x14
+// position, +0x18/+0x1c/+0x20 rotation, +0x30 previous position, +0x3c scale, +0x40 flags (1 craft, 2 skip,
+// 0x200 glow, 0x400 wobble, 0x800 never visible), +0x1f4 glow, +0x1f8 spline (path time +0x204 / length +0x208
+// when the entry follows a spline), +0x210 sound emitter with pitch +0x254 and volume +0x25b, +0x256 slide dir.
+void __cdecl Hangar_DrawObjects(void)
+{
+    for (u32 i = 0; i < g_HangarObjCount; i++) {
+        u8* e = g_HangarEntries + i * 0x260;
+        u16 flags = *(u16*)(e + 0x40);
+        if (flags & 2)
+            continue;
+        HalMatrix* m = (HalMatrix*)(*(u8**)(e + 4) + 0x28);
+        ((u32*)(e + 0x30))[0] = ((u32*)(e + 0xc))[0];
+        ((u32*)(e + 0x30))[1] = ((u32*)(e + 0xc))[1];
+        ((u32*)(e + 0x30))[2] = ((u32*)(e + 0xc))[2];
+        f32 scale = *(f32*)(e + 0x3c);
+        hal_MtxSetScale(m, scale, scale, scale);
+        if (*(f32*)(e + 0x208) > 0.0f) {
+            if (!(flags & 1)) {
+                volatile f32* pos = (volatile f32*)(e + 0x204);   // stored and reloaded as f32
+                volatile f32 t = *pos / *(f32*)(e + 0x208);
+                *pos = (f32)((double)*pos + (double)g_HangarDt);
+                if (t >= 1.0f) {   // fcomp + test ah,1: a NaN skips
+                    *pos = (f32)((double)*pos - (double)*(f32*)(e + 0x208));
+                    t = *pos / *(f32*)(e + 0x208);
+                    Camera_SplineLookAt(e + 0x1f8, (f32*)(*(u8**)(e + 8) + 0x10), (f32*)(e + 0xc), (f32*)(e + 0x18), t);
+                }
+                Camera_SplineLookAtEx(e + 0x1f8, (f32*)(*(u8**)(e + 8) + 0x10), (f32*)(e + 0xc), (f32*)(e + 0x18),
+                                      *(f32*)(e + 0x20c), *(u32*)(e + 0x3c), t);
+            } else {
+                f32 amp = (i == g_HangarPlayerEntry) ? *(f32*)0x005F1A44 : 0.5f;
+                if (flags & 0x400) {
+                    hal_MtxRotateZ(m, (f32)(crt_sin((double)g_HangarClock / (double)9.0f) * (double)amp));
+                    hal_MtxRotateX(m, (f32)(crt_sin((double)g_HangarClock / (double)11.0f) * (double)amp));
+                }
+            }
+            hal_MtxRotateZ(m, *(f32*)(e + 0x20));
+            hal_MtxRotateX(m, *(f32*)(e + 0x18));
+            hal_MtxRotateY(m, *(f32*)(e + 0x1c));
+        } else {
+            if (i == g_HangarSlideA) {
+                volatile f32 d = *(u16*)(e + 0x256) == 0 ? g_HangarDt : -g_HangarDt;
+                volatile f32* px = (volatile f32*)(e + 0xc);   // stored, then reloaded for the limit tests
+                *px = (f32)((double)2.0f * (double)d + (double)*px);
+                if ((!(*px >= -14.0f) && *(u16*)(e + 0x256) != 0) || (*px > 14.0f && *(u16*)(e + 0x256) == 0))
+                    *(u16*)(e + 0x256) = (u16)~*(u16*)(e + 0x256);
+            } else if (i == g_HangarDriftA || i == g_HangarDriftB) {
+                volatile f32* px = (volatile f32*)(e + 0xc);
+                *px = (f32)((double)*px - (double)g_HangarDt / (double)1.2717f);
+                if (!(*px >= -50.0f))   // a NaN also wraps
+                    *px = 50.0f;
+            }
+            hal_MtxRotateX(m, *(f32*)(e + 0x18));
+            hal_MtxRotateY(m, *(f32*)(e + 0x1c));
+            hal_MtxRotateZ(m, *(f32*)(e + 0x20));
+        }
+        hal_MtxAddTranslation(m, *(f32*)(e + 0xc), *(f32*)(e + 0x10), *(f32*)(e + 0x14));
+        if (flags & 1) {
+            if (flags & 0x200)
+                Glow_Draw(*(void**)(e + 0x1f4), (f32*)0x005F1A48, (i == g_HangarPlayerEntry) ? g_HangarPlayerGlow : 3.0f);
+            if (*(u32*)(e + 0x218) != 0) {
+                u16 pitch = *(u16*)(e + 0x254);
+                sndFXPitchBend(sndCheckEmitter(e + 0x210), pitch);
+                *(f32*)(e + 0x24) = (f32)((double)*(f32*)(e + 0xc) - (double)*(f32*)(e + 0x30));
+                *(f32*)(e + 0x28) = (f32)((double)*(f32*)(e + 0x10) - (double)*(f32*)(e + 0x34));
+                *(f32*)(e + 0x2c) = (f32)((double)*(f32*)(e + 0x14) - (double)*(f32*)(e + 0x38));
+                snd3d_SetEmitter(e + 0x210, (f32*)(e + 0xc), (f32*)(e + 0x24), e[0x25b]);
+            }
+        }
+        if ((i == g_HangarOptEntryA && g_HangarOptionA == 0) || (i == g_HangarOptEntryB && g_HangarOptionB == 0) ||
+            (flags & 0x800))
+            continue;
+        Hangar_UpdateVisible(i);
+    }
+}
+RE_HOOK(0x0044624C, Hangar_DrawObjects);
+
 #define g_HangarResult      RE_GLOBAL(0x006482F4, s32)    // 0xfffffe = back
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
 #define g_HangarCraftLabel  RE_ARRAY(0x005F1A70, u8)      // selected index -> label variant
