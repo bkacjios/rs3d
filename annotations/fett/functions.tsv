@@ -683,51 +683,51 @@
 00557020	Dlg_ProgressOpen	void * __cdecl Dlg_ProgressOpen(const char *title, s32 a, s32 b)	GUI+0x9c: opens the progress dialog ('Processing Records', Cancel button)
 00557263	Dlg_ProgressUpdate	s32 __cdecl Dlg_ProgressUpdate(void **dlg, s32 cur, s32 max, const char *fmt, ...)	GUI+0xa0: updates bar and text, returns nonzero when cancelled
 005575d6	Dlg_ProgressClose	void __cdecl Dlg_ProgressClose(void *dlg)	GUI+0xa4
-00557610	Dlg_Run	s32 __cdecl Dlg_Run(void *parent, void *template)	GUI+0x98: runs a dialog from an item template table (labels, buttons with 'Cancel', edit fields)
+00557610	Dlg_Run	s32 __cdecl Dlg_Run(const GuiColors *colors, DlgTemplate *t)	GUI+0x98: dialog from a DlgTemplate (items kind 0 button, 1 number slider, 2 radio group, 4 choice, 6 caption, 7 frame, 8 text field); item callbacks set t->result (1 / 2 end, 3 reload controls, 4 repaint)
 0055807a	Dlg_ListItemEvent2	s32 __cdecl Dlg_ListItemEvent2(void *ctx, s32 msg, s32 a, s32 w, s32 value)	as Dlg_ListItemEvent but first stores value through w->link
 005580de	Dlg_ListItemEvent	s32 __cdecl Dlg_ListItemEvent(void *ctx, s32 msg, s32 a, s32 w)	list item msg 5: calls the list callback with the item index
 00558137	Dlg_Fn558137		role not identified yet; size 142
 005581c5	Dlg_ListItemEvent3	s32 __cdecl Dlg_ListItemEvent3(void *ctx, s32 msg, s32 a, s32 w, s32 value)	identical to Dlg_ListItemEvent2
-00558229	Dlg_Fn558229		role not identified yet; size 409
-005583c2	Dlg_Fn5583c2		role not identified yet; size 473
-005585a0	Dlg_ChooseFromListEx	s32 __cdecl Dlg_ChooseFromListEx(void *parent, void *list, s32 count, s32 multi, s32 *selection, void *callback)	GUI+0x94: list picker with callback
+00558229	Dlg_RunSliderNotify	s32 __cdecl Dlg_RunSliderNotify(GuiWindow *win, s32 msg, s32 a, DlgItem *item, s32 position)	Dlg_Run: number slider scroll bar moved (name is a guess)
+005583c2	Dlg_RunSetNumberNotify	s32 __cdecl Dlg_RunSetNumberNotify(GuiWindow *win, s32 msg, s32 a, DlgItem *item)	Dlg_Run: "#" button of a number slider, asks for the number with Dlg_GetStringCore (name is a guess)
+005585a0	Dlg_ChooseFromListEx	s32 __cdecl Dlg_ChooseFromListEx(const GuiColors *colors, const char *title, s32 count, s32 linesPerRow, s32 *selection, const char *(__cdecl *getText)(s32))	GUI+0x94: list picker with Okay / Cancel, arrow and page keys; the label control is Dlg_ListBoxNotify, the scroll bar notify is 558bfc
 00558bfc	Dlg_Fn558bfc		role not identified yet; size 140
-00558c88	Dlg_Fn558c88		role not identified yet; size 653
-00558f20	Dlg_EditText	s32 __cdecl Dlg_EditText(void *parent, const char *title, s32 maxLen, char *buf, char *out)	GUI+0x90: multi line text edit ('Edit Text')
+00558c88	Dlg_ListBoxNotify	s32 __cdecl Dlg_ListBoxNotify(GuiWindow *win, s32 msg, s32 a, DlgListBox *list, s32 x, s32 y)	paint / mouse of the list label of Dlg_ChooseFromListEx (name is a guess)
+00558f20	Dlg_EditText	s32 __cdecl Dlg_EditText(const GuiColors *colors, const char *title, s32 maxLen, char **textPtr, char *text)	GUI+0x90: multi line text editor dialog (Getedit.c) that remembers its rectangle in 0x6cfc80..8c
 00559350	Dlg_GetString	s32 __cdecl Dlg_GetString(void *parent, const char *title, s32 maxLen, char *buf, char *initial)	GUI+0x84: single line string input
-00559373	Dlg_GetStringCore	s32 __cdecl Dlg_GetStringCore(void *parent, const char *title, s32 maxLen, char *buf, char *initial, u32 flags)	shared by the three GetString variants
+00559373	Dlg_GetStringCore	s32 __cdecl Dlg_GetStringCore(const GuiColors *colors, const char *title, s32 maxLen, char *buf, const char *initial, u32 flags)	shared by the three GetString variants; first argument is the colour table (0 = default), not a parent
 0055984e	Dlg_StringProc	s32 __cdecl Dlg_StringProc(void *win, s32 msg, s32 a, s32 b, s32 key)	Return key (msg 3) sets *b = 1; returns 2
 0055986d	Dlg_GetStringUpper	s32 __cdecl Dlg_GetStringUpper(void *parent, const char *title, s32 maxLen, char *buf, char *initial)	GUI+0x88: Dlg_GetStringCore with flag 0x10000
 00559893	Dlg_GetStringNumber	s32 __cdecl Dlg_GetStringNumber(void *parent, const char *title, s32 maxLen, char *buf, char *initial)	GUI+0x8c: Dlg_GetStringCore with flag 0x200000
-005598c0	Dlg_MessageBox	s32 __cdecl Dlg_MessageBox(void *parent, const char *title, const char *yes, const char *no, s32 a, s32 w, s32 h, s32 b, const char *text)	GUI+0x80: message box with two buttons ('^f01' markup text)
-00559eb0	Dlg_ChooseFromList	s32 __cdecl Dlg_ChooseFromList(void *parent, const char *title, s32 count, char **names, char *hotkeys)	GUI+0x7c: list picker, returns the selected index (-1 cancel)
+005598c0	Dlg_MessageBox	s32 __cdecl Dlg_MessageBox(const GuiColors *colors, const char *title, const char *btn1, const char *btn2, const char *btn3, s32 key1, s32 key2, s32 key3, const char *fmt, ...)	GUI+0x80: message box with up to three buttons and a printf style message; returns 0 / 1 / 2
+00559eb0	Dlg_ChooseFromList	s32 __cdecl Dlg_ChooseFromList(const GuiColors *colors, const char *title, s32 count, const char **names, const s32 *hotkeys)	GUI+0x7c: one button per name, returns the index pressed (set by Dlg_ChooserProc), -1 for Escape
 0055a1d3	Dlg_ChooserProc	s32 __cdecl Dlg_ChooserProc(void *win, s32 msg, s32 a, s32 b)	msg 5 stores b in 0x6cfc90; returns 2
-0055a1f0	Dlg_Slot30	s32 __cdecl Dlg_Slot30(void *parent, const char *title, void *arg)	GUI+0x78 / DIALOG+0x04 (role unidentified)
-0055abc2	Dlg_Fn55abc2		role not identified yet; size 329
+0055a1f0	Dlg_ValueDialog	s32 __cdecl Dlg_ValueDialog(const GuiColors *colors, const char *title, s32 count, ...)	GUI+0x78: up to 10 rows of (text, int *value, lo, hi): hi > 0 a number field + scroll bar, else a radio row with TAB separated labels (name is a guess)
+0055abc2	Dlg_ValueApply	void __cdecl Dlg_ValueApply(DlgValueRow *row)	Dlg_ValueDialog: read the number field text back into row->value, clamped to lo..hi (name is a guess)
 0055ad0b	Dlg_SliderEvent	s32 __cdecl Dlg_SliderEvent(void *ctx, s32 msg, s32 a, u8 *w, s32 position)	number slider: value text "%ld" sent to the owner proc
-0055ad8c	Dlg_Fn55ad8c		role not identified yet; size 242
-0055ae7e	Dlg_Fn55ae7e		role not identified yet; size 122
-0055af00	Dlg_Slot29	s32 __cdecl Dlg_Slot29(void *parent, const char *title, void *arg)	GUI+0x74 / DIALOG+0x00 (role unidentified)
-0055b4ee	Dlg_Fn55b4ee		role not identified yet; size 245
-0055b5e3	Dlg_Fn55b5e3		role not identified yet; size 947
-0055b996	Dlg_Fn55b996		role not identified yet; size 237
-0055ba90	Dlg_FileRequester	s32 __cdecl Dlg_FileRequester(void *parent, const char *title, char *path, void *filter)	GUI+0x70: file requester with a drive list, 'Goto...', '- PARENT -' entry
-0055c2c4	Dlg_Fn55c2c4		role not identified yet; size 1213
-0055c7b0	Dlg_Fn55c7b0		role not identified yet; size 1595
-0055cdeb	Dlg_Fn55cdeb		role not identified yet; size 757
-0055d108	Dlg_Fn55d108		role not identified yet; size 411
-0055d2a3	Dlg_Fn55d2a3		role not identified yet; size 480
-0055d483	Dlg_Fn55d483		role not identified yet; size 502
-0055d679	Dlg_TextScrollEvent	s32 __cdecl Dlg_TextScrollEvent(void *ctx, s32 msg, s32 a, u8 *w, s32 value)	text editor scroll: +0x8128 = +0x8130 * value, repaint
-0055d6d2	Dlg_Fn55d6d2		role not identified yet; size 270
-0055d7e0	Dlg_Fn55d7e0		role not identified yet; size 196
-0055d8a4	Dlg_TextBarEvent	s32 __cdecl Dlg_TextBarEvent(void *ctx, s32 msg, s32 a, u8 *w, s32 value)	text editor scroll bar position event
-0055d911	Dlg_CreateEditControl	void __cdecl Dlg_CreateEditControl(void *unused, u8 *dlg)	creates control kind 0x1a into dlg+0x340
-0055d936	Dlg_Fn55d936		role not identified yet; size 297
-0055da60	Dlg_Slot27	s32 __cdecl Dlg_Slot27(void *parent, const char *title, void *arg)	GUI+0x6c (role unidentified)
-0055dc3a	Dlg_Fn55dc3a		role not identified yet; size 406
-0055ddd0	Dlg_Fn55ddd0		role not identified yet; size 1615
-0055e41f	Dlg_Fn55e41f		role not identified yet; size 1761
+0055ad8c	Dlg_ValueRadioNotify	s32 __cdecl Dlg_ValueRadioNotify(GuiWindow *win, s32 msg, s32 a, DlgValueRow *row, s32 p1)	Dlg_ValueDialog radio row: splits row->text at TABs into 0x6cfc98 and stores the choice (name is a guess)
+0055ae7e	Dlg_ValueFieldNotify	s32 __cdecl Dlg_ValueFieldNotify(GuiWindow *win, s32 msg, s32 a, DlgValueRow *row, s32 key)	Dlg_ValueDialog number field: Return / Tab move on, Apply (name is a guess)
+0055af00	Dlg_FileDialog	s32 __cdecl Dlg_FileDialog(const GuiColors *colors, const char *title, char *dirOut, char *nameOut, DlgFileFilter *filter, const char *dirIn, const char *nameIn)	GUI+0x74: file dialog (name field, file list, File menu, Okay / Cancel)
+0055b4ee	Dlg_FileListOwnerNotify	s32 __cdecl Dlg_FileListOwnerNotify(GuiWindow *win, s32 msg, s32 code, s32 *done, s32 key)	owner callback of the file list in Dlg_FileDialog: copies the chosen name to the name field / accepts (name is a guess)
+0055b5e3	Dlg_FileMenuNotify	s32 __cdecl Dlg_FileMenuNotify(GuiWindow *w, s32 msg, s32 a, GuiWindow *list, s32 item)	File menu of Dlg_FileDialog: 0 Delete (Yes / No box), 1 Rename, 2 New Folder
+0055b996	Dlg_FileNameNotify	s32 __cdecl Dlg_FileNameNotify(GuiWindow *win, s32 msg, s32 a, s32 *done, s32 key)	owner callback of the name field in Dlg_FileDialog (Return accepts) (name is a guess)
+0055ba90	Win_CreateFileList	s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter)	creator of the file list control (kind 0x46, record 0x8144 bytes, class proc 55c2c4); was Dlg_FileRequester
+0055c2c4	Win_FileListProc		class proc of the file list (not ported yet)
+0055c7b0	Win_FileListPaint		paint of the file list (not ported yet)
+0055cdeb	FileList_Key	s32 __cdecl FileList_Key(GuiWindow *win, DlgFileList *l, s32 key)	file list key handling (arrows, Return, Tab, Backspace)
+0055d108	FileList_Click	void __cdecl FileList_Click(GuiWindow *win, DlgFileList *l, s32 x, s32 y, s32 buttons, s32 prevButtons)	file list mouse click / double click
+0055d2a3	FileList_Activate	void __cdecl FileList_Activate(GuiWindow *win, DlgFileList *l)	enter a directory / choose the selected file
+0055d483	FileList_ScrollIntoView	s32 __cdecl FileList_ScrollIntoView(GuiWindow *win, DlgFileList *l)	keep the selected entry visible
+0055d679	FileList_ScrollNotify	s32 __cdecl FileList_ScrollNotify(GuiWindow *ctx, s32 msg, s32 a, GuiWindow *listWin, s32 position)	file list scroll bar position event
+0055d6d2	FileList_DrivesNotify	s32 __cdecl FileList_DrivesNotify(GuiWindow *win, s32 msg, s32 a, GuiWindow *listWin)	"Drives" choice of the file list
+0055d7e0	FileList_GotoNotify	s32 __cdecl FileList_GotoNotify(GuiWindow *win, s32 msg, s32 a, GuiWindow *listWin)	"Goto..." button of the file list (asks for a path)
+0055d8a4	FileList_FilterNotify	s32 __cdecl FileList_FilterNotify(GuiWindow *ctx, s32 msg, s32 a, GuiWindow *listWin, s32 value)	filter choice of the file list
+0055d911	FileList_ListDrives	void __cdecl FileList_ListDrives(void *unused, DlgFileList *l)	fills the drives list (DirectoryVtbl.ListDrives(out, 0x1a, 0))
+0055d936	FileList_Fill	s32 __cdecl FileList_Fill(GuiWindow *win, DlgFileList *l)	reads a directory into the file list
+0055da60	Win_CreateScrollBar	s32 __cdecl Win_CreateScrollBar(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 value, s32 range, s32 step, s32 pageDen, s32 vertical)	creator of the scroll bar control (record 0x74, class proc 55dc3a, paint 55ddd0, mouse 55e41f); was Dlg_Slot27
+0055dc3a	Win_ScrollBarProc		class proc of the scroll bar (not ported yet)
+0055ddd0	Win_ScrollBarPaint		paint of the scroll bar (not ported yet)
+0055e41f	Win_ScrollBarMouse		mouse handling of the scroll bar with its own mouse loop (not ported yet)
 0055eb00	Dlg_TextEditor	s32 __cdecl Dlg_TextEditor(void *parent, const char *title, void *buf, s32 size)	GUI+0x68: text editor window (WobEdit)
 0055f150	WobEdit_Fn55f150		role not identified yet; size 1013
 0055f56f	WobEdit_Fn55f56f		role not identified yet; size 1776
