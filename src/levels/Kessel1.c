@@ -90,7 +90,7 @@ s32 __cdecl Mission_Kessel1_Update(f32 dt)
   flag1 = Script_GetFlag(5);
   if ((flag1 == 1) && (g_Kessel1_VarE0 == 0)) {
     g_Kessel1_VarE0 = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_PlayCutscene("camera1");
     Script_SayDelayed(0x267,0.0);
     Script_SendToActor("train_1_engine",0x3d4ccccd,0,0x40a00000);
@@ -99,14 +99,14 @@ s32 __cdecl Mission_Kessel1_Update(f32 dt)
   count2 = Script_GetCounter(3);
   if ((count2 == 1) && (g_Kessel1_VarE0 == 0)) {
     g_Kessel1_VarE0 = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x15f,0.0);
     Script_SayDelayed(0xfd,2.0);
   }
   count2 = Script_GetCounter(5);
   if ((count2 == 7) && (g_Kessel1_VarE8 == 0)) {
     g_Kessel1_VarE8 = 1;
-    Script_FailMission();
+    Script_WinMission();
     Script_SetBonusBit(1);
     Script_SetBonusBit(2);
     Script_SendToActor("train_1_engine",0x3ccccccd,0,0x40a00000);

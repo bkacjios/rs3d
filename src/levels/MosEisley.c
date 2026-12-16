@@ -210,16 +210,16 @@ s32 __cdecl Mission_MosEisley_Update(f32 dt)
       else {
         Script_SetBonusBit(3);
         Script_SetBonusBit(4);
-        Script_FailMission();
+        Script_WinMission();
       }
     }
     else {
-      Script_WinMission();
+      Script_FailMission();
       Script_SayDelayed(0x22a,0.3);
     }
   }
   else {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x229,0.3);
   }
   return 0;

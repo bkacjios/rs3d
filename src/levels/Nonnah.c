@@ -108,7 +108,7 @@ s32 __cdecl Mission_Nonnah_Update(f32 dt)
     }
     flag1 = Script_GetFlag(100);
     if (flag1 == 1) {
-      Script_WinMission();
+      Script_FailMission();
     }
     flag1 = Script_GetFlag(2);
     if (((flag1 == 1) &&
@@ -123,7 +123,7 @@ s32 __cdecl Mission_Nonnah_Update(f32 dt)
     }
     flag1 = Script_GetFlag(100);
     if (flag1 == 1) {
-      Script_WinMission();
+      Script_FailMission();
     }
     else {
       flag1 = Script_GetFlag(3);
@@ -140,7 +140,7 @@ s32 __cdecl Mission_Nonnah_Update(f32 dt)
     }
     flag1 = Script_GetFlag(100);
     if (flag1 == 1) {
-      Script_WinMission();
+      Script_FailMission();
     }
     count3 = Script_GetCounter(0x28);
     if ((0 < count3) && (flag1 = Script_GetFlag(0x6d), flag1 == 0)) {
@@ -152,7 +152,7 @@ s32 __cdecl Mission_Nonnah_Update(f32 dt)
     }
     flag1 = Script_GetFlag(0x6d);
     if (flag1 == 1) {
-      Script_WinMission();
+      Script_FailMission();
     }
   }
   flag1 = Script_GetFlag(0x80);
@@ -281,7 +281,7 @@ s32 __cdecl Mission_Nonnah_Update(f32 dt)
       (flag1 = Script_GetFlag(0x20), flag1 == 1)) &&
      ((flag1 = Script_GetFlag(0x21), flag1 == 1 &&
       (flag1 = Script_GetFlag(99), flag1 == 1)))) {
-    Script_FailMission();
+    Script_WinMission();
   }
   return 0;
 }

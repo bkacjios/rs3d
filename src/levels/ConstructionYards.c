@@ -47,37 +47,37 @@ s32 __cdecl Mission_ConstructionYards_Update(f32 dt)
 
   count2 = Script_GetCounter(0x22);
   if (count2 == 1) {
-    Script_WinMission();
+    Script_FailMission();
     Script_Say(0x65);
   }
   else {
     count2 = Script_GetCounter(0x23);
     if (count2 == 1) {
-      Script_WinMission();
+      Script_FailMission();
       Script_Say(0x65);
     }
     else {
       count2 = Script_GetCounter(0x24);
       if (count2 == 1) {
-        Script_WinMission();
+        Script_FailMission();
         Script_Say(0x65);
       }
       else {
         count2 = Script_GetCounter(0x25);
         if (count2 == 1) {
-          Script_WinMission();
+          Script_FailMission();
           Script_Say(0x65);
         }
         else {
           count2 = Script_GetCounter(0x26);
           if (count2 == 1) {
-            Script_WinMission();
+            Script_FailMission();
             Script_Say(0x65);
           }
           else {
             count2 = Script_GetCounter(0x27);
             if (count2 == 1) {
-              Script_WinMission();
+              Script_FailMission();
               Script_Say(0x65);
             }
             else {
@@ -107,7 +107,7 @@ s32 __cdecl Mission_ConstructionYards_Update(f32 dt)
               if ((count2 == 2) &&
                  (flag1 = Script_GetFlag(0xb), flag1 == 0)) {
                 Script_SetFlag(0xb,1);
-                Script_FailMission();
+                Script_WinMission();
               }
             }
           }

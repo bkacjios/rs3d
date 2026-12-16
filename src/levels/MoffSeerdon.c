@@ -98,7 +98,7 @@ s32 __cdecl Mission_MoffSeerdon_Update(f32 dt)
       flag1 = Script_GetFlag(0x66);
       if (flag1 == 1) {
         Script_SetBonusBit(4);
-        Script_FailMission();
+        Script_WinMission();
         Script_SayDelayed(0x1e1,0.3);
       }
       else {
@@ -325,12 +325,12 @@ s32 __cdecl Mission_MoffSeerdon_Update(f32 dt)
       }
     }
     else {
-      Script_WinMission();
+      Script_FailMission();
       Script_SayDelayed(0x17d,0.3);
     }
   }
   else {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x17c,0.3);
   }
   return 0;

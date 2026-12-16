@@ -85,7 +85,7 @@ s32 __cdecl Mission_Calamari_Update(f32 dt)
       num4 = Script_GetDifficulty();
       if (num4 == 0) {
         g_Calamari_Var98 = 1;
-        Script_WinMission();
+        Script_FailMission();
         Script_Say(0x250);
       }
     }
@@ -94,7 +94,7 @@ s32 __cdecl Mission_Calamari_Update(f32 dt)
       num4 = Script_GetDifficulty();
       if (num4 == 1) {
         g_Calamari_Var98 = 1;
-        Script_WinMission();
+        Script_FailMission();
         Script_Say(0x250);
       }
     }
@@ -103,7 +103,7 @@ s32 __cdecl Mission_Calamari_Update(f32 dt)
       num4 = Script_GetDifficulty();
       if (num4 == 2) {
         g_Calamari_Var98 = 1;
-        Script_WinMission();
+        Script_FailMission();
         Script_Say(0x250);
       }
     }
@@ -112,14 +112,14 @@ s32 __cdecl Mission_Calamari_Update(f32 dt)
       num4 = Script_GetDifficulty();
       if (num4 == 3) {
         g_Calamari_Var98 = 1;
-        Script_WinMission();
+        Script_FailMission();
         Script_Say(0x250);
       }
     }
     count1 = Script_GetCounter(2);
     if ((2 < count1) && (count5 == 0x14)) {
       g_Calamari_Var98 = 1;
-      Script_FailMission();
+      Script_WinMission();
       Script_SetBonusBit(2);
     }
     if (g_Calamari_VarA4 == 0) {

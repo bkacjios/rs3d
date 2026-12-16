@@ -32,7 +32,7 @@
 * `Script_AddDeferredCall(fn, delay)` runs `fn` after `delay` seconds (48 slots at 0x0064AF20). The delay is an f32.
 * Callbacks are named `Mission_<Level>_<Init|Start|End|Update>` for the table slots and `Mission_<Level>_<verbs>` for
   triggers, built from the `Script_*` calls they make (`Say<id>`, `Bonus<n>`, `Objective<n>`, `Cutscene...`, `Win`, `Fail`).
-* Objective and bonus bits: `Script_SetObjectiveBit`, `Script_SetBonusBit`. Win/lose: `Script_WinMission` / `Script_FailMission`.
+* Objective and bonus bits: `Script_SetObjectiveBit`, `Script_SetBonusBit`. Win/lose: `Script_FailMission` / `Script_WinMission`.
 * Actors in the level file can set flags and counters themselves (see below), which is what fires most events.
 
 ## Level actors

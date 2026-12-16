@@ -69,7 +69,7 @@ s32 __cdecl Mission_Bonus3_Update(f32 dt)
 
   count2 = Script_GetActorHealth("reb_generator");
   if ((count2 < 0x41) && (g_Bonus3_VarC8 == 0)) {
-    Script_WinMission();
+    Script_FailMission();
     g_Bonus3_VarC8 = 1;
     Script_PlayCutscene("camera_fail");
     Script_SayDelayed(0x11,0.0);
@@ -78,7 +78,7 @@ s32 __cdecl Mission_Bonus3_Update(f32 dt)
   }
   flag1 = Script_GetFlag(7);
   if ((flag1 == 1) && (g_Bonus3_VarC8 == 0)) {
-    Script_WinMission();
+    Script_FailMission();
     g_Bonus3_VarC8 = 1;
     Script_PlayCutscene("camera_fail");
     Script_SayDelayed(0x11,0.0);
@@ -87,7 +87,7 @@ s32 __cdecl Mission_Bonus3_Update(f32 dt)
   }
   count2 = Script_GetCounter(4);
   if ((count2 == 8) && (g_Bonus3_VarD4 == 0)) {
-    Script_FailMission();
+    Script_WinMission();
     Script_PlayCutscene("camera_win_cut_1");
     Script_SayDelayed(0x2be,0.0);
     Script_SayDelayed(0x2bf,1.0);
@@ -275,7 +275,7 @@ RE_HOOK(0x004E5CC4, Mission_Bonus3_Song_Jingle0_Later_Etc);
 // 0x004E5DCB: scheduled by 0x004E5CC4 after 5.50 s.
 void __cdecl Mission_Bonus3_Fail(void)
 {
-  Script_FailMission();
+  Script_WinMission();
   return;
 }
 RE_HOOK(0x004E5DCB, Mission_Bonus3_Fail);
@@ -283,7 +283,7 @@ RE_HOOK(0x004E5DCB, Mission_Bonus3_Fail);
 // 0x004E5DD5: scheduled by 0x004E5CC4 after 4.50 s.
 void __cdecl Mission_Bonus3_Win(void)
 {
-  Script_WinMission();
+  Script_FailMission();
   return;
 }
 RE_HOOK(0x004E5DD5, Mission_Bonus3_Win);

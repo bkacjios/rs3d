@@ -101,7 +101,7 @@ s32 __cdecl Mission_Corellia_Update(f32 dt)
   flag1 = Script_GetFlag(4);
   if ((0 < flag1) && (g_Corellia_Var8C == 0)) {
     g_Corellia_Var8C = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_DamageActor("Han_Solo_Stationary",99999);
     Script_DamageActor("Rieekan_Shuttle_Stationary",99999);
     Script_SayDelayed(0x140,0.0);
@@ -110,7 +110,7 @@ s32 __cdecl Mission_Corellia_Update(f32 dt)
   flag1 = Script_GetFlag(0x12);
   if ((0 < flag1) && (g_Corellia_Var8C == 0)) {
     g_Corellia_Var8C = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x237,0.0);
     Script_SayDelayed(6,0.0);
     Script_SayDelayed(0x5d,0.5);
@@ -120,13 +120,13 @@ s32 __cdecl Mission_Corellia_Update(f32 dt)
     Script_SetBonusBit(2);
     Script_SetBonusBit(3);
     Script_SetBonusBit(4);
-    Script_FailMission();
+    Script_WinMission();
     Script_SayDelayed(7,0.0);
   }
   flag1 = Script_GetFlag(0x15);
   if ((0 < flag1) && (g_Corellia_Var8C == 0)) {
     g_Corellia_Var8C = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x56,0.0);
     Script_SayDelayed(0x5d,0.5);
   }

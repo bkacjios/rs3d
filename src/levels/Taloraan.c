@@ -86,12 +86,12 @@ s32 __cdecl Mission_Taloraan_Update(f32 dt)
 
   count1 = Script_GetCounter(99);
   if (5 < count1) {
-    Script_FailMission();
+    Script_WinMission();
     Script_SayDelayed(0x21d,0.0);
   }
   count1 = Script_GetCounter(0x33);
   if (9 < count1) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x55,0.0);
   }
   return 0;

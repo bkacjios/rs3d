@@ -523,25 +523,25 @@ s16 __cdecl Script_Random(s32 n)
 }
 RE_HOOK(0x0040B49C, Script_Random);
 
-// 0x0040b4ad: loop event 4 (outside the normal loop mode: nothing).
-void __cdecl Script_WinMission(void)
+// 0x0040b4ad: loop event 4, mission lost (outside the normal loop mode: nothing).
+void __cdecl Script_FailMission(void)
 {
     if (g_LoopMode == 0) {
         g_LoopEvents = g_LoopEvents | 4;
         Speech_FadeOutCurrent();
     }
 }
-RE_HOOK(0x0040B4AD, Script_WinMission);
+RE_HOOK(0x0040B4AD, Script_FailMission);
 
-// 0x0040b4cc: loop event 8.
-void __cdecl Script_FailMission(void)
+// 0x0040b4cc: loop event 8, mission won.
+void __cdecl Script_WinMission(void)
 {
     if (g_LoopMode == 0) {
         g_LoopEvents = g_LoopEvents | 8;
         Speech_FadeOutCurrent();
     }
 }
-RE_HOOK(0x0040B4CC, Script_FailMission);
+RE_HOOK(0x0040B4CC, Script_WinMission);
 
 // 0x0040b4eb
 u8 __cdecl Script_IsRetry(void)

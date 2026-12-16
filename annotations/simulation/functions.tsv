@@ -541,8 +541,8 @@
 0040b486	Script_GetMissionTime	f32 __cdecl Script_GetMissionTime(void)	
 0040b491	Script_GetMissionTime2	f32 __cdecl Script_GetMissionTime2(void)	
 0040b49c	Script_Random	s16 __cdecl Script_Random(s32 n)	rand() % n
-0040b4ad	Script_WinMission	void __cdecl Script_WinMission(void)	loop event 4
-0040b4cc	Script_FailMission	void __cdecl Script_FailMission(void)	loop event 8
+0040b4ad	Script_FailMission	void __cdecl Script_FailMission(void)	loop event 4
+0040b4cc	Script_WinMission	void __cdecl Script_WinMission(void)	loop event 8
 0040b4eb	Script_IsRetry	u8 __cdecl Script_IsRetry(void)	
 0040b4fc	Script_SetByte7041de	void __cdecl Script_SetByte7041de(s32 v)	clamped 0..255
 0040b526	Script_AddEvent	u32 __cdecl Script_AddEvent(void *fn, u8 a, u8 b, u8 c, s32 d)	GameEvents_Add

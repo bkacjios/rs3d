@@ -194,7 +194,7 @@ s32 __cdecl Mission_KileII_Update(f32 dt)
   }
   count2 = Script_GetCounter(99);
   if (2 < count2) {
-    Script_FailMission();
+    Script_WinMission();
   }
   return 0;
 }

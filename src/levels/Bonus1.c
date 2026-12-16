@@ -69,7 +69,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   if (flag1 == 1) {
     flag1 = Script_GetFlag(7);
     if ((flag1 == 1) && (g_Bonus1_VarB8 == 0)) {
-      Script_FailMission();
+      Script_WinMission();
       Script_PlayCutscene("Camera_Win");
       Script_SayDelayed(0x182,0.0);
       Script_SayDelayed(0x253,0.0);
@@ -83,7 +83,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   if (flag1 == 1) {
     flag1 = Script_GetFlag(8);
     if ((flag1 == 1) && (g_Bonus1_VarB8 == 0)) {
-      Script_FailMission();
+      Script_WinMission();
       Script_PlayCutscene("Camera_Win");
       Script_SayDelayed(0x181,0.0);
       Script_SetFlag(0xb,1);
@@ -95,7 +95,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   if (flag1 == 1) {
     flag1 = Script_GetFlag(9);
     if ((flag1 == 1) && (g_Bonus1_VarB8 == 0)) {
-      Script_FailMission();
+      Script_WinMission();
       Script_PlayCutscene("Camera_Win");
       Script_SayDelayed(0x181,0.0);
       Script_SetFlag(0xb,1);
@@ -107,7 +107,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   if (flag1 == 1) {
     flag1 = Script_GetFlag(7);
     if ((flag1 == 1) && (g_Bonus1_VarB8 == 0)) {
-      Script_WinMission();
+      Script_FailMission();
       Script_PlayCutscene("Camera_Lose");
       Script_SayDelayed(0x3a,0.0);
       Script_SetFlag(10,1);
@@ -119,7 +119,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   if (flag1 == 1) {
     flag1 = Script_GetFlag(9);
     if ((flag1 == 1) && (g_Bonus1_VarB8 == 0)) {
-      Script_WinMission();
+      Script_FailMission();
       Script_PlayCutscene("Camera_Lose");
       Script_SayDelayed(0x3a,0.0);
       Script_SetFlag(10,1);
@@ -131,7 +131,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   if (flag1 == 1) {
     flag1 = Script_GetFlag(8);
     if ((flag1 == 1) && (g_Bonus1_VarB8 == 0)) {
-      Script_WinMission();
+      Script_FailMission();
       Script_PlayCutscene("Camera_Lose");
       Script_SayDelayed(0x3a,0.0);
       Script_SayDelayed(0x143,0.0);
@@ -148,7 +148,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
       if (flag1 == 0) {
         flag1 = Script_GetFlag(7);
         if ((flag1 == 0) && (g_Bonus1_VarB8 == 0)) {
-          Script_WinMission();
+          Script_FailMission();
           Script_PlayCutscene("Camera_Lose");
           Script_SayDelayed(0x26b,0.0);
           Script_SayDelayed(0x3a,0.0);
@@ -168,7 +168,7 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   }
   count2 = Script_GetCounter(2);
   if (1 < count2) {
-    Script_WinMission();
+    Script_FailMission();
     Script_PlayCutscene("Camera_Lose");
     Script_SayDelayed(0x26b,0.0);
     Script_SayDelayed(0x3a,0.0);
@@ -178,19 +178,19 @@ s32 __cdecl Mission_Bonus1_Update(f32 dt)
   }
   flag1 = Script_GetFlag(0x14);
   if ((flag1 == 1) && (g_Bonus1_VarB0 == 0)) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x1f0,0.0);
     g_Bonus1_VarB0 = 1;
   }
   flag1 = Script_GetFlag(0x15);
   if ((flag1 == 1) && (g_Bonus1_VarC4 == 0)) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x1f0,0.0);
     g_Bonus1_VarC4 = 1;
   }
   flag1 = Script_GetFlag(0x16);
   if ((flag1 == 1) && (g_Bonus1_VarB4 == 0)) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x1f0,0.0);
     g_Bonus1_VarB4 = 1;
   }

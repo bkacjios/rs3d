@@ -44,7 +44,7 @@ s32 __cdecl Mission_Sullust_Update(f32 dt)
 
   count1 = Script_GetCounter(0x3c);
   if (0 < count1) {
-    Script_FailMission();
+    Script_WinMission();
   }
   count1 = Script_GetCounter(0x32);
   if ((count1 == 0xc) && (g_Sullust_Var54 == 0)) {

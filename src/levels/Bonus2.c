@@ -64,13 +64,13 @@ s32 __cdecl Mission_Bonus2_Update(f32 dt)
      (flag1 = Script_GetFlag(100), flag1 != 0)) {
     flag1 = Script_GetFlag(10);
     if (flag1 == 1) {
-      Script_FailMission();
+      Script_WinMission();
     }
   }
   else {
     Script_SetFlag(100,1);
     Script_AddCounter(0x65,1);
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x2b8,0.0);
     Script_SayDelayed(0x1f0,0.0);
   }

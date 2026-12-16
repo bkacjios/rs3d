@@ -69,7 +69,7 @@ s32 __cdecl Mission_JadeMoon_Update(f32 dt)
   count1 = Script_GetCounter(2);
   if ((3 < count1) && (g_JadeMoon_VarB8 == 0)) {
     g_JadeMoon_VarB8 = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x11,1.0);
     Script_SayDelayed(0xdd,1.0);
     Script_SayDelayed(0x14b,0.5);
@@ -77,7 +77,7 @@ s32 __cdecl Mission_JadeMoon_Update(f32 dt)
   count1 = Script_GetCounter(4);
   if ((8 < count1) && (g_JadeMoon_VarB4 == 0)) {
     g_JadeMoon_VarB4 = 1;
-    Script_FailMission();
+    Script_WinMission();
     Script_SetBonusBit(1);
     Script_SetBonusBit(3);
   }

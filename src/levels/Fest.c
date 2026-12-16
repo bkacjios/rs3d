@@ -80,20 +80,20 @@ s32 __cdecl Mission_Fest_Update(f32 dt)
 
   count2 = Script_GetCounter(0x56);
   if (2 < count2) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x16b,1.0);
     return 0;
   }
   count2 = Script_GetCounter(0x57);
   if (count2 == 1) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x5d,1.0);
     Script_SayDelayed(0x55,0.3);
     return 0;
   }
   flag1 = Script_GetFlag(0x16);
   if (((flag1 == 1) && (g_Fest_Var04 == 1)) && (g_Fest_Var44 == 1)) {
-    Script_FailMission();
+    Script_WinMission();
     Script_PlayJingle(0);
     g_Fest_Var20 = 1;
     Script_SetBonusBit(1);
@@ -105,7 +105,7 @@ s32 __cdecl Mission_Fest_Update(f32 dt)
   }
   flag1 = Script_GetFlag(0x7c);
   if (((flag1 == 1) && (g_Fest_Var04 == 1)) && (g_Fest_Var00 == 1)) {
-    Script_FailMission();
+    Script_WinMission();
     Script_SetObjectiveBit(0,2);
     Script_SetBonusBit(2);
     Script_SayDelayed(0x21e,1.0);

@@ -71,25 +71,25 @@ s32 __cdecl Mission_Chandrila_Update(f32 dt)
 
   flag1 = Script_GetFlag(0x51);
   if (flag1 == 1) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x5d,0.0);
     Script_SayDelayed(0x14b,0.0);
   }
   count2 = Script_GetCounter(0x14);
   if (6 < count2) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x5d,0.0);
     Script_SayDelayed(0x14b,0.0);
   }
   count2 = Script_GetCounter(0x1f);
   if (2 < count2) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x5d,0.0);
     Script_SayDelayed(0x14b,0.0);
   }
   count2 = Script_GetCounter(10);
   if (3 < count2) {
-    Script_WinMission();
+    Script_FailMission();
     Script_SayDelayed(0x1d0,0.0);
   }
   count2 = Script_GetCounter(0x20);
@@ -98,7 +98,7 @@ s32 __cdecl Mission_Chandrila_Update(f32 dt)
     if (2 < count2) {
       flag1 = Script_GetFlag(0x61);
       if (flag1 == 1) {
-        Script_FailMission();
+        Script_WinMission();
       }
     }
   }

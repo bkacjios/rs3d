@@ -117,13 +117,13 @@ s32 __cdecl Mission_Kessel2_Update(f32 dt)
     count2 = Script_GetCounter(5);
     if (0 < count2) {
       g_Kessel2_VarF4 = 1;
-      Script_WinMission();
+      Script_FailMission();
       Script_SayDelayed(0x164,0.0);
     }
   }
   flag1 = Script_GetFlag(0xd);
   if (0 < flag1) {
-    Script_FailMission();
+    Script_WinMission();
     Script_SetBonusBit(1);
   }
   value3 = Script_GetActorAiValue("Evac_Shuttle");

@@ -89,15 +89,15 @@ s32 __cdecl Mission_GerrardV_Update(f32 dt)
 
   count2 = Script_GetCounter(0x10);
   if (2 < count2) {
-    Script_WinMission();
+    Script_FailMission();
   }
   count2 = Script_GetCounter(0xf);
   if (2 < count2) {
-    Script_WinMission();
+    Script_FailMission();
   }
   count2 = Script_GetCounter(0x1c);
   if ((0 < count2) && (g_GerrardV_VarA8 == 1)) {
-    Script_FailMission();
+    Script_WinMission();
     Script_SetBonusBit(1);
     Script_SetBonusBit(2);
   }
@@ -121,7 +121,7 @@ s32 __cdecl Mission_GerrardV_Update(f32 dt)
   flag1 = Script_GetFlag(0x1a);
   if ((flag1 == 1) && (g_GerrardV_VarAC == 0)) {
     g_GerrardV_VarAC = 1;
-    Script_WinMission();
+    Script_FailMission();
     Script_Say(0xc);
   }
   flag1 = Script_GetFlag(0xc);

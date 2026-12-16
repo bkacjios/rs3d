@@ -71,14 +71,14 @@ s32 __cdecl Mission_Barkhesh_Update(f32 dt)
   if (g_Barkhesh_Var74 == 0) {
     count2 = Script_GetCounter(0xd);
     if (4 < count2) {
-      Script_WinMission();
+      Script_FailMission();
       Script_SayDelayed(0x50,1.0);
       g_Barkhesh_Var74 = 1;
     }
     flag1 = Script_GetFlag(6);
     if (flag1 == 1) {
       g_Barkhesh_Var74 = 1;
-      Script_FailMission();
+      Script_WinMission();
       Script_SetBonusBit(1);
     }
   }
