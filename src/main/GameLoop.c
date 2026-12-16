@@ -37,6 +37,7 @@ RE_FUNC(0x00432D40, void, __cdecl,   Fonts_Init, ());          // 00432d40 (fron
 RE_FUNC(0x0043AC40, void, __cdecl,   LoadSave_Init, ());       // 0043ac40
 RE_FUNC(0x00475368, void, __cdecl,   Radar_Init, ());          // 00475368
 RE_FUNC(0x004DBF00, void, __cdecl,   PC_StartShell, ());
+RE_FUNC(0x0046C2C4, void, __cdecl,    App_SetDisplayMode, (s32 mode));          // body is a bare ret
 
 // 00469f15: stores a deferred call {fn, arg} in the first free of 48 slots
 // (slot byte +0xe = used, +0xd = 0, +0xc = 1). False when the table is full.
@@ -127,6 +128,7 @@ void __stdcall App_GameThreadMain(GsysThread* self)
     gsys_SetInputBuffer(GSYS_INPUT_MOUSE, &g_MouseState);
     Fonts_Init();
     crt_srand(1);
+    App_SetDisplayMode(1);
     LoadSave_Init();
     Radar_Init();
     g_Unk704fe0 = 0;
@@ -993,7 +995,6 @@ RE_HOOK(0x0046B6B3, GameLoop_OnRespawn);
 // intro): front end -> cutscene -> mission (GameLoop_Init/Run/Shutdown) -> result handling.
 // g_MissionResult codes: 0 died (retry), 1 success, 2 restart, 3 game over, 4 quit,
 // 5 quit demo, 6 back to the front end.
-RE_FUNC(0x0046C2C4, void, __cdecl,    App_SetDisplayMode, (s32 mode));          // body is a bare ret
 RE_FUNC(0x0043C230, void, __cdecl,    Frontend_Run, (void* gameInfo, u8 screen, u8 arg));
 RE_FUNC(0x0043C1C2, u8,   __cdecl,    Frontend_IsLowMemory, ());
 RE_FUNC(0x0043BC6F, u8,   __cdecl,    Settings_GetSeenBit, (u8 bit));

@@ -58,7 +58,12 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
             Craft_ThrottleFromStick(&target, &camDist, (s32)g_VwingBurnerEnded, dt);
             g_VwingBurnerEnded = 0.0f;
         }
-        // The original takes hal_VecDot(first matrix column, (0,-1,0)) here and drops the result.
+        {   // the craft's side axis against world up: the result is unused in the original too
+            const f32* m = (const f32*)((const u8*)Player_Craft(cv->player) + 0x250);
+            HalVec3 side = {m[0], m[3], m[6]};
+            HalVec3 up = {0.0f, -1.0f, 0.0f};
+            (void)hal_VecDot(&side, &up);
+        }
         if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) || Ctrl_IsActionDown(vars->player, ACT_BOOST) ||
             cv->boostTimer != 0.0f) {
             cv->yawGain = 50.0f;

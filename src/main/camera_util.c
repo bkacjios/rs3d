@@ -239,8 +239,8 @@ void __cdecl Camera_LookAtPoint(HalVec3* eye, HalVec3* target, f32* hpr, f32 rol
 RE_HOOK(0x0045DD0C, Camera_LookAtPoint);
 
 // 0x0045edf0: keep the eye groundClearance above the ground (y points down), except on level 10
-// and in the cockpit view (mode 3). The original returns nothing useful (it computes an unused
-// distance to the ground point).
+// and in the cockpit view (mode 3). It also computes an unused distance to the ground
+// point, as the original does.
 void __cdecl Camera_GroundClearance(Camera* cam)
 {
     if (g_CurrentLevelId == 10 || cam->mode == 3)
@@ -248,6 +248,8 @@ void __cdecl Camera_GroundClearance(Camera* cam)
     WorldHit hit;
     f32 h = cam_GetHeight(cam->view.t.x, cam->view.t.z, (void*)0x007064A4, &hit);
     f32 above = h - cam->view.t.y;
+    HalVec3 d = {cam->pos.x - hit.pos.x, cam->pos.y - hit.pos.y, cam->pos.z - hit.pos.z};
+    (void)hal_VecLength(&d);   // unused in the original too
     if (!(above >= cam->groundClearance)) {   // x87: NaN counts as too low
         cam->view.t.y = hit.pos.y - cam->groundClearance;
         cam->pos.y = cam->view.t.y;
