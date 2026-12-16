@@ -18,7 +18,7 @@
 typedef struct VideoDeviceList VideoDeviceList;
 struct GsysThread;
 
-typedef void (*AppPreInitFn)(struct VideoDeviceList *devices);   /* 0046bb80 App_SelectVideoDevice */
+typedef void (__stdcall *AppPreInitFn)(struct VideoDeviceList *devices);   /* 0046bb80 App_SelectVideoDevice */
 typedef void (__stdcall *AppThreadFn)(struct GsysThread *thread); /* 0046cc00 App_GameThreadMain (called with the thread record) */
 typedef void (*AppTimerFn)(void);
 
