@@ -4,6 +4,8 @@
 #include "simulation/craft_tuning.h"
 #include "simulation/sim.h"
 
+#include <windows.h>
+
 typedef struct YwingVars YwingVars;
 struct YwingVars {
     s32 player;            // +0x00
@@ -245,3 +247,83 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
     Craft_UpdateTrails(0, dt);
 }
 RE_HOOK(0x0042650D, Ywing_Update);
+
+// ---------------------------------------------------------------------------------------------
+// Debug helpers that follow the Y-wing code in the EXE (funcmap ywing.c).
+
+RE_FUNC(0x0056F060, u32, __fastcall, dbg_CaptureScreen, (u8** outPixels, u16* outW, u16* outH, u8* outBpp));
+RE_FUNC(0x0056F5C0, void, __fastcall, dbg_HalPrint, (const char* s));
+RE_FUNC(0x00584B00, u32, __cdecl, dbg_GsysFreeMemory, (void));
+RE_FUNC(0x0059E470, s32, __cdecl, dbg_sprintf, (char* buf, const char* fmt, ...));
+RE_FUNC(0x0059EBF0, void*, __cdecl, dbg_fopen, (const char* name, const char* mode));
+RE_FUNC(0x0059E740, u32, __cdecl, dbg_fwrite, (const void* buf, u32 size, u32 n, void* f));
+RE_FUNC(0x0059E9A0, s32, __cdecl, dbg_fclose, (void* f));
+
+// 00426d20: saves the front buffer to the first free "<prefix>NNN.bmp" (000..099; when all
+// exist, 099 is overwritten). 24-bit bottom-up BMP with the 12-byte core header. Quirk kept:
+// rows are not padded to 4 bytes, so widths that are not a multiple of 4 give a skewed image.
+void __cdecl Debug_SaveScreenshot(char* prefix)
+{
+    u8* pixels;
+    u16 w, h;
+    u8 bpp;
+    if ((u8)dbg_CaptureScreen(&pixels, &w, &h, &bpp) == 0)
+        return;
+    u32 fileSize = (u32)w * h * 3 + 0x1a;
+    u8 hdr[0x1a] = {
+        'B', 'M',
+        (u8)fileSize, (u8)(fileSize >> 8), (u8)(fileSize >> 16), (u8)(fileSize >> 24),
+        0, 0, 0, 0,
+        0x1a, 0, 0, 0,                  // pixel data offset
+        0x0c, 0, 0, 0,                  // BITMAPCOREHEADER
+        (u8)w, (u8)(w >> 8), (u8)h, (u8)(h >> 8),
+        1, 0,                           // planes
+        0x18, 0,                        // bits per pixel
+    };
+    char name[80];
+    for (s32 i = 0; i < 100; i++) {
+        dbg_sprintf(name, "%s%03d.bmp", prefix, i);
+        void* f = dbg_fopen(name, "rb");
+        if (f == NULL)
+            break;
+        dbg_fclose(f);
+    }
+    u8* row = gsys_malloc((u32)w * 3, 0);
+    if (row != NULL) {
+        void* f = dbg_fopen(name, "wb");
+        if (f != NULL) {
+            dbg_fwrite(hdr, 0x1a, 1, f);
+            for (s32 y = 0; y < (s32)h; y++) {
+                u8* d = row;
+                const u8* s = pixels + ((s32)h - 1 - y) * (s32)w * 3;
+                for (s32 x = 0; x < (s32)w; x++) {
+                    d[0] = s[2];        // RGB -> BGR
+                    d[1] = s[1];
+                    d[2] = s[0];
+                    s += 3;
+                    d += 3;
+                }
+                dbg_fwrite(row, w, 3, f);
+            }
+            dbg_fclose(f);
+        }
+        gsys_free(row);
+    }
+    gsys_free(pixels);
+}
+RE_HOOK(0x00426D20, Debug_SaveScreenshot);
+
+// 00427007: prints the free physical/virtual memory and the gsys heap use (64 MB pool) with
+// the HAL debug font. No callers.
+void __cdecl Debug_PrintMemory(void)
+{
+    MEMORYSTATUS ms;
+    char buf[80];
+    ms.dwLength = sizeof(ms);
+    GlobalMemoryStatus(&ms);
+    dbg_sprintf(buf, "Available: Phys: %d\n           Virt: %d", ms.dwAvailPhys, ms.dwAvailVirtual);
+    dbg_HalPrint(buf);
+    dbg_sprintf(buf, "GSYS-used: %d", 0x4000000 - dbg_GsysFreeMemory());
+    dbg_HalPrint(buf);
+}
+RE_HOOK(0x00427007, Debug_PrintMemory);
