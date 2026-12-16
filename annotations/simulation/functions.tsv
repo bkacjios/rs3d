@@ -400,7 +400,7 @@
 004d72e8	World_LoadCodes	void __cdecl World_LoadCodes(void)	tile code table ("codes") [I]
 004d7be6	World_Init	void __cdecl World_Init(void)	level terrain: fog/border colours, tile cache, heightmap, actors (called from GameLoop_Init)
 004d7dd9	World_Load	void __cdecl World_Load(void)	reads the level map resource [I]
-004d8948	World_InitMapNodes	void __cdecl World_InitMapNodes(void)	map_nodes_pool
+004d8948	World_InitMapNodes	void __cdecl World_InitMapNodes(s32 n)	map_nodes_pool
 004d8a11	World_Shutdown	void __cdecl World_Shutdown(void)	
 004d8a6f	World_FreeNodes	void __cdecl World_FreeNodes(void)	
 004d8a7f	World_SetVar6507f4	void __cdecl World_SetVar6507f4(s32 v)	

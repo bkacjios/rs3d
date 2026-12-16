@@ -448,3 +448,95 @@ s32 __cdecl World_GetSurfaceType(f32 x, f32 z, void* cache)
     return 0;
 }
 RE_HOOK(0x004CA7E6, World_GetSurfaceType);
+
+// ---------------------------------------------------------------------------------------------
+// src/world/world.c proper (0x004d4fc6..): level setup and teardown helpers.
+
+#define g_MapNodes       RE_GLOBAL(0x00703F8C, MapNode*) // map_nodes_pool
+#define g_MapNodeFree    RE_GLOBAL(0x00703DCC, u16)      // first free node [I]
+#define g_MapNodeUsed    RE_GLOBAL(0x00703DCE, u16)      // first used node, 0xffff none [I]
+#define g_WorldBuf40     RE_GLOBAL(0x00703F40, void*)
+#define g_WorldBufA8     RE_GLOBAL(0x00703FA8, void*)
+#define g_WorldBufAC     RE_GLOBAL(0x00703FAC, void*)
+#define g_WorldBuf90     RE_GLOBAL(0x00703F90, void*)
+#define g_WorldLevel     RE_GLOBAL(0x00704264, u32)      // g_CurrentLevel; 10 has no terrain
+#define g_WorldVar6507f4 RE_GLOBAL(0x006507F4, s32)
+#define g_WorldDetailA   RE_GLOBAL(0x00650744, s32)
+#define g_WorldDetailB   RE_GLOBAL(0x00650748, s32)
+#define g_WorldDetailTab RE_GLOBAL(0x006508DC, const void*)
+
+// Map node (12 bytes): doubly linked by index.
+typedef struct MapNode {
+    u16  prev;              // +0 0xffff none
+    u16  next;              // +2
+    u8   unk_04[4];
+    void* data;             // +8
+} MapNode;
+
+void __cdecl TileCache_Nop3(void);
+void __cdecl TileCache_Free(void);
+
+// 0x004d8948: n map nodes chained into one free list.
+void __cdecl World_InitMapNodes(s32 n)
+{
+    g_MapNodes = gsys_malloc(n * 0xc, 0);
+    if (g_MapNodes == NULL)
+        Assert_Fail("map_nodes_pool != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world.c", 0xbd);
+    for (s32 i = 0; i < n; i++) {
+        g_MapNodes[i].prev = (u16)(i - 1);
+        g_MapNodes[i].next = (u16)(i + 1);
+        g_MapNodes[i].data = NULL;
+    }
+    g_MapNodes[n - 1].next = 0xffff;
+    g_MapNodes[0].prev = 0xffff;
+    g_MapNodeUsed = 0xffff;
+    g_MapNodeFree = 0;
+}
+RE_HOOK(0x004D8948, World_InitMapNodes);
+
+// 0x004d8a6f
+void __cdecl World_FreeNodes(void)
+{
+    gsys_free(g_MapNodes);
+}
+RE_HOOK(0x004D8A6F, World_FreeNodes);
+
+// 0x004d8a11: frees the level's terrain buffers (level 10 has none of the tile data).
+void __cdecl World_Shutdown(void)
+{
+    if (g_WorldBuf40 != NULL) {
+        gsys_free(g_WorldBufA8);
+        gsys_free(g_WorldBufAC);
+        gsys_free(g_WorldBuf40);
+        g_WorldBuf40 = NULL;
+    }
+    if (g_WorldLevel != 10) {
+        TileCache_Nop3();
+        TileCache_Free();
+        World_FreeNodes();
+        gsys_free(g_WorldBuf90);
+    }
+}
+RE_HOOK(0x004D8A11, World_Shutdown);
+
+// 0x004d8a7f
+void __cdecl World_SetVar6507f4(s32 v)
+{
+    g_WorldVar6507f4 = v;
+}
+RE_HOOK(0x004D8A7F, World_SetVar6507f4);
+
+// 0x004d8a8c
+void __cdecl World_SetDetail(s32 a, s32 b)
+{
+    g_WorldDetailA = a;
+    g_WorldDetailB = b;
+}
+RE_HOOK(0x004D8A8C, World_SetDetail);
+
+// 0x004d8aa2: detail table (Debug_SetDetail, radar.c).
+void __cdecl World_SetDetailTable(const void* table)
+{
+    g_WorldDetailTab = table;
+}
+RE_HOOK(0x004D8AA2, World_SetDetailTable);
