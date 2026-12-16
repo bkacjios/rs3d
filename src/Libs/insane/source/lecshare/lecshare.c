@@ -104,6 +104,7 @@ s32 __cdecl LecShare_Startup(void)
         if (m->Startup) {
             s32 err = m->Startup();
             if (err) {
+                re_Log("LecShare_Startup: module %s failed (%d)\n", e->name, err);
                 if (g_lecShareHost.Error)
                     g_lecShareHost.Error("LecShare_Startup: Failed with module %s.", e->name);
                 LecShare_Shutdown();

@@ -310,7 +310,7 @@
 004e8350	JoyMod_Register	s32 JoyMod_Register(LecShareHost *host, void *param)	[__cdecl] LECMODULE=rogue_joystick, JOYSTICK=rogue
 004e8391	JoyMod_Configure	s32 JoyMod_Configure(void)	[__cdecl] returns 0
 004e8398	JoyMod_Unregister	void JoyMod_Unregister(void)	[__cdecl] quirk: unpublishes "JOYSTICK=insane" and "LECMODULE=insane_joystick", not its own names
-004e83be	JoyMod_Startup	void JoyMod_Startup(void)	[__cdecl]
+004e83be	JoyMod_Startup	s32 JoyMod_Startup(void)	[__cdecl]
 004e83c8	JoyMod_Shutdown	void JoyMod_Shutdown(void)	[__cdecl]
 004e83d2	JoyMod_Update	s32 JoyMod_Update(void)	[__cdecl] axes /8 from the selected joystick; 1 when any moved by > 20, a button or POV is active
 004e87c7	JoyMod_Open	s32 JoyMod_Open(void)	[__cdecl] refcounted; source = g_JoystickStates
@@ -341,7 +341,7 @@
 004e9477	MouseMod_Unregister	void MouseMod_Unregister(void)	[__cdecl]
 004e949d	MouseMod_Startup	s32 MouseMod_Startup(void)	[__cdecl] acquires SPRITE=pointer, VIDEO=getbounds, BITMAP=setimage; opens with the screen size
 004e957d	MouseMod_Shutdown	void MouseMod_Shutdown(void)	[__cdecl]
-004e95be	MouseMod_Poll	void MouseMod_Poll(void)	[__cdecl]
+004e95be	MouseMod_Poll	s32 MouseMod_Poll(void)	[__cdecl]
 004e95c8	MouseMod_Update	s32 MouseMod_Update(void)	[__cdecl] integrates g_MouseState deltas into a clamped cursor position, moves the pointer sprite
 004e97f2	MouseMod_Open	s32 MouseMod_Open(s32 width, s32 height)	[__cdecl] refcounted; 16x16 pointer sprite
 004e9952	MouseMod_Close	void MouseMod_Close(void)	[__cdecl]

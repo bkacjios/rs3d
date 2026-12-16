@@ -74,7 +74,8 @@ RE_HOOK(0x004E87C7, JoyMod_Open);
 void __cdecl JoyMod_Close(void) { g_JoyModRefs--; }   // 004e87ee
 RE_HOOK(0x004E87EE, JoyMod_Close);
 
-void __cdecl JoyMod_Startup(void) { JoyMod_Open(); }   // 004e83be
+// The original passes the callee's eax through; LecShare_Startup treats nonzero as failure.
+s32 __cdecl JoyMod_Startup(void) { return JoyMod_Open(); }   // 004e83be
 RE_HOOK(0x004E83BE, JoyMod_Startup);
 
 void __cdecl JoyMod_Shutdown(void) { JoyMod_Close(); }   // 004e83c8
@@ -314,7 +315,7 @@ s32 __cdecl MouseMod_Update(void);
 void __cdecl MouseMod_SetCursor(s32 shape);
 void __cdecl MouseMod_SetPosition(s32 x, s32 y, s32 buttons);
 
-void __cdecl MouseMod_Poll(void) { MouseMod_Update(); }   // 004e95be
+s32 __cdecl MouseMod_Poll(void) { return MouseMod_Update(); }   // 004e95be: passes Update's result through
 RE_HOOK(0x004E95BE, MouseMod_Poll);
 
 // 004e95c8: folds the polled mouse state into the cursor position (clamped to the screen) and
