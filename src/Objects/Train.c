@@ -510,3 +510,229 @@ void __cdecl Train_UpdateFollow(void* vars, f32 dt)
     AiGun_Update(VarAt(void*, vars, 0x38), user + 0xb4, dt, 0);
 }
 RE_HOOK(0x004B33F5, Train_UpdateFollow);
+
+// Per train type (vars +0xb2) aiming table of the gun mounts (0x90 bytes at 0x5FFAC4): aim offset relative to the target
+// (scaled by vars +0x88), added angle, and yaw / pitch limits, three entries each (one per gun).
+typedef struct TrainAimTable TrainAimTable;
+struct TrainAimTable {
+    f32 aim[3][3];      // +0x00
+    f32 tilt[3];        // +0x24 nonzero = the mount may turn all the way round
+    f32 yawMax[3];      // +0x30
+    f32 yawMin[3];      // +0x3c
+    f32 pitchMax[3];    // +0x48
+    f32 pitchMin[3];    // +0x54
+    f32 unused[12];     // +0x60
+};
+_Static_assert(sizeof(TrainAimTable) == 0x90, "TrainAimTable");
+#define g_TrainAim RE_ARRAY(0x005FFAC4, TrainAimTable)
+
+// The gun mount has no target: its yaw (+0x8c[i]) and pitch (+0x98[i]) turn back to straight ahead.
+static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
+{
+    HalVec3* const kForward = ((HalVec3*)(0x005FF910));   // (0, 0, 1)
+    HalMatrix m;
+    HalVec3 cur, axis, target;
+    hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4));
+    hal_MtxRotateY(&m, VarAt(f32, vars, 0x8c + i * 4));
+    hal_MtxTransformPoint(&m, kForward, &cur);
+    f32 angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
+    if (!(angle > 0.001f)) {
+        Train_StopLoopSfx_A(vars);
+        return;
+    }
+    if (!(angle <= 10.0f))
+        Train_StartLoopSfx_27(vars);
+    if (dt * 30.0f * *(f32*)(user + 8) < angle)
+        angle = dt * 30.0f * *(f32*)(user + 8);
+    hal_VecCross(&axis, &cur, kForward);
+    hal_VecNormalize(&axis);
+    HalQuat q;
+    hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+    hal_QuatRotateVector(&q, &cur, &target);
+    axis.x = target.x;
+    axis.y = 0.0f;
+    axis.z = target.z;
+    angle = Train_SignedAngleXZ(kForward, &axis);
+    hal_MtxSetRotY(&m, -angle);
+    hal_MtxTransformPoint(&m, &target, &axis);
+    axis.x = 0.0f;
+    VarAt(f32, vars, 0x8c + i * 4) = angle;
+    VarAt(f32, vars, 0x98 + i * 4) = Train_SignedAnglePitch(kForward, &axis);
+}
+
+// 0x004B4473: type 0 (locomotive): the two gun mounts (yaw +0x8c[i], pitch +0x98[i]) track the target; the yaw is not
+// used (stays 0), only the pitch follows, limited by the table. The mount sound starts when it turns more than 10 degrees.
+void __cdecl Train_UpdateMove_B(void* vars, f32 dt)
+{
+    HalVec3* const kForward = ((HalVec3*)(0x005FF910));
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    for (s32 i = 0; i < (VarAt(u8, vars, 0xb2) != 0) + 2; i++) {
+        HalMatrix m, inv;
+        Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        if (Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1) {
+            const TrainAimTable* t = &g_TrainAim[VarAt(u8, vars, 0xb2)];
+            u8 targetBuf[0x30];
+            f32* tf = Ai_GetTargetFrame(VarAt(void*, vars, 0x38), ((f32*)(targetBuf)));
+            HalVec3 local, dir, cur, axis;
+            hal_MtxTransformPoint(&inv, ((HalVec3*)(tf)), &local);
+            local.x = 0.0f;
+            local.y = t->aim[i][1] * VarAt(f32, vars, 0x88) + local.y;
+            local.z = t->aim[i][2] * VarAt(f32, vars, 0x88) + local.z;
+            hal_VecNormalizeTo(&dir, &local);
+            hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4));
+            hal_MtxRotateY(&m, VarAt(f32, vars, 0x8c + i * 4));
+            hal_MtxTransformPoint(&m, kForward, &cur);
+            f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
+            if (!(angle > 0.001f)) {
+                Train_StopLoopSfx_A(vars);
+                continue;
+            }
+            u8 moving = 0;
+            if (!(angle <= 10.0f))
+                moving = 1;
+            if (dt * 30.0f * *(f32*)(user + 8) < angle)
+                angle = dt * 30.0f * *(f32*)(user + 8);
+            hal_VecCross(&axis, &cur, &dir);
+            hal_VecNormalize(&axis);
+            HalQuat q;
+            hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+            hal_QuatRotateVector(&q, &cur, &dir);
+            VarAt(u32, vars, 0x8c + i * 4) = 0;
+            VarAt(f32, vars, 0x98 + i * 4) = Train_SignedAnglePitch(kForward, &dir);
+            f32* pitch = &VarAt(f32, vars, 0x98 + i * 4);
+            if (!(*pitch <= t->pitchMax[i])) {
+                *pitch = t->pitchMax[i];
+                moving = 0;
+            } else if (*pitch < t->pitchMin[i]) {
+                *pitch = t->pitchMin[i];
+                moving = 0;
+            }
+            if (moving)
+                Train_StartLoopSfx_27(vars);
+        } else {
+            Train_RelaxMount(vars, i, dt, user);
+        }
+    }
+}
+RE_HOOK(0x004B4473, Train_UpdateMove_B);
+
+// 0x004B385E: type 1 (carriage): the three gun mounts track the target (mount 0 when the target is in range, mounts 1 and 2
+// asked with the forward vector flipped and the actor's cone); like the locomotive but with yaw, an added angle per mount
+// and yaw / pitch limits (a mount with a nonzero added angle can turn all the way round). Types 2..4 do nothing and
+// type 0 forwards to UpdateMove_B.
+void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
+{
+    HalVec3* const kForward = ((HalVec3*)(0x005FF910));
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    u8 type0 = VarAt(u8, vars, 0xb2);
+    if (type0 >= 2 && type0 <= 4)
+        return;
+    if (VarAt(u8, vars, 0xb2) == 0) {
+        Train_UpdateMove_B(vars, dt);
+        return;
+    }
+    for (s32 i = 0; i < 3; i++) {
+        HalMatrix m, inv;
+        Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        u8 hasTarget;
+        if (VarAt(u8, vars, 0xb2) != 1)
+            return;
+        if (i == 0) {
+            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1;
+        } else if (i > 0 && i <= 2) {
+            HalVec3 fwd = *((HalVec3*)(((u8*)(vars)) + 0xc));
+            VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
+            VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
+            VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
+            u8* a = VarAt(u8*, vars, 0x34);
+            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 &&
+                        Ai_TargetInCone(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xfc),
+                                        *(f32*)(a + g_Difficulty * 4 + 0xf8)) == 1;
+            *((HalVec3*)(((u8*)(vars)) + 0xc)) = fwd;
+        } else {
+            continue;
+        }
+        if (hasTarget != 1) {
+            Train_RelaxMount(vars, i, dt, user);
+            continue;
+        }
+        const TrainAimTable* t = &g_TrainAim[VarAt(u8, vars, 0xb2)];
+        u8 targetBuf[0x30];
+        f32* tf = Ai_GetTargetFrame(VarAt(void*, vars, 0x38), ((f32*)(targetBuf)));
+        HalVec3 local, dir, cur, axis, target;
+        hal_MtxTransformPoint(&inv, ((HalVec3*)(tf)), &local);
+        local.x = t->aim[i][0] * VarAt(f32, vars, 0x88) + local.x;
+        local.y = t->aim[i][1] * VarAt(f32, vars, 0x88) + local.y;
+        local.z = t->aim[i][2] * VarAt(f32, vars, 0x88) + local.z;
+        hal_VecNormalizeTo(&dir, &local);
+        hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4) + t->tilt[i]);
+        hal_MtxRotateY(&m, VarAt(f32, vars, 0x8c + i * 4));
+        hal_MtxTransformPoint(&m, kForward, &cur);
+        f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
+        if (!(angle > 0.001f)) {
+            Train_StopLoopSfx_A(vars);
+            continue;
+        }
+        u8 moving = 0;
+        if (!(angle <= 10.0f))
+            moving = 1;
+        if (dt * 30.0f * *(f32*)(user + 8) < angle)
+            angle = dt * 30.0f * *(f32*)(user + 8);
+        hal_VecCross(&axis, &cur, &dir);
+        hal_VecNormalize(&axis);
+        HalQuat q;
+        hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+        hal_QuatRotateVector(&q, &cur, &target);
+        axis.x = target.x;
+        axis.y = 0.0f;
+        axis.z = target.z;
+        angle = Train_SignedAngleXZ(kForward, &axis);
+        hal_MtxSetRotY(&m, -angle + t->tilt[i]);
+        hal_MtxTransformPoint(&m, &target, &axis);
+        axis.x = 0.0f;
+        f32* yaw = &VarAt(f32, vars, 0x8c + i * 4);
+        f32* pitch = &VarAt(f32, vars, 0x98 + i * 4);
+        *yaw = angle + t->tilt[i];
+        *pitch = Train_SignedAnglePitch(kForward, &axis) + t->tilt[i];
+        if (t->tilt[i] == 0.0f) {
+            if (!(*yaw <= t->yawMax[i])) {
+                *yaw = t->yawMax[i];
+                moving = 0;
+            } else if (*yaw < t->yawMin[i]) {
+                *yaw = t->yawMin[i];
+                moving = 0;
+            }
+            if (!(*pitch <= t->pitchMax[i])) {
+                *pitch = t->pitchMax[i];
+                moving = 0;
+            } else if (*pitch < t->pitchMin[i]) {
+                *pitch = t->pitchMin[i];
+                moving = 0;
+            }
+        } else {
+            if (*yaw > 180.0f) {
+                if (360.0f - *yaw > t->yawMax[i]) {
+                    *yaw = 360.0f - t->yawMax[i];
+                    moving = 0;
+                }
+            } else if (*yaw > t->yawMax[i]) {
+                *yaw = t->yawMax[i];
+                moving = 0;
+            }
+            if (*pitch > 180.0f) {
+                if (360.0f - *pitch > t->pitchMax[i]) {
+                    *pitch = 360.0f - t->pitchMax[i];
+                    moving = 0;
+                }
+            } else if (-*pitch < t->pitchMin[i]) {
+                *pitch = -t->pitchMin[i];
+                moving = 0;
+            }
+        }
+        if (moving)
+            Train_StartLoopSfx_27(vars);
+    }
+}
+RE_HOOK(0x004B385E, Train_UpdateMove_A);
