@@ -24,11 +24,18 @@ RE_FUNC(0x00588F60, int, __cdecl, gsys_ErrorPrintf, (const char* fmt, ...));
 
 static const u32 kGuard = 0xCDCDCDCD;
 
-// 00584570 is 3 bytes long ("mov al,3; ret") and cannot carry a hook; kept for reference.
+// 00584570: "mov al,3; ret". Only 3 bytes, but padding follows, so the 5-byte jump fits.
 u8 __cdecl gsys_GetMemoryModel()
 {
     return 3;
 }
+RE_HOOK(0x00584570, gsys_GetMemoryModel);
+
+// 00587660: a single "ret" (callers ignore EAX), followed by padding.
+void __cdecl gsys_Nop(void)
+{
+}
+RE_HOOK(0x00587660, gsys_Nop);
 
 // out[0] = 0, out+4 = MHz, out+6 = CPU type, out+7 = processor count. The return value
 // is whatever the original leaves in AX: the MHz with the low byte cleared.
