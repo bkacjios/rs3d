@@ -7,6 +7,7 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "re/hook.h"
@@ -1075,3 +1076,266 @@ s32 __cdecl Script_Unpreprocess(s32 code)
     }
 }
 RE_HOOK(0x0050FBAA, Script_Unpreprocess);
+
+
+// ============================================================================================
+// Persistence and text form of code blocks (SCRIPT slots 3, 4, 5, 6)
+// ============================================================================================
+
+static void PutBE32(void *f, u32 v)
+{
+    g_scriptFile->Putc(f, (v >> 24) & 0xff);
+    g_scriptFile->Putc(f, (v >> 16) & 0xff);
+    g_scriptFile->Putc(f, (v >> 8) & 0xff);
+    g_scriptFile->Putc(f, v & 0xff);
+}
+
+static u32 GetBE32(void *f)
+{
+    u32 a = g_scriptFile->Getc(f);
+    u32 b = g_scriptFile->Getc(f);
+    u32 c = g_scriptFile->Getc(f);
+    u32 d = g_scriptFile->Getc(f);
+    return a << 24 | b << 16 | c << 8 | d;
+}
+
+// @ 0x0050e0b5  Script_ReadCode   (SCRIPT slot 5, "code_load")
+// Reads one code block in text form from the line-oriented file f:
+//   CODE n name        followed by n lines of source
+//   FCODE name         then "FCSTART" ... source lines ... "FCEND" (the .SLB form)
+//   XCODE name file    source is the content of another file
+// and creates the block (preprocessed) in `symtab`. Returns the code id, or 0 (nothing read, errors reported
+// through the host). The first line's read result is not checked.
+// Differences: the word buffer starts empty (the original's is stack garbage when the first line is blank).
+// Quirks kept: the file name and line buffers are 200 bytes with no bound check; in the XCODE case the
+// parameter f is overwritten by the opened file.
+s32 __cdecl Script_ReadCode(void *f, s32 symtab)
+{
+    char line[200 + 8];
+    char word[208] = "";
+    char fname[204];
+    s32 id = 0;
+    s32 count;
+
+    g_scriptFile->Gets(f, line, 200);
+    sscanf(line, "%s", word);
+    if (strcmp(word, "XCODE") == 0) {
+        sscanf(line, "%s %s", word, fname);
+        f = g_scriptFile->Open(fname, "rb");
+        if (f == NULL) {
+            g_scriptHost->Error("code_load(): Cannot open XCODE file %s.", fname);
+        } else {
+            g_scriptFile->Seek(f, 0, 2);
+            s32 size = g_scriptFile->Tell(f);
+            g_scriptFile->Seek(f, 0, 0);
+            Script_CopyTrimmed(word, Script_SkipWords(line, 2));
+            id = Script_AllocCode(size, symtab, word);
+            if (id != 0) {
+                ClamiCode *code = g_scriptCode[id - 1];
+                strcpy(code->xcodeFile, fname);
+                g_scriptFile->Read(f, code->text, size);
+            } else {
+                g_scriptHost->Error("Error allocating code block");
+            }
+            g_scriptFile->Close(f);
+        }
+    } else if (strcmp(word, "CODE") == 0) {
+        sscanf(line, "%s %d", word, &count);
+        Script_CopyTrimmed(word, Script_SkipWords(line, 2));
+        if (count != 0) {
+            id = Script_AllocCode(count * 200, symtab, word);
+            if (id != 0) {
+                char *p = g_scriptCode[id - 1]->text;
+                for (s32 i = 0; i < count; i++) {
+                    g_scriptFile->Gets(f, p, 200);
+                    p += strlen(p);
+                }
+            } else {
+                g_scriptHost->Error("Error allocating code block");
+            }
+        }
+    } else if (strcmp(word, "FCODE") == 0) {
+        Script_CopyTrimmed(word, Script_SkipWords(line, 1));
+        do {
+            if (g_scriptFile->Gets(f, line, 200) == NULL) {
+                g_scriptHost->Error("Unexpected End of File in FCODE block.");
+                return 0;
+            }
+            sscanf(line, "%s", fname);
+        } while (strcmp(fname, "FCSTART") != 0);
+        s32 bodyStart = g_scriptFile->Tell(f);
+        count = -1;
+        do {
+            if (g_scriptFile->Gets(f, line, 200) == NULL) {
+                g_scriptHost->Error("Unexpected End of File in FCODE block.");
+                return 0;
+            }
+            sscanf(line, "%s", fname);
+            count++;
+        } while (strcmp(fname, "FCEND") != 0);
+        if (count > 0) {
+            g_scriptFile->Seek(f, bodyStart, 0);
+            id = Script_AllocCode(count * 200, symtab, word);
+            if (id != 0) {
+                char *p = g_scriptCode[id - 1]->text;
+                for (s32 i = 0; i < count; i++) {
+                    g_scriptFile->Gets(f, p, 200);
+                    p += strlen(p);
+                }
+            } else {
+                g_scriptHost->Error("Error allocating code block");
+            }
+            g_scriptFile->Gets(f, line, 200);
+        }
+    } else {
+        g_scriptHost->Error("Unknown code type %s", word);
+    }
+    if (id != 0)
+        Script_Preprocess(id);
+    return id;
+}
+RE_HOOK(0x0050E0B5, Script_ReadCode);
+
+// @ 0x0050e643  Script_WriteCode   (SCRIPT slot 6)
+// Writes a code block in the text form Script_ReadCode reads, each line prefixed by `indent` blanks:
+// "CODE n name" + n lines (fewer than 5 lines), "FCODE name" + FCSTART/FCEND frame (5 or more),
+// "XCODE name file" for a block loaded from a file, "CODE 0" for an empty slot. The text is
+// unpreprocessed for writing and preprocessed again. Original return value (eax): the Preprocess
+// result or the last Printf's, unused by the vtable's void signature.
+// Quirk kept: the 76-byte indent buffer is not bounds checked.
+void __cdecl Script_WriteCode(void *f, s32 code, s32 indent)
+{
+    char pad[0x4c];
+    ClamiCode *c = code != 0 ? g_scriptCode[code - 1] : NULL;
+    pad[0] = '\0';
+    for (s32 i = 0; i < indent; i++)
+        strcat(pad, " ");
+    if (code != 0 && c != NULL && c->xcodeFile[0] == '\0') {
+        Script_Unpreprocess(code);
+        s32 lines = Script_CountLines(code);
+        if (lines < 5) {
+            g_scriptFile->Printf(f, "%sCODE %d %s\n", pad, lines, c->name);
+            for (s32 i = 0; i < lines; i++)
+                g_scriptFile->Printf(f, "%s\n", Script_GetLine(code, i));
+        } else {
+            g_scriptFile->Printf(f, "%sFCODE %s\n", pad, c->name);
+            g_scriptFile->Printf(f, "%s   FCSTART -----------------\n", pad);
+            for (s32 i = 0; i < lines; i++)
+                g_scriptFile->Printf(f, "%s\n", Script_GetLine(code, i));
+            g_scriptFile->Printf(f, "%s   FCEND -------------------\n", pad);
+        }
+        Script_Preprocess(code);
+    } else if (code != 0 && c->xcodeFile[0] != '\0') {
+        g_scriptFile->Printf(f, "%sXCODE %s %s\n", pad, c->xcodeFile, c->name);
+    } else {
+        g_scriptFile->Printf(f, "%sCODE 0\n", pad);
+    }
+}
+RE_HOOK(0x0050E643, Script_WriteCode);
+
+// @ 0x0050e82e  Script_Save   (SCRIPT slot 3)
+// Chunk "CODE" {"CHDR" len 12: u32 version 0x1001, u32 block count, u32 thread count}, then per code
+// block "BLCK" {u32 size, u32 index, raw block image: header + text (nothing of the text for XCODE blocks)}
+// and per thread "THRD" {u32 0x54cc, u32 index, u32 address of the block's text, raw 0x54c4-byte thread}.
+// Big endian; the chunk length is patched at the end. Returns 0 or -0x6c.
+s32 __cdecl Script_Save(void *f)
+{
+    s32 start = g_scriptFile->Tell(f);
+    if (g_scriptFile->Write(f, "CODExxxxCHDR", 0xc) == 0)
+        return -0x6c;
+    PutBE32(f, 0xc);
+    s32 blocks = 0;
+    for (s32 i = 0; i < g_scriptMaxCode; i++)
+        if (g_scriptCode[i] != NULL)
+            blocks++;
+    s32 threads = 0;
+    for (s32 i = 0; i < g_scriptMaxThreads; i++)
+        if (ThreadAt(i)->codeIndex != 0)
+            threads++;
+    PutBE32(f, 0x1001);
+    PutBE32(f, blocks);
+    PutBE32(f, threads);
+    for (s32 i = 0; i < g_scriptMaxCode; i++) {
+        ClamiCode *c = g_scriptCode[i];
+        if (c == NULL)
+            continue;
+        s32 textSize = c->xcodeFile[0] != '\0' ? 0 : c->textSize;
+        g_scriptFile->Write(f, "BLCK", 4);
+        PutBE32(f, textSize + 0x110);
+        PutBE32(f, i);
+        g_scriptFile->Write(f, c, textSize + 0x10c);
+    }
+    for (s32 i = 0; i < g_scriptMaxThreads; i++) {
+        ClamiThread *t = ThreadAt(i);
+        if (t->codeIndex == 0)
+            continue;
+        g_scriptFile->Write(f, "THRD", 4);
+        PutBE32(f, 0x54cc);
+        PutBE32(f, i);
+        PutBE32(f, (u32)g_scriptCode[t->codeIndex - 1]->text);
+        g_scriptFile->Write(f, t, kThreadSize);
+    }
+    s32 here = g_scriptFile->Tell(f);
+    g_scriptFile->Seek(f, start + 4, 0);
+    PutBE32(f, here - start - 8);
+    g_scriptFile->Seek(f, here, 0);
+    return 0;
+}
+RE_HOOK(0x0050E82E, Script_Save);
+
+// @ 0x0050eed9  Script_Load   (SCRIPT slot 4)
+// Resets the engine and reads a Script_Save chunk: returns 0, -0x6b (nothing to read), -0x66 (bad tag or
+// version), -1 (allocation failed) or -0x67 (an XCODE file cannot be opened; "Can't load code module").
+// Threads get their pc/base/end pointers moved from the saved text address to the new one.
+// Quirk kept: the index read from each BLCK/THRD record is stored in the loop counter itself, so the loop
+// runs until an index + 1 reaches the count, not for `count` records. Chunk sizes are not checked and the
+// indexes are not range checked.
+s32 __cdecl Script_Load(void *f)
+{
+    u8 tag[0x10];
+    Script_Reset();
+    if (g_scriptFile->Read(f, tag, 0x10) == 0)
+        return -0x6b;
+    u32 version = GetBE32(f);
+    s32 blocks = (s32)GetBE32(f);
+    s32 threads = (s32)GetBE32(f);
+    if (((u32)tag[0] << 24 | (u32)tag[1] << 16 | (u32)tag[2] << 8 | tag[3]) != 0x434f4445 /* "CODE" */ || version != 0x1001)
+        return -0x66;
+    s32 n;
+    for (n = 0; n < blocks; n++) {
+        u8 head[0x10c];
+        g_scriptFile->Read(f, tag, 8);
+        n = (s32)GetBE32(f);   // the index overwrites the loop counter
+        g_scriptFile->Read(f, head, 0x10c);
+        s32 textSize = ((ClamiCode *)head)->textSize;
+        g_scriptCode[n] = g_scriptMemory->Alloc(textSize + 0x10c, kSrcFile, 0x319);
+        if (g_scriptCode[n] == NULL)
+            return -1;
+        memset(g_scriptCode[n], 0, textSize + 0x10c);
+        memcpy(g_scriptCode[n], head, 0x10c);
+        if (g_scriptCode[n]->xcodeFile[0] != '\0') {
+            void *xf = g_scriptFile->Open(g_scriptCode[n]->xcodeFile, "rb");
+            if (xf == NULL) {
+                g_scriptHost->Error("Can't load code module %s", g_scriptCode[n]->xcodeFile);
+                return -0x67;
+            }
+            g_scriptFile->Read(xf, g_scriptCode[n]->text, g_scriptCode[n]->textSize);
+            g_scriptFile->Close(xf);
+        } else {
+            g_scriptFile->Read(f, (u8 *)g_scriptCode[n] + 0x10c, g_scriptCode[n]->textSize);
+        }
+    }
+    for (n = 0; n < threads; n++) {
+        g_scriptFile->Read(f, tag, 8);
+        n = (s32)GetBE32(f);
+        u32 oldText = GetBE32(f);
+        ClamiThread *t = ThreadAt(n);
+        g_scriptFile->Read(f, t, kThreadSize);
+        u32 delta = (u32)g_scriptCode[t->codeIndex - 1]->text - oldText;
+        t->exec.base = (char *)((u32)t->exec.base + delta);
+        t->exec.end = (char *)((u32)t->exec.end + delta);
+        t->exec.pc = (char *)((u32)t->exec.pc + delta);
+    }
+    return 0;
+}
+RE_HOOK(0x0050EED9, Script_Load);
