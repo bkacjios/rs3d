@@ -29,7 +29,7 @@ builds our safer variant (README, "Build options").
 | src/main/score.c | Hud_Handler (47a6b5) | `if (1)` with dead else (r_logo) | A | - |
 | src/Libs/insane/source/FILE/stdfile.c | StdFile_Length (51d40b) | stray 4th argument to the end seek | A | - |
 | src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
-| src/pc/game_settings.c | Game_GetSetting category 2 | `ok` undefined for other entries | C | RE_FIXES = 0 |
+| src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tools/frontend/emu/t_reset.py) |
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |
 | src/frontend/select_level.c select_craft.c cutscene.c | HalMaterial / CsMissile locals | only a few fields set | C | RE_FIXES = zeroed |
 
