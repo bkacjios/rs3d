@@ -31,11 +31,11 @@ u32 __cdecl Cutscene_NoOp(void)
 RE_HOOK(0x0042A0A8, Cutscene_NoOp);
 
 // 0042a460
-void __cdecl Cutscene_NoOp2(void) {}
+__attribute__((noipa)) void __cdecl Cutscene_NoOp2(void) {}
 RE_HOOK(0x0042A460, Cutscene_NoOp2);
 
 // 0042a719
-void __cdecl Cutscene_ShutdownWorld(void)
+__attribute__((noipa)) void __cdecl Cutscene_ShutdownWorld(void)
 {
     Speech_Shutdown();
     World_Shutdown();
@@ -43,7 +43,7 @@ void __cdecl Cutscene_ShutdownWorld(void)
 RE_HOOK(0x0042A719, Cutscene_ShutdownWorld);
 
 // 0042ddf2: free the text, drop every resource group, restore the saved AppDescriptor
-void __cdecl Cutscene_ReleaseResources(void)
+__attribute__((noipa)) void __cdecl Cutscene_ReleaseResources(void)
 {
     TextRes_Free();
     gsys_UnregisterResource(g_LevelResGroup);
@@ -120,7 +120,7 @@ Backdrop* __cdecl Cutscene_CreateFadeLayer(s16 xsize, s16 ysize)
 RE_HOOK(0x00432753, Cutscene_CreateFadeLayer);
 
 // 0043267a: start a fade to black over the screen (screen+0x10/+0x14 = width/height)
-void __cdecl Cutscene_FadeBegin(LayerPool* pool, const s32* screen, f32 speed)
+__attribute__((noipa)) void __cdecl Cutscene_FadeBegin(LayerPool* pool, const s32* screen, f32 speed)
 {
     if (g_CutsceneFade)
         return;
@@ -140,14 +140,14 @@ void __cdecl Cutscene_FadeBegin(LayerPool* pool, const s32* screen, f32 speed)
 RE_HOOK(0x0043267A, Cutscene_FadeBegin);
 
 // 00432b46
-u8 __cdecl Cutscene_FadeIsActive(void)
+__attribute__((noipa)) u8 __cdecl Cutscene_FadeIsActive(void)
 {
     return g_CutsceneFade != NULL;
 }
 RE_HOOK(0x00432B46, Cutscene_FadeIsActive);
 
 // 00432b57: like Fade_Update but "full" means alpha above 255 and the hold is 6 frames
-u8 __cdecl Cutscene_FadeUpdate(u32 unused0, u32 unused1, f32 dt)
+__attribute__((noipa)) u8 __cdecl Cutscene_FadeUpdate(u32 unused0, u32 unused1, f32 dt)
 {
     if (!g_CutsceneFade)
         return 0;
@@ -164,7 +164,7 @@ u8 __cdecl Cutscene_FadeUpdate(u32 unused0, u32 unused1, f32 dt)
 RE_HOOK(0x00432B57, Cutscene_FadeUpdate);
 
 // 00432bdd: remove the fade layer from the pool (the backdrop itself is not freed)
-void __cdecl Cutscene_FadeEnd(LayerPool* pool)
+__attribute__((noipa)) void __cdecl Cutscene_FadeEnd(LayerPool* pool)
 {
     if (!g_CutsceneFade)
         return;
@@ -174,7 +174,7 @@ void __cdecl Cutscene_FadeEnd(LayerPool* pool)
 RE_HOOK(0x00432BDD, Cutscene_FadeEnd);
 
 // 00432c0a
-f32 __cdecl Cutscene_GetFadeProgress(void)
+__attribute__((noipa)) f32 __cdecl Cutscene_GetFadeProgress(void)
 {
     if (!g_CutsceneFade)
         return 1.0f;
@@ -187,7 +187,7 @@ RE_FUNC(0x0046E051, void, __cdecl, Obj_Delete, (u16 id));
 void __cdecl Cutscene_StartWingRot(void);
 
 // 0042ed6e: delete every object of list `list`
-__attribute__((noinline)) void __cdecl Cutscene_FreeList(s32 list)
+__attribute__((noipa)) void __cdecl Cutscene_FreeList(s32 list)
 {
     u8 iter[8];
     u16 id;
@@ -208,7 +208,7 @@ u8 __cdecl Cutscene_BytesDiffer(const char* a, const char* b, u32 len)
 RE_HOOK(0x0042BC9E, Cutscene_BytesDiffer);
 
 // 0042e6a9: clear the 16 effect slots (0x14 bytes each at 006465b0: dword +0, byte +0x12)
-void __cdecl Cutscene_ClearSlots(void)
+__attribute__((noipa)) void __cdecl Cutscene_ClearSlots(void)
 {
     for (u16 i = 0; i < 0x10; i++) {
         *(u8*)(0x006465C2 + (u32)i * 0x14) = 0;
@@ -227,7 +227,7 @@ typedef struct CsNode {
 } CsNode;
 
 // 0042c8b3: make `list` (a child) the last child of `node`; next is not cleared when appending
-__attribute__((noinline)) void __cdecl Cutscene_LinkNode(CsNode* list, CsNode* node)
+__attribute__((noipa)) void __cdecl Cutscene_LinkNode(CsNode* list, CsNode* node)
 {
     list->parent = node;
     if (node->firstChild == NULL) {
@@ -296,7 +296,7 @@ u16 __cdecl Cutscene_FindKeyframe(const f32* track, f32* out, f32 t)
 RE_HOOK(0x0042B12F, Cutscene_FindKeyframe);
 
 // 0042d55f: group number of an object id from the 0x5e entry {id, group} table at 005ece10
-__attribute__((noinline)) s16 __cdecl Cutscene_FindGroup(u32 id)
+__attribute__((noipa)) s16 __cdecl Cutscene_FindGroup(u32 id)
 {
     s16 group = -1;
     const u16* table = (const u16*)0x005ECE10;
@@ -312,7 +312,7 @@ __attribute__((noinline)) s16 __cdecl Cutscene_FindGroup(u32 id)
 RE_HOOK(0x0042D55F, Cutscene_FindGroup);
 
 // 0042e702: claim a free one of the 16 effect slots (0x14 bytes at 006465b0)
-__attribute__((noinline)) void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)
+__attribute__((noipa)) void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)
 {
     for (u16 i = 0; i < 0x10; i++) {
         u8* slot = (u8*)0x006465B0 + (u32)i * 0x14;
@@ -330,7 +330,7 @@ RE_HOOK(0x0042E702, Cutscene_AllocSlot);
 
 // 0042ecbb: look through a model's node table (records: 7 byte name, count at +7, then count
 // 0x24 byte entries) for a node called `name` (at most 6 chars) and report flag < count
-__attribute__((noinline)) u8 __cdecl Cutscene_FindNode(void** model, const char* name, s32 flag)
+__attribute__((noipa)) u8 __cdecl Cutscene_FindNode(void** model, const char* name, s32 flag)
 {
     const char* rec = *(const char**)((u8*)*model + 0x30);
     while (*rec != '\0') {
@@ -347,7 +347,7 @@ RE_HOOK(0x0042ECBB, Cutscene_FindNode);
 
 // 0042a0b2: which (level, type) pairs have a cutscene: levels < 16 with type 0/1, plus type 2
 // for levels 3 and 0x13
-u8 __cdecl Cutscene_IsPlayable(u8 level, u8 type)
+__attribute__((noipa)) u8 __cdecl Cutscene_IsPlayable(u8 level, u8 type)
 {
     bool ok = level < 0x10 && type < 2;
     if (level == 3 && type == 2)
@@ -384,7 +384,7 @@ void* __cdecl Cutscene_CreateObject(const char* name, s32 list, u16* out)
 RE_HOOK(0x0042FE81, Cutscene_CreateObject);
 
 // 0042ff4b: store a 0x30 byte missile record in the first free (word at +0 == 0) of 64 slots
-__attribute__((noinline)) void __cdecl Cutscene_FindFreeMissile(const void* m)
+__attribute__((noipa)) void __cdecl Cutscene_FindFreeMissile(const void* m)
 {
     for (u32 i = 0; i < 0x40; i++) {
         u8* slot = (u8*)0x006468B8 + i * 0x30;
@@ -403,7 +403,7 @@ RE_FUNC(0x00473369, void, __cdecl, Particle_DestroyEmitter, (u16 id));
 RE_FUNC(0x0046E945, void, __cdecl, List_Free, (u16 list));
 
 // 0042f033: the Y-wing flyby model is only loaded for (level 4, type 1) and (level 7, type 0)
-void __cdecl Cutscene_InitYWing(s8 level, s8 type)
+__attribute__((noipa)) void __cdecl Cutscene_InitYWing(s8 level, s8 type)
 {
     RE_GLOBAL(0x00646824, void*) = NULL;
     if ((level == 4 && type == 1) || (level == 7 && type == 0)) {
@@ -442,7 +442,7 @@ RE_HOOK(0x0042F09F, Cutscene_UpdateYWing);
 
 // 00431201: free the object list held in slot `idx` (0x13c bytes per slot, list id at +0xb8
 // of the table at 00647630) together with its first emitter
-__attribute__((noinline)) void __cdecl Cutscene_SendListMessage(u32 idx)
+__attribute__((noipa)) void __cdecl Cutscene_SendListMessage(u32 idx)
 {
     u8* slot = RE_GLOBAL(0x00647630, u8*) + (idx & 0xff) * 0x13c;
     u16 list = *(u16*)(slot + 0xb8);
@@ -473,7 +473,7 @@ const char* __cdecl Frontend_GetTurretModelName(u8 objType)
 RE_HOOK(0x00432C4B, Frontend_GetTurretModelName);
 
 // 0042ff1a: free all 64 missile slots (word at +0 of each 0x30 byte record)
-void __cdecl Cutscene_ClearMissiles(void)
+__attribute__((noipa)) void __cdecl Cutscene_ClearMissiles(void)
 {
     for (u32 i = 0; i < 0x40; i++)
         *(u32*)((u8*)0x006468B8 + i * 0x30) = 0;
@@ -484,7 +484,7 @@ RE_FUNC(0x0056A0F0, u32, __fastcall, hal_GetFrameTiming, (HalFrameTiming* out));
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
 // 00431c20: like Frontend_GetFrameDelta but without the upper clamp (floor of 1/60 only)
-f32 __cdecl Cutscene_GetFrameTime(void)
+__attribute__((noipa)) f32 __cdecl Cutscene_GetFrameTime(void)
 {
     HalFrameTiming timing;
     hal_GetFrameTiming(&timing);
@@ -523,7 +523,7 @@ RE_FUNC(0x004734B1, void, __cdecl, Particle_SetEmitterPos, (s16 id, f32* pos));
 
 // 0042a891: send the draw message (4, args at 006467b0) to lists 3,4,6,8,10,7 and the world node,
 // then push the static node at 006475d0 on the front of the view's node list *view.
-void __cdecl Cutscene_SendDrawMessages(u32* view)
+__attribute__((noipa)) void __cdecl Cutscene_SendDrawMessages(u32* view)
 {
     void* args = (void*)0x006467B0;
     msg_SendToList(g_CsObjLists[3], 4, args);
@@ -566,7 +566,7 @@ RE_HOOK(0x0042DB0A, Cutscene_UpdateExtraObjects);
 
 // 0043110f: for each of the obj's (+0x4a) craft slots with a list: move the list's first emitter
 // to (0, -0.1, -0.4) in the slot's matrix (+0x88); if the list has no emitter left, free the list.
-void __cdecl Cutscene_ComputeBounds(u8* obj)
+__attribute__((noipa)) void __cdecl Cutscene_ComputeBounds(u8* obj)
 {
     for (u32 i = 0; i < *(u16*)(obj + 0x4a); i++) {
         u16 list = *(u16*)(g_CsSlots + i * 0x13c + 0xb8);
@@ -659,7 +659,7 @@ RE_HOOK(0x0042E792, Cutscene_StartWingRot);
 // 0042e915: advance the 16 wing-rotation slots (0x14 bytes at 006465b0: +0 from, +4 to, +8 start
 // time, +0xc end time, +0x10 craft, +0x12 active). Angle = smoothstep(clamped progress) between
 // from and to; at progress > 1 the slot ends with from = to.
-void __cdecl Cutscene_UpdateWingRot(f32 dt)
+__attribute__((noipa)) void __cdecl Cutscene_UpdateWingRot(f32 dt)
 {
     for (u16 i = 0; i < 0x10; i++) {
         u8* s = (u8*)0x006465B0 + (u32)i * 0x14;
@@ -706,7 +706,7 @@ RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
 // (bars = 70/480 of the height, none for type 0x13), switch mode, register the "data" resource
 // groups, init object pools, sounds, text and subtitles, fill the screen record `out`
 // (+0x10/+0x14 w/h, +0x18/+0x1c centre, +0x20/+0x24/+0x28 view constants) and create two layer pools.
-void __cdecl Cutscene_InitDisplay(s32* out, s8 type)
+__attribute__((noipa)) void __cdecl Cutscene_InitDisplay(s32* out, s8 type)
 {
     u8* app = (u8*)0x005F8898;
     hal_MemCopy((void*)0x006474E8, app, 0x4c);
@@ -761,7 +761,7 @@ RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, H
 // 0042a728: build the static draw-message block at 006467b0 (view list head `out`, four list heads
 // at 00646798.., the node at 006475d0 and the dummy object at 00647760 with a 512.0 radius) and
 // the view matrix translation from the frame of `m`.
-void __cdecl Cutscene_InitNodeMatrices(u32* out, HalMatrix* m)
+__attribute__((noipa)) void __cdecl Cutscene_InitNodeMatrices(u32* out, HalMatrix* m)
 {
     *out = 0;
     for (u8 i = 0; i < 4; i++)
@@ -1007,7 +1007,7 @@ RE_FUNC(0x0043AA6F, FontLayer*, __cdecl, LayerPool_BuildDrawList, (LayerPool* p)
 // first link when byte 00646820 is set) with no layers, 3) the original lists plus the subtitle pool
 // 0064623c, and 4) the optional Y-wing model (00646824) alone with a narrow view (+0x24 = 0.1171875,
 // +0x28 = 27.34375). `flag` is the cutscene type (0x13 / 10 change the border setup).
-void __cdecl Cutscene_RenderView(u32* v, s8 flag)
+__attribute__((noipa)) void __cdecl Cutscene_RenderView(u32* v, s8 flag)
 {
     if (RE_GLOBAL(0x006474B8, u8) > 0) {
         hal_SetBorderColor(0, 0, 0);
@@ -1133,7 +1133,7 @@ RE_FUNC(0x0048AF00, u8, __cdecl, Speech_Init, (u8 packageId, u8 volume));
 // per-level extras: 2 darker fog; 3 (medal flag 0070426c) a "big_cor" backdrop and the fire ramps;
 // 6 the AT-ST/AT-AT packages; 0xf "wrld_dvfx"; 0x13 the three backdrops ("nin_pc", "f5", "factor"),
 // white border and light fog. Then weapons, texture animation, boxes, particles and speech.
-void __cdecl Cutscene_SetupWorld(u32 level)
+__attribute__((noipa)) void __cdecl Cutscene_SetupWorld(u32 level)
 {
     Model_InitSystem();
     *(u32*)0x00703F44 = 0x3f666666;
@@ -1254,7 +1254,7 @@ RE_HOOK(0x0042D5F0, Cutscene_ResetState);
 // (view+0x20, scratch 00647638.. scaled by 0.25 for the Y-wing model), orientation as an axis/angle
 // (roll 2.5 duration tracks) turned into the matrix `m` (scaled to the letterboxed aspect), its
 // inverse into view+0x2c. Positions the Y-wing prop and returns the position vector.
-f32* __cdecl Cutscene_CreateInstance(u8* view, u8* script, u32 cam, HalMatrix* m, f32 t)
+__attribute__((noipa)) f32* __cdecl Cutscene_CreateInstance(u8* view, u8* script, u32 cam, HalMatrix* m, f32 t)
 {
     #define CAM_TRACK(off) ((const f32*)(script + 0x25ac + *(u32*)(script + (cam & 0xff) * 0x20 + (off)) * 12))
     f32* pos = (f32*)0x00647638;
@@ -1402,7 +1402,7 @@ void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass);
 // name without trailing digits/underscores, except "pl_crafts/t16"), then build the crafts (two passes
 // around the effect init), the extra objects and the sound lists. Level 0x13 with progress bit 1 uses
 // the V-wing for both ships.
-u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
+__attribute__((noipa)) u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
 {
     char name[0x20];
     crt_sprintf(name, "cuts/id%d_%s", (u8)level, ((const char* const*)0x005ECD08)[type & 0xff]);
@@ -1456,7 +1456,7 @@ RE_FUNC(0x00568A50, f32, __fastcall, hal_VecLength, (HalVec3* v));
 // craft slot with flag 2 in byte +3 updates its 3D emitter (+0xbc) with its position (+0x70), velocity
 // from the previous position (+0x7c) and volume (+0x100; 0 for state 1), and stores the position.
 // x87 double precision for the sub/div steps.
-void __cdecl Cutscene_UpdateSound3D(u8* script, u8* view, f32 dt)
+__attribute__((noipa)) void __cdecl Cutscene_UpdateSound3D(u8* script, u8* view, f32 dt)
 {
     f32* camPos = (f32*)(view + 0x24);
     HalVec3 pos = {camPos[0], camPos[1], camPos[2]};
@@ -1520,7 +1520,7 @@ RE_FUNC(0x00470E81, void, __cdecl, Model_TintInst, (void* inst, u8* rgba));
 // border fades from white over frames 0x2e9..0x307; a detail change for 0x12d..0x13f; the clear
 // flag; the HUD/game flag swap for frames 0x30c..0x3e3 when flag 1 of 00704240 is clear. Returns
 // the playback speed multiplier (2.0 before frame 0x50 and 0x78..0x302, ramping 1 -> 2 on 0x6e..0x78).
-f32 __cdecl Cutscene_SetFovA(u32 a)
+__attribute__((noipa)) f32 __cdecl Cutscene_SetFovA(u32 a)
 {
     FontLayer* l = Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646710, Backdrop*));
     l->scaleX = (f32)((double)RE_GLOBAL(0x00647750, u16) * (double)0.34f / (double)240.0f);
@@ -1582,7 +1582,7 @@ RE_HOOK(0x0043154A, Cutscene_SetFovA);
 // in/out around frames 0xaa..0xc8 and 0x186..0x1a4 and tints the model of slot 27 with the tier
 // colour (table 005ecd18, 3 floats per tier, divided by 1.7); between frames 0xab..0x1a3 a light
 // point circles (50 x cos/sin of the time) and is projected on that model. Sets 00646820 = a < 0x1a4.
-void __cdecl Cutscene_SetFovB(u32 a)
+__attribute__((noipa)) void __cdecl Cutscene_SetFovB(u32 a)
 {
     u8 tier = RE_GLOBAL(0x00647620, u8);
     FontLayer* l = Cutscene_GetBackdropLayer(RE_GLOBAL(0x006475CC, Backdrop*));
@@ -1725,7 +1725,7 @@ RE_FUNC(0x00481D18, void, __cdecl, Sfx_DrawGlows, (u8* glow, void* model, u8* vi
 // object that is in the view (and whose +0 is zero) animates (asys time = fmod(dt * +0x68, 1)),
 // draws its glow and its lights; the others leave the list. `glowDt` is the original's 4th
 // argument (passed on to Sfx_AnimateGlows as its dt).
-void __cdecl Cutscene_UpdateTracks(CsNode** view, u8* script, f32 dt, f32 glowDt)
+__attribute__((noipa)) void __cdecl Cutscene_UpdateTracks(CsNode** view, u8* script, f32 dt, f32 glowDt)
 {
     for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
         u8* slot = g_CsSlots + i * 0x13c;
@@ -1823,7 +1823,7 @@ RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener,
 // variant with voice-limit group 1; 0xb..0xd and above 0x11 get none. Stores the volume (+0x100). Then register the camera `view` as the listener (position
 // +0x24, forward = column 2 of the orientation, up = negated column 1) and remember its position
 // (00646230) for Cutscene_UpdateSound3D.
-void __cdecl Cutscene_UpdateListener(u8* script, f32* view)
+__attribute__((noipa)) void __cdecl Cutscene_UpdateListener(u8* script, f32* view)
 {
     HalVec3 still = {0.0f, 0.0f, 0.0f};
     for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
@@ -2073,7 +2073,7 @@ static double Cs_RandSigned(void)
 
 // 0042ff98: step the 64 scripted effect records (see CsMissile); `view` is the object list head
 // that missile models are linked into.
-void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 dt)
+__attribute__((noipa)) void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 dt)
 {
     HalVec3 still = {0.0f, 0.0f, 0.0f};
     HalVec3 at;                 // scratch position (shared by all states)
@@ -2239,7 +2239,7 @@ RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 // the craft's gun locators, 9 music fade time, 0xa flag 0064762c, 0xb effect slot, 0xc key off a
 // voice, 0xd craft animation speed, 0xe volume, 0xf Cutscene_BuildScene, 0x10 Cutscene_UpdateObject,
 // 0x11 World_SetDetail, 0x13/0x15/0x16 flags, 0x14 free list 3.
-u8 __cdecl Cutscene_ProcessEvent(u8* script, u32 id, u8 a, u32 b, s8 c)
+__attribute__((noipa)) u8 __cdecl Cutscene_ProcessEvent(u8* script, u32 id, u8 a, u32 b, s8 c)
 {
     HalVec3 up = {0.0f, 1.0f, 0.0f};
     struct {
@@ -2812,3 +2812,217 @@ void __cdecl Cutscene_BuildScene(u8* ev)
     }
 }
 RE_HOOK(0x0042F171, Cutscene_BuildScene);
+
+// ---------------------------------------------------------------------------
+// 00429778: play a cutscene (type 0 = mission intro, 1 = mission outro, 2 = medal/ending cutscene),
+// running its own frame loop until the fade-out finishes.
+
+u8 __cdecl Settings_GetSeenBit(u8 bit);
+void __cdecl Settings_SetSeenBit(u8 bit);
+void __cdecl Settings_ApplyAudio(void);
+void __cdecl Input_PollMenu(void);
+u32 __cdecl Input_GetMenuKeys(u32 player);
+void __cdecl Speech_SetGainScale(f32 scale);
+void __cdecl Speech_Update(f32 dt);
+void __cdecl Subtitles_Update(f32 dt);
+void __cdecl Water_Update(f32 dt);
+void __cdecl TexAnim_Tick(f32 dt);
+void __cdecl World_UpdateTexAnims(f32 dt);
+void __cdecl L3d_UpdateTriggersAt(const f32* pos);
+void __cdecl Debug_ScreenshotKey(void);
+void __cdecl Audio_Shutdown(void);
+void __cdecl SongMgr_Stub1(void);
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
+
+#define g_CsFlags       RE_GLOBAL(0x00704240, u32)      // 1 muted, 0x20 demo/auto, 0x400/0x800 skip
+#define g_CsVolMaster   RE_GLOBAL(0x00704250, u8)
+#define g_CsVolMusic    RE_GLOBAL(0x00704251, u8)
+#define g_CsVolSpeech   RE_GLOBAL(0x00704252, u8)
+#define g_CsFrame       RE_GLOBAL(0x0064624C, s32)      // current cutscene frame
+#define g_CsScript      RE_GLOBAL(0x006475C0, u8*)
+#define g_CsFadePool    RE_GLOBAL(0x0064623C, LayerPool*)
+#define g_CsLastInst    RE_GLOBAL(0x00647624, f32*)
+#define g_CsMatrix      ((HalMatrix*)0x00647680)
+
+void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
+{
+    if (!Cutscene_IsPlayable((u8)level, (u8)type))
+        return;
+    u8 savedMaster = g_CsVolMaster;
+    u8 savedMusic = g_CsVolMusic;
+    u8 savedSpeech = g_CsVolSpeech;
+    u8 wasMuted = (u8)(g_CsFlags & 1);
+    if ((u8)type == 2 || (g_CsFlags & 0x20)) {
+        g_CsVolMaster = 0x7f;
+        g_CsVolMusic = 0x7f;
+        g_CsVolSpeech = 0x7f;
+        if (RE_GLOBAL(0x00704253, u8))
+            g_CsFlags |= 1;
+        Settings_ApplyAudio();
+    }
+    RE_GLOBAL(0x00704264, u32) = level;
+    RE_GLOBAL(0x00704220, u8) = (u8)RE_GLOBAL(0x00704264, u32);
+    RE_GLOBAL(0x00705508, u32) = 0;
+    RE_GLOBAL(0x00647628, u16) = 0;
+    RE_GLOBAL(0x00647634, u32) = 0;
+    RE_GLOBAL(0x00646828, u8) = 0;
+    RE_GLOBAL(0x00704FE4, u32) = 0;
+    RE_GLOBAL(0x006474B8, u8) = 3;
+    RE_GLOBAL(0x007041CF, u8) = 1;          // g_audioDataStatic
+    RE_GLOBAL(0x00704200, u8) = (u8)type == 1;
+    RE_GLOBAL(0x0070426C, u8) = (u8)type == 2 && level == 3;
+    RE_GLOBAL(0x0064762C, u8) = 0;
+    RE_GLOBAL(0x006475C8, u16) = 0;
+    RE_GLOBAL(0x00647754, u8) = 0;
+    f32 speed = 1.0f;
+    RE_GLOBAL(0x00646820, u8) = 0;
+    RE_GLOBAL(0x00704268, f32) = 0.0f;
+
+    u32 view[0x17];
+    Cutscene_InitDisplay((s32*)view, (s8)(u8)level);
+    Cutscene_SetupWorld(level);
+    Cutscene_InitYWing((s8)(u8)level, type);
+    g_CsScript = Cutscene_LoadScript((s8)(u8)level, (u8)type);
+    Cutscene_ClearSlots();
+    Cutscene_ClearMissiles();
+    g_CsFrame = 0;
+    f32 t = 0.0f;
+    s8 cam;
+    for (cam = 0; cam < 6; cam++) {
+        if (*(u32*)(g_CsScript + cam * 0x20 + 0x1318) != 0)
+            break;
+    }
+    view[0] = 0;
+    for (s32 k = 0; k < 4; k++)
+        ((u32*)0x00646798)[k] = 0;
+    g_CsLastInst = Cutscene_CreateInstance((u8*)view, g_CsScript, (u8)cam, g_CsMatrix, 0.0f);
+    Cutscene_UpdateListener(g_CsScript, (f32*)g_CsMatrix);
+
+    for (;;) {
+        f32 dt = Cutscene_GetFrameTime();
+        gsys_PollInput();
+        Input_PollMenu();
+        RE_GLOBAL(0x00647634, f32) = (f32)((double)RE_GLOBAL(0x00647634, f32) + (double)dt);
+        RE_GLOBAL(0x00704268, f32) = (f32)((double)RE_GLOBAL(0x00704268, f32) + (double)dt);
+        if (Cutscene_FadeUpdate((u32)g_CsFadePool, (u32)view, dt))
+            break;
+        f32 fade = Cutscene_GetFadeProgress();
+        if (*(u32*)&fade != 0x3f800000)
+            Speech_SetGainScale(fade);
+        double tt = (double)dt * (double)speed / (double)*(f32*)(g_CsScript + 0x50) + (double)t;
+        t = (f32)tt;
+        if (!(tt < (double)0.99995f))
+            t = Cs_Bits(0x3f7ffcb9);
+        g_CsFrame = (s32)((double)t * (double)*(f32*)(g_CsScript + 0x54) * (double)*(f32*)(g_CsScript + 0x50));
+
+        u8 skip;
+        if ((u8)type != 2) {
+            if (g_CsFlags & 0x20)
+                skip = 1;
+            else
+                skip = Settings_GetSeenBit((u8)(level + ((u8)type ? 0x16 : 6)));
+        } else if (level == 0x13) {
+            u8 seen = g_CsFrame < 0x5f ? 0 : Settings_GetSeenBit(0);
+            skip = seen;
+        } else {
+            skip = 0;
+        }
+        skip = 1;                                // original always allows skipping
+        if (RE_GLOBAL(0x0070426C, u8)) {
+            switch (RE_GLOBAL(0x00647620, u8)) {
+            case 0:
+            case 1:
+                if (g_CsFrame > 0x221)
+                    RE_GLOBAL(0x0064762C, u8) = 1;
+                break;
+            case 2:
+                if (g_CsFrame > 0x47e)
+                    RE_GLOBAL(0x0064762C, u8) = 1;
+                break;
+            default:
+                break;
+            }
+        }
+        if (g_CsFlags & 0x400)
+            skip = 1;
+        if (g_CsFlags & 0x20)
+            skip = 1;
+        if (skip)
+            skip = (Input_GetMenuKeys(flag) & 0xd001) != 0;
+        else
+            skip = 0;
+        if (((g_CsFlags & 0x400) || (g_CsFlags & 0x20)) && skip)
+            g_CsFlags |= 0x800;
+        skip = (skip || RE_GLOBAL(0x0064762C, u8)) ? 1 : 0;
+
+        if ((u32)g_CsFrame >= *(u32*)(g_CsScript + 0x44) - 10 || skip) {
+            if (!Cutscene_FadeIsActive()) {
+                u8 medal = RE_GLOBAL(0x0070426C, u8);
+                Cutscene_FadeBegin(g_CsFadePool, (const s32*)view, (f32)(medal ? 6 : 0x10));
+                sndVolume(0, medal ? 0x546 : 0x12c, 0xfd);
+                sndVolume(0, 0x12c, 0xfe);
+            }
+        }
+        hal_IsRenderReady();
+        cam = (s8)Cutscene_ProcessEvent(g_CsScript, g_CsFrame, (u8)cam, *(u32*)&t, 0);
+        g_CsLastInst = Cutscene_CreateInstance((u8*)view, g_CsScript, (u8)cam, g_CsMatrix, t);
+        Cutscene_InitNodeMatrices(view, g_CsMatrix);
+        Cutscene_UpdateTracks((CsNode**)view, g_CsScript, t, dt);
+        Cutscene_UpdateWingRot(t);
+        Cutscene_UpdateMissiles((CsNode**)view, dt);
+        Cutscene_ComputeBounds(g_CsScript);
+        f32 msgDt = dt;
+        static const u8 lists[7] = { 6, 8, 10, 3, 4, 7, 27 };
+        for (int n = 0; n < 7; n++)
+            msg_SendToList(g_CsObjLists[lists[n]], 3, &msgDt);
+        Water_Update(dt);
+        TexAnim_Tick(dt);
+        World_UpdateTexAnims(dt);
+        if ((u8)type == 2) {
+            if (level == 3)
+                Cutscene_SetFovB((u32)g_CsFrame);
+            else if (level == 0x13)
+                speed = Cutscene_SetFovA((u32)g_CsFrame);
+        }
+        L3d_UpdateTriggersAt(g_CsLastInst);
+        Cutscene_SendDrawMessages(view);
+        Speech_Update(dt);
+        Subtitles_Update(dt);
+        Cutscene_UpdateSound3D(g_CsScript, (u8*)g_CsMatrix, dt);
+        hal_BeginFrame();
+        Cutscene_RenderView(view, (s8)(u8)level);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+        Debug_ScreenshotKey();
+    }
+
+    hal_BackendEndScene();
+    Cutscene_FadeEnd(g_CsFadePool);
+    Audio_Shutdown();
+    Cutscene_NoOp2();
+    Cutscene_ShutdownWorld();
+    Cutscene_ReleaseResources();
+    if ((u8)type == 2 || (g_CsFlags & 0x20)) {
+        g_CsVolMaster = savedMaster;
+        g_CsVolMusic = savedMusic;
+        g_CsVolSpeech = savedSpeech;
+        Settings_ApplyAudio();
+        g_CsFlags &= ~1u;
+        if (wasMuted)
+            g_CsFlags |= 1;
+    }
+    RE_GLOBAL(0x007041CF, u8) = 0;
+    RE_GLOBAL(0x00704200, u8) = 0;
+    RE_GLOBAL(0x0070426C, u8) = 0;
+    if ((u8)type == 2 && level == 0x13)
+        Settings_SetSeenBit(0);
+    if (!(g_CsFlags & 0x20) && (u8)type != 2)
+        Settings_SetSeenBit((u8)(level + ((u8)type ? 0x16 : 6)));
+    SongMgr_Stub1();
+}
+RE_HOOK(0x00429778, Cutscene_Play);
