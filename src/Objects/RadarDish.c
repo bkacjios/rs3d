@@ -128,7 +128,6 @@ __attribute__((noinline)) void __cdecl RadarDish_UpdateMove(void* vars, f32 dt)
 RE_HOOK(0x004A5C3A, RadarDish_UpdateMove);
 
 #define g_ScriptBytes RE_ARRAY(0x007041C0, u8)   // level script bytes (Script_SetByte7041c0); [3] enables the dishes
-RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty in the retail build
 
 // Sfx_FreeGlows takes the model instance as a second argument in this caller (the audio prototype lists one).
 typedef void(__cdecl* SfxFreeGlowsFn)(u8* glow, ModelInst* inst);

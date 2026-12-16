@@ -216,6 +216,7 @@ RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzer
 u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* params);
 u8 __cdecl AiSys_Destroy(AiRec** ai);
 void __cdecl Ai_DeleteIfOwned(AiRec* ai);
+RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty in the retail build; handlers call it with 0x1f4 on hits
 // Named actors and AI choice lists (simulation ai/world)
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
