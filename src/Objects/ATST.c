@@ -3,49 +3,49 @@
 #include "missions/objects.h"
 
 // 0x004944CA: one-shot positional sound 0x21
-void __cdecl Atst_PlaySfx_21_A(HalVec3* pos)
+__attribute__((noinline)) void __cdecl Atst_PlaySfx_21_A(HalVec3* pos)
 {
     Obj_PlaySfx3D(pos, 24.0f, 0.5f, 0x21, 0x7D, 0x50);
 }
 RE_HOOK(0x004944CA, Atst_PlaySfx_21_A);
 
 // 0x004944F2: stops the looping sound emitter
-void __cdecl Atst_StopLoopSfx(void* vars)
+__attribute__((noinline)) void __cdecl Atst_StopLoopSfx(void* vars)
 {
     Obj_StopLoopSfx(vars, 0xf8, 0xb4);
 }
 RE_HOOK(0x004944F2, Atst_StopLoopSfx);
 
 // 0x00494667: one-shot positional sound 5
-void __cdecl Atst_PlaySfx_5(HalVec3* pos)
+__attribute__((noinline)) void __cdecl Atst_PlaySfx_5(HalVec3* pos)
 {
     Obj_PlaySfx3D(pos, 18.0f, 0.6f, 5, 0x78, 0x32);
 }
 RE_HOOK(0x00494667, Atst_PlaySfx_5);
 
 // 0x0049468F: one-shot positional sound 6
-void __cdecl Atst_PlaySfx_6(HalVec3* pos)
+__attribute__((noinline)) void __cdecl Atst_PlaySfx_6(HalVec3* pos)
 {
     Obj_PlaySfx3D(pos, 16.0f, 0.5f, 6, 0x78, 0x32);
 }
 RE_HOOK(0x0049468F, Atst_PlaySfx_6);
 
 // 0x00494D61: signed XZ angle
-f32 __cdecl Atst_SignedAngleXZ(HalVec3* a, HalVec3* b)
+__attribute__((noinline)) f32 __cdecl Atst_SignedAngleXZ(HalVec3* a, HalVec3* b)
 {
     return Obj_SignedAngleXZ(a, b);
 }
 RE_HOOK(0x00494D61, Atst_SignedAngleXZ);
 
 // 0x00494E06: signed pitch angle
-f32 __cdecl Atst_SignedAnglePitch(HalVec3* a, HalVec3* b)
+__attribute__((noinline)) f32 __cdecl Atst_SignedAnglePitch(HalVec3* a, HalVec3* b)
 {
     return Obj_SignedAnglePitch(a, b);
 }
 RE_HOOK(0x00494E06, Atst_SignedAnglePitch);
 
 // 0x004952AF: one-shot positional sound 0x21
-void __cdecl Atst_PlaySfx_21_B(HalVec3* pos)
+__attribute__((noinline)) void __cdecl Atst_PlaySfx_21_B(HalVec3* pos)
 {
     Obj_PlaySfx3D(pos, 24.0f, 0.7f, 0x21, 0x7D, 0x50);
 }
@@ -55,7 +55,7 @@ RE_HOOK(0x004952AF, Atst_PlaySfx_21_B);
 
 // 0x00494804: asks the AI to pick a target using the actor's two sight modes (actor +0xac / +0xb0); a hit sets the
 // attack state flag.
-void __cdecl Atst_SelectTarget(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Atst_SelectTarget(void* vars, f32 dt)
 {
     u8* actor = VarAt(u8*, vars, 0x34);
     if (Ai_SelectTarget(VarAt(void*, vars, 0x38), *(s32*)(actor + 0xac), *(s32*)(actor + 0xb0), dt) != 0)
@@ -64,14 +64,14 @@ void __cdecl Atst_SelectTarget(void* vars, f32 dt)
 RE_HOOK(0x00494804, Atst_SelectTarget);
 
 // 0x004952D7: hit flash timer (+0x64) and its ramp (+0x68)
-void __cdecl Atst_UpdateTimers(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Atst_UpdateTimers(void* vars, f32 dt)
 {
     Obj_StepFlashTimer(&VarAt(f32, vars, 0x64), &VarAt(f32, vars, 0x68), dt);
 }
 RE_HOOK(0x004952D7, Atst_UpdateTimers);
 
 // 0x00494854: formation following; returns 1 when the group code moved the walker (AL)
-u8 __cdecl Atst_UpdateFollowLeader(void* vars)
+__attribute__((noinline)) u8 __cdecl Atst_UpdateFollowLeader(void* vars)
 {
     u8 followed = 0;
     if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1) {
@@ -89,7 +89,7 @@ RE_HOOK(0x00494854, Atst_UpdateFollowLeader);
 // 0x004946B7: AI gun callback. which 0: locator "a", re-arms the aim, +0x6c = gun height above the body, +0x64 = 0.
 // Otherwise locator "b": when the actor's difficulty value (+0xd8[difficulty]) is nonzero the walker turns toward
 // the leader and wobbles. Fires weapon type 3 with the aim speed as delay. Always returns 0.
-s32 __cdecl Atst_AimGun(GameObj* obj, s32 which)
+__attribute__((noinline)) s32 __cdecl Atst_AimGun(GameObj* obj, s32 which)
 {
     static const f32 kSpread[3] = {0.5f, 0.5f, 0.9f};
     void* vars = obj->mem;
@@ -117,7 +117,7 @@ s32 __cdecl Atst_AimGun(GameObj* obj, s32 which)
 RE_HOOK(0x004946B7, Atst_AimGun);
 
 // 0x00494E69: starts the walking loop once (+0xf8 = running, emitter at +0xb4)
-void __cdecl Atst_StartLoopSfx_49(void* vars)
+__attribute__((noinline)) void __cdecl Atst_StartLoopSfx_49(void* vars)
 {
     if (VarAt(u8, vars, 0xf8) == 0) {
         VarAt(u8, vars, 0xf8) = 1;
@@ -128,7 +128,7 @@ RE_HOOK(0x00494E69, Atst_StartLoopSfx_49);
 
 // 0x0049451F: walk cycle clock for clip +0x7e (0..2; others do nothing): phase +0xac, length +0x98, wrap +0x94,
 // event cursor s8 +0xfb, next event time +0xb0. Events alternate sounds 5 / 6.
-void __cdecl Atst_AdvanceAnim(void* vars, f32 dt, u8 hold)
+__attribute__((noinline)) void __cdecl Atst_AdvanceAnim(void* vars, f32 dt, u8 hold)
 {
     const f32* times;
     const s8* actions;
@@ -147,7 +147,7 @@ static const char kAtstFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ATS
 // 0x0049536C: starts the clip requested in +0xab (1: clip 2, 2: clip 1 and cursor +0x94 cleared, 3: clip 0; other
 // values do nothing but the old animation is already freed). The clip length factors +0x98 / +0x9c are rescaled with the
 // model scale (+0x54), the animation is rebuilt from the clip table at +0x80 and advanced once.
-void __cdecl Atst_SwitchAnim(void* vars)
+__attribute__((noinline)) void __cdecl Atst_SwitchAnim(void* vars)
 {
     asys_DisableTrack(VarAt(s32, vars, 0x90));
     asys_Free(VarAt(s32, vars, 0x8c));
@@ -191,7 +191,7 @@ RE_HOOK(0x0049536C, Atst_SwitchAnim);
 // table at actor +0x6c; a dead walker gets state 2, a live one state 0 with the per-difficulty tracking speed (+0x60,
 // actor +0xbc[difficulty], asserted > 0), wander (actor +0xb4..+0xc4[difficulty]), the gun (callback Atst_AimGun) and the
 // start mode (actor +0xa0).
-void __cdecl Atst_OnAiReset(GameObj* obj)
+__attribute__((noinline)) void __cdecl Atst_OnAiReset(GameObj* obj)
 {
     void* vars = obj->mem;
     u8* actor = VarAt(u8*, vars, 0x34);
@@ -219,7 +219,7 @@ RE_HOOK(0x00494365, Atst_OnAiReset);
 // rate. With a formation (group code accepted the frame) the walker turns toward the leader's position (relative to the
 // body, lowered by +0x6c); otherwise the current tilt is eased back to straight ahead. Each frame turns at most
 // dt*30*rate degrees. The turn starts the walking loop above 5 degrees and stops it below 0.001.
-void __cdecl Atst_UpdateMove(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Atst_UpdateMove(void* vars, f32 dt)
 {
     static HalVec3* const kForward = ((HalVec3*)(0x005FD258));   // (0, 0, 1)
     if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1) {
@@ -305,7 +305,7 @@ RE_HOOK(0x004948FB, Atst_UpdateMove);
 // shockwave, flashes, smoke and 5..7 debris pieces. Actor +0xa8 chooses the aftermath: 0 swaps in the wreck model "atstdest"
 // (state 2, the AI saves its state), 1 puts a shadow under the corpse, anything else just goes to state 3.
 // (The original keeps an unreachable switch on the level number behind an always true test.)
-void __cdecl Atst_SwapModel(void* vars)
+__attribute__((noinline)) void __cdecl Atst_SwapModel(void* vars)
 {
     u8 flashColor[4] = {0x9c, 0x52, 0x10, 0xff};
     if (VarAt(s32, vars, 0x80) != 0) {
@@ -354,3 +354,384 @@ void __cdecl Atst_SwapModel(void* vars)
     }
 }
 RE_HOOK(0x00494EB3, Atst_SwapModel);
+
+// ---- round 9: the message handler ---------------------------------------------------------------------------------
+
+void* AnimSystem_Load(char* name);   // renderer src/main/misc_renderer.c
+
+// 0x00492BC0: message handler of the Imperial all-terrain scout transport walker (AT-ST).
+// Vars: +0x34 actor, +0x38 AI, +0x3c/+0x40 head and chin gun nodes (infos +0x44/+0x48), +0x4c shadow, +0x50 draw radius,
+// +0x54 scale, +0x58/+0x5c yaw/pitch of the head, +0x68 gun recoil, +0x70/+0x72/+0x76/+0x78 object list nodes,
+// +0x7a attached offset object, +0x7e clip, +0x8c/+0x90 animation + track handles, +0xf9 frames out of sight,
+// +0xfa state (0 new, 1 walking, 2 wreck (model swapped), 3 gone).
+s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
+{
+    void* vars = obj->mem;
+    switch ((u16)msg) {
+    case MSG_CREATE:
+    case MSG_CREATE_ALT: {
+        u8* a = (u8*)data;
+        SpawnAltParams* alt = (SpawnAltParams*)data;
+        const char* pathName;
+        if (obj->flags & 1)
+            Assert_Fail("sizeof(ATST_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kAtstFile, 0x316);
+        obj->flags |= 0x100;
+        if (!(obj->flags & 0x20)) {
+            VarAt(u8*, vars, 0x34) = a;
+            VarAt(u32, vars, 0) = *(u32*)(a + 0x10);
+            VarAt(u32, vars, 4) = *(u32*)(a + 0x14);
+            VarAt(u32, vars, 8) = *(u32*)(a + 0x18);
+            pathName = (const char*)a + *(s32*)(a + 0x8c);
+        } else {
+            a = (u8*)alt->clone;
+            VarAt(u8*, vars, 0x34) = a;
+            if (((u8*)alt->appearObj)[2] == 3) {            // appears at a point actor: its position and the generator's name
+                memcpy(vars, alt->appearPos, 12);
+                pathName = alt->name;
+            } else {
+                VarAt(u32, vars, 0) = 0;
+                VarAt(u32, vars, 4) = 0;
+                VarAt(u32, vars, 8) = 0;
+                pathName = "-";
+            }
+        }
+        s32 health = *(s32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0x6c);     // a walker without health starts as a wreck
+        const char* modelName = health > 0 ? "atst" : "atstdest";
+        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
+        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+            Assert_Fail("atst->inst != NULL", kAtstFile, 0x339);
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fd248;
+        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
+        VarAt(u32, vars, 0x2c) = 0;
+        VarAt(u32, vars, 0x28) = 0;
+        VarAt(u32, vars, 0x24) = 0;
+        f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
+        VarAt(f32, vars, 0x54) = inv * *(f32*)(a + 0x28);
+        VarAt(f32, vars, 0x6c) = VarAt(f32, vars, 0x54) / 0.25f * -0.5204769968986511f;
+        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
+        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
+        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
+        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
+        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
+        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
+        obj->frame = vars;
+        obj->inst = VarAt(ModelInst*, vars, 0x30);
+        if (health > 0) {
+            s32 cls = *(s32*)(a + 0xa0);
+            VarAt(u16, vars, 0x70) = List_Insert(g_ObjLists[14], obj);
+            VarAt(u16, vars, 0x72) = List_Insert(g_ObjLists[0x17 - (cls != 1)], obj);
+            VarAt(void*, vars, 0x3c) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "atst_hed", (void**)((u8*)vars + 0x44));
+            if (VarAt(void*, vars, 0x3c) == NULL)
+                Assert_Fail("atst->tnode_Body != NULL", kAtstFile, 0x355);
+            VarAt(void*, vars, 0x40) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "atst_chn", (void**)((u8*)vars + 0x48));
+            if (VarAt(void*, vars, 0x40) == NULL)
+                Assert_Fail("atst->tnode_Guns != NULL", kAtstFile, 0x357);
+            VarAt(u16, vars, 0x76) = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
+            if (*(s32*)(a + 0xa4) != 0)
+                VarAt(u16, vars, 0x78) = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+            else
+                VarAt(u16, vars, 0x78) = 0xffff;
+            HalVec3 off;                                    // the walker's centre: an attached object at the hull
+            off.x = 0.0f * VarAt(f32, vars, 0x54);
+            off.y = -1.7999999523162842f * VarAt(f32, vars, 0x54);
+            off.z = 0.0f * VarAt(f32, vars, 0x54);
+            VarAt(u16, vars, 0x7a) = Attach_CreateOffset(obj->id, &off);
+        } else {
+            List_Insert(g_ObjLists[10], obj);               // (the node id is dropped)
+            VarAt(u16, vars, 0x70) = List_Insert(g_ObjLists[14], obj);
+            VarAt(u16, vars, 0x7a) = 0xffff;
+        }
+        VarAt(f32, vars, 0x50) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x54);
+        VarAt(u32, vars, 0x58) = 0;
+        VarAt(u32, vars, 0x5c) = 0;
+        VarAt(u8, vars, 0xf9) = 0;
+        VarAt(u8, vars, 0xf8) = 0;
+        VarAt(void*, vars, 0x4c) = Shadow_Create(0.699999988079071f * VarAt(f32, vars, 0x54), 0.8999999761581421f * VarAt(f32, vars, 0x54), 0xa);
+        VarAt(u32, VarAt(u8*, vars, 0x4c), 0x14) = 0x3f800000;
+        VarAt(f32, VarAt(u8*, vars, 0x4c), 4) = -0.6499999761581421f * VarAt(f32, vars, 0x54);
+        VarAt(u32, VarAt(u8*, vars, 0x4c), 0x10) = 0;
+        VarAt(u32, VarAt(u8*, vars, 0x4c), 0x18) = 0x3f19999a;
+        AiSys_Create((AiRec**)((u8*)vars + 0x38), 0, obj, (void*)Atst_OnAiReset, (u16)msg != 1 ? (u8*)data : NULL);
+        if (health > 0) {
+            if (pathName[0] != '-') {
+                u8* link = Actor_Find(pathName);
+                if (link == NULL)
+                    Assert_Fail("Spline != NULL", kAtstFile, 0x387);
+                u8* act = VarAt(u8*, vars, 0x34);
+                AiMove_StartPathA(VarAt(AiRec*, vars, 0x38), link, *(f32*)(act + 0x90), *(f32*)(act + 0x9c),
+                                  *(u32*)(act + 0x94), *(u32*)(act + 0x98), 0);
+                AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), 7, 0);
+            }
+            VarAt(s16, vars, 0x7e) = 0;
+            VarAt(f32, vars, 0x9c) = 0.5f / VarAt(f32, vars, 0x54);
+            VarAt(u32, vars, 0xac) = 0;
+            VarAt(u32, vars, 0xb0) = *(u32*)0x5fd278;       // first event time of the walk clip
+            VarAt(u8, vars, 0xfb) = 0;
+            VarAt(u8, vars, 0xab) = 0;
+            VarAt(void*, vars, 0x80) = AnimSystem_Load("imp_stuff/atst_walk");
+            if (VarAt(void*, vars, 0x80) == NULL)
+                Assert_Fail("atst->AnimationData[ANIM_TYPE_WALK] != NULL", kAtstFile, 0x396);
+            VarAt(void*, vars, 0x84) = AnimSystem_Load("imp_stuff/atst_start");
+            if (VarAt(void*, vars, 0x84) == NULL)
+                Assert_Fail("atst->AnimationData[ANIM_TYPE_START] != NULL", kAtstFile, 0x398);
+            VarAt(void*, vars, 0x88) = AnimSystem_Load("imp_stuff/atst_stop");
+            if (VarAt(void*, vars, 0x88) == NULL)
+                Assert_Fail("atst->AnimationData[ANIM_TYPE_STOP] != NULL", kAtstFile, 0x39a);
+            VarAt(s32, vars, 0x8c) = asys_Create(VarAt(void*, VarAt(u8*, vars, 0x30), 0x18),
+                                                 VarAt(void*, vars, 0x80 + VarAt(s16, vars, 0x7e) * 4));
+            if (VarAt(s32, vars, 0x8c) == 0)
+                Assert_Fail("atst->AnimationObjectHandle != 0", kAtstFile, 0x39c);
+            VarAt(s32, vars, 0x90) = asys_EnableTrack(VarAt(s32, vars, 0x8c), 0);
+            if (VarAt(s32, vars, 0x90) == 0)
+                Assert_Fail("atst->AnimationHandle != 0", kAtstFile, 0x39e);
+            VarAt(f32, vars, 0x94) = (f32)crt_fabs(Obj_RandSigned(64.0f));      // random start phase of the walk cycle
+            f32 splineSpeed = *(f32*)(VarAt(u8*, vars, 0x34) + 0x90);
+            if (splineSpeed == 0.0f || splineSpeed != splineSpeed)               // (the original's test also catches NaN)
+                Assert_Fail("atst->l3dParam->SplineSpeed != 0.0f", kAtstFile, 0x3a0);
+            VarAt(f32, vars, 0x98) = 1.0f / (*(f32*)(VarAt(u8*, vars, 0x34) + 0x90) * VarAt(f32, vars, 0x9c));
+            asys_SetLength(VarAt(s32, vars, 0x8c), VarAt(f32, vars, 0x98));
+            asys_SetTime(VarAt(s32, vars, 0x8c), 0.0f);
+        } else {                                            // a wreck has no animations
+            VarAt(u32, vars, 0x88) = 0;
+            VarAt(u32, vars, 0x84) = 0;
+            VarAt(u32, vars, 0x80) = 0;
+        }
+        break;
+    }
+    case MSG_DESTROY: {
+        if (VarAt(void*, vars, 0x80) != NULL) {
+            VarAt(u32, vars, 0x80) = 0;
+            asys_DisableTrack(VarAt(s32, vars, 0x90));
+            asys_Free(VarAt(s32, vars, 0x8c));
+        }
+        Atst_StopLoopSfx(vars);
+        if (VarAt(void*, vars, 0x4c) != NULL)
+            gsys_free(VarAt(void*, vars, 0x4c));
+        if (VarAt(u16, vars, 0x7a) != 0xffff) {
+            Obj_Delete(VarAt(u16, vars, 0x7a));
+            VarAt(u16, vars, 0x7a) = 0xffff;
+        }
+        u8* a = VarAt(u8*, vars, 0x34);
+        if (!(obj->flags & 0x20))
+            Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), *(s32*)(a + 0xa8) != 0, a, 0, (s32*)(a + 0x70));
+        else
+            Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) <= 0, a, 0, (s32*)(a + 0x70));
+        AiSys_Destroy((AiRec**)((u8*)vars + 0x38));
+        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        break;
+    }
+    case MSG_UPDATE: {
+        f32 dt = *(f32*)data;
+        Atst_UpdateTimers(vars, dt * 4.0f);
+        switch (VarAt(u8, vars, 0xfa)) {
+        case 0:
+            VarAt(u8, vars, 0xfa) = 1;
+            // fall through
+        case 1:
+            switch (VarAt(s16, vars, 0x7e)) {
+            case 0:                                         // walk cycle: the clip wraps above 1.0
+                L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
+                AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+                VarAt(f32, vars, 0x94) = dt / VarAt(f32, vars, 0x98) + VarAt(f32, vars, 0x94);
+                if (VarAt(f32, vars, 0x94) > 1.0f) {
+                    VarAt(f32, vars, 0x94) = VarAt(f32, vars, 0x94) - 1.0f;
+                    if (VarAt(s8, vars, 0xab) != 0)
+                        Atst_SwitchAnim(vars);
+                }
+                Atst_AdvanceAnim(vars, dt, 0);
+                break;
+            case 1:                                         // stop clip: when it ends switch back to the walk clip (3)
+                L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
+                AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+                VarAt(f32, vars, 0x94) = dt / VarAt(f32, vars, 0x98) + VarAt(f32, vars, 0x94);
+                if (VarAt(f32, vars, 0x94) > 1.0f) {
+                    VarAt(f32, vars, 0x94) = VarAt(f32, vars, 0x94) - 1.0f;
+                    VarAt(u8, vars, 0xab) = 3;
+                    Atst_SwitchAnim(vars);
+                }
+                Atst_AdvanceAnim(vars, dt, 0);
+                break;
+            case 2:                                         // start clip: plays once, then the path parameters apply
+                if (VarAt(f32, vars, 0x94) < 1.0f) {
+                    VarAt(f32, vars, 0x94) = dt / VarAt(f32, vars, 0x98) + VarAt(f32, vars, 0x94);
+                    if (VarAt(f32, vars, 0x94) >= 1.0f) {
+                        VarAt(f32, vars, 0x94) = 1.0f;
+                        AiMove_SetPathParams(VarAt(AiRec*, vars, 0x38), VarAt(u32, vars, 0xa0), VarAt(u8, vars, 0xa9),
+                                             VarAt(u8, vars, 0xaa), VarAt(u8, vars, 0xa8), VarAt(u32, vars, 0xa4));
+                    } else if (VarAt(f32, vars, 0x94) < 0.25f) {    // (the walker only moves during the first quarter)
+                        L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
+                        AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+                        Atst_AdvanceAnim(vars, dt, 0);
+                    }
+                } else {
+                    AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+                    if (VarAt(s8, vars, 0xab) != 0)
+                        Atst_SwitchAnim(vars);
+                }
+                break;
+            default: break;
+            }
+            asys_SetTime(VarAt(s32, vars, 0x8c), VarAt(f32, vars, 0x94) * VarAt(f32, vars, 0x98));
+            Atst_SelectTarget(vars, dt);
+            Atst_UpdateMove(vars, dt);
+            if (Atst_UpdateFollowLeader(vars) == 1)
+                Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
+            break;
+        case 3:                                             // gone
+            Obj_Delete(obj->id);
+            return 1;
+        default: break;
+        }
+        if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
+            VarAt(u8, vars, 0xf9) = 0;
+        } else {
+            VarAt(u8, vars, 0xf9) = VarAt(u8, vars, 0xf9) + 1;
+            if (VarAt(u8, vars, 0xf9) > 0x14) {             // out of sight for 20 frames
+                Obj_Delete(obj->id);
+                return 1;
+            }
+        }
+        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        break;
+    }
+    case MSG_DRAW: {
+        void** args = (void**)data;
+        if (Model_IsVisible(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x50))) {
+            if (VarAt(s8, vars, 0xfa) != 2) {
+                // line of sight from the camera to a point just behind the walker: hidden walkers keep their animation frozen
+                f32 x = VarAt(f32, vars, 0) - VarAt(f32, vars, 0xc) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
+                f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 2.5999999046325684f;
+                f32 z = VarAt(f32, vars, 8) - VarAt(f32, vars, 0x14) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
+                HalVec3 from, delta;
+                u8* cam = *(u8**)0x00705004;
+                from.x = *(f32*)(cam + 0x4c);
+                from.y = *(f32*)(cam + 0x50);
+                from.z = *(f32*)(cam + 0x54);
+                delta.x = x - from.x;
+                delta.y = y - from.y;
+                delta.z = z - from.z;
+                if (World_LineOfSight(&from, &delta, g_HeightCache, NULL) == 0)
+                    asys_Apply(VarAt(s32, vars, 0x8c));
+                // head: pitch -+0x5c about X, yaw +0x58 about Y, composed onto its node matrix
+                HalMatrix* m = (HalMatrix*)(VarAt(u8*, vars, 0x3c) + 0x1c);
+                HalMatrix rot, node;
+                hal_MtxSetRotX(&rot, -VarAt(f32, vars, 0x5c));
+                hal_MtxRotateY(&rot, VarAt(f32, vars, 0x58));
+                hal_MemCopy(&node, m, 0x30);
+                hal_MtxMul(&node, &rot, m);
+                // chin guns: recoil +0x68 (8 units per unit) along Z
+                m = (HalMatrix*)(VarAt(u8*, vars, 0x40) + 0x1c);
+                u8* info = VarAt(u8*, vars, 0x48);
+                Obj_NodeMatrixBegin(m, info);
+                hal_MtxAddTranslation(m, 0.0f, 0.0f, VarAt(f32, vars, 0x68) * 8.0f);
+                Obj_NodeMatrixEnd(m, info);
+            }
+            if (VarAt(u8, vars, 0xf8) != 0)
+                snd3d_SetEmitter((u8*)vars + 0xb4, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), 0x64);
+            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x54));
+            Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x50));
+        } else {
+            if (VarAt(u8, vars, 0xf8) != 0)
+                snd3d_SetEmitter((u8*)vars + 0xb4, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), 0x64);
+            Model_ReleaseSphereSlot(VarAt(ModelInst*, vars, 0x30));
+            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x54));
+        }
+        if (VarAt(void*, vars, 0x4c) != NULL)
+            Shadow_Draw(args[2], args[0], (ObjFrame*)vars, VarAt(void*, vars, 0x4c));
+        break;
+    }
+    case MSG_HIT: {
+        ObjHitMsg* hit = (ObjHitMsg*)data;
+        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        if (VarAt(s8, vars, 0xfa) == 2) {                   // shooting at the wreck: sparks or a small explosion at the hit point
+            if (hit->pos != NULL) {
+                // (the original recomputes "state == 2 ? 0.15 : 0.4" here, so the 0.4 and the smoke-puff branch behind
+                // "state != 2" below it are dead code)
+                if (hit->type == 0xc)
+                    Sfx_SpawnBurningWreck((HalVec3*)hit->pos, 0xffff, 0.15000000596046448f, 0);
+                else
+                    Explosion_Spawn((HalVec3*)hit->pos, 0.15000000596046448f);
+            }
+        } else {
+            Sfx_SpawnImpactByType((u8*)data);
+        }
+        if (Ai_GetHealth(ai) > 0) {
+            Atst_PlaySfx_21_A((HalVec3*)vars);
+            if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
+                Speech_Stub(0x1f4);
+            if (Ai_SubHealth(ai, hit->damage) <= 0) {
+                Atst_SwapModel(vars);
+                if (VarAt(void*, vars, 0x4c) != NULL)
+                    gsys_free(VarAt(void*, vars, 0x4c));
+                VarAt(u32, vars, 0x4c) = 0;
+                Node_Remove(VarAt(u16, vars, 0x72), obj);
+                Node_Remove(VarAt(u16, vars, 0x76), obj);
+                if (VarAt(u16, vars, 0x78) != 0xffff)
+                    Node_Remove(VarAt(u16, vars, 0x78), obj);
+                List_Insert(g_ObjLists[10], obj);             // (the node id is dropped)
+                u8* a = VarAt(u8*, vars, 0x34);
+                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74),
+                                 *(s32*)(a + 0x80), *(s32*)(a + 0x84));
+                Ai_CountMode1(obj);
+                Ai_ClearTarget(ai);
+                Obj_SetFlag10(obj);
+                if (VarAt(u16, vars, 0x7a) != 0xffff) {
+                    Obj_Delete(VarAt(u16, vars, 0x7a));
+                    VarAt(u16, vars, 0x7a) = 0xffff;
+                }
+                Atst_StopLoopSfx(vars);
+            }
+        }
+        if ((u16)hit->sourceId != 0xffff)
+            Obj_Delete((u16)hit->sourceId);
+        break;
+    }
+    case 9: {
+        u8* d = (u8*)data;
+        switch ((s8)d[0x18]) {
+        case 1:                                             // new path parameters, applied when the start clip ends
+            VarAt(u8, vars, 0xa9) = d[9];
+            VarAt(u8, vars, 0xaa) = d[0xa];
+            VarAt(u8, vars, 0xa8) = d[8];
+            VarAt(u32, vars, 0xa4) = *(u32*)(d + 4);
+            VarAt(u32, vars, 0xa0) = *(u32*)d;
+            VarAt(u8, vars, 0xab) = 1;
+            break;
+        case 2: {                                           // new walking speed
+            f32 speed = *(f32*)d;
+            if (speed == 0.0f || speed != speed)
+                Assert_Fail("ev->Kind.Speed.Now != 0.0f", kAtstFile, 0x50a);
+            VarAt(f32, vars, 0x98) = 1.0f / (*(f32*)d * VarAt(f32, vars, 0x9c));
+            asys_SetLength(VarAt(s32, vars, 0x8c), VarAt(f32, vars, 0x98));
+            break;
+        }
+        case 3:
+            VarAt(u8, vars, 0xab) = 2;
+            break;
+        case 8:                                             // side change
+            if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
+                u32 side = *(u32*)d;
+                Node_Remove(VarAt(u16, vars, 0x72), obj);
+                VarAt(u16, vars, 0x72) = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
+                Node_Remove(VarAt(u16, vars, 0x76), obj);
+                VarAt(u16, vars, 0x76) = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
+                if (VarAt(u16, vars, 0x78) != 0xffff) {
+                    Node_Remove(VarAt(u16, vars, 0x78), obj);
+                    if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa4) != 0)
+                        VarAt(u16, vars, 0x78) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+                }
+                Ai_SetMode(VarAt(AiRec*, vars, 0x38), (s16)side);
+            }
+            break;
+        default: break;
+        }
+        break;
+    }
+    case 7:
+        Ai_ForwardHit(obj, data);
+        break;
+    default: break;
+    }
+    return 1;
+}
+RE_HOOK(0x00492BC0, Atst_Handler);
