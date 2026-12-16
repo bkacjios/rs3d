@@ -843,11 +843,14 @@ RE_FUNC(0x00586E60, int, __stdcall, gsys_LoadResource, (u32 thread, u16* asyncSt
 RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, int slot, u32 offset, u32 length, void* dest));
 RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
 
-// Adds base to the file offset *p unless it is 0 (= NULL).
+// Adds base to the file offset *p unless it is 0 (= NULL). The fields are read as pointers later,
+// so the access must be allowed to alias them.
+typedef u32 __attribute__((may_alias)) FileOffset;
 static inline void Reloc(void* p, u32 base)
 {
-    if (*(u32*)p != 0)
-        *(u32*)p += base;
+    FileOffset* ofs = (FileOffset*)p;
+    if (*ofs != 0)
+        *ofs += base;
 }
 
 // 004725d4: turns the file offsets of an object list into pointers and marks the objects as
