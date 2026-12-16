@@ -8,7 +8,7 @@ the build option `RE_FIXES`; there is no separate build per release.
 | 1.0, first CD (1998) | not available to us | - | - |
 | update 1.0.1 | not available to us | - | - |
 | update 1.2 (`rogueupd12.exe`) | PE timestamp 1999-06-28, "Version 1.000 (US_Build 59)" | `90c94640...` | 31,762,480 bytes |
-| the CD used here (later pressing, files up to 1999-09) | the same file as update 1.2 | `90c94640...` | 31,670,192 bytes |
+| the CD used here (a later pressing, mastered 1999-09-22, volume `ROGUE_1_000`) | the same file as update 1.2 | `90c94640...` | 31,670,192 bytes |
 | GOG (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3) | 1.2 + two patches | `07647096...` | the same file as that CD |
 | Steam | GOG EXE wrapped in SteamStub | `6ca7ddac...` | not checked |
 
