@@ -221,3 +221,131 @@ s32 __cdecl AttackCraft_AimGun_C(GameObj* obj)
     return 0;
 }
 RE_HOOK(0x00496E3E, AttackCraft_AimGun_C);
+
+// Per craft type (vars +0x99) aiming table of the two wing guns (0x60 bytes at 0x5FD8B0): where to aim relative to the
+// target (scaled by vars +0x70), the angle added to the gun angles, and the yaw / pitch limits.
+typedef struct AttackCraftAimTable AttackCraftAimTable;
+struct AttackCraftAimTable {
+    f32 aim[2][3];      // +0x00 offset added to the target in the craft's frame
+    f32 tilt[2];        // +0x18 same table as g_AttackCraftTilt (nonzero = the gun may turn all the way round)
+    f32 yawMax[2];      // +0x20
+    f32 yawMin[2];      // +0x28
+    f32 pitchMax[2];    // +0x30
+    f32 pitchMin[2];    // +0x38
+    f32 unused[8];      // +0x40 (read by other functions)
+};
+_Static_assert(sizeof(AttackCraftAimTable) == 0x60, "AttackCraftAimTable");
+#define g_AttackCraftAim RE_ARRAY(0x005FD8B0, AttackCraftAimTable)
+
+// 0x0049718C: turns the two wing guns (yaw +0x74[i], pitch +0x7c[i]) toward the AI target (aimed ahead of it by the shot
+// speed), at most dt * 30 * tracking speed (+0x9c) degrees per call, limited by the type's table. Type 0's second gun
+// shoots backwards, so it asks the AI with the forward vector flipped. Without a target the guns return to centre.
+void __cdecl AttackCraft_UpdateMove(void* vars, f32 dt)
+{
+    HalVec3* const kForward = ((HalVec3*)(0x005FD848));   // (0, 0, 1)
+    for (s32 i = 0; i < 2; i++) {
+        HalMatrix m, inv;
+        Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+        hal_MtxInverse(&inv, &m);
+        u8 type = VarAt(u8, vars, 0x99);
+        u8 hasTarget;
+        if (type != 0) {
+            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1;
+        } else if (i == 0) {
+            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1;
+        } else {
+            // the rear gun looks backwards: flip the forward vector (+0xc) around the query
+            HalVec3 saved = *((HalVec3*)(((u8*)(vars)) + 0xc));
+            VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
+            VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
+            VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
+            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1;
+            *((HalVec3*)(((u8*)(vars)) + 0xc)) = saved;
+        }
+        const AttackCraftAimTable* t = &g_AttackCraftAim[type];
+        f32* yaw = &VarAt(f32, vars, 0x74 + i * 4);
+        f32* pitch = &VarAt(f32, vars, 0x7c + i * 4);
+        HalVec3 cur, dir, axis, target;
+        f32 angle;
+        if (hasTarget == 1) {
+            u8 targetBuf[0x30];
+            f32* tf = Ai_GetTargetFrame(VarAt(void*, vars, 0x38), ((f32*)(targetBuf)));
+            HalVec3 lead, local;
+            AiMove_SteerToward(vars, tf, (&g_AttackCraftGuns[type].speedA)[i], ((f32*)(&lead)));
+            hal_MtxTransformPoint(&inv, &lead, &local);
+            local.x = t->aim[i][0] * VarAt(f32, vars, 0x70) + local.x;
+            local.y = t->aim[i][1] * VarAt(f32, vars, 0x70) + local.y;
+            local.z = t->aim[i][2] * VarAt(f32, vars, 0x70) + local.z;
+            hal_VecNormalizeTo(&dir, &local);
+            hal_MtxSetRotX(&m, *pitch + t->tilt[i]);
+            hal_MtxRotateY(&m, *yaw);
+            hal_MtxTransformPoint(&m, kForward, &cur);
+            angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
+            if (!(angle > 0.001f))
+                continue;
+            if (dt * 30.0f * VarAt(f32, vars, 0x9c) < angle)
+                angle = dt * 30.0f * VarAt(f32, vars, 0x9c);
+            hal_VecCross(&axis, &cur, &dir);
+            hal_VecNormalize(&axis);
+            HalQuat q;
+            hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+            hal_QuatRotateVector(&q, &cur, &target);
+            axis.x = target.x;
+            axis.y = 0.0f;
+            axis.z = target.z;
+            angle = AttackCraft_SignedAngleXZ(kForward, &axis);
+            hal_MtxSetRotY(&m, -angle + t->tilt[i]);
+            hal_MtxTransformPoint(&m, &target, &axis);
+            axis.x = 0.0f;
+            *yaw = angle + t->tilt[i];
+            *pitch = AttackCraft_SignedAnglePitch(kForward, &axis) + t->tilt[i];
+            if (t->tilt[i] == 0.0f) {
+                if (!(*yaw <= t->yawMax[i]))
+                    *yaw = t->yawMax[i];
+                else if (*yaw < t->yawMin[i])
+                    *yaw = t->yawMin[i];
+                if (!(*pitch <= t->pitchMax[i]))
+                    *pitch = t->pitchMax[i];
+                else if (*pitch < t->pitchMin[i])
+                    *pitch = t->pitchMin[i];
+            } else {
+                if (*yaw > 180.0f) {
+                    if (360.0f - *yaw > t->yawMax[i])
+                        *yaw = 360.0f - t->yawMax[i];
+                } else if (*yaw > t->yawMax[i]) {
+                    *yaw = t->yawMax[i];
+                }
+                if (*pitch > 180.0f) {
+                    if (360.0f - *pitch > t->pitchMax[i])
+                        *pitch = 360.0f - t->pitchMax[i];
+                } else if (-*pitch < t->pitchMin[i]) {
+                    *pitch = -t->pitchMin[i];
+                }
+            }
+        } else {
+            hal_MtxSetRotX(&m, *pitch);
+            hal_MtxRotateY(&m, *yaw);
+            hal_MtxTransformPoint(&m, kForward, &cur);
+            angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
+            if (!(angle > 0.001f))
+                continue;
+            if (dt * 30.0f * VarAt(f32, vars, 0x9c) < angle)
+                angle = dt * 30.0f * VarAt(f32, vars, 0x9c);
+            hal_VecCross(&axis, &cur, kForward);
+            hal_VecNormalize(&axis);
+            HalQuat q;
+            hal_QuatFromUnitAxisAngle(&q, &axis, angle);
+            hal_QuatRotateVector(&q, &cur, &target);
+            axis.x = target.x;
+            axis.y = 0.0f;
+            axis.z = target.z;
+            angle = AttackCraft_SignedAngleXZ(kForward, &axis);
+            hal_MtxSetRotY(&m, -angle);
+            hal_MtxTransformPoint(&m, &target, &axis);
+            axis.x = 0.0f;
+            *yaw = angle;
+            *pitch = AttackCraft_SignedAnglePitch(kForward, &axis);
+        }
+    }
+}
+RE_HOOK(0x0049718C, AttackCraft_UpdateMove);
