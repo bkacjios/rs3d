@@ -2038,7 +2038,8 @@ RE_HOOK(0x0045AF08, Frontend_ProjectPoint);
 
 // 00457cfe: place the three medal layers ("layer_2".."layer_0" nodes of the medal model) for a medal
 // fade-in. `list` is a 2 dword header (+0 node list head, +4 light block 0x5f2e18); `t` is the fade
-// (nothing happens at <= 0.05), `ang` a running angle in degrees (drives the light direction, the
+// (nothing happens at <= 0.05; all angle math is double: the CRT runs the x87 at 53 bit precision, so
+// fdiv f32 of an f32 value is a double division), `ang` a running angle in degrees (drives the light direction, the
 // wobble and the three lighting projections), `c` the spin progress. Nodes are pushed on the list
 // head with a shared 0x30 byte matrix copied to node+0x1c.
 void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
@@ -2047,8 +2048,8 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
         return;
     void* model = RE_GLOBAL(0x00649404, void*);
     RE_GLOBAL(0x005F2E38, f32) = 0.5f;
-    RE_GLOBAL(0x005F2E88, f32) = (f32)crt_sin(ang / 45.0f);
-    RE_GLOBAL(0x005F2E8C, f32) = (f32)crt_cos(ang / 45.0f);
+    RE_GLOBAL(0x005F2E88, f32) = (f32)crt_sin((double)ang / (double)45.0f);
+    RE_GLOBAL(0x005F2E8C, f32) = (f32)crt_cos((double)ang / (double)45.0f);
     RE_GLOBAL(0x005F2E90, f32) = 0.5f;
     hal_VecNormalize((HalVec3*)0x005F2E30);
     hal_VecNormalize((HalVec3*)0x005F2E88);
@@ -2056,9 +2057,9 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
     Model_SetDrawFlags(model, NULL, 0x20, 0x100000);
 
     f32 eye[3];
-    eye[0] = (f32)(crt_cos(ang * 1.1f * 3.1415927f / 180.0f) * 0.9);
-    eye[1] = (f32)(crt_sin(ang * 1.3f * 3.1415927f / 180.0f) * 0.8);
-    eye[2] = (f32)(crt_sin(ang * 3.1415927f / 180.0f) * 0.5 + 6.0);
+    eye[0] = (f32)(crt_cos((double)ang * (double)1.1f * (double)3.1415927f / (double)180.0f) * 0.9);
+    eye[1] = (f32)(crt_sin((double)ang * (double)1.3f * (double)3.1415927f / (double)180.0f) * 0.8);
+    eye[2] = (f32)(crt_sin((double)ang * (double)3.1415927f / (double)180.0f) * 0.5 + 6.0);
     HalMatrix* mm = (HalMatrix*)((u8*)model + 0x28);
     Frontend_ProjectPoint(RE_GLOBAL(0x00649840, s32), mm, eye, 0.5f);
     Frontend_ProjectPoint(RE_GLOBAL(0x00649844, s32), mm, eye, 2.5f);
@@ -2071,8 +2072,8 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
         s = 1.0f - s;
     s = 1.0f - s / 1.4f;
     hal_MtxPreScale(&mtx, s, s, s);
-    hal_MtxRotateX(&mtx, (f32)(crt_sin(ang / 29.0f) * 2.5 + 180.0));
-    hal_MtxRotateY(&mtx, (f32)(crt_sin(ang / 37.0f) * 2.5));
+    hal_MtxRotateX(&mtx, (f32)(crt_sin((double)ang / (double)29.0f) * 2.5 + 180.0));
+    hal_MtxRotateY(&mtx, (f32)(crt_sin((double)ang / (double)37.0f) * 2.5));
     hal_MtxRotateZ(&mtx, Math_SmoothStep(t) * 360.0f + 180.0f);
     hal_MtxRotateZ(&mtx, Math_SmoothStep(c) * 360.0f);
     hal_MtxAddTranslation(&mtx, 0.0f, 0.0f, 15.0f);

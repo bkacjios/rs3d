@@ -183,7 +183,7 @@ RE_HOOK(0x00432C0A, Cutscene_GetFadeProgress);
 
 RE_FUNC(0x0046E464, u16, __cdecl, List_First, (u16 list, void* iter));
 RE_FUNC(0x0046E051, void, __cdecl, Obj_Delete, (u16 id));
-RE_FUNC(0x0042E792, void, __cdecl, Cutscene_StartWingRot, (void));
+void __cdecl Cutscene_StartWingRot(void);
 
 // 0042ed6e: delete every object of list `list`
 void __cdecl Cutscene_FreeList(s32 list)
@@ -509,3 +509,244 @@ void __cdecl Cutscene_ProjectPoint(s32 a, HalMatrix* m, f32* p, f32 scale)
     Model_ProjectLighting((u8*)a, m, p, scale, (u16*)0x00646718, (HalVec3*)0x006462A0);
 }
 RE_HOOK(0x00431CBB, Cutscene_ProjectPoint);
+
+// ---------------------------------------------------------------------------------------------
+// Round 9: more of the cutscene player
+
+RE_FUNC(0x0046D80A, s32, __cdecl, msg_SendToList, (u16 list, s16 msg, void* data));
+RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x004734B1, void, __cdecl, Particle_SetEmitterPos, (s16 id, f32* pos));
+#define g_CsObjLists RE_ARRAY(0x007071A0, u16)
+#define g_CsWorldNodeId RE_GLOBAL(0x00704260, s32)
+#define g_CsSlots RE_GLOBAL(0x00647630, u8*)         // 0x13c byte per-craft slots
+
+// 0042a891: send the draw message (4, args at 006467b0) to lists 3,4,6,8,10,7 and the world node,
+// then push the static node at 006475d0 on the front of the view's node list *view.
+void __cdecl Cutscene_SendDrawMessages(u32* view)
+{
+    void* args = (void*)0x006467B0;
+    msg_SendToList(g_CsObjLists[3], 4, args);
+    msg_SendToList(g_CsObjLists[4], 4, args);
+    msg_SendToList(g_CsObjLists[6], 4, args);
+    msg_SendToList(g_CsObjLists[8], 4, args);
+    msg_SendToList(g_CsObjLists[10], 4, args);
+    msg_SendToList(g_CsObjLists[7], 4, args);
+    msg_SendToList((u16)g_CsWorldNodeId, 4, args);
+    u32* node = (u32*)0x006475D0;
+    node[0] = *view;
+    if (node[0] != 0)
+        ((u32*)node[0])[1] = (u32)node;
+    node[1] = 0;
+    *view = (u32)node;
+}
+RE_HOOK(0x0042A891, Cutscene_SendDrawMessages);
+
+// 0042db0a: bubble sort of the script's extra-object records (0x18 bytes at script+0x58, count
+// at +0x4e) into descending order of the dword at +4. Equal keys keep their place.
+void __cdecl Cutscene_UpdateExtraObjects(u8* script)
+{
+    u16 count = *(u16*)(script + 0x4e);
+    if (count <= 1)
+        return;
+    for (u16 i = 0; i < *(u16*)(script + 0x4e); i++) {
+        for (u16 j = (u16)(i + 1); j < *(u16*)(script + 0x4e); j++) {
+            u8* a = script + 0x58 + (u32)i * 0x18;
+            u8* b = script + 0x58 + (u32)j * 0x18;
+            if (*(u32*)(a + 4) > *(u32*)(b + 4)) {
+                u8 tmp[0x18];
+                hal_MemCopy(tmp, a, 0x18);
+                hal_MemCopy(a, b, 0x18);
+                hal_MemCopy(b, tmp, 0x18);
+            }
+        }
+    }
+}
+RE_HOOK(0x0042DB0A, Cutscene_UpdateExtraObjects);
+
+// 0043110f: for each of the obj's (+0x4a) craft slots with a list: move the list's first emitter
+// to (0, -0.1, -0.4) in the slot's matrix (+0x88); if the list has no emitter left, free the list.
+void __cdecl Cutscene_ComputeBounds(u8* obj)
+{
+    for (u32 i = 0; i < *(u16*)(obj + 0x4a); i++) {
+        u16 list = *(u16*)(g_CsSlots + i * 0x13c + 0xb8);
+        if (list == 0xffff)
+            continue;
+        u16 emitter = Ref_GetId(list);
+        if (emitter != 0xffff) {
+            HalVec3 local = {0.0f, -0.1f, -0.4f};
+            HalVec3 world;
+            hal_MtxTransformPoint((HalMatrix*)(g_CsSlots + i * 0x13c + 0x88), &local, &world);
+            Particle_SetEmitterPos((s16)emitter, (f32*)&world);
+        } else {
+            List_Free(list);
+            *(u16*)(g_CsSlots + i * 0x13c + 0xb8) = 0xffff;
+        }
+    }
+}
+RE_HOOK(0x0043110F, Cutscene_ComputeBounds);
+
+RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (void* inst, const char* name, void** outInfo));
+f32 __cdecl Math_SmoothStep(f32 t);   // math_utility.c
+#define g_CsScript RE_GLOBAL(0x006475C0, u8*)       // running script: +0x4e record count, records at +0x58 (0x18 bytes)
+
+// 0042eabf: pose the two wing nodes of a craft model. For i = 0 (node a) and 1 (node b): reset the
+// node matrix (+0x1c), then apply the node info record: flags +0x4c bit0 = translate by -(+0x50),
+// bit1 = scale (+0x5c), bit2 = quaternion (+0x68); rotate about Z by +angle (a) / -angle (b); bit3 =
+// extra offset (+0x78) which is added to the bit0 translation or applied alone.
+void __cdecl Cutscene_ApplyTransform(u8* nodeA, u8* nodeB, u8* infoA, u8* infoB, f32 angle)
+{
+    if (!nodeA || !nodeB)
+        return;
+    for (u16 i = 0; i < 2; i++) {
+        HalMatrix* m = (HalMatrix*)((i == 0 ? nodeA : nodeB) + 0x1c);
+        u8* info = i == 0 ? infoA : infoB;
+        u32 flags;
+        hal_MtxIdentity(m);
+        flags = *(u32*)(info + 0x4c);
+        if (flags & 1)
+            hal_MtxAddTranslation(m, -*(f32*)(info + 0x50), -*(f32*)(info + 0x54), -*(f32*)(info + 0x58));
+        if (*(u32*)(info + 0x4c) & 2)
+            hal_MtxPreScale(m, *(f32*)(info + 0x5c), *(f32*)(info + 0x60), *(f32*)(info + 0x64));
+        if (*(u32*)(info + 0x4c) & 4)
+            hal_MtxMulQuat(m, (HalQuat*)(info + 0x68));
+        f32 a = i == 0 ? angle : -angle;
+        hal_MtxRotateZ(m, a);
+        if ((*(u32*)(info + 0x4c) & 8) && (*(u32*)(info + 0x4c) & 1)) {
+            hal_MtxAddTranslation(m, *(f32*)(info + 0x78) + *(f32*)(info + 0x50),
+                                  *(f32*)(info + 0x7c) + *(f32*)(info + 0x54),
+                                  *(f32*)(info + 0x80) + *(f32*)(info + 0x58));
+        } else if (*(u32*)(info + 0x4c) & 8) {
+            hal_MtxAddTranslation(m, *(f32*)(info + 0x78), *(f32*)(info + 0x7c), *(f32*)(info + 0x80));
+        } else if (*(u32*)(info + 0x4c) & 1) {
+            hal_MtxAddTranslation(m, *(f32*)(info + 0x50), *(f32*)(info + 0x54), *(f32*)(info + 0x58));
+        }
+    }
+}
+RE_HOOK(0x0042EABF, Cutscene_ApplyTransform);
+
+// Craft types whose model has "wngrot_a/b" nodes: 2, 0xf, 0x10
+static bool Cutscene_HasWingRot(u8 type)
+{
+    return type == 2 || (type > 0xe && type <= 0x10);
+}
+
+// 0042e792: for every script record of kind 0xb with +4 == 0 and +0x10 == 0 whose craft (u16 at
+// +0x60, slot table 0x13c bytes per entry, type byte at +2) has wing nodes: pose them at the
+// record's angle (u32 at +0x64).
+void __cdecl Cutscene_StartWingRot(void)
+{
+    for (u16 i = 0; i < *(u16*)(g_CsScript + 0x4e); i++) {
+        u8* rec = g_CsScript + 0x58 + (u32)i * 0x18;
+        if (*(u32*)rec != 0xb || *(u32*)(rec + 4) != 0 || *(u32*)(rec + 0x10) != 0)
+            continue;
+        u16 craft = *(u16*)(rec + 8);
+        u8 type = g_CsSlots[(u32)craft * 0x13c + 2];
+        if (!Cutscene_HasWingRot(type))
+            continue;
+        f32 angle = (f32)*(u32*)(rec + 0xc);
+        void* infoA;
+        void* infoB;
+        void* nodeA = Model_FindNode(*(void**)(g_CsSlots + (u32)craft * 0x13c + 0x50), "wngrot_a", &infoA);
+        void* nodeB = Model_FindNode(*(void**)(g_CsSlots + (u32)craft * 0x13c + 0x50), "wngrot_b", &infoB);
+        Cutscene_ApplyTransform(nodeA, nodeB, infoA, infoB, angle);
+    }
+}
+RE_HOOK(0x0042E792, Cutscene_StartWingRot);
+
+// 0042e915: advance the 16 wing-rotation slots (0x14 bytes at 006465b0: +0 from, +4 to, +8 start
+// time, +0xc end time, +0x10 craft, +0x12 active). Angle = smoothstep(clamped progress) between
+// from and to; at progress > 1 the slot ends with from = to.
+void __cdecl Cutscene_UpdateWingRot(f32 dt)
+{
+    for (u16 i = 0; i < 0x10; i++) {
+        u8* s = (u8*)0x006465B0 + (u32)i * 0x14;
+        if (s[0x12] == 0)
+            continue;
+        u8 type = g_CsSlots[(u32)*(u16*)(s + 0x10) * 0x13c + 2];
+        double kd = ((double)dt - (double)*(f32*)(s + 8)) / ((double)*(f32*)(s + 0xc) - (double)*(f32*)(s + 8));
+        f32 k = (f32)kd;
+        if (kd > 1.0) {   // the original compares the unrounded x87 value here
+            k = 1.0f;
+            s[0x12] = 0;
+            *(f32*)s = *(f32*)(s + 4);
+        } else if (k < 0.0f) {
+            k = 0.0f;
+        }
+        k = Math_SmoothStep(k);
+        if (!Cutscene_HasWingRot(type)) {
+            s[0x12] = 0;
+            continue;
+        }
+        f32 angle = (f32)(((double)*(f32*)(s + 4) - (double)*(f32*)s) * (double)k + (double)*(f32*)s);
+        void* infoA;
+        void* infoB;
+        void* nodeA = Model_FindNode(*(void**)(g_CsSlots + (u32)*(u16*)(s + 0x10) * 0x13c + 0x50), "wngrot_a", &infoA);
+        void* nodeB = Model_FindNode(*(void**)(g_CsSlots + (u32)*(u16*)(s + 0x10) * 0x13c + 0x50), "wngrot_b", &infoB);
+        Cutscene_ApplyTransform(nodeA, nodeB, infoA, infoB, angle);
+    }
+}
+RE_HOOK(0x0042E915, Cutscene_UpdateWingRot);
+
+RE_FUNC(0x00586B90, s32, __stdcall, gsys_RegisterResource, (const char* name));
+RE_FUNC(0x00588070, void, __fastcall, gsys_ChangeMode, (void* video, void* hal, void* sound));
+RE_FUNC(0x00488860, void, __cdecl, SongMgr_Stub0, (s32 arg));
+RE_FUNC(0x0046D250, void, __cdecl, Node_InitPool, (void));
+RE_FUNC(0x0046D9C8, void, __cdecl, Obj_InitPool, (void));
+RE_FUNC(0x00466160, void, __cdecl, ObjLists_Create, (void));
+RE_FUNC(0x0045D2B0, void, __cdecl, Audio_LoadSoundBanks, (void));
+RE_FUNC(0x0048CCF2, void, __cdecl, TextRes_LoadGame, (const char* name));
+RE_FUNC(0x0048BB70, void, __cdecl, Subtitles_Init, (void));
+RE_FUNC(0x0048BC6E, void, __cdecl, Subtitles_SetPosition, (s16 x, s16 y));
+RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
+
+// 0042dbf1: set up the cutscene display: save the AppDescriptor (to 006474e8), letterbox it
+// (bars = 70/480 of the height, none for type 0x13), switch mode, register the "data" resource
+// groups, init object pools, sounds, text and subtitles, fill the screen record `out`
+// (+0x10/+0x14 w/h, +0x18/+0x1c centre, +0x20/+0x24/+0x28 view constants) and create two layer pools.
+void __cdecl Cutscene_InitDisplay(s32* out, s8 type)
+{
+    u8* app = (u8*)0x005F8898;
+    hal_MemCopy((void*)0x006474E8, app, 0x4c);
+    RE_GLOBAL(0x00647750, u16) = 0x280;
+    RE_GLOBAL(0x00646250, u16) = 0x154;
+    RE_GLOBAL(0x00646298, u16) = (u16)(s32)((double)(s32)*(s16*)(app + 0x14) * (double)70.0f / (double)480.0f);
+    if ((u8)type == 0x13)
+        RE_GLOBAL(0x00646298, u16) = 0;
+    RE_GLOBAL(0x00647750, u16) = *(u16*)(app + 0x12);
+    RE_GLOBAL(0x00646250, u16) = (u16)(*(s16*)(app + 0x14) - RE_GLOBAL(0x00646298, u16) * 2);
+    RE_GLOBAL(0x006475C4, u16) = (u16)(RE_GLOBAL(0x00646250, u16) + RE_GLOBAL(0x00646298, u16) * 2);
+    *(u16*)(app + 0x12) = RE_GLOBAL(0x00647750, u16);
+    *(u16*)(app + 0x14) = RE_GLOBAL(0x00646250, u16);
+    *(u16*)(app + 0x34) = RE_GLOBAL(0x00646298, u16);
+    *(u16*)(app + 0x36) = RE_GLOBAL(0x00646298, u16);
+    app[0x20] = 0x12;
+    app[0x21] = 0x10;
+    app[0x22] = 6;
+    gsys_ChangeMode(app + 0x10, app + 0x2c, app + 0x1c);
+    g_LevelResGroup = gsys_RegisterResource("data");
+    gsys_RegisterResource("data2");
+    SongMgr_Stub0(2);
+    Node_InitPool();
+    Obj_InitPool();
+    ObjLists_Create();
+    Audio_LoadSoundBanks();
+    TextRes_LoadGame("game_TXT");
+    Subtitles_Init();
+    Subtitles_SetPosition(0, -4);
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = RE_GLOBAL(0x00647750, u16);
+    out[5] = RE_GLOBAL(0x00646250, u16);
+    out[6] = RE_GLOBAL(0x00647750, u16) >> 1;
+    out[7] = RE_GLOBAL(0x00646250, u16) >> 1;
+    *(u32*)&out[8] = 0x42820000;     // 65.0f
+    *(u32*)&out[9] = 0x3df00000;     // 0.1171875f
+    *(u32*)&out[10] = 0x42bb8000;    // 93.75f
+    hal_SetDefaultRenderMode(1);
+    RE_GLOBAL(0x0064623C, LayerPool*) = LayerPool_Create(4);
+    RE_GLOBAL(0x00647644, LayerPool*) = LayerPool_Create(4);
+}
+RE_HOOK(0x0042DBF1, Cutscene_InitDisplay);
