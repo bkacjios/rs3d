@@ -6,6 +6,7 @@
 // See decomp/docs/insane_script.md.
 
 #include <stdarg.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "re/hook.h"
@@ -51,7 +52,9 @@ void __cdecl Clami_Term(void);
 RE_FUNC(0x0050F5D2, s32, __cdecl, Script_Preprocess, (s32 code));
 RE_FUNC(0x0050FBAA, s32, __cdecl, Script_Unpreprocess, (s32 code));
 RE_FUNC(0x00510534, s32, __cdecl, Script_Compile, (s32 code, s32 mode));
-RE_FUNC(0x00510A49, s32, __cdecl, Script_CreateThread, (s32 code, s32 parent, s32 start, s32 end, s32 owner));
+s32 __cdecl Script_CreateThread(s32 code, s32 parent, s32 start, s32 end, s32 owner);
+void __cdecl Script_FreeCode(s32 code);
+s32 __cdecl Script_CreateCode(const char *text, s32 symtab, const char *name, s32 size, u32 flags);
 void __cdecl Script_Reset(void);
 void __cdecl Script_StopCodeThreads(s32 code);
 
@@ -531,3 +534,191 @@ RE_HOOK(0x005116B5, Script_DebugSetFlags);
 // @ 0x005116c2  Script_DebugGetFlags
 u32 __cdecl Script_DebugGetFlags(void) { return g_scriptDebugFlags; }
 RE_HOOK(0x005116C2, Script_DebugGetFlags);
+
+// ============================================================================================
+// Thread creation, calls, error reports
+// ============================================================================================
+
+// @ 0x00510a49  Script_CreateThread
+// Starts a thread on code block `code` running text[start .. end). parent != 0: called from that
+// thread (it becomes the parent's child). Returns the 1-based thread id, 0 when no slot is free.
+// The "no lines" test is the original's: it compares the block pointer plus 0x10a with 0.
+s32 __cdecl Script_CreateThread(s32 code, s32 parent, s32 start, s32 end, s32 owner)
+{
+    if ((u8 *)g_scriptCode[code - 1] + offsetof(ClamiCode, text) == NULL) {
+        g_scriptHost->Error("Code has no lines");
+        return 0;
+    }
+    s32 slot = 0;
+    while (slot < g_scriptMaxThreads && ThreadAt(slot)->codeIndex != 0)
+        slot++;
+    if (slot >= g_scriptMaxThreads) {
+        g_scriptHost->Error("Maximum thread count exceeded");
+        return 0;
+    }
+
+    ClamiThread *t = ThreadAt(slot);
+    if (parent != 0) {
+        t->parent = parent;
+        ThreadAt(parent - 1)->child = slot + 1;
+    } else {
+        t->child = 0;
+        t->parent = 0;
+    }
+    ClamiCode *c = g_scriptCode[code - 1];
+    t->exec.native.owner = owner;
+    t->codeIndex = code;
+    t->exec.pc = c->text + start;
+    t->exec.base = g_scriptCode[code - 1]->text + start;
+    t->exec.end = g_scriptCode[code - 1]->text + end;
+    t->exec.native.self = slot + 1;
+    t->exec.depth = 0;
+    t->exec.nest[0].state = CLAMI_ST_TOP;
+    t->exec.nest[0].skip = 0;
+    t->exec.native.isRoot = (parent == 0);
+    t->exec.native.statics = g_scriptCode[code - 1]->symtab;
+    t->exec.native.globals = g_scriptCode[code - 1]->parentSymtab;
+    t->exec.native.locals = g_scriptSymtab->CreateTable(t->exec.native.statics);
+    t->exec.native.group = 0;
+    t->exec.native.unk1c = 0;
+    return slot + 1;
+}
+RE_HOOK(0x00510A49, Script_CreateThread);
+
+// @ 0x00510367  Script_CallFunction
+// Calls the script function `name` (a CLAMI_PROC variable in table `statics`) from thread `thread`:
+// starts a child thread on the function's block, copies the pending call arguments from the
+// caller's expression frame and puts the child in the parameter-prologue state. Returns the child
+// thread id, or 0 when the function is unknown. (The original would index thread -1 when
+// CreateThread fails; that case returns 0 here.)
+s32 __cdecl Script_CallFunction(s32 statics, s32 thread, const char *name, s32 nameLen)
+{
+    s32 type;
+    s32 *proc = g_scriptSymtab->FindN(statics, name, &type, NULL, nameLen);
+    if (!proc || type != CLAMI_PROC || !g_scriptCode[*proc - 1])
+        return 0;
+
+    if (g_scriptPrecompile && g_scriptCode[*proc - 1]->compiledStart == 0)
+        Script_Compile(*proc, 1);
+
+    ClamiThread *caller = ThreadAt(thread - 1);
+    s32 end = g_scriptCode[*proc - 1]->compiledStart ? g_scriptCode[*proc - 1]->compiledEnd
+                                                      : g_scriptCode[*proc - 1]->textSize;
+    s32 id = Script_CreateThread(*proc, thread, g_scriptCode[*proc - 1]->compiledStart, end,
+                                 caller->exec.native.owner);
+    if (id == 0)
+        return 0;
+
+    ClamiThread *child = ThreadAt(id - 1);
+    ClamiExprFrame *cf = &caller->exec.frame[caller->exec.depth];
+    for (s32 i = 0; i < cf->argc; i++)
+        child->exec.frame[0].args[i] = cf->args[i];
+    child->exec.frame[0].argc = cf->argc;
+    child->exec.frame[0].argBound = 0;
+    child->exec.nest[0].state = CLAMI_ST_PROLOGUE;
+    return id;
+}
+RE_HOOK(0x00510367, Script_CallFunction);
+
+// @ 0x0051027d  Script_CreateProcCode
+// Defines script function `name` in table symtab (a CLAMI_PROC variable of 4 longs): replaces an
+// existing definition, and wraps source text [start, end) in a new code block called "SUB_<name>"
+// (the original builds that name in a buffer next to the prefix, and passes only "SUB_"). Returns
+// the variable data or NULL.
+s32 *__cdecl Script_CreateProcCode(s32 symtab, s32 statics, s32 thread, const char *name, s32 nameLen,
+                                   const char *start, const char *end)
+{
+    (void)thread;
+    s32 *old = g_scriptSymtab->FindN(symtab, name, NULL, NULL, nameLen);
+    s32 *var = g_scriptSymtab->AllocN(symtab, name, CLAMI_PROC, 4, nameLen);
+    if (var == old && var)
+        Script_FreeCode(*var);
+    if (!var)
+        return NULL;
+
+    // Layout of the original's locals: char prefix[4] = "SUB_" directly followed by the copy of the
+    // name, so the code block's name argument is the prefix, i.e. "SUB_" + name.
+    char buf[0xC8];
+    strcpy(buf, "SUB_");
+    strncpy(buf + 4, name, nameLen);
+    buf[4 + nameLen] = '\0';
+    *var = Script_CreateCode(start, statics, buf, (s32)(end - start), 0);
+    if (*var == 0) {
+        g_scriptSymtab->Free(var);
+        return NULL;
+    }
+    return var;
+}
+RE_HOOK(0x0051027D, Script_CreateProcCode);
+
+// @ 0x005113ce  Script_GetLineCol
+// Zero-based line and column of position pos in the block's text (columns count from the first
+// character after a line feed, and the character at pos itself is included). Returns the line.
+s32 __cdecl Script_GetLineCol(s32 code, s32 *col, s32 *line, const char *pos)
+{
+    char cur = '\r';
+    s32 l = 0, c = 0;
+    const char *p = g_scriptCode[code - 1]->text;
+    const char *end = p + g_scriptCode[code - 1]->textSize;
+    if (pos < end)
+        end = pos;
+    while (p <= end) {
+        char prev = cur;
+        cur = *p++;
+        c++;
+        if (prev == '\n') {
+            l++;
+            c = 0;
+        }
+    }
+    if (line)
+        *line = l;
+    if (col)
+        *col = c;
+    return l;
+}
+RE_HOOK(0x005113CE, Script_GetLineCol);
+
+// Prints one numbered source line, padded/truncated to width.
+static void ReportSourceLine(s32 code, s32 line, s32 number, s32 width, char *buf)
+{
+    memset(buf, ' ', width);
+    buf[width] = '\0';
+    const char *text = Script_GetLine(code, line);
+    size_t len = strlen(text);
+    strncpy(buf, text, (size_t)width < len ? (size_t)width : len);
+    g_scriptHost->Error("%03hd   %s", number, buf);
+}
+
+// @ 0x00511079  Script_ReportError
+// Writes "Thread 'x' stopped on line L, col C" and, for uncompiled code, the failing line with its
+// neighbours and a caret under the column, through the host's Error function.
+void __cdecl Script_ReportError(ClamiThread *t, const char *pos)
+{
+    s32 line, col;
+    Script_GetLineCol(t->codeIndex, &col, &line, pos);
+    g_scriptHost->Error("Thread '%s' stopped on line %hd, col %hd",
+                        g_scriptCode[t->codeIndex - 1]->name, line + 1, col + 1);
+    if (g_scriptCode[t->codeIndex - 1]->compiledStart != 0)
+        return;
+
+    // Width: the longest of the three lines plus one, as the original accumulates it.
+    u32 width = 1;
+    for (s32 d = -1; d <= 1; d++) {
+        size_t len = strlen(Script_GetLine(t->codeIndex, line + d));
+        width = (width > len ? width : (u32)len) + 1;
+    }
+    if ((s32)width > 0x50)
+        width = 0x50;
+
+    char buf[0x68];
+    ReportSourceLine(t->codeIndex, line - 1, line, width, buf);
+    ReportSourceLine(t->codeIndex, line, line + 1, width, buf);
+    memset(buf, ' ', width);
+    buf[width] = '\0';
+    if ((u32)col < sizeof buf)
+        buf[col] = '^';
+    g_scriptHost->Error("      %s", buf);
+    ReportSourceLine(t->codeIndex, line + 1, line + 2, width, buf);
+}
+RE_HOOK(0x00511079, Script_ReportError);
