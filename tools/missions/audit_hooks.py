@@ -24,7 +24,12 @@ for l in subprocess.check_output(['nm', '-n', DLL]).decode().split('\n'):
     p = l.split()
     if len(p) == 3 and p[1] in 'TtDdBbRr': addrs.append(int(p[0], 16))
     if len(p) == 3 and p[1] in 'Tt': syms.setdefault(p[2], int(p[0], 16))
+BARE = {}   # undecorated name -> first matching symbol (C: _f, @f@8, _f@8; C++ manglings)
+for s in syms:
+    m = re.fullmatch(r'(?:@|_{1,2})(?:Z\d+)?(\w+?)(?:@\d+)?', s) or re.match(r'__Z\d+([A-Za-z_]\w*?)[A-Z]', s)
+    if m: BARE.setdefault(m.group(1), s)
 def find_sym(fn):
+    if fn in BARE: return BARE[fn]
     for s in syms:
         if re.fullmatch(r'(?:@|_{1,2})(Z\d+)?%s(@\d+)?' % re.escape(fn), s) or re.match(r'__Z\d+%s[A-Z]' % re.escape(fn), s): return s
     return None
@@ -39,14 +44,29 @@ def stats(lines):
         elif op == 'jmp': jmp += 1
         elif op == 'call': call += 1; LASTCALLS.append(arg.strip())
     return sorted(ret), jcc, call, jmp
+import bisect
+DIS = {}
+def dis(path, a, b):
+    """Lines of `objdump -d` of path (the DLL) in [a, b); the whole file is disassembled once."""
+    if path not in DIS:
+        lines = subprocess.check_output(['objdump', '-d', '-M', 'intel', path]).decode().split('\n')
+        keys, keep = [], []
+        for t in lines:
+            m = re.match(r'\s*([0-9a-f]+):\t', t)
+            if m: keys.append(int(m.group(1), 16)); keep.append(t)
+        DIS[path] = (keys, keep)
+    keys, keep = DIS[path]
+    return keep[bisect.bisect_left(keys, a):bisect.bisect_left(keys, b)]
 def orig(a):
     sz = sizes.get(a, 0) or 16   # functions of unknown size: first 16 bytes only
+    # per function: a linear disassembly of the whole EXE loses sync after data in .text
     out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % a, '--stop-address=%#x' % (a + sz), EXE]).decode().split('\n')
     return stats(out)
+addrs.sort()
 def comp(sym):
-    start = syms[sym]; stop = min([x for x in addrs if x > start] or [start + 0x2000])   # up to the next symbol
-    out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % start, '--stop-address=%#x' % stop, DLL]).decode().split('\n')
-    return stats(out)
+    start = syms[sym]; i = bisect.bisect_right(addrs, start)
+    stop = addrs[i] if i < len(addrs) else start + 0x2000   # up to the next symbol
+    return stats(dis(DLL, start, stop))
 show_all = '--all' in sys.argv
 for path in [x for x in sys.argv[1:] if not x.startswith('--')]:
     for m in re.finditer(r'RE_HOOK\((0x[0-9A-Fa-f]+),\s*(\w+)\)', open(path).read()):
