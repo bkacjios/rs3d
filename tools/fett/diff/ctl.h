@@ -50,6 +50,11 @@ static void __cdecl s_present(InsaneBitmap*b,s32 x,s32 y,InsaneRect*r){ ID(5); m
 static void __cdecl s_palette(const u8*s){ ID(6); mix((u32)s); }
 static void __cdecl s_hostError(const char*s,...){ ID(7); mixstr(s); }
 static void __cdecl s_clear(InsaneBitmap*b,u8 v){ ID(8); mixbmp(b); mix(v); }
+// the window sources call the bitmap helpers of fett/bitdraw.h by name; these forward to the address, where ctl_patch put the tracing stubs
+void __cdecl Bitmap_FillFrame(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c0,s32 c1,s32 c2){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32,s32,s32))0x5b8d30)(bm,clip,x,y,w,h,c0,c1,c2); }
+void __cdecl Bitmap_XorRect(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32))0x5b8df0)(bm,clip,x,y,w,h,c); }
+void __cdecl Bitmap_OutlineRect(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32))0x5b8f90)(bm,clip,x,y,w,h,c); }
+void __cdecl Bitmap_FillPattern(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,const u8*p,s32 pw,s32 ph){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,const u8*,s32,s32))0x5b90f6)(bm,clip,x,y,w,h,p,pw,ph); }
 static void ctl_patch(void){
   patch(0x5b8d30,s_fillframe); patch(0x530830,s_fillrect); patch(0x531bee,s_hline); patch(0x531d2c,s_vline); patch(0x5309e0,s_line); patch(0x5b9190,s_pline); patch(0x52ede0,s_clear); patch(0x5b8df0,s_xor); patch(0x5b90f6,s_fillpat); patch(0x5b8f90,s_outline); }
 static void ctl_services(void){

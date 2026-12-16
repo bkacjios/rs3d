@@ -334,16 +334,12 @@ static inline s32 GuiCtl_Prehook(GuiWindow *win, GuiNotifyFn notify, s32 cookie,
 }
 
 // ---- bitmap drawing helpers the controls use (renderer / insane code, still original) ----
-RE_FUNC(0x005B8D30, void, __cdecl, Bitmap_FillFrame, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 c0, s32 c1, s32 c2));
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
 RE_FUNC(0x00531BEE, void, __cdecl, Bitmap_HLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
 RE_FUNC(0x00531D2C, void, __cdecl, Bitmap_VLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
 RE_FUNC(0x005309E0, void, __cdecl, Bitmap_DrawLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color));
 RE_FUNC(0x005B9190, void, __cdecl, Bitmap_DrawPatternLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask));
-// 005b8df0: XORs a rectangle with a colour (caret / selection of the text field)
-RE_FUNC(0x005B8DF0, void, __cdecl, Bitmap_XorRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
-// 005b90f6: fills a rectangle with a repeating pattern (patW x patH bytes at `pat`, here 2 x 2)
-RE_FUNC(0x005B90F6, void, __cdecl, Bitmap_FillPattern, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, const u8 *pat, s32 patW, s32 patH));
+#include "fett/bitdraw.h" // Bitmap_FillFrame, DrawPatternLine, XorRect, FillPattern, ... (bitdraw.c)
 
 // 005507e3: out = a clipped to b; returns nonzero when the result is empty (w or h < 1)
 RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect_w, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));

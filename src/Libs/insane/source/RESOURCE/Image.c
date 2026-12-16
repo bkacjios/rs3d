@@ -10,6 +10,7 @@
 
 #include "re/hook.h"
 #include "insane/core.h"
+#include "fett/bitdraw.h" // Rle_Encode
 
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\RESOURCE\\Image.c";
 
@@ -31,7 +32,6 @@ enum { kLockLoad = 1, kLockDirty = 2, kLockKeep = 4 };
 void __cdecl Mem_Set(void *dst, u8 value, u32 n);           // memory/memory.cpp
 void __cdecl Mem_Copy(void *dst, const void *src, u32 n);   // memory/memory.cpp
 void __cdecl Rle_Decode(u8 *dst, const u8 *src, s32 n);     // memory/memory.cpp
-RE_FUNC(0x005BACF0, s32, __cdecl, Rle_Encode, (void *dst, const void *src, s32 n, s32 max));
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear, (InsaneBitmap *bm, u32 color));
 RE_FUNC(0x005A2850, void *, __cdecl, game_memmove, (void *dst, const void *src, u32 n));
 

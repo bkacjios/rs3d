@@ -7,6 +7,7 @@
 #include "re/hook.h"
 #include "insane/insane.h"
 #include "fett/fett.h"
+#include "fett/bitdraw.h"
 
 typedef struct ProgMemSvc {
     void *(*Alloc)(u32 size, const char *file, s32 line);
@@ -29,8 +30,6 @@ RE_FUNC(0x00564CA0, s32, __cdecl, Win_CreateButton_p,
 RE_FUNC(0x00566EE7, void, __cdecl, Win_Invalidate_p, (void *win, void *rect, s32 flag));
 RE_FUNC(0x00567119, void, __cdecl, Win_Update_p, (void *win, void *clip, s32 flag));
 RE_FUNC(0x00556C0D, s32, __cdecl, Gui_PollEvents_p, (void));
-RE_FUNC(0x005B8D30, void, __cdecl, Bitmap_FillFrame_p,
-        (void *bm, void *clip, s32 x, s32 y, s32 w, s32 h, s32 c0, s32 c1, s32 c2));
 RE_FUNC(0x005A2DD0, s32, __cdecl, Crt_Vsprintf_p, (char *buf, const char *fmt, va_list args));
 
 // the 1/40 screen metric (at least 16) used for the control sizes
@@ -97,9 +96,9 @@ s32 __cdecl Dlg_ProgressUpdate(void **dlg, s32 cur, s32 max, const char *fmt, ..
     ((void(__cdecl *)(s32, s32, u8 *, s32, s32, s32, s32, s32, u8 *, const char *))g_progText[6])(
         g_progFont, bmp, clip, wx + ww / 2, wy + 0x1e, style[4], style[2], 1, clip, buf);
     s32 m = ProgMetric();
-    Bitmap_FillFrame_p((void *)bmp, 0, wx + ww / 8, wy + wh / 2 - m / 2, ww * 3 / 4, m + 4, style[3], style[1], style[0]);
+    Bitmap_FillFrame((InsaneBitmap *)bmp, 0, wx + ww / 8, wy + wh / 2 - m / 2, ww * 3 / 4, m + 4, style[3], style[1], style[0]);
     m = ProgMetric();
-    Bitmap_FillFrame_p((void *)bmp, 0, wx + ww / 8 + 2, wy + wh / 2 - m / 2 + 2, (ww * 3 / 4 - 4) * cur / max, m, style[0],
+    Bitmap_FillFrame((InsaneBitmap *)bmp, 0, wx + ww / 8 + 2, wy + wh / 2 - m / 2 + 2, (ww * 3 / 4 - 4) * cur / max, m, style[0],
                        style[1], style[3]);
     Win_Update_p(dlg[0], 0, 0);
     Gui_PollEvents_p();

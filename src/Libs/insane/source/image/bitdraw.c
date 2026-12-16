@@ -8,6 +8,7 @@
 #include "re/hook.h"
 #include "insane/core.h"
 #include "fett/fett.h"
+#include "fett/bitdraw.h"
 
 RE_FUNC(0x0053000E, s32, __cdecl, Bitmap_PackFromRGBA, (u8 * dst, InsaneBitmap *bm, s32 count, u32 *palette, const u8 *rgba));
 void __cdecl Bitmap_FillSpan(u8 *dst, InsaneBitmap *bm, s32 count, const u8 *pixel);
@@ -547,3 +548,102 @@ void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y
         Bitmap_XorHLine(bm, clip, x + 1, y + h - 1, w - 2, (u8)value);
 }
 RE_HOOK(0x005B8F90, Bitmap_OutlineRect);
+
+// ---- INSANE bitmap library, part in the CRT address range (5b8d30..5ba440): 8-bit helpers of the window system ----
+
+// 005ba440 (line with a byte pattern, below until it is ported): original code
+#define Bitmap_PatternLineOrig ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, const u8 *))0x005BA440)
+
+// 005b8d30: beveled box. Fill colour `fill`; light edges on the top and left, dark edges on the bottom and right.
+void __cdecl Bitmap_FillFrame(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 light, s32 fill, s32 dark)
+{
+    Bitmap_FillRect(bm, clip, x, y, w, h, fill);
+    Bitmap_HLine(bm, clip, x, y, w, light);
+    Bitmap_VLine(bm, clip, x, y, h, light);
+    Bitmap_VLine(bm, clip, x + w - 1, y, h, dark);
+    Bitmap_HLine(bm, clip, x, y + h - 1, w, dark);
+}
+RE_HOOK(0x005B8D30, Bitmap_FillFrame);
+
+// 005b8df0: XORs a w x h rectangle with a colour byte; clipped to clip, or to the bitmap when clip is NULL. The pitch is
+// bm->width (8-bit bitmaps). With no clip the clamp of y + h and x + w is an unsigned compare as in the original;
+// a negative remaining width or height ends the function, zero does not (the loops then run empty).
+void __cdecl Bitmap_XorRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color)
+{
+    s32 pitch = bm->width;
+    if (clip == 0) {
+        if (y < 0) {
+            h += y;
+            y = 0;
+        }
+        if ((u32)(y + h) > (u32)bm->height)
+            h = bm->height - y;
+        if (x < 0) {
+            w += x;
+            x = 0;
+        }
+        if ((u32)(x + w) > (u32)bm->width)
+            h = bm->width - x; // sic: the original stores into the height here
+    } else {
+        if (y < clip->y) {
+            h += y - clip->y;
+            y = clip->y;
+        }
+        if (y + h > clip->y + clip->h)
+            h = clip->y + clip->h - y;
+        if (x < clip->x) {
+            w += x - clip->x;
+            x = clip->x;
+        }
+        if (x + w > clip->x + clip->w)
+            w = clip->x + clip->w - x;
+    }
+    if (w < 0 || h < 0)
+        return;
+    u8 *p = bm->bits + pitch * y + x;
+    pitch -= w;
+    for (s32 row = 0; row < h; row++) {
+        for (s32 col = 0; col < w; col++)
+            *p++ ^= (u8)color;
+        p += pitch;
+    }
+}
+RE_HOOK(0x005B8DF0, Bitmap_XorRect);
+
+// 005b9050: fills a rectangle with a tile of the 8-bit bitmap `tile`: row r of the rectangle is drawn as a pattern line
+// of tw bytes taken from tile row (ty + r mod th) at column tx; after th rows the tile restarts at its first row.
+void __cdecl Bitmap_FillTiled(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, InsaneBitmap *tile, s32 tx, s32 ty, s32 tw, s32 th)
+{
+    u8 *row = tile->bits + ty * tile->width + tx;
+    s32 rowsLeft = th;
+    u8 *first = row;
+    while (h-- != 0) {
+        Bitmap_PatternLineOrig(bm, clip, x, y, x + w - 1, y, tw, row);
+        if (--rowsLeft == 0) {
+            row = first;
+            rowsLeft = th;
+        } else {
+            row += tile->width;
+        }
+        y++;
+    }
+}
+RE_HOOK(0x005B9050, Bitmap_FillTiled);
+
+// 005b90f6: fills a rectangle with a repeating pattern of patW x patH bytes (row after row, restarting after patH rows).
+void __cdecl Bitmap_FillPattern(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, const u8 *pat, s32 patW, s32 patH)
+{
+    s32 rowsLeft = patH;
+    const u8 *first = pat;
+    while (h-- != 0) {
+        Bitmap_PatternLineOrig(bm, clip, x, y, x + w - 1, y, patW, pat);
+        if (--rowsLeft == 0) {
+            pat = first;
+            rowsLeft = patH;
+        } else {
+            pat += patW;
+        }
+        y++;
+    }
+}
+RE_HOOK(0x005B90F6, Bitmap_FillPattern);
