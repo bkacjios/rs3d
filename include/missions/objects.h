@@ -212,6 +212,10 @@ RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
 // Level map nodes (simulation world): releases the node of a destroyed actor.
 RE_FUNC(0x004CA9D0, s32, __cdecl, Map_AllocNode, (void* actor, ObjFrame* frame));
 RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzero while the viewer is close enough
+// AI record lifetime (simulation src/ai/ai_sys.c): the record plus `size` bytes of object vars; init(obj, vars, params).
+u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* params);
+u8 __cdecl AiSys_Destroy(AiRec** ai);
+void __cdecl Ai_DeleteIfOwned(AiRec* ai);
 // Named actors and AI choice lists (simulation ai/world)
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
