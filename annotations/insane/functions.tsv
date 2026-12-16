@@ -490,14 +490,14 @@
 0050d169	AnimPlay_SetPause	s32 __cdecl AnimPlay_SetPause(AnimPlayer *anim, s32 mode)	Really Pcplay.c: ANIMPLAY slot 9; 2 toggles, 4 single step, 5 query, else set. Returns the state
 004e5e00	Sprite_Create	s32 __cdecl Sprite_Create(s32 *id, s32 w, s32 h, s32 flags)	SPRITE+0x00. First free of 10 slots; creates image + composite + saveUnder bitmaps; *id = slot + 1; -0x65 on failure, -1 never
 004e5ffd	Sprite_Destroy	void __cdecl Sprite_Destroy(s32 *id)	SPRITE+0x04. Restores the area under the sprite, frees its 3 bitmaps, *id = 0
-00520df7	Directory_GetCwd	s32 Directory_GetCwd(char *out, s32 max)	directory.c; was mislabelled zlib
-00520e7d	Directory_ParentDir	s32 Directory_ParentDir(char *out, char *path)	directory.c
-00520f09	Directory_MakePath	s32 Directory_MakePath(char *out, char *base, char *path, s32 max)	directory.c
-005210a1	Directory_ListDrives	s32 Directory_ListDrives(void *out, s32 max)	directory.c
-00521148	Dos_Open	s32 Dos_Open(char *path, u32 mode, void **handle)	Win32 stand-in for _dos_open [?]
-0052117f	Dos_Close	void Dos_Close(void *handle)	Win32 stand-in for _dos_close [?]
-0052118e	Dos_GetFileTime	s32 Dos_GetFileTime(void *handle, u16 *date, u16 *time)	Win32 stand-in for _dos_getftime [?]
-005211d0	FUN_005211d0	u32 FUN_005211d0(void *p)	returns *(p + 0x40) [?]
+00520df7	Directory_GetCwd	s32 __cdecl Directory_GetCwd(char *out, s32 max)	directory.c slot +4: _getcwd plus trailing backslash; 1 = failed
+00520e7d	Directory_ParentDir	s32 __cdecl Directory_ParentDir(char *out, const char *path)	directory.c slot +8
+00520f09	Directory_MakePath	s32 __cdecl Directory_MakePath(char *out, const char *base, const char *rel, s32 size)	directory.c slot +0xc
+005210a1	Directory_ListDrives	s32 __cdecl Directory_ListDrives(char (*out)[30], s32 max)	directory.c slot +0x10
+00521148	Dos_Open	s32 __cdecl Dos_Open(const char *path, u32 mode, void **handle)	directory.c; CreateFileA(GENERIC_READ, OPEN_EXISTING) stand-in for a DOS open; mode unused; returns 0 for a non-zero handle; no callers
+0052117f	Dos_Close	void __cdecl Dos_Close(void *handle)	directory.c; CloseHandle; no callers
+0052118e	Dos_GetFileTime	s32 __cdecl Dos_GetFileTime(void *handle, u16 *date, u16 *time)	directory.c; GetFileTime + FileTimeToDosDateTime(last write); returns the BOOL of GetFileTime; no callers
+005211d0	Gz_GetStdioFile	void * __cdecl Gz_GetStdioFile(void *gz)	gzio object (first function, before gzopen): gz_stream.file (+0x40); no callers; not directory.c (padding before it)
 00536d90	ImgJpeg_Register	s32 ImgJpeg_Register(LecShareHost *host, void *param)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
 00536dd1	ImgJpeg_Unregister	void ImgJpeg_Unregister(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
 00536df7	ImgJpeg_Startup	s32 ImgJpeg_Startup(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg

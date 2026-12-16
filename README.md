@@ -188,6 +188,6 @@ Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once
 | Missions: level scripts, object handlers | missions | 620 | 620 | 100.0% |
 | Audio: MusyX music, DirectSound, voice | audio | 572 | 572 | 100.0% |
 | Front end: menus, pilot profiles, briefings | frontend | 383 | 383 | 100.0% |
-| INSANE engine runtime: data bundles, files, scripts, video | insane | 491 | 510 | 96.2% |
+| INSANE engine runtime: data bundles, files, scripts, video | insane | 499 | 510 | 97.8% |
 | Fett: PC shell UI, GUI windows, image readers | fett | 824 | 835 | 98.6% |
-| **Total** | | **4266** | **4297** | **99.2%** |
+| **Total** | | **4274** | **4297** | **99.4%** |
