@@ -518,3 +518,142 @@ void __cdecl FettObject_WriteObjList(void *file, s32 indent, s32 all)
     }
 }
 RE_HOOK(0x004ED828, FettObject_WriteObjList);
+
+// ---- editor: resize / move drag ------------------------------------------------------------------------
+#define g_dragRect RE_ARRAY(0x00659670, s32)    // rectangle (x, y, w, h) of the object when the drag started
+#define g_dragAnchors RE_ARRAY(0x00659910, s32) // its 8 anchor numbers (+0x44 .. +0x60)
+#define g_dragStartX RE_GLOBAL(0x006596E8, s32) // mouse position at the start
+#define g_dragStartY RE_GLOBAL(0x006597E0, s32)
+
+// 004efa38: edit handle drag of the selected object. `handle`: 1 top left, 2 top right, 3 bottom right, 4 bottom left (resize the
+// rectangle, kept inside 0 .. viewW / viewH and at least 1 pixel big), 5 .. 8 the four anchor points (clamped against each
+// other), 9 moves the rectangle and the anchors, 10 only the anchors. The class may handle the drag itself (ResizeQuery,
+// vtbl slot 15, which may change dx / dy; nonzero ends the call). With `apply` != 0 the call only records the start (rectangle,
+// anchors and the mouse position dx, dy); otherwise dx, dy are the mouse position and the change from the start is applied.
+void __cdecl FettObject_ResizeDrag(FettObject *obj, s32 handle, s32 dx, s32 dy, s32 viewW, s32 viewH, s32 apply)
+{
+    s32 *R = g_dragRect;
+    s32 *A = g_dragAnchors;
+    if (obj->vtbl->ResizeQuery(obj, handle, &dx, &dy, viewW, viewH, apply) != 0)
+        return;
+    if (apply != 0) {
+        for (s32 i = 0; i < 4; i++)
+            R[i] = (&obj->rect.x)[i];
+        for (s32 i = 0; i < 8; i++)
+            A[i] = (&obj->anchors[0][0])[i];
+        g_dragStartX = dx;
+        g_dragStartY = dy;
+        return;
+    }
+    dx -= g_dragStartX;
+    dy -= g_dragStartY;
+    switch (handle) {
+    case 1:
+        if (R[0] + dx < 0) dx = -R[0];
+        if (R[2] - dx < 1) dx = R[2] - 1;
+        if (R[1] + dy < 0) dy = -R[1];
+        if (R[3] - dy < 1) dy = R[3] - 1;
+        obj->rect.x = R[0] + dx;
+        obj->rect.y = R[1] + dy;
+        obj->rect.w = R[2] - dx;
+        obj->rect.h = R[3] - dy;
+        break;
+    case 2:
+        if (R[0] + R[2] + dx > viewW) dx = viewW - R[0] - R[2];
+        if (R[2] + dx < 1) dx = -R[2] + 1;
+        if (R[1] + dy < 0) dy = -R[1];
+        if (R[3] - dy < 1) dy = R[3] - 1;
+        obj->rect.w = R[2] + dx;
+        obj->rect.y = R[1] + dy;
+        obj->rect.h = R[3] - dy;
+        break;
+    case 3:
+        if (R[0] + R[2] + dx > viewW) dx = viewW - R[0] - R[2];
+        if (R[2] + dx < 1) dx = -R[2] + 1;
+        if (R[1] + R[3] + dy > viewH) dy = viewH - R[1] - R[3];
+        if (R[3] + dy < 1) dy = -R[3] + 1;
+        obj->rect.w = R[2] + dx;
+        obj->rect.h = R[3] + dy;
+        break;
+    case 4:
+        if (R[0] + dx < 0) dx = -R[0];
+        if (R[2] - dx < 1) dx = R[2] - 1;
+        if (R[1] + R[3] + dy > viewH) dy = viewH - R[1] - R[3];
+        if (R[3] + dy < 1) dy = -R[3] + 1;
+        obj->rect.x = R[0] + dx;
+        obj->rect.w = R[2] - dx;
+        obj->rect.h = R[3] + dy;
+        break;
+    case 5:
+    case 6:
+    case 7:
+    case 8: {
+        // anchor handle h moves the point (A[2(h-5)], A[2(h-5)+1]); the table at 0x6598e8 + h * 8 is the same array
+        s32 *P = &A[(handle - 5) * 2];
+        if (handle == 5) {
+            if (A[1] + dy > A[5]) dy = A[5] - A[1];
+            if (A[1] + dy > A[7]) dy = A[7] - A[1];
+            if (A[0] + dx > A[2]) dx = A[2] - A[0];
+        } else if (handle == 6) {
+            if (A[3] + dy > A[5]) dy = A[5] - A[3];
+            if (A[3] + dy > A[7]) dy = A[7] - A[3];
+            if (A[2] + dx < A[0]) dx = A[0] - A[2];
+        } else if (handle == 7) {
+            if (A[5] + dy < A[1]) dy = A[1] - A[5];
+            if (A[5] + dy < A[3]) dy = A[3] - A[5];
+            if (A[4] + dx < A[6]) dx = A[6] - A[4];
+        } else {
+            if (A[7] + dy < A[1]) dy = A[1] - A[7];
+            if (A[7] + dy < A[3]) dy = A[3] - A[7];
+            if (A[6] + dx > A[4]) dx = A[4] - A[6];
+        }
+        FIELD(obj, 0x1C + handle * 8) = P[0] + dx;
+        FIELD(obj, 0x20 + handle * 8) = P[1] + dy;
+        break;
+    }
+    case 9:
+    case 10:
+        if (handle == 9) {
+            obj->rect.x = R[0] + dx;
+            obj->rect.y = R[1] + dy;
+        }
+        for (s32 i = 0; i < 4; i++) {
+            obj->anchors[i][0] = A[i * 2] + dx;
+            obj->anchors[i][1] = A[i * 2 + 1] + dy;
+        }
+        break;
+    }
+}
+RE_HOOK(0x004EFA38, FettObject_ResizeDrag);
+
+RE_FUNC(0x004EF6DB, FettObject *, __cdecl, FettObject_NthBySelection, (s32 index, s32 selected));
+
+// 004ef74b: "Select Object" list: with `select` set it lists the objects that are not selected (flag 4) and selects the chosen one,
+// otherwise it lists the selected ones and deselects the chosen one. The chosen object is relaid out with (ticks, invalidate).
+void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 select)
+{
+    typedef s32(__cdecl * ChooseFn)(s32, const char *, s32, s32, s32 *, void *);
+    s32 count = 0;
+    s32 value;
+    RE_GLOBAL(0x00659908, s32) = (select == 0);
+    for (FettObject *o = RE_GLOBAL(0x007085F4, FettObject *); o != ((FettObject *)0x007085F8); o = (FettObject *)o->node.succ)
+        if ((RE_GLOBAL(0x00659908, s32) == 0) == !(o->flags & 4))
+            count++;
+    if (count == 0)
+        return;
+    if (((ChooseFn)((void **)g_fettGui)[0x94 / 4])(0, "^f02Select Object", count, 1, &value, (void *)0x004EF890) != 0 || value < 0)
+        return;
+    FettObject *o = FettObject_NthBySelection(value, RE_GLOBAL(0x00659908, s32));
+    if (o == 0)
+        return;
+    if (select != 0) {
+        o->flags |= 4;
+        RE_GLOBAL(0x00659990, FettObject *) = o;
+    } else {
+        o->flags &= ~4u;
+        if (RE_GLOBAL(0x00659990, FettObject *) == o)
+            RE_GLOBAL(0x00659990, FettObject *) = 0;
+    }
+    FettObject_Relayout(o, ticks, invalidate, invalidate);
+}
+RE_HOOK(0x004EF74B, FettObject_SelectObjectDialog_f74b);
