@@ -326,10 +326,12 @@ void __cdecl Timer_Tick(void)
 RE_HOOK(0x00552DEF, Timer_Tick);
 
 // @ 0x00553101  Timer_DispatchDeferred
-// Vestige of a setjmp/longjmp task switcher. With g_timerResumeFlag and g_timerDeferredSkip never set,
-// it runs Timer_RunDeferred, copies g_timerUnk714 to g_timerUnk710, longjmps back to its own setjmp
-// and clears g_timerPending. Not hooked (check.sh audit sees no ret in the original); setjmp/longjmp use the game's CRT jmp_buf
-// layout; this version keeps the observable effect without them.
+// Vestige of a setjmp/longjmp task switcher. g_timerResumeFlag and g_timerDeferredSkip are written nowhere else
+// (checked over the whole EXE: only this function touches them, and only to zero them), so the real path is: run
+// Timer_RunDeferred, copy g_timerUnk714 to g_timerUnk710, longjmp back to the function's own setjmp, clear
+// g_timerPending. The two jump buffers (006cf688, 006cf6c8) are used by this function only, and the longjmp lands in
+// the same frame, so the C version needs neither (their contents are not observable). Hooked on that basis. The
+// original longjmps into the never-saved g_timerJmpBuf2 when g_timerResumeFlag is set (would crash); here it returns.
 void __cdecl Timer_DispatchDeferred(void)
 {
     if (g_timerDeferredSkip != 0 && --g_timerDeferredSkip != 0)
@@ -348,6 +350,7 @@ void __cdecl Timer_DispatchDeferred(void)
     g_timerUnk710 = g_timerUnk714;
     g_timerPending = 0; // after the longjmp back to the setjmp
 }
+RE_HOOK(0x00553101, Timer_DispatchDeferred);
 
 // @ 0x005531b1  Timer_RunDeferred
 void __cdecl Timer_RunDeferred(void)
