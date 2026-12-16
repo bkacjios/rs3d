@@ -15,7 +15,7 @@ s32 __cdecl FettField_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip,
         if (obj->rect.w > 0x14 && obj->rect.h > 0x14) {
             ((void(__cdecl *)(s32 *, s32, s32, s32, s32, s32, s32, void *, FettObject *, s32, s32, const char *, s32))
                  g_guiSvc_d[0x64 / 4])(FPTR(obj, 0x1e0), 0x32, 0, obj->rect.x + 5, obj->rect.y + 5, obj->rect.w - 10,
-                                       obj->rect.h - 10, (void *)RE_CODE(0x004FC4A2), obj, 0, 0, STR(0x00670270), FIELD(obj, 0x1e4));
+                                       obj->rect.h - 10, (void *)RE_CODE(0x004FC4A2), obj, 0, 0, STR(RE_ADDR(0x00670270)), FIELD(obj, 0x1e4));
             if (FIELD(obj, 0x1e0) != 0)
                 ((void(__cdecl *)(s32, s32, s32))g_guiSvc_d[0x3c / 4])(FIELD(obj, 0x1e0), 0, 0);
         }
@@ -44,7 +44,7 @@ void __cdecl FettArrow_EditProperties(FettObject *obj)
     RE_GLOBAL(0x0061472C, s32 *) = &r;
     RE_GLOBAL(0x00614788, s32 *) = &g;
     RE_GLOBAL(0x006147E4, s32 *) = &b;
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_d[0x98 / 4])(0, (void *)0x00614898) == 0) {
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_d[0x98 / 4])(0, (void *)RE_ADDR(0x00614898)) == 0) {
         FIELD(obj, 0x1e4) = value;
         FIELD(obj, 0x1e0) = other;
         obj->color = (r & 0xff) | ((g & 0xff) << 8) | ((b & 0xff) << 16) | 0xff000000;
@@ -65,8 +65,8 @@ void __cdecl FettAnim_EditProperties(FettObject *obj)
     s32 type = kind + (FIELD(obj, 0x408) != 0 ? 3 : 0);
     s32 yShift = FIELD(obj, 0x404);
     if (((s32(__cdecl *)(s32, const char *, s32, ...))g_guiSvc_d[0x78 / 4])(
-            0, STR(0x0060F0C8), 5, STR(0x0060F078), &type, 0, -5, STR(0x0060F070), &yShift, 0, 0x64, STR(0x0060F064),
-            &rate, 0, 0x32, STR(0x0060F058), &spool, 0xfa00, 0x1e8480, STR(0x0060F048), &maxFrame, 0xfa00, 0x1e8480) != 0)
+            0, STR(RE_ADDR(0x0060F0C8)), 5, STR(RE_ADDR(0x0060F078)), &type, 0, -5, STR(RE_ADDR(0x0060F070)), &yShift, 0, 0x64, STR(RE_ADDR(0x0060F064)),
+            &rate, 0, 0x32, STR(RE_ADDR(0x0060F058)), &spool, 0xfa00, 0x1e8480, STR(RE_ADDR(0x0060F048)), &maxFrame, 0xfa00, 0x1e8480) != 0)
         return;
     FIELD(obj, 0x404) = yShift;
     FIELD(obj, 0x40c) = maxFrame;

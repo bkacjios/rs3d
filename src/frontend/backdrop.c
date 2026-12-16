@@ -11,7 +11,7 @@
 #define g_FadeRate        RE_GLOBAL(0x00646218, f32)       // alpha units per second
 #define g_FadeFullFrames  RE_GLOBAL(0x00646228, u8)        // frames the fade has stayed at full alpha
 #define g_FadeBase        RE_GLOBAL(0x0064622C, Backdrop*) // the shared black fade backdrop (Fade_Init)
-#define g_AlphaNameBuf    ((char*)0x006461D8)              // 0x40 byte scratch for Backdrop_MakeAlphaName
+#define g_AlphaNameBuf    ((char*)RE_ADDR(0x006461D8))              // 0x40 byte scratch for Backdrop_MakeAlphaName
 #define g_BackdropMatName RE_ARRAY(0x005EAEBC, char) // "P____": texture name, byte 1 patched per backdrop
 #define g_BackdropMatTmpl RE_ARRAY(0x005EAEAC, char) // "P____": material name template
 
@@ -569,11 +569,11 @@ void __cdecl Shadow_CreateMaterials(f32 scale)
     matLR.flags = 1;
     matLR.scaleU = 1.0f;
     matLR.scaleV = 1.0f;
-    memcpy(matLR.name, (const void*)0x005EB13C, 6);
+    memcpy(matLR.name, (const void*)RE_ADDR(0x005EB13C), 6);
     matTD.flags = 1;
     matTD.scaleU = 1.0f;
     matTD.scaleV = 1.0f;
-    memcpy(matTD.name, (const void*)0x005EB14C, 6);
+    memcpy(matTD.name, (const void*)RE_ADDR(0x005EB14C), 6);
     texLR.name = "GRAD1A";
     texLR.width = 0x40;
     texLR.height = 8;

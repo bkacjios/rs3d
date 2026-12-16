@@ -24,8 +24,8 @@ typedef s32(__cdecl *WinProc)(void *win, s32 msg, s32 a, s32 ud, s32 p1, s32 p2,
 // 004f3806: slot 13: asks for an animation file; on OK stores dir/name and refreshes.
 s32 __cdecl FettAnim_ChooseFileDialog(FettObject *obj)
 {
-    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)0x0060F0D8, FCHARS(obj, 0x1e0), FCHARS(obj, 0x2a8),
-                                          (void *)0x0060EDB8, FCHARS(obj, 0x1e0), FCHARS(obj, 0x2a8)) == 0) {
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)RE_ADDR(0x0060F0D8), FCHARS(obj, 0x1e0), FCHARS(obj, 0x2a8),
+                                          (void *)RE_ADDR(0x0060EDB8), FCHARS(obj, 0x1e0), FCHARS(obj, 0x2a8)) == 0) {
         Crt_Strcpy(FCHARS(obj, 0x2e8), FCHARS(obj, 0x1e0));
         Crt_Strcpy(FCHARS(obj, 0x3b0), FCHARS(obj, 0x2a8));
         FettAnim_Refresh_re(obj, 1);
@@ -141,7 +141,7 @@ RE_HOOK(0x004FC564, FettField_GetValue);
 // 004fa944: EditText: edit the label (100 characters).
 void __cdecl FettRadio_EditText(FettObject *obj)
 {
-    const char *cur = FIELD(obj, 0x20c) != 0 ? (const char *)FIELD(obj, 0x20c) : (const char *)0x0066EDEC;
+    const char *cur = FIELD(obj, 0x20c) != 0 ? (const char *)FIELD(obj, 0x20c) : (const char *)RE_ADDR(0x0066EDEC);
     ((TextDlgFn)g_guiSlots[0x90 / 4])(0, "^f02Edit Text", 100, (char **)FPTR(obj, 0x20c), cur);
     FettRadio_Refresh_re(obj, 1);
 }
@@ -199,7 +199,7 @@ RE_HOOK(0x004FA5DF, FettRadio_Layout);
 // when the extent changed.
 void __cdecl FettArrow_Layout(FettObject *obj, s32 scale, s32 force)
 {
-    s16 bits = ((s16 *)0x00614D60)[FIELD(obj, 0x1e4)];
+    s16 bits = ((s16 *)RE_ADDR(0x00614D60))[FIELD(obj, 0x1e4)];
     s32 extent = 0;
     if (bits & 0x500)
         extent += obj->rect.h - 4;
@@ -225,8 +225,8 @@ void __cdecl FettText_EditText(FettObject *obj)
             FIELD(obj, 0x210) = 0;
         }
     } else {
-        const char *cur = FIELD(obj, 0x1e0) != 0 ? (const char *)FIELD(obj, 0x1e0) : (const char *)0x006729B8;
-        ((TextDlgFn)g_guiSlots[0x90 / 4])(0, (const char *)0x00617720, 100, (char **)FPTR(obj, 0x1e0), cur);
+        const char *cur = FIELD(obj, 0x1e0) != 0 ? (const char *)FIELD(obj, 0x1e0) : (const char *)RE_ADDR(0x006729B8);
+        ((TextDlgFn)g_guiSlots[0x90 / 4])(0, (const char *)RE_ADDR(0x00617720), 100, (char **)FPTR(obj, 0x1e0), cur);
     }
     FettText_Refresh_re(obj, 1);
 }
@@ -235,10 +235,10 @@ RE_HOOK(0x004FE063, FettText_EditText);
 // 00501111: GRAPHIC slot 13: asks for an image file and loads it.
 void __cdecl FettGraphic_ChooseFileDialog(FettObject *obj)
 {
-    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)0x006193B0, (char *)0x006A5E58, (char *)0x006A5F20,
-                                          (void *)0x00618A48, (char *)0x006A5E58, (char *)0x006A5F20) == 0) {
-        Crt_Strcpy(FCHARS(obj, 0x200), (const char *)0x006A5E58);
-        Crt_Strcpy(FCHARS(obj, 0x2c8), (const char *)0x006A5F20);
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)RE_ADDR(0x006193B0), (char *)RE_ADDR(0x006A5E58), (char *)RE_ADDR(0x006A5F20),
+                                          (void *)RE_ADDR(0x00618A48), (char *)RE_ADDR(0x006A5E58), (char *)RE_ADDR(0x006A5F20)) == 0) {
+        Crt_Strcpy(FCHARS(obj, 0x200), (const char *)RE_ADDR(0x006A5E58));
+        Crt_Strcpy(FCHARS(obj, 0x2c8), (const char *)RE_ADDR(0x006A5F20));
         FettGraphic_LoadImage_re(obj, FCHARS(obj, 0x200), FCHARS(obj, 0x2c8), 1);
         FIELD(obj, 0xb58) = 0;
     }
@@ -248,10 +248,10 @@ RE_HOOK(0x00501111, FettGraphic_ChooseFileDialog);
 // 004f9a87: NAVMAP slot 13: asks for an image file and loads it.
 void __cdecl FettNavMap_ChooseFileDialog(FettObject *obj)
 {
-    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)0x00613694, (char *)0x0066C598, (char *)0x0066C660,
-                                          (void *)0x00613088, (char *)0x0066C598, (char *)0x0066C660) == 0) {
-        Crt_Strcpy(FCHARS(obj, 0x1e8), (const char *)0x0066C598);
-        Crt_Strcpy(FCHARS(obj, 0x2b0), (const char *)0x0066C660);
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, (const char *)RE_ADDR(0x00613694), (char *)RE_ADDR(0x0066C598), (char *)RE_ADDR(0x0066C660),
+                                          (void *)RE_ADDR(0x00613088), (char *)RE_ADDR(0x0066C598), (char *)RE_ADDR(0x0066C660)) == 0) {
+        Crt_Strcpy(FCHARS(obj, 0x1e8), (const char *)RE_ADDR(0x0066C598));
+        Crt_Strcpy(FCHARS(obj, 0x2b0), (const char *)RE_ADDR(0x0066C660));
         FettNavMap_LoadImage_re(obj);
     }
 }
@@ -272,7 +272,7 @@ void __cdecl FettField_Fn4fbe2e(FettObject *obj)
     RE_GLOBAL(0x006149F0, s32 *) = &t1e8;
     RE_GLOBAL(0x00614A4C, s32 *) = &t1ec;
     RE_GLOBAL(0x00614C18, s32 *) = &mode;
-    if (((s32(__cdecl *)(s32, void *))g_guiSlots[0x98 / 4])(0, (void *)0x00614CD0) == 0) {
+    if (((s32(__cdecl *)(s32, void *))g_guiSlots[0x98 / 4])(0, (void *)RE_ADDR(0x00614CD0)) == 0) {
         FIELD(obj, 0x78) = a78;
         FIELD(obj, 0x7c) = a7c;
         FIELD(obj, 0x80) = a80;

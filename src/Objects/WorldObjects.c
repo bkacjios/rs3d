@@ -86,7 +86,7 @@ s32 __cdecl Actor_LoadModels(void)
     char path[0x28];
     const char* name = NULL;
     const void* tint = NULL;      // colour tint of the package (levels 6)
-    Actor_memset((void*)0x007041C0, 1, 6);
+    Actor_memset((void*)RE_ADDR(0x007041C0), 1, 6);
     Actor_memset((void*)&g_ActorModelLoaded[0], 0, 0x53);
     Actor_memset((void*)&g_TrooperAnim[0], 0xff, 0x10);
     u8* table = (u8*)g_LevelActors;
@@ -94,7 +94,7 @@ s32 __cdecl Actor_LoadModels(void)
         u8* rec = (*(u8***)(table + 4))[n];
         if (rec[3] != 0 && 0)
             continue;             // switched off in the original
-        const char* prefix = (const char*)0x0064C45C;
+        const char* prefix = (const char*)RE_ADDR(0x0064C45C);
         bool whole = true;        // load the package as one block (the shield and the power up are not)
         tint = NULL;
         u32 type = *(u16*)rec;
@@ -150,7 +150,7 @@ s32 __cdecl Actor_LoadModels(void)
                 prefix = "imp_stuff/";
                 name = "atat";
                 if (g_CurrentLevel == 6)
-                    tint = (const void*)0x00600CC0;
+                    tint = (const void*)RE_ADDR(0x00600CC0);
                 AnimSystem_Load("imp_stuff/atat_walk");
                 AnimSystem_Load("imp_stuff/atat_die");
                 break;
@@ -158,7 +158,7 @@ s32 __cdecl Actor_LoadModels(void)
                 prefix = "imp_stuff/";
                 name = Craft_IsFlag(1) ? "atst_hi" : "atst";
                 if (g_CurrentLevel == 6)
-                    tint = (const void*)0x00600CC0;
+                    tint = (const void*)RE_ADDR(0x00600CC0);
                 AnimSystem_Load("imp_stuff/atst_walk");
                 AnimSystem_Load("imp_stuff/atst_start");
                 AnimSystem_Load("imp_stuff/atst_stop");

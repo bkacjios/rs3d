@@ -13,7 +13,7 @@ f32 __fastcall hal_VecLength(HalVec3* v);
 f32 __fastcall hal_VecNormalize(HalVec3* v);
 
 #define g_lightPool         RE_ARRAY(0x006d2758, HalLight)    // 32 entries of 0x58 bytes
-#define g_lightPoolEnd      0x006d3200                        // address of the last entry
+#define g_lightPoolEnd      RE_ADDR(0x006D3200)                        // address of the last entry
 #define g_lightFreeList     RE_GLOBAL(0x006d271c, HalLight*)
 #define g_lightViewLights   RE_GLOBAL(0x006d2750, HalLight*)
 #define g_lightObjLights    RE_GLOBAL(0x006de2e0, HalLight*)

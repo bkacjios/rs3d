@@ -102,7 +102,7 @@ s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data)
         u8* p = (u8*)data;
         m = gsys_malloc(0xf8, 0);
         obj->mem = m;
-        if (!obj->mem) Assert_Fail((char*)0x005FB108, (char*)0x005FB0D8, 0x49f);
+        if (!obj->mem) Assert_Fail((char*)RE_ADDR(0x005FB108), (char*)RE_ADDR(0x005FB0D8), 0x49f);
         MU32(0x1c) = 0;
         MU32(0x18) = 0;
         MU32(0x14) = 0;
@@ -304,12 +304,12 @@ s32 __cdecl Sfx_WakeHandler(GameObj* obj, s16 msg, void* data)
     case 1: {
         u8** p = (u8**)data;
         f32* pf = (f32*)data;
-        if (obj->flags & 1) Assert_Fail((char*)0x005FB14C, (char*)0x005FB11C, 0x85d);
-        *(ModelInst**)(m + 0x78) = Model_CloneSingleInst((char*)0x005FB17C);
-        if (!*(void**)(m + 0x78)) Assert_Fail((char*)0x005FB1B4, (char*)0x005FB184, 0x860);
+        if (obj->flags & 1) Assert_Fail((char*)RE_ADDR(0x005FB14C), (char*)RE_ADDR(0x005FB11C), 0x85d);
+        *(ModelInst**)(m + 0x78) = Model_CloneSingleInst((char*)RE_ADDR(0x005FB17C));
+        if (!*(void**)(m + 0x78)) Assert_Fail((char*)RE_ADDR(0x005FB1B4), (char*)RE_ADDR(0x005FB184), 0x860);
         Model_SetDrawFlags(*(ModelInst**)(m + 0x78), NULL, 0x9010000, 0);
-        *(ModelInst**)(m + 0x7c) = Model_CloneSingleInst((char*)0x005FB1C8);
-        if (!*(void**)(m + 0x7c)) Assert_Fail((char*)0x005FB200, (char*)0x005FB1D0, 0x864);
+        *(ModelInst**)(m + 0x7c) = Model_CloneSingleInst((char*)RE_ADDR(0x005FB1C8));
+        if (!*(void**)(m + 0x7c)) Assert_Fail((char*)RE_ADDR(0x005FB200), (char*)RE_ADDR(0x005FB1D0), 0x864);
         Model_SetDrawFlags(*(ModelInst**)(m + 0x7c), NULL, 0x9010000, 0);
         __builtin_memcpy(m, p[0], 0x30);
         HalVec3 right;
@@ -409,7 +409,7 @@ s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data)
         __builtin_memcpy(m + 4, *(void**)data, 0x30);
         obj->frame = m + 4;
         MU32(0x38) = ((u32*)data)[2];
-        *(ModelInst**)m = Model_CloneSingleInst(((char**)0x005FA808)[MU32(0x38) & 0xff]);
+        *(ModelInst**)m = Model_CloneSingleInst(((char**)RE_ADDR(0x005FA808))[MU32(0x38) & 0xff]);
         u8* inst = *(u8**)m;
         *(u32*)(inst + 0x64) = (*(u32*)(inst + 0x64) & 0xf03fffff) | 0x9000000;
         MF(0x3c) = 1.0f * pf[3];
@@ -516,7 +516,7 @@ s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data)
             MU32(0x30) = 0;
             MF(0x54) = MF(0x54) / 2.0f;
         } else {
-            *(ModelInst**)(m + 0x30) = Model_CreateInst((char*)0x005FACF8);
+            *(ModelInst**)(m + 0x30) = Model_CreateInst((char*)RE_ADDR(0x005FACF8));
         }
         List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
         f32 a = MU32(0x30) == 0 ? -pf[2] : pf[2];
@@ -613,7 +613,7 @@ s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data)
     switch ((u16)msg) {
     case 1: {
         u8* p = (u8*)data;
-        if (obj->flags & 1) Assert_Fail((char*)0x005FB288, (char*)0x005FB258, 0x62);
+        if (obj->flags & 1) Assert_Fail((char*)RE_ADDR(0x005FB288), (char*)RE_ADDR(0x005FB258), 0x62);
         GameObj* owner = Obj_Get(*(u16*)p);
         *(void**)(m + 4) = Model_FindNode(*(void**)((u8*)owner + 0xc), *(char**)(p + 4), NULL);
         MU16(0) = Obj_MakeRef(obj->id, *(u16*)p);
@@ -792,8 +792,8 @@ s32 __cdecl Sfx_WaterSprayHandler(GameObj* obj, s16 msg, void* data)
         MU8(0x68) = p[0x1e];
         u8 type = MU8(0x68);
         if (type == 0) {
-            *(ModelInst**)(m + 0x30) = Model_CreateInst((char*)0x005FB028);
-            if (!MU32(0x30)) Assert_Fail((char*)0x005FB064, (char*)0x005FB034, 0xe0);
+            *(ModelInst**)(m + 0x30) = Model_CreateInst((char*)RE_ADDR(0x005FB028));
+            if (!MU32(0x30)) Assert_Fail((char*)RE_ADDR(0x005FB064), (char*)RE_ADDR(0x005FB034), 0xe0);
             Model_SetDrawFlags(*(ModelInst**)(m + 0x30), NULL, 0x9010000, 0);
             memcpy(m, Obj_GetFrame(MU16(0x64)), 0x30);
             MF(4) = World_GetHeight(MF(0), MF(8), g_HeightCache, NULL);
@@ -812,8 +812,8 @@ s32 __cdecl Sfx_WaterSprayHandler(GameObj* obj, s16 msg, void* data)
             MU8(0x69) = 1;
             MF(0x58) = 1.0f;
         } else if (type >= 1 && type <= 3) {
-            *(ModelInst**)(m + 0x30) = Model_CloneSingleInst((char*)0x005FB080);
-            if (!MU32(0x30)) Assert_Fail((char*)0x005FB0BC, (char*)0x005FB08C, 0xf8);
+            *(ModelInst**)(m + 0x30) = Model_CloneSingleInst((char*)RE_ADDR(0x005FB080));
+            if (!MU32(0x30)) Assert_Fail((char*)RE_ADDR(0x005FB0BC), (char*)RE_ADDR(0x005FB08C), 0xf8);
             Model_SetDrawFlags(*(ModelInst**)(m + 0x30), NULL, 0x9010000, 0);
             *(HalVec3*)m = **(HalVec3**)(p + 4);
             MF(0xc) = 0.0f;
@@ -970,12 +970,12 @@ s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
         u8* p = (u8*)data;
         m = (u8*)gsys_malloc(0x2c8, 0);
         obj->mem = m;
-        if (!m) Assert_Fail((char*)0x005FAD30, (char*)0x005FAD00, 0x296);
+        if (!m) Assert_Fail((char*)RE_ADDR(0x005FAD30), (char*)RE_ADDR(0x005FAD00), 0x296);
         u16 ref = p[0x18] ? 0xffff : (u16)Obj_MakeRef(0xffff, *(u16*)p);
         MU16(0) = ref;
-        if (!p[0x18] && MU16(0) == 0xffff) Assert_Fail((char*)0x005FAD70, (char*)0x005FAD40, 0x29b);
+        if (!p[0x18] && MU16(0) == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FAD70), (char*)RE_ADDR(0x005FAD40), 0x29b);
         MU16(2) = *(u16*)p;
-        hal_MemCopy(m + 0x3c, (void*)0x0064BA68, 0x20c);
+        hal_MemCopy(m + 0x3c, (void*)RE_ADDR(0x0064BA68), 0x20c);
         MU32(0x4c) = (u32)(m + 0x88);
         MU32(0xa8) = (u32)(m + 0xcc);
         MU32(0xac) = (u32)(m + 0x248);

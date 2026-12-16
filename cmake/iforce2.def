@@ -1,0 +1,7 @@
+; Import library of the game's IFORCE2.dll (Immersion's force feedback library, not part of this project).
+LIBRARY IFORCE2.dll
+EXPORTS
+  _IFCreateEffects@12
+  _IFReleaseEffects@8
+  _IFReleaseProject@4
+  _IFLoadProjectFile@8

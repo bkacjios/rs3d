@@ -140,7 +140,7 @@ u8 __cdecl Cifr_CreateEffect(CifrEffect* e, const char* name, void* project)
             u32 size = e->typeParamsSize;
             Cifr_InitEffectParams(e);
             if ((s32)size < 1)
-                CRT_assertfail(((const char*)(0x00608F08)), ((const char*)(0x00608ED4)), 0xcd);
+                CRT_assertfail(((const char*)(RE_ADDR(0x00608F08))), ((const char*)(RE_ADDR(0x00608ED4))), 0xcd);
             e->typeParams = gsys_malloc(size, 0);
             e->typeParamsSize = size;
             e->typeParamsPtr = e->typeParams;
@@ -351,7 +351,7 @@ u8 __cdecl Cifr_SetTypeParams(CifrEffect* e, u32 size, const void* params, u8 no
     u32 start = noRestart == 0 ? 0x40000000 : 0x20000000;
     gsys_free(e->typeParams);
     if (size == 0)
-        CRT_assertfail(((const char*)(0x00608F48)), ((const char*)(0x00608F14)), 0x1f8);
+        CRT_assertfail(((const char*)(RE_ADDR(0x00608F48))), ((const char*)(RE_ADDR(0x00608F14))), 0x1f8);
     e->typeParams = gsys_malloc(size, 0);
     memcpy(e->typeParams, params, size);
     e->typeParamsSize = size;
@@ -434,7 +434,7 @@ u8 __cdecl Cifr_LoadEffectSet(s32 set)
         return 1;
     }
     char path[64];
-    CRT_strcpy(path, ((const char*)(0x00609210)));       // ".\bundle.003"
+    CRT_strcpy(path, ((const char*)(RE_ADDR(0x00609210))));       // ".\bundle.003"
     Cifr_ResetProject(&g_CifrProject);
     if (Cifr_LoadProjectFile(&g_CifrProject, path, g_CifrGroupEnds, g_CifrEffectNames) < 0)
         return 0;
@@ -450,7 +450,7 @@ RE_HOOK(0x004DE0E0, Cifr_LoadEffectSet);
 #define g_OptIdfEnabled  RE_GLOBAL(0x005F8874, u8)
 #define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
 #define g_RumbleLast     RE_ARRAY(0x00653138, f32)   // [0],[1] last rumble value seen per motor
-#define JOY_AXIS(sel, n) (*((s16*)(0x007048C4 + (u32)(sel) * 0x1c + (n) * 2)))
+#define JOY_AXIS(sel, n) (*((s16*)(RE_ADDR(0x007048C4) + (u32)(sel) * 0x1c + (n) * 2)))
 
 // clamp(cur, lo, hi) exactly as the original: cur < lo ? lo : (cur <= hi ? cur : hi)
 static f32 ClampWin(s16 cur, f32 lo, f32 hi)
@@ -467,7 +467,7 @@ void __cdecl FF_ApplyStickRumble(u32 mask, s32 mode)
     if (g_FFDisabled != 0 || g_OptIdfEnabled == 0 || (g_GameFlags & 0x20) || (g_GameFlags & 0x40))
         return;
     if (g_CifrLoadedSet < 9 && mode > -1) {
-        const s32* t = ((const s32*)(0x00608FC0 + (u32)g_CifrLoadedSet * 0x20));
+        const s32* t = ((const s32*)(RE_ADDR(0x00608FC0) + (u32)g_CifrLoadedSet * 0x20));
         g_StickWin[0] = (f32)t[0];
         g_StickWin[1] = (f32)t[1];
         g_StickWin[2] = (f32)t[2];

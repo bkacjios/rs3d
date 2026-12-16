@@ -20,7 +20,7 @@ RE_FUNC(0x004EBD2F, u32, __cdecl, ctl_JoystickRead, (void));
 s32 __cdecl FettLink_AllocEntry(LecNode *list, void **out, const char *key, u32 keyLen, const char *text, u32 textLen);
 
 #define OBJ_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_END   ((FettObject *)0x007085F8)
+#define OBJ_END   ((FettObject *)RE_ADDR(0x007085F8))
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 #define GUI_SLOT(off) (((void **)g_fettGui)[(off) / 4])
 
@@ -59,7 +59,7 @@ void __cdecl FettObject_Fn4ef169(void)
         RE_GLOBAL(0x0060E180, s32 *) = &loop;
         RE_GLOBAL(0x0060E06C, s32 *) = &c;
         RE_GLOBAL(0x0060E124, s32 *) = &b;
-        if (((s32(__cdecl *)(void *, void *))GUI_SLOT(0x98))(0, (void *)0x0060E1D8) == 0) {
+        if (((s32(__cdecl *)(void *, void *))GUI_SLOT(0x98))(0, (void *)RE_ADDR(0x0060E1D8)) == 0) {
             FIELD(o, 0x88) = a;
             FIELD(o, 0x8C) = c;
             FIELD(o, 0x90) = b;
@@ -83,7 +83,7 @@ void __cdecl FettObject_LinkToViewDialog_f27a(s32 kind, FettObject *obj)
             o->flags &= ~8u;
             if (kind == 1) {
                 o->flags |= 8;
-                ((FileDlgFn)GUI_SLOT(0x74))(0, "^f02Link to View...", o->linkView, o->linkTarget, STR(0x0060E2A8),
+                ((FileDlgFn)GUI_SLOT(0x74))(0, "^f02Link to View...", o->linkView, o->linkTarget, STR(RE_ADDR(0x0060E2A8)),
                                             o->linkView, o->linkTarget);
             } else if (kind == 2) {
                 o->flags |= 0x10;
@@ -107,15 +107,15 @@ void __cdecl FettObject_Fn4ef3ae(s32 how)
         switch (how) {
         case 0:
             LecList_Remove(n);
-            LecList_Insert(o, (void *)0x007085F0, 0);
+            LecList_Insert(o, (void *)RE_ADDR(0x007085F0), 0);
             break;
         case 1:
             LecList_Remove(n);
-            LecList_Insert(o, (void *)0x007085F8, 1);
+            LecList_Insert(o, (void *)RE_ADDR(0x007085F8), 1);
             break;
         case 2: {
             LecNode *prev = n->pred;
-            if (prev != (LecNode *)0x007085F0) {
+            if (prev != (LecNode *)RE_ADDR(0x007085F0)) {
                 LecList_Remove(n);
                 LecList_Insert(o, prev, 1);
             }
@@ -123,7 +123,7 @@ void __cdecl FettObject_Fn4ef3ae(s32 how)
         }
         case 3: {
             LecNode *next = n->succ;
-            if (next != (LecNode *)0x007085F8) {
+            if (next != (LecNode *)RE_ADDR(0x007085F8)) {
                 LecList_Remove(n);
                 LecList_Insert(o, next, 0);
             }
@@ -166,9 +166,9 @@ char *__cdecl FettObject_Fn4ef890(s32 index)
     flags[0] = RE_GLOBAL(0x006599A4, u8);
     tag[0] = RE_GLOBAL(0x006599A8, u8);
     if (o->flags & 0x100)
-        strcat(flags, STR(0x0060E890));
+        strcat(flags, STR(RE_ADDR(0x0060E890)));
     if (o->flags & 0x8000)
-        strcat(flags, STR(0x0060E894));
+        strcat(flags, STR(RE_ADDR(0x0060E894)));
     if (strlen(flags) > 0)
         sprintf(tag, " [%s]", flags);
     sprintf(RE_ARRAY(0x00659840, char), "%-40s( %3d, %3d, %3d, %3d )%s", o->name, o->rect.x, o->rect.y,
@@ -205,22 +205,22 @@ RE_HOOK(0x004EDC3B, FettObject_MoveSelectedDialog);
 // it continues from the old predecessor's successor field (as the original does).
 void __cdecl FettObject_Fn4f1ea7(s32 handle)
 {
-    for (u32 *n = *(u32 **)0x00669A08; n != (u32 *)0x00669A00; n = (u32 *)*n) {
+    for (u32 *n = *(u32 **)RE_ADDR(0x00669A08); n != (u32 *)RE_ADDR(0x00669A00); n = (u32 *)*n) {
         if ((s32)n[6] != handle)
             continue;
         u32 *prev = (u32 *)*n;
         LecList_Remove((LecNode *)n);
         if (n)
-            g_fettMem->Free(n, STR(0x0060EB50), 0x1D0);
+            g_fettMem->Free(n, STR(RE_ADDR(0x0060EB50)), 0x1D0);
         n = (u32 *)prev[1];
     }
-    for (u32 *n = *(u32 **)0x006599D8; n != (u32 *)0x006599D0; n = (u32 *)*n) {
+    for (u32 *n = *(u32 **)RE_ADDR(0x006599D8); n != (u32 *)RE_ADDR(0x006599D0); n = (u32 *)*n) {
         if ((s32)n[0x11] != handle)
             continue;
         u32 *prev = (u32 *)*n;
         LecList_Remove((LecNode *)n);
         if (n)
-            g_fettMem->Free(n, STR(0x0060EB78), 0x1DE);
+            g_fettMem->Free(n, STR(RE_ADDR(0x0060EB78)), 0x1DE);
         n = (u32 *)prev[1];
     }
 }
@@ -231,19 +231,19 @@ s32 __cdecl FettLink_AddLocal(const char *text, s32 textLen, const char *tag, s3
                               void *node)
 {
     void *entry;
-    if (FettLink_AllocEntry((LecNode *)0x00669A00, &entry, "user", 4, tag, tagLen) != 0) {
+    if (FettLink_AllocEntry((LecNode *)RE_ADDR(0x00669A00), &entry, "user", 4, tag, tagLen) != 0) {
         Insane_ErrorPrintf("Can't allocate index entry");
         return 0;
     }
     FIELD(entry, 0x18) = handle;
     FIELD(entry, 0x1C) = (s32)node;
-    u8 *link = g_fettMem->Alloc(0x48, STR(0x0060EAF4), 0x19D);
+    u8 *link = g_fettMem->Alloc(0x48, STR(RE_ADDR(0x0060EAF4)), 0x19D);
     if (link == 0) {
         Insane_ErrorPrintf("Can't alloc link struct");
         return 0;
     }
     memset(link, 0, 0x48);
-    LecList_Insert(link, (void *)0x006599D0, 0);
+    LecList_Insert(link, (void *)RE_ADDR(0x006599D0), 0);
     FIELD(link, 0x28) = (s32)entry;
     FIELD(link, 0x34) = (s32)text;
     FIELD(link, 0x38) = (s32)text + textLen;
@@ -401,7 +401,7 @@ s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
     MENU_BUTTONS = 0;
     switch (item) {
     case 0:
-        if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DBE8), STR(0x0060DBE0), STR(0x0060DBD8), 0, 0x79, 0x6e, 0, STR(0x0060DBC0)) == 0) {
+        if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(RE_ADDR(0x0060DBE8)), STR(RE_ADDR(0x0060DBE0)), STR(RE_ADDR(0x0060DBD8)), 0, 0x79, 0x6e, 0, STR(RE_ADDR(0x0060DBC0))) == 0) {
             FettGui_EraseView_mn();
             FettMenu_ClearScreen();
         }
@@ -431,12 +431,12 @@ s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         FettGui_SetTemplateDialog_mn(1);
         break;
     case 13:
-        if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DC24), STR(0x0060DC1C), STR(0x0060DC14), 0, 0x79, 0x6e, 0, STR(0x0060DBFC)) == 0) {
+        if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(RE_ADDR(0x0060DC24)), STR(RE_ADDR(0x0060DC1C)), STR(RE_ADDR(0x0060DC14)), 0, 0x79, 0x6e, 0, STR(RE_ADDR(0x0060DBFC))) == 0) {
             FettGui_EraseView_mn();
             FettMenu_ClearScreen();
             // service 0x708630 slot 0 (no arguments), then opens "$$FLUSH$$" and ignores the handle (a leak in the original)
             ((void(__cdecl *)(void))RE_GLOBAL(0x00708630, void **)[0])();
-            ((void *(__cdecl *)(const char *, const char *))((void **)g_fettFile)[0])(STR(0x0060DC3C), STR(0x0060DC38));
+            ((void *(__cdecl *)(const char *, const char *))((void **)g_fettFile)[0])(STR(RE_ADDR(0x0060DC3C)), STR(RE_ADDR(0x0060DC38)));
         }
         break;
     case 14:
@@ -449,14 +449,14 @@ s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         RE_GLOBAL(0x00658E28, s32) = ((s32(__cdecl *)(void))RE_GLOBAL(0x00708608, void **)[6])();   // PIT counter
         break;
     case 15: {
-        void *name = ((void *(__cdecl *)(const char *))RE_GLOBAL(0x0070861C, void **)[7])(STR(0x0060DC48));
+        void *name = ((void *(__cdecl *)(const char *))RE_GLOBAL(0x0070861C, void **)[7])(STR(RE_ADDR(0x0060DC48)));
         ((void(__cdecl *)(InsaneBitmap *, void *))RE_GLOBAL(0x00708650, void **)[5])(MENU_SCREEN, name);
-        ((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DC94), STR(0x0060DC8C), 0, 0, 0x6f, 0, 0, STR(0x0060DC54));
+        ((MenuBoxFn)GUI_SLOT(0x80))(0, STR(RE_ADDR(0x0060DC94)), STR(RE_ADDR(0x0060DC8C)), 0, 0, 0x6f, 0, 0, STR(RE_ADDR(0x0060DC54)));
         break;
     }
     case 16:
         RE_GLOBAL(0x00658DF8, s32) =
-            (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DCD4), STR(0x0060DCCC), STR(0x0060DCC4), 0, 0x79, 0x6e, 0, STR(0x0060DCAC)) == 0);
+            (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(RE_ADDR(0x0060DCD4)), STR(RE_ADDR(0x0060DCCC)), STR(RE_ADDR(0x0060DCC4)), 0, 0x79, 0x6e, 0, STR(RE_ADDR(0x0060DCAC))) == 0);
         break;
     }
     return 0;
@@ -481,9 +481,9 @@ s32 __cdecl Fett_EditorObjectMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         FettGui_SaveSelectedObjects_mn(0, 0);
         break;
     case 3:
-        FettGui_SaveSelectedObjects_mn((void *)0x00659668, STR(0x0060DCE8));
-        FettGui_LoadObjects_mn((void *)0x0065966C, STR(0x0060DCF4));
-        ((void(__cdecl *)(const char *))RE_GLOBAL(0x00708604, void **)[7])(STR(0x0060DD00));   // delete the file
+        FettGui_SaveSelectedObjects_mn((void *)RE_ADDR(0x00659668), STR(RE_ADDR(0x0060DCE8)));
+        FettGui_LoadObjects_mn((void *)RE_ADDR(0x0065966C), STR(RE_ADDR(0x0060DCF4)));
+        ((void(__cdecl *)(const char *))RE_GLOBAL(0x00708604, void **)[7])(STR(RE_ADDR(0x0060DD00)));   // delete the file
         break;
     case 5:
         FettObject_RelayoutSelected_mn();

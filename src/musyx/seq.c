@@ -9,10 +9,10 @@
 
 #define g_sndActive         RE_GLOBAL(0x006E1940, u8)
 #define g_seqNoteFreeList   RE_GLOBAL(0x007C3BC4, SEQ_NOTE*)
-#define g_seqInstance       ((SEQ_INSTANCE*)0x007C3BE0)
+#define g_seqInstance       ((SEQ_INSTANCE*)RE_ADDR(0x007C3BE0))
 #define g_seqCurFadingOut   RE_GLOBAL(0x007CB3A0, u8)
 #define g_seqCurSlot        RE_GLOBAL(0x007CB3A4, u32)
-#define g_seqNotePool       ((SEQ_NOTE*)0x007CB3C0)
+#define g_seqNotePool       ((SEQ_NOTE*)RE_ADDR(0x007CB3C0))
 #define g_seqCur            RE_GLOBAL(0x007CCBC0, SEQ_INSTANCE*)
 #define g_seqNextId         RE_GLOBAL(0x006E1944, u32)
 #define g_hwChunkFrames     RE_GLOBAL(0x007CCBCC, u32)

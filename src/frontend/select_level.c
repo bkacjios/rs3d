@@ -61,7 +61,7 @@ void __cdecl Bridge_FadeMusic(void)
     Particle_UncacheModel(RE_GLOBAL(0x0064922C, void*));
     Particle_UncacheModel(RE_GLOBAL(0x0064924C, void*));
     hal_IsRenderReady();
-    Fade_Begin(g_BridgePool, (const s32*)0x00649130, 24.0f);
+    Fade_Begin(g_BridgePool, (const s32*)RE_ADDR(0x00649130), 24.0f);
 }
 RE_HOOK(0x00449399, Bridge_FadeMusic);
 
@@ -102,19 +102,19 @@ void __cdecl LayerPool_SetPriority(LayerPool* pool, FontLayer* layer, u8 priorit
 // 0x19), 4/7 and 5/8 the "{" and "}" arrows; all start invisible in the menu colour
 void __cdecl Bridge_InitFonts(void)
 {
-    Font_SetText(0, (char*)0x005F299C, 6, -0x140, 0x72);
-    Font_SetText(0, (char*)0x005F29A0, 9, -0x140, 0x72);
+    Font_SetText(0, (char*)RE_ADDR(0x005F299C), 6, -0x140, 0x72);
+    Font_SetText(0, (char*)RE_ADDR(0x005F29A0), 9, -0x140, 0x72);
     Font_CentreLayer(0, 6, 1.0f);
     Font_CentreLayer(0, 9, 1.0f);
     LayerPool_SetPriority(g_BridgePool, Font_GetLayer(0, 6), 0x19);
     LayerPool_SetPriority(g_BridgePool, Font_GetLayer(0, 9), 0x19);
-    Font_SetText(0, (char*)0x005F29A4, 4, -0x140, 0x76);
-    Font_SetText(0, (char*)0x005F29A8, 7, -0x140, 0x76);
-    Font_SetText(0, (char*)0x005F29AC, 5, -0x140, 0x76);
-    Font_SetText(0, (char*)0x005F29B0, 8, -0x140, 0x76);
+    Font_SetText(0, (char*)RE_ADDR(0x005F29A4), 4, -0x140, 0x76);
+    Font_SetText(0, (char*)RE_ADDR(0x005F29A8), 7, -0x140, 0x76);
+    Font_SetText(0, (char*)RE_ADDR(0x005F29AC), 5, -0x140, 0x76);
+    Font_SetText(0, (char*)RE_ADDR(0x005F29B0), 8, -0x140, 0x76);
     for (u8 i = 4; i < 10; i++) {
         Font_SetLayerAlpha(0, i, 0);
-        Font_SetLayerColour(0, i, (u8*)0x005F24D4);
+        Font_SetLayerColour(0, i, (u8*)RE_ADDR(0x005F24D4));
         Font_CentreLayer(0, i, 1.0f);
     }
 }
@@ -186,16 +186,16 @@ void __cdecl Bridge_SetBriefingText(u8 level)
         if (mask & (1u << i))
             count++;
     u32 flags = RE_GLOBAL(0x0070423C, u32);
-    const char* a = (flags & 0x400) ? TextRes_GetString(0x4b) : (const char*)0x00649270;
+    const char* a = (flags & 0x400) ? TextRes_GetString(0x4b) : (const char*)RE_ADDR(0x00649270);
     sprintf(text, "%s%s", TextRes_GetString(0x48), a);
     const char* s4a = TextRes_GetString(0x4a);
     const char* s4d = TextRes_GetString(0x4d);
     sprintf(text + strlen(text), "%s\n%s", s4d, s4a);
-    const char* b = (flags & 0x20000) ? TextRes_GetString(0x4b) : (const char*)0x00649274;
+    const char* b = (flags & 0x20000) ? TextRes_GetString(0x4b) : (const char*)RE_ADDR(0x00649274);
     sprintf(text + strlen(text), "%s%s", b, TextRes_GetString(0x4c));
     s16 y = (count == 1) ? -3 : -0x30;
     Font_SetText(2, text, 1, -0x140, y);
-    Font_SetLayerColour(2, 1, (u8*)0x005F24D4);
+    Font_SetLayerColour(2, 1, (u8*)RE_ADDR(0x005F24D4));
 }
 RE_HOOK(0x0044A4FC, Bridge_SetBriefingText);
 
@@ -241,7 +241,7 @@ void __cdecl Bridge_UpdateBriefing(f32 dt)
         break;
     }
     if (RE_GLOBAL(0x006491BC, u8) == 0) {
-        f32* timer = (f32*)0x00649070;
+        f32* timer = (f32*)RE_ADDR(0x00649070);
         *timer = *timer - dt;
         if (*timer > -5.0f && *timer < 0.0f && RE_GLOBAL(0x006491A0, u8) == 0 && g_BridgeSpeech == NULL &&
             RE_GLOBAL(0x006491B4, u8) != 4)
@@ -262,7 +262,7 @@ char* __cdecl Bridge_FormatLevelName(u8 level, u8 variant)
     u8 isNew = 0;
     u8 slot = RE_GLOBAL(0x006486C8, u8);
     u8 st = (u8)Frontend_NextState((s8)level, (s8)variant, RE_GLOBAL(0x006482F0, u8));
-    char* buf = (char*)0x00648218 + slot * 0x30;
+    char* buf = (char*)RE_ADDR(0x00648218) + slot * 0x30;
     u32 flags = RE_GLOBAL(0x0070423C, u32);
     if (st != 0xff) {
         if ((st == 2 || st == 3) && (flags & 0x800))
@@ -272,13 +272,13 @@ char* __cdecl Bridge_FormatLevelName(u8 level, u8 variant)
         if (st == 5 && (flags & 0x2000))
             isNew = 1;
         u8 text = (u8)stateText[st];
-        const char* marker = isNew ? TextRes_GetString(0x4b) : (const char*)0x006486D4;
+        const char* marker = isNew ? TextRes_GetString(0x4b) : (const char*)RE_ADDR(0x006486D4);
         sprintf(buf, "%s%s%s", TextRes_GetString(0x49), marker, TextRes_GetString(text));
     } else {
         sprintf(buf, "%s%s", TextRes_GetString(0x49), TextRes_GetString(0x57));
     }
     RE_GLOBAL(0x006486C8, u8) = (u8)((RE_GLOBAL(0x006486C8, u8) + 1) & 3);
-    return (char*)0x00648218 + slot * 0x30;
+    return (char*)RE_ADDR(0x00648218) + slot * 0x30;
 }
 RE_HOOK(0x004472C4, Bridge_FormatLevelName);
 
@@ -505,10 +505,10 @@ RE_FUNC(0x00428A6D, void, __cdecl, Frontend_NoOp1, (void));
 char* __cdecl Hangar_ParseLabel(const char* s);   // select_craft.c
 Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void* palette, u32 threadId);   // backdrop.c
 
-#define BR_REC(i, off, T)   (*(T*)(0x006486E8 + (u32)(i) * 0x58 + (off)))   // 4 linked records of 0x58 bytes
-#define BR_OBJ(i, off, T)   (*(T*)(0x006491E8 + (u32)(i) * 0x20 + (off)))   // 4 level objects: name, inst, actor, ...
-#define BR_W32(addr, v)     (RE_GLOBAL(addr, u32) = (v))
-#define BR_W8(addr, v)      (RE_GLOBAL(addr, u8) = (v))
+#define BR_REC(i, off, T)   (*(T*)(RE_ADDR(0x006486E8) + (u32)(i) * 0x58 + (off)))   // 4 linked records of 0x58 bytes
+#define BR_OBJ(i, off, T)   (*(T*)(RE_ADDR(0x006491E8) + (u32)(i) * 0x20 + (off)))   // 4 level objects: name, inst, actor, ...
+#define BR_W32(addr, v)     (RE_AT(addr, u32) = (v))
+#define BR_W8(addr, v)      (RE_AT(addr, u8) = (v))
 
 // 00447680: set up the bridge: pick the first level of `firstMask` as the current one, init the sound,
 // the node records and per-screen constants, load frontend/bridge (L3d actors and the four models
@@ -530,19 +530,19 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
     }
     if (RE_GLOBAL(0x006490BC, u8) == 0xff)
         gsys_AssertFail("curr_level != 0xff", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_level.c", 0xe3);
-    BR_W8(0x00649054, 0);
-    BR_W32(0x0064884C, 0xffffff);
-    BR_W8(0x00648850, 0);
-    BR_W8(0x006491C8, 0);
-    BR_W8(0x006491E0, 0);
-    BR_W32(0x0064926C, 0x3f800000);
-    BR_W8(0x00649190, 0);
-    BR_W32(0x00649070, 0x40000000);
-    BR_W32(0x00649194, 0);
-    BR_W32(0x006486E0, 0);
+    BR_W8(RE_ADDR(0x00649054), 0);
+    BR_W32(RE_ADDR(0x0064884C), 0xffffff);
+    BR_W8(RE_ADDR(0x00648850), 0);
+    BR_W8(RE_ADDR(0x006491C8), 0);
+    BR_W8(RE_ADDR(0x006491E0), 0);
+    BR_W32(RE_ADDR(0x0064926C), 0x3f800000);
+    BR_W8(RE_ADDR(0x00649190), 0);
+    BR_W32(RE_ADDR(0x00649070), 0x40000000);
+    BR_W32(RE_ADDR(0x00649194), 0);
+    BR_W32(RE_ADDR(0x006486E0), 0);
     Speech_Init(0, RE_GLOBAL(0x00704252, u8));
-    BR_W32(0x006491C0, 0);
-    BR_W8(0x006491A0, 0);
+    BR_W32(RE_ADDR(0x006491C0), 0);
+    BR_W8(RE_ADDR(0x006491A0), 0);
     Audio_PushGroup(3);
     Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), 5);
     sndVolume(0x74, 0, 0xfd);
@@ -550,27 +550,27 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
     RE_GLOBAL(0x00649124, u32) = sndSeqPlay(3, 5, Audio_GetSongData(5), NULL);
     RE_GLOBAL(0x00649060, u32) = sndFXStart(0x2b, 0x3c, 0x40);
     RE_GLOBAL(0x00649068, u8) = curLevel;
-    BR_W32(0x00704FE4, 0);
-    BR_W32(0x006491B0, 0);
+    BR_W32(RE_ADDR(0x00704FE4), 0);
+    BR_W32(RE_ADDR(0x006491B0), 0);
     RE_GLOBAL(0x006491CC, u32) = RE_GLOBAL(0x006491B0, u32);
-    BR_W32(0x00649134, 0x6486e8);
-    BR_W32(0x00649138, 0);
-    BR_W32(0x0064913C, 0);
-    BR_W32(0x00649140, 0x280);
-    BR_W32(0x00649144, 0x154);
-    BR_W32(0x00649148, 0x140);
-    BR_W32(0x0064914C, 0xaa);
-    BR_W32(0x00649150, 0x42340000);   // 45.0
-    BR_W32(0x00649154, 0x3df00000);   // 0.1171875
-    BR_W32(0x00649158, 0x42c35000);   // 97.65625
-    hal_MtxIdentity((HalMatrix*)0x0064915C);
+    BR_W32(RE_ADDR(0x00649134), RE_ADDR(0x006486E8));
+    BR_W32(RE_ADDR(0x00649138), 0);
+    BR_W32(RE_ADDR(0x0064913C), 0);
+    BR_W32(RE_ADDR(0x00649140), 0x280);
+    BR_W32(RE_ADDR(0x00649144), 0x154);
+    BR_W32(RE_ADDR(0x00649148), 0x140);
+    BR_W32(RE_ADDR(0x0064914C), 0xaa);
+    BR_W32(RE_ADDR(0x00649150), 0x42340000);   // 45.0
+    BR_W32(RE_ADDR(0x00649154), 0x3df00000);   // 0.1171875
+    BR_W32(RE_ADDR(0x00649158), 0x42c35000);   // 97.65625
+    hal_MtxIdentity((HalMatrix*)RE_ADDR(0x0064915C));
     hal_SetBorderFlagA(1);
     hal_SetBorderFlagB(1);
     hal_SetBorderFlagC(0);
     g_BridgePool = LayerPool_Create(0x40);
     for (u32 i = 0; i < 4; i++) {
-        BR_REC(i, 4, u32) = i > 0 ? 0x006486E8 + (i - 1) * 0x58 : 0;
-        BR_REC(i, 0, u32) = i < 3 ? 0x006486E8 + (i + 1) * 0x58 : 0;
+        BR_REC(i, 4, u32) = i > 0 ? RE_ADDR(0x006486E8) + (i - 1) * 0x58 : 0;
+        BR_REC(i, 0, u32) = i < 3 ? RE_ADDR(0x006486E8) + (i + 1) * 0x58 : 0;
         BR_REC(i, 8, u8) = 1;
         BR_REC(i, 0xc, u32) = 0;
         BR_REC(i, 0x10, u32) = 0;
@@ -584,26 +584,26 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
         BR_REC(i, 0x30, u32) = 0;
         BR_REC(i, 0x34, u32) = 0x3f800000;
     }
-    BR_W8(0x00648748, 0);
-    BR_W32(0x00648764, 0x3dcccccd);   // 0.1
-    BR_W32(0x00648768, 0x3dcccccd);
-    BR_W32(0x0064876C, 0x3dcccccd);
-    BR_W8(0x006487A0, 2);
-    BR_W32(0x006487BC, 0x3f800000);
-    BR_W32(0x006487C0, 0x3f800000);
-    BR_W32(0x006487C4, 0x3fe66666);   // 1.8
-    BR_W32(0x006487A4, 0);
-    BR_W32(0x006487A8, 0xc1000000);   // -8.0
-    BR_W32(0x006487AC, 0);
-    BR_W32(0x006487C8, 0x425c0000);   // 55.0
-    BR_W8(0x006487F8, 2);
-    BR_W32(0x00648814, 0x3f4ccccd);   // 0.8
-    BR_W32(0x00648818, 0x3f4ccccd);
-    BR_W32(0x0064881C, 0x3f4ccccd);
-    BR_W32(0x006487FC, 0);
-    BR_W32(0x00648800, 0);
-    BR_W32(0x00648804, 0);
-    BR_W32(0x00648820, 0x437a0000);   // 250.0
+    BR_W8(RE_ADDR(0x00648748), 0);
+    BR_W32(RE_ADDR(0x00648764), 0x3dcccccd);   // 0.1
+    BR_W32(RE_ADDR(0x00648768), 0x3dcccccd);
+    BR_W32(RE_ADDR(0x0064876C), 0x3dcccccd);
+    BR_W8(RE_ADDR(0x006487A0), 2);
+    BR_W32(RE_ADDR(0x006487BC), 0x3f800000);
+    BR_W32(RE_ADDR(0x006487C0), 0x3f800000);
+    BR_W32(RE_ADDR(0x006487C4), 0x3fe66666);   // 1.8
+    BR_W32(RE_ADDR(0x006487A4), 0);
+    BR_W32(RE_ADDR(0x006487A8), 0xc1000000);   // -8.0
+    BR_W32(RE_ADDR(0x006487AC), 0);
+    BR_W32(RE_ADDR(0x006487C8), 0x425c0000);   // 55.0
+    BR_W8(RE_ADDR(0x006487F8), 2);
+    BR_W32(RE_ADDR(0x00648814), 0x3f4ccccd);   // 0.8
+    BR_W32(RE_ADDR(0x00648818), 0x3f4ccccd);
+    BR_W32(RE_ADDR(0x0064881C), 0x3f4ccccd);
+    BR_W32(RE_ADDR(0x006487FC), 0);
+    BR_W32(RE_ADDR(0x00648800), 0);
+    BR_W32(RE_ADDR(0x00648804), 0);
+    BR_W32(RE_ADDR(0x00648820), 0x437a0000);   // 250.0
     void* level = L3d_Load("frontend/bridge");
     RE_GLOBAL(0x006490C0, void*) = level;
     if (RE_GLOBAL(0x006490C0, void*) == NULL)
@@ -644,24 +644,24 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
     Font_AddLayersToPool(0, 0xa);
     Font_AddLayersToPool(2, 0xa);
     Font_AddLayersToPool(6, 0x14);
-    Font_SetLayerColour(0, 0, (u8*)0x005F24D4);
-    Font_SetLayerColour(0, 1, (u8*)0x005F24D4);
-    Font_SetLayerColour(0, 2, (u8*)0x005F24D0);
-    Font_SetLayerColour(0, 3, (u8*)0x005F24D0);
+    Font_SetLayerColour(0, 0, (u8*)RE_ADDR(0x005F24D4));
+    Font_SetLayerColour(0, 1, (u8*)RE_ADDR(0x005F24D4));
+    Font_SetLayerColour(0, 2, (u8*)RE_ADDR(0x005F24D0));
+    Font_SetLayerColour(0, 3, (u8*)RE_ADDR(0x005F24D0));
     Bridge_SetBriefingText(0);
     RE_GLOBAL(0x0064919C, FontFade*) = FontFade_Create(0, TextRes_GetString(RE_GLOBAL(0x006490BC, u8)), 0x10, 0, -320, 0x75);
     RE_GLOBAL(0x00648854, FontFade*) = FontFade_Create(0, TextRes_GetString(0x39), 0x10, 2, -320, -163);
-    Font_SetLayerColour(0, 2, (u8*)0x005F24D4);
+    Font_SetLayerColour(0, 2, (u8*)RE_ADDR(0x005F24D4));
     Font_SetText(2, TextRes_GetString(0x37), 0, -320, 0x97);
-    Font_SetLayerColour(6, 0, (u8*)0x005F24D8);
+    Font_SetLayerColour(6, 0, (u8*)RE_ADDR(0x005F24D8));
     RE_GLOBAL(0x00649128, FontGlow*) = FontGlow_Create(6, 0x3c, 0, -212, -95, 0x96, 1.35f);
     char name[0x24];
     sprintf(name, "level%d", RE_GLOBAL(0x006490BC, u8));
     RE_GLOBAL(0x0064905C, Backdrop*) = Backdrop_Load(name, 2, 0x40, 0x14, (void*)4, RE_GLOBAL(0x00704FF0, u32));
     RE_GLOBAL(0x00648E98, FontLayer*) = Backdrop_GetLayer(RE_GLOBAL(0x0064905C, Backdrop*));
     RE_GLOBAL(0x00648E98, FontLayer*)->flags |= 0x9000003;
-    RE_GLOBAL(0x006486E4, u32) = 0x006490C8;
-    memcpy((void*)0x006490C8, RE_GLOBAL(0x00648E98, FontLayer*), sizeof(FontLayer));
+    RE_GLOBAL(0x006486E4, u32) = RE_ADDR(0x006490C8);
+    memcpy((void*)RE_ADDR(0x006490C8), RE_GLOBAL(0x00648E98, FontLayer*), sizeof(FontLayer));
     Bridge_UpdateIcons();
     Bridge_LoadCraftIcons(g_BridgePool);
     Bridge_InitFonts();
@@ -671,8 +671,8 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
     LayerPool_SetVisible(g_BridgePool, RE_GLOBAL(0x006486E4, FontLayer*), 1);
     Bridge_ShowCraftInfo(g_BridgePool, RE_GLOBAL(0x006490BC, u8));
     Frontend_NoOp1();
-    BR_W8(0x006491BC, 0);
-    BR_W8(0x006491B4, 0);
+    BR_W8(RE_ADDR(0x006491BC), 0);
+    BR_W8(RE_ADDR(0x006491B4), 0);
 }
 RE_HOOK(0x00447680, Bridge_Init);
 
@@ -761,7 +761,7 @@ _Static_assert(sizeof(BridgeIcon) == 0xe4, "BridgeIcon");
 void __cdecl Bridge_UpdateIcons(void)
 {
     for (u32 i = 0; i < 7; i++) {
-        BridgeIcon* ic = (BridgeIcon*)(0x00648858 + i * 0xe4);
+        BridgeIcon* ic = (BridgeIcon*)(RE_ADDR(0x00648858) + i * 0xe4);
         ic->node[3] = 0;
         ic->node[2] = 0;
         ic->node[1] = 0;
@@ -815,7 +815,7 @@ RE_FUNC(0x00568C50, void, __fastcall, hal_QuatFromAxisAngle, (HalQuat* q, HalVec
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 f32 __cdecl Math_SmoothStep(f32 t);   // math_utility.c
 
-#define g_BridgeIcons      ((BridgeIcon*)0x00648858)
+#define g_BridgeIcons      ((BridgeIcon*)RE_ADDR(0x00648858))
 #define g_BridgeIntro      RE_GLOBAL(0x00648848, f32)   // 0..1 transition
 #define g_BridgeYaw        RE_GLOBAL(0x006486DC, f32)
 #define g_BridgePulse      RE_GLOBAL(0x006491B0, f32)
@@ -843,13 +843,13 @@ void __cdecl Bridge_UpdateCamera(void)
     HalVec3 axis, dir, upv = up;
     HalQuat q;
 
-    hal_MtxSetScale((HalMatrix*)0x00648874, Math_SmoothStep(g_BridgeIntro) * 11.0f + 1.0f, 4.0f, 8.0f);
-    hal_MtxRotateY((HalMatrix*)0x00648874, g_BridgeYaw);
-    hal_MtxAddTranslation((HalMatrix*)0x00648874, 0.0f, 5.8f, 0.0f);
+    hal_MtxSetScale((HalMatrix*)RE_ADDR(0x00648874), Math_SmoothStep(g_BridgeIntro) * 11.0f + 1.0f, 4.0f, 8.0f);
+    hal_MtxRotateY((HalMatrix*)RE_ADDR(0x00648874), g_BridgeYaw);
+    hal_MtxAddTranslation((HalMatrix*)RE_ADDR(0x00648874), 0.0f, 5.8f, 0.0f);
     g_BridgeIcons[0].colour[2][3] = (u8)(s32)(crt_sin((double)g_BridgePulse / (double)8.0f) * 100.0 + 155.0);
     Bridge_QueueIcon(0);
     for (u8 i = 1; i < 4; i++) {
-        HalMatrix* m = (HalMatrix*)(0x00648874 + i * 0xe4);
+        HalMatrix* m = (HalMatrix*)(RE_ADDR(0x00648874) + i * 0xe4);
         f32 base = F32(((double)1.0f - (double)g_BridgeIntro) * (double)4.0f + (double)2.5f);
         s32 r = crt_rand();
         hal_MtxSetScale(m, 0.2f, F32((double)(r & 0x1f) / (double)64.0f + (double)base), 8.0f);
@@ -861,7 +861,7 @@ void __cdecl Bridge_UpdateCamera(void)
         Bridge_QueueIcon(i);
     }
     for (u8 i = 4; i < 7; i++) {
-        HalMatrix* m = (HalMatrix*)(0x00648874 + i * 0xe4);
+        HalMatrix* m = (HalMatrix*)(RE_ADDR(0x00648874) + i * 0xe4);
         const f32* p = spots[i - 4];
         f32 s = F32((double)8.0f * (double)g_BridgeIntro + (double)0.1f);
         hal_MtxSetScale(m, s, s, s);
@@ -888,7 +888,7 @@ u32 __cdecl Level_GetCraftMaskBasic(s32 level);
 #define g_BridgeFlash      RE_GLOBAL(0x0064926C, f32)
 #define g_BridgeCardA      RE_GLOBAL(0x00648E98, FontLayer*)
 #define g_BridgeCardB      RE_GLOBAL(0x006486E4, FontLayer*)
-#define g_BridgeCraftLayers ((FontLayer*)0x00648EA0)    // 9 layers (craft names)
+#define g_BridgeCraftLayers ((FontLayer*)RE_ADDR(0x00648EA0))    // 9 layers (craft names)
 #define g_BridgeCraftXY    RE_ARRAY(0x00649100, s16)    // 9 (x, y) pairs
 #define g_BridgeScaleX     RE_ARRAY(0x005F24E8, f32)
 #define g_BridgeScaleY     RE_ARRAY(0x005F2510, f32)
@@ -1077,8 +1077,8 @@ void __cdecl Bridge_Update(void)
                 g_BridgePopup = 2;
                 g_BridgeShown = g_BridgeSel;
                 if (RE_GLOBAL(0x006491AC, u8) == 0) {
-                    sprintf((char*)0x00649090, "level%d", g_BridgeShown);
-                    Backdrop_ReloadMasked(RE_GLOBAL(0x0064905C, Backdrop*), (char*)0x00649090);
+                    sprintf((char*)RE_ADDR(0x00649090), "level%d", g_BridgeShown);
+                    Backdrop_ReloadMasked(RE_GLOBAL(0x0064905C, Backdrop*), (char*)RE_ADDR(0x00649090));
 #ifndef RE_V10
                     Bridge_ShowCraftInfo(g_BridgePool, g_BridgeShown);
 #endif
@@ -1265,6 +1265,6 @@ void __cdecl Bridge_Update(void)
     f32 bob = F32(crt_sin((double)g_BridgeClock / (double)10.0f) * (double)RE_GLOBAL(0x00649058, f32) * (double)0.1f + z + (double)0.2f);
     hal_MtxAddTranslation(&view, 0.0f, RE_GLOBAL(0x006490F8, f32), bob);
     hal_MtxRotateY(&view, g_BridgeYaw);
-    hal_MtxInverse((HalMatrix*)0x0064915C, &view);
+    hal_MtxInverse((HalMatrix*)RE_ADDR(0x0064915C), &view);
 }
 RE_HOOK(0x004482C6, Bridge_Update);

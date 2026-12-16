@@ -72,7 +72,7 @@ void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 //
 //   OFF  calls go through the original address in the EXE, where InstallHooks put a JMP to the replacement.
 //   ON   every address is a linker symbol `re_fn_0xADDR` (an alias of the replacement), so our code calls our code
-//        directly, and tools/make_exe.py sets the function pointers in the original data from the same symbols.
+//        directly, and the function pointers in the original data name the same symbols (tools/make_image.py).
 //        Functions we have no source for (CRT, zlib, libjpeg, imports) are mapped to replacements in src/re/libs.c.
 //
 // The address must be written as 0x + 8 upper-case digits in RE_HOOK, RE_FUNC and RE_CODE: it is the symbol name.
@@ -108,8 +108,30 @@ void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
 #endif
 
+// Where the original's data (.rdata, .data and the zeroed variables, 0x5BF000-0x7E0273) is:
+//
+//   hook build   at its original address, in the game EXE.
+//   RE_STANDALONE  in the object re_image, which tools/make_image.py makes from your copy of the EXE at build time.
+//                  The linker puts it anywhere. It is one object on purpose: the compiler may assume that two
+//                  different objects never overlap, and many of these globals do (a struct and its fields).
+//
+// Write every such address with one of the macros below. Write the plain number nowhere else.
+#ifdef RE_STANDALONE
+extern unsigned char re_image[] __asm__("re_image");
+#define RE_ADDR(addr) ((uintptr_t)re_image + ((addr) - 0x005BF000))
+#define RE_ASM_ADDR(addr) "(re_image+" #addr "-0x5BF000)"
+#else
+#define RE_ADDR(addr) (addr)
+#define RE_ASM_ADDR(addr) #addr
+#endif
+
+// RE_ADDR(0x00704264): address of original data as a number. RE_ASM_ADDR: the same for top-level assembler.
+
 // Lvalue of an original global of type `type` at `addr`.
-#define RE_GLOBAL(addr, type) (*(type*)(addr))
+#define RE_GLOBAL(addr, type) (*(type*)RE_ADDR(addr))
 
 // Pointer to an original global array of `type` at `addr` (indexable).
-#define RE_ARRAY(addr, type) ((type*)(addr))
+#define RE_ARRAY(addr, type) ((type*)RE_ADDR(addr))
+
+// Lvalue of type `type` at a run-time address (a pointer or the result of RE_ADDR).
+#define RE_AT(ptr, type) (*(type*)(ptr))

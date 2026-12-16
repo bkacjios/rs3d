@@ -210,7 +210,7 @@ s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x4c, "awing", "av != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 740, 749,
-        ((void*)(0x005E89F8)), 0.125f, 0.125f, 0, FREE_ATTACHED_FIRST,
+        ((void*)(RE_ADDR(0x005E89F8))), 0.125f, 0.125f, 0, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Awing_Init)), ((void (__cdecl*)(void*, f32))(Awing_Control)), ((void (__cdecl*)(void*, f32))(Awing_Update)), NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -229,7 +229,7 @@ void __cdecl Awing_FireLasers(AwingVars* vars, u32 gun, f32* outPos)
     else
         Craft_GunLocator(cv, "b", 0, &shot);
     if (Craft_InCockpit(vars->player)) {
-        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005E8A10)) + (gun & 1) * 0xc, cv);
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005E8A10))) + (gun & 1) * 0xc, cv);
         f32 yaw = vars->gunYaw[gun & 1];
         bool turn = (gun & 1) == 0 ? (yaw < 0.0f && yaw > -18.0f) : (yaw > 0.0f && yaw < 18.0f);
         if (turn) {
@@ -239,7 +239,7 @@ void __cdecl Awing_FireLasers(AwingVars* vars, u32 gun, f32* outPos)
             hal_QuatRotateVector(&q, &v, &shot.fwd);
         }
     }
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005E8988)), 1, 15.0f, cv->damageScale);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E8988))), 1, 15.0f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }

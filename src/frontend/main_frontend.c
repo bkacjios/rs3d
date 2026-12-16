@@ -41,7 +41,7 @@ RE_HOOK(0x0043BF5A, Cheat_NoteUnlock);
 // Returns the shared buffer, or NULL when nothing new. Only the last flag's text survives.
 char* __cdecl Cheat_GetUnlockMessage(s8 which)
 {
-    char* buf = (char*)0x00647C50;
+    char* buf = (char*)RE_ADDR(0x00647C50);
     u32 added = g_GameInfo.cheatFlags & 0xfffc00 & ~g_SavedCheatFlags;
     bool special = (which == 4 || which == 9);
     const char* head = TextRes_GetString(0xd6 - (special ? 0 : 1));
@@ -164,7 +164,7 @@ u32 __cdecl Frontend_NextState(s8 result, s8 lastState, u32 index)
     }
     if (result == 8 && lastState == 0)
         next = 1;
-    const u32* flags = (const u32*)0x0070423C;
+    const u32* flags = (const u32*)RE_ADDR(0x0070423C);
     u32 f = flags[index & 0xff];
     if (next == 2 && (f & 0x1000)) next = 3;
     if (next == 5 && (f & 0x4000)) next = 8;
@@ -228,9 +228,9 @@ RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, 
 
 #define g_FrontendState     RE_GLOBAL(0x00647CE4, u16)
 #define g_FrontendActive    RE_GLOBAL(0x007041E0, u8)
-#define g_AppDescriptorLive ((u8*)0x005F8898)       // current AppDescriptor (0x4c bytes)
-#define g_SavedAppDescriptor ((u8*)0x00647C98)      // copy taken on entry, restored on exit
-#define g_ShellDescriptor   ((u8*)0x00703580)       // scratch AppDescriptor for the shell loop
+#define g_AppDescriptorLive ((u8*)RE_ADDR(0x005F8898))       // current AppDescriptor (0x4c bytes)
+#define g_SavedAppDescriptor ((u8*)RE_ADDR(0x00647C98))      // copy taken on entry, restored on exit
+#define g_ShellDescriptor   ((u8*)RE_ADDR(0x00703580))       // scratch AppDescriptor for the shell loop
 #define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
 #define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
 #define g_Unk704963         RE_GLOBAL(0x00704963, u8)
@@ -438,7 +438,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             arg = 0;
             break;
         case 4:     // mission results
-            Tally_Run(0, (void*)0x007041D0, info->level, (u8)arg);
+            Tally_Run(0, (void*)RE_ADDR(0x007041D0), info->level, (u8)arg);
             g_FrontendState = 0xf;
             break;
         case 5:     // debug: difficulty
@@ -553,7 +553,7 @@ u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title)
     u32 last = 0;
     u32 sel = 0;
 
-    hal_MtxIdentity((void*)0x005F1054);
+    hal_MtxIdentity((void*)RE_ADDR(0x005F1054));
     switch (kind) {
     case 1:
         last = 0x12;
@@ -611,7 +611,7 @@ u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title)
             sel = sel == last ? 0 : sel + 1;
         if (Input_GetMenuKeys(0) & 0x5000)
             break;
-        hal_RenderView((void*)0x005F1028);
+        hal_RenderView((void*)RE_ADDR(0x005F1028));
         hal_TerminateFrameDL();
         hal_EndFrame();
     }

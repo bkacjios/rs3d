@@ -61,7 +61,7 @@ RE_HOOK(0x004EC2B4, Fett_InputToObjects);
 // ---- screen object list -------------------------------------------------------------------------
 // Sentinel LecNode at 0x7085f0 (next at +4 = 0x7085f4, end marker 0x7085f8).
 #define OBJ_LIST_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_LIST_END   ((FettObject *)0x007085F8)
+#define OBJ_LIST_END   ((FettObject *)RE_ADDR(0x007085F8))
 
 // 004ec9b8: destroys every object (each Destroy unlinks itself from the list).
 void __cdecl FettObject_DestroyAll(void)
@@ -108,7 +108,7 @@ RE_HOOK(0x004EDB86, FettObject_Count);
 // 004f1f87: clears word +0x2c of every link record (list 0x6599d0, next at +0) whose word +0x44 == key.
 void __cdecl FettObject_Fn4f1f87(s32 key)
 {
-    for (u32 *n = RE_GLOBAL(0x006599D8, u32 *); n != (u32 *)0x006599D0; n = (u32 *)*n) {
+    for (u32 *n = RE_GLOBAL(0x006599D8, u32 *); n != (u32 *)RE_ADDR(0x006599D0); n = (u32 *)*n) {
         if ((s32)n[0x11] == key)
             n[0xb] = 0;
     }
@@ -173,7 +173,7 @@ RE_HOOK(0x004F7538, FettMapNode_Fn4f7538);
 // 004f940e: EditText of the navmap: ask for a node ("Move to node") and store its name at +0x2f0.
 void __cdecl FettNavMap_EditText(FettObject *obj)
 {
-    const char *node = (const char *)FettMapNode_Fn4f7538(0x00613680);
+    const char *node = (const char *)FettMapNode_Fn4f7538(RE_ADDR(0x00613680));
     if (node) {
         Crt_Strcpy((char *)obj + 0x2f0, node);
         FettNavMap_Refresh(obj, 1);

@@ -208,7 +208,7 @@ RE_HOOK(0x0043E41D, Input_GetEnabled);
 // 0043e932 / 0043e969: x / y of the selected joystick's first axis pair, scaled by 1/1024. The
 // argument is ignored (overwritten with g_SelectedJoystick); the result is left in st0 and no
 // caller reads it.
-#define JOY_AXIS(sel, n) (*((s16*)(0x007048C4 + (u32)(sel) * 0x1c + (n) * 2)))
+#define JOY_AXIS(sel, n) (*((s16*)(RE_ADDR(0x007048C4) + (u32)(sel) * 0x1c + (n) * 2)))
 f32 __cdecl Input_ReadAxisXImpl(u8 player)
 {
     (void)player;

@@ -7,7 +7,7 @@
 #define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)
 #define g_sndMonoOutput      RE_GLOBAL(0x007D1660, u8)
 #define g_synthFlags         RE_ARRAY(0x007D1F60, u8)
-#define g_synthVolGroups     ((SYNTH_VOLGROUP*)0x007D7E80)
+#define g_synthVolGroups     ((SYNTH_VOLGROUP*)RE_ADDR(0x007D7E80))
 #define g_synthUnk2800       RE_GLOBAL(0x007DE908, u32)
 #define g_synthOutputRate    RE_GLOBAL(0x007DE90C, u32)
 #define g_synthMaxMusicVoices RE_GLOBAL(0x007DE910, u8)
@@ -15,7 +15,7 @@
 #define g_vidRoot            RE_GLOBAL(0x006E1480, VID_LIST*)
 #define g_vidFreeList        RE_GLOBAL(0x006E14A4, VID_LIST*)
 #define g_vidCurrentId       RE_GLOBAL(0x006E14AC, u32)
-#define g_vidNodes           ((VID_LIST*)0x006E14D0)
+#define g_vidNodes           ((VID_LIST*)RE_ADDR(0x006E14D0))
 #define g_hwInfo             RE_GLOBAL(0x007DE700, HW_OUTPUT_INFO)
 #define g_salFpuReverbBuf    RE_GLOBAL(0x006E19C4, f32*)
 #define g_dataNumSDirs       RE_GLOBAL(0x007CD7E0, s32)
@@ -23,7 +23,7 @@
 #define g_dataNumCurves      RE_GLOBAL(0x007D0E40, s32)
 #define g_dataNumKeymaps     RE_GLOBAL(0x007D1740, s32)
 #define g_dataNumMacros      RE_GLOBAL(0x007D8380, s32)
-#define g_dataMacroHash      ((u16(*)[2])0x007DE920)    // 512 buckets {count, start}
+#define g_dataMacroHash      ((u16(*)[2])RE_ADDR(0x007DE920))    // 512 buckets {count, start}
 
 RE_FUNC(0x00596A60, void, __cdecl, sndResetGroupStack, (void));
 void __cdecl streamInit(void);

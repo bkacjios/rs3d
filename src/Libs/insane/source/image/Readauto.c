@@ -70,15 +70,15 @@ void __cdecl ImgAuto_Close(void **handle);
 // 0053ca07
 s32 __cdecl ImgAuto_Startup(void)
 {
-    RE_GLOBAL(0x006C5C00, void *) = ImgAuto_host->Acquire(STR(0x00637994), ImgAuto_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C5C04, void *) = ImgAuto_host->Acquire(STR(0x006379A8), ImgAuto_param);   // "FILE.io"
+    RE_GLOBAL(0x006C5C00, void *) = ImgAuto_host->Acquire(STR(RE_ADDR(0x00637994)), ImgAuto_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C5C04, void *) = ImgAuto_host->Acquire(STR(RE_ADDR(0x006379A8)), ImgAuto_param);   // "FILE.io"
     
     if (RE_GLOBAL(0x006C5C00, void *) == 0) {
-        ImgAuto_host->Error(STR(0x006379B0));
+        ImgAuto_host->Error(STR(RE_ADDR(0x006379B0)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C5C04, void *) == 0) {
-        ImgAuto_host->Error(STR(0x006379E4));
+        ImgAuto_host->Error(STR(RE_ADDR(0x006379E4)));
         return -1;
     }
     return 0;
@@ -108,22 +108,22 @@ RE_HOOK(0x0053CC05, ImgAuto_ReadImage);
 
 
 #define g_rdAutoMem RE_GLOBAL(0x006C5C00, MemoryVtbl *)
-#define READAUTO_VTBL 0x00637910
+#define READAUTO_VTBL RE_ADDR(0x00637910)
 
 // 0053cc53: like the writer dispatcher, but tries every READANIM module twice: pass 0 matches by
 // extension, pass 1 by file contents (Accepts(name, pass)).
 s32 __cdecl ImgAuto_Open(void **handle, const char *name)
 {
-    void **h = g_rdAutoMem->Alloc(8, STR(0x00637BAC), 0xfb);
+    void **h = g_rdAutoMem->Alloc(8, STR(RE_ADDR(0x00637BAC)), 0xfb);
     if (h == 0)
         return -1;
-    s32 count = ImgAuto_host->Exists(STR(0x00637BD4));
+    s32 count = ImgAuto_host->Exists(STR(RE_ADDR(0x00637BD4)));
     for (s32 pass = 0; pass < 2; pass++) {
         for (s32 i = 0; i < count; i++) {
-            const char *modName = ImgAuto_host->Enumerate(STR(0x00637BE0), i);
+            const char *modName = ImgAuto_host->Enumerate(STR(RE_ADDR(0x00637BE0)), i);
             if (modName == 0)
                 continue;
-            h[0] = ImgAuto_host->Acquire(STR(0x00637BEC), modName);
+            h[0] = ImgAuto_host->Acquire(STR(RE_ADDR(0x00637BEC)), modName);
             if (h[0] == 0)
                 continue;
             ImgReadVtbl *vt = (ImgReadVtbl *)h[0];
@@ -134,14 +134,14 @@ s32 __cdecl ImgAuto_Open(void **handle, const char *name)
                     return 0;
                 }
                 ImgAuto_host->Release(h[0]);
-                g_rdAutoMem->Free(h, STR(0x00637C54), 0x122);
+                g_rdAutoMem->Free(h, STR(RE_ADDR(0x00637C54)), 0x122);
                 return r;
             }
             ImgAuto_host->Release(h[0]);
         }
     }
-    ImgAuto_host->Error(STR(0x00637C00));
-    g_rdAutoMem->Free(h, STR(0x00637C2C), 0x118);
+    ImgAuto_host->Error(STR(RE_ADDR(0x00637C00)));
+    g_rdAutoMem->Free(h, STR(RE_ADDR(0x00637C2C)), 0x118);
     return -1;
 }
 RE_HOOK(0x0053CC53, ImgAuto_Open);
@@ -153,7 +153,7 @@ void __cdecl ImgAuto_Close(void **handle)
     ((ImgReadVtbl *)h[0])->Close(&h[1]);
     ImgAuto_host->Release(h[0]);
     if (*handle != 0)
-        g_rdAutoMem->Free(*handle, STR(0x00637C7C), 0x136);
+        g_rdAutoMem->Free(*handle, STR(RE_ADDR(0x00637C7C)), 0x136);
     *handle = 0;
 }
 RE_HOOK(0x0053CE03, ImgAuto_Close);

@@ -354,7 +354,7 @@ s32 __cdecl Shuttle_Handler(GameObj* obj, s16 msg, void* data)
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("shuttle->inst != NULL", kShuttleFile, 0x306);
         *(u16*)((u8*)VarAt(ModelInst*, vars, 0x30) + 8) |= 0x40;
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fedd8;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FEDD8);
         VarAt(u8, vars, 0xc5) = (u8)kind;
         Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
         VarAt(u32, vars, 0x2c) = 0x38d1b717;                // 1e-4 in each velocity component

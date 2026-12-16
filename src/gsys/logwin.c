@@ -147,7 +147,7 @@ RE_HOOK(0x00589E50, LogWin_Print);
 #define g_hInstance   RE_GLOBAL(0x00796620, HINSTANCE)
 #define g_LogWndClass RE_GLOBAL(0x007905A0, WNDCLASSA)
 #define LOGWIN_COUNT  9                                  // window 0 is the placeholder for "no window", 1..8 are real
-#define LOGWIN_CLASS  ((const char*)0x0063EBF8)          // "ShellClass"
+#define LOGWIN_CLASS  ((const char*)RE_ADDR(0x0063EBF8))          // "ShellClass"
 
 LRESULT __stdcall LogWin_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 

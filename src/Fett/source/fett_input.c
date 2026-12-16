@@ -37,7 +37,7 @@ s32 __cdecl sou_SoundStop(s32 voice);
 s32 __cdecl FettSound_Play(s32 slot, s32 vol, s32 pan);
 
 #define OBJ_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_END ((FettObject *)0x007085F8)
+#define OBJ_END ((FettObject *)RE_ADDR(0x007085F8))
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 
 #define g_lastCodeObject RE_GLOBAL(0x0065998C, FettObject *)   // object whose ~CODE / link code ran last

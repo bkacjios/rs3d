@@ -66,7 +66,7 @@ RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
 f32 __cdecl Math_SmoothStep(f32 t);   // math_utility.c
 bool __cdecl Frontend_IsLowMemory(void);   // main_frontend.c
 
-#define g_PasscodeState ((u8*)0x0064AA18)   // [0] [1] flags, +4 dword
+#define g_PasscodeState ((u8*)RE_ADDR(0x0064AA18))   // [0] [1] flags, +4 dword
 RE_FUNC(0x0048B0D8, s32, __cdecl, Speech_Shutdown, (void));
 RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
 void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t);
@@ -416,7 +416,7 @@ RE_HOOK(0x00455D62, Passcode_Submit);
 // records at 005f29fc: u16 width, u16 limit); 0 when x is past the limit. Width * 640 / 512.
 u16 __cdecl Title_GetTextWidth(s16 x)
 {
-    u8* rec = (u8*)0x005F29FC + (s32)RE_GLOBAL(0x00649804, s8) * 0x24;
+    u8* rec = (u8*)RE_ADDR(0x005F29FC) + (s32)RE_GLOBAL(0x00649804, s8) * 0x24;
     s32 w = 0;
     if (*(u16*)(rec + 2) > x)
         w = *(u16*)rec;
@@ -477,7 +477,7 @@ void __cdecl Title_StartMusic(void)
     Audio_LoadSong(g_GameThread, 1);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
-    Frontend_SetReverb((u8*)0x0064A980);
+    Frontend_SetReverb((u8*)RE_ADDR(0x0064A980));
 }
 RE_HOOK(0x00450348, Title_StartMusic);
 
@@ -488,7 +488,7 @@ void __cdecl Ending_StartMusic(void)
     Audio_LoadSong(g_GameThread, 0x3b);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
-    Frontend_SetReverb((u8*)0x0064A808);
+    Frontend_SetReverb((u8*)RE_ADDR(0x0064A808));
 }
 RE_HOOK(0x0045C786, Ending_StartMusic);
 
@@ -550,7 +550,7 @@ void __cdecl Credits_InitState(void)
     hal_SetBorderFlagA(0);
     hal_SetDefaultRenderMode(0);
     hal_IsRenderReady();
-    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    hal_MtxIdentity((HalMatrix*)RE_ADDR(0x0064A5D4));
     g_FrontendPool = LayerPool_Create(0x40);
     g_FrontendPool2 = LayerPool_Create(8);
     g_RenderFrameCount = 0;
@@ -568,7 +568,7 @@ void __cdecl Intro_InitState(void)
     hal_SetBorderColor(0, 0, 0);
     hal_SetDefaultRenderMode(0);
     hal_IsRenderReady();
-    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    hal_MtxIdentity((HalMatrix*)RE_ADDR(0x0064A5D4));
     RE_GLOBAL(0x0064A978, u32) = 0;
     g_RenderFrameCount = 0;
     g_FrontendPool = LayerPool_Create(0x10);
@@ -587,7 +587,7 @@ u32* __cdecl Credits_Alloc(void)
     Font_AddLayersToPool(9, 0x14);
     for (u8 i = 0; i < 0x12; i++) {
         Font_GetLayer(9, i);
-        Font_SetLayerColour(9, i, (u8*)0x005F29CC);
+        Font_SetLayerColour(9, i, (u8*)RE_ADDR(0x005F29CC));
     }
     c[1] = RE_GLOBAL(0x005EB3DC, u32);
     c[0] = c[1];
@@ -834,7 +834,7 @@ u32 __cdecl ControlDiagram_SetLabels(ControlButton* buttons, u32 scheme)
     }
     for (i = 0; i < 14; i++) {
         Font_SetText(8, buttons[i].text, (u16)i, (s16)(s32)buttons[i].labelX, (s16)(s32)(buttons[i].labelY + 16.0f));
-        Font_SetLayerColour(8, (u16)i, (u8*)0x005F29BC);
+        Font_SetLayerColour(8, (u16)i, (u8*)RE_ADDR(0x005F29BC));
         Font_SetLayerAlpha(8, (u16)i, 0);
         Font_CentreLayer(8, (u16)i, 1.0f);
     }
@@ -950,7 +950,7 @@ RE_HOOK(0x00452CFD, Menu_SetupDifficulty);
 // returned, so the localised texts and positions set afterwards only change the source `def`
 void* __cdecl Menu_Setup(Menu* def)
 {
-    hal_MemCopy((void*)0x0064A4A8, def, 0xf8);
+    hal_MemCopy((void*)RE_ADDR(0x0064A4A8), def, 0xf8);
     M32(def, 8) = (u32)TextRes_GetString(0xbd);
     M32(def, 0xc) = (u32)TextRes_GetString(0xbf);
     M32(def, 0x10) = (u32)TextRes_GetString(0xc0);
@@ -970,14 +970,14 @@ void* __cdecl Menu_Setup(Menu* def)
     M16(def, 0x98) = 7;
     Menu_ShowItems(def, M16(def, 0x98), 1);
     M32(def, 0x9c) = 0;
-    return (void*)0x0064A4A8;
+    return (void*)RE_ADDR(0x0064A4A8);
 }
 RE_HOOK(0x00452C01, Menu_Setup);
 
 RE_FUNC(0x0043A9D7, void, __cdecl, LayerPool_SetPriority, (LayerPool* pool, FontLayer* layer, u8 priority));
 
 // The save-slot picker draws 3 slot cards of 0x48 bytes at 0064a880 (partial layout)
-#define SLOT(i)   ((u8*)0x0064A880 + (u32)(i) * 0x48)
+#define SLOT(i)   ((u8*)RE_ADDR(0x0064A880) + (u32)(i) * 0x48)
 
 // 0044f317: reset the three visible slot cards
 void __cdecl SaveSlots_Clear(void)
@@ -1037,15 +1037,15 @@ void __cdecl Title_FormatMedals(const u8* medals)
         }
     }
     sprintf(text, "~%d\n\n~~~~~~~~~%d\n\n~~~~~~~~%d", count[3], count[2], count[1]);
-    Font_SetText(8, (char*)0x005F3F5C, 1, -0xb4, -0x7f);
+    Font_SetText(8, (char*)RE_ADDR(0x005F3F5C), 1, -0xb4, -0x7f);
     Font_SetText(8, text, 2, -0xbc, -0x7f);
     Font_SetText(8, text, 3, -0xbb, -0x7d);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 1), 0xf);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 2), 0xa);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 3), 0xc);
-    Font_SetLayerColour(8, 1, (u8*)0x005F29BC);
-    Font_SetLayerColour(8, 2, (u8*)0x005F29BC);
-    Font_SetLayerColour(8, 3, (u8*)0x005F29B8);
+    Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29BC));
+    Font_SetLayerColour(8, 2, (u8*)RE_ADDR(0x005F29BC));
+    Font_SetLayerColour(8, 3, (u8*)RE_ADDR(0x005F29B8));
     Font_CentreLayer(8, 1, 1.0f);
     Font_CentreLayer(8, 2, 1.2f);
     Font_CentreLayer(8, 3, 1.2f);
@@ -1062,11 +1062,11 @@ u32 __cdecl SaveSlots_GetSlotIndex(Menu* m)
 {
     u8 medals[0x14];
     s8 first = (s8)((3 - RE_GLOBAL(0x00649C6C, s8)) % 3);
-    M32(m, 0x8) = (u32)(0x0064A890 + (s32)first * 0x48);
-    M32(m, 0xc) = (u32)TextRes_GetString(*(u8*)(0x0064A894 + (s32)first * 0x48) + 0x92);
-    M32(m, 0x10) = (u32)(0x0064A890 + ((first + 1) % 3) * 0x48);
-    M32(m, 0x14) = (u32)(0x0064A890 + ((first + 2) % 3) * 0x48);
-    u32 progress = *(u32*)(0x0064A88C + (s32)first * 0x48);
+    M32(m, 0x8) = (u32)(RE_ADDR(0x0064A890) + (s32)first * 0x48);
+    M32(m, 0xc) = (u32)TextRes_GetString(*(u8*)(RE_ADDR(0x0064A894) + (s32)first * 0x48) + 0x92);
+    M32(m, 0x10) = (u32)(RE_ADDR(0x0064A890) + ((first + 1) % 3) * 0x48);
+    M32(m, 0x14) = (u32)(RE_ADDR(0x0064A890) + ((first + 2) % 3) * 0x48);
+    u32 progress = *(u32*)(RE_ADDR(0x0064A88C) + (s32)first * 0x48);
     if (progress != 0) {
         Save_UnpackMedals((void*)progress, medals);
         Title_FormatMedals(medals);
@@ -1103,7 +1103,7 @@ RE_HOOK(0x00451EE6, Menu_ShowItems);
 // 0045998c: credits music and reverb: group 0x20, song 0x5e
 void __cdecl Credits_InitView(void)
 {
-    u8* p = (u8*)0x0064A480;
+    u8* p = (u8*)RE_ADDR(0x0064A480);
     *(u16*)(p + 0x00) = 0xa0;
     *(u8*)(p + 0x1a) = 1;
     *(u16*)(p + 0x02) = 0xa0;
@@ -1218,7 +1218,7 @@ void* __cdecl TitleText_Create(void)
         *(u32*)b = 0x5e;
         *(u32*)(b + 4) = 0xe0c9345;
         *(u32*)(b + 8) = 0;
-        u16 mat = Font_GetAlphaMaterial(5, (*(const u8**)0x005F2D00)[i]);
+        u16 mat = Font_GetAlphaMaterial(5, (*(const u8**)RE_ADDR(0x005F2D00))[i]);
         FRONTEND_ASSERT(mat != 0xffff, "mat_id != HAL_MATERR", "title.c", 0x11e7);
         *(u32*)(a + 8) = (u32)mat << 16;
         *(u32*)(b + 8) = (u32)mat << 16;
@@ -1284,7 +1284,7 @@ void* __cdecl Ending_CreateShuttle(void)
     FRONTEND_ASSERT(s != NULL, "mb", "title.c", 0x1d4f);
     memset(s, 0, 0x50);
     for (u8 i = 0; i < 0x12; i++)
-        Model_LoadPackage(*(const char**)((u8*)0x005F3290 + i * 16), NULL, 0, 0);
+        Model_LoadPackage(*(const char**)((u8*)RE_ADDR(0x005F3290) + i * 16), NULL, 0, 0);
     SfxObj_InitEffects();
     *(u32*)s = 2;
     s[1] = (u8)(crt_rand() % 0x12);
@@ -1311,7 +1311,7 @@ void __cdecl Bridge_ApplyTransform(u8* a, u8* b, u8* ta, u8* tb, f32 roll);
 
 // the ending shuttle table at 0x005f3290: 18 records of 16 bytes
 //   +0 package name, +4 model instance name, +8 scale (f32), +0xc y offset (f32)
-#define ENDSHUTTLE_REC(i) ((u8*)0x005F3290 + (u32)(i) * 16)
+#define ENDSHUTTLE_REC(i) ((u8*)RE_ADDR(0x005F3290) + (u32)(i) * 16)
 
 // 0045ca82: one frame of the shuttle on the ending screen. The 0x50 byte state `s`: +0 phase (0 grow in,
 // 1 hold 15 s or until a button, 2 shrink and swap to the next model), +1 model number, +4 phase timer,
@@ -1322,20 +1322,20 @@ void __cdecl Ending_UpdateShuttle(void* view, u8* s, f32 fade, f32 dt)
 {
     HalMatrix mtx;
     for (u8 i = 0; i < 4; i++) {
-        ((u32*)0x00649790)[i] = 0;
-        ((u32*)0x006497AC)[i] = (u32)&((u32*)0x00649790)[i];
+        ((u32*)RE_ADDR(0x00649790))[i] = 0;
+        ((u32*)RE_ADDR(0x006497AC))[i] = (u32)&((u32*)RE_ADDR(0x00649790))[i];
     }
     RE_GLOBAL(0x006497A8, void*) = view;
-    RE_GLOBAL(0x006497F0, u32) = 0x0064A9D0;
+    RE_GLOBAL(0x006497F0, u32) = RE_ADDR(0x0064A9D0);
     hal_MtxIdentity(&mtx);
-    Frame_FromMatrix((void*)0x006497C0, &mtx);
+    Frame_FromMatrix((void*)RE_ADDR(0x006497C0), &mtx);
     RE_GLOBAL(0x0064A83C, u32) = 0;
     RE_GLOBAL(0x0064A838, u32) = 0;
     RE_GLOBAL(0x0064A834, u32) = 0;
     RE_GLOBAL(0x0064A830, u32) = 0;
     RE_GLOBAL(0x0064A844, u32) = 0;
-    RE_GLOBAL(0x0064A840, u32) = 0x0064A9D0;
-    hal_MtxSetTranslation((HalMatrix*)0x0064A84C, RE_GLOBAL(0x006497C0, f32), RE_GLOBAL(0x006497C4, f32),
+    RE_GLOBAL(0x0064A840, u32) = RE_ADDR(0x0064A9D0);
+    hal_MtxSetTranslation((HalMatrix*)RE_ADDR(0x0064A84C), RE_GLOBAL(0x006497C0, f32), RE_GLOBAL(0x006497C4, f32),
                           RE_GLOBAL(0x006497C8, f32));
     RE_GLOBAL(0x0064A9D8, u32) = 0;
     RE_GLOBAL(0x0064A9D4, u32) = 0;
@@ -1345,7 +1345,7 @@ void __cdecl Ending_UpdateShuttle(void* view, u8* s, f32 fade, f32 dt)
     RE_GLOBAL(0x0064A9E8, u32) = 0;
     RE_GLOBAL(0x0064A9E4, u32) = 0;
     RE_GLOBAL(0x0064A9F0, u32) = 0;
-    hal_ClearObjectViewFlags((void*)0x0064A9D0);
+    hal_ClearObjectViewFlags((void*)RE_ADDR(0x0064A9D0));
 
 #define S_F32(o) (*(f32*)(s + (o)))
 #define S_U32(o) (*(u32*)(s + (o)))
@@ -1367,7 +1367,7 @@ void __cdecl Ending_UpdateShuttle(void* view, u8* s, f32 fade, f32 dt)
         }
         if (s[0x18] != 0xff) {
             Sfx_AnimateGlows(s + 0x18, (void*)S_U32(0x10), dt);
-            Sfx_DrawGlows(s + 0x18, (void*)S_U32(0x10), (void*)0x006497A8);
+            Sfx_DrawGlows(s + 0x18, (void*)S_U32(0x10), (void*)RE_ADDR(0x006497A8));
         }
         S_F32(4) = S_F32(4) + dt;
         if (S_F32(4) > 15.0f || (Input_GetMenuKeys(0) & 0x2000) != 0)
@@ -1435,7 +1435,7 @@ RE_HOOK(0x0045CA82, Ending_UpdateShuttle);
 // font 8 header. `fade` scales the slide offset, `keys` allows the skip keys (player `player`).
 // Quirk: the colour cycling of the five name layers reads 3 bytes only; the original local has a 4th
 // uninitialised byte that Font_SetLayerColour ignores.
-#define g_HsLine1       ((char*)0x00649C70)
+#define g_HsLine1       ((char*)RE_ADDR(0x00649C70))
 #define g_HsPool        RE_GLOBAL(0x006493E0, LayerPool*)
 #define g_HsHiddenPool  RE_GLOBAL(0x00649708, LayerPool*)
 #define g_HsCursor      RE_GLOBAL(0x0064A958, Backdrop*)
@@ -1498,16 +1498,16 @@ void __cdecl Passcode_Screen(s32 tableBase, u8* st, u32 player, f32 dt, f32 fade
         Font_SetLayoutMode(1, 0, 0);
         for (s8 k = 0; k < 5; k++) {
             Font_CentreLayer(5, k + 2, 0.71f);
-            Font_SetLayerColour(5, k + 2, (u8*)0x005F29C4);
+            Font_SetLayerColour(5, k + 2, (u8*)RE_ADDR(0x005F29C4));
         }
         for (s8 k = 1; k <= 5; k++) {
-            Font_SetLayerColour(0xb, k, (u8*)0x005F29BC);
+            Font_SetLayerColour(0xb, k, (u8*)RE_ADDR(0x005F29BC));
             Font_CentreLayer(0xb, k, 1.0f);
         }
         Font_SetTabStops(8, tabs, 7);
-        Font_SetText(8, (char*)0x005F4400, 1, -0xcd, -0x7a);
+        Font_SetText(8, (char*)RE_ADDR(0x005F4400), 1, -0xcd, -0x7a);
         LayerPool_SetPriority(g_HsPool, Font_GetLayer(8, 1), 0x19);
-        Font_SetLayerColour(8, 1, (u8*)0x005F29C0);
+        Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29C0));
         Font_CentreLayer(8, 1, 1.0f);
         Font_SetLayoutMode(2, 0x280, 0);
         Font_ClearTabStops(0xb);
@@ -1656,7 +1656,7 @@ void __cdecl Ending_LoadLevel(void)
     hal_SetBorderFlagB(1);
     hal_SetDefaultRenderMode(1);
     hal_IsRenderReady();
-    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    hal_MtxIdentity((HalMatrix*)RE_ADDR(0x0064A5D4));
     g_FrontendPool = LayerPool_Create(0x10);
     g_FrontendPool2 = LayerPool_Create(0x10);
     g_RenderFrameCount = 0;
@@ -1691,7 +1691,7 @@ void __cdecl Title_InitGoldMedals(void)
     hal_SetBorderFlagA(0);
     hal_SetDefaultRenderMode(0);
     hal_IsRenderReady();
-    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    hal_MtxIdentity((HalMatrix*)RE_ADDR(0x0064A5D4));
     g_FrontendPool = LayerPool_Create(0x40);
     g_FrontendPool2 = LayerPool_Create(8);
     RE_GLOBAL(0x00649708, LayerPool*) = LayerPool_Create(8);
@@ -1704,9 +1704,9 @@ void __cdecl Title_InitGoldMedals(void)
     Font_Load(g_FrontendPool, 8, 0x11, 0x400);
     Font_Load(RE_GLOBAL(0x00649708, LayerPool*), 0xb, 8, 0x200);
     Font_AddLayersToPool(0xb, 0x14);
-    Font_SetLayerColour(5, 8, (u8*)0x005F29B8);
-    Font_SetLayerColour(5, 10, (u8*)0x005F29B8);
-    Font_SetLayerColour(5, 12, (u8*)0x005F29B8);
+    Font_SetLayerColour(5, 8, (u8*)RE_ADDR(0x005F29B8));
+    Font_SetLayerColour(5, 10, (u8*)RE_ADDR(0x005F29B8));
+    Font_SetLayerColour(5, 12, (u8*)RE_ADDR(0x005F29B8));
     Font_AddLayersToPool(8, 0x14);
     Font_AddLayersToPool(5, 0x14);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 8), 0x19);
@@ -1714,7 +1714,7 @@ void __cdecl Title_InitGoldMedals(void)
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 12), 0x19);
     Font_SetLineOffsetFn((void*)Title_GetTextWidth);
     RE_GLOBAL(0x006493EC, FontGlow*) = FontGlow_Create(8, 0x28, 0xe, -0x108, -0x80, 0xb4, 1.35f);
-    Font_SetLayerColour(8, 0xe, (u8*)0x005F29BC);
+    Font_SetLayerColour(8, 0xe, (u8*)RE_ADDR(0x005F29BC));
     Font_SetLayoutMode(2, 0x280, 0);
     Model_InitSystem();
     Speech_Init(0, RE_GLOBAL(0x00704252, u8));
@@ -1776,7 +1776,7 @@ typedef struct MenuOptionDef {
     u8  unk_0a;
     u8  variant;        // +0xb matches the caller's `variant`
 } MenuOptionDef;
-#define g_MenuOptionDefs ((const MenuOptionDef*)0x005F2AC0)
+#define g_MenuOptionDefs ((const MenuOptionDef*)RE_ADDR(0x005F2AC0))
 #define g_PlayerFlagWords RE_ARRAY(0x0070423C, u32)
 
 // 00452006: append to the menu `m` (string at +8+4n, state 5 at +0x28+n, row index at +0x74+4n) every
@@ -1901,7 +1901,7 @@ void __cdecl Slider_SetStyle(s8 style)
         Font_SetLayoutMode(2, 0x280, 0);
         s16 x = (s16)(s32)(-320.0f + xoff);
         Font_SetText(font, (char*)TextRes_GetString(0xc1), layer, x, 0xbe);
-        Font_SetLayerColour(font, layer, (u8*)0x005F29C4);
+        Font_SetLayerColour(font, layer, (u8*)RE_ADDR(0x005F29C4));
         Font_CentreLayer(font, layer, scale);
         if (st) l->scaleY *= 1.2f;
         Font_SetLayerAlpha(font, layer, (s8)0xfe);
@@ -1926,7 +1926,7 @@ void __cdecl Intro_InitView(void)
         s16 y = (s16)(ys[i] - 0x14 - yoff);
         char* text = RE_ARRAY(0x005F2ED0, char*)[row * 10 + i];
         Font_SetText(9, text, i, x, y);
-        Font_SetLayerColour(9, i, (u8*)0x005F29BC);
+        Font_SetLayerColour(9, i, (u8*)RE_ADDR(0x005F29BC));
         Font_CentreLayer(9, i, scales[i]);
     }
 }
@@ -2080,7 +2080,7 @@ void __cdecl Intro_Run(void)
         hal_BeginFrame();
         g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool);
         RE_GLOBAL(0x0064A5B4, u32) = 0;
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_TerminateFrameDL();
         hal_EndFrame();
     }
@@ -2515,13 +2515,13 @@ void __cdecl Credits_Run(u8 player)
                 scrollA = 0.0f;
             Credits_Update(c, 1.0f, dt);
             if (scrollA == 0.0f && !Fade_IsActive()) {
-                Fade_Begin(g_FrontendPool2, (const s32*)0x0064A5A8, 16.0f);
+                Fade_Begin(g_FrontendPool2, (const s32*)RE_ADDR(0x0064A5A8), 16.0f);
                 sndSeqVolume(0, 400, RE_GLOBAL(0x0064A47C, u32), 1);
                 phase = 2;
             }
             break;
         case 2:
-            if (Fade_Update(g_FrontendPool2, (const s32*)0x0064A5A8, dt))
+            if (Fade_Update(g_FrontendPool2, (const s32*)RE_ADDR(0x0064A5A8), dt))
                 done = 1;
             break;
         }
@@ -2540,16 +2540,16 @@ void __cdecl Credits_Run(u8 player)
         hal_IsRenderReady();
         hal_BeginFrame();
         g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool);
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_FinishView();
         g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool2);
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_TerminateFrameDL();
         hal_EndFrame();
         Debug_ScreenshotKey();
     }
     hal_BackendEndScene();
-    Fade_End(g_FrontendPool2, (const s32*)0x0064A5A8);
+    Fade_End(g_FrontendPool2, (const s32*)RE_ADDR(0x0064A5A8));
     Title_Shutdown(0);
     sndSilence();
     while (!sndIsIdle())
@@ -2573,12 +2573,12 @@ void __cdecl Tally_UpdateFlash(u32* view, f32 t, f32 timer)
     RE_GLOBAL(0x005F2DD0, f32) = (f32)crt_sin((double)timer / (double)45.0f);
     RE_GLOBAL(0x005F2DD4, f32) = (f32)crt_cos((double)timer / (double)45.0f);
     RE_GLOBAL(0x005F2DD8, u32) = 0;
-    hal_VecNormalize((HalVec3*)0x005F2DD0);
+    hal_VecNormalize((HalVec3*)RE_ADDR(0x005F2DD0));
     f32 eye[3];
     eye[0] = (f32)(crt_cos((double)timer * (double)1.1f * (double)3.1415927f / (double)180.0f) * 0.4);
     eye[1] = (f32)(crt_sin((double)timer * (double)1.3f * (double)3.1415927f / (double)180.0f) * 0.4);
     eye[2] = (f32)(crt_sin((double)timer * (double)3.1415927f / (double)180.0f) * 0.1 + 8.0);
-    Glow_MapCanopy(**(HalObject***)0x0064A478, m, (HalVec3*)eye);
+    Glow_MapCanopy(**(HalObject***)RE_ADDR(0x0064A478), m, (HalVec3*)eye);
     f32 sc = (f32)((double)t * (double)1.65f * (double)1.075f);
     hal_MtxSetScale(m, sc, sc, sc);
     double rx = crt_sin((double)timer / (double)39.0f) * 2.5 + 180.0;
@@ -2587,7 +2587,7 @@ void __cdecl Tally_UpdateFlash(u32* view, f32 t, f32 timer)
     hal_MtxRotateY(m, (f32)(crt_sin((double)timer / (double)53.0f) * 1.1 + ry));
     hal_MtxRotateZ(m, (f32)((double)Math_SmoothStep(t) * (double)360.0f + (double)180.0f));
     hal_MtxAddTranslation(m, 0.0f, -0x1.99999cp-4f, 15.0f);   // 0xbdccccce (not -0.1f)
-    view[1] = 0x005F2D60;
+    view[1] = RE_ADDR(0x005F2D60);
     Model_SetDrawFlags(model, NULL, 0x20, 0x100000);
     *(u32*)(model + 0xc) = view[0];
     if (*(u32*)(model + 0xc) != 0)
@@ -2601,8 +2601,8 @@ RE_HOOK(0x004576E9, Tally_UpdateFlash);
 // result (+ language suffix unless result 3), stored in 0x64aa14, scaled by 1.0 and put in the pool.
 void __cdecl Tally_ShowResult(u8 result)
 {
-    const char* names[4] = {(const char*)0x005F46A4, (const char*)0x005F46BC, (const char*)0x005F46D4,
-                            (const char*)0x005F46E8};
+    const char* names[4] = {(const char*)RE_ADDR(0x005F46A4), (const char*)RE_ADDR(0x005F46BC), (const char*)RE_ADDR(0x005F46D4),
+                            (const char*)RE_ADDR(0x005F46E8)};
     f32 scale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     char name[0x40];
     u8 lang = RE_GLOBAL(0x00704226, u8);
@@ -2663,7 +2663,7 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     char textB[0x100];
     u8 newBest = 0;
     u8 oldRank = RE_ARRAY(0x00704940, u8)[1];
-    u8* medals = (u8*)0x0070494C;
+    u8* medals = (u8*)RE_ADDR(0x0070494C);
     if (b != 0)
         s[0] = 0;
     if (b == 0) {
@@ -2687,7 +2687,7 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     Save_StoreCurrent(RE_GLOBAL(0x00704224, u8));
     Save_ClearDirtyFlag();
 
-    const u16* resultText = (const u16*)0x005F2EC8;
+    const u16* resultText = (const u16*)RE_ADDR(0x005F2EC8);
     Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xe, -320, -100);
     Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xf, -319, -98);
     Font_SetText(5, (char*)TextRes_GetString(a), 0, -320, -140);
@@ -2776,25 +2776,25 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     Font_SetText(5, (char*)TextRes_GetString(rank + 0x92), 3, -319, newBest ? 0x98 : 0x86);
     for (u16 i = 2; i <= 0xf; i++) {
         Font_CentreLayer(8, i, 1.0f);
-        Font_SetLayerColour(8, i, (u8*)0x005F29B8);
+        Font_SetLayerColour(8, i, (u8*)RE_ADDR(0x005F29B8));
         if (i & 1)
             LayerPool_SetPriority(RE_GLOBAL(0x006493E0, LayerPool*), Font_GetLayer(8, i), 0x19);
     }
-    Font_SetLayerColour(8, 2, (u8*)0x005F29BC);
+    Font_SetLayerColour(8, 2, (u8*)RE_ADDR(0x005F29BC));
     Font_CentreLayer(8, 2, 1.1f);
     Font_CentreLayer(8, 3, 1.1f);
-    Font_SetLayerColour(8, 4, (u8*)0x005F29C4);
-    Font_SetLayerColour(8, 6, (u8*)0x005F29C4);
-    Font_SetLayerColour(8, 8, (u8*)0x005F29D4);
-    Font_SetLayerColour(8, 0xa, (u8*)0x005F29D8);
-    Font_SetLayerColour(8, 0xc, (u8*)0x005F29BC);
-    Font_SetLayerColour(8, 0xe, (u8*)0x005F29C4);
+    Font_SetLayerColour(8, 4, (u8*)RE_ADDR(0x005F29C4));
+    Font_SetLayerColour(8, 6, (u8*)RE_ADDR(0x005F29C4));
+    Font_SetLayerColour(8, 8, (u8*)RE_ADDR(0x005F29D4));
+    Font_SetLayerColour(8, 0xa, (u8*)RE_ADDR(0x005F29D8));
+    Font_SetLayerColour(8, 0xc, (u8*)RE_ADDR(0x005F29BC));
+    Font_SetLayerColour(8, 0xe, (u8*)RE_ADDR(0x005F29C4));
     for (u16 i = 0; i < 4; i++) {
         if (i & 1) {
-            Font_SetLayerColour(5, i, (u8*)0x005F29B8);
+            Font_SetLayerColour(5, i, (u8*)RE_ADDR(0x005F29B8));
             LayerPool_SetPriority(RE_GLOBAL(0x006493E0, LayerPool*), Font_GetLayer(5, i), 0x19);
         } else {
-            Font_SetLayerColour(5, i, (u8*)0x005F29BC);
+            Font_SetLayerColour(5, i, (u8*)RE_ADDR(0x005F29BC));
         }
         Font_CentreLayer(5, i, (i < 2) ? 0.8f : 0.75f);
     }
@@ -2821,7 +2821,7 @@ void __cdecl Title_CreateLogo(void)
     l->scaleX = l->scaleX * 1.25f;
     Backdrop_SetPosition(RE_GLOBAL(0x006497F8, Backdrop*), (s16)(s32)((double)-194.0f * (double)l->scaleX), -197);
     LayerPool_Add(RE_GLOBAL(0x006493E0, LayerPool*), l, 0x23);
-    FontLayer* shadow = (FontLayer*)0x00649808;
+    FontLayer* shadow = (FontLayer*)RE_ADDR(0x00649808);
     hal_MemCopy(shadow, l, 0x30);
     shadow->x = l->x + 5.0f;
     shadow->y = l->y + 5.0f;
@@ -3182,23 +3182,23 @@ void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 result)
         }
         if (spin != 0) {
             f32 t = Math_SmoothStep(spinT);
-            Medal_Update((u32*)0x0064A5A8, t, g_FrontendTimer, 0.0f);
+            Medal_Update((u32*)RE_ADDR(0x0064A5A8), t, g_FrontendTimer, 0.0f);
             Medal_UpdateFade(t, 0);
         } else {
             f32 t = Math_SmoothStep(spinT);
-            Tally_UpdateFlash((u32*)0x0064A5A8, t, g_FrontendTimer);
+            Tally_UpdateFlash((u32*)RE_ADDR(0x0064A5A8), t, g_FrontendTimer);
             Medal_UpdateFade(t, 1);
         }
         u32 nodes = g_IntroNodes;
         g_IntroNodes = 0;
         RE_GLOBAL(0x0064A5B4, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool2);
         g_IntroDrawList = NULL;
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_FinishView();
         g_IntroDrawList = LayerPool_BuildDrawList(g_FrontendPool);
         RE_GLOBAL(0x0064A5B4, u32) = 0;
         g_IntroNodes = nodes;
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_TerminateFrameDL();
         hal_EndFrame();
         if (done == 1)
@@ -3291,7 +3291,7 @@ void Model_ProjectLighting(u8* a, HalMatrix* m, f32* p, f32 scale, u16* cache, H
 
 void __cdecl Frontend_ProjectPoint(s32 a, HalMatrix* m, f32* p, f32 scale)
 {
-    Model_ProjectLighting((u8*)a, m, p, scale, (u16*)0x00649710, (HalVec3*)0x00649408);
+    Model_ProjectLighting((u8*)a, m, p, scale, (u16*)RE_ADDR(0x00649710), (HalVec3*)RE_ADDR(0x00649408));
 }
 RE_HOOK(0x0045AF08, Frontend_ProjectPoint);
 
@@ -3310,9 +3310,9 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
     RE_GLOBAL(0x005F2E88, f32) = (f32)crt_sin((double)ang / (double)45.0f);
     RE_GLOBAL(0x005F2E8C, f32) = (f32)crt_cos((double)ang / (double)45.0f);
     RE_GLOBAL(0x005F2E90, f32) = 0.5f;
-    hal_VecNormalize((HalVec3*)0x005F2E30);
-    hal_VecNormalize((HalVec3*)0x005F2E88);
-    list[1] = 0x005F2E18;
+    hal_VecNormalize((HalVec3*)RE_ADDR(0x005F2E30));
+    hal_VecNormalize((HalVec3*)RE_ADDR(0x005F2E88));
+    list[1] = RE_ADDR(0x005F2E18);
     Model_SetDrawFlags(model, NULL, 0x20, 0x100000);
 
     f32 eye[3];
@@ -3360,7 +3360,7 @@ void __cdecl TitleText_Place(s32 t, u8 a, f32 b)
 {
     u8* tp = (u8*)t;
     f32 ang = ((f32)a * 6.2831855f) / 29.0f - 0.108330786f;
-    f32 w = (f32)(s16)Font_GetCharWidth(5, (*(const char**)0x005F2D00)[a]);
+    f32 w = (f32)(s16)Font_GetCharWidth(5, (*(const char**)RE_ADDR(0x005F2D00))[a]);
     f32 px = (f32)(crt_cos(ang) * 2.0);
     f32 pz = (f32)(crt_sin(ang) * 2.0);
     HalVec3 up = {0.0f, 1.0f, 0.0f};
@@ -3502,9 +3502,9 @@ u16 __cdecl Title_StepConfirm(s8 reset, u16 b, f32 dt, s32 menu, f32 alpha, u8 p
                 sndFXStart(0x18, 0x5f, 0x40);
                 Save_ClearSlot(RE_GLOBAL(0x0064A9CC, u8));
                 s32 slot = RE_GLOBAL(0x0064A9CC, s8) * 0x48;
-                *(u32*)(0x0064A88C + slot) = 0;
-                *(u8*)(0x0064A894 + slot) = 0;
-                crt_strcpy((char*)(0x0064A890 + slot), "---");
+                *(u32*)(RE_ADDR(0x0064A88C) + slot) = 0;
+                *(u8*)(RE_ADDR(0x0064A894) + slot) = 0;
+                crt_strcpy((char*)(RE_ADDR(0x0064A890) + slot), "---");
                 RE_GLOBAL(0x0064AAC8, u32) = 0;
                 RE_GLOBAL(0x0064AAD8, u8) = 0;
                 RE_GLOBAL(0x0064AAD0, u8) = 1;
@@ -3585,7 +3585,7 @@ u8 __cdecl TitleText_Update(u32* t, u8* u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 
         hal_MemCopy(u + 0x68, u + 0x1c, 0x30);
         *(u32*)(u + 0xa4) &= 0xffffff9f;
         *(u32*)(u + 0xe8) &= 0xffffff9f;
-        t[1] = 0x005F2D08;
+        t[1] = RE_ADDR(0x005F2D08);
         RE_GLOBAL(0x005F2D14, u32) = 0;
         RE_GLOBAL(0x005F2D18, f32) = *(f32*)(u + 0x14c8);
         RE_GLOBAL(0x005F2D1C, u32) = 0x3ed41358;
@@ -3645,7 +3645,7 @@ void __cdecl Menu_UpdatePending(Menu* m, f32 dt)
         Font_SetText(5, *text, 0xb, -0x140, (s16)(s32)l->y);
         Font_SetText(5, *text, 0xc, -0x13b, (s16)(s32)(l->y + 5.0f));
         Font_CentreLayer(5, 0xb, 1.0f);
-        Font_SetLayerColour(5, 0xb, (u8*)0x005F29C4);
+        Font_SetLayerColour(5, 0xb, (u8*)RE_ADDR(0x005F29C4));
         *timer = 1.0f;
     }
     if (*timer > 0.0f) {
@@ -3670,7 +3670,7 @@ void __cdecl Menu_UpdatePending(Menu* m, f32 dt)
 }
 RE_HOOK(0x00452895, Menu_UpdatePending);
 
-#define g_MenuTextColours ((const u8*)0x005F29C4)   // [0..2] selected pulse base colour; +4 (5f29c8) dimmed item colour
+#define g_MenuTextColours ((const u8*)RE_ADDR(0x005F29C4))   // [0..2] selected pulse base colour; +4 (5f29c8) dimmed item colour
 
 static s16 ClampColour(s32 v)
 {
@@ -3715,7 +3715,7 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
     for (u16 i = 0; i < mb[0x95]; i++) {
         if (!(*(u16*)(mb + 0x98) & (1u << i)))
             continue;
-        const u8* col = (const u8*)0x005F29C8;
+        const u8* col = (const u8*)RE_ADDR(0x005F29C8);
         if (i == mb[0x94])
             col = pulse;
         if (mb[0x28 + i] == 0)
@@ -3859,7 +3859,7 @@ typedef struct MenuLayout {         // 006492e8; fields beyond +0x9c are set by 
 _Static_assert(offsetof(MenuLayout, value) == 0x74, "MenuLayout");
 _Static_assert(offsetof(MenuLayout, mask) == 0x98, "MenuLayout");
 
-#define g_MenuLayout    (*(MenuLayout*)0x006492E8)
+#define g_MenuLayout    (*(MenuLayout*)RE_ADDR(0x006492E8))
 #define g_MenuTitleOrigin RE_ARRAY(0x006493D8, u32)   // [2] x,y of text layer 9 (bit copies of the f32)
 #define g_MenuLastItem  RE_GLOBAL(0x0064A470, s8)     // item to preselect on the difficulty-like screen (-1 none)
 #define g_language      RE_GLOBAL(0x00704226, u8)
@@ -3867,7 +3867,7 @@ _Static_assert(offsetof(MenuLayout, mask) == 0x98, "MenuLayout");
 #define g_TitleIndex    RE_GLOBAL(0x00649854, u8)
 #define g_TitleNames    RE_ARRAY(0x005F2F28, const char*) // [n][2]: (name, id) pairs, stride 8
 #define g_LanguageText  RE_ARRAY(0x005F2B18, u16)         // text id per language
-#define g_DifficultyRows ((const u8*)0x005F29E8)          // 0x24 byte rows: +0 title id, +0x10 s16 x offset
+#define g_DifficultyRows ((const u8*)RE_ADDR(0x005F29E8))          // 0x24 byte rows: +0 title id, +0x10 s16 x offset
 
 u32 __cdecl Frontend_GetDifficulty(u8 level);
 
@@ -3892,7 +3892,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     m->selected = 0;
     switch (a) {
     case 0:
-        m->title = (const char*)0x0064AAE0;
+        m->title = (const char*)RE_ADDR(0x0064AAE0);
         m->yBase = 0xa5;
         m->items[i] = TextRes_GetString(0xa2); m->kind[i] = 1; m->value[i] = 1; i++;
         m->items[i] = TextRes_GetString(0xa3); m->kind[i] = 1; m->value[i] = 2; i++;
@@ -3902,10 +3902,10 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     case 1:
         m->title = TextRes_GetString(0xa8);
         m->yBase = -0x23;
-        m->items[i] = (const char*)0x0064AAE4; m->kind[i] = 3; i++;
-        m->items[i] = (const char*)0x0064AAE8; m->kind[i] = 0; i++;
-        m->items[i] = (const char*)0x0064AAEC; m->kind[i] = 0; i++;
-        m->items[i] = (const char*)0x0064AAF0; m->kind[i] = 0; i++;
+        m->items[i] = (const char*)RE_ADDR(0x0064AAE4); m->kind[i] = 3; i++;
+        m->items[i] = (const char*)RE_ADDR(0x0064AAE8); m->kind[i] = 0; i++;
+        m->items[i] = (const char*)RE_ADDR(0x0064AAEC); m->kind[i] = 0; i++;
+        m->items[i] = (const char*)RE_ADDR(0x0064AAF0); m->kind[i] = 0; i++;
         m->items[i] = TextRes_GetString(0xa9); m->kind[i] = 9; i++;
         SaveSlots_GetSlotIndex((Menu*)m);
         m->pos[2][0] = (s16)0xffba;
@@ -3927,7 +3927,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
             m->items[i] = TextRes_GetString(0xac); m->kind[i] = 1; m->value[i] = 8; i++;
             m->items[i] = TextRes_GetString(0xaf); m->kind[i] = 1; m->value[i] = 4; i++;
             m->items[i] = TextRes_GetString(0xb0); m->kind[i] = 1; m->value[i] = 7; i++;
-            m->items[i] = (const char*)0x0064AAF4; i++;
+            m->items[i] = (const char*)RE_ADDR(0x0064AAF4); i++;
             m->items[i] = TextRes_GetString(0xb1); m->kind[i] = 1; m->value[i] = 3; i++;
             m->items[i] = TextRes_GetString(0xb2); m->kind[i] = 1; m->value[i] = 6; i++;
             m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
@@ -3959,11 +3959,11 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         i = Menu_FindItem(b, (Menu*)m, 3, i, 0);
         const char* lang = TextRes_GetString(g_LanguageText[g_language]);
         const char* label = TextRes_GetString(0xb5);
-        sprintf((char*)0x0064A9A8, "%s: %s", label, lang);
+        sprintf((char*)RE_ADDR(0x0064A9A8), "%s: %s", label, lang);
         if (Frontend_IsLowMemory()) {
             m->items[i] = TextRes_GetString(0xb5); m->kind[i] = 1; m->value[i] = 9; i++;
         } else {
-            m->items[i] = (const char*)0x0064AAF8; i++;
+            m->items[i] = (const char*)RE_ADDR(0x0064AAF8); i++;
         }
         m->items[i] = TextRes_GetString(0xb6); m->kind[i] = 0xe; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
@@ -3983,8 +3983,8 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         break;
     case 5:
         m->style = 2;
-        Frontend_FormatTitle((char*)0x0064A9A8);
-        m->title = (const char*)0x0064A9A8;
+        Frontend_FormatTitle((char*)RE_ADDR(0x0064A9A8));
+        m->title = (const char*)RE_ADDR(0x0064A9A8);
         m->yBase = -0x5a;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
         m->pos[0][1] = 0x109;
@@ -3996,7 +3996,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->items[i] = TextRes_GetString(0xb8); m->kind[i] = 0x16; i++;
         m->items[i] = TextRes_GetString(0xb9); m->kind[i] = 0x17; i++;
         i = Menu_FindItem(b, (Menu*)m, 6, 3, 0);
-        m->items[i] = (const char*)0x0064AB04; i++;
+        m->items[i] = (const char*)RE_ADDR(0x0064AB04); i++;
         m->items[i] = TextRes_GetString(0xb6); m->kind[i] = 0xf; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
         break;
@@ -4004,9 +4004,9 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->style = 2;
         m->title = TextRes_GetString(0xb0);
         m->yBase = -0x19;
-        m->items[i] = (const char*)0x005F4014; m->kind[i] = 0x14; i++;   // "12345678", reset to dashes
-        strcpy((char*)0x005F4014, (const char*)0x005F4020);
-        m->items[i] = (const char*)0x0064AB08; i++;
+        m->items[i] = (const char*)RE_ADDR(0x005F4014); m->kind[i] = 0x14; i++;   // "12345678", reset to dashes
+        strcpy((char*)RE_ADDR(0x005F4014), (const char*)RE_ADDR(0x005F4020));
+        m->items[i] = (const char*)RE_ADDR(0x0064AB08); i++;
         m->items[i] = TextRes_GetString(0xbc); m->kind[i] = 0x12; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x13; i++;
         m->scale[0] = 1.4f;
@@ -4020,15 +4020,15 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->title = TextRes_GetString(*(const u16*)(g_DifficultyRows + d * 0x24));
         m->yBase = -0x28;
         if (d > 0) {
-            m->items[i] = (const char*)0x005F400C; m->kind[i] = 7; i++;   // "<<<"
+            m->items[i] = (const char*)RE_ADDR(0x005F400C); m->kind[i] = 7; i++;   // "<<<"
         } else {
-            m->items[i] = (const char*)0x0064AAFC; m->kind[i] = 0; i++;
+            m->items[i] = (const char*)RE_ADDR(0x0064AAFC); m->kind[i] = 0; i++;
         }
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 6; i++;
         if ((s32)d < (s32)(Frontend_GetDifficulty(RE_GLOBAL(0x0070495F, u8)) & 0xff)) {
-            m->items[i] = (const char*)0x005F4010; m->kind[i] = 8; i++;   // ">>>"
+            m->items[i] = (const char*)RE_ADDR(0x005F4010); m->kind[i] = 8; i++;   // ">>>"
         } else {
-            m->items[i] = (const char*)0x0064AB00; m->kind[i] = 0; i++;
+            m->items[i] = (const char*)RE_ADDR(0x0064AB00); m->kind[i] = 0; i++;
         }
         m->pos[0][0] = (s16)0xff60;
         m->pos[2][0] = 0xa0;
@@ -4057,8 +4057,8 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->style = 4;
         const char* t1 = TextRes_GetString(0xaf);
         const char* t2 = TextRes_GetString(0xaa);
-        sprintf((char*)0x00649280, "%s %s", t2, t1);
-        m->title = (const char*)0x00649280;
+        sprintf((char*)RE_ADDR(0x00649280), "%s %s", t2, t1);
+        m->title = (const char*)RE_ADDR(0x00649280);
         m->yBase = 0x55;
         m->items[i] = TextRes_GetString(0xbf); m->kind[i] = 0x1b; i++;
         m->items[i] = TextRes_GetString(0xc0); m->kind[i] = 1; m->value[i] = 4; i++;
@@ -4079,12 +4079,12 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->scale[2] = 0.9f;
         break;
     case 12:
-        m->title = (const char*)0x0064AB0C;
+        m->title = (const char*)RE_ADDR(0x0064AB0C);
         m->style = 0xb;
-        m->items[i] = (const char*)0x005F402C; m->kind[i] = 0x1c; i++;   // "<<<"
-        m->items[i] = (const char*)0x005F4030; m->kind[i] = 0x1e; i++;   // "MAY THE FORCE BE WITH YOU!!!!" buffer
-        m->items[i] = (const char*)0x005F4050; m->kind[i] = 0x1d; i++;   // ">>>"
-        strcpy((char*)0x005F4030, g_TitleNames[g_TitleIndex * 2]);
+        m->items[i] = (const char*)RE_ADDR(0x005F402C); m->kind[i] = 0x1c; i++;   // "<<<"
+        m->items[i] = (const char*)RE_ADDR(0x005F4030); m->kind[i] = 0x1e; i++;   // "MAY THE FORCE BE WITH YOU!!!!" buffer
+        m->items[i] = (const char*)RE_ADDR(0x005F4050); m->kind[i] = 0x1d; i++;   // ">>>"
+        strcpy((char*)RE_ADDR(0x005F4030), g_TitleNames[g_TitleIndex * 2]);
         m->pos[0][0] = (s16)0xff0d;
         m->pos[0][1] = 0x7d;
         m->pos[1][1] = 0x59;
@@ -4096,7 +4096,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->selected = 2;
         break;
     case 13:
-        m->title = (const char*)0x0064AB10;
+        m->title = (const char*)RE_ADDR(0x0064AB10);
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 1; m->value[i] = 0xb; i++;
         break;
     }
@@ -4116,7 +4116,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     s16 ty = (s16)(-0x48 - half + m->yBase + m->pos[8][1]);
     s16 tx = (s16)(m->pos[8][0] - 0x140);
     Font_SetText(5, (char*)m->title, 9, tx, ty);
-    Font_SetLayerColour(5, 9, (u8*)0x005F29C4);
+    Font_SetLayerColour(5, 9, (u8*)RE_ADDR(0x005F29C4));
     FontLayer* l = Font_GetLayer(5, 9);
     g_MenuTitleOrigin[0] = *(u32*)&l->x;
     g_MenuTitleOrigin[1] = *(u32*)&l->y;
@@ -4152,7 +4152,7 @@ void __cdecl Ending_Run(u8 a)
     RE_GLOBAL(0x00649854, u8) = RE_GLOBAL(0x00649858, u8);
     Ending_LoadLevel();
     Ending_StartMusic();
-    const char* bgName = (RE_GLOBAL(0x00704248, u32) & 0x20) ? (const char*)0x005F4C30 : (const char*)0x005F4C38;
+    const char* bgName = (RE_GLOBAL(0x00704248, u32) & 0x20) ? (const char*)RE_ADDR(0x005F4C30) : (const char*)RE_ADDR(0x005F4C38);
     RE_GLOBAL(0x0064A474, Backdrop*) = Backdrop_Load((char*)bgName, 2, 0x40, 0x1e, NULL, g_GameThread);
     LayerPool_Add(g_FrontendPool2, Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*)), 0xa);
     LayerPool_SetVisible(g_FrontendPool2, Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*)), 1);
@@ -4294,20 +4294,20 @@ void __cdecl Ending_Run(u8 a)
                         sndFXStart(0x6d, 0x37, 0x40);
                         if (kind == 0x1d) {
                             RE_GLOBAL(0x00649854, u8)++;
-                            if (*(const s8*)((u32*)0x005F2F28)[RE_GLOBAL(0x00649854, u8) * 2] == 0)
+                            if (*(const s8*)((u32*)RE_ADDR(0x005F2F28))[RE_GLOBAL(0x00649854, u8) * 2] == 0)
                                 RE_GLOBAL(0x00649854, u8) = 0;
                         } else if (RE_GLOBAL(0x00649854, u8) != 0) {
                             RE_GLOBAL(0x00649854, u8)--;
                         } else {
                             for (;;) {
                                 RE_GLOBAL(0x00649854, u8)++;
-                                if (*(const s8*)((u32*)0x005F2F28)[RE_GLOBAL(0x00649854, u8) * 2] == 0) {
+                                if (*(const s8*)((u32*)RE_ADDR(0x005F2F28))[RE_GLOBAL(0x00649854, u8) * 2] == 0) {
                                     RE_GLOBAL(0x00649854, u8)--;
                                     break;
                                 }
                             }
                         }
-                        crt_strcpy(*(char**)(menu + 0xc), (const char*)((u32*)0x005F2F28)[RE_GLOBAL(0x00649854, u8) * 2]);
+                        crt_strcpy(*(char**)(menu + 0xc), (const char*)((u32*)RE_ADDR(0x005F2F28))[RE_GLOBAL(0x00649854, u8) * 2]);
                         Menu_ShowItems((Menu*)menu, 2, 0);
                         break;
                     case 0x1e:
@@ -4363,10 +4363,10 @@ void __cdecl Ending_Run(u8 a)
             if (!sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
                 sndSeqStop(RE_GLOBAL(0x0064A47C, u32));
                 group = -1;
-                song = (s32)((u32*)0x005F2F2C)[pending * 2];
+                song = (s32)((u32*)RE_ADDR(0x005F2F2C))[pending * 2];
                 for (u32 i = 0; i < 0x5e; i++) {
-                    if (*(u16*)(0x005F3118 + i * 4) == (u32)song) {
-                        group = *(u16*)(0x005F311A + i * 4);
+                    if (*(u16*)(RE_ADDR(0x005F3118) + i * 4) == (u32)song) {
+                        group = *(u16*)(RE_ADDR(0x005F311A) + i * 4);
                         break;
                     }
                 }
@@ -4429,12 +4429,12 @@ void __cdecl Ending_Run(u8 a)
             }
         }
         if (!(RE_GLOBAL(0x00704248, u32) & 0x20)) {
-            Ending_UpdateShuttle((void*)0x0064A5A8, shuttle, 1.0f - fade, dt);
+            Ending_UpdateShuttle((void*)RE_ADDR(0x0064A5A8), shuttle, 1.0f - fade, dt);
             RE_GLOBAL(0x0064A830, u32) = RE_GLOBAL(0x0064A5A8, u32);
             if (RE_GLOBAL(0x0064A830, u32) != 0)
-                *(u32*)(RE_GLOBAL(0x0064A830, u32) + 4) = 0x0064A830;
+                *(u32*)(RE_GLOBAL(0x0064A830, u32) + 4) = RE_ADDR(0x0064A830);
             RE_GLOBAL(0x0064A834, u32) = 0;
-            RE_GLOBAL(0x0064A5A8, u32) = 0x0064A830;
+            RE_GLOBAL(0x0064A5A8, u32) = RE_ADDR(0x0064A830);
         }
         if (done == 1)
             break;
@@ -4444,12 +4444,12 @@ void __cdecl Ending_Run(u8 a)
         RE_GLOBAL(0x0064A5A8, u32) = 0;
         RE_GLOBAL(0x0064A5B4, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool2);
         RE_GLOBAL(0x0064A5B0, u32) = 0;
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_FinishView();
         RE_GLOBAL(0x0064A5B0, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool);
         RE_GLOBAL(0x0064A5B4, u32) = 0;
         RE_GLOBAL(0x0064A5A8, u32) = saved;
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_TerminateFrameDL();
         hal_EndFrame();
     }
@@ -4573,8 +4573,8 @@ void __cdecl TextRes_LoadGame(const char* fileName);                            
 #define TR_BITS(v)  (*(volatile u32*)&(v))
 #define TR_FTOL(x)  ((s32)(long long)(x))
 #define TR_SLOT_BD(i) (*(Backdrop**)SLOT(i))            // first field of a pilot card: its backdrop
-#define TR_TBL5(v)  ((const u8*)0x005F2AC4 + (u32)(v) * 0xc)  // menu option table: +0 kind (1 = flags word), +2 u16 bit
-#define TR_ROW(i)   ((const u8*)0x005F29EC + (u32)(i) * 0x24) // info screen rows
+#define TR_TBL5(v)  ((const u8*)RE_ADDR(0x005F2AC4) + (u32)(v) * 0xc)  // menu option table: +0 kind (1 = flags word), +2 u16 bit
+#define TR_ROW(i)   ((const u8*)RE_ADDR(0x005F29EC) + (u32)(i) * 0x24) // info screen rows
 static inline f32 TR_F(u32 bits) { union { u32 u; f32 f; } x = { bits }; return x.f; }
 
 void __cdecl Title_Run(u8 a, u8 b)
@@ -4670,30 +4670,30 @@ void __cdecl Title_Run(u8 a, u8 b)
     menuT = 0.0f;
     carPos = 0.0f;
     carVel = 0.0f;
-    TR_VB(0x0064A9C8) = 0;
-    TR_VB(0x00649800) = 0;
+    TR_VB(RE_ADDR(0x0064A9C8)) = 0;
+    TR_VB(RE_ADDR(0x00649800)) = 0;
     RE_GLOBAL(0x0064A9CC, u8) = 0;
     RE_GLOBAL(0x00649C6C, u8) = 0;
-    TR_VB(0x0064A978) = 0;
+    TR_VB(RE_ADDR(0x0064A978)) = 0;
     carTitleSet = 0;
-    TR_VB(0x00649C68) = 0x3f800000;
-    TR_VB(0x00649C60) = 0;
-    TR_VB(0x0064A95C) = 0;
+    TR_VB(RE_ADDR(0x00649C68)) = 0x3f800000;
+    TR_VB(RE_ADDR(0x00649C60)) = 0;
+    TR_VB(RE_ADDR(0x0064A95C)) = 0;
     langTimer = 30.0f;
     dt = 0.0f;
     TR_BITS(lb8) = 0x41ba2c71;
     RE_GLOBAL(0x00649850, u8) = 0;
     RE_GLOBAL(0x006493E8, u8) = 0;
     RE_GLOBAL(0x00649C64, u8) = 0;
-    TR_VB(0x006497FC) = 0;
+    TR_VB(RE_ADDR(0x006497FC)) = 0;
     bgFade = 0.0f;
     bgDone = 0;
     passLeave = 0;
     passLeaveFlag = 0;
     if (b & 4) {
         passState = (u8*)Passcode_Reset();
-        TR_VB(0x00649C60) = 0;
-        TR_VB(0x0064A95C) = 0x3f800000;
+        TR_VB(RE_ADDR(0x00649C60)) = 0;
+        TR_VB(RE_ADDR(0x0064A95C)) = 0x3f800000;
         Menu_Reset((Menu*)menu);
         Menu_Build(4, a, b);
         Menu_Update((Menu*)menu, dt, 0.0f, 1, 1);
@@ -4721,7 +4721,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         dt = Frontend_GetFrameDelta();
         gsys_PollInput();
         Input_PollMenu();
-        TR_VF(0x0064A978) = (f32)((double)dt * (double)30.0f + (double)TR_VF(0x0064A978));
+        TR_VF(RE_ADDR(0x0064A978)) = (f32)((double)dt * (double)30.0f + (double)TR_VF(RE_ADDR(0x0064A978)));
         crt_rand();
         if (bgDone == 0) {                                 // the backdrop fades in
             s = (double)dt * (double)3.0f + (double)bgFade;
@@ -4737,16 +4737,16 @@ void __cdecl Title_Run(u8 a, u8 b)
             if (TR_BITS(bgFade) == 0x3f800000)
                 bgDone = 1;
         }
-        TR_VB(0x0064970C) = 0;
-        TR_VB(0x0064A5A8) = 0;
-        TR_VB(0x0064A5AC) = 0;
-        TR_VB(0x0064A5B0) = 0;
+        TR_VB(RE_ADDR(0x0064970C)) = 0;
+        TR_VB(RE_ADDR(0x0064A5A8)) = 0;
+        TR_VB(RE_ADDR(0x0064A5AC)) = 0;
+        TR_VB(RE_ADDR(0x0064A5B0)) = 0;
         hal_IsRenderReady();
         hal_BeginFrame();
         RE_GLOBAL(0x0064A5B4, FontLayer*) = Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*));
-        hal_RenderView((u32*)0x0064A5A8);
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_FinishView();
-        TR_VB(0x0064A5B4) = 0;
+        TR_VB(RE_ADDR(0x0064A5B4)) = 0;
         switch (state) {
         case 0:  goto L06f2;
         case 1:  goto L12c3;
@@ -4848,7 +4848,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         case 2:                                            // start: fade out
         L0d35:;
             if (!(Fade_IsActive() & 0xff)) {
-                Fade_Begin(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)0x0064A5A8, 16.0f);
+                Fade_Begin(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)RE_ADDR(0x0064A5A8), 16.0f);
                 sndSeqVolume(0, 0x190, RE_GLOBAL(0x0064A47C, u32), 1);
                 state = 3;
             }
@@ -4857,11 +4857,11 @@ void __cdecl Title_Run(u8 a, u8 b)
             if (*(u32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0xc) == 0) {
                 sndFXStart(0x7b, 0x3c, 0x40);
                 nameLen = 0;
-                TR_VB(0x0064AAC4) = 0x3f800000;
+                TR_VB(RE_ADDR(0x0064AAC4)) = 0x3f800000;
                 newStage = 0;
                 TitleText_Start(RE_GLOBAL(0x006493E4, s32), 0x3f266666, 0xc1600000);
                 Menu_SetPending((Menu*)menu, (u32)TextRes_GetString(0xab));
-                TR_VB(0x006497FC) = 0;
+                TR_VB(RE_ADDR(0x006497FC)) = 0;
                 state = 7;
                 goto L127b;
             }
@@ -5065,13 +5065,13 @@ void __cdecl Title_Run(u8 a, u8 b)
             break;
         case 1:
             SaveSlots_Load();
-            TR_VB(0x0064A9C8) = 0;
+            TR_VB(RE_ADDR(0x0064A9C8)) = 0;
             state = 6;
             break;
         case 4:
             passState = (u8*)Passcode_Reset();
-            TR_VB(0x00649C60) = 0;
-            TR_VB(0x0064A95C) = 0x3f800000;
+            TR_VB(RE_ADDR(0x00649C60)) = 0;
+            TR_VB(RE_ADDR(0x0064A95C)) = 0x3f800000;
             passLeave = 0;
             if (passLeaveFlag != 0) {
                 b |= 2;
@@ -5113,7 +5113,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         menuT = (f32)s;
         if (!(s >= 0.0)) {
             TR_BITS(menuT) = 0;
-            if (Fade_Update(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)0x0064A5A8, dt) & 0xff)
+            if (Fade_Update(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)RE_ADDR(0x0064A5A8), dt) & 0xff)
                 quit = 1;
         }
         Menu_Update((Menu*)menu, dt, menuT, 1, 1);
@@ -5133,8 +5133,8 @@ void __cdecl Title_Run(u8 a, u8 b)
             }
             if (carTitleSet == 0) {
                 if ((carPos > 0.5f && carVel > 0.0f) || (!(carPos >= 0.5f) && !(carVel >= 0.0f))) {
-                    Frontend_FormatTitle((char*)0x0064A9A8);
-                    M32(menu, 0) = 0x0064A9A8;
+                    Frontend_FormatTitle((char*)RE_ADDR(0x0064A9A8));
+                    M32(menu, 0) = RE_ADDR(0x0064A9A8);
                     Font_SetText(5, *(char**)menu, 9, (s16)((s16)M16(menu, 0x50) - 0x140),
                                  (s16)(-0x48 - (s32)(M8(menu, 0x95) * 0x24) / 2 + (s16)M16(menu, 0x96) + (s16)M16(menu, 0x52)));
                     M32(menu, 0x9c) = 0;
@@ -5167,7 +5167,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         FontGlow_Update(RE_GLOBAL(0x006493EC, FontGlow*), dt);
         if (infoStage >= 2) {
             Font_SetText(8, (char*)TextRes_GetString(0xad), 1, (s16)-0x140, 0xd2);
-            Font_SetLayerColour(8, 1, (u8*)0x005F29BC);
+            Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29BC));
             Font_CentreLayer(8, 1, 1.0f);
             if (infoStage == 4)
                 tF = (f32)(1.0 - (double)infoFade);
@@ -5278,11 +5278,11 @@ void __cdecl Title_Run(u8 a, u8 b)
         // ---- state 6: pilot slots (three cards, left / right scroll) ----
     L1d7f:;
         SaveSlots_UpdateScroll((u32)menu, dt);
-        if (!(TR_VF(0x00649800) < 0.0f || TR_VF(0x00649800) > 0.0f)) {
+        if (!(TR_VF(RE_ADDR(0x00649800)) < 0.0f || TR_VF(RE_ADDR(0x00649800)) > 0.0f)) {
             if (Input_GetMenuKeys(a) & 0x400100) {
                 sndFXStart(0x17, 0x7f, 0x40);
-                TR_VF(0x0064A9C8) = (f32)(1.0 - (double)dt);
-                TR_VB(0x00649800) = 0xbf800000;
+                TR_VF(RE_ADDR(0x0064A9C8)) = (f32)(1.0 - (double)dt);
+                TR_VB(RE_ADDR(0x00649800)) = 0xbf800000;
                 RE_GLOBAL(0x00649C6C, u8)--;
                 if ((s8)RE_GLOBAL(0x00649C6C, u8) < 0)
                     RE_GLOBAL(0x00649C6C, u8) = 2;
@@ -5290,7 +5290,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             }
             if (Input_GetMenuKeys(a) & 0x800200) {
                 sndFXStart(0x17, 0x7f, 0x40);
-                TR_VB(0x00649800) = 0x3f800000;
+                TR_VB(RE_ADDR(0x00649800)) = 0x3f800000;
                 RE_GLOBAL(0x00649C6C, u8)++;
                 if ((s8)RE_GLOBAL(0x00649C6C, u8) == 3)
                     RE_GLOBAL(0x00649C6C, u8) = 0;
@@ -5298,13 +5298,13 @@ void __cdecl Title_Run(u8 a, u8 b)
             }
         }
         {
-            volatile f32 fm = (f32)crt_fmod((double)TR_VF(0x0064A9C8), 1.0);
+            volatile f32 fm = (f32)crt_fmod((double)TR_VF(RE_ADDR(0x0064A9C8)), 1.0);
             f32 ss = Math_SmoothStep(fm);
             s32 cur = (s8)RE_GLOBAL(0x00649C6C, u8);
             SaveSlots_Update((f32)((double)ss / (double)3.0f + (double)cur / (double)3.0f));
         }
         Input_ClearMenuBits(a, 0xc00300);
-        if ((TR_VF(0x0064A9C8) < 0.0f || TR_VF(0x0064A9C8) > 0.0f) && TR_VB(0x0064A9C8) != 0x3f800000) {
+        if ((TR_VF(RE_ADDR(0x0064A9C8)) < 0.0f || TR_VF(RE_ADDR(0x0064A9C8)) > 0.0f) && TR_VB(RE_ADDR(0x0064A9C8)) != 0x3f800000) {
             Input_ClearMenuBits(a, 0x9000);
             Input_ClearMenuBits(a, 0xf00);
             Input_ClearMenuBits(a, 0xf00000);
@@ -5324,14 +5324,14 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 7: new pilot: slide the card in, then the name letter wheel ----
     L1f92:;
-        if (TR_VF(0x0064AAC4) > 0.0f) {
-            s = (double)TR_VF(0x0064AAC4) - (double)dt;
-            TR_VF(0x0064AAC4) = (f32)s;
+        if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f) {
+            s = (double)TR_VF(RE_ADDR(0x0064AAC4)) - (double)dt;
+            TR_VF(RE_ADDR(0x0064AAC4)) = (f32)s;
             if (!(s >= 0.0))
-                TR_VB(0x0064AAC4) = 0;
+                TR_VB(RE_ADDR(0x0064AAC4)) = 0;
         }
-        if (TR_VF(0x0064AAC4) >= 0.5f)
-            tF = TR_VF(0x0064AAC4);
+        if (TR_VF(RE_ADDR(0x0064AAC4)) >= 0.5f)
+            tF = TR_VF(RE_ADDR(0x0064AAC4));
         else
             tF = 0.5f;
         yF = tF;                                           // l10c
@@ -5341,8 +5341,8 @@ void __cdecl Title_Run(u8 a, u8 b)
         switch (newStage) {
         case 0:
             layer->flags |= 1;
-            layer->rgba[3] = (u8)TR_FTOL((double)TR_VF(0x0064AAC4) * (double)255.0f);
-            if (!(TR_VF(0x0064AAC4) < 0.0f || TR_VF(0x0064AAC4) > 0.0f)) {
+            layer->rgba[3] = (u8)TR_FTOL((double)TR_VF(RE_ADDR(0x0064AAC4)) * (double)255.0f);
+            if (!(TR_VF(RE_ADDR(0x0064AAC4)) < 0.0f || TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f)) {
                 LayerPool_SetVisible(g_FrontendPool, layer, 0);
                 SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), (u32)"level0");
                 newStage = 1;
@@ -5362,18 +5362,18 @@ void __cdecl Title_Run(u8 a, u8 b)
             }
             break;
         }
-        if (TR_VF(0x0064AAC4) > 0.0f)
+        if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f)
             goto L372b;
-        s = (double)TR_VF(0x006497FC) + (double)dt;
-        TR_VF(0x006497FC) = (f32)s;
+        s = (double)TR_VF(RE_ADDR(0x006497FC)) + (double)dt;
+        TR_VF(RE_ADDR(0x006497FC)) = (f32)s;
         if (s > 1.0)
-            TR_VB(0x006497FC) = 0x3f800000;
-        letter = (u8)TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(TR_VF(0x006497FC)), dt, 1, (s16)state, 1);
+            TR_VB(RE_ADDR(0x006497FC)) = 0x3f800000;
+        letter = (u8)TitleText_Update((u32*)RE_ADDR(0x0064A5A8), RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(TR_VF(RE_ADDR(0x006497FC))), dt, 1, (s16)state, 1);
         if (*(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) < 0.0f || *(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) > 0.0f)
             goto L372b;
         if (Input_GetMenuKeys(a) & 0x9000) {
             if (nameLen < 3) {
-                (*(u8**)(menu + 8))[nameLen] = (*(u8**)0x005F2D00)[letter];
+                (*(u8**)(menu + 8))[nameLen] = (*(u8**)RE_ADDR(0x005F2D00))[letter];
                 nameLen++;
                 sndFXStart(0x31, 0x50, 0x40);
                 Menu_ShowItems((Menu*)menu, 1, 0);
@@ -5395,17 +5395,17 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 8: name entered, the letter wheel fades out ----
     L2333:;
-        if (TR_VF(0x0064AAC4) >= 1.0f)
+        if (TR_VF(RE_ADDR(0x0064AAC4)) >= 1.0f)
             goto L0729;
-        s = (double)TR_VF(0x0064AAC4) + (double)dt;
-        TR_VF(0x0064AAC4) = (f32)s;
+        s = (double)TR_VF(RE_ADDR(0x0064AAC4)) + (double)dt;
+        TR_VF(RE_ADDR(0x0064AAC4)) = (f32)s;
         if (s > 1.0)
-            TR_VB(0x0064AAC4) = 0x3f800000;
+            TR_VB(RE_ADDR(0x0064AAC4)) = 0x3f800000;
         {
-            f32 arg = (f32)(1.0 - (double)TR_VF(0x0064AAC4));
-            TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(arg), dt, 0, (s16)state, 0);
+            f32 arg = (f32)(1.0 - (double)TR_VF(RE_ADDR(0x0064AAC4)));
+            TitleText_Update((u32*)RE_ADDR(0x0064A5A8), RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(arg), dt, 0, (s16)state, 0);
         }
-        SaveSlots_SetColours(TR_VF(0x0064AAC4), 0, 1, 0, 0);
+        SaveSlots_SetColours(TR_VF(RE_ADDR(0x0064AAC4)), 0, 1, 0, 0);
         goto L372b;
 
         // ---- state 9: erase pilot: fade the card, then the difficulty rows ----
@@ -5427,29 +5427,29 @@ void __cdecl Title_Run(u8 a, u8 b)
                 eraseStage = 3;
             break;
         }
-        if (TR_VF(0x0064AAC4) > 0.0f) {
-            s = (double)TR_VF(0x0064AAC4) - (double)dt;
-            TR_VF(0x0064AAC4) = (f32)s;
+        if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f) {
+            s = (double)TR_VF(RE_ADDR(0x0064AAC4)) - (double)dt;
+            TR_VF(RE_ADDR(0x0064AAC4)) = (f32)s;
             if (!(s >= 0.0))
-                TR_VB(0x0064AAC4) = 0;
-            if (TR_VF(0x0064AAC4) > 0.5f)
-                tF = (f32)(1.0 - (double)TR_VF(0x0064AAC4));
+                TR_VB(RE_ADDR(0x0064AAC4)) = 0;
+            if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.5f)
+                tF = (f32)(1.0 - (double)TR_VF(RE_ADDR(0x0064AAC4)));
             else
-                tF = TR_VF(0x0064AAC4);
+                tF = TR_VF(RE_ADDR(0x0064AAC4));
             yF = tF;
             yF = (f32)(1.0 - (double)yF * (double)2.0f);
             for (u16 i = (RE_GLOBAL(0x0064AAD4, u8) != 0) ? 2 : 0; i < 5; i++)
                 Font_SetLayerAlpha(5, i, (s8)TR_FTOL((double)yF * (double)254.0f));
-            SaveSlots_SetColours((f32)(1.0 - (double)TR_VF(0x0064AAC4)), 1, 0, 0, 0);
+            SaveSlots_SetColours((f32)(1.0 - (double)TR_VF(RE_ADDR(0x0064AAC4))), 1, 0, 0, 0);
             layer = Font_GetLayer(5, M8(menu, 0x94));
             Font_SetLayerAlpha(5, 8, (s8)TR_FTOL((double)85.0f * (double)menuT * ((double)layer->rgba[3] / (double)255.0f)));
-            if (TR_VF(0x0064AAC4) < 0.5f && RE_GLOBAL(0x0064AACC, u8) == 0) {
+            if (TR_VF(RE_ADDR(0x0064AAC4)) < 0.5f && RE_GLOBAL(0x0064AACC, u8) == 0) {
                 Menu_SetupDifficulty((Menu*)menu);
                 Menu_Update((Menu*)menu, dt, menuT, 0, 1);
                 RE_GLOBAL(0x0064AACC, u8) = 1;
             }
         }
-        if (TR_VF(0x0064AAC4) < 0.0f || TR_VF(0x0064AAC4) > 0.0f)
+        if (TR_VF(RE_ADDR(0x0064AAC4)) < 0.0f || TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f)
             goto L372b;
         if (eraseStage == 0 || eraseStage == 3) {
             RE_GLOBAL(0x0064AAD4, u8) = 0;
@@ -5488,14 +5488,14 @@ void __cdecl Title_Run(u8 a, u8 b)
     L2787:;
         switch (RE_GLOBAL(0x0064AAD8, u8)) {
         case 0:
-            s = (double)TR_VF(0x0064AAC8) + (double)dt * (double)2.0;
-            TR_VF(0x0064AAC8) = (f32)s;
+            s = (double)TR_VF(RE_ADDR(0x0064AAC8)) + (double)dt * (double)2.0;
+            TR_VF(RE_ADDR(0x0064AAC8)) = (f32)s;
             if (s > 1.0)
-                TR_VB(0x0064AAC8) = 0x3f800000;
+                TR_VB(RE_ADDR(0x0064AAC8)) = 0x3f800000;
             layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
             layer->flags |= 1;
-            layer->rgba[3] = (u8)TR_FTOL((1.0 - (double)TR_VF(0x0064AAC8)) * (double)255.0f);
-            if (TR_VB(0x0064AAC8) == 0x3f800000) {
+            layer->rgba[3] = (u8)TR_FTOL((1.0 - (double)TR_VF(RE_ADDR(0x0064AAC8))) * (double)255.0f);
+            if (TR_VB(RE_ADDR(0x0064AAC8)) == 0x3f800000) {
                 SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), (u32)"empty");
                 RE_GLOBAL(0x0064AAD8, u8) = 1;
             }
@@ -5515,11 +5515,11 @@ void __cdecl Title_Run(u8 a, u8 b)
         if (s > 1.0)
             TR_BITS(passFade) = 0x3f800000;
         if (M8(menu, 0x94) == 0) {
-            letter = (u8)TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 1, (s16)state, 1);
+            letter = (u8)TitleText_Update((u32*)RE_ADDR(0x0064A5A8), RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 1, (s16)state, 1);
             if (!(*(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) < 0.0f || *(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) > 0.0f)) {
                 if (Input_GetMenuKeys(a) & 0x9000) {
                     if (codeLen < 8) {
-                        (*(u8**)(menu + 8))[codeLen] = (*(u8**)0x005F2D00)[letter];
+                        (*(u8**)(menu + 8))[codeLen] = (*(u8**)RE_ADDR(0x005F2D00))[letter];
                         codeLen++;
                         sndFXStart(0x31, 0x50, 0x40);
                         Menu_ShowItems((Menu*)menu, 1, 0);
@@ -5541,7 +5541,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             Input_ClearMenuBits(a, 0xc04300);
         } else {
             Input_ClearMenuBits(a, 0xc00300);
-            TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 0, (s16)state, 0);
+            TitleText_Update((u32*)RE_ADDR(0x0064A5A8), RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 0, (s16)state, 0);
             M32(RE_GLOBAL(0x006493E4, u8*), 0x14c4) = 0;
         }
         goto L0729;
@@ -5552,7 +5552,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         passFade = (f32)s;
         if (!(s >= 0.0))
             TR_BITS(passFade) = 0;
-        TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 0, (s16)state, 0);
+        TitleText_Update((u32*)RE_ADDR(0x0064A5A8), RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 0, (s16)state, 0);
         if (passFade < 0.0f || passFade > 0.0f)
             goto L372b;
         nextScreen = M8(menu, 5);
@@ -5560,22 +5560,22 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 0xf: passcode screen ----
     L2b04:;
-        s = (double)TR_VF(0x0064A95C) * (double)dt + (double)TR_VF(0x00649C60);
-        TR_VF(0x00649C60) = (f32)s;
+        s = (double)TR_VF(RE_ADDR(0x0064A95C)) * (double)dt + (double)TR_VF(RE_ADDR(0x00649C60));
+        TR_VF(RE_ADDR(0x00649C60)) = (f32)s;
         if (s > 1.0)
-            TR_VB(0x00649C60) = 0x3f800000;
-        if (!(TR_VF(0x00649C60) >= 0.0f))
-            TR_VB(0x00649C60) = 0;
+            TR_VB(RE_ADDR(0x00649C60)) = 0x3f800000;
+        if (!(TR_VF(RE_ADDR(0x00649C60)) >= 0.0f))
+            TR_VB(RE_ADDR(0x00649C60)) = 0;
         {
             void* table = HighScores_GetTable();
             u8 full = (TR_BITS(menuT) == 0x3f800000);
-            Passcode_Screen((s32)table, passState, a, dt, TR_VF(0x00649C60), (s8)full);
+            Passcode_Screen((s32)table, passState, a, dt, TR_VF(RE_ADDR(0x00649C60)), (s8)full);
         }
         if (passState[0] != 2)
             goto L372b;
         if (TR_BITS(menuT) == 0x3f800000 && (Input_GetMenuKeys(a) & 0xd000)) {
-            if (TR_VB(0x00649C60) == 0x3f800000) {
-                TR_VB(0x0064A95C) = 0xbf800000;
+            if (TR_VB(RE_ADDR(0x00649C60)) == 0x3f800000) {
+                TR_VB(RE_ADDR(0x0064A95C)) = 0xbf800000;
                 sndFXStart(0x6d, 0x64, 0x40);
             }
             if (M8(menu, 0x94) == 0) {
@@ -5586,7 +5586,7 @@ void __cdecl Title_Run(u8 a, u8 b)
                 passLeave = 1;
             }
         }
-        if (!(TR_VF(0x00649C60) < 0.0f || TR_VF(0x00649C60) > 0.0f) && !(TR_VF(0x0064A95C) >= 0.0f)) {
+        if (!(TR_VF(RE_ADDR(0x00649C60)) < 0.0f || TR_VF(RE_ADDR(0x00649C60)) > 0.0f) && !(TR_VF(RE_ADDR(0x0064A95C)) >= 0.0f)) {
             if (passLeave == 0) {
                 LayerPool_SetVisible(g_FrontendPool, Backdrop_GetLayer(RE_GLOBAL(0x0064A958, Backdrop*)), 0);
                 nextScreen = M8(menu, 5);
@@ -5597,8 +5597,8 @@ void __cdecl Title_Run(u8 a, u8 b)
             goto L0b87;
         }
         Input_ClearMenuBits(a, 0x30dc00);
-        if (!(TR_VF(0x0064A95C) >= 0.0f))
-            TR_BITS(menuT) = TR_VB(0x00649C60);
+        if (!(TR_VF(RE_ADDR(0x0064A95C)) >= 0.0f))
+            TR_BITS(menuT) = TR_VB(RE_ADDR(0x00649C60));
         goto L0729;
 
         // ---- state 0x10: option reset: the option row fades to the highlight colour, a confirm submenu follows ----
@@ -5611,10 +5611,10 @@ void __cdecl Title_Run(u8 a, u8 b)
             if (s > 1.0)
                 TR_BITS(optFade) = 0x3f800000;
             Menu_Update((Menu*)menu, dt, (f32)(1.0 - (double)optFade), 1, 0);
-            rgba[0] = (u8)TR_FTOL((double)(s32)(savedRgba & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C4 * (double)optFade);
-            rgba[1] = (u8)TR_FTOL((double)(s32)((savedRgba >> 8) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C5 * (double)optFade);
-            rgba[2] = (u8)TR_FTOL((double)(s32)((savedRgba >> 16) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C6 * (double)optFade);
-            rgba[3] = (u8)TR_FTOL((double)(s32)((savedRgba >> 24) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C7 * (double)optFade);
+            rgba[0] = (u8)TR_FTOL((double)(s32)(savedRgba & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C4) * (double)optFade);
+            rgba[1] = (u8)TR_FTOL((double)(s32)((savedRgba >> 8) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C5) * (double)optFade);
+            rgba[2] = (u8)TR_FTOL((double)(s32)((savedRgba >> 16) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C6) * (double)optFade);
+            rgba[3] = (u8)TR_FTOL((double)(s32)((savedRgba >> 24) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C7) * (double)optFade);
             Font_SetLayerColour(5, optItem, rgba);
             Font_SetLayerAlpha(5, optItem, (s8)rgba[3]);
             Font_SetLayerAlpha(5, 0xa, 0x55);
@@ -5682,7 +5682,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         // ---- state 0x11: volume sliders (volIdx 0 music, 1 effects, 2 speech) ----
     L3180:;
         {
-            u8* vol = (u8*)0x00704250;
+            u8* vol = (u8*)RE_ADDR(0x00704250);
             yF = (f32)(s32)((s32)M8(menu, 0x94) * 0x24 - (s32)(M8(menu, 0x95) * 0x24) / 2 + (s16)M16(menu, 0x96) +
                             (s16)M16(menu, 0x32 + M8(menu, 0x94) * 4) + 7);
             switch (volStage) {
@@ -5692,9 +5692,9 @@ void __cdecl Title_Run(u8 a, u8 b)
                 lastSpeechVol = vol[2];
                 Font_SetText(8, (char*)TextRes_GetString(0xba), 1, (s16)-0x195, (s16)TR_FTOL((double)yF + (double)2.0f));
                 Font_SetText(8, (char*)TextRes_GetString(0xbb), 2, (s16)-0xe8, (s16)TR_FTOL((double)yF + (double)2.0f));
-                Font_SetLayerColour(8, 1, (u8*)0x005F29BC);
+                Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29BC));
                 Font_CentreLayer(8, 1, 1.0f);
-                Font_SetLayerColour(8, 2, (u8*)0x005F29BC);
+                Font_SetLayerColour(8, 2, (u8*)RE_ADDR(0x005F29BC));
                 Font_CentreLayer(8, 2, 1.0f);
                 volStage = 1;
                 // fall through
@@ -5721,8 +5721,8 @@ void __cdecl Title_Run(u8 a, u8 b)
                 if (lastSpeechVol != vol[2]) {
                     if (!(Input_ReadPlayer(a) & 0xc00300) && RE_GLOBAL(0x0064A960, SpeechQueue*) == NULL) {
                         u32 r = (u32)crt_rand();
-                        *(u16*)0x005F2B24 = ((u16*)0x005F2E10)[r & 3];
-                        RE_GLOBAL(0x0064A960, SpeechQueue*) = SpeechQueue_Create((s16*)0x005F2B24, 0.7f, 0x7f);
+                        *(u16*)RE_ADDR(0x005F2B24) = ((u16*)RE_ADDR(0x005F2E10))[r & 3];
+                        RE_GLOBAL(0x0064A960, SpeechQueue*) = SpeechQueue_Create((s16*)RE_ADDR(0x005F2B24), 0.7f, 0x7f);
                         lastSpeechVol = vol[2];
                     }
                 }
@@ -5771,12 +5771,12 @@ void __cdecl Title_Run(u8 a, u8 b)
         // ---- common end of a frame: slot cards, logos, shadows, speech, rendering ----
     L372b:;
         SaveSlots_Refresh(0, 0, dt);
-        Title_UpdateLogoFade(0x0064A5A8, 1.0f);
+        Title_UpdateLogoFade(RE_ADDR(0x0064A5A8), 1.0f);
         Slider_SetStyle(0);
         Menu_UpdatePending((Menu*)menu, dt);
         layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
         if (LayerPool_GetVisible(g_FrontendPool, layer) & 0xff)
-            Title_SetFontAlpha((f32)(((double)layer->rgba[3] / (double)255.0f) * (double)TR_VF(0x00649C68)));
+            Title_SetFontAlpha((f32)(((double)layer->rgba[3] / (double)255.0f) * (double)TR_VF(RE_ADDR(0x00649C68))));
         for (u16 i = 0; i < 3; i++)
             Shadow_Update(g_FrontendPool, g_FrontendPool, TR_SLOT_BD(i), -2.0f);
         if (RE_GLOBAL(0x0064A960, SpeechQueue*) != NULL) {
@@ -5789,18 +5789,18 @@ void __cdecl Title_Run(u8 a, u8 b)
             u8* node = *(u8**)(star + 0x14) + 4;
             hal_MtxSetScale((HalMatrix*)(node + 0x1c), TR_F(0x3e8888d7), TR_F(0x3e086e51), 1.0f);
             hal_MtxAddTranslation((HalMatrix*)(node + 0x1c), TR_F(0xbadc3372), TR_F(0xba54562e), TR_F(0x401a826b));
-            *(u32*)node = TR_VB(0x0064A5A8);
-            if (TR_VB(0x0064A5A8) != 0)
-                *(u32*)(TR_VB(0x0064A5A8) + 4) = (u32)node;
+            *(u32*)node = TR_VB(RE_ADDR(0x0064A5A8));
+            if (TR_VB(RE_ADDR(0x0064A5A8)) != 0)
+                *(u32*)(TR_VB(RE_ADDR(0x0064A5A8)) + 4) = (u32)node;
             *(u32*)(node + 4) = 0;
-            TR_VB(0x0064A5A8) = (u32)node;
+            TR_VB(RE_ADDR(0x0064A5A8)) = (u32)node;
         }
         if (!(b & 2) || !(lb8 >= 0.0f)) {
             layer = Backdrop_GetLayer(RE_GLOBAL(0x006497F8, Backdrop*));
             layer->rgba[3] = (u8)TR_FTOL((double)menuT * (double)255.0f);
             LayerPool_SetVisible(g_FrontendPool, layer, M8(menu, 4) == 0);
             RE_GLOBAL(0x00649837, u8) = (u8)TR_FTOL((double)menuT * (double)128.0f);
-            LayerPool_SetVisible(g_FrontendPool, (FontLayer*)0x00649808, M8(menu, 4) == 0);
+            LayerPool_SetVisible(g_FrontendPool, (FontLayer*)RE_ADDR(0x00649808), M8(menu, 4) == 0);
             layer = Backdrop_GetLayer(RE_GLOBAL(0x0064A87C, Backdrop*));
             layer->rgba[3] = (u8)TR_FTOL((double)menuT * (double)255.0f);
             LayerPool_SetVisible(g_FrontendPool, layer, M8(menu, 4) == 0);
@@ -5823,26 +5823,26 @@ void __cdecl Title_Run(u8 a, u8 b)
             tF = carPos;
         yF = tF;                                           // l10c
         if (logoFade > 0.025f) {
-            Title_CreateLayer((u8**)0x0064A5A8, logoFade, TR_F(TR_VB(0x0064A978)), carPos);
-            ControlDiagram_Draw((u8**)0x0064A5A8, (ControlButton*)noop3, (1.0f - yF * 2.0f) * logoFade);
+            Title_CreateLayer((u8**)RE_ADDR(0x0064A5A8), logoFade, TR_F(TR_VB(RE_ADDR(0x0064A978))), carPos);
+            ControlDiagram_Draw((u8**)RE_ADDR(0x0064A5A8), (ControlButton*)noop3, (1.0f - yF * 2.0f) * logoFade);
         }
         if (quit == 1)
             goto L3bbe;
         RE_GLOBAL(0x0064A5B0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x006493F0, LayerPool*));
         RE_GLOBAL(0x0064A5B4, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool);
-        hal_RenderView((u32*)0x0064A5A8);
-        if (TR_VB(0x0064970C) != 0) {
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
+        if (TR_VB(RE_ADDR(0x0064970C)) != 0) {
             hal_FinishView();
-            TR_VB(0x0064A5B0) = 0;
-            TR_VB(0x0064A5B4) = 0;
-            TR_VB(0x0064A5A8) = TR_VB(0x0064970C);
-            hal_RenderView((u32*)0x0064A5A8);
+            TR_VB(RE_ADDR(0x0064A5B0)) = 0;
+            TR_VB(RE_ADDR(0x0064A5B4)) = 0;
+            TR_VB(RE_ADDR(0x0064A5A8)) = TR_VB(RE_ADDR(0x0064970C));
+            hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         }
         hal_FinishView();
         RE_GLOBAL(0x0064A5B0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x00649708, LayerPool*));
-        TR_VB(0x0064A5B4) = 0;
-        TR_VB(0x0064A5A8) = 0;
-        hal_RenderView((u32*)0x0064A5A8);
+        TR_VB(RE_ADDR(0x0064A5B4)) = 0;
+        TR_VB(RE_ADDR(0x0064A5A8)) = 0;
+        hal_RenderView((u32*)RE_ADDR(0x0064A5A8));
         hal_TerminateFrameDL();
         hal_EndFrame();
         Debug_ScreenshotKey();
@@ -5850,7 +5850,7 @@ void __cdecl Title_Run(u8 a, u8 b)
 L3bbe:;
     Title_Shutdown(1);
     hal_BackendEndScene();
-    Fade_End(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)0x0064A5A8);
+    Fade_End(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)RE_ADDR(0x0064A5A8));
     sndSilence();
     while (!(sndIsIdle() & 0xff))
         ;

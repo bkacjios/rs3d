@@ -16,7 +16,7 @@ void __cdecl FettAnim_Refresh(FettObject *obj, s32 force)
         ((void(__cdecl *)(void *))g_fettAnimSvc[0x14 / 4])((u8 *)obj + 0x3fc);
     FettAnim_StopModule();
     if (FCHARS(obj, 0x3b0)[0] != 0) {
-        Crt_Sprintf_r(path, STR(0x0060F040), FCHARS(obj, 0x2e8), FCHARS(obj, 0x3b0));
+        Crt_Sprintf_r(path, STR(RE_ADDR(0x0060F040)), FCHARS(obj, 0x2e8), FCHARS(obj, 0x3b0));
         s32 frame = FIELD(obj, 0x3f0) != 0 ? FIELD(obj, 0x3f0) : 1;
         if (((AnimOpenFn)g_fettAnimSvc[1])((u8 *)obj + 0x3fc, path, frame, FIELD(obj, 0x410), FIELD(obj, 0x40c), 0xc) == 0) {
             FIELD(obj, 0x418) = 0;
@@ -76,7 +76,7 @@ void __cdecl FettScroll_Refresh(FettObject *obj, s32 force)
         if ((FIELD(obj, 0x9bc) & 4) != 0)
             FIELD(obj, 0xb08) += 0x14;
     }
-    Crt_Sprintf_r(text, STR(0x00610E74), FIELD(obj, 0x9b8));
+    Crt_Sprintf_r(text, STR(RE_ADDR(0x00610E74)), FIELD(obj, 0x9b8));
     FIELD(obj, 0x9c8) = ((s32(__cdecl *)(s32, const char *))g_textSvc_r[3])(-1, text) + FIELD(obj, 0x9dc);
     FIELD(obj, 0x9c0) = FIELD(obj, 0xb14) / FIELD(obj, 0x9c8);
     FIELD(obj, 0x9c0) = FIELD(obj, 0x9c0) > 500 ? 500 : (FIELD(obj, 0x9c0) < 1 ? 1 : FIELD(obj, 0x9c0));

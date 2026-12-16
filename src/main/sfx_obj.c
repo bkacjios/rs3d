@@ -157,7 +157,7 @@ u8 __cdecl Sfx_AttachGlow(u8* glow, ModelInst* inst, char* name, u32 flags, s32 
             glow[0] = 0x80;
             glow[4] = 0;
             *(u8**)(glow + 8) = gsys_malloc(GLOW_SIZE * GLOW_MAX, 0);
-            if (!*(u8**)(glow + 8)) Assert_Fail((char*)0x005FADEC, (char*)0x005FADBC, 0x4a3);
+            if (!*(u8**)(glow + 8)) Assert_Fail((char*)RE_ADDR(0x005FADEC), (char*)RE_ADDR(0x005FADBC), 0x4a3);
         }
         for (idx = 0; glow[4] < GLOW_MAX && idx < n; idx++, glow[4]++) {
             (*(u8**)(glow + 8))[glow[4] * GLOW_SIZE] = 0xff;
@@ -199,14 +199,14 @@ typedef struct SfxGlowSlot {
 u32 __cdecl Sfx_AttachCraftGlows(u8* glow, ModelInst* inst)
 {
     static const SfxGlowSlot slots[] = {
-        {0x00001, (char*)0x5FAE04, 0x00}, {0x00200, (char*)0x5FAE0C, 0x0b}, {0x00020, (char*)0x5FAE14, 0x05},
-        {0x04000, (char*)0x5FAE1C, 0x0f}, {0x00002, (char*)0x5FAE24, 0x03}, {0x00400, (char*)0x5FAE2C, 0x0c},
-        {0x00004, (char*)0x5FAE34, 0x81}, {0x00004, (char*)0x5FAE3C, 0x81}, {0x00004, (char*)0x5FAE44, 0x81},
-        {0x00008, (char*)0x5FAE4C, 0x04}, {0x00010, (char*)0x5FAE54, 0x06}, {0x00040, (char*)0x5FAE5C, 0x07},
-        {0x00080, (char*)0x5FAE64, 0x00}, {0x00100, (char*)0x5FAE6C, 0x8a}, {0x00100, (char*)0x5FAE74, 0xc9},
-        {0x00800, (char*)0x5FAE7C, 0x0c}, {0x01000, (char*)0x5FAE84, 0x0d}, {0x02000, (char*)0x5FAE8C, 0x0e},
-        {0x08000, (char*)0x5FAE94, 0x50}, {0x10000, (char*)0x5FAE9C, 0x02}, {0x10000, (char*)0x5FAEA4, 0x0c},
-        {0x20000, (char*)0x5FAEAC, 0x11}, {0x40000, (char*)0x5FAEB4, 0x12}, {0x80000, (char*)0x5FAEBC, 0x12},
+        {0x00001, (char*)RE_ADDR(0x005FAE04), 0x00}, {0x00200, (char*)RE_ADDR(0x005FAE0C), 0x0b}, {0x00020, (char*)RE_ADDR(0x005FAE14), 0x05},
+        {0x04000, (char*)RE_ADDR(0x005FAE1C), 0x0f}, {0x00002, (char*)RE_ADDR(0x005FAE24), 0x03}, {0x00400, (char*)RE_ADDR(0x005FAE2C), 0x0c},
+        {0x00004, (char*)RE_ADDR(0x005FAE34), 0x81}, {0x00004, (char*)RE_ADDR(0x005FAE3C), 0x81}, {0x00004, (char*)RE_ADDR(0x005FAE44), 0x81},
+        {0x00008, (char*)RE_ADDR(0x005FAE4C), 0x04}, {0x00010, (char*)RE_ADDR(0x005FAE54), 0x06}, {0x00040, (char*)RE_ADDR(0x005FAE5C), 0x07},
+        {0x00080, (char*)RE_ADDR(0x005FAE64), 0x00}, {0x00100, (char*)RE_ADDR(0x005FAE6C), 0x8a}, {0x00100, (char*)RE_ADDR(0x005FAE74), 0xc9},
+        {0x00800, (char*)RE_ADDR(0x005FAE7C), 0x0c}, {0x01000, (char*)RE_ADDR(0x005FAE84), 0x0d}, {0x02000, (char*)RE_ADDR(0x005FAE8C), 0x0e},
+        {0x08000, (char*)RE_ADDR(0x005FAE94), 0x50}, {0x10000, (char*)RE_ADDR(0x005FAE9C), 0x02}, {0x10000, (char*)RE_ADDR(0x005FAEA4), 0x0c},
+        {0x20000, (char*)RE_ADDR(0x005FAEAC), 0x11}, {0x40000, (char*)RE_ADDR(0x005FAEB4), 0x12}, {0x80000, (char*)RE_ADDR(0x005FAEBC), 0x12},
     };
     s32 any = 0;
     u16 phase = crt_rand() & 0x7ff;
@@ -390,37 +390,37 @@ void __cdecl Sfx_UpdateLevelStrikes(void)
 RE_HOOK(0x00485B34, Sfx_UpdateLevelStrikes);
 
 // ---- initialisation ----
-#define W32(addr) RE_GLOBAL(addr, u32)
+#define W32(addr) RE_AT(addr, u32)
 
 // 00482082: load the sfx package, reset the effect globals, build the 7 ring polygons of the shockwave and tag the
 // models listed in the glow table (0x5fa9a0: name, flag mask) with their glow flags. Allocates the glow frame cache.
 void __cdecl Sfx_Init(void)
 {
-    Model_LoadPackage((char*)0x005FAEC4, NULL, 0, 0);
-    W32(0x0064BA74) = 0;
-    W32(0x0064BA70) = W32(0x0064BA74);
-    W32(0x0064BA6C) = W32(0x0064BA70);
-    W32(0x0064BA68) = W32(0x0064BA6C);
-    W32(0x0064BA78) = 0x0064BAB4;
-    W32(0x0064BA7C) = 0;
-    hal_MtxIdentity((HalMatrix*)0x0064BA84);
-    W32(0x0064BAB8) = 0;
-    W32(0x0064BAB4) = W32(0x0064BAB8);
-    W32(0x0064BABC) = 0;
-    W32(0x0064BAC0) = 0x100000;
-    W32(0x0064BAD0) = 0;
-    W32(0x0064BAC4) = 0;
-    W32(0x0064BAC8) = 0;
-    W32(0x0064BACC) = 0;
-    W32(0x0064BAD4) = 0x0064BAF8;
-    W32(0x0064BAD8) = 0;
-    W32(0x0064BADC) = 0;
-    hal_ClearObjectViewFlags((HalObject*)0x0064BAB4);
-    W32(0x0064BAFC) = 0;
-    W32(0x0064BAF8) = W32(0x0064BAFC);
-    W32(0x0064BB00) = 0x0064BB08;
-    W32(0x0064BB04) = 0;
-    u8* rec = (u8*)0x0064BB08;
+    Model_LoadPackage((char*)RE_ADDR(0x005FAEC4), NULL, 0, 0);
+    W32(RE_ADDR(0x0064BA74)) = 0;
+    W32(RE_ADDR(0x0064BA70)) = W32(RE_ADDR(0x0064BA74));
+    W32(RE_ADDR(0x0064BA6C)) = W32(RE_ADDR(0x0064BA70));
+    W32(RE_ADDR(0x0064BA68)) = W32(RE_ADDR(0x0064BA6C));
+    W32(RE_ADDR(0x0064BA78)) = RE_ADDR(0x0064BAB4);
+    W32(RE_ADDR(0x0064BA7C)) = 0;
+    hal_MtxIdentity((HalMatrix*)RE_ADDR(0x0064BA84));
+    W32(RE_ADDR(0x0064BAB8)) = 0;
+    W32(RE_ADDR(0x0064BAB4)) = W32(RE_ADDR(0x0064BAB8));
+    W32(RE_ADDR(0x0064BABC)) = 0;
+    W32(RE_ADDR(0x0064BAC0)) = 0x100000;
+    W32(RE_ADDR(0x0064BAD0)) = 0;
+    W32(RE_ADDR(0x0064BAC4)) = 0;
+    W32(RE_ADDR(0x0064BAC8)) = 0;
+    W32(RE_ADDR(0x0064BACC)) = 0;
+    W32(RE_ADDR(0x0064BAD4)) = RE_ADDR(0x0064BAF8);
+    W32(RE_ADDR(0x0064BAD8)) = 0;
+    W32(RE_ADDR(0x0064BADC)) = 0;
+    hal_ClearObjectViewFlags((HalObject*)RE_ADDR(0x0064BAB4));
+    W32(RE_ADDR(0x0064BAFC)) = 0;
+    W32(RE_ADDR(0x0064BAF8)) = W32(RE_ADDR(0x0064BAFC));
+    W32(RE_ADDR(0x0064BB00)) = RE_ADDR(0x0064BB08);
+    W32(RE_ADDR(0x0064BB04)) = 0;
+    u8* rec = (u8*)RE_ADDR(0x0064BB08);
     u16 tex = g_ParticleSprites[0x22 / 2];
     for (s32 i = 0; i < 7; i++) {
         *(u32*)(rec + 0x00) = 0x9e;
@@ -437,13 +437,13 @@ void __cdecl Sfx_Init(void)
         for (s32 k = 0x24; k <= 0x33; k++) rec[k] = 0xff;
         rec += 0x34;
     }
-    W32(0x0064BC7C) = 0;
-    for (s32 j = 0; ((u32*)0x005FA9A0)[j * 2] != 0; j++) {
-        char* name = (char*)((u32*)0x005FA9A0)[j * 2];
+    W32(RE_ADDR(0x0064BC7C)) = 0;
+    for (s32 j = 0; ((u32*)RE_ADDR(0x005FA9A0))[j * 2] != 0; j++) {
+        char* name = (char*)((u32*)RE_ADDR(0x005FA9A0))[j * 2];
         if (Model_Exists(name) & 0xff) {
             ModelInst* mi = Model_CreateInst(name);
             u8* root = *(u8**)((u8*)*(void**)mi + 0x10);
-            *(u32*)(root + 0x18) |= ((u32*)0x005FA9A0)[j * 2 + 1];
+            *(u32*)(root + 0x18) |= ((u32*)RE_ADDR(0x005FA9A0))[j * 2 + 1];
             Model_FreeInst(mi);
         }
     }
@@ -472,38 +472,38 @@ void __cdecl Sfx_InitWaterSpray(void)
 {
     g_lastDecalTime = 0.0f;
     RE_GLOBAL(0x0064BCD8, u8) = 0;
-    W32(0x0064BCC4) = 0;
+    W32(RE_ADDR(0x0064BCC4)) = 0;
     RE_GLOBAL(0x0064BCC8, f32) = 2.0f;
-    W32(0x0064BCCC) = 0;
+    W32(RE_ADDR(0x0064BCCC)) = 0;
     RE_GLOBAL(0x0064BD08, u8) = 0;
-    W32(0x0064BCF4) = 0;
+    W32(RE_ADDR(0x0064BCF4)) = 0;
     RE_GLOBAL(0x0064BCF8, f32) = 1.5f;
-    W32(0x0064BCFC) = 0;
+    W32(RE_ADDR(0x0064BCFC)) = 0;
     RE_GLOBAL(0x0064BCB0, u8) = 0;
-    W32(0x0064BC9C) = 0;
+    W32(RE_ADDR(0x0064BC9C)) = 0;
     RE_GLOBAL(0x0064BCA0, f32) = 0.5f;
-    W32(0x0064BCA4) = 0;
-    Model_LoadPackage((char*)0x005FAED8, NULL, 0, 0);
-    ModelInst* mi = Model_CreateInst((char*)0x005FAEEC);
-    u16 id = hal_MaterialFind((char*)0x005FAEF8);
-    if (id == 0xffff) Assert_Fail((char*)0x005FAF38, (char*)0x005FAF08, 0x5e);
+    W32(RE_ADDR(0x0064BCA4)) = 0;
+    Model_LoadPackage((char*)RE_ADDR(0x005FAED8), NULL, 0, 0);
+    ModelInst* mi = Model_CreateInst((char*)RE_ADDR(0x005FAEEC));
+    u16 id = hal_MaterialFind((char*)RE_ADDR(0x005FAEF8));
+    if (id == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FAF38), (char*)RE_ADDR(0x005FAF08), 0x5e);
     hal_MaterialFree(id);
-    u8* buf = Data_Load((char*)0x005FAF4C);
+    u8* buf = Data_Load((char*)RE_ADDR(0x005FAF4C));
     struct { u16 a; u16 pad; f32 b; f32 c; u32 d; u8 e; u8 pad2[3]; char name[16]; } tmpl;
     tmpl.a = 1;
     tmpl.b = 1.0f;
     tmpl.c = 1.0f;
     tmpl.d = 0;
     tmpl.e = 1;
-    crt_strcpy(tmpl.name, (char*)0x005FAF64);
+    crt_strcpy(tmpl.name, (char*)RE_ADDR(0x005FAF64));
     Bitmap_Relocate(buf + 4, (s32)(buf + 4));
     u16 newId = hal_MaterialCreateAuto(&tmpl, buf + 4, 0);
-    if (newId == 0xffff) Assert_Fail((char*)0x005FAFA4, (char*)0x005FAF74, 0x6b);
+    if (newId == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FAFA4), (char*)RE_ADDR(0x005FAF74), 0x6b);
     gsys_free(buf);
     Model_RemapMaterial(*(void**)(*(u8**)((u8*)mi + 0x1c) + 8), id, newId);
     Model_FreeInst(mi);
-    u16 anim = TexAnim_Load((char*)0x005FAFD0, (char*)0x005FAFB8);
-    if (anim == 0xffff) Assert_Fail((char*)0x005FB010, (char*)0x005FAFE0, 0x74);
+    u16 anim = TexAnim_Load((char*)RE_ADDR(0x005FAFD0), (char*)RE_ADDR(0x005FAFB8));
+    if (anim == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FB010), (char*)RE_ADDR(0x005FAFE0), 0x74);
     TexAnim_Play(anim, 12.0f, 0);
     g_sfxWaterSpray = 1;
     RE_GLOBAL(0x0064BCB4, f32) = 0.0f;

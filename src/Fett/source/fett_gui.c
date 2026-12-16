@@ -25,8 +25,8 @@
 #define g_settingsName RE_ARRAY(0x006AEBF8, char)
 #define g_objectPath RE_ARRAY(0x006AED40, char)
 #define g_objectName RE_ARRAY(0x006AEE08, char)
-#define g_maskDefault ((void *)0x00619D70)
-#define g_maskObjects ((void *)0x00619E78)
+#define g_maskDefault ((void *)RE_ADDR(0x00619D70))
+#define g_maskObjects ((void *)RE_ADDR(0x00619E78))
 
 void __cdecl wor_CursorFree(void);
 s32 __cdecl wor_FontFree(s32 all);
@@ -65,7 +65,7 @@ s32 __cdecl FettGui_Startup(void)
     RE_GLOBAL(0x00619F2C, s32) = i;
     RE_GLOBAL(0x00619ED0, s32) = i - 1;
     RE_GLOBAL(0x00619ED4, s32) = i;
-    memset((void *)0x006AE690, 0, 0x2cc);
+    memset((void *)RE_ADDR(0x006AE690), 0, 0x2cc);
     RE_GLOBAL(0x006AE6A4, void *) = ((void *(__cdecl *)(s32))g_pictSvc[1])(0);
     RE_GLOBAL(0x006AE6A8, s32) = 0;
     RE_GLOBAL(0x006AE6AC, s32) = 0;
@@ -92,9 +92,9 @@ void __cdecl FettGui_Shutdown(void)
     RE_GLOBAL(0x006AE6AC, s32) = 0;
     RE_GLOBAL(0x006AE6B0, s32) = 0;
     if (RE_GLOBAL(0x006AE734, s32) != 0)
-        ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])((void *)0x006AE734);
+        ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])((void *)RE_ADDR(0x006AE734));
     if (RE_GLOBAL(0x006AE730, s32) != 0)
-        ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])((void *)0x006AE730);
+        ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])((void *)RE_ADDR(0x006AE730));
 }
 RE_HOOK(0x00506146, FettGui_Shutdown);
 
@@ -211,7 +211,7 @@ RE_HOOK(0x00506421, FettGui_EraseView);
 // ---- view dialogs --------------------------------------------------------------------------------
 #define g_viewDir RE_ARRAY(0x006AEC38, char)
 #define g_viewName RE_ARRAY(0x006AED00, char)
-#define g_maskViews ((void *)0x00619E20)
+#define g_maskViews ((void *)RE_ADDR(0x00619E20))
 #define g_scriptsWin RE_GLOBAL(0x006AE730, void *)
 
 RE_FUNC(0x004EBDCA, s32, __cdecl, Fett_GotoView, (const char *viewFile, const char *target, u32 flags));
@@ -357,12 +357,12 @@ void __cdecl FettGui_EditScriptMenu(s32 which)
 {
     void *pic = RE_GLOBAL(0x006AE6A4, void *);
     switch (which) {
-    case 0: FettGui_EditScript((void *)0x006AE6A8, pic, "View Enter", "^f02Edit Enter Code"); break;
-    case 1: FettGui_EditScript((void *)0x006AE6B0, pic, "View Exit", "^f02Edit Exit Code"); break;
-    case 2: FettGui_EditScript((void *)0x006AE6AC, pic, "View Loop", "^f02Edit Loop Code"); break;
+    case 0: FettGui_EditScript((void *)RE_ADDR(0x006AE6A8), pic, "View Enter", "^f02Edit Enter Code"); break;
+    case 1: FettGui_EditScript((void *)RE_ADDR(0x006AE6B0), pic, "View Exit", "^f02Edit Exit Code"); break;
+    case 2: FettGui_EditScript((void *)RE_ADDR(0x006AE6AC), pic, "View Loop", "^f02Edit Loop Code"); break;
     case 3:
         if (FettGui_FileDialog("^f02Edit Script File...", RE_ARRAY(0x006AEA28, char), RE_ARRAY(0x006AEAF0, char),
-                               (void *)0x00619DC8) == 0)
+                               (void *)RE_ADDR(0x00619DC8)) == 0)
             FettGui_EditScriptFile(RE_ARRAY(0x006AEA28, char), RE_ARRAY(0x006AEAF0, char));
         break;
     default: break;
@@ -395,7 +395,7 @@ s32 __cdecl wor_CursorLoad(const char *dir, const char *name)
 {
     if (name != 0 && dir != 0)
         return FettGui_ReadCursorFile(dir, name);
-    if (FettGui_FileDialog("^f02Load Cursor...", g_cursorPath, g_cursorName, (void *)0x00619ED0) == 0)
+    if (FettGui_FileDialog("^f02Load Cursor...", g_cursorPath, g_cursorName, (void *)RE_ADDR(0x00619ED0)) == 0)
         return FettGui_ReadCursorFile(g_cursorPath, g_cursorName);
     return -1;
 }
@@ -406,9 +406,9 @@ void __cdecl wor_CursorFree(void)
 {
     RE_GLOBAL(0x006AE69C, s32) = 0;
     if (RE_GLOBAL(0x006AE694, s32) != 0)
-        ((void(__cdecl *)(void *))RE_GLOBAL(0x00708664, void **)[1])((void *)0x006AE694);
+        ((void(__cdecl *)(void *))RE_GLOBAL(0x00708664, void **)[1])((void *)RE_ADDR(0x006AE694));
     if (RE_GLOBAL(0x006AE690, s32) != 0)
-        ((void(__cdecl *)(void *))RE_GLOBAL(0x0070860C, void **)[2])((void *)0x006AE690);
+        ((void(__cdecl *)(void *))RE_GLOBAL(0x0070860C, void **)[2])((void *)RE_ADDR(0x006AE690));
 }
 RE_HOOK(0x00507136, wor_CursorFree);
 
@@ -421,7 +421,7 @@ s32 __cdecl wor_FontLoad(const char *dir, const char *name)
     s32 n = RE_GLOBAL(0x006AE6A0, s32);
     char *slotDir = RE_ARRAY(0x006AEF50, char) + n * 0xc8;
     char *slotName = RE_ARRAY(0x006AF720, char) + n * 0x40;
-    if (FettGui_FileDialog("^f02Load Font...", slotDir, slotName, (void *)0x00619F28) == 0)
+    if (FettGui_FileDialog("^f02Load Font...", slotDir, slotName, (void *)RE_ADDR(0x00619F28)) == 0)
         return FettGui_ReadFontFile(slotDir, slotName);
     return -1;
 }
@@ -430,7 +430,7 @@ RE_HOOK(0x005072BD, wor_FontLoad);
 // 005076d1: asks for an index file with the "Load Index" dialog and reads it; -1 when cancelled.
 s32 __cdecl FettGui_LoadIndexDialog(void)
 {
-    if (FettGui_FileDialog("^f02Load Index...", g_indexPath, g_indexName, (void *)0x00619F80) == 0)
+    if (FettGui_FileDialog("^f02Load Index...", g_indexPath, g_indexName, (void *)RE_ADDR(0x00619F80)) == 0)
         return FettGui_ReadIndexFile(g_indexPath, g_indexName);
     return -1;
 }
@@ -439,8 +439,8 @@ RE_HOOK(0x005076D1, FettGui_LoadIndexDialog);
 // 0050771c: resets the index file names to their defaults (0x6b0500 / 0x6b0504) and frees the links.
 s32 __cdecl FettGui_ResetIndex(void)
 {
-    strcpy(g_indexPath, (const char *)0x006B0500);
-    strcpy(g_indexName, (const char *)0x006B0504);
+    strcpy(g_indexPath, (const char *)RE_ADDR(0x006B0500));
+    strcpy(g_indexName, (const char *)RE_ADDR(0x006B0504));
     return FettLink_FreeAll_re();
 }
 RE_HOOK(0x0050771C, FettGui_ResetIndex);

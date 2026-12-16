@@ -26,7 +26,7 @@ RE_FUNC(0x004D99BC, void, __cdecl, wl_InitTexAnims, (u32 start));      // World_
 #define g_WorldDistFar   RE_GLOBAL(0x00650748, f32)
 #define g_WorldLodHighY  RE_GLOBAL(0x006507F0, f32)
 #define g_WorldLodLowY   RE_GLOBAL(0x0065074C, f32)
-#define g_WorldDetailDefault ((const f32*)0x006026F8)
+#define g_WorldDetailDefault ((const f32*)RE_ADDR(0x006026F8))
 #define g_WorldLightObj  RE_ARRAY(0x00704000, f32)          // [3] rgb 0..1 [I]
 
 // HalLight with the colour written here; the array is viewport 0's light list.

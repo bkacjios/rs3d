@@ -4,7 +4,7 @@
 
 RE_FUNC(0x004FA28A, void, __cdecl, FettRadio_Refresh_e, (FettObject *obj, s32 force));
 #define g_guiSvc_r2 RE_GLOBAL(0x00708640, void **)
-#define PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define PATCH(addr, var) (RE_AT(addr, s32 *) = &(var))
 #define RADIO_OBJ RE_GLOBAL(0x0066EDD4, FettObject *)
 
 // 004fac9b: button callback of the dialog: 3 edits the check text (+0x1e0), 4 the uncheck text (+0x1f5).
@@ -12,10 +12,10 @@ s32 __cdecl FettRadio_PropsButton(s32 a, s32 b, s32 which)
 {
     if (which == 3)
         ((void(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_r2[0x84 / 4])(
-            0, STR(0x00614550), 0x13, FCHARS(RADIO_OBJ, 0x1e0), FCHARS(RADIO_OBJ, 0x1e0));
+            0, STR(RE_ADDR(0x00614550)), 0x13, FCHARS(RADIO_OBJ, 0x1e0), FCHARS(RADIO_OBJ, 0x1e0));
     else if (which == 4)
         ((void(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_r2[0x84 / 4])(
-            0, STR(0x00614568), 0x13, FCHARS(RADIO_OBJ, 0x1f5), FCHARS(RADIO_OBJ, 0x1f5));
+            0, STR(RE_ADDR(0x00614568)), 0x13, FCHARS(RADIO_OBJ, 0x1f5), FCHARS(RADIO_OBJ, 0x1f5));
     return 0;
 }
 RE_HOOK(0x004FAC9B, FettRadio_PropsButton);
@@ -34,22 +34,22 @@ void __cdecl FettRadio_EditProperties(FettObject *obj)
     s32 br = FIELD(obj, 0x214) & 0xff, bg = (FIELD(obj, 0x214) >> 8) & 0xff, bb = (FIELD(obj, 0x214) >> 16) & 0xff;
     s32 cr = FIELD(obj, 0x218) & 0xff, cg = (FIELD(obj, 0x218) >> 8) & 0xff, cb = (FIELD(obj, 0x218) >> 16) & 0xff,
         ca = ((u32)FIELD(obj, 0x218) >> 24) & 0xff;
-    PATCH(0x006136D4, v94);
-    PATCH(0x00613EBC, br);
-    PATCH(0x00613F18, bg);
-    PATCH(0x00613F74, bb);
-    PATCH(0x00613958, bits);
-    PATCH(0x006139B4, t1);
-    PATCH(0x00613A10, t2);
-    PATCH(0x00613A6C, ar);
-    PATCH(0x00613AC8, ag);
-    PATCH(0x00613B24, ab);
-    PATCH(0x00613B80, aa);
-    PATCH(0x00613C94, cr);
-    PATCH(0x00613CF0, cg);
-    PATCH(0x00613D4C, cb);
-    PATCH(0x00613DA8, ca);
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_r2[0x98 / 4])(0, (void *)0x00613FD0) == 0) {
+    PATCH(RE_ADDR(0x006136D4), v94);
+    PATCH(RE_ADDR(0x00613EBC), br);
+    PATCH(RE_ADDR(0x00613F18), bg);
+    PATCH(RE_ADDR(0x00613F74), bb);
+    PATCH(RE_ADDR(0x00613958), bits);
+    PATCH(RE_ADDR(0x006139B4), t1);
+    PATCH(RE_ADDR(0x00613A10), t2);
+    PATCH(RE_ADDR(0x00613A6C), ar);
+    PATCH(RE_ADDR(0x00613AC8), ag);
+    PATCH(RE_ADDR(0x00613B24), ab);
+    PATCH(RE_ADDR(0x00613B80), aa);
+    PATCH(RE_ADDR(0x00613C94), cr);
+    PATCH(RE_ADDR(0x00613CF0), cg);
+    PATCH(RE_ADDR(0x00613D4C), cb);
+    PATCH(RE_ADDR(0x00613DA8), ca);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_r2[0x98 / 4])(0, (void *)RE_ADDR(0x00613FD0)) == 0) {
         FIELD(obj, 0x94) = v94;
         FIELD(obj, 0x21c) = t1;
         FIELD(obj, 0x220) = t2;
@@ -70,15 +70,15 @@ void __cdecl FettRadio_Fn4f9964(FettObject *obj)
 {
     s32 a78 = FIELD(obj, 0x78), a7c = FIELD(obj, 0x7c), a84 = FIELD(obj, 0x84), a80 = FIELD(obj, 0x80);
     s32 b33c = FIELD(obj, 0x33c), b340 = FIELD(obj, 0x340), b344 = FIELD(obj, 0x344), b348 = FIELD(obj, 0x348);
-    PATCH(0x006126BC, a78);
-    PATCH(0x00612718, a7c);
-    PATCH(0x00612940, a80);
-    PATCH(0x006128E4, a84);
-    PATCH(0x006129F8, b33c);
-    PATCH(0x00612A54, b340);
-    PATCH(0x006127D0, b344);
-    PATCH(0x0061282C, b348);
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_r2[0x98 / 4])(0, (void *)0x00612B08) == 0) {
+    PATCH(RE_ADDR(0x006126BC), a78);
+    PATCH(RE_ADDR(0x00612718), a7c);
+    PATCH(RE_ADDR(0x00612940), a80);
+    PATCH(RE_ADDR(0x006128E4), a84);
+    PATCH(RE_ADDR(0x006129F8), b33c);
+    PATCH(RE_ADDR(0x00612A54), b340);
+    PATCH(RE_ADDR(0x006127D0), b344);
+    PATCH(RE_ADDR(0x0061282C), b348);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_r2[0x98 / 4])(0, (void *)RE_ADDR(0x00612B08)) == 0) {
         FIELD(obj, 0x78) = a78;
         FIELD(obj, 0x7c) = a7c;
         FIELD(obj, 0x80) = a80;

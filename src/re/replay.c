@@ -344,9 +344,9 @@ static DWORD WINAPI ReplayThread(LPVOID arg)
                     sqrtf(dx * dx + dy * dy + dz * dz), c->restDist, c->speed, c->maxSpeed, c->minDt, c->mode);
             }
         } else if (!_stricmp(cmd, "state")) {
-            const u8* gi = (const u8*)0x00704220;   // GameInfo: +0 level, +1 craft
+            const u8* gi = (const u8*)RE_ADDR(0x00704220);   // GameInfo: +0 level, +1 craft
             re_Log("replay: state frontend %u shell %u mission %u level %u craft %u", g_FrontendState, g_ShellResult,
-                *(const u8*)0x00704944, gi[0], gi[1]);
+                *(const u8*)RE_ADDR(0x00704944), gi[0], gi[1]);
         } else if (!_stricmp(cmd, "move") && n >= 3) {
             MouseTo(atoi(a), atoi(b));
         } else if (!_stricmp(cmd, "click") && n >= 3) {

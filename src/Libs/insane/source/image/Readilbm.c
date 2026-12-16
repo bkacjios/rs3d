@@ -37,15 +37,15 @@ RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 // 0053bb67
 s32 __cdecl ImgIlbm_Startup(void)
 {
-    RE_GLOBAL(0x006C5418, void *) = ImgIlbm_host->Acquire(STR(0x006375C8), ImgIlbm_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C541C, void *) = ImgIlbm_host->Acquire(STR(0x006375DC), ImgIlbm_param);   // "FILE.io"
+    RE_GLOBAL(0x006C5418, void *) = ImgIlbm_host->Acquire(STR(RE_ADDR(0x006375C8)), ImgIlbm_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C541C, void *) = ImgIlbm_host->Acquire(STR(RE_ADDR(0x006375DC)), ImgIlbm_param);   // "FILE.io"
     
     if (RE_GLOBAL(0x006C5418, void *) == 0) {
-        ImgIlbm_host->Error(STR(0x006375E4));
+        ImgIlbm_host->Error(STR(RE_ADDR(0x006375E4)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C541C, void *) == 0) {
-        ImgIlbm_host->Error(STR(0x00637618));
+        ImgIlbm_host->Error(STR(RE_ADDR(0x00637618)));
         return -1;
     }
     return 0;
@@ -67,7 +67,7 @@ void __cdecl ImgIlbm_Close(void **handle)
     if (h != 0) {
         ((FreeFn)RE_GLOBAL(0x006C541C, void **)[1])(RdPtr(h, 0x20));
         if (h != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C5418, void **)[1])(h, STR(0x006378D8), 319);
+            ((MemFreeFn)RE_GLOBAL(0x006C5418, void **)[1])(h, STR(RE_ADDR(0x006378D8)), 319);
         *handle = 0;
     }
 }
@@ -98,16 +98,16 @@ static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8
 s32 __cdecl ImgIlbm_Accepts(const char *name, s32 pass)
 {
     s32 len = (s32)strlen(name);
-    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(0x006377D0)) == 0)
+    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x006377D0))) == 0)
         return 1;
     if (pass != 0) {
         void **file = RE_GLOBAL(0x006C541C, void **);
-        void *f = ((FileOpenFn)file[0])(name, STR(0x006377D8));
+        void *f = ((FileOpenFn)file[0])(name, STR(RE_ADDR(0x006377D8)));
         if (f) {
             u8 header[12];
             ((FileReadFn)file[2])(f, header, 12);
             ((FileCloseFn)file[1])(f);
-            if (memcmp(header, STR(0x006377DC), 4) == 0 && memcmp(header + 8, STR(0x006377E4), 4) == 0)
+            if (memcmp(header, STR(RE_ADDR(0x006377DC)), 4) == 0 && memcmp(header + 8, STR(RE_ADDR(0x006377E4)), 4) == 0)
                 return 1;
         }
     }
@@ -300,12 +300,12 @@ static inline u32 IlbmU32(const u8 *h, int off) { u32 v; memcpy(&v, h + off, 4);
 s32 __cdecl ImgIlbm_Open(void **handle, const char *name)
 {
     s32 r = 0;
-    u8 *h = ilbmMem->Alloc(0x1c0, STR(0x006377EC), 0xf2);
+    u8 *h = ilbmMem->Alloc(0x1c0, STR(RE_ADDR(0x006377EC)), 0xf2);
     if (h == 0) {
-        ImgIlbm_host->Error(STR(0x006378A8));
+        ImgIlbm_host->Error(STR(RE_ADDR(0x006378A8)));
         return -0x65;
     }
-    void *file = g_ilbmFile->Open(name, STR(0x00637814));
+    void *file = g_ilbmFile->Open(name, STR(RE_ADDR(0x00637814)));
     memcpy(h + 0x20, &file, 4);
     if (file != 0) {
         g_ilbmFile->Seek(file, 0, 2);
@@ -333,18 +333,18 @@ s32 __cdecl ImgIlbm_Open(void **handle, const char *name)
                 if (g_ilbmFile->Tell(file) >= size - 1)
                     break;
             }
-            ImgIlbm_host->Error(STR(0x00637818));
+            ImgIlbm_host->Error(STR(RE_ADDR(0x00637818)));
             r = -0x6a;
         } else {
             r = -0x66;
-            ImgIlbm_host->Error(STR(0x00637850));
+            ImgIlbm_host->Error(STR(RE_ADDR(0x00637850)));
         }
         g_ilbmFile->Close(file);
     } else {
         r = -0x67;
     }
     if (h != 0)
-        ilbmMem->Free(h, STR(0x00637880), 0x12a);
+        ilbmMem->Free(h, STR(RE_ADDR(0x00637880)), 0x12a);
     return r;
 }
 RE_HOOK(0x0053BD92, ImgIlbm_Open);

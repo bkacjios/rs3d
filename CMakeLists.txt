@@ -29,7 +29,7 @@ file(GLOB_RECURSE RE_SOURCES CONFIGURE_DEPENDS
 set(RE_EXCLUDE_REGEX "\\.wip\\.c$" CACHE STRING "regex of src files to leave out")
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
 # What to build. OFF: rogue_re.dll, which hooks the original EXE (the reference build). ON: the standalone
-# "Rogue Squadron RE.exe", with the game's data taken from your own copy of the original EXE (tools/make_exe.py).
+# "Rogue Squadron RE.exe", with the game's data taken from your own copy of the original EXE (tools/make_image.py).
 option(RE_STANDALONE "build the standalone EXE instead of the hook DLL" OFF)
 set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACHE FILEPATH
     "your original ROGUE SQUADRON.EXE (1.2, CD or GOG), for RE_STANDALONE")
@@ -50,7 +50,7 @@ foreach(flag RE_V10 RE_GOG RE_FIXES)
 endforeach()
 
 if(RE_STANDALONE)
-    add_executable(rogue_re WIN32 ${RE_SOURCES})   # the linked code, with symbols; make_exe.py adds the data
+    add_executable(rogue_re WIN32 ${RE_SOURCES})   # with symbols; "Rogue Squadron RE.exe" is the stripped copy
 else()
     add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 endif()
@@ -66,17 +66,33 @@ if(RE_STANDALONE)
     set_target_properties(re_third_party PROPERTIES C_STANDARD 90)
     target_compile_options(re_third_party PRIVATE -w)
     target_include_directories(re_third_party PRIVATE ${RE_ZLIB_DIR} ${RE_JPEG_DIR})
-    target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid)
-
-    # Our code starts right behind the original image (0x400000-0x7E2FFF), which holds the original data.
-    target_link_options(rogue_re PRIVATE -static -static-libgcc -Wl,--image-base,0x400000 -Wl,-Ttext,0x7E3000
-        -Wl,--enable-stdcall-fixup -Wl,--disable-dynamicbase -Wl,--disable-reloc-section)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    find_program(RE_DLLTOOL NAMES ${CMAKE_DLLTOOL} i686-w64-mingw32-dlltool REQUIRED)
+    set(RE_IFORCE_LIB ${CMAKE_BINARY_DIR}/libiforce2.a)
+    add_custom_command(OUTPUT ${RE_IFORCE_LIB}
+        COMMAND ${RE_DLLTOOL} -d ${CMAKE_CURRENT_SOURCE_DIR}/cmake/iforce2.def -l ${RE_IFORCE_LIB}
+        DEPENDS cmake/iforce2.def VERBATIM)
+    # The original's data, as an object that the linker places like any other (RE_ADDR in src/re/hook.h).
+    enable_language(ASM)
+    set(RE_IMAGE ${CMAKE_BINARY_DIR}/re_image.S)
+    add_custom_command(OUTPUT ${RE_IMAGE}
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE}
+        DEPENDS tools/make_image.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
+    set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
+    target_sources(rogue_re PRIVATE ${RE_IMAGE} ${RE_IFORCE_LIB})
+    target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid winmm ole32 ${RE_IFORCE_LIB})
+
+    set(RE_IMAGE_BASE 0x400000 CACHE STRING "address of the standalone EXE (tools/check_image.py needs 0x10000000)")
+    # Header values as in the original EXE: fixed address, 1 MB stack and heap, subsystem version 4.0.
+    target_link_options(rogue_re PRIVATE -static -static-libgcc -Wl,--enable-stdcall-fixup
+        -Wl,--image-base,${RE_IMAGE_BASE} -Wl,--disable-dynamicbase -Wl,--disable-nxcompat -Wl,--disable-reloc-section
+        "SHELL:-Xlinker --stack -Xlinker 0x100000,0x1000" "SHELL:-Xlinker --heap -Xlinker 0x100000,0x1000"
+        -Wl,--major-subsystem-version,4 -Wl,--minor-subsystem-version,0)
     set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE.exe")
     add_custom_command(OUTPUT ${RE_EXE}
-        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_exe.py $<TARGET_FILE:rogue_re>
-            ${RE_ORIGINAL_EXE} ${RE_EXE} --nm ${CMAKE_NM} --strip ${CMAKE_STRIP}
-        DEPENDS rogue_re tools/make_exe.py ${RE_ORIGINAL_EXE} VERBATIM)
+        COMMAND ${CMAKE_STRIP} -o ${RE_EXE} $<TARGET_FILE:rogue_re>
+        DEPENDS rogue_re VERBATIM)
     add_custom_target(standalone ALL DEPENDS ${RE_EXE})
     return()
 endif()

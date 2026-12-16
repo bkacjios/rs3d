@@ -39,10 +39,10 @@ s32 __cdecl FettText_SetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32
         FIELD(obj, 0x1f0) &= ~0x80;
         if (FIELD(obj, 0x1e0) != 0) {
             if (FIELD(obj, 0x1e0) != 0)
-                g_fettMem->Free((void *)FIELD(obj, 0x1e0), STR(0x00617730), 0x4fb);
+                g_fettMem->Free((void *)FIELD(obj, 0x1e0), STR(RE_ADDR(0x00617730)), 0x4fb);
             FIELD(obj, 0x1e0) = 0;
         }
-        FIELD(obj, 0x1e0) = (s32)g_fettMem->Alloc(Crt_Strlen_v((const char *)a) + 1, STR(0x00617758), 0x4fd);
+        FIELD(obj, 0x1e0) = (s32)g_fettMem->Alloc(Crt_Strlen_v((const char *)a) + 1, STR(RE_ADDR(0x00617758)), 0x4fd);
         if (FIELD(obj, 0x1e0) != 0)
             Crt_Strcpy((char *)FIELD(obj, 0x1e0), (const char *)a);
         FettText_Refresh_v(obj, 1);
@@ -51,7 +51,7 @@ s32 __cdecl FettText_SetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32
         FIELD(obj, 0x1f0) &= ~0x80;
         if (FIELD(obj, 0x1e0) != 0) {
             if (FIELD(obj, 0x1e0) != 0)
-                g_fettMem->Free((void *)FIELD(obj, 0x1e0), STR(0x00617780), 0x50b);
+                g_fettMem->Free((void *)FIELD(obj, 0x1e0), STR(RE_ADDR(0x00617780)), 0x50b);
             FIELD(obj, 0x1e0) = 0;
         }
         FettText_Refresh_v(obj, 1);

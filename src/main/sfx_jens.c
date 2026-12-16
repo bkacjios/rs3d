@@ -146,7 +146,7 @@ u16 __cdecl Sfx_SpawnFireEmitter(HalVec3* pos, s16 parentObj, f32 size, f32 a, f
     p.life = 1.0f * size / rate;
     p.drag = 0.8f;
     p.unk58 = 1.0f;
-    p.frames = (u16*)0x00704120;
+    p.frames = (u16*)RE_ADDR(0x00704120);
     p.numFrames = 0x14;
     p.pad6e = 0x1400;
     p.colors = NULL;
@@ -581,7 +581,7 @@ void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 
     p.vel = vel;
     p.scale = scale;
     p.k = 0.3f;
-    p.colA = (void*)0x005FAED4;
+    p.colA = (void*)RE_ADDR(0x005FAED4);
     p.colB = NULL;
     Obj_Create(SFX_WAKE_HANDLER, &p, 2, 0xf);
 }
@@ -590,7 +590,7 @@ RE_HOOK(0x00486054, Sfx_SpawnWake);
 // 004867f3: smoke emitter of a node: sprite 0x1c, 5 particles, attached to `parentObj` at *offset.
 u16 __cdecl Sfx_AttachEmitterToNode(u16 parentObj, HalVec3* pos, f32* offset, f32 size, f32 rate, u32* colors)
 {
-    if (parentObj == 0xffff) Assert_Fail((char*)0x005FB244, (char*)0x005FB214, 0x7f3);
+    if (parentObj == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FB244), (char*)RE_ADDR(0x005FB214), 0x7f3);
     f32 s0 = 1.0f * size * 0.5f;
     f32 s1 = 3.0f * size * 0.5f;
     SfxEmitterParams p;
@@ -632,7 +632,7 @@ void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f3
             p.colB = g_sfxHitColor;
             p.colA = p.colB;
         } else {
-            p.colA = (void*)0x005FAED4;
+            p.colA = (void*)RE_ADDR(0x005FAED4);
             p.colB = NULL;
         }
         p.pos = pos;

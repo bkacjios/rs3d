@@ -57,35 +57,35 @@ __asm__(
     ".equ FV_lastL,      0x4c\n"                     /* f32 last left output (declick) */
     ".equ FV_lastR,      0x50\n"
     /* original globals */
-    ".equ G_salFpuVolTab,       0x00641118\n"        /* f32[128] volume curve (+ one more entry) */
-    ".equ G_salFpuSurroundGain, 0x00641318\n"        /* f32 0.7079 */
-    ".equ G_salFpuPanTab,       0x0064131c\n"        /* f32[3] {0, 0.7079, 1.0} */
-    ".equ G_salFpuPanScale,     0x00641328\n"        /* f32 2^-22 */
-    ".equ G_salFpuPitchScale,   0x00641340\n"        /* f32 1/4096 */
-    ".equ G_salFpuMagicRound,   0x00641354\n"        /* f32 1.5 * 2^23 */
-    ".equ G_salFpuDeclickDecay, 0x00641358\n"        /* f32 0.98 */
-    ".equ G_salFpuReverb,       0x006e19c0\n"        /* reverb state: u32 tap count; taps (gain L, R at +0x28 + 8 * i, delay at +0xa8 + 8 * i) */
-    ".equ G_salFpuReverbBuf,    0x006e19c4\n"        /* f32* delay ring (L, R pairs) */
-    ".equ G_salFpuReverbPos,    0x006e19c8\n"
-    ".equ G_salFpuReverbMask,   0x006e19cc\n"
-    ".equ G_salFpuRvInL,        0x006e19d0\n"        /* reverb coefficients */
-    ".equ G_salFpuRvInR,        0x006e19d4\n"
-    ".equ G_salFpuRvFbLL,       0x006e19d8\n"
-    ".equ G_salFpuRvFbRR,       0x006e19dc\n"
-    ".equ G_salFpuRvFbRL,       0x006e19e0\n"
-    ".equ G_salFpuRvFbLR,       0x006e19e4\n"
-    ".equ G_salFpuDeclickL,     0x006e1b68\n"        /* f32 declick accumulators */
-    ".equ G_salFpuDeclickR,     0x006e1b6c\n"
-    ".equ G_salFpuNumVoices,    0x006e1b70\n"
-    ".equ G_hwOutputRate,       0x006e1b74\n"        /* u32 (shared with engine 1) */
-    ".equ G_salFpuFormat,       0x006e1b78\n"        /* u32: 8 / 9 = 8-bit mono / stereo, else 16-bit; bit 1 swaps the channels */
-    ".equ G_salFpuTickMs,       0x006e1b7c\n"        /* f32 ms per Mix call */
-    ".equ G_salFpuAuxBus,       0x006e1b80\n"        /* f32* (aux / reverb bus) */
-    ".equ G_salFpuDryBus,       0x006e1b84\n"        /* f32* (dry bus) */
-    ".equ G_salFpuPrevL,        0x006e1b88\n"        /* last bus frame before a voice was added (MixVoiceAdd) */
-    ".equ G_salFpuPrevR,        0x006e1b8c\n"
-    ".equ G_salFpuFlags,        0x006e1b90\n"        /* bit 0: interpolation allowed */
-    ".equ G_salFpuReverbOn,     0x006e1b91\n"        /* bit 0: reverb bus enabled (never set) */
+    ".equ G_salFpuVolTab,       " RE_ASM_ADDR(0x00641118) "\n"        /* f32[128] volume curve (+ one more entry) */
+    ".equ G_salFpuSurroundGain, " RE_ASM_ADDR(0x00641318) "\n"        /* f32 0.7079 */
+    ".equ G_salFpuPanTab,       " RE_ASM_ADDR(0x0064131c) "\n"        /* f32[3] {0, 0.7079, 1.0} */
+    ".equ G_salFpuPanScale,     " RE_ASM_ADDR(0x00641328) "\n"        /* f32 2^-22 */
+    ".equ G_salFpuPitchScale,   " RE_ASM_ADDR(0x00641340) "\n"        /* f32 1/4096 */
+    ".equ G_salFpuMagicRound,   " RE_ASM_ADDR(0x00641354) "\n"        /* f32 1.5 * 2^23 */
+    ".equ G_salFpuDeclickDecay, " RE_ASM_ADDR(0x00641358) "\n"        /* f32 0.98 */
+    ".equ G_salFpuReverb,       " RE_ASM_ADDR(0x006e19c0) "\n"        /* reverb state: u32 tap count; taps (gain L, R at +0x28 + 8 * i, delay at +0xa8 + 8 * i) */
+    ".equ G_salFpuReverbBuf,    " RE_ASM_ADDR(0x006e19c4) "\n"        /* f32* delay ring (L, R pairs) */
+    ".equ G_salFpuReverbPos,    " RE_ASM_ADDR(0x006e19c8) "\n"
+    ".equ G_salFpuReverbMask,   " RE_ASM_ADDR(0x006e19cc) "\n"
+    ".equ G_salFpuRvInL,        " RE_ASM_ADDR(0x006e19d0) "\n"        /* reverb coefficients */
+    ".equ G_salFpuRvInR,        " RE_ASM_ADDR(0x006e19d4) "\n"
+    ".equ G_salFpuRvFbLL,       " RE_ASM_ADDR(0x006e19d8) "\n"
+    ".equ G_salFpuRvFbRR,       " RE_ASM_ADDR(0x006e19dc) "\n"
+    ".equ G_salFpuRvFbRL,       " RE_ASM_ADDR(0x006e19e0) "\n"
+    ".equ G_salFpuRvFbLR,       " RE_ASM_ADDR(0x006e19e4) "\n"
+    ".equ G_salFpuDeclickL,     " RE_ASM_ADDR(0x006e1b68) "\n"        /* f32 declick accumulators */
+    ".equ G_salFpuDeclickR,     " RE_ASM_ADDR(0x006e1b6c) "\n"
+    ".equ G_salFpuNumVoices,    " RE_ASM_ADDR(0x006e1b70) "\n"
+    ".equ G_hwOutputRate,       " RE_ASM_ADDR(0x006e1b74) "\n"        /* u32 (shared with engine 1) */
+    ".equ G_salFpuFormat,       " RE_ASM_ADDR(0x006e1b78) "\n"        /* u32: 8 / 9 = 8-bit mono / stereo, else 16-bit; bit 1 swaps the channels */
+    ".equ G_salFpuTickMs,       " RE_ASM_ADDR(0x006e1b7c) "\n"        /* f32 ms per Mix call */
+    ".equ G_salFpuAuxBus,       " RE_ASM_ADDR(0x006e1b80) "\n"        /* f32* (aux / reverb bus) */
+    ".equ G_salFpuDryBus,       " RE_ASM_ADDR(0x006e1b84) "\n"        /* f32* (dry bus) */
+    ".equ G_salFpuPrevL,        " RE_ASM_ADDR(0x006e1b88) "\n"        /* last bus frame before a voice was added (MixVoiceAdd) */
+    ".equ G_salFpuPrevR,        " RE_ASM_ADDR(0x006e1b8c) "\n"
+    ".equ G_salFpuFlags,        " RE_ASM_ADDR(0x006e1b90) "\n"        /* bit 0: interpolation allowed */
+    ".equ G_salFpuReverbOn,     " RE_ASM_ADDR(0x006e1b91) "\n"        /* bit 0: reverb bus enabled (never set) */
         ".att_syntax prefix\n");
 
 // 00598cd9  salFpu_CalcVolPan(gainL*, gainR*, vol, pan): volume and pan (16.16, 0..0x7f0000) to two float gains.

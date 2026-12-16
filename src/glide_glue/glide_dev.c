@@ -18,12 +18,12 @@ RE_FUNC(0x00576850, u8, __cdecl, glide_IsDllPresent, (void));
 RE_FUNC(0x00576BD0, s32, __cdecl, glide_LoadDll, (void));
 RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));
 
-#define g_glideResTable     ((GlideResEntry*)0x0063b3b8)    // {res, w, h} 0-terminated
-#define g_glideLfbLockMode  (*(u8*)0x006d12f8)
-#define g_glideDllLoaded    (*(u8*)0x006d1514)
-#define g_hMainWnd          (*(u32*)0x00796628)
-#define g_halWidth          (*(u16*)0x007907e0)
-#define g_halHeight         (*(u16*)0x007907e2)
+#define g_glideResTable     ((GlideResEntry*)RE_ADDR(0x0063B3B8))    // {res, w, h} 0-terminated
+#define g_glideLfbLockMode  (*(u8*)RE_ADDR(0x006D12F8))
+#define g_glideDllLoaded    (*(u8*)RE_ADDR(0x006D1514))
+#define g_hMainWnd          (*(u32*)RE_ADDR(0x00796628))
+#define g_halWidth          (*(u16*)RE_ADDR(0x007907E0))
+#define g_halHeight         (*(u16*)RE_ADDR(0x007907E2))
 
 // 00573d50: show the frame rendered last (vsync interval 1 with GLIDEF_VSYNC) and clear the swap-pending bit.
 void glide_SwapBuffers(void)
@@ -104,7 +104,7 @@ u8 __fastcall glide_SetMode(s16 width, s16 height, s32 bpp, s16 borderTop, s16 b
             break;
     }
     if (e->width == 0) {
-        gsys_LogLine((const char*)0x0063b440);   // "*** Glide does not support selected resolution."
+        gsys_LogLine((const char*)RE_ADDR(0x0063B440));   // "*** Glide does not support selected resolution."
         return 0;
     }
     g_glideBorderBottom = borderBottom;
@@ -121,7 +121,7 @@ u8 __fastcall glide_SetMode(s16 width, s16 height, s32 bpp, s16 borderTop, s16 b
         grGammaCorrectionValue(1.3f);
         return 1;
     }
-    gsys_LogLine((const char*)0x0063b470);       // "*** Could not open display (Driver does not support selected resolution?)."
+    gsys_LogLine((const char*)RE_ADDR(0x0063B470));       // "*** Could not open display (Driver does not support selected resolution?)."
     return 0;
 }
 RE_HOOK(0x00576710, glide_SetMode);
@@ -133,51 +133,51 @@ RE_HOOK(0x00576710, glide_SetMode);
 u8 __fastcall glide_Init(s16 width, s16 height, s32 bpp, s16 borderTop, s16 borderBottom, u8 flags, u8 board)
 {
     if (!glide_IsDllPresent()) {
-        gsys_LogLine((const char*)0x0063bff4);   // "Fatal: Could not find glide2x.dll."
+        gsys_LogLine((const char*)RE_ADDR(0x0063BFF4));   // "Fatal: Could not find glide2x.dll."
         return 0;
     }
     if (!g_glideDllLoaded) {
         if (glide_LoadDll())
             g_glideDllLoaded = 1;
         else if (!g_glideDllLoaded) {
-            gsys_LogLine((const char*)0x0063c018);   // "Fatal: Could not load glide2x.dll or find all neccessary functions."
+            gsys_LogLine((const char*)RE_ADDR(0x0063C018));   // "Fatal: Could not load glide2x.dll or find all neccessary functions."
             return 0;
         }
     }
     if (!grSstQueryBoards(&g_glideHwConfig)) {
-        gsys_LogLine((const char*)0x0063c05c);   // "Fatal: Could not detect any Glide compatible gfx cards."
+        gsys_LogLine((const char*)RE_ADDR(0x0063C05C));   // "Fatal: Could not detect any Glide compatible gfx cards."
         return 0;
     }
     if (g_glideHwConfig.num_sst <= board) {
-        gsys_LogLine((const char*)0x0063c094);   // "Fatal: Setup code selected non existant Glide compatible gfx card."
+        gsys_LogLine((const char*)RE_ADDR(0x0063C094));   // "Fatal: Setup code selected non existant Glide compatible gfx card."
         return 0;
     }
     g_glideXfVerts = gsys_malloc(0x28000, 0x80);
     if (g_glideXfVerts == NULL) {
-        gsys_LogLine((const char*)0x0063c0d8);   // "Fatal: Glide layer cannot allocate memory."
+        gsys_LogLine((const char*)RE_ADDR(0x0063C0D8));   // "Fatal: Glide layer cannot allocate memory."
         return 0;
     }
     g_glideVerts = gsys_malloc(0x3c000, 0x80);
     if (g_glideVerts == NULL) {
-        gsys_LogLine((const char*)0x0063c0d8);
+        gsys_LogLine((const char*)RE_ADDR(0x0063C0D8));
         return 0;
     }
     if ((u8)hmap_Init() == 0) {
-        gsys_LogLine((const char*)0x0063c104);   // "Fatal: Heightmap subsystem could not be initialized."
+        gsys_LogLine((const char*)RE_ADDR(0x0063C104));   // "Fatal: Heightmap subsystem could not be initialized."
         return 0;
     }
     grGlideInit();
     if (!grSstQueryHardware(&g_glideHwConfig)) {
-        gsys_LogLine((const char*)0x0063c13c);   // "Fatal: Glide layer could not get hardware information from driver."
+        gsys_LogLine((const char*)RE_ADDR(0x0063C13C));   // "Fatal: Glide layer could not get hardware information from driver."
         return 0;
     }
     grSstSelect(board);
     g_glideBoard = board;
     g_glideCurRes = 0xff;
-    gsys_LogLine((const char*)0x0063c194);       // "Glide library is initialized..."
+    gsys_LogLine((const char*)RE_ADDR(0x0063C194));       // "Glide library is initialized..."
     if (!glide_SetMode(width, height, bpp, borderTop, borderBottom, flags))
         return 0;
-    gsys_LogLine((const char*)0x0063c180);       // "Glide subsystem ok."
+    gsys_LogLine((const char*)RE_ADDR(0x0063C180));       // "Glide subsystem ok."
     return 1;
 }
 RE_HOOK(0x005777A0, glide_Init);
@@ -196,7 +196,7 @@ void glide_Shutdown(void)
     if (g_glideSavedNoSplash[0] != 0)
         CRT_putenv(g_glideSavedNoSplash);
     else
-        CRT_putenv((const char*)0x0063c1b4);     // "FX_GLIDE_NO_SPLASH="
+        CRT_putenv((const char*)RE_ADDR(0x0063C1B4));     // "FX_GLIDE_NO_SPLASH="
 }
 RE_HOOK(0x00577950, glide_Shutdown);
 

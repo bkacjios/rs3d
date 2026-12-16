@@ -23,7 +23,7 @@ s32 __cdecl FettObject_EnumerateClasses(void)
 {
     ShareHost *host = RE_GLOBAL(0x00708614, ShareHost *);
     g_fettObjectCount = 0;
-    LecList_Init((void *)0x007085F0);
+    LecList_Init((void *)RE_ADDR(0x007085F0));
     g_fettClassCount = 0;
     s32 count = host->Count("SCROBJECT");
     for (s32 i = 0; i < count; i++) {
@@ -62,7 +62,7 @@ FettObject *__cdecl FettObject_Create(const char *name, s32 classIndex)
     if (vt->Create(&obj) != 0)
         return 0;
     obj->vtbl = vt;
-    LecList_Insert(&obj->node, (void *)0x007085F0, 0);
+    LecList_Insert(&obj->node, (void *)RE_ADDR(0x007085F0), 0);
     Crt_Strcpy(obj->name, name);
     obj->classIndex = classIndex;
     obj->rect.x = 0;
@@ -158,7 +158,7 @@ RE_HOOK(0x004F00A7, FettObject_HitHandle);
 #define OBJ_LAID_OUT_FLAG(o) (*(s32 *)((u8 *)(o) + 0x1dc))   // nonzero once laid out; cleared to force a relayout
 #define g_objLastSetNull RE_GLOBAL(0x00659998, FettObject *)  // set by the all -1 call of SetVal (a reset marker)
 #define g_objInputBusy RE_GLOBAL(0x0065999C, s32)
-#define OBJ_MSGBUF ((char *)0x00659680)                        // text buffer printed in the null pointer message
+#define OBJ_MSGBUF ((char *)RE_ADDR(0x00659680))                        // text buffer printed in the null pointer message
 
 void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 invalidate);
 RE_FUNC(0x004ECA7C, void, __cdecl, FettObject_SetHilite_v, (FettObject * obj));
@@ -174,7 +174,7 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
         return 0;
     }
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(0x0060E4C8), STR(0x0060E4A0), 0x19e, OBJ_MSGBUF, msg, a, b, c, d);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x0060E4C8)), STR(RE_ADDR(0x0060E4A0)), 0x19e, OBJ_MSGBUF, msg, a, b, c, d);
         return 0;
     }
     switch (msg) {
@@ -266,7 +266,7 @@ RE_HOOK(0x004ECD46, obj_ObjectSetVal);
 s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u32 *d)
 {
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(0x0060E538), STR(0x0060E510), 0x208, OBJ_MSGBUF, msg, a, b, c, d);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x0060E538)), STR(RE_ADDR(0x0060E510)), 0x208, OBJ_MSGBUF, msg, a, b, c, d);
         return 0;
     }
     switch (msg) {
@@ -489,13 +489,13 @@ void __cdecl FettObject_WriteObjList(void *file, s32 indent, s32 all)
     tabs[0] = 0;
     for (s32 i = 0; i < indent; i++)
         Crt_Strcat(tabs, "\t");
-    for (LecNode *n = g_fettObjLast; n != (LecNode *)0x007085F0; n = n->pred) {
+    for (LecNode *n = g_fettObjLast; n != (LecNode *)RE_ADDR(0x007085F0); n = n->pred) {
         FettObject *o = (FettObject *)n;
         if ((all != 0 || (o->flags & 4) != 0) && (o->flags & 0x10080) == 0)
             count++;
     }
     g_fettFile->Printf(file, "%sOBJLIST %d\n", tabs, count);
-    for (LecNode *n = g_fettObjLast; n != (LecNode *)0x007085F0; n = n->pred) {
+    for (LecNode *n = g_fettObjLast; n != (LecNode *)RE_ADDR(0x007085F0); n = n->pred) {
         FettObject *o = (FettObject *)n;
         if (all == 0 && (o->flags & 4) == 0)
             continue;
@@ -636,7 +636,7 @@ void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 s
     s32 count = 0;
     s32 value;
     RE_GLOBAL(0x00659908, s32) = (select == 0);
-    for (FettObject *o = RE_GLOBAL(0x007085F4, FettObject *); o != ((FettObject *)0x007085F8); o = (FettObject *)o->node.succ)
+    for (FettObject *o = RE_GLOBAL(0x007085F4, FettObject *); o != ((FettObject *)RE_ADDR(0x007085F8)); o = (FettObject *)o->node.succ)
         if ((RE_GLOBAL(0x00659908, s32) == 0) == !(o->flags & 4))
             count++;
     if (count == 0)

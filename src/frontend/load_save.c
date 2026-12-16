@@ -77,8 +77,8 @@ RE_HOOK(0x0043BE72, Craft_GetStartingLives);
 // 0043afed: g_Lives[2] = GameInfo+3, g_Lives[3] = starting lives of the chosen craft
 void __cdecl Save_ResetMission(void)
 {
-    g_Lives[2] = *(s8*)0x00704223;
-    g_Lives[3] = (s8)Craft_GetStartingLives(g_GameInfo.craft, *(s8*)0x00704223);
+    g_Lives[2] = *(s8*)RE_ADDR(0x00704223);
+    g_Lives[3] = (s8)Craft_GetStartingLives(g_GameInfo.craft, *(s8*)RE_ADDR(0x00704223));
     g_MissionFlags[0] = 0;
     g_MissionFlags[1] = 0;
     g_MissionFlags[2] = 0;
@@ -173,7 +173,7 @@ void __cdecl Settings_DefaultCheatFlags(void)
 {
     g_GameInfo.cheatFlags = 0x337;
     g_GameInfo.flags &= ~1u;
-    if (*(u8*)0x00704253 != 0)
+    if (*(u8*)RE_ADDR(0x00704253) != 0)
         g_GameInfo.flags |= 1;
 }
 RE_HOOK(0x0043BBBE, Settings_DefaultCheatFlags);
@@ -278,7 +278,7 @@ void __cdecl GameInfo_Reset(void)
     memset(g_Lives, 0, 0x28);
     memset(g_MissionScratch, 0, 0x10);
     g_GameInfo.flags = 0x10;
-    *(u8*)0x0070425C = 0;
+    *(u8*)RE_ADDR(0x0070425C) = 0;
     Settings_DefaultCheatFlags();
     Settings_DefaultVolume();
 }
@@ -287,7 +287,7 @@ RE_HOOK(0x0043BDE8, GameInfo_Reset);
 // 0043be4f
 void __cdecl Settings_ClearSaved(void)
 {
-    memset((void*)0x006477F0, 0, 0x414);
+    memset((void*)RE_ADDR(0x006477F0), 0, 0x414);
     HighScores_InitDefaults();
     Save_Commit();
 }
@@ -535,7 +535,7 @@ void __cdecl LoadSave_Init(void)
         hal_TerminateFrameDL();
         hal_EndFrame();
     }
-    memset((void*)0x006477F0, 0, 0x414);
+    memset((void*)RE_ADDR(0x006477F0), 0, 0x414);
     GameInfo_Reset();
     RE_GLOBAL(0x007041E0, u8) = 0;      // g_FrontendActive
     RE_GLOBAL(0x007041CF, u8) = 0;

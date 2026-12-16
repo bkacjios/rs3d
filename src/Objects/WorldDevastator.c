@@ -222,8 +222,8 @@ __attribute__((noinline)) void __cdecl Devastator_SpawnEffects_B(void* pos)
     p.frames = g_ParticleSprites + 0xe;
     p.numFrames = 1;
     p.colors = World_GetSurfaceType(VarAt(f32, pos, 0), VarAt(f32, pos, 8), g_HeightCache) == 0
-                   ? ((u32*)(0x007040E0))
-                   : ((u32*)(0x00704080));
+                   ? ((u32*)(RE_ADDR(0x007040E0)))
+                   : ((u32*)(RE_ADDR(0x00704080)));
     p.numColors = 16;
     p.sizeStart = ((u16)(((s32)(256.0f * sizeStartScale))));
     p.sizeEnd = ((u16)(((s32)(256.0f * sizeEndScale))));
@@ -637,7 +637,7 @@ RE_HOOK(0x004BE8A4, Devastator_AimGun_E);
 // the AI target is cleared.
 __attribute__((noinline)) void __cdecl Devastator_UpdateMove(void* vars, f32 dt)
 {
-    static HalVec3* const kForward = ((HalVec3*)(0x00600498));   // (0, 0, 1)
+    static HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x00600498)));   // (0, 0, 1)
     if (Ai_HasTarget(VarAt(void*, vars, 0x38)) != 1 || Ai_TargetInRange(VarAt(void*, vars, 0x38)) != 1) {
         Ai_ClearTarget(VarAt(AiRec*, vars, 0x38));
         return;

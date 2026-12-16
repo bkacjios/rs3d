@@ -62,9 +62,9 @@ struct TrailGlowVert {
 #define g_TrailGlowEntry  RE_ARRAY(0x00707FE0, HalObject**)   // Model_FindNamed2C entries (glw_a, glw_b)
 #define g_TrailGlowCount  RE_GLOBAL(0x00707FF0, u8)
 #define g_TrailGlowQuads  RE_GLOBAL(0x00707FF1, u8)
-#define g_TrailGlowVerts  (*(TrailGlowVert* (*)[TRAIL_GLOW_QUADS][4])0x00707FF4)   // live vertices
-#define g_TrailGlowRest   (*(TrailGlowVert (*)[TRAIL_GLOW_QUADS][4])0x00708034)    // vertices as loaded
-#define g_TrailGlowCenter (*(s16 (*)[TRAIL_GLOW_QUADS][4])0x007080B4)              // x, y, z, unused
+#define g_TrailGlowVerts  (*(TrailGlowVert* (*)[TRAIL_GLOW_QUADS][4])RE_ADDR(0x00707FF4))   // live vertices
+#define g_TrailGlowRest   (*(TrailGlowVert (*)[TRAIL_GLOW_QUADS][4])RE_ADDR(0x00708034))    // vertices as loaded
+#define g_TrailGlowCenter (*(s16 (*)[TRAIL_GLOW_QUADS][4])RE_ADDR(0x007080B4))              // x, y, z, unused
 #define g_TrailPrevSpeed  RE_GLOBAL(0x007080D4, f32)
 #define g_TrailGlowScale  RE_GLOBAL(0x007080D8, f32)
 

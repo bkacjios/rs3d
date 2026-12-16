@@ -9,7 +9,7 @@ RE_FUNC(0x00504529, void, __cdecl, dbs_DatabaseClose, (void *db));
 // 004f3b98
 s32 __cdecl FettScroll_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0xb30, 0x00610CEC, 0xb4);
+    s32 r = FettClassAlloc(out, 0xb30, RE_ADDR(0x00610CEC), 0xb4);
     if (r != 0)
         return r;
     FIELD(*out, 0x9d8) = 5;
@@ -29,16 +29,16 @@ void __cdecl FettScroll_Destroy(FettObject **obj)
 {
     FettObject *o = *obj;
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(0x00610D44), STR(0x00610D18), 0xcf);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x00610D44)), STR(RE_ADDR(0x00610D18)), 0xcf);
     } else if (o == 0) {
-        Insane_ErrorPrintf(STR(0x00610D90), STR(0x00610D64), 0xd0);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x00610D90)), STR(RE_ADDR(0x00610D64)), 0xd0);
     } else {
         if (FIELD(o, 0x9e0) != 0)
             dbs_DatabaseClose((void *)FIELD(o, 0x9e0));
         if (FIELD(o, 0xb18) != 0)
             g_fettGui->WinDestroy((void **)((u8 *)o + 0xb18));
         if (*obj != 0)
-            g_fettMem->Free(*obj, STR(0x00610DB0), 0xd5);
+            g_fettMem->Free(*obj, STR(RE_ADDR(0x00610DB0)), 0xd5);
         *obj = 0;
     }
 }
@@ -73,7 +73,7 @@ RE_HOOK(0x004F3D22, FettScroll_ReadScript);
 s32 __cdecl FettScroll_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x00610E0C));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x00610E0C)));
     g_fettFile->Printf(file, "%sSCRL\n", pad);
     g_fettFile->Printf(file, "%s   %ld %lx %lx %d %d %d %d %d\n", pad, FIELD(obj, 0x9bc), FIELD(obj, 0x1e0),
                        FIELD(obj, 0x1e4), FIELD(obj, 0x9cc), FIELD(obj, 0x9d0), FIELD(obj, 0x9d4), FIELD(obj, 0x9d8),

@@ -461,6 +461,6 @@ void hal_CreateRenderSemaphore(void)
 {
     g_halRenderSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
     if (!g_halRenderSemaphore)
-        hal_AssertFail((const char*)0x0063b150, (const char*)0x0063b04c, 0xa10);
+        hal_AssertFail((const char*)RE_ADDR(0x0063B150), (const char*)RE_ADDR(0x0063B04C), 0xa10);
 }
 RE_HOOK(0x0056EBD0, hal_CreateRenderSemaphore);

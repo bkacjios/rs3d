@@ -164,7 +164,7 @@ s32 __cdecl FettGui_ReadCursorFile(const char *dir, const char *name)
     if (g_cursorPic != 0)
         ((void(__cdecl *)(void *))g_pictSvc[1])(&g_cursorPic);
     s32 r = ((s32(__cdecl *)(void *, const char *))g_pictSvc[0])(&g_cursorPic, path);
-    ((void(__cdecl *)(void *, s32, s32, s32))g_bitmapSvc[0])((void *)0x006AE690, 0x64, 0x82, 0xc);
+    ((void(__cdecl *)(void *, s32, s32, s32))g_bitmapSvc[0])((void *)RE_ADDR(0x006AE690), 0x64, 0x82, 0xc);
     FettGui_SetCursor(-1);
     g_cursorValid = ((s32(__cdecl *)(void *))g_pictSvc[7])(g_cursorPic);
     return r;
@@ -202,6 +202,6 @@ RE_HOOK(0x0050818E, FettGui_ReadIndexFile);
 // 005081c5: pointer to the current view's file name.
 char *__cdecl FettGui_GetViewName(void)
 {
-    return (char *)0x006AED00;
+    return (char *)RE_ADDR(0x006AED00);
 }
 RE_HOOK(0x005081C5, FettGui_GetViewName);

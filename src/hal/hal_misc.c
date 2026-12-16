@@ -622,7 +622,7 @@ void __fastcall hal_SplineSegment(void* k0, int idx, f32 t, HalVec3* out)
     }
     f32 tv[4] = {t * t * t, t * t, t, 1.0f};
     f32 coef[4], res[4];
-    hal_Mtx44MulVec4(coef, (f32*)0x0063af6c, tv);
+    hal_Mtx44MulVec4(coef, (f32*)RE_ADDR(0x0063AF6C), tv);
     hal_Mtx44MulVec4(res, pts, coef);
     out->x = res[0];
     out->y = res[1];

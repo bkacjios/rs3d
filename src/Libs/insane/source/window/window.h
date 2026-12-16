@@ -92,7 +92,7 @@ typedef s32(__cdecl *GuiNotifyFn)(GuiWindow *win, s32 msg, s32 a, s32 cookie, s3
 typedef struct GuiColors {
     u8 c[8];
 } GuiColors;
-#define GUI_DEFAULT_COLORS ((const GuiColors *)0x0063A4B0)
+#define GUI_DEFAULT_COLORS ((const GuiColors *)RE_ADDR(0x0063A4B0))
 
 // Control class records: every one starts with these four fields (kind is the Win_Create* "kind" argument).
 #define GUI_CTL_HEAD    \

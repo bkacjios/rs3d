@@ -34,12 +34,12 @@ RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
 #define g_KeyboardState RE_GLOBAL(0x00704980, GsysKeyboardState)
 
 // "LECMODULE=rogue_keyboard" / "KEYBOARD=rogue" name strings and their tables in the EXE.
-#define KBD_STR_MODULE_A ((const char*)0x0060AA74)
-#define KBD_STR_IFACE_A  ((const char*)0x0060AA90)
-#define KBD_STR_IFACE_B  ((const char*)0x0060AAA0)
-#define KBD_STR_MODULE_B ((const char*)0x0060AAB0)
-#define KBD_TABLE_MODULE ((void*)0x00609EB8)
-#define KBD_TABLE_IFACE  ((void*)0x00609EC8)
+#define KBD_STR_MODULE_A ((const char*)RE_ADDR(0x0060AA74))
+#define KBD_STR_IFACE_A  ((const char*)RE_ADDR(0x0060AA90))
+#define KBD_STR_IFACE_B  ((const char*)RE_ADDR(0x0060AAA0))
+#define KBD_STR_MODULE_B ((const char*)RE_ADDR(0x0060AAB0))
+#define KBD_TABLE_MODULE ((void*)RE_ADDR(0x00609EB8))
+#define KBD_TABLE_IFACE  ((void*)RE_ADDR(0x00609EC8))
 
 s32 __cdecl KbdMod_Register(LecHost* host, void* param)   // 004e8920
 {
@@ -114,15 +114,15 @@ RE_HOOK(0x004E8D94, KbdMod_GetKeyState);
 #define g_MemModParam  RE_GLOBAL(0x00658820, void*)
 #define g_InsaneMemUsed RE_GLOBAL(0x00658824, s32)
 
-#define MEM_STR_MODULE_A ((const char*)0x0060B39C)
-#define MEM_STR_IFACE_A  ((const char*)0x0060B3B4)
-#define MEM_STR_DEBUG_A  ((const char*)0x0060B3C4)
-#define MEM_STR_DEBUG_B  ((const char*)0x0060B3D8)
-#define MEM_STR_IFACE_B  ((const char*)0x0060B3EC)
-#define MEM_STR_MODULE_B ((const char*)0x0060B3FC)
-#define MEM_TABLE_MODULE ((void*)0x0060B370)
-#define MEM_TABLE_IFACE  ((void*)0x0060B380)
-#define MEM_TABLE_DEBUG  ((void*)0x0060B390)
+#define MEM_STR_MODULE_A ((const char*)RE_ADDR(0x0060B39C))
+#define MEM_STR_IFACE_A  ((const char*)RE_ADDR(0x0060B3B4))
+#define MEM_STR_DEBUG_A  ((const char*)RE_ADDR(0x0060B3C4))
+#define MEM_STR_DEBUG_B  ((const char*)RE_ADDR(0x0060B3D8))
+#define MEM_STR_IFACE_B  ((const char*)RE_ADDR(0x0060B3EC))
+#define MEM_STR_MODULE_B ((const char*)RE_ADDR(0x0060B3FC))
+#define MEM_TABLE_MODULE ((void*)RE_ADDR(0x0060B370))
+#define MEM_TABLE_IFACE  ((void*)RE_ADDR(0x0060B380))
+#define MEM_TABLE_DEBUG  ((void*)RE_ADDR(0x0060B390))
 
 s32 __cdecl MemMod_Register(LecHost* host, void* param)   // 004ea020
 {
@@ -205,16 +205,16 @@ s32 __cdecl GameMod_Register(LecHost* host, void* param)   // 004dc980
 {
     g_GameModHost = host;
     g_GameModParam = param;
-    host->Publish((const char*)0x00608DCC, (void*)0x00608D90);   // LECMODULE=game
-    g_GameModHost->Publish((const char*)0x00608DDC, (void*)0x00608DA0);   // GAME=game
+    host->Publish((const char*)RE_ADDR(0x00608DCC), (void*)RE_ADDR(0x00608D90));   // LECMODULE=game
+    g_GameModHost->Publish((const char*)RE_ADDR(0x00608DDC), (void*)RE_ADDR(0x00608DA0));   // GAME=game
     return 0;
 }
 RE_HOOK(0x004DC980, GameMod_Register);
 
 void __cdecl GameMod_Unregister()   // 004dc9c1
 {
-    g_GameModHost->Unpublish((const char*)0x00608DE8);
-    g_GameModHost->Unpublish((const char*)0x00608DF4);
+    g_GameModHost->Unpublish((const char*)RE_ADDR(0x00608DE8));
+    g_GameModHost->Unpublish((const char*)RE_ADDR(0x00608DF4));
 }
 RE_HOOK(0x004DC9C1, GameMod_Unregister);
 
@@ -311,7 +311,7 @@ RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 u32 __cdecl KbdMod_TranslateKey(u32 vk, u32 scan)
 {
     u32 shift = (u32)g_KbdKeys[KEY_SHIFT_L] | (u32)g_KbdKeys[KEY_SHIFT_R];
-    static u8* const toAsciiState = (u8*)0x00658518;   // 256 byte key state, only VK_SHIFT is set
+    static u8* const toAsciiState = (u8*)RE_ADDR(0x00658518);   // 256 byte key state, only VK_SHIFT is set
     toAsciiState[0x10] = (u8)shift;
     WORD out;
     s32 n = ToAscii(vk, scan, toAsciiState, &out, 0);
@@ -439,7 +439,7 @@ RE_HOOK(0x004E8DA6, KbdMod_IsKeyDown);
 // 004e933b: looks `scan` up in the EXE's {scan, name} table (0x609ed8, -1 terminated).
 u32 __cdecl KbdMod_GetKeyName(s32 scan, char* out)
 {
-    const s32* t = (const s32*)0x00609ED8;
+    const s32* t = (const s32*)RE_ADDR(0x00609ED8);
     for (s32 i = 0; t[i * 2] != -1; i++) {
         if (t[i * 2] == scan) {
             crt_strcpy(out, (const char*)t[i * 2 + 1]);

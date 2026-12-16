@@ -124,9 +124,9 @@ __attribute__((noinline)) void __cdecl Atpt_AdvanceAnim(void* vars, f32 dt, u8 h
     const f32* times;
     const s8* actions;
     switch (VarAt(s16, vars, 0x84)) {
-    case 0: times = ((const f32*)(0x005FCCE0)); actions = ((const s8*)(0x005FCCF4)); break;
-    case 1: times = ((const f32*)(0x005FCCF8)); actions = ((const s8*)(0x005FCD08)); break;
-    case 2: times = ((const f32*)(0x005FCD10)); actions = ((const s8*)(0x0064C3B0)); break;
+    case 0: times = ((const f32*)(RE_ADDR(0x005FCCE0))); actions = ((const s8*)(RE_ADDR(0x005FCCF4))); break;
+    case 1: times = ((const f32*)(RE_ADDR(0x005FCCF8))); actions = ((const s8*)(RE_ADDR(0x005FCD08))); break;
+    case 2: times = ((const f32*)(RE_ADDR(0x005FCD10))); actions = ((const s8*)(RE_ADDR(0x0064C3B0))); break;
     default: return;
     }
     Obj_AdvanceAnim(s16, vars, dt, hold, 0x70, 0xa0, 0x9c, 0x78, 0x74, times, actions, Atpt_PlaySfx_62, Atpt_PlaySfx_63);
@@ -216,7 +216,7 @@ RE_HOOK(0x00491E4F, Atpt_OnAiReset);
 // Without a formation the tilt eases back to straight ahead at dt*30*rate.
 __attribute__((noinline)) void __cdecl Atpt_UpdateMove(void* vars, f32 dt)
 {
-    static HalVec3* const kForward = ((HalVec3*)(0x005FCCC0));   // (0, 0, 1)
+    static HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FCCC0)));   // (0, 0, 1)
     if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1) {
         f32 leaderBuf[12];
         f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
@@ -320,8 +320,8 @@ __attribute__((noinline)) void __cdecl Atpt_SpawnEffects(void* vars)
     p.frames = g_ParticleSprites + 0xe;
     p.numFrames = 1;
     p.colors = World_GetSurfaceType(VarAt(f32, vars, 0), VarAt(f32, vars, 8), g_HeightCache) == 0
-                   ? ((u32*)(0x007040E0))
-                   : ((u32*)(0x00704080));
+                   ? ((u32*)(RE_ADDR(0x007040E0)))
+                   : ((u32*)(RE_ADDR(0x00704080)));
     p.numColors = 16;
     p.sizeStart = ((u16)(((s32)(256.0f * sizeStartScale))));
     p.sizeEnd = ((u16)(((s32)(256.0f * sizeEndScale))));
@@ -374,7 +374,7 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("atpt_imp");
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("atpt->inst != NULL", kAtptFile, 0x2bb);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fccb0;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FCCB0);
         Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
         VarAt(u32, vars, 0x2c) = 0;
         VarAt(u32, vars, 0x28) = 0;
@@ -425,7 +425,7 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(s16, vars, 0x84) = 0;
         VarAt(f32, vars, 0xa4) = 0.05999999865889549f / VarAt(f32, vars, 0x54);
         VarAt(u32, vars, 0x70) = 0;
-        VarAt(u32, vars, 0x74) = *(u32*)0x005FCCE0;         // first event time of the walk clip
+        VarAt(u32, vars, 0x74) = *(u32*)RE_ADDR(0x005FCCE0);         // first event time of the walk clip
         VarAt(u16, vars, 0x78) = 0;
         VarAt(u8, vars, 0xb3) = 0;
         VarAt(void*, vars, 0x88) = AnimSystem_Load("reb_stuff/atpt_walk");
@@ -587,7 +587,7 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
                 volatile f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 20.0f;
                 volatile f32 z = VarAt(f32, vars, 8) - VarAt(f32, vars, 0x14) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
                 HalVec3 from, delta;
-                u8* cam = *(u8**)0x00705004;
+                u8* cam = *(u8**)RE_ADDR(0x00705004);
                 from.x = *(f32*)(cam + 0x4c);
                 from.y = *(f32*)(cam + 0x50);
                 from.z = *(f32*)(cam + 0x54);

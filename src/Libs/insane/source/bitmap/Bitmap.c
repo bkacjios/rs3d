@@ -19,8 +19,8 @@ static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\bitmap\\Bitmap.c";
 typedef InsaneBitmap *(*VideoGetBmFn)(void);
 #define g_bitmapVideoGetBm   RE_GLOBAL(0x006B481C, VideoGetBmFn *)
 
-#define g_bitmapModuleTable  ((void *)0x00632AC0)   // LECMODULE=insane_bitmap table
-#define g_bitmapTable        ((void *)0x00632AD0)   // BITMAP=insane (BitmapVtbl)
+#define g_bitmapModuleTable  ((void *)RE_ADDR(0x00632AC0))   // LECMODULE=insane_bitmap table
+#define g_bitmapTable        ((void *)RE_ADDR(0x00632AD0))   // BITMAP=insane (BitmapVtbl)
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 s32 __cdecl Bitmap_UnpackToRGBA(const u8 *src, InsaneBitmap *bm, s32 count, u32 *palette, u8 *rgba);

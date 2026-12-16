@@ -6,11 +6,11 @@
 #include "musyx/lib.h"
 
 #define g_sndActive       RE_GLOBAL(0x006E1940, u8)
-#define g_s3dGroups       ((S3D_EMITTER_GROUP*)0x006E0D98)
-#define g_s3dRunNodes     ((S3D_RUN_NODE*)0x006E0F18)
+#define g_s3dGroups       ((S3D_EMITTER_GROUP*)RE_ADDR(0x006E0D98))
+#define g_s3dRunNodes     ((S3D_RUN_NODE*)RE_ADDR(0x006E0F18))
 #define g_s3dNumGroups    RE_GLOBAL(0x006E1098, u8)
 #define g_s3dTempEmitter  RE_GLOBAL(0x006E10A0, SND_EMITTER)
-#define g_s3dStartNodes   ((S3D_START_NODE*)0x006E10E8)
+#define g_s3dStartNodes   ((S3D_START_NODE*)RE_ADDR(0x006E10E8))
 #define g_s3dNumRunNodes  RE_GLOBAL(0x006E1468, u8)
 #define g_s3dNumStartNodes RE_GLOBAL(0x006E1469, u8)
 #define g_s3dListenerRoot RE_GLOBAL(0x007DF120, SND_LISTENER*)

@@ -483,7 +483,7 @@ RE_HOOK(0x0059257C, macHandle);
 
 // ---- per-update voice processing ----
 
-#define g_synthVolGroups     ((SYNTH_VOLGROUP*)0x007D7E80)
+#define g_synthVolGroups     ((SYNTH_VOLGROUP*)RE_ADDR(0x007D7E80))
 #define g_synthStudioVolume  RE_ARRAY(0x007CEC00, u8)
 #define g_sndMonoOutput      RE_GLOBAL(0x007D1660, u8)
 

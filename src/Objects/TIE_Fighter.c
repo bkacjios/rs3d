@@ -391,7 +391,7 @@ s32 __cdecl Tie_Handler(GameObj* obj, s16 msg, void* data)
         }
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("tie->inst != NULL", kTieFile, 0x2d5);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5ff7a0;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FF7A0);
         if ((u16)msg == 1) {
             VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
             VarAt(f32, vars, 4) = *(f32*)(a + 0x14);

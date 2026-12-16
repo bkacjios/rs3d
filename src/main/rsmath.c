@@ -206,7 +206,7 @@ RE_HOOK(0x00477F1A, Euler_Lerp);
 void __cdecl PlayerAtst_UpdateCamera(void* vars, f32 dt)
 {
     (void)vars;
-    CraftVars* cv = (CraftVars*)0x00704D44;   // player 0
+    CraftVars* cv = (CraftVars*)RE_ADDR(0x00704D44);   // player 0
     Camera_UpdateCraft(0, 0.046875f, 0.046875f, &cv->orient, 1.0f, dt);
 }
 RE_HOOK(0x00478330, PlayerAtst_UpdateCamera);

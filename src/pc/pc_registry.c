@@ -7,15 +7,15 @@
 #include <windows.h>
 
 // Key names live in the EXE's data; used by address so there is one copy.
-#define kKeySoftware  ((const char*)(0x00602B30))   // "Software"
-#define kKeyCompany   ((const char*)(0x00602B98))   // "LucasArts Entertainment Company LLC"
-#define kKeyGame      ((const char*)(0x00602C00))   // "Rogue Squadron"
-#define kKeyVersion   ((const char*)(0x00602C68))   // "v1.0"
+#define kKeySoftware  ((const char*)(RE_ADDR(0x00602B30)))   // "Software"
+#define kKeyCompany   ((const char*)(RE_ADDR(0x00602B98)))   // "LucasArts Entertainment Company LLC"
+#define kKeyGame      ((const char*)(RE_ADDR(0x00602C00)))   // "Rogue Squadron"
+#define kKeyVersion   ((const char*)(RE_ADDR(0x00602C68)))   // "v1.0"
 // Empty class strings passed to RegCreateKeyEx.
-#define kClass0       ((char*)(0x00652FF0))
-#define kClass1       ((char*)(0x00652FF4))
-#define kClass2       ((char*)(0x00652FF8))
-#define kClass3       ((char*)(0x00652FFC))
+#define kClass0       ((char*)(RE_ADDR(0x00652FF0)))
+#define kClass1       ((char*)(RE_ADDR(0x00652FF4)))
+#define kClass2       ((char*)(RE_ADDR(0x00652FF8)))
+#define kClass3       ((char*)(RE_ADDR(0x00652FFC)))
 
 // 004d9f40: reads a value into buf (size bytes). 0 ok, 1 value missing or
 // empty, 0xff NULL argument. Quirk kept: when any parent key is missing the

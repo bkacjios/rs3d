@@ -8,7 +8,7 @@
 #include "craft/craft.h"
 #include "tile_local.h"
 
-#define g_PlayerBase(p) ((u8*)0x00704D40 + (p) * 0x2A0)
+#define g_PlayerBase(p) ((u8*)RE_ADDR(0x00704D40) + (p) * 0x2A0)
 #define PlayerCraft(p)  ((CraftVars*)(g_PlayerBase(p) + 4))
 _Static_assert(__builtin_offsetof(CraftVars, zones) == 0x34, "CraftVars.zones");
 _Static_assert(__builtin_offsetof(CraftVars, craftSel) == 0x290, "CraftVars.craftSel");

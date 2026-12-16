@@ -171,8 +171,8 @@ RE_FUNC(0x004F05F6, s32, __cdecl, FettObject_DrawOne, (InsaneBitmap * dst, s32 u
 RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 #define g_fettInputBusy RE_GLOBAL(0x0065999C, s32)   // nonzero once HandleInput has run for the current view
-#define OBJ_HEAD ((LecNode *)0x007085F0)
-#define OBJ_TAIL ((LecNode *)0x007085F8)
+#define OBJ_HEAD ((LecNode *)RE_ADDR(0x007085F0))
+#define OBJ_TAIL ((LecNode *)RE_ADDR(0x007085F8))
 // Common object header extension: +0x1dc is nonzero once the object has been laid out.
 #define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
 
@@ -215,7 +215,7 @@ void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 ed
         else if (o->flags & 0x10000)
             color = 0x640000;
         else
-            color = ((o->flags & 1) ? 0x639bceu : 0) + 0xc832;
+            color = ((o->flags & 1) ? RE_ADDR(0x00639BCE) : 0) + 0xc832;
         FettObject_DrawOne(dst, unused, o, color, editorMode);
     }
 }
@@ -272,8 +272,8 @@ RE_HOOK(0x004EAF35, Fett_RunFrameDrawFirst);
 #define g_svcBitmapNew RE_GLOBAL(0x0070860C, void **) // BITMAP service: slot 0 creates a bitmap
 #define g_fettMouseService RE_GLOBAL(0x00708634, void **)
 #define g_cdChecked RE_GLOBAL(0x0060DB10, s32)
-#define g_viewDirBuf ((char *)0x00658CD8)  // directory part of the view named on the command line
-#define g_viewNameBuf ((char *)0x00658DA8) // file name part, extension appended
+#define g_viewDirBuf ((char *)RE_ADDR(0x00658CD8))  // directory part of the view named on the command line
+#define g_viewNameBuf ((char *)RE_ADDR(0x00658DA8)) // file name part, extension appended
 
 RE_FUNC(0x005A2600, void, __cdecl, Crt_Splitpath, (const char *path, char *drive, char *dir, char *name, char *ext));
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear_i, (InsaneBitmap * bmp, u8 value));
@@ -330,8 +330,8 @@ void __cdecl Fett_Initialize(s32 argc, char **argv)
         FettDb_Startup_i();
         FettSound_InitTable_i();
         FettGui_Startup_i();
-        FettGui_LoadSettings_i((const char *)0x00659660, "swe.set");
-        FettGui_RunStartupScript_i((const char *)0x00659664, "startup.s");
+        FettGui_LoadSettings_i((const char *)RE_ADDR(0x00659660), "swe.set");
+        FettGui_RunStartupScript_i((const char *)RE_ADDR(0x00659664), "startup.s");
         if (g_cdChecked != 0)
             g_cdChecked = 0;
         ((Fn0)g_fettMouseService[0x10 / 4])();

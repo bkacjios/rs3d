@@ -607,8 +607,8 @@ static inline void Shield_OnHit(void* vars, ObjHitMsg* hit, bool ripple)
         s32 palIdx = 0xc;
         const u8* color;
         switch (hit->type) {
-        case 0: case 1: case 3: case 5: case 6: color = ((const u8*)(0x005FEBF8)); break;
-        case 2: case 4: color = ((const u8*)(0x005FEBFC)); palIdx = 0xe; break;
+        case 0: case 1: case 3: case 5: case 6: color = ((const u8*)(RE_ADDR(0x005FEBF8))); break;
+        case 2: case 4: color = ((const u8*)(RE_ADDR(0x005FEBFC))); palIdx = 0xe; break;
         default: color = NULL; break;
         }
         Fireball_SpawnEx(((HalVec3*)(hit->pos)), 0.2f, 1.4f, color);

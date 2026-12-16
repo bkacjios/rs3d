@@ -30,15 +30,15 @@ void __cdecl ImgWriteAuto_Close(void **handle);
 // 00536897
 s32 __cdecl ImgWriteAuto_Startup(void)
 {
-    RE_GLOBAL(0x006C52B4, void *) = ImgWriteAuto_host->Acquire(STR(0x006360D4), ImgWriteAuto_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C52B8, void *) = ImgWriteAuto_host->Acquire(STR(0x006360E8), ImgWriteAuto_param);   // "FILE.io"
+    RE_GLOBAL(0x006C52B4, void *) = ImgWriteAuto_host->Acquire(STR(RE_ADDR(0x006360D4)), ImgWriteAuto_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C52B8, void *) = ImgWriteAuto_host->Acquire(STR(RE_ADDR(0x006360E8)), ImgWriteAuto_param);   // "FILE.io"
     
     if (RE_GLOBAL(0x006C52B4, void *) == 0) {
-        ImgWriteAuto_host->Error(STR(0x006360F0));
+        ImgWriteAuto_host->Error(STR(RE_ADDR(0x006360F0)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C52B8, void *) == 0) {
-        ImgWriteAuto_host->Error(STR(0x00636124));
+        ImgWriteAuto_host->Error(STR(RE_ADDR(0x00636124)));
         return -1;
     }
     return 0;
@@ -69,20 +69,20 @@ RE_HOOK(0x00536CCD, ImgWriteAuto_WriteImage);
 
 // Handle of the dispatcher: [0] the chosen writer's vtable, [1] its open handle (8 bytes, MEMORY.workspace).
 #define g_wrAutoMem RE_GLOBAL(0x006C52B4, MemoryVtbl *)
-#define WRITEAUTO_VTBL 0x00636048
+#define WRITEAUTO_VTBL RE_ADDR(0x00636048)
 
 // 00536a95: picks the first other WRITEANIM module whose Accepts(name) is true and opens it.
 s32 __cdecl ImgWriteAuto_Open(void **handle, const char *name)
 {
-    void **h = g_wrAutoMem->Alloc(8, STR(0x006362B8), 0xe4);
+    void **h = g_wrAutoMem->Alloc(8, STR(RE_ADDR(0x006362B8)), 0xe4);
     if (h == 0)
         return -1;
-    s32 count = ImgWriteAuto_host->Exists(STR(0x006362E0));
+    s32 count = ImgWriteAuto_host->Exists(STR(RE_ADDR(0x006362E0)));
     for (s32 i = 0; i < count; i++) {
-        const char *modName = ImgWriteAuto_host->Enumerate(STR(0x006362EC), i);
+        const char *modName = ImgWriteAuto_host->Enumerate(STR(RE_ADDR(0x006362EC)), i);
         if (modName == 0)
             continue;
-        h[0] = ImgWriteAuto_host->Acquire(STR(0x006362F8), modName);
+        h[0] = ImgWriteAuto_host->Acquire(STR(RE_ADDR(0x006362F8)), modName);
         if (h[0] == 0)
             continue;
         ImgWriteVtbl *vt = (ImgWriteVtbl *)h[0];
@@ -93,13 +93,13 @@ s32 __cdecl ImgWriteAuto_Open(void **handle, const char *name)
                 return 0;
             }
             ImgWriteAuto_host->Release(h[0]);
-            g_wrAutoMem->Free(h, STR(0x00636364), 0x105);
+            g_wrAutoMem->Free(h, STR(RE_ADDR(0x00636364)), 0x105);
             return r;
         }
         ImgWriteAuto_host->Release(h[0]);
     }
-    ImgWriteAuto_host->Error(STR(0x0063630C));
-    g_wrAutoMem->Free(h, STR(0x0063633C), 0xfd);
+    ImgWriteAuto_host->Error(STR(RE_ADDR(0x0063630C)));
+    g_wrAutoMem->Free(h, STR(RE_ADDR(0x0063633C)), 0xfd);
     return -1;
 }
 RE_HOOK(0x00536A95, ImgWriteAuto_Open);
@@ -111,7 +111,7 @@ void __cdecl ImgWriteAuto_Close(void **handle)
     ((ImgWriteVtbl *)h[0])->Close(&h[1]);
     ImgWriteAuto_host->Release(h[0]);
     if (*handle != 0)
-        g_wrAutoMem->Free(*handle, STR(0x0063638C), 0x119);
+        g_wrAutoMem->Free(*handle, STR(RE_ADDR(0x0063638C)), 0x119);
     *handle = 0;
 }
 RE_HOOK(0x00536C18, ImgWriteAuto_Close);

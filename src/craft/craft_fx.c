@@ -194,7 +194,7 @@ void __cdecl Model_RemapMaterial(void* obj, u16 from, s32 to);       // src/main
 #define g_DataArchive     RE_GLOBAL(0x007051F0, s32)
 #define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
 #define g_FrontendActive  RE_GLOBAL(0x007041E0, u8)
-#define g_GlowLodDist     ((f32*)0x005E95D0)   // LOD distances of a craft model with effects
+#define g_GlowLodDist     ((f32*)RE_ADDR(0x005E95D0))   // LOD distances of a craft model with effects
 // Per-call caches of transformed normals / view directions, 16 slots keyed by index & 15.
 #define g_GlowNormals     RE_ARRAY(0x00645F80, HalVec3)
 #define g_GlowNormalKey   RE_ARRAY(0x00646040, u16)

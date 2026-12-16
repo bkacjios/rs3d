@@ -10,7 +10,7 @@
 #include <string.h>
 
 #define g_FileError          RE_GLOBAL(0x006E03E8, u32)
-#define g_FileCS             (((CRITICAL_SECTION*)(0x006E03F0)))
+#define g_FileCS             (((CRITICAL_SECTION*)(RE_ADDR(0x006E03F0))))
 #define g_DataDir            RE_ARRAY(0x006E0408, char)      // 264 bytes
 #define g_Files              RE_ARRAY(0x006E0510, GsysFile)  // [8]
 #define g_FileSysInitialized RE_GLOBAL(0x006E0D90, u8)

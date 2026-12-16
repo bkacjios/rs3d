@@ -14,8 +14,10 @@ between the releases: `docs/versions.md`.
 ## Build options
 
 - `-DRE_STANDALONE=ON`: build `Rogue Squadron RE.exe`, which runs without the original EXE, instead of the hook DLL.
-  `tools/make_exe.py` takes the game's data from your original EXE (`-DRE_ORIGINAL_EXE=<path>`, default
-  `../work/game/original.exe`; needs Python with `pefile`). The result contains copyrighted data: never publish it. The
+  `tools/make_image.py` makes an object file of the game's data from your original EXE (`-DRE_ORIGINAL_EXE=<path>`, default
+  `../work/game/original.exe`; needs Python with `pefile`), and the linker places it like any other; the code reaches it
+  with `RE_GLOBAL`, `RE_ARRAY` and `RE_ADDR` only. To check that no original address is left, build with
+  `-DRE_IMAGE_BASE=0x10000000` and run `tools/check_image.py` on its `rogue_re.exe`. The result contains copyrighted data: never publish it. The
   libraries the game was linked with are replaced (`src/re/libs.c`): the compiler's C library, with the parts of the
   MSVC 5 debug CRT that the game can notice rewritten in `src/re/libs_crt.h`, and the original releases of zlib 1.0.9
   and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init` first) with INSANE's changes applied

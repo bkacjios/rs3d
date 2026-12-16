@@ -20,9 +20,9 @@ static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Code.c";
 #define g_scriptDefaultConstants RE_ARRAY(0x00632CC0, ClamiConstant)
 #define g_scriptFunctionTable    RE_GLOBAL(0x00632CD8, ClamiFunction *)
 #define g_scriptConstantTable    RE_GLOBAL(0x00632CDC, ClamiConstant *)
-#define g_scriptLecModule        ((void *)0x00632CE0)
-#define g_scriptInterface        ((void *)0x00632CF0)
-#define g_scriptDebugInterface   ((void *)0x00632D38)
+#define g_scriptLecModule        ((void *)RE_ADDR(0x00632CE0))
+#define g_scriptInterface        ((void *)RE_ADDR(0x00632CF0))
+#define g_scriptDebugInterface   ((void *)RE_ADDR(0x00632D38))
 #define g_scriptMaxCode          RE_GLOBAL(0x00632D44, s32)
 #define g_scriptMaxThreads       RE_GLOBAL(0x00632D48, s32)
 #define g_scriptPrecompile       RE_GLOBAL(0x00632D4C, s32)
@@ -43,8 +43,8 @@ static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Code.c";
 #define g_scriptThreads          RE_GLOBAL(0x006B4920, ClamiThread *)
 #define g_scriptDebugFlags       RE_GLOBAL(0x006B4924, u32)
 #define g_scriptStepMode         RE_GLOBAL(0x006B4928, s32)
-#define g_scriptEmptyString      ((const char *)0x006B4930)
-#define g_scriptEmptyString2     ((const char *)0x006B492C)   // "" (the "compiled" tag of the debug view)
+#define g_scriptEmptyString      ((const char *)RE_ADDR(0x006B4930))
+#define g_scriptEmptyString2     ((const char *)RE_ADDR(0x006B492C))   // "" (the "compiled" tag of the debug view)
 
 enum { kThreadSize = 0x54C4 };
 

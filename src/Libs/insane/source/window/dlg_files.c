@@ -439,7 +439,7 @@ s32 __cdecl Win_FileListProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s
         if (a == 0x1a) {
             Dlg_Strcpy((char *)p1, l->path);
         } else if (a == 0x1b) {
-            Dlg_Strcpy((char *)p1, l->selected >= 0 ? l->names[l->selected] : (const char *)0x006D00E4);
+            Dlg_Strcpy((char *)p1, l->selected >= 0 ? l->names[l->selected] : (const char *)RE_ADDR(0x006D00E4));
         }
         return res;
     default:

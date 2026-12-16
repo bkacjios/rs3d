@@ -7,12 +7,12 @@
 RE_FUNC(0x005A3C30, char*, __cdecl, CRT_getenv, (const char* name));
 RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));
 
-#define g_glideModeLists  ((u8*)0x006d12fa)    // per board 0xc bytes (2 GlideModeEntry; a third spills into the next board)
-#define g_glideDll        (*(HMODULE*)0x006d132c)
-#define g_glideDllLoaded  (*(u8*)0x006d1514)
+#define g_glideModeLists  ((u8*)RE_ADDR(0x006D12FA))    // per board 0xc bytes (2 GlideModeEntry; a third spills into the next board)
+#define g_glideDll        (*(HMODULE*)RE_ADDR(0x006D132C))
+#define g_glideDllLoaded  (*(u8*)RE_ADDR(0x006D1514))
 u8 glide_IsDllPresent(void);
 s32 glide_LoadDll(void);
-#define g_glideFirstSlot  ((void**)0x006d1330)
+#define g_glideFirstSlot  ((void**)RE_ADDR(0x006D1330))
 
 // 00576850: is glide2x.dll anywhere on the search path?
 u8 glide_IsDllPresent(void)
@@ -30,12 +30,12 @@ RE_HOOK(0x00576850, glide_IsDllPresent);
 // board gets three modes (the third spills into the next board's list).
 void __fastcall glide_EnumerateDevices(VideoDeviceList* list)
 {
-    char* old = CRT_getenv((const char*)0x0063b558);       // "FX_GLIDE_NO_SPLASH"
+    char* old = CRT_getenv((const char*)RE_ADDR(0x0063B558));       // "FX_GLIDE_NO_SPLASH"
     if (old == NULL)
         g_glideSavedNoSplash[0] = 0;
     else
         memcpy(g_glideSavedNoSplash, old, strlen(old) + 1);
-    CRT_putenv((const char*)0x0063b540);                   // "FX_GLIDE_NO_SPLASH=1"
+    CRT_putenv((const char*)RE_ADDR(0x0063B540));                   // "FX_GLIDE_NO_SPLASH=1"
     if (!glide_IsDllPresent())
         return;
     if (!g_glideDllLoaded) {

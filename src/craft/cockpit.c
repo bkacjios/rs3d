@@ -1313,7 +1313,7 @@ RE_HOOK(0x004165BC, Craft_SweepObjects);
 #define g_LoopEventsC    RE_GLOBAL(0x00704D38, u32)    // g_LoopEvents
 #define g_CurPlayer      RE_GLOBAL(0x00704D34, u8)
 // Per-viewport fixed camera objects, stride 0x3e0 (the default chase camera of each player). [I]
-#define g_ViewCameras    (((u8*)(0x007065B8)))
+#define g_ViewCameras    (((u8*)(RE_ADDR(0x007065B8))))
 
 void __cdecl Secondary_FreeAll(void);   // xwing.c
 void __cdecl Speeder_NotifyCableCut(void);   // speeder.c
@@ -1615,7 +1615,7 @@ RE_HOOK(0x00413576, Craft_InCrashGrace);
 #define g_MissionOver     RE_GLOBAL(0x007064A0, u8)    // [I] set at the end of a mission: hits ignored
 #define g_ObjLists        RE_ARRAY(0x007071A0, u16)
 #define g_GameInfoFlags1  RE_GLOBAL(0x00704240, u32)   // bits 0x20 / 0x40: no craft force effects [I]
-#define g_CraftFFParams   ((u8*)0x00645EB8)            // 0xc-byte gsys_FFPlayEffect params per effect
+#define g_CraftFFParams   ((u8*)RE_ADDR(0x00645EB8))            // 0xc-byte gsys_FFPlayEffect params per effect
 RE_FUNC(0x00584DF0, u8, __fastcall, gsys_FFIsEffectValid, (s32 id));
 RE_FUNC(0x00584D50, u8, __fastcall, gsys_FFStopEffect, (s32 id));
 RE_FUNC(0x00584C50, s32, __fastcall, gsys_FFPlayEffect, (u8 joystick, u16* params));

@@ -57,21 +57,21 @@ RE_FUNC(0x0056E960, u8, __fastcall, hud_ClearObjectViewFlags, (HalObject* obj));
 #define g_GoalsHidden       RE_GLOBAL(0x00704946, u8)    // goal bits: not listed, not read out
 #define g_WipeColour        RE_ARRAY(0x00704CBC, u8)     // [4] Hud_StartWipe colour; [3] != 0: wipe out
 #define g_HudAlpha          RE_GLOBAL(0x00704CC0, f32)   // overlay alpha, 0 while paused
-#define g_LevelGoalSlots    ((u8*)0x005FA218)            // [level][4] goal text ids, 0 = none
-#define g_LevelGoalSpeech   ((u8*)0x005FA268)            // [level][4] goal speech - 0x2c0, 0xff = none
-#define g_HudCraftNames     ((const char**)0x005FA190)   // per craft type, "ov/..." icon
-#define g_HudSecNames       ((const char**)0x005FA1B8)   // per secondary icon, "%s" of "ov/ov_2_%s"
-#define g_HudSecLvColour    ((u32*)0x005FA1C8)           // per upgrade level
-#define g_HudSecColour      ((u32*)0x005FA1D8)           // per upgrade level
-#define g_HudHealthPal      ((u8(*)[8])0x005FA1E8)       // [0] crash grace, [1..4] full to empty; 2 RGBA
-#define g_HudMenuAudio      ((HudMenuItem*)0x005FA388)   // menu 2; [17] is the speech volume row
-#define g_LogoLight         ((void*)0x005FA4C0)          // HalLight of the logo canopy
+#define g_LevelGoalSlots    ((u8*)RE_ADDR(0x005FA218))            // [level][4] goal text ids, 0 = none
+#define g_LevelGoalSpeech   ((u8*)RE_ADDR(0x005FA268))            // [level][4] goal speech - 0x2c0, 0xff = none
+#define g_HudCraftNames     ((const char**)RE_ADDR(0x005FA190))   // per craft type, "ov/..." icon
+#define g_HudSecNames       ((const char**)RE_ADDR(0x005FA1B8))   // per secondary icon, "%s" of "ov/ov_2_%s"
+#define g_HudSecLvColour    ((u32*)RE_ADDR(0x005FA1C8))           // per upgrade level
+#define g_HudSecColour      ((u32*)RE_ADDR(0x005FA1D8))           // per upgrade level
+#define g_HudHealthPal      ((u8(*)[8])RE_ADDR(0x005FA1E8))       // [0] crash grace, [1..4] full to empty; 2 RGBA
+#define g_HudMenuAudio      ((HudMenuItem*)RE_ADDR(0x005FA388))   // menu 2; [17] is the speech volume row
+#define g_LogoLight         ((void*)RE_ADDR(0x005FA4C0))          // HalLight of the logo canopy
 #define g_LogoDir           RE_GLOBAL(0x005FA530, HalVec3)
-#define g_ExplosionTex      ((u16*)0x00704120)           // "explo2_IMGS" frames
+#define g_ExplosionTex      ((u16*)RE_ADDR(0x00704120))           // "explo2_IMGS" frames
 #define g_particleColors    RE_GLOBAL(0x00704CC8, u32*)
-#define g_PlayerHealth(p)   (*(f32*)(0x00704D40 + (p) * 0x2A0 + 0xC4))
-#define g_PlayerMaxHealth(p) (*(f32*)(0x00704D40 + (p) * 0x2A0 + 0xC8))
-#define g_PlayerCrashGrace(p) (*(f32*)(0x00704D40 + (p) * 0x2A0 + 0xCC))
+#define g_PlayerHealth(p)   (*(f32*)(RE_ADDR(0x00704D40) + (p) * 0x2A0 + 0xC4))
+#define g_PlayerMaxHealth(p) (*(f32*)(RE_ADDR(0x00704D40) + (p) * 0x2A0 + 0xC8))
+#define g_PlayerCrashGrace(p) (*(f32*)(RE_ADDR(0x00704D40) + (p) * 0x2A0 + 0xCC))
 #define g_ProfileSecondary  RE_GLOBAL(0x00704942, u8)    // secondary weapon type
 #define g_Lives             RE_ARRAY(0x00704940, s8)
 #define g_GameFlags2        RE_GLOBAL(0x00704240, u32)   // GameInfo flags word 2 (menu flag 8 rows)
@@ -220,14 +220,14 @@ static inline void Hud_PushNode(void** head, void* node)
 static inline HudMenuItem* Hud_MenuItems(s32 id)
 {
     if (id == 0)
-        return (HudMenuItem*)0x005FA2C0;
+        return (HudMenuItem*)RE_ADDR(0x005FA2C0);
     if (id == 1)
-        return (HudMenuItem*)0x005FA330;
+        return (HudMenuItem*)RE_ADDR(0x005FA330);
     if (id == 2)
-        return (HudMenuItem*)0x005FA388;
+        return (HudMenuItem*)RE_ADDR(0x005FA388);
     if (id == 3)
-        return (HudMenuItem*)0x005FA430;
-    return (HudMenuItem*)0x005FA478;
+        return (HudMenuItem*)RE_ADDR(0x005FA430);
+    return (HudMenuItem*)RE_ADDR(0x005FA478);
 }
 
 // 0x0047a310: copies src (if any) to out, then replaces the first character of the file name

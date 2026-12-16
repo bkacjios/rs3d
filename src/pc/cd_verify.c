@@ -35,7 +35,7 @@ typedef int (__cdecl *FileLengthFn)(int file);
 void __cdecl CD_VerifyDisc()
 {
     char path[80];
-    wor_SetDiskMessage(STR(0x0060DD4C));          // "TXT_REINSERT_CD ..."
+    wor_SetDiskMessage(STR(RE_ADDR(0x0060DD4C)));          // "TXT_REINSERT_CD ..."
 
 #ifdef RE_GOG
     const bool checkCd = false;
@@ -45,67 +45,67 @@ void __cdecl CD_VerifyDisc()
     RegReadFn regRead = *((RegReadFn*)(g_RegIface + 0x14));
 
     if (!checkCd) {
-        if (regRead(STR(0x0060E044), path, 0x50) == 0) {      // "Source Dir"
-            CRT_strcat(path, STR(0x0060E050));                  // "Rogue\Data\"
+        if (regRead(STR(RE_ADDR(0x0060E044)), path, 0x50) == 0) {      // "Source Dir"
+            CRT_strcat(path, STR(RE_ADDR(0x0060E050)));                  // "Rogue\Data\"
             Bundle_Config(6, path, 0);
         }
         return;
     }
 
-    if (regRead(STR(0x0060DDA8), path, 0x50) == 0) {          // "CD Path"
+    if (regRead(STR(RE_ADDR(0x0060DDA8)), path, 0x50) == 0) {          // "CD Path"
         if (GetDriveTypeA(path) == DRIVE_CDROM) {
             char bundle[128];
             CRT_strcpy(bundle, path);
-            CRT_strcat(bundle, STR(0x0060DDB0));                // "\Rogue\Data\bundle.000"
+            CRT_strcat(bundle, STR(RE_ADDR(0x0060DDB0)));                // "\Rogue\Data\bundle.000"
             FileOpenFn fopenFn = ((FileOpenFn)(g_FileIface[0]));
             FileCloseFn fcloseFn = ((FileCloseFn)(g_FileIface[1]));
             FileLengthFn flenFn = ((FileLengthFn)(g_FileIface[7]));
-            int f = fopenFn(bundle, STR(0x0060DDC8));           // opened for writing must FAIL
+            int f = fopenFn(bundle, STR(RE_ADDR(0x0060DDC8)));           // opened for writing must FAIL
             if (f == 0) {
                 char label[16];
                 char volume[128];
-                CRT_sprintf(label, STR(0x0060DDEC), 1.0);       // "ROGUE_%.3f" -> "ROGUE_1.000"
+                CRT_sprintf(label, STR(RE_ADDR(0x0060DDEC)), 1.0);       // "ROGUE_%.3f" -> "ROGUE_1.000"
                 label[7] = '_';                                  // -> "ROGUE_1_000"
                 for (;;) {
                     if (GetVolumeInformationA(path, volume, 0x80, NULL, NULL, NULL, NULL, 0)) {
                         if (strncmp(volume, label, strlen(label) - 1) == 0) {
                             char dir[128];
                             CRT_strcpy(dir, path);
-                            CRT_strcat(dir, STR(0x0060DE58));   // "\Rogue\Data\"
+                            CRT_strcat(dir, STR(RE_ADDR(0x0060DE58)));   // "\Rogue\Data\"
                             Bundle_Config(6, dir, 0);
-                            int tga = fopenFn(STR(0x0060DE6C), STR(0x0060DE68));
+                            int tga = fopenFn(STR(RE_ADDR(0x0060DE6C)), STR(RE_ADDR(0x0060DE68)));
                             if (tga != 0) {
                                 int size = flenFn(tga);
                                 if (size == 0xB00000) {
                                     fcloseFn(tga);
                                     return;
                                 }
-                                gsys_LogPrintf(STR(0x0060DEB4), STR(0x0060DE90), size, 0xB00000);
+                                gsys_LogPrintf(STR(RE_ADDR(0x0060DEB4)), STR(RE_ADDR(0x0060DE90)), size, 0xB00000);
                                 fcloseFn(tga);
                             } else {
-                                gsys_LogPrintf(STR(0x0060DF0C), STR(0x0060DEE8));
+                                gsys_LogPrintf(STR(RE_ADDR(0x0060DF0C)), STR(RE_ADDR(0x0060DEE8)));
                             }
                         } else {
-                            gsys_LogPrintf(STR(0x0060DDF8), volume, label);
+                            gsys_LogPrintf(STR(RE_ADDR(0x0060DDF8)), volume, label);
                         }
                     } else {
-                        gsys_LogPrintf(STR(0x0060DE30), GetLastError());
+                        gsys_LogPrintf(STR(RE_ADDR(0x0060DE30)), GetLastError());
                     }
                     char msg[512];
-                    CRT_sprintf(msg, STR(0x0060DF24), label);  // "TXT_INSERT_CD ..."
+                    CRT_sprintf(msg, STR(RE_ADDR(0x0060DF24)), label);  // "TXT_INSERT_CD ..."
                     wor_SetDiskMessage(msg);
                     Fett_PumpInput(0, 0);
                 }
             }
             fcloseFn(f);
-            gsys_LogPrintf(STR(0x0060DDCC));                    // "CDERR: The CD is writeable"
+            gsys_LogPrintf(STR(RE_ADDR(0x0060DDCC)));                    // "CDERR: The CD is writeable"
         } else {
-            gsys_LogPrintf(STR(0x0060DF80));                    // CD_PATH not a CD-ROM
+            gsys_LogPrintf(STR(RE_ADDR(0x0060DF80)));                    // CD_PATH not a CD-ROM
         }
     } else {
-        gsys_LogPrintf(STR(0x0060DFB0));                        // no CD_PATH key
+        gsys_LogPrintf(STR(RE_ADDR(0x0060DFB0)));                        // no CD_PATH key
     }
-    wor_SetDiskMessage(STR(0x0060DFD4));                        // "TXT_REINSTALL_FROM_CD ..."
+    wor_SetDiskMessage(STR(RE_ADDR(0x0060DFD4)));                        // "TXT_REINSTALL_FROM_CD ..."
     Fett_PumpInput(0, 0);
     CRT_exit(0);
 }

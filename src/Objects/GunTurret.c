@@ -277,7 +277,7 @@ RE_HOOK(0x0049EFDE, Turret_OnAiReset);
 // sound runs while turning faster than 10 degrees.
 __attribute__((noinline)) void __cdecl Turret_UpdateMove(void* vars, f32 dt)
 {
-    HalVec3* const kForward = ((HalVec3*)(0x005FE1D8));   // (0, 0, 1)
+    HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FE1D8)));   // (0, 0, 1)
     HalVec3 savedFwd = {VarAt(f32, vars, 0xc), VarAt(f32, vars, 0x10), VarAt(f32, vars, 0x14)};
     HalMatrix tilt;
     hal_MtxSetRotX(&tilt, VarAt(f32, vars, 0x60));

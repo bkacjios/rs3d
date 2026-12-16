@@ -158,8 +158,8 @@ RE_HOOK(0x00587640, gsys_FatalError);
 void __cdecl gsys_AppThreadDone()
 {
     if (!SetEvent(g_hAppDoneEvent))
-        gsys_AssertFail(((const char*)(0x0063E3F4)),   // "SetEvent hal done event"
-                        ((const char*)(0x0063E384)),   // "boot.c"
+        gsys_AssertFail(((const char*)(RE_ADDR(0x0063E3F4))),   // "SetEvent hal done event"
+                        ((const char*)(RE_ADDR(0x0063E384))),   // "boot.c"
                         0x238);
     Sleep(INFINITE);
 }

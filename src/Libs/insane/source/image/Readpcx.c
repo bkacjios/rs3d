@@ -29,15 +29,15 @@ s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette);
 // 00539de7
 s32 __cdecl ImgPcx_Startup(void)
 {
-    RE_GLOBAL(0x006C53EC, void *) = ImgPcx_host->Acquire(STR(0x00636F7C), ImgPcx_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53F0, void *) = ImgPcx_host->Acquire(STR(0x00636F90), ImgPcx_param);   // "FILE.io"
+    RE_GLOBAL(0x006C53EC, void *) = ImgPcx_host->Acquire(STR(RE_ADDR(0x00636F7C)), ImgPcx_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C53F0, void *) = ImgPcx_host->Acquire(STR(RE_ADDR(0x00636F90)), ImgPcx_param);   // "FILE.io"
     
     if (RE_GLOBAL(0x006C53EC, void *) == 0) {
-        ImgPcx_host->Error(STR(0x00636F98));
+        ImgPcx_host->Error(STR(RE_ADDR(0x00636F98)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C53F0, void *) == 0) {
-        ImgPcx_host->Error(STR(0x00636FCC));
+        ImgPcx_host->Error(STR(RE_ADDR(0x00636FCC)));
         return -1;
     }
     return 0;
@@ -59,7 +59,7 @@ void __cdecl ImgPcx_Close(void **handle)
         if (RdPtr(*handle, 0x80) != 0)
             ((FreeFn)RE_GLOBAL(0x006C53F0, void **)[1])(RdPtr(*handle, 0x80));
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53EC, void **)[1])(*handle, STR(0x00637168), 280);
+            ((MemFreeFn)RE_GLOBAL(0x006C53EC, void **)[1])(*handle, STR(RE_ADDR(0x00637168)), 280);
         *handle = 0;
     }
 }
@@ -119,12 +119,12 @@ RE_FUNC(0x005307C0, void, __cdecl, Bitmap_CopyRows,
 // read, +0x88 ImgAuto_CountChain(), +0x8c name, +0x154 scratch name.
 s32 __cdecl ImgPcx_Open(void **handle, const char *name)
 {
-    u8 *h = g_pcxMem->Alloc(0x21c, STR(0x006370C0), 0xe9);
+    u8 *h = g_pcxMem->Alloc(0x21c, STR(RE_ADDR(0x006370C0)), 0xe9);
     if (h == 0) {
-        ImgPcx_host->Error(STR(0x0063713C));
+        ImgPcx_host->Error(STR(RE_ADDR(0x0063713C)));
         return -1;
     }
-    void *file = ((void *(__cdecl *)(const char *, const char *))g_pcxFilio->Open)(name, STR(0x006370E8));
+    void *file = ((void *(__cdecl *)(const char *, const char *))g_pcxFilio->Open)(name, STR(RE_ADDR(0x006370E8)));
     memcpy(h + 0x80, &file, sizeof file);
     s32 r;
     if (file == 0) {
@@ -141,10 +141,10 @@ s32 __cdecl ImgPcx_Open(void **handle, const char *name)
             return 0;
         }
         r = -0x66;
-        ImgPcx_host->Error(STR(0x006370EC), name);
+        ImgPcx_host->Error(STR(RE_ADDR(0x006370EC)), name);
         g_pcxFilio->Close(file);
     }
-    g_pcxMem->Free(h, STR(0x00637114), 0x101);
+    g_pcxMem->Free(h, STR(RE_ADDR(0x00637114)), 0x101);
     return r;
 }
 RE_HOOK(0x00539FFB, ImgPcx_Open);
@@ -168,9 +168,9 @@ s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
     u32 rowStep = (u32)((s16) * (u16 *)(h + 8) + 1);
     u32 rows = (u32)((s16) * (u16 *)(h + 10) + 1);
     u32 size = rowStep * rows;
-    u8 *buf = g_pcxMem->Alloc(size, STR(0x00637190), 0x157);
+    u8 *buf = g_pcxMem->Alloc(size, STR(RE_ADDR(0x00637190)), 0x157);
     if (buf == 0) {
-        ImgPcx_host->Error(STR(0x006371E0));
+        ImgPcx_host->Error(STR(RE_ADDR(0x006371E0)));
         return -0x65;
     }
     typedef s32(__cdecl * GetcFn)(void *);
@@ -194,7 +194,7 @@ s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
         Bitmap_CopyRows(bm->bits, buf, 0, 0, 0, 0, bytes, (s32)rows, bm->width, (s32)rowStep);
     }
     if (buf != 0)
-        g_pcxMem->Free(buf, STR(0x006371B8), 0x171);
+        g_pcxMem->Free(buf, STR(RE_ADDR(0x006371B8)), 0x171);
     getc_(file);
     if (palette == 0) {
         g_pcxFilio->Seek(file, 0x300, 1);

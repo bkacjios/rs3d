@@ -17,7 +17,7 @@ RE_FUNC(0x00504529, void, __cdecl, dbs_DatabaseClose, (void *db));
 // 004fc6b8
 s32 __cdecl FettText_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0x384, 0x00617430, 0xb7);
+    s32 r = FettClassAlloc(out, 0x384, RE_ADDR(0x00617430), 0xb7);
     if (r != 0)
         return r;
     FettObject *o = *out;
@@ -129,7 +129,7 @@ RE_HOOK(0x004FC91D, FettText_ReadScript);
 s32 __cdecl FettText_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x00617620));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x00617620)));
     g_fettFile->Printf(file, "%sTEXT\n", pad);
     g_fettFile->Printf(file, "%s\t%ld %lx %lx %d %d %d %d\n", pad, FIELD(obj, 0x1f0), FIELD(obj, 0x1f4),
                        FIELD(obj, 0x1f8), FIELD(obj, 0x1fc), FIELD(obj, 0x200), FIELD(obj, 0x204), FIELD(obj, 0x208));
@@ -180,7 +180,7 @@ void __cdecl FettText_Refresh(FettObject *obj, s32 force)
             void *db = (void *)FIELD(obj, 0x210);
             dbs_RecordSeek_t(db, FIELD(obj, 0x214), 0);
             s32 size = dbs_FieldSize_t(db, FIELD(obj, 0x218));
-            char *buf = g_fettMem->Alloc(size + 5, STR(0x006176C8), 0x208);
+            char *buf = g_fettMem->Alloc(size + 5, STR(RE_ADDR(0x006176C8)), 0x208);
             FIELD(obj, 0x1e4) = (s32)buf;
             if (buf != 0) {
                 dbs_FieldGet_t(db, buf + 4, size, FIELD(obj, 0x218));
@@ -201,10 +201,10 @@ void __cdecl FettText_Refresh(FettObject *obj, s32 force)
         }
     } else if (FIELD(obj, 0x1e0) != 0) {
         const char *str = ((const char *(__cdecl *)(s32, s32))g_textTableSvc[2])(0, FIELD(obj, 0x1e0));
-        char *buf = g_fettMem->Alloc(Crt_Strlen_t(str) + 5, STR(0x006176F0), 0x22e);
+        char *buf = g_fettMem->Alloc(Crt_Strlen_t(str) + 5, STR(RE_ADDR(0x006176F0)), 0x22e);
         FIELD(obj, 0x1e4) = (s32)buf;
         if (buf != 0) {
-            Crt_Sprintf_t(buf, STR(0x00617718), FIELD(obj, 0x20c));   // "^f%02d"
+            Crt_Sprintf_t(buf, STR(RE_ADDR(0x00617718)), FIELD(obj, 0x20c));   // "^f%02d"
             Crt_Strcpy(buf + 4, str);
         }
     }

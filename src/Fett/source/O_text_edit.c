@@ -9,7 +9,7 @@ RE_FUNC(0x004F1F87, void, __cdecl, FettObject_Fn4f1f87_t, (s32 p));
 RE_FUNC(0x004EAF35, void, __cdecl, Fett_RunFrameDrawFirst_t, (s32 a));
 #define g_guiSvc_t RE_GLOBAL(0x00708640, void **)
 #define RUN_DIALOG(tmpl) (((s32(__cdecl *)(s32, void *))g_guiSvc_t[0x98 / 4])(0, (void *)(tmpl)))
-#define PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define PATCH(addr, var) (RE_AT(addr, s32 *) = &(var))
 #define TEXT_OBJ RE_GLOBAL(0x00672994, FettObject *)
 #define TEXT_FLAG RE_GLOBAL(0x0067298C, s32)
 #define RGB(r, g, b) (((r) & 0xff) | (((g) & 0xff) << 8) | (((b) & 0xff) << 16))
@@ -36,15 +36,15 @@ void __cdecl FettText_EditRects(FettObject *obj)
 {
     s32 v78 = FIELD(obj, 0x78), v7c = FIELD(obj, 0x7c), v84 = FIELD(obj, 0x84), v80 = FIELD(obj, 0x80);
     s32 a = FIELD(obj, 0x324), b = FIELD(obj, 0x328), c = FIELD(obj, 0x32c), d = FIELD(obj, 0x330);
-    PATCH(0x0061683C, v78);
-    PATCH(0x00616898, v7c);
-    PATCH(0x00616AC0, v80);
-    PATCH(0x00616A64, v84);
-    PATCH(0x00616B78, a);
-    PATCH(0x00616BD4, b);
-    PATCH(0x00616950, c);
-    PATCH(0x006169AC, d);
-    if (RUN_DIALOG(0x00616C88) != 0)
+    PATCH(RE_ADDR(0x0061683C), v78);
+    PATCH(RE_ADDR(0x00616898), v7c);
+    PATCH(RE_ADDR(0x00616AC0), v80);
+    PATCH(RE_ADDR(0x00616A64), v84);
+    PATCH(RE_ADDR(0x00616B78), a);
+    PATCH(RE_ADDR(0x00616BD4), b);
+    PATCH(RE_ADDR(0x00616950), c);
+    PATCH(RE_ADDR(0x006169AC), d);
+    if (RUN_DIALOG(RE_ADDR(0x00616C88)) != 0)
         return;
     FIELD(obj, 0x78) = v78;
     FIELD(obj, 0x7c) = v7c;
@@ -73,27 +73,27 @@ void __cdecl FettText_EditOptions(FettObject *obj)
     s32 flag20 = (f & 0x20) != 0;
     s32 v20c = FIELD(obj, 0x20c), v1fc = FIELD(obj, 0x1fc), v200 = FIELD(obj, 0x200), v204 = FIELD(obj, 0x204),
         v208 = FIELD(obj, 0x208);
-    PATCH(0x00615EB4, c70r);
-    PATCH(0x00615F10, c70g);
-    PATCH(0x00615F6C, c70b);
-    PATCH(0x00615FC8, v330);
-    PATCH(0x006160DC, c4r);
-    PATCH(0x00616138, c4g);
-    PATCH(0x00616194, c4b);
-    PATCH(0x006162A8, c8r);
-    PATCH(0x00616304, c8g);
-    PATCH(0x00616360, c8b);
-    PATCH(0x00616418, vert);
-    PATCH(0x006163BC, horiz);
-    PATCH(0x00616474, flag4);
-    PATCH(0x006164D0, style);
-    PATCH(0x0061652C, flag20);
-    PATCH(0x00616588, v20c);
-    PATCH(0x0061669C, v1fc);
-    PATCH(0x006166F8, v200);
-    PATCH(0x00616754, v204);
-    PATCH(0x006167B0, v208);
-    if (RUN_DIALOG(0x00616808) != 0)
+    PATCH(RE_ADDR(0x00615EB4), c70r);
+    PATCH(RE_ADDR(0x00615F10), c70g);
+    PATCH(RE_ADDR(0x00615F6C), c70b);
+    PATCH(RE_ADDR(0x00615FC8), v330);
+    PATCH(RE_ADDR(0x006160DC), c4r);
+    PATCH(RE_ADDR(0x00616138), c4g);
+    PATCH(RE_ADDR(0x00616194), c4b);
+    PATCH(RE_ADDR(0x006162A8), c8r);
+    PATCH(RE_ADDR(0x00616304), c8g);
+    PATCH(RE_ADDR(0x00616360), c8b);
+    PATCH(RE_ADDR(0x00616418), vert);
+    PATCH(RE_ADDR(0x006163BC), horiz);
+    PATCH(RE_ADDR(0x00616474), flag4);
+    PATCH(RE_ADDR(0x006164D0), style);
+    PATCH(RE_ADDR(0x0061652C), flag20);
+    PATCH(RE_ADDR(0x00616588), v20c);
+    PATCH(RE_ADDR(0x0061669C), v1fc);
+    PATCH(RE_ADDR(0x006166F8), v200);
+    PATCH(RE_ADDR(0x00616754), v204);
+    PATCH(RE_ADDR(0x006167B0), v208);
+    if (RUN_DIALOG(RE_ADDR(0x00616808)) != 0)
         return;
     FIELD(obj, 0x1f0) &= ~3;
     if (horiz == 1)
@@ -180,23 +180,23 @@ void __cdecl FettText_EditProperties(FettObject *obj)
         c6a = ((u32)FIELD(obj, 0x6c) >> 24) & 0xff;
     s32 c4r = FIELD(obj, 0x74) & 0xff, c4g = (FIELD(obj, 0x74) >> 8) & 0xff, c4b = (FIELD(obj, 0x74) >> 16) & 0xff,
         c4a = ((u32)FIELD(obj, 0x74) >> 24) & 0xff;
-    PATCH(0x006154CC, v94);
-    PATCH(0x00615584, mode);
-    PATCH(0x00615528, align);
-    PATCH(0x0061563C, f400);
-    PATCH(0x0061591C, bits);
-    PATCH(0x00615978, v64);
-    PATCH(0x006159D4, v68);
-    PATCH(0x00615A30, c6r);
-    PATCH(0x00615A8C, c6g);
-    PATCH(0x00615AE8, c6b);
-    PATCH(0x00615B44, c6a);
-    PATCH(0x00615C58, c4r);
-    PATCH(0x00615CB4, c4g);
-    PATCH(0x00615D10, c4b);
-    PATCH(0x00615D6C, c4a);
+    PATCH(RE_ADDR(0x006154CC), v94);
+    PATCH(RE_ADDR(0x00615584), mode);
+    PATCH(RE_ADDR(0x00615528), align);
+    PATCH(RE_ADDR(0x0061563C), f400);
+    PATCH(RE_ADDR(0x0061591C), bits);
+    PATCH(RE_ADDR(0x00615978), v64);
+    PATCH(RE_ADDR(0x006159D4), v68);
+    PATCH(RE_ADDR(0x00615A30), c6r);
+    PATCH(RE_ADDR(0x00615A8C), c6g);
+    PATCH(RE_ADDR(0x00615AE8), c6b);
+    PATCH(RE_ADDR(0x00615B44), c6a);
+    PATCH(RE_ADDR(0x00615C58), c4r);
+    PATCH(RE_ADDR(0x00615CB4), c4g);
+    PATCH(RE_ADDR(0x00615D10), c4b);
+    PATCH(RE_ADDR(0x00615D6C), c4a);
     RE_GLOBAL(0x006155E0, s32 *) = &TEXT_FLAG;
-    if (RUN_DIALOG(0x00615DC8) != 0)
+    if (RUN_DIALOG(RE_ADDR(0x00615DC8)) != 0)
         return;
     FIELD(obj, 0x94) = v94;
     FIELD(obj, 0x1f0) &= ~0x400;

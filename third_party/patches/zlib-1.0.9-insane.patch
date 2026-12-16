@@ -1,6 +1,6 @@
 --- a/filio.h
 +++ b/filio.h
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +/* The INSANE FILIO service table (src/Libs/insane/source/FILE/file.h FilioCoreVtbl) and where zfilio.c keeps it. */
 +#ifndef INSANE_FILIO_H
 +#define INSANE_FILIO_H
@@ -14,7 +14,8 @@
 +    void (*Flush)(void* file);
 +} InsaneFilio;
 +#ifndef INSANE_FILIO
-+#define INSANE_FILIO (*(InsaneFilio**)0x00708690)   /* g_zfilioFilio */
++extern unsigned char re_image[] __asm__("re_image");   /* the original data: src/re/hook.h, RE_ADDR */
++#define INSANE_FILIO (*(InsaneFilio**)(re_image + (0x00708690 - 0x005BF000)))   /* g_zfilioFilio */
 +#endif
 +#endif
 --- a/gzio.c

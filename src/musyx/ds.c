@@ -36,12 +36,12 @@
 #define g_dsLastTickQpc      RE_GLOBAL(0x006E19AC, u32)
 #define g_dsMaxFramesPerTick RE_GLOBAL(0x007C1D60, u32)
 #define g_dsProfTime_5953e5  RE_GLOBAL(0x007C1D64, u32)
-#define g_dsDevices          ((DS_DEVICE_ENTRY*)0x007C1D80)
+#define g_dsDevices          ((DS_DEVICE_ENTRY*)RE_ADDR(0x007C1D80))
 #define g_dsWaveFormat       RE_GLOBAL(0x007C2620, DS_WAVEFORMATEX)
 #define g_dsProfTime_591484  RE_GLOBAL(0x007C2634, u32)
 #define g_dsFramesThisTick   RE_GLOBAL(0x007C2638, u32)
 #define g_dsProfTime_599df6  RE_GLOBAL(0x007C263C, u32)
-#define g_salCtx             0x007C2640u
+#define g_salCtx             RE_ADDR(0x007C2640)
 #define g_dsNotify           RE_GLOBAL(0x007C3B40, DS_IDirectSoundNotify*)
 #define g_dsPrimary          RE_GLOBAL(0x007C3B44, DS_IDirectSoundBuffer*)
 #define g_dsDevice           RE_GLOBAL(0x007C3B48, DS_IDirectSound*)
@@ -66,7 +66,7 @@ RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
 RE_FUNC(0x005BB08A, s32, __stdcall, game_DirectSoundCreate, (void* guid, void* ppDS, void* outer));
 RE_FUNC(0x005BB090, s32, __stdcall, game_DirectSoundEnumerateA, (void* cb, void* ctx));
 
-#define IID_IDirectSoundNotify_addr 0x005E5CF8u
+#define IID_IDirectSoundNotify_addr RE_ADDR(0x005E5CF8)
 
 void __cdecl s3dHandle(void);
 void __cdecl seqHandle(void);

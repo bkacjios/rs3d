@@ -12,6 +12,7 @@ typedef uint64_t u64;
 #include "re/libs_crt.h"
 #include "Libs/insane/source/core.h"
 #include "Libs/insane/source/image/gif_lzw.c"
+__asm__(".globl re_image\n.set re_image, 0x5BF000");   // the patched zlib finds its file functions in the original data
 #include "zlib.h"
 #define JPEG_HEADER_ONLY
 #include "jpeglib.h"

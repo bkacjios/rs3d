@@ -3,7 +3,7 @@
 #include "fett_classio.h"
 
 #define g_guiSvc_ge RE_GLOBAL(0x00708640, void **)
-#define PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define PATCH(addr, var) (RE_AT(addr, s32 *) = &(var))
 
 RE_FUNC(0x004FF910, void, __cdecl, FettGraphic_Refresh_ge, (FettObject *obj, s32 force));
 
@@ -16,7 +16,7 @@ void __cdecl FettGraphic_EditText(FettObject *obj)
     if (FIELD(obj, 0x1e0) == 0)
         return;
     s32 choice = ((s32(__cdecl *)(s32, const char *, s32, void *, s32))g_guiSvc_ge[0x7c / 4])(
-        0, "^f02Manipulate Graphic", 5, (void *)0x00618A30, 0);
+        0, "^f02Manipulate Graphic", 5, (void *)RE_ADDR(0x00618A30), 0);
     switch (choice) {
     case 0:
         FIELD(obj, 0xb34) ^= 0x8;
@@ -188,23 +188,23 @@ void __cdecl FettGraphic_EditProperties(FettObject *obj)
     u32 c6c = FIELD(obj, 0x6c), c74 = FIELD(obj, 0x74);
     s32 r6c = c6c & 0xff, g6c = (c6c >> 8) & 0xff, b6c = (c6c >> 16) & 0xff, a6c = (c6c >> 24) & 0xff;
     s32 r74 = c74 & 0xff, g74 = (c74 >> 8) & 0xff, b74 = (c74 >> 16) & 0xff, a74 = (c74 >> 24) & 0xff;
-    PATCH(0x0061785C, v94);
-    PATCH(0x006178B8, side);
-    PATCH(0x00617914, modeA);
-    PATCH(0x006179CC, anchor);
-    PATCH(0x00617970, modeB);
-    PATCH(0x00617CAC, shade);
-    PATCH(0x00617D08, v64);
-    PATCH(0x00617D64, v68);
-    PATCH(0x00617DC0, r6c);
-    PATCH(0x00617E1C, g6c);
-    PATCH(0x00617E78, b6c);
-    PATCH(0x00617ED4, a6c);
-    PATCH(0x00617FE8, r74);
-    PATCH(0x00618044, g74);
-    PATCH(0x006180A0, b74);
-    PATCH(0x006180FC, a74);
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_ge[0x98 / 4])(0, (void *)0x00618158) != 0)
+    PATCH(RE_ADDR(0x0061785C), v94);
+    PATCH(RE_ADDR(0x006178B8), side);
+    PATCH(RE_ADDR(0x00617914), modeA);
+    PATCH(RE_ADDR(0x006179CC), anchor);
+    PATCH(RE_ADDR(0x00617970), modeB);
+    PATCH(RE_ADDR(0x00617CAC), shade);
+    PATCH(RE_ADDR(0x00617D08), v64);
+    PATCH(RE_ADDR(0x00617D64), v68);
+    PATCH(RE_ADDR(0x00617DC0), r6c);
+    PATCH(RE_ADDR(0x00617E1C), g6c);
+    PATCH(RE_ADDR(0x00617E78), b6c);
+    PATCH(RE_ADDR(0x00617ED4), a6c);
+    PATCH(RE_ADDR(0x00617FE8), r74);
+    PATCH(RE_ADDR(0x00618044), g74);
+    PATCH(RE_ADDR(0x006180A0), b74);
+    PATCH(RE_ADDR(0x006180FC), a74);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_ge[0x98 / 4])(0, (void *)RE_ADDR(0x00618158)) != 0)
         return;
     FIELD(obj, 0x94) = v94;
     FIELD(obj, 0x98) &= ~0x18;

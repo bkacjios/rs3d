@@ -243,7 +243,7 @@ _Static_assert(sizeof(AttackCraftAimTable) == 0x60, "AttackCraftAimTable");
 // shoots backwards, so it asks the AI with the forward vector flipped. Without a target the guns return to centre.
 __attribute__((noinline)) void __cdecl AttackCraft_UpdateMove(void* vars, f32 dt)
 {
-    HalVec3* const kForward = ((HalVec3*)(0x005FD848));   // (0, 0, 1)
+    HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FD848)));   // (0, 0, 1)
     for (s32 i = 0; i < 2; i++) {
         HalMatrix m, inv;
         Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
@@ -509,7 +509,7 @@ s32 __cdecl AttackCraft_Handler(GameObj* obj, s16 msg, void* data)
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("acraft->inst != NULL", kAttackCraftFile, 0x3ea);
         u8* def = *(u8**)VarAt(ModelInst*, vars, 0x30);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = VarAt(s32, def, 0x20) == 0 ? 0x5fd838 : 0x5fd840;   // data pointer chosen by the model def
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = VarAt(s32, def, 0x20) == 0 ? RE_ADDR(0x005FD838) : RE_ADDR(0x005FD840);   // data pointer chosen by the model def
         VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
         VarAt(f32, vars, 4) = *(f32*)(a + 0x14);
         VarAt(f32, vars, 8) = *(f32*)(a + 0x18);

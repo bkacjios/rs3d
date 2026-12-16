@@ -9,7 +9,7 @@ RE_FUNC(0x004F75D3, s32, __cdecl, FettMapNode_ChooseNode_m, (const char *title, 
 RE_FUNC(0x0059EFB0, s32, __cdecl, Crt_Stricmp_m2, (const char *a, const char *b));
 #define g_guiSvc_m RE_GLOBAL(0x00708640, void **)
 #define MAP_LIST_FIRST RE_GLOBAL(0x0066C534, LecNode *)
-#define MAP_LIST_END ((LecNode *)0x0066C538)
+#define MAP_LIST_END ((LecNode *)RE_ADDR(0x0066C538))
 #define MAP_OBJ RE_GLOBAL(0x0066C54C, FettObject *)
 #define NODE_OBJ(n) ((FettObject *)((u8 *)(n) - 0x1e0))
 #define LINK(o, i) FCHARS(o, 0x27c + (i) * 0x32)
@@ -25,13 +25,13 @@ RE_FUNC(0x0059EFB0, s32, __cdecl, Crt_Stricmp_m2, (const char *a, const char *b)
 void __cdecl FettMapNode_EditText(FettObject *obj)
 {
     char name[0x34];
-    if (((s32(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_m[0x84 / 4])(0, STR(0x00613374), 0x31, name,
+    if (((s32(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_m[0x84 / 4])(0, STR(RE_ADDR(0x00613374)), 0x31, name,
                                                                                          FCHARS(obj, 0x1e8)) != 0)
         return;
     LecNode *n;
     for (n = MAP_LIST_FIRST; n != MAP_LIST_END; n = n->succ) {
         if (Crt_Stricmp_m2(name, FCHARS(NODE_OBJ(n), 0x1e8)) == 0) {
-            MSGBOX(0x006133AC, 0x006133A0, 0x00613388);   // "'%s' alread exists"
+            MSGBOX(RE_ADDR(0x006133AC), RE_ADDR(0x006133A0), RE_ADDR(0x00613388));   // "'%s' alread exists"
             break;
         }
     }
@@ -57,24 +57,24 @@ s32 __cdecl FettMapNode_AliasNodeDialog_7190(s32 a, s32 b, s32 which)
         FettMapNode_EditText(obj);
         break;
     case 1:
-        ((void(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_m[0x84 / 4])(0, STR(0x006133B8), 0x31,
+        ((void(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_m[0x84 / 4])(0, STR(RE_ADDR(0x006133B8)), 0x31,
                                                                                          FCHARS(obj, 0x21a),
                                                                                          FCHARS(obj, 0x21a));
         break;
     case 2: {
         if (FIELD(obj, 0x278) >= 8)
             break;
-        char *target = FettMapNode_PickNode(STR(0x006133CC));
+        char *target = FettMapNode_PickNode(STR(RE_ADDR(0x006133CC)));
         if (target == 0)
             break;
         if (Crt_Stricmp_m2(FCHARS(obj, 0x1e8), target) == 0) {
-            MSGBOX(0x00613404, 0x006133F8, 0x006133E0);   // "Cannot link to self"
+            MSGBOX(RE_ADDR(0x00613404), RE_ADDR(0x006133F8), RE_ADDR(0x006133E0));   // "Cannot link to self"
             break;
         }
         s32 i;
         for (i = 0; i < FIELD(obj, 0x278); i++) {
             if (Crt_Stricmp_m2(LINK(obj, i), target) == 0) {
-                MSGBOX(0x00613434, 0x00613428, 0x00613410);   // "Link already exists"
+                MSGBOX(RE_ADDR(0x00613434), RE_ADDR(0x00613428), RE_ADDR(0x00613410));   // "Link already exists"
                 break;
             }
         }
@@ -86,10 +86,10 @@ s32 __cdecl FettMapNode_AliasNodeDialog_7190(s32 a, s32 b, s32 which)
     }
     case 3: {
         if (FIELD(obj, 0x278) == 0) {
-            MSGBOX(0x00613464, 0x00613458, 0x00613440);   // "No links to delete"
+            MSGBOX(RE_ADDR(0x00613464), RE_ADDR(0x00613458), RE_ADDR(0x00613440));   // "No links to delete"
             break;
         }
-        s32 sel = FettMapNode_ChooseNode_m(STR(0x00613470), obj);
+        s32 sel = FettMapNode_ChooseNode_m(STR(RE_ADDR(0x00613470)), obj);
         if (sel < 0)
             break;
         // Remove the reverse link of every node whose name equals the removed link's target.
@@ -137,10 +137,10 @@ void __cdecl FettMapNode_EditProperties(FettObject *obj)
     RE_GLOBAL(0x00611404, s32 *) = &c4r;
     RE_GLOBAL(0x00611460, s32 *) = &c4g;
     RE_GLOBAL(0x006114BC, s32 *) = &c4b;
-    RE_GLOBAL(0x0061106C, s32) = 0x0066C6A0;
-    RE_GLOBAL(0x006110C8, s32) = 0x0066C6A4;
-    RE_GLOBAL(0x00611124, s32) = 0x0066C6A8;
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_m[0x98 / 4])(0, (void *)0x006116E0) == 0) {
+    RE_GLOBAL(0x0061106C, s32) = RE_ADDR(0x0066C6A0);
+    RE_GLOBAL(0x006110C8, s32) = RE_ADDR(0x0066C6A4);
+    RE_GLOBAL(0x00611124, s32) = RE_ADDR(0x0066C6A8);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_m[0x98 / 4])(0, (void *)RE_ADDR(0x006116E0)) == 0) {
         FIELD(obj, 0x260) = RE_GLOBAL(0x0066C6A4, s32);
         FIELD(obj, 0x264) = RE_GLOBAL(0x0066C6A8, s32);
         FIELD(obj, 0x258) = RGB3(c8r, c8g, c8b);
@@ -160,7 +160,7 @@ void __cdecl FettMapNode_EditProperties(FettObject *obj)
 RE_HOOK(0x004F6E9C, FettMapNode_EditProperties);
 
 RE_FUNC(0x004F7CFC, void, __cdecl, FettNavMap_Refresh_m, (FettObject *obj, s32 force));
-#define NM_PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define NM_PATCH(addr, var) (RE_AT(addr, s32 *) = &(var))
 #define NM_RGB(c, i) (((u32)(c) >> (8 * (i))) & 0xff)
 #define NM_PACK(r, g, b) (((r) & 0xff) | (((g) & 0xff) << 8) | (((b) & 0xff) << 16) | (s32)0xff000000)
 
@@ -186,33 +186,33 @@ void __cdecl FettNavMap_EditProperties(FettObject *obj)
     }
     s32 shade = (FIELD(obj, 0x98) & 0xe00) >> 9;
     s32 v64 = FIELD(obj, 0x64), v68 = FIELD(obj, 0x68);
-    NM_PATCH(0x006118E0, c324[0]);
-    NM_PATCH(0x0061193C, c324[1]);
-    NM_PATCH(0x00611998, c324[2]);
-    NM_PATCH(0x00611AAC, c328[0]);
-    NM_PATCH(0x00611B08, c328[1]);
-    NM_PATCH(0x00611B64, c328[2]);
-    NM_PATCH(0x00612010, c334[0]);
-    NM_PATCH(0x0061206C, c334[1]);
-    NM_PATCH(0x006120C8, c334[2]);
-    NM_PATCH(0x00611C78, c32c[0]);
-    NM_PATCH(0x00611CD4, c32c[1]);
-    NM_PATCH(0x00611D30, c32c[2]);
-    NM_PATCH(0x00611E44, c330[0]);
-    NM_PATCH(0x00611EA0, c330[1]);
-    NM_PATCH(0x00611EFC, c330[2]);
-    NM_PATCH(0x006121DC, shade);
-    NM_PATCH(0x00612238, v64);
-    NM_PATCH(0x00612294, v68);
-    NM_PATCH(0x006122F0, c6c[0]);
-    NM_PATCH(0x0061234C, c6c[1]);
-    NM_PATCH(0x006123A8, c6c[2]);
-    NM_PATCH(0x00612404, c6c[3]);
-    NM_PATCH(0x00612518, c74[0]);
-    NM_PATCH(0x00612574, c74[1]);
-    NM_PATCH(0x006125D0, c74[2]);
-    NM_PATCH(0x0061262C, c74[3]);
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_m[0x98 / 4])(0, (void *)0x00612688) != 0)
+    NM_PATCH(RE_ADDR(0x006118E0), c324[0]);
+    NM_PATCH(RE_ADDR(0x0061193C), c324[1]);
+    NM_PATCH(RE_ADDR(0x00611998), c324[2]);
+    NM_PATCH(RE_ADDR(0x00611AAC), c328[0]);
+    NM_PATCH(RE_ADDR(0x00611B08), c328[1]);
+    NM_PATCH(RE_ADDR(0x00611B64), c328[2]);
+    NM_PATCH(RE_ADDR(0x00612010), c334[0]);
+    NM_PATCH(RE_ADDR(0x0061206C), c334[1]);
+    NM_PATCH(RE_ADDR(0x006120C8), c334[2]);
+    NM_PATCH(RE_ADDR(0x00611C78), c32c[0]);
+    NM_PATCH(RE_ADDR(0x00611CD4), c32c[1]);
+    NM_PATCH(RE_ADDR(0x00611D30), c32c[2]);
+    NM_PATCH(RE_ADDR(0x00611E44), c330[0]);
+    NM_PATCH(RE_ADDR(0x00611EA0), c330[1]);
+    NM_PATCH(RE_ADDR(0x00611EFC), c330[2]);
+    NM_PATCH(RE_ADDR(0x006121DC), shade);
+    NM_PATCH(RE_ADDR(0x00612238), v64);
+    NM_PATCH(RE_ADDR(0x00612294), v68);
+    NM_PATCH(RE_ADDR(0x006122F0), c6c[0]);
+    NM_PATCH(RE_ADDR(0x0061234C), c6c[1]);
+    NM_PATCH(RE_ADDR(0x006123A8), c6c[2]);
+    NM_PATCH(RE_ADDR(0x00612404), c6c[3]);
+    NM_PATCH(RE_ADDR(0x00612518), c74[0]);
+    NM_PATCH(RE_ADDR(0x00612574), c74[1]);
+    NM_PATCH(RE_ADDR(0x006125D0), c74[2]);
+    NM_PATCH(RE_ADDR(0x0061262C), c74[3]);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_m[0x98 / 4])(0, (void *)RE_ADDR(0x00612688)) != 0)
         return;
     FIELD(obj, 0x324) = NM_PACK(c324[0], c324[1], c324[2]);
     FIELD(obj, 0x328) = NM_PACK(c328[0], c328[1], c328[2]);

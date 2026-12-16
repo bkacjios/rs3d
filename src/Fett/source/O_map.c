@@ -18,10 +18,10 @@ RE_FUNC(0x004F9B1F, void, __cdecl, FettRadio_Fn4f9b1f, (FettObject * obj));
 
 #define g_mapScriptLine RE_ARRAY(0x0066C338, char)
 #define g_navScriptLine RE_ARRAY(0x0066AFA8, char)
-#define MAPNODE_LIST ((LecNode *)0x0066C530)
+#define MAPNODE_LIST ((LecNode *)RE_ADDR(0x0066C530))
 #define MAPNODE_FIRST RE_GLOBAL(0x0066C534, LecNode *)   // list head's successor
-#define MAPNODE_END ((LecNode *)0x0066C538)
-#define NAVMAP_LIST ((LecNode *)0x0066C550)
+#define MAPNODE_END ((LecNode *)RE_ADDR(0x0066C538))
+#define NAVMAP_LIST ((LecNode *)RE_ADDR(0x0066C550))
 #define g_mapNodeCount RE_GLOBAL(0x0066C564, s32)
 #define g_navMapCount RE_GLOBAL(0x0066C330, s32)
 #define MAPNODE_FROM_NODE(n) ((FettObject *)((u8 *)(n) - 0x1e0))
@@ -29,7 +29,7 @@ RE_FUNC(0x004F9B1F, void, __cdecl, FettRadio_Fn4f9b1f, (FettObject * obj));
 // 004f5cdc
 s32 __cdecl FettMapNode_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0x450, 0x006131F8, 0xfa);
+    s32 r = FettClassAlloc(out, 0x450, RE_ADDR(0x006131F8), 0xfa);
     if (r != 0)
         return r;
     FettObject *o = *out;
@@ -97,7 +97,7 @@ RE_HOOK(0x004F5EAB, FettMapNode_ReadScript);
 s32 __cdecl FettMapNode_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x00613300));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x00613300)));
     g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x1e8));
     g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x21a));
     g_fettFile->Printf(file, "%s   %ld %lx %lx %lx\n", pad, FIELD(obj, 0x24c), FIELD(obj, 0x250), FIELD(obj, 0x254),
@@ -116,7 +116,7 @@ RE_HOOK(0x004F6080, FettMapNode_WriteScript);
 // 004f76ca: centres the map on the first mapnode and marks every mapnode (flag 1, +0x44c cleared).
 s32 __cdecl FettNavMap_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0x378, 0x006134F8, 0x400);
+    s32 r = FettClassAlloc(out, 0x378, RE_ADDR(0x006134F8), 0x400);
     if (r != 0)
         return r;
     FettObject *o = *out;
@@ -198,7 +198,7 @@ RE_HOOK(0x004F797E, FettNavMap_ReadScript);
 s32 __cdecl FettNavMap_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x00613608));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x00613608)));
     g_fettFile->Printf(file, "%s   %d %d %d\n", pad, FIELD(obj, 0x350), FIELD(obj, 0x354), FIELD(obj, 0x358));
     g_fettFile->Printf(file, "%s   %ld %lx %lx %lx %lx %lx\n", pad, FIELD(obj, 0x34c), FIELD(obj, 0x324),
                        FIELD(obj, 0x328), FIELD(obj, 0x32c), FIELD(obj, 0x330), FIELD(obj, 0x334));
@@ -319,7 +319,7 @@ void __cdecl FettNavMap_Refresh(FettObject *obj, s32 force)
         for (s32 i = 0; i < FIELD(other, 0x278); i++) {
             if (Crt_Stricmp_m(FCHARS(obj, 0x2f0), FCHARS(other, 0x27c + i * 0x32)) != 0)
                 continue;
-            const char *tag = STR(0x00613674);   // "~CODE"
+            const char *tag = STR(RE_ADDR(0x00613674));   // "~CODE"
             FIELD(other, 0x24c) |= 0x400;
             if (FCHARS(other, 0x21a)[0] != 0)
                 FettLink_AddLocal(FCHARS(other, 0x21a), Crt_Strlen_m(FCHARS(other, 0x21a)), tag, Crt_Strlen_m(tag),

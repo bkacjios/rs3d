@@ -196,7 +196,7 @@ const char *__cdecl AnimPlay_DebugDescribe(s32 what)
         return "Insane AnimPlay Debug Interface";
     if (what == 2)
         return "This is the debugging interface for the Insane Animation module.";
-    return (const char *)0x006B0F5C; // empty string in .data
+    return (const char *)RE_ADDR(0x006B0F5C); // empty string in .data
 }
 RE_HOOK(0x0050AAB0, AnimPlay_DebugDescribe);
 

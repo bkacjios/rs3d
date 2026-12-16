@@ -80,7 +80,7 @@ RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 #define g_halSortPosB        RE_GLOBAL(0x00796600, u32)          // wrap 0x400, ring over g_halSortTabB
 #define g_halSortTabA        RE_ARRAY(0x00747188, u8)            // 0x1002 bytes
 #define g_halSortTabB        RE_ARRAY(0x00742d60, u8)            // 0x400 bytes
-#define g_halSortScratch     0x00790840                          // returned by hal_NextSortStamp
+#define g_halSortScratch     RE_ADDR(0x00790840)                          // returned by hal_NextSortStamp
 
 // Reserve n bytes for a command; start a new block when the current one cannot hold it.
 static inline u8* DLReserve(u8* dl, u32 n)
@@ -176,7 +176,7 @@ void hal_ClearTransBuckets(void)
     g_halTransCount = 0;
     RE_GLOBAL(0x0073dd00, u32) = 0;
     RE_GLOBAL(0x007905d8, u32) = 0;
-    memset((void*)0x00796660, 0, 0x1800);
+    memset((void*)RE_ADDR(0x00796660), 0, 0x1800);
 }
 RE_HOOK(0x0056A1C0, hal_ClearTransBuckets);
 

@@ -34,13 +34,13 @@ static GsysThread* FindThread(u32 id)
 u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* proc)
 {
     if (msgSlots == 0) {
-        gsys_ErrorPrintf(STR(0x0063E7DC));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063E7DC)));
         return 0;
     }
     EnterCriticalSection(&g_ThreadCS);
     GsysThread* t = ((GsysThread*)(gsys_malloc((u32)msgSlots * 4 + 0x50, 0x81)));
     if (t == NULL) {
-        gsys_ErrorPrintf(STR(0x0063E7A4));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063E7A4)));
         LeaveCriticalSection(&g_ThreadCS);
         return 0;
     }
@@ -57,12 +57,12 @@ u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* 
     t->queue.count = 0;
     t->queue.head = 0;
     t->queue.slots = t->msgSlots;
-    CRT_sprintf(t->accessSemName, STR(0x0063E79C), id);
+    CRT_sprintf(t->accessSemName, STR(RE_ADDR(0x0063E79C)), id);
     t->hAccessSem = CreateSemaphoreA(NULL, 1, 1, t->accessSemName);
     if (t->hAccessSem == NULL) {
-        gsys_ErrorPrintf(STR(0x0063E754));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063E754)));
     } else {
-        CRT_sprintf(t->msgSemName, STR(0x0063E74C), t->id);
+        CRT_sprintf(t->msgSemName, STR(RE_ADDR(0x0063E74C)), t->id);
         t->hMsgSem = CreateSemaphoreA(NULL, 0, (LONG)t->queue.capacity, t->msgSemName);
         if (t->hMsgSem != NULL) {
             if (g_ThreadList == NULL) {
@@ -78,7 +78,7 @@ u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* 
             id = t->id;
             int prio = gsys_MapPriority(t->priority);
             if (!SetThreadPriority(t->hThread, prio)) {
-                gsys_ErrorPrintf(STR(0x0063E714));
+                gsys_ErrorPrintf(STR(RE_ADDR(0x0063E714)));
                 TerminateThread(t->hThread, 0);
                 gsys_free(t);
                 id = 0;
@@ -86,7 +86,7 @@ u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* 
             LeaveCriticalSection(&g_ThreadCS);
             return id;
         }
-        gsys_ErrorPrintf(STR(0x0063E754));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063E754)));
         CloseHandle(t->hAccessSem);
     }
     gsys_free(t);
@@ -102,16 +102,16 @@ u8 __stdcall gsys_StartThread(u32 id)
     GsysThread* t = FindThread(id);
     const char* fmt;
     if (t == NULL) {
-        fmt = STR(0x0063E8A4);
+        fmt = STR(RE_ADDR(0x0063E8A4));
     } else if (t->state == 1) {
         if (ResumeThread(t->hThread) != 0xffffffff) {
             t->state = 2;
             LeaveCriticalSection(&g_ThreadCS);
             return 1;
         }
-        fmt = STR(0x0063E820);
+        fmt = STR(RE_ADDR(0x0063E820));
     } else {
-        fmt = STR(0x0063E854);
+        fmt = STR(RE_ADDR(0x0063E854));
     }
     gsys_ErrorPrintf(fmt, id);
     LeaveCriticalSection(&g_ThreadCS);
@@ -144,17 +144,17 @@ u8 __stdcall gsys_DeleteThread(u32 id)
             gsys_free(t);
             LeaveCriticalSection(&g_ThreadCS);
             if (!killed) {
-                gsys_ErrorPrintf(STR(0x0063E914), id);
+                gsys_ErrorPrintf(STR(RE_ADDR(0x0063E914)), id);
                 return 0;
             }
             if (!a || !m) {
-                gsys_ErrorPrintf(STR(0x0063E8D4), id);
+                gsys_ErrorPrintf(STR(RE_ADDR(0x0063E8D4)), id);
                 return 0;
             }
             return 1;
         }
     }
-    gsys_ErrorPrintf(STR(0x0063E974), id);
+    gsys_ErrorPrintf(STR(RE_ADDR(0x0063E974)), id);
     LeaveCriticalSection(&g_ThreadCS);
     return 0;
 }
@@ -178,11 +178,11 @@ u8 __stdcall gsys_SendMsg(u32 from, u32 to, GsysMsg* msg, u32 flags)
     GsysThread* dst = FindThread(to);
     GsysThread* src = FindThread(from);
     if (dst == NULL) {
-        gsys_ErrorPrintf(STR(0x0063EA64), to);
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063EA64)), to);
         return 0;
     }
     if (src == NULL) {
-        gsys_ErrorPrintf(STR(0x0063EA20), from);
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063EA20)), from);
         return 0;
     }
     msg->flag = 0;
@@ -193,7 +193,7 @@ u8 __stdcall gsys_SendMsg(u32 from, u32 to, GsysMsg* msg, u32 flags)
     s32 r = PutLocked(dst, msg, flags, &failed);
     for (;;) {
         if (failed) {
-            gsys_ErrorPrintf(STR(0x0063E9F4));
+            gsys_ErrorPrintf(STR(RE_ADDR(0x0063E9F4)));
             return 0;
         }
         if (r != -1)
@@ -204,7 +204,7 @@ u8 __stdcall gsys_SendMsg(u32 from, u32 to, GsysMsg* msg, u32 flags)
     }
     LONG prev;
     if (!ReleaseSemaphore(dst->hMsgSem, 1, &prev)) {
-        gsys_ErrorPrintf(STR(0x0063E9B8));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063E9B8)));
         return 0;
     }
     return 1;
@@ -216,14 +216,14 @@ GsysMsg* __stdcall gsys_GetMsg(u32 id)
 {
     GsysThread* t = FindThread(id);
     if (t == NULL) {
-        gsys_ErrorPrintf(STR(0x0063EAAC), id);
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063EAAC)), id);
         return NULL;
     }
     WaitForSingleObject(t->hAccessSem, 0xffffffff);
     LONG prev;
     if (t->queue.count == 0) {
         if (!ReleaseSemaphore(t->hAccessSem, 1, &prev)) {
-            gsys_ErrorPrintf(STR(0x0063E9F4));
+            gsys_ErrorPrintf(STR(RE_ADDR(0x0063E9F4)));
             return NULL;
         }
         return NULL;
@@ -233,7 +233,7 @@ GsysMsg* __stdcall gsys_GetMsg(u32 id)
     t->queue.head = (u32)((s32)(head + 1) % (s32)t->queue.capacity);
     t->queue.count--;
     if (!ReleaseSemaphore(t->hAccessSem, 1, &prev)) {
-        gsys_ErrorPrintf(STR(0x0063E9F4));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063E9F4)));
         return NULL;
     }
     return m;
@@ -245,7 +245,7 @@ GsysMsg* __stdcall gsys_WaitMsg(u32 id)
 {
     GsysThread* t = FindThread(id);
     if (t == NULL) {
-        gsys_ErrorPrintf(STR(0x0063EAF4), id);
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063EAF4)), id);
         return NULL;
     }
     WaitForSingleObject(t->hMsgSem, 0xffffffff);
@@ -262,14 +262,14 @@ u8 __stdcall gsys_PutbackMsg(u32 id, GsysMsg* msg)
 {
     GsysThread* t = FindThread(id);
     if (t == NULL) {
-        gsys_ErrorPrintf(STR(0x0063EBAC), id);
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063EBAC)), id);
         return 0;
     }
     bool failed;
     s32 r = PutLocked(t, msg, 1, &failed);
     for (;;) {
         if (failed) {
-            gsys_ErrorPrintf(STR(0x0063EB7C));
+            gsys_ErrorPrintf(STR(RE_ADDR(0x0063EB7C)));
             return 0;
         }
         if (r != -1)
@@ -278,7 +278,7 @@ u8 __stdcall gsys_PutbackMsg(u32 id, GsysMsg* msg)
     }
     LONG prev;
     if (!ReleaseSemaphore(t->hMsgSem, 1, &prev)) {
-        gsys_ErrorPrintf(STR(0x0063EB3C));
+        gsys_ErrorPrintf(STR(RE_ADDR(0x0063EB3C)));
         return 0;
     }
     return 1;

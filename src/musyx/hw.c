@@ -22,7 +22,7 @@
 #define g_salFpuReverbOn RE_GLOBAL(0x006E1B91, u8)
 #define g_hwChunkFrames  RE_GLOBAL(0x007CCBCC, u32)
 #define g_hwInfo         RE_GLOBAL(0x007DE700, HW_OUTPUT_INFO)
-#define g_salFpuCtx      0x007C2640u
+#define g_salFpuCtx      RE_ADDR(0x007C2640)
 #define g_salVolTab      RE_ARRAY(0x0064135C, f32)
 #define g_salPanTab      RE_ARRAY(0x0064155C, f32)
 #define g_salGainScale   RE_GLOBAL(0x00641568, f32)
@@ -40,7 +40,7 @@ RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 
 // engine-0 voice record of voice v (SAL_FPU_VOICE, 0x54 bytes each; offsets as in sal_fpu.c)
 #define FPU_VOICE(v) ((void*)(g_salFpuCtx + (u32)(v) * 0x54))
-#define FPU_FIELD(v, ofs, type) RE_GLOBAL(g_salFpuCtx + (u32)(v) * 0x54 + (ofs), type)
+#define FPU_FIELD(v, ofs, type) RE_AT(g_salFpuCtx + (u32)(v) * 0x54 + (ofs), type)
 
 // 0059a230
 void __fastcall hwdMix(void* fpuVoices, u32 numSamples, s16* out)

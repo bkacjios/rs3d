@@ -71,7 +71,7 @@ s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x18, "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
-        ((void*)(0x005EA790)), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
+        ((void*)(RE_ADDR(0x005EA790))), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Ywing_Init)), ((void (__cdecl*)(void*, f32))(Ywing_Control)), ((void (__cdecl*)(void*, f32))(Ywing_Update)), Ywing_SetupIonCannon,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -85,8 +85,8 @@ void __cdecl Ywing_FireLasers(YwingVars* vars, u32 gun, f32* outPos)
     ObjFrame shot;
     Craft_GunLocator(cv, "a", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
-        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005EA798)) + (gun & 1) * 0xc, cv);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005EA760)), 1, 12.5f, cv->damageScale);
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005EA798))) + (gun & 1) * 0xc, cv);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA760))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }

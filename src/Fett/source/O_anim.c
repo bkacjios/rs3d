@@ -9,7 +9,7 @@ RE_FUNC(0x004F39CC, void, __cdecl, FettAnim_Fn4f39cc, (void));
 // 004f2cf8
 s32 __cdecl FettAnim_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0x41c, 0x0060EEEC, 0xb0);
+    s32 r = FettClassAlloc(out, 0x41c, RE_ADDR(0x0060EEEC), 0xb0);
     if (r != 0)
         return r;
     FIELD(*out, 0x3f0) = 0xc;
@@ -25,14 +25,14 @@ void __cdecl FettAnim_Destroy(FettObject **obj)
     FettObject *o = *obj;
     FettAnim_Fn4f39cc();
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(0x0060EF3C), STR(0x0060EF14), 0xd7);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x0060EF3C)), STR(RE_ADDR(0x0060EF14)), 0xd7);
     } else if (o == 0) {
-        Insane_ErrorPrintf(STR(0x0060EF84), STR(0x0060EF5C), 0xd8);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x0060EF84)), STR(RE_ADDR(0x0060EF5C)), 0xd8);
     } else {
         if (FIELD(o, 0x3fc) != 0)
             ((void(__cdecl *)(void *))g_fettAnimSvc[0x14 / 4])((u8 *)o + 0x3fc);
         if (*obj != 0)
-            g_fettMem->Free(*obj, STR(0x0060EFA4), 0xe2);
+            g_fettMem->Free(*obj, STR(RE_ADDR(0x0060EFA4)), 0xe2);
         *obj = 0;
     }
 }
@@ -65,7 +65,7 @@ RE_HOOK(0x004F2E21, FettAnim_ReadScript);
 s32 __cdecl FettAnim_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x0060EFEC));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x0060EFEC)));
     g_fettFile->Printf(file, "%sANIM\n", pad);
     g_fettFile->Printf(file, "%s   %lx %d %d\n", pad, FIELD(obj, 0x3f8), FIELD(obj, 0x3f0), FIELD(obj, 0x3f4));
     g_fettFile->Printf(file, "%s   %ld %ld %d %d %d\n", pad, FIELD(obj, 0x40c), FIELD(obj, 0x410), FIELD(obj, 0x400),

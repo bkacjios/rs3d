@@ -10,7 +10,7 @@ static const char k_trailsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\tr
 
 #define g_TrailColoursA   RE_ARRAY(0x005E9F80, u32)   // wing trails, sfoilSet 1, by colour index
 #define g_TrailColoursB   RE_ARRAY(0x005E9F90, u32)   // wing trails, sfoilSet 2
-#define g_TrailBoostColour ((void*)0x005E9F78)
+#define g_TrailBoostColour ((void*)RE_ADDR(0x005E9F78))
 #define g_TrailWorldUp    RE_GLOBAL(0x005EA0E8, HalVec3)   // (0, 1, 0)
 
 void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/main/object.c

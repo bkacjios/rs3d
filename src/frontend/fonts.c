@@ -425,7 +425,7 @@ FontLayer* __cdecl FontGlow_CreateGlowLayer(u16 w, u16 h)
     mat.scaleV = 1.0f;
     memcpy(mat.name, "ZA_fnt", 7);
     HalTexInfo tex = {};
-    tex.name = (char*)0x005F0630;             // "ZA_fnt" in the EXE's data (only read)
+    tex.name = (char*)RE_ADDR(0x005F0630);             // "ZA_fnt" in the EXE's data (only read)
     tex.mipCount = 1;
     tex.flags = 5;
     FRONTEND_ASSERT((s16)w <= 0x40 && (s16)h <= 0x40, "(xsize <= 64) && (ysize <= 64)", "fonts.c", 0x68b);
@@ -461,8 +461,8 @@ RE_HOOK(0x00435CD2, FontGlow_CreateGlowLayer);
 
 // Effect glyph tables of the original (control codes 1..6 in a text select one of six icons).
 #define g_FxGlyphOffset   RE_ARRAY(0x005EEA5C, s16)    // [c*2], [c*2+1]: (x, y) offset of effect glyph c (c = 1..6)
-#define g_FxMatSolidByCode ((u16*)0x006477D6)          // material of effect glyph c = [c] (always the opaque set)
-#define g_FxGlyphAdvance  ((s8*)0x005EEA57)            // advance of effect glyph c = [c]
+#define g_FxMatSolidByCode ((u16*)RE_ADDR(0x006477D6))          // material of effect glyph c = [c] (always the opaque set)
+#define g_FxGlyphAdvance  ((s8*)RE_ADDR(0x005EEA57))            // advance of effect glyph c = [c]
 
 // 00434518: lay a string out into the layer's material/offset arrays.
 // Control codes: \n new line, ~ half pixel line (y += 1), \t next tab stop, 1..6 effect glyphs, other
@@ -700,7 +700,7 @@ FontGlow* __cdecl FontGlow_Create(u16 fontId, u8 rate, u8 layer, s16 x, s16 y, u
         LayerPool_SetVisible(f->pool, asLayer, 0);
         LayerPool_SetVisible(f->pool, g->glowLayer, 0);
     }
-    Font_SetText(g->font, (char*)0x006477E8, g->layer, g->x, g->y);
+    Font_SetText(g->font, (char*)RE_ADDR(0x006477E8), g->layer, g->x, g->y);
     return g;
 }
 RE_HOOK(0x00434F0D, FontGlow_Create);

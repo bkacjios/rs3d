@@ -28,10 +28,10 @@ RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f
 #define g_waterLevelOffs RE_GLOBAL(0x00703DC8, f32)     // subtracted from the ground height of water
 #define g_missionTime    RE_GLOBAL(0x00704268, f32)
 #define g_lastDecalTime  RE_GLOBAL(0x0064BCDC, f32)     // time of the last ground decal of the player
-#define g_sfxForceDust   ((void*)0x0064BCB8)            // particle force of the dust puff
-#define g_sfxForceSmoke  ((void*)0x0064BC90)            // particle force of the smoke puff
-#define g_sfxRingColor   ((void*)0x00704080)
-#define g_sfxHitColor    ((void*)0x007040E0)
+#define g_sfxForceDust   ((void*)RE_ADDR(0x0064BCB8))            // particle force of the dust puff
+#define g_sfxForceSmoke  ((void*)RE_ADDR(0x0064BC90))            // particle force of the smoke puff
+#define g_sfxRingColor   ((void*)RE_ADDR(0x00704080))
+#define g_sfxHitColor    ((void*)RE_ADDR(0x007040E0))
 
 // ---- original functions and globals of other areas (own bindings: craft/craft_fn.h binds Sfx_* too) ----
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)

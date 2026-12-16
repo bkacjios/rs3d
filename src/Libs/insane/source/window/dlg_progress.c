@@ -46,10 +46,10 @@ void **__cdecl Dlg_ProgressOpen(const char *colors, const char *title, const cha
     s32 v8 = ProgMetric();
     s32 v4 = ProgMetric() * 2;
     if (colors == 0)
-        colors = (const char *)0x0063A4B0;
+        colors = (const char *)RE_ADDR(0x0063A4B0);
     v8 = Gui_MaxTextWidth_p(v8, a) + 8;
     v4 = Gui_MaxTextHeight_p(v4, a) + 8;
-    void **rec = g_progMem->Alloc(0x10, (const char *)0x0063A764, 0x37);
+    void **rec = g_progMem->Alloc(0x10, (const char *)RE_ADDR(0x0063A764), 0x37);
     if (rec == 0)
         return 0;
     rec[1] = (void *)colors;
@@ -70,7 +70,7 @@ void **__cdecl Dlg_ProgressOpen(const char *colors, const char *title, const cha
         return rec;
     }
     if (rec != 0)
-        g_progMem->Free(rec, (const char *)0x0063A78C, 0x52);
+        g_progMem->Free(rec, (const char *)RE_ADDR(0x0063A78C), 0x52);
     return 0;
 }
 RE_HOOK(0x00557020, Dlg_ProgressOpen);

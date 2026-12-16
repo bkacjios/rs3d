@@ -104,12 +104,12 @@ void* __cdecl Data_LoadResourceEx(char* name, u16 memFlags)
     u32 size = gsys_GetResourceLength((int)g_dataArchive, name);
     void* dest = gsys_malloc(size, memFlags);
     if (dest == NULL)
-        Assert_Fail(((const char*)(0x005F832C)),    // "resBuf != NULL"
-                    ((const char*)(0x005F8300)), 0x24);
+        Assert_Fail(((const char*)(RE_ADDR(0x005F832C))),    // "resBuf != NULL"
+                    ((const char*)(RE_ADDR(0x005F8300))), 0x24);
     int slot = gsys_LoadResource(g_GameThreadId, NULL, (int)g_dataArchive, name, 0);
     if (gsys_GetData(g_GameThreadId, NULL, slot, 0, size, dest) != 0)
-        Assert_Fail(((const char*)(0x005F8368)),    // "res != FALSE"
-                    ((const char*)(0x005F833C)), 0x2d);
+        Assert_Fail(((const char*)(RE_ADDR(0x005F8368))),    // "res != FALSE"
+                    ((const char*)(RE_ADDR(0x005F833C))), 0x2d);
     gsys_UnloadResource(g_GameThreadId, slot);
     return dest;
 }
@@ -332,7 +332,7 @@ void __cdecl GameLoop_ModePlay()
     }
     if (g_CheatFlags & 0x8000000) {
         const f32* pos = ((const f32*)(g_PlayerActive + 0x278));
-        CRT_sprintf(g_DebugPosText, ((const char*)(0x005F87BC)), (double)pos[0], (double)pos[1], (double)pos[2]);
+        CRT_sprintf(g_DebugPosText, ((const char*)(RE_ADDR(0x005F87BC))), (double)pos[0], (double)pos[1], (double)pos[2]);
         hal_DebugPrint(g_DebugPosText);
     }
 }
@@ -720,7 +720,7 @@ void __cdecl GameLoop_Init()
     Particle_Init();
     SongMgr_ClearBoxStates();
     hal_SetDefaultRenderMode(1);
-    TextRes_LoadGame(((const char*)(0x005F8708)));   // "game.TXT"
+    TextRes_LoadGame(((const char*)(RE_ADDR(0x005F8708))));   // "game.TXT"
     Subtitles_Init();
     Subtitles_SetPosition(craft != 4 ? 0x24 : 0, -10);
     g_Unk705508 = g_GameInfoBytes[2];
@@ -746,8 +746,8 @@ void __cdecl GameLoop_Init()
     g_Byte705130 = 0;
     g_FrameCount = 0;
     g_RenderFrameCount = g_FrameCount;
-    memset(((void*)(0x00705260)), 0, 0x200);   // mission script counters
-    memset(((void*)(0x00705480)), 0, 0x80);
+    memset(((void*)(RE_ADDR(0x00705260))), 0, 0x200);   // mission script counters
+    memset(((void*)(RE_ADDR(0x00705480))), 0, 0x80);
     GameLoop_ResetPlayerState();
     Ctrl_ResetPlayerTimers_();
 
@@ -766,11 +766,11 @@ void __cdecl GameLoop_Init()
 
     for (int i = 0; i < 1; i++) {
         u8* vp = g_Viewports + i * 300;
-        u8* cam = ((u8*)(0x00705520)) + i * 0xf80;
+        u8* cam = ((u8*)(RE_ADDR(0x00705520))) + i * 0xf80;
         if (vp[0] != 0) {
             *((u16*)(cam)) &= 0xfffe;
-            *((u32*)(cam + 0x74)) = 0x00704F94 + i * 0x2a0;
-            Camera_SetPosEuler(cam, ((void*)(0x0064AF10)), ((void*)(0x0064AF10)));
+            *((u32*)(cam + 0x74)) = RE_ADDR(0x00704F94) + i * 0x2a0;
+            Camera_SetPosEuler(cam, ((void*)(RE_ADDR(0x0064AF10))), ((void*)(RE_ADDR(0x0064AF10))));
             *((u16*)(cam + 2)) = 2;
         }
     }
@@ -778,8 +778,8 @@ void __cdecl GameLoop_Init()
     World_Init(Level_GetConst800());
     g_WorldNodeId = Obj_Create(((void*)(World_Handler)), NULL, 4, 100);
     if (g_WorldNodeId == 0xffff)
-        Assert_Fail(((const char*)(0x005F8744)),    // "world_node_id != NODE_NIL"
-                    ((const char*)(0x005F8714)), 0x11e);
+        Assert_Fail(((const char*)(RE_ADDR(0x005F8744))),    // "world_node_id != NODE_NIL"
+                    ((const char*)(RE_ADDR(0x005F8714))), 0x11e);
 
     u32 playerCrafts[1];
     for (int i = 0; i < 1; i++)
@@ -802,10 +802,10 @@ void __cdecl GameLoop_Init()
     RE_GLOBAL(0x007041DE, u8) = 0;
     RE_GLOBAL(0x007041DF, u8) = 0;
     Hud_Reset();
-    void* start = Actor_Find(((const char*)(0x005F8760)));   // "player StartPosition"
+    void* start = Actor_Find(((const char*)(RE_ADDR(0x005F8760))));   // "player StartPosition"
     if (start == NULL)
-        Assert_Fail(((const char*)(0x005F87A8)),            // "pl_param != NULL"
-                    ((const char*)(0x005F8778)), 0x150);
+        Assert_Fail(((const char*)(RE_ADDR(0x005F87A8))),            // "pl_param != NULL"
+                    ((const char*)(RE_ADDR(0x005F8778))), 0x150);
     Level_CallInit();
     SfxObj_InitEffects();
     if (g_CurrentLevel != 10)
@@ -910,8 +910,8 @@ s32 __cdecl GameLoop_OnCutscene(s32 id, f32 dt)
     if (g_LoopMode != 7 && g_LoopMode != 0)
         return 0;
     if (g_CutsceneCameraName == NULL)
-        Assert_Fail(((const char*)(0x005F8804)),   // "cut_scene_camera_name != NULL"
-                    ((const char*)(0x005F87D4)), 0x553);
+        Assert_Fail(((const char*)(RE_ADDR(0x005F8804))),   // "cut_scene_camera_name != NULL"
+                    ((const char*)(RE_ADDR(0x005F87D4))), 0x553);
     if (g_CutsceneCameraName != g_CableCamName) {
         const u32* actor = ((const u32*)(Actor_Find(g_CutsceneCameraName)));
         g_CutsceneCamPos[0] = actor[4];
@@ -1014,7 +1014,7 @@ RE_FUNC(0x004296A0, void, __cdecl,    Cheat_StartMedalCutscene, (void* medals, s
 RE_FUNC(0x0046620C, void, __cdecl,    Demo_RestoreSettings_, ());
 RE_FUNC(0x004661A0, void, __cdecl,    Demo_RequestStop_, ());
 RE_FUNC(0x0043C1D9, void, __cdecl,    Demo_NextIndex, ());
-#define g_GameInfoPtr       ((void*)(0x00704220))
+#define g_GameInfoPtr       ((void*)(RE_ADDR(0x00704220)))
 #define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
 #define g_ContinueMode      RE_GLOBAL(0x00704961, u8)
 #define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
@@ -1026,7 +1026,7 @@ RE_FUNC(0x0043C1D9, void, __cdecl,    Demo_NextIndex, ());
 #define g_CutsceneCraftTbl  RE_ARRAY(0x005F8498, u8)   // 4-byte entries, craft of each level's cutscene
 #define g_LevelNum          RE_GLOBAL(0x00704220, u8)
 #define g_CraftNum          RE_GLOBAL(0x00704221, u8)
-#define g_AppDescriptorRaw  0x005F8898
+#define g_AppDescriptorRaw  RE_ADDR(0x005F8898)
 
 void __cdecl main_GameStateLoop()
 {
@@ -1139,7 +1139,7 @@ void __cdecl main_GameStateLoop()
                         goto next_top;
                     if ((g_LevelNum == 0xf && prevHighest <= 0xf) || g_FrontendFlag65) {
                         App_SetDisplayMode(2);
-                        Cheat_StartMedalCutscene(((void*)(0x0070494C)), 0);
+                        Cheat_StartMedalCutscene(((void*)(RE_ADDR(0x0070494C))), 0);
                         App_SetDisplayMode(1);
                         Frontend_Run(g_GameInfoPtr, 9, 0);
                         g_ContinueMode = 0;
@@ -1174,7 +1174,7 @@ void __cdecl main_GameStateLoop()
                     g_GameOverShown = 0;
                     goto next_top;
                 default:
-                    Assert_Fail("FALSE", ((const char*)(0x005F9278)), 0x26f);
+                    Assert_Fail("FALSE", ((const char*)(RE_ADDR(0x005F9278))), 0x26f);
                     continue;                   // 46cedf
                 }
                 if (toGameOver) {

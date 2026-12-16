@@ -796,8 +796,8 @@ RE_FUNC(0x00581F60, void, __fastcall, light_Add, (void* src, u8 viewLight));
 RE_FUNC(0x00581F10, void, __cdecl, light_FreeObjectLights, (void));
 RE_FUNC(0x00581E90, void, __fastcall, light_SetMatrix, (void* m));
 #define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
-#define g_halMaterialsBase 0x0079ae80
-#define g_glideTexturePtrs ((GlideTexture**)0x00732500)
+#define g_halMaterialsBase RE_ADDR(0x0079AE80)
+#define g_glideTexturePtrs ((GlideTexture**)RE_ADDR(0x00732500))
 
 static inline u8* material(u32 idx)
 {
@@ -843,7 +843,7 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             if ((s16)x0 < 0 || (s16)y0 < 0 || (s32)x1 >= (s32)g_halWidth || (s32)y1 >= (s32)g_halModeHeight || x0 > x1 || y0 > y1) {
                 *(u16*)(esi + 6) = 0;
                 *(u16*)(esi + 4) = 0;
-                *(u16*)(esi + 8) = (u16)(*(u32*)0x007907e0 - 1);      // low half of the dword (width, height): width - 1
+                *(u16*)(esi + 8) = (u16)(*(u32*)RE_ADDR(0x007907E0) - 1);      // low half of the dword (width, height): width - 1
                 *(u16*)(esi + 0xa) = (u16)(g_halModeHeight - 1);
             }
             grClipWindow(*(u16*)(esi + 4), *(u16*)(esi + 6), (u32)*(u16*)(esi + 8) + 1, (u32)*(u16*)(esi + 0xa) + 1);

@@ -47,7 +47,7 @@ RE_FUNC(0x005697E0, u32, __fastcall, rad_MaterialFree, (u16 mat));
 #define g_OptLodLevel      RE_GLOBAL(0x005F8870, s32)
 #define g_ReducedFx        RE_GLOBAL(0x0064AF0C, u8)       // sfx_local.h g_sfxReduced
 #define g_DetailLevel      RE_GLOBAL(0x005F99D0, s32)
-#define g_DetailTables     ((u8*)0x005F9940)               // 6 x 0x18 bytes
+#define g_DetailTables     ((u8*)RE_ADDR(0x005F9940))               // 6 x 0x18 bytes
 
 // 0x00475037: screenshot ("snap_NNN.bmp") on the rising edge of key 0x59.
 void __cdecl Debug_ScreenshotKey(void)
@@ -769,8 +769,8 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
 RE_HOOK(0x0047617B, Radar_Update);
 
 #define g_RadarLoopFlags   RE_GLOBAL(0x00704D24, u32)      // g_LoopFlags
-#define g_RadarPalette     ((u8*)0x005F9A50)
-#define g_RadarPaletteAlt  ((u8*)0x005F9A80)               // with loop flag 0x200
+#define g_RadarPalette     ((u8*)RE_ADDR(0x005F9A50))
+#define g_RadarPaletteAlt  ((u8*)RE_ADDR(0x005F9A80))               // with loop flag 0x200
 
 // 0x00475533: creates the radar (g_Radar): terrain image, material "radar_disp", the HAL object
 // (ring of radius 256 and 16 triangles), and, when the cockpit has "ckp_ra" (9 vertices), its

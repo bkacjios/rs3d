@@ -35,7 +35,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt);   // camera.c
 #define g_ListenerVel      RE_GLOBAL(0x00707AC0, HalVec3)
 #define g_ListenerHeading  RE_GLOBAL(0x00707AA0, HalVec3)
 #define g_ListenerUp       RE_GLOBAL(0x00707AB0, HalVec3)
-#define g_AudioListener    ((void*)0x0064AD58)   // SND_LISTENER (audio)
+#define g_AudioListener    ((void*)RE_ADDR(0x0064AD58))   // SND_LISTENER (audio)
 RE_FUNC(0x0058AEB7, u32, __fastcall, cam_sndUpdateListener, (void* li, HalVec3* pos, HalVec3* vel, HalVec3* heading,
                                                               HalVec3* up, u8 vol));   // sndUpdateListener
 
@@ -110,9 +110,9 @@ void __cdecl Camera_HandOff(s32 vp, Camera* src, Camera* dst, HalMatrix* m, f32 
     hand->target = m;
     if (g_DrawPlayerList == 1) {
         *(Camera**)(g_AltViewport + 4) = hand;
-        *(Camera**)(0x00705004 + vp * 0x12C) = hand;
+        *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = hand;
     } else {
-        *(Camera**)(0x00705004 + vp * 0x12C) = hand;
+        *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = hand;
     }
     hand->view = src->view;
     hand->pos = src->pos;
@@ -125,7 +125,7 @@ void __cdecl Camera_HandOff(s32 vp, Camera* src, Camera* dst, HalMatrix* m, f32 
     dst->pos = dst->view.t;
     dst->speed = dst->baseSpeed;
     dst->maxSpeed = dst->baseSpeed;
-    *(Camera**)(0x00705004 + vp * 0x12C) = hand;
+    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = hand;
     Camera_SaveListenerPos();
 }
 RE_HOOK(0x0045D8F0, Camera_HandOff);
@@ -147,7 +147,7 @@ void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView)
         old->blendB->flags &= ~CAMF_ENABLED;
     }
     Camera_ReleaseTarget(old);
-    *(Camera**)(0x00705004 + vp * 0x12C) = cam;
+    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = cam;
     cam->flags |= CAMF_ENABLED;
     if (keepView) {
         cam->view = old->view;
@@ -156,7 +156,7 @@ void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView)
     cam->speed = cam->baseSpeed;
     cam->maxSpeed = cam->baseSpeed;
     Camera_UpdateChase(cam, 1.0f / 30.0f);
-    Camera_Update((void*)(0x00705000 + cam->viewport * 0x12C), cam, 1.0f / 30.0f);
+    Camera_Update((void*)(RE_ADDR(0x00705000) + cam->viewport * 0x12C), cam, 1.0f / 30.0f);
     Camera_SaveListenerPos();
     if (Viewport_ActiveCamera(vp)->mode == 3 && Player_Craft(vp)->cockpitId != 0xffff) {
         f32 dt = 1.0f / 30.0f;
@@ -175,7 +175,7 @@ void __cdecl Camera_ApplyView(void* viewport, Camera* cam)
     if (g_DrawPlayerList == 1)
         *(Camera**)(g_AltViewport + 4) = cam;
     else
-        *(Camera**)(0x00705004 + cam->viewport * 0x12C) = cam;
+        *(Camera**)(RE_ADDR(0x00705004) + cam->viewport * 0x12C) = cam;
     hal_MtxInverse((HalMatrix*)((u8*)viewport + 0x2c), &cam->view);
 }
 RE_HOOK(0x0045DAF0, Camera_ApplyView);
@@ -250,7 +250,7 @@ void __cdecl Camera_GroundClearance(Camera* cam)
     if (g_CurrentLevelId == 10 || cam->mode == 3)
         return;
     WorldHit hit;
-    f32 h = cam_GetHeight(cam->view.t.x, cam->view.t.z, (void*)0x007064A4, &hit);
+    f32 h = cam_GetHeight(cam->view.t.x, cam->view.t.z, (void*)RE_ADDR(0x007064A4), &hit);
     f32 above = h - cam->view.t.y;
     HalVec3 d = {cam->pos.x - hit.pos.x, cam->pos.y - hit.pos.y, cam->pos.z - hit.pos.z};
     (void)hal_VecLength(&d);   // unused in the original too
@@ -317,8 +317,8 @@ void __cdecl Camera_RestoreMode(s32 vp)
 {
     Camera* cam = &g_Cameras[vp][13];
     cam->flags |= CAMF_NO_SNAP2;
-    *(Camera**)(0x00705004 + vp * 0x12C) = cam;
-    Camera_Update((void*)(0x00705000 + vp * 0x12C), cam, 0.0f);
+    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = cam;
+    Camera_Update((void*)(RE_ADDR(0x00705000) + vp * 0x12C), cam, 0.0f);
     Camera* to = &g_Cameras[vp][Player_Craft(vp)->cameraMode];
 #ifndef RE_V10
     if (Player_Craft(to->viewport)->craftType == 8)
@@ -381,7 +381,7 @@ void __cdecl Camera_ResetDrawList(void)
         return;
     }
     for (s32 i = 0; i < 1; i++) {
-        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
         *(u32*)(v + 0x08) = 0;
         *(u32*)(v + 0x14) = 0;
         *(u32*)(v + 0x10) = 0;
@@ -425,7 +425,7 @@ s32 __cdecl Camera_SetupAtstPlayer(s32 vp)
 }
 RE_HOOK(0x00462421, Camera_SetupAtstPlayer);
 
-#define g_CamDefaultMtx   ((HalMatrix*)0x005F8468)           // identity: default follow/target
+#define g_CamDefaultMtx   ((HalMatrix*)RE_ADDR(0x005F8468))           // identity: default follow/target
 #define g_TowCamObj       RE_GLOBAL(0x005F7838, u16)
 #define g_CamCutsceneMtx  RE_GLOBAL(0x0064AE78, HalMatrix)
 
@@ -433,7 +433,7 @@ RE_HOOK(0x00462421, Camera_SetupAtstPlayer);
 // the active camera.
 void __cdecl Camera_ResetViewport(s32 vp)
 {
-    *(Camera**)(0x00705004 + vp * 0x12C) = &g_Cameras[vp][2];   // 0x705710 = slot 2
+    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = &g_Cameras[vp][2];   // 0x705710 = slot 2
     for (s32 i = 0; i < 16; i++) {
         Camera* cam = &g_Cameras[vp][i];
         cam->slot = i;
@@ -727,7 +727,7 @@ RE_HOOK(0x0046078C, Camera_UpdateLook);
 
 #define g_LoopFlagsCam   RE_GLOBAL(0x00704D24, u32)   // g_LoopFlags; 0x100: rear view held
 #define LOOP_REAR_VIEW   0x100
-#define g_PlayerActive(vp) (*(u8*)(0x00704D40 + (vp) * 0x2A0))   // PlayerState.active
+#define g_PlayerActive(vp) (*(u8*)(RE_ADDR(0x00704D40) + (vp) * 0x2A0))   // PlayerState.active
 void __cdecl Ctrl_SetActionHeldTime(s32 unused, s32 action, s32 seconds);   // controller.c
 
 static void Camera_PickMode(s32 vp, CraftVars* cv, s32 mode)
@@ -850,7 +850,7 @@ void __cdecl Camera_Control(f32 dt)
                 cam->mode = 0;
                 cam->pos = Player_Craft(0)->orient.t;
                 cam->view = Player_Craft(0)->orient;
-                *(Camera**)0x00705004 = cam;
+                *(Camera**)RE_ADDR(0x00705004) = cam;
                 cam->blendTime = 0.0f;
                 cam->blendDelay = 0.0f;
                 g_PlayerDying = 1;
@@ -899,7 +899,7 @@ void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView)
         old->blendB->flags &= ~CAMF_ENABLED;
     }
     Camera_ReleaseTarget(old);
-    *(Camera**)(0x00705004 + vp * 0x12C) = cam;
+    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = cam;
     cam->flags |= CAMF_ENABLED;
     if (!(cam->flags & CAMF_RESPAWN) && keepView) {
         cam->view = old->view;
@@ -908,7 +908,7 @@ void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView)
         cam->maxSpeed = cam->baseSpeed;
     }
     Camera_UpdateChase(cam, 1.0f / 30.0f);
-    Camera_Update((void*)(0x00705000 + cam->viewport * 0x12C), cam, 1.0f / 30.0f);
+    Camera_Update((void*)(RE_ADDR(0x00705000) + cam->viewport * 0x12C), cam, 1.0f / 30.0f);
     Camera_SaveListenerPos();
 }
 RE_HOOK(0x0046227F, Camera_Switch);
@@ -1035,7 +1035,7 @@ RE_HOOK(0x0046314F, Camera_StartDeathView);
 // the ground clearance.
 void __cdecl Camera_ClipToWorld(Camera* cam)
 {
-    u8* v = (u8*)(0x00705000 + cam->viewport * 0x12C);
+    u8* v = (u8*)(RE_ADDR(0x00705000) + cam->viewport * 0x12C);
     if (g_CurrentLevelId == 10 || Viewport_ActiveCamera(cam->viewport)->mode == 3)
         return;
     if ((cam->flags & CAMF_RESPAWN) || (cam->flags & CAMF_LOOK_ANGLES)) {
@@ -1068,7 +1068,7 @@ void __cdecl Camera_ClipToWorld(Camera* cam)
         for (s32 i = 0; i < 3; i++) {
             HalVec3 dir = {corner[i].x - cam->pos.x, corner[i].y - cam->pos.y, corner[i].z - cam->pos.z};
             WorldHit hit;
-            if (World_LineOfSight(&cam->pos, &dir, (void*)0x007064A4, &hit)) {
+            if (World_LineOfSight(&cam->pos, &dir, (void*)RE_ADDR(0x007064A4), &hit)) {
                 Vec_SafeNormalize(&dir);
                 dir.x = -dir.x;
                 dir.y = -dir.y;
@@ -1262,7 +1262,7 @@ static void Camera_UpdateOne(void* viewport, Camera* cam, f32 dt)
 void __cdecl Camera_UpdateAll(f32 dt)
 {
     for (s32 i = 0; i < 1; i++) {
-        u8* viewport = (u8*)(0x00705000 + i * 0x12C);
+        u8* viewport = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
         if (viewport[0]) {
             if (g_LoopModeCam == 5) {
                 Camera_CheckTarget(Viewport_ActiveCamera(i));
@@ -1294,7 +1294,7 @@ u16 __cdecl Camera_FindVisibleObject(HalVec3* from, HalVec3* delta, s32 player, 
 {
     if (g_LoopModeCam == 5)
         return 0xffff;
-    u16 self = *(u16*)(0x00704D42 + player * 0x2A0);   // PlayerState.objId
+    u16 self = *(u16*)(RE_ADDR(0x00704D42) + player * 0x2A0);   // PlayerState.objId
     ObjListIter it;
     for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
         GameObj* obj = Obj_Get(id);
@@ -1320,7 +1320,7 @@ void __cdecl Camera_UpdateTracking(Camera* cam, f32 dt)
     d.y = cam->pos.y - p.y;
     d.z = cam->pos.z - p.z;
     WorldHit hit;
-    if (World_LineOfSight(&p, &d, (void*)0x007064A4, &hit)) {
+    if (World_LineOfSight(&p, &d, (void*)RE_ADDR(0x007064A4), &hit)) {
         cam->blockedTimer = cam->blockedTimer + dt;
         if (cam->blockedTimer > 0.5f) {
             cam->pos = hit.pos;
@@ -1409,7 +1409,7 @@ void __cdecl Camera_Init(void)
     g_DrawPlayerList = 1;
     for (s32 i = 0; i < 1; i++) {
         Camera_ResetViewport(i);
-        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
         v[0] = 0;
         *(Camera**)(v + 4) = &g_Cameras[i][0];
         u8* r = v + 8;
@@ -1426,7 +1426,7 @@ void __cdecl Camera_Init(void)
         *(f32*)(r + 0x28) = 93.75f;
         hal_MtxIdentity((HalMatrix*)(r + 0x2c));
     }
-    g_AltViewport = (u8*)0x00705000;
+    g_AltViewport = (u8*)RE_ADDR(0x00705000);
     if (g_DrawPlayerList == 1) {
         g_AltViewport[0] = 1;
         u8* r = g_AltViewport + 8;
@@ -1436,7 +1436,7 @@ void __cdecl Camera_Init(void)
         *(s32*)(r + 0x1c) = *(s32*)(r + 0x14) / 2;
     } else {
         for (s32 i = 0; i < 1; i++)
-            *(u8*)(0x00705000 + i * 0x12C) = 1;
+            *(u8*)(RE_ADDR(0x00705000) + i * 0x12C) = 1;
     }
 }
 RE_HOOK(0x00461711, Camera_Init);
@@ -1673,7 +1673,7 @@ void __cdecl Camera_Frame(f32 dt)
 {
     Camera_UpdateAll(dt);
     for (s32 i = 0; i < 1; i++) {
-        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
         if (v[0])
             Camera_ApplyView(v + 8, *(Camera**)(v + 4));
     }
@@ -1699,7 +1699,7 @@ void __cdecl Cockpit_GetClipRange(f32* nearZ, f32* farZ);   // cockpit.c
 void __cdecl Camera_RenderViews(void)
 {
     for (s32 i = 0; i < 1; i++) {
-        u8* v = (u8*)(0x00705000 + i * 0x12C);
+        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
         if (!v[0])
             continue;
         HalView* view = (HalView*)(v + 8);

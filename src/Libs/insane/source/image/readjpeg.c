@@ -73,8 +73,8 @@ RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap * dst, void *clip,
 #define g_jpegBitmap RE_GLOBAL(0x006C5398, BitmapVtbl *)    // BITMAP.work
 #define g_jpegHost RE_GLOBAL(0x006C539C, LecShareHost *)
 #define g_jpegParam RE_GLOBAL(0x006C53A0, void *)
-#define g_jpegErrorMgr ((void *)0x006C52D0)                 // jpeg_error_mgr, filled by jpeg_std_error
-#define g_jpegEmptyText ((char *)0x006C53A4)                // returned for unknown GetText selectors
+#define g_jpegErrorMgr ((void *)RE_ADDR(0x006C52D0))                 // jpeg_error_mgr, filled by jpeg_std_error
+#define g_jpegEmptyText ((char *)RE_ADDR(0x006C53A4))                // returned for unknown GetText selectors
 
 #define JPEG_SOURCE "F:\\btm\\INSANE\\source\\image\\readjpeg.c"
 
@@ -88,8 +88,8 @@ s32 __cdecl ImgJpeg_Register(LecShareHost *host, void *param)
 {
     g_jpegHost = host;
     g_jpegParam = param;
-    g_jpegHost->Publish((char *)"LECMODULE=insane_readjpeg", (void *)0x006363B8);
-    g_jpegHost->Publish((char *)"READANIM=insane_jpeg", (void *)0x006363C8);
+    g_jpegHost->Publish((char *)"LECMODULE=insane_readjpeg", (void *)RE_ADDR(0x006363B8));
+    g_jpegHost->Publish((char *)"READANIM=insane_jpeg", (void *)RE_ADDR(0x006363C8));
     return 0;
 }
 RE_HOOK(0x00536D90, ImgJpeg_Register);

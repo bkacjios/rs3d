@@ -3,7 +3,7 @@
 #include "fett_classio.h"
 
 #define g_guiSvc_gd RE_GLOBAL(0x00708640, void **)
-#define PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define PATCH(addr, var) (RE_AT(addr, s32 *) = &(var))
 #define g_dlgObj RE_GLOBAL(0x006A5E48, FettObject *)
 
 RE_FUNC(0x004FF910, void, __cdecl, FettGraphic_Refresh_gd, (FettObject *obj, s32 force));
@@ -34,13 +34,13 @@ void __cdecl FettGraphic_StretchDialog(FettObject *obj)
         b = 0;
     else
         b = (FIELD(obj, 0xb34) & 1) ? 1 : 2;
-    PATCH(0x0061818C, a);
-    PATCH(0x006182A0, v18);
-    PATCH(0x006182FC, v14);
-    PATCH(0x00618358, v8);
-    PATCH(0x006181E8, b);
-    PATCH(0x00618244, vc);
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_gd[0x98 / 4])(0, (void *)0x006183B0) != 0)
+    PATCH(RE_ADDR(0x0061818C), a);
+    PATCH(RE_ADDR(0x006182A0), v18);
+    PATCH(RE_ADDR(0x006182FC), v14);
+    PATCH(RE_ADDR(0x00618358), v8);
+    PATCH(RE_ADDR(0x006181E8), b);
+    PATCH(RE_ADDR(0x00618244), vc);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_gd[0x98 / 4])(0, (void *)RE_ADDR(0x006183B0)) != 0)
         return;
     FIELD(obj, 0xb34) &= 0xffff8ffb;
     switch (a) {
@@ -88,19 +88,19 @@ void __cdecl FettGraphic_TimingDialog(FettObject *obj)
     s32 l24 = FIELD(obj, 0x78), l10 = FIELD(obj, 0x7c), l20 = FIELD(obj, 0x84), lc = FIELD(obj, 0x80);
     s32 l4 = FIELD(obj, 0xb18), l8 = FIELD(obj, 0xb1c), l1c = FIELD(obj, 0xb20), l30 = FIELD(obj, 0xb24);
     s32 l2c = FIELD(obj, 0xb08), l14 = FIELD(obj, 0xb0c), l34 = FIELD(obj, 0xb10), l28 = FIELD(obj, 0xb14);
-    PATCH(0x006183E4, l24);
-    PATCH(0x00618440, l10);
-    PATCH(0x00618668, lc);
-    PATCH(0x0061860C, l20);
-    PATCH(0x00618720, l4);
-    PATCH(0x0061877C, l8);
-    PATCH(0x006184F8, l1c);
-    PATCH(0x00618554, l30);
-    PATCH(0x00618834, l2c);
-    PATCH(0x00618890, l14);
-    PATCH(0x00618948, l34);
-    PATCH(0x006189A4, l28);
-    if (((s32(__cdecl *)(s32, void *))g_guiSvc_gd[0x98 / 4])(0, (void *)0x00618A00) != 0)
+    PATCH(RE_ADDR(0x006183E4), l24);
+    PATCH(RE_ADDR(0x00618440), l10);
+    PATCH(RE_ADDR(0x00618668), lc);
+    PATCH(RE_ADDR(0x0061860C), l20);
+    PATCH(RE_ADDR(0x00618720), l4);
+    PATCH(RE_ADDR(0x0061877C), l8);
+    PATCH(RE_ADDR(0x006184F8), l1c);
+    PATCH(RE_ADDR(0x00618554), l30);
+    PATCH(RE_ADDR(0x00618834), l2c);
+    PATCH(RE_ADDR(0x00618890), l14);
+    PATCH(RE_ADDR(0x00618948), l34);
+    PATCH(RE_ADDR(0x006189A4), l28);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_gd[0x98 / 4])(0, (void *)RE_ADDR(0x00618A00)) != 0)
         return;
     FIELD(obj, 0x78) = l24;
     FIELD(obj, 0x7c) = l10;
@@ -123,7 +123,7 @@ s32 __cdecl FettGraphic_PropsCallback(s32 a, s32 b, s32 id)
 {
     switch (id) {
     case 5:
-        FettObject_LinkToViewDialog_gd(**(s32 **)0x006179CC, g_dlgObj);
+        FettObject_LinkToViewDialog_gd(**(s32 **)RE_ADDR(0x006179CC), g_dlgObj);
         break;
     case 6:
         FettGraphic_StretchDialog(g_dlgObj);

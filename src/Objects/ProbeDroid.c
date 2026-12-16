@@ -311,7 +311,7 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("probe_droid");
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("droid->inst != NULL", kProbeDroidFile, 0x228);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fe98c;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FE98C);
         Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
         VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
         VarAt(f32, vars, 4) = *(f32*)(a + 0x14);

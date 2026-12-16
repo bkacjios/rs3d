@@ -24,7 +24,7 @@ RE_FUNC(0x005A1F40, void, __cdecl, CRT_exit, (s32 code));
 RE_FUNC(0x004EDE73, s32, __cdecl, FettObject_HandleInput,
         (s32 screen, s32 flag, s32 mx, s32 my, s32 buttons, s32 wheel, s32 ticks, s32 a7, s32 *a8));
 
-#define LINK_C_STR 0x0060EA28   // "D:\\Scoundrel\\Code\\Fett\\source\\Link.c" (one copy per call site, same text)
+#define LINK_C_STR RE_ADDR(0x0060EA28)   // "D:\\Scoundrel\\Code\\Fett\\source\\Link.c" (one copy per call site, same text)
 
 // ---- Link.c ---------------------------------------------------------------------------------------
 // 004f13fd: copies the AnimRes service table (0x708664, 8 words) into the Link module's own copy.
@@ -38,9 +38,9 @@ s32 __cdecl FettLink_Startup(void)
     memcpy(RE_ARRAY(0x006599B0, void *), src, 8 * sizeof(void *));
     RE_ARRAY(0x006599B0, void *)[2] = (void *)RE_CODE(0x004F2265);   // FettDebug_Fn4f2265
     RE_ARRAY(0x006599B0, void *)[5] = (void *)RE_CODE(0x004F2225);   // FettObject_Fn4f2225
-    LecList_Init((void *)0x006599E8);
-    LecList_Init((void *)0x00669A00);
-    LecList_Init((void *)0x006599D0);
+    LecList_Init((void *)RE_ADDR(0x006599E8));
+    LecList_Init((void *)RE_ADDR(0x00669A00));
+    LecList_Init((void *)RE_ADDR(0x006599D0));
     return 0;
 }
 RE_HOOK(0x004F13FD, FettLink_Startup);
@@ -49,17 +49,17 @@ RE_HOOK(0x004F13FD, FettLink_Startup);
 void __cdecl FettLink_FreeLists(void)
 {
     LecNode *n;
-    while (RE_GLOBAL(0x006599D4, LecNode *) != (LecNode *)0x006599D8) {
+    while (RE_GLOBAL(0x006599D4, LecNode *) != (LecNode *)RE_ADDR(0x006599D8)) {
         n = RE_GLOBAL(0x006599D4, LecNode *);
         LecList_Remove(n);
         if (n)
-            g_fettMem->Free(n, STR(0x0060EA50), 0xEE);
+            g_fettMem->Free(n, STR(RE_ADDR(0x0060EA50)), 0xEE);
     }
-    while (RE_GLOBAL(0x00669A04, LecNode *) != (LecNode *)0x00669A08) {
+    while (RE_GLOBAL(0x00669A04, LecNode *) != (LecNode *)RE_ADDR(0x00669A08)) {
         n = RE_GLOBAL(0x00669A04, LecNode *);
         LecList_Remove(n);
         if (n)
-            g_fettMem->Free(n, STR(0x0060EA78), 0xF5);
+            g_fettMem->Free(n, STR(RE_ADDR(0x0060EA78)), 0xF5);
     }
 }
 RE_HOOK(0x004F1A14, FettLink_FreeLists);
@@ -68,8 +68,8 @@ RE_HOOK(0x004F1A14, FettLink_FreeLists);
 void __cdecl FettLink_FreeAll(void)
 {
     FettLink_FreeLists();
-    memset((void *)0x00659A00, 0, 0x10000);
-    while (RE_GLOBAL(0x006599EC, LecNode *) != (LecNode *)0x006599F0) {
+    memset((void *)RE_ADDR(0x00659A00), 0, 0x10000);
+    while (RE_GLOBAL(0x006599EC, LecNode *) != (LecNode *)RE_ADDR(0x006599F0)) {
         LecNode *n = RE_GLOBAL(0x006599EC, LecNode *);
         LecList_Remove(n);
         if (n)
@@ -82,7 +82,7 @@ RE_HOOK(0x004F19AB, FettLink_FreeAll);
 // Layout: +8 key pointer, +0xc text pointer, +0x10 key length, +0x14 text length; strings follow at +0x20.
 s32 __cdecl FettLink_AllocEntry(LecNode *list, void **out, const char *key, u32 keyLen, const char *text, u32 textLen)
 {
-    *out = g_fettMem->Alloc(keyLen + textLen + 0x23, STR(0x0060E9BC), 0x7A);
+    *out = g_fettMem->Alloc(keyLen + textLen + 0x23, STR(RE_ADDR(0x0060E9BC)), 0x7A);
     if (*out == 0)
         return -1;
     u8 *e = *out;
@@ -163,7 +163,7 @@ void __cdecl Fett_ReportErrors(const char *text)
     for (s32 i = 0; i < 8; i++) {
         text = Insane_PopError(0);
         if (text != 0) {
-            strcat(buf, STR(0x0060DB88));
+            strcat(buf, STR(RE_ADDR(0x0060DB88)));
             strcat(buf, text);
         }
     }
@@ -176,7 +176,7 @@ RE_HOOK(0x004EB20C, Fett_ReportErrors);
 void __cdecl FettDebug_Shutdown(void)
 {
     if (RE_GLOBAL(0x00669AD8, s32) != 0)
-        ((void(__cdecl *)(void *))((void **)g_fettGui)[0x1C / 4])((void *)0x00669AD8);
+        ((void(__cdecl *)(void *))((void **)g_fettGui)[0x1C / 4])((void *)RE_ADDR(0x00669AD8));
     for (s32 i = 0; i < RE_GLOBAL(0x00669AF8, s32); i++) {
         void **slot = RE_ARRAY(0x00669A88, void **)[i];
         ((void(__cdecl *)(s32))slot[1])(0);
@@ -194,7 +194,7 @@ void __cdecl Fett_PumpInput(s32 disk)
     KeyFn getKey = (KeyFn)RE_GLOBAL(0x0070864C, void **)[0];
     while (getKey(1) != 0) {}
     const char *fmt = ((const char *(__cdecl *)(s32, const char *))RE_GLOBAL(0x00708648, void **)[2])(
-        0, STR(0x00619860));
+        0, STR(RE_ADDR(0x00619860)));
     void *popup = FettGui_Popup(fmt, disk + 1);
     s32 key;
     do {
@@ -213,7 +213,7 @@ RE_HOOK(0x005036F0, Fett_PumpInput);
 void __cdecl FettObject_Destroy(FettObject *obj)
 {
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(0x0060E480), STR(0x0060E458), 0x15A);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x0060E480)), STR(RE_ADDR(0x0060E458)), 0x15A);
         return;
     }
     if (obj == RE_GLOBAL(0x0065998C, FettObject *))
@@ -235,11 +235,11 @@ FettObject *__cdecl FettObject_NewFromMenu(void)
 {
     typedef s32(__cdecl * ChooseFn)(s32, const char *, s32, void *, void *);
     s32 sel = ((ChooseFn)((void **)g_fettGui)[0x7C / 4])(0, "^f02Choose an object type",
-                                                         RE_GLOBAL(0x00659988, s32), (void *)0x00659930,
-                                                         (void *)(0x006596F0 + 0xF8));
+                                                         RE_GLOBAL(0x00659988, s32), (void *)RE_ADDR(0x00659930),
+                                                         (void *)(RE_ADDR(0x006596F0) + 0xF8));
     if (sel < 0)
         return 0;
-    FettScrObjVtbl *cls = *(FettScrObjVtbl **)(0x006596F0 + sel * 12);   // class table entry: vtbl, ...
+    FettScrObjVtbl *cls = *(FettScrObjVtbl **)(RE_ADDR(0x006596F0) + sel * 12);   // class table entry: vtbl, ...
     FettObject *obj = FettObject_Create(cls->Describe(4), sel);
     if (obj == 0)
         return 0;
@@ -253,7 +253,7 @@ RE_HOOK(0x004EC9E3, FettObject_NewFromMenu);
 // 004ef997: deselects every selected/flagged (0x1004) object except a and b, then relayouts it.
 void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 invalidate)
 {
-    for (FettObject *o = (FettObject *)RE_GLOBAL(0x007085F4, LecNode *); o != (FettObject *)0x007085F8;
+    for (FettObject *o = (FettObject *)RE_GLOBAL(0x007085F4, LecNode *); o != (FettObject *)RE_ADDR(0x007085F8);
          o = (FettObject *)o->node.succ) {
         if (o == a || o == b)
             continue;
@@ -291,9 +291,9 @@ RE_HOOK(0x004ECCA3, obj_ObjectActivate);
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect_l, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 RE_FUNC(0x005A4230, s32, __cdecl, Crt_Strnicmp, (const char *a, const char *b, s32 n));
 
-#define LINK_INDEX_LIST 0x006599E8   // index entries (FettLink_AllocEntry); +0x18/+0x1c are set by FettLink_AddLocal
-#define LINK_LOCAL_LIST 0x006599D0   // local link records (0x48 bytes), one per match
-#define LINK_HASH ((u8 *)0x00659A00) // 64 KB: flag per first two characters of every index key (all four letter cases)
+#define LINK_INDEX_LIST RE_ADDR(0x006599E8)   // index entries (FettLink_AllocEntry); +0x18/+0x1c are set by FettLink_AddLocal
+#define LINK_LOCAL_LIST RE_ADDR(0x006599D0)   // local link records (0x48 bytes), one per match
+#define LINK_HASH ((u8 *)RE_ADDR(0x00659A00)) // 64 KB: flag per first two characters of every index key (all four letter cases)
 
 // Folds a key character the way the four hash variants of FettLink_LoadIndex do: `up` maps a-z to A-Z, `low` maps
 // A-Z to a-z; the char is the signed byte of the key, only the low 8 bits are used for the table index.
@@ -385,7 +385,7 @@ s32 __cdecl FettLink_Add(const char *text, s32 color, s32 hoverColor, s32 handle
                     continue;
                 if (Crt_Strnicmp(text + i, key, keyLen) != 0)
                     continue;
-                u8 *rec = g_fettMem->Alloc(0x48, STR(0x0060EAAC), 0x164);
+                u8 *rec = g_fettMem->Alloc(0x48, STR(RE_ADDR(0x0060EAAC)), 0x164);
                 if (rec == 0) {
                     Insane_ErrorPrintf("Can't alloc link struct");
                     continue;
@@ -611,7 +611,7 @@ s32 __cdecl FettDebug_WindowProc(void *win, s32 msg, s32 code, s32 cookie)
         if (code == 0x1E) {
             g_dbgShow = 0;
         } else if (code == 0) {
-            s32 sel = ((ChooseFn)((void **)g_fettGui)[0x7C / 4])(0, "^f02Choose module to modify", g_dbgCount, (void *)0x00669A38, 0);
+            s32 sel = ((ChooseFn)((void **)g_fettGui)[0x7C / 4])(0, "^f02Choose module to modify", g_dbgCount, (void *)RE_ADDR(0x00669A38), 0);
             if (sel >= 0) {
                 g_dbgCur = sel;
                 for (s32 i = 0; i < g_dbgCount; i++)

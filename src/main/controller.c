@@ -37,8 +37,8 @@ RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* f
 s32 __cdecl Ctrl_ButtonBitIndex(u32 mask)
 {
     if ((mask & 0xffff) == 0)
-        Assert_Fail(((const char*)(0x005F829C)),   // "(button & 0xffff) != 0"
-                    ((const char*)(0x005F826C)),   // ...RoguePC\src\main\controller.c
+        Assert_Fail(((const char*)(RE_ADDR(0x005F829C))),   // "(button & 0xffff) != 0"
+                    ((const char*)(RE_ADDR(0x005F826C))),   // ...RoguePC\src\main\controller.c
                     0x58c);
     s32 bit;
     if ((mask & 0xff) == 0) {
@@ -269,11 +269,11 @@ RE_HOOK(0x00466A73, Ctrl_ResetPlayerTimers);
 void __cdecl Ctrl_LoadDefaultBindings(s32 device, s32 set)
 {
     if (device < 0)
-        Assert_Fail((const char*)0x005F8158, (const char*)0x005F8128, 0x2e8);   // "0 <= player"
+        Assert_Fail((const char*)RE_ADDR(0x005F8158), (const char*)RE_ADDR(0x005F8128), 0x2e8);   // "0 <= player"
     if (set < 0)
-        Assert_Fail((const char*)0x005F8194, (const char*)0x005F8164, 0x2ea);   // "0 <= set"
+        Assert_Fail((const char*)RE_ADDR(0x005F8194), (const char*)RE_ADDR(0x005F8164), 0x2ea);   // "0 <= set"
     if (set > 3)
-        Assert_Fail((const char*)0x005F81D0, (const char*)0x005F81A0, 0x2eb);   // "set < MAX_CONTROL_SETS"
+        Assert_Fail((const char*)RE_ADDR(0x005F81D0), (const char*)RE_ADDR(0x005F81A0), 0x2eb);   // "set < MAX_CONTROL_SETS"
     g_CtrlLatches[device] = 0;
     Ctrl_ResetDevice(device);
     const u16* src = g_CtrlDefaultSets[set];
@@ -288,9 +288,9 @@ void __cdecl Ctrl_SetBindings(s32 player, u16* joyButtons, u16* mouseButtons, u1
                               u16* keys3, u16* joyAxes, u16* mouseAxes, u8* joyOptions, u8* mouseOptions)
 {
     if (player < 0)
-        Assert_Fail((const char*)0x005F8218, (const char*)0x005F81E8, 0x311);   // "0 <= player"
+        Assert_Fail((const char*)RE_ADDR(0x005F8218), (const char*)RE_ADDR(0x005F81E8), 0x311);   // "0 <= player"
     if (player > 0)
-        Assert_Fail((const char*)0x005F8254, (const char*)0x005F8224, 0x312);   // "player < MAX_PLAYERS"
+        Assert_Fail((const char*)RE_ADDR(0x005F8254), (const char*)RE_ADDR(0x005F8224), 0x312);   // "player < MAX_PLAYERS"
     for (int d = 0; d < 3; d++) {
         g_CtrlLatches[d] = 0;
         Ctrl_ResetDevice(d);
@@ -431,13 +431,13 @@ void __cdecl Ctrl_SelectRegistryJoystick()
     char regValue[0x100];
     char guidNarrow[0x100];
     wchar_t guidWide[0x80];
-    PcRegistry_ReadValue(regValue, ((const char*)(0x005F82B4)), 0x100);
+    PcRegistry_ReadValue(regValue, ((const char*)(RE_ADDR(0x005F82B4))), 0x100);
     u8 count = RE_GLOBAL(0x007ACFA9, u8);
     for (u8 i = 0; i < count; i++) {
         const void* guid = RE_ARRAY(0x007ACFAC, GsysJoystick)[i].instance + 4;
         int len = RE_GLOBAL(0x005BF2AC, StringFromGUID2Fn)(guid, guidWide, 0x100);
         if (len == 0)
-            Assert_Fail(((const char*)(0x005F82F4)), ((const char*)(0x005F82C4)), 0x6ea);
+            Assert_Fail(((const char*)(RE_ADDR(0x005F82F4))), ((const char*)(RE_ADDR(0x005F82C4))), 0x6ea);
         // narrow the (ASCII) wide string by dropping the zero bytes, up to and including '}'
         const char* raw = ((const char*)(guidWide));
         int out = 0;
@@ -511,7 +511,7 @@ s32 __cdecl Ctrl_CheckBindingConflicts()
     }
     if (!kill)
         return 1;
-    CraftFx_Kill(((void*)(0x00704D44)));       // player 0's craft vars
+    CraftFx_Kill(((void*)(RE_ADDR(0x00704D44))));       // player 0's craft vars
     return 0;
 }
 RE_HOOK(0x00468AC5, Ctrl_CheckBindingConflicts);

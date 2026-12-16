@@ -27,15 +27,15 @@ static inline void *RdPtr(const void *base, int off)   // handle fields are not 
 // 0053a5d7
 s32 __cdecl ImgFlic_Startup(void)
 {
-    RE_GLOBAL(0x006C5404, void *) = ImgFlic_host->Acquire(STR(0x006372AC), ImgFlic_param);   // "FILE.io"
-    RE_GLOBAL(0x006C5400, void *) = ImgFlic_host->Acquire(STR(0x006372B4), ImgFlic_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C5404, void *) = ImgFlic_host->Acquire(STR(RE_ADDR(0x006372AC)), ImgFlic_param);   // "FILE.io"
+    RE_GLOBAL(0x006C5400, void *) = ImgFlic_host->Acquire(STR(RE_ADDR(0x006372B4)), ImgFlic_param);   // "MEMORY.workspace"
     
     if (RE_GLOBAL(0x006C5404, void *) == 0) {
-        ImgFlic_host->Error(STR(0x006372C8));
+        ImgFlic_host->Error(STR(RE_ADDR(0x006372C8)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C5400, void *) == 0) {
-        ImgFlic_host->Error(STR(0x006372F8));
+        ImgFlic_host->Error(STR(RE_ADDR(0x006372F8)));
         return -1;
     }
     return 0;
@@ -57,7 +57,7 @@ void __cdecl ImgFlic_Close(void **handle)
     if (h != 0) {
         ((FreeFn)RE_GLOBAL(0x006C5404, void **)[1])(RdPtr(h, 0x9a));
         if (h != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C5400, void **)[1])(h, STR(0x006374B8), 349);
+            ((MemFreeFn)RE_GLOBAL(0x006C5400, void **)[1])(h, STR(RE_ADDR(0x006374B8)), 349);
         *handle = 0;
     }
 }
@@ -75,13 +75,13 @@ static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8
 s32 __cdecl ImgFlic_Accepts(const char *name, s32 pass)
 {
     s32 len = (s32)strlen(name);
-    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(0x006373D4)) == 0)
+    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x006373D4))) == 0)
         return 1;
-    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(0x006373DC)) == 0)
+    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x006373DC))) == 0)
         return 1;
     if (pass != 0) {
         void **file = RE_GLOBAL(0x006C5404, void **);
-        void *f = ((FileOpenFn)file[0])(name, STR(0x006373E4));
+        void *f = ((FileOpenFn)file[0])(name, STR(RE_ADDR(0x006373E4)));
         if (f) {
             u8 header[0x80];
             ((FileReadFn)file[2])(f, header, 0x80);
@@ -352,7 +352,7 @@ void __cdecl ImgFlic_DeltaFlc(void *flic, InsaneBitmap *bm)
             w = (s16)w;
             switch ((u32)(w & 0xc000) >> 14) {
             case 0: packets = w; break;
-            case 1: ImgFlic_host->Error(STR(0x00637500)); return;
+            case 1: ImgFlic_host->Error(STR(RE_ADDR(0x00637500))); return;
             case 2: lastByte = w & 0xff; break;
             case 3:
                 y -= (u32)w;
@@ -442,12 +442,12 @@ RE_HOOK(0x0053B0EA, ImgFlic_DeltaFlc);
 s32 __cdecl ImgFlic_Open(void **handle, const char *name)
 {
     s32 r = 0;
-    u8 *h = flicMem->Alloc(0x4a2, STR(0x006373E8), 0x106);
+    u8 *h = flicMem->Alloc(0x4a2, STR(RE_ADDR(0x006373E8)), 0x106);
     if (h == 0) {
-        ImgFlic_host->Error(STR(0x0063748C));
+        ImgFlic_host->Error(STR(RE_ADDR(0x0063748C)));
         return -0x65;
     }
-    void *file = g_flicFile->Open(name, STR(0x00637410));
+    void *file = g_flicFile->Open(name, STR(RE_ADDR(0x00637410)));
     memcpy(h + 0x9a, &file, 4);
     if (file != 0) {
         g_flicFile->Seek(file, 0, 2);
@@ -469,13 +469,13 @@ s32 __cdecl ImgFlic_Open(void **handle, const char *name)
             return 0;
         }
         r = -0x66;
-        ImgFlic_host->Error(STR(0x00637414));
+        ImgFlic_host->Error(STR(RE_ADDR(0x00637414)));
         g_flicFile->Close(file);
     } else {
         r = -0x67;
-        ImgFlic_host->Error(STR(0x00637440), name);
+        ImgFlic_host->Error(STR(RE_ADDR(0x00637440)), name);
     }
-    flicMem->Free(h, STR(0x00637464), 0x148);
+    flicMem->Free(h, STR(RE_ADDR(0x00637464)), 0x148);
     return r;
 }
 RE_HOOK(0x0053A82F, ImgFlic_Open);
@@ -497,7 +497,7 @@ s32 __cdecl ImgFlic_ReadFrame(void *handle, InsaneBitmap *bm, u32 *palette)
     s32 frameSize = FlicS32(h, 0x84) - 0x10;
     s32 frameStart = g_flicFile->Tell(file);
     if (FlicS16(h, 0x88) != (s16)0xf1fa) {
-        ImgFlic_host->Error(STR(0x006374E0), FlicS16(h, 0x88), g_flicFile->Tell(file));
+        ImgFlic_host->Error(STR(RE_ADDR(0x006374E0)), FlicS16(h, 0x88), g_flicFile->Tell(file));
         return -0x6a;
     }
     s32 chunks = FlicS16(h, 0x8a);

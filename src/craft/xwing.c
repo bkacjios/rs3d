@@ -203,7 +203,7 @@ s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x28, "xwing", "xv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 668, 677,
-        ((void*)(0x005EA5C8)), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
+        ((void*)(RE_ADDR(0x005EA5C8))), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
         ((void (__cdecl*)(void*, s32, u16))(Xwing_Init)), ((void (__cdecl*)(void*, f32))(Xwing_Control)), ((void (__cdecl*)(void*, f32))(Xwing_Update)), NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -219,10 +219,10 @@ void __cdecl Xwing_FireLasers(XwingVars* vars, u32 gun, f32* outPos)
     ObjFrame shot;
     Craft_GunLocator(cv, (gun & 2) == 0 ? "a" : "b", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
-        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005EA5D0)) + gun * 0xc, cv);
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005EA5D0))) + gun * 0xc, cv);
     if (vars->aimId != -1)
         Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005EA538)), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA538))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     if (outPos != NULL)
         Craft_StoreShotPos(outPos, &shot);
@@ -699,8 +699,8 @@ RE_HOOK(0x004218B4, Secondary_Update);
 #define g_SecSpeedType7      RE_ARRAY(0x005EA400, f32)   // {9, 11}
 #define g_SecDamageType7     RE_ARRAY(0x005EA408, f32)   // {1, 1.7}
 #define g_SecDamageBomb      RE_ARRAY(0x005EA410, f32)   // {1, 1.7}
-#define g_SecParamsOne       (((const void*)(0x005EA428)))   // {1, 1, 1}
-#define g_SecCockpitOffset   (((const void*)(0x005EA438)))   // {0, -0.1, -1.2}
+#define g_SecParamsOne       (((const void*)(RE_ADDR(0x005EA428))))   // {1, 1, 1}
+#define g_SecCockpitOffset   (((const void*)(RE_ADDR(0x005EA438))))   // {0, -0.1, -1.2}
 
 // Message 10 to a fresh projectile: homing setup.
 typedef struct HomingMsg HomingMsg;
@@ -850,7 +850,7 @@ u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst
 {
     ObjFrame loc;
     HalMatrix mtx;
-    Model_GetLocator(inst, (char*)0x005EA510, 0, &loc, &mtx, 0);
+    Model_GetLocator(inst, (char*)RE_ADDR(0x005EA510), 0, &loc, &mtx, 0);
     HalVec3 p = loc.pos;
     f32 vx = body->frame.fwd.x * k_bombFwdSpeed + body->vel.x;
     f32 vy = body->frame.fwd.y * k_bombFwdSpeed + body->vel.y + k_bombDrop;
@@ -1147,7 +1147,7 @@ RE_HOOK(0x00423B20, Secondary_Free);
 
 // ---- slot setup (weapons2.c 0x004212a0..0x004218b4, 0x0042437b..) --------------------------
 RE_FUNC(0x0046C343, u16, __cdecl, Texture_LoadResource, (const char* resName, const char* texName, u16 flags));
-#define g_HudTexNames        ((const char* const*)0x005EA388)   // [10] "ov/ov_target" .. "ov/ov_mtrack"
+#define g_HudTexNames        ((const char* const*)RE_ADDR(0x005EA388))   // [10] "ov/ov_target" .. "ov/ov_mtrack"
 #define g_ProfileSecondary   RE_GLOBAL(0x00704942, u8)    // GameInfo: secondary weapon type
 #define g_ProfileSecAmmo     RE_GLOBAL(0x00704943, u8)
 #define g_SecUpgradeFlags    RE_GLOBAL(0x0070423C, u32)   // GameInfo cheat/upgrade bits (player 0)

@@ -15,7 +15,7 @@
 #define g_CurrentPlayer   RE_GLOBAL(0x0070396C, s8)
 #define g_VideoDeviceList RE_GLOBAL(0x00704CD8, VideoDeviceList*)
 #define g_InputDevices    RE_GLOBAL(0x00704280, GsysInputDevices)
-#define g_Resolutions     ((u32(*)[3])0x00603520)                // {width, height, id}, ends with width 0
+#define g_Resolutions     ((u32(*)[3])RE_ADDR(0x00603520))                // {width, height, id}, ends with width 0
 #define g_ResolutionMask  RE_GLOBAL(0x007035CC, u16)             // bit id set = mode usable
 #define g_VideoModeCount  RE_GLOBAL(0x00703DBC, u32)
 #define g_DefaultVolume   RE_ARRAY(0x006034D8, u32)              // 3 volumes used without a pilot (stride 4)
@@ -172,8 +172,8 @@ RE_HOOK(0x004DA1DB, Shell_CopyDisplayConfig);
 // 004daa83: registers the two Sleep service entry tables of the shell (0x602ce8, 0x602f10).
 void __cdecl Shell_RegisterText(void)
 {
-    LecMain_AddSleepEntries((void*)0x00602CE8);
-    LecMain_AddSleepEntries((void*)0x00602F10);
+    LecMain_AddSleepEntries((void*)RE_ADDR(0x00602CE8));
+    LecMain_AddSleepEntries((void*)RE_ADDR(0x00602F10));
 }
 RE_HOOK(0x004DAA83, Shell_RegisterText);
 

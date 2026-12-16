@@ -50,7 +50,7 @@ __attribute__((noipa)) void __cdecl Cutscene_ReleaseResources(void)
 #ifndef RE_V10
     gsys_UnregisterResource(-1);
 #endif
-    hal_MemCopy((void*)0x005F8898, (const void*)0x006474E8, 0x4c);
+    hal_MemCopy((void*)RE_ADDR(0x005F8898), (const void*)RE_ADDR(0x006474E8), 0x4c);
 }
 RE_HOOK(0x0042DDF2, Cutscene_ReleaseResources);
 
@@ -213,8 +213,8 @@ RE_HOOK(0x0042BC9E, Cutscene_BytesDiffer);
 __attribute__((noipa)) void __cdecl Cutscene_ClearSlots(void)
 {
     for (u16 i = 0; i < 0x10; i++) {
-        *(u8*)(0x006465C2 + (u32)i * 0x14) = 0;
-        *(u32*)(0x006465B0 + (u32)i * 0x14) = 0;
+        *(u8*)(RE_ADDR(0x006465C2) + (u32)i * 0x14) = 0;
+        *(u32*)(RE_ADDR(0x006465B0) + (u32)i * 0x14) = 0;
     }
     Cutscene_StartWingRot();
 }
@@ -301,7 +301,7 @@ RE_HOOK(0x0042B12F, Cutscene_FindKeyframe);
 __attribute__((noipa)) s16 __cdecl Cutscene_FindGroup(u32 id)
 {
     s16 group = -1;
-    const u16* table = (const u16*)0x005ECE10;
+    const u16* table = (const u16*)RE_ADDR(0x005ECE10);
     for (u16 i = 0; i < 0x5e; i++) {
         if (table[i * 2] == id) {
             group = (s16)table[i * 2 + 1];
@@ -317,7 +317,7 @@ RE_HOOK(0x0042D55F, Cutscene_FindGroup);
 __attribute__((noipa)) void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)
 {
     for (u16 i = 0; i < 0x10; i++) {
-        u8* slot = (u8*)0x006465B0 + (u32)i * 0x14;
+        u8* slot = (u8*)RE_ADDR(0x006465B0) + (u32)i * 0x14;
         if (slot[0x12] == 0) {
             *(u16*)(slot + 0x10) = id;
             slot[0x12] = 1;
@@ -389,7 +389,7 @@ RE_HOOK(0x0042FE81, Cutscene_CreateObject);
 __attribute__((noipa)) void __cdecl Cutscene_FindFreeMissile(const void* m)
 {
     for (u32 i = 0; i < 0x40; i++) {
-        u8* slot = (u8*)0x006468B8 + i * 0x30;
+        u8* slot = (u8*)RE_ADDR(0x006468B8) + i * 0x30;
         if (*(u16*)slot == 0) {
             hal_MemCopy(slot, m, 0x30);
             return;
@@ -478,7 +478,7 @@ RE_HOOK(0x00432C4B, Frontend_GetTurretModelName);
 __attribute__((noipa)) void __cdecl Cutscene_ClearMissiles(void)
 {
     for (u32 i = 0; i < 0x40; i++)
-        *(u32*)((u8*)0x006468B8 + i * 0x30) = 0;
+        *(u32*)((u8*)RE_ADDR(0x006468B8) + i * 0x30) = 0;
 }
 RE_HOOK(0x0042FF1A, Cutscene_ClearMissiles);
 
@@ -509,7 +509,7 @@ RE_HOOK(0x00431C20, Cutscene_GetFrameTime);
 void Model_ProjectLighting(u8* a, HalMatrix* m, f32* p, f32 scale, u16* cache, HalVec3* norms);   // title.c
 void __cdecl Cutscene_ProjectPoint(s32 a, HalMatrix* m, f32* p, f32 scale)
 {
-    Model_ProjectLighting((u8*)a, m, p, scale, (u16*)0x00646718, (HalVec3*)0x006462A0);
+    Model_ProjectLighting((u8*)a, m, p, scale, (u16*)RE_ADDR(0x00646718), (HalVec3*)RE_ADDR(0x006462A0));
 }
 RE_HOOK(0x00431CBB, Cutscene_ProjectPoint);
 
@@ -527,7 +527,7 @@ RE_FUNC(0x004734B1, void, __cdecl, Particle_SetEmitterPos, (s16 id, f32* pos));
 // then push the static node at 006475d0 on the front of the view's node list *view.
 __attribute__((noipa)) void __cdecl Cutscene_SendDrawMessages(u32* view)
 {
-    void* args = (void*)0x006467B0;
+    void* args = (void*)RE_ADDR(0x006467B0);
     msg_SendToList(g_CsObjLists[3], 4, args);
     msg_SendToList(g_CsObjLists[4], 4, args);
     msg_SendToList(g_CsObjLists[6], 4, args);
@@ -535,7 +535,7 @@ __attribute__((noipa)) void __cdecl Cutscene_SendDrawMessages(u32* view)
     msg_SendToList(g_CsObjLists[10], 4, args);
     msg_SendToList(g_CsObjLists[7], 4, args);
     msg_SendToList((u16)g_CsWorldNodeId, 4, args);
-    u32* node = (u32*)0x006475D0;
+    u32* node = (u32*)RE_ADDR(0x006475D0);
     node[0] = *view;
     if (node[0] != 0)
         ((u32*)node[0])[1] = (u32)node;
@@ -664,7 +664,7 @@ RE_HOOK(0x0042E792, Cutscene_StartWingRot);
 __attribute__((noipa)) void __cdecl Cutscene_UpdateWingRot(f32 dt)
 {
     for (u16 i = 0; i < 0x10; i++) {
-        u8* s = (u8*)0x006465B0 + (u32)i * 0x14;
+        u8* s = (u8*)RE_ADDR(0x006465B0) + (u32)i * 0x14;
         if (s[0x12] == 0)
             continue;
         u8 type = g_CsSlots[(u32)*(u16*)(s + 0x10) * 0x13c + 2];
@@ -710,8 +710,8 @@ RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
 // (+0x10/+0x14 w/h, +0x18/+0x1c centre, +0x20/+0x24/+0x28 view constants) and create two layer pools.
 __attribute__((noipa)) void __cdecl Cutscene_InitDisplay(s32* out, s8 type)
 {
-    u8* app = (u8*)0x005F8898;
-    hal_MemCopy((void*)0x006474E8, app, 0x4c);
+    u8* app = (u8*)RE_ADDR(0x005F8898);
+    hal_MemCopy((void*)RE_ADDR(0x006474E8), app, 0x4c);
     RE_GLOBAL(0x00647750, u16) = 0x280;
     RE_GLOBAL(0x00646250, u16) = 0x154;
     RE_GLOBAL(0x00646298, u16) = (u16)(s32)((double)(s32)*(s16*)(app + 0x14) * (double)70.0f / (double)480.0f);
@@ -769,34 +769,34 @@ __attribute__((noipa)) void __cdecl Cutscene_InitNodeMatrices(u32* out, HalMatri
 {
     *out = 0;
     for (u8 i = 0; i < 4; i++)
-        ((u32*)0x00646798)[i] = 0;
-    u32* blk = (u32*)0x006467B0;
+        ((u32*)RE_ADDR(0x00646798))[i] = 0;
+    u32* blk = (u32*)RE_ADDR(0x006467B0);
     blk[0] = (u32)out;
-    blk[1] = 0x00646798;
-    blk[2] = 0x0064679C;
-    blk[3] = 0x006467A0;
-    blk[4] = 0x006467A4;
-    blk[5] = 0x006465A8;
-    *(u32*)0x006467F8 = 0x00647760;
-    *(u32*)0x006465A8 = 0;
-    *(u32*)0x006465AC = 0x006466F0;
-    Frame_FromMatrix((void*)0x006467C8, m);
-    *(u32*)0x006475DC = 0;
-    *(u32*)0x006475D8 = *(u32*)0x006475DC;
-    *(u32*)0x006475D4 = *(u32*)0x006475D8;
-    *(u32*)0x006475D0 = *(u32*)0x006475D4;
-    *(u32*)0x006475E4 = 0;
-    *(u32*)0x006475E0 = 0x00647760;
-    hal_MtxSetTranslation((HalMatrix*)0x006475EC, *(f32*)0x006467C8, *(f32*)0x006467CC, *(f32*)0x006467D0);
-    *(u32*)0x00647768 = 0;
-    *(u32*)0x00647764 = *(u32*)0x00647768;
-    *(u32*)0x00647760 = *(u32*)0x00647764;
-    *(u32*)0x0064776C = 0x49000000;    // 524288.0f
-    *(u32*)0x00647770 = 0;
-    *(u32*)0x00647778 = 0;
-    *(u32*)0x00647774 = *(u32*)0x00647778;
-    *(u32*)0x00647780 = 0;
-    hal_ClearObjectViewFlags((void*)0x00647760);
+    blk[1] = RE_ADDR(0x00646798);
+    blk[2] = RE_ADDR(0x0064679C);
+    blk[3] = RE_ADDR(0x006467A0);
+    blk[4] = RE_ADDR(0x006467A4);
+    blk[5] = RE_ADDR(0x006465A8);
+    *(u32*)RE_ADDR(0x006467F8) = RE_ADDR(0x00647760);
+    *(u32*)RE_ADDR(0x006465A8) = 0;
+    *(u32*)RE_ADDR(0x006465AC) = RE_ADDR(0x006466F0);
+    Frame_FromMatrix((void*)RE_ADDR(0x006467C8), m);
+    *(u32*)RE_ADDR(0x006475DC) = 0;
+    *(u32*)RE_ADDR(0x006475D8) = *(u32*)RE_ADDR(0x006475DC);
+    *(u32*)RE_ADDR(0x006475D4) = *(u32*)RE_ADDR(0x006475D8);
+    *(u32*)RE_ADDR(0x006475D0) = *(u32*)RE_ADDR(0x006475D4);
+    *(u32*)RE_ADDR(0x006475E4) = 0;
+    *(u32*)RE_ADDR(0x006475E0) = RE_ADDR(0x00647760);
+    hal_MtxSetTranslation((HalMatrix*)RE_ADDR(0x006475EC), *(f32*)RE_ADDR(0x006467C8), *(f32*)RE_ADDR(0x006467CC), *(f32*)RE_ADDR(0x006467D0));
+    *(u32*)RE_ADDR(0x00647768) = 0;
+    *(u32*)RE_ADDR(0x00647764) = *(u32*)RE_ADDR(0x00647768);
+    *(u32*)RE_ADDR(0x00647760) = *(u32*)RE_ADDR(0x00647764);
+    *(u32*)RE_ADDR(0x0064776C) = 0x49000000;    // 524288.0f
+    *(u32*)RE_ADDR(0x00647770) = 0;
+    *(u32*)RE_ADDR(0x00647778) = 0;
+    *(u32*)RE_ADDR(0x00647774) = *(u32*)RE_ADDR(0x00647778);
+    *(u32*)RE_ADDR(0x00647780) = 0;
+    hal_ClearObjectViewFlags((void*)RE_ADDR(0x00647760));
 }
 RE_HOOK(0x0042A728, Cutscene_InitNodeMatrices);
 
@@ -805,7 +805,7 @@ RE_HOOK(0x0042A728, Cutscene_InitNodeMatrices);
 // byte 1); even entries are zero except table 2 ({0x50, 0x50, 0xc8, 0xc8}).
 void __cdecl Cutscene_InitFire(void)
 {
-    u8** tables = (u8**)0x00646800;
+    u8** tables = (u8**)RE_ADDR(0x00646800);
     for (s8 i = 0; i < 3; i++) {
         tables[i] = (u8*)gsys_malloc(0x80, 0x100);
         CS_ASSERT(tables[i] != NULL, "fire_colors[i]", 0xe3f);
@@ -1031,7 +1031,7 @@ __attribute__((noipa)) void __cdecl Cutscene_RenderView(u32* v, s8 flag)
         } else if (RE_GLOBAL(0x006465A8, u32) == 0) {
             hal_SetBorderFlagA(0);
         } else {
-            hal_SetClearRectList((void*)0x006465A8);
+            hal_SetClearRectList((void*)RE_ADDR(0x006465A8));
             hal_SetBorderFlagA(1);
         }
     } else {
@@ -1144,20 +1144,20 @@ RE_FUNC(0x0048AF00, u8, __cdecl, Speech_Init, (u8 packageId, u8 volume));
 __attribute__((noipa)) void __cdecl Cutscene_SetupWorld(u32 level)
 {
     Model_InitSystem();
-    *(u32*)0x00703F44 = 0x3f666666;
-    *(u32*)0x00703DC4 = 0x40a00000;
+    *(u32*)RE_ADDR(0x00703F44) = 0x3f666666;
+    *(u32*)RE_ADDR(0x00703DC4) = 0x40a00000;
     hal_EnableFog(1);
-    World_Init(*(u16*)(0x005EDF68 + level * 2));
+    World_Init(*(u16*)(RE_ADDR(0x005EDF68) + level * 2));
     World_SetDetail(16.0f, 24.0f);
     {
         u32 bits = 0x3fb4b4b5;
         World_SetVar6507f4(*(f32*)&bits);
     }
-    *(u16*)0x00704260 = Obj_Create((void*)World_Handler, NULL, 4, 0x64);
-    CS_ASSERT(*(u16*)0x00704260 != 0xffff, "world_node_id != NODE_NIL", 0x593);
+    *(u16*)RE_ADDR(0x00704260) = Obj_Create((void*)World_Handler, NULL, 4, 0x64);
+    CS_ASSERT(*(u16*)RE_ADDR(0x00704260) != 0xffff, "world_node_id != NODE_NIL", 0x593);
     switch (level) {
     case 2:
-        *(u32*)0x00703F44 = 0x3e99999a;
+        *(u32*)RE_ADDR(0x00703F44) = 0x3e99999a;
         break;
     case 3:
         if (RE_GLOBAL(0x0070426C, u8) != 0) {
@@ -1187,8 +1187,8 @@ __attribute__((noipa)) void __cdecl Cutscene_SetupWorld(u32 level)
         LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646714, Backdrop*)), 0x14);
         LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x0064682C, Backdrop*)), 0x16);
         LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646710, Backdrop*)), 0x14);
-        *(u32*)0x00703F44 = 0x3f79999a;
-        *(u32*)0x00703DC4 = 0x40a00000;
+        *(u32*)RE_ADDR(0x00703F44) = 0x3f79999a;
+        *(u32*)RE_ADDR(0x00703DC4) = 0x40a00000;
         break;
     }
     Weapons_Init();
@@ -1212,7 +1212,7 @@ RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group))
 // two music volume groups 0xfe/0xfd are set to 0x7b/0x7f.
 void __cdecl Cutscene_ResetState(u8* script)
 {
-    u16* idTable = (u16*)0x005ECE10;
+    u16* idTable = (u16*)RE_ADDR(0x005ECE10);
     RE_GLOBAL(0x006465A0, u32) = 0;
     RE_GLOBAL(0x006477A4, u32) = RE_GLOBAL(0x006465A0, u32);
     u32 count = *(u16*)(script + 0x4e);
@@ -1239,7 +1239,7 @@ void __cdecl Cutscene_ResetState(u8* script)
         if ((r[2] & 0x20000) != 0x20000) {
             u32 snd = idTable[(r[2] & 0xffff) * 2];
             Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), (s32)snd);
-            ((u32*)0x00646258)[RE_GLOBAL(0x006465A0, u32)] = snd;
+            ((u32*)RE_ADDR(0x00646258))[RE_GLOBAL(0x006465A0, u32)] = snd;
             RE_GLOBAL(0x006465A0, u32)++;
             for (u32 j = i + 1; j < *(u16*)(script + 0x4e); j++) {
                 u32* r2 = (u32*)(script + 0x58 + j * 0x18);
@@ -1265,7 +1265,7 @@ RE_HOOK(0x0042D5F0, Cutscene_ResetState);
 __attribute__((noipa)) f32* __cdecl Cutscene_CreateInstance(u8* view, u8* script, u32 cam, HalMatrix* m, f32 t)
 {
     #define CAM_TRACK(off) ((const f32*)(script + 0x25ac + *(u32*)(script + (cam & 0xff) * 0x20 + (off)) * 12))
-    f32* pos = (f32*)0x00647638;
+    f32* pos = (f32*)RE_ADDR(0x00647638);
     f32 angle, ax[3];
     Cutscene_PlaceObject(CAM_TRACK(0x1334), (f32*)(view + 0x20), t, 8.0f, 1);
     Cutscene_PlaceObject(CAM_TRACK(0x1318), &pos[0], t, 8.0f, 0);
@@ -1285,10 +1285,10 @@ __attribute__((noipa)) f32* __cdecl Cutscene_CreateInstance(u8* view, u8* script
     hal_QuatFromAxisAngle(&q, (HalVec3*)ax, angle);
     hal_MtxMulQuat(m, &q);
     hal_MtxAddTranslation(m, pos[0], pos[1], pos[2]);
-    *(u32*)0x00705004 = 0x00647658;
-    *(u32*)0x00647668 = *(u32*)&pos[0];
-    *(u32*)0x0064766C = *(u32*)&pos[1];
-    *(u32*)0x00647670 = *(u32*)&pos[2];
+    *(u32*)RE_ADDR(0x00705004) = RE_ADDR(0x00647658);
+    *(u32*)RE_ADDR(0x00647668) = *(u32*)&pos[0];
+    *(u32*)RE_ADDR(0x0064766C) = *(u32*)&pos[1];
+    *(u32*)RE_ADDR(0x00647670) = *(u32*)&pos[2];
     hal_MtxInverse((HalMatrix*)(view + 0x2c), m);
     Cutscene_UpdateYWing(pos, &q);
     return pos;
@@ -1413,7 +1413,7 @@ void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass);
 __attribute__((noipa)) u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
 {
     char name[0x20];
-    crt_sprintf(name, "cuts/id%d_%s", (u8)level, ((const char* const*)0x005ECD08)[type & 0xff]);
+    crt_sprintf(name, "cuts/id%d_%s", (u8)level, ((const char* const*)RE_ADDR(0x005ECD08))[type & 0xff]);
     u8* script = (u8*)Data_LoadResourceEx(name, 0x100);
     Cutscene_LoadCraftModel(script, (s8)RE_GLOBAL(0x00704221, u8));
     RE_GLOBAL(0x0064775C, u16) = 0;
@@ -1447,8 +1447,8 @@ __attribute__((noipa)) u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
         TileCache_Nop1(0x5dc0);
     Cutscene_ResetState(script);
     for (u32 i = 0; i < 4; i++) {
-        ((u32*)0x00646810)[i] = 0xffffffff;
-        ((u32*)0x00647648)[i] = 0xffffffff;
+        ((u32*)RE_ADDR(0x00646810))[i] = 0xffffffff;
+        ((u32*)RE_ADDR(0x00647648))[i] = 0xffffffff;
     }
     return script;
 }
@@ -1469,7 +1469,7 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateSound3D(u8* script, u8* view,
     f32* camPos = (f32*)(view + 0x24);
     HalVec3 pos = {camPos[0], camPos[1], camPos[2]};
     HalVec3 vel;
-    f32* prev = (f32*)0x00646230;
+    f32* prev = (f32*)RE_ADDR(0x00646230);
     if (dt > 0.0f) {
         vel.x = (f32)(((double)pos.x - (double)prev[0]) / (double)dt);
         vel.y = (f32)(((double)pos.y - (double)prev[1]) / (double)dt);
@@ -1491,7 +1491,7 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateSound3D(u8* script, u8* view,
     f32* vw = (f32*)view;
     HalVec3 fwd = {vw[2], vw[5], vw[8]};
     HalVec3 up = {-vw[1], -vw[4], -vw[7]};
-    sndUpdateListener((void*)0x00647538, &pos, &vel, &fwd, &up, 0x7f);
+    sndUpdateListener((void*)RE_ADDR(0x00647538), &pos, &vel, &fwd, &up, 0x7f);
 
     for (u16 i = 0; i < *(u16*)(script + 0x4a); i++) {
         u8* slot = g_CsSlots + (u32)i * 0x13c;
@@ -1609,7 +1609,7 @@ __attribute__((noipa)) void __cdecl Cutscene_SetFovB(u32 a)
     RE_GLOBAL(0x00647759, u8) = 0xff;
     RE_GLOBAL(0x0064775A, u8) = 0xff;
     f32 f = 1.0f;
-    *(u32*)0x0064761C = 0x3fab851f;      // 1.34f
+    *(u32*)RE_ADDR(0x0064761C) = 0x3fab851f;      // 1.34f
     if (a >= 0xaa && a <= 0xc8)
         f = (f32)((double)1.0 - ((double)a - 170.0) / 30.0);
     if (a >= 0x186 && a <= 0x1a4)
@@ -1619,11 +1619,11 @@ __attribute__((noipa)) void __cdecl Cutscene_SetFovB(u32 a)
     l->rgba[3] = (u8)(s32)alpha;
     if (tier > 0) {
         if ((a >= 0xaa && a <= 0xc8) || (a >= 0x186 && a <= 0x1a4)) {
-            const f32* col = (const f32*)(0x005ECD18 + (u32)(tier - 1) * 0xc);
+            const f32* col = (const f32*)(RE_ADDR(0x005ECD18) + (u32)(tier - 1) * 0xc);
             RE_GLOBAL(0x00647758, u8) = (u8)(s32)((double)col[0] * (double)255.0f / (double)1.7f);
             RE_GLOBAL(0x00647759, u8) = (u8)(s32)((double)col[1] * (double)255.0f / (double)1.7f);
             RE_GLOBAL(0x0064775A, u8) = (u8)(s32)((double)col[2] * (double)255.0f / (double)1.7f);
-            Model_TintInst(*(void**)(g_CsSlots + 0x21a8), (u8*)0x00647758);
+            Model_TintInst(*(void**)(g_CsSlots + 0x21a8), (u8*)RE_ADDR(0x00647758));
         }
         if (a >= 0xab && a <= 0x1a3) {
             f32 pt[3];
@@ -1775,9 +1775,9 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateTracks(CsNode** view, u8* scr
             if ((slot[3] & 4) && slot[0] == 0) {
                 f32 frame[12];
                 Frame_FromMatrix(frame, (HalMatrix*)(slot + 0x88));
-                frame[0] += *(f32*)(0x005EDB14 + (u32)slot[2] * 0x14);
-                frame[2] += *(f32*)(0x005EDB18 + (u32)slot[2] * 0x14);
-                Shadow_Draw((void*)0x0064679C, view, frame, *(void**)(slot + 0x6c));
+                frame[0] += *(f32*)(RE_ADDR(0x005EDB14) + (u32)slot[2] * 0x14);
+                frame[2] += *(f32*)(RE_ADDR(0x005EDB18) + (u32)slot[2] * 0x14);
+                Shadow_Draw((void*)RE_ADDR(0x0064679C), view, frame, *(void**)(slot + 0x6c));
             }
         } else {
             CsNode* node = (CsNode*)(slot + 4);
@@ -1813,7 +1813,7 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateTracks(CsNode** view, u8* scr
             Glow_Draw(*(void**)(slot + 0x60), (f32*)RE_GLOBAL(0x00647624, u32), 6.0f);
         if (*(u32*)(slot + 0x54) == 0 && slot[0x104] != 0xff) {
             Sfx_AnimateGlows(slot + 0x104, inst, glowDt);
-            Sfx_DrawGlows(slot + 0x104, inst, (u8*)0x006467B0);
+            Sfx_DrawGlows(slot + 0x104, inst, (u8*)RE_ADDR(0x006467B0));
         }
     }
 }
@@ -1861,10 +1861,10 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(u8* script, f32* vie
     HalVec3 eye = {view[9], view[10], view[11]};
     HalVec3 dir = {view[2], view[5], view[8]};
     HalVec3 up = {-view[1], -view[4], -view[7]};
-    sndAddListener((void*)0x00647538, (f32*)&eye, (f32*)&dir, (f32*)&dir, (f32*)&up, 2.0f, 2.0f, 50.0f, 1, 0x7f);
-    ((f32*)0x00646230)[0] = eye.x;
-    ((f32*)0x00646230)[1] = eye.y;
-    ((f32*)0x00646230)[2] = eye.z;
+    sndAddListener((void*)RE_ADDR(0x00647538), (f32*)&eye, (f32*)&dir, (f32*)&dir, (f32*)&up, 2.0f, 2.0f, 50.0f, 1, 0x7f);
+    ((f32*)RE_ADDR(0x00646230))[0] = eye.x;
+    ((f32*)RE_ADDR(0x00646230))[1] = eye.y;
+    ((f32*)RE_ADDR(0x00646230))[2] = eye.z;
 }
 RE_HOOK(0x0042DE1F, Cutscene_UpdateListener);
 
@@ -1876,7 +1876,7 @@ RE_FUNC(0x0046E8D2, u16, __cdecl, Obj_MakeRef, (u16 ownerId, u16 targetId));
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 #define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)
 #define g_ParticleColors  RE_GLOBAL(0x00704CC8, u32*)
-#define g_ExplosionFrames ((u16*)0x00704120)             // "explo2_IMGS" frames
+#define g_ExplosionFrames ((u16*)RE_ADDR(0x00704120))             // "explo2_IMGS" frames
 #define g_CsSparkColors   RE_ARRAY(0x00646800, u32*)     // [3] colour tables chosen at random for type 6
 
 // 00430956: start the particle emitter of effect `kind` for craft slot `id`. The emitter sits at
@@ -2021,7 +2021,7 @@ void __cdecl Cutscene_UpdateObject(u8 id, u8 kind, f32* pos, f32* out)
         RE_GLOBAL(0x006474D4, u32) = 0;
         RE_GLOBAL(0x006474E0, u8) = 0;
         u16 em = Particle_CreateEmitter(&p);
-        Particle_AddForce((s16)em, (void*)0x006474C0);
+        Particle_AddForce((s16)em, (void*)RE_ADDR(0x006474C0));
         return;
     }
     default:
@@ -2087,7 +2087,7 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 d
     HalVec3 at;                 // scratch position (shared by all states)
     HalVec3 dir;
     for (u32 i = 0; i < 0x40; i++) {
-        CsMissile* m = (CsMissile*)0x006468B8 + i;
+        CsMissile* m = (CsMissile*)RE_ADDR(0x006468B8) + i;
         if (m->state != 0) {
             m->life = m->life - dt;
             if (m->life < 0.0f) {
@@ -2237,8 +2237,8 @@ RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 #define g_CsEventIdx    RE_GLOBAL(0x0064775C, u16)       // next event record of the running script
 #define g_CsSeqIds      RE_ARRAY(0x00646810, s32)        // [4] music sequences started by event 1 (-1 none)
 #define g_CsFxIds       RE_ARRAY(0x00647648, s32)        // [4] sound voices started by event 3 (-1 none)
-#define g_CsSongTable   ((u16*)0x005ECE10)               // {song id, ?} per music event id
-#define g_CsFxTable     ((u16*)0x005ECD40)               // sound effect id per sound event id
+#define g_CsSongTable   ((u16*)RE_ADDR(0x005ECE10))               // {song id, ?} per music event id
+#define g_CsFxTable     ((u16*)RE_ADDR(0x005ECD40))               // sound effect id per sound event id
 #define g_CsMusicFade   RE_GLOBAL(0x005ECD14, u32)       // fade time (ms) of the sequence volume changes
 #define g_CurrentLevelNo RE_GLOBAL(0x00704264, u32)
 
@@ -2350,8 +2350,8 @@ __attribute__((noipa)) u8 __cdecl Cutscene_ProcessEvent(u8* script, u32 id, u8 a
         case 8: {
             if (ev[3] >= 0xf)
                 break;
-            const char* names[4] = {(const char*)0x005EE2A8, (const char*)0x005EE2B0, (const char*)0x005EE2B8,
-                                    (const char*)0x005EE2C0};
+            const char* names[4] = {(const char*)RE_ADDR(0x005EE2A8), (const char*)RE_ADDR(0x005EE2B0), (const char*)RE_ADDR(0x005EE2B8),
+                                    (const char*)RE_ADDR(0x005EE2C0)};
             f32 params[3] = {1.0f, 1.0f, 1.0f};
             u8* slot = g_CsSlots + ev[2] * 0x13c;
             if (*(u32*)(slot + 0x50) == 0)
@@ -2563,8 +2563,8 @@ void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass)
         }
         slot = g_CsSlots + (s32)i * 0x13c;
         if (slot[3] & 4) {
-            u8* sh = ShadowObj_Create(*(f32*)(0x005EDB0C + (u32)craft * 0x14), *(f32*)(0x005EDB10 + (u32)craft * 0x14),
-                                      *(u16*)(0x005EDB08 + (u32)craft * 0x14));
+            u8* sh = ShadowObj_Create(*(f32*)(RE_ADDR(0x005EDB0C) + (u32)craft * 0x14), *(f32*)(RE_ADDR(0x005EDB10) + (u32)craft * 0x14),
+                                      *(u16*)(RE_ADDR(0x005EDB08) + (u32)craft * 0x14));
             slot = g_CsSlots + (s32)i * 0x13c;
             *(u8**)(slot + 0x6c) = sh;
             *(f32*)(sh + 0x14) = 7.0f;
@@ -2859,7 +2859,7 @@ RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
 #define g_CsScript      RE_GLOBAL(0x006475C0, u8*)
 #define g_CsFadePool    RE_GLOBAL(0x0064623C, LayerPool*)
 #define g_CsLastInst    RE_GLOBAL(0x00647624, f32*)
-#define g_CsMatrix      ((HalMatrix*)0x00647680)
+#define g_CsMatrix      ((HalMatrix*)RE_ADDR(0x00647680))
 
 void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
 {
@@ -2911,7 +2911,7 @@ void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
     }
     view[0] = 0;
     for (s32 k = 0; k < 4; k++)
-        ((u32*)0x00646798)[k] = 0;
+        ((u32*)RE_ADDR(0x00646798))[k] = 0;
     g_CsLastInst = Cutscene_CreateInstance((u8*)view, g_CsScript, (u8)cam, g_CsMatrix, 0.0f);
     Cutscene_UpdateListener(g_CsScript, (f32*)g_CsMatrix);
 

@@ -226,7 +226,7 @@ void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)
             return db;
         }
     }
-    db = ((MemAllocFn)MEM_SVC[0])(0x124, DB_ORIG_STR(0x006199E8), 0x72);
+    db = ((MemAllocFn)MEM_SVC[0])(0x124, DB_ORIG_STR(RE_ADDR(0x006199E8)), 0x72);
     if (db != 0) {
         strcpy((char *)db, path);
         REC_FILE(db) = ((SvcFn)FILE_SVC[0])(db, "rb");
@@ -243,7 +243,7 @@ void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)
                     ((SvcFn)FILE_SVC[8])(csi, line, 0x50);
                     dbs_sscanf(line, "%ld %ld %ld %ld", &values[0], &values[1], &values[2], &values[3]);
                     if (values[1] == ((SvcFn)FILE_SVC[7])(REC_FILE(db))) {
-                        REC_IDX(db) = ((MemAllocFn)MEM_SVC[0])(values[2] * 4, DB_ORIG_STR(0x00619A34), 0x96);
+                        REC_IDX(db) = ((MemAllocFn)MEM_SVC[0])(values[2] * 4, DB_ORIG_STR(RE_ADDR(0x00619A34)), 0x96);
                         if (REC_IDX(db) != 0) {
                             REC_COUNT(db) = values[2];
                             REC_CAP(db) = values[2];
@@ -259,7 +259,7 @@ void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)
                     ((SvcFn)FILE_SVC[1])(csi);
                 }
             }
-            REC_IDX(db) = ((MemAllocFn)MEM_SVC[0])(0x190, DB_ORIG_STR(0x00619A64), 0xae);
+            REC_IDX(db) = ((MemAllocFn)MEM_SVC[0])(0x190, DB_ORIG_STR(RE_ADDR(0x00619A64)), 0xae);
             if (REC_IDX(db) != 0) {
                 REC_CAP(db) = 100;
                 REC_IDX(db)[0] = 0;
@@ -269,7 +269,7 @@ void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)
             ((SvcFn)FILE_SVC[1])(REC_FILE(db));
         }
         if (db != 0)
-            ((MemFreeFn)MEM_SVC[1])(db, DB_ORIG_STR(0x00619A90), 0xba);
+            ((MemFreeFn)MEM_SVC[1])(db, DB_ORIG_STR(RE_ADDR(0x00619A90)), 0xba);
         db = 0;
     }
     return 0;
@@ -288,11 +288,11 @@ void __cdecl dbs_DatabaseClose(void *dbp)
                 ((SvcFn)FILE_SVC[1])(REC_FILE(g_dbSlots[0]));
             if (REC_IDX(g_dbSlots[0]) != 0) {
                 if (REC_IDX(g_dbSlots[0]) != 0)
-                    ((MemFreeFn)MEM_SVC[1])(REC_IDX(g_dbSlots[0]), DB_ORIG_STR(0x00619ABC), 0xcc);
+                    ((MemFreeFn)MEM_SVC[1])(REC_IDX(g_dbSlots[0]), DB_ORIG_STR(RE_ADDR(0x00619ABC)), 0xcc);
                 REC_IDX(g_dbSlots[0]) = 0;
             }
             if (g_dbSlots[0] != 0)
-                ((MemFreeFn)MEM_SVC[1])(g_dbSlots[0], DB_ORIG_STR(0x00619AE8), 0xcd);
+                ((MemFreeFn)MEM_SVC[1])(g_dbSlots[0], DB_ORIG_STR(RE_ADDR(0x00619AE8)), 0xcd);
             g_dbSlots[0] = 0;
         }
         for (s32 i = 0; i < 2; i++)
@@ -303,11 +303,11 @@ void __cdecl dbs_DatabaseClose(void *dbp)
             ((SvcFn)FILE_SVC[1])(REC_FILE(db));
         if (REC_IDX(db) != 0) {
             if (REC_IDX(db) != 0)
-                ((MemFreeFn)MEM_SVC[1])(REC_IDX(db), DB_ORIG_STR(0x00619B14), 0xd5);
+                ((MemFreeFn)MEM_SVC[1])(REC_IDX(db), DB_ORIG_STR(RE_ADDR(0x00619B14)), 0xd5);
             REC_IDX(db) = 0;
         }
         if (db != 0)
-            ((MemFreeFn)MEM_SVC[1])(db, DB_ORIG_STR(0x00619B40), 0xd6);
+            ((MemFreeFn)MEM_SVC[1])(db, DB_ORIG_STR(RE_ADDR(0x00619B40)), 0xd6);
         db = 0;
     }
     if (g_dbState2 != 0)
@@ -345,13 +345,13 @@ s32 __cdecl dbs_RecordSeek(void *dbp, s32 index, s32 mode)
                 index--;
                 REC_CURSOR(db)++;
                 if (REC_CURSOR(db) >= REC_CAP(db)) {
-                    REC_IDX(db) = ((MemReallocFn)MEM_SVC[2])(REC_IDX(db), REC_CURSOR(db) * 4 + 0x190, DB_ORIG_STR(0x00619B6C), 0x11f);
+                    REC_IDX(db) = ((MemReallocFn)MEM_SVC[2])(REC_IDX(db), REC_CURSOR(db) * 4 + 0x190, DB_ORIG_STR(RE_ADDR(0x00619B6C)), 0x11f);
                     if (REC_IDX(db) != 0)
                         REC_CAP(db) = REC_CURSOR(db) + 100;
                 }
                 if (REC_CURSOR(db) < REC_CAP(db)) {
                     if (REC_KNOWN(db) != REC_CURSOR(db))
-                        dbs_ErrorPrintf("%s line %d: Unexpected quickseek location.", DB_ORIG_STR(0x00619B98), 0x12c);
+                        dbs_ErrorPrintf("%s line %d: Unexpected quickseek location.", DB_ORIG_STR(RE_ADDR(0x00619B98)), 0x12c);
                     REC_IDX(db)[REC_CURSOR(db)] = F_TELL(REC_FILE(db)) - 1;
                     REC_KNOWN(db) = REC_CURSOR(db) + 1;
                 }
@@ -366,7 +366,7 @@ s32 __cdecl dbs_RecordSeek(void *dbp, s32 index, s32 mode)
             }
         }
     } else if (index < 0) {
-        dbs_ErrorPrintf("%s line %d: Unexpected reverse seek.", DB_ORIG_STR(0x00619BF0), 0x147);
+        dbs_ErrorPrintf("%s line %d: Unexpected reverse seek.", DB_ORIG_STR(RE_ADDR(0x00619BF0)), 0x147);
         pos = F_TELL(REC_FILE(db));
         while (index <= 0 && pos > 0) {
             prev = cur;
@@ -390,8 +390,8 @@ RE_HOOK(0x00504700, dbs_RecordSeek);
 
 // ---- dbs_IndexCreate ------------------------------------------------------------------------------------
 RE_FUNC(0x005085A3, s32, __cdecl, dbs_UseDatabaseDialog, (char *dir, char *name, s32 *record, s32 *field));
-#define g_dbsDefaultDir  ((char *)0x006A6AE0)   // directory / file name chosen with the database dialog
-#define g_dbsDefaultName ((char *)0x006A6BA8)
+#define g_dbsDefaultDir  ((char *)RE_ADDR(0x006A6AE0))   // directory / file name chosen with the database dialog
+#define g_dbsDefaultName ((char *)RE_ADDR(0x006A6BA8))
 #define g_dbsSvc         RE_GLOBAL(0x00708604, void **)   // slot 7 (+0x1c) is called with the index path before it is rewritten
 
 // 00504fa7: script native dbs_IndexCreate(dir, name): writes the index file ".csi" of a database (see dbs_DatabaseOpen):
@@ -451,16 +451,16 @@ RE_HOOK(0x00504FA7, dbs_IndexCreate);
 RE_FUNC(0x00505849, s32, __cdecl, dbs_strcmpi, (const char *a, const char *b));      // "strcmpi" native (fett_small3.c)
 RE_FUNC(0x005055C0, void, __cdecl, dbs_WriteRecord, (void *file, void *db, s32 record, s32 fields));   // CSV row writer
 RE_FUNC(0x005A2B90, s32, __cdecl, dbs_Toupper, (s32 c));
-#define g_prcInDir    ((char *)0x006AE118)   // input / output file chosen with the dialogs (dir + name)
-#define g_prcInName   ((char *)0x006AE1E0)
-#define g_prcOutDir   ((char *)0x006AE220)
-#define g_prcOutName  ((char *)0x006AE2E8)
-#define g_prcOutPath  ((char *)0x006AE328)
-#define g_prcPattern  ((char *)0x006AE430)   // text of the "Check Against..." dialog (the filter value lives at 0x6a92f8)
-#define g_prcLast     ((char *)0x006A92F8)   // sort: last written value; filter: the value to compare with
-#define g_prcBest     ((char *)0x006A6BE8)   // sort: the smallest value that is larger than the last written
-#define g_prcField    ((char *)0x006ABA08)   // field text buffer (also used by dbs_WriteRecord)
-#define PRC_MASKS     ((void *)0x0062CA70)   // file mask table of the file dialog
+#define g_prcInDir    ((char *)RE_ADDR(0x006AE118))   // input / output file chosen with the dialogs (dir + name)
+#define g_prcInName   ((char *)RE_ADDR(0x006AE1E0))
+#define g_prcOutDir   ((char *)RE_ADDR(0x006AE220))
+#define g_prcOutName  ((char *)RE_ADDR(0x006AE2E8))
+#define g_prcOutPath  ((char *)RE_ADDR(0x006AE328))
+#define g_prcPattern  ((char *)RE_ADDR(0x006AE430))   // text of the "Check Against..." dialog (the filter value lives at 0x6a92f8)
+#define g_prcLast     ((char *)RE_ADDR(0x006A92F8))   // sort: last written value; filter: the value to compare with
+#define g_prcBest     ((char *)RE_ADDR(0x006A6BE8))   // sort: the smallest value that is larger than the last written
+#define g_prcField    ((char *)RE_ADDR(0x006ABA08))   // field text buffer (also used by dbs_WriteRecord)
+#define PRC_MASKS     ((void *)RE_ADDR(0x0062CA70))   // file mask table of the file dialog
 
 // The shared start of both natives: asks for the input database and the output file when an argument is missing and
 // replaces missing arguments by the dialog results. Returns the dialog's nonzero result when one is cancelled

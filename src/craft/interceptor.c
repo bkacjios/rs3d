@@ -66,7 +66,7 @@ s32 __cdecl Interceptor_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x18, "tie_inter", "iv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\interceptor.c", 479, 488,
-        ((void*)(0x00646148)), 0.125f, 0.125f, 7, FREE_ATTACHED_FIRST,
+        ((void*)(RE_ADDR(0x00646148))), 0.125f, 0.125f, 7, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Interceptor_Init)), ((void (__cdecl*)(void*, f32))(Interceptor_Control)), ((void (__cdecl*)(void*, f32))(Interceptor_Update)), NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -81,11 +81,11 @@ void __cdecl Interceptor_FireLasers(InterceptorVars* vars, u32 gun)
     ObjFrame shot;
     Craft_GunLocator(cv, (gun & 2) == 0 ? "a_b" : "c_d", gun & 1, &shot);
     if (Craft_InCockpit(vars->player)) {
-        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005E9948)) + (gun & 3) * 0xc, cv);
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005E9948))) + (gun & 3) * 0xc, cv);
         if (vars->aimId != -1)
             Laser_TurnToward(&shot, &vars->aimPos, 0.8f);
     }
-    Weapon_Fire(2, cv->objId, &shot, ((const void*)(0x005E9938)), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(2, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9938))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(NULL, &shot.pos, &cv->body.vel, 15.0f, 0.2f, 0, 0xb, 0x6e, 0x3c);
 }

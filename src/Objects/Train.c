@@ -530,7 +530,7 @@ _Static_assert(sizeof(TrainAimTable) == 0x90, "TrainAimTable");
 // The gun mount has no target: its yaw (+0x8c[i]) and pitch (+0x98[i]) turn back to straight ahead.
 static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
 {
-    HalVec3* const kForward = ((HalVec3*)(0x005FF910));   // (0, 0, 1)
+    HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FF910)));   // (0, 0, 1)
     HalMatrix m;
     HalVec3 cur, axis, target;
     hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4));
@@ -565,7 +565,7 @@ static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
 // used (stays 0), only the pitch follows, limited by the table. The mount sound starts when it turns more than 10 degrees.
 __attribute__((noinline)) void __cdecl Train_UpdateMove_B(void* vars, f32 dt)
 {
-    HalVec3* const kForward = ((HalVec3*)(0x005FF910));
+    HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FF910)));
     u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
     for (s32 i = 0; i < (VarAt(u8, vars, 0xb2) != 0) + 2; i++) {
         HalMatrix m, inv;
@@ -624,7 +624,7 @@ RE_HOOK(0x004B4473, Train_UpdateMove_B);
 // type 0 forwards to UpdateMove_B.
 __attribute__((noinline)) void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
 {
-    HalVec3* const kForward = ((HalVec3*)(0x005FF910));
+    HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FF910)));
     u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
     u8 type0 = VarAt(u8, vars, 0xb2);
     if (type0 >= 2 && type0 <= 4)
@@ -974,7 +974,7 @@ s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("train->inst != NULL", kTrainFile, 0x6b6);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5ff908;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FF908);
         if (VarAt(u8, vars, 0xb2) == 0) {
             VarAt(u16, vars, 0xc8) = TexAnim_Load("trn_eng_topmain", "imp_stuff/trainhatch");
             if (VarAt(u16, vars, 0xc8) == 0xffff)

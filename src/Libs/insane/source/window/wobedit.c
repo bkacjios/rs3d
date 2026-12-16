@@ -143,10 +143,10 @@ void __cdecl WobEdit_CopyCut(u8 *ed, s32 copy, s32 cut, s32 extend)
     if (copy) {
         if (g_clipRows != 0) {
             if (g_clipRows != 0)
-                g_wobMem->Free(g_clipRows, (const char *)0x0063AA54, 0x3E2);
+                g_wobMem->Free(g_clipRows, (const char *)RE_ADDR(0x0063AA54), 0x3E2);
             g_clipRows = 0;
         }
-        g_clipRows = g_wobMem->Alloc((y2 - y1 + 1) << 8, (const char *)0x0063AA7C, 0x3E4);
+        g_clipRows = g_wobMem->Alloc((y2 - y1 + 1) << 8, (const char *)RE_ADDR(0x0063AA7C), 0x3E4);
         if (g_clipRows != 0) {
             memset(g_clipRows, 0, (y2 - y1 + 1) << 8);
             g_clipCount = (y2 - y1) + (x2 != 0);
@@ -312,8 +312,8 @@ s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, 
     Win_CreateScrollBar(&ed->vscroll, 0x29, win, ((win->surfaceRect.w - u - 2) - win->surfaceRect.w) + u, u + 1, u,
                         (win->surfaceRect.h - u - 4) - win->surfaceRect.h, (GuiNotifyFn)RE_CODE(0x005612DD), (s32)win, 0x1800, colors, 0,
                         maxRows, ed->rows, maxRows, ed->rows);
-    Win_CreateChoice(&ed->menu, 0x1e, win, 4, 1, u << 2, u, (GuiNotifyFn)RE_CODE(0x0056139E), (s32)win, 0, colors, (const char *)0x0063AA04,
-                     0x4065, (const char **)0x0063A988, 5, (const s32 *)0x0063A9A0);
+    Win_CreateChoice(&ed->menu, 0x1e, win, 4, 1, u << 2, u, (GuiNotifyFn)RE_CODE(0x0056139E), (s32)win, 0, colors, (const char *)RE_ADDR(0x0063AA04),
+                     0x4065, (const char **)RE_ADDR(0x0063A988), 5, (const s32 *)RE_ADDR(0x0063A9A0));
     if ((flags & 1) != 0)
         Win_ActivatePrevious(win);
     WobEdit_UpdateScrollBars(win, (u8 *)ed);
@@ -646,13 +646,13 @@ s32 __cdecl WobEdit_Proc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p
         if (total == 0)
             return -0x65;
         char **out = (char **)p1;
-        *out = g_wobMem->Alloc(total + 1, (const char *)0x0063AA10, 0x14b);
+        *out = g_wobMem->Alloc(total + 1, (const char *)RE_ADDR(0x0063AA10), 0x14b);
         if (*out == 0)
             return -0x65;
         **out = 0;
         for (s32 i = 0; i < ed->usedRows; i++) {
             WobEdit_Strcat(*out, ed->text[i]);
-            WobEdit_Strcat(*out, (const char *)0x0063AA38);
+            WobEdit_Strcat(*out, (const char *)RE_ADDR(0x0063AA38));
         }
         return 0;
     }

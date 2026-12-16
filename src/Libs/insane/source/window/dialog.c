@@ -59,7 +59,7 @@ void __cdecl Dlg_ProgressClose(void **progress)
 {
     Win_Destroy_r(progress);
     if (progress != 0)
-        g_dlgMem->Free(progress, (const char *)0x0063A7B4, 0x94);
+        g_dlgMem->Free(progress, (const char *)RE_ADDR(0x0063A7B4), 0x94);
 }
 RE_HOOK(0x005575D6, Dlg_ProgressClose);
 

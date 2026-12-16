@@ -1,4 +1,4 @@
-#ifndef RE_STANDALONE   // the standalone EXE has no hooks: tools/make_exe.py sets the pointers in the game data
+#ifndef RE_STANDALONE   // the standalone EXE has no hooks: the pointers in the game data already name our functions
 // Hook installer: patches `JMP rel32` over the entry of each registered
 // original function.
 #include "re/hook.h"

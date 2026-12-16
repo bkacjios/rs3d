@@ -620,7 +620,7 @@ s32 __cdecl Text_DrawString(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s
                 widest = widths[i];
             heights[i] = Text_GetHeightN(g_textCurFont, s + starts[i], lens[i]);
             if (heights[i] == 0 && i < count - 1)
-                heights[i] = Text_GetHeightN(g_textCurFont, (const char *)0x0063A3AC /* " " */, 1);
+                heights[i] = Text_GetHeightN(g_textCurFont, (const char *)RE_ADDR(0x0063A3AC) /* " " */, 1);
             total += heights[i];
         }
         // the original reads heights[count - 1] (count >= 1 always); half of the last line is counted

@@ -1,6 +1,6 @@
 // Entry point of the standalone EXE (RE_STANDALONE). The compiler's start-up code calls WinMain; the game's own is
-// App_WinMain (src/gsys/gsys_window.c). The original data sections are in this EXE at their old addresses
-// (tools/make_exe.py), so nothing has to be loaded or patched here.
+// App_WinMain (src/gsys/gsys_window.c). The original data is linked in as the object re_image
+// (tools/make_image.py), so nothing has to be loaded or patched here.
 #ifdef RE_STANDALONE
 
 #include "re/hook.h"

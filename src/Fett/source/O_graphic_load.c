@@ -51,14 +51,14 @@ void __cdecl FettGraphic_CacheFreeAll(void)
     for (s32 i = 0; i < g_gfxCount; i++) {
         GfxCache *e = &g_gfxCache[i];
         if (e->name != 0)
-            g_fettMem->Free(e->name, STR(0x006193CC), 0x4b3);
+            g_fettMem->Free(e->name, STR(RE_ADDR(0x006193CC)), 0x4b3);
         e->name = 0;
         for (s32 j = 0; j < e->frames; j++) {
             if (e->frameTab[j] != 0)
                 ((FreeBmpFn)g_bmpSvc_gl[2])(&e->frameTab[j]);
         }
         if (e->frameTab != 0)
-            g_fettMem->Free(e->frameTab, STR(0x006193F4), 0x4b7);
+            g_fettMem->Free(e->frameTab, STR(RE_ADDR(0x006193F4)), 0x4b7);
         e->frameTab = 0;
     }
     g_gfxCount = 0;
@@ -87,14 +87,14 @@ GfxCache *__cdecl FettGraphic_CacheAdd(const char *name, s32 w, s32 h, s32 depth
     if (g_gfxCount == 200)
         return 0;
     GfxCache *e = &g_gfxCache[g_gfxCount++];
-    e->name = g_fettMem->Alloc((u32)strlen(name) + 1, STR(0x0061956C), 0x4e7);
+    e->name = g_fettMem->Alloc((u32)strlen(name) + 1, STR(RE_ADDR(0x0061956C)), 0x4e7);
     if (e->name == 0)
         return 0;
     Crt_Strcpy(e->name, name);
-    e->frameTab = g_fettMem->Alloc((u32)frames * 4, STR(0x00619594), 0x4ea);
+    e->frameTab = g_fettMem->Alloc((u32)frames * 4, STR(RE_ADDR(0x00619594)), 0x4ea);
     if (e->frameTab == 0) {
         if (e->name != 0)
-            g_fettMem->Free(e->name, STR(0x006195BC), 0x4ec);
+            g_fettMem->Free(e->name, STR(RE_ADDR(0x006195BC)), 0x4ec);
         e->name = 0;
         return 0;
     }
@@ -127,11 +127,11 @@ RE_HOOK(0x0050238C, FettGraphic_CacheAdd);
     }
 
 #define BLIT_FLIPV(d, a, b, c, s) Bitmap_BlitFlipV_gl(d, a, b, c, s, 0)
-GFX_TRANSFORM(FettGraphic_MirrorH, 0x0050252E, Bitmap_BlitMirrorH_gl, 0x006195E4, 0x0061960C, 0x66b)
+GFX_TRANSFORM(FettGraphic_MirrorH, 0x0050252E, Bitmap_BlitMirrorH_gl, RE_ADDR(0x006195E4), RE_ADDR(0x0061960C), 0x66b)
 RE_HOOK(0x0050252E, FettGraphic_MirrorH);
-GFX_TRANSFORM(FettGraphic_FlipV, 0x005025BE, BLIT_FLIPV, 0x00619634, 0x0061965C, 0x683)
+GFX_TRANSFORM(FettGraphic_FlipV, 0x005025BE, BLIT_FLIPV, RE_ADDR(0x00619634), RE_ADDR(0x0061965C), 0x683)
 RE_HOOK(0x005025BE, FettGraphic_FlipV);
-GFX_TRANSFORM(FettGraphic_Rotate90, 0x0050264E, Bitmap_BlitRotate90_gl, 0x00619684, 0x006196AC, 0x69b)
+GFX_TRANSFORM(FettGraphic_Rotate90, 0x0050264E, Bitmap_BlitRotate90_gl, RE_ADDR(0x00619684), RE_ADDR(0x006196AC), 0x69b)
 RE_HOOK(0x0050264E, FettGraphic_Rotate90);
 
 // 005017bc: loads the image `dir``name` into the frame array of the object (+0x1e0), through the table when it is
@@ -153,7 +153,7 @@ s32 __cdecl FettGraphic_Load(FettObject *obj, const char *dir, const char *name,
     if (*name == 0)
         return 0;
     ((void(__cdecl *)(s32 *, s32 *))g_dispSvc[0])(&sw, &sh);
-    Crt_Sprintf_gl(path, STR(0x0061941C), dir, name);
+    Crt_Sprintf_gl(path, STR(RE_ADDR(0x0061941C)), dir, name);
     entry = FettGraphic_CacheFind(path);
     if (entry == 0) {
         useReader = 1;
@@ -171,7 +171,7 @@ s32 __cdecl FettGraphic_Load(FettObject *obj, const char *dir, const char *name,
         err = 0;
     }
     if (err != 0) {
-        Insane_ErrorPrintf(STR(0x00619548), STR(0x00619520), 0x64c);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x00619548)), STR(RE_ADDR(0x00619520)), 0x64c);
     } else {
         s32 div = 1;
         if (useReader)
@@ -226,17 +226,17 @@ s32 __cdecl FettGraphic_Load(FettObject *obj, const char *dir, const char *name,
         else
             err = 0;
         if (err != 0) {
-            Insane_ErrorPrintf(STR(0x006194FC), STR(0x006194D4), 0x64b);
+            Insane_ErrorPrintf(STR(RE_ADDR(0x006194FC)), STR(RE_ADDR(0x006194D4)), 0x64b);
         } else {
             err = ((s32(__cdecl *)(void *, s32, s32, s32, s32, s32, s32))g_frameSvc[0])(FPTR(obj, 0x1e0), FIELD(obj, 0x3c),
                                                                                        FIELD(obj, 0x40), frames, 1, depth, 1);
             if (err != 0) {
-                Insane_ErrorPrintf(STR(0x006194B0), STR(0x00619488), 0x647);
+                Insane_ErrorPrintf(STR(RE_ADDR(0x006194B0)), STR(RE_ADDR(0x00619488)), 0x647);
             } else {
                 for (s32 i = 0; i < frames; i++) {
                     InsaneBitmap *frame = ((InsaneBitmap * (__cdecl *)(s32, s32, s32)) g_frameSvc[7])(FIELD(obj, 0x1e0), i, 6);
                     if (frame == 0) {
-                        Insane_ErrorPrintf(STR(0x0061944C), STR(0x00619424), 0x5d1);
+                        Insane_ErrorPrintf(STR(RE_ADDR(0x0061944C)), STR(RE_ADDR(0x00619424)), 0x5d1);
                         err = -1;
                         break;
                     }

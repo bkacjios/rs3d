@@ -5,7 +5,7 @@
 #include "musyx/lib.h"
 
 #define g_speechNextId      RE_GLOBAL(0x006E1BA0, u32)
-#define g_speechSlots       ((SPEECH_SLOT*)0x006E1BA8)
+#define g_speechSlots       ((SPEECH_SLOT*)RE_ADDR(0x006E1BA8))
 #define g_speechSem         RE_GLOBAL(0x00702AE8, HANDLE)
 #define g_speechOwnsBank    RE_GLOBAL(0x00702AEC, u8)
 #define g_speechActive      RE_GLOBAL(0x00702AED, u8)

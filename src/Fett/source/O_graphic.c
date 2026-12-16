@@ -9,7 +9,7 @@
 // 004ff3b6
 s32 __cdecl FettGraphic_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0xb74, 0x00619214, 0xe1);
+    s32 r = FettClassAlloc(out, 0xb74, RE_ADDR(0x00619214), 0xe1);
     if (r != 0)
         return r;
     FIELD(*out, 0xb34) = 1;
@@ -27,14 +27,14 @@ void __cdecl FettGraphic_Destroy(FettObject **obj)
 {
     FettObject *o = *obj;
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(0x00619264), STR(0x0061923C), 0xfd);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x00619264)), STR(RE_ADDR(0x0061923C)), 0xfd);
     } else if (o == 0) {
-        Insane_ErrorPrintf(STR(0x006192AC), STR(0x00619284), 0xfe);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x006192AC)), STR(RE_ADDR(0x00619284)), 0xfe);
     } else {
         if (FIELD(o, 0x1e0) != 0)
             ((void(__cdecl *)(void *))g_fettImgSvc[1])((u8 *)o + 0x1e0);
         if (*obj != 0)
-            g_fettMem->Free(*obj, STR(0x006192CC), 0x102);
+            g_fettMem->Free(*obj, STR(RE_ADDR(0x006192CC)), 0x102);
         *obj = 0;
     }
 }
@@ -71,7 +71,7 @@ RE_HOOK(0x004FF501, FettGraphic_ReadScript);
 s32 __cdecl FettGraphic_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x00619328));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x00619328)));
     g_fettFile->Printf(file, "%sGRAPHIC\n", pad);
     g_fettFile->Printf(file, "%s\t%d %d %d %d\n", pad, FIELD(obj, 0x1e8), FIELD(obj, 0x1ec), FIELD(obj, 0x1f0),
                        FIELD(obj, 0x1f4));

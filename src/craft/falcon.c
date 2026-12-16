@@ -60,7 +60,7 @@ s32 __cdecl Falcon_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0xc4, "falcon", "fv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\falcon.c", 621, 630,
-        ((void*)(0x00646140)), 0.6125f, 0.6125f, 5, FREE_ATTACHED_FIRST,
+        ((void*)(RE_ADDR(0x00646140))), 0.6125f, 0.6125f, 5, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Falcon_Init)), ((void (__cdecl*)(void*, f32))(Falcon_Control)), ((void (__cdecl*)(void*, f32))(Falcon_Update)), NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -73,13 +73,13 @@ RE_HOOK(0x0041787F, Falcon_Handler);
 void __cdecl Falcon_FireLasers(FalconVars* vars, u32 gun)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    char* name = ((char**)(0x005E9740))[gun & 0xff];
+    char* name = ((char**)(RE_ADDR(0x005E9740)))[gun & 0xff];
     ObjFrame shot;
     HalMatrix mtx;
     Model_GetLocator(cv->inst, name, 0, &shot, &mtx, 0);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005E9748)), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9748))), 1, 12.5f, cv->damageScale);
     Model_GetLocator(cv->inst, name, 1, &shot, &mtx, 1);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005E9748)), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9748))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(NULL, &shot.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x2f, 0x6e, 0x3c);
     Craft_SayOnce((g_GameLevel != 0xf ? (s32)0xFFFFFEA7 : 0) + 0x28c, 9);

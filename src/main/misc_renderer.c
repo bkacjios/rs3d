@@ -105,19 +105,19 @@ RE_HOOK(0x0045D183, AnimSystem_Load);
 void GameLoop_ResetPlayerState(void)
 {
     for (int i = 0; i < 1; i++) {
-        hal_MtxIdentity((HalMatrix*)(0x00704F94 + i * 0x2a0));
-        *(u8*)(0x00704D40 + i * 0x2a0) = 0;
-        *(u32*)(0x00704FD8 + i * 0x2a0) = 0;
-        *(u32*)(0x00704FDC + i * 0x2a0) = 0;
+        hal_MtxIdentity((HalMatrix*)(RE_ADDR(0x00704F94) + i * 0x2a0));
+        *(u8*)(RE_ADDR(0x00704D40) + i * 0x2a0) = 0;
+        *(u32*)(RE_ADDR(0x00704FD8) + i * 0x2a0) = 0;
+        *(u32*)(RE_ADDR(0x00704FDC) + i * 0x2a0) = 0;
     }
-    *(u8*)0x00704D40 = 1;
-    *(u8*)0x007051F5 = 0;   // g_PauseActive
-    *(u8*)0x007051F4 = 0;
-    *(u8*)0x007051F6 = 0;   // g_PauseRequested
-    *(u8*)0x00704FED = 0;   // g_PlayerDying
-    *(u8*)0x00704FF6 = 0;   // g_OpkgType + 2
-    *(u8*)0x00705500 = 0;
-    *(u8*)0x00705130 = 0;
+    *(u8*)RE_ADDR(0x00704D40) = 1;
+    *(u8*)RE_ADDR(0x007051F5) = 0;   // g_PauseActive
+    *(u8*)RE_ADDR(0x007051F4) = 0;
+    *(u8*)RE_ADDR(0x007051F6) = 0;   // g_PauseRequested
+    *(u8*)RE_ADDR(0x00704FED) = 0;   // g_PlayerDying
+    *(u8*)RE_ADDR(0x00704FF6) = 0;   // g_OpkgType + 2
+    *(u8*)RE_ADDR(0x00705500) = 0;
+    *(u8*)RE_ADDR(0x00705130) = 0;
 }
 RE_HOOK(0x00469B70, GameLoop_ResetPlayerState);
 

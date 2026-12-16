@@ -252,17 +252,17 @@ u32 __fastcall d3d_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borde
     (void)p7;
     g_d3d.clipVerts = gsys_malloc(0x28000, 0x80);
     if (!g_d3d.clipVerts) {
-        gsys_LogLine((const char*)0x0063d6f0);      // "Fatal: Could not allocate memory."
+        gsys_LogLine((const char*)RE_ADDR(0x0063D6F0));      // "Fatal: Could not allocate memory."
         return 0;
     }
     g_d3d.tlVerts = gsys_malloc(0x20000, 0x80);
     if (!g_d3d.tlVerts) {
         gsys_free(g_d3d.clipVerts);
-        gsys_LogLine((const char*)0x0063d6f0);
+        gsys_LogLine((const char*)RE_ADDR(0x0063D6F0));
         return 0;
     }
     if (!hmap_Init()) {
-        gsys_LogLine((const char*)0x0063d714);      // "Fatal: Could not initialize heightmap subsystem."
+        gsys_LogLine((const char*)RE_ADDR(0x0063D714));      // "Fatal: Could not initialize heightmap subsystem."
         return 0;
     }
     g_d3d.width = -1;
@@ -311,7 +311,7 @@ u8 __stdcall d3d_SetGamma(f32 gamma)
     if (!(g_ddraw.driverCaps.dwCaps2 & 0x100000))
         return 0;
     IDirectDrawGammaControl* gc;
-    if (g_ddraw.dd4->lpVtbl->QueryInterface(g_ddraw.dd4, (GUID_*)0x005e4bc8, (void**)&gc) != 0)
+    if (g_ddraw.dd4->lpVtbl->QueryInterface(g_ddraw.dd4, (GUID_*)RE_ADDR(0x005E4BC8), (void**)&gc) != 0)
         return 0;
     DDGAMMARAMP ramp;
     f32 invGamma = 1.0f / gamma;
@@ -341,7 +341,7 @@ void __fastcall d3d_SetViewport(HalDLViewport* cmd)
         cmd->y0 = 0;
         cmd->x0 = 0;
         // The original reads width as a dword (width + height << 16) and keeps the low word.
-        cmd->x1 = (s16)(*(u32*)0x007907e0 - 1);
+        cmd->x1 = (s16)(*(u32*)RE_ADDR(0x007907E0) - 1);
         cmd->y1 = (s16)(g_halModeHeight - 1);
     }
     g_d3d.zNear = cmd->zNear;

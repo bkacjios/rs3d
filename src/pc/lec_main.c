@@ -31,10 +31,10 @@ typedef struct LecSleepEntry {
     void*       fn;
 } LecSleepEntry;
 
-#define LEC_REGISTER_LIST   ((void*)0x0060D450)   // LecRegisterEntry[], passed to LecShare_Initialize
-#define LEC_SUBSCRIBE_LIST  ((void*)0x0060D320)   // LecSubscription[] of the application
-#define LEC_SHELL_SLEEP     ((void*)0x0060C0B8)   // Sleep entries of the game
-#define LEC_SCRIPT_TABLE    ((void*)0x0060B470)
+#define LEC_REGISTER_LIST   ((void*)RE_ADDR(0x0060D450))   // LecRegisterEntry[], passed to LecShare_Initialize
+#define LEC_SUBSCRIBE_LIST  ((void*)RE_ADDR(0x0060D320))   // LecSubscription[] of the application
+#define LEC_SHELL_SLEEP     ((void*)RE_ADDR(0x0060C0B8))   // Sleep entries of the game
+#define LEC_SCRIPT_TABLE    ((void*)RE_ADDR(0x0060B470))
 
 RE_FUNC(0x00587A50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
 RE_FUNC(0x00584B00, u32, __cdecl, gsys_GetFreeMemory, (void));

@@ -15,7 +15,7 @@
 
 // The labels of a radio row are cut from the row text at every TAB into 11 strings of at most 99 characters at 0x6cfc98
 // (Win_CreateRadioGroup is given the first as title and the table 0x63a860 for the other ones).
-#define g_dlgSplitText ((char(*)[0x64])0x006CFC98)
+#define g_dlgSplitText ((char(*)[0x64])RE_ADDR(0x006CFC98))
 
 // 0055abc2: reads the row's number field, clamps it into [lo, hi], writes the clamped text back and moves the scroll bar.
 void __cdecl Dlg_ValueApply(DlgValueRow *row)

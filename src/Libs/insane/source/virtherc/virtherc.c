@@ -25,8 +25,8 @@
 #define g_vhText      RE_ARRAY(0x00703124, char)              // vsprintf buffer
 #define g_vhParam     RE_GLOBAL(0x0070350C, void *)
 
-#define g_vhModuleTable ((void *)0x006458E8)
-#define g_vhService     ((void *)0x006458F8)
+#define g_vhModuleTable ((void *)RE_ADDR(0x006458E8))
+#define g_vhService     ((void *)RE_ADDR(0x006458F8))
 
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear, (InsaneBitmap *bm, u8 value));
 RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap * dst, void *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));

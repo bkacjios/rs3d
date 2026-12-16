@@ -249,7 +249,7 @@ s32 __cdecl Symtab_Save(void *f)
             for (LecNode *n = t->vars.first; n != VarEndOfList(t); n = n->succ) {
                 ClamiVariable *v = (ClamiVariable *)n;
                 u32 size = v->count * g_symTypeSize[v->type] + 0x3c;
-                g_symFile->Write(f, (const void *)0x00633884, 4);   // record tag string in the EXE
+                g_symFile->Write(f, (const void *)RE_ADDR(0x00633884), 4);   // record tag string in the EXE
                 PutBE(f, size, 4);
                 g_symFile->Write(f, v, size);
             }
@@ -530,7 +530,7 @@ void __cdecl Symtab_Dump(const char *title, s32 table)
         if (first) {
             first = false;
             g_symDebugOut->Print("%s (%d/%d Max %d)", title, table, g_symTableCount, g_symMaxTables);
-            g_symDebugOut->Print((const char *)0x00633A8C);   // "\n"
+            g_symDebugOut->Print((const char *)RE_ADDR(0x00633A8C));   // "\n"
         }
     }
 }

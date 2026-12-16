@@ -259,7 +259,7 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
                                  f32 pitchHi, bool clampYaw, f32 yawLimit, ObjVarsFn startSfx, ObjVarsFn stopSfx,
                                  ObjAngleFn angleXZ, ObjAngleFn anglePitch)
 {
-    HalVec3* const kForward = ((HalVec3*)(0x005FD258));   // (0, 0, 1)
+    HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FD258)));   // (0, 0, 1)
     f32* yawp = &VarAt(f32, vars, yawOfs);
     f32* pitchp = &VarAt(f32, vars, pitchOfs);
     HalMatrix m;

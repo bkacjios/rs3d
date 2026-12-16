@@ -87,7 +87,7 @@ s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x24, "koelsch", "nv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 524, 533,
-        ((void*)(0x005E9A68)), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
+        ((void*)(RE_ADDR(0x005E9A68))), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
         ((void (__cdecl*)(void*, s32, u16))(Naboo_Init)), ((void (__cdecl*)(void*, f32))(Naboo_Control)), ((void (__cdecl*)(void*, f32))(Naboo_Update)), NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -102,10 +102,10 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
-        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005E9A70)) + (gun & 1) * 0xc, cv);
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005E9A70))) + (gun & 1) * 0xc, cv);
     if (vars->aimId != -1)
         Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
-    Weapon_Fire(2, cv->objId, &shot, ((const void*)(0x005E9A18)), 1, 15.0f, cv->damageScale);
+    Weapon_Fire(2, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9A18))), 1, 15.0f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     if (outPos != NULL)
         Craft_StoreShotPos(outPos, &shot);

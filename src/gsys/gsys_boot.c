@@ -96,7 +96,7 @@ u8 __fastcall gsys_CreateMainWindow(const char* title)
     wc->hCursor = LoadCursorA(NULL, MAKEINTRESOURCEA(0x7f00));
     wc->hbrBackground = ((HBRUSH)(GetStockObject(4)));
     wc->lpszMenuName = NULL;
-    wc->lpszClassName = STR(0x0063E300);
+    wc->lpszClassName = STR(RE_ADDR(0x0063E300));
     if (RegisterClassA(wc) == 0)
         return 0;
     int h = GetSystemMetrics(1);
@@ -112,7 +112,7 @@ u8 __fastcall gsys_CreateMainWindow(const char* title)
         w = r.right - r.left;
         h = r.bottom - r.top;
     }
-    g_hMainWnd = CreateWindowExA(0x40000, STR(0x0063E300), title, style, x, y, w, h, NULL, NULL,
+    g_hMainWnd = CreateWindowExA(0x40000, STR(RE_ADDR(0x0063E300)), title, style, x, y, w, h, NULL, NULL,
                                  g_hInstance, NULL);
     if (g_hMainWnd == NULL)
         return 0;
@@ -125,9 +125,9 @@ RE_HOOK(0x00587880, gsys_CreateMainWindow);
 void __fastcall gsys_OpenLogFile(const char* fileName)
 {
     strcpy(g_LogFileName, fileName);
-    void* f = CRT_fopen(g_LogFileName, STR(0x0063E330));            // "w"
+    void* f = CRT_fopen(g_LogFileName, STR(RE_ADDR(0x0063E330)));            // "w"
     if (f != NULL) {
-        CRT_fprintf(f, STR(0x0063E30C));
+        CRT_fprintf(f, STR(RE_ADDR(0x0063E30C)));
         CRT_fclose(f);
     }
 }
@@ -138,9 +138,9 @@ void __fastcall gsys_LogFileWrite(const char* text)
 {
     if (g_LogFileEnabled == 0)
         return;
-    void* f = CRT_fopen(g_LogFileName, STR(0x0063E338));            // "a"
+    void* f = CRT_fopen(g_LogFileName, STR(RE_ADDR(0x0063E338)));            // "a"
     if (f != NULL) {
-        CRT_fprintf(f, STR(0x0063E334), text);                      // "%s"
+        CRT_fprintf(f, STR(RE_ADDR(0x0063E334)), text);                      // "%s"
         CRT_fclose(f);
     }
 }
@@ -151,10 +151,10 @@ void __fastcall gsys_LogLine(const char* text)
 {
     if (g_LogWindowEnabled != 0) {
         LogWin_Print(g_LogWindowId, text);
-        LogWin_Print(g_LogWindowId, STR(0x0063E33C));
+        LogWin_Print(g_LogWindowId, STR(RE_ADDR(0x0063E33C)));
     }
     gsys_LogFileWrite(text);
-    gsys_LogFileWrite(STR(0x0063E33C));
+    gsys_LogFileWrite(STR(RE_ADDR(0x0063E33C)));
 }
 RE_HOOK(0x00587A10, gsys_LogLine);
 
@@ -179,9 +179,9 @@ int __cdecl gsys_ErrorPrintf(const char* fmt, ...)
     int n = CRT_vsprintf(g_ErrorPrintfBuf, fmt, ap);
     va_end(ap);
     if (g_ErrorToLog == 0)
-        CRT_printf(STR(0x0063E334), g_ErrorPrintfBuf);
+        CRT_printf(STR(RE_ADDR(0x0063E334)), g_ErrorPrintfBuf);
     else
-        gsys_LogPrintf(STR(0x0063E334), g_ErrorPrintfBuf);
+        gsys_LogPrintf(STR(RE_ADDR(0x0063E334)), g_ErrorPrintfBuf);
     return n;
 }
 RE_HOOK(0x00588F60, gsys_ErrorPrintf);
@@ -200,15 +200,15 @@ RE_HOOK(0x00587AC0, gsys_CalibrateTimerCb);
 u32 __cdecl gsys_MeasureCpuMHz()
 {
     if (IAT_timeBeginPeriod(1) != 0)
-        CRT_assertfail(STR(0x0063E360), STR(0x0063E384), 0x148);
+        CRT_assertfail(STR(RE_ADDR(0x0063E360)), STR(RE_ADDR(0x0063E384)), 0x148);
     g_hCalibrateEvent = CreateEventA(NULL, 0, 0, NULL);
     if (g_hCalibrateEvent == NULL)
-        CRT_assertfail(STR(0x0063E350), STR(0x0063E384), 0x14b);
+        CRT_assertfail(STR(RE_ADDR(0x0063E350)), STR(RE_ADDR(0x0063E384)), 0x14b);
     for (int i = 20; i != 0; i--) {
         hal_TimerStart(g_CalibrateTsc);
         UINT id = IAT_timeSetEvent(0x32, 0, ((void*)(RE_CODE(0x00587AC0))), 0, 0);
         if (id == 0)
-            CRT_assertfail(STR(0x0063E340), STR(0x0063E384), 0x152);
+            CRT_assertfail(STR(RE_ADDR(0x0063E340)), STR(RE_ADDR(0x0063E384)), 0x152);
         WaitForSingleObject(g_hCalibrateEvent, 0xffffffff);
         IAT_timeKillEvent(id);
         ResetEvent(g_hCalibrateEvent);
@@ -302,7 +302,7 @@ void __cdecl gsys_StartAppThreads()
     if (g_AppDesc->timerFn != NULL) {
         g_hAppTimerDoneEvent = CreateEventA(NULL, 1, 0, NULL);
         if (g_hAppTimerDoneEvent == NULL)
-            CRT_assertfail(STR(0x0063E3BC), STR(0x0063E384), 0x1fe);
+            CRT_assertfail(STR(RE_ADDR(0x0063E3BC)), STR(RE_ADDR(0x0063E384)), 0x1fe);
         g_hAppTimerSem = CreateSemaphoreA(NULL, 1, 1, NULL);
         IAT_timeBeginPeriod(g_AppDesc->timerPeriodMs);
         g_AppTimerId = IAT_timeSetEvent(g_AppDesc->timerPeriodMs, 0, ((void*)(RE_CODE(0x00587EC0))), 0, 1);
@@ -310,10 +310,10 @@ void __cdecl gsys_StartAppThreads()
     if (g_AppDesc->appMain != NULL) {
         g_hAppQuitEvent = CreateEventA(NULL, 1, 0, NULL);
         if (g_hAppQuitEvent == NULL)
-            CRT_assertfail(STR(0x0063E3A4), STR(0x0063E384), 0x209);
+            CRT_assertfail(STR(RE_ADDR(0x0063E3A4)), STR(RE_ADDR(0x0063E384)), 0x209);
         g_hAppDoneEvent = CreateEventA(NULL, 1, 0, NULL);
         if (g_hAppDoneEvent == NULL)
-            CRT_assertfail(STR(0x0063E38C), STR(0x0063E384), 0x20b);
+            CRT_assertfail(STR(RE_ADDR(0x0063E38C)), STR(RE_ADDR(0x0063E384)), 0x20b);
         g_AppThreadId = gsys_CreateThread(8, 0x2000, 0xa, ((void*)(RE_CODE(0x00587D80))));
         gsys_StartThread(g_AppThreadId);
     }
@@ -333,7 +333,7 @@ void __cdecl gsys_StopAppThreads()
         handles[1] = g_hAppTimerDoneEvent;
     }
     if (!SetEvent(g_hAppQuitEvent))
-        CRT_assertfail(STR(0x0063E3D8), STR(0x0063E384), 0x221);
+        CRT_assertfail(STR(RE_ADDR(0x0063E3D8)), STR(RE_ADDR(0x0063E384)), 0x221);
     WaitForMultipleObjects(count & 0xffff, handles, TRUE, 0xffffffff);
     CloseHandle(g_hAppDoneEvent);
     CloseHandle(g_hAppQuitEvent);

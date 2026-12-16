@@ -83,9 +83,9 @@ __asm__(
     ".equ MP_count,    0xac\n"                       /* number of samples, multiple of 4 */
     ".equ MP_lastOut,  0xb0\n"                       /* last x * gain per bus: f32[4] (MMX: 4 x s16 per bus, 0xb0 R, 0xb8 L, 0xc0 S, 0xc8 A) */
     /* original globals */
-    ".equ G_salMmxOnes,      0x0064156c\n"           /* s16[4] {1,1,1,1} */
-    ".equ G_salInterpTabQ15, 0x00641574\n"           /* s16[64][4]: 4-tap interpolation kernel, Q15 */
-    ".equ G_salInterpTabF,   0x007bf220\n"           /* f32[64][4]: the same * 2^-15 */
+    ".equ G_salMmxOnes,      " RE_ASM_ADDR(0x0064156c) "\n"           /* s16[4] {1,1,1,1} */
+    ".equ G_salInterpTabQ15, " RE_ASM_ADDR(0x00641574) "\n"           /* s16[64][4]: 4-tap interpolation kernel, Q15 */
+    ".equ G_salInterpTabF,   " RE_ASM_ADDR(0x007bf220) "\n"           /* f32[64][4]: the same * 2^-15 */
     "\n"
     /* ---- macros shared by the kernels ---- */
     /* Entry: save registers (the original also saves ebp, esi, edi a second time), esi = p, ebx = posFrac, */

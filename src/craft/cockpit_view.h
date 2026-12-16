@@ -40,11 +40,11 @@ struct CockpitLightDef {
 #define g_CockpitFarZ      RE_ARRAY(0x005E8E30, f32)            // [craft type] far plane
 #define g_CockpitClipNear  RE_GLOBAL(0x005E8E54, f32)           // current (Cockpit_GetClipRange)
 #define g_CockpitClipFar   RE_GLOBAL(0x005E8E58, f32)
-#define g_CockpitBlink     (*(f32 (*)[][4])0x005E8E60)          // [blink][phase] phase lengths (s)
+#define g_CockpitBlink     (*(f32 (*)[][4])RE_ADDR(0x005E8E60))          // [blink][phase] phase lengths (s)
 #define g_CockpitLights    RE_ARRAY(0x005E9080, CockpitLightDef*)   // [craft type]
-#define g_CockpitWhite     ((u8*)0x005E9070)                    // RGBA; [3] is set per light
-#define g_CockpitGreen     ((u8*)0x005E9074)
-#define g_CockpitRed       ((u8*)0x005E9078)
+#define g_CockpitWhite     ((u8*)RE_ADDR(0x005E9070))                    // RGBA; [3] is set per light
+#define g_CockpitGreen     ((u8*)RE_ADDR(0x005E9074))
+#define g_CockpitRed       ((u8*)RE_ADDR(0x005E9078))
 
 void __cdecl Cockpit_HitShake(CraftVars* cv, HalVec3* dir, f32 strength);
 s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data);

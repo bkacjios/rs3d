@@ -389,7 +389,7 @@ const char *__cdecl AnimFrame_DebugDescribe(s32 what)
         return "Insane AnimFrame Debug Interface";
     if (what == 2)
         return "This is the debugging interface for the Insane Animation Frame module.";
-    return (const char *)0x006B0F38; // empty string in .data
+    return (const char *)RE_ADDR(0x006B0F38); // empty string in .data
 }
 RE_HOOK(0x00509C06, AnimFrame_DebugDescribe);
 

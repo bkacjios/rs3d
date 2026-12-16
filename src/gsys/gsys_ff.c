@@ -83,12 +83,12 @@ u8 __fastcall gsys_FFCreateDefaultEffect(void* device2, void** outEffect)
     eff.gain = 10000;
     eff.triggerButton = 0xffffffff;
     eff.axisCount = 2;
-    eff.axes = ((const void*)(0x0063D834));
-    eff.direction = ((const void*)(0x0063D83C));
+    eff.axes = ((const void*)(RE_ADDR(0x0063D834)));
+    eff.direction = ((const void*)(RE_ADDR(0x0063D83C)));
     eff.envelope = NULL;
     eff.typeParamsSize = 0x10;
     eff.typeParams = &periodic;
-    int hr = ((CreateEffectFn)(VT(device2, 0x48)))(device2, ((const void*)(0x005E5958)),
+    int hr = ((CreateEffectFn)(VT(device2, 0x48)))(device2, ((const void*)(RE_ADDR(0x005E5958))),
                                                                  &eff, outEffect, NULL);
     return hr == 0 ? 1 : 0;
 }

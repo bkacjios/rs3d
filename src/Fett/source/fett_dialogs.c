@@ -157,7 +157,7 @@ void *__cdecl FettGui_Popup(const char *fmt, ...)
         return 0;
     if (((WinCreateFn)g_guiSlots[0x44 / 4])(&win, 1, 0, (s32)((u32)screen->width >> 1) - w / 2,
                                             (s32)((u32)screen->height >> 1) - h / 2, w, h, (void *)FettGui_PopupProc,
-                                            g_popupText, 0x20, 0, bmp, (const char *)0x006B0508) == 0) {
+                                            g_popupText, 0x20, 0, bmp, (const char *)RE_ADDR(0x006B0508)) == 0) {
         Win_Show(win);
         return win;
     }
@@ -214,27 +214,27 @@ s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
     s32 width, height;
     s32 r;
     ((void(__cdecl *)(s32 *, s32 *))g_screenSvc[0])(&width, &height);
-    ((void(__cdecl *)(void *, s32, void *, void *, void *, void *))g_textSvc[0])(&g_menuFonts, 4, (void *)0x0061A648,
-                                                                                (void *)0x0061EE50, (void *)0x006240A0,
-                                                                                (void *)0x00629B60);
+    ((void(__cdecl *)(void *, s32, void *, void *, void *, void *))g_textSvc[0])(&g_menuFonts, 4, (void *)RE_ADDR(0x0061A648),
+                                                                                (void *)RE_ADDR(0x0061EE50), (void *)RE_ADDR(0x006240A0),
+                                                                                (void *)RE_ADDR(0x00629B60));
     ((void(__cdecl *)(void *))g_guiSlots[2])(g_menuFonts);
     r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBackdrop, 1, 0, 0, 0, width, height, (void *)RE_CODE(0x004EB2D4), 0, 0x40021, 0,
-                                            screen, (const char *)0x006B064C);
+                                            screen, (const char *)RE_ADDR(0x006B064C));
     if (r == 0) {
         r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBar, 1, g_menuBackdrop, width, 0, width, 0x12, (void *)RE_CODE(0x004EB2D4), 0,
-                                                0x10000, 0, 0, (const char *)0x006B0650);
+                                                0x10000, 0, 0, (const char *)RE_ADDR(0x006B0650));
         if (r == 0 && editorFlags != 0) {
             ((ButtonFn)g_guiSlots[0x4c / 4])(0, 0x14, g_menuBar, 0, 0, 0x10, 0xf, (void *)RE_CODE(0x004EB360), 0, 0, 0,
-                                             (const char *)0x0062D2C8, 0x51);
+                                             (const char *)RE_ADDR(0x0062D2C8), 0x51);
             MenuFn menu = (MenuFn)g_guiSlots[0x60 / 4];
-            menu(0, 0x1e, g_menuBar, 0x14, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB3CD), 0, 0, 0, (const char *)0x0062D2D0, 0x4066,
-                 (void *)0x0061A3A8, 0x11, (void *)0x0061A3F0);
-            menu(0, 0x1e, g_menuBar, 0x64, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB68C), 0, 0, 0, (const char *)0x0062D2DC, 0x406f,
-                 (void *)0x0061A438, 0x26, (void *)0x0061A4D0);
-            menu(0, 0x1e, g_menuBar, 0xb4, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB938), 0, 0, 0, (const char *)0x0062D2E8, 0x4074,
-                 (void *)0x0061A568, 0xf, (void *)0x006B05E8);
-            menu(0, 0x1e, g_menuBar, 0x104, 0, 0x50, 0x11, (void *)RE_CODE(0x004EBA88), 0, 0, 0, (const char *)0x0062D2F4, 0x4063,
-                 (void *)0x0061A5A8, 0x13, (void *)0x0061A5F8);
+            menu(0, 0x1e, g_menuBar, 0x14, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB3CD), 0, 0, 0, (const char *)RE_ADDR(0x0062D2D0), 0x4066,
+                 (void *)RE_ADDR(0x0061A3A8), 0x11, (void *)RE_ADDR(0x0061A3F0));
+            menu(0, 0x1e, g_menuBar, 0x64, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB68C), 0, 0, 0, (const char *)RE_ADDR(0x0062D2DC), 0x406f,
+                 (void *)RE_ADDR(0x0061A438), 0x26, (void *)RE_ADDR(0x0061A4D0));
+            menu(0, 0x1e, g_menuBar, 0xb4, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB938), 0, 0, 0, (const char *)RE_ADDR(0x0062D2E8), 0x4074,
+                 (void *)RE_ADDR(0x0061A568), 0xf, (void *)RE_ADDR(0x006B05E8));
+            menu(0, 0x1e, g_menuBar, 0x104, 0, 0x50, 0x11, (void *)RE_CODE(0x004EBA88), 0, 0, 0, (const char *)RE_ADDR(0x0062D2F4), 0x4063,
+                 (void *)RE_ADDR(0x0061A5A8), 0x13, (void *)RE_ADDR(0x0061A5F8));
         }
     }
     Win_Show(0);
@@ -321,7 +321,7 @@ s32 __cdecl FettGui_UseDatabaseDialog(char *dir, char *name, s32 *record, s32 *f
                                      char *name2);
     typedef s32(__cdecl * ChooseFn)(s32 a, const char *title, s32 count, s32 b, s32 *value, void *nameFn);
     s32 value;
-    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, "^f02Use Database...", dir, name, (void *)0x0062CA70, dir, name) != 0)
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, "^f02Use Database...", dir, name, (void *)RE_ADDR(0x0062CA70), dir, name) != 0)
         return -1;
     void *db = dbs_DatabaseOpen_d(dir, name);
     if (db == 0)
@@ -407,7 +407,7 @@ RE_HOOK(0x005087AE, FettGui_EditScriptFile);
 // ---- editor alignment dialogs (apply to every selected object) -------------------------------------
 // Object list: sentinel at 0x7085f8, next link at +4. Flag 4 = selected. +0x1dc: laid out flag.
 #define OBJ_LIST_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_LIST_END ((FettObject *)0x007085F8)
+#define OBJ_LIST_END ((FettObject *)RE_ADDR(0x007085F8))
 #define OBJ_NEXT(o) (*(FettObject **)((u8 *)(o) + 4))
 #define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
 

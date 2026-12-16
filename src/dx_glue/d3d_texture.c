@@ -197,7 +197,7 @@ u16 __fastcall d3dtex_CreatePalette(u16 palIdx, const u8* rgb, u16 count)
     HRESULT_ hr = g_ddraw.dd4->lpVtbl->CreatePalette(g_ddraw.dd4, caps, entries, &p->ddpal, NULL);
     if (hr == 0)
         return idx;
-    d3d_ReportError((const char*)0x0063b290 /* "creating palette" */, hr);
+    d3d_ReportError((const char*)RE_ADDR(0x0063B290) /* "creating palette" */, hr);
     gsys_free(p->rgb);
     p->rgb = NULL;
     return 0xffff;
@@ -372,9 +372,9 @@ void __fastcall d3dtex_TexAnimUnlock(HalTexLock* lock, u8* buf)
         hal_MemCopy(desc.lpSurface, buf, n);
         hr = (*slot)->surface->lpVtbl->Unlock((*slot)->surface, NULL);
         if (hr != 0)
-            d3d_ReportError((const char*)0x0063b37c /* "texanim-unlock" */, hr);
+            d3d_ReportError((const char*)RE_ADDR(0x0063B37C) /* "texanim-unlock" */, hr);
     } else {
-        d3d_ReportError((const char*)0x0063b36c /* "texanim-lock" */, hr);
+        d3d_ReportError((const char*)RE_ADDR(0x0063B36C) /* "texanim-lock" */, hr);
     }
     u16 pi = (*slot)->palIdx;
     if (pi != 0xffff) {
@@ -567,14 +567,14 @@ DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* outW, u16* outH, DDPIX
             // too wide: make the surface taller (original: ftol(ratio / aspect * h))
             *outH = (u16)(s32)((ratio / (long double)caps->dwMaxTextureAspectRatio) * (long double)*outH);
             if (*outH > caps->dwMaxTextureHeight)
-                Assert_Fail((const char*)0x0063b344, (const char*)0x0063b280, 0x252);
+                Assert_Fail((const char*)RE_ADDR(0x0063B344), (const char*)RE_ADDR(0x0063B280), 0x252);
         }
     }
     if (caps->dwMaxTextureWidth && caps->dwMaxTextureHeight) {
         if (*outW > caps->dwMaxTextureWidth)
-            Assert_Fail((const char*)0x0063b320, (const char*)0x0063b280, 0x25b);
+            Assert_Fail((const char*)RE_ADDR(0x0063B320), (const char*)RE_ADDR(0x0063B280), 0x25b);
         if (*outH > caps->dwMaxTextureHeight)
-            Assert_Fail((const char*)0x0063b344, (const char*)0x0063b280, 0x25c);
+            Assert_Fail((const char*)RE_ADDR(0x0063B344), (const char*)RE_ADDR(0x0063B280), 0x25c);
     }
 
     u32 pfFlags = ((const DDPIXELFORMAT*)(fmt + 0xc))->dwFlags;
@@ -686,7 +686,7 @@ u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8** mipData, const u8* palet
         desc.dwHeight = rec->surfH;
         hr = g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &rec->surface, NULL);
         if (hr != 0) {
-            d3d_ReportError((const char*)0x0063b2a4 /* "creating texture surface" */, hr);
+            d3d_ReportError((const char*)RE_ADDR(0x0063B2A4) /* "creating texture surface" */, hr);
             goto fail;
         }
         IDirectDrawSurface4* surf = rec->surface;
@@ -699,7 +699,7 @@ u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8** mipData, const u8* palet
                 goto failRelease;
             hr = surf->lpVtbl->SetPalette(surf, d3dtex_GetDDPalette(pal));
             if (hr != 0) {
-                d3d_ReportError((const char*)0x0063b310 /* "setting palette" */, hr);
+                d3d_ReportError((const char*)RE_ADDR(0x0063B310) /* "setting palette" */, hr);
                 goto failRelease;
             }
         } else {
@@ -708,20 +708,20 @@ u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8** mipData, const u8* palet
         surf = rec->surface;
         hr = surf->lpVtbl->Lock(surf, NULL, &desc, 0x21, NULL);   // DDLOCK_WAIT | DDLOCK_WRITEONLY
         if (hr != 0) {
-            d3d_ReportError((const char*)0x0063b2c0 /* "locking texture surface" */, hr);
+            d3d_ReportError((const char*)RE_ADDR(0x0063B2C0) /* "locking texture surface" */, hr);
             goto failRelease;
         }
         u8 stayedPalettised = d3dtex_ConvertImage(desc.lpSurface, texIdx, mipData, paletteRGB, alphaPlaneShift,
                                                   hasKey ? &rec->colourKey : NULL);
         hr = rec->surface->lpVtbl->Unlock(rec->surface, NULL);
         if (hr != 0) {
-            d3d_ReportError((const char*)0x0063b2d8 /* "unlocking texture surface" */, hr);
+            d3d_ReportError((const char*)RE_ADDR(0x0063B2D8) /* "unlocking texture surface" */, hr);
             goto failRelease;
         }
-        hr = rec->surface->lpVtbl->QueryInterface(rec->surface, (GUID_*)0x005e4eb8 /* IID_IDirect3DTexture2 */,
+        hr = rec->surface->lpVtbl->QueryInterface(rec->surface, (GUID_*)RE_ADDR(0x005E4EB8) /* IID_IDirect3DTexture2 */,
                                                   (void**)&rec->d3dTex);
         if (hr != 0) {
-            d3d_ReportError((const char*)0x0063b2f4 /* "querying texture interface" */, hr);
+            d3d_ReportError((const char*)RE_ADDR(0x0063B2F4) /* "querying texture interface" */, hr);
             goto failRelease;
         }
         // a palettised source converted to RGB / luminance keeps a software copy of its palette (for palette cycling)
@@ -758,7 +758,7 @@ static inline void pick_better(FmtPick* p, s32 i, s32 score)
 #define FMT_ASSERT(bestIdx, line) \
     do { \
         if ((bestIdx) == 0xffff) \
-            Assert_Fail((const char*)0x0063b38c /* "mini!=0xFFFF" */, (const char*)0x0063b280, (line)); \
+            Assert_Fail((const char*)RE_ADDR(0x0063B38C) /* "mini!=0xFFFF" */, (const char*)RE_ADDR(0x0063B280), (line)); \
     } while (0)
 
 // 00573190: clear the texture and palette tables, enumerate the texture formats the device supports and choose, for each

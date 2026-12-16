@@ -36,15 +36,15 @@ void __cdecl Bitmap_CopyRows(u8 *dst, u8 *src, s32 dstX, s32 dstY, s32 srcX, s32
 // 00539357
 s32 __cdecl ImgGif_Startup(void)
 {
-    RE_GLOBAL(0x006C53D8, void *) = ImgGif_host->Acquire(STR(0x00636C30), ImgGif_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53DC, void *) = ImgGif_host->Acquire(STR(0x00636C44), ImgGif_param);   // "FILE.io"
+    RE_GLOBAL(0x006C53D8, void *) = ImgGif_host->Acquire(STR(RE_ADDR(0x00636C30)), ImgGif_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C53DC, void *) = ImgGif_host->Acquire(STR(RE_ADDR(0x00636C44)), ImgGif_param);   // "FILE.io"
     
     if (RE_GLOBAL(0x006C53D8, void *) == 0) {
-        ImgGif_host->Error(STR(0x00636C4C));
+        ImgGif_host->Error(STR(RE_ADDR(0x00636C4C)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C53DC, void *) == 0) {
-        ImgGif_host->Error(STR(0x00636C80));
+        ImgGif_host->Error(STR(RE_ADDR(0x00636C80)));
         return -1;
     }
     return 0;
@@ -66,7 +66,7 @@ void __cdecl ImgGif_Close(void **handle)
         if (RdPtr(*handle, 0x10) != 0)
             ((FreeFn)RE_GLOBAL(0x006C53DC, void **)[1])(RdPtr(*handle, 0x10));
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53D8, void **)[1])(*handle, STR(0x00636E54), 310);
+            ((MemFreeFn)RE_GLOBAL(0x006C53D8, void **)[1])(*handle, STR(RE_ADDR(0x00636E54)), 310);
         *handle = 0;
     }
 }
@@ -97,16 +97,16 @@ static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8
 s32 __cdecl ImgGif_Accepts(const char *name, s32 pass)
 {
     s32 len = (s32)strlen(name);
-    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(0x00636DA8)) == 0)
+    if (len > 4 && Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x00636DA8))) == 0)
         return 1;
     if (pass != 0) {
         void **file = RE_GLOBAL(0x006C53DC, void **);
-        void *f = ((FileOpenFn)file[0])(name, STR(0x00636DB0));
+        void *f = ((FileOpenFn)file[0])(name, STR(RE_ADDR(0x00636DB0)));
         if (f) {
             u8 magic[12];
             ((FileReadFn)file[2])(f, magic, 6);
             ((FileCloseFn)file[1])(f);
-            if (memcmp(magic, STR(0x00636DB4), 6) == 0 || memcmp(magic, STR(0x00636DBC), 6) == 0)
+            if (memcmp(magic, STR(RE_ADDR(0x00636DB4)), 6) == 0 || memcmp(magic, STR(RE_ADDR(0x00636DBC)), 6) == 0)
                 return 1;
         }
     }
@@ -168,7 +168,7 @@ static s32 gifGetc(void *file) { return ((GifGetcFn)g_gifFile[11])(file); }
 s32 __cdecl ImgGif_Open(void **handle, const char *name)
 {
     s32 r = 0;
-    GifState *h = g_gifMem->Alloc(0x1b0, STR(0x00636DC4), 0xfd);
+    GifState *h = g_gifMem->Alloc(0x1b0, STR(RE_ADDR(0x00636DC4)), 0xfd);
     if (h == 0) {
         g_gifHost->Error("img_readgif_Open: Cannot alloc work buffer");
         return -1;
@@ -194,7 +194,7 @@ s32 __cdecl ImgGif_Open(void **handle, const char *name)
         r = -0x67;
     }
     if (h != 0)
-        g_gifMem->Free(h, STR(0x00636E00), 0x11f);
+        g_gifMem->Free(h, STR(RE_ADDR(0x00636E00)), 0x11f);
     return r;
 }
 RE_HOOK(0x00539582, ImgGif_Open);
@@ -257,7 +257,7 @@ s32 __cdecl ImgGif_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
         return -0x6b;
     if (h->imgFlags & 0x80)
         gifReadPalette(h->file, palette, 1 << ((h->imgFlags & 0xf) + 1));
-    u8 *buf = g_gifMem->Alloc(h->imgWidth * h->imgHeight, STR(0x00636E9C), 0x1bc);
+    u8 *buf = g_gifMem->Alloc(h->imgWidth * h->imgHeight, STR(RE_ADDR(0x00636E9C)), 0x1bc);
     if (buf == 0)
         return 0;
     GifLzw_Init(g_gifFile, gifGetc(h->file) & 0xff);
@@ -282,7 +282,7 @@ s32 __cdecl ImgGif_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
         Bitmap_CopyRows(bm->bits, buf, h->left, h->top, 0, 0, cols, (s32)rows, bm->width, h->imgWidth);
     }
     if (buf != 0)
-        g_gifMem->Free(buf, STR(0x00636EC4), 0x1e4);
+        g_gifMem->Free(buf, STR(RE_ADDR(0x00636EC4)), 0x1e4);
     return 0;
 }
 RE_HOOK(0x005397DE, ImgGif_GetFrame);

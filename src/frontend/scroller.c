@@ -149,16 +149,16 @@ RE_HOOK(0x0043F809, Scroller_InitView);
 
 // 0044112f: free the model instances of the two fly-by slots and of the first N craft rows
 // (N from a per-fly-by table)
-#define g_FlyByCraftCount ((const u8*)0x005F149C)
+#define g_FlyByCraftCount ((const u8*)RE_ADDR(0x005F149C))
 void __cdecl Scroller_FreeFlyBy(u32 idx)
 {
     for (u8 i = 0; i < 2; i++) {
-        void* inst = *(void**)((u8*)0x00647D5C + i * 0x30);
+        void* inst = *(void**)((u8*)RE_ADDR(0x00647D5C) + i * 0x30);
         if (inst)
             Model_FreeInst(inst);
     }
     for (u8 i = 0; i < g_FlyByCraftCount[idx & 0xff]; i++)
-        Model_FreeInst(*(void**)((u8*)0x00647DC8 + i * 0x90));
+        Model_FreeInst(*(void**)((u8*)RE_ADDR(0x00647DC8) + i * 0x90));
 }
 RE_HOOK(0x0044112F, Scroller_FreeFlyBy);
 
@@ -168,8 +168,8 @@ RE_HOOK(0x0044112F, Scroller_FreeFlyBy);
 // are 0x5f195c.. literals in the original's data.
 void __cdecl Scroller_LoadPlayerCraft(u8 row)
 {
-    static const u32 listed[9] = {0x5f195c, 0x5f1974, 0x5f198c, 0x5f19a4, 0x5f19bc, 0x5f19e0, 0x5f19fc, 0x5f1a1c, 0x5f1a30};
-    static const u32 named[9] = {0x5f196c, 0x5f1984, 0x5f199c, 0x5f19b4, 0x5f19d4, 0x5f19f4, 0x5f1a10, 0x5f1a2c, 0x5f1a38};
+    static const u32 listed[9] = {RE_ADDR(0x005F195C), RE_ADDR(0x005F1974), RE_ADDR(0x005F198C), RE_ADDR(0x005F19A4), RE_ADDR(0x005F19BC), RE_ADDR(0x005F19E0), RE_ADDR(0x005F19FC), RE_ADDR(0x005F1A1C), RE_ADDR(0x005F1A30)};
+    static const u32 named[9] = {RE_ADDR(0x005F196C), RE_ADDR(0x005F1984), RE_ADDR(0x005F199C), RE_ADDR(0x005F19B4), RE_ADDR(0x005F19D4), RE_ADDR(0x005F19F4), RE_ADDR(0x005F1A10), RE_ADDR(0x005F1A2C), RE_ADDR(0x005F1A38)};
     u8 craft = RE_GLOBAL(0x00704221, u8);
     if (craft > 8)
         return;
@@ -360,7 +360,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
                 u16 solid = Font_GetSolidMaterial(3, (s8)ch);
                 u16 mat = (alpha != 0xffff) ? alpha : solid;
                 Scroller_InitRow((u8*)g_ScrollerRowBuf + rowIdx * 0x38, mat, x, y, sx, sy, verts + nverts * 3,
-                                 (u16)nverts, (const u32*)0x005F1520);
+                                 (u16)nverts, (const u32*)RE_ADDR(0x005F1520));
                 nverts += 4;
                 FRONTEND_ASSERT(nverts < 0x200, "vert_index < SCROLLER_NUM_TEMP_VERTS", "scroller.c", 0x2af);
                 Scroller_AddRow(obj, (ScrollerNode*)((u8*)g_ScrollerRowBuf + rowIdx * 0x38));
@@ -425,16 +425,16 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
 }
 RE_HOOK(0x0043F965, Scroller_BuildLetters);
 
-#define g_FlyByNames  ((const u8*)0x005F149C)   // [row] craft count; row table at 0x5f14a0: 4 name pointers
+#define g_FlyByNames  ((const u8*)RE_ADDR(0x005F149C))   // [row] craft count; row table at 0x5f14a0: 4 name pointers
 #define g_FlySpeed    RE_GLOBAL(0x00648124, f32)
-#define g_ScrollerListener ((void*)0x00648040)
+#define g_ScrollerListener ((void*)RE_ADDR(0x00648040))
 // fly_objs (0x90 bytes each from 0x647dc8): +0 craft instance, +4 delay (-0.05 * i), +8 sound emitter
 // (0x44 bytes), +0x4c volume, +0x50 position, +0x5c angles, +0x68 previous position, +0x74 route spline
 // (0xc), +0x80 route offset, +0x8c craft effect (Glow)
-#define FB(i, off, type) (*(type*)((u8*)0x00647DC8 + (u32)(i) * 0x90 + (off)))
+#define FB(i, off, type) (*(type*)((u8*)RE_ADDR(0x00647DC8) + (u32)(i) * 0x90 + (off)))
 // scroller_objs (0x30 bytes each from 0x647d58): +0 name, +4 instance, +8 actor, +0xc position,
 // +0x18 rotation, +0x24 scale
-#define SO(i, off, type) (*(type*)((u8*)0x00647D58 + (u32)(i) * 0x30 + (off)))
+#define SO(i, off, type) (*(type*)((u8*)RE_ADDR(0x00647D58) + (u32)(i) * 0x30 + (off)))
 
 RE_FUNC(0x0058AEB7, u32, __fastcall, sndUpdateListener, (void* li, HalVec3* pos, HalVec3* vel, HalVec3* heading, HalVec3* up, u8 vol));
 RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener, (void* li, HalVec3* pos, HalVec3* dir, HalVec3* heading, HalVec3* up, f32 frontSurDis, f32 backSurDis, f32 soundSpeed, u32 flags, u8 vol));
@@ -529,7 +529,7 @@ __attribute__((noinline)) void __cdecl Scroller_UpdateSound(u32 idx)
     RE_GLOBAL(0x00648028, u16) = 0xf5c;
     RE_GLOBAL(0x0064802A, u16) = 0x1999;
     RE_GLOBAL(0x0064802C, u16) = 0x800;
-    snd_HwCallIfActive((void*)0x00648008);
+    snd_HwCallIfActive((void*)RE_ADDR(0x00648008));
     RE_GLOBAL(0x00648030, u32) = sndSeqPlay(2, 2, Audio_GetSongData(2), NULL);
     for (u8 i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
         HalVec3* epos = (HalVec3*)&FB(i, 0x50, f32);
@@ -634,7 +634,7 @@ __attribute__((noinline)) void __cdecl Scroller_StartFlyBy(u32 idx)
     }
     for (i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
         FB(i, 0, void*) = Model_CreateInst(RE_ARRAY(0x005F14A0, const char*)[(idx & 0xff) * 4 + i]);
-        *(u32*)(FB(i, 0, u8*) + 4) = 0x5f1528;
+        *(u32*)(FB(i, 0, u8*) + 4) = RE_ADDR(0x005F1528);
         FB(i, 4, f32) = (f32)(s32)i * -0.05f;
         FB(i, 0x8c, void*) = Glow_Create(FB(i, 0, void*));
         FRONTEND_ASSERT(FB(i, 0x8c, void*) != NULL, "fly_objs[i].CraftFX", "scroller.c", 0x41a);
@@ -708,9 +708,9 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
         RE_GLOBAL(0x006480D0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x00647D24, LayerPool*));
         Scroller_SetMatrix(flyT);
         Scroller_PlayFlyBy(dt, flyT, chapter);
-        SR_Push(*(u8**)0x00647D5C + 0xc);
+        SR_Push(*(u8**)RE_ADDR(0x00647D5C) + 0xc);
         hal_SetBorderFlagA(1);
-        hal_RenderView((void*)0x006480C8);
+        hal_RenderView((void*)RE_ADDR(0x006480C8));
         hal_FinishView();
         SR_HEAD = 0;
         RE_GLOBAL(0x006480D0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x00647D20, LayerPool*));
@@ -784,7 +784,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
                 sfxDone = 1;
             }
             for (u8 n = 0; n < g_FlyByCraftCount[chapter]; n++) {
-                u8* slot = (u8*)0x00647DC8 + (u32)n * 0x90;
+                u8* slot = (u8*)RE_ADDR(0x00647DC8) + (u32)n * 0x90;
                 f32 s = 0.0125f;
                 HalMatrix* m = (HalMatrix*)(*(u8**)slot + 0x28);
                 f32* prog = (f32*)(slot + 4);
@@ -805,7 +805,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
                 *(f32*)(slot + 0x50) = *(f32*)(slot + 0x50) + 0.625f;
                 *(f32*)(slot + 0x54) = *(f32*)(slot + 0x54) + 1.375f;
                 hal_MtxAddTranslation(m, *(f32*)(slot + 0x50), *(f32*)(slot + 0x54), *(f32*)(slot + 0x58));
-                Model_Draw((void*)0x006480C8, *(void**)slot, slot + 0x50, *(f32*)(**(u8***)slot + 0x44) * s);
+                Model_Draw((void*)RE_ADDR(0x006480C8), *(void**)slot, slot + 0x50, *(f32*)(**(u8***)slot + 0x44) * s);
                 f32 eye[3] = {0.0f, flyT, 0.0f};
                 Glow_Draw(*(void**)(slot + 0x8c), eye, 6.0f);
             }
@@ -818,7 +818,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
         if (planetOn == 1) {
             u8* inst = RE_GLOBAL(0x00647D8C, u8*);
             HalMatrix* m = (HalMatrix*)(inst + 0x28);
-            u8* obj = (u8*)0x00647D88;
+            u8* obj = (u8*)RE_ADDR(0x00647D88);
             *(f32*)(obj + 0x14) = planetZ;
             hal_MtxSetScale(m, *(f32*)(obj + 0x24) * 0.2f, *(f32*)(obj + 0x28) * 0.2f, *(f32*)(obj + 0x2c) * 0.2f);
             hal_MtxRotateX(m, *(f32*)(obj + 0x18));
@@ -837,26 +837,26 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
         }
         hal_SetFog(0, 0, 0, fogStart, fogEnd);
         hal_SetBorderFlagA(0);
-        hal_RenderView((void*)0x006480C8);
+        hal_RenderView((void*)RE_ADDR(0x006480C8));
         hal_TerminateFrameDL();
         hal_EndFrame();
         Debug_ScreenshotKey();
         Settings_GetSeenBit(chapter + 1);
         u8 seen = 1;                                    // the original overwrites the result with 1
         seen = (seen && (Input_GetMenuKeys(mode) & 0x9000) != 0) ? 1 : 0;
-        if (Fade_Update(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)0x006480C8, dt))
+        if (Fade_Update(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)RE_ADDR(0x006480C8), dt))
             break;
         if ((seen || finished) && !Fade_IsActive()) {
             sndSeqVolume(0, 0x12c, RE_GLOBAL(0x00648030, u32), 1);
             sndVolume(0, 0x12c, 0xfe);
-            Fade_Begin(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)0x006480C8, 16.0f);
+            Fade_Begin(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)RE_ADDR(0x006480C8), 16.0f);
         }
     }
     sndSilence();
     while (!sndIsIdle())
         ;
     hal_BackendEndScene();
-    Fade_End(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)0x006480C8);
+    Fade_End(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)RE_ADDR(0x006480C8));
     Backdrop_Release(planet);
     Scroller_HwCallLocked();
     Scroller_FreeFlyBy(chapter);

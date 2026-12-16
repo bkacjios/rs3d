@@ -17,7 +17,7 @@
 #define DLG_SEND(w, msg, a, p1, p2, p3, p4) \
     ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (s32)(p1), (s32)(p2), (s32)(p3), (s32)(p4)) : 0)
 
-#define DLG_FONT ((TextFont *)(uintptr_t)(*(u32 *)0x0072B520)) // g_guiFont
+#define DLG_FONT ((TextFont *)(uintptr_t)(*(u32 *)RE_ADDR(0x0072B520))) // g_guiFont
 #define g_dlgFileListWin RE_GLOBAL(0x0072B500, GuiWindow *)
 #define g_dlgFileNameWin RE_GLOBAL(0x0072B504, GuiWindow *)
 #define g_dlgChosen RE_GLOBAL(0x006CFC90, s32) // index set by Dlg_ChooserProc
@@ -26,8 +26,8 @@
 #define g_dlgEditY RE_GLOBAL(0x006CFC84, s32)
 #define g_dlgEditW RE_GLOBAL(0x006CFC88, s32)
 #define g_dlgEditH RE_GLOBAL(0x006CFC8C, s32)
-#define DLG_RADIO_LABELS ((const char **)0x0063A860)  // pointers to the 2nd .. 11th label of Dlg_ValueRadioNotify
-#define DLG_FILE_MENU ((const char **)0x0063A8A8)     // "Delete", "Rename", "New Folder"
+#define DLG_RADIO_LABELS ((const char **)RE_ADDR(0x0063A860))  // pointers to the 2nd .. 11th label of Dlg_ValueRadioNotify
+#define DLG_FILE_MENU ((const char **)RE_ADDR(0x0063A8A8))     // "Delete", "Rename", "New Folder"
 
 // mouse service slots without a name: 3 = hide the cursor / start (called on opening), 5 = counterpart (on closing),
 // 4 = called by the file dialog only
@@ -536,7 +536,7 @@ s32 __cdecl Dlg_ValueDialog(const GuiColors *colors, const char *title, s32 coun
             prev = i;
         } else {
             Win_CreateRadioGroup(0, 0x5a, win, 0xa, cursorY - 3, w - btnW - 0x28, row->rowH + 5, (GuiNotifyFn)RE_CODE(0x0055AD8C), (s32)row,
-                                 0x4002, colors, (const char *)0x006CFC98, 0, DLG_RADIO_LABELS, -row->hi + row->lo + 1, 0,
+                                 0x4002, colors, (const char *)RE_ADDR(0x006CFC98), 0, DLG_RADIO_LABELS, -row->hi + row->lo + 1, 0,
                                  row->value + row->lo);
         }
         cursorY += row->rowH;

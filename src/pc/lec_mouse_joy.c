@@ -46,8 +46,8 @@ s32 __cdecl JoyMod_Register(LecShareHost* host, void* param)   // 004e8350
 {
     g_JoyModHost = host;
     g_JoyModParam = param;
-    host->Publish(EXE_STR(0x609E5C), (void*)0x609E38);
-    g_JoyModHost->Publish(EXE_STR(0x609E78), (void*)0x609E48);
+    host->Publish(EXE_STR(RE_ADDR(0x00609E5C)), (void*)RE_ADDR(0x00609E38));
+    g_JoyModHost->Publish(EXE_STR(RE_ADDR(0x00609E78)), (void*)RE_ADDR(0x00609E48));
     return 0;
 }
 RE_HOOK(0x004E8350, JoyMod_Register);
@@ -57,8 +57,8 @@ RE_HOOK(0x004E8391, JoyMod_Configure);
 
 void __cdecl JoyMod_Unregister(void)   // 004e8398
 {
-    g_JoyModHost->Unpublish(EXE_STR(0x609E88));
-    g_JoyModHost->Unpublish(EXE_STR(0x609E98));
+    g_JoyModHost->Unpublish(EXE_STR(RE_ADDR(0x00609E88)));
+    g_JoyModHost->Unpublish(EXE_STR(RE_ADDR(0x00609E98)));
 }
 RE_HOOK(0x004E8398, JoyMod_Unregister);
 
@@ -237,14 +237,14 @@ typedef struct MouseVideoSvc {   // VIDEO.getbounds table
 #define g_MouseShapeH     RE_ARRAY(0x0060B238, s32)         // [3]
 #define g_MouseShapeHotX  RE_ARRAY(0x0060B248, s32)         // [3]
 #define g_MouseShapeHotY  RE_ARRAY(0x0060B258, s32)         // [3]
-#define g_MouseShapePix   ((u8*)0x0060AF28)                 // [3][256]
+#define g_MouseShapePix   ((u8*)RE_ADDR(0x0060AF28))                 // [3][256]
 
 s32 __cdecl MouseMod_Register(LecShareHost* host, void* param)   // 004e93b0
 {
     g_MouseModHost = host;
     g_MouseModParam = param;
-    host->Publish(EXE_STR(0x60B264), (void*)0x60AED0);
-    g_MouseModHost->Publish(EXE_STR(0x60B27C), (void*)0x60AEE0);
+    host->Publish(EXE_STR(RE_ADDR(0x0060B264)), (void*)RE_ADDR(0x0060AED0));
+    g_MouseModHost->Publish(EXE_STR(RE_ADDR(0x0060B27C)), (void*)RE_ADDR(0x0060AEE0));
     g_MouseCfgX = -1;
     g_MouseCfgY = -1;
     return 0;
@@ -272,8 +272,8 @@ RE_HOOK(0x004E9405, MouseMod_Configure);
 
 void __cdecl MouseMod_Unregister(void)   // 004e9477
 {
-    g_MouseModHost->Unpublish(EXE_STR(0x60B288));
-    g_MouseModHost->Unpublish(EXE_STR(0x60B2A0));
+    g_MouseModHost->Unpublish(EXE_STR(RE_ADDR(0x0060B288)));
+    g_MouseModHost->Unpublish(EXE_STR(RE_ADDR(0x0060B2A0)));
 }
 RE_HOOK(0x004E9477, MouseMod_Unregister);
 
@@ -282,19 +282,19 @@ void __cdecl MouseMod_Close(void);
 
 s32 __cdecl MouseMod_Startup(void)   // 004e949d
 {
-    g_MouseSpriteSvc = (MouseSpriteSvc*)g_MouseModHost->Acquire(EXE_STR(0x60B2AC), g_MouseModParam);
-    g_MouseVideoSvc = (MouseVideoSvc*)g_MouseModHost->Acquire(EXE_STR(0x60B2BC), g_MouseModParam);
-    g_MouseBitmapSvc = (MouseBitmapSvc*)g_MouseModHost->Acquire(EXE_STR(0x60B2CC), g_MouseModParam);
+    g_MouseSpriteSvc = (MouseSpriteSvc*)g_MouseModHost->Acquire(EXE_STR(RE_ADDR(0x0060B2AC)), g_MouseModParam);
+    g_MouseVideoSvc = (MouseVideoSvc*)g_MouseModHost->Acquire(EXE_STR(RE_ADDR(0x0060B2BC)), g_MouseModParam);
+    g_MouseBitmapSvc = (MouseBitmapSvc*)g_MouseModHost->Acquire(EXE_STR(RE_ADDR(0x0060B2CC)), g_MouseModParam);
     if (!g_MouseSpriteSvc) {
-        g_MouseModHost->Error(EXE_STR(0x60B2DC));
+        g_MouseModHost->Error(EXE_STR(RE_ADDR(0x0060B2DC)));
         return -1;
     }
     if (!g_MouseVideoSvc) {
-        g_MouseModHost->Error(EXE_STR(0x60B30C));
+        g_MouseModHost->Error(EXE_STR(RE_ADDR(0x0060B30C)));
         return -1;
     }
     if (!g_MouseBitmapSvc) {
-        g_MouseModHost->Error(EXE_STR(0x60B33C));
+        g_MouseModHost->Error(EXE_STR(RE_ADDR(0x0060B33C)));
         return -1;
     }
     g_MouseVideoSvc->GetBounds(&g_MouseBoundW, &g_MouseBoundH);
@@ -465,7 +465,7 @@ void __cdecl MouseMod_SetCursor(s32 shape)
     g_MouseHotX = g_MouseShapeHotX[shape];
     g_MouseHotY = g_MouseShapeHotY[shape];
     Mem_Copy((void*)g_MouseBitmap[0], g_MouseShapePix + shape * 0x100, g_MouseShapeW[shape] * g_MouseShapeH[shape]);
-    g_MouseBitmap[0x24 / 4] = 0x60AAD0;
+    g_MouseBitmap[0x24 / 4] = RE_ADDR(0x0060AAD0);
     g_MouseSpriteSvc->SetImage(g_MouseSprite, g_MouseBitmap, 0);
     g_MouseSpriteSvc->SetPos(g_MouseSprite, g_MouseX - g_MouseHotX, g_MouseY - g_MouseHotY, 0);
     g_MouseBitmapSvc->Select((void**)&g_MouseBitmap);

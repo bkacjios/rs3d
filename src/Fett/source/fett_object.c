@@ -12,8 +12,8 @@ RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 RE_FUNC(0x004ECC05, void, __cdecl, FettObject_Destroy, (FettObject * obj));
 RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 ticks, s32 invalidate, s32 force));
 
-#define OBJ_HEAD  ((LecNode *)0x007085F0)   // sentinel before the first object (succ = first)
-#define OBJ_TAIL  ((LecNode *)0x007085F8)   // sentinel after the last object (pred = last)
+#define OBJ_HEAD  ((LecNode *)RE_ADDR(0x007085F0))   // sentinel before the first object (succ = first)
+#define OBJ_TAIL  ((LecNode *)RE_ADDR(0x007085F8))   // sentinel after the last object (pred = last)
 #define OBJ_FIRST ((FettObject *)OBJ_HEAD->succ)
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 #define OBJ_END   ((FettObject *)OBJ_TAIL)

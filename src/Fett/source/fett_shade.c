@@ -131,7 +131,7 @@ s32 __cdecl FettObject_DrawOne(InsaneBitmap *dst, s32 unused, FettObject *obj, u
             if (obj->flags & 2) {
                 font = ((FettFontFn)g_fettGuiSvc[3])();
                 ((FettDrawText11)g_fettTextSvc[7])(font, dst, &clip, obj->anchors[2][0] - 5, obj->anchors[2][1] - 0x12,
-                                                   0xff0000ff, 0, 0x16, &clip, STR(0x0060E8C8), obj->name);
+                                                   0xff0000ff, 0, 0x16, &clip, STR(RE_ADDR(0x0060E8C8)), obj->name);
             }
         }
         s32 passes = (obj->flags & 2) ? 2 : 1;

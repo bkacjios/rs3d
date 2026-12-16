@@ -123,8 +123,8 @@ _Static_assert(offsetof(Camera, lookYaw) == 0xd0, "Camera.lookYaw");
 _Static_assert(offsetof(Camera, targetRef) == 0xf4, "Camera.targetRef");
 _Static_assert(offsetof(Camera, groundClearance) == 0xb8, "Camera.groundClearance");
 
-#define g_Cameras        (((Camera (*)[16])(0x00705520)))   // [player][slot]
-#define g_TrackCameras   (((Camera (*)[4])(0x007064C0)))   // [viewport][4]: 0 = hand-off blend, 1..3 tracking
+#define g_Cameras        (((Camera (*)[16])(RE_ADDR(0x00705520))))   // [player][slot]
+#define g_TrackCameras   (((Camera (*)[4])(RE_ADDR(0x007064C0))))   // [viewport][4]: 0 = hand-off blend, 1..3 tracking
 #define g_PauseActive    RE_GLOBAL(0x007051F5, u8)
 #define g_PauseRequested RE_GLOBAL(0x007051F6, u8)
 #define g_MissionOver    RE_GLOBAL(0x007064A0, u8)
@@ -132,7 +132,7 @@ _Static_assert(offsetof(Camera, groundClearance) == 0xb8, "Camera.groundClearanc
 
 static inline Camera* Viewport_ActiveCamera(s32 vp)
 {
-    return *((Camera**)(0x00705004 + vp * 0x12C));
+    return *((Camera**)(RE_ADDR(0x00705004) + vp * 0x12C));
 }
 
 // 0x0045f109 (camera.cpp). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).

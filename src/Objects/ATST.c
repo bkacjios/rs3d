@@ -134,9 +134,9 @@ __attribute__((noinline)) void __cdecl Atst_AdvanceAnim(void* vars, f32 dt, u8 h
     const f32* times;
     const s8* actions;
     switch (VarAt(s16, vars, 0x7e)) {
-    case 0: times = ((const f32*)(0x005FD278)); actions = ((const s8*)(0x005FD28C)); break;
-    case 1: times = ((const f32*)(0x005FD290)); actions = ((const s8*)(0x005FD298)); break;
-    case 2: times = ((const f32*)(0x005FD2A0)); actions = ((const s8*)(0x005FD2B0)); break;
+    case 0: times = ((const f32*)(RE_ADDR(0x005FD278))); actions = ((const s8*)(RE_ADDR(0x005FD28C))); break;
+    case 1: times = ((const f32*)(RE_ADDR(0x005FD290))); actions = ((const s8*)(RE_ADDR(0x005FD298))); break;
+    case 2: times = ((const f32*)(RE_ADDR(0x005FD2A0))); actions = ((const s8*)(RE_ADDR(0x005FD2B0))); break;
     default: return;
     }
     Obj_AdvanceAnim(s8, vars, dt, hold, 0xac, 0x98, 0x94, 0xfb, 0xb0, times, actions, Atst_PlaySfx_5, Atst_PlaySfx_6);
@@ -222,7 +222,7 @@ RE_HOOK(0x00494365, Atst_OnAiReset);
 // dt*30*rate degrees. The turn starts the walking loop above 5 degrees and stops it below 0.001.
 __attribute__((noinline)) void __cdecl Atst_UpdateMove(void* vars, f32 dt)
 {
-    static HalVec3* const kForward = ((HalVec3*)(0x005FD258));   // (0, 0, 1)
+    static HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FD258)));   // (0, 0, 1)
     if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1) {
         f32 leaderBuf[12];
         f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
@@ -401,7 +401,7 @@ s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("atst->inst != NULL", kAtstFile, 0x339);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fd248;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FD248);
         Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
         VarAt(u32, vars, 0x2c) = 0;
         VarAt(u32, vars, 0x28) = 0;
@@ -466,7 +466,7 @@ s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
             VarAt(s16, vars, 0x7e) = 0;
             VarAt(f32, vars, 0x9c) = 0.5f / VarAt(f32, vars, 0x54);
             VarAt(u32, vars, 0xac) = 0;
-            VarAt(u32, vars, 0xb0) = *(u32*)0x5fd278;       // first event time of the walk clip
+            VarAt(u32, vars, 0xb0) = *(u32*)RE_ADDR(0x005FD278);       // first event time of the walk clip
             VarAt(u8, vars, 0xfb) = 0;
             VarAt(u8, vars, 0xab) = 0;
             VarAt(void*, vars, 0x80) = AnimSystem_Load("imp_stuff/atst_walk");
@@ -605,7 +605,7 @@ s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
                 volatile f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 2.5999999046325684f;
                 volatile f32 z = VarAt(f32, vars, 8) - VarAt(f32, vars, 0x14) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
                 HalVec3 from, delta;
-                u8* cam = *(u8**)0x00705004;
+                u8* cam = *(u8**)RE_ADDR(0x00705004);
                 from.x = *(f32*)(cam + 0x4c);
                 from.y = *(f32*)(cam + 0x50);
                 from.z = *(f32*)(cam + 0x54);

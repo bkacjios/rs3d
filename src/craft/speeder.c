@@ -213,7 +213,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x120, "snowspeeder", "sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c", 911, 920,
-        ((void*)(0x00646198)), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
+        ((void*)(RE_ADDR(0x00646198))), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Speeder_Init)), ((void (__cdecl*)(void*, f32))(Speeder_Control)), ((void (__cdecl*)(void*, f32))(Speeder_Update)), NULL,
     };
     SpeederVars* vars = ((SpeederVars*)(obj->mem));
@@ -308,15 +308,15 @@ void __cdecl Speeder_FireLasers(SpeederVars* vars, CraftVars* cv)
     ObjFrame shot;
     HalMatrix mtx;
     HalVec3 mid;
-    const void* params = ((const void*)(0x005E9BD0));
+    const void* params = ((const void*)(RE_ADDR(0x005E9BD0)));
     if (Craft_InCockpit(cv->player)) {
         Model_GetLocator(cv->inst, ((char*)("ab")), 0, &shot, &mtx, 0);
-        Craft_LocalToWorld(&shot.pos, ((const void*)(0x005E9BE0)), cv);
+        Craft_LocalToWorld(&shot.pos, ((const void*)(RE_ADDR(0x005E9BE0))), cv);
         Speeder_AimDir(vars, &shot);
         Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
         mid = shot.pos;
         Model_GetLocator(cv->inst, ((char*)("ab")), 1, &shot, &mtx, 1);
-        Craft_LocalToWorld(&shot.pos, ((const void*)(0x005E9BEC)), cv);
+        Craft_LocalToWorld(&shot.pos, ((const void*)(RE_ADDR(0x005E9BEC))), cv);
         Speeder_AimDir(vars, &shot);
         Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
     } else {

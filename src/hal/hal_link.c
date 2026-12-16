@@ -33,10 +33,10 @@ RE_FUNC(0x00588010, void, __cdecl, gsys_AppThreadDone, (void));
 #define g_halViewRecords   RE_ARRAY(0x0073dc00, HalViewRecord)
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 #define g_halBitmapDL      RE_ARRAY(0x007481a0, u8*)
-#define g_halBucketBase    0x00796660                   // [view][0x60]: 0..0x3f depth buckets, 0x40..0x5f bitmap buckets
+#define g_halBucketBase    RE_ADDR(0x00796660)                   // [view][0x60]: 0..0x3f depth buckets, 0x40..0x5f bitmap buckets
 #define g_halFrameDL       RE_GLOBAL(0x0073d7c8, u8*)   // start of the linked frame DL
 #define g_halFrameDLTail   RE_GLOBAL(0x0073dbe0, u8*)   // unwritten slot at the end of the frame DL (becomes a JUMP)
-#define g_halIdentity      0x0063b010                   // identity HalMatrix
+#define g_halIdentity      RE_ADDR(0x0063B010)                   // identity HalMatrix
 #define g_halRenderSemaphore RE_GLOBAL(0x006d0224, HANDLE)
 #define g_AppActive        RE_GLOBAL(0x00796650, u8)
 #define g_halFrameParity   RE_GLOBAL(0x00790818, u8)

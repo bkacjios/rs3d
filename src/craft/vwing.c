@@ -153,12 +153,12 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc normal = {
         0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
-        ((void*)(0x005EA1F0)), 0.2f, 0.15f, 1, FREE_CIFR_FIRST,
+        ((void*)(RE_ADDR(0x005EA1F0))), 0.2f, 0.15f, 1, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Vwing_Init)), ((void (__cdecl*)(void*, f32))(Vwing_Control)), ((void (__cdecl*)(void*, f32))(Vwing_Update)), NULL,
     };
     static const CraftDesc big = {
         0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
-        ((void*)(0x005EA1F0)), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
+        ((void*)(RE_ADDR(0x005EA1F0))), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Vwing_Init)), ((void (__cdecl*)(void*, f32))(Vwing_Control)), ((void (__cdecl*)(void*, f32))(Vwing_Update)), NULL,
     };
     bool isBig = (g_GameInfoFlags3 & 2) != 0;
@@ -198,7 +198,7 @@ void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32*
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
-        Craft_LocalToWorld(&shot.pos, ((const u8*)(0x005EA1F8)) + (gun & 1) * 0xc, cv);
+        Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005EA1F8))) + (gun & 1) * 0xc, cv);
     bool aim = true;
     if (fireMode == 1) {
         HalQuat q;
@@ -219,7 +219,7 @@ void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32*
             gain = 0.4f;
         Laser_TurnToward(&shot, &vars->aimPos, gain);
     }
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005EA1A0)), flags, 12.5f, cv->damageScale);
+    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA1A0))), flags, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }

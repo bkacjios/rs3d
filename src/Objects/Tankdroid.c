@@ -191,7 +191,7 @@ s32 __cdecl TankDroid_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("tankdroid");
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("tdroid->inst != NULL", kTankFile, 0x248);
-        VarAt(ModelInst*, vars, 0x30)->lodDist = (f32*)0x005FF4A0;
+        VarAt(ModelInst*, vars, 0x30)->lodDist = (f32*)RE_ADDR(0x005FF4A0);
         VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
         VarAt(f32, vars, 4) = *(f32*)(a + 0x14);
         VarAt(f32, vars, 8) = *(f32*)(a + 0x18);

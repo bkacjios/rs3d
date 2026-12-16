@@ -154,8 +154,8 @@ RE_HOOK(0x0048F39B, Atat_UpdateFollowLeader);
 __attribute__((noinline)) void __cdecl Atat_AdvanceAnim(void* vars, f32 dt, u8 hold)
 {
     if (VarAt(u8, vars, 0x6f) == 0)
-        Obj_AdvanceAnim(s8, vars, dt, hold, 0xf0, 0x84, 0x80, 0xe7, 0xf4, ((const f32*)(0x005FC6C8)),
-                            ((const s8*)(0x005FC6F0)), Atat_PlaySfx_8, Atat_PlaySfx_9);
+        Obj_AdvanceAnim(s8, vars, dt, hold, 0xf0, 0x84, 0x80, 0xe7, 0xf4, ((const f32*)(RE_ADDR(0x005FC6C8))),
+                            ((const s8*)(RE_ADDR(0x005FC6F0))), Atat_PlaySfx_8, Atat_PlaySfx_9);
 }
 RE_HOOK(0x0048F110, Atat_AdvanceAnim);
 
@@ -252,7 +252,7 @@ RE_HOOK(0x0048EE89, Atat_OnAiReset);
 // body relative point scaled with the model scale (+0x54).
 __attribute__((noinline)) void __cdecl Atat_UpdateMove(void* vars, f32 dt)
 {
-    static HalVec3* const kForward = ((HalVec3*)(0x005FC6A8));   // (0, 0, 1)
+    static HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FC6A8)));   // (0, 0, 1)
     if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1) {
         f32 leaderBuf[12];
         f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
@@ -532,7 +532,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("atat");
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("atat->inst != NULL", kAtatFile, 0x421);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fc6a0;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FC6A0);
         Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
         VarAt(u32, vars, 0x2c) = 0;
         VarAt(u32, vars, 0x28) = 0;
@@ -622,7 +622,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
             VarAt(u8, vars, 0x6f) = 0;
             VarAt(f32, vars, 0x88) = 0.0379575f / VarAt(f32, vars, 0x54);
             VarAt(u32, vars, 0xf0) = 0;
-            VarAt(u32, vars, 0xf4) = *(u32*)0x5fc6c8;       // first event time of the walk clip
+            VarAt(u32, vars, 0xf4) = *(u32*)RE_ADDR(0x005FC6C8);       // first event time of the walk clip
             VarAt(u8, vars, 0xe7) = 0;
             VarAt(f32, vars, 0x80) = (f32)crt_fabs(Obj_RandSigned(64.0f));      // random start phase of the walk cycle
             VarAt(u16, vars, 0x6a) = List_Insert(g_ObjLists[0x10], obj);
@@ -630,7 +630,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
             VarAt(u8, vars, 0x6f) = 1;
             VarAt(f32, vars, 0x88) = 0.101220004f / VarAt(f32, vars, 0x54);
             VarAt(f32, vars, 0xf0) = 2.0f;
-            VarAt(u32, vars, 0xf4) = *(u32*)0x5fc6c8;
+            VarAt(u32, vars, 0xf4) = *(u32*)RE_ADDR(0x005FC6C8);
             VarAt(u8, vars, 0xe7) = 0;
             VarAt(f32, vars, 0x80) = 1.0f;
             *(u16*)((u8*)VarAt(ModelInst*, vars, 0x30) + 8) |= 0x40;
@@ -802,7 +802,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
             VarAt(f32, vars, 0xfc) = VarAt(f32, vars, 0xfc) - dt;
             if (!(VarAt(f32, vars, 0xfc) > 0.0f)) {
                 VarAt(u32, vars, 0xfc) = 0;
-                *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fc6a0;
+                *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FC6A0);
             }
         }
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
@@ -829,7 +829,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
                 volatile f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 80.0f;
                 volatile f32 z = VarAt(f32, vars, 8);
                 HalVec3 from, delta;
-                u8* cam = *(u8**)0x00705004;
+                u8* cam = *(u8**)RE_ADDR(0x00705004);
                 from.x = *(f32*)(cam + 0x4c);
                 from.y = *(f32*)(cam + 0x50);
                 from.z = *(f32*)(cam + 0x54);
@@ -954,7 +954,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
         case 0xc:                                           // stop (the walker stands still for 3 s after the next 0xd)
             VarAt(f32, vars, 0xdc) = AiMove_GetSpeed(VarAt(AiRec*, vars, 0x38));
             AiMove_SetSpeed(VarAt(AiRec*, vars, 0x38), 0.0f, 0.0f, 0.0f, 0);
-            *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fc6a4;
+            *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FC6A4);
             VarAt(u32, vars, 0xfc) = 0;
             break;
         case 0xd:                                           // walk on at the saved speed

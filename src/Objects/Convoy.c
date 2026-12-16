@@ -260,7 +260,7 @@ RE_HOOK(0x0049A2C5, Convoy_AimGun_C);
 // the motor sound); with no target both return to zero.
 __attribute__((noinline)) void __cdecl Convoy_UpdateMove(void* vars, f32 dt)
 {
-    HalVec3* const kFwd = ((HalVec3*)(0x005FDB38));   // (0, 0, 1)
+    HalVec3* const kFwd = ((HalVec3*)(RE_ADDR(0x005FDB38)));   // (0, 0, 1)
     u8 car = VarAt(u8, vars, 0xcf);
     for (s32 i = 0; i < 2; i++) {
         f32* yaw = &VarAt(f32, vars, 0x64 + i * 4);
@@ -452,7 +452,7 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
         if (VarAt(ModelInst*, vars, 0x30) == NULL)
             Assert_Fail("convoy->inst != NULL", kConvoyFile, 0x3e6);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = 0x5fdb30;
+        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FDB30);
         VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
         VarAt(f32, vars, 4) = *(f32*)(a + 0x14);
         VarAt(f32, vars, 8) = *(f32*)(a + 0x18);

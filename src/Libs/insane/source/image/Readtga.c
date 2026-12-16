@@ -29,20 +29,20 @@ s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette);
 // 00537517
 s32 __cdecl ImgTga_Startup(void)
 {
-    RE_GLOBAL(0x006C53A8, void *) = ImgTga_host->Acquire(STR(0x00636704), ImgTga_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53AC, void *) = ImgTga_host->Acquire(STR(0x00636718), ImgTga_param);   // "FILE.io"
-    RE_GLOBAL(0x006C53B0, void *) = ImgTga_host->Acquire(STR(0x00636720), ImgTga_param);   // "BITMAP.work"
+    RE_GLOBAL(0x006C53A8, void *) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636704)), ImgTga_param);   // "MEMORY.workspace"
+    RE_GLOBAL(0x006C53AC, void *) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636718)), ImgTga_param);   // "FILE.io"
+    RE_GLOBAL(0x006C53B0, void *) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636720)), ImgTga_param);   // "BITMAP.work"
     
     if (RE_GLOBAL(0x006C53A8, void *) == 0) {
-        ImgTga_host->Error(STR(0x0063672C));
+        ImgTga_host->Error(STR(RE_ADDR(0x0063672C)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C53AC, void *) == 0) {
-        ImgTga_host->Error(STR(0x00636760));
+        ImgTga_host->Error(STR(RE_ADDR(0x00636760)));
         return -1;
     }
     else if (RE_GLOBAL(0x006C53B0, void *) == 0) {
-        ImgTga_host->Error(STR(0x00636790));
+        ImgTga_host->Error(STR(RE_ADDR(0x00636790)));
         return -1;
     }
     return 0;
@@ -65,7 +65,7 @@ void __cdecl ImgTga_Close(void **handle)
         if (RdPtr(*handle, 0x12) != 0)
             ((FreeFn)RE_GLOBAL(0x006C53AC, void **)[1])(RdPtr(*handle, 0x12));
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53A8, void **)[1])(*handle, STR(0x006368E4), 255);
+            ((MemFreeFn)RE_GLOBAL(0x006C53A8, void **)[1])(*handle, STR(RE_ADDR(0x006368E4)), 255);
         *handle = 0;
     }
 }
@@ -97,7 +97,7 @@ s32 __cdecl ImgTga_Accepts(const char *name, s32 pass)
 {
     (void)pass;
     s32 len = (s32)strlen(name);
-    if (len < 4 || Crt_Stricmp(name + (len - 4), STR(0x00636888)) != 0)
+    if (len < 4 || Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x00636888))) != 0)
         return 0;
     return 1;
 }
@@ -137,13 +137,13 @@ s32 __cdecl ImgTga_ReadRows(void *file, u8 *pixels, s32 bpp, s32 count);
 // the start of the state; +0x12 file, +0x16 frames read, +0x1a ImgAuto_CountChain(), +0x1e name.
 s32 __cdecl ImgTga_Open(void **handle, const char *name)
 {
-    u8 *h = g_tgaMem->Alloc(0x1ae, STR(0x00636890), 0xcd);
+    u8 *h = g_tgaMem->Alloc(0x1ae, STR(RE_ADDR(0x00636890)), 0xcd);
     if (h == 0)
         return -1;
-    void *file = ((FileOpenFn)g_tgaFile->Open)(name, STR(0x006368B8));
+    void *file = ((FileOpenFn)g_tgaFile->Open)(name, STR(RE_ADDR(0x006368B8)));
     memcpy(h + 0x12, &file, sizeof file);
     if (file == 0) {
-        g_tgaMem->Free(h, STR(0x006368BC), 0xe8);
+        g_tgaMem->Free(h, STR(RE_ADDR(0x006368BC)), 0xe8);
         return -0x67;
     }
     ((FileReadFn)g_tgaFile->Read)(file, h, 0x12);
@@ -289,7 +289,7 @@ s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette)
     case 4: g_tgaBitmap->Create(&bm, w, ht, 6); break;
     }
     if (bm == 0) {
-        ImgTga_host->Error(STR(0x0063690C));   // "img_readtga_GetFrame: Can't allocate..."
+        ImgTga_host->Error(STR(RE_ADDR(0x0063690C)));   // "img_readtga_GetFrame: Can't allocate..."
         return -0x65;
     }
     if (h[2] < 9)

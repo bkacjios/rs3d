@@ -18,10 +18,10 @@
 
 // 0x63aac0: a 256 entry RGBA palette (starts 00 00 00 ff 00 00 6a ff): stored as the palette of every window bitmap
 // and installed for the screen when the desktop window is created.
-#define GUI_PALETTE ((const u8 *)0x0063AAC0)
-#define WINOBJ_FILE_ALLOC ((const char *)0x0063AEC0)
-#define WINOBJ_FILE_ALLOC2 ((const char *)0x0063AF08)
-#define WINOBJ_FILE_FREE ((const char *)0x0063AF30)
+#define GUI_PALETTE ((const u8 *)RE_ADDR(0x0063AAC0))
+#define WINOBJ_FILE_ALLOC ((const char *)RE_ADDR(0x0063AEC0))
+#define WINOBJ_FILE_ALLOC2 ((const char *)RE_ADDR(0x0063AF08))
+#define WINOBJ_FILE_FREE ((const char *)RE_ADDR(0x0063AF30))
 
 RE_FUNC(0x00550B60, void, __cdecl, Mem_Set, (void *dst, u8 value, s32 n));
 RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList * list));
@@ -79,7 +79,7 @@ s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, 
     s32 err;
     GuiWindow *win;
 
-    if ((void *)out == (void *)0x0072B52C) // creating the desktop
+    if ((void *)out == (void *)RE_ADDR(0x0072B52C)) // creating the desktop
         g_svcVideo->SetPalette(GUI_PALETTE);
     if (parent == 0)
         parent = g_guiRoot;

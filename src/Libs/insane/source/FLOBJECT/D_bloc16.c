@@ -591,13 +591,13 @@ RE_HOOK(0x0052E2D0, Bl16_DecodeHalfRes8);
 // (3 add / 4 sub to the row pointers) and the unreachable `cmp al, 0xf6` of 2x2 are kept.
 __asm__(
     ".intel_syntax noprefix\n"
-    ".equ G_bl16MvOffsets,   0x708698\n"
-    ".equ G_bl16Glyph8,      0x70869c\n"
-    ".equ G_bl16ParamColors, 0x7086a0\n"
-    ".equ G_bl16PrevOffset,  0x7086a4\n"
-    ".equ G_bl16Prev2Offset, 0x7086b4\n"
-    ".equ G_bl16ColorTable,  0x7086b8\n"
-    ".equ G_bl16Glyph4,      0x7086bc\n"
+    ".equ G_bl16MvOffsets,   " RE_ASM_ADDR(0x708698) "\n"
+    ".equ G_bl16Glyph8,      " RE_ASM_ADDR(0x70869c) "\n"
+    ".equ G_bl16ParamColors, " RE_ASM_ADDR(0x7086a0) "\n"
+    ".equ G_bl16PrevOffset,  " RE_ASM_ADDR(0x7086a4) "\n"
+    ".equ G_bl16Prev2Offset, " RE_ASM_ADDR(0x7086b4) "\n"
+    ".equ G_bl16ColorTable,  " RE_ASM_ADDR(0x7086b8) "\n"
+    ".equ G_bl16Glyph4,      " RE_ASM_ADDR(0x7086bc) "\n"
     /* the block <-> block+offset exchange: dst row of esi (row + n/2), edi (row) = the rows at +ecx / +edx; k = byte */
     ".macro COPY_PAIR k\n"
     "    mov eax, dword ptr [esi+ecx+\\k]\n"

@@ -9,11 +9,11 @@
 #define g_sndRandSeed        RE_GLOBAL(0x0063EC04, u32)
 #define g_sndSinTab          RE_ARRAY(0x0063EC08, s16)
 #define g_synthTempo         RE_ARRAY(0x006E18E8, u32)
-#define g_inpFXCtrl          ((u8(*)[0x86])0x007CEC40)
-#define g_inpMidiLastNote    ((u8(*)[16])0x007D0DC0)
+#define g_inpFXCtrl          ((u8(*)[0x86])RE_ADDR(0x007CEC40))
+#define g_inpMidiLastNote    ((u8(*)[16])RE_ADDR(0x007D0DC0))
 #define g_inpFXPortaFlag     RE_ARRAY(0x007D1680, u8)
-#define g_inpMidiPortaFlag   ((u8(*)[16])0x007D16C0)
-#define g_inpMidiCtrl        ((u8(*)[16][0x86])0x007DA3C0)
+#define g_inpMidiPortaFlag   ((u8(*)[16])RE_ADDR(0x007D16C0))
+#define g_inpMidiCtrl        ((u8(*)[16][0x86])RE_ADDR(0x007DA3C0))
 #define g_inpFXLastNote      RE_ARRAY(0x007DE6C0, u8)
 
 // 0058b9be: LCG, seed *= 0xA8351D63.

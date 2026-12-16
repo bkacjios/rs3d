@@ -47,7 +47,7 @@ s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
         0x8, "t16", "tv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\t16.c", 438, 447,
-        ((void*)(0x005E9E28)), 0.25f, 0.25f, 6, FREE_CIFR_FIRST,
+        ((void*)(RE_ADDR(0x005E9E28))), 0.25f, 0.25f, 6, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(T16_Init)), ((void (__cdecl*)(void*, f32))(T16_Control)), ((void (__cdecl*)(void*, f32))(T16_Update)), NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
@@ -61,7 +61,7 @@ void __cdecl T16_FireLasers(T16Vars* vars, u32 gun)
     CraftVars* cv = Player_Craft(vars->player);
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
-    s32 id = Weapon_Fire(0, cv->objId, &shot, ((const void*)(0x005E9E30)), 1, 12.5f, cv->damageScale);
+    s32 id = Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9E30))), 1, 12.5f, cv->damageScale);
     struct {
         u16 kind;          // 1
         u8 unk_02[0x16];   // left uninitialised by the original

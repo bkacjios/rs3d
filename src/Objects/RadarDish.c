@@ -80,7 +80,7 @@ RE_HOOK(0x004A5B00, RadarDish_InitVars);
 // idles, spinning its yaw by dt * 30 * rate degrees (mod 360).
 __attribute__((noinline)) void __cdecl RadarDish_UpdateMove(void* vars, f32 dt)
 {
-    HalVec3* const kBack = ((HalVec3*)(0x005FEA28));   // (0, 0, -1)
+    HalVec3* const kBack = ((HalVec3*)(RE_ADDR(0x005FEA28)));   // (0, 0, -1)
     if (Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1) {
         f32* target = Ai_GetTargetFrame(VarAt(void*, vars, 0x38), NULL);
         HalMatrix m, inv;

@@ -1136,7 +1136,7 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                 u32 kind = FKIND(idx);
                 if (kind == 5) {
                     if (g_d3dTexFormats[idx].gBits == 4)
-                        Assert_Fail((const char*)0x0063b278, (const char*)0x0063b280, 0x124);
+                        Assert_Fail((const char*)RE_ADDR(0x0063B278), (const char*)RE_ADDR(0x0063B280), 0x124);
                     else
                         dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, planeMode, alphaInfo);
                 } else if (kind == 2) {

@@ -52,12 +52,12 @@ typedef s32(__cdecl *WinProc)(u8 *win, s32 msg, s32 a, s32 userdata, s32 p1, s32
 // 00556710: LECMODULE=insane_gui, GUI=insane, DIALOG=insane.
 s32 __cdecl Gui_Register(LecShareHost *host, void *param)
 {
-    memset((void *)0x0072B520, 0, 0x44);
+    memset((void *)RE_ADDR(0x0072B520), 0, 0x44);
     g_guiHost = host;
     g_guiParam = param;
-    g_guiHost->Publish((char *)0x0063A4D8, (void *)0x0063A3C0);
-    g_guiHost->Publish((char *)0x0063A4F0, (void *)0x0063A3D0);
-    g_guiHost->Publish((char *)0x0063A4FC, (void *)0x0063A478);
+    g_guiHost->Publish((char *)RE_ADDR(0x0063A4D8), (void *)RE_ADDR(0x0063A3C0));
+    g_guiHost->Publish((char *)RE_ADDR(0x0063A4F0), (void *)RE_ADDR(0x0063A3D0));
+    g_guiHost->Publish((char *)RE_ADDR(0x0063A4FC), (void *)RE_ADDR(0x0063A478));
     return 0;
 }
 RE_HOOK(0x00556710, Gui_Register);
@@ -66,8 +66,8 @@ RE_HOOK(0x00556710, Gui_Register);
 // and creates the root window at the video size. -1 (with a message) when one is missing.
 s32 __cdecl Gui_Startup(void)
 {
-    static const u32 names[8] = {0x63A540, 0x63A550, 0x63A560, 0x63A570, 0x63A584, 0x63A590, 0x63A59C, 0x63A5AC};
-    static const u32 errors[8] = {0x63A5BC, 0x63A5EC, 0x63A61C, 0x63A64C, 0x63A67C, 0x63A6A8, 0x63A6D4, 0x63A700};
+    static const u32 names[8] = {RE_ADDR(0x0063A540), RE_ADDR(0x0063A550), RE_ADDR(0x0063A560), RE_ADDR(0x0063A570), RE_ADDR(0x0063A584), RE_ADDR(0x0063A590), RE_ADDR(0x0063A59C), RE_ADDR(0x0063A5AC)};
+    static const u32 errors[8] = {RE_ADDR(0x0063A5BC), RE_ADDR(0x0063A5EC), RE_ADDR(0x0063A61C), RE_ADDR(0x0063A64C), RE_ADDR(0x0063A67C), RE_ADDR(0x0063A6A8), RE_ADDR(0x0063A6D4), RE_ADDR(0x0063A700)};
     void ***svc[8] = {&g_svcBitmap, &g_svcDirectory, &g_svcKeyboard, &g_svcMemory,
                       &g_svcMouse,  &g_svcText,      &g_svcTimer,    &g_svcVideo};
     s32 w, h;
@@ -103,8 +103,8 @@ s32 __cdecl Gui_Acquire(TextFont *font, s32 w, s32 h, s32 unused)
     ((void(__cdecl *)(s32))g_svcMouse[1])(0);
     ((void(__cdecl *)(void))g_svcMouse[3])();
     g_guiFont = font;
-    g_guiFontW = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[2])(font, (const char *)0x0063A72C);
-    g_guiFontH = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[3])(font, (const char *)0x0063A730);
+    g_guiFontW = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[2])(font, (const char *)RE_ADDR(0x0063A72C));
+    g_guiFontH = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[3])(font, (const char *)RE_ADDR(0x0063A730));
     return 0;
 }
 RE_HOOK(0x00556A62, Gui_Acquire);
@@ -116,7 +116,7 @@ void __cdecl Gui_Release(void)
         return;
     Win_Destroy(&g_guiRoot);
     if (g_guiBuf != 0) {
-        ((void(__cdecl *)(void *, const char *, s32))g_svcMemory[1])(g_guiBuf, (const char *)0x0063A734, 0x13d);
+        ((void(__cdecl *)(void *, const char *, s32))g_svcMemory[1])(g_guiBuf, (const char *)RE_ADDR(0x0063A734), 0x13d);
         g_guiBuf = 0;
         g_guiBufSize = 0;
     }
@@ -138,8 +138,8 @@ RE_HOOK(0x005569C6, Gui_Shutdown);
 void __cdecl Gui_SetFont(TextFont *font)
 {
     g_guiFont = font;
-    g_guiFontW = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[2])(font, (const char *)0x0063A75C);
-    g_guiFontH = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[3])(font, (const char *)0x0063A760);
+    g_guiFontW = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[2])(font, (const char *)RE_ADDR(0x0063A75C));
+    g_guiFontH = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[3])(font, (const char *)RE_ADDR(0x0063A760));
 }
 RE_HOOK(0x00556BAE, Gui_SetFont);
 

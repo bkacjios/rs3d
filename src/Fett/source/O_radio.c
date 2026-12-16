@@ -12,7 +12,7 @@
 // 004f9c88
 s32 __cdecl FettRadio_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0x2e0, 0x00614338, 0xb4);
+    s32 r = FettClassAlloc(out, 0x2e0, RE_ADDR(0x00614338), 0xb4);
     if (r != 0)
         return r;
     FettObject *o = *out;
@@ -98,7 +98,7 @@ RE_HOOK(0x004F9E13, FettRadio_ReadScript);
 s32 __cdecl FettRadio_WriteScript(void *file, FettObject *obj, s32 indent)
 {
     char pad[80];
-    FettClassIndent(pad, indent, STR(0x006144DC));
+    FettClassIndent(pad, indent, STR(RE_ADDR(0x006144DC)));
     g_fettFile->Printf(file, "%s   %ld %lx\n", pad, FIELD(obj, 0x210), FIELD(obj, 0x214));
     g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x1e0));
     g_fettFile->Printf(file, "%s   %s\n", pad, FCHARS(obj, 0x1f5));

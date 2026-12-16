@@ -314,7 +314,7 @@ s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x
         Win_ActivatePrevious(win);
     if ((flags & 0x80000) != 0)
         Win_CreateButton(&ctl->closeButton, GCK_PUSH_BUTTON, win, -6, 5, ctl->titleBarH - 9, ctl->titleBarH - 9,
-                         GUI_NOTIFY_DIALOG_CLOSE, (s32)win, 0x1010, colors, (const char *)0x006D00FC, 0);
+                         GUI_NOTIFY_DIALOG_CLOSE, (s32)win, 0x1010, colors, (const char *)RE_ADDR(0x006D00FC), 0);
     return ret;
 }
 RE_HOOK(0x00565C70, Win_CreateDialog);

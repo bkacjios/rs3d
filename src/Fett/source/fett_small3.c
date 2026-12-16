@@ -16,7 +16,7 @@ RE_FUNC(0x004F1A14, void, __cdecl, FettLink_FreeLists, (void));
 RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH, (s32 x, s32 y, s32 w, s32 h));
 
 #define OBJ_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_END   ((FettObject *)0x007085F8)
+#define OBJ_END   ((FettObject *)RE_ADDR(0x007085F8))
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 #define g_fettClassCount RE_GLOBAL(0x00659988, s32)
 #define CLASS_VTBL(i) (RE_ARRAY(0x006596F0, FettScrObjVtbl *)[(i) * 3])
@@ -143,7 +143,7 @@ void __cdecl FettDb_Fn5055c0(void *file, void *db, s32 record, s32 fields)
             }
         }
         if (g_csvBuf[0] == 0) {
-            ((s32(__cdecl *)(void *, const char *))((void **)g_fettFile)[0x28 / 4])(file, (const char *)0x00619CA8);
+            ((s32(__cdecl *)(void *, const char *))((void **)g_fettFile)[0x28 / 4])(file, (const char *)RE_ADDR(0x00619CA8));
         } else {
             void **svc = (void **)g_fettFile;
             ((s32(__cdecl *)(void *, s32))svc[0x30 / 4])(file, '"');
