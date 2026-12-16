@@ -452,6 +452,17 @@ RE_HOOK(0x004CA7E6, World_GetSurfaceType);
 // ---------------------------------------------------------------------------------------------
 // src/world/world.c proper (0x004d4fc6..): level setup and teardown helpers.
 
+void* __cdecl TileCache_Age(void);
+
+// 0x004d57d2: called by World_Draw before it builds the visible tiles. It calls TileCache_Age
+// without pushing anything (Ghidra's "TileCache_Get(x, z)" would read the saved ebp and return
+// address as x and z, but TileCache_Age takes no arguments). World_Draw ignores the result.
+void* __cdecl World_AgeTiles(void)
+{
+    return TileCache_Age();
+}
+RE_HOOK(0x004D57D2, World_AgeTiles);
+
 #define g_MapNodes       RE_GLOBAL(0x00703F8C, MapNode*) // map_nodes_pool
 #define g_MapNodeFree    RE_GLOBAL(0x00703DCC, u16)      // first free node [I]
 #define g_MapNodeUsed    RE_GLOBAL(0x00703DCE, u16)      // first used node, 0xffff none [I]

@@ -371,7 +371,7 @@
 004cf9a6	TileCache_Build	void __cdecl TileCache_Build(void *tile)	[I]
 004cfe84	TileCache_Recurse	void __cdecl TileCache_Recurse(void *tile)	[I]
 004d01ca	TileCache_Subdivide	void __cdecl TileCache_Subdivide(void *tile)	[I]
-004d079b	TileCache_Get	void * __cdecl TileCache_Get(s32 x, s32 z)	[I]
+004d079b	TileCache_Age	void * __cdecl TileCache_Age(void)	per frame: list 2 (unused 2 frames) joins the reusable list, lists 0/1 age; returns the pool (unused)
 # --- src/world/tile_light.c
 004d0920	TileLight_Point	void __cdecl TileLight_Point(void *tile, void *light)	[I]
 004d0d89	TileLight_Shade	u32 __cdecl TileLight_Shade(void *a)	[I]
@@ -390,7 +390,7 @@
 # --- src/world/world.c
 004d4fc6	World_Handler	s32 __cdecl World_Handler(GameObj *obj, s16 msg, void *data)	terrain object: draw message builds the visible tile set
 004d5543	World_Draw	void __cdecl World_Draw(void *view)	[I]
-004d57d2	World_GetCachedTile	void * __cdecl World_GetCachedTile(s32 i)	
+004d57d2	World_AgeTiles	void * __cdecl World_AgeTiles(void)	calls TileCache_Age; result unused by World_Draw
 004d57dc	World_DrawPatches	void __cdecl World_DrawPatches(void *view)	[I]
 004d5b20	World_ClipSpan	void __cdecl World_ClipSpan(void *a)	asserts xa != xb [I]
 004d616a	World_EdgeX	void __cdecl World_EdgeX(void *a)	[I]
