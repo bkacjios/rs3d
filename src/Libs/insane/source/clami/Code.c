@@ -698,33 +698,38 @@ static void ReportSourceLine(s32 code, s32 line, s32 number, s32 width, char *bu
 // @ 0x00511079  Script_ReportError
 // Writes "Thread 'x' stopped on line L, col C" and, for uncompiled code, the failing line with its
 // neighbours and a caret under the column, through the host's Error function.
+// Quirk kept: the original's 0x58-byte line buffer is followed in its stack frame by the width, a spare
+// pointer, the line and the column, and the caret is stored at buf[col] without a bound. A column of
+// 0x58..0x67 therefore overwrites those variables (the width low byte, the line number's bytes); the
+// frame is reproduced here with one struct so the printed numbers match. A column >= 0x68 would
+// overwrite the saved ebp and return address in the original; it is skipped here (a difference).
 void __cdecl Script_ReportError(ClamiThread *t, const char *pos)
 {
-    s32 line, col;
-    Script_GetLineCol(t->codeIndex, &col, &line, pos);
+    volatile struct { char buf[0x58]; u32 width; const char *lc; s32 line; s32 col; } f;
+    Script_GetLineCol(t->codeIndex, (s32 *)&f.col, (s32 *)&f.line, pos);
     g_scriptHost->Error("Thread '%s' stopped on line %hd, col %hd",
-                        g_scriptCode[t->codeIndex - 1]->name, line + 1, col + 1);
+                        g_scriptCode[t->codeIndex - 1]->name, f.line + 1, f.col + 1);
     if (g_scriptCode[t->codeIndex - 1]->compiledStart != 0)
         return;
 
     // Width: the longest of the three lines plus one, as the original accumulates it.
-    u32 width = 1;
+    f.width = 1;
     for (s32 d = -1; d <= 1; d++) {
-        size_t len = strlen(Script_GetLine(t->codeIndex, line + d));
-        width = (width > len ? width : (u32)len) + 1;
+        size_t len = strlen(Script_GetLine(t->codeIndex, f.line + d));
+        f.width = (f.width > len ? f.width : (u32)len) + 1;
     }
-    if ((s32)width > 0x50)
-        width = 0x50;
+    if ((s32)f.width > 0x50)
+        f.width = 0x50;
 
-    char buf[0x68];
-    ReportSourceLine(t->codeIndex, line - 1, line, width, buf);
-    ReportSourceLine(t->codeIndex, line, line + 1, width, buf);
-    memset(buf, ' ', width);
-    buf[width] = '\0';
-    if ((u32)col < sizeof buf)
-        buf[col] = '^';
+    char *buf = (char *)f.buf;
+    ReportSourceLine(t->codeIndex, f.line - 1, f.line, f.width, buf);
+    ReportSourceLine(t->codeIndex, f.line, f.line + 1, f.width, buf);
+    memset(buf, ' ', f.width);
+    buf[f.width] = '\0';
+    if ((u32)f.col < sizeof f)
+        ((volatile char *)&f)[f.col] = '^';
     g_scriptHost->Error("      %s", buf);
-    ReportSourceLine(t->codeIndex, line + 1, line + 2, width, buf);
+    ReportSourceLine(t->codeIndex, f.line + 1, f.line + 2, f.width, buf);
 }
 RE_HOOK(0x00511079, Script_ReportError);
 

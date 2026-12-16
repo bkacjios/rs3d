@@ -1702,8 +1702,18 @@ s32 __cdecl Clami_ReduceOperators(ClamiExec *x, s32 op)
     return 0;
 }
 
-// The interpreter core is not hooked yet: it is large and only verified by reading. The
-// built-in sleep() and the trivial init functions are safe to replace.
 RE_HOOK(0x00512f00, Clami_NativeSleep);
 RE_HOOK(0x00512f20, Clami_Init);
+RE_HOOK(0x00512f52, Clami_Term);
 RE_HOOK(0x00512f57, Clami_Compile);
+RE_HOOK(0x00512fd0, Clami_Execute);
+RE_HOOK(0x0051380b, Clami_BeginStatement);
+RE_HOOK(0x00513f69, Clami_StepControl);
+RE_HOOK(0x0051507e, Clami_BeginDeclaration);
+RE_HOOK(0x005153c3, Clami_StepDeclaration);
+RE_HOOK(0x0051663c, Clami_StepParameters);
+RE_HOOK(0x00516b91, Clami_StepExpression);
+RE_HOOK(0x00518207, Clami_InternString);
+RE_HOOK(0x00518651, Clami_CallFunction);
+RE_HOOK(0x00518bcb, Clami_FetchOperand);
+RE_HOOK(0x00518e5d, Clami_ReduceOperators);
