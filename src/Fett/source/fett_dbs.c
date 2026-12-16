@@ -446,3 +446,161 @@ void __cdecl dbs_IndexCreate(const char *dir, const char *name)
     dbs_DatabaseClose(db);
 }
 RE_HOOK(0x00504FA7, dbs_IndexCreate);
+
+// ---- prc_SortDatabase / prc_FilterDatabase --------------------------------------------------------------------------
+RE_FUNC(0x00505849, s32, __cdecl, dbs_strcmpi, (const char *a, const char *b));      // "strcmpi" native (fett_small3.c)
+RE_FUNC(0x005055C0, void, __cdecl, dbs_WriteRecord, (void *file, void *db, s32 record, s32 fields));   // CSV row writer
+RE_FUNC(0x005A2B90, s32, __cdecl, dbs_Tolower, (s32 c));
+#define g_prcInDir    ((char *)0x006AE118)   // input / output file chosen with the dialogs (dir + name)
+#define g_prcInName   ((char *)0x006AE1E0)
+#define g_prcOutDir   ((char *)0x006AE220)
+#define g_prcOutName  ((char *)0x006AE2E8)
+#define g_prcOutPath  ((char *)0x006AE328)
+#define g_prcPattern  ((char *)0x006AE430)   // text of the "Check Against..." dialog (the filter value lives at 0x6a92f8)
+#define g_prcLast     ((char *)0x006A92F8)   // sort: last written value; filter: the value to compare with
+#define g_prcBest     ((char *)0x006A6BE8)   // sort: the smallest value that is larger than the last written
+#define g_prcField    ((char *)0x006ABA08)   // field text buffer (also used by dbs_WriteRecord)
+#define PRC_MASKS     ((void *)0x0062CA70)   // file mask table of the file dialog
+
+// The shared start of both natives: asks for the input database and the output file when an argument is missing and
+// replaces missing arguments by the dialog results. Returns the dialog's nonzero result when one is cancelled
+// (that is the native's result in this case), 0 otherwise. `field` is the field number: the "Use Database" dialog
+// writes the chosen field into it (it is the original's parameter slot).
+static s32 prc_AskFiles(const char **dir, const char **name, const char **outDir, const char **outName, s32 *field)
+{
+    typedef s32(__cdecl * FileDlgFn)(void *parent, const char *title, char *dir, char *name, void *masks, char *dir2, char *name2);
+    s32 r;
+    if (*dir == 0 || *name == 0) {
+        r = dbs_UseDatabaseDialog(g_prcInDir, g_prcInName, 0, field);
+        if (r != 0)
+            return r;
+    }
+    if (*outDir == 0 || *outName == 0) {
+        r = ((FileDlgFn)((void **)g_fettGui)[0x74 / 4])(0, "^f02Create Database...", g_prcOutDir, g_prcOutName, PRC_MASKS, g_prcOutDir, g_prcOutName);
+        if (r != 0)
+            return r;
+    }
+    if (*dir == 0)
+        *dir = g_prcInDir;
+    if (*name == 0)
+        *name = g_prcInName;
+    if (*outDir == 0)
+        *outDir = g_prcOutDir;
+    if (*outName == 0)
+        *outName = g_prcOutName;
+    return 0;
+}
+
+// 005059bb: script native prc_SortDatabase(dir, name, outDir, outName, field): writes the records of a database sorted by
+// the text of one field (FettApi_strcmpi order) into a new file: a selection sort that picks, for every output
+// record, the smallest value above the last written one (equal values are taken in record order). Progress dialog
+// "Processing Records" / "Record %d/%d". Shows the dialogs for missing arguments (see prc_AskFiles).
+// The result of the original is the eax of its last call (dbs_DatabaseClose, nothing defined); only the cancelled
+// dialog results (nonzero) and 0 for an unopenable database are real: 0 is returned otherwise.
+// A value that is smaller than everything written so far leaves `best` at -1 (a record seek to -1): kept.
+s32 __cdecl prc_SortDatabase(const char *dir, const char *name, const char *outDir, const char *outName, s32 field)
+{
+    typedef void *(__cdecl * ProgressOpenFn)(s32, const char *, const char *, s32);
+    typedef void(__cdecl * ProgressUpdateFn)(void *, s32, s32, const char *, ...);
+    typedef void(__cdecl * ProgressCloseFn)(void *);
+    s32 r = prc_AskFiles(&dir, &name, &outDir, &outName, &field);
+    if (r != 0)
+        return r;
+    void *db = dbs_DatabaseOpen(dir, name);
+    if (db == 0)
+        return 0;
+    s32 records = dbs_RecordCount((s32)db);
+    s32 fields = dbs_FieldCount((s32)db);
+    dbs_sprintf(g_prcOutPath, "%s%s", outDir, outName);
+    s32 out = ((SvcFn)FILE_SVC[0])(g_prcOutPath, "wb");
+    if (out != 0) {
+        void *dlg = ((ProgressOpenFn)g_fettGui->DlgProgressOpen)(0, "Processing Records", "Cancel", 0x63);
+        g_prcLast[0] = 0;
+        s32 prev = -1;
+        for (s32 i = 0; i < records; i++) {
+            if (dlg != 0)
+                ((ProgressUpdateFn)g_fettGui->DlgProgressUpdate)(dlg, i, records, "Record %d/%d", i, records);
+            g_prcBest[0] = 0;
+            s32 best = -1;
+            for (s32 j = 0; j < records; j++) {
+                dbs_RecordSeek(db, j, 0);
+                dbs_FieldGet((s32)db, (s32)g_prcField, 0x270F, field);
+                s32 c = dbs_strcmpi(g_prcField, g_prcLast);
+                if (c > 0 || (c == 0 && j > prev)) {
+                    s32 c2 = dbs_strcmpi(g_prcField, g_prcBest);
+                    if (c2 < 0 || best < 0) {
+                        strcpy(g_prcBest, g_prcField);
+                        best = j;
+                    }
+                }
+            }
+            dbs_WriteRecord((void *)out, db, best, fields);
+            strcpy(g_prcLast, g_prcBest);
+            prev = best;
+        }
+        if (dlg != 0)
+            ((ProgressCloseFn)g_fettGui->DlgProgressClose)(dlg);
+        ((SvcFn)FILE_SVC[1])(out);
+    }
+    dbs_DatabaseClose(db);
+    return 0;
+}
+RE_HOOK(0x005059BB, prc_SortDatabase);
+
+// 00505c7e: script native prc_FilterDatabase(dir, name, outDir, outName, field, pattern, mode): copies the records whose
+// field compares to `pattern` (asked with "Check Against..." when 0) as mode says into a new file: 0 equal, 1 not
+// equal, 2 less, 3 greater (FettApi_strcmpi), 4 same first letter (case folded); any other mode writes the records
+// with a nonzero compare result. Progress "Record %d/%d, %d written". Result as in prc_SortDatabase.
+s32 __cdecl prc_FilterDatabase(const char *dir, const char *name, const char *outDir, const char *outName, s32 field,
+                               const char *pattern, u32 mode)
+{
+    typedef void *(__cdecl * ProgressOpenFn)(s32, const char *, const char *, s32);
+    typedef void(__cdecl * ProgressUpdateFn)(void *, s32, s32, const char *, ...);
+    typedef void(__cdecl * ProgressCloseFn)(void *);
+    typedef s32(__cdecl * StringDlgFn)(void *parent, const char *title, s32 maxLen, char *buf, char *buf2);
+    s32 r = prc_AskFiles(&dir, &name, &outDir, &outName, &field);
+    if (r != 0)
+        return r;
+    if (pattern == 0) {
+        r = ((StringDlgFn)((void **)g_fettGui)[0x84 / 4])(0, "^f02Check Against...", 0x7CF, g_prcLast, g_prcPattern);
+        if (r != 0)
+            return r;
+    }
+    if (pattern != 0)
+        strcpy(g_prcLast, pattern);
+    void *db = dbs_DatabaseOpen(dir, name);
+    if (db == 0)
+        return 0;
+    s32 records = dbs_RecordCount((s32)db);
+    s32 fields = dbs_FieldCount((s32)db);
+    dbs_sprintf(g_prcOutPath, "%s%s", outDir, outName);
+    s32 out = ((SvcFn)FILE_SVC[0])(g_prcOutPath, "wb");
+    if (out != 0) {
+        void *dlg = ((ProgressOpenFn)g_fettGui->DlgProgressOpen)(0, "Processing Records", "Cancel", 0x63);
+        s32 written = 0;
+        for (s32 i = 0; i < records; i++) {
+            if (dlg != 0)
+                ((ProgressUpdateFn)g_fettGui->DlgProgressUpdate)(dlg, i, records, "Record %d/%d, %d written", i, records, written);
+            dbs_RecordSeek(db, i, 0);
+            dbs_FieldGet((s32)db, (s32)g_prcField, 0x270F, field);
+            s32 hit = dbs_strcmpi(g_prcField, g_prcLast);
+            switch (mode) {
+            case 0: hit = hit == 0; break;
+            case 1: hit = hit != 0; break;
+            case 2: hit = hit < 0; break;
+            case 3: hit = hit > 0; break;
+            case 4: hit = dbs_Tolower(g_prcField[0]) == dbs_Tolower(g_prcLast[0]); break;
+            }
+            if (hit != 0) {
+                written++;
+                dbs_WriteRecord((void *)out, db, i, fields);
+            }
+        }
+        if (dlg != 0)
+            ((ProgressCloseFn)g_fettGui->DlgProgressClose)(dlg);
+        ((SvcFn)FILE_SVC[1])(out);
+    }
+    dbs_DatabaseClose(db);
+    return 0;
+}
+RE_HOOK(0x00505C7E, prc_FilterDatabase);
