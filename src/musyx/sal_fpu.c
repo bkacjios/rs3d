@@ -643,6 +643,7 @@ __attribute__((naked)) void __cdecl salFpu_Exit(void)
 {
     __asm__("ret");
 }
+// RE_NOHOOK(0x00599189, salFpu_Exit)
 
 // 0059918a  salFpu_VoiceStart(v, flags): cur = start; flag bit 0 (linear interpolation) = flags & global flags & 1, bit 1
 // (dry bus only) when the reverb is off; for a looping sample remain = loopLength + (loopStart - start) in samples and

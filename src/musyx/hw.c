@@ -1,8 +1,7 @@
 // lib/musyx/hw + hwd: hardware abstraction (0059850b-0059878c, 00598314-00598499, 0059a230-0059aae9).
 // "hw" is the MusyX hardware API; on PC every call goes through "hwd", which dispatches on
 // g_hwEngine to either the x87 engine (0, sal_fpu.c) or the live sal engine (1). hwdInit always sets
-// engine 1 first, so the engine-0 branches are never taken; they are kept anyway. (The engine-0 code inlined
-// in hwdIsActive, hwdSetADSR, hwdSetRelease, hwdSetupSample, hwdSetPitch, hwdOff and hwdGetPos is not reproduced.)
+// engine 1 first, so the engine-0 branches are never taken; they are kept anyway.
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops).
 #include <windows.h>
 #include <string.h>
@@ -39,6 +38,10 @@ RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 
 // ---------------------------------------------------------------- hwd (dispatcher)
 
+// engine-0 voice record of voice v (SAL_FPU_VOICE, 0x54 bytes each; offsets as in sal_fpu.c)
+#define FPU_VOICE(v) ((void*)(g_salFpuCtx + (u32)(v) * 0x54))
+#define FPU_FIELD(v, ofs, type) RE_GLOBAL(g_salFpuCtx + (u32)(v) * 0x54 + (ofs), type)
+
 // 0059a230
 void __fastcall hwdMix(void* fpuVoices, u32 numSamples, s16* out)
 {
@@ -49,28 +52,80 @@ void __fastcall hwdMix(void* fpuVoices, u32 numSamples, s16* out)
 }
 RE_HOOK(0x0059A230, hwdMix);
 
-// 0059a279
-u8 __fastcall hwdIsActive(u8 v) { return salIsActive(v); }
+// 0059a279 (unset result for an engine other than 0 / 1, as in the original)
+u8 __fastcall hwdIsActive(u8 v)
+{
+    u8 active;
+    switch (g_hwEngine) {
+    case 0: active = FPU_FIELD(v, 0x16, u8) != 0; break;
+    case 1: active = salIsActive(v); break;
+    }
+    return active;
+}
 RE_HOOK(0x0059A279, hwdIsActive);
 
 // 0059a2c9: adsr = {attackMs, decayMs, sustain 4.12, releaseMs}
-void __fastcall hwdSetADSR(u8 v, u16* adsr) { salSetADSR(v, adsr); }
+void __fastcall hwdSetADSR(u8 v, u16* adsr)
+{
+    switch (g_hwEngine) {
+    case 0:
+        FPU_FIELD(v, 0x3c, u16) = adsr[0];
+        FPU_FIELD(v, 0x3e, u16) = adsr[1];
+        FPU_FIELD(v, 0x40, f32) = (f32)((double)adsr[2] / 4096.0);
+        FPU_FIELD(v, 0x44, u16) = adsr[3];
+        break;
+    case 1: salSetADSR(v, adsr); break;
+    }
+}
 RE_HOOK(0x0059A2C9, hwdSetADSR);
 
 // 0059a372
-void __fastcall hwdSetRelease(u8 v, u16 releaseMs) { salSetRelease(v, releaseMs); }
+void __fastcall hwdSetRelease(u8 v, u16 releaseMs)
+{
+    switch (g_hwEngine) {
+    case 0: FPU_FIELD(v, 0x44, u16) = releaseMs; break;
+    case 1: salSetRelease(v, releaseMs); break;
+    }
+}
 RE_HOOK(0x0059A372, hwdSetRelease);
 
-// 0059a3bc
-void __fastcall hwdSetupSample(u8 v, void* info, u8 resetADSR) { salSetupSample(v, info, resetADSR); }
+// 0059a3bc: info = {.., +4 s16 data, +8 start, +0xc length, +0x10 loop start, +0x14 loop length} in samples
+void __fastcall hwdSetupSample(u8 v, void* info, u8 resetADSR)
+{
+    switch (g_hwEngine) {
+    case 0: {
+        const u32* in = info;
+        if (resetADSR) {
+            FPU_FIELD(v, 0x3c, u16) = 0;
+            FPU_FIELD(v, 0x3e, u16) = 0;
+            FPU_FIELD(v, 0x40, f32) = 1.0f;
+            FPU_FIELD(v, 0x44, u16) = 0x28;
+        }
+        FPU_FIELD(v, 0x00, u32) = in[1] + in[2] * 2;
+        FPU_FIELD(v, 0x08, u32) = in[1] + in[4] * 2;
+        FPU_FIELD(v, 0x04, u32) = in[3] - in[2];
+        FPU_FIELD(v, 0x0c, u32) = in[5];
+        break;
+    }
+    case 1: salSetupSample(v, info, resetADSR); break;
+    }
+}
 RE_HOOK(0x0059A3BC, hwdSetupSample);
 
-// 0059a4d4
-void __fastcall hwdSetPitch(u8 v, u16 pitch) { salSetPitch(v, pitch); }
+// 0059a4d4: 4.12; the engine 0 stops at 2.0
+void __fastcall hwdSetPitch(u8 v, u16 pitch)
+{
+    switch (g_hwEngine) {
+    case 0:
+        if (pitch > 0x2000)
+            FPU_FIELD(v, 0x14, u16) = 0x2000;
+        else
+            FPU_FIELD(v, 0x14, u16) = pitch;
+        break;
+    case 1: salSetPitch(v, pitch); break;
+    }
+}
 RE_HOOK(0x0059A4D4, hwdSetPitch);
-
-// engine-0 voice record of voice v (SAL_FPU_VOICE, 0x54 bytes each)
-#define FPU_VOICE(v) ((void*)(g_salFpuCtx + (u32)(v) * 0x54))
 
 // 0059a545 (flags only matter to the engine 0)
 void __fastcall hwdStart(u8 v, u8 flags)
@@ -163,11 +218,24 @@ void __fastcall hwdSetVolume(u8 v, u32 vol, u32 pan, u32 span, u32 auxVol)
 RE_HOOK(0x0059A66C, hwdSetVolume);
 
 // 0059a999: hard stop, no declick
-void __fastcall hwdOff(u8 v) { salOff(v); }
+void __fastcall hwdOff(u8 v)
+{
+    switch (g_hwEngine) {
+    case 0: FPU_FIELD(v, 0x16, u8) = 0; break;
+    case 1: salOff(v); break;
+    }
+}
 RE_HOOK(0x0059A999, hwdOff);
 
-// 0059a9d9
-u32 __fastcall hwdGetPos(u8 v) { return salGetPos(v); }
+// 0059a9d9: samples played
+u32 __fastcall hwdGetPos(u8 v)
+{
+    switch (g_hwEngine) {
+    case 0: return (FPU_FIELD(v, 0x18, u32) - FPU_FIELD(v, 0x00, u32)) >> 1;
+    case 1: return salGetPos(v);
+    }
+    return 0;
+}
 RE_HOOK(0x0059A9D9, hwdGetPos);
 
 // 0059aa30: always selects engine 1 (the original writes the selector and then switches on it; the engine-0

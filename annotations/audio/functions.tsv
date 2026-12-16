@@ -554,9 +554,9 @@
 0059db3d	SpeechPlayer_WaitAllIdle	void __cdecl SpeechPlayer_WaitAllIdle(void)	busy-wait until all slots free
 0059db7c	SpeechPlayer_Exit	void __cdecl SpeechPlayer_Exit(void)	stops all, waits, removes timer (0057c730), frees bank if owned (00702aec)
 0059dbf4	SpeechPlayer_DestroyLock	void __cdecl SpeechPlayer_DestroyLock(void)	CloseHandle
-0059dc10	_fpmath	void __cdecl _fpmath(void)	MSVC CRT (misattributed): _cfltcvt_init, _ms_p5_mp_test_fdiv, _setdefaultprecision
-0059dc40	_fptrap_stub	void __cdecl _fptrap_stub(void)	MSVC CRT empty stub [?]
-0059dc50	_cfltcvt_init	void __cdecl _cfltcvt_init(void)	MSVC CRT: fills _cfltcvt_tab
+# vendor CRT, not counted: 0059dc10	_fpmath	void __cdecl _fpmath(void)	MSVC CRT (misattributed): _cfltcvt_init, _ms_p5_mp_test_fdiv, _setdefaultprecision
+# vendor CRT, not counted: 0059dc40	_fptrap_stub	void __cdecl _fptrap_stub(void)	MSVC CRT empty stub [?]
+# vendor CRT, not counted: 0059dc50	_cfltcvt_init	void __cdecl _cfltcvt_init(void)	MSVC CRT: fills _cfltcvt_tab
 005bc440	Gsm_MemCpy	void __fastcall Gsm_MemCpy(u8* dst, u8* src, u32 n)	trivial accessor
 005bc48d	Gsm_MemSet	void __fastcall Gsm_MemSet(u8* dst, u8 val, u32 n)	trivial accessor
 005bc4c9	Gsm_Init	void __fastcall Gsm_Init(GSM_DEC* d, u8* src, s16* outRing, u32 outRingLen)	zero 400-byte GSM state, nrp=40, state=1 (prefill) if src else 0

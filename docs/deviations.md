@@ -81,4 +81,4 @@ src/main/camera.c (Camera speed controller and look-back blend): the frame-rate 
 | src/Libs/insane/source/ANIMATE/Pageres.c:235, Text.c:626, dlg_main.c:202, gsys_window.c:128, gsys_arena.c:228, gsys_thread.c:164 | | comments describe the original's behaviour, code reproduces it | - | no deviation |
 | src/hal, src/glide_glue, src/dx_glue | hal_QuatSlerp, hal_SphereInView | summation order, comparison precision and arc cosine differed | - | restored (tools/renderer/glide_diff/t_hal.c: 20,000 cases, bit for bit); the other comments there describe original behaviour that the code reproduces |
 | d3d_draw.c:525, glide_draw.c:326 | clippers | `t` unset for plane codes that never occur | C | unreachable |
-| src/musyx hw.c engine-0 branches, salFpu_*, gsm.c dead code | | | A | being ported |
+| src/musyx | engine-0 mixer (salFpu_*) and its branches in hw.c | were left out | A | restored; salFpu_Exit (599189, a single `ret` followed by other code) cannot take a hook, our hwdExit calls ours |

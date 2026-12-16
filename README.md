@@ -186,8 +186,8 @@ Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once
 | Renderer: DirectDraw/Direct3D/Glide, render effects | renderer | 407 | 407 | 100.0% |
 | Game objects, craft flight, weapons, AI, camera | simulation | 602 | 602 | 100.0% |
 | Missions: level scripts, object handlers | missions | 620 | 620 | 100.0% |
-| Audio: MusyX music, DirectSound, voice | audio | 571 | 575 | 99.3% |
+| Audio: MusyX music, DirectSound, voice | audio | 572 | 572 | 100.0% |
 | Front end: menus, pilot profiles, briefings | frontend | 383 | 383 | 100.0% |
 | INSANE engine runtime: data bundles, files, scripts, video | insane | 491 | 491 | 100.0% |
 | Fett: PC shell UI, GUI windows, image readers | fett | 810 | 810 | 100.0% |
-| **Total** | | **4251** | **4255** | **99.9%** |
+| **Total** | | **4252** | **4252** | **100.0%** |
