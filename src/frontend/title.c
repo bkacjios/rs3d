@@ -28,7 +28,7 @@ RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
 void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t);
 void __cdecl SaveSlots_Update(f32 dt);
 void* __cdecl Starfield_Create(void);   // 004533a8, below
-RE_FUNC(0x00453549, void, __cdecl, Starfield_BuildMesh, (f32* s));
+void __cdecl Starfield_BuildMesh(f32* s);
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
@@ -99,6 +99,181 @@ void __cdecl Credits_Free(u8* c)
         gsys_free(*(void**)(c + 0x18 + (u32)i * 4));
 }
 RE_HOOK(0x0045AEB4, Credits_Free);
+
+#define TITLE_MAX_POLYGON_TILES 0x30
+#define SF_VX(m, j) (*(f32*)((m) + 0xa64 + 12 * (j)))
+#define SF_VY(m, j) (*(f32*)((m) + 0xa68 + 12 * (j)))
+#define SF_VZ(m, j) (*(u32*)((m) + 0xa6c + 12 * (j)))
+
+// 00453549: rebuild the quad mesh (s+0x14: u16 tile count, +0x64 vertex count, +0xa0 tile count again,
+// 0x34 byte tiles from +0xa4, 12 byte vertices from +0xa64, four per tile) of a star sweep. `s` is the
+// star: +0 sweep time, +4/+8 the two layer meshes (width, rows and the tile plane in their data block),
+// +0xc mode. Mode 0 sweeps the lit column in from the left, mode 1 from the right; one tile row per
+// plane row, three tiles per row (the middle one is the moving edge, the outer two the full and the
+// empty side). Per tile the fractional position f of the edge is turned into UVs (f * 0x1000) and
+// vertex alphas (f * 255). Other modes build nothing (0 tiles); modes 2 and 3 hit assert FALSE.
+__attribute__((noinline)) void __cdecl Starfield_BuildMesh(f32* s)
+{
+    s32 startCol = 0;
+    s32 step = 0;
+    u32 numTiles = 0;
+    u8* m = *(u8**)((u8*)s + 0x14);
+    u8* dataA = *(u8**)(*(u8**)((u8*)s + 4) + 0xc);
+    u8* dataB = *(u8**)(*(u8**)((u8*)s + 8) + 0xc);
+    volatile f32 x0 = 0.0f;
+    volatile f32 y0 = 0.0f;
+    u8 mode = *((u8*)s + 0xc);
+    u16 width = *(u16*)(dataA + 8);
+    u16 height = *(u16*)(dataA + 0xa);
+
+    switch (mode) {
+    case 0:
+        x0 = (f32)(-(double)width / (double)2.0f + (double)s[0] - (double)1.0f);
+        y0 = (f32)(-(double)height / (double)2.0f);
+        step = 1;
+        numTiles = (u32)height * 3;
+        startCol = (s32)s[0] - 1;
+        break;
+    case 1:
+        x0 = (f32)((double)width / (double)2.0f - (double)s[0]);
+        y0 = (f32)(-(double)height / (double)2.0f);
+        step = -1;
+        numTiles = (u32)height * 3;
+        startCol = (s32)width - (s32)s[0];
+        break;
+    case 2:
+    case 3:
+        FRONTEND_ASSERT(false, "FALSE", "title.c", 0x101d);
+        break;
+    }
+    if (numTiles > TITLE_MAX_POLYGON_TILES)
+        FRONTEND_ASSERT(false, "num_tiles <= TITLE_MAX_POLYGON_TILES", "title.c", 0x1021);
+
+    *(u16*)m = (u16)numTiles;
+    *(u32*)(m + 0x64) = numTiles * 4;
+    *(u32*)(m + 0xa0) = numTiles;
+
+    s32 k = 0;   // first vertex of the tile
+    for (u32 i = 0; i < numTiles; i++, k += 4) {
+        u8* tile = m + 0xa4 + i * 0x34;
+        u32 sel = (i % 3 == 1) ? (u32)step : 0;
+        u32 col = (u32)startCol + sel;   // (the original's clamp at 0 compares unsigned: never fires)
+        col = col < width ? col : (u32)width - 1;
+        col += (i / 3) * width;
+        *(u32*)(tile + 8) = (u32)(*(u16**)(dataB + 0xc))[col] << 16;
+
+        for (s32 jj = 0; jj < 2; jj++) {
+            for (s32 ii = 0; ii < 2; ii++) {
+                SF_VX(m, k + ii + jj * 2) = (f32)((double)ii + (double)x0);
+                SF_VY(m, k + ii + jj * 2) = (f32)((double)jj + (double)y0);
+                SF_VZ(m, k + ii + jj * 2) = 0;
+            }
+        }
+
+        // integer part xi and fraction f (in 0..1) of the edge position x0 (negative x0 is not shifted first)
+        volatile f32 tmp;
+        if (!(x0 >= 0.0f))
+            tmp = x0;
+        else
+            tmp = (f32)((double)x0 + (double)1.0f);
+        s32 xi = (s32)tmp;
+        volatile f32 f = (f32)((double)x0 - (double)xi + (double)1.0f);
+
+        if (mode == 0) {
+            u16 u = (u16)(s32)((double)f * (double)4096.0f);
+            u8 c = (u8)(s32)((double)f * (double)255.0f);
+            switch (i % 3) {
+            case 0:
+                SF_VX(m, k + 1) = (f32)xi;
+                SF_VX(m, k + 3) = (f32)xi;
+                *(u16*)(tile + 0x14) = u;
+                *(u16*)(tile + 0x18) = 0x1000;
+                *(u16*)(tile + 0x1c) = 0x1000;
+                *(u16*)(tile + 0x20) = u;
+                tile[0x27] = 0xff;
+                tile[0x2b] = c;
+                tile[0x2f] = c;
+                tile[0x33] = 0xff;
+                break;
+            case 1:
+                SF_VX(m, k) = (f32)xi;
+                SF_VX(m, k + 2) = (f32)xi;
+                *(u16*)(tile + 0x14) = 0;
+                *(u16*)(tile + 0x18) = u;
+                *(u16*)(tile + 0x1c) = u;
+                *(u16*)(tile + 0x20) = 0;
+                tile[0x27] = c;
+                tile[0x2b] = 0;
+                tile[0x2f] = 0;
+                tile[0x33] = c;
+                break;
+            case 2:
+                SF_VX(m, k) = (f32)(xi - 1);
+                SF_VX(m, k + 2) = (f32)(xi - 1);
+                SF_VX(m, k + 1) = (f32)((double)SF_VX(m, k + 1) - 1.0);
+                SF_VX(m, k + 3) = (f32)((double)SF_VX(m, k + 3) - 1.0);
+                *(u16*)(tile + 0x14) = 0;
+                *(u16*)(tile + 0x18) = u;
+                *(u16*)(tile + 0x1c) = u;
+                *(u16*)(tile + 0x20) = 0;
+                tile[0x33] = 0xff;
+                tile[0x2f] = 0xff;
+                tile[0x2b] = 0xff;
+                tile[0x27] = 0xff;
+                break;
+            }
+        } else if (mode == 1) {
+            volatile f32 g = (f32)((double)1.0f - (double)f);
+            u16 u = (u16)(s32)((double)g * (double)4096.0f);
+            u8 c = (u8)(s32)((double)g * (double)255.0f);
+            switch (i % 3) {
+            case 0:
+                SF_VX(m, k) = (f32)xi;
+                SF_VX(m, k + 2) = (f32)xi;
+                *(u16*)(tile + 0x14) = 0;
+                *(u16*)(tile + 0x18) = (u16)(0x1000 - u);
+                *(u16*)(tile + 0x1c) = (u16)(0x1000 - u);
+                *(u16*)(tile + 0x20) = 0;
+                tile[0x27] = c;
+                tile[0x2b] = 0xff;
+                tile[0x2f] = 0xff;
+                tile[0x33] = c;
+                break;
+            case 1:
+                SF_VX(m, k + 1) = (f32)xi;
+                SF_VX(m, k + 3) = (f32)xi;
+                *(u16*)(tile + 0x14) = (u16)(0x1000 - u);
+                *(u16*)(tile + 0x18) = 0x1000;
+                *(u16*)(tile + 0x1c) = 0x1000;
+                *(u16*)(tile + 0x20) = (u16)(0x1000 - u);
+                tile[0x27] = 0;
+                tile[0x2b] = c;
+                tile[0x2f] = c;
+                tile[0x33] = 0;
+                break;
+            case 2:
+                SF_VX(m, k + 1) = (f32)(xi + 1);
+                SF_VX(m, k + 3) = (f32)(xi + 1);
+                SF_VX(m, k) = (f32)((double)SF_VX(m, k) + 1.0);
+                SF_VX(m, k + 2) = (f32)((double)SF_VX(m, k + 2) + 1.0);
+                *(u16*)(tile + 0x14) = (u16)(0x1000 - u);
+                *(u16*)(tile + 0x18) = 0x1000;
+                *(u16*)(tile + 0x1c) = 0x1000;
+                *(u16*)(tile + 0x20) = (u16)(0x1000 - u);
+                tile[0x33] = 0xff;
+                tile[0x2f] = 0xff;
+                tile[0x2b] = 0xff;
+                tile[0x27] = 0xff;
+                break;
+            }
+        }
+        if (i % 3 == 2) {
+            x0 = (f32)((double)x0 + 0.0);
+            y0 = (f32)((double)y0 + 1.0);
+        }
+    }
+}
+RE_HOOK(0x00453549, Starfield_BuildMesh);
 
 // 00452fa4: 0x18 byte star with its mesh (+0x14)
 void* __cdecl Star_Alloc(void)
@@ -839,6 +1014,138 @@ void* __cdecl Ending_CreateShuttle(void)
     return s;
 }
 RE_HOOK(0x0045C9B9, Ending_CreateShuttle);
+
+RE_FUNC(0x0046F44C, void, __cdecl, Frame_FromMatrix, (void* out, HalMatrix* m));
+RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x0056E960, void, __fastcall, hal_ClearObjectViewFlags, (void* obj));
+RE_FUNC(0x004155AD, void*, __cdecl, Glow_Create, (void* inst));
+RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
+RE_FUNC(0x004815A1, u32, __cdecl, Sfx_AttachCraftGlows, (u8* glow, void* inst));
+RE_FUNC(0x00481C4E, void, __cdecl, Sfx_AnimateGlows, (u8* glow, void* unused, f32 dt));
+RE_FUNC(0x00481D18, void, __cdecl, Sfx_DrawGlows, (u8* glow, void* inst, void* view));
+RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (void* inst));
+RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
+RE_FUNC(0x004706D7, void*, __cdecl, Model_CreateInst, (const char* name));
+u32 __cdecl Input_GetMenuKeys(u32 player);
+void __cdecl Bridge_ApplyTransform(u8* a, u8* b, u8* ta, u8* tb, f32 roll);
+
+// the ending shuttle table at 0x005f3290: 18 records of 16 bytes
+//   +0 package name, +4 model instance name, +8 scale (f32), +0xc y offset (f32)
+#define ENDSHUTTLE_REC(i) ((u8*)0x005F3290 + (u32)(i) * 16)
+
+// 0045ca82: one frame of the shuttle on the ending screen. The 0x50 byte state `s`: +0 phase (0 grow in,
+// 1 hold 15 s or until a button, 2 shrink and swap to the next model), +1 model number, +4 phase timer,
+// +8 size 0..1, +0xc spin angle, +0x10 model instance, +0x14 glow, +0x18 engine glows.
+// Also rebuilds the small fixed scene (view list at 0x6497a8 and a node at 0x64a830/0x64a9d0) every call.
+// Quirk: Sfx_DrawGlows gets the fixed view list 0x6497a8, not `view`.
+void __cdecl Ending_UpdateShuttle(void* view, u8* s, f32 fade, f32 dt)
+{
+    HalMatrix mtx;
+    for (u8 i = 0; i < 4; i++) {
+        ((u32*)0x00649790)[i] = 0;
+        ((u32*)0x006497AC)[i] = (u32)&((u32*)0x00649790)[i];
+    }
+    RE_GLOBAL(0x006497A8, void*) = view;
+    RE_GLOBAL(0x006497F0, u32) = 0x0064A9D0;
+    hal_MtxIdentity(&mtx);
+    Frame_FromMatrix((void*)0x006497C0, &mtx);
+    RE_GLOBAL(0x0064A83C, u32) = 0;
+    RE_GLOBAL(0x0064A838, u32) = 0;
+    RE_GLOBAL(0x0064A834, u32) = 0;
+    RE_GLOBAL(0x0064A830, u32) = 0;
+    RE_GLOBAL(0x0064A844, u32) = 0;
+    RE_GLOBAL(0x0064A840, u32) = 0x0064A9D0;
+    hal_MtxSetTranslation((HalMatrix*)0x0064A84C, RE_GLOBAL(0x006497C0, f32), RE_GLOBAL(0x006497C4, f32),
+                          RE_GLOBAL(0x006497C8, f32));
+    RE_GLOBAL(0x0064A9D8, u32) = 0;
+    RE_GLOBAL(0x0064A9D4, u32) = 0;
+    RE_GLOBAL(0x0064A9D0, u32) = 0;
+    RE_GLOBAL(0x0064A9DC, u32) = 0x49000000;
+    RE_GLOBAL(0x0064A9E0, u32) = 0;
+    RE_GLOBAL(0x0064A9E8, u32) = 0;
+    RE_GLOBAL(0x0064A9E4, u32) = 0;
+    RE_GLOBAL(0x0064A9F0, u32) = 0;
+    hal_ClearObjectViewFlags((void*)0x0064A9D0);
+
+#define S_F32(o) (*(f32*)(s + (o)))
+#define S_U32(o) (*(u32*)(s + (o)))
+    switch (s[0]) {
+    case 0:
+        S_F32(8) = S_F32(8) + dt;
+        if (S_F32(8) > 1.0f) {
+            S_F32(8) = 1.0f;
+            s[0] = 1;
+        }
+        break;
+    case 1:
+        if (S_U32(0x14) != 0) {
+            f32 eye[3];
+            eye[0] = (f32)(crt_cos((double)(RE_GLOBAL(0x0064A978, f32)) * (double)1.1f * (double)3.1415927f / (double)180.0f) * (double)0.4f);
+            eye[1] = (f32)(crt_sin((double)(RE_GLOBAL(0x0064A978, f32)) * (double)1.3f * (double)3.1415927f / (double)180.0f) * (double)0.4f);
+            eye[2] = (f32)(crt_sin((double)(RE_GLOBAL(0x0064A978, f32)) * (double)3.1415927f / (double)180.0f) * (double)0.1f + 8.0);
+            Glow_Draw((void*)S_U32(0x14), eye, 3.0f);
+        }
+        if (s[0x18] != 0xff) {
+            Sfx_AnimateGlows(s + 0x18, (void*)S_U32(0x10), dt);
+            Sfx_DrawGlows(s + 0x18, (void*)S_U32(0x10), (void*)0x006497A8);
+        }
+        S_F32(4) = S_F32(4) + dt;
+        if (S_F32(4) > 15.0f || (Input_GetMenuKeys(0) & 0x2000) != 0)
+            s[0] = 2;
+        break;
+    case 2:
+        S_F32(8) = S_F32(8) - dt;
+        if (!(S_F32(8) >= 0.0f)) {
+            if (S_U32(0x10) != 0)
+                Model_FreeInst((void*)S_U32(0x10));
+            if (S_U32(0x14) != 0) {
+                gsys_free((void*)S_U32(0x14));
+                S_U32(0x14) = 0;
+            }
+            s[1] = (u8)(s[1] + (crt_rand() & 1) + 1) % 0x12;
+            S_U32(0x10) = (u32)Model_CreateInst(*(const char**)(ENDSHUTTLE_REC(s[1]) + 4));
+            FRONTEND_ASSERT(S_U32(0x10) != 0, "mb->Instance", "title.c", 0x1db0);
+            S_U32(0x14) = (u32)Glow_Create((void*)S_U32(0x10));
+            if (*(s16*)(S_U32(0x14) + 2) < 0) {
+                gsys_free((void*)S_U32(0x14));
+                S_U32(0x14) = 0;
+            }
+            Sfx_AttachCraftGlows(s + 0x18, (void*)S_U32(0x10));
+            if (crt_strcmp(*(const char**)(ENDSHUTTLE_REC(s[1]) + 4), "imp_shuttle") == 0) {
+                u8* infoA;
+                u8* infoB;
+                u8* nodeA = (u8*)Model_FindNode((void*)S_U32(0x10), "wngrot_a", (void**)&infoA);
+                u8* nodeB = (u8*)Model_FindNode((void*)S_U32(0x10), "wngrot_b", (void**)&infoB);
+                Bridge_ApplyTransform(nodeA, nodeB, infoA, infoB, 115.0f);
+            }
+            S_F32(8) = 0.0f;
+            S_F32(4) = 0.0f;
+            s[0] = 0;
+        }
+        break;
+    }
+    S_F32(0xc) = (f32)((double)dt * (double)30.0f + (double)S_F32(0xc));
+    if ((double)S_F32(8) * (double)fade > (double)0.05f) {
+        u8* rec = ENDSHUTTLE_REC(s[1]);
+        u8* inst = (u8*)S_U32(0x10);
+        HalMatrix* m = (HalMatrix*)(inst + 0x28);
+        f32 sc = (f32)((double)Math_SmoothStep(S_F32(8)) * (double)*(f32*)(rec + 8) * (double)0.2f * (double)fade);
+        hal_MtxSetScale(m, sc, sc, sc);
+        hal_MtxRotateY(m, S_F32(0xc));
+        hal_MtxRotateX(m, (f32)(crt_sin((double)RE_GLOBAL(0x0064A978, f32)) * 10.0 + 5.0));
+        hal_MtxRotateZ(m, (f32)(crt_sin((double)RE_GLOBAL(0x0064A978, f32) / (double)2.0f) * 2.5));
+        hal_MtxAddTranslation(m, 0.0f, (f32)((double)0.1f + (double)*(f32*)(rec + 0xc)), 7.0f);
+        // link the model's node at the head of the view's list
+        *(u32*)(inst + 0xc) = *(u32*)view;
+        if (*(u32*)(inst + 0xc) != 0)
+            *(u32*)(*(u32*)(inst + 0xc) + 4) = (u32)(inst + 0xc);
+        *(u32*)(inst + 0x10) = 0;
+        *(u32*)view = (u32)(inst + 0xc);
+    }
+#undef S_F32
+#undef S_U32
+}
+RE_HOOK(0x0045CA82, Ending_UpdateShuttle);
 
 RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
 RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
@@ -1770,7 +2077,6 @@ ProfileProgress* __cdecl Save_GetSlot(u8 slot);
 u8 __cdecl Backdrop_ReloadMasked(Backdrop* b, char* name);
 u8 __cdecl Frontend_ClearByte(u8* p);
 void __cdecl Backdrop_CopyTileIds(Backdrop* dst, Backdrop* src, u32 first);
-RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
 
 // Save slot card (0x48 bytes at 0x64a880): +0 Backdrop*, +4/+6 s16 x/y, +8 f32 scale, +0xc progress,
 // +0x10 name, +0x14 level text id, +0x15 empty flag, +0x16 level, +0x18 f32 timer, +0x1c f32 alpha,
@@ -2670,7 +2976,6 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
 }
 RE_HOOK(0x004521D2, Menu_Update);
 
-RE_FUNC(0x004706D7, void*, __cdecl, Model_CreateInst, (const char* name));
 RE_FUNC(0x00471CFC, void*, __cdecl, Model_FindNamed2C, (void* inst, const char* name));
 RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s32 to));
 #define g_MedalModel       RE_GLOBAL(0x00649404, void*)      // "medal" model instance
@@ -3025,7 +3330,7 @@ RE_FUNC(0x00594A6A, void, __fastcall, sndSeqStop, (u32 seqId));
 RE_FUNC(0x00596F38, u8, __cdecl, sndPopGroup, (void));
 RE_FUNC(0x0045D624, void, __cdecl, Audio_FreeSong, (s32 songId));
 RE_FUNC(0x00588D30, void*, __stdcall, gsys_GetMsg, (u32 id));
-RE_FUNC(0x0045CA82, void, __cdecl, Ending_UpdateShuttle, (void* view, void* shuttle, f32 fade, f32 dt));
+void __cdecl Ending_UpdateShuttle(void* view, u8* shuttle, f32 fade, f32 dt);
 extern u32* __cdecl Menu_Build(u8 a, u8 b, u32 c);
 
 // 0045b880: the ending screen ("team"/"music" backdrop, shuttle model, menu of credits / songs).

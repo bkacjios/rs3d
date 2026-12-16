@@ -95,7 +95,10 @@ def crt_extra(side):
         for i in range(e.arg(2)): e.wb(e.arg(0)+i,e.rb(e.arg(1)+i))
         return e.arg(0)
     ex['strlen']=strlen; ex['memset']=memset; ex['memcpy']=memcpy
-    def ftol(e): return int(math.trunc(e.st.pop()))
+    def ftol(e):
+        v=e.st.pop()
+        if v!=v or abs(v)>=2147483648.0: return 0x80000000   # x87 integer indefinite
+        return int(math.trunc(v))
     def fsin(e):
         import struct as _s; _v=_s.unpack('<d',e.rd(e.regs['esp']+4*e.argoff,8).to_bytes(8,'little'))[0]
         if os.environ.get('DBG'): print(side,'sin',_v,e.st[-3:])

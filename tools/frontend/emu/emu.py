@@ -229,7 +229,9 @@ class Emu:
                 else: s.wr(s.ea(ops[0],ins),struct.unpack('<Q',struct.pack('<d',v))[0],8)
             if mn=='fstp': st.pop()
         elif mn in('fistp','fist'):
-            v=int(math.trunc(st[-1])); s.wr(s.ea(ops[0],ins),v&((1<<(8*ops[0].size))-1),ops[0].size)
+            _x=st[-1]; _n=8*ops[0].size
+            v=(1<<(_n-1)) if (_x!=_x or abs(_x)>=2.0**(_n-1)) else int(math.trunc(_x))   # x87 integer indefinite
+            s.wr(s.ea(ops[0],ins),v&((1<<_n)-1),ops[0].size)
             if mn=='fistp': st.pop()
         elif mn in('fchs',): st[-1]=-st[-1]
         elif mn=='fabs': st[-1]=abs(st[-1])
