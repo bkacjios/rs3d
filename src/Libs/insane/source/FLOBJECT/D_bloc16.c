@@ -2,6 +2,7 @@
 // generic bitmap blit / pixel format conversion routines that live in the same object file.
 // Original: F:\btm\INSANE\source\FLOBJECT\D_bloc16.c. Format: decomp/docs/smush.md section 5.
 #include "re/hook.h"
+#include "audio/asmsym.h"
 #include "insane/video.h"
 
 #include <string.h>
@@ -568,178 +569,508 @@ RE_HOOK(0x0052E2D0, Bl16_DecodeHalfRes8);
 // Subcodec 2: block codec (original: hand-written asm with register arguments)
 // ======================================================================================
 
-// State the asm keeps in globals (g_bl16PrevOffset 0x7086a4, g_bl16Prev2Offset 0x7086b4,
-// g_bl16MvOffsets 0x708698, g_bl16ParamColorsBase 0x7086a0, g_bl16ColorTable 0x7086b8,
-// g_bl16Glyph4Ptr 0x7086bc, g_bl16Glyph8Ptr 0x70869c). Nothing else reads them, so the C++
-// version keeps them in a local context.
-typedef struct Bl16BlockCtx Bl16BlockCtx;
-struct Bl16BlockCtx {
-    const u8 *src;          // esi
-    s32 pitch;              // ebp, bytes
-    s32 prevOffset;         // bytes from the block to the same pixel in g_bl16DeltaBuf1
-    s32 prev2Offset;        // bytes to g_bl16DeltaBuf0
-    const s16 *mvOffsets;
-    const u16 *paramColors;
-    const u16 *colorTable;
-    const Bl16Glyph4 *glyph4;
-    const Bl16Glyph8 *glyph8;
-};
+// ---- The block kernels: hand-written assembler in the original (register arguments), ported as such --------------------
+//
+// One block of the Bl16 subcodec 2 is decoded by Bl16_Block8x8 (an 8x8 pixel block); its opcode 0xff splits into four
+// 4x4 blocks (Bl16_Block4x4), which split again into four 2x2 blocks (Bl16_Block2x2). Registers on entry (all three):
+//   esi = the opcode stream, advanced past what the block consumed (returned in esi)
+//   edi = the block's top-left pixel in the destination (preserved)
+//   ebp = destination pitch in bytes (preserved)
+// eax, ebx, ecx, edx are scratch. The kernels read the state Bl16_DecodeBlocks keeps in globals (set at its entry):
+//   g_bl16MvOffsets      s16 table: the offsets (in pixels) of the motion vector opcodes 0x00..0xf4
+//   g_bl16PrevOffset     bytes from the block to the same pixels of the previous frame (opcode 0x00..0xf5 copy base)
+//   g_bl16Prev2Offset    bytes to the frame before that (opcode 0xf6)
+//   g_bl16ParamColors    the 4 colours of opcodes 0xf9..0xfc, stored as (pointer - 2 * 0xf9) so that the opcode indexes it
+//   g_bl16ColorTable     the 256 entry colour table (opcodes 0xfd, 0xf7)
+//   g_bl16Glyph4/8       the glyph tables (opcodes 0xf7, 0xf8)
+// Opcodes: 0x00..0xf4 copy the block from the previous frame at the motion vector offset, 0xf5 the same with a 16 bit
+// offset in the stream, 0xf6 copy from the frame before, 0xf7 glyph with two colour table colours, 0xf8 glyph with two
+// raw colours, 0xf9..0xfc fill with a parameter colour, 0xfd fill with a table colour, 0xfe fill with a raw colour, 0xff
+// split into four. (2x2 has no glyphs: 0xf7 is four table pixels, 0xf8 and 0xff four raw pixels.) Original quirks: the
+// glyph pixel lists are do-while loops (a count of 0 still writes the first pixel); the unused tail of the fill kernels
+// (3 add / 4 sub to the row pointers) and the unreachable `cmp al, 0xf6` of 2x2 are kept.
+__asm__(
+    ".intel_syntax noprefix\n"
+    ".equ G_bl16MvOffsets,   0x708698\n"
+    ".equ G_bl16Glyph8,      0x70869c\n"
+    ".equ G_bl16ParamColors, 0x7086a0\n"
+    ".equ G_bl16PrevOffset,  0x7086a4\n"
+    ".equ G_bl16Prev2Offset, 0x7086b4\n"
+    ".equ G_bl16ColorTable,  0x7086b8\n"
+    ".equ G_bl16Glyph4,      0x7086bc\n"
+    /* the block <-> block+offset exchange: dst row of esi (row + n/2), edi (row) = the rows at +ecx / +edx; k = byte */
+    ".macro COPY_PAIR k\n"
+    "    mov eax, dword ptr [esi+ecx+\\k]\n"
+    "    mov ebx, dword ptr [edi+edx+\\k]\n"
+    "    mov dword ptr [esi+\\k], eax\n"
+    "    mov dword ptr [edi+\\k], ebx\n"
+    ".endm\n"
+    ".macro COPY_PAIR0\n"
+    "    mov eax, dword ptr [esi+ecx]\n"
+    "    mov ebx, dword ptr [edi+edx]\n"
+    "    mov dword ptr [esi], eax\n"
+    "    mov dword ptr [edi], ebx\n"
+    ".endm\n"
+    ".macro FILL_PAIR k\n"
+    "    mov dword ptr [esi+\\k], eax\n"
+    "    mov dword ptr [edi+\\k], ebx\n"
+    ".endm\n"
+    ".macro FILL_PAIR0\n"
+    "    mov dword ptr [esi], eax\n"
+    "    mov dword ptr [edi], ebx\n"
+    ".endm\n"
+    /* one pixel row (16 bytes = 8 pixels) of the pair of rows */
+    ".macro COPY_ROW8\n"
+    "    COPY_PAIR0\n    COPY_PAIR 4\n    COPY_PAIR 8\n    COPY_PAIR 12\n"
+    ".endm\n"
+    ".macro COPY_ROW4\n"
+    "    COPY_PAIR0\n    COPY_PAIR 4\n"
+    ".endm\n"
+    ".macro FILL_ROW8\n"
+    "    FILL_PAIR0\n    FILL_PAIR 4\n    FILL_PAIR 8\n    FILL_PAIR 12\n"
+    ".endm\n"
+    ".macro NEXT_ROW\n"
+    "    add esi, ebp\n"
+    "    add edi, ebp\n"
+    ".endm\n"
+    /* a glyph: the pixels listed in two offset lists get the low / high colour of ecx; ebx = glyph index; the list /
+       count positions are kernel specific (OFFS1 = byte offset of the second list, CNT0 = of the first count); ebp (pitch)
+       is the loop counter and restored; \glyphTab is the glyph table global and \shift/\size convert the index to a record */
+    ".macro GLYPH_FILL offs1, cnt0, cnt1\n"
+    "    push ebp\n"
+    "    xor ebx, ebx\n"
+    "    mov bl, byte ptr [eax+\\cnt0]\n"
+    "    mov ebp, ebx\n"
+    "    mov edx, eax\n"
+    "1:  movzx ebx, word ptr [edx]\n"                 /* pixel offset (u16) */
+    "    mov word ptr [edi+ebx*2], cx\n"
+    "    add edx, 2\n"
+    "    dec ebp\n"
+    "    jg 1b\n"
+    "    xor ebx, ebx\n"
+    "    mov bl, byte ptr [eax+\\cnt1]\n"
+    "    mov ebp, ebx\n"
+    "    shr ecx, 0x10\n"
+    "    lea edx, [eax+\\offs1]\n"
+    "2:  movzx ebx, word ptr [edx]\n"
+    "    mov word ptr [edi+ebx*2], cx\n"
+    "    add edx, 2\n"
+    "    dec ebp\n"
+    "    jg 2b\n"
+    "    pop ebp\n"
+    ".endm\n"
+    /* 0xf7 glyph colours: ecx = table[stream[3]] << 16 | table[stream[2]]; ebx = glyph index stream[1]; esi += 4 */
+    ".macro GLYPH_COLORS_TABLE\n"
+    "    xor edx, edx\n"
+    "    mov bx, word ptr [esi+0x2]\n"
+    "    mov eax, dword ptr ds:G_bl16ColorTable\n"
+    "    mov dl, bh\n"
+    "    mov cx, word ptr [eax+edx*2]\n"
+    "    shl ecx, 0x10\n"
+    "    mov dl, bl\n"
+    "    mov cx, word ptr [eax+edx*2]\n"
+    ".endm\n"
+    /* ebx = (eax << 16) | ax: the colour in both halves, for the dword stores */
+    ".macro DUP_COLOR\n"
+    "    mov ebx, eax\n"
+    "    shl ebx, 0x10\n"
+    "    mov bx, ax\n"
+    ".endm\n"
+    ".att_syntax prefix\n");
 
-static inline u16 Rd16(const u8 *p) { u16 v; memcpy(&v, p, 2); return v; }
-static inline u32 Rd32(const u8 *p) { u32 v; memcpy(&v, p, 4); return v; }
-
-// Copies an n x n block from (block + offset bytes).
-static void CopyBlock(u8 *block, s32 pitch, s32 offset, s32 n)
+// 0052e40e  Bl16_Block8x8: decodes one 8x8 block (registers as above). Size 0x395 (Ghidra says 0x38d).
+//   op <= 0xf5: copy 8 rows of 16 bytes from block + offset (the rows 4..7 and 0..3 are exchanged in lockstep)
+//   0xff: Bl16_Block4x4 for the four quarters (top-left, top-right, bottom-left, bottom-right)
+//   0xf9..0xfe: fill with a colour; 0xf7 / 0xf8: glyph; 0xf6: copy from the frame before
+__attribute__((naked)) void Bl16_Block8x8(void)
 {
-    for (s32 row = 0; row < n; row++) {
-        u8 *d = block + row * pitch;
-        memmove(d, d + offset, n * 2);
-    }
+    __asm__(
+        ".intel_syntax noprefix\n"
+        "    mov al, byte ptr [esi]\n"
+        "    cmp al, 0xf5\n"
+        "    ja .Lb8_special\n"
+        "    jne .Lb8_mv_table\n"
+        /* 0xf5: offset = s16 [esi+1] * 2 */
+        "    movsx ecx, word ptr [esi+0x1]\n"
+        "    add ecx, ecx\n"
+        "    add esi, 0x3\n"
+        "    jmp .Lb8_copy\n"
+        ".Lb8_mv_table:\n"
+        /* 0x00..0xf4: offset = mvOffsets[op] * 2 */
+        "    and eax, 0xff\n"
+        "    mov ecx, dword ptr ds:G_bl16MvOffsets\n"
+        "    add esi, 0x1\n"
+        "    movsx ecx, word ptr [ecx+eax*2]\n"
+        "    add ecx, ecx\n"
+        ".Lb8_copy:\n"
+        /* ecx = edx = offset + previous frame distance; esi walks the lower half, edi the upper half of the block */
+        "    push edi\n"
+        "    push esi\n"
+        "    add ecx, dword ptr ds:G_bl16PrevOffset\n"
+        "    lea esi, [edi+ebp*4]\n"
+        "    mov edx, ecx\n"
+        ".Lb8_copy_rows:\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    pop esi\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".byte 0x8d, 0x49, 0x00\n"                       /* lea ecx, [ecx+0]: alignment padding of the original */
+        ".Lb8_special:\n"
+        "    cmp al, 0xff\n"
+        "    jne .Lb8_notsplit\n"
+        /* 0xff: four 4x4 blocks */
+        "    add esi, 0x1\n"
+        "    push edi\n"
+        "    call " RE_SYM(Bl16_Block4x4) "\n"
+        "    add edi, 0x8\n"
+        "    call " RE_SYM(Bl16_Block4x4) "\n"
+        "    lea edi, [edi+ebp*4-0x8]\n"
+        "    call " RE_SYM(Bl16_Block4x4) "\n"
+        "    add edi, 0x8\n"
+        "    call " RE_SYM(Bl16_Block4x4) "\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".Lb8_notsplit:\n"
+        "    cmp al, 0xfd\n"
+        "    ja .Lb8_fill_raw\n"
+        "    je .Lb8_fill_table\n"
+        "    cmp al, 0xf9\n"
+        "    jb .Lb8_below_f9\n"
+        /* 0xf9..0xfc: parameter colour (the table base is biased by 2 * 0xf9) */
+        "    and eax, 0xff\n"
+        "    mov ecx, dword ptr ds:G_bl16ParamColors\n"
+        "    add esi, 0x1\n"
+        "    mov eax, dword ptr [ecx+eax*2]\n"
+        "    DUP_COLOR\n"
+        "    jmp .Lb8_fill\n"
+        ".Lb8_fill_table:\n"
+        /* 0xfd: colour = colorTable[stream[1]] */
+        "    xor eax, eax\n"
+        "    mov al, byte ptr [esi+0x1]\n"
+        "    mov ecx, dword ptr ds:G_bl16ColorTable\n"
+        "    add esi, 0x2\n"
+        "    mov eax, dword ptr [ecx+eax*2]\n"
+        "    DUP_COLOR\n"
+        "    jmp .Lb8_fill\n"
+        ".Lb8_fill_raw:\n"
+        /* 0xfe: colour = the 16 bit value in the stream */
+        "    xor eax, eax\n"
+        "    mov eax, dword ptr [esi+0x1]\n"
+        "    DUP_COLOR\n"
+        "    add esi, 0x3\n"
+        ".Lb8_fill:\n"
+        /* ebx = the colour twice: 8 rows of 4 dword stores, two rows per step */
+        "    push edi\n"
+        "    push esi\n"
+        "    mov eax, ebx\n"
+        "    lea esi, [edi+ebp*4]\n"
+        "    FILL_ROW8\n    NEXT_ROW\n"
+        "    FILL_ROW8\n    NEXT_ROW\n"
+        "    FILL_ROW8\n    NEXT_ROW\n"
+        "    FILL_ROW8\n"
+        "    sub esi, ebp\n"
+        "    sub edi, ebp\n"
+        "    sub esi, ebp\n"
+        "    sub edi, ebp\n"
+        "    pop esi\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".byte 0x8b, 0xff\n"                             /* mov edi, edi: alignment padding of the original */
+        ".Lb8_below_f9:\n"
+        "    cmp al, 0xf8\n"
+        "    je .Lb8_glyph_raw\n"
+        "    cmp al, 0xf7\n"
+        "    jne .Lb8_copy_prev2\n"
+        /* 0xf7: glyph index stream[1], colours from the table at stream[2], stream[3] */
+        "    GLYPH_COLORS_TABLE\n"
+        "    xor ebx, ebx\n"
+        "    mov bl, byte ptr [esi+0x1]\n"
+        "    add esi, 0x4\n"
+        "    jmp .Lb8_glyph\n"
+        ".Lb8_glyph_raw:\n"
+        /* 0xf8: glyph index stream[1], two raw colours at stream[2..5] */
+        "    mov ecx, dword ptr [esi+0x2]\n"
+        "    xor ebx, ebx\n"
+        "    mov bl, byte ptr [esi+0x1]\n"
+        "    add esi, 0x6\n"
+        ".Lb8_glyph:\n"
+        /* glyph record = glyphTable + index * 0x184 (computed as index * (4 + 3 * 128)) */
+        "    lea eax, [ebx*4+0x0]\n"
+        "    shl ebx, 0x7\n"
+        "    add eax, ebx\n"
+        "    add eax, ebx\n"
+        "    add eax, ebx\n"
+        "    add eax, dword ptr ds:G_bl16Glyph8\n"
+        "    GLYPH_FILL 0x80, 0x180, 0x181\n"
+        "    ret\n"
+        ".byte 0x8d, 0x49, 0x00\n"                       /* lea ecx, [ecx+0]: alignment padding of the original */
+        ".Lb8_copy_prev2:\n"
+        /* 0xf6: copy from the frame before the previous one */
+        "    add esi, 0x1\n"
+        "    push edi\n"
+        "    push esi\n"
+        "    mov ecx, dword ptr ds:G_bl16Prev2Offset\n"
+        "    lea esi, [edi+ebp*4]\n"
+        "    mov edx, ecx\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    COPY_ROW8\n    NEXT_ROW\n"
+        "    pop esi\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".att_syntax prefix\n");
 }
+RE_HOOK(0x0052E40E, Bl16_Block8x8);
 
-static void FillBlock(u8 *block, s32 pitch, u16 pixel, s32 n)
+// 0052e7a3  Bl16_Block4x4: the same for a 4x4 block (rows of 8 bytes); 0xff splits into four Bl16_Block2x2. Size 0x1c4.
+__attribute__((naked)) void Bl16_Block4x4(void)
 {
-    for (s32 row = 0; row < n; row++) {
-        u16 *d = (u16 *)(block + row * pitch);
-        for (s32 i = 0; i < n; i++)
-            d[i] = pixel;
-    }
+    __asm__(
+        ".intel_syntax noprefix\n"
+        "    mov al, byte ptr [esi]\n"
+        "    cmp al, 0xf5\n"
+        "    ja .Lb4_special\n"
+        "    jne .Lb4_mv_table\n"
+        "    movsx ecx, word ptr [esi+0x1]\n"
+        "    add ecx, ecx\n"
+        "    add esi, 0x3\n"
+        "    jmp .Lb4_copy\n"
+        ".Lb4_mv_table:\n"
+        "    and eax, 0xff\n"
+        "    mov ecx, dword ptr ds:G_bl16MvOffsets\n"
+        "    add esi, 0x1\n"
+        "    movsx ecx, word ptr [ecx+eax*2]\n"
+        "    add ecx, ecx\n"
+        ".Lb4_copy:\n"
+        "    push edi\n"
+        "    push esi\n"
+        "    add ecx, dword ptr ds:G_bl16PrevOffset\n"
+        "    lea esi, [edi+ebp*2]\n"
+        "    mov edx, ecx\n"
+        "    COPY_ROW4\n    NEXT_ROW\n"
+        "    COPY_ROW4\n"
+        "    pop esi\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".byte 0x8b, 0xff\n"                             /* mov edi, edi: alignment padding of the original */
+        ".Lb4_special:\n"
+        "    cmp al, 0xff\n"
+        "    jne .Lb4_notsplit\n"
+        /* 0xff: four 2x2 blocks */
+        "    add esi, 0x1\n"
+        "    push edi\n"
+        "    call " RE_SYM(Bl16_Block2x2) "\n"
+        "    add edi, 0x4\n"
+        "    call " RE_SYM(Bl16_Block2x2) "\n"
+        "    lea edi, [edi+ebp*2-0x4]\n"
+        "    call " RE_SYM(Bl16_Block2x2) "\n"
+        "    add edi, 0x4\n"
+        "    call " RE_SYM(Bl16_Block2x2) "\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".Lb4_notsplit:\n"
+        "    cmp al, 0xfd\n"
+        "    ja .Lb4_fill_raw\n"
+        "    je .Lb4_fill_table\n"
+        "    cmp al, 0xf9\n"
+        "    jb .Lb4_below_f9\n"
+        "    and eax, 0xff\n"
+        "    mov ecx, dword ptr ds:G_bl16ParamColors\n"
+        "    add esi, 0x1\n"
+        "    mov eax, dword ptr [ecx+eax*2]\n"
+        "    DUP_COLOR\n"
+        "    jmp .Lb4_fill\n"
+        ".Lb4_fill_table:\n"
+        "    xor eax, eax\n"
+        "    mov al, byte ptr [esi+0x1]\n"
+        "    mov ecx, dword ptr ds:G_bl16ColorTable\n"
+        "    add esi, 0x2\n"
+        "    mov eax, dword ptr [ecx+eax*2]\n"
+        "    DUP_COLOR\n"
+        "    jmp .Lb4_fill\n"
+        ".Lb4_fill_raw:\n"
+        "    mov eax, dword ptr [esi+0x1]\n"
+        "    DUP_COLOR\n"
+        "    add esi, 0x3\n"
+        ".Lb4_fill:\n"
+        /* rows 0..3 through two pointers (edi and edx = edi, the second dword of each row at +4) */
+        "    mov eax, ebx\n"
+        "    mov edx, edi\n"
+        "    mov ecx, ebp\n"
+        "    mov dword ptr [edi], ebx\n"
+        "    mov dword ptr [edx+0x4], eax\n"
+        "    add edi, ebp\n"
+        "    add edx, ecx\n"
+        "    mov dword ptr [edi], ebx\n"
+        "    mov dword ptr [edx+0x4], eax\n"
+        "    mov dword ptr [edi+ebp*1], ebx\n"
+        "    mov dword ptr [edx+ecx*1+0x4], eax\n"
+        "    mov dword ptr [edi+ebp*2], ebx\n"
+        "    mov dword ptr [edx+ecx*2+0x4], eax\n"
+        "    sub edi, ebp\n"
+        "    ret\n"
+        "    nop\n"                                         /* alignment padding of the original */
+        ".Lb4_below_f9:\n"
+        "    cmp al, 0xf8\n"
+        "    je .Lb4_glyph_raw\n"
+        "    cmp al, 0xf7\n"
+        "    jne .Lb4_copy_prev2\n"
+        "    GLYPH_COLORS_TABLE\n"
+        "    xor eax, eax\n"
+        "    mov al, byte ptr [esi+0x1]\n"
+        "    add esi, 0x4\n"
+        "    jmp .Lb4_glyph\n"
+        ".Lb4_glyph_raw:\n"
+        "    mov ecx, dword ptr [esi+0x2]\n"
+        "    xor eax, eax\n"
+        "    mov al, byte ptr [esi+0x1]\n"
+        "    add esi, 0x6\n"
+        ".Lb4_glyph:\n"
+        /* glyph record = glyphTable + index * 0x80 */
+        "    shl eax, 0x7\n"
+        "    add eax, dword ptr ds:G_bl16Glyph4\n"
+        "    GLYPH_FILL 0x20, 0x60, 0x61\n"
+        "    ret\n"
+        "    nop\n"                                         /* alignment padding of the original */
+        ".Lb4_copy_prev2:\n"
+        "    add esi, 0x1\n"
+        "    push edi\n"
+        "    push esi\n"
+        "    mov ecx, dword ptr ds:G_bl16Prev2Offset\n"
+        "    lea esi, [edi+ebp*2]\n"
+        "    mov edx, ecx\n"
+        "    COPY_ROW4\n    NEXT_ROW\n"
+        "    COPY_ROW4\n"
+        "    pop esi\n"
+        "    pop edi\n"
+        "    ret\n"
+        ".att_syntax prefix\n");
 }
+RE_HOOK(0x0052E7A3, Bl16_Block4x4);
 
-// Glyph fill. The asm loops are do-while: a list with count 0 still writes its first entry.
-static void FillGlyph(u8 *block, const u16 *offsets0, u8 count0, const u16 *offsets1, u8 count1,
-                      u32 colors)
+// 0052e967  Bl16_Block2x2: the same for a 2x2 block (rows of 4 bytes, no glyphs). Size 0x10d (Ghidra says 0x105).
+//   op <= 0xf5: copy; 0xf6: copy from the frame before; 0xf7: four colour table pixels (stream[1..4], row by row);
+//   0xf8 / 0xff: four raw pixels (stream[1..8], two dwords); 0xf9..0xfe: fill
+__attribute__((naked)) void Bl16_Block2x2(void)
 {
-    s32 n = count0;
-    const u16 *o = offsets0;
-    do {
-        ((u16 *)block)[*o++] = (u16)colors;
-    } while (--n > 0);
-    n = count1;
-    o = offsets1;
-    do {
-        ((u16 *)block)[*o++] = (u16)(colors >> 16);
-    } while (--n > 0);
+    __asm__(
+        ".intel_syntax noprefix\n"
+        "    mov al, byte ptr [esi]\n"
+        "    cmp al, 0xf5\n"
+        "    ja .Lb2_special\n"
+        "    jne .Lb2_mv_table\n"
+        "    movsx ecx, word ptr [esi+0x1]\n"
+        "    add ecx, ecx\n"
+        "    add esi, 0x3\n"
+        "    jmp .Lb2_copy\n"
+        ".Lb2_mv_table:\n"
+        "    and eax, 0xff\n"
+        "    mov ecx, dword ptr ds:G_bl16MvOffsets\n"
+        "    add esi, 0x1\n"
+        "    movsx ecx, word ptr [ecx+eax*2]\n"
+        "    add ecx, ecx\n"
+        ".Lb2_copy:\n"
+        /* two rows of one dword each, no esi / edi pair here */
+        "    add ecx, dword ptr ds:G_bl16PrevOffset\n"
+        "    mov eax, dword ptr [edi+ecx]\n"
+        "    mov dword ptr [edi], eax\n"
+        "    add edi, ebp\n"
+        "    mov eax, dword ptr [edi+ecx]\n"
+        "    mov dword ptr [edi], eax\n"
+        "    sub edi, ebp\n"
+        "    ret\n"
+        "    nop\n"                                         /* alignment padding of the original */
+        ".Lb2_special:\n"
+        "    cmp al, 0xff\n"
+        "    je .Lb2_raw4\n"
+        "    cmp al, 0xf8\n"
+        "    jne .Lb2_notraw4\n"
+        ".Lb2_raw4:\n"
+        /* 0xf8 / 0xff: row 0 = stream[1..4], row 1 = stream[5..8] */
+        "    mov eax, dword ptr [esi+0x1]\n"
+        "    mov dword ptr [edi], eax\n"
+        "    mov ebx, dword ptr [esi+0x5]\n"
+        "    mov dword ptr [edi+ebp*1], ebx\n"
+        "    add esi, 0x9\n"
+        "    ret\n"
+        "    nop\n"                                         /* alignment padding of the original */
+        ".Lb2_notraw4:\n"
+        "    cmp al, 0xfd\n"
+        "    ja .Lb2_fill_raw\n"
+        "    je .Lb2_fill_table\n"
+        "    cmp al, 0xf9\n"
+        "    jb .Lb2_below_f9\n"
+        "    and eax, 0xff\n"
+        "    mov ecx, dword ptr ds:G_bl16ParamColors\n"
+        "    add esi, 0x1\n"
+        "    mov eax, dword ptr [ecx+eax*2]\n"
+        "    DUP_COLOR\n"
+        "    mov dword ptr [edi], ebx\n"
+        "    mov dword ptr [edi+ebp*1], ebx\n"
+        "    ret\n"
+        ".byte 0x8d, 0x49, 0x00\n"                       /* lea ecx, [ecx+0]: alignment padding of the original */
+        ".Lb2_fill_table:\n"
+        "    xor eax, eax\n"
+        "    mov al, byte ptr [esi+0x1]\n"
+        "    mov ecx, dword ptr ds:G_bl16ColorTable\n"
+        "    add esi, 0x2\n"
+        "    mov eax, dword ptr [ecx+eax*2]\n"
+        "    DUP_COLOR\n"
+        "    mov dword ptr [edi], ebx\n"
+        "    mov dword ptr [edi+ebp*1], ebx\n"
+        "    ret\n"
+        "    nop\n"                                         /* alignment padding of the original */
+        ".Lb2_fill_raw:\n"
+        "    mov eax, dword ptr [esi+0x1]\n"
+        "    DUP_COLOR\n"
+        "    add esi, 0x3\n"
+        "    mov dword ptr [edi], ebx\n"
+        "    mov dword ptr [edi+ebp*1], ebx\n"
+        "    ret\n"
+        ".Lb2_below_f9:\n"
+        "    cmp al, 0xf7\n"
+        "    jne .Lb2_f6\n"
+        /* 0xf7: the four bytes stream[1..4] index the colour table: pixels (0,0) (1,0) (0,1) (1,1) */
+        "    mov ecx, dword ptr ds:G_bl16ColorTable\n"
+        "    mov ebx, dword ptr [esi+0x1]\n"
+        "    xor eax, eax\n"
+        "    mov al, bl\n"
+        "    mov edx, dword ptr [ecx+eax*2]\n"
+        "    mov word ptr [edi], dx\n"
+        "    mov al, bh\n"
+        "    mov edx, dword ptr [ecx+eax*2]\n"
+        "    mov word ptr [edi+0x2], dx\n"
+        "    shr ebx, 0x10\n"
+        "    mov al, bl\n"
+        "    mov edx, dword ptr [ecx+eax*2]\n"
+        "    mov word ptr [edi+ebp*1], dx\n"
+        "    mov al, bh\n"
+        "    mov edx, dword ptr [ecx+eax*2]\n"
+        "    add esi, 0x5\n"
+        "    mov word ptr [edi+ebp*1+0x2], dx\n"
+        "    ret\n"
+        ".byte 0x8b, 0xff\n"                             /* mov edi, edi: alignment padding of the original */
+        ".Lb2_f6:\n"
+        /* (never taken for op < 0xf6: those were handled above; 0xf6 itself copies from the frame before) */
+        "    cmp al, 0xf6\n"
+        "    jb .Lb2_end\n"
+        "    add esi, 0x1\n"
+        "    mov ecx, dword ptr ds:G_bl16Prev2Offset\n"
+        "    mov eax, dword ptr [edi+ecx]\n"
+        "    mov dword ptr [edi], eax\n"
+        "    add edi, ebp\n"
+        "    mov eax, dword ptr [edi+ecx]\n"
+        "    mov dword ptr [edi], eax\n"
+        "    sub edi, ebp\n"
+        ".Lb2_end:\n"
+        "    ret\n"
+        ".att_syntax prefix\n");
 }
-
-// Motion vector / explicit offset opcodes (op <= 0xf5). Returns the byte offset into delta1.
-static s32 MotionOffset(Bl16BlockCtx *c, u8 op)
-{
-    s32 mv;
-    if (op == 0xf5) {
-        mv = (s16)Rd16(c->src + 1) * 2;
-        c->src += 3;
-    } else {
-        mv = c->mvOffsets[op] * 2;
-        c->src += 1;
-    }
-    return mv + c->prevOffset;
-}
-
-// @ 0x0052E967  Bl16_Block2x2 (asm: esi stream, edi block, ebp pitch)
-static void Bl16_Block2x2(Bl16BlockCtx *c, u8 *block)
-{
-    u8 op = c->src[0];
-    s32 p = c->pitch;
-    if (op <= 0xf5) {
-        CopyBlock(block, p, MotionOffset(c, op), 2);
-        return;
-    }
-    if (op == 0xff || op == 0xf8) {                 // 4 raw pixels: row 0, row 1
-        u32 r0 = Rd32(c->src + 1), r1 = Rd32(c->src + 5);
-        memcpy(block, &r0, 4);
-        memcpy(block + p, &r1, 4);
-        c->src += 9;
-        return;
-    }
-    if (op > 0xfd) {                                // 0xfe raw fill
-        FillBlock(block, p, Rd16(c->src + 1), 2);
-        c->src += 3;
-        return;
-    }
-    if (op == 0xfd) {
-        FillBlock(block, p, c->colorTable[c->src[1]], 2);
-        c->src += 2;
-        return;
-    }
-    if (op > 0xf8) {                                // 0xf9..0xfc
-        FillBlock(block, p, c->paramColors[op - 0xf9], 2);
-        c->src += 1;
-        return;
-    }
-    if (op == 0xf7) {                               // 4 colour-table pixels
-        const u8 *s = c->src;
-        ((u16 *)block)[0] = c->colorTable[s[1]];
-        ((u16 *)block)[1] = c->colorTable[s[2]];
-        ((u16 *)(block + p))[0] = c->colorTable[s[3]];
-        ((u16 *)(block + p))[1] = c->colorTable[s[4]];
-        c->src += 5;
-        return;
-    }
-    // 0xf6: copy from delta0
-    c->src += 1;
-    CopyBlock(block, p, c->prev2Offset, 2);
-}
-
-// Shared body of the 8x8 and 4x4 levels.
-static void BlockLevel(Bl16BlockCtx *c, u8 *block, s32 n)
-{
-    u8 op = c->src[0];
-    s32 p = c->pitch;
-    if (op <= 0xf5) {
-        CopyBlock(block, p, MotionOffset(c, op), n);
-        return;
-    }
-    if (op == 0xff) {                               // four sub-blocks
-        c->src += 1;
-        s32 h = n / 2;
-        u8 *quads[4] = {block, block + h * 2, block + h * p, block + h * p + h * 2};
-        for (s32 i = 0; i < 4; i++) {
-            if (n == 8)
-                BlockLevel(c, quads[i], 4);
-            else
-                Bl16_Block2x2(c, quads[i]);
-        }
-        return;
-    }
-    u16 fill;
-    if (op > 0xfd) {                                // 0xfe raw fill
-        fill = Rd16(c->src + 1);
-        c->src += 3;
-    } else if (op == 0xfd) {
-        fill = c->colorTable[c->src[1]];
-        c->src += 2;
-    } else if (op >= 0xf9) {
-        fill = c->paramColors[op - 0xf9];
-        c->src += 1;
-    } else if (op == 0xf8 || op == 0xf7) {          // glyph
-        u32 colors;
-        u8 g = c->src[1];
-        if (op == 0xf7) {
-            colors = ((u32)c->colorTable[c->src[3]] << 16) | c->colorTable[c->src[2]];
-            c->src += 4;
-        } else {
-            colors = Rd32(c->src + 2);
-            c->src += 6;
-        }
-        if (n == 8)
-            FillGlyph(block, c->glyph8[g].offsets0, c->glyph8[g].count0, c->glyph8[g].offsets1,
-                      c->glyph8[g].count1, colors);
-        else
-            FillGlyph(block, c->glyph4[g].offsets0, c->glyph4[g].count0, c->glyph4[g].offsets1,
-                      c->glyph4[g].count1, colors);
-        return;
-    } else {                                        // 0xf6: copy from delta0
-        c->src += 1;
-        CopyBlock(block, p, c->prev2Offset, n);
-        return;
-    }
-    FillBlock(block, p, fill, n);
-}
-
-// @ 0x0052E40E  Bl16_Block8x8 (asm, register arguments; reached only from Bl16_DecodeBlocks)
-// @ 0x0052E7A3  Bl16_Block4x4 (asm, idem)
-// Both are BlockLevel() above with n = 8 / 4.
+RE_HOOK(0x0052E967, Bl16_Block2x2);
 
 // @ 0x0052E351  Bl16_DecodeBlocks
 // Subcodec 2. prevOffset / prev2Offset are pixel distances from dst to delta1 / delta0.
@@ -750,29 +1081,40 @@ void __cdecl Bl16_DecodeBlocks(u16 *dst, const u8 *src, s32 prevOffset, s32 prev
                                Bl16Glyph4 *glyph4, Bl16Glyph8 *glyph8, const u16 *colorTable)
 {
     (void)unused;
-    Bl16BlockCtx c;
-    c.src = src;
-    c.pitch = width * 2;
-    c.prevOffset = prevOffset * 2;
-    c.prev2Offset = prev2Offset * 2;
-    c.mvOffsets = mvOffsets;
-    c.paramColors = paramColors;
-    c.colorTable = colorTable;
-    c.glyph4 = glyph4;
-    c.glyph8 = glyph8;
+    // The globals the block kernels read (the original also keeps its loop counters and the row skip in globals; nothing
+    // else reads those).
+    RE_GLOBAL(0x007086A4, s32) = prevOffset * 2;
+    RE_GLOBAL(0x007086B4, s32) = prev2Offset * 2;
+    RE_GLOBAL(0x007086AC, s32) = width;
+    RE_GLOBAL(0x00708698, const s16 *) = mvOffsets;
+    RE_GLOBAL(0x007086A0, const u8 *) = (const u8 *)paramColors - 2 * 0xF9;   // biased: the opcode 0xf9.. indexes it
+    RE_GLOBAL(0x007086BC, Bl16Glyph4 *) = glyph4;
+    RE_GLOBAL(0x0070869C, Bl16Glyph8 *) = glyph8;
+    RE_GLOBAL(0x007086B8, const u16 *) = colorTable;
 
+    s32 pitch = width * 2;
     u8 *block = (u8 *)dst;
-    u8 blockRows = (u8)((u32)(height + 7) >> 3);   // u8 counters as in the asm (0 = 256)
-    u8 blockCols = (u8)((u32)(width + 7) >> 3);
-    s32 rowSkip = width * 14;
+    // the original keeps its loop counters (u8, so 0 = 256 passes) and the row skip in globals
+    RE_GLOBAL(0x007086A8, u8) = (u8)((u32)(height + 7) >> 3);    // block rows left
+    RE_GLOBAL(0x007086B0, u8) = (u8)((u32)(width + 7) >> 3);     // block columns per row
+    RE_GLOBAL(0x00708694, s32) = pitch * 7;                      // after a block row: 7 more pixel rows
     do {
-        u8 cols = blockCols;
+        RE_GLOBAL(0x007086A9, u8) = RE_GLOBAL(0x007086B0, u8);   // block columns left
         do {
-            BlockLevel(&c, block, 8);
+            // Bl16_Block8x8: esi = stream (advanced), edi = block, ebp = pitch; the kernel preserves edi / ebp
+            s32 pitchReg = pitch;                      // ecx: the kernel uses it as scratch
+            __asm__ volatile(
+                "push %%ebp\n\t"
+                "mov %%ecx, %%ebp\n\t"
+                "call " RE_SYM(Bl16_Block8x8) "\n\t"
+                "pop %%ebp"
+                : "+S"(src), "+D"(block), "+c"(pitchReg)
+                :
+                : "eax", "ebx", "edx", "cc", "memory");
             block += 16;
-        } while (--cols != 0);
-        block += rowSkip;
-    } while (--blockRows != 0);
+        } while (--RE_GLOBAL(0x007086A9, u8) != 0);
+        block += RE_GLOBAL(0x00708694, s32);
+    } while (--RE_GLOBAL(0x007086A8, u8) != 0);
 }
 RE_HOOK(0x0052E351, Bl16_DecodeBlocks);
 
