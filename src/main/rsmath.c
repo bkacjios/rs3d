@@ -3,6 +3,8 @@
 // Not decompiled yet: the player AT-ST code in this file.
 #include "simulation/object.h"
 #include "simulation/extern.h"
+#include "simulation/camera.h"   // Camera_UpdateCraft
+#include "simulation/craft.h"
 
 RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
 RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
@@ -190,3 +192,16 @@ void __cdecl Euler_Lerp(f32* a, f32* b, f32 t, f32* out)
     out[2] = Angle_Lerp(a[2], b[2], t);
 }
 RE_HOOK(0x00477F1A, Euler_Lerp);
+
+// ---------------------------------------------------------------------------------------------
+// Player AT-ST (the walker cheat, 0x004780ca..)
+
+// 0x00478330: the walker's chase camera follows player 0's craft matrix. The original first sets
+// zoom to speed / 2 when speed > 2.296875, then overwrites it with 1.0 either way. vars is unused.
+void __cdecl PlayerAtst_UpdateCamera(void* vars, f32 dt)
+{
+    (void)vars;
+    CraftVars* cv = (CraftVars*)0x00704D44;   // player 0
+    Camera_UpdateCraft(0, 0.046875f, 0.046875f, &cv->orient, 1.0f, dt);
+}
+RE_HOOK(0x00478330, PlayerAtst_UpdateCamera);

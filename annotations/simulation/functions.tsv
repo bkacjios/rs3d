@@ -88,7 +88,7 @@
 00477f1a	Euler_Lerp	void __cdecl Euler_Lerp(f32 *a, f32 *b, f32 t, f32 *out)	
 00477f7c	Angle_Lerp	f32 __cdecl Angle_Lerp(f32 a, f32 b, f32 t)	shortest way across +-180, result fmod 180
 004780ca	PlayerAtst_Reset	void __cdecl PlayerAtst_Reset(void *vars, u16 status)	resets the player record (g_Players[0]) for the walker
-00478330	PlayerAtst_UpdateCamera	void __cdecl PlayerAtst_UpdateCamera(void *vars, f32 dt)	
+00478330	PlayerAtst_UpdateCamera	void __cdecl PlayerAtst_UpdateCamera(void *vars, f32 dt)	Camera_UpdateCraft(0, 3/64, 3/64, &player 0 orient, 1.0, dt); a speed-based zoom is computed then overwritten
 004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player-driven AT-ST ("rsFoovars", model atst, anim imp_stuff_atst_walk)
 00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk/turn from controller axes
 # --- src/craft (awing.c start 0040b838..0040bbaa: mission-script helpers, file assignment provisional)
@@ -621,7 +621,7 @@
 004778b0	Radar_Reset	void __cdecl Radar_Reset(void)	
 00477981	Radar_ClearMarkers	void __cdecl Radar_ClearMarkers(void)	
 # --- src/main/rsmath.c leftovers
-0047798f	Radar_AddMarker	void __cdecl Radar_AddMarker(void *actor)	up to 32 actors (0064b9e0) [I]
+0047798f	Radar_AddMarker	void __cdecl Radar_AddMarker(void *actor)	up to 32 level actors (0064b9e0, count 0064b9c0); resolves the actor's +0x2c link name offset to the linked actor (0 for "-" or unknown)
 00479d64	PlayerAtst_Fire	void __cdecl PlayerAtst_Fire(void *vars, f32 dt)	AT-ST guns: target, locators, Weapon_Fire [I]
 # --- src/main/score.c (HUD: cockpit display, score, messages)
 0047a0bb	PlayerAtst_Footstep	void __cdecl PlayerAtst_Footstep(void *vars)	ground contact, crush objects [I]
