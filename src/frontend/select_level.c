@@ -441,7 +441,7 @@ RE_HOOK(0x00447F9F, Bridge_Run);
 RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
-RE_FUNC(0x005690D0, void, __thiscall, hal_MtxMulQuat, (HalMatrix* m, const f32* q));
+RE_FUNC(0x005690D0, void, __fastcall, hal_MtxMulQuat, (HalMatrix* m, const f32* q));   // fastcall: q in edx
 RE_FUNC(0x00568870, void, __thiscall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
 
 // 00447483: build the matrices (at +0x1c) of two bridge models from their transform records `ta`/`tb`
