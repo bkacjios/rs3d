@@ -67,8 +67,9 @@ RE_FUNC(0x005889E0, u8,    __stdcall, gsys_StartThread, (u32 id));
 RE_FUNC(0x00593D7B, void,  __cdecl, sndQuitEx, ());
 RE_FUNC(0x0056EED0, void,  __cdecl, hal_FreeAll, ());
 RE_FUNC(0x005846C0, u8,    __cdecl, gsys_FreeTempMemory, ());
-RE_FUNC(0x0056EDD0, u8,    __fastcall, hal_SetMode, (u32 width, u32 height, u32 bpp, u32 a, u32 b, u32 fullscreen,
-                                                      u32 unk09, u32 driverType, u32 unk00));
+// ecx width, edx height, 7 stack args (ret 0x1c): bpp, borderTop, borderBottom, unused, unused, driver (6th), vsync (7th)
+RE_FUNC(0x0056EDD0, u8,    __fastcall, hal_SetMode, (u32 width, u32 height, u32 bpp, u32 borderTop, u32 borderBottom,
+                                                      u32 unused1, u32 unused2, u32 driverType, u32 vsync));
 RE_FUNC(0x00593CC1, s32,   __fastcall, sndInitEx, (u32 sampleRate, u32 enabled, u32 voices, u32 channels,
                                                     u32 unk08, u32 quality));
 
