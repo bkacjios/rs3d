@@ -156,3 +156,46 @@ void Audio_UpdateListener(void)
     sndAddListener(&g_audioListener, g_listenerPos, g_listenerDir, g_listenerDir, g_listenerUp, 2.0f, 2.0f, 50.0f, 0, 0x7f);
 }
 RE_HOOK(0x0045d380, Audio_UpdateListener);
+
+// 0x00474ded: frame rate driven terrain detail control (misfiled under the particle code). fps < 15 lowers the two detail
+// distances, fps > 20 raises them (low in 14.8..16, high up to 24); the result goes to World_SetDetail as raw float bits.
+// Returns whether either value changed. The original computes in x87 with double constants and rounds only on store.
+RE_FUNC(0x004D8A8C, void, __cdecl, World_SetDetail_Raw, (u32 low, u32 high));
+#define g_detailLow      RE_GLOBAL(0x005F9928, f32)
+#define g_detailHigh     RE_GLOBAL(0x005F992C, f32)
+#define g_detailLowPrev  RE_GLOBAL(0x0064B8A8, f32)
+#define g_detailHighPrev RE_GLOBAL(0x0064B8AC, f32)
+
+u8 Particle_AdaptDetailLevel(f32 dt)
+{
+    f32 fps = 1.0f / dt;
+    bool slow = fps < 15.0f;
+    bool fast = !(fps <= 20.0f);
+    g_detailLowPrev = g_detailLow;
+    g_detailHighPrev = g_detailHigh;
+    if (slow) {
+        if (!((long double)g_detailHigh <= 16.0L)) {
+            g_detailHigh = (f32)((long double)g_detailHigh - (long double)0.2);
+        } else if (!(g_detailHigh <= g_detailLow)) {
+            g_detailHigh = (f32)((long double)g_detailHigh - (long double)0.1);
+        } else {
+            g_detailHigh = g_detailLow;
+            if (!((long double)g_detailLow <= (long double)14.8))
+                g_detailLow = (f32)((long double)g_detailLow - (long double)0.1);
+            else
+                g_detailLow = 14.8f;
+            if (g_detailHigh < g_detailLow)
+                g_detailHigh = g_detailLow;
+        }
+    } else if (fast) {
+        if ((long double)g_detailLow < 16.0L)
+            g_detailLow = (f32)((long double)g_detailLow + (long double)0.1);
+        if (g_detailHigh < g_detailLow)
+            g_detailHigh = g_detailLow;
+        else if ((long double)g_detailHigh < 24.0L)
+            g_detailHigh = (f32)((long double)g_detailHigh + (long double)0.1f);
+    }
+    World_SetDetail_Raw(*(u32*)&g_detailLow, *(u32*)&g_detailHigh);
+    return !(g_detailLowPrev == g_detailLow && g_detailHighPrev == g_detailHigh);
+}
+RE_HOOK(0x00474ded, Particle_AdaptDetailLevel);
