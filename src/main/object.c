@@ -8,6 +8,7 @@
 #include "simulation/object.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
+#include <string.h>
 
 #define g_modelBuckets      RE_ARRAY(0x0064B240, u16)
 #define g_modelEvenCount    RE_GLOBAL(0x0064B274, s32)
@@ -581,3 +582,243 @@ ModelLocator* __cdecl Model_GetLocatorRaw(ModelInst* inst, char* name, s32 sub)
     return (ModelLocator*)(g + sub * 0x24 + 8);
 }
 RE_HOOK(0x00472398, Model_GetLocatorRaw);
+
+// ---------------------------------------------------------------------------------------------
+// Instance helpers (round 19)
+
+RE_FUNC(0x0056B4B0, u32, __fastcall, obj_CompileObject, (HalObject* obj, HalMatrix* parent, void* view));
+RE_FUNC(0x0056E960, void, __fastcall, obj_ClearObjectViewFlags, (HalObject* obj));
+RE_FUNC(0x00569100, u32, __fastcall, obj_SphereInView,
+        (void* view, HalMatrix* m, HalVec3* center, f32 radius, f32* outDepth));
+
+// Locator iterator (Model_LocatorIterFirst/Next): the group name, its locator count and the
+// next group. Quirk kept: the name is copied with strcpy, so a 6-character group name runs on
+// into the node and count bytes (count is rewritten right after).
+typedef struct LocatorIter {
+    char        name[6];    // +0x00
+    u16         count;      // +0x06
+    const char* next;       // +0x08 next group, NULL when done
+} LocatorIter;
+
+// 004719a6: sphere test of the frame position against the view; inst is unused.
+u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 scale)
+{
+    (void)inst;
+    f32 depth;
+    return (u8)obj_SphereInView(view, NULL, (HalVec3*)frame, scale, &depth);
+}
+RE_HOOK(0x004719A6, Model_IsVisible);
+
+// 0046f9ba: compiles the display lists of every object in the node tree (siblings and
+// children) except those in skipList, whose 12-byte entries start with the object pointer
+// and end with a NULL entry.
+void __cdecl Model_CompileNodeTree(HalNode* node, void** skipList)
+{
+    for (; node != NULL; node = node->next) {
+        for (HalObject* obj = node->objects; obj != NULL; obj = obj->next) {
+            s32 i = 0;
+            while (skipList[i * 3] != NULL && obj != skipList[i * 3])
+                i++;
+            if (skipList[i * 3] == NULL)
+                obj_CompileObject(obj, NULL, NULL);
+        }
+        if (node->children != NULL)
+            Model_CompileNodeTree(node->children, skipList);
+    }
+}
+RE_HOOK(0x0046F9BA, Model_CompileNodeTree);
+
+// Single-object instance (0x9c bytes): ModelInst header, one node at +0x0c, one HalObject at
+// +0x58 that shares the model's first object (source).
+#define SINST_NODE(i)   ((HalNode*)((u8*)(i) + 0x0c))
+#define SINST_OBJ(i)    ((HalObject*)((u8*)(i) + 0x58))
+
+// 00470b6f: buf may be NULL (allocated). Bumps the model's reference count.
+ModelInst* __cdecl Model_CreateSingleInst(ModelDef* def, ModelInst* buf)
+{
+    ModelInst* inst = buf;
+    if (inst == NULL) {
+        inst = gsys_malloc(0x9c, 0);
+        if (inst == NULL)
+            Assert_Fail("in != NULL", kFile, 0x2a8);
+    }
+    inst->def = def;
+    def->refCount++;
+    inst->lodDist = NULL;
+    inst->flags = 1;
+    inst->lod = 0;
+    inst->sphereSlot = 0;
+    HalNode* node = SINST_NODE(inst);   // its next/prev are the instance's draw links
+    node->children = NULL;
+    node->unk_08 = 0;
+    node->next = NULL;
+    node->prev = NULL;
+    node->objects = SINST_OBJ(inst);
+    node->unk_14 = 0;
+    HalObject* obj = SINST_OBJ(inst);
+    obj->unk_04 = 0;
+    obj->next = NULL;
+    obj->source = ((HalObject**)def->lod[0])[1];
+    obj->flags = 4;
+    obj_ClearObjectViewFlags(obj);
+    return inst;
+}
+RE_HOOK(0x00470B6F, Model_CreateSingleInst);
+
+// 00470c63: private copy of the model's first object (its size is stored in the dword before
+// it), with the mesh pointers moved into the copy; NULL if no model has that name.
+ModelInst* __cdecl Model_CloneSingleInst(char* name)
+{
+    u16 e = Model_Lookup(name);
+    if (e == ODIR_END)
+        return NULL;
+    ModelDef* def = (ModelDef*)g_modelDir[e].def;
+    u8* src = ((u8**)def->lod[0])[1];
+    u32 size = ((u32*)src)[-1];
+    ModelInst* inst = gsys_malloc(size + 0x58, 0);
+    if (inst == NULL)
+        Assert_Fail("in != NULL", kFile, 0x2de);
+    HalObject* obj = SINST_OBJ(inst);
+    hal_MemCopy(obj, src, size);
+    inst->def = g_modelDir[e].def;
+    inst->lodDist = NULL;
+    inst->flags = 0x1001;
+    inst->lod = 0;
+    inst->sphereSlot = 0;
+    HalNode* node = SINST_NODE(inst);
+    node->children = NULL;
+    node->unk_08 = 0;
+    node->next = NULL;
+    node->prev = NULL;
+    node->objects = obj;
+    node->unk_14 = 0;
+    obj->unk_04 = 0;
+    obj->next = NULL;
+    obj->flags &= ~8u;
+    // Relocate the mesh header and its polygon pointer from src into the copy (not a refCount
+    // bump: the original does not touch def->refCount here).
+    obj->prims = (u8*)inst + 0x58 + ((u8*)obj->prims - src);
+    HalMesh* mesh = obj->prims;
+    mesh->polys = (u32*)((u8*)inst + 0x58 + ((u8*)mesh->polys - src));
+    obj_ClearObjectViewFlags(obj);
+    return inst;
+}
+RE_HOOK(0x00470C63, Model_CloneSingleInst);
+
+// 00470e81: vertex colours of a cloned single object = the model's colours * rgba / 255
+// (8.8 fixed point). Polygon flag 0x10: three colours (0x8: four, the fourth from colour 0).
+void __cdecl Model_TintInst(ModelInst* inst, u8* rgba)
+{
+    s32 k[4];
+    for (int c = 0; c < 4; c++)
+        k[c] = ((s32)rgba[c] << 8) / 0xff;
+    HalMesh* mesh = SINST_NODE(inst)->objects->prims;
+    u8* dst = (u8*)mesh->polys;
+    HalNode* root = Def(inst)->root;
+    u8* src = (u8*)((HalMesh*)root->objects->prims)->polys;
+    for (s32 n = (s32)mesh->numPolys; n > 0; n--) {
+        u32 ofs = (((u32*)dst)[1] & 0x3f000) >> 10;
+        u8* d = dst + ofs;
+        u8* s = src + ofs;
+        for (int c = 0; c < 4; c++)
+            d[c] = (u8)((s[c] * k[c]) >> 8);
+        if (*(u32*)dst & 0x10) {
+            for (int c = 0; c < 8; c++)
+                d[4 + c] = (u8)((s[4 + c] * k[c & 3]) >> 8);
+            if (*(u32*)dst & 8) {
+                for (int c = 0; c < 4; c++)
+                    d[0xc + c] = (u8)((s[c] * k[c]) >> 8);
+            }
+        }
+        u32 len = (((u32*)dst)[1] & 0x3f000000) >> 22;
+        dst += len;
+        src += len;
+    }
+}
+RE_HOOK(0x00470E81, Model_TintInst);
+
+// One colour channel times a float tint, clamped to 0..255 (NaN gives 0, as the x87 compare).
+static u8 Tint_Channel(u8 c, f32 t)
+{
+    f32 v = (f32)c * t;
+    if (!(v >= 0.0f))
+        return 0;
+    if (!(v < 256.0f))
+        return 255;
+    return (u8)(s32)v;
+}
+
+// 004729d4: multiplies the vertex colours (rgb only) of every mesh polygon in the object list
+// by tint[3] in place.
+void __cdecl Model_TintObjects(HalObject* objList, f32* tint)
+{
+    for (HalObject* obj = objList; obj != NULL; obj = obj->next) {
+        for (HalMesh* mesh = obj->prims; mesh != NULL; mesh = mesh->next) {
+            if (mesh->polys == NULL)
+                continue;
+            u32* p = mesh->polys;
+            for (u32 i = 0; i < mesh->numPolys; i++) {
+                u8* d = (u8*)p + ((p[1] & 0x3f000) >> 10);
+                if ((p[0] & 0x10) == 0) {
+                    for (int c = 0; c < 3; c++)
+                        d[c] = Tint_Channel(d[c], tint[c]);
+                } else {
+                    for (int v = 0; v < 3; v++)
+                        for (int c = 0; c < 3; c++)
+                            d[v * 4 + c] = Tint_Channel(d[v * 4 + c], tint[c]);
+                    if (p[0] & 8) {
+                        for (int c = 0; c < 3; c++)
+                            d[0xc + c] = Tint_Channel(d[0xc + c], tint[c]);
+                    }
+                }
+                p = (u32*)((u8*)p + ((p[1] & 0x3f000000) >> 22));
+            }
+        }
+    }
+}
+RE_HOOK(0x004729D4, Model_TintObjects);
+
+// 004730ec: Model_TintObjects over the node tree (siblings and children).
+void __cdecl Model_TintNodes(HalNode* node, f32* tint)
+{
+    for (; node != NULL; node = node->next) {
+        if (node->objects != NULL)
+            Model_TintObjects(node->objects, tint);
+        if (node->children != NULL)
+            Model_TintNodes(node->children, tint);
+    }
+}
+RE_HOOK(0x004730EC, Model_TintNodes);
+
+// 0047244e: first locator group of the instance's model; 0 if it has none.
+u8 __cdecl Model_LocatorIterFirst(ModelInst* inst, LocatorIter* it)
+{
+    it->next = NULL;
+    it->name[0] = '\0';
+    it->count = 0;
+    const char* g = Def(inst)->locators;
+    if (g == NULL || *g == '\0')
+        return 0;
+    strcpy((char*)it, g);
+    it->count = (u8)g[7];
+    it->next = Locator_NextGroup(g);
+    return 1;
+}
+RE_HOOK(0x0047244E, Model_LocatorIterFirst);
+
+// 004724c7
+u8 __cdecl Model_LocatorIterNext(LocatorIter* it)
+{
+    const char* g = it->next;
+    if (g != NULL && *g != '\0') {
+        strcpy((char*)it, g);
+        it->count = (u8)g[7];
+        it->next = Locator_NextGroup(g);
+        return 1;
+    }
+    it->next = NULL;
+    it->name[0] = '\0';
+    it->count = 0;
+    return 0;
+}
+RE_HOOK(0x004724C7, Model_LocatorIterNext);

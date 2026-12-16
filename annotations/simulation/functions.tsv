@@ -629,7 +629,7 @@
 0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(HudFace *face, HalObject **obj, s8 flag)	asserts vertex_num == 4 and face_num == 1; corners sorted by screen x/y; mesh polys -> face+0x20 (Cockpit_InitLights, Hud_Handler)
 0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	sprite poly material id<<16 at +0x28, colour at +0x44; id 0xffff hides (+0x20 |= 0x100)
 0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object (Hud, 0xf64 B in score.c): 1 create, 2 free, 3 update, 4 draw, 5 wipe (data f32 rate), 0xc reset
-0047bbaa	Hud_Layout	void __cdecl Hud_Layout(Hud *h, s32 slot, u16 *tex, s16 (*pos)[2], s16 x, s16 y, f32 scale, u32 flags)	sprite slot at hud+0x3c+slot*0x30; flags 1 unscaled size, 2 unscaled position; colour white
+0047bbaa	Hud_Layout	void __cdecl Hud_Layout(Hud *h, s32 slot, u16 *tex, s16 *pos, s16 x, s16 y, f32 scale, u32 flags)	sprite slot at hud+0x3c+slot*0x30; flags 1 unscaled size, 2 unscaled position; colour white
 0047bd10	Hud_DrawHealth	void __cdecl Hud_DrawHealth(Hud *h, f32 dt)	craft icon colours from health (palette 005fa1e8), low-health pulse, damage flash
 0047c1af	Hud_UpdateTimers	void __cdecl Hud_UpdateTimers(Hud *h)	secondary icon (+0xf61) and upgrade level (+0xf62) from g_ProfileSecondary and upgrade bits (name kept)
 0047c2cc	Hud_PauseInput	u8 __cdecl Hud_PauseInput(s32 player, s32 which)	0 up 1 down 2 left 3 right 4 back 5 none 6 select; pad read is always player 0
