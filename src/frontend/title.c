@@ -3208,3 +3208,40 @@ void __cdecl Title_CreateLayer(u8** list, f32 b, f32 c, f32 d)
     }
 }
 RE_HOOK(0x004503E5, Title_CreateLayer);
+
+// 004505f2: fade in the three "r_logo_ref" slot-card logos: per card (scale = t * 0.4 * card.scale *
+// card.alpha-ish fields, drawn when > 0.005) spin the card's angle (+0x44) and put its matrix on the
+// object list at 0064970c, at screen position (x + 128) * 0.0352, (y + 160) * 0.02842 - 2.3 and depth 15.
+void __cdecl Title_UpdateLogoFade(u32 a, f32 t)
+{
+    (void)a;
+    if (!(t > 0.05f))
+        return;
+    for (u8 i = 0; i < 3; i++) {
+        u8* s = SLOT(i);
+        if (s[0x15] == 0)
+            continue;
+        f32 scale = (f32)((double)t * (double)0.4f * (double)*(f32*)(s + 8) * (double)*(f32*)(s + 0x18) * (double)*(f32*)(s + 0x1c));
+        if (!(scale > 0.005f))
+            continue;
+        f32 x = (f32)(((f32)*(s16*)(s + 4) + 128.0f) * 0.0352f);
+        f32 y = (f32)(((f32)*(s16*)(s + 6) + 160.0f) * 0.02842f - 2.3f);
+        u8* node = RE_ARRAY(0x006493F8, u8*)[i] + 0xc;
+        HalMatrix* m = (HalMatrix*)(node + 0x1c);
+        hal_MtxSetScale(m, scale, scale, scale);
+        hal_MtxRotateX(m, 180.0f);
+        *(f32*)(s + 0x44) = (f32)((double)*(f32*)(s + 8) / 2.0 + 2.0 + (double)*(f32*)(s + 0x44));
+        f32 ang = (f32)(crt_fmod((double)*(f32*)(s + 0x44), 180.0) - 90.0);
+        *(f32*)(s + 0x44) = (f32)((double)Math_SmoothStep((f32)(crt_fabs((double)ang) / 90.0)) * (double)3.5f + (double)*(f32*)(s + 0x44));
+        hal_MtxRotateY(m, ang);
+        hal_MtxRotateZ(m, 180.0f);
+        hal_MtxAddTranslation(m, x, y, 15.0f);
+        u8** head = &RE_GLOBAL(0x0064970C, u8*);
+        *(u8**)node = *head;
+        if (*head != NULL)
+            *(u8**)(*(u8**)node + 4) = node;
+        *(u8**)(node + 4) = NULL;
+        *head = node;
+    }
+}
+RE_HOOK(0x004505F2, Title_UpdateLogoFade);
