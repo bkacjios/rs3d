@@ -179,7 +179,8 @@ __attribute__((noipa)) void __cdecl Hangar_LoadShadows(void)
 #ifdef RE_FIXES
         HalMaterial mat = {};   // RE_FIXES: zeroed; the original leaves all but the flags uninitialised
 #else
-        HalMaterial mat;
+        HalMaterial mat;        // the callee (reset 1) overwrites flags, scales and unk_0c/unk_10 and copies the rest
+        mat.name[0] = 0;        // it also runs strlen(name) under an assert (<= 16): an unset name could fail it here
 #endif
         mat.flags = 1;
         mat.scaleU = 1.0f;

@@ -1,6 +1,7 @@
 // Object type Atst (original src/Objects/ATST.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "missions/objects.h"
+#include "audio/sfx.h"
 
 // 0x004944CA: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl Atst_PlaySfx_21_A(HalVec3* pos)
@@ -646,12 +647,19 @@ s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
         AiRec* ai = VarAt(AiRec*, vars, 0x38);
         if (VarAt(s8, vars, 0xfa) == 2) {                   // shooting at the wreck: sparks or a small explosion at the hit point
             if (hit->pos != NULL) {
-                // (the original recomputes "state == 2 ? 0.15 : 0.4" here, so the 0.4 and the smoke-puff branch behind
-                // "state != 2" below it are dead code)
-                if (hit->type == 0xc)
-                    Sfx_SpawnBurningWreck((HalVec3*)hit->pos, 0xffff, 0.15000000596046448f, 0);
-                else
-                    Explosion_Spawn((HalVec3*)hit->pos, 0.15000000596046448f);
+                // The original recomputes the size as "state == 2 ? 0.15 : 0.4" here, so the 0.4 and the
+                // smoke-puff branch behind "state != 2" below are dead.
+                f32 size = VarAt(s8, vars, 0xfa) == 2 ? 0.15000000596046448f : 0.4000000059604645f;
+                if (hit->type == 0xc) {
+                    Sfx_SpawnBurningWreck((HalVec3*)hit->pos, 0xffff, size, 0);
+                } else if (VarAt(s8, vars, 0xfa) != 2) {
+                    HalVec3 at;
+                    Sfx_BacktrackPos((f32*)hit->pos, NULL, &at.x, 0.2f);
+                    Sfx_SpawnSmokePuff(&at, 0.05f, 0.2f);
+                    Explosion_Spawn(&at, 0.2f);
+                } else {
+                    Explosion_Spawn((HalVec3*)hit->pos, size);
+                }
             }
         } else {
             Sfx_SpawnImpactByType((u8*)data);

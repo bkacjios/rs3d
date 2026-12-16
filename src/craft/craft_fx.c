@@ -265,7 +265,12 @@ RE_HOOK(0x00414510, EngineSound_Handler);
 // frontend.
 u16 __cdecl Glow_LoadTexture(char* name)
 {
-    HalMaterial tmpl;   // name is left uninitialised, as in the original
+#ifdef RE_FIXES
+    HalMaterial tmpl = {};   // RE_FIXES: zeroed; the original leaves the name (and unk_11) uninitialised
+#else
+    HalMaterial tmpl;        // name is left uninitialised, as in the original (see select_craft.c: strlen assert)
+    tmpl.name[0] = 0;
+#endif
     u32 size = gsys_GetResourceLength(g_DataArchive, name);
     u8* data = (u8*)gsys_malloc(size, 0);
     if (data == NULL)

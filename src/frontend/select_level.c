@@ -307,7 +307,7 @@ void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
 #ifdef RE_FIXES
         HalMaterial mat = {};   // RE_FIXES: zeroed; the original leaves all but the flags and name uninitialised
 #else
-        HalMaterial mat;
+        HalMaterial mat;        // the callee (reset 1) overwrites flags, scales and unk_0c/unk_10, the rest is only copied
 #endif
         mat.flags = 1;
         mat.scaleU = 1.0f;

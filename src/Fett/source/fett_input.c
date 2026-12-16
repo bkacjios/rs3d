@@ -228,7 +228,7 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
             s32 ctrled = (keyDown(0x166) != 0 || keyDown(0x167) != 0);
             s32 dx = 0, dy = 0;
             s32 handle = shifted ? 3 : 9;
-            // (the original also keeps a "drag" variable initialised to -1 that is never changed)
+            s32 drag = -1;   // never changed in the original: the drag code below is dead
             s32 key = ctl_KeyboardRead();
             switch (key) {
             case '+':
@@ -303,6 +303,8 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                     FettDirty_Flush(0);
                     FettObject_Relayout(obj, ticks, 1, 1);
                     FettObject_ResizeDrag(obj, handle, dx, dy, screen->width, screen->height, 0);
+                    if (drag >= 0)
+                        FettObject_ResizeDrag(obj, handle, -dx, dy, screen->width, screen->height, 0);
                     FettObject_Relayout(obj, ticks, 1, 1);
                     FettObject_DrawAll(screen, unused, ticks, editorMode);
                     ((VideoPresentFn)g_videoSvc[2])(screen, 0, 0, unused);

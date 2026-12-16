@@ -31,7 +31,34 @@ builds our safer variant (README, "Build options").
 | src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
 | src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tools/frontend/emu/t_reset.py) |
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |
-| src/frontend/select_level.c select_craft.c cutscene.c | HalMaterial / CsMissile locals | only a few fields set | C | RE_FIXES = zeroed |
+| src/frontend/select_level.c select_craft.c cutscene.c, src/craft/craft_fx.c | Bridge_LoadCraftIcons, Hangar_LoadShadows, Cutscene_UpdateMissiles, Glow_LoadTexture | HalMaterial / CsMissile locals with only a few fields set (the HalMaterial callee, reset 1, overwrites flags, scales and unk_0c/unk_10; the rest is copied and name goes through a strlen <= 16 assert, so the default build sets only `name[0] = 0` where the original leaves it unset; CsMissile state 4 never reads the unset fields) | C | RE_FIXES = zeroed |
+
+| src/Objects/StormTrooper.c | Trooper_UpdateFollowLeader (4abe94), Trooper_Handler (4aaaa0) | dead else branches behind `if (1)` (UpdateFollowGun call; timed once-per-second update through +0x68) | A | - |
+| src/main/sfx_obj.c | Sfx_Init (482082) | dead level switch for the glow cache size behind `if (1)` | A | - |
+| src/Objects/ATST.c | Atst_Handler (492bc0) | hit on the wreck: size `state == 2 ? 0.15 : 0.4` and the dead smoke-puff branch (Sfx_BacktrackPos) | A | - |
+| src/Fett/source/fett_input.c | FettObject_HandleInput (4ede73) | dead `drag` local (-1) and the second ResizeDrag it guards | A | - |
+
+## Unset values checked for reachability (default build leaves them unset, RE_FIXES gives a value)
+
+| value | where | reachable? | evidence |
+|---|---|---|---|
+| `eye` | xwing.c Hud_ReticlePoints | only if viewport 0 is inactive while the cockpit camera (mode 3) is drawn: not in play | an unset pointer would be dereferenced next, the original crashes too |
+| `obj` | title.c Intro_Run | only with byte 0x704253 (GameInfo.unk_33) set; the original dereferences stack garbage there | crashes in the original too |
+| `sel` | fett_dialogs.c SetLocationDialog | empty Fett object list (editor tool) | crashes in the original too |
+| `other` | O_map.c FettMapNode_Refresh | no: obj itself is in the list it scans | by construction |
+| `P` (O_map.c:631) | NavMap_Draw | no: compiler false positive, P[n-1] is written before it is read | by construction |
+| `result` | Code.c Script_Compile | only when the thread table is full | t_script, 228 runs, 0 failed |
+| `r` | Exec.c Clami_EvalOperator | only for operator ids the parser never produces | t_script |
+| `value` | Symbol.c Symtab_GetValue (442) | only for variable types above 13 (the original also jumps through its table there) | listing |
+| `value` | Symbol.c Clami_StepExpression (1469) | when n->skip != 0 (skipped code); the stored operand is never used while skipping | t_script pokes every stale word (31804 verified in the earlier run) |
+| `nearest` | towcable.c TowCable_CheckWrap | only if all four legs are 1000 or more away; then `best > radius` returns before it is used | by construction |
+| HomingMsg tail | xwing.c Secondary_Fire type 9 | the receiver (Missile_Modify, kind 0 on projectile type 0xe) reads only `kind` | read in wpn_missile.c |
+| `card` | main.c SoundCard | registry value missing: original compares garbage with "FALSE" | never equal in practice |
+| `ok` | game_settings.c | fixed by the coordinator (2087ad0), proven with t_reset.py |  |
+
+Not changed, no deviation: Glow_Free (4153ae) already frees both engRest words as the original does; Shell_CopyDisplayConfig
+(4da1db) is hooked in src/pc/pc_shell_fett.c (the by-value struct is an ordinary cdecl parameter); Tally_Run already keeps
+the dead spin-direction else branch.
 
 ## D: deliberate fix
 
@@ -51,7 +78,5 @@ src/main/camera.c (Camera speed controller and look-back blend): the frame-rate 
 | src/Objects/WorldDevastator.c:551,583,760 | corner points / message words | stack garbage for masks outside 3..12 | C | unreachable; defined zeros |
 | src/Fett/source/fett_draw.c:187 | FettAnim_Draw | r unset when the animation ended | C | kept 0: value only compared with 4 and < 0, which a garbage word could trigger; a stack word cannot be reproduced |
 | src/frontend/load_save.c:446, src/frontend/select_craft.c:1169, cutscene.c:2247, title.c:1212, craft_fx.c:268, world_pc.c:71, sky.c:218, tile_cache.c:282, controller.c:601, towcable.c:205/343, t16.c:67, cockpit.c:1837/1890/2223, ai.c:745, wpn_missile.c:323, D_bloc16.c:813, lec_modules.c:291, fett_objects.c:409, hal_misc.c:492 | various | unset locals or struct tails, never read or unreachable | C | not changed this round; each is either never read, guarded by an earlier test, or only reachable with corrupt data |
-| src/pc/pc_profile.c:76 | AppDescriptor copy (4da1db) | not hooked: descriptor passed by value | A | open: needs a by-value struct hook |
 | src/Libs/insane/source/ANIMATE/Pageres.c:235, Text.c:626, dlg_main.c:202, gsys_window.c:128, gsys_arena.c:228, gsys_thread.c:164 | | comments describe the original's behaviour, code reproduces it | - | no deviation |
 | src/hal/*, src/glide_glue/*, src/musyx/*, src/dx_glue (renderer notes), annotations/audio | hal_IsRenderReady (3 bytes), hal_DLBlockFromData (4), d3d_Nop, thunk_glide_TexNextFrame not hooked; glide_*, hal.c:341 / hal_misc.c:266 / hal_view.c:88 unrounded return and stale locals; musyx hw.c engine-0 branches and salFpu_* not ported; gsm.c dead code | other files | A | listed only, not edited |
-| notes not yet restored | Tally_Run dead else (spin direction local), trooper `_lo` dead variants behind `if (1)`, Sfx_Init dead level switch (glow cache count), Atpt hit-on-wreck dead branches, Glow_Free uninitialised engRest, FettObject_HandleInput dead drag code, Intro model spin | | A | open |

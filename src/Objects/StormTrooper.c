@@ -43,16 +43,20 @@ RE_HOOK(0x004ABDD2, Trooper_SelectTarget);
 
 // 0x004ABE94: formation following (pitch +0x4c, yaw +0x48). When the group code reports a follow the attack state
 // (+0x64) is set to 3. The original also has a never taken else branch calling Trooper_UpdateFollowGun (0x4ABE16):
-// the condition is the constant 1 (macro leftover), so it is dropped here.
+// the condition is the constant 1 (macro leftover).
+void __cdecl Trooper_UpdateFollowGun(void* vars, f32 dt);
 __attribute__((noinline)) void __cdecl Trooper_UpdateFollowLeader(void* vars, f32 dt)
 {
-    (void)dt;
     if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1) {
         u8 saved[0x30];
         memcpy(saved, vars, sizeof saved);
         Obj_TiltFrameForFollow(vars, saved, VarAt(f32, vars, 0x4c), VarAt(f32, vars, 0x48));
-        if (AiGroup_UpdateFollow(VarAt(void*, vars, 0x38)) == 1)
-            VarAt(u16, vars, 0x64) = 3;
+        if (AiGroup_UpdateFollow(VarAt(void*, vars, 0x38)) == 1) {
+            if (1)
+                VarAt(u16, vars, 0x64) = 3;
+            else
+                Trooper_UpdateFollowGun(vars, dt);
+        }
         memcpy(vars, saved, sizeof saved);
     }
 }
@@ -321,12 +325,24 @@ s32 __cdecl Trooper_Handler(GameObj* obj, s16 msg, void* data)
             VarAt(u16, vars, 0x62) = TexAnim_GetFrame_(((u16*)g_TrooperAnimIds)[VarAt(s16, vars, 0x60) * 2]);
             L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
             AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
-            // Only the stormtroopers aim and steer; the other kinds just follow their path. (The original has a timed
-            // alternative guarded by the constant 1, never compiled in.)
-            if (VarAt(s16, vars, 0x60) == 0 && VarAt(s16, vars, 0x62) > 1) {
-                Trooper_SelectTarget(vars, dt);
-                Trooper_UpdateMove(vars, dt);
-                Trooper_UpdateFollowLeader(vars, dt);
+            // Only the stormtroopers aim and steer; the other kinds just follow their path. The original has a
+            // timed alternative (once per second through +0x68) guarded by the constant 1: dead.
+            if (VarAt(s16, vars, 0x60) == 0) {
+                if (1) {
+                    if (VarAt(s16, vars, 0x62) > 1) {
+                        Trooper_SelectTarget(vars, dt);
+                        Trooper_UpdateMove(vars, dt);
+                        Trooper_UpdateFollowLeader(vars, dt);
+                    }
+                } else {
+                    VarAt(f32, vars, 0x68) = VarAt(f32, vars, 0x68) + dt;
+                    if (!(VarAt(f32, vars, 0x68) < 1.0f)) {
+                        VarAt(f32, vars, 0x68) = VarAt(f32, vars, 0x68) - 1.0f;
+                        Trooper_SelectTarget(vars, dt);
+                        Trooper_UpdateMove(vars, dt);
+                        Trooper_UpdateFollowLeader(vars, dt);
+                    }
+                }
             }
             break;
         case 3:                                           // stopping to shoot: wait for the first frame of the animation

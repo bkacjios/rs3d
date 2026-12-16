@@ -73,7 +73,7 @@ static inline FettGetFn FettGet() { return (FettGetFn)g_FettDb[6]; }
 static inline FettSetFn FettSet() { return (FettSetFn)g_FettDb[7]; }
 
 // 004da1db: copies the video and hal descriptor fields of src into dst.
-// Not hooked here: the AppDescriptor is passed by value and owned by the shell glue.
+// Hooked in pc_shell_fett.c (Shell_CopyDisplayConfig; the descriptor is passed by value).
 
 // 004da20b: pushes the current pilot's ProfileSettings to the game globals and controller.
 void __cdecl Settings_Apply()

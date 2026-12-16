@@ -447,7 +447,18 @@ void __cdecl Sfx_Init(void)
             Model_FreeInst(mi);
         }
     }
-    g_glowFreeCount = 0xff;
+    if (1) {
+        g_glowFreeCount = 0xff;
+    } else {   // dead: a switch on the level behind an always true test
+        switch (g_CurrentLevel) {
+        case 0: case 4: case 9: case 10:
+            g_glowFreeCount = 0xaa;
+            break;
+        default:
+            g_glowFreeCount = 0;
+            break;
+        }
+    }
     if (g_glowFreeCount > 0) {
         g_glowFreeList = gsys_malloc(g_glowFreeCount, 0);
         g_glowFrames = gsys_malloc(g_glowFreeCount * 0x30, 0);
