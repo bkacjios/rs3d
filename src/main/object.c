@@ -1158,8 +1158,9 @@ _Static_assert(sizeof(ModelDef) == 0x74, "ModelDef");
 // every object. With g_OpkgType > 0 the first letter of the file name becomes that digit if such
 // a file exists. Names with "koelsch"/"kolsch" always come from resource group 1; "koelsch"
 // itself is never tinted.
-// The original has a second way to load (chosen by a local that is always 0): compile every
-// object at once, then keep only the first headerSize + 4 bytes. It is dead and left out.
+// The original has a second way to load, chosen by a local (`compile`) that is always 0: allocate
+// the file with flag 4 as well, compile every object at once, then keep only a copy of the first
+// headerSize + 4 bytes. It is dead; it is written out as the original has it.
 // Quirk kept: a package without materials returns early, leaking the .HMT, and loads no models.
 void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlags)
 {
@@ -1167,6 +1168,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     char* variant = NULL;
     s32 type = g_OpkgType;
     s32 group = g_LevelResGroup;
+    u8 compile = 0;
     sprintf(file, "%s_HMT", name);
     if (type > 0) {
         variant = file;
@@ -1226,14 +1228,25 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     if (type > 0)
         *variant = (char)(type + '0');
     size = gsys_GetResourceLength(g_LevelResGroup, file);
-    HobFile* opkg = (HobFile*)gsys_malloc(size, 0x100);
+    HobFile* opkg = (HobFile*)gsys_malloc(size, compile ? 0x104 : 0x100);
     if (opkg == NULL)
         opkg = (HobFile*)gsys_malloc(size, 0x100);      // the original tries again the same way
     if (opkg == NULL)
         Assert_Fail("opkg != NULL", kFile, 0x16f);
     Opkg_ReadResource(file, size, opkg);
 
-    u32 base = (u32)opkg;
+    u32 srcBase = (u32)opkg;
+    u32 base = srcBase;
+    HobFile* fileBlock = NULL;
+    if (compile) {
+        fileBlock = opkg;
+        opkg = (HobFile*)gsys_malloc(fileBlock->headerSize + 4, 0x100);
+        if (opkg == NULL)
+            Assert_Fail("opkg != NULL", kFile, 0x17d);
+        hal_MemCopy(opkg, fileBlock, fileBlock->headerSize + 4);
+        srcBase = base;
+        base = (u32)opkg;
+    }
     for (s32 i = 0; i < (s32)opkg->numModels; i++) {
         ModelDef* def = &opkg->model[i];
         def->flags = 1;
@@ -1269,7 +1282,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
                     if (lod > 0) {      // LOD 0 objects are relocated through the node tree
                         HalObject* o = (HalObject*)list[k + 1];
                         o->next = NULL;
-                        Model_RelocObjects(o, (s32)base, (s32)base, matList, names);
+                        Model_RelocObjects(o, (s32)base, (s32)srcBase, matList, names);
                         if (tint != NULL)
                             Model_TintObjects(o, (f32*)tint);
                         if (objFlags != 0)
@@ -1278,11 +1291,27 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
                 }
             }
         }
-        Model_RelocNodes(def->root, (s32)base, (s32)base, matList, names);
+        Model_RelocNodes(def->root, (s32)base, (s32)srcBase, matList, names);
         if (objFlags != 0)
             HalNodeTree_SetFlags(def->root, objFlags, 0);
         if (tint != NULL)
             Model_TintNodes((HalNode*)def->root, (f32*)tint);
+
+        if (compile) {
+            Model_CompileNodeTree((HalNode*)def->root, (void**)names);
+            for (s32 lod = 1; lod < 4; lod++) {
+                if (def->lod[lod] == NULL)
+                    continue;
+                u32* list = (u32*)def->lod[lod];
+                s32 k = 0;
+                for (s32 node = 0; node < (s32)*(u16*)list; node++, k++) {
+                    for (; list[k + 1] != 0; k++)
+                        obj_CompileObject((HalObject*)list[k + 1], NULL, NULL);
+                }
+            }
+            def->refCount = 1;
+            def->flags |= 2;
+        }
 
         s32 hash = 0;
         for (s32 k = 0; k < 16 && def->name[k] != '\0'; k++)
@@ -1297,6 +1326,8 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         g_modelDir[j].def = def;
         g_modelDir[j].block = i == 0 ? opkg : NULL;
     }
+    if (compile)
+        gsys_free(fileBlock);
     gsys_free(matList);
     g_LevelResGroup = group;
 }

@@ -71,46 +71,46 @@ typedef struct TexAnim {
 _Static_assert(sizeof(TexAnim) == 0x14, "TexAnim");
 #define g_TexAnims       RE_ARRAY(0x00652908, TexAnim)  // [16]
 
-// Body of World_InitTexAnims after its early return (dead code in the PC build, kept for the
-// record format): reads up to 16 animation records starting at pair index `start` (map header
-// +0x1a, after the tile codes) until a code of 0xffff. Phases start 1/15 frame apart.
-static void World_InitTexAnimsDead(u32 start)
-{
-    f32 phase = 0.0f;
-    s32 i;
-    for (i = 0; i < 0x10; i++)
-        g_TexAnimOrder[i] = (u8)i;
-    u32 frame = start + 3;
-    u16* rec = g_WorldCodes + start * 2;
-    for (i = 0; i < 0x10 && rec[0] != 0xffff; i++) {
-        TexAnim* a = &g_TexAnims[i];
-        a->rec = rec;
-        a->phase = phase;
-        f32 rate = rec[4] > 0 ? (f32)rec[4] : 2.0f;
-        a->rate = rate;
-        if (rate > 8.0f)
-            a->rate = 8.0f;
-        a->first = (u16)frame;
-        a->count = rec[2];
-        a->code = rec[0];
-        g_WorldCodes[rec[0] * 2] = (u16)(frame | 0x8000);
-        s32 n;
-        for (n = 0; n < rec[2]; n++)
-            rec[6 + n * 2 + 1] = 0xffff;
-        frame = frame + n + 3;
-        rec = rec + 6 + n * 2;
-        phase = phase + 0.06666667f;
-    }
-    g_TexAnimCount = i;
-}
-
 // 0x004d99bc (was WorldPc_ResetTextures): the PC build jumps straight to the end after clearing
 // the count (0x4d99d3), so no terrain texture animates: World_GetTexAnim finds nothing and
-// World_UpdateTexAnims does nothing. The rest of the original body is World_InitTexAnimsDead.
+// World_UpdateTexAnims does nothing. The original is one function: the body behind the jump
+// is kept here as it is, after the goto (the compiler drops it; the hook only replaces the first
+// bytes anyway). It reads up to 16 animation records starting at pair index `start` (map header
+// +0x1a, after the tile codes) until a code of 0xffff. Phases start 1/15 frame apart.
 void __cdecl World_InitTexAnims(u32 start)
 {
-    (void)start;
     g_TexAnimCount = 0;
+    goto done;
+
+    {
+        f32 phase = 0.0f;
+        s32 i;
+        for (i = 0; i < 0x10; i++)
+            g_TexAnimOrder[i] = (u8)i;
+        u32 frame = start + 3;
+        u16* rec = g_WorldCodes + start * 2;
+        for (i = 0; i < 0x10 && rec[0] != 0xffff; i++) {
+            TexAnim* a = &g_TexAnims[i];
+            a->rec = rec;
+            a->phase = phase;
+            f32 rate = rec[4] > 0 ? (f32)rec[4] : 2.0f;
+            a->rate = rate;
+            if (rate > 8.0f)
+                a->rate = 8.0f;
+            a->first = (u16)frame;
+            a->count = rec[2];
+            a->code = rec[0];
+            g_WorldCodes[rec[0] * 2] = (u16)(frame | 0x8000);
+            s32 n;
+            for (n = 0; n < rec[2]; n++)
+                rec[6 + n * 2 + 1] = 0xffff;
+            frame = frame + n + 3;
+            rec = rec + 6 + n * 2;
+            phase = phase + 0.06666667f;
+        }
+        g_TexAnimCount = i;
+    }
+done:;
 }
 RE_HOOK(0x004D99BC, World_InitTexAnims);
 

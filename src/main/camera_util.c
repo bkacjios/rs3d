@@ -1035,12 +1035,20 @@ RE_FUNC(0x0059E3D0, double, __cdecl, cam_fmod, (double x, double y));
 // 0x0045eea3 (was Camera_Shake): mode 4, orbit around the target matrix at restDist, at angles
 // lookYaw (about Y) and lookPitch (about X). restDist changes by orbitDistRate (down to 1.5),
 // lookYaw by orbitYawRate. With CAMF_ORBIT_LOCAL the orbit turns with the target.
-// Quirks kept: the target point (target * offset) is computed and never used (left out here, it
-// has no side effects), and fmod(lookYaw, 180) is called and its result thrown away.
+// Quirks kept: the target point (target * offset, or an unset local when the offset is zero) is
+// computed and never used, and fmod(lookYaw, 180) is called and its result thrown away.
 void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt)
 {
     HalQuat yaw, pitch, q;
-    HalMatrix rot;
+    HalMatrix rot = *cam->target;
+    HalVec3 offset = cam->offset;
+    HalVec3 targetPoint, targetPointSaved;   // targetPointSaved is never set, as in the original
+    if (offset.x != 0.0f || offset.y != 0.0f || offset.z != 0.0f) {
+        hal_MtxTransformPoint(&rot, &offset, &targetPoint);
+        targetPointSaved = targetPoint;
+    } else {
+        targetPoint = targetPointSaved;
+    }
     hal_QuatFromAxisIndex(&yaw, 1, cam->lookYaw);
     hal_QuatFromAxisIndex(&pitch, 0, cam->lookPitch);
     hal_QuatMul(&yaw, &pitch, &q);
