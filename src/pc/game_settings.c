@@ -5,6 +5,7 @@
 #include "platform/gsys.h"
 #include "platform/input.h"
 #include "platform/game.h"
+#include <string.h>
 
 #define g_Settings       RE_GLOBAL(0x007035E0, ProfileSettings)
 #define g_SettingsClean  RE_GLOBAL(0x00602CCC, u8)           // cleared by every write that is not a roster command
@@ -27,6 +28,20 @@ RE_FUNC(0x004DB2DF, void, __cdecl, Roster_Scan, (void));
 RE_FUNC(0x004DAC97, void, __cdecl, Roster_Command, (s32 op, s32 index, s32 flag, s32 arg));
 RE_FUNC(0x004DB037, void, __cdecl, Roster_SaveCurrentPlayer, (void));
 RE_FUNC(0x004DA20B, void, __cdecl, Settings_Apply, (void));
+RE_FUNC(0x0059E470, int, __cdecl, CRT_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x004EF02A, void*, __cdecl, obj_ObjectFind, (const char* name));
+RE_FUNC(0x004ECD46, s32, __cdecl, obj_ObjectSetVal, (void* obj, s32 msg, const char* text, s32 b, s32 c, s32 d));
+RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
+RE_FUNC(0x004DD400, void, __cdecl, Str_TitleCase, (char* s));
+
+#define g_ExplainEnabled RE_GLOBAL(0x00608D8C, s32)
+#define g_ExplainText    RE_ARRAY(0x006530C0, char)           // text currently shown (0x64 bytes)
+#define g_PlayerCount    RE_GLOBAL(0x00703968, s32)
+#define g_CurrentPlayer  RE_GLOBAL(0x0070396C, s8)
+#define g_Roster         RE_ARRAY(0x00703970, RosterEntry)
+// Fixed help lines of the front end buttons: {button name, text}, ends with a NULL name (text NULL = none).
+typedef struct ExplainEntry { const char* name; const char* text; } ExplainEntry;
+#define g_ExplainTable   RE_ARRAY(0x006056E8, ExplainEntry)
 
 _Static_assert(sizeof(GsysJoystickInfo) == 0x108, "joystick info stride");
 
@@ -183,3 +198,72 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
     return 0;
 }
 RE_HOOK(0x004DCF42, Game_SetSetting);
+
+// 004dd0d2: GAME[10]: sets the help line ("expline" object) for the hovered front end button,
+// `buttonName` (NULL clears it). Looks the name up in g_ExplainTable; "player_<n>" and
+// "selected_player_box" show the pilot's rank text and name. The name is remembered in
+// g_ExplainText so that an unchanged button does nothing; unknown names clear the line.
+// Always returns 0.
+s32 __cdecl Game_SetExplainLine(char* buttonName)
+{
+    char text[0x98];
+    char player[0x18];
+    if (!g_ExplainEnabled) {
+        g_ExplainText[0] = '\0';
+        return 0;
+    }
+    bool found = false;
+    s32 idx;
+    if (buttonName != NULL) {
+        if (strcmp(buttonName, g_ExplainText) == 0) {
+            found = true;                       // already showing it
+        } else {
+            for (idx = 0; g_ExplainTable[idx].name != NULL; idx++) {
+                if (strcmp(g_ExplainTable[idx].name, buttonName) == 0 && g_ExplainTable[idx].text != NULL) {
+                    void* obj = obj_ObjectFind("expline");
+                    if (obj != NULL)
+                        obj_ObjectSetVal(obj, 2, g_ExplainTable[idx].text, 0, 0, 0);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found && g_PlayerCount != 0) {
+                for (idx = 0; idx < g_PlayerCount; idx++) {
+                    CRT_sprintf(player, "player_%d", idx + 1);
+                    if (strcmp(player, buttonName) == 0) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found && strcmp("selected_player_box", buttonName) == 0) {
+                    idx = g_CurrentPlayer;
+                    found = true;
+                }
+                if (found) {
+                    void* obj = obj_ObjectFind("expline");   // not checked for NULL, as in the original
+                    RosterEntry* pilot = &g_Roster[idx];
+                    if (pilot->progress.missionsCompleted > 0) {
+                        CRT_sprintf(text, "%s, %s", TextRes_GetString(pilot->progress.missionsCompleted),
+                                    pilot->progress.timestamp);
+                    } else {
+                        // (the original tests > 15 here, which cannot be true for 0; that branch
+                        // formatted "%s, %s" with string 15 and the timestamp)
+                        strcpy(text, TextRes_GetString(0));
+                    }
+                    Str_TitleCase(text);
+                    obj_ObjectSetVal(obj, 2, text, 0, 0, 0);
+                }
+            }
+        }
+        strcpy(g_ExplainText, buttonName);
+    } else {
+        g_ExplainText[0] = '\0';
+    }
+    if (!found) {
+        void* obj = obj_ObjectFind("expline");
+        if (obj != NULL)
+            obj_ObjectSetVal(obj, 2, "", 0, 0, 0);
+    }
+    return 0;
+}
+RE_HOOK(0x004DD0D2, Game_SetExplainLine);
