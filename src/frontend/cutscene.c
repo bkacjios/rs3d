@@ -384,7 +384,7 @@ void* __cdecl Cutscene_CreateObject(const char* name, s32 list, u16* out)
 RE_HOOK(0x0042FE81, Cutscene_CreateObject);
 
 // 0042ff4b: store a 0x30 byte missile record in the first free (word at +0 == 0) of 64 slots
-void __cdecl Cutscene_FindFreeMissile(const void* m)
+__attribute__((noinline)) void __cdecl Cutscene_FindFreeMissile(const void* m)
 {
     for (u32 i = 0; i < 0x40; i++) {
         u8* slot = (u8*)0x006468B8 + i * 0x30;
@@ -2031,3 +2031,180 @@ void __cdecl Cutscene_UpdateObject(u8 id, u8 kind, f32* pos, f32* out)
     }
 }
 RE_HOOK(0x00430956, Cutscene_UpdateObject);
+
+RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (HalVec3* pos, f32 scale));
+RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (void* inst));
+RE_FUNC(0x0047F7D4, void, __cdecl, Sfx_RandomConeDir, (HalVec3* dir, HalVec3* out, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase));
+RE_FUNC(0x0047F124, void, __cdecl, Sfx_SpawnDebris, (HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale));
+RE_FUNC(0x0047FE00, void, __cdecl, Sfx_SpawnExplosionFlash, (s32 type, HalVec3* pos, HalVec3* dir, void* color, f32 startScale, f32 endScale, f32 lightScale, f32 life));
+
+// One of the 64 effect records at 006468b8 (0x30 bytes). state: 0 free, 1 random explosions,
+// 2 debris, 3 delayed flash + explosions, 4 missile; `life` (+0x24) counts down to free the record.
+typedef struct CsMissile {
+    u16 state;
+    u16 sub;            // state 1: spawn period (1 in n frames); state 4: 0 init, 1 flying, 2 exploded
+    f32 pos[3];
+    f32 spread[3];      // state 1: random offset range per axis (state 3: [0] is a timer)
+    f32 scaleBase;
+    f32 scaleSpread;
+    f32 life;
+    f32 t;              // elapsed time in the current stage
+    u8* inst;           // state 4: "i_missile" ModelInst
+} CsMissile;
+
+typedef struct CsFlashColor {
+    u8 rgba[4];
+    f32 intensity;
+} CsFlashColor;
+
+// float constants whose 7-digit decimal form does not round to the original bits
+static f32 Cs_Bits(u32 bits)
+{
+    f32 f;
+    memcpy(&f, &bits, 4);
+    return f;
+}
+
+// (rand & 0x7f) - 64: the original computes it in x87 as fild / fsub 64.0
+static double Cs_RandSigned(void)
+{
+    return (double)(crt_rand() & 0x7f) - 64.0;
+}
+
+// 0042ff98: step the 64 scripted effect records (see CsMissile); `view` is the object list head
+// that missile models are linked into.
+void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 dt)
+{
+    HalVec3 still = {0.0f, 0.0f, 0.0f};
+    HalVec3 at;                 // scratch position (shared by all states)
+    HalVec3 dir;
+    for (u32 i = 0; i < 0x40; i++) {
+        CsMissile* m = (CsMissile*)0x006468B8 + i;
+        if (m->state != 0) {
+            m->life = m->life - dt;
+            if (m->life < 0.0f) {
+                m->life = 0.0f;
+                m->state = 0;
+            }
+        }
+        switch (m->state) {
+        case 1:
+            if (crt_rand() % (s32)m->sub == 0) {
+                HalVec3 p;
+                p.x = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[0]) + (double)m->pos[0]);
+                p.y = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[1]) + (double)m->pos[1]);
+                p.z = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[2]) + (double)m->pos[2]);
+                Explosion_Spawn(&p, (f32)(Cs_RandSigned() / (64.0 / (double)m->scaleSpread) + (double)m->scaleBase));
+            }
+            break;
+        case 2:
+            for (u32 k = 0; k < 3; k++) {
+                if (!(crt_rand() & 1))
+                    continue;
+                f32 l = m->life;
+                if (l > 1.0f)
+                    l = 1.0f;
+                HalVec3 vel;
+                Sfx_RandomConeDir(&at, &vel, 2.0f, 0x23, 0x60, -2);
+                Sfx_RandomRange(&vel.x, 2.0f, 8.0f);
+                f32 scale = (f32)(Cs_RandSigned() / 320.0 + (double)0.6f);
+                f32 life = (f32)((Cs_RandSigned() / 256.0 + 1.25) * (double)l);
+                f32 spin = (f32)(Cs_RandSigned() / (double)12.8f + 14.0);
+                Sfx_SpawnDebris((HalVec3*)m->pos, &vel, spin, life, scale);
+            }
+            break;
+        case 3:
+            m->spread[0] += dt;
+            if (m->spread[0] > 0.075f) {
+                CsFlashColor color;
+                color.rgba[0] = 0xff;
+                color.rgba[1] = 0xff;
+                color.rgba[2] = 0xff;
+                color.rgba[3] = 0x80;
+                at.x = m->pos[0];
+                at.y = m->pos[1];
+                at.z = (f32)(Cs_RandSigned() / 128.0 * 30.0 + (double)m->pos[2]);
+                color.intensity = Math_SmoothStep((f32)((double)m->life / (double)3.5f));
+                dir.x = 0.0f;
+                dir.y = 1.0f;
+                dir.z = 0.0f;
+                Sfx_SpawnExplosionFlash(2, &at, &dir, &color, 0.5f, 3.0f, 1.0f, 0.35f);
+                for (u32 k = 0; k < 8; k++) {
+                    HalVec3 p;
+                    p.x = (f32)(Cs_RandSigned() / (double)Cs_Bits(0x422aaaab) + (double)at.x);
+                    p.y = at.y;
+                    p.z = (f32)(Cs_RandSigned() / (double)25.6f + (double)at.z);
+                    Explosion_Spawn(&p, (f32)(Cs_RandSigned() / (double)Cs_Bits(0x41e38e39) + 4.0));
+                }
+                m->spread[0] = 0.0f;
+            }
+            break;
+        case 4: {
+            bool fly = true;
+            if (m->sub == 0) {
+                m->inst = Model_CreateInst("i_missile");
+                m->t = 0.0f;
+                m->sub = 1;
+                at.x = m->pos[0];
+                at.y = (f32)((double)m->pos[1] + (double)1.5f);
+                at.z = m->pos[2];
+                if (!(crt_rand() & 1))
+                    sndAddEmitter(NULL, &at, &still, 24.0f, 0.2f, 0, (crt_rand() & 1) ? 0x30 : 0x35, 0x55, 0);
+            } else if (m->sub != 1) {
+                fly = false;
+                if (m->sub == 2) {
+                    m->t = m->t + 1.0f;
+                    if (m->t > 3.0f) {
+                        Model_FreeInst(m->inst);
+                        m->life = 0.0f;
+                    }
+                }
+            }
+            if (!fly)
+                break;
+            m->t = (f32)((double)dt * (double)1.1f + (double)m->t);
+            at.x = m->pos[0];
+            at.y = (f32)(crt_sin(((double)1.0f - (double)m->t) * (double)1.5707964f) * 1.5 + (double)m->pos[1]);
+            at.z = m->pos[2];
+            if (m->t > 1.0f) {
+                HalVec3 down = {0.0f, -1.0f, 0.0f};
+                Cutscene_UpdateObject(0, 6, m->pos, (f32*)&down);
+                if (!(crt_rand() & 1))
+                    sndAddEmitter(NULL, &at, &still, 24.0f, 0.2f, 0, 0xc, 0x78, 0);
+                m->t = 0.0f;
+                m->sub = 2;
+            } else {
+                HalMatrix* mtx = (HalMatrix*)(m->inst + 0x28);
+                hal_MtxSetScale(mtx, 0.1f, 0.1f, 0.1f);
+                hal_MtxRotateX(mtx, 90.0f);
+                hal_MtxAddTranslation(mtx, at.x, at.y, at.z);
+                CsNode* node = (CsNode*)(m->inst + 0xc);
+                node->next = *view;
+                if (node->next)
+                    node->next->prev = node;
+                node->prev = NULL;
+                *view = node;
+            }
+            break;
+        }
+        case 5:
+            m->t = m->t + dt;
+            if (m->t > 0.3f) {
+                CsMissile rec = {};         // the original copies uninitialised stack for the unset fields
+                rec.pos[0] = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[0]) + (double)m->pos[0]);
+                rec.pos[1] = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[1]) + (double)m->pos[1]);
+                rec.pos[2] = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[2]) + (double)m->pos[2]);
+                rec.sub = 0;
+                rec.life = 99.0f;
+                rec.t = 0.0f;
+                rec.state = 4;
+                Cutscene_FindFreeMissile(&rec);
+                m->t = 0.0f;
+            }
+            break;
+        default:
+            break;
+        }
+    }
+}
+RE_HOOK(0x0042FF98, Cutscene_UpdateMissiles);
