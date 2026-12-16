@@ -166,3 +166,58 @@ void __cdecl Camera_SplineLookAt(void* spline, f32* offset, f32* outPos, f32* an
     angles[2] = 0.0f;
 }
 RE_HOOK(0x0043D5F5, Camera_SplineLookAt);
+
+RE_FUNC(0x005682E0, void, __fastcall, Frustum_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
+#define FRUSTUM_CORNERS RE_ARRAY(0x005F1220, HalVec3)   // 8 corner signs (-1 = min, +1 = max)
+#define FRUSTUM_EDGES   RE_ARRAY(0x005F1280, u8)        // 12 corner pairs
+
+// 0043da43: is the box min..max (in model space, placed by matrix m) visible in `view`? view+0x2c is
+// the camera matrix, view+0x24 the near plane. The 8 corners are transformed; unless skipDepth, a
+// corner in front of the near plane whose perspective projection (1/z) lands inside +-1 makes the
+// box visible at once (a corner at z == 0 too). Then x/y are scaled by 4/3 (aspect) and every box
+// edge not completely behind the near plane is tested against the frustum with 4-bit outcodes
+// (x < -z, x > z, y < -z, y > z); an edge whose ends share no outside plane makes the box visible.
+u8 __cdecl Frustum_TestBox(s32 view, HalMatrix* m, f32* min, f32* max, s8 skipDepth)
+{
+    HalMatrix mtx;
+    HalVec3 c[8];
+    f32 nearZ;
+    Frustum_MtxMul((HalMatrix*)(view + 0x2c), m, &mtx);
+    for (u8 i = 0; i < 8; i++) {
+        c[i].x = (FRUSTUM_CORNERS[i].x < 0.0f) ? min[0] : max[0];
+        c[i].y = (FRUSTUM_CORNERS[i].y < 0.0f) ? min[1] : max[1];
+        c[i].z = (FRUSTUM_CORNERS[i].z < 0.0f) ? min[2] : max[2];
+        hal_MtxTransformPoint(&mtx, &c[i], &c[i]);
+        if (skipDepth == 0) {
+            if (!(c[i].z < 0.0f || c[i].z > 0.0f))   // zero (or NaN)
+                return 1;
+            f32 px = (f32)(1.0L / c[i].z * c[i].x);
+            f32 py = (f32)(1.0L / c[i].z * c[i].y);
+            f32 pz = (f32)(1.0L / c[i].z * c[i].z);
+            if (pz > *(f32*)(view + 0x24) && crt_fabs(px) < 1.0 && crt_fabs(py) < 1.0)
+                return 1;
+        }
+        c[i].x = c[i].x * 1.3333334f;
+        c[i].y = c[i].y * 1.3333334f;
+    }
+    for (u8 i = 0; i < 12; i++) {
+        HalVec3* a = &c[FRUSTUM_EDGES[i * 2]];
+        HalVec3* b = &c[FRUSTUM_EDGES[i * 2 + 1]];
+        nearZ = *(f32*)(view + 0x24);
+        if (!(a->z > nearZ) && !(b->z > nearZ))
+            continue;
+        u8 ca = 0, cb = 0;
+        if (!(-a->z <= a->x)) ca |= 1;
+        if (!(a->x <= a->z)) ca |= 2;
+        if (!(-a->z <= a->y)) ca |= 4;
+        if (!(a->y <= a->z)) ca |= 8;
+        if (!(-b->z <= b->x)) cb |= 1;
+        if (!(b->x <= b->z)) cb |= 2;
+        if (!(-b->z <= b->y)) cb |= 4;
+        if (!(b->y <= b->z)) cb |= 8;
+        if ((ca & cb) == 0)
+            return 1;
+    }
+    return 0;
+}
+RE_HOOK(0x0043DA43, Frustum_TestBox);
