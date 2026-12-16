@@ -6,6 +6,8 @@
 #include "platform/gsys.h"
 #include "platform/game.h"
 
+#include <string.h>
+
 #define g_GameInfo       RE_GLOBAL(0x00704220, GameInfo)
 #define g_LevelParams    RE_ARRAY(0x005F8EB0, LevelParams)
 #define g_AppDescriptor  RE_GLOBAL(0x005F8898, AppDescriptor)
@@ -235,3 +237,203 @@ f32 __cdecl Object_RaySphereHit(s32* obj, f32* origin, f32* dir)
 RE_HOOK(0x00465FEB, Object_RaySphereHit);
 
 #pragma GCC pop_options
+
+// ---------------------------------------------------------------------------------------
+// Start-up: command line options and the video device choice (the app descriptor's preInit)
+// ---------------------------------------------------------------------------------------
+// Timing: rogue_re.dll is mapped before the EXE entry point (patch_exe.py adds it as an import), so the hooks
+// below are in place when gsys_WinMain calls ParseCommandLine_GetAppDescriptor and when the descriptor's preInit
+// pointer (+0x00, set statically to 0046bb80) is called. App_SelectVideoDevice has no direct caller: it is only
+// reached through that pointer, so the hook jumps in at the original address as for any direct call.
+#define g_OptLodLevel      RE_GLOBAL(0x005F8870, s32)
+#define g_OptIdfEnabled    RE_GLOBAL(0x005F8874, u8)       // byte store in the original (-i)
+#define g_OptCrapByte      RE_GLOBAL(0x005F887C, u8)       // byte store in the original (-c)
+#define g_OptOpkgType      RE_GLOBAL(0x005F8880, s32)
+#define g_OptSoundLevel    RE_GLOBAL(0x005F8884, s32)
+#define g_OptSoundFreq     RE_GLOBAL(0x005F8888, s32)
+#define g_OptVideoDevice   RE_GLOBAL(0x005F888C, s32)
+#define g_ReadVideoRegistry RE_GLOBAL(0x005F8890, u8)
+#define g_OptAllFxFlag     RE_GLOBAL(0x00704CD4, u8)
+#define g_OptOpkgGivenFlag RE_GLOBAL(0x00704CD5, u8)
+#define g_VideoDeviceListPtr RE_GLOBAL(0x00704CD8, VideoDeviceList*)
+RE_FUNC(0x0059F080, s32, __cdecl, Start_Atoi, (const char* s));
+RE_FUNC(0x0059EFB0, s32, __cdecl, Start_Stricmp, (const char* a, const char* b));
+RE_FUNC(0x004D9F40, u8, __cdecl, Start_RegistryReadValue, (char* buf, const char* name, u32 size));
+RE_FUNC(0x00587A50, void, __cdecl, Start_LogPrintf, (const char* fmt, ...));
+RE_FUNC(0x004752AD, u8, __cdecl, Start_DebugSetDetail, (s32 level));
+
+// 0046bd9f: parses the options (-a all FX, -c no crap, -d N video device, -f 1/2/4 sound frequency, -i IDF off,
+// -l N LOD level, -o 0/1 opkg type, -s 0..4 sound level), then lets the registry value SoundCard=FALSE turn the
+// sound off. Returns the application descriptor. Tokens that do not start with '-' are ignored; a letter
+// that is not an option logs "Illegal option". Quirks kept: -c and -i only write the low byte of their flag;
+// the SoundCard buffer is not cleared before the registry read (the original reads stack garbage when the
+// value is missing; here it is empty, which also never compares equal to "FALSE").
+AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
+{
+    char token[0x200];
+    char card[0x40];
+    char* pos = cmdLine;
+    g_OptOpkgGivenFlag = 0;
+    g_OptAllFxFlag = 0;
+    do {
+        pos = CmdLine_NextToken(pos, token);
+        if (token[0] == '-') {
+            switch (token[1]) {
+            case 'd':
+                pos = CmdLine_NextToken(pos, token);
+                if (token[0] != 0)
+                    g_OptVideoDevice = Start_Atoi(token);
+                if (g_OptVideoDevice < 0) {
+                    g_OptVideoDevice = -1;
+                    Start_LogPrintf("GLIDE has been selected.  Go with Glide.\n", g_OptVideoDevice);
+                } else {
+                    Start_LogPrintf("D3D device # %i has been selected.  Your fate is in the air....\n", g_OptVideoDevice);
+                }
+                break;
+            case 'f':
+                pos = CmdLine_NextToken(pos, token);
+                if (token[0] != 0) {
+                    g_OptSoundFreq = Start_Atoi(token);
+                    if (g_OptSoundFreq == 4) {
+                        g_AppDescriptor.sound.sampleRate = 44100;
+                        Start_LogPrintf("Sound Playback Frequency:  44.1 Khz (best quality, most computations)\n");
+                    } else if (g_OptSoundFreq == 2) {
+                        g_AppDescriptor.sound.sampleRate = 22050;
+                        Start_LogPrintf("Sound Playback Frequency:  22.05 Khz (default; midrange quality/computation)\n");
+                    } else if (g_OptSoundFreq == 1) {
+                        g_AppDescriptor.sound.sampleRate = 11025;
+                        Start_LogPrintf("Sound Playback Frequency:  11.025 Khz (worst quality, least computation)\n");
+                    } else {
+                        Start_LogPrintf("FREQUENCY...  '-f' usage:   -f  [1/2/4]\n");
+                    }
+                } else {
+                    Start_LogPrintf("FREQUENCY...  '-f' usage:   -f  [1/2/4]\n");
+                }
+                break;
+            case 's':
+                pos = CmdLine_NextToken(pos, token);
+                if (token[0] != 0) {
+                    g_OptSoundLevel = Start_Atoi(token);
+                    if (g_OptSoundLevel > 3) {
+                        g_AppDescriptor.sound.qualityFlags = 0;
+                        Start_LogPrintf("Default sound (best):  4Ch, interpolated.\n");
+                    } else if (g_OptSoundLevel == 3) {
+                        g_AppDescriptor.sound.qualityFlags |= 1;
+                        Start_LogPrintf("Sound Level 3 (good):  2Ch, interpolated.\n");
+                    } else if (g_OptSoundLevel == 2) {
+                        g_AppDescriptor.sound.qualityFlags |= 2;
+                        Start_LogPrintf("Sound Level 2 (fair):  4Ch, non-interpolated.\n");
+                    } else if (g_OptSoundLevel == 1) {
+                        g_AppDescriptor.sound.qualityFlags |= 3;
+                        Start_LogPrintf("Sound Level 1 (poor):  2Ch, non-interpolated.\n");
+                    } else if (g_OptSoundLevel == 0) {
+                        g_AppDescriptor.sound.enabled = 0;
+                        g_AppDescriptor.sound.voices = 0;
+                        g_AppDescriptor.sound.channels = 0;
+                        Start_LogPrintf("Silence!  Sound turned off.\n");
+                    }
+                } else {
+                    Start_LogPrintf("SOUND...  '-s' usage:   -s  [0-4]\n");
+                }
+                break;
+            case 'c':
+                g_OptCrapByte = 0;
+                Start_LogPrintf("No Crap selected.\n");
+                break;
+            case 'l':
+                pos = CmdLine_NextToken(pos, token);
+                if (token[0] != 0) {
+                    g_OptLodLevel = Start_Atoi(token);
+                    if (Start_DebugSetDetail(g_OptLodLevel) != 0)
+                        Start_LogPrintf("LOD switch level:  %i\n", g_OptLodLevel);
+                    else
+                        Start_LogPrintf("LOD switch level out of range.\n");
+                }
+                break;
+            case 'i':
+                g_OptIdfEnabled = 0;
+                Start_LogPrintf("IDF turned OFF.\n");
+                break;
+            case 'o':
+                pos = CmdLine_NextToken(pos, token);
+                if (token[0] != 0) {
+                    g_OptOpkgType = Start_Atoi(token);
+                    if (g_OptOpkgType < 0)
+                        g_OptOpkgType = 0;
+                    if (g_OptOpkgType > 1)
+                        g_OptOpkgType = 1;
+                }
+                Start_LogPrintf("OPKG type is %i.\n", g_OptOpkgType);
+                g_OptOpkgGivenFlag = 1;
+                break;
+            case 'a':
+                Start_LogPrintf("All FX are enabled (no performance check takes place).\n");
+                g_OptAllFxFlag = 1;
+                break;
+            default:
+                Start_LogPrintf("*** Illegal option %s found on command line.\n", token);
+                break;
+            }
+        }
+    } while (*pos != 0);
+
+    card[0] = 0;
+    Start_RegistryReadValue(card, "SoundCard", 0x40);
+    if (Start_Stricmp(card, "FALSE") == 0) {
+        g_OptSoundLevel = 0;
+        g_AppDescriptor.sound.enabled = 0;
+        g_AppDescriptor.sound.voices = 0;
+        g_AppDescriptor.sound.channels = 0;
+        Start_LogPrintf("NO SOUND CARD DETECTED.  Sound turned off.\n");
+    }
+    return &g_AppDescriptor;
+}
+RE_HOOK(0x0046BD9F, ParseCommandLine_GetAppDescriptor);
+
+// 0046bb80 (AppDescriptor.preInit, called with the video device list before the HAL starts): picks the
+// device the HAL will use (g_AppDescriptor.hal.videoDevice). Without -d (g_OptVideoDevice < -1) the registry
+// VDEVICE name (read once) is matched against the device names; no match takes the last device (0xff when
+// there is none). With -d N it picks device N, with a negative N (Glide) the first Glide device (type 1).
+// Quirks kept: the registry "Driver" value is read and never used; with no devices the log line prints the name
+// of device 0xff (reads past the list); with the Glide match nothing is logged; the loop counter is a byte.
+void __stdcall App_SelectVideoDevice(VideoDeviceList* devices)
+{
+    char vdevice[0x40] = {0};
+    char driver[0x40] = {0};
+    s32 wantType = 2;
+    u8 i;
+
+    if (g_ReadVideoRegistry != 0) {
+        g_ReadVideoRegistry = 0;
+        g_VideoDeviceListPtr = devices;
+        Start_RegistryReadValue(vdevice, "VDEVICE", 0x40);
+        Start_RegistryReadValue(driver, "Driver", 0x40);
+    }
+    if (g_OptVideoDevice < -1) {
+        for (i = 0; i < devices->count; i++) {
+            if (strcmp(vdevice, devices->devices[i].name) == 0) {
+                g_AppDescriptor.hal.videoDevice = i;
+                Start_LogPrintf("Found requested device and driver! # %i  (%s)\n", g_AppDescriptor.hal.videoDevice,
+                                devices->devices[g_AppDescriptor.hal.videoDevice].name);
+                return;
+            }
+        }
+        g_AppDescriptor.hal.videoDevice = devices->count != 0 ? (u8)(devices->count - 1) : 0xff;
+        Start_LogPrintf("Didn't find exact device and driver requested.  Using the following instead: # %i  (%s)\n",
+                        g_AppDescriptor.hal.videoDevice, devices->devices[g_AppDescriptor.hal.videoDevice].name);
+        return;
+    }
+    wantType = g_OptVideoDevice < 0 ? 1 : 2;
+    for (i = 0; i < devices->count; i++) {
+        if (wantType == 1 && wantType == devices->driverType[i]) {
+            g_AppDescriptor.hal.videoDevice = i;
+            return;
+        }
+        g_AppDescriptor.hal.videoDevice = i;
+        if (g_OptVideoDevice == i)
+            break;
+    }
+    Start_LogPrintf("Found (and using) D3D device # %i  (%s)\n", g_AppDescriptor.hal.videoDevice,
+                    devices->devices[g_AppDescriptor.hal.videoDevice].name);
+}
+RE_HOOK(0x0046BB80, App_SelectVideoDevice);

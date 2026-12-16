@@ -174,7 +174,7 @@ Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once
 
 | Area | Name | Decompiled | Functions | % |
 |---|---|---|---|---|
-| Platform and boot: gsys layer, input, main loop | platform | 359 | 367 | 97.8% |
+| Platform and boot: gsys layer, input, main loop | platform | 361 | 367 | 98.3% |
 | Renderer: DirectDraw/Direct3D/Glide, render effects | renderer | 337 | 407 | 82.8% |
 | Game objects, craft flight, weapons, AI, camera | simulation | 601 | 602 | 99.8% |
 | Missions: level scripts, object handlers | missions | 620 | 620 | 100.0% |
@@ -182,4 +182,4 @@ Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once
 | Front end: menus, pilot profiles, briefings | frontend | 383 | 383 | 100.0% |
 | INSANE engine runtime: data bundles, files, scripts, video | insane | 486 | 491 | 98.9% |
 | Fett: PC shell UI, GUI windows, image readers | fett | 807 | 808 | 99.8% |
-| **Total** | | **4127** | **4253** | **97.0%** |
+| **Total** | | **4129** | **4253** | **97.0%** |
