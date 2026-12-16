@@ -10,12 +10,13 @@
 // Two numeric paths, chosen once by g_salUseFloat (set in salInit):
 //   MMX (g_salUseFloat == 0, quality 0 on a CPU with MMX): s16 buses, Q15 4-tap interpolation.
 //   float (everything else): f32 buses; kernels Q0..Q3 = {4-tap, 4-tap R/L only, nearest, nearest R/L only}.
-// The per-voice kernels (salMixVoiceMMX / Q0..Q3) and the MMX bus init/output stay
-// original code; this file holds the control functions, the envelope, and the per-tick driver.
+// The per-voice kernels (salMixVoiceMMX / Q0..Q3), the MMX bus init and the output conversion are in
+// sal_mix.c; this file holds the control functions, the envelope, and the per-tick driver.
 //
 // Convention: __fastcall (voice index in ECX, 2nd arg EDX, rest on the stack); the kernels are cdecl
 // with one stack argument (SalMixParams*).
 #include "re/hook.h"
+#include "audio/sal_mix.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -105,15 +106,7 @@ _Static_assert(sizeof(SalMixParams) == 0xD0, "SalMixParams");
 #define g_hwOutputRate  RE_GLOBAL(0x006E1B74, uint32_t)
 #define g_salDeclickDecayF RE_GLOBAL(0x0064197C, float)  // 0.97
 
-// Kernels and MMX helpers that stay original.
-RE_FUNC(0x0059BCA4, void, __cdecl, salBusInitMMX, (uint32_t n));
-RE_FUNC(0x0059B9C9, void, __cdecl, salMixVoiceMMX, (SalMixParams* p));
-RE_FUNC(0x0059C530, void, __cdecl, salMixVoiceQ0, (SalMixParams* p));
-RE_FUNC(0x0059CDD5, void, __cdecl, salMixVoiceQ1, (SalMixParams* p));
-RE_FUNC(0x0059C8FD, void, __cdecl, salMixVoiceQ2, (SalMixParams* p));
-RE_FUNC(0x0059CBE6, void, __cdecl, salMixVoiceQ3, (SalMixParams* p));
-RE_FUNC(0x0059AE19, void, __fastcall, salOutMMX, (int16_t* out, uint32_t n));
-RE_FUNC(0x0059AE89, void, __cdecl, salOutFloat, (int16_t* out, uint32_t n));
+// The kernels, salBusInitMMX, salOutMMX and salOutFloat are in sal_mix.c (declared in audio/sal.h).
 
 // ---------------------------------------------------------------- envelope
 
