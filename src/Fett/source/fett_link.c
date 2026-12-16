@@ -1,5 +1,7 @@
 // Fett/source/Link.c and shell glue: link list teardown, link entry allocation, debug box,
 // error reporting, object destroy/select/activate. Decompiled from ROGUE SQUADRON.EXE v1.0.
+#include <stdio.h>
+
 #include "fett_classio.h"
 
 RE_FUNC(0x00550B29, void, __cdecl, LecList_Remove, (LecNode * node));
@@ -284,3 +286,170 @@ s32 __cdecl obj_ObjectActivate(FettObject *obj, s32 a, s32 b, s32 c, s32 d, s32 
     return 0;
 }
 RE_HOOK(0x004ECCA3, obj_ObjectActivate);
+
+// ---- text link index (Link.c) ---------------------------------------------------------------------
+RE_FUNC(0x005A4230, s32, __cdecl, Crt_Strnicmp, (const char *a, const char *b, s32 n));
+
+#define LINK_INDEX_LIST 0x006599E8   // index entries (FettLink_AllocEntry); +0x18/+0x1c are set by FettLink_AddLocal
+#define LINK_LOCAL_LIST 0x006599D0   // local link records (0x48 bytes), one per match
+#define LINK_HASH ((u8 *)0x00659A00) // 64 KB: flag per first two characters of every index key (all four letter cases)
+
+// Folds a key character the way the four hash variants of FettLink_LoadIndex do: `up` maps a-z to A-Z, `low` maps
+// A-Z to a-z; the char is the signed byte of the key, only the low 8 bits are used for the table index.
+static inline s32 LinkFoldUp(s8 c) { return (c >= 0x61 && c <= 0x7a) ? c - 0x20 : c; }
+static inline s32 LinkFoldLow(s8 c) { return (c >= 0x41 && c <= 0x5a) ? c + 0x20 : c; }
+static inline void LinkMark(s32 a, s32 b) { LINK_HASH[((a & 0xff) << 8) | (b & 0xff)] = 1; }
+
+// 004f1564: reads an index file ("<dir><name>", text mode): every line whose first token starts with a printable
+// character becomes an entry (key = the text from token 2 on, text = the line up to it) and marks the four
+// letter case spellings of the key's first two characters in the hash table. Frees the old index first.
+// Returns 0, or -1 when the file cannot be opened. A key of one character also reads its terminator.
+s32 __cdecl FettLink_LoadIndex(const char *dir, const char *name)
+{
+    char path[0x100];
+    char line[0xC8];
+    char *entry;
+
+    FettLink_FreeAll();
+    sprintf(path, "%s%s", dir, name);
+    void *file = ((void *(__cdecl *)(const char *, const char *))((void **)g_fettFile)[0])(path, "rt");
+    if (file == 0) {
+        Insane_ErrorPrintf("Can't open index file %s", path);
+        return -1;
+    }
+    FettGui_SetCursor(2);
+    while (g_fettFile->Gets(file, line, 0xC7) != 0) {
+        if (*(s8 *)FettSkipTokens(line, 0) <= 0x20)
+            continue;
+        char *key = FettSkipTokens(line, 2);
+        if (FettLink_AllocEntry((LecNode *)LINK_INDEX_LIST, (void **)&entry, key, strlen(key), line, key - line) != 0) {
+            Insane_ErrorPrintf("Can't allocate index entry");
+            continue;
+        }
+        const s8 *k = (const s8 *)FIELD(entry, 8);   // the stored key copy
+        LinkMark(LinkFoldUp(k[0]), LinkFoldUp(k[1]));
+        LinkMark(LinkFoldUp(k[0]), LinkFoldLow(k[1]));
+        LinkMark(LinkFoldLow(k[0]), LinkFoldUp(k[1]));
+        LinkMark(LinkFoldLow(k[0]), LinkFoldLow(k[1]));
+    }
+    FettGui_SetCursor(0);
+    ((void(__cdecl *)(void *))((void **)g_fettFile)[1])(file);
+    return 0;
+}
+RE_HOOK(0x004F1564, FettLink_LoadIndex);
+
+RE_FUNC(0x004F1DA8, s32, __cdecl, FettLink_AddLocal_s,
+        (const char *text, s32 textLen, const char *tag, s32 tagLen, s32 x, s32 y, s32 handle, void *node));
+
+// (The three lists are walked backwards: from the last node (list+8) along pred (+0) to the head sentinel (list+0).)
+// 004f1aae: scans `text` for local links "<tag@text>" (each one is passed to FettLink_AddLocal and its "<tag@"
+// part and the closing '>' are overwritten with CR (0xd), so the visible text stays in place), then finds every
+// index key in the text (case-insensitive, not preceded or followed by a letter) and adds a 0x48 byte link record
+// for it to the local list: +0x28 index entry, +0x34 / +0x38 start / end in `text`, +0x3c x, +0x40 y, +0x44 handle.
+// Always returns 0. Original bugs kept: a '<' without '@' or '>' makes the scan run past the terminator (it
+// overwrites it with CR); the hash index of a char >= 0x80 is negative (reads before the table).
+s32 __cdecl FettLink_Add(const char *text, s32 x, s32 y, s32 handle, void *node)
+{
+    s8 prev = 0;
+    s32 len = strlen(text);
+    char *p = (char *)text;
+    for (; *(u8 *)p != 0; p++) {
+        if (*(u8 *)p != 0x3c)
+            continue;
+        char *open = p;
+        char *at;
+        while (*(u8 *)p != 0 && *(u8 *)p != 0x40)
+            p++;
+        at = p;
+        while (*(u8 *)p != 0 && *(u8 *)p != 0x3e)
+            p++;
+        char *close = p;
+        FettLink_AddLocal_s(at + 1, close - at - 1, open + 1, at - open - 1, x, y, handle, node);
+        memset(open, 0xd, at - open + 1);
+        *p = 0xd;
+    }
+    for (s32 i = 0; i < len; i++) {
+        s8 cur = text[i];
+        if (LINK_HASH[((s32)cur << 8) | (u8)text[i + 1]] != 0) {
+            for (LecNode *n = RE_GLOBAL(0x006599F0, LecNode *); n != (LecNode *)LINK_INDEX_LIST; n = n->pred) {
+                const char *key = (const char *)FIELD(n, 8);
+                s32 keyLen = FIELD(n, 0x10);
+                if (i + keyLen > len)
+                    continue;
+                if ((prev >= 0x41 && prev <= 0x5a) || (prev >= 0x61 && prev <= 0x7a))
+                    continue;
+                s8 after = text[i + keyLen];
+                if ((after >= 0x41 && after <= 0x5a) || (after >= 0x61 && after <= 0x7a))
+                    continue;
+                if (Crt_Strnicmp(text + i, key, keyLen) != 0)
+                    continue;
+                u8 *rec = g_fettMem->Alloc(0x48, STR(0x0060EAAC), 0x164);
+                if (rec == 0) {
+                    Insane_ErrorPrintf("Can't alloc link struct");
+                    continue;
+                }
+                memset(rec, 0, 0x48);
+                LecList_Insert(rec, (void *)LINK_LOCAL_LIST, 0);
+                FIELD(rec, 0x28) = (s32)n;
+                FIELD(rec, 0x34) = (s32)(text + i);
+                FIELD(rec, 0x38) = (s32)(text + i + keyLen);
+                FIELD(rec, 0x3c) = x;
+                FIELD(rec, 0x40) = y;
+                FIELD(rec, 0x44) = handle;
+            }
+        }
+        prev = cur;
+    }
+    return 0;
+}
+RE_HOOK(0x004F1AAE, FettLink_Add);
+
+#define g_fettDebugSvc RE_GLOBAL(0x00708618, void **)   // VIRTHERC service, used here as a text console (names are guesses)
+
+// 004f1fc1: finds the local link record under (x, y). Every record has `count` (+0x2c) rectangles of 16 bytes
+// (x, y, w, h) from +8; flag 1 of +0x30 marks the record under the cursor (all others are cleared first). Sets
+// 0x669a18 (handle of the hit) and 0x669a1c (the hit differs from the previous one), remembers the record in
+// 0x669a20 and returns the index entry's text (+0xc); *objOut gets the entry's +0x1c. Returns 0 (and clears the
+// remembered record) when nothing is hit. With the debug flags 0xc0000000 set in 0x669a10 it first prints
+// "Local Links" and every record through the console service.
+char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)
+{
+    typedef s32(__cdecl * Fn1)(s32);
+    typedef void(__cdecl * Fn3)(s32, s32, s32);
+    typedef void(__cdecl * Fn2)(s32, s32);
+    typedef void(__cdecl * PrintFn)(const char *, ...);
+
+    RE_GLOBAL(0x00669A18, s32) = 0;
+    RE_GLOBAL(0x00669A1C, s32) = 0;
+    if ((RE_GLOBAL(0x00669A10, u32) & 0xC0000000) != 0) {
+        s32 r1 = ((Fn1)g_fettDebugSvc[0x18 / 4])(0x20);
+        s32 r2 = ((Fn1)g_fettDebugSvc[0x1C / 4])(r1);
+        ((Fn3)g_fettDebugSvc[0x14 / 4])(0, 0, r2);
+        ((Fn2)g_fettDebugSvc[0])(0, 0);
+        ((PrintFn)g_fettDebugSvc[0xC / 4])("Local Links\n");
+        for (LecNode *n = RE_GLOBAL(0x006599D8, LecNode *); n != (LecNode *)LINK_LOCAL_LIST; n = n->pred) {
+            const u8 *t = (const u8 *)FIELD(n, 0x34);
+            ((PrintFn)g_fettDebugSvc[0xC / 4])("%ld. (%d,%d,%d,%d)   '%c%c%c%c...'\n", FIELD(n, 0x44), FIELD(n, 8),
+                                               FIELD(n, 0xC), FIELD(n, 0x10), FIELD(n, 0x14), t[0], t[1], t[2], t[3]);
+        }
+    }
+    for (LecNode *n = RE_GLOBAL(0x006599D8, LecNode *); n != (LecNode *)LINK_LOCAL_LIST; n = n->pred)
+        FIELD(n, 0x30) &= ~1;
+    for (LecNode *n = RE_GLOBAL(0x006599D8, LecNode *); n != (LecNode *)LINK_LOCAL_LIST; n = n->pred) {
+        for (s32 i = 0; i < FIELD(n, 0x2C); i++) {
+            s32 *r = (s32 *)((u8 *)n + i * 16 + 8);
+            if (x < r[0] || y < r[1] || x >= r[0] + r[2] || y >= r[1] + r[3])
+                continue;
+            FIELD(n, 0x30) |= 1;
+            RE_GLOBAL(0x00669A18, s32) = FIELD(n, 0x44);
+            RE_GLOBAL(0x00669A1C, s32) = (n != RE_GLOBAL(0x00669A20, LecNode *));
+            if (objOut != 0)
+                *(s32 *)objOut = FIELD(FIELD(n, 0x28), 0x1C);
+            RE_GLOBAL(0x00669A20, LecNode *) = n;
+            return (char *)FIELD(FIELD(n, 0x28), 0xC);
+        }
+    }
+    RE_GLOBAL(0x00669A20, s32) = 0;
+    return 0;
+}
+RE_HOOK(0x004F1FC1, FettLink_HitTest);
