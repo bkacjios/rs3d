@@ -89,8 +89,7 @@ RE_FUNC(0x004C8FB1, f32, __cdecl, World_GetHeightEx, (f32 x, f32 z, void* cache,
 // Ground hit along from..from+delta; nonzero when hit, *out filled.
 RE_FUNC(0x004C9973, s32, __cdecl, World_LineOfSight, (HalVec3* from, HalVec3* delta, void* cache, WorldHit* out));
 // First object of `list` (not selfId) hit by the sweep pt..pt+delta: its id, or 0xffff.
-RE_FUNC(0x004165BC, u16, __cdecl, Craft_SweepObjects,
-        (ObjFrame* pt, HalVec3* delta, u16 selfId, f32 dt, WorldHit* out, u16 list));
+u16 __cdecl Craft_SweepObjects(ObjFrame* pt, HalVec3* delta, u16 selfId, f32 dt, WorldHit* out, u16 list);   // cockpit.c
 RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 #define g_ObjListIds     RE_ARRAY(0x007071A0, u16)     // list id per object class
 // 0x5e970c: u16 object classes the craft collides with ({0xe, 0xffff}); the same address as a

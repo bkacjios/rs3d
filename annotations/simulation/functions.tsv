@@ -179,8 +179,8 @@
 004155ad	Glow_Create	CraftGlow * __cdecl Glow_Create(ModelInst *inst)	frontend craft models
 004155df	Glow_Handler	s32 __cdecl Glow_Handler(GameObj *obj, s16 msg, void *data)	model effects object of a craft (CraftGlow)
 00415750	Craft_Collide	u8 __cdecl Craft_Collide(CraftVars *cv, f32 dt, f32 *pitch, f32 *yaw, f32 *roll, u8 *groundHit)	sweeps locator points along vel: 0 none, 1 hit, 2 fatal crash
-# --- src/craft/falcon.c
 004165bc	Craft_SweepObjects	u16 __cdecl Craft_SweepObjects(ObjFrame *pt, HalVec3 *delta, u16 selfId, f32 dt, WorldHit *out, u16 list)	first object of list hit by the sweep pt..pt+delta (0xffff none); used by Craft_Collide
+# --- src/craft/falcon.c
 00416690	Falcon_Init	void __cdecl Falcon_Init(void *vars, s32 player, u16 status)	
 0041692f	Falcon_Control	void __cdecl Falcon_Control(void *vars, f32 dt)	
 00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun)	

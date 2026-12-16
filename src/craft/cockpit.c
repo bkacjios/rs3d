@@ -1265,6 +1265,33 @@ finish:
 }
 RE_HOOK(0x00415750, Craft_Collide);
 
+// 0x004165bc: the first object of `list` (other than selfId) whose model the sweep pt..pt+delta
+// hits (Model_RayTest fills out), or 0xffff. Each candidate is first asked MSG 0xb; one that
+// answers +2 >= 0x1000 is skipped (no answer leaves -1). dt is unused.
+u16 __cdecl Craft_SweepObjects(ObjFrame* pt, HalVec3* delta, u16 selfId, f32 dt, WorldHit* out, u16 list)
+{
+    (void)dt;
+    ObjListIter it;
+    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
+        if (id == selfId)
+            continue;
+        GameObj* obj = Obj_Get(id);
+        if (obj->inst == NULL)
+            continue;
+        struct {
+            u16 unk_00;   // not set
+            s16 answer;   // +2
+            s32 unk_04;
+        } q;
+        q.answer = -1;
+        msg_SendToList(id, 0xb, &q);
+        if (q.answer < 0x1000 && Model_RayTest(obj->inst, &pt->pos, delta, out) != 0)
+            return id;
+    }
+    return 0xffff;
+}
+RE_HOOK(0x004165BC, Craft_SweepObjects);
+
 // ============================================================================================
 // Death and crash (cockpit.c 0x0041263f..0x004135c4)
 // ============================================================================================
