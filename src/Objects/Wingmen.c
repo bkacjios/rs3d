@@ -64,7 +64,7 @@ u8 __cdecl Wingman_PlaySfx_46_47(void* vars, ObjFrame* frame, s32 arg3, s32 kind
     u8 fired = 0;
     void* ai = VarAt(void*, vars, 0x38);
     f32 rate = *(f32*)(VarAt(u8*, vars, 0x34) + 0xe0 + g_Difficulty * 4);
-    if (rate != 0.0f)
+    if (rate < 0.0f || rate > 0.0f)   // (the original skips equal and NaN: test ah,0x40)
         Ai_TurnToLeader(ai, frame, kWingGunRange, rate);
     f32 delay;
     if (AiMove_GunAimSpeed(ai, frame, 0, &delay) == 1) {

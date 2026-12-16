@@ -151,7 +151,7 @@ s32 __cdecl TankDroid_AimGun(GameObj* obj, s32 which)
     } else {
         Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("b")), 0, &gun, NULL, 0);
         f32 rate = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xd4);
-        if (rate != 0.0f)
+        if (rate < 0.0f || rate > 0.0f)   // (the original skips equal and NaN: test ah,0x40)
             Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, 10.0f, rate);
         if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 1, &delay) == 1) {
             Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, kGunSpread, 1, 10.0f, delay);
