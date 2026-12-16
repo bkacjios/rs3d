@@ -1507,3 +1507,124 @@ void __cdecl Cutscene_UpdateSound3D(u8* script, u8* view, f32 dt)
     }
 }
 RE_HOOK(0x0042E358, Cutscene_UpdateSound3D);
+
+RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
+#define g_CsHudFlags RE_GLOBAL(0x0070512C, u32)
+#define g_CsGameFlags RE_GLOBAL(0x00704FE8, u32)
+RE_FUNC(0x00470E81, void, __cdecl, Model_TintInst, (void* inst, u8* rgba));
+
+// 0043154a: per-frame state of the level 0x13 (final) cutscene at frame `a`: three backdrop layers
+// ("factor" 0x646710 at 0.34 x 0.48, "f5" 0x64682c at 0.38 x 0.47, "nin_pc" 0x646714 at 0.476 x
+// 0.578 of the 240 line grid) with their visibility windows (a > 0x3e3, a > 0x3e3, a < 0x5f); the
+// border fades from white over frames 0x2e9..0x307; a detail change for 0x12d..0x13f; the clear
+// flag; the HUD/game flag swap for frames 0x30c..0x3e3 when flag 1 of 00704240 is clear. Returns
+// the playback speed multiplier (2.0 before frame 0x50 and 0x78..0x302, ramping 1 -> 2 on 0x6e..0x78).
+f32 __cdecl Cutscene_SetFovA(u32 a)
+{
+    FontLayer* l = Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646710, Backdrop*));
+    l->scaleX = (f32)((double)RE_GLOBAL(0x00647750, u16) * (double)0.34f / (double)240.0f);
+    l->scaleY = (f32)((double)RE_GLOBAL(0x006475C4, u16) * (double)0.48f / (double)240.0f);
+    l->x = (f32)((double)-256.0f * (double)l->scaleX);
+    l->y = (f32)((double)-48.0f * (double)l->scaleY + (double)5.0f);
+    l->flags |= 0x2400001;
+    LayerPool_SetVisible(RE_GLOBAL(0x00647644, LayerPool*), l, 0x3e3 < a);
+
+    FontLayer* l2 = Cutscene_GetBackdropLayer(RE_GLOBAL(0x0064682C, Backdrop*));
+    l2->scaleX = (f32)((double)RE_GLOBAL(0x00647750, u16) * (double)0.38f / (double)240.0f);
+    l2->scaleY = (f32)((double)RE_GLOBAL(0x006475C4, u16) * (double)0.47f / (double)240.0f);
+    l2->x = (f32)((double)-96.0f * (double)l2->scaleX);
+    l2->y = (f32)((double)-128.0f * (double)l2->scaleY);
+    l2->flags |= 0x2400001;
+    LayerPool_SetVisible(RE_GLOBAL(0x00647644, LayerPool*), l2, 0x3e3 < a);
+
+    FontLayer* l3 = Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646714, Backdrop*));
+    l3->scaleX = (f32)((double)RE_GLOBAL(0x00647750, u16) * (double)0.476f / (double)240.0f);
+    l3->scaleY = (f32)((double)RE_GLOBAL(0x006475C4, u16) * (double)0.578f / (double)240.0f);
+    l3->x = (f32)((double)-192.0f * (double)l3->scaleX);
+    l3->y = (f32)((double)-64.0f * (double)l3->scaleY);
+    l3->flags |= 0x2400000;
+    LayerPool_SetVisible(RE_GLOBAL(0x00647644, LayerPool*), l3, a < 0x5f);
+
+    if (a >= 0x2e9 && a <= 0x307) {
+        f32 t = (f32)(((double)a - (double)745.0f) / (double)30.0f);
+        double v = (double)Math_SmoothStep((f32)((double)1.0f - (double)t)) * (double)255.0f;
+        f32 vf = (f32)v;
+        RE_GLOBAL(0x00703F88, u8) = (u8)(s32)v;       // first store uses the unrounded x87 value
+        RE_GLOBAL(0x00703F89, u8) = (u8)(s32)vf;
+        RE_GLOBAL(0x00703F8A, u8) = (u8)(s32)vf;
+    }
+    if (a > 0x12c && a < 0x140)
+        World_SetDetail(19.75f, 19.75f);
+    RE_GLOBAL(0x006474B8, u8) = 0;
+    f32 speed = 1.0f;
+    if (a < 0x50)
+        speed = 2.0f;
+    if (a >= 0x6e && a <= 0x78)
+        speed = (f32)(((double)a - (double)110.0f) / (double)10.0f + (double)1.0f);
+    if (a > 0x78 && a < 0x302)
+        speed = 2.0f;
+    if (!(RE_GLOBAL(0x00704240, u32) & 1)) {
+        if (a >= 0x30c && a <= 0x3e3) {
+            g_CsHudFlags |= 0x11;
+            g_CsGameFlags &= ~0x11u;
+        } else {
+            g_CsHudFlags &= ~0x11u;
+            g_CsGameFlags |= 0x11;
+        }
+    }
+    return speed;
+}
+RE_HOOK(0x0043154A, Cutscene_SetFovA);
+
+// 004318a5: per-frame state of the medal cutscene (level 3, type 2) at frame `a`: the "big_cor"
+// backdrop (0x6475cc) is sized to the screen, visible while a < 0x1a4 (0xc8 with a medal tier), fades
+// in/out around frames 0xaa..0xc8 and 0x186..0x1a4 and tints the model of slot 27 with the tier
+// colour (table 005ecd18, 3 floats per tier, divided by 1.7); between frames 0xab..0x1a3 a light
+// point circles (50 x cos/sin of the time) and is projected on that model. Sets 00646820 = a < 0x1a4.
+void __cdecl Cutscene_SetFovB(u32 a)
+{
+    u8 tier = RE_GLOBAL(0x00647620, u8);
+    FontLayer* l = Cutscene_GetBackdropLayer(RE_GLOBAL(0x006475CC, Backdrop*));
+    l->scaleX = (f32)((double)RE_GLOBAL(0x00647750, u16) * (double)0.8f / (double)240.0f);
+    l->scaleY = (f32)((double)RE_GLOBAL(0x006475C4, u16) * (double)1.0f / (double)240.0f);
+    l->x = (f32)((double)-64.0f * (double)l->scaleX + (double)4.0f);
+    l->y = (f32)((double)-64.0f * (double)l->scaleY + (double)5.0f);
+    l->flags |= 0x2400003;
+    // `neg; sbb; and al,0x24; add 0x1a4` leaves 0xc8 (not 0x1c8) for a non-zero tier
+    u32 limit = tier ? 0xc8 : 0x1a4;
+    LayerPool_SetVisible(RE_GLOBAL(0x00647644, LayerPool*), l, a < limit);
+    l->rgba[0] = 0xff;
+    l->rgba[1] = 0xff;
+    l->rgba[2] = 0xff;
+    RE_GLOBAL(0x00647758, u8) = 0xff;
+    RE_GLOBAL(0x00647759, u8) = 0xff;
+    RE_GLOBAL(0x0064775A, u8) = 0xff;
+    f32 f = 1.0f;
+    *(u32*)0x0064761C = 0x3fab851f;      // 1.34f
+    if (a >= 0xaa && a <= 0xc8)
+        f = (f32)((double)1.0 - ((double)a - 170.0) / 30.0);
+    if (a >= 0x186 && a <= 0x1a4)
+        f = (f32)(((double)a - 390.0) / 30.0);
+    RE_GLOBAL(0x0064775B, u8) = (u8)(s32)(((double)1.0f - (double)f) * (double)255.0f);
+    f32 alpha = tier ? (f32)((double)f * (double)255.0f) : 255.0f;
+    l->rgba[3] = (u8)(s32)alpha;
+    if (tier > 0) {
+        if ((a >= 0xaa && a <= 0xc8) || (a >= 0x186 && a <= 0x1a4)) {
+            const f32* col = (const f32*)(0x005ECD18 + (u32)(tier - 1) * 0xc);
+            RE_GLOBAL(0x00647758, u8) = (u8)(s32)((double)col[0] * (double)255.0f / (double)1.7f);
+            RE_GLOBAL(0x00647759, u8) = (u8)(s32)((double)col[1] * (double)255.0f / (double)1.7f);
+            RE_GLOBAL(0x0064775A, u8) = (u8)(s32)((double)col[2] * (double)255.0f / (double)1.7f);
+            Model_TintInst(*(void**)(g_CsSlots + 0x21a8), (u8*)0x00647758);
+        }
+        if (a >= 0xab && a <= 0x1a3) {
+            f32 pt[3];
+            double t = (double)g_CutsceneTime * (double)30.0f;
+            pt[0] = (f32)(crt_cos(t * (double)1.1f * (double)3.1415927f / (double)180.0f) * 50.0);
+            pt[1] = (f32)(crt_sin(t * (double)1.2f * (double)3.1415927f / (double)180.0f) * 50.0);
+            pt[2] = (f32)(crt_sin(t * (double)1.3f * (double)3.1415927f / (double)180.0f) * 10.0);
+            Cutscene_ProjectPoint((s32)(*(u8**)(g_CsSlots + 0x21a8) + 0x58), (HalMatrix*)(g_CsSlots + 0x21dc), pt, 0.9f);
+        }
+    }
+    RE_GLOBAL(0x00646820, u8) = a < 0x1a4;
+}
+RE_HOOK(0x004318A5, Cutscene_SetFovB);
