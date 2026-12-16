@@ -552,8 +552,10 @@ RE_HOOK(0x00512a8a, Symtab_GetValue);
 RE_HOOK(0x00512bbf, Symtab_SetValue);
 RE_HOOK(0x00512cf2, Symtab_Rename);
 RE_HOOK(0x00512d93, Symtab_Resize);
-// Not hooked (only reached through save/load and the debug view; kept for reference):
-// Symtab_Config (variadic), Symtab_Save, Symtab_Load, Symtab_Dump.
+RE_HOOK(0x0051184b, Symtab_Config);
+RE_HOOK(0x00511ad0, Symtab_Save);
+RE_HOOK(0x00512120, Symtab_Load);
+RE_HOOK(0x00512e58, Symtab_Dump);
 
 // ============================================================================================
 // Interpreter core
