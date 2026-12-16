@@ -224,7 +224,7 @@ RE_HOOK(0x0056139E, WobEdit_CommandProc);
 
 // ======================= the control itself (WobEditCtl, include/fett/dialog.h) =======================
 
-// 005b8f90 (guess name): outline of a rectangle drawn with dotted lines (the cursor when it is past the end of a line)
+// 005b8f90 (bitdraw.c): XOR outline of a rectangle (the cursor when it is past the end of a line)
 RE_FUNC(0x005B8F90, void, __cdecl, Bitmap_OutlineRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
 RE_FUNC(0x005A2850, void *, __cdecl, WobEdit_Memmove, (void *dst, const void *src, u32 n));
 RE_FUNC(0x00550B60, void, __cdecl, WobEdit_MemSet, (void *dst, u8 value, u32 n));

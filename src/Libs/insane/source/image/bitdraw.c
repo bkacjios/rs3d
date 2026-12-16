@@ -472,3 +472,78 @@ void __cdecl Bitmap_DrawLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0,
     }
 }
 RE_HOOK(0x005309E0, Bitmap_DrawLine);
+
+// 005ba223 (guess name): XORs a horizontal run of w pixels with `value`; clipped to clip, or to the bitmap when clip is NULL.
+void __cdecl Bitmap_XorHLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, u8 value)
+{
+    if (clip == 0) {
+        if (x < 0) {
+            w += x;
+            x = 0;
+        }
+        if ((u32)(x + w) > (u32)bm->width)
+            w = bm->width - x;
+        if (y < 0 || (u32)y > (u32)bm->height - 1)
+            return;
+    } else {
+        if (x < clip->x) {
+            w += x - clip->x;
+            x = clip->x;
+        }
+        if (x + w > clip->x + clip->w)
+            w = clip->x + clip->w - x;
+        if (y < clip->y || y > clip->y + clip->h - 1)
+            return;
+    }
+    if (w <= 0)
+        return;
+    u8 *p = (u8 *)bm->bits + bm->width * y + x;
+    while (w-- != 0)
+        *p++ ^= value;
+}
+RE_HOOK(0x005BA223, Bitmap_XorHLine);
+
+// 005ba32d (guess name): the same for a vertical run of h pixels. Original bug: unlike the horizontal version it does not
+// check h after clipping, so a run that lies below the clip (h < 0) writes on until it crashes.
+void __cdecl Bitmap_XorVLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 h, u8 value)
+{
+    s32 pitch = bm->width;
+    if (clip == 0) {
+        if (y < 0) {
+            h += y;
+            y = 0;
+        }
+        if ((u32)(y + h) > (u32)bm->height)
+            h = bm->height - y;
+        if (x < 0 || (u32)x > (u32)bm->width - 1)
+            return;
+    } else {
+        if (y < clip->y) {
+            h += y - clip->y;
+            y = clip->y;
+        }
+        if (y + h > clip->y + clip->h)
+            h = clip->y + clip->h - y;
+        if (x < clip->x || x > clip->x + clip->w - 1)
+            return;
+    }
+    u8 *p = (u8 *)bm->bits + pitch * y + x;
+    while (h-- != 0) {
+        *p ^= value;
+        p += pitch;
+    }
+}
+RE_HOOK(0x005BA32D, Bitmap_XorVLine);
+
+// 005b8f90 (guess name): XOR outline of a rectangle; the corners belong to the vertical sides.
+void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 value)
+{
+    if (w > 2)
+        Bitmap_XorHLine(bm, clip, x + 1, y, w - 2, (u8)value);
+    Bitmap_XorVLine(bm, clip, x, y, h, (u8)value);
+    if (w > 0)
+        Bitmap_XorVLine(bm, clip, x + w - 1, y, h, (u8)value);
+    if (w > 2)
+        Bitmap_XorHLine(bm, clip, x + 1, y + h - 1, w - 2, (u8)value);
+}
+RE_HOOK(0x005B8F90, Bitmap_OutlineRect);

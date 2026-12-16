@@ -172,16 +172,25 @@ u16 __fastcall inpGetExCtrlValue(SYNTH_VOICE* sv, CTRL_DEST* dest)
 }
 RE_HOOK(0x0058C332, inpGetExCtrlValue);
 
-#define INP_GETTER(name, addr, idx) \
-    u16 __fastcall name(SYNTH_VOICE* sv) { return inpGetExCtrlValue(sv, &sv->ctrlDest[idx]); } \
-    RE_HOOK(addr, name)
+// (the RE_HOOK lines are literal so that tools/progress.py counts them)
+#define INP_GETTER(name, idx) \
+    u16 __fastcall name(SYNTH_VOICE* sv) { return inpGetExCtrlValue(sv, &sv->ctrlDest[idx]); }
 
-INP_GETTER(inpGetVolume, 0x0058C316, 0);
-INP_GETTER(inpGetPanning, 0x0058C625, 1);
-INP_GETTER(inpGetSurPanning, 0x0058C641, 2);
-INP_GETTER(inpGetPitchBend, 0x0058C65D, 3);
-INP_GETTER(inpGetDoppler, 0x0058C679, 4);
-INP_GETTER(inpGetModulation, 0x0058C695, 5);
-INP_GETTER(inpGetPedal, 0x0058C6B1, 6);
-INP_GETTER(inpGetPortamento, 0x0058C6CD, 7);
-INP_GETTER(inpGetReverb, 0x0058C6E9, 8);
+INP_GETTER(inpGetVolume, 0)
+RE_HOOK(0x0058C316, inpGetVolume);
+INP_GETTER(inpGetPanning, 1)
+RE_HOOK(0x0058C625, inpGetPanning);
+INP_GETTER(inpGetSurPanning, 2)
+RE_HOOK(0x0058C641, inpGetSurPanning);
+INP_GETTER(inpGetPitchBend, 3)
+RE_HOOK(0x0058C65D, inpGetPitchBend);
+INP_GETTER(inpGetDoppler, 4)
+RE_HOOK(0x0058C679, inpGetDoppler);
+INP_GETTER(inpGetModulation, 5)
+RE_HOOK(0x0058C695, inpGetModulation);
+INP_GETTER(inpGetPedal, 6)
+RE_HOOK(0x0058C6B1, inpGetPedal);
+INP_GETTER(inpGetPortamento, 7)
+RE_HOOK(0x0058C6CD, inpGetPortamento);
+INP_GETTER(inpGetReverb, 8)
+RE_HOOK(0x0058C6E9, inpGetReverb);
