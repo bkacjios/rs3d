@@ -304,7 +304,11 @@ void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
         BR_ASSERT(data != NULL, "tmp", 0x478);
         HalTexInfo* tex = (HalTexInfo*)((u8*)data + 4);
         Bitmap_Relocate(tex, (s32)tex);
-        HalMaterial mat = {};   // the original leaves all but the flags and name uninitialised
+#ifdef RE_FIXES
+        HalMaterial mat = {};   // RE_FIXES: zeroed; the original leaves all but the flags and name uninitialised
+#else
+        HalMaterial mat;
+#endif
         mat.flags = 1;
         mat.scaleU = 1.0f;
         mat.scaleV = 1.0f;

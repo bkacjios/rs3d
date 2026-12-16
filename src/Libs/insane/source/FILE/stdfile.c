@@ -88,12 +88,12 @@ void __cdecl StdFile_Flush(void *f) { g_stdfileFilio->Flush(f); }
 RE_HOOK(0x0051d3f6, StdFile_Flush);
 
 // @ 0x0051d40b  StdFile_Length
-// Quirk: the original passes the saved position as a stray 4th argument to the end seek
-// (harmless for cdecl callees); not reproduced.
+// Quirk kept: the original passes the saved position as a stray 4th argument to the end seek
+// (harmless for cdecl callees).
 s32 __cdecl StdFile_Length(void *f)
 {
     s32 pos = g_stdfileFilio->Tell(f);
-    g_stdfileFilio->Seek(f, 0, 2);
+    ((void (*)(void *, s32, s32, s32))g_stdfileFilio->Seek)(f, 0, 2, pos);
     s32 len = g_stdfileFilio->Tell(f);
     g_stdfileFilio->Seek(f, pos, 0);
     return len;

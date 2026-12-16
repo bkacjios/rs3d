@@ -798,8 +798,12 @@ void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst,
         u16 proj = (u16)Weapon_Fire(0xe, objId, &shot.frame, g_SecParamsOne, 1, g_SecSpeedType7[s->upgraded],
                                     g_SecDamageType7[s->upgraded]);
         if (type == 9) {
-            // Only the first word is set in the original; the rest is stack garbage.
+            // Only the first word is set in the original; the rest is stack garbage (RE_FIXES: zero).
+#ifdef RE_FIXES
             HomingMsg msg = {};
+#else
+            HomingMsg msg;
+#endif
             msg.unk_00 = 0;
             msg_SendToList(proj, 10, &msg);
         }
@@ -957,7 +961,11 @@ static inline void Hud_Place(HudView* v, HudSprite* spr, HalVec3* p, f32 anchor,
 static inline void Hud_ReticlePoints(HalVec3* pt, ObjFrame* frame, HalVec3* up)
 {
     if (Viewport_Camera(0)[2] == 3) {
-        HalVec3* eye = NULL;   // the original leaves it unset when no viewport is active
+#ifdef RE_FIXES
+        HalVec3* eye = NULL;   // RE_FIXES: the original leaves it unset when no viewport is active
+#else
+        HalVec3* eye;
+#endif
         for (u32 vp = 0; vp < 1; vp++) {
             if (g_ViewportActive(vp)) {
                 eye = (HalVec3*)((u8*)Viewport_Camera(vp) + 0x4c);   // Camera.view.t

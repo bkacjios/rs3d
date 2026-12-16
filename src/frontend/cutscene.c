@@ -2190,7 +2190,11 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 d
         case 5:
             m->t = m->t + dt;
             if (m->t > 0.3f) {
-                CsMissile rec = {};         // the original copies uninitialised stack for the unset fields
+#ifdef RE_FIXES
+                CsMissile rec = {};         // RE_FIXES: zeroed; the original copies uninitialised stack for the unset fields
+#else
+                CsMissile rec;
+#endif
                 rec.pos[0] = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[0]) + (double)m->pos[0]);
                 rec.pos[1] = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[1]) + (double)m->pos[1]);
                 rec.pos[2] = (f32)(Cs_RandSigned() / (64.0 / (double)m->spread[2]) + (double)m->pos[2]);

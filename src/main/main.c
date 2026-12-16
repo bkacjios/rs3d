@@ -267,7 +267,7 @@ RE_FUNC(0x004752AD, u8, __cdecl, Start_DebugSetDetail, (s32 level));
 // sound off. Returns the application descriptor. Tokens that do not start with '-' are ignored; a letter
 // that is not an option logs "Illegal option". Quirks kept: -c and -i only write the low byte of their flag;
 // the SoundCard buffer is not cleared before the registry read (the original reads stack garbage when the
-// value is missing; here it is empty, which also never compares equal to "FALSE").
+// value is missing; RE_FIXES clears it, which never compares equal to "FALSE").
 AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
 {
     char token[0x200];
@@ -377,7 +377,9 @@ AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
         }
     } while (*pos != 0);
 
-    card[0] = 0;
+#ifdef RE_FIXES
+    card[0] = 0;   // RE_FIXES: the original does not clear the buffer (stack garbage when the value is missing)
+#endif
     Start_RegistryReadValue(card, "SoundCard", 0x40);
     if (Start_Stricmp(card, "FALSE") == 0) {
         g_OptSoundLevel = 0;

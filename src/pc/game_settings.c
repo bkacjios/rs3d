@@ -105,8 +105,12 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
                 *out = 0;
             } else {
                 // The original leaves ok undefined for entries other than 0 and 5 (joystick) or 0
-                // (mouse); treated as "not available" here.
+                // (mouse); RE_FIXES treats them as "not available".
+#ifdef RE_FIXES
                 u8 ok = 0;
+#else
+                u8 ok;
+#endif
                 if (dev == 0) {
                     GsysJoystickInfo* joy = &g_InputDevices.joysticks[g_SelectedJoystick];
                     if (entry == 0)

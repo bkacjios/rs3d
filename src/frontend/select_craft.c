@@ -176,7 +176,11 @@ __attribute__((noipa)) void __cdecl Hangar_LoadShadows(void)
             rec = (u8*)(((uintptr_t)rec + *(u32*)rec + 7) & ~3u);
         Bitmap_Relocate(rec + 4, (s32)(rec + 4));
         *(u16*)(rec + 0x32) |= 0x2000;
-        HalMaterial mat = {};   // the original leaves all but the flags uninitialised
+#ifdef RE_FIXES
+        HalMaterial mat = {};   // RE_FIXES: zeroed; the original leaves all but the flags uninitialised
+#else
+        HalMaterial mat;
+#endif
         mat.flags = 1;
         mat.scaleU = 1.0f;
         mat.scaleV = 1.0f;

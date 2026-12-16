@@ -441,12 +441,16 @@ static void Hud_Init(GameObj* obj)
         h->hasCockpit = 0;
     }
 
-    // The original has an `if (1)`; its dead else loads "gnrc_stuff/r_logo" (0, 1, 0x30440000).
-    hud_LoadPackage("gnrc_stuff/r_logo_ref", NULL, 0, 0);
-    h->logo = Model_CreateInst("r_logo_ref");
-    hud_SetDrawFlags(h->logo, NULL, 0x30440000, 0x100008);
-    if (g_GameFlags2 & 1)
-        hud_SetDrawFlags(h->logo, NULL, 0x10420000, 0x31c00000);
+    if (1) {
+        hud_LoadPackage("gnrc_stuff/r_logo_ref", NULL, 0, 0);
+        h->logo = Model_CreateInst("r_logo_ref");
+        hud_SetDrawFlags(h->logo, NULL, 0x30440000, 0x100008);
+        if (g_GameFlags2 & 1)
+            hud_SetDrawFlags(h->logo, NULL, 0x10420000, 0x31c00000);
+    } else {   // dead
+        hud_LoadPackage("gnrc_stuff/r_logo", NULL, 1, 0x30440000);
+        h->logo = Model_CreateInst("r_logo_ref");
+    }
     h->logoWnd = Model_FindNamed2C(h->logo, "wnd_a");
     h->menuState = 0;
     h->wipeTex[0] = hud_LoadTexture("ov/ov_wb", NULL, 0);
