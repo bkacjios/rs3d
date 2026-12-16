@@ -206,6 +206,8 @@ RE_FUNC(0x00583C00, void, __fastcall, asys_Free, (s32 handle));
 RE_FUNC(0x00583C80, s32, __fastcall, asys_EnableTrack, (s32 handle, s32 track));     // returns the track handle
 RE_FUNC(0x00583CE0, void, __fastcall, asys_DisableTrack, (s32 track));
 RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
+RE_FUNC(0x00583E90, void, __fastcall, asys_SetTime, (s32 handle, f32 t));
+RE_FUNC(0x00583F70, void, __fastcall, asys_Apply, (s32 handle));      // applies the animation to the model (renderer src/hal/asys.c)
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------
 // Models (simulation, src/main/object.c): not decompiled yet, called through the original.
