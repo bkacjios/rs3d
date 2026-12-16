@@ -416,7 +416,7 @@ void __cdecl Ctrl_DecayMouseAxis(f32 dt, s16 delta, f32* axis, f32* timer)
         *axis = (f32)(*axis * 0.5);
     else if (t >= 0.0 && t <= 0.30000000000000004)
         *axis = (f32)(*axis * 0.25);
-    else if (t <= 0.0f)
+    else if (!(t > 0.0f)) // fcomp + test ah,0x41: also true for a NaN timer (found by the t_ctrl test)
         *axis = 0.0f;
 }
 RE_HOOK(0x0046811F, Ctrl_DecayMouseAxis);
@@ -515,3 +515,288 @@ s32 __cdecl Ctrl_CheckBindingConflicts()
     return 0;
 }
 RE_HOOK(0x00468AC5, Ctrl_CheckBindingConflicts);
+
+// ---------------------------------------------------------------------------------------
+// Per-frame update
+// ---------------------------------------------------------------------------------------
+#define g_GameInfoFlags2  RE_GLOBAL(0x00704248, u32)          // bit 31: analogue stick scaled (0.7 / 1.5) instead of clamped
+#define g_MouseAxis       RE_ARRAY(0x0064AEE8, f32)           // accumulated mouse deltas (clamped to +-sensitivity)
+#define g_MouseAxisTimer  RE_ARRAY(0x0064AEF8, f32)
+#define g_KeyAxisX        RE_GLOBAL(0x0064AEE0, f32)          // keyboard stick, ramps to -1..1
+#define g_KeyAxisY        RE_GLOBAL(0x0064AEE4, f32)
+#define g_JoyInfoFF       RE_ARRAY(0x00704386, u8)            // GsysJoystickInfo.forceFeedback, stride 0x108
+#define g_DemoDataPtr     RE_GLOBAL(0x0064AECC, void*)
+// The original loads and stores these floats through memory (every store rounds to f32): volatile
+// keeps GCC from carrying an unrounded x87 value from a store to the next load.
+#define VF(lv) (*(volatile f32*)&(lv))
+RE_FUNC(0x004663C8, void, __cdecl, Ctrl_DemoReadFrame, (s32 pad, void* demo));
+RE_FUNC(0x004DE6DE, void, __cdecl, Ctrl_ApplyStickRumble, (u32 mask, s32 mode));
+RE_FUNC(0x0059E160, double, __cdecl, Ctrl_Fabs, (double x));   // CRT fabs (sets the x87 control word around it)
+
+// Counts down a rumble / hold timer that is still running.
+static void CtrlTick(f32* timer, f32 dt)
+{
+    if (VF(*timer) > 0.0f)
+        VF(*timer) = VF(*timer) - dt;
+}
+
+// Held time of every action: += dt while its button is down, else 0 (device rows of 34 actions).
+static void CtrlHeldBits(s32 dev, u16 mask, f32 dt)
+{
+    for (s32 i = 0; i < 0x22; i++) {
+        // x86 masks the shift count to 5 bits: actions 32 and 33 test bits 0 and 1
+        if ((mask & (1u << (i & 31))) != 0)
+            VF(g_CtrlHeldTime[dev][i]) = VF(g_CtrlHeldTime[dev][i]) + dt;
+        else
+            VF(g_CtrlHeldTime[dev][i]) = 0.0f;
+    }
+}
+
+// Clamp of an analogue output to -1..1 (NaN gives -1).
+static void CtrlClampAxis(f32* axis)
+{
+    f32 v = VF(*axis);
+    if (!(v >= -1.0f))
+        v = -1.0f;
+    else if (v > 1.0f)
+        v = 1.0f;
+    VF(*axis) = v;
+}
+
+// Dead zone 0.015 (the f64 constant is (double)0.015f); fabs(NaN) is not >= it either, so NaN is zeroed.
+static void CtrlDeadZone(f32* axis)
+{
+    if (!(Ctrl_Fabs((double)VF(*axis)) >= 0.014999999664723873))
+        VF(*axis) = 0.0f;
+}
+
+// Keyboard stick: moves `*axis` toward the sign of (plus - minus) at `rate` per second and
+// stops it at 0 when it would pass through the target. `plus`/`minus`: any key of the three sets down.
+static void CtrlKeyAxis(f32* axis, s32 plus, s32 minus, f32 dt, double rate)
+{
+    f32 prev = VF(*axis);
+    f32 target = (f32)((double)(plus - minus) + 0.0);
+    // x87 fcomp against the stored axis: an unordered pair counts as equal (C3)
+    s32 moving = (target < VF(*axis) || target > VF(*axis)) ? 1 : 0;
+    double dir = target > VF(*axis) ? 1.0 : -1.0;
+    // the sign test below uses the unrounded sum (fst leaves it in st0)
+    double next = (double)VF(*axis) + (((double)dt * rate) * (double)moving) * dir;
+    VF(*axis) = (f32)next;
+    s32 nextSign = !(next >= 0.0) ? -1 : 1;
+    s32 prevSign = !(prev >= 0.0f) ? -1 : 1;
+    s32 targetSign = !(target >= 0.0f) ? -1 : (target > 0.0f ? 1 : 0);
+    bool zero = targetSign == 0 ? nextSign != prevSign : nextSign != targetSign;
+    if (zero)
+        VF(*axis) = 0.0f;
+    else
+        CtrlClampAxis(axis);
+}
+
+// 00466ae7: once per frame. Reads the three devices (0 joystick, 1 mouse, 2 keyboard) into the
+// per-device tables: pressed buttons (with latches), analogue outputs g_CtrlAxes[dev][0..4]
+// ([0] y, [1] x, then three more), rumble timers and held times. Then sums the devices into
+// g_CtrlAxes[0], clamps it, applies the dead zone, and checks the bindings for conflicts.
+// During a demo (flags bit 5) the joystick is fed by Demo_ReadFrame and the other two are off.
+// Quirks kept: the previous-state copy of the stick axes comes from joystick 0, not from the
+// selected one; mouse axis map entries above 3 read stack garbage in the original (0 here);
+// with flags2 bit 31 the stick x is scaled by 0.7 (y by 1.5) instead of clamped; a NaN axis becomes -1.
+void __cdecl Ctrl_Update(f32 dt)
+{
+    u8 savedJoy = 0, savedMouse = 0, savedKbd = 0;
+    if ((g_GameInfoFlags & 0x20) != 0) {
+        savedJoy = g_CtrlJoystickEnabled;
+        savedMouse = g_CtrlMouseEnabled;
+        savedKbd = g_CtrlKeyboardEnabled;
+        g_CtrlJoystickEnabled = 1;
+        g_CtrlMouseEnabled = 0;
+        g_CtrlKeyboardEnabled = 0;
+        Ctrl_DemoReadFrame(g_SelectedJoystick, g_DemoDataPtr);
+    }
+
+    // ---- joystick (device 0)
+    s32 dev = 0;
+    if (g_CtrlJoystickEnabled != 0 && g_JoystickStates[g_SelectedJoystick].valid == 1) {
+        Ctrl_ApplyStickRumble(0, -1);
+        GsysJoystickState* js = &g_JoystickStates[g_SelectedJoystick];
+        u16 pov = Ctrl_GetPovButtons();
+        u16 cur = (u16)(js->buttons | pov);
+        u16 masked = (u16)(g_CtrlPrevJoystick[dev].buttons & g_CtrlLatches[dev]);
+        u16 pressed = (u16)(~masked & cur);
+        g_JoystickStates[g_SelectedJoystick].buttons = pressed;
+        g_CtrlPrevJoystick[dev].buttons = cur;
+        js = &g_JoystickStates[g_SelectedJoystick];
+        js->x = (s16)(s32)(long long)((double)js->x * (g_CtrlJoyInvert[0] != 0 ? -1.0 : 1.0));
+        js->y = (s16)(s32)(long long)((double)js->y * (g_CtrlJoyInvert[1] != 0 ? -1.0 : 1.0));
+        js->z = (s16)(s32)(long long)((double)js->z * (g_CtrlJoyInvert[2] != 0 ? -1.0 : 1.0));
+        // original: the previous-state copy reads joystick `dev` (0), not the selected one
+        g_CtrlPrevJoystick[dev].x = g_JoystickStates[dev].x;
+        g_CtrlPrevJoystick[dev].y = g_JoystickStates[dev].y;
+        g_CtrlPrevJoystick[dev].z = g_JoystickStates[dev].z;
+        g_CtrlPrevJoystick[dev].rx = g_JoystickStates[dev].rx;
+        g_CtrlPrevJoystick[dev].ry = g_JoystickStates[dev].ry;
+        g_CtrlPrevJoystick[dev].rz = g_JoystickStates[dev].rz;
+        f32* axes = &g_CtrlAxesRaw[dev * 5];
+        if ((g_GameInfoFlags & 0x20) != 0) {
+            js = &g_JoystickStates[g_SelectedJoystick];
+            VF(axes[1]) = (f32)((double)(s32)js->x / 75.0);
+            VF(axes[0]) = (f32)((double)(s32)js->y / 80.0);
+            VF(axes[2]) = 0.0f;
+            VF(axes[3]) = 0.0f;
+            VF(axes[4]) = 0.0f;
+        } else {
+            VF(axes[1]) = (f32)((double)(s32)Ctrl_GetAxis(0, 1) / 1024.0);
+            VF(axes[0]) = (f32)((double)(s32)Ctrl_GetAxis(0, 0) / 1024.0);
+            VF(axes[2]) = (f32)((double)(s32)Ctrl_GetAxis(dev, 2) / 1024.0);
+            VF(axes[3]) = (f32)((double)(s32)Ctrl_GetAxis(dev, 3) / 1024.0);
+            VF(axes[4]) = (f32)((double)(s32)Ctrl_GetAxis(dev, 4) / 1024.0);
+        }
+        f32* rumble = &g_CtrlRumbleRaw[dev * 6];
+        CtrlTick(&rumble[0], dt);
+        CtrlTick(&rumble[1], dt);
+        // the four POV hold timers only run when the device has the matching force feedback bit
+        if ((g_JoyInfoFF[g_SelectedJoystick * 0x108] & 4) != 0)
+            CtrlTick(&rumble[2], dt);
+        if ((g_JoyInfoFF[g_SelectedJoystick * 0x108] & 8) != 0)
+            CtrlTick(&rumble[3], dt);
+        if ((g_JoyInfoFF[g_SelectedJoystick * 0x108] & 0x10) != 0)
+            CtrlTick(&rumble[4], dt);
+        if ((g_JoyInfoFF[g_SelectedJoystick * 0x108] & 0x20) != 0)
+            CtrlTick(&rumble[5], dt);
+        CtrlHeldBits(dev, cur, dt);
+    } else {
+        Ctrl_ResetDevice(dev);
+    }
+
+    // ---- mouse (device 1)
+    dev = 1;
+    if (g_CtrlMouseEnabled != 0 && g_MouseState.valid == 1) {
+        u16 cur = g_MouseState.buttons;
+        u16 masked = (u16)(g_MouseCtrlButtons & g_CtrlLatches[dev]);
+        u16 pressed = (u16)(~masked & cur);
+        g_MouseState.buttons = (u8)pressed;
+        g_MouseCtrlButtons = (u8)cur;
+        if (g_MouseState.dx != 0)
+            VF(g_MouseAxis[0]) = (f32)((double)g_MouseState.dx + (double)VF(g_MouseAxis[0]));
+        if (g_MouseState.dy != 0)
+            VF(g_MouseAxis[1]) = (f32)((double)g_MouseState.dy + (double)VF(g_MouseAxis[1]));
+        if (g_MouseState.dz != 0)
+            VF(g_MouseAxis[2]) = (f32)((double)g_MouseState.dz + (double)VF(g_MouseAxis[2]));
+        // clamp each axis to +-sensitivity (NaN gives +sensitivity), output = axis / sensitivity
+        f32 out[4];
+        for (s32 i = 0; i < 3; i++) {
+            f32 sum = VF(g_MouseAxis[i]) + 0.0f;
+            s32 sens = g_CtrlMouseSens[i];
+            s32 negSens = (s32)(0u - (u32)sens);
+            f32 clamped;
+            if ((double)negSens > (double)sum)
+                clamped = (f32)negSens;
+            else if (!((double)sens >= (double)sum))
+                clamped = (f32)sens;
+            else
+                clamped = sum;
+            VF(g_MouseAxis[i]) = clamped;
+            out[i] = (f32)(((double)VF(g_MouseAxis[i]) * (g_CtrlMouseInvert[i] != 0 ? -1.0 : 1.0)) / (double)sens);
+        }
+        out[3] = 0.0f;
+        f32* axes = &g_CtrlAxesRaw[dev * 5];
+        // output slot k takes axis map entry k (1 based dx, dy, dz; 0 = unmapped)
+        for (s32 k = 0; k < 5; k++) {
+            s16 pick = (s16)(u16)(g_CtrlMouseAxisMap[k] - 1);
+            if (pick >= 0)
+                VF(axes[k]) = pick < 4 ? out[pick] : 0.0f;
+        }
+        Ctrl_DecayMouseAxis(dt, (s16)g_MouseState.dx, &g_MouseAxis[0], &g_MouseAxisTimer[0]);
+        Ctrl_DecayMouseAxis(dt, (s16)g_MouseState.dy, &g_MouseAxis[1], &g_MouseAxisTimer[1]);
+        Ctrl_DecayMouseAxis(dt, (s16)g_MouseState.dz, &g_MouseAxis[2], &g_MouseAxisTimer[2]);
+        f32* rumble = &g_CtrlRumbleRaw[dev * 6];
+        CtrlTick(&rumble[0], dt);
+        CtrlTick(&rumble[1], dt);
+        CtrlTick(&rumble[2], dt);
+        CtrlHeldBits(dev, cur, dt);
+    } else {
+        Ctrl_ResetDevice(dev);
+        g_MouseAxis[2] = 0.0f;
+        g_MouseAxis[1] = g_MouseAxis[2];
+        g_MouseAxis[0] = g_MouseAxis[1];
+    }
+
+    // ---- keyboard (device 2)
+    dev = 2;
+    if (g_CtrlKeyboardEnabled != 0 && g_KeyboardState.valid == 1) {
+        // a key counts as down for one frame unless its latch is set (the latch table remembers last frame)
+        for (s32 i = 0; i < 0x22; i++) {
+            u16 scan = g_CtrlBindings[dev][i];
+            u8 down = g_KeyboardState.keys[scan];
+            u8 latched = (u8)(g_KeyCtrlLatchKeys[scan] & g_CtrlKeyLatch[i]);
+            g_KeyboardState.keys[scan] = (latched == 0 && down != 0) ? 1 : 0;
+            g_KeyCtrlLatchKeys[scan] = down;
+        }
+        s32 xPlus = 0, xMinus = 0, yMinus = 0, yPlus = 0;
+        for (s32 k = 0; k < 3; k++) {
+            xPlus = xPlus != 0 || g_KeyboardState.keys[g_CtrlBindings[k + 2][19]] != 0;
+            xMinus = xMinus != 0 || g_KeyboardState.keys[g_CtrlBindings[k + 2][18]] != 0;
+        }
+        CtrlKeyAxis(&g_KeyAxisX, xPlus, xMinus, dt, 12.0);
+        for (s32 k = 0; k < 3; k++) {
+            yMinus = yMinus != 0 || g_KeyboardState.keys[g_CtrlBindings[k + 2][20]] != 0;
+            yPlus = yPlus != 0 || g_KeyboardState.keys[g_CtrlBindings[k + 2][21]] != 0;
+        }
+        CtrlKeyAxis(&g_KeyAxisY, yPlus, yMinus, dt, 10.0);
+        VF(g_CtrlAxesRaw[dev * 5 + 1]) = VF(g_KeyAxisX);
+        VF(g_CtrlAxesRaw[dev * 5]) = VF(g_KeyAxisY);
+        // held times of the three keyboard binding sets (rows 2, 3, 4)
+        for (s32 row = dev; row < 5; row++) {
+            for (s32 i = 0; i < 0x22; i++) {
+                if (g_KeyboardState.keys[g_CtrlBindings[row][i]] != 0)
+                    VF(g_CtrlHeldTime[row][i]) = VF(g_CtrlHeldTime[row][i]) + dt;
+                else
+                    VF(g_CtrlHeldTime[row][i]) = 0.0f;
+            }
+        }
+    } else {
+        Ctrl_ResetDevice(dev);
+        g_KeyAxisY = 0.0f;
+        g_KeyAxisX = g_KeyAxisY;
+    }
+
+    // ---- sum of the devices into g_CtrlAxes[0]
+    f32* a0 = &g_CtrlAxesRaw[0];
+    f32* a1 = &g_CtrlAxesRaw[5];
+    f32* a2 = &g_CtrlAxesRaw[10];
+    VF(a0[1]) = (f32)(((double)VF(a0[1]) + (double)VF(a1[1])) + (double)VF(a2[1]));
+    VF(a0[0]) = (f32)(((double)VF(a0[0]) + (double)VF(a1[0])) + (double)VF(a2[0]));
+    VF(a0[2]) = (f32)((double)VF(a0[2]) + (double)VF(a1[2]));
+    VF(a0[4]) = (f32)((double)VF(a0[4]) + (double)VF(a1[4]));
+    VF(a0[3]) = (f32)((double)VF(a0[3]) + (double)VF(a1[3]));
+
+    if ((g_GameInfoFlags2 & 0x80000000u) == 0) {
+        CtrlClampAxis(&a0[1]);
+    } else {
+        // scaled instead of clamped: 0.7 * v (v itself when they compare equal; the compare is unrounded)
+        double scaled = (double)0.7f * (double)VF(a0[1]);
+        if (scaled == (double)VF(a0[1]))
+            VF(a0[1]) = VF(a0[1]);
+        else
+            VF(a0[1]) = (f32)scaled;
+    }
+    CtrlDeadZone(&a0[1]);
+    if ((g_GameInfoFlags2 & 0x80000000u) == 0)
+        CtrlClampAxis(&a0[0]);
+    else
+        VF(a0[0]) = VF(a0[0]) * 1.5f;
+    CtrlDeadZone(&a0[0]);
+    CtrlClampAxis(&a0[2]);
+    CtrlDeadZone(&a0[2]);
+    CtrlClampAxis(&a0[4]);
+    CtrlDeadZone(&a0[4]);
+    CtrlClampAxis(&a0[3]);
+    CtrlDeadZone(&a0[3]);
+
+    Ctrl_CheckBindingConflicts();
+    if ((g_GameInfoFlags & 0x20) != 0) {
+        g_CtrlJoystickEnabled = savedJoy;
+        g_CtrlMouseEnabled = savedMouse;
+        g_CtrlKeyboardEnabled = savedKbd;
+    }
+}
+RE_HOOK(0x00466AE7, Ctrl_Update);
