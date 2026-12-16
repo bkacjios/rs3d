@@ -227,3 +227,271 @@ void __cdecl Scroller_InitRow(u8* row, u16 tex, f32 x0, f32 y0, f32 sx, f32 sy, 
     }
 }
 RE_HOOK(0x00440135, Scroller_InitRow);
+
+// ---------------------------------------------------------------------------------------------
+// Scroller_Run (0043ec30): the opening crawl of chapter `chapter` ("planet_%d" backdrop, the starwars
+// scene, letters, the planet model and the fly-by craft). `mode` is the player whose keys skip.
+RE_FUNC(0x00568790, void, __thiscall, hal_MtxRotateY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568870, void, __thiscall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
+RE_FUNC(0x005686B0, void, __thiscall, hal_MtxRotateX, (HalMatrix* m, f32 deg));
+RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x0056E9E0, u32, __fastcall, hal_SetFog, (u32 r, u32 g, u32 b, f32 start, f32 end));
+RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
+RE_FUNC(0x00592E45, void, __cdecl, sndSilence, (void));
+RE_FUNC(0x00593788, u8, __cdecl, sndIsIdle, (void));
+RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
+RE_FUNC(0x00594EE1, void, __fastcall, sndSeqVolume, (u8 vol, u16 timeMs, u32 seqId, u8 endAction));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
+RE_FUNC(0x00428856, void, __cdecl, Fade_Begin, (LayerPool* pool, const s32* screen, f32 speed));
+RE_FUNC(0x004289F1, void, __cdecl, Fade_End, (LayerPool* pool, const s32* screen));
+RE_FUNC(0x0042896B, u8, __cdecl, Fade_Update, (LayerPool* pool, const s32* screen, f32 dt));
+RE_FUNC(0x0042895A, u8, __cdecl, Fade_IsActive, (void));
+RE_FUNC(0x00475037, void, __cdecl, Debug_ScreenshotKey, (void));
+RE_FUNC(0x0043E424, void, __cdecl, Input_PollMenu, (void));
+RE_FUNC(0x0043E4BE, u32, __cdecl, Input_GetMenuKeys, (u32 player));
+RE_FUNC(0x0043BC6F, u8, __cdecl, Settings_GetSeenBit, (u8 bit));
+RE_FUNC(0x0043BCAA, void, __cdecl, Settings_SetSeenBit, (u8 bit));
+RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
+RE_FUNC(0x0046FA6C, void, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
+RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, void* inst, void* frame, f32 scale));
+RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
+RE_FUNC(0x00414850, void, __cdecl, Glow_LoadTexture, (const char* name));
+RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
+RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, u32 unused, f32 t));
+RE_FUNC(0x0043F965, f32, __cdecl, Scroller_BuildLetters, (u32 row, void* rows));
+RE_FUNC(0x00440B40, void, __cdecl, Scroller_StartFlyBy, (u32 idx));
+RE_FUNC(0x004403D6, void, __cdecl, Scroller_UpdateSound, (u32 idx));
+RE_FUNC(0x0044089D, void, __cdecl, Scroller_PlayFlyBy, (f32 a, f32 b, u32 idx));
+f32 __cdecl Frontend_GetFrameDelta(void);
+f32 __cdecl Math_SmoothStep(f32 t);
+FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
+Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void* palette, u32 threadId);
+void __cdecl Backdrop_Release(Backdrop* b);
+void __cdecl Scroller_FreeFlyBy(u32 idx);
+void __cdecl Scroller_LoadPlayerCraft(u8 row);
+extern int sprintf(char*, const char*, ...);
+RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+
+#define SR_HEAD RE_GLOBAL(0x006480C8, u32)
+
+// Push `node` (next at +0, prev at +4) on the front of the view's node list.
+static void SR_Push(u8* node)
+{
+    *(u32*)node = SR_HEAD;
+    if (SR_HEAD != 0)
+        ((u32*)SR_HEAD)[1] = (u32)node;
+    ((u32*)node)[1] = 0;
+    SR_HEAD = (u32)node;
+}
+
+void __cdecl Scroller_Run(u8 mode, u8 chapter)
+{
+    // `node` doubles as the Scroller (objects at +0x10, rows at +0x20) and as the matrix node
+    // pushed on the view list (matrix at +0x1c); the original keeps both in one 0x4c byte local.
+    u8 node[0x80] __attribute__((aligned(4)));
+    HalMatrix* nodeMtx = (HalMatrix*)(node + 0x1c);
+    char name[0x20];
+    Scroller_InitView();
+    crt_sprintf(name, "planet_%d", (s32)chapter);
+    Backdrop* planet = Backdrop_Load(name, 2, 0x40, 0x20, NULL, RE_GLOBAL(0x00704FF0, u32));
+    FRONTEND_ASSERT(planet != NULL, "planet", "scroller.c", 0xbd);
+    Backdrop_SetPosition(planet, (s16)0xfec0, 0x96);
+    LayerPool_Add(RE_GLOBAL(0x00647D24, LayerPool*), Backdrop_GetLayer(planet), 0xa);
+    Model_InitSystem();
+    Model_LoadPackage("frontend/starwars/starwars", NULL, 0, 0);
+    Scroller_LoadPlayerCraft(chapter);
+    Scroller_StartFlyBy(chapter);
+    TexAnim_Init(4);
+    Glow_LoadTexture("frontend/ref_TM");
+    f32 len = Scroller_BuildLetters(chapter, node);
+    f32 camY = -5.0f;                                   // -0x54
+    f32 speed = (f32)((double)len / (double)28.8f * (double)1.05f);   // -0x60
+    f32 fogEnd = 1.1f;                                  // -0x48
+    f32 fogStart = 15.0f;                               // -0x18
+    u8 planetOn = 1;                                    // -0x10
+    f32 planetZ = 10.6f;                                // -0x50
+    u32 frame = 0;                                      // -0x68
+    f32 timer = 0.0f;                                   // -0xb8
+    f32 flyT = 0.0f;                                    // -0x64
+    f32 phase3 = 0.0f;                                  // -0x8
+    f32 tail = 0.0f;                                    // -0x4c
+    u8 sfxDone = 0;                                     // -0x5c
+    u8 state = 0;                                       // -0xbc
+    Scroller_UpdateSound(chapter);
+    for (;;) {
+        f32 dt = Frontend_GetFrameDelta();
+        timer = timer + dt;
+        gsys_PollInput();
+        Input_PollMenu();
+        u8 finished = 0;                                // -0xc
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        SR_HEAD = 0;
+        RE_GLOBAL(0x006480D0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x00647D24, LayerPool*));
+        Scroller_SetMatrix(flyT);
+        Scroller_PlayFlyBy(dt, flyT, chapter);
+        SR_Push(*(u8**)0x00647D5C + 0xc);
+        hal_SetBorderFlagA(1);
+        hal_RenderView((void*)0x006480C8);
+        hal_FinishView();
+        SR_HEAD = 0;
+        RE_GLOBAL(0x006480D0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x00647D20, LayerPool*));
+        switch (state) {
+        case 0:
+            hal_MtxSetTranslation(nodeMtx, 0.6f, camY, 4.2f);
+            hal_MtxRotateX(nodeMtx, -72.0f);
+            hal_MtxAddTranslation(nodeMtx, 0.0f, -0.12f, 0.0f);
+            SR_Push(node);
+            state = 1;
+            // fall through
+        case 1: {
+            double v = (double)dt * (double)10.0f + (double)planetZ;
+            planetZ = (f32)v;
+            if (!(v <= (double)140.0f)) {
+                fogStart = 15.0f;
+                fogEnd = 1.5f;
+                planetOn = 0;
+                state = 2;
+            }
+            if (!(planetZ <= 90.0f))
+                camY = (f32)((double)camY - (double)dt * (double)speed / (double)1.65f);
+            else
+                goto done_switch;
+            goto draw_crawl;
+        }
+        case 2: {
+            camY = (f32)((double)camY - (double)dt * (double)speed / (double)1.65f);
+            if (!(timer <= 82.5f)) {
+                double v = (double)dt / (double)2.0f + (double)fogEnd;
+                fogEnd = (f32)v;
+                if (!(v < (double)2.5f)) {
+                    state = 3;
+                    goto done_switch;
+                }
+            }
+        draw_crawl:
+            hal_MtxSetTranslation(nodeMtx, 0.2f, camY, 4.2f);
+            hal_MtxRotateX(nodeMtx, -72.0f);
+            hal_MtxAddTranslation(nodeMtx, 0.0f, -0.12f, 0.0f);
+            SR_Push(node);
+            break;
+        }
+        case 3: {
+            double v = (double)dt / (double)4.0f + (double)phase3;
+            phase3 = (f32)v;
+            if (!(v <= 1.0))
+                phase3 = 1.0f;
+            double tv = (double)Math_SmoothStep(phase3) * (double)5.0f;
+            f32 t = (f32)tv;
+            flyT = t;
+            f32 tmp;
+            if (!(tv <= (double)2.1f))
+                tmp = (f32)(((double)t - (double)2.1f) * (double)128.0f / (double)2.9f);
+            else
+                tmp = 0.0f;
+            Backdrop_SetPosition(planet, (s16)0xfec0, (s16)(s32)((double)150.0f - (double)tmp));
+            if (phase3 == 1.0f) {
+                fogEnd = 1.5f;
+                fogStart = 20.0f;
+                Scroller_UncacheObjects(node);
+                state = 4;
+            }
+            break;
+        }
+        case 4: {
+            double v = (double)tail + (double)dt;
+            tail = (f32)v;
+            if (!(v <= (double)0.3f) && !sfxDone) {
+                sndFXStart(0x25, 0x73, 0x40);
+                sfxDone = 1;
+            }
+            for (u8 n = 0; n < g_FlyByCraftCount[chapter]; n++) {
+                u8* slot = (u8*)0x00647DC8 + (u32)n * 0x90;
+                f32 s = 0.0125f;
+                HalMatrix* m = (HalMatrix*)(*(u8**)slot + 0x28);
+                f32* prog = (f32*)(slot + 4);
+                *prog = (f32)((double)dt / (double)7.0f + (double)*prog);
+                if (*prog > 0.98f)
+                    finished = 1;
+                f32 t = *prog;
+                if (t < 0.0f)
+                    t = 0.0f;
+                else if (!(t <= 1.0f))
+                    t = 1.0f;
+                hal_MtxSetScale(m, s, s, s);
+                Camera_SplineLookAtEx(slot + 0x74, (f32*)(slot + 0x80), (f32*)(slot + 0x50), (f32*)(slot + 0x5c), 4.0f,
+                                      *(u32*)&s, t);
+                hal_MtxRotateZ(m, *(f32*)(slot + 0x64));
+                hal_MtxRotateX(m, *(f32*)(slot + 0x5c));
+                hal_MtxRotateY(m, *(f32*)(slot + 0x60));
+                *(f32*)(slot + 0x50) = *(f32*)(slot + 0x50) + 0.625f;
+                *(f32*)(slot + 0x54) = *(f32*)(slot + 0x54) + 1.375f;
+                hal_MtxAddTranslation(m, *(f32*)(slot + 0x50), *(f32*)(slot + 0x54), *(f32*)(slot + 0x58));
+                Model_Draw((void*)0x006480C8, *(void**)slot, slot + 0x50, *(f32*)(**(u8***)slot + 0x44) * s);
+                f32 eye[3] = {0.0f, flyT, 0.0f};
+                Glow_Draw(*(void**)(slot + 0x8c), eye, 6.0f);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    done_switch:
+        if (planetOn == 1) {
+            u8* inst = RE_GLOBAL(0x00647D8C, u8*);
+            HalMatrix* m = (HalMatrix*)(inst + 0x28);
+            u8* obj = (u8*)0x00647D88;
+            *(f32*)(obj + 0x14) = planetZ;
+            hal_MtxSetScale(m, *(f32*)(obj + 0x24) * 0.2f, *(f32*)(obj + 0x28) * 0.2f, *(f32*)(obj + 0x2c) * 0.2f);
+            hal_MtxRotateX(m, *(f32*)(obj + 0x18));
+            hal_MtxRotateY(m, *(f32*)(obj + 0x1c));
+            hal_MtxRotateZ(m, *(f32*)(obj + 0x20));
+            hal_MtxAddTranslation(m, *(f32*)(obj + 0xc), *(f32*)(obj + 0x10), *(f32*)(obj + 0x14) * 0.2f);
+            SR_Push(inst + 0xc);
+        } else {
+            frame++;
+            if (frame == 4) {
+                Model_FreeInst(RE_GLOBAL(0x00647D8C, void*));
+                RE_GLOBAL(0x00647D8C, u32) = 0;
+            }
+            if (frame == 8)
+                LayerPool_SetVisible(RE_GLOBAL(0x00647D24, LayerPool*), Backdrop_GetLayer(planet), 1);
+        }
+        hal_SetFog(0, 0, 0, fogStart, fogEnd);
+        hal_SetBorderFlagA(0);
+        hal_RenderView((void*)0x006480C8);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+        Debug_ScreenshotKey();
+        Settings_GetSeenBit(chapter + 1);
+        u8 seen = 1;                                    // the original overwrites the result with 1
+        seen = (seen && (Input_GetMenuKeys(mode) & 0x9000) != 0) ? 1 : 0;
+        if (Fade_Update(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)0x006480C8, dt))
+            break;
+        if ((seen || finished) && !Fade_IsActive()) {
+            sndSeqVolume(0, 0x12c, RE_GLOBAL(0x00648030, u32), 1);
+            sndVolume(0, 0x12c, 0xfe);
+            Fade_Begin(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)0x006480C8, 16.0f);
+        }
+    }
+    sndSilence();
+    while (!sndIsIdle())
+        ;
+    hal_BackendEndScene();
+    Fade_End(RE_GLOBAL(0x00647D20, LayerPool*), (const s32*)0x006480C8);
+    Backdrop_Release(planet);
+    Scroller_HwCallLocked();
+    Scroller_FreeFlyBy(chapter);
+    Scroller_FreeObjects(node);
+    Scroller_Free();
+    Settings_SetSeenBit(chapter + 1);
+}
+RE_HOOK(0x0043EC30, Scroller_Run);
