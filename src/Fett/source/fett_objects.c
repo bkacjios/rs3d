@@ -472,3 +472,49 @@ FettObject *__cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSub
     return obj;
 }
 RE_HOOK(0x004ED304, FettObject_ReadObjList);
+
+// ---- FettObject_WriteObjList ------------------------------------------------------------------------
+#define g_fettObjLast RE_GLOBAL(0x007085F8, LecNode *)   // object list: last node (list head 0x7085f0)
+
+// 004ed828: writes the object list of a view file, the counterpart of FettObject_ReadObjList: "<indent>OBJLIST <n>"
+// and, for every object, the eleven lines the reader expects (see there) with each line indented by `indent` tabs
+// (+1 / +2), then the object's script (SCRIPT service slot 6) and the class WriteScript slot with indent + 2. Objects
+// with flag 0x10080 are left out (sub view objects, and flag 0x80); unless `all` is set only the selected ones (flag 4)
+// are written. The list is walked from its last node backwards. Nothing is returned (the callers ignore eax).
+// The indent buffer holds 0x58 bytes: an indent above 0x57 overflows it in the original too.
+void __cdecl FettObject_WriteObjList(void *file, s32 indent, s32 all)
+{
+    char tabs[0x58];
+    s32 count = 0;
+    tabs[0] = 0;
+    for (s32 i = 0; i < indent; i++)
+        Crt_Strcat(tabs, "\t");
+    for (LecNode *n = g_fettObjLast; n != (LecNode *)0x007085F0; n = n->pred) {
+        FettObject *o = (FettObject *)n;
+        if ((all != 0 || (o->flags & 4) != 0) && (o->flags & 0x10080) == 0)
+            count++;
+    }
+    g_fettFile->Printf(file, "%sOBJLIST %d\n", tabs, count);
+    for (LecNode *n = g_fettObjLast; n != (LecNode *)0x007085F0; n = n->pred) {
+        FettObject *o = (FettObject *)n;
+        if (all == 0 && (o->flags & 4) == 0)
+            continue;
+        if ((o->flags & 0x10080) != 0)
+            continue;
+        g_fettFile->Printf(file, "%s\tOBJECT %s\n", tabs, o->name);
+        g_fettFile->Printf(file, "%s\t\t%s  %d\n", tabs, (char *)CLASS_ENTRY(o->classIndex)[2], o->classIndex);
+        g_fettFile->Printf(file, "%s\t\t%d %d %d %d\n", tabs, o->rect.x, o->rect.y, o->rect.w, o->rect.h);
+        g_fettFile->Printf(file, "%s\t\t%d %d %d %d %d %d %d %d\n", tabs, o->anchors[0][0], o->anchors[0][1], o->anchors[1][0],
+                           o->anchors[1][1], o->anchors[2][0], o->anchors[2][1], o->anchors[3][0], o->anchors[3][1]);
+        g_fettFile->Printf(file, "%s\t\t%d %ld %d %d %d\n", tabs, o->unk_094, o->flags, o->unk_08c, o->unk_088, o->unk_090);
+        g_fettFile->Printf(file, "%s\t\t%d %d %lx\n", tabs, o->unk_064, o->unk_068, o->unk_06c);
+        g_fettFile->Printf(file, "%s\t\t%lx %lx\n", tabs, o->color, o->unk_074);
+        g_fettFile->Printf(file, "%s\t\t%ld %ld %ld %ld\n", tabs, o->animStart, o->animLength, o->animEaseIn, o->animEaseOut);
+        g_fettFile->Printf(file, "%s\t\t%s\n", tabs, FCHARS(o, 0x1b0));
+        g_fettFile->Printf(file, "%s\t\t%s\n", tabs, o->linkView);
+        g_fettFile->Printf(file, "%s\t\t%s\n", tabs, o->linkTarget);
+        ((void(__cdecl *)(void *, void *, s32))g_fettScriptSvc[6])(file, o->code, indent + 2);
+        o->vtbl->WriteScript(file, o, indent + 2);
+    }
+}
+RE_HOOK(0x004ED828, FettObject_WriteObjList);

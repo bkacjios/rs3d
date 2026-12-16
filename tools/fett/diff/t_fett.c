@@ -3,6 +3,7 @@
 // state; services and callees are tracing stubs, return values, all memory and the call trace are compared.
 // Run: tools/fett/diff/run.sh t_fett [cases]
 #include "h.h"
+#include <stdarg.h>
 #include "fett/fett.h"
 #include "Fett/source/fett_frame.c"
 #include "Fett/source/fett_objects.c"
@@ -208,6 +209,59 @@ static uint64_t run_readreal(u32 seed) {
     FettObject *r = ((FettObject * (__cdecl *)(void *, void *, s32))0x4ED304)((void *)0x31111111, (void *)0x32222222, rnd() % 2);
     mix((u32)r != 0); return (u32)(r != 0);
 }
+// ---- FettObject_WriteObjList (and a write / read round trip through FettObject_ReadObjList)
+static char outbuf[60000]; static int outlen; static int rt_bad, rt_objs, rt_checked;
+static s32 __cdecl sv_printf(void *f, const char *fmt, ...) { ID(50); va_list ap; va_start(ap, fmt); char t[1024]; int n = vsnprintf(t, sizeof t, fmt, ap); va_end(ap); mix((u32)f); mix(hstr(fmt)); mix(hstr(t));
+    if (outlen + n < (int)sizeof outbuf - 2) { memcpy(outbuf + outlen, t, n); outlen += n; outbuf[outlen] = 0; } return n; }
+static void __cdecl sv_swrite(void *f, void *code, s32 indent) { ID(51); mix((u32)f); mix((u32)code); mix(indent); }
+static s32 __cdecl vt_write(void *f, FettObject *o, s32 indent) { ID(52); mix((u32)f); mixp(o); mix(indent); return 0; }
+static void make_classes(int ncls, int withwrite) {
+    for (int i = 0; i < ncls; i++) { u32 *vt = h_malloc(0x60, 0); memset(vt, 0, 0x60); vt[1] = (u32)vt_create; vt[3] = (u32)vt_readscript; vt[4] = (u32)vt_write; u32 *c = (u32 *)0x6596F0 + i * 3; c[0] = (u32)vt; c[1] = (u32)"cls"; c[2] = (u32)menus[i]; }
+    for (int i = ncls; i < 20; i++) { u32 *c = (u32 *)0x6596F0 + i * 3; c[0] = 0; c[1] = (u32)"cls"; c[2] = (u32)"zz"; }
+    *(s32 *)0x659988 = ncls; *(s32 *)0x659984 = 0; (void)withwrite;
+}
+static uint64_t run_write(u32 seed) {
+    rs = seed; acc = 1; setup(); vt_create_calls = 0; failcreate = 0; outlen = 0; outbuf[0] = 0;
+    int ncls = 1 + rnd() % 4; make_classes(ncls, 1);
+    ((void **)*(void ***)0x708644)[10] = sv_printf; ((void **)*(void ***)0x70865c)[6] = sv_swrite;
+    *(u32 *)0x7085F0 = 0; *(u32 *)0x7085F4 = 0x7085F8; *(u32 *)0x7085F8 = 0x7085F0; *(u32 *)0x7085FC = 0;
+    int nobj = rnd() % 8 == 0 ? 0 : 1 + rnd() % 6; static s32 expect[16][20]; static int cls[16]; int nexp[2] = {0, 0};
+    static const u32 flagpool[] = {0, 4, 0x80, 0x10000, 0x10080, 4 | 0x10000, 4 | 0x80, 1, 0x1004, 0x8000};
+    int indent = rnd() % 3 == 0 ? 0 : rnd() % 6, all = rnd() % 2;
+    FettObject *objs[16];
+    for (int i = 0; i < nobj; i++) {
+        FettObject *o = h_malloc(0x400, 0); memset(o, 0, 0x400); objs[i] = o;
+        o->classIndex = rnd() % ncls; cls[i] = o->classIndex; sprintf(o->name, "obj%d_%d", i, rnd() % 50);
+        o->vtbl = (void *)((u32 *)0x6596F0)[o->classIndex * 3];
+        o->rect.x = i; o->rect.y = (s32)(rnd() % 2000) - 500; o->rect.w = rnd() % 640; o->rect.h = rnd() % 480;   // x is the id for the round trip
+        for (int k = 0; k < 4; k++) { o->anchors[k][0] = rnd() % 5; o->anchors[k][1] = (s32)(rnd() % 400) - 100; }
+        o->unk_064 = (s32)(rnd() % 100) - 20; o->unk_068 = rnd() % 100; o->unk_06c = rnd(); o->color = rnd() % 3 ? rnd() | 0x80000000u : rnd() % 256; o->unk_074 = rnd();
+        o->animStart = (s32)(rnd() % 2000) - 100; o->animLength = rnd() % 2000; o->animEaseIn = rnd() % 300; o->animEaseOut = rnd() % 300;
+        o->unk_088 = rnd() % 10; o->unk_08c = rnd() % 10; o->unk_090 = rnd() % 10; o->unk_094 = rnd() % 10;
+        o->flags = rnd() % 4 ? flagpool[rnd() % 10] | (rnd() % 3 == 0 ? rnd() & 0x7f00 : 0) : rnd();
+        o->code = (void *)(rnd() % 2 ? 0x41000000 + i : 0);
+        sprintf((char *)o + 0x1b0, "slave%d", rnd() % 9); sprintf(o->linkView, "view%d", rnd() % 9); sprintf(o->linkTarget, "tgt%d", rnd() % 9);
+        ((void(__cdecl *)(void *, void *, s32))0x550ABD)(o, (void *)0x7085F0, 0);
+    }
+    ((void(__cdecl *)(void *, s32, s32))0x4ED828)((void *)0x31333333, indent, all);
+    // round trip: the object list is read back from the text and compared with the objects
+    for (int i = 0; i < nobj; i++) if ((all || (objs[i]->flags & 4)) && !(objs[i]->flags & 0x10080)) { nexp[0]++; }
+    mix(nexp[0]);
+    {   // read back (the original code in the original run, our C in the other: each run checks its own round trip)
+        nscr = 0; iscr = 0; for (char *p = outbuf; *p && nscr < 5990;) { char *e = strchr(p, '\n'); int l = e ? e - p : strlen(p); if (l > 98) l = 98; memcpy(scr[nscr], p, l); scr[nscr][l] = 0; nscr++; p = e ? e + 1 : p + strlen(p); }
+        *(u32 *)0x7085F0 = 0; *(u32 *)0x7085F4 = 0x7085F8; *(u32 *)0x7085F8 = 0x7085F0; *(u32 *)0x7085FC = 0; *(s32 *)0x659984 = 0;
+        ((void **)*(void ***)0x70865c)[5] = sv_compile; ((void **)*(void ***)0x708644)[8] = sv_gets;
+        ((FettObject * (__cdecl *)(void *, void *, s32))0x4ED304)((void *)0x31111111, (void *)0x32222222, 0);
+        int found = 0;
+        for (u32 *n = *(u32 **)0x7085F4; n != (u32 *)0x7085F8; n = (u32 *)n[1]) { FettObject *r = (FettObject *)n; if (r->rect.x < 0 || r->rect.x >= nobj) { rt_bad++; continue; } FettObject *o = objs[r->rect.x]; found++;
+            int ok = r->classIndex == o->classIndex && r->rect.y == o->rect.y && r->rect.w == o->rect.w && r->rect.h == o->rect.h && !memcmp(r->anchors, o->anchors, 32) && r->unk_064 == o->unk_064 && r->unk_068 == o->unk_068 && r->unk_06c == o->unk_06c
+                && r->color == o->color && r->unk_074 == o->unk_074 && r->animStart == o->animStart && r->animLength == o->animLength && r->animEaseIn == o->animEaseIn && r->animEaseOut == o->animEaseOut && r->unk_088 == o->unk_088 && r->unk_08c == o->unk_08c
+                && r->unk_090 == o->unk_090 && r->unk_094 == o->unk_094 && r->flags == o->flags; if (!ok) rt_bad++; rt_checked++; }
+        if (found != nexp[0]) rt_bad++;
+    }
+    rt_objs += nexp[0];
+    return (u32)nexp[0];
+}
 // ---- wor_GetCurrentDisk
 static uint64_t run_disk(u32 seed) {
     rs = seed; acc = 1; setup();
@@ -239,12 +293,12 @@ static uint64_t run_init(u32 seed) {
 typedef uint64_t (*CaseFn)(u32);
 int main(int c, char **v) {
     h_init(); int n = c > 1 ? atoi(v[1]) : 300; memcpy(orig_curdisk, (void *)0x4EC147, 5); stubs();
-    struct { const char *name; CaseFn f; int cases; } tests[] = {{"obj", run_obj, n}, {"layout", run_layout, n * 3}, {"readobj", run_read, n * 2}, {"readreal", run_readreal, n / 4 + 1}, {"disk", run_disk, n}, {"frame", run_frame, n}, {"init", run_init, n}};
+    struct { const char *name; CaseFn f; int cases; } tests[] = {{"obj", run_obj, n}, {"layout", run_layout, n * 3}, {"readobj", run_read, n * 2}, {"readreal", run_readreal, n / 4 + 1}, {"disk", run_disk, n}, {"frame", run_frame, n}, {"init", run_init, n}, {"writeobj", run_write, n * 2}};
     Snap s0 = snap(); int bad = 0, total = 0;
     for (unsigned t = 0; t < sizeof tests / sizeof *tests; t++) {
         int tb = 0; stubs_on_curdisk = strcmp(tests[t].name, "disk") != 0; if (!stubs_on_curdisk) memcpy((void *)0x4EC147, orig_curdisk, 5); stubs();
         for (int sd = 0; sd < tests[t].cases; sd++) {
-            u32 seed = sd * 7919 + 3 + t * 100003; setcw(0x27f);
+            u32 seed = (sd + (getenv("SEED") ? atoi(getenv("SEED")) : 0) * 100000) * 7919 + 3 + t * 100003; setcw(0x27f);
             restore(s0); hooks_off(); stubs(); uint64_t r0 = tests[t].f(seed), a0 = acc; Snap o = snap();
             restore(s0); hooks_on(); stubs(); counting = 1; uint64_t r1 = tests[t].f(seed), a1 = acc; counting = 0; hooks_off(); stubs();
             int d = cmp(o, 0, 3);
@@ -254,5 +308,6 @@ int main(int c, char **v) {
         printf("%s: %d cases, %d bad\n", tests[t].name, tests[t].cases, tb);
     }
     printf("hooks %d; stub calls:", nhk); for (int i = 0; i < 64; i++) if (cnt[i]) printf(" %d:%ld", i, cnt[i]); printf("\n");
+    printf("write/read round trip: %d objects written, %d read back and compared, %d mismatches\n", rt_objs, rt_checked, rt_bad); bad += rt_bad > 0;
     printf("%d cases, %d bad\n", total, bad); return bad != 0;
 }
