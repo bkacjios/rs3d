@@ -1,0 +1,606 @@
+// Lec modules of the PC build: rogue_joystick (JOYSTICK=rogue, 0x004e8350..0x004e8885) and
+// rogue_mouse (MOUSE=rogue, 0x004e93b0..0x004ea013). Decompiled from ROGUE SQUADRON.EXE v1.0.
+//
+// The mouse module drives the shell cursor sprite through the host's SPRITE/BITMAP/VIDEO services
+// (tables of cdecl function pointers acquired from LecShare at startup).
+//
+// Publish() strips blanks from the name IN PLACE, so names passed to it live in the EXE's writable
+// .data (never DLL literals); Acquire/Unpublish names are also taken from the EXE.
+#include "re/hook.h"
+#include "platform/base.h"
+#include "platform/input.h"
+#include "insane/insane.h"
+
+#include <stdarg.h>
+
+RE_FUNC(0x005506D0, void, __cdecl, Mem_Copy, (void* dst, const void* src, s32 n));
+RE_FUNC(0x0046893F, u32, __cdecl, Ctrl_GetPovButtons_, (void));
+
+#define EXE_STR(a) ((char*)(a))
+
+// ======================= joystick module =================================
+#define g_JoyModHost   RE_GLOBAL(0x00657CDC, LecShareHost*)
+#define g_JoyModParam  RE_GLOBAL(0x00657D04, void*)
+#define g_JoyModSource RE_GLOBAL(0x00657CFC, GsysJoystickState*)
+#define g_JoyModRefs   RE_GLOBAL(0x00657D0C, s32)
+#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
+#define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
+
+// current / previous axes (all scaled by 1/8), pov (degrees or 0xffff) and buttons
+#define jx   RE_GLOBAL(0x00657CE0, s32)
+#define jy   RE_GLOBAL(0x00657CE4, s32)
+#define jz   RE_GLOBAL(0x00657CE8, s32)
+#define jrx  RE_GLOBAL(0x00657CC8, s32)
+#define jry  RE_GLOBAL(0x00657CD4, s32)
+#define jrz  RE_GLOBAL(0x00657CEC, s32)
+#define jpov RE_GLOBAL(0x00657CD0, s32)
+#define jbtn RE_GLOBAL(0x00657D00, s32)
+#define px   RE_GLOBAL(0x00657CF4, s32)
+#define py   RE_GLOBAL(0x00657CF8, s32)
+#define pz   RE_GLOBAL(0x00657CF0, s32)
+#define prx  RE_GLOBAL(0x00657CD8, s32)
+#define pry  RE_GLOBAL(0x00657CCC, s32)
+#define prz  RE_GLOBAL(0x00657D08, s32)
+
+s32 __cdecl JoyMod_Register(LecShareHost* host, void* param)   // 004e8350
+{
+    g_JoyModHost = host;
+    g_JoyModParam = param;
+    host->Publish(EXE_STR(0x609E5C), (void*)0x609E38);
+    g_JoyModHost->Publish(EXE_STR(0x609E78), (void*)0x609E48);
+    return 0;
+}
+RE_HOOK(0x004E8350, JoyMod_Register);
+
+s32 __cdecl JoyMod_Configure(void) { return 0; }   // 004e8391
+RE_HOOK(0x004E8391, JoyMod_Configure);
+
+void __cdecl JoyMod_Unregister(void)   // 004e8398
+{
+    g_JoyModHost->Unpublish(EXE_STR(0x609E88));
+    g_JoyModHost->Unpublish(EXE_STR(0x609E98));
+}
+RE_HOOK(0x004E8398, JoyMod_Unregister);
+
+s32 __cdecl JoyMod_Open(void)   // 004e87c7
+{
+    if (g_JoyModRefs == 0)
+        g_JoyModSource = g_JoystickStates;
+    g_JoyModRefs++;
+    return 0;
+}
+RE_HOOK(0x004E87C7, JoyMod_Open);
+
+void __cdecl JoyMod_Close(void) { g_JoyModRefs--; }   // 004e87ee
+RE_HOOK(0x004E87EE, JoyMod_Close);
+
+void __cdecl JoyMod_Startup(void) { JoyMod_Open(); }   // 004e83be
+RE_HOOK(0x004E83BE, JoyMod_Startup);
+
+void __cdecl JoyMod_Shutdown(void) { JoyMod_Close(); }   // 004e83c8
+RE_HOOK(0x004E83C8, JoyMod_Shutdown);
+
+static inline s32 iabs(s32 v) { return v < 0 ? -v : v; }
+
+// 004e83d2: samples the selected joystick (axes scaled /8); returns 1 when anything changed
+// (an axis moved by more than 20, a button is down or the pov is not centred).
+s32 __cdecl JoyMod_Update(void)
+{
+    s32 changed = 0;
+    px = jx;
+    py = jy;
+    pz = jz;
+    prx = jrx;
+    pry = jry;
+    prz = jrz;
+    const GsysJoystickState* s = &g_JoyModSource[g_SelectedJoystick];
+    if (s->valid == 1) {
+        u16 m = s->axisMask;
+        jx = (m & 1) ? s->x / 8 : 0;
+        jy = (m & 2) ? s->y / 8 : 0;
+        jz = (m & 4) ? s->z / 8 : 0;
+        jrx = (m & 8) ? s->rx / 8 : 0;
+        jry = (m & 0x10) ? s->ry / 8 : 0;
+        jrz = (m & 0x20) ? s->rz / 8 : 0;
+        jpov = (u16)s->pov[0];
+        jbtn = (s32)s->buttons;
+        if (iabs(jx - px) > 0x14 || iabs(jy - py) > 0x14 || iabs(jz - pz) > 0x14 ||
+            iabs(jrx - prx) > 0x14 || iabs(jry - pry) > 0x14 || iabs(jrz - prz) > 0x14 ||
+            jbtn != 0 || jpov != 0xffff)
+            changed = 1;
+    }
+    return changed;
+}
+RE_HOOK(0x004E83D2, JoyMod_Update);
+
+void __cdecl JoyMod_Nop1(void) {}   // 004e8800
+RE_HOOK(0x004E8800, JoyMod_Nop1);
+
+s32 __cdecl JoyMod_IsPresent(void) { return 1; }   // 004e8805
+RE_HOOK(0x004E8805, JoyMod_IsPresent);
+
+void __cdecl JoyMod_Nop3(void) {}   // 004e880f
+RE_HOOK(0x004E880F, JoyMod_Nop3);
+
+s32 __cdecl JoyMod_GetPosition(s32* x, s32* y, s32* buttons)   // 004e884c
+{
+    if (x)
+        *x = jx;
+    if (y)
+        *y = jy;
+    if (buttons)
+        *buttons = jbtn;
+    return 0;
+}
+RE_HOOK(0x004E884C, JoyMod_GetPosition);
+
+// 004e8814: waits until "a button is down" equals `pressed`.
+void __cdecl JoyMod_WaitButton(s32 pressed)
+{
+    s32 x, y, b;
+    do {
+        JoyMod_GetPosition(&x, &y, &b);
+    } while ((b != 0) != (pressed != 0));
+}
+RE_HOOK(0x004E8814, JoyMod_WaitButton);
+
+// 004e8885. Quirk kept: the z/rx/ry/rz stores are guarded by the x/y/z pointers, not their own.
+s32 __cdecl JoyMod_GetFullState(s32* x, s32* y, s32* z, s32* rx, s32* ry, s32* rz, u32* pov, s32* buttons)
+{
+    if (x)
+        *x = jx;
+    if (y)
+        *y = jy;
+    if (z)
+        *z = jz;
+    if (x)
+        *rx = jrx;
+    if (y)
+        *ry = jry;
+    if (z)
+        *rz = jrz;
+    if (pov)
+        *pov = Ctrl_GetPovButtons_() & 0xffff;
+    if (buttons)
+        *buttons = jbtn;
+    return 0;
+}
+RE_HOOK(0x004E8885, JoyMod_GetFullState);
+
+// ======================= mouse module ====================================
+typedef struct MouseSpriteSvc {   // SPRITE.pointer table
+    s32 (*Create)(void** out, s32 w, s32 h, s32 flags);   // +0x00
+    void (*Destroy)(void** p);                            // +0x04
+    void (*SetImage)(void* sprite, void* bitmap, s32 a);  // +0x08
+    void* unk_0c;
+    void (*Show)(void* sprite);                           // +0x10
+    void (*Hide)(void* sprite);                           // +0x14
+    void (*SetPos)(void* sprite, s32 x, s32 y, s32 z);    // +0x18
+} MouseSpriteSvc;
+
+typedef struct MouseBitmapSvc {   // BITMAP.setimage table
+    s32 (*Create)(void** out, s32 w, s32 h, s32 flags);   // +0x00
+    void* unk_04;
+    void (*Select)(void** bmp);                           // +0x08
+} MouseBitmapSvc;
+
+typedef struct MouseVideoSvc {   // VIDEO.getbounds table
+    void (*GetBounds)(s32* w, s32* h);                    // +0x00
+} MouseVideoSvc;
+
+#define g_MouseModHost    RE_GLOBAL(0x00658744, LecShareHost*)
+#define g_MouseModParam   RE_GLOBAL(0x0065876C, void*)
+#define g_MouseModSource  RE_GLOBAL(0x00658738, GsysMouseState*)
+#define g_MouseModRefs    RE_GLOBAL(0x006587DC, s32)
+#define g_MouseX          RE_GLOBAL(0x006587E0, s32)
+#define g_MouseY          RE_GLOBAL(0x006587E4, s32)
+#define g_MouseButtons    RE_GLOBAL(0x006587E8, u32)
+#define g_MousePending    RE_GLOBAL(0x006587EC, u32)        // buttons seen since the last GetState
+#define g_MouseWheel      RE_GLOBAL(0x006587F0, s32)        // accumulated wheel
+#define g_MouseVisStack   RE_ARRAY(0x00658798, s32)         // 16 entries
+#define g_MouseVisTop     RE_GLOBAL(0x006587D8, s32)
+
+#define g_MouseSpriteSvc  RE_GLOBAL(0x00658780, MouseSpriteSvc*)
+#define g_MouseVideoSvc   RE_GLOBAL(0x0065877C, MouseVideoSvc*)
+#define g_MouseBitmapSvc  RE_GLOBAL(0x00658740, MouseBitmapSvc*)
+#define g_MouseSprite     RE_GLOBAL(0x00658800, void*)
+#define g_MouseSpriteTmp  RE_GLOBAL(0x00658808, void*)      // SetCursor scratch
+#define g_MouseSpriteTmp2 RE_GLOBAL(0x0065880C, void*)      // SetCursorImage scratch
+#define g_MouseBitmap     RE_GLOBAL(0x00658734, u32*)       // bitmap object, +0 pixels, +0x24 palette
+#define g_MouseOpen       RE_GLOBAL(0x00658784, s32)
+#define g_MouseLock       RE_GLOBAL(0x00658788, s32)        // 1 while the sprite is being edited
+#define g_MouseDirty      RE_GLOBAL(0x0065878C, s32)        // sprite position needs updating
+#define g_MouseHotX       RE_GLOBAL(0x00658790, s32)
+#define g_MouseHotY       RE_GLOBAL(0x00658794, s32)
+#define g_MouseMoved      RE_GLOBAL(0x00658804, s32)
+#define g_MouseLastX      RE_GLOBAL(0x00658750, s32)
+#define g_MouseLastY      RE_GLOBAL(0x00658764, s32)
+#define g_MouseLastZ      RE_GLOBAL(0x00658758, s32)
+#define g_MouseGetLastX   RE_GLOBAL(0x00658810, s32)
+#define g_MouseGetLastY   RE_GLOBAL(0x00658814, s32)
+#define g_MouseGetLastZ   RE_GLOBAL(0x00658818, s32)
+#define g_MouseWaitX      RE_GLOBAL(0x00658778, s32)
+#define g_MouseWaitY      RE_GLOBAL(0x0065875C, s32)
+#define g_MouseWaitB      RE_GLOBAL(0x00658770, u32)
+
+// EXE .data: screen bounds and cursor tables
+#define g_MouseCfgX       RE_GLOBAL(0x0060AF00, s32)
+#define g_MouseCfgY       RE_GLOBAL(0x0060AF04, s32)
+#define g_MouseBoundW     RE_GLOBAL(0x0060AF08, s32)        // from VIDEO.getbounds
+#define g_MouseBoundH     RE_GLOBAL(0x0060AF0C, s32)
+#define g_MouseClampW     RE_GLOBAL(0x0060AF10, s32)        // cursor travel limits
+#define g_MouseClampH     RE_GLOBAL(0x0060AF14, s32)
+#define g_MouseSpriteW    RE_GLOBAL(0x0060AF20, s32)
+#define g_MouseSpriteH    RE_GLOBAL(0x0060AF24, s32)
+#define g_MouseShapeW     RE_ARRAY(0x0060B228, s32)         // [3]
+#define g_MouseShapeH     RE_ARRAY(0x0060B238, s32)         // [3]
+#define g_MouseShapeHotX  RE_ARRAY(0x0060B248, s32)         // [3]
+#define g_MouseShapeHotY  RE_ARRAY(0x0060B258, s32)         // [3]
+#define g_MouseShapePix   ((u8*)0x0060AF28)                 // [3][256]
+
+s32 __cdecl MouseMod_Register(LecShareHost* host, void* param)   // 004e93b0
+{
+    g_MouseModHost = host;
+    g_MouseModParam = param;
+    host->Publish(EXE_STR(0x60B264), (void*)0x60AED0);
+    g_MouseModHost->Publish(EXE_STR(0x60B27C), (void*)0x60AEE0);
+    g_MouseCfgX = -1;
+    g_MouseCfgY = -1;
+    return 0;
+}
+RE_HOOK(0x004E93B0, MouseMod_Register);
+
+// 004e9405: option list "tag 2, a, b" ... terminated by 0; any other tag fails.
+s32 __cdecl MouseMod_Configure(s32 tag, ...)
+{
+    va_list ap;
+    va_start(ap, tag);
+    while (tag != 0) {
+        if (tag != 2) {
+            va_end(ap);
+            return -1;
+        }
+        g_MouseCfgX = va_arg(ap, s32);
+        g_MouseCfgY = va_arg(ap, s32);
+        tag = va_arg(ap, s32);
+    }
+    va_end(ap);
+    return 0;
+}
+RE_HOOK(0x004E9405, MouseMod_Configure);
+
+void __cdecl MouseMod_Unregister(void)   // 004e9477
+{
+    g_MouseModHost->Unpublish(EXE_STR(0x60B288));
+    g_MouseModHost->Unpublish(EXE_STR(0x60B2A0));
+}
+RE_HOOK(0x004E9477, MouseMod_Unregister);
+
+s32 __cdecl MouseMod_Open(s32 width, s32 height);
+void __cdecl MouseMod_Close(void);
+
+s32 __cdecl MouseMod_Startup(void)   // 004e949d
+{
+    g_MouseSpriteSvc = (MouseSpriteSvc*)g_MouseModHost->Acquire(EXE_STR(0x60B2AC), g_MouseModParam);
+    g_MouseVideoSvc = (MouseVideoSvc*)g_MouseModHost->Acquire(EXE_STR(0x60B2BC), g_MouseModParam);
+    g_MouseBitmapSvc = (MouseBitmapSvc*)g_MouseModHost->Acquire(EXE_STR(0x60B2CC), g_MouseModParam);
+    if (!g_MouseSpriteSvc) {
+        g_MouseModHost->Error(EXE_STR(0x60B2DC));
+        return -1;
+    }
+    if (!g_MouseVideoSvc) {
+        g_MouseModHost->Error(EXE_STR(0x60B30C));
+        return -1;
+    }
+    if (!g_MouseBitmapSvc) {
+        g_MouseModHost->Error(EXE_STR(0x60B33C));
+        return -1;
+    }
+    g_MouseVideoSvc->GetBounds(&g_MouseBoundW, &g_MouseBoundH);
+    return MouseMod_Open(g_MouseBoundW, g_MouseBoundH);
+}
+RE_HOOK(0x004E949D, MouseMod_Startup);
+
+void __cdecl MouseMod_Shutdown(void)   // 004e957d
+{
+    g_MouseModHost->Release(g_MouseSpriteSvc);
+    g_MouseModHost->Release(g_MouseVideoSvc);
+    g_MouseModHost->Release(g_MouseBitmapSvc);
+    MouseMod_Close();
+}
+RE_HOOK(0x004E957D, MouseMod_Shutdown);
+
+s32 __cdecl MouseMod_Update(void);
+void __cdecl MouseMod_SetCursor(s32 shape);
+void __cdecl MouseMod_SetPosition(s32 x, s32 y, s32 buttons);
+
+void __cdecl MouseMod_Poll(void) { MouseMod_Update(); }   // 004e95be
+RE_HOOK(0x004E95BE, MouseMod_Poll);
+
+// 004e95c8: folds the polled mouse state into the cursor position (clamped to the screen) and
+// moves the sprite. Returns 1 when something moved or a button is down.
+s32 __cdecl MouseMod_Update(void)
+{
+    s32 changed = 0;
+    if (g_MouseOpen) {
+        s32 nx = g_MouseX, ny = g_MouseY, nz = g_MouseWheel;
+        GsysMouseState* src = g_MouseModSource;
+        if (src->valid == 1) {
+            src->valid = 0;
+            if (src->dx != 0 || src->dy != 0 || src->dz != 0) {
+                nx += src->dx;
+                ny += src->dy;
+                nz += src->dz;
+                g_MouseMoved = 1;
+                changed = 1;
+            } else {
+                g_MouseMoved = 0;
+            }
+            if (nx < 0)
+                nx = 0;
+            else if (nx >= g_MouseClampW)
+                nx = g_MouseClampW - 1;
+            if (ny < 0)
+                ny = 0;
+            else if (ny >= g_MouseClampH)
+                ny = g_MouseClampH - 1;
+            if (src->buttons != 0) {
+                g_MousePending = src->buttons;
+                g_MouseButtons = g_MousePending;
+                changed = 1;
+            } else {
+                g_MouseButtons = 0;
+            }
+        }
+        g_MouseX = nx;
+        g_MouseY = ny;
+        g_MouseWheel = nz;
+        if (nx != g_MouseLastX || ny != g_MouseLastY)
+            g_MouseDirty = 1;
+        g_MouseLastX = nx;
+        g_MouseLastY = ny;
+        g_MouseLastZ = nz;
+    }
+    if (g_MouseLock == 0 && g_MouseDirty != 0) {
+        g_MouseSpriteSvc->SetPos(g_MouseSprite, g_MouseX - g_MouseHotX, g_MouseY - g_MouseHotY, 0);
+        g_MouseDirty = 0;
+    }
+    return changed;
+}
+RE_HOOK(0x004E95C8, MouseMod_Update);
+
+// 004e97f2: reference counted; the first open creates the 16x16 cursor sprite.
+s32 __cdecl MouseMod_Open(s32 width, s32 height)
+{
+    s32 before = g_MouseModRefs++;
+    if (before != 0)
+        return 0;
+    g_MouseModSource = RE_ARRAY(0x007041F0, GsysMouseState);
+    g_MouseSpriteH = 0x10;
+    g_MouseSpriteW = 0x10;
+    s32 err = g_MouseSpriteSvc->Create(&g_MouseSprite, g_MouseSpriteW, g_MouseSpriteH, 0);
+    if (err != 0) {
+        g_MouseModRefs--;
+        return err;
+    }
+    RE_GLOBAL(0x006587F4, s32) = 0;
+    RE_GLOBAL(0x006587F8, s32) = 0;
+    RE_GLOBAL(0x00658774, s32) = 1;
+    g_MouseClampW = width;
+    g_MouseClampH = height;
+    RE_GLOBAL(0x0060AF18, s32) = width > 0x280 ? width : 0x280;
+    RE_GLOBAL(0x0060AF1C, s32) = height > 0x190 ? height : 0x190;
+    g_MouseY = 0;
+    g_MouseX = g_MouseY;
+    g_MouseButtons = 0;
+    g_MousePending = 0;
+    g_MouseOpen = 1;
+    g_MouseVisStack[0] = 0;
+    g_MouseVisTop = 0;
+    MouseMod_SetCursor(0);
+    MouseMod_SetPosition(0, 0, -1);
+    g_MouseMoved = 0;
+    return 0;
+}
+RE_HOOK(0x004E97F2, MouseMod_Open);
+
+void __cdecl MouseMod_Close(void)   // 004e9952
+{
+    g_MouseModRefs--;
+    if (g_MouseModRefs == 0) {
+        if (g_MouseSprite)
+            g_MouseSpriteSvc->Destroy(&g_MouseSprite);
+        g_MouseOpen = 0;
+    }
+}
+RE_HOOK(0x004E9952, MouseMod_Close);
+
+void __cdecl MouseMod_SetPosition(s32 x, s32 y, s32 buttons)   // 004e9993
+{
+    if (x < 0)
+        x = 0;
+    if (y < 0)
+        y = 0;
+    if (x >= g_MouseClampW)
+        x = g_MouseClampW - 1;
+    if (y >= g_MouseClampH)
+        y = g_MouseClampH - 1;
+    g_MouseX = x;
+    g_MouseY = y;
+    if (buttons != -1)
+        g_MouseButtons = (u32)buttons;
+    g_MouseDirty = 1;
+}
+RE_HOOK(0x004E9993, MouseMod_SetPosition);
+
+// Shows or hides the sprite according to the current top of the visibility stack.
+static void ApplyVisibility(void)
+{
+    g_MouseLock = 1;
+    if (g_MouseVisStack[g_MouseVisTop] != 0)
+        g_MouseSpriteSvc->Show(g_MouseSprite);
+    else
+        g_MouseSpriteSvc->Hide(g_MouseSprite);
+    g_MouseLock = 0;
+}
+
+// 004e9a09: shapes 0..2 (arrow, ...) are 8 bit bitmaps copied from the EXE tables.
+void __cdecl MouseMod_SetCursor(s32 shape)
+{
+    if (shape < 0 || shape >= 3)
+        return;
+    if (g_MouseBitmapSvc->Create((void**)&g_MouseBitmap, g_MouseShapeW[shape], g_MouseShapeH[shape], 0) != 0)
+        return;
+    if (g_MouseSpriteW != 0x10 || g_MouseSpriteH != 0x10) {
+        if (g_MouseSpriteSvc->Create(&g_MouseSpriteTmp, 0x10, 0x10, 0) == 0) {
+            g_MouseSpriteW = 0x10;
+            g_MouseSpriteH = 0x10;
+            if (g_MouseSprite)
+                g_MouseSpriteSvc->Destroy(&g_MouseSprite);
+            g_MouseSprite = g_MouseSpriteTmp;
+            ApplyVisibility();
+        }
+    }
+    g_MouseHotX = g_MouseShapeHotX[shape];
+    g_MouseHotY = g_MouseShapeHotY[shape];
+    Mem_Copy((void*)g_MouseBitmap[0], g_MouseShapePix + shape * 0x100, g_MouseShapeW[shape] * g_MouseShapeH[shape]);
+    g_MouseBitmap[0x24 / 4] = 0x60AAD0;
+    g_MouseSpriteSvc->SetImage(g_MouseSprite, g_MouseBitmap, 0);
+    g_MouseSpriteSvc->SetPos(g_MouseSprite, g_MouseX - g_MouseHotX, g_MouseY - g_MouseHotY, 0);
+    g_MouseBitmapSvc->Select((void**)&g_MouseBitmap);
+    g_MouseDirty = 1;
+}
+RE_HOOK(0x004E9A09, MouseMod_SetCursor);
+
+// 004e9bcc: bitmap +4 = width, +8 = height.
+s32 __cdecl MouseMod_SetCursorImage(void* bitmap, u32 arg, s32 hotX, s32 hotY)
+{
+    s32 bw = ((s32*)bitmap)[1], bh = ((s32*)bitmap)[2];
+    g_MouseHotX = hotX;
+    g_MouseHotY = hotY;
+    if (g_MouseSpriteW != bw || g_MouseSpriteH != bh) {
+        if (g_MouseSpriteSvc->Create(&g_MouseSpriteTmp2, bw, bh, 0) == 0) {
+            g_MouseSpriteW = bw;
+            g_MouseSpriteH = bh;
+            if (g_MouseSprite)
+                g_MouseSpriteSvc->Destroy(&g_MouseSprite);
+            g_MouseSprite = g_MouseSpriteTmp2;
+            ApplyVisibility();
+        }
+    }
+    g_MouseSpriteSvc->SetImage(g_MouseSprite, bitmap, (s32)arg);
+    g_MouseSpriteSvc->SetPos(g_MouseSprite, g_MouseX - g_MouseHotX, g_MouseY - g_MouseHotY, 0);
+    g_MouseDirty = 1;
+    return 0;
+}
+RE_HOOK(0x004E9BCC, MouseMod_SetCursorImage);
+
+static void PushVisible(s32 visible)
+{
+    g_MouseVisTop = (g_MouseVisTop < 0xf) ? g_MouseVisTop + 1 : 0;
+    g_MouseVisStack[g_MouseVisTop] = visible;
+}
+
+void __cdecl MouseMod_Show(void)   // 004e9d03
+{
+    g_MouseLock = 1;
+    g_MouseSpriteSvc->Show(g_MouseSprite);
+    g_MouseLock = 0;
+    PushVisible(1);
+}
+RE_HOOK(0x004E9D03, MouseMod_Show);
+
+void __cdecl MouseMod_Hide(void)   // 004e9d62
+{
+    g_MouseLock = 1;
+    g_MouseSpriteSvc->Hide(g_MouseSprite);
+    g_MouseLock = 0;
+    PushVisible(0);
+}
+RE_HOOK(0x004E9D62, MouseMod_Hide);
+
+void __cdecl MouseMod_PopVisibility(void)   // 004e9dc1
+{
+    g_MouseVisTop = (g_MouseVisTop != 0) ? g_MouseVisTop - 1 : 0xf;
+    ApplyVisibility();
+}
+RE_HOOK(0x004E9DC1, MouseMod_PopVisibility);
+
+// 004e9e6f: mask bit 0x80 = report "-1" for coordinates that did not change since the last call.
+// While the cursor is hidden the coordinates read -100.
+void __cdecl MouseMod_GetState(s32* x, s32* y, u32* buttons, u32 mask)
+{
+    s32 cx = g_MouseX, cy = g_MouseY;
+    if (g_MouseVisStack[g_MouseVisTop] == 0) {
+        if (x)
+            *x = -100;
+        if (y)
+            *y = -100;
+    } else {
+        if (mask & 0x80) {
+            if (g_MouseGetLastX != cx || g_MouseGetLastY != cy) {
+                if (x)
+                    *x = cx;
+                if (y)
+                    *y = cy;
+            } else {
+                if (x)
+                    *x = -1;
+                if (y)
+                    *y = -1;
+            }
+        } else {
+            if (x)
+                *x = cx;
+            if (y)
+                *y = cy;
+        }
+        g_MouseGetLastX = cx;
+        g_MouseGetLastY = cy;
+    }
+    u32 held = g_MouseButtons;
+    u32 pending = g_MousePending;
+    g_MousePending = 0;
+    if (buttons)
+        *buttons = (held & ~mask) | (pending & mask);
+}
+RE_HOOK(0x004E9E6F, MouseMod_GetState);
+
+// 004e9e33: waits until "a button is down" equals `pressed`.
+void __cdecl MouseMod_WaitButton(s32 pressed)
+{
+    s32 x, y;
+    u32 b;
+    do {
+        MouseMod_GetState(&x, &y, &b, 0);
+    } while ((b != 0) != (pressed != 0));
+}
+RE_HOOK(0x004E9E33, MouseMod_WaitButton);
+
+void __cdecl MouseMod_GetWheel(s32* z, u32 mask)   // 004e9f82
+{
+    s32 w = g_MouseWheel;
+    if (g_MouseVisStack[g_MouseVisTop] == 0) {
+        if (z)
+            *z = -100;
+        return;
+    }
+    if (mask & 0x80) {
+        if (g_MouseGetLastZ != w) {
+            if (z)
+                *z = w;
+        } else if (z) {
+            *z = -1;
+        }
+    } else if (z) {
+        *z = w;
+    }
+    g_MouseGetLastZ = w;
+}
+RE_HOOK(0x004E9F82, MouseMod_GetWheel);
+
+u8 __cdecl MouseMod_IsVisible(void) { return (u8)g_MouseVisStack[g_MouseVisTop]; }   // 004ea002
+RE_HOOK(0x004EA002, MouseMod_IsVisible);
+
+s32 __cdecl MouseMod_HasMoved(void) { return g_MouseMoved; }   // 004ea013
+RE_HOOK(0x004EA013, MouseMod_HasMoved);
