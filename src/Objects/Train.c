@@ -541,7 +541,7 @@ static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
         Train_StopLoopSfx_A(vars);
         return;
     }
-    if (!(angle <= 10.0f))
+    if (angle > 10.0f)
         Train_StartLoopSfx_27(vars);
     if (dt * 30.0f * *(f32*)(user + 8) < angle)
         angle = dt * 30.0f * *(f32*)(user + 8);
@@ -590,7 +590,7 @@ void __cdecl Train_UpdateMove_B(void* vars, f32 dt)
                 continue;
             }
             u8 moving = 0;
-            if (!(angle <= 10.0f))
+            if (angle > 10.0f)
                 moving = 1;
             if (dt * 30.0f * *(f32*)(user + 8) < angle)
                 angle = dt * 30.0f * *(f32*)(user + 8);
@@ -677,7 +677,7 @@ void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
             continue;
         }
         u8 moving = 0;
-        if (!(angle <= 10.0f))
+        if (angle > 10.0f)
             moving = 1;
         if (dt * 30.0f * *(f32*)(user + 8) < angle)
             angle = dt * 30.0f * *(f32*)(user + 8);

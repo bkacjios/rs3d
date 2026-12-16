@@ -251,11 +251,11 @@ void __cdecl Atpt_UpdateMove(void* vars, f32 dt)
         axis.x = 0.0f;
         VarAt(f32, vars, 0x64) = angle;
         VarAt(f32, vars, 0x68) = Atpt_SignedAnglePitch(kForward, &axis);
-        if (!(VarAt(f32, vars, 0x64) <= 25.0f))
+        if (VarAt(f32, vars, 0x64) > 25.0f)
             VarAt(f32, vars, 0x64) = 25.0f;
         else if (VarAt(f32, vars, 0x64) < -25.0f)
             VarAt(f32, vars, 0x64) = -25.0f;
-        if (!(VarAt(f32, vars, 0x68) <= 25.0f))
+        if (VarAt(f32, vars, 0x68) > 25.0f)
             VarAt(f32, vars, 0x68) = 25.0f;
         else if (VarAt(f32, vars, 0x68) < -25.0f)
             VarAt(f32, vars, 0x68) = -25.0f;

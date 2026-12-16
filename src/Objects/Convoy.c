@@ -306,14 +306,14 @@ void __cdecl Convoy_UpdateMove(void* vars, f32 dt)
             axis.x = 0.0f;
             *yaw = angle;
             *pitch = Convoy_SignedAnglePitch(kFwd, &axis);
-            if (!(*yaw <= (*t).yawMax[i])) {
+            if (*yaw > (*t).yawMax[i]) {
                 *yaw = (*t).yawMax[i];
                 startSfx = false;
             } else if (*yaw < (*t).yawMin[i]) {
                 *yaw = (*t).yawMin[i];
                 startSfx = false;
             }
-            if (!(*pitch <= (*t).pitchMax[i])) {
+            if (*pitch > (*t).pitchMax[i]) {
                 *pitch = (*t).pitchMax[i];
                 startSfx = false;
             } else if (*pitch < (*t).pitchMin[i]) {

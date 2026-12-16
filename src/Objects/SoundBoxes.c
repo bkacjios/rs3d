@@ -174,7 +174,7 @@ u8 __cdecl SoundBox_UpdateTrigger(SoundBoxVars* v, f32 dt)
     // The original also computes the position one step ahead (pos + vel * dt) but never uses it.
     const HalVec3* pos = &player->pos;
 
-    if ((*pos).x < box[0] || !((*pos).x <= maxX) || (*pos).z < box[2] || !((*pos).z <= maxZ)) {
+    if ((*pos).x < box[0] || (*pos).x > maxX || (*pos).z < box[2] || (*pos).z > maxZ) {
         // Outside the outer rectangle: leaving.
         if (v->inside == 1) {
             v->inside = 0;

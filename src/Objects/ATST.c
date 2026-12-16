@@ -240,7 +240,7 @@ void __cdecl Atst_UpdateMove(void* vars, f32 dt)
             Atst_StopLoopSfx(vars);
             return;
         }
-        if (!(angle <= 5.0f))
+        if (angle > 5.0f)
             Atst_StartLoopSfx_49(vars);
         if (dt * 30.0f * VarAt(f32, vars, 0x60) < angle)
             angle = dt * 30.0f * VarAt(f32, vars, 0x60);
@@ -260,11 +260,11 @@ void __cdecl Atst_UpdateMove(void* vars, f32 dt)
         VarAt(f32, vars, 0x58) = angle;
         VarAt(f32, vars, 0x5c) = Atst_SignedAnglePitch(kForward, &axis);
         // clamp: yaw to +-360, pitch to +-20
-        if (!(VarAt(f32, vars, 0x58) <= 360.0f))
+        if (VarAt(f32, vars, 0x58) > 360.0f)
             VarAt(f32, vars, 0x58) = 360.0f;
         else if (VarAt(f32, vars, 0x58) < -360.0f)
             VarAt(f32, vars, 0x58) = -360.0f;
-        if (!(VarAt(f32, vars, 0x5c) <= 20.0f))
+        if (VarAt(f32, vars, 0x5c) > 20.0f)
             VarAt(f32, vars, 0x5c) = 20.0f;
         else if (VarAt(f32, vars, 0x5c) < -20.0f)
             VarAt(f32, vars, 0x5c) = -20.0f;
@@ -279,7 +279,7 @@ void __cdecl Atst_UpdateMove(void* vars, f32 dt)
             Atst_StopLoopSfx(vars);
             return;
         }
-        if (!(angle <= 5.0f))
+        if (angle > 5.0f)
             Atst_StartLoopSfx_49(vars);
         if (dt * 30.0f * VarAt(f32, vars, 0x60) < angle)
             angle = dt * 30.0f * VarAt(f32, vars, 0x60);

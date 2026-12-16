@@ -234,7 +234,7 @@ void __cdecl Tie_UpdateGuns(void* vars, f32 dt)
     if (VarAt(u8, vars, 0xba) == 0)
         return;
     VarAt(f32, vars, 0xa8) = VarAt(f32, vars, 0xa8) - dt;
-    if (!(VarAt(f32, vars, 0xa8) <= 0.0f))
+    if (VarAt(f32, vars, 0xa8) > 0.0f)
         return;
     s32* bombs = ((s32*)(VarAt(u8*, vars, 0x34) + 0xe4 + g_Difficulty * 4));
     if (*bombs < 1) {

@@ -140,7 +140,7 @@ s32 __cdecl TankDroid_AimGun(GameObj* obj, s32 which)
             memset(&init, 0, sizeof init);
             init.value = (10.0f + *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xc0)) * 0.25f;
             init.flag = 0;
-            if (!(init.value <= 50.0f))
+            if (init.value > 50.0f)
                 init.value = 50.0f;
             init.type = 2;
             VarAt(f32, vars, 0xf8) = 0.0f;

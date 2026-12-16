@@ -117,7 +117,7 @@ __attribute__((noinline)) void __cdecl RadarDish_UpdateMove(void* vars, f32 dt)
         axis.x = 0.0f;
         VarAt(f32, vars, 0x54) = angle;
         VarAt(f32, vars, 0x58) = -Shield_SignedAnglePitch(kBack, &axis);
-        if (!(VarAt(f32, vars, 0x58) <= 24.0f))
+        if (VarAt(f32, vars, 0x58) > 24.0f)
             VarAt(f32, vars, 0x58) = 24.0f;
         else if (VarAt(f32, vars, 0x58) < -50.0f)
             VarAt(f32, vars, 0x58) = -50.0f;

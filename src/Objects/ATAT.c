@@ -272,7 +272,7 @@ void __cdecl Atat_UpdateMove(void* vars, f32 dt)
             Atat_StopLoopSfx(vars);
             return;
         }
-        if (!(angle <= 5.0f))
+        if (angle > 5.0f)
             Atat_StartLoopSfx_49(vars);
         else
             Atat_StopLoopSfx(vars);
@@ -293,11 +293,11 @@ void __cdecl Atat_UpdateMove(void* vars, f32 dt)
         axis.x = 0.0f;
         VarAt(f32, vars, 0x58) = angle;
         VarAt(f32, vars, 0x5c) = Atat_SignedAnglePitch(kForward, &axis);
-        if (!(VarAt(f32, vars, 0x58) <= 22.0f))
+        if (VarAt(f32, vars, 0x58) > 22.0f)
             VarAt(f32, vars, 0x58) = 22.0f;
         else if (VarAt(f32, vars, 0x58) < -22.0f)
             VarAt(f32, vars, 0x58) = -22.0f;
-        if (!(VarAt(f32, vars, 0x5c) <= 30.0f))
+        if (VarAt(f32, vars, 0x5c) > 30.0f)
             VarAt(f32, vars, 0x5c) = 30.0f;
         else if (VarAt(f32, vars, 0x5c) < -30.0f)
             VarAt(f32, vars, 0x5c) = -30.0f;
@@ -312,7 +312,7 @@ void __cdecl Atat_UpdateMove(void* vars, f32 dt)
             Atat_StopLoopSfx(vars);
             return;
         }
-        if (!(angle <= 5.0f))
+        if (angle > 5.0f)
             Atat_StartLoopSfx_49(vars);
         else
             Atat_StopLoopSfx(vars);

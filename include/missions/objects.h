@@ -285,7 +285,7 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
             stopSfx(vars);
         return;
     }
-    if (startSfx && !(angle <= 5.0f))
+    if (startSfx && angle > 5.0f)
         startSfx(vars);
     f32 maxTurn = dt * 30.0f * VarAt(f32, vars, rateOfs);
     if (maxTurn < angle)
@@ -307,12 +307,12 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
     (*pitchp) = anglePitch(kForward, &axis);
     if (follow) {
         if (clampYaw) {
-            if (!((*yawp) <= yawLimit))
+            if ((*yawp) > yawLimit)
                 (*yawp) = yawLimit;
             else if ((*yawp) < -yawLimit)
                 (*yawp) = -yawLimit;
         }
-        if (!((*pitchp) <= pitchHi))
+        if ((*pitchp) > pitchHi)
             (*pitchp) = pitchHi;
         else if ((*pitchp) < pitchLo)
             (*pitchp) = pitchLo;
