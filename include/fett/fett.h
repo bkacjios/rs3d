@@ -44,7 +44,7 @@ typedef struct FettScrObjVtbl {
     void *slot6;
     void *slot7;
     void (*Refresh)(FettObject *obj, s32 force);
-    void (*Layout)(FettObject *obj, s32 scale, s32 force);
+    void (*Layout)(FettObject *obj, s32 scale, s32 force, s32 ticks);
     s32 (*Draw)(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b);
     void (*EditText)(FettObject *obj);
     void (*EditProperties)(FettObject *obj);

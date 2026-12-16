@@ -337,3 +337,105 @@ void __cdecl FettNavMap_Refresh(FettObject *obj, s32 force)
     FIELD(obj, 0x364) = 0;
 }
 RE_HOOK(0x004F7CFC, FettNavMap_Refresh);
+
+RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH_m, (s32 x, s32 y, s32 w, s32 h));
+RE_FUNC(0x004F220A, s32, __cdecl, FettObject_Fn4f220a, (s32 *out));   // returns [0x669a18]; fills *out from [0x669a1c]
+
+// 004f803d: NAVMAP layout, same shape as the SCROLL one (cache +0x364 valid, +0x368 / +0x36c offset, +0x370 level,
+// +0x374 style) plus the value of 0x669a18 == 0 ("is frontmost") cached in +0x35c; a change dirties old and new rects.
+void __cdecl FettNavMap_Layout(FettObject *obj, s32 scale, s32 force)
+{
+    s32 style = ((obj->flags & 4) != 0 ? 1 : 0) | ((obj->flags & 0x1000) != 0 ? 2 : 0);
+    u8 level = (u8)(FIELD(obj, 0x344) + ((scale * (FIELD(obj, 0x348) - FIELD(obj, 0x344))) >> 16));
+    s32 same = FIELD(obj, 0x360) == FettObject_Fn4f220a(0);
+    s32 x = FIELD(obj, 0x33c) - ((scale * FIELD(obj, 0x33c)) >> 16);
+    s32 y = FIELD(obj, 0x340) - ((scale * FIELD(obj, 0x340)) >> 16);
+    s32 grow = obj->unk_064 + obj->unk_068;
+
+    if (FIELD(obj, 0x364) == 0 || x != FIELD(obj, 0x368) || y != FIELD(obj, 0x36c) || level != FIELD(obj, 0x370) ||
+        ((style & 3) != (FIELD(obj, 0x374) & 3) && (obj->flags & 0xe00) == 0x600) || same != FIELD(obj, 0x35c) ||
+        force != 0) {
+        FettDirty_AddXYWH_m(obj->rect.x - grow + FIELD(obj, 0x368), obj->rect.y - grow + FIELD(obj, 0x36c),
+                            obj->rect.w + grow + grow, obj->rect.h + grow + grow);
+        FettDirty_AddXYWH_m(obj->rect.x - grow + x, obj->rect.y - grow + y, obj->rect.w + grow + grow,
+                            obj->rect.h + grow + grow);
+        FIELD(obj, 0x35c) = same;
+        FIELD(obj, 0x364) = 1;
+    }
+    FIELD(obj, 0x370) = level;
+    FIELD(obj, 0x374) = style;
+    FIELD(obj, 0x368) = x;
+    FIELD(obj, 0x36c) = y;
+}
+RE_HOOK(0x004F803D, FettNavMap_Layout);
+
+RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add_m, (InsaneRect *r));
+#define g_inputSvc_m RE_GLOBAL(0x0070864C, void **)   // [1](key) = key is down
+#define g_textSvc_m RE_GLOBAL(0x0070862C, void **)    // [2] width, [3] height of text in a font (-1 = current)
+#define g_navKeysPrev RE_GLOBAL(0x0066AFA0, u32)
+
+// 004f665c: MAPNODE layout (not while a navmap is active). In editor mode (flag 4) the keys 0x166 / 0x14d /
+// 0x14b / 0x148 / 0x150 (bits 1, 2, 4, 8, 0x10 of the key mask) nudge the label offset +0x260 / +0x264 when the first key
+// is held together with a direction and was not held with a direction last time. When the node is not marked up to
+// date (+0x44c) or the offset changed, dirties the node marker, the lines to its linked nodes and the label.
+void __cdecl FettMapNode_Layout(FettObject *obj, s32 scale, s32 force)
+{
+    if (g_navMapCount != 0)
+        return;
+    if ((obj->flags & 4) != 0) {
+        u32 keys = 0;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x166) != 0)
+            keys |= 1;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x14d) != 0)
+            keys |= 2;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x14b) != 0)
+            keys |= 4;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x148) != 0)
+            keys |= 8;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x150) != 0)
+            keys |= 0x10;
+        if ((keys & 1) != 0 && (keys & 0x1e) != 0 && ((g_navKeysPrev & 1) == 0 || (g_navKeysPrev & 0x1e) == 0)) {
+            if ((keys & 2) != 0)
+                FIELD(obj, 0x260)++;
+            if ((keys & 4) != 0)
+                FIELD(obj, 0x260)--;
+            if ((keys & 8) != 0)
+                FIELD(obj, 0x264)--;
+            if ((keys & 0x10) != 0)
+                FIELD(obj, 0x264)++;
+            force = 1;
+        }
+        g_navKeysPrev = keys;
+    }
+    if (FIELD(obj, 0x44c) != 0 && force == 0)
+        return;
+
+    s32 cx = obj->rect.x + obj->rect.w / 2, cy = obj->rect.y + obj->rect.h / 2;
+    InsaneRect r;
+    r.x = cx - FIELD(obj, 0x25c) - 1;
+    r.y = cy - FIELD(obj, 0x25c) - 1;
+    r.w = FIELD(obj, 0x25c) + FIELD(obj, 0x25c) + 2;
+    r.h = FIELD(obj, 0x25c) + FIELD(obj, 0x25c) + 2;
+    FettDirty_Add_m(&r);
+    for (s32 i = 0; i < FIELD(obj, 0x278); i++) {
+        s32 lx = FIELD(obj, 0x40c + i * 4), ly = FIELD(obj, 0x42c + i * 4);
+        if (lx < 0 || ly < 0)
+            continue;
+        r.x = cx < lx ? cx : lx;
+        r.y = cy < ly ? cy : ly;
+        r.w = (cx - lx < 0 ? -(cx - lx) : cx - lx) + 1;
+        r.h = (cy - ly < 0 ? -(cy - ly) : cy - ly) + 1;
+        FettDirty_Add_m(&r);
+    }
+    r.x = cx + FIELD(obj, 0x260);
+    r.y = cy + FIELD(obj, 0x264);
+    r.w = ((s32(__cdecl *)(s32, const char *))g_textSvc_m[2])(-1, FCHARS(obj, 0x1e8)) + 2;
+    r.h = ((s32(__cdecl *)(s32, const char *))g_textSvc_m[3])(-1, FCHARS(obj, 0x1e8)) + 2;
+    if ((FIELD(obj, 0x24c) & 1) != 0)
+        r.x -= r.w;
+    else if ((FIELD(obj, 0x24c) & 2) != 0)
+        r.x -= r.w / 2;
+    FettDirty_Add_m(&r);
+    FIELD(obj, 0x44c) = 1;
+}
+RE_HOOK(0x004F665C, FettMapNode_Layout);

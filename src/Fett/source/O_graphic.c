@@ -88,3 +88,125 @@ s32 __cdecl FettGraphic_WriteScript(void *file, FettObject *obj, s32 indent)
     return 0;
 }
 RE_HOOK(0x004FF71B, FettGraphic_WriteScript);
+
+u32 __cdecl Insane_Random(s32 range);
+RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add_g, (InsaneRect *r));
+
+// 004ff94d: GRAPHIC layout (4 arguments; `ticks` is a millisecond clock). Steps the frame animation: mode +0xb08
+// (1 play once then hold/loop, 2 backwards, 3 ping-pong, 4 random frame) at +0xb0c frames per second; frame +0xb60
+// of +0xb5c, repeat counter +0xb64 against the limits +0xb10 (forward) / +0xb14 (backward), direction +0xb68,
+// time accumulator +0xb70 (clamped to 0..100 ms) and last clock +0xb6c. `trigger` (from the style bits and the
+// flags +0xb34 & 0x8000 / 0x10000) is 0 = none, 1 = restart/pause request, 2 = the opposite one.
+// Then, like the other layouts, caches offset (+0xb18 / +0xb1c scaled), level (+0xb20 / +0xb24), style and frame and
+// dirties the old and new rectangle (+0xb38) when one of them changed.
+void __cdecl FettGraphic_Layout(FettObject *obj, s32 scale, s32 force, s32 ticks)
+{
+    s32 style = ((obj->flags & 4) != 0 ? 1 : 0) | ((obj->flags & 0x1000) != 0 ? 2 : 0);
+    s32 trigger;
+    if ((FIELD(obj, 0xb34) & 0x8000) != 0)
+        trigger = style + 1;
+    else if ((FIELD(obj, 0xb34) & 0x10000) != 0)
+        trigger = (style == 2) + 1;
+    else
+        trigger = 0;
+    s32 oldFrame = FIELD(obj, 0xb60);
+
+    if (FIELD(obj, 0xb08) != 0 && FIELD(obj, 0xb0c) != 0) {
+        s32 period = 1000 / FIELD(obj, 0xb0c);
+        s32 acc = ticks - FIELD(obj, 0xb6c) + FIELD(obj, 0xb70);
+        if (acc < 0) {
+            FIELD(obj, 0xb70) = 0;
+        } else if (acc < period) {
+            FIELD(obj, 0xb70) = acc;
+        } else {
+            s32 rest = acc - period;
+            FIELD(obj, 0xb70) = rest > 100 ? 100 : (rest < 0 ? 0 : rest);
+            switch (FIELD(obj, 0xb08)) {
+            case 1:
+                if (trigger == 1 && FIELD(obj, 0xb60) == 0)
+                    break;
+                if (FIELD(obj, 0xb60) < FIELD(obj, 0xb5c) - 1) {
+                    FIELD(obj, 0xb60)++;
+                    FIELD(obj, 0xb64) = 0;
+                } else {
+                    FIELD(obj, 0xb64)++;
+                    if (FIELD(obj, 0xb64) >= FIELD(obj, 0xb10))
+                        FIELD(obj, 0xb60) = 0;
+                }
+                break;
+            case 2:
+                if (FIELD(obj, 0xb60) > 0) {
+                    FIELD(obj, 0xb60)--;
+                    FIELD(obj, 0xb64) = 0;
+                } else if (trigger != 1) {
+                    FIELD(obj, 0xb64)++;
+                    if (FIELD(obj, 0xb64) >= FIELD(obj, 0xb14))
+                        FIELD(obj, 0xb60) = FIELD(obj, 0xb5c) - 1;
+                }
+                break;
+            case 3:
+                if (trigger != 0) {
+                    if (trigger == 1)
+                        FIELD(obj, 0xb68) = 1;
+                    else if (trigger == 2)
+                        FIELD(obj, 0xb68) = 0;
+                }
+                if (FIELD(obj, 0xb68) == 0) {
+                    if (FIELD(obj, 0xb60) < FIELD(obj, 0xb5c) - 1) {
+                        FIELD(obj, 0xb60)++;
+                        FIELD(obj, 0xb64) = 0;
+                    } else if (trigger != 2) {
+                        FIELD(obj, 0xb64)++;
+                        if (FIELD(obj, 0xb64) >= FIELD(obj, 0xb10))
+                            FIELD(obj, 0xb68) = 1;
+                    }
+                } else if (FIELD(obj, 0xb60) > 0) {
+                    FIELD(obj, 0xb60)--;
+                    FIELD(obj, 0xb64) = 0;
+                } else if (trigger != 1) {
+                    FIELD(obj, 0xb64)++;
+                    if (FIELD(obj, 0xb64) >= FIELD(obj, 0xb14))
+                        FIELD(obj, 0xb68) = 0;
+                }
+                break;
+            case 4:
+                if (trigger != 1)
+                    FIELD(obj, 0xb60) = Insane_Random(FIELD(obj, 0xb5c));
+                break;
+            }
+        }
+        FIELD(obj, 0xb6c) = ticks;
+    }
+
+    u8 level = (u8)(FIELD(obj, 0xb20) + ((scale * (FIELD(obj, 0xb24) - FIELD(obj, 0xb20))) >> 16));
+    s32 x = FIELD(obj, 0xb18) - ((scale * FIELD(obj, 0xb18)) >> 16);
+    s32 y = FIELD(obj, 0xb1c) - ((scale * FIELD(obj, 0xb1c)) >> 16);
+    u32 flags = obj->flags;
+    if (FIELD(obj, 0xb58) == 0 || x != FIELD(obj, 0xb48) || y != FIELD(obj, 0xb4c) || level != FIELD(obj, 0xb50) ||
+        ((style & 3) != (FIELD(obj, 0xb54) & 3) && ((flags & 0xe00) == 0x600 || (flags & 0xe00) == 0x800)) ||
+        ((style & 1) != (FIELD(obj, 0xb54) & 1) && (FIELD(obj, 0xb34) & 0x180) != 0) ||
+        ((style & 2) != (FIELD(obj, 0xb54) & 2) && (FIELD(obj, 0xb34) & 0xc00) != 0) || FIELD(obj, 0xb60) != oldFrame ||
+        force != 0) {
+        FettDirty_Add_g((InsaneRect *)FPTR(obj, 0xb38));
+        s32 grow = obj->unk_064 + obj->unk_068;
+        FIELD(obj, 0xb38) = obj->rect.x - grow + x;
+        FIELD(obj, 0xb3c) = obj->rect.y - grow + y;
+        FIELD(obj, 0xb40) = obj->rect.w + grow + grow;
+        FIELD(obj, 0xb44) = obj->rect.h + grow + grow;
+        FettDirty_Add_g((InsaneRect *)FPTR(obj, 0xb38));
+    }
+    if (scale == 0x10000) {
+        // finished: forget the offset and the object's timing, drop the cache
+        FIELD(obj, 0xb18) = 0;
+        FIELD(obj, 0xb1c) = 0;
+        obj->animStart = 0;
+        obj->animLength = 0;
+        FIELD(obj, 0xb58) = 0;
+    }
+    FIELD(obj, 0xb58) = 1;   // set again straight away: the line above never has any effect
+    FIELD(obj, 0xb48) = x;
+    FIELD(obj, 0xb4c) = y;
+    FIELD(obj, 0xb50) = level;
+    FIELD(obj, 0xb54) = style;
+}
+RE_HOOK(0x004FF94D, FettGraphic_Layout);

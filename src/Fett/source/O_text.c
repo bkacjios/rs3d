@@ -242,3 +242,48 @@ void __cdecl FettText_Refresh(FettObject *obj, s32 force)
     FIELD(obj, 0x354) = 0;
 }
 RE_HOOK(0x004FCF16, FettText_Refresh);
+
+RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add_t, (InsaneRect *r));
+RE_FUNC(0x004F220A, s32, __cdecl, FettObject_Fn4f220a_t, (s32 *out));
+RE_FUNC(0x004F1F87, void, __cdecl, FettObject_Fn4f1f87, (s32 handle));   // clears +0x2c of every link entry of that handle
+
+// 004fd52a: TEXT layout. Like the SCROLL layout (cache: +0x354 valid, +0x358 "same handle as the current one",
+// +0x36c / +0x370 offset 324 / 328 scaled, +0x374 level, +0x378 flags & 0x100, +0x37c style) but the dirty rectangle
+// is cached in +0x35c..+0x368 and widened by 15 pixels when flags 0x18 are set.
+void __cdecl FettText_Layout(FettObject *obj, s32 scale, s32 force)
+{
+    s32 style = ((obj->flags & 4) != 0 ? 1 : 0) | ((obj->flags & 0x1000) != 0 ? 2 : 0);
+    u8 level = (u8)(FIELD(obj, 0x32c) + ((scale * (FIELD(obj, 0x330) - FIELD(obj, 0x32c))) >> 16));
+    s32 extra;
+    s32 same = FIELD(obj, 0x34c) == FettObject_Fn4f220a_t(&extra);
+    s32 x = FIELD(obj, 0x324) - ((scale * FIELD(obj, 0x324)) >> 16);
+    s32 y = FIELD(obj, 0x328) - ((scale * FIELD(obj, 0x328)) >> 16);
+    u32 flags = obj->flags;
+
+    if (FIELD(obj, 0x354) == 0 || level != FIELD(obj, 0x374) || x != FIELD(obj, 0x36c) || y != FIELD(obj, 0x370) ||
+        ((style & 3) != (FIELD(obj, 0x37c) & 3) && ((flags & 0xe00) == 0x600 || (flags & 0xe00) == 0x800)) ||
+        ((style & 1) != (FIELD(obj, 0x37c) & 1) && (FIELD(obj, 0x1f0) & 0x400) != 0) || same != FIELD(obj, 0x358) ||
+        (same != 0 && extra != 0) || force != 0 || FIELD(obj, 0x378) != (s32)(flags & 0x100)) {
+        if ((flags & 0x100) != 0 && FIELD(obj, 0x344) != 0)
+            ((void(__cdecl *)(s32 *))g_guiSvc_t[0x1c / 4])(FPTR(obj, 0x344));
+        if (FIELD(obj, 0x378) != (s32)(obj->flags & 0x100)) {
+            if (FIELD(obj, 0x34c) != 0)
+                FettObject_Fn4f1f87(FIELD(obj, 0x34c));
+            FIELD(obj, 0x378) = obj->flags & 0x100;
+        }
+        FettDirty_Add_t((InsaneRect *)FPTR(obj, 0x35c));
+        s32 grow = obj->unk_064 + obj->unk_068;
+        FIELD(obj, 0x35c) = obj->rect.x - grow + x;
+        FIELD(obj, 0x360) = obj->rect.y - grow + y;
+        FIELD(obj, 0x364) = obj->rect.w + grow + grow + ((FIELD(obj, 0x1f0) & 0x18) != 0 ? 0xf : 0);
+        FIELD(obj, 0x368) = obj->rect.h + grow + grow;
+        FettDirty_Add_t((InsaneRect *)FPTR(obj, 0x35c));
+        FIELD(obj, 0x358) = same;
+        FIELD(obj, 0x354) = 1;
+    }
+    FIELD(obj, 0x374) = level;
+    FIELD(obj, 0x37c) = style;
+    FIELD(obj, 0x36c) = x;
+    FIELD(obj, 0x370) = y;
+}
+RE_HOOK(0x004FD52A, FettText_Layout);
