@@ -30,6 +30,22 @@ enum CameraFlag {
 typedef enum CameraFlag CameraFlag;
 
 // One entry of a per-craft camera table (0x5f7810[craft type] points at 16 of them).
+// Two per viewport at 0x705140 (g_CameraSlots). Camera_InitSlots (0x461624) is the only code
+// that touches them: no reader in the EXE (the address appears once, at 0x461674). Fields are
+// named by the values it writes.
+typedef struct CameraSlot {
+    u32 unk_00;           // +0x00 0
+    u32 unk_04;           // +0x04 0
+    u8  unk_08;           // +0x08 0
+    u8  pad_09[3];
+    f32 unk_0c[6];        // +0x0c 0
+    f32 unk_24[3];        // +0x24 1.0 each
+    f32 unk_30;           // +0x30 0
+    f32 unk_34;           // +0x34 1.0
+    u8  unk_38[0x20];     // not written
+} CameraSlot;
+_Static_assert(sizeof(CameraSlot) == 0x58, "CameraSlot size");
+
 typedef struct CameraDef {
     u16 mode;             // +0x00 Camera.mode
     u16 type;             // +0x02 CameraType
@@ -79,7 +95,7 @@ struct Camera {
     f32 blendTimer;       // +0xa8 look-back blend, 0..1 s (Camera_UpdateCraft, by dt)
     f32 rollRate;         // +0xac mode 1: fraction of the roll error removed per frame
                           //       (0.05 / 0.065 / 0.075 by craft type)
-    f32 unk_b0;           // +0xb0 10.0 after Camera_ResetState
+    f32 unk_b0;           // +0xb0 10.0 after Camera_ResetState; no reader in camera.c
     f32 blockedTimer;     // +0xb4 Camera_UpdateTracking: time the view of the craft is blocked
     f32 groundClearance;  // +0xb8 Camera_GroundClearance keeps the eye this far above the ground
     Camera* blendA;       // +0xbc blend: from camera

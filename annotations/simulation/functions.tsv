@@ -344,7 +344,7 @@
 004ca9d0	Map_AllocNode	s32 __cdecl Map_AllocNode(void *actor, ObjFrame *frame)	[I] "PANIC: running out of map nodes"
 004cab56	L3d_Load	void __cdecl L3d_Load(char *level)	[I] loads the level actor file, models and objects
 004cba16	L3d_Free	void __cdecl L3d_Free(void)	
-004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040)
+004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040); returns a LevelActor (include/simulation/object.h), NULL if unknown
 004cba60	Actor_FindIn	void * __cdecl Actor_FindIn(void *table, char *name)	hash = h*33 + c (start 0xffff), 256 buckets at table+0x44
 004cbb36	Actor_GetPosition	void * __cdecl Actor_GetPosition(void *table, f32 *out, char *name)	out = actor +0x1c.. [I]
 004cbb8e	L3d_UpdateTriggers	void __cdecl L3d_UpdateTriggers(void)	per frame: viewer position (player frame or 00704060 in fixed-camera mode)

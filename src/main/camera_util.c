@@ -19,8 +19,8 @@ static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\cam
 #define g_CutsceneCamName  RE_GLOBAL(0x0064AF08, const char*)
 #define g_TowCutsceneName  RE_GLOBAL(0x005F7834, const char*)   // "@cable_cam"
 #define g_CraftCameraTables RE_ARRAY(0x005F7810, void*)        // [craft type] Camera_SetupForCraft table
-// Two 0x58-byte records per viewport at 0x705140 (purpose unknown; Camera_InitSlots resets them).
-#define g_CameraSlots      ((u8*)0x00705140)
+// Two records per viewport, only written (Camera_InitSlots); see CameraSlot.
+#define g_CameraSlots      RE_ARRAY(0x00705140, CameraSlot)
 
 RE_FUNC(0x0059E160, double, __cdecl, cam_fabs, (double x));
 RE_FUNC(0x00568020, f32, __stdcall, cam_Asin, (f32 x));   // Math_Asin (radians)
@@ -289,17 +289,17 @@ void __cdecl Camera_InitSlots(void)
 {
     for (s32 vp = 0; vp < 1; vp++) {
         for (s32 i = 0; i < 2; i++) {
-            u32* r = (u32*)(g_CameraSlots + i * 0x58 + vp * 0xb0);
-            r[0] = 0;
-            r[1] = 0;
-            *(u8*)&r[2] = 0;
-            for (s32 k = 3; k <= 8; k++)
-                r[k] = 0;
-            ((f32*)r)[11] = 1.0f;
-            ((f32*)r)[10] = 1.0f;
-            ((f32*)r)[9] = 1.0f;
-            r[12] = 0;
-            ((f32*)r)[13] = 1.0f;
+            CameraSlot* r = &g_CameraSlots[vp * 2 + i];
+            r->unk_00 = 0;
+            r->unk_04 = 0;
+            r->unk_08 = 0;
+            for (s32 k = 0; k < 6; k++)
+                r->unk_0c[k] = 0.0f;
+            r->unk_24[2] = 1.0f;
+            r->unk_24[1] = 1.0f;
+            r->unk_24[0] = 1.0f;
+            r->unk_30 = 0.0f;
+            r->unk_34 = 1.0f;
         }
     }
 }
@@ -1133,8 +1133,8 @@ void __cdecl Trails_KillAll(u8 player);                                  // trai
 void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);         // cockpit.c
 #define g_LoopEventsResp   RE_GLOBAL(0x00704D38, u32)
 
-// 0x004642db: end of the dying camera. ref names a level actor whose name field (+0x68 offset
-// from the record) names where to go on: actor type 1 = the craft's start, type 2 = copy the
+// 0x004642db: end of the dying camera. ref names a cutscene camera actor whose nextOfs names
+// where to go on: actor type 1 = the craft's start, type 2 = copy the
 // actor position into the craft body, type 0x26 = a cutscene camera (loop event 0x40). Every
 // other case raises loop event 0x80 (respawn).
 void __cdecl Camera_Respawn(s32 vp, s32 ref)
@@ -1143,21 +1143,21 @@ void __cdecl Camera_Respawn(s32 vp, s32 ref)
     const char* name = NULL;
     Camera_ReleaseTarget(Viewport_ActiveCamera(vp));
     if (ref != 0) {
-        u8* actor = cam_ActorFind((const char*)ref);
-        name = (const char*)(actor + *(s32*)(actor + 0x68));
+        CutsceneCamActor* actor = cam_ActorFind((const char*)ref);
+        name = (const char*)actor + actor->nextOfs;
     }
     if (ref == 0 || *name == '-' || *name == '\0') {
         g_LoopEventsResp |= 0x80;
         return;
     }
-    s16* gp = cam_ActorFind(name);
+    LevelActor* gp = cam_ActorFind(name);
     if (gp == NULL)
         Assert_Fail("gp != NULL", k_cameraFile, 0x106f);
-    switch ((u16)gp[0]) {
+    switch (gp->type) {
     case 2:
-        *(f32*)((u8*)cv + 4) = *(f32*)((u8*)gp + 0x10);
-        *(f32*)((u8*)cv + 8) = *(f32*)((u8*)gp + 0x14);
-        *(f32*)((u8*)cv + 0xc) = *(f32*)((u8*)gp + 0x18);
+        *(f32*)((u8*)cv + 4) = gp->pos.x;
+        *(f32*)((u8*)cv + 8) = gp->pos.y;
+        *(f32*)((u8*)cv + 0xc) = gp->pos.z;
         g_LoopEventsResp |= 0x80;
         break;
     case 1:
@@ -1568,24 +1568,24 @@ void __cdecl Camera_StartCutscene(s32 vp, const char* name)
     Camera_ResetState(cam);
     cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_RESPAWN;
     if (!g_CameraTracking) {
-        u8* cp = cam_ActorFind(name);
+        CutsceneCamActor* cp = cam_ActorFind(name);
         if (cp == NULL)
             Assert_Fail("cp != NULL", k_cameraFile, 0xfee);
-        cam->pos = *(HalVec3*)(cp + 0x10);
+        cam->pos = cp->hdr.pos;
         Mtx_FromEuler(&cam->view, 0.0f, 0.0f, 0.0f);
-        hal_MtxRotateX(&cam->view, *(f32*)(cp + 0x1c));
-        hal_MtxRotateY(&cam->view, *(f32*)(cp + 0x20));
-        hal_MtxRotateZ(&cam->view, *(f32*)(cp + 0x24));
+        hal_MtxRotateX(&cam->view, cp->hdr.euler.x);
+        hal_MtxRotateY(&cam->view, cp->hdr.euler.y);
+        hal_MtxRotateZ(&cam->view, cp->hdr.euler.z);
         cam->view.t = cam->pos;
         HalVec3 unused;
         Mtx_ToEuler(&cam->view, &unused, cam->euler);
         Camera_ClipToWorld(cam);
-        cam->respawnTimer = *(f32*)(cp + 0x60);
-        const char* lookName = (const char*)(cp + *(s32*)(cp + 0x64));
+        cam->respawnTimer = cp->duration;
+        const char* lookName = (const char*)cp + cp->lookAtOfs;
         if (*lookName != '-') {
-            u8* look = cam_ActorFind(lookName);
+            LevelActor* look = cam_ActorFind(lookName);
             if (look != NULL) {
-                u16 id = *(u16*)(look + 6);
+                u16 id = look->objId;
                 if (id != 0xffff) {
                     u8* inst = Obj_Get(id)->inst;
                     if (inst != NULL) {

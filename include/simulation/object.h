@@ -157,6 +157,33 @@ typedef struct ModelLocator {
     HalVec3 up;
 } ModelLocator;
 
+/* Level actor record, as Actor_Find (0x004cba48) returns it: the header common to all actor
+   types. The type-specific data follows (docs/missions.md; most types keep their spawn gate at
+   +0x60..+0x68). */
+typedef struct LevelActor {
+    u16     type;       /* +0x00 actor type (docs/missions.md) */
+    u8      noHealth;   /* +0x02 Script_GetActorHealth: nonzero = an unspawned actor has no health value */
+    u8      unk_03;
+    u16     unk_04;
+    u16     objId;      /* +0x06 spawned object (or list) id; 0xffff = not spawned */
+    u32     unk_08;
+    u32     unk_0c;
+    HalVec3 pos;        /* +0x10 */
+    HalVec3 euler;      /* +0x1c rotation about x, y, z (degrees) */
+} LevelActor;
+
+/* Cutscene camera actor (type 0x26): Camera_StartCutscene, Camera_Respawn. */
+typedef struct CutsceneCamActor {
+    LevelActor hdr;     /* pos = eye; euler = view rotation */
+    u8      pad_28[0x38];
+    f32     duration;   /* +0x60 seconds (the camera's respawnTimer) */
+    s32     lookAtOfs;  /* +0x64 offset from the record of the name of the actor to look at ("-": none) */
+    s32     nextOfs;    /* +0x68 offset from the record of the name of where the camera goes next
+                           ("-" or "": the craft respawns) */
+} CutsceneCamActor;
+_Static_assert(sizeof(LevelActor) == 0x28, "LevelActor size");
+_Static_assert(__builtin_offsetof(CutsceneCamActor, nextOfs) == 0x68, "CutsceneCamActor");
+
 /* Named node of a model (ModelDef.nodeNames); the list ends at name[0] == 0. */
 typedef struct ModelNodeName {
     char name[9];

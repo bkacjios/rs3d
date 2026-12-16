@@ -349,11 +349,12 @@ RE_HOOK(0x0040AA5C, Ai_FindTargetNear);
 // ---------------------------------------------------------------------------------------------
 // Mission-script API
 
-// Level actor fields used here (Actor_Find): +0x00 u16 type, +0x02 u8 (nonzero: no health
-// value), +0x06 u16 object id (0xffff: not spawned), +0x6c s32 health per difficulty; type 0x14
-// keeps Actor_ApplyFlags arguments at +0x70..+0x84.
-#define ActorU16(a, off) (*(u16*)((u8*)(a) + (off)))
+// Level actor fields used here past the LevelActor header: +0x6c s32 health, indexed by the
+// difficulty. Type 0x14 (Destroyable) also passes +0x70..+0x84 to Actor_ApplyFlags, so at
+// difficulty 1 and 2 the health read overlaps those arguments. Which reading is right is not
+// known.
 #define ActorS32(a, off) (*(s32*)((u8*)(a) + (off)))
+#define ActorHealth(a)   ActorS32(a, 0x6c + g_Difficulty * 4)
 
 // MSG 9 data (kinds 5 and 8 here; see AiPathEventMsg in ai_movement.c).
 typedef struct ScriptEventMsg {
@@ -587,10 +588,10 @@ RE_HOOK(0x0040B57A, Script_PlayCutscene);
 // 0x0040b596: distance from the player to the actor's object; 1e7 when there is none.
 f32 __cdecl Script_DistanceToActor(const char* name)
 {
-    u8* actor = Actor_Find(name);
-    if (actor == NULL || ActorU16(actor, 6) == 0xffff)
+    LevelActor* actor = Actor_Find(name);
+    if (actor == NULL || actor->objId == 0xffff)
         return k_sysFarAway;
-    ObjFrame* a = Obj_GetFrame(ActorU16(actor, 6));
+    ObjFrame* a = Obj_GetFrame(actor->objId);
     ObjFrame* p = Obj_GetFrame(Player_GetObjId(0));
     f32 dx = a->pos.x - p->pos.x;
     f32 dy = a->pos.y - p->pos.y;
@@ -609,8 +610,8 @@ RE_HOOK(0x0040B64D, Script_GetPlayerHeight);
 // 0x0040b665: MSG 9 kind 5 {+4 a, +8 0, +0xc c, +0x10 b} to the actor's object.
 void __cdecl Script_SendToActor(const char* name, s32 a, u8 b, s32 c)
 {
-    u8* actor = Actor_Find(name);
-    if (actor == NULL || ActorU16(actor, 6) == 0xffff)
+    LevelActor* actor = Actor_Find(name);
+    if (actor == NULL || actor->objId == 0xffff)
         return;
     ScriptEventMsg m;
     m.kind = 5;
@@ -618,22 +619,22 @@ void __cdecl Script_SendToActor(const char* name, s32 a, u8 b, s32 c)
     m.a2 = 0;
     m.a3 = c;
     m.b10 = b;
-    msg_SendToList(ActorU16(actor, 6), 9, &m);
+    msg_SendToList(actor->objId, 9, &m);
 }
 RE_HOOK(0x0040B665, Script_SendToActor);
 
 // The AI record of the actor's object, or NULL.
-static AiRec* Sys_ActorAi(u8* actor)
+static AiRec* Sys_ActorAi(LevelActor* actor)
 {
-    return (AiRec*)Obj_Get(ActorU16(actor, 6))->unk_10;
+    return (AiRec*)Obj_Get(actor->objId)->unk_10;
 }
 
 // 0x0040b6c8: restart the actor on path actor `path` (AiMove_StartPathA), keeping speed and
 // tangent smoothing when it already follows a path. 0 when either is missing.
 u8 __cdecl Script_ActorFollowPathA(const char* actorName, const char* pathName)
 {
-    u8* actor = Actor_Find(actorName);
-    if (actor == NULL || ActorU16(actor, 6) == 0xffff)
+    LevelActor* actor = Actor_Find(actorName);
+    if (actor == NULL || actor->objId == 0xffff)
         return 0;
     u8* def = Actor_Find(pathName);
     if (def == NULL)
@@ -657,8 +658,8 @@ RE_HOOK(0x0040B6C8, Script_ActorFollowPathA);
 // 0x0040b78a: the same without the reset (AiMove_StartPathB), only for an actor on a path.
 u8 __cdecl Script_ActorFollowPathB(const char* actorName, const char* pathName)
 {
-    u8* actor = Actor_Find(actorName);
-    if (actor == NULL || ActorU16(actor, 6) == 0xffff)
+    LevelActor* actor = Actor_Find(actorName);
+    if (actor == NULL || actor->objId == 0xffff)
         return 0;
     u8* def = Actor_Find(pathName);
     if (def == NULL)
@@ -676,32 +677,32 @@ RE_HOOK(0x0040B78A, Script_ActorFollowPathB);
 // for the difficulty; 0x7fffffff when unknown.
 s32 __cdecl Script_GetActorHealth(const char* name)
 {
-    u8* actor = Actor_Find(name);
+    LevelActor* actor = Actor_Find(name);
     if (actor == NULL)
         return 0x7fffffff;
-    if (ActorU16(actor, 6) != 0xffff) {
+    if (actor->objId != 0xffff) {
         AiRec* ai = Sys_ActorAi(actor);
         if (ai != NULL)
             return Ai_GetHealth(ai);
         HealthQueryMsg q;
         q.unk_00 = 0xffff;
         q.answered = -1;
-        msg_SendToList(ActorU16(actor, 6), 0xb, &q);
+        msg_SendToList(actor->objId, 0xb, &q);
         if (q.answered != -1)
             return q.health;
         return 0x7fffffff;
     }
-    if (actor[2] != 0)
+    if (actor->noHealth != 0)
         return 0x7fffffff;
-    return ActorS32(actor, 0x6c + g_Difficulty * 4);
+    return ActorHealth(actor);
 }
 RE_HOOK(0x0040B838, Script_GetActorHealth);
 
 // 0x0040b8ee: Ai_GetHealthFraction of the actor's AI, else 100.
 f32 __cdecl Script_GetActorAiValue(const char* name)
 {
-    u8* actor = Actor_Find(name);
-    if (actor != NULL && ActorU16(actor, 6) != 0xffff) {
+    LevelActor* actor = Actor_Find(name);
+    if (actor != NULL && actor->objId != 0xffff) {
         AiRec* ai = Sys_ActorAi(actor);
         if (ai != NULL)
             return Ai_GetHealthFraction(ai);
@@ -716,18 +717,18 @@ RE_HOOK(0x0040B8EE, Script_GetActorAiValue);
 s32 __cdecl Script_DamageActor(const char* name, s32 damage)
 {
     s32 health = 0;
-    u8* actor = Actor_Find(name);
+    LevelActor* actor = Actor_Find(name);
     if (actor == NULL)
         return health;
-    if (ActorU16(actor, 6) != 0xffff) {
+    if (actor->objId != 0xffff) {
         ObjHitMsg m;
         m.sourceId = -1;
         m.unk_02 = 0xffff;
         m.type = 7;
         m.damage = (u16)(damage > 0xffff ? 0xffff : damage);
         m.pos = NULL;
-        msg_SendToList(ActorU16(actor, 6), MSG_HIT, &m);
-        GameObj* obj = Obj_Get(ActorU16(actor, 6));
+        msg_SendToList(actor->objId, MSG_HIT, &m);
+        GameObj* obj = Obj_Get(actor->objId);
         if (obj->unk_10 != 0) {
             health = Ai_GetHealth(Sys_ActorAi(actor));
         } else {
@@ -738,12 +739,12 @@ s32 __cdecl Script_DamageActor(const char* name, s32 damage)
             if (q.answered != -1)
                 health = q.health;
             else
-                health = ActorS32(actor, 0x6c + g_Difficulty * 4);
+                health = ActorHealth(actor);
         }
     } else {
-        ActorS32(actor, 0x6c + g_Difficulty * 4) = ActorS32(actor, 0x6c + g_Difficulty * 4) - damage;
-        health = ActorS32(actor, 0x6c + g_Difficulty * 4);
-        if (ActorU16(actor, 0) == 0x14)
+        ActorHealth(actor) = ActorHealth(actor) - damage;
+        health = ActorHealth(actor);
+        if (actor->type == 0x14)
             Actor_ApplyFlags(ActorS32(actor, 0x78), ActorS32(actor, 0x7c), ActorS32(actor, 0x70),
                              ActorS32(actor, 0x74), ActorS32(actor, 0x80), ActorS32(actor, 0x84));
     }
@@ -754,13 +755,13 @@ RE_HOOK(0x0040B94E, Script_DamageActor);
 // 0x0040badd: MSG 9 kind 8 (a0 = AI mode 0..2) to the actor's object.
 void __cdecl Script_SetActorMode(const char* name, s32 mode)
 {
-    u8* actor = Actor_Find(name);
-    if (actor == NULL || ActorU16(actor, 6) == 0xffff || mode < 0 || mode > 2)
+    LevelActor* actor = Actor_Find(name);
+    if (actor == NULL || actor->objId == 0xffff || mode < 0 || mode > 2)
         return;
     ScriptEventMsg m;
     m.kind = 8;
     m.a0 = mode;
-    msg_SendToList(ActorU16(actor, 6), 9, &m);
+    msg_SendToList(actor->objId, 9, &m);
 }
 RE_HOOK(0x0040BADD, Script_SetActorMode);
 
