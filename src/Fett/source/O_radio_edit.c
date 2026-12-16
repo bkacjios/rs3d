@@ -1,0 +1,65 @@
+// Fett/source/O_radio_edit.c: RADIO class properties dialog (static template run through GUI slot +0x98 with
+// patched value cells) and its text button callback. Decompiled from ROGUE SQUADRON.EXE v1.0.
+#include "fett_classio.h"
+
+RE_FUNC(0x004FA28A, void, __cdecl, FettRadio_Refresh_e, (FettObject *obj, s32 force));
+#define g_guiSvc_r2 RE_GLOBAL(0x00708640, void **)
+#define PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define RADIO_OBJ RE_GLOBAL(0x0066EDD4, FettObject *)
+
+// 004fac9b: button callback of the dialog: 3 edits the check text (+0x1e0), 4 the uncheck text (+0x1f5).
+s32 __cdecl FettRadio_PropsButton(s32 a, s32 b, s32 which)
+{
+    if (which == 3)
+        ((void(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_r2[0x84 / 4])(
+            0, STR(0x00614550), 0x13, FCHARS(RADIO_OBJ, 0x1e0), FCHARS(RADIO_OBJ, 0x1e0));
+    else if (which == 4)
+        ((void(__cdecl *)(s32, const char *, s32, char *, char *))g_guiSvc_r2[0x84 / 4])(
+            0, STR(0x00614568), 0x13, FCHARS(RADIO_OBJ, 0x1f5), FCHARS(RADIO_OBJ, 0x1f5));
+    return 0;
+}
+RE_HOOK(0x004FAC9B, FettRadio_PropsButton);
+
+// 004fa9a8: RADIO properties: +0x94, +0x98 bits 9..11, two texts' pointers +0x21c / +0x220 and the colours +0x214
+// (r g b), +0x218 and +0x224 (r g b a). Always relayouts and refreshes afterwards, even when cancelled.
+void __cdecl FettRadio_EditProperties(FettObject *obj)
+{
+    RADIO_OBJ = obj;
+    RE_GLOBAL(0x00613FEC, u32) = 0x004FAC9B;
+    s32 v94 = FIELD(obj, 0x94);
+    s32 bits = (FIELD(obj, 0x98) & 0xe00) >> 9;
+    s32 t1 = FIELD(obj, 0x21c), t2 = FIELD(obj, 0x220);
+    s32 ar = FIELD(obj, 0x224) & 0xff, ag = (FIELD(obj, 0x224) >> 8) & 0xff, ab = (FIELD(obj, 0x224) >> 16) & 0xff,
+        aa = ((u32)FIELD(obj, 0x224) >> 24) & 0xff;
+    s32 br = FIELD(obj, 0x214) & 0xff, bg = (FIELD(obj, 0x214) >> 8) & 0xff, bb = (FIELD(obj, 0x214) >> 16) & 0xff;
+    s32 cr = FIELD(obj, 0x218) & 0xff, cg = (FIELD(obj, 0x218) >> 8) & 0xff, cb = (FIELD(obj, 0x218) >> 16) & 0xff,
+        ca = ((u32)FIELD(obj, 0x218) >> 24) & 0xff;
+    PATCH(0x006136D4, v94);
+    PATCH(0x00613EBC, br);
+    PATCH(0x00613F18, bg);
+    PATCH(0x00613F74, bb);
+    PATCH(0x00613958, bits);
+    PATCH(0x006139B4, t1);
+    PATCH(0x00613A10, t2);
+    PATCH(0x00613A6C, ar);
+    PATCH(0x00613AC8, ag);
+    PATCH(0x00613B24, ab);
+    PATCH(0x00613B80, aa);
+    PATCH(0x00613C94, cr);
+    PATCH(0x00613CF0, cg);
+    PATCH(0x00613D4C, cb);
+    PATCH(0x00613DA8, ca);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_r2[0x98 / 4])(0, (void *)0x00613FD0) == 0) {
+        FIELD(obj, 0x94) = v94;
+        FIELD(obj, 0x21c) = t1;
+        FIELD(obj, 0x220) = t2;
+        FIELD(obj, 0x98) &= ~0xe00;
+        FIELD(obj, 0x98) |= (bits << 9) & 0xe00;
+        FIELD(obj, 0x214) = (br & 0xff) | ((bg & 0xff) << 8) | ((bb & 0xff) << 16) | (s32)0xff000000;
+        FIELD(obj, 0x218) = (cr & 0xff) | ((cg & 0xff) << 8) | ((cb & 0xff) << 16) | ((ca & 0xff) << 24);
+        FIELD(obj, 0x224) = (ar & 0xff) | ((ag & 0xff) << 8) | ((ab & 0xff) << 16) | ((aa & 0xff) << 24);
+    }
+    FIELD(obj, 0x2d8) = 0;
+    FettRadio_Refresh_e(obj, 1);
+}
+RE_HOOK(0x004FA9A8, FettRadio_EditProperties);
