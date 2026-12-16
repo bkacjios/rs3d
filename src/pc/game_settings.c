@@ -1,4 +1,4 @@
-// src/pc/game_settings.c (platform): GAME service [6]/[7]: reading and writing the pilot's settings by
+// src/pc/game_settings.c: GAME service [6]/[7]: reading and writing the pilot's settings by
 // category (what the Fett options screens use). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "gsys/base.h"
@@ -107,7 +107,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
                 // Quirk: the original leaves ok unset for joystick entries other than 0 and 5 and mouse entries
                 // other than 0. Its only caller (Settings_ResetDefaults) calls Game_SetSetting in between, whose
                 // call of Settings_Apply saves ebp over that byte: not 0 (unless the frame address ends in 00),
-                // so these entries count as available. Checked with tools/frontend/emu/t_reset.py.
+                // so these entries count as available. Checked with tests/frontend_emu/t_reset.py.
                 u8 ok = 1;
                 if (dev == 0) {
                     GsysJoystickInfo* joy = &g_InputDevices.joysticks[g_SelectedJoystick];

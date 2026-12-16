@@ -1,4 +1,4 @@
-// src/Libs/crazyBastard/source/videoRogue/SpriteTrim.c (insane): SPRITE module helper without callers.
+// src/Libs/crazyBastard/source/videoRogue/SpriteTrim.c: SPRITE module helper without callers.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "Libs/insane/source/core.h"

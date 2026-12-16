@@ -1,4 +1,4 @@
-// simulation: helpers shared by the per-craft Control/Update functions (src/craft/<craft>.cpp).
+// helpers shared by the per-craft Control/Update functions (src/craft/<craft>.c).
 #pragma once
 #include "craft/craft_fn.h"
 
@@ -12,7 +12,7 @@ enum CraftAction {
 };
 typedef enum CraftAction CraftAction;
 
-// ---- callees: simulation craft helpers still original, and other areas -------------------------
+// ---- callees: craft helpers and other modules -------------------------
 // Analog throttle: moves *speed toward the stick throttle; a nonzero low byte of holdReset
 // re-arms the 2 s hold that keeps the craft from slowing down right after a boost.
 void __cdecl Craft_ThrottleFromStick(f32* speed, f32* camDist, u8 holdReset, f32 dt);   // naboo.c
@@ -24,7 +24,7 @@ RE_FUNC(0x0046888A, u8, __cdecl, Ctrl_IsAxisActive, (s32 device, s32 axis));
 RE_FUNC(0x0046841C, f32, __cdecl, Ctrl_GetActionHeldTime, (s32 unused, s32 action));
 void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom,
                                 f32 dt);   // camera_util.c
-// MusyX one-shot 2D effect (audio), __fastcall: fxId in CX, vol in DL, pan on the stack.
+// MusyX one-shot 2D effect, __fastcall: fxId in CX, vol in DL, pan on the stack.
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 
 // Speed follows the throttle target by at most accelStep up / decelStep down per frame.

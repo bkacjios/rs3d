@@ -48,7 +48,7 @@ __attribute__((noinline)) u8 __cdecl Destroyable_SwapModel(GameObj* obj, void* v
 }
 RE_HOOK(0x0049C399, Destroyable_SwapModel);
 
-u8 __cdecl Cutscene_CreateTurret(const char* name, char* dst, void* obj, u8 c);   // frontend src/frontend/cutscene.c
+u8 __cdecl Cutscene_CreateTurret(const char* name, char* dst, void* obj, u8 c);   // src/frontend/cutscene.c
 static const char kDestroyableFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\GenericDestroyable.c";
 
 // 0x0049B430: generic destroyable object (buildings, tanks, turrets placed by the level: the model comes from the actor

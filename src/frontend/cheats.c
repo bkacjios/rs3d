@@ -70,7 +70,7 @@ typedef enum CheatId {
 u32* __cdecl Crc32_BuildTable(void)
 {
     u32* table = (u32*)gsys_malloc(0x400, 0);
-    FRONTEND_ASSERT(table != NULL, "code_table != NULL", "cheats.c", 0x116);
+    FE_ASSERT(table != NULL, "code_table != NULL", "cheats.c", 0x116);
     for (u32 i = 0; i < 0x100; i++) {
         u32 c = i;
         for (u32 bit = 0; bit < 8; bit++)

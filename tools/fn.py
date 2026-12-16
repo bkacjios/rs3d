@@ -5,7 +5,7 @@
 
 Prints a header (name, address, size, calling convention, ret N, prototype, hook location), then the
 disassembly, one instruction per line: offset from the function start, mnemonic, operands.
-- Calls and absolute addresses are named from annotations/*/functions*.tsv, globals.tsv, then the
+- Calls and absolute addresses are named from annotations/functions.tsv, globals.tsv, then the
   Ghidra export; imports as DLL!Name. `g+0x10?` means an offset into a global of unknown size.
 - Jump targets are labels `Lxxxx` (xxxx = offset). Jump tables (and their byte index tables) are
   printed as a case list: `case values -> label`.
@@ -26,7 +26,6 @@ ROOT = os.environ.get('RS_ROOT', os.path.dirname(REPO))
 EXE = ROOT + '/work/bin/rogue_game.exe'
 EXPORT = ROOT + '/analysis/ghidra/export/game/'
 FUNCMAP = ROOT + '/analysis/notes/funcmap.tsv'
-sys.path.insert(0, os.path.join(REPO, 'tools', 'missions'))
 from partial_masks import mask_select, signed  # noqa: E402
 
 
@@ -134,15 +133,12 @@ class Syms:
         self.size = {}     # addr -> Ghidra size
         self.info = {}     # addr -> (callers, callees)
         self.glob = {}     # addr -> (name, size or None)
-        ann = sorted(glob.glob(REPO + '/annotations/*/functions.conv.tsv')) + \
-            sorted(glob.glob(REPO + '/annotations/*/functions.tsv'))
-        for path in ann:
-            for p in rows(path):
-                a = int(p[0], 16)
-                if len(p) > 1 and p[1]:
-                    self.fn.setdefault(a, p[1])
-                if len(p) > 2 and p[2]:
-                    self.proto.setdefault(a, p[2])
+        for p in rows(REPO + '/annotations/functions.tsv'):
+            a = int(p[0], 16)
+            if len(p) > 1 and p[1]:
+                self.fn.setdefault(a, p[1])
+            if len(p) > 2 and p[2]:
+                self.proto.setdefault(a, p[2])
         for p in rows(EXPORT + 'functions.tsv'):
             a = int(p[0], 16)
             self.fn.setdefault(a, p[1])
@@ -156,11 +152,10 @@ class Syms:
             if a not in self.fn and len(p) > 3 and p[3]:
                 self.fn[a] = p[3]
             self.size.setdefault(a, None)
-        for path in sorted(glob.glob(REPO + '/annotations/*/globals.tsv')):
-            for p in rows(path):
-                a = int(p[0], 16)
-                if len(p) > 1 and a not in self.glob:
-                    self.glob[a] = (p[1], type_size(p[2]) if len(p) > 2 else None)
+        for p in rows(REPO + '/annotations/globals.tsv'):
+            a = int(p[0], 16)
+            if len(p) > 1 and a not in self.glob:
+                self.glob[a] = (p[1], type_size(p[2]) if len(p) > 2 else None)
         self.starts = sorted(set(self.fn) | set(self.size))
         self.gaddrs = sorted(self.glob)
         self.byname = {v: k for k, v in self.fn.items()}

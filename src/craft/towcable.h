@@ -1,4 +1,4 @@
-// simulation: snowspeeder tow cable (src/craft/towcable.c, 0x0041d560..0x0041e63a). One cable for the
+// snowspeeder tow cable (src/craft/towcable.c, 0x0041d560..0x0041e63a). One cable for the
 // whole game: the state at 0x708100 and 60 rope segments in a gsys_malloc'ed block (0x7080f8).
 // See docs/sim.md "Snowspeeder tow cable".
 #pragma once
@@ -47,7 +47,7 @@ _Static_assert(sizeof(TowCable) == 0x54, "TowCable size");
 
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
 
-// ---- decompiled (src/craft/towcable.cpp) -----------------------------------------------------
+// ---- decompiled (src/craft/towcable.c) -----------------------------------------------------
 void __cdecl TowCable_Create(void);
 void __cdecl TowCable_Reset(void);
 void __cdecl TowCable_Attach(ObjFrame* frame, f32* anchor, u8* flags);

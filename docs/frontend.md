@@ -1,4 +1,4 @@
-# Front end (frontend, src/frontend/)
+# Front end (src/frontend/)
 
 The front end is the N64-derived menu layer: hangar, title, level select, tally, credits, intro,
 ending, plus the font/layer renderer and the profile (save/high score/settings) store. Everything
@@ -78,7 +78,7 @@ JPEG decoder (`JpegDec_*`, not IJG).
 Ported and hooked: `Font_Load` (00432e5a), `Font_SetText` (0043432a), `Font_Layout` (00434518),
 `Font_LoadEffectMaterials` (004339a3), `FontFade_Create/SetText/Update` (00434b2b, 00434c53, 00434db0),
 `FontGlow_Create/Start/Update` (00434f0d, 0043510b, 004351ef) and `FontGlow_CreateGlowLayer` (00435cd2).
-`Font_Detach` (00433c1b) is what audio calls `TextWindow_Destroy`.
+`Font_Detach` (00433c1b) was once named `TextWindow_Destroy` in these notes.
 
 `Font_Layout` switches on a byte table at 00434a55: 0 ends, 9 tab, 10 newline, 0x20 space, 0x7e half
 line. Control codes 1..6 are effect glyphs (materials at 006477d6 + 2*c, offsets at 005eea5c + 4*c,

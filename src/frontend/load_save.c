@@ -34,7 +34,7 @@ RE_FUNC(0x0059ED80, char*, __cdecl, crt_strupr, (char* s));
 RE_FUNC(0x0048B3CC, void, __cdecl, Speech_SetVolume, (u8 volume));
 RE_FUNC(0x00593414, void, __fastcall, sndMasterVolume, (u8 vol, u16 timeMs, u8 music, u8 fx));
 RE_FUNC(0x00593084, void, __fastcall, sndOutputMode, (u8 mono));
-u8 __cdecl Cheat_IsSavable(u8 cheat);   // cheats.cpp
+u8 __cdecl Cheat_IsSavable(u8 cheat);   // cheats.c
 
 // 0043b47d: nothing to write on PC
 void __cdecl Save_Commit(void) {}
@@ -89,7 +89,7 @@ RE_HOOK(0x0043AFED, Save_ResetMission);
 // 0043b285
 void __cdecl Save_ClearSlot(u8 slot)
 {
-    FRONTEND_ASSERT(slot <= 10, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x21c);
+    FE_ASSERT(slot <= 10, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x21c);
     memset(&g_SaveSlots[slot], 0, sizeof(ProfileProgress));
     g_SaveSlotUsedMask &= ~(u8)(1u << (slot & 0x1f));
     Save_Commit();
@@ -140,7 +140,7 @@ u8 __cdecl HighScores_NextOwnerId(void)
         if (!used)
             break;
     }
-    FRONTEND_ASSERT(id != 0 && id != -1, "slot_id != 0 && slot_id != 255", "load_save.c", 0x380);
+    FE_ASSERT(id != 0 && id != -1, "slot_id != 0 && slot_id != 255", "load_save.c", 0x380);
     return (u8)id;
 }
 RE_HOOK(0x0043B4A7, HighScores_NextOwnerId);
@@ -330,7 +330,7 @@ void __cdecl Save_PackMedals(ProfileProgress* p, const u8* medals);
 // (Game_SetSetting 6 = write this pilot's progress, 7 = save the roster).
 void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot)
 {
-    FRONTEND_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1ef);
+    FE_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1ef);
     if (p->missionsCompleted > 0x10)
         p->missionsCompleted = 0x10;
     if (p != &g_SaveSlots[slot])
@@ -347,7 +347,7 @@ RE_HOOK(0x0043B1C3, Save_PutSlot);
 ProfileProgress* __cdecl Save_GetSlot(u8 slot)
 {
     ((FettGetSettingFn)*(void**)((u8*)g_FettDb + 0x18))(6, 6, 0, 0, &g_SaveSlots[slot]);
-    FRONTEND_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
+    FE_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
     ProfileProgress* p = &g_SaveSlots[slot];
     if (p->missionsCompleted > 0x10)
         p->missionsCompleted = 0x10;
@@ -392,7 +392,7 @@ void __cdecl Save_NewGame(const char* pilotName, u8 slot)
     Save_ResetLives();
     g_Lives[1] = 0;
     crt_strcpy(g_ProfileName, pilotName);
-    FRONTEND_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) <= MAX_PLAYERNAME", "load_save.c", 0xf1);
+    FE_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) <= MAX_PLAYERNAME", "load_save.c", 0xf1);
     g_GameInfo.cheatFlags &= 0xff0003ffu;
     g_HighestLevel = 0;
     memset(g_MedalArray, 0, 0x13);

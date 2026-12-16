@@ -1,9 +1,9 @@
-// frontend DLL-side mirror of types/60_frontend_frontend.h (Ghidra-only). Keep both in sync.
+// DLL-side mirror of types/60_frontend.h (Ghidra-only). Keep both in sync.
 #pragma once
 #include "gsys/base.h"
 #include "hal/hal.h"
 
-/* frontend: game front end (src/frontend/ sources). Owner: frontend. Partial: unknown bytes are unk_XXX (hex offset).
+/* game front end (src/frontend/ sources). Partial: unknown bytes are unk_XXX (hex offset).
  * Mirrored for the DLL in src/frontend/frontend.h. */
 
 /* ------------------------------------------------------------------ */
@@ -297,8 +297,8 @@ typedef struct SpeechQueue {        /* 0x24 bytes */
     f32  fade;                      /* +0x20 */
 } SpeechQueue;
 
-/* Saved-game slot, passcode and settings structures are platform's ProfileProgress / ProfileSettings /
- * HighScoreRecord (types/12_platform_game.h). 00647804 holds 11 ProfileProgress, 00647af2 10 HighScoreRecord. */
+/* Saved-game slot, passcode and settings structures are the ProfileProgress / ProfileSettings /
+ * HighScoreRecord (types/12_game.h). 00647804 holds 11 ProfileProgress, 00647af2 10 HighScoreRecord. */
 
 /* opaque UI objects (menus, hangar/bridge scenes, scroller, credits): layouts are in the sources */
 typedef struct Menu {

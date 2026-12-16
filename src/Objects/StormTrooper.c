@@ -142,7 +142,7 @@ __attribute__((noinline)) void __cdecl Trooper_UpdateFollowGun(void* vars, f32 d
 }
 RE_HOOK(0x004ABE16, Trooper_UpdateFollowGun);
 
-// Texture animation bindings of the original (renderer src/main/tex_anim.c prototypes: cdecl, 16-bit index).
+// Texture animation bindings of the original (src/main/tex_anim.c prototypes: cdecl, 16-bit index).
 RE_FUNC(0x0048C4B3, void, __cdecl, TexAnim_SetSpeed_, (u16 idx, f32 fps));
 RE_FUNC(0x0048C4F0, u32, __cdecl, TexAnim_GetFrame_, (u16 idx));
 // Texture animation ids (u16 array): [0] / [1] stormtrooper run and shoot sheets, [2] rebel pilot, [4] civilian, [6] imperial worker.

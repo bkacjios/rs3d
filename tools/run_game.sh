@@ -14,7 +14,7 @@
 #   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot to work/logs/<run>.<SEC>s.png.
 #                  Hooked: rogue_re.dll writes its own frame (RE_SHOT, src/dx_glue/windowed.c), no desktop.
 #                  --original/--desktop: build/wshot.exe grabs the virtual desktop. ImageMagick `magick` converts.
-#   --input SCRIPT replay an input script inside the game (env RE_INPUT, src/re/replay.cpp;
+#   --input SCRIPT replay an input script inside the game (env RE_INPUT, src/re/replay.c;
 #                  syntax at the top of that file). Hooked mode only. Log lines "replay:" in .re.log
 #   --fresh-profiles  before the run, reset work/game/PlayerProfiles to the pristine copy
 #                  (work/PlayerProfiles.pristine, saved on first use); known start state
@@ -24,7 +24,7 @@
 #                            .re.log    rogue_re.dll hook log (hooked runs)
 set -uo pipefail
 # One game run at a time: all runs share work/game and work/wineprefix.
-exec 8>"$(cd "$(dirname "$0")/../.." && pwd)/work/game.lock"
+exec 8>"$(cd "$(dirname "$0")/../.." && pwd)"/work/game.lock
 flock 8
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$ROOT/work"

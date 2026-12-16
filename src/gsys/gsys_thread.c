@@ -1,4 +1,4 @@
-// gsys/gsys_thread.c (platform): cooperative thread records with message queues. Each thread owns an
+// gsys/gsys_thread.c: cooperative thread records with message queues. Each thread owns an
 // access semaphore ("SA%08x", 1/1) guarding its queue and a message semaphore ("SM%08x") counting
 // queued messages. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"

@@ -1,4 +1,4 @@
-// src/?pc/?pc_shell.c (platform, file assignment per funcmap): small leaf functions
+// src/?pc/?pc_shell.c (file assignment per function map): small leaf functions
 // of the shell / GAME module table and the passcode helpers.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"

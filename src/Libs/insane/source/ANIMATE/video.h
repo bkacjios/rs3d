@@ -1,9 +1,9 @@
-// insane video / SMUSH player types for DLL source. Mirror of types/74_insane_video.h (Ghidra-only); keep both in sync.
+// video / SMUSH player types for DLL source. Mirror of types/74_video.h (Ghidra-only); keep both in sync.
 #pragma once
 #include "Libs/insane/source/core.h"
 #include "Libs/insane/source/FILE/file.h"
 
-/* Frame-buffer lock info (renderer HalFrameBufferInfo, types/21_renderer_hal.h; local mirror until renderer provides one). */
+/* Frame-buffer lock info (HalFrameBufferInfo, types/21_hal.h). */
 typedef struct VideoLockInfo {
     void *pixels;               /* +0x00 */
     u16  width;                 /* +0x04 */

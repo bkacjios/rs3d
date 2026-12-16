@@ -106,7 +106,7 @@ __attribute__((noinline)) void __cdecl Yacht_UpdateBob(void* vars, f32 dt)
 }
 RE_HOOK(0x004C2BD8, Yacht_UpdateBob);
 
-// Sfx_FreeGlows takes the model instance as a second argument here (the audio prototype lists one).
+// Sfx_FreeGlows takes the model instance as a second argument here (the annotated prototype lists one).
 typedef void(__cdecl* SfxFreeGlowsFn)(u8* glow, ModelInst* inst);
 
 static const char kYachtFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Yachts.c";

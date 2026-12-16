@@ -1,7 +1,7 @@
 /* IFORCE2.dll proxy for rogue_camfix: the game imports IFORCE2.dll from its own folder, so
  * this DLL is loaded without changing the EXE (SteamStub refuses a modified EXE). Each export
  * jumps to the same export of the original, renamed to IFORCE2_orig.dll. The camera fix is
- * installed by src/re/dllmain.cpp linked into the same DLL. */
+ * installed by src/re/dllmain.c linked into the same DLL. */
 #include <windows.h>
 
 static FARPROC g_fn[10];

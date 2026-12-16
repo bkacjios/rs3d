@@ -112,12 +112,12 @@ RE_HOOK(0x004A2C13, PowerGen_SpawnEffects);
 // ---- PowerGen_Handler ---------------------------------------------------------------------------------------------
 
 static const char kPowerGenFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\PowerGenerator.c";
-void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // simulation src/main/object.c
+void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // src/main/object.c
 RE_FUNC(0x0059EC10, char*, __cdecl, PowerGen_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0059E470, int, __cdecl, PowerGen_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0059E3D0, double, __cdecl, PowerGen_fmod, (double x, double y));
 RE_FUNC(0x004876B9, u16, __cdecl, PowerGen_Detach, (void* params, GameObj* obj, const void* node));   // returns the new object id
-f32 __cdecl Math_SmoothStep(f32 t);   // audio src/frontend/math_utility.c
+f32 __cdecl Math_SmoothStep(f32 t);   // src/frontend/math_utility.c
 typedef void(__cdecl* PowerGenFreeGlowsFn)(u8* glow, ModelInst* inst);   // (the original takes the model as well)
 
 // Parameters of SfxObj_Detach (0x30 bytes): +8 velocity, +0x14 gravity, +0x18 life, +0x20 offset, +0x2c spin

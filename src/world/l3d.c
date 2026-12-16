@@ -1,7 +1,7 @@
 // l3d.c (funcmap 0x004ca9d0..0x004cc990): level actor file, named actor lookup and the spawn
 // trigger grid.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly (differential test
-// tools/simulation/diff/t_l3d.c).
+// tests/simulation/t_l3d.c).
 #include "re/hook.h"
 #include "main/object.h"
 #include "main/extern.h"
@@ -604,7 +604,7 @@ void* __cdecl L3d_Load(const char* level)
             if (!L3d_IsFrontendType(a->rec.type))
                 a->rec.type = 0xffff;
         } else if (RE_GLOBAL(0x00704264, s32) == 3 && 0 && a->rec.type == 0xc) {
-            a->rec.type = 0x13;     // switched off in the original: TIE bombers for the TIE fighters of level 3
+            a->rec.type = 0x13;     // constant false in the original: TIE bombers for the TIE fighters of level 3
         }
         Bounds_Add(&b, &a->rec.pos);
     }

@@ -47,7 +47,7 @@ RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect,
         (InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 // Double-byte lead byte test for the foreign font type (0 Shift-JIS, 1 Korean, 2 Chinese).
 RE_FUNC(0x00556335, u32, __cdecl, Text_IsLeadByte, (u32 c, s32 type));
-// Double-byte glyph blit (gui_cjk.c, fett); `color` is passed as a pointer (original), c1/c2 are the two bytes.
+// Double-byte glyph blit (gui_cjk.c); `color` is passed as a pointer (original), c1/c2 are the two bytes.
 RE_FUNC(0x00555E40, void, __cdecl, Text_BlitForeignGlyph,
         (void *fontData, s32 type, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 *color, u32 bg,
          u32 flags, u32 c1, u32 c2));

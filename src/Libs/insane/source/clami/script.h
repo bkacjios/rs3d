@@ -1,8 +1,8 @@
-// insane clami script types for DLL source. Mirror of types/73_insane_script.h (Ghidra-only); keep both in sync.
+// clami script types for DLL source. Mirror of types/73_script.h (Ghidra-only); keep both in sync.
 #pragma once
 #include "Libs/insane/source/insane.h"
 
-/* insane: INSANE "clami" C-like script language (Libs/insane/source/clami/Code.c, Symbol.c).
+/* INSANE "clami" C-like script language (Libs/insane/source/clami/Code.c, Symbol.c).
  * Modules: LECMODULE=insane_clami_script + SCRIPT=insane_clami (code blocks, threads, compiler,
  * interpreter) and LECMODULE=insane_clami_symtable + SYMTABLE=insane_clami (symbol tables).
  * See decomp/docs/insane_script.md. */

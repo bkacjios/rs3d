@@ -5,7 +5,7 @@
 // offsets for the voice record and the globals, and comments. Calls go to the ported versions (RE_SYM).
 //
 // Model: the engine mixes into two float stereo buses (an "aux" bus for the reverb and a dry bus), each frame being a
-// pair of floats. Voices are 0x54 byte records (SAL_FPU_VOICE in types/53_audio_aux.h) in an array of 64 given to salFpu_Init
+// pair of floats. Voices are 0x54 byte records (SAL_FPU_VOICE in types/53_aux.h) in an array of 64 given to salFpu_Init
 // (hwdInit's `fpuVoices`; hwdSetVolume and friends address them at 007c2640 + voice * 0x54). A voice plays raw s16 at a
 // 4.12 pitch ratio with optional linear interpolation, a float ADSR envelope (per sample linear ramp) and two float gains
 // (left, right). Per block: salFpu_Mix updates the envelopes, mixes the voices into the buses (the first voice on a bus

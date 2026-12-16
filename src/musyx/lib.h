@@ -1,4 +1,4 @@
-// audio: MusyX library state and cross-file prototypes for the DLL-side C sources (src/musyx/*.c).
+// MusyX library state and cross-file prototypes for the DLL-side C sources (src/musyx/*.c).
 // All functions are __fastcall unless noted; the definitions live in the .c file named in the comment.
 #pragma once
 #include "re/hook.h"

@@ -1,11 +1,11 @@
-// simulation: functions implemented in the simulation sources (src/main/message.cpp, object.cpp, ...).
-// Same names and conventions as annotations/simulation/functions.tsv. Other areas may include this
+// functions implemented in the simulation sources (src/main/message.c, object.c, ...).
+// Same names and conventions as annotations/functions.tsv. Other modules may include this
 // to call them directly (the calls then also work with the hooks disabled, via the original).
 #pragma once
 #include "re/hook.h"
 #include "main/object.h"
 
-// message.cpp
+// message.c
 void __cdecl Node_InitPool();
 void __cdecl Node_ShutdownPool();
 u16 __cdecl List_Create(GameObj* owner);
@@ -35,7 +35,7 @@ u16 __cdecl Attach_CreateRelative(u16 parentId, ObjFrame* frame);
 u16 __cdecl Attach_CreateAtLocator(u16 parentId, char* name, HalVec3* offset);
 s32 __cdecl Attach_Handler(GameObj* obj, s16 msg, void* data);
 
-// object.cpp
+// object.c
 void __cdecl Frame_ToMatrix(HalMatrix* out, ObjFrame* f, f32 scale);
 void __cdecl Frame_ToMatrixScaled(HalMatrix* out, ObjFrame* f, HalVec3* scale);
 void __cdecl Frame_FromMatrix(ObjFrame* out, HalMatrix* m);
@@ -50,7 +50,7 @@ s32 __cdecl Model_GetLocator(ModelInst* inst, char* name, s32 sub, ObjFrame* out
 s32 __cdecl Model_GetLocatorEx(ModelInst* inst, char* name, s32 sub, s32* index, ObjFrame* out,
                                HalMatrix* mtx, s32 useMtx);
 
-// rsmath.cpp. Euler angles are (yaw, pitch, roll) in degrees, see Mtx_SetEulerRot.
+// rsmath.c. Euler angles are (yaw, pitch, roll) in degrees, see Mtx_SetEulerRot.
 void __cdecl Vec_SafeNormalize(HalVec3* v);
 void __cdecl Vec_Scale(HalVec3* out, f32 s, HalVec3* v);
 void __cdecl Vec_AddScaled(HalVec3* out, HalVec3* a, f32 s, HalVec3* b);
@@ -59,7 +59,7 @@ void __cdecl Mtx_SetEulerRot(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
 void __cdecl Mtx_FromEuler(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
 void __cdecl Mtx_FromPosEuler(HalMatrix* m, HalVec3* pos, f32* euler);
 void __cdecl Euler_Lerp(f32* a, f32* b, f32 t, f32* out);   // per-angle Angle_Lerp
-ModelDef* __cdecl Model_FindPooledDef(char* name);   // src/main/object.cpp
+ModelDef* __cdecl Model_FindPooledDef(char* name);   // src/main/object.c
 // rsmath.c: matrix -> position and Euler angles (yaw, pitch, roll).
 void __cdecl Mtx_ToEuler(HalMatrix* m, HalVec3* pos, f32* euler);
 

@@ -1,15 +1,19 @@
 # Rogue Squadron 3D decompilation
 
-Readable C source for *Star Wars: Rogue Squadron 3D* (PC, v1.0 CD, 1999), built
-incrementally: decompiled functions live in `rogue_re.dll`, which is loaded into the
-**original** game EXE and redirects the original functions to the new code
-(the re3 / OpenRCT2 approach). Code not yet decompiled keeps running from the EXE.
-The game is playable at every step, and each rewritten function can be checked
-against the original by switching its hook off.
+Readable C source for *Star Wars: Rogue Squadron 3D* (PC, 1998). All of the game's own functions (4,301) are decompiled.
+The source builds in two ways:
 
-Version: this is the code of the official update 1.2 (EXE sha256 90c94640..., PE timestamp 1999-06-28). The CD EXE used
-here is the same file; GOG and Steam are the same build with two small patches (`RE_GOG`). `RE_V10` selects the code of the first release. What changed
-between the releases: `docs/versions.md`.
+- `rogue_re.dll`, loaded into the **original** EXE, where it redirects every original function to the new code. Each
+  function can be switched off to compare it with the original.
+- `Rogue Squadron RE.exe`, a standalone EXE that needs no hooking (`-DRE_STANDALONE=ON`). **It builds and passes the static
+  checks, but has not been run yet since the game's data became an ordinary linked object.** The data itself still comes
+  from your own copy of the original EXE at build time; moving it into C is the current work.
+
+You need your own copy of the game. The repository holds no original game data.
+
+The code is that of the official update 1.2 (EXE sha256 `90c94640...`, PE timestamp 1999-06-28). GOG and Steam use the same
+build with two small patches. `docs/versions.md` lists what changed between the releases, `docs/deviations.md` every place
+where this code can behave differently from the original.
 
 ## Build options
 
@@ -22,7 +26,7 @@ between the releases: `docs/versions.md`.
   MSVC 5 debug CRT that the game can notice rewritten in `src/re/libs_crt.h`, and the original releases of zlib 1.0.9
   and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init` first) with INSANE's changes applied
   from `third_party/patches/` at configure time (needs `patch`). Checked against the EXE's own library code with
-  `tools/insane/diff/run_libs.sh`. Run it with `tools/run_game.sh --standalone`.
+  `tests/insane/run_libs.sh`. Run it with `tools/run_game.sh --standalone`.
 - `-DRE_V10=ON`: the code of the first release, 1.0, where it differs from 1.2 (`#ifdef RE_V10`). Default: OFF. The
   addresses and the game's data still come from the 1.2 EXE, so this cannot hook a 1.0 EXE, and differences that are only
   in the data stay as in 1.2. List: `docs/versions.md`, "The `RE_V10` build".
@@ -37,61 +41,52 @@ between the releases: `docs/versions.md`.
 
 ## Layout
 
-```
-decomp/
-  CMakeLists.txt          builds build/rogue_re.dll (+ build/wshot.exe)
-  cmake/                  i686-w64-mingw32 toolchain file
-  src/re/                 hook runtime: DllMain, JMP patcher, log; hook.h is the hook API
-                          (RE_HOOK, RE_FUNC, RE_GLOBAL, RE_ARRAY)
-  src/<dir>/<file>.c      decompiled game code, one file per original source file
-                          (dirs from the assert paths: main, frontend, craft, ...)
-  src/<dir>/<file>.h      headers sit next to the code they belong to; included by their
-                          path from src/, e.g. #include "craft/craft.h"
-  types/                  shared C types (also applied to Ghidra)
-  annotations/            per-area Ghidra names/prototypes (tools/apply.sh)
-  tools/
-    setup_wine.sh         builds the Wine runtime (prefix, game copy, fake CD)
-    rogue.reg             registry the game needs (imported by setup_wine.sh)
-    wine_virtual_desktop.reg  forces an 800x600 Wine virtual desktop
-    patch_exe.py          adds the rogue_re.dll import to the EXE
-    run_game.sh           launches original or hooked game, logs, screenshots
-    wshot/                in-Wine screenshot tool
-    apply.sh              Ghidra annotate + re-export
-```
+| path | content |
+|---|---|
+| `src/<dir>/` | the game code, one file per original source file where its name is known; headers sit next to the code and are included by their path from `src/` |
+| `src/re/` | not game code: hook runtime, data access macros (`hook.h`), library replacements and start-up of the standalone EXE, input replay |
+| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches |
+| `docs/` | how the parts of the game work, file formats, versions, deviations |
+| `types/`, `annotations/` | C types and the names, prototypes and comments of all functions and globals, as applied to Ghidra |
+| `tests/` | differential tests: the original code against ours |
+| `tools/` | see "Tools" |
+| `cmake/` | toolchain file, import definitions |
 
-Outside the repo (never committed): `../work/wineprefix`, `../work/game` (writable
-install copy, `C:\Rogue`), `../work/cd` (read-only CD mirror, `D:`), `../work/logs`.
+The scripts expect this directory inside a project folder that also holds (never committed): `../ROGUE` (the game),
+`../work/bin/rogue_game.exe` (the original EXE), `../work/game`, `../work/cd`, `../work/wineprefix`, `../work/logs` (made by
+`tools/setup_wine.sh` and the runs) and `../analysis/ghidra` (the Ghidra project and its export).
 
 ## Build
 
-Needs `i686-w64-mingw32-gcc/g++`, CMake, Ninja (or make), `python3` with `pefile`.
+Needs `i686-w64-mingw32-gcc`, CMake, Ninja (or make) and `python3` with `pefile`.
 
 ```sh
-cmake -S decomp -B decomp/build -G Ninja      # toolchain file is picked up automatically
-cmake --build decomp/build
-```
+cmake -S . -B build -G Ninja                              # hook DLL; the toolchain file is picked up automatically
+cmake --build build                                       # -> build/rogue_re.dll
 
-Output: `decomp/build/rogue_re.dll` (statically linked; imports only system DLLs).
+git submodule update --init                               # standalone EXE
+cmake -S . -B build-exe -G Ninja -DRE_STANDALONE=ON
+cmake --build build-exe                                   # -> build-exe/Rogue Squadron RE.exe
+```
 
 ## Run
 
 ```sh
-decomp/tools/setup_wine.sh                    # once; idempotent
-decomp/tools/run_game.sh                      # hooked game (copies build/rogue_re.dll, patches EXE if needed)
-decomp/tools/run_game.sh --original           # unmodified EXE (work/game/original.exe)
-decomp/tools/run_game.sh --timeout 100 --shot 90   # unattended: kill after 100 s, screenshot at 90 s
-RE_DISABLE=HighScores_Load decomp/tools/run_game.sh   # run with one hook off (original code)
-RE_DISABLE=all decomp/tools/run_game.sh
+tools/setup_wine.sh                    # once; idempotent
+tools/run_game.sh                      # original EXE with rogue_re.dll (patches the EXE copy if needed)
+tools/run_game.sh --standalone         # the standalone EXE (RE_EXE=<path>, default build-exe/)
+tools/run_game.sh --original           # unmodified EXE
+tools/run_game.sh --timeout 100 --shot 90      # unattended: kill after 100 s, screenshot at 90 s
+RE_DISABLE=HighScores_Load tools/run_game.sh   # one hook off (original code); RE_DISABLE=all for every hook
 ```
 
-The game always runs inside a Wine virtual desktop (800x600), never fullscreen on the
-host display. Each run writes `work/logs/<date>-<mode>.*`:
+The game runs in a normal window; `--original` goes full screen, so it runs inside a Wine virtual desktop. Each run writes `work/logs/<date>-<mode>.*`:
 
 | File | Content |
 |---|---|
 | `.wine.log` | Wine stderr (`WINEDEBUG=-all` unless you set it) |
 | `.game.log` | the game's own debug log (enabled by env `ROGUE_ENABLE_LOGFILE`) |
-| `.re.log` | rogue_re.dll: hooks installed, messages from `re::Log` |
+| `.re.log` | rogue_re.dll: hooks installed, messages from `re_Log` |
 | `.<N>s.png` | screenshots from `--shot` |
 
 ### How the runtime satisfies the game
@@ -150,46 +145,54 @@ shows MSVC CRT functions as `__thiscall` because of stray ECX use (e.g. `fwrite`
 callers' stack cleanup.
 
 Rules for replacements:
-- The original function must be at least 5 bytes long (see `size` in
-  `analysis/ghidra/export/game/functions.tsv`), and nothing may jump into its first 5 bytes.
-- The game has its own static MSVC CRT. Never mix its `FILE*`, heap blocks or `errno` with
-  ours: call the game's `fopen`/`malloc`/... through `RE_FUNC` when the data crosses the
-  boundary. Pure functions (`strcpy`, `strrchr`, math) can use our CRT.
-- Keep the observable behavior, including quirks; note them in a comment.
+- The original function must be at least 5 bytes long, and nothing may jump into its first 5 bytes. Shorter functions are
+  written out and marked `RE_NOHOOK(0xADDR, Fn)`.
+- Data of the original is reached only through `RE_GLOBAL`, `RE_ARRAY`, `RE_ADDR` (a number) and `RE_ASM_ADDR` (assembler),
+  never by a plain address, because the standalone EXE places that data elsewhere.
+- In the hook build the game has its own static MSVC CRT. Never mix its `FILE*`, heap blocks or `errno` with ours.
+- Keep the observable behaviour, including quirks and bugs; note them in a comment. A fix goes behind `RE_FIXES` and into
+  `docs/deviations.md`.
 - Returning structs by value differs between MSVC and GCC: use pointers.
 
-## Adding a decompiled function
+## Tools
 
-1. Pick a function in `analysis/ghidra/export/game/decomp/<prefix>/<addr>.c`; check its
-   callers/callees in `callgraph.tsv` and size in `functions.tsv`.
-2. Put it in `src/<module path>.c`, module path from
-   `analysis/notes/funcmap.tsv` (mark the file assignment provisional if guessed).
-   CMake globs every `src/**/*.c` into the DLL, so every file there must compile.
-   Work in progress that does not compile yet: name it `*.wip.c`, or exclude locally
-   with `cmake -B build -DRE_EXCLUDE_REGEX='\.wip\.c(pp)?$|/src/Libs/'`.
-   A file may define real (DLL-side) globals only for state that no original code
-   touches; anything the EXE still reads or writes must be `RE_GLOBAL` by address.
-3. Write it as readable C (gnu23): names from the annotations, types from `types/`, callees via
-   `RE_FUNC` until they are decompiled, globals via `RE_GLOBAL`/`RE_ARRAY`.
-4. Register it: `RE_HOOK(0xADDRESS, Name);`
-5. Build, run hooked, check `.re.log` shows the hook, compare the game against
-   `--original` (logs, screenshots, written files) and against `RE_DISABLE=Name`.
+| script | use |
+|---|---|
+| `check.sh FILES...` | builds HEAD plus the given files in all variants and compares the hooked functions with the original |
+| `fn.py ADDR` | annotated disassembly of an original function |
+| `audit_hooks.py`, `check_masks.py`, `partial_masks.py` | the single checks behind `check.sh` |
+| `asmgen.py`, `asmcmp.py` | listing and byte comparison of the hand-written assembler functions |
+| `make_image.py`, `check_image.py` | the original data as a linkable object, and the check of the result |
+| `patch_exe.py`, `setup_wine.sh`, `run_game.sh` | loading the DLL, Wine setup, starting the game |
+| `apply.sh` | applies `types/` and `annotations/` to the Ghidra project and exports it again |
+| `camfix/` | a patcher and an `IFORCE2.dll` proxy with only the camera fix, for the original game |
 
-## Progress
+## Tests
 
-Game functions decompiled to C (with an `RE_HOOK`), per area of the game.
-The total is the game's own code; the vendor CRT, zlib and libjpeg are not counted.
-Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once per clone with
-`git config core.hooksPath tools/githooks`).
+Most tests map the original EXE into a 32-bit Linux process, run an original function and our C from the same state, and
+compare the results, the calls and all memory. They need `gcc -m32`. The usage is at the top of each test.
 
-| Area | Name | Decompiled | Functions | % |
-|---|---|---|---|---|
-| Platform and boot: gsys layer, input, main loop | platform | 368 | 368 | 100.0% |
-| Renderer: DirectDraw/Direct3D/Glide, render effects | renderer | 407 | 407 | 100.0% |
-| Game objects, craft flight, weapons, AI, camera | simulation | 602 | 602 | 100.0% |
-| Missions: level scripts, object handlers | missions | 620 | 620 | 100.0% |
-| Audio: MusyX music, DirectSound, voice | audio | 572 | 572 | 100.0% |
-| Front end: menus, pilot profiles, briefings | frontend | 383 | 383 | 100.0% |
-| INSANE engine runtime: data bundles, files, scripts, video | insane | 510 | 510 | 100.0% |
-| Fett: PC shell UI, GUI windows, image readers | fett | 839 | 839 | 100.0% |
-| **Total** | | **4301** | **4301** | **100.0%** |
+```sh
+tests/simulation/run.sh t_world
+tests/missions/run.sh t_yacht
+tests/insane/runh.sh platform/t_ctrl       # any test that uses the harness tests/fett/h.h
+```
+
+`tests/frontend_emu` runs the original and our compiled DLL in an x86 emulator instead (its README).
+
+## Parts of the game
+
+| part | functions |
+|---|---|
+| Platform and boot: gsys layer, input, main loop | 368 |
+| Renderer: DirectDraw/Direct3D/Glide, render effects | 407 |
+| Game objects, craft flight, weapons, AI, camera | 602 |
+| Missions: level scripts, object handlers | 620 |
+| Audio: MusyX music, DirectSound, voice | 572 |
+| Front end: menus, pilot profiles, briefings | 383 |
+| INSANE engine runtime: data bundles, files, scripts, video | 510 |
+| Fett: PC shell UI, GUI windows, image readers | 839 |
+| **Total** | **4301** |
+
+Not counted: the libraries in the EXE (compiler runtime, zlib, libjpeg). `IFORCE2.dll` (Immersion's force feedback library)
+is a separate file of the game and is not decompiled; the standalone EXE imports it as the original does.

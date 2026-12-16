@@ -67,7 +67,7 @@ RE_HOOK(0x0043A2FF, JpegDec_GetBits);
 void __cdecl JpegDec_AllocBlocks(JpegDec* d)
 {
     u8* buf = (u8*)gsys_malloc(0x800, *(u16*)((u8*)d + 0xc));
-    FRONTEND_ASSERT(buf != NULL, "buffer", "jpeg.c", 0x421);
+    FE_ASSERT(buf != NULL, "buffer", "jpeg.c", 0x421);
     for (u8 i = 0; i < 0x10; i++)
         *(u8**)((u8*)d + 0x77c + (u32)i * 4) = buf + (u32)i * 0x80;
 }
@@ -165,7 +165,7 @@ RE_HOOK(0x00436CAA, JpegDec_FindJfif);
 void __cdecl JpegDec_BuildRangeLimit(JpegDec* d)
 {
     u8* base = (u8*)gsys_malloc(0x580, (u16)d->cfg.allocFlags);
-    FRONTEND_ASSERT(base != NULL, "table", "jpeg.c", 0x433);
+    FE_ASSERT(base != NULL, "table", "jpeg.c", 0x433);
     memset(base, 0, 0x580);
     u8* p = base + 0x100;
     d->clamp = p;
@@ -176,7 +176,7 @@ void __cdecl JpegDec_BuildRangeLimit(JpegDec* d)
         p[i] = 0xff;
     Jpeg_MemCopy(p + 0x380, d->clamp, 0x80);
     d->clamp5 = (u8*)gsys_malloc(0x580, (u16)d->cfg.allocFlags);
-    FRONTEND_ASSERT(d->clamp5 != NULL, "d->ColorRangeLimitTab", "jpeg.c", 0x442);
+    FE_ASSERT(d->clamp5 != NULL, "d->ColorRangeLimitTab", "jpeg.c", 0x442);
     Jpeg_MemCopy(d->clamp5, base, 0x580);
     for (s32 i = 0; i < 0x580; i++)
         d->clamp5[i] = (u8)(d->clamp5[i] >> 3);
@@ -527,7 +527,7 @@ u8 __cdecl JpegDec_ParseSOS(JpegDec* d)
         rows = (u16)(rows * d->mcuHeight);
         rows = (u16)(rows >> ((d->sampV - c->v) & 0x1f));
         c->pixels = (u8*)gsys_malloc((u32)pitch * rows, (u16)d->cfg.allocFlags);
-        FRONTEND_ASSERT(c->pixels != NULL, "d->Components[i].Image", "jpeg.c", 0x317);
+        FE_ASSERT(c->pixels != NULL, "d->Components[i].Image", "jpeg.c", 0x317);
     }
     u8 ss = *d->cursor;
     d->cursor++;

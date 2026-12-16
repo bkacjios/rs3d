@@ -1,4 +1,4 @@
-// gsys/logwin.c (platform): leaf functions of the debug log window (only used when <APP>_ENABLE_LOG
+// gsys/logwin.c: leaf functions of the debug log window (only used when <APP>_ENABLE_LOG
 // is set). Up to 8 windows, each a 256 x 128 character buffer plus view state.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"

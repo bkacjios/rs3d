@@ -1,8 +1,8 @@
-# Simulation core (simulation)
+# Simulation core
 
 Covers src/main/{message,object,camera,rsmath,radar,score,GameEvents}, src/craft, src/ai,
-src/world and src/weapons. Types: `types/30_simulation_object.h`, `types/31_simulation_craft.h`
-(C mirrors in the headers next to the sources). Names: `annotations/simulation/functions.tsv` (all 601 functions).
+src/world and src/weapons. Types: `types/30_object.h`, `types/31_craft.h`
+(C mirrors in the headers next to the sources). Names: `annotations/functions.tsv`.
 `[I]` means inferred and not yet checked against the code in detail.
 
 ## Object system (message.c)
@@ -52,7 +52,7 @@ src/world and src/weapons. Types: `types/30_simulation_object.h`, `types/31_simu
 ## Player craft (src/craft)
 
 The player record `g_Players` is at 0x704d40, stride 0x2a0. `CraftVars` is at
-`PlayerState+4`; see `types/31_simulation_craft.h`. Each craft file has the same structure:
+`PlayerState+4`; see `types/31_craft.h`. Each craft file has the same structure:
 
 | craft | Init | Control | Update | FireLasers | Handler |
 |----|----|----|----|----|----|
@@ -529,7 +529,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   `playerCosLimit`/`playerRange` and prefers the player over the target found. Picking the
   player toggles `playerLock` and delays the next selection by 5 s.
 
-- `AiRec` (`types/31_simulation_craft.h`):
+- `AiRec` (`types/31_craft.h`):
   - health at +0x190: either a per-difficulty table indexed by `g_Unk705508`, or a plain value when +0x1a7 is set
   - object id at +0x198
   - mode at +0x19a (0..3)
@@ -627,7 +627,6 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   or flag 0x10 and the quad's corner sample >= `g_WaterSampleLevel` (0x703dc0). No bounds check.
 - `Actor_Find(name)` finds a level actor. The hash is `h = h*33 + c`, starting at 0xffff,
   with 256 buckets.
-- The sky, the tile cache, tile lighting and water are named but not decompiled.
 - Round 10 re-checked the four World functions against the disassembly (every branch, NaN
   case and argument order): no differences. The call-count gaps are inlined ftol.
 

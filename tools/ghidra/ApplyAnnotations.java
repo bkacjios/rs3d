@@ -1,7 +1,7 @@
 // Applies decomp annotations to the program:
 //   <root>/types/*.h                     C type definitions (parsed in file-name order)
-//   <root>/annotations/*/functions.tsv   addr <TAB> name <TAB> C prototype (optional) <TAB> comment (optional)
-//   <root>/annotations/*/globals.tsv     addr <TAB> name <TAB> C type (optional) <TAB> comment (optional)
+//   <root>/annotations/functions.tsv   addr <TAB> name <TAB> C prototype (optional) <TAB> comment (optional)
+//   <root>/annotations/globals.tsv     addr <TAB> name <TAB> C type (optional) <TAB> comment (optional)
 // Lines starting with '#' are ignored. Errors are reported and skipped, never fatal.
 import ghidra.app.script.GhidraScript;
 import ghidra.app.cmd.function.ApplyFunctionSignatureCmd;
@@ -48,16 +48,11 @@ public class ApplyAnnotations extends GhidraScript {
 
         FunctionSignatureParser sigParser = new FunctionSignatureParser(dtm, null);
         DataTypeParser typeParser = new DataTypeParser(dtm, dtm, null, DataTypeParser.AllowedDataTypes.ALL);
-        File[] pkgs = new File(root, "annotations").listFiles(File::isDirectory);
-        if (pkgs == null) pkgs = new File[0];
-        Arrays.sort(pkgs);
+        File dir = new File(root, "annotations");
         int nf = 0, ng = 0;
-        for (File pkg : pkgs) {
-            // functions.conv.tsv (prototypes with explicit calling conventions) wins over functions.tsv.
-            File ff = new File(pkg, "functions.conv.tsv");
-            if (!ff.exists()) ff = new File(pkg, "functions.tsv");
-            for (String[] row : rows(ff)) {
-                String where = pkg.getName() + "/" + ff.getName() + " " + row[0];
+        {
+            for (String[] row : rows(new File(dir, "functions.tsv"))) {
+                String where = "functions.tsv " + row[0];
                 try {
                     Address a = toAddr(row[0]);
                     Function f = getFunctionAt(a);
@@ -85,8 +80,8 @@ public class ApplyAnnotations extends GhidraScript {
                     nf++;
                 } catch (Exception e) { err(where, e); }
             }
-            for (String[] row : rows(new File(pkg, "globals.tsv"))) {
-                String where = pkg.getName() + "/globals.tsv " + row[0];
+            for (String[] row : rows(new File(dir, "globals.tsv"))) {
+                String where = "globals.tsv " + row[0];
                 try {
                     Address a = toAddr(row[0]);
                     createLabel(a, row[1], true, SourceType.USER_DEFINED);

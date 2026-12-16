@@ -217,9 +217,9 @@ RE_FUNC(0x00447F9F, s32, __cdecl, Bridge_Run, (void));
 RE_FUNC(0x0044828A, void, __cdecl, Bridge_Shutdown, (void));
 RE_FUNC(0x00475037, void, __cdecl, Debug_ScreenshotKey, (void));
 
-void __cdecl Save_ClearDirtyFlag(void);     // load_save.cpp
-void __cdecl Save_ResetPakState(void);      // load_save.cpp
-void __cdecl Input_ClearMenuKeys(void);     // queue.cpp
+void __cdecl Save_ClearDirtyFlag(void);     // load_save.c
+void __cdecl Save_ResetPakState(void);      // load_save.c
+void __cdecl Input_ClearMenuKeys(void);     // queue.c
 
 // AppDescriptor (0x4c bytes) passed BY VALUE to Shell_CopyDisplayConfig(dst, src): 19 dwords on the stack.
 typedef struct AppDescriptorBytes { u32 w[19]; } AppDescriptorBytes;
@@ -494,7 +494,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             g_ShellQuitState = 2;
             break;
         default:
-            FRONTEND_ASSERT(false, "FALSE", "main_frontend.c", 0x25e);
+            FE_ASSERT(false, "FALSE", "main_frontend.c", 0x25e);
         }
 
         hal_BackendEndScene();

@@ -112,7 +112,7 @@ enum { MAPNODE_TILE = 0, MAPNODE_LIGHT = 1, MAPNODE_STATIC_LIGHT = 2 };   // Map
 #define g_WorldViewDist  RE_GLOBAL(0x00602710, f32)         // view distance in tiles
 #define g_WorldFogColor  RE_ARRAY(0x00703F88, u8)           // rgb
 #define g_WorldFogBase   RE_GLOBAL(0x00703F44, f32)         // fog start as a fraction of the far plane
-#define g_InFrontend     RE_GLOBAL(0x007041CF, u8)          // set in the frontend (audio: g_audioDataStatic)
+#define g_InFrontend     RE_GLOBAL(0x007041CF, u8)          // set in the frontend (g_audioDataStatic)
 #define g_HudFlags       RE_GLOBAL(0x0070512C, u32)
 #define g_GameFlags704fe8 RE_GLOBAL(0x00704FE8, u32)
 #define g_ViewCamera     RE_GLOBAL(0x00705004, u8*)         // g_Viewports[0].camera; its matrix is at +0x28

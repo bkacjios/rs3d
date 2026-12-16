@@ -153,7 +153,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
             TileLightRec* l = &lights->recs[i];
             if (l->type == 0) {
                 if (l->unk_0f != 0 && 0)
-                    continue;       // switched off in the original
+                    continue;       // constant false in the original
                 if (numSuns >= 1 || pass != 0)
                     continue;
                 hal_VecNormalize(&l->pos);

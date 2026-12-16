@@ -2,7 +2,7 @@
 // original path F:\btm\INSANE\source\RESOURCE\Resource.c).
 //
 // Resource_Load reads a whole file through FILE.io into a MEMORY.workspace block.
-// The funcmap also puts Polyglot_SetOption (00551354) here; it is in resource/Polyglot.cpp.
+// The funcmap also puts Polyglot_SetOption (00551354) here; it is in resource/Polyglot.c.
 
 #include "re/hook.h"
 #include "Libs/insane/source/core.h"

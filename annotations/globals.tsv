@@ -1,0 +1,1393 @@
+#addr	name	type	comment
+005c27f0	g_mulDiv255Table	u8[65536]	[a][b] = a * b / 255
+005e2ea4	g_d3dTexelBias	f32	0.5f, used as 0.5/(srcDim-1) uv bias
+005e4eb8	IID_IDirect3DTexture2	GUID_	{93281502-8CF8-11D0-89AB-00A0C9054129}
+005e8d98	g_CockpitLookLimits	CockpitLookLimits[9]	yaw max, pitch min, pitch max by craft type
+005e9380	g_LastPilotLine	s32	last say-once/warning speech id (-1 none)
+005e9384	g_RegenEnabled	u8	shields recharge (Craft_RegenShields)
+005e9700	g_WorldUp	HalVec3	(0, 1, 0)
+005eb300	g_CheatCodeCrc	u32[35]	CRC32 (Crc32_Update, init 0xfac5fac5) of each passcode; index = bit in progressFlags
+005eb390	g_CheatSavableList	s8[8]	-1 terminated list of cheats that are stored in the profile
+005ef920	g_Fonts	Font *[12]	the 12 font descriptors (fonts.c); font ids are asserted < 12
+005f0ca0	g_HighScoreDefaultNames	char *[10]	names of the default high score entries
+005f4e50	g_songNameTable	AUDIO_SONG_NAME[123]	songId -> _SNG base name ("c1l1_theme"...); terminated by songId -1.
+005f5640	g_ViewportRects	s32[4]	viewport width, height, centre x, centre y
+005f7838	g_TowCamObj	u16	tow cable anchor object for the cutscene camera (0xffff none)
+005f7fc8	g_CtrlJoystickEnabled	u8	
+005f7fcc	g_CtrlMouseEnabled	u8	
+005f7fd0	g_CtrlKeyboardEnabled	u8	
+005f7fd4	g_CtrlJoystickInvert	u8[3]	
+005f7fd8	g_CtrlMouseInvert	u8[3]	
+005f7fe0	g_CtrlMouseSensitivity	s32[3]	
+005f7ff0	g_CtrlDefaultBindings	u16 *[4]	default binding sets (34 actions each)
+005f8060	g_CtrlConflictPairs	u16[32]	16 {action, action} pairs that may not share an input
+005f8620	g_LoopEventTable	LoopEventEntry[10]	per-frame conditional handlers, id 0xff terminates
+005f8670	g_CraftNames	char *[9]	xwing ywing awing vwing snowspeeder falcon tieinter t16 koelsch
+005f8698	g_CraftCreateFns	void *[9]	object create function per craft type
+005f8870	g_OptLodLevel	s32	-l N
+005f8874	g_OptIdfEnabled	s32	-i clears
+005f8878	g_OptFrontendIntro	s32	nonzero: run frontend screen 10 first
+005f887c	g_OptCrap	s32	-c clears ("No Crap")
+005f8880	g_OptOpkgType	s32	-o 0..1
+005f8884	g_OptSoundLevel	s32	-s 0..4 (4 default)
+005f8888	g_OptSoundFreq	s32	-f 1/2/4
+005f888c	g_OptVideoDevice	s32	-d N; -2 = not given (use registry), -1 = Glide
+005f8890	g_ReadVideoRegistry	u8	cleared after the first registry read
+005f8898	g_AppDescriptor	AppDescriptor	static application descriptor
+005f8eb0	g_LevelParams	LevelParams[19]	per-level parameters
+005f9928	g_detailLow	f32	adaptive detail value at low altitude (init 16, 14.8..16)
+005f992c	g_detailHigh	f32	adaptive detail value at high altitude (init 24, <=24)
+005fa1e8	g_HudHealthPal	u8[5][8]	craft icon colours: [0] crash grace, [1..4] full to empty
+005fa2c0	g_HudMenus	HudMenuItem[]	pause menus 0..4 at 005fa2c0/330/388/430/478, 8 B rows ended by flags 0xffff
+005fa530	g_LogoDir	HalVec3	pause logo light direction (Hud_Draw)
+005fb2b8	g_shadowPolyTemplate	ShadowPoly[4]	initial 2x2 quad grid over 3x3 vertices
+005fb4d0	g_songTable	SONG_TABLE_ENTRY[49]	(group, songId, volume, priority) indexed by "song index"-2 in music boxes.
+005fb600	g_levelSongId	u8[0x13]	Default songId per level id (00704264).
+005fb618	g_jingleSongs	s16[8]	SongMgr_PlayJingle songIds: 0x35 0x36 0x37 0x59 0x3c 0x3a 0x39 0x3b.
+005fbd10	g_speechSampleMap	s16[756]	speechId -> data/speech entry (and voice_TXT string index). Missing lines map to 0, a 1-frame silent entry.
+00602714	g_ViewReach	f32	
+00602ccc	g_SettingsClean	u8	cleared by Game_SetSetting
+00603520	g_Resolutions	u32[10][3]	{width, height, id}; count bounded by the flag at 0x603598 [I]
+00605464	g_ShellResult	u16	FettMain_FruteLoop result
+00605468	g_ShellFirstStart	u8	
+00608d8c	g_ExplainEnabled	s32	
+00608f58	g_CifrEffectNames	char *[19]	
+00608fa8	g_CifrGroupEnds	s32[6]	
+006090e0	g_CifrLoadedSet	u8	9 = none
+00609270	g_FlagList_Level2	u8[16]	0-terminated flag list passed to Script_SetFlags by the Nonnah init
+00609a40	g_videoModule	LecModule	LECMODULE=rogue_video
+00609a50	g_videoVtbl	VideoVtbl	VIDEO=rogue
+00609a80	g_spriteVtbl	SpriteVtbl	SPRITE=rogue
+00609a9c	g_videoConfigParam	s32	Video_Config tag 1 (default 0x13), passed to Video_Init
+00609aa0	g_videoCaps	s32	Video_GetCaps() at init
+00609aa4	g_videoBrightness	s32	0x80 = identity
+0060DB18	g_histCur	s32	
+0060DB1C	g_histEnd	s32	
+0060DB20	g_histAlt	s32	
+0062d720	g_animStoredCodec	s32	codec index of the chunk kept by 'stor' (-1 none)
+0062d724	g_animLoadReadPos	s32	
+0062d728	g_animFrameModule	LecModule	
+0062d738	g_animFrameVtbl	AnimFrameVtbl	ANIMFRAME=insane
+0062d750	g_animFrameDebug	DebugVtbl	DEBUG=animframe
+0062daa0	g_animPlayModule	LecModule	
+0062dab0	g_animPlayVtbl	AnimPlayVtbl	ANIMPLAY=insane
+0062dae8	g_animPlayDebug	DebugVtbl	
+0062daf4	g_animPlayPumpBlocks	s32	streamer pump size in 2 KB units (5..12)
+0062df68	g_pageResBuiltin	PageResFile	built-in 640x64 page
+00632770	g_pageResModule	LecModule	
+00632780	g_pageResVtbl	AnimResVtbl	ANIMRES=insane_page
+00632950	g_lecShareHost	LecShareHost	The host interface table given to every register function; Error slot replaced by LecShare_Initialize
+00632c90	g_scriptDefaultFunctions	ClamiFunction[2]	built-in natives: sleep
+00632cc0	g_scriptDefaultConstants	ClamiConstant[3]	TRUE=1, FALSE=0
+00632cd8	g_scriptFunctionTable	ClamiFunction *	Script_Config tag 3
+00632cdc	g_scriptConstantTable	ClamiConstant *	Script_Config tag 4
+00632ce0	g_scriptLecModule	LecModule	LECMODULE=insane_clami_script
+00632cf0	g_scriptInterface	ClamiScriptVtbl	SCRIPT=insane_clami
+00632d38	g_scriptDebugInterface	DebugVtbl	DEBUG=insane_clami_debug
+00632d44	g_scriptMaxCode	s32	code block slots
+00632d48	g_scriptMaxThreads	s32	thread slots
+00632d4c	g_scriptPrecompile	s32	1: compile code to the token stream before the first run
+00633600	g_symLecModule	LecModule	LECMODULE=insane_clami_symtable
+00633610	g_symInterface	ClamiSymtabVtbl	SYMTABLE=insane_clami
+0063364c	g_symMaxTables	s32	
+00633650	g_symTypeSize	u8[16]	element size per ClamiVarType
+00633660	g_symTypeNames	char *[16]	
+00633a90	g_clamiOpRightAssoc	u8[64]	1 = right-associative operator (?: = op=)
+00633ad0	g_clamiOpPrecedence	u8[64]	binary operator precedence by operator id
+00633b10	g_clamiTypeSize	u8[16]	
+00633b20	g_clamiKeywords	ClamiKeyword[28]	statement keyword tokens 0..27
+00634168	g_stdfileModule	LecModule	"LECMODULE=insane_stdfile"
+00634178	g_stdfileVtbl	StdFileVtbl	"FILE=insane_stdfile"
+00634250	g_streamerModule	LecModule	
+00634260	g_streamerVtbl	StreamerVtbl	"STREAMER=insane_streamer"
+00634498	g_zfilioExtCount	s32	
+006344a0	g_zfilioExts	char *[50]	compressed extensions; [0] = ".gz", game adds ".znm"
+00634568	g_zfilioDebugFlags	u32	bit 0: report alloc failures
+00634570	g_zfilioModule	LecModule	
+00634580	g_zfilioFilioVtbl	FilioCoreVtbl	"FILIO=insane_zfilio"
+00634768	g_bundleDiskSwapFn	void *	 (BundleDiskSwapFn)
+00634770	g_bundleNameFormat	char[8]	"BUNDLE.%03d" (overridable, config tag 1)
+00634838	g_bundleSearchDirCount	s32	
+00634c80	g_cacheBudget	s32	total bytes of cached data (default 5000000)
+00634c84	g_cacheMaxFileSize	s32	only files smaller than this are cached (default 2000000)
+00634c88	g_cacheModule	LecModule	
+00634c98	g_cacheFilioVtbl	FilioCoreVtbl	"FILIO=insane_cache" (slot 7 = 0)
+00634cb8	g_cacheDebugVtbl	DebugVtbl	"DEBUG=insane_cache"
+00634fb8	g_stdioModule	LecModule	
+00634fc8	g_stdioFilioVtbl	FilioCoreVtbl	"FILIO=insane_stdio"
+00635040	g_directoryModule	LecModule	
+00635050	g_directoryVtbl	DirectoryVtbl	"DIRECTORY=insane_directory"
+00635500	g_bl16Module	LecModule	LECMODULE=insane_blocky16_flobdec
+00635510	g_bl16Flobdec	FlobdecVtbl	FLOBDEC=insane_blocky16
+00635530	g_bl16MotionVectors	s16[510]	255 (x, y) pairs for block opcodes 0x00..0xf4
+0063592c	g_bl16TableWidth	s32	width the offset tables were built for
+00635930	g_bl16Glyph4X	s32[16]	edge points of the 4x4 glyphs
+00635970	g_bl16Glyph4Y	s32[16]	
+006359b0	g_bl16Glyph8X	s32[16]	edge points of the 8x8 glyphs
+006359f0	g_bl16Glyph8Y	s32[16]	
+00635a30	g_bl16PrevSeq	s32	sequence number of the previous Bl16 frame (-1 after a key frame)
+00635cb0	g_bitMaskTable	u32[9]	n -> top n bits of a byte (0, 0x80, ..., 0xff)
+006392a0	g_randomUnseeded	s32	1 until Insane_Random seeds itself
+006398c8	g_regRootKey	char[104]	"Software"
+00639930	g_regCompany	char[104]	"LucasArts Entertainment Company"
+00639998	g_regProduct	char[104]	"Generic Product"
+00639a00	g_regVersion	char[104]	
+00639bc0	g_textForeignFontType	s32	-1 none
+00639bc4	g_textForeignGlyphWidth	s32	
+00639bc8	g_textForeignGlyphHeight	s32	
+00639c04	g_textTabWidth	s32	20
+00639c08	g_textBuiltinFont	u32	Base of the built-in font: glyph = base + offset: width, height, 2 unused, 1-bpp rows MSB first
+00639c0c	g_textBuiltinGlyphOffsets	s32[128]	Per character offset from g_textBuiltinFont, 0 = no glyph
+0063a3b4	g_textForeignWidthCopy	s32	
+0063a3b8	g_textForeignHeightCopy	s32	
+0063aff4	g_halRenderModeTable	u8[8]	(objFlags >> 22) & 7 -> render mode
+0063b208	g_glideLodFromLog2	GrLOD_t[9]	log2(size) 0..8 -> GR_LOD_1..GR_LOD_256 (8-log2); smallLod read at index+1
+0063b22c	g_glideAspectTable	GrAspectRatio_t[7]	indexed by log2(h)-log2(w)+3 -> GR_ASPECT_8x1..1x8 (code uses base 0063b238 with signed index)
+0063b248	g_d3dUVQuirkTable	D3DUVQuirkEntry[4]	
+0063b3a0	g_glideOne	f32	1.0 (clip w compare / 1/w numerator)
+0063b3a4	g_glideFogAlphaMax	f32	255.0
+0063b3a8	g_glideSnapBias	f32	786432.0 (3<<18) vertex snap constant subtracted after adding to centre
+0063b3ac	g_glideS16VertScale	f32	1/256 for s16 vertex input of DL op 0b
+0063b3b0	g_glideClipPlaneOrder	u8[6]	outcode order used by clipper {0x20 near, 2 x+, 4 x-, 8 y+, 0x10 y-, 1 far}
+0063b3b8	g_glideResTable	GlideResEntry[16]	grSstWinOpen resolutions {res, w, h}, 0-terminated (320x200..1600x1200, 400x300)
+0063ec04	g_sndRandSeed	u32	initial 1
+0063ec08	g_sndSinTab	s16[1024]	quarter sine, 0..4095
+0063f510	g_hwSemitoneUpTab	u32[128]	2^(n/12) in 1.20 fixed
+0063f710	g_hwSemitoneDownTab	u32[128]	2^(-n/12) in 1.20
+0063f910	g_hwBendUpTab	u32[769]	2^(i/768) in 1.20 (1/64 semitone steps)
+00640514	g_hwBendDownTab	u32[769]	2^(-i/768) in 1.20
+00641118	g_salFpuVolTab	f32[128]	volume curve 0..1 (identical copy at 0064135c), followed by 0.7079 at 00641318
+00641318	g_salFpuSurroundGain	f32	0.7079 (-3 dB)
+0064131c	g_salFpuPanTab	f32[3]	{0, 0.7079, 1.0}
+00641328	g_salFpuPanScale	f32	2.38e-7 (~1/2^22)
+00641340	g_salFpuPitchScale	f32	1/4096
+00641354	g_salFpuMagicRound	f32	12582912.0 (1.5*2^23) float->int trick
+00641358	g_salFpuDeclickDecay	f32	0.98
+0064135c	g_salVolTab	f32[129]	engine-1 volume curve (128 entries 0..1.0, [128]=0)
+0064155c	g_salPanTab	f32[3]	{0, 0.7079, 1.0} pan/span law
+00641568	g_salGainScale	f32	32767.0
+0064156c	g_salMmxOnes	u16[4]	{1,1,1,1} pmaddwd pair-sum constant
+00641574	g_salInterpTabQ15	s16[64][4]	4-tap interpolation kernel, 64 phases, Q15 (0x200 entries reserved, last 256 zero)
+00641974	g_salQualityMap	u8[4]	{0,1,2,3}
+00641978	g_salClip	f32	32767.0 (compared as int bit pattern)
+0064197c	g_salDeclickDecay	f32	0.97
+00645a00	g_gsmQLB	s16[4]	{3277,11469,21299,32767}
+00645a3c	g_Cockpit	void *	CockpitVars of the cockpit object (craft/cockpit_view.h)
+00645a40	g_CockpitHideTimer	f32	copy of CockpitVars.hideTimer (Cockpit_GetHideTimer)
+00645a48	g_GroundPitchBlend	f32	Craft_LimitAltitude: ground-craft pitch blend 0..1
+00645a4c	g_LevelMaxX	f32	level box (Craft_SteerInBounds)
+00645a50	g_LevelMaxZ	f32	
+00645c60	g_GroundRollBlend	f32	Craft_LimitAltitude: ground-craft roll blend 0..1
+00645e70	g_CraftMaxY	f32	lowest flight level (world y points down)
+00645e74	g_LevelMinX	f32	
+00645e78	g_LevelMinZ	f32	
+00645e7c	g_CraftMinY	f32	highest flight level (Craft_GetMinHeight)
+00645e80	g_PilotLines	s32[14]	say-once speech ids, set per level by Craft_ResetGlobals
+00645f58	g_PilotLineSaid	u8[14]	1 once the say-once line was spoken
+00645f68	g_WarningTimer	f32	speech warning cooldown
+00645f6c	g_HitCommentUrgent	u8	Craft_SayHitComment: next line without speech flag 0x10
+00645f70	g_AutoPitchActive	u8	Craft_Fly: nose being levelled
+00645f74	g_KnockbackRumble	s32	force-feedback strength, fades by 10 per frame
+00645f78	g_RumbleListener	CraftVars *	CraftFx_ExplosionRumble listener
+00646180	g_ThrottleHoldTimer	f32	Craft_ThrottleFromStick: slow decel while > 0
+00646220	g_BackdropCount	s8	live backdrops
+00646224	g_FadeLayerActive	Backdrop *	backdrop of the running fade, NULL when none
+0064622c	g_FadeLayerBase	Backdrop *	full-screen black fade backdrop (Fade_Init)
+00647620	g_MedalTier	u8	0..3: overall medal tier of missions 1-16 (Cheat_StartMedalCutscene)
+006477ac	g_CutsceneFadeLayer	Backdrop *	cutscene.c private fade layer
+006477b8	g_FontWrapWidth	u16	line width for word wrap (layout flag 4)
+006477bc	g_FontLayoutFlags	u8	Font_SetLayoutMode: 1 left, 2 centre, 4 wrap, 8 line callback, 0x10 right
+006477c0	g_FontLineOffsetFn	void *	s16 (*)(s16 line, ...): per-line x offset when flag 8 is set
+006477c8	g_FxMatAlpha	u16[6]	glow/effect materials, alpha blended
+006477d8	g_FxMatSolid	u16[6]	same, opaque
+006477e4	g_FontCentreWidth	u16	width used to centre/right-align a line
+006477f0	g_SettingsBlock	u8[0x414]	saved settings (flags, volume, progress flags, language), see Settings_Load/Store
+00647804	g_SaveSlots	ProfileProgress[11]	saved-game slots (slot ids 0..10), 0x44 bytes each
+00647af0	g_SaveSlotUsedMask	u8	bit n: slot n used
+00647af1	g_CurrentSaveSlot	u8	
+00647af2	g_HighScoreTable	HighScoreRecord[10]	
+00647bf7	g_SeenBits	u8[5]	one bit per tutorial/first-time message
+00647bfc	g_SavedLanguage	u8	
+00647bfd	g_SavedSoundFlag	u8	
+00647c50	g_CheatMessageBuf	char[64]	text built by Cheat_GetUnlockMessage
+00647c98	g_SavedAppDescriptor	u8[0x4c]	g_AppDescriptor saved around Frontend_Run
+00647ce4	g_FrontendState	u16	current Frontend_Run state (0..0xf)
+00647ce8	g_MedalReqTemp	MedalRequirement	result of Medal_GetRequirement
+00647cf4	g_MedalInfo	void *	loaded "medal_info"
+00647cf8	g_MenuKeys	u32[4]	new menu keys this frame per player
+00647d08	g_MenuKeysPrev	u32[4]	menu keys held last frame
+00647d18	g_MouseMoveTimeX	u32	timeGetTime of the last mouse x step
+00647d1c	g_MouseMoveTimeY	u32	
+0064ab18	g_animHandles	AnimSystemHandle[16]	AnimSystem.c loaded animation cache (0x240 bytes)
+0064ad58	g_audioListener	u8[0x88]	MusyX listener struct of the camera (sndAddListener/sndRemoveListener list node).
+0064ade0	g_ListenerPrevPos	HalVec3	Camera_UpdateListener previous position
+0064adf0	g_songSlots	AUDIO_SONG_SLOT[16]	Resident _SNG data per songId.
+0064ae70	g_sndSamp	void*	samp_SND data (not freed by Audio_Shutdown).
+0064ae78	g_CamCutsceneMtx	HalMatrix	tow view follow matrix (Camera_UpdateTowView)
+0064aec0	g_DemoSavedCheatFlags	u32	Demo_SaveSettings backup of GameInfo.cheatFlags
+0064aec4	g_DemoSavedVolume	u8[3]	backup of GameInfo.volume
+0064aec8	g_DemoSavedFlags	u32	backup of GameInfo.flags
+0064aecc	g_DemoData	f32 *	current demo, 12-byte records
+0064aed0	g_DemoSavedInfo05	u8	backup of GameInfo+5
+0064aed4	g_SelectedJoystick	u8	joystick used by the virtual controller (registry JoystickGUID)
+0064aedc	g_DemoFrame	s32	current demo record (ends at 840, data runs out at 900)
+0064aee0	g_KeyAxisX	f32	keyboard-driven analog axis, ramps to -1..1
+0064aee4	g_KeyAxisY	f32	
+0064aee8	g_MouseAxis	f32[3]	accumulated mouse deltas, clamped to +-sensitivity
+0064aef8	g_MouseAxisTimer	f32[3]	Ctrl_DecayMouseAxis timers
+0064af08	g_CutsceneCameraName	char *
+0064af20	g_DeferredCalls	DeferredCall[48]	48 x 16 bytes {fn, arg, u8 active, u8, u8 used} (GameLoop 00469f15)
+0064b228	g_nodeFreeHead	u16	first free node in nodes_pool
+0064b22c	g_objFreeStack	GameObj **	192 pointers into obj_pool
+0064b230	g_objMemPagesLarge	ObjMemPage *	pages of 0x100-byte blocks
+0064b234	g_nodesPool	ObjNode *	nodes_pool, 2048 entries
+0064b238	g_objPool	GameObj *	obj_pool, 192 entries
+0064b23c	g_objMemPagesSmall	ObjMemPage *	pages of 0x80-byte blocks
+0064b240	g_modelBuckets	u16[25]	model directory hash buckets
+0064b274	g_modelEvenCount	s32	instances tested on even frames
+0064b278	g_modelSimpleBlocks	u8 *	96 x 0x9c simple instance blocks
+0064b27c	g_modelDirFree	u16	
+0064b280	g_modelOddCount	s32	
+0064b288	g_modelDir	ModelDirEntry[96]	
+0064b708	g_modelSimpleFree	s32	
+0064b710	g_modelSimpleStack	u8[96]	
+0064b770	g_particleFreeHead	u16	free list head index, 0xffff none
+0064b778	g_particleTestForce	ParticleForce	static point force used by Particle_CreateTestEmitter (0064b778..0064b79b)
+0064b79c	particle_pool	Particle *	128 particles x 0x6c (0x3600)
+0064b8a8	g_detailLowPrev	f32	previous g_detailLow (change detection)
+0064b8ac	g_detailHighPrev	f32	previous g_detailHigh
+0064bd0c	g_shadowLosChecks	s32	line-of-sight tests done this frame (max 3)
+0064bd10	g_shadowLosFrame	s32	frame number (00704fe4) of g_shadowLosChecks
+0064bd18	g_smCrossfading	u8	Crossfade (or fade-out-to-stop) in progress; target is g_smNext.seqId.
+0064bd1c	g_smCacheCount	u8	Used entries of g_smCache.
+0064bd24	g_smStarted	u8	Level default song started.
+0064bd28	g_smOverride	SONGMGR_REQUEST	Song forced by SongMgr_QueueBoxSong/ForceBoxSong.
+0064bd88	g_smCurrent	SONGMGR_REQUEST	Playing song.
+0064bdb0	g_smNext	SONGMGR_REQUEST	Song being started (crossfade target).
+0064bde8	g_smInitial	SONGMGR_REQUEST	Level start song.
+0064be18	g_smCache	SONGMGR_CACHE_ENTRY[8]	Paused/muted songs that can be resumed.
+0064beb0	g_smSaved	SONGMGR_REQUEST	Song to return to after a box/jingle.
+0064bee0	g_smJingle	SONGMGR_REQUEST	Pending jingle request.
+0064bf40	g_smStack	SONGMGR_STACK_ENTRY[8]	Song stack (SM_STACK_SIZE 8).
+0064c020	g_smStackPtr	u8	
+0064c028	g_smPending	SONGMGR_REQUEST	Result of SongMgr_SelectNext.
+0064c050	g_smBoxSong	SONGMGR_REQUEST	Song requested by the current music box.
+0064c078	g_speechDisabled	u8	
+0064c07c	g_speechHold	u8	
+0064c080	g_speechQueueFree	u8	Free queue entries (16 = empty).
+0064c084	g_speechRAM	void*	Whole data/speech file.
+0064c088	g_speechGain	f32	baseGain * scale.
+0064c090	g_speechChannelId	u32[8]	aux speech ids per slot, -1 free (accessed 1-based via 0064c08c).
+0064c0b0	g_speechGainScale	f32	
+0064c0b4	g_speechNextSlot	s16	Round-robin slot index.
+0064c0b8	g_speechLocked	u8	
+0064c0bc	g_speechQueueTail	u8	
+0064c0c0	g_speechQueueHead	u8	
+0064c0c4	g_speechCurHandle	u8	Handle (1..8) of the line playing now.
+0064c0c8	g_speechChannelVol	u8[8]	Unscaled volume per slot.
+0064c0d4	g_speechCurId	u16	speechId of the line playing now.
+0064c0d8	g_speechBaseGain	f32	Volume/127 from Speech_Init or Speech_SetVolume.
+0064c0dc	g_speechDelay	f32	Pre-delay countdown; after the queue empties, time since the last line (for unducking).
+0064c0e0	g_speechFade	f32	Fade-out timer 1..0 (rate 2/s).
+0064c0e8	g_speechQueue	SPEECH_QUEUE_ENTRY[16]	
+0064c1a8	g_texAnimCount	int	number of TexAnim slots
+0064c1ac	g_texAnims	TexAnim *	TexAnim slot table
+0064c1b0	g_texAnims	TEXANIM_SLOT[8]	
+0064c200	g_textNumStrings	u16	
+0064c208	g_subtitleText	s8[0x180]	Decoded voice_TXT line.
+0064c388	g_textHeader	TEXTRES_HEADER	Header of the last loaded *_TXT.
+0064c3a4	g_textTable	void*	game_TXT/front_TXT section for the current language (decrypted).
+0064c3a8	g_sayTable	void*	voice_TXT section for the current language (still encrypted).
+0064c3f4	g_ShieldPalette	void *	shield_PAL loaded by Shield_LoadPalette
+0064c408	g_ActorModelLoaded	u8[0x53]	per actor type: model package already loaded (Actor_LoadModels)
+0064c478	g_WeaponDamage	u16 *	damage per difficulty, u16[4] blocks by weapon class (+0x38 player 0 default)
+0064c724	g_lngmMap	void*	lngm.dat key->text override map (debug).
+0064c734	g_TilePoolCount	s32	
+0064c738	g_GridTiles	void *[0x1000]	view grid: VisibleTile per cell
+00650738	g_GridX	s32	map cell of view grid column 0
+0065073c	g_GridZ	s32	
+00650740	g_WorldMaxTiles	u16	
+006507f4	g_ViewScale	f32	
+00650898	g_ViewPyramid	HalVec3[5]	eye and far corners in map cells
+006508d4	g_GridCols	s32	
+006508d8	g_GridRows	s32	
+006508e0	g_GridTop	s8[0x1000]	view grid: highest sample step in view per cell, 0x80 outside
+006518e0	g_GridBottom	s8[0x1000]	
+00652a48	g_WaterAmp	f32	
+00652d34	g_WaterOn	u8	
+00652d48	g_WaterRecs	u8[0xf0]	[2 frames][4 parities] TileRec
+00652e38	g_WaterSines	f32[8]	
+00652e70	g_WaterMap	u8[0x58]	WorldMap around the 4 water template tiles
+00652fb0	g_VideoDeviceName	char[64]	registry VDEVICE
+00653004	g_ShellQuitState	u8	3 = quit confirmed
+00653008	g_ShellRestart	u8	
+006530b4	g_ShellTilesCreated	u8	
+006530b8	g_GameModHost	LecShareHost *	
+00653130	g_CifrDevice	void *	DirectInput device 2 interface of the first joystick
+00653134	g_CifrDevice1	void *	
+00653140	g_FFEffectPlaying	u8[19]	
+00653158	g_CifrProject	CifrProject	
+00653a58	g_MosEisley_Var58	s32	level MosEisley script state
+00653a5c	g_MosEisley_Var5C	s32	level MosEisley script state
+00653a60	g_MosEisley_Var60	s32	level MosEisley script state
+00653a64	g_MosEisley_Var64	s32	level MosEisley script state
+00653a68	g_MosEisley_Var68	s32	level MosEisley script state
+00653a6c	g_MosEisley_Var6C	s32	level MosEisley script state
+00653a70	g_MosEisley_Var70	s32	level MosEisley script state
+00653a74	g_Barkhesh_Var74	s32	level Barkhesh script state
+00653a78	g_Barkhesh_Var78	s32	level Barkhesh script state
+00653a7c	g_Barkhesh_Var7C	s32	level Barkhesh script state
+00653a80	g_Nonnah_Var80	s32	level Nonnah script state
+00653a84	g_Nonnah_Var84	s32	level Nonnah script state
+00653a88	g_Nonnah_Var88	s32	level Nonnah script state
+00653a8c	g_Corellia_Var8C	s32	level Corellia script state
+00653a90	g_Corellia_Var90	s32	level Corellia script state
+00653a94	g_GerrardV_Var94	s32	level GerrardV script state
+00653a98	g_GerrardV_Var98	s32	level GerrardV script state
+00653a9c	g_GerrardV_Var9C	s32	level GerrardV script state
+00653aa0	g_GerrardV_VarA0	s32	level GerrardV script state
+00653aa4	g_GerrardV_VarA4	s32	level GerrardV script state
+00653aa8	g_GerrardV_VarA8	s32	level GerrardV script state
+00653aac	g_GerrardV_VarAC	s32	level GerrardV script state
+00653ab0	g_GerrardV_VarB0	s32	level GerrardV script state
+00653ab4	g_JadeMoon_VarB4	s32	level JadeMoon script state
+00653ab8	g_JadeMoon_VarB8	s32	level JadeMoon script state
+00653abc	g_KileII_VarBC	s32	level KileII script state
+00653ac0	g_KileII_VarC0	s32	level KileII script state
+00653ac4	g_KileII_VarC4	s32	level KileII script state
+00653ac8	g_KileII_VarC8	s32	level KileII script state
+00653acc	g_KileII_VarCC	s32	level KileII script state
+00653ad0	g_Kessel1_VarD0	s32	level Kessel1 script state
+00653ad4	g_Kessel1_VarD4	s32	level Kessel1 script state
+00653ad8	g_Kessel1_VarD8	s32	level Kessel1 script state
+00653adc	g_Kessel1_TimerDC	f32	level Kessel1 script state
+00653ae0	g_Kessel1_VarE0	s32	level Kessel1 script state
+00653ae4	g_Kessel1_VarE4	s32	level Kessel1 script state
+00653ae8	g_Kessel1_VarE8	s32	level Kessel1 script state
+00653aec	g_Kessel2_VarEC	s32	level Kessel2 script state
+00653af0	g_Kessel2_VarF0	s32	level Kessel2 script state
+00653af4	g_Kessel2_VarF4	s32	level Kessel2 script state
+00653af8	g_Kessel2_VarF8	s32	level Kessel2 script state
+00653afc	g_Kessel2_VarFC	s32	level Kessel2 script state
+00653b00	g_Fest_Var00	s32	level Fest script state
+00653b04	g_Fest_Var04	s32	level Fest script state
+00653b08	g_Fest_Var08	s32	level Fest script state
+00653b0c	g_Fest_Var0C	s32	level Fest script state
+00653b10	g_Fest_Var10	s32	level Fest script state
+00653b14	g_Fest_Timer14	f32	level Fest script state
+00653b18	g_Fest_Var18	s32	level Fest script state
+00653b1c	g_Fest_Var1C	s32	level Fest script state
+00653b20	g_Fest_Var20	s32	level Fest script state
+00653b24	g_Fest_Var24	s32	level Fest script state
+00653b28	g_Fest_Var28	s32	level Fest script state
+00653b2c	g_Fest_Var2C	s32	level Fest script state
+00653b30	g_Fest_Var30	s32	level Fest script state
+00653b34	g_Fest_Var34	s32	level Fest script state
+00653b38	g_Fest_Var38	s32	level Fest script state
+00653b3c	g_Fest_Var3C	s32	level Fest script state
+00653b40	g_Fest_Var40	s32	level Fest script state
+00653b44	g_Fest_Var44	s32	level Fest script state
+00653b48	g_Chandrila_Timer48	f32	level Chandrila script state
+00653b4c	g_Chandrila_Var4C	s32	level Chandrila script state
+00653b50	g_Chandrila_Var50	s32	level Chandrila script state
+00653b54	g_Sullust_Var54	s32	level Sullust script state
+00653b58	g_MoffSeerdon_Var58	s32	level MoffSeerdon script state
+00653b5c	g_MoffSeerdon_Var5C	s32	level MoffSeerdon script state
+00653b60	g_MoffSeerdon_Var60	s32	level MoffSeerdon script state
+00653b64	g_MoffSeerdon_Var64	s32	level MoffSeerdon script state
+00653b68	g_MoffSeerdon_Var68	s32	level MoffSeerdon script state
+00653b6c	g_MoffSeerdon_Var6C	s32	level MoffSeerdon script state
+00653b70	g_MoffSeerdon_Var70	s32	level MoffSeerdon script state
+00653b74	g_MoffSeerdon_Var74	s32	level MoffSeerdon script state
+00653b78	g_MoffSeerdon_Var78	s32	level MoffSeerdon script state
+00653b7c	g_MoffSeerdon_Var7C	s32	level MoffSeerdon script state
+00653b80	g_MoffSeerdon_Var80	s32	level MoffSeerdon script state
+00653b84	g_MoffSeerdon_Var84	s32	level MoffSeerdon script state
+00653b88	g_MoffSeerdon_Var88	s32	level MoffSeerdon script state
+00653b8c	g_MoffSeerdon_Var8C	s32	level MoffSeerdon script state
+00653b90	g_MoffSeerdon_Var90	s32	level MoffSeerdon script state
+00653b94	g_Calamari_Var94	s32	level Calamari script state
+00653b98	g_Calamari_Var98	s32	level Calamari script state
+00653b9c	g_Calamari_Timer9C	f32	level Calamari script state
+00653ba0	g_Calamari_VarA0	s32	level Calamari script state
+00653ba4	g_Calamari_VarA4	s32	level Calamari script state
+00653ba8	g_Bonus1_VarA8	s32	level Bonus1 script state
+00653bac	g_Bonus1_VarAC	s32	level Bonus1 script state
+00653bb0	g_Bonus1_VarB0	s32	level Bonus1 script state
+00653bb4	g_Bonus1_VarB4	s32	level Bonus1 script state
+00653bb8	g_Bonus1_VarB8	s32	level Bonus1 script state
+00653bbc	g_Bonus1_VarBC	s32	level Bonus1 script state
+00653bc0	g_Bonus1_VarC0	s32	level Bonus1 script state
+00653bc4	g_Bonus1_VarC4	s32	level Bonus1 script state
+00653bc8	g_Bonus3_VarC8	s32	level Bonus3 script state
+00653bcc	g_Bonus3_VarCC	s32	level Bonus3 script state
+00653bd0	g_Bonus3_VarD0	s32	level Bonus3 script state
+00653bd4	g_Bonus3_VarD4	s32	level Bonus3 script state
+00653bd8	g_Bonus3_VarD8	s32	level Bonus3 script state
+00653be0	g_sprites	VidSprite[10]	
+00656750	g_spriteUpdatePending	s32	
+00656754	g_spriteTimerId	s32	
+00656758	g_spriteTimerRefs	s32	
+00657b60	g_videoLockInfo	HalFrameBufferInfo	frame buffer from hal_LockFrameBuffer while Video_Lock is held
+00657b7c	g_videoLockedWidth	s32	
+00657b80	g_videoHost	LecShareHost *	
+00657b88	g_videoBrightnessRamp	u8[256]	
+00657c88	g_videoLockedHeight	s32	
+00657cb0	g_videoHostParam	void *	
+00657cb4	g_videoMutex	void *	HANDLE from CreateMutexA
+00657cb8	g_videoSurfaceLocked	s32	
+00657cbc	g_videoUseBuffer	u8	Video_SetUseBuffer
+00657cc4	g_videoLockDepth	s32	
+00657cdc	g_JoyModHost	LecShareHost *	
+00657cfc	g_JoyModSource	GsysJoystickState *	
+00657d0c	g_JoyModRefs	s32	
+00657d10	g_KbdModHost	LecShareHost *	
+00657d18	g_KbdRing	u32[256][2]	{key code, scan code}
+00658618	g_KbdModSource	GsysKeyboardState *	
+00658620	g_KbdKeys	u8[256]	
+00658720	g_KbdRingHead	s32	
+00658724	g_KbdRingTail	s32	
+00658728	g_KbdModRefs	s32	
+00658738	g_MouseModSource	GsysMouseState *	
+00658744	g_MouseModHost	LecShareHost *	
+00658798	g_MouseVisibleStack	u8[16]	
+006587d8	g_MouseVisibleTop	s32	
+006587dc	g_MouseModRefs	s32	
+006587e0	g_MouseX	s32	
+006587e4	g_MouseY	s32	
+006587e8	g_MouseButtons	u32	
+0065881c	g_MemModHost	LecShareHost *	
+00658824	g_InsaneMemUsed	s32	bytes allocated through MEMORY=rogue
+00658828	g_LecLogCounter	s32	
+00658830	g_LecUseRogueVideo	s32	nonzero: "VIDEO=rogue" else "VIDEO=insane"
+00658834	g_LecUseRogueMemory	s32	
+00658838	g_LecUseRogueMouse	s32	
+0065883c	g_LecUseRogueKeyboard	s32	
+00658840	g_LecUseRogueJoystick	s32	
+00658844	g_LecSleepTable	void *	
+00658848	g_LecDefaults	char[256]	service defaults string for LecMain [I size]
+00658948	g_LecDefaults2	char[256]	same for LecMain_Restart [I size]
+00658A50	g_histTargets	char[640]	10 x 64 targets
+00658DF8	g_fettQuit	s32	Exit() sets 1; main loop ends
+00658DFC	g_fettNoObjUpdate	s32	ctl_MouseSet(0)
+00658E00	g_fettCursorFlag	s32	ctl_MouseDeselectOn/Off
+00658E04	g_fettSkipObjects	s32	
+00658E08	g_fettScreenBitmap	InsaneBitmap *	shell back buffer
+00658E0C	g_fettUpdX	s32	pending update rect x,y,w,h (4 words)
+00658E1C	g_fettFrameCounter	s32	
+00658E20	g_fettFrameTicks	s32	animation clock 1/100000 s
+00658E24	g_fettTickRemainder	s32	
+00658E28	g_fettLastPit	u32	last PIT sample
+00658E2C	g_fettMouseX	s32	
+00658E30	g_fettMouseY	s32	
+00658E34	g_fettMouseWheel	s32	
+00658E38	g_fettMouseButtons	s32	
+00658E3C	g_fettMousePrevButtons	s32	
+00658E40	g_fettKey	s32	
+00658E44	g_fettScanCode	s32	
+00658E48	g_fettJoy	s32[8]	x,y,z,xRot,yRot,zRot,pov,buttons
+00658E68	g_fettDiskNumber	s32	BUNDLE.00N index
+00658E6C	g_pendingView	const char *	
+00658E70	g_pendingTarget	const char *	
+00658E74	g_pendingFlags	u32	
+00658E78	g_histViews	char[2000]	10 x 200 view names
+0065964C	g_histFloor	s32	
+006596F0	g_fettClassTable	s32[]	3 words per class
+00659984	g_fettObjectCount	s32	
+00659988	g_fettClassCount	s32	
+006A62B8	g_fettDirtyFlags	s32	
+006b0658	g_animCodecFlags	u32[100]	
+006b07e8	g_animCodecs	FlobdecVtbl *[100]	every FLOBDEC=* service
+006b0978	g_animCodecTags	u32[100]	
+006b0b08	g_animFrameHostParam	void *	
+006b0b10	g_animFadeTarget	u32[256]	'npal' fade target palette
+006b0f10	g_animFrameDebugFlags	u32	
+006b0f14	g_animCodecCount	s32	
+006b0f18	g_animStoreBuf	u8 *	
+006b0f1c	g_animLoadBuf	u8 *	
+006b0f20	g_animStoreSize	s32	
+006b0f24	g_animLoadSize	s32	
+006b0f28	g_animLoadUsed	s32	
+006b0f2c	g_animFadeSteps	u32	remaining palette fade frames
+006b0f30	g_animLoadSeq	s32	
+006b0f34	g_animLoadId	s32	
+006b0f3c	g_animPlayBitmapApi	BitmapVtbl *	
+006b0f40	g_animPlayDefault40	s32	1000 (set by AnimPlay_Register, not read)
+006b0f44	g_animPlayDefault44	s32	0x4b000 (set by AnimPlay_Register, not read)
+006b0f48	g_animPlayTimer	TimerVtbl *	TIMER.clocks
+006b0f4c	g_animPlayHostParam	void *	
+006b0f50	g_animPlaySound	void *	SOUND.lipsync (+8 pause, +0xc resume)
+006b0f54	g_animPlayDebugFlags	u32	
+006b0f58	g_animPlaySoundPaused	s32	
+006b0f60	g_pageResMemory	MemoryVtbl *	
+006b0f64	g_pageScanY	u32	
+006b0f68	g_pageBorderColor	s32	
+006b0f6c	g_pageResBitmapApi	BitmapVtbl *	BITMAP.storage
+006b0f70	g_pageResHost	LecShareHost *	
+006b0f74	g_pageResReader	void *	READANIM.images
+006b0f78	g_pageScanX	u32	
+006b0f7c	g_pageResHostParam	void *	
+006b0f80	g_pageResDefault	PageRes *	
+006b0f88	g_lecEnumClass	char[100]	
+006b0ff0	g_lecCfgBuf	char[8192]	LecShare_ConfigLookup work copy (the returned value points into it)
+006b2ff0	g_lecReady	s32	1 after all register functions ran; Acquire returns 0 before
+006b2ff4	g_lecDefaultCfg	const char *	LecShare_Initialize defaultCfg (game: "READANIM=insane_auto"), lowest priority
+006b2ff8	g_lecOverrideCfg	const char *	LecShare_Initialize overrideCfg (game: the VIDEO/MOUSE/KEYBOARD/JOYSTICK/MEMORY= string), highest priority
+006b2ffc	g_lecLastStarted	LecShareEntry *	Last LECMODULE entry passed by LecShare_Startup
+006b3000	g_lecCount	u32	Used entries of g_lecEntries
+006b3004	g_lecEntries	LecShareEntry[512]	
+006b4804	g_lecEnumCursor	LecShareEntry *	LecShare_Enumerate cache (reset by Publish/Unpublish/Acquire/Release)
+006b4808	g_lecEnumIndex	s32	
+006b480c	g_animPlayLastFrame	s32	Written by AnimPlay_ShouldSkipFrame
+006b4810	g_bitmapMemory	MemoryVtbl *	
+006b4814	g_bitmapHost	LecShareHost *	
+006b4818	g_bitmapHostParam	void *	
+006b481c	g_bitmapVideoGetBm	void *	"VIDEO.getbm" interface; slot 1 returns the screen InsaneBitmap
+006b4820	g_scriptMemory	MemoryVtbl *	MEMORY.workspace
+006b4824	g_scriptMaxThreadsConfig	s32	
+006b4828	g_scriptFile	ClamiFileVtbl *	FILE.io
+006b482c	g_scriptConstants	ClamiConstant *	
+006b4830	g_scriptHost	LecShareHost *	
+006b4834	g_scriptFunctions	ClamiFunction *	
+006b4838	g_scriptLineBuf	char[200]	Script_GetLine result
+006b4904	g_scriptFunctionCount	s32	
+006b4908	g_scriptDebugOut	ClamiDebugOut *	VIRTHERC.debug
+006b490c	g_scriptMaxCodeConfig	s32	
+006b4910	g_scriptHostParam	void *	
+006b4914	g_scriptConstantCount	s32	
+006b4918	g_scriptSymtab	ClamiSymtabVtbl *	SYMTABLE.variables
+006b491c	g_scriptCode	ClamiCode **	[g_scriptMaxCode], code id n at [n-1]
+006b4920	g_scriptThreads	ClamiThread *	[g_scriptMaxThreads], thread id n at [n-1]
+006b4924	g_scriptDebugFlags	u32	
+006b4928	g_scriptStepMode	s32	nonzero: Clami_Execute returns after each statement
+006b4934	g_symMemory	MemoryVtbl *	
+006b4938	g_symFile	ClamiFileVtbl *	
+006b493c	g_symMaxTablesConfig	s32	
+006b4940	g_symHost	LecShareHost *	
+006b4944	g_symDebugOut	ClamiDebugOut *	
+006b4948	g_symHostParam	void *	
+006b494c	g_symTableCount	s32	
+006b4950	g_symTables	ClamiSymTable *	
+006b4954	g_clamiCompileMark	s32	output position before an identifier (rewound for $f/$k)
+006b4958	g_clamiFunctions	ClamiFunction *	
+006b495c	g_clamiConstants	ClamiConstant *	
+006b4960	g_clamiCompileOut	char *	compile-mode output buffer
+006b4964	g_clamiCompilePos	s32 *	
+006b4968	g_clamiCompileMax	s32	
+006b496c	g_clamiStmtState	s32	
+006b4970	g_clamiSymtab	ClamiSymtabVtbl *	
+006b4974	g_clamiCompiling	s32	
+006b4978	g_clamiFunctionCount	s32	
+006b497c	g_clamiConstantCount	s32	
+006b4980	g_clamiError	s32	
+006b4988	g_palBoxes	PalBox[256]	median-cut boxes of the palette quantizer
+006b8988	g_palBoxCount	s32	
+006b898c	g_stdfileHost	LecShareHost *	
+006b8990	g_stdfileFilio	FilioCoreVtbl *	FILIO.chainto (game: insane_cache)
+006b8994	g_stdfileHostParam	void *	
+006b8998	g_streamerMemory	MemoryVtbl *	MEMORY.workspace
+006b899c	g_streamerHost	LecShareHost *	
+006b89a0	g_streamerFilio	FilioCoreVtbl *	FILIO.io (game: insane_zfilio)
+006b89a4	g_streamerHostParam	void *	
+006b89a8	g_streamerFrameReleased	s32	1 once GetFrame has advanced past the previous frame and is still waiting for the next one
+006b89ac	g_zfilioMemory	MemoryVtbl *	MEMORY.buffers
+006b89b0	g_zfilioHost	LecShareHost *	
+006b89b4	g_zfilioDebugOut	VirthercVtbl *	VIRTHERC.debug (optional)
+006b89b8	g_zfilioHostParam	void *	
+006b89c0	g_bundleMemory	MemoryVtbl *	
+006b89c4	g_bundleHost	LecShareHost *	
+006b89c8	g_bundleFilio	FilioVtbl *	chained lower FILIO ("FILIO.chainto")
+006b89cc	g_bundleDebugOut	VirthercVtbl *	
+006b89d0	g_bundleSearchDirs	char[5][200]	data search dirs; [0] = "" (current dir)
+006b8db8	g_bundleList	LecList	loaded BundleInfo, in bundle number order
+006b8dc8	g_bundleHostParam	void *	
+006b8dcc	g_bundleDebugFlags	u32	
+006b8dd0	g_bundleBaseDir	char[200]	prefix for relative names (tag 2; game: \\scoundrel\\data\\fett\\)
+006b8e98	g_bundleLogName	char[264]	lookup log file name (tag 3, /l option)
+006b8fa0	g_bundleLogFile	void *	
+006b8fa8	g_bundleLooseDir	char[200]	loose-file override dir (tag 5)
+006b9078	g_cacheMemory	MemoryVtbl *	MEMORY.buffers
+006b907c	g_cacheBytesUsed	s32	
+006b9080	g_cacheHost	LecShareHost *	
+006b9088	g_cacheHandleList	LecList	open CacheFile handles
+006b9098	g_cacheFilio	FilioCoreVtbl *	FILIO.chainto (game: insane_bundle)
+006b90a0	g_cacheEntryList	LecList	CacheEntry: in-use first, then idle MRU..LRU; eviction from the tail
+006b90b0	g_cacheDebugOut	VirthercVtbl *	VIRTHERC.debug
+006b90b4	g_cacheHostParam	void *	
+006b90b8	g_cacheDebugFlags	u32	
+006b90bc	g_cacheEmptyName	char	"" returned by Cache_DebugDescribe for other values
+006b90c0	g_stdioHost	LecShareHost *	
+006b90c4	g_stdioHostParam	void *	
+006b90c8	g_directoryFile	StdFileVtbl *	FILE.io (acquired, unused)
+006b90cc	g_directoryHost	LecShareHost *	
+006b90d0	g_directoryHostParam	void *	
+006b9e40	g_bl16Memory	MemoryVtbl *	
+006b9e44	g_bl16BitmapApi	BitmapVtbl *	BITMAP.clear
+006b9e48	g_bl16Host	LecShareHost *	
+006b9e4c	g_bl16HostParam	void *	
+006b9e50	g_bl16BlitHook	void *	Bl16_Config tag 1; 0 = Bitmap_BlitLookup (Bl16BlitFn)
+006b9e54	g_bl16LastBitmap	InsaneBitmap *	bitmap shown by the last decode (Bl16_Config tag 3)
+006b9e58	g_bl16CurBuf	u16 *	buffer the next frame is decoded into
+006b9e5c	g_bl16PixelLookup	u16 *	65536 entries RGB565 -> destination pixel
+006b9e60	g_bl16LookupRedShift	s32	destination format the lookup was built for
+006b9e64	g_bl16LookupGreenShift	s32	
+006b9e68	g_bl16LookupBlueShift	s32	
+006b9e6c	g_bl16BitmapType	s32	
+006b9e70	g_bl16BitmapA	InsaneBitmap *	the three frame buffers (pixels rotate between the pointers below)
+006b9e74	g_bl16BitmapB	InsaneBitmap *	
+006b9e78	g_bl16BitmapC	InsaneBitmap *	
+006b9e7c	g_bl16PixelCount	s32	
+006b9e80	g_bl16Shown	u16 *	buffer decoded by the last frame
+006b9e88	g_bitmapBlendSrcRows	u8[10240]	RGBA scratch rows of Bitmap_BlendRows
+006bc688	g_bitmapBlendDstRows	u8[10240]	
+006bee88	g_bitmapBlendDepth	s32	
+006bee8c	g_bitmapConvertToggle	u32	
+006ce648	g_memTrackList	LecList	MemTrackNode list of MEMORY=insane_debug
+006ce658	g_memHost	LecShareHost *	
+006ce65c	g_memHostParam	void *	
+006ce660	g_memCurUsage	s32	
+006ce664	g_memMaxUsage	s32	
+006ce670	g_errorRing	char[20][200]	Insane_ErrorPrintf messages
+006cf610	g_errorHead	s32	Next ring slot
+006cf614	g_errorCount	s32	Queued messages (max 19)
+006cf618	g_randomState	u32	
+006cf61c	g_rleCount	s32	
+006cf620	g_rleState	s32	0 literal, 1 run, 2 need control byte
+006cf624	g_rleRunByte	u8	
+006cf628	g_rleSrc	const u8 *	
+006cf62c	g_polyMemory	MemoryVtbl *	
+006cf630	g_polyFile	FilioVtbl *	"FILE.io"
+006cf634	g_polyDefaultTable	PolyglotTable *	Used when a table argument is 0
+006cf638	g_polyHost	LecShareHost *	
+006cf63c	g_polyHostParam	void *	
+006cf640	g_resMemory	MemoryVtbl *	
+006cf644	g_resFile	FilioVtbl *	
+006cf648	g_resHost	LecShareHost *	
+006cf64c	g_resHostParam	void *	
+006cf650	g_ibMemory	MemoryVtbl *	
+006cf654	g_ibBitmap	BitmapVtbl *	"BITMAP.storage"
+006cf658	g_ibHost	LecShareHost *	
+006cf65c	g_ibHostParam	void *	
+006cf660	g_regHost	LecShareHost *	
+006cf664	g_regHostParam	void *	
+006cf668	g_regClass	char[16]	Empty class strings for RegCreateKeyExA (4 x 4 bytes)
+006cf678	g_timerMemory	MemoryVtbl *	
+006cf67c	g_timerRate	s32	Hz, default 300 (only feeds the ignored Timer_Start argument)
+006cf680	g_timerWakeEvent	void *	
+006cf688	g_timerJmpBuf	int[16]	
+006cf6c8	g_timerJmpBuf2	int[16]	Never set (longjmp target of a dead path)
+006cf708	g_timerTime	s32	PIT ticks since start
+006cf70c	g_timerHost	LecShareHost *	
+006cf718	g_timerSlots	TimerSlot[20]	Slot 0 unused
+006cf998	g_timerThread	void *	
+006cf99c	g_timerHostParam	void *	
+006cf9a0	g_timerMutex	void *	
+006cf9a4	g_timerTickIncrement	s32	0x4dae = 1193180/60
+006cf9a8	g_timerLastMs	u32	timeGetTime of the last tick
+006cf9ac	g_timerPending	s32	
+006cf9b0	g_timerInTick	s32	
+006cf9b4	g_timerSavedPending	s32	
+006cf9b8	g_timerStartCount	s32	
+006cf9bc	g_timerSuspendCount	s32	
+006cf9c0	g_timerDeferredOff	s32	Never set
+006cf9c4	g_timerDeferredBusy	s32	
+006cf9c8	g_timerResumeFlag	s32	Never set
+006cf9cc	g_timerInDeferred	s32	
+006cf9d0	g_timerDeferredSkip	s32	Never set
+006cf9d8	g_textMemory	MemoryVtbl *	
+006cf9dc	g_textRenderer	TextAnimResVtbl *	"ANIMRES.renderer"
+006cf9e0	g_textCurFont	TextFont *	Font selected while measuring/drawing (^fNN)
+006cf9e4	g_textHost	LecShareHost *	
+006cf9e8	g_textForeignFontName	char[100]	
+006cfa4c	g_textHostParam	void *	
+006cfa50	g_textResource	ResourceVtbl *	"RESOURCE.foreignfont"
+006cfa58	g_textFormatBuf	char[516]	Text_DrawStringF buffer
+006cfc5c	g_textForeignFont	void *	Loaded double-byte font, 0 if none
+006cfc60	g_textDefaultFontSet	TextFont *	
+006cfc64	g_textRawMode	u32	flags & TEXT_RAW during a call
+006cfc68	g_textForeignRes	ResourceVtbl *	
+006d01d8	g_halClearRectList	void *	
+006d01fc	g_halSwRender	HalStopwatch	
+006d0204	g_halSwFrame	HalStopwatch	
+006d020c	g_halSwTotal	HalStopwatch	
+006d0214	g_halSwFlip	HalStopwatch	
+006d0220	g_halClearPending	u8	
+006d0224	g_halRenderSemaphore	HANDLE_	
+006d0228	g_halFBSemaphore	HANDLE_	
+006d022c	g_glideSplitPalette	u32[192]	256-entry palette (0x400 bytes) built by glide_TexInit when 2 TMUs, but writes overlap g_glideSpriteVerts @006d0560 (typed short to avoid overlap); downloaded only for split-mode textures (dead path)
+006d052c	g_d3dFmtI8	s32	format index for source kind 5 (I8) without alpha: L closest to 8 or RGB closest to 888
+006d0530	g_d3dFmtIA4	s32	format index for kind 4 with alpha (flags&0xec00): alpha-capable L/A closest to 4/4 or RGB with G/B/A near 4 (G counted x2)
+006d0534	g_d3dFmtCI8	s32	format index for kind 1 (CI8) without alpha/key: PAL8 or RGB closest to 888 (RGB gets +0x20 penalty)
+006d0538	g_d3dFmtCI4Alpha	s32	format index for kind 0 (CI4) with flags&0xc000 (alpha/colour key): alpha RGB closest to 8888
+006d053c	g_d3dFmtRGBA32	s32	format index for kind 3 (RGBA32) without alpha: best RGB 8,8,8
+006d0540	g_d3dFmtRGBA16	s32	format index for kind 2 (RGBA16/5551) without alpha plane: best RGB 5,5,5,A1
+006d0544	g_d3dFmtIA8	s32	format index for kind 5 with alpha (flags&0xec00): alpha L closest to 8/8 or alpha RGB 8888
+006d0548	g_d3dFmtCI8Alpha	s32	format index for kind 1 with flags&0xc000; same value as g_d3dFmtCI4Alpha
+006d054c	g_d3dFmtCI4	s32	format index for kind 0 without alpha/key: PAL4 preferred on ties, else PAL8/RGB closest to 888
+006d0550	g_d3dFmtI4	s32	format index for kind 4 (I4) without alpha: L closest to 4 or RGB
+006d0554	g_d3dFmtRGBA32Alpha	s32	format index for kind 3 with 0x8000: alpha RGB 8,8,8,8
+006d0558	g_d3dFmtRGBA16AlphaPlane	s32	format index for kind 2 with 0x400/0x800 alpha plane: alpha RGB 5,5,5,8
+006d0560	g_glideSpriteVerts	GrVertex[4]	static quad of glide_DrawSprite2D (DL op 40)
+006d0650	g_glideViewMatrixPtr	f32 *	DL op 06: matrix used as left operand of op 05
+006d0654	g_glideSortCur	s16	terrain sort list cursor
+006d0656	g_glideSortPrev	s16	terrain sort list scratch
+006d0658	g_glideSortCount	s16	terrain sort pool used entries
+006d065a	g_glideSortHead	s16	terrain sort list head (first to draw)
+006d0660	g_glideMatrix	f32[16]	current 4x4 row-major transform (DL op 05 result = *g_glideViewMatrixPtr x cmd matrix via 00568390); used by glide_TransformVertices
+006d06a0	g_glideSortDir	u8	terrain triangle order (= ~cmd[0x2e] & 1)
+006d06a4	g_glideClipPoly	s32[10]	clipper ping buffer: polygon vertex indices, -1 terminated (006d06b0 = -1 after a triangle)
+006d06cc	g_glideClipPoly2	s32[10]	clipper pong buffer
+006d06f8	g_glideSortTris	GlideSortTri[128]	terrain depth-sort pool (0x18 per node); 128 = space up to 006d12f8, real capacity unknown
+006d12f8	g_glideLfbLockMode	u8	mode of last glide_LfbLock
+006d12fa	g_glideModeLists	GlideModeEntry[4][2]	per-board mode lists written by glide_EnumerateDevices (stride 0xc = 2 entries; 3rd mode overlaps next board)
+006d132c	g_glideDll	void *	HMODULE of glide2x.dll
+006d1330	g_ConvertAndDownloadRle	void *	type PFN_ConvertAndDownloadRle (function pointer typedef in types/; Ghidra parser cannot resolve it). _ConvertAndDownloadRle@64 from glide2x.dll (loaded, unused)
+006d1334	g_grAADrawLine	void *	type PFN_grAADrawLine (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAADrawLine@8 from glide2x.dll (loaded, unused)
+006d1338	g_grAADrawPoint	void *	type PFN_grAADrawPoint (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAADrawPoint@4 from glide2x.dll (loaded, unused)
+006d133c	g_grAADrawPolygon	void *	type PFN_grAADrawPolygon (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAADrawPolygon@12 from glide2x.dll (loaded, unused)
+006d1340	g_grAADrawPolygonVertexList	void *	type PFN_grAADrawPolygonVertexList (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAADrawPolygonVertexList@8 from glide2x.dll (loaded, unused)
+006d1344	g_grAADrawTriangle	void *	type PFN_grAADrawTriangle (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAADrawTriangle@24 from glide2x.dll (loaded, unused)
+006d1348	g_grAlphaBlendFunction	void *	type PFN_grAlphaBlendFunction (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAlphaBlendFunction@16 from glide2x.dll (used)
+006d134c	g_grAlphaCombine	void *	type PFN_grAlphaCombine (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAlphaCombine@20 from glide2x.dll (used)
+006d1350	g_grAlphaControlsITRGBLighting	void *	type PFN_grAlphaControlsITRGBLighting (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAlphaControlsITRGBLighting@4 from glide2x.dll (loaded, unused)
+006d1354	g_grAlphaTestFunction	void *	type PFN_grAlphaTestFunction (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAlphaTestFunction@4 from glide2x.dll (used)
+006d1358	g_grAlphaTestReferenceValue	void *	type PFN_grAlphaTestReferenceValue (function pointer typedef in types/; Ghidra parser cannot resolve it). _grAlphaTestReferenceValue@4 from glide2x.dll (used)
+006d135c	g_grBufferClear	void *	type PFN_grBufferClear (function pointer typedef in types/; Ghidra parser cannot resolve it). _grBufferClear@12 from glide2x.dll (used)
+006d1360	g_grBufferNumPending	void *	type PFN_grBufferNumPending (function pointer typedef in types/; Ghidra parser cannot resolve it). _grBufferNumPending@0 from glide2x.dll (used)
+006d1364	g_grBufferSwap	void *	type PFN_grBufferSwap (function pointer typedef in types/; Ghidra parser cannot resolve it). _grBufferSwap@4 from glide2x.dll (used)
+006d1368	g_grCheckForRoom	void *	type PFN_grCheckForRoom (function pointer typedef in types/; Ghidra parser cannot resolve it). _grCheckForRoom@4 from glide2x.dll (loaded, unused)
+006d136c	g_grChromakeyMode	void *	type PFN_grChromakeyMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grChromakeyMode@4 from glide2x.dll (loaded, unused)
+006d1370	g_grChromakeyValue	void *	type PFN_grChromakeyValue (function pointer typedef in types/; Ghidra parser cannot resolve it). _grChromakeyValue@4 from glide2x.dll (loaded, unused)
+006d1374	g_grClipWindow	void *	type PFN_grClipWindow (function pointer typedef in types/; Ghidra parser cannot resolve it). _grClipWindow@16 from glide2x.dll (used)
+006d1378	g_grColorCombine	void *	type PFN_grColorCombine (function pointer typedef in types/; Ghidra parser cannot resolve it). _grColorCombine@20 from glide2x.dll (used)
+006d137c	g_grColorMask	void *	type PFN_grColorMask (function pointer typedef in types/; Ghidra parser cannot resolve it). _grColorMask@8 from glide2x.dll (used)
+006d1380	g_grConstantColorValue	void *	type PFN_grConstantColorValue (function pointer typedef in types/; Ghidra parser cannot resolve it). _grConstantColorValue@4 from glide2x.dll (used)
+006d1384	g_grConstantColorValue4	void *	type PFN_grConstantColorValue4 (function pointer typedef in types/; Ghidra parser cannot resolve it). _grConstantColorValue4@16 from glide2x.dll (loaded, unused)
+006d1388	g_grCullMode	void *	type PFN_grCullMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grCullMode@4 from glide2x.dll (used)
+006d138c	g_grDepthBiasLevel	void *	type PFN_grDepthBiasLevel (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDepthBiasLevel@4 from glide2x.dll (loaded, unused)
+006d1390	g_grDepthBufferFunction	void *	type PFN_grDepthBufferFunction (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDepthBufferFunction@4 from glide2x.dll (used)
+006d1394	g_grDepthBufferMode	void *	type PFN_grDepthBufferMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDepthBufferMode@4 from glide2x.dll (used)
+006d1398	g_grDepthMask	void *	type PFN_grDepthMask (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDepthMask@4 from glide2x.dll (used)
+006d139c	g_grDisableAllEffects	void *	type PFN_grDisableAllEffects (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDisableAllEffects@0 from glide2x.dll (loaded, unused)
+006d13a0	g_grDitherMode	void *	type PFN_grDitherMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDitherMode@4 from glide2x.dll (used)
+006d13a4	g_grDrawLine	void *	type PFN_grDrawLine (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawLine@8 from glide2x.dll (loaded, unused)
+006d13a8	g_grDrawPlanarPolygon	void *	type PFN_grDrawPlanarPolygon (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawPlanarPolygon@12 from glide2x.dll (loaded, unused)
+006d13ac	g_grDrawPlanarPolygonVertexList	void *	type PFN_grDrawPlanarPolygonVertexList (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawPlanarPolygonVertexList@8 from glide2x.dll (used)
+006d13b0	g_grDrawPoint	void *	type PFN_grDrawPoint (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawPoint@4 from glide2x.dll (loaded, unused)
+006d13b4	g_grDrawPolygon	void *	type PFN_grDrawPolygon (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawPolygon@12 from glide2x.dll (used)
+006d13b8	g_grDrawPolygonVertexList	void *	type PFN_grDrawPolygonVertexList (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawPolygonVertexList@8 from glide2x.dll (used)
+006d13bc	g_grDrawTriangle	void *	type PFN_grDrawTriangle (function pointer typedef in types/; Ghidra parser cannot resolve it). _grDrawTriangle@12 from glide2x.dll (used)
+006d13c0	g_grErrorSetCallback	void *	type PFN_grErrorSetCallback (function pointer typedef in types/; Ghidra parser cannot resolve it). _grErrorSetCallback@4 from glide2x.dll (loaded, unused)
+006d13c4	g_grFogColorValue	void *	type PFN_grFogColorValue (function pointer typedef in types/; Ghidra parser cannot resolve it). _grFogColorValue@4 from glide2x.dll (used)
+006d13c8	g_grFogMode	void *	type PFN_grFogMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grFogMode@4 from glide2x.dll (used)
+006d13cc	g_grFogTable	void *	type PFN_grFogTable (function pointer typedef in types/; Ghidra parser cannot resolve it). _grFogTable@4 from glide2x.dll (loaded, unused)
+006d13d0	g_grGammaCorrectionValue	void *	type PFN_grGammaCorrectionValue (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGammaCorrectionValue@4 from glide2x.dll (used)
+006d13d4	g_grGlideGetState	void *	type PFN_grGlideGetState (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGlideGetState@4 from glide2x.dll (loaded, unused)
+006d13d8	g_grGlideGetVersion	void *	type PFN_grGlideGetVersion (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGlideGetVersion@4 from glide2x.dll (loaded, unused)
+006d13dc	g_grGlideInit	void *	type PFN_grGlideInit (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGlideInit@0 from glide2x.dll (used)
+006d13e0	g_grGlideSetState	void *	type PFN_grGlideSetState (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGlideSetState@4 from glide2x.dll (loaded, unused)
+006d13e4	g_grGlideShamelessPlug	void *	type PFN_grGlideShamelessPlug (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGlideShamelessPlug@4 from glide2x.dll (loaded, unused)
+006d13e8	g_grGlideShutdown	void *	type PFN_grGlideShutdown (function pointer typedef in types/; Ghidra parser cannot resolve it). _grGlideShutdown@0 from glide2x.dll (used)
+006d13ec	g_grHints	void *	type PFN_grHints (function pointer typedef in types/; Ghidra parser cannot resolve it). _grHints@8 from glide2x.dll (used)
+006d13f0	g_grLfbConstantAlpha	void *	type PFN_grLfbConstantAlpha (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbConstantAlpha@4 from glide2x.dll (loaded, unused)
+006d13f4	g_grLfbConstantDepth	void *	type PFN_grLfbConstantDepth (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbConstantDepth@4 from glide2x.dll (loaded, unused)
+006d13f8	g_grLfbLock	void *	type PFN_grLfbLock (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbLock@24 from glide2x.dll (used)
+006d13fc	g_grLfbReadRegion	void *	type PFN_grLfbReadRegion (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbReadRegion@28 from glide2x.dll (loaded, unused)
+006d1400	g_grLfbUnlock	void *	type PFN_grLfbUnlock (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbUnlock@8 from glide2x.dll (used)
+006d1404	g_grLfbWriteColorFormat	void *	type PFN_grLfbWriteColorFormat (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbWriteColorFormat@4 from glide2x.dll (loaded, unused)
+006d1408	g_grLfbWriteColorSwizzle	void *	type PFN_grLfbWriteColorSwizzle (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbWriteColorSwizzle@8 from glide2x.dll (loaded, unused)
+006d140c	g_grLfbWriteRegion	void *	type PFN_grLfbWriteRegion (function pointer typedef in types/; Ghidra parser cannot resolve it). _grLfbWriteRegion@32 from glide2x.dll (loaded, unused)
+006d1410	g_grRenderBuffer	void *	type PFN_grRenderBuffer (function pointer typedef in types/; Ghidra parser cannot resolve it). _grRenderBuffer@4 from glide2x.dll (loaded, unused)
+006d1414	g_grResetTriStats	void *	type PFN_grResetTriStats (function pointer typedef in types/; Ghidra parser cannot resolve it). _grResetTriStats@0 from glide2x.dll (loaded, unused)
+006d1418	g_grSplash	void *	type PFN_grSplash (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSplash@20 from glide2x.dll (loaded, unused)
+006d141c	g_grSstControl	void *	type PFN_grSstControl (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstControl@4 from glide2x.dll (used)
+006d1420	g_grSstIdle	void *	type PFN_grSstIdle (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstIdle@0 from glide2x.dll (loaded, unused)
+006d1424	g_grSstIsBusy	void *	type PFN_grSstIsBusy (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstIsBusy@0 from glide2x.dll (used)
+006d1428	g_grSstOrigin	void *	type PFN_grSstOrigin (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstOrigin@4 from glide2x.dll (loaded, unused)
+006d142c	g_grSstPerfStats	void *	type PFN_grSstPerfStats (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstPerfStats@4 from glide2x.dll (loaded, unused)
+006d1430	g_grSstQueryBoards	void *	type PFN_grSstQueryBoards (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstQueryBoards@4 from glide2x.dll (used)
+006d1434	g_grSstQueryHardware	void *	type PFN_grSstQueryHardware (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstQueryHardware@4 from glide2x.dll (used)
+006d1438	g_grSstResetPerfStats	void *	type PFN_grSstResetPerfStats (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstResetPerfStats@0 from glide2x.dll (loaded, unused)
+006d143c	g_grSstScreenHeight	void *	type PFN_grSstScreenHeight (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstScreenHeight@0 from glide2x.dll (loaded, unused)
+006d1440	g_grSstScreenWidth	void *	type PFN_grSstScreenWidth (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstScreenWidth@0 from glide2x.dll (loaded, unused)
+006d1444	g_grSstSelect	void *	type PFN_grSstSelect (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstSelect@4 from glide2x.dll (used)
+006d1448	g_grSstStatus	void *	type PFN_grSstStatus (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstStatus@0 from glide2x.dll (loaded, unused)
+006d144c	g_grSstVRetraceOn	void *	type PFN_grSstVRetraceOn (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstVRetraceOn@0 from glide2x.dll (loaded, unused)
+006d1450	g_grSstVideoLine	void *	type PFN_grSstVideoLine (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstVideoLine@0 from glide2x.dll (loaded, unused)
+006d1454	g_grSstWinClose	void *	type PFN_grSstWinClose (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstWinClose@0 from glide2x.dll (used)
+006d1458	g_grSstWinOpen	void *	type PFN_grSstWinOpen (function pointer typedef in types/; Ghidra parser cannot resolve it). _grSstWinOpen@28 from glide2x.dll (used)
+006d145c	g_grTexCalcMemRequired	void *	type PFN_grTexCalcMemRequired (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexCalcMemRequired@16 from glide2x.dll (loaded, unused)
+006d1460	g_grTexClampMode	void *	type PFN_grTexClampMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexClampMode@12 from glide2x.dll (used)
+006d1464	g_grTexCombine	void *	type PFN_grTexCombine (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexCombine@28 from glide2x.dll (used)
+006d1468	g_grTexCombineFunction	void *	type PFN_grTexCombineFunction (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexCombineFunction@8 from glide2x.dll (loaded, unused)
+006d146c	g_grTexDetailControl	void *	type PFN_grTexDetailControl (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexDetailControl@16 from glide2x.dll (loaded, unused)
+006d1470	g_grTexDownloadMipMap	void *	type PFN_grTexDownloadMipMap (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexDownloadMipMap@16 from glide2x.dll (used)
+006d1474	g_grTexDownloadMipMapLevel	void *	type PFN_grTexDownloadMipMapLevel (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexDownloadMipMapLevel@32 from glide2x.dll (loaded, unused)
+006d1478	g_grTexDownloadMipMapLevelPartial	void *	type PFN_grTexDownloadMipMapLevelPartial (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexDownloadMipMapLevelPartial@ from glide2x.dll (loaded, unused)
+006d147c	g_grTexDownloadTable	void *	type PFN_grTexDownloadTable (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexDownloadTable@12 from glide2x.dll (used)
+006d1480	g_grTexDownloadTablePartial	void *	type PFN_grTexDownloadTablePartial (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexDownloadTablePartial@20 from glide2x.dll (used)
+006d1484	g_grTexFilterMode	void *	type PFN_grTexFilterMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexFilterMode@12 from glide2x.dll (used)
+006d1488	g_grTexLodBiasValue	void *	type PFN_grTexLodBiasValue (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexLodBiasValue@8 from glide2x.dll (loaded, unused)
+006d148c	g_grTexMaxAddress	void *	type PFN_grTexMaxAddress (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexMaxAddress@4 from glide2x.dll (used)
+006d1490	g_grTexMinAddress	void *	type PFN_grTexMinAddress (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexMinAddress@4 from glide2x.dll (used)
+006d1494	g_grTexMipMapMode	void *	type PFN_grTexMipMapMode (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexMipMapMode@12 from glide2x.dll (used)
+006d1498	g_grTexMultibase	void *	type PFN_grTexMultibase (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexMultibase@8 from glide2x.dll (loaded, unused)
+006d149c	g_grTexMultibaseAddress	void *	type PFN_grTexMultibaseAddress (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexMultibaseAddress@20 from glide2x.dll (loaded, unused)
+006d14a0	g_grTexNCCTable	void *	type PFN_grTexNCCTable (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexNCCTable@8 from glide2x.dll (loaded, unused)
+006d14a4	g_grTexSource	void *	type PFN_grTexSource (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexSource@16 from glide2x.dll (used)
+006d14a8	g_grTexTextureMemRequired	void *	type PFN_grTexTextureMemRequired (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTexTextureMemRequired@8 from glide2x.dll (used)
+006d14ac	g_grTriStats	void *	type PFN_grTriStats (function pointer typedef in types/; Ghidra parser cannot resolve it). _grTriStats@8 from glide2x.dll (loaded, unused)
+006d14b0	g_gu3dfGetInfo	void *	type PFN_gu3dfGetInfo (function pointer typedef in types/; Ghidra parser cannot resolve it). _gu3dfGetInfo@8 from glide2x.dll (loaded, unused)
+006d14b4	g_gu3dfLoad	void *	type PFN_gu3dfLoad (function pointer typedef in types/; Ghidra parser cannot resolve it). _gu3dfLoad@8 from glide2x.dll (loaded, unused)
+006d14b8	g_guAADrawTriangleWithClip	void *	type PFN_guAADrawTriangleWithClip (function pointer typedef in types/; Ghidra parser cannot resolve it). _guAADrawTriangleWithClip@12 from glide2x.dll (loaded, unused)
+006d14bc	g_guAlphaSource	void *	type PFN_guAlphaSource (function pointer typedef in types/; Ghidra parser cannot resolve it). _guAlphaSource@4 from glide2x.dll (loaded, unused)
+006d14c0	g_guColorCombineFunction	void *	type PFN_guColorCombineFunction (function pointer typedef in types/; Ghidra parser cannot resolve it). _guColorCombineFunction@4 from glide2x.dll (loaded, unused)
+006d14c4	g_guDrawPolygonVertexListWithClip	void *	type PFN_guDrawPolygonVertexListWithClip (function pointer typedef in types/; Ghidra parser cannot resolve it). _guDrawPolygonVertexListWithClip@ from glide2x.dll (loaded, unused)
+006d14c8	g_guDrawTriangleWithClip	void *	type PFN_guDrawTriangleWithClip (function pointer typedef in types/; Ghidra parser cannot resolve it). _guDrawTriangleWithClip@12 from glide2x.dll (loaded, unused)
+006d14cc	g_guEncodeRLE16	void *	type PFN_guEncodeRLE16 (function pointer typedef in types/; Ghidra parser cannot resolve it). _guEncodeRLE16@16 from glide2x.dll (loaded, unused)
+006d14d0	g_guEndianSwapBytes	void *	type PFN_guEndianSwapBytes (function pointer typedef in types/; Ghidra parser cannot resolve it). _guEndianSwapBytes@4 from glide2x.dll (loaded, unused)
+006d14d4	g_guEndianSwapWords	void *	type PFN_guEndianSwapWords (function pointer typedef in types/; Ghidra parser cannot resolve it). _guEndianSwapWords@4 from glide2x.dll (loaded, unused)
+006d14d8	g_guFogGenerateExp	void *	type PFN_guFogGenerateExp (function pointer typedef in types/; Ghidra parser cannot resolve it). _guFogGenerateExp@8 from glide2x.dll (loaded, unused)
+006d14dc	g_guFogGenerateExp2	void *	type PFN_guFogGenerateExp2 (function pointer typedef in types/; Ghidra parser cannot resolve it). _guFogGenerateExp2@8 from glide2x.dll (loaded, unused)
+006d14e0	g_guFogGenerateLinear	void *	type PFN_guFogGenerateLinear (function pointer typedef in types/; Ghidra parser cannot resolve it). _guFogGenerateLinear@12 from glide2x.dll (loaded, unused)
+006d14e4	g_guFogTableIndexToW	void *	type PFN_guFogTableIndexToW (function pointer typedef in types/; Ghidra parser cannot resolve it). _guFogTableIndexToW@4 from glide2x.dll (loaded, unused)
+006d14e8	g_guTexAllocateMemory	void *	type PFN_guTexAllocateMemory (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexAllocateMemory@60 from glide2x.dll (loaded, unused)
+006d14ec	g_guTexChangeAttributes	void *	type PFN_guTexChangeAttributes (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexChangeAttributes@48 from glide2x.dll (loaded, unused)
+006d14f0	g_guTexCombineFunction	void *	type PFN_guTexCombineFunction (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexCombineFunction@8 from glide2x.dll (loaded, unused)
+006d14f4	g_guTexCreateColorMipMap	void *	type PFN_guTexCreateColorMipMap (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexCreateColorMipMap@0 from glide2x.dll (loaded, unused)
+006d14f8	g_guTexDownloadMipMap	void *	type PFN_guTexDownloadMipMap (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexDownloadMipMap@12 from glide2x.dll (loaded, unused)
+006d14fc	g_guTexDownloadMipMapLevel	void *	type PFN_guTexDownloadMipMapLevel (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexDownloadMipMapLevel@12 from glide2x.dll (loaded, unused)
+006d1500	g_guTexGetCurrentMipMap	void *	type PFN_guTexGetCurrentMipMap (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexGetCurrentMipMap@4 from glide2x.dll (loaded, unused)
+006d1504	g_guTexGetMipMapInfo	void *	type PFN_guTexGetMipMapInfo (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexGetMipMapInfo@4 from glide2x.dll (loaded, unused)
+006d1508	g_guTexMemQueryAvail	void *	type PFN_guTexMemQueryAvail (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexMemQueryAvail@4 from glide2x.dll (loaded, unused)
+006d150c	g_guTexMemReset	void *	type PFN_guTexMemReset (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexMemReset@0 from glide2x.dll (loaded, unused)
+006d1510	g_guTexSource	void *	type PFN_guTexSource (function pointer typedef in types/; Ghidra parser cannot resolve it). _guTexSource@4 from glide2x.dll (loaded, unused)
+006d1514	g_glideDllLoaded	u8	1 once glide_LoadDll succeeded
+006d1518	g_d3dEnumDDCaps	DDCAPS *	points at a STACK local of d3d_EnumDeviceCallback while modes are enumerated
+006d15a0	g_d3dEnumModes	u8 *	mode record array of the device being enumerated
+006d15a8	g_d3dModeStore	u8[4][0xc0]	mode records (u16 w, u16 h, u8 bpp, u8 pad) x 32 per device
+006d18a8	g_sortHead	s16	sorted triangle list: last inserted node (search hint), then flush cursor; -1 = empty
+006d18ac	g_sortCount	s16	nodes used (SortNode 0x18 bytes at 0x6d1ae8)
+006d18ae	g_sortTail	s16	last node in sort order; heightmap flush starts here and walks prev
+006d18f0	g_sortDir	u8	sort direction
+006d19a0	g_clipListB	u32[10]	second ping-pong index list of d3d_ClipTriangle (first is g_clipTri 0x6d1978)
+006d19c8	g_clipOut	D3DTLVERTEX[9]	polygon produced by d3d_ClipTriangle
+006d26e8	g_d3dEnumIndex	u8	running index of enumerated D3D devices
+006d26ec	g_halHookSemaphore	HANDLE_	
+006d26f0	g_halHookQuitEvent	HANDLE_	
+006d26f4	g_halHookTimerId	u32	
+006d26f8	g_halHookDoneEvent	HANDLE_	
+006d26fc	g_halBlitInvertAlpha	u8	
+006d271c	g_lightFreeList	HalLight *	
+006d2750	g_lightViewLights	HalLight *	
+006d2758	g_lightPool	HalLight[32]	
+006de2e0	g_lightObjectLights	HalLight *	
+006de578	g_GsysMem	GsysMemState
+006de5b0	g_KeyCharCS	u8[24]	CRITICAL_SECTION
+006de5c8	g_FFEffectSerial	s32
+006de5d0	g_InputTable	u32[384]	128 x 12 bytes, first word -1 = free
+006debd0	g_EnumJoystickObjects	u32 *	EnumObjects callback target
+006debd8	g_KeyCharQueue	GsysKeyChar[64]
+006dedd8	g_JoystickStateBuf	GsysJoystickState *
+006deddc	g_MouseStateBuf	GsysMouseState *
+006dede0	g_KeyCharCount	u8
+006dede4	g_KeyboardStateBuf	GsysKeyboardState *
+006dede8	g_KeyCharQueueEnabled	u8
+006dedf0	g_ResCacheSize	u32
+006dedf8	g_ResSlots	GsysResSlot[16]
+006def78	g_ResJobs	GsysResJob[8]
+006df138	g_ResRootDir	GsysResEntry *
+006df13c	g_ResCache	void *
+006df140	g_ResCS	u8[24]	CRITICAL_SECTION
+006df158	g_ResFreeJobs	u32
+006df15c	g_ResDataFile	GsysFile *	data.dat
+006df160	g_ResCacheSize2	u32
+006df164	g_ResCurJob	u32
+006df168	g_ResFreeRequests	u32
+006df170	g_ResRequests	GsysResRequest[8]
+006df2b0	g_ResRootCount	u32
+006df2b4	g_ResHeader	GsysResEntry *	data.hdr image
+006df2b8	g_ResGroups	GsysResGroup[4]
+006df3ec	g_ResThreadId	u32
+006df3f0	g_ResJobRing	u32
+006df3f4	g_ResRequestRing	u32
+006df3f8	g_ResHeaderSize	u32
+006df3fc	g_ResUnused	u32
+006df400	g_hAppDoneEvent	void *
+006df404	g_AppTimerId	u32
+006df408	g_hAppQuitEvent	void *
+006df40c	g_LogPrintfBuf	char[256]
+006df50c	g_FpuControlWord	u16
+006df510	g_SoundInitialized	u8
+006df514	g_hAppTimerSem	void *
+006df518	g_CpuCycleAccum	f32	MHz calibration accumulator
+006df51c	g_AppThreadId	u32
+006df520	g_MessageLoopRunning	u8
+006df524	g_AppNameBuf	char[256]
+006df624	g_hCalibrateEvent	void *
+006df628	g_VideoDevices	VideoDeviceList
+006dfa88	g_hAppTimerDoneEvent	void *
+006dfa8c	g_LogFileName	char[256]
+006dfb8c	g_CalibrateTsc	u32[2]
+006dfb98	g_AppWasDeactivated	u8
+006dfba0	g_MsgSerial	u16
+006dfba4	g_LastThreadId	u32
+006dfba8	g_ThreadList	GsysThread *
+006dfbb0	g_ThreadCS	u8[24]	CRITICAL_SECTION
+006dfbc8	g_ThreadsInitialized	u8
+006dfbd0	g_ErrorPrintfBuf	char[2048]
+006e03d0	g_ErrorToLog	u32
+006e03d4	g_ArenaSize	u32
+006e03d8	g_ArenaFree	u32
+006e03dc	g_ArenaEnd	GsysArenaBlock *
+006e03e0	g_ArenaHead	GsysArenaBlock *
+006e03e8	g_FileError	u32	GSYS_FERR_*
+006e03f0	g_FileCS	u8[24]	CRITICAL_SECTION
+006e0408	g_DataDir	char[264]
+006e0510	g_Files	GsysFile[8]
+006e0d90	g_FileSysInitialized	u8
+006e0d94	g_CurLogWindow	u16
+006e0d98	g_s3dGroups	S3D_EMITTER_GROUP[32]	per-group voice limiting tables (rebuilt each s3dHandle)
+006e0f18	g_s3dRunNodes	S3D_RUN_NODE[]	pool, count g_s3dNumRunNodes
+006e1098	g_s3dNumGroups	u8	
+006e10a0	g_s3dTempEmitter	SND_EMITTER	used for one-shot sndAddEmitter(em=NULL)
+006e10e8	g_s3dStartNodes	S3D_START_NODE[32]	pool, count g_s3dNumStartNodes
+006e1468	g_s3dNumRunNodes	u8	
+006e1469	g_s3dNumStartNodes	u8	max 32
+006e147c	g_dataMacroKey	DATA_ID_PTR	bsearch key temp (also 006e14bc curve, 006e1934 keymap, 006e14c4 layer, 006e18d8 sdir, 006e1918 fx)
+006e1480	g_vidRoot	VID_LIST*	used list sorted by vid
+006e1488	g_macSampleInfo	MUSYX_SAMPLE_INFO	scratch sample info filled by dataGetSample 0058d5ed (rateKey, addr, startOffset 006e1490, numSamples 006e1494, loopStart, loopLen, format)
+006e14a4	g_vidFreeList	VID_LIST*	
+006e14ac	g_vidCurrentId	u32	public vid counter
+006e14c8	g_synthDeltaTime	u32	time units elapsed this synth tick (1/256 ms)
+006e14d0	g_vidNodes	u8[0x400]	64 x 16-byte vid list nodes [?]
+006e18e0	g_macCurCmd	MAC_CMD	command being executed by macHandle (handlers get &g_macCurCmd in EDX)
+006e18e8	g_synthTempo	u32[9]	per midiSet tempo (bpm*0x600/240); [8] = FX/default
+006e1924	g_voiceAllocDisabled	u8	[?] voiceAllocate returns -1 when set
+006e1940	g_sndActive	u8	sound system initialised; every public API returns -1/0 when 0
+006e1944	g_seqNextId	u32	next sequence id (31 bit)
+006e1948	g_dsLockPtr1	void*	IDirectSoundBuffer::Lock region 1 pointer.
+006e194c	g_dsLockPtr2	void*	Lock region 2 pointer (wrap).
+006e1950	g_dsLockBytes1	u32	Lock region 1 size.
+006e1954	g_dsLockBytes2	u32	Lock region 2 size.
+006e1958	g_dsIsNT	u8	1 if GetVersionEx platformId != VER_PLATFORM_WIN32_WINDOWS: secondary buffer x4, write-ahead x2.
+006e195c	g_dsMixSemaphore	void*	HANDLE binary semaphore (1,1): mixer/API mutex. Taken by mix tick, hwDisableIrq, shutdown.
+006e1960	g_dsFpuControlWord	u16	Scratch for fnstcw/fldcw in ds_InitThreadFPU.
+006e1964	g_dsPaused	u8	Output paused (hw_SetOutputPaused): secondary buffer Stopped, no mixing.
+006e1968	g_dsFrameBytes	u32	Bytes per output frame = bits/8 * (stereo?2:1).
+006e196c	g_dsWriteCursor	u32	Next byte offset to write in secondary buffer (mod buffer size).
+006e1970	g_dsMixBuffer	void*	malloc'd mirror buffer (same size as secondary). Mixer writes here from offset 0 each tick, then copied into Lock regions.
+006e1974	g_hwFramesMixed	u32	Total output frames mixed since init (sample clock).
+006e1978	g_dsTimerId	u32	timeSetEvent id (fallback mode).
+006e197c	g_dsTimerPeriodMs	u32	40.
+006e1980	g_dsTimerNeedsFpuInit	u8	Set when falling back to timer; first ds_TimerProc call inits FPU.
+006e1981	g_dsUseNotify	u8	1 = notify thread mode, 0 = multimedia timer mode.
+006e1984	g_dsReentryGuard	void*	HANDLE semaphore(1,1) acquired with timeout 0 to drop re-entrant/overlapping ticks.
+006e1988	g_dsNotifyThread	void*	HANDLE from CreateThread (never closed).
+006e198c	g_dsNotifyThreadId	u32	
+006e1990	g_dsNumNotify	u32	Number of notification positions (excl. stop event).
+006e1994	g_dsNotifyPositions	DS_POSITIONNOTIFY*	malloc (n+1) entries; last = DSBPN_OFFSETSTOP.
+006e1998	g_dsNotifyEvents	void**	malloc (n+1) event HANDLEs; last = stop event.
+006e199c	g_dsWriteAheadBytes	u32	Target fill ahead of play cursor: blockAlign*ftol(rate/1000*8.5*40) = 340 ms (680 ms on NT), 16-aligned, <= buffer size.
+006e19a0	g_hwMixReady	u8	Set by hw_InitMixer, cleared by hwExit; mix tick runs only when set and g_sndActive (006e1940).
+006e19a4	g_dsLockFailCount	u32	Debug counter.
+006e19a8	g_dsRestoreFailCount	u32	Debug counter.
+006e19ac	g_dsLastTickQpc	u32	QPC low part of previous tick.
+006e19b0	g_hwIrqLockCount	s32	hwDisableIrq recursion count.
+006e19c0	g_salFpuReverb		engine-0 reverb state (taps, gains, offsets @+0xa8); never initialised
+006e19c4	g_salFpuReverbBuf	f32*
+006e19c8	g_salFpuReverbPos	u32
+006e19cc	g_salFpuReverbMask	u32
+006e1b68	g_salFpuDeclickL	f32
+006e1b6c	g_salFpuDeclickR	f32
+006e1b70	g_salFpuNumVoices	u32
+006e1b74	g_hwOutputRate	u32	output rate (used by both engines and salFpu_FreqToPitch)
+006e1b78	g_salFpuFormat	u32	0x11 16-bit stereo / 8 8-bit; bit1 swaps channels
+006e1b7c	g_salFpuTickMs	f32	ms per mix call
+006e1b80	g_salFpuAuxBus	f32*
+006e1b84	g_salFpuDryBus	f32*
+006e1b90	g_salFpuFlags	u8	bit0 interpolation allowed
+006e1b91	g_salFpuReverbOn	u8	bit0 reverb bus enabled (never set)
+006e1b94	g_salFpuBusMem	void*
+006e1b98	g_hwEngine	u8	0 = x87 asm engine, 1 = C/MMX engine (always 1)
+006e1ba0	g_speechNextId	u32
+006e1ba8	g_speechSlots	SPEECH_SLOT[8]
+00702ae8	g_speechSem	void*	HANDLE semaphore
+00702aec	g_speechOwnsBank	u8
+00702aed	g_speechActive	u8
+00702af0	g_speechLockDepth	s32
+00702af8	g_crtFdivBug	s32	CRT _adjust_fdiv (misattributed)
+00703529	g_ShellLeave	u8	leave the Fett front end loop
+0070352a	g_ShellQuitToggle	u8	
+00703540	g_videoBuffer	void *	freed by Video_FreeBuffer (MEMORY.workspace)
+00703544	g_ShellWidth	s32	
+00703548	g_ShellHeight	s32	
+0070354c	g_ShellTileW	s32	
+00703550	g_ShellTileH	s32	
+00703554	g_ShellTileCount	s32	
+00703560	g_ShellBytesPerPixel	s32	
+00703564	g_ShellExit	u8	
+007035e0	g_Settings	ProfileSettings	settings of the current pilot
+00703968	g_PlayerCount	s32	
+0070396c	g_CurrentPlayer	s8	registry CurrentPlayer
+00703970	g_Roster	RosterEntry[11]	
+00703dbc	g_VideoModeCount	u32	
+00703dcc	g_MapNodeFree	u16	first free map node
+00703de0	g_WorldLights	u8[0x160]	4 HalLight records: viewport 0's light list
+00703f40	g_MapFile	void *	level map resource (MapFile, tile_local.h)
+00703f44	g_WorldFogBase	f32	fog start as a fraction of the far plane
+00703f60	g_WorldName	char[0x24]	"level/lv_N"
+00703f88	g_WorldFogColor	u8[3]	
+00703f8c	g_MapNodes	void *	map_nodes_pool (12-byte MapNode)
+00703f90	g_SortedPool	void *	sorted_pool: 0x18-byte VisibleTile entries
+00703fa0	g_TileMap	u16 *	tile index per map cell (& 0x1fff)
+00703fa4	g_TileRecords	u8 *	0x1e-byte tile records, 5x5 s8 heights at +5
+00703fa8	g_MapCells	u16 *	per cell: first map node, bit 15 = cached tile
+00703fac	g_WorldCodes	u16 *	tile code pairs; 0x8000 in the first redirects
+00703fb0	g_HeightScale	f32	height units per 256 sample steps
+00703fb8	g_HeightBase	f32	
+00703fc0	g_LevelBoxMinX	f32	level box (map extent)
+00703fc4	g_LevelBoxMaxX	f32	
+00703fcc	g_LevelBoxMinZ	f32	
+00703fd0	g_LevelBoxMaxZ	f32	
+00703fd8	g_MapWidth	u16	
+00703fda	g_MapHeight	u16	
+00703fe8	g_WorldSun	void *	TileLightRec of the sun (direction at +0x10)
+0070400c	g_CnormFree	u16 *	stack of free normal blocks
+00704010	g_DynColorMax	s32	dynamic vertex colour blocks per frame
+00704018	g_DynColorBufs	u8 *[2]	tile_dcol_bufs
+00704020	g_CnormCount	s32	
+00704024	g_CnormPool	HalVec3 *	cnorm_pool: blocks of 5 normals from index 1
+00704028	g_DynColorFree	s32	blocks left this frame
+0070402c	g_CnormFreeCount	u16	
+00704030	g_DynColorBuf	u8 *	this frame's buffer
+00704034	g_TilePool	void *	cached_tiles_pool (0xb8-byte CachedTile)
+00704040	g_LevelActors	void *	[0] = u32 *count, [1] = LevelActorHeader *[] of the actors placed in the level (Actor_LoadModels)
+007041c8	g_subtitle	SUBTITLE_STATE*	
+007041cc	g_subtitleWindow	u16	Text window id (0xb).
+007041ce	g_musicDucked	u8	Music ducked for speech.
+007041cf	g_audioDataStatic	u8	When set, Audio_Shutdown keeps the sound data buffers.
+007041d4	g_PlayerShotCount	s32	[I] shots fired by player 0 (Weapon_Fire)
+007041e0	g_FrontendActive	u8	1 while Frontend_Run is active
+007041f0	g_MouseState	GsysMouseState	mouse input buffer filled by gsys_PollInput (GSYS_INPUT_MOUSE)
+00704220	g_GameInfo	GameInfo	mission setup, passed to the frontend
+00704226	g_language	u8	0 EN, 1 DE, 2 FR, 3 IT, 4 ES (inferred from file content).
+00704260	g_WorldNodeId	s32	world object node
+00704264	g_CurrentLevel	u32	copy of g_GameInfo.level for the running mission
+00704268	g_MissionTime	f32	seconds, not advanced while paused
+00704280	g_InputDevices	GsysInputDevices
+007048c0	g_JoystickStates	GsysJoystickState[4]	joystick input buffers (GSYS_INPUT_JOYSTICK); demo playback writes [g_SelectedJoystick]
+00704940	g_Lives	s8[4]	per player
+00704944	g_MissionResult	u8	MISSION_RESULT_*
+00704945	g_GoalsDone	u8	goal bits completed (pause menu "$" rows)
+00704946	g_GoalsHidden	u8	goal bits not listed or read out
+00704948	g_SavedCheatFlags	u32	cheatFlags & 0xfffc00 at Cheat_SaveSessionFlags
+0070495f	g_HighestLevel	u8	highest unlocked mission
+00704960	g_FrontendFlag60	u8
+00704961	g_ContinueMode	u8	1 = continue current game
+00704962	g_GameOverShown	u8
+00704964	g_ProfileOwnerId	u8	id of the current pilot in the high score table (HighScores_NextOwnerId)
+00704965	g_FrontendFlag65	u8
+00704980	g_KeyboardState	GsysKeyboardState	keyboard input buffer (GSYS_INPUT_KEYBOARD)
+00704ca0	g_shadowMaterials	s16[14]	HAL material per shadow type, -1 = not loaded (reset by 0048882e)
+00704cbc	g_WipeColour	u8[4]	Hud_StartWipe colour; [3] != 0 wipes out (score.c)
+00704cc0	g_HudAlpha	f32	HUD overlay alpha, fades to 0 while paused (score.c)
+00704cc4	g_particleSprites	u16 *	part_spr: material index per sprite frame (default ParticleEmitterParams.frames)
+00704cc8	g_particleColors	u32 *	part_pal: RGBA colour table (128 entries; alpha patched from +0x200)
+00704ccc	g_modelSimpleUsed	s32	
+00704cd0	g_objFreeTop	s32	index of the top of g_objFreeStack (-1 = pool empty)
+00704cd4	g_OptAllFx	u8	-a
+00704cd5	g_OptOpkgGiven	u8	-o given
+00704cd8	g_VideoDeviceListPtr	VideoDeviceList *
+00704cdc	g_MissionTime2	f32
+00704ce0	g_BlankFrames	s32	frames drawn black after a mission (re)start (3)
+00704d00	g_LevelTimers	f32[8]	advanced with dt while not paused
+00704d20	g_LoopSubState	u8
+00704d24	g_LoopFlags	u32	LOOP_*
+00704d28	g_LoopMode	u32	LOOPMODE_*
+00704d2c	g_PauseKeepMenu	u8
+00704d30	g_LoopTimer	f32
+00704d34	g_CurPlayer	u32
+00704d38	g_LoopEvents	u32	bit n triggers g_LoopEventTable id n
+00704d40	g_Players	PlayerState[1]
+00704fe0	g_Unk704fe0	u32
+00704fe4	g_RenderFrameCount	u32
+00704fe8	g_GameFlags704fe8	u32
+00704fec	g_FirstAttempt	u8
+00704fed	g_PlayerDying	u8
+00704ff0	g_GameThreadId	u32	gsys thread id of the game thread (for resource calls)
+00704ff4	g_OpkgType	u32
+00705000	g_Viewports	Viewport[1]
+0070512c	g_HudFlags	u32
+007051f0	g_LevelResGroup	s32	gsys resource group of the running level
+007051f4	g_Unk7051f4	u8
+007051f5	g_PauseActive	u8
+007051f6	g_PauseRequested	u8
+007051f8	g_DrawPlayerList	u32	1 = draw message also to g_WorldNodeId
+00705200	g_DebugPosText	char[92]
+0070525c	g_ScriptCounters	s32[8]	[I] mission script counters (length unknown)
+00705460	g_LevelCentre	HalVec3	Craft_SteerInBounds steers toward it
+00705504	g_FrameCount	u32
+00705508	g_Unk705508	u32	g_GameInfo.unk_02 at mission start
+007064a0	g_MissionOver	u8	[I] hits on the player ignored, camera/HUD stop pausing
+007064c0	g_TrackCameras	u8[0xf80]	per viewport (stride 0x3e0): 0 hand-off blend, 1 death view, 2..3 tracking
+007068c0	g_CtrlRumble	f32[3][6]	per device timers; [0][0]/[0][1] force feedback rumble, [x][2..5] POV hold
+00706920	g_CtrlAxes	f32[3][5]	per device analog outputs; [0] is the combined result read by craft code
+00706c68	g_CtrlLatchJoy	u16	actions masked until released (joystick)
+00706c6a	g_CtrlLatchMouse	u16	
+00706c80	g_CtrlJoyAxisMap	u16[5]	1 x, 2 y, 3 z, 4 rx, 5 ry, 6 rz, 7 pov
+00706c8a	g_CtrlMouseAxisMap	u16[5]	1 dx, 2 dy, 3 dz
+00706ca0	g_CtrlBindings	u16[5][34]	per input set: 0 joystick buttons, 1 mouse buttons, 2-4 keyboard scan codes
+00706e00	g_CtrlKeyLatch	u16[34]	
+00706e60	g_CtrlHeldTime	f32[5][34]	seconds each action has been held, per input set
+00707120	g_CtrlPrevJoystick	GsysJoystickState[3]	previous frame's input per device
+007071a0	g_ObjLists	u16[32]	object/message list ids (OBJLIST_*)
+007071e0	g_SphereCache	f32[64][4]	Object_GetBoundingSphere cache [I size]
+007079e0	g_SphereFreeCount	u16	free slots in 0x707a00
+00707a00	g_sphereSlotStack	u8[128]	free g_SphereCache slots (top = g_SphereFreeCount)
+00707a8c	g_sndProj	void*	proj_SND data (freed by Audio_Shutdown).
+00707a90	g_sndPool	void*	pool_SND data.
+00707abc	g_sndSdir	void*	sdir_SND data.
+00707ae0	g_Secondary	SecondarySlot[2]	secondary weapon per player
+0070815c	g_GlowMaterial	u16	canopy env-map material (Glow_LoadTexture)
+00708160	g_videoMemory	MemoryVtbl *	MEMORY.workspace
+00708164	g_videoTimer	TimerVtbl *	TIMER.sprite_thread
+00708180	g_videoPalette	u32[256]	
+00708580	g_videoScreen	InsaneBitmap	640x480 frame buffer description (bits = 0; pixels come from g_videoLockInfo)
+007085d4	g_videoScreenValid	s32	
+007085d8	g_videoBlitDepth	s32	nonzero while a VIDEO blit/grab runs (sprite timer waits)
+007085dc	g_spriteSuppress	s32	nonzero while sprites are being drawn or restored
+007085e0	g_videoColorCount	s32	0xfff (direct colour); < 256 would select the 8-bit path
+007085e4	g_videoColorCount2	s32	0xfff
+007085e8	g_videoBitmapApi	BitmapVtbl *	BITMAP.workspace
+00708608	g_FettShell	void *	
+00708614	g_LecShare	LecShareHost *	
+00708638	g_FettDb	void *	Fett interface table (+0x18, +0x1c defaults; +0x20 run)
+00708668	g_animPlayDebugOut	VirthercVtbl *	
+0070866c	g_animPlayFrame	AnimFrameVtbl *	ANIMFRAME.render
+00708670	g_animPlayStreamer	StreamerVtbl *	STREAMER.spooler
+00708674	g_animPlayMemory	MemoryVtbl *	
+00708678	g_animPlayHost	LecShareHost *	
+0070867c	g_animFrameMemory	MemoryVtbl *	
+00708680	g_animFrameBitmapApi	BitmapVtbl *	
+00708684	g_animFrameHost	LecShareHost *	
+00708688	g_animFrameDebugOut	VirthercVtbl *	
+0070868c	g_animFrameVideo	VideoVtbl *	VIDEO.display
+00708690	g_zfilioFilio	FilioCoreVtbl *	FILIO.chainto (game: insane_bundle)
+00708694	g_bl16RowSkip	s32	Bl16_DecodeBlocks: bytes from the end of a block row to the next (14 * width)
+00708698	g_bl16MvOffsets	s16 *	
+0070869c	g_bl16Glyph8Ptr	Bl16Glyph8 *	
+007086a0	g_bl16ParamColorsBase	u16 *	paramColors - 0xf9 (indexed by opcode)
+007086a4	g_bl16PrevOffset	s32	bytes from the current buffer to g_bl16DeltaBuf1
+007086a8	g_bl16RowsLeft	u8	
+007086a9	g_bl16ColsLeft	u8	
+007086ac	g_bl16Width	s32	
+007086b0	g_bl16BlockCols	u8	
+007086b4	g_bl16Prev2Offset	s32	bytes from the current buffer to g_bl16DeltaBuf0
+007086b8	g_bl16ColorTable	u16 *	
+007086bc	g_bl16Glyph4Ptr	Bl16Glyph4 *	
+007086c0	g_bl16DeltaBuf0	u16 *	frame before the previous one (opcode 0xf6)
+007086e0	g_bl16Glyph8	Bl16Glyph8[256]	
+00720ae0	g_bl16DeltaBuf1	u16 *	previous frame (motion vector source)
+00720b00	g_bl16Glyph4	Bl16Glyph4[256]	
+00728b00	g_bl16MvOffsetTable	s16[255]	motion vectors as y * width + x
+00728d00	g_bitmapConvertScratch	u8[10240]	two 0x1400-byte RGBA pieces for Bitmap_ConvertPixels
+0072B520	g_guiFont	TextFont *	text font set used by the GUI controls (Gui_SetFont)
+0072b568	g_hmapShift	u8	log2 height-sample spacing
+0072b574	g_hmapSide	u16	grid side in vertices
+0072b580	g_ddraw	DDrawState	DirectDraw objects, identifier, caps
+0072bcc0	g_d3dTextures	D3DTexRecord *[2048]	
+0072dce0	g_d3dTexFormats	D3DTexFormat[16]	
+0072dfa0	g_d3dTexFormatCount	u8	
+0072dfa4	g_glideTexFrame	u32	frame counter for TMU LRU (glide_TexNextFrame)
+0072dfc0	g_glideNumTmus	u8	TMUs used (1 or 2)
+0072dfc1	g_glideTexResetFlag	u8	set by glide_TexInit on Voodoo1 when 0073ffec&0x1000; enables glide_TexMemReset
+0072dfc4	g_glideTmuMinAddr	u32[2]	grTexMinAddress per TMU
+0072dfcc	g_glideTmuMaxAddr	u32[2]	grTexMaxAddress per TMU
+0072dfe0	g_glideHwConfig	GrHwConfiguration	grSstQueryBoards/grSstQueryHardware result (0x94 bytes)
+0072e074	g_glideFlags	u32	GlideFlags bits (const oow, iterated rgba, cull, vsync, fog, gamma ok, swap pending)
+0072e078	g_glideBorderTop	s16	letterbox rows above viewport (cleared by DL op 11)
+0072e07a	g_glideBorderBottom	s16	letterbox rows below viewport
+0072e07c	g_glideCurRes	s32	current GrScreenResolution_t, 0xff = window closed
+0072e080	g_glideBoard	u8	selected SST index
+0072e084	g_glideConstOow	f32	constant FBI 1/w (DL op 07): f[0x10]/(f[0x0c]*52428) [* f[8] if f[4] >= 0]; also sprite oow
+0072e088	g_glideNear	f32	DL op 04 f32 +0x0c
+0072e08c	g_glideFar	f32	DL op 04 f32 +0x10
+0072e090	g_glideWRatio	f32	near*52428/far
+0072e094	g_glideWScale	f32	1/g_glideWRatio; vertex oow = (1/w)*this
+0072e098	g_glideFogStart	f32	fog start (view z)
+0072e09c	g_glideFogEnd	f32	start + 32/density
+0072e0a0	g_glideFogStartN	f32	normalised (compared as int bits against xv.z)
+0072e0a4	g_glideFogEndN	f32	normalised
+0072e0a8	g_glideFogScale	f32	255/(endN-startN)
+0072e0ac	g_glideNextVert	s32	next free index in vertex buffers (clipper appends here)
+0072e0b0	g_glideCenterX	f32	DL op 0c +4
+0072e0b4	g_glideCenterY	f32	DL op 0c +8
+0072e0b8	g_glideCenterXSnap	f32	centerX + 786432
+0072e0bc	g_glideCenterYSnap	f32	centerY + 786432
+0072e0c0	g_glideHalfW	f32	DL op 0c +0xc * 0.5
+0072e0c4	g_glideHalfH	f32	DL op 0c +0x10 * 0.5
+0072e0cc	g_glideXfVerts	GlideXfVertex *	0x28000 bytes (0x1000 entries), alloc in glide_Init
+0072e0d0	g_glideVerts	GrVertex *	0x3c000 bytes (0x1000 GrVertex), alloc in glide_Init
+0072e0d4	g_glideCurTex	GlideTexture *	texture bound by DL op 0f
+0072e0d8	g_glideTexTmuSel	u8	1 if current texture lives only on TMU1 (st written to tmuvtx[1]) else 0
+0072e0dc	g_glideCurMaterial	void *	&g_halMaterials[idx] (0x24-byte record) of last op 0a/0f
+0072e0e0	g_glideLightingOn	u8	DL op 52 b[1] (ddraw.c lighting); reset by op 11
+0072e0e1	g_glideSavedNoSplash	char[256]	saved FX_GLIDE_NO_SPLASH env value, restored at shutdown
+0072e4e8	g_glideTexUsed	GlideTexBlock *[2]	per-TMU used list, most recently bound first (LRU tail = eviction candidate)
+0072e4f0	g_glideTexFree	GlideTexBlock *[2]	per-TMU free list (unsorted, coalesced on free)
+0072e500	g_glidePalettes	GlidePaletteSlot[2048]	palette slots
+00732500	g_glideTextures	GlideTexture *[2048]	texture index -> record (index = material +2 texture idx)
+00734500	g_d3dPalettes	D3DPaletteRec[2048]	
+0073a500	g_d3d	D3DState	Direct3D backend state ("d3d.")
+0073a788	g_d3dUVQuirkMode	u8	
+0073a7a0	g_halDebugChars	HalDebugChar[2048]	
+0073d7a0	g_halDebugCharCount	u16	
+0073d7a2	g_halDebugFontMaterial	u16	
+0073d7a4	g_halDebugEnable	u8	
+0073d7a6	g_halDebugCursorX	s16	
+0073d7a8	g_halDebugCursorY	s16	
+0073d7b4	g_halTriCount	u32	hal stats: triangles submitted (+1 tri, +2 quad)
+0073d7bc	g_halViewIndex	u32	
+0073d7c0	g_halUncacheCount	u32	
+0073d7c4	g_halMatrixPoolCur	HalMatrix *	next modelView/inverse pair (0x60 bytes) in the frame matrix pool
+0073d7d0	g_halMatrixPool0	HalMatrix *	0x6000 bytes, even frames
+0073d7d4	g_halMatrixPool1	HalMatrix *	odd frames
+0073d7e0	g_halUncacheList	HalDLBlock *[256]	
+0073dc00	g_halViewRecords	HalViewRecord[16]	
+0073dd20	g_halSolidList	HalSolidEntry[1024]	
+00743164	g_halFogStart	f32	
+00743174	g_halSolidCount	u32	
+007482c0	g_LogWindows	GsysLogWindow[9]	slot 0 unused
+007905a0	g_LogWndClass	u8[40]	WNDCLASSA
+007905c8	g_AppDesc	AppDescriptor *	set by WinMain
+007905d0	g_halSpritePool0	u8 *	0xc000 bytes sprite vertices, even frames
+007905d4	g_halSpritePool1	u8 *	
+007907e0	g_halWidth	s16	
+007907e2	g_halHeight	s16	visible height
+007907e4	g_halBorderTop	s16	
+007907e6	g_halModeHeight	s16	height + top + bottom border
+007907e8	g_halAspect	f32	4/3
+007907ec	g_halBpp	u16	
+007907f0	g_halDefaultRenderMode	u8	default DLOP_RENDER_MODE b1
+007907f4	g_halHooks	void *[8]	type HalHookFn[8] (function pointer typedef in types/; Ghidra parser cannot resolve it). called from the 10 ms timer thread
+00790814	g_halFrameStamp	u32	
+00790818	g_halFrameParity	u8	selects the double-buffered matrix / sprite pools
+00790819	g_halFogEnable	u8	
+00790830	g_halDriverType	u8	0 Glide, 1 Direct3D
+00790831	g_halModeChanged	u8	set when the display mode was lost/changed; read-and-clear by hal_TakeModeChanged
+00796620	g_hInstance	void *
+00796624	g_CmdLine	char *
+00796628	g_hMainWnd	void *	"HALClass" window
+0079662c	g_LogWindowId	u16
+00796630	g_OsMinorVersion	u32
+00796634	g_OsMajorVersion	u32
+00796638	g_OsBuild	u32
+0079663c	g_PageSize	u32
+00796640	g_AllocGranularity	u32
+00796644	g_NumProcessors	u32
+00796648	g_ProcessorMask	u32
+0079664c	g_OsType	u8	0 Win95, 1 Win98, 2 NT
+0079664d	g_CpuType	u8	0 386, 1 486, 2 Pentium, 0xff other
+0079664e	g_CpuMHz	u16	used for RDTSC timing
+00796650	g_AppActive	u8	cleared on deactivate; hal_EndFrame sleeps while 0
+00796651	g_LogWindowEnabled	u8	<APP>_ENABLE_LOG
+00796652	g_LogFileEnabled	u8	<APP>_ENABLE_LOGFILE
+00796654	g_halTransCount	u32	
+00796660	g_halTransBuckets	HalTransEntry *[64]	64 depth buckets per view (0x60 stride... per view)
+00797e80	g_halTransList	HalTransEntry[512]	
+0079ae80	g_halMaterials	HalMaterial[2048]	material table
+007ace80	g_halDLEnd	u8 *	write limit of the current DL block (block + 0x1007)
+007acea0	g_MainWndClass	u8[40]	WNDCLASSA
+007acee0	g_FFEffects	GsysFFEffectSlot[16]
+007acfa0	g_DirectInput	void *	IDirectInputA*
+007acfa4	g_DirectInputVersion	u32
+007acfa8	g_FFDisabled	u8
+007acfa9	g_JoystickCount	u8
+007acfac	g_Joysticks	GsysJoystick[4]
+007bed7c	g_KeyboardDevice	void *
+007bed80	g_KeyboardInstance	u8[560]	DIDEVICEINSTANCEA
+007befb0	g_KeyboardAcquired	u8
+007befb1	g_KeyboardLost	u8
+007befb4	g_MouseDevice	void *
+007befb8	g_MouseInstance	u8[560]	DIDEVICEINSTANCEA
+007bf1e8	g_MouseAcquired	u8
+007bf1e9	g_MouseLost	u8
+007bf1ec	g_MouseCaps	u8[44]	DIDEVCAPS
+007bf220	g_salInterpTabF	f32[512]	g_salInterpTabQ15 * 2^-15 (only first 256 used)
+007bfa20	g_salVoices	SAL_VOICE[64]
+007c1620	g_salNumVoices	u32
+007c1624	g_salBusRight	void*	f32 or s16 (MMX) mix bus, also base of allocation
+007c1628	g_salBusLeft	void*
+007c162c	g_salBusSurround	void*[2]	double-buffered (surround folded in one tick late)
+007c1634	g_salBusAux	void*[64]	aux ring; written, never read (aux/reverb send is discarded)
+007c1734	g_salBusMem	void*
+007c1738	g_salSurroundToggle	u8
+007c1739	g_salAuxRingIdx	u8
+007c173a	g_salAuxRingCount	u8	1 or 64
+007c173b	g_salUseFloat	u8	0 = MMX path
+007c173c	g_salQuality	u8	0..3
+007c1740	g_salTickMs	u32	ms per tick 16.16
+007c1750	g_salDeclick	f32[4]	dc for right,left,surround,aux (s32 in MMX mode)
+007c1760	g_sndStreams	SND_STREAM[64]
+007c1d60	g_dsMaxFramesPerTick	u32	Profiling: max frames mixed in one tick.
+007c1d64	g_dsProfTime_5953e5	u32	QPC ticks spent in 005953e5 this tick.
+007c1d80	g_dsDevices	DS_DEVICE_ENTRY[8]	Enumerated DirectSound devices (0x114 bytes each).
+007c2620	g_dsWaveFormat	DS_WAVEFORMATEX	PCM format for primary SetFormat and secondary buffer.
+007c2634	g_dsProfTime_591484	u32	QPC ticks in 00591484 this tick.
+007c2638	g_dsFramesThisTick	u32	
+007c263c	g_dsProfTime_599df6	u32	QPC ticks in 00599df6 this tick.
+007c2640	g_salCtx	u8[]	Software mixer context passed in ECX to salInit/salMix (voice array 0x54 stride in mode 0). Owned by sal range.
+007c3b40	g_dsNotify	DS_IDirectSoundNotify*	NULL in timer mode.
+007c3b44	g_dsPrimary	DS_IDirectSoundBuffer*	Primary buffer.
+007c3b48	g_dsDevice	DS_IDirectSound*	
+007c3b4c	g_dsDeviceCount	u16	
+007c3b50	g_dsSecondary	DS_IDirectSoundBuffer*	Streaming secondary buffer.
+007c3b60	g_dsSecondaryCaps	DS_BUFFERCAPS	dwBufferBytes at 007c3b68 = buffer size used everywhere.
+007c3b74	g_dsTickIntervalQpc	u32	QPC delta between ticks.
+007c3b78	g_dsProfTime_58b1a1	u32	QPC ticks in 0058b1a1.
+007c3b7c	g_dsSelectedDevice	u16	Index into g_dsDevices.
+007c3b80	g_groupStack	void*[16]	pushed proj group headers (sndPushGroup/sndPopGroup)
+007c3bc0	g_groupStackDepth	s16	number of pushed groups
+007c3bc4	g_seqNoteFreeList	SEQ_NOTE*	free list of sequencer note records
+007c3be0	g_seqInstance	SEQ_INSTANCE[8]	sequencer slots, stride 0xef8
+007cb3a0	g_seqCurFadingOut	u8	current seq default group is fading out (passed to note start)
+007cb3a4	g_seqCurSlot	u32	slot index of seq being processed
+007cb3c0	g_seqNotePool	SEQ_NOTE[256]	note records 0x18 bytes
+007ccbc0	g_seqCur	SEQ_INSTANCE*	seq being processed by seqHandle
+007ccbc4	g_dataNumFX	s32	
+007ccbc8	g_synthMaxSFXVoices	u8	
+007ccbcc	g_hwChunkFrames	u32	Frames per mix chunk = (rate/50) & ~15 (20 ms; 432 @22050, 880 @44100).
+007ccbe0	g_dataFXTab	FX_TAB[256]	
+007cd7e0	g_dataNumSDirs	s32	
+007cd7e4	g_dataNumLayers	s32	
+007cd800	g_dataLayerTab	DATA_ID_PTR[256]	count field used
+007ce000	g_dataSDirTab	DATA_SDIR_REF[256]	
+007cec00	g_synthStudioVolume	u8[64]	per-index volume scale used in voice mix (indexed by voice+0x2f), reset to 0x7f by seqStartPlay [?]
+007cec40	g_inpFXCtrl	u8[64][0x86]	MIDI ctrl values for FX voices (set 0xff), indexed by voice
+007d0dc0	g_inpMidiLastNote	u8[8][16]	
+007d0e40	g_dataNumCurves	s32	
+007d0e60	g_dataCurveTab	DATA_ID_PTR[256]	ADSR/curve tables
+007d1660	g_sndMonoOutput	u8	sndOutputMode flag: forces pan centre and no surround
+007d1680	g_inpFXPortaFlag	u8[64]	[?]
+007d16c0	g_inpMidiPortaFlag	u8[8][16]	[?]
+007d1740	g_dataNumKeymaps	s32	
+007d1760	g_dataKeymapTab	DATA_ID_PTR[256]	
+007d1f60	g_synthFlags	u8[32]	SENDFLAG targets (macro -> game/sequencer communication)
+007d1f80	g_synthVoice	SYNTH_VOICE[64]	
+007d7e80	g_synthVolGroups	SYNTH_VOLGROUP[32]	volume groups, stride 0x28; 0x15 master music, 0x16 master sfx, 0x17..0x1e seq default groups
+007d8380	g_dataNumMacros	s32	max 0x400
+007d83a0	g_dataMacroTab	DATA_ID_PTR[0x400]	sorted by id
+007da3a0	g_synthNumVoices	u8	clamped to 64 by sndInit
+007da3c0	g_inpMidiCtrl	u8[8][16][0x86]	MIDI ctrl values per set/channel
+007de6c0	g_inpFXLastNote	u8[64]	
+007de700	g_hwInfo	HW_OUTPUT_INFO	rate/stereo/bits/device name/driver version string.
+007de908	g_synthUnk2800	u32	set to 0x2800 in synthInit [?]
+007de90c	g_synthOutputRate	u32	output sample rate
+007de910	g_synthMaxMusicVoices	u8	
+007de920	g_dataMacroHash	MACRO_HASH[0x200]	bucket = id>>6
+007df120	g_s3dListenerRoot	SND_LISTENER*	
+007df124	g_s3dEmitterRoot	SND_EMITTER*	
+007df128	g_speechBankEntries	u32*	bank+4
+007df12c	g_speechBank	u8*
+007df130	g_speechBankCount	u32

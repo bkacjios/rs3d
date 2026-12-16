@@ -1,4 +1,4 @@
-// PC_force/PC_cifr.c (platform): Immersion IFC project wrapper (Cifr_*) and the game's force
+// PC_force/PC_cifr.c: Immersion IFC project wrapper (Cifr_*) and the game's force
 // feedback effect table (FF_*). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "gsys/base.h"

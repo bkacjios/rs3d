@@ -1,4 +1,4 @@
-// simulation: the cockpit model of the first-person view (src/craft/cockpit.c, 0x0040d660..0x0040e38b).
+// the cockpit model of the first-person view (src/craft/cockpit.c, 0x0040d660..0x0040e38b).
 // One cockpit object per player (Cockpit_Handler, created by GameLoop_CreatePlayerCraft), its
 // variables at *0x645a3c. See docs/sim.md "Cockpit view".
 #pragma once

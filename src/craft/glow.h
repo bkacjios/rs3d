@@ -1,4 +1,4 @@
-// simulation: craft engine sound and model effects (src/craft/craft_fx.c, 0x00414510..0x0041574f):
+// craft engine sound and model effects (src/craft/craft_fx.c, 0x00414510..0x0041574f):
 // the engine sound object, the engine flame flicker and the environment-mapped canopy / chrome.
 // See docs/sim.md "Engine sound and glow".
 #pragma once

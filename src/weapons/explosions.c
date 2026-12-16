@@ -17,7 +17,7 @@ RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 #define g_FireballTex     RE_ARRAY(0x007040C0, u16)   // "ionexp_IMGS": 6 frames (fireball kind 0)
 #define g_FireballTex2    RE_ARRAY(0x00704190, u16)   // "ionex2_IMGS": 8 frames (fireball kind 1)
 #define g_FlashTex        RE_GLOBAL(0x007041A0, u16)  // "smkexp_IMGS"
-// 16 RGBA entries each, one colour per level fading out (alpha 255 - 16 i); audio names.
+// 16 RGBA entries each, one colour per level fading out (alpha 255 - 16 i).
 #define g_sfxHitColor     RE_ARRAY(0x007040E0, u8)
 #define g_sfxRingColor    RE_ARRAY(0x00704080, u8)
 

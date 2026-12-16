@@ -7,7 +7,7 @@
 // See decomp/docs/insane_core.md section 6.
 //
 // The memset/memcpy helpers and the RLE decoder that the funcmap also puts in this file
-// (00550b60..00550ce0) are in memory/memory.cpp.
+// (00550b60..00550ce0) are in memory/memory.c.
 
 #include <stdlib.h>
 #include <string.h>

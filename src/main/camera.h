@@ -1,4 +1,4 @@
-// simulation: camera records (src/main/camera.c). 16 cameras per viewport at 0x705520 (stride 0xf8,
+// camera records (src/main/camera.c). 16 cameras per viewport at 0x705520 (stride 0xf8,
 // 0xf80 per player); the viewport's active camera is Viewport.camera (0x705004 + vp * 0x12c).
 // Field names are from Camera_UpdateChase / Camera_UpdateCraft / Camera_SetupForCraft; the rest
 // of the record is not laid out yet. See docs/sim.md "Camera".
@@ -135,7 +135,7 @@ static inline Camera* Viewport_ActiveCamera(s32 vp)
     return *((Camera**)(RE_ADDR(0x00705004) + vp * 0x12C));
 }
 
-// 0x0045f109 (camera.cpp). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).
+// 0x0045f109 (camera.c). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).
 void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt);
 
 // Decompiled in camera.c.

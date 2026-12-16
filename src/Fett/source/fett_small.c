@@ -192,7 +192,7 @@ s32 __cdecl FettObject_Fn4f220a(s32 *out)
 RE_HOOK(0x004F220A, FettObject_Fn4f220a);
 
 // ---- service forwarders ------------------------------------------------------------------------
-// GAME service (0x708638, platform's table): +0 start, +4 pause, +8 saved games, +0xc set saved game,
+// GAME service (0x708638, the table): +0 start, +4 pause, +8 saved games, +0xc set saved game,
 // +0x10 high scores. FettApi_* are the script side wrappers.
 #define g_gameSvc RE_GLOBAL(0x00708638, void **)
 typedef s32(__cdecl * SvcFn0)(void);

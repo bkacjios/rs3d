@@ -134,7 +134,7 @@ RE_HOOK(0x0043E52A, Input_WaitRelease);
 SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume)
 {
     SpeechQueue* q = (SpeechQueue*)gsys_malloc(sizeof(SpeechQueue), 0);
-    FRONTEND_ASSERT(q != NULL, "q", "queue.c", 0x1c);
+    FE_ASSERT(q != NULL, "q", "queue.c", 0x1c);
     q->gap = gap;
     q->volume = volume;
     q->gapTimer = 0.0f;
@@ -148,7 +148,7 @@ SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume)
     while (ids[n] != -1) {
         ((u16*)q->ids)[n] = (u16)ids[n];   // n == 8 spills into 'count', set right below (as the original)
         n++;
-        FRONTEND_ASSERT(!(8 < n), "i <= SPEECH_MAX_QUEUE_LENGTH", "queue.c", 0x2d);
+        FE_ASSERT(!(8 < n), "i <= SPEECH_MAX_QUEUE_LENGTH", "queue.c", 0x2d);
     }
     q->count = n;
     return q;

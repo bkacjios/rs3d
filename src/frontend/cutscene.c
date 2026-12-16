@@ -21,7 +21,7 @@ RE_FUNC(0x004D8A11, void, __cdecl, World_Shutdown, (void));
 RE_FUNC(0x0048CE2C, void, __cdecl, TextRes_Free, (void));
 RE_FUNC(0x00586D40, u8, __stdcall, gsys_UnregisterResource, (s32 group));
 
-#define CS_ASSERT(cond, text, line) FRONTEND_ASSERT(cond, text, "cutscene.c", line)
+#define CS_ASSERT(cond, text, line) FE_ASSERT(cond, text, "cutscene.c", line)
 
 // 0042a0a8: returns a stored word (unused, first of two stubs)
 u32 __cdecl Cutscene_NoOp(void)

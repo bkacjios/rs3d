@@ -1,4 +1,4 @@
-// insane core services types for DLL source. Mirror of types/75_insane_core.h (Ghidra-only); keep both in sync.
+// core services types for DLL source. Mirror of types/75_core.h (Ghidra-only); keep both in sync.
 #pragma once
 #include "Libs/insane/source/insane.h"
 

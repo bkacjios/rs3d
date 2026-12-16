@@ -10,7 +10,7 @@
 // 0047f124: flying debris chunk ("debris1" model).
 void __cdecl Sfx_SpawnDebris(HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale)
 {
-    if (0) return;      // switched off in the original
+    if (0) return;      // constant false in the original
     struct { HalVec3* pos; HalVec3* vel; f32 scale; f32 spin; f32 life; } p = {pos, vel, scale, spin, life};
     Obj_Create(SFX_DEBRIS_HANDLER, &p, 1, 0xf);
 }
@@ -138,7 +138,7 @@ s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32* offset, vo
 {
     GameObj* po = Obj_Get(parentObj);
     if (!po) return (s16)0xffff;
-    if (0) return (s16)0xffff;      // switched off in the original
+    if (0) return (s16)0xffff;      // constant false in the original
     SfxTrailParams p;
     p.parent = parentObj;
     p.count = count;
@@ -158,7 +158,7 @@ s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char* nod
 {
     GameObj* po = Obj_Get(parentObj);
     if (!po) return (s16)0xffff;
-    if (0) return (s16)0xffff;      // switched off in the original
+    if (0) return (s16)0xffff;      // constant false in the original
     if (!po->inst) return (s16)0xffff;
     SfxTrailParams p;
     ObjFrame loc;

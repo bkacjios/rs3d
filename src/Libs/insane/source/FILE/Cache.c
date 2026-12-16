@@ -37,7 +37,7 @@ enum { kDebugTrace = 0x80000, kDebugDump = (s32)0xc0000000 };
 #define g_cacheFilioVtbl    RE_GLOBAL(0x00634c98, FilioCoreVtbl)
 #define g_cacheDebugVtbl    RE_GLOBAL(0x00634cb8, DebugVtbl)
 
-// LecList helpers (?memory.c, insane core). where: list header (insert at head) or a node
+// LecList helpers (?memory.c, core). where: list header (insert at head) or a node
 // (before == 1: insert before it).
 RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList *list));
 RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (void *node, void *where, s32 before));

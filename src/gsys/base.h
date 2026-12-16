@@ -1,4 +1,4 @@
-// platform base typedefs for DLL source (same as types/00_base.h).
+// base typedefs for DLL source (same as types/00_base.h).
 #pragma once
 typedef unsigned char u8;
 typedef signed char s8;

@@ -1,11 +1,11 @@
-# Audio (audio): MusyX, sound data formats, mixer, speech
+# Audio: MusyX, sound data formats, mixer, speech
 
 Rogue Squadron 3D (PC 1.0) plays audio through **Factor 5 MusyX** (a 1998 PC port), a software mixer
 and a DirectSound streaming backend. This document describes the data formats and algorithms as the
 loader, sequencer and mixer code reads them. It is meant for the SDL3 port, which replaces only the
 DirectSound backend and keeps the mixer behavior.
 
-Addresses are in the original EXE (image base 0x400000). Names match `decomp/annotations/audio/`.
+Addresses are in the original EXE (image base 0x400000). Names match `annotations/functions.tsv`.
 Format checks were run against `work/extracted/DATA_OUT/files/data/sound/*` and `data/speech`.
 
 ## 1. MusyX identification: confirmed
@@ -252,7 +252,7 @@ Evidence:
 The high entropy of the file (7.6 bits/byte) is simply that of PCM.
 
 The only compressed audio in the game is speech (GSM 06.10, see section 6). Front-end UI sounds are
-LucasArts SMUSH `.SAD` files, handled by insane/fett.
+LucasArts SMUSH `.SAD` files, handled by the INSANE runtime.
 
 ### 3.6 `*_SNG` songs (sequencer, 84 files verified)
 
@@ -712,5 +712,5 @@ The table is symmetric: phase 63-k is phase k with its taps reversed. Phases 0-3
 ```
 The float path uses the same table divided by 32768 (floats at 007bf220).
 
-## Decompiled state (round 2)
-Readable C now exists for: MusyX data module (src/musyx/data.c), group push/pop (group.c), sal mixer control + envelope + per-tick driver salMix (sal.c), SongMgr state machine (src/main/SongMgr.c). For an SDL3 port these are the contract: salMix(numSamples, out) renders s16 stereo from 4 float/int buses; surround folds into L/R one tick late; aux bus is discarded; envelope is linear ADSR in 16.16 ms; the MMX and float mixing kernels (salMixVoiceMMX, Q0-Q3), salBusInitMMX, salOutMMX and salOutFloat are ported too (src/musyx/sal_mix.c, assembler for the kernels; 4-tap Q15 interpolation, table 00641574).
+## Port notes
+Sources: MusyX data module (src/musyx/data.c), group push/pop (group.c), sal mixer control + envelope + per-tick driver salMix (sal.c), SongMgr state machine (src/main/SongMgr.c). For an SDL3 port these are the contract: salMix(numSamples, out) renders s16 stereo from 4 float/int buses; surround folds into L/R one tick late; aux bus is discarded; envelope is linear ADSR in 16.16 ms; the MMX and float mixing kernels (salMixVoiceMMX, Q0-Q3), salBusInitMMX, salOutMMX and salOutFloat are ported too (src/musyx/sal_mix.c, assembler for the kernels; 4-tap Q15 interpolation, table 00641574).

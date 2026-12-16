@@ -13,7 +13,7 @@ enum { MAX_LEVELS = 0x13 };
 void __cdecl Medal_LoadRequirements(void)
 {
     g_MedalInfo = (u8*)Data_Load("medal_info");
-    FRONTEND_ASSERT(g_MedalInfo != NULL, "RawRequirements", "medals.c", 0x35);
+    FE_ASSERT(g_MedalInfo != NULL, "RawRequirements", "medals.c", 0x35);
 }
 RE_HOOK(0x0043E0F0, Medal_LoadRequirements);
 
@@ -21,8 +21,8 @@ RE_HOOK(0x0043E0F0, Medal_LoadRequirements);
 // u8 other +10. The result is a shared static copy (g_MedalReqTemp), valid until the next call.
 MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medalType)
 {
-    FRONTEND_ASSERT(medalType != 0 && medalType <= 3, "medal_type >= 1 && medal_type <= 3", "medals.c", 0x41);
-    FRONTEND_ASSERT(level < MAX_LEVELS, "level < MAX_LEVELS", "medals.c", 0x42);
+    FE_ASSERT(medalType != 0 && medalType <= 3, "medal_type >= 1 && medal_type <= 3", "medals.c", 0x41);
+    FE_ASSERT(level < MAX_LEVELS, "level < MAX_LEVELS", "medals.c", 0x42);
     const u8* rec = g_MedalInfo + ((u32)level * 3 - 1 + medalType) * 0xc;
     g_MedalReqTemp.maxTime = (u32)(s32)(*(const f32*)rec * 60.0f);   // minutes -> seconds
     g_MedalReqTemp.minScore = *(const u16*)(rec + 4);

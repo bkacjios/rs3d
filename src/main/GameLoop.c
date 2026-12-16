@@ -1,4 +1,4 @@
-// src/main/GameLoop.c and data.c (platform): mode handlers and resource helpers
+// src/main/GameLoop.c and data.c: mode handlers and resource helpers
 // of the game thread. Decompiled from ROGUE SQUADRON.EXE v1.0.
 // GameLoop_Init / Run / Shutdown and main_GameStateLoop are still original.
 #include "re/hook.h"
@@ -22,7 +22,7 @@
 #define g_KeyboardState  RE_GLOBAL(0x00704980, GsysKeyboardState)
 #define g_MouseState     RE_GLOBAL(0x007041F0, GsysMouseState)
 
-u8 __fastcall gsys_SetInputBuffer(u8 kind, void* buffer);   // gsys/gsys_input.cpp
+u8 __fastcall gsys_SetInputBuffer(u8 kind, void* buffer);   // gsys/gsys_input.c
 
 RE_FUNC(0x0048BA54, u8,   __cdecl,   Speech_IsIdle, ());
 RE_FUNC(0x0047EF53, void, __cdecl,   Fade_Request, (u32* color, u32 arg));
@@ -137,7 +137,7 @@ void __stdcall App_GameThreadMain(GsysThread* self)
 }
 RE_HOOK(0x0046CC00, App_GameThreadMain);
 
-// ---- loop event handlers (platform, round 2) ------------------------------------
+// ---- loop event handlers ------------------------------------
 // The loop-event table (0x5f8620) maps event bits of g_LoopEvents to these handlers;
 // a handler returns nonzero to clear its bit.
 #define g_LoopMode        RE_GLOBAL(0x00704D28, u32)

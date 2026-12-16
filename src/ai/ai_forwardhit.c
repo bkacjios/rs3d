@@ -1,6 +1,6 @@
 // Ai_ForwardHit (0x00403c00) belongs to src/ai/ai_movement.c. It lives in its own file while
 // src/Objects/objects.h still binds it (RE_FUNC); ai_movement.c includes objects.h for
-// Actor_Find. Move it back once missions drops that binding.
+// Actor_Find.
 #include "ai/ai.h"
 #include "main/sim.h"
 

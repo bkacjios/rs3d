@@ -1,4 +1,4 @@
-// gsys/gsys_ff.c (platform): force feedback effect slots on top of DirectInput 5 effects.
+// gsys/gsys_ff.c: force feedback effect slots on top of DirectInput 5 effects.
 // 16 slots at 007acee0 (12 bytes: persistent, id, data); ids are increasing serials.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"

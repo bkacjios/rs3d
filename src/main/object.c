@@ -18,7 +18,7 @@
 #define g_modelSimpleFree   RE_GLOBAL(0x0064B708, s32)
 #define g_modelSimpleStack  RE_ARRAY(0x0064B710, u8)
 #define g_modelSimpleUsed   RE_GLOBAL(0x00704CCC, s32)
-#define g_SphereFreeCount   RE_GLOBAL(0x007079E0, u16)  // s32 in platform's globals; used as u16
+#define g_SphereFreeCount   RE_GLOBAL(0x007079E0, u16)  // s32 in the globals; used as u16
 #define g_sphereSlotStack   RE_ARRAY(0x00707A00, u8)
 
 #define k_snapEpsilon       RE_GLOBAL(0x005C0398, double)  // 1e-7
@@ -826,7 +826,7 @@ RE_HOOK(0x004724C7, Model_LocatorIterNext);
 // Drawing and loading (round 19)
 
 #define g_RenderFrameCount   RE_GLOBAL(0x00704FE4, u32)
-#define g_inFrontend RE_GLOBAL(0x007041CF, u8)     // set in the frontend (audio: g_audioDataStatic)
+#define g_inFrontend RE_GLOBAL(0x007041CF, u8)     // set in the frontend (g_audioDataStatic)
 #define g_defaultLodDist     RE_ARRAY(0x005F9570, f32)
 #define g_LevelResGroup      RE_GLOBAL(0x007051F0, s32)
 #define g_GameThreadId       RE_GLOBAL(0x00704FF0, u32)

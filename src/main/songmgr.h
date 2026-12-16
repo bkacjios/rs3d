@@ -1,4 +1,4 @@
-// audio: SongMgr types. Mirrors types/52_audio_game.h.
+// SongMgr types. Mirrors types/52_game.h.
 #pragma once
 #include <stdint.h>
 

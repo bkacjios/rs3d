@@ -282,7 +282,7 @@ char* __cdecl Bridge_FormatLevelName(u8 level, u8 variant)
 }
 RE_HOOK(0x004472C4, Bridge_FormatLevelName);
 
-#define BR_ASSERT(cond, text, line) FRONTEND_ASSERT(cond, text, "select_level.c", line)
+#define BR_ASSERT(cond, text, line) FE_ASSERT(cond, text, "select_level.c", line)
 RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
 RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));

@@ -187,11 +187,11 @@ __attribute__((noipa)) void __cdecl Starfield_BuildMesh(f32* s)
         break;
     case 2:
     case 3:
-        FRONTEND_ASSERT(false, "FALSE", "title.c", 0x101d);
+        FE_ASSERT(false, "FALSE", "title.c", 0x101d);
         break;
     }
     if (numTiles > TITLE_MAX_POLYGON_TILES)
-        FRONTEND_ASSERT(false, "num_tiles <= TITLE_MAX_POLYGON_TILES", "title.c", 0x1021);
+        FE_ASSERT(false, "num_tiles <= TITLE_MAX_POLYGON_TILES", "title.c", 0x1021);
 
     *(u16*)m = (u16)numTiles;
     *(u32*)(m + 0x64) = numTiles * 4;
@@ -323,7 +323,7 @@ RE_HOOK(0x00453549, Starfield_BuildMesh);
 void* __cdecl Star_Alloc(void)
 {
     u8* s = (u8*)gsys_malloc(0x18, 0);
-    FRONTEND_ASSERT(s != NULL, "swap", "title.c", 0xf83);
+    FE_ASSERT(s != NULL, "swap", "title.c", 0xf83);
     *(void**)(s + 0x14) = Starfield_Create();
     return s;
 }
@@ -581,7 +581,7 @@ RE_HOOK(0x0045B612, Intro_InitState);
 u32* __cdecl Credits_Alloc(void)
 {
     u32* c = (u32*)gsys_malloc(0x64, 0);
-    FRONTEND_ASSERT(c != NULL, "c", "title.c", 0x1888);
+    FE_ASSERT(c != NULL, "c", "title.c", 0x1888);
     memset(c, 0, 0x64);
     Font_Load(g_FrontendPool, 9, 0x12, 0x1000);
     Font_AddLayersToPool(9, 0x14);
@@ -610,7 +610,7 @@ typedef struct Slider {
 Slider* __cdecl Slider_Alloc(Backdrop* a, s16 x, s16 y)
 {
     Slider* s = (Slider*)gsys_malloc(0x78, 0);
-    FRONTEND_ASSERT(s != NULL, "slider", "title.c", 0x14b3);
+    FE_ASSERT(s != NULL, "slider", "title.c", 0x14b3);
     memset(s, 0, 0x78);
     FontLayer* src = Backdrop_GetLayer(a);
     s->knob.x = (f32)x;
@@ -1032,7 +1032,7 @@ void __cdecl Title_FormatMedals(const u8* medals)
     char text[0x40];
     if (medals) {
         for (u8 i = 0; i < 0x13; i++) {
-            FRONTEND_ASSERT(medals[i] <= 3, "medal_array[i] <= MEDAL_GOLD", "title.c", 0xb54);
+            FE_ASSERT(medals[i] <= 3, "medal_array[i] <= MEDAL_GOLD", "title.c", 0xb54);
             count[medals[i]]++;
         }
     }
@@ -1187,7 +1187,7 @@ void __cdecl TitleText_Place(s32 t, u8 a, f32 b);
 void* __cdecl TitleText_Create(void)
 {
     u8* t = (u8*)gsys_malloc(0x14d4, 0);
-    FRONTEND_ASSERT(t != NULL, "tl", "title.c", 0x11bd);
+    FE_ASSERT(t != NULL, "tl", "title.c", 0x11bd);
     memset(t, 0, 0x14d4);
     hal_MtxIdentity((HalMatrix*)(t + 0x1c));
     hal_MtxIdentity((HalMatrix*)(t + 0x68));
@@ -1219,7 +1219,7 @@ void* __cdecl TitleText_Create(void)
         *(u32*)(b + 4) = 0xe0c9345;
         *(u32*)(b + 8) = 0;
         u16 mat = Font_GetAlphaMaterial(5, (*(const u8**)RE_ADDR(0x005F2D00))[i]);
-        FRONTEND_ASSERT(mat != 0xffff, "mat_id != HAL_MATERR", "title.c", 0x11e7);
+        FE_ASSERT(mat != 0xffff, "mat_id != HAL_MATERR", "title.c", 0x11e7);
         *(u32*)(a + 8) = (u32)mat << 16;
         *(u32*)(b + 8) = (u32)mat << 16;
         *(s16*)(a + 0xc) = (s16)(i << 2);
@@ -1262,12 +1262,12 @@ void __cdecl Credits_AllocLines(s32 c)
     for (u8 i = 0; i < 0x10; i++) {
         if (i >= 2) {
             lines[i] = (u32)gsys_malloc(0x80, 0);
-            FRONTEND_ASSERT(lines[i] != 0, "c->Mid[i-2]", "title.c", 0x19b8);
+            FE_ASSERT(lines[i] != 0, "c->Mid[i-2]", "title.c", 0x19b8);
         }
     }
     lines[0] = (u32)gsys_malloc(0x1000, 0);
     lines[1] = (u32)gsys_malloc(0x1000, 0);
-    FRONTEND_ASSERT(lines[0] != 0 && lines[1] != 0, "c->Left && c->Right", "title.c", 0x19be);
+    FE_ASSERT(lines[0] != 0 && lines[1] != 0, "c->Left && c->Right", "title.c", 0x19be);
     *(u32*)(c + 0x58) = 0;
     *(f32*)(c + 0x5c) = 18.5f;
 }
@@ -1281,7 +1281,7 @@ RE_FUNC(0x004876F2, void, __cdecl, SfxObj_InitEffects, (void));
 void* __cdecl Ending_CreateShuttle(void)
 {
     u8* s = (u8*)gsys_malloc(0x50, 0);
-    FRONTEND_ASSERT(s != NULL, "mb", "title.c", 0x1d4f);
+    FE_ASSERT(s != NULL, "mb", "title.c", 0x1d4f);
     memset(s, 0, 0x50);
     for (u8 i = 0; i < 0x12; i++)
         Model_LoadPackage(*(const char**)((u8*)RE_ADDR(0x005F3290) + i * 16), NULL, 0, 0);
@@ -1384,7 +1384,7 @@ void __cdecl Ending_UpdateShuttle(void* view, u8* s, f32 fade, f32 dt)
             }
             s[1] = (u8)(s[1] + (crt_rand() & 1) + 1) % 0x12;
             S_U32(0x10) = (u32)Model_CreateInst(*(const char**)(ENDSHUTTLE_REC(s[1]) + 4));
-            FRONTEND_ASSERT(S_U32(0x10) != 0, "mb->Instance", "title.c", 0x1db0);
+            FE_ASSERT(S_U32(0x10) != 0, "mb->Instance", "title.c", 0x1db0);
             S_U32(0x14) = (u32)Glow_Create((void*)S_U32(0x10));
             if (*(s16*)(S_U32(0x14) + 2) < 0) {
                 gsys_free((void*)S_U32(0x14));
@@ -1449,7 +1449,7 @@ void __cdecl Passcode_Screen(s32 tableBase, u8* st, u32 player, f32 dt, f32 fade
     char name[0x14 + 4];
     f32 amp = 0.0f;   // slide amount 0..254 (ebp-8)
 
-    FRONTEND_ASSERT(st != NULL, "h_state", "title.c", 0x1350);
+    FE_ASSERT(st != NULL, "h_state", "title.c", 0x1350);
 
     switch (st[0]) {
     case 0: {
@@ -1698,7 +1698,7 @@ void __cdecl Title_InitGoldMedals(void)
     g_RenderFrameCount = 0;
     TexAnim_Init(4);
     RE_GLOBAL(0x0064A974, u16) = Glow_LoadTexture("frontend/gold_TM");
-    FRONTEND_ASSERT(RE_GLOBAL(0x0064A974, u16) != 0xffff, "RefMat != HAL_MATERR", "title.c", 0xb9c);
+    FE_ASSERT(RE_GLOBAL(0x0064A974, u16) != 0xffff, "RefMat != HAL_MATERR", "title.c", 0xb9c);
     Font_LoadEffectMaterials(1);
     Font_Load(g_FrontendPool, 5, 0xd, 0x20);
     Font_Load(g_FrontendPool, 8, 0x11, 0x400);
@@ -1807,7 +1807,7 @@ RE_HOOK(0x00452006, Menu_FindItem);
 void* __cdecl Starfield_Create(void)
 {
     u8* m = (u8*)gsys_malloc(0x1364, 0);
-    FRONTEND_ASSERT(m != NULL, "tl", "title.c", 0xfd1);
+    FE_ASSERT(m != NULL, "tl", "title.c", 0xfd1);
     memset(m, 0, 0x1364);
     hal_MtxIdentity((HalMatrix*)(m + 0x20));
     *(u8**)(m + 0x14) = m + 0x50;
@@ -1999,7 +1999,7 @@ void __cdecl Intro_Run(void)
     Model_LoadPackage("frontend/mempak/mempak", NULL, 0, 0);
     u8* obj = (u8*)Model_CreateInst("mempak");
     Model_SetDrawFlags(obj, NULL, 0x30800000, 0);
-    FRONTEND_ASSERT(obj != NULL, "Pak != NULL", "title.c", 0x1a97);
+    FE_ASSERT(obj != NULL, "Pak != NULL", "title.c", 0x1a97);
 #elif defined(RE_FIXES)
     u8* obj = NULL;   // RE_FIXES: skip the model path instead of using an unset pointer
 #else
@@ -2126,7 +2126,7 @@ static void Credits_PlaceLayer(char* text, s32 layer, s16 groupSize, s16 grp, f3
     *curY = (f32)((double)h * (double)l->scaleY + (double)l->y + 5.0);
 }
 
-#define CR_COLON_ASSERT(ch, line) FRONTEND_ASSERT((ch) == ':', "chr == ':'", "title.c", line)
+#define CR_COLON_ASSERT(ch, line) FE_ASSERT((ch) == ':', "chr == ':'", "title.c", line)
 
 // 00459da0: parse one credits page from the script at c[0] into font 9 layers. Returns the mask of the layers
 // used, 0 when the page asks for "m:1" (leave). The text buffer starts at -1: the first character after a
@@ -2193,14 +2193,14 @@ u32 __cdecl Credits_Parse(u32* c)
                 Credits_PlaceLayer(buf, layer, groupSize, grp, scale[prevType], &curY);
             layer++;
             len = 0;
-            FRONTEND_ASSERT((u32)layer < 0x10, "curr_layer < CREDIT_NUM_LAYERS", "title.c", 0x1935);
+            FE_ASSERT((u32)layer < 0x10, "curr_layer < CREDIT_NUM_LAYERS", "title.c", 0x1935);
             break;
         case 'p': {
             ch = *(*pp)++;
             CR_COLON_ASSERT(ch, 0x193a);
             s16 gap = (s16)(**pp - '0');
             (*pp)++;
-            FRONTEND_ASSERT(gap <= 9, "gap <= 9", "title.c", 0x193c);
+            FE_ASSERT(gap <= 9, "gap <= 9", "title.c", 0x193c);
             curY = (f32)((double)(s32)(gap * (s16)Font_GetHeight(9)) / (double)2.0f + (double)curY);
             break;
         }
@@ -2209,7 +2209,7 @@ u32 __cdecl Credits_Parse(u32* c)
             CR_COLON_ASSERT(ch, 0x1942);
             groupSize = (s16)(**pp - '0');
             (*pp)++;
-            FRONTEND_ASSERT(groupSize >= 1 && groupSize <= 3, "curr_groupsize >= 1 && curr_groupsize <= 3", "title.c", 0x1944);
+            FE_ASSERT(groupSize >= 1 && groupSize <= 3, "curr_groupsize >= 1 && curr_groupsize <= 3", "title.c", 0x1944);
             groupY = curY;
             break;
         case 'e':
@@ -2217,7 +2217,7 @@ u32 __cdecl Credits_Parse(u32* c)
             CR_COLON_ASSERT(ch, 0x194a);
             grp = (s16)(**pp - '0');
             (*pp)++;
-            FRONTEND_ASSERT(grp >= 1 && grp <= groupSize, "grp >= 1 && grp <= curr_groupsize", "title.c", 0x194c);
+            FE_ASSERT(grp >= 1 && grp <= groupSize, "grp >= 1 && grp <= curr_groupsize", "title.c", 0x194c);
             curY = groupY;
             break;
         case 'l':
@@ -2244,7 +2244,7 @@ u32 __cdecl Credits_Parse(u32* c)
                 return 0;
             break;
         default:
-            FRONTEND_ASSERT(false, "FALSE", "title.c", 0x1983);
+            FE_ASSERT(false, "FALSE", "title.c", 0x1983);
             break;
         }
     }
@@ -2315,7 +2315,7 @@ u32 __cdecl Credits_Layout(u32* c, f32 dt)
             continue;
         }
         if (ch == '#') {
-            FRONTEND_ASSERT(midIdx < 16, "curr_mid_layer<16", "title.c", 0x19f8);
+            FE_ASSERT(midIdx < 16, "curr_mid_layer<16", "title.c", 0x19f8);
             curLine = midIdx;
             if (inView) {
                 midIdx++;
@@ -2357,20 +2357,20 @@ u32 __cdecl Credits_Layout(u32* c, f32 dt)
 
     Font_SetLayoutMode(0x10, 0, 0);
     Font_SetText(9, (char*)c[6], 0, -7, (s16)(s32)yTop);
-    FRONTEND_ASSERT(crt_strlen((char*)c[6]) < 4000, "strlen(c->Left) < 4000", "title.c", 0x1a21);
+    FE_ASSERT(crt_strlen((char*)c[6]) < 4000, "strlen(c->Left) < 4000", "title.c", 0x1a21);
     FontLayer* l = Font_GetLayer(9, 0);
     l->scaleY = 0.5f;
     l->scaleX = 0.5f;
     Font_SetLayoutMode(1, 0, 0);
     Font_SetText(9, (char*)c[7], 1, 7, (s16)(s32)yTop);
-    FRONTEND_ASSERT(crt_strlen((char*)c[7]) < 4000, "strlen(c->Right) < 4000", "title.c", 0x1a28);
+    FE_ASSERT(crt_strlen((char*)c[7]) < 4000, "strlen(c->Right) < 4000", "title.c", 0x1a28);
     l = Font_GetLayer(9, 1);
     l->scaleY = 0.5f;
     l->scaleX = 0.5f;
     Font_SetLayoutMode(2, 0x280, 0);
     for (u8 i = 2; i < midIdx; i++) {
         Font_SetText(9, (char*)c[6 + i], i, -0x140, (s16)(s32)lineY[i]);
-        FRONTEND_ASSERT(crt_strlen((char*)c[6 + i]) < 0x80, "strlen(c->Mid[i-2]) < 128", "title.c", 0x1a31);
+        FE_ASSERT(crt_strlen((char*)c[6 + i]) < 0x80, "strlen(c->Mid[i-2]) < 128", "title.c", 0x1a31);
         Font_CentreLayer(9, i, 0.6f);
     }
     c[4] = (1u << midMax) - 1;
@@ -2830,7 +2830,7 @@ void __cdecl Title_CreateLogo(void)
     shadow->rgba[2] = 0;
     shadow->rgba[3] = 0;
     shadow->materials = (u16*)gsys_malloc((u32)l->numChars * 2 * l->unk_0a, 0);
-    FRONTEND_ASSERT(shadow->materials != NULL, "LogoShadowLayer.map", "title.c", 0x9fd);
+    FE_ASSERT(shadow->materials != NULL, "LogoShadowLayer.map", "title.c", 0x9fd);
     hal_MemCopy(shadow->materials, l->materials, (u32)l->numChars * 2 * l->unk_0a);
     for (u16 y = 0; y < l->unk_0a - 1; y++)
         for (u16 x = 0; x < l->numChars - 1; x++)
@@ -2845,7 +2845,7 @@ void __cdecl Title_CreateLogo(void)
     char name[16];
     crt_sprintf(name, "the_head%d", (s32)head);
     RE_GLOBAL(0x0064A87C, Backdrop*) = Backdrop_CreateBlank(name, 0x20, 0x20, 0);
-    FRONTEND_ASSERT(RE_GLOBAL(0x0064A87C, Backdrop*) != NULL, "SkywalkerHead", "title.c", 0xa13);
+    FE_ASSERT(RE_GLOBAL(0x0064A87C, Backdrop*) != NULL, "SkywalkerHead", "title.c", 0xa13);
     l = Backdrop_GetLayer(RE_GLOBAL(0x0064A87C, Backdrop*));
     l->flags |= 3;
     Backdrop_SetPosition(RE_GLOBAL(0x0064A87C, Backdrop*), 0xa4, -150);
@@ -3015,7 +3015,7 @@ void __cdecl SaveSlots_Load(void)
         if (mask & (1u << i)) {
             ProfileProgress* p = Save_GetSlot((u8)i);
             *(ProfileProgress**)(c + 0xc) = p;
-            FRONTEND_ASSERT(p != NULL, "Slot[i].SavedGame", "title.c", 0xa35);
+            FE_ASSERT(p != NULL, "Slot[i].SavedGame", "title.c", 0xa35);
             u8 level = ((u8*)*(void**)(c + 0xc))[0x16];
             if (level > 0xf)
                 level = 0xf;
@@ -3340,7 +3340,7 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
         char name[12];
         sprintf(name, "layer_%d", 2 - i);
         u8* node = (u8*)Model_FindNode(model, name, NULL);
-        FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0x1648);
+        FE_ASSERT(node != NULL, "tn", "title.c", 0x1648);
         memcpy(node + 0x1c, &mtx, 0x30);
         *(u32*)node = list[0];
         if (*(u32*)node != 0)
@@ -3398,7 +3398,7 @@ static void TitleNode_Push(u32* head, void* model, int n, const HalMatrix* mtx, 
     char name[16];
     sprintf(name, "layer_%d", n);
     u8* node = (u8*)Model_FindNode(model, name, NULL);
-    FRONTEND_ASSERT(node != NULL, "tn", "title.c", line);
+    FE_ASSERT(node != NULL, "tn", "title.c", line);
     memcpy(node + 0x1c, mtx, 0x30);
     *(u32*)node = head[0];
     if (*(u32*)node != 0)
@@ -3615,7 +3615,7 @@ u8 __cdecl TitleText_Update(u32* t, u8* u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 
     u8 idx = (u8)(s32)(crt_fmod((double)(*pos + 270.0f + 0.040277779f), 360.0) / 360.0 * 29.0 + 0.75);
     if (idx >= 0x1d)
         idx -= 0x1d;
-    FRONTEND_ASSERT(idx < 0x1d, "j < TITLE_NUM_LETTERS", "title.c", 0x129e);
+    FE_ASSERT(idx < 0x1d, "j < TITLE_NUM_LETTERS", "title.c", 0x129e);
     if (idx != u[0x14d0]) {
         if (u[0x14d0] != 0xff) {
             TitleText_Place((s32)u, u[0x14d0], 1.0f);
@@ -3772,10 +3772,10 @@ static void TitleText_LoadModel(void)
 {
     Model_LoadPackage("frontend/helmet/helmet", NULL, 0, 0);
     RE_GLOBAL(0x0064A96C, void*) = Model_CreateInst("helmet");
-    FRONTEND_ASSERT((RE_GLOBAL(0x0064A96C, void*) != NULL), "Helmet", "title.c", 0xc26);
+    FE_ASSERT((RE_GLOBAL(0x0064A96C, void*) != NULL), "Helmet", "title.c", 0xc26);
     Model_SetDrawFlags(RE_GLOBAL(0x0064A96C, void*), NULL, 0x60000, 0);
     u8* node = (u8*)Model_FindNode(RE_GLOBAL(0x0064A96C, void*), "layer_0", NULL);
-    FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0xc2b);
+    FE_ASSERT(node != NULL, "tn", "title.c", 0xc2b);
     *(u32*)(*(u8**)(*(u8**)(node + 0x10) + 8) + 0xc) |= 0x800000;
 }
 
@@ -3784,7 +3784,7 @@ static void Title_LoadModels(void)
 {
     Model_LoadPackage("frontend/controller/controller", NULL, 0, 0);
     RE_GLOBAL(0x0064A5A0, void*) = Model_CreateInst("controller");
-    FRONTEND_ASSERT((RE_GLOBAL(0x0064A5A0, void*) != NULL), "Controller", "title.c", 0xbf7);
+    FE_ASSERT((RE_GLOBAL(0x0064A5A0, void*) != NULL), "Controller", "title.c", 0xbf7);
     Model_SetDrawFlags(RE_GLOBAL(0x0064A5A0, void*), NULL, 0x1060000, 0);
     TitleText_LoadModel();
     RebelLogo_Load(1, 0);
@@ -3798,14 +3798,14 @@ void __cdecl RebelLogo_Load(s8 a, s8 b)
     Model_LoadPackage("gnrc_stuff/r_logo_ref", NULL, 0, 0);
     for (u8 i = 0; i < ((u8)a ? 3 : 1); i++) {
         g_RebelLogoInst[i] = Model_CreateInst("r_logo_ref");
-        FRONTEND_ASSERT(g_RebelLogoInst[i] != NULL, "RebelLogo[i]", "title.c", 0xc0c);
+        FE_ASSERT(g_RebelLogoInst[i] != NULL, "RebelLogo[i]", "title.c", 0xc0c);
         Model_SetDrawFlags(g_RebelLogoInst[i], NULL, 0x460008, 0);
         if ((u8)a)
             Model_SetDrawFlags(g_RebelLogoInst[i], NULL, 0x200000, 0);
     }
     if ((u8)b) {
         g_RebelFaceNode = (u8**)Model_FindNamed2C(g_RebelLogoInst[0], "wnd_a");
-        FRONTEND_ASSERT(g_RebelFaceNode != NULL, "RebelRefFaceNode", "title.c", 0xc15);
+        FE_ASSERT(g_RebelFaceNode != NULL, "RebelRefFaceNode", "title.c", 0xc15);
         *(u32*)(*g_RebelFaceNode + 0xc) = (*(u32*)(*g_RebelFaceNode + 0xc) & ~8u) | 0x1000000;
         Model_RemapMaterial(*g_RebelFaceNode, 0xffff, g_FrontendMaterial);
     } else {
@@ -3821,13 +3821,13 @@ void __cdecl Medal_LoadModel(void)
 {
     Model_LoadPackage("frontend/medal/medal", NULL, 0, 0);
     g_MedalModel = Model_CreateInst("medal");
-    FRONTEND_ASSERT(g_MedalModel != NULL, "Medal", "title.c", 0x1606);
+    FE_ASSERT(g_MedalModel != NULL, "Medal", "title.c", 0x1606);
     Model_SetDrawFlags(g_MedalModel, NULL, 0x1060000, 0);
     for (u8 i = 0; i < 3; i++) {
         char name[16];
         sprintf(name, "layer_%d", i);
         u8* node = (u8*)Model_FindNode(g_MedalModel, name, NULL);
-        FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0x160e);
+        FE_ASSERT(node != NULL, "tn", "title.c", 0x160e);
         g_MedalLayerObj[i] = *(u8**)(*(u8**)(node + 0x10) + 8);
         *(u32*)(g_MedalLayerObj[i] + 0xc) &= 0xfffffff7u;
         Model_RemapMaterial(g_MedalLayerObj[i], 0xffff, g_FrontendMaterial);
@@ -4101,7 +4101,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         break;
     }
     m->count = i;
-    FRONTEND_ASSERT(m->count <= 8, "i <= TITLE_MAX_ENTRIES", "title.c", 0xded);
+    FE_ASSERT(m->count <= 8, "i <= TITLE_MAX_ENTRIES", "title.c", 0xded);
     m->mask = 0;
     for (u8 k = 0; k < m->count; k++)
         if (strlen(m->items[k]) != 0)
@@ -4370,7 +4370,7 @@ void __cdecl Ending_Run(u8 a)
                         break;
                     }
                 }
-                FRONTEND_ASSERT(group != -1, "group != -1L", "title.c", 0x1c78);
+                FE_ASSERT(group != -1, "group != -1L", "title.c", 0x1c78);
                 Audio_FreeSong(-1);
                 sndPopGroup();
                 Audio_PushGroup((u16)group);
@@ -4486,7 +4486,7 @@ void __cdecl Title_CreateLayer(u8** list, f32 b, f32 c, f32 d)
         char name[16];
         crt_sprintf(name, "layer_%d", 4 - i);
         u8* node = (u8*)Model_FindNode(RE_GLOBAL(0x0064A5A0, void*), name, NULL);
-        FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0xc7a);
+        FE_ASSERT(node != NULL, "tn", "title.c", 0xc7a);
         memcpy(node + 0x1c, &m, 0x30);
         *(u8**)node = *list;                    // link at the head of the list (next at +0, prev at +4)
         if (*(u8**)node != NULL)
@@ -4991,7 +4991,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             nextScreen = M8(menu, 5);
             goto L0b87;
         default:
-            FRONTEND_ASSERT(0, "FALSE", "title.c", 0x619);
+            FE_ASSERT(0, "FALSE", "title.c", 0x619);
             goto L127b;
         }
     L0b87:;                                            // switch to screen `nextScreen`: new backdrop name

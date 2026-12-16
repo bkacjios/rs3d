@@ -1323,7 +1323,7 @@ void __cdecl FF_StopAll(void);   // src/gsys/cifr.c
 void __cdecl Craft_FreeAttached(CraftVars* cv);
 // Smoke trail object following objId; returns its id or 0xffff.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
-// audio effects. Argument lists from the call sites (the annotations differ):
+// effects. Argument lists from the call sites (the annotations differ):
 RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (ObjBody* pos, f32 scale));
 RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (ObjBody* at, f32 halfWidth, f32 halfLength, u32 type));
 
@@ -1611,7 +1611,7 @@ RE_HOOK(0x00413576, Craft_InCrashGrace);
 #define g_LastPilotLine   RE_GLOBAL(0x005E9380, s32)   // Craft_SayOnce/SayWarning: last line spoken
 #define g_PilotLines      RE_ARRAY(0x00645E80, s32)    // [14] say-once speech ids (Craft_SayOnce)
 #define g_PilotLineSaid   RE_ARRAY(0x00645F58, u8)     // [14] 1 once the line was spoken
-#define g_SavedCheatFlags RE_GLOBAL(0x00704948, u32)   // frontend: session cheat bits
+#define g_SavedCheatFlags RE_GLOBAL(0x00704948, u32)   // session cheat bits
 #define g_MissionOver     RE_GLOBAL(0x007064A0, u8)    // [I] set at the end of a mission: hits ignored
 #define g_ObjLists        RE_ARRAY(0x007071A0, u16)
 #define g_GameInfoFlags1  RE_GLOBAL(0x00704240, u32)   // bits 0x20 / 0x40: no craft force effects [I]
@@ -1734,7 +1734,7 @@ RE_HOOK(0x0040E72D, Craft_SetKnockback);
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
 RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
 // CraftFx_* are in src/craft/craft_fx.c (declared in craft/craft_fn.h).
-// audio effects; argument lists from the call sites.
+// effects; argument lists from the call sites.
 RE_FUNC(0x0048AEEA, void, __cdecl, SongMgr_Stub2, (void));   // empty; the caller pushes (0, 0)
 
 // 0x0041384e: the 14 say-once pilot lines become unsaid; their ids depend on the level
@@ -1914,7 +1914,7 @@ RE_HOOK(0x00413AD6, Craft_OnHit);
 // ---------------------------------------------------------------------------------------------
 // Start position (0x0040e765, 0x0040eaea)
 
-// Level actor fields read by the start code (records of g_LevelActors, see types/40_missions_mission.h).
+// Level actor fields read by the start code (records of g_LevelActors, see types/40_mission.h).
 typedef struct StartActor StartActor;
 struct StartActor {
     u16  type;          // +0x00 2 = checkpoint (respawn point)

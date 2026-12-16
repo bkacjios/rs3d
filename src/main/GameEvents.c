@@ -3,7 +3,7 @@
 //
 // A slot fires its function once, either when a game flag / counter condition holds (kind 0)
 // or when its delay has run out (kind 1). Slots of kind 1 are added by GameLoop_AddDeferredCall
-// (platform).
+//
 #include "main/object.h"
 #include "main/extern.h"
 

@@ -35,7 +35,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt);   // camera.c
 #define g_ListenerVel      RE_GLOBAL(0x00707AC0, HalVec3)
 #define g_ListenerHeading  RE_GLOBAL(0x00707AA0, HalVec3)
 #define g_ListenerUp       RE_GLOBAL(0x00707AB0, HalVec3)
-#define g_AudioListener    ((void*)RE_ADDR(0x0064AD58))   // SND_LISTENER (audio)
+#define g_AudioListener    ((void*)RE_ADDR(0x0064AD58))   // SND_LISTENER
 RE_FUNC(0x0058AEB7, u32, __fastcall, cam_sndUpdateListener, (void* li, HalVec3* pos, HalVec3* vel, HalVec3* heading,
                                                               HalVec3* up, u8 vol));   // sndUpdateListener
 
@@ -754,7 +754,7 @@ static void Camera_PickHandOff(s32 vp, CraftVars* cv, Camera* from, s32 slot)
 //   actions 0x1e, 0x1f, 0x20: slots 11, 10, 12. 0x21: cockpit to slot 2, else slot 0.
 //   actions 0x1a, 0x1b, 0x1c: cockpit look left/right/front (14, 15, 0), else 6, 8, 7.
 //   action 0x1d: slot 9.
-// The debug code at the end is switched off in the original (if (0)): a pause turns into the free-look
+// The debug code at the end is constant false in the original (if (0)): a pause turns into the free-look
 // camera (tracking camera 1 at the craft), and a second step goes back to the craft's own camera.
 void __cdecl Camera_Control(f32 dt)
 {
@@ -1680,7 +1680,7 @@ void __cdecl Camera_Frame(f32 dt)
 }
 RE_HOOK(0x004645A1, Camera_Frame);
 
-// hal (renderer), hooked in src/hal.
+// hal, hooked in src/hal.
 s32 hal_GetVendorQuirk(void);
 u8 hal_FinishView(void);
 u8 __fastcall hal_SetClearRectList(void* list);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Partial-register mask selects (tools/missions/partial_masks.py) inside the functions hooked in the given C files,
+"""Partial-register mask selects (tools/partial_masks.py) inside the functions hooked in the given C files,
 each matched against the C body of its hook. Used by tools/check.sh.
 
     tools/check_masks.py [--src-root DIR] FILE.c...
@@ -13,7 +13,6 @@ Exit status: 1 if any WRONG.
 import os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'missions'))
 import fn  # noqa: E402
 from partial_masks import scan, signed  # noqa: E402
 

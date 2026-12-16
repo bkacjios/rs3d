@@ -3,12 +3,12 @@
 # (all switches off, RE_FIXES + RE_GOG on, RE_V10 on), audit the hooks in FILES against the fresh DLL, and check the
 # partial-register mask selects of the hooked functions.
 #
-#   tools/check.sh [--name NAME] [-v] FILES...
+#   tools/check.sh [--tree NAME] [-v] FILES...
 #
 # FILES: paths relative to the repo or the cwd (src/*.c, headers, annotations...). A file that
 # no longer exists in the working tree is deleted from the check tree.
 # The check tree is private and persistent: $SCRATCH/<name>/tree (SCRATCH default
-# ~/.cache/rs-check, name default $USER-<hash of cwd>; pass --name when two builds share a cwd).
+# ~/.cache/rs-check, name default $USER-<hash of cwd>; pass --tree NAME for a second one).
 # It holds exactly HEAD plus FILES, never other uncommitted changes. Only files whose content
 # changed are rewritten, so Ninja rebuilds incrementally (build-off/, build-on/, build-v10/ next to the tree).
 # ccache is used when installed.
@@ -18,23 +18,23 @@
 # -v: all compiler errors and all mask lines.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
-BUILD_NAME="$USER-$(pwd -P | sha1sum | cut -c1-8)"
+NAME="$USER-$(pwd -P | sha1sum | cut -c1-8)"
 VERBOSE=0
 FILES=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --name) BUILD_NAME=$2; shift 2 ;;
+        --tree) NAME=$2; shift 2 ;;
         -v) VERBOSE=1; shift ;;
         -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) FILES+=("$1"); shift ;;
     esac
 done
 SCRATCH=${SCRATCH:-${XDG_CACHE_HOME:-$HOME/.cache}/rs-check}
-D=$SCRATCH/$BUILD_NAME
+D=$SCRATCH/$NAME
 TREE=$D/tree
 mkdir -p "$TREE"
 exec 9>"$D/lock"
-flock 9                                       # one check per build dir at a time
+flock 9                                       # one check per tree at a time
 
 # --- file list, relative to the repo ---
 REL=()
@@ -74,12 +74,12 @@ while IFS= read -r p; do mkdir -p "$TREE/$(dirname "$p")"; cp -- "$p" "$TREE/$p"
 mv "$D/want" "$D/have"; rm -f "$D/syncing" "$D/cp" "$D/ar" "$D/rm"
 
 # --- build the three configurations in parallel ---
-# ccache (when installed) with one shared cache, so build trees get each other's hits
+# ccache (when installed) with one shared cache, so all trees share hits
 LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER=)
 if command -v ccache >/dev/null; then
     LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER=ccache)
     export CCACHE_DIR=${CCACHE_DIR:-$HOME/.cache/ccache}
-    export CCACHE_BASEDIR=$D             # paths inside the tree hash the same for every tree
+    export CCACHE_BASEDIR=$D             # paths inside the tree hash the same in every tree
     export CCACHE_NOHASHDIR=1
 fi
 build() {   # $1 = off|on|v10
@@ -118,7 +118,7 @@ for p in "${REL[@]}"; do case "$p" in *.c) [ -f "$TREE/$p" ] && grep -q 'RE_HOOK
 if [ ${#CFILES[@]} -gt 0 ]; then
     if [ -f "$D/build-off/rogue_re.dll" ] && [ "${#FAIL[@]}" = 0 ]; then
         # compact lines: "addr name what orig->new" with only the differing counts
-        AUD=$(RS_DLL="$D/build-off/rogue_re.dll" python3 "$REPO/tools/missions/audit_hooks.py" "${CFILES[@]}" 2>&1 | sed "s|$TREE/||g" |
+        AUD=$(RS_DLL="$D/build-off/rogue_re.dll" python3 "$REPO/tools/audit_hooks.py" "${CFILES[@]}" 2>&1 | sed "s|$TREE/||g" |
             awk '/ orig ret=/ { match($0, /orig ret=(\S*) jcc=([0-9]+) call=([0-9]+) \| new ret=(\S*) jcc=([0-9]+) call=([0-9]+)/, m)
                     o = $1 " " $2
                     if ($0 ~ / RET( |$)/) o = o " RET ret " m[1] "->" m[4]

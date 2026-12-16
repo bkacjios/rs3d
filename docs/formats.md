@@ -1,7 +1,7 @@
-# Archive formats: answers from the code (insane)
+# Archive formats: answers from the code
 
 What the executable does with its archives. Addresses are rogue_game.exe virtual addresses.
-Types: `decomp/types/71_insane_bundle.h`. Annotations: `decomp/annotations/insane/parts/bundle.*.tsv`.
+Types: `decomp/types/71_bundle.h`. Annotations: `annotations/functions.tsv`.
 
 ## 1. BUND bundles (INSANE `Libs/insane/source/FILE/Bundle.c`, module `insane_bundle`)
 
@@ -16,7 +16,7 @@ Types: `decomp/types/71_insane_bundle.h`. Annotations: `decomp/annotations/insan
 | 0051ec8a | Bundle_FindLastDataBundle | Highest-numbered bundle in the current dir that has BNDT |
 | 0051f725 / 0051f8cf / 0051f89f | Bundle_Read / Seek / Tell | Entry I/O |
 
-Game configuration (`004ea42c` LecMain, `004ec466` CD check, both platform): tag 2 = `\scoundrel\data\fett\`,
+Game configuration (`004ea42c` LecMain, `004ec466` CD check): tag 2 = `\scoundrel\data\fett\`,
 tag 4 = `005036f0` (game disk-swap prompt), tag 3 = argument of `/l` (lookup log), tag 6 =
 `<registry "Source Dir">Rogue\Data\` (normal) or `<registry "CD Path">\Rogue\Data\` (CD mode, after the
 volume label check). Tag 5 (loose-file override dir) is never set by the game.
@@ -102,14 +102,14 @@ Lookup order for a name (`Bundle_Open`, read-only modes only; `r`, `rb`, not `r+
 
 First match wins. A name present in several bundles therefore resolves to the bundle that was read
 last, not to a fixed priority; the shipped bundles hold disjoint names (`BUNDLE.002` holds `*_P.SLB`).
-`$PRE_DISK_SWAP$` as a file name closes all bundle data files (`004ec147`, platform).
+`$PRE_DISK_SWAP$` as a file name closes all bundle data files (`004ec147`).
 Quirk: the "Looking for file %s (Hash %hx)" trace prints an uninitialized hash (computed later).
 
-## 2. DATA.HDR / DATA.DAT (gsys resource manager, platform)
+## 2. DATA.HDR / DATA.DAT (gsys resource manager)
 
 Not INSANE. Loaded by gsys (`00586a00` gsys_SetupPCResourceManager, `00586b90`
 gsys_RegisterResource, `005864c0` gsys_LoadResource, `00587480` gsys_GetResourceLength, `00586750`
-gsys_GetData, `00587060` gsys_FindResource). These functions belong to platform; insane only documents them.
+gsys_GetData, `00587060` gsys_FindResource).
 
 ### node flag 0x02 and field +0x08 [confirmed from code]
 
@@ -130,7 +130,7 @@ gsys_GetData, `00587060` gsys_FindResource). These functions belong to platform;
 
 ## 3. `*_TXT` string tables [confirmed]
 
-Decoded by `0048ca90` (src/main/TextResource.c, audio), not by INSANE:
+Decoded by `0048ca90` (src/main/TextResource.c), not by INSANE:
 
 ```
 u16 languageCount;      /* 5 */

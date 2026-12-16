@@ -74,7 +74,7 @@ __attribute__((noinline)) void __cdecl ProbeDroid_PlaySfx_1c(void* vars, f32 dt)
 RE_HOOK(0x004A42B4, ProbeDroid_PlaySfx_1c);
 
 // Original functions used below.
-void __cdecl RadarDish_UpdateSpin(void* vars);   // RadarDish.cpp (the probe's spin uses the same fields)
+void __cdecl RadarDish_UpdateSpin(void* vars);   // RadarDish.c (the probe's spin uses the same fields)
 
 // Idle timer (+0x58): 1 + |((rand & 0x7f) - 64) / 32|, in seconds, with the move timer (+0x54) cleared.
 static void ProbeDroid_RestartIdle(void* vars)
@@ -270,9 +270,9 @@ __attribute__((noinline)) void __cdecl ProbeDroid_UpdateMove(void* vars, f32 dt)
 }
 RE_HOOK(0x004A4886, ProbeDroid_UpdateMove);
 
-s32 __cdecl Model_DrawGrowing(void* view, ModelInst* inst, ObjFrame* frame, f32 scale, f32 grow);   // simulation object.c
+s32 __cdecl Model_DrawGrowing(void* view, ModelInst* inst, ObjFrame* frame, f32 scale, f32 grow);   // object.c
 static const char kProbeDroidFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ProbeDroid.c";
-typedef void(__cdecl* ProbeFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the audio prototype lists one)
+typedef void(__cdecl* ProbeFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the annotated prototype lists one)
 
 // Random unit-ish vector for the tumble axis (+0x7c): components in [-1, 1), drawn again while the vector is zero.
 static inline __attribute__((always_inline)) void ProbeDroid_RandomSpinAxis(void* vars)

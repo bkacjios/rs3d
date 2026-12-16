@@ -1,5 +1,5 @@
-// insane shared INSANE types for DLL source. Mirror of types/70_insane_lecshare.h and
-// types/71_insane_bundle.h (Ghidra-only); keep both in sync.
+// shared INSANE types for DLL source. Mirror of types/70_lecshare.h and
+// types/71_bundle.h (Ghidra-only); keep both in sync.
 #pragma once
 #include <stdint.h>
 

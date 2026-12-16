@@ -69,7 +69,7 @@ RE_HOOK(0x0043D9C4, Math_SmoothStep);
 void __cdecl Vec3_Lerp(f32* out, f32* a, f32* b, f32 t)
 {
     f32 inv = 1.0f - t;
-    FRONTEND_ASSERT(!(t < 0.0f || t > 1.0f), "t >= 0.0f && t <= 1.0f", "math_utility.c", 0xbf);
+    FE_ASSERT(!(t < 0.0f || t > 1.0f), "t >= 0.0f && t <= 1.0f", "math_utility.c", 0xbf);
     out[0] = b[0] * t + a[0] * inv;
     out[1] = b[1] * t + a[1] * inv;
     out[2] = b[2] * t + a[2] * inv;

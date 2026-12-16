@@ -1,4 +1,4 @@
-// insane INSANE file layers, DLL-side mirror of types/72_insane_file.h (Ghidra-only); keep both in sync.
+// INSANE file layers, DLL-side mirror of types/72_file.h (Ghidra-only); keep both in sync.
 #pragma once
 #include "Libs/insane/source/insane.h"
 

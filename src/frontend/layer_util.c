@@ -6,11 +6,11 @@
 // 0043a5b0: asserts maxLayers < 256 (the draw-list builder uses a 256-entry temp array).
 LayerPool* __cdecl LayerPool_Create(u16 maxLayers)
 {
-    FRONTEND_ASSERT(maxLayers < 256, "num_layers < 256", "layer_util.c", 0x29);
+    FE_ASSERT(maxLayers < 256, "num_layers < 256", "layer_util.c", 0x29);
     LayerPool* pool = (LayerPool*)gsys_malloc(8, 0);
-    FRONTEND_ASSERT(pool != NULL, "p", "layer_util.c", 0x2b);
+    FE_ASSERT(pool != NULL, "p", "layer_util.c", 0x2b);
     pool->items = (LayerPoolItem*)gsys_malloc((u32)maxLayers << 3, 0);
-    FRONTEND_ASSERT(pool->items != NULL, "p->Items", "layer_util.c", 0x2d);
+    FE_ASSERT(pool->items != NULL, "p->Items", "layer_util.c", 0x2d);
     pool->count = 0;
     pool->capacity = maxLayers;
     return pool;
@@ -29,7 +29,7 @@ RE_HOOK(0x0043A64C, LayerPool_Destroy);
 // Indices are u8 in the original, so a pool cannot be searched past 255 entries.
 void __cdecl LayerPool_Add(LayerPool* pool, FontLayer* layer, u8 priority)
 {
-    FRONTEND_ASSERT(pool->count < pool->capacity, "pool->NumLayers < pool->MaxNumLayers", "layer_util.c", 0x46);
+    FE_ASSERT(pool->count < pool->capacity, "pool->NumLayers < pool->MaxNumLayers", "layer_util.c", 0x46);
     for (u8 i = 0; i < pool->count; i++)
         if (pool->items[i].layer == layer)
             return;
@@ -109,7 +109,7 @@ RE_HOOK(0x0043A9D7, LayerPool_SetPriority);
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool)
 {
     FontLayer** list = (FontLayer**)gsys_malloc(0x400, 0);
-    FRONTEND_ASSERT(list != NULL, "layers", "layer_util.c", 0xbc);
+    FE_ASSERT(list != NULL, "layers", "layer_util.c", 0xbc);
     u8 n = 0;
     list[0] = NULL;
     for (u8 i = 0; i < pool->count; i++) {

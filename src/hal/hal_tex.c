@@ -1,7 +1,7 @@
 // HAL texture/material dispatch (hal/hal_material.c, 0x005696a0..0x00569e70).
 //
 // Textures are owned by the active backend (g_halDriverType 0 = Glide texture cache, 1 = Direct3D
-// surfaces); materials (hal_material.cpp) only hold a backend texture handle. These functions pick
+// surfaces); materials (hal_material.c) only hold a backend texture handle. These functions pick
 // the backend and add the material-level bookkeeping. Backend functions keep their register
 // arguments, so they are declared with the same __fastcall signatures.
 #include "re/hook.h"

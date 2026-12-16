@@ -1,5 +1,5 @@
-// audio: MusyX library structures and original-function bindings shared by src/musyx/*.cpp.
-// Layouts mirror types/50_audio_musyx.h (Ghidra side). All library state lives in EXE globals.
+// MusyX library structures and original-function bindings shared by src/musyx/*.c.
+// Layouts mirror types/50_musyx.h (Ghidra side). All library state lives in EXE globals.
 #pragma once
 #include "re/hook.h"
 #include <stdint.h>

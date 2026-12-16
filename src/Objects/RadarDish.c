@@ -129,7 +129,7 @@ RE_HOOK(0x004A5C3A, RadarDish_UpdateMove);
 
 #define g_ScriptBytes RE_ARRAY(0x007041C0, u8)   // level script bytes (Script_SetByte7041c0); [3] enables the dishes
 
-// Sfx_FreeGlows takes the model instance as a second argument in this caller (the audio prototype lists one).
+// Sfx_FreeGlows takes the model instance as a second argument in this caller (the annotated prototype lists one).
 typedef void(__cdecl* SfxFreeGlowsFn)(u8* glow, ModelInst* inst);
 
 // 0x004A4DC0: radar dish (model "b_lrsp"; the "top_tran" node turns with the yaw, the "dish" node tilts). Vars:

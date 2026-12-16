@@ -6,7 +6,7 @@ Flag column: `-` = the original is the only behaviour now; `RE_FIXES` = default 
 builds our safer variant; `RE_GOG` = the same for the two GOG/Steam patches (README, "Build options"). `RE_V10` is not a
 deviation but another version of the original: `docs/versions.md`.
 
-## Restored in this round
+## Restored to the original behaviour
 
 | file | function (address) | what | class | flag |
 |---|---|---|---|---|
@@ -32,7 +32,7 @@ deviation but another version of the original: `docs/versions.md`.
 | src/dx_glue/d3d.c | d3d_LockFrameBuffer (57c3b0) | pointer moved down by borderTop rows while the shell draws 480 rows: writes up to 70 rows past the surface when the shell restarts on the level select (heap damage, crash after a won mission) | A | RE_FIXES or RE_GOG = no offset (the GOG/Steam patch) |
 | src/pc/cd_verify.c | CD_VerifyDisc (4ec466) | asks for the original CD when the registry turns the check on | A | RE_GOG = check skipped (the GOG/Steam patch) |
 | src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
-| src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tools/frontend/emu/t_reset.py) |
+| src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tests/frontend_emu/t_reset.py) |
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |
 | src/frontend/select_level.c select_craft.c cutscene.c, src/craft/craft_fx.c | Bridge_LoadCraftIcons, Hangar_LoadShadows, Cutscene_UpdateMissiles, Glow_LoadTexture | HalMaterial / CsMissile locals with only a few fields set (the HalMaterial callee, reset 1, overwrites flags, scales and unk_0c/unk_10; the rest is copied and name goes through a strlen <= 16 assert, so the default build sets only `name[0] = 0` where the original leaves it unset; CsMissile state 4 never reads the unset fields) | C | RE_FIXES = zeroed |
 
@@ -84,14 +84,14 @@ src/main/camera.c (Camera speed controller and look-back blend): the frame-rate 
 | src/Fett/source/fett_draw.c:187 | FettAnim_Draw | r unset when the animation ended | C | kept 0: value only compared with 4 and < 0, which a garbage word could trigger; a stack word cannot be reproduced |
 | src/frontend/load_save.c:446, src/frontend/select_craft.c:1169, cutscene.c:2247, title.c:1212, craft_fx.c:268, world_pc.c:71, sky.c:218, tile_cache.c:282, controller.c:601, towcable.c:205/343, t16.c:67, cockpit.c:1837/1890/2223, ai.c:745, wpn_missile.c:323, D_bloc16.c:813, lec_modules.c:291, fett_objects.c:409, hal_misc.c:492 | various | unset locals or struct tails, never read or unreachable | C | not changed this round; each is either never read, guarded by an earlier test, or only reachable with corrupt data |
 | src/Libs/insane/source/ANIMATE/Pageres.c:235, Text.c:626, dlg_main.c:202, gsys_window.c:128, gsys_arena.c:228, gsys_thread.c:164 | | comments describe the original's behaviour, code reproduces it | - | no deviation |
-| src/hal, src/glide_glue, src/dx_glue | hal_QuatSlerp, hal_SphereInView | summation order, comparison precision and arc cosine differed | - | restored (tools/renderer/glide_diff/t_hal.c: 20,000 cases, bit for bit); the other comments there describe original behaviour that the code reproduces |
+| src/hal, src/glide_glue, src/dx_glue | hal_QuatSlerp, hal_SphereInView | summation order, comparison precision and arc cosine differed | - | restored (tests/renderer/t_hal.c: 20,000 cases, bit for bit); the other comments there describe original behaviour that the code reproduces |
 | d3d_draw.c:525, glide_draw.c:326 | clippers | `t` unset for plane codes that never occur | C | unreachable |
 | src/musyx | engine-0 mixer (salFpu_*) and its branches in hw.c | were left out | A | restored; salFpu_Exit (599189, a single `ret` followed by other code) cannot take a hook, our hwdExit calls ours |
 
 ## Libraries in the RE_STANDALONE build (src/re/libs.c)
 
 The other builds run the library code in the EXE. Math, qsort/bsearch, zlib, libjpeg and the GIF decoder were compared bit
-for bit (tools/insane/diff/t_libs.c). Known differences of the rest:
+for bit (tests/insane/t_libs.c). Known differences of the rest:
 
 | what | original (MSVC 5 debug CRT) | RE_STANDALONE |
 |---|---|---|

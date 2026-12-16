@@ -1,4 +1,4 @@
-// simulation: the player-craft object handler shared by src/craft/<craft>.cpp. Every craft file in the
+// the player-craft object handler shared by src/craft/<craft>.c. Every craft file in the
 // original has its own copy of this handler (awing.c: Awing_Handler, ...); they differ only in
 // the literals collected in CraftDesc, the order of the frees in MSG_DESTROY, and a few extras
 // that the craft files add around Craft_HandleMsg.
@@ -14,16 +14,16 @@ RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
 RE_FUNC(0x004710E0, void, __cdecl, Model_FreeInst, (ModelInst* inst));
 RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));
 RE_FUNC(0x00471C01, void, __cdecl, Model_ReleaseSphereSlot, (ModelInst* inst));
-void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765, cockpit.cpp
+void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765, cockpit.c
 void __cdecl Craft_FreeAttached(CraftVars* cv);   // cockpit.c
-void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.cpp
+void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.c
 void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame);   // xwing.c
 u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded);   // xwing.c
 u8 __cdecl Secondary_SetupFromProfile(u8 slot);   // returns the weapon type
 void __cdecl Secondary_ResetAll(void);
 void __cdecl Secondary_Free(void);   // xwing.c
 // other areas
-RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));           // audio force feedback
+RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));           // force feedback
 RE_FUNC(0x0048785B, void*, __cdecl, Shadow_Create, (f32 halfWidth, f32 halfLength, u32 type));
 RE_FUNC(0x00487B58, void, __cdecl, Shadow_Draw, (void* renderList, void* view, ObjFrame* frame, void* shadow));
 

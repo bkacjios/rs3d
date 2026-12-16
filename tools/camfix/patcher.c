@@ -6,7 +6,7 @@
  * an import of rogue_camfix.dll to the EXE and writes that DLL next to it.
  * Steam EXE (SteamStub refuses a modified EXE): the EXE stays unchanged; IFORCE2.DLL is renamed
  * to IFORCE2_orig.dll and replaced by a proxy that forwards to it and carries the fix. The DLL replaces one game
- * function, Camera_UpdateChase (0x45E03B); see src/main/camera.cpp in the decomp. */
+ * function, Camera_UpdateChase (0x45E03B); see src/main/camera.c in the decomp. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

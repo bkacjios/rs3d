@@ -1,10 +1,10 @@
-// simulation DLL-side mirror of types/30_simulation_object.h (Ghidra-only). Keep both in sync.
+// DLL-side mirror of types/30_object.h (Ghidra-only). Keep both in sync.
 #pragma once
 #include "gsys/base.h"
 #include "hal/hal.h"
 
-/* simulation: game object system (src/main/message.c) and model instances (src/main/object.c).
- * Owner: simulation. See decomp/docs/sim.md. Partial structs: unknown bytes are unk_XXX (hex offset).
+/* game object system (src/main/message.c) and model instances (src/main/object.c).
+ * See decomp/docs/sim.md. Partial structs: unknown bytes are unk_XXX (hex offset).
  *
  * Terms used by the original asserts:
  *  - "obj"  : a game object (GameObj, 0x3c bytes, obj_pool of 192). Every entity in a mission
@@ -22,7 +22,7 @@ typedef enum ObjMsg {
     MSG_CREATE      = 1,    /* data = creation parameters (object specific) */
     MSG_DESTROY     = 2,    /* data = NULL; free what MSG_CREATE allocated */
     MSG_UPDATE      = 3,    /* data = f32 *dt (seconds) */
-    MSG_DRAW        = 4,    /* data = DrawMsgArgs * (types/12_platform_game.h) */
+    MSG_DRAW        = 4,    /* data = DrawMsgArgs * (types/12_game.h) */
     MSG_HIT         = 5,    /* data = ObjHitMsg * (damage from a projectile/collision) */
     MSG_CREATE_ALT  = 8,    /* creation through Obj_CreateAlt (004c1145, WorldObjects) */
     MSG_RESET       = 0xc,  /* respawn / restart at checkpoint */

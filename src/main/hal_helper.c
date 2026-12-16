@@ -1,4 +1,4 @@
-// src/main/hal_helper.c (platform): texture loading helpers of the game executable.
+// src/main/hal_helper.c: texture loading helpers of the game executable.
 // Original source path D:\Scoundrel\Code\RoguePC\src\main\hal_helper.c.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"

@@ -1,4 +1,4 @@
-// simulation: wing-tip trails and the speed glow of the engine (src/craft/trails.c, 0x0041e640..0x0041f98b).
+// wing-tip trails and the speed glow of the engine (src/craft/trails.c, 0x0041e640..0x0041f98b).
 // One trail set per player at 0x7080e0 (only player 0 exists: the tow cable state follows at 0x7080f8).
 // See docs/sim.md "Trails".
 #pragma once

@@ -1,4 +1,4 @@
-// gsys/boot.c (platform): main window class, logging, system detection, app thread / timer start-up
+// gsys/boot.c: main window class, logging, system detection, app thread / timer start-up
 // and stop, mode change. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "gsys/base.h"

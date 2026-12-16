@@ -474,7 +474,7 @@ struct AttackCraftShadowInfo {
 _Static_assert(sizeof(AttackCraftShadowInfo) == 0x1c, "AttackCraftShadowInfo");
 #define g_AttackCraftShadow RE_ARRAY(0x0064C3B8, AttackCraftShadowInfo)
 
-typedef void(__cdecl* AttackCraftFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the audio prototype lists one)
+typedef void(__cdecl* AttackCraftFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the annotated prototype lists one)
 
 // 0x00495570: assault boat / waveskimmer (actor types 0x3e / 0x40). Vars (see the AttackCraft_* helpers): +0x30 ModelInst*,
 // +0x34 actor record, +0x38 AiRec*, +0x3c / +0x44 / +0x4c gun swivel / barrel / recoil nodes, +0x54 / +0x5c / +0x64 their
@@ -618,7 +618,7 @@ s32 __cdecl AttackCraft_Handler(GameObj* obj, s16 msg, void* data)
                 AttackCraft_UpdateFollowLeader(vars, dt);
                 VarAt(f32, vars, 0xfc) = VarAt(f32, vars, 0xfc) - dt;
                 if (!(VarAt(f32, vars, 0xfc) > 0.0f)) {   // wake timer ran out (or NaN)
-                    if (RE_GLOBAL(0x00704264, s32) == 3 && 0)       // switched off in the original
+                    if (RE_GLOBAL(0x00704264, s32) == 3 && 0)       // constant false in the original
                         VarAt(f32, vars, 0xfc) = 0.2f;
                     else
                         VarAt(f32, vars, 0xfc) = 0.1f;

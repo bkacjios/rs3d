@@ -112,7 +112,7 @@ uint8_t __cdecl Speech_Init(uint8_t packageId, uint8_t volume)
     g_speechBaseGain = g_speechGain;
     Speech_ResetQueue();
     uint8_t ok;
-    if (0) {    // switched off in the original: stream the bank from the data file
+    if (0) {    // constant false in the original: stream the bank from the data file
         g_speechBankSlot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, kSpeechPackages[packageId], 1);
         g_speechRAM = NULL;
         if (g_speechBankSlot == -1)

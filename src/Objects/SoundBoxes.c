@@ -76,7 +76,7 @@ struct SoundBoxVars {
 _Static_assert(__builtin_offsetof(SoundBoxVars, innerMinX) == 0x38, "SoundBoxVars");
 _Static_assert(__builtin_offsetof(SoundBoxVars, timer) == 0x48, "SoundBoxVars");
 
-// Parameter block of SongMgr_EnterBox (0x3c bytes, same layout as audio's MusicBoxParams).
+// Parameter block of SongMgr_EnterBox (0x3c bytes, same layout as MusicBoxParams).
 typedef struct SoundBoxSongParams SoundBoxSongParams;
 struct SoundBoxSongParams {
     f32 enterDelay;      // +0x00

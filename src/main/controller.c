@@ -1,4 +1,4 @@
-// src/main/controller.c (platform): virtual controller, the leaf query functions.
+// src/main/controller.c: virtual controller, the leaf query functions.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 //
 // Input sets (first index of the binding tables): 0 joystick buttons,
@@ -237,7 +237,7 @@ u8 __cdecl Ctrl_IsAxisActive(s32 device, s32 axis)
 }
 RE_HOOK(0x0046888A, Ctrl_IsAxisActive);
 
-// ---- bindings and setup (platform, round 2) -----------------------------------
+// ---- bindings and setup -----------------------------------
 #define g_GameInfoFlags     RE_GLOBAL(0x00704240, u32)
 #define g_GameInfo05        RE_GLOBAL(0x00704225, u8)
 #define g_DemoSavedInfo05   RE_GLOBAL(0x0064AED0, u8)

@@ -14,7 +14,7 @@ Every backend-specific HAL function is a two-way switch on `g_halDriverType`. A 
 needs to replace **only the backend layer**: the DL executor, texture functions, mode setup,
 flip, framebuffer lock and gamma. The scene compiler (hal.c) and the DL format can stay.
 
-Types: `decomp/types/21_renderer_hal.h` (HAL), `23_renderer_d3d.h` (D3D state), `20_renderer_dx.h` (COM).
+Types: `decomp/types/21_hal.h` (HAL), `23_d3d.h` (D3D state), `20_dx.h` (COM).
 Addresses below are in the original EXE. Most HAL functions are MSVC `__fastcall`: the first two
 integer or pointer arguments go in ECX and EDX, floats and the rest go on the stack, and the
 callee pops.
@@ -218,7 +218,7 @@ Texture flags:
     keep an `IDirectDrawPalette`.
   - UV scale = (srcW-1)/surfW. A bias of 0.5/(n-1) is added on some cards (quirk table at
     0x0063b248).
-- **Glide textures**: TMU memory is managed by the HAL. See `22_renderer_glide.h` / glide notes.
+- **Glide textures**: TMU memory is managed by the HAL. See `22_glide.h` / glide notes.
 - **Animated textures** (tex_anim):
   - `hal_TexAnimBegin` fills a `HalTexLock`, then each frame is pre-converted with
     `hal_TexAnimConvertFrame`.
@@ -292,7 +292,7 @@ emitters), `hal_scene.c` (hal_DrawObject / hal_DrawNodeList / hal_CompileObject)
   `hal_TexCheckFlags` always succeeds). `hal_MaterialFree` frees the backend texture only when no other
   slot shares the handle. Backend contract for textures: create(old, mips, palette, w, h, flags, mipCount,
   alphaShift, colourKey*, name) -> handle/0xffff, free, getSize, flagsEqual, getPalette, getFormatDesc,
-  rotatePalette, animLock/unlock (see 21_renderer_hal.h HalTexLock).
+  rotatePalette, animLock/unlock (see 21_hal.h HalTexLock).
 - **DL block chains**: `g_halDLHeadPtr`/`g_halDLTailPtr` (00741d40/00743160) hold the *addresses* of the
   head and tail variables of the chain being built. The frame chain heads are `00743168[parity]` with the
   shared tail at `0073d7d8`; a cacheable object redirects them to `obj->dlBlocks`/`obj->dlTail`

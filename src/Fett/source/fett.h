@@ -1,4 +1,4 @@
-// fett Fett (SWEET) screen-object types for DLL source. Mirror of types/80_fett_fett.h
+// Fett (SWEET) screen-object types for DLL source. Mirror of types/80_fett.h
 // (Ghidra-only); keep both in sync. See docs/fett.md.
 #pragma once
 #include "Libs/insane/source/core.h"

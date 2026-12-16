@@ -271,7 +271,7 @@ typedef struct AtstDetachParams {
 
 // SfxObj_Detach with the parameter types used here.
 RE_FUNC(0x004876B9, u16, __cdecl, atst_Detach, (AtstDetachParams* p, GameObj* obj, const char* node));
-RE_FUNC(0x0045D183, void*, __cdecl, atst_AnimLoad, (const char* name));   // AnimSystem_Load (renderer)
+RE_FUNC(0x0045D183, void*, __cdecl, atst_AnimLoad, (const char* name));   // AnimSystem_Load
 RE_FUNC(0x00583A70, s32, __fastcall, atst_AnimCreate, (void* root, void* data));
 RE_FUNC(0x00583C80, s32, __fastcall, atst_AnimEnableTrack, (s32 handle, s32 track));
 RE_FUNC(0x00583F20, void, __fastcall, atst_AnimSetLength, (s32 handle, f32 len));

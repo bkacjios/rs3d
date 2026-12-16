@@ -64,12 +64,12 @@ static inline u16 ActorType_Of(const void* a) { return *((const u16*)(a)); }
 
 // ---- Actor_LoadModels ---------------------------------------------------------------------------------------------
 
-s32 __cdecl Craft_IsFlag(s32 craft);                          // renderer src/main/main.c
-void __cdecl Shadow_LoadMaterial(int type);                   // renderer src/main/shadows.c
-s32 __cdecl Model_Exists(char* name);                         // simulation src/main/object.c
-u16 __cdecl TexAnim_Load(char* materialName, char* resName);  // renderer src/main/tex_anim.c
-void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);       // renderer src/main/tex_anim.c
-void* __cdecl AnimSystem_Load(const char* name);              // renderer
+s32 __cdecl Craft_IsFlag(s32 craft);                          // src/main/main.c
+void __cdecl Shadow_LoadMaterial(int type);                   // src/main/shadows.c
+s32 __cdecl Model_Exists(char* name);                         // src/main/object.c
+u16 __cdecl TexAnim_Load(char* materialName, char* resName);  // src/main/tex_anim.c
+void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);       // src/main/tex_anim.c
+void* __cdecl AnimSystem_Load(const char* name);
 void __cdecl Shield_LoadPalette(void);                        // src/Objects/Shield.c
 RE_FUNC(0x0059E470, int, __cdecl, Actor_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Actor_LoadPackage, (const char* path, const void* mask, u32 flags, u32 size));
@@ -93,7 +93,7 @@ s32 __cdecl Actor_LoadModels(void)
     for (u32 n = 0; n < *(u32*)table; n++) {
         u8* rec = (*(u8***)(table + 4))[n];
         if (rec[3] != 0 && 0)
-            continue;             // switched off in the original
+            continue;             // constant false in the original
         const char* prefix = (const char*)RE_ADDR(0x0064C45C);
         bool whole = true;        // load the package as one block (the shield and the power up are not)
         tint = NULL;
@@ -338,7 +338,7 @@ RE_HOOK(0x004C1145, Actor_SpawnAlt);
 // Returns 0 for unknown types.
 s32 __cdecl Actor_GetStageCount(void* actor)
 {
-    if (0) return 0;        // switched off in the original
+    if (0) return 0;        // constant false in the original
     switch (ActorType_Of(actor)) {
     case 0x00: case 0x52: case 0x14: case 0x18: case 0x4c:
         return 1;

@@ -1,14 +1,14 @@
-# Fett: the PC shell UI, the INSANE GUI service and the image readers (fett)
+# Fett: the PC shell UI, the INSANE GUI service and the image readers
 
 Sources: `Fett/source/*` (0x4ea9f0..0x507400), `Libs/insane/source/WINDOW/*` (0x5675xx..), image readers and
-writers (0x5307c0..0x53dda0). Names are in `annotations/fett/functions.tsv`, types in `types/80_fett_fett.h`
+writers (0x5307c0..0x53dda0). Names are in `annotations/functions.tsv`, types in `types/80_fett.h`
 (DLL mirror: `src/Fett/source/fett.h`).
 
 ## 1. What Fett is
 
 Fett is the shell UI engine ("SWEET" screen objects). A view is a text file (.SLB) listing objects; each
 object is an instance of a class (anim, scroll, mapnode, radio, arrow, string/field, text, graphic) and
-may carry clami script code. platform's `FettMain_FruteLoop` and `ApplicationRun` drive the frame loop.
+may carry clami script code. `FettMain_FruteLoop` and `ApplicationRun` drive the frame loop.
 
 ## 2. Modules and services
 
@@ -23,7 +23,7 @@ Every class is a LECMODULE (`swe_<name>`) that publishes `SCROBJECT=<name>`, a 1
 | 0x708640 | GUI     | the WINDOW module, see section 7 |
 | 0x70865c | SCRIPT  | clami; +0x18 per-object script write |
 | 0x708634 | MOUSE   | slot 0 set position, +0xc show, +0x10 hide, +0x14 restore |
-| 0x708638 | GAME    | platform's table: Game_StartMission .. SetExplainLine |
+| 0x708638 | GAME    | the game's table: Game_StartMission .. SetExplainLine |
 | 0x70861c | VIDEO, 0x70860c BITMAP, 0x70864c KEYBOARD, 0x708628 REGISTRY, 0x708608 TIMER, 0x708618 VIRTHERC, 0x708648 POLYGLOT |
 
 ## 3. Screen object

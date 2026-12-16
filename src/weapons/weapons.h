@@ -1,4 +1,4 @@
-// simulation: projectile objects of src/weapons/weapons.c (Weapon_Fire, Laser/Bomb/Missile_Handler).
+// projectile objects of src/weapons/weapons.c (Weapon_Fire, Laser/Bomb/Missile_Handler).
 // Layouts read from the handlers; see docs/sim.md "Weapons".
 #pragma once
 #include "craft/craft_obj.h"
@@ -163,7 +163,7 @@ _Static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
 #define g_ListenerPos        RE_GLOBAL(0x00707A80, HalVec3) // camera position (Audio_UpdateListener)
 #define g_LightPalette       RE_GLOBAL(0x00704070, void*)
 #define g_BombSpriteId       RE_GLOBAL(0x0064C5F8, u16)
-#define g_AudioDataStatic    RE_GLOBAL(0x007041CF, u8)     // audio g_audioDataStatic: no stats when set
+#define g_AudioDataStatic    RE_GLOBAL(0x007041CF, u8)     // g_audioDataStatic: no stats when set
 #define g_MissileEmitters    RE_ARRAY(0x0064C608, u8)      // 4 MusyX emitters, 0x44 bytes each
 #define g_MissileEmitterFree RE_ARRAY(0x0064C718, u8)
 #define g_MissileEmitterCount RE_GLOBAL(0x0064C600, u8)
@@ -183,8 +183,8 @@ RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out))
 // out->unk_18, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
 u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D40E1, s32, __cdecl, DLight_Handler, (GameObj* obj, s16 msg, void* data));
-// Sfx_* (audio visual effects): include main/sfx.h.
-// renderer (hal_misc.cpp), __fastcall: nonzero when the sphere is in the view frustum.
+// Sfx_* (visual effects): include main/sfx.h.
+// (hal_misc.c), __fastcall: nonzero when the sphere is in the view frustum.
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,
         f32* outDepth));
 
@@ -201,7 +201,7 @@ u8 __cdecl Missile_Split(MissileVars* v, f32 dt);
 s32 __cdecl Missile_PickTarget(ObjFrame* frame, s32 max, f32 range, f32 coneDeg, u16* out);
 void __cdecl Missile_InitSlots(void);
 
-// ---- decompiled (src/weapons/weapons.cpp) ----------------------------------------------------
+// ---- decompiled (src/weapons/weapons.c) ----------------------------------------------------
 s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Laser_Home(LaserVars* v, f32 dt);
 s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data);

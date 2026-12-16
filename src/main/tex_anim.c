@@ -1,6 +1,6 @@
 // Texture animation (tex_anim.c, 0x0048c380..0x0048c616): animated materials whose texture is
 // re-uploaded when the frame changes. Records are 0x10 bytes (TexAnim) in g_texAnims.
-// (The palette rotation update at 0x0048c9b0 belongs to audio, sfx_misc.c.)
+// (The palette rotation update at 0x0048c9b0 is in sfx_misc.c.)
 #include "re/hook.h"
 #include <string.h>
 #include "main/renderfx.h"

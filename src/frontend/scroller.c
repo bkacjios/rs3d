@@ -143,7 +143,7 @@ void __cdecl Scroller_InitView(void)
     g_ScrollerBufB = LayerPool_Create(8);
     Font_Load((LayerPool*)g_ScrollerBufC, 3, 1, 0x10);
     g_ScrollerBufA = L3d_LoadScene("frontend/starwars");
-    FRONTEND_ASSERT(g_ScrollerBufA != NULL, "scroller_level != NULL", "scroller.c", 0x1de);
+    FE_ASSERT(g_ScrollerBufA != NULL, "scroller_level != NULL", "scroller.c", 0x1de);
 }
 RE_HOOK(0x0043F809, Scroller_InitView);
 
@@ -308,7 +308,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
             count++;
     }
     g_ScrollerRowBuf = gsys_malloc((u32)count * 0x38, 0);
-    FRONTEND_ASSERT(g_ScrollerRowBuf != NULL, "Letters", "scroller.c", 0x238);
+    FE_ASSERT(g_ScrollerRowBuf != NULL, "Letters", "scroller.c", 0x238);
     const u8* p = (const u8*)text;
     f32 y = 0.0f;
     const u8* lineBreak = NULL;
@@ -317,7 +317,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
     memset(rows, 0, 0x4c);
     for (;;) {
         u8* obj = gsys_malloc(0x48, 0);
-        FRONTEND_ASSERT(obj != NULL, "trow", "scroller.c", 0x245);
+        FE_ASSERT(obj != NULL, "trow", "scroller.c", 0x245);
     retry:
         *(u32*)(obj + 0x44) = 0;
         memset(obj, 0, 0x44);
@@ -362,7 +362,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
                 Scroller_InitRow((u8*)g_ScrollerRowBuf + rowIdx * 0x38, mat, x, y, sx, sy, verts + nverts * 3,
                                  (u16)nverts, (const u32*)RE_ADDR(0x005F1520));
                 nverts += 4;
-                FRONTEND_ASSERT(nverts < 0x200, "vert_index < SCROLLER_NUM_TEMP_VERTS", "scroller.c", 0x2af);
+                FE_ASSERT(nverts < 0x200, "vert_index < SCROLLER_NUM_TEMP_VERTS", "scroller.c", 0x2af);
                 Scroller_AddRow(obj, (ScrollerNode*)((u8*)g_ScrollerRowBuf + rowIdx * 0x38));
                 s16 w = (s16)Font_GetCharWidth(3, (s8)ch);
                 x = SF((long double)w / 64.0f * sx + x);
@@ -375,7 +375,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
         if (nverts != 0) {
             *(void**)(obj + 0x24) = gsys_malloc(nverts * 12, 0);
             *(void**)(obj + 0x44) = *(void**)(obj + 0x24);
-            FRONTEND_ASSERT(*(void**)(obj + 0x44) != NULL, "trow->Verts", "scroller.c", 0x260);
+            FE_ASSERT(*(void**)(obj + 0x44) != NULL, "trow->Verts", "scroller.c", 0x260);
             hal_MemCopy(*(void**)(obj + 0x44), verts, nverts * 12);
         }
         *(u32*)(obj + 0x14) = nverts;
@@ -600,10 +600,10 @@ __attribute__((noinline)) void __cdecl Scroller_StartFlyBy(u32 idx)
     i++;
     SO(i, 0, const char*) = "-starwars_logo";
     i++;
-    FRONTEND_ASSERT(i == 2, "i == SCROLLER_MAX_OBJ", "scroller.c", 0x3e0);
+    FE_ASSERT(i == 2, "i == SCROLLER_MAX_OBJ", "scroller.c", 0x3e0);
     for (i = 0; i < 2; i++) {
         SO(i, 4, void*) = Model_CreateInst(Hangar_ParseLabel(SO(i, 0, const char*)));
-        FRONTEND_ASSERT(SO(i, 4, void*) != NULL, "scroller_objs[i].Inst != NULL", "scroller.c", 0x3e5);
+        FE_ASSERT(SO(i, 4, void*) != NULL, "scroller_objs[i].Inst != NULL", "scroller.c", 0x3e5);
         if (i == 1) {
             f32 tint[3];
             tint[0] = SF((long double)RE_ARRAY(0x005F1520, u8)[0] / 256.0f);
@@ -613,7 +613,7 @@ __attribute__((noinline)) void __cdecl Scroller_StartFlyBy(u32 idx)
         }
         u8* g = Actor_FindIn(RE_GLOBAL(0x00648034, void*), SO(i, 0, const char*) + 1);
         SO(i, 8, u8*) = g;
-        FRONTEND_ASSERT(g != NULL, "g != NULL", "scroller.c", 0x3f5);
+        FE_ASSERT(g != NULL, "g != NULL", "scroller.c", 0x3f5);
         memcpy(&SO(i, 0xc, u8), g + 0x10, 12);
         memcpy(&SO(i, 0x18, u8), g + 0x1c, 12);
         memcpy(&SO(i, 0x24, u8), g + 0x28, 12);
@@ -637,10 +637,10 @@ __attribute__((noinline)) void __cdecl Scroller_StartFlyBy(u32 idx)
         *(u32*)(FB(i, 0, u8*) + 4) = RE_ADDR(0x005F1528);
         FB(i, 4, f32) = (f32)(s32)i * -0.05f;
         FB(i, 0x8c, void*) = Glow_Create(FB(i, 0, void*));
-        FRONTEND_ASSERT(FB(i, 0x8c, void*) != NULL, "fly_objs[i].CraftFX", "scroller.c", 0x41a);
+        FE_ASSERT(FB(i, 0x8c, void*) != NULL, "fly_objs[i].CraftFX", "scroller.c", 0x41a);
         crt_sprintf(name, "route_%d", (s32)i % 3);
         u8* sp = Actor_GetPosition(RE_GLOBAL(0x00648034, void*), &FB(i, 0x74, u8), name);
-        FRONTEND_ASSERT(sp != NULL, "sp", "scroller.c", 0x41f);
+        FE_ASSERT(sp != NULL, "sp", "scroller.c", 0x41f);
         memcpy(&FB(i, 0x80, u8), sp + 0x10, 12);
         Camera_SplineLookAt(&FB(i, 0x74, u8), (f32*)&FB(i, 0x80, u8), (f32*)&FB(i, 0x50, u8), (f32*)&FB(i, 0x5c, u8), 0.0f);
         FB(i, 0x68, u32) = 0;
@@ -672,7 +672,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
     Scroller_InitView();
     crt_sprintf(name, "planet_%d", (s32)chapter);
     Backdrop* planet = Backdrop_Load(name, 2, 0x40, 0x20, NULL, RE_GLOBAL(0x00704FF0, u32));
-    FRONTEND_ASSERT(planet != NULL, "planet", "scroller.c", 0xbd);
+    FE_ASSERT(planet != NULL, "planet", "scroller.c", 0xbd);
     Backdrop_SetPosition(planet, (s16)0xfec0, 0x96);
     LayerPool_Add(RE_GLOBAL(0x00647D24, LayerPool*), Backdrop_GetLayer(planet), 0xa);
     Model_InitSystem();

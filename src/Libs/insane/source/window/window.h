@@ -1,4 +1,4 @@
-// fett GUI window system (INSANE "GUI=insane", source files Winobj.c / Window.c): the window object, the control
+// GUI window system (INSANE "GUI=insane", source files Winobj.c / Window.c): the window object, the control
 // records that follow it, and the services the GUI module acquires. One struct for every Win_* function.
 #pragma once
 #include "re/hook.h"
@@ -333,7 +333,7 @@ static inline s32 GuiCtl_Prehook(GuiWindow *win, GuiNotifyFn notify, s32 cookie,
     return 0;
 }
 
-// ---- bitmap drawing helpers the controls use (renderer / insane code, still original) ----
+// ---- bitmap drawing helpers the controls use ----
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
 RE_FUNC(0x00531BEE, void, __cdecl, Bitmap_HLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
 RE_FUNC(0x00531D2C, void, __cdecl, Bitmap_VLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));

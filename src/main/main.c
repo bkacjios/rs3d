@@ -1,4 +1,4 @@
-// src/main/main.c (platform): per-level parameter accessors, application descriptor
+// src/main/main.c: per-level parameter accessors, application descriptor
 // getters and small helpers of the game executable's main module.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
@@ -116,15 +116,15 @@ void __cdecl Bitmap_Relocate(void* header, s32 base)
 RE_HOOK(0x0046C2D0, Bitmap_Relocate);
 
 // ---- object helpers (00466142, 00466160) --------------------------------
-typedef struct PLATFORM_HalVec3 { f32 x, y, z; } PLATFORM_HalVec3;
-RE_FUNC(0x00568950, void, __fastcall, PLATFORM_hal_MtxTransformPoint, (void* m, PLATFORM_HalVec3* in, PLATFORM_HalVec3* out));
-RE_FUNC(0x0046D35C, u16, __cdecl, PLATFORM_List_Create, (void* owner));
+typedef struct MainVec3 { f32 x, y, z; } MainVec3;
+RE_FUNC(0x00568950, void, __fastcall, main_hal_MtxTransformPoint, (void* m, MainVec3* in, MainVec3* out));
+RE_FUNC(0x0046D35C, u16, __cdecl, main_List_Create, (void* owner));
 
 // 00466142: world position of the object's mesh centre: object matrix (+0x28) applied to
 // the mesh header's centre (+0x4c of the pointer stored at +0).
 void __cdecl Object_GetCenter(void* obj, f32* out)
 {
-    PLATFORM_hal_MtxTransformPoint((u8*)obj + 0x28, (PLATFORM_HalVec3*)(*(u8**)obj + 0x4c), (PLATFORM_HalVec3*)out);
+    main_hal_MtxTransformPoint((u8*)obj + 0x28, (MainVec3*)(*(u8**)obj + 0x4c), (MainVec3*)out);
 }
 RE_HOOK(0x00466142, Object_GetCenter);
 
@@ -133,7 +133,7 @@ void __cdecl ObjLists_Create()
 {
     u16* lists = RE_ARRAY(0x007071A0, u16);
     for (int i = 0; i < 0x20; i++)
-        lists[i] = PLATFORM_List_Create(0);
+        lists[i] = main_List_Create(0);
 }
 RE_HOOK(0x00466160, ObjLists_Create);
 
@@ -141,8 +141,8 @@ RE_HOOK(0x00466160, ObjLists_Create);
 // Scene objects here are ModelInst-style records: +0x00 pointer to the model (bounding sphere
 // centre at +0x4c, radius at +0x48), +0x08 u16 flags, +0x0b u8 sphere cache slot, +0x08 of a
 // node = parent link, +0x1c of a node = local matrix, +0x28 of an object = world matrix.
-RE_FUNC(0x005682E0, void, __fastcall, PLATFORM_hal_MtxMul, (void* a, void* b, void* out));
-RE_FUNC(0x0059E274, double, __cdecl, PLATFORM_crt_sqrt, (double x));
+RE_FUNC(0x005682E0, void, __fastcall, main_hal_MtxMul, (void* a, void* b, void* out));
+RE_FUNC(0x0059E274, double, __cdecl, main_crt_sqrt, (double x));
 
 #define g_SphereFreeCount RE_GLOBAL(0x007079E0, u16)
 #define g_SphereSlotStack RE_ARRAY(0x00707A00, u8)
@@ -167,7 +167,7 @@ void* __cdecl Object_GetWorldMatrix(void* node, void* scratch)
     while ((n = *(u8**)(n + 8)) != NULL) {
         depth++;
         out = (u8*)scratch + (depth & 1) * 0x30;
-        PLATFORM_hal_MtxMul(n + 0x1c, acc, out);
+        main_hal_MtxMul(n + 0x1c, acc, out);
         acc = out;
     }
     return out;
@@ -194,7 +194,7 @@ f32* __cdecl Object_GetBoundingSphere(s32* obj)
         sphere = g_SphereOverflow;
     }
     u8* model = *(u8**)o;
-    PLATFORM_hal_MtxTransformPoint(o + 0x28, (PLATFORM_HalVec3*)(model + 0x4c), (PLATFORM_HalVec3*)sphere);
+    main_hal_MtxTransformPoint(o + 0x28, (MainVec3*)(model + 0x4c), (MainVec3*)sphere);
     f32 radius;
     if (*(u16*)(o + 8) & 0x40)
         radius = *(f32*)(model + 0x48) * 4.0f;
@@ -223,10 +223,10 @@ f32 __cdecl Object_RaySphereHit(s32* obj, f32* origin, f32* dir)
         if (t > 0.0f) {
             // the original divides by the unrounded sqrt but compares and divides the result
             // by the f32 copy of it
-            double lenExact = PLATFORM_crt_sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+            double lenExact = main_crt_sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
             f32 len = lenExact;
             double a = along / lenExact;
-            double h = a - PLATFORM_crt_sqrt(t);
+            double h = a - main_crt_sqrt(t);
             f32 hit = h;
             if (!(h > len))
                 return hit / len;

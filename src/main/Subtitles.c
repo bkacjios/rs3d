@@ -37,8 +37,8 @@ RE_FUNC(0x0046CA85, int16_t, __cdecl, App_GetScreenHeight, (void));
 RE_FUNC(0x0048CD69, void, __cdecl, TextRes_DecodeSay, (int index));
 RE_FUNC(0x0059D9A3, float, __fastcall, SpeechPlayer_GetProgress, (int id, float* durationSec));
 RE_FUNC(0x0048CD17, void, __cdecl, TextRes_LoadSay, (const char* fileName));
-RE_FUNC(0x00432E3A, uint8_t*, __cdecl, Subtitles_GetCharMap, (uint8_t fontId));   // frontend Font_GetCharMap
-char* __cdecl TextRes_GetSayString();                                               // main/TextResource.cpp
+RE_FUNC(0x00432E3A, uint8_t*, __cdecl, Subtitles_GetCharMap, (uint8_t fontId));   // Font_GetCharMap
+char* __cdecl TextRes_GetSayString();                                               // main/TextResource.c
 
 // Draw context passed by the HUD / pause code: layer list head at +8, screen size at +0x10/+0x14.
 typedef struct SubtitleDrawCtx SubtitleDrawCtx;

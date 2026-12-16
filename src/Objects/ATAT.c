@@ -470,7 +470,7 @@ RE_HOOK(0x004903F8, Atat_SpawnEffects_B);
 // ---- round 10: the message handler -----------------------------------------------------------------------------
 
 #define g_LoopEvents RE_GLOBAL(0x00704D38, u32)   // bit 7 is the "walker finished dying" event the level script waits for
-void* AnimSystem_Load(char* name);   // renderer src/main/misc_renderer.c
+void* AnimSystem_Load(char* name);   // src/main/misc.c
 typedef void(__cdecl* AtatFreeGlowsFn)(u8* glow, ModelInst* inst);
 
 // The wreck of a killed walker: the kill flags are announced unless the walker was already counted (+0x91), the

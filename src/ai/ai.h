@@ -1,12 +1,12 @@
-// simulation: AI record API (src/ai/ai.c, ai_movement.c). Public for the object handlers (missions).
-// Functions decompiled in src/ai/ai.cpp are declared; the rest are bound to the original by
+// AI record API (src/ai/ai.c, ai_movement.c). Public for the object handlers.
+// Functions decompiled in src/ai/ai.c are declared; the rest are bound to the original by
 // address. Prototypes from the call sites and verified against the disassembly where noted.
 // `ai` is the AiRec (src/craft/craft.h); kept as void* here to match the callers.
 #pragma once
 #include "re/hook.h"
 #include "craft/craft.h"
 
-// ---- decompiled (src/ai/ai.cpp) -------------------------------------------------------------
+// ---- decompiled (src/ai/ai.c) -------------------------------------------------------------
 s32 __cdecl Ai_GetHealth(AiRec* ai);
 s32 __cdecl Ai_SubHealth(AiRec* ai, s32 damage);
 s32 __cdecl Ai_GetDamageTaken(AiRec* ai);
@@ -58,7 +58,7 @@ f32 __cdecl Ai_GetDamageScale(void* ai);                 // AiRec+0x14c (gun 0 +
 u8 __cdecl Ai_SetDamageScale(void* ai, u32 rawFloat);    // returns 1
 static inline void Ai_SetVar14c(void* ai, u32 rawFloat) { Ai_SetDamageScale(ai, rawFloat); }   // old name
 
-// Old names of the target checks (round 6; missions call sites). Please switch to the Ai_* names.
+// Old names of the target checks used by some call sites.
 static inline u8 AiGroup_Leave(void* ai) { return Ai_HasTarget(ai); }
 static inline u8 AiGroup_UpdateFollow(void* ai) { return Ai_TargetInPlayerRange(ai); }
 static inline u8 AiGroup_UpdateFormation(void* ai) { return Ai_TargetInRange(ai); }
@@ -106,7 +106,7 @@ s32 __cdecl Ai_CollectTargets(f32* ray, u16 list, AiRayQuery* q);      // up to 
 s32 __cdecl Ai_FindBestTarget(AiConeQuery* q);                         // up to 32, returns count
 
 // ---- still original -------------------------------------------------------------------------
-// Gun timers (AiGun in craft.h, AiRec+0x138 gun 0, +0x164 gun 1; src/ai/ai.cpp, verified, 10
+// Gun timers (AiGun in craft.h, AiRec+0x138 gun 0, +0x164 gun 1; src/ai/ai.c, verified, 10
 // args). period, pause, shots, variance and coneDeg are f32 in the original and are passed here
 // as their bit patterns (the actor data the callers copy): period = burst period (seconds,
 // divided by the shot count), pause after a burst (0 = none), shots per burst (ftol, at least

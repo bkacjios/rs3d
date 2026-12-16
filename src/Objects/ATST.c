@@ -358,7 +358,7 @@ RE_HOOK(0x00494EB3, Atst_SwapModel);
 
 // ---- round 9: the message handler ---------------------------------------------------------------------------------
 
-void* AnimSystem_Load(char* name);   // renderer src/main/misc_renderer.c
+void* AnimSystem_Load(char* name);   // src/main/misc.c
 
 // 0x00492BC0: message handler of the Imperial all-terrain scout transport walker (AT-ST).
 // Vars: +0x34 actor, +0x38 AI, +0x3c/+0x40 head and chin gun nodes (infos +0x44/+0x48), +0x4c shadow, +0x50 draw radius,

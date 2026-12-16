@@ -1,6 +1,6 @@
-// audio: visual effects (Sfx_*, SfxObj_*), src/main/sfx_holger.c, sfx_jens.c, sfx_obj.c (0047f124-004876b9).
+// visual effects (Sfx_*, SfxObj_*), src/main/sfx_holger.c, sfx_jens.c, sfx_obj.c (0047f124-004876b9).
 // Not audio: explosions, flashes, trails, glows, water spray, smoke and debris objects. They are built on
-// Obj_Create handlers (main/sim.h) and the particle emitters of renderer. All functions are __cdecl.
+// Obj_Create handlers (main/sim.h) and the particle emitters (main/renderfx.h). All functions are __cdecl.
 // This header declares only the Sfx_* / SfxObj_* API, so any package can include it. The bindings the
 // effect code itself needs (particle emitters, globals, original functions of other areas) are in
 // the private header src/main/sfx_local.h.

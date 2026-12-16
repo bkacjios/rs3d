@@ -1,5 +1,5 @@
-// audio private: bindings used only by the effect code (src/main/sfx_*.c). They were in src/main/sfx.h,
-// but several bind renderer/simulation functions by address, which clashes with the headers of those packages.
+// Private: bindings used only by the effect code (src/main/sfx_*.c). They were in src/main/sfx.h,
+// but several bind functions by address that other headers declare.
 // Include this after main/sfx.h, and only from src/main/sfx_*.c.
 #pragma once
 #include "main/sfx.h"
@@ -7,7 +7,7 @@
 #include "main/extern.h"
 #include "main/camera.h"
 
-// ---- renderer particle emitters (types/24_renderer_renderfx.h ParticleEmitterParams, 0x80 bytes) ----
+// ---- particle emitters (types/24_renderfx.h ParticleEmitterParams, 0x80 bytes) ----
 typedef struct SfxEmitterParams {
     f32 radius; HalVec3 pos; HalVec3 vel; f32 speedVar; HalVec3 dir; HalVec3 side; f32 spawnRadius;
     s16 spreadDir; s16 spreadSide; f32 rate; f32 rateVar; f32 rateDecay; f32 life; f32 lifeVar; f32 drag;
@@ -80,7 +80,7 @@ RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (ModelInst* inst, void* o
 RE_FUNC(0x00470E81, void, __cdecl, Model_TintInst, (ModelInst* inst, u8* rgba));
 RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, ModelInst* inst, ObjFrame* frame, f32 scale));
 
-RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, void* at, f32 a, f32 b, f32 c));   // simulation
+RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, void* at, f32 a, f32 b, f32 c));
 
 RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (void* inst, const char* name, void** outInfo));

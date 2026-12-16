@@ -425,7 +425,7 @@ __attribute__((noinline)) s32 __cdecl Train_AimGun_E(GameObj* obj)
 }
 RE_HOOK(0x004B3251, Train_AimGun_E);
 
-void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);   // renderer src/main/tex_anim.c
+void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);   // src/main/tex_anim.c
 void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps);
 RE_FUNC(0x004027BC, void, __cdecl, AiGun_Update, (void* ai, void* gun, f32 dt, s32 unused));
 
@@ -916,7 +916,7 @@ RE_HOOK(0x004B5760, Train_SpawnEffects);
 
 // ---- round 9: the message handler ---------------------------------------------------------------------------------
 
-u16 __cdecl TexAnim_Load(char* materialName, char* resName);   // renderer src/main/tex_anim.c
+u16 __cdecl TexAnim_Load(char* materialName, char* resName);   // src/main/tex_anim.c
 
 // Per train type (vars +0xb2) node names of the three gun mounts (0x5FFAA0, stride 0x90, shared with TrainAimTable):
 // base (turns about Y), barrel (tilts about X) and muzzle (recoil); a NULL name means the mount does not exist.

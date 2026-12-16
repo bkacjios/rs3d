@@ -11,7 +11,7 @@
 #include "Objects/objects.h"   // Actor_Find
 
 
-#define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in platform's globals
+#define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in the globals
 #define k_percent     RE_GLOBAL(0x005BF2C0, f32)   // 100.0
 
 static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";

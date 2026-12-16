@@ -1,4 +1,4 @@
-// simulation: helpers of the per-craft FireLasers functions (src/craft/<craft>.cpp).
+// helpers of the per-craft FireLasers functions (src/craft/<craft>.c).
 #pragma once
 #include "craft/craft_obj.h"
 
@@ -11,7 +11,7 @@ RE_FUNC(0x004C3D33, s32, __cdecl, Weapon_Fire,
 // as a frame 4 bytes before its body (fwd at +0x10, up at +0x1c). Used for the cockpit view,
 // whose guns sit off the model's locators.
 void __cdecl Craft_LocalToWorld(HalVec3* pos, const void* local, CraftVars* cv);   // cockpit.c
-// renderer, __fastcall: q = rotation by deg around the unit axis
+// __fastcall: q = rotation by deg around the unit axis
 RE_FUNC(0x00568CE0, void, __fastcall, hal_QuatFromUnitAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
 
 // Gun locator of the craft model.
@@ -54,10 +54,10 @@ static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
 
 // ---- per-frame weapon update shared by the <craft>_Update functions ---------------------------
 #define g_Secondary RE_ARRAY(0x00707AE0, SecondarySlot)
-// 0x004218b4 (xwing.cpp): secondary weapon state machine; nonzero when a shot goes off this frame.
+// 0x004218b4 (xwing.c): secondary weapon state machine; nonzero when a shot goes off this frame.
 u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
                             u16 objId);
-// 0x00423bf6 (xwing.cpp): launches the secondary weapon `type` from locator "scnd" sub `gun`.
+// 0x00423bf6 (xwing.c): launches the secondary weapon `type` from locator "scnd" sub `gun`.
 void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst, s32 type, s32 gun, u16 target);
 // 0x0040c5d6 (awing.c): auto-aim target ahead of the craft (lists 0x1f, 5, 6, 7); returns its id
 // or 0xffff and the lead-corrected aim point. side 1: only targets not above the hull plane,

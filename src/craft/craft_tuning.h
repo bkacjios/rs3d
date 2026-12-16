@@ -1,9 +1,9 @@
-// simulation: per-craft flight tuning set by every <craft>_Init (src/craft/<craft>.cpp). The original
+// per-craft flight tuning set by every <craft>_Init (src/craft/<craft>.c). The original
 // inlines one store per CraftVars field; the values are collected here in one table per craft.
 #pragma once
 #include "craft/craft_obj.h"
 
-void __cdecl Craft_Reset(CraftVars* cv);   // 0x00413601, cockpit.cpp
+void __cdecl Craft_Reset(CraftVars* cv);   // 0x00413601, cockpit.c
 RE_FUNC(0x00471C50, void*, __cdecl, Model_FindNode, (ModelInst* inst, const char* name, void** outInfo));
 RE_FUNC(0x0046855C, void, __cdecl, Ctrl_SetActionHeldTime, (s32 unused, s32 action, s32 seconds));
 

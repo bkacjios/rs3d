@@ -30,7 +30,7 @@ void __cdecl Shadow_Build(LayerPool* pool, ShadowInfo* info, FontLayer* src, s16
 Backdrop* __cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags);
 char* __cdecl Backdrop_MakeAlphaName(char* name);
 
-#define BD_ASSERT(cond, text, line) FRONTEND_ASSERT(cond, text, "backdrop.c", line)
+#define BD_ASSERT(cond, text, line) FE_ASSERT(cond, text, "backdrop.c", line)
 
 // 0042838d: one backdrop fewer
 void __cdecl Backdrop_Release(void)

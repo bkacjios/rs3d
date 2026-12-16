@@ -1,4 +1,4 @@
-// Demo / attract playback state (platform; funcmap files these under controller.c).
+// Demo / attract playback state (function map: controller.c).
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "gsys/base.h"

@@ -23,7 +23,7 @@ void __cdecl FontFade_Update(FontFade* fade, f32 scale, f32 dt);
 FontLayer* __cdecl FontGlow_CreateGlowLayer(u16 w, u16 h);
 
 #define FONT_ID_CHECK(id, line) \
-    FRONTEND_ASSERT((id) < 12, "font_id < FONTS_MAX_FONTS", "fonts.c", line)
+    FE_ASSERT((id) < 12, "font_id < FONTS_MAX_FONTS", "fonts.c", line)
 
 #define g_FontLayoutFlags  RE_GLOBAL(0x006477BC, u8)
 #define g_FontWrapWidth    RE_GLOBAL(0x006477B8, u16)
@@ -73,7 +73,7 @@ void __cdecl Font_BuildCharMap(u8 fontId)
 {
     Font* f = g_Fonts[fontId];
     f->charToGlyph = (u8*)gsys_malloc(0x100, 0);
-    FRONTEND_ASSERT(f->charToGlyph != NULL, "f->Mapping != NULL", "fonts.c", 0x276);
+    FE_ASSERT(f->charToGlyph != NULL, "f->Mapping != NULL", "fonts.c", 0x276);
     for (u32 c = 0; c < 0x100; c++) {
         u8 glyph = 0xff;
         if (c == 0 || c > 6) {
@@ -108,7 +108,7 @@ void __cdecl Font_SetLayerColour(u16 fontId, u16 layer, u8* rgb)
 {
     FONT_ID_CHECK(fontId, 0x39f);
     FontLayer* l = g_Fonts[fontId]->layers[layer];
-    FRONTEND_ASSERT(l != NULL, "f->Layers[layer_num]", "fonts.c", 0x3a1);
+    FE_ASSERT(l != NULL, "f->Layers[layer_num]", "fonts.c", 0x3a1);
     l->rgba[0] = rgb[0];
     l->rgba[1] = rgb[1];
     l->rgba[2] = rgb[2];
@@ -253,7 +253,7 @@ void __cdecl Font_LoadEffectMaterials(s8 skipSolid)
         char path[64];
         sprintf(path, "fonts/%s", g_FxBitmapNames[i]);
         u8* image = (u8*)Data_Load(path);
-        FRONTEND_ASSERT(image != NULL, "Image", "fonts.c", 0x352);
+        FE_ASSERT(image != NULL, "Image", "fonts.c", 0x352);
         tex.colourKey = image[8] | (image[9] << 8) | (image[10] << 16);
         tex.width = *(u16*)(image + 4);
         tex.height = *(u16*)(image + 6);
@@ -266,13 +266,13 @@ void __cdecl Font_LoadEffectMaterials(s8 skipSolid)
         texName[2] = 'A';
         tex.flags = 0x8002;
         g_FxMatAlpha[i] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
-        FRONTEND_ASSERT(g_FxMatAlpha[i] != 0xffff, "FONTS_FX_MatIDs_ALPHA[i] != HAL_MATERR", "fonts.c", 0x365);
+        FE_ASSERT(g_FxMatAlpha[i] != 0xffff, "FONTS_FX_MatIDs_ALPHA[i] != HAL_MATERR", "fonts.c", 0x365);
         if (skipSolid == 0) {
             mat.name[2] = 'S';
             texName[2] = 'S';
             tex.flags = 0x4002;
             g_FxMatSolid[i] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
-            FRONTEND_ASSERT(g_FxMatSolid[i] != 0xffff, "FONTS_FX_MatIDs_SOLID[i] != HAL_MATERR", "fonts.c", 0x36d);
+            FE_ASSERT(g_FxMatSolid[i] != 0xffff, "FONTS_FX_MatIDs_SOLID[i] != HAL_MATERR", "fonts.c", 0x36d);
         } else {
             g_FxMatSolid[i] = g_FxMatAlpha[i];
         }
@@ -303,7 +303,7 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
     Font_BuildCharMap((u8)fontId);
     f->solidMaterials = (u16*)gsys_malloc((u32)f->numGlyphs << 1, 0);
     f->alphaMaterials = (u16*)gsys_malloc((u32)f->numGlyphs << 1, 0);
-    FRONTEND_ASSERT(f->solidMaterials != NULL && f->alphaMaterials != NULL,
+    FE_ASSERT(f->solidMaterials != NULL && f->alphaMaterials != NULL,
                "f->MaterialIDs_SOLID && f->MaterialIDs_ALPHA", "fonts.c", 0x2ad);
 
     u8* data[8];
@@ -320,12 +320,12 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
         if (len == 0xffffffffu || len == 0)
             break;
         data[lvl] = (u8*)gsys_malloc(len, 0);
-        FRONTEND_ASSERT(data[lvl] != NULL, "FontMEM[i]", "fonts.c", 700);
+        FE_ASSERT(data[lvl] != NULL, "FontMEM[i]", "fonts.c", 700);
         int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, name, 0);
         gsys_GetData(g_GameThreadId, NULL, slot, 0, len, data[lvl]);
         gsys_UnloadResource(g_GameThreadId, slot);
         mipCount = (u8)(lvl + 1);
-        FRONTEND_ASSERT(mipCount <= 8, "mipmap_level <= FONTS_MAX_MIPMAP", "fonts.c", 0x2c2);
+        FE_ASSERT(mipCount <= 8, "mipmap_level <= FONTS_MAX_MIPMAP", "fonts.c", 0x2c2);
     }
 
     tex.colourKey = data[0][8] | (data[0][9] << 8) | (data[0][10] << 16);
@@ -363,7 +363,7 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
             texName[2] = 'S';
             tex.flags = 0x4004;
             f->solidMaterials[g] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
-            FRONTEND_ASSERT(f->solidMaterials[g] != 0xffff, "f->MaterialIDs_SOLID[i] != HAL_MATERR", "fonts.c", 0x305);
+            FE_ASSERT(f->solidMaterials[g] != 0xffff, "f->MaterialIDs_SOLID[i] != HAL_MATERR", "fonts.c", 0x305);
         } else {
             f->solidMaterials[g] = 0xffff;
         }
@@ -372,7 +372,7 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
             texName[2] = 'A';
             tex.flags = 0x2004;
             f->alphaMaterials[g] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
-            FRONTEND_ASSERT(f->alphaMaterials[g] != 0xffff, "f->MaterialIDs_ALPHA[i] != HAL_MATERR", "fonts.c", 0x30e);
+            FE_ASSERT(f->alphaMaterials[g] != 0xffff, "f->MaterialIDs_ALPHA[i] != HAL_MATERR", "fonts.c", 0x30e);
         } else {
             f->alphaMaterials[g] = 0xffff;
         }
@@ -387,10 +387,10 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
         f->solidState[i] = 1;
         f->layers[i] = NULL;
     }
-    FRONTEND_ASSERT(numLayers <= 20, "num_layers <= FONTS_MAX_LAYERS_PER_FONT", "fonts.c", 0x321);
+    FE_ASSERT(numLayers <= 20, "num_layers <= FONTS_MAX_LAYERS_PER_FONT", "fonts.c", 0x321);
     for (u32 i = 0; i < numLayers; i++) {
         f->layers[i] = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-        FRONTEND_ASSERT(f->layers[i] != NULL, "f->Layers[i]", "fonts.c", 0x324);
+        FE_ASSERT(f->layers[i] != NULL, "f->Layers[i]", "fonts.c", 0x324);
     }
     for (u32 i = 0; i < numLayers; i++) {
         FontLayer* l = f->layers[i];
@@ -409,8 +409,8 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
     f->maxChars = maxChars;
     f->offsetPool = (s16*)gsys_malloc((u32)maxChars * 4 * numLayers, 0);
     f->materialPool = (u16*)gsys_malloc((u32)maxChars * 2 * numLayers, 0);
-    FRONTEND_ASSERT(f->offsetPool != NULL, "f->OffsetPool", "fonts.c", 0x33b);
-    FRONTEND_ASSERT(f->materialPool != NULL, "f->MaterialPool", "fonts.c", 0x33c);
+    FE_ASSERT(f->offsetPool != NULL, "f->OffsetPool", "fonts.c", 0x33b);
+    FE_ASSERT(f->materialPool != NULL, "f->MaterialPool", "fonts.c", 0x33c);
     f->useSolid = f->hasSolidMaterials;
 }
 RE_HOOK(0x00432E5A, Font_Load);
@@ -428,18 +428,18 @@ FontLayer* __cdecl FontGlow_CreateGlowLayer(u16 w, u16 h)
     tex.name = (char*)RE_ADDR(0x005F0630);             // "ZA_fnt" in the EXE's data (only read)
     tex.mipCount = 1;
     tex.flags = 5;
-    FRONTEND_ASSERT((s16)w <= 0x40 && (s16)h <= 0x40, "(xsize <= 64) && (ysize <= 64)", "fonts.c", 0x68b);
+    FE_ASSERT((s16)w <= 0x40 && (s16)h <= 0x40, "(xsize <= 64) && (ysize <= 64)", "fonts.c", 0x68b);
     u8* raw = (u8*)gsys_malloc(0x34, 0);
-    FRONTEND_ASSERT(raw != NULL, "b", "fonts.c", 0x68d);
+    FE_ASSERT(raw != NULL, "b", "fonts.c", 0x68d);
     memset(raw, 0, 0x34);
     tex.width = w;
     tex.height = h;
     tex.mip[0] = (u8*)gsys_malloc((s32)(s16)w * (s32)(s16)h, 0);
-    FRONTEND_ASSERT(tex.mip[0] != NULL, "tex_info.data[0]", "fonts.c", 0x694);
+    FE_ASSERT(tex.mip[0] != NULL, "tex_info.data[0]", "fonts.c", 0x694);
     memset(tex.mip[0], 0xff, (s32)(s16)w * (s32)(s16)h);
     u16 matId = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
     *(u16*)(raw + 0x30) = matId;
-    FRONTEND_ASSERT(matId != 0xffff, "b->MatID != HAL_MATERR", "fonts.c", 0x697);
+    FE_ASSERT(matId != 0xffff, "b->MatID != HAL_MATERR", "fonts.c", 0x697);
     gsys_free(tex.mip[0]);
     FontLayer* l = (FontLayer*)raw;
     l->prev = NULL;
@@ -550,7 +550,7 @@ void __cdecl Font_Layout(u16 fontId, FontLayer* l, u32 maxLen, char* text, s16 x
         }
     }
 
-    FRONTEND_ASSERT(count <= maxLen, "c <= max_len", "fonts.c", 0x4d2);
+    FE_ASSERT(count <= maxLen, "c <= max_len", "fonts.c", 0x4d2);
     l->numChars = (u16)count;
     l->x = (f32)(int)x;
     l->y = (f32)(int)y;
@@ -586,11 +586,11 @@ FontLayer* __cdecl Font_SetText(u16 fontId, char* text, u16 layer, s16 x, s16 y)
 {
     FONT_ID_CHECK(fontId, 0x443);
     Font* f = g_Fonts[fontId];
-    FRONTEND_ASSERT((int)layer <= (int)f->numLayers - 1, "layer_num <= f->MaxLayers-1", "fonts.c", 0x445);
+    FE_ASSERT((int)layer <= (int)f->numLayers - 1, "layer_num <= f->MaxLayers-1", "fonts.c", 0x445);
     f->visibleMask |= 1u << (layer & 0x1f);
     f->solidState[layer] = f->hasSolidMaterials;
     FontLayer* l = f->layers[layer];
-    FRONTEND_ASSERT(l != NULL, "l", "fonts.c", 0x449);
+    FE_ASSERT(l != NULL, "l", "fonts.c", 0x449);
     l->offsets = f->offsetPool + (u32)f->maxChars * layer * 2;
     l->materials = f->materialPool + (u32)f->maxChars * layer;
     Font_Layout(fontId, l, f->maxChars, text, x, y);
@@ -612,7 +612,7 @@ FontFade* __cdecl FontFade_Create(u16 fontId, char* text, u8 rate, u16 layer, s1
     Font_SetText(fontId, text, layer, x, y);
     Font_SetText(fontId, text, (u16)(layer + 1), x, y);
     FontFade* fade = (FontFade*)gsys_malloc(sizeof(FontFade), 0);
-    FRONTEND_ASSERT(fade != NULL, "fi", "fonts.c", 0x517);
+    FE_ASSERT(fade != NULL, "fi", "fonts.c", 0x517);
     fade->front = 0;
     fade->direction = 0;
     fade->alpha = 0.0f;
@@ -674,7 +674,7 @@ FontGlow* __cdecl FontGlow_Create(u16 fontId, u8 rate, u8 layer, s16 x, s16 y, u
     FONT_ID_CHECK(fontId, 0x57e);
     Font* f = g_Fonts[fontId];
     FontGlow* g = (FontGlow*)gsys_malloc(sizeof(FontGlow), 0);
-    FRONTEND_ASSERT(g != NULL, "gl", "fonts.c", 0x582);
+    FE_ASSERT(g != NULL, "gl", "fonts.c", 0x582);
     memset(g, 0, sizeof(FontGlow));
     g->font = (u8)fontId;
     g->layer = layer;
@@ -714,7 +714,7 @@ void __cdecl FontGlow_Start(FontGlow* g, char* text, u8 glowLen)
     g->trailTimer = 0.0f;
     g->glowLen = glowLen;
     g->unk_455 = 0;
-    FRONTEND_ASSERT(g->glowLen <= 0x100, "gl->GlowLen <= FONTS_MAX_GLOW_LEN", "fonts.c", 0x5b4);
+    FE_ASSERT(g->glowLen <= 0x100, "gl->GlowLen <= FONTS_MAX_GLOW_LEN", "fonts.c", 0x5b4);
     Font_SetText(g->font, text, g->layer, g->x, g->y);
     FontLayer* l = Font_GetLayer(g->font, g->layer);
     LayerPool_SetVisible(g->pool, l, 0);

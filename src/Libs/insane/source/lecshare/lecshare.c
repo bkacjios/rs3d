@@ -4,7 +4,7 @@
 // has a register function (host, param) that publishes its tables; modules then look services up
 // with Acquire("CLASS.qualifier", cfg). See decomp/docs/insane_core.md section 1.
 //
-// Types: decomp/types/70_insane_lecshare.h (src/Libs/insane/source/insane.h).
+// Types: decomp/types/70_lecshare.h (src/Libs/insane/source/insane.h).
 
 #include <string.h>
 #include <windows.h>

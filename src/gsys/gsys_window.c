@@ -70,7 +70,7 @@ RE_FUNC(0x0056EF00, void, __cdecl,    hal_Suspend, ());
 RE_FUNC(0x0056EF20, void, __cdecl,    hal_Resume, ());
 RE_FUNC(0x00570FD0, void, __cdecl,    glide_TexMemReset, ());
 
-void __fastcall gsys_QueueKeyChar(u32 ch, u16 scan, u8 released);   // gsys/gsys_input.cpp
+void __fastcall gsys_QueueKeyChar(u32 ch, u16 scan, u8 released);   // gsys/gsys_input.c
 
 // 00587670: window procedure of the main window ("HALClass").
 // Everything except key messages, (de)activation and a few system commands goes

@@ -1,4 +1,4 @@
-// audio: text resource (TextResource.c) and shared audio globals. Mirrors types/52_audio_game.h.
+// text resource (TextResource.c) and shared audio globals. Mirrors types/52_game.h.
 #pragma once
 #include <stdint.h>
 

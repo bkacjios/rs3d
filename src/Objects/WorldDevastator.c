@@ -878,7 +878,7 @@ s32 __cdecl Devastator_DebrisHandler(GameObj* obj, s16 msg, void* data)
 }
 RE_HOOK(0x004BC353, Devastator_DebrisHandler);
 
-void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // simulation src/main/object.c
+void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // src/main/object.c
 #define g_MissionTime RE_GLOBAL(0x00704268, f32)
 
 // 0x004BF9F8: a whirling vortex of water spray that the burning hull sheds into the sea (SplitDebris creates four of them).
@@ -1166,7 +1166,7 @@ RE_HOOK(0x004BF142, Devastator_ShieldGenHandler);
 // ---- round 12: SplitDebris, UpdateGroundTargets ---------------------------------------------------------------------------
 // Both build creation blocks on the stack for Obj_Create. Parts of those blocks are never written by the original (stack
 // garbage that the created handler overwrites or never reads); our C leaves the same parts unset. The differential test
-// compares only the written bytes (stub kind 'X', see tools/missions/diff/stub.h).
+// compares only the written bytes (stub kind 'X', see tests/missions/stub.h).
 s32 __cdecl Shield_FxHandler(GameObj* obj, s16 msg, void* data);   // Shield.c (the shield glow that follows a hull part)
 s32 __cdecl Devastator_TurretHandler(GameObj* obj, s16 msg, void* data);
 RE_FUNC(0x0047244E, u8, __cdecl, Dev_LocatorIterFirst, (ModelInst* inst, void* iter));

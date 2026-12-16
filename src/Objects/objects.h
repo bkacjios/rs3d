@@ -1,4 +1,4 @@
-// missions: shared declarations for the object handlers (src/Objects/*.cpp).
+// shared declarations for the object handlers (src/Objects/*.c).
 #pragma once
 #include "re/hook.h"
 #include "gsys/base.h"
@@ -6,9 +6,9 @@
 #include "main/object.h"
 #include "main/sim.h"
 #include "main/snd.h"
-#include "main/sfx.h"    // Sfx_* (audio visual effects)
+#include "main/sfx.h"    // Sfx_* (visual effects)
 #include "craft/craft_fn.h"   // Math_Acos
-#include "ai/ai.h"         // Ai_* / AiGroup_* / AiMove_* (simulation)
+#include "ai/ai.h"         // Ai_* / AiGroup_* / AiMove_*
 #include "craft/craft_tuning.h"  // Model_FindNode
 #include "craft/craft_obj.h"  // Model_CreateInst/FreeInst/Draw
 #include "craft/craft_fire.h"  // hal_QuatFromUnitAxisAngle
@@ -17,13 +17,13 @@
 #include <string.h>
 
 // --- bindings to original functions of other areas -----------------------------------------
-// audio (MusyX 3D sound): main/snd.h. simulation AI: ai/ai.h. Math_Acos (0x568110) is in craft/craft_fn.h.
+// (MusyX 3D sound): main/snd.h. AI: ai/ai.h. Math_Acos (0x568110) is in craft/craft_fn.h.
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));   // loads a resource by name
 RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));   // returns the length
 RE_FUNC(0x00488456, void, __cdecl, Shadow_CreateObject, (void* frame, f32 halfWidth, f32 halfLength, s32 type));
 
 
-// Particle emitter creation parameters (renderer, types/24_renderer_renderfx.h ParticleEmitterParams), 0x80 bytes.
+// Particle emitter creation parameters (types/24_renderfx.h ParticleEmitterParams), 0x80 bytes.
 typedef struct ObjEmitterParams ObjEmitterParams;
 struct ObjEmitterParams {
     f32 radius; f32 pos[3]; f32 vel[3]; f32 speedVar; f32 dir[3]; f32 side[3]; f32 spawnRadius;
@@ -58,12 +58,12 @@ struct SpawnAltParams {
 };
 _Static_assert(sizeof(SpawnAltParams) == 0x18, "SpawnAltParams");
 
-// WorldObjects.cpp: sets game flag `flag` to `state` and adds `delta` / `delta2` to two counters (0 index = skip).
+// WorldObjects.c: sets game flag `flag` to `state` and adds `delta` / `delta2` to two counters (0 index = skip).
 void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 counter2, s32 delta2);
 
 // --- shared building blocks of the object code ---------------------------------------------------
 // Every placed object keeps its variables in GameObj.mem. All vehicle-like types start with the same header
-// (types/41_missions_objects.h ObjVarsHeader): ObjBody at +0, ModelInst* at +0x30, the level actor record at +0x34
+// (types/41_objects.h ObjVarsHeader): ObjBody at +0, ModelInst* at +0x30, the level actor record at +0x34
 // and the AiSys* at +0x38. Per type fields follow.
 
 // One-shot positional sound at an object: the originals pass pos + 0x24 bytes (pos + 3 vectors) as dir.
@@ -119,7 +119,7 @@ static inline f32 Obj_SignedAnglePitch(HalVec3* a, HalVec3* b)
     return 0.0f < b->y ? -deg : deg;
 }
 
-// CRT math of the game's static CRT (platform vendor code).
+// CRT math of the game's static CRT (vendor code).
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
 // Raw access to a field of an object's variables block at a byte offset (for blocks whose struct is not mapped yet).
@@ -206,31 +206,31 @@ OBJ_DEFINE_ADVANCE_ANIM(s8)
 OBJ_DEFINE_ADVANCE_ANIM(s16)
 #define Obj_AdvanceAnim(IdxT, ...) Obj_AdvanceAnim_##IdxT(__VA_ARGS__)
 
-// renderer animation system (annotated there; the argument roles below come from the object code): MSVC __fastcall.
+// animation system (annotated there; the argument roles below come from the object code): MSVC __fastcall.
 RE_FUNC(0x00583A70, s32, __fastcall, asys_Create, (void* data, void* targets));   // (ECX, EDX); returns the animation object handle
 RE_FUNC(0x00583C00, void, __fastcall, asys_Free, (s32 handle));
 RE_FUNC(0x00583C80, s32, __fastcall, asys_EnableTrack, (s32 handle, s32 track));     // returns the track handle
 RE_FUNC(0x00583CE0, void, __fastcall, asys_DisableTrack, (s32 track));
 RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
 RE_FUNC(0x00583E90, void, __fastcall, asys_SetTime, (s32 handle, f32 t));
-RE_FUNC(0x00583F70, void, __fastcall, asys_Apply, (s32 handle));      // applies the animation to the model (renderer src/hal/asys.c)
+RE_FUNC(0x00583F70, void, __fastcall, asys_Apply, (s32 handle));      // applies the animation to the model (src/hal/asys.c)
 
 // --- original functions used by the handlers (signatures taken from the disassembly) -------------------
-// Models (simulation, src/main/object.c): not decompiled yet, called through the original.
-// Level map nodes (simulation world): releases the node of a destroyed actor.
+// Models (src/main/object.c): not decompiled yet, called through the original.
+// Level map nodes (world): releases the node of a destroyed actor.
 RE_FUNC(0x004CA9D0, s32, __cdecl, Map_AllocNode, (void* actor, ObjFrame* frame));
 RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzero while the viewer is close enough
-// AI record lifetime (simulation src/ai/ai_sys.c): the record plus `size` bytes of object vars; init(obj, vars, params).
+// AI record lifetime (src/ai/ai_sys.c): the record plus `size` bytes of object vars; init(obj, vars, params).
 u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* params);
 u8 __cdecl AiSys_Destroy(AiRec** ai);
 void __cdecl Ai_DeleteIfOwned(AiRec* ai);
 RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty in the retail build; handlers call it with 0x1f4 on hits
-// Named actors and AI choice lists (simulation ai/world)
+// Named actors and AI choice lists (ai/world)
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
-void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.cpp
-u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 scale);   // simulation src/main/object.c
-// WorldObjects.cpp
+void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.c
+u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 scale);   // src/main/object.c
+// WorldObjects.c
 u32 __cdecl Actor_SpawnAlt(void* holder);
 
 // Parameter block of message 10 sent to a freshly fired shell (the shell's handler reads leader, range and flag).
@@ -332,7 +332,7 @@ RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 
 
 RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 
-// Smoke trail spawner (0x47EFC0) used by the crippled / dying object effects. The audio spawners they also use
+// Smoke trail spawner (0x47EFC0) used by the crippled / dying object effects. The spawners they also use
 // (Sfx_SpawnShockwave, Sfx_SpawnFireEmitter, Sfx_RandomDirFromCamera, ...) come from main/sfx.h.
 RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32 a, f32 b, f32 c));
 
@@ -413,7 +413,7 @@ struct ShellInit {
 };
 RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range));   // 1 = a target is within range
 
-// renderer particle helpers (0x474B52: fills ObjEmitterParams with defaults, taking position/direction from `frame` when set;
+// particle helpers (0x474B52: fills ObjEmitterParams with defaults, taking position/direction from `frame` when set;
 // 0x473404: links emitter `id` to object `objId` with a local offset and velocity inheritance).
 RE_FUNC(0x00474B52, void, __cdecl, Particle_InitParams, (ObjEmitterParams* p, void* frame, s32 unused));
 RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));

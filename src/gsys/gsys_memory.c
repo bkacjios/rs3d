@@ -15,7 +15,7 @@
 #define g_GsysMem RE_GLOBAL(0x006DE578, GsysMemState)
 #define g_GsysCS  (((CRITICAL_SECTION*)(&g_GsysMem.cs)))
 
-// Processor count / CPU type / MHz detected at boot (boot.cpp).
+// Processor count / CPU type / MHz detected at boot (boot.c).
 #define g_CpuType  RE_GLOBAL(0x00796644, u8)
 #define g_CpuCount RE_GLOBAL(0x0079664D, u8)
 #define g_CpuMHz   RE_GLOBAL(0x0079664E, u16)

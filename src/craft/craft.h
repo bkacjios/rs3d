@@ -1,8 +1,8 @@
 #pragma once
-/* Mirror of types/31_simulation_craft.h. */
+/* Mirror of types/31_craft.h. */
 #include "main/object.h"
 
-/* simulation craft, AI and weapon records. Parsed by Ghidra after 30_simulation_object.h.
+/* craft, AI and weapon records. Parsed by Ghidra after 30_object.h.
  * Offsets marked [I] are inferred from one or two uses only. */
 
 /* Player craft record. Lives inside PlayerState at +4 (g_Players 0x704d40, stride 0x2a0),

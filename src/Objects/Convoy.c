@@ -412,7 +412,7 @@ _Static_assert(sizeof(ConvoyNodeNames) == 0x50, "ConvoyNodeNames");
 
 #define g_ConvoyMissionTime RE_GLOBAL(0x00704268, f32)            // seconds since the mission start
 #define g_ConvoyComplainTime RE_GLOBAL(0x0064C3F0, f32)           // g_ConvoyLevelState as a time: next allowed friendly fire complaint
-typedef void(__cdecl* ConvoyFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the audio prototype lists one)
+typedef void(__cdecl* ConvoyFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the annotated prototype lists one)
 
 // 0x0049882F: convoy cars (actor types 0x2b rebel transport, 0x2d cargo, 0x2e combat ship). Vars (see the Convoy_* helpers):
 // +0x30 ModelInst*, +0x34 actor record, +0x38 AiRec* (its +0x1a8 block holds a second sound loop (+0x46 running, emitter at

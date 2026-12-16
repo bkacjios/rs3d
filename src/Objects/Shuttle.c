@@ -283,7 +283,7 @@ RE_HOOK(0x004A9D3F, Shuttle_SpawnEffects);
 // ---- round 10: the message handler -----------------------------------------------------------------------------
 
 static const char kShuttleFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Shuttle.c";
-typedef void(__cdecl* ShuttleFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the audio prototype lists one)
+typedef void(__cdecl* ShuttleFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the annotated prototype lists one)
 
 // The wing nodes rock about Z by the opening angle (+0x60), the second wing the other way. (Obj_NodeMatrixBegin / End
 // are the common pivot / scale / quaternion and offset parts.)

@@ -29,9 +29,9 @@ enum { kSpareEntries = 10, kErrNoMemory = -0x65 };
 enum { kStoreRle = 2, kStoreRaw = 3 };
 enum { kLockLoad = 1, kLockDirty = 2, kLockKeep = 4 };
 
-void __cdecl Mem_Set(void *dst, u8 value, u32 n);           // memory/memory.cpp
-void __cdecl Mem_Copy(void *dst, const void *src, u32 n);   // memory/memory.cpp
-void __cdecl Rle_Decode(u8 *dst, const u8 *src, s32 n);     // memory/memory.cpp
+void __cdecl Mem_Set(void *dst, u8 value, u32 n);           // memory/memory.c
+void __cdecl Mem_Copy(void *dst, const void *src, u32 n);   // memory/memory.c
+void __cdecl Rle_Decode(u8 *dst, const u8 *src, s32 n);     // memory/memory.c
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear, (InsaneBitmap *bm, u32 color));
 RE_FUNC(0x005A2850, void *, __cdecl, game_memmove, (void *dst, const void *src, u32 n));
 

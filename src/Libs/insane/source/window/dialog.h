@@ -1,4 +1,4 @@
-// fett dialog library (INSANE "GUI=insane", source files in F:\btm\INSANE\source\WINDOW): records of the dialogs, the
+// dialog library (INSANE "GUI=insane", source files in F:\btm\INSANE\source\WINDOW): records of the dialogs, the
 // file list control and the scroll bar control, and the helpers they share. Names after the role the code shows; a name
 // marked "(guess)" in a comment is not certain.
 #pragma once

@@ -1,4 +1,4 @@
-// src/pc/lec_main.c (platform): LecMain, the INSANE engine start-up of the PC shell. It builds the
+// src/pc/lec_main.c: LecMain, the INSANE engine start-up of the PC shell. It builds the
 // service defaults string ("VIDEO=rogue MOUSE=rogue ..."), initialises LecShare, configures the
 // INSANE services (bundles, file system, registry, video, script) and runs the application between
 // LecShare_Startup and LecShare_Shutdown. Decompiled from ROGUE SQUADRON.EXE v1.0.

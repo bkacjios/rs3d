@@ -6,7 +6,7 @@
 #include "craft/craft_fire.h"
 #include "craft/craft_fn.h"
 
-// renderer, __fastcall: out = in / |in|, returns |in|.
+// __fastcall: out = in / |in|, returns |in|.
 RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));
 
 static const char kMissileFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\wpn_missile.c";

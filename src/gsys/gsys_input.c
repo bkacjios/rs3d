@@ -1,4 +1,4 @@
-// gsys/gsys_input.c (platform): input layer glue (DirectInput device code is still
+// gsys/gsys_input.c: input layer glue (DirectInput device code is still
 // original). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "re/replay.h"

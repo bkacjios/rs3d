@@ -1,4 +1,4 @@
-// simulation: animated model nodes of the craft (flaps, guns, turrets). Every *_AnimFlap / *_AnimGun /
+// animated model nodes of the craft (flaps, guns, turrets). Every *_AnimFlap / *_AnimGun /
 // *_AnimTurret rebuilds a node's local matrix from its rest transform plus one or two rotations;
 // the functions differ only in where the rotation goes relative to the rest rotation.
 #pragma once
@@ -16,7 +16,7 @@ struct NodeAnimInfo {
     HalVec3 offset;     // +0x78 translation after the rotation
 };
 
-// Not in a simulation header yet (Objects/objects.h binds them too: a TU must not include both).
+// Also bound elsewhere (Objects/objects.h binds them too: a TU must not include both).
 RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
 

@@ -7,7 +7,7 @@
 // the bundle is long enough; only one bundle data file is open at a time.
 // Format details and lookup order: decomp/docs/formats.md.
 //
-// Types: decomp/src/Libs/insane/source/insane.h (mirror of types/70_insane_lecshare.h, 71_insane_bundle.h).
+// Types: decomp/src/Libs/insane/source/insane.h (mirror of types/70_lecshare.h, 71_bundle.h).
 
 #include <stdarg.h>
 #include <stdio.h>

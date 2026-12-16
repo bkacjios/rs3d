@@ -1,4 +1,4 @@
-// gsys/gsys_input_di.c (platform): DirectInput device code of the gsys layer: mouse, keyboard,
+// gsys/gsys_input_di.c: DirectInput device code of the gsys layer: mouse, keyboard,
 // joysticks, InitInput/ShutdownInput. Decompiled from ROGUE SQUADRON.EXE v1.0.
 //
 // The original talks to DirectInput 3/5 through raw vtable calls; the same is done here

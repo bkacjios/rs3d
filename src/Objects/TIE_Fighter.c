@@ -271,7 +271,7 @@ __attribute__((noinline)) void __cdecl Tie_UpdateGuns(void* vars, f32 dt)
 RE_HOOK(0x004B0520, Tie_UpdateGuns);
 
 RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, Player_GetFrame, (s32 player));
-void __cdecl Train_PlaySfx_0(void* vars);   // 0x004B0BB9 (lives in Train.cpp, called from Tie code)
+void __cdecl Train_PlaySfx_0(void* vars);   // 0x004B0BB9 (lives in Train.c, called from Tie code)
 
 // 0x004B0747: effects when a Tie is hit. Mode 0 (killed at close range by the player: arg4 == 0, shooter id3 is the player,
 // closer than 3 and nearly head-on to shooter id2's forward vector): explosion, flash, state 5 (vanish), 3..4 debris

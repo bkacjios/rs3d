@@ -235,8 +235,8 @@ RE_HOOK(0x0045E03B, Camera_UpdateChase);
 
 static const f32 k_radToDeg = 57.29578f;
 
-// rsmath.c helpers called through their EXE addresses, so that camera.cpp also links into the
-// standalone rogue_camfix.dll. In rogue_re.dll both addresses are hooked to src/main/rsmath.cpp
+// rsmath.c helpers called through their EXE addresses, so that camera.c also links into the
+// standalone rogue_camfix.dll. In rogue_re.dll both addresses are hooked to src/main/rsmath.c
 // (Mtx_SetEulerRot, Euler_Lerp), so the same code runs either way.
 RE_FUNC(0x00477D7B, void, __cdecl, Cam_MtxSetEulerRot, (HalMatrix* m, f32 yaw, f32 pitch, f32 roll));
 RE_FUNC(0x00477F1A, void, __cdecl, Cam_EulerLerp, (f32* a, f32* b, f32 t, f32* out));

@@ -1,9 +1,9 @@
-# Mission scripts and level actors (missions)
+# Mission scripts and level actors
 
 ## Script table
 
 `0x005E8738` holds 20 entries of 16 bytes, one per level index (`g_CurrentLevel`): `{init, start, end, update}`
-(`MissionScript` in `types/40_missions_mission.h`). `Level_CallInit/Start/End/Update` (0x0040AB20/33/46/59) dispatch through it.
+(`MissionScript` in `types/40_mission.h`). `Level_CallInit/Start/End/Update` (0x0040AB20/33/46/59) dispatch through it.
 
 | index | level | | index | level |
 |---|---|---|---|---|
@@ -66,7 +66,7 @@ maps type to handler, object flags and list priority:
 | 0x47 | Atpt |
 | 0x4a | PowerGen |
 | 0x4c | TechItem |
-| others | WorldActor_Handler (simulation) |
+| others | WorldActor_Handler |
 
 Spawn gate (`Actor_CheckSpawnCondition`): most actors carry a flag at +0x60, counter at +0x64, minimum at +0x68
 (ObjGen: +0x34/+0x38/+0x3c). `Actor_ApplyEventResult` applies the outcome block (`{counter, delta, flag, flagValue}`) on success
@@ -76,4 +76,4 @@ Spawn gate (`Actor_CheckSpawnCondition`): most actors carry a flag at +0x60, cou
 ## Misfiled functions in the range
 
 0x004DE6DE is force-feedback code (named `FF_ApplyStickRumble`, low confidence); 0x004E5E00 and 0x004E5FFD are Insane video
-sprite functions already named by insane (`Sprite_Create`, `Sprite_Destroy`). They are not mission code.
+sprite functions of the INSANE runtime (`Sprite_Create`, `Sprite_Destroy`). They are not mission code.

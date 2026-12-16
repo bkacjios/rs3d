@@ -81,7 +81,7 @@ __attribute__((noinline)) u8 __cdecl Atpt_UpdateFollowLeader(void* vars)
 }
 RE_HOOK(0x0049230A, Atpt_UpdateFollowLeader);
 
-// Parameter block of message 10 sent to a freshly fired walker shell (see ATAT.cpp).
+// Parameter block of message 10 sent to a freshly fired walker shell (see ATAT.c).
 typedef struct PtShotInit PtShotInit;
 struct PtShotInit {
     u16 field_00;
@@ -334,7 +334,7 @@ RE_HOOK(0x00490554, Atpt_SpawnEffects);
 
 // ---- round 9: the message handler ---------------------------------------------------------------------------------
 
-void* AnimSystem_Load(char* name);   // renderer src/main/misc_renderer.c
+void* AnimSystem_Load(char* name);   // src/main/misc.c
 #define g_AtptSpeechTime RE_GLOBAL(0x0064C3AC, f32)     // same word as g_AtptLevelState: mission time before the next "hit" speech
 
 // 0x004906CF: message handler of the Imperial all-terrain personnel transport walker (AT-PT).

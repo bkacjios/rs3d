@@ -1,10 +1,10 @@
-# INSANE core services (insane "core" part)
+# INSANE core services
 
 Source files (paths from the funcmap; `?` dropped): `Libs/insane/source/lecshare/lecshare.c`,
 `memory/memory.c`, `timer/timer.c`, `registry/registry.c`, `TEXT/Text.c`, `resource/Polyglot.c`,
 `RESOURCE/Resource.c`, `RESOURCE/Image.c` (the IMAGEBANK module), `bitmap/Bitmap.c`.
-Types: `decomp/types/70_insane_lecshare.h` (LecShare, lists, MEMORY/FILIO tables) and
-`decomp/types/75_insane_core.h` (the rest). Reconstructed source: `decomp/src/Libs/insane/source/*/`.
+Types: `decomp/types/70_lecshare.h` (LecShare, lists, MEMORY/FILIO tables) and
+`decomp/types/75_core.h` (the rest). Reconstructed source: `decomp/src/Libs/insane/source/*/`.
 
 The funcmap boundaries are a little off. What the code shows:
 
@@ -202,7 +202,7 @@ the oldest message. main prints them all after shutdown.
 At Unregister it prints `Maximum Usage` and a Request Summary (Unfreed / Freed / Freed Twice per
 block). The game routes MEMORY to `MEMORY=rogue` (004ea020) instead.
 
-LecList helpers (Amiga style, see 70_insane_lecshare.h): `List_Init` 00550a90,
+LecList helpers (Amiga style, see 70_lecshare.h): `List_Init` 00550a90,
 `List_Insert(node, ref, before)` 00550abd (before = 0: after ref, so `ref = list` puts it at the head;
 before != 0: before ref, so `ref = &list->last` (the tail sentinel at list+8) puts it at the tail),
 `List_Remove` 00550b29.

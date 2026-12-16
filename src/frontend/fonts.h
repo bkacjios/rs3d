@@ -1,4 +1,4 @@
-// frontend text/font API (src/frontend/fonts.cpp), for use by other areas (e.g. audio Subtitles).
+// text/font API (src/frontend/fonts.c), also used by Subtitles.c.
 // All functions are plain __cdecl with stack arguments. The game's calling convention is the same
 // for the original EXE callers and for DLL callers, so these can be called by address through RE_FUNC
 // or directly (the definitions are hooked over the originals).
@@ -6,7 +6,7 @@
 // A font (fontId 0..11) owns up to 20 text layers. Subtitles use one font and one or more layers:
 //   Font_SetText(font, text, layer, x, y)   lays out text, returns the layer
 //   Font_SetLayerColour / Font_SetLayerAlpha(font, layer, a)  alpha 0 hides, 0xfe = opaque
-//   Font_Detach(font)                        (was named TextWindow_Destroy by audio, 0x00433C1B)
+//   Font_Detach(font)                        (0x00433C1B)
 // Font_SetText with layout flag 4 (word wrap, see Font_SetLayoutMode) REWRITES SPACES IN THE TEXT
 // BUFFER to '\n': pass a writable buffer.
 #pragma once

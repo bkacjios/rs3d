@@ -1,4 +1,4 @@
-// audio: original gsys/library functions and globals used by the audio game code.
+// original gsys/library functions and globals used by the audio game code.
 #pragma once
 #include "re/hook.h"
 #include <stdint.h>

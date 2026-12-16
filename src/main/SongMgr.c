@@ -965,9 +965,9 @@ void __cdecl SongMgr_ForceBoxSong(const void* boxName, int which)
 RE_HOOK(0x0048AD7A, SongMgr_ForceBoxSong);
 
 // ---- loading and shutdown ----
-int __cdecl Audio_PushGroup(uint16_t groupId);                // main/audio.cpp
-int __cdecl Audio_LoadSong(uint32_t thread, int songId);      // main/audio.cpp
-void __cdecl Audio_FreeSong(int songId);                      // main/audio.cpp
+int __cdecl Audio_PushGroup(uint16_t groupId);                // main/audio.c
+int __cdecl Audio_LoadSong(uint32_t thread, int songId);      // main/audio.c
+void __cdecl Audio_FreeSong(int songId);                      // main/audio.c
 
 static void AssertOk(const void* v, const char* expr, int line)
 {

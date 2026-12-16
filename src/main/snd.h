@@ -1,6 +1,6 @@
-// audio: public MusyX 3D-sound entry points used by game code (simulation/missions). All MSVC __fastcall: em/vid in ECX,
+// public MusyX 3D-sound entry points used by game code . All MSVC __fastcall: em/vid in ECX,
 // pos/vol in EDX, the rest on the stack (callee pops). Verified against the disassembly.
-// simulation (src/craft/craft_fn.h) and missions (src/Objects/objects.h) still carry private copies of these bindings:
+// src/craft/craft_fn.h and src/Objects/objects.h still carry private copies of these bindings:
 // switch to this header and delete the copies (a TU must not see both: duplicate definitions).
 #pragma once
 #include "re/hook.h"

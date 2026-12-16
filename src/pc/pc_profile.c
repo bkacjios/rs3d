@@ -1,4 +1,4 @@
-// src/?pc/?pc_shell.c (platform): pilot roster, profile files and settings plumbing.
+// src/?pc/?pc_shell.c: pilot roster, profile files and settings plumbing.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (0x004da1db..0x004db8c4).
 //
 // Profile files live in .\PlayerProfiles\Player_NN.sav with a backup copy in

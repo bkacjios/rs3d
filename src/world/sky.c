@@ -1,6 +1,6 @@
 // Sky dome, clouds, moons and suns (original src/world/sky.c per the asserts; 0x004cc990..0x004cf5df).
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly (differential test
-// tools/simulation/diff/t_sky.c).
+// tests/simulation/t_sky.c).
 #include "re/hook.h"
 #include "main/object.h"
 #include "main/extern.h"

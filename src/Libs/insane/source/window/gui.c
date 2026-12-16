@@ -2,7 +2,7 @@
 // screen bitmap, and the event pump that routes mouse and key input to the window tree.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (assert path F:\btm\INSANE\source\WINDOW\Window.c).
 //
-// Window layout used here (full structure is in window.c work, fett round 4): +0x1c x, +0x20 y, +0x24 w, +0x28 h,
+// Window layout used here (full structure is in window.h): +0x1c x, +0x20 y, +0x24 w, +0x28 h,
 // +0x50 window proc (win, msg, 0, userdata, a, b, c, d), +0x58 first child, +0x5c child list end marker,
 // +0x8c user data, +0x90 flags (0x10 = hidden). Child nodes link through +4.
 // Window proc messages sent from here: 1 mouse down, 2 mouse move, 3 key, 0xf mouse up.

@@ -7,11 +7,11 @@
 //     A variable is handed out as a pointer to its data; its header sits 0x3c bytes before.
 //  2. The interpreter core (Clami_*): a push-down state machine that executes script text
 //     directly, statement by statement. The same machine, run with every statement "skipped",
-//     is the compiler: it emits a pre-tokenised copy of the text (see Script_Compile in Code.cpp
+//     is the compiler: it emits a pre-tokenised copy of the text (see Script_Compile in Code.c
 //     and decomp/docs/insane_script.md). The tokenizer half (0x0051927d..0x0051c12c) was put
 //     under FILE/stdfile.c by the function map; it is clami code, called here through RE_FUNC.
 //
-// Types: decomp/src/Libs/insane/source/clami/script.h (mirror of types/73_insane_script.h).
+// Types: decomp/src/Libs/insane/source/clami/script.h (mirror of types/73_script.h).
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -72,7 +72,7 @@ RE_FUNC(0x00510839, void, __cdecl, Script_FreeProcVar, (s32 *procVar));
 RE_FUNC(0x0051027D, s32 *, __cdecl, Script_CreateProcCode,
         (s32 symtab, s32 statics, s32 thread, const char *name, s32 nameLen, const char *start, const char *end));
 RE_FUNC(0x00510367, s32, __cdecl, Script_CallFunction, (s32 statics, s32 thread, const char *name, s32 nameLen));
-// clami tokenizer / evaluator (0x0051927d..0x0051c12c, annotated by the insane file part)
+// clami tokenizer / evaluator (0x0051927d..0x0051c12c, see FILE/file.h)
 RE_FUNC(0x0051927D, s32, __cdecl, Clami_EvalOperator, (ClamiExec *x, s32 lhs, s32 rhs, s32 opIndex, s32 *out));
 RE_FUNC(0x00519AEA, s32, __cdecl, Clami_ReportError, (s32 err));
 RE_FUNC(0x00519DC8, s32, __cdecl, Clami_EmitJumpPlaceholder, (ClamiExec *x));

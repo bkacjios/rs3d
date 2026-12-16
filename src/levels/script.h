@@ -1,5 +1,5 @@
-// missions: mission-script API (src/craft/awing.c start and src/ai/ai_sys.c, owned by simulation). Bound by address;
-// calls reach the simulation replacement when one exists. Level scripts (src/levels/*.cpp) call only these.
+// mission-script API (src/craft/awing.c start and src/ai/ai_sys.c, bound by address;
+// calls reach the replacement when one exists. Level scripts (src/levels/*.c) call only these.
 #pragma once
 #include "re/hook.h"
 #include "gsys/base.h"

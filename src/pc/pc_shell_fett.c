@@ -1,4 +1,4 @@
-// src/pc/pc_shell_fett.c (platform): the PC shell around the Fett front end: start-up defaults, the
+// src/pc/pc_shell_fett.c: the PC shell around the Fett front end: start-up defaults, the
 // backdrop tiles, the front-end frame loop, ApplicationRun. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include <string.h>

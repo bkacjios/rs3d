@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-// data module (src/musyx/data.cpp, all __fastcall)
+// data module (src/musyx/data.c, all __fastcall)
 RE_FUNC(0x0058C705, uint32_t, __fastcall, dataInsertKeymap, (uint16_t id, void* keymap));
 RE_FUNC(0x0058C83A, uint32_t, __fastcall, dataRemoveKeymap, (uint16_t id));
 RE_FUNC(0x0058C8F2, uint32_t, __fastcall, dataInsertLayer, (uint16_t id, void* layer, uint16_t count));

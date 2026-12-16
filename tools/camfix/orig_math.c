@@ -1,5 +1,5 @@
-// rogue_camfix.dll only: the math helpers camera.cpp calls, forwarded to the game's own
-// functions (in rogue_re.dll they come from src/main/rsmath.cpp, which also hooks them).
+// rogue_camfix.dll only: the math helpers camera.c calls, forwarded to the game's own
+// functions (in rogue_re.dll they come from src/main/rsmath.c, which also hooks them).
 #include "re/hook.h"
 #include "main/sim.h"
 

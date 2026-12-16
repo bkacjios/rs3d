@@ -1,4 +1,4 @@
-// src/pc/snd3d.c (platform): the two 3D-emitter helpers that the linker placed between gsys and musyx
+// src/pc/snd3d.c: the two 3D-emitter helpers that the linker placed between gsys and musyx
 // (0058a620..0058a6e3). Convention: __fastcall (ECX emitter, EDX pos, stack: vel, volume; callee pops).
 #include "musyx/lib.h"
 

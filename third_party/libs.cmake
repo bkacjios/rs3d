@@ -1,6 +1,6 @@
 # zlib 1.0.9 and libjpeg 6b, the versions linked into the game. The submodules hold the untouched releases; this copies
 # them into the build directory and applies the changes the INSANE engine made to them (patches/). Defines
-# RE_ZLIB_DIR and RE_JPEG_DIR, the patched sources. Used by the RE_STANDALONE build and by tools/insane/diff/run_libs.sh.
+# RE_ZLIB_DIR and RE_JPEG_DIR, the patched sources. Used by the RE_STANDALONE build and by tests/insane/run_libs.sh.
 find_program(RE_PATCH patch REQUIRED)
 
 function(re_patched_library name patchfile out)

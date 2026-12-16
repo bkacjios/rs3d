@@ -3,7 +3,7 @@
 Status: reconstructed from `rogue_game.exe` (INSANE `ANIMATE\{Frame,Pcplay,Pageres}.c`,
 `FLOBJECT\D_bloc16.c`, crazyBastard `videoRogue\Pcvidi.c`) and checked against every `.SNM` file
 in the bundles with a reference decoder (all frames decode, stream lengths match, images are
-correct). Types: `decomp/types/74_insane_video.h`. Source: `decomp/src/Libs/insane/source/ANIMATE/`,
+correct). Types: `decomp/types/74_video.h`. Source: `decomp/src/Libs/insane/source/ANIMATE/`,
 `.../FLOBJECT/D_bloc16.c`, `decomp/src/Libs/crazyBastard/source/videoRogue/Pcvidi.c`.
 
 ## 1. What the game uses it for
@@ -45,7 +45,7 @@ VIDEO=rogue (Pcvidi.c)  Video_BlitLookup: lock HAL frame buffer, hide sprites, c
 
 Note: the SANM reader and a few ANIMPLAY entries (0x0050c7f0..0x0050d169: `AnimPlay` reset,
 reader, SHDR handler, `IsLoaded`, `Stop`, `Load`, `SetSwapMode`) belong to `Pcplay.c` but the
-function map assigns them to `bitmap/Bitmap.c` (insane core part).
+function map assigns them to `bitmap/Bitmap.c` .
 
 ## 3. Container
 

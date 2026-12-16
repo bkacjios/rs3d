@@ -1,4 +1,4 @@
-// audio: prototypes of the sal mixer control functions defined in src/musyx/sal.c (all __fastcall).
+// prototypes of the sal mixer control functions defined in src/musyx/sal.c (all __fastcall).
 #pragma once
 #include <stdint.h>
 

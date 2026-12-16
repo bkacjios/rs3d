@@ -9,7 +9,7 @@
 
 #include "musyx/types.h"
 
-// hal_material (renderer), __fastcall
+// hal_material, __fastcall
 RE_FUNC(0x00569B00, u16, __fastcall, hal_MaterialFind, (const char* name));
 RE_FUNC(0x00569DE0, u16, __fastcall, hal_TexGetPalette, (u16 tex));
 RE_FUNC(0x00569B50, u8, __fastcall, hal_TexRotatePalette, (u16 tex, u8 first, u32 count, s32 dir));

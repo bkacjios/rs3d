@@ -1,4 +1,4 @@
-// simulation: player-craft runtime shared by src/craft/*.cpp. Globals by address, craft functions that
+// player-craft runtime shared by src/craft/*.c. Globals by address, craft functions that
 // are decompiled (declared) or still original (RE_FUNC), and the callees of other areas.
 #pragma once
 #include "craft/craft.h"
@@ -63,7 +63,7 @@ RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
 RE_FUNC(0x00568020, f32, __stdcall, Math_Asin, (f32 x));   // radians
 RE_FUNC(0x00568110, f32, __stdcall, Math_Acos, (f32 x));
 
-// HAL (renderer), MSVC __fastcall: pointers/ints in ECX/EDX, floats on the stack
+// HAL, MSVC __fastcall: pointers/ints in ECX/EDX, floats on the stack
 RE_FUNC(0x00568900, void, __fastcall, hal_MtxSetRotZ, (HalMatrix* m, f32 deg));
 RE_FUNC(0x00568670, void, __thiscall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
 RE_FUNC(0x00568BB0, void, __fastcall, hal_QuatFromAxisIndex, (HalQuat* q, u8 axis, f32 deg));
@@ -74,16 +74,16 @@ RE_FUNC(0x005690D0, void, __fastcall, hal_MtxMulQuat, (HalMatrix* m, HalQuat* q)
 // ---- other areas -------------------------------------------------------------------------
 RE_FUNC(0x0046833E, s32, __cdecl, Ctrl_IsActionDown, (s32 device, s32 action));
 RE_FUNC(0x004DE1DD, u8, __cdecl, FF_PlayEffect, (u32 effect, s32 gain, s32 direction, s32 durationMs, u8 rumbleMask));
-// audio effect: 9 arguments (annotations/audio lists 4
+// effect: 9 arguments (the annotation lists 4)
 RE_FUNC(0x004DE3AE, u8, __cdecl, FF_StopEffect, (u32 effect));
 RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 delay, u16 flags));
-// MusyX (audio), __fastcall
-// sndAddEmitter, sndAddEmitterEx: src/main/snd.h. sndRemoveEmitter stays here until audio publishes it.
+// MusyX, __fastcall
+// sndAddEmitter, sndAddEmitterEx: src/main/snd.h. sndRemoveEmitter is bound here.
 RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
 RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
-// Sfx_* (audio visual effects): include main/sfx.h.
+// Sfx_* (visual effects): include main/sfx.h.
 
-// ---- simulation, not decompiled yet ----------------------------------------------------------------
+// ---- other craft functions ----------------------------------------------------------------
 RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, WorldHit* out));
 RE_FUNC(0x004C8FB1, f32, __cdecl, World_GetHeightEx, (f32 x, f32 z, void* cache, WorldHit* out));
 // Ground hit along from..from+delta; nonzero when hit, *out filled.
@@ -101,7 +101,7 @@ RE_FUNC(0x004CC520, s32, __cdecl, L3d_CheckZone, (ObjBody* body, f32 dt, u16* zo
 RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
 
 
-// ---- simulation, decompiled (src/craft/cockpit.cpp) ------------------------------------------------
+// ---- src/craft/cockpit.c ------------------------------------------------
 #define g_WarningTimer   RE_GLOBAL(0x00645F68, f32)
 #define g_HitCommentUrgent RE_GLOBAL(0x00645F6C, u8)
 #define g_KnockbackRumble RE_GLOBAL(0x00645F74, s32)

@@ -1,5 +1,5 @@
 // Parts of the MSVC 5 debug CRT whose behaviour the game can see. Included by src/re/libs.c and by the test
-// tools/insane/diff/t_libs.c, which compares them with the original code. Define KEEP first.
+// tests/insane/t_libs.c, which compares them with the original code. Define KEEP first.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

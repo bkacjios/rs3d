@@ -1,4 +1,4 @@
-// audio: the mix kernels of the live mixer and the bus helpers (src/musyx/sal_mix.c). `params` is the
+// the mix kernels of the live mixer and the bus helpers (src/musyx/sal_mix.c). `params` is the
 // SalMixParams block that salMix (src/musyx/sal.c) builds on its stack. The kernels are hand-written
 // assembler in the original and ported as such.
 #pragma once
