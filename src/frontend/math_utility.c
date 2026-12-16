@@ -77,8 +77,77 @@ void __cdecl Vec3_Lerp(f32* out, f32* a, f32* b, f32 t)
 RE_HOOK(0x0043E04E, Vec3_Lerp);
 
 RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (void* keys, HalVec3* out, f32 t));
-RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx,
-        (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, f32 one, f32 t));
+RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
+RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568820, void, __thiscall, hal_MtxSetRotY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568020, f32, __stdcall, Math_Asin, (f32 x));          // radians
+RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
+
+// A value the original keeps in a stack float: round to f32 here too.
+static inline f32 MF(f32 v)
+{
+    volatile f32 t = v;
+    return t;
+}
+
+// 0043d62a: camera on a spline looking along its direction. The spline (keys) is sampled at t' =
+// 0.999 t + 0.001 and 0.0009 earlier (both plus `offset`); the second point goes to outPos, the
+// direction between them gives yaw angles[1] (four quadrants of asin, in degrees, -180..180) and,
+// after turning it into the yaw frame, pitch angles[0] (-270..90 style quadrants); the roll
+// angles[2] follows the yaw change: (wrapped delta yaw * smooth + roll) * 0.9375. `unused` is ignored.
+void __cdecl Camera_SplineLookAtEx(void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, f32 unused, f32 t)
+{
+    f32 prevYaw = angles[1];
+    HalVec3 p0, p1, dir, v;
+    HalMatrix rot;
+    t = MF(t * 0.999f + 0.001f);
+    hal_SplineEval(spline, &p0, MF(t - 0.0009f));
+    p0.x = MF(p0.x + offset[0]);
+    p0.y = MF(p0.y + offset[1]);
+    p0.z = MF(p0.z + offset[2]);
+    hal_SplineEval(spline, &p1, t);
+    p1.x = MF(p1.x + offset[0]);
+    p1.y = MF(p1.y + offset[1]);
+    p1.z = MF(p1.z + offset[2]);
+    dir.x = MF(p1.x - p0.x);
+    dir.y = MF(p1.y - p0.y);
+    dir.z = MF(p1.z - p0.z);
+    outPos[0] = p1.x;
+    outPos[1] = p1.y;
+    outPos[2] = p1.z;
+    v = dir;
+    v.y = 0.0f;
+    hal_VecNormalize(&v);
+    const f32 deg = 57.29578f;
+    if (v.x < 0.0f && v.z < 0.0f)
+        angles[1] = (f32)(crt_fabs(Math_Asin(-v.x) * deg) - 180.0);
+    else if (!(v.x < 0.0f) && v.z < 0.0f)
+        angles[1] = (f32)(-crt_fabs(Math_Asin(v.x) * deg) - 180.0);
+    else if (v.x < 0.0f && !(v.z < 0.0f))
+        angles[1] = (f32)-crt_fabs(Math_Asin(-v.x) * deg);
+    else
+        angles[1] = (f32)crt_fabs(Math_Asin(v.x) * deg);
+    hal_MtxSetRotY(&rot, -angles[1]);
+    hal_MtxTransformPoint(&rot, &dir, &v);
+    v.x = 0.0f;
+    hal_VecNormalize(&v);
+    if (v.y < 0.0f && v.z < 0.0f)
+        angles[0] = (f32)(crt_fabs(Math_Asin(-v.z) * deg) - 270.0);
+    else if (!(v.y < 0.0f) && v.z < 0.0f)
+        angles[0] = (f32)(-crt_fabs(Math_Asin(-v.z) * deg) - 90.0);
+    else if (v.y < 0.0f && !(v.z < 0.0f))
+        angles[0] = (f32)(-crt_fabs(Math_Asin(v.z) * deg) - 270.0);
+    else
+        angles[0] = (f32)(crt_fabs(Math_Asin(v.z) * deg) - 90.0);
+    long double delta = (long double)angles[1] - (long double)prevYaw;
+    f32 turn = MF((f32)delta);
+    if (delta > 180.0f)
+        turn = MF(turn - 360.0f);
+    if (turn < -180.0f)
+        turn = MF(turn + 360.0f);
+    angles[2] = (turn * smooth + angles[2]) * 0.9375f;
+}
+RE_HOOK(0x0043D62A, Camera_SplineLookAtEx);
 
 // 0043d5b0: spline position at t = 0 plus an offset
 void __cdecl Spline_EvalOffset(void* spline, const HalVec3* offset, HalVec3* out)
