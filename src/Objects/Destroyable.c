@@ -1,6 +1,9 @@
 // Object type Destroyable (original src/Objects/Destroyable.c, actor handler 0x0049B430).
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "missions/objects.h"
+#ifndef g_CurrentLevel
+#define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
+#endif
 
 // 0x0049C36E: one-shot positional sound `fxId` at the object (vars starts with the frame)
 __attribute__((noinline)) void __cdecl Destroyable_PlaySfx(void* vars, u16 fxId)
@@ -215,7 +218,11 @@ s32 __cdecl Destroyable_Handler(GameObj* obj, s16 msg, void* data)
                 f32 half = v / 2.0f;
                 f32 atLeast1 = v < 1.0f ? 1.0f : v;
                 s32 count = (s32)((f32)(crt_rand() % 3 + 4) * atLeast1);
-                // (the original has a dead cap of 12 pieces on levels 3, 6, 9 and 0xd here)
+                // The original has a dead cap of 12 pieces on levels 3, 6, 9 and 0xd (the test `0 &&` never passes).
+                if (g_CurrentLevel == 3 || g_CurrentLevel == 6 || g_CurrentLevel == 9 || g_CurrentLevel == 0xd) {
+                    if (0 && count > 12)
+                        count = 12;
+                }
                 for (s32 i = 0; i < count; i++) {
                     HalVec3 p, vel;
                     Sfx_RandomConeDir(&p, &vel, VarAt(f32, vars, 0x38) / 2.0f, 0x3c, 0, 0);

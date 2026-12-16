@@ -595,8 +595,8 @@ RE_HOOK(0x00510A49, Script_CreateThread);
 // Calls the script function `name` (a CLAMI_PROC variable in table `statics`) from thread `thread`:
 // starts a child thread on the function's block, copies the pending call arguments from the
 // caller's expression frame and puts the child in the parameter-prologue state. Returns the child
-// thread id, or 0 when the function is unknown. (The original would index thread -1 when
-// CreateThread fails; that case returns 0 here.)
+// thread id, or 0 when the function is unknown. (The original indexes thread -1 when CreateThread
+// fails; RE_FIXES returns 0 there.)
 s32 __cdecl Script_CallFunction(s32 statics, s32 thread, const char *name, s32 nameLen)
 {
     s32 type;
@@ -612,8 +612,10 @@ s32 __cdecl Script_CallFunction(s32 statics, s32 thread, const char *name, s32 n
                                                       : g_scriptCode[*proc - 1]->textSize;
     s32 id = Script_CreateThread(*proc, thread, g_scriptCode[*proc - 1]->compiledStart, end,
                                  caller->exec.native.owner);
+#ifdef RE_FIXES
     if (id == 0)
         return 0;
+#endif
 
     ClamiThread *child = ThreadAt(id - 1);
     ClamiExprFrame *cf = &caller->exec.frame[caller->exec.depth];
@@ -746,12 +748,16 @@ s32 __cdecl Clami_Compile(ClamiExec *x, s32 step, char *out, s32 *outPos, s32 ou
 // stream after the text: the block is reallocated as text + stream, compiledStart/compiledEnd are
 // the stream's offsets in text. mode 0 compiles top-level code, 1 a function body (prologue state).
 // Returns 0, -1 when allocation failed, or the interpreter error. Quirk kept: when no thread slot
-// is free the original tests an uninitialised result; 0 is used here.
+// is free the original tests an uninitialised result (RE_FIXES: 0).
 s32 __cdecl Script_Compile(s32 code, s32 mode)
 {
     s32 outLen = 0;
     s32 status;
+#ifdef RE_FIXES
     s32 result = 0;
+#else
+    s32 result;
+#endif
 
     Script_StopCodeThreads(code);
     s32 textSize = g_scriptCode[code - 1]->textSize;
@@ -1106,13 +1112,17 @@ static u32 GetBE32(void *f)
 //   XCODE name file    source is the content of another file
 // and creates the block (preprocessed) in `symtab`. Returns the code id, or 0 (nothing read, errors reported
 // through the host). The first line's read result is not checked.
-// Differences: the word buffer starts empty (the original's is stack garbage when the first line is blank).
+// Difference: RE_FIXES starts the word buffer empty (the original's is stack garbage when the first line is blank).
 // Quirks kept: the file name and line buffers are 200 bytes with no bound check; in the XCODE case the
 // parameter f is overwritten by the opened file.
 s32 __cdecl Script_ReadCode(void *f, s32 symtab)
 {
     char line[200 + 8];
+#ifdef RE_FIXES
     char word[208] = "";
+#else
+    char word[208];
+#endif
     char fname[204];
     s32 id = 0;
     s32 count;

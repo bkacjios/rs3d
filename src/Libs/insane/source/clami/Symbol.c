@@ -453,7 +453,9 @@ s32 __cdecl Symtab_GetValue(void *var, s32 index)
         value = ((s32 *)var)[index];
         break;
     default:
-        value = 0;   // original: <proc>/<data>/bad types return an uninitialised register
+#ifdef RE_FIXES
+        value = 0;   // the original returns an uninitialised register for <proc>/<data>/bad types
+#endif
         break;
     }
     return value;

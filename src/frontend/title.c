@@ -1756,7 +1756,7 @@ static void Intro_SetCaptionAlpha(f32 a)
 // 0045b1f2: first-time intro (frontend state 10). phase 0 fades the captions in, 1 holds them (2 s, 3 s when the
 // 0x704253 switch is on), 2 fades them out; 6 more frames after the fade reaches zero, then it returns.
 // With the switch on a model (`obj`, a local the original never assigns) is also spun and queued; that path
-// reads uninitialised stack in the original, here it is skipped while `obj` is null.
+// reads uninitialised stack in the original (RE_FIXES: skipped while `obj` is null).
 void __cdecl Intro_Run(void)
 {
     u8 loops = 6;
@@ -1769,7 +1769,11 @@ void __cdecl Intro_Run(void)
     u8 phase = 0;
     f32 pulse = 1.0f;
     f32 holdLimit = RE_GLOBAL(0x00704253, u8) ? 3.0f : 2.0f;
-    u8* obj = NULL;
+#ifdef RE_FIXES
+    u8* obj = NULL;   // RE_FIXES: skip the model path instead of using an unset pointer
+#else
+    u8* obj;          // never assigned in the original
+#endif
     for (;;) {
         f32 dt = Frontend_GetFrameDelta();
         gsys_PollInput();
@@ -1820,7 +1824,11 @@ void __cdecl Intro_Run(void)
                 if (phase == 2)
                     s = s * alpha;
                 s = s * 0.018f;
+                #ifdef RE_FIXES
                 if (!(s <= 0.005f) && obj != NULL) {
+#else
+                if (!(s <= 0.005f)) {
+#endif
                     HalMatrix* m = (HalMatrix*)(obj + 0x28);
                     hal_MtxSetScale(m, s, s, s);
                     hal_MtxRotateX(m, -5.0f);

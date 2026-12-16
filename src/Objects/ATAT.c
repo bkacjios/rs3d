@@ -1,6 +1,9 @@
 // Object type Atat (original src/Objects/ATAT.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "missions/objects.h"
+#ifndef g_CurrentLevel
+#define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
+#endif
 
 // 0x0048F043: one-shot positional sound 0x2a
 __attribute__((noinline)) void __cdecl Atat_PlaySfx_2a(HalVec3* pos)
@@ -378,10 +381,23 @@ __attribute__((noinline)) void __cdecl Atat_SpawnEffects_A(void* vars, s32 kind)
         Explosion_Spawn(&pos, VarAt(f32, vars, 0x50) * 4.0f);
         Shockwave_Spawn(((HalVec3*)(vars)));
         Atat_PlaySfx_21(((HalVec3*)(vars)));
-        s32 pieces = 0x50;
+        s32 pieces;
+        if (1) {
+            pieces = 0x50;
+        } else {   // dead: a switch on the level behind an always true test
+            switch (g_CurrentLevel) {
+            case 3: case 6: case 9: case 0xd:
+                pieces = 0xf;
+                goto spawnPieces;
+            default:
+                pieces = 0x28;
+                break;
+            }
+        }
         Sfx_SpawnExplosionFlash(0x8002, &pos, NULL, NULL, 2.2f * s, 3.5f * s, 1.0f, 1.0f);
         Sfx_SpawnExplosionFlash(0x8003, &pos, NULL, NULL, 2.0f * s, 3.3f * s, 1.0f, 0.9f);
         Sfx_SpawnExplosionFlash(1, &pos, NULL, flashColor, 1.0f * s, 4.9f * s, 1.5f, 2.0f);
+    spawnPieces:
         for (s32 i = 0; i < pieces; i++) {
             HalVec3 p, v;
             Sfx_RandomConeDir(&p, &v, VarAt(f32, vars, 0x50) / 2.0f, 0xa0, 0, 0);

@@ -64,7 +64,7 @@ static inline bool IsIdentChar(u8 c)
 // Applies ops[opIndex] of the current frame to operands lhs/rhs. Operator ids (Clami_ReadOperator):
 // 1 ! 2 ~ 3 neg 4 address-of 5 * 6 / 7 % 8 + 9 - 10 << 11 >> 12 < 13 <= 14 > 15 >= 16 == 17 !=
 // 18 & 19 ^ 20 | 21 && 22 || 23 : 24 ? 25 = and 0x1e+op compound assignment (*= ... |=).
-// Quirk: for operators without a case the result is an uninitialized local (0 here).
+// Quirk: for operators without a case the result is an uninitialized local (RE_FIXES: 0).
 s32 __cdecl Clami_EvalOperator(ClamiExec *ex, s32 lhs, s32 rhs, s32 opIndex, u32 *out)
 {
     ClamiExprFrame *fr = &ex->frame[ex->depth];
@@ -72,7 +72,11 @@ s32 __cdecl Clami_EvalOperator(ClamiExec *ex, s32 lhs, s32 rhs, s32 opIndex, u32
     u32 b = (u32)fr->operands[rhs].value;
     s32 op = fr->ops[opIndex];
     u8 shift = (u8)b;
+#ifdef RE_FIXES
     u32 r = 0;
+#else
+    u32 r;
+#endif
     s32 type, count;
 
     if (op < 0x1e && op != 0x19) {
