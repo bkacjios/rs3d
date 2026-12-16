@@ -3,7 +3,7 @@
 
 Reads the original handler with tools/fn.py, collects every callee with its prototype and emits a C table of Spec
 rows for stub.h: {addr, name, conv, nreg, pop, kinds, ret, mode, ours}.
-kinds: one letter per parameter: i int, f f32 (stack), d f64 (stack), p opaque pointer, V pointer to a 12 byte vector,
+kinds: one letter per parameter: i int, f f32 (stack), d f64 (stack), p opaque pointer, V pointer to a 12 byte vector, Q pointer to a 12 byte stack struct compared as raw words,
 s C string, F function pointer.  mode: S stub (log + return a seeded value), R run the original code, O our function.
 The stack bytes implied by the prototype are checked against `ret N` of the callee and `add esp,N` after the calls;
 mismatches are printed to stderr (fix the annotation or the --kinds override NAME=kinds[:ret]).

@@ -51,6 +51,7 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 'F': { u32 o = v; for (int i = 0; i < nspecs; i++) if (specs[i].ours == (void*)v) o = specs[i].addr; for (int i = 0; i < nfnmap; i++) if (fnmap[i].ours == (void*)v) o = fnmap[i].orig; put(r, o >= 0x400000 && o < 0x7e1000 ? o : 0xF0F0, 0); break; }
       case 's': put(r, readable(v) ? fnv((const char*)v) : v, 0); break;
       case 'W': if (is_stack(v, args)) { for (int i = 0; i < 12; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // 0x30 bytes (frame + velocity) of a stack block
+      case 'Q': if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 0); } else put(r, v, 0); break;   // 12 raw bytes of a stack struct (e.g. an ObjHitMsg)
       case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }
@@ -100,7 +101,7 @@ static int cmpmem(Snap s, int tol, int n) {
     if (r) { cnt = (*brk_ - ARENA + 64) / 4; if (cnt > s.n / 4) cnt = s.n / 4; }
     for (u32 i = 0; i < cnt; i++) if (x[i] != y[i]) { int d = (int)(x[i] - y[i]); if (d < 0) d = -d; float fx = *(float*)&x[i];
       if (d <= tol && fabsf(fx) > 1e-30f && fabsf(fx) < 1e30f) continue;
-      { float fy = *(float*)&y[i]; if (fabsf(fx) < 1e4f && fabsf(fy) < 1e4f && fabsf(fx - fy) <= 3e-5f) continue; }   // x87 extended intermediates vs f32 rounding after cancellation
+      { float fy = *(float*)&y[i]; if (fabsf(fx) < 1e4f && fabsf(fy) < 1e4f && fabsf(fx - fy) <= 3e-5f && (fabsf(fx) > 1e-20f) == (fabsf(fy) > 1e-20f) && (fabsf(fx) > 1e-20f || x[i] == y[i])) continue; }   // x87 extended intermediates vs f32 rounding after cancellation
       if (bad++ < n) printf("  mem %08x: orig %08x new %08x (%g %g)\n", base + i * 4, x[i], y[i], fx, *(float*)&y[i]); } }
   return bad;
 }
