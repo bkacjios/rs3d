@@ -434,7 +434,7 @@ void __cdecl Cutscene_UpdateYWing(const f32* pos, HalQuat* q)
     hal_MtxRotateZ(m, roll);
     f32 pitch = (f32)(crt_sin((double)g_CutsceneTime * 2.0f) * 1.5);
     hal_MtxRotateX(m, pitch);
-    hal_MtxAddTranslation(m, 0.0f, 0.09f, 0.49f);
+    hal_MtxAddTranslation(m, 0.0f, 0.0899999961f, 0.49f);
     hal_MtxMulQuat(m, q);
     hal_MtxAddTranslation(m, pos[0], pos[1], pos[2]);
 }

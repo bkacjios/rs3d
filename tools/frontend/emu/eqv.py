@@ -150,7 +150,7 @@ def runside(side,entry,args,init,over,limit=20000,extra=None,fastregs=None):
         e.log.append(('LIMIT',))
     w={a:e.rb(a) for a in e.writes if 0x5e8000<=a<0x800000}
     return w,e.log,e
-def check(oaddr,sym,gen,iters=200,over=None,limit=20000,extra_o=None,extra_m=None,seed=1,quiet=False,retcmp=True,ignore=()):
+def check(oaddr,sym,gen,iters=200,over=None,limit=20000,extra_o=None,extra_m=None,seed=1,quiet=False,retcmp=True,ignore=(),retmask=0xffffffff):
     """gen(rng) -> (args, init(e), fastregs or None)"""
     over=over or {}; rng=random.Random(seed); bad=0
     for it in range(iters):
@@ -159,7 +159,7 @@ def check(oaddr,sym,gen,iters=200,over=None,limit=20000,extra_o=None,extra_m=Non
         wm,lm,em=runside('m',SYMS[sym],args,init,over,limit,extra_m,fr)
         lo=[x for x in lo if x[0] not in ignore]; lm=[x for x in lm if x[0] not in ignore]
         ro=eo.regs['eax']; rm=em.regs['eax']
-        if wo!=wm or lo!=lm or (retcmp and ro!=rm):
+        if wo!=wm or lo!=lm or (retcmp and (ro&retmask)!=(rm&retmask)):
             bad+=1
             if bad<=3 and not quiet:
                 print('MISMATCH it',it,'args',args,'ret',hex(ro),hex(rm))

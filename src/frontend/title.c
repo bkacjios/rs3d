@@ -2101,7 +2101,7 @@ RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, H
 void __cdecl TitleText_Place(s32 t, u8 a, f32 b)
 {
     u8* tp = (u8*)t;
-    f32 ang = ((f32)a * 6.2831855f) / 29.0f - 0.10833079f;
+    f32 ang = ((f32)a * 6.2831855f) / 29.0f - 0.108330786f;
     f32 w = (f32)(s16)Font_GetCharWidth(5, (*(const char**)0x005F2D00)[a]);
     f32 px = (f32)(crt_cos(ang) * 2.0);
     f32 pz = (f32)(crt_sin(ang) * 2.0);
