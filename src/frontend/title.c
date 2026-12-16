@@ -1147,6 +1147,216 @@ void __cdecl Ending_UpdateShuttle(void* view, u8* s, f32 fade, f32 dt)
 }
 RE_HOOK(0x0045CA82, Ending_UpdateShuttle);
 
+// 00455dea: the paged table screen ("h_state"; Passcode_Screen in the map): five 0x1a byte records at a time
+// (+0 name (0x14 bytes), +0x14 byte text id, +0x16 u16 of three 5 bit fields), drawn with fonts 0xb, 5 and 8.
+// `st` (the 0xa4 byte screen state): +0 phase (0 build the text, 1 slide in, 2 wait 10 s or a key,
+// 3 slide out and page), +1 first shown record (s8), +2 page direction (s8, +1 or -1), +4 phase timer,
+// +8/+0x58 x/y of the font 0xb layers 1..5, +0x1c/+0x6c x/y of the font 5 layers 2..6, +0x30/+0x80 x/y of the
+// font 8 header. `fade` scales the slide offset, `keys` allows the skip keys (player `player`).
+// Quirk: the colour cycling of the five name layers reads 3 bytes only; the original local has a 4th
+// uninitialised byte that Font_SetLayerColour ignores.
+#define g_HsLine1       ((char*)0x00649C70)
+#define g_HsPool        RE_GLOBAL(0x006493E0, LayerPool*)
+#define g_HsHiddenPool  RE_GLOBAL(0x00649708, LayerPool*)
+#define g_HsCursor      RE_GLOBAL(0x0064A958, Backdrop*)
+#define g_HsCursorSlot  RE_GLOBAL(0x00704254, u8)
+
+void __cdecl Passcode_Screen(s32 tableBase, u8* st, u32 player, f32 dt, f32 fade, s8 keys)
+{
+    s16 tabs[10] = {0x13d, 0x165, 0x18d, 0, 0x2d, 0x5a, 0x140, 0x168, 0x190, 0};
+    char line2[0x80];
+    char cols[3][0x30];
+    char name[0x14 + 4];
+    f32 amp = 0.0f;   // slide amount 0..254 (ebp-8)
+
+    FRONTEND_ASSERT(st != NULL, "h_state", "title.c", 0x1350);
+
+    switch (st[0]) {
+    case 0: {
+        Font_SetTabStops(0xb, tabs + 4, 5);
+        Font_SetTabStops(5, tabs + 4, 5);
+        Font_SetLayoutMode(1, 0, 0);
+        line2[0] = 0;
+        g_HsLine1[0] = 0;
+        cols[2][0] = 0;
+        cols[1][0] = 0;
+        cols[0][0] = 0;
+        s8 row = 0;
+        for (s8 i = (s8)st[1]; i < (s8)st[1] + 5; i++, row++) {
+            u8* rec = (u8*)tableBase + i * 0x1a;
+            u16 packed = *(u16*)(rec + 0x16);
+            u8 grade = (u8)((packed & 0x1f) + ((packed >> 5) & 0x1f) * 2 + ((packed >> 10) & 0x1f) * 4);
+            grade >>= 2;
+            if (grade >= 0x10)
+                grade = 0xf;
+            const char* gradeText = TextRes_GetString(grade + 0x92) + 1;
+            const char* kindText = TextRes_GetString(rec[0x14]);
+            crt_sprintf(g_HsLine1 + crt_strlen(g_HsLine1), "\t\t%s\t\t\t\n\t\t%s", kindText, gradeText);
+            g_HsLine1[crt_strlen(g_HsLine1) - 1] = 0;
+            crt_sprintf(g_HsLine1 + crt_strlen(g_HsLine1), "\n\n\n");
+            const char* rankText;
+            if (i == 0)
+                rankText = TextRes_GetString(0xc2);
+            else if (i == 1)
+                rankText = TextRes_GetString(0xc3);
+            else if (i == 2)
+                rankText = TextRes_GetString(0xc4);
+            else
+                rankText = TextRes_GetString(0xc5);
+            crt_sprintf(line2 + crt_strlen(line2), "%d%s\n\n\n\n", i + 1, rankText);
+            crt_sprintf(cols[0] + crt_strlen(cols[0]), "%d\n\n\n\n", (packed >> 10) & 0x1f);
+            crt_sprintf(cols[1] + crt_strlen(cols[1]), "%d\n\n\n\n", (packed >> 5) & 0x1f);
+            crt_sprintf(cols[2] + crt_strlen(cols[2]), "%d\n\n\n\n", packed & 0x1f);
+            crt_strcpy(name, (const char*)rec);
+            Font_SetText(5, name, row + 2, -0xb1, row * 0x44 - 0x9c);
+        }
+        Font_SetText(0xb, g_HsLine1, 1, -0x103, -0x80);
+        Font_SetText(0xb, line2, 2, -0xda, -0x80);
+        Font_SetLayoutMode(2, 0x280, 0);
+        for (s8 k = 0; k < 3; k++)
+            Font_SetText(0xb, cols[k], k + 3, (u16)tabs[k] - 0x20e + (k == 2), -0x82);
+        Font_SetLayoutMode(1, 0, 0);
+        for (s8 k = 0; k < 5; k++) {
+            Font_CentreLayer(5, k + 2, 0.71f);
+            Font_SetLayerColour(5, k + 2, (u8*)0x005F29C4);
+        }
+        for (s8 k = 1; k <= 5; k++) {
+            Font_SetLayerColour(0xb, k, (u8*)0x005F29BC);
+            Font_CentreLayer(0xb, k, 1.0f);
+        }
+        Font_SetTabStops(8, tabs, 7);
+        Font_SetText(8, (char*)0x005F4400, 1, -0xcd, -0x7a);
+        LayerPool_SetPriority(g_HsPool, Font_GetLayer(8, 1), 0x19);
+        Font_SetLayerColour(8, 1, (u8*)0x005F29C0);
+        Font_CentreLayer(8, 1, 1.0f);
+        Font_SetLayoutMode(2, 0x280, 0);
+        Font_ClearTabStops(0xb);
+        Font_ClearTabStops(8);
+        Font_ClearTabStops(5);
+        for (s8 k = 0; k < 5; k++) {
+            FontLayer* l = Font_GetLayer(0xb, k + 1);
+            *(f32*)(st + 8 + k * 4) = l->x;
+            *(f32*)(st + 0x58 + k * 4) = l->y;
+            l = Font_GetLayer(5, k + 2);
+            *(f32*)(st + 0x1c + k * 4) = l->x;
+            *(f32*)(st + 0x6c + k * 4) = l->y;
+            if (k < 1) {
+                l = Font_GetLayer(8, k + 1);
+                *(f32*)(st + 0x30 + k * 4) = l->x;
+                *(f32*)(st + 0x80 + k * 4) = l->y;
+            }
+        }
+        st[0] = 1;
+    }
+        // fall through
+    case 1: {
+        f32* timer = (f32*)(st + 4);
+        *timer = (f32)((double)dt * (double)1.2717f + (double)*timer);
+        if (*timer > 1.0f)
+            *timer = 1.0f;
+        amp = (f32)((double)*timer * (double)254.0f);
+        if (!(*timer < 1.0f || *timer > 1.0f)) {
+            *timer = 0.0f;
+            st[0] = 2;
+        }
+        break;
+    }
+    case 2: {
+        f32* timer = (f32*)(st + 4);
+        s8 dir = 1;
+        *timer = *timer + dt;
+        amp = 254.0f;
+        if (keys != 0) {
+            if (Input_GetMenuKeys(player) & 0x200800) {
+                *timer = 10.0f;
+                dir = -1;
+            }
+            if (Input_GetMenuKeys(player) & 0x100400)
+                *timer = 10.0f;
+        }
+        if (*timer >= 10.0f) {
+            sndFXStart(0x7b, 0x3c, 0x40);
+            st[2] = (u8)dir;
+            *timer = 0.0f;
+            st[0] = 3;
+        }
+        break;
+    }
+    case 3: {
+        f32* timer = (f32*)(st + 4);
+        *timer = (f32)((double)dt * (double)1.2717f + (double)*timer);
+        if (*timer > 1.0f)
+            *timer = 1.0f;
+        amp = (f32)(((double)1.0f - (double)*timer) * (double)254.0f);
+        if (!(*timer < 1.0f || *timer > 1.0f)) {
+            st[1] = (u8)((s8)st[1] + (s8)st[2] * 5);
+            if ((s8)st[1] >= 10)
+                st[1] = 0;
+            if ((s8)st[1] < 0)
+                st[1] = 5;
+            *timer = 0.0f;
+            st[0] = 0;
+        }
+        break;
+    }
+    }
+
+    for (s8 k = 0; k < 8; k++)
+        LayerPool_SetVisible(g_HsHiddenPool, Font_GetLayer(0xb, k), 0);
+
+    for (s8 k = 0; k < 5; k++) {
+        f32 ss = Math_SmoothStep((f32)((double)1.0f - (double)amp * (double)fade / (double)254.0f));
+        volatile f32 off = (f32)((double)ss * (double)350.0f);
+        if (st[0] == 3)
+            off = (f32)((double)off * (double)-1.0f);
+        off = (f32)((double)off * (double)1.5f);
+        Font_SetLayerAlpha(0xb, k + 1, -1);
+        FontLayer* l = Font_GetLayer(0xb, k + 1);
+        f32 sign = k < 2 ? -1.0f : 1.0f;
+        l->y = (f32)((double)sign * (double)off + (double)*(f32*)(st + 0x58 + k * 4));
+        Font_SetLayerAlpha(5, k + 2, -2);
+        l = Font_GetLayer(5, k + 2);
+        l->y = (f32)((double)*(f32*)(st + 0x6c + k * 4) + (double)off);
+        if (k < 1) {
+            Font_SetLayerAlpha(8, k + 1, -2);
+            l = Font_GetLayer(8, k + 1);
+            l->y = (f32)((double)*(f32*)(st + 0x80 + k * 4) + (double)off);
+        }
+    }
+
+    for (s8 k = 0; k < 5; k++) {
+        volatile f32 t = (f32)(crt_sin((double)RE_GLOBAL(0x0064A978, f32) / (double)10.0f +
+                                       (double)(4 - k) * (double)3.1415927f / (double)3.0f) * 0.5 + 0.5);
+        t = Math_SmoothStep(t);
+        volatile f32 u = (f32)((double)1.0f - (double)t);
+        u8 rgb[4];
+        rgb[0] = (u8)(s32)((double)RE_GLOBAL(0x005F29C8, u8) * (double)t + (double)u * (double)255.0f);
+        rgb[1] = (u8)(s32)((double)RE_GLOBAL(0x005F29C9, u8) * (double)t + (double)u * (double)255.0f);
+        rgb[2] = (u8)(s32)((double)RE_GLOBAL(0x005F29CA, u8) * (double)t + (double)u * (double)255.0f);
+        Font_SetLayerColour(5, k + 2, rgb);
+    }
+
+    if (g_HsCursorSlot != 0) {
+        FontLayer* l = Backdrop_GetLayer(g_HsCursor);
+        s32 row = (s32)g_HsCursorSlot - 1;
+        if (row < (s8)st[1] || row >= (s8)st[1] + 5) {
+            LayerPool_SetVisible(g_HsPool, l, 0);
+        } else {
+            l->flags |= 3;
+            *(u32*)l->rgba = RE_GLOBAL(0x005F29E0, u32);
+            l->scaleX = 3.9f;
+            l->scaleY = 3.2f;
+            l->x = (f32)((double)-64.0f * (double)l->scaleX);
+            l->y = (f32)((double)-16.0f * (double)l->scaleY - (double)93.0f - (double)27.0f +
+                         (double)((s32)g_HsCursorSlot - (s8)st[1] - 1) * (double)68.0f);
+            l->rgba[3] = (u8)(s32)((crt_sin((double)RE_GLOBAL(0x0064A978, f32) / (double)5.5f) * 15.0 + 75.0) *
+                                       (double)amp / 254.0 * (double)fade);
+            LayerPool_SetVisible(g_HsPool, l, l->rgba[3] != 0);
+        }
+    }
+}
+RE_HOOK(0x00455DEA, Passcode_Screen);
+
 RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
 RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
 RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
@@ -1596,8 +1806,285 @@ RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void*
 RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
 RE_FUNC(0x00593BAB, void, __cdecl, snd_HwCallLocked, (void));
 RE_FUNC(0x00475037, void, __cdecl, Debug_ScreenshotKey, (void));
-RE_FUNC(0x00459DA0, u32, __cdecl, Credits_Parse, (u32* c));
-RE_FUNC(0x0045A869, u32, __cdecl, Credits_Layout, (u32* c, f32 dt));
+// Credit script layout, 00459da0 and 0045a869. The script is text: plain characters build the current layer's
+// text, '#' starts a command letter followed by ':' and a digit (or digits):
+//   s:N new layer with scale table index N (0.75, 0.5, 0.4)   p:N gap of N half text heights
+//   g:N start a group of N columns (1..3)   e:N start column N of the group (back to the group's top)
+//   l / c / r left / centre / right aligned layers   q mark "quit when done" (+0x60)   m:N screen kind (+0x15; 1 = leave)
+//   #:NNN end of the page with a hold time of NNN (+8), flushes the last layer
+// The text is laid out into font 9 layers 0..15; the vertical block is then centred on the layers' extent.
+static void Credits_PlaceLayer(char* text, s32 layer, s16 groupSize, s16 grp, f32 scale, f32* curY)
+{
+    f32 x = -320.0f;
+    if (groupSize == 2 && grp == 1)
+        x = x - 128.0f;
+    if (groupSize == 2 && grp == 2)
+        x = x + 128.0f;
+    if (groupSize == 3 && grp == 1)
+        x = x - 213.0f;
+    if (groupSize == 3 && grp == 3)
+        x = x + 213.0f;
+    Font_SetText(9, text, (u16)layer, (s16)(s32)x, (s16)(s32)*curY);
+    f32 dy = Font_CentreLayer(9, (u16)layer, scale);
+    FontLayer* l = Font_GetLayer(9, (u16)layer);
+    l->y = l->y - dy;
+    s32 h = (s32)l->offsets[(u32)l->numChars * 2 - 1] + (s16)Font_GetHeight(9);
+    *curY = (f32)((double)h * (double)l->scaleY + (double)l->y + 5.0);
+}
+
+#define CR_COLON_ASSERT(ch, line) FRONTEND_ASSERT((ch) == ':', "chr == ':'", "title.c", line)
+
+// 00459da0: parse one credits page from the script at c[0] into font 9 layers. Returns the mask of the layers
+// used, 0 when the page asks for "m:1" (leave). The text buffer starts at -1: the first character after a
+// layer start is written to buf[-1] and so lost (kept; harmless as every page begins with a command).
+u32 __cdecl Credits_Parse(u32* c)
+{
+    const char** pp = (const char**)c;
+    f32 scale[16] = {0.75f, 0.5f, 0.4f};
+    char bufMem[0x82];
+    char* buf = bufMem + 1;
+    f32 curY = 0.0f;
+    f32 groupY = 0.0f;
+    bool done = false;
+    s32 layer = -1;
+    s32 len = -1;
+    s32 type = 0;
+    s32 prevType;
+    s16 groupSize = -1;
+    s16 grp = 0;
+    char ch;
+
+    Font_SetLayoutMode(2, 0x280, 0);
+    while (!done) {
+        ch = *(*pp)++;
+        if (ch == 0) {
+            *pp = *(const char**)((u8*)c + 4);
+            *(f32*)((u8*)c + 8) = 5.0f;
+            break;
+        }
+        if (ch != '#') {
+            buf[len] = ch;
+            len++;
+            buf[len] = 0;
+            continue;
+        }
+        ch = *(*pp)++;
+        switch (ch) {
+        case 's':
+            prevType = type;
+            ch = *(*pp)++;
+            CR_COLON_ASSERT(ch, 0x191b);
+            type = **pp - '0';
+            (*pp)++;
+            goto flush;
+        case '#': {
+            u32 n = 0;
+            ch = *(*pp)++;
+            CR_COLON_ASSERT(ch, 0x1970);
+            for (;;) {
+                ch = *(*pp)++;
+                if (ch >= '0' && ch <= '9')
+                    n = n * 10 + (u8)(ch - '0');
+                else {
+                    (*pp)--;
+                    break;
+                }
+            }
+            *(f32*)((u8*)c + 8) = (f32)n;
+            done = true;
+            prevType = type;
+        }
+        flush:
+            if (layer != -1)
+                Credits_PlaceLayer(buf, layer, groupSize, grp, scale[prevType], &curY);
+            layer++;
+            len = 0;
+            FRONTEND_ASSERT((u32)layer < 0x10, "curr_layer < CREDIT_NUM_LAYERS", "title.c", 0x1935);
+            break;
+        case 'p': {
+            ch = *(*pp)++;
+            CR_COLON_ASSERT(ch, 0x193a);
+            s16 gap = (s16)(**pp - '0');
+            (*pp)++;
+            FRONTEND_ASSERT(gap <= 9, "gap <= 9", "title.c", 0x193c);
+            curY = (f32)((double)(s32)(gap * (s16)Font_GetHeight(9)) / (double)2.0f + (double)curY);
+            break;
+        }
+        case 'g':
+            ch = *(*pp)++;
+            CR_COLON_ASSERT(ch, 0x1942);
+            groupSize = (s16)(**pp - '0');
+            (*pp)++;
+            FRONTEND_ASSERT(groupSize >= 1 && groupSize <= 3, "curr_groupsize >= 1 && curr_groupsize <= 3", "title.c", 0x1944);
+            groupY = curY;
+            break;
+        case 'e':
+            ch = *(*pp)++;
+            CR_COLON_ASSERT(ch, 0x194a);
+            grp = (s16)(**pp - '0');
+            (*pp)++;
+            FRONTEND_ASSERT(grp >= 1 && grp <= groupSize, "grp >= 1 && grp <= curr_groupsize", "title.c", 0x194c);
+            curY = groupY;
+            break;
+        case 'l':
+            Font_SetLayoutMode(1, 0x280, 0);
+            grp = 0;
+            break;
+        case 'r':
+            Font_SetLayoutMode(0x10, 0x280, 0);
+            grp = 0;
+            break;
+        case 'q':
+            ((u8*)c)[0x60] = 1;
+            break;
+        case 'c':
+            Font_SetLayoutMode(2, 0x280, 0);
+            grp = 0;
+            break;
+        case 'm':
+            ch = *(*pp)++;
+            CR_COLON_ASSERT(ch, 0x1965);
+            ((u8*)c)[0x15] = (u8)(**pp - '0');
+            (*pp)++;
+            if (((u8*)c)[0x15] == 1)
+                return 0;
+            break;
+        default:
+            FRONTEND_ASSERT(false, "FALSE", "title.c", 0x1983);
+            break;
+        }
+    }
+
+    u32 mask = (layer == 0 || layer == -1) ? 0 : (1u << (u32)layer) - 1;
+    f32 minY = 2000.0f;
+    f32 maxY = 0.0f;
+    for (u32 i = 0; i < 0x10; i++) {
+        if (!(mask & (1u << i)))
+            continue;
+        FontLayer* l = Font_GetLayer(9, (u16)i);
+        f32 y = l->y;
+        minY = (minY < y || y != y) ? minY : y;   // (compare result on NaN keeps minY)
+        f32 bottom = (f32)(((double)(s32)((s32)l->offsets[(u32)l->numChars * 2 - 1] + (s16)Font_GetHeight(9))) *
+                               (double)l->scaleY + (double)l->y);
+        maxY = (maxY > bottom) ? maxY : bottom;
+    }
+    for (u32 i = 0; i < 0x10; i++) {
+        if (!(mask & (1u << i)))
+            continue;
+        FontLayer* l = Font_GetLayer(9, (u16)i);
+        l->y = (f32)((double)l->y - ((double)maxY - (double)minY) / (double)2.0f);
+    }
+    return mask;
+}
+RE_HOOK(0x00459DA0, Credits_Parse);
+
+// 0045a869: lay the parsed page out on screen: the script text (c[0]) is split into the left (tab separated
+// first column, c[6]) and right (c[7]) text blocks and up to 14 middle lines (c[8..], '#' starts one) while
+// y runs down from -(scroll) - 170 in half line advances; only lines with y in -170..170 are kept
+// (flag `inView`). '~' ends the credits (Credits_Free, returns 1), a line past y = 170 ends the page.
+// Sets the visible-line mask (+0x10) and advances the scroll (+0x58) by dt * speed (+0x5c) * 1.007813.
+u32 __cdecl Credits_Layout(u32* c, f32 dt)
+{
+    char* lines[16];
+    u16 len[16];
+    f32 lineY[16];
+    f32 yTop = 0.0f;
+    bool haveTop = false;
+    bool inView = false;
+    bool done = false;
+    u8 curLine = 0;
+    u8 midMax = 2;
+    u8 midIdx = 2;
+    f32 y;
+    const char* p;
+
+    for (u8 i = 0; i < 16; i++)
+        lines[i] = (char*)c[6 + i];
+    for (u8 i = 0; i < 16; i++) {
+        LayerPool_SetVisible(RE_GLOBAL(0x006493E0, LayerPool*), Font_GetLayer(9, i), 0);
+        lines[i][0] = 0;
+        len[i] = 0;
+    }
+    p = *(const char**)c;
+    y = (f32)(-(double)*(f32*)((u8*)c + 0x58) - (double)170.0f);
+    while (!done) {
+        char ch = *p++;
+        if (ch == 0)
+            break;
+        if (ch == '~') {
+            ((u8*)c)[0x15] = 0;
+            Credits_Free((u8*)c);
+            return 1;
+        }
+        if (ch == '\t') {
+            curLine = 1;
+            continue;
+        }
+        if (ch == '#') {
+            FRONTEND_ASSERT(midIdx < 16, "curr_mid_layer<16", "title.c", 0x19f8);
+            curLine = midIdx;
+            if (inView) {
+                midIdx++;
+                midMax = midIdx;
+            }
+            lineY[curLine] = y;
+            continue;
+        }
+        if (ch == '\n') {
+            if (inView) {
+                for (u8 k = 0; k < 2; k++) {
+                    lines[k][len[k]] = '\n';
+                    len[k]++;
+                    lines[k][len[k]] = 0;
+                }
+            }
+            curLine = 0;
+            double yd = (double)(s16)Font_GetLineAdvance(9) * (double)0.5f + (double)y;
+            y = (f32)yd;
+            if (yd >= -170.0 && !(y > 170.0f)) {
+                if (!haveTop) {
+                    yTop = y;
+                    haveTop = true;
+                }
+                inView = true;
+            } else {
+                inView = false;
+                if (y > 170.0f)
+                    done = true;
+            }
+            continue;
+        }
+        if (inView) {
+            lines[curLine][len[curLine]] = ch;
+            len[curLine]++;
+            lines[curLine][len[curLine]] = 0;
+        }
+    }
+
+    Font_SetLayoutMode(0x10, 0, 0);
+    Font_SetText(9, (char*)c[6], 0, -7, (s16)(s32)yTop);
+    FRONTEND_ASSERT(crt_strlen((char*)c[6]) < 4000, "strlen(c->Left) < 4000", "title.c", 0x1a21);
+    FontLayer* l = Font_GetLayer(9, 0);
+    l->scaleY = 0.5f;
+    l->scaleX = 0.5f;
+    Font_SetLayoutMode(1, 0, 0);
+    Font_SetText(9, (char*)c[7], 1, 7, (s16)(s32)yTop);
+    FRONTEND_ASSERT(crt_strlen((char*)c[7]) < 4000, "strlen(c->Right) < 4000", "title.c", 0x1a28);
+    l = Font_GetLayer(9, 1);
+    l->scaleY = 0.5f;
+    l->scaleX = 0.5f;
+    Font_SetLayoutMode(2, 0x280, 0);
+    for (u8 i = 2; i < midIdx; i++) {
+        Font_SetText(9, (char*)c[6 + i], i, -0x140, (s16)(s32)lineY[i]);
+        FRONTEND_ASSERT(crt_strlen((char*)c[6 + i]) < 0x80, "strlen(c->Mid[i-2]) < 128", "title.c", 0x1a31);
+        Font_CentreLayer(9, i, 0.6f);
+    }
+    c[4] = (1u << midMax) - 1;
+    *(f32*)((u8*)c + 0x58) =
+        (f32)((double)dt * (double)*(f32*)((u8*)c + 0x5c) * (double)1.0078130f + (double)*(f32*)((u8*)c + 0x58));
+    return 0;
+}
+RE_HOOK(0x0045A869, Credits_Layout);
 void __cdecl Credits_Update(u32* c, f32 a, f32 dt);
 
 #define CR_U8(c, off)  (*(u8*)((u8*)(c) + (off)))

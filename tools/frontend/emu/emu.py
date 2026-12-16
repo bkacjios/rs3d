@@ -182,6 +182,10 @@ class Emu:
                 s.wr(s.regs['edi'],s.rd(s.regs['esi'],4),4)
                 s.regs['edi']=(s.regs['edi']+4)&M32; s.regs['esi']=(s.regs['esi']+4)&M32
             s.regs['ecx']=0
+        elif mn=='rep stosd':
+            for _ in range(s.regs['ecx']):
+                s.wr(s.regs['edi'],s.regs['eax'],4); s.regs['edi']=(s.regs['edi']+4)&M32
+            s.regs['ecx']=0
         elif mn in('fnstsw','fstsw'): s.setreg('ax',s.fsw)
         elif mn.startswith('f') or mn=='fwait': s.x87(ins,mn,ops)
         else: raise Halt('unimpl '+mn+' '+ins.op_str+' @'+hex(ins.address))
