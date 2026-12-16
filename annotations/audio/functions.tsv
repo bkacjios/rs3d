@@ -63,7 +63,7 @@
 00486cfe	SfxObj_RandomDir	void __cdecl SfxObj_RandomDir(HalVec3 *out, s16 range)	Random unit direction within spreadDeg, negated.
 00486d5d	SfxObj_DetachHandler	s32 __cdecl SfxObj_DetachHandler(GameObj *obj, s16 msg, void *data)	Handler for a model part detached from its parent (SFX_DETACH_VARS): 1 init (unlinks node), 2 destroy, 3 physics with bounces, 0xe collision insert.
 00487627	SfxObj_InitDetachParams	void __cdecl SfxObj_InitDetachParams(f32 *params)	Default detach params: random dir *k, gravity -2, bounce 0.5, spin 360.
-004876b9	SfxObj_Detach	void __cdecl SfxObj_Detach(u16 *out, GameObj *obj, void *params)	Creates a detach object for an object part using SfxObj_DetachHandler.
+004876b9	SfxObj_Detach	u16 __cdecl SfxObj_Detach(u16 *out, GameObj *obj, void *params)	Creates a detach object for an object part using SfxObj_DetachHandler.
 0048882e	SongMgr_ClearBoxStates	void __cdecl SongMgr_ClearBoxStates(void)	Sets the 14 s16 entries at 00704ca0 to -1. [?]
 00488860	SongMgr_Stub0	void __cdecl SongMgr_Stub0(void)	Empty.
 0048886a	SongMgr_Stub1	void __cdecl SongMgr_Stub1(void)	Empty.

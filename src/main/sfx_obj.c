@@ -70,11 +70,12 @@ void __cdecl SfxObj_InitDetachParams(f32* p)
 RE_HOOK(0x00487627, SfxObj_InitDetachParams);
 
 // 004876b9: create the detach handler object for `obj` (priority one above the owner).
-void __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params)
+// Returns the id of the new object (Devastator_Handler keeps it).
+u16 __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params)
 {
     out[0] = obj->id;
     *(void**)(out + 2) = params;
-    Obj_Create((void*)0x00486D5D, out, 2, obj->priority + 1);
+    return Obj_Create((void*)0x00486D5D, out, 2, obj->priority + 1);
 }
 RE_HOOK(0x004876B9, SfxObj_Detach);
 

@@ -1173,9 +1173,8 @@ RE_FUNC(0x0047244E, u8, __cdecl, Dev_LocatorIterFirst, (ModelInst* inst, void* i
 RE_FUNC(0x004724C7, u8, __cdecl, Dev_LocatorIterNext, (void* iter));
 RE_FUNC(0x0059E470, int, __cdecl, Dev_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0048C8DB, u16, __cdecl, Dev_TexAnim_Add, (const char* name, u8 a, u8 b, f32 speed, s16 c));
-// SfxObj_Detach (0x4876B9) returns the new object's id (sfx_obj.c's hook declares void and drops it): bound here with its u16.
+// SfxObj_Detach with the parameter types used here; returns the id of the new object.
 RE_FUNC(0x004876B9, u16, __cdecl, Dev_Detach, (void* params, GameObj* obj, const char* node));
-// The original SfxObj_Detach returns Obj_Create's id in ax (audio/sfx.h declares it void; the hook in src/main/sfx_obj.c drops it).
 
 // Creation data of the water vortex (VortexHandler message 1, 0x44 bytes). `vel` and, outside the frontend, `ownerInst` are
 // never written by SplitDebris.

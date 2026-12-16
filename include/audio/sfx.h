@@ -56,7 +56,7 @@ void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32* outWorld, f32* outLocal, f
 void __cdecl SfxObj_GetWorldMatrix(void* node, HalMatrix* out);
 void __cdecl SfxObj_RandomDir(HalVec3* out, s16 range);
 void __cdecl SfxObj_InitDetachParams(f32* p);
-void __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params);
+u16 __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params);
 void __cdecl Sfx_RandomDirFromCamera(HalVec3* outScaled, HalVec3* dir, f32 scale, s32 spread, s32 base, u8 mode);
 u8 __cdecl Sfx_AttachGlow(u8* glow, ModelInst* inst, char* name, u32 flags, s32 sub, u16 phase);
 u32 __cdecl Sfx_AttachCraftGlows(u8* glow, ModelInst* inst);
