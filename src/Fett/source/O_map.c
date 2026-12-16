@@ -220,8 +220,8 @@ RE_FUNC(0x0059EFB0, s32, __cdecl, Crt_Stricmp_m, (const char *a, const char *b))
 // mapnode with that name, stores that node's centre and makes sure the other node links back (the
 // reverse entry gets this node's centre). An entry whose node does not exist is deleted.
 // QUIRK kept: the delete shifts the entries of the LAST node the list scan looked at (`other`), not of `obj`,
-// using the count of `obj`. The original leaves `other` uninitialised when the list is empty; the C version
-// then skips the shift (the original would walk a garbage pointer).
+// using the count of `obj`. The original leaves `other` uninitialised when the list is empty (cannot happen:
+// obj itself is in the list).
 void __cdecl FettMapNode_Refresh(FettObject *obj, s32 force)
 {
     FIELD(obj, 0x44c) = 0;
@@ -237,7 +237,11 @@ void __cdecl FettMapNode_Refresh(FettObject *obj, s32 force)
     else
         obj->flags &= ~(0x1u | 0x100u | 0x80u);
 
+#ifdef RE_FIXES
     FettObject *other = 0;
+#else
+    FettObject *other;   // unset when the list is empty, which cannot happen: obj is in it
+#endif
     for (s32 i = 0; i < FIELD(obj, 0x278); i++) {
         FIELD(obj, 0x40c + i * 4) = -1;
         FIELD(obj, 0x42c + i * 4) = -1;
@@ -269,12 +273,13 @@ void __cdecl FettMapNode_Refresh(FettObject *obj, s32 force)
         if (node == MAPNODE_END) {
             // no node of that name: drop the entry
             FIELD(obj, 0x278)--;
-            if (other != 0) {
-                for (s32 j = i; j < FIELD(obj, 0x278); j++) {
-                    Crt_Strcpy(FCHARS(other, 0x27c + j * 0x32), FCHARS(other, 0x27c + (j + 1) * 0x32));
-                    FIELD(other, 0x40c + j * 4) = FIELD(other, 0x410 + j * 4);
-                    FIELD(other, 0x42c + j * 4) = FIELD(other, 0x430 + j * 4);
-                }
+#ifdef RE_FIXES
+            if (other != 0)
+#endif
+            for (s32 j = i; j < FIELD(obj, 0x278); j++) {
+                Crt_Strcpy(FCHARS(other, 0x27c + j * 0x32), FCHARS(other, 0x27c + (j + 1) * 0x32));
+                FIELD(other, 0x40c + j * 4) = FIELD(other, 0x410 + j * 4);
+                FIELD(other, 0x42c + j * 4) = FIELD(other, 0x430 + j * 4);
             }
             i--;
         }
@@ -476,19 +481,20 @@ typedef void(__cdecl *NavTextPrintfFn)(s32 font, InsaneBitmap *dst, InsaneRect *
 // as filled circles (+0x32c, selected +0x330), clamps the labels of nodes that are outside the view to the border with
 // an arrow character (node flag 0x400, glyphs 0x1b..0x1e / 0x20) and finally prints the labels, sorted by height and pushed
 // apart by 10 pixels so they do not overlap. Everything is placed with a scale of 2 (view units -> pixels).
-// As in the other Draw functions the clip rectangle is always computed here (the original leaves it uninitialised
-// when clip is 0).
+// As in the original, the clip rectangle is only computed when `clip` is given (without a clip it stays uninitialised).
 s32 __cdecl FettNavMap_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
     InsaneRect R;
     const char *selected = 0;
-    s32 grow = FIELD(obj, 0x68) + FIELD(obj, 0x64);
-    R.x = obj->rect.x - grow + FIELD(obj, 0x368);
-    R.y = obj->rect.y - grow + FIELD(obj, 0x36c);
-    R.w = obj->rect.w + grow * 2;
-    R.h = obj->rect.h + grow * 2;
-    if (clip != 0 && Fett_RectIntersect(&R, &R, clip) != 0)
-        return 0;
+    if (clip != 0) {
+        s32 grow = FIELD(obj, 0x68) + FIELD(obj, 0x64);
+        R.x = obj->rect.x - grow + FIELD(obj, 0x368);
+        R.y = obj->rect.y - grow + FIELD(obj, 0x36c);
+        R.w = obj->rect.w + grow * 2;
+        R.h = obj->rect.h + grow * 2;
+        if (Fett_RectIntersect(&R, &R, clip) != 0)
+            return 0;
+    }
     Fett_DrawShade(obj, dst, &R, obj->rect.x + FIELD(obj, 0x368), obj->rect.y + FIELD(obj, 0x36c), obj->rect.w, obj->rect.h,
                    ((u32)FIELD(obj, 0x370) * (u8)((u32)FIELD(obj, 0x74) >> 24)) >> 8);
     Fett_DrawEditorFrame(obj, dst, &R, obj->rect.x + FIELD(obj, 0x368), obj->rect.y + FIELD(obj, 0x36c), obj->rect.w,

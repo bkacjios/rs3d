@@ -296,7 +296,7 @@ s32 __cdecl FettText_BarEvent(void *win, s32 msg, s32 what, FettObject *obj, s32
 // offset +0x36c / +0x370). Flags +0x1f0: 1 right, 2 centre, 0x100 bottom, 0x200 middle, 8/0x10/0x20 scroll bar
 // placement. The text service call with colour alpha 0 only measures. Afterwards the scroll bar (+0x344) is created
 // when the text is taller than the box (or flag 8), repositioned otherwise; +0x348 is released.
-// As in the other Draw functions the rectangle is always computed (the original leaves it uninitialised without clip).
+// As in the original, the rectangle is only computed when `clip` is given (without a clip it stays uninitialised).
 s32 __cdecl FettText_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
     const char *text = (const char *)(FIELD(obj, 0x1e4) != 0 ? FIELD(obj, 0x1e4) + FIELD(obj, 0x1e8) : FIELD(obj, 0x1e0));
@@ -308,13 +308,15 @@ s32 __cdecl FettText_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, 
         dx++;
         dy++;
     }
-    s32 grow = FIELD(obj, 0x68) + FIELD(obj, 0x64);
-    vis.x = obj->rect.x - grow + FIELD(obj, 0x36c);
-    vis.y = obj->rect.y - grow + FIELD(obj, 0x370);
-    vis.w = obj->rect.w + grow * 2;
-    vis.h = obj->rect.h + grow * 2;
-    if (clip != 0 && Fett_RectIntersect(&vis, &vis, clip) != 0)
-        return 0;
+    if (clip != 0) {
+        s32 grow = FIELD(obj, 0x68) + FIELD(obj, 0x64);
+        vis.x = obj->rect.x - grow + FIELD(obj, 0x36c);
+        vis.y = obj->rect.y - grow + FIELD(obj, 0x370);
+        vis.w = obj->rect.w + grow * 2;
+        vis.h = obj->rect.h + grow * 2;
+        if (Fett_RectIntersect(&vis, &vis, clip) != 0)
+            return 0;
+    }
     Fett_DrawShade(obj, dst, &vis, obj->rect.x + FIELD(obj, 0x36c), obj->rect.y + FIELD(obj, 0x370), obj->rect.w, obj->rect.h,
                    ((u32)FIELD(obj, 0x374) * (u8)((u32)FIELD(obj, 0x74) >> 24)) >> 8);
     Fett_DrawEditorFrame(obj, dst, &vis, obj->rect.x + FIELD(obj, 0x36c), obj->rect.y + FIELD(obj, 0x370), obj->rect.w,

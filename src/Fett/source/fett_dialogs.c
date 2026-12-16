@@ -446,20 +446,31 @@ RE_HOOK(0x00508B34, FettGui_AlignRightDialog);
 void __cdecl FettGui_AlignBottomDialog(void) { FettGui_AlignSelected(3); }
 RE_HOOK(0x00508BD4, FettGui_AlignBottomDialog);
 
-// 00508c74: "Set Location" dialog (x, y, width, height) for the first selected object. With nothing
-// selected the original works on an uninitialised pointer; this does nothing.
+// 00508c74: "Set Location" dialog (x, y, width, height) for the first selected object. With no selected
+// object the original works on the last object of the list (the one it tested last); with an empty list
+// on an uninitialised pointer.
 void __cdecl FettGui_SetLocationDialog(void)
 {
     FettObject *o = OBJ_LIST_FIRST;
-    while (o != OBJ_LIST_END && (o->flags & 4) == 0)
+    FettObject *sel;
+#ifdef RE_FIXES
+    sel = NULL;   // RE_FIXES: an empty list does nothing instead of using an uninitialised pointer
+#endif
+    while (o != OBJ_LIST_END) {
+        sel = o;
+        if ((sel->flags & 4) != 0)
+            break;
         o = OBJ_NEXT(o);
-    if (o == OBJ_LIST_END)
+    }
+#ifdef RE_FIXES
+    if (sel == NULL)
         return;
-    if (((ValueDlgFn)g_guiSlots[0x78 / 4])(0, "Set Location", 4, "X coordinate", &o->rect.x, 0, 0x280, "Y coordinate",
-                                           &o->rect.y, 0, 0x1e0, "Width", &o->rect.w, 0, 0x280, "Height", &o->rect.h, 0,
+#endif
+    if (((ValueDlgFn)g_guiSlots[0x78 / 4])(0, "Set Location", 4, "X coordinate", &sel->rect.x, 0, 0x280, "Y coordinate",
+                                           &sel->rect.y, 0, 0x1e0, "Width", &sel->rect.w, 0, 0x280, "Height", &sel->rect.h, 0,
                                            0x1e0) == 0) {
-        OBJ_LAID_OUT(o) = 0;
-        o->vtbl->Refresh(o, 1);
+        OBJ_LAID_OUT(sel) = 0;
+        sel->vtbl->Refresh(sel, 1);
     }
 }
 RE_HOOK(0x00508C74, FettGui_SetLocationDialog);

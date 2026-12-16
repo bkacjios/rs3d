@@ -122,17 +122,16 @@ RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect_s, (InsaneBitmap *bm, InsaneR
 // +0x9c8, text offset +0x9dc / 2) inside the list rectangle (+0xb08, moved by the layout offset +0xb20 / +0xb24).
 // The selected row (+0x9e4, unless flag 0x10) uses the colour +0x1e0 and, without flag 0x20, a filled background
 // of colour +0x1e4. Column alignment: +0x9bc flag 1 = right, 2 = centred, else left. Finally redraws the scroll bar.
-// The original passes its rectangle on even when `clip` was null (then it is uninitialised); the C version always
-// computes it and intersects only when a clip is given.
+// As in the original, the rectangle is only computed when `clip` is given (without a clip it stays uninitialised).
 s32 __cdecl FettScroll_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
     InsaneRect vis;
-    s32 grow = obj->unk_068 + obj->unk_064;
-    vis.x = obj->rect.x - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb20);
-    vis.y = obj->rect.y - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb24);
-    vis.w = obj->rect.w + grow * 2;
-    vis.h = obj->rect.h + grow * 2;
     if (clip != 0) {
+        s32 grow = obj->unk_068 + obj->unk_064;
+        vis.x = obj->rect.x - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb20);
+        vis.y = obj->rect.y - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb24);
+        vis.w = obj->rect.w + grow * 2;
+        vis.h = obj->rect.h + grow * 2;
         s32 r = Fett_RectIntersect(&vis, &vis, clip);
         if (r != 0)
             return r;

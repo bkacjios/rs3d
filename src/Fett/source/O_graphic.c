@@ -220,17 +220,16 @@ RE_FUNC(0x0052EE70, void, __cdecl, Bitmap_BlendBlit_g,
 // +0xb5c offset when the hover / pressed styles apply) of the image +0x1e0 (BITMAP service slot 7: handle, frame, 5)
 // with the palette at +0x308, or +0x708 for the highlighted state, blended when the level +0xb50 is below 0xfe or
 // flags 0x1004 are set. Frames are not drawn in play mode (flags 0xe00 == 0x800 together with 4).
-// The original passes its own rectangle as clip even when `clip` was null (then it is uninitialised): the C version
-// always computes the rectangle, and only intersects it with `clip` when one is given.
+// As in the original, the rectangle is only computed when `clip` is given (without a clip it stays uninitialised).
 s32 __cdecl FettGraphic_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
     InsaneRect vis;
-    s32 grow = obj->unk_068 + obj->unk_064;
-    vis.x = obj->rect.x - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb48);
-    vis.y = obj->rect.y - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb4c);
-    vis.w = obj->rect.w + grow * 2;
-    vis.h = obj->rect.h + grow * 2;
     if (clip != 0) {
+        s32 grow = obj->unk_068 + obj->unk_064;
+        vis.x = obj->rect.x - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb48);
+        vis.y = obj->rect.y - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb4c);
+        vis.w = obj->rect.w + grow * 2;
+        vis.h = obj->rect.h + grow * 2;
         s32 r = Fett_RectIntersect(&vis, &vis, clip);
         if (r != 0)
             return r;

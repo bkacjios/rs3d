@@ -331,6 +331,25 @@ RE_HOOK(0x00552DEF, Timer_Tick);
 // frame after the deferred timers ran. g_timerResumeFlag and g_timerDeferredSkip are written nowhere else in the
 // EXE (only zeroed), so the longjmp into g_timerJmpBuf2 (never saved anywhere) is not reached in practice; it is
 // still written as the original does. The buffers are the original's own (006cf688, 006cf6c8).
+#ifdef RE_FIXES
+// RE_FIXES: no setjmp/longjmp; the longjmp lands in this frame, and the never-saved g_timerJmpBuf2 is not used.
+void __cdecl Timer_DispatchDeferred(void)
+{
+    if (g_timerDeferredSkip != 0 && --g_timerDeferredSkip != 0)
+        return;
+    if (g_timerResumeFlag != 0) {
+        g_timerResumeFlag = 0;
+        g_timerInDeferred = 1;
+        return;   // the original longjmps into g_timerJmpBuf2 here (would crash)
+    }
+    g_timerResumeFlag = 0;
+    g_timerInDeferred = 1;
+    Timer_RunDeferred();
+    g_timerInDeferred = 0;
+    g_timerUnk710 = g_timerUnk714;
+    g_timerPending = 0;
+}
+#else
 void __cdecl Timer_DispatchDeferred(void)
 {
     if (g_timerDeferredSkip != 0) {
@@ -353,6 +372,7 @@ void __cdecl Timer_DispatchDeferred(void)
     }
     g_timerPending = 0;
 }
+#endif
 RE_HOOK(0x00553101, Timer_DispatchDeferred);
 
 // @ 0x005531b1  Timer_RunDeferred

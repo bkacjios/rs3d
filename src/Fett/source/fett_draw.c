@@ -8,7 +8,7 @@ RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect_d, (InsaneRect *out, const Insa
 // 004fc39d: the FIELD class draws nothing itself: it owns an edit window (+0x1e0) placed inside the object.
 s32 __cdecl FettField_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
-    InsaneRect visible = obj->rect;   // uninitialised in the original when clip is 0
+    InsaneRect visible;   // uninitialised when clip is 0, as in the original
     if (clip != 0 && Rect_Intersect_d(&visible, &obj->rect, clip) != 0)
         return 0;
     if (FIELD(obj, 0x1e0) == 0) {
@@ -175,7 +175,7 @@ RE_HOOK(0x004F39D1, FettAnim_DrawHook);
 // is finished (+0x418) it re-blits the last bitmap. Kinds with flag 2 are drawn from Layout instead.
 s32 __cdecl FettAnim_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
-    InsaneRect visible = obj->rect;   // uninitialised in the original when clip is 0
+    InsaneRect visible;   // uninitialised when clip is 0, as in the original
     u8 frameBuf[0x400];
     RE_GLOBAL(0x00669BD4, InsaneBitmap *) = dst;
     if (FIELD(obj, 0x3f8) & 2)

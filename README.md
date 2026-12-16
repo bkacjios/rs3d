@@ -27,6 +27,14 @@ functions are decompiled, `src/re/variants.c` applies the same bytes at load:
 - 0x57C489 in `d3d_LockFrameBuffer`: `movsx eax,word [0x73A50C]` becomes `mov eax,0; nop; nop`,
   so the locked frame-buffer pointer gets no row offset.
 
+## Build options
+
+- `-DRE_GOG=ON`: GOG/Steam variant (see above), default OFF.
+- `-DRE_FIXES=ON`: use our own safer variants where the original crashes, reads uninitialised stack or
+  needs the setjmp/longjmp trick (`#ifdef RE_FIXES ... #else <original> #endif`). Default OFF = the original
+  behaviour. The list is `docs/deviations.md`.
+- `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
+
 ## Layout
 
 ```

@@ -122,16 +122,15 @@ RE_HOOK(0x004FA0DD, FettRadio_WriteScript);
 // 004fa683: RADIO draw: the shade and editor frame, then one line per entry: the caption (+0x1e0 when the line is
 // the selected one +0x228, else +0x1f5) at the left and the entry's own text (a slice of +0x20c, temporarily
 // terminated in place) after the caption column (+0x230). Line height +0x22c, entry count +0x234.
-// The original hands its own rectangle (uninitialised when clip was null) to the text drawing: the C version
-// always computes the rectangle and intersects only when a clip is given.
+// As in the original, the rectangle is only computed when `clip` is given (without a clip it stays uninitialised).
 s32 __cdecl FettRadio_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
     InsaneRect vis;
-    vis.x = obj->rect.x - obj->unk_068 - obj->unk_064;
-    vis.y = obj->rect.y - obj->unk_068 - obj->unk_064;
-    vis.w = obj->rect.w + (obj->unk_068 + obj->unk_064) * 2;
-    vis.h = obj->rect.h + (obj->unk_068 + obj->unk_064) * 2;
     if (clip != 0) {
+        vis.x = obj->rect.x - obj->unk_068 - obj->unk_064;
+        vis.y = obj->rect.y - obj->unk_068 - obj->unk_064;
+        vis.w = obj->rect.w + (obj->unk_068 + obj->unk_064) * 2;
+        vis.h = obj->rect.h + (obj->unk_068 + obj->unk_064) * 2;
         s32 r = Fett_RectIntersect(&vis, &vis, clip);
         if (r != 0)
             return r;

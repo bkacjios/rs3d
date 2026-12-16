@@ -35,6 +35,13 @@ if(RE_GOG)
     add_compile_definitions(RE_GOG)
 endif()
 
+# Our own safer variants of the original code (no setjmp/longjmp trick, no uninitialised reads, null
+# checks where the original crashes). Default OFF = the original behaviour. See docs/deviations.md.
+option(RE_FIXES "use our safer variants instead of the original behaviour" OFF)
+if(RE_FIXES)
+    add_compile_definitions(RE_FIXES)
+endif()
+
 add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE include types)
