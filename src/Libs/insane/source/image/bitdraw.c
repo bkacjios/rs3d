@@ -646,14 +646,15 @@ void __cdecl Bitmap_FillPattern(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y
 RE_HOOK(0x005B90F6, Bitmap_FillPattern);
 
 // ---- lines on 8-bit bitmaps: pattern line 5ba440, masked pattern line 5b9190, XOR line 5b9b50 ----
-// The three functions are the same code (clip, walk) with a different pixel operation; the original has the walk written out
-// once per octant. All use bm->width as the row pitch and clip to `clip`, or to the bitmap when it is NULL.
+// Each function is written out as in the original, one after the other: the same clip code (to `clip`, or to the bitmap when it is
+// NULL: the end points are cut by integer linear interpolation, first in x, then in y; a rectangle of width or height 0 makes it
+// divide by zero), then the deltas replace x1 / y1 in place and the walk follows with its own branch for a single point, vertical,
+// horizontal (each direction) and for the eight octants (Bresenham, error term starting at half the major length). The pitch is
+// bm->width.
 
-// The clipper shared by the three: shortens the line to the clip rectangle by linear interpolation, first in x then in y
-// (integer arithmetic, so the end points move by truncated amounts). Returns 0 when the line lies outside.
-static s32 LineClip(InsaneBitmap *bm, InsaneRect *clip, s32 *px0, s32 *py0, s32 *px1, s32 *py1)
+// 005ba440: 8-bit line with a repeating byte pattern: pixel n gets pat[n mod patLen] (patLen 0 runs past the pattern).
+void __cdecl Bitmap_PatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat)
 {
-    s32 x0 = *px0, y0 = *py0, x1 = *px1, y1 = *py1;
     s32 xmin, ymin, xmax, ymax;
     if (clip != 0) {
         xmin = clip->x;
@@ -669,12 +670,12 @@ static s32 LineClip(InsaneBitmap *bm, InsaneRect *clip, s32 *px0, s32 *py0, s32 
     if (x1 != x0) {
         if (x0 < xmin) {
             if (x1 < xmin)
-                return 0;
+                return;
             y0 = y1 + (y0 - y1) * (xmin - x1) / (x0 - x1);
             x0 = xmin;
         } else if (x0 > xmax) {
             if (x1 > xmax)
-                return 0;
+                return;
             y0 = y1 + (y0 - y1) * (xmax - x1) / (x0 - x1);
             x0 = xmax;
         }
@@ -686,17 +687,17 @@ static s32 LineClip(InsaneBitmap *bm, InsaneRect *clip, s32 *px0, s32 *py0, s32 
             x1 = xmax;
         }
     } else if (x1 < xmin || x1 > xmax) {
-        return 0;
+        return;
     }
     if (y1 != y0) {
         if (y0 < ymin) {
             if (y1 < ymin)
-                return 0;
+                return;
             x0 = x1 + (x0 - x1) * (ymin - y1) / (y0 - y1);
             y0 = ymin;
         } else if (y0 > ymax) {
             if (y1 > ymax)
-                return 0;
+                return;
             x0 = x1 + (x0 - x1) * (ymax - y1) / (y0 - y1);
             y0 = ymax;
         }
@@ -708,105 +709,641 @@ static s32 LineClip(InsaneBitmap *bm, InsaneRect *clip, s32 *px0, s32 *py0, s32 
             y1 = ymax;
         }
     } else if (y1 < ymin || y1 > ymax) {
-        return 0;
-    }
-    *px0 = x0;
-    *py0 = y0;
-    *px1 = x1;
-    *py1 = y1;
-    return 1;
-}
-
-// Bresenham walk over the clipped line: `count` pixels from p; the major axis step is taken for every pixel, the minor one when
-// the error term goes negative (error starts at half the major length). With dx = dy = 0 one pixel is visited.
-typedef struct LineWalk {
-    u8 *p;
-    s32 count, err, major, minor, majorStep, minorStep;
-} LineWalk;
-
-static void LineStart(LineWalk *w, InsaneBitmap *bm, s32 x0, s32 y0, s32 x1, s32 y1)
-{
-    s32 pitch = bm->width;
-    s32 dx = x1 - x0, dy = y1 - y0;
-    s32 adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-    s32 sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -pitch : pitch;
-    w->p = bm->bits + x0 + pitch * y0;
-    if (adx > ady) {
-        w->count = adx + 1;
-        w->major = adx;
-        w->minor = ady;
-        w->majorStep = sx;
-        w->minorStep = sy;
-    } else {
-        w->count = ady + 1;
-        w->major = ady;
-        w->minor = adx;
-        w->majorStep = sy;
-        w->minorStep = sx;
-    }
-    w->err = w->major >> 1;
-}
-
-static void LineNext(LineWalk *w)
-{
-    w->p += w->majorStep;
-    w->err -= w->minor;
-    if (w->err < 0) {
-        w->err += w->major;
-        w->p += w->minorStep;
-    }
-}
-
-// 005ba440: pattern line. Pixel n of the walk gets pat[n mod patLen] (patLen 0 runs past the pattern, as the original).
-void __cdecl Bitmap_PatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat)
-{
-    if (!LineClip(bm, clip, &x0, &y0, &x1, &y1))
         return;
-    LineWalk w;
-    LineStart(&w, bm, x0, y0, x1, y1);
-    s32 idx = 0;
-    for (s32 n = w.count; n > 0; n--) {
-        *w.p = pat[idx];
-        LineNext(&w);
-        if (++idx == patLen)
+    }
+    s32 pitch = bm->width;
+    u8 *p = bm->bits + x0 + pitch * y0;
+    x1 -= x0; // from here x1 / y1 hold the deltas dx / dy
+    y1 -= y0;
+    s32 n, err, idx;
+    if (x1 == 0) {
+        if (y1 == 0) {
+            *p = pat[0];
+        } else if (y1 > 0) {
+            y1++;
+            n = y1;
             idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p += pitch;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            y1--;
+            n = -y1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p -= pitch;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (y1 == 0) {
+        if (x1 > 0) {
+            x1++;
+            n = x1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p++;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            x1--;
+            n = -x1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p--;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (x1 >= 0 && y1 >= 0) {
+        if (x1 > y1) {
+            n = x1 + 1;
+            err = x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p++;
+                err -= y1;
+                if (err < 0) {
+                    err += x1;
+                    p += pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = y1 + 1;
+            err = y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p += pitch;
+                err -= x1;
+                if (err < 0) {
+                    err += y1;
+                    p++;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (y1 >= 0) {  // dx < 0
+        if (-x1 > y1) {
+            n = -x1 + 1;
+            err = -x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p--;
+                err -= y1;
+                if (err < 0) {
+                    err += -x1;
+                    p += pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = y1 + 1;
+            err = y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p += pitch;
+                err -= -x1;
+                if (err < 0) {
+                    err += y1;
+                    p--;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (x1 >= 0) {  // dy < 0
+        if (x1 > -y1) {
+            n = x1 + 1;
+            err = x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p++;
+                err -= -y1;
+                if (err < 0) {
+                    err += x1;
+                    p -= pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = -y1 + 1;
+            err = -y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p -= pitch;
+                err -= x1;
+                if (err < 0) {
+                    err += -y1;
+                    p++;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else {  // dx < 0 and dy < 0
+        if (-x1 > -y1) {
+            n = -x1 + 1;
+            err = -x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p--;
+                err -= -y1;
+                if (err < 0) {
+                    err += -x1;
+                    p -= pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = -y1 + 1;
+            err = -y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                *p = pat[idx];
+                p -= pitch;
+                err -= -x1;
+                if (err < 0) {
+                    err += -y1;
+                    p--;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
     }
 }
 RE_HOOK(0x005BA440, Bitmap_PatternLine);
 
-// 005b9190: the same with a transparent byte: pattern bytes equal to the low byte of `mask` are not drawn. A line that clips
-// to a single point writes pat[0] whatever the mask says.
+// 005b9190: the same with a transparent byte: pattern bytes equal to the low byte of `mask` are not drawn. A line that clips to a
+// single point writes pat[0] whatever the mask says.
 void __cdecl Bitmap_DrawPatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask)
 {
-    if (!LineClip(bm, clip, &x0, &y0, &x1, &y1))
-        return;
-    LineWalk w;
-    LineStart(&w, bm, x0, y0, x1, y1);
-    if (x0 == x1 && y0 == y1) {
-        *w.p = pat[0];
+    s32 xmin, ymin, xmax, ymax;
+    if (clip != 0) {
+        xmin = clip->x;
+        ymin = clip->y;
+        xmax = clip->x + clip->w - 1;
+        ymax = clip->y + clip->h - 1;
+    } else {
+        xmin = 0;
+        ymin = 0;
+        xmax = bm->width - 1;
+        ymax = bm->height - 1;
+    }
+    if (x1 != x0) {
+        if (x0 < xmin) {
+            if (x1 < xmin)
+                return;
+            y0 = y1 + (y0 - y1) * (xmin - x1) / (x0 - x1);
+            x0 = xmin;
+        } else if (x0 > xmax) {
+            if (x1 > xmax)
+                return;
+            y0 = y1 + (y0 - y1) * (xmax - x1) / (x0 - x1);
+            x0 = xmax;
+        }
+        if (x1 < xmin) {
+            y1 = y0 + (y1 - y0) * (xmin - x0) / (x1 - x0);
+            x1 = xmin;
+        } else if (x1 > xmax) {
+            y1 = y0 + (y1 - y0) * (xmax - x0) / (x1 - x0);
+            x1 = xmax;
+        }
+    } else if (x1 < xmin || x1 > xmax) {
         return;
     }
-    s32 idx = 0;
-    for (s32 n = w.count; n > 0; n--) {
-        if (pat[idx] != (u8)mask)
-            *w.p = pat[idx];
-        LineNext(&w);
-        if (++idx == patLen)
+    if (y1 != y0) {
+        if (y0 < ymin) {
+            if (y1 < ymin)
+                return;
+            x0 = x1 + (x0 - x1) * (ymin - y1) / (y0 - y1);
+            y0 = ymin;
+        } else if (y0 > ymax) {
+            if (y1 > ymax)
+                return;
+            x0 = x1 + (x0 - x1) * (ymax - y1) / (y0 - y1);
+            y0 = ymax;
+        }
+        if (y1 < ymin) {
+            x1 = x0 + (x1 - x0) * (ymin - y0) / (y1 - y0);
+            y1 = ymin;
+        } else if (y1 > ymax) {
+            x1 = x0 + (x1 - x0) * (ymax - y0) / (y1 - y0);
+            y1 = ymax;
+        }
+    } else if (y1 < ymin || y1 > ymax) {
+        return;
+    }
+    s32 pitch = bm->width;
+    u8 *p = bm->bits + x0 + pitch * y0;
+    x1 -= x0; // from here x1 / y1 hold the deltas dx / dy
+    y1 -= y0;
+    s32 n, err, idx;
+    if (x1 == 0) {
+        if (y1 == 0) {
+            *p = pat[0];
+        } else if (y1 > 0) {
+            y1++;
+            n = y1;
             idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p += pitch;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            y1--;
+            n = -y1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p -= pitch;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (y1 == 0) {
+        if (x1 > 0) {
+            x1++;
+            n = x1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p++;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            x1--;
+            n = -x1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p--;
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (x1 >= 0 && y1 >= 0) {
+        if (x1 > y1) {
+            n = x1 + 1;
+            err = x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p++;
+                err -= y1;
+                if (err < 0) {
+                    err += x1;
+                    p += pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = y1 + 1;
+            err = y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p += pitch;
+                err -= x1;
+                if (err < 0) {
+                    err += y1;
+                    p++;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (y1 >= 0) {  // dx < 0
+        if (-x1 > y1) {
+            n = -x1 + 1;
+            err = -x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p--;
+                err -= y1;
+                if (err < 0) {
+                    err += -x1;
+                    p += pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = y1 + 1;
+            err = y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p += pitch;
+                err -= -x1;
+                if (err < 0) {
+                    err += y1;
+                    p--;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else if (x1 >= 0) {  // dy < 0
+        if (x1 > -y1) {
+            n = x1 + 1;
+            err = x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p++;
+                err -= -y1;
+                if (err < 0) {
+                    err += x1;
+                    p -= pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = -y1 + 1;
+            err = -y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p -= pitch;
+                err -= x1;
+                if (err < 0) {
+                    err += -y1;
+                    p++;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
+    } else {  // dx < 0 and dy < 0
+        if (-x1 > -y1) {
+            n = -x1 + 1;
+            err = -x1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p--;
+                err -= -y1;
+                if (err < 0) {
+                    err += -x1;
+                    p -= pitch;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        } else {
+            n = -y1 + 1;
+            err = -y1 >> 1;
+            idx = 0;
+            while (n-- > 0) {
+                if (pat[idx] != (u8)mask)
+                    *p = pat[idx];
+                p -= pitch;
+                err -= -x1;
+                if (err < 0) {
+                    err += -y1;
+                    p--;
+                }
+                if (++idx == patLen)
+                    idx = 0;
+            }
+        }
     }
 }
 RE_HOOK(0x005B9190, Bitmap_DrawPatternLine);
 
-// 005b9b50: XOR line, every pixel of the walk is XORed with the colour byte.
+// 005b9b50: 8-bit line that XORs every pixel with the colour byte (no caller in the game). The axis-parallel runs count with
+// `while (d-- >= 0)` / `while (d++ <= 0)`, the diagonals with a count of major + 1 as in the other two.
 void __cdecl Bitmap_XorLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color)
 {
-    if (!LineClip(bm, clip, &x0, &y0, &x1, &y1))
+    s32 xmin, ymin, xmax, ymax;
+    if (clip != 0) {
+        xmin = clip->x;
+        ymin = clip->y;
+        xmax = clip->x + clip->w - 1;
+        ymax = clip->y + clip->h - 1;
+    } else {
+        xmin = 0;
+        ymin = 0;
+        xmax = bm->width - 1;
+        ymax = bm->height - 1;
+    }
+    if (x1 != x0) {
+        if (x0 < xmin) {
+            if (x1 < xmin)
+                return;
+            y0 = y1 + (y0 - y1) * (xmin - x1) / (x0 - x1);
+            x0 = xmin;
+        } else if (x0 > xmax) {
+            if (x1 > xmax)
+                return;
+            y0 = y1 + (y0 - y1) * (xmax - x1) / (x0 - x1);
+            x0 = xmax;
+        }
+        if (x1 < xmin) {
+            y1 = y0 + (y1 - y0) * (xmin - x0) / (x1 - x0);
+            x1 = xmin;
+        } else if (x1 > xmax) {
+            y1 = y0 + (y1 - y0) * (xmax - x0) / (x1 - x0);
+            x1 = xmax;
+        }
+    } else if (x1 < xmin || x1 > xmax) {
         return;
-    LineWalk w;
-    LineStart(&w, bm, x0, y0, x1, y1);
-    for (s32 n = w.count; n > 0; n--) {
-        *w.p ^= (u8)color;
-        LineNext(&w);
+    }
+    if (y1 != y0) {
+        if (y0 < ymin) {
+            if (y1 < ymin)
+                return;
+            x0 = x1 + (x0 - x1) * (ymin - y1) / (y0 - y1);
+            y0 = ymin;
+        } else if (y0 > ymax) {
+            if (y1 > ymax)
+                return;
+            x0 = x1 + (x0 - x1) * (ymax - y1) / (y0 - y1);
+            y0 = ymax;
+        }
+        if (y1 < ymin) {
+            x1 = x0 + (x1 - x0) * (ymin - y0) / (y1 - y0);
+            y1 = ymin;
+        } else if (y1 > ymax) {
+            x1 = x0 + (x1 - x0) * (ymax - y0) / (y1 - y0);
+            y1 = ymax;
+        }
+    } else if (y1 < ymin || y1 > ymax) {
+        return;
+    }
+    s32 pitch = bm->width;
+    u8 *p = bm->bits + x0 + pitch * y0;
+    x1 -= x0; // from here x1 / y1 hold the deltas dx / dy
+    y1 -= y0;
+    s32 n, err;
+    if (x1 == 0) {
+        if (y1 == 0) {
+            *p ^= (u8)color;
+        } else if (y1 > 0) {
+            while (y1-- >= 0) {
+                *p ^= (u8)color;
+                p += pitch;
+            }
+        } else {
+            while (y1++ <= 0) {
+                *p ^= (u8)color;
+                p -= pitch;
+            }
+        }
+    } else if (y1 == 0) {
+        if (x1 > 0) {
+            while (x1-- >= 0) {
+                *p ^= (u8)color;
+                p++;
+            }
+        } else {
+            while (x1++ <= 0) {
+                *p ^= (u8)color;
+                p--;
+            }
+        }
+    } else if (x1 >= 0 && y1 >= 0) {
+        if (x1 > y1) {
+            n = x1 + 1;
+            err = x1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p++;
+                err -= y1;
+                if (err < 0) {
+                    err += x1;
+                    p += pitch;
+                }
+            }
+        } else {
+            n = y1 + 1;
+            err = y1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p += pitch;
+                err -= x1;
+                if (err < 0) {
+                    err += y1;
+                    p++;
+                }
+            }
+        }
+    } else if (y1 >= 0) {  // dx < 0
+        if (-x1 > y1) {
+            n = -x1 + 1;
+            err = -x1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p--;
+                err -= y1;
+                if (err < 0) {
+                    err += -x1;
+                    p += pitch;
+                }
+            }
+        } else {
+            n = y1 + 1;
+            err = y1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p += pitch;
+                err -= -x1;
+                if (err < 0) {
+                    err += y1;
+                    p--;
+                }
+            }
+        }
+    } else if (x1 >= 0) {  // dy < 0
+        if (x1 > -y1) {
+            n = x1 + 1;
+            err = x1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p++;
+                err -= -y1;
+                if (err < 0) {
+                    err += x1;
+                    p -= pitch;
+                }
+            }
+        } else {
+            n = -y1 + 1;
+            err = -y1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p -= pitch;
+                err -= x1;
+                if (err < 0) {
+                    err += -y1;
+                    p++;
+                }
+            }
+        }
+    } else {  // dx < 0 and dy < 0
+        if (-x1 > -y1) {
+            n = -x1 + 1;
+            err = -x1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p--;
+                err -= -y1;
+                if (err < 0) {
+                    err += -x1;
+                    p -= pitch;
+                }
+            }
+        } else {
+            n = -y1 + 1;
+            err = -y1 >> 1;
+            while (n-- > 0) {
+                *p ^= (u8)color;
+                p -= pitch;
+                err -= -x1;
+                if (err < 0) {
+                    err += -y1;
+                    p--;
+                }
+            }
+        }
     }
 }
 RE_HOOK(0x005B9B50, Bitmap_XorLine);
