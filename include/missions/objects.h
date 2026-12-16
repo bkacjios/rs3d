@@ -99,7 +99,10 @@ static inline void Obj_StopLoopSfx(void* vars, u32 flagOfs, u32 emitterOfs)
 // seen from +Y. Copied once per object source file by the original compiler (inline helper).
 static inline f32 Obj_SignedAngleXZ(HalVec3* a, HalVec3* b)
 {
-    f32 deg = Math_Acos(hal_VecDot(a, b) / (hal_VecLength(b) * hal_VecLength(a))) * 57.29578f;
+    // (the original stores the dot product and the length of a as f32 before the division; plain C keeps them in x87)
+    volatile f32 dot = hal_VecDot(a, b);
+    volatile f32 lenA = hal_VecLength(a);
+    f32 deg = Math_Acos(dot / (hal_VecLength(b) * lenA)) * 57.29578f;
     HalVec3 a2 = {a->x, 0.0f, a->z};
     HalVec3 b2 = {b->x, 0.0f, b->z};
     HalVec3 cross;
@@ -110,7 +113,9 @@ static inline f32 Obj_SignedAngleXZ(HalVec3* a, HalVec3* b)
 // Pitch variant: the sign comes from the second vector's height.
 static inline f32 Obj_SignedAnglePitch(HalVec3* a, HalVec3* b)
 {
-    f32 deg = Math_Acos(hal_VecDot(a, b) / (hal_VecLength(b) * hal_VecLength(a))) * 57.29578f;
+    volatile f32 dot = hal_VecDot(a, b);
+    volatile f32 lenA = hal_VecLength(a);
+    f32 deg = Math_Acos(dot / (hal_VecLength(b) * lenA)) * 57.29578f;
     return 0.0f < b->y ? -deg : deg;
 }
 
@@ -186,7 +191,7 @@ static inline void Obj_AdvanceAnim_##IdxT(void* vars, f32 dt, u8 hold, u32 phase
         VarAt(u32, vars, phaseOfs) = VarAt(u32, vars, wrapOfs); \
         VarAt(IdxT, vars, idxOfs) = 0; \
         VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)]; \
-    } else if (hold == 0 && !(*phase < VarAt(f32, vars, nextOfs))) { \
+    } else if (hold == 0 && *phase >= VarAt(f32, vars, nextOfs)) { /* (not !(<): the original skips NaN too, test ah,1) */ \
         s32 act = actions[VarAt(IdxT, vars, idxOfs)]; \
         VarAt(IdxT, vars, idxOfs) = VarAt(IdxT, vars, idxOfs) + 1; \
         if (act == 0) \

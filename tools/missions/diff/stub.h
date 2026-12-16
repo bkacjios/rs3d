@@ -49,10 +49,14 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 'd': { double d; u32 w[2] = {v, av[a++]}; memcpy(&d, w, 8); float f = d; u32 b; memcpy(&b, &f, 4); put(r, b, 1); break; }
       case 'p': put(r, is_stack(v, args) ? 0x57AC4 : v, 0); break;
       case 'F': { u32 o = v; for (int i = 0; i < nspecs; i++) if (specs[i].ours == (void*)v) o = specs[i].addr; for (int i = 0; i < nfnmap; i++) if (fnmap[i].ours == (void*)v) o = fnmap[i].orig; put(r, o >= 0x400000 && o < 0x7e1000 ? o : 0xF0F0, 0); break; }
-      case 's': put(r, readable(v) ? fnv((const char*)v) : v, 0); break;
+      case 's': put(r, (readable(v) || is_stack(v, args)) ? fnv((const char*)v) : v, 0); break;
       case 'W': if (is_stack(v, args)) { for (int i = 0; i < 12; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // 0x30 bytes (frame + velocity) of a stack block
+      case 'U': if (is_stack(v, args)) put(r, ((u32*)v)[0], 0); else put(r, v, 0); break;   // pointer to a 4 byte colour on the stack: compare the colour
+      case 'D': if (is_stack(v, args)) { for (int i = 2; i < 12; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // SfxObj_Detach parameter block (0x30 bytes) without object id and node pointer: velocity, gravity, life, drag, offset, spin
+      case 'G': if (is_stack(v, args)) { put(r, ((u32*)v)[0], 0); put(r, ((u32*)v)[3], 0); put(r, ((u32*)v)[4], 0); put(r, ((u8*)v)[0x18] == 9 ? 9 : 0, 0); } else put(r, v, 0); break;   // message block (walker shot init: +0, +0xc, +0x10; stomp: kind byte +0x18 = 9, which is only looked at when it is 9; unwritten parts are zero because the test scrubs the stack)
       case 'Q': if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 0); } else put(r, v, 0); break;   // 12 raw bytes of a stack struct (e.g. an ObjHitMsg)
       case 'C': if (readable(v)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // pointer to a constant vector (the original's .rdata copy and ours differ): compare the 3 floats
+      case 'E': if (is_stack(v, args)) { put(r, ((u32*)v)[0] & 0xffff, 0); put(r, ((u32*)v)[1], 0); put(r, ((u8*)v)[0x18], 0); } else put(r, v, 0); break;   // message 9 event block on the stack: u16 +0, u32 +4, kind byte +0x18 (the rest is not written)
       case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }
