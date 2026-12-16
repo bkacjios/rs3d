@@ -149,25 +149,28 @@ static int cmp(Snap s,int n,int rec){ int bad=0; ndw=0;
 
 // ---------------------------------------------------------------------------------------------
 // case files
-typedef struct { char name[40]; char* text; int len; unsigned flags; } ScriptSrc;
+typedef struct { char name[80]; char* text; int len; unsigned flags; } ScriptSrc;
 typedef struct { char name[48]; int val; } ConSpec;
-typedef struct { char path[300]; int nnat; NatSpec nat[64]; int ncon; ConSpec con[250]; ScriptSrc sc[8]; int nsc; int maxrounds; } Case;
+typedef struct { char path[300]; int nnat; NatSpec nat[64]; int ncon; ConSpec con[250]; ScriptSrc sc[8]; int nsc; ScriptSrc fl[16]; int nfl; int maxrounds; } Case;
 
 static int parse_case(const char* path, Case* c){
   FILE* f=fopen(path,"rb"); if(!f) return -1; memset(c,0,sizeof *c); snprintf(c->path,300,"%s",path); c->maxrounds=400;
-  char line[4096]; ScriptSrc* cur=0; size_t cap=0;
+  char line[4096]; ScriptSrc* cur=0; size_t cap=0; ScriptSrc* curf=0;
   while(fgets(line,sizeof line,f)){
-    if(cur){ if(!strncmp(line,"@end",4)){ cur=0; continue; }
+    if(cur){ if(!strncmp(line,"@end",4)){ if(cur->text==NULL) cur->text=strdup(""); cur=0; continue; }
       size_t l=strlen(line); if((size_t)cur->len+l+1>cap){ cap=(cur->len+l)*2+256; cur->text=realloc(cur->text,cap);} memcpy(cur->text+cur->len,line,l); cur->len+=l; cur->text[cur->len]=0; continue; }
     if(!strncmp(line,"@native ",8)){ NatSpec*n=&c->nat[c->nnat++]; sscanf(line+8,"%47s %d %d",n->name,&n->argc,&n->flags); }
     else if(!strncmp(line,"@const ",7)){ ConSpec*k=&c->con[c->ncon++]; sscanf(line+7,"%47s %i",k->name,&k->val); }
     else if(!strncmp(line,"@opts ",6)){ char* p=strstr(line,"maxrounds="); if(p) c->maxrounds=atoi(p+10); }
+    else if(!strncmp(line,"@file ",6)){ cur=&c->fl[c->nfl++]; cur->flags=0; sscanf(line+6,"%63s",cur->name); cur->len=0; cap=0; cur->text=NULL; }
     else if(!strncmp(line,"@script ",8)){ cur=&c->sc[c->nsc++]; unsigned fl=0; sscanf(line+8,"%39s %u",cur->name,&fl); cur->flags=fl; cur->len=0; cap=0; cur->text=NULL; }
   }
   fclose(f);
   for(int i=0;i<c->nsc;i++) if(!c->sc[i].text){ c->sc[i].text=strdup(""); }
   return 0; }
-static void free_case(Case*c){ for(int i=0;i<c->nsc;i++) free(c->sc[i].text); }
+static void free_case(Case*c){ for(int i=0;i<c->nsc;i++) free(c->sc[i].text); for(int i=0;i<c->nfl;i++) free(c->fl[i].text); }
+// "@file NAME": in-memory file for #include; '/' in NAME stands for the script's backslash
+static void install_files(Case*c){ nfiles=0; for(int i=0;i<c->nfl;i++){ char n[64]; snprintf(n,64,"%s",c->fl[i].name); for(char*p=n;*p;p++) if(*p=='/') *p='\\'; MFile*m=mf_add(n); m->d=malloc(c->fl[i].len+1); memcpy(m->d,c->fl[i].text,c->fl[i].len); m->len=c->fl[i].len; for(uint8_t*q;(q=memmem(m->d,m->len,"<NUL>",5));){ *q=0; memmove(q+1,q+5,m->d+m->len-(q+5)); m->len-=4; } m->cap=c->fl[i].len+1; } }
 
 // ---------------------------------------------------------------------------------------------
 // trace
@@ -216,7 +219,7 @@ static int run_program(Case* c, Cfg cfg, Trace* tr){
   if(sigsetjmp(crash_env,1)){ crash_armed=0; logf_("CRASH sig %d addr %p\n",crash_sig,crash_addr); tr_add(tr,-999); return 2; }
   crash_armed=1; int r=run_program1(c,cfg,tr); crash_armed=0; return r; }
 static int run_program1(Case* c, Cfg cfg, Trace* tr){
-  natcalls=0; g_precompile=cfg.precompile; g_stepmode=cfg.stepmode; g_dbgflags=cfg.debugflags;
+  install_files(c); natcalls=0; g_precompile=cfg.precompile; g_stepmode=cfg.stepmode; g_dbgflags=cfg.debugflags;
   for(int s=0;s<c->nsc;s++){
     ScriptSrc* sc=&c->sc[s];
     s32 id=CREATECODE(sc->text,0,sc->name,sc->len,sc->flags);

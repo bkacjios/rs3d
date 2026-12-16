@@ -45,11 +45,11 @@ def analyse(text):
         if n.isupper() or n[0].isupper(): consts.add(n)
     return natives, consts
 
-def case_text(scripts, extra_natives=None):
-    """scripts: list of (name, text, flags)"""
+def case_text(scripts, extra_natives=None, files=None, analysed=None):
+    """scripts: list of (name, text, flags); files: {name: text} for @file (in-memory #include targets)"""
     natives = {}; consts = set()
     for _, tx, _ in scripts:
-        n, c = analyse(tx); natives.update({k: v for k, v in n.items() if k not in natives}); consts |= c
+        n, c = analyse(analysed if analysed is not None else tx); natives.update({k: v for k, v in n.items() if k not in natives}); consts |= c
     if extra_natives: natives.update(extra_natives)
     out = []
     for i, (n, a) in enumerate(sorted(natives.items())[:60]):
@@ -57,6 +57,8 @@ def case_text(scripts, extra_natives=None):
     for c in sorted(consts)[:240]:
         out.append("@const %s %d" % (c, (hash(c) & 0xffff) if False else (sum(ord(x) * (i + 1) for i, x in enumerate(c)) % 1000)))
     out.append("@native yieldn 0 17")
+    for fname, ftx in (files or {}).items():
+        out.append("@file %s" % fname); out.append(ftx.rstrip('\n')); out.append("@end")
     for name, tx, fl in scripts:
         out.append("@script %s %d" % (name, fl)); out.append(tx.rstrip('\n')); out.append("@end")
     return "\n".join(out) + "\n"
@@ -66,6 +68,18 @@ def flatten(text, sdir):
         f = os.path.join(sdir, m.group(1).replace('\\\\', '/').split('/')[-1].upper())
         return open(f, encoding='latin-1').read().replace('\r', '') if os.path.exists(f) else ''
     return re.sub(r'#include\s+"([^"]*)"', rep, text)
+
+def include_files(text, sdir, got=None):
+    """{in-memory name: text} for every #include reachable from text (names use '/' for the script's backslash)"""
+    got = {} if got is None else got
+    for m in re.finditer(r'#include\s+"([^"]*)"', text):
+        key = re.sub(r'\\+', '/', m.group(1))
+        if key in got: continue
+        f = os.path.join(sdir, key.split('/')[-1].upper())
+        if not os.path.exists(f): continue
+        got[key] = open(f, encoding='latin-1').read().replace('\r', '')
+        include_files(got[key], sdir, got)
+    return got
 
 def driver(text):
     """statements calling every top-level function of text with dummy arguments"""
@@ -77,6 +91,8 @@ def driver(text):
         calls.append('%s(%s);' % (m.group(1), ', '.join(args)))
     return "\n{\n" + "\n".join(calls) + "\n}\n"
 
+INC = False
+
 def real(outdir, root):
     n = 0
     sdir = None
@@ -85,7 +101,11 @@ def real(outdir, root):
         t = open(p, encoding='latin-1').read().replace('\r', '')
         name = os.path.basename(p)
         ft = flatten(t, sdir); ft = ft + driver(ft)
-        open(os.path.join(outdir, 'real_S_%s.case' % name), 'w').write(case_text([(name[:30], ft, 0), (name[:20] + '_c', ft, 2)]))
+        if INC:
+            raw = t + driver(ft)
+            open(os.path.join(outdir, 'real_S_%s.case' % name), 'w').write(case_text([(name[:30], raw, 0), (name[:20] + '_c', raw, 2)], files=include_files(t, sdir), analysed=ft))
+        else:
+            open(os.path.join(outdir, 'real_S_%s.case' % name), 'w').write(case_text([(name[:30], ft, 0), (name[:20] + '_c', ft, 2)]))
         n += 1
     for p in sorted(glob.glob(root + '/**/*.SLB', recursive=True)):
         t = open(p, encoding='latin-1').read().replace('\r', '')
@@ -94,13 +114,18 @@ def real(outdir, root):
         for i, b in enumerate(blocks):
             fb = flatten(b, sdir)
             fn = os.path.join(outdir, 'real_%s_%s_%03d.case' % (base, os.path.basename(p), i))
-            open(fn, 'w').write(case_text([('fcode%d' % i, fb, 0)]))
+            if INC:
+                open(fn, 'w').write(case_text([('fcode%d' % i, b, 0)], files=include_files(b, sdir), analysed=fb))
+            else:
+                open(fn, 'w').write(case_text([('fcode%d' % i, fb, 0)]))
             n += 1
     return n
 
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     a = sys.argv[2:]
+    if '--realinc' in a:
+        INC = True; a = ['--real', a[a.index('--realinc') + 1]]
     if '--real' in a:
         print("real cases:", real(out, a[a.index('--real') + 1]))
 

@@ -51,8 +51,8 @@ enum { kThreadSize = 0x54C4 };
 s32 __cdecl Clami_Init(ClamiFunction *functions, s32 functionCount, ClamiConstant *constants,
                        s32 constantCount, ClamiSymtabVtbl *symtab);
 void __cdecl Clami_Term(void);
-RE_FUNC(0x0050F5D2, s32, __cdecl, Script_Preprocess, (s32 code));
-RE_FUNC(0x0050FBAA, s32, __cdecl, Script_Unpreprocess, (s32 code));
+s32 __cdecl Script_Preprocess(s32 code);
+s32 __cdecl Script_Unpreprocess(s32 code);
 s32 __cdecl Script_CreateThread(s32 code, s32 parent, s32 start, s32 end, s32 owner);
 s32 __cdecl Script_GetLineCol(s32 code, s32 *col, s32 *line, const char *pos);
 void __cdecl Script_ReportError(ClamiThread *t, const char *pos);
@@ -912,3 +912,166 @@ void __cdecl Script_DebugDraw(void)
     }
 }
 RE_HOOK(0x00511486, Script_DebugDraw);
+
+
+// @ 0x0050f5d2  Script_Preprocess
+// Rewrites the source text of a code block in place so the parser needs no special cases:
+//  - "#define NAME value<newline>" becomes "#define NAME=value;" (the newline turns into ';').
+//  - "#include "file"" (or <file>) is replaced by the file's text, bracketed by the markers
+//    "//$$INCLUDE:#include "file"\r\n" and "//$$ENDINC\r\n"; NUL bytes of the file become spaces.
+//    The block is reallocated, and "\\" in the name collapses to "\" before the file is opened.
+// Returns 0, -1 (include without a quoted or <> name) or -2 (empty name); other errors are only reported
+// through the host and skipped.
+// Quirks kept: the name buffer is 200 bytes with no bound check; a text that ends inside a #define is
+// scanned on past its NUL; when Realloc fails the block pointer is already overwritten with NULL and the
+// scan carries on in the old memory.
+s32 __cdecl Script_Preprocess(s32 code)
+{
+    s32 idx = code - 1;
+    char *text = g_scriptCode[idx]->text;
+    char *p = text;
+    for (;; p++) {
+        if (*p == '\0')
+            return 0;
+        if (*p == '#' && strncmp(p, "#define", 7) == 0) {
+            p += 7;
+            while (*p != '\0' && (*p == ' ' || *p == '\t'))
+                p++;
+            while (*p != '\0' && *p != ' ' && *p != '\t')
+                p++;
+            if (*p != '\0') {
+                *p = '=';
+                p++;
+            }
+            while (*p != '\0' && *p != '\n')
+                p++;
+            if (*p != '\0')
+                *p = ';';
+        }
+        if (*p == '#' && strncmp(p, "#include", 8) == 0) {
+            s32 start = (s32)(p - text);
+            p += 8;
+            while ((s8)*p > 0 && (s8)*p <= 0x20)
+                p++;
+            s32 nameStart, nameEnd;
+            if (*p == '"') {
+                p++;
+                nameStart = (s32)(p - text);
+                while (*p != '\0' && *p != '"')
+                    p++;
+            } else if (*p == '<') {
+                p++;
+                nameStart = (s32)(p - text);
+                while (*p != '\0' && *p != '>')
+                    p++;
+            } else {
+                g_scriptHost->Error("code_include() - mangled #include found");
+                return -1;
+            }
+            nameEnd = (s32)(p - text);
+            if (nameEnd <= nameStart) {
+                g_scriptHost->Error("code_include() - mangled #include found");
+                return -2;
+            }
+            char saved = text[nameEnd];
+            text[nameEnd] = '\0';
+            char path[200];
+            s32 n = 0;
+            for (s32 j = 0; j <= nameEnd - nameStart; j++) {
+                if (text[nameStart + j] == '\\' && text[nameStart + j + 1] == '\\')
+                    continue;
+                path[n++] = text[nameStart + j];
+            }
+            void *f = g_scriptFile->Open(path, "rb");
+            if (f == NULL) {
+                g_scriptHost->Error("code_include(): Cannot open include file %s.", text + nameStart);
+                text[nameEnd] = saved;
+                continue;
+            }
+            text[nameEnd] = saved;
+            s32 len = g_scriptFile->Length(f);
+            s32 add = len + 0x1a;
+            g_scriptCode[idx] = g_scriptMemory->Realloc(g_scriptCode[idx],
+                                                        g_scriptCode[idx]->textSize + add + 0x10c, kSrcFile, 0x405);
+            if (g_scriptCode[idx] != NULL) {
+                text = g_scriptCode[idx]->text;
+                memmove(text + nameEnd + add + 1, text + nameEnd + 1, g_scriptCode[idx]->textSize - (nameEnd + 1));
+                memcpy(text + nameEnd + add - 0xb, "//$$ENDINC\r\n", 0xc);
+                memmove(text + start + 0xc, text + start, nameEnd - start + 1);
+                memcpy(text + nameEnd + 0xd, "\r\n", 2);
+                memcpy(text + start, "//$$INCLUDE:", 0xc);
+                g_scriptCode[idx]->textSize += add;
+                g_scriptFile->Read(f, text + nameEnd + 0xf, len);
+                for (s32 j = 0; j < len; j++) {
+                    if (text[nameEnd + 0xf + j] == '\0')
+                        text[nameEnd + 0xf + j] = ' ';
+                }
+                p = text + nameEnd + 0xe;
+            } else {
+                g_scriptHost->Error("code_include(): Not enough memory to include file %s.", text + nameStart);
+            }
+            g_scriptFile->Close(f);
+        }
+    }
+}
+RE_HOOK(0x0050F5D2, Script_Preprocess);
+
+// @ 0x0050fbaa  Script_Unpreprocess
+// Inverse of Script_Preprocess: "#define NAME=value;" back to "#define NAME value<newline>", and each
+// "//$$INCLUDE:" ... matching "//$$ENDINC\r\n" span (nested spans are counted) back to the bare
+// "#include "file"" line, shrinking the block with Realloc. Returns 0.
+// Quirks kept: a failed Realloc leaves a NULL block pointer that the next line dereferences; an
+// unterminated include span is left in place.
+s32 __cdecl Script_Unpreprocess(s32 code)
+{
+    s32 idx = code - 1;
+    char *text = g_scriptCode[idx]->text;
+    char *p = text;
+    for (;; p++) {
+        if (*p == '\0')
+            return 0;
+        if (*p == '#' && strncmp(p, "#define", 7) == 0) {
+            p += 7;
+            while (*p != '\0' && *p != '=')
+                p++;
+            if (*p != '\0') {
+                *p = ' ';
+                p++;
+            }
+            while (*p != '\0' && *p != ';')
+                p++;
+            if (*p != '\0')
+                *p = '\n';
+        }
+        if (*p == '/' && strncmp(p, "//$$INCLUDE:", 0xc) == 0) {
+            s32 start = (s32)(p - text);
+            p += 0xc;
+            while (*p != '\0' && *p != '\r')
+                p++;
+            s32 nameEnd = (s32)(p - text);
+            s32 depth = 1;
+            for (; depth != 0 && *p != '\0'; p++) {
+                if (*p == '/') {
+                    if (strncmp(p, "//$$INCLUDE:", 0xc) == 0)
+                        depth++;
+                    else if (strncmp(p, "//$$ENDINC", 0xa) == 0)
+                        depth--;
+                }
+            }
+            if (depth == 0) {
+                s32 after = (s32)((p + 0xc) - text) - 1;
+                memmove(text + start, text + start + 0xc, nameEnd - start - 0xc);
+                memmove(text + nameEnd - 0xc, text + after, g_scriptCode[idx]->textSize - after);
+                s32 removed = after - nameEnd + 0xc;
+                g_scriptCode[idx] = g_scriptMemory->Realloc(g_scriptCode[idx],
+                                                            g_scriptCode[idx]->textSize + 0x10c - removed,
+                                                            kSrcFile, 0x472);
+                if (g_scriptCode[idx] != NULL)
+                    g_scriptCode[idx]->textSize -= removed;
+            }
+            text = g_scriptCode[idx]->text;
+            p = text + start;
+        }
+    }
+}
+RE_HOOK(0x0050FBAA, Script_Unpreprocess);
