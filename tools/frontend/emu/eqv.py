@@ -6,7 +6,7 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from emu import *
 REPO=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../..'))
 EXE=os.path.join(REPO,'../work/game/original.exe')
-DLL=os.environ.get('EQV_DLL',REPO+'/build/rogue_re.dll')
+DLL=os.environ.get('EQV_DLL',os.path.expanduser('~/.cache/rs-check/frontend/build-off/rogue_re.dll'))  # built by tools/check.sh --name frontend
 def split_args(a):
     a=a.strip()
     if a in('','void'): return []
