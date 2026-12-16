@@ -328,7 +328,7 @@ RE_HOOK(0x00552DEF, Timer_Tick);
 // @ 0x00553101  Timer_DispatchDeferred
 // Vestige of a setjmp/longjmp task switcher. With g_timerResumeFlag and g_timerDeferredSkip never set,
 // it runs Timer_RunDeferred, copies g_timerUnk714 to g_timerUnk710, longjmps back to its own setjmp
-// and clears g_timerPending. Not hooked: the original setjmp/longjmp use the game's CRT jmp_buf
+// and clears g_timerPending. Not hooked (check.sh audit sees no ret in the original); setjmp/longjmp use the game's CRT jmp_buf
 // layout; this version keeps the observable effect without them.
 void __cdecl Timer_DispatchDeferred(void)
 {

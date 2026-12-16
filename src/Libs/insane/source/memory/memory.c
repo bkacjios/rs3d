@@ -284,6 +284,7 @@ u32 __cdecl Insane_Random(s32 range)
     g_randomState = g_randomState * 0x1502F8A3u + 0x335570Fu;
     return ((g_randomState >> 3) & 0xFFFF) * (u32)range >> 16;
 }
+RE_HOOK(0x00550A30, Insane_Random);
 
 // @ 0x00550a90  LecList_Init
 void __cdecl LecList_Init(LecList *list)

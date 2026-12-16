@@ -139,7 +139,7 @@ s32 __cdecl LecShare_Shutdown(void)
 RE_HOOK(0x0050B93D, LecShare_Shutdown);
 
 // @ 0x0050ba0e  LecShare_LoadLibrary
-// Loads a DLL and calls its exported register function. Unused by the game; not hooked.
+// Loads a DLL and calls its exported register function. Unused by the game.
 void *__cdecl LecShare_LoadLibrary(const char *dllName, const char *procName, void *param)
 {
     HMODULE module = LoadLibraryA(dllName);
@@ -152,9 +152,11 @@ void *__cdecl LecShare_LoadLibrary(const char *dllName, const char *procName, vo
     }
     return module;
 }
+RE_HOOK(0x0050BA0E, LecShare_LoadLibrary);
 
 // @ 0x0050ba60  LecShare_FreeLibrary
 void __cdecl LecShare_FreeLibrary(void *module) { FreeLibrary((HMODULE)module); }
+RE_HOOK(0x0050BA60, LecShare_FreeLibrary);
 
 // @ 0x0050ba6f  LecShare_GetProcAddress
 // Quirk: the original discards GetProcAddress's result (declared void), so it returns garbage
@@ -163,6 +165,7 @@ void *__cdecl LecShare_GetProcAddress(void *module, const char *procName)
 {
     return (void *)GetProcAddress((HMODULE)module, procName);
 }
+RE_HOOK(0x0050BA6F, LecShare_GetProcAddress);
 
 // @ 0x0050ba82  LecShare_LoadLibraries
 void __cdecl LecShare_LoadLibraries(LecDynLib *list)
@@ -170,6 +173,7 @@ void __cdecl LecShare_LoadLibraries(LecDynLib *list)
     for (; list->dllName; list++)
         list->module = LecShare_LoadLibrary(list->dllName, list->procName, list->param);
 }
+RE_HOOK(0x0050BA82, LecShare_LoadLibraries);
 
 // @ 0x0050babd  LecShare_FreeLibraries
 void __cdecl LecShare_FreeLibraries(LecDynLib *list)
@@ -178,6 +182,7 @@ void __cdecl LecShare_FreeLibraries(LecDynLib *list)
         if (list->module)
             LecShare_FreeLibrary(list->module);
 }
+RE_HOOK(0x0050BABD, LecShare_FreeLibraries);
 
 // @ 0x0050baec  LecShare_Reset
 void __cdecl LecShare_Reset(const char *defaultCfg, const char *overrideCfg)
