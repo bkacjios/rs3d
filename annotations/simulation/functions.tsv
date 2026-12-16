@@ -87,10 +87,10 @@
 00477ed2	Mtx_FromPosEuler	void __cdecl Mtx_FromPosEuler(HalMatrix *m, HalVec3 *pos, f32 *euler)	
 00477f1a	Euler_Lerp	void __cdecl Euler_Lerp(f32 *a, f32 *b, f32 t, f32 *out)	
 00477f7c	Angle_Lerp	f32 __cdecl Angle_Lerp(f32 a, f32 b, f32 t)	shortest way across +-180, result fmod 180
-004780ca	PlayerAtst_Reset	void __cdecl PlayerAtst_Reset(void *vars, u16 status)	resets the player record (g_Players[0]) for the walker
+004780ca	PlayerAtst_Reset	void __cdecl PlayerAtst_Reset(void *vars, u16 status)	player 0's CraftVars for the walker: shields 300, speed 2.625, speeder steering constants; vars unused
 00478330	PlayerAtst_UpdateCamera	void __cdecl PlayerAtst_UpdateCamera(void *vars, f32 dt)	Camera_UpdateCraft(0, 3/64, 3/64, &player 0 orient, 1.0, dt); a speed-based zoom is computed then overwritten
-004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player-driven AT-ST ("rsFoovars", model atst, anim imp_stuff_atst_walk)
-00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk/turn from controller axes
+004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player AT-ST walker ("rsFoovars" = AtstVars in rsmath.c, model atst, anim imp_stuff/atst_walk); swaps camera table 5f6910 with 5f9b40 while alive; head detaches at 300 damage
+00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk speed from pitch axis, turn = turn axis * pitch axis, free look with ACT_BRAKE, settle to a standing phase, footstep sounds, guns
 # --- src/craft (awing.c start 0040b838..0040bbaa: mission-script helpers, file assignment provisional)
 0040b838	Script_GetActorHealth	s32 __cdecl Script_GetActorHealth(char *name)	actor by name (004cba48): static actor -> per-difficulty health at +0x6c; object -> AI health (0040108c) or message 0xb query; 0x7fffffff if unknown
 0040b8ee	Script_GetActorAiValue	f32 __cdecl Script_GetActorAiValue(char *name)	Ai_GetHealthFraction, 100 without an AI
@@ -622,9 +622,9 @@
 00477981	Radar_ClearMarkers	void __cdecl Radar_ClearMarkers(void)	
 # --- src/main/rsmath.c leftovers
 0047798f	Radar_AddMarker	void __cdecl Radar_AddMarker(void *actor)	up to 32 level actors (0064b9e0, count 0064b9c0); resolves the actor's +0x2c link name offset to the linked actor (0 for "-" or unknown)
-00479d64	PlayerAtst_Fire	void __cdecl PlayerAtst_Fire(void *vars, f32 dt)	AT-ST guns: target, locators, Weapon_Fire [I]
+00479d64	PlayerAtst_Fire	void __cdecl PlayerAtst_Fire(void *vars, s32 gun)	locator a/b, aim up to 3.5 deg at best target (cone 6, range 15, list 14), Weapon_Fire type 3
 # --- src/main/score.c (HUD: cockpit display, score, messages)
-0047a0bb	PlayerAtst_Footstep	void __cdecl PlayerAtst_Footstep(void *vars)	ground contact, crush objects [I]
+0047a0bb	PlayerAtst_IsBlocked	u8 __cdecl PlayerAtst_IsBlocked(void *vars, f32 dt)	(was PlayerAtst_Footstep) 1 when the next step leaves the level box, hits surface type 1 or an object of list 14; dt unused
 0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 a)	[I]
 0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(void *face, HalObject **obj, s8 flag)	asserts snode->fn->vertex_num == 4; 3 args (Cockpit_InitLights)
 0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	0xffff hides (flag 0x100) [I]
