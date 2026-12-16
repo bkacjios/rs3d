@@ -11,7 +11,7 @@ typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8; typedef int32_t 
 typedef struct Spec Spec;
 typedef struct Ov { const char* name; u32 outmask; u32 (*ret)(Spec*, u32* av); double (*fret)(Spec*, u32* av); } Ov;
 struct Spec { u32 addr; const char* name; char conv; u8 nreg; u16 pop; const char* kinds; char ret; char mode; void* ours; Ov* ov; };
-typedef struct { u16 spec, n; u32 fm; u32 w[24]; } Rec;
+typedef struct { u16 spec, n; u32 fm; u32 w[32]; } Rec;
 #define MAXREC 100000
 static Rec* LG[2]; static int NL[2], cur; static Spec* specs; static int nspecs; static Ov* ovs; static int novs;
 u32 g_popbytes, g_retf; double g_fret; u32 g_stubcalls;
@@ -19,7 +19,7 @@ u32 g_popbytes, g_retf; double g_fret; u32 g_stubcalls;
 static int is_stack(u32 v, u32* sp) { return (uint64_t)v + 0x20000 > (u32)sp && (uint64_t)v < (uint64_t)(u32)sp + 0x800000; }
 typedef struct { void* ours; u32 orig; } FnMap; static FnMap* fnmap; static int nfnmap;   // our function -> original address for 'F' arguments
 static int readable(u32 v) { return (v >= 0x400000 && v < 0x7e1000) || (v >= 0x8048000 && v < 0x8100000) || (v >= ARENA && v < ARENA + ARENA_SZ - 256); }
-static void put(Rec* r, u32 w, int isf) { if (r->n < 24) { if (isf) r->fm |= 1u << r->n; r->w[r->n++] = w; } }
+static void put(Rec* r, u32 w, int isf) { if (r->n < 32) { if (isf) r->fm |= 1u << r->n; r->w[r->n++] = w; } }
 static u32 fnv(const char* s) { u32 h = 2166136261u; while (*s) h = (h ^ (u8)*s++) * 16777619u; return h; }
 
 static void fill_mix(void* p, int n) {      // a block of random dwords: zeros, small ints, floats, -1, big values
@@ -57,6 +57,18 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 'Q': if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 0); } else put(r, v, 0); break;   // 12 raw bytes of a stack struct (e.g. an ObjHitMsg)
       case 'C': if (readable(v)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // pointer to a constant vector (the original's .rdata copy and ours differ): compare the 3 floats
       case 'E': if (is_stack(v, args)) { put(r, ((u32*)v)[0] & 0xffff, 0); put(r, ((u32*)v)[1], 0); put(r, ((u8*)v)[0x18], 0); } else put(r, v, 0); break;   // message 9 event block on the stack: u16 +0, u32 +4, kind byte +0x18 (the rest is not written)
+      case 'o': put(r, is_stack(v, args) ? 0x57AC4 : v, 0); break;   // out pointer to ONE f32 (filled with a random value afterwards)
+      case 'Y': if (is_stack(v, args)) { for (int i = 0; i < 9; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // 9 floats of a locator frame on the stack
+      case 'M': if (is_stack(v, args)) { u32 msg = av[a - 2] & 0xffff, *w = (u32*)v;   // block of msg_SendToList: message 5 = hit (3 words), 10 = shell init (type/leader, life, +8, +c, -1.0, mode, [+0x18 for type 4])
+          if (msg == 5) { for (int i = 0; i < 3; i++) put(r, w[i], 0); }
+          else if (msg == 9) { put(r, w[0], 0); put(r, ((u8*)v)[0x18], 0); }   // (VortexHandler's note: id, 2, byte +0x18)
+          else { put(r, w[0], 0); put(r, w[1], 1); put(r, w[2], 0); put(r, w[3], 0); put(r, w[4], 1); put(r, ((u8*)v)[0x14], 0); if ((w[0] & 0xffff) == 4) put(r, w[6], 0); } } else put(r, v, 0); break;
+      case 'P': case 'K': if (is_stack(v, args)) { u32* w = (u32*)v;   // particle emitter parameters (0x80 bytes): padding is masked; 'K' also compares the child handler (our function mapped to the original address)
+          for (int i = 0; i < 0x20; i++) { u32 x = w[i];
+            if (i < 15 || (i >= 16 && i < 24)) put(r, x, 1);
+            else if (i == 24) { if (*k == 'K') { u32 o = x; for (int j = 0; j < nspecs; j++) if (specs[j].ours == (void*)x) o = specs[j].addr; for (int j = 0; j < nfnmap; j++) if (fnmap[j].ours == (void*)x) o = fnmap[j].orig; put(r, o == 0x4bc353 ? o : 0, 0); } }   // (the debris handler or nothing: the original leaves stack garbage there when it sets none)
+            else if (i == 27 || i == 29 || i == 31) put(r, x & 0xffff, 0);
+            else put(r, x, 0); } } else put(r, v, 0); break;
       case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }
@@ -67,6 +79,7 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
   else if (s->ret == 'p') rv = o && o->ret ? o->ret(s, av) : (u32)blk(0x100);
   a = 0; pi = 0;
   for (const char* k = s->kinds; *k; k++, pi++) { u32 v = av[a++]; if (*k == 'd') a++;
+    if (*k == 'o' && v >= 0x1000) { float f = frnd(0.1f, 1); memcpy((u32*)v, &f, 4); }
     if (*k == 'V' && (out >> pi & 1) && v >= 0x1000) for (int i = 0; i < 3; i++) { float f = frnd(-1, 1); memcpy((u32*)v + i, &f, 4); } }
   return rv;
 }

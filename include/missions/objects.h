@@ -107,7 +107,7 @@ static inline f32 Obj_SignedAngleXZ(HalVec3* a, HalVec3* b)
     HalVec3 b2 = {b->x, 0.0f, b->z};
     HalVec3 cross;
     hal_VecCross(&cross, &a2, &b2);
-    return cross.y < 0.0f ? -deg : deg;
+    return !(cross.y >= 0.0f) ? -deg : deg;   // (also negated for NaN: fcomp 0.0 / test ah,1 / jne)
 }
 
 // Pitch variant: the sign comes from the second vector's height.

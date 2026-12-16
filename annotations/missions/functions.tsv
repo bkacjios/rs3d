@@ -582,30 +582,30 @@
 004ba736	Devastator_PlaySfx_23	void __cdecl Devastator_PlaySfx_23(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
 004ba75e	Devastator_UpdateGroundTargets	void __cdecl Devastator_UpdateGroundTargets(void *vars)	[I] UpdateGroundTargets
 004bac53	Devastator_UpdateSpin	void __cdecl Devastator_UpdateSpin(void *vars, f32 dt)	advances a rotation angle by dt and rebuilds the matrix
-004bad35	Devastator_UpdateVacuumPull	void __cdecl Devastator_UpdateVacuumPull(void *vars)	[I] UpdateVacuumPull
-004bae1b	Devastator_UpdateState	void __cdecl Devastator_UpdateState(void *vars, f32 dt)	[I] UpdateState
-004bb603	Devastator_UpdateDebrisFall	void __cdecl Devastator_UpdateDebrisFall(void *vars, f32 dt)	[I] UpdateDebrisFall
+004bad35	Devastator_UpdateVacuumPull	void __cdecl Devastator_UpdateVacuumPull(void *vars)	pull toward the vent while the player flies in range of locator vacu0: Craft_SetKnockback toward the vent (vars +0xdc cone, +0xe0 range) [round 11, tested]
+004bae1b	Devastator_UpdateState	void __cdecl Devastator_UpdateState(void *vars, f32 dt)	hull section turning about the axis between two corner points (states +0xfa 1..4, mask +0xf9), quaternion blend +0x70/+0x80 [round 11, tested]
+004bb603	Devastator_UpdateDebrisFall	void __cdecl Devastator_UpdateDebrisFall(void *vars, f32 dt)	wreck falling: velocity/position update and landing check against the ground height; on landing state 3, SpawnEffects_A and the hit notes [round 11, tested]
 004bb7e2	Devastator_PlaySfx_75_77	void __cdecl Devastator_PlaySfx_75_77(HalVec3 *pos)	one-shot 3D sound (sndAddEmitter) at the object
-004bb82d	Devastator_SpawnEffects_A	void __cdecl Devastator_SpawnEffects_A(void *vars)	spawns explosion/particle/debris effects
-004bb9dc	Devastator_SpawnEffects_B	void __cdecl Devastator_SpawnEffects_B(void *vars)	spawns explosion/particle/debris effects
-004bbb40	Devastator_UpdateTilt	void __cdecl Devastator_UpdateTilt(void *vars, f32 dt)	[I] UpdateTilt
-004bbca5	Devastator_SpawnEffects_C	void __cdecl Devastator_SpawnEffects_C(void *vars)	spawns explosion/particle/debris effects
-004bc353	Devastator_DebrisHandler	s32 __cdecl Devastator_DebrisHandler(GameObj *obj, s16 msg, void *data)	[I] DebrisHandler
+004bb82d	Devastator_SpawnEffects_A	void __cdecl Devastator_SpawnEffects_A(void *vars)	explosion effects along the hull (Sfx_GetObjectFace based sprays) [round 11, tested]
+004bb9dc	Devastator_SpawnEffects_B	void __cdecl Devastator_SpawnEffects_B(void *vars)	dust cloud emitter at the landing point [round 11, tested]
+004bbb40	Devastator_UpdateTilt	void __cdecl Devastator_UpdateTilt(void *vars, f32 dt)	tilt of the hull to the target direction (quaternion step limited to 3 * dt) and the dip value +0x44 [round 11, tested]
+004bbca5	Devastator_SpawnEffects_C	void __cdecl Devastator_SpawnEffects_C(void *vars)	burning hull: four ParticleForce records and two smoke emitters (the first spawns DebrisHandler chunks), vent locators vacuN [round 11, tested]
+004bc353	Devastator_DebrisHandler	s32 __cdecl Devastator_DebrisHandler(GameObj *obj, s16 msg, void *data)	object handler of a smoke-emitter chunk (model debris1): tumbles and grows with the particle age [round 11, tested]
 004bc67c	Devastator_TurretHandler	s32 __cdecl Devastator_TurretHandler(GameObj *obj, s16 msg, void *data)	[I] TurretHandler
 004bdf56	Devastator_OnAiReset_B	void __cdecl Devastator_OnAiReset_B(GameObj *obj)	callback given to AiSys_Create: Ai_InitHealth/Ai_SetMode and per-type state reset
-004be329	Devastator_AimGun_A	s32 __cdecl Devastator_AimGun_A(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004be4dc	Devastator_AimGun_B	s32 __cdecl Devastator_AimGun_B(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004be68f	Devastator_AimGun_C	s32 __cdecl Devastator_AimGun_C(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004be7a7	Devastator_AimGun_D	s32 __cdecl Devastator_AimGun_D(GameObj *obj, s32 arg2)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
-004be8a4	Devastator_AimGun_E	s32 __cdecl Devastator_AimGun_E(GameObj *obj)	aims one gun at its target (locator + Ai_SetGunTarget/AiMove_GunAimSpeed); callback of Ai_SetupGun
+004be329	Devastator_AimGun_A	s32 __cdecl Devastator_AimGun_A(GameObj *obj)	gun aim callback kind 0 (two barrels a_b, two Ai_FireWeapon calls) [round 11, tested]
+004be4dc	Devastator_AimGun_B	s32 __cdecl Devastator_AimGun_B(GameObj *obj)	gun aim callback kind 2 (like kind 0, other timing) [round 11, tested]
+004be68f	Devastator_AimGun_C	s32 __cdecl Devastator_AimGun_C(GameObj *obj, s32 arg2)	gun aim callback kind 3 (a_b_c, Ai_SetGunTarget 1/15) [round 11, tested]
+004be7a7	Devastator_AimGun_D	s32 __cdecl Devastator_AimGun_D(GameObj *obj, s32 arg2)	gun aim callback kind 1 (a_b, Ai_SetGunTarget 1/30) [round 11, tested]
+004be8a4	Devastator_AimGun_E	s32 __cdecl Devastator_AimGun_E(GameObj *obj)	gun aim callback kind 4: the shell cannon (flag/counter gates, barrel (idx+1)%4, shell messages 10) [round 11, tested]
 004beb1d	Devastator_UpdateMove	void __cdecl Devastator_UpdateMove(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 004beed3	Devastator_SignedAngleXZ	f32 __cdecl Devastator_SignedAngleXZ(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors projected on XZ (sign from cross.y)
 004bef78	Devastator_SignedAnglePitch	f32 __cdecl Devastator_SignedAnglePitch(HalVec3 *a, HalVec3 *b)	signed angle in degrees between two vectors (sign from b.y)
 004befdb	Devastator_UpdateFollowLeader	u8 __cdecl Devastator_UpdateFollowLeader(void *vars)	follow the group leader (AiGroup_Leave/UpdateFollow)
 004bf088	Devastator_UpdateTimers	void __cdecl Devastator_UpdateTimers(void *vars, f32 dt)	advances hit/flash timers by dt
-004bf142	Devastator_ShieldGenHandler	s32 __cdecl Devastator_ShieldGenHandler(GameObj *obj, s16 msg, void *data)	[I] ShieldGenHandler
-004bf9a0	Devastator_OnTurretAiReset	void __cdecl Devastator_OnTurretAiReset(GameObj *obj, s32 arg2, s32 arg3)	[I] OnTurretAiReset
-004bf9f8	Devastator_VortexHandler	s32 __cdecl Devastator_VortexHandler(GameObj *obj, s16 msg, void *data)	[I] VortexHandler
+004bf142	Devastator_ShieldGenHandler	s32 __cdecl Devastator_ShieldGenHandler(GameObj *obj, s16 msg, void *data)	object handler of the shield generator: follows the hull (matrix +0x40), hit/health, debris burst on destruction [round 11, tested]
+004bf9a0	Devastator_OnTurretAiReset	void __cdecl Devastator_OnTurretAiReset(GameObj *obj, s32 arg2, s32 arg3)	AiSys_Create init callback of the shield generator and turrets (user = creation data, +0x34 is the AI record) [round 11, tested]
+004bf9f8	Devastator_VortexHandler	s32 __cdecl Devastator_VortexHandler(GameObj *obj, s16 msg, void *data)	object handler of the water vortex (model vortex) that sticks to a hull locator and fades out [round 11, tested]
 004c0100	Actor_LoadModels	s32 __cdecl Actor_LoadModels(void)	[I] LoadModels
 004c0caf	Actor_ReturnTrue	u8 __cdecl Actor_ReturnTrue(void)	[I] ReturnTrue
 004c0cb6	Actor_Spawn	u16 __cdecl Actor_Spawn(void *vars)	[I] Spawn
