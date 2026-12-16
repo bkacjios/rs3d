@@ -134,6 +134,12 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         break;                                                  // original: SetCursor(NULL)
     case WM_MOVE:
     case WM_SIZE:
+        if (msg == WM_SIZE) {
+            RECT wr;
+            GetWindowRect(hwnd, &wr);
+            re_Log("windowed: WM_SIZE client %ux%u window %ldx%ld at %ld,%ld\n", (u32)LOWORD(lParam), (u32)HIWORD(lParam),
+                   wr.right - wr.left, wr.bottom - wr.top, wr.left, wr.top);
+        }
         if (s_clipped)
             UpdateClip(1);
         break;

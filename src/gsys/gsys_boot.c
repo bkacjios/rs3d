@@ -3,6 +3,7 @@
 #include "re/hook.h"
 #include "platform/base.h"
 #include "platform/gsys.h"
+#include "../dx_glue/windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #include <stdarg.h>
 #include <string.h>
@@ -100,7 +101,18 @@ u8 __fastcall gsys_CreateMainWindow(const char* title)
         return 0;
     int h = GetSystemMetrics(1);
     int w = GetSystemMetrics(0);
-    g_hMainWnd = CreateWindowExA(0x40000, STR(0x0063E300), title, 0x80000000, 0, 0, w, h, NULL, NULL,
+    DWORD style = 0x80000000;   // WS_POPUP covering the screen
+    int x = 0, y = 0;
+    if (windowed_Enabled()) {   // WINDOWED: a normal 640x480 window from the start (a screen-sized popup is
+                                // treated as full screen/maximized by the window manager even after resizing)
+        RECT r = {0, 0, 640, 480};
+        style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        AdjustWindowRectEx(&r, style, FALSE, 0x40000);
+        x = y = (int)CW_USEDEFAULT;
+        w = r.right - r.left;
+        h = r.bottom - r.top;
+    }
+    g_hMainWnd = CreateWindowExA(0x40000, STR(0x0063E300), title, style, x, y, w, h, NULL, NULL,
                                  g_hInstance, NULL);
     if (g_hMainWnd == NULL)
         return 0;

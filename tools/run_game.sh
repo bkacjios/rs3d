@@ -95,6 +95,9 @@ if [ "$WINDOWED" = 1 ]; then
     restore_desktop() { [ -n "$OLDDESK" ] && wine reg add "$EXPKEY" /v Desktop /d "$OLDDESK" /f >/dev/null 2>&1; }
     trap restore_desktop EXIT
     wine reg delete "$EXPKEY" /v Desktop /f >/dev/null 2>&1
+    # `wine reg` started this prefix's server and an explorer that already made the virtual desktop;
+    # the game would join it. Stop them (one game run at a time owns the prefix) so it starts without one.
+    wineserver -k 2>/dev/null; wineserver -w 2>/dev/null
     wine "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
 else
     wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
