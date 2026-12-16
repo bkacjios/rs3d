@@ -11,6 +11,12 @@
 #define g_halDriverType RE_GLOBAL(0x00790830, u8)
 
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
+RE_FUNC(0x00571210, u8, __fastcall, d3dtex_ConvertImage, (u8* dst, u16 texIdx, u8** mip, const u8* palette, u8 shift, const u32* key));
+RE_FUNC(0x00572020, u8, __fastcall, d3dtex_CopyPaletteRange, (u8* dst, u8* src, u8 first, u16 end, u8 hasAlpha, int mode));
+RE_FUNC(0x00570210, void, __fastcall, glide_TexConvert, (u8* dst, u16 texIdx, u8** mip, u8* palette, u8 shift, u32* key));
+RE_FUNC(0x00570620, u8, __fastcall, glide_PaletteConvert,
+        (u32* dst, u16 texFlags, u8* src, u8 first, u16 count, u8 srcHasAlpha, u8* key));
 RE_FUNC(0x00569900, u32, __fastcall, hal_MaterialCreate, (u32 idx, HalMaterial* tmpl, HalTexInfo* tex, u8 reset, u8 reuseTex));
 
 // Glide backend (glide_texture.c)
@@ -226,3 +232,40 @@ void __fastcall hal_TexGetPixelFormat(u16 mat, HalPixelFormatDesc* out)
         d3dtex_GetPixelFormatDesc(g_halMaterials[mat].texture, out);
 }
 RE_HOOK(0x00569e30, hal_TexGetPixelFormat);
+
+// 00569be0: convert one animation frame (a game source image) into the backend format at *bufPtr. If *bufPtr is NULL a
+// shadow buffer of lock->bufferSize is allocated (lock->ownsBuffer = 1; returns 0 if that fails). The palette of CI4/CI8
+// kinds is converted into the end of the buffer (16 or 256 entries; Glide 4 bytes each, D3D 3 bytes each), after the
+// texels. A failing D3D conversion is ignored: the result is 1 either way.
+u8 __fastcall hal_TexAnimConvertFrame(HalTexLock* lock, u8** bufPtr, u8** mip, u8* palette)
+{
+    if (!*bufPtr) {
+        *bufPtr = gsys_malloc(lock->bufferSize, 0);
+        if (!*bufPtr)
+            return 0;
+        lock->ownsBuffer = 1;
+    } else {
+        lock->ownsBuffer = 0;
+    }
+    u8 hasAlpha = (lock->texFlags >> 15) & 1;
+    u8* key = (lock->texFlags & HALTEXF_COLOURKEY) ? lock->colourKey : NULL;
+    u16 tex = g_halMaterials[lock->matIdx].texture;
+    u32 kind = lock->texFlags & 0xf;
+
+    if (g_halDriverType == HAL_DRIVER_GLIDE) {
+        glide_TexConvert(*bufPtr, tex, mip, palette, 1, (u32*)key);
+        if (kind == HALTEX_CI4)
+            glide_PaletteConvert((u32*)(*bufPtr + lock->bufferSize - 0x40), lock->texFlags, palette, 0, 0x10, hasAlpha, NULL);
+        else if (kind == HALTEX_CI8)
+            glide_PaletteConvert((u32*)(*bufPtr + lock->bufferSize - 0x400), lock->texFlags, palette, 0, 0x100, hasAlpha, NULL);
+    } else if (g_halDriverType == HAL_DRIVER_D3D) {
+        if (d3dtex_ConvertImage(*bufPtr, tex, mip, palette, 1, (u32*)key)) {
+            if (kind == HALTEX_CI4)
+                d3dtex_CopyPaletteRange(*bufPtr + lock->bufferSize - 0x30, palette, 0, 0x10, hasAlpha, 0);
+            else if (kind == HALTEX_CI8)
+                d3dtex_CopyPaletteRange(*bufPtr + lock->bufferSize - 0x300, palette, 0, 0x100, hasAlpha, 0);
+        }
+    }
+    return 1;
+}
+RE_HOOK(0x00569be0, hal_TexAnimConvertFrame);
