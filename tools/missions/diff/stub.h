@@ -50,6 +50,7 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 'p': put(r, is_stack(v, args) ? 0x57AC4 : v, 0); break;
       case 'F': { u32 o = v; for (int i = 0; i < nspecs; i++) if (specs[i].ours == (void*)v) o = specs[i].addr; for (int i = 0; i < nfnmap; i++) if (fnmap[i].ours == (void*)v) o = fnmap[i].orig; put(r, o >= 0x400000 && o < 0x7e1000 ? o : 0xF0F0, 0); break; }
       case 's': put(r, readable(v) ? fnv((const char*)v) : v, 0); break;
+      case 'W': if (is_stack(v, args)) { for (int i = 0; i < 12; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // 0x30 bytes (frame + velocity) of a stack block
       case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }
