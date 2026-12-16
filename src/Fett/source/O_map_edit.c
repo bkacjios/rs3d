@@ -158,3 +158,73 @@ void __cdecl FettMapNode_EditProperties(FettObject *obj)
     FettMapNode_Refresh_m(obj, 1);
 }
 RE_HOOK(0x004F6E9C, FettMapNode_EditProperties);
+
+RE_FUNC(0x004F7CFC, void, __cdecl, FettNavMap_Refresh_m, (FettObject *obj, s32 force));
+#define NM_PATCH(addr, var) (RE_GLOBAL(addr, s32 *) = &(var))
+#define NM_RGB(c, i) (((u32)(c) >> (8 * (i))) & 0xff)
+#define NM_PACK(r, g, b) (((r) & 0xff) | (((g) & 0xff) << 8) | (((b) & 0xff) << 16) | (s32)0xff000000)
+
+// 004f9458: NAVMAP properties (static template 0x612688, mode callback FettRadio_EditMode 0x4f9910). Edits the
+// opaque colours +0x324 +0x328 +0x32c +0x330 +0x334 (r g b each), the shade mode (+0x98 bits 9..11), +0x64 / +0x68
+// and the colours +0x6c / +0x74 with alpha. Refreshes the map afterwards when accepted.
+void __cdecl FettNavMap_EditProperties(FettObject *obj)
+{
+    RE_GLOBAL(0x006126A4, u32) = 0x004F9910;
+    RE_GLOBAL(0x0066C560, FettObject *) = obj;
+    s32 c324[3], c328[3], c334[3], c32c[3], c330[3];
+    s32 c6c[4], c74[4];
+    for (s32 i = 0; i < 3; i++) {
+        c324[i] = NM_RGB(FIELD(obj, 0x324), i);
+        c328[i] = NM_RGB(FIELD(obj, 0x328), i);
+        c334[i] = NM_RGB(FIELD(obj, 0x334), i);
+        c32c[i] = NM_RGB(FIELD(obj, 0x32c), i);
+        c330[i] = NM_RGB(FIELD(obj, 0x330), i);
+    }
+    for (s32 i = 0; i < 4; i++) {
+        c6c[i] = NM_RGB(FIELD(obj, 0x6c), i);
+        c74[i] = NM_RGB(FIELD(obj, 0x74), i);
+    }
+    s32 shade = (FIELD(obj, 0x98) & 0xe00) >> 9;
+    s32 v64 = FIELD(obj, 0x64), v68 = FIELD(obj, 0x68);
+    NM_PATCH(0x006118E0, c324[0]);
+    NM_PATCH(0x0061193C, c324[1]);
+    NM_PATCH(0x00611998, c324[2]);
+    NM_PATCH(0x00611AAC, c328[0]);
+    NM_PATCH(0x00611B08, c328[1]);
+    NM_PATCH(0x00611B64, c328[2]);
+    NM_PATCH(0x00612010, c334[0]);
+    NM_PATCH(0x0061206C, c334[1]);
+    NM_PATCH(0x006120C8, c334[2]);
+    NM_PATCH(0x00611C78, c32c[0]);
+    NM_PATCH(0x00611CD4, c32c[1]);
+    NM_PATCH(0x00611D30, c32c[2]);
+    NM_PATCH(0x00611E44, c330[0]);
+    NM_PATCH(0x00611EA0, c330[1]);
+    NM_PATCH(0x00611EFC, c330[2]);
+    NM_PATCH(0x006121DC, shade);
+    NM_PATCH(0x00612238, v64);
+    NM_PATCH(0x00612294, v68);
+    NM_PATCH(0x006122F0, c6c[0]);
+    NM_PATCH(0x0061234C, c6c[1]);
+    NM_PATCH(0x006123A8, c6c[2]);
+    NM_PATCH(0x00612404, c6c[3]);
+    NM_PATCH(0x00612518, c74[0]);
+    NM_PATCH(0x00612574, c74[1]);
+    NM_PATCH(0x006125D0, c74[2]);
+    NM_PATCH(0x0061262C, c74[3]);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_m[0x98 / 4])(0, (void *)0x00612688) != 0)
+        return;
+    FIELD(obj, 0x324) = NM_PACK(c324[0], c324[1], c324[2]);
+    FIELD(obj, 0x328) = NM_PACK(c328[0], c328[1], c328[2]);
+    FIELD(obj, 0x334) = NM_PACK(c334[0], c334[1], c334[2]);
+    FIELD(obj, 0x32c) = NM_PACK(c32c[0], c32c[1], c32c[2]);
+    FIELD(obj, 0x330) = NM_PACK(c330[0], c330[1], c330[2]);
+    FIELD(obj, 0x98) &= ~0xe00;
+    FIELD(obj, 0x98) |= (shade << 9) & 0xe00;
+    FIELD(obj, 0x64) = v64;
+    FIELD(obj, 0x68) = v68;
+    FIELD(obj, 0x6c) = (c6c[0] & 0xff) | ((c6c[1] & 0xff) << 8) | ((c6c[2] & 0xff) << 16) | ((c6c[3] & 0xff) << 24);
+    FIELD(obj, 0x74) = (c74[0] & 0xff) | ((c74[1] & 0xff) << 8) | ((c74[2] & 0xff) << 16) | ((c74[3] & 0xff) << 24);
+    FettNavMap_Refresh_m(obj, 1);
+}
+RE_HOOK(0x004F9458, FettNavMap_EditProperties);
