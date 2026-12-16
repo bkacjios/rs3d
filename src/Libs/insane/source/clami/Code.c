@@ -41,7 +41,9 @@ static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Code.c";
 #define g_scriptCode             RE_GLOBAL(0x006B491C, ClamiCode **)
 #define g_scriptThreads          RE_GLOBAL(0x006B4920, ClamiThread *)
 #define g_scriptDebugFlags       RE_GLOBAL(0x006B4924, u32)
+#define g_scriptStepMode         RE_GLOBAL(0x006B4928, s32)
 #define g_scriptEmptyString      ((const char *)0x006B4930)
+#define g_scriptEmptyString2     ((const char *)0x006B492C)   // "" (the "compiled" tag of the debug view)
 
 enum { kThreadSize = 0x54C4 };
 
@@ -51,8 +53,11 @@ s32 __cdecl Clami_Init(ClamiFunction *functions, s32 functionCount, ClamiConstan
 void __cdecl Clami_Term(void);
 RE_FUNC(0x0050F5D2, s32, __cdecl, Script_Preprocess, (s32 code));
 RE_FUNC(0x0050FBAA, s32, __cdecl, Script_Unpreprocess, (s32 code));
-RE_FUNC(0x00510534, s32, __cdecl, Script_Compile, (s32 code, s32 mode));
 s32 __cdecl Script_CreateThread(s32 code, s32 parent, s32 start, s32 end, s32 owner);
+s32 __cdecl Script_GetLineCol(s32 code, s32 *col, s32 *line, const char *pos);
+void __cdecl Script_ReportError(ClamiThread *t, const char *pos);
+void __cdecl Script_KillThread(ClamiThread *t);
+s32 __cdecl Script_Compile(s32 code, s32 mode);
 void __cdecl Script_FreeCode(s32 code);
 s32 __cdecl Script_CreateCode(const char *text, s32 symtab, const char *name, s32 size, u32 flags);
 void __cdecl Script_Reset(void);
@@ -722,3 +727,183 @@ void __cdecl Script_ReportError(ClamiThread *t, const char *pos)
     ReportSourceLine(t->codeIndex, line + 1, line + 2, width, buf);
 }
 RE_HOOK(0x00511079, Script_ReportError);
+
+// ============================================================================================
+// Compile, run, debug view
+// ============================================================================================
+
+s32 __cdecl Clami_Execute(ClamiExec *x, s32 step);
+s32 __cdecl Clami_Compile(ClamiExec *x, s32 step, char *out, s32 *outPos, s32 outMax);
+
+// @ 0x00510534  Script_Compile
+// Runs the block through the interpreter in "compile" mode (Clami_Compile) and appends the token
+// stream after the text: the block is reallocated as text + stream, compiledStart/compiledEnd are
+// the stream's offsets in text. mode 0 compiles top-level code, 1 a function body (prologue state).
+// Returns 0, -1 when allocation failed, or the interpreter error. Quirk kept: when no thread slot
+// is free the original tests an uninitialised result; 0 is used here.
+s32 __cdecl Script_Compile(s32 code, s32 mode)
+{
+    s32 outLen = 0;
+    s32 status;
+    s32 result = 0;
+
+    Script_StopCodeThreads(code);
+    s32 textSize = g_scriptCode[code - 1]->textSize;
+    char *out = g_scriptMemory->Alloc(textSize * 3 + 0x800, kSrcFile, 0x54e);
+    if (!out) {
+        g_scriptHost->Error("Not enuf memory to compile");
+        return -1;
+    }
+    status = 0;
+    memset(out, 0, textSize * 3 + 0x800);
+
+    s32 id = Script_CreateThread(code, 0, 0, textSize, 0x18a92);
+    if (id != 0) {
+        ClamiThread *root = ThreadAt(id - 1);
+        root->exec.nest[0].state = mode;
+        ClamiThread *t;
+        do {
+            t = root;
+            while (t->child && ThreadAt(t->child - 1)->codeIndex)
+                t = ThreadAt(t->child - 1);
+            result = Clami_Compile(&t->exec, g_scriptStepMode, out, &outLen, textSize * 3 + 2000);
+            if (result != 0) {
+                if (result != -1) {
+                    Script_ReportError(t, t->exec.pc);
+                    status = result;
+                }
+                Script_KillThread(t);
+            }
+        } while (result == 0 || t != root);
+    }
+
+    if (result == -1) {
+        out[outLen++] = '\0';
+        ClamiCode *grown = g_scriptMemory->Alloc(textSize + 0x10d + outLen, kSrcFile, 0x576);
+        if (!grown) {
+            status = -1;
+            g_scriptHost->Error("Not enough memory to compile script");
+        } else {
+            status = 0;
+            memset(grown, 0, textSize + 0x10d + outLen);
+            ClamiCode *old = g_scriptCode[code - 1];
+            g_scriptCode[code - 1] = grown;
+            memcpy(grown, old, textSize + 0x10c);
+            memcpy(grown->text + textSize, out, outLen);
+            grown->compiledStart = textSize;
+            grown->compiledEnd = textSize + outLen;
+            if (old)
+                g_scriptMemory->Free(old, kSrcFile, 0x581);
+        }
+    }
+    g_scriptMemory->Free(out, kSrcFile, 0x587);
+    return status;
+}
+RE_HOOK(0x00510534, Script_Compile);
+
+void __cdecl Script_DebugDraw(void);
+
+// @ 0x00510c8e  Script_RunThreads   (SCRIPT slot 12)
+// One scheduler pass for threads of `group`: each root thread (and the chain of calls it is
+// waiting on) runs until it yields, finishes, fails or has used 50000 interpreter steps ("Thread
+// stuck in loop"). Then blocks with flag bit 0 that no thread uses any more are freed.
+void __cdecl Script_RunThreads(void *user, s32 group)
+{
+    for (s32 i = 0; i < g_scriptMaxCode; i++) {
+        if (g_scriptCode[i])
+            g_scriptCode[i]->threadRefs = 0;
+    }
+
+    for (s32 i = 0; i < g_scriptMaxThreads; i++) {
+        ClamiThread *t = ThreadAt(i);
+        if (t->codeIndex != 0)
+            g_scriptCode[t->codeIndex - 1]->threadRefs++;
+        if (!(t->codeIndex != 0 && t->parent == 0 && t->exec.native.group == group))
+            continue;
+
+        s32 budget = 50000;
+        for (;;) {
+            // Run the innermost call of the chain.
+            while (t->child != 0 && ThreadAt(t->child - 1)->codeIndex != 0)
+                t = ThreadAt(t->child - 1);
+            t->exec.native.yield = 0;
+            t->exec.native.user = user;
+            s32 r = Clami_Execute(&t->exec, g_scriptStepMode);
+            if (r != 0) {
+                if (r == -1) {
+                    if (t->parent == 0) { // the root finished
+                        Script_KillThread(t);
+                        break;
+                    }
+                    // A called function finished: pass its result to the caller.
+                    s32 value = t->exec.result;
+                    t = ThreadAt(t->parent - 1);
+                    Script_KillThread(ThreadAt(t->child - 1));
+                    t->exec.result = value;
+                } else { // error: report, then unwind the whole call chain
+                    Script_ReportError(t, t->exec.pc);
+                    while (t->parent != 0) {
+                        t = ThreadAt(t->parent - 1);
+                        Script_KillThread(ThreadAt(t->child - 1));
+                    }
+                    Script_KillThread(t);
+                    break;
+                }
+            }
+            if (t->exec.native.yield != 0 || g_scriptStepMode != 0)
+                break;
+            if (--budget == 0)
+                break;
+        }
+        if (budget == 0) {
+            g_scriptHost->Error("Thread stuck in loop");
+            Script_KillThread(t);
+        }
+    }
+
+    for (s32 i = 0; i < g_scriptMaxCode; i++) {
+        if (g_scriptCode[i] && (g_scriptCode[i]->flags & 1) && g_scriptCode[i]->threadRefs == 0)
+            Script_FreeCode(i + 1);
+    }
+    Script_DebugDraw();
+}
+RE_HOOK(0x00510C8E, Script_RunThreads);
+
+// @ 0x00511486  Script_DebugDraw
+// Debug overlay (flags 0x40000000 / 0x80000000): global symbols, number of code blocks and the
+// running threads (R = running, W = waiting for a called function). Quirk kept: the thread
+// numbering continues from the number of code blocks.
+void __cdecl Script_DebugDraw(void)
+{
+    if (!g_scriptDebugOut || (g_scriptDebugFlags & 0xc0000000) == 0)
+        return;
+
+    g_scriptDebugOut->SetColor(0, 0, g_scriptDebugOut->MapColor(g_scriptDebugOut->GetColor(0x20)));
+    g_scriptDebugOut->Locate(0, 0);
+
+    s32 n = 0;
+    for (s32 i = 0; i < g_scriptMaxCode; i++) {
+        if (g_scriptCode[i])
+            n++;
+    }
+    g_scriptSymtab->Dump("GLOBAL SYMBOLS", 0);
+    g_scriptDebugOut->Printf("CODE BLOCKS: %d\n", n);
+    g_scriptDebugOut->Printf("THREADS:\n\n");
+
+    for (s32 i = 0; i < g_scriptMaxThreads; i++) {
+        ClamiThread *t = ThreadAt(i);
+        if (t->codeIndex == 0)
+            continue;
+        ClamiCode *c = g_scriptCode[t->codeIndex - 1];
+        s32 col, line;
+        Script_GetLineCol(t->codeIndex, &col, &line, t->exec.pc);
+        g_scriptDebugOut->Print(" %02d. %c(%d,%d): %s [%s]\n", n, t->child != 0 ? 'W' : 'R', line, col,
+                                c->name, c->compiledStart != 0 ? g_scriptEmptyString2 : "(script)");
+        if (g_scriptDebugFlags & 0x80000000) {
+            g_scriptSymtab->Dump(" Locals", t->exec.native.locals);
+            g_scriptSymtab->Dump(" Statics", t->exec.native.statics);
+        }
+        n++;
+    }
+}
+RE_HOOK(0x00511486, Script_DebugDraw);
