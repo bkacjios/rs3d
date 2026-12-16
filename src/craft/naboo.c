@@ -1,8 +1,8 @@
 // Naboo starfighter handler (funcmap naboo.c, 0x00418d00..).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_anim.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_anim.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 typedef struct NabooVars NabooVars;
 struct NabooVars {

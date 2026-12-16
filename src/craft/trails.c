@@ -2,9 +2,9 @@
 // Wing trails (TRAILF_WING) follow the S-foil state that the craft Control code sets with Craft_SetSFoil;
 // boost trails (TRAILF_BOOST) follow the speed or boost button. The glow meshes glw_a / glw_b are
 // scaled about their centres by speed and tilted by the craft's bank (Trails_UpdateGlow).
-#include "simulation/trails.h"
-#include "simulation/weapons.h"
-#include "audio/sfx.h"
+#include "craft/trails.h"
+#include "weapons/weapons.h"
+#include "main/sfx.h"
 
 static const char k_trailsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\trails.c";
 

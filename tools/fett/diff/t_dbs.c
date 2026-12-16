@@ -6,7 +6,7 @@
 // Run: tools/fett/diff/run.sh t_dbs [cases]   (SEED=n shifts the seeds)
 #include "h.h"
 #include <stdarg.h>
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 #include "Fett/source/fett_dbs.c"
 
 // functions of other files that fett_dbs.c uses: the originals

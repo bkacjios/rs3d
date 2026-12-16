@@ -7,4 +7,4 @@
 D=$(cd "$(dirname "$0")/../../.." && pwd)
 T=${TMPDIR:-/tmp}/re_missionsdiff_$1
 gcc -m32 -no-pie -std=gnu23 -O2 -march=pentiumpro -mfpmath=387 -fno-strict-aliasing -fwrapv -w -DRE_ROOT="\"$(dirname "$D")\"" \
-    ${MUT:+-I"$MUT"} -I"$D/include" -I"$D/types" -I"$D/src" -I"$D/tools/missions/diff" -g "$D/tools/missions/diff/$1.c" -o "$T" -lm && shift && "$T" "$@"
+    ${MUT:+-I"$MUT"} -I"$D/types" -I"$D/src" -I"$D/tools/missions/diff" -g "$D/tools/missions/diff/$1.c" -o "$T" -lm && shift && "$T" "$@"

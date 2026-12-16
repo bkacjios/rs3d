@@ -1,7 +1,7 @@
 // Mission script: level 7 (KileII). Callbacks of the per-level table at 0x005E8738 (+0x70): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_KileII_VarBC RE_GLOBAL(0x00653ABC, s32)
 #define g_KileII_VarC0 RE_GLOBAL(0x00653AC0, s32)

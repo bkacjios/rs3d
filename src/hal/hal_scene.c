@@ -6,7 +6,7 @@
 // the translucent bucket lists (64 depth buckets per view, back to front). Both entries point at
 // a pair of matrices (modelView, viewToModel) stored in the per-frame matrix pool.
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00573180, u8, __cdecl, d3d_IsAlphaTestSupported, (void));

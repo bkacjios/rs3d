@@ -1,7 +1,7 @@
 // main/audio.c: game-side audio glue (MusyX data lifetime and song slots).
 // Original source path D:\Scoundrel\Code\RoguePC\src\main\audio.c.
 #include "re/hook.h"
-#include "audio/gsys_decl.h"
+#include "main/gsys_decl.h"
 
 #include <stdint.h>
 #include <stdio.h>

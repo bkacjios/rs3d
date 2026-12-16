@@ -4,7 +4,7 @@
 // LecShare_Startup and LecShare_Shutdown. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include <string.h>
-#include "platform/base.h"
+#include "gsys/base.h"
 
 #define g_LecShare           RE_GLOBAL(0x00708614, LecHost*)
 #define g_LecSleepTable      RE_GLOBAL(0x00658844, LecSleepEntry*)   // {name, fn} pairs, name == 0 ends

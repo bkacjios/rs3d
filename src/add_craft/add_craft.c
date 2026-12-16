@@ -1,8 +1,8 @@
 // src/add_craft/add_craft.c (D:\Scoundrel\Code\RoguePC\src\add_craft\add_craft.c, from the assert string).
 // The funcmap puts 004d9d7d (Player_GetObjId, kept in src/world/world_water.c) and 004d9d92 here.
 #include "re/hook.h"
-#include "audio/gsys_decl.h"
-#include "platform/base.h"
+#include "main/gsys_decl.h"
+#include "gsys/base.h"
 
 #include <string.h>
 

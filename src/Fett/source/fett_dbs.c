@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 s32 __cdecl dbs_RecordSeek(void *rec, s32 index, s32 mode);   // below
 s32 __cdecl dbs_RecordSize(s32 rec);   // fett_misc.c

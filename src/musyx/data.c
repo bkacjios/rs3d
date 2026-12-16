@@ -5,7 +5,7 @@
 //
 // Calling convention: MusyX is __fastcall (ECX, EDX, rest on the stack). Insert/Remove return
 // 1 on success and 0 on failure (full table, duplicate id, unknown id); callers read AL.
-#include "audio/musyx.h"
+#include "musyx/musyx.h"
 
 
 #define g_dataNumFX       RE_GLOBAL(0x007CCBC4, int32_t)

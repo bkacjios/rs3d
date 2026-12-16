@@ -4,8 +4,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/script.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/clami/script.h"
+#include "Fett/source/fett.h"
 
 RE_FUNC(0x005A24A0, int, __cdecl, Crt_Sscanf, (const char *buf, const char *fmt, ...));
 RE_FUNC(0x005A2B90, int, __cdecl, Crt_Toupper, (int c));

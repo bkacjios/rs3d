@@ -4,7 +4,7 @@
 // A model "r_pow" that rises out of the ground, hovers with a slow bob, spins about Y and is picked up when
 // the player's craft comes within the cull radius. The pickup sets an upgrade bit in the player control flags
 // (one of eight kinds), then the model shrinks away and the object deletes itself.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\TechnologyItem.c";
 

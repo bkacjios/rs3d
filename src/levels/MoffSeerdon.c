@@ -1,7 +1,7 @@
 // Mission script: level 14 (MoffSeerdon). Callbacks of the per-level table at 0x005E8738 (+0xE0): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_MoffSeerdon_Var58 RE_GLOBAL(0x00653B58, s32)
 #define g_MoffSeerdon_Var5C RE_GLOBAL(0x00653B5C, s32)

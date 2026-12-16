@@ -7,7 +7,7 @@
 // Bookkeeping records live in 256-entry pages chained into two lists: the temporary
 // list (freed in one go by gsys_FreeTempMemory) and the permanent list (flags 0x20/0x80).
 #include "re/hook.h"
-#include "platform/gsys.h"
+#include "gsys/gsys.h"
 
 #include <windows.h>
 #include <string.h>

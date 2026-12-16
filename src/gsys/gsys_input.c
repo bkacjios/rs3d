@@ -2,8 +2,8 @@
 // original). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "re/replay.h"
-#include "platform/base.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "gsys/input.h"
 
 #include <windows.h>
 

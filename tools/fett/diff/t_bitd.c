@@ -7,8 +7,8 @@
 // Run: tools/fett/diff/run.sh t_bitd [cases]      (SEED=n shifts the seeds)
 #include "h.h"
 #include <stdarg.h>
-#include "insane/core.h"
-#include "fett/bitdraw.h"
+#include "Libs/insane/source/core.h"
+#include "Libs/insane/source/window/bitdraw.h"
 #include "Libs/insane/source/image/bitdraw.c"
 #include "Libs/insane/source/memory/rle_encode.c"
 

@@ -5,9 +5,9 @@
 #include <stdarg.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
-#include "fett/bitdraw.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
+#include "Libs/insane/source/window/bitdraw.h"
 
 typedef struct ProgMemSvc {
     void *(*Alloc)(u32 size, const char *file, s32 line);

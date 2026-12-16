@@ -1,11 +1,11 @@
 // A-wing handler (funcmap awing.c, 0x0040bbc0..0x0040d61e).
 // Only Awing_Control is decompiled so far; Init/Update/Fire/Handler and the animation helpers
 // still run in the original.
-#include "simulation/craft.h"
-#include "simulation/craft_fire.h"
-#include "simulation/craft_anim.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_anim.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 // Per-craft vars handed to the A-wing callbacks (original names from the asserts: flap_l_tn ...).
 // Node pairs are (anim info, model node).

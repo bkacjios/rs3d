@@ -1,7 +1,7 @@
 // pc/cd check: startup CD verification (CD_VerifyDisc 004ec466).
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 #include <windows.h>
 #include <string.h>

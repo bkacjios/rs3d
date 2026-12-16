@@ -6,9 +6,9 @@
 // game's broadcast lists live in g_ObjLists (0x7071a0). msg_SendToList walks a list and calls each
 // object's handler. Deleting an object while a message is being delivered to it (lock > 0) only
 // marks it; the last unlock deletes it.
-#include "simulation/object.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
+#include "main/object.h"
+#include "main/extern.h"
+#include "main/sim.h"
 
 #define g_nodeFreeHead      RE_GLOBAL(0x0064B228, u16)
 #define g_objFreeStack      RE_GLOBAL(0x0064B22C, GameObj**)

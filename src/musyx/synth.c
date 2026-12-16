@@ -2,7 +2,7 @@
 // (mcmd*, 0058f8af-00590316 and 00592e45-00593788). Macro commands receive the voice in ECX
 // and a pointer to the command in EDX (__fastcall) and return 1 when the voice was freed or the
 // macro must yield, else 0 (macHandle keeps interpreting).
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive          RE_GLOBAL(0x006E1940, u8)
 #define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)

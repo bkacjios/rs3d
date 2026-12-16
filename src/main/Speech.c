@@ -6,7 +6,7 @@
 // queue holds lines waiting for their pre-delay. Music is ducked (sndVolume2 on groups 0xfd and
 // 0xfe) while a line flagged 2 or 4 waits and plays.
 #include "re/hook.h"
-#include "audio/gsys_decl.h"
+#include "main/gsys_decl.h"
 
 #include <stdint.h>
 

@@ -1,9 +1,9 @@
 // Snowspeeder tow cable (src/craft/towcable.c). Decompiled from ROGUE SQUADRON.EXE v1.0. TowCable_Update (rope simulation), TowCable_SegmentMatrix,
 // TowCable_Draw and TowCable_CheckWrap are still original.
-#include "simulation/towcable.h"
-#include "simulation/craft_obj.h"
-#include "simulation/weapons.h"
-#include "simulation/camera.h"
+#include "craft/towcable.h"
+#include "craft/craft_obj.h"
+#include "weapons/weapons.h"
+#include "main/camera.h"
 
 static const char k_towFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\towcable.c";
 

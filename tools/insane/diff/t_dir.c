@@ -6,7 +6,7 @@
 // Compared: return values, the whole heap and the globals, and the hash of every stub call.
 // Run: tools/insane/diff/runh.sh t_dir [cases] [class]
 #include "h.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 #include "Libs/insane/source/FILE/directory.c"
 #include "Libs/zlib/gzio_file.c"
 

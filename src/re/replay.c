@@ -29,7 +29,7 @@
 // KEY: ENTER ESC SPACE TAB BACK UP DOWN LEFT RIGHT LCTRL LSHIFT LALT F1..F10, A..Z, 0..9.
 #include "re/hook.h"
 #include "re/replay.h"
-#include "simulation/camera.h"
+#include "main/camera.h"
 
 #include <windows.h>
 #include <ctype.h>

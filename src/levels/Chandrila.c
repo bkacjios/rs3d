@@ -1,7 +1,7 @@
 // Mission script: level 12 (Chandrila). Callbacks of the per-level table at 0x005E8738 (+0xC0): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_Chandrila_Timer48 RE_GLOBAL(0x00653B48, f32)
 #define g_Chandrila_Var4C RE_GLOBAL(0x00653B4C, s32)

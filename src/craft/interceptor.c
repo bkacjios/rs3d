@@ -1,7 +1,7 @@
 // TIE Interceptor handler (funcmap interceptor.c, 0x00417d30..).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 typedef struct InterceptorVars InterceptorVars;
 struct InterceptorVars {

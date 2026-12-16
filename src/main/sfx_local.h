@@ -1,11 +1,11 @@
-// audio private: bindings used only by the effect code (src/main/sfx_*.c). They were in include/audio/sfx.h,
+// audio private: bindings used only by the effect code (src/main/sfx_*.c). They were in src/main/sfx.h,
 // but several bind renderer/simulation functions by address, which clashes with the headers of those packages.
-// Include this after audio/sfx.h, and only from src/main/sfx_*.c.
+// Include this after main/sfx.h, and only from src/main/sfx_*.c.
 #pragma once
-#include "audio/sfx.h"
-#include "simulation/sim.h"
-#include "simulation/extern.h"
-#include "simulation/camera.h"
+#include "main/sfx.h"
+#include "main/sim.h"
+#include "main/extern.h"
+#include "main/camera.h"
 
 // ---- renderer particle emitters (types/24_renderer_renderfx.h ParticleEmitterParams, 0x80 bytes) ----
 typedef struct SfxEmitterParams {
@@ -33,7 +33,7 @@ RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f
 #define g_sfxRingColor   ((void*)0x00704080)
 #define g_sfxHitColor    ((void*)0x007040E0)
 
-// ---- original functions and globals of other areas (own bindings: simulation/craft_fn.h binds Sfx_* too) ----
+// ---- original functions and globals of other areas (own bindings: craft/craft_fn.h binds Sfx_* too) ----
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
 #define g_HeightCache  RE_ARRAY(0x007064A4, u8)
 RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));

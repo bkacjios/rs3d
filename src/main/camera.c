@@ -1,8 +1,8 @@
 // Camera system (src/main/camera.c, 0x0045d6ff..0x004659d7). Decompiled from ROGUE SQUADRON.EXE
 // v1.0. Only the per-camera follow update is decompiled so far; see docs/sim.md "Camera".
-#include "simulation/camera.h"
-#include "simulation/craft_fn.h"
-#include "simulation/sim.h"
+#include "main/camera.h"
+#include "craft/craft_fn.h"
+#include "main/sim.h"
 #include <math.h>   // pow (FIX only; the EXE has no pow)
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";

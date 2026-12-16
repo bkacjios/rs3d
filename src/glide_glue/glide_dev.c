@@ -2,11 +2,11 @@
 // shutdown, gamma, frame-buffer lock. 0x00573d50..0x00573d90 and 0x00576630..0x00577ac0 (the DLL loading and device
 // enumeration are in glide_dll.c).
 //
-// g_glideFlags (renderer/glide.h GlideFlags) keeps the swap-pending bit: glide_RenderFrame sets it, the swap itself is
+// g_glideFlags (glide_glue/glide.h GlideFlags) keeps the swap-pending bit: glide_RenderFrame sets it, the swap itself is
 // done at the start of the next hal_EndFrame (glide_SwapBuffers) or by glide_Flush.
 #pragma GCC optimize("excess-precision=standard")
 #include "re/hook.h"
-#include "renderer/glide.h"
+#include "glide_glue/glide.h"
 
 RE_FUNC(0x00587A10, void, __fastcall, gsys_LogLine, (const char* text));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));

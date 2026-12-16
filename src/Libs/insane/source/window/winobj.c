@@ -1,6 +1,6 @@
 // Libs/insane/source/window/winobj.c: the window object core of the GUI module (create, free, layout, redraw,
 // composite onto the screen, focus history). Decompiled from ROGUE SQUADRON.EXE v1.0 (assert path
-// F:\btm\INSANE\source\WINDOW\Winobj.c). Window struct: include/fett/window.h.
+// F:\btm\INSANE\source\WINDOW\Winobj.c). Window struct: src/Libs/insane/source/window/window.h.
 //
 // How a window gets onto the screen: Win_Redraw (Win_Invalidate) sends GMSG_PAINT to the window procs, which draw
 // into the window's surface; Win_UpdateRegion (Win_Update) then copies the surfaces of the window tree to the screen
@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 
 #define GUI_FOCUS_HISTORY 50

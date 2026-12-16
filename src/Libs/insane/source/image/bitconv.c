@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 static inline u32 RdU32(const u8 *p)
 {

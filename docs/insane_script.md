@@ -3,7 +3,7 @@
 Sources: `Libs/insane/source/clami/Code.c` (code blocks, threads, compiler driver, 0050db50..00511800),
 `clami/Symbol.c` (symbol tables, 00511800..00512f00) and the interpreter (00512f00..0051c12c, the
 funcmap files it under FILE/?stdfile.c by mistake; we call it `clami/Exec.c`). Types:
-`include/insane/script.h` (mirror of `types/73_insane_script.h`). Names are in
+`src/Libs/insane/source/clami/script.h` (mirror of `types/73_insane_script.h`). Names are in
 `annotations/insane/parts/script.functions.tsv`.
 
 ## Modules

@@ -3,7 +3,7 @@
 // game's callback which part of the buffer was consumed, so it can refill it. The callback is
 // __fastcall: ECX = first range, EDX = its length (samples), stack = second range, its length, user.
 #include <stdint.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive      RE_GLOBAL(0x006E1940, u8)
 #define g_sndStreams     ((SND_STREAM*)0x007C1760)

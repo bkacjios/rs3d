@@ -7,7 +7,7 @@
 // The converters that read these headers are in image/bit*.c and FLOBJECT/D_bloc16.c.
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\bitmap\\Bitmap.c";
 

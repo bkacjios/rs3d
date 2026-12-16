@@ -385,7 +385,7 @@ typedef struct AiRec {
 } AiRec;
 
 /* ------------------------------------------------------------------ */
-/* Engine sound and model effects (src/craft/craft_fx.c; DLL mirror include/simulation/glow.h). */
+/* Engine sound and model effects (src/craft/craft_fx.c; DLL mirror src/craft/glow.h). */
 typedef struct TrailGlowVert {
     s16  pos[3];
     u16  unk_06;

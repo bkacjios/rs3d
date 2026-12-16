@@ -4,8 +4,8 @@
 // The original talks to DirectInput 3/5 through raw vtable calls; the same is done here
 // (IDirectInput/IDirectInputDevice are COM objects whose vtable slot is offset / 4).
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "gsys/input.h"
 
 #include <string.h>
 #include <windows.h>

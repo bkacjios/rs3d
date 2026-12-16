@@ -7,7 +7,7 @@
 // translucent DL from the buckets via hal_EmitPolygon.
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));

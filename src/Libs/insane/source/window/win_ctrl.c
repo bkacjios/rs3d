@@ -1,6 +1,6 @@
 // Libs/insane/source/window/win_ctrl.c: class procedures of the simple GUI controls: buttons (push, toggle), frames,
 // captions and dialog windows (title bar, close button, move and resize drags). Decompiled from ROGUE SQUADRON.EXE
-// v1.0 (assert path F:\btm\INSANE\source\WINDOW\Winobj.c family). Records: include/fett/window.h. The Win_Create*
+// v1.0 (assert path F:\btm\INSANE\source\WINDOW\Winobj.c family). Records: src/Libs/insane/source/window/window.h. The Win_Create*
 // functions that attach these procs are in win_create.c.
 //
 // Every class proc starts the same way: the owner callback (record +4) sees the message first; 1 = handled
@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 // 00565729: a button was pressed: shows it pressed and repaints, then waits for the release (the hotkey's key to be
 // let go; with the mouse the idle service ends the wait: `buttons` != 0), shows it released and reports the press

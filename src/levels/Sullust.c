@@ -1,7 +1,7 @@
 // Mission script: level 13 (Sullust). Callbacks of the per-level table at 0x005E8738 (+0xD0): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_Sullust_Var54 RE_GLOBAL(0x00653B54, s32)
 

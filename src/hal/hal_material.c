@@ -6,7 +6,7 @@
 // by hal_TexCreate (00569700).
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 #define g_halMaterials RE_ARRAY(0x0079ae80, HalMaterial)   // [0x800]
 

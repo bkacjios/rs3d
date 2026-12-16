@@ -4,7 +4,7 @@
 // The subtitle text lives in one text layer (font 0xb, layer 0). Subtitles_Update lays the line out
 // in pages of up to three display lines, and advances page by page in step with the speech playback.
 #include "re/hook.h"
-#include "audio/gsys_decl.h"
+#include "main/gsys_decl.h"
 #include "frontend/fonts.h"
 
 #include <stdint.h>

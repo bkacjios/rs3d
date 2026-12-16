@@ -5,8 +5,8 @@
 // Run: tools/fett/diff/run.sh t_virt [cases]      (SEED=n shifts the seeds)
 #include "h.h"
 #include <stdarg.h>
-#include "insane/core.h"
-#include "insane/insane.h"
+#include "Libs/insane/source/core.h"
+#include "Libs/insane/source/insane.h"
 #include "Libs/insane/source/virtherc/virtherc.c"
 
 static uint64_t acc;

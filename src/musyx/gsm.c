@@ -1,7 +1,7 @@
 // lib/musyx/gsm: state handling of the GSM speech decoder (005bc440-005bcaec, 005bc9c3, 005bef13-005bef4b).
 // Decoder core (Gsm_Pump .. Gsm_DecodeMortFrame, 005bc5c7-005bef0f): GSM 06.10 as the game builds it. It differs from
 // libgsm (no saturation in the lattice filter, de-emphasis in an int), so every shift and truncation is kept.
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 // 005bc440: forward byte copy (callers may overlap)
 void __fastcall Gsm_MemCpy(u8* dst, u8* src, u32 n)

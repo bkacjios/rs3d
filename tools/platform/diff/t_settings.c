@@ -2,10 +2,10 @@
 // Roster_* and Settings_Apply are replaced by tracing stubs. Run: tools/platform/diff/run.sh t_settings [runs]
 #include "h.h"
 #include <stdarg.h>
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
-#include "platform/game.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
+#include "main/game.h"
 #include "pc/game_settings.c"
 
 static uint64_t acc; static void mix(uint64_t v){ acc=acc*0x100000001b3ull+v+0x9e37; }

@@ -1,10 +1,10 @@
 // Libs/insane/source/window/win_field.c: the single line text field control ("custom" control, created by
 // Win_CreateCustom): sunken box with an editable string, a caret (or the whole text selected) and character filters.
-// Decompiled from ROGUE SQUADRON.EXE v1.0. Record: GuiFieldCtl (include/fett/window.h).
+// Decompiled from ROGUE SQUADRON.EXE v1.0. Record: GuiFieldCtl (src/Libs/insane/source/window/window.h).
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 // 00561912: paints the field. The text is centred when it fits, else scrolled so that the caret stays visible; the
 // caret is a one character box, a negative caret (the state after activation) selects the whole text. All drawing

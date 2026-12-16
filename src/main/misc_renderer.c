@@ -2,7 +2,7 @@
 // really other modules' code (sound banks, listener, player reset) and are marked so.
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));

@@ -1,7 +1,7 @@
 // Mission script: level 11 (Fest). Callbacks of the per-level table at 0x005E8738 (+0xB0): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_Fest_Var00 RE_GLOBAL(0x00653B00, s32)
 #define g_Fest_Var04 RE_GLOBAL(0x00653B04, s32)

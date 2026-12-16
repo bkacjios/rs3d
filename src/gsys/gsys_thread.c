@@ -2,8 +2,8 @@
 // access semaphore ("SA%08x", 1/1) guarding its queue and a message semaphore ("SM%08x") counting
 // queued messages. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
 
 #include <windows.h>
 

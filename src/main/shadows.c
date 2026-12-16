@@ -2,7 +2,7 @@
 // is draped over the terrain under an object and linked into the view's render list every frame. Shadow objects
 // (handlers 0x0048848f and 0x00488632) keep one alive for a static object or a fading explosion decal.
 #include "re/hook.h"
-#include "renderer/renderfx.h"
+#include "main/renderfx.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));

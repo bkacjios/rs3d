@@ -1,7 +1,7 @@
 // Mission script: level 6 (ConstructionYards). Callbacks of the per-level table at 0x005E8738 (+0x60): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 
 s32 __cdecl Mission_ConstructionYards_Init(void);

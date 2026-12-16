@@ -5,7 +5,7 @@
 // renderer, Bitmap_FillRect and the foreign glyph blit are tracing stubs; GetWidthN/GetHeightN/DrawBuiltinGlyph run as
 // original code resp. our C). Run: tools/insane/diff/runh.sh t_text [cases] [class]
 #include "h.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 #include "Libs/insane/source/TEXT/Text.c"
 
 static uint64_t acc;

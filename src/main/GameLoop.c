@@ -2,10 +2,10 @@
 // of the game thread. Decompiled from ROGUE SQUADRON.EXE v1.0.
 // GameLoop_Init / Run / Shutdown and main_GameStateLoop are still original.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
-#include "platform/game.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
+#include "main/game.h"
 
 #define g_DeferredCalls  RE_ARRAY(0x0064AF20, u8)      // 48 x 16 bytes
 #define g_MissionResult  RE_GLOBAL(0x00704944, u8)
@@ -245,7 +245,7 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 // ---- GameLoop_Run (0046a3e4) -------------------------------------------------
 #include <stddef.h>
 #include <string.h>
-#include "simulation/object.h"   // ObjFrame
+#include "main/object.h"   // ObjFrame
 
 #define g_LoopFlagsRun    g_LoopFlags
 #define g_GameInfoFlags   RE_GLOBAL(0x00704240, u32)

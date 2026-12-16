@@ -3,7 +3,7 @@
 // volume, pan, surround and doppler per emitter and starts, pauses or stops its voice. Emitters that
 // share a group id compete for voices through the start/run lists.
 #include <stdint.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive       RE_GLOBAL(0x006E1940, u8)
 #define g_s3dGroups       ((S3D_EMITTER_GROUP*)0x006E0D98)

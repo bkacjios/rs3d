@@ -1,7 +1,7 @@
 // src/Libs/crazyBastard/source/videoRogue/SpriteTrim.c (insane): SPRITE module helper without callers.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 // @ 0x004e6128  Sprite_TrimTransparent (no callers)
 // Shrinks rect->h by the fully transparent rows at the end of `image` and then rect->w by the fully transparent

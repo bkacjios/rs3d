@@ -3,7 +3,7 @@
 // interpreting this voice for now (a wait is running), else 0. Command words: w0 byte0 opcode,
 // bytes 1-3 parameters; w1 more parameters (bit 8 = time in ms, w1>>16 = time).
 #include <stdint.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_macSampleInfo     RE_GLOBAL(0x006E1488, MUSYX_SAMPLE_INFO)
 #define g_hwChunkFrames     RE_GLOBAL(0x007CCBCC, u32)

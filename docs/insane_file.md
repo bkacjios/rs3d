@@ -1,7 +1,7 @@
 # INSANE file layers
 
 Libs/insane/source/FILE of the INSANE runtime (insane "file" part). Types: `decomp/types/71_insane_bundle.h`,
-`72_insane_file.h` (DLL mirror `include/insane/file.h`). Source: `decomp/src/Libs/insane/source/FILE/`.
+`72_insane_file.h` (DLL mirror `src/Libs/insane/source/FILE/file.h`). Source: `decomp/src/Libs/insane/source/FILE/`.
 Bundle.c (the BUNDLE.nnn archive layer) is described in `formats.md`; LecShare naming and the
 register list in `insane_core.md`.
 

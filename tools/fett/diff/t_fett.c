@@ -4,7 +4,7 @@
 // Run: tools/fett/diff/run.sh t_fett [cases]
 #include "h.h"
 #include <stdarg.h>
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 #include "Fett/source/fett_frame.c"
 #include "Fett/source/fett_objects.c"
 #include "Fett/source/fett_script.c"

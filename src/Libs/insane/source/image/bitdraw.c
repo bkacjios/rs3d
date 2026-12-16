@@ -6,9 +6,9 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "fett/fett.h"
-#include "fett/bitdraw.h"
+#include "Libs/insane/source/core.h"
+#include "Fett/source/fett.h"
+#include "Libs/insane/source/window/bitdraw.h"
 
 RE_FUNC(0x0053000E, s32, __cdecl, Bitmap_PackFromRGBA, (u8 * dst, InsaneBitmap *bm, s32 count, u32 *palette, const u8 *rgba));
 void __cdecl Bitmap_FillSpan(u8 *dst, InsaneBitmap *bm, s32 count, const u8 *pixel);

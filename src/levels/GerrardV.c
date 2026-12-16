@@ -1,7 +1,7 @@
 // Mission script: level 4 (GerrardV). Callbacks of the per-level table at 0x005E8738 (+0x40): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_GerrardV_Var94 RE_GLOBAL(0x00653A94, s32)
 #define g_GerrardV_Var98 RE_GLOBAL(0x00653A98, s32)

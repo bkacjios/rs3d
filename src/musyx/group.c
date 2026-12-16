@@ -4,7 +4,7 @@
 // sound-effect table) in the data module; popping removes them again. Up to 16 groups stack.
 // Each offset in the record is relative to the record start + 8 and points at a 0xffff-terminated
 // u16 id list (for the FX table: at a count-prefixed MUSYX_SFX_TABLE).
-#include "audio/musyx.h"
+#include "musyx/musyx.h"
 
 #include <stdint.h>
 

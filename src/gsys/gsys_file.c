@@ -3,8 +3,8 @@
 // Every entry point locks the global critical section g_FileCS, resets g_FileError and
 // validates the handle by searching g_Files (so a bad pointer gives error 10, not a crash).
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
 
 #include <windows.h>
 #include <string.h>

@@ -10,9 +10,9 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "insane/insane.h"
-#include "fett/window.h"
+#include "Libs/insane/source/core.h"
+#include "Libs/insane/source/insane.h"
+#include "Libs/insane/source/window/window.h"
 
 #define g_vhMemory    RE_GLOBAL(0x00703100, void *)           // "MEMORY.workspace" table
 #define g_vhBitmapSvc RE_GLOBAL(0x00703104, BitmapVtbl *)     // "BITMAP.storage" table

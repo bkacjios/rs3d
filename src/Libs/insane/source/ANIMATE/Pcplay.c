@@ -7,7 +7,7 @@
 
 #include "re/hook.h"
 #include "re/replay.h"
-#include "insane/video.h"
+#include "Libs/insane/source/ANIMATE/video.h"
 
 #define g_animPlayHost        RE_GLOBAL(0x00708678, LecShareHost *)
 #define g_animPlayHostParam   RE_GLOBAL(0x006B0F4C, void *)

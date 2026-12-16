@@ -1868,7 +1868,7 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(u8* script, f32* vie
 }
 RE_HOOK(0x0042DE1F, Cutscene_UpdateListener);
 
-#include "renderer/renderfx.h"
+#include "main/renderfx.h"
 RE_FUNC(0x00474B52, void, __cdecl, Particle_InitParams, (ParticleEmitterParams* p, void* frame, s32 unused));
 RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (ParticleEmitterParams* params));
 RE_FUNC(0x0047337B, void, __cdecl, Particle_AddForce, (s16 id, void* force));

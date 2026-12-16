@@ -8,10 +8,10 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
-#include "fett/dialog.h"
-#include "fett/bitdraw.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
+#include "Libs/insane/source/window/dialog.h"
+#include "Libs/insane/source/window/bitdraw.h"
 
 #define F(p, off) (*(s32 *)((u8 *)(p) + (off)))
 #define ROW(ed, x, y) ((char *)(ed) + 0x5c + ((y) << 8) + (x))
@@ -223,9 +223,9 @@ s32 __cdecl WobEdit_CommandProc(void *win, s32 msg, s32 unused, u8 *bar, s32 cmd
 }
 RE_HOOK(0x0056139E, WobEdit_CommandProc);
 
-// ======================= the control itself (WobEditCtl, include/fett/dialog.h) =======================
+// ======================= the control itself (WobEditCtl, src/Libs/insane/source/window/dialog.h) =======================
 
-// Bitmap_OutlineRect (005b8f90, fett/bitdraw.h): XOR outline of a rectangle (the cursor when it is past the end of a line)
+// Bitmap_OutlineRect (005b8f90, Libs/insane/source/window/bitdraw.h): XOR outline of a rectangle (the cursor when it is past the end of a line)
 RE_FUNC(0x005A2850, void *, __cdecl, WobEdit_Memmove, (void *dst, const void *src, u32 n));
 RE_FUNC(0x00550B60, void, __cdecl, WobEdit_MemSet, (void *dst, u8 value, u32 n));
 RE_FUNC(0x0059EC20, char *, __cdecl, WobEdit_Strcat, (char *dst, const char *src));

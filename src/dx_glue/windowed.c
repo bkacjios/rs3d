@@ -46,7 +46,7 @@ enum {
     WIN_STYLE = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
 };
 
-// IDirectDrawClipper: renderer/dx.h declares only IUnknown; SetHWnd is method 8.
+// IDirectDrawClipper: dx_glue/dx.h declares only IUnknown; SetHWnd is method 8.
 typedef struct ClipperVtbl_ {
     void* unknown[3];
     void* GetClipList;

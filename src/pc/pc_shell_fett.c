@@ -2,11 +2,11 @@
 // backdrop tiles, the front-end frame loop, ApplicationRun. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include <string.h>
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
-#include "platform/game.h"
-#include "renderer/hal.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
+#include "main/game.h"
+#include "hal/hal.h"
 
 // ---- globals ---------------------------------------------------------------
 #define g_AppDescriptor   RE_GLOBAL(0x005F8898, AppDescriptor)

@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 
 #define g_palBoxes      RE_ARRAY(0x006B4988, PalBox)   // [256]
 #define g_palBoxCount   RE_GLOBAL(0x006B8988, s32)

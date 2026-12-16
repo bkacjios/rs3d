@@ -73,7 +73,7 @@ string with its own colour, alpha and origin). A `LayerPool` z-orders layers fro
 or typewrite with a glow (`FontGlow`). Backdrops are tiled JPEGs decoded by the game's own baseline
 JPEG decoder (`JpegDec_*`, not IJG).
 
-### Font API (include/frontend/fonts.h)
+### Font API (src/frontend/fonts.h)
 
 Ported and hooked: `Font_Load` (00432e5a), `Font_SetText` (0043432a), `Font_Layout` (00434518),
 `Font_LoadEffectMaterials` (004339a3), `FontFade_Create/SetText/Update` (00434b2b, 00434c53, 00434db0),

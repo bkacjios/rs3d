@@ -1,7 +1,7 @@
 // T-16 Skyhopper handler (funcmap t16.c, 0x0041c780..).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 typedef struct T16Vars T16Vars;
 struct T16Vars {

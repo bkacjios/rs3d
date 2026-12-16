@@ -1,8 +1,8 @@
 // Libs/insane/source/window/window.c: window object helpers (destroy, margins, invalidate, class dispatch).
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (assert path F:\btm\INSANE\source\WINDOW\Window.c).
-// The window struct is GuiWindow (include/fett/window.h); the core (create, free, layout, redraw) is in winobj.c.
+// The window struct is GuiWindow (src/Libs/insane/source/window/window.h); the core (create, free, layout, redraw) is in winobj.c.
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 #define g_pendingDestroy RE_GLOBAL(0x006D01CC, s32)
 

@@ -1,8 +1,8 @@
 // Libs/insane/source/window/win_scroll.c: the scroll bar control (kind 0x28 horizontal, 0x29 vertical; created by
-// Win_CreateScrollBar, record DlgScrollCtl, include/fett/dialog.h). A bevelled track with a thumb and an arrow button at
+// Win_CreateScrollBar, record DlgScrollCtl, src/Libs/insane/source/window/dialog.h). A bevelled track with a thumb and an arrow button at
 // each end. Decompiled from ROGUE SQUADRON.EXE v1.0 (assert path F:\btm\INSANE\source\WINDOW).
 #include "re/hook.h"
-#include "fett/dialog.h"
+#include "Libs/insane/source/window/dialog.h"
 
 // Notification codes sent with message 5 to the owner: 5 = nothing happened (never sent), 6 = thumb drag ended,
 // 7 = thumb moved while dragging, 8 = page click, 9 = right / bottom arrow, 0xa = left / top arrow, 0x1f / 0x20 = one

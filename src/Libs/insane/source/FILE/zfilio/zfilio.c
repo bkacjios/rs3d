@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 
 static const char kSrcFile[] = "D:\\Scoundrel\\Libs\\insane\\source\\FILE\\zfilio\\zfilio.c";
 enum { kMaxExts = 50 };

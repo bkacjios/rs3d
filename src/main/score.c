@@ -3,12 +3,12 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include <stddef.h>
 #include "re/hook.h"
-#include "simulation/object.h"
-#include "simulation/sim.h"            // Obj_Create, msg_SendToList, List_Insert, Frame_*
-#include "simulation/craft_obj.h"      // Model_CreateInst/FreeInst, g_LoopFlags, Glow_MapCanopy
-#include "simulation/craft_anim.h"     // hal_MtxAddTranslation
-#include "simulation/cockpit_view.h"   // Cockpit_FindNamed
-#include "renderer/renderfx.h"       // ParticleEmitterParams
+#include "main/object.h"
+#include "main/sim.h"            // Obj_Create, msg_SendToList, List_Insert, Frame_*
+#include "craft/craft_obj.h"      // Model_CreateInst/FreeInst, g_LoopFlags, Glow_MapCanopy
+#include "craft/craft_anim.h"     // hal_MtxAddTranslation
+#include "craft/cockpit_view.h"   // Cockpit_FindNamed
+#include "main/renderfx.h"       // ParticleEmitterParams
 
 typedef struct Radar Radar;     // radar.c
 Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx);

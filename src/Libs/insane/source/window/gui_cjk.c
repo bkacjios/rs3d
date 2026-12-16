@@ -1,8 +1,8 @@
 // Libs/insane/source/window/gui_cjk.c: double-byte (Japanese / Korean / Chinese) code page helpers of the GUI
 // text drawing. Dead in the English game but still reachable. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/window.h"
+#include "Libs/insane/source/insane.h"
+#include "Libs/insane/source/window/window.h"
 
 // 00556531: Shift-JIS code to a linear glyph row.
 s32 __cdecl Gui_SjisToIndex(u32 code)

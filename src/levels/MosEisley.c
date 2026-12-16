@@ -1,7 +1,7 @@
 // Mission script: level 0 (MosEisley). Callbacks of the per-level table at 0x005E8738 (+0x0): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_MosEisley_Var58 RE_GLOBAL(0x00653A58, s32)
 #define g_MosEisley_Var5C RE_GLOBAL(0x00653A5C, s32)

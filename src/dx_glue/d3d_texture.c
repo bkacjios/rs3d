@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/d3d.h"
+#include "dx_glue/d3d.h"
 
 #define g_d3dTextures RE_ARRAY(0x0072bcc0, D3DTexRecord*)
 #define g_d3dPalettes RE_ARRAY(0x00734500, D3DPaletteRec)

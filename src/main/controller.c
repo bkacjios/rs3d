@@ -5,8 +5,8 @@
 // 1 mouse buttons, 2..4 keyboard scan codes (three keys per action).
 // 34 actions per set.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "gsys/input.h"
 #include <string.h>
 
 typedef u16 CtrlBindRow[34];

@@ -9,11 +9,11 @@
 //  - The orientation matrix is Player_Craft(cv->player)->orient (rows m[0..8]); its columns are
 //    right (m0,m3,m6), up (m1,m4,m7) and forward (m2,m5,m8).
 #include <math.h>
-#include "simulation/craft_fn.h"
-#include "audio/sfx.h"
-#include "simulation/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
-#include "simulation/cockpit_view.h"
-#include "simulation/camera.h"
+#include "craft/craft_fn.h"
+#include "main/sfx.h"
+#include "ai/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
+#include "craft/cockpit_view.h"
+#include "main/camera.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -1317,8 +1317,8 @@ RE_HOOK(0x004165BC, Craft_SweepObjects);
 
 void __cdecl Secondary_FreeAll(void);   // xwing.c
 void __cdecl Speeder_NotifyCableCut(void);   // speeder.c
-// Camera_StartExplodeView: simulation/camera.h (camera_util.c).
-// Camera_StartDeathView: simulation/camera.h (camera_util.c).
+// Camera_StartExplodeView: main/camera.h (camera_util.c).
+// Camera_StartDeathView: main/camera.h (camera_util.c).
 void __cdecl FF_StopAll(void);   // src/gsys/cifr.c
 void __cdecl Craft_FreeAttached(CraftVars* cv);
 // Smoke trail object following objId; returns its id or 0xffff.
@@ -1730,10 +1730,10 @@ void __cdecl Craft_SetKnockback(u32 player, f32* v)
     cv->knockback.z = v[2];
 }
 RE_HOOK(0x0040E72D, Craft_SetKnockback);
-// Camera_Setup: simulation/camera.h (camera.c).
+// Camera_Setup: main/camera.h (camera.c).
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));
 RE_FUNC(0x0046861E, s32, __cdecl, Ctrl_LatchAction, (s32 player, s32 action));
-// CraftFx_* are in src/craft/craft_fx.c (declared in simulation/craft_fn.h).
+// CraftFx_* are in src/craft/craft_fx.c (declared in craft/craft_fn.h).
 // audio effects; argument lists from the call sites.
 RE_FUNC(0x0048AEEA, void, __cdecl, SongMgr_Stub2, (void));   // empty; the caller pushes (0, 0)
 
@@ -2039,9 +2039,9 @@ void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos)
 RE_HOOK(0x0040E765, Craft_PlaceAtStart);
 
 // ---------------------------------------------------------------------------------------------
-// Cockpit model of the first-person view (0x0040d660..0x0040e38b), types in simulation/cockpit_view.h.
+// Cockpit model of the first-person view (0x0040d660..0x0040e38b), types in craft/cockpit_view.h.
 
-#include "simulation/craft_ctrl.h"   // ACT_*
+#include "craft/craft_ctrl.h"   // ACT_*
 
 RE_FUNC(0x0047A3AB, void, __cdecl, Hud_SetupFace, (void* face, HalObject** obj, s8 flag));
 RE_FUNC(0x0047A664, void, __cdecl, Hud_SetText, (void* face, u16 material, u8* colour));

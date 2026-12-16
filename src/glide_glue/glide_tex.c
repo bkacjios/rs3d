@@ -4,12 +4,12 @@
 // downloaded into TMU memory on demand. TMU memory is a per-TMU list of free blocks plus an LRU list of used
 // blocks (head = most recently bound, tail = eviction candidate). Block addresses come from grTexMinAddress /
 // grTexMaxAddress, sizes are multiples of 0x800. All Glide calls go through the function table that glide_LoadDll
-// fills (renderer/glide.h). Two-TMU split mode (RGB565 on TMU0 + ARGB8332 on TMU1, texture.splitTmu) is dead code: the
+// fills (glide_glue/glide.h). Two-TMU split mode (RGB565 on TMU0 + ARGB8332 on TMU1, texture.splitTmu) is dead code: the
 // flag is cleared by glide_TexSetupInfo and never set, but the paths are kept.
 #pragma GCC optimize("excess-precision=standard")
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/glide.h"
+#include "glide_glue/glide.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));

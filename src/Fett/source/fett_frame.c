@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 #define g_fettQuit RE_GLOBAL(0x00658DF8, s32)
 #define g_fettEditor RE_GLOBAL(0x00658DF4, s32)   // 1 when the loaded view has no objects (editor mode)

@@ -10,7 +10,7 @@
 #include <windows.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 // ---- original globals -------------------------------------------------------------------------
 #define g_regHost           RE_GLOBAL(0x006CF660, LecShareHost *)

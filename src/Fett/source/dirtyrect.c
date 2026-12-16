@@ -7,8 +7,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
-#include "insane/insane.h"
+#include "Fett/source/fett.h"
+#include "Libs/insane/source/insane.h"
 
 RE_FUNC(0x005506F0, void, __cdecl, Rect_Union, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));

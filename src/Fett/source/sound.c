@@ -3,7 +3,7 @@
 // FettSound_SetKind2. The samples are played through the SND (MusyX) API.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 RE_FUNC(0x0058F878, u32, __fastcall, sndFXKeyOff, (u32 vid));

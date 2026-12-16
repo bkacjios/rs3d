@@ -6,9 +6,9 @@
 // (key starts at 0xF5, each plaintext byte becomes the next key's cipher byte, see below).
 // voice_TXT sections stay encrypted until a line is requested (TextRes_DecodeSay).
 #include "re/hook.h"
-#include "platform/base.h"
-#include "audio/text.h"
-#include "audio/gsys_decl.h"
+#include "gsys/base.h"
+#include "main/text.h"
+#include "main/gsys_decl.h"
 
 #include <stdint.h>
 #include <string.h>

@@ -1,7 +1,7 @@
 // rogue_camfix.dll only: the math helpers camera.cpp calls, forwarded to the game's own
 // functions (in rogue_re.dll they come from src/main/rsmath.cpp, which also hooks them).
 #include "re/hook.h"
-#include "simulation/sim.h"
+#include "main/sim.h"
 
 typedef void(__cdecl* NormFn)(HalVec3*);
 typedef void(__cdecl* AddScaledFn)(HalVec3*, HalVec3*, f32, HalVec3*);
@@ -13,7 +13,7 @@ void __cdecl Mtx_FromPosEuler(HalMatrix* m, HalVec3* pos, f32* euler) { ((FromPo
 void __cdecl Mtx_ToEuler(HalMatrix* m, HalVec3* pos, f32* euler) { ((FromPosEulerFn)RE_CODE(0x00477ADC))(m, pos, euler); }
 
 // Camera helpers that rogue_re.dll decompiles in src/main/camera_util.c.
-#include "simulation/camera.h"
+#include "main/camera.h"
 typedef void(__cdecl* VoidFn)(void);
 typedef void(__cdecl* LookAtFn)(HalMatrix*, HalMatrix*, f32*, f32);
 typedef void(__cdecl* CamFn)(Camera*);

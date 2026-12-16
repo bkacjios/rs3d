@@ -1,8 +1,8 @@
 // Libs/insane/source/window/win_radio.c: the radio button group control ("edit" in the GUI service table, created by
 // Win_CreateRadioGroup): a title, a frame and `count` rows, each a round-ish bevelled box with a label; the selected
-// row has its box filled. Decompiled from ROGUE SQUADRON.EXE v1.0. Record: GuiRadioGroupCtl (include/fett/window.h).
+// row has its box filled. Decompiled from ROGUE SQUADRON.EXE v1.0. Record: GuiRadioGroupCtl (src/Libs/insane/source/window/window.h).
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 // 0056416d: paints the group. The button boxes are drawn with three nested bevels, inset by 0, 1 or 2 pixels
 // (`inset`) depending on how big the box is (> 12: 2, > 8: 1). Control flag 2 leaves out the frame and draws the labels

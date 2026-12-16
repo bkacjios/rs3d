@@ -1,8 +1,8 @@
 // gsys/boot.c (platform): main window class, logging, system detection, app thread / timer start-up
 // and stop, mode change. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
 #include "../dx_glue/windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #include <stdarg.h>

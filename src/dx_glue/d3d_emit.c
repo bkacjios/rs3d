@@ -1,7 +1,7 @@
 // Direct3D 6 backend: display-list emitters for the per-material op sequences (0x0057c4e0..0x0057c6fb).
 // They append 4-byte commands to the DL being built (see docs/hal.md) and return the new write pointer.
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 #define g_halDLEnd RE_GLOBAL(0x007ace80, u8*)
 

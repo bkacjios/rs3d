@@ -2,7 +2,7 @@
 // HKLM\Software\LucasArts Entertainment Company LLC\Rogue Squadron\v1.0.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 #include <windows.h>
 

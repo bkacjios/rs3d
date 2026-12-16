@@ -5,8 +5,8 @@
 // The encoder is a small state machine kept in globals (one encode at a time); only Rle_Encode (ImageBank) calls it.
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "fett/bitdraw.h"
+#include "Libs/insane/source/core.h"
+#include "Libs/insane/source/window/bitdraw.h"
 
 enum { kRleLiteral = 0, kRleRun = 1, kRlePending = 2, kRleStart = 3 };
 

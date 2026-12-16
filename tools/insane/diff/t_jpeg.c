@@ -6,7 +6,7 @@
 // CRT functions run as the EXE's own code. Compared: return values, the whole heap and the globals, the call hash.
 // Run: tools/insane/diff/runh.sh t_jpeg [cases] [class]
 #include "h.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 #include "Libs/insane/source/image/readjpeg.c"
 
 static uint64_t acc;

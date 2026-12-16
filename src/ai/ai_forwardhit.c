@@ -1,8 +1,8 @@
 // Ai_ForwardHit (0x00403c00) belongs to src/ai/ai_movement.c. It lives in its own file while
-// include/missions/objects.h still binds it (RE_FUNC); ai_movement.c includes objects.h for
+// src/Objects/objects.h still binds it (RE_FUNC); ai_movement.c includes objects.h for
 // Actor_Find. Move it back once missions drops that binding.
-#include "simulation/ai.h"
-#include "simulation/sim.h"
+#include "ai/ai.h"
+#include "main/sim.h"
 
 // 0x00403c00: passes a contact on as a MSG_HIT of type 7 (no projectile, no position) to the
 // objects of the record's list. Only kind 1 records (whose data starts with the damage).

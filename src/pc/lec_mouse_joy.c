@@ -7,9 +7,9 @@
 // Publish() strips blanks from the name IN PLACE, so names passed to it live in the EXE's writable
 // .data (never DLL literals); Acquire/Unpublish names are also taken from the EXE.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/input.h"
-#include "insane/insane.h"
+#include "gsys/base.h"
+#include "gsys/input.h"
+#include "Libs/insane/source/insane.h"
 
 #include <stdarg.h>
 

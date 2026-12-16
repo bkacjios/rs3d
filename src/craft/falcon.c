@@ -1,8 +1,8 @@
 // Millennium Falcon handler (funcmap falcon.c, 0x00416690..).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_anim.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_anim.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 typedef struct FalconVars FalconVars;
 struct FalconVars {

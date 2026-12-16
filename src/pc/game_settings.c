@@ -1,10 +1,10 @@
 // src/pc/game_settings.c (platform): GAME service [6]/[7]: reading and writing the pilot's settings by
 // category (what the Fett options screens use). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
-#include "platform/game.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
+#include "main/game.h"
 #include <string.h>
 
 #define g_Settings       RE_GLOBAL(0x007035E0, ProfileSettings)

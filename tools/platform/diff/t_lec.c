@@ -3,7 +3,7 @@
 // Run: tools/platform/diff/run.sh t_lec [runs]
 #include "h.h"
 #include <stdarg.h>
-#include "platform/base.h"
+#include "gsys/base.h"
 #include "pc/lec_main.c"
 
 static uint64_t acc; static void mix(uint64_t v){ acc=acc*0x100000001b3ull+v+0x9e37; }

@@ -4,7 +4,7 @@
 // Each synth voice routes up to 4 controllers per destination (volume, pan, ...) through CTRL_DEST.
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops).
 #include "re/hook.h"
-#include "audio/types.h"
+#include "musyx/types.h"
 
 #define g_sndRandSeed        RE_GLOBAL(0x0063EC04, u32)
 #define g_sndSinTab          RE_ARRAY(0x0063EC08, s16)

@@ -5,7 +5,7 @@
 // lists of objects (list 6/0x13) instead of the target lists (10/0x15) and applies its actor's counter/flag
 // outcome when the player rams it (hit type 0xd). The object deletes itself after it has been out of view of
 // the camera for 21 updates in a row.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\NonDestructibles.c";
 

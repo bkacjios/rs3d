@@ -7,7 +7,7 @@
 // index of line pointers is kept for bsearch. A game string "\KEY\default" is then replaced by
 // the table's text for KEY (TextTable_GetString).
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 #include <stdint.h>
 #include <string.h>

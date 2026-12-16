@@ -1,6 +1,6 @@
 // src/pc/snd3d.c (platform): the two 3D-emitter helpers that the linker placed between gsys and musyx
 // (0058a620..0058a6e3). Convention: __fastcall (ECX emitter, EDX pos, stack: vel, volume; callee pops).
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive RE_GLOBAL(0x006E1940, u8)
 

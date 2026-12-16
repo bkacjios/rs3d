@@ -1,7 +1,7 @@
 // Heightmap scratch buffers (ddraw.c, 0x00583880 / 0x005838f0): three per-mode arrays used when
 // drawing heightmap objects (hmap_BuildGrid / hmap_GenerateGrid and the backend draw ops).
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));

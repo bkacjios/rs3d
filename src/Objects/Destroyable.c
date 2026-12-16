@@ -1,6 +1,6 @@
 // Object type Destroyable (original src/Objects/Destroyable.c, actor handler 0x0049B430).
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 #ifndef g_CurrentLevel
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
 #endif

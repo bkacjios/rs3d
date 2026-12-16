@@ -1,5 +1,5 @@
 /* frontend: game front end (src/frontend/ sources). Owner: frontend. Partial: unknown bytes are unk_XXX (hex offset).
- * Mirrored for the DLL in include/frontend/frontend.h. */
+ * Mirrored for the DLL in src/frontend/frontend.h. */
 
 /* ------------------------------------------------------------------ */
 /* fonts.c / layer_util.c: text is drawn as "layers" (an N64-era font system). A Font (12 of them,

@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));

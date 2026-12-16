@@ -1,8 +1,8 @@
 // Player craft damage feedback (src/craft/craft_fx.c per the funcmap, medium confidence;
 // 0x00413e8e..0x00414510): hit sound, shield damage, pilot hit speech, kill, explosion rumble.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
-#include "simulation/craft_fn.h"
-#include "simulation/craft_fire.h"
+#include "craft/craft_fn.h"
+#include "craft/craft_fire.h"
 
 
 #define g_LastPilotLine   RE_GLOBAL(0x005E9380, s32)   // Craft_SayOnce/SayWarning: last line spoken
@@ -172,10 +172,10 @@ u8 __cdecl CraftFx_ExplosionRumble(CraftVars* listener, f32* pos, f32 a, f32 rad
 RE_HOOK(0x00414437, CraftFx_ExplosionRumble);
 
 // ---------------------------------------------------------------------------------------------
-// Engine sound object and model effects (0x00414510..0x0041574f), types in include/simulation/glow.h.
+// Engine sound object and model effects (0x00414510..0x0041574f), types in src/craft/glow.h.
 
-#include "simulation/glow.h"
-#include "simulation/camera.h"
+#include "craft/glow.h"
+#include "main/camera.h"
 
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
 RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));

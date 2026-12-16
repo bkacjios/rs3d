@@ -3,7 +3,7 @@
 // ParticleEmitter record is fetched with message 0x1000 (GET_VARS).
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/renderfx.h"
+#include "main/renderfx.h"
 
 // The original (MSVC 5) rounds to 32 bits at every store to a float variable or field and keeps expression temporaries
 // on the x87 stack at full precision; this gives the same rounding points.

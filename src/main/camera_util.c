@@ -3,9 +3,9 @@
 // apart from camera.c so that the standalone chase camera fix (rogue_camfix.dll, which links
 // camera.c alone) still hooks only the camera update;
 // tools/camfix/orig_math.c forwards the helpers camera.c calls to the EXE there.
-#include "simulation/camera.h"
-#include "simulation/craft_fn.h"
-#include "simulation/sim.h"
+#include "main/camera.h"
+#include "craft/craft_fn.h"
+#include "main/sim.h"
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 

@@ -3,7 +3,7 @@
 // All CRT calls go to the game's own static CRT (its FILE* must not meet ours).
 
 #include "re/hook.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 
 #define g_stdioHost      RE_GLOBAL(0x006b90c0, LecShareHost *)
 #define g_stdioHostParam RE_GLOBAL(0x006b90c4, void *)

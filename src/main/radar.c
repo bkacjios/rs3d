@@ -1,14 +1,14 @@
 // Radar and HUD targeting display (src/main/radar.c in the original, 0x00475037..0x00477a20).
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "re/hook.h"
-#include "simulation/object.h"
-#include "simulation/extern.h"
-#include "renderer/hal.h"
-#include "simulation/craft.h"
-#include "simulation/craft_fn.h"       // Viewport_Camera, g_PlayerCtrlFlags, Player_Craft
-#include "simulation/cockpit_view.h"   // Cockpit_GetMatrix, Cockpit_FindNamed, Cockpit_GetHideTimer
-#include "simulation/sim.h"
-#include "simulation/craft_anim.h"     // hal_MtxAddTranslation
+#include "main/object.h"
+#include "main/extern.h"
+#include "hal/hal.h"
+#include "craft/craft.h"
+#include "craft/craft_fn.h"       // Viewport_Camera, g_PlayerCtrlFlags, Player_Craft
+#include "craft/cockpit_view.h"   // Cockpit_GetMatrix, Cockpit_FindNamed, Cockpit_GetHideTimer
+#include "main/sim.h"
+#include "craft/craft_anim.h"     // hal_MtxAddTranslation
 
 RE_FUNC(0x004CBA48, LevelActor*, __cdecl, rad_ActorFind, (const char* name));   // Actor_Find
 

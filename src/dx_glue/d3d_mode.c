@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "re/hook.h"
-#include "platform/gsys.h"
-#include "renderer/d3d.h"
+#include "gsys/gsys.h"
+#include "dx_glue/d3d.h"
 #include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
@@ -241,7 +241,7 @@ HRESULT_ __thiscall d3d_SetIdentityTransforms(IDirect3DDevice3* dev, f32 zNear, 
 RE_HOOK(0x005789B0, d3d_SetIdentityTransforms);
 
 // ---------------------------------------------------------------------------------------------------------
-// Device enumeration. The list is the VideoDeviceList at 006df628 (platform/gsys.h) plus 4 GUIDs at +0x420.
+// Device enumeration. The list is the VideoDeviceList at 006df628 (gsys/gsys.h) plus 4 GUIDs at +0x420.
 
 #define g_enumIndex   RE_GLOBAL(0x006d26e8, u8)         // running index of the enumerated D3D devices
 #define g_enumDDCaps  RE_GLOBAL(0x006d1518, DDCAPS*)    // caps of the device being enumerated (a stack local!)

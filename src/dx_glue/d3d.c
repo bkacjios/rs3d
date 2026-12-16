@@ -1,7 +1,7 @@
 // Direct3D 6 backend: render-state helpers and flip (d3d.c, 0x00578c10, 0x0057b640..0x0057b860).
 // The state block lives in the original image (g_d3d at 0073a500, g_ddraw at 0072b580).
 #include "re/hook.h"
-#include "renderer/d3d.h"
+#include "dx_glue/d3d.h"
 #include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #define g_d3d   RE_GLOBAL(0x0073a500, D3DState)

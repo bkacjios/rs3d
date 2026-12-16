@@ -17,7 +17,7 @@ between the releases: `docs/versions.md`.
   `tools/make_exe.py` takes the game's data from your original EXE (`-DRE_ORIGINAL_EXE=<path>`, default
   `../work/game/original.exe`; needs Python with `pefile`). The result contains copyrighted data: never publish it. The
   libraries the game was linked with are replaced (`src/re/libs.c`): the compiler's C library, with the parts of the
-  MSVC 5 debug CRT that the game can notice rewritten in `include/re/libs_crt.h`, and the original releases of zlib 1.0.9
+  MSVC 5 debug CRT that the game can notice rewritten in `src/re/libs_crt.h`, and the original releases of zlib 1.0.9
   and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init` first) with INSANE's changes applied
   from `third_party/patches/` at configure time (needs `patch`). Checked against the EXE's own library code with
   `tools/insane/diff/run_libs.sh`. Run it with `tools/run_game.sh --standalone`.
@@ -39,10 +39,12 @@ between the releases: `docs/versions.md`.
 decomp/
   CMakeLists.txt          builds build/rogue_re.dll (+ build/wshot.exe)
   cmake/                  i686-w64-mingw32 toolchain file
-  include/re/hook.h       hook API: RE_HOOK, RE_FUNC, RE_GLOBAL, RE_ARRAY
-  src/re/                 hook runtime: DllMain, JMP patcher, log
-  src/<dir>/<file>.cpp    decompiled game code, one file per original source file
+  src/re/                 hook runtime: DllMain, JMP patcher, log; hook.h is the hook API
+                          (RE_HOOK, RE_FUNC, RE_GLOBAL, RE_ARRAY)
+  src/<dir>/<file>.c      decompiled game code, one file per original source file
                           (dirs from the assert paths: main, frontend, craft, ...)
+  src/<dir>/<file>.h      headers sit next to the code they belong to; included by their
+                          path from src/, e.g. #include "craft/craft.h"
   types/                  shared C types (also applied to Ghidra)
   annotations/            per-area Ghidra names/prototypes (tools/apply.sh)
   tools/
@@ -116,7 +118,7 @@ loader maps `rogue_re.dll` before the EXE entry point; its `DllMain` checks the 
 
 Undo: `cp work/game/original.exe "work/game/ROGUE SQUADRON.EXE"`.
 
-## Hook API (`include/re/hook.h`)
+## Hook API (`src/re/hook.h`)
 
 ```cpp
 #include "re/hook.h"
@@ -158,9 +160,9 @@ Rules for replacements:
 
 1. Pick a function in `analysis/ghidra/export/game/decomp/<prefix>/<addr>.c`; check its
    callers/callees in `callgraph.tsv` and size in `functions.tsv`.
-2. Put it in `src/<module path>.cpp`, module path from
+2. Put it in `src/<module path>.c`, module path from
    `analysis/notes/funcmap.tsv` (mark the file assignment provisional if guessed).
-   CMake globs every `src/**/*.c|*.c` into the DLL, so every file there must compile.
+   CMake globs every `src/**/*.c` into the DLL, so every file there must compile.
    Work in progress that does not compile yet: name it `*.wip.c`, or exclude locally
    with `cmake -B build -DRE_EXCLUDE_REGEX='\.wip\.c(pp)?$|/src/Libs/'`.
    A file may define real (DLL-side) globals only for state that no original code

@@ -1,6 +1,6 @@
 // Object type Wingman (original src/Objects/Wingmen.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004B6DE6: one-shot positional sound 0x1b
 __attribute__((noinline)) void __cdecl Wingman_PlaySfx_1b(HalVec3* pos)

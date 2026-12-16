@@ -5,7 +5,7 @@
 // The funcmap also puts Polyglot_SetOption (00551354) here; it is in resource/Polyglot.cpp.
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\RESOURCE\\Resource.c";
 

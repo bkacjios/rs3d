@@ -11,7 +11,7 @@
 //   g_halHookDoneEvent  manual reset, set by the callback once it tore the timer down
 #include <windows.h>
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 

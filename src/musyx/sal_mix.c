@@ -42,7 +42,7 @@
 //  - salOutFloat takes the sign of a saturated LEFT sample from the RIGHT bus.
 //  - Q1 and Q3 do not write lastOut[2], lastOut[3] (salMix zeroes them).
 #include "re/hook.h"
-#include "audio/sal_mix.h"
+#include "musyx/sal_mix.h"
 
 #include <stdint.h>
 

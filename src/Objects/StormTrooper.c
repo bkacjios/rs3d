@@ -1,6 +1,6 @@
 // Object type Trooper (original src/Objects/StormTrooper.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004ABCC2: one-shot positional sound 0x4e
 __attribute__((noinline)) void __cdecl Trooper_PlaySfx_4e(HalVec3* pos)

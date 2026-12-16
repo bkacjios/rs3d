@@ -1,17 +1,17 @@
 // Small vector / Euler helpers (src/main/rsmath.c, 0x00477a20..0x00478010).
 // Decompiled from ROGUE SQUADRON.EXE v1.0. Angles are degrees; see docs/sim.md.
-#include "simulation/object.h"
-#include "simulation/extern.h"
-#include "simulation/camera.h"   // Camera_UpdateCraft
-#include "simulation/craft.h"
-#include "simulation/craft_obj.h"
-#include "simulation/craft_anim.h"   // NodeAnim_*
-#include "simulation/craft_tuning.h" // Craft_Reset, Model_FindNode
-#include "simulation/craft_fire.h"   // ACT_FIRE
-#include "simulation/ai.h"           // AiConeQuery, Ai_FindBestTarget, Ai_AngleTo, AiMove_SteerToward
-#include "simulation/weapons.h"      // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
-#include "audio/sfx.h"
-#include "renderer/renderfx.h"   // Shadow
+#include "main/object.h"
+#include "main/extern.h"
+#include "main/camera.h"   // Camera_UpdateCraft
+#include "craft/craft.h"
+#include "craft/craft_obj.h"
+#include "craft/craft_anim.h"   // NodeAnim_*
+#include "craft/craft_tuning.h" // Craft_Reset, Model_FindNode
+#include "craft/craft_fire.h"   // ACT_FIRE
+#include "ai/ai.h"           // AiConeQuery, Ai_FindBestTarget, Ai_AngleTo, AiMove_SteerToward
+#include "weapons/weapons.h"      // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
+#include "main/sfx.h"
+#include "main/renderfx.h"   // Shadow
 
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 

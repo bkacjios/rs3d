@@ -5,7 +5,7 @@
 // Other files reach these through RE_FUNC bindings by address (craft_fn.h, weapons.h, ...), so
 // this file includes only the record types: a TU must not see a binding and the definition.
 #include "re/hook.h"
-#include "simulation/craft.h"
+#include "craft/craft.h"
 #include "tile_local.h"
 
 #define g_PlayerBase(p) ((u8*)0x00704D40 + (p) * 0x2A0)

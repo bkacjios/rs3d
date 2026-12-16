@@ -4,7 +4,7 @@
 // service call. The modal dialogs the code opens (the string input dialog, run by the original code in both runs) end through
 // the keyboard stub. Run: tools/fett/diff/run.sh t_dlg [cases] [calls]
 #include "ctl.h"
-#include "fett/dialog.h"
+#include "Libs/insane/source/window/dialog.h"
 #include "Libs/insane/source/window/winobj.c"
 #include "Libs/insane/source/window/window.c"
 #include "Libs/insane/source/window/win_ctrl.c"

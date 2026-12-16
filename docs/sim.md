@@ -2,7 +2,7 @@
 
 Covers src/main/{message,object,camera,rsmath,radar,score,GameEvents}, src/craft, src/ai,
 src/world and src/weapons. Types: `types/30_simulation_object.h`, `types/31_simulation_craft.h`
-(DLL mirrors in `include/simulation/`). Names: `annotations/simulation/functions.tsv` (all 601 functions).
+(C mirrors in the headers next to the sources). Names: `annotations/simulation/functions.tsv` (all 601 functions).
 `[I]` means inferred and not yet checked against the code in detail.
 
 ## Object system (message.c)
@@ -69,7 +69,7 @@ The player record `g_Players` is at 0x704d40, stride 0x2a0. `CraftVars` is at
 Init, Control, FireLasers and Handler are decompiled for all 9 craft, and Update for all of them except the
 speeder. The animation helpers still run in the original.
 
-- **Handler** (`include/simulation/craft_obj.h`, `Craft_HandleMsg`): the 9 copies differ only in vars
+- **Handler** (`src/craft/craft_obj.h`, `Craft_HandleMsg`): the 9 copies differ only in vars
   size, model name, shadow size/type, trail table and the order of the frees. Messages: 1 create
   (params[0] = player as float; < 0 = not a player craft), 2 destroy, 3 update (Control then
   Update), 4 draw (model not in cockpit view 3, shadow, HUD), 5 hit (Craft_OnHit, then delete the
@@ -78,7 +78,7 @@ speeder. The animation helpers still run in the original.
   `g_GameInfoFlags3 & 2` is drawn 1.4x with a bigger shadow; the speeder owns the tow cable
   and, while `g_CameraTracking` (0x64aea8) is set, only runs the cable.
 - **Init**: `Craft_InitBegin` (status, craft type, `Craft_Reset`, shields), the tuning table
-  (`Craft_ApplyTuning`, `include/simulation/craft_tuning.h`), model nodes, then `Craft_InitSpeed`
+  (`Craft_ApplyTuning`, `src/craft/craft_tuning.h`), model nodes, then `Craft_InitSpeed`
   (stick throttle range). With `g_GameInfoFlags3 & 0x40` every craft has 40 shields.
 - **Control**: throttle (action 9 brake, 0xc boost, 0x10 hard bank, 0x11 craft special), then
   `Craft_Fly` and `Camera_UpdateCraft`. Speed follows the target by accelStep/decelStep per frame.
@@ -269,7 +269,7 @@ goes off (the caller then calls `Secondary_Fire`, and one round is spent):
 - `CraftFx_ExplosionRumble` (0x414437): with a craft it sets the rumble listener; without one
   it plays force effect 0x10 when the point lies within radius * 5 (* 7 with option bits 2/4).
 
-### Turrets and animated nodes (include/simulation/craft_anim.h)
+### Turrets and animated nodes (src/craft/craft_anim.h)
 
 - Every *_AnimFlap / AnimGun / AnimTurret rebuilds the node's local matrix: identity, pivot
   out, scale, then the rest rotation and the animated rotation (order differs per craft:
@@ -325,7 +325,7 @@ hooks the cable (`cablesLeft`, unlimited by default) and halves the speeds. The 
 message 9 kind 0xc (hooked), 0xd (released: second press, or the cable slips: CheckWrap fails or
 the height drifts > 2.6), 0xe (tripped: 0.5 s after the third lap; tow cutscene).
 
-Cable state (`include/simulation/towcable.h`, src/craft/towcable.c): one `TowCable` at 0x708100
+Cable state (`src/craft/towcable.h`, src/craft/towcable.c): one `TowCable` at 0x708100
 (state 0 idle, 1 attach, 2 paying out, 3 wrapped, 4 released; `serial` counts attaches and is
 passed to the walker, which hands it back to `TowCable_CheckTarget` to release a wrapped cable)
 and a ring of 60 `TowSegment`s (0xe0 bytes, "cable" model instance each) at `*0x7080f8`.
@@ -341,7 +341,7 @@ cable goes idle once all have landed. `TowCable_CheckWrap` follows the speeder f
 
 ### Trails
 
-Source: src/craft/trails.c (0x41e640..0x41f98b), types in `include/simulation/trails.h`.
+Source: src/craft/trails.c (0x41e640..0x41f98b), types in `src/craft/trails.h`.
 
 - State: one `TrailSet` (0x18 bytes) per player at 0x7080e0. Only player 0 exists: the tow cable
   pointer follows at 0x7080f8. `Trails_Create(cv, player, params)` takes the craft's
@@ -370,7 +370,7 @@ Source: src/craft/trails.c (0x41e640..0x41f98b), types in `include/simulation/tr
 
 ### Engine sound and glow
 
-Source: src/craft/craft_fx.c (0x414510..0x41574f), types in `include/simulation/glow.h`. The craft's
+Source: src/craft/craft_fx.c (0x414510..0x41574f), types in `src/craft/glow.h`. The craft's
 MSG_CREATE creates two helper objects.
 
 - `EngineSound_Handler` (data: craft id, craft type) owns a 3D emitter at the craft's position and
@@ -396,7 +396,7 @@ MSG_CREATE creates two helper objects.
 
 ### Cockpit view
 
-Source: src/craft/cockpit.c (0x40d660..0x40e38b), types in `include/simulation/cockpit_view.h`.
+Source: src/craft/cockpit.c (0x40d660..0x40e38b), types in `src/craft/cockpit_view.h`.
 
 - `Cockpit_Handler` (created by GameLoop_CreatePlayerCraft, data f32 player) allocates
   `CockpitVars` (0x1e8 bytes, pointer in `g_Cockpit` 0x645a3c). It loads the model `c_xwg`,
@@ -436,7 +436,7 @@ tools/camfix/orig_math.c forwards the helpers camera.c calls to the EXE.
 CraftVars.cameraMode)` (5 arguments; the Ghidra decompile shows 3).
 
 - Records: `g_Cameras[player][16]` at 0x705520 (stride 0xf8, 0xf80 per player), struct `Camera` in
-  `include/simulation/camera.h`. The viewport's active camera is `Viewport.camera` (0x705004 + vp * 0x12c).
+  `src/main/camera.h`. The viewport's active camera is `Viewport.camera` (0x705004 + vp * 0x12c).
   `Camera_SetupForCraft` (0x46296c) fills the 16 slots from a per-craft table
   (`0x5f7810[craftType]`, 0x3c bytes per entry: mode, type, flags, speed, offsets scaled by 3/64).
   Entry 0 is the cockpit (type 1 attach), entries 1-3 are chase views (type 3) with
@@ -637,7 +637,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   projectile and returns its id. Base damage comes from a table indexed by difficulty (+0x38
   for the player's shots), times damageScale (ftol). Player lasers pass `CraftVars.damageScale`.
   A bomb reads a velocity right after the frame (an `ObjBody`).
-- Projectile handlers (decompiled, layouts in `include/simulation/weapons.h`):
+- Projectile handlers (decompiled, layouts in `src/weapons/weapons.h`):
   - `Laser_Handler` (weapons.c): `LaserVars`. Homing types 1, 4, 5 get a 0x108-byte gsys_malloc
     block (never freed). A bolt starts 1/30 s ahead plus the model length. It lives 1.5 s
     (player 1.875 s); after that it shrinks (size.z -= 0.2, damage -1 per frame) until gone, or

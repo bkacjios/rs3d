@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 #define STR(a) ((char *)(a))
 #define FIELD(o, off) (*(s32 *)((u8 *)(o) + (off)))

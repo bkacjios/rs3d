@@ -1,10 +1,10 @@
 // Missiles and torpedoes (src/weapons/wpn_missile.c, 0x004c6630..). Decompiled from
 // ROGUE SQUADRON.EXE v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
-#include "simulation/weapons.h"
-#include "audio/sfx.h"
-#include "simulation/ai.h"
-#include "simulation/craft_fire.h"
-#include "simulation/craft_fn.h"
+#include "weapons/weapons.h"
+#include "main/sfx.h"
+#include "ai/ai.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_fn.h"
 
 // renderer, __fastcall: out = in / |in|, returns |in|.
 RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));

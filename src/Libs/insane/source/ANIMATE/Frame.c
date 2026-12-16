@@ -2,7 +2,7 @@
 // hands each to the FLOBDEC codec that owns its tag. Original: F:\btm\INSANE\source\ANIMATE\Frame.c.
 // Format: decomp/docs/smush.md.
 #include "re/hook.h"
-#include "insane/video.h"
+#include "Libs/insane/source/ANIMATE/video.h"
 
 #include <string.h>
 

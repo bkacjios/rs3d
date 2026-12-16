@@ -1,7 +1,7 @@
 // lib/musyx/init: library start-up and shutdown (00593801-00593dba), vid pool init (00593a7d).
 // sndInit opens DirectSound (hwInit, which may change the rate) and then resets every module.
 #include <string.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive          RE_GLOBAL(0x006E1940, u8)
 #define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)

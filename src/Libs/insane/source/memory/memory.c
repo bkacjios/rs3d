@@ -12,7 +12,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 // ---- original globals -------------------------------------------------------------------------
 #define g_memTrackList      RE_GLOBAL(0x006CE648, LecList)

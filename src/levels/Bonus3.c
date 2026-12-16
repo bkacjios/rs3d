@@ -1,7 +1,7 @@
 // Mission script: level 18 (Bonus3). Callbacks of the per-level table at 0x005E8738 (+0x120): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_Bonus3_VarC8 RE_GLOBAL(0x00653BC8, s32)
 #define g_Bonus3_VarCC RE_GLOBAL(0x00653BCC, s32)

@@ -1,9 +1,9 @@
 // Snowspeeder handler (funcmap speeder.c, 0x0041a4b0..).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_anim.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
-#include "simulation/towcable.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_anim.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
+#include "craft/towcable.h"
 
 typedef struct SpeederVars SpeederVars;
 struct SpeederVars {
@@ -192,7 +192,7 @@ RE_HOOK(0x0041A9C4, Speeder_Control);
 
 void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status);
 void __cdecl Speeder_Update(SpeederVars* vars, f32 dt);
-// Tow cable: include/simulation/towcable.h (one cable, owned by the speeder object).
+// Tow cable: src/craft/towcable.h (one cable, owned by the speeder object).
 
 // 0x0064aea8: set by the camera code while it follows another object (the tow-cable view):
 // the speeder then only runs its cable. [I]

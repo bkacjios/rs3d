@@ -5,8 +5,8 @@
 // Callbacks are called as GuiNotifyFn: (window, message, a, cookie, p1..p4); the cookie is the record the dialog code
 // passed to the Win_Create* function. Names marked (guess) are roles read from the code, not from a string.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/dialog.h"
+#include "Libs/insane/source/insane.h"
+#include "Libs/insane/source/window/dialog.h"
 
 // Sends a message to a control's window proc when it has one (the original tests the proc pointer first, and
 // always passes 0 as the user data).

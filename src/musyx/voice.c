@@ -4,7 +4,7 @@
 // (macroId<<16 | key<<8 | voice index) of the first voice of a chain (childVid/parentVid links).
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops).
 #include <math.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_vidRoot          RE_GLOBAL(0x006E1480, VID_LIST*)
 #define g_vidFreeList      RE_GLOBAL(0x006E14A4, VID_LIST*)

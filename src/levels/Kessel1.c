@@ -1,7 +1,7 @@
 // Mission script: level 8 (Kessel1). Callbacks of the per-level table at 0x005E8738 (+0x80): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define g_Kessel1_VarD0 RE_GLOBAL(0x00653AD0, s32)
 #define g_Kessel1_VarD4 RE_GLOBAL(0x00653AD4, s32)

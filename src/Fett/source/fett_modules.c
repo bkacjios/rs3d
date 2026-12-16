@@ -6,8 +6,8 @@
 // The names and vtables published here are original .rdata (the tables point at the original
 // functions, which the hooks patch in place), so they are referenced by address.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define NAME(a) ((char *)(a))
 #define TABLE(a) ((void *)(a))

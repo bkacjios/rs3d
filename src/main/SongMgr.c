@@ -7,8 +7,8 @@
 // song from the 8-entry cache, or a MusyX crossfade). Everything is driven by SongMgr_Update,
 // once per frame.
 #include "re/hook.h"
-#include "audio/gsys_decl.h"
-#include "audio/songmgr.h"
+#include "main/gsys_decl.h"
+#include "main/songmgr.h"
 
 #include <stdint.h>
 #include <string.h>

@@ -1,7 +1,7 @@
 // Object type Atst (original src/Objects/ATST.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
-#include "audio/sfx.h"
+#include "Objects/objects.h"
+#include "main/sfx.h"
 
 // 0x004944CA: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl Atst_PlaySfx_21_A(HalVec3* pos)

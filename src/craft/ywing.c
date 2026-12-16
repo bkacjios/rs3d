@@ -1,8 +1,8 @@
 // Y-wing handler (funcmap ywing.c, 0x00425a80..).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_anim.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_anim.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 #include <windows.h>
 

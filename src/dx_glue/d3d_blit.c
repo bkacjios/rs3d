@@ -2,8 +2,8 @@
 // copy of a source image into a locked DirectDraw surface and returns the advanced destination pointer.
 #include <string.h>
 #include "re/hook.h"
-#include "platform/base.h"
-#include "renderer/d3d.h"
+#include "gsys/base.h"
+#include "dx_glue/d3d.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x0057C8D0, void, __fastcall, hal_BlitSetInvertAlpha, (u8 invert));

@@ -5,4 +5,4 @@
 D=$(cd "$(dirname "$0")/../../.." && pwd)
 T=${TMPDIR:-/tmp}/re_diffg_$1
 gcc -m32 -std=gnu23 -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w -DRE_ROOT="\"$(dirname "$D")\"" \
-    ${EXTRA_CFLAGS} -I"$D/include" -I"$D/types" -I"$D/src" -g "$D/tools/renderer/glide_diff/$1.c" -o "$T" -lm && shift && "$T" "$@"
+    ${EXTRA_CFLAGS} -I"$D/types" -I"$D/src" -g "$D/tools/renderer/glide_diff/$1.c" -o "$T" -lm && shift && "$T" "$@"

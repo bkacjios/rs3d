@@ -6,8 +6,8 @@
 // them and kept in blocks of 5 (CachedTile.norm); the colours from the sun and the static
 // lights are stored in the tile (TileLight_Bake), and dynamic lights are added each frame into a
 // per-frame buffer (TileLight_UpdateTile).
-#include "simulation/object.h"
-#include "simulation/sim.h"
+#include "main/object.h"
+#include "main/sim.h"
 #include "tile_local.h"
 
 // Vertices by normal block, in storage order: the corners, then what the next finer detail adds.
@@ -507,7 +507,7 @@ enum {  // DLightParams.flags and DLightVars.flags
     DLIGHT_NO_PARAMS = 0x10000  // vars: created without parameters
 };
 
-// Parameters of MSG_CREATE and DLIGHT_MSG_SET (the weapons' view of it: simulation/weapons.h).
+// Parameters of MSG_CREATE and DLIGHT_MSG_SET (the weapons' view of it: weapons/weapons.h).
 typedef struct DLightParams {
     HalVec3 pos;                // +0x00 world
     f32     radius;             // +0x0c

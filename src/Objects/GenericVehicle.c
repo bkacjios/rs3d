@@ -1,6 +1,6 @@
 // Object type Vehicle (original src/Objects/GenericVehicle.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x0049D404: stops the looping sound emitter
 __attribute__((noinline)) void __cdecl Vehicle_StopLoopSfx(void* vars)

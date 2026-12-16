@@ -3,8 +3,8 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include <string.h>
-#include "platform/base.h"
-#include "renderer/hal.h"
+#include "gsys/base.h"
+#include "hal/hal.h"
 
 #define g_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
 #define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)

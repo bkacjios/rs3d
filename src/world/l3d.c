@@ -3,13 +3,13 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly (differential test
 // tools/simulation/diff/t_l3d.c).
 #include "re/hook.h"
-#include "simulation/object.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
-#include "audio/sfx.h"
+#include "main/object.h"
+#include "main/extern.h"
+#include "main/sim.h"
+#include "main/sfx.h"
 #include "world_local.h"
 
-#define g_LevelActorTab   RE_GLOBAL(0x00704040, u8*)     // g_LevelActors (missions/objects.h)
+#define g_LevelActorTab   RE_GLOBAL(0x00704040, u8*)     // g_LevelActors (Objects/objects.h)
 #define g_TrigGridX       RE_GLOBAL(0x00704044, f32)     // world x of cell column 0
 #define g_TrigGridZ       RE_GLOBAL(0x00704048, f32)     // world z of cell row 0
 #define g_TrigGridW       RE_GLOBAL(0x00704054, s32)     // cells along x
@@ -21,7 +21,7 @@
 #define l3d_LoopFlags     RE_GLOBAL(0x00704D24, u32)     // g_LoopFlags
 #define l3d_FrontendMode  RE_GLOBAL(0x007041CF, u8)      // g_audioDataStatic: set in the frontend
 
-enum { L3D_LOOP_FIXED_CAMERA = 0x008 };   // LOOP_FIXED_CAMERA (platform/game.h)
+enum { L3D_LOOP_FIXED_CAMERA = 0x008 };   // LOOP_FIXED_CAMERA (main/game.h)
 enum { MAPNODE_TRIGGER = 3 };
 #define TRIG_CELL   4.0f                  // trigger grid cell size
 #define TRIG_REACH  10.0f                 // cells scanned on each side of the viewer

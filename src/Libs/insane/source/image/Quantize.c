@@ -4,8 +4,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/core.h"
+#include "Fett/source/fett.h"
 
 // 0050163c: palette lookup used by the resampler. With the colour box table (0x6a5f60) loaded it
 // returns the index of the box holding (r, g, b); otherwise it calls 0051c400, which in turn calls this

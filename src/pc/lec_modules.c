@@ -7,8 +7,8 @@
 // Publish() strips blanks from the name IN PLACE, so the names passed to it must live in
 // writable memory: the original strings in the EXE .data are used (never DLL literals).
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "gsys/input.h"
 
 #include <string.h>
 #include <windows.h>

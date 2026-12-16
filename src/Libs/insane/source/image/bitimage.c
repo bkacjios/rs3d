@@ -5,8 +5,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/core.h"
+#include "Fett/source/fett.h"
 
 RE_FUNC(0x0052F592, s32, __cdecl, Bitmap_ConvertPixels,
         (const u8 *src, InsaneBitmap *srcBm, s32 count, u32 *palette, u8 *dst, InsaneBitmap *dstBm, const void *lookup));

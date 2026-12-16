@@ -1,8 +1,8 @@
 // Fett/source/*: shell lifetime (Fett_Shutdown), the screen object list and a few class slots.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 // ---- originals ----------------------------------------------------------------------------------
 RE_FUNC(0x00506146, void, __cdecl, FettDb_Fn506146, (void));

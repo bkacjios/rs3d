@@ -1,7 +1,7 @@
 // Mission script: level 2 (Nonnah). Callbacks of the per-level table at 0x005E8738 (+0x20): Init,
 // Start, End (result score) and Update, plus the trigger callbacks they register.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 (src/?levels/?mission_scripts.c). See docs/missions.md.
-#include "missions/script.h"
+#include "levels/script.h"
 
 #define kFlagList_609270 RE_ARRAY(0x00609270, u8)  // 0-terminated flag list passed to Script_SetFlags
 

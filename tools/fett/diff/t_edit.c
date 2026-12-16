@@ -4,7 +4,7 @@
 // Run: tools/fett/diff/run.sh t_edit [cases]      (SEED=n shifts the seeds)
 #include "h.h"
 #include <stdarg.h>
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 #include "Fett/source/fett_objects.c"
 
 void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 invalidate) { ((void(__cdecl *)(FettObject *, FettObject *, s32, s32))0x4EF997)(a, b, force, invalidate); }

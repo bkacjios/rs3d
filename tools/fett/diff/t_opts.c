@@ -4,7 +4,7 @@
 // returns "cancelled"); the object memory and the call trace are compared.
 // Run: tools/fett/diff/run.sh t_opts [cases]      (SEED=n shifts the seeds)
 #include "h.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 #include "Fett/source/O_scroll_edit.c"
 #include "Fett/source/O_text_edit.c"
 

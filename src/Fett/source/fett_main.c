@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 // ---- shell state (0x658dxx - 0x658exx) -----------------------------------------------------------
 #define g_fettSkipObjects  RE_GLOBAL(0x00658E04, s32)   // one-shot: next frame skips the object walk

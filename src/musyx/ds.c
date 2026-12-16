@@ -4,7 +4,7 @@
 // the bytes the play cursor has consumed.
 #include <windows.h>
 #include <string.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive          RE_GLOBAL(0x006E1940, u8)
 #define g_dsLockPtr1         RE_GLOBAL(0x006E1948, void*)

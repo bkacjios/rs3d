@@ -2,9 +2,9 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly (differential test
 // tools/simulation/diff/t_sky.c).
 #include "re/hook.h"
-#include "simulation/object.h"
-#include "simulation/extern.h"
-#include "platform/game.h"
+#include "main/object.h"
+#include "main/extern.h"
+#include "main/game.h"
 #include "tile_local.h"
 
 #include <stdint.h>

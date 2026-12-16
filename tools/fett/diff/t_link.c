@@ -7,7 +7,7 @@
 // Run: tools/fett/diff/run.sh t_link [cases]      (SEED=n shifts the seeds)
 #include "h.h"
 #include <stdarg.h>
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 #include "Fett/source/fett_link.c"
 
 // functions of other files that fett_link.c uses: the originals

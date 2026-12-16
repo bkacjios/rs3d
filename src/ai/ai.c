@@ -1,14 +1,14 @@
 // AI record helpers (src/ai/ai.c, 0x00401000..0x004034bb): health, mode, object links and
 // '|'-separated choice lists. Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/sim.md.
-#include "simulation/ai.h"
+#include "ai/ai.h"
 #include <string.h>
-#include "simulation/craft.h"
-#include "simulation/craft_fn.h"
-#include "simulation/craft_fire.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
-#include "simulation/weapons.h"   // hal_SphereInView
-#include "missions/objects.h"   // Actor_Find
+#include "craft/craft.h"
+#include "craft/craft_fn.h"
+#include "craft/craft_fire.h"
+#include "main/extern.h"
+#include "main/sim.h"
+#include "weapons/weapons.h"   // hal_SphereInView
+#include "Objects/objects.h"   // Actor_Find
 
 
 #define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in platform's globals

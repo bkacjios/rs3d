@@ -4,13 +4,13 @@
 // has a register function (host, param) that publishes its tables; modules then look services up
 // with Acquire("CLASS.qualifier", cfg). See decomp/docs/insane_core.md section 1.
 //
-// Types: decomp/types/70_insane_lecshare.h (include/insane/insane.h).
+// Types: decomp/types/70_insane_lecshare.h (src/Libs/insane/source/insane.h).
 
 #include <string.h>
 #include <windows.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
+#include "Libs/insane/source/insane.h"
 
 enum { kMaxEntries = 0x200 };
 

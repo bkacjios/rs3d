@@ -1,5 +1,5 @@
 // RE_STANDALONE only: the library functions the game was linked with, under their original addresses. Our code calls them as
-// `re_fn_0xADDR` (include/re/hook.h); each symbol jumps to the function that replaces it:
+// `re_fn_0xADDR` (src/re/hook.h); each symbol jumps to the function that replaces it:
 //   - the C library (MSVC 5 debug CRT): the compiler's C library, except where its behaviour is visible in the game.
 //     Those are written out below: x87 math, debug heap fill patterns, qsort/bsearch order of equal elements;
 //   - zlib 1.0.9 and libjpeg 6b: submodules in third_party/, with the changes INSANE made to them;
@@ -7,7 +7,7 @@
 #ifdef RE_STANDALONE
 
 #include "re/hook.h"
-#include "insane/insane.h"
+#include "Libs/insane/source/insane.h"
 
 #include <malloc.h>
 #include <stdio.h>

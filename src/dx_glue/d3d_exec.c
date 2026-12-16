@@ -2,7 +2,7 @@
 // Ported from the disassembly. The primitive ops (d3d_Op*) are still original code and are called by address.
 // Dispatch is via the jump table at 0x5795d8 / byte index table at 0x57965c (ops 0..0x53).
 #include "re/hook.h"
-#include "renderer/d3d.h"
+#include "dx_glue/d3d.h"
 
 #define g_d3d           RE_GLOBAL(0x0073a500, D3DState)
 #define g_halWidth      RE_GLOBAL(0x007907e0, s16)

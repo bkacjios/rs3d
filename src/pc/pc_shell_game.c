@@ -2,7 +2,7 @@
 // of the shell / GAME module table and the passcode helpers.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 #include <string.h>
 

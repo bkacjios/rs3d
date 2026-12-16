@@ -3,7 +3,7 @@
 //
 // Most of these are driver dispatchers: g_halDriverType 0 = Glide, 1 = Direct3D (see docs/hal.md).
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 #include <windows.h>
 #include <string.h>
 #include <x86intrin.h>

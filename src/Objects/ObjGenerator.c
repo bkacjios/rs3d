@@ -7,7 +7,7 @@
 // The spawned object receives a SpawnAltParams block with pointers to the generator's alive/killed counters.
 // The generator deletes itself when it has produced `maxTotal` objects, and also when the viewer has been
 // far away for 21 updates in a row.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ObjGenerator.c";
 

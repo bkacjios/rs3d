@@ -1,6 +1,6 @@
 // Object type Atat (original src/Objects/ATAT.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 #ifndef g_CurrentLevel
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
 #endif

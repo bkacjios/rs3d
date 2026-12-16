@@ -2,7 +2,7 @@
 // is set). Up to 8 windows, each a 256 x 128 character buffer plus view state.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
+#include "gsys/base.h"
 
 #include <string.h>
 #include <windows.h>

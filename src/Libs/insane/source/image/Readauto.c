@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 RE_FUNC(0x0059EFB0, int, __cdecl, CrtStrcmpi, (const char *a, const char *b));
 

@@ -5,7 +5,7 @@
 // the backend and add the material-level bookkeeping. Backend functions keep their register
 // arguments, so they are declared with the same __fastcall signatures.
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 #define g_halMaterials  RE_ARRAY(0x0079ae80, HalMaterial)   // [0x800]
 #define g_halDriverType RE_GLOBAL(0x00790830, u8)

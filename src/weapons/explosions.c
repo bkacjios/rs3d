@@ -1,7 +1,7 @@
 // Explosion sprites (src/weapons/explosions.c, 0x004c2d50..0x004c3a70): animated camera-facing
 // sprites for explosions, ion-style fireballs and smoke puffs. Decompiled from ROGUE SQUADRON.EXE
 // v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
-#include "simulation/weapons.h"
+#include "weapons/weapons.h"
 
 static const char kExplosionsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\explosions.c";
 

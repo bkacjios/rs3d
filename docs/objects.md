@@ -28,7 +28,7 @@ true test in the original death effects is not reproduced.
 Still named only (about 130 functions): all `*_Handler`, `*_UpdateMove`, `*_OnAiReset`, `*_SpawnEffects`, `*_SwapModel`,
 `*_UpdateDrawFrames`, the other AimGun variants and the Devastator/Train/Wingman internals.
 
-Shared building blocks in include/missions/objects.h (each documents its original):
+Shared building blocks in src/Objects/objects.h (each documents its original):
 `Obj_StepFlashTimer` (hit flash: t 0..1, ramp up 0.2 then down), `Obj_TiltFrameForFollow` (follow-leader prologue),
 `Obj_UpdateHoverSpin`, `Obj_AdvanceAnim` (walker clip clock with footstep events), `Obj_StartLoopSfx[At]`, `VarAt<T>(vars, ofs)`
 for vars blocks whose struct is not mapped yet. Vehicle types keep the AiSys at vars+0x38; Train and Convoy keep per-car state in

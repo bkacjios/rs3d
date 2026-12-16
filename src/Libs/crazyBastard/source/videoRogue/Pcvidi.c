@@ -7,7 +7,7 @@
 #include <windows.h>
 
 #include "re/hook.h"
-#include "insane/video.h"
+#include "Libs/insane/source/ANIMATE/video.h"
 
 // ---- original callees ----
 RE_FUNC(0x0056EF80, u32, __fastcall, hal_LockFrameBuffer, (u8 back, VideoLockInfo *info));

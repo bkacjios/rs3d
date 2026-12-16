@@ -5,7 +5,7 @@
 // Ids: a seqId names a slot via seqAllocId; bit 31 marks the id of a crossfade that has not started
 // its second song yet (pendingFade of the slot of the first song).
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops), handlers are cdecl.
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive         RE_GLOBAL(0x006E1940, u8)
 #define g_seqNoteFreeList   RE_GLOBAL(0x007C3BC4, SEQ_NOTE*)

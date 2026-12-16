@@ -4,7 +4,7 @@
 // controller setters write the voice's MIDI-like controller row (set orgMidiSet while the voice
 // has not started yet, i.e. flag 2 STARTPENDING, else midiSet).
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops).
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 #define g_sndActive RE_GLOBAL(0x006E1940, u8)
 

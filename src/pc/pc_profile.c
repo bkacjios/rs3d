@@ -5,8 +5,8 @@
 // .\PlayerProfiles\Backup\Player_NN.bak. File I/O goes through the
 // game's own static CRT (RE_FUNC), never ours.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/game.h"
+#include "gsys/base.h"
+#include "main/game.h"
 
 #include <string.h>
 

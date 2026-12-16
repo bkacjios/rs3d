@@ -2,8 +2,8 @@
 // small boot.c / gsys_file.c / gsys_thread.c state getters.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
 
 #include <windows.h>
 

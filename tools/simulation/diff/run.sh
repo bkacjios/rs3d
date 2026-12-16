@@ -5,4 +5,4 @@
 D=$(cd "$(dirname "$0")/../../.." && pwd)
 T=${TMPDIR:-/tmp}/re_diff_$1
 gcc -m32 -std=gnu23 -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w -DRE_ROOT="\"$(dirname "$D")\"" \
-    -I"$D/include" -I"$D/types" -I"$D/src" -g "$D/tools/simulation/diff/$1.c" -o "$T" -lm && shift && "$T" "$@"
+    -I"$D/types" -I"$D/src" -g "$D/tools/simulation/diff/$1.c" -o "$T" -lm && shift && "$T" "$@"

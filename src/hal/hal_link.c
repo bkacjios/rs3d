@@ -7,7 +7,7 @@
 // draw order, so the backend only needs to run a single list (hal_EndFrame -> d3d_ExecuteDL).
 #include <windows.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 RE_FUNC(0x0056A1C0, void, __cdecl, hal_ClearTransBuckets, (void));

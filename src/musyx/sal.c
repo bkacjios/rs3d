@@ -16,7 +16,7 @@
 // Convention: __fastcall (voice index in ECX, 2nd arg EDX, rest on the stack); the kernels are cdecl
 // with one stack argument (SalMixParams*).
 #include "re/hook.h"
-#include "audio/sal_mix.h"
+#include "musyx/sal_mix.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -106,7 +106,7 @@ _Static_assert(sizeof(SalMixParams) == 0xD0, "SalMixParams");
 #define g_hwOutputRate  RE_GLOBAL(0x006E1B74, uint32_t)
 #define g_salDeclickDecayF RE_GLOBAL(0x0064197C, float)  // 0.97
 
-// The kernels, salBusInitMMX, salOutMMX and salOutFloat are in sal_mix.c (declared in audio/sal.h).
+// The kernels, salBusInitMMX, salOutMMX and salOutFloat are in sal_mix.c (declared in musyx/sal.h).
 
 // ---------------------------------------------------------------- envelope
 

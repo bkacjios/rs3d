@@ -1,16 +1,16 @@
 // AI system (src/ai/ai_sys.c, 0x0040aa5c..0x0040bbc0): the AiVars allocator (AiRec plus the
 // object's own variables, four 0x1ac-byte slots per page), the per-level script hooks and the
 // mission-script API (flags, counters, timers, actors, speech and music).
-#include "simulation/ai.h"
-#include "simulation/craft.h"
-#include "simulation/craft_fn.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
-#include "simulation/weapons.h"
+#include "ai/ai.h"
+#include "craft/craft.h"
+#include "craft/craft_fn.h"
+#include "main/extern.h"
+#include "main/sim.h"
+#include "weapons/weapons.h"
 #include <string.h>
 
 RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, Player_GetFrame, (s32 player));
-// Not including missions/objects.h: it binds Ai_FindTargetNear (defined here).
+// Not including Objects/objects.h: it binds Ai_FindTargetNear (defined here).
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));   // NULL if unknown
 void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 counter2, s32 delta2);
 #define g_GameFlags          RE_ARRAY(0x0070547F, u8)     // [1..0x80], index 0 unused

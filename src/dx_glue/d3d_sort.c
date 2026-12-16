@@ -2,7 +2,7 @@
 // Ported from the disassembly.
 #include <math.h>
 #include "re/hook.h"
-#include "renderer/d3d.h"
+#include "dx_glue/d3d.h"
 
 #define g_d3d          RE_GLOBAL(0x0073a500, D3DState)
 #define g_hmapGridN    RE_GLOBAL(0x0072b574, u16)   // grid side (vertices per row), set by hmap_BuildGrid

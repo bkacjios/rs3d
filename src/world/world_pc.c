@@ -2,7 +2,7 @@
 // World_SetDetail and World_SetDetailTable (same range) are in world.c.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "re/hook.h"
-#include "simulation/extern.h"
+#include "main/extern.h"
 
 RE_FUNC(0x0059E470, int, __cdecl, wpc_sprintf, (char* out, const char* fmt, ...));
 RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));

@@ -3,8 +3,8 @@
 // which runs up to 8 jobs (load, unload, get-data), copying at most 4 KB per pass.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
 
 #include <windows.h>
 

@@ -1,6 +1,6 @@
 // Object type RadarDish (original src/Objects/RadarDish.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004A5BC0: one-shot positional sound 0x26
 __attribute__((noinline)) void __cdecl RadarDish_PlaySfx_26(HalVec3* pos)

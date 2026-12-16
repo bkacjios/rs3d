@@ -2,7 +2,7 @@
 
 Sources: `Fett/source/*` (0x4ea9f0..0x507400), `Libs/insane/source/WINDOW/*` (0x5675xx..), image readers and
 writers (0x5307c0..0x53dda0). Names are in `annotations/fett/functions.tsv`, types in `types/80_fett_fett.h`
-(DLL mirror: `include/fett/fett.h`).
+(DLL mirror: `src/Fett/source/fett.h`).
 
 ## 1. What Fett is
 

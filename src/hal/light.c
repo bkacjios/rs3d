@@ -5,7 +5,7 @@
 // Two lists: view lights (set per view) and object lights (set per object, popped after it).
 // light_Prepare transforms them into the object's space with the matrix set by light_SetMatrix.
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 void __fastcall hal_MtxTransformPoint(HalMatrix* m, HalVec3* in, HalVec3* out);
 void __fastcall hal_MtxRotateVector(HalMatrix* m, HalVec3* in, HalVec3* out);

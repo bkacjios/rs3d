@@ -11,8 +11,8 @@
 #include <stdarg.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/dialog.h"
+#include "Libs/insane/source/insane.h"
+#include "Libs/insane/source/window/dialog.h"
 
 #define DLG_SEND(w, msg, a, p1, p2, p3, p4) \
     ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (s32)(p1), (s32)(p2), (s32)(p3), (s32)(p4)) : 0)

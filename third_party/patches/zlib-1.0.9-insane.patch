@@ -1,7 +1,7 @@
 --- a/filio.h
 +++ b/filio.h
 @@ -0,0 +1,16 @@
-+/* The INSANE FILIO service table (include/insane/file.h FilioCoreVtbl) and where zfilio.c keeps it. */
++/* The INSANE FILIO service table (src/Libs/insane/source/FILE/file.h FilioCoreVtbl) and where zfilio.c keeps it. */
 +#ifndef INSANE_FILIO_H
 +#define INSANE_FILIO_H
 +typedef struct InsaneFilio {

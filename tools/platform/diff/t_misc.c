@@ -3,10 +3,10 @@
 // from the same state. Run: tools/platform/diff/run.sh t_misc [runs]
 #include "h.h"
 #include <stdarg.h>
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
-#include "platform/game.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
+#include "main/game.h"
 #include "main/hal_helper.c"
 #include "main/main.c"
 #include "main/demo.c"

@@ -4,8 +4,8 @@
 // The strings are original .rdata; they are referenced by address.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define STR(a) ((char *)(a))
 

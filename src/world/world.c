@@ -1,8 +1,8 @@
 // Terrain queries (0x004c8ba0..). The funcmap puts these in src/weapons/wpn_missile.c (medium
 // confidence); they live here as src/world until the original file name is known.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
-#include "simulation/craft.h"
-#include "simulation/extern.h"
+#include "craft/craft.h"
+#include "main/extern.h"
 #include "world_local.h"
 
 // Level heightmap (set up by the level loader):

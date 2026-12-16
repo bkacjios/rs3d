@@ -6,7 +6,7 @@
 // (GameObj handlers receive it as MSG_CREATE data). Actors can be tied to the mission script state:
 // a game flag and a counter threshold gate their creation (Actor_CheckSpawnCondition), and when they
 // die or survive they set a flag and/or add to counters (Actor_ApplyEventResult).
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\WorldObjects.c";

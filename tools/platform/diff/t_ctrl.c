@@ -6,9 +6,9 @@
 // Run: tools/insane/diff/runh.sh platform/diff/t_ctrl [cases] ; the harness is tools/fett/diff/h.h
 #include "../../fett/diff/h.h"
 #include <stdarg.h>
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
 #include "main/controller.c"
 
 static uint64_t acc;

@@ -13,7 +13,7 @@
 // some functions round the radian value to float before fcos and some don't. Each one is noted.
 #include <math.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 typedef long double x87;
 

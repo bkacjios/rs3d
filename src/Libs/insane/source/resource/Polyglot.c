@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\resource\\Polyglot.c";
 

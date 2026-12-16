@@ -1,7 +1,7 @@
 // Libs/insane/source/window/win_choice.c: the choice (drop-down) control and its popup menu. Decompiled from ROGUE
-// SQUADRON.EXE v1.0. Records: GuiChoiceCtl (include/fett/window.h).
+// SQUADRON.EXE v1.0. Records: GuiChoiceCtl (src/Libs/insane/source/window/window.h).
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 #define g_menuKey RE_GLOBAL(0x006D00F8, s32) // last key seen by the popup menu loop (arrows, 0 = none)
 

@@ -7,7 +7,7 @@
 // command and return the pointer after it. g_halDLEnd is the last usable byte of the block.
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x005766C0, void, __cdecl, glide_TexNextFrame, (void));
 RE_FUNC(0x00587660, void, __cdecl, gsys_Nop, (void));

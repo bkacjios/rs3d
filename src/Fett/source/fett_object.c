@@ -4,8 +4,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));

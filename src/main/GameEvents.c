@@ -4,8 +4,8 @@
 // A slot fires its function once, either when a game flag / counter condition holds (kind 0)
 // or when its delay has run out (kind 1). Slots of kind 1 are added by GameLoop_AddDeferredCall
 // (platform).
-#include "simulation/object.h"
-#include "simulation/extern.h"
+#include "main/object.h"
+#include "main/extern.h"
 
 #define g_DeferredCalls  RE_ARRAY(0x0064AF20, DeferredCall)  // [48]
 #define g_GameFlags      RE_ARRAY(0x0070547F, u8)            // [MAX_GAME_FLAGS + 1], index 0 unused

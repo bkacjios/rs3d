@@ -1,16 +1,16 @@
 // Libs/insane/source/window/win_create.c: control creation entry points of the GUI service table. Each builds the
 // Win_Create flags from the control flags, creates a window with a control class proc and fills its class record
-// (include/fett/window.h). Decompiled from ROGUE SQUADRON.EXE v1.0 (assert path F:\btm\INSANE\source\WINDOW).
+// (src/Libs/insane/source/window/window.h). Decompiled from ROGUE SQUADRON.EXE v1.0 (assert path F:\btm\INSANE\source\WINDOW).
 //
 // The class procs and owner callbacks are stored by their ORIGINAL addresses (GUI_PROC_* below): that is what the
 // original code stores, and the hooks redirect calls through them.
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
-#include "fett/dialog.h"
-#include "fett/window.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
+#include "Libs/insane/source/window/dialog.h"
+#include "Libs/insane/source/window/window.h"
 
 #define GUI_PROC_LABEL ((GuiWinProc)RE_CODE(0x00565C1D))
 #define GUI_PROC_FRAME ((GuiWinProc)RE_CODE(0x00564739))

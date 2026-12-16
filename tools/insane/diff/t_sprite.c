@@ -3,7 +3,7 @@
 // and 0 sized dimensions. The scans read outside the bitmap, so every image sits in a randomly filled arena block.
 // Compared: the rect, the whole heap and globals. Run: tools/insane/diff/runh.sh t_sprite [cases]
 #include "h.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 #include "Libs/crazyBastard/source/videoRogue/SpriteTrim.c"
 
 typedef void (__cdecl *TrimFn)(InsaneRect*, InsaneBitmap*);

@@ -1,7 +1,7 @@
 // X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
-#include "simulation/craft_fire.h"
-#include "simulation/craft_tuning.h"
-#include "simulation/sim.h"
+#include "craft/craft_fire.h"
+#include "craft/craft_tuning.h"
+#include "main/sim.h"
 
 // Per-craft vars of the X-wing callbacks.
 typedef struct XwingVars XwingVars;

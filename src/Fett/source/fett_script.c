@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/fett.h"
+#include "Fett/source/fett.h"
 
 #define g_svcFileOpen RE_GLOBAL(0x00708644, void **)  // FILE service: slot 0 open(name, mode)
 #define g_svcDir RE_GLOBAL(0x0070863C, void **)       // DIRECTORY service: 0 open(name, mode), 1 close, 2 read(f, buf, n), 5 seek(f, pos, whence)

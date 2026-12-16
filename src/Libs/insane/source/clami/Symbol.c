@@ -11,14 +11,14 @@
 //     and decomp/docs/insane_script.md). The tokenizer half (0x0051927d..0x0051c12c) was put
 //     under FILE/stdfile.c by the function map; it is clami code, called here through RE_FUNC.
 //
-// Types: decomp/include/insane/script.h (mirror of types/73_insane_script.h).
+// Types: decomp/src/Libs/insane/source/clami/script.h (mirror of types/73_insane_script.h).
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/script.h"
+#include "Libs/insane/source/clami/script.h"
 
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Symbol.c";
 

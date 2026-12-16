@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 static const char kTextSrc[] = "F:\\btm\\INSANE\\source\\TEXT\\Text.c";
 

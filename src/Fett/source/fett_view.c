@@ -10,8 +10,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define g_fileSvc RE_GLOBAL(0x00708644, void **)
 #define g_scriptSvc RE_GLOBAL(0x0070865C, void **)

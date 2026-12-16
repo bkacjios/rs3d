@@ -3,7 +3,7 @@
 // the globals and a hash of every service call and window proc message (arguments included).
 // Run: tools/fett/diff/run.sh t_win [seeds] [steps]      Mutations: -DMUT=n (see the MUT_ lines in the sources via sed)
 #include "h.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 #include "Libs/insane/source/window/winobj.c"
 #include "Libs/insane/source/window/window.c"
 

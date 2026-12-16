@@ -9,7 +9,7 @@
 #include <windows.h>
 
 #include "re/hook.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 
 #define g_directoryHost      RE_GLOBAL(0x006b90cc, LecShareHost *)
 #define g_directoryHostParam RE_GLOBAL(0x006b90d0, void *)

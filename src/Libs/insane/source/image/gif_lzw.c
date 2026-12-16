@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
+#include "Libs/insane/source/insane.h"
 
 typedef s32(__cdecl *LzwReadFn)(void *f, void *buf, s32 len);
 

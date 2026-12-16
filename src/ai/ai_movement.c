@@ -1,15 +1,15 @@
 // AI movement controller (src/ai/ai_movement.c, 0x00403509..0x0040aa5c): path following
 // (mode 1), roaming inside a sphere (mode 2) or a box (mode 3) around an area actor, and
-// chasing the player round obstacles (mode 4). The state lives in AiRec.move (include/simulation/craft.h).
+// chasing the player round obstacles (mode 4). The state lives in AiRec.move (src/craft/craft.h).
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/sim.md.
-#include "simulation/ai.h"
+#include "ai/ai.h"
 #include <string.h>
-#include "simulation/craft.h"
-#include "simulation/craft_fn.h"
-#include "simulation/craft_fire.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
-#include "missions/objects.h"   // Actor_Find, g_GameCounters
+#include "craft/craft.h"
+#include "craft/craft_fn.h"
+#include "craft/craft_fire.h"
+#include "main/extern.h"
+#include "main/sim.h"
+#include "Objects/objects.h"   // Actor_Find, g_GameCounters
 
 #define g_AiMoveCache     RE_ARRAY(0x007064A4, u8)    // World_GetHeight cache
 #define g_AiGameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80]

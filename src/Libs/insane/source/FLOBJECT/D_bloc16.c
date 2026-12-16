@@ -2,8 +2,8 @@
 // generic bitmap blit / pixel format conversion routines that live in the same object file.
 // Original: F:\btm\INSANE\source\FLOBJECT\D_bloc16.c. Format: decomp/docs/smush.md section 5.
 #include "re/hook.h"
-#include "audio/asmsym.h"
-#include "insane/video.h"
+#include "musyx/asmsym.h"
+#include "Libs/insane/source/ANIMATE/video.h"
 
 #include <string.h>
 

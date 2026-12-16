@@ -3,8 +3,8 @@
 // scaled. The source bitmap only supplies per-pixel alpha, the colour comes from `color`.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "re/hook.h"
-#include "insane/core.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/core.h"
+#include "Fett/source/fett.h"
 
 RE_FUNC(0x0052F874, s32, __cdecl, Bitmap_UnpackToRGBA, (const u8 *src, InsaneBitmap *bm, s32 count, u32 *palette, u8 *rgba));
 RE_FUNC(0x0053000E, s32, __cdecl, Bitmap_PackFromRGBA, (u8 *dst, InsaneBitmap *bm, s32 count, u32 *palette, const u8 *rgba));

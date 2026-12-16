@@ -6,8 +6,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close

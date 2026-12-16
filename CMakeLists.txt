@@ -10,7 +10,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_EXTENSIONS ON)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/re/prelude.h)
+add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/src/re/prelude.h)
 # MSVC 5 assumed neither strict aliasing nor undefined signed overflow, and the decompiled code reads the same
 # memory through different types everywhere. GCC miscompiled Model_RelocObjects without this (it used the value from
 # before the relocation).
@@ -55,7 +55,7 @@ else()
     add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 endif()
 set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
-target_include_directories(rogue_re PRIVATE include types)
+target_include_directories(rogue_re PRIVATE src types)
 target_compile_options(rogue_re PRIVATE
     -Wall -Wno-unused-function)
 if(RE_STANDALONE)
@@ -96,7 +96,7 @@ target_link_libraries(wshot PRIVATE gdi32 user32)
 add_library(rogue_camfix SHARED src/re/dllmain.c src/re/log.c src/re/hook.c src/main/camera.c
     tools/camfix/orig_math.c src/re/rogue_re.def)
 set_target_properties(rogue_camfix PROPERTIES PREFIX "" OUTPUT_NAME rogue_camfix)
-target_include_directories(rogue_camfix PRIVATE include types)
+target_include_directories(rogue_camfix PRIVATE src types)
 target_compile_definitions(rogue_camfix PRIVATE RE_NO_REPLAY)
 target_compile_options(rogue_camfix PRIVATE -O2 -Wall -Wno-unused-function)
 target_link_options(rogue_camfix PRIVATE -static -static-libgcc -s
@@ -109,7 +109,7 @@ add_library(iforce2_camfix SHARED src/re/dllmain.c src/re/log.c src/re/hook.c
     src/main/camera.c tools/camfix/orig_math.c tools/camfix/iforce2_proxy.c
     tools/camfix/iforce2_proxy.def)
 set_target_properties(iforce2_camfix PROPERTIES PREFIX "" OUTPUT_NAME IFORCE2)
-target_include_directories(iforce2_camfix PRIVATE include types)
+target_include_directories(iforce2_camfix PRIVATE src types)
 target_compile_definitions(iforce2_camfix PRIVATE RE_NO_REPLAY)
 target_compile_options(iforce2_camfix PRIVATE -O2 -Wall -Wno-unused-function)
 target_link_options(iforce2_camfix PRIVATE -static -static-libgcc -s

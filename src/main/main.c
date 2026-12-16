@@ -2,9 +2,9 @@
 // getters and small helpers of the game executable's main module.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/game.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "main/game.h"
 
 #include <string.h>
 

@@ -11,7 +11,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/script.h"
+#include "Libs/insane/source/clami/script.h"
 
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Code.c";
 

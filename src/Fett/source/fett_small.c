@@ -6,8 +6,8 @@
 // 19 slot FettScrObjVtbl; slots a class does not need point at an empty function of its own
 // (MSVC emits one per class). They are all hooked so that nothing in the shell still runs original code.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 // ---- originals still called by address ---------------------------------------------------------
 RE_FUNC(0x004E8D94, u8, __cdecl, KbdMod_GetKeyState, (s32 scan));

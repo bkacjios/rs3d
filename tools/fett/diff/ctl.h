@@ -1,7 +1,7 @@
 // Shared stubs for the control tests: TEXT / MOUSE / KEYBOARD / TIMER services and the bitmap drawing helpers as
 // tracing stubs (every argument goes into the trace hash, so the original and our C must make the same calls).
 #include "h.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 #include <stdarg.h>
 
 static uint64_t acc; static uint64_t trb[2][200000]; static int trn[2], trsel=-1;
@@ -50,7 +50,7 @@ static void __cdecl s_present(InsaneBitmap*b,s32 x,s32 y,InsaneRect*r){ ID(5); m
 static void __cdecl s_palette(const u8*s){ ID(6); mix((u32)s); }
 static void __cdecl s_hostError(const char*s,...){ ID(7); mixstr(s); }
 static void __cdecl s_clear(InsaneBitmap*b,u8 v){ ID(8); mixbmp(b); mix(v); }
-// the window sources call the bitmap helpers of fett/bitdraw.h by name; these forward to the address, where ctl_patch put the tracing stubs
+// the window sources call the bitmap helpers of Libs/insane/source/window/bitdraw.h by name; these forward to the address, where ctl_patch put the tracing stubs
 void __cdecl Bitmap_FillFrame(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c0,s32 c1,s32 c2){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32,s32,s32))0x5b8d30)(bm,clip,x,y,w,h,c0,c1,c2); }
 void __cdecl Bitmap_XorRect(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32))0x5b8df0)(bm,clip,x,y,w,h,c); }
 void __cdecl Bitmap_OutlineRect(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32))0x5b8f90)(bm,clip,x,y,w,h,c); }

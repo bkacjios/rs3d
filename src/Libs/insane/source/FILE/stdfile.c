@@ -10,7 +10,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 
 #define g_stdfileHost      RE_GLOBAL(0x006b898c, LecShareHost *)
 #define g_stdfileHostParam RE_GLOBAL(0x006b8994, void *)

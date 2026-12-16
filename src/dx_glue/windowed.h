@@ -2,7 +2,7 @@
 // Every call site in the decompiled code is guarded by windowed_Enabled() and marked `// WINDOWED:`;
 // with RE_WINDOWED unset none of this runs and the hooked functions behave as the original.
 #pragma once
-#include "renderer/d3d.h"
+#include "dx_glue/d3d.h"
 
 int windowed_Enabled(void);                     // env RE_WINDOWED=1 (read once)
 u32 windowed_Setup(void* hwnd);                 // restyle + subclass the main window; returns DDSCL_NORMAL

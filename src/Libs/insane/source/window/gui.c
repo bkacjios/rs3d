@@ -9,8 +9,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define g_guiFont RE_GLOBAL(0x0072B520, TextFont *) // font set of the text service (not a bitmap)
 #define g_guiFontW RE_GLOBAL(0x0072B524, s32)

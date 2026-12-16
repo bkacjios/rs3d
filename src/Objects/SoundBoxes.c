@@ -7,7 +7,7 @@
 // one shrunk by `innerScale`) is the area where the enter song actually starts; the outer one is where the
 // player has to leave to trigger the leave song (hysteresis). A cooldown and a leave countdown can retire
 // the box (the handler then deletes the object).
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\SoundBoxes.c";
 

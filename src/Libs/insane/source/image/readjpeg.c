@@ -8,8 +8,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "insane/insane.h"
+#include "Libs/insane/source/core.h"
+#include "Libs/insane/source/insane.h"
 
 // ---- libjpeg 6b in the EXE (cdecl) ----
 RE_FUNC(0x0053DDA0, void, __cdecl, jpeg_SetMemoryService, (MemoryVtbl * mem));   // INSANE addition (jmemnobs.c): stores the allocator

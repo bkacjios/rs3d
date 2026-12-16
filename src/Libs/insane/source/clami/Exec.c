@@ -16,7 +16,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/script.h"
+#include "Libs/insane/source/clami/script.h"
 
 enum {
     ERR_NOSPACE = (s32)0xffffff12, ERR_PTREXPECTED = (s32)0xffffff13, ERR_BADCOND = (s32)0xffffff14,

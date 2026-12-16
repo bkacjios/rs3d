@@ -22,7 +22,7 @@
 // restarts a loop at the end of a block without the key / tail test (that block is unreachable); the reverb state is never
 // initialised.
 #include "re/hook.h"
-#include "audio/asmsym.h"
+#include "musyx/asmsym.h"
 
 #include <stdint.h>
 

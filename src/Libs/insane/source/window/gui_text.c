@@ -2,8 +2,8 @@
 // pointer (0x72b554) and the current font (0x72b520); slot 3 measures one dimension, slot 2 the other.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define g_guiFont RE_GLOBAL(0x0072B520, s32)
 #define g_guiRoot_t RE_GLOBAL(0x0072B52C, u8 *)

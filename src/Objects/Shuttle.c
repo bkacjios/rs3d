@@ -1,6 +1,6 @@
 // Object type Shuttle (original src/Objects/Shuttle.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004A9BB7: one-shot positional sound 0x50
 __attribute__((noinline)) void __cdecl Shuttle_PlaySfx_50_A(HalVec3* pos)

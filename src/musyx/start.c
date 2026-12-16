@@ -3,7 +3,7 @@
 // macStart (0058e3c4) allocates a voice and points it at the macro. __fastcall: ECX = id|prio|maxVoices
 // (macroId << 16 | prio << 8 | max voices), EDX = alloc id (or key for synthStartSound).
 #include <stdint.h>
-#include "audio/lib.h"
+#include "musyx/lib.h"
 
 void* __fastcall dataGetKeymap(u16 id);
 void* __fastcall dataGetLayer(u16 id, u16* count);

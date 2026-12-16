@@ -15,7 +15,7 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/file.h"
+#include "Libs/insane/source/FILE/file.h"
 
 static const char kSrcFile[] = "D:\\Scoundrel\\Libs\\insane\\source\\FILE\\Cache.c";
 enum { kSectorShift = 11, kSector = 1 << kSectorShift };

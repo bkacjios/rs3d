@@ -13,7 +13,7 @@
 #include <signal.h>
 #include <setjmp.h>
 #include "re/hook.h"
-#include "insane/script.h"
+#include "Libs/insane/source/clami/script.h"
 
 // ---------------------------------------------------------------------------------------------
 // hook registry (RE_HOOK from the linked sources)

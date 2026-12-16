@@ -1,11 +1,11 @@
 // Libs/insane/source/window/win_palette.c: the colour grid control ("list" in the GUI service table, created by
 // Win_CreatePalette): 16 x 16 cells, cell n shows palette colour n (n = column * 16 + row). Colours from `first` on
 // (`count` of them) can be marked with the mouse; a marked cell gets a bar at its right side. Decompiled from ROGUE
-// SQUADRON.EXE v1.0. Record: GuiPaletteCtl (include/fett/window.h).
+// SQUADRON.EXE v1.0. Record: GuiPaletteCtl (src/Libs/insane/source/window/window.h).
 #include <string.h>
 
 #include "re/hook.h"
-#include "fett/window.h"
+#include "Libs/insane/source/window/window.h"
 
 // 00563591: paints the grid. Cells outside [first, first + count) are drawn as a 2 x 2 checker of the frame colour and
 // their palette colour; colours inside are solid, with a vertical bar in the text colour at the right edge when marked.

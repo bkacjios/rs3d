@@ -1,6 +1,6 @@
 // Private to src/world: the level map, the cached terrain tiles and the lights on them.
 #pragma once
-#include "simulation/extern.h"
+#include "main/extern.h"
 #include "world_local.h"
 
 // Terrain tile record of the map resource (0x1e bytes).

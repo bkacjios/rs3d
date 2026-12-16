@@ -2,8 +2,8 @@
 // 16 slots at 007acee0 (12 bytes: persistent, id, data); ids are increasing serials.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "gsys/input.h"
 
 #include <windows.h>
 

@@ -8,7 +8,7 @@
 #pragma GCC optimize("excess-precision=standard")
 #include <string.h>
 #include "re/hook.h"
-#include "renderer/glide.h"
+#include "glide_glue/glide.h"
 
 RE_FUNC(0x00581510, void, __fastcall, light_ShadeVertices, (f32* out, const u16* vtx, const void* rgba, const u16* nrm, u32 polyFlags));
 

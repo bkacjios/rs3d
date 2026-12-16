@@ -1,8 +1,8 @@
 // Glide backend, DLL loading and device enumeration (glide.c): 0x00576850, 0x00576880, 0x00576bd0.
 #include <windows.h>
 #include "re/hook.h"
-#include "renderer/glide.h"
-#include "platform/gsys.h"
+#include "glide_glue/glide.h"
+#include "gsys/gsys.h"
 
 RE_FUNC(0x005A3C30, char*, __cdecl, CRT_getenv, (const char* name));
 RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));

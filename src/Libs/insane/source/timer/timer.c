@@ -8,7 +8,7 @@
 #include <windows.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 
 enum { kTimerSlots = 20, kTickMs = 16, kTickIncrement = 0x4DAE /* 1193180 / 60 */ };
 

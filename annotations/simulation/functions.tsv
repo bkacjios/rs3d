@@ -115,7 +115,7 @@
 0040d1a7	Awing_Handler	s32 __cdecl Awing_Handler(GameObj *obj, s16 msg, f32 *data)	player A-wing object (vars 0x4c): create/destroy/update/draw/hit/reset
 # --- src/craft/cockpit.c
 0040d660	Cockpit_HitShake	void __cdecl Cockpit_HitShake(CraftVars *cv, HalVec3 *dir, f32 strength)	cockpit sway from a hit; strength is pushed but not read
-0040d762	Cockpit_Handler	s32 __cdecl Cockpit_Handler(GameObj *obj, s16 msg, void *data)	cockpit model object (CockpitVars, simulation/cockpit_view.h)
+0040d762	Cockpit_Handler	s32 __cdecl Cockpit_Handler(GameObj *obj, s16 msg, void *data)	cockpit model object (CockpitVars, craft/cockpit_view.h)
 0040df80	Cockpit_InitLights	void __cdecl Cockpit_InitLights(void *ck, u8 craftType)	was Cockpit_UpdateGauges: warning-light meshes (ckpg*)
 0040e09d	Cockpit_UpdateLights	void __cdecl Cockpit_UpdateLights(void *ck, u8 craftType, f32 dt)	was Cockpit_UpdateDisplay: blink phases
 0040e33a	Cockpit_FindNamed	HalObject ** __cdecl Cockpit_FindNamed(char *name)	Model_FindNamed2C on the cockpit instance
@@ -168,7 +168,7 @@
 0041416d	CraftFx_DamageSpeech	void __cdecl CraftFx_DamageSpeech(CraftVars *cv)	pilot hit comment, every 5 s at most, 50 %
 004143ff	CraftFx_Kill	void __cdecl CraftFx_Kill(CraftVars *cv)	shields -1, speech 0xf9, Craft_Die
 00414437	CraftFx_ExplosionRumble	u8 __cdecl CraftFx_ExplosionRumble(CraftVars *listener, f32 *pos, f32 a, f32 radius, f32 b)	with a craft: set the rumble listener; else rumble (FF 0x10) within radius*5 (7)
-00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine sound object of a craft: pitch from speed and dive (EngineSound, simulation/glow.h)
+00414510	EngineSound_Handler	s32 __cdecl EngineSound_Handler(GameObj *obj, s16 msg, void *data)	engine sound object of a craft: pitch from speed and dive (EngineSound, craft/glow.h)
 00414850	Glow_LoadTexture	u16 __cdecl Glow_LoadTexture(char *name)	canopy env-map material (g_GlowMaterial); also used by the frontend
 00414948	Glow_MapCanopy	void __cdecl Glow_MapCanopy(HalObject *obj, HalMatrix *m, HalVec3 *eye)	was Glow_DrawSprite: wnd_a UVs from the view direction
 00414c25	Glow_MapChrome	void __cdecl Glow_MapChrome(HalObject *obj, HalMatrix *m, HalVec3 *eye)	was Glow_DrawBeam: crm_a/b UVs from the reflected view direction (normal not rotated)
@@ -244,7 +244,7 @@
 0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	as Trails_KillAll, but state TRAILST_OFF until Trails_Reset (craft dying)
 0041e852	Trails_Reset	void __cdecl Trails_Reset(u8 player)	
 0041e8c9	Trails_Clear	void __cdecl Trails_Clear(CraftVars *cv)	glow: prev speed = cv->speed, scale 1
-0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, u8 player, void *params)	wing-tip trails from the craft trail table (include/simulation/trails.h)
+0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, u8 player, void *params)	wing-tip trails from the craft trail table (src/craft/trails.h)
 0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(CraftVars *cv)	glw_a, glw_b quads by craft type
 0041ee5a	Trails_Free	void __cdecl Trails_Free(u8 player)	
 # --- src/craft/vwing.c
@@ -344,7 +344,7 @@
 004ca9d0	Map_AllocNode	void __cdecl Map_AllocNode(void *actor, ObjFrame *frame)	free map node -> head of the trigger grid cell under frame->pos (kind 3); "PANIC: running out of map nodes"; eax unused by callers
 004cab56	L3d_Load	void * __cdecl L3d_Load(const char *level)	loads <level>/dat: relocates the actor tables and name table, area marks, spawn trigger grid, pending actors, model packages opkg and opkg2. Returns the file while g_FrontendActive is 1 (nothing else done then), else 0
 004cba16	L3d_Free	void __cdecl L3d_Free(void)	frees pending actors, actor table, trigger grid
-004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040); returns a LevelActor (include/simulation/object.h), NULL if unknown
+004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040); returns a LevelActor (src/main/object.h), NULL if unknown
 004cba60	Actor_FindIn	void * __cdecl Actor_FindIn(void *table, char *name)	hash = h*33 + c (start 0xffff, u16), 256 buckets at table+0x44 of {actor, name}, ended by actor == -1
 004cbb36	Actor_GetPosition	void * __cdecl Actor_GetPosition(void *table, u32 *out, char *name)	returns the actor; out = dwords +0x1c, +0x20, [0x1c]*12+[0x20] (integer maths on float bits, garbage; callers ignore it)
 004cbb8e	L3d_UpdateTriggers	void __cdecl L3d_UpdateTriggers(void)	per frame: viewer position (player frame or 00704060 in fixed-camera mode)

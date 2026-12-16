@@ -7,9 +7,9 @@
 #include <string.h>
 #include <math.h>
 #include "re/hook.h"
-#include "audio/types.h"
-#include "audio/sal.h"
-#include "audio/sal_fpu.h"
+#include "musyx/types.h"
+#include "musyx/sal.h"
+#include "musyx/sal_fpu.h"
 
 #define g_dsMixSemaphore RE_GLOBAL(0x006E195C, HANDLE)
 #define g_dsPaused       RE_GLOBAL(0x006E1964, u8)

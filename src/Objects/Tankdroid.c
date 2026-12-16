@@ -1,6 +1,6 @@
 // Object type TankDroid (original src/Objects/Tankdroid.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004AD4BB: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl TankDroid_PlaySfx_21(HalVec3* pos)

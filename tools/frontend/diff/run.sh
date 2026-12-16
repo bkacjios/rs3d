@@ -5,4 +5,4 @@
 D=$(cd "$(dirname "$0")/../../.." && pwd)
 T=${TMPDIR:-/tmp}/re_diff6_$1_$$
 gcc -m32 -std=gnu23 -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w -DRE_ROOT="\"$(dirname "$D")\"" \
-    $EXTRA -I"$D/tools/frontend/diff" -I"$D/include" -I"$D/types" -I"$D/src" -g "$D/tools/frontend/diff/$1.c" -o "$T" -lm && shift && "$T" "$@"; r=$?; rm -f "$T"; exit $r
+    $EXTRA -I"$D/tools/frontend/diff" -I"$D/types" -I"$D/src" -g "$D/tools/frontend/diff/$1.c" -o "$T" -lm && shift && "$T" "$@"; r=$?; rm -f "$T"; exit $r

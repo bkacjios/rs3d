@@ -1,6 +1,6 @@
 // Object type Yacht (original src/Objects/Yachts.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004C2AFD: one-shot positional sound 0x23
 __attribute__((noinline)) void __cdecl Yacht_PlaySfx_23(HalVec3* pos)

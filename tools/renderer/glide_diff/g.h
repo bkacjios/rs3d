@@ -1,7 +1,7 @@
 // Glide logging stubs for the differential tests: every Glide call mixes its arguments (and result) into `acc`, so the
 // original code and our C are compared by what they ask Glide to do. The function table lives at 006d1330..006d1510.
 #include "h.h"
-#include "renderer/glide.h"
+#include "glide_glue/glide.h"
 
 static uint64_t acc; static void mix(uint64_t v){ acc=(acc^v)*0x100000001b3ull+0x9e37; }
 static void mixf(float f){ uint32_t u; memcpy(&u,&f,4); mix(u); }

@@ -5,11 +5,11 @@
 // order with the same arguments and leave identical memory. Run: tools/platform/diff/run.sh t_shell [runs]
 #include "h.h"
 #include <stdarg.h>
-#include "platform/base.h"
-#include "platform/gsys.h"
-#include "platform/input.h"
-#include "platform/game.h"
-#include "renderer/hal.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
+#include "gsys/input.h"
+#include "main/game.h"
+#include "hal/hal.h"
 #include "pc/pc_shell_fett.c"
 
 static uint64_t acc; static void mix(uint64_t v){ acc=acc*0x100000001b3ull+v+0x9e37; }

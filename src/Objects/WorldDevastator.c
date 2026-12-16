@@ -1,6 +1,6 @@
 // Object type Devastator (original src/Objects/WorldDevastator.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004BA736: one-shot positional sound 0x23
 void __cdecl Devastator_PlaySfx_23(HalVec3* pos)

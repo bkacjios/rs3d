@@ -1,8 +1,8 @@
 // Libs/insane/source/window/dlg_small.c: small window procedures of the dialog module.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define F(p, off) (*(s32 *)((u8 *)(p) + (off)))
 

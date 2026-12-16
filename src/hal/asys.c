@@ -2,7 +2,7 @@
 // (ATAT/ATST/...). A clip (AsysData) holds tracks; a track animates one node of a model's node
 // tree. A handle (1..32) names an instance (AsysSlot) that binds a clip to the matrices of a node tree.
 #include "re/hook.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));

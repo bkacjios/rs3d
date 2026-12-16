@@ -1,4 +1,4 @@
-// Differential test of the library replacements of the RE_STANDALONE build (include/re/libs_crt.h, third_party/patches) and of
+// Differential test of the library replacements of the RE_STANDALONE build (src/re/libs_crt.h, third_party/patches) and of
 // gif_lzw.c against the library code in the original EXE: x87 math (all 80 bits of st(0), several control words), qsort
 // and bsearch (order of equal elements, sequence of compare calls), gz files through the FILIO service (read, seek, write),
 // JPEG files (every scan line) and GIF files (every pixel).
@@ -10,7 +10,7 @@
 typedef uint64_t u64;
 #define KEEP __attribute__((used))
 #include "re/libs_crt.h"
-#include "insane/core.h"
+#include "Libs/insane/source/core.h"
 #include "Libs/insane/source/image/gif_lzw.c"
 #include "zlib.h"
 #define JPEG_HEADER_ONLY

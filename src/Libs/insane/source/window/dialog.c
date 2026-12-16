@@ -1,8 +1,8 @@
 // Libs/insane/source/window/dialog.c: the GUI module's dialog helpers (Dlg_*): string input wrappers, window
 // procs of the small modal dialogs, progress window close. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 typedef struct DlgMemSvc {   // GUI memory service (pointer at 0x72b54c)
     void *(*Alloc)(u32 size, const char *file, s32 line);

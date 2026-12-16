@@ -1,7 +1,7 @@
 // Texture downscaling used by the object resource loader (downscale.c, 0x00469130..0x00469b6f): halve an RGB24
 // texture in place when the load flags ask for a lower texture quality.
 #include "re/hook.h"
-#include "renderer/renderfx.h"
+#include "main/renderfx.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));

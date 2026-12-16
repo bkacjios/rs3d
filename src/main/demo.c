@@ -1,9 +1,9 @@
 // Demo / attract playback state (platform; funcmap files these under controller.c).
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/game.h"
-#include "platform/input.h"
+#include "gsys/base.h"
+#include "main/game.h"
+#include "gsys/input.h"
 
 #define g_GameInfo             RE_GLOBAL(0x00704220, GameInfo)
 #define g_Unk704fe0            RE_GLOBAL(0x00704FE0, u16)   // low half of a u32

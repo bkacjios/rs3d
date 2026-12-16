@@ -1,6 +1,6 @@
 // Object type Tie (original src/Objects/TIE_Fighter.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "missions/objects.h"
+#include "Objects/objects.h"
 
 // 0x004AFD28: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl Tie_PlaySfx_21_A(HalVec3* pos)

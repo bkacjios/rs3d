@@ -1,7 +1,7 @@
 // INSANE "page resource": one image cut into cells by grid lines, used for fonts / button strips.
 // Original: F:\btm\INSANE\source\ANIMATE\Pageres.c (ANIMRES=insane_page).
 #include "re/hook.h"
-#include "insane/video.h"
+#include "Libs/insane/source/ANIMATE/video.h"
 
 #include <string.h>
 

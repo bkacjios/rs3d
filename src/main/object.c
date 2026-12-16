@@ -3,9 +3,9 @@
 //
 // "object.c" in the original is the model side of an object: ObjFrame (position + forward/up
 // vectors) and the model packages ("opkg": .HMT materials + .HOB models) with their instances.
-#include "simulation/object.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
+#include "main/object.h"
+#include "main/extern.h"
+#include "main/sim.h"
 #include <stdio.h>
 #include <string.h>
 

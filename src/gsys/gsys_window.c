@@ -1,8 +1,8 @@
 // gsys/boot.c: WinMain, the "HALClass" window procedure and the message pump.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. Platform layer of the Factor 5 HAL/GSYS.
 #include "re/hook.h"
-#include "platform/base.h"
-#include "platform/gsys.h"
+#include "gsys/base.h"
+#include "gsys/gsys.h"
 
 #include <windows.h>
 

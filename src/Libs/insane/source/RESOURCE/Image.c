@@ -9,8 +9,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/core.h"
-#include "fett/bitdraw.h" // Rle_Encode
+#include "Libs/insane/source/core.h"
+#include "Libs/insane/source/window/bitdraw.h" // Rle_Encode
 
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\RESOURCE\\Image.c";
 

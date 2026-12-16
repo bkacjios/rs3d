@@ -9,8 +9,8 @@
 #include <string.h>
 
 #include "re/hook.h"
-#include "insane/insane.h"
-#include "fett/fett.h"
+#include "Libs/insane/source/insane.h"
+#include "Fett/source/fett.h"
 
 #define g_guiSlots RE_GLOBAL(0x00708640, void **)       // GUI service table
 #define g_fileDb RE_GLOBAL(0x00708660, void **)         // [0] load text file (&text, &size, path) 0 ok, [1] free(&text)

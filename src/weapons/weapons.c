@@ -1,7 +1,7 @@
 // Projectile spawning (src/weapons/weapons.c, 0x004c3d33..). Decompiled from ROGUE SQUADRON.EXE
 // v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
-#include "simulation/weapons.h"
-#include "audio/sfx.h"
+#include "weapons/weapons.h"
+#include "main/sfx.h"
 
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
 // +0x18 missiles (10, 11, 14), +0x20 type 12, +0x28 type 13, +0x38 default for player 0's shots.

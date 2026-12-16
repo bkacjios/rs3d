@@ -5,7 +5,7 @@
 // text layout (Font_Layout/Font_SetText), FontFade create/update/set text, FontGlow create/start.
 // Font_Load and FontGlow_Update: see the end of the file.
 #include "frontend/common.h"
-#include "renderer/hal.h"
+#include "hal/hal.h"
 #include <stdio.h>
 
 // HAL / data bindings used by Font_Load, Font_LoadEffectMaterials and FontGlow_CreateGlowLayer.

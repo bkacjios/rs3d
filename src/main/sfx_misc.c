@@ -2,12 +2,12 @@
 // walker-leg finder. Both sit next to TextResource.c in the EXE but are not text related (funcmap placement is
 // provisional).
 #include "re/hook.h"
-#include "renderer/hal.h"
-#include "simulation/extern.h"
-#include "simulation/sim.h"
-#include "simulation/camera.h"
+#include "hal/hal.h"
+#include "main/extern.h"
+#include "main/sim.h"
+#include "main/camera.h"
 
-#include "audio/types.h"
+#include "musyx/types.h"
 
 // hal_material (renderer), __fastcall
 RE_FUNC(0x00569B00, u16, __fastcall, hal_MaterialFind, (const char* name));
