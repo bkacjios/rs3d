@@ -170,7 +170,8 @@ u32 __cdecl Level_GetCraftMaskBasic(s32 level);
 
 // 0044a4fc: briefing hint text of font 2 layer 1: strings 0x48 (+ 0x4b when the 0x400 progress bit
 // is set), "0x4d\n0x4a", then (0x4b when bit 0x20000 is set) + 0x4c. The Y position is -3 when exactly
-// one craft (excluding bit 8) is available for `level`, else 208.
+// one craft (excluding bit 8) is available for `level`, else -0x30 (the original's `and al,0xd3` masks only
+// the low byte: -1 -> -0x2d, - 3 = -0x30).
 void __cdecl Bridge_SetBriefingText(u8 level)
 {
     char text[0x100];
@@ -187,7 +188,7 @@ void __cdecl Bridge_SetBriefingText(u8 level)
     sprintf(text + strlen(text), "%s\n%s", s4d, s4a);
     const char* b = (flags & 0x20000) ? TextRes_GetString(0x4b) : (const char*)0x00649274;
     sprintf(text + strlen(text), "%s%s", b, TextRes_GetString(0x4c));
-    s16 y = (count == 1) ? -3 : 0xd0;
+    s16 y = (count == 1) ? -3 : -0x30;
     Font_SetText(2, text, 1, -0x140, y);
     Font_SetLayerColour(2, 1, (u8*)0x005F24D4);
 }

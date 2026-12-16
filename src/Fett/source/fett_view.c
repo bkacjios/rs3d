@@ -70,8 +70,9 @@ s32 __cdecl FettGui_SetCursor(s32 cursor)
         return old;
     if (cursor >= 0)
         g_cursorCur = cursor;
-    // the clear colour is 0xff for indexed bitmaps and 0x100 otherwise
-    Bitmap_ClearValue(g_cursorBmp, 0xff + (g_cursorBmp->kind != 0));
+    // the clear colour is 0xff for indexed bitmaps (kind 0) and 0 otherwise: the original's `and cl,1` masks
+    // only the low byte, so -1 -> 0xffffff01, + 0xff = 0
+    Bitmap_ClearValue(g_cursorBmp, g_cursorBmp->kind != 0 ? 0 : 0xff);
     s32 hot[2] = {0, 0};
     u32 w = ((u32(__cdecl *)(void *, s32))g_pictSvc[5])(g_cursorPic, g_cursorCur);
     u32 h = ((u32(__cdecl *)(void *, s32))g_pictSvc[6])(g_cursorPic, g_cursorCur);
