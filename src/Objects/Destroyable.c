@@ -234,7 +234,7 @@ s32 __cdecl Destroyable_Handler(GameObj* obj, s16 msg, void* data)
                 if (v > 3.0f)
                     v = 3.0f;
                 Object_GetCenter(VarAt(void*, vars, 0x30), &center);
-                (void)World_GetHeight(center.x, center.z, g_HeightCache, NULL);
+                center.y = World_GetHeight(center.x, center.z, g_HeightCache, NULL);   // the smoke starts on the ground
                 f32 size = (RE_GLOBAL(0x00704240, u32) & 1) ? v / 1.5f : v;
                 Sfx_SpawnSmokeEmitter(&center, -1, size, 0.8f * big, 0.8f * big,
                                       ((f32)(crt_fabs(Obj_RandSigned(64.0f)) + 1.5)));
