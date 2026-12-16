@@ -1388,3 +1388,59 @@ Backdrop* __cdecl Cutscene_CreateBackdrop(const char* name, u16 w, u16 h, s8 mod
     return b;
 }
 RE_HOOK(0x00431F8F, Cutscene_CreateBackdrop);
+
+RE_FUNC(0x00469060, void*, __cdecl, Data_LoadResourceEx, (const char* name, u16 memFlags));
+RE_FUNC(0x004876F2, void, __cdecl, SfxObj_InitEffects, (void));
+RE_FUNC(0x004CF997, void, __cdecl, TileCache_Nop1, (u32 arg));
+RE_FUNC(0x0042B1C2, void, __cdecl, Cutscene_CreateCrafts, (u8* script, s8 level, s8 pass));
+RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x0059ED00, u32, __cdecl, crt_strlen, (const char* s));
+
+// 0042a133: load the script resource "cuts/id<level>_<type name>" (type names at 005ecd08), apply
+// the craft models, allocate and reset one 0x13c byte slot per craft (slot+1 = length of the model
+// name without trailing digits/underscores, except "pl_crafts/t16"), then build the crafts (two passes
+// around the effect init), the extra objects and the sound lists. Level 0x13 with progress bit 1 uses
+// the V-wing for both ships.
+u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
+{
+    char name[0x20];
+    crt_sprintf(name, "cuts/id%d_%s", (u8)level, ((const char* const*)0x005ECD08)[type & 0xff]);
+    u8* script = (u8*)Data_LoadResourceEx(name, 0x100);
+    Cutscene_LoadCraftModel(script, (s8)RE_GLOBAL(0x00704221, u8));
+    RE_GLOBAL(0x0064775C, u16) = 0;
+    if ((u8)level == 0x13 && (RE_GLOBAL(0x00704248, u32) & 2)) {
+        crt_strcpy((char*)(script + 0x1d58), "pl_crafts/vwing");
+        crt_strcpy((char*)(script + 0x1e3c), "pl_crafts/vwing");
+    }
+    g_CsSlots = (u8*)gsys_malloc((u32)*(u16*)(script + 0x4a) * 0x13c, 0x100);
+    CS_ASSERT(g_CsSlots != NULL, "cut_objs", 0x50e);
+    memset(g_CsSlots, 0, (u32)*(u16*)(script + 0x4a) * 0x13c);
+    for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8* slot = g_CsSlots + i * 0x13c;
+        slot[0] = 0;
+        *(u32*)(slot + 0x68) = 0x40a00000;   // 5.0f
+        *(u16*)(slot + 0xb8) = 0xffff;
+        hal_MtxIdentity((HalMatrix*)(slot + 0x88));
+        char* model = (char*)(script + 0x13d8 + i * 0x4c);
+        s32 k = (s32)crt_strlen(model) - 1;
+        slot[1] = (u8)k;
+        if (crt_strcmp(model, "pl_crafts/t16") != 0 && model[k] >= '0' && model[k] <= '9') {
+            while ((model[k] >= '0' && model[k] <= '9') || model[k] == '_')
+                k--;
+            g_CsSlots[i * 0x13c + 1] = (u8)k;
+        }
+    }
+    Cutscene_UpdateExtraObjects(script);
+    Cutscene_CreateCrafts(script, level, 0);
+    SfxObj_InitEffects();
+    Cutscene_CreateCrafts(script, level, 1);
+    if ((u8)level != 10)
+        TileCache_Nop1(0x5dc0);
+    Cutscene_ResetState(script);
+    for (u32 i = 0; i < 4; i++) {
+        ((u32*)0x00646810)[i] = 0xffffffff;
+        ((u32*)0x00647648)[i] = 0xffffffff;
+    }
+    return script;
+}
+RE_HOOK(0x0042A133, Cutscene_LoadScript);
