@@ -3,6 +3,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "re/hook.h"
 #include "simulation/object.h"
+#include "simulation/extern.h"
 #include "world_local.h"
 
 #define g_LevelActorTab   RE_GLOBAL(0x00704040, u8*)     // g_LevelActors (missions/objects.h)
@@ -32,6 +33,12 @@ ObjFrame* __cdecl Player_GetFrame(s32 player);             // world_water.c
 u32 __cdecl Cutscene_NoOp(void);                           // frontend/cutscene.c
 u16 __cdecl Actor_Spawn(void* actor);                      // Objects/WorldObjects.c
 s32 __cdecl Actor_CheckSpawnCondition(void* actor);        // Objects/WorldObjects.c
+s32 __cdecl Actor_GetStageCount(void* actor);              // Objects/WorldObjects.c
+void __cdecl Actor_ApplyEventResult(void* actor, u8 success); // Objects/WorldObjects.c
+void __cdecl Radar_ClearMarkers(void);                     // main/radar.c
+void __cdecl Radar_AddMarker(void* actor);                 // main/radar.c
+u16* __cdecl Player_GetZoneList(s32 player);               // world_water.c
+RE_FUNC(0x0056F5C0, void, __fastcall, l3d_DebugPrint, (const char* text));   // hal_DebugPrint
 
 // 0x004cba60: hash = h * 33 + c over the signed chars (start 0xffff, kept to 16 bits); the low
 // byte picks one of 256 buckets at table +0x44. NULL if the bucket is empty or has no match.
@@ -191,3 +198,172 @@ void __cdecl L3d_UpdateTriggers(void)
     L3d_UpdateTriggersAt(L3d_ViewerPos());
 }
 RE_HOOK(0x004CBB8E, L3d_UpdateTriggers);
+
+// Grid cell index of a world x/z position (clamped to the grid).
+static s32 L3d_CellOf(const f32* pos)
+{
+    s32 x = L3d_Cell((pos[0] - g_TrigGridX) / TRIG_CELL, g_TrigGridW);
+    s32 z = L3d_Cell((pos[2] - g_TrigGridZ) / TRIG_CELL, g_TrigGridH);
+    return z * g_TrigGridW + x;
+}
+
+// 0x004ca9d0: takes a node from the free list and puts it at the head of the grid cell under
+// frame->pos as a spawn trigger (kind 3) for the actor. The original returns nothing useful (eax
+// holds the node index in its low word); no caller reads it.
+void __cdecl Map_AllocNode(void* actor, const ObjFrame* frame)
+{
+    s32 cell = L3d_CellOf(&frame->pos.x);
+    u16 n = g_MapNodeFree;
+    if (n == 0xffff) {
+        l3d_DebugPrint("PANIC: running out of map nodes");
+        return;
+    }
+    MapNode* node = &g_MapNodes[n];
+    g_MapNodeFree = node->next;
+    if (g_MapNodeFree != 0xffff)
+        g_MapNodes[g_MapNodeFree].prev = 0xffff;
+    node->next = g_TrigGrid[cell];
+    if (node->next != 0xffff)
+        g_MapNodes[node->next].prev = n;
+    node->prev = 0xffff;
+    node->unk_06 = (u16)cell;
+    node->kind = MAPNODE_TRIGGER;
+    node->data = actor;
+    g_TrigGrid[cell] = n;
+}
+RE_HOOK(0x004CA9D0, Map_AllocNode);
+
+// 0x004cba16
+void __cdecl L3d_Free(void)
+{
+    gsys_free(g_PendingActors);
+    g_PendingActors = NULL;
+    gsys_free(g_LevelActorTab);
+    gsys_free(g_TrigGrid);
+}
+RE_HOOK(0x004CBA16, L3d_Free);
+
+// 0x004cc520: enter/leave test of the trigger zones in `zones` (0xffff-terminated) for the body's
+// position one step ahead (pos + vel * dt). An entry is the zone actor's index (& 0xfff) into the
+// level's zone table (actor table +0x3c), bit 14 = test x/z only, bit 15 = inside. A zone is a
+// sphere (cylinder with bit 14) of radius actor +0x1c; leaving needs the distance to exceed the
+// radius by a little (r^2 + 0.01). Zone actors of types 0x18/0x19 fire their event on enter (1) and
+// leave (0). Always returns 0.
+s32 __cdecl L3d_CheckZone(const ObjBody* body, f32 dt, u16* zones)
+{
+    if (*zones == 0xffff)
+        return 0;
+    u8** table = *(u8***)(g_LevelActorTab + 0x3c);
+    f32 px = body->vel.x * dt + body->frame.pos.x;
+    f32 py = body->vel.y * dt + body->frame.pos.y;
+    f32 pz = body->vel.z * dt + body->frame.pos.z;
+    for (; *zones != 0xffff; zones++) {
+        u16 id = *zones;
+        u8* zone = table[id & 0xfff];
+        const f32* zpos = (const f32*)(zone + 0x10);
+        // As in the original: each difference is squared as (exact) * (rounded to f32).
+        long double dx = (long double)px - zpos[0];
+        long double dz = (long double)pz - zpos[2];
+        f32 d2;
+        if (id & 0x4000) {
+            d2 = (f32)(dx * (f32)dx + dz * (f32)dz);
+        } else {
+            long double dy = (long double)py - zpos[1];
+            d2 = (f32)(dx * (f32)dx + dy * (f32)dy + dz * (f32)dz);
+        }
+        f32 r = *(f32*)(zone + 0x1c);
+        f32 r2 = r * r;
+        u16 type = *(u16*)zone;
+        if (id & 0x8000) {
+            r2 = (f32)((long double)r2 + 0.01);
+            if (d2 > r2) {
+                *zones = id & 0x7fff;
+                if (type >= 0x18 && type <= 0x19)
+                    Actor_ApplyEventResult(zone, 0);
+            }
+        } else if (!(d2 >= r2)) {
+            *zones = id | 0x8000;
+            if (type >= 0x18 && type <= 0x19)
+                Actor_ApplyEventResult(zone, 1);
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004CC520, L3d_CheckZone);
+
+// Appends id to a 0xffff-terminated list of `max` + 1 entries; does nothing when full.
+static void L3d_AddZone(u16* list, s32 max, u16 id)
+{
+    for (s32 i = 0; i < max; i++) {
+        if (list[i] == 0xffff) {
+            list[i] = id;
+            list[i + 1] = 0xffff;
+            return;
+        }
+    }
+}
+
+// 0x004cc6f5: after loading the level (L3d_Load): fills the radar markers (actor type 0x3a) and
+// hands each trigger zone (types 0x18 and 0x19 with one outcome block) to the actors it watches.
+// The zone's watcher list is a '|'-separated name string after a one-character prefix; "ply" is
+// player 0 (its CraftVars.zones), other names get the zone in their actor +0x34 list (11 entries).
+// The names are cut in place in the level data. A type 0x19 zone also sets bit 2 of the +0x4c
+// flags of the actor named at its +0x80 offset. Ghidra gave it one argument; it takes the actor
+// list and its count, and passes g_Difficulty to Actor_GetStageCount, which ignores it.
+void __cdecl L3d_LinkZones(u8** actors, s32 count)
+{
+    Radar_ClearMarkers();
+    u16* plyZones = Player_GetZoneList(0);
+    plyZones[0] = 0xffff;
+    for (; count > 0; actors++, count--) {
+        u8* a = *actors;
+        u32 flat = 0;
+        char* names;
+        switch (*(u16*)a) {
+        case 0x18:
+            names = (char*)a + *(s32*)(a + 0x58);
+            flat = *(u32*)(a + 0x34);
+            break;
+        case 0x19: {
+            flat = *(u32*)(a + 0x44);
+            names = (char*)a + *(s32*)(a + 0x68);
+            u8* t = Actor_Find((char*)a + *(s32*)(a + 0x80));
+            if (t != NULL)
+                *(u32*)(t + 0x4c) |= 4;
+            break;
+        }
+        case 0x3a:
+            Radar_AddMarker(a);
+            names = NULL;
+            break;
+        default:
+            names = NULL;
+            break;
+        }
+        if (names == NULL || Actor_GetStageCount(a) != 1)
+            continue;
+        u16 id = *(u16*)(a + 4);
+        if (flat != 0)
+            id |= 0x4000;
+        if (*names != 0)
+            names++;
+        while (*names != 0) {
+            char* end = names;
+            while (*end != 0 && *end != '|')
+                end++;
+            if (*end == 0)
+                end--;
+            else
+                *end = 0;
+            if (names[0] == 'p' && names[1] == 'l' && names[2] == 'y' && names[3] == 0) {
+                L3d_AddZone(plyZones, 0x3f, id);
+            } else {
+                u8* t = Actor_Find(names);
+                if (t != NULL)
+                    L3d_AddZone((u16*)(t + 0x34), 0xb, id);
+            }
+            names = end + 1;
+        }
+    }
+}
+RE_HOOK(0x004CC6F5, L3d_LinkZones);
