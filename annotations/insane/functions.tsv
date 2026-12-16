@@ -170,7 +170,7 @@
 0051adf5	Clami_ReadOperand	s32 Clami_ReadOperand(ClamiExec *ex, u32 *value, u32 *len)	clami: number/char/string/symbol operand; emits "$f" "$i" "$k" "$q" tokens
 0051bc84	Clami_ReadOperator	s32 Clami_ReadOperator(ClamiExec *ex, s32 unary)	clami: operator token (! % & * + - / : < = > ? ^ | ~ and doubles) to operator id; emits "$o<id>"
 0051c12c	Clami_ReadTerminator	s32 Clami_ReadTerminator(ClamiExec *ex, s32 inCall)	clami: ) , ; ] }, }; terminators (1..7); emits "$t<k>"
-0051c400	Pal_FindNearestColorFwd	void Pal_FindNearestColorFwd(void *pal, s32 first, s32 count, u32 r, u32 g, u32 b)	Palette quantizer (O_graph.c helpers, funcmap says stdfile.c). Forwards to 0050163b (the O_graph nearest-colour entry)
+0051c400	Pal_FindNearestColorFwd	s32 Pal_FindNearestColorFwd(void *pal, s32 first, s32 count, u32 r, u32 g, u32 b)	Palette quantizer (O_graph.c helpers, funcmap says stdfile.c). Forwards to 0050163b (the O_graph nearest-colour entry)
 0051c425	Pal_FindNearestColor	s32 Pal_FindNearestColor(u8 *pal, s32 first, s32 count, s32 r, s32 g, s32 b)	RGBX palette search, distance 3dr^2+5dg^2+2db^2; returns first + best
 0051c4e0	Pal_Histogram	void Pal_Histogram(PalBitmap *bm, s32 *rect, s32 *hist, s32 weight, s32 clear)	Adds weight per pixel index into hist[256] over rect {x,y,w,h} (0 = whole bitmap); clear zeroes hist first
 0051c61d	Pal_MedianCut	void Pal_MedianCut(u8 *colors, s32 *hist, s32 count, s32 boxCount, u8 *outPal, s32 *outWeight)	Median-cut of count RGBX colours weighted by hist into boxCount boxes (g_palBoxes), sorted by 3r+5g+2b; writes box means and weights

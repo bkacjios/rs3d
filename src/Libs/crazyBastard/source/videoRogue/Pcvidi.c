@@ -398,8 +398,7 @@ void __cdecl Sprite_Destroy(s32 *id)
 }
 RE_HOOK(0x004E5FFD, Sprite_Destroy);
 
-// @ 0x004e6128  Sprite_TrimTransparent: no callers; shrinks rect->w/h past fully transparent
-// trailing rows/columns (8-bit: index 0xff, 32-bit: alpha 0). Not hooked: the original stays.
+// @ 0x004e6128  Sprite_TrimTransparent: see SpriteTrim.c (kept apart from the Win32 code so it can be tested alone)
 
 // @ 0x004e636d  Sprite_SetImage   (SPRITE+0x08)
 // Copies `image` (or the rect `rect` of it) and its palette into the slot. An image without a palette
