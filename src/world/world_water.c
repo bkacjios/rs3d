@@ -107,7 +107,8 @@ static void World_InitTexAnimsDead(u32 start)
 // the count (0x4d99d3), so no terrain texture animates: World_GetTexAnim finds nothing and
 // World_UpdateTexAnims does nothing. The rest of the original body is World_InitTexAnimsDead.
 // Not hooked: the original stays in use (same effect), because the hook audit measures the
-// function by Ghidra's 0x20-byte extent, which has no ret.
+// function by Ghidra's 0x20-byte extent (up to the jmp), which has no ret; the real end is the
+// ret at 0x4d9b70 (size 0x1b5).
 static void World_InitTexAnims(u32 start)
 {
     (void)start;
@@ -152,3 +153,74 @@ u32 __cdecl World_GetTexAnim(s32 i, u16** frames)
     return g_TexAnims[i].count;
 }
 RE_HOOK(0x004D9CEB, World_GetTexAnim);
+
+// ---------------------------------------------------------------------------------------------
+// Water tiles (0x004d9713..0x004d99bb). A tile whose code has flag 0x40 is all water and takes
+// everything from one of four template tiles chosen by the parity of its map cell; otherwise only
+// the samples at or above g_WaterSampleLevel are replaced by the animated water surface.
+
+#define g_TileMap          RE_GLOBAL(0x00703FA0, u16*)
+#define g_TileRecords      RE_GLOBAL(0x00703FA4, u8*)    // 0x1e-byte records, 25 s8 samples at +5
+#define g_MapWidth         RE_GLOBAL(0x00703FD8, u16)
+#define g_WaterSampleLevel RE_GLOBAL(0x00703DC0, s32)
+#define g_WaterTiles       RE_ARRAY(0x00652A50, u8)      // 4 template CachedTiles (0xb8 bytes)
+#define g_WaterFrame       RE_GLOBAL(0x00652D3C, u8)     // current water animation frame
+#define g_WaterHeights     RE_ARRAY(0x00652D4D, s8)      // [frame][parity][0x1e] samples
+#define g_WaterBufs        RE_ARRAY(0x00652E58, s8*)     // [frame] per-frame sample buffers
+#define g_WaterBufUsed     RE_GLOBAL(0x00652D38, s32)    // 25-byte blocks used this frame
+#define g_WaterBufMax      RE_GLOBAL(0x00652ECC, s32)    // most blocks ever used
+
+// Fields of a CachedTile (tile_cache.c) used here.
+#define TILE_HEIGHTS(t)    (*(u16*)((u8*)(t) + 0x0a))   // five u16 at +0x0a..+0x13
+#define TILE_FLAGS(t)      (*(u16*)((u8*)(t) + 0x14))   // 0x40 all water
+#define TILE_X(t)          (*(s16*)((u8*)(t) + 0x18))
+#define TILE_Z(t)          (*(s16*)((u8*)(t) + 0x1a))
+#define TILE_SAMPLES(t)    (*(s8**)((u8*)(t) + 0x44))   // 25 height samples
+#define TILE_VERTS(t)      ((u32*)((u8*)(t) + 0x54))     // 25 vertex dwords
+
+static inline s32 Water_Parity(void* tile) { return (TILE_X(tile) & 1) + (TILE_Z(tile) & 1) * 2; }
+static inline const s8* Water_TileSamples(void* tile)
+{
+    return (const s8*)g_TileRecords + (g_TileMap[TILE_X(tile) + TILE_Z(tile) * g_MapWidth] & 0x1fff) * 0x1e + 5;
+}
+
+// 0x004d9713: points the tile's samples at this frame's water heights.
+void __cdecl Water_DrawTile(void* tile)
+{
+    if (TILE_FLAGS(tile) & 0x40) {
+        s32 par = Water_Parity(tile);
+        TILE_SAMPLES(tile) = &g_WaterHeights[g_WaterFrame * 0x78 + par * 0x1e];
+        const u8* tmpl = &g_WaterTiles[par * 0xb8];
+        u16* dst = &TILE_HEIGHTS(tile);
+        for (s32 i = 0; i < 5; i++)
+            dst[i] = ((const u16*)(tmpl + 0x0a))[i];
+        return;
+    }
+    s8* out = g_WaterBufs[g_WaterFrame] + g_WaterBufUsed * 5 * 5;
+    const s8* ground = Water_TileSamples(tile);
+    const s8* water = &g_WaterHeights[g_WaterFrame * 0x78 + Water_Parity(tile) * 0x1e];
+    for (s32 i = 0; i < 0x19; i++)
+        out[i] = ground[i] >= g_WaterSampleLevel ? water[i] : ground[i];
+    TILE_SAMPLES(tile) = out;
+    g_WaterBufUsed++;
+    if (g_WaterBufUsed > g_WaterBufMax)
+        g_WaterBufMax = g_WaterBufUsed;
+}
+RE_HOOK(0x004D9713, Water_DrawTile);
+
+// 0x004d98ed: the tile's vertex dwords with the water ones replaced (all water: the template's
+// own). Quirk kept: afterwards the top byte of vertex 0 is set to 1.
+u32* __cdecl Water_TileLevel(void* tile)
+{
+    u32* tmpl = TILE_VERTS(&g_WaterTiles[Water_Parity(tile) * 0xb8]);
+    if (TILE_FLAGS(tile) & 0x40)
+        return tmpl;
+    const s8* ground = Water_TileSamples(tile);
+    for (s32 i = 0; i < 0x19; i++) {
+        if (ground[i] >= g_WaterSampleLevel)
+            TILE_VERTS(tile)[i] = tmpl[i];
+    }
+    *((u8*)tile + 0x57) = 1;
+    return TILE_VERTS(tile);
+}
+RE_HOOK(0x004D98ED, Water_TileLevel);
