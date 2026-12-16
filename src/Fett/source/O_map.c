@@ -371,6 +371,7 @@ RE_HOOK(0x004F803D, FettNavMap_Layout);
 
 RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add_m, (InsaneRect *r));
 #define g_inputSvc_m RE_GLOBAL(0x0070864C, void **)   // [1](key) = key is down
+#define g_guiSvc_m RE_GLOBAL(0x00708640, void **)
 #define g_textSvc_m RE_GLOBAL(0x0070862C, void **)    // [2] width, [3] height of text in a font (-1 = current)
 #define g_navKeysPrev RE_GLOBAL(0x0066AFA0, u32)
 
@@ -464,3 +465,175 @@ s32 __cdecl FettMapNode_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *cli
     return 0;
 }
 RE_HOOK(0x004F6B3B, FettMapNode_Draw);
+
+typedef s32(__cdecl *NavTextDrawFn)(s32 font, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, u32 color, s32 bg, s32 flags,
+                                    InsaneRect *box, const char *text);
+typedef void(__cdecl *NavTextPrintfFn)(s32 font, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, u32 color, s32 bg, s32 flags,
+                                       InsaneRect *box, const char *fmt, ...);
+
+// 004f82b7: NAVMAP draw. Shade and frame, then (in the editor, with flag 4 and the cursor keys pressed) scrolls the view
+// (+0x350 / +0x354), draws the links between the visible nodes (flag 0x200 of a node) as lines (colour +0x334), the nodes
+// as filled circles (+0x32c, selected +0x330), clamps the labels of nodes that are outside the view to the border with
+// an arrow character (node flag 0x400, glyphs 0x1b..0x1e / 0x20) and finally prints the labels, sorted by height and pushed
+// apart by 10 pixels so they do not overlap. Everything is placed with a scale of 2 (view units -> pixels).
+// As in the other Draw functions the clip rectangle is always computed here (the original leaves it uninitialised
+// when clip is 0).
+s32 __cdecl FettNavMap_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
+{
+    InsaneRect R;
+    const char *selected = 0;
+    s32 grow = FIELD(obj, 0x68) + FIELD(obj, 0x64);
+    R.x = obj->rect.x - grow + FIELD(obj, 0x368);
+    R.y = obj->rect.y - grow + FIELD(obj, 0x36c);
+    R.w = obj->rect.w + grow * 2;
+    R.h = obj->rect.h + grow * 2;
+    if (clip != 0 && Fett_RectIntersect(&R, &R, clip) != 0)
+        return 0;
+    Fett_DrawShade(obj, dst, &R, obj->rect.x + FIELD(obj, 0x368), obj->rect.y + FIELD(obj, 0x36c), obj->rect.w, obj->rect.h,
+                   ((u32)FIELD(obj, 0x370) * (u8)((u32)FIELD(obj, 0x74) >> 24)) >> 8);
+    Fett_DrawEditorFrame(obj, dst, &R, obj->rect.x + FIELD(obj, 0x368), obj->rect.y + FIELD(obj, 0x36c), obj->rect.w,
+                         obj->rect.h, ((u32)FIELD(obj, 0x370) * (u8)((u32)FIELD(obj, 0x6c) >> 24)) >> 8);
+    clip = &R;
+    if (b != 0 && (FIELD(obj, 0x98) & 4) != 0) {
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x14d) != 0)
+            FIELD(obj, 0x350)++;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x14b) != 0)
+            FIELD(obj, 0x350)--;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x148) != 0)
+            FIELD(obj, 0x354)--;
+        if (((s32(__cdecl *)(s32))g_inputSvc_m[1])(0x150) != 0)
+            FIELD(obj, 0x354)++;
+        FIELD(obj, 0x364) = 0;
+    }
+    InsaneRect L = obj->rect;    // box of the arrow glyphs
+    InsaneRect T = obj->rect;    // box of the labels
+    L.w += 8;
+    L.h += 12;
+    if (T.w > 0x10 && T.h > 0x10) {
+        T.x += 8;
+        T.y += 8;
+        T.w -= 0x10;
+        T.h -= 9;
+    }
+    T.x += FIELD(obj, 0x368);
+    T.y += FIELD(obj, 0x36c);
+    L.x += FIELD(obj, 0x368);
+    L.y += FIELD(obj, 0x36c);
+
+    // screen position (in the object) of a view coordinate
+#define NAV_X(v) (((v) - FIELD(obj, 0x350)) * 2 + obj->rect.x + obj->rect.w / 2 + FIELD(obj, 0x368))
+#define NAV_Y(v) (((v) - FIELD(obj, 0x354)) * 2 + obj->rect.y + obj->rect.h / 2 + FIELD(obj, 0x36c))
+    LecNode *node;
+    FettObject *other;
+    for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+        other = MAPNODE_FROM_NODE(node);
+        if ((FIELD(other, 0x24c) & 0x200) == 0)
+            continue;
+        s32 cx = NAV_X(FIELD(other, 0x34) + FIELD(other, 0x3c) / 2);
+        s32 cy = NAV_Y(FIELD(other, 0x38) + FIELD(other, 0x40) / 2);
+        for (s32 i = 0; i < FIELD(other, 0x278); i++) {
+            if (FIELD(other, 0x40c + i * 4) < 0 || FIELD(other, 0x42c + i * 4) < 0)
+                continue;
+            Bitmap_DrawLine_m(dst, clip, cx, cy, NAV_X(FIELD(other, 0x40c + i * 4)), NAV_Y(FIELD(other, 0x42c + i * 4)),
+                              FIELD(obj, 0x334));
+        }
+    }
+    for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+        other = MAPNODE_FROM_NODE(node);
+        if ((FIELD(other, 0x24c) & 0x200) == 0)
+            continue;
+        s32 cx = NAV_X(FIELD(other, 0x34) + FIELD(other, 0x3c) / 2);
+        s32 cy = NAV_Y(FIELD(other, 0x38) + FIELD(other, 0x40) / 2);
+        s32 r = FIELD(other, 0x25c);
+        Bitmap_FillEllipse_m(dst, clip, cx - r, cy - r, cx + r, cy + r,
+                             (FIELD(other, 0x24c) & 0x100) != 0 ? FIELD(obj, 0x330) : FIELD(obj, 0x32c));
+    }
+
+    // collect the labels
+    s32 n = 0;
+    s32 lblX[50], lblY[50], P[50];
+    const char *lblText[50];
+    for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+        other = MAPNODE_FROM_NODE(node);
+        if ((FIELD(other, 0x24c) & 0x200) != 0 && n < 0x32) {
+            lblX[n] = NAV_X(FIELD(other, 0x34) + FIELD(other, 0x3c) / 2);
+            lblY[n] = NAV_Y(FIELD(other, 0x38) + FIELD(other, 0x40) / 2) - 0xf;
+            lblText[n] = FCHARS(other, 0x1e8);
+            if ((FIELD(other, 0x24c) & 0x100) != 0)
+                selected = lblText[n];
+            n++;
+        } else if ((FIELD(other, 0x24c) & 0x400) != 0) {
+            // node outside the view: pinned to the border, drawn as an arrow glyph pointing at it
+            s32 glyph = 0x20;
+            s32 px = NAV_X(FIELD(other, 0x34) + FIELD(other, 0x3c) / 2);
+            s32 py = NAV_Y(FIELD(other, 0x38) + FIELD(other, 0x40) / 2);
+            s32 cx0 = obj->rect.x + obj->rect.w / 2 + FIELD(obj, 0x368);
+            s32 cy0 = obj->rect.y + obj->rect.h / 2 + FIELD(obj, 0x36c);
+            if (px < obj->rect.x + FIELD(obj, 0x368)) {
+                py = cy0 + (py - cy0) * (obj->rect.x - cx0 + FIELD(obj, 0x368)) / (px - cx0);
+                px = obj->rect.x + FIELD(obj, 0x368);
+                glyph = 0x1d;
+            } else if (px > obj->rect.x + obj->rect.w + FIELD(obj, 0x368)) {
+                py = cy0 + (py - cy0) * (obj->rect.x + obj->rect.w - cx0 + FIELD(obj, 0x368)) / (px - cx0);
+                px = obj->rect.x + obj->rect.w + FIELD(obj, 0x368);
+                glyph = 0x1e;
+            }
+            if (py < obj->rect.y + FIELD(obj, 0x36c)) {
+                px = cx0 + (px - cx0) * (obj->rect.y - cy0 + FIELD(obj, 0x36c)) / (py - cy0);
+                py = obj->rect.y + FIELD(obj, 0x36c);
+                glyph = 0x1b;
+            } else if (py > obj->rect.y + obj->rect.h + FIELD(obj, 0x36c)) {
+                px = cx0 + (px - cx0) * (obj->rect.y + obj->rect.h - cy0 + FIELD(obj, 0x36c)) / (py - cy0);
+                py = obj->rect.y + obj->rect.h + FIELD(obj, 0x36c);
+                glyph = 0x1c;
+            }
+            s32 font = ((s32(__cdecl *)(void))g_guiSvc_m[0xc / 4])();
+            ((NavTextPrintfFn)g_textSvc_m[0x1c / 4])(font, dst, clip, px, py, FIELD(obj, 0x324), 0, 4, &L, "%c", glyph);
+            if (n < 0x32) {
+                lblX[n] = px;
+                lblY[n] = py + 3;
+                lblText[n] = FCHARS(other, 0x21a)[0] != 0 ? FCHARS(other, 0x21a) : FCHARS(other, 0x1e8);
+                n++;
+            }
+        }
+    }
+    // sort by height
+    for (s32 swapped = 1; swapped != 0;) {
+        swapped = 0;
+        for (s32 i = 0; i < n - 1; i++) {
+            if (lblY[i] > lblY[i + 1]) {
+                const char *t = lblText[i];
+                lblText[i] = lblText[i + 1];
+                lblText[i + 1] = t;
+                s32 tx = lblX[i];
+                lblX[i] = lblX[i + 1];
+                lblX[i + 1] = tx;
+                s32 ty = lblY[i];
+                lblY[i] = lblY[i + 1];
+                lblY[i + 1] = ty;
+                swapped = 1;
+            }
+        }
+    }
+    for (s32 i = 0; i < n; i++) {
+        s32 hi = T.y + T.h - 0xe;
+        lblY[i] = lblY[i] > hi ? hi : (lblY[i] < T.y ? T.y : lblY[i]);
+    }
+    // spread the labels: P[i] = their final y, at least 10 apart
+    for (s32 i = 0; i < n; i++)
+        P[i] = T.y + i * 10;
+    if (n != 0 && lblY[n - 1] > P[n - 1])
+        P[n - 1] = lblY[n - 1];
+    for (s32 i = n - 2; i >= 0; i--) {
+        if (lblY[i] > P[i])
+            P[i] = lblY[i] < P[i + 1] - 10 ? lblY[i] : P[i + 1] - 10;
+    }
+    for (s32 i = 0; i < n; i++) {
+        u32 color = lblText[i] == selected ? FIELD(obj, 0x328) : FIELD(obj, 0x324);
+        ((NavTextDrawFn)g_fettTextSvc[6])(-1, dst, clip, lblX[i], P[i], color, 0, 5, &T, lblText[i]);
+    }
+#undef NAV_X
+#undef NAV_Y
+    return 0;
+}
+RE_HOOK(0x004F82B7, FettNavMap_Draw);
