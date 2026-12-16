@@ -172,14 +172,14 @@
 004f403d	FettScroll_Slot7	void __cdecl FettScroll_Slot7(void)	vtbl+0x1c stub
 004f4042	FettScroll_Refresh	void __cdecl FettScroll_Refresh(FettObject *obj, s32 force)	vtbl+0x20 rebuilds cached layout
 004f4487	FettScroll_BarEvent	s32 __cdecl FettScroll_BarEvent(void *win, s32 msg, s32 what, void *obj, s32 pos)	scroll bar callback (msg 5 = position)
-004f4538	FettScroll_Fn4f4538		role not identified yet; size 543
+004f4538	FettScroll_UpdateItems	void __cdecl FettScroll_UpdateItems(FettObject *obj)	frees and rereads the visible row texts
 004f4757	FettScroll_Layout	void __cdecl FettScroll_Layout(FettObject *obj, s32 scale, s32 force)	vtbl+0x24
 004f499b	FettScroll_Draw	s32 __cdecl FettScroll_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
 004f4e08	FettScroll_EditText	void __cdecl FettScroll_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004f4e7e	FettScroll_EditProperties	void __cdecl FettScroll_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
-004f51d5	FettScroll_Fn4f51d5		role not identified yet; size 107
-004f5250	FettScroll_Fn4f5250		role not identified yet; size 935
-004f55f7	FettScroll_Fn4f55f7		role not identified yet; size 291
+004f51d5	FettScroll_PropsButton	s32 __cdecl FettScroll_PropsButton(s32 a, s32 b, s32 which)	properties dialog button callback
+004f5250	FettScroll_EditOptions	void __cdecl FettScroll_EditOptions(FettObject *obj)	options dialog (static in O_scroll_edit.c)
+004f55f7	FettScroll_EditRects	void __cdecl FettScroll_EditRects(FettObject *obj)	rect dialog (static in O_scroll_edit.c)
 004f571a	FettScroll_Slot13	void __cdecl FettScroll_Slot13(void)	vtbl+0x34 stub
 004f571f	FettScroll_Slot14	void __cdecl FettScroll_Slot14(void)	vtbl+0x38 stub
 004f5724	FettScroll_ResizeQuery	s32 __cdecl FettScroll_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
@@ -253,7 +253,7 @@
 004fa683	FettRadio_Draw	s32 __cdecl FettRadio_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
 004fa944	FettRadio_EditText	void __cdecl FettRadio_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004fa9a8	FettRadio_EditProperties	void __cdecl FettRadio_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
-004fac9b	FettArrow_SetCheckTextDialog_ac9b		role not identified yet; size 130; dialog title "Set Check Text..."
+004fac9b	FettRadio_PropsButton	s32 __cdecl FettRadio_PropsButton(s32 a, s32 b, s32 which)	properties dialog button callback
 004fad1d	FettRadio_Slot13	void __cdecl FettRadio_Slot13(void)	vtbl+0x34 stub
 004fad22	FettRadio_Slot14	void __cdecl FettRadio_Slot14(void)	vtbl+0x38 stub
 004fad27	FettRadio_ResizeQuery	s32 __cdecl FettRadio_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
@@ -324,12 +324,12 @@
 004fcf16	FettText_Refresh	void __cdecl FettText_Refresh(FettObject *obj, s32 force)	vtbl+0x20 rebuilds cached layout
 004fd52a	FettText_Layout	void __cdecl FettText_Layout(FettObject *obj, s32 scale, s32 force)	vtbl+0x24
 004fd870	FettText_Draw	s32 __cdecl FettText_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)	vtbl+0x28
-004fdfed	FettText_Fn4fdfed		role not identified yet; size 118
+004fdfed	FettText_BarEvent	s32 __cdecl FettText_BarEvent(void *win, s32 msg, s32 what, FettObject *obj, s32 value)	scroll bar callback
 004fe063	FettText_EditText	void __cdecl FettText_EditText(FettObject *obj)	vtbl+0x2c editor action (stub in several classes)
 004fe135	FettText_EditProperties	void __cdecl FettText_EditProperties(FettObject *obj)	vtbl+0x30 editor property dialog
-004fe5b6	FettText_Fn4fe5b6		role not identified yet; size 182
-004fe67c	FettText_Fn4fe67c		role not identified yet; size 1255
-004feb63	FettText_Fn4feb63		role not identified yet; size 291
+004fe5b6	FettText_PropsButton	s32 __cdecl FettText_PropsButton(s32 a, s32 b, s32 which)	properties dialog button callback
+004fe67c	FettText_EditOptions	void __cdecl FettText_EditOptions(FettObject *obj)	options dialog (static in O_text_edit.c)
+004feb63	FettText_EditRects	void __cdecl FettText_EditRects(FettObject *obj)	rect dialog (static in O_text_edit.c)
 004fec86	FettText_Slot13	void __cdecl FettText_Slot13(void)	vtbl+0x34 stub
 004fec8b	FettText_Slot14	void __cdecl FettText_Slot14(void)	vtbl+0x38 stub
 004fec90	FettText_ResizeQuery	s32 __cdecl FettText_ResizeQuery(FettObject *obj, s32 handle, s32 *dx, s32 *dy, s32 a, s32 b, s32 c)	vtbl+0x3c stub? (editor resize clamp, FettObject_Resize 004efa38 calls it)
