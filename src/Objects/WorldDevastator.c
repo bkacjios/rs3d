@@ -757,7 +757,7 @@ __attribute__((noinline)) void __cdecl Devastator_UpdateState(void* vars, f32 dt
             if ((VarAt(u8, vars, 0xd8) & 2) == 0) { DEV_PT(p1, 0xb4); DEV_PT(p2, 0xcc); }
             else { DEV_PT(p2, 0xb4); DEV_PT(p1, 0xcc); }
             break;
-        default:   // 4, 7, 8, 11 and everything else: the points stay unset (stack garbage in the original)
+        default:   // the points stay unset (stack garbage in the original); cannot happen: state 2 = exactly two mask bits
             p1 = (HalVec3){0, 0, 0};
             p2 = (HalVec3){0, 0, 0};
             break;
