@@ -344,3 +344,6 @@ RE_FUNC(0x005B9190, void, __cdecl, Bitmap_DrawPatternLine, (InsaneBitmap * bm, I
 RE_FUNC(0x005B8DF0, void, __cdecl, Bitmap_XorRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
 // 005b90f6: fills a rectangle with a repeating pattern (patW x patH bytes at `pat`, here 2 x 2)
 RE_FUNC(0x005B90F6, void, __cdecl, Bitmap_FillPattern, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, const u8 *pat, s32 patW, s32 patH));
+
+// 005507e3: out = a clipped to b; returns nonzero when the result is empty (w or h < 1)
+RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect_w, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));

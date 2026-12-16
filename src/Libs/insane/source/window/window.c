@@ -7,7 +7,6 @@
 #define g_pendingDestroy RE_GLOBAL(0x006D01CC, s32)
 
 RE_FUNC(0x005506F0, void, __cdecl, Rect_Union_w, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
-RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect_w, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 
 // 00566abd: GUI slot 7: marks the window for deferred destruction and clears the caller's handle.
 void __cdecl Win_Destroy(GuiWindow **win)

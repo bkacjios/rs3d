@@ -28,6 +28,7 @@ static s32 __cdecl t_gh(TextFont*f,const char*s){ ID(31); mix((u32)f); mixstr(s)
 static s32 __cdecl t_gwn(TextFont*f,const char*s,s32 n){ ID(32); mix((u32)f); mix(n); mixstr(s); return n*6+(s?(s[0]&3):0); }
 static s32 __cdecl t_ghn(TextFont*f,const char*s,s32 n){ ID(33); mix((u32)f); mix(n); mixstr(s); return 11; }
 static s32 __cdecl t_draw(TextFont*f,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32 fg,u32 bg,u32 fl,InsaneRect*bo,const char*s){ ID(34); mix((u32)f); mixbmp(b); mixrect(c); mix(x); mix(y); mix(fg); mix(bg); mix(fl); mixrect(bo); mixstr(s); return rnd()%40; }
+static void __cdecl t_drawchar(TextFont*f,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32 fg,u32 bg,u32 fl,char ch){ ID(43); mix((u32)f); mixbmp(b); mixrect(c); mix(x); mix(y); mix(fg); mix(bg); mix(fl); mix((u8)ch); }
 static int mouseCalls;
 static int arrowMode; // menukeys class: the keyboard service returns mostly arrow codes, the mouse button is rarely down
 static void __cdecl m_get(s32*x,s32*y,s32*b,s32 u){ ID(35); mix(u); mouseCalls++; s32 vx=rnd()%300,vy=rnd()%200,vb=(rnd()%3&&mouseCalls%6)?1:0; if(arrowMode) vb=rnd()%40==0; if(x) *x=vx; if(y) *y=vy; if(b) *b=vb; mix(!x); mix(!y); mix(!b); }
@@ -54,7 +55,7 @@ static void ctl_services(void){
   GuiMemSvc*ms=h_malloc(sizeof*ms,0); ms->Alloc=s_alloc; ms->Free=s_free; *(void**)0x72b54c=ms;
   GuiVideoSvc*vs=h_malloc(sizeof*vs,0); memset(vs,0,sizeof*vs); vs->Present=s_present; vs->SetPalette=s_palette; *(void**)0x72b55c=vs;
   LecShareHost*ho=h_malloc(sizeof*ho,0); memset(ho,0,sizeof*ho); ho->Error=(void*)s_hostError; *(void**)0x72b560=ho;
-  TextVtbl*tv=h_malloc(sizeof*tv,0); memset(tv,0,sizeof*tv); tv->GetWidth=t_gw; tv->GetHeight=t_gh; tv->GetWidthN=t_gwn; tv->GetHeightN=t_ghn; tv->DrawString=t_draw; *(void**)0x72b554=tv;
+  TextVtbl*tv=h_malloc(sizeof*tv,0); memset(tv,0,sizeof*tv); tv->GetWidth=t_gw; tv->GetHeight=t_gh; tv->GetWidthN=t_gwn; tv->GetHeightN=t_ghn; tv->DrawString=t_draw; tv->DrawChar=t_drawchar; *(void**)0x72b554=tv;
   GuiMouseSvc*mo=h_malloc(sizeof*mo,0); memset(mo,0,sizeof*mo); mo->GetState=m_get; mo->Idle=m_idle; mo->slot1=m_misc; mo->slot3=m_misc; mo->slot5=m_misc; *(void**)0x72b550=mo;
   GuiKeySvc*ks=h_malloc(sizeof*ks,0); ks->GetKey=k_get; ks->IsKeyDown=k_down; *(void**)0x72b548=ks;
   GuiTimerSvc*ts=h_malloc(sizeof*ts,0); memset(ts,0,sizeof*ts); ts->Sleep=tm_sleep; *(void**)0x72b558=ts;

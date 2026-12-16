@@ -9,6 +9,7 @@
 #include "Libs/insane/source/window/win_choice.c"
 #include "Libs/insane/source/window/win_palette.c"
 #include "Libs/insane/source/window/win_radio.c"
+#include "Libs/insane/source/window/win_scroll.c"
 
 typedef struct Class { const char*name; u32 proc; int size; void(*init)(GuiWindow*); int nmsg; int msgs[16]; void(*fill)(GuiWindow*,int,s32*,s32*); } Class;
 static void init_button(GuiWindow*w){ GuiButtonCtl*c=w->classData; c->kind=rnd()%5==0?rnd():(rnd()%2?0x14:0x15); c->notify=rnd()%3?t_notify2:0; c->flags=rnd()&(0x10|0x10000|2|4|rnd()); c->flags&=~0x300000u; c->flags|=rnd()%2?0x10:0; c->cookie=rnd();
@@ -48,6 +49,14 @@ static void fill_palette(GuiWindow*w,int msg,s32*a,s32*p){ switch(msg){ case 0: 
    case 1: { GuiPaletteCtl*c=w->classData; p[0]=w->screenRect.x+c->gridX+(s32)(rnd()%(c->cellW*17+3))-5; p[1]=w->screenRect.y+c->gridY+(s32)(rnd()%(c->cellH*17+3))-5; p[2]=rnd()%4; p[3]=0; } break; } }
 static void fill_radio(GuiWindow*w,int msg,s32*a,s32*p){ switch(msg){ case 0: p[0]=(s32)rrect(); p[1]=rnd()%8; break; case 4: { InsaneRect*r=rrect(); p[1]=(s32)r; } break;
    case 1: { GuiRadioGroupCtl*c=w->classData; p[0]=w->screenRect.x+c->boxX+(s32)(rnd()%(u32)(abs(c->boxW)+6))-2; p[1]=w->screenRect.y+c->boxY+(s32)(rnd()%(u32)(abs(c->boxH)+abs(c->rowH)*(abs(c->count)+1)+4))-2; } break; case 0xb: *a=rnd()%2?0x15:rnd()%0x20; p[0]=(int)(rnd()%7)-1; p[1]=1+rnd()%6; break; } }
+// scroll bar: valid geometry comes from a first paint (the class proc stores the rectangles); the size is sometimes tiny
+static void init_scroll(GuiWindow*w){ DlgScrollCtl*c=w->classData; c->kind=rnd()%8==0?rnd():(rnd()%2?0x28:0x29); c->notify=rnd()%3?t_notify2:0; c->flags=rnd()&0x10; c->cookie=rnd(); c->colors=rcolors();
+  c->range=rnd()%6==0?0:rnd()%20==0?-(int)(1+rnd()%20):(rnd()%2?(int)(rnd()%20):(int)(rnd()%300)); c->value=rnd()%5==0?(int)(rnd()%(2*abs(c->range)+3))-1:(c->range>0?(int)(rnd()%(c->range+1)):0); c->pageDen=rnd()%5==0?0:1+rnd()%40; c->pageNum=rnd()%5==0?(int)(rnd()%80):(int)(rnd()%(c->pageDen+1)); c->step=rnd()%6==0?(int)(rnd()%100)-50:rnd()%12;
+  if(rnd()%3==0){ w->surfaceRect.w=1+rnd()%50; w->surfaceRect.h=1+rnd()%50; } c->thumbPressed=rnd()%8==0; c->arrow1Pressed=rnd()%8==0; c->arrow2Pressed=rnd()%8==0;
+  { GuiNotifyFn sn=c->notify; c->notify=0; w->proc(w,0,0,0,0,0,0,0); c->notify=sn; } c->thumbPressed=rnd()%8==0; }
+static void fill_scroll(GuiWindow*w,int msg,s32*a,s32*p){ DlgScrollCtl*c=w->classData; switch(msg){ case 0: p[0]=rnd()%3?(s32)rrect():0; p[1]=rnd()%8; break;
+   case 1: { InsaneRect*r[4]={&c->thumb,&c->track,&c->arrow1,&c->arrow2}; InsaneRect*q=r[rnd()%4]; p[0]=w->screenRect.x-w->surfaceRect.x+q->x+(s32)(rnd()%(u32)(abs(q->w)+3))-1; p[1]=w->screenRect.y-w->surfaceRect.y+q->y+(s32)(rnd()%(u32)(abs(q->h)+3))-1; if(p[0]<-5000||p[0]>5000) p[0]=rnd()%100; if(p[1]<-5000||p[1]>5000) p[1]=rnd()%100; p[2]=rnd()%6!=0; p[3]=rnd()%2; } break;
+   case 0xb: *a=rnd()%5==0?rnd()%0x20:0xf+rnd()%3; p[0]=rnd()%3?(int)(rnd()%250):(int)(rnd()%5000)-100; p[1]=rnd()%5==0?0:(int)(rnd()%250); break; } }
 static Class classes[]={
  {"button",0x564e23,0x28,init_button,9,{0,0,1,3,4,0xb,0xb,2,9}},
  {"frame",0x564739,0x24,init_frame,3,{0,0,3}},
@@ -60,6 +69,7 @@ static Class classes[]={
  {"menukeys",0x562740,0x30,init_menukeys,1,{5},fill_menukeys},
  {"palette",0x563388,0x134,init_palette,4,{0,1,1,4},fill_palette},
  {"radio",0x563f3b,0x58,init_radio,5,{0,1,1,4,0xb},fill_radio},
+ {"scrollbar",0x55dc3a,0x74,init_scroll,8,{0,1,1,1,1,0xb,0xb,0xb},fill_scroll},
 };
 #define NCLASS (int)(sizeof classes/sizeof*classes)
 static void fill_msg(GuiWindow*w,int msg,s32*a,s32*p){
@@ -82,11 +92,14 @@ static void run(Class*cl,uint32_t seed,int nm,uint64_t*dig){
   for(int i=0;i<nm;i++){ int msg=cl->msgs[rnd()%cl->nmsg]; if(rnd()%12==0) msg=rnd()%0x11; s32 a,p[4]; if(cl->fill){ *&a=rnd()%4==0?rnd():0; for(int q=0;q<4;q++) p[q]=rnd()%3?rnd()%300:rnd(); cl->fill(w,msg,&a,p);} else fill_msg(w,msg,&a,p);
     s32 r; if(cl->proc==0x562740){ GuiChoiceCtl*cc=w->classData; GuiWindow*b=cc->button; r=((GuiWinProc)cl->proc)(b,msg,a,(s32)w,p[0],p[1],p[2],p[3]); }
     else if(cl->proc==0x566112){ GuiWindow*b=0; Win_Create(&b,par,rnd()%50,rnd()%50,10+rnd()%30,10+rnd()%30,0,0,0,0,0); r=((GuiWinProc)cl->proc)(b,msg,a,(s32)w,p[0],p[1],p[2],p[3]); }
-    else r=w->proc(w,msg,a,rnd(),p[0],p[1],p[2],p[3]); mix(r); dig[i]=digest(); }
+    else r=w->proc(w,msg,a,rnd(),p[0],p[1],p[2],p[3]);
+    /* the scroll bar only lays out its rectangles when painted; the original divides by 0 in a drag when a page change left them stale (the game repaints at once) */
+    if(cl->proc==0x55dc3a&&msg==0xb&&a==0x10){ DlgScrollCtl*sc=w->classData; GuiNotifyFn sn=sc->notify; sc->notify=0; w->proc(w,0,0,0,0,0,0,0); sc->notify=sn; }
+    mix(r); dig[i]=digest(); }
   dig[nm]=acc; }
 int main(int c,char**v){ setvbuf(stdout,0,_IOLBF,0); h_init(); softassert=0; int cases=c>1?atoi(v[1]):200, nm=c>2?atoi(v[2]):30;
   ctl_patch(); Snap s0=snap(); int bad=0,tot=0; uint64_t*dO=malloc(8*(nm+2)),*dN=malloc(8*(nm+2));
-  for(int k=0;k<NCLASS;k++){ int kb=0; for(int sd=0;sd<cases;sd++){ uint32_t seed=sd*7919+k*131+3+(getenv("SEED")?atoi(getenv("SEED")):0); setcw(0x27f);
+  for(int k=0;k<NCLASS;k++){ if(getenv("ONLY")&&strcmp(getenv("ONLY"),classes[k].name)) continue; int kb=0; for(int sd=0;sd<cases;sd++){ uint32_t seed=sd*7919+k*131+3+(getenv("SEED")?atoi(getenv("SEED")):0); setcw(0x27f);
       restore(s0); hooks_off(); run(&classes[k],seed,nm,dO); Snap o=snap(); restore(s0); hooks_on(); counting=1; run(&classes[k],seed,nm,dN); counting=0; hooks_off();
       int first=-1; for(int i=0;i<=nm;i++) if(dO[i]!=dN[i]){ first=i; break; } int d=cmp(o,0,2); tot++;
       if(first>=0||d){ kb++; printf("BAD %s seed %u: first diff at msg %d, final mem diffs %d\n",classes[k].name,seed,first,d); if(getenv("TRACE")&&kb<=1){ trn[0]=trn[1]=0; trsel=0; restore(s0); hooks_off(); run(&classes[k],seed,first<0?nm:first+1,dO); trsel=1; restore(s0); hooks_on(); run(&classes[k],seed,first<0?nm:first+1,dN); hooks_off(); trsel=-1; trace_report(); } } free(o.g); free(o.a); }
