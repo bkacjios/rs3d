@@ -14,6 +14,13 @@ void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y
 void __cdecl Bitmap_FillTiled(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, InsaneBitmap *tile, s32 tx, s32 ty, s32 tw, s32 th);
 // 5b90f6: fills a rectangle with a repeating pattern (patW x patH bytes at `pat`, here 2 x 2)
 void __cdecl Bitmap_FillPattern(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, const u8 *pat, s32 patW, s32 patH);
+// 5ba440: line (clipped to clip or the bitmap) drawn with a repeating byte pattern of patLen bytes
+void __cdecl Bitmap_PatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat);
+// 5b9190: the same, pattern bytes equal to the low byte of `mask` are skipped (transparent); a single point is always written
+void __cdecl Bitmap_DrawPatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask);
+// 5b9b50: line that XORs every pixel with a colour byte
+void __cdecl Bitmap_XorLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color);
+
 // 5bacf0: run-length encoder matching Rle_Decode (550b80): control byte c, count (c >> 1) + 1, bit 0 = run of one byte,
 // else literals. Returns the encoded size, or 0 when the output would exceed max.
 s32 __cdecl Rle_Encode(void *dst, const void *src, s32 n, s32 max);

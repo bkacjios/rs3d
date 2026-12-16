@@ -55,6 +55,7 @@ void __cdecl Bitmap_FillFrame(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,
 void __cdecl Bitmap_XorRect(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32))0x5b8df0)(bm,clip,x,y,w,h,c); }
 void __cdecl Bitmap_OutlineRect(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,s32 c){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32))0x5b8f90)(bm,clip,x,y,w,h,c); }
 void __cdecl Bitmap_FillPattern(InsaneBitmap*bm,InsaneRect*clip,s32 x,s32 y,s32 w,s32 h,const u8*p,s32 pw,s32 ph){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,const u8*,s32,s32))0x5b90f6)(bm,clip,x,y,w,h,p,pw,ph); }
+void __cdecl Bitmap_DrawPatternLine(InsaneBitmap*bm,InsaneRect*clip,s32 x0,s32 y0,s32 x1,s32 y1,s32 pl,const u8*pat,s32 m){ ((void(__cdecl*)(InsaneBitmap*,InsaneRect*,s32,s32,s32,s32,s32,const u8*,s32))0x5b9190)(bm,clip,x0,y0,x1,y1,pl,pat,m); }
 static void ctl_patch(void){
   patch(0x5b8d30,s_fillframe); patch(0x530830,s_fillrect); patch(0x531bee,s_hline); patch(0x531d2c,s_vline); patch(0x5309e0,s_line); patch(0x5b9190,s_pline); patch(0x52ede0,s_clear); patch(0x5b8df0,s_xor); patch(0x5b90f6,s_fillpat); patch(0x5b8f90,s_outline); }
 static void ctl_services(void){

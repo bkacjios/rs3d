@@ -1,8 +1,9 @@
 // Differential test of the 8-bit bitmap helpers in the CRT address range (bitdraw.c, rle_encode.c): FillFrame 5b8d30, XorRect 5b8df0,
-// FillTiled 5b9050, FillPattern 5b90f6, Rle_Encode 5bacf0 (with its three helpers). Generated bitmaps (random content), clip
+// FillTiled 5b9050, FillPattern 5b90f6, Rle_Encode 5bacf0 (with its three helpers), the three lines (below). Generated bitmaps (random content), clip
 // rectangles (about half NULL; also larger than the bitmap and empty), rectangles that are partly or fully outside. The original code
 // (called by its address) and our C hooked over it run from the same snapshot; return values and all memory (pixels, guard areas,
 // encoder state) are compared.
+// Lines: PatternLine 5ba440, DrawPatternLine 5b9190, XorLine 5b9b50 (random end points, partly or fully outside the clip).
 // Run: tools/fett/diff/run.sh t_bitd [cases]      (SEED=n shifts the seeds)
 #include "h.h"
 #include <stdarg.h>
@@ -35,7 +36,7 @@ static void gen_rle(void) {
 static uint64_t run(uint32_t seed) {
     rs = seed; acc = 1;
     for (int i = 0; i < 12; i++) {
-        int op = rnd() % 6; int W = 1 + rnd() % 40, H = 1 + rnd() % 30; InsaneBitmap *bm = mkbm(W, H); InsaneRect *clip = mkclip(bm);
+        int op = rnd() % 9; int W = 1 + rnd() % 40, H = 1 + rnd() % 30; InsaneBitmap *bm = mkbm(W, H); InsaneRect *clip = mkclip(bm);
         s32 x = rc(W), y = rc(H), w = rnd() % 5 == 0 ? (s32)rnd() % 5 - 2 : rc(W), h = rnd() % 5 == 0 ? (s32)rnd() % 5 - 2 : rc(H);
         if (op >= 2 && op <= 4 && h < 0) h = -h; /* h counts down to zero: a negative h would loop 2^32 times (original too) */
         switch (op) {
@@ -45,7 +46,12 @@ static uint64_t run(uint32_t seed) {
             ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, InsaneBitmap *, s32, s32, s32, s32))0x5b9050)(bm, clip, x, y, w, h, t, tx, ty, tw, th); } break;
         case 3: case 4: { int pw = rnd() % 3 == 0 ? 2 : 1 + rnd() % 6, ph = rnd() % 3 == 0 ? 2 : 1 + rnd() % 6; u8 *pat = h_malloc(pw * ph + 8, 0); for (int q = 0; q < pw * ph; q++) pat[q] = rnd();
             ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, const u8 *, s32, s32))0x5b90f6)(bm, clip, x, y, w, h, pat, pw, ph); } break;
-        default: gen_rle(); break;
+        case 5: gen_rle(); break;
+        default: { s32 x0 = rc(W), y0 = rc(H), x1 = rc(W), y1 = rc(H); if (rnd() % 8 == 0) { x1 = x0; } if (rnd() % 8 == 0) { y1 = y0; } if (rnd() % 12 == 0) { x1 = x0 + 1; y1 = y0 + 1; }
+            int pl = rnd() % 3 == 0 ? 1 : 1 + rnd() % 6; u8 *pat = h_malloc(pl + 8, 0); for (int q = 0; q < pl; q++) pat[q] = rnd() % 4 == 0 ? 0x55 : rnd();
+            if (op == 6) ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, const u8 *))0x5ba440)(bm, clip, x0, y0, x1, y1, pl, pat);
+            else if (op == 7) ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, const u8 *, s32))0x5b9190)(bm, clip, x0, y0, x1, y1, pl, pat, rnd() % 3 ? 0x55 : rnd());
+            else ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32))0x5b9b50)(bm, clip, x0, y0, x1, y1, rnd() % 5 == 0 ? rnd() : rnd() & 0xff); } break;
         }
     }
     return acc;

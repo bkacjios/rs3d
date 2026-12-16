@@ -828,9 +828,9 @@
 005b8df0	Bitmap_XorRect	void __cdecl Bitmap_XorRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color)	XORs a rectangle with a colour byte (8-bit, pitch = width); original bug: without a clip an x overflow shortens the height instead of the width
 005b9050	Bitmap_FillTiled	void __cdecl Bitmap_FillTiled(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, InsaneBitmap *tile, s32 tx, s32 ty, s32 tw, s32 th)	fills a rectangle with a tw x th tile cut from an 8-bit bitmap, one pattern line per row (no caller in the game)
 005b90f6	Bitmap_FillPattern	void __cdecl Bitmap_FillPattern(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, const u8 *pat, s32 patW, s32 patH)	fills a rectangle with a repeating patW x patH byte pattern (one pattern line per row)
-005b9190	FUN_005b9190	void FUN_005b9190()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b9b50	FUN_005b9b50	void FUN_005b9b50()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005ba440	FUN_005ba440	void FUN_005ba440()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b9190	Bitmap_DrawPatternLine	void __cdecl Bitmap_DrawPatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask)	8-bit line with a repeating byte pattern; pattern bytes equal to the low byte of mask are skipped (a one-point line ignores the mask); clipped to clip or the bitmap
+005b9b50	Bitmap_XorLine	void __cdecl Bitmap_XorLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color)	8-bit line that XORs each pixel with a colour byte (no caller in the game)
+005ba440	Bitmap_PatternLine	void __cdecl Bitmap_PatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat)	8-bit line with a repeating byte pattern (no mask); used by Bitmap_FillTiled / Bitmap_FillPattern
 005bacf0	Rle_Encode	s32 __cdecl Rle_Encode(void *dst, const void *src, s32 n, s32 max)	run-length encoder (counterpart of Rle_Decode); returns the size, 0 when over max (called by ImageBank_StoreSlot)
 005bad44	Rle_EncodeBegin	void __cdecl Rle_EncodeBegin(void *dst, s32 max)	resets the encoder state (globals 0x703510..0x703528)
 005bad6e	Rle_EncodeEnd	s32 __cdecl Rle_EncodeEnd(void)	flushes the pending byte; returns the output size, 0 when it does not fit

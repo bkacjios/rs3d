@@ -551,9 +551,6 @@ RE_HOOK(0x005B8F90, Bitmap_OutlineRect);
 
 // ---- INSANE bitmap library, part in the CRT address range (5b8d30..5ba440): 8-bit helpers of the window system ----
 
-// 005ba440 (line with a byte pattern, below until it is ported): original code
-#define Bitmap_PatternLineOrig ((void(__cdecl *)(InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, const u8 *))0x005BA440)
-
 // 005b8d30: beveled box. Fill colour `fill`; light edges on the top and left, dark edges on the bottom and right.
 void __cdecl Bitmap_FillFrame(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 light, s32 fill, s32 dark)
 {
@@ -618,7 +615,7 @@ void __cdecl Bitmap_FillTiled(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, 
     s32 rowsLeft = th;
     u8 *first = row;
     while (h-- != 0) {
-        Bitmap_PatternLineOrig(bm, clip, x, y, x + w - 1, y, tw, row);
+        Bitmap_PatternLine(bm, clip, x, y, x + w - 1, y, tw, row);
         if (--rowsLeft == 0) {
             row = first;
             rowsLeft = th;
@@ -636,7 +633,7 @@ void __cdecl Bitmap_FillPattern(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y
     s32 rowsLeft = patH;
     const u8 *first = pat;
     while (h-- != 0) {
-        Bitmap_PatternLineOrig(bm, clip, x, y, x + w - 1, y, patW, pat);
+        Bitmap_PatternLine(bm, clip, x, y, x + w - 1, y, patW, pat);
         if (--rowsLeft == 0) {
             pat = first;
             rowsLeft = patH;
@@ -647,3 +644,169 @@ void __cdecl Bitmap_FillPattern(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y
     }
 }
 RE_HOOK(0x005B90F6, Bitmap_FillPattern);
+
+// ---- lines on 8-bit bitmaps: pattern line 5ba440, masked pattern line 5b9190, XOR line 5b9b50 ----
+// The three functions are the same code (clip, walk) with a different pixel operation; the original has the walk written out
+// once per octant. All use bm->width as the row pitch and clip to `clip`, or to the bitmap when it is NULL.
+
+// The clipper shared by the three: shortens the line to the clip rectangle by linear interpolation, first in x then in y
+// (integer arithmetic, so the end points move by truncated amounts). Returns 0 when the line lies outside.
+static s32 LineClip(InsaneBitmap *bm, InsaneRect *clip, s32 *px0, s32 *py0, s32 *px1, s32 *py1)
+{
+    s32 x0 = *px0, y0 = *py0, x1 = *px1, y1 = *py1;
+    s32 xmin, ymin, xmax, ymax;
+    if (clip != 0) {
+        xmin = clip->x;
+        ymin = clip->y;
+        xmax = clip->x + clip->w - 1;
+        ymax = clip->y + clip->h - 1;
+    } else {
+        xmin = 0;
+        ymin = 0;
+        xmax = bm->width - 1;
+        ymax = bm->height - 1;
+    }
+    if (x1 != x0) {
+        if (x0 < xmin) {
+            if (x1 < xmin)
+                return 0;
+            y0 = y1 + (y0 - y1) * (xmin - x1) / (x0 - x1);
+            x0 = xmin;
+        } else if (x0 > xmax) {
+            if (x1 > xmax)
+                return 0;
+            y0 = y1 + (y0 - y1) * (xmax - x1) / (x0 - x1);
+            x0 = xmax;
+        }
+        if (x1 < xmin) {
+            y1 = y0 + (y1 - y0) * (xmin - x0) / (x1 - x0);
+            x1 = xmin;
+        } else if (x1 > xmax) {
+            y1 = y0 + (y1 - y0) * (xmax - x0) / (x1 - x0);
+            x1 = xmax;
+        }
+    } else if (x1 < xmin || x1 > xmax) {
+        return 0;
+    }
+    if (y1 != y0) {
+        if (y0 < ymin) {
+            if (y1 < ymin)
+                return 0;
+            x0 = x1 + (x0 - x1) * (ymin - y1) / (y0 - y1);
+            y0 = ymin;
+        } else if (y0 > ymax) {
+            if (y1 > ymax)
+                return 0;
+            x0 = x1 + (x0 - x1) * (ymax - y1) / (y0 - y1);
+            y0 = ymax;
+        }
+        if (y1 < ymin) {
+            x1 = x0 + (x1 - x0) * (ymin - y0) / (y1 - y0);
+            y1 = ymin;
+        } else if (y1 > ymax) {
+            x1 = x0 + (x1 - x0) * (ymax - y0) / (y1 - y0);
+            y1 = ymax;
+        }
+    } else if (y1 < ymin || y1 > ymax) {
+        return 0;
+    }
+    *px0 = x0;
+    *py0 = y0;
+    *px1 = x1;
+    *py1 = y1;
+    return 1;
+}
+
+// Bresenham walk over the clipped line: `count` pixels from p; the major axis step is taken for every pixel, the minor one when
+// the error term goes negative (error starts at half the major length). With dx = dy = 0 one pixel is visited.
+typedef struct LineWalk {
+    u8 *p;
+    s32 count, err, major, minor, majorStep, minorStep;
+} LineWalk;
+
+static void LineStart(LineWalk *w, InsaneBitmap *bm, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    s32 pitch = bm->width;
+    s32 dx = x1 - x0, dy = y1 - y0;
+    s32 adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    s32 sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -pitch : pitch;
+    w->p = bm->bits + x0 + pitch * y0;
+    if (adx > ady) {
+        w->count = adx + 1;
+        w->major = adx;
+        w->minor = ady;
+        w->majorStep = sx;
+        w->minorStep = sy;
+    } else {
+        w->count = ady + 1;
+        w->major = ady;
+        w->minor = adx;
+        w->majorStep = sy;
+        w->minorStep = sx;
+    }
+    w->err = w->major >> 1;
+}
+
+static void LineNext(LineWalk *w)
+{
+    w->p += w->majorStep;
+    w->err -= w->minor;
+    if (w->err < 0) {
+        w->err += w->major;
+        w->p += w->minorStep;
+    }
+}
+
+// 005ba440: pattern line. Pixel n of the walk gets pat[n mod patLen] (patLen 0 runs past the pattern, as the original).
+void __cdecl Bitmap_PatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat)
+{
+    if (!LineClip(bm, clip, &x0, &y0, &x1, &y1))
+        return;
+    LineWalk w;
+    LineStart(&w, bm, x0, y0, x1, y1);
+    s32 idx = 0;
+    for (s32 n = w.count; n > 0; n--) {
+        *w.p = pat[idx];
+        LineNext(&w);
+        if (++idx == patLen)
+            idx = 0;
+    }
+}
+RE_HOOK(0x005BA440, Bitmap_PatternLine);
+
+// 005b9190: the same with a transparent byte: pattern bytes equal to the low byte of `mask` are not drawn. A line that clips
+// to a single point writes pat[0] whatever the mask says.
+void __cdecl Bitmap_DrawPatternLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask)
+{
+    if (!LineClip(bm, clip, &x0, &y0, &x1, &y1))
+        return;
+    LineWalk w;
+    LineStart(&w, bm, x0, y0, x1, y1);
+    if (x0 == x1 && y0 == y1) {
+        *w.p = pat[0];
+        return;
+    }
+    s32 idx = 0;
+    for (s32 n = w.count; n > 0; n--) {
+        if (pat[idx] != (u8)mask)
+            *w.p = pat[idx];
+        LineNext(&w);
+        if (++idx == patLen)
+            idx = 0;
+    }
+}
+RE_HOOK(0x005B9190, Bitmap_DrawPatternLine);
+
+// 005b9b50: XOR line, every pixel of the walk is XORed with the colour byte.
+void __cdecl Bitmap_XorLine(InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color)
+{
+    if (!LineClip(bm, clip, &x0, &y0, &x1, &y1))
+        return;
+    LineWalk w;
+    LineStart(&w, bm, x0, y0, x1, y1);
+    for (s32 n = w.count; n > 0; n--) {
+        *w.p ^= (u8)color;
+        LineNext(&w);
+    }
+}
+RE_HOOK(0x005B9B50, Bitmap_XorLine);
