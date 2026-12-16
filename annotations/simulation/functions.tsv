@@ -292,7 +292,7 @@
 004263a1	Ywing_AnimTurret	void __cdecl Ywing_AnimTurret(void *node, void *info, f32 yawDeg, f32 pitchDeg)	rest rotation, pitch, yaw
 0042650d	Ywing_Update	void __cdecl Ywing_Update(void *vars, f32 dt)	
 0042685f	Ywing_Handler	s32 __cdecl Ywing_Handler(GameObj *obj, s16 msg, f32 *data)	
-00426d20	Debug_SaveScreenshot	void __cdecl Debug_SaveScreenshot(void)	hal_CaptureScreen to a numbered .bmp (%s%03d.bmp)
+00426d20	Debug_SaveScreenshot	void __cdecl Debug_SaveScreenshot(char *prefix)	hal_CaptureScreen to a numbered .bmp (%s%03d.bmp)
 00427007	Debug_PrintMemory	void __cdecl Debug_PrintMemory(void)	"Available: Phys %d Virt %d", "GSYS used %d"
 # --- src/weapons/explosions.c
 004c2d50	Explosion_SpawnSmall	void __cdecl Explosion_SpawnSmall(HalVec3 *pos)	explosion sprite, size 1 (explosions.c)
@@ -405,7 +405,7 @@
 004d8a6f	World_FreeNodes	void __cdecl World_FreeNodes(void)	
 004d8a7f	World_SetVar6507f4	void __cdecl World_SetVar6507f4(s32 v)	
 004d8a8c	World_SetDetail	void __cdecl World_SetDetail(s32 a, s32 b)	[I]
-004d8aa2	World_SetVar6508dc	void __cdecl World_SetVar6508dc(s32 v)	
+004d8aa2	World_SetDetailTable	void __cdecl World_SetDetailTable(void *table)	(was World_SetVar6508dc) 006508dc = detail table (Debug_SetDetail)
 004d8aaf	World_UpdateLod	void __cdecl World_UpdateLod(void)	[I]
 # --- src/world/world_pc.c
 004d8bc0	WorldPc_CreateMaterial	void __cdecl WorldPc_CreateMaterial(s32 i)	pcworld_d textures; asserts mat_ids_num < 0xFFFF
@@ -601,24 +601,24 @@
 00464840	Model_RayTest	s32 __cdecl Model_RayTest(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	ray vs model: bounding sphere, then the collision shapes (ModelDef +0x58) if any; out normal points into the model, impact = volume
 00464ae4	Model_RayTestShapes	s32 __cdecl Model_RayTestShapes(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	was Camera_ClipObject. Ray vs the model's boxes and upright cylinders; first shape in list order wins; out->part = named node
 # --- src/main/radar.c (debug keys + HUD/targeting display)
-00475037	Debug_ScreenshotKey	void __cdecl Debug_ScreenshotKey(void)	key 0x59 -> Debug_SaveScreenshot
-00475082	Debug_HandleKeys	void __cdecl Debug_HandleKeys(void)	joystick/mouse enable toggles [I]
-004752ad	Debug_SetDetail	s32 __cdecl Debug_SetDetail(s32 level)	-2 up, -3 down, else set (005f99d0) [I]
-00475368	Debug_InitDetail	void __cdecl Debug_InitDetail(void)	from CPU info [I]
-0047542f	Hud_CreateTempMaterial	void __cdecl Hud_CreateTempMaterial(void)	"tempmat" [I]
-004754d0	Debug_LookupKey	u16 __cdecl Debug_LookupKey(u32 key)	table 005f9a38 [I]
-00475533	Radar_Load	void __cdecl Radar_Load(void *radar)	[I]
-00475fb3	Radar_ResetBlips	void __cdecl Radar_ResetBlips(void *radar)	[I]
-0047616d	Radar_IsEnabled	u8 __cdecl Radar_IsEnabled(void *radar)	+0xdb8
-0047617b	Radar_Update	void __cdecl Radar_Update(void *radar, f32 dt)	[I]
-004764b1	Radar_UpdateSweep	void __cdecl Radar_UpdateSweep(void *radar)	[I]
-0047666c	Radar_DrawRing	void __cdecl Radar_DrawRing(void *radar)	[I]
-0047696a	Radar_ClearBlips	void __cdecl Radar_ClearBlips(void *radar)	[I]
-00476a58	Radar_CollectBlips	void __cdecl Radar_CollectBlips(void *radar)	[I]
-00476f4a	Radar_PlaceBlip	void __cdecl Radar_PlaceBlip(void *radar, u16 id)	[I]
-0047730a	Radar_DrawCompass	void __cdecl Radar_DrawCompass(void *radar)	[I]
-00477871	Radar_FadeIn	void __cdecl Radar_FadeIn(void *radar, f32 dt)	+0xdb4
-004778b0	Radar_Reset	void __cdecl Radar_Reset(void)	
+00475037	Debug_ScreenshotKey	void __cdecl Debug_ScreenshotKey(void)	key 0x59 rising edge -> Debug_SaveScreenshot("snap_")
+00475082	Debug_HandleKeys	void __cdecl Debug_HandleKeys(void)	screen size cache; key 0x1e/0x9e + 0x25 toggles joystick, + 0x33 mouse; message printed with -c
+004752ad	Debug_SetDetail	u8 __cdecl Debug_SetDetail(s32 level)	0..5 (-2 up, -3 down); passes table 005f9940 + level*0x18 to World_SetDetailTable; 0 for level >= 6
+00475368	Debug_InitDetail	void __cdecl Debug_InitDetail(void)	reduced fx below 211 MHz, opkg type from Debug_HasTrueColor, detail level from CPU MHz
+0047542f	Debug_HasTrueColor	u8 __cdecl Debug_HasTrueColor(void)	(was Hud_CreateTempMaterial) 1 when a 32x32 RGBA32 "tempmat" gets >= 24 bpp; leaks its 0xc00-byte buffer
+004754d0	Radar_CountNear	u16 __cdecl Radar_CountNear(u32 list)	(was Debug_LookupKey) objects of list within g_RadarNearDist (0064b9c8, set by Radar_CollectBlips); 0 if not a radar list
+00475533	Radar_Load	void __cdecl Radar_Load(HalNode **outNode, HalMatrix **outMtx)	creates g_Radar (0064b9d8, Radar in radar.c, 0xdbc bytes)
+00475fb3	Radar_FillColumn	void __cdecl Radar_FillColumn(void *radar, s32 col)	(was Radar_ResetBlips) image column col&31 from the map
+0047616d	Radar_IsEnabled	u8 __cdecl Radar_IsEnabled(void *radar)	+0xdb8: cockpit has ckp_ra
+0047617b	Radar_Update	void __cdecl Radar_Update(void *radar, f32 dt)	scroll one cell, cockpit or HUD placement, terrain fan, marker, pointer, blips
+004764b1	Radar_FillRow	void __cdecl Radar_FillRow(void *radar, s32 row)	(was Radar_UpdateSweep) image row row&31 from the map
+0047666c	Radar_MapTerrain	void __cdecl Radar_MapTerrain(void *radar, ObjFrame *player, f32 dirX, f32 dirZ, f32 alpha)	(was Radar_DrawRing) uv of the terrain fan triangles
+0047696a	Radar_ClearBlips	void __cdecl Radar_ClearBlips(void *radar)	restores the texels under the blips
+00476a58	Radar_CollectBlips	void __cdecl Radar_CollectBlips(void *radar, ObjFrame *player)	blips of lists 005f9a38 (pairs list, colour) within 28.8 units, max 64
+00476f4a	Radar_UpdateMarker	void __cdecl Radar_UpdateMarker(void *radar, HalVec3 *pos, HalVec3 *fwd, f32 alpha)	(was Radar_PlaceBlip) nearest active level marker, pointer angle/spread/alpha
+0047730a	Radar_DrawPointer	void __cdecl Radar_DrawPointer(void *radar, ObjFrame *player, f32 dirX, f32 dirZ)	(was Radar_DrawCompass) marker arc triangles
+00477871	Radar_FadeIn	void __cdecl Radar_FadeIn(void *radar, f32 dt)	markerFade (+0xdb4) += dt up to 1
+004778b0	Radar_Reset	void __cdecl Radar_Reset(void)	recentre on the player and redraw
 00477981	Radar_ClearMarkers	void __cdecl Radar_ClearMarkers(void)	
 # --- src/main/rsmath.c leftovers
 0047798f	Radar_AddMarker	void __cdecl Radar_AddMarker(void *actor)	up to 32 level actors (0064b9e0, count 0064b9c0); resolves the actor's +0x2c link name offset to the linked actor (0 for "-" or unknown)
