@@ -1,20 +1,23 @@
 // Animation library "asys" (0x00583920..0x00583f5d): hierarchical node animation used by the walkers
 // (ATAT/ATST/...). A clip (AsysData) holds tracks; a track animates one node of a model's node
 // tree. A handle (1..32) names an instance (AsysSlot) that binds a clip to the matrices of a node tree.
-// asys_Apply (0x583f70) is still original.
 #include "re/hook.h"
 #include "renderer/hal.h"
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 void __fastcall asys_Sample(u32 handle, u32 track, f32 u);
+RE_FUNC(0x00568F60, void, __fastcall, hal_QuatSlerp, (HalQuat* a, HalQuat* b, f32 t, HalQuat* out));
+RE_FUNC(0x00568E40, void, __fastcall, hal_QuatToMtx, (HalQuat* q, HalMatrix* m));
 
 // Clip file (offsets relocated to pointers by asys_Relocate).
 typedef struct AsysNodeAnim {       // 0x1c bytes
     u32  numKeys;                   // +0x00
-    u32  unk_04;
+    u8   keyFlags;                  // +0x04 which value arrays are per key: 1 position, 2 scale, 4 rotation, 8 offset
+    u8   pad_05[3];
     s16 *keyTimes;                  // +0x08
-    void *unk_0c, *unk_10, *unk_14, *unk_18;   // +0x0c.. key value arrays (relocated if non-NULL)
+    // +0x0c.. key value arrays (relocated if non-NULL): s16 xyz positions and scales, s16 xyzw rotations, s16 xyz offsets
+    void *unk_0c, *unk_10, *unk_14, *unk_18;
 } AsysNodeAnim;
 
 typedef struct AsysTrack {          // 0x10 bytes: one animation (e.g. "walk") of the clip
@@ -255,6 +258,98 @@ void __fastcall asys_Sample(u32 handle, u32 track, f32 u)
     slot->state[track].time = u;
 }
 RE_HOOK(0x00583d10, asys_Sample);
+
+// 00583f70 (fastcall, ecx handle): for every enabled track of the clip, build each node's matrix from the sampled keys.
+// A node has a position, a scale, a rotation quaternion and a second offset, each either constant (key 0) or interpolated
+// between the sampled key and the next one (keyFlags bit set). Positions and offsets are in 1/256 units, scales and
+// quaternion components in 1/4096. The matrix is the rotation with its columns scaled, and the translation is
+// offset + position - R * position, so the node rotates about its position.
+// Forces a value through a 32-bit store so that x87 excess precision cannot leak into later arithmetic.
+static f32 asys_Round(f32 v)
+{
+    volatile f32 r = v;
+    return r;
+}
+
+// Returns the x component unrounded (the original keeps it on the x87 stack for the offset).
+static long double asys_Vec3s(const s16* v, s32 a, s32 b, f32 f0, f32 f1, bool lerp, f32 k, f32 out[3])
+{
+    if (!lerp) {
+        out[0] = (f32)v[0] * k;
+        out[1] = (f32)v[1] * k;
+        out[2] = (f32)v[2] * k;
+        return (long double)v[0] * k;
+    }
+    const s16* pa = v + a * 3;
+    const s16* pb = v + b * 3;
+    long double x = ((long double)pa[0] * f0 + (long double)pb[0] * f1) * k;
+    out[0] = (f32)x;
+    out[1] = (f32)(((long double)pb[1] * f1 + (long double)pa[1] * f0) * k);
+    out[2] = (f32)(((long double)pb[2] * f1 + (long double)pa[2] * f0) * k);
+    return x;
+}
+
+void __fastcall asys_Apply(s32 handle)
+{
+    if (!asys_IsValid(handle))
+        return;
+    AsysSlot* slot = &g_asysSlots[handle - 1];
+    for (u32 t = 0; t < slot->data->numTracks; t++) {
+        if (slot->state[t].enabled != 1)
+            continue;
+        AsysTrack* tr = &slot->data->tracks[t];
+        for (u32 n = 0; n < tr->numNodes; n++) {
+            AsysNodeAnim* node = &tr->nodes[n];
+            AsysNodeState* ns = &slot->state[t].nodes[n];
+            f32* out = (f32*)slot->targets[n];
+            s32 k0 = ns->key;
+            s32 k1 = (k0 == (s32)node->numKeys - 1) ? k0 : k0 + 1;
+            f32 f1 = ns->frac;
+            f32 f0 = 1.0f - f1;
+            u8 fl = node->keyFlags;
+            f32 pos[3], scl[3], off[3];
+            long double offX;
+            asys_Vec3s(node->unk_0c, k0, k1, f0, f1, fl & 1, 1.0f / 256.0f, pos);
+            asys_Vec3s(node->unk_10, k0, k1, f0, f1, fl & 2, 1.0f / 4096.0f, scl);
+            const s16* qk = node->unk_14;
+            HalQuat qa, qb, qr;
+            HalQuat* q = &qa;
+            if (!(fl & 4)) {
+                qa.x = (f32)qk[0] * (1.0f / 4096.0f);
+                qa.y = (f32)qk[1] * (1.0f / 4096.0f);
+                qa.z = (f32)qk[2] * (1.0f / 4096.0f);
+                qa.w = (f32)qk[3] * (1.0f / 4096.0f);
+            } else {
+                qa.x = (f32)qk[k0 * 4] * (1.0f / 4096.0f);
+                qa.y = (f32)qk[k0 * 4 + 1] * (1.0f / 4096.0f);
+                qa.z = (f32)qk[k0 * 4 + 2] * (1.0f / 4096.0f);
+                qa.w = (f32)qk[k0 * 4 + 3] * (1.0f / 4096.0f);
+                qb.x = (f32)qk[k1 * 4] * (1.0f / 4096.0f);
+                qb.y = (f32)qk[k1 * 4 + 1] * (1.0f / 4096.0f);
+                qb.z = (f32)qk[k1 * 4 + 2] * (1.0f / 4096.0f);
+                qb.w = (f32)qk[k1 * 4 + 3] * (1.0f / 4096.0f);
+                hal_QuatSlerp(&qa, &qb, f1, &qr);
+                q = &qr;
+            }
+            HalMatrix rot;
+            hal_QuatToMtx(q, &rot);
+            offX = asys_Vec3s(node->unk_18, k0, k1, f0, f1, fl & 8, 1.0f / 256.0f, off);
+            // The translation is accumulated at x87 precision, with the z product left unrounded, as the original does.
+            for (int r = 0; r < 3; r++) {
+                out[r * 3] = asys_Round(rot.m[r * 3] * scl[0]);
+                out[r * 3 + 1] = asys_Round(rot.m[r * 3 + 1] * scl[1]);
+                volatile long double zProd = (long double)rot.m[r * 3 + 2] * scl[2];
+                out[r * 3 + 2] = (f32)zProd;
+                long double sum = (r == 0 ? offX : (long double)off[r]) + pos[r];
+                sum -= (long double)out[r * 3] * pos[0];
+                sum -= (long double)out[r * 3 + 1] * pos[1];
+                sum -= zProd * pos[2];
+                out[9 + r] = (f32)sum;
+            }
+        }
+    }
+}
+RE_HOOK(0x00583f70, asys_Apply);
 
 // 00583e90: sample every track at time `t` (clamped to 0..length, normalised by the length).
 void __fastcall asys_SetTime(s32 handle, f32 t)
