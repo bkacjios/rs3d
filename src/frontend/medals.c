@@ -17,14 +17,14 @@ void __cdecl Medal_LoadRequirements(void)
 }
 RE_HOOK(0x0043E0F0, Medal_LoadRequirements);
 
-// 0043e124: record layout in the file: f32 time at +0, u16 score +4, u8 percent +6, u8 lives +8,
+// 0043e124: record layout in the file: f32 time in minutes at +0, u16 score +4, u8 percent +6, u8 lives +8,
 // u8 other +10. The result is a shared static copy (g_MedalReqTemp), valid until the next call.
 MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medalType)
 {
     FRONTEND_ASSERT(medalType != 0 && medalType <= 3, "medal_type >= 1 && medal_type <= 3", "medals.c", 0x41);
     FRONTEND_ASSERT(level < MAX_LEVELS, "level < MAX_LEVELS", "medals.c", 0x42);
     const u8* rec = g_MedalInfo + ((u32)level * 3 - 1 + medalType) * 0xc;
-    g_MedalReqTemp.maxTime = (u32)(s32)*(const f32*)rec;
+    g_MedalReqTemp.maxTime = (u32)(s32)(*(const f32*)rec * 60.0f);   // minutes -> seconds
     g_MedalReqTemp.minScore = *(const u16*)(rec + 4);
     g_MedalReqTemp.minPercent = rec[6];
     g_MedalReqTemp.minLives = rec[8];
@@ -38,8 +38,10 @@ u8 __cdecl Medal_GetPercentDestroyed(MissionStats* s)
 {
     if (s->totalTargets == 0)
         return 0;
-    u32 pct = (s->destroyed * 100) / s->totalTargets;
-    return (u8)(pct > 100 ? 100 : pct);
+    u8 pct = (u8)((s->destroyed * 100) / s->totalTargets);   // truncated before the clamp
+    if (pct > 100)
+        pct = 100;
+    return pct;
 }
 RE_HOOK(0x0043E1ED, Medal_GetPercentDestroyed);
 

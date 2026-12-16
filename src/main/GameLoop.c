@@ -61,7 +61,7 @@ RE_HOOK(0x00469F15, GameLoop_AddDeferredCall);
 void __cdecl GameLoop_ModeNop() {}
 RE_HOOK(0x0046AFC8, GameLoop_ModeNop);
 
-// 0046af45 (mode 4, mission lost): once speech is idle, report result 2 and trigger loop event 0.
+// 0046af45 (mode 3, mission lost): once speech is idle, report result 2 and trigger loop event 0.
 void __cdecl GameLoop_ModeEndingLose()
 {
     if (g_LoopSubState == 0 && Speech_IsIdle()) {
@@ -72,7 +72,7 @@ void __cdecl GameLoop_ModeEndingLose()
 }
 RE_HOOK(0x0046AF45, GameLoop_ModeEndingLose);
 
-// 0046af8a (mode 3, mission won): same with result 1.
+// 0046af8a (mode 4, mission won): same with result 1.
 void __cdecl GameLoop_ModeEndingWin()
 {
     if (g_LoopSubState == 0 && Speech_IsIdle()) {
@@ -858,7 +858,7 @@ RE_FUNC(0x0046444D, void, __cdecl,    Camera_OnRespawn, (s32 player));
 #define g_CutsceneCamPos    RE_ARRAY(0x00704060, u32)
 #define g_Unk704cc0         RE_GLOBAL(0x00704CC0, u32)
 
-// 0046b3ac, loop events 1-3 (player died / mission won / mission lost): pick the next
+// 0046b3ac, loop events 1-3 (1 player died, 2 mission won, 3 mission lost): pick the next
 // loop mode. Only acts in play mode (0). Returns 1 when the event is consumed.
 s32 __cdecl GameLoop_OnMissionEnd(s32 id, f32 dt)
 {

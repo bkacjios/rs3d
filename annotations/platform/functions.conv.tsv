@@ -188,8 +188,8 @@
 0046a3e4	GameLoop_Run	void __cdecl GameLoop_Run(void)	Mission frame loop until LOOP_EXIT
 0046adb5	GameLoop_Shutdown	void __cdecl GameLoop_Shutdown(void)	Level teardown
 0046ae36	GameLoop_ModePlay	void __cdecl GameLoop_ModePlay(void)	g_LoopMode 0 handler
-0046af45	GameLoop_ModeEndingLose	void __cdecl GameLoop_ModeEndingLose(void)	g_LoopMode 4 handler
-0046af8a	GameLoop_ModeEndingWin	void __cdecl GameLoop_ModeEndingWin(void)	g_LoopMode 3 handler
+0046af45	GameLoop_ModeEndingLose	void __cdecl GameLoop_ModeEndingLose(void)	g_LoopMode 3 handler
+0046af8a	GameLoop_ModeEndingWin	void __cdecl GameLoop_ModeEndingWin(void)	g_LoopMode 4 handler
 0046afc8	GameLoop_ModeNop	void __cdecl GameLoop_ModeNop(void)	empty mode handler
 0046afcd	GameLoop_ModeQuitFade	void __cdecl GameLoop_ModeQuitFade(f32 dt)	g_LoopMode 6: fade out then exit
 0046b04a	GameLoop_ModeDeath	void __cdecl GameLoop_ModeDeath(f32 dt)	g_LoopMode 1: death camera / respawn countdown
