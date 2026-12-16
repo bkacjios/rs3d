@@ -139,6 +139,8 @@ class Emu:
             if len(ops)==2: a=sg(r(ops[0],ins),4); b=sg(r(ops[1],ins),4)
             else: a=sg(r(ops[1],ins),4); b=ops[2].imm
             w(ops[0],ins,(a*b)&M32)
+        elif mn=='mul' and len(ops)==1:
+            p=s.regs['eax']*(r(ops[0],ins)&M32); s.regs['eax']=p&M32; s.regs['edx']=(p>>32)&M32; s.cf=s.of=int(bool(p>>32)) if hasattr(s,'of') else int(bool(p>>32))
         elif mn in('idiv','div'):
             d=r(ops[0],ins)&M32; n=(s.regs['edx']<<32)|s.regs['eax']
             if mn=='idiv':
@@ -176,7 +178,7 @@ class Emu:
             ah=(s.regs['eax']>>8)&255; s.cf=ah&1; s.pf=(ah>>2)&1; s.zf=(ah>>6)&1; s.sf=(ah>>7)&1
         elif mn in('fnstsw','fstsw'): s.setreg('ax',s.fsw)
         elif mn.startswith('f') or mn=='fwait': s.x87(ins,mn,ops)
-        else: raise Halt('unimpl '+mn+' '+ins.op_str)
+        else: raise Halt('unimpl '+mn+' '+ins.op_str+' @'+hex(ins.address))
         return nxt
     def do_call(s,tgt,nxt):
         name=s.stubs.get(tgt)

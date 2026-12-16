@@ -29,6 +29,9 @@ RE_FUNC(0x0044F489, void, __cdecl, SaveSlots_Refresh, (u32 slot, s32 arg, f32 t)
 void* __cdecl Starfield_Create(void);   // 004533a8, below
 RE_FUNC(0x00453549, void, __cdecl, Starfield_BuildMesh, (f32* s));
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
+RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
+RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x0059ED00, u32, __cdecl, crt_strlen, (const char* s));
 RE_FUNC(0x00428A72, void, __cdecl, Frontend_NoOp2, (void));
 
 // 0045d066, 0045d06b
@@ -1373,9 +1376,175 @@ void __cdecl Tally_ShowResult(u8 result)
 }
 RE_HOOK(0x004583E4, Tally_ShowResult);
 
+
+u8 __cdecl Medal_Earned(s8 level, MissionStats* s);   // medals.c
+MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medalType);
+u8 __cdecl Medal_CheckRequirements(MedalRequirement* r, MissionStats* s);
+u8 __cdecl Medal_GetPercentDestroyed(MissionStats* s);
+u8 __cdecl Medals_ComputeRank(u8* medals);
+void __cdecl Medals_UpdateCheatUnlocks(u8* medals);   // math_utility.c
+void __cdecl HighScores_Insert(u8 mission);
+void __cdecl Cheat_NoteUnlock(s8 craft);
+char* __cdecl Cheat_GetUnlockMessage(s8 craft);
+void __cdecl Save_ResetPakState(void);
+void __cdecl Save_ClearDirtyFlag(void);
+ProfileProgress* __cdecl Save_StoreCurrent(u8 slot);
+
+// 004586be: build the tally text (font 8 = stats, font 5 = headings). `s` are the mission stats
+// (time cleared for non-0 result), `a` the level (0x10 = the ending), `b` the result. For a won mission
+// (b == 0) it awards the medal, records the high score and the craft unlock, then saves; the medal/rank
+// lines compare the stats against the requirements of the next medal grade. Returns the level's medal.
+u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
+{
+    s16 tabs[3] = {0xc0, 0x11c, 0x126};
+    char textA[0x100];
+    char textB[0x100];
+    u8 newBest = 0;
+    u8 oldRank = RE_ARRAY(0x00704940, u8)[1];
+    u8* medals = (u8*)0x0070494C;
+    if (b != 0)
+        s[0] = 0;
+    if (b == 0) {
+        u8 medal = Medal_Earned((s8)a, (MissionStats*)s);
+        if ((s32)medal > (s32)medals[a]) {
+            medals[a] = medal;
+            HighScores_Insert(a);
+            newBest = 1;
+        }
+        Cheat_NoteUnlock((s8)a);
+    }
+    u8 grade = (medals[a] == 3) ? 3 : medals[a] + 1;
+    MedalRequirement* req = Medal_GetRequirement(a, grade);
+    u8 met = Medal_CheckRequirements(req, (MissionStats*)s);
+    u8 pct = Medal_GetPercentDestroyed((MissionStats*)s);
+    u8 rank = Medals_ComputeRank(medals);
+    const char* unlockMsg = (b == 0) ? Cheat_GetUnlockMessage((s8)a) : NULL;
+    RE_ARRAY(0x00704940, u8)[1] = rank;
+    Save_ResetPakState();
+    Medals_UpdateCheatUnlocks(medals);
+    Save_StoreCurrent(RE_GLOBAL(0x00704224, u8));
+    Save_ClearDirtyFlag();
+
+    const u16* resultText = (const u16*)0x005F2EC8;
+    Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xe, -320, -100);
+    Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xf, -319, -98);
+    Font_SetText(5, (char*)TextRes_GetString(a), 0, -320, -140);
+    Font_SetText(5, (char*)TextRes_GetString(a), 1, -319, -138);
+    s8 lives = RE_ARRAY(0x00704940, s8)[0];
+    if (lives <= 0 || b == 0) {
+        textA[0] = 0;
+    } else {
+        const char* fmt = (lives != 1) ? TextRes_GetString(0xd3) : TextRes_GetString(0xd4);
+        crt_sprintf(textA, fmt, (s32)lives);
+    }
+    if (unlockMsg != NULL)
+        crt_strcpy(textA, unlockMsg);
+    Font_SetText(8, textA, 2, -320, -72);
+    Font_SetText(8, textA, 3, -319, -70);
+    crt_sprintf(textA, TextRes_GetString(0xc6), TextRes_GetString(grade + 0x57));
+    // the two selects below are sbb masks: -50/-22 and -48/-20
+    Font_SetText(8, textA, 4, -212, (a != 0x10) ? -50 : -22);
+    Font_SetText(8, textA, 5, -211, (a != 0x10) ? -48 : -20);
+    Font_SetTabStops(8, tabs, 3);
+    Font_SetLayoutMode(1, 0, 0);
+    Font_SetText(8, (char*)TextRes_GetString(a == 0x10 ? 0xc8 : 0xc7), 6, -202, -15);
+    Font_SetText(8, (char*)TextRes_GetString(a == 0x10 ? 0xc8 : 0xc7), 7, -201, -13);
+
+    if (a == 0x10) {
+        u16 ids[4] = {0x63, 0x63, 0x62, 0x61};
+        if (medals[a] != 3) {
+            crt_sprintf(textA, "\n\n\t\t\t%s", TextRes_GetString(ids[grade]));
+            crt_sprintf(textB, "\n\n\t%s", TextRes_GetString(ids[medals[a]]));
+        } else {
+            crt_sprintf(textA, "\n\n\t%s\t\t%s", TextRes_GetString(ids[3]), TextRes_GetString(ids[3]));
+            textB[0] = 0;
+        }
+    } else {
+        textB[0] = 0;
+        textA[0] = textB[0];
+        u16 lenB = 0;
+        u16 lenA = lenB;
+        for (u16 i = 0; i < 5; i++) {
+            char* out = (met & (1u << i)) ? &textA[lenA] : &textB[lenB];
+            switch (i) {
+            case 0:
+                crt_sprintf(out, TextRes_GetString(0xc9), s[0] / 60, s[0] % 60);
+                crt_sprintf(textA + crt_strlen(textA), TextRes_GetString(0xce), req->maxTime / 60, req->maxTime % 60);
+                break;
+            case 1:
+                crt_sprintf(out, TextRes_GetString(0xca), (u32)*(u16*)((u8*)s + 0xc));
+                crt_sprintf(textA + crt_strlen(textA), TextRes_GetString(0xcf), (u32)req->minScore);
+                break;
+            case 2:
+                crt_sprintf(out, TextRes_GetString(0xcb), (u32)pct);
+                crt_sprintf(textA + crt_strlen(textA), TextRes_GetString(0xd0), (u32)req->minPercent);
+                break;
+            case 3:
+                crt_sprintf(out, TextRes_GetString(0xcc), (u32)*((u8*)s + 0xe));
+                crt_sprintf(textA + crt_strlen(textA), TextRes_GetString(0xd1), (u32)req->minLives);
+                break;
+            case 4:
+                crt_sprintf(out, TextRes_GetString(0xcd), (u32)*((u8*)s + 0xf));
+                crt_sprintf(textA + crt_strlen(textA), TextRes_GetString(0xd2), (u32)req->minOther);
+                break;
+            }
+            crt_sprintf(textB + crt_strlen(textB), "\n");
+            lenA = (u16)crt_strlen(textA);
+            lenB = (u16)crt_strlen(textB);
+        }
+    }
+    Font_SetText(8, textA, 8, -202, -15);
+    Font_SetText(8, textA, 9, -201, -13);
+    Font_SetText(8, textB, 10, -202, -15);
+    Font_SetText(8, textB, 11, -201, -13);
+    Font_ClearTabStops(8);
+    Font_SetLayoutMode(2, 0x280, 0);
+
+    if (newBest == 1)
+        crt_sprintf(textB, TextRes_GetString(0xd7), TextRes_GetString(medals[a] + 0x57));
+    else
+        crt_sprintf(textB, TextRes_GetString(0xd8));
+    if (rank != oldRank)
+        crt_sprintf(textA, TextRes_GetString(0xd9), textB);
+    else
+        crt_sprintf(textA, TextRes_GetString(0xda), textB);
+    Font_SetText(8, textA, 0xc, -320, 0x50);
+    Font_SetText(8, textA, 0xd, -319, 0x52);
+    Font_SetText(5, (char*)TextRes_GetString(rank + 0x92), 2, -320, newBest ? 0x96 : 0x84);
+    Font_SetText(5, (char*)TextRes_GetString(rank + 0x92), 3, -319, newBest ? 0x98 : 0x86);
+    for (u16 i = 2; i <= 0xf; i++) {
+        Font_CentreLayer(8, i, 1.0f);
+        Font_SetLayerColour(8, i, (u8*)0x005F29B8);
+        if (i & 1)
+            LayerPool_SetPriority(RE_GLOBAL(0x006493E0, LayerPool*), Font_GetLayer(8, i), 0x19);
+    }
+    Font_SetLayerColour(8, 2, (u8*)0x005F29BC);
+    Font_CentreLayer(8, 2, 1.1f);
+    Font_CentreLayer(8, 3, 1.1f);
+    Font_SetLayerColour(8, 4, (u8*)0x005F29C4);
+    Font_SetLayerColour(8, 6, (u8*)0x005F29C4);
+    Font_SetLayerColour(8, 8, (u8*)0x005F29D4);
+    Font_SetLayerColour(8, 0xa, (u8*)0x005F29D8);
+    Font_SetLayerColour(8, 0xc, (u8*)0x005F29BC);
+    Font_SetLayerColour(8, 0xe, (u8*)0x005F29C4);
+    for (u16 i = 0; i < 4; i++) {
+        if (i & 1) {
+            Font_SetLayerColour(5, i, (u8*)0x005F29B8);
+            LayerPool_SetPriority(RE_GLOBAL(0x006493E0, LayerPool*), Font_GetLayer(5, i), 0x19);
+        } else {
+            Font_SetLayerColour(5, i, (u8*)0x005F29BC);
+        }
+        Font_CentreLayer(5, i, (i < 2) ? 0.8f : 0.75f);
+    }
+    RE_GLOBAL(0x006492E4, u16) = 0;
+    RE_GLOBAL(0x006492E0, f32) = 5.0f;
+    RE_GLOBAL(0x0064985C, u16) = 0;
+    return medals[a];
+}
+RE_HOOK(0x004586BE, Tally_BuildText);
+
 RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
 RE_FUNC(0x004500A3, void, __cdecl, Title_InitGoldMedals, (void));
-RE_FUNC(0x004586BE, u8, __cdecl, Tally_BuildText, (u32* stats, u8 level, u8 result));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
 void __cdecl Scroller_RequestStop(Scroller* s);
 void __cdecl Medal_LoadRequirements(void);
@@ -1773,7 +1942,6 @@ void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e);
 void __cdecl Menu_SetPending(Menu* m, u32 v);
 void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d);
 void __cdecl Menu_SetupConfirm(Menu* m, u8 a, s8 b);
-RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 
 #define g_TitleConfirmCount RE_GLOBAL(0x0064A964, u8)   // 0 = first "erase" prompt, 1 = second
 #define g_TitleConfirmState RE_GLOBAL(0x0064A970, u8)   // 0 fade menu out, 1 fade in, 2 wait for answer

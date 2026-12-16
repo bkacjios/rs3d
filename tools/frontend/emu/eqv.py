@@ -103,6 +103,22 @@ def crt_extra(side):
     def fcos(e):
         import struct as _s; _v=_s.unpack('<d',e.rd(e.regs['esp']+4*e.argoff,8).to_bytes(8,'little'))[0]
         e.st.append(math.cos(_v)); return 0
+    def sprintf_(e):
+        import re as _re
+        def cs(a):
+            o=b''
+            while e.rd(a,1): o+=bytes([e.rd(a,1)]); a+=1
+            return o
+        dst=e.arg(0); fmt=cs(e.arg(1)); ai=[2]
+        def sub(m):
+            v=e.arg(ai[0]); ai[0]+=1
+            if m.group(0)[-1:]==b's': return cs(v)
+            if v&0x80000000: v-=1<<32
+            return (b'%'+m.group(0)[1:-1]+b'd')%v
+        out=_re.sub(rb'%[0-9]*[ds]',sub,fmt)
+        for k,ch in enumerate(out+b'\0'): e.wr(dst+k,ch,1,False)
+        return len(out)
+    ex[0x59e470]=sprintf_
     ex[0x59e094]=fcos; ex[0x59e334]=fsin; ex[0x59e130]=ftol; ex[0x59ed00]=strlen; ex[0x59e410]=memset
     return ex
 def runside(side,entry,args,init,over,limit=20000,extra=None,fastregs=None):
