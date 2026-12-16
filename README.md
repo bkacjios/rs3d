@@ -7,39 +7,23 @@ incrementally: decompiled functions live in `rogue_re.dll`, which is loaded into
 The game is playable at every step, and each rewritten function can be checked
 against the original by switching its hook off.
 
-Version: the EXE (sha256 90c94640..., PE timestamp 1999-06-28, "Version 1.000 (US_Build 59)")
-is byte-identical to the EXE the official update 1.2 (`rogueupd12.exe`, sha256 70984854...)
-installs, so this source is the 1.2 code (Naboo Starfighter, Voodoo 3/Banshee fix). The
-update changes no code here: besides the EXE it only replaces `DATA\OUT\DATA.DAT`
-(31670192 -> 31762480 bytes). The test install (`work/game`) uses the 1.2 data; the CD
-copy is in `work/patches/v1.0-data/`. An earlier EXE (update 1.0.1 or the first CD) would
-be needed for `#ifdef` version branches.
-
-GOG (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3): `Rogue Squadron.EXE` is this same
-1.2 build with two byte patches; the data files match 1.2. Steam: the same as GOG (`.rdata`,
-`.data`, `.rsrc`, `.reloc` identical) but wrapped by SteamStub: `.text` is encrypted on disk and
-decrypted by the `.bind` stub after the DLLs load, so `src/re/dllmain.c` then installs the
-hooks from a thread once 0x401000 holds the expected code. In code they are `#ifdef RE_GOG`
-branches, switched by the CMake option `-DRE_GOG=ON` (default OFF = CD 1.2). Until those
-functions are decompiled, `src/re/variants.c` applies the same bytes at load:
-- 0x4EC47E in `CD_VerifyDisc`: `mov al,[0x60DB0C]` (a0) becomes `mov [0x60DB0C],al` (a2), so
-  eax stays 0 and the CD check is skipped (no-CD).
-- 0x57C489 in `d3d_LockFrameBuffer`: `movsx eax,word [0x73A50C]` becomes `mov eax,0; nop; nop`,
-  so the locked frame-buffer pointer gets no row offset.
+Version: this is the code of the official update 1.2 (EXE sha256 90c94640..., PE timestamp 1999-06-28). The CD EXE used
+here is the same file; GOG and Steam are the same build with two small patches, which `RE_FIXES` includes. What changed
+between the releases: `docs/versions.md`.
 
 ## Build options
 
-- `-DRE_GOG=ON`: GOG/Steam variant (see above), default OFF.
-- `-DRE_FIXES=ON`: use our own safer variants where the original crashes, reads uninitialised stack or
-  needs the setjmp/longjmp trick (`#ifdef RE_FIXES ... #else <original> #endif`). Default OFF = the original
-  behaviour. The list is `docs/deviations.md`.
-- `-DRE_DIRECT=ON`: first two stages of the standalone EXE, default OFF. Our functions call each other directly (linker symbols
-  `re_fn_0xADDR`) instead of through the hooked original addresses, and at load the original data's function pointers
-  are redirected to ours. The libraries the game was linked with are replaced too (`src/re/libs.c`): the compiler's C
-  library, with the parts of the MSVC 5 debug CRT that the game can notice rewritten in `include/re/libs_crt.h`, and the
-  original releases of zlib 1.0.9 and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init`
-  first) with INSANE's changes applied from `third_party/patches/` at configure time (needs `patch`). Checked
-  against the EXE's own library code with `tools/insane/diff/run_libs.sh`. The EXE still provides the data and the start-up.
+- `-DRE_STANDALONE=ON`: build `Rogue Squadron RE.exe`, which runs without the original EXE, instead of the hook DLL.
+  `tools/make_exe.py` takes the game's data from your original EXE (`-DRE_ORIGINAL_EXE=<path>`, default
+  `../work/game/original.exe`; needs Python with `pefile`). The result contains copyrighted data: never publish it. The
+  libraries the game was linked with are replaced (`src/re/libs.c`): the compiler's C library, with the parts of the
+  MSVC 5 debug CRT that the game can notice rewritten in `include/re/libs_crt.h`, and the original releases of zlib 1.0.9
+  and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init` first) with INSANE's changes applied
+  from `third_party/patches/` at configure time (needs `patch`). Checked against the EXE's own library code with
+  `tools/insane/diff/run_libs.sh`. Run it with `tools/run_game.sh --standalone`.
+- `-DRE_FIXES=ON`: fix the original's bugs (`#ifdef RE_FIXES ... #else <original> #endif`): the two patches of
+  the GOG/Steam release (no CD check, no crash after a won mission), and safer variants where the original crashes, reads uninitialised stack or needs the setjmp/longjmp trick.
+  Default: ON for the standalone EXE, OFF for the hook DLL (= the original behaviour). List: `docs/deviations.md`.
 - `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
 
 ## Layout

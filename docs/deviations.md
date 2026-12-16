@@ -28,14 +28,15 @@ builds our safer variant (README, "Build options").
 | src/Objects/ATPT.c | Atpt_Handler (4906cf) | same dead level switch | A | - |
 | src/main/score.c | Hud_Handler (47a6b5) | `if (1)` with dead else (r_logo) | A | - |
 | src/Libs/insane/source/FILE/stdfile.c | StdFile_Length (51d40b) | stray 4th argument to the end seek | A | - |
-| src/dx_glue/d3d.c | d3d_LockFrameBuffer (57c3b0) | pointer moved down by borderTop rows while the shell draws 480 rows: writes up to 70 rows past the surface when the shell restarts on the level select (heap damage, crash after a won mission) | A | RE_FIXES and RE_GOG = no offset (the GOG/Steam patch) |
+| src/dx_glue/d3d.c | d3d_LockFrameBuffer (57c3b0) | pointer moved down by borderTop rows while the shell draws 480 rows: writes up to 70 rows past the surface when the shell restarts on the level select (heap damage, crash after a won mission) | A | RE_FIXES = no offset (the same as the GOG/Steam patch) |
+| src/pc/cd_verify.c | CD_VerifyDisc (4ec466) | asks for the original CD when the registry turns the check on | A | RE_FIXES = check skipped (the same as the GOG/Steam patch) |
 | src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
 | src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tools/frontend/emu/t_reset.py) |
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |
 | src/frontend/select_level.c select_craft.c cutscene.c, src/craft/craft_fx.c | Bridge_LoadCraftIcons, Hangar_LoadShadows, Cutscene_UpdateMissiles, Glow_LoadTexture | HalMaterial / CsMissile locals with only a few fields set (the HalMaterial callee, reset 1, overwrites flags, scales and unk_0c/unk_10; the rest is copied and name goes through a strlen <= 16 assert, so the default build sets only `name[0] = 0` where the original leaves it unset; CsMissile state 4 never reads the unset fields) | C | RE_FIXES = zeroed |
 
 | src/frontend/title.c | ControlDiagram_Create (453d67), SetLabels (4542ea), Draw (454746) | dead bodies behind the early jump written out after `goto`; the loop start values, the record allocation (Create) and the two alpha bytes (Draw) were dropped by MSVC and stay unset | A | - |
-| src/Libs/insane/source/FILE/directory.c, src/Libs/zlib/gzio_file.c, src/Libs/insane/source/image/readjpeg.c | 520df7..5210a1, 521148..52118e, 5211d0, 536d90..537455 | missed functions now hooked; no behaviour difference known (sprintf, strlen... run as our CRT, libjpeg/gzio stay in the EXE except with RE_DIRECT) | - | - |
+| src/Libs/insane/source/FILE/directory.c, src/Libs/zlib/gzio_file.c, src/Libs/insane/source/image/readjpeg.c | 520df7..5210a1, 521148..52118e, 5211d0, 536d90..537455 | missed functions now hooked; no behaviour difference known (sprintf, strlen... run as our CRT, libjpeg/gzio stay in the EXE except with RE_STANDALONE) | - | - |
 | src/Objects/StormTrooper.c | Trooper_UpdateFollowLeader (4abe94), Trooper_Handler (4aaaa0) | dead else branches behind `if (1)` (UpdateFollowGun call; timed once-per-second update through +0x68) | A | - |
 | src/main/sfx_obj.c | Sfx_Init (482082) | dead level switch for the glow cache size behind `if (1)` | A | - |
 | src/Objects/ATST.c | Atst_Handler (492bc0) | hit on the wreck: size `state == 2 ? 0.15 : 0.4` and the dead smoke-puff branch (Sfx_BacktrackPos) | A | - |
@@ -86,12 +87,12 @@ src/main/camera.c (Camera speed controller and look-back blend): the frame-rate 
 | d3d_draw.c:525, glide_draw.c:326 | clippers | `t` unset for plane codes that never occur | C | unreachable |
 | src/musyx | engine-0 mixer (salFpu_*) and its branches in hw.c | were left out | A | restored; salFpu_Exit (599189, a single `ret` followed by other code) cannot take a hook, our hwdExit calls ours |
 
-## Libraries in the RE_DIRECT build (src/re/libs.c)
+## Libraries in the RE_STANDALONE build (src/re/libs.c)
 
 The other builds run the library code in the EXE. Math, qsort/bsearch, zlib, libjpeg and the GIF decoder were compared bit
 for bit (tools/insane/diff/t_libs.c). Known differences of the rest:
 
-| what | original (MSVC 5 debug CRT) | RE_DIRECT |
+| what | original (MSVC 5 debug CRT) | RE_STANDALONE |
 |---|---|---|
 | heap | fills 0xcd/0xdd, 0xfd guard bytes checked on free (message box) | same fills, guard bytes written but not checked |
 | printf family | exponents have 3 digits, %n works | C library of the system; the game uses neither |

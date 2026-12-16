@@ -12,7 +12,7 @@
 
 // ---- game CRT / helpers ------------------------------------------------
 typedef struct GameFile GameFile;
-#ifdef RE_DIRECT
+#ifdef RE_STANDALONE
 int __cdecl _fileno(GameFile* f);
 #define GAME_FILENO(f) _fileno(f)
 #else

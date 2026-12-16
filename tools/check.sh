@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One pass/fail check before a commit: build HEAD plus the working-tree versions of FILES
-# (RE_GOG off and on), audit the hooks in FILES against the fresh DLL, and check the
+# (RE_FIXES off and on), audit the hooks in FILES against the fresh DLL, and check the
 # partial-register mask selects of the hooked functions.
 #
 #   tools/check.sh [--name NAME] [-v] FILES...
@@ -88,7 +88,7 @@ build() {   # $1 = off|on
     {
         # configure on first use, or when ccache appeared or went away
         if [ ! -f "$B/build.ninja" ] || ! grep -qx "CMAKE_C_COMPILER_LAUNCHER:[A-Z]*=${LAUNCHER[0]#*=}" "$B/CMakeCache.txt"; then
-            cmake -S "$TREE" -B "$B" -G Ninja -DRE_GOG=$V "${LAUNCHER[@]}" >/dev/null || echo "error: cmake configure failed"
+            cmake -S "$TREE" -B "$B" -G Ninja -DRE_FIXES=$V "${LAUNCHER[@]}" >/dev/null || echo "error: cmake configure failed"
         fi
         cmake --build "$B" --target rogue_re -- -k 0
     } > "$D/build-$1.log" 2>&1
@@ -102,7 +102,7 @@ errs() { grep -E 'error:|undefined reference to|FAILED:' "$D/build-$1.log" | gre
 for v in off on; do
     n=$(errs $v | grep -c .)
     w=$(grep -c 'warning:' "$D/build-$v.log")
-    echo "build RE_GOG=$v: $n errors, $w warnings in recompiled files"
+    echo "build RE_FIXES=$v: $n errors, $w warnings in recompiled files"
     if [ "$n" -gt 0 ]; then
         FAIL+=("build $v ($n errors)")
         if [ $VERBOSE = 1 ]; then errs $v; else errs $v | head -4; fi

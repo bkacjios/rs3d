@@ -1,12 +1,10 @@
-// RE_DIRECT only: the library functions the game was linked with, under their original addresses. Our code calls them as
+// RE_STANDALONE only: the library functions the game was linked with, under their original addresses. Our code calls them as
 // `re_fn_0xADDR` (include/re/hook.h); each symbol jumps to the function that replaces it:
 //   - the C library (MSVC 5 debug CRT): the compiler's C library, except where its behaviour is visible in the game.
 //     Those are written out below: x87 math, debug heap fill patterns, qsort/bsearch order of equal elements;
 //   - zlib 1.0.9 and libjpeg 6b: submodules in third_party/, with the changes INSANE made to them;
 //   - DirectX entry points: the import libraries.
-// RE_LIB also registers the address, so pointers to these functions in the game's tables are redirected; the original
-// code gets no JMP, because the EXE's own start-up code still uses its own CRT.
-#ifdef RE_DIRECT
+#ifdef RE_STANDALONE
 
 #include "re/hook.h"
 #include "insane/insane.h"
@@ -16,14 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RE_LIB(addr, fn)                                                                                   \
-    __asm__(".text\n.p2align 2\n.globl re_fn_" #addr "\nre_fn_" #addr ":\n\tjmp _" #fn "\n");              \
-    extern char RE_CAT(re_lib_sym_, __LINE__)[] __asm__("re_fn_" #addr);                                   \
-    static re_HookReg RE_CAT(re_lib_, __LINE__) = {(uintptr_t)(addr), RE_CAT(re_lib_sym_, __LINE__), #fn, 0, true}; \
-    __attribute__((constructor)) static void RE_CAT(re_libreg_, __LINE__)(void)                            \
-    {                                                                                                      \
-        re_RegisterHook(&RE_CAT(re_lib_, __LINE__));                                                       \
-    }
+#define RE_LIB(addr, fn) __asm__(".text\n.p2align 2\n.globl re_fn_" #addr "\nre_fn_" #addr ":\n\tjmp _" #fn "\n");
 #define KEEP __attribute__((used))
 
 #include "re/libs_crt.h"

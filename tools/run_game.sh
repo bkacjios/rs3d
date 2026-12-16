@@ -8,6 +8,7 @@
 #   --original     run work/game/original.exe (unmodified) instead of the
 #                  patched "ROGUE SQUADRON.EXE" that loads rogue_re.dll. It goes exclusive full screen,
 #                  so it always runs inside a Wine virtual desktop.
+#   --standalone   run the standalone EXE (RE_STANDALONE build; RE_EXE=<path>, default build-exe/) the same way.
 #   --desktop WxH  run inside a Wine virtual desktop of that size (full-screen mode, as the original).
 #   --timeout SEC  kill the game after SEC seconds (for unattended tests)
 #   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot to work/logs/<run>.<SEC>s.png.
@@ -36,6 +37,7 @@ EXE="ROGUE SQUADRON.EXE"; MODE=hooked; DESKTOP="800x600"; TIMEOUT=0; SHOT=0; INP
 while [ $# -gt 0 ]; do
     case "$1" in
         --original) EXE="original.exe"; MODE=original ;;
+        --standalone) EXE="Rogue Squadron RE.exe"; MODE=standalone ;;
         --windowed) ;;   # the default; kept for old command lines
         --desktop)  DESKTOP="$2"; USEDESK=1; shift ;;
         --timeout)  TIMEOUT="$2"; shift ;;
@@ -60,6 +62,11 @@ if [ "$MODE" = hooked ]; then
         python3 "$ROOT/decomp/tools/patch_exe.py" || exit 1
     fi
 fi
+if [ "$MODE" = standalone ]; then
+    SRC="${RE_EXE:-$ROOT/decomp/build-exe/$EXE}"
+    [ -f "$SRC" ] && cp "$SRC" "$GAME/$EXE"
+    [ -f "$GAME/$EXE" ] || { echo "no $EXE: build decomp with -DRE_STANDALONE=ON first" >&2; exit 1; }
+fi
 
 if [ "$FRESH" = 1 ]; then
     PRISTINE="$WORK/PlayerProfiles.pristine"
@@ -79,7 +86,7 @@ rm -f "$GAME/$GLOG.LOG" "$GAME/rogue_re.log"
 
 cd "$GAME"   # the game resolves all data paths relative to cwd
 if [ -n "$INPUT" ]; then
-    [ "$MODE" = hooked ] || { echo "--input needs the hooked EXE (the replayer is in rogue_re.dll)" >&2; exit 2; }
+    [ "$MODE" != original ] || { echo "--input needs the hooked EXE (the replayer is in rogue_re.dll)" >&2; exit 2; }
     export RE_INPUT="$(winepath -w "$INPUT")"
 fi
 if [ "$USEDESK" = 0 ]; then

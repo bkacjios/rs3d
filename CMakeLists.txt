@@ -28,33 +28,31 @@ file(GLOB_RECURSE RE_SOURCES CONFIGURE_DEPENDS
 # exclude it locally with -DRE_EXCLUDE_REGEX='...'.
 set(RE_EXCLUDE_REGEX "\\.wip\\.c$" CACHE STRING "regex of src files to leave out")
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
-# EXE variant (README "Version"): OFF = CD / update 1.2, ON = GOG/Steam (no-CD + frame-buffer
-# lock patch). Code differences are `#ifdef RE_GOG` branches.
-option(RE_GOG "build the GOG/Steam variant" OFF)
-if(RE_GOG)
-    add_compile_definitions(RE_GOG)
-endif()
+# What to build. OFF: rogue_re.dll, which hooks the original EXE (the reference build). ON: the standalone
+# "Rogue Squadron RE.exe", with the game's data taken from your own copy of the original EXE (tools/make_exe.py).
+option(RE_STANDALONE "build the standalone EXE instead of the hook DLL" OFF)
+set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACHE FILEPATH
+    "your original ROGUE SQUADRON.EXE (1.2, CD or GOG), for RE_STANDALONE")
 
-# Our own safer variants of the original code (no setjmp/longjmp trick, no uninitialised reads, null
-# checks where the original crashes). Default OFF = the original behaviour. See docs/deviations.md.
-option(RE_FIXES "use our safer variants instead of the original behaviour" OFF)
+# The one switch for behaviour. OFF = the original. ON = the fixes the game needs on modern machines (the two the
+# GOG/Steam EXE has: no CD check, no heap damage in the menus after a won mission) and our safer variants (no
+# setjmp/longjmp trick, no uninitialised reads, null checks where the original crashes). See docs/deviations.md.
+option(RE_FIXES "fix the original's bugs instead of keeping them" ${RE_STANDALONE})
 if(RE_FIXES)
     add_compile_definitions(RE_FIXES)
 endif()
 
-# Standalone EXE, stage 1: our functions call each other directly instead of through the original addresses
-# (include/re/hook.h). Same behaviour; hooks stay for the EXE's leftover code.
-option(RE_DIRECT "link calls between our functions directly" OFF)
-
-add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
+if(RE_STANDALONE)
+    add_executable(rogue_re WIN32 ${RE_SOURCES})   # the linked code, with symbols; make_exe.py adds the data
+else()
+    add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
+endif()
 set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE include types)
 target_compile_options(rogue_re PRIVATE
     -Wall -Wno-unused-function)
-if(RE_DIRECT)
-    target_compile_definitions(rogue_re PRIVATE RE_DIRECT)
-endif()
-if(RE_DIRECT)
+if(RE_STANDALONE)
+    target_compile_definitions(rogue_re PRIVATE RE_STANDALONE)
     # The libraries the game was linked with (src/re/libs.c), plus INSANE's changes: old C, no decomp prelude.
     include(third_party/libs.cmake)
     add_library(re_third_party STATIC ${RE_ZLIB_SOURCES} ${RE_JPEG_SOURCES})
@@ -62,6 +60,18 @@ if(RE_DIRECT)
     target_compile_options(re_third_party PRIVATE -w)
     target_include_directories(re_third_party PRIVATE ${RE_ZLIB_DIR} ${RE_JPEG_DIR})
     target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid)
+
+    # Our code starts right behind the original image (0x400000-0x7E2FFF), which holds the original data.
+    target_link_options(rogue_re PRIVATE -static -static-libgcc -Wl,--image-base,0x400000 -Wl,-Ttext,0x7E3000
+        -Wl,--enable-stdcall-fixup -Wl,--disable-dynamicbase -Wl,--disable-reloc-section)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE.exe")
+    add_custom_command(OUTPUT ${RE_EXE}
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_exe.py $<TARGET_FILE:rogue_re>
+            ${RE_ORIGINAL_EXE} ${RE_EXE} --nm ${CMAKE_NM} --strip ${CMAKE_STRIP}
+        DEPENDS rogue_re tools/make_exe.py ${RE_ORIGINAL_EXE} VERBATIM)
+    add_custom_target(standalone ALL DEPENDS ${RE_EXE})
+    return()
 endif()
 # Self-contained DLL: only system DLLs (kernel32, msvcrt, user32) at runtime.
 # Image base far above the game's 0x400000-0x7FF000 image.
@@ -76,7 +86,7 @@ target_link_libraries(wshot PRIVATE gdi32 user32)
 # rogue_camfix.dll: standalone fix of the original chase camera falling behind the craft
 # (src/main/camera.c, FIX comments). Only the hook runtime and that file. Shipped inside
 # the patcher built by tools/camfix/build.sh.
-add_library(rogue_camfix SHARED src/re/dllmain.c src/re/hook.c src/re/variants.c src/main/camera.c
+add_library(rogue_camfix SHARED src/re/dllmain.c src/re/log.c src/re/hook.c src/main/camera.c
     tools/camfix/orig_math.c src/re/rogue_re.def)
 set_target_properties(rogue_camfix PROPERTIES PREFIX "" OUTPUT_NAME rogue_camfix)
 target_include_directories(rogue_camfix PRIVATE include types)
@@ -88,7 +98,7 @@ target_link_options(rogue_camfix PRIVATE -static -static-libgcc -s
 # IFORCE2.dll: the same camera fix as a proxy of the game's own IFORCE2.dll (original renamed to
 # IFORCE2_orig.dll), so the EXE stays unchanged: needed for Steam (SteamStub refuses a
 # modified EXE), works for every variant.
-add_library(iforce2_camfix SHARED src/re/dllmain.c src/re/hook.c src/re/variants.c
+add_library(iforce2_camfix SHARED src/re/dllmain.c src/re/log.c src/re/hook.c
     src/main/camera.c tools/camfix/orig_math.c tools/camfix/iforce2_proxy.c
     tools/camfix/iforce2_proxy.def)
 set_target_properties(iforce2_camfix PROPERTIES PREFIX "" OUTPUT_NAME IFORCE2)

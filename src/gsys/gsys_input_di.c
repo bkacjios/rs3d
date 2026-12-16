@@ -68,7 +68,7 @@ enum { DEV_QI = 0, DEV_RELEASE = 2, DEV_GETCAPS = 3, DEV_SETPROP = 6, DEV_ACQUIR
 #define GUID_SYSMOUSE       0x005E58F8
 #define GUID_SYSKEYBOARD    0x005E5908
 #define IID_DEVICE2         0x005E5818
-#ifdef RE_DIRECT
+#ifdef RE_STANDALONE
 extern const char c_dfDIMouse[], c_dfDIKeyboard[], c_dfDIJoystick[];   // dinput.lib
 #define DF_MOUSE            ((uintptr_t)c_dfDIMouse)
 #define DF_KEYBOARD         ((uintptr_t)c_dfDIKeyboard)

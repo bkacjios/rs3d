@@ -54,7 +54,6 @@ typedef struct re_HookReg {
     void* replacement;           // our function
     const char* name;            // for logs and RE_DISABLE
     struct re_HookReg* next;
-    bool pointersOnly;           // library function (RE_DIRECT, src/re/libs.c): redirect pointers, write no JMP
 } re_HookReg;
 
 // Adds `h` to the hook list (RE_HOOK does this from a constructor at DLL load).
@@ -63,37 +62,23 @@ void re_RegisterHook(re_HookReg* h);
 // Write all registered JMPs. Called once from DllMain. Returns hook count.
 int InstallHooks(void);
 
-// RE_DIRECT only: point the EXE's own pointers to hooked functions at the replacements. Call before InstallHooks.
-// Returns the number of pointers changed.
-int RedirectPointers(void);
-
 // Log to rogue_re.log (in the game's cwd) and OutputDebugString.
 void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-
-// Applies the byte patches of the selected EXE variant (RE_GOG); src/re/variants.c.
-void ApplyVariantPatches(void);
 
 #define RE_CAT2(a, b) a##b
 #define RE_CAT(a, b) RE_CAT2(a, b)
 
-// Two ways to bind a function address (CMake option RE_DIRECT):
+// Two ways to bind a function address (CMake option RE_STANDALONE):
 //
-//   OFF  calls go through the original address, where InstallHooks put a JMP to the replacement.
-//   ON   every hooked address is a linker symbol `re_fn_0xADDR` (an alias of the replacement), so our code calls our
-//        code directly. At load, RedirectPointers rewrites the EXE's own pointers to hooked functions (found through
-//        its relocation table), so a function has one address everywhere: ours. Functions that only exist in the EXE
-//        (CRT, zlib, libjpeg, imports) are mapped to their replacements in src/re/libs.c.
+//   OFF  calls go through the original address in the EXE, where InstallHooks put a JMP to the replacement.
+//   ON   every address is a linker symbol `re_fn_0xADDR` (an alias of the replacement), so our code calls our code
+//        directly, and tools/make_exe.py sets the function pointers in the original data from the same symbols.
+//        Functions we have no source for (CRT, zlib, libjpeg, imports) are mapped to replacements in src/re/libs.c.
 //
 // The address must be written as 0x + 8 upper-case digits in RE_HOOK, RE_FUNC and RE_CODE: it is the symbol name.
-#ifdef RE_DIRECT
+#ifdef RE_STANDALONE
+#define RE_HOOK(addr, fn) __asm__(".globl re_fn_" #addr "\n.set re_fn_" #addr ", %cc0" :: "i"(fn));
 
-#define RE_HOOK(addr, fn)                                                                   \
-    __asm__(".globl re_fn_" #addr "\n.set re_fn_" #addr ", %cc0" :: "i"(fn));               \
-    static re_HookReg RE_CAT(re_hook_, __LINE__) = {(uintptr_t)(addr), (void*)&(fn), #fn, 0}; \
-    __attribute__((constructor)) static void RE_CAT(re_hookreg_, __LINE__)(void)            \
-    {                                                                                       \
-        re_RegisterHook(&RE_CAT(re_hook_, __LINE__));                                       \
-    }
 #define RE_FUNC(addr, ret, cc, name, params) \
     extern ret cc name params __asm__("re_fn_" #addr)
 #define RE_CODE(addr)                                        \

@@ -1,3 +1,4 @@
+#ifndef RE_STANDALONE   // the standalone EXE has no hooks: tools/make_exe.py sets the pointers in the game data
 // Hook installer: patches `JMP rel32` over the entry of each registered
 // original function.
 #include "re/hook.h"
@@ -81,8 +82,6 @@ int InstallHooks(void)
 {
     int count = 0;
     for (re_HookReg* h = g_hookList; h; h = h->next) {
-        if (h->pointersOnly)
-            continue;
         if (IsDisabled(h->name)) {
             re_Log("hook %-28s 0x%08X  DISABLED (original code runs)", h->name,
                 (unsigned)h->original);
@@ -97,64 +96,5 @@ int InstallHooks(void)
         count++;
     }
     return count;
-}
-
-#ifdef RE_DIRECT
-static int CompareHooks(const void* a, const void* b)
-{
-    uintptr_t x = (*(re_HookReg* const*)a)->original, y = (*(re_HookReg* const*)b)->original;
-    return (x > y) - (x < y);
-}
-
-// Every 32-bit address stored in the EXE (handler tables in .data, `push offset fn` in leftover code) has an entry in
-// its relocation table. Those that name the start of a hooked function are set to the replacement.
-int RedirectPointers(void)
-{
-    int n = 0, changed = 0;
-    for (re_HookReg* h = g_hookList; h; h = h->next)
-        n++;
-    re_HookReg** sorted = malloc(n * sizeof *sorted);
-    if (!sorted)
-        return 0;
-    n = 0;
-    for (re_HookReg* h = g_hookList; h; h = h->next)
-        sorted[n++] = h;
-    qsort(sorted, n, sizeof *sorted, CompareHooks);
-
-    uint8_t* base = (uint8_t*)GetModuleHandleA(NULL);
-    const IMAGE_NT_HEADERS32* nt = (const IMAGE_NT_HEADERS32*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
-    const IMAGE_DATA_DIRECTORY* dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
-    const uint8_t* p = base + dir->VirtualAddress;
-    const uint8_t* end = p + dir->Size;
-    while (dir->VirtualAddress && p + sizeof(IMAGE_BASE_RELOCATION) <= end) {
-        const IMAGE_BASE_RELOCATION* block = (const IMAGE_BASE_RELOCATION*)p;
-        if (block->SizeOfBlock < sizeof *block)
-            break;
-        const uint16_t* e = (const uint16_t*)(block + 1);
-        const uint16_t* stop = (const uint16_t*)(p + block->SizeOfBlock);
-        for (; e < stop; e++) {
-            if (*e >> 12 != IMAGE_REL_BASED_HIGHLOW)
-                continue;
-            uint8_t* at = base + block->VirtualAddress + (*e & 0xfff);
-            uint32_t target;
-            memcpy(&target, at, 4);
-            re_HookReg key = {target, NULL, NULL, NULL, false};
-            re_HookReg* keyp = &key;
-            re_HookReg** hit = bsearch(&keyp, sorted, n, sizeof *sorted, CompareHooks);
-            if (!hit || IsDisabled((*hit)->name))
-                continue;
-            DWORD old;
-            if (!VirtualProtect(at, 4, PAGE_EXECUTE_READWRITE, &old))
-                continue;
-            target = (uint32_t)(uintptr_t)(*hit)->replacement;
-            memcpy(at, &target, 4);
-            VirtualProtect(at, 4, old, &old);
-            changed++;
-        }
-        p += block->SizeOfBlock;
-    }
-    FlushInstructionCache(GetCurrentProcess(), NULL, 0);
-    free(sorted);
-    return changed;
 }
 #endif

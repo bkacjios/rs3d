@@ -18,7 +18,7 @@ try:
         if j<0: res.append((desc,'OLD TEXT NOT FOUND')); continue
         open(path,'w').write(orig[:j]+new+orig[j+len(old):])
         b=subprocess.run(['tools/check.sh','--name','frontend',src],cwd=REPO,capture_output=True,text=True)
-        mm=re.search(r'build RE_GOG=off: (\d+) errors',b.stdout)
+        mm=re.search(r'build RE_FIXES=off: (\d+) errors',b.stdout)
         if not mm or int(mm.group(1))>0: res.append((desc,'BUILD ERROR')); continue
         try:
             t=subprocess.run(['python3',test],cwd=REPO+'/tools/frontend/emu',capture_output=True,text=True,timeout=1800,env=dict(os.environ,STOP='1',ITERS=iters,SEED=seed))
