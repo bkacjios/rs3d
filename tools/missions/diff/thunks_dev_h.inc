@@ -1,3 +1,4 @@
+__asm__(".weak Actor_Find\nActor_Find: movl $0x4cba48,%eax\n jmp *%eax\n");
 __asm__(".weak Ai_ClearTarget\nAi_ClearTarget: movl $0x40262e,%eax\n jmp *%eax\n");
 __asm__(".weak Ai_DeleteIfOwned\nAi_DeleteIfOwned: movl $0x40b24c,%eax\n jmp *%eax\n");
 __asm__(".weak Ai_FireWeapon\nAi_FireWeapon: movl $0x402a26,%eax\n jmp *%eax\n");
@@ -18,6 +19,7 @@ __asm__(".weak AiSys_Create\nAiSys_Create: movl $0x40ac10,%eax\n jmp *%eax\n");
 __asm__(".weak AiSys_Destroy\nAiSys_Destroy: movl $0x40b096,%eax\n jmp *%eax\n");
 __asm__(".weak Ai_TargetInPlayerRange\nAi_TargetInPlayerRange: movl $0x402230,%eax\n jmp *%eax\n");
 __asm__(".weak Ai_TargetInRange\nAi_TargetInRange: movl $0x40232f,%eax\n jmp *%eax\n");
+__asm__(".weak Attach_CreateRelative\nAttach_CreateRelative: movl $0x46f10c,%eax\n jmp *%eax\n");
 __asm__(".weak Craft_SetKnockback\nCraft_SetKnockback: movl $0x40e72d,%eax\n jmp *%eax\n");
 __asm__(".weak Explosion_Spawn\nExplosion_Spawn: movl $0x4c300b,%eax\n jmp *%eax\n");
 __asm__(".weak Fireball_Spawn\nFireball_Spawn: movl $0x4c3068,%eax\n jmp *%eax\n");
@@ -49,9 +51,12 @@ __asm__(".weak Model_CreateInst\nModel_CreateInst: movl $0x4706d7,%eax\n jmp *%e
 __asm__(".weak Model_Draw\nModel_Draw: movl $0x4715b2,%eax\n jmp *%eax\n");
 __asm__(".weak Model_FreeInst\nModel_FreeInst: movl $0x4710e0,%eax\n jmp *%eax\n");
 __asm__(".weak Model_GetLocator\nModel_GetLocator: movl $0x471f3f,%eax\n jmp *%eax\n");
+__asm__(".weak Model_LocatorIterFirst\nModel_LocatorIterFirst: movl $0x47244e,%eax\n jmp *%eax\n");
+__asm__(".weak Model_LocatorIterNext\nModel_LocatorIterNext: movl $0x4724c7,%eax\n jmp *%eax\n");
 __asm__(".weak Model_SetDrawFlags\nModel_SetDrawFlags: movl $0x471d89,%eax\n jmp *%eax\n");
 __asm__(".weak msg_SendToList\nmsg_SendToList: movl $0x46d80a,%eax\n jmp *%eax\n");
 __asm__(".weak Node_Remove\nNode_Remove: movl $0x46d679,%eax\n jmp *%eax\n");
+__asm__(".weak Obj_Create\nObj_Create: movl $0x46db96,%eax\n jmp *%eax\n");
 __asm__(".weak Obj_Delete\nObj_Delete: movl $0x46e051,%eax\n jmp *%eax\n");
 __asm__(".weak Obj_GetFrame\nObj_GetFrame: movl $0x46e438,%eax\n jmp *%eax\n");
 __asm__(".weak Obj_Get\nObj_Get: movl $0x46e422,%eax\n jmp *%eax\n");
@@ -68,6 +73,7 @@ __asm__(".weak Sfx_SpawnDebris\nSfx_SpawnDebris: movl $0x47f124,%eax\n jmp *%eax
 __asm__(".weak Sfx_SpawnExplosionFlash\nSfx_SpawnExplosionFlash: movl $0x47fe00,%eax\n jmp *%eax\n");
 __asm__(".weak Sfx_SpawnImpactByType\nSfx_SpawnImpactByType: movl $0x485a4a,%eax\n jmp *%eax\n");
 __asm__(".weak Sfx_SpawnSmokePuff\nSfx_SpawnSmokePuff: movl $0x48373c,%eax\n jmp *%eax\n");
+__asm__(".weak Shield_FxHandler\nShield_FxHandler: movl $0x4a7327,%eax\n jmp *%eax\n");
 __asm__(".weak snd3d_SetEmitter\nsnd3d_SetEmitter: movl $0x58a620,%eax\n jmp *%eax\n");
 __asm__(".weak sndAddEmitterEx\nsndAddEmitterEx: movl $0x58ad55,%eax\n jmp *%eax\n");
 __asm__(".weak sndAddEmitter\nsndAddEmitter: movl $0x58a6e3,%eax\n jmp *%eax\n");

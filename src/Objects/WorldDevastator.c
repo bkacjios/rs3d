@@ -1162,3 +1162,199 @@ s32 __cdecl Devastator_ShieldGenHandler(GameObj* obj, s16 msg, void* data)
     return 1;
 }
 RE_HOOK(0x004BF142, Devastator_ShieldGenHandler);
+
+// ---- round 12: SplitDebris, UpdateGroundTargets ---------------------------------------------------------------------------
+// Both build creation blocks on the stack for Obj_Create. Parts of those blocks are never written by the original (stack
+// garbage that the created handler overwrites or never reads); our C leaves the same parts unset. The differential test
+// compares only the written bytes (stub kind 'X', see tools/missions/diff/stub.h).
+s32 __cdecl Shield_FxHandler(GameObj* obj, s16 msg, void* data);   // Shield.c (the shield glow that follows a hull part)
+RE_FUNC(0x004BC67C, s32, __cdecl, Devastator_TurretHandler, (GameObj* obj, s16 msg, void* data));   // (not ported yet)
+RE_FUNC(0x0047244E, u8, __cdecl, Dev_LocatorIterFirst, (ModelInst* inst, void* iter));
+RE_FUNC(0x004724C7, u8, __cdecl, Dev_LocatorIterNext, (void* iter));
+RE_FUNC(0x0059E470, int, __cdecl, Dev_sprintf, (char* dst, const char* fmt, ...));
+// The original SfxObj_Detach returns Obj_Create's id in ax (audio/sfx.h declares it void; the hook in src/main/sfx_obj.c drops it).
+RE_FUNC(0x004876B9, u16, __cdecl, Dev_Detach, (void* params, GameObj* obj, const char* node));
+
+// Creation data of the water vortex (VortexHandler message 1, 0x44 bytes). `vel` and, outside the frontend, `ownerInst` are
+// never written by SplitDebris.
+typedef struct DevVortexInit DevVortexInit;
+struct DevVortexInit {
+    ObjFrame frame;       // +0x00 locator frame, up vector negated
+    HalVec3 vel;          // +0x24 unset (the vortex clears its own velocity)
+    f32 scale[3];         // +0x30
+    u16 owner;            // +0x3c hull object (0xffff in the frontend)
+    s16 locator;          // +0x3e locator number "0N"
+    ModelInst* ownerInst; // +0x40 only set in the frontend (g_AudioDataStatic)
+};
+_Static_assert(sizeof(DevVortexInit) == 0x44, "DevVortexInit");
+
+// Creation data of the shield glow Shield_FxHandler (0x44 bytes): the vortex frame, then the size, the owner and the node name.
+typedef struct DevShieldFxInit DevShieldFxInit;
+struct DevShieldFxInit {
+    ObjFrame frame;       // +0x00 copy of the vortex frame (y raised by 0.08 * size y)
+    HalVec3 vel;          // +0x24 copied from the unset velocity of the vortex block
+    f32 size[3];          // +0x30 actor +0x28 / +0x2c / +0x30 times 100
+    u16 owner;            // +0x3c
+    u16 unset3e;          // +0x3e never written
+    const char* name;     // +0x40 "wshldN" (a stack buffer of the caller)
+};
+_Static_assert(sizeof(DevShieldFxInit) == 0x44, "DevShieldFxInit");
+
+// 0x004B8B6C: the hull breaks up. For each of the four vortex locators "01".."04" of the hull model (the frontend model arg2
+// when g_AudioDataStatic is set) a water vortex is created (frame of the locator with the up vector turned over) and sent an
+// update of 1/30 s. In the frontend that is all. In the game the vortex id is kept at +0xfc[i], an attachment is created that
+// follows the hull (+0x114[i]), the locator point is stored in the hull's frame (+0xa8 + 12 * i, through the inverse of the hull
+// matrix without translation) and a shield glow "wshld<i+1>" is created at the locator (+0x10c[i]); +0x104[i] and +0x11c[i]
+// are cleared to 0xffff. The asserts on the created ids only log; the following code runs with 0xffff anyway.
+__attribute__((noinline)) void __cdecl Devastator_SplitDebris(void* vars, void* arg2)
+{
+    f32 dt = 0.033333335f;   // 0x3d088889: the update message data
+    DevVortexInit vortex;
+    char name[16];
+    if (!g_AudioDataStatic) {
+        VarAt(volatile f32, &vortex, 0x30) = VarAt(f32, VarAt(u8*, vars, 0x34), 0x28) * 100.0f;
+        VarAt(volatile f32, &vortex, 0x34) = VarAt(f32, VarAt(u8*, vars, 0x34), 0x28) * 100.0f;
+        VarAt(volatile f32, &vortex, 0x38) = VarAt(f32, VarAt(u8*, vars, 0x34), 0x28) * 100.0f;
+        vortex.owner = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
+    } else {
+        vortex.scale[0] = 5.0f;
+        vortex.scale[1] = 5.0f;
+        vortex.scale[2] = 5.0f;
+        vortex.owner = 0xffff;
+        vortex.ownerInst = (ModelInst*)arg2;
+    }
+    for (s32 i = 0; i < 4; i++) {
+        name[0] = '0';
+        name[1] = (char)(i + 0x31);
+        name[2] = 0;
+        ModelInst* inst = g_AudioDataStatic ? (ModelInst*)arg2 : VarAt(ModelInst*, vars, 0x30);
+        Model_GetLocator(inst, name, 0, &vortex.frame, NULL, 0);
+        vortex.frame.up.x = -vortex.frame.up.x;
+        vortex.frame.up.y = -vortex.frame.up.y;
+        vortex.frame.up.z = -vortex.frame.up.z;
+        vortex.locator = (s16)i;
+        if (!g_AudioDataStatic) {
+            VarAt(u16, vars, 0xfc + i * 2) = Obj_Create((void*)Devastator_VortexHandler, &vortex, 4,
+                                                          Obj_Get(VarAt(u16, VarAt(u8*, vars, 0x38), 0x198))->priority + 1);
+            if (VarAt(u16, vars, 0xfc + i * 2) == 0xffff)
+                Assert_Fail("wdev->VortexIDs[i] != NODE_NIL", kDevFile, 0x3c5);
+            msg_SendToList(VarAt(u16, vars, 0xfc + i * 2), 3, &dt);
+            VarAt(u16, vars, 0x104 + i * 2) = 0xffff;
+        } else {
+            u16 tmp = Obj_Create((void*)Devastator_VortexHandler, &vortex, 4, 0x56);
+            if (tmp == 0xffff)
+                Assert_Fail("tmp != NODE_NIL", kDevFile, 0x3cd);
+            msg_SendToList(tmp, 3, &dt);
+        }
+        if (!g_AudioDataStatic) {
+            VarAt(volatile f32, &vortex, 4) = VarAt(f32, &vortex, 4) - 0.25f * VarAt(volatile f32, &vortex, 0x34);
+            VarAt(u16, vars, 0x114 + i * 2) = Attach_CreateRelative(VarAt(u16, VarAt(u8*, vars, 0x38), 0x198), &vortex.frame);
+            HalMatrix hullM, inv;
+            Frame_ToMatrix(&hullM, (ObjFrame*)vars, 1.0f);
+            ((f32*)&hullM)[11] = 0.0f;   // (the translation row is cleared: a pure rotation)
+            ((f32*)&hullM)[10] = 0.0f;
+            ((f32*)&hullM)[9] = 0.0f;
+            hal_MtxInverse(&inv, &hullM);
+            HalVec3 d;
+            d.x = vortex.frame.pos.x - VarAt(f32, vars, 0);
+            d.y = VarAt(volatile f32, &vortex, 4) - VarAt(f32, vars, 4);
+            d.z = vortex.frame.pos.z - VarAt(f32, vars, 8);
+            hal_MtxTransformPoint(&inv, &d, (HalVec3*)((u8*)vars + 0xa8 + i * 12));
+            DevShieldFxInit fx;
+            VarAt(volatile f32, &fx, 0x30) = VarAt(f32, VarAt(u8*, vars, 0x34), 0x28) * 100.0f;
+            VarAt(volatile f32, &fx, 0x34) = VarAt(f32, VarAt(u8*, vars, 0x34), 0x2c) * 100.0f;
+            VarAt(volatile f32, &fx, 0x38) = VarAt(f32, VarAt(u8*, vars, 0x34), 0x30) * 100.0f;
+            fx.owner = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
+            fx.name = name;
+            Dev_sprintf(name, "wshld%d", i + 1);
+            memcpy(&fx, &vortex, 0x30);   // (12 dwords, the unset velocity included)
+            VarAt(f32, &fx, 4) = 0.08f * VarAt(volatile f32, &fx, 0x34) + VarAt(f32, &fx, 4);
+            VarAt(u16, vars, 0x10c + i * 2) = Obj_Create((void*)Shield_FxHandler, &fx, 4,
+                                                          Obj_Get(VarAt(u16, VarAt(u8*, vars, 0x38), 0x198))->priority + 1);
+            msg_SendToList(VarAt(u16, vars, 0x10c + i * 2), 3, &dt);
+            VarAt(u16, vars, 0x11c + i * 2) = 0xffff;
+        }
+    }
+}
+RE_HOOK(0x004B8B6C, Devastator_SplitDebris);
+
+// Creation data of the turrets (TurretHandler message 1, 0x3c bytes); the velocity +0x28..+0x33 is never written.
+typedef struct DevTurretInit DevTurretInit;
+struct DevTurretInit {
+    void* actor;          // +0x00 actor record of the turret kind (Actor_Find of the names at actor +0xe4..+0xf4)
+    ObjFrame frame;       // +0x04 locator frame
+    HalVec3 vel;          // +0x28 unset (the turret clears its velocity)
+    f32 scale;            // +0x34 actor +0x28
+    u16 owner;            // +0x38 hull object
+    u16 kind;             // +0x3a 0 "tpt", 1 "btg", 2 "sdh", 3 "spt", 4 "btm"
+};
+_Static_assert(sizeof(DevTurretInit) == 0x3c, "DevTurretInit");
+
+// Creation data of the shield generator (ShieldGenHandler message 1, 0x48 bytes); +0x24..+0x2f and +0x46 are never written.
+typedef struct DevShieldGenInit DevShieldGenInit;
+struct DevShieldGenInit {
+    ObjFrame frame;       // +0x00 locator "shld"
+    f32 unset24[3];       // +0x24 unset (the generator clears its velocity)
+    f32 scale;            // +0x30 actor +0x28
+    u8 rec[16];           // +0x34 actor +0xbc.. (the health table the AI record reads)
+    u16 owner;            // +0x44 hull object
+};
+
+// 0x004BA75E: creates the turrets and the shield generator on the hull from its locators. The five actor records named at actor
+// +0xe4 / +0xe8 / +0xec / +0xf0 / +0xf4 must all exist (Actor_Find), otherwise nothing is made. Every locator group whose name
+// starts "spt", "btm", "sdh", "tpt" or "btg" gets a turret (kind 3, 4, 2, 0, 1) that is sent an update of 1/30 s and
+// remembered in +0x1b6[+0x1b4++] (the assert on the count of 0x20 only logs); then the "shld" locator gets the shield
+// generator (id at +0x1f6, asserted). Original oddities: the result of Model_GetLocator is ignored, and a failed Obj_Create is
+// skipped for the turrets but only asserted for the generator.
+__attribute__((noinline)) void __cdecl Devastator_UpdateGroundTargets(void* vars)
+{
+    f32 dt = 0.033333335f;
+    DevTurretInit turret;
+    u8* a = VarAt(u8*, vars, 0x34);
+    *(u32*)&turret.scale = VarAt(u32, a, 0x28);   // (an integer copy: no x87 quieting of NaNs)
+    void* found[5];
+    found[0] = Actor_Find((const char*)(a + VarAt(s32, a, 0xe4)));
+    found[1] = Actor_Find((const char*)(a + VarAt(s32, a, 0xe8)));
+    found[2] = Actor_Find((const char*)(a + VarAt(s32, a, 0xec)));
+    found[3] = Actor_Find((const char*)(a + VarAt(s32, a, 0xf0)));
+    found[4] = Actor_Find((const char*)(a + VarAt(s32, a, 0xf4)));
+    turret.owner = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
+    for (s32 i = 0; i < 5; i++) {
+        if (found[i] == NULL)
+            return;
+    }
+    VarAt(s16, vars, 0x1b4) = 0;
+    struct { char name[6]; u16 count; void* next; } iter;
+    for (u8 more = Dev_LocatorIterFirst(VarAt(ModelInst*, vars, 0x30), &iter); more; more = Dev_LocatorIterNext(&iter)) {
+        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), (char*)&iter, 0, &turret.frame, NULL, 0);
+        u16 id;
+        s32 slot;
+        if (iter.name[0] == 's' && iter.name[1] == 'p' && iter.name[2] == 't') { turret.kind = 3; slot = 4; }
+        else if (iter.name[0] == 'b' && iter.name[1] == 't' && iter.name[2] == 'm') { turret.kind = 4; slot = 3; }
+        else if (iter.name[0] == 's' && iter.name[1] == 'd' && iter.name[2] == 'h') { turret.kind = 2; slot = 1; }
+        else if (iter.name[0] == 't' && iter.name[1] == 'p' && iter.name[2] == 't') { turret.kind = 0; slot = 0; }
+        else if (iter.name[0] == 'b' && iter.name[1] == 't' && iter.name[2] == 'g') { turret.kind = 1; slot = 2; }
+        else
+            continue;
+        turret.actor = found[slot];
+        id = Obj_Create((void*)Devastator_TurretHandler, &turret, 2, Obj_Get(VarAt(u16, VarAt(u8*, vars, 0x38), 0x198))->priority + 1);
+        if (id != 0xffff) {
+            msg_SendToList(id, 3, &dt);
+            VarAt(u16, vars, 0x1b6 + VarAt(s16, vars, 0x1b4) * 2) = id;
+            VarAt(s16, vars, 0x1b4) = VarAt(s16, vars, 0x1b4) + 1;
+            if (VarAt(s16, vars, 0x1b4) >= 0x20)
+                Assert_Fail("wdev->NumChildren < MAX_CHILD_OBJECTS", kDevFile, 0x371);
+        }
+    }
+    DevShieldGenInit gen;
+    memcpy(gen.rec, a + 0xbc, 0x10);
+    *(u32*)&gen.scale = VarAt(u32, a, 0x28);
+    gen.owner = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), "shld", 0, &gen.frame, NULL, 0);
+    VarAt(u16, vars, 0x1f6) = Obj_Create((void*)Devastator_ShieldGenHandler, &gen, 2,
+                                          Obj_Get(VarAt(u16, VarAt(u8*, vars, 0x38), 0x198))->priority + 1);
+    if (VarAt(u16, vars, 0x1f6) == 0xffff)
+        Assert_Fail("wdev->GeneratorID != NODE_NIL", kDevFile, 0x37b);
+    msg_SendToList(VarAt(u16, vars, 0x1f6), 3, &dt);
+}
+RE_HOOK(0x004BA75E, Devastator_UpdateGroundTargets);

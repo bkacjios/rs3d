@@ -60,7 +60,8 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 'o': put(r, is_stack(v, args) ? 0x57AC4 : v, 0); break;   // out pointer to ONE f32 (filled with a random value afterwards)
       case 'Y': if (is_stack(v, args)) { for (int i = 0; i < 9; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // 9 floats of a locator frame on the stack
       case 'M': if (is_stack(v, args)) { u32 msg = av[a - 2] & 0xffff, *w = (u32*)v;   // block of msg_SendToList: message 5 = hit (3 words), 10 = shell init (type/leader, life, +8, +c, -1.0, mode, [+0x18 for type 4])
-          if (msg == 5) { for (int i = 0; i < 3; i++) put(r, w[i], 0); }
+          if (msg == 3) put(r, w[0], 1);   // update: only the f32 dt is written
+          else if (msg == 5) { for (int i = 0; i < 3; i++) put(r, w[i], 0); }
           else if (msg == 9) { put(r, w[0], 0); put(r, ((u8*)v)[0x18], 0); }   // (VortexHandler's note: id, 2, byte +0x18)
           else { put(r, w[0], 0); put(r, w[1], 1); put(r, w[2], 0); put(r, w[3], 0); put(r, w[4], 1); put(r, ((u8*)v)[0x14], 0); if ((w[0] & 0xffff) == 4) put(r, w[6], 0); } } else put(r, v, 0); break;
       case 'P': case 'K': if (is_stack(v, args)) { u32* w = (u32*)v;   // particle emitter parameters (0x80 bytes): padding is masked; 'K' also compares the child handler (our function mapped to the original address)
@@ -69,6 +70,15 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
             else if (i == 24) { if (*k == 'K') { u32 o = x; for (int j = 0; j < nspecs; j++) if (specs[j].ours == (void*)x) o = specs[j].addr; for (int j = 0; j < nfnmap; j++) if (fnmap[j].ours == (void*)x) o = fnmap[j].orig; put(r, o == 0x4bc353 ? o : 0, 0); } }   // (the debris handler or nothing: the original leaves stack garbage there when it sets none)
             else if (i == 27 || i == 29 || i == 31) put(r, x & 0xffff, 0);
             else put(r, x, 0); } } else put(r, v, 0); break;
+      case 'X': { u32 o = av[a - 2];   // creation block of Obj_Create (handler = the argument before): only the bytes the original really writes (proof in notes round 12)
+          for (int i = 0; i < nspecs; i++) if (specs[i].ours == (void*)o) o = specs[i].addr; for (int i = 0; i < nfnmap; i++) if (fnmap[i].ours == (void*)o) o = fnmap[i].orig;
+          u32* w = (u32*)v; if (!is_stack(v, args)) { put(r, v, 0); break; }
+          if (o == 0x4bf9f8) { for (int i = 0; i < 9; i++) put(r, w[i], 1); for (int i = 12; i < 15; i++) put(r, w[i], 1); put(r, w[15] & 0xffff, 0); put(r, w[15] >> 16, 0); if (*(u8*)0x7041CF) put(r, w[16], 0); }   // vortex: frame, 3 scales, owner, locator no.; model only in the frontend; velocity +0x24 unset
+          else if (o == 0x4a7327) { for (int i = 0; i < 9; i++) put(r, w[i], 1); for (int i = 12; i < 15; i++) put(r, w[i], 1); put(r, w[15] & 0xffff, 0); put(r, (readable(w[16]) || is_stack(w[16], args)) ? fnv((const char*)w[16]) : w[16], 0); }   // shield glow: velocity +0x24 and the u16 at +0x3e unset
+          else if (o == 0x4bc67c) { put(r, w[0], 0); for (int i = 1; i < 10; i++) put(r, w[i], 1); put(r, w[13], 0); put(r, w[14] & 0xffff, 0); put(r, w[14] >> 16, 0); }   // turret: +0x28..+0x33 unset
+          else if (o == 0x4bf142) { for (int i = 0; i < 9; i++) put(r, w[i], 1); put(r, w[12], 0); for (int i = 13; i < 17; i++) put(r, w[i], 0); put(r, w[17] & 0xffff, 0); }   // shield generator: +0x24..+0x2f and +0x46 unset
+          else put(r, 0xBADB10C, 0);
+          break; }
       case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }

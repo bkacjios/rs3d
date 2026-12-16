@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "Objects/WorldDevastator.c"
 #include "thunks_dev_h.inc"
+static int dev_sprintf(char* dst, const char* fmt, int v) { char* d = dst; const char* f = fmt; while (*f) { if (f[0] == '%' && f[1] == 'd') { d += sprintf(d, "%d", v); f += 2; } else *d++ = *f++; } *d = 0; return d - dst; }
 static Spec SP[] = {
 #include "specs_dev_h.inc"
 };
@@ -17,14 +18,23 @@ static u32 ov_surf(Spec* s, u32* av) { return rnd() & 1; }
 static u32 ov_health(Spec* s, u32* av) { return rnd() % 5 == 0 ? 0 : rnd() % 900 - 100; }
 static u32 ov_id(Spec* s, u32* av) { return rnd() % 3 == 0 ? 0xffff : rnd() % 0x7ff; }
 static u32 ov_health2(Spec* s, u32* av) { return rnd() % 4 == 0 ? (u32)-(s32)(rnd() % 5) : rnd() % 50; }
+static int iterleft;
+static const char* const gnames[] = {"spt1", "spt2", "btm1", "sdh1", "tpt1", "btg1", "btg2", "xyz", "sp", "bt", "spx", "bth", "sdx", "tpx", "btz", "tpt", "shldx", "sph"};
+static int allmatch;
+static void put_name(char* it) { memset(it, 0, 6); strcpy(it, gnames[rnd() % (allmatch ? 7 : sizeof gnames / sizeof *gnames)]); }
+static u32 ov_iterfirst(Spec* s, u32* av) { if (iterleft-- > 0) { put_name((char*)av[1]); return 1; } return 0; }
+static u32 ov_iternext(Spec* s, u32* av) { if (iterleft-- > 0) { put_name((char*)av[0]); return 1; } return 0; }
+static u32 ov_create(Spec* s, u32* av) { return rnd() % 7 == 0 ? 0xffff : 0x100 + rnd() % 0x600; }
+static u32 ov_actor(Spec* s, u32* av) { return rnd() % 8 == 0 ? 0 : (u32)blk(0x100); }
 static Ov OV[] = {
+  {"Obj_Create", 0, ov_create}, {"Attach_CreateRelative", 0, ov_create}, {"Actor_Find", 0, ov_actor}, {"Model_LocatorIterFirst", 0, ov_iterfirst}, {"Model_LocatorIterNext", 0, ov_iternext},
   {"_rand", 0, ov_rand}, {"Model_CreateInst", 0, ov_inst}, {"Sfx_RandomConeDir", 3}, {"Sfx_RandomRange", 1}, {"Obj_GetFrame", 0, ov_tframe}, {"Ai_GetHealth", 0, ov_health2}, {"Ai_SubHealth", 0, ov_small}, {"Model_GetLocator", 0, ov_locator}, {"AiMove_Lookahead", 0, ov_look}, {"Player_GetFrame", 0, ov_pframe}, {"Ai_GetTargetFrame", 2, ov_tframe},
   {"World_GetHeight", 0, 0, ov_height}, {"World_GetSurfaceType", 0, ov_surf}, {"Ai_InitHealth", 0, ov_health}, {"Ai_FireWeapon", 0, ov_listins}, {"Ai_GetTargetId", 0, ov_id},
   {"Sfx_GetObjectFace", 14}, {"AiMove_SteerToward", 8}, {"Ai_HasTarget", 0, ov_bool}, {"Ai_TargetInRange", 0, ov_bool}, {"Particle_CreateEmitter", 0, ov_listins},
 };
 static void ah(const char* e, const char* f, int l) { Rec* r = &LG[cur][NL[cur]++]; r->spec = NSP - 1; r->n = 1; r->fm = 0; r->w[0] = l; }
 #define FMN(n, a) {(void*)Devastator_##n, a}
-static FnMap FM[] = {FMN(AimGun_A, 0x4be329), FMN(AimGun_B, 0x4be4dc), FMN(AimGun_C, 0x4be68f), FMN(AimGun_D, 0x4be7a7), FMN(AimGun_E, 0x4be8a4), FMN(DebrisHandler, 0x4bc353), FMN(OnTurretAiReset, 0x4bf9a0)};
+static FnMap FM[] = {FMN(AimGun_A, 0x4be329), FMN(AimGun_B, 0x4be4dc), FMN(AimGun_C, 0x4be68f), FMN(AimGun_D, 0x4be7a7), FMN(AimGun_E, 0x4be8a4), FMN(DebrisHandler, 0x4bc353), FMN(OnTurretAiReset, 0x4bf9a0), FMN(VortexHandler, 0x4bf9f8), FMN(ShieldGenHandler, 0x4bf142), {(void*)Shield_FxHandler, 0x4a7327}};
 static u32 vars_at, obj_at, actor_at;
 static void unitv(f32* v) { do { for (int i = 0; i < 3; i++) v[i] = frnd(-1, 1); } while (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 0.05f); f32 l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); for (int i = 0; i < 3; i++) v[i] /= l; }
 static f32 f_or_nan(f32 f, int nanrate) { if (rnd() % nanrate == 0) { u32 q = 0x7fc00000; memcpy(&f, &q, 4); } return f; }
@@ -90,6 +100,7 @@ static Helper H[] = {
   HP(DebrisHandler, 0x4bc353, 6), HP(VortexHandler, 0x4bf9f8, 7), HP(ShieldGenHandler, 0x4bf142, 8), HP(UpdateState, 0x4bae1b, 4), HP(UpdateVacuumPull, 0x4bad35, 3), HP(UpdateTilt, 0x4bbb40, 4), HP(UpdateDebrisFall, 0x4bb603, 4), HP(SpawnEffects_A, 0x4bb82d, 3), HP(SpawnEffects_B, 0x4bb9dc, 3),
   HP(SpawnEffects_C, 0x4bbca5, 3), HP(OnAiReset_A, 0x4ba556, 0), HP(OnAiReset_B, 0x4bdf56, 0), HP(AimGun_A, 0x4be329, 1), HP(AimGun_B, 0x4be4dc, 1), HP(AimGun_C, 0x4be68f, 2),
   HP(AimGun_D, 0x4be7a7, 2), HP(AimGun_E, 0x4be8a4, 1), HP(UpdateMove, 0x4beb1d, 4), HP(OnTurretAiReset, 0x4bf9a0, 5),
+  HP(SplitDebris, 0x4b8b6c, 9), HP(UpdateGroundTargets, 0x4ba75e, 10),
 };
 #define NH ((int)(sizeof H / sizeof *H))
 static __attribute__((noinline)) void scrub(void) { volatile u8 pad[8192]; for (int i = 0; i < 8192; i++) pad[i] = 0; }
@@ -105,6 +116,9 @@ static s32 callh(Helper* h, int which, u32 seed) {
     case 3: ((void(__cdecl*)(void*))fn)(vars); return 0;
     case 4: dt = sr % 5 == 0 ? frnd(0.5f, 3) : frnd(0.001f, 0.3f); ((void(__cdecl*)(void*, f32))fn)(vars, dt); return 0;
     case 5: ((void(__cdecl*)(GameObj*, s32, s32))fn)(obj, 0, (s32)blk(0x80)); return 0;
+    case 9: ((void(__cdecl*)(void*, void*))fn)(vars, (void*)ov_inst(0, 0)); return 0;
+    case 10: { u8* actor = *(u8**)(vars + 0x34); for (int k = 0; k < 5; k++) *(s32*)(actor + 0xe4 + 4 * k) = 0x100 + 8 * k + (sr & 3) * 0; iterleft = (sr >> 3) % 9 == 0 ? 20 + (sr >> 8) % 25 : (sr >> 3) % 7; allmatch = (sr >> 12) % 16 == 0; if (allmatch) iterleft = 40 + (sr >> 16) % 12;
+      ((void(__cdecl*)(void*))fn)(vars); return 0; }
     case 6: { // DebrisHandler: messages 1, 2, 4 and a few others
       static const s16 ms[] = {1, 2, 4, 4, 3, 5};
       s16 m = ms[sr % 6]; u8* em = blk(0x100); u8* pa = blk(0x40); u32* d = (u32*)blk(0x20);
@@ -154,7 +168,7 @@ int main(int c, char** v) {
       int d = cmp_logs(0), m = cmpmem(o, 4, 0);
       u32 sig = NL[0]; for (int i = 0; i < NL[0]; i++) sig = sig * 31 + LG[0][i].spec; int k; for (k = 0; k < nsig; k++) if (sigs[k] == sig) break; if (k == nsig && nsig < 512) sigs[nsig++] = sig;
       calls += NL[0];
-      if (d || m || (H[hi].kind != 3 && H[hi].kind != 4 && H[hi].kind != 0 && H[hi].kind != 5 && r0 != r1)) { bad++; if (bad <= 3) { printf("[vars %x actor %x obj %x] ", vars_at, actor_at, obj_at); printf("%s seed %u: logs %s, mem diffs %d, ret %d/%d\n", H[hi].name, seed, d ? "DIFFER" : "equal", m, r0, r1); cmp_logs(1); cmpmem(o, 4, 8); } }
+      if (d || m || (H[hi].kind != 3 && H[hi].kind != 4 && H[hi].kind != 0 && H[hi].kind != 5 && H[hi].kind != 9 && H[hi].kind != 10 && r0 != r1)) { bad++; if (bad <= 3) { printf("[vars %x actor %x obj %x] ", vars_at, actor_at, obj_at); printf("%s seed %u: logs %s, mem diffs %d, ret %d/%d\n", H[hi].name, seed, d ? "DIFFER" : "equal", m, r0, r1); cmp_logs(1); cmpmem(o, 4, 8); } }
       free(o.g); free(o.a); free(pre.g); free(pre.a); }
     printf("%-20s %d runs, %d with differences, %d distinct call paths\n", H[hi].name, runs, bad, nsig); total += bad; fflush(stdout); }
   return total != 0;
