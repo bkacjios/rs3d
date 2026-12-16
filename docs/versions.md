@@ -5,14 +5,15 @@ the build option `RE_FIXES`; there is no separate build per release.
 
 | release | EXE | sha256 | `DATA.DAT` |
 |---|---|---|---|
-| 1.0, first CD (mastered 1998-11-15) | 2,415,616 bytes, file date 1998-11-13 | not available to us | 31,577,904 bytes |
+| 1.0, first CD (mastered 1998-11-15) | 2,415,616 bytes, PE timestamp 1998-11-14 | `3b42f9ec...` | 31,577,904 bytes |
 | update 1.0.1 | not available to us | - | - |
 | update 1.2 (`rogueupd12.exe`) | PE timestamp 1999-06-28, "Version 1.000 (US_Build 59)" | `90c94640...` | 31,762,480 bytes |
-| the CD used here (a later pressing, mastered 1999-09-22, volume `ROGUE_1_000`, "1.3" in Redump) | the same file as update 1.2 | `90c94640...` | 31,670,192 bytes |
+| the CD used here (a later pressing, mastered 1999-09-22, volume `ROGUE_1_000`; its readme says version 1.3) | the same file as update 1.2 | `90c94640...` | 31,670,192 bytes |
 | GOG (`setup_sw_rogue_squadron3d_2.0.0.3.exe`, labelled 1.3) | 1.2 + two patches | `07647096...` | the same file as that CD |
 | Steam | GOG EXE wrapped in SteamStub | `6ca7ddac...` | not checked |
 
-The update and the later CD still call themselves "Version 1.000", so use the hash to tell them apart. A file called
+The 1.2 update and the "1.3" CD hold the same EXE, and that EXE still calls itself "Version 1.000", so use the hash to
+tell versions apart. A file called
 `rogueupd121.exe` is the same file as `rogueupd12.exe`, not a 1.2.1.
 
 ## Telling the CDs apart
@@ -25,18 +26,53 @@ for the 2048-byte ISO images:
 | 1.0 (1998-11-15) | [9411](http://redump.org/disc/9411/) | `f3fcc7dc144e12724d74a9ed52a5bf34788f34ba` | 85,391,360 | `7782a7fcff613331038ccb6ca32bdf8f92cf92ec` |
 | the CD used here (1999-09-22) | [107404](http://redump.org/disc/107404/) | `d91a1ff28caf269129d6034f2a19b663b1a5bce3` | 86,286,336 | `3a353948e8dae60555e11ea15391ea3942faf250` |
 
-The 1.0 facts on this page come from the disc's directory listing and these databases; we have not had its files.
-
 ## 1.0 -> 1.2
 
-From the update's own notes (`Update12.txt`). Without an earlier EXE the code changes cannot be listed, and the source has
-no `#ifdef` for them.
+Found by comparing the two EXEs function by function with addresses masked, then reading the differences. Of about 5,000
+functions, some 4,800 are the same; about 110 of the others differ only in assert line numbers, register choice or
+compiler output. Nothing was run. Names are those of this source.
 
-- The Naboo Starfighter was added. It can be used after completing a level with that level's default craft.
-- Graphical corruption on 3dfx Voodoo 3 and Banshee cards was fixed.
+**Naboo Starfighter** (internal name `koelsch`)
 
-From the directory listings: the later CD also has a new `BUNDLE.002` (525,546 bytes, 1999-06-23) and the resource group
-`data2` in `DATA.DAT`; the EXE grew by 77,312 bytes.
+- The ship's own code (`src/craft/naboo.c`) is already in 1.0 and is the same there. 1.0 cannot load it:
+  `AddCraft_LoadKoelsch` is an empty function that returns 0, called from `Cheat_Apply` for cheat flag 0x10, and the
+  model is not on the disc. 1.2 implements the function and calls it for the hangar (`Frontend_Run`) instead.
+- Its model and textures are the new resource group `data2`, registered by the front end, missions, cutscenes and
+  shell. `Model_LoadPackage` takes `koelsch`/`kolsch` files from it.
+- Unlock: `Level_GetCraftMask` adds craft bit 0x100 once the player is past the level; `Level_GetCraftMaskBasic` where the
+  X-wing is available. Levels 3, 6, 8, 0xB, 0x10 and 0x12 (counted from 0) do not allow it.
+- Craft type 8 was added to the per-craft switches: shields, damage and its speech, altitude limit, flight, trails.
+- New effects: chrome reflection (`Glow_MapChrome`) and its own missile trail (`Missile_Handler`).
+- It has no cockpit view: `Camera_Control` and `Camera_RestoreMode` send it to view 0.
+
+**Graphics**
+
+- `hal_BlitI4ToAI88` got flag 8, "write two bytes per pixel", and `d3dtex_ConvertImage` passes it. In 1.0 4-bit textures
+  were written at one byte per pixel into a 16-bit AI88 surface on cards that have that format. This is probably the
+  Voodoo 3 / Banshee corruption fix; nothing in the code names those cards.
+- `Frontend_ApplyScreenMode` can switch hardware 3D off for the shell and menus, depending on the driver and a setting.
+  1.0 always had it on.
+
+**Languages**
+
+- Key and button names and help texts are no longer fixed English: key names are looked up in the text table (`/DIK_...`),
+  the mission result picture is chosen by `\LANGID` (de, fr, sp, it), and the launcher scripts moved to `*_P.slb` files in
+  the new `BUNDLE.002`.
+
+**Smaller changes**
+
+- `Save_StoreCurrent` uses the Windows date and time formats instead of the C library's.
+- `Settings_ResetDefaults` and `Shell_InitFettDefaults` no longer change a setting on 200 MHz machines with a Glide card;
+  the test is now `Shell_IsFastMachine`.
+- `Intro_Run` no longer loads a Nintendo 64 Controller Pak model (`frontend/mempak`). Unused helmet and controller model
+  names are gone too.
+- The 1.2 EXE was linked without unused functions (the text of 1.0 is 30 KB larger) and with a relocation table.
+
+**Not changed:** the CD check and `d3d_LockFrameBuffer`, so the menu crash after a won mission is in 1.0 too, and the cheat
+code table.
+
+From the later CD's readme: the Naboo is available after winning a level with that level's default craft; works with the
+Voodoo 3, and with the Matrox G400 from driver 5.21.
 
 ## `DATA.DAT`: update 1.2 against the later CD
 
