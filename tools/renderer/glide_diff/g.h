@@ -25,3 +25,30 @@ static void __stdcall g_TexDownloadTablePartial(int tmu,int type,void*d,int s,in
 static void install_tex_stubs(void){
   *(void**)0x6d14a8=g_TextureMemRequired; *(void**)0x6d1490=g_TexMinAddress; *(void**)0x6d148c=g_TexMaxAddress;
   *(void**)0x6d1424=g_SstIsBusy; *(void**)0x6d1470=g_TexDownloadMipMap; *(void**)0x6d147c=g_TexDownloadTable; *(void**)0x6d1480=g_TexDownloadTablePartial; }
+
+// ---- device / frame stubs (t_gdev): behaviour driven by a private LCG that is reset per run
+static uint32_t sst; static uint32_t srnd(void){ sst=sst*1103515245u+12345u; return sst>>8; }
+static void __stdcall g_BufferSwap(int i){ GID(10); mix(i); }
+static void __stdcall g_FogColorValue(uint32_t c){ GID(11); mix(c); }
+static int __stdcall g_BufferNumPending(void){ GID(12); int r=srnd()%4==0; mix(r); return r; }
+static void __stdcall g_SstWinClose(void){ GID(13); }
+static int __stdcall g_SstWinOpen(uint32_t hw,int res,int refresh,int cf,int origin,int ncol,int naux){ GID(14); mix(hw); mix(res); mix(refresh); mix(cf); mix(origin); mix(ncol); mix(naux); int r=srnd()%5!=0; mix(r); return r; }
+static void __stdcall g_GammaCorrectionValue(float f){ GID(15); mixf(f); }
+static int __stdcall g_SstQueryBoards(GrHwConfiguration*c){ GID(16); int r=srnd()%6!=0; if(r){ memset(c,0,sizeof*c); c->num_sst=1+srnd()%3; for(int i=0;i<4;i++){ c->SSTs[i].type=srnd()%4; c->SSTs[i].board.fbRam=2<<(srnd()%3); c->SSTs[i].board.fbiRev=srnd()%2?0x1000:0; c->SSTs[i].board.nTexelfx=1+srnd()%2; c->SSTs[i].board.sliDetect=srnd()%2; } } mix(r); return r; }
+static void __stdcall g_GlideInit(void){ GID(17); }
+static int __stdcall g_SstQueryHardware(GrHwConfiguration*c){ GID(18); int r=srnd()%6!=0; mix(r); return r; }
+static void __stdcall g_SstSelect(int w){ GID(19); mix(w); }
+static void __stdcall g_GlideShutdown(void){ GID(20); }
+static int __stdcall g_SstControl(int c){ GID(21); mix(c); return 1; }
+static int __stdcall g_LfbLock(int type,int buf,int wm,int org,int pp,GrLfbInfo_t*i){ GID(22); mix(type); mix(buf); mix(wm); mix(org); mix(pp); mix(i->size); int r=srnd()%5!=0; if(r){ i->lfbPtr=(void*)(0x20000000+(srnd()&0xffff)*16); i->strideInBytes=2048+(srnd()%4)*512; i->writeMode=0; i->origin=0; } mix(r); return r; }
+static int __stdcall g_LfbUnlock(int type,int buf){ GID(23); mix(type); mix(buf); return 1; }
+static void __fastcall s_LogLine(const char*s){ GID(24); mix(strlen(s)); for(const char*p=s;*p;p++) mix(*p); }
+static int __cdecl s_putenv(const char*s){ GID(25); mix((uint32_t)s); for(const char*p=s;*p;p++) mix(*p); return 0; }
+static uint8_t __cdecl s_IsDllPresent(void){ GID(26); int r=srnd()%7!=0; mix(r); return r; }
+static int __cdecl s_LoadDll(void){ GID(27); int r=srnd()%4!=0; mix(r); return r; }
+static uint8_t __fastcall s_ExecDL(uint8_t*dl){ GID(28); mix((uint32_t)dl); return srnd(); }
+static void install_dev_stubs(void){
+  *(void**)0x6d1364=g_BufferSwap; *(void**)0x6d13c4=g_FogColorValue; *(void**)0x6d1360=g_BufferNumPending; *(void**)0x6d1454=g_SstWinClose; *(void**)0x6d1458=g_SstWinOpen;
+  *(void**)0x6d13d0=g_GammaCorrectionValue; *(void**)0x6d1430=g_SstQueryBoards; *(void**)0x6d13dc=g_GlideInit; *(void**)0x6d1434=g_SstQueryHardware; *(void**)0x6d1444=g_SstSelect;
+  *(void**)0x6d13e8=g_GlideShutdown; *(void**)0x6d141c=g_SstControl; *(void**)0x6d13f8=g_LfbLock; *(void**)0x6d1400=g_LfbUnlock; *(void**)0x6d1424=g_SstIsBusy; }
+static void patch_dev_callees(void){ patch(0x587a10,s_LogLine); patch(0x5a3ee0,s_putenv); patch(0x576850,s_IsDllPresent); patch(0x576bd0,s_LoadDll); patch(0x573da0,s_ExecDL); }
