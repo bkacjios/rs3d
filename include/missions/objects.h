@@ -216,6 +216,7 @@ RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzer
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
 void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.cpp
+u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 scale);   // simulation src/main/object.c
 // WorldObjects.cpp
 u32 __cdecl Actor_SpawnAlt(void* holder);
 
