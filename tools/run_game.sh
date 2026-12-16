@@ -9,10 +9,10 @@
 #                  patched "ROGUE SQUADRON.EXE" that loads rogue_re.dll. It goes exclusive full screen,
 #                  so it always runs inside a Wine virtual desktop.
 #   --desktop WxH  run inside a Wine virtual desktop of that size (full-screen mode, as the original).
-#                  --shot implies --desktop 800x600 (screenshots grab the desktop).
 #   --timeout SEC  kill the game after SEC seconds (for unattended tests)
-#   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot of the Wine desktop to
-#                  work/logs/<run>.<SEC>s.png (build/wshot.exe + ImageMagick `magick`)
+#   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot to work/logs/<run>.<SEC>s.png.
+#                  Hooked: rogue_re.dll writes its own frame (RE_SHOT, src/dx_glue/windowed.c), no desktop.
+#                  --original/--desktop: build/wshot.exe grabs the virtual desktop. ImageMagick `magick` converts.
 #   --input SCRIPT replay an input script inside the game (env RE_INPUT, src/re/replay.cpp;
 #                  syntax at the top of that file). Hooked mode only. Log lines "replay:" in .re.log
 #   --fresh-profiles  before the run, reset work/game/PlayerProfiles to the pristine copy
@@ -51,7 +51,6 @@ done
 [ -f "$WINEPREFIX/system.reg" ] || { echo "run tools/setup_wine.sh first" >&2; exit 1; }
 # The unmodified EXE goes exclusive full screen, and screenshots grab the desktop: those need one.
 [ "$MODE" = original ] && USEDESK=1
-[ "$SHOT" != 0 ] && USEDESK=1
 if [ "$MODE" = hooked ]; then
     DLL="${RE_DLL:-$ROOT/decomp/build/rogue_re.dll}"   # RE_DLL: run a pinned DLL copy
     [ -f "$DLL" ] && cp "$DLL" "$GAME/rogue_re.dll"
@@ -85,6 +84,7 @@ if [ -n "$INPUT" ]; then
 fi
 if [ "$USEDESK" = 0 ]; then
     export RE_WINDOWED=1
+    [ "$SHOT" != 0 ] && export RE_SHOT="$SHOT" RE_SHOT_PATH="$(winepath -w "$LOG")"
     wine "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
 else
     wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
@@ -92,7 +92,7 @@ fi
 PID=$!
 echo "run $RUN (pid $PID), logs in $LOG.*"
 
-if [ "$SHOT" != 0 ]; then
+if [ "$SHOT" != 0 ] && [ "$USEDESK" = 1 ]; then
     # wshot.exe (tools/wshot) runs on the same Wine desktop and grabs it.
     ( prev=0
       for t in ${SHOT//,/ }; do
@@ -110,6 +110,9 @@ if [ "$TIMEOUT" -gt 0 ]; then
     KILLER=$!
 fi
 wait $PID; RC=$?
+for b in "$LOG".*s.bmp; do   # RE_SHOT frames from rogue_re.dll
+    [ -f "$b" ] && magick "$b" "${b%.bmp}.png" && rm -f "$b" && echo "screenshot: ${b%.bmp}.png"
+done
 WINEPREFIX="$WINEPREFIX" wineserver -w
 [ -n "${KILLER:-}" ] && kill "$KILLER" 2>/dev/null
 wait 2>/dev/null

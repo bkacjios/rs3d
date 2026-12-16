@@ -27,8 +27,10 @@
 // deactivation and taken again once the cursor is back over the client area of the active window.
 #include <windows.h>
 #include <string.h>
+#include <stdlib.h>
 #include "re/hook.h"
 #include "windowed.h"
+#include "re/replay.h"
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
@@ -146,6 +148,10 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     case WM_ACTIVATEAPP:
         if (!wParam)
             UpdateClip(0);
+        // Test replays (RE_INPUT) inject their input, so the game must not pause while the window lies in
+        // the background: present every deactivation to the game as an activation.
+        if (!wParam && re_ReplayActive())
+            return CallWindowProcA(s_origProc, hwnd, msg, TRUE, lParam);
         break;
     case WM_DESTROY:
         UpdateClip(0);
@@ -304,10 +310,95 @@ void windowed_PresentFlip(u32 vsync)
     windowed_Present();
 }
 
+// Screenshots without a virtual desktop: env RE_SHOT = "SEC[,SEC...]" (seconds after process start) and
+// RE_SHOT_PATH = file prefix. At the first present at or after each time the front buffer is written to
+// "<prefix>.<SEC>s.bmp" (24-bit). tools/run_game.sh --shot sets both and converts the files to PNG.
+static int s_shotTimes[16], s_shotCount = -1, s_shotNext;
+
+static double SecondsSinceStart(void)
+{
+    FILETIME created, exited, kernel, user, now;
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+    GetSystemTimeAsFileTime(&now);
+    ULARGE_INTEGER a = {{created.dwLowDateTime, created.dwHighDateTime}};
+    ULARGE_INTEGER b = {{now.dwLowDateTime, now.dwHighDateTime}};
+    return (double)(b.QuadPart - a.QuadPart) / 1e7;
+}
+
+static u32 Channel(u32 px, u32 mask)   // the masked channel scaled to 0..255
+{
+    if (!mask)
+        return 0;
+    u32 shift = 0;
+    while (!((mask >> shift) & 1))
+        shift++;
+    u32 max = mask >> shift;
+    return ((px & mask) >> shift) * 255 / max;
+}
+
+static void SaveShot(int sec)   // s_lock held
+{
+    const char* prefix = getenv("RE_SHOT_PATH");
+    DDSURFACEDESC2 d;
+    memset(&d, 0, sizeof d);
+    d.dwSize = sizeof d;
+    if (!prefix || !s_front || s_front->lpVtbl->Lock(s_front, NULL, &d, 1 /* DDLOCK_WAIT */, NULL) != 0)
+        return;
+    char path[MAX_PATH];
+    wsprintfA(path, "%s.%ds.bmp", prefix, sec);
+    u32 w = d.dwWidth, h = d.dwHeight, bpp = d.ddpfPixelFormat.dwRGBBitCount / 8, row = (w * 3 + 3) & ~3u;
+    u8* out = malloc(row * h);
+    if (out) {
+        for (u32 y = 0; y < h; y++) {
+            const u8* src = (const u8*)d.lpSurface + (size_t)y * d.lPitch;
+            u8* dst = out + (size_t)(h - 1 - y) * row;   // bottom-up
+            for (u32 x = 0; x < w; x++) {
+                u32 px = 0;
+                memcpy(&px, src + x * bpp, bpp);
+                dst[x * 3 + 0] = (u8)Channel(px, d.ddpfPixelFormat.dwBBitMask);
+                dst[x * 3 + 1] = (u8)Channel(px, d.ddpfPixelFormat.dwGBitMask);
+                dst[x * 3 + 2] = (u8)Channel(px, d.ddpfPixelFormat.dwRBitMask);
+            }
+        }
+    }
+    s_front->lpVtbl->Unlock(s_front, NULL);
+    if (!out)
+        return;
+    BITMAPFILEHEADER fh = {0x4d42, (DWORD)(sizeof fh + sizeof(BITMAPINFOHEADER) + row * h), 0, 0,
+                           (DWORD)(sizeof fh + sizeof(BITMAPINFOHEADER))};
+    BITMAPINFOHEADER ih = {sizeof ih, (LONG)w, (LONG)h, 1, 24, BI_RGB, row * h, 0, 0, 0, 0};
+    HANDLE f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        DWORD n;
+        WriteFile(f, &fh, sizeof fh, &n, NULL);
+        WriteFile(f, &ih, sizeof ih, &n, NULL);
+        WriteFile(f, out, row * h, &n, NULL);
+        CloseHandle(f);
+        re_Log("windowed: screenshot %s\n", path);
+    }
+    free(out);
+}
+
+static void MaybeShot(void)   // s_lock held
+{
+    if (s_shotCount < 0) {
+        s_shotCount = 0;
+        const char* list = getenv("RE_SHOT");
+        while (list && *list && s_shotCount < 16) {
+            s_shotTimes[s_shotCount++] = atoi(list);
+            list = strchr(list, ',');
+            list = list ? list + 1 : NULL;
+        }
+    }
+    while (s_shotNext < s_shotCount && SecondsSinceStart() >= s_shotTimes[s_shotNext])
+        SaveShot(s_shotTimes[s_shotNext++]);
+}
+
 void windowed_Present(void)
 {
     EnterCriticalSection(&s_lock);
     PresentLocked(DDBLT_WAIT_);
+    MaybeShot();
     LeaveCriticalSection(&s_lock);
 }
 
