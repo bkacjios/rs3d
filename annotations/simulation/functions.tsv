@@ -406,18 +406,18 @@
 004d8a7f	World_SetVar6507f4	void __cdecl World_SetVar6507f4(s32 v)	
 004d8a8c	World_SetDetail	void __cdecl World_SetDetail(s32 a, s32 b)	[I]
 004d8aa2	World_SetDetailTable	void __cdecl World_SetDetailTable(void *table)	(was World_SetVar6508dc) 006508dc = detail table (Debug_SetDetail)
-004d8aaf	World_UpdateLod	void __cdecl World_UpdateLod(void)	[I]
+004d8aaf	World_UpdateLod	void __cdecl World_UpdateLod(void *view)	view distance 00602710 from the camera height (near/far 00650744/48, heights 006507f0/0065074c), fog dist^2 006528e4, view +0x28 far plane
 # --- src/world/world_pc.c
-004d8bc0	WorldPc_CreateMaterial	void __cdecl WorldPc_CreateMaterial(s32 i)	pcworld_d textures; asserts mat_ids_num < 0xFFFF
-004d8c87	WorldPc_LoadTextures	void __cdecl WorldPc_LoadTextures(char *level)	[I]
+004d8bc0	WorldPc_CreateMaterial	u16 __cdecl WorldPc_CreateMaterial(u8 *textures, u16 *ids, s32 i)	pcworld%d: 64x64 CI4 + 16-colour palette (0x830 bytes each); asserts mat_ids[num]!=0xFFFF
+004d8c87	WorldPc_LoadTextures	void __cdecl WorldPc_LoadTextures(u8 *map, u32 count, char *name)	materials for the tile codes (map +0xc pairs) and animated texture frames
 # --- src/world/world_water.c
 004d8e50	World_LoadHeightmap	void __cdecl World_LoadHeightmap(void)	hmap_buffer_t[0/1] [I]
 004d92a3	Water_Update	void __cdecl Water_Update(f32 dt)	[I] per frame from GameLoop_Run
 004d9713	Water_DrawTile	void __cdecl Water_DrawTile(void *a)	[I]
 004d98ed	Water_TileLevel	s32 __cdecl Water_TileLevel(void *a)	[I]
-004d99bc	WorldPc_ResetTextures	void __cdecl WorldPc_ResetTextures(void)	
-004d9b71	Water_Animate	void __cdecl Water_Animate(f32 dt)	[I] per frame after drawing
-004d9ceb	WorldPc_GetTexture	u16 __cdecl WorldPc_GetTexture(s32 i, s32 *out)	
+004d99bc	World_InitTexAnims	void __cdecl World_InitTexAnims(u32 start)	(was WorldPc_ResetTextures) PC build: clears the count and returns; the record parser after it is dead code
+004d9b71	World_UpdateTexAnims	void __cdecl World_UpdateTexAnims(f32 dt)	(was Water_Animate) advance animated terrain textures, at most 4 code switches per frame
+004d9ceb	World_GetTexAnim	u32 __cdecl World_GetTexAnim(s32 i, u16 **frames)	(was WorldPc_GetTexture) frame count (0 = none) and frame pairs
 004d9d30	Player_GetFrame	ObjFrame * __cdecl Player_GetFrame(s32 player)	&g_Players[p] + 8
 004d9d43	Player_GetFrame2	ObjFrame * __cdecl Player_GetFrame2(s32 player)	same as Player_GetFrame
 004d9d56	Player_GetCraftType	u32 __cdecl Player_GetCraftType(s32 player)	returns g_Players[p] cv+0x290, the player's craft type 0..8 (X Y A V S F I T N), written by GameLoop_CreatePlayerCraft
