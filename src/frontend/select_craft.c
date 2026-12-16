@@ -333,6 +333,80 @@ void __cdecl Hangar_UpdateLights(void)
 }
 RE_HOOK(0x00443637, Hangar_UpdateLights);
 
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+RE_FUNC(0x0056E960, void, __fastcall, hal_ClearObjectViewFlags, (void* obj));
+
+// 00446c2d: set up a hangar entry list (0x1a8+ bytes): header counters, an embedded object at +0x4c (flags
+// 0x2860021), a 4-entry sub list at +0x10c (copied from template 0x5f1cc8, 0x28-byte entries) whose first
+// four 0x28-byte records get colour bytes 0,0,0,mem[3], and a 3x3 grid of offsets (x,0,z in -0.5..0.5) at +0xa0.
+// `count` is a u16 shifted into the high half of four fields; for the shadow materials 5 and 0xc the four
+// quads' extents are set to 0x800 and 0x1000.
+void __cdecl Hangar_InitList(u32* list, u16 count, s32 mem)
+{
+    u8* l = (u8*)list;
+    list[3] = 0;
+    list[2] = 0;
+    list[1] = 0;
+    list[0] = 0;
+    list[4] = (u32)(l + 0x4c);
+    list[5] = 0;
+    list[0x14] = 0;
+    list[0x13] = 0;
+    list[0x15] = 0;
+    list[0x16] = 0x2860021;
+    list[0x1a] = 0;
+    list[0x17] = 0;
+    list[0x18] = 9;
+    list[0x19] = 0;
+    list[0x1b] = (u32)(l + 0x90);
+    list[0x1c] = (u32)(l + 0xa0);
+    list[0x1d] = 0;
+    hal_ClearObjectViewFlags(l + 0x4c);
+    list[0x25] = 0;
+    list[0x24] = 0;
+    list[0x26] = (u32)(l + 0x10c);
+    list[0x27] = 4;
+    hal_MemCopy(l + 0x10c, (void*)0x005F1CC8, 0xa0);
+    list[99] = (u32)count << 16;
+    list[0x59] = list[99];
+    list[0x4f] = list[0x59];
+    list[0x45] = list[0x4f];
+    if (count == (u16)RE_ARRAY(0x00704CA0, s16)[5] || count == (u16)RE_ARRAY(0x00704CA0, s16)[12]) {
+        *(u16*)(l + 0x19c) = 0x800;
+        *(u16*)(l + 0x198) = 0x800;
+        *(u16*)(l + 0x17c) = 0x800;
+        *(u16*)(l + 0x178) = 0x800;
+        *(u16*)(l + 0x14c) = 0x800;
+        *(u16*)(l + 0x148) = 0x800;
+        *(u16*)(l + 0x12c) = 0x800;
+        *(u16*)(l + 0x128) = 0x800;
+        *(u16*)(l + 0x1a4) = 0x1000;
+        *(u16*)(l + 0x1a0) = 0x1000;
+        *(u16*)(l + 0x154) = 0x1000;
+        *(u16*)(l + 0x150) = 0x1000;
+    }
+    u8* rec = l + 0x10c;
+    for (s32 i = 0; i < 2; i++) {
+        for (s32 j = 0; j < 2; j++) {
+            rec[0x24] = 0;
+            rec[0x25] = 0;
+            rec[0x26] = 0;
+            rec[0x27] = *(u8*)(mem + 3);
+            rec += 0x28;
+        }
+    }
+    f32* g = *(f32**)(l + 0x70);
+    for (s32 i = 0; i < 3; i++) {
+        for (s32 j = 0; j < 3; j++) {
+            g[0] = (f32)((double)(j - 1) * (double)0.5f);
+            g[1] = 0.0f;
+            g[2] = (f32)((double)(i - 1) * (double)0.5f);
+            g += 3;
+        }
+    }
+}
+RE_HOOK(0x00446C2D, Hangar_InitList);
+
 #define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
 #define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
 #define g_HangarResult      RE_GLOBAL(0x006482F4, s32)    // 0xfffffe = back
