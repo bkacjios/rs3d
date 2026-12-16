@@ -356,12 +356,12 @@
 004cc6f5	L3d_LinkZones	void __cdecl L3d_LinkZones(void **actors, s32 count)	(was L3d_SpawnActor) radar markers (type 0x3a); zone actors 0x18/0x19 added to the zone lists of the actors they name ("ply" = player 0)
 # --- src/world/sky.c
 004cc990	Sky_Handler	s32 __cdecl Sky_Handler(GameObj *obj, s16 msg, void *data)	sky dome, clouds, sun
-004cd254	Sky_LoadClouds	void __cdecl Sky_LoadClouds(void *vars)	gnrc_stuff_tl_clouds
-004cd807	Sky_DrawClouds	void __cdecl Sky_DrawClouds(void *vars, void *view)	[I]
-004cdf16	Sky_BuildDome	void __cdecl Sky_BuildDome(void *vars)	level colours (Level_GetColor1C) [I]
+004cd254	Sky_LoadClouds	void __cdecl Sky_LoadClouds(void *vars)	level 10: gnrc_stuff/tl_clouds, 14 cloud quads, 50 nodes, 4 layers
+004cd807	Sky_DrawClouds	void __cdecl Sky_DrawClouds(void **nodes, void *view, void *vars, ObjFrame *cam, HalVec3 *centre)	4 cloud layers of 30-unit cells around the viewer, at most 50 cells
+004cdf16	Sky_BuildDome	void __cdecl Sky_BuildDome(void *vars)	splits the "sky" model into 8 slices and adds fog coloured strips below it
 004ce8d0	Sky_SunAngle	void __cdecl Sky_SunAngle(ObjFrame *cam, void *sky)	links the 5 dome segment pairs around the view heading (all 8 when |fwd.y| > 0.7) into the dome object list
 004cea38	Sky_SetupSun	void __cdecl Sky_SetupSun(HalVec3 *out, f32 scale, f32 rx, f32 ry, f32 rz)	moon/sun direction from the level light direction; quirk: zero test checks x twice
-004ceb01	Sky_DrawSunFlare	void __cdecl Sky_DrawSunFlare(void *vars, void *view)	[I] lens flare in screen space
+004ceb01	Sky_AddClearRects	void __cdecl Sky_AddClearRects(void *msg, void *vars, ObjFrame *cam)	(was Sky_DrawSunFlare) two clear rectangles (fog colour) for the ground side below the dome edge
 # --- src/world/tile_cache.c
 004cf5e0	TileCache_Init	void __cdecl TileCache_Init(s32 count)	cached_tiles_pool, cnorm_pool (2 blocks of 5 normals per tile), tile_dcol_bufs
 004cf964	TileCache_Free	void __cdecl TileCache_Free(void)	

@@ -1,4 +1,6 @@
-// object.c on real packages. stdin: paths of *_HOB files (find work/extracted -name "*_HOB").
+// object.c on real packages. stdin: paths of *_HOB files. Run it as
+//   find ../work/extracted -name '*_HOB' | sort | tools/simulation/diff/run.sh t_obj
+// (exit status 2 and a usage message when stdin names no package).
 #include "h.h"
 #include <stdarg.h>
 #include "main/object.c"
@@ -31,4 +33,5 @@ int main(int c,char**v){ h_init(); softassert=1; patch(0x59e470,h_sprintf);patch
   Snap s0=snap(); long vis=0;
   char ln[900]; int tot=0,bad=0,asr=0; uint32_t seed=1; while(fgets(ln,900,stdin)){ ln[strcspn(ln,"\n")]=0; char*q=strstr(ln,"_HOB"); if(!q)continue; *q=0; char*sl=strstr(ln,"/files/"); *sl=0; snprintf(base,512,"%s/files",ln); char*name=sl+7; 
    for(int cw=0;cw<2;cw++){ seed++; setcw(cw?0x7f:0x27f); restore(s0); run(&O,name,seed); long r=rets; Snap o=snap(); restore(s0); run(&N,name,seed); int d=0; printf("%s seed %u rets %ld %ld used %x\n",name,seed,r,rets,*brk_-ARENA); d=cmp(o,0,5); fflush(stdout); free(o.g);free(o.a); tot++; if(nassert)asr++; else if(d||r!=rets){bad++;fprintf(stderr,"BAD %s %u\n",name,seed);} nassert=0; } }
-  fprintf(stderr,"tot %d bad %d asserted %d\n",tot,bad,asr); }
+  if(!tot){ fprintf(stderr,"t_obj: no *_HOB paths on stdin. usage: find ../work/extracted -name '*_HOB' | sort | tools/simulation/diff/run.sh t_obj\n"); return 2; }
+  fprintf(stderr,"tot %d bad %d asserted %d\n",tot,bad,asr); return bad!=0; }
