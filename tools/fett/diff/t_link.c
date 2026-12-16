@@ -88,6 +88,29 @@ static void set_rects(void) {   // the draw code gives each local record its rec
         n[0x30 / 4] = rnd() % 4 ? rnd() : 0; }
 }
 static long nhit, nmiss, nidx, nrec, nloc;
+// ---- FettLink_DrawGlyph (AnimRes hook): the original glyph services are stubs, the link records are made up
+static s32 __cdecl a_height(s32 f) { ID(40); mix(f); return f & 1 ? 0x120 : 0x40; }
+static s32 __cdecl a_w(s32 f, s32 c) { ID(41); mix(f); mix(c); return 4 + (c & 7); }
+static s32 __cdecl a_below(s32 f, s32 c) { ID(42); mix(f); mix(c); return 9 + (f & 3); }
+static s32 __cdecl a_draw(s32 f, InsaneBitmap *b, InsaneRect *c, s32 x, s32 y, s32 col, s32 a20, s32 ch, s32 a28, u32 p) { ID(43); mix(f); mixp(b); mixp(c); mix(x); mix(y); mix(col); mix(a20); mix(ch); mix(a28); mix(p); return 0; }
+static void __cdecl s_hline(InsaneBitmap *b, InsaneRect *c, s32 x, s32 y, s32 l, s32 col) { ID(44); mixp(b); mixp(c); mix(x); mix(y); mix(l); mix(col); }
+static void run_glyphs(void) {
+    void **t = table(0x708664, 16); t[2] = a_draw; t[5] = a_w; t[6] = a_below; t[7] = a_height; patch(0x531bee, s_hline);
+    for (u32 a = 0x6599d0; a; a = 0) ((void(__cdecl *)(u32))0x550a90)(a);
+    char *text = h_malloc(64, 0); memset(text, 'x', 64);
+    int nrec = rnd() % 4; for (int i = 0; i < nrec; i++) { u32 *r = h_malloc(0x48, 0); memset(r, 0, 0x48); ((void(__cdecl *)(void *, void *, s32))0x550abd)(r, (void *)0x6599d0, 0);
+        u32 st = (u32)text + rnd() % 30; r[0x34 / 4] = st; r[0x38 / 4] = st + 1 + rnd() % 20; r[0x3c / 4] = rnd(); r[0x40 / 4] = rnd(); r[0x30 / 4] = rnd() % 2; r[0x2c / 4] = rnd() % 3; }
+    InsaneBitmap *bm = h_malloc(64, 0); memset(bm, 0, 64); ((u32 *)bm)[2] = rnd() % 200; InsaneRect *clip = rnd() % 2 ? 0 : h_malloc(16, 0); if (clip) { clip->x = 0; clip->y = rnd() % 30 - 10; clip->w = 100; clip->h = rnd() % 200; }
+    *(u32 *)0x669a24 = (u32)text + rnd() % 40; *(s32 *)0x669a28 = rnd() % 3 ? 0 : 0x100; *(s32 *)0x60e8f4 = rnd() % 60; *(s32 *)0x60e8f8 = rnd() % 3 ? 20 : -1;
+    int y = 20, x = rnd() % 40;
+    for (int i = 0; i < 40; i++) {
+        s32 font = rnd() % 5 == 0 ? 0 : 1 + rnd() % 4; s32 ch = rnd() % 12 == 0 ? (rnd() % 2 ? 0x7b : 0x7d) : rnd() % 8 == 0 ? 0x20 : rnd() % 10 == 0 ? rnd() % 0x20 : 0x30 + rnd() % 60;
+        u32 pos = (u32)text + (rnd() % 8 == 0 ? rnd() % 64 : (i % 50));
+        x += rnd() % 4 == 0 ? (s32)(rnd() % 80) : 6; if (rnd() % 7 == 0) { y += rnd() % 2 ? 12 : 0; x = rnd() % 30; }
+        s32 r = ((s32(__cdecl *)(s32, InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, s32, u32))0x4f2265)(font, bm, clip, x, y + (rnd() % 20 == 0 ? -40 : 0), rnd(), rnd() % 9, ch, rnd() % 5, pos);
+        mix(r); mix(*(u32 *)0x669a24); mix(*(u32 *)0x669a28); mix(*(u32 *)0x60e8f4); mix(*(u32 *)0x60e8f8);
+    }
+}
 static void run_ops(int nops) {
     for (int i = 0; i < nops; i++) {
         int op = rnd() % 9; memfail = rnd() % 4 == 0 ? 2 + rnd() % 5 : 0; s32 r;
@@ -104,7 +127,7 @@ static uint64_t run(uint32_t seed) {
     rs = seed; acc = 1; svc_setup(); fs_reset(); gen_index();
     for (u32 a = 0x6599e8; ; a = a == 0x6599e8 ? 0x669a00 : a == 0x669a00 ? 0x6599d0 : 0) { if (!a) break; ((void(__cdecl *)(u32))0x550a90)(a); }
     memset((void *)0x659a00, 0, 0x10000); *(u32 *)0x669a10 = *(u32 *)0x669a18 = *(u32 *)0x669a1c = *(u32 *)0x669a20 = 0;
-    run_ops(9);
+    if (rnd() % 3 == 0) run_glyphs(); else run_ops(9);
     for (int q = 0; q < 0x10000; q += 4) mix(*(u32 *)(0x659a00 + q) + q);
     return acc;
 }
@@ -122,7 +145,7 @@ int main(int c, char **v) {
             if (getenv("TRACE") && bad == 1) { trn[0] = trn[1] = 0; trsel = 0; restore(s0); hooks_off(); stubs(); run(seed); trsel = 1; restore(s0); hooks_on(); stubs(); run(seed); trsel = -1; hooks_off(); stubs(); trace_report(); } }
         free(o.g); free(o.a);
     }
-    printf("hooks %d; calls: open %ld close %ld gets %ld alloc %ld free %ld err %ld cursor %ld console %ld/%ld/%ld/%ld/%ld\n", nhk, cnt[1], cnt[2], cnt[6], cnt[10], cnt[11], cnt[20], cnt[21], cnt[30], cnt[31], cnt[32], cnt[33], cnt[34]);
+    printf("hooks %d; calls: open %ld close %ld gets %ld alloc %ld free %ld err %ld cursor %ld console %ld/%ld/%ld/%ld/%ld glyph hook slots %ld/%ld/%ld/%ld hline %ld\n", nhk, cnt[1], cnt[2], cnt[6], cnt[10], cnt[11], cnt[20], cnt[21], cnt[30], cnt[31], cnt[32], cnt[33], cnt[34], cnt[40], cnt[41], cnt[42], cnt[43], cnt[44]);
     printf("hit %ld miss %ld, index entries seen %ld, local records seen %ld\n", nhit, nmiss, nidx, nrec);
     printf("%d cases, %d bad\n", n, bad); return bad != 0;
 }

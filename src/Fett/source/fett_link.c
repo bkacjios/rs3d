@@ -288,6 +288,7 @@ s32 __cdecl obj_ObjectActivate(FettObject *obj, s32 a, s32 b, s32 c, s32 d, s32 
 RE_HOOK(0x004ECCA3, obj_ObjectActivate);
 
 // ---- text link index (Link.c) ---------------------------------------------------------------------
+RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect_l, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 RE_FUNC(0x005A4230, s32, __cdecl, Crt_Strnicmp, (const char *a, const char *b, s32 n));
 
 #define LINK_INDEX_LIST 0x006599E8   // index entries (FettLink_AllocEntry); +0x18/+0x1c are set by FettLink_AddLocal
@@ -345,10 +346,11 @@ RE_FUNC(0x004F1DA8, s32, __cdecl, FettLink_AddLocal_s,
 // 004f1aae: scans `text` for local links "<tag@text>" (each one is passed to FettLink_AddLocal and its "<tag@"
 // part and the closing '>' are overwritten with CR (0xd), so the visible text stays in place), then finds every
 // index key in the text (case-insensitive, not preceded or followed by a letter) and adds a 0x48 byte link record
-// for it to the local list: +0x28 index entry, +0x34 / +0x38 start / end in `text`, +0x3c x, +0x40 y, +0x44 handle.
+// for it to the local list: +0x28 index entry, +0x34 / +0x38 start / end in `text`, +0x3c colour, +0x40 hover colour, +0x44 handle
+// (FettLink_DrawGlyph underlines the text with them).
 // Always returns 0. Original bugs kept: a '<' without '@' or '>' makes the scan run past the terminator (it
 // overwrites it with CR); the hash index of a char >= 0x80 is negative (reads before the table).
-s32 __cdecl FettLink_Add(const char *text, s32 x, s32 y, s32 handle, void *node)
+s32 __cdecl FettLink_Add(const char *text, s32 color, s32 hoverColor, s32 handle, void *node)
 {
     s8 prev = 0;
     s32 len = strlen(text);
@@ -364,7 +366,7 @@ s32 __cdecl FettLink_Add(const char *text, s32 x, s32 y, s32 handle, void *node)
         while (*(u8 *)p != 0 && *(u8 *)p != 0x3e)
             p++;
         char *close = p;
-        FettLink_AddLocal_s(at + 1, close - at - 1, open + 1, at - open - 1, x, y, handle, node);
+        FettLink_AddLocal_s(at + 1, close - at - 1, open + 1, at - open - 1, color, hoverColor, handle, node);
         memset(open, 0xd, at - open + 1);
         *p = 0xd;
     }
@@ -393,8 +395,8 @@ s32 __cdecl FettLink_Add(const char *text, s32 x, s32 y, s32 handle, void *node)
                 FIELD(rec, 0x28) = (s32)n;
                 FIELD(rec, 0x34) = (s32)(text + i);
                 FIELD(rec, 0x38) = (s32)(text + i + keyLen);
-                FIELD(rec, 0x3c) = x;
-                FIELD(rec, 0x40) = y;
+                FIELD(rec, 0x3c) = color;
+                FIELD(rec, 0x40) = hoverColor;
                 FIELD(rec, 0x44) = handle;
             }
         }
@@ -453,3 +455,216 @@ char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)
     return 0;
 }
 RE_HOOK(0x004F1FC1, FettLink_HitTest);
+
+// ---- text link drawing and the debug window (Link.c / Debug.c) ---------------------------------------
+#define g_animSvc RE_GLOBAL(0x00708664, void **)   // AnimRes service table (the original text glyph services; 0x6599b0 is the copy)
+#define g_linkLastChar RE_GLOBAL(0x00669A24, u32)  // text position of the previous glyph
+#define g_linkOffset RE_GLOBAL(0x00669A28, s32)    // added to the character code (the '{' '}' paging of fonts above 256 glyphs)
+#define g_linkLastEndX RE_GLOBAL(0x0060E8F4, s32)  // end x of the previous underlined glyph
+#define g_linkLastY RE_GLOBAL(0x0060E8F8, s32)     // its y (-1 after a visible non space glyph that was not a link)
+RE_FUNC(0x00531BEE, void, __cdecl, Bitmap_HLine_l, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
+
+// 004f2265 (was FettDebug_Fn4f2265; AnimRes service slot 2, installed by FettLink_Startup): the glyph draw hook of the text
+// link module. `pos` is the address of the character in the text being drawn. A glyph inside a link record (+0x34 .. +0x38) is
+// recorded in the record's rectangles (at most two, a new one when the line changes; flag 1 of +0x30 selects the hover colour)
+// and drawn with an underline (a horizontal line below the glyph, joined with the previous glyph's when it follows on the
+// same line within 0x32 pixels), then the original glyph function (slot 2 of the saved table) draws it. Characters above
+// the font size 0x100 use '{' / '}' to page through the high glyphs. Always returns 0.
+s32 __cdecl FettLink_DrawGlyph(s32 font, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 color, s32 a20, s32 ch, s32 a28,
+                               u32 pos)
+{
+    typedef s32(__cdecl * Fn1)(s32);
+    typedef s32(__cdecl * Fn2)(s32, s32);
+    typedef s32(__cdecl * DrawFn)(s32, InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, s32, u32);
+    if (pos < g_linkLastChar || pos > g_linkLastChar + 0x64)
+        g_linkOffset = 0;
+    if (((Fn1)g_animSvc[0x1C / 4])(font) > 0x100) {
+        if (ch == 0x7B) {
+            g_linkOffset += 0x100;
+            g_linkLastChar = pos - 1;
+            return 0;
+        }
+        if (ch == 0x7D) {
+            g_linkOffset -= 0x100;
+            if (g_linkOffset < 0)
+                g_linkOffset = 0;
+            g_linkLastChar = pos;
+            return 0;
+        }
+        ch += g_linkOffset;
+    }
+    if (font != 0 && ch > 0x20) {
+        s32 w = ((Fn2)g_animSvc[0x14 / 4])(font, ch);
+        s32 below = ((Fn2)g_animSvc[0x18 / 4])(font, 0x70);
+        s32 inside;
+        if (clip == 0)
+            inside = (y + below) >= 0 && (u32)y <= (u32)FIELD(bm, 8);
+        else
+            inside = (y + below) >= clip->y && y <= clip->y + clip->h;
+        if (inside) {
+            for (LecNode *n = RE_GLOBAL(0x006599D8, LecNode *); n != (LecNode *)LINK_LOCAL_LIST; n = n->pred) {
+                if (pos < (u32)FIELD(n, 0x34) || pos >= (u32)FIELD(n, 0x38))
+                    continue;
+                s32 *rects = (s32 *)((u8 *)n + 8);
+                s32 *count = (s32 *)((u8 *)n + 0x2C);
+                if (pos == (u32)FIELD(n, 0x34) || g_linkLastChar < (u32)FIELD(n, 0x34) || g_linkLastChar > pos) {
+                    rects[0] = x;
+                    rects[1] = y;
+                    rects[2] = w;
+                    rects[3] = below;
+                    *count = 1;
+                } else if (*count != 0) {
+                    s32 *last = rects + (*count - 1) * 4;
+                    if (last[1] == y) {
+                        last[2] += w;
+                    } else if (*count < 2) {
+                        s32 *r = rects + *count * 4;
+                        r[0] = x;
+                        r[1] = y;
+                        r[2] = w;
+                        r[3] = below;
+                        (*count)++;
+                    }
+                }
+                color = (FIELD(n, 0x30) & 1) ? FIELD(n, 0x40) : FIELD(n, 0x3C);
+                if (g_linkLastY == y && x > g_linkLastEndX && x < g_linkLastEndX + 0x32 && pos != (u32)FIELD(n, 0x34) &&
+                    pos != (u32)FIELD(n, 0x34) + 1)
+                    Bitmap_HLine_l(bm, clip, g_linkLastEndX, y + below, w + x - g_linkLastEndX, color);
+                else
+                    Bitmap_HLine_l(bm, clip, x, y + below, w, color);
+                ((DrawFn)g_animSvc[2])(font, bm, clip, x, y, color, a20, ch, a28, pos);
+                g_linkLastChar = pos;
+                g_linkLastEndX = x + w;
+                g_linkLastY = y;
+                return 0;
+            }
+        }
+    }
+    if (ch != 0x20)
+        g_linkLastY = -1;
+    ((DrawFn)g_animSvc[2])(font, bm, clip, x, y, color, a20, ch, a28, pos);
+    g_linkLastChar = pos;
+    return 0;
+}
+RE_HOOK(0x004F2265, FettLink_DrawGlyph);
+
+// ---- Debug.c: the "Debug Data" window ------------------------------------------------------------------
+#define g_dbgWin RE_GLOBAL(0x00669AD8, void *)      // the window (0 when closed)
+#define g_dbgShow RE_GLOBAL(0x00669ADC, s32)        // wanted: window shown
+#define g_dbgCur RE_GLOBAL(0x00669A30, s32)         // module chosen with "Set..."
+#define g_dbgHost RE_GLOBAL(0x00669A34, void **)    // LecShare host copy (+8 Acquire, +0x18 Enumerate, +0x1c Count)
+#define g_dbgCount RE_GLOBAL(0x00669AF8, s32)
+#define g_dbgMods RE_ARRAY(0x00669A88, void **)     // DEBUG module vtables (slot 0 Describe, slot 1 Show(flag))
+#define g_dbgNames RE_ARRAY(0x00669A38, char *)
+#define DBG_CONSOLE RE_GLOBAL(0x00708618, void **)  // text console service (names guessed): +0x18 line count, +0x20 line text
+
+// 004f26f2 (FettDebug_Register's Startup): collects the DEBUG modules (at most 0x14) and asks each for its name (Describe(0))
+// and then to start (slot 1 with 0). The default window rectangle is 0x17c, 0x14, 0x104, 0x1cc. Returns 0, -1 / -2 when a
+// module entry cannot be fetched / acquired.
+s32 __cdecl FettDebug_Startup(void)
+{
+    typedef s32(__cdecl * Fn1)(const char *);
+    typedef void *(__cdecl * Fn2)(const char *, s32);
+    typedef void **(__cdecl * AcquireFn)(const char *, void *);
+    typedef char *(__cdecl * DescribeFn)(s32);
+    typedef void(__cdecl * ShowFn)(s32);
+    g_dbgShow = 0;
+    g_dbgWin = 0;
+    g_dbgCur = 0;
+    RE_GLOBAL(0x00669AE8, s32) = 0x17C;
+    RE_GLOBAL(0x00669AEC, s32) = 0x14;
+    RE_GLOBAL(0x00669AF0, s32) = 0x104;
+    RE_GLOBAL(0x00669AF4, s32) = 0x1CC;
+    g_dbgCount = 0;
+    s32 n = ((Fn1)g_dbgHost[0x1C / 4])("DEBUG");
+    for (s32 i = 0; i < n && i < 0x14; i++) {
+        void *entry = ((Fn2)g_dbgHost[0x18 / 4])("DEBUG", i);
+        if (entry == 0) {
+            Insane_ErrorPrintf("%s line %d: GetEntry Error.", "D:\\Scoundrel\\Code\\Fett\\source\\Debug.c", 0x70);
+            return -1;
+        }
+        g_dbgMods[g_dbgCount] = ((AcquireFn)g_dbgHost[0x8 / 4])("DEBUG", entry);
+        if (g_dbgMods[g_dbgCount] == 0) {
+            Insane_ErrorPrintf("%s line %d: GetEntry Error.", "D:\\Scoundrel\\Code\\Fett\\source\\Debug.c", 0x78);
+            return -2;
+        }
+        g_dbgNames[g_dbgCount] = ((DescribeFn)g_dbgMods[g_dbgCount][0])(0);
+        g_dbgCount++;
+    }
+    for (s32 i = 0; i < g_dbgCount; i++)
+        ((ShowFn)g_dbgMods[i][1])(0);
+    return 0;
+}
+RE_HOOK(0x004F26F2, FettDebug_Startup);
+
+// 004f2a55 (was FettAnim_ChooseModule): owner callback of the debug window and its "Set..." button. Message 5 (control
+// notification): code 0x1e (close box) clears the wanted flag; code 0 opens the module chooser and tells every module
+// whether it is the chosen one (-1) or not (0). Message 0xa (painted): clears the client area and lists the console lines.
+s32 __cdecl FettDebug_WindowProc(void *win, s32 msg, s32 code, s32 cookie)
+{
+    typedef s32(__cdecl * ChooseFn)(s32, const char *, s32, void *, s32);
+    typedef void(__cdecl * ShowFn)(s32);
+    typedef void *(__cdecl * Fn0)(void);
+    typedef s32(__cdecl * Fn1)(s32);
+    typedef s32(__cdecl * Fn2)(s32, s32);
+    if (msg == 5) {
+        if (code == 0x1E) {
+            g_dbgShow = 0;
+        } else if (code == 0) {
+            s32 sel = ((ChooseFn)((void **)g_fettGui)[0x7C / 4])(0, "^f02Choose module to modify", g_dbgCount, (void *)0x00669A38, 0);
+            if (sel >= 0) {
+                g_dbgCur = sel;
+                for (s32 i = 0; i < g_dbgCount; i++)
+                    ((ShowFn)g_dbgMods[i][1])(i == g_dbgCur ? -1 : 0);
+            }
+        }
+    } else if (msg == 0xA) {
+        typedef s32(__cdecl * LinesFn)(void);
+        typedef char *(__cdecl * LineFn)(s32);
+        s32 lines = ((LinesFn)DBG_CONSOLE[0x18 / 4])();
+        s32 font = (s32)((Fn0)((void **)g_fettGui)[0xC / 4])();
+        InsaneBitmap *bm = (InsaneBitmap *)FIELD(win, 8);
+        InsaneRect *rect = (InsaneRect *)((u8 *)win + 0x2C);
+        Bitmap_FillRect_l(bm, rect, rect->x, rect->y, rect->w, rect->h, 0);
+        s32 yy = 5;
+        void **text = RE_GLOBAL(0x0070862C, void **);
+        for (s32 i = 0; i < lines; i++) {
+            char *str = ((LineFn)DBG_CONSOLE[0x20 / 4])(i);
+            ((s32(__cdecl *)(s32, InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, InsaneRect *, char *))text[0x18 / 4])(
+                font, bm, rect, rect->x + 4, rect->y + yy, 6, 0, 0, rect, str);
+            yy += ((Fn2)text[0xC / 4])(font, (s32)str);
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004F2A55, FettDebug_WindowProc);
+
+// 004f28e8: per frame: opens the "Debug Data" dialog (with a "Set..." button, hotkey 's') when it is wanted and not open, tells
+// every module to show (its argument is -1 for the chosen module, else 0); closes it and tells the modules to stop (0) when it is
+// no longer wanted; then repaints the window.
+void __cdecl Fett_DebugOverlay(void)
+{
+    typedef void(__cdecl * ShowFn)(s32);
+    typedef s32(__cdecl * DlgFn)(void **, s32, s32, s32, s32, s32, s32, void *, s32, u32, s32, s32, const char *);
+    typedef s32(__cdecl * BtnFn)(s32, s32, void *, s32, s32, s32, s32, void *, s32, u32, s32, const char *, s32);
+    typedef void(__cdecl * WinFn)(void *, s32, s32);
+    typedef void(__cdecl * DestroyFn)(void **);
+    void **gui = (void **)g_fettGui;
+    if (g_dbgShow != 0 && g_dbgWin == 0) {
+        ((DlgFn)gui[0x44 / 4])(&g_dbgWin, 1, 0, RE_GLOBAL(0x00669AE8, s32), RE_GLOBAL(0x00669AEC, s32), RE_GLOBAL(0x00669AF0, s32),
+                               RE_GLOBAL(0x00669AF4, s32), (void *)0x004F2A55, 0, 0xB0012, 0, 0, "Debug Data");
+        if (g_dbgWin != 0)
+            ((BtnFn)gui[0x4C / 4])(0, 0x14, g_dbgWin, -0x19, 5, 0x50, 0x12, (void *)0x004F2A55, 0, 0x1000, 0, "^f01Set...", 0x73);
+        for (s32 i = 0; i < g_dbgCount; i++)
+            ((ShowFn)g_dbgMods[i][1])(i == g_dbgCur ? -1 : 0);
+    } else if (g_dbgShow == 0 && g_dbgWin != 0) {
+        ((DestroyFn)gui[0x1C / 4])(&g_dbgWin);
+        for (s32 i = 0; i < g_dbgCount; i++)
+            ((ShowFn)g_dbgMods[i][1])(0);
+    }
+    if (g_dbgWin != 0) {
+        ((WinFn)gui[0x3C / 4])(g_dbgWin, 0, 0);
+        ((WinFn)gui[0x40 / 4])(g_dbgWin, 0, 0);
+    }
+}
+RE_HOOK(0x004F28E8, Fett_DebugOverlay);
