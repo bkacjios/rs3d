@@ -762,7 +762,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
                     }
                 }
             } else if (horiz > 0.15f) {
-                f32 t = (horiz - 0.15f) / 0.1f;
+                f32 t = (horiz - 0.15f) / 0.099999994f;
                 if (m->m[4] < 0.0f) {
                     axis.x = -axis.x;
                     axis.y = -axis.y;
@@ -2131,10 +2131,10 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
             if ((!Ctrl_IsActionDown(p, ACT_VIEW) ||
                  (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && !g_PlayerDying)) &&
                 !Ctrl_IsActionDown(p, ACT_LOOK) && crt_fabs(g_CtrlAxes[p][1]) > (double)0.1f) {
-                if (!(crt_fabs(ck->sway.x) >= (double)0.025f)) {
+                if (!(crt_fabs(ck->sway.x) >= 0.024999999441206455)) {
                     ck->sway.x += g_CtrlAxes[p][1] * gain;
-                    if (crt_fabs(ck->sway.x) > (double)0.025f)
-                        ck->sway.x = ck->sway.x > 0.0f ? 0.025f : -0.025f;
+                    if (crt_fabs(ck->sway.x) > 0.024999999441206455)
+                        ck->sway.x = ck->sway.x > 0.0f ? 0.024999999f : -0.024999999f;
                 }
                 ck->sway.y += g_CtrlAxes[p][0] * 0.005f;
                 if (crt_fabs(ck->sway.y) > (double)0.015f)

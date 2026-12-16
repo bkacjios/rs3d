@@ -166,9 +166,9 @@ void __cdecl Ywing_AimTurret(CraftVars* cv, YwingVars* vars, f32 dt)
         f32 y = d.y;
         d.y = 0.0f;
         f32 horiz = hal_VecNormalize(&d);
-        vars->turretYawTarget = Math_Asin(hal_VecDot(&d, (HalVec3*)&kYwingRight)) * 57.29578f;
+        vars->turretYawTarget = Math_Asin(hal_VecDot(&d, (HalVec3*)&kYwingRight)) * 57.295776f;
         if (y < 0.0f) {
-            pitch = Math_Acos(horiz) * 57.29578f;
+            pitch = Math_Acos(horiz) * 57.295776f;
             if (pitch > 22.5f)
                 pitch = 22.5f;
         } else {

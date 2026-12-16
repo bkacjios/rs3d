@@ -96,7 +96,7 @@ s32 __cdecl L3d_InRange2D(const f32* a, const f32* b)
     f32 dx = (a[0] - b[0]) / TRIG_CELL;
     f32 dz = (a[2] - b[2]) / TRIG_CELL;
     long double d2 = (long double)dx * dx + (long double)dz * dz;
-    return !(d2 > 144.0L);
+    return !(d2 > 144.00002f);  // 0x43100001: not exactly 12 * 12
 }
 RE_HOOK(0x004CC0A3, L3d_InRange2D);
 
@@ -275,7 +275,7 @@ s32 __cdecl L3d_CheckZone(const ObjBody* body, f32 dt, u16* zones)
         f32 r2 = r * r;
         u16 type = *(u16*)zone;
         if (id & 0x8000) {
-            r2 = (f32)((long double)r2 + 0.01);
+            r2 = (f32)((long double)r2 + 0.010000000000000002);
             if (d2 > r2) {
                 *zones = id & 0x7fff;
                 if (type >= 0x18 && type <= 0x19)

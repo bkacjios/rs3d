@@ -233,8 +233,8 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
             switch (cv->craftType) {
             case 0: boost = Craft_IsBoosting(0) == 0; break;   // as written: set while NOT boosting
             case 2: boost = cv->speed > 4.5f; break;
-            case 3: boost = cv->speed > 3.6f; break;
-            case 7: boost = cv->speed > 3.9f; break;
+            case 3: boost = cv->speed > 3.6000001f; break;
+            case 7: boost = cv->speed > 3.8999999f; break;
             case 8: boost = cv->speed > 4.8f; break;
             default: boost = 0; break;
             }

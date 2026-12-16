@@ -513,8 +513,8 @@ void __cdecl Radar_MapTerrain(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ, f3
         t->uv[0][1] = (s16)cv;
         t->uv[1][0] = u;
         t->uv[1][1] = v;
-        s = (f32)crt_sin((f32)(i + 1) * 3.141593f * 2.0f / 8.0f - 0.3926991f);
-        c = (f32)crt_cos((f32)(i + 1) * 3.141593f * 2.0f / 8.0f - 0.3926991f);
+        s = (f32)crt_sin((f32)(i + 1) * 3.1415927f * 2.0f / 8.0f - 0.3926991f);
+        c = (f32)crt_cos((f32)(i + 1) * 3.1415927f * 2.0f / 8.0f - 0.3926991f);
         u = (s16)(s32)((f32)cu + (s * dirZ + c * dirX) * 0.45f * 4096.0f);
         t->uv[2][0] = u;
         v = (s16)(s32)((f32)cv - -(c * dirZ - s * dirX) * 0.45f * 4096.0f);
@@ -652,11 +652,11 @@ void __cdecl Radar_DrawPointer(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ)
     if (r->markerAlpha > 0.0f) {
         u8 rgba[4];
         if (r->markerFade < 1.0f) {
-            f32 k = (f32)((crt_sin(r->markerFade * 3.0f * 2.0f * 3.141593f - 1.570796f) + 1.0) / 2.0);
+            f32 k = (f32)((crt_sin(r->markerFade * 3.0f * 2.0f * 3.1415927f - 1.5707964f) + 1.0) / 2.0);
             rgba[0] = (u8)(s32)(0.0f * k + 255.0f);
             rgba[1] = (u8)(s32)(77.0f * k + 143.0f);
             rgba[2] = (u8)(s32)(188.0f * k + 32.0f);
-            k = r->markerFade / 0.3333333f;
+            k = r->markerFade / 0.33333334f;
             if (k < 1.0f)
                 rgba[3] = (u8)(s32)(255.0f * k);
             else
@@ -672,10 +672,10 @@ void __cdecl Radar_DrawPointer(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ)
         if (dirZ > 0.0f)
             heading = Math_Asin(dirX);
         else
-            heading = 3.141593f - Math_Asin(dirX);
-        f32 a0 = (f32)crt_fmod((r->markerAngle - r->markerSpread) * 0.01745329f + 12.56637f - heading,
+            heading = 3.1415927f - Math_Asin(dirX);
+        f32 a0 = (f32)crt_fmod((r->markerAngle - r->markerSpread) * 0.017453292f + 12.566371f - heading,
                                6.2831854820251465);
-        f32 a1 = (f32)crt_fmod((r->markerAngle + r->markerSpread) * 0.01745329f + 12.56637f - heading,
+        f32 a1 = (f32)crt_fmod((r->markerAngle + r->markerSpread) * 0.017453292f + 12.566371f - heading,
                                6.2831854820251465);
         if (a1 < a0)
             a1 = a1 + 6.283185f;
@@ -853,8 +853,8 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         }
     }
     for (s32 i = 0; i < 8; i++) {
-        r->verts[i].x = (s16)(s32)(crt_sin((f32)i * 3.141593f * 2.0f / 8.0f - 0.3926991f) * 256.0);
-        r->verts[i].y = (s16)(s32)(-crt_cos((f32)i * 3.141593f * 2.0f / 8.0f - 0.3926991f) * 256.0);
+        r->verts[i].x = (s16)(s32)(crt_sin((f32)i * 3.1415927f * 2.0f / 8.0f - 0.3926991f) * 256.0);
+        r->verts[i].y = (s16)(s32)(-crt_cos((f32)i * 3.1415927f * 2.0f / 8.0f - 0.3926991f) * 256.0);
         r->verts[i].z = 0;
     }
     r->verts[10].x = 0;

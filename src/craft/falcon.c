@@ -229,11 +229,11 @@ void __cdecl Falcon_AimTurrets(CraftVars* cv, FalconVars* vars, f32 dt)
             f32 y = d.y;
             d.y = 0.0f;
             f32 horiz = hal_VecNormalize(&d);
-            vars->yawTarget[i] = Math_Acos(d.z) * 57.29578f;
+            vars->yawTarget[i] = Math_Acos(d.z) * 57.295776f;
             if (d.x < 0.0f)
                 vars->yawTarget[i] = 360.0f - vars->yawTarget[i];
             if ((y < 0.0f && i == 0) || (y > 0.0f && i == 1))
-                vars->pitchTarget[i] = Math_Acos(horiz) * 57.29578f;
+                vars->pitchTarget[i] = Math_Acos(horiz) * 57.295776f;
             else
                 vars->pitchTarget[i] = 0.0f;
         } else {

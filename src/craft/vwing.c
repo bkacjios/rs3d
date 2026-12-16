@@ -111,7 +111,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
                 }
                 Craft_SayOnce(Vwing_LevelLine(0x20f), 9);
                 FF_PlayEffect(6, -1, -1, -1, 2);
-                Craft_SetSFoil(0, 2, 10.8f);
+                Craft_SetSFoil(0, 2, 10.799999f);
             }
         } else {
             if (cv->boostTimer > 6.0f) {
