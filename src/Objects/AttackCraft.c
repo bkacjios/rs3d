@@ -301,11 +301,11 @@ void __cdecl AttackCraft_UpdateMove(void* vars, f32 dt)
             *yaw = angle + t->tilt[i];
             *pitch = AttackCraft_SignedAnglePitch(kForward, &axis) + t->tilt[i];
             if (t->tilt[i] == 0.0f) {
-                if (!(*yaw <= t->yawMax[i]))
+                if (*yaw > t->yawMax[i])
                     *yaw = t->yawMax[i];
                 else if (*yaw < t->yawMin[i])
                     *yaw = t->yawMin[i];
-                if (!(*pitch <= t->pitchMax[i]))
+                if (*pitch > t->pitchMax[i])
                     *pitch = t->pitchMax[i];
                 else if (*pitch < t->pitchMin[i])
                     *pitch = t->pitchMin[i];

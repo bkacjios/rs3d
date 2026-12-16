@@ -602,7 +602,7 @@ void __cdecl Train_UpdateMove_B(void* vars, f32 dt)
             VarAt(u32, vars, 0x8c + i * 4) = 0;
             VarAt(f32, vars, 0x98 + i * 4) = Train_SignedAnglePitch(kForward, &dir);
             f32* pitch = &VarAt(f32, vars, 0x98 + i * 4);
-            if (!(*pitch <= t->pitchMax[i])) {
+            if (*pitch > t->pitchMax[i]) {
                 *pitch = t->pitchMax[i];
                 moving = 0;
             } else if (*pitch < t->pitchMin[i]) {
@@ -698,14 +698,14 @@ void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
         *yaw = angle + t->tilt[i];
         *pitch = Train_SignedAnglePitch(kForward, &axis) + t->tilt[i];
         if (t->tilt[i] == 0.0f) {
-            if (!(*yaw <= t->yawMax[i])) {
+            if (*yaw > t->yawMax[i]) {
                 *yaw = t->yawMax[i];
                 moving = 0;
             } else if (*yaw < t->yawMin[i]) {
                 *yaw = t->yawMin[i];
                 moving = 0;
             }
-            if (!(*pitch <= t->pitchMax[i])) {
+            if (*pitch > t->pitchMax[i]) {
                 *pitch = t->pitchMax[i];
                 moving = 0;
             } else if (*pitch < t->pitchMin[i]) {
