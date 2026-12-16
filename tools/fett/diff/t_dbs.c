@@ -44,7 +44,8 @@ static s32 __cdecl f_putc(void *h, s32 c) { ID(13); mix((u32)h); mix(c); unsigne
 static s32 __cdecl f_write(void *h, const void *b, s32 n) { ID(14); mix((u32)h); mix(n); for (int i = 0; i < n; i++) mix(((const unsigned char *)b)[i]); fs_append(H(h), b, n); return n; }
 // memory service: a 16 byte header keeps the size; allocation and growing can fail
 static int memfail;
-static void *__cdecl m_alloc(u32 n, const char *f, s32 l) { ID(10); mix(n); mix(hstr(f)); mix(l); if (memfail && rnd() % memfail == 0) { mix(99); return 0; } u32 *p = h_malloc(n + 16, 0); p[0] = n; memset(p + 4, 0xcd, n); return p + 4; }
+static void *__cdecl m_alloc(u32 n, const char *f, s32 l) { ID(10); mix(n); mix(hstr(f)); mix(l); if (n > 0x400000) { mix(97); return 0; }   /* the real allocator fails for sizes like this (a garbage index file asks for gigabytes) */
+    if (memfail && rnd() % memfail == 0) { mix(99); return 0; } u32 *p = h_malloc(n + 16, 0); p[0] = n; memset(p + 4, 0xcd, n); return p + 4; }
 static void __cdecl m_free(void *p, const char *f, s32 l) { ID(11); mixp(p); mix(hstr(f)); mix(l); }
 static void *__cdecl m_realloc(void *p, u32 n, const char *f, s32 l) { ID(12); mixp(p); mix(n); mix(hstr(f)); mix(l); if (memfail && rnd() % memfail == 0) { mix(98); return 0; } u32 *q = h_malloc(n + 16, 0); q[0] = n; u32 o = p ? ((u32 *)p)[-4] : 0; memcpy(q + 4, p, o < n ? o : n); return q + 4; }
 static void __cdecl s_err(const char *fmt, ...) { ID(20); mix(hstr(fmt)); va_list ap; va_start(ap, fmt); if (strstr(fmt, "%s line %d")) { mix(hstr(va_arg(ap, const char *))); mix(va_arg(ap, u32)); } va_end(ap); }
@@ -88,7 +89,7 @@ static void fs_build(void) {
         char n[96]; sprintf(n, "A:\\%s", names[i]); fs_add(n, d, len);
         int mode = rnd() % 5;   // index file: 0 none, 1 valid, 2 wrong size, 3 short table, 4 garbage
         if (mode) { int *st = malloc(70000 * 4); int cnt_ = starts(d, len, st); char c[96]; sprintf(c, "A:\\%s", names[i]); int l = strlen(c); if (l > 4) { c[l - 4] = 0; strcat(c, ".csi"); char t[200000]; int k = 0;
-            if (mode == 4) { k = sprintf(t, "garbage line\nzz\n"); } else { int use = mode == 3 ? cnt_ / 2 : cnt_; k = sprintf(t, "100 %d %d %d\n", mode == 2 ? len + 1 : len, use, 5);
+            if (mode == 4) { k = sprintf(t, "100 %d -3 zz\nzz\n", len + 1 + rnd() % 5); }   /* a wrong size and non numbers after the first fields; fewer than 4 numbers would leave stack garbage in the original (not testable) */ else { int use = mode == 3 ? cnt_ / 2 : cnt_; k = sprintf(t, "100 %d %d %d\n", mode == 2 ? len + 1 : len, use, 5);
               for (int q = 0; q < use; q++) k += sprintf(t + k, "%d\n", st[q]); }
             fs_add(c, (unsigned char *)t, k); } free(st); }
         free(d); }
@@ -120,8 +121,11 @@ static void run_ops(uint32_t seed, int nops) {
         }
     }
 }
+// the original reads uninitialised stack when a garbage index file makes sscanf stop early: the stack below this frame is
+// cleared, so both runs see the same (zero) values instead of whatever the previous case left there
+static void __attribute__((noinline)) scrub_stack(void) { volatile char b[0x30000]; memset((void *)b, 0, sizeof b); __asm__ volatile("" ::"r"(b) : "memory"); }
 static uint64_t run(uint32_t seed) {
-    rs = seed; acc = 1; svc_setup(); fs_build(); memset(dbh, 0, sizeof dbh); memfail = rnd() % 3 == 0 ? 2 + rnd() % 6 : 0; dlgres = rnd() % 4 == 0;
+    scrub_stack(); rs = seed; acc = 1; svc_setup(); fs_build(); memset(dbh, 0, sizeof dbh); memfail = rnd() % 3 == 0 ? 2 + rnd() % 6 : 0; dlgres = rnd() % 4 == 0;
     *(u32 *)0x6A6AC8 = *(u32 *)0x6A6ACC = *(u32 *)0x6A6AD0 = 0; *(s32 *)0x6A6AD4 = 1; *(s32 *)0x6A6AD8 = 0;
     strcpy((char *)0x6A6AE0, "A:\\"); strcpy((char *)0x6A6BA8, "f1.txt");
     run_ops(seed, 14);
@@ -133,13 +137,16 @@ int main(int c, char **v) {
     setvbuf(stdout, 0, _IOLBF, 0); h_init(); int n = c > 1 ? atoi(v[1]) : 200; stubs();
     Snap s0 = snap(); int bad = 0;
     for (int sd = 0; sd < n; sd++) {
+        if (getenv("ONLY") && sd != atoi(getenv("ONLY"))) continue;
         uint32_t seed = (sd + (getenv("SEED") ? atoi(getenv("SEED")) : 0) * 100000) * 7919 + 11; setcw(0x27f);
+        int tr = getenv("TRACE") != 0; trn[0] = trn[1] = 0; trsel = tr ? 0 : -1;
         restore(s0); hooks_off(); stubs(); uint64_t r0 = run(seed), a0 = acc; Snap o = snap();
-        restore(s0); hooks_on(); stubs(); counting = 1; uint64_t r1 = run(seed), a1 = acc; counting = 0; hooks_off(); stubs();
+        trsel = tr ? 1 : -1;
+        restore(s0); hooks_on(); stubs(); counting = 1; uint64_t r1 = run(seed), a1 = acc; counting = 0; hooks_off(); stubs(); trsel = -1;
         int d = cmp(o, 0, 3);
         if (r0 != r1 || a0 != a1 || d) { bad++; printf("BAD seed %u: trace %llx/%llx memdiffs %d\n", seed, a0, a1, d);
-            if (getenv("TRACE") && bad == 1) { trn[0] = trn[1] = 0; trsel = 0; restore(s0); hooks_off(); stubs(); run(seed); trsel = 1; restore(s0); hooks_on(); stubs(); run(seed); trsel = -1; hooks_off(); stubs();
-                int m = trn[0] < trn[1] ? trn[0] : trn[1], i = 0; while (i < m && trb[0][i] == trb[1][i]) i++; printf("  trace: orig %d new %d first diff at %d\n", trn[0], trn[1], i);
+            { restore(s0); hooks_off(); stubs(); run(seed); unsigned long long b0 = acc; restore(s0); hooks_on(); stubs(); run(seed); unsigned long long b1 = acc; hooks_off(); stubs(); printf("  rerun: orig %llx new %llx\n", b0, b1); }
+            if (tr) { int m = trn[0] < trn[1] ? trn[0] : trn[1], i = 0; while (i < m && trb[0][i] == trb[1][i]) i++; printf("  trace: orig %d new %d first diff at %d\n", trn[0], trn[1], i);
                 for (int k = i > 12 ? i - 12 : 0; k < i + 6 && k < m; k++) printf("   [%d] %llx %llx %s\n", k, (unsigned long long)trb[0][k], (unsigned long long)trb[1][k], trb[0][k] != trb[1][k] ? "<<" : ""); } }
         free(o.g); free(o.a);
     }
