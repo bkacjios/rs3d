@@ -1172,8 +1172,10 @@ RE_FUNC(0x004BC67C, s32, __cdecl, Devastator_TurretHandler, (GameObj* obj, s16 m
 RE_FUNC(0x0047244E, u8, __cdecl, Dev_LocatorIterFirst, (ModelInst* inst, void* iter));
 RE_FUNC(0x004724C7, u8, __cdecl, Dev_LocatorIterNext, (void* iter));
 RE_FUNC(0x0059E470, int, __cdecl, Dev_sprintf, (char* dst, const char* fmt, ...));
-// The original SfxObj_Detach returns Obj_Create's id in ax (audio/sfx.h declares it void; the hook in src/main/sfx_obj.c drops it).
+RE_FUNC(0x0048C8DB, u16, __cdecl, Dev_TexAnim_Add, (const char* name, u8 a, u8 b, f32 speed, s16 c));
+// SfxObj_Detach (0x4876B9) returns the new object's id (sfx_obj.c's hook declares void and drops it): bound here with its u16.
 RE_FUNC(0x004876B9, u16, __cdecl, Dev_Detach, (void* params, GameObj* obj, const char* node));
+// The original SfxObj_Detach returns Obj_Create's id in ax (audio/sfx.h declares it void; the hook in src/main/sfx_obj.c drops it).
 
 // Creation data of the water vortex (VortexHandler message 1, 0x44 bytes). `vel` and, outside the frontend, `ownerInst` are
 // never written by SplitDebris.
@@ -1358,3 +1360,353 @@ __attribute__((noinline)) void __cdecl Devastator_UpdateGroundTargets(void* vars
     msg_SendToList(VarAt(u16, vars, 0x1f6), 3, &dt);
 }
 RE_HOOK(0x004BA75E, Devastator_UpdateGroundTargets);
+
+// ---- round 12: Devastator_Handler -------------------------------------------------------------------------------------
+// 0x004B8FA2: message handler of the star destroyer hull (actor type 0x37, model "wrld_dvstr", 0x2f4 bytes of vars).
+// Vars (the first six are the shared header): +0 frame, +0x24 velocity, +0x30 model, +0x34 actor record, +0x38 AI, +0x3c draw
+// radius, +0x40 / +0x44 scale / dip, +0x4c..+0x52 object list nodes, +0x54 hover phase, +0x70 / +0x80 quaternions,
+// +0xe8..+0xf4 four hull section healths (the "f_N" nodes that can be shot off), +0xf8 shield up (1 until the generator dies), +0xf9 / +0xfa mask
+// and count of the sections that are gone, +0xfc[4] vortex ids, +0x104[4] vortices that outlived their section, +0x10c[4]
+// shield glows, +0x114[4] attachments (the hull sections as objects), +0x11c[4] detached pieces, +0x124 frames out of
+// sight, +0x128 / +0x16c sound emitters (running flags +0x1b0 / +0x1b1), +0x1b2 state, +0x1b4 / +0x1b6[0x20] turret ids,
+// +0x1f6 shield generator id, +0x1f8 saved frame, +0x2bc glows.
+// State +0x1b2: 0 new (becomes 1), 1 flying (path, sections, vortices), 2 wreck falling, 3 landed (tilting), 4 done (explodes
+// and deletes itself). The vortex ids are told of the break up with a note (type 9, kind 0x10); the turret, shield generator
+// and vortex objects report their death with a note of kind 0xf (word 2: 0 turret, 1 shield generator, 2 vortex).
+// The asserts only log. The hit message with an impact record (+8) does nothing without it but still deletes the shot.
+s32 __cdecl Devastator_Handler(GameObj* obj, s16 msg, void* data)
+{
+    u8* vars = (u8*)obj->mem;
+    switch ((u16)msg) {
+    case MSG_CREATE: {
+        u8* a = (u8*)data;
+        obj->mem = gsys_malloc(0x2f4, 0);
+        vars = (u8*)obj->mem;
+        if (obj->mem == NULL)
+            Assert_Fail("obj->data", kDevFile, 0x6ae);
+        obj->flags |= 0x100;
+        VarAt(u8*, vars, 0x34) = a;
+        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("wrld_dvstr");
+        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+            Assert_Fail("wdev->inst != NULL", kDevFile, 0x6b7);
+        if (g_DevastatorLevelState == 0) {
+            g_DevastatorLevelState = 1;
+            Dev_TexAnim_Add("vacuum", 0x80, 0x10, 10.0f, 1);
+            Dev_TexAnim_Add("vacuum", 0x90, 0x10, 25.0f, 1);
+            Dev_TexAnim_Add("vacuum", 0xa0, 0x10, 25.0f, 1);
+            Dev_TexAnim_Add("vacuum", 0xb0, 0x10, 25.0f, 1);
+        }
+        VarAt(u32, vars, 0) = *(u32*)(a + 0x10);
+        VarAt(u32, vars, 4) = *(u32*)(a + 0x14);
+        VarAt(u32, vars, 8) = *(u32*)(a + 0x18);
+        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
+        VarAt(u32, vars, 0x2c) = 0;
+        VarAt(u32, vars, 0x28) = 0;
+        VarAt(u32, vars, 0x24) = 0;
+        volatile f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
+        VarAt(f32, vars, 0x40) = inv * *(f32*)(a + 0x28);
+        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
+        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
+        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
+        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
+        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
+        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
+        obj->frame = vars;
+        obj->inst = VarAt(ModelInst*, vars, 0x30);
+        VarAt(u16, vars, 0x4c) = List_Insert(g_ObjLists[14], obj);
+        VarAt(u16, vars, 0x4e) = List_Insert(g_ObjLists[0x19 - (*(s32*)(a + 0xb4) != 1)], obj);
+        VarAt(u16, vars, 0x50) = List_Insert(g_ObjLists[5], obj);
+        if (*(s32*)(a + 0xb8) != 0)
+            VarAt(u16, vars, 0x52) = List_Insert(g_ObjLists[0xd - (*(s32*)(a + 0xb4) != 1)], obj);
+        else
+            VarAt(u16, vars, 0x52) = 0xffff;
+        VarAt(f32, vars, 0x3c) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x40);
+        VarAt(u32, vars, 0x124) = 0;
+        AiSys_Create((AiRec**)(vars + 0x38), 0, obj, (void*)Devastator_OnAiReset_A, NULL);
+        Devastator_UpdateGroundTargets(vars);
+        Devastator_SplitDebris(vars, NULL);
+        const char* pathName = (const char*)a + *(s32*)(a + 0x8c);
+        if (pathName[0] != '-') {
+            u8* link = Actor_Find(pathName);
+            if (link == NULL)
+                Assert_Fail("Spline != NULL", kDevFile, 0x6f0);
+            AiMove_StartPathA(VarAt(AiRec*, vars, 0x38), link, *(f32*)(a + 0x90), *(f32*)(a + 0x9c), *(u32*)(a + 0x94),
+                              *(u32*)(a + 0x98), 0);
+            AiMove_SetVar40(VarAt(AiRec*, vars, 0x38), *(f32*)(a + 0xa0));
+            AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), 4, 0);
+        }
+        VarAt(u8, vars, 0x1b0) = 1;
+        sndAddEmitterEx(vars + 0x128, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 34.0f, 0.8f, 7, 0x38, 1, 0x7f, 0x50);
+        VarAt(u8, vars, 0x1b1) = 1;
+        sndAddEmitterEx(vars + 0x16c, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 14.0f, 0.6f, 7, 0x14, 1, 0x78, 0x28);
+        Sfx_AttachCraftGlows(vars + 0x2bc, VarAt(ModelInst*, vars, 0x30));
+        break;
+    }
+    case MSG_DESTROY: {
+        for (s32 i = 0; i < VarAt(s16, vars, 0x1b4); i++) {
+            if (VarAt(u16, vars, 0x1b6 + i * 2) != 0xffff)
+                Obj_Delete(VarAt(u16, vars, 0x1b6 + i * 2));
+        }
+        for (s32 i = 0; i < 4; i++) {
+            if (VarAt(u16, vars, 0x10c + i * 2) != 0xffff)
+                Obj_Delete(VarAt(u16, vars, 0x10c + i * 2));
+            if (VarAt(u16, vars, 0xfc + i * 2) != 0xffff)
+                Obj_Delete(VarAt(u16, vars, 0xfc + i * 2));
+        }
+        if (VarAt(u16, vars, 0x1f6) != 0xffff)
+            Obj_Delete(VarAt(u16, vars, 0x1f6));
+        if (VarAt(u8, vars, 0x1b0) == 1)
+            sndRemoveEmitter(vars + 0x128);
+        if (VarAt(u8, vars, 0x1b1) == 1)
+            sndRemoveEmitter(vars + 0x16c);
+        Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) <= 0, VarAt(u8*, vars, 0x34), 0,
+                       (s32*)(VarAt(u8*, vars, 0x34) + 0x70));
+        AiSys_Destroy((AiRec**)(vars + 0x38));
+        Sfx_FreeGlows(vars + 0x2bc);
+        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        break;
+    }
+    case MSG_UPDATE: {
+        f32 dt = *(f32*)data;
+        u8* a = VarAt(u8*, vars, 0x34);
+        switch ((s32)VarAt(s16, vars, 0x1b2)) {
+        case 0:
+            VarAt(u16, vars, 0x1b2) = 1;
+            // fall through
+        case 1:
+            L3d_CheckZone((ObjBody*)vars, dt, (u16*)(a + 0x34));
+            AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+            if (VarAt(u8, VarAt(u8*, vars, 0x38), 0x112) == 0)
+                Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
+            memcpy(vars + 0x1f8, vars, 0x30);
+            Devastator_UpdateState(vars, dt);
+            Devastator_UpdateSpin(vars, dt);
+            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x40));
+            Devastator_SpawnEffects_C(vars);
+            Devastator_UpdateVacuumPull(vars);   // (the original also pushes dt, which the callee ignores)
+            if (VarAt(u8, vars, 0xd9) != 0) {
+                // the hull breaks apart: the vortices are told, the state goes to 2
+                u8 note[0x20];
+                note[0x18] = 0x10;
+                *(u16*)(note + 0) = obj->id;
+                *(u16*)(note + 2) = 0;
+                for (s32 i = 0; i < 4; i++) {
+                    if (VarAt(u16, vars, 0xfc + i * 2) != 0xffff) {
+                        msg_SendToList(VarAt(u16, vars, 0xfc + i * 2), 9, note);
+                        VarAt(u16, vars, 0xfc + i * 2) = 0xffff;
+                    }
+                }
+                VarAt(u16, vars, 0x1b2) = 2;
+                if (VarAt(u8, vars, 0x1b1) == 1) {
+                    VarAt(u8, vars, 0x1b1) = 0;
+                    sndRemoveEmitter(vars + 0x16c);
+                }
+                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74), *(s32*)(a + 0x80),
+                                 *(s32*)(a + 0x84));
+                Node_Remove(VarAt(u16, vars, 0x4e), obj);
+                VarAt(u16, vars, 0x4e) = 0xffff;
+                Obj_SetFlag10(obj);
+                Ai_CountMode1(obj);
+            }
+            break;
+        case 2:
+            L3d_CheckZone((ObjBody*)vars, dt, (u16*)(a + 0x34));
+            Devastator_UpdateDebrisFall(vars, dt);
+            Devastator_UpdateState(vars, dt);
+            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x40));
+            break;
+        case 3: {
+            Devastator_UpdateTilt(vars, dt);
+            f32 scale[3];
+            ((u32*)scale)[0] = VarAt(u32, vars, 0x40);
+            ((u32*)scale)[2] = ((u32*)scale)[0];
+            ((u32*)scale)[1] = VarAt(u32, vars, 0x44);
+            Frame_ToMatrixScaled((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, (HalVec3*)scale);
+            break;
+        }
+        case 4:
+            Explosion_Spawn((HalVec3*)vars, VarAt(f32, vars, 0x3c) * 3.0f);
+            Devastator_PlaySfx_23((HalVec3*)vars);
+            Obj_Delete(obj->id);
+            return 1;
+        default:
+            break;
+        }
+        if (*(s32*)(a + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
+            VarAt(s32, vars, 0x124) = 0;
+        } else {
+            VarAt(s32, vars, 0x124) = VarAt(s32, vars, 0x124) + 1;
+            if (VarAt(s32, vars, 0x124) > 0x14) {   // out of sight for 21 updates: the hull is removed
+                Obj_Delete(obj->id);
+                return 1;
+            }
+        }
+        if (VarAt(u8, vars, 0x2bc) != 0xff)
+            Sfx_AnimateGlows(vars + 0x2bc, VarAt(ModelInst*, vars, 0x30), *(f32*)data);
+        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        break;
+    }
+    case MSG_DRAW: {
+        void** args = (void**)data;
+        ModelInst* inst = VarAt(ModelInst*, vars, 0x30);
+        if (Model_Draw(args[0], inst, (ObjFrame*)vars, VarAt(f32, vars, 0x3c)) != 0 && VarAt(u8, vars, 0x2bc) != 0xff)
+            Sfx_DrawGlows(vars + 0x2bc, inst, (u8*)data);
+        if (VarAt(u8, vars, 0x1b0) != 0) {
+            HalVec3 center;
+            Object_GetCenter(inst, &center);
+            snd3d_SetEmitter(vars + 0x128, &center, (HalVec3*)(vars + 0x24), 0x7f);
+        }
+        if (VarAt(u8, vars, 0x1b1) != 0) {
+            ObjFrame vent;
+            Model_GetLocator(inst, "vacu0", 0, &vent, NULL, 0);
+            snd3d_SetEmitter(vars + 0x16c, (HalVec3*)&vent, (HalVec3*)(vars + 0x24), 0x78);
+        }
+        for (s32 i = 0; i < 4; i++) {
+            if (VarAt(u16, vars, 0x11c + i * 2) != 0xffff)
+                msg_SendToList(VarAt(u16, vars, 0x11c + i * 2), 0xe, data);
+        }
+        break;
+    }
+    case MSG_HIT: {   // data = the hit record: +0 shot object, +6 damage, +8 impact (a node record whose +0x24 names the node)
+        u8* hit = (u8*)data;
+        if (*(u32*)(hit + 8) != 0) {
+            if (VarAt(u8, vars, 0xf8) == 0) {
+                Sfx_SpawnImpactByType(hit);
+                sndAddEmitter(NULL, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 24.0f, 0.7f, 0, 0x2a, 0x7f, 0x50);
+            } else {
+                // (the shield generator is gone: the shot fireballs at the point where it entered)
+                f32 point[3];
+                Sfx_BacktrackPos(*(f32**)(hit + 8), NULL, point, 0.2f);
+                Fireball_SpawnEx((HalVec3*)point, 0.2f, 0.8f, NULL);
+                sndAddEmitter(NULL, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 24.0f, 0.3f, 0, 0x35, 0x7f, 0x46);
+            }
+            const char* name;
+            if (VarAt(s16, vars, 0x1b2) < 3 && *(u32*)(*(u8**)(hit + 8) + 0x24) != 0 &&
+                (name = *(const char**)(*(u8**)(hit + 8) + 0x24), name[0] == 'f') && name[1] == '_' && VarAt(u8, vars, 0xf8) == 0) {
+                // a hull section node "f_?N": its health (+0xe8[N-1]) takes the damage and at 0 it breaks off
+                s32 which = (s8)name[3] - 0x31;
+                if (which < 0 || which > 3)
+                    Assert_Fail("which >= 0 && which <= 3", kDevFile, 0x7fb);
+                if (VarAt(s32, vars, 0xe8 + which * 4) > 0) {
+                    VarAt(s32, vars, 0xe8 + which * 4) = VarAt(s32, vars, 0xe8 + which * 4) - *(u16*)(hit + 6);
+                    if (!(VarAt(s32, vars, 0xe8 + which * 4) > 0)) {
+                        if (VarAt(u16, vars, 0xfc + which * 2) != 0xffff) {
+                            // the section's vortex is told to fade (and is remembered at +0x104 until it reports back)
+                            u8 note[0x20];
+                            note[0x18] = 0x10;
+                            *(u16*)(note + 0) = obj->id;
+                            *(u16*)(note + 2) = 0;
+                            msg_SendToList(VarAt(u16, vars, 0xfc + which * 2), 9, note);
+                            VarAt(u16, vars, 0x104 + which * 2) = VarAt(u16, vars, 0xfc + which * 2);
+                            VarAt(u16, vars, 0xfc + which * 2) = 0xffff;
+                        }
+                        if (VarAt(u16, vars, 0x114 + which * 2) != 0xffff) {
+                            // the section's attachment object turns into a flying piece
+                            f32 params[12];
+                            SfxObj_InitDetachParams(params);
+                            ObjFrame* piece = Obj_GetFrame(VarAt(u16, vars, 0x114 + which * 2));
+                            HalMatrix world;
+                            SfxObj_GetWorldMatrix(Model_FindNode(VarAt(ModelInst*, vars, 0x30), name, NULL), &world);
+                            params[8] = piece->pos.x - ((f32*)&world)[9];   // (velocity: the piece's drift from the node)
+                            params[9] = piece->pos.y - ((f32*)&world)[10];
+                            params[10] = piece->pos.z - ((f32*)&world)[11];
+                            params[2] = 0.0f;
+                            params[3] = 0.3f;
+                            params[4] = 0.0f;
+                            params[5] = 1.2f;
+                            params[11] = 45.0f;
+                            params[6] = -1.0f;
+                            VarAt(u16, vars, 0x11c + which * 2) = Dev_Detach(params, obj, name);
+                            Obj_Delete(VarAt(u16, vars, 0x114 + which * 2));
+                            VarAt(u16, vars, 0x114 + which * 2) = 0xffff;
+                            VarAt(u8, vars, 0xf9) = VarAt(u8, vars, 0xf9) | (u8)(1 << which);
+                            VarAt(u16, vars, 0xfa) = VarAt(u16, vars, 0xfa) + 1;
+                        }
+                    }
+                }
+            }
+        }
+        if (*(u16*)hit != 0xffff)
+            Obj_Delete(*(u16*)hit);
+        break;
+    }
+    case 7:
+        Ai_ForwardHit(obj, data);
+        break;
+    case 9: {   // notes: kind 1 sets the path wait parameters, kind 0xf reports the death of a child
+        u8* d = (u8*)data;
+        if (d[0x18] == 1) {
+            AiMove_SetPathParams(VarAt(AiRec*, vars, 0x38), *(u32*)d, d[9], d[0xa], d[8], *(u32*)(d + 4));
+        } else if (d[0x18] == 0xf) {
+            switch (*(s16*)(d + 2)) {
+            case 0:   // a turret
+                for (s32 i = 0; i < VarAt(s16, vars, 0x1b4); i++) {
+                    if (VarAt(u16, vars, 0x1b6 + i * 2) == *(u16*)d)
+                        VarAt(u16, vars, 0x1b6 + i * 2) = 0xffff;
+                }
+                break;
+            case 1: {   // the shield generator: its glows go, the hull becomes vulnerable
+                VarAt(u16, vars, 0x1f6) = 0xffff;
+                VarAt(u8, vars, 0xf8) = 0;
+                for (s32 i = 0; i < 4; i++) {
+                    if (VarAt(u16, vars, 0x10c + i * 2) != 0xffff) {
+                        Obj_Delete(VarAt(u16, vars, 0x10c + i * 2));
+                        VarAt(u16, vars, 0x10c + i * 2) = 0xffff;
+                    }
+                }
+                u8* a = VarAt(u8*, vars, 0x34);
+                Actor_ApplyFlags(*(s32*)(a + 0xc8), *(s32*)(a + 0xcc), *(s32*)(a + 0xc0), *(s32*)(a + 0xc4), *(s32*)(a + 0xd0),
+                                 *(s32*)(a + 0xd4));
+                break;
+            }
+            case 2:   // a vortex
+                for (s32 i = 0; i < 4; i++) {
+                    if (VarAt(u16, vars, 0x104 + i * 2) == *(u16*)d)
+                        VarAt(u16, vars, 0x104 + i * 2) = 0xffff;
+                }
+                break;
+            }
+        }
+        break;
+    }
+    case 0xf: {   // a detached piece has landed (its id is data +0)
+        u8* d = (u8*)data;
+        for (s32 i = 0; i < 4; i++) {
+            if (VarAt(u16, vars, 0x11c + i * 2) != *(u16*)d)
+                continue;
+            u8 color[4] = {0xff, 0xff, 0xff, 0xff};
+            VarAt(u16, vars, 0x11c + i * 2) = 0xffff;
+            if (VarAt(u16, vars, 0x104 + i * 2) != 0xffff) {
+                Obj_Delete(VarAt(u16, vars, 0x104 + i * 2));
+                VarAt(u16, vars, 0x104 + i * 2) = 0xffff;
+            }
+            HalVec3 p0;
+            ((u32*)&p0)[0] = *(u32*)(d + 4);
+            ((u32*)&p0)[1] = *(u32*)(d + 8);
+            ((u32*)&p0)[2] = *(u32*)(d + 0xc);
+            const f32 big = 4.0f, three = 3.0f;
+            Explosion_Spawn(&p0, 15.0f);
+            Shockwave_Spawn(&p0);
+            Devastator_PlaySfx_23((HalVec3*)vars);
+            Sfx_SpawnExplosionFlash(2, &p0, NULL, NULL, 0.75f * three, 1.2f * three, 1.0f, 0.6f);
+            Sfx_SpawnExplosionFlash(1, &p0, NULL, color, 0.75f * three, 1.9f * three, 2.0f, 1.0f);
+            for (s32 k = 0; k < 0x28; k++) {
+                HalVec3 p, v;
+                Sfx_RandomConeDir(&p, &v, big / 2.0f, 0x3c, 0, 0);
+                p.x = p.x + p0.x;
+                p.y = p.y + p0.y;
+                p.z = p.z + p0.z;
+                Sfx_RandomRange(&v.x, 1.5f, 2.8f);
+                volatile f32 scale = (f32)(crt_fabs(((f32)(crt_rand() & 0x7f) - 64.0f) / 320.0) + 0.20000000298023224);
+                volatile f32 life = (f32)(crt_fabs(((f32)(crt_rand() & 0x7f) - 64.0f) / 25.600000381469727) + 2.799999952316284);
+                volatile f32 spin = (f32)(crt_fabs(((f32)(crt_rand() & 0x7f) - 64.0f) / 12.800000190734863) + 12.0);
+                Sfx_SpawnDebris(&p, &v, spin, life, scale);
+            }
+            break;
+        }
+        break;
+    }
+    }
+    return 1;
+}
+RE_HOOK(0x004B8FA2, Devastator_Handler);
