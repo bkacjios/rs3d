@@ -1,5 +1,6 @@
 // Small start-up/shut-down helpers that the function map filed under the renderer (0x0045d0f0..0x0048c8aa). Several are
 // really other modules' code (sound banks, listener, player reset) and are marked so.
+#include <string.h>
 #include "re/hook.h"
 #include "renderer/hal.h"
 
@@ -14,8 +15,11 @@ RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener,
 RE_FUNC(0x00482082, void, __cdecl, Sfx_Init, (void));
 RE_FUNC(0x00482450, void, __cdecl, Sfx_InitWaterSpray, (void));
 u32 asys_Init(void);
+void __fastcall asys_Relocate(void* data);
+RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
+RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 
-typedef struct AnimHandleSlot { void* data; u8 rest[0x20]; } AnimHandleSlot;   // 0x24 bytes
+typedef struct AnimHandleSlot { void* data; char name[0x20]; } AnimHandleSlot;   // 0x24 bytes
 #define g_animHandles   RE_ARRAY(0x0064AB18, AnimHandleSlot)                  // [16]
 #define g_texAnimSlots  RE_ARRAY(0x0064C1B0, u8)                                // [8] x 10 bytes, first word = in use
 #define g_songSlots     RE_ARRAY(0x0064ADF0, u32)                              // [16] x 8 bytes, first dword = song id (-1 none)
@@ -67,6 +71,35 @@ int AnimSystem_Shutdown(void)
     return 1;
 }
 RE_HOOK(0x0045d129, AnimSystem_Shutdown);
+
+// 0045d183: load an animation file ("asys" clip data) once and keep it in one of 16 slots, keyed by name (< 32
+// characters). Returns the relocated data, or NULL if the name is not found and (assert aside) no slot is free.
+void* AnimSystem_Load(char* name)
+{
+    static const char file[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\AnimSystem.c";
+    if (strlen(name) >= 32)
+        hal_AssertFail("strlen(Name) < 32", file, 0x68);
+    int slot = -1;
+    for (int i = 0; i < 16; i++) {
+        if (g_animHandles[i].data) {
+            if (strcmp(g_animHandles[i].name, name) == 0)
+                return g_animHandles[i].data;
+        } else {
+            slot = i;   // the last free slot wins
+        }
+    }
+    if (slot == -1)
+        hal_AssertFail("j != -1", file, 0x73);
+    if (slot == -1)
+        return NULL;
+    strcpy(g_animHandles[slot].name, name);
+    g_animHandles[slot].data = Data_Load(name);
+    if (!g_animHandles[slot].data)
+        hal_AssertFail("anim_Handles[j].asys_Handle != NULL", file, 0x7b);
+    asys_Relocate(g_animHandles[slot].data);
+    return g_animHandles[slot].data;
+}
+RE_HOOK(0x0045d183, AnimSystem_Load);
 
 // 00469b70 (GameLoop): reset the player state block and the pause/death flags.
 void GameLoop_ResetPlayerState(void)
