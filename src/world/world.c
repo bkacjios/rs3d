@@ -3,6 +3,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "simulation/craft.h"
 #include "simulation/extern.h"
+#include "world_local.h"
 
 // Level heightmap (set up by the level loader):
 #define g_TileMap        RE_GLOBAL(0x00703FA0, u16*)   // tile index per map cell (& 0x1fff)
@@ -463,9 +464,6 @@ void* __cdecl World_AgeTiles(void)
 }
 RE_HOOK(0x004D57D2, World_AgeTiles);
 
-#define g_MapNodes       RE_GLOBAL(0x00703F8C, MapNode*) // map_nodes_pool
-#define g_MapNodeFree    RE_GLOBAL(0x00703DCC, u16)      // first free node [I]
-#define g_MapNodeUsed    RE_GLOBAL(0x00703DCE, u16)      // first used node, 0xffff none [I]
 #define g_WorldBuf40     RE_GLOBAL(0x00703F40, void*)
 #define g_WorldBufA8     RE_GLOBAL(0x00703FA8, void*)
 #define g_WorldBufAC     RE_GLOBAL(0x00703FAC, void*)
@@ -475,14 +473,6 @@ RE_HOOK(0x004D57D2, World_AgeTiles);
 #define g_WorldDetailA   RE_GLOBAL(0x00650744, s32)
 #define g_WorldDetailB   RE_GLOBAL(0x00650748, s32)
 #define g_WorldDetailTab RE_GLOBAL(0x006508DC, const void*)
-
-// Map node (12 bytes): doubly linked by index.
-typedef struct MapNode {
-    u16  prev;              // +0 0xffff none
-    u16  next;              // +2
-    u8   unk_04[4];
-    void* data;             // +8
-} MapNode;
 
 void __cdecl TileCache_Nop3(void);
 void __cdecl TileCache_Free(void);

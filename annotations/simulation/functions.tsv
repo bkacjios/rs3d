@@ -345,12 +345,12 @@
 004cab56	L3d_Load	void __cdecl L3d_Load(char *level)	[I] loads the level actor file, models and objects
 004cba16	L3d_Free	void __cdecl L3d_Free(void)	
 004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040); returns a LevelActor (include/simulation/object.h), NULL if unknown
-004cba60	Actor_FindIn	void * __cdecl Actor_FindIn(void *table, char *name)	hash = h*33 + c (start 0xffff), 256 buckets at table+0x44
-004cbb36	Actor_GetPosition	void * __cdecl Actor_GetPosition(void *table, f32 *out, char *name)	out = actor +0x1c.. [I]
+004cba60	Actor_FindIn	void * __cdecl Actor_FindIn(void *table, char *name)	hash = h*33 + c (start 0xffff, u16), 256 buckets at table+0x44 of {actor, name}, ended by actor == -1
+004cbb36	Actor_GetPosition	void * __cdecl Actor_GetPosition(void *table, u32 *out, char *name)	returns the actor; out = dwords +0x1c, +0x20, [0x1c]*12+[0x20] (integer maths on float bits, garbage; callers ignore it)
 004cbb8e	L3d_UpdateTriggers	void __cdecl L3d_UpdateTriggers(void)	per frame: viewer position (player frame or 00704060 in fixed-camera mode)
-004cbbcc	L3d_UpdateTriggersAt	void __cdecl L3d_UpdateTriggersAt(f32 *pos)	[I]
-004cc03b	L3d_IsNearViewer	s32 __cdecl L3d_IsNearViewer(f32 *pos)	[I]
-004cc0a3	L3d_InRange2D	u8 __cdecl L3d_InRange2D(f32 *a, f32 *b)	(dx/k)^2+(dz/k)^2 <= limit
+004cbbcc	L3d_UpdateTriggersAt	void __cdecl L3d_UpdateTriggersAt(f32 *pos)	spawns trigger nodes (kind 3) of the cell grid 0070405c within 12 cells, then pending actors 0064c72c
+004cc03b	L3d_IsNearViewer	s32 __cdecl L3d_IsNearViewer(f32 *pos)	within 48 units (x/z) of the viewer; frontend: of Cutscene_NoOp's camera pos
+004cc0a3	L3d_InRange2D	s32 __cdecl L3d_InRange2D(f32 *a, f32 *b)	(dx/4)^2+(dz/4)^2 <= 144 (NaN true); sets all of eax
 004cc0fc	WorldActor_Handler	s32 __cdecl WorldActor_Handler(GameObj *obj, s16 msg, void *data)	[I] static level model with glows
 004cc520	L3d_CheckZone	s32 __cdecl L3d_CheckZone(ObjBody *body, f32 dt, u16 *zones)	enter/leave trigger zones (bit 15 = inside), actor types 0x18/0x19 fire events
 004cc6f5	L3d_SpawnActor	void __cdecl L3d_SpawnActor(void *actor)	[I]
