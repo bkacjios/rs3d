@@ -118,7 +118,7 @@ s32 __cdecl FettScroll_SetValue(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s
 RE_HOOK(0x004F57C0, FettScroll_SetValue);
 
 // 004f55f7: second dialog: the four +0x78.. values and the four +0xaf4.. margins.
-static void FettScroll_EditRects(FettObject *obj)
+void __cdecl FettScroll_EditRects(FettObject *obj)
 {
     s32 v78 = FIELD(obj, 0x78), v7c = FIELD(obj, 0x7c), v84 = FIELD(obj, 0x84), v80 = FIELD(obj, 0x80);
     s32 f4 = FIELD(obj, 0xaf4), f8 = FIELD(obj, 0xaf8), fc = FIELD(obj, 0xafc), f0 = FIELD(obj, 0xb00);
@@ -142,8 +142,10 @@ static void FettScroll_EditRects(FettObject *obj)
     }
 }
 
+RE_HOOK(0x004F55F7, FettScroll_EditRects);
+
 // 004f5250: list options dialog: scroll bar side (0 right, 1 left, 2 none), selection style, margins, colours.
-static void FettScroll_EditOptions(FettObject *obj)
+void __cdecl FettScroll_EditOptions(FettObject *obj)
 {
     s32 flags = FIELD(obj, 0x9bc);
     s32 bar = (flags & 4) ? 1 : ((flags & 8) ? 2 : 0);
@@ -191,6 +193,8 @@ static void FettScroll_EditOptions(FettObject *obj)
     FIELD(obj, 0x1e4) = (br & 0xff) | ((bg & 0xff) << 8) | ((bb & 0xff) << 16) | (s32)0xff000000;
     FIELD(obj, 0x1e0) = (sr & 0xff) | ((sg & 0xff) << 8) | ((sb & 0xff) << 16) | (s32)0xff000000;
 }
+
+RE_HOOK(0x004F5250, FettScroll_EditOptions);
 
 // 004f51d5: button callback of the properties dialog: 2 link to view, 3 options, 4 rectangles, 5 edit database.
 s32 __cdecl FettScroll_PropsButton(s32 a, s32 b, s32 which)

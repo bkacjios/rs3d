@@ -32,7 +32,7 @@ s32 __cdecl FettText_BarEvent(void *win, s32 msg, s32 what, FettObject *obj, s32
 RE_HOOK(0x004FDFED, FettText_BarEvent);
 
 // 004feb63: rectangle dialog: +0x78.. and +0x324..+0x330.
-static void FettText_EditRects(FettObject *obj)
+void __cdecl FettText_EditRects(FettObject *obj)
 {
     s32 v78 = FIELD(obj, 0x78), v7c = FIELD(obj, 0x7c), v84 = FIELD(obj, 0x84), v80 = FIELD(obj, 0x80);
     s32 a = FIELD(obj, 0x324), b = FIELD(obj, 0x328), c = FIELD(obj, 0x32c), d = FIELD(obj, 0x330);
@@ -56,8 +56,10 @@ static void FettText_EditRects(FettObject *obj)
     FIELD(obj, 0x330) = d;
 }
 
+RE_HOOK(0x004FEB63, FettText_EditRects);
+
 // 004fe67c: text options dialog: alignment flags, colours +0x70 / +0x1f4 / +0x1f8 and values +0x330, +0x1fc..+0x20c.
-static void FettText_EditOptions(FettObject *obj)
+void __cdecl FettText_EditOptions(FettObject *obj)
 {
     s32 f = FIELD(obj, 0x1f0);
     s32 c70r = FIELD(obj, 0x70) & 0xff, c70g = (FIELD(obj, 0x70) >> 8) & 0xff, c70b = (FIELD(obj, 0x70) >> 16) & 0xff;
@@ -126,6 +128,8 @@ static void FettText_EditOptions(FettObject *obj)
     FIELD(obj, 0x204) = v204;
     FIELD(obj, 0x208) = v208;
 }
+
+RE_HOOK(0x004FE67C, FettText_EditOptions);
 
 // 004fe5b6: button callback of the properties dialog: 5 link to view (mode taken from the dialog's mode cell),
 // 6 options, 7 rectangles, 8 edit text (after copying the "flag" cell into +0x1f0 bit 0x80).
