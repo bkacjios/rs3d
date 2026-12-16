@@ -27,8 +27,8 @@ void __cdecl Mission_Bonus3_Flagff(void);
 s32 __cdecl Mission_Bonus3_Handler_e5cb6(void);
 s32 __cdecl Mission_Bonus3_Handler_e5cbd(void);
 s32 __cdecl Mission_Bonus3_Song_Jingle0_Later_Etc(void);
-void __cdecl Mission_Bonus3_Fail(void);
 void __cdecl Mission_Bonus3_Win(void);
+void __cdecl Mission_Bonus3_Fail(void);
 
 // 0x004E5870: mission table slot Init.
 s32 __cdecl Mission_Bonus3_Init(void)
@@ -249,7 +249,7 @@ s32 __cdecl Mission_Bonus3_Song_Jingle0_Later_Etc(void)
     g_Bonus3_VarD8 = 1;
     Script_QueueBoxSong("MUSICRNG_LevelSettings",0);
     Script_PlayJingle(0);
-    Script_AddDeferredCall((void *)Mission_Bonus3_Fail, 5.5f);
+    Script_AddDeferredCall((void *)Mission_Bonus3_Win, 5.5f);
   }
   else {
     count2 = Script_GetCounter(1);
@@ -257,7 +257,7 @@ s32 __cdecl Mission_Bonus3_Song_Jingle0_Later_Etc(void)
       g_Bonus3_VarD8 = 1;
       Script_QueueBoxSong("MUSICRNG_LevelSettings",0);
       Script_PlayJingle(1);
-      Script_AddDeferredCall((void *)Mission_Bonus3_Win, 4.5f);
+      Script_AddDeferredCall((void *)Mission_Bonus3_Fail, 4.5f);
     }
   }
   flag1 = Script_GetFlag(3);
@@ -273,18 +273,18 @@ s32 __cdecl Mission_Bonus3_Song_Jingle0_Later_Etc(void)
 RE_HOOK(0x004E5CC4, Mission_Bonus3_Song_Jingle0_Later_Etc);
 
 // 0x004E5DCB: scheduled by 0x004E5CC4 after 5.50 s.
-void __cdecl Mission_Bonus3_Fail(void)
+void __cdecl Mission_Bonus3_Win(void)
 {
   Script_WinMission();
   return;
 }
-RE_HOOK(0x004E5DCB, Mission_Bonus3_Fail);
+RE_HOOK(0x004E5DCB, Mission_Bonus3_Win);
 
 // 0x004E5DD5: scheduled by 0x004E5CC4 after 4.50 s.
-void __cdecl Mission_Bonus3_Win(void)
+void __cdecl Mission_Bonus3_Fail(void)
 {
   Script_FailMission();
   return;
 }
-RE_HOOK(0x004E5DD5, Mission_Bonus3_Win);
+RE_HOOK(0x004E5DD5, Mission_Bonus3_Fail);
 

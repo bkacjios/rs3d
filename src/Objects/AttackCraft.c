@@ -618,7 +618,10 @@ s32 __cdecl AttackCraft_Handler(GameObj* obj, s16 msg, void* data)
                 AttackCraft_UpdateFollowLeader(vars, dt);
                 VarAt(f32, vars, 0xfc) = VarAt(f32, vars, 0xfc) - dt;
                 if (!(VarAt(f32, vars, 0xfc) > 0.0f)) {   // wake timer ran out (or NaN)
-                    VarAt(u32, vars, 0xfc) = 0x3dcccccd;   // 0.1f (the original has a level 3 variant that is compiled out)
+                    if (RE_GLOBAL(0x00704264, s32) == 3 && 0)       // switched off in the original
+                        VarAt(f32, vars, 0xfc) = 0.2f;
+                    else
+                        VarAt(f32, vars, 0xfc) = 0.1f;
                     f32 s = VarAt(f32, vars, 0x70);
                     if (type == 0) {
                         HalVec3 vel;

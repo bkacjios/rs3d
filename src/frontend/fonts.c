@@ -325,7 +325,7 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
         gsys_GetData(g_GameThreadId, NULL, slot, 0, len, data[lvl]);
         gsys_UnloadResource(g_GameThreadId, slot);
         mipCount = (u8)(lvl + 1);
-        FRONTEND_ASSERT(mipCount <= 8, "mipmap_levels <= FONTS_MAX_MIPMAPS", "fonts.c", 0x2c2);
+        FRONTEND_ASSERT(mipCount <= 8, "mipmap_level <= FONTS_MAX_MIPMAP", "fonts.c", 0x2c2);
     }
 
     tex.colourKey = data[0][8] | (data[0][9] << 8) | (data[0][10] << 16);
@@ -387,7 +387,7 @@ void __cdecl Font_Load(LayerPool* pool, u16 fontId, u16 numLayers, u16 maxChars)
         f->solidState[i] = 1;
         f->layers[i] = NULL;
     }
-    FRONTEND_ASSERT(numLayers <= 20, "num_layers <= FONTS_MAX_LAYERS", "fonts.c", 0x321);
+    FRONTEND_ASSERT(numLayers <= 20, "num_layers <= FONTS_MAX_LAYERS_PER_FONT", "fonts.c", 0x321);
     for (u32 i = 0; i < numLayers; i++) {
         f->layers[i] = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
         FRONTEND_ASSERT(f->layers[i] != NULL, "f->Layers[i]", "fonts.c", 0x324);

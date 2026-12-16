@@ -61,6 +61,7 @@ static const char* const kSpeechPackages[1] = { "speech" };
 
 // Original library functions.
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
+#define g_LevelResGroup    RE_GLOBAL(0x007051F0, int)
 RE_FUNC(0x0059DAAF, void, __cdecl, SpeechPlayer_Init, (void));
 RE_FUNC(0x0059DB7C, void, __cdecl, SpeechPlayer_Exit, (void));
 RE_FUNC(0x0059DA6A, uint8_t, __fastcall, SpeechPlayer_SetBank, (void* bank, uint32_t thread));
@@ -110,12 +111,21 @@ uint8_t __cdecl Speech_Init(uint8_t packageId, uint8_t volume)
     g_speechGainScale = 1.0f;
     g_speechBaseGain = g_speechGain;
     Speech_ResetQueue();
-    g_speechRAM = Data_Load(kSpeechPackages[packageId]);
-    if (g_speechRAM == NULL)
-        gsys_AssertFail("SpeechRAM", kSrc, 0x13d);
-    uint8_t ok = SpeechPlayer_SetBank(g_speechRAM, g_GameThreadId);
+    uint8_t ok;
+    if (0) {    // switched off in the original: stream the bank from the data file
+        g_speechBankSlot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, kSpeechPackages[packageId], 1);
+        g_speechRAM = NULL;
+        if (g_speechBankSlot == -1)
+            gsys_AssertFail("SpeechPackageHandle != GSYS_HANDLE_ERROR", kSrc, 0x137);
+        ok = SpeechPlayer_SetBank((void*)g_speechBankSlot, g_GameThreadId);
+    } else {
+        g_speechRAM = Data_Load(kSpeechPackages[packageId]);
+        if (g_speechRAM == NULL)
+            gsys_AssertFail("SpeechRAM", kSrc, 0x13d);
+        ok = SpeechPlayer_SetBank(g_speechRAM, g_GameThreadId);
+    }
     if (ok == 0)
-        gsys_AssertFail("res == FALSE", kSrc, 0x140);
+        gsys_AssertFail("res != FALSE", kSrc, 0x140);
     for (int i = 0; i < 8; ++i)
         g_speechChannelId[i] = 0xFFFFFFFFu;
     g_speechNextSlot = 0;

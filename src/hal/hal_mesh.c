@@ -308,7 +308,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
             e->object = obj;
             g_halSolidCount++;
             if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
-                hal_AssertFail("hal_solidlist_num<MAX_SOLID_LIST", "hal.c", 0x351);
+                hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x351);
         }
         dl = EmitObjectHeader(dl, obj, view);
         u32 prevMat = 0xffffffff;
@@ -360,7 +360,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
             e->noSolidPart = !hasOpaque;
             g_halTransCount++;
             if ((int)g_halTransCount >= HAL_MAX_TRANS_LISTS)
-                hal_AssertFail("hal_translist_num<MAX_TRANS_LIST", "hal.c", 0x3ab);
+                hal_AssertFail("hal_translist_num<MAX_TRANS_LISTS", "hal.c", 0x3ab);
         }
         dl = EmitObjectHeader(dl, obj, view);
         u32 prevMat = 0xffffffff;

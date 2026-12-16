@@ -600,8 +600,12 @@ void* __cdecl L3d_Load(const char* level)
         }
         if ((a->flags & OBJACTOR_NO_MODEL) == 0 && a->model.ofs != 0)
             a->model.ofs += (u32)a;
-        if (l3d_FrontendMode != 0 && !L3d_IsFrontendType(a->rec.type))
-            a->rec.type = 0xffff;
+        if (l3d_FrontendMode != 0) {
+            if (!L3d_IsFrontendType(a->rec.type))
+                a->rec.type = 0xffff;
+        } else if (RE_GLOBAL(0x00704264, s32) == 3 && 0 && a->rec.type == 0xc) {
+            a->rec.type = 0x13;     // switched off in the original: TIE bombers for the TIE fighters of level 3
+        }
         Bounds_Add(&b, &a->rec.pos);
     }
 
@@ -795,6 +799,8 @@ s32 __cdecl WorldActor_Handler(GameObj* obj, s16 msg, void* data)
             Obj_Delete(obj->id);
             return 0;
         }
+        if (inst == NULL)       // never true here, as in the original
+            Assert_Fail("sv->inst != NULL", L3D_C, 0x321);
         inst->flags |= INSTF_KEEP_SPHERE;
         v->frame.pos = a->rec.pos;
         HalMatrix* m = (HalMatrix*)((u8*)inst + 0x28);      // the root node's matrix

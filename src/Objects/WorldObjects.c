@@ -92,6 +92,8 @@ s32 __cdecl Actor_LoadModels(void)
     u8* table = (u8*)g_LevelActors;
     for (u32 n = 0; n < *(u32*)table; n++) {
         u8* rec = (*(u8***)(table + 4))[n];
+        if (rec[3] != 0 && 0)
+            continue;             // switched off in the original
         const char* prefix = (const char*)0x0064C45C;
         bool whole = true;        // load the package as one block (the shield and the power up are not)
         tint = NULL;
@@ -336,6 +338,7 @@ RE_HOOK(0x004C1145, Actor_SpawnAlt);
 // Returns 0 for unknown types.
 s32 __cdecl Actor_GetStageCount(void* actor)
 {
+    if (0) return 0;        // switched off in the original
     switch (ActorType_Of(actor)) {
     case 0x00: case 0x52: case 0x14: case 0x18: case 0x4c:
         return 1;

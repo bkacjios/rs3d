@@ -140,7 +140,7 @@ u8 __cdecl HighScores_NextOwnerId(void)
         if (!used)
             break;
     }
-    FRONTEND_ASSERT(id != 0 && id != -1, "slot_id > 0 && slot_id < 255", "load_save.c", 0x380);
+    FRONTEND_ASSERT(id != 0 && id != -1, "slot_id != 0 && slot_id != 255", "load_save.c", 0x380);
     return (u8)id;
 }
 RE_HOOK(0x0043B4A7, HighScores_NextOwnerId);
@@ -392,7 +392,7 @@ void __cdecl Save_NewGame(const char* pilotName, u8 slot)
     Save_ResetLives();
     g_Lives[1] = 0;
     crt_strcpy(g_ProfileName, pilotName);
-    FRONTEND_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) < MAX_PLAYER_NAME_LEN", "load_save.c", 0xf1);
+    FRONTEND_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) <= MAX_PLAYERNAME", "load_save.c", 0xf1);
     g_GameInfo.cheatFlags &= 0xff0003ffu;
     g_HighestLevel = 0;
     memset(g_MedalArray, 0, 0x13);

@@ -148,7 +148,7 @@ SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume)
     while (ids[n] != -1) {
         ((u16*)q->ids)[n] = (u16)ids[n];   // n == 8 spills into 'count', set right below (as the original)
         n++;
-        FRONTEND_ASSERT(!(8 < n), "i < SPEECH_MAX_QUEUE_LENGTH", "queue.c", 0x2d);
+        FRONTEND_ASSERT(!(8 < n), "i <= SPEECH_MAX_QUEUE_LENGTH", "queue.c", 0x2d);
     }
     q->count = n;
     return q;

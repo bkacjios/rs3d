@@ -254,7 +254,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
         e->object = obj;
         g_halSolidCount++;
         if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
-            hal_AssertFail("hal_solidlist_num<MAX_SOLID_LIST", "hal.c", 0x562);
+            hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x562);
         dl = hal_EmitRenderMode(dl, obj->flags, view);
         dl = Reserve(dl, 4);
         dl[0] = DLOP_SORT_PASS;
@@ -302,7 +302,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
     e->noSolidPart = !hasOpaque;
     g_halTransCount++;
     if ((int)g_halTransCount >= HAL_MAX_TRANS_LISTS)
-        hal_AssertFail("hal_translist_num<MAX_TRANS_LIST", "hal.c", 0x58d);
+        hal_AssertFail("hal_translist_num<MAX_TRANS_LISTS", "hal.c", 0x58d);
     dl = hal_EmitRenderMode(dl, obj->flags, view);
     dl = Reserve(dl, 4);
     dl[0] = DLOP_SORT_PASS;
@@ -355,7 +355,7 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
     e->object = obj;
     g_halSolidCount++;
     if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
-        hal_AssertFail("hal_solidlist_num<MAX_SOLID_LIST", "hal.c", 0x5d3);
+        hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x5d3);
     dl = hal_EmitRenderMode(dl, obj->flags, view);
     dl = Reserve(dl, 4);
     dl[0] = DLOP_SORT_PASS;

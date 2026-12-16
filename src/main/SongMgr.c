@@ -926,7 +926,7 @@ static void QueueBoxSong(const void* boxName, int which, bool applyNow, int asse
 {
     int16_t* box = Actor_Find(boxName);
     if (!box) return;
-    if (*box != 0x10) gsys_AssertFail("box->BaseType == L3DP_TYPE_MUSIC", kSrc, assertLine);
+    if (*box != 0x10) gsys_AssertFail("box->BaseType == L3DP_TYPE_MUSIC_Switch", kSrc, assertLine);
     int32_t songIdx;
     switch (which) {
     case 0: songIdx = *(int32_t*)(box + 0x1E); break;

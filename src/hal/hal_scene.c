@@ -80,7 +80,7 @@ static void QueueObject(HalMatrix* modelView, HalObject* obj, HalObject* src)
 {
     if (src->solidDL) {
         if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
-            hal_AssertFail("hal_solidlist_num<MAX_SOLID_LIST", "hal.c", 0x624);
+            hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x624);
         HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
         e->dl = src->solidDL;
         e->modelView = g_halMatrixPoolCur;
@@ -97,7 +97,7 @@ static void QueueObject(HalMatrix* modelView, HalObject* obj, HalObject* src)
         else if (bucket >= 0x40)
             bucket = 0x3f;
         if ((int)g_halTransCount >= HAL_MAX_TRANS_LISTS)
-            hal_AssertFail("hal_translist_num<MAX_TRANS_LIST", "hal.c", 0x632);
+            hal_AssertFail("hal_translist_num<MAX_TRANS_LISTS", "hal.c", 0x632);
         HalTransEntry** head = &g_halTransBuckets[g_halViewIndex * 0x60 + bucket];
         HalTransEntry* e = &g_halTransList[g_halTransCount];
         HalTransEntry* prev = *head;

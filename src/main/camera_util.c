@@ -22,6 +22,10 @@ static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\cam
 // Two records per viewport, only written (Camera_InitSlots); see CameraSlot.
 #define g_CameraSlots      RE_ARRAY(0x00705140, CameraSlot)
 
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x00468688, void, __cdecl, Ctrl_UnlatchAction, (s32 player, s32 action));
+#define g_JoystickButtons RE_GLOBAL(0x007048C0, volatile u32)      // GsysJoystickState.buttons of joystick 0
+void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView);
 RE_FUNC(0x0059E160, double, __cdecl, cam_fabs, (double x));
 RE_FUNC(0x00568020, f32, __stdcall, cam_Asin, (f32 x));   // Math_Asin (radians)
 RE_FUNC(0x00477A9B, void, __cdecl, cam_AddScaled, (HalVec3* out, HalVec3* a, f32 s, HalVec3* b));   // Vec_AddScaled
@@ -750,7 +754,8 @@ static void Camera_PickHandOff(s32 vp, CraftVars* cv, Camera* from, s32 slot)
 //   actions 0x1e, 0x1f, 0x20: slots 11, 10, 12. 0x21: cockpit to slot 2, else slot 0.
 //   actions 0x1a, 0x1b, 0x1c: cockpit look left/right/front (14, 15, 0), else 6, 8, 7.
 //   action 0x1d: slot 9.
-// The original ends with a compiled-out debug block (if (0)) that toggles a free-look pause.
+// The debug code at the end is switched off in the original (if (0)): a pause turns into the free-look
+// camera (tracking camera 1 at the craft), and a second step goes back to the craft's own camera.
 void __cdecl Camera_Control(f32 dt)
 {
     (void)dt;
@@ -832,6 +837,47 @@ void __cdecl Camera_Control(f32 dt)
         } else if (Ctrl_IsActionDown(vp, 0x1d)) {
             Camera_PickMode(vp, cv, 9);
         }
+    }
+    if (0) {
+        if (!g_PlayerDying) {
+            Camera* old = Viewport_ActiveCamera(0);
+            if (g_PauseActive) {
+                if (old->type == CAMTYPE_BLEND)
+                    old->flags &= ~CAMF_ENABLED;
+                Camera* cam = &g_TrackCameras[0][1];
+                cam->flags |= CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_FREE_LOOK;
+                cam->type = 2;
+                cam->mode = 0;
+                cam->pos = Player_Craft(0)->orient.t;
+                cam->view = Player_Craft(0)->orient;
+                *(Camera**)0x00705004 = cam;
+                cam->blendTime = 0.0f;
+                cam->blendDelay = 0.0f;
+                g_PlayerDying = 1;
+                g_PauseRequested = 1;
+                g_PauseActive = 0;
+                Ctrl_UnlatchAction(0, 0xd);
+                Camera_Switch(0, 1, 0);
+                do
+                    gsys_PollInput();
+                while (g_JoystickButtons != 0);
+            }
+        } else if (!g_MissionOver) {
+            Camera_SetMode(0, Player_Craft(0)->cameraMode, 1);
+            g_PlayerDying = 0;
+            g_MissionOver = 0;
+        }
+    } else if (g_PlayerDying && 0) {
+        if (!g_MissionOver) {
+            g_PauseRequested = 0;
+            g_MissionOver = 1;
+        } else {
+            g_PauseRequested = 1;
+            g_MissionOver = 0;
+        }
+        do
+            gsys_PollInput();
+        while (g_JoystickButtons != 0);
     }
 }
 RE_HOOK(0x004618B5, Camera_Control);
