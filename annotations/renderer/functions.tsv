@@ -26,7 +26,7 @@
 00474ded	Particle_AdaptDetailLevel	int Particle_AdaptDetailLevel(f32 dt)	probably radar.c/world: frame-rate driven terrain detail: fps<15 lowers, fps>20 raises 005f9928/005f992c (16/24, clamps 14.8..24), passes to 004d8a8c; returns u8 changed
 004876f2	SfxObj_InitEffects	void SfxObj_InitEffects(void)	MISATTRIBUTED (sfx_jens/sfx_obj): calls 00482082 (load gnrc_stuff_sfx) and 00482450
 00487710	Shadow_LoadMaterial	void Shadow_LoadMaterial(int type)	if g_shadowMaterials[type]==-1 load pl_crafts_shadows_TM, take image #type, fix up 0046c2d0, fmt|=0x2000, hal_CreateMaterial 005698b0; also ensures types 9..12 loaded
-0048785b	Shadow_Create	Shadow * Shadow_Create(f32 halfWidth, f32 halfLength, u32 type)	alloc 0x1cc Shadow, load material type&0xf, init geometry; defaults heightShift 0.5, fadeHeight 2, maxAlpha 1, alpha 0xff
+0048785b	Shadow_Create	Shadow * Shadow_Create(f32 halfWidth, f32 halfLength, u32 type)	alloc 0x1cc Shadow, load material type&0xf, init geometry; defaults heightShift 0.5, fadeHeight 2, maxAlpha 1, alpha 0xff (ported as GroundShadow_Create in main/shadows.c; backdrop.c has its own Shadow_Create)
 00487927	Shadow_InitGeometry	void Shadow_InitGeometry(Shadow * sh, f32 uScale, f32 vScale, u16 material)	init HAL object/mesh (flags 0x02960001, 9 verts), copy 4 quad template 005fb2b8, set material; types 5 and 12 use half UVs. uScale/vScale (1.0) unused
 00487b58	Shadow_Draw	void Shadow_Draw(void * * renderList, void * view, ShadowFrame * frame, Shadow * sh)	project shadow onto terrain under frame (offset along light dir 00703fe8 by height), sphere cull, throttled (3/frame) camera line-of-sight test 004c9973 drives alpha fade, alpha by height, conform grid, set matrix, link into renderList. frame NULL = static (use stored translation)
 00487f49	Shadow_ConformToTerrain	void Shadow_ConformToTerrain(f32 * center, Shadow * sh, ShadowFrame * frame, f32 unused1, f32 unused2)	compute 3x3 vertex grid oriented by frame fwd (sign by up.y), heights from terrain 004c8ba0 minus centre height
@@ -163,11 +163,11 @@
 0056eab0	hal_SetBorderFlagC	u8 hal_SetBorderFlagC(u8 on)	[__fastcall]
 0056eac0	hal_TakeModeChanged	u8 hal_TakeModeChanged(void)	returns and clears g_halModeChanged
 0056ead0	hal_SetGamma	u8 hal_SetGamma(f32 gamma)	[__stdcall] Glide 005779b0 / D3D 0057c2e0
-0056eb10	hal_Init	u32 hal_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 p6, u8 p7, u8 driver, u32 p9, u32 p10)	[__fastcall] driver 0 = Glide (005777a0), 1 = D3D (0057c1a0); backend gets (w, h, bpp, top, bottom, p9, p10); then hal_InitCommon. Called from gsys 00588566 with an AppVideoMode
+0056eb10	hal_Init	u32 hal_Init(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u32 p6, u8 p7, u8 driver, u32 p9, u32 p10)	[__fastcall] driver 0 = Glide (005777a0), 1 = D3D (0057c1a0); backend gets (w, h, bpp, top, bottom, p9, p10); then hal_InitCommon. Called from gsys 00588566 with an AppVideoMode (ported in hal/hal_init.c)
 0056ebd0	hal_CreateRenderSemaphore	void hal_CreateRenderSemaphore(void)	
-0056ec00	hal_InitCommon	u32 hal_InitCommon(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u8 driver)	[__fastcall] display globals, mat_default, DL/matrix/sprite pools, debug font
+0056ec00	hal_InitCommon	u32 hal_InitCommon(u16 width, u16 height, u16 bpp, s16 borderTop, s16 borderBottom, u8 driver)	[__fastcall] display globals, mat_default, DL/matrix/sprite pools, debug font (ported in hal/hal_init.c)
 0056edb0	hal_SetDefaultFog	void hal_SetDefaultFog(void)	hal_SetFog(0xff, 400.0, 0.1)
-0056edd0	hal_SetMode	void hal_SetMode(u16 width, u16 height, u16 bpp, u16 borderTop, u16 borderBottom, u8 driver, u32 p7, u32 p8, u32 p9)	[__fastcall] mode change: Glide 00576710 / D3D 0057bbf0
+0056edd0	hal_SetMode	u8 hal_SetMode(u32 width, u32 height, u32 bpp, u32 borderTop, u32 borderBottom, u32 unused1, u32 unused2, u32 driver, u32 vsync)	[__fastcall] mode change: Glide 00576710 / D3D 0057bbf0 (ret 0x1c; ported in hal/hal_init.c)
 0056ee50	hal_Shutdown	u32 hal_Shutdown(void)	
 0056eec0	hal_CloseRenderSemaphore	void hal_CloseRenderSemaphore(void)	
 0056eed0	hal_FreeAll	void hal_FreeAll(void)	free all DL blocks and materials
