@@ -424,3 +424,89 @@ s32 __cdecl Train_AimGun_E(GameObj* obj)
     return 0;
 }
 RE_HOOK(0x004B3251, Train_AimGun_E);
+
+void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);   // renderer src/main/tex_anim.c
+void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps);
+RE_FUNC(0x004027BC, void, __cdecl, AiGun_Update, (void* ai, void* gun, f32 dt, s32 unused));
+
+// 0x004B33F5: formation following (types 0 and 1 and anything above 4; types 2..4 do nothing). For every gun (two for type 0,
+// else three) the train's frame is tilted by the gun's pitch +0x98[i] / yaw +0x8c[i] and the AI asked whether the target is
+// in range (gun 0: player range, gun 1: the cone from the actor; type 1 asks backwards); if so the gun timer runs. Then,
+// for type 0 only and only once the actor's trigger flag (+0x128) / counter (+0x12c, +0x130) allow it, the train switches
+// to its attack behaviour once (wander cone 180, texture animation +0xc8 runs at 5000 fps and is stopped again three
+// calls later) and the heavy gun timer (user block +0xb4) runs.
+void __cdecl Train_UpdateFollow(void* vars, f32 dt)
+{
+    u8 type = VarAt(u8, vars, 0xb2);
+    if (type >= 2 && type <= 4)
+        return;
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    for (s32 i = 0; i < (type != 0) + 2; i++) {
+        if (Ai_HasTarget(VarAt(void*, vars, 0x38)) != 1)
+            continue;
+        u8 saved[0x30];
+        u8 inRange = 0;
+        memcpy(saved, vars, sizeof saved);
+        Obj_TiltFrameForFollow(vars, saved, VarAt(f32, vars, 0x98 + i * 4), VarAt(f32, vars, 0x8c + i * 4));
+        u8* a = VarAt(u8*, vars, 0x34);
+        switch (VarAt(u8, vars, 0xb2)) {
+        case 0:
+            if (i == 0)
+                inRange = Ai_TargetInPlayerRange(VarAt(void*, vars, 0x38));
+            else if (i == 1)
+                inRange = Ai_TargetInCone(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0x104),
+                                          *(f32*)(a + g_Difficulty * 4 + 0x100));
+            break;
+        case 1:
+            if (i == 0) {
+                inRange = Ai_TargetInPlayerRange(VarAt(void*, vars, 0x38));
+            } else {
+                HalVec3 fwd = *((HalVec3*)(((u8*)(vars)) + 0xc));
+                VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
+                VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
+                VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
+                inRange = Ai_TargetInCone(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0x104),
+                                          *(f32*)(a + g_Difficulty * 4 + 0x100));
+                *((HalVec3*)(((u8*)(vars)) + 0xc)) = fwd;
+            }
+            break;
+        default:
+            continue;   // (the frame is left tilted: original quirk, only reachable for types above 4)
+        }
+        if (inRange == 1) {
+            switch (i) {
+            case 0: Ai_UpdateGun(VarAt(void*, vars, 0x38), dt, 0, 0); break;
+            case 1: Ai_UpdateGun(VarAt(void*, vars, 0x38), dt, 0, 1); break;
+            case 2: AiGun_Update(VarAt(void*, vars, 0x38), user + 0xb4, dt, 0); break;
+            }
+        }
+        memcpy(vars, saved, sizeof saved);
+    }
+    if (VarAt(u8, vars, 0xb2) != 0)
+        return;
+    u8* a = VarAt(u8*, vars, 0x34);
+    if (*(s32*)(a + 0x128) != 0 && g_GameFlags[*(s32*)(a + 0x128)] == 0)
+        return;
+    if (*(s32*)(a + 0x12c) != 0 && g_GameCounters[*(s32*)(a + 0x12c)] < *(s32*)(a + 0x130))
+        return;
+    if (user[0xb3] == 0) {
+        user[0xb3] = 1;
+        Ai_InitWander(VarAt(void*, vars, 0x38), 180.0f, *(f32*)(a + g_Difficulty * 4 + 0xd4),
+                      *(f32*)(a + g_Difficulty * 4 + 0xdc), *(f32*)(a + g_Difficulty * 4 + 0xe0));
+        TexAnim_Play(VarAt(u16, vars, 0xc8), 5000.0f, 0);
+        VarAt(u8, vars, 0xc7) = 0;
+    }
+    switch (VarAt(u8, vars, 0xc7)) {
+    case 3:
+        TexAnim_SetSpeed(VarAt(u16, vars, 0xc8), 0.0f);
+        VarAt(u8, vars, 0xc7) = VarAt(u8, vars, 0xc7) + 1;
+        break;
+    case 4:
+        break;
+    default:
+        VarAt(u8, vars, 0xc7) = VarAt(u8, vars, 0xc7) + 1;
+        break;
+    }
+    AiGun_Update(VarAt(void*, vars, 0x38), user + 0xb4, dt, 0);
+}
+RE_HOOK(0x004B33F5, Train_UpdateFollow);
