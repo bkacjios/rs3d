@@ -460,7 +460,7 @@ void __cdecl Camera_SplineLookAt(void* spline, f32* offset, f32* outPos, f32* an
 // by a/5 per second to 1 (and is reset when b == 0). The listener follows the matrix (velocity =
 // distance / a); every fly-by craft emitter gets its velocity (distance since last frame, not divided
 // by the time) and volume * g_FlySpeed.
-void __cdecl Scroller_PlayFlyBy(f32 a, f32 b, u32 idx)
+__attribute__((noinline)) void __cdecl Scroller_PlayFlyBy(f32 a, f32 b, u32 idx)
 {
     f32 speed;
     HalVec3 pos, vel, heading, up;
@@ -510,7 +510,7 @@ RE_HOOK(0x0044089D, Scroller_PlayFlyBy);
 // 004403d6: start the crawl's sound: song group 2 / song 2 (volumes 0x7f / 0x78, the reverb block at
 // 0x648008), one 3D emitter per fly-by craft whose first name letter picks the sound
 // (a x s v y t f k), then the listener at the crawl matrix.
-void __cdecl Scroller_UpdateSound(u32 idx)
+__attribute__((noinline)) void __cdecl Scroller_UpdateSound(u32 idx)
 {
     f32* m = NULL;
     HalVec3 zero = {0.0f, 0.0f, 0.0f};
@@ -592,7 +592,7 @@ RE_HOOK(0x004403D6, Scroller_UpdateSound);
 // the scene table (position, rotation, scale); then the row's extra model packages (up to 4) and one
 // craft per name (with its Glow, and the route_%d spline `i % 3` from the scene: position, offset,
 // start angles).
-void __cdecl Scroller_StartFlyBy(u32 idx)
+__attribute__((noinline)) void __cdecl Scroller_StartFlyBy(u32 idx)
 {
     char name[0x18];
     u16 i = 0;
