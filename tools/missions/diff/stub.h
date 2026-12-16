@@ -18,7 +18,7 @@ u32 g_popbytes, g_retf; double g_fret; u32 g_stubcalls;
 
 static int is_stack(u32 v, u32* sp) { return (uint64_t)v + 0x20000 > (u32)sp && (uint64_t)v < (uint64_t)(u32)sp + 0x800000; }
 typedef struct { void* ours; u32 orig; } FnMap; static FnMap* fnmap; static int nfnmap;   // our function -> original address for 'F' arguments
-static int readable(u32 v) { return (v >= 0x400000 && v < 0x7e1000) || (v >= ARENA && v < ARENA + ARENA_SZ - 256); }
+static int readable(u32 v) { return (v >= 0x400000 && v < 0x7e1000) || (v >= 0x8048000 && v < 0x8100000) || (v >= ARENA && v < ARENA + ARENA_SZ - 256); }
 static void put(Rec* r, u32 w, int isf) { if (r->n < 24) { if (isf) r->fm |= 1u << r->n; r->w[r->n++] = w; } }
 static u32 fnv(const char* s) { u32 h = 2166136261u; while (*s) h = (h ^ (u8)*s++) * 16777619u; return h; }
 
@@ -99,6 +99,7 @@ static int cmpmem(Snap s, int tol, int n) {
     if (r) { cnt = (*brk_ - ARENA + 64) / 4; if (cnt > s.n / 4) cnt = s.n / 4; }
     for (u32 i = 0; i < cnt; i++) if (x[i] != y[i]) { int d = (int)(x[i] - y[i]); if (d < 0) d = -d; float fx = *(float*)&x[i];
       if (d <= tol && fabsf(fx) > 1e-30f && fabsf(fx) < 1e30f) continue;
+      { float fy = *(float*)&y[i]; if (fabsf(fx) < 1e4f && fabsf(fy) < 1e4f && fabsf(fx - fy) <= 3e-5f) continue; }   // x87 extended intermediates vs f32 rounding after cancellation
       if (bad++ < n) printf("  mem %08x: orig %08x new %08x (%g %g)\n", base + i * 4, x[i], y[i], fx, *(float*)&y[i]); } }
   return bad;
 }
