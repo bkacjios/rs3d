@@ -119,5 +119,5 @@ int main(int c, char** v)
         }
         printf("%-16s %d cases, %d bad\n", T[t].name, cases, bad); fails += bad;
     }
-    printf("hooks %d\ntotal %d bad\n", nhk, fails); return fails != 0;
+    printf("hooks %d\ntotal %d cases, %d bad\n", nhk, cases * (int)(sizeof T / sizeof *T), fails); return fails != 0;
 }

@@ -1,7 +1,8 @@
 // lib/musyx/hw + hwd: hardware abstraction (0059850b-0059878c, 00598314-00598499, 0059a230-0059aae9).
 // "hw" is the MusyX hardware API; on PC every call goes through "hwd", which dispatches on
-// g_hwEngine to either the dead x87 engine (0) or the live sal engine (1). hwdInit always sets
-// engine 1, so the engine-0 branches (salFpu_*) are unreachable and are not reproduced here.
+// g_hwEngine to either the x87 engine (0, sal_fpu.c) or the live sal engine (1). hwdInit always sets
+// engine 1 first, so the engine-0 branches are never taken; they are kept anyway. (The engine-0 code inlined
+// in hwdIsActive, hwdSetADSR, hwdSetRelease, hwdSetupSample, hwdSetPitch, hwdOff and hwdGetPos is not reproduced.)
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops).
 #include <windows.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include "re/hook.h"
 #include "audio/types.h"
 #include "audio/sal.h"
+#include "audio/sal_fpu.h"
 
 #define g_dsMixSemaphore RE_GLOBAL(0x006E195C, HANDLE)
 #define g_dsPaused       RE_GLOBAL(0x006E1964, u8)
@@ -40,8 +42,10 @@ RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 // 0059a230
 void __fastcall hwdMix(void* fpuVoices, u32 numSamples, s16* out)
 {
-    (void)fpuVoices;
-    if (g_hwEngine == 1) salMix(numSamples, out);
+    switch (g_hwEngine) {
+    case 0: salFpu_Mix(fpuVoices, numSamples, out); break;
+    case 1: salMix(numSamples, out); break;
+    }
 }
 RE_HOOK(0x0059A230, hwdMix);
 
@@ -65,20 +69,47 @@ RE_HOOK(0x0059A3BC, hwdSetupSample);
 void __fastcall hwdSetPitch(u8 v, u16 pitch) { salSetPitch(v, pitch); }
 RE_HOOK(0x0059A4D4, hwdSetPitch);
 
-// 0059a545 (flags only matter to the dead engine)
-void __fastcall hwdStart(u8 v, u8 flags) { (void)flags; salStart(v); }
+// engine-0 voice record of voice v (SAL_FPU_VOICE, 0x54 bytes each)
+#define FPU_VOICE(v) ((void*)(g_salFpuCtx + (u32)(v) * 0x54))
+
+// 0059a545 (flags only matter to the engine 0)
+void __fastcall hwdStart(u8 v, u8 flags)
+{
+    switch (g_hwEngine) {
+    case 0: salFpu_VoiceStart(FPU_VOICE(v), flags); break;
+    case 1: salStart(v); break;
+    }
+}
 RE_HOOK(0x0059A545, hwdStart);
 
 // 0059a594: stop with declick
-void __fastcall hwdStop(u8 v) { salStop(v); }
+void __fastcall hwdStop(u8 v)
+{
+    switch (g_hwEngine) {
+    case 0: salFpu_VoiceStop(FPU_VOICE(v)); break;
+    case 1: salStop(v); break;
+    }
+}
 RE_HOOK(0x0059A594, hwdStop);
 
 // 0059a5dc: release envelope
-void __fastcall hwdKeyOff(u8 v) { salKeyOff(v); }
+void __fastcall hwdKeyOff(u8 v)
+{
+    switch (g_hwEngine) {
+    case 0: salFpu_VoiceKeyOff(FPU_VOICE(v)); break;
+    case 1: salKeyOff(v); break;
+    }
+}
 RE_HOOK(0x0059A5DC, hwdKeyOff);
 
 // 0059a624: force release now
-void __fastcall hwdBreak(u8 v) { salVoiceBreak(v); }
+void __fastcall hwdBreak(u8 v)
+{
+    switch (g_hwEngine) {
+    case 0: salFpu_VoiceBreak(FPU_VOICE(v)); break;
+    case 1: salVoiceBreak(v); break;
+    }
+}
 RE_HOOK(0x0059A624, hwdBreak);
 
 // 0059a748: volume/pan/surround/aux (16.16, 0..0x7f0000) -> four linear gains.
@@ -115,10 +146,19 @@ RE_HOOK(0x0059A748, salCalcVolume);
 // 0059a66c
 void __fastcall hwdSetVolume(u8 v, u32 vol, u32 pan, u32 span, u32 auxVol)
 {
-    f32 left, right, surround, aux;
-    salCalcVolume(&left, &right, &surround, &aux, vol, pan, span, auxVol);
-    salSetGains(v, (s16)lrintf(right * g_salGainScale), (s16)lrintf(left * g_salGainScale),
-                (s16)lrintf(surround * g_salGainScale), (s16)lrintf(aux * g_salGainScale));
+    switch (g_hwEngine) {
+    case 0:
+        // engine 0 has two gains only: the voice record's gainL (+0x28) and gainR (+0x2c)
+        salFpu_CalcVolPan((f32*)((u8*)FPU_VOICE(v) + 0x28), (f32*)((u8*)FPU_VOICE(v) + 0x2c), vol, pan);
+        break;
+    case 1: {
+        f32 left, right, surround, aux;
+        salCalcVolume(&left, &right, &surround, &aux, vol, pan, span, auxVol);
+        salSetGains(v, (s16)lrintf(right * g_salGainScale), (s16)lrintf(left * g_salGainScale),
+                    (s16)lrintf(surround * g_salGainScale), (s16)lrintf(aux * g_salGainScale));
+        break;
+    }
+    }
 }
 RE_HOOK(0x0059A66C, hwdSetVolume);
 
@@ -130,21 +170,40 @@ RE_HOOK(0x0059A999, hwdOff);
 u32 __fastcall hwdGetPos(u8 v) { return salGetPos(v); }
 RE_HOOK(0x0059A9D9, hwdGetPos);
 
-// 0059aa30: always selects engine 1.
+// 0059aa30: always selects engine 1 (the original writes the selector and then switches on it; the engine-0
+// case, which allocates the two float buses and calls salFpu_Init, is kept). The result is 3 (engine other than
+// 0 / 1), 0 (engine 0 initialised), or salInit's.
 u8 __fastcall hwdInit(void* fpuVoices, u16 numVoices, u32 rate, u32 format, u8 flags, u32 bufSamples,
                       u32 auxEnable, u32 quality)
 {
-    (void)fpuVoices; (void)format; (void)flags;
+    u8 result = 3;
     g_hwEngine = 1;
-    g_salFpuBusMem = NULL;
-    return salInit(numVoices, rate, bufSamples, auxEnable, quality);
+    switch (g_hwEngine) {
+    case 0: {
+        u32 size = bufSamples << 3;                 // two buses of bufSamples stereo float frames
+        g_salFpuBusMem = game_malloc(size);
+        if (g_salFpuBusMem) {
+            salFpu_Init(fpuVoices, numVoices, rate, format, flags, g_salFpuBusMem, (u8*)g_salFpuBusMem + (size >> 1));
+            result = 0;
+        }
+        break;
+    }
+    case 1:
+        g_salFpuBusMem = NULL;
+        result = salInit(numVoices, rate, bufSamples, auxEnable, quality);
+        break;
+    }
+    return result;
 }
 RE_HOOK(0x0059AA30, hwdInit);
 
 // 0059aae9
 void __cdecl hwdExit(void)
 {
-    if (g_hwEngine == 1) salExit();
+    switch (g_hwEngine) {
+    case 0: salFpu_Exit(); break;
+    case 1: salExit(); break;
+    }
     if (g_salFpuBusMem) game_free(g_salFpuBusMem);
 }
 RE_HOOK(0x0059AAE9, hwdExit);

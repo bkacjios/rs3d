@@ -60,9 +60,50 @@ static void __stdcall g_DrawTriangle(GrVertex*a,GrVertex*b,GrVertex*c){ GID(31);
 static void __stdcall g_DrawPolygon(int n,int*il,GrVertex*vl){ GID(32); mix(n); for(int i=0;i<n;i++){ mix(il[i]); mixv(vl+il[i]); } }
 static void __stdcall g_DrawPolygonVertexList(int n,GrVertex*vl){ GID(33); mix(n); for(int i=0;i<n;i++) mixv(vl+i); }
 static void __stdcall g_DrawPlanarPolygonVertexList(int n,GrVertex*vl){ GID(34); mix(n); for(int i=0;i<n;i++) mixv(vl+i); }
+static void __stdcall g_CullMode(int m){ GID(36); mix(m); }
 static int shade_n=4;
 static void __fastcall s_ShadeVertices(float*out,const uint16_t*vtx,const void*rgba,const uint16_t*nrm,uint32_t flags){ GID(35); mix((uint32_t)vtx>0x10000); mix(flags); mix(vtx?vtx[0]:0); mix(rgba?*(const uint32_t*)rgba:0);
   for(int i=0;i<shade_n*4;i++){ float f=((int)(srnd()%4000)-500)/10.0f; out[i]=f; mixf(f); } }
 static void install_draw_stubs(void){
   *(void**)0x6d1380=g_ConstantColorValue; *(void**)0x6d13bc=g_DrawTriangle; *(void**)0x6d13b4=g_DrawPolygon; *(void**)0x6d13b8=g_DrawPolygonVertexList; *(void**)0x6d13ac=g_DrawPlanarPolygonVertexList;
-  patch(0x581510,s_ShadeVertices); }
+  *(void**)0x6d1388=g_CullMode; patch(0x581510,s_ShadeVertices); }
+
+// ---- display list interpreter stubs (t_gexec): generic logging stubs for the state setting Glide calls
+#define SA(a) mix(a)
+static void __stdcall e_ClipWindow(uint32_t a,uint32_t b,uint32_t c,uint32_t d){ GID(40); SA(a);SA(b);SA(c);SA(d); }
+static void __stdcall e_ColorMask(uint32_t a,uint32_t b){ GID(41); SA(a);SA(b); }
+static void __stdcall e_DepthMask(uint32_t a){ GID(42); SA(a); }
+static void __stdcall e_BufferClear(uint32_t a,uint32_t b,uint32_t c){ GID(43); SA(a);SA(b);SA(c); }
+static void __stdcall e_DepthBufferMode(uint32_t a){ GID(44); SA(a); }
+static void __stdcall e_AlphaTestRef(uint32_t a){ GID(45); SA(a); }
+static void __stdcall e_Hints(uint32_t a,uint32_t b){ GID(46); SA(a);SA(b); }
+static void __stdcall e_TexFilterMode(uint32_t a,uint32_t b,uint32_t c){ GID(47); SA(a);SA(b);SA(c); }
+static void __stdcall e_FogMode(uint32_t a){ GID(48); SA(a); }
+static void __stdcall e_DitherMode(uint32_t a){ GID(49); SA(a); }
+static void __stdcall e_DepthBufferFunction(uint32_t a){ GID(50); SA(a); }
+static void __stdcall e_ColorCombine(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e){ GID(51); SA(a);SA(b);SA(c);SA(d);SA(e); }
+static void __stdcall e_AlphaCombine(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e){ GID(52); SA(a);SA(b);SA(c);SA(d);SA(e); }
+static void __stdcall e_AlphaTestFunction(uint32_t a){ GID(53); SA(a); }
+static void __stdcall e_AlphaBlendFunction(uint32_t a,uint32_t b,uint32_t c,uint32_t d){ GID(54); SA(a);SA(b);SA(c);SA(d); }
+static void __stdcall e_TexSource(uint32_t a,uint32_t b,uint32_t c,uint32_t*info){ GID(55); SA(a);SA(b);SA(c); for(int i=0;i<5;i++) SA(info[i]); SA((uint32_t)info&0xfff); }
+static void __stdcall e_TexClampMode(uint32_t a,uint32_t b,uint32_t c){ GID(56); SA(a);SA(b);SA(c); }
+static void __stdcall e_TexCombine(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f,uint32_t g){ GID(57); SA(a);SA(b);SA(c);SA(d);SA(e);SA(f);SA(g); }
+static void __stdcall e_TexMipMapMode(uint32_t a,uint32_t b,uint32_t c){ GID(58); SA(a);SA(b);SA(c); }
+static void __cdecl e_TimerStart(void){ GID(59); }
+static void __cdecl e_TimerStop(void){ GID(60); }
+static uint8_t __fastcall e_TexBind(void*t){ GID(61); mix((uint32_t)t&0xfff); int r=srnd()%6!=0; mix(r); return r; }
+static void __cdecl e_LightInitPool(void){ GID(62); }
+static void __fastcall e_LightSetAmbient(void*c){ GID(63); mix((uint32_t)c); }
+static void __fastcall e_LightSetVertexArrays(void*a,void*b,uint8_t c,void*d,void*e,uint8_t f){ GID(64); mix((uint32_t)a&0xfffff); mix((uint32_t)b); mix(c); mix((uint32_t)d&0xfffff); mix((uint32_t)e&0xfffff); mix(f); }
+static void __cdecl e_LightPrepare(void){ GID(65); }
+static void __fastcall e_LightAdd(void*a,uint8_t b){ GID(66); mix(*(uint32_t*)a); mix(b); }
+static void __cdecl e_LightFree(void){ GID(67); }
+static void __fastcall e_LightSetMatrix(void*m){ GID(68); mix(*(uint32_t*)m); }
+#define SLOT(m,fn) (*(void**)&(m)=(void*)(fn))
+static void install_exec_stubs(void){
+  SLOT(grClipWindow,e_ClipWindow); SLOT(grColorMask,e_ColorMask); SLOT(grDepthMask,e_DepthMask); SLOT(grBufferClear,e_BufferClear); SLOT(grDepthBufferMode,e_DepthBufferMode);
+  SLOT(grAlphaTestReferenceValue,e_AlphaTestRef); SLOT(grHints,e_Hints); SLOT(grTexFilterMode,e_TexFilterMode); SLOT(grFogMode,e_FogMode); SLOT(grDitherMode,e_DitherMode);
+  SLOT(grDepthBufferFunction,e_DepthBufferFunction); SLOT(grColorCombine,e_ColorCombine); SLOT(grAlphaCombine,e_AlphaCombine); SLOT(grAlphaTestFunction,e_AlphaTestFunction);
+  SLOT(grAlphaBlendFunction,e_AlphaBlendFunction); SLOT(grTexSource,e_TexSource); SLOT(grTexClampMode,e_TexClampMode); SLOT(grTexCombine,e_TexCombine); SLOT(grTexMipMapMode,e_TexMipMapMode);
+  patch(0x569f10,e_TimerStart); patch(0x569f20,e_TimerStop); patch(0x56fd90,e_TexBind); patch(0x581ed0,e_LightInitPool); patch(0x581ec0,e_LightSetAmbient);
+  patch(0x581e50,e_LightSetVertexArrays); patch(0x581fb0,e_LightPrepare); patch(0x581f60,e_LightAdd); patch(0x581f10,e_LightFree); patch(0x581e90,e_LightSetMatrix); }

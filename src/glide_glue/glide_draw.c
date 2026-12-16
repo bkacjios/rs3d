@@ -571,3 +571,570 @@ void __fastcall glide_DrawQuadFlatTex(u8* cmd)
     glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 1, 0);
 }
 RE_HOOK(0x00575f00, glide_DrawQuadFlatTex);
+
+// 005763f0: insert triangle (i0, i1, i2) into the depth-sorted doubly linked list of g_glideSortTris (pool of 128 nodes,
+// g_glideSortCount used, g_glideSortHead first node, g_glideSortCur the last inserted node = search start). The key is the
+// mean z of the three vertices; g_glideSortDir selects the walk direction. A NaN depth compares as "less". Quirks kept: an
+// empty list (Cur == -1) always uses node 0 and makes Cur = Count; there is no bounds check on the pool.
+void __fastcall glide_SortTriInsert(s32 i0, s32 i1, s32 i2, u8 noCull)
+{
+    GlideXfVertex* xf = g_glideXfVerts;
+    long double depth = (((long double)xf[i0].z + xf[i1].z) + xf[i2].z) * 0x1.555556p-2L;   // the f32 constant 0.33333334f (a plain float literal would be taken as the decimal value in long double)
+    GlideSortTri* T = g_glideSortTris;
+    s16 s = g_glideSortCur;
+    if (s == -1) {
+        T[0].depth = (f32)depth;
+        T[0].next = -1;
+        T[0].prev = -1;
+        s16 cnt = g_glideSortCount;
+        T[0].i0 = i0;
+        g_glideSortCur = cnt;
+        T[0].i2 = i2;
+        g_glideSortHead = 0;
+        T[0].i1 = i1;
+        T[0].noCull = noCull;
+        g_glideSortCount = cnt + 1;
+        return;
+    }
+    u32 dir = g_glideSortDir;
+    u32 lt = !(depth >= (long double)T[s].depth);          // fcom + test ah,1: also true for a NaN
+    s16 b;
+    s16 n;
+    if ((dir ^ lt) != 0) {
+        // walk towards .prev
+        do {
+            b = s;
+            s = T[b].prev;
+            g_glideSortPrev = b;
+            if (s == -1)
+                break;
+            lt = !(depth >= (long double)T[s].depth);
+        } while ((dir ^ lt) != 0);
+        b = g_glideSortPrev;
+        n = g_glideSortCount;
+        T[n].depth = (f32)depth;
+        T[n].i0 = i0;
+        T[n].i1 = i1;
+        T[n].i2 = i2;
+        T[n].noCull = noCull;
+        T[n].next = b;
+        T[n].prev = s;
+        if (s != -1)
+            T[s].next = n;
+        else
+            g_glideSortHead = n;
+        T[b].prev = n;
+    } else {
+        // walk towards .next
+        u32 ge;
+        do {
+            b = s;
+            s = T[b].next;
+            g_glideSortPrev = b;
+            if (s == -1)
+                break;
+            ge = (depth >= (long double)T[s].depth);
+        } while ((dir ^ ge) != 0);
+        n = g_glideSortCount;
+        T[n].depth = (f32)depth;
+        T[n].i0 = i0;
+        T[n].i1 = i1;
+        T[n].i2 = i2;
+        T[n].noCull = noCull;
+        T[n].prev = b;
+        T[n].next = s;
+        if (s != -1)
+            T[s].prev = n;
+        T[b].next = n;
+    }
+    g_glideSortCur = n;
+    g_glideSortCount = n + 1;
+}
+RE_HOOK(0x005763f0, glide_SortTriInsert);
+
+RE_FUNC(0x00582110, void, __fastcall, hmap_BuildGrid, (const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift, u32 size));
+RE_FUNC(0x005837d0, s32, __cdecl, hmap_GenerateGrid, (s16 size, f32 sx, f32 sy, f32 sz));
+#define g_hmapSide    RE_GLOBAL(0x0072b574, u16)
+#define g_hmapColorsB RE_GLOBAL(0x0072b564, f32*)   // BufB: RGBA floats, 16 bytes per grid vertex
+#define g_hmapPosC    RE_GLOBAL(0x0072b56c, f32*)   // BufC: x, y, z per grid vertex
+
+// 00575f90: DL op: heightmap terrain patch (cmd: +8 / +0xa / +0xc origin s16 in 1/256 units, +0x10 LOD of the patch and +0x11..0x14
+// of the four neighbours, +0x15 colour shift, +0x16 five u16 blend scales (1/65536), +0x20 size, +0x22 grid size, +0x24 heights,
+// +0x28 colours, +0x2e bit 0 = sort direction). Builds the grid (hmap_BuildGrid / hmap_GenerateGrid), copies the vertex colours,
+// optionally the texture coordinates ((column / (side-1) + sBias) * sScale, (row counter / (side-1) + tBias) * tScale with the
+// row counter running DOWN from side-1), transforms and projects the grid, sorts the two triangles of every cell plus
+// crack-fill triangles on the edges whose neighbour has another LOD, and draws them back to front (with culling switched
+// off for the crack fillers when culling is enabled).
+void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
+{
+    f32 scale[5];
+    for (int k = 0; k < 5; k++)
+        scale[k] = (f32)((long double)*(u16*)(cmd + 0x16 + k * 2) * 1.52587890625e-05f);
+    hmap_BuildGrid(*(const s8**)(cmd + 0x24), *(const u8**)(cmd + 0x28), cmd + 0x10, scale, cmd[0x15], *(u16*)(cmd + 0x20));
+    f32 sz = (f32)((long double)*(s16*)(cmd + 0xc) * 0.00390625f);
+    f32 sy = (f32)((long double)*(s16*)(cmd + 0xa) * 0.00390625f);
+    f32 sx = (f32)((long double)*(s16*)(cmd + 8) * 0.00390625f);
+    s32 total = hmap_GenerateGrid(*(s16*)(cmd + 0x22), sx, sy, sz);
+    s32 v = 0;
+    for (s32 r = (s32)g_hmapSide - 1; r >= 0; r--) {
+        for (s32 j = 0; j < (s32)g_hmapSide; j++, v++) {
+            GrVertex* g = g_glideVerts + v;
+            const u32* col = (const u32*)((u8*)g_hmapColorsB + v * 16);
+            memcpy(&g->r, &col[0], 4);
+            col = (const u32*)((u8*)g_hmapColorsB + v * 16);
+            memcpy(&g->g, (const u8*)col + 4, 4);
+            memcpy(&g->b, (const u8*)col + 8, 4);
+            memcpy(&g->a, (const u8*)col + 12, 4);
+            if (textured) {
+                GlideXfVertex* x = g_glideXfVerts + v;
+                s32 den = (s32)g_hmapSide - 1;
+                x->u = (f32)(((long double)j / den + g_glideCurTex->sBias) * g_glideCurTex->sScale);
+                den = (s32)g_hmapSide - 1;
+                x->v = (f32)(((long double)r / den + g_glideCurTex->tBias) * g_glideCurTex->tScale);
+            }
+        }
+    }
+    glide_TransformVertices(g_hmapPosC, total, 1);
+    g_glideSortDir = (u8)(~cmd[0x2e]) & 1;
+    g_glideSortCur = -1;
+    g_glideSortCount = 0;
+    s32 side = g_hmapSide;
+    for (s32 r = 0; r < side - 1; r++) {
+        for (s32 c = 0; c < side - 1; c++) {
+            s32 idx = side * r + c;
+            glide_SortTriInsert(idx, idx + 1, idx + side + 1, 0);
+            side = g_hmapSide;
+            glide_SortTriInsert(idx, idx + side + 1, idx + side, 0);
+            side = g_hmapSide;
+        }
+    }
+    side = g_hmapSide;
+    if (cmd[0x10] != cmd[0x13] && side - 1 > 1) {
+        for (s32 k = 1; k < side - 1; k += 2) {
+            glide_SortTriInsert(k - 1, k + 1, k, 1);
+            side = g_hmapSide;
+        }
+    }
+    if (cmd[0x10] != cmd[0x14] && side - 1 > 1) {
+        s32 idx = (side - 1) * side + 1;
+        for (s32 k = 1; k < side - 1; k += 2, idx += 2) {
+            glide_SortTriInsert(idx, idx + 1, idx - 1, 1);
+            side = g_hmapSide;
+        }
+    }
+    if (cmd[0x10] != cmd[0x11] && side - 1 > 1) {
+        s32 idx = side;
+        for (s32 k = 1; k < side - 1; k += 2) {
+            glide_SortTriInsert(idx - side, idx, idx + side, 1);
+            side = g_hmapSide;
+            idx += side * 2;
+        }
+    }
+    if (cmd[0x10] != cmd[0x12] && side - 1 > 1) {
+        s32 idx = side * 2 - 1;
+        for (s32 k = 1; k < side - 1; k += 2) {
+            glide_SortTriInsert(idx, idx + side, idx - side, 1);
+            side = g_hmapSide;
+            idx += side * 2;
+        }
+    }
+    s16 cur = g_glideSortHead;
+    g_glideSortCur = cur;
+    if (g_glideFlags & GLIDEF_CULL) {
+        u8 culling = 1;
+        for (;;) {
+            GlideSortTri* t = &g_glideSortTris[cur];
+            if (t->noCull) {
+                if (culling) {
+                    grCullMode(0);
+                    culling = 0;
+                    cur = g_glideSortCur;
+                }
+            } else if (!culling) {
+                grCullMode(2);
+                culling = 1;
+                cur = g_glideSortCur;
+            }
+            t = &g_glideSortTris[cur];
+            glide_DrawTriangle((u16)t->i0, (u16)t->i1, (u16)t->i2, textured, 1);
+            cur = g_glideSortTris[g_glideSortCur].next;
+            g_glideSortCur = cur;
+            if (cur == -1)
+                break;
+        }
+        if (!culling)
+            grCullMode(2);
+    } else {
+        for (;;) {
+            GlideSortTri* t = &g_glideSortTris[cur];
+            glide_DrawTriangle((u16)t->i0, (u16)t->i1, (u16)t->i2, textured, 1);
+            cur = g_glideSortTris[g_glideSortCur].next;
+            g_glideSortCur = cur;
+            if (cur == -1)
+                break;
+        }
+    }
+}
+RE_HOOK(0x00575f90, glide_DrawTerrainPatch);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 00573da0: display list interpreter. A display list is a chain of blocks (block + 8 = data, block[0] = next block); the data is a
+// stream of commands, byte 0 = opcode, each command has a fixed size. Original quirks kept: the call stack has room for 6
+// levels (deeper nesting overwrites the saved registers); an unknown opcode (> 0x53 or in a gap) is never skipped and
+// loops forever; opcode 0x22 runs the Gouraud triangle; the clip window of opcode 4 is validated and rewritten in place.
+RE_FUNC(0x00569f10, void, __cdecl, hal_TimerStartRender, (void));
+RE_FUNC(0x00569f20, void, __cdecl, hal_TimerStopRender, (void));
+RE_FUNC(0x00569f00, u8*, __fastcall, hal_DLBlockFromData, (u8* data));
+RE_FUNC(0x00576680, void, __cdecl, glide_UpdateFogRange, (void));
+RE_FUNC(0x00568390, void, __fastcall, hal_Mtx44MulMtx, (const f32* proj, const void* m, f32* out));
+RE_FUNC(0x0056fd90, u8, __fastcall, glide_TexBind, (GlideTexture* tex));
+RE_FUNC(0x00581ed0, void, __cdecl, light_InitPool, (void));
+RE_FUNC(0x00581ec0, void, __fastcall, light_SetAmbient, (void* ctx));
+RE_FUNC(0x00581e50, void, __fastcall, light_SetVertexArrays, (void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5, u8 normalsFloat));
+RE_FUNC(0x00581fb0, void, __cdecl, light_Prepare, (void));
+RE_FUNC(0x00581f60, void, __fastcall, light_Add, (void* src, u8 viewLight));
+RE_FUNC(0x00581f10, void, __cdecl, light_FreeObjectLights, (void));
+RE_FUNC(0x00581e90, void, __fastcall, light_SetMatrix, (void* m));
+#define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
+#define g_halMaterialsBase 0x0079ae80
+#define g_glideTexturePtrs ((GlideTexture**)0x00732500)
+
+static inline u8* material(u32 idx)
+{
+    return (u8*)g_halMaterialsBase + idx * 0x24;
+}
+
+u8 __fastcall glide_ExecuteDisplayList(u8* dl)
+{
+    u8* esi = dl;
+    u8* blk;
+    u8 depth = 0;
+    struct { u8* pc; u8* blk; } stack[8];
+
+    hal_TimerStartRender();
+    blk = hal_DLBlockFromData(dl);
+    for (;;) {
+        u8 op = *esi;
+        switch (op) {
+        case 0xff:
+            blk = *(u8**)blk;
+            esi = blk + 8;
+            break;
+        case 0x00:
+            if (depth == 0) {
+                hal_TimerStopRender();
+                return 1;
+            }
+            depth--;
+            blk = stack[depth].blk;
+            esi = stack[depth].pc;
+            break;
+        case 0x02:
+            stack[depth].blk = blk;
+            stack[depth].pc = esi + 8;
+            depth++;
+            // fall through
+        case 0x01:
+            esi = *(u8**)(esi + 4);
+            blk = hal_DLBlockFromData(esi);
+            break;
+        case 0x04: {
+            u16 x0 = *(u16*)(esi + 4), y0 = *(u16*)(esi + 6), x1 = *(u16*)(esi + 8), y1 = *(u16*)(esi + 0xa);
+            if ((s16)x0 < 0 || (s16)y0 < 0 || (s32)x1 >= (s32)g_halWidth || (s32)y1 >= (s32)g_halModeHeight || x0 > x1 || y0 > y1) {
+                *(u16*)(esi + 6) = 0;
+                *(u16*)(esi + 4) = 0;
+                *(u16*)(esi + 8) = (u16)(*(u32*)0x007907e0 - 1);      // low half of the dword (width, height): width - 1
+                *(u16*)(esi + 0xa) = (u16)(g_halModeHeight - 1);
+            }
+            grClipWindow(*(u16*)(esi + 4), *(u16*)(esi + 6), (u32)*(u16*)(esi + 8) + 1, (u32)*(u16*)(esi + 0xa) + 1);
+            memcpy(&g_glideNear, esi + 0xc, 4);
+            memcpy(&g_glideFar, esi + 0x10, 4);
+            g_glideWRatio = (f32)(((long double)g_glideNear * 52428.0f) / g_glideFar);
+            g_glideWScale = (f32)(1.0L / g_glideWRatio);
+            glide_UpdateFogRange();
+            esi += 0x14;
+            break;
+        }
+        case 0x05:
+            hal_Mtx44MulMtx(g_glideViewMatrixPtr, *(void**)(esi + 4), g_glideMatrix);
+            esi += 8;
+            break;
+        case 0x06:
+            g_glideViewMatrixPtr = *(f32**)(esi + 4);
+            esi += 8;
+            break;
+        case 0x03:
+            grColorMask(esi[1], 1);
+            grDepthMask(esi[2]);
+            grBufferClear(*(u32*)(esi + 4), 0, 0xffff);
+            grColorMask(1, 0);
+            grDepthMask(1);
+            esi += 8;
+            break;
+        case 0x11:
+            grDepthBufferMode(2);
+            grAlphaTestReferenceValue(0x80);
+            grColorMask(1, 0);
+            esi += 4;
+            light_InitPool();
+            g_glideLightingOn = 0;
+            if (g_glideBorderTop != 0) {
+                grDepthMask(0);
+                grClipWindow(0, 0, (s32)g_halWidth, (s32)g_glideBorderTop);
+                grBufferClear(0, 0, 0xffff);
+            }
+            if (g_glideBorderBottom != 0) {
+                grDepthMask(0);
+                grClipWindow(0, (s32)g_halModeHeight - (s32)g_glideBorderBottom - 1, (s32)g_halWidth, (s32)g_halModeHeight);
+                grBufferClear(0, 0, 0xffff);
+            }
+            grDepthMask(1);
+            break;
+        case 0x07: {
+            if (esi[2] & 2) {
+                long double t = (long double)*(f32*)(esi + 0x10) / ((long double)*(f32*)(esi + 0xc) * 52428.0f);
+                if (*(f32*)(esi + 4) >= 0.0f)
+                    t = t * *(f32*)(esi + 8);
+                g_glideConstOow = (f32)t;
+                g_glideFlags |= 1;
+                grHints(0, 0xa);
+            } else {
+                g_glideFlags &= ~1u;
+                grHints(0, 0);
+            }
+            u32 f = !(esi[2] & 1);
+            grTexFilterMode(0, f, f);
+            if (g_glideNumTmus > 1)
+                grTexFilterMode(1, f, f);
+            if (esi[2] & 4) {
+                grFogMode(1);
+                g_glideFlags |= 0x10;
+            } else {
+                grFogMode(0);
+                g_glideFlags &= ~0x10u;
+            }
+            switch (esi[1]) {
+            case 0: grDitherMode(0); break;
+            case 1: grDitherMode(1); break;
+            case 2:
+            case 3: grDitherMode(2); break;
+            default: break;
+            }
+            esi += 0x14;
+            break;
+        }
+        case 0x08:
+            if (esi[1])
+                g_glideFlags |= 2;
+            else
+                g_glideFlags &= ~2u;
+            esi += 4;
+            break;
+        case 0x09:
+            grDepthBufferFunction(esi[2] ? 3 : 7);
+            grDepthMask(esi[1] ? 1 : 0);
+            esi += 4;
+            break;
+        case 0x0a: {
+            if (g_glideFlags & 2) {
+                grColorCombine(1, 0, 0, 2, 0);
+                grAlphaCombine(1, 0, (g_glideFlags & 0x10) ? 1 : 0, 2, 0);
+            } else {
+                grColorCombine(1, 0, 1, 2, 0);
+                grAlphaCombine(1, 0, 1, 2, 0);
+            }
+            grAlphaTestFunction(7);
+            void* m = material(*(u16*)(esi + 2));
+            u8 on = g_glideLightingOn;
+            g_glideCurMaterial = m;
+            if (on)
+                light_SetAmbient(m);
+            esi += 4;
+            break;
+        }
+        case 0x0b:
+            glide_TransformVertices(*(void**)(esi + 4), *(s32*)(esi + 0xc), esi[1]);
+            if (g_glideLightingOn && *(u32*)(esi + 0x10) != 0)
+                light_SetVertexArrays(*(void**)(esi + 4), *(void**)(esi + 0xc), esi[1], *(void**)(esi + 8), *(void**)(esi + 0x10), esi[2]);
+            esi += 0x14;
+            break;
+        case 0x0c: {
+            u8* o = esi;
+            esi += 0x14;
+            memcpy(&g_glideCenterX, o + 4, 4);
+            memcpy(&g_glideCenterY, o + 8, 4);
+            g_glideHalfW = (f32)((long double)*(f32*)(o + 0xc) * g_d3dTexelBias);
+            g_glideHalfH = (f32)((long double)*(f32*)(o + 0x10) * g_d3dTexelBias);
+            g_glideCenterXSnap = (f32)((long double)g_glideCenterX + 786432.0f);
+            g_glideCenterYSnap = (f32)((long double)g_glideCenterY + 786432.0f);
+            break;
+        }
+        case 0x0d:
+            if (esi[1]) {
+                grCullMode(2);
+                g_glideFlags |= 4;
+            } else {
+                grCullMode(0);
+                g_glideFlags &= ~4u;
+            }
+            esi += 4;
+            break;
+        case 0x0e:
+            switch (esi[1]) {
+            case 0: grAlphaBlendFunction(4, 0, 4, 0); break;
+            case 1: grAlphaBlendFunction(1, 5, 4, 0); break;
+            case 2: grAlphaBlendFunction(4, 4, 4, 0); break;
+            default: break;
+            }
+            esi += 4;
+            break;
+        case 0x0f: {
+            GlideTexture* t = g_glideTexturePtrs[*(u16*)(material(*(u16*)(esi + 2)) + 2)];
+            g_glideCurTex = t;
+            if (!glide_TexBind(t)) {
+                esi += 4;
+                break;
+            }
+            // TMU selection, texture sources, clamp modes, combine, alpha test and mip map mode of the bound texture
+            t = g_glideCurTex;
+            u8 bl;
+            if (t->tmuBlock[0] != NULL) {
+                g_glideTexTmuSel = 0;
+                bl = 1;
+            } else {
+                g_glideTexTmuSel = 1;
+                bl = 0;
+            }
+            if (t->tmuBlock[1] != NULL)
+                bl |= 2;
+            u8 m0 = bl & 1;
+            if (m0) {
+                grTexSource(0, t->tmuBlock[0]->start, 3, (GrTexInfo*)((u8*)t + 0x30));
+                t = g_glideCurTex;
+            }
+            u8 m1 = bl & 2;
+            if (m1) {
+                grTexSource(1, t->tmuBlock[1]->start, 3, t->splitTmu ? &t->info2 : &t->info);
+                t = g_glideCurTex;
+            }
+            if (m0) {
+                u32 x = (u16)~t->flags;
+                grTexClampMode(0, (x >> 9) & 1, (x >> 8) & 1);
+                t = g_glideCurTex;
+            }
+            if (m1) {
+                u32 x = (u16)~t->flags;
+                grTexClampMode(1, (x >> 9) & 1, (x >> 8) & 1);
+                t = g_glideCurTex;
+            }
+            if (bl == 3) {
+                if (t->splitTmu) {
+                    grTexCombine(0, 8, 8, 8, 8, 0, 0);
+                    grTexCombine(1, 1, 0, 1, 0, 0, 0);
+                    t = g_glideCurTex;
+                }
+            } else if (m0) {
+                grTexCombine(0, 1, 0, 1, 0, 0, 0);
+                t = g_glideCurTex;
+            } else {
+                grTexCombine(0, 3, 8, 3, 8, 0, 0);
+                grTexCombine(1, 1, 0, 1, 0, 0, 0);
+                t = g_glideCurTex;
+            }
+            grAlphaTestFunction((((u8*)t)[1] & 0x40) ? 4 : 7);
+            if (m0)
+                grTexMipMapMode(0, ((u8*)t)[0x59] == 1 ? 0 : 1, 0);
+            if (m1) {
+                t = g_glideCurTex;
+                grTexMipMapMode(1, ((u8*)t)[0x59] == 1 ? 0 : 1, 0);
+            }
+            {
+                void* m = material(*(u16*)(esi + 2));
+                u8 on = g_glideLightingOn;
+                g_glideCurMaterial = m;
+                if (on)
+                    light_SetAmbient(m);
+            }
+            esi += 4;
+            break;
+        }
+        case 0x10: {
+            u8 mode = esi[1];
+            if (mode == 0) {
+                grColorCombine(3, 8, 1, 1, 0);
+                if (esi[2] != 0 || (((u8*)g_glideCurTex)[1] & 0x40))
+                    grAlphaCombine(3, 8, 1, 1, 0);
+            } else if (mode == 1) {
+                if (g_glideFlags & 2) {
+                    grColorCombine(3, 1, 0, 1, 0);
+                    if (esi[2]) {
+                        if (((u8*)g_glideCurTex)[1] & 0xac) {
+                            if (g_glideFlags & 0x10)
+                                grAlphaCombine(3, 1, 1, 1, 0);
+                            else
+                                grAlphaCombine(3, 1, 0, 1, 0);
+                        } else {
+                            if (g_glideFlags & 0x10)
+                                grAlphaCombine(1, 0, 1, 2, 0);
+                            else
+                                grAlphaCombine(1, 0, 0, 2, 0);
+                        }
+                    } else if (((u8*)g_glideCurTex)[1] & 0x40) {
+                        grAlphaCombine(3, 8, 1, 1, 0);
+                    }
+                } else {
+                    grColorCombine(3, 1, 1, 1, 0);
+                    if (esi[2]) {
+                        if (((u8*)g_glideCurTex)[1] & 0xac)
+                            grAlphaCombine(3, 1, 1, 1, 0);
+                        else
+                            grAlphaCombine(1, 0, 1, 2, 0);
+                    } else if (((u8*)g_glideCurTex)[1] & 0x40) {
+                        grAlphaCombine(3, 8, 1, 1, 0);
+                    }
+                }
+            }
+            esi += 4;
+            break;
+        }
+        case 0x20: glide_DrawTriGouraud(esi); esi += 0x20; break;
+        case 0x21: glide_DrawTriGouraudTex(esi); esi += 0x38; break;
+        case 0x22: glide_DrawTriGouraud(esi); esi += 0x14; break;
+        case 0x23: glide_DrawTriFlatTex(esi); esi += 0x2c; break;
+        case 0x30: glide_DrawQuadGouraud(esi); esi += 0x28; break;
+        case 0x31: glide_DrawQuadGouraudTex(esi); esi += 0x48; break;
+        case 0x32: glide_DrawQuadFlat(esi); esi += 0x14; break;
+        case 0x33: glide_DrawQuadFlatTex(esi); esi += 0x34; break;
+        case 0x40:
+            glide_DrawSprite2D((u32*)(esi + 0x24), 0, *(f32*)(esi + 4), *(f32*)(esi + 8), *(f32*)(esi + 0xc), *(f32*)(esi + 0x10),
+                               *(f32*)(esi + 0x14), *(f32*)(esi + 0x18), *(f32*)(esi + 0x1c), *(f32*)(esi + 0x20));
+            esi += 0x28;
+            break;
+        case 0x41:
+            glide_DrawTerrainPatch(esi + 4, esi[1]);
+            esi += 0x34;
+            break;
+        case 0x50:
+            light_Add(esi + 4, esi[1]);
+            esi += 0x5c;
+            break;
+        case 0x51:
+            light_FreeObjectLights();
+            esi += 4;
+            break;
+        case 0x52:
+            g_glideLightingOn = esi[1];
+            if (esi[1])
+                light_Prepare();
+            esi += 4;
+            break;
+        case 0x53:
+            light_SetMatrix(*(void**)(esi + 4));
+            esi += 8;
+            break;
+        default:
+            break;      // unknown opcode: the original keeps interpreting the same byte forever
+        }
+    }
+}
+RE_HOOK(0x00573da0, glide_ExecuteDisplayList);
