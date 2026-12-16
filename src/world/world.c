@@ -541,3 +541,65 @@ void __cdecl World_SetDetailTable(const void* table)
     g_WorldDetailTab = table;
 }
 RE_HOOK(0x004D8AA2, World_SetDetailTable);
+
+// ---------------------------------------------------------------------------------------------
+// Visible-area span tables (0x004d616a, 0x004d62b4; were World_EdgeX/EdgeZ). World_ClipSpan scan
+// converts the view polygon in map cells: for each cell row z (from the first vertex row) the
+// left and right x limits. Edges run from a to b with increasing z; x = a.x + (z - a.z) * slope
+// truncated to s16 (ftol). The row of the upper vertex keeps the outer of its two candidates.
+// Both return the next free row index.
+
+#define g_SpanLeft   RE_ARRAY(0x00650750, s16)
+#define g_SpanRight  RE_ARRAY(0x006507F8, s16)
+
+// Shared helpers. The original computes in x87 registers with the slope rounded to f32.
+static inline s16 Span_X(const HalVec3* a, s32 z, f32 slope)
+{
+    return (s16)(s32)(((double)z - a->z) * slope + a->x);
+}
+
+// 0x004d616a: left edge. Going left (slope < 0, or NaN) it fills the rows after a.z up to b.z,
+// ending with b.x; otherwise it starts at a.x (if smaller than what the row has, or row 0) and
+// fills the rows after.
+s32 __cdecl World_ScanLeftEdge(HalVec3* a, HalVec3* b, s32 idx)
+{
+    if (!(b->z > a->z))
+        return idx;
+    s32 z = (s32)a->z;
+    s32 zEnd = (s32)b->z;
+    f32 slope = (b->x - a->x) / (b->z - a->z);
+    if (!(slope >= 0.0f)) {
+        for (; z < zEnd; z++)
+            g_SpanLeft[idx++] = Span_X(a, z + 1, slope);
+        g_SpanLeft[idx] = (s16)(s32)b->x;
+    } else {
+        if (idx == 0 || (f32)g_SpanLeft[idx] > a->x)
+            g_SpanLeft[idx] = (s16)(s32)a->x;
+        for (z++; z <= zEnd; z++)
+            g_SpanLeft[++idx] = Span_X(a, z, slope);
+    }
+    return idx;
+}
+RE_HOOK(0x004D616A, World_ScanLeftEdge);
+
+// 0x004d62b4: right edge, the mirror image (start at a.x when it is larger, or NaN).
+s32 __cdecl World_ScanRightEdge(HalVec3* a, HalVec3* b, s32 idx)
+{
+    if (!(b->z > a->z))
+        return idx;
+    s32 z = (s32)a->z;
+    s32 zEnd = (s32)b->z;
+    f32 slope = (b->x - a->x) / (b->z - a->z);
+    if (!(slope >= 0.0f)) {
+        if (idx == 0 || !((f32)g_SpanRight[idx] >= a->x))
+            g_SpanRight[idx] = (s16)(s32)a->x;
+        for (z++; z <= zEnd; z++)
+            g_SpanRight[++idx] = Span_X(a, z, slope);
+    } else {
+        for (; z < zEnd; z++)
+            g_SpanRight[idx++] = Span_X(a, z + 1, slope);
+        g_SpanRight[idx] = (s16)(s32)b->x;
+    }
+    return idx;
+}
+RE_HOOK(0x004D62B4, World_ScanRightEdge);

@@ -39,7 +39,7 @@
 0046f76e	Box_ContainsPoint	s32 __cdecl Box_ContainsPoint(HalVec3 *p, void *box, s32 ignoreY)	box+0x10 min xyz, box+0x28 size xyz
 0046f820	Model_InitSystem	void __cdecl Model_InitSystem(void)	model directory (96 entries, 25 buckets), sphere slot stack, simple_blocks pool (96 x 0x9c)
 0046f942	Model_FreeAll	void __cdecl Model_FreeAll(void)	
-0046f9ba	Model_CompileNodeTree	void __cdecl Model_CompileNodeTree(void *node, void *skipList)	hal_CompileObject for every object in the node tree not in skipList
+0046f9ba	Model_CompileNodeTree	void __cdecl Model_CompileNodeTree(HalNode *node, void **skipList)	hal_CompileObject for every object in the node tree; skipList: 12-byte entries {obj, ..}, NULL-ended
 0046fa6c	Model_LoadPackage	void __cdecl Model_LoadPackage(char *name, void *tint, u32 texFlags, u32 objFlags)	loads <name>.HMT (materials/textures, halved when texFlags&2/4) and <name>.HOB (models), relocates and registers every model by name. g_OpkgType selects a numbered variant
 004705eb	Model_Exists	s32 __cdecl Model_Exists(char *name)	
 004706d7	Model_CreateInst	ModelInst * __cdecl Model_CreateInst(char *name)	builds a ModelInst (node records 0x4c + object copies 0x44); NULL if the model is unknown
@@ -52,7 +52,7 @@
 0047136c	Model_FindPooledDef	ModelDef * __cdecl Model_FindPooledDef(char *name)	def if it exists and uses the simple block pool
 0047147e	Model_SetLod	void __cdecl Model_SetLod(ModelInst *inst, s32 lod)	
 004715b2	Model_Draw	s32 __cdecl Model_Draw(void *view, ModelInst *inst, ObjFrame *frame, f32 scale)	visibility test (alternate frames), LOD choice, links the instance into the view's draw list; 1 if drawn
-004719a6	Model_IsVisible	u8 __cdecl Model_IsVisible(void *view, ModelInst *inst, ObjFrame *frame, f32 scale)	
+004719a6	Model_IsVisible	u8 __cdecl Model_IsVisible(void *view, ModelInst *inst, ObjFrame *frame, f32 radius)	hal_SphereInView(view, NULL, &frame->pos, radius); inst unused
 004719c9	Model_DrawGrowing	s32 __cdecl Model_DrawGrowing(void *view, ModelInst *inst, ObjFrame *frame, f32 scale, f32 grow)	scale increases with distance (grow * dist/viewDist, capped)
 00471c01	Model_ReleaseSphereSlot	void __cdecl Model_ReleaseSphereSlot(ModelInst *inst)	
 00471c50	Model_FindNode	ModelNode * __cdecl Model_FindNode(ModelInst *inst, char *name, void **outInfo)	by node name (9 chars); outInfo = skeleton entry data
@@ -64,14 +64,14 @@
 00471f3f	Model_GetLocator	s32 __cdecl Model_GetLocator(ModelInst *inst, char *name, s32 sub, ObjFrame *out, HalMatrix *mtx, s32 useMtx)	locator frame in model space (node matrices concatenated); mtx receives the node matrix
 0047213f	Model_GetLocatorEx	s32 __cdecl Model_GetLocatorEx(ModelInst *inst, char *name, s32 sub, s32 *index, ObjFrame *out, HalMatrix *mtx, s32 useMtx)	name NULL: by group index *index; else finds the group and stores its index
 00472398	Model_GetLocatorRaw	ModelLocator * __cdecl Model_GetLocatorRaw(ModelInst *inst, char *name, s32 sub)	
-0047244e	Model_LocatorIterFirst	u8 __cdecl Model_LocatorIterFirst(ModelInst *inst, void *iter)	iter: char name[6], u16 count, ptr next
+0047244e	Model_LocatorIterFirst	u8 __cdecl Model_LocatorIterFirst(ModelInst *inst, void *iter)	iter (0xc): char name[6], u16 count, char *next; name copied with strcpy
 004724c7	Model_LocatorIterNext	u8 __cdecl Model_LocatorIterNext(void *iter)	
 0047253e	HalObjList_SetFlags	void __cdecl HalObjList_SetFlags(void *objList, u32 set, u32 clear)	obj->flags = (flags & ~clear) | set for a HalObject chain
 00472574	HalNodeTree_SetFlags	void __cdecl HalNodeTree_SetFlags(void *node, u32 set, u32 clear)	
 004725d4	Model_RelocObjects	void __cdecl Model_RelocObjects(void *obj, s32 base, s32 texBase, void *matMap, void *skipList)	file offsets to pointers, material ids remapped through matMap
 004727a4	Model_RelocNodes	void __cdecl Model_RelocNodes(void *node, s32 base, s32 texBase, void *matMap, void *skipList)	relocates the node tree and builds each node matrix (pivot, scale, quaternion, translation)
-004729d4	Model_TintObjects	void __cdecl Model_TintObjects(void *objList, void *tint)	vertex colours times tint (float rgb)
-004730ec	Model_TintNodes	void __cdecl Model_TintNodes(void *node, void *tint)	
+004729d4	Model_TintObjects	void __cdecl Model_TintObjects(HalObject *objList, f32 *tint)	mesh vertex colours (rgb) times tint[3], clamped 0..255, in place
+004730ec	Model_TintNodes	void __cdecl Model_TintNodes(HalNode *node, f32 *tint)	Model_TintObjects over the node tree
 # --- src/main/GameEvents.c
 00469c20	GameEvents_Reset	s32 __cdecl GameEvents_Reset(void)	clears all 48 DeferredCall slots
 00469c51	GameEvents_Update	s32 __cdecl GameEvents_Update(f32 dt)	fires DeferredCalls whose flag/counter condition holds (kind 0) or whose delay ran out (kind 1)
@@ -329,11 +329,11 @@
 004c80f7	Missile_PickTarget	s32 __cdecl Missile_PickTarget(ObjFrame *frame, s32 max, f32 range, f32 coneDeg, u16 *out)	cone query of lists 0x1f,5,6,7; repeats targets to fill max
 004c81cd	Missile_InitSlots	void __cdecl Missile_InitSlots(void)	4 free slots
 # text table (misfiled in weapons; used by TextResource.c)
-004c8210	TextTable_Load	void __cdecl TextTable_Load(char *name)	[I]
+004c8210	TextTable_Load	s32 __cdecl TextTable_Load(char *name)	lngm.dat: "KEY<TAB>text" lines, "RCNE" header = XOR 0xdd; sorted index; returns 1, 0 if no file
 004c84c9	TextTable_CompareKeys	s32 __cdecl TextTable_CompareKeys(char **a, char **b)	qsort/bsearch comparator
 004c84e2	TextTable_Free	void __cdecl TextTable_Free(void)	
-004c8516	TextTable_GetString	char * __cdecl TextTable_GetString(char *key, char *out, s32 max)	[I]
-004c863d	TextTable_Parse	void __cdecl TextTable_Parse(char *text)	[I]
+004c8516	TextTable_GetString	char * __cdecl TextTable_GetString(char *key)	"\\KEY\\default" -> table text for KEY (else default); other strings unchanged
+004c863d	TextTable_Parse	s32 __cdecl TextTable_Parse(char *dst, char *src)	C escapes; returns the length
 # terrain queries (misfiled in weapons; world heightmap 0x703fa0..)
 004c8ba0	World_GetHeight	f32 __cdecl World_GetHeight(f32 x, f32 z, void *cache, WorldHit *out)	ground height at (x,z); out (may be NULL) gets the normal
 004c8fb1	World_GetHeightEx	f32 __cdecl World_GetHeightEx(f32 x, f32 z, void *cache, WorldHit *out)	height including objects [I]
@@ -359,8 +359,8 @@
 004cd254	Sky_LoadClouds	void __cdecl Sky_LoadClouds(void *vars)	gnrc_stuff_tl_clouds
 004cd807	Sky_DrawClouds	void __cdecl Sky_DrawClouds(void *vars, void *view)	[I]
 004cdf16	Sky_BuildDome	void __cdecl Sky_BuildDome(void *vars)	level colours (Level_GetColor1C) [I]
-004ce8d0	Sky_SunAngle	void __cdecl Sky_SunAngle(void *vars)	[I]
-004cea38	Sky_SetupSun	void __cdecl Sky_SetupSun(void *vars)	[I]
+004ce8d0	Sky_SunAngle	void __cdecl Sky_SunAngle(ObjFrame *cam, void *sky)	links the 5 dome segment pairs around the view heading (all 8 when |fwd.y| > 0.7) into the dome object list
+004cea38	Sky_SetupSun	void __cdecl Sky_SetupSun(HalVec3 *out, f32 scale, f32 rx, f32 ry, f32 rz)	moon/sun direction from the level light direction; quirk: zero test checks x twice
 004ceb01	Sky_DrawSunFlare	void __cdecl Sky_DrawSunFlare(void *vars, void *view)	[I] lens flare in screen space
 # --- src/world/tile_cache.c
 004cf5e0	TileCache_Init	void __cdecl TileCache_Init(void)	cached_tiles_pool, cnorm_pool, tile_dcol_bufs
@@ -385,16 +385,16 @@
 004d3e73	TileLight_Fade	void __cdecl TileLight_Fade(void *tile)	[I]
 004d40e1	Shockwave_Handler	s32 __cdecl Shockwave_Handler(GameObj *obj, s16 msg, void *data)	ground ripple / shockwave object [I]
 004d4774	Shockwave_Deform	void __cdecl Shockwave_Deform(void *vars, f32 dt)	[I]
-004d4c90	L3d_ReadRecordA	void __cdecl L3d_ReadRecordA(void *rec)	[I]
-004d4e2b	L3d_ReadRecordB	void __cdecl L3d_ReadRecordB(void *rec)	[I]
+004d4c90	L3d_MarkTiles8000	void __cdecl L3d_MarkTiles8000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordA) map cells in the world rectangle |= 0x8000, tile record flag |= 1
+004d4e2b	L3d_MarkTiles4000	void __cdecl L3d_MarkTiles4000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordB) map cells |= 0x4000, tile record flag |= 2
 # --- src/world/world.c
 004d4fc6	World_Handler	s32 __cdecl World_Handler(GameObj *obj, s16 msg, void *data)	terrain object: draw message builds the visible tile set
 004d5543	World_Draw	void __cdecl World_Draw(void *view)	[I]
 004d57d2	World_AgeTiles	void * __cdecl World_AgeTiles(void)	calls TileCache_Age; result unused by World_Draw
 004d57dc	World_DrawPatches	void __cdecl World_DrawPatches(void *view)	[I]
 004d5b20	World_ClipSpan	void __cdecl World_ClipSpan(void *a)	asserts xa != xb [I]
-004d616a	World_EdgeX	void __cdecl World_EdgeX(void *a)	[I]
-004d62b4	World_EdgeZ	void __cdecl World_EdgeZ(void *a)	[I]
+004d616a	World_ScanLeftEdge	s32 __cdecl World_ScanLeftEdge(HalVec3 *a, HalVec3 *b, s32 idx)	(was World_EdgeX) left span table 00650750 per map row; returns the next row index
+004d62b4	World_ScanRightEdge	s32 __cdecl World_ScanRightEdge(HalVec3 *a, HalVec3 *b, s32 idx)	(was World_EdgeZ) right span table 006507f8
 004d63ff	World_BuildPatch	void __cdecl World_BuildPatch(void *a)	[I]
 004d6a50	World_DrawTiles	void __cdecl World_DrawTiles(void *view)	[I]
 004d72e8	World_LoadCodes	void __cdecl World_LoadCodes(void)	tile code table ("codes") [I]
@@ -413,8 +413,8 @@
 # --- src/world/world_water.c
 004d8e50	World_LoadHeightmap	void __cdecl World_LoadHeightmap(void)	hmap_buffer_t[0/1] [I]
 004d92a3	Water_Update	void __cdecl Water_Update(f32 dt)	[I] per frame from GameLoop_Run
-004d9713	Water_DrawTile	void __cdecl Water_DrawTile(void *a)	[I]
-004d98ed	Water_TileLevel	s32 __cdecl Water_TileLevel(void *a)	[I]
+004d9713	Water_DrawTile	void __cdecl Water_DrawTile(void *tile)	tile samples (+0x44) -> this frame water heights (flag 0x40 all water) or a per-frame mixed copy
+004d98ed	Water_TileLevel	u32 * __cdecl Water_TileLevel(void *tile)	vertex dwords (+0x54) with water ones from the parity template; quirk: sets byte +0x57 = 1
 004d99bc	World_InitTexAnims	void __cdecl World_InitTexAnims(u32 start)	(was WorldPc_ResetTextures) PC build: clears the count and returns; the record parser after it is dead code
 004d9b71	World_UpdateTexAnims	void __cdecl World_UpdateTexAnims(f32 dt)	(was Water_Animate) advance animated terrain textures, at most 4 code switches per frame
 004d9ceb	World_GetTexAnim	u32 __cdecl World_GetTexAnim(s32 i, u16 **frames)	(was WorldPc_GetTexture) frame count (0 = none) and frame pairs
