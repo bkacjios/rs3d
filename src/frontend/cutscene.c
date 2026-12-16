@@ -1444,3 +1444,66 @@ u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
     return script;
 }
 RE_HOOK(0x0042A133, Cutscene_LoadScript);
+
+RE_FUNC(0x0058AEB7, u32, __fastcall, sndUpdateListener, (void* li, HalVec3* pos, HalVec3* vel, HalVec3* fwd, HalVec3* up, u8 vol));
+RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
+RE_FUNC(0x00568A50, f32, __fastcall, hal_VecLength, (HalVec3* v));
+
+// 0042e358: position the sound listener at the camera (view+0x24..: position, +8/+0x14/+0x20 the
+// forward axis, +4/+0x10/+0x1c negated as up). The listener velocity is the position change over
+// dt, limited to 50 units/s-ish (scaled by 50 / (1.5 * speed) when faster than 50). Then every
+// craft slot with flag 2 in byte +3 updates its 3D emitter (+0xbc) with its position (+0x70), velocity
+// from the previous position (+0x7c) and volume (+0x100; 0 for state 1), and stores the position.
+// x87 double precision for the sub/div steps.
+void __cdecl Cutscene_UpdateSound3D(u8* script, u8* view, f32 dt)
+{
+    f32* camPos = (f32*)(view + 0x24);
+    HalVec3 pos = {camPos[0], camPos[1], camPos[2]};
+    HalVec3 vel;
+    f32* prev = (f32*)0x00646230;
+    if (dt > 0.0f) {
+        vel.x = (f32)(((double)pos.x - (double)prev[0]) / (double)dt);
+        vel.y = (f32)(((double)pos.y - (double)prev[1]) / (double)dt);
+        vel.z = (f32)(((double)pos.z - (double)prev[2]) / (double)dt);
+    } else {
+        vel.x = 0.0f;
+        vel.y = 0.0f;
+        vel.z = 0.0f;
+    }
+    prev[0] = pos.x;
+    prev[1] = pos.y;
+    prev[2] = pos.z;
+    f32 len = hal_VecLength(&vel);
+    if (len > 50.0f) {
+        vel.x = (f32)((50.0 / ((double)len * 1.5)) * (double)vel.x);
+        vel.y = (f32)((50.0 / ((double)len * 1.5)) * (double)vel.y);
+        vel.z = (f32)((50.0 / ((double)len * 1.5)) * (double)vel.z);
+    }
+    f32* vw = (f32*)view;
+    HalVec3 fwd = {vw[2], vw[5], vw[8]};
+    HalVec3 up = {-vw[1], -vw[4], -vw[7]};
+    sndUpdateListener((void*)0x00647538, &pos, &vel, &fwd, &up, 0x7f);
+
+    for (u16 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8* slot = g_CsSlots + (u32)i * 0x13c;
+        if (!(slot[3] & 2))
+            continue;
+        f32 vol = (f32)(s32)(slot[0] == 1 ? 0 : slot[0x100]);
+        f32* sp = (f32*)(slot + 0x70);
+        f32* sprev = (f32*)(slot + 0x7c);
+        HalVec3 ev;
+        ev.x = (f32)((double)sp[0] - (double)sprev[0]);
+        ev.y = (f32)((double)sp[1] - (double)sprev[1]);
+        ev.z = (f32)((double)sp[2] - (double)sprev[2]);
+        if (dt > 0.0f) {
+            ev.x = (f32)((1.0 / (double)dt) * (double)ev.x);
+            ev.y = (f32)((1.0 / (double)dt) * (double)ev.y);
+            ev.z = (f32)((1.0 / (double)dt) * (double)ev.z);
+        }
+        snd3d_SetEmitter(slot + 0xbc, (HalVec3*)sp, &ev, (u8)(s32)vol);
+        sprev[0] = sp[0];
+        sprev[1] = sp[1];
+        sprev[2] = sp[2];
+    }
+}
+RE_HOOK(0x0042E358, Cutscene_UpdateSound3D);
