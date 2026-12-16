@@ -988,3 +988,203 @@ u8 __cdecl Cutscene_CreateTurret(const char* name, char* dst, void* obj, u8 c)
     return isTurret;
 }
 RE_HOOK(0x0042EDB4, Cutscene_CreateTurret);
+
+RE_FUNC(0x0056EA70, u8, __fastcall, hal_SetBorderColor, (u8 r, u8 g, u8 b));
+RE_FUNC(0x0056DF70, u8, __fastcall, hal_SetClearRectList, (void* list));
+RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
+RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
+RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056E330, u8, __cdecl, hal_FinishView, (void));
+RE_FUNC(0x0048BD5C, void, __cdecl, Subtitles_Draw, (void* view));
+RE_FUNC(0x0043AA6F, FontLayer*, __cdecl, LayerPool_BuildDrawList, (LayerPool* p));
+
+// 0042a96d: render the cutscene frame. While the pause counter (byte 006474b8) is positive: one
+// black view with only the subtitles. Otherwise 1) the 3D lists (0x646798) with the border colour
+// 00703f88 and the backdrop layers of pool 00647644, 2) the second list (0x64679c, or its head's
+// first link when byte 00646820 is set) with no layers, 3) the original lists plus the subtitle pool
+// 0064623c, and 4) the optional Y-wing model (00646824) alone with a narrow view (+0x24 = 0.1171875,
+// +0x28 = 27.34375). `flag` is the cutscene type (0x13 / 10 change the border setup).
+void __cdecl Cutscene_RenderView(u32* v, s8 flag)
+{
+    if (RE_GLOBAL(0x006474B8, u8) > 0) {
+        hal_SetBorderColor(0, 0, 0);
+        hal_SetClearRectList(NULL);
+        hal_SetBorderFlagA(1);
+        v[0] = 0;
+        v[2] = 0;
+        v[3] = 0;
+        Subtitles_Draw(v);
+        hal_RenderView(v);
+        RE_GLOBAL(0x006474B8, u8)--;
+        return;
+    }
+    if ((u8)flag != 0x13) {
+        if ((u8)flag == 10) {
+            hal_SetBorderFlagA(0);
+        } else if (RE_GLOBAL(0x006465A8, u32) == 0) {
+            hal_SetBorderFlagA(0);
+        } else {
+            hal_SetClearRectList((void*)0x006465A8);
+            hal_SetBorderFlagA(1);
+        }
+    } else {
+        hal_SetBorderFlagA(1);
+    }
+    u32 savedList = v[0];
+    v[0] = RE_GLOBAL(0x00646798, u32);
+    v[2] = 0;
+    v[3] = (u32)LayerPool_BuildDrawList(RE_GLOBAL(0x00647644, LayerPool*));
+    hal_SetBorderColor(RE_GLOBAL(0x00703F88, u8), RE_GLOBAL(0x00703F89, u8), RE_GLOBAL(0x00703F8A, u8));
+    hal_RenderView(v);
+    hal_FinishView();
+    hal_SetBorderFlagA(0);
+    v[3] = 0;
+    v[0] = RE_GLOBAL(0x0064679C, u32);
+    if (RE_GLOBAL(0x00646820, u8))
+        v[0] = *(u32*)v[0];
+    hal_RenderView(v);
+    hal_FinishView();
+    v[0] = savedList;
+    v[2] = (u32)LayerPool_BuildDrawList(RE_GLOBAL(0x0064623C, LayerPool*));
+    Subtitles_Draw(v);
+    hal_RenderView(v);
+
+    u32* ywing = RE_GLOBAL(0x00646824, u32*);
+    if (ywing && RE_GLOBAL(0x00647754, u8)) {
+        hal_FinishView();
+        hal_RenderView(v);
+        u32 saveA = v[9];
+        u32 saveB = v[10];
+        v[9] = 0x3df00000;
+        v[10] = 0x41dac000;
+        hal_SetBorderFlagA(1);
+        hal_SetBorderFlagC(0);
+        hal_SetBorderFlagB(1);
+        hal_SetClearRectList(NULL);
+        v[0] = 0;
+        ywing = RE_GLOBAL(0x00646824, u32*);
+        ywing[3] = v[0];
+        if (ywing[3] != 0)
+            ((u32*)ywing[3])[1] = (u32)&ywing[3];
+        ywing[4] = 0;
+        v[0] = (u32)&ywing[3];
+        hal_RenderView(v);
+        hal_SetBorderFlagC(1);
+        hal_SetBorderFlagA(0);
+        v[9] = saveA;
+        v[10] = saveB;
+    }
+}
+RE_HOOK(0x0042A96D, Cutscene_RenderView);
+
+// 004312ae: walk the script records: kind 0x15 stores its word at +8 in 006475c8 (the turret
+// effects flag); with the medal-cutscene flag (0070426c) set and tier 0 kind 6/0 records turn
+// into kind 7 / model 0x1b; kind 0x12 records name the craft model of slot (+8 or +0xc when
+// craft == 5): the model path is copied to obj+0x13d8+slot*0x4c, craft 5 slot 0x63 stops the scan.
+void __cdecl Cutscene_LoadCraftModel(u8* obj, s8 craft)
+{
+    static const char* const models[9] = {"pl_crafts/xwing", "pl_crafts/ywing", "pl_crafts/awing",
+                                          "pl_crafts/vwing", "pl_crafts/snowspeeder", "pl_crafts/falcon",
+                                          "tie_inter", "pl_crafts/t16", "koelsch"};
+    for (u32 i = 0; i < *(u16*)(obj + 0x4e); i++) {
+        u32* rec = (u32*)(obj + 0x58 + i * 0x18);
+        if (rec[0] == 0x15)
+            RE_GLOBAL(0x006475C8, u16) = *(u16*)&rec[2];
+        if (RE_GLOBAL(0x0070426C, u8) != 0 && RE_GLOBAL(0x00647620, u8) == 0) {
+            if (rec[0] == 6 && rec[2] == 0x1b)
+                rec[0] = 7;
+            if (rec[0] == 0) {
+                rec[0] = 7;
+                rec[2] = 0x1b;
+            }
+        }
+        if (rec[0] == 0x12) {
+            u32 slot = rec[2];
+            if (rec[3] != 0 && (u8)craft == 5) {
+                slot = rec[3];
+                if (slot == 0x63)
+                    return;
+            }
+            if ((u8)craft <= 8)
+                crt_strcpy((char*)(obj + 0x13d8 + slot * 0x4c), models[(u8)craft]);
+        }
+    }
+}
+RE_HOOK(0x004312AE, Cutscene_LoadCraftModel);
+
+RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
+RE_FUNC(0x0056EA60, u8, __fastcall, hal_EnableFog, (u8 on));
+RE_FUNC(0x004D7BE6, void, __cdecl, World_Init, (u32 worldId));
+RE_FUNC(0x004D8A8C, void, __cdecl, World_SetDetail, (f32 a, f32 b));
+RE_FUNC(0x004D8A7F, void, __cdecl, World_SetVar6507f4, (f32 v));
+RE_FUNC(0x0046DB96, u16, __cdecl, Obj_Create, (void* handler, void* params, u16 flags, s8 priority));
+RE_FUNC(0x004D4FC6, s32, __cdecl, World_Handler, (void* obj, s16 msg, void* data));
+RE_FUNC(0x00431F8F, Backdrop*, __cdecl, Cutscene_CreateBackdrop, (const char* name, u16 w, u16 h, s8 mode));
+RE_FUNC(0x004C632F, void, __cdecl, Weapons_Init, (void));
+RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
+RE_FUNC(0x0048882E, void, __cdecl, SongMgr_ClearBoxStates, (void));
+RE_FUNC(0x004731E0, void, __cdecl, Particle_Init, (void));
+RE_FUNC(0x0048AF00, u8, __cdecl, Speech_Init, (u8 packageId, u8 volume));
+
+// 0042a465: set up the 3D world for the cutscene of `level`: world model/fog, the world node, then
+// per-level extras: 2 darker fog; 3 (medal flag 0070426c) a "big_cor" backdrop and the fire ramps;
+// 6 the AT-ST/AT-AT packages; 0xf "wrld_dvfx"; 0x13 the three backdrops ("nin_pc", "f5", "factor"),
+// white border and light fog. Then weapons, texture animation, boxes, particles and speech.
+void __cdecl Cutscene_SetupWorld(u32 level)
+{
+    Model_InitSystem();
+    *(u32*)0x00703F44 = 0x3f666666;
+    *(u32*)0x00703DC4 = 0x40a00000;
+    hal_EnableFog(1);
+    World_Init(*(u16*)(0x005EDF68 + level * 2));
+    World_SetDetail(16.0f, 24.0f);
+    {
+        u32 bits = 0x3fb4b4b5;
+        World_SetVar6507f4(*(f32*)&bits);
+    }
+    *(u16*)0x00704260 = Obj_Create((void*)World_Handler, NULL, 4, 0x64);
+    CS_ASSERT(*(u16*)0x00704260 != 0xffff, "world_node_id != NODE_NIL", 0x593);
+    switch (level) {
+    case 2:
+        *(u32*)0x00703F44 = 0x3e99999a;
+        break;
+    case 3:
+        if (RE_GLOBAL(0x0070426C, u8) != 0) {
+            RE_GLOBAL(0x00703F88, u8) = 0;
+            RE_GLOBAL(0x00703F89, u8) = 0;
+            RE_GLOBAL(0x00703F8A, u8) = 0;
+            RE_GLOBAL(0x006475CC, Backdrop*) = Cutscene_CreateBackdrop("big_cor", 0x40, 0x20, 0);
+            LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x006475CC, Backdrop*)), 0x14);
+            Cutscene_InitFire();
+        }
+        break;
+    case 6:
+        Model_LoadPackage("imp_stuff/atst", NULL, 1, 0);
+        Model_LoadPackage("imp_stuff/atat", NULL, 1, 0);
+        break;
+    case 0xf:
+        Model_LoadPackage("imp_stuff/wrld_dvfx", NULL, 0, 0);
+        break;
+    case 0x13:
+        World_SetVar6507f4(1.0f);
+        RE_GLOBAL(0x00703F88, u8) = 0xff;
+        RE_GLOBAL(0x00703F89, u8) = 0xff;
+        RE_GLOBAL(0x00703F8A, u8) = 0xff;
+        RE_GLOBAL(0x00646714, Backdrop*) = Cutscene_CreateBackdrop("nin_pc", 0x40, 0x20, 0);
+        RE_GLOBAL(0x0064682C, Backdrop*) = Cutscene_CreateBackdrop("f5", 0x40, 0x20, 0);
+        RE_GLOBAL(0x00646710, Backdrop*) = Cutscene_CreateBackdrop("factor", 0x80, 0x20, 1);
+        LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646714, Backdrop*)), 0x14);
+        LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x0064682C, Backdrop*)), 0x16);
+        LayerPool_Add(RE_GLOBAL(0x00647644, LayerPool*), Cutscene_GetBackdropLayer(RE_GLOBAL(0x00646710, Backdrop*)), 0x14);
+        *(u32*)0x00703F44 = 0x3f79999a;
+        *(u32*)0x00703DC4 = 0x40a00000;
+        break;
+    }
+    Weapons_Init();
+    TexAnim_Init(0x10);
+    SongMgr_ClearBoxStates();
+    Particle_Init();
+    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+}
+RE_HOOK(0x0042A465, Cutscene_SetupWorld);
