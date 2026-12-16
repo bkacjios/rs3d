@@ -2,6 +2,7 @@
 // The state block lives in the original image (g_d3d at 0073a500, g_ddraw at 0072b580).
 #include "re/hook.h"
 #include "renderer/d3d.h"
+#include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #define g_d3d   RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw RE_GLOBAL(0x0072b580, DDrawState)
@@ -52,6 +53,9 @@ void d3d_Flip(void)
         hr = g_d3d.primary->lpVtbl->Flip(g_d3d.primary, NULL, 9);
     if (hr == DDERR_SURFACELOST_)
         g_ddraw.dd4->lpVtbl->RestoreAllSurfaces(g_ddraw.dd4);
+    // WINDOWED: the flip swapped the offscreen chain; show its new front in the window.
+    if (windowed_Enabled())
+        windowed_PresentFlip(g_d3d.flags & D3D_FLAG_VSYNC);
 }
 RE_HOOK(0x00578c10, d3d_Flip);
 
@@ -185,6 +189,14 @@ RE_HOOK(0x0057c3b0, d3d_LockFrameBuffer);
 u8 d3d_UnlockFrameBuffer(void)
 {
     IDirectDrawSurface4* surf = g_d3dBackLocked ? g_d3d.backBuffer : g_d3d.primary;
+    // WINDOWED: CPU writes to the front buffer (Fett shell, cursor sprite) are on screen at once in full screen;
+    // show them in the window too.
+    if (windowed_Enabled()) {
+        u8 ok = surf->lpVtbl->Unlock(surf, NULL) == 0;
+        if (!g_d3dBackLocked)
+            windowed_Present();
+        return ok;
+    }
     return surf->lpVtbl->Unlock(surf, NULL) == 0;
 }
 RE_HOOK(0x0057c4b0, d3d_UnlockFrameBuffer);
@@ -221,6 +233,9 @@ RE_HOOK(0x0057c120, d3d_EnumZBufferCallback);
 // 0057c170: release viewport, device, Direct3D and the primary surface.
 void d3d_ReleaseDevice(void)
 {
+    // WINDOWED: stop presenting from the flip chain released below.
+    if (windowed_Enabled())
+        windowed_ReleaseDevice();
     g_d3d.viewport->lpVtbl->Release(g_d3d.viewport);
     g_d3d.device->lpVtbl->Release(g_d3d.device);
     g_d3d.d3d->lpVtbl->Release(g_d3d.d3d);
@@ -267,6 +282,9 @@ RE_HOOK(0x0057c240, d3d_Shutdown);
 // 0xc11 = FULLSCREEN|EXCLUSIVE|ALLOWREBOOT|NOWINDOWCHANGES? and the game mode again).
 void d3d_Suspend(void)
 {
+    // WINDOWED: no display mode to restore and no exclusive level to drop.
+    if (windowed_Enabled())
+        return;
     g_ddraw.dd4->lpVtbl->RestoreDisplayMode(g_ddraw.dd4);
     g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc08);
 }
@@ -274,6 +292,9 @@ RE_HOOK(0x0057c270, d3d_Suspend);
 
 void d3d_Resume(void)
 {
+    // WINDOWED: stay DDSCL_NORMAL; re-taking 0xc11 would switch to exclusive full screen.
+    if (windowed_Enabled())
+        return;
     g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc11);
     g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, g_d3d.width, g_d3d.modeHeight, g_d3d.bpp, 0, 0);
 }

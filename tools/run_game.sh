@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Launch Rogue Squadron 3D under Wine.
 #
-#   tools/run_game.sh [--original] [--desktop WxH] [--timeout SEC] [--shot SEC] [-- args...]
+#   tools/run_game.sh [--original] [--windowed] [--desktop WxH] [--timeout SEC] [--shot SEC] [-- args...]
 #
 #   --original     run work/game/original.exe (unmodified) instead of the
 #                  patched "ROGUE SQUADRON.EXE" that loads rogue_re.dll
 #   --desktop WxH  size of the Wine virtual desktop (default 800x600). The game
-#                  ALWAYS runs inside a virtual desktop, never on the real display.
+#                  runs inside a virtual desktop, never on the real display (except --windowed).
+#   --windowed     hooked mode only: set RE_WINDOWED=1 (rogue_re.dll, src/dx_glue/windowed.c: DDSCL_NORMAL,
+#                  no display-mode change, a normal decorated window of the game resolution) and run WITHOUT
+#                  a virtual desktop, as a plain window on the real display. The prefix forces a virtual
+#                  desktop for every program (HKCU\Software\Wine\Explorer "Desktop", tools/setup_wine.sh),
+#                  so that value is removed for the run and restored afterwards. --shot is not supported.
 #   --timeout SEC  kill the game after SEC seconds (for unattended tests)
 #   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot of the Wine desktop to
 #                  work/logs/<run>.<SEC>s.png (build/wshot.exe + ImageMagick `magick`)
@@ -29,10 +34,11 @@ export WINEPREFIX="$WORK/wineprefix"
 export WINEDEBUG="${WINEDEBUG:--all}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
 
-EXE="ROGUE SQUADRON.EXE"; MODE=hooked; DESKTOP="800x600"; TIMEOUT=0; SHOT=0; INPUT=""; FRESH=0
+EXE="ROGUE SQUADRON.EXE"; MODE=hooked; DESKTOP="800x600"; TIMEOUT=0; SHOT=0; INPUT=""; FRESH=0; WINDOWED=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --original) EXE="original.exe"; MODE=original ;;
+        --windowed) WINDOWED=1 ;;
         --desktop)  DESKTOP="$2"; shift ;;
         --timeout)  TIMEOUT="$2"; shift ;;
         --shot)     SHOT="$2"; shift ;;
@@ -45,6 +51,11 @@ while [ $# -gt 0 ]; do
 done
 
 [ -f "$WINEPREFIX/system.reg" ] || { echo "run tools/setup_wine.sh first" >&2; exit 1; }
+if [ "$WINDOWED" = 1 ]; then
+    # The unmodified EXE would go exclusive full screen on the real display.
+    [ "$MODE" = hooked ] || { echo "--windowed needs the hooked EXE (windowed mode is in rogue_re.dll)" >&2; exit 2; }
+    [ "$SHOT" = 0 ] || { echo "--shot needs the virtual desktop; not with --windowed" >&2; exit 2; }
+fi
 if [ "$MODE" = hooked ]; then
     DLL="${RE_DLL:-$ROOT/decomp/build/rogue_re.dll}"   # RE_DLL: run a pinned DLL copy
     [ -f "$DLL" ] && cp "$DLL" "$GAME/rogue_re.dll"
@@ -76,7 +87,18 @@ if [ -n "$INPUT" ]; then
     [ "$MODE" = hooked ] || { echo "--input needs the hooked EXE (the replayer is in rogue_re.dll)" >&2; exit 2; }
     export RE_INPUT="$(winepath -w "$INPUT")"
 fi
-wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
+if [ "$WINDOWED" = 1 ]; then
+    export RE_WINDOWED=1
+    # Drop the prefix's default virtual desktop for this run; put it back on exit.
+    EXPKEY='HKCU\Software\Wine\Explorer'
+    OLDDESK=$(wine reg query "$EXPKEY" /v Desktop 2>/dev/null | tr -d '\r' | awk '$1 == "Desktop" { print $3 }')
+    restore_desktop() { [ -n "$OLDDESK" ] && wine reg add "$EXPKEY" /v Desktop /d "$OLDDESK" /f >/dev/null 2>&1; }
+    trap restore_desktop EXIT
+    wine reg delete "$EXPKEY" /v Desktop /f >/dev/null 2>&1
+    wine "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
+else
+    wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
+fi
 PID=$!
 echo "run $RUN (pid $PID), logs in $LOG.*"
 

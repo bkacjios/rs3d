@@ -5,6 +5,7 @@
 #include "re/hook.h"
 #include "platform/gsys.h"
 #include "renderer/d3d.h"
+#include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
@@ -374,10 +375,13 @@ u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 bor
     g_d3d.modeHeight = (s16)(height + borderTop + borderBottom);
     g_d3d.bpp = (u8)bpp;
     g_d3d.width = width;
-    hr = g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, width, g_d3d.modeHeight, bpp & 0xff, 0, 0);
-    if (hr) {
-        d3d_ReportError((const char*)0x0063d544, hr);
-        goto fail;
+    // WINDOWED: no display-mode change in a window.
+    if (!windowed_Enabled()) {
+        hr = g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, width, g_d3d.modeHeight, bpp & 0xff, 0, 0);
+        if (hr) {
+            d3d_ReportError((const char*)0x0063d544, hr);
+            goto fail;
+        }
     }
 
     memset(&desc, 0, sizeof(desc));
@@ -385,7 +389,13 @@ u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 bor
     desc.dwFlags = 0x21;                // CAPS | BACKBUFFERCOUNT
     desc.ddsCaps.dwCaps = 0x6218;       // PRIMARY | FLIP | COMPLEX | 3DDEVICE | VIDEOMEMORY
     desc.dwBackBufferCount = 1;
-    hr = g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &g_d3d.primary, NULL);
+    // WINDOWED: an offscreen flip chain of the mode size stands in for the primary flip chain; the back buffer
+    // below is fetched from it with the same GetAttachedSurface.
+    if (windowed_Enabled())
+        hr = windowed_CreateSurfaces(g_ddraw.dd4, (u32)(s32)width, (u32)(s32)g_d3d.modeHeight, bpp & 0xff,
+                                     &g_d3d.primary);
+    else
+        hr = g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &g_d3d.primary, NULL);
     if (hr) {
         d3d_ReportError((const char*)0x0063d558, hr);
         g_ddraw.dd4->lpVtbl->RestoreDisplayMode(g_ddraw.dd4);
@@ -584,8 +594,10 @@ u8 __fastcall ddraw_Init(u8 driver, u32 unused, u32 device)
         if (g_ddraw.dd4->lpVtbl->GetDeviceIdentifier(g_ddraw.dd4, &g_ddraw.ident, 0) == 0) {
             g_ddraw.driverCaps.dwSize = 0x17c;
             g_ddraw.helCaps.dwSize = 0x17c;
+            // WINDOWED: DDSCL_NORMAL on a normal window instead of exclusive full screen (0xc11).
+            u32 coop = windowed_Enabled() ? windowed_Setup(g_hMainWnd) : 0xc11;
             if (g_ddraw.dd->lpVtbl->GetCaps(g_ddraw.dd, &g_ddraw.driverCaps, &g_ddraw.helCaps) == 0 &&
-                g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc11) == 0)
+                g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, coop) == 0)
                 return 1;
         }
         g_ddraw.dd4->lpVtbl->Release(g_ddraw.dd4);
@@ -598,6 +610,9 @@ RE_HOOK(0x005812c0, ddraw_Init);
 // 005814e0: release IDirectDraw4, the unused second interface and IDirectDraw (each if present).
 void ddraw_Shutdown(void)
 {
+    // WINDOWED: release the desktop primary and its clipper while IDirectDraw4 is still alive.
+    if (windowed_Enabled())
+        windowed_Shutdown();
     if (g_ddraw.dd4)
         g_ddraw.dd4->lpVtbl->Release(g_ddraw.dd4);
     if (g_ddraw.unk_004)

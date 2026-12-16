@@ -1,0 +1,322 @@
+// WINDOWED: optional windowed mode (env RE_WINDOWED=1). Not original code; the default build path never
+// reaches anything in this file.
+//
+// The original runs DirectDraw in exclusive full-screen mode: SetDisplayMode, a primary flip chain
+// (primary + back buffer) and Flip. Windowed, the game keeps the same two-surface model but the chain is
+// an OFFSCREEN complex flip chain of the game resolution and bit depth (DDSCL_NORMAL allows that; a
+// primary flip chain would need exclusive mode):
+//   g_d3d.primary    = front of the offscreen chain (what the game "shows"; the Fett shell and the cursor
+//                      sprite draw into it with Lock, src/Libs/crazyBastard/source/videoRogue/Pcvidi.c)
+//   g_d3d.backBuffer = its attached back buffer (D3D render target, z-buffer attached), unchanged code
+// d3d_Flip still calls Flip on that chain (same front/back swap semantics as full screen); afterwards,
+// and after every unlock of the front buffer, the front is Blt to the real desktop primary through a
+// clipper on the main window. 16-bit surfaces on a 32-bit desktop are converted by the Blt.
+//
+// The main window (a full-screen WS_POPUP) gets a normal caption and is sized so its client area is the
+// game mode. A subclass procedure in front of gsys_MainWndProc (which stays the original) repaints from
+// the front buffer on WM_PAINT, shows the arrow cursor outside the client area (the original hides the
+// cursor everywhere), and confines the cursor to the client area while the window is active.
+//
+// Mouse: the game reads DirectInput relative deltas (DISCL_NONEXCLUSIVE|DISCL_FOREGROUND) and draws its
+// own cursor sprite, so the shell UI follows the deltas exactly as in full screen. The system cursor is
+// invisible over the client area; ClipCursor keeps it (and the clicks Windows sees) inside the window, so
+// a click can never land on another application while the game cursor is still inside.
+// Focus loss: kept as the original. WM_ACTIVATEAPP clears g_AppActive, hal_EndFrame sleeps (the game
+// pauses, sound stops, DirectInput drops the foreground mouse); d3d_Suspend / d3d_Resume are skipped
+// (no display mode to restore, no exclusive level to re-take). The cursor clip is released on
+// deactivation and taken again once the cursor is back over the client area of the active window.
+#include <windows.h>
+#include <string.h>
+#include "re/hook.h"
+#include "windowed.h"
+
+#define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
+#define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
+
+enum {
+    DDSCL_NORMAL_ = 0x8,
+    DDSD_CAPS_ = 0x1, DDSD_HEIGHT_ = 0x2, DDSD_WIDTH_ = 0x4, DDSD_BACKBUFFERCOUNT_ = 0x20, DDSD_PIXELFORMAT_ = 0x1000,
+    DDSCAPS_COMPLEX_ = 0x8, DDSCAPS_FLIP_ = 0x10, DDSCAPS_OFFSCREENPLAIN_ = 0x40, DDSCAPS_PRIMARYSURFACE_ = 0x200,
+    DDSCAPS_3DDEVICE_ = 0x2000, DDSCAPS_VIDEOMEMORY_ = 0x4000,
+    DDPF_RGB_ = 0x40,
+    DDBLT_WAIT_ = 0x01000000,
+    DDERR_SURFACELOST__ = (int)0x887601C2,
+    WIN_STYLE = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+};
+
+// IDirectDrawClipper: renderer/dx.h declares only IUnknown; SetHWnd is method 8.
+typedef struct ClipperVtbl_ {
+    void* unknown[3];
+    void* GetClipList;
+    void* GetHWnd;
+    void* Initialize;
+    void* IsClipListChanged;
+    void* SetClipList;
+    HRESULT_(__stdcall* SetHWnd)(IDirectDrawClipper* self, u32 flags, HWND hwnd);
+} ClipperVtbl_;
+
+static int s_enabled = -1;
+static HWND s_hwnd;
+static WNDPROC s_origProc;
+static IDirectDrawSurface4* s_primary;   // the real (desktop) primary surface
+static IDirectDrawClipper* s_clipper;
+static IDirectDrawSurface4* s_front;     // == g_d3d.primary while a mode is set; NULL otherwise
+static u32 s_srcW, s_srcH;
+static int s_clipped;
+static int s_positioned;
+static LARGE_INTEGER s_lastPresent;
+static CRITICAL_SECTION s_lock;          // s_front against the WM_PAINT repaint on the window thread
+
+int windowed_Enabled(void)
+{
+    if (s_enabled < 0) {
+        char v[8];
+        DWORD n = GetEnvironmentVariableA("RE_WINDOWED", v, sizeof(v));
+        s_enabled = n > 0 && n < sizeof(v) && v[0] != '0';
+        if (s_enabled) {
+            InitializeCriticalSection(&s_lock);
+            re_Log("windowed: RE_WINDOWED set, running in a window (DDSCL_NORMAL)\n");
+        }
+    }
+    return s_enabled;
+}
+
+static void UpdateClip(int want)
+{
+    if (want) {
+        RECT r;
+        POINT p = {0, 0};
+        if (!GetClientRect(s_hwnd, &r) || !ClientToScreen(s_hwnd, &p))
+            return;
+        OffsetRect(&r, p.x, p.y);
+        ClipCursor(&r);
+        s_clipped = 1;
+    } else if (s_clipped) {
+        ClipCursor(NULL);
+        s_clipped = 0;
+    }
+}
+
+// Blit the whole front buffer to the window's client area. `flags` DDBLT_WAIT from the game thread; 0 from
+// WM_PAINT (a front buffer locked by the game thread then just fails with SURFACEBUSY).
+static void PresentLocked(u32 flags)
+{
+    if (!s_front || !s_primary || !IsWindow(s_hwnd) || IsIconic(s_hwnd))
+        return;
+    RECT client;
+    POINT p = {0, 0};
+    if (!GetClientRect(s_hwnd, &client) || client.right <= 0 || client.bottom <= 0 || !ClientToScreen(s_hwnd, &p))
+        return;
+    RECT dst = {p.x, p.y, p.x + client.right, p.y + client.bottom};
+    RECT src = {0, 0, (LONG)s_srcW, (LONG)s_srcH};
+    HRESULT_ hr = s_primary->lpVtbl->Blt(s_primary, (RECT_*)&dst, s_front, (RECT_*)&src, flags, NULL);
+    if (hr == DDERR_SURFACELOST__)
+        g_ddraw.dd4->lpVtbl->RestoreAllSurfaces(g_ddraw.dd4);
+}
+
+static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    switch (msg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        BeginPaint(hwnd, &ps);
+        EndPaint(hwnd, &ps);
+        EnterCriticalSection(&s_lock);
+        PresentLocked(0);
+        LeaveCriticalSection(&s_lock);
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(lParam) != HTCLIENT)
+            return DefWindowProcA(hwnd, msg, wParam, lParam);   // arrow on the caption and borders
+        if (!s_clipped && GetForegroundWindow() == hwnd)
+            UpdateClip(1);
+        break;                                                  // original: SetCursor(NULL)
+    case WM_MOVE:
+    case WM_SIZE:
+        if (s_clipped)
+            UpdateClip(1);
+        break;
+    case WM_ACTIVATEAPP:
+        if (!wParam)
+            UpdateClip(0);
+        break;
+    case WM_DESTROY:
+        UpdateClip(0);
+        break;
+    }
+    return CallWindowProcA(s_origProc, hwnd, msg, wParam, lParam);
+}
+
+// Size the window so the client area is w x h. Centered the first time. From another thread (hal_SetMode on
+// the game thread) asynchronously: the window thread may be waiting for the render lock that thread holds.
+static void SizeWindow(u32 w, u32 h)
+{
+    RECT r = {0, 0, (LONG)w, (LONG)h};
+    AdjustWindowRectEx(&r, (DWORD)GetWindowLongA(s_hwnd, GWL_STYLE), FALSE, (DWORD)GetWindowLongA(s_hwnd, GWL_EXSTYLE));
+    UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+    int x = 0, y = 0;
+    if (s_positioned) {
+        flags |= SWP_NOMOVE;
+    } else {
+        RECT work;
+        if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0))
+            SetRect(&work, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        x = work.left + ((work.right - work.left) - (r.right - r.left)) / 2;
+        y = work.top + ((work.bottom - work.top) - (r.bottom - r.top)) / 2;
+        if (x < work.left) x = work.left;
+        if (y < work.top) y = work.top;
+        s_positioned = 1;
+    }
+    if (GetWindowThreadProcessId(s_hwnd, NULL) != GetCurrentThreadId())
+        flags |= SWP_ASYNCWINDOWPOS;
+    SetWindowPos(s_hwnd, NULL, x, y, r.right - r.left, r.bottom - r.top, flags);
+}
+
+// From ddraw_Init (WinMain thread = window thread), in place of the exclusive cooperative level.
+u32 windowed_Setup(void* hwnd)
+{
+    s_hwnd = (HWND)hwnd;
+    LONG style = GetWindowLongA(s_hwnd, GWL_STYLE);
+    SetWindowLongA(s_hwnd, GWL_STYLE, (style & WS_VISIBLE) | WIN_STYLE);
+    if (!s_origProc)
+        s_origProc = (WNDPROC)SetWindowLongA(s_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)WindowedProc);
+    SizeWindow(640, 480);   // until d3d_SetMode knows the mode
+    return DDSCL_NORMAL_;
+}
+
+static void PixelFormatFor(DDPIXELFORMAT* pf, u32 bpp)
+{
+    memset(pf, 0, sizeof(*pf));
+    pf->dwSize = sizeof(*pf);
+    pf->dwFlags = DDPF_RGB_;
+    pf->dwRGBBitCount = bpp;
+    if (bpp == 15) {
+        pf->dwRGBBitCount = 16;
+        pf->dwRBitMask = 0x7c00, pf->dwGBitMask = 0x03e0, pf->dwBBitMask = 0x001f;
+    } else if (bpp == 16) {
+        pf->dwRBitMask = 0xf800, pf->dwGBitMask = 0x07e0, pf->dwBBitMask = 0x001f;
+    } else {   // 24 / 32
+        pf->dwRBitMask = 0xff0000, pf->dwGBitMask = 0x00ff00, pf->dwBBitMask = 0x0000ff;
+    }
+}
+
+// From d3d_SetMode in place of the primary flip chain: create (once) the desktop primary with a clipper on the
+// main window, size the window, and create the offscreen flip chain the game uses as primary + back buffer.
+HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 bpp, IDirectDrawSurface4** front)
+{
+    DDSURFACEDESC2 desc;
+    HRESULT_ hr;
+    if (!s_primary) {
+        memset(&desc, 0, sizeof(desc));
+        desc.dwSize = sizeof(desc);
+        desc.dwFlags = DDSD_CAPS_;
+        desc.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE_;
+        hr = dd4->lpVtbl->CreateSurface(dd4, &desc, &s_primary, NULL);
+        if (hr) {
+            re_Log("windowed: CreateSurface(primary) failed %08x\n", (u32)hr);
+            s_primary = NULL;
+            return hr;
+        }
+        hr = dd4->lpVtbl->CreateClipper(dd4, 0, &s_clipper, NULL);
+        if (hr == 0) {
+            ((ClipperVtbl_*)(void*)s_clipper->lpVtbl)->SetHWnd(s_clipper, 0, s_hwnd);
+            s_primary->lpVtbl->SetClipper(s_primary, s_clipper);
+        } else {
+            re_Log("windowed: CreateClipper failed %08x\n", (u32)hr);
+            s_clipper = NULL;
+        }
+    }
+    SizeWindow(width, height);
+
+    memset(&desc, 0, sizeof(desc));
+    desc.dwSize = sizeof(desc);
+    desc.dwFlags = DDSD_CAPS_ | DDSD_BACKBUFFERCOUNT_ | DDSD_WIDTH_ | DDSD_HEIGHT_ | DDSD_PIXELFORMAT_;
+    desc.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN_ | DDSCAPS_FLIP_ | DDSCAPS_COMPLEX_ | DDSCAPS_3DDEVICE_ |
+                          DDSCAPS_VIDEOMEMORY_;
+    desc.dwBackBufferCount = 1;
+    desc.dwWidth = width;
+    desc.dwHeight = height;
+    PixelFormatFor(&desc.ddpfPixelFormat, bpp);
+    hr = dd4->lpVtbl->CreateSurface(dd4, &desc, front, NULL);
+    if (hr) {
+        re_Log("windowed: CreateSurface(%ux%u %u bpp offscreen flip chain) failed %08x\n", width, height, bpp, (u32)hr);
+        return hr;
+    }
+    EnterCriticalSection(&s_lock);
+    s_front = *front;
+    s_srcW = width;
+    s_srcH = height;
+    LeaveCriticalSection(&s_lock);
+    re_Log("windowed: %ux%u %u bpp\n", width, height, bpp);
+    return 0;
+}
+
+void windowed_ReleaseDevice(void)
+{
+    EnterCriticalSection(&s_lock);
+    s_front = NULL;
+    LeaveCriticalSection(&s_lock);
+}
+
+// Full screen, Flip with DDFLIP_WAIT waits for the vertical blank (the game's frame limiter when vsync is on).
+// An offscreen flip and a windowed Blt do not, so with vsync pace the presents to the display refresh rate.
+static void Pace(void)
+{
+    static LARGE_INTEGER freq;
+    static LONGLONG period;
+    if (!period) {
+        DEVMODEA dm;
+        memset(&dm, 0, sizeof(dm));
+        dm.dmSize = sizeof(dm);
+        u32 hz = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) ? dm.dmDisplayFrequency : 0;
+        if (hz < 30 || hz > 240)
+            hz = 60;
+        QueryPerformanceFrequency(&freq);
+        period = freq.QuadPart / hz;
+    }
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    LONGLONG due = s_lastPresent.QuadPart + period;
+    if (s_lastPresent.QuadPart && now.QuadPart < due) {
+        LONGLONG ms = (due - now.QuadPart) * 1000 / freq.QuadPart;
+        if (ms > 2)
+            Sleep((DWORD)(ms - 2));
+        do {
+            QueryPerformanceCounter(&now);
+        } while (now.QuadPart < due);
+        s_lastPresent.QuadPart = due;
+    } else {
+        s_lastPresent = now;
+    }
+}
+
+void windowed_PresentFlip(u32 vsync)
+{
+    if (vsync)
+        Pace();
+    windowed_Present();
+}
+
+void windowed_Present(void)
+{
+    EnterCriticalSection(&s_lock);
+    PresentLocked(DDBLT_WAIT_);
+    LeaveCriticalSection(&s_lock);
+}
+
+void windowed_Shutdown(void)
+{
+    EnterCriticalSection(&s_lock);
+    s_front = NULL;
+    if (s_primary) {
+        s_primary->lpVtbl->Release(s_primary);
+        s_primary = NULL;
+    }
+    if (s_clipper) {
+        s_clipper->lpVtbl->Release(s_clipper);
+        s_clipper = NULL;
+    }
+    LeaveCriticalSection(&s_lock);
+    UpdateClip(0);
+}

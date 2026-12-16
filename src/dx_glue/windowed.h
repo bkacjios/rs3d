@@ -1,0 +1,13 @@
+// WINDOWED: optional windowed mode for the D3D6 backend (not original code). See windowed.c.
+// Every call site in the decompiled code is guarded by windowed_Enabled() and marked `// WINDOWED:`;
+// with RE_WINDOWED unset none of this runs and the hooked functions behave as the original.
+#pragma once
+#include "renderer/d3d.h"
+
+int windowed_Enabled(void);                     // env RE_WINDOWED=1 (read once)
+u32 windowed_Setup(void* hwnd);                 // restyle + subclass the main window; returns DDSCL_NORMAL
+HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 bpp, IDirectDrawSurface4** front);
+void windowed_ReleaseDevice(void);              // before d3d_ReleaseDevice frees the flip chain
+void windowed_PresentFlip(u32 vsync);           // after the (offscreen) Flip: pace, then show the front buffer
+void windowed_Present(void);                    // after a CPU write to the front buffer (Fett shell, cursor)
+void windowed_Shutdown(void);                   // before ddraw_Shutdown releases IDirectDraw4
