@@ -85,7 +85,7 @@
 00430780	Cutscene_InitFire	void __cdecl Cutscene_InitFire(void)	allocates the 3 fire_colors tables
 00430956	Cutscene_UpdateObject	void __cdecl Cutscene_UpdateObject(u8 id, u8 a, f32 *pos, f32 *out)	asserts cut_objs[id].Instance != NULL
 0043110f	Cutscene_ComputeBounds	void __cdecl Cutscene_ComputeBounds(s32 obj)	
-00431201	Cutscene_SendListMessage	void __cdecl Cutscene_SendListMessage(u32 idx)	
+00431201	Cutscene_SendListMessage	void __cdecl Cutscene_SendListMessage(u8 idx)	
 004312ae	Cutscene_LoadCraftModel	void __cdecl Cutscene_LoadCraftModel(s32 obj, s8 craft)	pl_crafts/xwing..falcon
 0043154a	Cutscene_SetFovA	f32 __cdecl Cutscene_SetFovA(u32 a)	
 004318a5	Cutscene_SetFovB	void __cdecl Cutscene_SetFovB(u32 a)	

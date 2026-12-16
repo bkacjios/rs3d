@@ -892,7 +892,7 @@ void __cdecl Cutscene_UpdateTimers(u8* script)
 RE_HOOK(0x0042D8D6, Cutscene_UpdateTimers);
 
 RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
-RE_FUNC(0x00430956, void, __cdecl, Cutscene_UpdateObject, (u8 id, u8 a, void* obj, f32* out));
+void __cdecl Cutscene_UpdateObject(u8 id, u8 kind, f32* pos, f32* out);
 RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 
@@ -1859,3 +1859,175 @@ void __cdecl Cutscene_UpdateListener(u8* script, f32* view)
     ((f32*)0x00646230)[2] = eye.z;
 }
 RE_HOOK(0x0042DE1F, Cutscene_UpdateListener);
+
+#include "renderer/renderfx.h"
+RE_FUNC(0x00474B52, void, __cdecl, Particle_InitParams, (ParticleEmitterParams* p, void* frame, s32 unused));
+RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (ParticleEmitterParams* params));
+RE_FUNC(0x0047337B, void, __cdecl, Particle_AddForce, (s16 id, void* force));
+RE_FUNC(0x0046E8D2, u16, __cdecl, Obj_MakeRef, (u16 ownerId, u16 targetId));
+RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
+#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)
+#define g_ParticleColors  RE_GLOBAL(0x00704CC8, u32*)
+#define g_ExplosionFrames ((u16*)0x00704120)             // "explo2_IMGS" frames
+#define g_CsSparkColors   RE_ARRAY(0x00646800, u32*)     // [3] colour tables chosen at random for type 6
+
+// 00430956: start the particle emitter of effect `kind` for craft slot `id`. The emitter sits at
+// `pos` pointing along `out` (both given), else at the slot's world matrix (+0x88). Kinds 0, 1 are
+// 20/s engine-like sprite trails (1 faster and heavier), 2 / 4 / 5 explosion puffs of increasing
+// size, 3 a plain puff, 6 sparks falling with a downward force (always a stand-alone emitter).
+// Without `pos` the emitter's reference is stored in the slot (+0xb8) after freeing the old one.
+void __cdecl Cutscene_UpdateObject(u8 id, u8 kind, f32* pos, f32* out)
+{
+    f32 frame[12];          // pos, forward, up, and a zero vector
+    if (pos == NULL || out == NULL) {
+        CS_ASSERT(*(u32*)(g_CsSlots + (u32)id * 0x13c + 0x50) != 0, "cut_objs[id].Instance != NULL", 0xe76);
+        Frame_FromMatrix(frame, (HalMatrix*)(g_CsSlots + (u32)id * 0x13c + 0x88));
+    } else {
+        frame[0] = pos[0];
+        frame[1] = pos[1];
+        frame[2] = pos[2];
+        frame[3] = out[0];
+        frame[4] = out[1];
+        frame[5] = out[2];
+        frame[6] = 0.0f;
+        frame[7] = 1.0f;
+        frame[8] = 0.0f;
+        frame[9] = 0.0f;
+        frame[10] = 0.0f;
+        frame[11] = 0.0f;
+    }
+    ParticleEmitterParams p;
+    Particle_InitParams(&p, frame, 0);
+    const f32 fx = frame[3], fy = frame[4], fz = frame[5];
+
+    switch (kind) {
+    case 0:
+    case 1:
+        p.frames = g_ParticleSprites + 0xc;
+        p.numFrames = 2;
+        p.colors = g_ParticleColors;
+        p.numColors = 0x10;
+        p.sizeStart = 0xc;
+        p.sizeEnd = 0x55;
+        p.unk58 = 1.0f;
+        p.flags |= 8;
+        p.spreadDir = 0xf;
+        p.spreadSide = 0xf;
+        p.spawnRadius = 0.01f;
+        p.drag = 0.95f;
+        p.rate = 20.0f;
+        p.rateDecay = 20.0f / 8.0f;
+        p.vel[0] = -fx;
+        p.vel[1] = -fy;
+        p.vel[2] = -fz;
+        if (kind == 0) {
+            p.vel[1] = p.vel[1] - 0.1f;
+        } else {
+            p.vel[1] = (f32)((double)p.vel[1] - 0.2);
+            p.vel[0] *= 3.5f;
+            p.vel[1] *= 3.5f;
+            p.vel[2] *= 3.5f;
+        }
+        break;
+    case 2:
+    case 4:
+    case 5:
+        p.frames = g_ExplosionFrames;
+        p.numFrames = 0xb;
+        p.pad6e = 0x1e00;
+        p.colors = g_ParticleColors + 0x10;
+        p.numColors = 0x10;
+        p.flags |= 0x18;
+        p.sizeStart = kind == 2 ? 0x40 : kind == 4 ? 0x2c0 : 0x230;
+        p.sizeEnd = kind == 2 ? 0x55 : kind == 4 ? 0xb00 : 0x8c0;
+        p.unk58 = 1.0f;
+        p.spreadDir = 0;
+        p.spreadSide = 0;
+        p.spawnRadius = 0.0f;
+        p.drag = 0.8f;
+        p.meshFlags |= 0x9000000;
+        p.rate = kind == 5 ? 5.0f : 8.0f;
+        p.life = 1.0f;
+        p.maxParticles = kind == 5 ? 0x96 : 0x64;
+        {
+            f32 s = kind == 2 ? 1.75f : kind == 4 ? 1.75f : 2.25f;
+            p.vel[0] = -fx * s;
+            p.vel[1] = -fy * s;
+            p.vel[2] = -fz * s;
+        }
+        break;
+    case 3:
+        p.frames = g_ExplosionFrames;
+        p.numFrames = 0x14;
+        p.pad6e = 0;
+        p.colors = NULL;
+        p.numColors = 0;
+        p.flags |= 8;
+        p.sizeStart = 0x40;
+        p.sizeEnd = 0x55;
+        p.unk58 = 1.0f;
+        p.spreadDir = 0;
+        p.spreadSide = 0;
+        p.spawnRadius = 0.0f;
+        p.drag = 0.8f;
+        p.meshFlags |= 0x9000000;
+        p.rate = 8.0f;
+        p.life = 1.0f;
+        p.maxParticles = 0x64;
+        p.vel[0] = -fx;
+        p.vel[1] = (f32)((double)(-fy) - 0.2);
+        p.vel[2] = -fz;
+        p.vel[0] *= 1.5f;
+        p.vel[1] *= 1.5f;
+        p.vel[2] *= 1.5f;
+        break;
+    case 6: {
+        p.frames = g_ParticleSprites + 0x10;
+        p.numFrames = 1;
+        p.pad6e = 0;
+        p.colors = g_CsSparkColors[crt_rand() % 3];
+        p.numColors = 0x20;
+        p.flags |= 8;
+        p.sizeStart = 0x1e;
+        p.sizeEnd = 1;
+        p.unk58 = 1.0f;
+        p.drag = 0.0f;
+        p.meshFlags |= 0x9000000;
+        p.rate = 80.0f;
+        p.life = 3.0f;
+        p.maxParticles = 0x1e;
+        p.vel[0] = 0.0f;
+        p.vel[1] = -0.25f;
+        p.vel[2] = 0.0f;
+        p.dir[0] = 1.2f;
+        p.dir[1] = 0.0f;
+        p.dir[2] = 0.0f;
+        p.side[0] = 0.0f;
+        p.side[1] = 0.0f;
+        p.side[2] = 1.2f;
+        p.spreadDir = 0x1c;
+        p.spreadSide = 0x1c;
+        p.spawnRadius = 0.02f;
+        RE_GLOBAL(0x006474CC, u32) = 0;              // force at 006474c0: gravity-like (0, 0.25, 0)
+        RE_GLOBAL(0x006474D0, f32) = 0.25f;
+        RE_GLOBAL(0x006474D4, u32) = 0;
+        RE_GLOBAL(0x006474E0, u8) = 0;
+        u16 em = Particle_CreateEmitter(&p);
+        Particle_AddForce((s16)em, (void*)0x006474C0);
+        return;
+    }
+    default:
+        break;
+    }
+
+    if (pos == NULL) {
+        u8* slot = g_CsSlots + (u32)id * 0x13c;
+        if (*(u16*)(slot + 0xb8) != 0xffff)
+            Cutscene_SendListMessage(id);
+        u16 em = Particle_CreateEmitter(&p);
+        *(u16*)(g_CsSlots + (u32)id * 0x13c + 0xb8) = Obj_MakeRef(0xffff, em);
+    } else {
+        Particle_CreateEmitter(&p);
+    }
+}
+RE_HOOK(0x00430956, Cutscene_UpdateObject);
