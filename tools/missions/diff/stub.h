@@ -50,7 +50,7 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 'p': put(r, is_stack(v, args) ? 0x57AC4 : v, 0); break;
       case 'F': { u32 o = v; for (int i = 0; i < nspecs; i++) if (specs[i].ours == (void*)v) o = specs[i].addr; for (int i = 0; i < nfnmap; i++) if (fnmap[i].ours == (void*)v) o = fnmap[i].orig; put(r, o >= 0x400000 && o < 0x7e1000 ? o : 0xF0F0, 0); break; }
       case 's': put(r, readable(v) ? fnv((const char*)v) : v, 0); break;
-      case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); if (v >= 0x1000) { u32 sv = rs; for (int i = 0; i < 3; i++) ((float*)v)[i] = frnd(-5, 5); (void)sv; } } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
+      case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }
   u32 rv = 0; g_retf = 0; g_popbytes = s->pop;
@@ -60,7 +60,7 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
   else if (s->ret == 'p') rv = o && o->ret ? o->ret(s, av) : (u32)blk(0x100);
   a = 0; pi = 0;
   for (const char* k = s->kinds; *k; k++, pi++) { u32 v = av[a++]; if (*k == 'd') a++;
-    if (*k == 'V' && (out >> pi & 1)) for (int i = 0; i < 3; i++) { float f = frnd(-1, 1); memcpy((u32*)v + i, &f, 4); } }
+    if (*k == 'V' && (out >> pi & 1) && v >= 0x1000) for (int i = 0; i < 3; i++) { float f = frnd(-1, 1); memcpy((u32*)v + i, &f, 4); } }
   return rv;
 }
 __asm__(".text\n.globl stub_common\nstub_common:\n pushl %ebp\n movl %esp,%ebp\n leal 12(%ebp),%eax\n pushl %eax\n pushl %edx\n pushl %ecx\n pushl 4(%ebp)\n"
