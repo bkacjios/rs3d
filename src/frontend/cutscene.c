@@ -187,7 +187,7 @@ RE_FUNC(0x0046E051, void, __cdecl, Obj_Delete, (u16 id));
 void __cdecl Cutscene_StartWingRot(void);
 
 // 0042ed6e: delete every object of list `list`
-void __cdecl Cutscene_FreeList(s32 list)
+__attribute__((noinline)) void __cdecl Cutscene_FreeList(s32 list)
 {
     u8 iter[8];
     u16 id;
@@ -296,7 +296,7 @@ u16 __cdecl Cutscene_FindKeyframe(const f32* track, f32* out, f32 t)
 RE_HOOK(0x0042B12F, Cutscene_FindKeyframe);
 
 // 0042d55f: group number of an object id from the 0x5e entry {id, group} table at 005ece10
-s16 __cdecl Cutscene_FindGroup(u32 id)
+__attribute__((noinline)) s16 __cdecl Cutscene_FindGroup(u32 id)
 {
     s16 group = -1;
     const u16* table = (const u16*)0x005ECE10;
@@ -312,7 +312,7 @@ s16 __cdecl Cutscene_FindGroup(u32 id)
 RE_HOOK(0x0042D55F, Cutscene_FindGroup);
 
 // 0042e702: claim a free one of the 16 effect slots (0x14 bytes at 006465b0)
-void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)
+__attribute__((noinline)) void __cdecl Cutscene_AllocSlot(u16 id, f32 t, u32 a, u32 b)
 {
     for (u16 i = 0; i < 0x10; i++) {
         u8* slot = (u8*)0x006465B0 + (u32)i * 0x14;
@@ -330,7 +330,7 @@ RE_HOOK(0x0042E702, Cutscene_AllocSlot);
 
 // 0042ecbb: look through a model's node table (records: 7 byte name, count at +7, then count
 // 0x24 byte entries) for a node called `name` (at most 6 chars) and report flag < count
-u8 __cdecl Cutscene_FindNode(void** model, const char* name, s32 flag)
+__attribute__((noinline)) u8 __cdecl Cutscene_FindNode(void** model, const char* name, s32 flag)
 {
     const char* rec = *(const char**)((u8*)*model + 0x30);
     while (*rec != '\0') {
@@ -442,7 +442,7 @@ RE_HOOK(0x0042F09F, Cutscene_UpdateYWing);
 
 // 00431201: free the object list held in slot `idx` (0x13c bytes per slot, list id at +0xb8
 // of the table at 00647630) together with its first emitter
-void __cdecl Cutscene_SendListMessage(u32 idx)
+__attribute__((noinline)) void __cdecl Cutscene_SendListMessage(u32 idx)
 {
     u8* slot = RE_GLOBAL(0x00647630, u8*) + (idx & 0xff) * 0x13c;
     u16 list = *(u16*)(slot + 0xb8);
@@ -2208,3 +2208,232 @@ void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 dt)
     }
 }
 RE_HOOK(0x0042FF98, Cutscene_UpdateMissiles);
+
+RE_FUNC(0x0042F171, void, __cdecl, Cutscene_BuildScene, (u8* ev));
+RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 delay, u16 flags));
+RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
+RE_FUNC(0x0058F878, u32, __fastcall, sndFXKeyOff, (u32 vid));
+RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
+RE_FUNC(0x00594EE1, void, __fastcall, sndSeqVolume, (u8 vol, u16 timeMs, u32 seqId, u8 endAction));
+RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
+RE_FUNC(0x004C3C64, void, __cdecl, Shockwave_Spawn, (HalVec3* pos));
+RE_FUNC(0x004844CE, void, __cdecl, Sfx_SpawnBurningWreck, (void* pos, u16 objId, f32 size, u8 persistent));
+RE_FUNC(0x004830A1, void, __cdecl, Sfx_SpawnWaterSplash, (f32* pos, f32 size, f32 height, f32 a, f32 life, f32 b));
+RE_FUNC(0x004C3D33, s32, __cdecl, Weapon_Fire, (s32 type, s16 ownerId, f32* frame, const void* params, u16 flags, f32 speed, f32 damageScale));
+RE_FUNC(0x00471F3F, s32, __cdecl, Model_GetLocator, (void* inst, const char* name, s32 sub, f32* out, HalMatrix* mtx, s32 useMtx));
+RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
+#define g_CsEventIdx    RE_GLOBAL(0x0064775C, u16)       // next event record of the running script
+#define g_CsSeqIds      RE_ARRAY(0x00646810, s32)        // [4] music sequences started by event 1 (-1 none)
+#define g_CsFxIds       RE_ARRAY(0x00647648, s32)        // [4] sound voices started by event 3 (-1 none)
+#define g_CsSongTable   ((u16*)0x005ECE10)               // {song id, ?} per music event id
+#define g_CsFxTable     ((u16*)0x005ECD40)               // sound effect id per sound event id
+#define g_CsMusicFade   RE_GLOBAL(0x005ECD14, u32)       // fade time (ms) of the sequence volume changes
+#define g_CurrentLevelNo RE_GLOBAL(0x00704264, u32)
+
+// 0042ca35: run the script's timed events (records of 0x18 bytes at script+0x58: type, time at +4, up
+// to four u32 operands) from the cursor 0064775c while their time (in the units of `id`) has been
+// reached, at most 200. `a` is the value returned (event 4 replaces it with its operand, which also
+// sets 006474b8 = 3); `c` suppresses speech and effect sounds when set. Event types: 0 speech, 1/2
+// start/stop music sequence, 3 sound effect, 4 return value, 5 effect at a craft (0 explosion + shockwave,
+// 1 burning wreck, 2 three flashes, 3 debris, 4 water splash), 6/7 craft off/on, 8 fire weapon from
+// the craft's gun locators, 9 music fade time, 0xa flag 0064762c, 0xb effect slot, 0xc key off a
+// voice, 0xd craft animation speed, 0xe volume, 0xf Cutscene_BuildScene, 0x10 Cutscene_UpdateObject,
+// 0x11 World_SetDetail, 0x13/0x15/0x16 flags, 0x14 free list 3.
+u8 __cdecl Cutscene_ProcessEvent(u8* script, u32 id, u8 a, u32 b, s8 c)
+{
+    HalVec3 up = {0.0f, 1.0f, 0.0f};
+    struct {
+        u8 rgba[4];
+        s32 word;       // the original leaves the group of event 1 (or stack garbage) here, 8 bytes are handed on
+    } color = {{0xff, 0xff, 0xff, 0x80}, 0};
+    u8 result = a;
+    for (;;) {
+        if (g_CsEventIdx >= 200)
+            return result;
+        u32* ev = (u32*)(script + 0x58 + (u32)g_CsEventIdx * 0x18);
+        if (id < ev[1])
+            return result;
+        switch (ev[0]) {
+        case 0:
+            if ((u8)c == 0)
+                Speech_Queue(ev[2], ev[3] == 0 ? 0x7f : (u8)ev[3], 0.0f, 3);
+            break;
+        case 1:
+            ev[4] &= 3;
+            if (g_CsSeqIds[ev[4]] == -1) {
+                u32 song = g_CsSongTable[ev[2] * 2];
+                color.word = Cutscene_FindGroup(song);
+                u32 seq = sndSeqPlay((u16)color.word, (u16)song, Audio_GetSongData(song), NULL);
+                if (seq != 0xffffffff) {
+                    g_CsSeqIds[ev[4]] = (s32)seq;
+                    sndSeqVolume(ev[3] == 0 ? 0x7f : (u8)ev[3], (u16)g_CsMusicFade, (u32)g_CsSeqIds[ev[4]], 0);
+                    RE_GLOBAL(0x00646830, u8) = ev[3] == 0 ? 0x7f : (u8)ev[3];
+                }
+            }
+            break;
+        case 2:
+            ev[2] &= 3;
+            if (g_CsSeqIds[ev[2]] != -1) {
+                sndSeqVolume(0, (u16)g_CsMusicFade, (u32)g_CsSeqIds[ev[2]], 1);
+                g_CsSeqIds[ev[2]] = -1;
+            }
+            break;
+        case 3:
+            if ((u8)c == 0) {
+                ev[5] &= 3;
+                u8 pan = ev[4] == 0 ? 0x40 : (u8)ev[4];
+                u8 vol = ev[3] == 0 ? 0x7f : (u8)ev[3];
+                g_CsFxIds[ev[5]] = (s32)sndFXStart(g_CsFxTable[ev[2]], vol, pan);
+            }
+            break;
+        case 4:
+            result = (u8)ev[2];
+            RE_GLOBAL(0x006474B8, u8) = 3;
+            break;
+        case 5: {
+            f32 scale = ev[3] == 0 ? 1.0f : (f32)((double)ev[3] / (double)500.0f);
+            HalVec3* pos = (HalVec3*)(g_CsSlots + ev[2] * 0x13c + 0x70);
+            switch (ev[4]) {
+            case 0:
+                Explosion_Spawn(pos, scale);
+                Shockwave_Spawn(pos);
+                break;
+            case 1:
+                Sfx_SpawnBurningWreck(pos, 0xffff, scale, 0);
+                break;
+            case 2:
+                Sfx_SpawnExplosionFlash(0, pos, &up, &color, 0.5f, scale, 1.5f, 0.7f);
+                scale = scale * 0.9f;
+                Sfx_SpawnExplosionFlash(0, pos, &up, &color, 0.5f, scale, 1.5f, 1.4f);
+                scale = scale * 0.9f;
+                Sfx_SpawnExplosionFlash(0, pos, &up, &color, 0.5f, scale, 1.5f, 2.1f);
+                break;
+            case 3:
+                for (u32 k = 0; k < 8; k++) {
+                    HalVec3 dir, vel;
+                    Sfx_RandomConeDir(&dir, &vel, 1.0f, 0xf, 0x4b, (s32)(k * 0x2d));
+                    Sfx_RandomRange(&vel.x, 0.3f, 0.8f);
+                    f32 life = (f32)(Cs_RandSigned() / (double)256.0f + (double)0.7f);
+                    f32 spin = (f32)(Cs_RandSigned() / (double)12.8f + (double)14.0f);
+                    Sfx_SpawnDebris(pos, &vel, spin, life, 0.8f);
+                }
+                break;
+            case 4:
+                Sfx_SpawnWaterSplash(&pos->x, (f32)((double)scale / (double)10.0f), scale,
+                                     (f32)((double)scale / (double)10.0f), scale, 1.0f);
+                break;
+            default:
+                break;
+            }
+            break;
+        }
+        case 6:
+            g_CsSlots[ev[2] * 0x13c] = 0;
+            break;
+        case 7:
+            g_CsSlots[ev[2] * 0x13c] = 1;
+            if (ev[2] < *(u16*)(script + 0x4a))
+                Cutscene_SendListMessage((u8)ev[2]);
+            break;
+        case 8: {
+            if (ev[3] >= 0xf)
+                break;
+            const char* names[4] = {(const char*)0x005EE2A8, (const char*)0x005EE2B0, (const char*)0x005EE2B8,
+                                    (const char*)0x005EE2C0};
+            f32 params[3] = {1.0f, 1.0f, 1.0f};
+            u8* slot = g_CsSlots + ev[2] * 0x13c;
+            if (*(u32*)(slot + 0x50) == 0)
+                break;
+            f32 speed = ev[4] == 0 ? 2.5f : (f32)((double)ev[4] / (double)10.0f);
+            f32 frame[12];
+            if (ev[3] == 0xd) {
+                Frame_FromMatrix(frame, (HalMatrix*)(slot + 0x88));
+                frame[9] = 0.0f;
+                frame[10] = 0.0f;
+                frame[11] = 0.0f;
+                frame[0] = frame[0] + 0.0f;
+                frame[1] = frame[1] + 0.1f;
+                frame[2] = frame[2] + 0.0f;
+                Weapon_Fire((s32)ev[3], -1, frame, params, 1, speed, 1.0f);
+            } else {
+                if (g_CurrentLevelNo == 0x13) {
+                    params[0] = params[0] * 2.0f;
+                    params[1] = params[1] * 2.0f;
+                    params[2] = params[2] * 2.0f;
+                }
+                for (u32 k = 0; k < 8; k++) {
+                    void* inst = *(void**)(slot + 0x50);
+                    if (!Cutscene_FindNode(inst, names[k >> 1], (s32)(k & 1)))
+                        continue;
+                    if (Model_GetLocator(inst, names[k >> 1], (s32)(k & 1), frame, NULL, 0) == 0)
+                        continue;
+                    frame[9] = 0.0f;
+                    frame[10] = 0.0f;
+                    frame[11] = 0.0f;
+                    if (slot[2] == 0xb) {
+                        frame[4] = 0.5f;
+                        hal_VecNormalize((HalVec3*)&frame[3]);
+                    }
+                    Weapon_Fire((s32)ev[3], -1, frame, params, 1, speed, 1.0f);
+                }
+            }
+            if (ev[5] != 0)
+                sndFXStart((u16)ev[5], 0x7f, 0x40);
+            break;
+        }
+        case 9:
+            g_CsMusicFade = ev[2];
+            break;
+        case 10:
+            RE_GLOBAL(0x0064762C, u8) = 1;
+            break;
+        case 0xb:
+            if (ev[4] != 0) {
+                f32 when = (f32)((double)(u32)(id + ev[4]) / ((double)*(f32*)(script + 0x54) * (double)*(f32*)(script + 0x50)));
+                u32 whenBits;
+                memcpy(&whenBits, &when, 4);
+                Cutscene_AllocSlot((u16)ev[2], (f32)(double)ev[3], b, whenBits);
+            }
+            break;
+        case 0xc:
+            if (g_CsFxIds[ev[2]] != -1) {
+                sndFXKeyOff((u32)g_CsFxIds[ev[2]]);
+                g_CsFxIds[ev[2]] = -1;
+            }
+            break;
+        case 0xd:
+            *(f32*)(g_CsSlots + ev[2] * 0x13c + 0x68) = (f32)((double)ev[3] / (double)10.0f);
+            break;
+        case 0xe:
+            sndVolume((u8)ev[2], (u16)ev[3], 0xfd);
+            break;
+        case 0xf:
+            Cutscene_BuildScene((u8*)ev);
+            break;
+        case 0x10:
+            Cutscene_UpdateObject((u8)ev[2], (u8)ev[3], NULL, NULL);
+            break;
+        case 0x11:
+            World_SetDetail((f32)ev[2], (f32)ev[3]);
+            break;
+        case 0x13:
+            RE_GLOBAL(0x00647628, u16) = (u16)ev[2];
+            break;
+        case 0x14:
+            Cutscene_FreeList(3);
+            break;
+        case 0x15:
+            RE_GLOBAL(0x006475C8, u16) = (u16)ev[2];
+            break;
+        case 0x16:
+            RE_GLOBAL(0x00647754, u8) = ev[2] != 0;
+            break;
+        default:
+            break;
+        }
+        g_CsEventIdx++;
+        if (g_CsEventIdx == *(u16*)(script + 0x4e))
+            return result;
+    }
+}
+RE_HOOK(0x0042CA35, Cutscene_ProcessEvent);
