@@ -625,9 +625,9 @@
 00479d64	PlayerAtst_Fire	void __cdecl PlayerAtst_Fire(void *vars, s32 gun)	locator a/b, aim up to 3.5 deg at best target (cone 6, range 15, list 14), Weapon_Fire type 3
 # --- src/main/score.c (HUD: cockpit display, score, messages)
 0047a0bb	PlayerAtst_IsBlocked	u8 __cdecl PlayerAtst_IsBlocked(void *vars, f32 dt)	(was PlayerAtst_Footstep) 1 when the next step leaves the level box, hits surface type 1 or an object of list 14; dt unused
-0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 a)	[I]
+0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 n)	first char of the file name = '0'+n; 1 if the resource exists in g_LevelResGroup, else restored
 0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(void *face, HalObject **obj, s8 flag)	asserts snode->fn->vertex_num == 4; 3 args (Cockpit_InitLights)
-0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	0xffff hides (flag 0x100) [I]
+0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	sprite poly material id<<16 at +0x28, colour at +0x44; id 0xffff hides (+0x20 |= 0x100)
 0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object: health, shields, score, messages [I]
 0047bbaa	Hud_Layout	void __cdecl Hud_Layout(void *hud)	screen-size dependent [I]
 0047bd10	Hud_DrawHealth	void __cdecl Hud_DrawHealth(void *hud)	[I]
@@ -635,8 +635,8 @@
 0047c2cc	Hud_PauseInput	void __cdecl Hud_PauseInput(void *hud)	[I]
 0047c45d	Hud_UpdateMenu	void __cdecl Hud_UpdateMenu(void *hud, f32 dt)	in-game pause menu: volume, settings [I]
 0047d455	Hud_Draw	void __cdecl Hud_Draw(void *hud, void *view)	[I]
-0047eecc	Hud_Create	void __cdecl Hud_Create(void)	counts bonus slots from the "CDEFG" table, creates the HUD object
-0047ef36	Hud_Reset	void __cdecl Hud_Reset(void)	message 0xc to the HUD list
-0047ef53	Hud_ShowMessage	void __cdecl Hud_ShowMessage(s32 *text, u8 a)	
-0047ef78	Player_GetHealthFraction	f32 __cdecl Player_GetHealthFraction(s32 player)	
-0047efc0	Craft_SpawnSmoke	void __cdecl Craft_SpawnSmoke(void *a)	particle emitter for damage smoke [I]
+0047eecc	Hud_Create	void __cdecl Hud_Create(void)	00704947 = set goal slots (005fa218 + level*4); HUD object id 0064ba60
+0047ef36	Hud_Reset	void __cdecl Hud_Reset(void)	msg 0xc to the HUD, Radar_Reset
+0047ef53	Hud_ShowMessage	void __cdecl Hud_ShowMessage(s32 *text, u8 a)	00704cbc = *text; msg 5 with &a
+0047ef78	Player_GetHealthFraction	f32 __cdecl Player_GetHealthFraction(s32 player)	g_Players +0xc4 / +0xc8, 0 when <= 0
+0047efc0	Craft_SpawnSmoke	u16 __cdecl Craft_SpawnSmoke(u16 objId, void *at, f32 life, f32 rate, f32 size)	damage smoke emitter; life < 0: fire sprites; attached unless objId 0xffff
