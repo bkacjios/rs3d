@@ -808,9 +808,10 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
         if (Model_IsVisible(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x50))) {
             if (VarAt(u8, vars, 0xe6) != 4) {
                 // line of sight from the camera to a point well below the walker: hidden walkers keep their animation frozen
-                f32 x = VarAt(f32, vars, 0);
-                f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 80.0f;
-                f32 z = VarAt(f32, vars, 8);
+                // (volatile: the original rounds the point to f32 before subtracting the camera position)
+                volatile f32 x = VarAt(f32, vars, 0);
+                volatile f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 80.0f;
+                volatile f32 z = VarAt(f32, vars, 8);
                 HalVec3 from, delta;
                 u8* cam = *(u8**)0x00705004;
                 from.x = *(f32*)(cam + 0x4c);

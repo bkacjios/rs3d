@@ -97,8 +97,10 @@ def crt_extra(side):
     ex['strlen']=strlen; ex['memset']=memset; ex['memcpy']=memcpy
     def ftol(e):
         v=e.st.pop()
-        if v!=v or abs(v)>=2147483648.0: return 0x80000000   # x87 integer indefinite
-        return int(math.trunc(v))
+        # 0059e130 stores 64 bits (fistp qword) and returns the low half: NaN and |v| >= 2^63 give 0, values beyond 32 bits wrap.
+        # `(s32)x` compiles to a 32-bit fistp (0x80000000 for those): use (s32)(long long)x in C where that can happen.
+        if v!=v or abs(v)>=2.0**63: return 0
+        return int(math.trunc(v))&0xffffffff
     def fsin(e):
         import struct as _s; _v=_s.unpack('<d',e.rd(e.regs['esp']+4*e.argoff,8).to_bytes(8,'little'))[0]
         if os.environ.get('DBG'): print(side,'sin',_v,e.st[-3:])

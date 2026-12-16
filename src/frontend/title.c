@@ -144,14 +144,14 @@ __attribute__((noinline)) void __cdecl Starfield_BuildMesh(f32* s)
         y0 = (f32)(-(double)height / (double)2.0f);
         step = 1;
         numTiles = (u32)height * 3;
-        startCol = (s32)s[0] - 1;
+        startCol = (s32)(long long)s[0] - 1;
         break;
     case 1:
         x0 = (f32)((double)width / (double)2.0f - (double)s[0]);
         y0 = (f32)(-(double)height / (double)2.0f);
         step = -1;
         numTiles = (u32)height * 3;
-        startCol = (s32)width - (s32)s[0];
+        startCol = (s32)width - (s32)(long long)s[0];
         break;
     case 2:
     case 3:
@@ -188,12 +188,12 @@ __attribute__((noinline)) void __cdecl Starfield_BuildMesh(f32* s)
             tmp = x0;
         else
             tmp = (f32)((double)x0 + (double)1.0f);
-        s32 xi = (s32)tmp;
+        s32 xi = (s32)(long long)tmp;   // __ftol is a 64-bit truncation: NaN gives 0
         volatile f32 f = (f32)((double)x0 - (double)xi + (double)1.0f);
 
         if (mode == 0) {
-            u16 u = (u16)(s32)((double)f * (double)4096.0f);
-            u8 c = (u8)(s32)((double)f * (double)255.0f);
+            u16 u = (u16)(s32)(long long)((double)f * (double)4096.0f);
+            u8 c = (u8)(s32)(long long)((double)f * (double)255.0f);
             switch (i % 3) {
             case 0:
                 SF_VX(m, k + 1) = (f32)xi;
@@ -235,9 +235,9 @@ __attribute__((noinline)) void __cdecl Starfield_BuildMesh(f32* s)
                 break;
             }
         } else if (mode == 1) {
-            volatile f32 g = (f32)((double)1.0f - (double)f);
-            u16 u = (u16)(s32)((double)g * (double)4096.0f);
-            u8 c = (u8)(s32)((double)g * (double)255.0f);
+            double g = (double)1.0f - (double)f;   // (not rounded to f32 in the original)
+            u16 u = (u16)(s32)(long long)((double)g * (double)4096.0f);
+            u8 c = (u8)(s32)(long long)((double)g * (double)255.0f);
             switch (i % 3) {
             case 0:
                 SF_VX(m, k) = (f32)xi;

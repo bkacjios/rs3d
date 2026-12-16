@@ -599,9 +599,10 @@ s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
         if (Model_IsVisible(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x50))) {
             if (VarAt(s8, vars, 0xfa) != 2) {
                 // line of sight from the camera to a point just behind the walker: hidden walkers keep their animation frozen
-                f32 x = VarAt(f32, vars, 0) - VarAt(f32, vars, 0xc) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
-                f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 2.5999999046325684f;
-                f32 z = VarAt(f32, vars, 8) - VarAt(f32, vars, 0x14) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
+                // (volatile: the original rounds the point to f32 before subtracting the camera position)
+                volatile f32 x = VarAt(f32, vars, 0) - VarAt(f32, vars, 0xc) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
+                volatile f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 2.5999999046325684f;
+                volatile f32 z = VarAt(f32, vars, 8) - VarAt(f32, vars, 0x14) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
                 HalVec3 from, delta;
                 u8* cam = *(u8**)0x00705004;
                 from.x = *(f32*)(cam + 0x4c);
