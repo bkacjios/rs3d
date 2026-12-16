@@ -193,7 +193,7 @@ RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
 RE_FUNC(0x004DBF00, void, __cdecl, PC_StartShell, (void));
 RE_FUNC(0x004DC052, void, __cdecl, FettMain_ShutdownFett, (void));
 RE_FUNC(0x004DC09A, u16, __cdecl, FettMain_FruteLoop, (u32 arg, u32 freeMask));
-RE_FUNC(0x004D9D92, u32, __cdecl, AddCraft_LoadKoelsch, (u32 arg));
+s32 __cdecl AddCraft_LoadKoelsch(s32 a);   // src/add_craft/add_craft.c
 u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title);
 RE_FUNC(0x0044AEA0, void, __cdecl, Title_Run, (u8 arg0, u8 mode));
 RE_FUNC(0x00457046, void, __cdecl, Tally_Run, (u8 arg0, void* stats, u8 level, u8 arg));
