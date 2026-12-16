@@ -68,7 +68,7 @@
 004ecd46	obj_ObjectSetVal	s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)	script native "obj_ObjectSetVal" (argc 6); obj_ObjectSetVal: generic messages 0x101 rect, 0x102 flags (hidden/visible), 0x103..0x108 colours/params, 0x109 anchors, 0x10a flags; anything else goes to the class SetValue slot. msg 2 sets the text
 004ed0a1	obj_ObjectGetVal	s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u32 *d)	script native; 6 arguments (the old 7th was a mislabel)
 004ed304	FettObject_ReadObjList	s32 __cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSubView)	Parses the OBJLIST/OBJECT blocks of a view file: creates objects by class name ('Unknown screen object' on error)
-004ed828	FettObject_WriteObjList	s32 __cdecl FettObject_WriteObjList(void *file, s32 indent)	Writes 'OBJLIST n' / 'OBJECT class' blocks
+004ed828	FettObject_WriteObjList	void __cdecl FettObject_WriteObjList(void *file, s32 indent, s32 all)	Writes 'OBJLIST n' / 'OBJECT class' blocks
 004edb86	FettObject_Count		role not identified yet; size 59
 004edbc1	FettObject_RelayoutSelected		role not identified yet; size 122
 004edc3b	FettObject_MoveSelectedDialog	void __cdecl FettObject_MoveSelectedDialog(void)	Editor: 'Move selected objects' (vertical/horizontal shift)
@@ -93,7 +93,7 @@
 004ef596	FettObject_Slot14Selected		role not identified yet; size 81
 004ef5e7	FettObject_Fn4ef5e7		role not identified yet; size 244
 004ef6db	FettObject_NthBySelection		role not identified yet; size 112
-004ef74b	FettObject_SelectObjectDialog_f74b		role not identified yet; size 325; dialog title "Select Object"
+004ef74b	FettObject_SelectObjectDialog_f74b	void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 select)	Editor: 'Select Object' list; select != 0 lists the unselected objects and selects the chosen one, 0 lists the selected and deselects it
 004ef890	FettObject_Fn4ef890		role not identified yet; size 263
 004ef997	FettObject_Select	void __cdecl FettObject_Select(FettObject *obj, s32 a, s32 b, s32 c)	Editor selection helper (calls FettObject_SetHilite)
 004efa38	FettObject_ResizeDrag	void __cdecl FettObject_ResizeDrag(FettObject *obj, s32 handle, s32 dx, s32 dy, s32 viewW, s32 viewH, s32 apply)	Editor: drag one of 8 resize handles; clamps to the view and the class ResizeQuery slot
@@ -113,7 +113,7 @@
 004f1564	FettLink_LoadIndex	s32 __cdecl FettLink_LoadIndex(const char *dir, const char *name)	Loads a text-link index file ('Can't open index file %s')
 004f19ab	FettLink_FreeAll	void __cdecl FettLink_FreeAll(void)	Frees the link lists and the 64 KB hash table
 004f1a14	FettLink_FreeLists	void __cdecl FettLink_FreeLists(void)	Frees the index and local link lists
-004f1aae	FettLink_Add	s32 __cdecl FettLink_Add(const char *text, s32 a, s32 b, s32 handle, void *obj)	Allocates a link struct and registers it in the index
+004f1aae	FettLink_Add	s32 __cdecl FettLink_Add(const char *text, s32 color, s32 hoverColor, s32 handle, void *node)	Allocates a link struct and registers it in the index
 004f1da8	FettLink_AddLocal	s32 __cdecl FettLink_AddLocal(const char *text, s32 textLen, const char *tag, s32 tagLen, s32 x, s32 y, s32 handle, void *node)	Adds a local (per-text) link
 004f1e90	FettObject_Fn4f1e90		role not identified yet; size 23
 004f1ea7	FettObject_Fn4f1ea7		role not identified yet; size 224
@@ -121,16 +121,16 @@
 004f1fc1	FettLink_HitTest	char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)	Hit test of the object links at (x, y); returns the link text, sets *objOut
 004f220a	FettObject_Fn4f220a		role not identified yet; size 27
 004f2225	FettObject_Fn4f2225		role not identified yet; size 64
-004f2265	FettDebug_Fn4f2265		role not identified yet; size 1013
+004f2265	FettLink_DrawGlyph	void __cdecl FettLink_DrawGlyph(void *font, void *bmp, void *clip, s32 x, s32 y, s32 a, s32 b, s32 c, s32 d, s32 ch)	AnimRes service slot 2 (glyph draw) installed by FettLink_Startup: draws the glyph and records link underlines (guess for the argument names)
 004f265a	FettLink_DebugDescribe	char * __cdecl FettLink_DebugDescribe(s32 what)	DEBUG=swe_link_debug: 'Text Links'
 004f2696	FettLink_DebugSetFlags	void __cdecl FettLink_DebugSetFlags(u32 flags)	
 004f26a3	FettLink_DebugGetFlags	u32 __cdecl FettLink_DebugGetFlags(void)	
 004f26b0	FettDebug_Register	s32 __cdecl FettDebug_Register(LecShareHost *host, void *param)	LECMODULE=swe_debug
 004f26dd	FettDebug_Unregister	void __cdecl FettDebug_Unregister(void)	
-004f26f2	FettDebug_Startup	s32 __cdecl FettDebug_Startup(void)	
+004f26f2	FettDebug_Startup	s32 __cdecl FettDebug_Startup(void)	Reads the debug module list (names, vtables) into 0x669a38 / 0x669a88 (guess)
 004f2872	FettDebug_Shutdown	void __cdecl FettDebug_Shutdown(void)	
 004f28e8	Fett_DebugOverlay	void __cdecl Fett_DebugOverlay(void)	Per-frame 'Debug Data' window (when the debug flag is set)
-004f2a55	FettAnim_ChooseModule	void __cdecl FettAnim_ChooseModule(FettObject *obj)	Editor: 'Choose module to modify'
+004f2a55	FettDebug_WindowProc	s32 __cdecl FettDebug_WindowProc(void *win, s32 msg, s32 code, s32 cookie)	Window procedure of the 'Debug Data' window: msg 5 code 0x1e close, code 0 module chooser; msg 0xa paint lists the console lines
 004f2beb	FettAnim_Fn4f2beb		role not identified yet; size 51
 004f2c20	FettAnim_Register	s32 __cdecl FettAnim_Register(LecShareHost *host, void *param)	LECMODULE register: publishes LECMODULE + SCROBJECT. SCROBJECT=anim: animation (SMUSH/FLIC background) object
 004f2c61	FettAnim_Unregister	void __cdecl FettAnim_Unregister(void)	
@@ -458,8 +458,8 @@
 005055c0	FettDb_Fn5055c0		role not identified yet; size 340
 00505714	FettDb_Fn505714		role not identified yet; size 309
 00505849	FettApi_strcmpi	s32 __cdecl FettApi_strcmpi(s32 a0, s32 a1)	script native "strcmpi" (argc 2)
-005059bb	prc_SortDatabase	void __cdecl prc_SortDatabase(s32 a, s32 b, s32 c, s32 d, s32 e)	script native "prc_SortDatabase" (argc 5); Editor 'Create Database...': scans a text file into records with a progress dialog ('Processing Records')
-00505c7e	prc_FilterDatabase	void __cdecl prc_FilterDatabase(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 mode)	script native "prc_FilterDatabase" (argc 7); Editor 'Check Against...' database consistency check (modes 0..3)
+005059bb	prc_SortDatabase	s32 __cdecl prc_SortDatabase(const char *dir, const char *name, const char *outDir, const char *outName, const char *field)	script native "prc_SortDatabase" (argc 5); Editor 'Create Database...': scans a text file into records with a progress dialog ('Processing Records')
+00505c7e	prc_FilterDatabase	s32 __cdecl prc_FilterDatabase(const char *dir, const char *name, const char *outDir, const char *outName, const char *field, const char *pattern, s32 mode)	script native "prc_FilterDatabase" (argc 7); Editor 'Check Against...' database consistency check (modes 0..3)
 00505fa0	FettGui_Startup	void __cdecl FettGui_Startup(void)	Initialises fonts/cursors/indices (called from Fett_Initialize)
 00506146	FettGui_Shutdown	void __cdecl FettGui_Shutdown(void)	Frees cursors, fonts, the picture table and the GUI windows
 005061bd	FettGui_RunStartupScript	s32 __cdecl FettGui_RunStartupScript(const char *dir, const char *name)	'Global Init Script': loads dir+name, compiles and runs it once
