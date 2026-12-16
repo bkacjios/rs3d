@@ -775,8 +775,8 @@ RE_HOOK(0x0047617B, Radar_Update);
 // 0x00475533: creates the radar (g_Radar): terrain image, material "radar_disp", the HAL object
 // (ring of radius 256 and 16 triangles), and, when the cockpit has "ckp_ra" (9 vertices), its
 // rim sorted by angle around the centre-most vertex (made translucent). *outNode gets the node,
-// *outMtx the HUD matrix.
-void __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
+// *outMtx the HUD matrix. Returns the radar (the HUD keeps it at +0x230).
+Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
 {
     Radar* r = gsys_malloc(sizeof(Radar), 0);
     g_Radar = r;
@@ -946,5 +946,6 @@ void __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->numBlips = 0;
     r->marker = -1;
     r->markerFade = 2.0f;
+    return r;
 }
 RE_HOOK(0x00475533, Radar_Load);

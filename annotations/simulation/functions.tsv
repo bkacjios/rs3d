@@ -607,7 +607,7 @@
 00475368	Debug_InitDetail	void __cdecl Debug_InitDetail(void)	reduced fx below 211 MHz, opkg type from Debug_HasTrueColor, detail level from CPU MHz
 0047542f	Debug_HasTrueColor	u8 __cdecl Debug_HasTrueColor(void)	(was Hud_CreateTempMaterial) 1 when a 32x32 RGBA32 "tempmat" gets >= 24 bpp; leaks its 0xc00-byte buffer
 004754d0	Radar_CountNear	u16 __cdecl Radar_CountNear(u32 list)	(was Debug_LookupKey) objects of list within g_RadarNearDist (0064b9c8, set by Radar_CollectBlips); 0 if not a radar list
-00475533	Radar_Load	void __cdecl Radar_Load(HalNode **outNode, HalMatrix **outMtx)	creates g_Radar (0064b9d8, Radar in radar.c, 0xdbc bytes)
+00475533	Radar_Load	Radar * __cdecl Radar_Load(HalNode **outNode, HalMatrix **outMtx)	creates g_Radar (0064b9d8, Radar in radar.c, 0xdbc bytes)
 00475fb3	Radar_FillColumn	void __cdecl Radar_FillColumn(void *radar, s32 col)	(was Radar_ResetBlips) image column col&31 from the map
 0047616d	Radar_IsEnabled	u8 __cdecl Radar_IsEnabled(void *radar)	+0xdb8: cockpit has ckp_ra
 0047617b	Radar_Update	void __cdecl Radar_Update(void *radar, f32 dt)	scroll one cell, cockpit or HUD placement, terrain fan, marker, pointer, blips
