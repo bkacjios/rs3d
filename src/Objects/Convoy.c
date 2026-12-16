@@ -357,7 +357,8 @@ __attribute__((noinline)) void __cdecl Convoy_UpdateMove(void* vars, f32 dt)
 RE_HOOK(0x0049A67E, Convoy_UpdateMove);
 
 // 0x0049AFA0: rebuilds the two turret node matrices (nodes at +0x3c[i], their info at +0x4c[i]: yaw about Y) and the
-// two barrel node matrices (nodes +0x44[i], info +0x54[i]: slide back by recoil +0xe4[i] * table, then pitch about X).
+// two barrel node matrices (nodes +0x44[i], info +0x54[i]: slide back along Z by recoil +0xe4[i] * table, then pitch
+// about X), then the model root matrix from the frame.
 __attribute__((noinline)) void __cdecl Convoy_UpdateDrawFrames(void* vars, f32 dt)
 {
     (void)dt;   // the original's callers pass it, the function ignores it
@@ -374,11 +375,12 @@ __attribute__((noinline)) void __cdecl Convoy_UpdateDrawFrames(void* vars, f32 d
             HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x44 + i * 4) + 0x1c));
             u8* info = VarAt(u8*, vars, 0x54 + i * 4);
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxAddTranslation(m, -VarAt(f32, vars, 0xe4 + i * 4) * g_ConvoyTurrets[car].recoil[i], 0.0f, 0.0f);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, vars, 0xe4 + i * 4) * g_ConvoyTurrets[car].recoil[i]);
             hal_MtxRotateX(m, VarAt(f32, vars, 0x6c + i * 4));
             Obj_NodeMatrixEnd(m, info);
         }
     }
+    Frame_ToMatrix((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x60));
 }
 RE_HOOK(0x0049AFA0, Convoy_UpdateDrawFrames);
 

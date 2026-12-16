@@ -165,6 +165,7 @@ static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rat
         *phase = *phase - 2.0f;
     HalMatrix m;
     Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+    m.t.x = m.t.y = m.t.z = 0.0f;   // rotation only: the offset is added to the position below
     HalVec3 v = {0.0f, 0.0f, 0.0f};
     f32 amp = *((f32*)(VarAt(u8*, vars, 0x34) + ampOfs));
     v.y = ((f32)(crt_sin(((double)(*phase)) * 3.1415927410125732) * amp * 0.25));
