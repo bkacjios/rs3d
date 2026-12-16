@@ -22,11 +22,11 @@ void __cdecl TileCache_Init(s32 count)
         t->prevCopy = 0xffff;
         t->nextCopy = 0xffff;
         t->owner = 0xffff;
-        t->colors = &t->baked[0][0];
-        t->unk_35 = 0;
-        t->unk_4e = 0;
-        t->unk_40 = 5;
-        t->unk_42 = 0x80;
+        t->patch.colors = &t->baked[0][0];
+        t->patch.unk_15 = 0;
+        t->patch.unk_2e = 0;
+        t->patch.unk_20 = 5;
+        t->patch.unk_22 = 0x80;
         for (s32 v = 0; v < 25; v++)
             t->baked[v][3] = 0xff;
         for (s32 k = 4; k >= 0; k--)
@@ -259,20 +259,20 @@ void __cdecl TileCache_Touch(CachedTile* t, f32 use)
         if (rec->flags & 0x10)
             t->flags |= TILEF_SHORE;
         for (s32 k = 3; k >= 0; k--)
-            t->edgeLod[k] = 0;
-        t->lod = 0;
+            t->patch.edgeLod[k] = 0;
+        t->patch.lod = 0;
         for (s32 k = 4; k >= 0; k--)
-            t->unk_36[k] = 0;
-        t->heights = rec->h;
+            t->patch.morph[k] = 0;
+        t->patch.heights = rec->h;
         t->baked[0][3] = 1;
-        t->material = 0;
+        t->patch.material = 0;
         t->anim = rec->anim;
     }
     if (t->anim != 0xffff) {
         u16 i = (u16)(t->anim << 1);
         if (map->codes[i] & 0x8000)
             i = (u16)((map->codes[i] & 0x7fff) << 1);
-        t->material = map->codes[i | 1];
+        t->patch.material = map->codes[i | 1];
     }
 }
 RE_HOOK(0x004D01CA, TileCache_Touch);

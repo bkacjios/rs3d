@@ -739,7 +739,7 @@ RE_HOOK(0x00470E81, Model_TintInst);
 // One colour channel times a float tint, clamped to 0..255 (NaN gives 0, as the x87 compare).
 static u8 Tint_Channel(u8 c, f32 t)
 {
-    f32 v = (f32)c * t;
+    volatile f32 v = (f32)c * t;    // rounded to f32 before the truncation
     if (!(v >= 0.0f))
         return 0;
     if (!(v < 256.0f))

@@ -16,7 +16,8 @@ _Static_assert(sizeof(TileRec) == 0x1e, "TileRec");
 // Light on the terrain (and the sun): colour, position or direction, radius.
 typedef struct TileLightRec {
     f32     color[3];       // +0x00 0..255 scale
-    u8      unk_0c[2];
+    u8      type;           // +0x0c 0 sun, 1 point light
+    u8      negative;       // +0x0d 1: the colour is subtracted (World_Load negates it)
     u8      area;           // +0x0e 1: lights a square of side 2 * radius from above, ignoring height
     u8      unk_0f;
     HalVec3 pos;            // +0x10 (sun: direction)
@@ -30,18 +31,14 @@ typedef struct WorldMap {
     u16*          cells;        // +0x08 per cell: first map node, | 0x8000 = it is a cached tile
     u16*          codes;        // +0x0c pairs {?, material}; 0x8000 in the first redirects
     f32           heightScale;  // +0x10 world height of 256 sample steps
-    f32           boxSizeX;     // +0x14 [I] World_Draw centres the map with these
-    f32           heightBase;   // +0x18
-    f32           boxSizeZ;     // +0x1c [I]
-    f32           boxMinX, boxMaxX;     // +0x20
-    f32           unk_28;
-    f32           boxMinZ, boxMaxZ;     // +0x2c
-    f32           unk_34;
+    HalVec3       origin;       // +0x14 world position of cell (0, 0), y = height 0
+    f32           boxMinX, boxMaxX, boxSizeX;   // +0x20
+    f32           boxMinZ, boxMaxZ, boxSizeZ;   // +0x2c
     u16           width, height;        // +0x38 in cells
     f32           ambient[3];   // +0x3c
-    TileLightRec* sun;          // +0x48
+    TileLightRec* sun[4];       // +0x48 NULL-terminated; World_Load keeps only the first
 } WorldMap;
-_Static_assert(__builtin_offsetof(WorldMap, sun) == 0x48, "WorldMap");
+_Static_assert(sizeof(WorldMap) == 0x58, "WorldMap");
 
 enum {  // CachedTile.flags
     TILEF_NORMALS = 0x003,      // 3 no normals yet, 2 corners, 1 also edge middles, 0 all 25
@@ -51,6 +48,25 @@ enum {  // CachedTile.flags
     TILEF_WATER   = 0x040,      // all water (record flag 8)
     TILEF_SHORE   = 0x080       // partly water (record flag 0x10)
 };
+
+// Height field patch as the HAL draws it (DLOP_HEIGHTMAP): 4x4 quads of 5x5 samples.
+typedef struct HeightPatch {
+    struct HeightPatch* next;   // +0x00
+    struct HeightPatch* prev;   // +0x04
+    s16 x, y, z;            // +0x08 position relative to the terrain node, 1/256 units
+    u16 unk_0e;
+    u8  lod;                // +0x10 0 = all vertices, 1 every second, 2 corners only
+    u8  edgeLod[4];         // +0x11 left, right, up, down: the coarser of both sides
+    u8  unk_15;
+    u16 morph[5];           // +0x16 blend to the next coarser lod (0..0xffff): the edges, inside
+    u16 unk_20;             // = 5
+    u16 unk_22;             // = 0x80
+    const s8* heights;      // +0x24 25 samples
+    u8* colors;             // +0x28 25 rgba vertex colours
+    u16 material;           // +0x2c
+    u16 unk_2e;
+} HeightPatch;
+_Static_assert(sizeof(HeightPatch) == 0x30, "HeightPatch");
 
 // Cached tile (0xb8 bytes), linked by index. Entries 0..2 head the lists of tiles last used 0, 1
 // and 2 frames ago; entry 3 heads the reusable list and entry 4 is its tail sentinel.
@@ -66,17 +82,7 @@ typedef struct CachedTile {
     s16 x, z;               // +0x18 map cell
     u16 anim;               // +0x1c TileRec.anim
     u16 mapNode;            // +0x1e 0xffff = free
-    u8  patch[0x10];        // +0x20 HalHeightPatch from here (World_BuildPatch) [I]
-    u8  lod;                // +0x30 0 = all vertices, 1 every second, 2 corners only
-    u8  edgeLod[4];         // +0x31 [I]
-    u8  unk_35;
-    u16 unk_36[5];          // +0x36
-    u16 unk_40;
-    u16 unk_42;
-    s8* heights;            // +0x44 25 samples
-    u8* colors;             // +0x48 25 rgba vertex colours to draw with
-    u16 material;           // +0x4c
-    u16 unk_4e;
+    HeightPatch patch;      // +0x20
     f32 midHeight;          // +0x50
     u8  baked[25][4];       // +0x54 sun and static lights; [0][3] = 1: changed
 } CachedTile;

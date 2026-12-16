@@ -136,11 +136,11 @@ RE_HOOK(0x004D139E, TileNorm_Rest);
 // step found no block, the later steps still run and use block 0 of the pool.
 static void Tile_UpdateNormals(CachedTile* t)
 {
-    if (t->lod <= 2 && (t->flags & TILEF_NORMALS) == 3)
+    if (t->patch.lod <= 2 && (t->flags & TILEF_NORMALS) == 3)
         TileNorm_Corners(t, &g_WorldMap);
-    if (t->lod <= 1 && (t->flags & TILEF_NORMALS) == 2)
+    if (t->patch.lod <= 1 && (t->flags & TILEF_NORMALS) == 2)
         TileNorm_Middles(t, &g_WorldMap);
-    if (t->lod == 0)
+    if (t->patch.lod == 0)
         TileNorm_Rest(t, &g_WorldMap);
 }
 
@@ -181,7 +181,7 @@ static void Light_AddPoint(f32* rgb, const TileLightRec* l, const HalVec3* n, f3
 // |dz|. The alpha byte is not written.
 void __cdecl TileLight_BakeVertex(u8* out, const HalVec3* n, TileLightRec** lights, f32 x, f32 y, f32 z)
 {
-    const TileLightRec* sun = g_WorldMap.sun;
+    const TileLightRec* sun = g_WorldMap.sun[0];
     f32 rgb[3];
     f32 dot = n->x * sun->pos.x + n->y * sun->pos.y + n->z * sun->pos.z;
     for (s32 c = 0; c < 3; c++)
@@ -231,7 +231,7 @@ static void Tile_LightVertices(CachedTile* t, TileLightRec** lights, u8* out, co
     f32 tx = (f32)t->x;
     f32 tz = (f32)t->z;
     f32 scale = g_WorldMap.heightScale / 256.0f / 2.0f;
-    s32 total = t->lod >= 2 ? 4 : t->lod != 0 ? 9 : 25;
+    s32 total = t->patch.lod >= 2 ? 4 : t->patch.lod != 0 ? 9 : 25;
     for (s32 i = 0; i < total; i++) {
         // i-th vertex: the corners, then blocks 1..4, then the corner block's fifth.
         s32 k = i < 4 ? 0 : i < 24 ? (i + 1) / 5 : 0;
@@ -239,7 +239,7 @@ static void Tile_LightVertices(CachedTile* t, TileLightRec** lights, u8* out, co
         s32 v = kNormVerts[k][slot];
         const HalVec3* n = &g_CnormPool[t->norm[k] + slot];
         f32 x = tx + (f32)(v % 5) * 0.25f;
-        f32 y = (f32)t->heights[v] * scale;
+        f32 y = (f32)t->patch.heights[v] * scale;
         f32 z = tz + (f32)(v / 5) * 0.25f;
         if (base == NULL)
             TileLight_BakeVertex(out + v * 4, n, lights, x, y, z);
@@ -385,7 +385,7 @@ RE_HOOK(0x004D2BA7, TileLight_AddToMap);
 void __cdecl TileLight_UpdateCopy(CachedTile* t)
 {
     if (t->flags & TILEF_WATER) {
-        t->colors = (u8*)Water_TileLevel(t);
+        t->patch.colors = (u8*)Water_TileLevel(t);
         return;
     }
     CachedTile* owner = &g_TilePool[t->owner];
@@ -393,7 +393,7 @@ void __cdecl TileLight_UpdateCopy(CachedTile* t)
         Tile_UpdateNormals(owner);
         TileLight_Bake(owner);
     }
-    t->colors = &owner->baked[0][0];
+    t->patch.colors = &owner->baked[0][0];
 }
 RE_HOOK(0x004D3101, TileLight_UpdateCopy);
 
@@ -407,7 +407,7 @@ void __cdecl TileLight_UpdateTile(CachedTile* t)
         TileLight_UpdateCopy(t);
         return;
     }
-    if ((t->flags & TILEF_WATER) == 0 && t->lod < (t->flags & TILEF_NORMALS)) {
+    if ((t->flags & TILEF_WATER) == 0 && t->patch.lod < (t->flags & TILEF_NORMALS)) {
         Tile_UpdateNormals(t);
         TileLight_Bake(t);
         t->baked[0][3] = 1;
@@ -418,16 +418,16 @@ void __cdecl TileLight_UpdateTile(CachedTile* t)
 
     u32 n = g_MapNodes[t->mapNode].next;
     if (n == 0xffff || g_MapNodes[n].kind != MAPNODE_LIGHT) {
-        t->colors = base;
+        t->patch.colors = base;
         return;
     }
     if (g_DynColorFree <= 0) {
-        t->colors = &t->baked[0][0];
+        t->patch.colors = &t->baked[0][0];
         return;
     }
     g_DynColorFree--;
     u8* out = g_DynColorBuf + g_DynColorFree * 25 * 4;
-    t->colors = out;
+    t->patch.colors = out;
 
     TileLightRec* lights[10];
     s32 count = 0;
