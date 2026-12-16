@@ -117,11 +117,11 @@ RE_HOOK(0x004B5915, Train_UpdateWheelRoll);
 void __cdecl Train_Nop() {}
 RE_HOOK(0x004B5910, Train_Nop);
 
-// 0x004B2E96 / 0x004B323A: AI gun callbacks, forward to Train_AimGun_D with gun index 0 / 1 (not decompiled yet)
-RE_FUNC(0x004B2EAD, s32, __cdecl, Train_AimGun_D, (s32 a, s32 b, s32 which));
-s32 __cdecl Train_AimGunCallback0(s32 a, s32 b) { return Train_AimGun_D(a, b, 0); }
+// 0x004B2E96 / 0x004B323A: AI gun callbacks, forward to Train_AimGun_D with gun index 0 / 1
+s32 __cdecl Train_AimGun_D(GameObj* obj, s32 burst, s32 which);
+s32 __cdecl Train_AimGunCallback0(GameObj* obj, s32 burst) { return Train_AimGun_D(obj, burst, 0); }
 RE_HOOK(0x004B2E96, Train_AimGunCallback0);
-s32 __cdecl Train_AimGunCallback1(s32 a, s32 b) { return Train_AimGun_D(a, b, 1); }
+s32 __cdecl Train_AimGunCallback1(GameObj* obj, s32 burst) { return Train_AimGun_D(obj, burst, 1); }
 RE_HOOK(0x004B323A, Train_AimGunCallback1);
 
 static const char kTrainFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Train.c";
@@ -195,3 +195,232 @@ void __cdecl Train_SwapModel(void* vars)
     Frame_ToMatrix(((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28)), ((ObjFrame*)(vars)), VarAt(f32, vars, 0x88));
 }
 RE_HOOK(0x004B56A5, Train_SwapModel);
+
+// Per train type (vars +0xb2) gun parameters, 0x30 bytes at 0x5FF9B0: three spread vectors and the shot speeds of guns 0..2
+// (gun 2 is the heavy one).
+typedef struct TrainGunTable TrainGunTable;
+struct TrainGunTable {
+    f32 spread[3][3];
+    f32 speed[3];
+};
+_Static_assert(sizeof(TrainGunTable) == 0x30, "TrainGunTable");
+#define g_TrainGuns RE_ARRAY(0x005FF9B0, TrainGunTable)
+
+s32 __cdecl Train_AimGun_A(GameObj* obj, s32 sub);
+s32 __cdecl Train_AimGun_B(GameObj* obj, s32 sub);
+s32 __cdecl Train_AimGun_C(GameObj* obj);
+s32 __cdecl Train_AimGun_E(GameObj* obj);
+RE_FUNC(0x00402672, void, __cdecl, AiGun_Setup, (void* gun, s32 period, s32 pause, s32 shots, s32 variance, void* callback,
+                                                   f32 e, f32 f, s32 coneDeg));
+#define kTrainCannonSpeed 50.0f
+
+// 0x004B2421: AI reset. `user` is the train's block at ai+0x1a8 (move speed +0xc, tracking speed +8, flash timers
+// +0x10[3] = 1.0, ramps +0x1c[3] = 0, heavy gun record at +0xb4). Types 0 (locomotive: guns A and B plus the heavy gun C)
+// and 1 (carriage: callbacks 0 and 1 plus heavy gun E) arm their guns; types 0 and 3 start the speech clock again.
+void __cdecl Train_OnAiReset(GameObj* obj, u8* user)
+{
+    void* vars = obj->mem;
+    u8* a = VarAt(u8*, vars, 0x34);
+    VarAt(u16, vars, 0xb4) = 0;
+    for (s32 i = 0; i < 3; i++) {
+        VarAt(u32, vars, 0x8c + i * 4) = 0;
+        VarAt(u32, vars, 0x98 + i * 4) = 0;
+        *(u32*)(user + 0x10 + i * 4) = 0x3f800000;
+        *(u32*)(user + 0x1c + i * 4) = 0;
+    }
+    VarAt(u16, vars, 0xb6) = 0;
+    user[0xb3] = 0;
+    *(u32*)(user + 0xc) = *(u32*)(VarAt(u8*, vars, 0x34) + 0x90);
+    if (*(f32*)(user + 0xc) <= 0.0f)
+        Assert_Fail("user->MoveSpeed > 0.0f", kTrainFile, 0x12c);
+    VarAt(u8, vars, 0xc6) = 0;
+    VarAt(u8, vars, 0xb1) = 0;
+    Ai_InitHealth(VarAt(void*, vars, 0x38), ((s32*)(VarAt(u8*, vars, 0x34) + 0x6c)), VarAt(u8*, vars, 0x34));
+    Ai_SetMode(VarAt(AiRec*, vars, 0x38), *(s16*)(VarAt(u8*, vars, 0x34) + 0xa4));
+    u8 type = VarAt(u8, vars, 0xb2);
+    if (type == 0) {
+        *(u32*)(user + 8) = *(u32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xd8);
+        if (*(f32*)(user + 8) <= 0.0f)
+            Assert_Fail("user->TrackingSpeed > 0.0f", kTrainFile, 0x139);
+        a = VarAt(u8*, vars, 0x34);
+        Ai_InitWander(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xd0), *(f32*)(a + g_Difficulty * 4 + 0xd4),
+                      *(f32*)(a + g_Difficulty * 4 + 0xdc), *(f32*)(a + g_Difficulty * 4 + 0xe0));
+        a = VarAt(u8*, vars, 0x34);
+        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
+                    ((void*)(Train_AimGun_A)), 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], 15.0f, 0);
+        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
+                    ((void*)(Train_AimGun_B)), 1, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], 15.0f, 0);
+        AiGun_Setup(user + 0xb4, *(s32*)(a + 0x108), *(s32*)(a + 0x10c), *(s32*)(a + 0x110), *(s32*)(a + 0x114),
+                    ((void*)(Train_AimGun_C)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0);
+        VarAt(u8, vars, 0xfc) = 3;
+        VarAt(u8, vars, 0xfd) = 0;
+        g_TrainSpeechTimeA = 0.0f;
+    } else if (type == 1) {
+        *(u32*)(user + 8) = *(u32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xd8);
+        if (*(f32*)(user + 8) <= 0.0f)
+            Assert_Fail("user->TrackingSpeed > 0.0f", kTrainFile, 0x149);
+        a = VarAt(u8*, vars, 0x34);
+        Ai_InitWander(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xd0), *(f32*)(a + g_Difficulty * 4 + 0xd4),
+                      *(f32*)(a + g_Difficulty * 4 + 0xdc), *(f32*)(a + g_Difficulty * 4 + 0xe0));
+        a = VarAt(u8*, vars, 0x34);
+        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
+                    ((void*)(Train_AimGunCallback0)), 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], 15.0f, 0);
+        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
+                    ((void*)(Train_AimGunCallback1)), 1, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], 15.0f, 0);
+        AiGun_Setup(user + 0xb4, *(s32*)(a + 0x108), *(s32*)(a + 0x10c), *(s32*)(a + 0x110), *(s32*)(a + 0x114),
+                    ((void*)(Train_AimGun_E)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0);
+    } else if (type == 3) {
+        VarAt(u8, vars, 0xfc) = 3;
+        VarAt(u8, vars, 0xfd) = 0;
+        g_TrainSpeechTimeB = 0.0f;
+    }
+}
+RE_HOOK(0x004B2421, Train_OnAiReset);
+
+// 0x004B2AB5: gun 0 callback (type 0): locator "a" (burst index = sub locator). The first shot of a burst (sub != 3)
+// restarts the gun timer; sub 0 also resets the flash timer +0x10 of the user block. Fires weapon 2 at the locator.
+s32 __cdecl Train_AimGun_A(GameObj* obj, s32 sub)
+{
+    void* vars = obj->mem;
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    ObjFrame gun;
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a")), sub, &gun, NULL, 0);
+    if (sub != 3) {
+        Ai_SetGunTarget(VarAt(void*, vars, 0x38), 0.033333335f, 0);
+        if (sub == 0)
+            *(u32*)(user + 0x10) = 0;
+    }
+    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    if (turn != 0.0f)
+        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], turn);
+    f32 delay;
+    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 0, &delay) == 1) {
+        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[0], 0,
+                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], delay);
+        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.31f, 0x1d, 0x6e, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004B2AB5, Train_AimGun_A);
+
+// 0x004B2C02: gun 1 callback (type 0): locator "b"; at sub 0 restarts the gun-1 timer and the flash timer +0x14.
+s32 __cdecl Train_AimGun_B(GameObj* obj, s32 sub)
+{
+    void* vars = obj->mem;
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    ObjFrame gun;
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("b")), sub, &gun, NULL, 0);
+    if (sub == 0) {
+        Ai_SetGunTarget(VarAt(void*, vars, 0x38), 0.033333335f, 1);
+        *(u32*)(user + 0x14) = 0;
+    }
+    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    if (turn != 0.0f)
+        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], turn);
+    f32 delay;
+    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 1, &delay) == 1) {
+        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[1], 0,
+                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], delay);
+        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0xd, 0x6e, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004B2C02, Train_AimGun_B);
+
+// 0x004B2D49: heavy gun of the locomotive: locator "c" cycles through five positions (+0xb6), the shot (weapon 0xb) is
+// told by message 10 who to hit (the shell init: leader = AI target).
+s32 __cdecl Train_AimGun_C(GameObj* obj)
+{
+    void* vars = obj->mem;
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    ObjFrame gun;
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("c")), VarAt(s16, vars, 0xb6), &gun, NULL, 0);
+    VarAt(u16, vars, 0xb6) = (u16)((VarAt(s16, vars, 0xb6) + 1) % 5);
+    f32 delay;
+    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, (s32)(user + 0xb4), &delay) == 1) {
+        ShellInit init;
+        init.type = 0;
+        init.leader = Ai_GetTargetId(VarAt(void*, vars, 0x38));
+        init.life = 0.033333335f;
+        init.p8 = 5.0f;
+        init.pC = 6.0f;
+        init.minusOne = 10.0f;   // (the field is -1.0 for the other users of this block)
+        init.mode = 1;
+        u16 shot = Ai_FireWeapon(VarAt(void*, vars, 0x38), 0xb, &gun, NULL, 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2],
+                                 delay);
+        if (shot != 0xffff)
+            msg_SendToList(shot, 10, &init);
+        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0x30, 0x6e, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004B2D49, Train_AimGun_C);
+
+// 0x004B2EAD: twin gun of type 1 cars, `which` 0 (front, locators "a" 0/1) or 1 (back, locators "b" / "a"; the AI is
+// asked with the forward vector flipped for the rear one). Both barrels fire (weapon 2) when both aim checks pass.
+s32 __cdecl Train_AimGun_D(GameObj* obj, s32 burst, s32 which)
+{
+    (void)burst;
+    void* vars = obj->mem;
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    ObjFrame gunA, gunB;
+    HalMatrix m;
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)(which == 0 ? "a" : "b")), 0, &gunA, &m, 0);
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)(which == 0 ? "a" : "b")), 1, &gunB, &m, 1);
+    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    if (turn != 0.0f) {
+        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gunA, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], turn);
+        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gunB, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], turn);
+    }
+    f32 delayA, delayB;
+    bool ok;
+    if (which == 0) {
+        ok = AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunA, 0, &delayA) == 1 &&
+             AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunB, 0, &delayB) == 1;
+    } else {
+        HalVec3 saved = *((HalVec3*)(((u8*)(vars)) + 0xc));
+        VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
+        VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
+        VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
+        ok = AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunA, 1, &delayA) == 1 &&
+             AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunB, 1, &delayB) == 1;
+        *((HalVec3*)(((u8*)(vars)) + 0xc)) = saved;
+    }
+    if (ok) {
+        *(u32*)(user + 0x10 + which * 4) = 0;
+        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gunA, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[which], 0,
+                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], delayA);
+        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gunB, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[which], 0,
+                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], delayB);
+        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0xd, 0x6e, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004B2EAD, Train_AimGun_D);
+
+// 0x004B3251: heavy gun of type 1 cars: locator "c" (sub = +0xb6, toggling 0/1 each call). The AI is asked with the
+// forward vector flipped; weapon 0xb fires when the check passes. The firing sound is played in both cases... only on a hit.
+s32 __cdecl Train_AimGun_E(GameObj* obj)
+{
+    void* vars = obj->mem;
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    HalVec3 saved = *((HalVec3*)(((u8*)(vars)) + 0xc));
+    VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
+    VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
+    VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
+    ObjFrame gun;
+    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("c")), VarAt(s16, vars, 0xb6), &gun, NULL, 0);
+    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    if (turn != 0.0f)
+        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], turn);
+    f32 delay;
+    u8 aimed = AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, (s32)(user + 0xb4), &delay);
+    *((HalVec3*)(((u8*)(vars)) + 0xc)) = saved;
+    VarAt(u16, vars, 0xb6) = VarAt(u16, vars, 0xb6) ^ 1;
+    if (aimed == 1) {
+        Ai_FireWeapon(VarAt(void*, vars, 0x38), 0xb, &gun, NULL, 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], delay);
+        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0x30, 0x6e, 0x28);
+    }
+    return 0;
+}
+RE_HOOK(0x004B3251, Train_AimGun_E);
