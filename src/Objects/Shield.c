@@ -58,7 +58,7 @@ RE_HOOK(0x004A7191, Shield_FxFindFreeRipple);
 
 // 0x004A2B81 (PowerGen, vars layout of the generator: actor at +0x68, AI at +0x6c): resets the eight armour slots
 // (+0xd4[i]) to the actor's hit points for the difficulty, the state byte +0x125 and the AI.
-void __cdecl PowerGen_OnAiReset(GameObj* obj)
+__attribute__((noinline)) void __cdecl PowerGen_OnAiReset(GameObj* obj)
 {
     void* vars = obj->mem;
     VarAt(u8, vars, 0x125) = 0;
@@ -72,7 +72,7 @@ RE_HOOK(0x004A2B81, PowerGen_OnAiReset);
 // 0x004A2C13: one of the eight generator armour plates (index `arg2`, position at vars+0x10c + 12 * index, object id
 // at +0x108, +0x104) is shot off: 12 sparks flying out of it (every second one with a small explosion), four flashes,
 // then the plate object is deleted and the destroyed-plate counter (+0x124) goes up.
-void __cdecl PowerGen_SpawnEffects(void* vars, u32 arg2)
+__attribute__((noinline)) void __cdecl PowerGen_SpawnEffects(void* vars, u32 arg2)
 {
     HalVec3 up = {0.0f, 1.0f, 0.0f};
     u8 color[4] = {0xff, 0xff, 0xff, 0x80};
@@ -108,6 +108,337 @@ void __cdecl PowerGen_SpawnEffects(void* vars, u32 arg2)
     VarAt(u8, vars, 0x124) = VarAt(u8, vars, 0x124) + 1;
 }
 RE_HOOK(0x004A2C13, PowerGen_SpawnEffects);
+
+// ---- PowerGen_Handler ---------------------------------------------------------------------------------------------
+
+static const char kPowerGenFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\PowerGenerator.c";
+void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // simulation src/main/object.c
+RE_FUNC(0x0059EC10, char*, __cdecl, PowerGen_strcpy, (char* dst, const char* src));
+RE_FUNC(0x0059E470, int, __cdecl, PowerGen_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x0059E3D0, double, __cdecl, PowerGen_fmod, (double x, double y));
+RE_FUNC(0x004876B9, u16, __cdecl, PowerGen_Detach, (void* params, GameObj* obj, const void* node));   // returns the new object id
+f32 __cdecl Math_SmoothStep(f32 t);   // audio src/frontend/math_utility.c
+typedef void(__cdecl* PowerGenFreeGlowsFn)(u8* glow, ModelInst* inst);   // (the original takes the model as well)
+
+// Parameters of SfxObj_Detach (0x30 bytes): +8 velocity, +0x14 gravity, +0x18 life, +0x20 offset, +0x2c spin
+typedef struct PowerGenDetach {
+    u8 head[8];
+    HalVec3 vel;
+    f32 gravity;
+    f32 life;
+    f32 drag;
+    HalVec3 offset;
+    f32 spin;
+} PowerGenDetach;
+
+// Rebuilds the matrix of one node of the generator from its info record. step 0: rotation about Y by angle, step 1:
+// translation up by angle (the top part lifts off).
+static inline void PowerGen_PoseNode(u8* node, u8* info, int lift, f32 v)
+{
+    HalMatrix* m = (HalMatrix*)(node + 0x1c);
+    Obj_NodeMatrixBegin(m, info);
+    if (lift)
+        hal_MtxAddTranslation(m, 0.0f, v, 0.0f);
+    else
+        hal_MtxRotateY(m, v);
+    Obj_NodeMatrixEnd(m, info);
+}
+
+// 0x004A10E0: message handler of the Imperial power generators (a tower with a spinning core, seven armour plates
+// "cb_trns1".."cb_trns7" and the energy beam "engybeam" between its parts).
+// Vars: +0x30 model, +0x34 beam model (+0x64), +0x68 actor, +0x6c AI, +0x70/+0x74/+0x78 nodes "base", "maintrns", "top_top"
+// (infos +0x9c/+0xa0/+0xa4), +0x7c nodes of the plates (infos +0xa8), +0xc8 / +0xcc / +0xd0 beam size, +0xd4[8] plate
+// hit points, +0xf4[8] plate attachment objects, +0xf0 set when the plates are gone, +0x104..+0x10a the two flying
+// parts "maintrns" and "base" (+0x104/+0x106 their objects, +0x108/+0x10a released ids), +0x10c positions of them,
+// +0x124 flying parts released, +0x125 state (0 intact, 1 all plates down, the top lifts off), +0x126 plates destroyed,
+// +0x128 draw radius, +0x12c scale, +0x130/+0x134/+0x138 spin angles, +0x13c lift time, +0x140 lift, +0x144..+0x14a
+// object list nodes, +0x14c frames out of sight, +0x150 loop emitter (+0x1d8 running), +0x1dc glows.
+s32 __cdecl PowerGen_Handler(GameObj* obj, s16 msg, void* data)
+{
+    u8* vars = (u8*)obj->mem;
+    switch ((u16)msg) {
+    case MSG_CREATE: {
+        u8* a = (u8*)data;
+        vars = (u8*)gsys_malloc(0x214, 0);
+        obj->mem = vars;
+        obj->flags |= 0x100;
+        VarAt(u8*, vars, 0x68) = a;
+        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(*(const char**)(a + 0x5c));
+        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+            Assert_Fail("pgen->inst != NULL", kPowerGenFile, 0xca);
+        VarAt(ModelInst*, vars, 0x64) = Model_CreateInst("engybeam");
+        if (VarAt(ModelInst*, vars, 0x64) == NULL)
+            Assert_Fail("pgen->binst != NULL", kPowerGenFile, 0xcc);
+        Model_SetDrawFlags(VarAt(ModelInst*, vars, 0x64), NULL, 0x10000, 0);
+        VarAt(u32, vars, 0) = *(u32*)(a + 0x10);
+        VarAt(u32, vars, 4) = *(u32*)(a + 0x14);
+        VarAt(u32, vars, 8) = *(u32*)(a + 0x18);
+        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
+        VarAt(u32, vars, 0x2c) = 0;
+        VarAt(u32, vars, 0x28) = 0;
+        VarAt(u32, vars, 0x24) = 0;
+        f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
+        VarAt(f32, vars, 0x12c) = inv * *(f32*)(a + 0x28);
+        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
+        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
+        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
+        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
+        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
+        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
+        obj->frame = (ObjFrame*)vars;
+        obj->inst = VarAt(ModelInst*, vars, 0x30);
+        VarAt(void*, vars, 0x70) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "base", (void**)(vars + 0x9c));
+        VarAt(void*, vars, 0x74) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "maintrns", (void**)(vars + 0xa0));
+        VarAt(void*, vars, 0x78) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "top_top", (void**)(vars + 0xa4));
+        char name[8];
+        PowerGen_strcpy(name, "cb_trns1");
+        for (s32 i = 0; i < 8; i++) {
+            VarAt(void*, vars, 0x7c + i * 4) =
+                Model_FindNode(VarAt(ModelInst*, vars, 0x30), name, (void**)(vars + 0xa8 + i * 4));
+            name[7]++;
+        }
+        PowerGen_strcpy(name, "cb1");
+        for (s32 i = 0; i < 8; i++) {
+            VarAt(u16, vars, 0xf4 + i * 2) = Attach_CreateAtLocator(obj->id, name, NULL);
+            name[2]++;
+        }
+        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), "03", 0, (ObjFrame*)(vars + 0x34), NULL, 0);
+        VarAt(f32, vars, 0x4c) = -VarAt(f32, vars, 0x4c);
+        VarAt(f32, vars, 0x50) = -VarAt(f32, vars, 0x50);
+        VarAt(f32, vars, 0x54) = -VarAt(f32, vars, 0x54);
+        VarAt(f32, vars, 0xc8) = 1.8f * VarAt(f32, vars, 0x12c);
+        VarAt(u32, vars, 0xcc) = 0x3fc00000;
+        VarAt(f32, vars, 0xd0) = 1.8f * VarAt(f32, vars, 0x12c);
+        u32 side = *(u32*)(a + 0x8c);
+        VarAt(u16, vars, 0x148) = List_Insert(g_ObjLists[((side != 1) ? 2 : 0) + 7], obj);
+        if (*(s32*)(a + 0x90) != 0)
+            VarAt(u16, vars, 0x14a) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+        else
+            VarAt(u16, vars, 0x14a) = 0xffff;
+        VarAt(u16, vars, 0x144) = List_Insert(g_ObjLists[14], obj);
+        s32 list = side == 1 ? 0x13 : (side != 0) + 0x14;
+        VarAt(u16, vars, 0x146) = List_Insert(g_ObjLists[list], obj);
+        VarAt(f32, vars, 0x128) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x12c);
+        VarAt(u32, vars, 0x130) = 0;
+        VarAt(u32, vars, 0x134) = 0;
+        VarAt(u32, vars, 0x138) = 0;
+        VarAt(u32, vars, 0x13c) = 0;
+        VarAt(u32, vars, 0x140) = 0;
+        VarAt(u16, vars, 0x106) = 0xffff;
+        VarAt(u16, vars, 0x104) = 0xffff;
+        VarAt(u16, vars, 0x10a) = 0xffff;
+        VarAt(u16, vars, 0x108) = 0xffff;
+        VarAt(u8, vars, 0x124) = 0;
+        VarAt(u16, vars, 0x126) = 0;
+        VarAt(u32, vars, 0x14c) = 0;
+        VarAt(u8, vars, 0x1d8) = 1;
+        Obj_StartLoopSfx(vars, 0x150, 14.0f, 0.6f, 7, 0x14, 0x7f, 0x3c);
+        if (g_AudioDataStatic == 0) {
+            AiSys_Create((AiRec**)(vars + 0x6c), 0, obj, (void*)PowerGen_OnAiReset, NULL);
+        } else {
+            VarAt(u8, vars, 0x125) = 0;
+            if (RE_GLOBAL(0x00704200, u8) != 0) {           // cutscene: the plates are already gone
+                for (s32 i = 0; i < 7; i++) {
+                    VarAt(s32, vars, 0xd4 + i * 4) = -1;
+                    PowerGenDetach p;
+                    SfxObj_InitDetachParams((f32*)&p);
+                    p.life = 0.0f;
+                    char node[16];
+                    PowerGen_sprintf(node, "cb_trns%d", i + 1);
+                    PowerGen_Detach(&p, obj, node);
+                    Obj_Delete(VarAt(u16, vars, 0xf4 + i * 2));
+                    VarAt(u16, vars, 0xf4 + i * 2) = 0xffff;
+                }
+                VarAt(u32, vars, 0xf0) = 1;
+                VarAt(u16, vars, 0x126) = 7;
+            }
+        }
+        Sfx_AttachCraftGlows(vars + 0x1dc, VarAt(ModelInst*, vars, 0x30));
+        break;
+    }
+    case MSG_DESTROY:
+        Obj_StopLoopSfx(vars, 0x1d8, 0x150);
+        if (g_AudioDataStatic == 0) {
+            u8* a = VarAt(u8*, vars, 0x68);
+            Ai_OnDestroyed(VarAt(AiRec*, vars, 0x6c), VarAt(u8, vars, 0x125) == 1, a, 0, (s32*)(a + 0x70));
+            AiSys_Destroy((AiRec**)(vars + 0x6c));
+        }
+        ((PowerGenFreeGlowsFn)Sfx_FreeGlows)(vars + 0x1dc, VarAt(ModelInst*, vars, 0x30));
+        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        break;
+    case MSG_UPDATE: {
+        f32 dt = *(f32*)data;
+        Sfx_UpdateLevelStrikes();
+        u8 state = VarAt(u8, vars, 0x125);
+        if (state == 0) {                                   // intact: the three parts spin against each other
+            volatile f32 rot = VarAt(f32, *(u8**)(vars + 0x68), 0x94) * dt * 30.0f;
+            VarAt(f32, vars, 0x134) = (f32)PowerGen_fmod(VarAt(f32, vars, 0x134) + rot, 360.0);
+            VarAt(f32, vars, 0x130) = (f32)PowerGen_fmod(VarAt(f32, vars, 0x130) - rot, 360.0);
+            VarAt(f32, vars, 0x138) = (f32)PowerGen_fmod(2.0f * rot + VarAt(f32, vars, 0x138), 360.0);
+        } else if (state == 1) {                            // the top lifts off, the spin runs down
+            VarAt(f32, vars, 0x13c) = dt / 1.5f + VarAt(f32, vars, 0x13c);
+            if (VarAt(f32, vars, 0x13c) > 1.0f)
+                VarAt(u32, vars, 0x13c) = 0x3f800000;
+            VarAt(f32, vars, 0x140) = Math_SmoothStep(VarAt(f32, vars, 0x13c));
+            volatile f32 rot = VarAt(f32, *(u8**)(vars + 0x68), 0x94) * dt * 30.0f * (1.0f - VarAt(f32, vars, 0x140));
+            VarAt(f32, vars, 0x134) = (f32)PowerGen_fmod(VarAt(f32, vars, 0x134) + rot, 360.0);
+            VarAt(f32, vars, 0x130) = (f32)PowerGen_fmod(VarAt(f32, vars, 0x130) - rot, 360.0);
+            if (VarAt(u16, vars, 0x108) != 0xffff) {
+                VarAt(f32, vars, 0x110) = VarAt(f32, vars, 0x110) - 6.0f;
+                PowerGen_SpawnEffects(vars, 0);
+            }
+            if (VarAt(u16, vars, 0x10a) != 0xffff)
+                PowerGen_SpawnEffects(vars, 1);
+            if (VarAt(u8, vars, 0x124) == 2) {
+                Obj_Delete(obj->id);
+                return 1;
+            }
+        }
+        if (*(s32*)(VarAt(u8*, vars, 0x68) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
+            VarAt(u32, vars, 0x14c) = 0;
+        } else {
+            VarAt(s32, vars, 0x14c) = VarAt(s32, vars, 0x14c) + 1;
+            if (VarAt(s32, vars, 0x14c) > 0x14) {           // out of sight for 20 frames
+                Obj_Delete(obj->id);
+                return 1;
+            }
+        }
+        if (VarAt(u8, vars, 0x1dc) != 0xff)
+            Sfx_AnimateGlows(vars + 0x1dc, VarAt(ModelInst*, vars, 0x30), *(f32*)data);
+        if (g_AudioDataStatic == 0)
+            Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x6c));
+        break;
+    }
+    case MSG_DRAW: {
+        void** args = (void**)data;
+        PowerGen_PoseNode(VarAt(u8*, vars, 0x70), VarAt(u8*, vars, 0x9c), 0, VarAt(f32, vars, 0x134));
+        PowerGen_PoseNode(VarAt(u8*, vars, 0x74), VarAt(u8*, vars, 0xa0), 0, VarAt(f32, vars, 0x130));
+        PowerGen_PoseNode(VarAt(u8*, vars, 0x78), VarAt(u8*, vars, 0xa4), 1, VarAt(f32, vars, 0x140) * 2.0f);
+        for (s32 i = 0; i < 8; i++) {
+            if (VarAt(s32, vars, 0xd4 + i * 4) > 0)
+                PowerGen_PoseNode(VarAt(u8*, vars, 0x7c + i * 4), VarAt(u8*, vars, 0xa8 + i * 4), 0, VarAt(f32, vars, 0x138));
+        }
+        Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x12c));
+        if (Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x128)) != 0 &&
+            VarAt(u8, vars, 0x1dc) != 0xff)
+            Sfx_DrawGlows(vars + 0x1dc, VarAt(ModelInst*, vars, 0x30), (u8*)data);
+        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), "03", 0, (ObjFrame*)(vars + 0x34), NULL, 0);
+        VarAt(f32, vars, 0x4c) = -VarAt(f32, vars, 0x4c);
+        VarAt(f32, vars, 0x50) = -VarAt(f32, vars, 0x50);
+        VarAt(f32, vars, 0x54) = -VarAt(f32, vars, 0x54);
+        HalVec3 beam;                                       // the energy beam shrinks while the top lifts off
+        beam.x = (1.0f - VarAt(f32, vars, 0x140)) * VarAt(f32, vars, 0xc8);
+        beam.y = (1.0f - VarAt(f32, vars, 0x140)) * VarAt(f32, vars, 0xcc);
+        beam.z = (1.0f - VarAt(f32, vars, 0x140)) * VarAt(f32, vars, 0xd0);
+        if (beam.y > 0.0f) {
+            Frame_ToMatrixScaled((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x64) + 0x28), (ObjFrame*)(vars + 0x34), &beam);
+            Model_Draw(args[0], VarAt(ModelInst*, vars, 0x64), (ObjFrame*)(vars + 0x34), VarAt(f32, vars, 0x128));
+        }
+        for (s32 i = 0; i < 2; i++) {                       // the flying parts draw themselves
+            if (VarAt(u16, vars, 0x104 + i * 2) != 0xffff)
+                msg_SendToList(VarAt(u16, vars, 0x104 + i * 2), 0xe, data);
+        }
+        if (VarAt(u8, vars, 0x1d8) != 0)
+            snd3d_SetEmitter(vars + 0x150, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 0x7f);
+        break;
+    }
+    case MSG_HIT: {
+        ObjHitMsg* hit = (ObjHitMsg*)data;
+        bool alive = g_AudioDataStatic == 0 ? Ai_GetHealth(VarAt(AiRec*, vars, 0x6c)) > 0 : true;
+        if (alive) {
+            Sfx_SpawnImpactByType((u8*)data);
+            const char* part = hit->pos != NULL ? *(const char**)((u8*)hit->pos + 0x24) : NULL;
+            if (part != NULL && part[0] == 'c' && part[1] == 'b' && part[2] == '_') {   // an armour plate "cb_trnsN"
+                s32 i = part[7] - '1';
+                if (VarAt(s32, vars, 0xd4 + i * 4) > 0) {
+                    Obj_PlaySfx3D((HalVec3*)vars, 24.0f, 0.4f, 0x2a, 0x78, 0x3c);
+                    VarAt(s32, vars, 0xd4 + i * 4) = VarAt(s32, vars, 0xd4 + i * 4) - (u16)hit->damage;
+                    if (VarAt(s32, vars, 0xd4 + i * 4) <= 0) {      // the plate blows off
+                        char locator[4] = {'c', 'b', (char)(i + '1'), 0};
+                        ObjFrame at;
+                        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), locator, 0, &at, NULL, 0);
+                        f32 scale = VarAt(f32, vars, 0x12c);
+                        Sfx_SpawnExplosionFlash(2, &at.pos, NULL, NULL, scale * 1.3f, scale * 1.9f, 0.8f, 0.6f);
+                        Sfx_SpawnExplosionFlash(2, &at.pos, NULL, NULL, scale * 1.1f, scale * 2.0f, 0.8f, 0.5f);
+                        Sfx_SpawnExplosionFlash(3, &at.pos, NULL, NULL, scale * 0.9f, scale * 2.2f, 0.8f, 0.45f);
+                        Explosion_Spawn(&at.pos, scale * 4.0f);
+                        Obj_PlaySfx3D((HalVec3*)vars, 24.0f, 0.6f, 0x23, 0x7d, 0x50);
+                        if (VarAt(u16, vars, 0xf4 + i * 2) != 0xffff)
+                            Obj_Delete(VarAt(u16, vars, 0xf4 + i * 2));
+                        VarAt(u16, vars, 0xf4 + i * 2) = 0xffff;
+                        PowerGenDetach p;
+                        SfxObj_InitDetachParams((f32*)&p);
+                        p.life = 0.0f;
+                        PowerGen_Detach(&p, obj, part);
+                        VarAt(u16, vars, 0x126) = VarAt(u16, vars, 0x126) + 1;
+                        if (VarAt(s16, vars, 0x126) == 8) {          // all plates down: the top and the base break off
+                            VarAt(u8, vars, 0x125) = 1;
+                            SfxObj_InitDetachParams((f32*)&p);
+                            p.offset.z = 0.0f;
+                            p.offset.y = 0.0f;
+                            p.offset.x = 0.0f;
+                            p.vel.x = -0.5f;
+                            p.vel.y = -2.8f;
+                            p.vel.z = 0.5f;
+                            p.gravity = 2.4f;
+                            p.spin = 5.0f;
+                            p.life = 2.5f;
+                            VarAt(u16, vars, 0x104) = PowerGen_Detach(&p, obj, "maintrns");
+                            p.vel.x = 0.2f;
+                            p.vel.y = 0.2f;
+                            p.vel.z = 0.9f;
+                            p.gravity = 1.3f;
+                            p.spin = 45.0f;
+                            p.life = 3.4f;
+                            VarAt(u16, vars, 0x106) = PowerGen_Detach(&p, obj, "base");
+                            if (g_AudioDataStatic == 0) {
+                                u8* ac = VarAt(u8*, vars, 0x68);
+                                Node_Remove(VarAt(u16, vars, 0x146), obj);
+                                Node_Remove(VarAt(u16, vars, 0x148), obj);
+                                if (VarAt(u16, vars, 0x14a) != 0xffff)
+                                    Node_Remove(VarAt(u16, vars, 0x14a), obj);
+                                List_Insert(g_ObjLists[10], obj);
+                                Actor_ApplyFlags(*(s32*)(ac + 0x78), *(s32*)(ac + 0x7c), *(s32*)(ac + 0x70), *(s32*)(ac + 0x74),
+                                                 *(s32*)(ac + 0x80), *(s32*)(ac + 0x84));
+                                Ai_CountMode1(obj);
+                                Obj_SetFlag10(obj);
+                            }
+                            Obj_StopLoopSfx(vars, 0x1d8, 0x150);
+                        }
+                    }
+                }
+            } else {
+                Obj_PlaySfx3D((HalVec3*)vars, 18.0f, 0.4f, 0x2a, 0x78, 0x3c);
+            }
+        }
+        if ((u16)hit->sourceId != 0xffff)
+            Obj_Delete((u16)hit->sourceId);
+        break;
+    }
+    case 7:
+        if (g_AudioDataStatic == 0)
+            Ai_ForwardHit(obj, data);
+        break;
+    case 0xf: {                                             // a flying part reports its position
+        u8* d = (u8*)data;
+        for (s32 i = 0; i < 2; i++) {
+            if (VarAt(u16, vars, 0x104 + i * 2) == *(u16*)d) {
+                VarAt(u16, vars, 0x108 + i * 2) = VarAt(u16, vars, 0x104 + i * 2);
+                VarAt(u32, vars, 0x10c + i * 0xc) = *(u32*)(d + 4);
+                VarAt(u32, vars, 0x110 + i * 0xc) = *(u32*)(d + 8);
+                VarAt(u32, vars, 0x114 + i * 0xc) = *(u32*)(d + 0xc);
+                *(u16*)d = 0xffff;
+                return 1;
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x004A10E0, PowerGen_Handler);
 
 // ---- Shield effect block (vars+0x38 of the shield objects): hand decompiled, checked against the disassembly ----------
 // Layout: +0 list of vertex colour pointers (per mesh, 0 terminated), +4 the mesh data of the model instance,
