@@ -89,15 +89,18 @@ if [ -n "$INPUT" ]; then
 fi
 if [ "$WINDOWED" = 1 ]; then
     export RE_WINDOWED=1
-    # Drop the prefix's default virtual desktop for this run; put it back on exit.
-    EXPKEY='HKCU\Software\Wine\Explorer'
-    OLDDESK=$(wine reg query "$EXPKEY" /v Desktop 2>/dev/null | tr -d '\r' | awk '$1 == "Desktop" { print $3 }')
-    restore_desktop() { [ -n "$OLDDESK" ] && wine reg add "$EXPKEY" /v Desktop /d "$OLDDESK" /f >/dev/null 2>&1; }
+    # Drop the prefix's default virtual desktop (HKCU\Software\Wine\Explorer "Desktop") for this run and put
+    # it back on exit. user.reg is edited directly with Wine stopped: running `wine reg` first would start an
+    # explorer that briefly shows the desktop, and the game would join it.
+    UREG="$WINEPREFIX/user.reg"
+    WINEPREFIX="$WINEPREFIX" wineserver -k 2>/dev/null; WINEPREFIX="$WINEPREFIX" wineserver -w 2>/dev/null   # registry is flushed to user.reg; nothing running
+    OLDDESK=$(python3 "$ROOT/decomp/tools/wine_desktop.py" "$UREG" remove)
+    restore_desktop() {
+        [ -n "$OLDDESK" ] || return
+        WINEPREFIX="$WINEPREFIX" wineserver -k 2>/dev/null; WINEPREFIX="$WINEPREFIX" wineserver -w 2>/dev/null
+        python3 "$ROOT/decomp/tools/wine_desktop.py" "$UREG" restore "$OLDDESK"
+    }
     trap restore_desktop EXIT
-    wine reg delete "$EXPKEY" /v Desktop /f >/dev/null 2>&1
-    # `wine reg` started this prefix's server and an explorer that already made the virtual desktop;
-    # the game would join it. Stop them (one game run at a time owns the prefix) so it starts without one.
-    wineserver -k 2>/dev/null; wineserver -w 2>/dev/null
     wine "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
 else
     wine explorer "/desktop=Rogue,$DESKTOP" "C:\\Rogue\\$EXE" "$@" >"$LOG.wine.log" 2>&1 &
