@@ -1295,11 +1295,87 @@ void __cdecl Credits_Run(u8 player)
 }
 RE_HOOK(0x00459483, Credits_Run);
 
+RE_FUNC(0x004C8516, char*, __cdecl, TextTable_Lookup, (const char* key));   // original takes one arg here
+void __cdecl Glow_MapCanopy(HalObject* obj, HalMatrix* m, HalVec3* eye);   // craft_fx.c
+
+// 004576e9: the medal "flash" model that circles in the tally. `t` is the fade (nothing at <= 0.05),
+// `timer` the front end clock in 1/30 s. Wobbles the canopy mapping, scale/rotation of the model at
+// 0x6493f8 and queues its node (model+0xc) on the view's node list; view[1] = light block 0x5f2d60.
+void __cdecl Tally_UpdateFlash(u32* view, f32 t, f32 timer)
+{
+    if (!(t > 0.05f))
+        return;
+    u8* model = RE_GLOBAL(0x006493F8, u8*);
+    HalMatrix* m = (HalMatrix*)(model + 0x28);
+    RE_GLOBAL(0x005F2DD0, f32) = (f32)crt_sin((double)timer / (double)45.0f);
+    RE_GLOBAL(0x005F2DD4, f32) = (f32)crt_cos((double)timer / (double)45.0f);
+    RE_GLOBAL(0x005F2DD8, u32) = 0;
+    hal_VecNormalize((HalVec3*)0x005F2DD0);
+    f32 eye[3];
+    eye[0] = (f32)(crt_cos((double)timer * (double)1.1f * (double)3.1415927f / (double)180.0f) * 0.4);
+    eye[1] = (f32)(crt_sin((double)timer * (double)1.3f * (double)3.1415927f / (double)180.0f) * 0.4);
+    eye[2] = (f32)(crt_sin((double)timer * (double)3.1415927f / (double)180.0f) * 0.1 + 8.0);
+    Glow_MapCanopy(**(HalObject***)0x0064A478, m, (HalVec3*)eye);
+    f32 sc = (f32)((double)t * (double)1.65f * (double)1.075f);
+    hal_MtxSetScale(m, sc, sc, sc);
+    double rx = crt_sin((double)timer / (double)39.0f) * 2.5 + 180.0;
+    hal_MtxRotateX(m, (f32)(crt_sin((double)timer / (double)67.0f) * 1.2 + rx));
+    double ry = crt_sin((double)timer / (double)47.0f) * 2.5;
+    hal_MtxRotateY(m, (f32)(crt_sin((double)timer / (double)53.0f) * 1.1 + ry));
+    hal_MtxRotateZ(m, (f32)((double)Math_SmoothStep(t) * (double)360.0f + (double)180.0f));
+    hal_MtxAddTranslation(m, 0.0f, -0x1.99999cp-4f, 15.0f);   // 0xbdccccce (not -0.1f)
+    view[1] = 0x005F2D60;
+    Model_SetDrawFlags(model, NULL, 0x20, 0x100000);
+    *(u32*)(model + 0xc) = view[0];
+    if (*(u32*)(model + 0xc) != 0)
+        *(u32*)(*(u8**)(model + 0xc) + 4) = (u32)(model + 0xc);
+    *(u32*)(model + 0x10) = 0;
+    view[0] = (u32)(model + 0xc);
+}
+RE_HOOK(0x004576E9, Tally_UpdateFlash);
+
+// 004583e4: "ty_complete"/"ty_failed"/"ty_over" result banner: a 64x64 blank backdrop named after the
+// result (+ language suffix unless result 3), stored in 0x64aa14, scaled by 1.0 and put in the pool.
+void __cdecl Tally_ShowResult(u8 result)
+{
+    const char* names[4] = {(const char*)0x005F46A4, (const char*)0x005F46BC, (const char*)0x005F46D4,
+                            (const char*)0x005F46E8};
+    f32 scale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    char name[0x40];
+    u8 lang = RE_GLOBAL(0x00704226, u8);
+    strcpy(name, names[result]);
+    if (result != 3) {
+        if (lang == 1) sprintf(name, "%s_d", names[result]);
+        if (lang == 2) sprintf(name, "%s_f", names[result]);
+        if (lang == 3) sprintf(name, "%s_i", names[result]);
+        if (lang == 4) sprintf(name, "%s_s", names[result]);
+        const char* id = TextTable_Lookup("\\LANGID\\en");
+        if (strcmp(id, "de") == 0)
+            sprintf(name, "%s_d", names[result]);
+        else if (strcmp(id, "fr") == 0)
+            sprintf(name, "%s_f", names[result]);
+        else if (strcmp(id, "sp") == 0)
+            sprintf(name, "%s_s", names[result]);
+        else if (strcmp(id, "it") == 0)
+            sprintf(name, "%s_i", names[result]);
+    }
+    FontLayer* l = Backdrop_GetLayer(Backdrop_CreateBlank(name, 0x40, 0x40, 1));
+    RE_GLOBAL(0x0064AA14, FontLayer*) = l;
+    l->flags |= 0x6c00003;
+    *(u32*)l->rgba = RE_GLOBAL(0x005F29DC, u32);
+    l->rgba[3] = 0;
+    l->scaleX = scale[result];
+    l->scaleY = scale[result];
+    l->x = -224.0f * l->scaleX;
+    l->y = -96.0f * l->scaleY;
+    LayerPool_Add(RE_GLOBAL(0x006493E0, LayerPool*), l, 0xf);
+    LayerPool_SetVisible(RE_GLOBAL(0x006493E0, LayerPool*), l, 1);
+}
+RE_HOOK(0x004583E4, Tally_ShowResult);
+
 RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
 RE_FUNC(0x004500A3, void, __cdecl, Title_InitGoldMedals, (void));
-RE_FUNC(0x004583E4, void, __cdecl, Tally_ShowResult, (u8 result));
 RE_FUNC(0x004586BE, u8, __cdecl, Tally_BuildText, (u32* stats, u8 level, u8 result));
-RE_FUNC(0x004576E9, void, __cdecl, Tally_UpdateFlash, (u32* view, f32 t, f32 timer));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
 void __cdecl Scroller_RequestStop(Scroller* s);
 void __cdecl Medal_LoadRequirements(void);

@@ -100,7 +100,10 @@ def crt_extra(side):
         import struct as _s; _v=_s.unpack('<d',e.rd(e.regs['esp']+4*e.argoff,8).to_bytes(8,'little'))[0]
         if os.environ.get('DBG'): print(side,'sin',_v,e.st[-3:])
         e.st.append(math.sin(_v)); return 0
-    ex[0x59e334]=fsin; ex[0x59e130]=ftol; ex[0x59ed00]=strlen; ex[0x59e410]=memset
+    def fcos(e):
+        import struct as _s; _v=_s.unpack('<d',e.rd(e.regs['esp']+4*e.argoff,8).to_bytes(8,'little'))[0]
+        e.st.append(math.cos(_v)); return 0
+    ex[0x59e094]=fcos; ex[0x59e334]=fsin; ex[0x59e130]=ftol; ex[0x59ed00]=strlen; ex[0x59e410]=memset
     return ex
 def runside(side,entry,args,init,over,limit=20000,extra=None,fastregs=None):
     ex=crt_extra(side)
