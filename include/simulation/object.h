@@ -157,13 +157,40 @@ typedef struct ModelLocator {
     HalVec3 up;
 } ModelLocator;
 
+/* Named node of a model (ModelDef.nodeNames); the list ends at name[0] == 0. */
+typedef struct ModelNodeName {
+    char name[9];
+    u8   node;      /* +9 node index */
+} ModelNodeName;
+
+/* Collision shape of a model (ModelDef.shapes, 0x1c bytes); the list ends at node == 0xff.
+   Model_RayTestShapes tests the ray against these instead of the bounding sphere. */
+enum { MODELSHAPE_BOX = 0, MODELSHAPE_CYLINDER = 1 };
+typedef struct ModelShape {
+    u8 type;        /* +0x00 MODELSHAPE_*; any other type ends the test as a miss */
+    u8 node;        /* +0x01 node the shape moves with (0 = root); 0xff ends the list */
+    u8 pad_02[2];
+    union {
+        struct {
+            HalVec3 min;        /* +0x04 node-space corners */
+            HalVec3 max;        /* +0x10 */
+        } box;                  /* box along the node's axes */
+        struct {
+            HalVec3 base;       /* +0x04 node-space centre of the bottom */
+            f32     height;     /* +0x10 along the node's y, scaled by the y column length */
+            f32     radius2;    /* +0x14 radius squared, scaled by the x column's squared length */
+            f32     unk_18;
+        } cyl;                  /* cylinder along the world y axis */
+    };
+} ModelShape;
+
 /* One model in a package (0x74 bytes in the .HOB file). */
 typedef struct ModelDef {
     char   name[16];    /* +0x00 */
     void  *root;        /* +0x10 HalNode * tree */
     u16   *skeleton;    /* +0x14 [0] = node count, [1] = object count, then node table (8 bytes each) */
     void  *lod[4];      /* +0x18 per-LOD object lists ([0] = full detail) */
-    void  *nodeNames;   /* +0x28 10-byte entries {char name[9], u8 node} */
+    ModelNodeName *nodeNames;   /* +0x28 */
     void  *names2C;     /* +0x2c 12-byte entries {ptr, char name[8]} */
     char  *locators;    /* +0x30 locator groups {char name[6], u8 node, u8 count, ModelLocator[count]} */
     f32    radius;      /* +0x34 */
@@ -172,7 +199,9 @@ typedef struct ModelDef {
     u32    blinkFrame;  /* +0x3c */
     u8     unk_40[4];
     f32    sphereScale; /* +0x44 */
-    u8     unk_48[0x2c];
+    u8     unk_48[0x10];
+    ModelShape *shapes; /* +0x58 collision shapes (NULL = bounding sphere only) */
+    u8     unk_5c[0x18];
 } ModelDef;
 
 /* Model instance header (followed by node records of 0x4c bytes and HalObject copies of 0x44). */

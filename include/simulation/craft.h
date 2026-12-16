@@ -93,14 +93,16 @@ typedef struct CraftVars {
     u8   unk_294[8];
 } CraftVars;
 
-/* Hit record filled by World_GetHeightEx, World_LineOfSight and Craft_SweepObjects. 0x28 bytes. */
+/* Hit record filled by World_GetHeightEx, World_LineOfSight, Craft_SweepObjects and Model_RayTest.
+   0x28 bytes. */
 typedef struct WorldHit {
     HalVec3 pos;            /* +0x00 contact point */
-    HalVec3 normal;         /* +0x0c surface normal */
-    f32  unk_18;
+    HalVec3 normal;         /* +0x0c surface normal. Model_RayTest's points into the model (along the ray) */
+    f32  unk_18;            /* +0x18 hit fraction t of the ray's delta (pos = origin + delta * t) */
     f32  dist;              /* +0x1c [I] distance along the sweep; the nearest hit wins */
-    f32  impact;            /* +0x20 [I] object hits: < 0.7 is a glancing contact; damage = (5 - impact) * 8 */
-    f32  unk_24;
+    f32  impact;            /* +0x20 [I] object hits: < 0.7 is a glancing contact; damage = (5 - impact) * 8.
+                               Model_RayTest stores the volume of the sphere or shape hit here */
+    const struct ModelNodeName* part;   /* +0x24 Model_RayTest: named node of the shape hit (NULL: none or sphere) */
 } WorldHit;
 
 typedef enum CraftStatus {

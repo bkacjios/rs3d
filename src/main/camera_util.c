@@ -1,6 +1,7 @@
-// Camera system, part 2 (src/main/camera.c in the original, 0x0045d6ff..0x004645a1): the
-// helpers around the per-camera update. Kept apart from camera.c so that the standalone chase
-// camera fix (rogue_camfix.dll, which links camera.c alone) still hooks only the camera update;
+// Camera system, part 2 (src/main/camera.c in the original, 0x0045d6ff..0x00465e03): the
+// helpers around the per-camera update, and the model ray tests at the end of the file. Kept
+// apart from camera.c so that the standalone chase camera fix (rogue_camfix.dll, which links
+// camera.c alone) still hooks only the camera update;
 // tools/camfix/orig_math.c forwards the helpers camera.c calls to the EXE there.
 #include "simulation/camera.h"
 #include "simulation/craft_fn.h"
@@ -1705,3 +1706,348 @@ void __cdecl Camera_RenderViews(void)
 }
 RE_HOOK(0x00464604, Camera_RenderViews);
 
+
+// ---------------------------------------------------------------------------------------------
+// Ray tests against models (0x00464840..0x00465e03). They follow the camera code in camera.c.
+
+RE_FUNC(0x00465E74, f32*, __cdecl, mdl_GetBoundingSphere, (void* inst));   // Object_GetBoundingSphere
+RE_FUNC(0x00465E03, HalMatrix*, __cdecl, mdl_GetWorldMatrix, (void* node, void* scratch));   // Object_GetWorldMatrix
+RE_FUNC(0x00568AC0, f32, __fastcall, mdl_VecNormalizeTo, (HalVec3* out, HalVec3* in));   // hal_VecNormalizeTo
+
+#define MDL_SPHERE_VOLUME 4.1887903f   // 4/3 pi (float at 0x5c02cc)
+#define MDL_PI            3.1415927f   // float at 0x5c02e8
+
+static f32 Mdl_Dot(const f32* n, const HalVec3* v) { return n[0] * v->x + n[1] * v->y + n[2] * v->z; }
+
+// Squared length of column `c` of the matrix's 3x3 part.
+static f32 Mdl_ColLen2(const HalMatrix* m, s32 c)
+{
+    return m->m[c] * m->m[c] + m->m[c + 3] * m->m[c + 3] + m->m[c + 6] * m->m[c + 6];
+}
+
+// Unit column `c`. The original scales x by the unrounded reciprocal and y, z by the
+// reciprocal rounded to a float.
+static void Mdl_UnitAxis(const HalMatrix* m, s32 c, f32* n)
+{
+    double inv = 1.0 / crt_sqrt(Mdl_ColLen2(m, c));
+    f32 invf = (f32)inv;
+    n[0] = (f32)(inv * m->m[c]);
+    n[1] = m->m[c + 3] * invf;
+    n[2] = invf * m->m[c + 6];
+}
+
+// True when a and b (distances of the box's two faces of one axis from the origin) are on the
+// same side: a ray parallel to that axis's faces then misses the box.
+static s32 Mdl_SameSide(f32 a, f32 b)
+{
+    return (!(a < 0.0f) && !(b < 0.0f)) || (a < 0.0f && b < 0.0f);
+}
+
+// Box shape: slab test along the node's three axes. `face` is the axis whose slab the ray
+// enters last, +3 when it enters through the max face.
+static s32 Mdl_RayBox(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3* delta, WorldHit* out)
+{
+    HalVec3 lo, hi;   // the corners, relative to the origin
+    hal_MtxTransformPoint(m, &s->box.min, &lo);
+    lo.x -= origin->x;
+    lo.y -= origin->y;
+    lo.z -= origin->z;
+    hal_MtxTransformPoint(m, &s->box.max, &hi);
+    hi.x -= origin->x;
+    hi.y -= origin->y;
+    hi.z -= origin->z;
+
+    f32 n[3], dd, t, tIn, tOut;
+    s32 face;
+
+    // x axis: sets the entry and exit.
+    Mdl_UnitAxis(m, 0, n);
+    dd = Mdl_Dot(n, delta);
+    if (dd == 0.0f) {
+        if (Mdl_SameSide(Mdl_Dot(n, &lo), Mdl_Dot(n, &hi)))
+            return 0;
+        tOut = 10000.0f;
+        tIn = -10000.0f;
+        // Quirk: the face picked for a ray parallel to x depends on delta.y. The y and z axes
+        // replace it whenever they move the entry.
+        face = delta->y == 0.0f ? 2 : 1;
+    } else if (dd < 0.0f) {
+        tOut = Mdl_Dot(n, &lo) / dd;
+        tIn = Mdl_Dot(n, &hi) / dd;
+        face = 3;
+    } else {
+        tIn = Mdl_Dot(n, &lo) / dd;
+        tOut = Mdl_Dot(n, &hi) / dd;
+        face = 0;
+    }
+
+    // y axis. A parallel ray skips the entry/exit check after it.
+    Mdl_UnitAxis(m, 1, n);
+    dd = Mdl_Dot(n, delta);
+    if (dd == 0.0f) {
+        if (Mdl_SameSide(Mdl_Dot(n, &lo), Mdl_Dot(n, &hi)))
+            return 0;
+    } else {
+        if (dd < 0.0f) {
+            t = Mdl_Dot(n, &lo) / dd;
+            if (t < tOut)
+                tOut = t;
+            t = Mdl_Dot(n, &hi) / dd;
+            if (t > tIn) {
+                tIn = t;
+                face = 4;
+            }
+        } else {
+            t = Mdl_Dot(n, &lo) / dd;
+            if (t > tIn) {
+                tIn = t;
+                face = 1;
+            }
+            t = Mdl_Dot(n, &hi) / dd;
+            if (t < tOut)
+                tOut = t;
+        }
+        if (tOut < tIn)
+            return 0;
+    }
+
+    // z axis.
+    Mdl_UnitAxis(m, 2, n);
+    dd = Mdl_Dot(n, delta);
+    if (dd == 0.0f) {
+        if (Mdl_SameSide(Mdl_Dot(n, &lo), Mdl_Dot(n, &hi)))
+            return 0;
+    } else if (dd < 0.0f) {
+        t = Mdl_Dot(n, &lo) / dd;
+        if (t < tOut)
+            tOut = t;
+        t = Mdl_Dot(n, &hi) / dd;
+        if (t > tIn) {
+            tIn = t;
+            face = 5;
+        }
+    } else {
+        t = Mdl_Dot(n, &lo) / dd;
+        if (t > tIn) {
+            tIn = t;
+            face = 2;
+        }
+        t = Mdl_Dot(n, &hi) / dd;
+        if (t < tOut)
+            tOut = t;
+    }
+
+    if (!(tIn < tOut) || tIn > 1.0f || !(tOut >= 0.0f))
+        return 0;
+    if (out == NULL)
+        return 1;
+    if (tIn < 0.0f) {
+        // The origin is inside the box.
+        tIn = 0.0f;
+        mdl_VecNormalizeTo(&out->normal, delta);
+        out->pos = *origin;
+        out->dist = 0.0f;   // set again below
+        out->unk_18 = 0.0f;
+    } else {
+        // Normal of the entry face, pointing into the box.
+        f32 scale;
+        if (face < 3) {
+            scale = (f32)(1.0 / crt_sqrt(Mdl_ColLen2(m, face)));
+        } else {
+            face -= 3;
+            scale = (f32)(-1.0 / crt_sqrt(Mdl_ColLen2(m, face)));
+        }
+        out->normal.x = m->m[face] * scale;
+        out->normal.y = m->m[face + 3] * scale;
+        out->normal.z = m->m[face + 6] * scale;
+        out->unk_18 = tIn;
+        out->pos.x = delta->x * tIn + origin->x;
+        out->pos.y = delta->y * tIn + origin->y;
+        out->pos.z = delta->z * tIn + origin->z;
+    }
+    out->dist = (f32)((double)tIn * crt_sqrt(delta->x * delta->x + delta->y * delta->y + delta->z * delta->z));
+    // Volume of the box.
+    f32 sx = (f32)(crt_sqrt(Mdl_ColLen2(m, 0)) * (double)(s->box.max.x - s->box.min.x));
+    f32 sy = (f32)(crt_sqrt(Mdl_ColLen2(m, 1)) * (double)(s->box.max.y - s->box.min.y));
+    f32 sz = (f32)(crt_sqrt(Mdl_ColLen2(m, 2)) * (double)(s->box.max.z - s->box.min.z));
+    out->impact = sx * sy * sz;
+    return 1;
+}
+
+// Cylinder shape, upright in world space: the caps first, then the side.
+static s32 Mdl_RayCylinder(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3* delta, WorldHit* out)
+{
+    HalVec3 base, rel;
+    hal_MtxTransformPoint(m, &s->cyl.base, &base);
+    rel.x = base.x - origin->x;
+    rel.y = base.y - origin->y;
+    rel.z = base.z - origin->z;
+    f32 yScale = (f32)crt_sqrt(Mdl_ColLen2(m, 1));
+    f32 top = s->cyl.height * yScale + rel.y;   // top cap height above the origin
+    f32 r2 = Mdl_ColLen2(m, 0) * s->cyl.radius2;
+    f32 tIn, tOut;
+
+    if (delta->y == 0.0f) {
+        if (rel.y > 0.0f || top < 0.0f)
+            return 0;
+        tIn = -1000.0f;
+        tOut = 1000.0f;
+    } else {
+        f32 t0 = rel.y / delta->y;
+        f32 t1 = top / delta->y;
+        if (t0 < t1) {
+            tIn = t0;
+            tOut = t1;
+        } else {
+            tIn = t1;
+            tOut = t0;
+        }
+        if (tIn > 0.0f && tIn < 1.0f) {
+            f32 dx = rel.x - delta->x * tIn;
+            // Quirk: the original keeps dz in top's variable. When the cap is missed, the
+            // inside test and the inside volume below read dz instead of the top height.
+            top = rel.z - delta->z * tIn;
+            if (dx * dx + top * top < r2) {
+                if (out == NULL)
+                    return 1;
+                out->unk_18 = tIn;
+                out->pos.x = delta->x * tIn + origin->x;
+                out->pos.y = delta->y * tIn + origin->y;
+                out->pos.z = delta->z * tIn + origin->z;
+                out->normal.x = 0.0f;
+                out->normal.z = 0.0f;
+                out->normal.y = delta->y < 0.0f ? -1.0f : 1.0f;
+                out->dist = (f32)((double)tIn *
+                                  crt_sqrt(delta->x * delta->x + delta->y * delta->y + delta->z * delta->z));
+                out->impact = (f32)(crt_sqrt(Mdl_ColLen2(m, 1)) * (double)(MDL_PI * r2 * s->cyl.height));
+                return 1;
+            }
+        }
+    }
+
+    f32 along = rel.x * delta->x + rel.z * delta->z;
+    f32 dist2 = rel.x * rel.x + rel.z * rel.z;
+    if (dist2 < r2 && rel.y < 0.0f && top >= 0.0f) {
+        // The origin is inside the cylinder.
+        if (out == NULL)
+            return 1;
+        out->dist = 0.0f;
+        out->unk_18 = 0.0f;
+        out->pos = *origin;
+        out->normal.x = rel.x;
+        out->normal.z = rel.z;
+        out->normal.y = 0.0f;
+        hal_VecNormalize(&out->normal);
+        out->impact = MDL_PI * r2 * (top - rel.y);
+        return 1;
+    }
+    if (dist2 > r2 && along < 0.0f)
+        return 0;   // outside and moving away
+    f32 dxz2 = delta->x * delta->x + delta->z * delta->z;
+    if (dxz2 == 0.0f)
+        return 0;
+    f32 disc = (r2 - dist2) + along * along / dxz2;
+    if (!(disc > 0.0f))
+        return 0;
+    f32 len = (f32)crt_sqrt(dxz2);
+    f32 root = (f32)crt_sqrt(disc);
+    f32 t = (along / len - root) / len;
+    if (t < 0.0f || !(t < 1.0f) || t <= tIn || !(t < tOut))
+        return 0;
+    if (out == NULL)
+        return 1;
+    out->unk_18 = t;
+    out->pos.x = delta->x * t + origin->x;
+    out->pos.y = delta->y * t + origin->y;
+    out->pos.z = delta->z * t + origin->z;
+    out->normal.x = base.x - out->pos.x;
+    out->normal.y = 0.0f;
+    out->normal.z = base.z - out->pos.z;
+    hal_VecNormalize(&out->normal);
+    out->dist = (f32)((double)t * crt_sqrt(delta->x * delta->x + delta->y * delta->y + delta->z * delta->z));
+    out->impact = (f32)(crt_sqrt(Mdl_ColLen2(m, 1)) * (double)(MDL_PI * r2 * s->cyl.height));
+    return 1;
+}
+
+// 0x00464ae4 (was Camera_ClipObject): the ray against the model's collision shapes. The first
+// shape hit in list order wins, not the nearest. out (when not NULL) also gets the named node of
+// that shape. An unknown shape type ends the test as a miss.
+s32 __cdecl Model_RayTestShapes(void* inst, HalVec3* origin, HalVec3* delta, WorldHit* out)
+{
+    u8 scratch[0x60];   // two 0x30-byte matrices for Object_GetWorldMatrix, as in the original
+    u32 node = 0;
+    HalMatrix* m = (HalMatrix*)((u8*)inst + 0x28);   // node 0's matrix
+    ModelDef* def = ((ModelInst*)inst)->def;
+
+    for (ModelShape* s = def->shapes; s->node != 0xff; s++) {
+        if (s->node != node) {
+            node = s->node;
+            m = mdl_GetWorldMatrix((u8*)inst + 0xc + node * 0x4c, scratch);
+        }
+        s32 hit;
+        if (s->type == MODELSHAPE_BOX)
+            hit = Mdl_RayBox(m, s, origin, delta, out);
+        else if (s->type == MODELSHAPE_CYLINDER)
+            hit = Mdl_RayCylinder(m, s, origin, delta, out);
+        else
+            return 0;
+        if (!hit)
+            continue;
+        if (out != NULL) {
+            out->part = NULL;
+            ModelNodeName* nn = def->nodeNames;
+            if (nn != NULL) {
+                for (; nn->name[0] != 0; nn++) {
+                    if (nn->node == node) {
+                        out->part = nn;
+                        break;
+                    }
+                }
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+RE_HOOK(0x00464AE4, Model_RayTestShapes);
+
+// 0x00464840: the ray origin..origin+delta against the model's bounding sphere, then its
+// collision shapes when it has any. Quirk: the sphere test has no lower bound on t, so a
+// sphere behind the origin still counts when the origin is inside it.
+s32 __cdecl Model_RayTest(void* inst, HalVec3* origin, HalVec3* delta, WorldHit* out)
+{
+    f32* sphere = mdl_GetBoundingSphere(inst);   // centre xyz, radius squared
+    f32 rx = sphere[0] - origin->x;
+    f32 ry = sphere[1] - origin->y;
+    f32 rz = sphere[2] - origin->z;
+    f32 along = rx * delta->x + ry * delta->y + rz * delta->z;
+    f32 dist2 = rx * rx + ry * ry + rz * rz;
+    if (dist2 > sphere[3] && along < 0.0f)
+        return 0;   // outside and moving away
+    f32 dd = delta->x * delta->x + delta->y * delta->y + delta->z * delta->z;
+    f32 disc = (sphere[3] - dist2) + along * along / dd;
+    if (!(disc > 0.0f))
+        return 0;
+    double lenD = crt_sqrt(delta->x * delta->x + delta->y * delta->y + delta->z * delta->z);
+    f32 len = (f32)lenD;
+    f32 t = (f32)((double)(along / lenD) - crt_sqrt(disc));   // distance to the entry point
+    if (t > len)
+        return 0;
+    if (((ModelDef*)((ModelInst*)inst)->def)->shapes != NULL)
+        return Model_RayTestShapes(inst, origin, delta, out) != 0;
+    if (out != NULL) {
+        out->unk_18 = t / len;
+        out->pos.x = delta->x * out->unk_18 + origin->x;
+        out->pos.y = delta->y * out->unk_18 + origin->y;
+        out->pos.z = delta->z * out->unk_18 + origin->z;
+        out->normal.x = sphere[0] - out->pos.x;
+        out->normal.y = sphere[1] - out->pos.y;
+        out->normal.z = sphere[2] - out->pos.z;
+        hal_VecNormalize(&out->normal);
+        out->dist = (f32)crt_sqrt(dd * out->unk_18 * out->unk_18);
+        out->impact = (f32)((double)(MDL_SPHERE_VOLUME * sphere[3]) * crt_sqrt(sphere[3]));   // volume
+        out->part = NULL;
+    }
+    return 1;
+}
+RE_HOOK(0x00464840, Model_RayTest);

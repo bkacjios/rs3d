@@ -597,8 +597,8 @@
 004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	clears the per-frame draw lists of the viewports
 004645a1	Camera_Frame	void __cdecl Camera_Frame(f32 dt)	updates all cameras and applies the view of each viewport
 00464604	Camera_RenderViews	void __cdecl Camera_RenderViews(void)	draws draw lists 0..3 of each viewport (cockpit list with the cockpit clip range, HUD with identity view)
-00464840	Model_RayTest	s32 __cdecl Model_RayTest(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	ray vs model (bounding sphere first) [I]
-00464ae4	Camera_ClipObject	s32 __cdecl Camera_ClipObject(void *a, void *b)	[I]
+00464840	Model_RayTest	s32 __cdecl Model_RayTest(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	ray vs model: bounding sphere, then the collision shapes (ModelDef +0x58) if any; out normal points into the model, impact = volume
+00464ae4	Model_RayTestShapes	s32 __cdecl Model_RayTestShapes(void *inst, HalVec3 *origin, HalVec3 *delta, WorldHit *out)	was Camera_ClipObject. Ray vs the model's boxes and upright cylinders; first shape in list order wins; out->part = named node
 # --- src/main/radar.c (debug keys + HUD/targeting display)
 00475037	Debug_ScreenshotKey	void __cdecl Debug_ScreenshotKey(void)	key 0x59 -> Debug_SaveScreenshot
 00475082	Debug_HandleKeys	void __cdecl Debug_HandleKeys(void)	joystick/mouse enable toggles [I]
