@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include "world/tile_cache.c"
 #include "world/tile_light.c"
+u16 __cdecl List_Insert(u16 l,GameObj*o){ abort(); } void __cdecl Obj_Delete(u16 id){ abort(); }   // DLight_Handler: t_dlight.c
 #include "world/world_draw.c"
 #undef WORLD_C
 #include "world/world_load.c"
@@ -66,4 +67,4 @@ int main(int ac,char**av){ h_init(); patch(0x59e470,h_sprintf);patch(0x5873f0,h_
  for(int cw=0;cw<2;cw++)for(int lev=0;lev<20;lev++)for(uint32_t sd=1;sd<=(uint32_t)ns;sd++){ uint32_t seed=sd*7+lev; setcw(cw?0x7f:0x27f);
    restore(s0); run(&O,lev,seed,60); long h1=H,a=nt,b=nn; Snap o=snap(); restore(s0); run(&N,lev,seed,60);
    printf("cw%d lev%d seed%u %s tiles %ld/%ld near %ld/%ld",cw,lev,seed,h1==H?"ok":"HASH",a,nt,b,nn); int d=cmp(o,0,6); tot++; bad+=d||h1!=H; fflush(stdout); free(o.g);free(o.a); }
- printf("tot %d bad %d\n",tot,bad); }
+ printf("tot %d bad %d\n",tot,bad); return bad!=0; }

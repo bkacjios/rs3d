@@ -49,12 +49,6 @@ _Static_assert(sizeof(VisibleTile) == 0x18, "VisibleTile");
 #define g_FrameCount  RE_GLOBAL(0x00704FE4, u32)            // g_RenderFrameCount
 #define g_DebugFlags  RE_GLOBAL(0x0070423C, u32)            // 0x10000000: show the area marks [I]
 
-// The game's __ftol: 64-bit truncation, of which the low half is used.
-static inline s32 Ftol(long double x)
-{
-    return (s32)(long long)x;
-}
-
 // Scan converts the edges of a face whose lowest vertex is a; `far` ends last. Returns the last
 // row (from a's) of the left side, *right that of the right side.
 static s32 Clip_ScanEdges(HalVec3* a, HalVec3* near, HalVec3* far, s32* right)

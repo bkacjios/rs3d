@@ -2,6 +2,7 @@
 #include "h.h"
 #include "world/tile_cache.c"
 #include "world/tile_light.c"
+u16 __cdecl List_Insert(u16 l,GameObj*o){ abort(); } void __cdecl Obj_Delete(u16 id){ abort(); }   // DLight_Handler: t_dlight.c
 u32* __cdecl Water_TileLevel(void* t){ return ((u32*(__cdecl*)(void*))0x4D98ED)(t); }
 typedef struct { void (__cdecl*init)(s32); CachedTile*(__cdecl*get)(s32,s32,s32); void(__cdecl*touch)(CachedTile*,f32);
  void*(__cdecl*age)(void); void(__cdecl*upd)(CachedTile*); s32(__cdecl*add)(TileLightRec*,s32); } Api;
@@ -26,7 +27,7 @@ static void run(Api*a,uint32_t seed,int steps){
     if(s%7==0){ a->touch(a->get(5,5,1)?:&g_TilePool[g_TilePool[3].next],0.6f);}
   }
 }
-int main(void){ h_init(); WorldMap*m=&g_WorldMap; rs=77;
+int main(void){ int bad=0; h_init(); WorldMap*m=&g_WorldMap; rs=77;
   m->width=40;m->height=40; m->tiles=h_malloc(3200,0);m->recs=h_malloc(64*sizeof(TileRec),0);m->cells=h_malloc(3200,0);m->codes=h_malloc(4096,0);
   memset(m->cells,0xff,3200);
   for(int i=0;i<64;i++){TileRec*r=&m->recs[i]; r->anim=i%7==0?0xffff:rnd()%500; r->flags=i%9==0?8:i%11==0?16:0; r->minH=127;r->maxH=-128; for(int k=0;k<25;k++){r->h[k]=rnd()%200-100; if(r->h[k]<r->minH)r->minH=r->h[k]; if(r->h[k]>r->maxH)r->maxH=r->h[k];}}
@@ -37,5 +38,6 @@ int main(void){ h_init(); WorldMap*m=&g_WorldMap; rs=77;
   Snap s0=snap();
   for(int cw=0;cw<2;cw++) for(uint32_t seed=1;seed<12;seed++){ setcw(cw?0x007f:0x027f);
     restore(s0); run(&O,seed,60); long r1=rets; Snap o=snap(); restore(s0); run(&N,seed,60);
-    printf("cw %d seed %u rets %ld %ld\n",cw,seed,r1,rets); cmp(o,2,5); free(o.g);free(o.a);}
+    printf("cw %d seed %u rets %ld %ld\n",cw,seed,r1,rets); bad+=r1!=rets||cmp(o,2,5); free(o.g);free(o.a);}
+  printf("bad %d\n",bad); return bad!=0;
 }
