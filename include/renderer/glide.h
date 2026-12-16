@@ -673,3 +673,21 @@ typedef void   (__stdcall *PFN_guTexSource)(GrMipMapId_t mmid);
 #define g_glideSplitPalette   ((u8*)0x006d022c)               /* 0x400 bytes, overlaps g_glideSpriteVerts */
 #define g_glideDriverCaps     (*(u32*)0x0073ffec)             /* tested by glide_TexInit (& 0x1000), never written by the game code */
 #define g_d3dTexelBias        (*(f32*)0x005e2ea4)
+
+/* ---- globals of the drawing code (glide_draw.c) */
+#define g_glideOne            (*(f32*)0x0063b3a0)
+#define g_glideFogAlphaMax    (*(f32*)0x0063b3a4)
+#define g_glideSnapBias       (*(f32*)0x0063b3a8)
+#define g_glideS16VertScale   (*(f32*)0x0063b3ac)
+#define g_glideClipPlaneOrder ((u8*)0x0063b3b0)            /* [6] */
+#define g_glideSpriteVerts    ((GrVertex*)0x006d0560)      /* [4] */
+#define g_glideViewMatrixPtr  (*(f32**)0x006d0650)
+#define g_glideSortCur        (*(s16*)0x006d0654)
+#define g_glideSortPrev       (*(s16*)0x006d0656)
+#define g_glideSortCount      (*(s16*)0x006d0658)
+#define g_glideSortHead       (*(s16*)0x006d065a)
+#define g_glideMatrix         ((f32*)0x006d0660)           /* [16] */
+#define g_glideSortDir        (*(u8*)0x006d06a0)
+#define g_glideClipPoly       ((s32*)0x006d06a4)           /* [10] */
+#define g_glideClipPoly2      ((s32*)0x006d06cc)           /* [10] */
+#define g_glideSortTris       ((GlideSortTri*)0x006d06f8)  /* [128] */

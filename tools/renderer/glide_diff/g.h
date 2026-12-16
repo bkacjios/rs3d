@@ -52,3 +52,17 @@ static void install_dev_stubs(void){
   *(void**)0x6d13d0=g_GammaCorrectionValue; *(void**)0x6d1430=g_SstQueryBoards; *(void**)0x6d13dc=g_GlideInit; *(void**)0x6d1434=g_SstQueryHardware; *(void**)0x6d1444=g_SstSelect;
   *(void**)0x6d13e8=g_GlideShutdown; *(void**)0x6d141c=g_SstControl; *(void**)0x6d13f8=g_LfbLock; *(void**)0x6d1400=g_LfbUnlock; *(void**)0x6d1424=g_SstIsBusy; }
 static void patch_dev_callees(void){ patch(0x587a10,s_LogLine); patch(0x5a3ee0,s_putenv); patch(0x576850,s_IsDllPresent); patch(0x576bd0,s_LoadDll); patch(0x573da0,s_ExecDL); }
+
+// ---- drawing stubs (t_gdraw): every vertex handed to Glide is hashed with its full 0x3c bytes
+static void mixv(const GrVertex* v){ const uint32_t* w=(const uint32_t*)v; for(int i=0;i<15;i++) mix(w[i]); }
+static void __stdcall g_ConstantColorValue(uint32_t c){ GID(30); mix(c); }
+static void __stdcall g_DrawTriangle(GrVertex*a,GrVertex*b,GrVertex*c){ GID(31); mixv(a); mixv(b); mixv(c); }
+static void __stdcall g_DrawPolygon(int n,int*il,GrVertex*vl){ GID(32); mix(n); for(int i=0;i<n;i++){ mix(il[i]); mixv(vl+il[i]); } }
+static void __stdcall g_DrawPolygonVertexList(int n,GrVertex*vl){ GID(33); mix(n); for(int i=0;i<n;i++) mixv(vl+i); }
+static void __stdcall g_DrawPlanarPolygonVertexList(int n,GrVertex*vl){ GID(34); mix(n); for(int i=0;i<n;i++) mixv(vl+i); }
+static int shade_n=4;
+static void __fastcall s_ShadeVertices(float*out,const uint16_t*vtx,const void*rgba,const uint16_t*nrm,uint32_t flags){ GID(35); mix((uint32_t)vtx>0x10000); mix(flags); mix(vtx?vtx[0]:0); mix(rgba?*(const uint32_t*)rgba:0);
+  for(int i=0;i<shade_n*4;i++){ float f=((int)(srnd()%4000)-500)/10.0f; out[i]=f; mixf(f); } }
+static void install_draw_stubs(void){
+  *(void**)0x6d1380=g_ConstantColorValue; *(void**)0x6d13bc=g_DrawTriangle; *(void**)0x6d13b4=g_DrawPolygon; *(void**)0x6d13b8=g_DrawPolygonVertexList; *(void**)0x6d13ac=g_DrawPlanarPolygonVertexList;
+  patch(0x581510,s_ShadeVertices); }
