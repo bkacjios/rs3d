@@ -155,7 +155,7 @@ def runside(side,entry,args,init,over,limit=20000,extra=None,fastregs=None):
     return w,e.log,e
 def check(oaddr,sym,gen,iters=200,over=None,limit=20000,extra_o=None,extra_m=None,seed=1,quiet=False,retcmp=True,ignore=(),retmask=0xffffffff):
     """gen(rng) -> (args, init(e), fastregs or None)"""
-    over=over or {}; rng=random.Random(seed); bad=0
+    over=over or {}; rng=random.Random(seed+int(os.environ.get('SEED','0'))); bad=0
     for it in range(iters):
         args,init,fr=gen(rng,it)[:3]
         wo,lo,eo=runside('o',oaddr,args,init,over,limit,extra_o,fr)

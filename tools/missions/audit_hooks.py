@@ -61,7 +61,15 @@ def orig(a):
     sz = sizes.get(a, 0) or 16   # functions of unknown size: first 16 bytes only
     # per function: a linear disassembly of the whole EXE loses sync after data in .text
     out = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % a, '--stop-address=%#x' % (a + sz), EXE]).decode().split('\n')
-    return stats(out)
+    st = stats(out)
+    if not st[0] and not st[1] and not st[2]:   # stub that jumps over its dead body: the ret is in the epilogue it jumps to
+        ins = [m for m in (re.match(r'\s*[0-9a-f]+:\t(?:[0-9a-f]{2} )+\s*\t?jmp\s+(?:0x)?([0-9a-f]+)$', t) for t in out) if m]
+        if len(ins) == 1:
+            t = int(ins[0].group(1), 16)
+            tail = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % t, '--stop-address=%#x' % (t + 8), EXE]).decode().split('\n')
+            n = next((i for i, x in enumerate(tail) if re.search(r'\tret', x)), None)
+            if n is not None: st = (stats(tail[:n + 1])[0],) + st[1:]
+    return st
 addrs.sort()
 def comp(sym):
     start = syms[sym]; i = bisect.bisect_right(addrs, start)
