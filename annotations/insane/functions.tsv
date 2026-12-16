@@ -498,14 +498,14 @@
 0052117f	Dos_Close	void __cdecl Dos_Close(void *handle)	directory.c; CloseHandle; no callers
 0052118e	Dos_GetFileTime	s32 __cdecl Dos_GetFileTime(void *handle, u16 *date, u16 *time)	directory.c; GetFileTime + FileTimeToDosDateTime(last write); returns the BOOL of GetFileTime; no callers
 005211d0	Gz_GetStdioFile	void * __cdecl Gz_GetStdioFile(void *gz)	gzio object (first function, before gzopen): gz_stream.file (+0x40); no callers; not directory.c (padding before it)
-00536d90	ImgJpeg_Register	s32 ImgJpeg_Register(LecShareHost *host, void *param)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00536dd1	ImgJpeg_Unregister	void ImgJpeg_Unregister(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00536df7	ImgJpeg_Startup	s32 ImgJpeg_Startup(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00536eaf	ImgJpeg_Shutdown	void ImgJpeg_Shutdown(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00536eeb	ImgJpeg_GetText	char *ImgJpeg_GetText(s32 which)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00536fab	ImgJpeg_IsFile	s32 ImgJpeg_IsFile(char *name)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00536fed	ImgJpeg_Open	s32 ImgJpeg_Open(void **out, char *name)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-0053713f	ImgJpeg_Close	void ImgJpeg_Close(void **handle)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-005371ab	ImgJpeg_GetInfo	s32 ImgJpeg_GetInfo(void *h, s32 *w, s32 *ht, s32 *rate, s32 *type, s32 *frames)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-0053721c	ImgJpeg_GetFrame	s32 ImgJpeg_GetFrame(void *h, InsaneBitmap *dst, s32 unused)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
-00537455	ImgJpeg_ReadImage	s32 ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536d90	ImgJpeg_Register	s32 __cdecl ImgJpeg_Register(LecShareHost *host, void *param)	readjpeg.c; LECMODULE=insane_readjpeg, READANIM=insane_jpeg
+00536dd1	ImgJpeg_Unregister	void __cdecl ImgJpeg_Unregister(void)	readjpeg.c
+00536df7	ImgJpeg_Startup	s32 __cdecl ImgJpeg_Startup(void)	readjpeg.c; acquires MEMORY.workspace, FILE.io, BITMAP.work
+00536eaf	ImgJpeg_Shutdown	void __cdecl ImgJpeg_Shutdown(void)	readjpeg.c
+00536eeb	ImgJpeg_GetText	char * __cdecl ImgJpeg_GetText(s32 which)	readjpeg.c; READANIM vtbl+0x00: 0 name, 1 short, 2 long text, 0x64 ".JPG"
+00536fab	ImgJpeg_IsFile	s32 __cdecl ImgJpeg_IsFile(char *name)	readjpeg.c; READANIM vtbl+0x18: ends in .jpg
+00536fed	ImgJpeg_Open	s32 __cdecl ImgJpeg_Open(void **out, char *name)	readjpeg.c; READANIM vtbl+0x04: handle 0x370 bytes, libjpeg 6b header read
+0053713f	ImgJpeg_Close	void __cdecl ImgJpeg_Close(void **handle)	readjpeg.c; READANIM vtbl+0x08
+005371ab	ImgJpeg_GetInfo	s32 __cdecl ImgJpeg_GetInfo(void *handle, s32 *width, s32 *height, s32 *rate, s32 *pixelKind, s32 *frames)	readjpeg.c; READANIM vtbl+0x0c
+0053721c	ImgJpeg_GetFrame	s32 __cdecl ImgJpeg_GetFrame(void *handle, InsaneBitmap *dst, s32 unused)	readjpeg.c; READANIM vtbl+0x10
+00537455	ImgJpeg_ReadImage	s32 __cdecl ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)	readjpeg.c; READANIM vtbl+0x14
