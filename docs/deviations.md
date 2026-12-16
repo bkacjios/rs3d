@@ -1,0 +1,57 @@
+# Deviations from the original
+
+Classes: A = code left out or restructured although it can be written; B = safer behaviour than the original;
+C = the original uses uninitialised stack or register content; D = deliberate fix asked for by the owner.
+Flag column: `-` = the original is the only behaviour now; `RE_FIXES` = default build is the original, `-DRE_FIXES=ON`
+builds our safer variant (README, "Build options").
+
+## Restored in this round
+
+| file | function (address) | what | class | flag |
+|---|---|---|---|---|
+| src/Libs/insane/source/timer/timer.c | Timer_DispatchDeferred (553101) | real setjmp(g_timerJmpBuf) / longjmp, longjmp into the never-saved g_timerJmpBuf2; mingw `setjmp` is msvcrt `_setjmp3(buf,0)`, as the original | A | RE_FIXES = simple version without jumps |
+| src/main/object.c | Model_LoadPackage (46fa6c) | dead "compile" path (local always 0) written out | A | - |
+| src/world/world_water.c | World_InitTexAnims (4d99bc) | one function, dead body behind `goto` | A | - |
+| src/main/camera_util.c | Camera_UpdateOrbit (45eea3) | target copy, target point transform (call kept) | A | - |
+| src/gsys/gsys_memory.c | gsys_GetMemoryModel (584570), gsys_Nop (587660) | now hooked (padding follows) | A | - |
+| src/Fett/source/O_scroll.c O_graphic.c O_radio.c O_text.c O_map.c fett_draw.c | Draw slots Scroll/Graphic/Radio/Text/NavMap/Field/Anim | clip rectangle only computed with a clip; stays uninitialised without (the only caller, FettObject_DrawOne, passes a dirty rectangle, never NULL) | B | - |
+| src/Fett/source/fett_dialogs.c | FettGui_SetLocationDialog (508c74) | works on the last tested object when none is selected (uninitialised pointer for an empty list) | B | RE_FIXES = returns for no object |
+| src/Fett/source/O_map.c | FettMapNode_Refresh (4f6251) | `other` unset for an empty list (cannot happen, obj is in the list) | C | RE_FIXES = NULL check |
+| src/frontend/title.c | Intro_Run (45b1f2) | `obj` never assigned, used when switch 0x704253 is on | C | RE_FIXES = skipped while NULL |
+| src/Libs/insane/source/clami/Code.c | Script_Compile (510534) | `result` unset when no thread slot | C | RE_FIXES = 0 |
+| | Script_CallFunction (510367) | uses thread -1 when CreateThread fails | B | RE_FIXES = return 0 |
+| | Script_ReadCode (50e0b5) | word buffer uninitialised for a blank first line | C | RE_FIXES = empty |
+| src/Libs/insane/source/clami/Symbol.c | Symtab_GetValue (512a8a) | uninitialised return for proc/data/bad types | C | RE_FIXES = 0 |
+| src/Libs/insane/source/clami/Exec.c | Clami_EvalOperator (51927d) | result of operators without a case uninitialised | C | RE_FIXES = 0 |
+| src/Objects/Destroyable.c | Destroyable_Handler (49b430) | dead `0 &&` cap of 12 pieces on levels 3,6,9,0xd | A | - |
+| src/Objects/ATAT.c | Atat_SpawnEffects_A (48fdc1) | dead level switch behind `if (1)` | A | - |
+| src/Objects/ATPT.c | Atpt_Handler (4906cf) | same dead level switch | A | - |
+| src/main/score.c | Hud_Handler (47a6b5) | `if (1)` with dead else (r_logo) | A | - |
+| src/Libs/insane/source/FILE/stdfile.c | StdFile_Length (51d40b) | stray 4th argument to the end seek | A | - |
+| src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
+| src/pc/game_settings.c | Game_GetSetting category 2 | `ok` undefined for other entries | C | RE_FIXES = 0 |
+| src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |
+| src/frontend/select_level.c select_craft.c cutscene.c | HalMaterial / CsMissile locals | only a few fields set | C | RE_FIXES = zeroed |
+
+## D: deliberate fix
+
+src/main/camera.c (Camera speed controller and look-back blend): the frame-rate fix is the default; `-DRE_ORIGINAL_CAMERA`
+(CMAKE_C_FLAGS) selects the complete original in both places (lines ~51 and ~268, `#ifdef RE_ORIGINAL_CAMERA`). Not part of RE_FIXES.
+
+## Still different (defined value kept, reason)
+
+| file:line | function | difference | class | reason |
+|---|---|---|---|---|
+| src/Libs/insane/source/memory/memory.c:273 | Insane_Random (550a30) | seed is 0x550a30 + stack word in the original, 0x550a30 here | C | a stack word cannot be reproduced; hooked (the old "not hooked" comment is stale) |
+| memory.c:183 | MemDebug_Realloc | usageWithout uninitialised for p == 0 (crashes next line) | C | unreachable |
+| memory.c:362 | Rle_GetByte | b unset for states other than 0..2 | C | cannot happen |
+| src/Libs/insane/source/FILE/Bundle.c:282 | Bundle_Open | trace prints uninitialised hash | C | log text only |
+| src/Libs/insane/source/ANIMATE/Frame.c:110 | AnimFrame init | returns a non-zero pointer on failure, -1 here | C | callers only test non-zero |
+| src/main/score.c:426 | Hud_Handler | hasCockpit unset with ckp_sy but no ckp_kr | C | kept as original (field not written) |
+| src/Objects/WorldDevastator.c:551,583,760 | corner points / message words | stack garbage for masks outside 3..12 | C | unreachable; defined zeros |
+| src/Fett/source/fett_draw.c:187 | FettAnim_Draw | r unset when the animation ended | C | kept 0: value only compared with 4 and < 0, which a garbage word could trigger; a stack word cannot be reproduced |
+| src/frontend/load_save.c:446, src/frontend/select_craft.c:1169, cutscene.c:2247, title.c:1212, craft_fx.c:268, world_pc.c:71, sky.c:218, tile_cache.c:282, controller.c:601, towcable.c:205/343, t16.c:67, cockpit.c:1837/1890/2223, ai.c:745, wpn_missile.c:323, D_bloc16.c:813, lec_modules.c:291, fett_objects.c:409, hal_misc.c:492 | various | unset locals or struct tails, never read or unreachable | C | not changed this round; each is either never read, guarded by an earlier test, or only reachable with corrupt data |
+| src/pc/pc_profile.c:76 | AppDescriptor copy (4da1db) | not hooked: descriptor passed by value | A | open: needs a by-value struct hook |
+| src/Libs/insane/source/ANIMATE/Pageres.c:235, Text.c:626, dlg_main.c:202, gsys_window.c:128, gsys_arena.c:228, gsys_thread.c:164 | | comments describe the original's behaviour, code reproduces it | - | no deviation |
+| src/hal/*, src/glide_glue/*, src/musyx/*, src/dx_glue (renderer notes), annotations/audio | hal_IsRenderReady (3 bytes), hal_DLBlockFromData (4), d3d_Nop, thunk_glide_TexNextFrame not hooked; glide_*, hal.c:341 / hal_misc.c:266 / hal_view.c:88 unrounded return and stale locals; musyx hw.c engine-0 branches and salFpu_* not ported; gsm.c dead code | other files | A | listed only, not edited |
+| notes not yet restored | Tally_Run dead else (spin direction local), trooper `_lo` dead variants behind `if (1)`, Sfx_Init dead level switch (glow cache count), Atpt hit-on-wreck dead branches, Glow_Free uninitialised engRest, FettObject_HandleInput dead drag code, Intro model spin | | A | open |
