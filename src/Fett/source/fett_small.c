@@ -246,8 +246,6 @@ s32 __cdecl FettGui_LoadViewByName(const char *dir, const char *file)   // 00506
     return FettView_Load(dir, file, 1, 0);
 }
 RE_HOOK(0x00506607, FettGui_LoadViewByName);
-void *__cdecl FettGui_Fn5081c5(void) { return RE_ARRAY(0x006AED00, void); }   // 005081c5: address of a global block
-RE_HOOK(0x005081C5, FettGui_Fn5081c5);
 
 // 005046e9: field +0x110 of a database record.
 s32 __cdecl dbs_RecordTell(u8 *rec) { return *(s32 *)(rec + 0x110); }
@@ -264,12 +262,8 @@ s32 __cdecl ImgWriteAuto_Accepts(const char *name, s32 pass) { (void)name; (void
 RE_HOOK(0x00536A8E, ImgWriteAuto_Accepts);
 
 // ---- GUI window stubs and default dialog procedures --------------------------------------------
-s32 __cdecl Gui_Stub3(void) { return RE_GLOBAL(0x0072B520, s32); }   // 00556bf7
-RE_HOOK(0x00556BF7, Gui_Stub3);
-EMPTY_SLOT(Gui_Stub4); RE_HOOK(0x00556C01, Gui_Stub4);
-ZERO_SLOT(Gui_Stub5); RE_HOOK(0x00556C06, Gui_Stub5);
-s32 __cdecl Win_Stub11(void) { return RE_GLOBAL(0x0072B530, s32); }  // 005675f3
-RE_HOOK(0x005675F3, Win_Stub11);
+s32 __cdecl Win_GetFocus(void) { return RE_GLOBAL(0x0072B530, s32); }  // 005675f3
+RE_HOOK(0x005675F3, Win_GetFocus);
 
 // 00567fec / 00568002: window procedures of modal "accept" dialogs: message 5 (key) sets *accepted
 // (arg 3); the Enter variant only for key 0x1e. Return 0.

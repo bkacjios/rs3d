@@ -31,3 +31,4 @@
 00659984	g_fettObjectCount	s32	
 00659988	g_fettClassCount	s32	
 006A62B8	g_fettDirtyFlags	s32	
+0072B520	g_guiFont	TextFont *	text font set used by the GUI controls (Gui_SetFont)

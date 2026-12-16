@@ -42,23 +42,3 @@ s32 __cdecl Dlg_ListSelectProc(u8 *win, s32 msg, s32 code, u8 *item)
     return 0;
 }
 RE_HOOK(0x00558137, Dlg_ListSelectProc);
-
-// 00565729: runs a modal loop for `win`: repaints, then waits until the event source (0x72b548 slot 1 on
-// owner +0x18) reports idle (or, when `noWait`, calls the idle service slot 7), repaints and notifies the
-// owner's callback (+4) with message 5.
-void __cdecl Win_RunModal(void *win, u8 *owner, s32 unused, s32 unused2, s32 noWait)
-{
-    Win_Invalidate_d(win, 0, 1);
-    Win_Update_d(win, 0, 0);
-    if (noWait) {
-        ((void(__cdecl *)(s32))RE_GLOBAL(0x0072B550, void **)[7])(0);
-    } else {
-        while (((s32(__cdecl *)(s32))RE_GLOBAL(0x0072B548, void **)[1])(F(owner, 0x18)) != 0)
-            ((void(__cdecl *)(s32))RE_GLOBAL(0x0072B558, void **)[5])(0x9B5C);
-    }
-    Win_Invalidate_d(win, 0, 0);
-    Win_Update_d(win, 0, 0);
-    if (F(owner, 4) != 0)
-        ((WinCb)F(owner, 4))(win, 5, 0, F(owner, 0xC), noWait, 0, 0, 0);
-}
-RE_HOOK(0x00565729, Win_RunModal);

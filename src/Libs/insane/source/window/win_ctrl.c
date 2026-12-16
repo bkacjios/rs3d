@@ -10,32 +10,32 @@
 #include "re/hook.h"
 #include "fett/window.h"
 
-RE_FUNC(0x005B8D30, void, __cdecl, Bitmap_FillFrame, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 c0, s32 c1, s32 c2));
-RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
-RE_FUNC(0x00531BEE, void, __cdecl, Bitmap_HLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
-RE_FUNC(0x00531D2C, void, __cdecl, Bitmap_VLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
-RE_FUNC(0x005309E0, void, __cdecl, Bitmap_DrawLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color));
-RE_FUNC(0x005B9190, void, __cdecl, Bitmap_DrawPatternLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask));
-// 00565729: waits for the button / hotkey to be released (named Win_RunModal in dlg_small.c)
-RE_FUNC(0x00565729, void, __cdecl, Win_ButtonPress, (GuiWindow * win, GuiButtonCtl *ctl, s32 x, s32 y, s32 buttons, s32 prev));
-
-// Runs the owner callback of a control first: returns 1 when it handled the message (res = 1), else the callback's
-// value in *res (0 without callback).
-static inline s32 GuiCtl_Prehook(GuiWindow *win, GuiNotifyFn notify, s32 cookie, s32 msg, s32 a, s32 p1, s32 p2, s32 p3, s32 p4, s32 *res)
+// 00565729: a button was pressed: shows it pressed and repaints, then waits for the release (the hotkey's key to be
+// let go; with the mouse the idle service ends the wait: `buttons` != 0), shows it released and reports the press
+// to the owner callback (message 5, p1 = buttons). Used by the button class proc.
+static void __cdecl Win_ButtonPress(GuiWindow *win, GuiButtonCtl *ctl, s32 x, s32 y, s32 buttons)
 {
-    if (notify != 0) {
-        s32 r = notify(win, msg, a, cookie, p1, p2, p3, p4);
-        if (r == 1)
-            return 1;
-        if (r != *res)
-            *res = r;
+    (void)x;
+    (void)y;
+    Win_Invalidate(win, 0, 1);
+    Win_Update(win, 0, 0);
+    if (buttons != 0) {
+        g_svcMouse->Idle(0);
+    } else {
+        while (g_svcKeyboard->IsKeyDown(ctl->key) != 0)
+            g_svcTimer->Sleep(0x9B5C);
     }
-    return 0;
+    Win_Invalidate(win, 0, 0);
+    Win_Update(win, 0, 0);
+    if (ctl->notify != 0)
+        ctl->notify(win, GMSG_NOTIFY, 0, ctl->cookie, buttons, 0, 0, 0);
 }
+RE_HOOK(0x00565729, Win_ButtonPress);
+
 
 // 00565105: toggle button (kind 0x15) paint. Flat frame in two bevels, filled when on (flag 0x10000), the label
 // centred. `flags`: GPF_* bits (2 = disabled look).
-static void Win_ToggleButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)
+static void __cdecl Win_ToggleButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)
 {
     InsaneBitmap *bm = win->surface;
     s32 x = win->surfaceRect.x, y = win->surfaceRect.y, w = win->surfaceRect.w, h = win->surfaceRect.h;
@@ -56,10 +56,11 @@ static void Win_ToggleButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect 
             Bitmap_HLine(bm, clip, x + ctl->underX, y + ctl->underY, ctl->underW, c[on + 4]);
     }
 }
+RE_HOOK(0x00565105, Win_ToggleButtonPaint);
 
 // 00565345: push button (kind 0x14) paint. flags: 1 = pressed, 2 = disabled look, the control flags 2 / 4 add a
 // second / third bevel (default button, focus).
-static void Win_PushButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)
+static void __cdecl Win_PushButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)
 {
     InsaneBitmap *bm = win->surface;
     s32 x = win->surfaceRect.x, y = win->surfaceRect.y, w = win->surfaceRect.w, h = win->surfaceRect.h;
@@ -96,11 +97,12 @@ static void Win_PushButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *c
         }
     }
 }
+RE_HOOK(0x00565345, Win_PushButtonPaint);
 
 // 00565849: sets the label and hotkey of a button. The hotkey (bits 0x2000 / 0x4000 are style flags and not part of
 // the key) is searched case-insensitively in the label, skipping the markup escapes ^fXX, ^cXXX, ^l and ^^; its
 // underline position is computed from the TEXT service, centred like the label.
-static void Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *text, s32 key)
+void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *text, s32 key)
 {
     s32 winW = win->screenRect.w;
     s32 winH = win->screenRect.h;
@@ -141,6 +143,7 @@ static void Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *tex
         ctl->underW = 4;
     }
 }
+RE_HOOK(0x00565849, Win_ButtonSetText);
 
 // 00564e23: class proc of the button controls (kind 0x14 push, 0x15 toggle).
 s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
@@ -162,7 +165,7 @@ s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32
         if (ctl->kind == GCK_TOGGLE_BUTTON)
             Win_ToggleControl(win, (u8 *)ctl);
         else if (ctl->kind == GCK_PUSH_BUTTON)
-            Win_ButtonPress(win, ctl, p1, p2, p3, p4);
+            Win_ButtonPress(win, ctl, p1, p2, p3);
         return 2;
     case GMSG_KEY:
         if (ctl->key == 0 || p1 != ctl->key)
@@ -170,7 +173,7 @@ s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32
         if (ctl->kind == GCK_TOGGLE_BUTTON)
             Win_ToggleControl(win, (u8 *)ctl);
         else if (ctl->kind == GCK_PUSH_BUTTON)
-            Win_ButtonPress(win, ctl, 0, 0, 0, 0);
+            Win_ButtonPress(win, ctl, 0, 0, 0);
         return 1;
     case GMSG_RESHAPE:
         Win_ButtonSetText(win, ctl, ctl->text, ctl->key);
@@ -195,7 +198,7 @@ s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32
 }
 RE_HOOK(0x00564E23, Win_ButtonProc);
 
-// 00564739: class proc of the frame control (Win_CreateText): a bevel in the control's three colour indices,
+// 00564739: class proc of the frame control (Win_CreateFrame): a bevel in the control's three colour indices,
 // filled when the kind is 0x6f. Message 0 only, no owner callback.
 s32 __cdecl Win_FrameProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
 {
@@ -256,7 +259,7 @@ RE_HOOK(0x00564A99, Win_PictureProc);
 // 005662c3: paints a dialog: raised outer frame, title bar (filled, or beveled with flag 0x10000) with the title
 // text, the inner sunken area (a second bevel with flag 2) and the resize grip in the corner (flag 0x20000).
 // `flags` bit 4 = the window is the active one (title in colours 6 / 2).
-static void Win_DialogPaint(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 flags, GuiDialogCtl *ctl)
+static void __cdecl Win_DialogPaint(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 flags, GuiDialogCtl *ctl)
 {
     const u8 *c = ctl->colors->c;
     u8 fg, bg;
@@ -287,9 +290,10 @@ static void Win_DialogPaint(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s3
         Bitmap_HLine(bm, clip, x + w - ctl->borderRight, y + h - ctl->borderBottom - 1, ctl->borderRight - 2, c[1]);
     }
 }
+RE_HOOK(0x005662C3, Win_DialogPaint);
 
 // 00566665: mouse down in the title bar: drags the window with the mouse (busy loop until the button is released).
-static void Win_DialogDragMove(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)
+static void __cdecl Win_DialogDragMove(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)
 {
     x -= win->screenRect.x;
     y -= win->screenRect.y;
@@ -306,10 +310,11 @@ static void Win_DialogDragMove(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)
         }
     } while (buttons != 0);
 }
+RE_HOOK(0x00566665, Win_DialogDragMove);
 
 // 00566721: mouse down in the resize grip (bottom right corner): drags the window size, at least 4 title bars wide
 // and one title bar high.
-static void Win_DialogDragResize(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)
+static void __cdecl Win_DialogDragResize(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)
 {
     x -= win->screenRect.x;
     y -= win->screenRect.y;
@@ -334,6 +339,7 @@ static void Win_DialogDragResize(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y
         }
     } while (buttons != 0);
 }
+RE_HOOK(0x00566721, Win_DialogDragResize);
 
 // 00565f4f: class proc of dialog windows. Mouse down drags / resizes when the flags allow (0x10000 / 0x20000) and
 // activates the window; message 0xe activates it too.

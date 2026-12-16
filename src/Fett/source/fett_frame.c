@@ -1,6 +1,8 @@
 // Fett/source/?fett_frame.c (file name guessed): Fett_Begin, Fett_RunFrame, Fett_Tick, the shell
 // frame driver. See docs/fett.md section 4.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
+#include <string.h>
+
 #include "re/hook.h"
 #include "fett/fett.h"
 
@@ -164,7 +166,7 @@ RE_HOOK(0x004EB0AC, Fett_Tick);
 
 // ---- FettObject_DrawAll ---------------------------------------------------------------------------
 RE_FUNC(0x004EC2B4, void, __cdecl, Fett_InputToObjects, (void));
-RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 ticks, s32 invalidate, s32 force));
+void __cdecl FettObject_Relayout(FettObject *obj, s32 ticks, s32 invalidate, s32 force);   // fett_objects.c
 RE_FUNC(0x004F05F6, s32, __cdecl, FettObject_DrawOne, (InsaneBitmap * dst, s32 unused, FettObject *obj, u32 color, s32 editor));
 RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
@@ -218,3 +220,132 @@ void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 ed
     }
 }
 RE_HOOK(0x004EED39, FettObject_DrawAll);
+
+// 004eaf35: the frame of the viewer shell (Fett_RunFrame) in the order: advance the clock, draw, send the frame to the
+// script service, update the screen. There is no input step: the caller does that. Returns the quit flag.
+s32 __cdecl Fett_RunFrameDrawFirst(void)
+{
+    typedef void(__cdecl * Fn1)(s32);
+    typedef void(__cdecl * Fn2)(FettFrameCtx *, s32);
+    typedef u32(__cdecl * TimeFn)(void);
+
+    u32 now = ((TimeFn)g_fettShell[0x18 / 4])();
+    if (g_fettFrameCounter > 1) {
+        s32 acc = (s32)(now - g_fettLastPit) * 1000 + g_fettTickRemainder;
+        g_fettFrameTicks += acc / 0x1234dc;
+        g_fettTickRemainder = acc % 0x1234dc;
+    }
+    g_fettLastPit = now;
+    FettObject_DrawAll(g_fettScreenBitmap, 0, g_fettFrameTicks, g_fettEditor);
+    Fett_DebugOverlay();
+    if (g_fettQuit != 0)
+        ((Fn1)g_fettScript[0x28 / 4])(-1);
+    FettFrameCtx ctx;
+    ctx.screen = g_fettScreenBitmap;
+    ctx.zero = 0;
+    g_fettFrameCounter++;
+    ctx.frame = g_fettFrameCounter;
+    ctx.one = 1;
+    ctx.mouseX = g_fettMouseX;
+    ctx.mouseY = g_fettMouseY;
+    ctx.buttons = g_fettMouseButtons;
+    ((Fn2)g_fettScript[0x30 / 4])(&ctx, 0);
+    if (g_fettSkipObjects != 0) {
+        g_fettGui->WinUpdate(0, 0, 0);
+        g_fettSkipObjects--;
+    } else {
+        s32 n = FettDirty_GetCount();
+        for (s32 i = 0; i < n; i++)
+            g_fettGui->WinUpdate(0, FettDirty_Get(i), 0);
+    }
+    FettDirty_Flush();
+    return g_fettQuit;
+}
+RE_HOOK(0x004EAF35, Fett_RunFrameDrawFirst);
+
+// ---- Fett_Initialize -------------------------------------------------------------------------------
+#define g_fettEditorMenu RE_GLOBAL(0x00658DF0, s32)  // the menu bar of the editor is wanted (cleared here)
+#define g_fettCursorFlag RE_GLOBAL(0x00658E00, s32)
+#define g_fettDiskNumber RE_GLOBAL(0x00658E68, s32)
+#define g_svcLanguage RE_GLOBAL(0x00708648, void **) // LANGUAGE service: slot 0 loads a table file
+#define g_svcVideoSize RE_GLOBAL(0x0070861C, void **) // VIDEO service: slot 0 returns the screen size
+#define g_svcBitmapNew RE_GLOBAL(0x0070860C, void **) // BITMAP service: slot 0 creates a bitmap
+#define g_fettMouseService RE_GLOBAL(0x00708634, void **)
+#define g_cdChecked RE_GLOBAL(0x0060DB10, s32)
+#define g_viewDirBuf ((char *)0x00658CD8)  // directory part of the view named on the command line
+#define g_viewNameBuf ((char *)0x00658DA8) // file name part, extension appended
+
+RE_FUNC(0x005A2600, void, __cdecl, Crt_Splitpath, (const char *path, char *drive, char *dir, char *name, char *ext));
+RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear_i, (InsaneBitmap * bmp, u8 value));
+RE_FUNC(0x004EC147, s32, __cdecl, wor_GetCurrentDisk_i, (void));
+RE_FUNC(0x005081D0, s32, __cdecl, FettGui_BuildMenuBar_i, (InsaneBitmap * screen, s32 editorFlags));
+RE_FUNC(0x00503F00, void, __cdecl, FettDb_Startup_i, (void));
+RE_FUNC(0x00503320, s32, __cdecl, FettSound_InitTable_i, (void));
+RE_FUNC(0x00505FA0, s32, __cdecl, FettGui_Startup_i, (void));
+RE_FUNC(0x00506282, s32, __cdecl, FettGui_LoadSettings_i, (const char *dir, const char *name));
+RE_FUNC(0x005061BD, s32, __cdecl, FettGui_RunStartupScript_i, (const char *dir, const char *name));
+RE_FUNC(0x004EC466, void, __cdecl, CD_VerifyDisc_i, (void));
+RE_FUNC(0x004EBDCA, s32, __cdecl, Fett_GotoView_i, (const char *viewFile, const char *target, u32 flags));
+RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf_i, (const char *fmt, ...));
+
+// 004ea9f0: starts the PC shell: loads language.tab, resets the shell state (clock, quit flags, pending view), reads the
+// disk number, creates the screen bitmap at the video size, then brings up the menu bar, databases, sound table and GUI,
+// loads swe.set and runs startup.s. argv[1] (unless it starts with '/') names a view file to open. On a bitmap error
+// only the message is shown. Sets the first-tick flag in every case.
+void __cdecl Fett_Initialize(s32 argc, char **argv)
+{
+    typedef void(__cdecl * LoadFn)(s32, const char *);
+    typedef void(__cdecl * SizeFn)(s32 *, s32 *);
+    typedef s32(__cdecl * NewBitmapFn)(InsaneBitmap **, s32, s32, s32);
+    typedef void(__cdecl * Fn0)(void);
+    typedef u32(__cdecl * TimeFn)(void);
+
+    const char *viewPath = 0;
+    s32 w, h;
+    if (argc > 1 && argv[1][0] != '/')
+        viewPath = argv[1];
+    ((LoadFn)g_svcLanguage[0])(0, ".\\language.tab");
+    ((SizeFn)g_svcVideoSize[0])(&w, &h);
+    g_fettUpdRect.w = 0;
+    g_pendingView = 0;
+    g_pendingTarget = 0;
+    g_pendingFlags = 0;
+    g_fettEditorMenu = 0;
+    g_fettQuit = 0;
+    g_fettNoObjUpdate = 0;
+    g_fettSkipObjects = 0;
+    g_fettCursorFlag = 1;
+    g_fettFrameCounter = 0;
+    g_fettFrameTicks = 0;
+    g_fettTickRemainder = 0;
+    g_fettLastPit = ((TimeFn)g_fettShell[0x18 / 4])();
+    g_fettEditor = 0;
+    g_fettDiskNumber = 0;
+    g_fettDiskNumber = wor_GetCurrentDisk_i();
+    if (g_fettDiskNumber < 0)
+        g_fettDiskNumber = 0;
+    if (((NewBitmapFn)g_svcBitmapNew[0])(&g_fettScreenBitmap, w, h, -1) == 0) {
+        Bitmap_Clear_i(g_fettScreenBitmap, 0);
+        FettGui_BuildMenuBar_i(g_fettScreenBitmap, g_fettEditorMenu);
+        FettDb_Startup_i();
+        FettSound_InitTable_i();
+        FettGui_Startup_i();
+        FettGui_LoadSettings_i((const char *)0x00659660, "swe.set");
+        FettGui_RunStartupScript_i((const char *)0x00659664, "startup.s");
+        if (g_cdChecked != 0)
+            g_cdChecked = 0;
+        ((Fn0)g_fettMouseService[0x10 / 4])();
+        CD_VerifyDisc_i();
+        if (viewPath != 0) {
+            char drive[0x40], ext[0x40];
+            Crt_Splitpath(viewPath, drive, g_viewDirBuf, g_viewNameBuf, ext);
+            strcat(g_viewNameBuf, ext);
+            Fett_GotoView_i(g_viewDirBuf, g_viewNameBuf, 0);
+        }
+        FettDirty_Flush();
+    } else {
+        Insane_ErrorPrintf_i("EC100: Not Enough memory for display bitmap.");
+    }
+    g_fettFirstTick = 1;
+}
+RE_HOOK(0x004EA9F0, Fett_Initialize);

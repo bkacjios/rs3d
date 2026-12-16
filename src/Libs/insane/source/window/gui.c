@@ -12,7 +12,7 @@
 #include "insane/insane.h"
 #include "fett/fett.h"
 
-#define g_guiScreen RE_GLOBAL(0x0072B520, InsaneBitmap *)
+#define g_guiFont RE_GLOBAL(0x0072B520, TextFont *) // font set of the text service (not a bitmap)
 #define g_guiFontW RE_GLOBAL(0x0072B524, s32)
 #define g_guiFontH RE_GLOBAL(0x0072B528, s32)
 #define g_guiRoot RE_GLOBAL(0x0072B52C, void *)
@@ -80,14 +80,14 @@ s32 __cdecl Gui_Startup(void)
         }
     }
     ((void(__cdecl *)(s32 *, s32 *))g_svcVideo[0])(&w, &h);
-    extern s32 __cdecl Gui_Acquire(InsaneBitmap * screen, s32 w, s32 h, s32 unused);
+    extern s32 __cdecl Gui_Acquire(TextFont *font, s32 w, s32 h, s32 unused);
     return Gui_Acquire(0, w, h, 0);
 }
 RE_HOOK(0x005567AE, Gui_Startup);
 
 // 00556a62: reference counted setup: the first user creates the root window (w x h), shows the mouse
-// cursor and caches the font metrics of the screen. Returns 0 or the Win_Create error.
-s32 __cdecl Gui_Acquire(InsaneBitmap *screen, s32 w, s32 h, s32 unused)
+// cursor and caches the font metrics of the font. Returns 0 or the Win_Create error.
+s32 __cdecl Gui_Acquire(TextFont *font, s32 w, s32 h, s32 unused)
 {
     (void)unused;
     s32 refs = g_guiRefs++;
@@ -102,9 +102,9 @@ s32 __cdecl Gui_Acquire(InsaneBitmap *screen, s32 w, s32 h, s32 unused)
     g_guiCapture = 0;
     ((void(__cdecl *)(s32))g_svcMouse[1])(0);
     ((void(__cdecl *)(void))g_svcMouse[3])();
-    g_guiScreen = screen;
-    g_guiFontW = ((s32(__cdecl *)(InsaneBitmap *, const char *))g_svcText[2])(screen, (const char *)0x0063A72C);
-    g_guiFontH = ((s32(__cdecl *)(InsaneBitmap *, const char *))g_svcText[3])(screen, (const char *)0x0063A730);
+    g_guiFont = font;
+    g_guiFontW = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[2])(font, (const char *)0x0063A72C);
+    g_guiFontH = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[3])(font, (const char *)0x0063A730);
     return 0;
 }
 RE_HOOK(0x00556A62, Gui_Acquire);
@@ -134,18 +134,18 @@ void __cdecl Gui_Shutdown(void)
 }
 RE_HOOK(0x005569C6, Gui_Shutdown);
 
-// 00556bae: GUI service slot 2: sets the screen bitmap and caches its font metrics.
-void __cdecl Gui_SetScreen(InsaneBitmap *screen)
+// 00556bae: GUI service slot 2: sets the font set and caches its font metrics.
+void __cdecl Gui_SetFont(TextFont *font)
 {
-    g_guiScreen = screen;
-    g_guiFontW = ((s32(__cdecl *)(InsaneBitmap *, const char *))g_svcText[2])(screen, (const char *)0x0063A75C);
-    g_guiFontH = ((s32(__cdecl *)(InsaneBitmap *, const char *))g_svcText[3])(screen, (const char *)0x0063A760);
+    g_guiFont = font;
+    g_guiFontW = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[2])(font, (const char *)0x0063A75C);
+    g_guiFontH = ((s32(__cdecl *)(TextFont *, const char *))g_svcText[3])(font, (const char *)0x0063A760);
 }
-RE_HOOK(0x00556BAE, Gui_SetScreen);
+RE_HOOK(0x00556BAE, Gui_SetFont);
 
-// 00556bf7 / 00556c01 / 00556c06: GUI slots: current screen bitmap, an empty slot, and one that returns 0.
-InsaneBitmap *__cdecl Gui_GetScreen(void) { return g_guiScreen; }
-RE_HOOK(0x00556BF7, Gui_GetScreen);
+// 00556bf7 / 00556c01 / 00556c06: GUI slots: current font set, an empty slot, and one that returns 0.
+TextFont *__cdecl Gui_GetFont(void) { return g_guiFont; }
+RE_HOOK(0x00556BF7, Gui_GetFont);
 void __cdecl Gui_Slot_Nop(void) {}
 RE_HOOK(0x00556C01, Gui_Slot_Nop);
 s32 __cdecl Gui_Slot_Zero(void) { return 0; }

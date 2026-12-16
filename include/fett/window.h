@@ -112,6 +112,11 @@ enum GuiCtlKind {
     GCK_FRAME_FILLED = 0x6f,
 };
 
+// Label (0x10 bytes, class proc 00565c1d): just the common head.
+typedef struct GuiLabelCtl {
+    GUI_CTL_HEAD
+} GuiLabelCtl;
+
 // Button (0x28 bytes, class proc Win_ButtonProc): kind 0x14 push button, 0x15 toggle button (flag 0x10000 = on).
 typedef struct GuiButtonCtl {
     GUI_CTL_HEAD
@@ -123,7 +128,7 @@ typedef struct GuiButtonCtl {
     s32 underW;              // +0x24
 } GuiButtonCtl;
 
-// Frame (class proc Win_FrameProc, created by Win_CreateText): a bevel drawn with three colour indices.
+// Frame (class proc Win_FrameProc, created by Win_CreateFrame): a bevel drawn with three colour indices.
 typedef struct GuiFrameCtl {
     GUI_CTL_HEAD
     const GuiColors *colors; // +0x10
@@ -144,7 +149,7 @@ typedef struct GuiPictureCtl {
     s32 x0, y0;              // +0x24, +0x28 requested position
 } GuiPictureCtl;
 
-// Single line text field (class proc Win_FieldProc, created by Win_CreateCustom with userSize = capacity + 1).
+// Single line text field (class proc Win_FieldProc, created by Win_CreateField with userSize = capacity + 1).
 typedef struct GuiFieldCtl {
     GUI_CTL_HEAD
     const GuiColors *colors; // +0x10
@@ -167,6 +172,62 @@ typedef struct GuiDialogCtl {
     s32 borderRight;         // +0x28
     GuiWindow *closeButton;  // +0x2c
 } GuiDialogCtl;
+
+// Choice / drop-down control (class proc Win_ChoiceProc, created by Win_CreateChoice), 0x30 bytes. Kind 0x1f shows the
+// selected entry in a sunken box with an arrow button (proc Win_ChoiceButtonProc, window `button`) next to it.
+typedef struct GuiChoiceCtl {
+    GUI_CTL_HEAD
+    const GuiColors *colors; // +0x10
+    s32 count;               // +0x14 number of entries
+    const char **items;      // +0x18 entry texts; a leading '>' per level marks a sub menu entry
+    const s32 *keys;         // +0x1c hotkey of every entry (0 = none) or NULL
+    s32 itemH;               // +0x20 row height of the popup (widest text + 4, at least 10 scaled pixels)
+    GuiWindow *button;       // +0x24 the arrow button
+    s32 selected;            // +0x28 entry shown, -1 = none
+    s32 buttonW;             // +0x2c width of the arrow button (kind 0x1f)
+} GuiChoiceCtl;
+
+// 16x16 colour grid (class proc Win_PaletteProc, created by Win_CreatePalette), 0x134 bytes. Cell n is the palette
+// colour n (column = n / 16, row = n % 16). The `count` entries from `first` are selectable; `marks` holds one flag per
+// entry (selected).
+typedef struct GuiPaletteCtl {
+    GUI_CTL_HEAD
+    const GuiColors *colors; // +0x10 (the grid indexes it far beyond 8 entries: the colour table of the palette)
+    u8 *marks;               // +0x14 flag per entry; points at `inlineMarks` unless the creator gave a buffer
+    u8 inlineMarks[0x100];   // +0x18
+    s32 first;               // +0x118 first selectable colour
+    s32 count;               // +0x11c number of selectable colours
+    s32 maxMarked;           // +0x120 how many may be marked at once (1 = single choice)
+    s32 gridX;               // +0x124 position of the grid in the window
+    s32 gridY;               // +0x128
+    s32 cellW;               // +0x12c
+    s32 cellH;               // +0x130
+} GuiPaletteCtl;
+_Static_assert(sizeof(GuiPaletteCtl) == 0x134, "GuiPaletteCtl is 0x134 bytes");
+
+// Radio button group in a frame with a title (class proc Win_RadioGroupProc, created by Win_CreateRadioGroup),
+// 0x58 bytes. Note the order differs from the other controls: colours at +0xc, cookie at +0x10.
+typedef struct GuiRadioGroupCtl {
+    u8 kind;
+    u8 pad1[3];
+    GuiNotifyFn notify;      // +0x04
+    u32 flags;               // +0x08 (2 = no frame)
+    const GuiColors *colors; // +0x0c
+    s32 cookie;              // +0x10
+    const char *title;       // +0x14
+    const char **items;      // +0x18 label of every button
+    s32 selected;            // +0x1c
+    s32 count;               // +0x20
+    s32 v24, v28;            // +0x24, +0x28 creator arguments, not used by the class proc
+    s32 titleH;              // +0x2c height of the title text
+    s32 headerH;             // +0x30 height of the title band
+    s32 frameX, frameY;      // +0x34, +0x38 frame rectangle (relative to the window)
+    s32 frameW, frameH;      // +0x3c, +0x40
+    s32 boxX, boxY;          // +0x44, +0x48 first button (relative to the window)
+    s32 boxW, boxH;          // +0x4c, +0x50 button size
+    s32 rowH;                // +0x54 distance of the rows
+} GuiRadioGroupCtl;
+_Static_assert(sizeof(GuiRadioGroupCtl) == 0x58, "GuiRadioGroupCtl is 0x58 bytes");
 
 // ---- services the GUI module acquires (pointers at 0x72b540..0x72b55c) ----
 typedef struct GuiBitmapSvc {
@@ -224,6 +285,22 @@ void __cdecl Win_RelayoutChildren(GuiWindow *win, s32 resize);
 s32 __cdecl Win_ClassProc(GuiWindow *win, s32 msg, s32 a, s32 unused, s32 p1, s32 p2, s32 p3, s32 p4);
 void __cdecl Win_ToggleControl(GuiWindow *win, u8 *ctl);
 
+// Control creators (win_create.c). Every one builds the Win_Create flags from the control flags, creates a window with
+// the control's class proc and fills the record. `notify` / `cookie` are the owner callback and its argument, `colors`
+// the palette indices (NULL = GUI_DEFAULT_COLORS).
+s32 __cdecl Win_CreateLabel(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags);
+s32 __cdecl Win_CreateFrame(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 lightIdx, s32 midIdx, s32 darkIdx);
+s32 __cdecl Win_CreateButton(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *text, s32 key);
+s32 __cdecl Win_CreateRadioGroup(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *title, s32 v28, const char **items, s32 count, s32 v24, s32 selected);
+s32 __cdecl Win_CreatePalette(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 first, s32 count, s32 maxMarked, u8 *marks);
+s32 __cdecl Win_CreatePicture(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *text, s32 fgIdx, s32 bgIdx, u32 textFlags);
+s32 __cdecl Win_CreateField(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *str, s32 userSize);
+s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, InsaneBitmap *bitmap, const char *title);
+s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *buttonText, s32 buttonKey, const char **items, s32 count, const s32 *keys);
+
+// win_ctrl.c: sets the label and hotkey of a button
+void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *text, s32 key);
+
 
 
 // ---- GUI module globals ----
@@ -242,3 +319,28 @@ void __cdecl Win_ToggleControl(GuiWindow *win, u8 *ctl);
 #define g_svcVideo RE_GLOBAL(0x0072B55C, GuiVideoSvc *)
 #define g_guiHost RE_GLOBAL(0x0072B560, LecShareHost *)
 
+// Runs the owner callback of a control first: returns 1 when it handled the message (res = 1), else the callback's
+// value in *res (0 without callback).
+static inline s32 GuiCtl_Prehook(GuiWindow *win, GuiNotifyFn notify, s32 cookie, s32 msg, s32 a, s32 p1, s32 p2, s32 p3, s32 p4, s32 *res)
+{
+    if (notify != 0) {
+        s32 r = notify(win, msg, a, cookie, p1, p2, p3, p4);
+        if (r == 1)
+            return 1;
+        if (r != *res)
+            *res = r;
+    }
+    return 0;
+}
+
+// ---- bitmap drawing helpers the controls use (renderer / insane code, still original) ----
+RE_FUNC(0x005B8D30, void, __cdecl, Bitmap_FillFrame, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 c0, s32 c1, s32 c2));
+RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
+RE_FUNC(0x00531BEE, void, __cdecl, Bitmap_HLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
+RE_FUNC(0x00531D2C, void, __cdecl, Bitmap_VLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 len, s32 color));
+RE_FUNC(0x005309E0, void, __cdecl, Bitmap_DrawLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 color));
+RE_FUNC(0x005B9190, void, __cdecl, Bitmap_DrawPatternLine, (InsaneBitmap * bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, s32 patLen, const u8 *pat, s32 mask));
+// 005b8df0: XORs a rectangle with a colour (caret / selection of the text field)
+RE_FUNC(0x005B8DF0, void, __cdecl, Bitmap_XorRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 color));
+// 005b90f6: fills a rectangle with a repeating pattern (patW x patH bytes at `pat`, here 2 x 2)
+RE_FUNC(0x005B90F6, void, __cdecl, Bitmap_FillPattern, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, const u8 *pat, s32 patW, s32 patH));

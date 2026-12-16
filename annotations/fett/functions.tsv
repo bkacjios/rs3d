@@ -437,8 +437,8 @@
 00503f00	FettDb_Startup	void __cdecl FettDb_Startup(void)	Sets up the databases (called from Fett_Initialize)
 00503f46	FettDb_Shutdown	void __cdecl FettDb_Shutdown(void)	Called from Fett_Shutdown
 0050404f	FettDb_Reset		role not identified yet; size 265
-00504158	dbs_DatabaseOpen	s32 __cdecl dbs_DatabaseOpen(void *rec, const char *line)	script native "dbs_DatabaseOpen" (argc 2); Parses a database index line '%ld %ld %ld %ld'
-00504529	dbs_DatabaseClose	void __cdecl dbs_DatabaseClose(void *db)	script native "dbs_DatabaseClose" (argc 1); Releases a record (text/scroll objects call it from Destroy/SetValue)
+00504158	dbs_DatabaseOpen	void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)	script native "dbs_DatabaseOpen" (argc 2); Opens "<dir><name>" (or takes it from the 3-slot cache of closed handles); loads the ".csi" line-position index when its size field matches, else starts a table with the single entry 0
+00504529	dbs_DatabaseClose	void __cdecl dbs_DatabaseClose(void *db)	script native "dbs_DatabaseClose" (argc 1); Frees a handle, or puts it into the 3-slot cache when the databases are active
 005046e9	dbs_RecordTell	s32 __cdecl dbs_RecordTell(s32 a0)	script native "dbs_RecordTell" (argc 1)
 00504700	dbs_RecordSeek	s32 __cdecl dbs_RecordSeek(void *db, s32 index, s32 mode)	script native "dbs_RecordSeek" (argc 3); Seeks to a record using quick-seek tables ('Unexpected quickseek location' / 'Unexpected reverse seek')
 00504b3f	dbs_RecordCount	s32 __cdecl dbs_RecordCount(s32 a0)	script native "dbs_RecordCount" (argc 1)
@@ -447,7 +447,7 @@
 00504ce6	dbs_FieldCount	s32 __cdecl dbs_FieldCount(s32 a0)	script native "dbs_FieldCount" (argc 1)
 00504d91	dbs_FieldGet	s32 __cdecl dbs_FieldGet(s32 a0, s32 a1, s32 a2, s32 a3)	script native "dbs_FieldGet" (argc 4)
 00504eaf	dbs_FieldSize	s32 __cdecl dbs_FieldSize(s32 a0, s32 a1)	script native "dbs_FieldSize" (argc 2)
-00504fa7	dbs_IndexCreate	void __cdecl dbs_IndexCreate(s32 a, s32 b, s32 c, s32 d, s32 e)	script native "dbs_IndexCreate" (argc 2); Scans a text database with a progress dialog
+00504fa7	dbs_IndexCreate	void __cdecl dbs_IndexCreate(const char *dir, const char *name)	script native "dbs_IndexCreate" (argc 2); Writes the ".csi" index of a text database (size, record and field counts, one line position per record) with a progress dialog
 00505220	FettDb_ReadRecordRef	s32 __cdecl FettDb_ReadRecordRef(void *out, const char *text)	Reads a database record reference of a text/scroll/anim object (callers: every class ReadScript)
 00505307	str_SkipTokens	s32 __cdecl str_SkipTokens(s32 a0, s32 a1)	script native "str_SkipTokens" (argc 2)
 0050538e	str_ReadLong	s32 __cdecl str_ReadLong(s32 a0, s32 a1)	script native "str_ReadLong" (argc 2)
@@ -671,8 +671,8 @@
 005569c6	Gui_Shutdown	void __cdecl Gui_Shutdown(void)	
 00556a62	Gui_Acquire	s32 __cdecl Gui_Acquire(InsaneBitmap *screen, s32 w, s32 h, s32 unused)	Reference counted setup; the first call creates the root window
 00556b39	Gui_Release	void __cdecl Gui_Release(void)	Drops a reference; the last frees the root window
-00556bae	Gui_SetScreen	void __cdecl Gui_SetScreen(InsaneBitmap *screen)	GUI+0x08: sets the target bitmap and caches its font metrics
-00556bf7	Gui_GetScreen	InsaneBitmap * __cdecl Gui_GetScreen(void)	GUI slot: current screen bitmap
+00556bae	Gui_SetFont	void __cdecl Gui_SetFont(TextFont *font)	GUI+0x08: sets the text font set (0x72b520) and caches its metrics
+00556bf7	Gui_GetFont	TextFont * __cdecl Gui_GetFont(void)	GUI slot: current text font set
 00556c01	Gui_Slot_Nop	void __cdecl Gui_Slot_Nop(void)	empty GUI slot
 00556c06	Gui_Slot_Zero	s32 __cdecl Gui_Slot_Zero(void)	GUI slot returning 0
 00556c0d	Gui_PollEvents	s32 __cdecl Gui_PollEvents(void)	GUI slot 0: mouse + key then dispatch
@@ -743,24 +743,24 @@
 005611e1	WobEdit_Fn5611e1		role not identified yet; size 252
 005612dd	WobEdit_Fn5612dd		role not identified yet; size 193
 0056139e	WobEdit_Fn56139e		role not identified yet; size 278
-005614d0	Win_CreateCustom	s32 __cdecl Win_CreateCustom(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 text, s32 extra, u32 flags, const char *font, const char *str, s32 userSize)	GUI+0x64 (guess): class proc 005616b6, userSize + 0x28 bytes data
-005616b6	Win_Fn5616b6		role not identified yet; size 561
-00561912	Win_Fn561912		role not identified yet; size 763
-00561c0d	Win_Fn561c0d		role not identified yet; size 1081
-0056206a	Win_Fn56206a		role not identified yet; size 231
-00562160	Win_CreateScrollBar	s32 __cdecl Win_CreateScrollBar(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 text, s32 extra, u32 flags, const char *font, s32 v34, s32 v38, const char **items, s32 count, s32 v44)	GUI+0x60 (guess): class proc 00562486, 0x30 bytes data
-00562486	Win_Fn562486		role not identified yet; size 698
-00562740	Win_Fn562740		role not identified yet; size 662
-005629d6	Win_Fn5629d6		role not identified yet; size 1880
-00563130	Win_CreateList	s32 __cdecl Win_CreateList(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h)	GUI+0x5c (guess): class proc 00563388, 0x134 bytes data
-00563388	Win_Fn563388		role not identified yet; size 521
-00563591	Win_Fn563591		role not identified yet; size 961
-00563952	Win_Fn563952		role not identified yet; size 696
-00563c10	Win_CreateEdit	s32 __cdecl Win_CreateEdit(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h)	GUI+0x58 (guess): class proc 00563f3b, 0x58 bytes data
-00563f3b	Win_Fn563f3b		role not identified yet; size 530
-0056416d	Win_Fn56416d		role not identified yet; size 849
-005644be	Win_Fn5644be		role not identified yet; size 249
-005645c0	Win_CreateText	s32 __cdecl Win_CreateText(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *text, s32 e, s32 f, s32 g)	GUI+0x54 (guess): class proc 00564739, 0x24 bytes data
+005614d0	Win_CreateField	s32 __cdecl Win_CreateField(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *str, s32 userSize)	creates a single line text field (class proc 005616b6, FieldCtl 0x28 bytes + userSize); GUI+0x64
+005616b6	Win_FieldProc	s32 __cdecl Win_FieldProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	class proc of the text field: paint, mouse, keys, reshape; owner callback first
+00561912	Win_FieldPaint	void __cdecl Win_FieldPaint(GuiWindow *win, GuiFieldCtl *ctl, InsaneRect *clipArg, u32 flags)	paints the text field with caret or selection
+00561c0d	Win_FieldKey	s32 __cdecl Win_FieldKey(GuiWindow *win, GuiFieldCtl *ctl, s32 key)	handles one key of the text field (editing keys, numeric and sign filters); returns 1 when used
+0056206a	Win_FieldClick	void __cdecl Win_FieldClick(GuiWindow *win, GuiFieldCtl *ctl, s32 x, s32 y, s32 buttons, s32 prev)	places the caret from a mouse click
+00562160	Win_CreateChoice	s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *buttonText, s32 buttonKey, const char **items, s32 count, const s32 *keys)	creates a choice (drop-down) control: a button that opens a popup menu (class proc 00562486, 0x30 bytes); GUI+0x60
+00562486	Win_ChoiceProc	s32 __cdecl Win_ChoiceProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	class proc of the choice control (owns a button window with Win_ChoiceButtonProc)
+00562740	Win_ChoiceButtonProc	s32 __cdecl Win_ChoiceButtonProc(GuiWindow *btn, s32 msg, s32 a, GuiWindow *choice, s32 p1, s32 p2, s32 p3, s32 p4)	proc of the choice button: opens the popup menu on a press, notifies the owner with the picked item
+005629d6	Win_RunPopupMenu	s32 __cdecl Win_RunPopupMenu(GuiWindow *owner, GuiChoiceCtl *ctl, InsaneRect *anchor, s32 start, s32 depth, s32 held, s32 mode)	runs one level of a popup menu (modal loop with sub menus for items starting with > markers); returns the picked item or -1
+00563130	Win_CreatePalette	s32 __cdecl Win_CreatePalette(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 first, s32 count, s32 maxMarked, u8 *marks)	creates a 16x16 palette colour grid with mark bits (class proc 00563388, 0x134 bytes); GUI+0x5c
+00563388	Win_PaletteProc	s32 __cdecl Win_PaletteProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	class proc of the palette grid
+00563591	Win_PalettePaint	void __cdecl Win_PalettePaint(GuiWindow *win, GuiPaletteCtl *ctl, InsaneRect *clip, u32 flags)	paints the palette cells and the marks
+00563952	Win_PaletteClick	void __cdecl Win_PaletteClick(GuiWindow *win, GuiPaletteCtl *ctl, s32 x, s32 y, s32 buttons, s32 prev)	marks/unmarks palette cells from the mouse
+00563c10	Win_CreateRadioGroup	s32 __cdecl Win_CreateRadioGroup(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *title, s32 v24, s32 v28, const char **items, s32 count, s32 selected)	creates a radio button group with title and frame (class proc 00563f3b, 0x58 bytes); GUI+0x58
+00563f3b	Win_RadioGroupProc	s32 __cdecl Win_RadioGroupProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	class proc of the radio group (reshape returns the owner result, not 2)
+0056416d	Win_RadioGroupPaint	void __cdecl Win_RadioGroupPaint(GuiWindow *win, GuiRadioGroupCtl *ctl, InsaneRect *clip, u32 unused)	paints the frame, title and radio boxes
+005644be	Win_RadioGroupClick	void __cdecl Win_RadioGroupClick(GuiWindow *win, GuiRadioGroupCtl *ctl, s32 x, s32 y, s32 buttons, s32 prev)	selects the radio button under the mouse
+005645c0	Win_CreateFrame	s32 __cdecl Win_CreateFrame(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 lightIdx, s32 midIdx, s32 darkIdx)	creates a bevel frame control (class proc 00564739, 0x24 bytes; notify and cookie arguments are not stored); GUI+0x54
 00564739	Win_FrameProc	s32 __cdecl Win_FrameProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of the frame / label control (record GuiFrameCtl): paints the sunken or raised frame
 005648d0	Win_CreatePicture	s32 __cdecl Win_CreatePicture(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 u1, s32 u2, u32 flags, const char *font, const void *bmp, s32 v38, s32 v3c, u32 flags2)	GUI+0x50 (guess): class proc 00564a99, 0x2c bytes, sized from a bitmap
 00564a99	Win_PictureProc	s32 __cdecl Win_PictureProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of the picture control (record GuiPictureCtl): draws a bitmap, optional frame
@@ -768,7 +768,7 @@
 00564e23	Win_ButtonProc	s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of push / toggle buttons (record GuiButtonCtl): paint, mouse press tracking, hotkey, set text
 00565105	Win_ToggleButtonPaint	void __cdecl Win_ToggleButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)	Paints a check box style button
 00565345	Win_PushButtonPaint	void __cdecl Win_PushButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)	Paints a push button (raised / pressed / disabled / focus)
-00565729	Win_Fn565729		role not identified yet; size 175
+00565729	Win_ButtonPress	void __cdecl Win_ButtonPress(GuiWindow *win, GuiButtonCtl *ctl, s32 x, s32 y, s32 buttons)	runs a button press (tracks the mouse until release, calling the owner); formerly Win_RunModal
 005657d8	Win_ToggleControl	void __cdecl Win_ToggleControl(void *win, u8 *ctl)	Toggles flag 0x10000 of a control, repaints and notifies
 00565849	Win_ButtonSetText	void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *text, s32 key)	Sets the button text, finds the underlined hotkey ("&c"), repaints
 00565ad0	Win_CreateLabel	s32 __cdecl Win_CreateLabel(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags)	GUI+0x48 (guess): class proc 00565c1d, 0x10 bytes data
@@ -790,7 +790,7 @@
 00566f70	Win_Redraw	void __cdecl Win_Redraw(GuiWindow *win, InsaneRect *rect, u32 flag)	Sends PAINT into the window surfaces (rect clips); what Win_Invalidate calls
 00567119	Win_Update	void __cdecl Win_Update(void *win, InsaneRect *clip, s32 flag)	GUI+0x40: repaints pending invalid areas of the window tree onto the screen bitmap
 005671ee	Win_UpdateRegion	void __cdecl Win_UpdateRegion(GuiWindow *win, GuiWindow *top, InsaneRect *rects, s32 *count, s32 flag)	Composites window surfaces to the screen through the VIDEO service Present (max 0x26d rectangles)
-005675f3	Win_Stub11	void __cdecl Win_Stub11(void)	GUI+0x2c empty
+005675f3	Win_GetFocus	GuiWindow * __cdecl Win_GetFocus(void)	returns the focused window (g_guiFocus)
 005675fd	Win_ActivatePrevious	s32 __cdecl Win_ActivatePrevious(GuiWindow *win)	GUI+0x30: brings a window to the top of the 50 entry focus history (previous one when win is 0); returns -1 if win is 0 and nothing was found
 00567827	Win_SetScroll	void __cdecl Win_SetScroll(void *win, s32 x, s32 y, u32 flags)	GUI+0x34: client scroll offset (bit0 relative, bit1 clamp)
 005678fb	Win_SetClientSize	void __cdecl Win_SetClientSize(void *win, s32 w, s32 h)	GUI+0x38: sets the virtual client size and invalidates

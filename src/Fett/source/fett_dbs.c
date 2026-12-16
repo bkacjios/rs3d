@@ -3,10 +3,12 @@
 // current record's line at +0x110 and a cached record count at +0x114 (-1 = unknown).
 // FILE service (0x708644): slot 2 read(file, buf, n), 4 tell(file), 5 seek(file, pos, whence), 11 getc(file).
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
+#include <string.h>
+
 #include "re/hook.h"
 #include "fett/fett.h"
 
-RE_FUNC(0x00504700, s32, __cdecl, dbs_RecordSeek, (void *rec, s32 index, s32 mode));
+s32 __cdecl dbs_RecordSeek(void *rec, s32 index, s32 mode);   // below
 s32 __cdecl dbs_RecordSize(s32 rec);   // fett_misc.c
 
 typedef s32(__cdecl * SvcFn)(...);   // any cdecl service slot
@@ -18,7 +20,10 @@ typedef s32(__cdecl * SvcFn)(...);   // any cdecl service slot
 
 #define REC_FILE(r)   (*(s32 *)((u8 *)(r) + 0x10c))
 #define REC_CURSOR(r) (*(s32 *)((u8 *)(r) + 0x110))
-#define REC_COUNT(r)  (*(s32 *)((u8 *)(r) + 0x114))
+#define REC_COUNT(r)  (*(s32 *)((u8 *)(r) + 0x114))   // -1 = not counted yet
+#define REC_CAP(r)    (*(s32 *)((u8 *)(r) + 0x118))   // capacity of the line position table
+#define REC_KNOWN(r)  (*(s32 *)((u8 *)(r) + 0x11c))   // entries of the table that are valid
+#define REC_IDX(r)    (*(s32 **)((u8 *)(r) + 0x120))  // file position of each known record line
 
 // 00504b3f: number of records, counted once by seeking far past the end.
 s32 __cdecl dbs_RecordCount(s32 rec)
@@ -184,3 +189,260 @@ void __cdecl FettDb_Reset(void)
     g_dbState2 = 5;
 }
 RE_HOOK(0x0050404F, FettDb_Reset);
+
+// ---- Database.c: open, close, seek, index file ---------------------------------------------------------------
+// A database handle is 0x124 bytes: the file name (0x10c bytes), the FILE at +0x10c, the current record at +0x110, the
+// record count at +0x114, and the table of line start positions (+0x120, capacity +0x118, valid entries +0x11c). The
+// table comes from the ".csi" file next to the database when it matches the database's size, else it starts with the
+// single entry 0 and grows while the file is scanned. FILE service: 0 open, 1 close, 4 tell, 5 seek(file, pos,
+// whence), 7 size, 8 gets, 10 printf, 11 getc. MEMORY service: 0 alloc, 1 free, 2 realloc.
+#define DB_FILE_NAME ((const char *)"D:\\Scoundrel\\Code\\Fett\\source\\Database.c")
+typedef void *(__cdecl * MemAllocFn)(u32 size, const char *file, s32 line);
+typedef void *(__cdecl * MemReallocFn)(void *p, u32 size, const char *file, s32 line);
+RE_FUNC(0x0059E470, s32, __cdecl, dbs_sprintf, (char *dst, const char *fmt, ...));
+RE_FUNC(0x005A24A0, s32, __cdecl, dbs_sscanf, (const char *buf, const char *fmt, ...));
+RE_FUNC(0x00550950, void, __cdecl, dbs_ErrorPrintf, (const char *fmt, ...));
+s32 __cdecl dbs_FieldCount(s32 rec);
+void __cdecl dbs_DatabaseClose(void *db);
+#define DB_ORIG_STR(a) ((const char *)(a))
+
+// 00504158: opens the database "<dir><name>" (the two strings are joined). A handle from the cache of closed ones
+// (g_dbSlots) with the same name is taken out of it, rewound and returned. Otherwise a new handle is built: file
+// opened, then the index "<path minus its last four characters>.csi" (four numbers "a size count capacity" and one line
+// per record position) is used when its size field is the database's size and the table can be allocated; else the table
+// has capacity 100 with the single entry 0 (and the count stays unknown, -1). Returns 0 when memory or the file is missing.
+void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)
+{
+    char path[0x100];
+    char line[0x50];
+    u8 *db;
+    dbs_sprintf(path, "%s%s", dir, name);
+    for (s32 i = 0; i < 3; i++) {
+        if (g_dbSlots[i] != 0 && strcmp((char *)g_dbSlots[i], path) == 0) {
+            db = g_dbSlots[i];
+            g_dbSlots[i] = 0;
+            REC_CURSOR(db) = 0;
+            ((SvcFn)FILE_SVC[5])(REC_FILE(db), 0, 0);
+            return db;
+        }
+    }
+    db = ((MemAllocFn)MEM_SVC[0])(0x124, DB_ORIG_STR(0x006199E8), 0x72);
+    if (db != 0) {
+        strcpy((char *)db, path);
+        REC_FILE(db) = ((SvcFn)FILE_SVC[0])(db, "rb");
+        if (REC_FILE(db) != 0) {
+            REC_CURSOR(db) = 0;
+            REC_COUNT(db) = -1;
+            *(s32 *)(db + 0x120) = 0;
+            if (strlen(path) > 4) {
+                s32 values[4];
+                path[strlen(path) - 4] = 0;
+                strcat(path, ".csi");
+                s32 csi = ((SvcFn)FILE_SVC[0])(path, "rb");
+                if (csi != 0) {
+                    ((SvcFn)FILE_SVC[8])(csi, line, 0x50);
+                    dbs_sscanf(line, "%ld %ld %ld %ld", &values[0], &values[1], &values[2], &values[3]);
+                    if (values[1] == ((SvcFn)FILE_SVC[7])(REC_FILE(db))) {
+                        REC_IDX(db) = ((MemAllocFn)MEM_SVC[0])(values[2] * 4, DB_ORIG_STR(0x00619A34), 0x96);
+                        if (REC_IDX(db) != 0) {
+                            REC_COUNT(db) = values[2];
+                            REC_CAP(db) = values[2];
+                            REC_KNOWN(db) = values[2];
+                            for (s32 i = 0; i < values[2]; i++) {
+                                ((SvcFn)FILE_SVC[8])(csi, line, 0x50);
+                                dbs_sscanf(line, "%ld", &REC_IDX(db)[i]);
+                            }
+                            ((SvcFn)FILE_SVC[1])(csi);
+                            return db;
+                        }
+                    }
+                    ((SvcFn)FILE_SVC[1])(csi);
+                }
+            }
+            REC_IDX(db) = ((MemAllocFn)MEM_SVC[0])(0x190, DB_ORIG_STR(0x00619A64), 0xae);
+            if (REC_IDX(db) != 0) {
+                REC_CAP(db) = 100;
+                REC_IDX(db)[0] = 0;
+                REC_KNOWN(db) = 1;
+                return db;
+            }
+            ((SvcFn)FILE_SVC[1])(REC_FILE(db));
+        }
+        if (db != 0)
+            ((MemFreeFn)MEM_SVC[1])(db, DB_ORIG_STR(0x00619A90), 0xba);
+        db = 0;
+    }
+    return 0;
+}
+RE_HOOK(0x00504158, dbs_DatabaseOpen);
+
+// 00504529: closes a handle. While the databases are in use (state words) the handle goes into the cache g_dbSlots
+// (the oldest cached one is closed and freed, the others move down) so reopening it is cheap; otherwise it is freed
+// at once. Every close also lowers the second state word by one (not below 0).
+void __cdecl dbs_DatabaseClose(void *dbp)
+{
+    u8 *db = dbp;
+    if (g_dbState != 0 && g_dbState2 == 0) {
+        if (g_dbSlots[0] != 0) {
+            if (REC_FILE(g_dbSlots[0]) != 0)
+                ((SvcFn)FILE_SVC[1])(REC_FILE(g_dbSlots[0]));
+            if (REC_IDX(g_dbSlots[0]) != 0) {
+                if (REC_IDX(g_dbSlots[0]) != 0)
+                    ((MemFreeFn)MEM_SVC[1])(REC_IDX(g_dbSlots[0]), DB_ORIG_STR(0x00619ABC), 0xcc);
+                REC_IDX(g_dbSlots[0]) = 0;
+            }
+            if (g_dbSlots[0] != 0)
+                ((MemFreeFn)MEM_SVC[1])(g_dbSlots[0], DB_ORIG_STR(0x00619AE8), 0xcd);
+            g_dbSlots[0] = 0;
+        }
+        for (s32 i = 0; i < 2; i++)
+            g_dbSlots[i] = g_dbSlots[i + 1];
+        g_dbSlots[2] = db;
+    } else if (db != 0) {
+        if (REC_FILE(db) != 0)
+            ((SvcFn)FILE_SVC[1])(REC_FILE(db));
+        if (REC_IDX(db) != 0) {
+            if (REC_IDX(db) != 0)
+                ((MemFreeFn)MEM_SVC[1])(REC_IDX(db), DB_ORIG_STR(0x00619B14), 0xd5);
+            REC_IDX(db) = 0;
+        }
+        if (db != 0)
+            ((MemFreeFn)MEM_SVC[1])(db, DB_ORIG_STR(0x00619B40), 0xd6);
+        db = 0;
+    }
+    if (g_dbState2 != 0)
+        g_dbState2--;
+}
+RE_HOOK(0x00504529, dbs_DatabaseClose);
+
+// 00504700: moves to a record. mode 0: `index` is the record number; 1: `index` records forward (negative = back);
+// 2: `index` counted from the end (needs the record count). Known positions are looked up in the table; beyond them the
+// file is scanned from the last known line (a line start is the character after a line end outside quotes), growing the
+// table (capacity + 100 when full) as it goes; hitting the end of the file fixes the record count. Backward moves that
+// the table does not cover are scanned in reverse (reported as "Unexpected reverse seek"). Returns the new record number
+// (the file is left at the start of that record's line).
+s32 __cdecl dbs_RecordSeek(void *dbp, s32 index, s32 mode)
+{
+    u8 *db = dbp;
+    s32 quote = 0, cur = 0, prev = 0, pos;
+    if (mode == 0)
+        index = index - REC_CURSOR(db);
+    else if (mode == 2)
+        index = dbs_RecordCount((s32)db) + index - REC_CURSOR(db);
+    if (REC_CURSOR(db) + index < REC_KNOWN(db)) {
+        REC_CURSOR(db) = REC_CURSOR(db) + index;
+        ((SvcFn)FILE_SVC[5])(REC_FILE(db), REC_IDX(db)[REC_CURSOR(db)], 0);
+        return REC_CURSOR(db);
+    }
+    ((SvcFn)FILE_SVC[5])(REC_FILE(db), REC_IDX(db)[REC_KNOWN(db) - 1], 0);
+    index = index - (REC_KNOWN(db) - 1 - REC_CURSOR(db));
+    REC_CURSOR(db) = REC_KNOWN(db) - 1;
+    if (index > 0) {
+        while (index > 0 && cur != -1) {
+            prev = cur;
+            cur = F_GETC(REC_FILE(db));
+            if ((prev == '\n' || prev == '\r') && cur != '\n' && cur != '\r' && quote == 0) {
+                index--;
+                REC_CURSOR(db)++;
+                if (REC_CURSOR(db) >= REC_CAP(db)) {
+                    REC_IDX(db) = ((MemReallocFn)MEM_SVC[2])(REC_IDX(db), REC_CURSOR(db) * 4 + 0x190, DB_ORIG_STR(0x00619B6C), 0x11f);
+                    if (REC_IDX(db) != 0)
+                        REC_CAP(db) = REC_CURSOR(db) + 100;
+                }
+                if (REC_CURSOR(db) < REC_CAP(db)) {
+                    if (REC_KNOWN(db) != REC_CURSOR(db))
+                        dbs_ErrorPrintf("%s line %d: Unexpected quickseek location.", DB_ORIG_STR(0x00619B98), 0x12c);
+                    REC_IDX(db)[REC_CURSOR(db)] = F_TELL(REC_FILE(db)) - 1;
+                    REC_KNOWN(db) = REC_CURSOR(db) + 1;
+                }
+            }
+            if (cur == '"')
+                quote = quote == 0;
+            if (cur == -1 && REC_COUNT(db) < 0)
+                REC_COUNT(db) = REC_CURSOR(db);
+            if (index == 0) {
+                REC_CURSOR(db)--;
+                ((SvcFn)FILE_SVC[5])(REC_FILE(db), -1, 1);
+            }
+        }
+    } else if (index < 0) {
+        dbs_ErrorPrintf("%s line %d: Unexpected reverse seek.", DB_ORIG_STR(0x00619BF0), 0x147);
+        pos = F_TELL(REC_FILE(db));
+        while (index <= 0 && pos > 0) {
+            prev = cur;
+            ((SvcFn)FILE_SVC[5])(REC_FILE(db), -1, 1);
+            cur = F_GETC(REC_FILE(db));
+            ((SvcFn)FILE_SVC[5])(REC_FILE(db), -1, 1);
+            pos--;
+            if (pos == 0 || (prev != '\n' && prev != '\r' && (cur == '\n' || cur == '\r') && quote == 0)) {
+                index++;
+                REC_CURSOR(db)--;
+            }
+            if (cur == '"')
+                quote = quote == 0;
+        }
+        if (pos > 0)
+            F_GETC(REC_FILE(db));
+    }
+    return REC_CURSOR(db);
+}
+RE_HOOK(0x00504700, dbs_RecordSeek);
+
+// ---- dbs_IndexCreate ------------------------------------------------------------------------------------
+RE_FUNC(0x005085A3, s32, __cdecl, dbs_UseDatabaseDialog, (char *dir, char *name, s32 *record, s32 *field));
+#define g_dbsDefaultDir  ((char *)0x006A6AE0)   // directory / file name chosen with the database dialog
+#define g_dbsDefaultName ((char *)0x006A6BA8)
+#define g_dbsSvc         RE_GLOBAL(0x00708604, void **)   // slot 7 (+0x1c) is called with the index path before it is rewritten
+
+// 00504fa7: script native dbs_IndexCreate(dir, name): writes the index file ".csi" of a database (see dbs_DatabaseOpen):
+// "100 <file size> <records> <fields>" and one line start position per record, with a progress dialog ("Processing
+// Records", "Cancel", 99 steps). Without a directory or a name the database dialog picks one (it returns nonzero when
+// cancelled). The service 0x708604 slot 7 is called with the index path first (it presumably deletes the old index so
+// that the database is opened by scanning). The handle is closed at the end.
+void __cdecl dbs_IndexCreate(const char *dir, const char *name)
+{
+    typedef void *(__cdecl * ProgressOpenFn)(s32, const char *, const char *, s32);
+    typedef void(__cdecl * ProgressUpdateFn)(void *, s32, s32, const char *, ...);
+    typedef void(__cdecl * ProgressCloseFn)(void *);
+    char path[0xe0];
+    if (dir == 0 || name == 0) {
+        if (dbs_UseDatabaseDialog(g_dbsDefaultDir, g_dbsDefaultName, 0, 0) != 0)
+            return;
+    }
+    if (dir == 0 || name == 0) {
+        dir = g_dbsDefaultDir;
+        name = g_dbsDefaultName;
+    }
+    dbs_sprintf(path, "%s%s", dir, name);
+    s32 file = ((SvcFn)FILE_SVC[0])(path, "rb");
+    if (file == 0)
+        return;
+    s32 size = ((SvcFn)FILE_SVC[7])(file);
+    ((SvcFn)FILE_SVC[1])(file);
+    if (strlen(path) <= 4)
+        return;
+    path[strlen(path) - 4] = 0;
+    strcat(path, ".csi");
+    ((SvcFn)g_dbsSvc[7])(path);
+    u8 *db = dbs_DatabaseOpen(dir, name);
+    if (db == 0)
+        return;
+    s32 records = dbs_RecordCount((s32)db);
+    s32 fields = dbs_FieldCount((s32)db);
+    file = ((SvcFn)FILE_SVC[0])(path, "wt");
+    if (file != 0) {
+        ((SvcFn)FILE_SVC[10])(file, "%d %ld %d %d\n", 100, size, records, fields);
+        void *dlg = ((ProgressOpenFn)g_fettGui->DlgProgressOpen)(0, "Processing Records", "Cancel", 99);
+        for (s32 i = 0; i < records; i++) {
+            if (dlg != 0)
+                ((ProgressUpdateFn)g_fettGui->DlgProgressUpdate)(dlg, i, records, "Record %d/%d", i, records);
+            dbs_RecordSeek(db, i, 0);
+            ((SvcFn)FILE_SVC[10])(file, "%ld\n", REC_IDX(db)[i]);
+        }
+        if (dlg != 0)
+            ((ProgressCloseFn)g_fettGui->DlgProgressClose)(dlg);
+        ((SvcFn)FILE_SVC[1])(file);
+    }
+    dbs_DatabaseClose(db);
+}
+RE_HOOK(0x00504FA7, dbs_IndexCreate);

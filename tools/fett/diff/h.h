@@ -24,6 +24,11 @@ static void __stdcall h_free(void*p){ (void)p; }
 static int nassert,softassert; static void __cdecl h_assert(const char*e,const char*f,int l){ nassert++; if(softassert)return; printf("ASSERT %s %s:%d\n",e,f,l); fflush(stdout); abort(); }
 static void patch(uint32_t a, void* fn){ uint8_t*p=(uint8_t*)a; p[0]=0xe9; *(int32_t*)(p+1)=(int32_t)((uint32_t)fn-(a+5)); }
 #include "re/hook.h"
+// several source files are included into one test: make the registration names unique without relying on __LINE__
+#undef RE_HOOK
+#define RE_HOOK2(addr, fn, n) static re_HookReg RE_CAT(re_hook_, n) = {(uintptr_t)(addr), (void*)&(fn), #fn, 0}; \
+    __attribute__((constructor)) static void RE_CAT(re_hookreg_, n)(void) { re_RegisterHook(&RE_CAT(re_hook_, n)); }
+#define RE_HOOK(addr, fn) RE_HOOK2(addr, fn, __COUNTER__)
 // RE_HOOK registers into a table; hooks_on() writes the JMPs over the original code (as the DLL does), hooks_off()
 // restores the original bytes, so the "new" run goes through the real hook entry addresses.
 static re_HookReg* hk[2048]; static int nhk; static uint8_t hsave[2048][5]; static int hon;

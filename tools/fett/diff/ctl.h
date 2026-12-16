@@ -20,6 +20,8 @@ static void __cdecl s_hline(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 l,s32 co
 static void __cdecl s_vline(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 l,s32 col){ ID(23); mixbmp(b); mixrect(c); mix(x); mix(y); mix(l); mix(col); }
 static void __cdecl s_line(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 x1,s32 y1,s32 col){ ID(24); mixbmp(b); mixrect(c); mix(x); mix(y); mix(x1); mix(y1); mix(col); }
 static void __cdecl s_pline(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 x1,s32 y1,s32 n,const u8*p,s32 m){ ID(25); mixbmp(b); mixrect(c); mix(x); mix(y); mix(x1); mix(y1); mix(n); for(int i=0;i<n;i++) mix(p[i]); mix(m); }
+static void __cdecl s_xor(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 w,s32 h,s32 col){ ID(26); mixbmp(b); mixrect(c); mix(x); mix(y); mix(w); mix(h); mix(col); }
+static void __cdecl s_fillpat(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 w,s32 h,const u8*p,s32 pw,s32 ph){ ID(27); mixbmp(b); mixrect(c); mix(x); mix(y); mix(w); mix(h); for(int i=0;i<4;i++) mix(p[i]); mix(pw); mix(ph); }
 // ---- services
 static s32 __cdecl t_gw(TextFont*f,const char*s){ ID(30); mix((u32)f); mixstr(s); return s?(s32)strlen(s)*6+3+(s[0]&3):0; }
 static s32 __cdecl t_gh(TextFont*f,const char*s){ ID(31); mix((u32)f); mixstr(s); return 11; }
@@ -45,7 +47,7 @@ static void __cdecl s_palette(const u8*s){ ID(6); mix((u32)s); }
 static void __cdecl s_hostError(const char*s,...){ ID(7); mixstr(s); }
 static void __cdecl s_clear(InsaneBitmap*b,u8 v){ ID(8); mixbmp(b); mix(v); }
 static void ctl_patch(void){
-  patch(0x5b8d30,s_fillframe); patch(0x530830,s_fillrect); patch(0x531bee,s_hline); patch(0x531d2c,s_vline); patch(0x5309e0,s_line); patch(0x5b9190,s_pline); patch(0x52ede0,s_clear); }
+  patch(0x5b8d30,s_fillframe); patch(0x530830,s_fillrect); patch(0x531bee,s_hline); patch(0x531d2c,s_vline); patch(0x5309e0,s_line); patch(0x5b9190,s_pline); patch(0x52ede0,s_clear); patch(0x5b8df0,s_xor); patch(0x5b90f6,s_fillpat); }
 static void ctl_services(void){
   GuiBitmapSvc*bs=h_malloc(sizeof*bs,0); memset(bs,0,sizeof*bs); bs->Create=s_bmpCreate; bs->Free=s_bmpFree; *(void**)0x72b540=bs;
   GuiMemSvc*ms=h_malloc(sizeof*ms,0); ms->Alloc=s_alloc; ms->Free=s_free; *(void**)0x72b54c=ms;
