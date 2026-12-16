@@ -3,14 +3,14 @@
 #include "missions/objects.h"
 
 // 0x004B6DE6: one-shot positional sound 0x1b
-void __cdecl Wingman_PlaySfx_1b(HalVec3* pos)
+__attribute__((noinline)) void __cdecl Wingman_PlaySfx_1b(HalVec3* pos)
 {
     Obj_PlaySfx3D(pos, 14.0f, 0.4f, 0x1b, 0x7E, 0x5A);
 }
 RE_HOOK(0x004B6DE6, Wingman_PlaySfx_1b);
 
 // 0x004B6E0E: one-shot positional sound 0x3e
-void __cdecl Wingman_PlaySfx_3e(HalVec3* pos)
+__attribute__((noinline)) void __cdecl Wingman_PlaySfx_3e(HalVec3* pos)
 {
     Obj_PlaySfx3D(pos, 14.0f, 0.4f, 0x3e, 0x7E, 0x5A);
 }
@@ -34,7 +34,7 @@ RE_HOOK(0x004B8900, Wingman_PlaySfx_22);
 
 // 0x004B8B10: stops the engine loop (+0xf0 = running, emitter at +0xa0) unless the wingman is flagged (+0x5d), and only
 // when the emitter is still looping
-void __cdecl Wingman_StopLoopSfx(void* vars)
+__attribute__((noinline)) void __cdecl Wingman_StopLoopSfx(void* vars)
 {
     if (VarAt(u8, vars, 0x5d) == 0 && VarAt(u8, vars, 0xf0) != 0 &&
         snd3d_IsEmitterLooping(((u8*)(vars)) + 0xa0) != 0) {
@@ -274,7 +274,7 @@ s32 __cdecl Wingman_GunCallback_F(GameObj* obj)
 RE_HOOK(0x004B7827, Wingman_GunCallback_F);
 
 // 0x004B6ABE: registers the gun callback of the wingman type (+0x5d) with the AI
-void __cdecl Wingman_SetupGun(void* vars)
+__attribute__((noinline)) void __cdecl Wingman_SetupGun(void* vars)
 {
     u8* a = VarAt(u8*, vars, 0x34);
     VarAt(u8, vars, 0x5e) = 0;
@@ -300,7 +300,7 @@ RE_HOOK(0x004B6ABE, Wingman_SetupGun);
 // 0x004B6930: AI reset. No health: state 4 (+0x5c) and +0x84 = 1. Otherwise the wander/mode are set up and the two
 // rotor nodes "wngrot_a" / "wngrot_b" are looked up (actor +0x8c == 0); the bank timer starts at 10 / 1.0 when
 // actor +0xb4 is set.
-void __cdecl Wingman_OnAiReset(GameObj* obj)
+__attribute__((noinline)) void __cdecl Wingman_OnAiReset(GameObj* obj)
 {
     void* vars = obj->mem;
     u8* a = VarAt(u8*, vars, 0x34);
@@ -335,7 +335,7 @@ RE_HOOK(0x004B6930, Wingman_OnAiReset);
 // 0x004B8928: rotor tilt. +0xec is the rate (>0 opens, <0 closes), +0xe8 the phase 0..1 and +0xe4 the angle in degrees
 // = (1 - (cos(pi * phase) + 1) / 2) * 10; the nodes at +0x98 / +0x9c turn about Z by +angle / -angle. Keeps the loop
 // sound's emitter in step while it runs.
-void __cdecl Wingman_UpdateBank(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Wingman_UpdateBank(void* vars, f32 dt)
 {
     f32* rate = &VarAt(f32, vars, 0xec);
     f32* phase = &VarAt(f32, vars, 0xe8);
@@ -375,7 +375,7 @@ RE_HOOK(0x004B8928, Wingman_UpdateBank);
 // (+0x50) and the shadow block (+0x3c) are freed. Other states: slides along the velocity for 3 seconds (+0x54) over
 // the ground, tilting to the ground normal by at most 5 degrees, with a crash sound every 0.5 s while falling, then
 // state 4. Always ends by refreshing the model matrix.
-s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
+__attribute__((noinline)) s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
 {
     HalVec3 up = {0.0f, 1.0f, 0.0f};
     f32* pos = ((f32*)(vars));
@@ -472,7 +472,7 @@ RE_HOOK(0x004B83D4, Wingman_UpdateMove);
 
 // 0x004B80F4: smoke trail of a crippled wingman: three emitters attached to the AI's object (id at ai+0x198) just behind
 // the nose: dark smoke, light smoke and a short upward puff.
-void __cdecl Wingman_SpawnEffects(void* vars)
+__attribute__((noinline)) void __cdecl Wingman_SpawnEffects(void* vars)
 {
     u16 attachTo = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
     f32 offset[3] = {0.0f, 0.05f, -0.2f};
@@ -555,7 +555,7 @@ static const s32 kWingSpeechIntro[7] = {0x1e7, 0x24, 0x255, 0x94, 0xbb, 0x1ad, 0
 // call speaks, then one line every ~1e6 s (effectively never again); once the shield fraction is under 50 a "damaged"
 // line plays. 2 = a delayed (5 s + 0..7 * 3.5 s) opening line for types 0 and 4. 3 = a random acknowledgement per type.
 // 4 = one delayed (3 s + |noise|) intro line per wingman (+0x84 flag).
-void __cdecl Wingman_PlaySpeech(void* vars, s32 arg2, s32 what)
+__attribute__((noinline)) void __cdecl Wingman_PlaySpeech(void* vars, s32 arg2, s32 what)
 {
     (void)arg2;
     if (g_LoopMode != 0)
@@ -640,3 +640,278 @@ void __cdecl Wingman_PlaySpeech(void* vars, s32 arg2, s32 what)
     }
 }
 RE_HOOK(0x004B7906, Wingman_PlaySpeech);
+
+static const char kWingFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Wingmen.c";
+
+// 0x004B5AC0: wingman / allied fighter (kinds +0x5d: 0 x-wing "wmxwng", 1 y-wing, 2 a-wing, 3 v-wing, 4 speeder,
+// 5 falcon, 6 "tie", 7 "t16"). Vars: +0x30 ModelInst*, +0x34 actor, +0x38 AiRec*, +0x3c shadow, +0x40 draw scale,
+// +0x44 model scale, +0x48..+0x4e list nodes (0xffff = none), +0x50 engine sound object, +0x52 s8 frames out of sight,
+// +0x53 / +0xf4 flags, +0x58 height of the "zb" locator above the ground, +0x5c state (0 new, 1 flying, 2 shot down,
+// 3 crashed, 4 no health / scripted), +0x5d kind. Message 6 nudges the AI sideways away from the sender; message 9
+// (id at +0x18): 0 speed-up sound, 1 path parameters, 4 flag, 8 change side, 0xb speech; message 0xb reports the
+// type 0x27. Always returns 1.
+s32 __cdecl Wingman_Handler(GameObj* obj, s16 msg, void* data)
+{
+    void* vars = obj->mem;
+    switch ((u16)msg) {
+    case MSG_CREATE: {
+        u8* a = (u8*)data;
+        if (obj->flags & 1)
+            Assert_Fail("sizeof(WINGMAN_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kWingFile, 0x5ac);
+        const char* model;
+        switch (*(s32*)(a + 0x8c)) {
+        case 1: model = "wmywng"; break;
+        case 2: model = "wmawng"; break;
+        case 3: model = "wmvwng"; break;
+        case 4: model = "wmspdr"; break;
+        case 5: model = "wmfalc"; break;
+        case 6: model = "tie"; break;
+        case 7: model = "t16"; break;
+        default: model = "wmxwng"; break;
+        }
+        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(model);
+        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+            Assert_Fail("wman->inst != NULL", kWingFile, 0x5bb);
+        VarAt(u8*, vars, 0x34) = a;
+        VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
+        VarAt(f32, vars, 4) = *(f32*)(a + 0x14);
+        VarAt(f32, vars, 8) = *(f32*)(a + 0x18);
+        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
+        VarAt(f32, vars, 0x2c) = 0.0f;
+        VarAt(f32, vars, 0x28) = 0.0f;
+        VarAt(f32, vars, 0x24) = 0.0f;
+        u8* def = *(u8**)VarAt(ModelInst*, vars, 0x30);
+        f32 inv = 1.0f / VarAt(f32, def, 0x34);
+        VarAt(f32, vars, 0x44) = inv * *(f32*)(a + 0x28);
+        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
+        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
+        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
+        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
+        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
+        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
+        obj->frame = vars;
+        obj->inst = VarAt(ModelInst*, vars, 0x30);
+        // original: draw scale from the actor scale (not from +0x44)
+        VarAt(f32, vars, 0x40) = VarAt(f32, def, 0x44) * *(f32*)(a + 0x28);
+        // the original passes `msg != MSG_CREATE ? data : 0` as the init parameter, which is always 0 here
+        AiSys_Create((AiRec**)((u8*)vars + 0x38), 0, obj, (void*)Wingman_OnAiReset,
+                     ((u16)msg != MSG_CREATE) ? (u8*)data : NULL);
+        VarAt(u8, vars, 0x5d) = (u8) * (s32*)(a + 0x8c);
+        Wingman_SetupGun(vars);
+        if (VarAt(u8, vars, 0x5c) != 4) {
+            const char* pathName = (const char*)a + *(s32*)(a + 0x94);
+            if (pathName[0] != '-') {
+                u8* spline = Actor_Find(pathName);
+                if (spline == NULL)
+                    Assert_Fail("Spline != NULL", kWingFile, 0x5e6);
+                AiMove_StartPathA(VarAt(AiRec*, vars, 0x38), spline, *(f32*)(a + 0x98), *(f32*)(a + 0xa8),
+                                  *(u32*)(a + 0xa0), *(u32*)(a + 0xa4), 0x3fc00000);
+                AiMove_SetVariance(VarAt(AiRec*, vars, 0x38), *(f32*)(a + 0x9c), 2.0f, 10.0f);
+                VarAt(u8, vars, 0x5c) = 1;
+            }
+            s32 cls = *(s32*)(a + 0xac);
+            VarAt(u16, vars, 0x48) = List_Insert(g_ObjLists[0xe], obj);
+            VarAt(u16, vars, 0x4a) = List_Insert(g_ObjLists[0x12], obj);
+            VarAt(u16, vars, 0x4c) = List_Insert(g_ObjLists[cls == 1 ? 5 : 0], obj);
+            List_Insert(g_ObjLists[0xf], obj);   // the id is not kept
+            if (*(s32*)(a + 0xb0) != 0)
+                VarAt(u16, vars, 0x4e) = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+            else
+                VarAt(u16, vars, 0x4e) = 0xffff;
+            EngineSoundParams es;
+            es.craftId = obj->id;
+            es.craftType = VarAt(u8, vars, 0x5d) + 9;
+            VarAt(u16, vars, 0x50) = Obj_Create((void*)EngineSound_Handler, &es, 1, 0x64);
+        } else {
+            List_Insert(g_ObjLists[0x12], obj);
+            VarAt(u16, vars, 0x50) = 0xffff;
+        }
+        switch (VarAt(u8, vars, 0x5d)) {
+        case 0: VarAt(void*, vars, 0x3c) = Shadow_Create(0.25f, 0.25f, 2); break;
+        case 1: VarAt(void*, vars, 0x3c) = Shadow_Create(0.15f, 0.3f, 3); break;
+        case 2: VarAt(void*, vars, 0x3c) = Shadow_Create(0.125f, 0.125f, 0); break;
+        case 3: VarAt(void*, vars, 0x3c) = Shadow_Create(0.2f, 0.15f, 1); break;
+        case 4: VarAt(void*, vars, 0x3c) = Shadow_Create(0.125f, 0.125f, 4); break;
+        case 5: VarAt(void*, vars, 0x3c) = NULL; break;
+        case 6: VarAt(void*, vars, 0x3c) = NULL; break;
+        case 7: VarAt(void*, vars, 0x3c) = Shadow_Create(0.25f, 0.25f, 6); break;
+        default: break;
+        }
+        VarAt(u8, vars, 0x52) = 0;
+        break;
+    }
+    case MSG_DESTROY: {
+        u8* a = VarAt(u8*, vars, 0x34);
+        Wingman_StopLoopSfx(vars);
+        if (VarAt(void*, vars, 0x3c) != NULL)
+            gsys_free(VarAt(void*, vars, 0x3c));
+        Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), 0, a, 0, (s32*)(a + 0x70));
+        AiSys_Destroy((AiRec**)((u8*)vars + 0x38));
+        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        break;
+    }
+    case MSG_UPDATE: {
+        f32 dt = *(f32*)data;
+        u8* a = VarAt(u8*, vars, 0x34);
+        // removed by the script: a game flag that must be set / a counter that must reach its limit
+        if ((*(s32*)(a + 0x60) != 0 && g_GameFlags[*(s32*)(a + 0x60)] == 0) ||
+            (*(s32*)(a + 0x64) != 0 && g_GameCounters[*(s32*)(a + 0x64)] < *(s32*)(a + 0x68))) {
+            Obj_Delete(obj->id);
+            return 1;
+        }
+        L3d_CheckZone((ObjBody*)vars, dt, (u16*)(a + 0x34));
+        switch (VarAt(u8, vars, 0x5c)) {
+        case 1:
+            AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+            if (VarAt(u8, vars, 0x5d) == 0)
+                Wingman_UpdateBank(vars, dt);
+            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars,
+                           VarAt(f32, vars, 0x44));
+            Ai_SelectTarget(VarAt(AiRec*, vars, 0x38), *(s32*)(a + 0xb8), *(s32*)(a + 0xbc), dt);
+            if (Ai_TargetInPlayerRange(VarAt(AiRec*, vars, 0x38)) == 1)
+                Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
+            Wingman_PlaySpeech(vars, *(s32*)data, 2);
+            break;
+        case 2:
+        case 3:
+            Wingman_UpdateMove(vars, dt);
+            break;
+        case 4:
+            Wingman_PlaySpeech(vars, *(s32*)data, 4);
+            break;
+        default: break;
+        }
+        if (*(s32*)(a + 0x88) != 0) {
+            if (VarAt(u8, vars, 0x5c) == 1 || VarAt(u8, vars, 0x5c) == 4) {
+                if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
+                    VarAt(u8, vars, 0x52) = 0;
+                } else {
+                    VarAt(u8, vars, 0x52) = VarAt(u8, vars, 0x52) + 1;
+                    if (VarAt(s8, vars, 0x52) > 0x14) {
+                        Obj_Delete(obj->id);
+                        return 1;
+                    }
+                }
+                Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+            }
+        } else {
+            VarAt(u8, vars, 0x52) = 0;
+            Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        }
+        break;
+    }
+    case MSG_DRAW: {
+        void** args = (void**)data;
+        Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x40));
+        if (VarAt(void*, vars, 0x3c) != NULL)
+            Shadow_Draw(args[2], args[0], (ObjFrame*)vars, VarAt(void*, vars, 0x3c));
+        break;
+    }
+    case 6: {
+        // data: u16 id of the other object; the AI gets a half-length push away from it
+        u16* d = (u16*)data;
+        if (*d != 0xffff) {
+            ObjFrame* other = Obj_GetFrame(*d);
+            HalVec3 away = {VarAt(f32, vars, 0) - other->pos.x, VarAt(f32, vars, 4) - other->pos.y,
+                            VarAt(f32, vars, 8) - other->pos.z};
+            f32 len = hal_VecLength(&away);
+            if (len > 0.0f) {
+                away.x = away.x / len * 0.5f;
+                away.y = away.y / len * 0.5f;
+                away.z = away.z / len * 0.5f;
+                AiMove_RandomOffset(VarAt(AiRec*, vars, 0x38), &away);
+            }
+        }
+        VarAt(u8, vars, 0xf4) = 1;
+        Wingman_PlaySfx_3e((HalVec3*)vars);
+        break;
+    }
+    case MSG_HIT: {
+        ObjHitMsg* hit = (ObjHitMsg*)data;
+        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        if (Ai_GetHealth(ai) > 0) {
+            u8* a;
+            Sfx_SpawnImpactByType((u8*)hit);
+            if (VarAt(u8, vars, 0xf4) == 0)
+                Wingman_PlaySfx_1b((HalVec3*)vars);
+            VarAt(u8, vars, 0xf4) = 0;
+            if (hit->sourceId != -1 && hit->unk_02 != (u16)Player_GetObjId(0))
+                Wingman_PlaySpeech(vars, 0, 0);
+            if (Ai_SubHealth(ai, hit->damage) <= 0) {
+                ObjFrame locator;
+                a = VarAt(u8*, vars, 0x34);
+                Model_GetLocator(VarAt(ModelInst*, vars, 0x30), "zb", 0, &locator, NULL, 0);
+                VarAt(f32, vars, 0x58) = locator.pos.y - VarAt(f32, vars, 4);
+                VarAt(u8, vars, 0x5c) = 2;
+                Wingman_PlaySpeech(vars, 0, 3);
+                Wingman_SpawnEffects(vars);
+                Node_Remove(VarAt(u16, vars, 0x48), obj);
+                Node_Remove(VarAt(u16, vars, 0x4a), obj);
+                Node_Remove(VarAt(u16, vars, 0x4c), obj);
+                if (VarAt(u16, vars, 0x4e) != 0xffff)
+                    Node_Remove(VarAt(u16, vars, 0x4e), obj);
+                List_Insert(g_ObjLists[10], obj);
+                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74),
+                                 *(s32*)(a + 0x80), *(s32*)(a + 0x84));
+                Ai_CountMode1(obj);
+                Obj_SetFlag10(obj);
+            }
+        }
+        if (hit->sourceId != -1)
+            Obj_Delete((u16)hit->sourceId);
+        break;
+    }
+    case 7:
+        Ai_ForwardHit(obj, data);
+        break;
+    case 9: {
+        u8* d = (u8*)data;
+        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        switch ((s8)d[0x18]) {
+        case 0:
+            if (*(s32*)d == 2 && VarAt(u8, vars, 0x5d) == 0) {
+                if ((s32) * (f32*)(d + 4) == 0) {
+                    VarAt(f32, vars, 0xec) = -1.0f;
+                    Obj_PlaySfx3D((HalVec3*)vars, 20.0f, 0.0f, 0x20, 0x5a, 0);
+                } else {
+                    VarAt(f32, vars, 0xec) = 1.0f;
+                    Obj_PlaySfx3D((HalVec3*)vars, 20.0f, 0.0f, 0x1f, 0x5a, 0);
+                }
+            }
+            break;
+        case 1:
+            AiMove_SetPathParams(ai, *(u32*)d, d[9], d[0xa], d[8], *(u32*)(d + 4));
+            break;
+        case 4:
+            VarAt(u8, vars, 0x53) = d[0];
+            break;
+        case 8:
+            if (Ai_GetHealth(ai) > 0) {
+                u32 side = *(u32*)d;
+                Node_Remove(VarAt(u16, vars, 0x4a), obj);
+                VarAt(u16, vars, 0x4a) = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
+                Node_Remove(VarAt(u16, vars, 0x4c), obj);
+                VarAt(u16, vars, 0x4c) = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
+                if (VarAt(u16, vars, 0x4e) != 0xffff) {
+                    Node_Remove(VarAt(u16, vars, 0x4e), obj);
+                    if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xb0) != 0)
+                        VarAt(u16, vars, 0x4e) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+                }
+                Ai_SetMode(ai, (s16)side);
+            }
+            break;
+        case 0xb:
+            Wingman_PlaySpeech(vars, 0, 5);
+            break;
+        default: break;
+        }
+        break;
+    }
+    case 0xb:
+        *(u16*)((u8*)data + 2) = 0x27;
+        return 1;
+    default: break;
+    }
+    return 1;
+}
+RE_HOOK(0x004B5AC0, Wingman_Handler);
