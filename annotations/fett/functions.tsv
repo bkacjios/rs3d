@@ -113,8 +113,8 @@
 004f1564	FettLink_LoadIndex	s32 __cdecl FettLink_LoadIndex(const char *dir, const char *name)	Loads a text-link index file ('Can't open index file %s')
 004f19ab	FettLink_FreeAll	void __cdecl FettLink_FreeAll(void)	Frees the link lists and the 64 KB hash table
 004f1a14	FettLink_FreeLists	void __cdecl FettLink_FreeLists(void)	Frees the index and local link lists
-004f1aae	FettLink_Add	s32 __cdecl FettLink_Add(s32 a, s32 b, s32 c, s32 d, const char *text, s32 e)	Allocates a link struct and registers it in the index
-004f1da8	FettLink_AddLocal	s32 __cdecl FettLink_AddLocal(s32 a, s32 b, s32 c, s32 d)	Adds a local (per-text) link
+004f1aae	FettLink_Add	s32 __cdecl FettLink_Add(const char *text, s32 a, s32 b, s32 handle, void *obj)	Allocates a link struct and registers it in the index
+004f1da8	FettLink_AddLocal	s32 __cdecl FettLink_AddLocal(const char *text, s32 textLen, const char *tag, s32 tagLen, s32 x, s32 y, s32 handle, void *node)	Adds a local (per-text) link
 004f1e90	FettObject_Fn4f1e90		role not identified yet; size 23
 004f1ea7	FettObject_Fn4f1ea7		role not identified yet; size 224
 004f1f87	FettObject_Fn4f1f87		role not identified yet; size 58
@@ -743,12 +743,12 @@
 005611e1	WobEdit_Fn5611e1		role not identified yet; size 252
 005612dd	WobEdit_Fn5612dd		role not identified yet; size 193
 0056139e	WobEdit_Fn56139e		role not identified yet; size 278
-005614d0	Win_CreateCustom	s32 __cdecl Win_CreateCustom(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, s32 e, s32 f, s32 userSize)	GUI+0x64 (guess): class proc 005616b6, userSize + 0x28 bytes data
+005614d0	Win_CreateCustom	s32 __cdecl Win_CreateCustom(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 text, s32 extra, u32 flags, const char *font, const char *str, s32 userSize)	GUI+0x64 (guess): class proc 005616b6, userSize + 0x28 bytes data
 005616b6	Win_Fn5616b6		role not identified yet; size 561
 00561912	Win_Fn561912		role not identified yet; size 763
 00561c0d	Win_Fn561c0d		role not identified yet; size 1081
 0056206a	Win_Fn56206a		role not identified yet; size 231
-00562160	Win_CreateScrollBar	s32 __cdecl Win_CreateScrollBar(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, void *proc)	GUI+0x60 (guess): class proc 00562486, 0x30 bytes data
+00562160	Win_CreateScrollBar	s32 __cdecl Win_CreateScrollBar(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 text, s32 extra, u32 flags, const char *font, s32 v34, s32 v38, const char **items, s32 count, s32 v44)	GUI+0x60 (guess): class proc 00562486, 0x30 bytes data
 00562486	Win_Fn562486		role not identified yet; size 698
 00562740	Win_Fn562740		role not identified yet; size 662
 005629d6	Win_Fn5629d6		role not identified yet; size 1880
@@ -762,7 +762,7 @@
 005644be	Win_Fn5644be		role not identified yet; size 249
 005645c0	Win_CreateText	s32 __cdecl Win_CreateText(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *text, s32 e, s32 f, s32 g)	GUI+0x54 (guess): class proc 00564739, 0x24 bytes data
 00564739	Win_Fn564739		role not identified yet; size 405
-005648d0	Win_CreatePicture	s32 __cdecl Win_CreatePicture(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *text, s32 bitmap, s32 e, s32 f, u32 flags2)	GUI+0x50 (guess): class proc 00564a99, 0x2c bytes, sized from a bitmap
+005648d0	Win_CreatePicture	s32 __cdecl Win_CreatePicture(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 u1, s32 u2, u32 flags, const char *font, const void *bmp, s32 v38, s32 v3c, u32 flags2)	GUI+0x50 (guess): class proc 00564a99, 0x2c bytes, sized from a bitmap
 00564a99	Win_Fn564a99		role not identified yet; size 511
 00564ca0	Win_CreateButton	s32 __cdecl Win_CreateButton(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *text, s32 e, s32 f)	GUI+0x4c (guess): class proc 00564e23, 0x28 bytes data
 00564e23	Win_Fn564e23		role not identified yet; size 702
@@ -773,7 +773,7 @@
 00565849	Win_Fn565849		role not identified yet; size 639
 00565ad0	Win_CreateLabel	s32 __cdecl Win_CreateLabel(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags)	GUI+0x48 (guess): class proc 00565c1d, 0x10 bytes data
 00565c1d	Win_ClassProc	s32 __cdecl Win_ClassProc(u8 *win, s32 msg, s32 a, s32 unused, s32 p1, s32 p2, s32 p3, s32 p4)	Forwards a message to the class proc with the class data as 4th argument
-00565c70	Win_CreateDialog	s32 __cdecl Win_CreateDialog(void *userData, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *title, s32 e, s32 f)	GUI+0x44 (guess from usage by the progress/message dialogs): window with class proc 00565f4f, 0x30 bytes class data
+00565c70	Win_CreateDialog	s32 __cdecl Win_CreateDialog(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 text, s32 extra, u32 flags, const char *font, void *bitmap, const char *title)	GUI+0x44 (guess from usage by the progress/message dialogs): window with class proc 00565f4f, 0x30 bytes class data
 00565f4f	Win_Fn565f4f		role not identified yet; size 451
 00566112	Win_Fn566112		role not identified yet; size 433
 005662c3	Win_Fn5662c3		role not identified yet; size 930
