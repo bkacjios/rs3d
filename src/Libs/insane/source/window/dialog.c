@@ -54,14 +54,6 @@ s32 __cdecl Dlg_ChooserProc(void *win, s32 msg, s32 a, s32 b)
 }
 RE_HOOK(0x0055A1D3, Dlg_ChooserProc);
 
-// 0055d911: creates the text edit control inside a file dialog's window record (control kind 0x1a).
-void __cdecl Dlg_CreateEditControl(void *unused, u8 *dlg)
-{
-    void **svc = RE_GLOBAL(0x0072B544, void **);
-    *(s32 *)(dlg + 0x340) = ((s32(__cdecl *)(u8 *, s32, s32))svc[4])(dlg + 0x34, 0x1a, 0);
-}
-RE_HOOK(0x0055D911, Dlg_CreateEditControl);
-
 // 005575d6: closes the progress window: destroys it and frees the progress record (0x94 bytes).
 void __cdecl Dlg_ProgressClose(void **progress)
 {
@@ -123,19 +115,6 @@ s32 __cdecl Dlg_ListItemEvent3(void *ctx, s32 msg, s32 a, s32 w, s32 value)
 }
 RE_HOOK(0x005581C5, Dlg_ListItemEvent3);
 
-// 0055d679: message 5: scroll offset (+0x8128) = line height (+0x8130) * value; repaints the window.
-s32 __cdecl Dlg_TextScrollEvent(void *ctx, s32 msg, s32 a, u8 *w, s32 value)
-{
-    if (msg != 5)
-        return 2;
-    u8 *ed = *(u8 **)(w + 0x4c);
-    *(s32 *)(ed + 0x8128) = *(s32 *)(ed + 0x8130) * value;
-    Win_Invalidate_r(w, 0, 0);
-    Win_Update_r(w, 0, 0);
-    return 1;
-}
-RE_HOOK(0x0055D679, Dlg_TextScrollEvent);
-
 // 00561085: pads the text row `row` of the editor with spaces up to `n` characters.
 void __cdecl WobEdit_PadRow(u8 *ed, s32 n, s32 row)
 {
@@ -146,25 +125,8 @@ void __cdecl WobEdit_PadRow(u8 *ed, s32 n, s32 row)
 }
 RE_HOOK(0x00561085, WobEdit_PadRow);
 
-RE_FUNC(0x0055D936, void, __cdecl, Dlg_TextEditorLayout_r, (u8 *w, u8 *ed));
-RE_FUNC(0x005675FD, void, __cdecl, Win_ActivatePrevious_r, (void *win));
 RE_FUNC(0x0059E470, s32, __cdecl, Crt_Sprintf_w, (char *dst, const char *fmt, ...));
 typedef s32(__cdecl *DlgWinProc)(void *win, s32 msg, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f);
-
-// 0055d8a4: message 5 of the text editor's scroll bar: stores the position through the pointer at +0x28 of the
-// editor record, re-lays out and repaints.
-s32 __cdecl Dlg_TextBarEvent(void *ctx, s32 msg, s32 a, u8 *w, s32 value)
-{
-    if (msg != 5)
-        return 2;
-    **(s32 **)(*(u8 **)(w + 0x4c) + 0x28) = value;
-    Dlg_TextEditorLayout_r(w, *(u8 **)(w + 0x4c));
-    Win_ActivatePrevious_r(w);
-    Win_Invalidate_r(w, 0, 0);
-    Win_Update_r(w, 0, 0);
-    return 1;
-}
-RE_HOOK(0x0055D8A4, Dlg_TextBarEvent);
 
 // 0055ad0b: message 5 of a number slider: value = base (+0xc) + position, shown as text "%ld" in the owner (+0x18).
 s32 __cdecl Dlg_SliderEvent(void *ctx, s32 msg, s32 a, u8 *w, s32 position)

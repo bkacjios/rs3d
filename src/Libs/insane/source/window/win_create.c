@@ -9,6 +9,7 @@
 #include "re/hook.h"
 #include "insane/insane.h"
 #include "fett/fett.h"
+#include "fett/dialog.h"
 #include "fett/window.h"
 
 #define GUI_PROC_LABEL ((GuiWinProc)0x00565C1D)
@@ -22,6 +23,12 @@
 #define GUI_PROC_RADIOGROUP ((GuiWinProc)0x00563F3B)
 #define GUI_NOTIFY_CHOICE_BUTTON ((GuiNotifyFn)0x00562740)
 #define GUI_NOTIFY_DIALOG_CLOSE ((GuiNotifyFn)0x00566112)
+#define GUI_PROC_SCROLLBAR ((GuiWinProc)0x0055DC3A)
+#define GUI_PROC_FILELIST ((GuiWinProc)0x0055C2C4)
+#define GUI_NOTIFY_FILELIST_SCROLL ((GuiNotifyFn)0x0055D679)
+#define GUI_NOTIFY_FILELIST_DRIVES ((GuiNotifyFn)0x0055D6D2)
+#define GUI_NOTIFY_FILELIST_GOTO ((GuiNotifyFn)0x0055D7E0)
+#define GUI_NOTIFY_FILELIST_FILTER ((GuiNotifyFn)0x0055D8A4)
 
 // Control flag bits and the window flag bits they turn into (the same mapping in every Win_Create* function).
 static inline __attribute__((always_inline)) u32 Win_MapControlFlags(GuiWindow *parent, u32 f)
@@ -357,3 +364,83 @@ s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x
                             buttonText, buttonKey);
 }
 RE_HOOK(0x00562160, Win_CreateChoice);
+
+// 0055da60 (GUI +0x6c, was Dlg_Slot27): scroll bar control, record DlgScrollCtl (0x74 bytes), class proc 0055dc3a.
+// kind 0x28 horizontal / 0x29 vertical; `value` is clamped into 0 .. max (a value above max wins over a negative max);
+// the thumb is track * pageNum / pageDen long; an arrow click changes the value by `step`.
+s32 __cdecl Win_CreateScrollBar(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
+                                s32 cookie, u32 flags, const GuiColors *colors, s32 value, s32 max, s32 pageNum, s32 pageDen,
+                                s32 step)
+{
+    GuiWindow *win;
+    s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_SCROLLBAR, 0, Win_MapControlFlags(parent, flags), 0, sizeof(DlgScrollCtl));
+    if (r != 0)
+        return r;
+    DlgScrollCtl *ctl = win->classData;
+    if (out != 0)
+        *out = win;
+    ctl->notify = notify;
+    ctl->flags = flags;
+    ctl->cookie = cookie;
+    ctl->kind = kind;
+    ctl->colors = colors != 0 ? colors : GUI_DEFAULT_COLORS;
+    ctl->value = value > max ? max : (value < 0 ? 0 : value);
+    ctl->range = max;
+    ctl->pageNum = pageNum;
+    ctl->pageDen = pageDen;
+    ctl->step = step;
+    ctl->thumbPressed = 0;
+    ctl->arrow1Pressed = 0;
+    ctl->arrow2Pressed = 0;
+    return 0;
+}
+RE_HOOK(0x0055DA60, Win_CreateScrollBar);
+
+// 0055ba90 (GUI +0x70, was Dlg_FileRequester): file list control, record DlgFileList (0x8144 bytes), class proc 0055c2c4,
+// kind 0x46 in the file dialog. `filter` = patterns for the file names. The window holds a vertical scroll bar, the buttons
+// "Drives" and "Goto..." and a filter choice in a row below the grid; the grid size follows from the window size and the
+// size of the font (cell = 18 characters wide).
+s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
+                               s32 cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter)
+{
+    GuiWindow *win;
+    s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_FILELIST, 0, Win_MapControlFlags(parent, flags), 0, sizeof(DlgFileList));
+    if (r != 0)
+        return r;
+    DlgFileList *l = win->classData;
+    if (out != 0)
+        *out = win;
+    l->notify = notify;
+    l->flags = flags;
+    l->cookie = cookie;
+    l->kind = kind;
+    l->colors = colors != 0 ? colors : GUI_DEFAULT_COLORS;
+    l->filter = filter;
+    l->cellH = g_guiFontH;
+    l->cellW = g_guiFontW * 0x12;
+    s32 m = (g_guiRoot->screenRect.w * 8) / 0x140;
+    s32 m16 = m < 0x10 ? 0x10 : m, m10 = m < 0xa ? 0xa : m;
+    l->gridW = win->surfaceRect.w - m16 - 12;
+    l->gridH = win->surfaceRect.h - (m10 + m16 + 2) - 8;
+    l->cols = l->gridW / l->cellW;
+    l->rows = l->gridH / l->cellH;
+    if (l->rows < 1)
+        l->rows = 1;
+    if (l->cols < 1)
+        l->cols = 1;
+    Win_CreateScrollBar(&l->vscroll, 0x29, win, -2, m10 + m16 + 2, m16, -(m10 + m16 + 2) - 2, GUI_NOTIFY_FILELIST_SCROLL,
+                        (s32)win, 0x1800, colors, 0, 0x64, 0xa, 0x64, 1);
+    Win_CreateButton(&l->drivesButton, GCK_PUSH_BUTTON, win, 0, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_DRIVES, (s32)win, 0x140,
+                     colors, "Drives", 0x4064);
+    Win_CreateButton(&l->gotoButton, GCK_PUSH_BUTTON, win, 0x14e, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_GOTO, (s32)win, 0x140,
+                     colors, "Goto...", 0x4067);
+    Win_CreateChoice(&l->filterChoice, GCK_SCROLL_TEXT, win, 0x29b, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_FILTER, (s32)win,
+                     0x140, colors, "\x1c", 0x4066, filter->patterns, filter->count, 0);
+    GuiWindow *choice = l->filterChoice;
+    if (choice->proc != 0)
+        choice->proc(choice, GMSG_COMMAND, 0x14, 0, filter->selected, 0, 0, 0);
+    g_svcDirectory->GetCwd(l->path, 0xc7);
+    l->started = 0;
+    return 0;
+}
+RE_HOOK(0x0055BA90, Win_CreateFileList);
