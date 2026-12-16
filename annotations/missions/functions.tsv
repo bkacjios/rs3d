@@ -545,7 +545,7 @@
 004b441a	Train_StartLoopSfx_27	void __cdecl Train_StartLoopSfx_27(void *vars)	starts a looping 3D sound emitter stored in the object vars
 004b4473	Train_UpdateMove_B	void __cdecl Train_UpdateMove_B(void *vars, f32 dt)	per-frame movement along the AI path/formation (AiGroup_UpdateFormation), orientation from quaternions
 004b49d4	Train_UpdateTimers	void __cdecl Train_UpdateTimers(void *vars, f32 dt)	advances hit/flash timers by dt
-004b4ace	Train_UpdateExplosions	void __cdecl Train_UpdateExplosions(void *vars)	[I] UpdateExplosions
+004b4ace	Train_FindLinkedCars	void __cdecl Train_FindLinkedCars(void *vars)	finds the cars linked behind this train car once (after the countdown +0xfc): follows the coach links of the actor record, up to 16 cars; fills ids +0xca, alive flags +0xea and count +0xfa (was UpdateExplosions)
 004b4e00	Train_ChainExplosion	void __cdecl Train_ChainExplosion(void *vars)	[I] ChainExplosion
 004b4ee8	Train_UpdateDrawFrames	void __cdecl Train_UpdateDrawFrames(void *vars)	[I] UpdateDrawFrames
 004b5453	Train_UpdateSlope	s32 __cdecl Train_UpdateSlope(void *vars, f32 dt)	[I] UpdateSlope
