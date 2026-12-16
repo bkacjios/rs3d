@@ -1,6 +1,9 @@
 // Object type Atpt (original src/Objects/ATPT.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "missions/objects.h"
+#ifndef g_CurrentLevel
+#define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
+#endif
 
 // 0x00491FDD: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl Atpt_PlaySfx_21(HalVec3* pos)
@@ -530,8 +533,17 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
             Explosion_Spawn(&center, VarAt(f32, vars, 0x50) * 3.0f);
             Shockwave_Spawn((HalVec3*)vars);
             Atpt_PlaySfx_21((HalVec3*)vars);
+            if (!1) {   // dead: a switch on the level behind an always true test skips the flashes on levels 3, 6, 9, 0xd
+                switch (g_CurrentLevel) {
+                case 3: case 6: case 9: case 0xd:
+                    goto smoke;
+                default:
+                    break;
+                }
+            }
             Sfx_SpawnExplosionFlash(0x8002, &center, NULL, NULL, 0.75f * size, 1.2000000476837158f * size, 1.0f, 0.6f);
             Sfx_SpawnExplosionFlash(0x8003, &center, NULL, color, 0.6000000238418579f * size, 1.0f * size, 1.0f, 0.6f);
+        smoke:
             Sfx_SpawnSmokeEmitter((HalVec3*)vars, (s16)0xffff, 1.600000023841858f, 1.600000023841858f * size, 1.4f, 1.0f);
             s32 count = crt_rand() % 3 + 4;
             for (s32 i = 0; i < count; i++) {
