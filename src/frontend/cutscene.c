@@ -4,6 +4,7 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cutscene.c.
 #include "frontend/common.h"
 #include <string.h>
+#include <stdio.h>
 
 #define g_CutsceneFadeCount RE_GLOBAL(0x006477A8, s8)        // fade layers created so far (names the materials)
 #define g_CutsceneFadeRate  RE_GLOBAL(0x006467A8, f32)       // alpha units per second
@@ -1120,7 +1121,7 @@ RE_FUNC(0x004D8A8C, void, __cdecl, World_SetDetail, (f32 a, f32 b));
 RE_FUNC(0x004D8A7F, void, __cdecl, World_SetVar6507f4, (f32 v));
 RE_FUNC(0x0046DB96, u16, __cdecl, Obj_Create, (void* handler, void* params, u16 flags, s8 priority));
 RE_FUNC(0x004D4FC6, s32, __cdecl, World_Handler, (void* obj, s16 msg, void* data));
-RE_FUNC(0x00431F8F, Backdrop*, __cdecl, Cutscene_CreateBackdrop, (const char* name, u16 w, u16 h, s8 mode));
+Backdrop* __cdecl Cutscene_CreateBackdrop(const char* name, u16 w, u16 h, s8 mode);
 RE_FUNC(0x004C632F, void, __cdecl, Weapons_Init, (void));
 RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
 RE_FUNC(0x0048882E, void, __cdecl, SongMgr_ClearBoxStates, (void));
@@ -1284,3 +1285,106 @@ f32* __cdecl Cutscene_CreateInstance(u8* view, u8* script, u32 cam, HalMatrix* m
     return pos;
 }
 RE_HOOK(0x0042ABE1, Cutscene_CreateInstance);
+
+// 00431f8f: load the raw image "backdrop/<name>" (header u16 flags/kind at +0, width +4, height
+// +6, palette/pixels from +0xc) and cut it into tiles of w x h that become materials of one layer.
+// Own copy of the backdrop loader without JPEG: kind (flags & 0xf) 0 = CI4 (16 colours), 1 = CI8,
+// 2 = RGBA16, 3 = RGBA32, 4/5 = intensity; bit 15 = palette entries are 4 bytes. `mode` != 0 sets
+// texture flag 0x2000. Frees the source image when done.
+Backdrop* __cdecl Cutscene_CreateBackdrop(const char* name, u16 w, u16 h, s8 mode)
+{
+    Backdrop* b = (Backdrop*)gsys_malloc(0x38, 0x100);
+    CS_ASSERT(b != NULL, "b", 0x115c);
+    memset(b, 0, 0x38);
+    char path[0x48];
+    sprintf(path, "backdrop/%s", name);
+    u8* img = (u8*)Data_Load(path);
+    b->info = (BackdropInfo*)img;
+    CS_ASSERT(img != NULL, "b->Image", 0x1161);
+    b->flags = 0;
+    b->tileW = w;
+    b->tileH = h;
+    b->index = (u8)g_CutsceneFadeCount;
+    g_CutsceneFadeCount++;
+    s32 palEntries = 0x100;
+    b->mipCount = 2;
+    if ((*(u16*)img & 0xf) == 0) {
+        b->mipCount = 1;
+        palEntries = 0x10;
+    }
+    if ((*(u16*)img & 0xf) == 2)
+        b->mipCount = 4;
+    if ((*(u16*)img & 0xf) == 3)
+        b->mipCount = 8;
+    u16 imgW = *(u16*)(img + 4);
+    u16 imgH = *(u16*)(img + 6);
+    b->numTiles = (u32)((s32)imgW + b->tileW - 1) / b->tileW;
+    b->numTiles *= (u32)((s32)imgH + b->tileH - 1) / b->tileH;
+    b->tileMaterials = (u16*)gsys_malloc(b->numTiles * 2, 0x100);
+    CS_ASSERT(b->tileMaterials != NULL, "b->MaterialIDs", 0x1175);
+    for (u32 i = 0; i < b->numTiles; i++)
+        b->tileMaterials[i] = 0xffff;
+    FontLayer* l = (FontLayer*)gsys_malloc(0x30, 0x100);
+    b->layer = l;
+    CS_ASSERT(b->layer != NULL, "b->Layer", 0x1178);
+    memset(b->layer, 0, 0x30);
+    b->layer->materials = (u16*)gsys_malloc(b->numTiles * 2, 0x100);
+    CS_ASSERT(b->layer->materials != NULL, "b->Layer->map", 0x117b);
+
+    char matName[8], texName[8];
+    strcpy(matName, "P____");
+    strcpy(texName, "Q_____");
+    matName[1] = (char)(0x41 + (s8)b->index);
+    texName[1] = (char)(0x41 + (s8)b->index);
+    HalMaterial mat;
+    HalTexInfo tex;
+    memset(&mat, 0, 0x24);
+    memset(&tex, 0, 0x34);
+    strcpy(mat.name, matName);
+    tex.name = texName;
+    tex.width = b->tileW;
+    tex.height = b->tileH;
+    tex.mipCount = 1;
+    // palette flag mask: the original's `neg; sbb; and 0x2000`
+    tex.flags = (u16)(*(u16*)img | ((u8)mode ? 0x2000 : 0));
+    tex.palette = img + 0xc;
+    s32 tileBytes = ((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2;
+    tex.mip[0] = (u8*)gsys_malloc((u32)tileBytes, 0x100);
+    CS_ASSERT(tex.mip[0] != NULL, "tex_info.data[0]", 0x118f);
+    u8* pixels = img + 0xc + (((*(u16*)img & 0x8000) ? 1 : 0) + 3) * palEntries;
+    u32 kind = *(u16*)img & 0xf;
+    if (kind == 4 || kind == 5 || kind == 2 || kind == 3)
+        pixels = img + 0xc;                 // no palette
+    u32 tilesX = (u32)imgW / b->tileW;
+    for (u32 i = 0; i < b->numTiles; i++) {
+        sprintf(mat.name + 2, "%03ld", (long)i);
+        sprintf(tex.name + 2, "%03ld", (long)i);
+        u32 col = i % tilesX;
+        u32 row = i / tilesX;
+        u32 off = col * b->tileW;
+        off += row * b->tileH * imgW;
+        off *= b->mipCount;
+        off >>= 1;
+        for (u32 y = 0; y < b->tileH; y++) {
+            u8* dst = tex.mip[0] + ((y * b->tileW * b->mipCount) >> 1);
+            u8* src = pixels + off + ((y * imgW * b->mipCount) >> 1);
+            hal_MemCopy(dst, src, (u32)(((s32)b->tileW * (s32)b->mipCount) / 2));
+        }
+        l->materials[i] = (u16)hal_MaterialCreateAuto(&mat, &tex, 1);
+        b->tileMaterials[i] = l->materials[i];
+        CS_ASSERT(b->tileMaterials[i] != 0xffff, "b->MaterialIDs[i] != HAL_MATERR", 0x11a6);
+    }
+    gsys_free(tex.mip[0]);
+    l->numChars = (u16)((s32)imgW / b->tileW);
+    l->unk_0a = (u16)((s32)imgH / b->tileH);
+    l->scaleX = 1.0f;
+    l->scaleY = 1.0f;
+    l->rgba[0] = 0xff;
+    l->rgba[1] = 0xff;
+    l->rgba[2] = 0xff;
+    l->rgba[3] = 0xff;
+    gsys_free(b->info);
+    b->info = NULL;
+    return b;
+}
+RE_HOOK(0x00431F8F, Cutscene_CreateBackdrop);
