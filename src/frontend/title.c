@@ -2590,7 +2590,7 @@ u32 __cdecl Frontend_GetDifficulty(u8 level);
 
 // screen ids: 0 profile, 1 save slots, 2 main menu, 3 options, 4 erase confirm, 5 pilot name,
 // 6 mission options, 7 passcode, 8 difficulty, 9 language, 10 quit confirm, 11 ..., 12 credits, 13 ...
-u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
+__attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
 {
     MenuLayout* m = &g_MenuLayout;
     u8 i = 0;
@@ -2848,3 +2848,327 @@ u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     return (u32*)m;
 }
 RE_HOOK(0x0045085A, Menu_Build);
+
+// ---------------------------------------------------------------------------------------------
+RE_FUNC(0x00594A6A, void, __fastcall, sndSeqStop, (u32 seqId));
+RE_FUNC(0x00596F38, u8, __cdecl, sndPopGroup, (void));
+RE_FUNC(0x0045D624, void, __cdecl, Audio_FreeSong, (s32 songId));
+RE_FUNC(0x00588D30, void*, __stdcall, gsys_GetMsg, (u32 id));
+RE_FUNC(0x0045CA82, void, __cdecl, Ending_UpdateShuttle, (void* view, void* shuttle, f32 fade, f32 dt));
+extern u32* __cdecl Menu_Build(u8 a, u8 b, u32 c);
+
+// 0045b880: the ending screen ("team"/"music" backdrop, shuttle model, menu of credits / songs).
+// `state` 0 fade in, 1 menu, 2 menu change (shrink then rebuild), 3 fade out and leave; `songState`
+// swaps the music: 0 idle/pending, 2 wait for the fade then load and start the picked song.
+void __cdecl Ending_Run(u8 a)
+{
+    s32 group = 0;
+    s32 song = 0;
+    f32 prevT = 0.0f;
+    RE_GLOBAL(0x00649858, u8) = 0;
+    RE_GLOBAL(0x00649854, u8) = RE_GLOBAL(0x00649858, u8);
+    Ending_LoadLevel();
+    Ending_StartMusic();
+    const char* bgName = (RE_GLOBAL(0x00704248, u32) & 0x20) ? (const char*)0x005F4C30 : (const char*)0x005F4C38;
+    RE_GLOBAL(0x0064A474, Backdrop*) = Backdrop_Load((char*)bgName, 2, 0x40, 0x1e, NULL, g_GameThread);
+    LayerPool_Add(g_FrontendPool2, Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*)), 0xa);
+    LayerPool_SetVisible(g_FrontendPool2, Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*)), 1);
+    Backdrop_SetPosition(RE_GLOBAL(0x0064A474, Backdrop*), (s16)0xfec0, (s16)0xff6a);
+    FontLayer* sh = Backdrop_GetLayer(Backdrop_CreateBlank("medal_sh", 0x40, 0x40, 1));
+    RE_GLOBAL(0x006493F4, FontLayer*) = sh;
+    sh->flags |= 0x2400003;
+    sh->rgba[0] = 0;
+    sh->rgba[1] = 0;
+    sh->rgba[2] = 0;
+    sh->rgba[3] = 0xff;
+    LayerPool_Add(g_FrontendPool, sh, 0xf);
+    u8* menu = (u8*)Menu_Build(0xb, a, 0);
+    void* shuttle = Ending_CreateShuttle();
+    RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0x1d, 0x3b, Audio_GetSongData(0x3b), NULL);
+    Title_NoOp6();
+    s32 pending = -1;
+    s32 songState = 0;
+    f32 t = 0.0f;
+    RE_GLOBAL(0x0064A978, f32) = 0.0f;
+    f32 fade = 1.0f;
+    f32 delay = 1.0f;
+    u8 songArmed = 0;
+    u8 done = 0;
+    u32 nextMenu = 0;
+    u8 bgDone = 0;
+    f32 bgFade = 0.0f;
+    s32 state = 0;
+    for (;;) {
+        f32 dt = Frontend_GetFrameDelta();
+        gsys_PollInput();
+        Input_PollMenu();
+        RE_GLOBAL(0x0064A978, f32) = RE_GLOBAL(0x0064A978, f32) + dt;
+        if (!bgDone) {
+            double v = (double)dt * (double)3.0f + (double)bgFade;
+            bgFade = (f32)v;
+            if (!(v <= 1.0))
+                bgFade = 1.0f;
+            FontLayer* bg = Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*));
+            bg->flags |= 2;
+            bg->rgba[0] = (u8)(s32)((double)bgFade * (double)255.0f);
+            bg->rgba[1] = (u8)(s32)((double)bgFade * (double)255.0f);
+            bg->rgba[2] = (u8)(s32)((double)bgFade * (double)255.0f);
+            bg->rgba[3] = 0xff;
+            if (bgFade == 1.0f)
+                bgDone = 1;
+        }
+        RE_GLOBAL(0x0064A5A8, u32) = 0;
+        switch (state) {
+        case 0: {
+            double v = (double)fade - (double)dt / (double)2.0f;
+            fade = (f32)v;
+            if (v < 0.0) {
+                fade = 0.0f;
+                state = 1;
+            }
+            break;
+        }
+        case 1:
+            if (RE_GLOBAL(0x00704248, u32) & 0x20) {
+                if (Input_GetMenuKeys(a) & 0xd000) {
+                    sndFXStart(0x18, 0x6e, 0x40);
+                    state = 3;
+                }
+                break;
+            }
+            {
+                f32 old = t;
+                prevT = old;
+                double v = (double)t + (double)dt;
+                t = (f32)v;
+                if (!(v <= 1.0)) {
+                    u8 oldSel = M8(menu, 0x94);
+                    t = 1.0f;
+                    if (Input_GetMenuKeys(a) & 0x500500) {
+                        do {
+                            M8(menu, 0x94)++;
+                            if (M8(menu, 0x94) == M8(menu, 0x95))
+                                M8(menu, 0x94) = 0;
+                        } while (!((M16(menu, 0x98) & (1u << M8(menu, 0x94))) && M8(menu, 0x28 + M8(menu, 0x94)) != 0 &&
+                                   M8(menu, 0x28 + M8(menu, 0x94)) != 0xd));
+                    }
+                    if (Input_GetMenuKeys(a) & 0xa00a00) {
+                        do {
+                            M8(menu, 0x94)--;
+                            if (M8(menu, 0x94) == 0xff)
+                                M8(menu, 0x94) = M8(menu, 0x95) - 1;
+                        } while (!((M16(menu, 0x98) & (1u << M8(menu, 0x94))) && M8(menu, 0x28 + M8(menu, 0x94)) != 0 &&
+                                   M8(menu, 0x28 + M8(menu, 0x94)) != 0xd));
+                    }
+                    if (M8(menu, 0x94) != oldSel) {
+                        sndFXStart(0x17, 0x3f, 0x40);
+                        M32(menu, 0x9c) = 0;
+                        M32(menu, 0xa0) = 0x3f000000;
+                    }
+                    u8 kind = 0xff;
+                    if (Input_GetMenuKeys(a) & 0x4000) {
+                        if (M8(menu, 4) != 0xb) {
+                            sndFXStart(0x18, 0x6e, 0x40);
+                            nextMenu = M8(menu, 5);
+                            state = 2;
+                        } else {
+                            kind = 0x19;
+                        }
+                    }
+                    if (kind == 0xff) {
+                        if (!(Input_GetMenuKeys(a) & 0x9000))
+                            break;
+                        kind = M8(menu, 0x28 + M8(menu, 0x94));
+                    }
+                    switch (kind) {
+                    case 1:
+                        nextMenu = M32(menu, 0x74 + M8(menu, 0x94) * 4);
+                        if ((nextMenu == 0xc && !(RE_GLOBAL(0x00704248, u32) & 0x80000)) ||
+                            (nextMenu == 0xd && !(RE_GLOBAL(0x00704248, u32) & 0x100000))) {
+                            sndFXStart(0x19, 0x64, 0x40);
+                        } else if (nextMenu == 0xd) {
+                            sndFXStart(0x18, 0x6e, 0x40);
+                            RE_GLOBAL(0x00704240, u32) |= 0x400;
+                            state = 3;
+                        } else {
+                            sndFXStart(0x18, 0x6e, 0x40);
+                            state = 2;
+                        }
+                        break;
+                    case 2:
+                        sndFXStart(0x44, 0x6e, 0x40);
+                        sndSeqVolume(0, 0x6d6, RE_GLOBAL(0x0064A47C, u32), 1);
+                        hal_IsRenderReady();
+                        state = 3;
+                        break;
+                    case 0x19:
+                        sndFXStart(0x18, 0x6e, 0x40);
+                        sndSeqVolume(0, 0x3e8, RE_GLOBAL(0x0064A47C, u32), 1);
+                        state = 3;
+                        break;
+                    case 0x1d:
+                    case 0x1c:
+                        sndFXStart(0x6d, 0x37, 0x40);
+                        if (kind == 0x1d) {
+                            RE_GLOBAL(0x00649854, u8)++;
+                            if (*(const s8*)((u32*)0x005F2F28)[RE_GLOBAL(0x00649854, u8) * 2] == 0)
+                                RE_GLOBAL(0x00649854, u8) = 0;
+                        } else if (RE_GLOBAL(0x00649854, u8) != 0) {
+                            RE_GLOBAL(0x00649854, u8)--;
+                        } else {
+                            for (;;) {
+                                RE_GLOBAL(0x00649854, u8)++;
+                                if (*(const s8*)((u32*)0x005F2F28)[RE_GLOBAL(0x00649854, u8) * 2] == 0) {
+                                    RE_GLOBAL(0x00649854, u8)--;
+                                    break;
+                                }
+                            }
+                        }
+                        crt_strcpy(*(char**)(menu + 0xc), (const char*)((u32*)0x005F2F28)[RE_GLOBAL(0x00649854, u8) * 2]);
+                        Menu_ShowItems((Menu*)menu, 2, 0);
+                        break;
+                    case 0x1e:
+                        sndFXStart(0x6d, 0x37, 0x40);
+                        if (songState == 0) {
+                            pending = RE_GLOBAL(0x00649854, u8);
+                            RE_GLOBAL(0x00649858, u8) = (u8)pending;
+                        }
+                        break;
+                    default:
+                        gsys_AssertFail("FALSE", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\title.c", 0x1c3a);
+                        break;
+                    }
+                }
+            }
+            break;
+        case 2: {
+            double v = (double)t - (double)dt;
+            t = (f32)v;
+            if (v < 0.0) {
+                t = 0.0f;
+                Menu_Build((u8)nextMenu, a, 0);
+                state = 1;
+            }
+            break;
+        }
+        case 3: {
+            double v = (double)dt / (double)2.0f + (double)fade;
+            fade = (f32)v;
+            if (!(v <= 1.0)) {
+                fade = 1.0f;
+                done = 1;
+            }
+            break;
+        }
+        default:
+            break;
+        }
+        switch (songState) {
+        case 0:
+            if (pending != -1) {
+                sndSeqVolume(0, 0x7d0, RE_GLOBAL(0x0064A47C, u32), 1);
+                songState = 2;
+            }
+            break;
+        case 2:
+            if (!sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
+                sndSeqStop(RE_GLOBAL(0x0064A47C, u32));
+                group = -1;
+                song = (s32)((u32*)0x005F2F2C)[pending * 2];
+                for (u32 i = 0; i < 0x5e; i++) {
+                    if (*(u16*)(0x005F3118 + i * 4) == (u32)song) {
+                        group = *(u16*)(0x005F311A + i * 4);
+                        break;
+                    }
+                }
+                FRONTEND_ASSERT(group != -1, "group != -1L", "title.c", 0x1c78);
+                Audio_FreeSong(-1);
+                sndPopGroup();
+                Audio_PushGroup((u16)group);
+                Audio_LoadSong(g_GameThread, song);
+                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
+                sndSeqVolume(0x78, 0xa, RE_GLOBAL(0x0064A47C, u32), 0);
+                pending = -1;
+                songState = 0;
+            }
+            break;
+        case 1:
+            if (gsys_GetMsg(g_GameThread) != NULL) {
+                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
+                sndSeqVolume(0x78, 0xa, RE_GLOBAL(0x0064A47C, u32), 0);
+                pending = -1;
+                songState = 0;
+            }
+            break;
+        default:
+            break;
+        }
+        u8 changed = (t == prevT) ? 0 : 1;
+        f32 menuT = (RE_GLOBAL(0x00704248, u32) & 0x20) ? 0.0f : t;
+        Menu_Update((Menu*)menu, dt, menuT, (s8)changed, 1);
+        if (M8(menu, 4) == 0xc && M8(menu, 0x94) != 1 && RE_GLOBAL(0x00649858, u8) == RE_GLOBAL(0x00649854, u8)) {
+            double d0 = (double)(f32)RE_GLOBAL(0x005F29BC, u8) - (double)10.0f;
+            double sv = crt_sin((double)*(f32*)(menu + 0xa0) * (double)3.1415927f + (double)3.1415927f);
+            s16 c0 = (s16)(s32)(sv * 10.0 + d0 - 10.0);
+            double d1 = (double)(f32)RE_GLOBAL(0x005F29BD, u8) - (double)10.0f;
+            sv = crt_sin((double)*(f32*)(menu + 0xa0) * (double)3.1415927f + (double)3.1415927f);
+            s16 c1 = (s16)(s32)(sv * 10.0 + d1 - 10.0);
+            double d2 = (double)(f32)RE_GLOBAL(0x005F29BE, u8) - (double)10.0f;
+            sv = crt_sin((double)*(f32*)(menu + 0xa0) * (double)3.1415927f + (double)3.1415927f);
+            s16 c2 = (s16)(s32)(sv * 25.0 + d2 - 25.0);
+            c0 = c0 < 0 ? 0 : (c0 > 0xff ? 0xff : c0);
+            c1 = c1 < 0 ? 0 : (c1 > 0xff ? 0xff : c1);
+            c2 = c2 < 0 ? 0 : (c2 > 0xff ? 0xff : c2);
+            u8 col[3] = {(u8)c0, (u8)c1, (u8)c2};
+            Font_SetLayerColour(5, 1, col);
+        }
+        if (fade > 0.05f) {
+            RE_GLOBAL(0x006493F4, FontLayer*)->scaleX = Math_SmoothStep(fade) * 5.0f;
+            RE_GLOBAL(0x006493F4, FontLayer*)->scaleY = Math_SmoothStep(fade) * 5.0f;
+            RE_GLOBAL(0x006493F4, FontLayer*)->x = -128.0f * RE_GLOBAL(0x006493F4, FontLayer*)->scaleX;
+            RE_GLOBAL(0x006493F4, FontLayer*)->y = -128.0f * RE_GLOBAL(0x006493F4, FontLayer*)->scaleY;
+        }
+        LayerPool_SetVisible(g_FrontendPool, RE_GLOBAL(0x006493F4, FontLayer*), fade > 0.05f);
+        if (!songArmed && !sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
+            double v = (double)delay - (double)dt;
+            delay = (f32)v;
+            if (v < 0.0) {
+                pending = 0;
+                if (RE_GLOBAL(0x00704248, u32) & 0x20)
+                    pending = 0x12;
+                songArmed = 1;
+            }
+        }
+        if (!(RE_GLOBAL(0x00704248, u32) & 0x20)) {
+            Ending_UpdateShuttle((void*)0x0064A5A8, shuttle, 1.0f - fade, dt);
+            RE_GLOBAL(0x0064A830, u32) = RE_GLOBAL(0x0064A5A8, u32);
+            if (RE_GLOBAL(0x0064A830, u32) != 0)
+                *(u32*)(RE_GLOBAL(0x0064A830, u32) + 4) = 0x0064A830;
+            RE_GLOBAL(0x0064A834, u32) = 0;
+            RE_GLOBAL(0x0064A5A8, u32) = 0x0064A830;
+        }
+        if (done == 1)
+            break;
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        u32 saved = RE_GLOBAL(0x0064A5A8, u32);
+        RE_GLOBAL(0x0064A5A8, u32) = 0;
+        RE_GLOBAL(0x0064A5B4, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool2);
+        RE_GLOBAL(0x0064A5B0, u32) = 0;
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_FinishView();
+        RE_GLOBAL(0x0064A5B0, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool);
+        RE_GLOBAL(0x0064A5B4, u32) = 0;
+        RE_GLOBAL(0x0064A5A8, u32) = saved;
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+    }
+    sndSilence();
+    while (!sndIsIdle())
+        ;
+    hal_BackendEndScene();
+    Title_Shutdown(1);
+    Title_NoOp7();
+}
+RE_HOOK(0x0045B880, Ending_Run);
