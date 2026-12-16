@@ -256,3 +256,34 @@ void __cdecl FettNavMap_ChooseFileDialog(FettObject *obj)
     }
 }
 RE_HOOK(0x004F9A87, FettNavMap_ChooseFileDialog);
+
+// 004fbe2e: second FIELD-like property dialog (static template 0x614cd0): the ints +0x78 +0x7c +0x80 +0x84, the
+// two ints +0x1e8 / +0x1ec and a mode (flags +0x1f0 & 3: 1 stays 1, 2 stays 2, anything else 0) stored back into
+// the low two bits of the flags when accepted.
+void __cdecl FettField_Fn4fbe2e(FettObject *obj)
+{
+    s32 mode = (FIELD(obj, 0x1f0) & 3) == 1 ? 1 : ((FIELD(obj, 0x1f0) & 3) == 2 ? 2 : 0);
+    s32 a78 = FIELD(obj, 0x78), a7c = FIELD(obj, 0x7c), a84 = FIELD(obj, 0x84), a80 = FIELD(obj, 0x80);
+    s32 t1e8 = FIELD(obj, 0x1e8), t1ec = FIELD(obj, 0x1ec);
+    RE_GLOBAL(0x006148DC, s32 *) = &a78;
+    RE_GLOBAL(0x00614938, s32 *) = &a7c;
+    RE_GLOBAL(0x00614B60, s32 *) = &a80;
+    RE_GLOBAL(0x00614B04, s32 *) = &a84;
+    RE_GLOBAL(0x006149F0, s32 *) = &t1e8;
+    RE_GLOBAL(0x00614A4C, s32 *) = &t1ec;
+    RE_GLOBAL(0x00614C18, s32 *) = &mode;
+    if (((s32(__cdecl *)(s32, void *))g_guiSlots[0x98 / 4])(0, (void *)0x00614CD0) == 0) {
+        FIELD(obj, 0x78) = a78;
+        FIELD(obj, 0x7c) = a7c;
+        FIELD(obj, 0x80) = a80;
+        FIELD(obj, 0x84) = a84;
+        FIELD(obj, 0x1e8) = t1e8;
+        FIELD(obj, 0x1ec) = t1ec;
+        FIELD(obj, 0x1f0) &= ~3;
+        if (mode == 1)
+            FIELD(obj, 0x1f0) |= 1;
+        else if (mode == 2)
+            FIELD(obj, 0x1f0) |= 2;
+    }
+}
+RE_HOOK(0x004FBE2E, FettField_Fn4fbe2e);

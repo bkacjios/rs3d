@@ -63,3 +63,48 @@ void __cdecl FettRadio_EditProperties(FettObject *obj)
     FettRadio_Refresh_e(obj, 1);
 }
 RE_HOOK(0x004FA9A8, FettRadio_EditProperties);
+
+// 004f9964: RADIO-like property dialog (static template 0x612b08): edits the ints +0x78 +0x7c +0x80 +0x84 and
+// +0x33c +0x340 +0x344 +0x348 and stores them only when the dialog is accepted.
+void __cdecl FettRadio_Fn4f9964(FettObject *obj)
+{
+    s32 a78 = FIELD(obj, 0x78), a7c = FIELD(obj, 0x7c), a84 = FIELD(obj, 0x84), a80 = FIELD(obj, 0x80);
+    s32 b33c = FIELD(obj, 0x33c), b340 = FIELD(obj, 0x340), b344 = FIELD(obj, 0x344), b348 = FIELD(obj, 0x348);
+    PATCH(0x006126BC, a78);
+    PATCH(0x00612718, a7c);
+    PATCH(0x00612940, a80);
+    PATCH(0x006128E4, a84);
+    PATCH(0x006129F8, b33c);
+    PATCH(0x00612A54, b340);
+    PATCH(0x006127D0, b344);
+    PATCH(0x0061282C, b348);
+    if (((s32(__cdecl *)(s32, void *))g_guiSvc_r2[0x98 / 4])(0, (void *)0x00612B08) == 0) {
+        FIELD(obj, 0x78) = a78;
+        FIELD(obj, 0x7c) = a7c;
+        FIELD(obj, 0x80) = a80;
+        FIELD(obj, 0x84) = a84;
+        FIELD(obj, 0x33c) = b33c;
+        FIELD(obj, 0x340) = b340;
+        FIELD(obj, 0x344) = b344;
+        FIELD(obj, 0x348) = b348;
+    }
+}
+RE_HOOK(0x004F9964, FettRadio_Fn4f9964);
+
+RE_FUNC(0x004ECC05, void, __cdecl, FettObject_Destroy_r, (FettObject * obj));
+RE_FUNC(0x00506607, s32, __cdecl, FettGui_LoadViewByName_r, (const char *dir, const char *file));
+
+// 004f9b1f: when the object names a sub view (text at +0x2b0), destroys every object and loads that view
+// (dir = the text at +0x1e8). Guarded against re-entry by the flag 0x66c6ac.
+void __cdecl FettRadio_Fn4f9b1f(FettObject *obj)
+{
+    if (FCHARS(obj, 0x2b0)[0] != 0 && RE_GLOBAL(0x0066C6AC, s32) == 0) {
+        RE_GLOBAL(0x0066C6AC, s32) = 1;
+        while (RE_GLOBAL(0x0066C564, s32) > 0)
+            FettObject_Destroy_r((FettObject *)(RE_GLOBAL(0x0066C534, u8 *) - 0x1e0));
+        FettGui_LoadViewByName_r(FCHARS(obj, 0x1e8), FCHARS(obj, 0x2b0));
+        FIELD(obj, 0x364) = 0;
+        RE_GLOBAL(0x0066C6AC, s32) = 0;
+    }
+}
+RE_HOOK(0x004F9B1F, FettRadio_Fn4f9b1f);
