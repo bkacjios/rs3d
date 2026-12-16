@@ -17,6 +17,8 @@ def split_args(a):
         if ch==',' and d==0: out.append(cur);cur=''
         else: cur+=ch
     out.append(cur); return out
+STRARGS={}   # name -> [argidx]: log the C string the argument points to (our string literals live at other addresses than the EXE's)
+MASKSTACK=False   # tests set eqv.MASKSTACK=True: pointer args into the stack (frame sizes differ between the original and our code) are logged as 'STK'
 DEREF={}   # name -> [(argidx, ndwords)]: log pointed-to dwords instead of the pointer
 CALLEES={}   # addr -> dict(name,nargs,conv,retf)
 def load_callees():
@@ -66,6 +68,8 @@ def mkstub(info,over):
         la=[msk(a,ts[i]) if i<len(ts) else a&M32 for i,a in enumerate(args)]
         for _i,_n in DEREF.get(name,()):
             la[_i]=(args[_i]&0xff) if _n<0 else tuple(e.rd((args[_i]&M32)+4*k,4) for k in range(_n))
+        if MASKSTACK: la=[('STK' if isinstance(x,int) and 0x7efe0000<=x<=0x7f000000 else x) for x in la]
+        for _i in STRARGS.get(name,()): la[_i]=e.cstr(args[_i]&M32)
         e.log.append((name,tuple(la)))
         if name in over:
             r=over[name]; r=r(e,args) if callable(r) else r

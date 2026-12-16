@@ -281,7 +281,7 @@
 0044341d	Hangar_UpdateVisible	void __cdecl Hangar_UpdateVisible(u32 idx)	frustum test per entry
 004435e3	Hangar_Shutdown	void __cdecl Hangar_Shutdown(void)	
 00443637	Hangar_UpdateLights	void __cdecl Hangar_UpdateLights(void)	
-00443b88	Hangar_Draw	void __cdecl Hangar_Draw(u32 frame)	big per-frame hangar update (craft rotation, wngrot_a/b wing animation, camera)
+00443b88	Hangar_Draw	void __cdecl Hangar_Draw(u8 index)	big per-frame hangar update (craft rotation, wngrot_a/b wing animation, camera)
 0044624c	Hangar_DrawObjects	void __cdecl Hangar_DrawObjects(void)	
 00446b6d	Hangar_LoadShadows	void __cdecl Hangar_LoadShadows(void)	pl_crafts/shadows_TM
 00446c2d	Hangar_InitList	void __cdecl Hangar_InitList(u32 *list, u16 count, s32 mem)	

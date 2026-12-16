@@ -21,7 +21,7 @@ RE_FUNC(0x0048B0D8, s32, __cdecl, Speech_Shutdown, (void));
 RE_FUNC(0x004289F1, void, __cdecl, Fade_End, (LayerPool* pool));
 
 // 00441360: text of a label after its first character, up to a '#' or '*' (shared buffer)
-char* __cdecl Hangar_ParseLabel(const char* s)
+__attribute__((noipa)) char* __cdecl Hangar_ParseLabel(const char* s)
 {
     s32 n = 0;
     for (s32 i = 1; s[i] != '\0' && s[i] != '#' && s[i] != '*'; i++)
@@ -32,7 +32,7 @@ char* __cdecl Hangar_ParseLabel(const char* s)
 RE_HOOK(0x00441360, Hangar_ParseLabel);
 
 // 00443015: append a model entry; its index is stored in *outId
-void __cdecl Hangar_AddEntry(u16* outId, u32 model, u16 flags)
+__attribute__((noipa)) void __cdecl Hangar_AddEntry(u16* outId, u32 model, u16 flags)
 {
     *outId = g_HangarEntryCount;
     *(u32*)(g_HangarEntries + (u32)g_HangarEntryCount * 0x260) = model;
@@ -42,7 +42,7 @@ void __cdecl Hangar_AddEntry(u16* outId, u32 model, u16 flags)
 RE_HOOK(0x00443015, Hangar_AddEntry);
 
 // 004435e3: silence, wait for the sound hardware to drain, end the scene, drop the fade
-void __cdecl Hangar_Shutdown(void)
+__attribute__((noipa)) void __cdecl Hangar_Shutdown(void)
 {
     sndSilence();
     while (!sndIsIdle())
@@ -79,7 +79,7 @@ void __cdecl Hangar_SetCamera(const u32* pos, const u32* target)
 RE_HOOK(0x004470B1, Hangar_SetCamera);
 
 // 0044720a: create the mission-name label (font 2, layers 1 and 2)
-void __cdecl Hangar_CreateLabel(u8 level, u8 variant)
+__attribute__((noipa)) void __cdecl Hangar_CreateLabel(u8 level, u8 variant)
 {
     char* text = Bridge_FormatLevelName(level, variant);
     g_HangarLabel = FontFade_Create(2, text, 0x10, 1, -0x140, 0x97);
@@ -167,7 +167,7 @@ RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl,
 
 // 00446b6d: load the 14 craft shadow bitmaps from "pl_crafts/shadows_TM" (a list of length-prefixed
 // texture records, each a HalTexInfo at +4), mark them alpha (flag 0x2000) and make a material of each
-void __cdecl Hangar_LoadShadows(void)
+__attribute__((noipa)) void __cdecl Hangar_LoadShadows(void)
 {
     u8* data = (u8*)Data_Load("pl_crafts/shadows_TM");
     for (s32 i = 0; i < 14; i++) {
@@ -343,7 +343,7 @@ RE_FUNC(0x0056E960, void, __fastcall, hal_ClearObjectViewFlags, (void* obj));
 // four 0x28-byte records get colour bytes 0,0,0,mem[3], and a 3x3 grid of offsets (x,0,z in -0.5..0.5) at +0xa0.
 // `count` is a u16 shifted into the high half of four fields; for the shadow materials 5 and 0xc the four
 // quads' extents are set to 0x800 and 0x1000.
-void __cdecl Hangar_InitList(u32* list, u16 count, s32 mem)
+__attribute__((noipa)) void __cdecl Hangar_InitList(u32* list, u16 count, s32 mem)
 {
     u8* l = (u8*)list;
     list[3] = 0;
@@ -572,3 +572,359 @@ u32 __cdecl Hangar_Run(u8 index)
     return 0xffffff;
 }
 RE_HOOK(0x00443070, Hangar_Run);
+
+RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
+RE_FUNC(0x0043CEC8, u32, __cdecl, Level_GetCraftMask, (u32 level));
+RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
+RE_FUNC(0x004CAB56, void*, __cdecl, L3d_Load, (const char* name));
+RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
+RE_FUNC(0x00414850, u16, __cdecl, Glow_LoadTexture, (const char* name));
+RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
+RE_FUNC(0x0046FA6C, void, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
+RE_FUNC(0x004706D7, u8*, __cdecl, Model_CreateInst, (const char* name));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
+RE_FUNC(0x0048C617, u16, __cdecl, TexAnim_Load, (const char* materialName, const char* resName));
+RE_FUNC(0x0048C451, void, __cdecl, TexAnim_Play, (u16 idx, f32 fps, u16 flags));
+RE_FUNC(0x004CBA60, u8*, __cdecl, Actor_FindIn, (void* table, const char* name));
+RE_FUNC(0x004CBB36, u8*, __cdecl, Actor_GetPosition, (void* table, void* out, const char* name));
+RE_FUNC(0x0043D5B0, void, __cdecl, Spline_EvalOffset, (void* spline, f32* offset, HalVec3* out));
+RE_FUNC(0x004155AD, void*, __cdecl, Glow_Create, (void* inst));
+RE_FUNC(0x0045D488, void, __cdecl, Audio_PushGroup, (u16 groupId));
+RE_FUNC(0x0045D4B4, void, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
+RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
+RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
+RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
+RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
+RE_FUNC(0x004339A3, void, __cdecl, Font_LoadEffectMaterials, (s8 skipSolid));
+RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
+RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x0059ED00, size_t, __cdecl, crt_strlen, (const char* s));
+
+#define HI_FILE "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_craft.c"
+#define HI_ENT(i)       (g_HangarEntries + (u32)(i) * 0x260)
+#define HI_TABLE_KIND   RE_ARRAY(0x005F1A58, u8)       // per entry: kind (0..8), see the emitter switch
+#define HI_TABLE_LEVEL  RE_ARRAY(0x005F1A59, u8)       // the same table one byte on (compared with the level)
+#define HI_PLANET_NAME  RE_ARRAY(0x005F1C10, const char*) // per level: planet entry name ("+e_tatooine"...)
+
+// 004413d5: set up the hangar screen: the per-craft globals, the layer pool, the hangar level
+// ("frontend/hangar" actors), the 0x30 entries (hangar_pc, the 8 crafts, props, floor, transports, stars,
+// the level's planet), the model packages, per entry model instance / position / spline route, the three
+// route and camera tables, the music and engine hum, sound emitters of the crafts, and the fonts.
+//   player = player number for the menu keys, level = mission whose craft sits on the pad (0x5f1a59),
+//   craftMask = selectable crafts (kept at 0x648600), index = level index (picks planet name, craft masks).
+// Quirks (kept): the 1-iteration list-link loop at 0x648168 writes the same zero fields as always; Hangar_Draw
+// receives the level index with stack garbage above its low byte.
+void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
+{
+    char buf[0x84];
+    u8* g;
+    u8* spl;
+    u32 lastOne;
+
+    if (g_ProgressWords[0] & 2) {
+        RE_GLOBAL(0x005F1B95, u8) = 0xb;
+        RE_GLOBAL(0x005F1BAC, f32) = RE_GLOBAL(0x005F1BAC, f32) / 2.0f;
+    }
+    RE_GLOBAL(0x00648400, u8) = 0;
+    for (u32 i = 0; i < 8; i++)
+        RE_ARRAY(0x006484F8, u8)[i] = 0;
+    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+    g_HangarSpeech = NULL;
+    RE_GLOBAL(0x006482F0, u8) = player;
+    RE_GLOBAL(0x00648600, u32) = craftMask;
+    g_HangarPlayerEntry = 0;
+    RE_GLOBAL(0x00648160, u8) = 0;
+    if ((u8)level == 6)
+        g_HangarPlayerEntry = 0;
+    for (u32 i = 0; i < 8; i++) {
+        if (HI_TABLE_LEVEL[i] == (u8)level) {
+            g_HangarPlayerEntry = (u8)(i + 1);
+            break;
+        }
+    }
+    if (g_HangarPlayerEntry == 0)
+        gsys_AssertFail("aim", HI_FILE, 0x1c4);
+    for (u32 i = 0; i < 8; i++) {
+        if (g_HangarCraftMap[i] == g_HangarPlayerEntry) {
+            RE_GLOBAL(0x00648404, u8) = (u8)i;
+            g_HangarSelected = (u8)i;
+            break;
+        }
+    }
+    RE_GLOBAL(0x00648308, u8) = (Level_GetCraftMask(index) & 0x20) != 0;
+    g_HangarOptionA = (Level_GetCraftMask(index) & 0x40) != 0;
+    g_HangarOptionB = 1;
+    RE_GLOBAL(0x00704FE4, u32) = 0;    // g_RenderFrameCount
+    g_HangarClock = 0.0f;
+    RE_GLOBAL(0x006485E8, u32) = 0x3f800000;
+    g_HangarView[1] = 0;
+    g_HangarView[2] = 0;
+    g_HangarView[3] = 0;
+    g_HangarView[4] = 0x280;
+    g_HangarView[5] = 0x154;
+    g_HangarView[6] = 0x140;
+    g_HangarView[7] = 0xaa;
+    g_HangarView[8] = 0x42340000;    // 45.0
+    g_HangarView[9] = 0x3df00000;
+    g_HangarView[10] = 0x42bb8000;   // 93.75
+    hal_MtxIdentity((HalMatrix*)0x0064845C);
+    hal_SetDefaultRenderMode(1);
+    hal_IsRenderReady();
+    g_HangarPool = LayerPool_Create(8);
+    for (u32 i = 0; i < 1; i++) {
+        u8* n = (u8*)0x00648168 + i * 0x58;
+        *(u32*)(n + 4) = i > 0 ? (u32)((u8*)0x00648168 + (i - 1) * 0x58) : 0;
+        *(u32*)n = 0;                 // (i + 1 < 0 is never true)
+        n[8] = 0;
+        for (u32 k = 0xc; k <= 0x34; k += 4)
+            *(u32*)(n + k) = 0;
+    }
+    RE_GLOBAL(0x00648170, u8) = 0;
+    RE_GLOBAL(0x0064818C, u32) = 0x4079999a;   // 3.9
+    RE_GLOBAL(0x00648190, u32) = 0x40600000;   // 3.5
+    RE_GLOBAL(0x00648194, u32) = 0x40466666;   // 3.1
+    RE_GLOBAL(0x006486C4, void*) = L3d_Load("frontend/hangar");
+    if (RE_GLOBAL(0x006486C4, void*) == NULL)
+        gsys_AssertFail("hangar_level != NULL", HI_FILE, 0x211);
+    g_HangarEntryCount = 0;
+    g_HangarEntries = (u8*)gsys_malloc(0x8500, 0);
+    if (g_HangarEntries == NULL)
+        gsys_AssertFail("hangar_objs", HI_FILE, 0x216);
+    g_HangarObjCount = 0x30;
+    Hangar_AddEntry((u16*)0x006486AC, (u32)"+hangar_pc", 0xe);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"+snowspeeder", 0x621);
+    Hangar_AddEntry((u16*)0x006481F4, (u32)"+xwing", 0x621);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"+awing", 0x621);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"+ywing", 0x621);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"+vwing", 0x621);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"+falcon", 0x221);
+    Hangar_AddEntry((u16*)0x006485DC, (u32)"+tie_inter", 0x421);
+    Hangar_AddEntry((u16*)0x006485E0, (u32)"+koelsch", 0x621);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-r2d2*1", 0x180);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-r2d2*2", 0x180);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*1", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*2", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*3", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*4", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*5", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*6", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-gt_rprun*7", 0x1080);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-platform#1", 0x42);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-platform#2", 0x42);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-platform#3", 0x42);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-platform#4", 0x42);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-platform#6", 0x42);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-redbox#1", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-redbox#2", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-redbox#3", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-redbox#4", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-redbox#5", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-redbox#6", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-container#1", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-container#2", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-container#3", 2);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-container#4", 2);
+    Hangar_AddEntry((u16*)0x006485E4, (u32)"-roof", 0);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-floor_fl", 0x16);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-floor_fr", 0x16);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-floor_bl", 0x16);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-floor_br", 0x16);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-ceiling", 0x16);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-int_ceiling", 0x12);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-int_front", 0x12);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-int_west", 0x12);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-int_east", 0x12);
+    Hangar_AddEntry((u16*)0x006484D4, (u32)"-int_south", 0x12);
+    Hangar_AddEntry((u16*)0x006481F0, (u32)"-transport*1", 0x820);
+    Hangar_AddEntry((u16*)0x006484B0, (u32)"-transport*2", 0x820);
+    Hangar_AddEntry((u16*)0x006482E8, (u32)"-stars", 0x26);
+    Hangar_AddEntry((u16*)0x0064869C, (u32)HI_PLANET_NAME[index], 0x822);
+    if (g_HangarEntryCount != 0x30)
+        gsys_AssertFail("object_count == HANGAR_MAX_OBJ", HI_FILE, 0x253);
+    TexAnim_Init(0x10);
+    Glow_LoadTexture("frontend/ref_TM");
+    Hangar_LoadShadows();
+    Model_InitSystem();
+    Model_LoadPackage("frontend/hangar/hangar", NULL, 0, 0);
+    Model_LoadPackage("pl_crafts/snowspeeder", NULL, 0, 0);
+    Model_LoadPackage("pl_crafts/falcon", NULL, 0, 0);
+    Model_LoadPackage((g_ProgressWords[0] & 2) ? "pl_crafts/rmobil" : "pl_crafts/vwing", NULL, 0, 0);
+    Model_LoadPackage("pl_crafts/xwing", NULL, 0, 0);
+    Model_LoadPackage("pl_crafts/ywing", NULL, 0, 0);
+    Model_LoadPackage("imp_stuff/tieinter", NULL, 0, 0);
+    if (g_HangarOptionB != 0)
+        Model_LoadPackage("koelsch", NULL, 0, 0);
+    Model_LoadPackage("pl_crafts/awing", NULL, 0, 0);
+    if (crt_strlen(HI_PLANET_NAME[index]) != 0) {
+        crt_sprintf(buf, "frontend/%s/%s", HI_PLANET_NAME[index] + 1, HI_PLANET_NAME[index] + 1);
+        Model_LoadPackage(buf, NULL, 0, 0);
+    } else {
+        g_HangarObjCount--;
+    }
+    Model_LoadPackage("reb_stuff/r_pilot", NULL, 0, 0);
+    RE_GLOBAL(0x00648498, u16) = TexAnim_Load("rp_run", "reb_stuff/r_pilot_anm");
+    TexAnim_Play(RE_GLOBAL(0x00648498, u16), 12.0f, 0);
+    lastOne = 0;
+    for (u32 i = 0; i < g_HangarObjCount; i++) {
+        u8* e = HI_ENT(i);
+        const char* name = *(const char**)e;
+        s8 last = name[crt_strlen(name) - 1];
+        if (last >= '2' && last <= '9') {
+            e[0x258] = 1;
+            e[0x25c] = (u8)lastOne;
+        } else if (last == '1') {
+            lastOne = i;
+        }
+        const char* model;
+        if (i == g_HangarOptEntryB && g_HangarOptionB == 0)
+            model = "xwing";
+        else
+            model = Hangar_ParseLabel(name);
+        *(u8**)(e + 4) = Model_CreateInst(model);
+        if (*(u8**)(e + 4) == NULL)
+            gsys_AssertFail("hangar_objs[i].Inst != NULL", HI_FILE, 0x28e);
+        *(u32*)(*(u8**)(e + 4) + 4) = 0x005F1A40;
+        const char* actorName;
+        if (i == RE_GLOBAL(0x0064869C, u16))
+            actorName = "planet";
+        else
+            actorName = name + 1;
+        g = Actor_FindIn(RE_GLOBAL(0x006486C4, void*), actorName);
+        *(u8**)(e + 8) = g;
+        if (g == NULL)
+            gsys_AssertFail("g != NULL", HI_FILE, 0x295);
+        ((u32*)(e + 0xc))[0] = *(u32*)(g + 0x10);
+        ((u32*)(e + 0xc))[1] = *(u32*)(g + 0x14);
+        ((u32*)(e + 0xc))[2] = *(u32*)(g + 0x18);
+        ((u32*)(e + 0x18))[0] = *(u32*)(g + 0x1c);
+        ((u32*)(e + 0x18))[1] = *(u32*)(g + 0x20);
+        ((u32*)(e + 0x18))[2] = *(u32*)(g + 0x24);
+        *(u32*)(e + 0x3c) = *(u32*)(g + 0x28);
+        *(u32*)(e + 0x24) = 0;
+        *(u32*)(e + 0x28) = 0;
+        *(u32*)(e + 0x2c) = 0;
+        if (i == RE_GLOBAL(0x0064869C, u16)) {   // the planet: placed by the level's table
+            s32 px = (RE_ARRAY(0x005F1C60, u8)[index] != 0 ? 0x24 : 0) - 0x12;
+            *(f32*)(e + 0xc) = (f32)px;
+            *(u32*)(e + 0x10) = 0x41b00000;   // 22.0
+            *(u32*)(e + 0x14) = 0x425c0000;   // 55.0
+            *(u32*)(e + 0x3c) = RE_ARRAY(0x005F1C78, u32)[index];
+        }
+        *(u16*)(e + 0x256) = 0;
+        crt_sprintf(buf, "%s_route", name + 1);
+        spl = Actor_GetPosition(RE_GLOBAL(0x006486C4, void*), e + 0x1f8, buf);
+        if (spl != NULL) {
+            if ((g_ProgressWords[0] & 2) && i == 5)
+                *(f32*)(spl + 0x14) = *(f32*)(spl + 0x14) + 0.9f;
+            *(u32*)(g + 0x10) = *(u32*)(spl + 0x10);
+            *(u32*)(g + 0x14) = *(u32*)(spl + 0x14);
+            *(u32*)(g + 0x18) = *(u32*)(spl + 0x18);
+            Camera_SplineLookAt(e + 0x1f8, (f32*)(g + 0x10), (f32*)(e + 0xc), (f32*)(e + 0x18), 0.0f);
+        }
+        *(u32*)(e + 0x208) = spl != NULL ? *(u32*)(spl + 0x40) : 0;
+        *(u32*)(e + 0x20c) = spl != NULL ? *(u32*)(spl + 0x44) : 0x3f800000;
+        *(u32*)(e + 0x204) = 0;
+        if (*(u16*)(e + 0x40) & 4)
+            Model_SetDrawFlags(*(u8**)(e + 4), NULL, 0x40000, 0);
+        if (*(u16*)(e + 0x40) & 2) {
+            HalMatrix* m = (HalMatrix*)(*(u8**)(e + 4) + 0x28);
+            hal_MtxSetScale(m, *(f32*)(e + 0x3c), *(f32*)(e + 0x3c), *(f32*)(e + 0x3c));
+            hal_MtxRotateX(m, *(f32*)(e + 0x18));
+            hal_MtxRotateY(m, *(f32*)(e + 0x1c));
+            hal_MtxRotateZ(m, *(f32*)(e + 0x20));
+            hal_MtxAddTranslation(m, *(f32*)(e + 0xc), *(f32*)(e + 0x10), *(f32*)(e + 0x14));
+        }
+        if (*(u16*)(e + 0x40) & 0xc0)
+            Hangar_InitList((u32*)(e + 0x48), (u16)g_ShadowMaterials[((*(u16*)(e + 0x40) & 0x80) != 0 ? 0xa : 0xb)], 0x005F1C08);
+    }
+    Model_SetDrawFlags(*(u8**)(g_HangarEntries + (u32)g_HangarDriftA * 0x260 + 4), NULL, 0x60000, 0);
+    Model_SetDrawFlags(*(u8**)(g_HangarEntries + (u32)g_HangarDriftB * 0x260 + 4), NULL, 0x60000, 0);
+    if (g_HangarObjCount == 0x30)
+        Model_SetDrawFlags(*(u8**)(g_HangarEntries + (u32)RE_GLOBAL(0x0064869C, u16) * 0x260 + 4), NULL, 0x60000, 0);
+    for (u32 i = 0; i < 6; i++) {
+        u8* r = (u8*)0x00648500 + i * 0x24;
+        crt_sprintf(buf, "camroute_%ld", i);
+        spl = Actor_GetPosition(RE_GLOBAL(0x006486C4, void*), r, buf);
+        if (spl == NULL)
+            gsys_AssertFail("s", HI_FILE, 0x2d2);
+        *(u32*)(r + 0xc) = (u32)(spl + 0x10);
+        Spline_EvalOffset(r, *(f32**)(r + 0xc), (HalVec3*)(r + 0x10));
+        *(u32*)(r + 0x1c) = *(u32*)(spl + 0x40);
+        *(u32*)(r + 0x20) = *(u32*)(spl + 0x44);
+    }
+    for (u32 i = 0; i < 9; i++) {
+        u8* loc;
+        if (i < 8) {
+            crt_sprintf(buf, "camstart_%ld", i);
+            loc = Actor_FindIn(RE_GLOBAL(0x006486C4, void*), buf);
+            if (loc == NULL)
+                gsys_AssertFail("loc", HI_FILE, 0x2e2);
+            *(u32*)(0x006483A0 + i * 0xc) = *(u32*)(loc + 0x10);
+            *(u32*)(0x006483A4 + i * 0xc) = *(u32*)(loc + 0x14);
+            *(u32*)(0x006483A8 + i * 0xc) = *(u32*)(loc + 0x18);
+        }
+        if (i < 9) {
+            crt_sprintf(buf, "camwatch_%ld", i);
+            loc = Actor_FindIn(RE_GLOBAL(0x006486C4, void*), buf);
+            if (loc == NULL)
+                gsys_AssertFail("loc", HI_FILE, 0x2e9);
+            *(u32*)(0x00648330 + i * 0xc) = *(u32*)(loc + 0x10);
+            *(u32*)(0x00648334 + i * 0xc) = *(u32*)(loc + 0x14);
+            *(u32*)(0x00648338 + i * 0xc) = *(u32*)(loc + 0x18);
+        }
+    }
+    Audio_PushGroup(3);
+    Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), 3);
+    Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), 4);
+    RE_GLOBAL(0x00648408, u32) = sndSeqPlay(3, 3, Audio_GetSongData(3), NULL);
+    sndVolume(0x7a, 0xfa, 0xfe);
+    sndVolume(0x7a, 0x1964, 0xfd);
+    RE_GLOBAL(0x00648128, u32) = sndFXStart(0x15, 0x50, 0x40);
+    for (u32 i = 1; i <= 8; i++) {
+        u8* e = HI_ENT(i);
+        u16 fx;
+        switch (HI_TABLE_KIND[i]) {
+        case 0: fx = 0xe; break;
+        case 1: fx = 0x11; break;
+        case 2: fx = 0xf; break;
+        case 3: fx = 0x12; break;
+        case 4: fx = 0x13; break;
+        case 5: fx = 0x2e; break;
+        case 6: fx = 7; break;
+        case 8: fx = 0x6f; break;
+        default:
+            *(u32*)(e + 0x218) = 0;
+            *(u16*)(e + 0x254) = 0x100;
+            continue;
+        }
+        sndAddEmitter(e + 0x210, (HalVec3*)(e + 0xc), (HalVec3*)(e + 0x24), 10.0f, 0.7f, 0xf, fx, 0x5a, 0);
+        e[0x25b] = 0x5a;
+        *(u16*)(e + 0x254) = 0x100;
+    }
+    RE_GLOBAL(0x00648304, u8) = 0;
+    RE_GLOBAL(0x006486B0, u8) = 0;
+    Hangar_Draw(index);
+    for (u32 i = 1; i <= 8; i++) {
+        u8* e = HI_ENT(i);
+        if (*(u16*)(e + 0x40) & 0x200)
+            *(void**)(e + 0x1f4) = Glow_Create(*(u8**)(e + 4));
+        Hangar_InitList((u32*)(e + 0x48), (u16)g_ShadowMaterials[RE_ARRAY(0x005F1B90, u8)[i]], 0x005F1C08);
+        RE_ARRAY(0x0064840C, u32)[i] = 0;
+    }
+    Font_LoadEffectMaterials(0);
+    Font_Load(g_HangarPool, 0, 3, 0x80);
+    Font_Load(g_HangarPool, 2, 3, 0x80);
+    Font_AddLayersToPool(0, 0xa);
+    Font_AddLayersToPool(2, 0xa);
+    Font_SetLayoutMode(2, 0x280, 0);
+    Font_SetLayerColour(0, 0, (u8*)0x005F1C00);
+    Font_SetLayerColour(0, 1, g_LabelColour);
+    Font_SetLayerColour(0, 2, g_LabelColour);
+    Font_SetText(0, TextRes_GetString(0x38), 0, -0x140, -0xa3);
+    RE_GLOBAL(0x00648494, FontFade*) = FontFade_Create(0, TextRes_GetString(HI_TABLE_KIND[g_HangarPlayerEntry] + 0x18), 0x10, 1, -0x140, 0x75);
+    Font_SetLayerColour(2, 0, g_LabelColour);
+    Font_SetText(2, TextRes_GetString(0x35), 0, -0x140, -0x82);
+    Hangar_CreateLabel(index, HI_TABLE_KIND[g_HangarPlayerEntry]);
+}
+RE_HOOK(0x004413D5, Hangar_Init);
