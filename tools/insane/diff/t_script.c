@@ -132,11 +132,12 @@ typedef struct { uint32_t addr; int from; } Ign;
 static Ign ign[512]; static int nign; static long ign_total;
 typedef struct { uint32_t addr, val; int at; } Poke;
 static Poke pokes[64]; static int npoke;
+static int stop_at;   // stop a replay after this many records, -1: run to the end
 static uint64_t hash_words(const void* p, size_t n, uint64_t h){ const uint32_t* w=p; for(size_t i=0;i<n/4;i++){ h=(h^w[i])*0x9E3779B97F4A7C15ull; h^=h>>29; } return h; }
 // hash of [p,p+n) with the ignored words (active at record rec) zeroed
 static uint64_t hash_region(const void* p, size_t n, uint64_t h, int rec){
-  uint32_t sv[64]; int idx[64], k=0;
-  for(int i=0;i<nign&&k<64;i++) if(ign[i].from<=rec && ign[i].addr>=(uint32_t)p && ign[i].addr<(uint32_t)p+n){ idx[k]=i; sv[k]=*(uint32_t*)ign[i].addr; *(uint32_t*)ign[i].addr=0; k++; }
+  uint32_t sv[512]; int idx[512], k=0;   // as large as ign[]: a smaller limit left words unmasked and failed long scripts
+  for(int i=0;i<nign;i++) if(ign[i].from<=rec && ign[i].addr>=(uint32_t)p && ign[i].addr<(uint32_t)p+n){ idx[k]=i; sv[k]=*(uint32_t*)ign[i].addr; *(uint32_t*)ign[i].addr=0; k++; }
   h=hash_words(p,n,h);
   for(int j=0;j<k;j++) *(uint32_t*)ign[idx[j]].addr=sv[j];
   return h; }
@@ -191,7 +192,9 @@ static void tr_add(Trace* t, int rc){
   r->ah=hash_region((void*)ARENA,*brk_-ARENA,3,t->n-1); r->brk=*brk_;
   if(t->logn+loglen+1>t->logcap){ t->logcap=(t->logn+loglen)*2+4096; t->log=realloc(t->log,t->logcap); }
   memcpy(t->log+t->logn,logbuf,loglen); t->logn+=loglen; t->log[t->logn]=0; loglen=0; logbuf[0]=0;
-  for(int i=0;i<npoke;i++) if(pokes[i].at==t->n-1) *(uint32_t*)pokes[i].addr=pokes[i].val; }
+  for(int i=0;i<npoke;i++) if(pokes[i].at==t->n-1) *(uint32_t*)pokes[i].addr=pokes[i].val;
+  // a replay stops exactly at its record: several records can follow each other without a stop check in run_program1
+  if(crash_armed&&stop_at>0&&t->n==stop_at) siglongjmp(crash_env,2); }
 
 // coverage of interpreter states (sampled at every step boundary, from the thread array)
 static uint32_t cov_state[256], cov_rc[512];
@@ -213,7 +216,7 @@ typedef void (*Fn)(void);
 #define g_dbgflags   RE_GLOBAL(0x006B4924, u32)
 
 // Runs the driver program of one case under cfg. stop >= 0: stop after that many records (state left in place).
-static int stop_at; static int tag_mode;
+static int tag_mode;
 static void sample_cov(void){
   for(int i=0;i<8;i++){ ClamiThread* t=(ClamiThread*)((u8*)THREADS+i*0x54c4); if(t->codeIndex){ int d=t->exec.depth; if(d>=0&&d<50) cov_state[t->exec.nest[d].state&255]++; } } }
 static void on_segv(int sig, siginfo_t* si, void* uc){ (void)uc; crash_sig=sig; crash_addr=(sig==SIGFPE)?0:si->si_addr; if(crash_armed) siglongjmp(crash_env,1); fflush(stdout); fprintf(stderr,"unexpected fault at %p\n",si->si_addr); _exit(99); }
@@ -221,7 +224,8 @@ static int run_program1(Case* c, Cfg cfg, Trace* tr);
 // A crash inside the interpreter (a script dereferencing a bad pointer) is an outcome like any other: both
 // sides must fault at the same address.
 static int run_program(Case* c, Cfg cfg, Trace* tr){
-  if(sigsetjmp(crash_env,1)){ crash_armed=0; logf_("CRASH sig %d addr %p\n",crash_sig,crash_addr); tr_add(tr,-999); return 2; }
+  int j=sigsetjmp(crash_env,1); if(j==2){ crash_armed=0; return 1; }
+  if(j){ crash_armed=0; logf_("CRASH sig %d addr %p\n",crash_sig,crash_addr); tr_add(tr,-999); return 2; }
   crash_armed=1; int r=run_program1(c,cfg,tr); crash_armed=0; return r; }
 // Symbol table persistence through the SYMTABLE vtable (Save/Load/Dump): file bytes, return codes and the
 // tables after a reload must be identical; then truncated, corrupted and allocation-failing loads.
