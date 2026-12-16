@@ -1188,3 +1188,99 @@ void __cdecl Cutscene_SetupWorld(u32 level)
     Speech_Init(0, RE_GLOBAL(0x00704252, u8));
 }
 RE_HOOK(0x0042A465, Cutscene_SetupWorld);
+
+RE_FUNC(0x00568C50, void, __fastcall, hal_QuatFromAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
+RE_FUNC(0x00568400, void, __fastcall, hal_MtxInverse, (HalMatrix* out, HalMatrix* in));
+RE_FUNC(0x0045D488, s32, __cdecl, Audio_PushGroup, (s32 groupId));
+RE_FUNC(0x0045D4B4, s32, __cdecl, Audio_LoadSong, (u32 thread, s32 songId));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
+
+// 0042d5f0: prepare the sound side of a script. Script records of kind 1 (sound requests, id in
+// the low word of +8; bit 16 = "group already pushed", bit 17 = "song already loaded") are walked:
+// each distinct sound group is pushed once (count 006477a4) and each distinct song loaded once
+// (ids kept at 00646258, count 006465a0); the bit flags are cleared at the end again. Then the
+// two music volume groups 0xfe/0xfd are set to 0x7b/0x7f.
+void __cdecl Cutscene_ResetState(u8* script)
+{
+    u16* idTable = (u16*)0x005ECE10;
+    RE_GLOBAL(0x006465A0, u32) = 0;
+    RE_GLOBAL(0x006477A4, u32) = RE_GLOBAL(0x006465A0, u32);
+    u32 count = *(u16*)(script + 0x4e);
+    for (u32 i = 0; i < count; i++) {
+        u32* r = (u32*)(script + 0x58 + i * 0x18);
+        if (r[0] == 1)
+            r[2] &= 0xffff;
+    }
+    for (u32 i = 0; i < *(u16*)(script + 0x4e); i++) {
+        u32* r = (u32*)(script + 0x58 + i * 0x18);
+        if (r[0] != 1)
+            continue;
+        if ((r[2] & 0x10000) != 0x10000) {
+            u32 snd = idTable[(r[2] & 0xffff) * 2];
+            s32 group = Cutscene_FindGroup(snd);
+            Audio_PushGroup(group);
+            RE_GLOBAL(0x006477A4, u32)++;
+            for (u32 j = i + 1; j < *(u16*)(script + 0x4e); j++) {
+                u32* r2 = (u32*)(script + 0x58 + j * 0x18);
+                if (r2[0] == 1 && Cutscene_FindGroup(idTable[(r2[2] & 0xffff) * 2]) == group)
+                    r2[2] |= 0x10000;
+            }
+        }
+        if ((r[2] & 0x20000) != 0x20000) {
+            u32 snd = idTable[(r[2] & 0xffff) * 2];
+            Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), (s32)snd);
+            ((u32*)0x00646258)[RE_GLOBAL(0x006465A0, u32)] = snd;
+            RE_GLOBAL(0x006465A0, u32)++;
+            for (u32 j = i + 1; j < *(u16*)(script + 0x4e); j++) {
+                u32* r2 = (u32*)(script + 0x58 + j * 0x18);
+                if (r2[0] == 1 && (r2[2] & 0xffff) == (r[2] & 0xffff))
+                    r2[2] |= 0x20000;
+            }
+        }
+    }
+    sndVolume(0x7b, 0xfa, 0xfe);
+    sndVolume(0x7f, 0xfa, 0xfd);
+    for (u32 i = 0; i < *(u16*)(script + 0x4e); i++) {
+        u32* r = (u32*)(script + 0x58 + i * 0x18);
+        if (r[0] == 1)
+            r[2] &= 0xffff;
+    }
+}
+RE_HOOK(0x0042D5F0, Cutscene_ResetState);
+
+// 0042abe1: evaluate the cutscene camera for track set `cam` of `script` at time t: position
+// (view+0x20, scratch 00647638.. scaled by 0.25 for the Y-wing model), orientation as an axis/angle
+// (roll 2.5 duration tracks) turned into the matrix `m` (scaled to the letterboxed aspect), its
+// inverse into view+0x2c. Positions the Y-wing prop and returns the position vector.
+f32* __cdecl Cutscene_CreateInstance(u8* view, u8* script, u32 cam, HalMatrix* m, f32 t)
+{
+    #define CAM_TRACK(off) ((const f32*)(script + 0x25ac + *(u32*)(script + (cam & 0xff) * 0x20 + (off)) * 12))
+    f32* pos = (f32*)0x00647638;
+    f32 angle, ax[3];
+    Cutscene_PlaceObject(CAM_TRACK(0x1334), (f32*)(view + 0x20), t, 8.0f, 1);
+    Cutscene_PlaceObject(CAM_TRACK(0x1318), &pos[0], t, 8.0f, 0);
+    Cutscene_PlaceObject(CAM_TRACK(0x131c), &pos[1], t, 8.0f, 0);
+    Cutscene_PlaceObject(CAM_TRACK(0x1320), &pos[2], t, 8.0f, 0);
+    Cutscene_PlaceObject(CAM_TRACK(0x1330), &angle, t, 2.5f, 1);
+    Cutscene_PlaceObject(CAM_TRACK(0x1324), &ax[0], t, 2.5f, 1);
+    Cutscene_PlaceObject(CAM_TRACK(0x1328), &ax[1], t, 2.5f, 1);
+    Cutscene_PlaceObject(CAM_TRACK(0x132c), &ax[2], t, 2.5f, 1);
+    #undef CAM_TRACK
+    pos[0] = (f32)((double)pos[0] * (double)0.25f);
+    pos[1] = (f32)((double)pos[1] * (double)0.25f);
+    pos[2] = (f32)((double)pos[2] * (double)0.25f);
+    f32 aspect = (f32)((double)RE_GLOBAL(0x00646250, u16) / (double)RE_GLOBAL(0x006475C4, u16));
+    hal_MtxSetScale(m, aspect, aspect, 1.0f);
+    HalQuat q;
+    hal_QuatFromAxisAngle(&q, (HalVec3*)ax, angle);
+    hal_MtxMulQuat(m, &q);
+    hal_MtxAddTranslation(m, pos[0], pos[1], pos[2]);
+    *(u32*)0x00705004 = 0x00647658;
+    *(u32*)0x00647668 = *(u32*)&pos[0];
+    *(u32*)0x0064766C = *(u32*)&pos[1];
+    *(u32*)0x00647670 = *(u32*)&pos[2];
+    hal_MtxInverse((HalMatrix*)(view + 0x2c), m);
+    Cutscene_UpdateYWing(pos, &q);
+    return pos;
+}
+RE_HOOK(0x0042ABE1, Cutscene_CreateInstance);
