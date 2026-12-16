@@ -16,8 +16,8 @@ enum { kTimerSlots = 20, kTickMs = 16, kTickIncrement = 0x4DAE /* 1193180 / 60 *
 #define g_timerMemory           RE_GLOBAL(0x006CF678, MemoryVtbl *)
 #define g_timerRate             RE_GLOBAL(0x006CF67C, s32)        // Hz, default 300
 #define g_timerWakeEvent        RE_GLOBAL(0x006CF680, HANDLE)
-#define g_timerJmpBuf           RE_GLOBAL(0x006CF688, MsvcJmpBuf)
-#define g_timerJmpBuf2          RE_GLOBAL(0x006CF6C8, MsvcJmpBuf)
+#define g_timerJmpBuf           RE_GLOBAL(0x006CF688, struct MsvcJmpBuf)
+#define g_timerJmpBuf2          RE_GLOBAL(0x006CF6C8, struct MsvcJmpBuf)
 #define g_timerTime             RE_GLOBAL(0x006CF708, s32)
 #define g_timerUnk710           RE_GLOBAL(0x006CF710, s32)
 #define g_timerUnk714           RE_GLOBAL(0x006CF714, s32)
@@ -326,29 +326,32 @@ void __cdecl Timer_Tick(void)
 RE_HOOK(0x00552DEF, Timer_Tick);
 
 // @ 0x00553101  Timer_DispatchDeferred
-// Vestige of a setjmp/longjmp task switcher. g_timerResumeFlag and g_timerDeferredSkip are written nowhere else
-// (checked over the whole EXE: only this function touches them, and only to zero them), so the real path is: run
-// Timer_RunDeferred, copy g_timerUnk714 to g_timerUnk710, longjmp back to the function's own setjmp, clear
-// g_timerPending. The two jump buffers (006cf688, 006cf6c8) are used by this function only, and the longjmp lands in
-// the same frame, so the C version needs neither (their contents are not observable). Hooked on that basis. The
-// original longjmps into the never-saved g_timerJmpBuf2 when g_timerResumeFlag is set (would crash); here it returns.
+// Vestige of a setjmp/longjmp task switcher, kept as the original has it: setjmp on g_timerJmpBuf (the MSVC runtime's
+// _setjmp3 with count 0, which is what mingw's setjmp macro calls too), and a longjmp back to it from the same
+// frame after the deferred timers ran. g_timerResumeFlag and g_timerDeferredSkip are written nowhere else in the
+// EXE (only zeroed), so the longjmp into g_timerJmpBuf2 (never saved anywhere) is not reached in practice; it is
+// still written as the original does. The buffers are the original's own (006cf688, 006cf6c8).
 void __cdecl Timer_DispatchDeferred(void)
 {
-    if (g_timerDeferredSkip != 0 && --g_timerDeferredSkip != 0)
-        return;
-    if (g_timerResumeFlag != 0) {
-        // Original: g_timerResumeFlag = 0; g_timerInDeferred = 1; longjmp(g_timerJmpBuf2, 1) into a
-        // context that is never saved anywhere in the game.
+    if (g_timerDeferredSkip != 0) {
+        g_timerDeferredSkip = g_timerDeferredSkip - 1;
+        if (g_timerDeferredSkip != 0)
+            return;
+    }
+    if (setjmp((int *)&g_timerJmpBuf) == 0) {
+        if (g_timerResumeFlag != 0) {
+            g_timerResumeFlag = 0;
+            g_timerInDeferred = 1;
+            longjmp((int *)&g_timerJmpBuf2, 1);
+        }
         g_timerResumeFlag = 0;
         g_timerInDeferred = 1;
-        return;
+        Timer_RunDeferred();
+        g_timerInDeferred = 0;
+        g_timerUnk710 = g_timerUnk714;
+        longjmp((int *)&g_timerJmpBuf, 2);
     }
-    g_timerResumeFlag = 0;
-    g_timerInDeferred = 1;
-    Timer_RunDeferred();
-    g_timerInDeferred = 0;
-    g_timerUnk710 = g_timerUnk714;
-    g_timerPending = 0; // after the longjmp back to the setjmp
+    g_timerPending = 0;
 }
 RE_HOOK(0x00553101, Timer_DispatchDeferred);
 
