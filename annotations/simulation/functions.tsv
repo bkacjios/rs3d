@@ -363,26 +363,26 @@
 004cea38	Sky_SetupSun	void __cdecl Sky_SetupSun(HalVec3 *out, f32 scale, f32 rx, f32 ry, f32 rz)	moon/sun direction from the level light direction; quirk: zero test checks x twice
 004ceb01	Sky_DrawSunFlare	void __cdecl Sky_DrawSunFlare(void *vars, void *view)	[I] lens flare in screen space
 # --- src/world/tile_cache.c
-004cf5e0	TileCache_Init	void __cdecl TileCache_Init(void)	cached_tiles_pool, cnorm_pool, tile_dcol_bufs
+004cf5e0	TileCache_Init	void __cdecl TileCache_Init(s32 count)	cached_tiles_pool, cnorm_pool (2 blocks of 5 normals per tile), tile_dcol_bufs
 004cf964	TileCache_Free	void __cdecl TileCache_Free(void)	
 004cf997	TileCache_Nop1	void __cdecl TileCache_Nop1(void)	
 004cf99c	TileCache_Nop2	void __cdecl TileCache_Nop2(void)	
 004cf9a1	TileCache_Nop3	void __cdecl TileCache_Nop3(void)	
-004cf9a6	TileCache_Build	void __cdecl TileCache_Build(void *tile)	[I]
-004cfe84	TileCache_Recurse	void __cdecl TileCache_Recurse(void *tile)	[I]
-004d01ca	TileCache_Subdivide	void __cdecl TileCache_Subdivide(void *tile)	[I]
+004cf9a6	TileCache_Get	void * __cdecl TileCache_Get(s32 x, s32 z, s32 useExisting)	(was TileCache_Build) cached tile of a map cell; NULL when the pool is exhausted
+004cfe84	TileCache_GetOutside	void * __cdecl TileCache_GetOutside(s32 x, s32 z)	(was TileCache_Recurse) copy of the nearest edge tile for a cell outside the map
+004d01ca	TileCache_Touch	void __cdecl TileCache_Touch(void *tile, f32 use)	(was TileCache_Subdivide) moves the tile to list 0, enters it in the map the first time, looks up its material
 004d079b	TileCache_Age	void * __cdecl TileCache_Age(void)	per frame: list 2 (unused 2 frames) joins the reusable list, lists 0/1 age; returns the pool (unused)
 # --- src/world/tile_light.c
-004d0920	TileLight_Point	void __cdecl TileLight_Point(void *tile, void *light)	[I]
-004d0d89	TileLight_Shade	u32 __cdecl TileLight_Shade(void *a)	[I]
-004d0eba	TileLight_Spot	void __cdecl TileLight_Spot(void *tile, void *light)	[I]
-004d139e	TileLight_Directional	void __cdecl TileLight_Directional(void *tile, void *light)	[I]
-004d1d3b	TileLight_Shadow	void __cdecl TileLight_Shadow(void *tile, void *light)	[I]
-004d27e1	TileLight_ShadowSpan	void __cdecl TileLight_ShadowSpan(void *a)	[I]
-004d2ba7	TileLight_Precalc	void __cdecl TileLight_Precalc(void *map)	[I]
-004d3101	TileLight_ApplyTile	void __cdecl TileLight_ApplyTile(void *tile)	[I]
-004d3205	TileLight_UpdateTile	void __cdecl TileLight_UpdateTile(void *tile)	[I]
-004d3e73	TileLight_Fade	void __cdecl TileLight_Fade(void *tile)	[I]
+004d0920	TileNorm_Corners	void __cdecl TileNorm_Corners(void *tile, void *map)	(was TileLight_Point) normals of vertices 0,4,20,24
+004d0d89	TileNorm_Reclaim	u32 __cdecl TileNorm_Reclaim(void)	(was TileLight_Shade) takes normal blocks from reusable tiles until 10 are free; 0 = not enough
+004d0eba	TileNorm_Middles	void __cdecl TileNorm_Middles(void *tile, void *map)	(was TileLight_Spot) normals of vertices 2,10,12,14,22
+004d139e	TileNorm_Rest	void __cdecl TileNorm_Rest(void *tile, void *map)	(was TileLight_Directional) the other 16 vertex normals
+004d1d3b	TileLight_Bake	void __cdecl TileLight_Bake(void *tile)	(was TileLight_Shadow) sun + up to 9 static lights into the tile's vertex colours
+004d27e1	TileLight_BakeVertex	void __cdecl TileLight_BakeVertex(u8 *out, HalVec3 *n, void **lights, f32 x, f32 y, f32 z)	(was TileLight_ShadowSpan) ambient + sun + lights, clamped
+004d2ba7	TileLight_AddToMap	s32 __cdecl TileLight_AddToMap(void *light, s32 add)	(was TileLight_Precalc) counts the cells a static light reaches, links it into them when add is set
+004d3101	TileLight_UpdateCopy	void __cdecl TileLight_UpdateCopy(void *tile)	(was TileLight_ApplyTile) colours of a tile copy outside the map = its owner's
+004d3205	TileLight_UpdateTile	void __cdecl TileLight_UpdateTile(void *tile)	vertex colours of a visible tile: rebake when detail rises, add up to 8 dynamic lights
+004d3e73	TileLight_AddLights	void __cdecl TileLight_AddLights(u8 *out, HalVec3 *n, void **lights, u8 *base, f32 x, f32 y, f32 z)	(was TileLight_Fade) base colour + dynamic point lights, clamped
 004d40e1	Shockwave_Handler	s32 __cdecl Shockwave_Handler(GameObj *obj, s16 msg, void *data)	ground ripple / shockwave object [I]
 004d4774	Shockwave_Deform	void __cdecl Shockwave_Deform(void *vars, f32 dt)	[I]
 004d4c90	L3d_MarkTiles8000	void __cdecl L3d_MarkTiles8000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordA) map cells in the world rectangle |= 0x8000, tile record flag |= 1

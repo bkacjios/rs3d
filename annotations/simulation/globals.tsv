@@ -67,3 +67,18 @@
 005fa1e8	g_HudHealthPal	u8[5][8]	craft icon colours: [0] crash grace, [1..4] full to empty
 005fa2c0	g_HudMenus	HudMenuItem[]	pause menus 0..4 at 005fa2c0/330/388/430/478, 8 B rows ended by flags 0xffff
 005fa530	g_LogoDir	HalVec3	pause logo light direction (Hud_Draw)
+00703fa8	g_MapCells	u16 *	per cell: first map node, bit 15 = cached tile
+00703fac	g_WorldCodes	u16 *	tile code pairs; 0x8000 in the first redirects
+00703fe8	g_WorldSun	void *	TileLightRec of the sun (direction at +0x10)
+00703f8c	g_MapNodes	void *	map_nodes_pool (12-byte MapNode)
+00703dcc	g_MapNodeFree	u16	first free map node
+00704034	g_TilePool	void *	cached_tiles_pool (0xb8-byte CachedTile)
+0064c734	g_TilePoolCount	s32	
+00704024	g_CnormPool	HalVec3 *	cnorm_pool: blocks of 5 normals from index 1
+0070400c	g_CnormFree	u16 *	stack of free normal blocks
+0070402c	g_CnormFreeCount	u16	
+00704020	g_CnormCount	s32	
+00704010	g_DynColorMax	s32	dynamic vertex colour blocks per frame
+00704018	g_DynColorBufs	u8 *[2]	tile_dcol_bufs
+00704028	g_DynColorFree	s32	blocks left this frame
+00704030	g_DynColorBuf	u8 *	this frame's buffer
