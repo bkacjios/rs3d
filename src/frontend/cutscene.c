@@ -1810,3 +1810,52 @@ void __cdecl Cutscene_UpdateTracks(CsNode** view, u8* script, f32 dt, f32 glowDt
     }
 }
 RE_HOOK(0x0042BCF4, Cutscene_UpdateTracks);
+
+RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp,
+                                                     u32 flags, u16 fxId, u8 maxVol, u8 minVol));
+RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp,
+                                                       u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
+RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener,
+        (void* li, f32* pos, f32* dir, f32* heading, f32* up, f32 frontSurDis, f32 backSurDis, f32 soundSpeed, u32 flags, u8 vol));
+
+// 0042de1f: give every craft slot with flag 2 in byte +3 a looping 3D sound emitter (+0xbc) at its
+// position (+0x70), chosen by its type (+2): types 0..6 use sndAddEmitter, 7..10, 0xe and 0xf..0x11 the Ex
+// variant with voice-limit group 1; 0xb..0xd and above 0x11 get none. Stores the volume (+0x100). Then register the camera `view` as the listener (position
+// +0x24, forward = column 2 of the orientation, up = negated column 1) and remember its position
+// (00646230) for Cutscene_UpdateSound3D.
+void __cdecl Cutscene_UpdateListener(u8* script, f32* view)
+{
+    HalVec3 still = {0.0f, 0.0f, 0.0f};
+    for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8* slot = g_CsSlots + i * 0x13c;
+        if (!(slot[3] & 2))
+            continue;
+        slot[0x100] = 0;
+        void* em = slot + 0xbc;
+        HalVec3* pos = (HalVec3*)(slot + 0x70);
+        switch (slot[2]) {
+        case 0:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x0f, 0x78, 0); slot[0x100] = 0x5a; break;
+        case 1:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x12, 0x78, 0); slot[0x100] = 0x64; break;
+        case 2:  sndAddEmitter(em, pos, &still, 10.0f, 0.5f, 0xf, 0x0e, 0x78, 0); slot[0x100] = 0x64; break;
+        case 3:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x11, 0x78, 0); slot[0x100] = 0x64; break;
+        case 4:  sndAddEmitter(em, pos, &still, 10.0f, 0.0f, 0xf, 0x13, 0x78, 0); slot[0x100] = 0x5a; break;
+        case 5:  sndAddEmitter(em, pos, &still, 12.0f, 0.6f, 0xf, 0x2e, 0x78, 0); slot[0x100] = 0x78; break;
+        case 6:  sndAddEmitter(em, pos, &still, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0); slot[0x100] = 0x6e; break;
+        case 7: case 8: case 9: case 10:
+                 sndAddEmitterEx(em, pos, &still, 21.0f, 0.6f, 0xf, 7, 1, 0x7f, 0x28); slot[0x100] = 0x7f; break;
+        case 0xe:
+                 sndAddEmitterEx(em, pos, &still, 34.0f, 0.8f, 0xf, 0x38, 1, 0x7f, 0x50); slot[0x100] = 0x7f; break;
+        case 0xf: case 0x10: case 0x11:
+                 sndAddEmitterEx(em, pos, &still, 10.0f, 0.4f, 0xf, 0x39, 1, 0x5a, 0x28); slot[0x100] = 0x78; break;
+        default: break;
+        }
+    }
+    HalVec3 eye = {view[9], view[10], view[11]};
+    HalVec3 dir = {view[2], view[5], view[8]};
+    HalVec3 up = {-view[1], -view[4], -view[7]};
+    sndAddListener((void*)0x00647538, (f32*)&eye, (f32*)&dir, (f32*)&dir, (f32*)&up, 2.0f, 2.0f, 50.0f, 1, 0x7f);
+    ((f32*)0x00646230)[0] = eye.x;
+    ((f32*)0x00646230)[1] = eye.y;
+    ((f32*)0x00646230)[2] = eye.z;
+}
+RE_HOOK(0x0042DE1F, Cutscene_UpdateListener);
