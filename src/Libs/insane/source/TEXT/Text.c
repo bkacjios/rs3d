@@ -6,9 +6,8 @@
 // double-byte reading of the next pair). TEXT_RAW (0x80) prints '^' as is.
 //
 // Rewritten here: module plumbing, font set open/close, GetWidth/GetHeight, DrawChar, DrawStringF,
-// the built-in glyph and the foreign (double-byte) font loader. NOT rewritten (still run from the
-// EXE, and share g_textCurFont / g_textRawMode by address): Text_DrawString 00554350 (word wrap,
-// alignment), Text_DrawLine 00555230 and Text_DrawLineBuiltin 0055587d.
+// the built-in glyph, the foreign (double-byte) font loader, and the three drawing functions
+// Text_DrawString (word wrap, alignment), Text_DrawLine and Text_DrawLineBuiltin.
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -48,9 +47,11 @@ RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect,
         (InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 // Double-byte lead byte test for the foreign font type (0 Shift-JIS, 1 Korean, 2 Chinese).
 RE_FUNC(0x00556335, u32, __cdecl, Text_IsLeadByte, (u32 c, s32 type));
-RE_FUNC(0x00554350, s32, __cdecl, Text_DrawStringOrig,
-        (TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 color, u32 bg, u32 flags,
-         InsaneRect *bounds, const char *s));
+// Double-byte glyph blit (gui_cjk.c, fett); `color` is passed as a pointer (original), c1/c2 are the two bytes.
+RE_FUNC(0x00555E40, void, __cdecl, Text_BlitForeignGlyph,
+        (void *fontData, s32 type, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 *color, u32 bg,
+         u32 flags, u32 c1, u32 c2));
+RE_FUNC(0x005A24A0, s32, __cdecl, Text_Sscanf, (const char *buf, const char *fmt, ...));
 
 s32 __cdecl Text_LoadForeignFont(const char *fileName, s32 type, void **data, s32 *width, s32 *height,
                                  ResourceVtbl *res);
@@ -61,6 +62,12 @@ s32 __cdecl Text_OpenFont(TextFont **font, const char *name, s32 index);
 s32 __cdecl Text_GetWidthN(TextFont *set, const char *s, s32 len);
 s32 __cdecl Text_GetHeightN(TextFont *set, const char *s, s32 len);
 u8 __cdecl Text_DrawBuiltinGlyph(u8 *bits, s32 x, s32 y, u8 fg, u8 bg, s32 pitch, u8 c);
+s32 __cdecl Text_DrawString(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 color, u32 bg,
+                            u32 flags, InsaneRect *bounds, const char *s);
+s32 __cdecl Text_DrawLine(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 flags, u32 color,
+                          u32 bg, u32 *curColor, const char *s, s32 len);
+void __cdecl Text_DrawLineBuiltin(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 *color, u32 bg,
+                                  const char *s, s32 len);
 
 // @ 0x005532f0  Text_Register   (LECMODULE=insane_text, TEXT=insane)
 s32 __cdecl Text_Register(LecShareHost *host, void *param)
@@ -520,6 +527,382 @@ void __cdecl Text_DrawChar(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s3
 }
 RE_HOOK(0x00554FFD, Text_DrawChar);
 
+// @ 0x00554350  Text_DrawString   (TEXT+0x18)
+// Draws `s` with the font set at (x, y) and returns the y below the text. flags: 1 centre about x, 2 right
+// aligned at x, 4 word wrap inside `bounds`, 0x40 centre vertically about y, 0x100 (with 4) do not clamp y,
+// 0x10 fill the glyph background, 0x80 raw. bounds == 0: the whole bitmap. Lines are drawn by Text_DrawLine;
+// ^fNN changes g_textCurFont and the following lines keep that font.
+// Quirks kept: without word wrap the left-aligned branch draws a line even when y is below the bounds, the
+// other two skip the draw; with word wrap at most 1500 lines are kept (later text is dropped).
+s32 __cdecl Text_DrawString(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 color, u32 bg,
+                            u32 flags, InsaneRect *bounds, const char *s)
+{
+    enum { kMaxLines = 1500 };
+    TextFont *font = set;
+    u32 curColor = color; // ^cNNN / ^rRRGGBBAA change it for the rest of the text
+    InsaneRect fullClip;
+    InsaneRect fullBounds;
+    s32 starts[kMaxLines + 1]; // first character of each wrapped line
+    s32 lens[kMaxLines];
+    s32 widths[kMaxLines];
+    s32 heights[kMaxLines];
+
+    if (s == 0)
+        return y;
+    g_textRawMode = flags & 0x80;
+    if (font == (TextFont *)-1)
+        font = g_textDefaultFontSet;
+    const s32 slen = (s32)strlen(s);
+    if (clip == 0) {
+        fullClip = (InsaneRect){0, 0, bm->width, bm->height};
+        clip = &fullClip;
+    }
+    if (bounds == 0) {
+        fullBounds = (InsaneRect){0, 0, bm->width, bm->height};
+        bounds = &fullBounds;
+    }
+    g_textCurFont = font;
+    const s32 boundsRight = bounds->x + bounds->w;
+    const s32 boundsBottom = bounds->y + bounds->h;
+
+    if (flags & TEXT_WRAP) {
+        const s32 maxWidth = bounds->w;
+        s32 lineWidth = 0; // width of the line being built
+        s32 count = 0;
+        s32 pos = -1; // the separator that ended the previous word
+        starts[0] = 0;
+        while (pos < slen) {
+            // the separator run (blanks and 0xfe) and the word after it
+            s32 wordStart = pos + 1;
+            while (s[wordStart] == ' ' || (u8)s[wordStart] == 0xfe)
+                wordStart++;
+            const s32 gapWidth = pos >= 0 ? Text_GetWidthN(g_textCurFont, s + pos, wordStart - pos) : 0;
+            s32 wordEnd = wordStart;
+            while (!(s[wordEnd] == ' ' || (u8)s[wordEnd] == 0xfe || s[wordEnd] == 0 || s[wordEnd] == '\n' ||
+                     wordEnd >= slen))
+                wordEnd++;
+            const s32 wordWidth = wordEnd > wordStart ? Text_GetWidthN(g_textCurFont, s + wordStart, wordEnd - wordStart) : 0;
+            if (lineWidth + gapWidth + wordWidth > maxWidth && lineWidth != 0) {
+                if (count < kMaxLines) {
+                    widths[count] = lineWidth;
+                    lens[count] = pos - starts[count];
+                    count++;
+                }
+                lineWidth = wordWidth;
+                starts[count] = wordStart;
+            } else {
+                lineWidth += gapWidth + wordWidth;
+            }
+            pos = wordEnd;
+            if (!(s[pos] == ' ' || (u8)s[pos] == 0xfe)) {
+                // NUL or '\n': the line ends here
+                if (count < kMaxLines) {
+                    widths[count] = lineWidth;
+                    lens[count] = pos - starts[count];
+                    count++;
+                    starts[count] = pos + 1;
+                }
+                lineWidth = 0;
+            }
+        }
+        if (lineWidth != 0 && count < kMaxLines) {
+            widths[count] = lineWidth;
+            lens[count] = pos - starts[count];
+            count++;
+        }
+
+        // line heights (a blank line, except the last, counts as one blank glyph line)
+        g_textCurFont = font;
+        s32 total = 0;
+        s32 widest = 0;
+        for (s32 i = 0; i < count; i++) {
+            if (widths[i] > widest)
+                widest = widths[i];
+            heights[i] = Text_GetHeightN(g_textCurFont, s + starts[i], lens[i]);
+            if (heights[i] == 0 && i < count - 1)
+                heights[i] = Text_GetHeightN(g_textCurFont, (const char *)0x0063A3AC /* " " */, 1);
+            total += heights[i];
+        }
+        // the original reads heights[count - 1] (count >= 1 always); half of the last line is counted
+        total += (count > 0 ? heights[count - 1] : 0) / 2;
+        if (flags & TEXT_VCENTER)
+            y -= total / 2;
+        if ((flags & 0x104) != 0x104) {
+            if (y + total > boundsBottom)
+                y = boundsBottom - total;
+            if (y < bounds->y)
+                y = bounds->y;
+        }
+        g_textCurFont = font;
+        if (flags & TEXT_CENTER) {
+            const s32 half = widest / 2;
+            if (x + half > boundsRight)
+                x = boundsRight - half;
+            if (x - half < bounds->x)
+                x = bounds->x + half;
+            for (s32 i = 0; i < count; i++) {
+                if (y <= boundsBottom)
+                    Text_DrawLine(g_textCurFont, bm, clip, x - widths[i] / 2, y, flags, color, bg, &curColor,
+                                  s + starts[i], lens[i]);
+                y += heights[i];
+            }
+        } else if (flags & TEXT_RIGHT) {
+            if (x > boundsRight)
+                x = boundsRight;
+            if (x - widest < bounds->x)
+                x = bounds->x + widest;
+            for (s32 i = 0; i < count; i++) {
+                if (y <= boundsBottom)
+                    Text_DrawLine(g_textCurFont, bm, clip, x - widths[i], y, flags, color, bg, &curColor,
+                                  s + starts[i], lens[i]);
+                y += heights[i];
+            }
+        } else {
+            if (x + widest > boundsRight)
+                x = boundsRight - widest;
+            if (x < bounds->x)
+                x = bounds->x;
+            for (s32 i = 0; i < count; i++) {
+                if (y <= boundsBottom)
+                    Text_DrawLine(g_textCurFont, bm, clip, x, y, flags, color, bg, &curColor, s + starts[i],
+                                  lens[i]);
+                y += heights[i];
+            }
+        }
+    } else {
+        if (flags & TEXT_VCENTER)
+            y -= Text_GetHeightN(font, s, slen) / 2;
+        s32 start = 0;
+        for (s32 i = 0; i <= slen; i++) {
+            if (s[i] != '\n' && s[i] != 0)
+                continue;
+            if (flags & TEXT_CENTER) {
+                const s32 width = Text_GetWidthN(font, s + start, i - start);
+                if (y <= boundsBottom)
+                    Text_DrawLine(font, bm, clip, x - width / 2, y, flags, color, bg, &curColor, s + start,
+                                  i - start);
+                y += Text_GetHeightN(font, s + start, i - start);
+            } else if (flags & TEXT_RIGHT) {
+                const s32 width = Text_GetWidthN(font, s + start, i - start);
+                if (y <= boundsBottom)
+                    Text_DrawLine(font, bm, clip, x - width, y, flags, color, bg, &curColor, s + start, i - start);
+                y += Text_GetHeightN(font, s + start, i - start);
+            } else {
+                Text_DrawLine(font, bm, clip, x, y, flags, color, bg, &curColor, s + start, i - start);
+                if (y <= boundsBottom)
+                    y += Text_GetHeightN(font, s + start, i - start);
+            }
+            font = g_textCurFont;
+            start = i + 1;
+        }
+    }
+    g_textRawMode = 0;
+    return y;
+}
+RE_HOOK(0x00554350, Text_DrawString);
+
+// @ 0x00555230  Text_DrawLine
+// One line (no '\n'): `len` characters of `s` at (x, y); returns the tallest font used + 1. *curColor is
+// the current colour (^cNNN: palette index 0..255, else `color`; ^rRRGGBBAA: hex read by sscanf and byte
+// swapped). A glyph is drawn when its frame is not above/below the bitmap (bm->height as s16 is the only
+// bound; `clip` goes to the renderer), x advances by the frame width even when it was not drawn.
+// Quirks kept: ^r writes a NUL into the string while it parses; the colour argument of the foreign glyph
+// blit is the pointer curColor; ^cNNN with non-digits gives a negative or large palette index.
+s32 __cdecl Text_DrawLine(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 flags, u32 color,
+                          u32 bg, u32 *curColor, const char *s, s32 len)
+{
+    const s32 startX = x;
+    g_textCurFont = set;
+    if (set == 0) {
+        Text_DrawLineBuiltin(bm, clip, x, y, curColor, bg, s, len);
+        return 6;
+    }
+    s32 lineHeight = g_textCurFont->height;
+    for (;;) {
+        const u8 c = (u8)*s++;
+        if (c == 0)
+            break;
+        if (len-- <= 0)
+            break;
+        if (c == '^' && g_textRawMode != 0)
+            goto draw;
+        if (c == '^') {
+            const char m = *s;
+            if (m == 0)
+                continue;
+            if (m == '^') { // "^^": a literal '^'
+                s++;
+                len--;
+                goto draw;
+            }
+            if (m == 'f') { // ^fNN
+                len -= 3;
+                if (s[1] == 0) {
+                    s += 1;
+                    continue;
+                }
+                if (s[2] == 0) {
+                    s += 2;
+                    continue;
+                }
+                const s32 index = (s[1] - 0x30) * 10 + s[2] - 0x30;
+                s += 3;
+                SelectFont(index);
+                if (lineHeight < g_textCurFont->height)
+                    lineHeight = g_textCurFont->height;
+                continue;
+            }
+            if (m == 'c') { // ^cNNN
+                len -= 4;
+                if (s[1] == 0) {
+                    s += 1;
+                    continue;
+                }
+                if (s[2] == 0) {
+                    s += 2;
+                    continue;
+                }
+                if (s[3] == 0) {
+                    s += 3;
+                    continue;
+                }
+                const s32 index = (s[1] - 0x30) * 100 + (s[2] - 0x30) * 10 + s[3] - 0x30;
+                *curColor = index < 0x100 ? (u32)index : color;
+                s += 4;
+                continue;
+            }
+            if (m == 'r') { // ^rRRGGBBAA
+                len -= 9;
+                bool complete = true;
+                for (s32 k = 1; k <= 8; k++) {
+                    if (s[k] == 0) {
+                        s += k;
+                        complete = false;
+                        break;
+                    }
+                }
+                if (!complete)
+                    continue;
+                char *text = (char *)s;
+                const char saved = text[9];
+                text[9] = 0;
+                Text_Sscanf(text + 1, "%lx", curColor);
+                const u32 v = *curColor;
+                *curColor = (v << 24) | ((v & 0xff00) << 8) | ((v >> 8) & 0xff00) | (v >> 24);
+                text[9] = saved;
+                s += 9;
+                continue;
+            }
+            if (m == 'l') { // ^l: the next double-byte pair is not read as one glyph
+                s++;
+                len--;
+                continue;
+            }
+        }
+        if (c == 0x0d || c == 0xfe)
+            continue;
+        if (c == 9) {
+            x += g_textTabWidth - (x - startX) % g_textTabWidth;
+            continue;
+        }
+        if (g_textForeignFont != 0 && *s != 0 && Text_IsLeadByte(c, g_textForeignFontType) != 0 &&
+            !(s[-2] == 'l' && s[-3] == '^')) {
+            len--;
+            const u8 second = (u8)*s++;
+            Text_BlitForeignGlyph(g_textForeignFont, g_textForeignFontType, bm, clip, x, y, curColor, bg, flags, c,
+                                  second);
+            x += g_textForeignGlyphW;
+            continue;
+        }
+    draw:
+        if (g_textCurFont->glyphCount <= (s32)c)
+            continue;
+        const s16 glyphW = (s16)g_textRenderer->GetFrameWidth(g_textCurFont->anim, (s32)c);
+        const s16 glyphH = (s16)g_textRenderer->GetFrameHeight(g_textCurFont->anim, (s32)c);
+        if (y + glyphH > 0 && y < (s16)bm->height) {
+            if (flags & 0x10)
+                Bitmap_FillRect(bm, clip, x, y, glyphW, g_textCurFont->height, bg);
+            g_textRenderer->DrawFrame(g_textCurFont->anim, bm, clip, x, y, *curColor, bg, (s32)c, 2,
+                                      (s32)(uintptr_t)(s - 1));
+        }
+        x += glyphW;
+    }
+    return lineHeight + 1;
+}
+RE_HOOK(0x00555230, Text_DrawLine);
+
+// @ 0x0055587d  Text_DrawLineBuiltin
+// Text_DrawLine for a set of 0 fonts: the built-in 4x5 glyphs (8-bit bitmaps, 4 pixels per character).
+// Characters left of the clip are skipped, the line ends at the first one that does not fit. ^cNNN and ^rRRGGBBAA
+// are skipped without changing the colour, ^fNN too (always 3 characters when the two digits are there), and
+// ^l is not known (it prints '^' then 'l'). Quirk kept: the skip of characters left of the clip does not stop
+// at the end of the string.
+void __cdecl Text_DrawLineBuiltin(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 *color, u32 bg,
+                                  const char *s, s32 len)
+{
+    const s32 startX = x;
+    InsaneRect full;
+    if (clip == 0) {
+        full = (InsaneRect){0, 0, bm->width, bm->height};
+        clip = &full;
+    }
+    if (y + 5 >= clip->y + clip->h)
+        return;
+    while (x < clip->x) {
+        s++;
+        len--;
+        x += 4;
+    }
+    for (;;) {
+        const u8 c = (u8)*s++;
+        if (c == 0)
+            return;
+        if (len-- <= 0)
+            return;
+        if (c == '^' && g_textRawMode != 0)
+            goto draw;
+        if (c == '^') {
+            const char m = *s;
+            if (m == 0)
+                continue;
+            if (m == '^') {
+                s++;
+                len--;
+                goto draw;
+            }
+            if (m == 'f') {
+                len -= 3;
+                s += s[1] == 0 ? 1 : s[2] == 0 ? 2 : 3;
+                continue;
+            }
+            if (m == 'c') {
+                len -= 4;
+                s += s[1] == 0 ? 1 : s[2] == 0 ? 2 : s[3] == 0 ? 3 : 4;
+                continue;
+            }
+            if (m == 'r') {
+                len -= 9;
+                s32 k = 1;
+                while (k <= 8 && s[k] != 0)
+                    k++;
+                s += k <= 8 ? k : 9;
+                continue;
+            }
+        }
+        if (c == 9) {
+            x += g_textTabWidth - (x - startX) % g_textTabWidth;
+            continue;
+        }
+        if (c == 0x0d || c == 0xfe)
+            continue;
+    draw:
+        if (x + 4 > clip->x + clip->w || c > 0x7e)
+            return;
+        x += Text_DrawBuiltinGlyph(bm->bits, x, y, (u8)*color, (u8)bg, bm->width, c);
+    }
+}
+RE_HOOK(0x0055587D, Text_DrawLineBuiltin);
+
 // @ 0x005551ca  Text_DrawStringF   (TEXT+0x1c): vsprintf into a 516-byte buffer, then DrawString.
 // Returns y unchanged when fmt == 0.
 s32 __cdecl Text_DrawStringF(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 color,
@@ -531,7 +914,7 @@ s32 __cdecl Text_DrawStringF(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, 
     va_start(ap, fmt);
     vsnprintf(g_textFormatBuf, 516, fmt, ap); // the original vsprintf is unbounded
     va_end(ap);
-    return Text_DrawStringOrig(set, bm, clip, x, y, color, bg, flags, bounds, g_textFormatBuf);
+    return Text_DrawString(set, bm, clip, x, y, color, bg, flags, bounds, g_textFormatBuf);
 }
 RE_HOOK(0x005551CA, Text_DrawStringF);
 
