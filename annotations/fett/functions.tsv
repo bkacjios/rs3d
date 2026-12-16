@@ -761,41 +761,41 @@
 0056416d	Win_Fn56416d		role not identified yet; size 849
 005644be	Win_Fn5644be		role not identified yet; size 249
 005645c0	Win_CreateText	s32 __cdecl Win_CreateText(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *text, s32 e, s32 f, s32 g)	GUI+0x54 (guess): class proc 00564739, 0x24 bytes data
-00564739	Win_Fn564739		role not identified yet; size 405
+00564739	Win_FrameProc	s32 __cdecl Win_FrameProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of the frame / label control (record GuiFrameCtl): paints the sunken or raised frame
 005648d0	Win_CreatePicture	s32 __cdecl Win_CreatePicture(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 u1, s32 u2, u32 flags, const char *font, const void *bmp, s32 v38, s32 v3c, u32 flags2)	GUI+0x50 (guess): class proc 00564a99, 0x2c bytes, sized from a bitmap
-00564a99	Win_Fn564a99		role not identified yet; size 511
+00564a99	Win_PictureProc	s32 __cdecl Win_PictureProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of the picture control (record GuiPictureCtl): draws a bitmap, optional frame
 00564ca0	Win_CreateButton	s32 __cdecl Win_CreateButton(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags, void *text, s32 e, s32 f)	GUI+0x4c (guess): class proc 00564e23, 0x28 bytes data
-00564e23	Win_Fn564e23		role not identified yet; size 702
-00565105	Win_Fn565105		role not identified yet; size 576
-00565345	Win_Fn565345		role not identified yet; size 996
+00564e23	Win_ButtonProc	s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of push / toggle buttons (record GuiButtonCtl): paint, mouse press tracking, hotkey, set text
+00565105	Win_ToggleButtonPaint	void __cdecl Win_ToggleButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)	Paints a check box style button
+00565345	Win_PushButtonPaint	void __cdecl Win_PushButtonPaint(GuiWindow *win, GuiButtonCtl *ctl, InsaneRect *clip, u32 flags)	Paints a push button (raised / pressed / disabled / focus)
 00565729	Win_Fn565729		role not identified yet; size 175
 005657d8	Win_ToggleControl	void __cdecl Win_ToggleControl(void *win, u8 *ctl)	Toggles flag 0x10000 of a control, repaints and notifies
-00565849	Win_Fn565849		role not identified yet; size 639
+00565849	Win_ButtonSetText	void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *text, s32 key)	Sets the button text, finds the underlined hotkey ("&c"), repaints
 00565ad0	Win_CreateLabel	s32 __cdecl Win_CreateLabel(void *win, s32 a, s32 b, s32 x, s32 y, s32 w, s32 h, s32 c, s32 d, u32 flags)	GUI+0x48 (guess): class proc 00565c1d, 0x10 bytes data
 00565c1d	Win_ClassProc	s32 __cdecl Win_ClassProc(u8 *win, s32 msg, s32 a, s32 unused, s32 p1, s32 p2, s32 p3, s32 p4)	Forwards a message to the class proc with the class data as 4th argument
 00565c70	Win_CreateDialog	s32 __cdecl Win_CreateDialog(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, s32 text, s32 extra, u32 flags, const char *font, void *bitmap, const char *title)	GUI+0x44 (guess from usage by the progress/message dialogs): window with class proc 00565f4f, 0x30 bytes class data
-00565f4f	Win_Fn565f4f		role not identified yet; size 451
-00566112	Win_Fn566112		role not identified yet; size 433
-005662c3	Win_Fn5662c3		role not identified yet; size 930
-00566665	Win_Fn566665		role not identified yet; size 188
-00566721	Win_Fn566721		role not identified yet; size 341
+00565f4f	Win_DialogProc	s32 __cdecl Win_DialogProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Class proc of dialog windows (record GuiDialogCtl): title bar, drag, resize, close
+00566112	Win_DialogCloseProc	s32 __cdecl Win_DialogCloseProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)	Owner callback of the dialog close button: draws the X, a click destroys the dialog (user = dialog window)
+005662c3	Win_DialogPaint	void __cdecl Win_DialogPaint(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 flags, GuiDialogCtl *ctl)	Paints the dialog frame and title bar
+00566665	Win_DialogDragMove	void __cdecl Win_DialogDragMove(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)	Mouse loop that moves a dialog by its title bar
+00566721	Win_DialogDragResize	void __cdecl Win_DialogDragResize(GuiWindow *win, GuiDialogCtl *ctl, s32 x, s32 y)	Mouse loop that resizes a dialog by its border
 00566880	Win_Create	s32 __cdecl Win_Create(void **out, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 a, u32 flags, void *bitmap, s32 userSize)	GUI+0x18: allocates a window object with userSize bytes of class data, links it into the parent, creates its backing bitmap (unless flags&3)
 00566abd	Win_Destroy	void __cdecl Win_Destroy(void **win)	GUI+0x1c: marks the window for deferred destruction
 00566b25	Win_ReapDestroyed	void __cdecl Win_ReapDestroyed(void)	GUI+0x20: frees windows marked by Win_Destroy
 00566b5a	Win_FindDestroyed	s32 __cdecl Win_FindDestroyed(u8 *win)	Finds and unlinks the first window marked destroyed; 1 if found
-00566bd1	Win_Fn566bd1		role not identified yet; size 289
+00566bd1	Win_FreeTree	void __cdecl Win_FreeTree(GuiWindow **win)	Frees a window and all children (own bitmap, class data, node)
 00566cf2	Win_ResolveRect	void __cdecl Win_ResolveRect(s32 *x, s32 *y, s32 *w, s32 *h, void *parent, u32 flags)	GUI+0x24: converts relative/percent/anchored coordinates (flags 0x100.. 0x8000) against the parent client size
-00566e9b	Win_SetMargins	void __cdecl Win_SetMargins(void *win, s32 left, s32 top, s32 right, s32 bottom)	GUI+0x28: sets client margins and relayouts
+00566e9b	Win_SetMargins	void __cdecl Win_SetMargins(GuiWindow *win, s32 top, s32 bottom, s32 left, s32 right)	GUI+0x28: sets client margins (order top, bottom, left, right) and relayouts
 00566ee7	Win_Invalidate	void __cdecl Win_Invalidate(void *win, InsaneRect *rect, s32 flag)	GUI+0x3c: queues a repaint of the rect (window-relative) or the whole window
-00566f70	Win_Fn566f70		role not identified yet; size 425
+00566f70	Win_Redraw	void __cdecl Win_Redraw(GuiWindow *win, InsaneRect *rect, u32 flag)	Sends PAINT into the window surfaces (rect clips); what Win_Invalidate calls
 00567119	Win_Update	void __cdecl Win_Update(void *win, InsaneRect *clip, s32 flag)	GUI+0x40: repaints pending invalid areas of the window tree onto the screen bitmap
-005671ee	Win_Fn5671ee		role not identified yet; size 1029
+005671ee	Win_UpdateRegion	void __cdecl Win_UpdateRegion(GuiWindow *win, GuiWindow *top, InsaneRect *rects, s32 *count, s32 flag)	Composites window surfaces to the screen through the VIDEO service Present (max 0x26d rectangles)
 005675f3	Win_Stub11	void __cdecl Win_Stub11(void)	GUI+0x2c empty
-005675fd	Win_ActivatePrevious	void __cdecl Win_ActivatePrevious(void *win)	GUI+0x30: brings a window to the top of the 50 entry focus history (previous one when win is 0)
+005675fd	Win_ActivatePrevious	s32 __cdecl Win_ActivatePrevious(GuiWindow *win)	GUI+0x30: brings a window to the top of the 50 entry focus history (previous one when win is 0); returns -1 if win is 0 and nothing was found
 00567827	Win_SetScroll	void __cdecl Win_SetScroll(void *win, s32 x, s32 y, u32 flags)	GUI+0x34: client scroll offset (bit0 relative, bit1 clamp)
 005678fb	Win_SetClientSize	void __cdecl Win_SetClientSize(void *win, s32 w, s32 h)	GUI+0x38: sets the virtual client size and invalidates
-0056797f	Win_Fn56797f		role not identified yet; size 612
-00567be3	Win_Fn567be3		role not identified yet; size 860
+0056797f	Win_Relayout	void __cdecl Win_Relayout(GuiWindow *win, s32 resize)	Recomputes a window rectangle from its request and parent, sends RESHAPE, relayouts children
+00567be3	Win_RelayoutChildren	void __cdecl Win_RelayoutChildren(GuiWindow *win, s32 resize)	Relayouts every child of a window
 00567f40	Gui_MaxTextWidth	s32 __cdecl Gui_MaxTextWidth(s32 current, const char *text)	max(current, text service slot 3 of text)
 00567f78	Gui_MaxTextHeight	s32 __cdecl Gui_MaxTextHeight(s32 current, const char *text)	max(current, slot 2 of text + margin (root+0x24*8/0x140, min 16))
 00567fec	Gui_ProcAcceptDefault	s32 __cdecl Gui_ProcAcceptDefault(s32 a, s32 msg, s32 b, s32 *result)	window proc: msg 5 sets *result = 1
