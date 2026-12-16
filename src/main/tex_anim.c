@@ -37,7 +37,7 @@ void __cdecl TexAnim_Init(int count)
     for (int i = 0; i < count; i++)
         g_texAnims[i].flags = 0;
 }
-RE_HOOK(0x0048c380, TexAnim_Init);
+RE_HOOK(0x0048C380, TexAnim_Init);
 
 // 0048c3ee
 void __cdecl TexAnim_Shutdown(void)
@@ -48,7 +48,7 @@ void __cdecl TexAnim_Shutdown(void)
     }
     gsys_free(g_texAnims);
 }
-RE_HOOK(0x0048c3ee, TexAnim_Shutdown);
+RE_HOOK(0x0048C3EE, TexAnim_Shutdown);
 
 // 0048c451: start playing at `fps` frames per second; `flags` are user bits (low 14).
 void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags)
@@ -58,7 +58,7 @@ void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags)
     g_texAnims[idx].speed = (s32)(256.0f * fps);
     g_texAnims[idx].flags = flags | TEXANIM_USED | TEXANIM_PLAYING;
 }
-RE_HOOK(0x0048c451, TexAnim_Play);
+RE_HOOK(0x0048C451, TexAnim_Play);
 
 // 0048c4b3
 void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps)
@@ -67,7 +67,7 @@ void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps)
         return;
     g_texAnims[idx].speed = (s32)(256.0f * fps);
 }
-RE_HOOK(0x0048c4b3, TexAnim_SetSpeed);
+RE_HOOK(0x0048C4B3, TexAnim_SetSpeed);
 
 // 0048c4f0: current frame number (no range check on idx, like the original).
 u32 __cdecl TexAnim_GetFrame(u16 idx)
@@ -75,7 +75,7 @@ u32 __cdecl TexAnim_GetFrame(u16 idx)
     TexAnim* a = &g_texAnims[idx];
     return (a->framePos >> 8) % (u32)(s32)a->numFrames;
 }
-RE_HOOK(0x0048c4f0, TexAnim_GetFrame);
+RE_HOOK(0x0048C4F0, TexAnim_GetFrame);
 
 // 0048c52a: advance every playing animation by dt and upload the new frame when it changes.
 // The frame position is a 24.8 fixed-point count; speed is frames/sec * 256.
@@ -95,7 +95,7 @@ void __cdecl TexAnim_Tick(f32 dt)
         hal_TexAnimUpload(a->buf, (u8*)a->buf + 0x14 + a->buf->bufferSize * frame);
     }
 }
-RE_HOOK(0x0048c52a, TexAnim_Tick);
+RE_HOOK(0x0048C52A, TexAnim_Tick);
 
 // 0048c617: set up an animation for the material `materialName` from the resource `resName`, a list of bitmaps (one per
 // frame, each a length-prefixed record). Takes the first free slot, builds a buffer of the lock header plus one converted
@@ -145,4 +145,4 @@ u16 __cdecl TexAnim_Load(const char* materialName, const char* resName)
     gsys_free(data);
     return slot;
 }
-RE_HOOK(0x0048c617, TexAnim_Load);
+RE_HOOK(0x0048C617, TexAnim_Load);

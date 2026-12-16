@@ -39,7 +39,7 @@ void SfxObj_InitEffects(void)
     Sfx_Init();
     Sfx_InitWaterSpray();
 }
-RE_HOOK(0x004876f2, SfxObj_InitEffects);
+RE_HOOK(0x004876F2, SfxObj_InitEffects);
 
 // 0048c8aa: mark the eight texture animation slots unused.
 void TextResource_ResetSlots(void)
@@ -47,7 +47,7 @@ void TextResource_ResetSlots(void)
     for (int i = 0; i < 8; i++)
         *(u16*)(g_texAnimSlots + i * 10) = 0;
 }
-RE_HOOK(0x0048c8aa, TextResource_ResetSlots);
+RE_HOOK(0x0048C8AA, TextResource_ResetSlots);
 
 // 0045d0f0
 int AnimSystem_Init(void)
@@ -57,7 +57,7 @@ int AnimSystem_Init(void)
         g_animHandles[i].data = NULL;
     return 1;
 }
-RE_HOOK(0x0045d0f0, AnimSystem_Init);
+RE_HOOK(0x0045D0F0, AnimSystem_Init);
 
 // 0045d129: free every cached animation file, then reset the animation library.
 int AnimSystem_Shutdown(void)
@@ -70,7 +70,7 @@ int AnimSystem_Shutdown(void)
     asys_Init();
     return 1;
 }
-RE_HOOK(0x0045d129, AnimSystem_Shutdown);
+RE_HOOK(0x0045D129, AnimSystem_Shutdown);
 
 // 0045d183: load an animation file ("asys" clip data) once and keep it in one of 16 slots, keyed by name (< 32
 // characters). Returns the relocated data, or NULL if the name is not found and (assert aside) no slot is free.
@@ -99,7 +99,7 @@ void* AnimSystem_Load(char* name)
     asys_Relocate(g_animHandles[slot].data);
     return g_animHandles[slot].data;
 }
-RE_HOOK(0x0045d183, AnimSystem_Load);
+RE_HOOK(0x0045D183, AnimSystem_Load);
 
 // 00469b70 (GameLoop): reset the player state block and the pause/death flags.
 void GameLoop_ResetPlayerState(void)
@@ -119,7 +119,7 @@ void GameLoop_ResetPlayerState(void)
     *(u8*)0x00705500 = 0;
     *(u8*)0x00705130 = 0;
 }
-RE_HOOK(0x00469b70, GameLoop_ResetPlayerState);
+RE_HOOK(0x00469B70, GameLoop_ResetPlayerState);
 
 // 0045d2b0 (audio): load the MusyX project/pool/sample directory/sample files and register them as group 0x24, then set
 // the two master volumes to zero over 0 ms and apply the saved volume settings. samp_SND is only loaded once.
@@ -137,7 +137,7 @@ void Audio_LoadSoundBanks(void)
     sndVolume(0, 0, 0xfd);
     Settings_ApplyAudio();
 }
-RE_HOOK(0x0045d2b0, Audio_LoadSoundBanks);
+RE_HOOK(0x0045D2B0, Audio_LoadSoundBanks);
 
 // 0045d380 (audio): copy the first view camera's position and axes into the listener block and update the MusyX
 // listener (the up vector is the negated second camera column).
@@ -155,7 +155,7 @@ void Audio_UpdateListener(void)
     g_listenerUp[2] = -*(f32*)(cam + 0x44);
     sndAddListener(&g_audioListener, g_listenerPos, g_listenerDir, g_listenerDir, g_listenerUp, 2.0f, 2.0f, 50.0f, 0, 0x7f);
 }
-RE_HOOK(0x0045d380, Audio_UpdateListener);
+RE_HOOK(0x0045D380, Audio_UpdateListener);
 
 // 0x00474ded: frame rate driven terrain detail control (misfiled under the particle code). fps < 15 lowers the two detail
 // distances, fps > 20 raises them (low in 14.8..16, high up to 24); the result goes to World_SetDetail as raw float bits.
@@ -198,4 +198,4 @@ u8 Particle_AdaptDetailLevel(f32 dt)
     World_SetDetail_Raw(*(u32*)&g_detailLow, *(u32*)&g_detailHigh);
     return !(g_detailLowPrev == g_detailLow && g_detailHighPrev == g_detailHigh);
 }
-RE_HOOK(0x00474ded, Particle_AdaptDetailLevel);
+RE_HOOK(0x00474DED, Particle_AdaptDetailLevel);

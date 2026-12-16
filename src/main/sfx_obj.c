@@ -2,7 +2,7 @@
 #include "sfx_local.h"
 #include "audio/snd.h"
 
-#define SFX_EMBER_HANDLER_ADDR ((void*)0x00483DEC)
+#define SFX_EMBER_HANDLER_ADDR ((void*)RE_CODE(0x00483DEC))
 
 // Node of a model piece tree as used by SfxObj_GetWorldMatrix: parent at +8, local matrix at +0x1c.
 typedef struct SfxNode {
@@ -75,7 +75,7 @@ u16 __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params)
 {
     out[0] = obj->id;
     *(void**)(out + 2) = params;
-    return Obj_Create((void*)0x00486D5D, out, 2, obj->priority + 1);
+    return Obj_Create((void*)RE_CODE(0x00486D5D), out, 2, obj->priority + 1);
 }
 RE_HOOK(0x004876B9, SfxObj_Detach);
 

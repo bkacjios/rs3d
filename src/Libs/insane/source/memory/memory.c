@@ -279,7 +279,7 @@ u32 __cdecl Insane_Random(s32 range)
 {
     if (g_randomUnseeded) {
         g_randomUnseeded = 0;
-        g_randomState = 0x00550A30;
+        g_randomState = 0x00550A30;   // the seed is the address of this function in the original: a number, not RE_CODE
     }
     g_randomState = g_randomState * 0x1502F8A3u + 0x335570Fu;
     return ((g_randomState >> 3) & 0xFFFF) * (u32)range >> 16;

@@ -21,31 +21,31 @@ RE_FUNC(0x00569900, u32, __fastcall, hal_MaterialCreate, (u32 idx, HalMaterial* 
 
 // Glide backend (glide_texture.c)
 RE_FUNC(0x00570800, u8, __fastcall, glide_PaletteRotate, (u16 palIdx, u8 first, u16 count, s8 dir));
-RE_FUNC(0x00570ce0, void, __fastcall, glide_TexLock, (u16 texIdx, HalTexLock* lock));
-RE_FUNC(0x00570d60, void, __fastcall, glide_TexUnlock, (HalTexLock* lock, u8* src));
-RE_FUNC(0x005708d0, u16, __fastcall, glide_TexGetPaletteIdx, (u16 texIdx));
-RE_FUNC(0x00570e80, void, __fastcall, glide_TexGetFormatDesc, (u16 texIdx, HalPixelFormatDesc* out));
+RE_FUNC(0x00570CE0, void, __fastcall, glide_TexLock, (u16 texIdx, HalTexLock* lock));
+RE_FUNC(0x00570D60, void, __fastcall, glide_TexUnlock, (HalTexLock* lock, u8* src));
+RE_FUNC(0x005708D0, u16, __fastcall, glide_TexGetPaletteIdx, (u16 texIdx));
+RE_FUNC(0x00570E80, void, __fastcall, glide_TexGetFormatDesc, (u16 texIdx, HalPixelFormatDesc* out));
 RE_FUNC(0x00571090, void, __cdecl, glide_TexInit, (void));
-RE_FUNC(0x005711e0, void, __cdecl, glide_TexShutdown, (void));
-RE_FUNC(0x005708f0, void, __fastcall, glide_TexFree, (u16 texIdx));
+RE_FUNC(0x005711E0, void, __cdecl, glide_TexShutdown, (void));
+RE_FUNC(0x005708F0, void, __fastcall, glide_TexFree, (u16 texIdx));
 RE_FUNC(0x00570960, u16, __fastcall, glide_TexCreate,
         (u16 oldTex, u8** mip, u8* palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 shift, u32* key, char* name));
-RE_FUNC(0x00570c80, void, __fastcall, glide_TexGetSize, (u16 texIdx, u16* w, u16* h));
-RE_FUNC(0x00570cc0, u8, __fastcall, glide_TexFlagsEqual, (u16 texIdx, u16 flags));
+RE_FUNC(0x00570C80, void, __fastcall, glide_TexGetSize, (u16 texIdx, u16* w, u16* h));
+RE_FUNC(0x00570CC0, u8, __fastcall, glide_TexFlagsEqual, (u16 texIdx, u16 flags));
 
 // Direct3D backend (d3d_texture.c)
-RE_FUNC(0x005722e0, u8, __fastcall, d3dtex_RotatePalette, (u16 palIdx, u8 first, u16 count, s8 dir));
-RE_FUNC(0x00572ea0, void, __fastcall, d3dtex_TexAnimBeginLock, (u16 texIdx, HalTexLock* lock));
-RE_FUNC(0x00572f10, void, __fastcall, d3dtex_TexAnimUnlock, (HalTexLock* lock, u8* buf));
+RE_FUNC(0x005722E0, u8, __fastcall, d3dtex_RotatePalette, (u16 palIdx, u8 first, u16 count, s8 dir));
+RE_FUNC(0x00572EA0, void, __fastcall, d3dtex_TexAnimBeginLock, (u16 texIdx, HalTexLock* lock));
+RE_FUNC(0x00572F10, void, __fastcall, d3dtex_TexAnimUnlock, (HalTexLock* lock, u8* buf));
 RE_FUNC(0x00572440, u16, __fastcall, d3dtex_GetPaletteIndex, (u16 texIdx));
 RE_FUNC(0x00573070, void, __fastcall, d3dtex_GetPixelFormatDesc, (u16 texIdx, HalPixelFormatDesc* out));
 RE_FUNC(0x00573190, void, __cdecl, d3dtex_Init, (void));
-RE_FUNC(0x00573ce0, void, __cdecl, d3dtex_FreeAll, (void));
+RE_FUNC(0x00573CE0, void, __cdecl, d3dtex_FreeAll, (void));
 RE_FUNC(0x00572460, void, __fastcall, d3dtex_FreeTexture, (u16 texIdx));
-RE_FUNC(0x005724b0, u16, __fastcall, d3dtex_CreateTexture,
+RE_FUNC(0x005724B0, u16, __fastcall, d3dtex_CreateTexture,
         (u16 oldTex, u8** mip, u8* palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 shift, u32* key, char* name));
-RE_FUNC(0x00572e40, void, __fastcall, d3dtex_GetSize, (u16 texIdx, u16* w, u16* h));
-RE_FUNC(0x00572e80, u8, __fastcall, d3dtex_FlagsEqual, (u16 texIdx, u16 flags));
+RE_FUNC(0x00572E40, void, __fastcall, d3dtex_GetSize, (u16 texIdx, u16* w, u16* h));
+RE_FUNC(0x00572E80, u8, __fastcall, d3dtex_FlagsEqual, (u16 texIdx, u16 flags));
 
 enum { HAL_DRIVER_GLIDE = 0, HAL_DRIVER_D3D = 1 };
 
@@ -57,7 +57,7 @@ void hal_TexInit(void)
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_Init();
 }
-RE_HOOK(0x005696a0, hal_TexInit);
+RE_HOOK(0x005696A0, hal_TexInit);
 
 // 005696c0: free every texture and palette.
 void hal_TexFreeAll(void)
@@ -67,7 +67,7 @@ void hal_TexFreeAll(void)
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_FreeAll();
 }
-RE_HOOK(0x005696c0, hal_TexFreeAll);
+RE_HOOK(0x005696C0, hal_TexFreeAll);
 
 // 005696e0
 void __fastcall hal_TexFree(u16 tex)
@@ -77,7 +77,7 @@ void __fastcall hal_TexFree(u16 tex)
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_FreeTexture(tex);
 }
-RE_HOOK(0x005696e0, hal_TexFree);
+RE_HOOK(0x005696E0, hal_TexFree);
 
 // 00569700: create (or replace oldTex in place when != 0xffff) a texture; returns its handle or 0xffff.
 u16 __fastcall hal_TexCreate(u16 oldTex, u8** mipData, u8* palette, u16 w, u16 h, u16 flags, u8 mipCount,
@@ -111,7 +111,7 @@ u8 __fastcall hal_TexCheckFlags(u16 tex, u16 flags)
         d3dtex_FlagsEqual(tex, flags);
     return 1;
 }
-RE_HOOK(0x005697b0, hal_TexCheckFlags);
+RE_HOOK(0x005697B0, hal_TexCheckFlags);
 
 // 005697e0: release a material. The texture is freed only if no other material still uses it.
 // Returns 0 for slot 0 / unused slots.
@@ -132,7 +132,7 @@ u32 __fastcall hal_MaterialFree(u16 mat)
     }
     return 1;
 }
-RE_HOOK(0x005697e0, hal_MaterialFree);
+RE_HOOK(0x005697E0, hal_MaterialFree);
 
 // 00569850: free every material except slot 0.
 u8 hal_MaterialFreeAll(void)
@@ -166,7 +166,7 @@ u32 __fastcall hal_MaterialCreateAuto(HalMaterial* tmpl, HalTexInfo* tex, u32 re
         g_halMaterials[idx].texture = 0xffff;
     return hal_MaterialCreate(idx, tmpl, tex, (u8)reset, 0);
 }
-RE_HOOK(0x005698b0, hal_MaterialCreateAuto);
+RE_HOOK(0x005698B0, hal_MaterialCreateAuto);
 
 // 00569b50: rotate palette entries (palette-cycling effects); returns 0 on unknown backend.
 u8 __fastcall hal_TexRotatePalette(u16 tex, u8 first, u16 count, s8 dir)
@@ -177,7 +177,7 @@ u8 __fastcall hal_TexRotatePalette(u16 tex, u8 first, u16 count, s8 dir)
         return d3dtex_RotatePalette(tex, first, count, dir);
     return 0;
 }
-RE_HOOK(0x00569b50, hal_TexRotatePalette);
+RE_HOOK(0x00569B50, hal_TexRotatePalette);
 
 // 00569b90: start rewriting a material's texture (animated textures). Fills lock->matIdx, the
 // backend fills in the rest. Returns 0 for untextured materials.
@@ -193,7 +193,7 @@ u32 __fastcall hal_TexAnimBegin(u16 mat, HalTexLock* lock)
         d3dtex_TexAnimBeginLock(tex, lock);
     return 1;
 }
-RE_HOOK(0x00569b90, hal_TexAnimBegin);
+RE_HOOK(0x00569B90, hal_TexAnimBegin);
 
 // 00569d80: upload a converted frame and finish the lock; frees the frame if the HAL allocated it.
 u32 __fastcall hal_TexAnimUpload(HalTexLock* lock, u8* frame)
@@ -208,7 +208,7 @@ u32 __fastcall hal_TexAnimUpload(HalTexLock* lock, u8* frame)
         gsys_free(frame);
     return 1;
 }
-RE_HOOK(0x00569d80, hal_TexAnimUpload);
+RE_HOOK(0x00569D80, hal_TexAnimUpload);
 
 // 00569de0: palette index of a material's texture (0xffff if none).
 u16 __fastcall hal_TexGetPalette(u16 mat)
@@ -221,7 +221,7 @@ u16 __fastcall hal_TexGetPalette(u16 mat)
     }
     return 0xffff;
 }
-RE_HOOK(0x00569de0, hal_TexGetPalette);
+RE_HOOK(0x00569DE0, hal_TexGetPalette);
 
 // 00569e30: pixel format of a material's texture.
 void __fastcall hal_TexGetPixelFormat(u16 mat, HalPixelFormatDesc* out)
@@ -231,7 +231,7 @@ void __fastcall hal_TexGetPixelFormat(u16 mat, HalPixelFormatDesc* out)
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_GetPixelFormatDesc(g_halMaterials[mat].texture, out);
 }
-RE_HOOK(0x00569e30, hal_TexGetPixelFormat);
+RE_HOOK(0x00569E30, hal_TexGetPixelFormat);
 
 // 00569be0: convert one animation frame (a game source image) into the backend format at *bufPtr. If *bufPtr is NULL a
 // shadow buffer of lock->bufferSize is allocated (lock->ownsBuffer = 1; returns 0 if that fails). The palette of CI4/CI8
@@ -268,4 +268,4 @@ u8 __fastcall hal_TexAnimConvertFrame(HalTexLock* lock, u8** bufPtr, u8** mip, u
     }
     return 1;
 }
-RE_HOOK(0x00569be0, hal_TexAnimConvertFrame);
+RE_HOOK(0x00569BE0, hal_TexAnimConvertFrame);

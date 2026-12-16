@@ -30,13 +30,13 @@ enum { kMaxExts = 50 };
 #define g_zfilioFilioVtbl  RE_GLOBAL(0x00634580, FilioCoreVtbl)
 
 // zlib 1.0.9 (vendor) and game CRT.
-RE_FUNC(0x005211e4, void *, __cdecl, gzopen, (const char *path, const char *mode));
-RE_FUNC(0x005224a2, int, __cdecl, gzclose, (void *file));
-RE_FUNC(0x00521a4b, int, __cdecl, gzread, (void *file, void *buf, unsigned len));
-RE_FUNC(0x00521e08, int, __cdecl, gzwrite, (void *file, const void *buf, unsigned len));
+RE_FUNC(0x005211E4, void *, __cdecl, gzopen, (const char *path, const char *mode));
+RE_FUNC(0x005224A2, int, __cdecl, gzclose, (void *file));
+RE_FUNC(0x00521A4B, int, __cdecl, gzread, (void *file, void *buf, unsigned len));
+RE_FUNC(0x00521E08, int, __cdecl, gzwrite, (void *file, const void *buf, unsigned len));
 RE_FUNC(0x00522148, long, __cdecl, gzseek, (void *file, long off, int whence));
-RE_FUNC(0x00521fb7, int, __cdecl, gzflush, (void *file, int flush));
-RE_FUNC(0x0059efb0, int, __cdecl, crt_stricmp, (const char *a, const char *b));
+RE_FUNC(0x00521FB7, int, __cdecl, gzflush, (void *file, int flush));
+RE_FUNC(0x0059EFB0, int, __cdecl, crt_stricmp, (const char *a, const char *b));
 
 // @ 0x0051e020  Zfilio_Register
 s32 __cdecl Zfilio_Register(LecShareHost *host, void *param)
@@ -47,7 +47,7 @@ s32 __cdecl Zfilio_Register(LecShareHost *host, void *param)
     g_zfilioHost->Publish((char *)"FILIO=insane_zfilio", &g_zfilioFilioVtbl);
     return 0;
 }
-RE_HOOK(0x0051e020, Zfilio_Register);
+RE_HOOK(0x0051E020, Zfilio_Register);
 
 // @ 0x0051e061  Zfilio_Config
 // Tag list (tag, value)..., 0-terminated. Tag 1: add a compressed-file extension.
@@ -73,7 +73,7 @@ s32 __cdecl Zfilio_Config(s32 tag, ...)
     va_end(args);
     return 0;
 }
-RE_HOOK(0x0051e061, Zfilio_Config);
+RE_HOOK(0x0051E061, Zfilio_Config);
 
 // @ 0x0051e0f6  Zfilio_Unregister
 void __cdecl Zfilio_Unregister(void)
@@ -81,7 +81,7 @@ void __cdecl Zfilio_Unregister(void)
     g_zfilioHost->Unpublish("FILIO=insane_zfilio");
     g_zfilioHost->Unpublish("LECMODULE=insane_zfilio");
 }
-RE_HOOK(0x0051e0f6, Zfilio_Unregister);
+RE_HOOK(0x0051E0F6, Zfilio_Unregister);
 
 // @ 0x0051e11c  Zfilio_Startup
 s32 __cdecl Zfilio_Startup(void)
@@ -100,7 +100,7 @@ s32 __cdecl Zfilio_Startup(void)
     }
     return 0;
 }
-RE_HOOK(0x0051e11c, Zfilio_Startup);
+RE_HOOK(0x0051E11C, Zfilio_Startup);
 
 // @ 0x0051e1b5  Zfilio_Shutdown
 void __cdecl Zfilio_Shutdown(void)
@@ -110,7 +110,7 @@ void __cdecl Zfilio_Shutdown(void)
     if (g_zfilioDebugOut != 0)
         g_zfilioHost->Release(g_zfilioDebugOut);
 }
-RE_HOOK(0x0051e1b5, Zfilio_Shutdown);
+RE_HOOK(0x0051E1B5, Zfilio_Shutdown);
 
 static bool IsReadOnlyMode(const char *mode)
 {
@@ -157,7 +157,7 @@ ZFile *__cdecl Zfilio_Open(const char *name, const char *mode)
     }
     return f;
 }
-RE_HOOK(0x0051e1fa, Zfilio_Open);
+RE_HOOK(0x0051E1FA, Zfilio_Open);
 
 // @ 0x0051e3f9  Zfilio_Close
 void __cdecl Zfilio_Close(ZFile *f)
@@ -171,7 +171,7 @@ void __cdecl Zfilio_Close(ZFile *f)
     if (f != 0)
         g_zfilioMemory->Free(f, kSrcFile, 0x124);
 }
-RE_HOOK(0x0051e3f9, Zfilio_Close);
+RE_HOOK(0x0051E3F9, Zfilio_Close);
 
 // @ 0x0051e460  Zfilio_Read
 // gz: seeks only when the logical position moved; positions advance by len even on a short read.
@@ -193,7 +193,7 @@ s32 __cdecl Zfilio_Read(ZFile *f, void *buf, s32 len)
     }
     return got;
 }
-RE_HOOK(0x0051e460, Zfilio_Read);
+RE_HOOK(0x0051E460, Zfilio_Read);
 
 // @ 0x0051e515  Zfilio_Write
 s32 __cdecl Zfilio_Write(ZFile *f, const void *buf, s32 len)
@@ -210,7 +210,7 @@ s32 __cdecl Zfilio_Write(ZFile *f, const void *buf, s32 len)
     }
     return put;
 }
-RE_HOOK(0x0051e515, Zfilio_Write);
+RE_HOOK(0x0051E515, Zfilio_Write);
 
 // @ 0x0051e596  Zfilio_Tell
 s32 __cdecl Zfilio_Tell(ZFile *f)
@@ -221,7 +221,7 @@ s32 __cdecl Zfilio_Tell(ZFile *f)
         return g_zfilioFilio->Tell(f->h);
     return f->pos;
 }
-RE_HOOK(0x0051e596, Zfilio_Tell);
+RE_HOOK(0x0051E596, Zfilio_Tell);
 
 // @ 0x0051e5e1  Zfilio_Seek
 // gz: only the logical position changes (unclamped); END is relative to the ISIZE size.
@@ -238,7 +238,7 @@ void __cdecl Zfilio_Seek(ZFile *f, s32 off, s32 whence)
     else if (whence == 2)
         f->pos = f->size + off;
 }
-RE_HOOK(0x0051e5e1, Zfilio_Seek);
+RE_HOOK(0x0051E5E1, Zfilio_Seek);
 
 // @ 0x0051e665  Zfilio_Flush
 void __cdecl Zfilio_Flush(ZFile *f)
@@ -250,4 +250,4 @@ void __cdecl Zfilio_Flush(ZFile *f)
     else
         gzflush(f->h, 4); // Z_FINISH
 }
-RE_HOOK(0x0051e665, Zfilio_Flush);
+RE_HOOK(0x0051E665, Zfilio_Flush);

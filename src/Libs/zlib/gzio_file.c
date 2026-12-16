@@ -9,4 +9,4 @@ void *__cdecl Gz_GetStdioFile(void *gz)
 {
     return *(void **)((u8 *)gz + 0x40);
 }
-RE_HOOK(0x005211d0, Gz_GetStdioFile);
+RE_HOOK(0x005211D0, Gz_GetStdioFile);

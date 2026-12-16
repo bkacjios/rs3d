@@ -256,4 +256,4 @@ s32 glide_LoadDll(void)
     }
     return 1;
 }
-RE_HOOK(0x00576bd0, glide_LoadDll);
+RE_HOOK(0x00576BD0, glide_LoadDll);

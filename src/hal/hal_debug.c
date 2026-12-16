@@ -68,7 +68,7 @@ void __fastcall hal_DebugFontInit(u32 thread)
     g_halDebugCursorX = 0x10;
     g_halDebugCursorY = 0x10;
 }
-RE_HOOK(0x0056f650, hal_DebugFontInit);
+RE_HOOK(0x0056F650, hal_DebugFontInit);
 
 // Make room for n more bytes in the current display list block: if they do not fit, end the block with 0xff and
 // continue in a new one.
@@ -136,7 +136,7 @@ u8* __fastcall hal_EmitDebugText(u8* dl)
     g_halDebugCursorY = 0x10;
     return dl;
 }
-RE_HOOK(0x0056f2d0, hal_EmitDebugText);
+RE_HOOK(0x0056F2D0, hal_EmitDebugText);
 
 // ---- Screen capture ----
 
@@ -213,4 +213,4 @@ u32 __fastcall hal_CaptureScreen(u8** outPixels, u16* outW, u16* outH, u8* outBp
     hal_RenderUnlock();
     return 1;
 }
-RE_HOOK(0x0056f060, hal_CaptureScreen);
+RE_HOOK(0x0056F060, hal_CaptureScreen);

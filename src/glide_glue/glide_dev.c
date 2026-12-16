@@ -12,11 +12,11 @@ RE_FUNC(0x00587A10, void, __fastcall, gsys_LogLine, (const char* text));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x00583880, u32, __cdecl, hmap_Init, (void));
-RE_FUNC(0x005838f0, void, __cdecl, hmap_Shutdown, (void));
-RE_FUNC(0x00573da0, u8, __fastcall, glide_ExecuteDisplayList, (u8* dl));
+RE_FUNC(0x005838F0, void, __cdecl, hmap_Shutdown, (void));
+RE_FUNC(0x00573DA0, u8, __fastcall, glide_ExecuteDisplayList, (u8* dl));
 RE_FUNC(0x00576850, u8, __cdecl, glide_IsDllPresent, (void));
-RE_FUNC(0x00576bd0, s32, __cdecl, glide_LoadDll, (void));
-RE_FUNC(0x005a3ee0, int, __cdecl, CRT_putenv, (const char* str));
+RE_FUNC(0x00576BD0, s32, __cdecl, glide_LoadDll, (void));
+RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));
 
 #define g_glideResTable     ((GlideResEntry*)0x0063b3b8)    // {res, w, h} 0-terminated
 #define g_glideLfbLockMode  (*(u8*)0x006d12f8)
@@ -31,7 +31,7 @@ void glide_SwapBuffers(void)
     grBufferSwap((g_glideFlags & GLIDEF_VSYNC) ? 1 : 0);
     g_glideFlags &= ~GLIDEF_SWAP_PENDING;
 }
-RE_HOOK(0x00573d50, glide_SwapBuffers);
+RE_HOOK(0x00573D50, glide_SwapBuffers);
 
 // 00573d70: (z - near) / (far - near). The original returns the quotient unrounded in st(0); the result is
 // declared long double so that glide_UpdateFogRange keeps the same precision (callers store it as f32).
@@ -39,7 +39,7 @@ long double __stdcall glide_NormalizeDepth(f32 z)
 {
     return ((long double)z - g_glideNear) / ((long double)g_glideFar - g_glideNear);
 }
-RE_HOOK(0x00573d70, glide_NormalizeDepth);
+RE_HOOK(0x00573D70, glide_NormalizeDepth);
 
 // 00573d90: render a display list: mark the frame as needing a swap and run the interpreter (tail jump).
 u8 __fastcall glide_RenderFrame(u8* dl)
@@ -47,7 +47,7 @@ u8 __fastcall glide_RenderFrame(u8* dl)
     g_glideFlags |= GLIDEF_SWAP_PENDING;
     return glide_ExecuteDisplayList(dl);
 }
-RE_HOOK(0x00573d90, glide_RenderFrame);
+RE_HOOK(0x00573D90, glide_RenderFrame);
 
 // 00576630: fog colour 0xFFBBGGRR.
 void __fastcall glide_SetFogColour(u8 r, u8 g, u8 b)
@@ -89,7 +89,7 @@ void glide_Flush(void)
             ;
     }
 }
-RE_HOOK(0x005766d0, glide_Flush);
+RE_HOOK(0x005766D0, glide_Flush);
 
 // 00576710: pick the grSstWinOpen resolution whose width equals `width` and whose height equals
 // height + borderTop + borderBottom (the letterbox bands are part of the Glide screen), set the border / vsync /
@@ -180,7 +180,7 @@ u8 __fastcall glide_Init(s16 width, s16 height, s32 bpp, s16 borderTop, s16 bord
     gsys_LogLine((const char*)0x0063c180);       // "Glide subsystem ok."
     return 1;
 }
-RE_HOOK(0x005777a0, glide_Init);
+RE_HOOK(0x005777A0, glide_Init);
 
 // 00577950: close the window, shut Glide down, free the vertex buffers and the heightmap buffers and restore the
 // FX_GLIDE_NO_SPLASH environment variable saved by glide_EnumerateDevices.
@@ -209,20 +209,20 @@ u8 __stdcall glide_SetGamma(f32 gamma)
     }
     return 0;
 }
-RE_HOOK(0x005779b0, glide_SetGamma);
+RE_HOOK(0x005779B0, glide_SetGamma);
 
 // 005779e0 / 005779f0: window lost / regained focus.
 void glide_Deactivate(void)
 {
     grSstControl(2);
 }
-RE_HOOK(0x005779e0, glide_Deactivate);
+RE_HOOK(0x005779E0, glide_Deactivate);
 
 void glide_Activate(void)
 {
     grSstControl(1);
 }
-RE_HOOK(0x005779f0, glide_Activate);
+RE_HOOK(0x005779F0, glide_Activate);
 
 // 00577a00: lock the front (mode & 0x7f == 0, write only) or the back buffer (read only with mode bit 7, else
 // write only) and describe it as a 16 bit RGB565 surface of the HAL size; pixels start after the top border band.
@@ -254,7 +254,7 @@ u8 __fastcall glide_LfbLock(u8 mode, HalFrameBufferInfo* out)
     out->aBits = 0;
     return 1;
 }
-RE_HOOK(0x00577a00, glide_LfbLock);
+RE_HOOK(0x00577A00, glide_LfbLock);
 
 // 00577ac0: unlock with the type / buffer of the last glide_LfbLock.
 u8 glide_LfbUnlock(void)
@@ -266,4 +266,4 @@ u8 glide_LfbUnlock(void)
         grLfbUnlock((u8)(~mode) >> 7, GR_BUFFER_BACKBUFFER);
     return 1;
 }
-RE_HOOK(0x00577ac0, glide_LfbUnlock);
+RE_HOOK(0x00577AC0, glide_LfbUnlock);

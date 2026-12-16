@@ -88,7 +88,7 @@ u8 __fastcall gsys_CreateMainWindow(const char* title)
 {
     WNDCLASSA* wc = &g_MainWndClass;
     wc->style = 0;
-    wc->lpfnWndProc = ((WNDPROC)(0x00587670));
+    wc->lpfnWndProc = ((WNDPROC)(RE_CODE(0x00587670)));
     wc->cbClsExtra = 0;
     wc->cbWndExtra = 0;
     wc->hInstance = g_hInstance;
@@ -206,7 +206,7 @@ u32 __cdecl gsys_MeasureCpuMHz()
         CRT_assertfail(STR(0x0063E350), STR(0x0063E384), 0x14b);
     for (int i = 20; i != 0; i--) {
         hal_TimerStart(g_CalibrateTsc);
-        UINT id = IAT_timeSetEvent(0x32, 0, ((void*)(0x00587AC0)), 0, 0);
+        UINT id = IAT_timeSetEvent(0x32, 0, ((void*)(RE_CODE(0x00587AC0))), 0, 0);
         if (id == 0)
             CRT_assertfail(STR(0x0063E340), STR(0x0063E384), 0x152);
         WaitForSingleObject(g_hCalibrateEvent, 0xffffffff);
@@ -305,7 +305,7 @@ void __cdecl gsys_StartAppThreads()
             CRT_assertfail(STR(0x0063E3BC), STR(0x0063E384), 0x1fe);
         g_hAppTimerSem = CreateSemaphoreA(NULL, 1, 1, NULL);
         IAT_timeBeginPeriod(g_AppDesc->timerPeriodMs);
-        g_AppTimerId = IAT_timeSetEvent(g_AppDesc->timerPeriodMs, 0, ((void*)(0x00587EC0)), 0, 1);
+        g_AppTimerId = IAT_timeSetEvent(g_AppDesc->timerPeriodMs, 0, ((void*)(RE_CODE(0x00587EC0))), 0, 1);
     }
     if (g_AppDesc->appMain != NULL) {
         g_hAppQuitEvent = CreateEventA(NULL, 1, 0, NULL);
@@ -314,7 +314,7 @@ void __cdecl gsys_StartAppThreads()
         g_hAppDoneEvent = CreateEventA(NULL, 1, 0, NULL);
         if (g_hAppDoneEvent == NULL)
             CRT_assertfail(STR(0x0063E38C), STR(0x0063E384), 0x20b);
-        g_AppThreadId = gsys_CreateThread(8, 0x2000, 0xa, ((void*)(0x00587D80)));
+        g_AppThreadId = gsys_CreateThread(8, 0x2000, 0xa, ((void*)(RE_CODE(0x00587D80))));
         gsys_StartThread(g_AppThreadId);
     }
 }

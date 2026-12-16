@@ -61,6 +61,10 @@ void re_RegisterHook(re_HookReg* h);
 // Write all registered JMPs. Called once from DllMain. Returns hook count.
 int InstallHooks(void);
 
+// RE_DIRECT only: point the EXE's own pointers to hooked functions at the replacements. Call before InstallHooks.
+// Returns the number of pointers changed.
+int RedirectPointers(void);
+
 // Log to rogue_re.log (in the game's cwd) and OutputDebugString.
 void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 
@@ -69,6 +73,34 @@ void ApplyVariantPatches(void);
 
 #define RE_CAT2(a, b) a##b
 #define RE_CAT(a, b) RE_CAT2(a, b)
+
+// Two ways to bind a function address (CMake option RE_DIRECT):
+//
+//   OFF  calls go through the original address, where InstallHooks put a JMP to the replacement.
+//   ON   every hooked address is a linker symbol `re_fn_0xADDR` (an alias of the replacement), so our code calls our
+//        code directly. At load, RedirectPointers rewrites the EXE's own pointers to hooked functions (found through
+//        its relocation table), so a function has one address everywhere: ours. Functions that only exist in the EXE
+//        (CRT, zlib, libjpeg, imports) get a stub in src/re/orig_calls.c.
+//
+// The address must be written as 0x + 8 upper-case digits in RE_HOOK, RE_FUNC and RE_CODE: it is the symbol name.
+#ifdef RE_DIRECT
+
+#define RE_HOOK(addr, fn)                                                                   \
+    __asm__(".globl re_fn_" #addr "\n.set re_fn_" #addr ", %cc0" :: "i"(fn));               \
+    static re_HookReg RE_CAT(re_hook_, __LINE__) = {(uintptr_t)(addr), (void*)&(fn), #fn, 0}; \
+    __attribute__((constructor)) static void RE_CAT(re_hookreg_, __LINE__)(void)            \
+    {                                                                                       \
+        re_RegisterHook(&RE_CAT(re_hook_, __LINE__));                                       \
+    }
+#define RE_FUNC(addr, ret, cc, name, params) \
+    extern ret cc name params __asm__("re_fn_" #addr)
+#define RE_CODE(addr)                                        \
+    (__extension__({                                         \
+        extern char re_code_##addr[] __asm__("re_fn_" #addr);\
+        (uintptr_t)re_code_##addr;                           \
+    }))
+
+#else
 
 // Register `fn` as the replacement for the original function at `addr`.
 // Place at file scope after the function definition.
@@ -79,10 +111,15 @@ void ApplyVariantPatches(void);
         re_RegisterHook(&RE_CAT(re_hook_, __LINE__));                                       \
     }
 
-// Declare a callable pointer to an original function.
+// Declare a callable original function.
 //   RE_FUNC(0x00587A50, void, __cdecl, Log_Printf, (const char* fmt, ...));
 #define RE_FUNC(addr, ret, cc, name, params) \
     static ret(cc* const name) params __attribute__((unused)) = (ret(cc*) params)(addr)
+
+// Address of a hooked function as a number, for callbacks: (void*)RE_CODE(0x004D40E1). Not a constant expression.
+#define RE_CODE(addr) ((uintptr_t)(addr))
+
+#endif
 
 // Lvalue of an original global of type `type` at `addr`.
 #define RE_GLOBAL(addr, type) (*(type*)(addr))

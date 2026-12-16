@@ -17,11 +17,11 @@
 #define g_directoryModule    RE_GLOBAL(0x00635040, LecModule)
 #define g_directoryVtbl      RE_GLOBAL(0x00635050, DirectoryVtbl)
 
-RE_FUNC(0x005a32c0, int, __cdecl, crt_chdrive, (int drive));
-RE_FUNC(0x005a3260, int, __cdecl, crt_getdrive, (void));
-RE_FUNC(0x005a3350, int, __cdecl, crt_rename, (const char *from, const char *to));
-RE_FUNC(0x005a1da0, int, __cdecl, crt_remove, (const char *path));
-RE_FUNC(0x005a4600, char *, __cdecl, crt_getcwd, (char *buf, int max));
+RE_FUNC(0x005A32C0, int, __cdecl, crt_chdrive, (int drive));
+RE_FUNC(0x005A3260, int, __cdecl, crt_getdrive, (void));
+RE_FUNC(0x005A3350, int, __cdecl, crt_rename, (const char *from, const char *to));
+RE_FUNC(0x005A1DA0, int, __cdecl, crt_remove, (const char *path));
+RE_FUNC(0x005A4600, char *, __cdecl, crt_getcwd, (char *buf, int max));
 
 // @ 0x00520b50  Directory_Register
 s32 __cdecl Directory_Register(LecShareHost *host, void *param)
@@ -32,7 +32,7 @@ s32 __cdecl Directory_Register(LecShareHost *host, void *param)
     g_directoryHost->Publish((char *)"DIRECTORY=insane_directory", &g_directoryVtbl);
     return 0;
 }
-RE_HOOK(0x00520b50, Directory_Register);
+RE_HOOK(0x00520B50, Directory_Register);
 
 // @ 0x00520b91  Directory_Unregister
 void __cdecl Directory_Unregister(void)
@@ -40,7 +40,7 @@ void __cdecl Directory_Unregister(void)
     g_directoryHost->Unpublish("DIRECTORY=insane_directory");
     g_directoryHost->Unpublish("LECMODULE=insane_directory");
 }
-RE_HOOK(0x00520b91, Directory_Unregister);
+RE_HOOK(0x00520B91, Directory_Unregister);
 
 // @ 0x00520bb7  Directory_Startup
 // The game's param is "FILIO=insane_bundle", which names no FILE class, so FILE.io resolves to
@@ -54,14 +54,14 @@ s32 __cdecl Directory_Startup(void)
     }
     return 0;
 }
-RE_HOOK(0x00520bb7, Directory_Startup);
+RE_HOOK(0x00520BB7, Directory_Startup);
 
 // @ 0x00520bf9  Directory_Shutdown
 void __cdecl Directory_Shutdown(void)
 {
     g_directoryHost->Release(g_directoryFile);
 }
-RE_HOOK(0x00520bf9, Directory_Shutdown);
+RE_HOOK(0x00520BF9, Directory_Shutdown);
 
 // @ 0x00520c10  Directory_SetDrive
 void __cdecl Directory_SetDrive(s32 drive, s32 *ok)
@@ -69,14 +69,14 @@ void __cdecl Directory_SetDrive(s32 drive, s32 *ok)
     crt_chdrive(drive);
     *ok = 1;
 }
-RE_HOOK(0x00520c10, Directory_SetDrive);
+RE_HOOK(0x00520C10, Directory_SetDrive);
 
 // @ 0x00520c2a  Directory_GetDrive
 void __cdecl Directory_GetDrive(s32 *drive)
 {
     *drive = crt_getdrive();
 }
-RE_HOOK(0x00520c2a, Directory_GetDrive);
+RE_HOOK(0x00520C2A, Directory_GetDrive);
 
 // @ 0x00520c39  Directory_Exists
 // Quirk: the find handle is never closed.
@@ -85,15 +85,15 @@ s32 __cdecl Directory_Exists(const char *path)
     WIN32_FIND_DATAA fd;
     return FindFirstFileA(path, &fd) != INVALID_HANDLE_VALUE;
 }
-RE_HOOK(0x00520c39, Directory_Exists);
+RE_HOOK(0x00520C39, Directory_Exists);
 
 // @ 0x00520c61  Directory_Rename
 s32 __cdecl Directory_Rename(const char *from, const char *to) { return crt_rename(from, to); }
-RE_HOOK(0x00520c61, Directory_Rename);
+RE_HOOK(0x00520C61, Directory_Rename);
 
 // @ 0x00520c76  Directory_Remove
 s32 __cdecl Directory_Remove(const char *path) { return crt_remove(path); }
-RE_HOOK(0x00520c76, Directory_Remove);
+RE_HOOK(0x00520C76, Directory_Remove);
 
 // @ 0x00520c87  Directory_List
 // Lists dir+pattern into 64-char records: subdirectories first (names starting with '.' skipped;
@@ -127,7 +127,7 @@ s32 __cdecl Directory_List(const char *dir, char (*out)[64], s32 max, const char
     }
     return n;
 }
-RE_HOOK(0x00520c87, Directory_List);
+RE_HOOK(0x00520C87, Directory_List);
 
 // @ 0x00520df7  Directory_GetCwd  (slot +0x04)
 // Current directory of the current drive into out; adds a trailing '\\' unless the path ends in ':', '\\'
@@ -142,7 +142,7 @@ s32 __cdecl Directory_GetCwd(char *out, s32 max)
     }
     return failed;
 }
-RE_HOOK(0x00520df7, Directory_GetCwd);
+RE_HOOK(0x00520DF7, Directory_GetCwd);
 
 // @ 0x00520e7d  Directory_ParentDir  (slot +0x08)
 // Only for a path of at least 3 characters that ends in '\\' and has no ':' second from last (so "C:\\" stays):
@@ -161,7 +161,7 @@ s32 __cdecl Directory_ParentDir(char *out, const char *path)
     }
     return -1;
 }
-RE_HOOK(0x00520e7d, Directory_ParentDir);
+RE_HOOK(0x00520E7D, Directory_ParentDir);
 
 // @ 0x00520f09  Directory_MakePath  (slot +0x0c)
 // out = base (or, with a "X:" prefix on rel, the current directory of drive X, read by switching drives and
@@ -206,7 +206,7 @@ s32 __cdecl Directory_MakePath(char *out, const char *base, const char *rel, s32
     }
     return 0;
 }
-RE_HOOK(0x00520f09, Directory_MakePath);
+RE_HOOK(0x00520F09, Directory_MakePath);
 
 // @ 0x005210a1  Directory_ListDrives  (slot +0x10)
 // "X:" records (30 bytes each) for A..Z whose root is removable, fixed, remote or CD-ROM; at most max.
@@ -226,7 +226,7 @@ s32 __cdecl Directory_ListDrives(char (*out)[30], s32 max)
     }
     return n;
 }
-RE_HOOK(0x005210a1, Directory_ListDrives);
+RE_HOOK(0x005210A1, Directory_ListDrives);
 
 // @ 0x00521148  Dos_Open: a CreateFileA stand-in for DOS "open for reading". mode is ignored. The handle goes
 // to *handle; returns 0 when it is non-zero, 1 when 0. INVALID_HANDLE_VALUE (-1) therefore counts as success.
@@ -240,7 +240,7 @@ RE_HOOK(0x00521148, Dos_Open);
 
 // @ 0x0052117f  Dos_Close
 void __cdecl Dos_Close(void *handle) { CloseHandle(handle); }
-RE_HOOK(0x0052117f, Dos_Close);
+RE_HOOK(0x0052117F, Dos_Close);
 
 // @ 0x0052118e  Dos_GetFileTime: DOS date and time of the last write time. Returns GetFileTime's BOOL (nonzero
 // = ok; a DOS _dos_getftime returns 0 for ok), whatever FileTimeToDosDateTime does is ignored.
@@ -251,4 +251,4 @@ s32 __cdecl Dos_GetFileTime(void *handle, u16 *date, u16 *time)
     FileTimeToDosDateTime(&write, date, time);
     return ok;
 }
-RE_HOOK(0x0052118e, Dos_GetFileTime);
+RE_HOOK(0x0052118E, Dos_GetFileTime);

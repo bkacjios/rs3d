@@ -78,7 +78,7 @@ u32 __fastcall asys_IsValid(u32 handle)
 {
     return handle != 0 && handle <= ASYS_MAX && g_asysSlots[handle - 1].inUse == 1;
 }
-RE_HOOK(0x00583cc0, asys_IsValid);
+RE_HOOK(0x00583CC0, asys_IsValid);
 
 // 00583960: find a free slot and set up per-track state. `numTargets` is a stack argument. Returns the handle or 0.
 s32 __fastcall asys_Alloc(HalMatrix** targets, AsysData* data, u32 numTargets)
@@ -120,7 +120,7 @@ void __fastcall asys_FlattenNodes(HalNode* node)
         node = node->next;
     } while (node);
 }
-RE_HOOK(0x00583ac0, asys_FlattenNodes);
+RE_HOOK(0x00583AC0, asys_FlattenNodes);
 
 // 00583a70: instance a clip on the model's node tree `root`. Returns the handle (0 if no slot is free).
 s32 __fastcall asys_Create(HalNode* root, AsysData* data)
@@ -134,7 +134,7 @@ s32 __fastcall asys_Create(HalNode* root, AsysData* data)
         g_asysSlots[h - 1].ownsTargets = 1;
     return h;
 }
-RE_HOOK(0x00583a70, asys_Create);
+RE_HOOK(0x00583A70, asys_Create);
 
 // 00583b00: turn the file offsets of a clip into pointers (only if not done yet).
 void __fastcall asys_Relocate(AsysData* data)
@@ -158,7 +158,7 @@ void __fastcall asys_Relocate(AsysData* data)
         }
     }
 }
-RE_HOOK(0x00583b00, asys_Relocate);
+RE_HOOK(0x00583B00, asys_Relocate);
 
 // 00583c00
 void __fastcall asys_Free(s32 handle)
@@ -174,7 +174,7 @@ void __fastcall asys_Free(s32 handle)
     s->data = NULL;
     s->inUse = 0;
 }
-RE_HOOK(0x00583c00, asys_Free);
+RE_HOOK(0x00583C00, asys_Free);
 
 // 00583c80: start playing a track; returns a track handle (handle << 16 | track), 0 if invalid.
 s32 __fastcall asys_EnableTrack(s32 handle, s32 track)
@@ -184,7 +184,7 @@ s32 __fastcall asys_EnableTrack(s32 handle, s32 track)
     g_asysSlots[handle - 1].state[track].enabled |= 1;
     return (handle << 16) + track;
 }
-RE_HOOK(0x00583c80, asys_EnableTrack);
+RE_HOOK(0x00583C80, asys_EnableTrack);
 
 // 00583ce0: `trackHandle` as returned by asys_EnableTrack.
 void __fastcall asys_DisableTrack(u32 trackHandle)
@@ -193,7 +193,7 @@ void __fastcall asys_DisableTrack(u32 trackHandle)
     if (asys_IsValid(h))
         g_asysSlots[h - 1].state[trackHandle & 0xffff].enabled = 0;
 }
-RE_HOOK(0x00583ce0, asys_DisableTrack);
+RE_HOOK(0x00583CE0, asys_DisableTrack);
 
 // 00583f20: set the length (seconds) of every track.
 void __fastcall asys_SetLength(s32 handle, f32 len)
@@ -204,7 +204,7 @@ void __fastcall asys_SetLength(s32 handle, f32 len)
     for (u32 t = 0; t < s->data->numTracks; t++)
         s->state[t].length = len;
 }
-RE_HOOK(0x00583f20, asys_SetLength);
+RE_HOOK(0x00583F20, asys_SetLength);
 
 // 00583d10 (fastcall, ecx handle, edx track, stack u; ret 4): position every node of `track` on its key list for the
 // normalised time u (0..1, scaled by 4096 into the s16 key time domain). Per node the state receives the index of the key
@@ -257,7 +257,7 @@ void __fastcall asys_Sample(u32 handle, u32 track, f32 u)
     }
     slot->state[track].time = u;
 }
-RE_HOOK(0x00583d10, asys_Sample);
+RE_HOOK(0x00583D10, asys_Sample);
 
 // 00583f70 (fastcall, ecx handle): for every enabled track of the clip, build each node's matrix from the sampled keys.
 // A node has a position, a scale, a rotation quaternion and a second offset, each either constant (key 0) or interpolated
@@ -349,7 +349,7 @@ void __fastcall asys_Apply(s32 handle)
         }
     }
 }
-RE_HOOK(0x00583f70, asys_Apply);
+RE_HOOK(0x00583F70, asys_Apply);
 
 // 00583e90: sample every track at time `t` (clamped to 0..length, normalised by the length).
 void __fastcall asys_SetTime(s32 handle, f32 t)
@@ -369,4 +369,4 @@ void __fastcall asys_SetTime(s32 handle, f32 t)
         asys_Sample(handle, i, x / len);
     }
 }
-RE_HOOK(0x00583e90, asys_SetTime);
+RE_HOOK(0x00583E90, asys_SetTime);

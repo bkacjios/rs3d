@@ -151,7 +151,7 @@ static Shadow* GroundShadow_Create(f32 halfWidth, f32 halfLength, u32 type)
     sh->alpha = 0xff;
     return sh;
 }
-RE_HOOK(0x0048785b, GroundShadow_Create);
+RE_HOOK(0x0048785B, GroundShadow_Create);
 
 // 00488412: write `alpha` into every quad of the list.
 void Shadow_SetAlpha(ShadowPrimList* prims, u8 alpha)
@@ -183,7 +183,7 @@ void Shadow_CreateDecal(f32 x, f32 z, f32 halfWidth, f32 halfLength, u16 type)
     } params = {x, z, halfWidth, halfLength, type};
     Obj_Create(Shadow_DecalHandler, &params, 1, 10);
 }
-RE_HOOK(0x004885f3, Shadow_CreateDecal);
+RE_HOOK(0x004885F3, Shadow_CreateDecal);
 
 // 00487f49: lay out the 3x3 vertex grid of `sh` on the ground below `center`. The outer corners are the footprint
 // rectangle (length along the frame's forward axis, width along side = up x forward, flipped when the frame is upside
@@ -231,7 +231,7 @@ void Shadow_ConformToTerrain(f32* center, Shadow* sh, ShadowFrame* frame, f32 un
         v[t][1] = (f32)((long double)h - center[1]);
     }
 }
-RE_HOOK(0x00487f49, Shadow_ConformToTerrain);
+RE_HOOK(0x00487F49, Shadow_ConformToTerrain);
 
 // 00487b58: place the shadow under `frame` (NULL for a static shadow that keeps its stored position) and, if it is
 // visible, link it into `renderList`. The shadow is offset along the light direction by its height above ground. Its
@@ -316,7 +316,7 @@ void Shadow_Draw(void** renderList, void* view, ShadowFrame* frame, Shadow* sh)
         sh->hal.node.prev = NULL;
     }
 }
-RE_HOOK(0x00487b58, Shadow_Draw);
+RE_HOOK(0x00487B58, Shadow_Draw);
 
 // 0048848f: handler of the static shadow objects made by Shadow_CreateObject. The object's vars hold the shadow
 // position (+0x00..0x08) and the Shadow (+0x0c).
@@ -351,7 +351,7 @@ int Shadow_ObjectHandler(void* obj, s16 msg, void* data)
     }
     return 1;
 }
-RE_HOOK(0x0048848f, Shadow_ObjectHandler);
+RE_HOOK(0x0048848F, Shadow_ObjectHandler);
 
 // 00488632: handler of the fading ground decals made by Shadow_CreateDecal (vars as above, +0x10 the fade 1 -> 0 at 0.5
 // per second). On create the decal is laid flat at (x, terrain, z) facing +z.

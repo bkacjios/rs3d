@@ -19,7 +19,7 @@
 #define g_stdfileVtbl      RE_GLOBAL(0x00634178, StdFileVtbl)
 
 // Game CRT vsprintf (the format may use MSVC-only conversions).
-RE_FUNC(0x005a2dd0, int, __cdecl, crt_vsprintf, (char *buf, const char *fmt, va_list args));
+RE_FUNC(0x005A2DD0, int, __cdecl, crt_vsprintf, (char *buf, const char *fmt, va_list args));
 
 // @ 0x0051d2a0  StdFile_Register
 s32 __cdecl StdFile_Register(LecShareHost *host, void *param)
@@ -30,7 +30,7 @@ s32 __cdecl StdFile_Register(LecShareHost *host, void *param)
     g_stdfileHost->Publish((char *)"FILE=insane_stdfile", &g_stdfileVtbl);
     return 0;
 }
-RE_HOOK(0x0051d2a0, StdFile_Register);
+RE_HOOK(0x0051D2A0, StdFile_Register);
 
 // @ 0x0051d2e1  StdFile_Unregister
 void __cdecl StdFile_Unregister(void)
@@ -38,7 +38,7 @@ void __cdecl StdFile_Unregister(void)
     g_stdfileHost->Unpublish("FILE=insane_stdfile");
     g_stdfileHost->Unpublish("LECMODULE=insane_stdfile");
 }
-RE_HOOK(0x0051d2e1, StdFile_Unregister);
+RE_HOOK(0x0051D2E1, StdFile_Unregister);
 
 // @ 0x0051d307  StdFile_Startup
 s32 __cdecl StdFile_Startup(void)
@@ -50,42 +50,42 @@ s32 __cdecl StdFile_Startup(void)
     }
     return 0;
 }
-RE_HOOK(0x0051d307, StdFile_Startup);
+RE_HOOK(0x0051D307, StdFile_Startup);
 
 // @ 0x0051d349  StdFile_Shutdown
 void __cdecl StdFile_Shutdown(void)
 {
     g_stdfileHost->Release(g_stdfileFilio);
 }
-RE_HOOK(0x0051d349, StdFile_Shutdown);
+RE_HOOK(0x0051D349, StdFile_Shutdown);
 
 // @ 0x0051d360  StdFile_Open
 void *__cdecl StdFile_Open(const char *name, const char *mode) { return g_stdfileFilio->Open(name, mode); }
-RE_HOOK(0x0051d360, StdFile_Open);
+RE_HOOK(0x0051D360, StdFile_Open);
 
 // @ 0x0051d378  StdFile_Close
 void __cdecl StdFile_Close(void *f) { g_stdfileFilio->Close(f); }
-RE_HOOK(0x0051d378, StdFile_Close);
+RE_HOOK(0x0051D378, StdFile_Close);
 
 // @ 0x0051d38d  StdFile_Read
 s32 __cdecl StdFile_Read(void *f, void *buf, s32 len) { return g_stdfileFilio->Read(f, buf, len); }
-RE_HOOK(0x0051d38d, StdFile_Read);
+RE_HOOK(0x0051D38D, StdFile_Read);
 
 // @ 0x0051d3a9  StdFile_Write
 s32 __cdecl StdFile_Write(void *f, const void *buf, s32 len) { return g_stdfileFilio->Write(f, buf, len); }
-RE_HOOK(0x0051d3a9, StdFile_Write);
+RE_HOOK(0x0051D3A9, StdFile_Write);
 
 // @ 0x0051d3c5  StdFile_Tell
 s32 __cdecl StdFile_Tell(void *f) { return g_stdfileFilio->Tell(f); }
-RE_HOOK(0x0051d3c5, StdFile_Tell);
+RE_HOOK(0x0051D3C5, StdFile_Tell);
 
 // @ 0x0051d3da  StdFile_Seek
 void __cdecl StdFile_Seek(void *f, s32 off, s32 whence) { g_stdfileFilio->Seek(f, off, whence); }
-RE_HOOK(0x0051d3da, StdFile_Seek);
+RE_HOOK(0x0051D3DA, StdFile_Seek);
 
 // @ 0x0051d3f6  StdFile_Flush
 void __cdecl StdFile_Flush(void *f) { g_stdfileFilio->Flush(f); }
-RE_HOOK(0x0051d3f6, StdFile_Flush);
+RE_HOOK(0x0051D3F6, StdFile_Flush);
 
 // @ 0x0051d40b  StdFile_Length
 // Quirk kept: the original passes the saved position as a stray 4th argument to the end seek
@@ -98,7 +98,7 @@ s32 __cdecl StdFile_Length(void *f)
     g_stdfileFilio->Seek(f, pos, 0);
     return len;
 }
-RE_HOOK(0x0051d40b, StdFile_Length);
+RE_HOOK(0x0051D40B, StdFile_Length);
 
 s32 __cdecl StdFile_Getc(void *f);
 
@@ -125,7 +125,7 @@ char *__cdecl StdFile_Gets(void *f, char *buf, s32 size)
     }
     return buf;
 }
-RE_HOOK(0x0051d467, StdFile_Gets);
+RE_HOOK(0x0051D467, StdFile_Gets);
 
 // @ 0x0051d4e2  StdFile_Eof
 s32 __cdecl StdFile_Eof(void *f)
@@ -133,7 +133,7 @@ s32 __cdecl StdFile_Eof(void *f)
     s32 pos = StdFile_Tell(f);
     return StdFile_Length(f) <= pos;
 }
-RE_HOOK(0x0051d4e2, StdFile_Eof);
+RE_HOOK(0x0051D4E2, StdFile_Eof);
 
 // @ 0x0051d50c  StdFile_Printf
 // Formats into a 500-byte stack buffer (no bound check, as in the original).
@@ -146,7 +146,7 @@ void __cdecl StdFile_Printf(void *f, const char *fmt, ...)
     va_end(args);
     g_stdfileFilio->Write(f, text, (s32)strlen(text));
 }
-RE_HOOK(0x0051d50c, StdFile_Printf);
+RE_HOOK(0x0051D50C, StdFile_Printf);
 
 // @ 0x0051d56d  StdFile_Getc
 s32 __cdecl StdFile_Getc(void *f)
@@ -156,7 +156,7 @@ s32 __cdecl StdFile_Getc(void *f)
         return -1;
     return c & 0xff;
 }
-RE_HOOK(0x0051d56d, StdFile_Getc);
+RE_HOOK(0x0051D56D, StdFile_Getc);
 
 // @ 0x0051d5ad  StdFile_Putc
 s32 __cdecl StdFile_Putc(void *f, s32 c)
@@ -165,4 +165,4 @@ s32 __cdecl StdFile_Putc(void *f, s32 c)
         return -1;
     return c & 0xff;
 }
-RE_HOOK(0x0051d5ad, StdFile_Putc);
+RE_HOOK(0x0051D5AD, StdFile_Putc);

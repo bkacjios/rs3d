@@ -60,7 +60,7 @@ static void __cdecl Win_FieldClick(GuiWindow *win, GuiFieldCtl *ctl, s32 x, s32 
     Win_Update(win, 0, 0);
 }
 
-RE_HOOK(0x0056206a, Win_FieldClick);
+RE_HOOK(0x0056206A, Win_FieldClick);
 
 // 00561c0d: key press while focused. Returns 0 when the key was used, -1 for keys it does not know, -2 for
 // characters the field's filter flags reject: 0x40000 upper-cases, 0x80000 lower-cases, 0x10000 letters / digits
@@ -164,7 +164,7 @@ static s32 __cdecl Win_FieldKey(GuiWindow *win, GuiFieldCtl *ctl, s32 key)
     return 0;
 }
 
-RE_HOOK(0x00561c0d, Win_FieldKey);
+RE_HOOK(0x00561C0D, Win_FieldKey);
 
 // 005616b6: class proc of the text field. Message 0xb code 0x17 sets the text (the caret is clamped to it for one
 // repaint, then reset to "not selected"), message 0xc copies it out to p1.

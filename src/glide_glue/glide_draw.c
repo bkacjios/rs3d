@@ -94,7 +94,7 @@ void glide_ProjectVertex(GrVertex* out, GlideXfVertex* v)
             out->a = (f32)(((long double)v->z - g_glideFogStartN) * g_glideFogScale);
     }
 }
-RE_HOOK(0x00574a70, glide_ProjectVertex);
+RE_HOOK(0x00574A70, glide_ProjectVertex);
 
 // 00574850: transform `count` vertices (3 floats, or 4 s16 including padding, scaled by 1/256) by the current matrix into
 // g_glideXfVerts and project them into g_glideVerts. count 0 loops 2^32 times, as in the original.
@@ -210,7 +210,7 @@ void __fastcall glide_DrawSprite2D(u32* rgba, u32 edxUnused, f32 x0, f32 y0, f32
     else
         grDrawPlanarPolygonVertexList(4, sv);
 }
-RE_HOOK(0x00574bd0, glide_DrawSprite2D);
+RE_HOOK(0x00574BD0, glide_DrawSprite2D);
 
 // 00575110: clip the polygon in g_glideClipPoly (vertex indices, terminated by -1; the code first writes -1 to element 3, so it
 // only handles triangles) against the six planes in g_glideClipPlaneOrder (Sutherland-Hodgman, ping-pong between
@@ -391,7 +391,7 @@ void __fastcall glide_DrawTriangle(u16 i0, u16 i1, u32 i2arg, u8 textured, u8 go
         glide_ClipDrawPolygon(textured, gouraud);
     }
 }
-RE_HOOK(0x00574f30, glide_DrawTriangle);
+RE_HOOK(0x00574F30, glide_DrawTriangle);
 
 // 005755b0: write the vertex colours of a triangle (3 vertices) or quad (flags & 8) from `rgba` (4 bytes per vertex), or the
 // lit colours when lighting is on and flags & 0x40. flags & 2: also the alpha (when fog is off; with fog the first
@@ -434,7 +434,7 @@ void __fastcall glide_SetVertexColours(GrVertex** v, u8* rgba, u32 flags, u16* i
         v[i]->b = (f32)rgba[i * 4 + 2];
     }
 }
-RE_HOOK(0x005755b0, glide_SetVertexColours);
+RE_HOOK(0x005755B0, glide_SetVertexColours);
 
 // 00574eb0: DL op: Gouraud triangle (cmd: +4 flags, +8 three vertex indices, +0xe normal indices, +0x14 colours).
 void __fastcall glide_DrawTriGouraud(u8* cmd)
@@ -446,7 +446,7 @@ void __fastcall glide_DrawTriGouraud(u8* cmd)
     glide_SetVertexColours(v, cmd + 0x14, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0xe);
     glide_DrawTriangle(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), 0, 1);
 }
-RE_HOOK(0x00574eb0, glide_DrawTriGouraud);
+RE_HOOK(0x00574EB0, glide_DrawTriGouraud);
 
 // 00575a40: set the flat colour for the following triangle(s): the lit colour of the first vertex (light_ShadeVertices,
 // each channel truncated like __ftol) when lighting is on and flags & 0x40, else *rgba.
@@ -467,7 +467,7 @@ void __fastcall glide_SetFlatColour(u8* rgba, u32 flags, u16* idx, void* light)
         grConstantColorValue(*(u32*)rgba);
     }
 }
-RE_HOOK(0x00575a40, glide_SetFlatColour);
+RE_HOOK(0x00575A40, glide_SetFlatColour);
 
 // 005758f0 / 005759c0: DL ops, textured triangles. The texture coordinates at cmd+0x20 (Gouraud) / cmd+0x14 (flat) are
 // converted to s = (u + sBias) * sScale, t = (tBias + v) * tScale of the current texture.
@@ -490,7 +490,7 @@ void __fastcall glide_DrawTriGouraudTex(u8* cmd)
     set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x20), 3);
     glide_DrawTriangle(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), 1, 1);
 }
-RE_HOOK(0x005758f0, glide_DrawTriGouraudTex);
+RE_HOOK(0x005758F0, glide_DrawTriGouraudTex);
 
 void __fastcall glide_DrawTriFlatTex(u8* cmd)
 {
@@ -498,7 +498,7 @@ void __fastcall glide_DrawTriFlatTex(u8* cmd)
     set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x14), 3);
     glide_DrawTriangle(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), 1, 0);
 }
-RE_HOOK(0x005759c0, glide_DrawTriFlatTex);
+RE_HOOK(0x005759C0, glide_DrawTriFlatTex);
 
 // 00575b60: draw a quad (4 indices): all inside -> grDrawPolygon; partly inside -> two clipped triangles
 // (i0 i1 i2) and (i0 i2 i3); all outside one plane -> nothing. The outcode of the 4th vertex is part of the all-inside test.
@@ -533,7 +533,7 @@ void __fastcall glide_DrawQuad(u16 i0, u16 i1, u32 i2arg, u32 i3arg, u8 textured
         glide_ClipDrawPolygon(textured, gouraud);
     }
 }
-RE_HOOK(0x00575b60, glide_DrawQuad);
+RE_HOOK(0x00575B60, glide_DrawQuad);
 
 // 00575ac0 / 00575de0 / 00575e20 / 00575f00: DL ops, quads (cmd: +4 flags, +8 four vertex indices, +0x10 / 0x18 colours).
 void __fastcall glide_DrawQuadGouraud(u8* cmd)
@@ -544,14 +544,14 @@ void __fastcall glide_DrawQuadGouraud(u8* cmd)
     glide_SetVertexColours(v, cmd + 0x18, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0x10);
     glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 0, 1);
 }
-RE_HOOK(0x00575ac0, glide_DrawQuadGouraud);
+RE_HOOK(0x00575AC0, glide_DrawQuadGouraud);
 
 void __fastcall glide_DrawQuadFlat(u8* cmd)
 {
     glide_SetFlatColour(cmd + 0x10, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 2);
     glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 0, 0);
 }
-RE_HOOK(0x00575de0, glide_DrawQuadFlat);
+RE_HOOK(0x00575DE0, glide_DrawQuadFlat);
 
 void __fastcall glide_DrawQuadGouraudTex(u8* cmd)
 {
@@ -562,7 +562,7 @@ void __fastcall glide_DrawQuadGouraudTex(u8* cmd)
     set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x28), 4);
     glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 1, 1);
 }
-RE_HOOK(0x00575e20, glide_DrawQuadGouraudTex);
+RE_HOOK(0x00575E20, glide_DrawQuadGouraudTex);
 
 void __fastcall glide_DrawQuadFlatTex(u8* cmd)
 {
@@ -570,7 +570,7 @@ void __fastcall glide_DrawQuadFlatTex(u8* cmd)
     set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x14), 4);
     glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 1, 0);
 }
-RE_HOOK(0x00575f00, glide_DrawQuadFlatTex);
+RE_HOOK(0x00575F00, glide_DrawQuadFlatTex);
 
 // 005763f0: insert triangle (i0, i1, i2) into the depth-sorted doubly linked list of g_glideSortTris (pool of 128 nodes,
 // g_glideSortCount used, g_glideSortHead first node, g_glideSortCur the last inserted node = search start). The key is the
@@ -650,10 +650,10 @@ void __fastcall glide_SortTriInsert(s32 i0, s32 i1, s32 i2, u8 noCull)
     g_glideSortCur = n;
     g_glideSortCount = n + 1;
 }
-RE_HOOK(0x005763f0, glide_SortTriInsert);
+RE_HOOK(0x005763F0, glide_SortTriInsert);
 
 RE_FUNC(0x00582110, void, __fastcall, hmap_BuildGrid, (const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift, u32 size));
-RE_FUNC(0x005837d0, s32, __cdecl, hmap_GenerateGrid, (s16 size, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x005837D0, s32, __cdecl, hmap_GenerateGrid, (s16 size, f32 sx, f32 sy, f32 sz));
 #define g_hmapSide    RE_GLOBAL(0x0072b574, u16)
 #define g_hmapColorsB RE_GLOBAL(0x0072b564, f32*)   // BufB: RGBA floats, 16 bytes per grid vertex
 #define g_hmapPosC    RE_GLOBAL(0x0072b56c, f32*)   // BufC: x, y, z per grid vertex
@@ -775,26 +775,26 @@ void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
         }
     }
 }
-RE_HOOK(0x00575f90, glide_DrawTerrainPatch);
+RE_HOOK(0x00575F90, glide_DrawTerrainPatch);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 00573da0: display list interpreter. A display list is a chain of blocks (block + 8 = data, block[0] = next block); the data is a
 // stream of commands, byte 0 = opcode, each command has a fixed size. Original quirks kept: the call stack has room for 8
 // levels with no check; an unknown opcode (> 0x53 or in a gap) is never skipped and
 // loops forever; opcode 0x22 runs the Gouraud triangle; the clip window of opcode 4 is validated and rewritten in place.
-RE_FUNC(0x00569f10, void, __cdecl, hal_TimerStartRender, (void));
-RE_FUNC(0x00569f20, void, __cdecl, hal_TimerStopRender, (void));
-RE_FUNC(0x00569f00, u8*, __fastcall, hal_DLBlockFromData, (u8* data));
+RE_FUNC(0x00569F10, void, __cdecl, hal_TimerStartRender, (void));
+RE_FUNC(0x00569F20, void, __cdecl, hal_TimerStopRender, (void));
+RE_FUNC(0x00569F00, u8*, __fastcall, hal_DLBlockFromData, (u8* data));
 RE_FUNC(0x00576680, void, __cdecl, glide_UpdateFogRange, (void));
 RE_FUNC(0x00568390, void, __fastcall, hal_Mtx44MulMtx, (const f32* proj, const void* m, f32* out));
-RE_FUNC(0x0056fd90, u8, __fastcall, glide_TexBind, (GlideTexture* tex));
-RE_FUNC(0x00581ed0, void, __cdecl, light_InitPool, (void));
-RE_FUNC(0x00581ec0, void, __fastcall, light_SetAmbient, (void* ctx));
-RE_FUNC(0x00581e50, void, __fastcall, light_SetVertexArrays, (void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5, u8 normalsFloat));
-RE_FUNC(0x00581fb0, void, __cdecl, light_Prepare, (void));
-RE_FUNC(0x00581f60, void, __fastcall, light_Add, (void* src, u8 viewLight));
-RE_FUNC(0x00581f10, void, __cdecl, light_FreeObjectLights, (void));
-RE_FUNC(0x00581e90, void, __fastcall, light_SetMatrix, (void* m));
+RE_FUNC(0x0056FD90, u8, __fastcall, glide_TexBind, (GlideTexture* tex));
+RE_FUNC(0x00581ED0, void, __cdecl, light_InitPool, (void));
+RE_FUNC(0x00581EC0, void, __fastcall, light_SetAmbient, (void* ctx));
+RE_FUNC(0x00581E50, void, __fastcall, light_SetVertexArrays, (void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5, u8 normalsFloat));
+RE_FUNC(0x00581FB0, void, __cdecl, light_Prepare, (void));
+RE_FUNC(0x00581F60, void, __fastcall, light_Add, (void* src, u8 viewLight));
+RE_FUNC(0x00581F10, void, __cdecl, light_FreeObjectLights, (void));
+RE_FUNC(0x00581E90, void, __fastcall, light_SetMatrix, (void* m));
 #define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
 #define g_halMaterialsBase 0x0079ae80
 #define g_glideTexturePtrs ((GlideTexture**)0x00732500)
@@ -1137,4 +1137,4 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
         }
     }
 }
-RE_HOOK(0x00573da0, glide_ExecuteDisplayList);
+RE_HOOK(0x00573DA0, glide_ExecuteDisplayList);

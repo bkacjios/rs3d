@@ -37,7 +37,7 @@ void Downscale_Sample2x2(u16* out, const u8* src, s32 srcWidth, f32 x, f32 y)
     out[1] = (out[1] + 2) >> 2;
     out[2] = (out[2] + 2) >> 2;
 }
-RE_HOOK(0x0046996d, Downscale_Sample2x2);
+RE_HOOK(0x0046996D, Downscale_Sample2x2);
 
 // Appends the sample at (x, y) to dst as three bytes (the original clamps most of them to 255; the average of bytes
 // never exceeds that).

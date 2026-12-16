@@ -259,7 +259,7 @@ s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, 
     wf |= (flags & 0x800) ? GWF_H_ADD_PARENT : 0;
     wf |= (flags & 0x1000) ? GWF_X_FROM_RIGHT : 0;
     wf |= (flags & 0x2000) ? GWF_Y_FROM_BOTTOM : 0;
-    s32 res = Win_Create(&win, parent, x, y, w, h, (GuiWinProc)0x0055F150, 0, wf, 0, (maxRows << 8) + 0x60);
+    s32 res = Win_Create(&win, parent, x, y, w, h, (GuiWinProc)RE_CODE(0x0055F150), 0, wf, 0, (maxRows << 8) + 0x60);
     if (res != 0)
         return res;
     WobEditCtl *ed = win->classData;
@@ -310,9 +310,9 @@ s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, 
     }
     s32 u = WobEdit_Unit(0x10);
     Win_CreateScrollBar(&ed->vscroll, 0x29, win, ((win->surfaceRect.w - u - 2) - win->surfaceRect.w) + u, u + 1, u,
-                        (win->surfaceRect.h - u - 4) - win->surfaceRect.h, (GuiNotifyFn)0x005612DD, (s32)win, 0x1800, colors, 0,
+                        (win->surfaceRect.h - u - 4) - win->surfaceRect.h, (GuiNotifyFn)RE_CODE(0x005612DD), (s32)win, 0x1800, colors, 0,
                         maxRows, ed->rows, maxRows, ed->rows);
-    Win_CreateChoice(&ed->menu, 0x1e, win, 4, 1, u << 2, u, (GuiNotifyFn)0x0056139E, (s32)win, 0, colors, (const char *)0x0063AA04,
+    Win_CreateChoice(&ed->menu, 0x1e, win, 4, 1, u << 2, u, (GuiNotifyFn)RE_CODE(0x0056139E), (s32)win, 0, colors, (const char *)0x0063AA04,
                      0x4065, (const char **)0x0063A988, 5, (const s32 *)0x0063A9A0);
     if ((flags & 1) != 0)
         Win_ActivatePrevious(win);

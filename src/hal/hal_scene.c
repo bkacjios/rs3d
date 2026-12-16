@@ -10,15 +10,15 @@
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00573180, u8, __cdecl, d3d_IsAlphaTestSupported, (void));
-RE_FUNC(0x0056b560, u32, __fastcall, hal_BuildMeshDL,
+RE_FUNC(0x0056B560, u32, __fastcall, hal_BuildMeshDL,
         (HalMatrix* modelView, HalMatrix* viewToModel, HalObject* obj, HalView* view, u8 addToLists));
-RE_FUNC(0x0056c280, u8, __fastcall, hal_BuildObjectDL,
+RE_FUNC(0x0056C280, u8, __fastcall, hal_BuildObjectDL,
         (HalMatrix* modelView, HalMatrix* viewToModel, HalObject* obj, HalView* view));
-RE_FUNC(0x0056e970, u8, __fastcall, hal_UncacheObject, (HalObject* obj));
-RE_FUNC(0x0056bff0, void, __fastcall, hal_SetFogDistance, (HalView* view, f32 dist));
+RE_FUNC(0x0056E970, u8, __fastcall, hal_UncacheObject, (HalObject* obj));
+RE_FUNC(0x0056BFF0, void, __fastcall, hal_SetFogDistance, (HalView* view, f32 dist));
 RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x00568400, void, __fastcall, hal_MtxInverse, (HalMatrix* out, HalMatrix* in));
-RE_FUNC(0x005682e0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
+RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
 
 #define g_halDriverType    RE_GLOBAL(0x00790830, u8)
 #define g_halFrameStamp    RE_GLOBAL(0x00790814, u32)
@@ -46,7 +46,7 @@ u8 hal_IsAlphaTestSupported(void)
         return d3d_IsAlphaTestSupported();
     return 0;
 }
-RE_HOOK(0x0056b490, hal_IsAlphaTestSupported);
+RE_HOOK(0x0056B490, hal_IsAlphaTestSupported);
 
 // 0056b4b0: compile an object's display list outside the normal scene walk and keep it
 // (flags |= CACHE, clear CACHED). parent is the object's world matrix (NULL = identity, no
@@ -73,7 +73,7 @@ u32 __fastcall hal_CompileObject(HalObject* obj, HalMatrix* parent, HalView* vie
     }
     return 1;
 }
-RE_HOOK(0x0056b4b0, hal_CompileObject);
+RE_HOOK(0x0056B4B0, hal_CompileObject);
 
 // Queue the already compiled DL of `src` (obj itself or its shared original) for rendering.
 static void QueueObject(HalMatrix* modelView, HalObject* obj, HalObject* src)
@@ -159,7 +159,7 @@ u8 __fastcall hal_DrawObject(HalMatrix* modelView, HalMatrix* viewToModel, HalOb
     QueueObject(modelView, obj, src);
     return 1;
 }
-RE_HOOK(0x0056c020, hal_DrawObject);
+RE_HOOK(0x0056C020, hal_DrawObject);
 
 // 0056d020: recursive scene walk. For every node: modelView = parent * local, viewToModel =
 // inverse(local) * parentViewToModel (NULL parent = view root). If the node has objects, both
@@ -194,4 +194,4 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
     } while (node && ok);
     return ok;
 }
-RE_HOOK(0x0056d020, hal_DrawNodeList);
+RE_HOOK(0x0056D020, hal_DrawNodeList);

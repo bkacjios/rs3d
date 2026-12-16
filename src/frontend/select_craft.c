@@ -517,7 +517,7 @@ RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (void* keys, HalVec3* out, f32 t));
-RE_FUNC(0x00568020, f32, __cdecl, Math_Asin, (f32 x));
+RE_FUNC(0x00568020, f32, __stdcall, Math_Asin, (f32 x));
 RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x00568820, void, __thiscall, hal_MtxSetRotY, (HalMatrix* m, f32 deg));

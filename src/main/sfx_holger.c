@@ -3,9 +3,9 @@
 // handlers that are not decompiled yet are referenced by address.
 #include "sfx_local.h"
 
-#define SFX_DEBRIS_HANDLER     ((void*)0x0047F169)
-#define SFX_SHOCKWAVE_HANDLER  ((void*)0x0047FA1B)
-#define SFX_TRAIL_HANDLER      ((void*)0x0048003F)
+#define SFX_DEBRIS_HANDLER     ((void*)RE_CODE(0x0047F169))
+#define SFX_SHOCKWAVE_HANDLER  ((void*)RE_CODE(0x0047FA1B))
+#define SFX_TRAIL_HANDLER      ((void*)RE_CODE(0x0048003F))
 
 // 0047f124: flying debris chunk ("debris1" model).
 void __cdecl Sfx_SpawnDebris(HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32 scale)

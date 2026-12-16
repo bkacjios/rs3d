@@ -95,7 +95,7 @@ void __cdecl d3d_ProjectVertex(D3DTLVERTEX* out, D3DClipVert* c)
         ((u8*)out)[0x17] = alpha;
     }
 }
-RE_HOOK(0x005798d0, d3d_ProjectVertex);
+RE_HOOK(0x005798D0, d3d_ProjectVertex);
 
 // 005796b0: transform and project `count` model vertices (s16 x,y,z,pad scaled by 1/256, or f32 xyz) into
 // g_d3d.clipVerts / tlVerts with the current clip matrix (rows = output components). Sets numVerts.
@@ -127,7 +127,7 @@ void __cdecl d3d_TransformVertices(void* verts, u32 count, u8 isFloat)
     }
     g_d3d.numVerts = count;
 }
-RE_HOOK(0x005796b0, d3d_TransformVertices);
+RE_HOOK(0x005796B0, d3d_TransformVertices);
 
 // 00579a30 DLOP_RECT2D: screen-space textured rectangle (triangle fan), clipped to the visible area
 // (0..width, 0..height); uv is clipped proportionally. rgba = r,g,b,a bytes. y is offset by the top border.
@@ -187,7 +187,7 @@ void __fastcall d3d_DrawRect2D(u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0,
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, q, 4,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
-RE_HOOK(0x00579a30, d3d_DrawRect2D);
+RE_HOOK(0x00579A30, d3d_DrawRect2D);
 
 // 00579d80: draw triangle (i0,i1,i2) of the loaded vertices. Fully inside: copy the three TL vertices to a
 // scratch list (with uv for textured) and DrawPrimitive; fully outside one plane: dropped; else clipped by
@@ -228,7 +228,7 @@ void __fastcall d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 gouraud
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLELIST_, D3DFVF_TLVERTEX_, t, 3,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
-RE_HOOK(0x00579d80, d3d_DrawTriangle);
+RE_HOOK(0x00579D80, d3d_DrawTriangle);
 
 void __fastcall d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 gouraud);
 void __fastcall d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 gouraud);
@@ -263,7 +263,7 @@ void __fastcall d3d_SetVertexColors(D3DTLVERTEX** verts, u32* rgba, u32 polyFlag
         c[0] = src[4 * k + 2];
     }
 }
-RE_HOOK(0x0057a4a0, d3d_SetVertexColors);
+RE_HOOK(0x0057A4A0, d3d_SetVertexColors);
 
 // 0057a850: flat colour of a polygon into g_d3d.flatColor (lit when lighting is on and polyFlags & 0x40).
 void __fastcall d3d_SetFlatColor(u32* rgba, u32 polyFlags, u16* vtx, u16* nrm)
@@ -284,7 +284,7 @@ void __fastcall d3d_SetFlatColor(u32* rgba, u32 polyFlags, u16* vtx, u16* nrm)
     c[0] = src[2];
     c[3] = g_d3d.invertAlpha ? (u8)(0xff - src[3]) : src[3];
 }
-RE_HOOK(0x0057a850, d3d_SetFlatColor);
+RE_HOOK(0x0057A850, d3d_SetFlatColor);
 
 // 00579d10 DLOP_TRI_G / DLOP_TRI_F (the original uses this for the 0x14-byte flat triangle too): set the three
 // vertex colours (lit or from the command), then draw as a gouraud triangle.
@@ -295,7 +295,7 @@ void __fastcall d3d_OpTriG(HalDLTri* cmd)
     d3d_SetVertexColors(p, cmd->rgba, cmd->polyFlags, cmd->v, cmd->n);
     d3d_DrawTriangle(cmd->v[0], cmd->v[1], cmd->v[2], 0, 1);
 }
-RE_HOOK(0x00579d10, d3d_OpTriG);
+RE_HOOK(0x00579D10, d3d_OpTriG);
 
 // Load per-vertex uv from the command into the clip vertices of the polygon (texture coordinates are written
 // at ClipVert +0x10/+0x14 and scaled by the material when the triangle is built).
@@ -317,7 +317,7 @@ void __fastcall d3d_OpTriGT(HalDLTriTex* cmd)
     LoadUV(cmd->tri.v, &cmd->uv[0][0], 3);
     d3d_DrawTriangle(cmd->tri.v[0], cmd->tri.v[1], cmd->tri.v[2], 1, 1);
 }
-RE_HOOK(0x0057a730, d3d_OpTriGT);
+RE_HOOK(0x0057A730, d3d_OpTriGT);
 
 // 0057a7e0 DLOP_TRI_FT: the normal indices are passed from +0xe (the pad field), as in the original.
 void __fastcall d3d_OpTriFT(HalDLTriFlatTex* cmd)
@@ -326,7 +326,7 @@ void __fastcall d3d_OpTriFT(HalDLTriFlatTex* cmd)
     LoadUV(cmd->tri.v, &cmd->uv[0][0], 3);
     d3d_DrawTriangle(cmd->tri.v[0], cmd->tri.v[1], cmd->tri.v[2], 1, 0);
 }
-RE_HOOK(0x0057a7e0, d3d_OpTriFT);
+RE_HOOK(0x0057A7E0, d3d_OpTriFT);
 
 // 0057a9b0: quad (fan v0 v1 v2 v3). Same cases as d3d_DrawTriangle; a clipped quad is split into the
 // triangles (i0,i1,i2) and (i0,i2,i3). The triangle counter advances by 2.
@@ -373,7 +373,7 @@ void __fastcall d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 gou
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, t, 4,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
-RE_HOOK(0x0057a9b0, d3d_DrawQuad);
+RE_HOOK(0x0057A9B0, d3d_DrawQuad);
 
 static void QuadTL(D3DTLVERTEX** p, const u16* v)
 {
@@ -390,7 +390,7 @@ void __fastcall d3d_OpQuadG(HalDLQuad* cmd)
     d3d_SetVertexColors(p, cmd->rgba, cmd->polyFlags, cmd->v, cmd->n);
     d3d_DrawQuad(cmd->v[0], cmd->v[1], cmd->v[2], cmd->v[3], 0, 1);
 }
-RE_HOOK(0x0057a920, d3d_OpQuadG);
+RE_HOOK(0x0057A920, d3d_OpQuadG);
 
 // 0057ac10 DLOP_QUAD_F
 void __fastcall d3d_OpQuadF(HalDLQuadFlat* cmd)
@@ -398,7 +398,7 @@ void __fastcall d3d_OpQuadF(HalDLQuadFlat* cmd)
     d3d_SetFlatColor(&cmd->rgba, cmd->polyFlags, cmd->v, &cmd->n);
     d3d_DrawQuad(cmd->v[0], cmd->v[1], cmd->v[2], cmd->v[3], 0, 0);
 }
-RE_HOOK(0x0057ac10, d3d_OpQuadF);
+RE_HOOK(0x0057AC10, d3d_OpQuadF);
 
 // 0057ac50 DLOP_QUAD_GT
 void __fastcall d3d_OpQuadGT(HalDLQuadTex* cmd)
@@ -409,7 +409,7 @@ void __fastcall d3d_OpQuadGT(HalDLQuadTex* cmd)
     LoadUV(cmd->quad.v, &cmd->uv[0][0], 4);
     d3d_DrawQuad(cmd->quad.v[0], cmd->quad.v[1], cmd->quad.v[2], cmd->quad.v[3], 1, 1);
 }
-RE_HOOK(0x0057ac50, d3d_OpQuadGT);
+RE_HOOK(0x0057AC50, d3d_OpQuadGT);
 
 // 0057ad10 DLOP_QUAD_FT
 void __fastcall d3d_OpQuadFT(HalDLQuadFlatTex* cmd)
@@ -418,7 +418,7 @@ void __fastcall d3d_OpQuadFT(HalDLQuadFlatTex* cmd)
     LoadUV(cmd->quad.v, &cmd->uv[0][0], 4);
     d3d_DrawQuad(cmd->quad.v[0], cmd->quad.v[1], cmd->quad.v[2], cmd->quad.v[3], 1, 0);
 }
-RE_HOOK(0x0057ad10, d3d_OpQuadFT);
+RE_HOOK(0x0057AD10, d3d_OpQuadFT);
 
 // 00579f40: Sutherland-Hodgman clip of the triangle g_clipTri[0..2] (clip-vertex indices, list terminated by -1)
 // against the six planes given by the outcode bits {0x20 z<0, 2 x>w, 4 -x>w, 8 y>w, 0x10 -y>w, 1 z>1}, ping-ponging
@@ -570,4 +570,4 @@ void __fastcall d3d_ClipTriangle(u8 textured, u8 gouraud)
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, g_clipOut, count,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
-RE_HOOK(0x00579f40, d3d_ClipTriangle);
+RE_HOOK(0x00579F40, d3d_ClipTriangle);

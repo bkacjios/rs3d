@@ -54,7 +54,7 @@ void __fastcall hal_MtxMul(HalMatrix* a, HalMatrix* b, HalMatrix* out)
         (&out->t.x)[i] = B.t.y * row[1] + B.t.z * row[2] + B.t.x * row[0] + (&A.t.x)[i];
     }
 }
-RE_HOOK(0x005682e0, hal_MtxMul);
+RE_HOOK(0x005682E0, hal_MtxMul);
 
 // 00568390: out = proj * m. proj is 4x4 row-major; out row r = proj row r times [m | t].
 void __fastcall hal_Mtx44MulMtx(HalMatrix44* proj, HalMatrix* m, HalMatrix44* out)
@@ -129,7 +129,7 @@ void __thiscall hal_MtxSetTranslation(HalMatrix* m, f32 x, f32 y, f32 z)
     m->t.y = y;
     m->t.z = z;
 }
-RE_HOOK(0x005685b0, hal_MtxSetTranslation);
+RE_HOOK(0x005685B0, hal_MtxSetTranslation);
 
 void __thiscall hal_MtxSetScale(HalMatrix* m, f32 sx, f32 sy, f32 sz);
 
@@ -140,7 +140,7 @@ void __thiscall hal_MtxPreScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
     hal_MtxSetScale(&s, sx, sy, sz);
     hal_MtxMul(&s, m, m);
 }
-RE_HOOK(0x005685f0, hal_MtxPreScale);
+RE_HOOK(0x005685F0, hal_MtxPreScale);
 
 // 00568670
 void __thiscall hal_MtxSetScale(HalMatrix* m, f32 sx, f32 sy, f32 sz)
@@ -194,7 +194,7 @@ void __fastcall hal_MtxRotateX(HalMatrix* m, f32 deg)
     SetRotX(&r, deg);
     hal_MtxMul(&r, m, m);
 }
-RE_HOOK(0x005686b0, hal_MtxRotateX);
+RE_HOOK(0x005686B0, hal_MtxRotateX);
 
 // 00568740
 void __fastcall hal_MtxSetRotX(HalMatrix* m, f32 deg)
@@ -253,14 +253,14 @@ void __fastcall hal_MtxRotateVector(HalMatrix* m, HalVec3* in, HalVec3* out)
     out->y = x * m->m[3] + y * m->m[4] + z * m->m[5];
     out->z = x * m->m[6] + y * m->m[7] + z * m->m[8];
 }
-RE_HOOK(0x005689d0, hal_MtxRotateVector);
+RE_HOOK(0x005689D0, hal_MtxRotateVector);
 
 // 00568a50: returns in ST0 at full x87 precision.
 f32 __fastcall hal_VecLength(HalVec3* v)
 {
     return (f32)x87_sqrt((x87)v->z * v->z + (x87)v->y * v->y + (x87)v->x * v->x);
 }
-RE_HOOK(0x00568a50, hal_VecLength);
+RE_HOOK(0x00568A50, hal_VecLength);
 
 // 00568a80: no zero-length check (divides by 0 like the original).
 // Returns the length: the original leaves it (unrounded) in st(0), and ~150 callers store it.
@@ -272,7 +272,7 @@ x87 __fastcall hal_VecNormalize(HalVec3* v)
     v->z = (f32)(v->z / len);
     return len;
 }
-RE_HOOK(0x00568a80, hal_VecNormalize);
+RE_HOOK(0x00568A80, hal_VecNormalize);
 
 // 00568ac0: returns the length in st(0), as hal_VecNormalize.
 x87 __fastcall hal_VecNormalizeTo(HalVec3* out, HalVec3* in)
@@ -283,14 +283,14 @@ x87 __fastcall hal_VecNormalizeTo(HalVec3* out, HalVec3* in)
     out->z = (f32)(in->z / len);
     return len;
 }
-RE_HOOK(0x00568ac0, hal_VecNormalizeTo);
+RE_HOOK(0x00568AC0, hal_VecNormalizeTo);
 
 // 00568b00
 f32 __fastcall hal_VecDot(HalVec3* a, HalVec3* b)
 {
     return (f32)((x87)a->x * b->x + (x87)a->y * b->y + (x87)a->z * b->z);
 }
-RE_HOOK(0x00568b00, hal_VecDot);
+RE_HOOK(0x00568B00, hal_VecDot);
 
 // 00568b20: out = a x b (inputs read first; out may alias).
 void __fastcall hal_VecCross(HalVec3* out, HalVec3* a, HalVec3* b)
@@ -301,14 +301,14 @@ void __fastcall hal_VecCross(HalVec3* out, HalVec3* a, HalVec3* b)
     out->y = bx * az - ax * bz;
     out->z = ax * by - bx * ay;
 }
-RE_HOOK(0x00568b20, hal_VecCross);
+RE_HOOK(0x00568B20, hal_VecCross);
 
 // 00568ba0: 2D cross product a.x*b.y - a.y*b.x
 f32 __fastcall hal_VecCross2D(f32* a, f32* b)
 {
     return (f32)((x87)b[1] * a[0] - (x87)a[1] * b[0]);
 }
-RE_HOOK(0x00568ba0, hal_VecCross2D);
+RE_HOOK(0x00568BA0, hal_VecCross2D);
 
 // 00568bb0: axis 0/1/2 = +X/+Y/+Z, 3/4/5 = -X/-Y/-Z; any other value gives a zero axis.
 void __fastcall hal_QuatFromAxisIndex(HalQuat* q, u8 axis, f32 deg)
@@ -331,7 +331,7 @@ void __fastcall hal_QuatFromAxisIndex(HalQuat* q, u8 axis, f32 deg)
     q->y = (f32)(s * q->y);
     q->z = (f32)(s * q->z);
 }
-RE_HOOK(0x00568bb0, hal_QuatFromAxisIndex);
+RE_HOOK(0x00568BB0, hal_QuatFromAxisIndex);
 
 // 00568c50: axis need not be unit length. A zero angle or zero axis gives the identity.
 void __fastcall hal_QuatFromAxisAngle(HalQuat* q, HalVec3* axis, f32 deg)
@@ -351,7 +351,7 @@ void __fastcall hal_QuatFromAxisAngle(HalQuat* q, HalVec3* axis, f32 deg)
     q->y = (f32)(s * axis->y);
     q->z = (f32)(s * axis->z);
 }
-RE_HOOK(0x00568c50, hal_QuatFromAxisAngle);
+RE_HOOK(0x00568C50, hal_QuatFromAxisAngle);
 
 // 00568ce0: axis must be unit length.
 void __fastcall hal_QuatFromUnitAxisAngle(HalQuat* q, HalVec3* axis, f32 deg)
@@ -363,7 +363,7 @@ void __fastcall hal_QuatFromUnitAxisAngle(HalQuat* q, HalVec3* axis, f32 deg)
     q->y = (f32)(s * axis->y);
     q->z = (f32)(s * axis->z);
 }
-RE_HOOK(0x00568ce0, hal_QuatFromUnitAxisAngle);
+RE_HOOK(0x00568CE0, hal_QuatFromUnitAxisAngle);
 
 // 00568d90: out = q * (0, v) * conj(q) (q assumed unit length).
 void __fastcall hal_QuatRotateVector(HalQuat* q, HalVec3* v, HalVec3* out)
@@ -376,7 +376,7 @@ void __fastcall hal_QuatRotateVector(HalQuat* q, HalVec3* v, HalVec3* out)
     out->y = (a * q->z + (b * q->w - w * q->y)) - c * q->x;
     out->z = (b * q->x + (c * q->w - w * q->z)) - a * q->y;
 }
-RE_HOOK(0x00568d90, hal_QuatRotateVector);
+RE_HOOK(0x00568D90, hal_QuatRotateVector);
 
 // 00568e40: rotation part from a (not necessarily unit) quaternion; translation set to 0.
 void __fastcall hal_QuatToMtx(HalQuat* q, HalMatrix* m)
@@ -399,7 +399,7 @@ void __fastcall hal_QuatToMtx(HalQuat* q, HalMatrix* m)
     m->t.x = 0.0f;
     m->m[8] = 1.0f - (sy * q->y + xx);
 }
-RE_HOOK(0x00568e40, hal_QuatToMtx);
+RE_HOOK(0x00568E40, hal_QuatToMtx);
 
 // ---------------------------------------------------------------------------------------------
 // Quaternion product, slerp, frustum test, splines (00568d10 .. 00569610)
@@ -417,7 +417,7 @@ void __fastcall hal_QuatMul(HalQuat* a, HalQuat* b, HalQuat* out)
     out->y = b->y * a->w + a->y * b->w + cross.y;
     out->z = b->z * a->w + a->z * b->w + cross.z;
 }
-RE_HOOK(0x00568d10, hal_QuatMul);
+RE_HOOK(0x00568D10, hal_QuatMul);
 
 // 00568f60: spherical interpolation, out = slerp(a, b, t). Intermediate values stay in x87
 // registers; the angle and sine are rounded to double. The arc cosine is the EXE's CRT function (005a3e10, argument and
@@ -465,7 +465,7 @@ void __fastcall hal_QuatSlerp(HalQuat* a, HalQuat* b, f32 t, HalQuat* out)
     out->y = (f32)((x87)out->y * s2 + (x87)a->y * s1);
     out->z = (f32)((x87)out->z * s2 + (x87)a->z * s1);
 }
-RE_HOOK(0x00568f60, hal_QuatSlerp);
+RE_HOOK(0x00568F60, hal_QuatSlerp);
 
 // 005690d0: m = QuatToMtx(q) * m (q applied after m).
 void __fastcall hal_MtxMulQuat(HalMatrix* m, HalQuat* q)
@@ -474,7 +474,7 @@ void __fastcall hal_MtxMulQuat(HalMatrix* m, HalQuat* q)
     hal_QuatToMtx(q, &r);
     hal_MtxMul(&r, m, m);
 }
-RE_HOOK(0x005690d0, hal_MtxMulQuat);
+RE_HOOK(0x005690D0, hal_MtxMulQuat);
 
 // Cached cot(fov/2) used by the projection (006d01d0 = fov key, 006d01d4 = cot value).
 #define g_cotFovKey RE_GLOBAL(0x006d01d0, f32)
@@ -645,7 +645,7 @@ void __fastcall hal_SplineEval(void* keys, HalVec3* out, f32 t)
     }
     hal_SplineSegment(keys, idx + 2, (t - times[idx - 1]) / (times[idx] - times[idx - 1]), out);
 }
-RE_HOOK(0x005694b0, hal_SplineEval);
+RE_HOOK(0x005694B0, hal_SplineEval);
 
 // ---------------------------------------------------------------------------------------------
 // asin / acos / atan2 (0x00568020 .. 0x00568270). __stdcall, result in st(0). Polynomial

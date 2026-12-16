@@ -106,7 +106,7 @@ void __fastcall d3d_SortInsert(u32 i0, u32 i1, u32 i2, u8 textured)
     g_sortHead = di;
     g_sortCount = di + 1;
 }
-RE_HOOK(0x0057b1e0, d3d_SortInsert);
+RE_HOOK(0x0057B1E0, d3d_SortInsert);
 
 // 0057ad80 DLOP_HEIGHTMAP (ECX = command body at +4, EDX = textured): builds an n x n vertex grid
 // (hmap_BuildGrid / hmap_GenerateGrid fill the g_hmap* buffers from the 8-bit height data), transforms it,
@@ -207,4 +207,4 @@ void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured)
         } while (g_sortHead != -1);
     }
 }
-RE_HOOK(0x0057ad80, d3d_DrawHeightmap);
+RE_HOOK(0x0057AD80, d3d_DrawHeightmap);

@@ -13,10 +13,10 @@ RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x00576630, void, __fastcall, glide_SetFogColour, (u32 r, u32 g, u32 b));
 RE_FUNC(0x00576660, void, __stdcall, glide_SetFogRange, (f32 start, f32 density));
-RE_FUNC(0x005779b0, u8, __stdcall, glide_SetGamma, (f32 gamma));
-RE_FUNC(0x0057b770, void, __fastcall, d3d_SetFogColor, (u32 r, u32 g, u32 b));
-RE_FUNC(0x0057b7b0, void, __stdcall, d3d_SetFogRange, (f32 start, f32 end));
-RE_FUNC(0x0057c2e0, u8, __stdcall, d3d_SetGamma, (f32 gamma));
+RE_FUNC(0x005779B0, u8, __stdcall, glide_SetGamma, (f32 gamma));
+RE_FUNC(0x0057B770, void, __fastcall, d3d_SetFogColor, (u32 r, u32 g, u32 b));
+RE_FUNC(0x0057B7B0, void, __stdcall, d3d_SetFogRange, (f32 start, f32 end));
+RE_FUNC(0x0057C2E0, u8, __stdcall, d3d_SetGamma, (f32 gamma));
 
 #define g_halDriverType         RE_GLOBAL(0x00790830, u8)   // 0 Glide, 1 Direct3D
 #define g_halModeChanged        RE_GLOBAL(0x00790831, u8)
@@ -66,7 +66,7 @@ HalDLBlock* hal_DLAllocBlock(void)
     *g_halDLTailPtr = b;
     return b;
 }
-RE_HOOK(0x00569e70, hal_DLAllocBlock);
+RE_HOOK(0x00569E70, hal_DLAllocBlock);
 
 // 00569ee0: free a whole block chain.
 void __fastcall hal_DLFreeChain(HalDLBlock* b)
@@ -77,21 +77,21 @@ void __fastcall hal_DLFreeChain(HalDLBlock* b)
         b = next;
     }
 }
-RE_HOOK(0x00569ee0, hal_DLFreeChain);
+RE_HOOK(0x00569EE0, hal_DLFreeChain);
 
 // 00569f00: the block that holds a display list's data.
 HalDLBlock* __fastcall hal_DLBlockFromData(u8* data)
 {
     return (HalDLBlock*)(data - 8);
 }
-RE_HOOK(0x00569f00, hal_DLBlockFromData);   // 4 bytes, padding follows
+RE_HOOK(0x00569F00, hal_DLBlockFromData);   // 4 bytes, padding follows
 
 // 00573d40: always 1.
 u8 __cdecl hal_IsRenderReady(void)
 {
     return 1;
 }
-RE_HOOK(0x00573d40, hal_IsRenderReady);   // 3 bytes, padding follows
+RE_HOOK(0x00573D40, hal_IsRenderReady);   // 3 bytes, padding follows
 
 // 00573d10 / 00573d22: stopwatch = RDTSC timestamp (lo, hi). hal_TimerLap returns the elapsed low
 // 32 bits and restarts the stopwatch.
@@ -101,7 +101,7 @@ void __cdecl hal_TimerStart(u32* sw)
     sw[0] = (u32)now;
     sw[1] = (u32)(now >> 32);
 }
-RE_HOOK(0x00573d10, hal_TimerStart);
+RE_HOOK(0x00573D10, hal_TimerStart);
 
 u32 __cdecl hal_TimerLap(u32* sw)
 {
@@ -111,7 +111,7 @@ u32 __cdecl hal_TimerLap(u32* sw)
     sw[1] = (u32)(now >> 32);
     return elapsed;
 }
-RE_HOOK(0x00573d22, hal_TimerLap);
+RE_HOOK(0x00573D22, hal_TimerLap);
 
 // RDTSC stopwatches. hal_TimerLap returns elapsed cycles (low 32 bits); seconds = cycles / (MHz * 1e6).
 static f32 CyclesToSeconds(u32 cycles)
@@ -121,17 +121,17 @@ static f32 CyclesToSeconds(u32 cycles)
 
 // 00569f10 .. 00569fc0: render / frame / total stopwatches (the flip stopwatch is elsewhere).
 void hal_TimerStartRender(void) { hal_TimerStart(g_halSwRender); }
-RE_HOOK(0x00569f10, hal_TimerStartRender);
+RE_HOOK(0x00569F10, hal_TimerStartRender);
 void hal_TimerStopRender(void) { g_halTimeRender = CyclesToSeconds(hal_TimerLap(g_halSwRender)); }
-RE_HOOK(0x00569f20, hal_TimerStopRender);
+RE_HOOK(0x00569F20, hal_TimerStopRender);
 void hal_TimerStartFrame(void) { hal_TimerStart(g_halSwFrame); }
-RE_HOOK(0x00569f60, hal_TimerStartFrame);
+RE_HOOK(0x00569F60, hal_TimerStartFrame);
 void hal_TimerStopFrame(void) { g_halTimeFrame = CyclesToSeconds(hal_TimerLap(g_halSwFrame)); }
-RE_HOOK(0x00569f70, hal_TimerStopFrame);
+RE_HOOK(0x00569F70, hal_TimerStopFrame);
 void hal_TimerStartTotal(void) { hal_TimerStart(g_halSwTotal); }
-RE_HOOK(0x00569fb0, hal_TimerStartTotal);
+RE_HOOK(0x00569FB0, hal_TimerStartTotal);
 void hal_TimerStopTotal(void) { g_halTimeTotal = CyclesToSeconds(hal_TimerLap(g_halSwTotal)); }
-RE_HOOK(0x00569fc0, hal_TimerStopTotal);
+RE_HOOK(0x00569FC0, hal_TimerStopTotal);
 
 // 0056e900: free the display-list chains queued by hal_UncacheObject (the queue itself is
 // reset by the frame code).
@@ -140,13 +140,13 @@ void hal_FreeUncached(void)
     for (u32 i = 0; i < g_halUncacheCount; i++)
         hal_DLFreeChain(g_halUncacheList[i]);
 }
-RE_HOOK(0x0056e900, hal_FreeUncached);
+RE_HOOK(0x0056E900, hal_FreeUncached);
 
 // 0056e930 / 0056e940: the render semaphore serialises hal_EndFrame against FB access.
 void hal_RenderLock(void) { WaitForSingleObject(g_halRenderSemaphore, INFINITE); }
-RE_HOOK(0x0056e930, hal_RenderLock);
+RE_HOOK(0x0056E930, hal_RenderLock);
 void hal_RenderUnlock(void) { ReleaseSemaphore(g_halRenderSemaphore, 1, NULL); }
-RE_HOOK(0x0056e940, hal_RenderUnlock);
+RE_HOOK(0x0056E940, hal_RenderUnlock);
 
 // 0056e960
 u8 __fastcall hal_ClearObjectViewFlags(HalObject* obj)
@@ -154,7 +154,7 @@ u8 __fastcall hal_ClearObjectViewFlags(HalObject* obj)
     obj->flags2 = 0;
     return 1;
 }
-RE_HOOK(0x0056e960, hal_ClearObjectViewFlags);
+RE_HOOK(0x0056E960, hal_ClearObjectViewFlags);
 
 // 0056e970: queue the object's private DL chain for freeing at the end of the frame and drop its
 // CACHE|CACHED flags so it is recompiled.
@@ -167,7 +167,7 @@ u8 __fastcall hal_UncacheObject(HalObject* obj)
     obj->flags &= ~(HALOBJ_CACHE | HALOBJ_CACHED);
     return 1;
 }
-RE_HOOK(0x0056e970, hal_UncacheObject);
+RE_HOOK(0x0056E970, hal_UncacheObject);
 
 // 0056e9c0: pick the default DLOP_RENDER_MODE word from the quality table (0063aff4).
 u32 __fastcall hal_SetDefaultRenderMode(u32 mode)
@@ -175,7 +175,7 @@ u32 __fastcall hal_SetDefaultRenderMode(u32 mode)
     g_halDefaultRenderMode = g_halRenderModeDefaults[mode & 0xff];
     return 1;
 }
-RE_HOOK(0x0056e9c0, hal_SetDefaultRenderMode);
+RE_HOOK(0x0056E9C0, hal_SetDefaultRenderMode);
 
 // 0056e9e0: fog colour (r,g in ECX/EDX, b on the stack) and range. For Glide start/density go to
 // glide_SetFogRange, for D3D to d3d_SetFogRange (end -> 32/end + start). Always returns 1.
@@ -190,7 +190,7 @@ u32 __fastcall hal_SetFog(u32 r, u32 g, u32 b, f32 start, f32 end)
     }
     return 1;
 }
-RE_HOOK(0x0056e9e0, hal_SetFog);
+RE_HOOK(0x0056E9E0, hal_SetFog);
 
 // 0056ea30
 u32 __fastcall hal_SetFogColor(u32 r, u32 g, u32 b)
@@ -201,7 +201,7 @@ u32 __fastcall hal_SetFogColor(u32 r, u32 g, u32 b)
         d3d_SetFogColor(r, g, b);
     return 1;
 }
-RE_HOOK(0x0056ea30, hal_SetFogColor);
+RE_HOOK(0x0056EA30, hal_SetFogColor);
 
 // 0056ea60: only 9 bytes; no hook needed beyond the plain store.
 u8 __fastcall hal_EnableFog(u8 on)
@@ -209,7 +209,7 @@ u8 __fastcall hal_EnableFog(u8 on)
     g_halFogEnable = on;
     return 1;
 }
-RE_HOOK(0x0056ea60, hal_EnableFog);
+RE_HOOK(0x0056EA60, hal_EnableFog);
 
 // 0056ea70: colour of the letterbox borders above/below the 3D view.
 u8 __fastcall hal_SetBorderColor(u8 r, u8 g, u8 b)
@@ -219,15 +219,15 @@ u8 __fastcall hal_SetBorderColor(u8 r, u8 g, u8 b)
     g_halBorderG = g;
     return 1;
 }
-RE_HOOK(0x0056ea70, hal_SetBorderColor);
+RE_HOOK(0x0056EA70, hal_SetBorderColor);
 
 // 0056ea90 / 0056eaa0 / 0056eab0: three border flags (meaning not established).
 u8 __fastcall hal_SetBorderFlagA(u8 on) { g_halBorderFlagA = on; return 1; }
-RE_HOOK(0x0056ea90, hal_SetBorderFlagA);
+RE_HOOK(0x0056EA90, hal_SetBorderFlagA);
 u8 __fastcall hal_SetBorderFlagB(u8 on) { g_halBorderFlagB = on; return 1; }
-RE_HOOK(0x0056eaa0, hal_SetBorderFlagB);
+RE_HOOK(0x0056EAA0, hal_SetBorderFlagB);
 u8 __fastcall hal_SetBorderFlagC(u8 on) { g_halBorderFlagC = on; return 1; }
-RE_HOOK(0x0056eab0, hal_SetBorderFlagC);
+RE_HOOK(0x0056EAB0, hal_SetBorderFlagC);
 
 // 0056eac0: read-and-clear "display mode changed".
 u8 hal_TakeModeChanged(void)
@@ -236,7 +236,7 @@ u8 hal_TakeModeChanged(void)
     g_halModeChanged = 0;
     return v;
 }
-RE_HOOK(0x0056eac0, hal_TakeModeChanged);
+RE_HOOK(0x0056EAC0, hal_TakeModeChanged);
 
 // 0056ead0
 u8 __stdcall hal_SetGamma(f32 gamma)
@@ -247,22 +247,22 @@ u8 __stdcall hal_SetGamma(f32 gamma)
         return d3d_SetGamma(gamma);
     return 0;
 }
-RE_HOOK(0x0056ead0, hal_SetGamma);
+RE_HOOK(0x0056EAD0, hal_SetGamma);
 
 // ---- Frame-buffer lock, semaphores, suspend/resume (driver dispatchers) ----
-RE_FUNC(0x00577a00, u8, __fastcall, glide_LfbLock, (u8 mode, HalFrameBufferInfo* out));
-RE_FUNC(0x00577ac0, u8, __cdecl, glide_LfbUnlock, (void));
-RE_FUNC(0x0057c3b0, u8, __fastcall, d3d_LockFrameBuffer, (u8 back, HalFrameBufferInfo* info));
-RE_FUNC(0x0057c4b0, u8, __cdecl, d3d_UnlockFrameBuffer, (void));
-RE_FUNC(0x0057b880, u32, __cdecl, d3d_GetVendorQuirk, (void));
-RE_FUNC(0x0057c270, void, __cdecl, d3d_Suspend, (void));
-RE_FUNC(0x0057c2a0, void, __cdecl, d3d_Resume, (void));
-RE_FUNC(0x005779e0, void, __cdecl, glide_Deactivate, (void));
-RE_FUNC(0x005779f0, void, __cdecl, glide_Activate, (void));
-RE_FUNC(0x0056e7c0, void, __cdecl, hal_BackendEndScene, (void));
+RE_FUNC(0x00577A00, u8, __fastcall, glide_LfbLock, (u8 mode, HalFrameBufferInfo* out));
+RE_FUNC(0x00577AC0, u8, __cdecl, glide_LfbUnlock, (void));
+RE_FUNC(0x0057C3B0, u8, __fastcall, d3d_LockFrameBuffer, (u8 back, HalFrameBufferInfo* info));
+RE_FUNC(0x0057C4B0, u8, __cdecl, d3d_UnlockFrameBuffer, (void));
+RE_FUNC(0x0057B880, u32, __cdecl, d3d_GetVendorQuirk, (void));
+RE_FUNC(0x0057C270, void, __cdecl, d3d_Suspend, (void));
+RE_FUNC(0x0057C2A0, void, __cdecl, d3d_Resume, (void));
+RE_FUNC(0x005779E0, void, __cdecl, glide_Deactivate, (void));
+RE_FUNC(0x005779F0, void, __cdecl, glide_Activate, (void));
+RE_FUNC(0x0056E7C0, void, __cdecl, hal_BackendEndScene, (void));
 RE_FUNC(0x00588040, void, __cdecl, gsys_QuitApp, (void));
 RE_FUNC(0x00569850, u8, __cdecl, hal_MaterialFreeAll, (void));
-RE_FUNC(0x0056a1c0, void, __cdecl, hal_ClearTransBuckets, (void));
+RE_FUNC(0x0056A1C0, void, __cdecl, hal_ClearTransBuckets, (void));
 
 #define g_halFBSemaphore    RE_GLOBAL(0x006d0228, HANDLE)
 #define g_halFreeChainA     RE_GLOBAL(0x00743168, HalDLBlock*)
@@ -270,7 +270,7 @@ RE_FUNC(0x0056a1c0, void, __cdecl, hal_ClearTransBuckets, (void));
 
 // 0056eec0
 void hal_CloseRenderSemaphore(void) { CloseHandle(g_halRenderSemaphore); }
-RE_HOOK(0x0056eec0, hal_CloseRenderSemaphore);
+RE_HOOK(0x0056EEC0, hal_CloseRenderSemaphore);
 
 // 0056eed0: free both queued DL chains and all materials, then reset the transparency buckets.
 void hal_FreeAll(void)
@@ -280,7 +280,7 @@ void hal_FreeAll(void)
     hal_MaterialFreeAll();
     hal_ClearTransBuckets();
 }
-RE_HOOK(0x0056eed0, hal_FreeAll);
+RE_HOOK(0x0056EED0, hal_FreeAll);
 
 // 0056eef0: end the scene, then ask the application thread to quit.
 void hal_ShutdownCommon(void)
@@ -288,7 +288,7 @@ void hal_ShutdownCommon(void)
     hal_BackendEndScene();
     gsys_QuitApp();
 }
-RE_HOOK(0x0056eef0, hal_ShutdownCommon);
+RE_HOOK(0x0056EEF0, hal_ShutdownCommon);
 
 // 0056ef00 / 0056ef20: application deactivated / reactivated.
 void hal_Suspend(void)
@@ -298,7 +298,7 @@ void hal_Suspend(void)
     else if (g_halDriverType == 1)
         d3d_Suspend();
 }
-RE_HOOK(0x0056ef00, hal_Suspend);
+RE_HOOK(0x0056EF00, hal_Suspend);
 
 void hal_Resume(void)
 {
@@ -308,17 +308,17 @@ void hal_Resume(void)
     else if (g_halDriverType == 1)
         d3d_Resume();
 }
-RE_HOOK(0x0056ef20, hal_Resume);
+RE_HOOK(0x0056EF20, hal_Resume);
 
 // 0056ef50 / 0056ef70 / 0056efc0 / 0056f020: the frame-buffer semaphore (initial 1, max 1).
 void hal_CreateFBSemaphore(void) { g_halFBSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL); }
-RE_HOOK(0x0056ef50, hal_CreateFBSemaphore);
+RE_HOOK(0x0056EF50, hal_CreateFBSemaphore);
 void hal_CloseFBSemaphore(void) { CloseHandle(g_halFBSemaphore); }
-RE_HOOK(0x0056ef70, hal_CloseFBSemaphore);
+RE_HOOK(0x0056EF70, hal_CloseFBSemaphore);
 void hal_FBLockWait(void) { WaitForSingleObject(g_halFBSemaphore, INFINITE); }
-RE_HOOK(0x0056efc0, hal_FBLockWait);
+RE_HOOK(0x0056EFC0, hal_FBLockWait);
 void hal_FBLockRelease(void) { ReleaseSemaphore(g_halFBSemaphore, 1, NULL); }
-RE_HOOK(0x0056f020, hal_FBLockRelease);
+RE_HOOK(0x0056F020, hal_FBLockRelease);
 
 // 0056ef80: lock the back (or front) buffer for CPU access. Takes the render and frame-buffer
 // semaphores; hal_UnlockFrameBuffer releases them. On an unknown driver nothing is released
@@ -333,7 +333,7 @@ u8 __fastcall hal_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
         return d3d_LockFrameBuffer(back, info);
     return 0;
 }
-RE_HOOK(0x0056ef80, hal_LockFrameBuffer);
+RE_HOOK(0x0056EF80, hal_LockFrameBuffer);
 
 // 0056efd0
 u8 hal_UnlockFrameBuffer(void)
@@ -347,7 +347,7 @@ u8 hal_UnlockFrameBuffer(void)
     hal_RenderUnlock();
     return ok;
 }
-RE_HOOK(0x0056efd0, hal_UnlockFrameBuffer);
+RE_HOOK(0x0056EFD0, hal_UnlockFrameBuffer);
 
 // 0056f040: D3D only. For other drivers the original returns driverType - 1 (leftover EAX).
 s32 hal_GetVendorQuirk(void)
@@ -358,13 +358,13 @@ s32 hal_GetVendorQuirk(void)
         return (s32)d3d_GetVendorQuirk();
     return (s32)g_halDriverType - 1;
 }
-RE_HOOK(0x0056f040, hal_GetVendorQuirk);
+RE_HOOK(0x0056F040, hal_GetVendorQuirk);
 
 // ---- Shutdown, debug text, misc ----
-RE_FUNC(0x0057c890, void, __cdecl, hal_HookShutdown, (void));
-RE_FUNC(0x005696c0, void, __cdecl, hal_TexFreeAll, (void));
+RE_FUNC(0x0057C890, void, __cdecl, hal_HookShutdown, (void));
+RE_FUNC(0x005696C0, void, __cdecl, hal_TexFreeAll, (void));
 RE_FUNC(0x00577950, void, __cdecl, glide_Shutdown, (void));
-RE_FUNC(0x0057c240, void, __cdecl, d3d_Shutdown, (void));
+RE_FUNC(0x0057C240, void, __cdecl, d3d_Shutdown, (void));
 
 #define g_halDebugChars     RE_ARRAY(0x0073a7a0, HalDebugChar)   // [0x800]
 #define g_halDebugCharCount RE_GLOBAL(0x0073d7a0, s16)
@@ -394,7 +394,7 @@ u8 hal_Shutdown(void)
     hal_CloseRenderSemaphore();
     return 1;
 }
-RE_HOOK(0x0056ee50, hal_Shutdown);
+RE_HOOK(0x0056EE50, hal_Shutdown);
 
 // 0056f570: queue one character (cell position x, y in pixels) for the debug text overlay; dropped when
 // the overlay is off or the 0x800-character queue is full. `c` is a stack argument.
@@ -408,7 +408,7 @@ void __fastcall hal_DebugPutChar(s16 x, s16 y, char c)
     g_halDebugChars[n].c = c;
     g_halDebugCharCount = n + 1;
 }
-RE_HOOK(0x0056f570, hal_DebugPutChar);
+RE_HOOK(0x0056F570, hal_DebugPutChar);
 
 // 0056f5c0: print a string at the debug cursor (8x8 cells; \t = next multiple of 64, \n = new line at x = 16,
 // space advances without drawing). Leaves the cursor at the start of the next line.
@@ -442,11 +442,11 @@ void __fastcall hal_DebugPrint(char* s)
     g_halDebugCursorY += 8;
     g_halDebugCursorX = 0x10;
 }
-RE_HOOK(0x0056f5c0, hal_DebugPrint);
+RE_HOOK(0x0056F5C0, hal_DebugPrint);
 
 // 0057c8d0
 void __fastcall hal_BlitSetInvertAlpha(u8 invert) { g_halBlitInvertAlpha = invert; }
-RE_HOOK(0x0057c8d0, hal_BlitSetInvertAlpha);
+RE_HOOK(0x0057C8D0, hal_BlitSetInvertAlpha);
 
 // 00584550: dword copy then byte tail (n on the stack).
 void __fastcall hal_MemCopy(void* dst, void* src, u32 n) { memcpy(dst, src, n); }
@@ -454,7 +454,7 @@ RE_HOOK(0x00584550, hal_MemCopy);
 
 // 0056edb0: white fog, start 400.0, density 0.1.
 void hal_SetDefaultFog(void) { hal_SetFog(0xff, 0xff, 0xff, 400.0f, 0.1f); }
-RE_HOOK(0x0056edb0, hal_SetDefaultFog);
+RE_HOOK(0x0056EDB0, hal_SetDefaultFog);
 
 // 0056ebd0: the render semaphore (initial 1, max 1) taken by hal_RenderLock.
 void hal_CreateRenderSemaphore(void)
@@ -463,4 +463,4 @@ void hal_CreateRenderSemaphore(void)
     if (!g_halRenderSemaphore)
         hal_AssertFail((const char*)0x0063b150, (const char*)0x0063b04c, 0xa10);
 }
-RE_HOOK(0x0056ebd0, hal_CreateRenderSemaphore);
+RE_HOOK(0x0056EBD0, hal_CreateRenderSemaphore);

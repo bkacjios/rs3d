@@ -25,7 +25,7 @@ RE_HOOK(0x004FAC9B, FettRadio_PropsButton);
 void __cdecl FettRadio_EditProperties(FettObject *obj)
 {
     RADIO_OBJ = obj;
-    RE_GLOBAL(0x00613FEC, u32) = 0x004FAC9B;
+    RE_GLOBAL(0x00613FEC, u32) = RE_CODE(0x004FAC9B);
     s32 v94 = FIELD(obj, 0x94);
     s32 bits = (FIELD(obj, 0x98) & 0xe00) >> 9;
     s32 t1 = FIELD(obj, 0x21c), t2 = FIELD(obj, 0x220);

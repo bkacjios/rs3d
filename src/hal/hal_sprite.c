@@ -6,16 +6,16 @@
 #include "renderer/hal.h"
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
-RE_FUNC(0x00569e70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
-RE_FUNC(0x0056be90, u8*, __cdecl, hal_NextSortStamp, (void));
-RE_FUNC(0x0056a330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
-RE_FUNC(0x0056bef0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
-RE_FUNC(0x0056bf40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
+RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
+RE_FUNC(0x0056BE90, u8*, __cdecl, hal_NextSortStamp, (void));
+RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
+RE_FUNC(0x0056BEF0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
+RE_FUNC(0x0056BF40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
 RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
-RE_FUNC(0x005689d0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
-RE_FUNC(0x00568a80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
-RE_FUNC(0x00568b00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
-RE_FUNC(0x00568ba0, f32, __fastcall, hal_VecCross2D, (f32* a, f32* b));
+RE_FUNC(0x005689D0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
+RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
+RE_FUNC(0x00568BA0, f32, __fastcall, hal_VecCross2D, (f32* a, f32* b));
 
 #define g_halMaterials     RE_ARRAY(0x0079ae80, HalMaterial)
 #define g_halDLEnd         RE_GLOBAL(0x007ace80, u8*)
@@ -181,7 +181,7 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
         PutF(dl, 0x14 + i * 4, uv[i]);
     return dl + 0x34;
 }
-RE_HOOK(0x0056c7e0, hal_EmitSprite);
+RE_HOOK(0x0056C7E0, hal_EmitSprite);
 
 // View-space depth of a sprite centre, 4 buckets per unit, 0..0x1ff.
 static u32 SpriteBucket(const HalMatrix* m, const HalSprite* s)
@@ -329,7 +329,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
     dl[0] = DLOP_END;
     return 1;
 }
-RE_HOOK(0x0056c2f0, hal_BuildSpriteDL);
+RE_HOOK(0x0056C2F0, hal_BuildSpriteDL);
 
 // 0056ce40: compile a heightmap object: one DLOP_HEIGHTMAP (0x34 bytes) per patch record
 // (12 dwords copied verbatim, including the list link; the material index is the u16 at +0x2c).
@@ -387,4 +387,4 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
     obj->transDL = NULL;
     return 1;
 }
-RE_HOOK(0x0056ce40, hal_BuildHeightmapDL);
+RE_HOOK(0x0056CE40, hal_BuildHeightmapDL);

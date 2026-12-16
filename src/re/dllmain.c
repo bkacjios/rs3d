@@ -57,6 +57,9 @@ static bool re_TextDecrypted()
 static void re_Install()
 {
     ApplyVariantPatches();
+#ifdef RE_DIRECT
+    re_Log("rogue_re: direct calls, %d pointer(s) in the EXE redirected", RedirectPointers());
+#endif
     int n = InstallHooks();
     re_Log("rogue_re: %d hook(s) installed", n);
 #ifndef RE_NO_REPLAY

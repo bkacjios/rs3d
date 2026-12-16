@@ -641,7 +641,7 @@ void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 s
             count++;
     if (count == 0)
         return;
-    if (((ChooseFn)((void **)g_fettGui)[0x94 / 4])(0, "^f02Select Object", count, 1, &value, (void *)0x004EF890) != 0 || value < 0)
+    if (((ChooseFn)((void **)g_fettGui)[0x94 / 4])(0, "^f02Select Object", count, 1, &value, (void *)RE_CODE(0x004EF890)) != 0 || value < 0)
         return;
     FettObject *o = FettObject_NthBySelection(value, RE_GLOBAL(0x00659908, s32));
     if (o == 0)

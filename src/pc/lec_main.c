@@ -55,8 +55,8 @@ RE_FUNC(0x004E7696, s32, __cdecl, Video_Config, (s32 tag, ...));
 RE_FUNC(0x0050DBCE, s32, __cdecl, Script_Config, (s32 tag, ...));
 RE_FUNC(0x004DA876, void, __cdecl, Shell_InitFettDefaults, (void));
 RE_FUNC(0x004EA9F0, void, __cdecl, Fett_Initialize, (s32 argc, char** argv));
-#define Insane_ErrorPrintf_addr ((void*)0x00550950)
-#define Fett_PumpInput_addr     ((void*)0x005036F0)
+#define Insane_ErrorPrintf_addr ((void*)RE_CODE(0x00550950))
+#define Fett_PumpInput_addr     ((void*)RE_CODE(0x005036F0))
 
 // 004ea1e6: logs the free gsys memory and the INSANE usage with a running counter.
 void __cdecl LecMain_LogMemory(const char* where)

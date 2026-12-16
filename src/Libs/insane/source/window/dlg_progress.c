@@ -59,12 +59,12 @@ void **__cdecl Dlg_ProgressOpen(const char *colors, const char *title, const cha
     s32 v10 = sh / 4;
     s32 x = sw / 2 - vc / 2;
     s32 y = sh / 2 - v10 / 2;
-    s32 r = Win_CreateDialog_p(rec, 1, 0, x, y, vc, v10, (void *)0x00568002, &rec[3], 0xb0003, colors, 0, title);
+    s32 r = Win_CreateDialog_p(rec, 1, 0, x, y, vc, v10, (void *)RE_CODE(0x00568002), &rec[3], 0xb0003, colors, 0, title);
     if (r != 0)
         return 0;
     if (rec[0] != 0) {
         if (a != 0)
-            Win_CreateButton_p(0, 0x14, rec[0], -2, -2, v4, v8, (void *)0x00567FEC, &rec[3], 0x7002, colors, (s32)a, b);
+            Win_CreateButton_p(0, 0x14, rec[0], -2, -2, v4, v8, (void *)RE_CODE(0x00567FEC), &rec[3], 0x7002, colors, (s32)a, b);
         Win_Invalidate_p(rec[0], 0, 0);
         Win_Update_p(rec[0], 0, 0);
         return rec;

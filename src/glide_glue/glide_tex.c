@@ -18,26 +18,26 @@ RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, 
 #define g_halMaterials RE_ARRAY(0x0079ae80, HalMaterial)
 
 // Image converters (dx_glue/d3d_blit.c); every one returns the destination advanced past the converted level.
-RE_FUNC(0x0057d9c0, void*, __fastcall, hal_BlitP4ToAP88PalAlpha, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA, u32 unused));
-RE_FUNC(0x0057db50, void*, __fastcall, hal_BlitP8ToAP88PalAlpha, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA, u32 unused));
-RE_FUNC(0x0057d780, void*, __fastcall, hal_BlitP4ToP8Keyed, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB, const u8* keyRGB));
-RE_FUNC(0x0057dc70, void*, __fastcall, hal_BlitP8ToP8Keyed, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB, const u8* keyRGB));
-RE_FUNC(0x0057e9e0, void*, __fastcall, hal_Blit1555To16,
+RE_FUNC(0x0057D9C0, void*, __fastcall, hal_BlitP4ToAP88PalAlpha, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA, u32 unused));
+RE_FUNC(0x0057DB50, void*, __fastcall, hal_BlitP8ToAP88PalAlpha, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA, u32 unused));
+RE_FUNC(0x0057D780, void*, __fastcall, hal_BlitP4ToP8Keyed, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB, const u8* keyRGB));
+RE_FUNC(0x0057DC70, void*, __fastcall, hal_BlitP8ToP8Keyed, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB, const u8* keyRGB));
+RE_FUNC(0x0057E9E0, void*, __fastcall, hal_Blit1555To16,
         (void* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits,
          u8 aShift, u8 aBits, const u8* keyRGB, u32 planeMode, const u32* alphaInfo));
-RE_FUNC(0x0057f430, void*, __fastcall, hal_BlitRGBA32To16,
+RE_FUNC(0x0057F430, void*, __fastcall, hal_BlitRGBA32To16,
         (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits,
          u8 aShift, u8 aBits, u32 unused));
-RE_FUNC(0x0057efa0, void*, __fastcall, hal_BlitRGB24To16,
+RE_FUNC(0x0057EFA0, void*, __fastcall, hal_BlitRGB24To16,
         (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits,
          u8 aShift, u8 aBits, const u8* keyRGB));
-RE_FUNC(0x0057f1b0, void*, __fastcall, hal_BlitRGB24ToARGB8332, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH));
-RE_FUNC(0x0057dea0, void*, __fastcall, hal_BlitIA44ToAI44, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 unused));
-RE_FUNC(0x0057e920, void*, __fastcall, hal_BlitIA88ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 unused));
-RE_FUNC(0x0057cae0, void*, __fastcall, hal_BlitI4ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags));
-RE_FUNC(0x0057e200, void*, __fastcall, hal_BlitI8ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags));
-RE_FUNC(0x0057ce90, void*, __fastcall, hal_BlitI4AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const u32* alphaInfo));
-RE_FUNC(0x0057e3a0, void*, __fastcall, hal_BlitI8AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const u32* alphaInfo));
+RE_FUNC(0x0057F1B0, void*, __fastcall, hal_BlitRGB24ToARGB8332, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH));
+RE_FUNC(0x0057DEA0, void*, __fastcall, hal_BlitIA44ToAI44, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 unused));
+RE_FUNC(0x0057E920, void*, __fastcall, hal_BlitIA88ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 unused));
+RE_FUNC(0x0057CAE0, void*, __fastcall, hal_BlitI4ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags));
+RE_FUNC(0x0057E200, void*, __fastcall, hal_BlitI8ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags));
+RE_FUNC(0x0057CE90, void*, __fastcall, hal_BlitI4AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const u32* alphaInfo));
+RE_FUNC(0x0057E3A0, void*, __fastcall, hal_BlitI8AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const u32* alphaInfo));
 
 // ------------------------------------------------------------------ TMU memory (free / used block lists)
 
@@ -62,7 +62,7 @@ u8 glide_TexMemInit(void)
     g_glideTexFrame = 0;
     return 1;
 }
-RE_HOOK(0x0056f780, glide_TexMemInit);
+RE_HOOK(0x0056F780, glide_TexMemInit);
 
 // 0056f800: frees every block node of both lists of each TMU (the list heads are left dangling).
 void glide_TexMemShutdown(void)
@@ -82,7 +82,7 @@ void glide_TexMemShutdown(void)
         }
     }
 }
-RE_HOOK(0x0056f800, glide_TexMemShutdown);
+RE_HOOK(0x0056F800, glide_TexMemShutdown);
 
 // 0056f860: evict a used block: clear the owner's slot, unlink it from the LRU list, then put it on the free
 // list (merged into an address-adjacent free block when `coalesce`, in which case the node is freed).
@@ -124,7 +124,7 @@ u8 __fastcall glide_TexBlockFree(GlideTexBlock* blk, u8 coalesce)
     g_glideTexFree[blk->tmu] = blk;
     return 1;
 }
-RE_HOOK(0x0056f860, glide_TexBlockFree);
+RE_HOOK(0x0056F860, glide_TexBlockFree);
 
 // 0056fc70: take `size` bytes from the front of free block `freeBlk` for `owner` and make them the head of the
 // used list. An exact fit reuses the node; otherwise the node keeps the remainder (merged into an adjacent free
@@ -188,7 +188,7 @@ u8 __fastcall glide_TexBlockTake(GlideTexBlock* freeBlk, GlideTexBlock** out, u3
     *out = blk;
     return 1;
 }
-RE_HOOK(0x0056fc70, glide_TexBlockTake);
+RE_HOOK(0x0056FC70, glide_TexBlockTake);
 
 static void glide_WaitIdle(void)
 {
@@ -238,7 +238,7 @@ u8 __fastcall glide_TexAllocOnTmu(GlideTexture* tex, u8 tmu, u8 sizeIdx, GlideTe
     }
     return glide_TexBlockTake(NULL, &tex->tmuBlock[t], sizes[0], 0, tex, &g_glideTexFree[t], &g_glideTexUsed[t]);
 }
-RE_HOOK(0x0056fad0, glide_TexAllocOnTmu);
+RE_HOOK(0x0056FAD0, glide_TexAllocOnTmu);
 
 // 0056f930: pick TMU memory for a texture. 1 TMU: first fit on TMU0. 2 TMUs: first fit on both, then the TMU with
 // more total free memory when both fit (TMU1 only when strictly more), the one that fits otherwise.
@@ -292,7 +292,7 @@ u8 __fastcall glide_TexAllocTmu(GlideTexture* tex)
         return 0;
     return 1;
 }
-RE_HOOK(0x0056f930, glide_TexAllocTmu);
+RE_HOOK(0x0056F930, glide_TexAllocTmu);
 
 // ------------------------------------------------------------------ palettes
 
@@ -301,7 +301,7 @@ GuTexPalette* __fastcall glide_PaletteGet(u16 palIdx)
 {
     return g_glidePalettes[palIdx].data;
 }
-RE_HOOK(0x005705e0, glide_PaletteGet);
+RE_HOOK(0x005705E0, glide_PaletteGet);
 
 // 005705f0
 void __fastcall glide_PaletteFree(u16 palIdx)
@@ -312,7 +312,7 @@ void __fastcall glide_PaletteFree(u16 palIdx)
         slot->data = NULL;
     }
 }
-RE_HOOK(0x005705f0, glide_PaletteFree);
+RE_HOOK(0x005705F0, glide_PaletteFree);
 
 // 00570620: convert palette entries to 0xAARRGGBB (bytes B, G, R, A). Fills `count - first` entries from the start of
 // src into the start of dst (first is only used for the count: the original never offsets either pointer). Fails
@@ -438,14 +438,14 @@ void __cdecl thunk_glide_TexNextFrame(void)
 {
     glide_TexNextFrame();
 }
-RE_HOOK(0x005766c0, thunk_glide_TexNextFrame);
+RE_HOOK(0x005766C0, thunk_glide_TexNextFrame);
 
 // 00570e60
 u8 __fastcall glide_TexIsResident(GlideTexture* tex)
 {
     return tex->tmuBlock[0] != NULL || tex->tmuBlock[1] != NULL;
 }
-RE_HOOK(0x00570e60, glide_TexIsResident);
+RE_HOOK(0x00570E60, glide_TexIsResident);
 
 // 0056ffe0: download the host copy into the texture's TMU block(s).
 void __fastcall glide_TexDownload(GlideTexture* tex)
@@ -469,7 +469,7 @@ void __fastcall glide_TexDownload(GlideTexture* tex)
     grTexDownloadMipMap(0, tex->tmuBlock[0]->start, GR_MIPMAPLEVELMASK_BOTH, &tex->info);
     grTexDownloadMipMap(1, tex->tmuBlock[1]->start, GR_MIPMAPLEVELMASK_BOTH, &tex->info2);
 }
-RE_HOOK(0x0056ffe0, glide_TexDownload);
+RE_HOOK(0x0056FFE0, glide_TexDownload);
 
 // Move a used block to the head of its TMU's LRU list and stamp it with the current frame.
 static void glide_TexBlockTouch(GlideTexBlock* blk)
@@ -534,7 +534,7 @@ u8 __fastcall glide_TexBind(GlideTexture* tex)
     grTexDownloadTable(0, GR_TEXTABLE_PALETTE, g_glideSplitPalette);
     return 1;
 }
-RE_HOOK(0x0056fd90, glide_TexBind);
+RE_HOOK(0x0056FD90, glide_TexBind);
 
 // ------------------------------------------------------------------ texture records
 
@@ -598,7 +598,7 @@ void __fastcall glide_TexSetupInfo(GlideTexture* tex, GrTexInfo* info, GrTexInfo
         break;
     }
 }
-RE_HOOK(0x005700a0, glide_TexSetupInfo);
+RE_HOOK(0x005700A0, glide_TexSetupInfo);
 
 // 00570210: convert every mip level of the source image (kind = flags & 0xf: 0 CI4, 1 CI8, 2 ARGB1555, 3 RGB(A)32,
 // 4 I4/IA44, 5 I8/IA88) into the Glide texel format chosen by glide_TexSetupInfo, one level after another into
@@ -697,7 +697,7 @@ u16 __fastcall glide_TexGetPaletteIdx(u16 texIdx)
         return 0xffff;
     return tex->paletteIdx;
 }
-RE_HOOK(0x005708d0, glide_TexGetPaletteIdx);
+RE_HOOK(0x005708D0, glide_TexGetPaletteIdx);
 
 // 005708f0: free the host copy, both TMU blocks (coalescing), the palette and the record.
 void __fastcall glide_TexFree(u16 texIdx)
@@ -715,7 +715,7 @@ void __fastcall glide_TexFree(u16 texIdx)
     gsys_free(*slot);
     *slot = NULL;
 }
-RE_HOOK(0x005708f0, glide_TexFree);
+RE_HOOK(0x005708F0, glide_TexFree);
 
 // 00570960: create a texture (replacing replaceIdx unless it is 0xffff) in the first free record slot: record,
 // scale / bias for the uv transform, converted host copy, palette, then bind it. Returns the slot, or 0xffff when
@@ -807,7 +807,7 @@ void __fastcall glide_TexGetSize(u16 texIdx, u16* width, u16* height)
     *width = tex->width;
     *height = g_glideTextures[texIdx]->height;
 }
-RE_HOOK(0x00570c80, glide_TexGetSize);
+RE_HOOK(0x00570C80, glide_TexGetSize);
 
 // 00570cc0
 u8 __fastcall glide_TexFlagsEqual(u16 texIdx, u16 flags)
@@ -817,7 +817,7 @@ u8 __fastcall glide_TexFlagsEqual(u16 texIdx, u16 flags)
         return 0;
     return tex->flags == flags;
 }
-RE_HOOK(0x00570cc0, glide_TexFlagsEqual);
+RE_HOOK(0x00570CC0, glide_TexFlagsEqual);
 
 // Palette bytes appended to a CI texture's lock buffer: CI4 0x30 (0x40 with alpha), CI8 0x300 (0x400 with alpha).
 static u32 glide_LockPaletteBytes(u16 flags)
@@ -843,7 +843,7 @@ void __fastcall glide_TexLock(u16 texIdx, HalTexLock* lock)
     if (kind == 0 || kind == 1)
         lock->bufferSize += glide_LockPaletteBytes(flags);
 }
-RE_HOOK(0x00570ce0, glide_TexLock);
+RE_HOOK(0x00570CE0, glide_TexLock);
 
 // 00570d60: copy a converted frame back: texel part into the host copy, palette part (CI kinds, at the end of src)
 // into the palette slot, then re-download when the texture is resident.
@@ -866,7 +866,7 @@ void __fastcall glide_TexUnlock(HalTexLock* lock, u8* src)
     if (glide_TexIsResident(g_glideTextures[g_halMaterials[lock->matIdx].texture]))
         glide_TexDownload(g_glideTextures[g_halMaterials[lock->matIdx].texture]);
 }
-RE_HOOK(0x00570d60, glide_TexUnlock);
+RE_HOOK(0x00570D60, glide_TexUnlock);
 
 // 00570e80: describe the Glide texel format of a texture (type 2 palette / 4 colour / 8 intensity).
 void __fastcall glide_TexGetFormatDesc(u16 texIdx, HalPixelFormatDesc* out)
@@ -911,14 +911,14 @@ void __fastcall glide_TexGetFormatDesc(u16 texIdx, HalPixelFormatDesc* out)
         break;
     }
 }
-RE_HOOK(0x00570e80, glide_TexGetFormatDesc);
+RE_HOOK(0x00570E80, glide_TexGetFormatDesc);
 
 // 00570fb0
 u16 __fastcall glide_TexGetFlags(u16 texIdx)
 {
     return g_glideTextures[texIdx]->flags;
 }
-RE_HOOK(0x00570fb0, glide_TexGetFlags);
+RE_HOOK(0x00570FB0, glide_TexGetFlags);
 
 // 00571070
 void __fastcall glide_TexBlockListFree(GlideTexBlock* head)
@@ -953,7 +953,7 @@ void glide_TexMemReset(void)
     }
     glide_TexMemInit();
 }
-RE_HOOK(0x00570fd0, glide_TexMemReset);
+RE_HOOK(0x00570FD0, glide_TexMemReset);
 
 // 00571090: clear the texture and palette tables, take the TMU count from the hardware configuration of board 0
 // (not the selected board: original quirk) and set up the TMU memory lists. A Voodoo (type 0) with bit 0x1000 in
@@ -1016,4 +1016,4 @@ void glide_TexShutdown(void)
         glide_PaletteFree(i);
     glide_TexMemShutdown();
 }
-RE_HOOK(0x005711e0, glide_TexShutdown);
+RE_HOOK(0x005711E0, glide_TexShutdown);

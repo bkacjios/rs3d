@@ -7,13 +7,13 @@
 #include "re/hook.h"
 #include "renderer/hal.h"
 
-RE_FUNC(0x00569e70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
-RE_FUNC(0x0056a330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
-RE_FUNC(0x0056bef0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
-RE_FUNC(0x0056bf40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
-RE_FUNC(0x0056dda0, u8*, __fastcall, hal_EmitClearRects, (u8* dl, u8 clearColor, u8 clearDepth));
-RE_FUNC(0x0056df80, u8*, __fastcall, hal_EmitBorders, (u8* dl));
-RE_FUNC(0x0056d020, u8, __fastcall, hal_DrawNodeList,
+RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
+RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
+RE_FUNC(0x0056BEF0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
+RE_FUNC(0x0056BF40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
+RE_FUNC(0x0056DDA0, u8*, __fastcall, hal_EmitClearRects, (u8* dl, u8 clearColor, u8 clearDepth));
+RE_FUNC(0x0056DF80, u8*, __fastcall, hal_EmitBorders, (u8* dl));
+RE_FUNC(0x0056D020, u8, __fastcall, hal_DrawNodeList,
         (HalNode* node, HalMatrix* parentModelView, HalMatrix* parentViewToModel, HalView* view));
 RE_FUNC(0x00569880, u8, __fastcall, hal_MaterialGetTexSize, (u16 mat, u16* outW, u16* outH));
 RE_FUNC(0x00568270, void, __fastcall, Mtx44_Perspective,
@@ -214,7 +214,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
     dl = Reserve(dl, 4);
     dl[0] = DLOP_END;
 }
-RE_HOOK(0x0056d580, hal_EmitBitmap);
+RE_HOOK(0x0056D580, hal_EmitBitmap);
 
 // 0056d4b0: emit every bitmap of a list and record the [first, end) range of bitmap DLs in the
 // view record (overlay 0: list at view+0xc -> fields +0xc/+0xe, overlay 1: view+8 -> +8/+0xa).
@@ -233,7 +233,7 @@ void __fastcall hal_DrawBitmapList(HalBitmap* list, HalView* view, u8 overlay)
         hal_EmitBitmap(list, view);
     *end = (u16)g_halBitmapCount;
 }
-RE_HOOK(0x0056d4b0, hal_DrawBitmapList);
+RE_HOOK(0x0056D4B0, hal_DrawBitmapList);
 
 // 0056d110: compile one view (called once per viewport per frame). Records the view's solid list
 // range, emits the view-setup DL (begin view, screen rect, projection, clears/borders, viewport,
@@ -320,4 +320,4 @@ u8 __fastcall hal_RenderView(HalView* view)
         g_halFrameStamp = 1;
     return ok;
 }
-RE_HOOK(0x0056d110, hal_RenderView);
+RE_HOOK(0x0056D110, hal_RenderView);

@@ -46,7 +46,7 @@ void __fastcall light_SetVertexArrays(void* verts, void* vertsExtra, u8 vertsFlo
     g_lightArg5 = arg5;
     g_lightNormalsFloat = normalsFloat;
 }
-RE_HOOK(0x00581e50, light_SetVertexArrays);
+RE_HOOK(0x00581E50, light_SetVertexArrays);
 
 // 00581e90: set the object -> view matrix and forget which normals were already shaded.
 void __fastcall light_SetMatrix(HalMatrix* m)
@@ -55,11 +55,11 @@ void __fastcall light_SetMatrix(HalMatrix* m)
     for (int i = 0; i < 0x20; i++)
         g_lightNormalBits[i] = 0;
 }
-RE_HOOK(0x00581e90, light_SetMatrix);
+RE_HOOK(0x00581E90, light_SetMatrix);
 
 // 00581ec0
 void __fastcall light_SetAmbient(void* ctx) { g_lightAmbient = ctx; }
-RE_HOOK(0x00581ec0, light_SetAmbient);
+RE_HOOK(0x00581EC0, light_SetAmbient);
 
 // 00581ed0: chain the 32 pool entries into the free list.
 void light_InitPool(void)
@@ -74,7 +74,7 @@ void light_InitPool(void)
     g_lightViewLights = NULL;
     g_lightObjLights = NULL;
 }
-RE_HOOK(0x00581ed0, light_InitPool);
+RE_HOOK(0x00581ED0, light_InitPool);
 
 // 00581f10: return the object light list to the free list (its tail gets linked to the old free head).
 void light_FreeObjectLights(void)
@@ -91,7 +91,7 @@ void light_FreeObjectLights(void)
     g_lightObjLights = NULL;
     g_lightFreeList = head;
 }
-RE_HOOK(0x00581f10, light_FreeObjectLights);
+RE_HOOK(0x00581F10, light_FreeObjectLights);
 
 // 00581f60: copy `src` into a pool entry and push it on the view or object light list (dropped when the pool is empty).
 void __fastcall light_Add(HalLight* src, u8 viewLight)
@@ -110,7 +110,7 @@ void __fastcall light_Add(HalLight* src, u8 viewLight)
     l->prev = NULL;
     *list = l;
 }
-RE_HOOK(0x00581f60, light_Add);
+RE_HOOK(0x00581F60, light_Add);
 
 // 00581ff0: world -> object space. Reads world pos (+0x0c) / dir (+0x18); writes pos (+0x38), dir (+0x44),
 // rangeXf (+0x50: length of the range vector after the matrix) and, for spots, cosHalfCone (+0x54).
@@ -142,7 +142,7 @@ void __fastcall light_Transform(HalLight* l, HalMatrix* m)
         break;
     }
 }
-RE_HOOK(0x00581ff0, light_Transform);
+RE_HOOK(0x00581FF0, light_Transform);
 
 // 00581fb0: transform all view lights and object lights with the current light matrix.
 void light_Prepare(void)
@@ -152,7 +152,7 @@ void light_Prepare(void)
     for (HalLight* l = g_lightObjLights; l; l = l->next)
         light_Transform(l, &g_lightMatrix);
 }
-RE_HOOK(0x00581fb0, light_Prepare);
+RE_HOOK(0x00581FB0, light_Prepare);
 
 // Ambient/shading record (g_lightAmbient, set per view by light_SetAmbient): scale factors of the three light sums.
 typedef struct LightShading {

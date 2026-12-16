@@ -42,11 +42,18 @@ if(RE_FIXES)
     add_compile_definitions(RE_FIXES)
 endif()
 
+# Standalone EXE, stage 1: our functions call each other directly instead of through the original addresses
+# (include/re/hook.h). Same behaviour; hooks stay for the EXE's leftover code.
+option(RE_DIRECT "link calls between our functions directly" OFF)
+
 add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE include types)
 target_compile_options(rogue_re PRIVATE
     -Wall -Wno-unused-function)
+if(RE_DIRECT)
+    target_compile_definitions(rogue_re PRIVATE RE_DIRECT)
+endif()
 # Self-contained DLL: only system DLLs (kernel32, msvcrt, user32) at runtime.
 # Image base far above the game's 0x400000-0x7FF000 image.
 target_link_options(rogue_re PRIVATE -static -static-libgcc

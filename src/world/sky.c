@@ -265,7 +265,7 @@ void __cdecl Sky_LoadClouds(SkyVars* sv)
         layer->lastZ = 0.0f;
         layer->lastX = 0.0f;
         for (s32 i = 0; i < 16; i++)
-            layer->cells[0][i] = 0xff;
+            ((u8*)layer->cells)[i] = 0xff;
     }
     cv->numFree = CLOUD_NODES - 1;
 }

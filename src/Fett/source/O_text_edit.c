@@ -162,7 +162,7 @@ RE_HOOK(0x004FE5B6, FettText_PropsButton);
 void __cdecl FettText_EditProperties(FettObject *obj)
 {
     TEXT_OBJ = obj;
-    RE_GLOBAL(0x00615DE4, u32) = 0x004FE5B6;
+    RE_GLOBAL(0x00615DE4, u32) = RE_CODE(0x004FE5B6);
     TEXT_FLAG = (FIELD(obj, 0x1f0) & 0x80) != 0;
     s32 v94 = FIELD(obj, 0x94);
     s32 mode;

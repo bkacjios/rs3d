@@ -423,11 +423,11 @@ done:
     hal_TimerStopRender();
     return 1;
 }
-RE_HOOK(0x00578c60, d3d_ExecuteDL);
+RE_HOOK(0x00578C60, d3d_ExecuteDL);
 
 // 00578c50: jump to d3d_ExecuteDL (what hal_EndFrame calls).
 u32 __fastcall d3d_RenderFrame(u8* dl)
 {
     return d3d_ExecuteDL(dl);
 }
-RE_HOOK(0x00578c50, d3d_RenderFrame);
+RE_HOOK(0x00578C50, d3d_RenderFrame);

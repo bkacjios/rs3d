@@ -15,8 +15,8 @@ RE_FUNC(0x005A24A0, s32, __cdecl, Dlg_Sscanf, (const char *src, const char *fmt,
 RE_FUNC(0x005A2DD0, s32, __cdecl, Dlg_Vsprintf, (char *dst, const char *fmt, void *args));
 
 // Original procs and owner callbacks that are stored by their original addresses (the hooks redirect the calls)
-#define DLG_NOTIFY_ACCEPT_ENTER ((GuiNotifyFn)0x00568002)   // Gui_ProcAcceptEnter
-#define DLG_NOTIFY_ACCEPT_DEFAULT ((GuiNotifyFn)0x00567FEC) // Gui_ProcAcceptDefault
+#define DLG_NOTIFY_ACCEPT_ENTER ((GuiNotifyFn)RE_CODE(0x00568002))   // Gui_ProcAcceptEnter
+#define DLG_NOTIFY_ACCEPT_DEFAULT ((GuiNotifyFn)RE_CODE(0x00567FEC)) // Gui_ProcAcceptDefault
 
 s32 __cdecl Gui_MaxTextWidth(s32 current, const char *text);
 s32 __cdecl Gui_MaxTextHeight(s32 current, const char *text);

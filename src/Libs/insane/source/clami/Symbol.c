@@ -536,28 +536,28 @@ void __cdecl Symtab_Dump(const char *title, s32 table)
 }
 
 RE_HOOK(0x00511800, Symtab_Register);
-RE_HOOK(0x005118a8, Symtab_Unregister);
-RE_HOOK(0x005118ce, Symtab_Startup);
+RE_HOOK(0x005118A8, Symtab_Unregister);
+RE_HOOK(0x005118CE, Symtab_Startup);
 RE_HOOK(0x00511974, Symtab_Shutdown);
-RE_HOOK(0x005119be, Symtab_Init);
-RE_HOOK(0x00511a56, Symtab_Term);
-RE_HOOK(0x00511ab8, Symtab_Reset);
+RE_HOOK(0x005119BE, Symtab_Init);
+RE_HOOK(0x00511A56, Symtab_Term);
+RE_HOOK(0x00511AB8, Symtab_Reset);
 RE_HOOK(0x00512494, Symtab_CreateTable);
-RE_HOOK(0x0051253f, Symtab_DestroyTable);
-RE_HOOK(0x005125c1, Symtab_Alloc);
-RE_HOOK(0x005125eb, Symtab_AllocN);
-RE_HOOK(0x005128c2, Symtab_Free);
+RE_HOOK(0x0051253F, Symtab_DestroyTable);
+RE_HOOK(0x005125C1, Symtab_Alloc);
+RE_HOOK(0x005125EB, Symtab_AllocN);
+RE_HOOK(0x005128C2, Symtab_Free);
 RE_HOOK(0x00512923, Symtab_Find);
-RE_HOOK(0x0051294d, Symtab_FindN);
+RE_HOOK(0x0051294D, Symtab_FindN);
 RE_HOOK(0x00512970, Symtab_Fetch);
-RE_HOOK(0x00512a8a, Symtab_GetValue);
-RE_HOOK(0x00512bbf, Symtab_SetValue);
-RE_HOOK(0x00512cf2, Symtab_Rename);
-RE_HOOK(0x00512d93, Symtab_Resize);
-RE_HOOK(0x0051184b, Symtab_Config);
-RE_HOOK(0x00511ad0, Symtab_Save);
+RE_HOOK(0x00512A8A, Symtab_GetValue);
+RE_HOOK(0x00512BBF, Symtab_SetValue);
+RE_HOOK(0x00512CF2, Symtab_Rename);
+RE_HOOK(0x00512D93, Symtab_Resize);
+RE_HOOK(0x0051184B, Symtab_Config);
+RE_HOOK(0x00511AD0, Symtab_Save);
 RE_HOOK(0x00512120, Symtab_Load);
-RE_HOOK(0x00512e58, Symtab_Dump);
+RE_HOOK(0x00512E58, Symtab_Dump);
 
 // ============================================================================================
 // Interpreter core
@@ -1706,18 +1706,18 @@ s32 __cdecl Clami_ReduceOperators(ClamiExec *x, s32 op)
     return 0;
 }
 
-RE_HOOK(0x00512f00, Clami_NativeSleep);
-RE_HOOK(0x00512f20, Clami_Init);
-RE_HOOK(0x00512f52, Clami_Term);
-RE_HOOK(0x00512f57, Clami_Compile);
-RE_HOOK(0x00512fd0, Clami_Execute);
-RE_HOOK(0x0051380b, Clami_BeginStatement);
-RE_HOOK(0x00513f69, Clami_StepControl);
-RE_HOOK(0x0051507e, Clami_BeginDeclaration);
-RE_HOOK(0x005153c3, Clami_StepDeclaration);
-RE_HOOK(0x0051663c, Clami_StepParameters);
-RE_HOOK(0x00516b91, Clami_StepExpression);
+RE_HOOK(0x00512F00, Clami_NativeSleep);
+RE_HOOK(0x00512F20, Clami_Init);
+RE_HOOK(0x00512F52, Clami_Term);
+RE_HOOK(0x00512F57, Clami_Compile);
+RE_HOOK(0x00512FD0, Clami_Execute);
+RE_HOOK(0x0051380B, Clami_BeginStatement);
+RE_HOOK(0x00513F69, Clami_StepControl);
+RE_HOOK(0x0051507E, Clami_BeginDeclaration);
+RE_HOOK(0x005153C3, Clami_StepDeclaration);
+RE_HOOK(0x0051663C, Clami_StepParameters);
+RE_HOOK(0x00516B91, Clami_StepExpression);
 RE_HOOK(0x00518207, Clami_InternString);
 RE_HOOK(0x00518651, Clami_CallFunction);
-RE_HOOK(0x00518bcb, Clami_FetchOperand);
-RE_HOOK(0x00518e5d, Clami_ReduceOperators);
+RE_HOOK(0x00518BCB, Clami_FetchOperand);
+RE_HOOK(0x00518E5D, Clami_ReduceOperators);

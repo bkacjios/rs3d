@@ -218,22 +218,22 @@ s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
                                                                                 (void *)0x0061EE50, (void *)0x006240A0,
                                                                                 (void *)0x00629B60);
     ((void(__cdecl *)(void *))g_guiSlots[2])(g_menuFonts);
-    r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBackdrop, 1, 0, 0, 0, width, height, (void *)0x004EB2D4, 0, 0x40021, 0,
+    r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBackdrop, 1, 0, 0, 0, width, height, (void *)RE_CODE(0x004EB2D4), 0, 0x40021, 0,
                                             screen, (const char *)0x006B064C);
     if (r == 0) {
-        r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBar, 1, g_menuBackdrop, width, 0, width, 0x12, (void *)0x004EB2D4, 0,
+        r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBar, 1, g_menuBackdrop, width, 0, width, 0x12, (void *)RE_CODE(0x004EB2D4), 0,
                                                 0x10000, 0, 0, (const char *)0x006B0650);
         if (r == 0 && editorFlags != 0) {
-            ((ButtonFn)g_guiSlots[0x4c / 4])(0, 0x14, g_menuBar, 0, 0, 0x10, 0xf, (void *)0x004EB360, 0, 0, 0,
+            ((ButtonFn)g_guiSlots[0x4c / 4])(0, 0x14, g_menuBar, 0, 0, 0x10, 0xf, (void *)RE_CODE(0x004EB360), 0, 0, 0,
                                              (const char *)0x0062D2C8, 0x51);
             MenuFn menu = (MenuFn)g_guiSlots[0x60 / 4];
-            menu(0, 0x1e, g_menuBar, 0x14, 0, 0x50, 0x11, (void *)0x004EB3CD, 0, 0, 0, (const char *)0x0062D2D0, 0x4066,
+            menu(0, 0x1e, g_menuBar, 0x14, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB3CD), 0, 0, 0, (const char *)0x0062D2D0, 0x4066,
                  (void *)0x0061A3A8, 0x11, (void *)0x0061A3F0);
-            menu(0, 0x1e, g_menuBar, 0x64, 0, 0x50, 0x11, (void *)0x004EB68C, 0, 0, 0, (const char *)0x0062D2DC, 0x406f,
+            menu(0, 0x1e, g_menuBar, 0x64, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB68C), 0, 0, 0, (const char *)0x0062D2DC, 0x406f,
                  (void *)0x0061A438, 0x26, (void *)0x0061A4D0);
-            menu(0, 0x1e, g_menuBar, 0xb4, 0, 0x50, 0x11, (void *)0x004EB938, 0, 0, 0, (const char *)0x0062D2E8, 0x4074,
+            menu(0, 0x1e, g_menuBar, 0xb4, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB938), 0, 0, 0, (const char *)0x0062D2E8, 0x4074,
                  (void *)0x0061A568, 0xf, (void *)0x006B05E8);
-            menu(0, 0x1e, g_menuBar, 0x104, 0, 0x50, 0x11, (void *)0x004EBA88, 0, 0, 0, (const char *)0x0062D2F4, 0x4063,
+            menu(0, 0x1e, g_menuBar, 0x104, 0, 0x50, 0x11, (void *)RE_CODE(0x004EBA88), 0, 0, 0, (const char *)0x0062D2F4, 0x4063,
                  (void *)0x0061A5A8, 0x13, (void *)0x0061A5F8);
         }
     }

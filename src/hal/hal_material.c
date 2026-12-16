@@ -14,8 +14,8 @@ RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char
 RE_FUNC(0x00569700, u16, __fastcall, hal_TexCreate,
         (u16 oldTex, u8** mipData, u8* palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 alphaPlaneShift,
          u32* colourKey, char* name));
-RE_FUNC(0x005697b0, u8, __fastcall, hal_TexCheckFlags, (u16 tex, u16 flags));
-RE_FUNC(0x005697e0, u32, __fastcall, hal_MaterialFree, (u16 mat));
+RE_FUNC(0x005697B0, u8, __fastcall, hal_TexCheckFlags, (u16 tex, u16 flags));
+RE_FUNC(0x005697E0, u32, __fastcall, hal_MaterialFree, (u16 mat));
 RE_FUNC(0x00569880, u8, __fastcall, hal_MaterialGetTexSize, (u16 mat, u16* outW, u16* outH));
 
 enum { HAL_NAME_MAX = 16, HAL_MAT_INVALID = 0xffff };
@@ -81,7 +81,7 @@ u32 __fastcall hal_MaterialReload(u32 idx, HalMaterial* tmpl, HalTexInfo* tex, u
         return HAL_MAT_INVALID;
     return hal_MaterialCreate(slot, tmpl, tex, (u8)reset, 0);
 }
-RE_HOOK(0x00569a20, hal_MaterialReload);
+RE_HOOK(0x00569A20, hal_MaterialReload);
 
 // 00569b00: slot index of the used material whose name matches (first 16 chars), or 0xffff.
 u16 __fastcall hal_MaterialFind(char* name)
@@ -92,4 +92,4 @@ u16 __fastcall hal_MaterialFind(char* name)
     }
     return 0xffff;
 }
-RE_HOOK(0x00569b00, hal_MaterialFind);
+RE_HOOK(0x00569B00, hal_MaterialFind);

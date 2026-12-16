@@ -120,7 +120,7 @@ RE_HOOK(0x004F7190, FettMapNode_AliasNodeDialog_7190);
 // defaults at 0x61307c..0x613084.
 void __cdecl FettMapNode_EditProperties(FettObject *obj)
 {
-    RE_GLOBAL(0x006116FC, u32) = 0x004F7190;
+    RE_GLOBAL(0x006116FC, u32) = RE_CODE(0x004F7190);
     MAP_OBJ = obj;
     s32 c8r = FIELD(obj, 0x258) & 0xff, c8g = (FIELD(obj, 0x258) >> 8) & 0xff, c8b = (FIELD(obj, 0x258) >> 16) & 0xff;
     s32 c0r = FIELD(obj, 0x250) & 0xff, c0g = (FIELD(obj, 0x250) >> 8) & 0xff, c0b = (FIELD(obj, 0x250) >> 16) & 0xff;
@@ -169,7 +169,7 @@ RE_FUNC(0x004F7CFC, void, __cdecl, FettNavMap_Refresh_m, (FettObject *obj, s32 f
 // and the colours +0x6c / +0x74 with alpha. Refreshes the map afterwards when accepted.
 void __cdecl FettNavMap_EditProperties(FettObject *obj)
 {
-    RE_GLOBAL(0x006126A4, u32) = 0x004F9910;
+    RE_GLOBAL(0x006126A4, u32) = RE_CODE(0x004F9910);
     RE_GLOBAL(0x0066C560, FettObject *) = obj;
     s32 c324[3], c328[3], c334[3], c32c[3], c330[3];
     s32 c6c[4], c74[4];

@@ -36,8 +36,8 @@ s32 __cdecl FettLink_Startup(void)
         return -1;
     }
     memcpy(RE_ARRAY(0x006599B0, void *), src, 8 * sizeof(void *));
-    RE_ARRAY(0x006599B0, void *)[2] = (void *)0x004F2265;   // FettDebug_Fn4f2265
-    RE_ARRAY(0x006599B0, void *)[5] = (void *)0x004F2225;   // FettObject_Fn4f2225
+    RE_ARRAY(0x006599B0, void *)[2] = (void *)RE_CODE(0x004F2265);   // FettDebug_Fn4f2265
+    RE_ARRAY(0x006599B0, void *)[5] = (void *)RE_CODE(0x004F2225);   // FettObject_Fn4f2225
     LecList_Init((void *)0x006599E8);
     LecList_Init((void *)0x00669A00);
     LecList_Init((void *)0x006599D0);
@@ -652,9 +652,9 @@ void __cdecl Fett_DebugOverlay(void)
     void **gui = (void **)g_fettGui;
     if (g_dbgShow != 0 && g_dbgWin == 0) {
         ((DlgFn)gui[0x44 / 4])(&g_dbgWin, 1, 0, RE_GLOBAL(0x00669AE8, s32), RE_GLOBAL(0x00669AEC, s32), RE_GLOBAL(0x00669AF0, s32),
-                               RE_GLOBAL(0x00669AF4, s32), (void *)0x004F2A55, 0, 0xB0012, 0, 0, "Debug Data");
+                               RE_GLOBAL(0x00669AF4, s32), (void *)RE_CODE(0x004F2A55), 0, 0xB0012, 0, 0, "Debug Data");
         if (g_dbgWin != 0)
-            ((BtnFn)gui[0x4C / 4])(0, 0x14, g_dbgWin, -0x19, 5, 0x50, 0x12, (void *)0x004F2A55, 0, 0x1000, 0, "^f01Set...", 0x73);
+            ((BtnFn)gui[0x4C / 4])(0, 0x14, g_dbgWin, -0x19, 5, 0x50, 0x12, (void *)RE_CODE(0x004F2A55), 0, 0x1000, 0, "^f01Set...", 0x73);
         for (s32 i = 0; i < g_dbgCount; i++)
             ((ShowFn)g_dbgMods[i][1])(i == g_dbgCur ? -1 : 0);
     } else if (g_dbgShow == 0 && g_dbgWin != 0) {

@@ -27,7 +27,7 @@ s32 __cdecl FettMapNode_ChooseNode(s32 parent, FettObject *obj)
     s32 chosen = 0;
     RE_GLOBAL(0x0066C540, FettObject *) = obj;
     if (((s32(__cdecl *)(s32, s32, s32, s32, s32 *, void *))g_guiSvc_s[0x94 / 4])(0, parent, FIELD(obj, 0x278), 1, &chosen,
-                                                                                (void *)0x004F7620) == 0)
+                                                                                (void *)RE_CODE(0x004F7620)) == 0)
         return chosen;
     return -1;
 }

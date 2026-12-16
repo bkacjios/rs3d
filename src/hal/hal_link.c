@@ -9,22 +9,22 @@
 #include "re/hook.h"
 #include "renderer/hal.h"
 
-RE_FUNC(0x00569e70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
-RE_FUNC(0x0056a1c0, void, __cdecl, hal_ClearTransBuckets, (void));
-RE_FUNC(0x0056f2d0, u8*, __fastcall, hal_EmitDebugText, (u8* dl));
-RE_FUNC(0x0056e900, void, __cdecl, hal_FreeUncached, (void));
-RE_FUNC(0x00569f70, void, __cdecl, hal_TimerStopFrame, (void));
-RE_FUNC(0x00569f60, void, __cdecl, hal_TimerStartFrame, (void));
-RE_FUNC(0x0056a010, void, __cdecl, hal_TimerStopFlip, (void));
-RE_FUNC(0x0056a000, void, __cdecl, hal_TimerStartFlip, (void));
-RE_FUNC(0x00573d40, u8, __cdecl, hal_IsRenderReady, (void));
-RE_FUNC(0x00573d50, void, __cdecl, glide_SwapBuffers, (void));
-RE_FUNC(0x00573d90, u8, __fastcall, glide_RenderFrame, (u8* dl));
-RE_FUNC(0x00578c10, void, __cdecl, d3d_Flip, (void));
-RE_FUNC(0x00578c50, u8, __fastcall, d3d_RenderFrame, (u8* dl)); // jmp d3d_ExecuteDL (0x578c60)
-RE_FUNC(0x005766d0, void, __cdecl, glide_Flush, (void));
+RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
+RE_FUNC(0x0056A1C0, void, __cdecl, hal_ClearTransBuckets, (void));
+RE_FUNC(0x0056F2D0, u8*, __fastcall, hal_EmitDebugText, (u8* dl));
+RE_FUNC(0x0056E900, void, __cdecl, hal_FreeUncached, (void));
+RE_FUNC(0x00569F70, void, __cdecl, hal_TimerStopFrame, (void));
+RE_FUNC(0x00569F60, void, __cdecl, hal_TimerStartFrame, (void));
+RE_FUNC(0x0056A010, void, __cdecl, hal_TimerStopFlip, (void));
+RE_FUNC(0x0056A000, void, __cdecl, hal_TimerStartFlip, (void));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x00573D50, void, __cdecl, glide_SwapBuffers, (void));
+RE_FUNC(0x00573D90, u8, __fastcall, glide_RenderFrame, (u8* dl));
+RE_FUNC(0x00578C10, void, __cdecl, d3d_Flip, (void));
+RE_FUNC(0x00578C50, u8, __fastcall, d3d_RenderFrame, (u8* dl)); // jmp d3d_ExecuteDL (0x578c60)
+RE_FUNC(0x005766D0, void, __cdecl, glide_Flush, (void));
 RE_FUNC(0x00587660, void, __cdecl, gsys_Nop, (void));
-RE_FUNC(0x00587ff0, u8, __cdecl, gsys_IsQuitRequested, (void));
+RE_FUNC(0x00587FF0, u8, __cdecl, gsys_IsQuitRequested, (void));
 RE_FUNC(0x00588010, void, __cdecl, gsys_AppThreadDone, (void));
 
 #define g_halDLEnd         RE_GLOBAL(0x007ace80, u8*)
@@ -85,7 +85,7 @@ u8 __fastcall hal_SetClearRect(u32 unused, u16 x0, u16 y0, u16 x1, u16 y1, u8 r,
     g_halInsetOn = 1;
     return 1;
 }
-RE_HOOK(0x0056e2c0, hal_SetClearRect);
+RE_HOOK(0x0056E2C0, hal_SetClearRect);
 
 // 0056e320
 u8 hal_ClearRectOff(void)
@@ -93,7 +93,7 @@ u8 hal_ClearRectOff(void)
     g_halInsetOn = 0;
     return 1;
 }
-RE_HOOK(0x0056e320, hal_ClearRectOff);
+RE_HOOK(0x0056E320, hal_ClearRectOff);
 
 // 0056e720: DLOP_LIGHT (b1 = 0, object light) for each light of the object (instances use the
 // shared original's lights). Returns the write pointer.
@@ -110,7 +110,7 @@ u8* __fastcall hal_EmitObjectLights(u8* dl, HalObject* obj)
     }
     return dl;
 }
-RE_HOOK(0x0056e720, hal_EmitObjectLights);
+RE_HOOK(0x0056E720, hal_EmitObjectLights);
 
 // Emit "load matrix, (lights), call DL" for one solid/translucent list entry. A NULL modelView
 // loads the identity (sprites and heightmaps are already in view space); lights are only sent
@@ -170,7 +170,7 @@ void hal_LinkFrameDL(void)
     dl = Reserve(dl, 8);
     g_halFrameDLTail = dl;
 }
-RE_HOOK(0x0056e340, hal_LinkFrameDL);
+RE_HOOK(0x0056E340, hal_LinkFrameDL);
 
 // 0056e330: end of a view group: link what was compiled so far and reset the per-view lists.
 u8 hal_FinishView(void)
@@ -179,7 +179,7 @@ u8 hal_FinishView(void)
     hal_ClearTransBuckets();
     return 1;
 }
-RE_HOOK(0x0056e330, hal_FinishView);
+RE_HOOK(0x0056E330, hal_FinishView);
 
 // 0056e780: final link, debug text and DLOP_END.
 u8 hal_TerminateFrameDL(void)
@@ -190,7 +190,7 @@ u8 hal_TerminateFrameDL(void)
     dl[0] = DLOP_END;
     return 1;
 }
-RE_HOOK(0x0056e780, hal_TerminateFrameDL);
+RE_HOOK(0x0056E780, hal_TerminateFrameDL);
 
 // 0056e7c0: backend "end scene": Glide flushes, D3D does nothing.
 void hal_BackendEndScene(void)
@@ -200,7 +200,7 @@ void hal_BackendEndScene(void)
     else if (g_halDriverType == 1)
         gsys_Nop();
 }
-RE_HOOK(0x0056e7c0, hal_BackendEndScene);
+RE_HOOK(0x0056E7C0, hal_BackendEndScene);
 
 // 0056e7e0: run the finished frame DL on the backend and flip. Takes the render semaphore (the
 // frame-buffer lock functions use it too). While the application is inactive it releases the
@@ -248,4 +248,4 @@ u8 hal_EndFrame(void)
     ReleaseSemaphore(g_halRenderSemaphore, 1, NULL);
     return result;
 }
-RE_HOOK(0x0056e7e0, hal_EndFrame);
+RE_HOOK(0x0056E7E0, hal_EndFrame);

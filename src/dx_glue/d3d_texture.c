@@ -14,11 +14,11 @@ RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 
 // 00571f50: RGB triplets of palette `palIdx` (NULL if free).
 u8* __fastcall d3dtex_GetPaletteData(u16 palIdx) { return g_d3dPalettes[palIdx].rgb; }
-RE_HOOK(0x00571f50, d3dtex_GetPaletteData);
+RE_HOOK(0x00571F50, d3dtex_GetPaletteData);
 
 // 00572e20
 IDirectDrawPalette* __fastcall d3dtex_GetDDPalette(u16 palIdx) { return g_d3dPalettes[palIdx].ddpal; }
-RE_HOOK(0x00572e20, d3dtex_GetDDPalette);
+RE_HOOK(0x00572E20, d3dtex_GetDDPalette);
 
 // 00572440: palette index of a texture, 0xffff for a free texture slot.
 u16 __fastcall d3dtex_GetPaletteIndex(u16 texIdx)
@@ -40,7 +40,7 @@ void __fastcall d3dtex_GetSize(u16 texIdx, u16* outW, u16* outH)
     *outW = t->srcW;
     *outH = t->srcH;
 }
-RE_HOOK(0x00572e40, d3dtex_GetSize);
+RE_HOOK(0x00572E40, d3dtex_GetSize);
 
 // 00572e80
 u8 __fastcall d3dtex_FlagsEqual(u16 texIdx, u16 flags)
@@ -48,7 +48,7 @@ u8 __fastcall d3dtex_FlagsEqual(u16 texIdx, u16 flags)
     D3DTexRecord* t = g_d3dTextures[texIdx];
     return t && t->flags == flags;
 }
-RE_HOOK(0x00572e80, d3dtex_FlagsEqual);
+RE_HOOK(0x00572E80, d3dtex_FlagsEqual);
 
 // 00573160: no NULL check in the original (a free slot crashes).
 u16 __fastcall d3dtex_GetFlags(u16 texIdx) { return g_d3dTextures[texIdx]->flags; }
@@ -69,7 +69,7 @@ u32 d3d_GetVendorQuirk(void)
         return device == 0x18 ? 2 : 0;
     return 0;
 }
-RE_HOOK(0x0057b880, d3d_GetVendorQuirk);
+RE_HOOK(0x0057B880, d3d_GetVendorQuirk);
 
 // 00571f70: free palette `palIdx` (RGB triplets and the DirectDraw palette, if any).
 void __fastcall d3dtex_FreePalette(u16 palIdx)
@@ -82,7 +82,7 @@ void __fastcall d3dtex_FreePalette(u16 palIdx)
     if (p->ddpal)
         p->ddpal->lpVtbl->Release(p->ddpal);
 }
-RE_HOOK(0x00571f70, d3dtex_FreePalette);
+RE_HOOK(0x00571F70, d3dtex_FreePalette);
 
 // 00571fb0: push the first `count` RGB entries of a palette to its DirectDraw palette (PALETTEENTRY = r,g,b,0).
 // The original uses a fixed 0x400-byte stack buffer (count <= 256).
@@ -101,7 +101,7 @@ void __fastcall d3dtex_UploadPaletteEntries(u16 palIdx, u16 count)
     if (p->ddpal)
         p->ddpal->lpVtbl->SetEntries(p->ddpal, 0, 0, count, (PALETTEENTRY_*)entries);
 }
-RE_HOOK(0x00571fb0, d3dtex_UploadPaletteEntries);
+RE_HOOK(0x00571FB0, d3dtex_UploadPaletteEntries);
 
 // 00572020: copy (end - first) RGB triplets from src to dst. Only for opaque, mode 0 conversions
 // (hasAlpha or mode set -> returns 0). Note src is not offset by `first`. Stack args: first, end, hasAlpha, mode.
@@ -146,7 +146,7 @@ void d3dtex_FreeAll(void)
     for (int i = 0; i < 0x800; i++)
         d3dtex_FreePalette((u16)i);
 }
-RE_HOOK(0x00573ce0, d3dtex_FreeAll);
+RE_HOOK(0x00573CE0, d3dtex_FreeAll);
 
 // ---- palettes (0x00572080..0x00572440), pixel format description, texanim lock ----------------------------------
 
@@ -222,7 +222,7 @@ u16 __fastcall d3dtex_CreateSoftPalette(u16 palIdx, const u8* rgb, u16 count)
     p->ddpal = NULL;
     return idx;
 }
-RE_HOOK(0x005721e0, d3dtex_CreateSoftPalette);
+RE_HOOK(0x005721E0, d3dtex_CreateSoftPalette);
 
 // 005722e0 (fastcall, ecx = palIdx, edx = first, stack count, dir; ret 8): palette cycling of entries
 // [first, first + count). dir < 0: entries move down one slot and the first one goes to the end; dir >= 0: entries
@@ -276,7 +276,7 @@ u8 __fastcall d3dtex_RotatePalette(u16 palIdx, u8 first, u16 count, s8 dir)
     d3dtex_UploadPaletteEntries(palIdx, count);
     return 1;
 }
-RE_HOOK(0x005722e0, d3dtex_RotatePalette);
+RE_HOOK(0x005722E0, d3dtex_RotatePalette);
 
 // 00573010 (ecx = outShift, edx = outBits, stack mask; ret 4): index of the lowest set bit and the length of the run of
 // set bits above it. A zero mask gives 0 / 0.
@@ -353,7 +353,7 @@ void __fastcall d3dtex_TexAnimBeginLock(u16 texIdx, HalTexLock* lock)
         lock->bufferSize += g_d3dPalettes[g_d3dTextures[texIdx]->palIdx].count * 3u;
     lock->ownsBuffer = 0;
 }
-RE_HOOK(0x00572ea0, d3dtex_TexAnimBeginLock);
+RE_HOOK(0x00572EA0, d3dtex_TexAnimBeginLock);
 
 // 00572f10: write a texanim buffer back: lock the surface, copy the pixel bytes (assumes pitch == width * bpp), unlock,
 // then copy the trailing palette and upload it. DDLOCK_WAIT | DDLOCK_WRITEONLY.
@@ -383,7 +383,7 @@ void __fastcall d3dtex_TexAnimUnlock(HalTexLock* lock, u8* buf)
         d3dtex_UploadPaletteEntries(pi, g_d3dPalettes[pi].count);
     }
 }
-RE_HOOK(0x00572f10, d3dtex_TexAnimUnlock);
+RE_HOOK(0x00572F10, d3dtex_TexAnimUnlock);
 
 // ---- texture format enumeration (0x00573190..0x00573d40) -----------------------------------------------------------
 
@@ -404,7 +404,7 @@ void d3dtex_SelectUVQuirkMode(void)
         }
     }
 }
-RE_HOOK(0x005739f0, d3dtex_SelectUVQuirkMode);
+RE_HOOK(0x005739F0, d3dtex_SelectUVQuirkMode);
 
 // 00573a40 (stdcall, ret 8): IDirect3DDevice3::EnumTextureFormats callback. Keeps up to 16 formats: luminance (kind 5),
 // PAL4 (kind 0; not on Rendition 1163:2000), PAL8 (1), RGB 16 bit (2) and 32 bit (3); kind |= 0x8000 for formats with
@@ -460,7 +460,7 @@ s32 __stdcall d3dtex_EnumFormatCallback(DDPIXELFORMAT* pf, void* ctx)
     f->ddpf = *pf;
     return 1;
 }
-RE_HOOK(0x00573a40, d3dtex_EnumFormatCallback);
+RE_HOOK(0x00573A40, d3dtex_EnumFormatCallback);
 
 // 00573bf0 (fastcall, ecx = bestIdx, edx = bestSum, stack bestMax, idx, wantR, wantG, wantB, wantA; ret 0x18):
 // score format `idx` as the sum of |bits - wanted| over R, G, B (and A when wantA != 0) and the largest single error;
@@ -484,7 +484,7 @@ void __fastcall d3dtex_ScoreFormat(s32* bestIdx, s32* bestSum, s32* bestMax, s32
         *bestMax = mx;
     }
 }
-RE_HOOK(0x00573bf0, d3dtex_ScoreFormat);
+RE_HOOK(0x00573BF0, d3dtex_ScoreFormat);
 
 // ---- texture creation (0x005724b0..0x00572e20) ----------------------------------------------------------------------
 
@@ -634,7 +634,7 @@ DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* outW, u16* outH, DDPIX
     }
     return tablePf;
 }
-RE_HOOK(0x005727e0, d3dtex_SelectFormatAndSize);
+RE_HOOK(0x005727E0, d3dtex_SelectFormatAndSize);
 
 // 005724b0 (fastcall, ecx = oldTexIdx or 0xffff (freed first), edx = mipData, stack paletteRGB, width, height, flags,
 // mipCount, alphaPlaneShift, colourKey, name; ret 0x20): create a DirectDraw texture surface (managed texture), convert the
@@ -737,7 +737,7 @@ fail:
     *slot = NULL;
     return 0xffff;
 }
-RE_HOOK(0x005724b0, d3dtex_CreateTexture);
+RE_HOOK(0x005724B0, d3dtex_CreateTexture);
 
 // ---- d3dtex_Init (0x00573190) ----------------------------------------------------------------------------------------
 

@@ -10,16 +10,16 @@
 #include "renderer/hal.h"
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
-RE_FUNC(0x00569e70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
-RE_FUNC(0x0056a2c0, void, __cdecl, hal_ResetFrameDL, (void));
-RE_FUNC(0x0056bfa0, void, __fastcall, hal_ObjectBeginDL, (HalObject* obj));
-RE_FUNC(0x0056be90, u8*, __cdecl, hal_NextSortStamp, (void));
-RE_FUNC(0x0056a330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
-RE_FUNC(0x0056bef0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
-RE_FUNC(0x0056bf40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
-RE_FUNC(0x00570fb0, u16, __fastcall, glide_TexGetFlags, (u16 tex));
+RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
+RE_FUNC(0x0056A2C0, void, __cdecl, hal_ResetFrameDL, (void));
+RE_FUNC(0x0056BFA0, void, __fastcall, hal_ObjectBeginDL, (HalObject* obj));
+RE_FUNC(0x0056BE90, u8*, __cdecl, hal_NextSortStamp, (void));
+RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
+RE_FUNC(0x0056BEF0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
+RE_FUNC(0x0056BF40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
+RE_FUNC(0x00570FB0, u16, __fastcall, glide_TexGetFlags, (u16 tex));
 RE_FUNC(0x00573160, u16, __fastcall, d3dtex_GetFlags, (u16 tex));
-RE_FUNC(0x0056bff0, void, __fastcall, hal_SetFogDistance, (HalView* view, f32 dist));
+RE_FUNC(0x0056BFF0, void, __fastcall, hal_SetFogDistance, (HalView* view, f32 dist));
 u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* view);
 u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalView* view);
 
@@ -76,7 +76,7 @@ static u8 TexHasColourKey(u16 tex)
 }
 
 u16 __fastcall hal_TexGetFlags(u16 tex) { return TexHasColourKey(tex); }
-RE_HOOK(0x0056b460, hal_TexGetFlags);
+RE_HOOK(0x0056B460, hal_TexGetFlags);
 
 // 0056a430: append one polygon record as a DL triangle/quad command.
 //
@@ -163,7 +163,7 @@ u32 __fastcall hal_EmitPolygon(u8** dlp, u32* poly, u32 obj, u32 prevFlags, u32 
     *dlp = d + size;
     return flags;
 }
-RE_HOOK(0x0056a430, hal_EmitPolygon);
+RE_HOOK(0x0056A430, hal_EmitPolygon);
 
 // Depth bucket of a translucent polygon: view-space z of its first vertex, 4 buckets per unit
 // (0..0x1ff). Bit 0x200 splits off the decal/two-sided polygons (flags 0x10, or 0x60 together).
@@ -390,7 +390,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
     hal_ResetFrameDL();
     return 1;
 }
-RE_HOOK(0x0056b560, hal_BuildMeshDL);
+RE_HOOK(0x0056B560, hal_BuildMeshDL);
 
 // 0056c280: build the DL of any object: sprites (0x40000000), heightmaps (0x80000000) or mesh.
 u8 __fastcall hal_BuildObjectDL(HalMatrix* modelView, HalMatrix* viewToModel, HalObject* obj, HalView* view)
@@ -403,4 +403,4 @@ u8 __fastcall hal_BuildObjectDL(HalMatrix* modelView, HalMatrix* viewToModel, Ha
         return (u8)hal_BuildHeightmapDL(modelView, obj, view);
     return (u8)hal_BuildMeshDL(modelView, viewToModel, obj, view, 1);
 }
-RE_HOOK(0x0056c280, hal_BuildObjectDL);
+RE_HOOK(0x0056C280, hal_BuildObjectDL);

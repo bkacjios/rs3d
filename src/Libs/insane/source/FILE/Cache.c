@@ -39,10 +39,10 @@ enum { kDebugTrace = 0x80000, kDebugDump = (s32)0xc0000000 };
 
 // LecList helpers (?memory.c, insane core). where: list header (insert at head) or a node
 // (before == 1: insert before it).
-RE_FUNC(0x00550a90, void, __cdecl, LecList_Init, (LecList *list));
-RE_FUNC(0x00550abd, void, __cdecl, LecList_Insert, (void *node, void *where, s32 before));
-RE_FUNC(0x00550b29, void, __cdecl, LecList_Remove, (void *node));
-RE_FUNC(0x0059efb0, int, __cdecl, crt_stricmp, (const char *a, const char *b));
+RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList *list));
+RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (void *node, void *where, s32 before));
+RE_FUNC(0x00550B29, void, __cdecl, LecList_Remove, (void *node));
+RE_FUNC(0x0059EFB0, int, __cdecl, crt_stricmp, (const char *a, const char *b));
 
 // VIRTHERC=debug slots used by the dump (only Printf is named in insane.h).
 typedef struct VirthercSlots VirthercSlots;
@@ -74,7 +74,7 @@ s32 __cdecl Cache_Register(LecShareHost *host, void *param)
     g_cacheHost->Publish((char *)"FILIO=insane_cache", &g_cacheFilioVtbl);
     return 0;
 }
-RE_HOOK(0x0051fbe0, Cache_Register);
+RE_HOOK(0x0051FBE0, Cache_Register);
 
 // @ 0x0051fc36  Cache_Config
 // Tag list, 0-terminated: 1 budget in bytes, 2 maximum cached file size. Unknown tag: -1.
@@ -96,7 +96,7 @@ s32 __cdecl Cache_Config(s32 tag, ...)
     va_end(args);
     return 0;
 }
-RE_HOOK(0x0051fc36, Cache_Config);
+RE_HOOK(0x0051FC36, Cache_Config);
 
 // @ 0x0051fcb0  Cache_Unregister
 void __cdecl Cache_Unregister(void)
@@ -105,7 +105,7 @@ void __cdecl Cache_Unregister(void)
     g_cacheHost->Unpublish("DEBUG=insane_cache");
     g_cacheHost->Unpublish("LECMODULE=insane_cache");
 }
-RE_HOOK(0x0051fcb0, Cache_Unregister);
+RE_HOOK(0x0051FCB0, Cache_Unregister);
 
 // @ 0x0051fce7  Cache_Startup
 s32 __cdecl Cache_Startup(void)
@@ -127,7 +127,7 @@ s32 __cdecl Cache_Startup(void)
     g_cacheBytesUsed = 0;
     return 0;
 }
-RE_HOOK(0x0051fce7, Cache_Startup);
+RE_HOOK(0x0051FCE7, Cache_Startup);
 
 // @ 0x0051fda4  Cache_Shutdown
 // Quirk: VIRTHERC.debug is not released.
@@ -140,7 +140,7 @@ void __cdecl Cache_Shutdown(void)
     g_cacheHost->Release(g_cacheFilio);
     g_cacheHost->Release(g_cacheMemory);
 }
-RE_HOOK(0x0051fda4, Cache_Shutdown);
+RE_HOOK(0x0051FDA4, Cache_Shutdown);
 
 // Binary read modes. Quirk: "r+" also counts (only a '+' in the third char is checked).
 static bool IsCacheableMode(const char *mode)
@@ -244,7 +244,7 @@ CacheFile *__cdecl Cache_Open(const char *name, const char *mode)
         g_cacheDebugOut->Printf("Open %s mode '%s' return %lx\n", name, mode, f);
     return f;
 }
-RE_HOOK(0x0051fe07, Cache_Open);
+RE_HOOK(0x0051FE07, Cache_Open);
 
 // @ 0x005202f1  Cache_Close
 void __cdecl Cache_Close(CacheFile *f)
@@ -277,7 +277,7 @@ void __cdecl Cache_Close(CacheFile *f)
     if (g_cacheDebugOut != 0 && (g_cacheDebugFlags & kDebugTrace))
         g_cacheDebugOut->Printf("Close %lx\n", f); // quirk: f is already freed (address only)
 }
-RE_HOOK(0x005202f1, Cache_Close);
+RE_HOOK(0x005202F1, Cache_Close);
 
 // @ 0x0052043f  Cache_Read
 // Reads the span from the first to the last not-yet-loaded sector covering [pos, pos+len) with a
@@ -318,7 +318,7 @@ s32 __cdecl Cache_Read(CacheFile *f, void *buf, s32 len)
     f->pos += len;
     return len;
 }
-RE_HOOK(0x0052043f, Cache_Read);
+RE_HOOK(0x0052043F, Cache_Read);
 
 // @ 0x00520678  Cache_Write
 s32 __cdecl Cache_Write(CacheFile *f, const void *buf, s32 len)
@@ -338,7 +338,7 @@ s32 __cdecl Cache_Tell(CacheFile *f)
         return 0;
     return g_cacheFilio->Tell(f->file);
 }
-RE_HOOK(0x005206ad, Cache_Tell);
+RE_HOOK(0x005206AD, Cache_Tell);
 
 // @ 0x005206eb  Cache_Seek
 void __cdecl Cache_Seek(CacheFile *f, s32 off, s32 whence)
@@ -359,7 +359,7 @@ void __cdecl Cache_Seek(CacheFile *f, s32 off, s32 whence)
     if (e->size < f->pos)
         f->pos = e->size;
 }
-RE_HOOK(0x005206eb, Cache_Seek);
+RE_HOOK(0x005206EB, Cache_Seek);
 
 // @ 0x0052079c  Cache_Flush
 void __cdecl Cache_Flush(CacheFile *f)
@@ -367,7 +367,7 @@ void __cdecl Cache_Flush(CacheFile *f)
     if (f->entry == 0)
         g_cacheFilio->Flush(f->file);
 }
-RE_HOOK(0x0052079c, Cache_Flush);
+RE_HOOK(0x0052079C, Cache_Flush);
 
 // @ 0x005207be  Cache_FreeHandle
 void __cdecl Cache_FreeHandle(CacheFile *f)
@@ -376,7 +376,7 @@ void __cdecl Cache_FreeHandle(CacheFile *f)
     if (f != 0)
         g_cacheMemory->Free(f, kSrcFile, 0x293);
 }
-RE_HOOK(0x005207be, Cache_FreeHandle);
+RE_HOOK(0x005207BE, Cache_FreeHandle);
 
 // @ 0x005207f6  Cache_FreeEntry
 void __cdecl Cache_FreeEntry(CacheEntry *e)
@@ -391,7 +391,7 @@ void __cdecl Cache_FreeEntry(CacheEntry *e)
     if (e != 0)
         g_cacheMemory->Free(e, kSrcFile, 0x2b4);
 }
-RE_HOOK(0x005207f6, Cache_FreeEntry);
+RE_HOOK(0x005207F6, Cache_FreeEntry);
 
 // @ 0x0052089a  Cache_DebugDescribe
 const char *__cdecl Cache_DebugDescribe(s32 what)
@@ -404,15 +404,15 @@ const char *__cdecl Cache_DebugDescribe(s32 what)
         return "The debugging interface for the Insance file-caching system.";
     return g_cacheEmptyName;
 }
-RE_HOOK(0x0052089a, Cache_DebugDescribe);
+RE_HOOK(0x0052089A, Cache_DebugDescribe);
 
 // @ 0x005208d6  Cache_DebugSetFlags
 void __cdecl Cache_DebugSetFlags(u32 flags) { g_cacheDebugFlags = flags; }
-RE_HOOK(0x005208d6, Cache_DebugSetFlags);
+RE_HOOK(0x005208D6, Cache_DebugSetFlags);
 
 // @ 0x005208e3  Cache_DebugGetFlags
 u32 __cdecl Cache_DebugGetFlags(void) { return g_cacheDebugFlags; }
-RE_HOOK(0x005208e3, Cache_DebugGetFlags);
+RE_HOOK(0x005208E3, Cache_DebugGetFlags);
 
 // @ 0x005208ed  Cache_DebugDump
 // With any of the flags 0xc0000000: clears the debug window and lists the entries.
@@ -439,4 +439,4 @@ void __cdecl Cache_DebugDump(void)
     out->Printf("Total Available:   %ld\n", g_cacheBudget);
     out->Printf("Maximum File size: %ld\n", g_cacheMaxFileSize);
 }
-RE_HOOK(0x005208ed, Cache_DebugDump);
+RE_HOOK(0x005208ED, Cache_DebugDump);

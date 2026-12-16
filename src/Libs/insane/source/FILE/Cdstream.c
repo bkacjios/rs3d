@@ -36,7 +36,7 @@ s32 __cdecl Streamer_Register(LecShareHost *host, void *param)
     g_streamerHost->Publish((char *)"STREAMER=insane_streamer", &g_streamerVtbl);
     return 0;
 }
-RE_HOOK(0x0051d5f0, Streamer_Register);
+RE_HOOK(0x0051D5F0, Streamer_Register);
 
 // @ 0x0051d631  Streamer_Unregister
 void __cdecl Streamer_Unregister(void)
@@ -44,7 +44,7 @@ void __cdecl Streamer_Unregister(void)
     g_streamerHost->Unpublish("STREAMER=insane_streamer");
     g_streamerHost->Unpublish("LECMODULE=insane_streamer");
 }
-RE_HOOK(0x0051d631, Streamer_Unregister);
+RE_HOOK(0x0051D631, Streamer_Unregister);
 
 // @ 0x0051d657  Streamer_Startup
 s32 __cdecl Streamer_Startup(void)
@@ -62,7 +62,7 @@ s32 __cdecl Streamer_Startup(void)
     }
     return 0;
 }
-RE_HOOK(0x0051d657, Streamer_Startup);
+RE_HOOK(0x0051D657, Streamer_Startup);
 
 // @ 0x0051d6d4  Streamer_Shutdown
 void __cdecl Streamer_Shutdown(void)
@@ -70,7 +70,7 @@ void __cdecl Streamer_Shutdown(void)
     g_streamerHost->Release(g_streamerMemory);
     g_streamerHost->Release(g_streamerFilio);
 }
-RE_HOOK(0x0051d6d4, Streamer_Shutdown);
+RE_HOOK(0x0051D6D4, Streamer_Shutdown);
 
 // @ 0x0051d6fd  Streamer_Create
 // The ring is bufSize rounded down to whole sectors; maxFrame bytes of slack follow it.
@@ -97,7 +97,7 @@ s32 __cdecl Streamer_Create(CdStream **out, u32 bufSize, s32 maxFrame)
     }
     return err;
 }
-RE_HOOK(0x0051d6fd, Streamer_Create);
+RE_HOOK(0x0051D6FD, Streamer_Create);
 
 // @ 0x0051d815  Streamer_Destroy
 void __cdecl Streamer_Destroy(CdStream **ps)
@@ -116,7 +116,7 @@ void __cdecl Streamer_Destroy(CdStream **ps)
         g_streamerMemory->Free(*ps, kSrcFile, 0xf0);
     *ps = 0;
 }
-RE_HOOK(0x0051d815, Streamer_Destroy);
+RE_HOOK(0x0051D815, Streamer_Destroy);
 
 // @ 0x0051d8af  Streamer_Reset
 void __cdecl Streamer_Reset(CdStream *s)
@@ -133,7 +133,7 @@ void __cdecl Streamer_Reset(CdStream *s)
     }
     s->busy = 0;
 }
-RE_HOOK(0x0051d8af, Streamer_Reset);
+RE_HOOK(0x0051D8AF, Streamer_Reset);
 
 // @ 0x0051db85  Streamer_OpenPending
 // Returns 0 when a pending source was opened, -1 when none was pending, -2 when the swap
@@ -170,7 +170,7 @@ s32 __cdecl Streamer_OpenPending(CdStream *s)
     s->openPending = 0;
     return 0;
 }
-RE_HOOK(0x0051db85, Streamer_OpenPending);
+RE_HOOK(0x0051DB85, Streamer_OpenPending);
 
 // @ 0x0051d92b  Streamer_Pump
 // Fills the free part of the ring with whole sectors: at most maxFrame bytes right after an open,
@@ -218,7 +218,7 @@ void __cdecl Streamer_Pump(CdStream *s, s32 maxBytes)
             s->swapFn(0, 0);
     }
 }
-RE_HOOK(0x0051d92b, Streamer_Pump);
+RE_HOOK(0x0051D92B, Streamer_Pump);
 
 // @ 0x0051db06  Streamer_SetSource
 // name == 0 keeps the current file and only seeks. Checks that the file opens (the real open
@@ -238,14 +238,14 @@ s32 __cdecl Streamer_SetSource(CdStream *s, const char *name, s32 startOffset)
     s->openPending = 1;
     return 0;
 }
-RE_HOOK(0x0051db06, Streamer_SetSource);
+RE_HOOK(0x0051DB06, Streamer_SetSource);
 
 // @ 0x0051dd1a  Streamer_IsRestartReady
 s32 __cdecl Streamer_IsRestartReady(CdStream *s)
 {
     return s->restartReady != 0 && s->restart != 0;
 }
-RE_HOOK(0x0051dd1a, Streamer_IsRestartReady);
+RE_HOOK(0x0051DD1A, Streamer_IsRestartReady);
 
 // @ 0x0051deff  Streamer_AckRestart
 s32 __cdecl Streamer_AckRestart(CdStream *s)
@@ -258,7 +258,7 @@ s32 __cdecl Streamer_AckRestart(CdStream *s)
     s->lastFrame = 0;
     return 0;
 }
-RE_HOOK(0x0051deff, Streamer_AckRestart);
+RE_HOOK(0x0051DEFF, Streamer_AckRestart);
 
 // @ 0x0051df47  Streamer_HasData
 s32 __cdecl Streamer_HasData(CdStream *s, s32 size)
@@ -271,7 +271,7 @@ s32 __cdecl Streamer_HasData(CdStream *s, s32 size)
     }
     return 0;
 }
-RE_HOOK(0x0051df47, Streamer_HasData);
+RE_HOOK(0x0051DF47, Streamer_HasData);
 
 // @ 0x0051dd4f  Streamer_GetFrame
 // Releases the previous frame, then returns a pointer to size contiguous bytes.
@@ -322,7 +322,7 @@ u8 *__cdecl Streamer_GetFrame(CdStream *s, s32 size)
     }
     return s->readPos;
 }
-RE_HOOK(0x0051dd4f, Streamer_GetFrame);
+RE_HOOK(0x0051DD4F, Streamer_GetFrame);
 
 // @ 0x0051df9f  Streamer_GetFillPercent
 // 100 when there is no file or the file is read up to its last sector.
@@ -336,4 +336,4 @@ s32 __cdecl Streamer_GetFillPercent(CdStream *s)
         return (s32)(((s->writePos - s->readPos) + s->size) * 100) / s->size;
     return (s32)((s->writePos - s->readPos) * 100) / s->size;
 }
-RE_HOOK(0x0051df9f, Streamer_GetFillPercent);
+RE_HOOK(0x0051DF9F, Streamer_GetFillPercent);

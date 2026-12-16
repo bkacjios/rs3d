@@ -33,6 +33,9 @@ functions are decompiled, `src/re/variants.c` applies the same bytes at load:
 - `-DRE_FIXES=ON`: use our own safer variants where the original crashes, reads uninitialised stack or
   needs the setjmp/longjmp trick (`#ifdef RE_FIXES ... #else <original> #endif`). Default OFF = the original
   behaviour. The list is `docs/deviations.md`.
+- `-DRE_DIRECT=ON`: first stage of the standalone EXE, default OFF. Our functions call each other directly (linker symbols
+  `re_fn_0xADDR`) instead of through the hooked original addresses, and at load the original data's function pointers
+  are redirected to ours. Functions that only exist in the EXE are listed in `src/re/orig_calls.c`.
 - `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
 
 ## Layout

@@ -592,7 +592,7 @@ s32 __cdecl World_Handler(WorldObj* obj, s16 msg, WorldDrawMsg* data)
         hal_MtxIdentity(&w->node.local);
         wd_MtxPreScale(&w->node.local, 1.0f, g_WorldMap.heightScale / 16.0f, 1.0f);
         w->frames = 0;
-        w->skyObj = wd_ObjCreate((void*)0x004CC990, NULL, 4, 100);      // Sky_Handler
+        w->skyObj = wd_ObjCreate((void*)RE_CODE(0x004CC990), NULL, 4, 100);      // Sky_Handler
         break;
 
     case 4: {

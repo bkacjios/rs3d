@@ -15,7 +15,7 @@ s32 __cdecl FettField_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip,
         if (obj->rect.w > 0x14 && obj->rect.h > 0x14) {
             ((void(__cdecl *)(s32 *, s32, s32, s32, s32, s32, s32, void *, FettObject *, s32, s32, const char *, s32))
                  g_guiSvc_d[0x64 / 4])(FPTR(obj, 0x1e0), 0x32, 0, obj->rect.x + 5, obj->rect.y + 5, obj->rect.w - 10,
-                                       obj->rect.h - 10, (void *)0x004FC4A2, obj, 0, 0, STR(0x00670270), FIELD(obj, 0x1e4));
+                                       obj->rect.h - 10, (void *)RE_CODE(0x004FC4A2), obj, 0, 0, STR(0x00670270), FIELD(obj, 0x1e4));
             if (FIELD(obj, 0x1e0) != 0)
                 ((void(__cdecl *)(s32, s32, s32))g_guiSvc_d[0x3c / 4])(FIELD(obj, 0x1e0), 0, 0);
         }
@@ -38,7 +38,7 @@ void __cdecl FettArrow_EditProperties(FettObject *obj)
     s32 other = FIELD(obj, 0x1e0);
     (void)r2; (void)g2; (void)b2;   // read but never written back
     RE_GLOBAL(0x00670180, FettObject *) = obj;
-    RE_GLOBAL(0x006148B4, u32) = 0x004FBE07;
+    RE_GLOBAL(0x006148B4, u32) = RE_CODE(0x004FBE07);
     RE_GLOBAL(0x006145BC, s32 *) = &value;
     RE_GLOBAL(0x00614618, s32 *) = &other;
     RE_GLOBAL(0x0061472C, s32 *) = &r;
@@ -118,7 +118,7 @@ void __cdecl FettAnim_Layout(FettObject *obj, s32 scale, s32 force)
         if ((FIELD(obj, 0x3f8) & 3) != 0) {
             if (((s32(__cdecl *)(s32))g_animSvc_d[0x30 / 4])(FIELD(obj, 0x3fc)) != 0 && FIELD(obj, 0x418) == 0) {
                 s32 stop = 0, unused = 0, budget = 4, r;
-                Bl16_Config_d(1, (s32)(void *)0x004F3A55, 0);
+                Bl16_Config_d(1, (s32)(void *)RE_CODE(0x004F3A55), 0);
                 for (;;) {
                     s32 buf = ((s32(__cdecl *)(void))g_videoSvc_d[0x1c / 4])();
                     s32 screen = ((s32(__cdecl *)(void))g_videoSvc_d[1])();
@@ -186,7 +186,7 @@ s32 __cdecl FettAnim_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, 
         s32 stop = 0, unused = 0;
         s32 r = 0;   // the original leaves it uninitialised when the animation already ended
         if (FIELD(obj, 0x418) == 0) {
-            Bl16_Config_d(1, (s32)(void *)0x004F39D1, 0);
+            Bl16_Config_d(1, (s32)(void *)RE_CODE(0x004F39D1), 0);
             r = ((s32(__cdecl *)(s32, InsaneBitmap *, InsaneRect *, s32, s32, u8 *, s32 *, s32 *, s32, s32))g_animSvc_d[3])(
                 FIELD(obj, 0x3fc), dst, &visible, obj->rect.x - FIELD(obj, 0x400), obj->rect.y - FIELD(obj, 0x404),
                 frameBuf, &stop, &unused, 1, 0);

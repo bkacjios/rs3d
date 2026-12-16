@@ -387,8 +387,8 @@ RE_HOOK(0x004644C2, Camera_ResetDrawList);
 
 RE_FUNC(0x0046FA6C, void*, __cdecl, cam_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));   // Model_LoadPackage
 RE_FUNC(0x0059E470, int, __cdecl, cam_sprintf, (char* dst, const char* fmt, ...));
-#define PlayerAtst_Handler ((void*)0x004783A7)
-#define Cockpit_HandlerFn  ((void*)0x0040D762)
+#define PlayerAtst_Handler ((void*)RE_CODE(0x004783A7))
+#define Cockpit_HandlerFn  ((void*)RE_CODE(0x0040D762))
 
 // 0x00462421 (was Camera_LoadCockpitModel): with progress bit 0x8000 (AT-ST cheat), outside
 // levels 10, 15 and 0x11, the player gets the AT-ST walker ("imp_stuff/atst_hi") and an X-wing

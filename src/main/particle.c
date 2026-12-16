@@ -50,7 +50,8 @@ RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 #define g_listParticles    RE_GLOBAL(0x007071B4, u16)  // object list the emitters are inserted into (handler message 1)
 #define g_player0Obj       RE_GLOBAL(0x00704DFA, u16)
 
-enum { MSG_GET_VARS = 0x1000, PARTICLE_HANDLER = 0x00473545 };
+enum { MSG_GET_VARS = 0x1000 };
+#define PARTICLE_HANDLER RE_CODE(0x00473545)
 
 // Returns the emitter record for object `id`, or NULL.
 static ParticleEmitter* GetEmitter(s16 id)
@@ -76,7 +77,7 @@ void Particle_UncacheModelNodes(HalNode* node)
             Particle_UncacheModelNodes(node->children);
     }
 }
-RE_HOOK(0x0047314f, Particle_UncacheModelNodes);
+RE_HOOK(0x0047314F, Particle_UncacheModelNodes);
 
 void Particle_UncacheModel(void** model) { Particle_UncacheModelNodes(*(HalNode**)((u8*)*model + 0x10)); }
 RE_HOOK(0x00473139, Particle_UncacheModel);
@@ -88,7 +89,7 @@ void Particle_Shutdown(void)
     gsys_free(g_particleSpr);
     gsys_free(g_particlePal);
 }
-RE_HOOK(0x0047331c, Particle_Shutdown);
+RE_HOOK(0x0047331C, Particle_Shutdown);
 
 // 00473344: returns the object id of the new emitter.
 u16 Particle_CreateEmitter(ParticleEmitterParams* params)
@@ -115,7 +116,7 @@ void Particle_AddForce(s16 id, ParticleForce* force)
         }
     }
 }
-RE_HOOK(0x0047337b, Particle_AddForce);
+RE_HOOK(0x0047337B, Particle_AddForce);
 
 // 00473404: follow object `objId` at a local offset; particles inherit `velInherit` of its velocity.
 void Particle_AttachEmitter(s16 id, s16 objId, f32* offset, f32 velInherit)
@@ -146,7 +147,7 @@ void Particle_SetEmitterPos(s16 id, f32* pos)
     em->p.pos[1] = pos[1];
     em->p.pos[2] = pos[2];
 }
-RE_HOOK(0x004734b1, Particle_SetEmitterPos);
+RE_HOOK(0x004734B1, Particle_SetEmitterPos);
 
 // 00473504
 ParticleEmitter* Particle_GetEmitter(s16 id) { return GetEmitter(id); }
@@ -154,7 +155,7 @@ RE_HOOK(0x00473504, Particle_GetEmitter);
 
 // 00474de0
 void Particle_DebugPrint(char* text) { hal_DebugPrint(text); }
-RE_HOOK(0x00474de0, Particle_DebugPrint);
+RE_HOOK(0x00474DE0, Particle_DebugPrint);
 
 static const char kParticleFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\particle.c";
 
@@ -179,7 +180,7 @@ void Particle_Init(void)
     for (int i = 0; i < 0x80; i++)
         ((u8*)g_particlePal)[i * 4 + 3] = ((u8*)g_particlePal)[i * 4 + 0x200];
 }
-RE_HOOK(0x004731e0, Particle_Init);
+RE_HOOK(0x004731E0, Particle_Init);
 
 // 00474b52: fill emitter parameters with the defaults. With a frame the position and axes come from it (side = fwd x
 // up), otherwise the axis is +z and the side +x and the position is left alone.
@@ -228,7 +229,7 @@ void Particle_InitParams(ParticleEmitterParams* p, ShadowFrame* frame, int unuse
     p->meshFlags = 0;
     p->radius = 5.0f;
 }
-RE_HOOK(0x00474b52, Particle_InitParams);
+RE_HOOK(0x00474B52, Particle_InitParams);
 
 // sqrt as the original CRT does it (fsqrt of the widened value, then one rounding to 32 bits). Calling sqrtf here gives
 // results that differ in the last bit.
@@ -378,7 +379,7 @@ u16 Particle_Spawn(ParticleEmitter* em, f32* baseVel, u16* listHead, f32* offset
         pt->spr.flags |= 0x100;
     return idx;
 }
-RE_HOOK(0x00473ca7, Particle_Spawn);
+RE_HOOK(0x00473CA7, Particle_Spawn);
 
 // 004742cb: age the emitter's particles by `dt`. Dead particles (life < 0, or a child object that was deleted) go
 // back to the free list. The others get gravity (constant forces) and point attractors, drag, and are moved by their
@@ -522,7 +523,7 @@ void Particle_UpdateList(ParticleEmitter* em, f32 dt, f32* emitterDelta, void** 
         }
     }
 }
-RE_HOOK(0x004742cb, Particle_UpdateList);
+RE_HOOK(0x004742CB, Particle_UpdateList);
 
 // 00473545: emitter object handler. Messages: 1 create (params = ParticleEmitterParams, copied into a new record),
 // 2 destroy (frees the particles), 3 update (data = f32* dt: accumulate the number of particles to spawn),
@@ -701,4 +702,4 @@ void Particle_CreateTestEmitter(u16 objId)
     f->strength = 1.0f;
     Particle_AttachEmitter(em, g_player0Obj, NULL, 0.0f);
 }
-RE_HOOK(0x00474cd7, Particle_CreateTestEmitter);
+RE_HOOK(0x00474CD7, Particle_CreateTestEmitter);

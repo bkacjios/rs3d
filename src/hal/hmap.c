@@ -38,7 +38,7 @@ void hmap_Shutdown(void)
     gsys_free(g_hmapBufB);
     gsys_free(g_hmapBufA);
 }
-RE_HOOK(0x005838f0, hmap_Shutdown);
+RE_HOOK(0x005838F0, hmap_Shutdown);
 
 #define g_hmapShift  RE_GLOBAL(0x0072b568, u8)    // log2 of the height-sample spacing (set by hmap_BuildGrid)
 #define g_hmapSide   RE_GLOBAL(0x0072b574, u16)   // grid side in vertices (set by hmap_BuildGrid)
@@ -218,4 +218,4 @@ s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz)
     }
     return (s32)(g_hmapSide * g_hmapSide);
 }
-RE_HOOK(0x005837d0, hmap_GenerateGrid);
+RE_HOOK(0x005837D0, hmap_GenerateGrid);

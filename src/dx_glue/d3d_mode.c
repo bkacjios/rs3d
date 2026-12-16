@@ -17,11 +17,11 @@
 #define IID_IDirect3D3_        ((GUID_*)0x005e4e08)
 #define IID_IDirect3DHALDevice_ ((GUID_*)0x005e4e38)
 
-RE_FUNC(0x00587a10, void, __fastcall, gsys_LogLine, (const char* text));
-RE_FUNC(0x00587a50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
-RE_FUNC(0x005bb096, HRESULT_, __stdcall, DirectDrawEnumerateExA_,
+RE_FUNC(0x00587A10, void, __fastcall, gsys_LogLine, (const char* text));
+RE_FUNC(0x00587A50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
+RE_FUNC(0x005BB096, HRESULT_, __stdcall, DirectDrawEnumerateExA_,
         (void* callback, void* ctx, u32 flags));                       // import thunk
-RE_FUNC(0x005bb09c, HRESULT_, __stdcall, DirectDrawCreate_, (GUID_* guid, IDirectDraw** out, IUnknown_* outer));
+RE_FUNC(0x005BB09C, HRESULT_, __stdcall, DirectDrawCreate_, (GUID_* guid, IDirectDraw** out, IUnknown_* outer));
 
 void d3d_ReleaseDevice(void);
 HRESULT_ __stdcall d3d_EnumZBufferCallback(DDPIXELFORMAT* pf, void* ctx);
@@ -209,7 +209,7 @@ void __fastcall d3d_ReportError(const char* what, HRESULT_ hr)
     }
     gsys_LogPrintf((const char*)0x0063c1dc /* "Error while %s : %s\n" */, what, name);
 }
-RE_HOOK(0x00577af0, d3d_ReportError);
+RE_HOOK(0x00577AF0, d3d_ReportError);
 
 // 005789b0 (thiscall, ret 8): world and view = identity, projection = a perspective-like matrix from zNear/zFar
 // (m33 = far/(far-near), m34 = 1, m43 = 0, m44 = zNear). Returns 1 if zFar <= zNear (nothing set), else the
@@ -238,7 +238,7 @@ HRESULT_ __thiscall d3d_SetIdentityTransforms(IDirect3DDevice3* dev, f32 zNear, 
     p[10] = zNear / (zFar - zNear) + 1.0f;
     return dev->lpVtbl->SetTransform(dev, 3, &proj);
 }
-RE_HOOK(0x005789b0, d3d_SetIdentityTransforms);
+RE_HOOK(0x005789B0, d3d_SetIdentityTransforms);
 
 // ---------------------------------------------------------------------------------------------------------
 // Device enumeration. The list is the VideoDeviceList at 006df628 (platform/gsys.h) plus 4 GUIDs at +0x420.
@@ -271,7 +271,7 @@ s32 __stdcall d3d_EnumModesCallback(DDSURFACEDESC2* desc, u8* count)
     }
     return 1;
 }
-RE_HOOK(0x0057bb50, d3d_EnumModesCallback);
+RE_HOOK(0x0057BB50, d3d_EnumModesCallback);
 
 // 0057b8e0: DirectDrawEnumerateEx callback (ret 0x14). Skips monitor-bound devices, needs a 3D-capable driver
 // with at least one usable mode, and appends name, GUID and mode list to the VideoDeviceList. Stops at 4.
@@ -339,7 +339,7 @@ s32 __stdcall d3d_EnumDeviceCallback(GUID_* guid, char* description, char* name,
     dd->lpVtbl->Release(dd);
     return 1;
 }
-RE_HOOK(0x0057b8e0, d3d_EnumDeviceCallback);
+RE_HOOK(0x0057B8E0, d3d_EnumDeviceCallback);
 
 // 0057b8c0: fill the VideoDeviceList with the 3D-capable DirectDraw devices.
 void __fastcall d3d_EnumerateDevices(void* list)
@@ -347,7 +347,7 @@ void __fastcall d3d_EnumerateDevices(void* list)
     g_enumIndex = 0;
     DirectDrawEnumerateExA_(d3d_EnumDeviceCallback, list, 4 /* DDENUM_ATTACHEDSECONDARYDEVICES */);
 }
-RE_HOOK(0x0057b8c0, d3d_EnumerateDevices);
+RE_HOOK(0x0057B8C0, d3d_EnumerateDevices);
 
 // ---------------------------------------------------------------------------------------------------------
 
@@ -529,7 +529,7 @@ fail:
     gsys_LogLine((const char*)0x0063d510);
     return 0;
 }
-RE_HOOK(0x0057bbf0, d3d_SetMode);
+RE_HOOK(0x0057BBF0, d3d_SetMode);
 
 // 005813d0: DirectDrawEnumerateEx callback of ddraw_Init (ret 0x14). Counts the 3D-capable, non-monitor devices in
 // g_ddEnumCounter until it reaches the wanted index (*ctx), then stores that device's GUID (or "primary": no GUID) in
@@ -568,7 +568,7 @@ s32 __stdcall ddraw_EnumCallback(GUID_* guid, char* desc, char* name, u8* ctx, v
     }
     return 0;
 }
-RE_HOOK(0x005813d0, ddraw_EnumCallback);
+RE_HOOK(0x005813D0, ddraw_EnumCallback);
 
 // 005812c0 (ecx driver, stack: device index; ret 4): create the DirectDraw objects. Driver 0 (Glide) has none. Driver 1
 // walks the enumeration to the wanted 3D device, creates DirectDraw on it, queries IDirectDraw4, reads the identifier
@@ -585,7 +585,7 @@ u8 __fastcall ddraw_Init(u8 driver, u32 unused, u32 device)
     if (driver != 1)
         return 0;
     g_ddEnumCounter = 0;
-    if (DirectDrawEnumerateExA_((void*)0x005813d0, &device, 4 /* DDENUM_ATTACHEDSECONDARYDEVICES */))
+    if (DirectDrawEnumerateExA_((void*)RE_CODE(0x005813D0), &device, 4 /* DDENUM_ATTACHEDSECONDARYDEVICES */))
         return 0;
     if (DirectDrawCreate_(g_ddraw.useGuid ? &g_ddraw.deviceGuid : NULL, &g_ddraw.dd, NULL))
         return 0;
@@ -605,7 +605,7 @@ u8 __fastcall ddraw_Init(u8 driver, u32 unused, u32 device)
     g_ddraw.dd->lpVtbl->Release(g_ddraw.dd);
     return 0;
 }
-RE_HOOK(0x005812c0, ddraw_Init);
+RE_HOOK(0x005812C0, ddraw_Init);
 
 // 005814e0: release IDirectDraw4, the unused second interface and IDirectDraw (each if present).
 void ddraw_Shutdown(void)
@@ -620,4 +620,4 @@ void ddraw_Shutdown(void)
     if (g_ddraw.dd)
         g_ddraw.dd->lpVtbl->Release(g_ddraw.dd);
 }
-RE_HOOK(0x005814e0, ddraw_Shutdown);
+RE_HOOK(0x005814E0, ddraw_Shutdown);

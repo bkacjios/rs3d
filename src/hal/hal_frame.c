@@ -9,15 +9,15 @@
 #include "re/hook.h"
 #include "renderer/hal.h"
 
-RE_FUNC(0x005766c0, void, __cdecl, glide_TexNextFrame, (void));
+RE_FUNC(0x005766C0, void, __cdecl, glide_TexNextFrame, (void));
 RE_FUNC(0x00587660, void, __cdecl, gsys_Nop, (void));
-RE_FUNC(0x00573d10, void, __cdecl, hal_TimerStart, (u32* sw));
-RE_FUNC(0x00573d22, u32, __cdecl, hal_TimerLap, (u32* sw));
-RE_FUNC(0x0057c4e0, u8*, __fastcall, d3d_EmitTextureOps, (u8* dl, u16 mat, u8 flags));
-RE_FUNC(0x0057c590, u8*, __fastcall, d3d_EmitOpaqueOps, (u8* dl, u32 objFlags, u16 mat, u8 flags));
-RE_FUNC(0x0057c650, u8*, __fastcall, d3d_EmitTransOps, (u8* dl, u32 objFlags, u16 mat, u8 flags));
-RE_FUNC(0x00569ee0, void, __fastcall, hal_DLFreeChain, (HalDLBlock* b));
-RE_FUNC(0x00569e70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
+RE_FUNC(0x00573D10, void, __cdecl, hal_TimerStart, (u32* sw));
+RE_FUNC(0x00573D22, u32, __cdecl, hal_TimerLap, (u32* sw));
+RE_FUNC(0x0057C4E0, u8*, __fastcall, d3d_EmitTextureOps, (u8* dl, u16 mat, u8 flags));
+RE_FUNC(0x0057C590, u8*, __fastcall, d3d_EmitOpaqueOps, (u8* dl, u32 objFlags, u16 mat, u8 flags));
+RE_FUNC(0x0057C650, u8*, __fastcall, d3d_EmitTransOps, (u8* dl, u32 objFlags, u16 mat, u8 flags));
+RE_FUNC(0x00569EE0, void, __fastcall, hal_DLFreeChain, (HalDLBlock* b));
+RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 
 #define g_halMaterials       RE_ARRAY(0x0079ae80, HalMaterial)
 #define g_halDriverType      RE_GLOBAL(0x00790830, u8)
@@ -106,7 +106,7 @@ static bool StopwatchUnset(const u32* sw) { return sw[0] == 0xffffffff && sw[1] 
 
 // 0056a000 / 0056a010: flip stopwatch. Stop before any Start yields 0 (stopwatch is -1/-1).
 void hal_TimerStartFlip(void) { hal_TimerStart(g_halSwFlip); }
-RE_HOOK(0x0056a000, hal_TimerStartFlip);
+RE_HOOK(0x0056A000, hal_TimerStartFlip);
 
 void hal_TimerStopFlip(void)
 {
@@ -116,7 +116,7 @@ void hal_TimerStopFlip(void)
     }
     g_halTimeFlip = CyclesToSeconds(hal_TimerLap(g_halSwFlip));
 }
-RE_HOOK(0x0056a010, hal_TimerStopFlip);
+RE_HOOK(0x0056A010, hal_TimerStopFlip);
 
 void hal_TimerStartFrame(void);
 
@@ -134,7 +134,7 @@ void hal_TimerReset(void)
     g_halSwTotal[1] = g_halSwTotal[0] = 0xffffffff;
     hal_TimerStartFrame();
 }
-RE_HOOK(0x0056a080, hal_TimerReset);
+RE_HOOK(0x0056A080, hal_TimerReset);
 
 // 0056a0f0: fill in frame statistics (seconds). The "total" stopwatch measures the time between
 // two calls, which is the game loop's dt.
@@ -162,7 +162,7 @@ u32 __fastcall hal_GetFrameTiming(HalFrameTiming* out)
     out->flipTime = g_halTimeFlip;
     return 1;
 }
-RE_HOOK(0x0056a0f0, hal_GetFrameTiming);
+RE_HOOK(0x0056A0F0, hal_GetFrameTiming);
 
 // ---------------------------------------------------------------------------------------------
 // per-frame reset
@@ -178,7 +178,7 @@ void hal_ClearTransBuckets(void)
     RE_GLOBAL(0x007905d8, u32) = 0;
     memset((void*)0x00796660, 0, 0x1800);
 }
-RE_HOOK(0x0056a1c0, hal_ClearTransBuckets);
+RE_HOOK(0x0056A1C0, hal_ClearTransBuckets);
 
 // 0056a2c0: point the DL builder at the frame chain of the current parity.
 void hal_ResetFrameDL(void)
@@ -186,7 +186,7 @@ void hal_ResetFrameDL(void)
     g_halDLTailPtr = &g_halFrameTail;
     g_halDLHeadPtr = &g_halFrameHead[g_halFrameParity];
 }
-RE_HOOK(0x0056a2c0, hal_ResetFrameDL);
+RE_HOOK(0x0056A2C0, hal_ResetFrameDL);
 
 // 0056a210: start a frame: reset stats and lists, free the DL chain this parity used two frames
 // ago, switch to the other matrix pool, and let the backend know (Glide: texture cache
@@ -212,7 +212,7 @@ u32 hal_BeginFrame(void)
         gsys_Nop();
     return 1;
 }
-RE_HOOK(0x0056a210, hal_BeginFrame);
+RE_HOOK(0x0056A210, hal_BeginFrame);
 
 // 0056a2f0: reset the material-sort ring tables (see hal_NextSortStamp).
 void hal_ClearSortTables(void)
@@ -223,7 +223,7 @@ void hal_ClearSortTables(void)
     g_halSortPosA = 0;
     g_halSortPosB = 0;
 }
-RE_HOOK(0x0056a2f0, hal_ClearSortTables);
+RE_HOOK(0x0056A2F0, hal_ClearSortTables);
 
 // 0056be90: new material sort stamp (1..255, never 0). Entries of the two ring tables are
 // zeroed 32 at a time so stale stamps expire. Returns the scratch table at 00790840.
@@ -241,7 +241,7 @@ u8* hal_NextSortStamp(void)
     }
     return (u8*)g_halSortScratch;
 }
-RE_HOOK(0x0056be90, hal_NextSortStamp);
+RE_HOOK(0x0056BE90, hal_NextSortStamp);
 
 // ---------------------------------------------------------------------------------------------
 // emitters
@@ -278,7 +278,7 @@ u8* __fastcall hal_EmitRenderMode(u8* dl, u32 objFlags, HalView* view)
     }
     return dl + 0x14;
 }
-RE_HOOK(0x0056a330, hal_EmitRenderMode);
+RE_HOOK(0x0056A330, hal_EmitRenderMode);
 
 // 0056bef0: material setup ops for an opaque list entry. Untextured materials (or flag 4) get
 // only the colour/depth ops; textured ones get the texture ops first.
@@ -289,7 +289,7 @@ u8* __fastcall hal_EmitOpaqueMaterial(u8* dl, u16 mat, u32 objFlags, u32 flags)
     dl = d3d_EmitTextureOps(dl, mat, (u8)flags);
     return d3d_EmitOpaqueOps(dl, objFlags, mat, (u8)flags);
 }
-RE_HOOK(0x0056bef0, hal_EmitOpaqueMaterial);
+RE_HOOK(0x0056BEF0, hal_EmitOpaqueMaterial);
 
 // 0056bf40: same for translucent entries (flag bit0 = translucent pass is always set for the
 // texture ops).
@@ -301,11 +301,11 @@ u8* __fastcall hal_EmitTransMaterial(u8* dl, u16 mat, u32 objFlags, u32 flags)
     dl = d3d_EmitTextureOps(dl, mat, f);
     return d3d_EmitTransOps(dl, objFlags, mat, f);
 }
-RE_HOOK(0x0056bf40, hal_EmitTransMaterial);
+RE_HOOK(0x0056BF40, hal_EmitTransMaterial);
 
 // 0056bfe0
 void __fastcall hal_ObjectStamp(HalObject* obj) { obj->viewStamp = g_halFrameStamp; }
-RE_HOOK(0x0056bfe0, hal_ObjectStamp);
+RE_HOOK(0x0056BFE0, hal_ObjectStamp);
 
 // 0056bfa0: start compiling a cacheable object: from now on commands go to the object's private
 // chain (dlBlocks .. dlTail) instead of the frame chain.
@@ -320,7 +320,7 @@ void __fastcall hal_ObjectBeginDL(HalObject* obj)
         obj->flags |= HALOBJ_CACHED;
     }
 }
-RE_HOOK(0x0056bfa0, hal_ObjectBeginDL);
+RE_HOOK(0x0056BFA0, hal_ObjectBeginDL);
 
 // 0056bff0: per-object fog distance for DLOP_RENDER_MODE (view = the HalView being rendered).
 void __fastcall hal_SetFogDistance(HalView* view, f32 dist)
@@ -328,7 +328,7 @@ void __fastcall hal_SetFogDistance(HalView* view, f32 dist)
     g_halFogStart = (dist - view->zNear) / (view->zFar - view->zNear);
     g_halNearOverFog = view->zNear / dist;
 }
-RE_HOOK(0x0056bff0, hal_SetFogDistance);
+RE_HOOK(0x0056BFF0, hal_SetFogDistance);
 
 // Emit DLOP_VIEWPORT (x0,y0,x1,y1, z range 0.5..1.0) followed by DLOP_CLEAR with the border colour.
 static u8* EmitViewportClear(u8* dl, s16 x0, s16 y0, s16 x1, s16 y1, u8 clearColor, u8 clearDepth,
@@ -389,7 +389,7 @@ u8* __fastcall hal_EmitClearRects(u8* dl, u8 clearColor, u8 clearDepth)
     }
     return dl;
 }
-RE_HOOK(0x0056dda0, hal_EmitClearRects);
+RE_HOOK(0x0056DDA0, hal_EmitClearRects);
 
 // 0056df70
 u8 __fastcall hal_SetClearRectList(void* list)
@@ -397,7 +397,7 @@ u8 __fastcall hal_SetClearRectList(void* list)
     g_halClearRectList = (u32*)list;
     return 1;
 }
-RE_HOOK(0x0056df70, hal_SetClearRectList);
+RE_HOOK(0x0056DF70, hal_SetClearRectList);
 
 // 0056df80: clear the frame bands around the 3D view (top, bottom, left, right) in the inset
 // colour; colour only, no depth.
@@ -419,4 +419,4 @@ u8* __fastcall hal_EmitBorders(u8* dl)
                                g_halInsetB);
     return dl;
 }
-RE_HOOK(0x0056df80, hal_EmitBorders);
+RE_HOOK(0x0056DF80, hal_EmitBorders);

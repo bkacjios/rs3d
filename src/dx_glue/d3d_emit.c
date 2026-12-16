@@ -35,7 +35,7 @@ u8* __fastcall d3d_EmitTextureOps(u8* dl, u16 mat, u8 flags)
     dl[2] = flags & 1;
     return dl + 4;
 }
-RE_HOOK(0x0057c4e0, d3d_EmitTextureOps);
+RE_HOOK(0x0057C4E0, d3d_EmitTextureOps);
 
 // 0057c590: opaque pass: DLOP_DEPTH (bytes: z test on unless objFlags bit 17, z write on unless bit 18),
 // [DLOP_MATERIAL mat if flags & 4], DLOP_BLEND off.
@@ -57,7 +57,7 @@ u8* __fastcall d3d_EmitOpaqueOps(u8* dl, u32 objFlags, u16 mat, u8 flags)
     dl[1] = 0;
     return dl + 4;
 }
-RE_HOOK(0x0057c590, d3d_EmitOpaqueOps);
+RE_HOOK(0x0057C590, d3d_EmitOpaqueOps);
 
 // 0057c650: transparent pass: like the opaque one but z test always on (byte1 = 0) and DLOP_BLEND on.
 u8* __fastcall d3d_EmitTransOps(u8* dl, u32 objFlags, u16 mat, u8 flags)
@@ -78,4 +78,4 @@ u8* __fastcall d3d_EmitTransOps(u8* dl, u32 objFlags, u16 mat, u8 flags)
     dl[1] = 1;
     return dl + 4;
 }
-RE_HOOK(0x0057c650, d3d_EmitTransOps);
+RE_HOOK(0x0057C650, d3d_EmitTransOps);

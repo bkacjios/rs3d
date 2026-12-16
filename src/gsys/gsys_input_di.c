@@ -260,7 +260,7 @@ void __cdecl gsys_InitJoysticks(void)   // 00585700
 {
     g_JoystickCount = 0;
     g_JoystickStateBuf = 0;
-    void* cb = (void*)0x00585320;   // gsys_EnumJoysticksCb
+    void* cb = (void*)RE_CODE(0x00585320);   // gsys_EnumJoysticksCb
     com4(g_DirectInput, DI_ENUMDEVICES, 4, ADDR(cb), 0, 1);
 }
 RE_HOOK(0x00585700, gsys_InitJoysticks);
@@ -403,7 +403,7 @@ void __fastcall gsys_EnumJoystickObjects(void* device2, u32* objects)
     if (*(u32*)(g_AppDescRaw + 0x30) & 1)
         return;
     g_EnumJoystickObjects = (u8*)objects;
-    if (com3(device2, DEV_ENUMOBJECTS, 0x00584F30, ADDR(device2), 0) != 0)
+    if (com3(device2, DEV_ENUMOBJECTS, RE_CODE(0x00584F30), ADDR(device2), 0) != 0)
         return;
     if (objects[0] == 0)
         return;

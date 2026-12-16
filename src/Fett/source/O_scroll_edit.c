@@ -222,7 +222,7 @@ RE_HOOK(0x004F51D5, FettScroll_PropsButton);
 void __cdecl FettScroll_EditProperties(FettObject *obj)
 {
     SCROLL_OBJ = obj;
-    RE_GLOBAL(0x0060FB3C, u32) = 0x004F51D5;
+    RE_GLOBAL(0x0060FB3C, u32) = RE_CODE(0x004F51D5);
     s32 v94 = FIELD(obj, 0x94);
     s32 mode = (FIELD(obj, 0x98) & 1) ? 2 : ((FIELD(obj, 0x98) & 2) != 0);
     s32 bits = (FIELD(obj, 0x98) & 0xe00) >> 9;

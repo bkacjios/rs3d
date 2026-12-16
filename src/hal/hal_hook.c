@@ -45,7 +45,7 @@ u32 __fastcall hal_AddHook(void* fn)
     }
     return 0;
 }
-RE_HOOK(0x0057c700, hal_AddHook);
+RE_HOOK(0x0057C700, hal_AddHook);
 
 // 0057c730: remove fn (first match).
 void __fastcall hal_RemoveHook(void* fn)
@@ -57,7 +57,7 @@ void __fastcall hal_RemoveHook(void* fn)
         }
     }
 }
-RE_HOOK(0x0057c730, hal_RemoveHook);
+RE_HOOK(0x0057C730, hal_RemoveHook);
 
 // 0057c760
 void hal_ClearHooks(void)
@@ -65,7 +65,7 @@ void hal_ClearHooks(void)
     for (int i = 0; i < HAL_MAX_HOOKS; i++)
         g_halHooks[i] = NULL;
 }
-RE_HOOK(0x0057c760, hal_ClearHooks);
+RE_HOOK(0x0057C760, hal_ClearHooks);
 
 // Replacement for the label at 0057c810 (MSVC __stdcall TIMECALLBACK, 5 args).
 static void CALLBACK HookTimerProc(UINT, UINT, DWORD_PTR, DWORD_PTR, DWORD_PTR)
@@ -101,7 +101,7 @@ void hal_HookInit(void)
     // TIME_PERIODIC (1), 10 ms, resolution 0
     g_halHookTimerId = ((TimeSetEventFn)GetProcAddress(mm, "timeSetEvent"))(10, 0, (void*)&HookTimerProc, 0, 1);
 }
-RE_HOOK(0x0057c780, hal_HookInit);
+RE_HOOK(0x0057C780, hal_HookInit);
 
 // 0057c890: ask the timer callback to shut down and wait until it has.
 void hal_HookShutdown(void)
@@ -110,4 +110,4 @@ void hal_HookShutdown(void)
         hal_AssertFail("SetEvent(hal_hookquit_event)", "hal_hook.c", 0x7a);
     WaitForSingleObject(g_halHookDoneEvent, INFINITE);
 }
-RE_HOOK(0x0057c890, hal_HookShutdown);
+RE_HOOK(0x0057C890, hal_HookShutdown);

@@ -41,7 +41,7 @@ enum {
 #define g_clamiKeywords      RE_ARRAY(0x00633b20, ClamiKeyword)
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
-RE_FUNC(0x005a24a0, int, __cdecl, crt_sscanf, (const char *s, const char *fmt, ...));
+RE_FUNC(0x005A24A0, int, __cdecl, crt_sscanf, (const char *s, const char *fmt, ...));
 
 // ---- compile output helpers (each checks the room first, as the original) ----------------
 #define EMIT_U8(b) do { \
@@ -186,7 +186,7 @@ s32 __cdecl Clami_EvalOperator(ClamiExec *ex, s32 lhs, s32 rhs, s32 opIndex, u32
     *out = r;
     return 0;
 }
-RE_HOOK(0x0051927d, Clami_EvalOperator);
+RE_HOOK(0x0051927D, Clami_EvalOperator);
 
 // @ 0x00519aea  Clami_ReportError
 // The message goes through Insane_ErrorPrintf (as format string). Returns err.
@@ -230,7 +230,7 @@ s32 __cdecl Clami_ReportError(s32 err)
         Insane_ErrorPrintf(s);
     return err;
 }
-RE_HOOK(0x00519aea, Clami_ReportError);
+RE_HOOK(0x00519AEA, Clami_ReportError);
 
 // @ 0x00519dc8  Clami_EmitJumpPlaceholder
 // Compiling: remembers the output position in the current nest entry and writes "$j" 0 <0>.
@@ -245,7 +245,7 @@ s32 __cdecl Clami_EmitJumpPlaceholder(ClamiExec *ex)
     }
     return 0;
 }
-RE_HOOK(0x00519dc8, Clami_EmitJumpPlaceholder);
+RE_HOOK(0x00519DC8, Clami_EmitJumpPlaceholder);
 
 // @ 0x00519ef7  Clami_PatchJump
 // Rewrites the placeholder of the current nest entry: "$j" <token> <distance to here>.
@@ -263,7 +263,7 @@ s32 __cdecl Clami_PatchJump(ClamiExec *ex)
     }
     return 0;
 }
-RE_HOOK(0x00519ef7, Clami_PatchJump);
+RE_HOOK(0x00519EF7, Clami_PatchJump);
 
 s32 __cdecl Clami_SkipWhitespace(ClamiExec *ex);
 
@@ -301,7 +301,7 @@ s32 __cdecl Clami_SkipFunctionBody(ClamiExec *ex, s32 *bodyStart, s32 *bodyLen)
     }
     return 0;
 }
-RE_HOOK(0x0051a05b, Clami_SkipFunctionBody);
+RE_HOOK(0x0051A05B, Clami_SkipFunctionBody);
 
 // @ 0x0051a229  Clami_SkipWhitespace
 // Skips bytes <= ' ', /* */ and // comments. 0 ok, -1 end of text, -2 unterminated /*,
@@ -332,7 +332,7 @@ s32 __cdecl Clami_SkipWhitespace(ClamiExec *ex)
         ex->pc++;
     }
 }
-RE_HOOK(0x0051a229, Clami_SkipWhitespace);
+RE_HOOK(0x0051A229, Clami_SkipWhitespace);
 
 s32 __cdecl Clami_ReadJumpToken(ClamiExec *ex, s32 peek);
 
@@ -398,7 +398,7 @@ s32 __cdecl Clami_ReadKeyword(ClamiExec *ex, s32 peek)
         ex->pc = start;
     return k;
 }
-RE_HOOK(0x0051a398, Clami_ReadKeyword);
+RE_HOOK(0x0051A398, Clami_ReadKeyword);
 
 // @ 0x0051a7b2  Clami_ReadJumpToken
 // A "$j" token: when the current nest entry skips (false branch), returns its byte and (unless
@@ -417,7 +417,7 @@ s32 __cdecl Clami_ReadJumpToken(ClamiExec *ex, s32 peek)
     }
     return 0;
 }
-RE_HOOK(0x0051a7b2, Clami_ReadJumpToken);
+RE_HOOK(0x0051A7B2, Clami_ReadJumpToken);
 
 // @ 0x0051a841  Clami_ReadIdentifier
 // Reads a name and classifies the next character: 1 ';' 2 '=' 3 '[' 4 '(' 5 ',' 6 ')' 7 ']'
@@ -469,7 +469,7 @@ s32 __cdecl Clami_ReadIdentifier(ClamiExec *ex, s32 *nameOff, u32 *nameLen)
     }
     return cls;
 }
-RE_HOOK(0x0051a841, Clami_ReadIdentifier);
+RE_HOOK(0x0051A841, Clami_ReadIdentifier);
 
 // @ 0x0051abfe  Clami_ReadDeclEnd
 // After a declared name: 1 ';' 2 ',' 3 "= {" 4 "= \"" (quote not consumed), 5 other (not consumed).
@@ -517,7 +517,7 @@ s32 __cdecl Clami_ReadDeclEnd(ClamiExec *ex)
     }
     return k;
 }
-RE_HOOK(0x0051abfe, Clami_ReadDeclEnd);
+RE_HOOK(0x0051ABFE, Clami_ReadDeclEnd);
 
 // @ 0x0051adf5  Clami_ReadOperand
 // Returns 1 '(' 2 variable (name in *value/*len) 3 native function (*value = index) 4 constant
@@ -738,7 +738,7 @@ emit_constant:
     }
     return 4;
 }
-RE_HOOK(0x0051adf5, Clami_ReadOperand);
+RE_HOOK(0x0051ADF5, Clami_ReadOperand);
 
 // @ 0x0051bc84  Clami_ReadOperator
 // Operator ids as in Clami_EvalOperator; binary arithmetic/bitwise ops followed by '=' become
@@ -815,7 +815,7 @@ s32 __cdecl Clami_ReadOperator(ClamiExec *ex, s32 unary)
     }
     return op;
 }
-RE_HOOK(0x0051bc84, Clami_ReadOperator);
+RE_HOOK(0x0051BC84, Clami_ReadOperator);
 
 // @ 0x0051c12c  Clami_ReadTerminator
 // 1 ')' (only when parenIsOperand == 0) 2 ',' 3 ';' 4 ']' 6 "};" 7 "}," 0 none (not consumed).
@@ -872,4 +872,4 @@ s32 __cdecl Clami_ReadTerminator(ClamiExec *ex, s32 parenIsOperand)
     }
     return k;
 }
-RE_HOOK(0x0051c12c, Clami_ReadTerminator);
+RE_HOOK(0x0051C12C, Clami_ReadTerminator);

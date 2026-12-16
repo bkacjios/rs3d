@@ -119,7 +119,7 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     hal_TimerReset();
     return 1;
 }
-RE_HOOK(0x0056ec00, hal_InitCommon);
+RE_HOOK(0x0056EC00, hal_InitCommon);
 
 // 0056eb10 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, unused, unused, driver, a, b; ret 0x20):
 // start the driver (Glide or Direct3D, `a` and `b` are its extra arguments: Direct3D vsync and flags) and then the common
@@ -149,7 +149,7 @@ u8 __fastcall hal_Init(u32 width, u32 height, u32 bpp, u32 borderTop, u32 border
     hal_CreateRenderSemaphore();
     return 1;
 }
-RE_HOOK(0x0056eb10, hal_Init);
+RE_HOOK(0x0056EB10, hal_Init);
 
 // 0056edd0 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, unused, unused, driver, vsync; ret 0x1c): change the
 // display mode through the driver and, if that worked, re-run hal_InitCommon (which resets the materials and pools).
@@ -168,4 +168,4 @@ u8 __fastcall hal_SetMode(u32 width, u32 height, u32 bpp, u32 borderTop, u32 bor
         return 0;
     return hal_InitCommon((u16)width, (u16)height, bpp, borderTop, borderBottom, driver);
 }
-RE_HOOK(0x0056edd0, hal_SetMode);
+RE_HOOK(0x0056EDD0, hal_SetMode);

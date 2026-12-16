@@ -1,10 +1,10 @@
 // main/sfx_jens.c (funcmap name): water spray, smoke, dust, fire and impact effects, 00482082-00486c6f. Visual only.
 #include "sfx_local.h"
 
-#define SFX_WATERSPRAY_HANDLER ((void*)0x004826C4)
-#define SFX_WRECKSMOKE_HANDLER ((void*)0x00484534)
-#define SFX_SPRITE_HANDLER     ((void*)0x0048505F)
-#define SFX_EMBER_HANDLER      ((void*)0x00483DEC)
+#define SFX_WATERSPRAY_HANDLER ((void*)RE_CODE(0x004826C4))
+#define SFX_WRECKSMOKE_HANDLER ((void*)RE_CODE(0x00484534))
+#define SFX_SPRITE_HANDLER     ((void*)RE_CODE(0x0048505F))
+#define SFX_EMBER_HANDLER      ((void*)RE_CODE(0x00483DEC))
 
 // Creation block of Sfx_WaterSprayHandler (0x20 bytes). type 0 = attached spray, 1 = ring, 2 = splash, 3 = column.
 typedef struct SfxSprayParams {
@@ -526,7 +526,7 @@ void __cdecl Sfx_SpawnBigExplosion(HalVec3* pos, f32 scale)
         d.b = 0x40;
         d.life = 30.0f;
         d.type = 0x300;
-        Obj_Create((void*)0x004D40E1, &d, 2, 0xf);
+        Obj_Create((void*)RE_CODE(0x004D40E1), &d, 2, 0xf);
     }
 }
 RE_HOOK(0x00484EA2, Sfx_SpawnBigExplosion);
@@ -562,7 +562,7 @@ typedef struct SfxWakeParams {
 } SfxWakeParams;
 _Static_assert(sizeof(SfxWakeParams) == 0x30, "SfxWakeParams");
 
-#define SFX_WAKE_HANDLER ((void*)0x00486107)
+#define SFX_WAKE_HANDLER ((void*)RE_CODE(0x00486107))
 
 // 00486054: wake spray behind a moving frame (needs a velocity at +0x24 of the record). pos is really an ObjBody*.
 void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale)

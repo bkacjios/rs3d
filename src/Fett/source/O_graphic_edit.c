@@ -168,7 +168,7 @@ RE_HOOK(0x005011B9, FettGraphic_ResizeQuery);
 void __cdecl FettGraphic_EditProperties(FettObject *obj)
 {
     RE_GLOBAL(0x006A5E48, FettObject *) = obj;
-    RE_GLOBAL(0x00618174, u32) = 0x00500B64;
+    RE_GLOBAL(0x00618174, u32) = RE_CODE(0x00500B64);
     u32 f98 = FIELD(obj, 0x98), fb34 = FIELD(obj, 0xb34);
     s32 v94 = FIELD(obj, 0x94);
     s32 anchor;
