@@ -29,11 +29,12 @@ static s32 __cdecl t_gwn(TextFont*f,const char*s,s32 n){ ID(32); mix((u32)f); mi
 static s32 __cdecl t_ghn(TextFont*f,const char*s,s32 n){ ID(33); mix((u32)f); mix(n); mixstr(s); return 11; }
 static s32 __cdecl t_draw(TextFont*f,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32 fg,u32 bg,u32 fl,InsaneRect*bo,const char*s){ ID(34); mix((u32)f); mixbmp(b); mixrect(c); mix(x); mix(y); mix(fg); mix(bg); mix(fl); mixrect(bo); mixstr(s); return rnd()%40; }
 static int mouseCalls;
-static void __cdecl m_get(s32*x,s32*y,s32*b,s32 u){ ID(35); mix(u); mouseCalls++; s32 vx=rnd()%300,vy=rnd()%200,vb=(rnd()%3&&mouseCalls%6)?1:0; if(x) *x=vx; if(y) *y=vy; if(b) *b=vb; mix(!x); mix(!y); mix(!b); }
+static int arrowMode; // menukeys class: the keyboard service returns mostly arrow codes, the mouse button is rarely down
+static void __cdecl m_get(s32*x,s32*y,s32*b,s32 u){ ID(35); mix(u); mouseCalls++; s32 vx=rnd()%300,vy=rnd()%200,vb=(rnd()%3&&mouseCalls%6)?1:0; if(arrowMode) vb=rnd()%40==0; if(x) *x=vx; if(y) *y=vy; if(b) *b=vb; mix(!x); mix(!y); mix(!b); }
 static void __cdecl m_idle(s32 a){ ID(36); mix(a); mouseCalls=0; }
 static void __cdecl m_misc(s32 a){ ID(37); mix(a); }
 static int keyCalls;
-static s32 __cdecl k_get(s32 a){ ID(38); mix(a); return rnd()%4==0?(s32)(rnd()%200):0; }
+static s32 __cdecl k_get(s32 a){ ID(38); mix(a); if(arrowMode){ static const s32 ar[]={0x148,0x150,0x150,0x14b,0x14d,0,0x148,0x150}; return rnd()%30==0?(s32)(rnd()%0x160):ar[rnd()%8]; } return rnd()%4==0?(s32)(rnd()%200):0; }
 static s32 __cdecl k_down(s32 k){ ID(39); mix(k); return (++keyCalls%4)!=0 && rnd()%3; }
 static void __cdecl tm_sleep(s32 ms){ ID(40); mix(ms); }
 static s32 __cdecl t_notify2(GuiWindow*w,s32 msg,s32 a,s32 cookie,s32 p1,s32 p2,s32 p3,s32 p4){ ID(41); mix((u32)w); mix(msg); mixarg(a); mix(cookie); mixarg(p1); mixarg(p2); mixarg(p3); mixarg(p4); return rnd()%4==0?1:(rnd()%3); }

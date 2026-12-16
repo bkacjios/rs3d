@@ -26,9 +26,14 @@ static const char* ipool2[]={"Alpha",">Sub one",">Sub two",">>Deep",">>Deeper","
 static void init_choice(GuiWindow*w){ GuiChoiceCtl*c=w->classData; c->kind=rnd()%4==0?rnd():0x1f; c->notify=rnd()%3?t_notify2:0; c->flags=rnd()&0x10; c->cookie=rnd(); c->colors=rcolors();
   int n=rnd()%7; const char**it=h_malloc(8*sizeof(char*),0); s32*keys=h_malloc(8*4,0); int sub=rnd()%2; for(int i=0;i<n;i++){ it[i]=sub?ipool2[(rnd()%(sizeof ipool2/sizeof*ipool2))]:ipool[rnd()%5]; keys[i]=rnd()%2?'a'+rnd()%4:0; }
   if(sub&&n>0&&rnd()%2) it[0]=ipool2[0]; c->items=it; c->count=n; c->keys=rnd()%3?keys:0; c->itemH=8+rnd()%10; Win_Create(&c->button,w,0,0,10,10,rnd()%3?t_proc2:0,0,0,0,0); c->selected=(int)(rnd()%(n+3))-1; c->buttonW=rnd()%30; }
+// keyboard driven popup menu: well formed nested menus; the entries next to the list are valid strings because the original's
+// search loops read items[-1] and items[count]. Random root sizes make the menu open down, up, clamped, left and right.
+static void init_menukeys(GuiWindow*w){ init_choice(w); GuiChoiceCtl*c=w->classData; const char**it=h_malloc(16*sizeof(char*),0); static const char* edge[]={"Edge",">Edge"}; for(int i=0;i<16;i++) it[i]=edge[rnd()%2]; it++;
+  int n=1+rnd()%9,d=0; for(int i=0;i<n;i++){ static const char* lv[3][3]={{"Alpha","Beta","Gamma is long"},{">Sub one",">Sub two",">S"},{">>Deep",">>Deeper",">>D"}}; it[i]=lv[d][rnd()%3]; d=rnd()%3==0?(d<2?d+1:d):(rnd()%2?d:(int)(rnd()%(d+1))); }
+  c->items=it; c->count=n; c->selected=-1; g_guiRoot->surfaceRect.h=30+rnd()%450; g_guiRoot->surfaceRect.w=60+rnd()%580; }
 static void init_palette(GuiWindow*w){ GuiPaletteCtl*c=w->classData; c->kind=rnd(); c->notify=rnd()%3?t_notify2:0; c->flags=rnd()&0x10; c->cookie=rnd();
   u8*col=h_malloc(256,0); for(int i=0;i<256;i++) col[i]=rnd()%64; c->colors=(GuiColors*)col; c->first=rnd()%3==0?rnd()%40:0; c->count=rnd()%3==0?rnd()%300:(rnd()%2?256-c->first:rnd()%100);
-  c->maxMarked=rnd()%2?1:rnd()%6; for(int i=0;i<256;i++) c->inlineMarks[i]=rnd()%5==0; c->marks=rnd()%3?c->inlineMarks+c->first:c->inlineMarks; c->cellW=rnd()%3==0?1+rnd()%8:8+rnd()%12; c->cellH=rnd()%3==0?1+rnd()%8:8+rnd()%12; c->gridX=rnd()%20; c->gridY=rnd()%20; }
+  if(c->first+c->count>256) c->count=256-c->first; /* more would run past inlineMarks into the cell sizes: both versions divide by 0 */ c->maxMarked=rnd()%2?1:rnd()%6; for(int i=0;i<256;i++) c->inlineMarks[i]=rnd()%5==0; c->marks=rnd()%3?c->inlineMarks+c->first:c->inlineMarks; c->cellW=rnd()%3==0?1+rnd()%8:8+rnd()%12; c->cellH=rnd()%3==0?1+rnd()%8:8+rnd()%12; c->gridX=rnd()%20; c->gridY=rnd()%20; }
 static void init_radio(GuiWindow*w){ GuiRadioGroupCtl*c=w->classData; c->kind=rnd(); c->notify=rnd()%3?t_notify2:0; c->flags=rnd()&(0x10|2|rnd()%2); c->cookie=rnd(); c->colors=rcolors(); c->title=rnd()%4?rstr():0;
   int n=1+rnd()%5; const char**it=h_malloc(8*sizeof(char*),0); for(int i=0;i<n;i++) it[i]=ipool[rnd()%5]; c->items=it; c->count=n; c->selected=(int)(rnd()%(n+2))-1; c->titleH=rnd()%16; c->headerH=rnd()%24+1;
   c->frameX=rnd()%6; c->frameY=rnd()%30; c->frameW=rnd()%100; c->frameH=rnd()%100; c->boxX=rnd()%10; c->boxY=rnd()%30; c->boxW=rnd()%3==0?rnd()%14:5+rnd()%12; c->boxH=rnd()%3==0?rnd()%14:5+rnd()%12; c->rowH=rnd()%3==0?0:rnd()%25; }
@@ -38,6 +43,7 @@ static void fill_field(GuiWindow*w,int msg,s32*a,s32*p){ static const int keys[]
    case 0xb: *a=rnd()%3?0x17:rnd()%0x20; p[0]=(s32)fpool[rnd()%(sizeof fpool/sizeof*fpool)]; break; case 0xc: p[0]=(s32)h_malloc(64,0); break; } }
 static void fill_choice(GuiWindow*w,int msg,s32*a,s32*p){ switch(msg){ case 0: p[0]=(s32)rrect(); p[1]=rnd()%8; break; case 0xb: *a=rnd()%4==0?rnd()%0x20:(rnd()%2?0x13:0x14); p[0]=(int)(rnd()%8)-2; break; } }
 static void fill_choicebtn(GuiWindow*w,int msg,s32*a,s32*p){ switch(msg){ case 1: p[0]=rnd()%2; break; case 5: p[0]=rnd()%3==0; break; case 3: p[0]=rnd()%3==0?0:(rnd()%2?'a'+rnd()%4:rnd()%300); break; } }
+static void fill_menukeys(GuiWindow*w,int msg,s32*a,s32*p){ p[0]=0; }
 static void fill_palette(GuiWindow*w,int msg,s32*a,s32*p){ switch(msg){ case 0: p[0]=(s32)rrect(); p[1]=rnd()%8; break; case 4: { InsaneRect*r=rrect(); if(rnd()%3==0){r->w=rnd()%40;r->h=rnd()%40;} p[1]=(s32)r; } break;
    case 1: { GuiPaletteCtl*c=w->classData; p[0]=w->screenRect.x+c->gridX+(s32)(rnd()%(c->cellW*17+3))-5; p[1]=w->screenRect.y+c->gridY+(s32)(rnd()%(c->cellH*17+3))-5; p[2]=rnd()%4; p[3]=0; } break; } }
 static void fill_radio(GuiWindow*w,int msg,s32*a,s32*p){ switch(msg){ case 0: p[0]=(s32)rrect(); p[1]=rnd()%8; break; case 4: { InsaneRect*r=rrect(); p[1]=(s32)r; } break;
@@ -51,6 +57,7 @@ static Class classes[]={
  {"field",0x5616b6,0x40,init_field,8,{0,1,3,3,3,0xb,0xc,0xe},fill_field},
  {"choice",0x562486,0x30,init_choice,3,{0,0xb,0xb},fill_choice},
  {"choicebutton",0x562740,0x30,init_choice,5,{1,5,3,3,0xa},fill_choicebtn},
+ {"menukeys",0x562740,0x30,init_menukeys,1,{5},fill_menukeys},
  {"palette",0x563388,0x134,init_palette,4,{0,1,1,4},fill_palette},
  {"radio",0x563f3b,0x58,init_radio,5,{0,1,1,4,0xb},fill_radio},
 };
@@ -65,7 +72,7 @@ static void fill_msg(GuiWindow*w,int msg,s32*a,s32*p){
 }
 static GuiWinProc origproc(u32 a){ return (GuiWinProc)a; }
 static void run(Class*cl,uint32_t seed,int nm,uint64_t*dig){
-  rs=seed; acc=1; mouseCalls=0; ctl_services();
+  rs=seed; acc=1; arrowMode=cl->fill==fill_menukeys; mouseCalls=0; ctl_services();
   GuiWindow*root; Win_Create((GuiWindow**)0x72b52c,0,0,0,640,480,0,0,1,0,0); root=g_guiRoot;
   GuiWindow*par=0; Win_Create(&par,root,rnd()%100,rnd()%100,200+rnd()%200,150+rnd()%200,t_proc2,0,0,0,0);
   GuiWindow*w=0; u32 f=GWF_IN_PARENT*(rnd()%2)|(rnd()%2?GWF_IN_CLIENT:0);
