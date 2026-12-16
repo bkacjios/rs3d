@@ -711,7 +711,7 @@ RE_HOOK(0x0045807E, Medal_SetSpin);
 
 // 00454f5b: start a title text animation: reset the scroll (+0x14bc), set the start constant (+0x14c0,
 // 86.8997f) and the two parameters (+0x14c8/+0x14cc)
-void __cdecl TitleText_Start(s32 t, u32 a, u32 b)
+__attribute__((noinline)) void __cdecl TitleText_Start(s32 t, u32 a, u32 b)
 {
     u8* p = (u8*)t;
     *(u32*)(p + 0x14c0) = 0x42adcca5;   // 86.8997f
@@ -720,6 +720,85 @@ void __cdecl TitleText_Start(s32 t, u32 a, u32 b)
     *(u32*)(p + 0x14cc) = b;
 }
 RE_HOOK(0x00454F5B, TitleText_Start);
+
+u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch);   // fonts.c
+void __cdecl TitleText_Place(s32 t, u8 a, f32 b);
+
+// 00454944: the 0x14d4 byte animated title text: two matrices (+0x1c, +0x68), two layers (+0x98 and
+// +0xdc: 0x1d quads each, 0x74 vertices at +0xdf0 / +0x1360 shared, flags 0x6c6000b / 0x6d6000b) and
+// 0x1d letter sprites in two rows (+0x140 front, +0x798 back; 0x38 bytes each: A-Z!?& of font 5 with
+// its alpha material, quad indices 4n.. (back row wound the other way), tint colours); every letter
+// is placed on the ring (TitleText_Place) and the animation started (0.65, -14.0).
+void* __cdecl TitleText_Create(void)
+{
+    u8* t = (u8*)gsys_malloc(0x14d4, 0);
+    FRONTEND_ASSERT(t != NULL, "tl", "title.c", 0x11bd);
+    memset(t, 0, 0x14d4);
+    hal_MtxIdentity((HalMatrix*)(t + 0x1c));
+    hal_MtxIdentity((HalMatrix*)(t + 0x68));
+    *(u8**)(t + 0x10) = t + 0x98;
+    *(u8**)(t + 0x5c) = t + 0xdc;
+    *(u8**)(t + 0xb8) = t + 0x120;
+    *(u8**)(t + 0xbc) = t + 0xdf0;
+    *(u32*)(t + 0xac) = 0x74;
+    *(u8**)(t + 0xc0) = t + 0x1360;
+    *(u32*)(t + 0xb0) = 0x1d;
+    *(u32*)(t + 0xa4) = 0x6c6000b;
+    *(u8**)(t + 0xfc) = t + 0x130;
+    *(u8**)(t + 0x100) = t + 0xdf0;
+    *(u32*)(t + 0xf0) = 0x74;
+    *(u8**)(t + 0x104) = t + 0x1360;
+    *(u32*)(t + 0xf4) = 0x1d;
+    *(u32*)(t + 0xe8) = 0x6d6000b;
+    *(u8**)(t + 0x128) = t + 0x140;
+    *(u32*)(t + 0x12c) = 0x1d;
+    *(u8**)(t + 0x138) = t + 0x798;
+    *(u32*)(t + 0x13c) = 0x1d;
+    for (s32 i = 0; i < 0x1d; i++) {
+        u8* a = t + i * 0x38 + 0x140;
+        u8* b = t + i * 0x38 + 0x798;
+        *(u32*)a = 0x5e;
+        *(u32*)(a + 4) = 0xe0c9345;
+        *(u32*)(a + 8) = 0;
+        *(u32*)b = 0x5e;
+        *(u32*)(b + 4) = 0xe0c9345;
+        *(u32*)(b + 8) = 0;
+        u16 mat = Font_GetAlphaMaterial(5, (*(const u8**)0x005F2D00)[i]);
+        FRONTEND_ASSERT(mat != 0xffff, "mat_id != HAL_MATERR", "title.c", 0x11e7);
+        *(u32*)(a + 8) = (u32)mat << 16;
+        *(u32*)(b + 8) = (u32)mat << 16;
+        *(s16*)(a + 0xc) = (s16)(i << 2);
+        *(s16*)(a + 0xe) = (s16)(i * 4 + 2);
+        *(s16*)(a + 0x10) = (s16)(i * 4 + 3);
+        *(s16*)(a + 0x12) = (s16)(i * 4 + 1);
+        *(s16*)(b + 0xc) = (s16)(i << 2);
+        *(s16*)(b + 0xe) = (s16)(i * 4 + 1);
+        *(s16*)(b + 0x10) = (s16)(i * 4 + 3);
+        *(s16*)(b + 0x12) = (s16)(i * 4 + 2);
+        *(s16*)(b + 0x34) = (s16)i;
+        *(s16*)(a + 0x34) = (s16)i;
+        *(u16*)(a + 0x20) = 0x1000;
+        *(u16*)(a + 0x1e) = 0x1000;
+        *(u16*)(a + 0x1c) = 0x1000;
+        *(u16*)(a + 0x1a) = 0x1000;
+        *(u16*)(b + 0x18) = 0x1000;
+        *(u16*)(b + 0x1e) = 0x1000;
+        *(u16*)(b + 0x1c) = 0x1000;
+        *(u16*)(b + 0x22) = 0x1000;
+        *(u32*)(a + 0x30) = RE_GLOBAL(0x005F29CC, u32);
+        *(u32*)(a + 0x24) = RE_GLOBAL(0x005F29CC, u32);
+        *(u32*)(a + 0x2c) = RE_GLOBAL(0x005F29D0, u32);
+        *(u32*)(a + 0x28) = RE_GLOBAL(0x005F29D0, u32);
+        *(u32*)(b + 0x30) = RE_GLOBAL(0x005F29B8, u32);
+        *(u32*)(b + 0x2c) = RE_GLOBAL(0x005F29B8, u32);
+        *(u32*)(b + 0x28) = RE_GLOBAL(0x005F29B8, u32);
+        *(u32*)(b + 0x24) = RE_GLOBAL(0x005F29B8, u32);
+        TitleText_Place((s32)t, (u8)i, 1.0f);
+    }
+    TitleText_Start((s32)t, 0x3f266666, 0xc1600000);
+    return t;
+}
+RE_HOOK(0x00454944, TitleText_Create);
 
 // 0045a78f: line buffers of a credits state: slots 2..15 get 0x80 bytes, slots 0/1 0x1000 bytes
 void __cdecl Credits_AllocLines(s32 c)
