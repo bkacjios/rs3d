@@ -176,6 +176,12 @@ class Emu:
         elif mn=='xchg': a=r(ops[0],ins); b=r(ops[1],ins); w(ops[0],ins,b); w(ops[1],ins,a)
         elif mn=='sahf':
             ah=(s.regs['eax']>>8)&255; s.cf=ah&1; s.pf=(ah>>2)&1; s.zf=(ah>>6)&1; s.sf=(ah>>7)&1
+        elif mn in('rep movsd','movsd') and not mn.startswith('f') and len(ops)==2 and ops[0].type==3 and mn=='rep movsd':
+            n=s.regs['ecx']
+            for _ in range(n):
+                s.wr(s.regs['edi'],s.rd(s.regs['esi'],4),4)
+                s.regs['edi']=(s.regs['edi']+4)&M32; s.regs['esi']=(s.regs['esi']+4)&M32
+            s.regs['ecx']=0
         elif mn in('fnstsw','fstsw'): s.setreg('ax',s.fsw)
         elif mn.startswith('f') or mn=='fwait': s.x87(ins,mn,ops)
         else: raise Halt('unimpl '+mn+' '+ins.op_str+' @'+hex(ins.address))

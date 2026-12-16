@@ -3173,3 +3173,38 @@ void __cdecl Ending_Run(u8 a)
     Title_NoOp7();
 }
 RE_HOOK(0x0045B880, Ending_Run);
+
+// 004503e5: put the five "layer_%d" nodes of the title logo model (model pointer at 0064a5a0) on the
+// object list *list with a shared matrix: scale b * 0.75 (skipped when b <= 0.05) pre-scaled by
+// 1 - smoothstep(d) (mirrored above 0.5) / 1.4, wobbling X (90 + 3.5 sin(c / 29)) and Y (3.5 sin(c / 37))
+// rotations, Z spins by smoothstep(b) and smoothstep(d) turns, then moved to (0, 0.5, 15).
+void __cdecl Title_CreateLayer(u8** list, f32 b, f32 c, f32 d)
+{
+    if (!(b > 0.05f))
+        return;
+    HalMatrix m;
+    hal_MtxSetScale(&m, b * 0.75f, b * 0.75f, b * 0.75f);
+    f32 t = Math_SmoothStep(d);
+    if (t > 0.5f)
+        t = 1.0f - t;
+    t = (f32)(1.0 - (double)t / (double)1.4f);
+    hal_MtxPreScale(&m, t, t, t);
+    hal_MtxRotateX(&m, (f32)(crt_sin((double)c / (double)29.0f) * 3.5 + 90.0));
+    hal_MtxRotateY(&m, (f32)(crt_sin((double)c / (double)37.0f) * 3.5));
+    hal_MtxRotateZ(&m, (f32)((double)Math_SmoothStep(b) * (double)360.0f));
+    hal_MtxRotateZ(&m, (f32)((double)Math_SmoothStep(d) * (double)360.0f));
+    hal_MtxAddTranslation(&m, 0.0f, 0.5f, 15.0f);
+    for (u8 i = 0; i < 5; i++) {
+        char name[16];
+        crt_sprintf(name, "layer_%d", 4 - i);
+        u8* node = (u8*)Model_FindNode(RE_GLOBAL(0x0064A5A0, void*), name, NULL);
+        FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0xc7a);
+        memcpy(node + 0x1c, &m, 0x30);
+        *(u8**)node = *list;                    // link at the head of the list (next at +0, prev at +4)
+        if (*(u8**)node != NULL)
+            *(u8**)(*(u8**)node + 4) = node;
+        *(u8**)(node + 4) = NULL;
+        *list = node;
+    }
+}
+RE_HOOK(0x004503E5, Title_CreateLayer);
