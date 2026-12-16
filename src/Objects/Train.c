@@ -521,7 +521,8 @@ struct TrainAimTable {
     f32 yawMin[3];      // +0x3c
     f32 pitchMax[3];    // +0x48
     f32 pitchMin[3];    // +0x54
-    f32 unused[12];     // +0x60
+    f32 recoil[3];      // +0x60 how far the barrels slide back, per unit of recoil (user +0x1c)
+    f32 unused[9];      // +0x6c
 };
 _Static_assert(sizeof(TrainAimTable) == 0x90, "TrainAimTable");
 #define g_TrainAim RE_ARRAY(0x005FFAC4, TrainAimTable)
@@ -736,3 +737,179 @@ void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x004B385E, Train_UpdateMove_A);
+
+// 0x004B4ACE: finds the cars of the train once, after the countdown (+0xfc) ran out: follows the chain of coach links
+// of the train's actor record (a car may link on to the next one, the link format depends on the car kind), up to 16
+// cars. Fills the actor ids (+0xca), the alive flags (+0xea) and the car count (+0xfa).
+void __cdecl Train_UpdateExplosions(void* vars)
+{
+    if (VarAt(u8, vars, 0xfd) != 0)
+        return;
+    VarAt(s8, vars, 0xfc) = VarAt(s8, vars, 0xfc) - 1;
+    if (VarAt(s8, vars, 0xfc) > 0)
+        return;
+    VarAt(u8, vars, 0xfd) = 1;
+    u8* p = VarAt(u8*, vars, 0x34);
+    u8* lnk;
+    s32 count = 1;
+    if (VarAt(u8, vars, 0xb2) == 0) {
+        if (VarAt(s32, p, 0x134) > 1)
+            Assert_Fail("train->l3dParam->num_lnk_CoachLinks <= 1", kTrainFile, 0x503);
+        if (VarAt(s32, p, 0x134) == 0) {
+            VarAt(u16, vars, 0xfa) = 0;
+            return;
+        }
+        lnk = p + 0x134 + VarAt(s32, p, 0x138);
+    } else {
+        if (VarAt(s32, p, 0xd4) > 1)
+            Assert_Fail("p->num_lnk_CoachLinks <= 1", kTrainFile, 0x50e);
+        if (VarAt(s32, p, 0xd4) == 0) {
+            VarAt(u16, vars, 0xfa) = 0;
+            return;
+        }
+        lnk = p + 0xd4 + VarAt(s32, p, 0xd8);
+    }
+    s32 i = 0;
+    for (; i < 16 && count != 0; i++) {
+        if (VarAt(u16, lnk, 0) != 0)
+            Assert_Fail("lnk->Cat == L3D_CAT_TYPE_GEOMETRY", kTrainFile, 0x518);
+        u8* rec = ((u8**)(VarAt(u8*, g_LevelActors, 4)))[VarAt(u16, lnk, 2)];
+        VarAt(u16, vars, 0xca + i * 2) = VarAt(u16, rec, 6);
+        if (VarAt(u16, vars, 0xca + i * 2) == 0xffff)
+            Assert_Fail("train->LinkID[i] != NODE_NIL", kTrainFile, 0x51b);
+        VarAt(u8, vars, 0xea + i) = 1;
+        s32 ofs;
+        switch (VarAt(u16, rec, 0)) {
+        case 0x2f: ofs = 0x134; break;
+        case 0x30: ofs = 0x11c; break;
+        case 0x31: ofs = 0xc8; break;
+        case 0x34: ofs = 0xd4; break;
+        case 0x35: ofs = 0xc8; break;
+        default:
+            Assert_Fail("0", kTrainFile, 0x543);
+            continue;
+        }
+        count = VarAt(s32, rec, ofs);
+        lnk = rec + ofs + VarAt(s32, rec, ofs + 4);
+    }
+    VarAt(u16, vars, 0xfa) = ((u16)(i));
+}
+RE_HOOK(0x004B4ACE, Train_UpdateExplosions);
+
+// 0x004B4EE8: while alive, builds the matrices of the gun nodes: each of the three mounts turns about Y (+0x8c[i]) on
+// the base node (+0x3c), tilts about X (+0x98[i]) on the barrel node (+0x48) and the muzzle node (+0x54) slides back
+// with the recoil (user +0x1c[i]). Mount 0's barrel slides too when the muzzle node is missing. Then the car matrix.
+void __cdecl Train_UpdateDrawFrames(void* vars)
+{
+    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
+        for (s32 i = 0; i < 3; i++) {
+            const TrainAimTable* t = &g_TrainAim[VarAt(u8, vars, 0xb2)];
+            if (VarAt(u8*, vars, 0x3c + i * 4) != NULL) {
+                HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x3c + i * 4) + 0x1c));
+                u8* info = VarAt(u8*, vars, 0x60 + i * 4);
+                Obj_NodeMatrixBegin(m, info);
+                hal_MtxRotateY(m, VarAt(f32, vars, 0x8c + i * 4));
+                Obj_NodeMatrixEnd(m, info);
+            }
+            if (VarAt(u8*, vars, 0x48 + i * 4) != NULL) {
+                HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x48 + i * 4) + 0x1c));
+                u8* info = VarAt(u8*, vars, 0x6c + i * 4);
+                Obj_NodeMatrixBegin(m, info);
+                if (VarAt(u32, vars, 0x54 + i * 4) == 0)
+                    hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, user, 0x1c + i * 4) * t->recoil[i]);
+                hal_MtxRotateX(m, VarAt(f32, vars, 0x98 + i * 4));
+                Obj_NodeMatrixEnd(m, info);
+            }
+            if (VarAt(u8*, vars, 0x54 + i * 4) != NULL) {
+                HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x54 + i * 4) + 0x1c));
+                u8* info = VarAt(u8*, vars, 0x78 + i * 4);
+                Obj_NodeMatrixBegin(m, info);
+                hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, user, 0x1c + i * 4) * t->recoil[i]);
+                Obj_NodeMatrixEnd(m, info);
+            }
+        }
+    }
+    Frame_ToMatrix(((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28)), ((ObjFrame*)(vars)), VarAt(f32, vars, 0x88));
+}
+RE_HOOK(0x004B4EE8, Train_UpdateDrawFrames);
+
+// 0x004B5453: a wrecked car falls: the frame is eased up to straight (at most 5 degrees a step) while it spins about
+// an axis (+0xc4) by +0xbc (which grows 10 per second), gravity accumulates in +0xb8 (0.6 per second) and the
+// velocity (+0x24) moves the position. Returns 1 when the car is at or below the ground height (and snaps to it).
+u8 __cdecl Train_UpdateSlope(void* vars, f32 dt)
+{
+    HalVec3 up = {0.0f, 1.0f, 0.0f};
+    f32 angle = Math_Acos(hal_VecDot(((HalVec3*)(((u8*)(vars)) + 0xc)), &up)) * 57.29578f;
+    if (crt_fabs(angle) > 1.0) {
+        HalVec3 axis, r;
+        hal_VecCross(&axis, ((HalVec3*)(((u8*)(vars)) + 0xc)), &up);
+        if (hal_VecLength(&axis) > 1e-05f) {
+            HalQuat q, spin, both;
+            if (angle < 0.0f)
+                hal_QuatFromUnitAxisAngle(&q, &axis, angle < -5.0f ? -5.0f : angle);
+            else if (angle > 0.0f)
+                hal_QuatFromUnitAxisAngle(&q, &axis, angle > 5.0f ? 5.0f : angle);
+            hal_QuatFromAxisIndex(&spin, VarAt(u8, vars, 0xc4), VarAt(f32, vars, 0xbc));
+            VarAt(f32, vars, 0xbc) = 10.0f * dt + VarAt(f32, vars, 0xbc);
+            hal_QuatMul(&spin, &q, &both);
+            hal_QuatRotateVector(&both, ((HalVec3*)(((u8*)(vars)) + 0xc)), &r);
+            *((HalVec3*)(((u8*)(vars)) + 0xc)) = r;
+            hal_QuatRotateVector(&both, ((HalVec3*)(((u8*)(vars)) + 0x18)), &r);
+            *((HalVec3*)(((u8*)(vars)) + 0x18)) = r;
+            Frame_Orthonormalize(((ObjFrame*)(vars)));
+        }
+    }
+    VarAt(f32, vars, 0xb8) = 0.6f * dt + VarAt(f32, vars, 0xb8);
+    VarAt(f32, vars, 0x28) = VarAt(f32, vars, 0x28) + VarAt(f32, vars, 0xb8);
+    VarAt(f32, vars, 0x0) = VarAt(f32, vars, 0x24) * dt + VarAt(f32, vars, 0x0);
+    VarAt(f32, vars, 0x4) = VarAt(f32, vars, 0x28) * dt + VarAt(f32, vars, 0x4);
+    VarAt(f32, vars, 0x8) = VarAt(f32, vars, 0x2c) * dt + VarAt(f32, vars, 0x8);
+    f32 h = World_GetHeight(VarAt(f32, vars, 0x0), VarAt(f32, vars, 0x8), g_HeightCache, NULL);
+    if (h > VarAt(f32, vars, 0x4))
+        return 0;
+    VarAt(f32, vars, 0x4) = h;
+    return 1;
+}
+RE_HOOK(0x004B5453, Train_UpdateSlope);
+
+// 0x004B5760: smoke from the wrecked train: three emitters of dark smoke fall from the car's object (id at ai +0x198),
+// one at the middle and one each 0.6 in front and behind.
+void __cdecl Train_SpawnEffects(void* vars)
+{
+    ObjEmitterParams p;
+    f32 offset[3];
+    Particle_InitParams(&p, vars, 0);
+    p.frames = g_ParticleSprites + 0xc;
+    p.numFrames = 2;
+    p.colors = g_ParticleColors;
+    p.numColors = 16;
+    p.sizeStart = 0x80;
+    p.sizeEnd = 0x400;
+    p.unk58 = 1.0f;
+    p.flags |= 2;
+    p.vel[0] = 0.0f;
+    p.vel[2] = 0.0f;
+    p.vel[1] = -3.0f;
+    p.spreadDir = 0;
+    p.spreadSide = 0;
+    p.spawnRadius = 0.1f;
+    p.drag = 0.8f;
+    p.meshFlags |= 0x9000000;
+    p.rate = 4.0f;
+    p.rateDecay = p.rate / 4.0f;
+    u16 attachTo = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
+    offset[0] = 0.0f;
+    offset[2] = 0.0f;
+    offset[1] = -0.1f;
+    Particle_AttachEmitter(Particle_CreateEmitter(&p), attachTo, offset, 0.3f);
+    offset[0] = 0.0f;
+    offset[2] = -0.6f;
+    offset[1] = -0.1f;
+    Particle_AttachEmitter(Particle_CreateEmitter(&p), attachTo, offset, 0.3f);
+    offset[0] = 0.0f;
+    offset[2] = 0.6f;
+    offset[1] = -0.1f;
+    Particle_AttachEmitter(Particle_CreateEmitter(&p), attachTo, offset, 0.3f);
+}
+RE_HOOK(0x004B5760, Train_SpawnEffects);
