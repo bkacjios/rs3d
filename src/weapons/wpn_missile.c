@@ -113,6 +113,7 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     case 0xd:
         colours = g_ParticleColours + 0x180;
         List_Insert(g_ObjListIds[3], obj);
+#ifndef RE_V10
         // Player 0's torpedo from the Naboo starfighter (craft type 8) gets its own colours.
         if ((u16)p->ownerId == Player_GetObjId(0) && Player_GetCraftType(0) == 8) {
             colours = g_ParticleColours + 0x1a0;
@@ -125,6 +126,7 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
                 msg_SendToList(v->lightId, 0x1000, &lp);
             }
         }
+#endif
         break;
     default:
         colours = g_ParticleColours + 0x160;

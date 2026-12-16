@@ -307,6 +307,10 @@ RE_HOOK(0x0043BE3B, Settings_ResetAll);
 // ---------------------------------------------------------------------------------------------
 #include <windows.h>
 #include <stdio.h>
+#ifdef RE_V10
+#include <string.h>
+#include <time.h>
+#endif
 
 #define g_SlotStaging      RE_GLOBAL(0x00647C08, ProfileProgress)     // scratch slot built by Save_StoreCurrent
 #define g_MedalArray       RE_ARRAY(0x0070494C, u8)                   // [0x13] medal (0..3) per mission
@@ -361,6 +365,14 @@ ProfileProgress* __cdecl Save_StoreCurrent(u8 slot)
     g_SlotStaging.progressFlags = g_GameInfo.cheatFlags & 0xfffc00;
     g_SlotStaging.highScoreId = g_ProfileOwnerId;
     Save_PackMedals(&g_SlotStaging, g_MedalArray);
+#ifdef RE_V10
+    char buf[16];
+    _strdate(buf);
+    crt_strcpy(g_SlotStaging.timestamp, buf);
+    strcat(g_SlotStaging.timestamp, "  ");
+    _strtime(buf);
+    strcat(g_SlotStaging.timestamp, buf);
+#else
     SYSTEMTIME now;
     char timeStr[20];
     char dateStr[20];
@@ -368,6 +380,7 @@ ProfileProgress* __cdecl Save_StoreCurrent(u8 slot)
     GetTimeFormatA(0x400, 0x80000000, &now, NULL, timeStr, 0x14);
     GetDateFormatA(0x400, 1, &now, NULL, dateStr, 0x14);
     sprintf(g_SlotStaging.timestamp, "%s  %s", dateStr, timeStr);
+#endif
     Save_PutSlot(&g_SlotStaging, slot);
     return &g_SlotStaging;
 }

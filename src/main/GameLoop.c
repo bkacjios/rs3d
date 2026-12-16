@@ -662,9 +662,11 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             const char* dir = (craftType == 6) ? "imp_stuff" : "pl_crafts";
             CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
             if (craftType == 3 && (g_ProgressFlags & 2))
-                CRT_strcpy(path, "pl_crafts/rmobil");   // replaces the path (wheelchair model)
+                CRT_strcpy(path, "pl_crafts/rmobil");   // replaces the path (the car that stands in for the V-wing)
+#ifndef RE_V10
             if (craftType == 8)
                 CRT_sprintf(path, "%s", g_CraftNames[craftType]);
+#endif
             Model_LoadPackage(path, craftType == 8 ? ((void*)(g_Unk704258)) : NULL,
                               craftType != 8 ? 1 : 0x8001, 0x10000);
         }
@@ -675,8 +677,10 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
 
         if (!Model_Exists(g_CockpitModelNames[craftType])) {
             CRT_sprintf(path, "pl_crafts/%s", g_CockpitModelNames[craftType]);
+#ifndef RE_V10
             if (craftType == 8)
                 CRT_sprintf(path, "%s", g_CockpitModelNames[craftType]);
+#endif
             Model_LoadPackage(path, NULL, 1, 0x10000);
         }
         *((u16*)(player + 0x292)) = Obj_Create(((void*)(Cockpit_Handler)), arg, 4, 100);
@@ -1098,12 +1102,16 @@ void __cdecl main_GameStateLoop()
                                 ((void*)(g_AppDescriptorRaw + 0x2c)),
                                 ((void*)(g_AppDescriptorRaw + 0x1c)));
                 g_LevelResGroup = gsys_RegisterResource("data");
+#ifndef RE_V10
                 gsys_RegisterResource("data2");
+#endif
                 GameLoop_Init();
                 GameLoop_Run();
                 GameLoop_Shutdown();
                 gsys_UnregisterResource(g_LevelResGroup);
+#ifndef RE_V10
                 gsys_UnregisterResource(-1);
+#endif
                 if (g_MissionResult != 4 && g_MissionResult != 5 && g_MissionResult != 1)
                     Cheat_RestoreSessionFlags();
 

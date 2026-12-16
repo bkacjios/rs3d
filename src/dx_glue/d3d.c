@@ -177,7 +177,7 @@ u8 __fastcall d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
     // Original bug: the Fett shell (Pcvidi.c, Video_Init) treats this as a full 480-row screen. It restarts on the
     // level select (state 1 of 0x5f0f40: 340 rows + 70 / 70 borders) after a won mission, so rows 410..479 land up
     // to 70 rows past the surface and overwrite the heap. The GOG/Steam EXE fixes it by dropping the offset.
-#ifdef RE_FIXES
+#if defined(RE_FIXES) || defined(RE_GOG)
     const s32 rowOffset = 0;
 #else
     const s32 rowOffset = g_d3d.borderTop;

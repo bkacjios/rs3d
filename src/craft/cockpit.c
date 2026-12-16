@@ -33,7 +33,11 @@ void __cdecl Craft_RegenShields(CraftVars* cv, f32 dt)
     if (g_RegenEnabled == 0)
         return;
     switch (cv->craftType) {
+#ifdef RE_V10
+    case 0: case 1: case 5:
+#else
     case 0: case 1: case 5: case 8:
+#endif
         cv->health = (cv->maxHealth / 180.0f) * dt + cv->health;
         if (cv->health > cv->maxHealth)
             cv->health = cv->maxHealth;
@@ -149,10 +153,12 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
         scrapeHeight = 0.4f;
         sfxScale = 1.0f;
         break;
+#ifndef RE_V10
     case 8:
         sfxSize = 0.2f;
         sfxScale = 0.2f;
         break;
+#endif
     }
     if (clearance < scrapeHeight) {
         if (Viewport_Camera(0)[2] != 3)
@@ -465,7 +471,11 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         scaledTurn = turnIn * cv->turnScale;
         yawRate = yawRate - scaledTurn * cv->yawGain * cv->turnScale;
         switch (cv->craftType) {
+#ifdef RE_V10
+        case 0: case 1: case 2: case 5: case 6: case 7: {
+#else
         case 0: case 1: case 2: case 5: case 6: case 7: case 8: {
+#endif
             // Bank angle: right column against the up of a level frame with the same heading
             levelUp.x = 0.0f; levelUp.y = 1.0f; levelUp.z = 0.0f;
             fwd.x = m->m[2]; fwd.y = m->m[5]; fwd.z = m->m[8];
@@ -740,7 +750,10 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     HalMatrix rot, copy;
     HalQuat q;
     switch (cv->craftType) {
-    case 0: case 1: case 2: case 5: case 6: case 7: case 8:
+#ifndef RE_V10
+    case 8:
+#endif
+    case 0: case 1: case 2: case 5: case 6: case 7:
         if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)[2] != 3 &&
             Viewport_Camera(p)[2] != 2) {
             // Pitch about a horizontal axis (perpendicular to the heading); near vertical
@@ -1836,7 +1849,11 @@ void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit)
         CraftFx_PlayHitSound(cv);
         f32 fxScale = 0.0f;   // the original leaves it unset for types > 8 (none exist)
         switch (cv->craftType) {
+#ifdef RE_V10
+        case 0: case 2:         fxScale = 0.2f; break;
+#else
         case 0: case 2: case 8: fxScale = 0.2f; break;
+#endif
         case 3: case 4: case 6: fxScale = 0.3f; break;
         case 1: case 7:         fxScale = 0.55f; break;
         case 5:                 fxScale = 0.8f; break;

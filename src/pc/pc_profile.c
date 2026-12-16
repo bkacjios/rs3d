@@ -168,6 +168,9 @@ RE_HOOK(0x004DA7FC, Roster_AssignFileNumber);
 
 // 004da5bb: restores the default bindings/options of all five input sets through the Fett
 // database, then picks a free file number for the current pilot.
+#ifdef RE_V10
+u32 __cdecl Shell_IsFastMachine(void);   // pc_shell_fett.c
+#endif
 void __cdecl Settings_ResetDefaults()
 {
     s32 v;
@@ -188,14 +191,20 @@ void __cdecl Settings_ResetDefaults()
         }
     for (int i = 0; i < 5; i++)
         FettSet()(5, i, 0, 0, (s32)g_DefaultsA[i]);
+#ifndef RE_V10
     if ((s32)(intptr_t)g_lngmMap > 0)   // quirk: signed compare of the pointer in the original
         FettSet()(5, 4, 0, 0, 1);
+#endif
     FettGet()(9, 5, 6, 0, 0);   // quirk: null output pointer
     for (int i = 0; i < 5; i++)
         FettSet()(3, i, 0, 0, (s32)g_DefaultsB[i]);
     for (int i = 0; i < 5; i++)
         FettSet()(4, i, 0, 0, (s32)g_DefaultsC[i]);
     Roster_AssignFileNumber(g_CurrentPlayer);
+#ifdef RE_V10
+    if (Shell_IsFastMachine())                  // the same test, written out here in 1.0
+        RE_GLOBAL(0x00703604, u32) = 0;         // g_Settings.videoFeature
+#endif
 }
 RE_HOOK(0x004DA5BB, Settings_ResetDefaults);
 

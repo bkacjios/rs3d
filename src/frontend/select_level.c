@@ -166,6 +166,11 @@ void __cdecl Bridge_CheckExit(void)
 RE_HOOK(0x0044923E, Bridge_CheckExit);
 
 u32 __cdecl Level_GetCraftMask(u32 level);
+#ifdef RE_V10
+#define BR_CRAFT_MASK(m) (m)                  // the masks of 1.0 have no Naboo bit
+#else
+#define BR_CRAFT_MASK(m) ((m) & ~0x100u)      // the bridge never shows the Naboo starfighter
+#endif
 u32 __cdecl Level_GetCraftMaskBasic(s32 level);
 
 // 0044a4fc: briefing hint text of font 2 layer 1: strings 0x48 (+ 0x4b when the 0x400 progress bit
@@ -175,7 +180,7 @@ u32 __cdecl Level_GetCraftMaskBasic(s32 level);
 void __cdecl Bridge_SetBriefingText(u8 level)
 {
     char text[0x100];
-    u32 mask = Level_GetCraftMaskBasic(level) & 0xfffffeff;
+    u32 mask = BR_CRAFT_MASK(Level_GetCraftMaskBasic(level));
     s32 count = 0;
     for (u8 i = 0; i < 9; i++)
         if (mask & (1u << i))
@@ -341,8 +346,8 @@ RE_HOOK(0x0044A0E4, Bridge_LoadCraftIcons);
 // tinted by whether the full mask (Level_GetCraftMask) also has it.
 void __cdecl Bridge_ShowCraftInfo(LayerPool* pool, u8 level)
 {
-    u32 mask1 = Level_GetCraftMask(level) & ~0x100u;
-    u32 mask2 = Level_GetCraftMaskBasic(level) & ~0x100u;
+    u32 mask1 = BR_CRAFT_MASK(Level_GetCraftMask(level));
+    u32 mask2 = BR_CRAFT_MASK(Level_GetCraftMaskBasic(level));
     s32 count = 0;
     for (u32 i = 0; i < 9; i++)
         if (mask2 & (1u << i))
@@ -982,7 +987,7 @@ void __cdecl Bridge_UpdateModels(f32 dt)
             hl = F32((double)(crt_rand() % 0x3f + 0x50) * (double)g_BridgeIntro);
     }
     for (u32 i = 0; i < 9; i++) {
-        if ((Level_GetCraftMaskBasic(RE_GLOBAL(0x006490BC, u8)) & 0xfffffeff & (1u << i)) == 0)
+        if ((BR_CRAFT_MASK(Level_GetCraftMaskBasic(RE_GLOBAL(0x006490BC, u8))) & (1u << i)) == 0)
             continue;
         FontLayer* l = &g_BridgeCraftLayers[i];
         l->rgba[3] = (u8)(s32)hl;
@@ -1074,7 +1079,9 @@ void __cdecl Bridge_Update(void)
                 if (RE_GLOBAL(0x006491AC, u8) == 0) {
                     sprintf((char*)0x00649090, "level%d", g_BridgeShown);
                     Backdrop_ReloadMasked(RE_GLOBAL(0x0064905C, Backdrop*), (char*)0x00649090);
+#ifndef RE_V10
                     Bridge_ShowCraftInfo(g_BridgePool, g_BridgeShown);
+#endif
                 }
             }
         }
@@ -1083,6 +1090,10 @@ void __cdecl Bridge_Update(void)
     case 2: {
         u8 scratch;
         if (Frontend_ClearByte(&scratch) != 0 || RE_GLOBAL(0x006491AC, u8) != 0) {
+#ifdef RE_V10
+            if (RE_GLOBAL(0x006491AC, u8) == 0)
+                Bridge_ShowCraftInfo(g_BridgePool, g_BridgeShown);
+#endif
             u32 vid = sndFXStart(0x2c, 0x51, 0x40);
             sndFXPitchBend(vid, 0x3000);
             g_BridgeTransT = 0.0f;
@@ -1200,7 +1211,9 @@ void __cdecl Bridge_Update(void)
                 sndFXStart(0x18, 0x5f, 0x40);
                 FontFade_SetText(g_BridgeStatus, TextRes_GetString(0x3a));
                 Bridge_SetBriefingText(g_BridgeSel);
+#ifndef RE_V10
                 Bridge_ShowCraftInfo(g_BridgePool, g_BridgeSel);
+#endif
                 g_BridgeHlRate = -1.0f;
                 g_BridgeStateA = 3;
                 RE_GLOBAL(0x00649054, u8) = 1;

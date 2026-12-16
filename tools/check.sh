@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One pass/fail check before a commit: build HEAD plus the working-tree versions of FILES
-# (RE_FIXES off and on), audit the hooks in FILES against the fresh DLL, and check the
+# (all switches off, RE_FIXES + RE_GOG on, RE_V10 on), audit the hooks in FILES against the fresh DLL, and check the
 # partial-register mask selects of the hooked functions.
 #
 #   tools/check.sh [--name NAME] [-v] FILES...
@@ -10,7 +10,7 @@
 # The check tree is private and persistent: $SCRATCH/<name>/tree (SCRATCH default
 # ~/.cache/rs-check, name default $USER-<hash of cwd>; pass --name when two builds share a cwd).
 # It holds exactly HEAD plus FILES, never other uncommitted changes. Only files whose content
-# changed are rewritten, so Ninja rebuilds incrementally (build-off/, build-on/ next to the tree).
+# changed are rewritten, so Ninja rebuilds incrementally (build-off/, build-on/, build-v10/ next to the tree).
 # ccache is used when installed.
 #
 # Output: build error counts, hook audit mismatches (ret N = error, jcc/call counts = warning),
@@ -73,7 +73,7 @@ fi
 while IFS= read -r p; do mkdir -p "$TREE/$(dirname "$p")"; cp -- "$p" "$TREE/$p"; done < "$D/cp"
 mv "$D/want" "$D/have"; rm -f "$D/syncing" "$D/cp" "$D/ar" "$D/rm"
 
-# --- build off and on in parallel ---
+# --- build the three configurations in parallel ---
 # ccache (when installed) with one shared cache, so build trees get each other's hits
 LAUNCHER=(-DCMAKE_C_COMPILER_LAUNCHER=)
 if command -v ccache >/dev/null; then
@@ -82,27 +82,29 @@ if command -v ccache >/dev/null; then
     export CCACHE_BASEDIR=$D             # paths inside the tree hash the same for every tree
     export CCACHE_NOHASHDIR=1
 fi
-build() {   # $1 = off|on
-    local B=$D/build-$1 V=OFF
+build() {   # $1 = off|on|v10
+    local B=$D/build-$1 V=OFF V10=OFF
     [ "$1" = on ] && V=ON
+    [ "$1" = v10 ] && V10=ON
     {
-        # configure on first use, or when ccache appeared or went away
-        if [ ! -f "$B/build.ninja" ] || ! grep -qx "CMAKE_C_COMPILER_LAUNCHER:[A-Z]*=${LAUNCHER[0]#*=}" "$B/CMakeCache.txt"; then
-            cmake -S "$TREE" -B "$B" -G Ninja -DRE_FIXES=$V "${LAUNCHER[@]}" >/dev/null || echo "error: cmake configure failed"
+        # configure on first use, for a new switch, or when ccache appeared or went away
+        if [ ! -f "$B/build.ninja" ] || ! grep -q "^RE_GOG:BOOL=$V" "$B/CMakeCache.txt" || ! grep -qx "CMAKE_C_COMPILER_LAUNCHER:[A-Z]*=${LAUNCHER[0]#*=}" "$B/CMakeCache.txt"; then
+            cmake -S "$TREE" -B "$B" -G Ninja -DRE_FIXES=$V -DRE_GOG=$V -DRE_V10=$V10 "${LAUNCHER[@]}" >/dev/null || echo "error: cmake configure failed"
         fi
         cmake --build "$B" --target rogue_re -- -k 0
     } > "$D/build-$1.log" 2>&1
 }
 T0=$(date +%s.%N)
-build off & build on & wait
+build off & build on & build v10 & wait
 T1=$(date +%s.%N)
 FAIL=()
 WARN=()
 errs() { grep -E 'error:|undefined reference to|FAILED:' "$D/build-$1.log" | grep -v '^FAILED:' | sed "s|$TREE/||g"; }
-for v in off on; do
+for v in off on v10; do
+    name="RE_FIXES=$v"; [ $v = v10 ] && name="RE_V10=on"
     n=$(errs $v | grep -c .)
     w=$(grep -c 'warning:' "$D/build-$v.log")
-    echo "build RE_FIXES=$v: $n errors, $w warnings in recompiled files"
+    echo "build $name: $n errors, $w warnings in recompiled files"
     if [ "$n" -gt 0 ]; then
         FAIL+=("build $v ($n errors)")
         if [ $VERBOSE = 1 ]; then errs $v; else errs $v | head -4; fi

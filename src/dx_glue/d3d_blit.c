@@ -82,6 +82,12 @@ RE_HOOK(0x0057CE90, hal_BlitI4AlphaPlaneToAI88);
 // intensity (inverted when g_halBlitInvertAlpha; with flag 8 clear only the low-nibble pixel is inverted and the
 // result is a plain I byte pair, kept as in the original). A key index gives alpha 0 for pixels equal to *keyIndex >> 4.
 // Returns the destination end.
+// Flag 8 of hal_BlitI4ToAI88, "write two bytes per pixel", is new in 1.2. 1.0 damages 4-bit textures here.
+#ifdef RE_V10
+#define I4_TWO_BYTES 0
+#else
+#define I4_TWO_BYTES 8
+#endif
 void* __fastcall hal_BlitI4ToAI88(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags)
 {
     u32 pw = ((u32)srcW + 1) & 0xfffe;
@@ -1118,7 +1124,7 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                 u32 kind = FKIND(idx);
                 if (kind == 5)
                     dst = g_d3dTexFormats[idx].gBits == 4 ? hal_BlitI4ToAI44(dst, dstW, dstH, s, srcW, srcH, NULL, 4)
-                                                          : hal_BlitI4ToAI88(dst, dstW, dstH, s, srcW, srcH, NULL, 0xc);
+                                                          : hal_BlitI4ToAI88(dst, dstW, dstH, s, srcW, srcH, NULL, 4 | I4_TWO_BYTES);
                 else if (kind == 2)
                     dst = hal_BlitI4To16(dst, dstW, dstH, s, srcW, srcH, FMT(idx), NULL, 4);
                 else
@@ -1150,7 +1156,7 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                 if (ai44)
                     dst = hal_BlitI4ToAI44(dst, dstW, dstH, s, srcW, srcH, k, (!(fl & 0x4000) && hasA) ? 4 : 0);
                 else
-                    dst = hal_BlitI4ToAI88(dst, dstW, dstH, s, srcW, srcH, k, (fl & 0x4000) ? 8 : (hasA ? 0xc : 8));
+                    dst = hal_BlitI4ToAI88(dst, dstW, dstH, s, srcW, srcH, k, (!(fl & 0x4000) && hasA ? 4 : 0) | I4_TWO_BYTES);
             } else if (kind == 2) {
                 dst = hal_BlitI4To16(dst, dstW, dstH, s, srcW, srcH, FMT(idx), k, 0);
             } else {

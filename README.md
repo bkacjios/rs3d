@@ -8,7 +8,7 @@ The game is playable at every step, and each rewritten function can be checked
 against the original by switching its hook off.
 
 Version: this is the code of the official update 1.2 (EXE sha256 90c94640..., PE timestamp 1999-06-28). The CD EXE used
-here is the same file; GOG and Steam are the same build with two small patches, which `RE_FIXES` includes. What changed
+here is the same file; GOG and Steam are the same build with two small patches (`RE_GOG`). `RE_V10` selects the code of the first release. What changed
 between the releases: `docs/versions.md`.
 
 ## Build options
@@ -21,9 +21,16 @@ between the releases: `docs/versions.md`.
   and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init` first) with INSANE's changes applied
   from `third_party/patches/` at configure time (needs `patch`). Checked against the EXE's own library code with
   `tools/insane/diff/run_libs.sh`. Run it with `tools/run_game.sh --standalone`.
-- `-DRE_FIXES=ON`: fix the original's bugs (`#ifdef RE_FIXES ... #else <original> #endif`): the two patches of
-  the GOG/Steam release (no CD check, no crash after a won mission), and safer variants where the original crashes, reads uninitialised stack or needs the setjmp/longjmp trick.
-  Default: ON for the standalone EXE, OFF for the hook DLL (= the original behaviour). List: `docs/deviations.md`.
+- `-DRE_V10=ON`: the code of the first release, 1.0, where it differs from 1.2 (`#ifdef RE_V10`). Default: OFF. The
+  addresses and the game's data still come from the 1.2 EXE, so this cannot hook a 1.0 EXE, and differences that are only
+  in the data stay as in 1.2. List: `docs/versions.md`, "The `RE_V10` build".
+- `-DRE_GOG=ON`: the two patches of the GOG/Steam EXE: no CD check, and no heap damage in the menus after a won mission.
+- `-DRE_FIXES=ON`: crash fixes (`#ifdef RE_FIXES ... #else <original> #endif`): that same menu fix, and safer variants where
+  the original crashes, reads uninitialised stack or needs the setjmp/longjmp trick. It leaves the CD check on. List:
+  `docs/deviations.md`.
+
+  `RE_GOG` and `RE_FIXES` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The three
+  switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF`.
 - `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
 
 ## Layout

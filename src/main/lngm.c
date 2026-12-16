@@ -121,8 +121,13 @@ s32 __cdecl TextTable_Load(const char* name)
     g_lngmCount = 0;
     void* f = lngm_fopen(name, "rb");
     if (f == NULL)
+#ifdef RE_V10
+        return 1;
+    s32 magic;
+#else
         return 0;
     s32 magic;
+#endif
     lngm_fread(&magic, 4, 1, f);
     lngm_fseek(f, 0, 2);
     s32 size = lngm_ftell(f);

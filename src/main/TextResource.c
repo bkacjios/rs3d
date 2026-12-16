@@ -75,7 +75,11 @@ RE_HOOK(0x0048CA90, TextRes_Load);
 // 0048ccf2: load the optional lngm.dat override map, then the game text file.
 void __cdecl TextRes_LoadGame(const char* fileName)
 {
+#ifdef RE_V10
+    LngmMap_Load("lngm.dat");
+#else
     g_lngmMap = LngmMap_Load("lngm.dat");
+#endif
     TextRes_Load(fileName, 0);
 }
 RE_HOOK(0x0048CCF2, TextRes_LoadGame);

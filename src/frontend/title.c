@@ -1994,7 +1994,13 @@ void __cdecl Intro_Run(void)
     u8 phase = 0;
     f32 pulse = 1.0f;
     f32 holdLimit = RE_GLOBAL(0x00704253, u8) ? 3.0f : 2.0f;
-#ifdef RE_FIXES
+#ifdef RE_V10
+    Model_InitSystem();
+    Model_LoadPackage("frontend/mempak/mempak", NULL, 0, 0);
+    u8* obj = (u8*)Model_CreateInst("mempak");
+    Model_SetDrawFlags(obj, NULL, 0x30800000, 0);
+    FRONTEND_ASSERT(obj != NULL, "Pak != NULL", "title.c", 0x1a97);
+#elif defined(RE_FIXES)
     u8* obj = NULL;   // RE_FIXES: skip the model path instead of using an unset pointer
 #else
     u8* obj;          // never assigned in the original
@@ -2606,6 +2612,7 @@ void __cdecl Tally_ShowResult(u8 result)
         if (lang == 2) sprintf(name, "%s_f", names[result]);
         if (lang == 3) sprintf(name, "%s_i", names[result]);
         if (lang == 4) sprintf(name, "%s_s", names[result]);
+#ifndef RE_V10
         const char* id = TextTable_Lookup("\\LANGID\\en");
         if (strcmp(id, "de") == 0)
             sprintf(name, "%s_d", names[result]);
@@ -2615,6 +2622,7 @@ void __cdecl Tally_ShowResult(u8 result)
             sprintf(name, "%s_s", names[result]);
         else if (strcmp(id, "it") == 0)
             sprintf(name, "%s_i", names[result]);
+#endif
     }
     FontLayer* l = Backdrop_GetLayer(Backdrop_CreateBlank(name, 0x40, 0x40, 1));
     RE_GLOBAL(0x0064AA14, FontLayer*) = l;
@@ -3758,6 +3766,31 @@ RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s3
 #define g_RebelFaceNode    RE_GLOBAL(0x0064A478, u8**)
 #define g_FrontendMaterial RE_GLOBAL(0x0064A974, u16)
 
+#ifdef RE_V10
+// 1.0 only (00450154 and 0044ff52 there): models of the N64 title screen. 1.2 still has the code that draws them.
+static void TitleText_LoadModel(void)
+{
+    Model_LoadPackage("frontend/helmet/helmet", NULL, 0, 0);
+    RE_GLOBAL(0x0064A96C, void*) = Model_CreateInst("helmet");
+    FRONTEND_ASSERT((RE_GLOBAL(0x0064A96C, void*) != NULL), "Helmet", "title.c", 0xc26);
+    Model_SetDrawFlags(RE_GLOBAL(0x0064A96C, void*), NULL, 0x60000, 0);
+    u8* node = (u8*)Model_FindNode(RE_GLOBAL(0x0064A96C, void*), "layer_0", NULL);
+    FRONTEND_ASSERT(node != NULL, "tn", "title.c", 0xc2b);
+    *(u32*)(*(u8**)(*(u8**)(node + 0x10) + 8) + 0xc) |= 0x800000;
+}
+
+void __cdecl RebelLogo_Load(s8 a, s8 b);   // below
+static void Title_LoadModels(void)
+{
+    Model_LoadPackage("frontend/controller/controller", NULL, 0, 0);
+    RE_GLOBAL(0x0064A5A0, void*) = Model_CreateInst("controller");
+    FRONTEND_ASSERT((RE_GLOBAL(0x0064A5A0, void*) != NULL), "Controller", "title.c", 0xbf7);
+    Model_SetDrawFlags(RE_GLOBAL(0x0064A5A0, void*), NULL, 0x1060000, 0);
+    TitleText_LoadModel();
+    RebelLogo_Load(1, 0);
+}
+#endif
+
 // 00457b6f: load the rebel logo model(s) (3 when `a`, else 1; flags 0x460008, +0x200000 when a); with `b`
 // find the "wnd_a" node and set it up as the logo's face (flag 8 off, 0x1000000 on, material remap)
 void __cdecl RebelLogo_Load(s8 a, s8 b)
@@ -4319,6 +4352,12 @@ void __cdecl Ending_Run(u8 a)
                 sndSeqVolume(0, 0x7d0, RE_GLOBAL(0x0064A47C, u32), 1);
                 songState = 2;
             }
+#ifdef RE_V10
+            if (songArmed && !sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {   // the song has ended: start it again
+                sndSeqStop(RE_GLOBAL(0x0064A47C, u32));
+                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
+            }
+#endif
             break;
         case 2:
             if (!sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
@@ -4594,6 +4633,9 @@ void __cdecl Title_Run(u8 a, u8 b)
 
     Title_InitGoldMedals();
     Title_StartMusic();
+#ifdef RE_V10
+    Title_LoadModels();
+#endif
     SaveSlots_Clear();
     RE_GLOBAL(0x006493E4, void*) = TitleText_Create();
     Slider_Create(g_FrontendPool, 0xf);

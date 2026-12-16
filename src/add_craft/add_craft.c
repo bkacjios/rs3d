@@ -17,6 +17,9 @@ static u16 Rd16(const u8 *p) { u16 v; memcpy(&v, p, 2); return v; }
 // is read there); a failed allocation hits the assert (data != NULL) and carries on with the NULL buffer.
 s32 __cdecl AddCraft_LoadKoelsch(s32 a)
 {
+#ifdef RE_V10
+    return 0;
+#else
     s32 result = 0;
     u32 size = gsys_GetResourceLength(1, "koelsch_HMT");
     u8 *data = gsys_malloc(size, 0);
@@ -45,5 +48,6 @@ s32 __cdecl AddCraft_LoadKoelsch(s32 a)
     }
     gsys_free(data);
     return result;
+#endif
 }
 RE_HOOK(0x004D9D92, AddCraft_LoadKoelsch);

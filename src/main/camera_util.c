@@ -316,9 +316,11 @@ void __cdecl Camera_RestoreMode(s32 vp)
     *(Camera**)(0x00705004 + vp * 0x12C) = cam;
     Camera_Update((void*)(0x00705000 + vp * 0x12C), cam, 0.0f);
     Camera* to = &g_Cameras[vp][Player_Craft(vp)->cameraMode];
+#ifndef RE_V10
     if (Player_Craft(to->viewport)->craftType == 8)
         Camera_SetMode(vp, to->slot, 0);
     else
+#endif
         Camera_HandOff(vp, Viewport_ActiveCamera(vp), to, &Player_Craft(vp)->orient, 1.0f, 1.0f);
 }
 RE_HOOK(0x00462882, Camera_RestoreMode);
@@ -802,9 +804,11 @@ void __cdecl Camera_Control(f32 dt)
             Camera_PickHandOff(vp, cv, from, 1);
         } else if (Ctrl_IsActionDown(vp, 6)) {
             Camera* to = &g_Cameras[vp][2];
+#ifndef RE_V10
             if (Player_Craft(to->viewport)->craftType == 8)
                 Camera_SetMode(vp, to->slot, 0);
             else
+#endif
                 Camera_HandOff(vp, from, to, &cv->orient, 0.75f, 0.0f);
             cv->cameraMode = 2;
             g_LoopFlagsCam &= ~LOOP_REAR_VIEW;

@@ -1,7 +1,7 @@
 # Game versions and what changed
 
-This source is the 1.2 code. The later releases (GOG, Steam) are the same build with two small patches, which are part of
-the build option `RE_FIXES`; there is no separate build per release.
+This source is the 1.2 code. `-DRE_V10=ON` builds the code of 1.0 instead where the two differ, and `-DRE_GOG=ON` adds the
+two small patches of the later releases (GOG, Steam), which are otherwise the 1.2 build.
 
 | release | EXE | sha256 | `DATA.DAT` |
 |---|---|---|---|
@@ -70,16 +70,30 @@ it. The other changes are texts, file names and the DirectX library's own consta
 
 - `Save_StoreCurrent` uses the Windows date and time formats instead of the C library's.
 - `FettText_GetValue` knows one more kind of value, and `TextTable_Load` returns 0 instead of 1 on one path.
-- `Bridge_SetBriefingText` tests other progress flags, and `Bridge_Update` / `Ending_Run` were reordered; the effect of
-  these on screen has not been worked out.
+- `Bridge_Update` draws the craft icons of a level at another moment: 1.0 when the new level slides in, 1.2 when the old one
+  has gone and again when the level is picked. `Bridge_SetBriefingText` was rewritten but gives the same text.
+- `Ending_Run`: 1.0 starts the ending's song again when it has finished.
 - `Settings_ResetDefaults` and `Shell_InitFettDefaults` no longer change a setting on 200 MHz machines with a Glide card;
   the test is now `Shell_IsFastMachine`.
-- `Intro_Run` no longer loads a Nintendo 64 Controller Pak model (`frontend/mempak`). Unused helmet and controller model
-  names are gone too.
+- `Intro_Run` no longer loads a Nintendo 64 Controller Pak model (`frontend/mempak`), and `Title_Run` no longer loads the
+  helmet, controller and rebel logo models of the N64 title screen. The models are still in the data, and 1.2 still has
+  the code that draws them, with pointers that nothing sets.
 - The 1.2 EXE was linked without unused functions (the text of 1.0 is 30 KB larger) and with a relocation table.
 
 **Not changed:** the CD check and `d3d_LockFrameBuffer`, so the menu crash after a won mission is in 1.0 too, and the cheat
 code table.
+
+### The `RE_V10` build
+
+It has all the code changes above, in the functions named there. What stays as in 1.2, because it belongs to the 1.2 EXE's
+data or to the files of your installation:
+
+- texts looked up through the text table (key names, help texts), and the launcher scripts (`*_P.slb`);
+- `FettText_GetValue` keeps its extra value, in case those launcher scripts use it;
+- `Wingman_Handler` adds 9 to the craft type for the engine sound, not 8: the sound table of 1.2 has one more player craft;
+- the table entries for craft type 8, which nothing reaches: 1.0 always removes the ship from the hangar (`Hangar_Init`);
+- functions that only 1.2 has (`Glow_MapChrome`) stay in the build but are not used;
+- assert line numbers, and code that differs without a visible effect.
 
 From the later CD's readme: the Naboo is available after winning a level with that level's default craft; works with the
 Voodoo 3, and with the Matrox G400 from driver 5.21.
@@ -93,7 +107,8 @@ probably appends `data2` to a 1.0 file without checking whether it is already th
 
 ## 1.2 -> GOG
 
-Eight bytes of the EXE in two places. The data files are those of the later CD. Both are in `RE_FIXES`.
+Eight bytes of the EXE in two places. The data files are those of the later CD. Both are in `RE_GOG`; the second one is also in
+`RE_FIXES`.
 
 | function | address (file offset) | 1.2 | GOG | effect |
 |---|---|---|---|---|

@@ -235,7 +235,9 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
             case 2: boost = cv->speed > 4.5f; break;
             case 3: boost = cv->speed > 3.6000001f; break;
             case 7: boost = cv->speed > 3.8999999f; break;
+#ifndef RE_V10
             case 8: boost = cv->speed > 4.8f; break;
+#endif
             default: boost = 0; break;
             }
             if (boost) {

@@ -294,6 +294,10 @@ void __cdecl Shell_InitFettDefaults(void)
         g_GameInfo.volume[2] = (u8)g_DefaultVolume[2];
     }
     Settings_ApplyAudio();
+#ifdef RE_V10
+    if (Shell_IsFastMachine() && g_CurrentPlayer > -1)   // the same test, written out here in 1.0
+        g_Settings.videoFeature = 0;
+#endif
     if (!HighScores_Load()) {
         HighScores_InitDefaults();
         HighScores_Save();
@@ -385,7 +389,9 @@ void __cdecl Shell_FreeResources(u32 mask)
     if (all || (mask & 4)) {
         Audio_Shutdown();
         gsys_UnregisterResource(g_LevelResGroup);
+#ifndef RE_V10
         gsys_UnregisterResource(-1);
+#endif
     }
     if (all || (mask & 2))
         Shell_FreeTiles();
@@ -455,7 +461,9 @@ void __cdecl Shell_LoadResources(u32 mask)
         Shell_CreateTiles();
     if (all || (mask & 4)) {
         g_LevelResGroup = gsys_RegisterResource("data");
+#ifndef RE_V10
         gsys_RegisterResource("data2");
+#endif
         Audio_LoadSoundBanks();
     }
     if (all || (mask & 8))

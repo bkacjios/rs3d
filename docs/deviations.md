@@ -3,7 +3,8 @@
 Classes: A = code left out or restructured although it can be written; B = safer behaviour than the original;
 C = the original uses uninitialised stack or register content; D = deliberate fix asked for by the owner.
 Flag column: `-` = the original is the only behaviour now; `RE_FIXES` = default build is the original, `-DRE_FIXES=ON`
-builds our safer variant (README, "Build options").
+builds our safer variant; `RE_GOG` = the same for the two GOG/Steam patches (README, "Build options"). `RE_V10` is not a
+deviation but another version of the original: `docs/versions.md`.
 
 ## Restored in this round
 
@@ -28,8 +29,8 @@ builds our safer variant (README, "Build options").
 | src/Objects/ATPT.c | Atpt_Handler (4906cf) | same dead level switch | A | - |
 | src/main/score.c | Hud_Handler (47a6b5) | `if (1)` with dead else (r_logo) | A | - |
 | src/Libs/insane/source/FILE/stdfile.c | StdFile_Length (51d40b) | stray 4th argument to the end seek | A | - |
-| src/dx_glue/d3d.c | d3d_LockFrameBuffer (57c3b0) | pointer moved down by borderTop rows while the shell draws 480 rows: writes up to 70 rows past the surface when the shell restarts on the level select (heap damage, crash after a won mission) | A | RE_FIXES = no offset (the same as the GOG/Steam patch) |
-| src/pc/cd_verify.c | CD_VerifyDisc (4ec466) | asks for the original CD when the registry turns the check on | A | RE_FIXES = check skipped (the same as the GOG/Steam patch) |
+| src/dx_glue/d3d.c | d3d_LockFrameBuffer (57c3b0) | pointer moved down by borderTop rows while the shell draws 480 rows: writes up to 70 rows past the surface when the shell restarts on the level select (heap damage, crash after a won mission) | A | RE_FIXES or RE_GOG = no offset (the GOG/Steam patch) |
+| src/pc/cd_verify.c | CD_VerifyDisc (4ec466) | asks for the original CD when the registry turns the check on | A | RE_GOG = check skipped (the GOG/Steam patch) |
 | src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
 | src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tools/frontend/emu/t_reset.py) |
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |

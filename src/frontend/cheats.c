@@ -74,10 +74,21 @@ RE_HOOK(0x004294EB, Cheat_FindCode);
 // Cheats 7..18 are mutually exclusive (enabling one clears the others).
 // *outSavable = 1 when the cheat is one of the savable ones.
 // Returns 0 for an unknown code (or cheat 4), 1 if the cheat is now on, 2 if it is now off.
+#ifdef RE_V10
+s32 __cdecl AddCraft_LoadKoelsch(s32 a);   // add_craft.c
+#endif
 s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
 {
     u32* table = Crc32_BuildTable();
     u32 crc = Crc32_Update(table, code, CHEAT_CODE_LEN);
+#ifdef RE_V10
+    // 1.0: after cheat 4 the next code was meant as the key of the Naboo starfighter (leaks the table)
+    if (g_ProgressWords[0] & 0x10) {
+        g_ProgressWords[0] &= ~0x10u;
+        RE_GLOBAL(0x00704258, s32) = AddCraft_LoadKoelsch((s32)crc);
+        return 0;
+    }
+#endif
     bool found = false;
     bool enabled = false;
     u8 i;

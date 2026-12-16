@@ -89,7 +89,11 @@ RE_HOOK(0x0043C1D9, Demo_NextIndex);
 static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
 {
     if (level == 10) m &= 0xffffffe7u;
+#ifdef RE_V10
+    if (level == 0x11) m &= 1;
+#else
     if (level == 0x11) m &= 0x101;
+#endif
     if (level == 8) m &= 3;
     if (level == 3 || level == 6 || level == 0xb || level == 0x12) m &= 0x10;
     if (level == 0x10) m &= 0x80;
@@ -106,7 +110,9 @@ u32 __cdecl Level_GetCraftMask(u32 level)
     if (g_GameInfo.cheatFlags & 0x100000) m |= 0x7f;
     if ((g_ProgressWords[0] & 4) || (g_GameInfo.cheatFlags & 0x40000)) m |= 0x20;
     if ((g_ProgressWords[0] & 8) || (g_GameInfo.cheatFlags & 0x80000)) m |= 0x40;
+#ifndef RE_V10
     if (level < g_HighestLevel) m |= 0x100;
+#endif
     return CraftMaskLevelRestrictions(m, level);
 }
 RE_HOOK(0x0043CEC8, Level_GetCraftMask);
@@ -119,7 +125,9 @@ u32 __cdecl Level_GetCraftMaskBasic(s32 level)
     if (g_GameInfo.cheatFlags & 0x100000) m |= 0x7f;
     if ((g_ProgressWords[0] & 4) || (g_GameInfo.cheatFlags & 0x40000)) m |= 0x20;
     if ((g_ProgressWords[0] & 8) || (g_GameInfo.cheatFlags & 0x80000)) m |= 0x40;
+#ifndef RE_V10
     if (m & 1) m |= 0x100;
+#endif
     return CraftMaskLevelRestrictions(m, (u32)level);
 }
 RE_HOOK(0x0043D04A, Level_GetCraftMaskBasic);
@@ -251,6 +259,7 @@ static void Frontend_ApplyScreenMode()
     d[0x22] = e[10];                              // sound.channels
     // hal flag bit 0 (hardware 3D): off for the shell/title states when the device driver type is 1
     u32* halFlags = (u32*)(d + 0x2c);
+#ifndef RE_V10
     bool forceOff = false;
     if (g_VideoFeature != 0) {
         u8 device = d[0x38];
@@ -262,7 +271,9 @@ static void Frontend_ApplyScreenMode()
     }
     if (forceOff)
         *halFlags &= ~1u;
-    else if (g_VideoFeature != 0)
+    else
+#endif
+    if (g_VideoFeature != 0)
         *halFlags |= 1;
     else
         *halFlags &= ~1u;
@@ -343,7 +354,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         gsys_ChangeMode(g_AppDescriptorLive + 0x10, g_AppDescriptorLive + 0x2c, g_AppDescriptorLive + 0x1c);
         SongMgr_Stub0(1);
         g_FrontendResGroup = gsys_RegisterResource("data");
+#ifndef RE_V10
         gsys_RegisterResource("data2");
+#endif
         Audio_LoadSoundBanks();
         TextRes_LoadGame("front_TXT");
         Save_ClearDirtyFlag();
@@ -351,7 +364,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
 
         switch (g_FrontendState) {
         case 0: {   // hangar: pick the craft, then the scroller (chapter intro) or the mission directly
+#ifndef RE_V10
             g_Unk704258 = AddCraft_LoadKoelsch(0);
+#endif
             if (!Frontend_SelectCraft(info, 0, info->level)) {
                 g_FrontendState = 1;
             } else {
@@ -486,7 +501,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         Audio_Shutdown();
         TextRes_Free();
         gsys_UnregisterResource(g_FrontendResGroup);
+#ifndef RE_V10
         gsys_UnregisterResource(-1);
+#endif
         Save_ResetPakState();
         SongMgr_Stub1();
         if (g_FrontendState == 0xe || g_FrontendState == 0xf) {

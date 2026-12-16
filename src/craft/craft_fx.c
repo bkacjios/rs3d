@@ -50,7 +50,11 @@ void __cdecl CraftFx_DamageSpeech(CraftVars* cv)
             line = g_HitLines15[(s32)((f32)(crt_rand() & 0x3f) / 10.666667f)];
     }
     s32 type = cv->craftType;
+#ifdef RE_V10
+    if (type >= 0 && type <= 1) {
+#else
     if (type >= 0 && (type <= 1 || type == 8)) {
+#endif
         if (g_RegenEnabled == 1) {
             if (CraftFx_Rand64() < 0.2f && g_LastPilotLine != 0x112 && cv->health / cv->maxHealth > 0.25f) {
                 line = 0x112;
@@ -103,8 +107,13 @@ u8 __cdecl CraftFx_ApplyDamage(CraftVars* cv, f32 damage)
         return 1;
     }
     switch (cv->craftType) {
+#ifdef RE_V10
+    case 0:
+        CraftFx_LowShieldSpeech(cv);
+#else
     case 0: case 8:
         CraftFx_LowShieldSpeech(cv);
+#endif
         break;
     case 1:
         if (!(u8)Craft_SayOnce(Pilot_Line(0x122, 0x206), 1) && !(u8)Craft_SayOnce(Pilot_Line(0x123, 0x207), 1))
@@ -472,6 +481,11 @@ RE_HOOK(0x004153AE, Glow_Free);
 // 0x004153e0: map the canopy and chrome for the eye position, then flicker one flame per frame
 // (eng_a on odd frames, eng_b on even ones) by up to 1 + 1024 * (speed + 0.5 - min) / (max - min).
 // In the frontend the chrome is mapped for an eye 70 % of the way from the model to the camera.
+#ifdef RE_V10
+#define GLOW_MAP_CHROME Glow_MapCanopy   // 1.0 has no Glow_MapChrome
+#else
+#define GLOW_MAP_CHROME Glow_MapChrome
+#endif
 void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
 {
     f32 t = (speed + 0.5 - g->minSpeed) / (g->maxSpeed - g->minSpeed);
@@ -490,9 +504,9 @@ void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
         } else {
             e = *eye;
         }
-        Glow_MapChrome(*g->crm[0], m, &e);
+        GLOW_MAP_CHROME(*g->crm[0], m, &e);
         if (g->crm[1] != NULL)
-            Glow_MapChrome(*g->crm[1], m, &e);
+            GLOW_MAP_CHROME(*g->crm[1], m, &e);
     }
     if (g_RenderFrameCount & 1) {
         if (g->eng[0] != NULL)

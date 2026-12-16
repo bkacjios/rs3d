@@ -1211,7 +1211,15 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     }
     RE_GLOBAL(0x00648308, u8) = (Level_GetCraftMask(index) & 0x20) != 0;
     g_HangarOptionA = (Level_GetCraftMask(index) & 0x40) != 0;
+#ifdef RE_V10
+    g_HangarOptionB = RE_GLOBAL(0x00704258, u32) != 0;
+    if (g_HangarOptionB != 0 && RE_ARRAY(0x005F8498, u32)[index] != 4)   // g_LevelDefaultCraft
+        RE_GLOBAL(0x00648600, u32) |= 0x100;
+    g_HangarOptionB = 0;                        // 1.0 always takes the Naboo starfighter out again
+    RE_GLOBAL(0x00648600, u32) &= ~0x100u;
+#else
     g_HangarOptionB = 1;
+#endif
     RE_GLOBAL(0x00704FE4, u32) = 0;    // g_RenderFrameCount
     g_HangarClock = 0.0f;
     RE_GLOBAL(0x006485E8, u32) = 0x3f800000;
@@ -1311,7 +1319,11 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Model_LoadPackage("pl_crafts/ywing", NULL, 0, 0);
     Model_LoadPackage("imp_stuff/tieinter", NULL, 0, 0);
     if (g_HangarOptionB != 0)
+#ifdef RE_V10
+        Model_LoadPackage("pl_crafts/koelsch", (void*)RE_GLOBAL(0x00704258, u32), 0x8000, 0);
+#else
         Model_LoadPackage("koelsch", NULL, 0, 0);
+#endif
     Model_LoadPackage("pl_crafts/awing", NULL, 0, 0);
     if (crt_strlen(HI_PLANET_NAME[index]) != 0) {
         crt_sprintf(buf, "frontend/%s/%s", HI_PLANET_NAME[index] + 1, HI_PLANET_NAME[index] + 1);

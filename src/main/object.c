@@ -1182,16 +1182,20 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
             type = 0;
         }
     }
+#ifndef RE_V10
     if (strstr(file, "koelsch") != NULL || strstr(file, "kolsch") != NULL)
         g_LevelResGroup = 1;
+#endif
 
     u32 size = gsys_GetResourceLength(g_LevelResGroup, file);
     HmtFile* omat = (HmtFile*)gsys_malloc(size, 0);
     if (omat == NULL)
         Assert_Fail("omat != NULL", kFile, 0x114);
     Opkg_ReadResource(file, size, omat);
+#ifndef RE_V10
     if (strcmp(name, "koelsch") == 0)
         tint = NULL;
+#endif
 
     u8* table = NULL;
     if (omat->textures != NULL) {

@@ -47,7 +47,9 @@ __attribute__((noipa)) void __cdecl Cutscene_ReleaseResources(void)
 {
     TextRes_Free();
     gsys_UnregisterResource(g_LevelResGroup);
+#ifndef RE_V10
     gsys_UnregisterResource(-1);
+#endif
     hal_MemCopy((void*)0x005F8898, (const void*)0x006474E8, 0x4c);
 }
 RE_HOOK(0x0042DDF2, Cutscene_ReleaseResources);
@@ -727,7 +729,9 @@ __attribute__((noipa)) void __cdecl Cutscene_InitDisplay(s32* out, s8 type)
     app[0x22] = 6;
     gsys_ChangeMode(app + 0x10, app + 0x2c, app + 0x1c);
     g_LevelResGroup = gsys_RegisterResource("data");
+#ifndef RE_V10
     gsys_RegisterResource("data2");
+#endif
     SongMgr_Stub0(2);
     Node_InitPool();
     Obj_InitPool();
@@ -1088,7 +1092,11 @@ void __cdecl Cutscene_LoadCraftModel(u8* obj, s8 craft)
 {
     static const char* const models[9] = {"pl_crafts/xwing", "pl_crafts/ywing", "pl_crafts/awing",
                                           "pl_crafts/vwing", "pl_crafts/snowspeeder", "pl_crafts/falcon",
+#ifdef RE_V10
+                                          "tie_inter", "pl_crafts/t16", "pl_crafts/koelsch"};
+#else
                                           "tie_inter", "pl_crafts/t16", "koelsch"};
+#endif
     for (u32 i = 0; i < *(u16*)(obj + 0x4e); i++) {
         u32* rec = (u32*)(obj + 0x58 + i * 0x18);
         if (rec[0] == 0x15)

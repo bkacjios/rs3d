@@ -31,13 +31,13 @@ typedef int (__cdecl *FileLengthFn)(int file);
 // CD-ROM holding rogue\Data\bundle.000 (not writeable), with a volume label starting
 // "ROGUE_1_00" and a 0xB00000 byte zScrnWipePageflip.TGA; otherwise asks for the disc again.
 // Without the flag it only points the bundle search path at "Source Dir".
-// RE_FIXES: the check is always skipped, as in the GOG/Steam EXE.
+// RE_GOG: the check is always skipped, as in the GOG/Steam EXE.
 void __cdecl CD_VerifyDisc()
 {
     char path[80];
     wor_SetDiskMessage(STR(0x0060DD4C));          // "TXT_REINSERT_CD ..."
 
-#ifdef RE_FIXES
+#ifdef RE_GOG
     const bool checkCd = false;
 #else
     const bool checkCd = g_CdCheckEnabled != 0;

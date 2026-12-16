@@ -34,13 +34,20 @@ option(RE_STANDALONE "build the standalone EXE instead of the hook DLL" OFF)
 set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACHE FILEPATH
     "your original ROGUE SQUADRON.EXE (1.2, CD or GOG), for RE_STANDALONE")
 
-# The one switch for behaviour. OFF = the original. ON = the fixes the game needs on modern machines (the two the
-# GOG/Steam EXE has: no CD check, no heap damage in the menus after a won mission) and our safer variants (no
-# setjmp/longjmp trick, no uninitialised reads, null checks where the original crashes). See docs/deviations.md.
-option(RE_FIXES "fix the original's bugs instead of keeping them" ${RE_STANDALONE})
-if(RE_FIXES)
-    add_compile_definitions(RE_FIXES)
-endif()
+# Behaviour. Everything OFF = the code of the 1.2 update. The switches are independent. See docs/versions.md and
+# docs/deviations.md.
+#   RE_V10    the code of the first release, 1.0, where it differs from 1.2 (still with the data of the 1.2 EXE)
+#   RE_GOG    the two patches of the GOG/Steam EXE: no CD check, no heap damage in the menus after a won mission
+#   RE_FIXES  crash fixes: that menu fix too, and our safer variants (no setjmp/longjmp trick, no uninitialised reads,
+#             null checks where the original crashes)
+option(RE_V10 "1.0 behaviour instead of 1.2" OFF)
+option(RE_GOG "the two patches of the GOG/Steam EXE" ${RE_STANDALONE})
+option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDALONE})
+foreach(flag RE_V10 RE_GOG RE_FIXES)
+    if(${flag})
+        add_compile_definitions(${flag})
+    endif()
+endforeach()
 
 if(RE_STANDALONE)
     add_executable(rogue_re WIN32 ${RE_SOURCES})   # the linked code, with symbols; make_exe.py adds the data
