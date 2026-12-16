@@ -779,8 +779,8 @@ RE_HOOK(0x00575f90, glide_DrawTerrainPatch);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 00573da0: display list interpreter. A display list is a chain of blocks (block + 8 = data, block[0] = next block); the data is a
-// stream of commands, byte 0 = opcode, each command has a fixed size. Original quirks kept: the call stack has room for 6
-// levels (deeper nesting overwrites the saved registers); an unknown opcode (> 0x53 or in a gap) is never skipped and
+// stream of commands, byte 0 = opcode, each command has a fixed size. Original quirks kept: the call stack has room for 8
+// levels with no check; an unknown opcode (> 0x53 or in a gap) is never skipped and
 // loops forever; opcode 0x22 runs the Gouraud triangle; the clip window of opcode 4 is validated and rewritten in place.
 RE_FUNC(0x00569f10, void, __cdecl, hal_TimerStartRender, (void));
 RE_FUNC(0x00569f20, void, __cdecl, hal_TimerStopRender, (void));

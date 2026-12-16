@@ -433,6 +433,13 @@ void glide_TexNextFrame(void)
 }
 RE_HOOK(0x00570090, glide_TexNextFrame);
 
+// 005766c0: jump to glide_TexNextFrame (what hal_BeginFrame calls).
+void __cdecl thunk_glide_TexNextFrame(void)
+{
+    glide_TexNextFrame();
+}
+RE_HOOK(0x005766c0, thunk_glide_TexNextFrame);
+
 // 00570e60
 u8 __fastcall glide_TexIsResident(GlideTexture* tex)
 {

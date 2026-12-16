@@ -286,7 +286,7 @@
 00577af0	d3d_ReportError	void __fastcall d3d_ReportError(char *what, HRESULT_ hr)	"Error while %s : %s" with the DDERR/D3DERR name
 005789b0	d3d_SetIdentityTransforms	s32 __thiscall d3d_SetIdentityTransforms(IDirect3DDevice3 *dev, f32 zNear, f32 zFar)	ret 8. SetTransform WORLD/VIEW/PROJECTION (the game transforms on the CPU)
 00578c10	d3d_Flip	void d3d_Flip(void)	primary->Flip(NULL, WAIT or WAIT|NOVSYNC); restores surfaces on DDERR_SURFACELOST
-00578c50	d3d_Nop	void d3d_Nop(void)	
+00578c50	d3d_RenderFrame	u32 d3d_RenderFrame(u8 *dl)	[__fastcall] jmp d3d_ExecuteDL
 00578c60	d3d_ExecuteDL	u32 __fastcall d3d_ExecuteDL(u8 *dl)	DL interpreter: BeginScene, opcode switch, EndScene
 005796b0	d3d_TransformVertices	void __cdecl d3d_TransformVertices(void *verts, u32 count, u8 isFloat)	model -> clip space into d3d.clipVerts with clip codes
 005798d0	d3d_ProjectVertex	void __cdecl d3d_ProjectVertex(D3DTLVERTEX *out, f32 *clip)	perspective divide, viewport map, fixed depth, fog in specular alpha; clip vertex +0x24 = outcode (bit patterns compared as ints)

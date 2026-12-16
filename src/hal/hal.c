@@ -79,8 +79,19 @@ void __fastcall hal_DLFreeChain(HalDLBlock* b)
 }
 RE_HOOK(0x00569ee0, hal_DLFreeChain);
 
-// 00569f00 hal_DLBlockFromData(data) = (HalDLBlock*)(data - 8): 4 bytes, too short to hook; inline where needed.
-// (not hooked: 4 bytes)
+// 00569f00: the block that holds a display list's data.
+HalDLBlock* __fastcall hal_DLBlockFromData(u8* data)
+{
+    return (HalDLBlock*)(data - 8);
+}
+RE_HOOK(0x00569f00, hal_DLBlockFromData);   // 4 bytes, padding follows
+
+// 00573d40: always 1.
+u8 __cdecl hal_IsRenderReady(void)
+{
+    return 1;
+}
+RE_HOOK(0x00573d40, hal_IsRenderReady);   // 3 bytes, padding follows
 
 // 00573d10 / 00573d22: stopwatch = RDTSC timestamp (lo, hi). hal_TimerLap returns the elapsed low
 // 32 bits and restarts the stopwatch.
