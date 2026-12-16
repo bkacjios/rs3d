@@ -8,6 +8,9 @@
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
+#ifndef g_hMainWnd
+#define g_hMainWnd RE_GLOBAL(0x00796628, void*)
+#endif
 
 #define IID_IDirectDraw4_      ((GUID_*)0x005e4ae8)
 #define IID_IDirect3D3_        ((GUID_*)0x005e4e08)
@@ -517,3 +520,89 @@ fail:
     return 0;
 }
 RE_HOOK(0x0057bbf0, d3d_SetMode);
+
+// 005813d0: DirectDrawEnumerateEx callback of ddraw_Init (ret 0x14). Counts the 3D-capable, non-monitor devices in
+// g_ddEnumCounter until it reaches the wanted index (*ctx), then stores that device's GUID (or "primary": no GUID) in
+// g_ddraw and stops the enumeration (returns 0).
+#define g_ddEnumCounter RE_GLOBAL(0x006d2700, u8)
+s32 __stdcall ddraw_EnumCallback(GUID_* guid, char* desc, char* name, u8* ctx, void* hMonitor)
+{
+    (void)desc;
+    (void)name;
+    if (hMonitor)
+        return 1;
+    IDirectDraw* dd = NULL;
+    IDirectDraw4* dd4 = NULL;
+    DDCAPS halCaps, helCaps;
+    u32 caps3d = 0;
+    if (DirectDrawCreate_(guid, &dd, NULL) == 0) {
+        if (dd->lpVtbl->QueryInterface(dd, IID_IDirectDraw4_, (void**)&dd4) == 0) {
+            halCaps.dwSize = 0x17c;
+            helCaps.dwSize = 0x17c;
+            caps3d = dd4->lpVtbl->GetCaps(dd4, &halCaps, &helCaps) == 0 ? halCaps.dwCaps : 0;
+            dd4->lpVtbl->Release(dd4);
+        }
+        dd->lpVtbl->Release(dd);
+    }
+    if (!(caps3d & 1 /* DDCAPS_3D */))
+        return 1;
+    if (g_ddEnumCounter != *ctx) {
+        g_ddEnumCounter++;
+        return 1;
+    }
+    if (guid) {
+        g_ddraw.deviceGuid = *guid;
+        g_ddraw.useGuid = 1;
+    } else {
+        g_ddraw.useGuid = 0;
+    }
+    return 0;
+}
+RE_HOOK(0x005813d0, ddraw_EnumCallback);
+
+// 005812c0 (ecx driver, stack: device index; ret 4): create the DirectDraw objects. Driver 0 (Glide) has none. Driver 1
+// walks the enumeration to the wanted 3D device, creates DirectDraw on it, queries IDirectDraw4, reads the identifier
+// and caps and sets exclusive full-screen cooperation (0xc11). Returns 0 on any failure, with the objects released.
+u8 __fastcall ddraw_Init(u8 driver, u32 unused, u32 device)
+{
+    (void)unused;
+    if (driver == 0) {
+        g_ddraw.dd = NULL;
+        g_ddraw.unk_004 = NULL;
+        g_ddraw.dd4 = NULL;
+        return 1;
+    }
+    if (driver != 1)
+        return 0;
+    g_ddEnumCounter = 0;
+    if (DirectDrawEnumerateExA_((void*)0x005813d0, &device, 4 /* DDENUM_ATTACHEDSECONDARYDEVICES */))
+        return 0;
+    if (DirectDrawCreate_(g_ddraw.useGuid ? &g_ddraw.deviceGuid : NULL, &g_ddraw.dd, NULL))
+        return 0;
+    g_ddraw.unk_004 = NULL;
+    if (g_ddraw.dd->lpVtbl->QueryInterface(g_ddraw.dd, IID_IDirectDraw4_, (void**)&g_ddraw.dd4) == 0) {
+        if (g_ddraw.dd4->lpVtbl->GetDeviceIdentifier(g_ddraw.dd4, &g_ddraw.ident, 0) == 0) {
+            g_ddraw.driverCaps.dwSize = 0x17c;
+            g_ddraw.helCaps.dwSize = 0x17c;
+            if (g_ddraw.dd->lpVtbl->GetCaps(g_ddraw.dd, &g_ddraw.driverCaps, &g_ddraw.helCaps) == 0 &&
+                g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc11) == 0)
+                return 1;
+        }
+        g_ddraw.dd4->lpVtbl->Release(g_ddraw.dd4);
+    }
+    g_ddraw.dd->lpVtbl->Release(g_ddraw.dd);
+    return 0;
+}
+RE_HOOK(0x005812c0, ddraw_Init);
+
+// 005814e0: release IDirectDraw4, the unused second interface and IDirectDraw (each if present).
+void ddraw_Shutdown(void)
+{
+    if (g_ddraw.dd4)
+        g_ddraw.dd4->lpVtbl->Release(g_ddraw.dd4);
+    if (g_ddraw.unk_004)
+        g_ddraw.unk_004->lpVtbl->Release(g_ddraw.unk_004);
+    if (g_ddraw.dd)
+        g_ddraw.dd->lpVtbl->Release(g_ddraw.dd);
+}
+RE_HOOK(0x005814e0, ddraw_Shutdown);

@@ -1,0 +1,125 @@
+// Small start-up/shut-down helpers that the function map filed under the renderer (0x0045d0f0..0x0048c8aa). Several are
+// really other modules' code (sound banks, listener, player reset) and are marked so.
+#include "re/hook.h"
+#include "renderer/hal.h"
+
+RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
+RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x00469060, void*, __cdecl, Data_LoadResourceEx, (const char* name, u16 memFlags));
+RE_FUNC(0x00596DB2, u8, __fastcall, sndPushGroup, (void* proj, u16 groupId, void* samp, void* sdir, void* pool));
+RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
+RE_FUNC(0x0043BD11, void, __cdecl, Settings_ApplyAudio, (void));
+RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener,
+        (void* li, f32* pos, f32* dir, f32* heading, f32* up, f32 frontSurDis, f32 backSurDis, f32 soundSpeed, u32 flags, u8 vol));
+RE_FUNC(0x00482082, void, __cdecl, Sfx_Init, (void));
+RE_FUNC(0x00482450, void, __cdecl, Sfx_InitWaterSpray, (void));
+u32 asys_Init(void);
+
+typedef struct AnimHandleSlot { void* data; u8 rest[0x20]; } AnimHandleSlot;   // 0x24 bytes
+#define g_animHandles   RE_ARRAY(0x0064AB18, AnimHandleSlot)                  // [16]
+#define g_texAnimSlots  RE_ARRAY(0x0064C1B0, u8)                                // [8] x 10 bytes, first word = in use
+#define g_songSlots     RE_ARRAY(0x0064ADF0, u32)                              // [16] x 8 bytes, first dword = song id (-1 none)
+#define g_audioListener RE_GLOBAL(0x0064AD58, u8)
+#define g_sndSamp       RE_GLOBAL(0x0064AE70, void*)
+#define g_sndProj       RE_GLOBAL(0x00707A8C, void*)
+#define g_sndPool       RE_GLOBAL(0x00707A90, void*)
+#define g_sndSdir       RE_GLOBAL(0x00707ABC, void*)
+#define g_viewCamera    RE_GLOBAL(0x00705004, u8*)
+#define g_listenerPos   RE_ARRAY(0x00707A80, f32)
+#define g_listenerDir   RE_ARRAY(0x00707AA0, f32)
+#define g_listenerUp    RE_ARRAY(0x00707AB0, f32)
+
+// 004876f2
+void SfxObj_InitEffects(void)
+{
+    Sfx_Init();
+    Sfx_InitWaterSpray();
+}
+RE_HOOK(0x004876f2, SfxObj_InitEffects);
+
+// 0048c8aa: mark the eight texture animation slots unused.
+void TextResource_ResetSlots(void)
+{
+    for (int i = 0; i < 8; i++)
+        *(u16*)(g_texAnimSlots + i * 10) = 0;
+}
+RE_HOOK(0x0048c8aa, TextResource_ResetSlots);
+
+// 0045d0f0
+int AnimSystem_Init(void)
+{
+    asys_Init();
+    for (int i = 0; i < 16; i++)
+        g_animHandles[i].data = NULL;
+    return 1;
+}
+RE_HOOK(0x0045d0f0, AnimSystem_Init);
+
+// 0045d129: free every cached animation file, then reset the animation library.
+int AnimSystem_Shutdown(void)
+{
+    for (int i = 0; i < 16; i++) {
+        if (g_animHandles[i].data)
+            gsys_free(g_animHandles[i].data);
+        g_animHandles[i].data = NULL;
+    }
+    asys_Init();
+    return 1;
+}
+RE_HOOK(0x0045d129, AnimSystem_Shutdown);
+
+// 00469b70 (GameLoop): reset the player state block and the pause/death flags.
+void GameLoop_ResetPlayerState(void)
+{
+    for (int i = 0; i < 1; i++) {
+        hal_MtxIdentity((HalMatrix*)(0x00704F94 + i * 0x2a0));
+        *(u8*)(0x00704D40 + i * 0x2a0) = 0;
+        *(u32*)(0x00704FD8 + i * 0x2a0) = 0;
+        *(u32*)(0x00704FDC + i * 0x2a0) = 0;
+    }
+    *(u8*)0x00704D40 = 1;
+    *(u8*)0x007051F5 = 0;   // g_PauseActive
+    *(u8*)0x007051F4 = 0;
+    *(u8*)0x007051F6 = 0;   // g_PauseRequested
+    *(u8*)0x00704FED = 0;   // g_PlayerDying
+    *(u8*)0x00704FF6 = 0;   // g_OpkgType + 2
+    *(u8*)0x00705500 = 0;
+    *(u8*)0x00705130 = 0;
+}
+RE_HOOK(0x00469b70, GameLoop_ResetPlayerState);
+
+// 0045d2b0 (audio): load the MusyX project/pool/sample directory/sample files and register them as group 0x24, then set
+// the two master volumes to zero over 0 ms and apply the saved volume settings. samp_SND is only loaded once.
+void Audio_LoadSoundBanks(void)
+{
+    for (int i = 0; i < 16; i++)
+        g_songSlots[i * 2] = 0xffffffff;
+    g_sndProj = Data_LoadResourceEx("sound/proj_SND", 0);
+    g_sndPool = Data_LoadResourceEx("sound/pool_SND", 0);
+    g_sndSdir = Data_LoadResourceEx("sound/sdir_SND", 0);
+    if (!g_sndSamp)
+        g_sndSamp = Data_LoadResourceEx("sound/samp_SND", 0x20);
+    sndPushGroup(g_sndProj, 0x24, g_sndSamp, g_sndSdir, g_sndPool);
+    sndVolume(0, 0, 0xfe);
+    sndVolume(0, 0, 0xfd);
+    Settings_ApplyAudio();
+}
+RE_HOOK(0x0045d2b0, Audio_LoadSoundBanks);
+
+// 0045d380 (audio): copy the first view camera's position and axes into the listener block and update the MusyX
+// listener (the up vector is the negated second camera column).
+void Audio_UpdateListener(void)
+{
+    u8* cam = g_viewCamera;
+    *(u32*)&g_listenerPos[0] = *(u32*)(cam + 0x4c);
+    *(u32*)&g_listenerPos[1] = *(u32*)(cam + 0x50);
+    *(u32*)&g_listenerPos[2] = *(u32*)(cam + 0x54);
+    *(u32*)&g_listenerDir[0] = *(u32*)(cam + 0x30);
+    *(u32*)&g_listenerDir[1] = *(u32*)(cam + 0x3c);
+    *(u32*)&g_listenerDir[2] = *(u32*)(cam + 0x48);
+    g_listenerUp[0] = -*(f32*)(cam + 0x2c);
+    g_listenerUp[1] = -*(f32*)(cam + 0x38);
+    g_listenerUp[2] = -*(f32*)(cam + 0x44);
+    sndAddListener(&g_audioListener, g_listenerPos, g_listenerDir, g_listenerDir, g_listenerUp, 2.0f, 2.0f, 50.0f, 0, 0x7f);
+}
+RE_HOOK(0x0045d380, Audio_UpdateListener);
