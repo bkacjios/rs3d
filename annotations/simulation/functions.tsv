@@ -422,6 +422,7 @@
 004d9d43	Player_GetFrame2	ObjFrame * __cdecl Player_GetFrame2(s32 player)	same as Player_GetFrame
 004d9d56	Player_GetCraftType	u32 __cdecl Player_GetCraftType(s32 player)	returns g_Players[p] cv+0x290, the player's craft type 0..8 (X Y A V S F I T N), written by GameLoop_CreatePlayerCraft
 004d9d6a	Player_GetZoneList	u16 * __cdecl Player_GetZoneList(s32 player)	&g_Players[p].craft.zones (cv+0x34)
+004d9d7d	Player_GetObjId	u16 __cdecl Player_GetObjId(s32 player)	PlayerState +2 = the craft's object id (cv-2)
 # --- src/ai/ai.c: AiRec (GameObj.unk_10), health at +0x190 (per-difficulty table or value, see +0x1a7), objId +0x198, mode +0x19a
 00401000	Ai_InitHealth	s32 __cdecl Ai_InitHealth(void *ai, s32 *healthTable, void *l3dParam)	health per difficulty; with a level record maxHealth = saved health (+0x54)
 0040108c	Ai_GetHealth	s32 __cdecl Ai_GetHealth(void *ai)	
