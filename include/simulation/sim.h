@@ -60,8 +60,8 @@ void __cdecl Mtx_FromEuler(HalMatrix* m, f32 yaw, f32 pitch, f32 roll);
 void __cdecl Mtx_FromPosEuler(HalMatrix* m, HalVec3* pos, f32* euler);
 void __cdecl Euler_Lerp(f32* a, f32* b, f32 t, f32* out);   // per-angle Angle_Lerp
 ModelDef* __cdecl Model_FindPooledDef(char* name);   // src/main/object.cpp
-// rsmath.c, still original: matrix -> position and Euler angles (yaw, pitch, roll).
-RE_FUNC(0x00477ADC, void, __cdecl, Mtx_ToEuler, (HalMatrix* m, HalVec3* pos, f32* euler));
+// rsmath.c: matrix -> position and Euler angles (yaw, pitch, roll).
+void __cdecl Mtx_ToEuler(HalMatrix* m, HalVec3* pos, f32* euler);
 
 // camera_util.c (camera.c in the original): does the ray origin..origin+delta hit the model
 // instance (bounding sphere, then the model's collision shapes)? Fills out when not NULL;
