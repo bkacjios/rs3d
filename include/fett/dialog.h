@@ -174,3 +174,33 @@ s32 __cdecl Win_CreateScrollBar(GuiWindow **out, s32 kind, GuiWindow *parent, s3
                                 s32 step);
 s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
                                s32 cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter);
+
+// ---- multi line text editor control (Dlg_TextEditor 0055eb00, class proc 0055f150; wobedit.c); 0x5c bytes + rows ----
+// The text is `maxRows` rows of 256 bytes each (NUL terminated, so at most 255 characters); `usedRows` of them are in
+// use. The view shows `rows` rows of `cols` characters from (scrollX, scrollY); the cursor (curX, curY) is relative to
+// the view, the selection anchor is absolute.
+typedef struct WobEditCtl {
+    u8 kind;                 // +0x00
+    u8 pad1[3];
+    GuiNotifyFn notify;      // +0x04
+    u32 flags;               // +0x08 control flags (1 = activate on creation, 0x10 = send GMSG_PAINTED)
+    const GuiColors *colors; // +0x0c
+    s32 cookie;              // +0x10
+    GuiWindow *vscroll;      // +0x14 scroll bar
+    GuiWindow *menu;         // +0x18 "Edit" menu (choice control)
+    s32 maxRows;             // +0x1c
+    s32 usedRows;            // +0x20
+    s32 cols, rows;          // +0x24, +0x28 characters / lines the view shows
+    s32 scrollX, scrollY;    // +0x2c, +0x30
+    s32 curX, curY;          // +0x34, +0x38 cursor in the view
+    s32 anchorX, anchorY;    // +0x3c, +0x40 other end of the selection (absolute)
+    s32 inText;              // +0x44 the cursor is on a character or at the end of a line (else drawn as a dotted box)
+    s32 focused;             // +0x48 painted as the active window (set by the paint, tested by mouse move and key)
+    s32 textX, textY, textW, textH; // +0x4c .. +0x58 text area in the window's surface
+    char text[][256];        // +0x5c
+} WobEditCtl;
+_Static_assert(__builtin_offsetof(WobEditCtl, text) == 0x5c, "WobEditCtl text");
+_Static_assert(__builtin_offsetof(WobEditCtl, textX) == 0x4c, "WobEditCtl textX");
+
+s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie,
+                           u32 flags, const GuiColors *colors, const char *text, s32 maxRows);

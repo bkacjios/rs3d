@@ -16,6 +16,11 @@
 #include "Libs/insane/source/window/gui_text.c"
 s32 __cdecl Gui_PostEvent(s32 x, s32 y, s32 b, s32 k){ return ((s32(__cdecl*)(s32,s32,s32,s32))0x556C52)(x,y,b,k); } /* original event pump, not under test here */
 #include "Libs/insane/source/window/dlg_main.c"
+#include "Libs/insane/source/window/gui_cjk.c"
+#undef g_guiFont
+#define g_guiFont RE_GLOBAL(0x0072B520, TextFont *) /* gui_text.c defines it as s32 */
+#include "Libs/insane/source/window/wobedit.c"
+#undef F
 
 // ---- extra services
 static int kcalls, kLimit, dirSeq, ticks, endKey=0x1b, tickForce, tickForced;
@@ -169,31 +174,80 @@ static void c_run(s32*res){ DlgTemplate*t=h_malloc(sizeof*t,0); memset(t,0,sizeo
   *res=((F6)0x557610)((s32)rcol(),(s32)t,0,0,0,0); mix(t->result); for(int i=0;i<t->count;i++) mix(*t->items[i].value); }
 static void c_edittext(s32*res){ char**tp=h_malloc(4,0); char*buf=((GuiMemSvc*)*(void**)0x72b54c)->Alloc(120,"t",1); strcpy(buf,tpool[rnd()%3]); char*alt=rnd()%2?(char*)tpool[rnd()%6]:0; *tp=(alt==0||rnd()%5)?buf:0;
   *res=((F6)0x558f20)((s32)rcol(),(s32)ttl[rnd()%4],100,(s32)tp,(s32)alt,0); mixstr(*tp?*tp:"(null)"); mix(RE_GLOBAL(0x6cfc80,s32)); mix(RE_GLOBAL(0x6cfc84,s32)); mix(RE_GLOBAL(0x6cfc88,s32)); mix(RE_GLOBAL(0x6cfc8c,s32)); }
+
+// ---- text editor (wobedit.c): every call creates an editor (through the creator's original address), fills it with random
+// rows / cursor / selection / clipboard and then sends a burst of messages: keys (every code the handler compares, printable
+// characters, odd codes), mouse down / move, paints with random clips, reshapes, get-text with a failing allocation.
+static s32 __cdecl te_getkey(s32 a){ ID(38); mix(a); return rnd()%3==0?1:0; } /* pending key: the handler repaints only on every 4th */
+static const char* tetext[]={"","one","one\ntwo\nthree","a\r\nb\r\n","line one is a bit longer\nsecond\n\nfourth line","\n\n","x","some text without a newline at all",
+ "tab\there\n\tx\nlast"};
+static void te_longline(char*buf,int n){ for(int i=0;i<n;i++) buf[i]='a'+i%26; buf[n]=0; }
+static void te_fillrows(WobEditCtl*ed){ int n=ed->maxRows; memset(ed->text,0,n*256); ed->usedRows=rnd()%5==0?0:(rnd()%(n+1)); if(rnd()%6==0) ed->usedRows=n;
+  for(int i=0;i<ed->usedRows;i++){ int k=rnd()%10; char*r=ed->text[i]; if(k<2) r[0]=0; else if(k<7){ int l=1+rnd()%30; for(int q=0;q<l;q++) r[q]=rnd()%6==0?' ':'a'+rnd()%26; r[l]=0; } else if(k==7) te_longline(r,250+rnd()%6); else if(k==8) te_longline(r,60+rnd()%100); else { strcpy(r,"tail"); } } }
+static void te_clip(void){ if(rnd()%3==0){ RE_GLOBAL(0x72b538,char*)=0; RE_GLOBAL(0x72b53c,s32)=0; return; } int n=1+rnd()%3; char*cl=h_malloc(n*256,0); memset(cl,0,n*256); for(int i=0;i<n;i++){ int l=rnd()%40; for(int q=0;q<l;q++) cl[i*256+q]='A'+rnd()%26; } RE_GLOBAL(0x72b538,char*)=cl; RE_GLOBAL(0x72b53c,s32)=rnd()%4==0?0:n; }
+/* The rows are 256 bytes each and the original does not stop the cursor at the last row: the tests keep it inside (a view of at most 7
+   rows over at least 10 rows, or 2..3 rows seen through 1..2) and skip keys that would push it out, so no run writes past the record. */
+static int teTiny;
+static GuiWindow* te_make(WobEditCtl**edp,int random){ GuiWindow*w=0; teTiny=rnd()%6==0; int maxRows=teTiny?3+rnd()%2:10+rnd()%30; const char*txt=rnd()%4?tetext[rnd()%9]:0; char*big=0;
+  if(rnd()%8==0){ int n=maxRows+2+rnd()%3; big=h_malloc(n*40,0); big[0]=0; for(int i=0;i<n;i++){ strcat(big,"row"); char tmp[8]; sprintf(tmp,"%d\n",i); strcat(big,tmp); } txt=big; } if(rnd()%10==0){ big=h_malloc(700,0); te_longline(big,300+rnd()%300); strcat(big,"\nnext"); txt=big; }
+  int sw=rnd()%8==0?30+rnd()%60:130+rnd()%350, sh=teTiny?40+rnd()%11:40+rnd()%71;
+  s32 r=((s32(__cdecl*)(s32,s32,s32,s32,s32,s32,s32,s32,s32,s32,s32,s32,s32))0x55eb00)((s32)&w,0x3c,(s32)par_,rnd()%50,rnd()%50,sw,sh,rnd()%3?(s32)t_notify2:0,rnd(),(rnd()%2?1:0)|(rnd()%3==0?0x10:0)|(rnd()%6==0?0x4000:0),rnd()%3?(s32)rcolors():0,(s32)txt,maxRows); mix(r);
+  WobEditCtl*ed=w->classData; *edp=ed; if(random){ te_fillrows(ed); int maxx=ed->cols>1?ed->cols-1:0; ed->scrollY=rnd()%3==0?0:(rnd()%(ed->usedRows+1)); if(ed->scrollY+ed->rows+1>ed->maxRows) ed->scrollY=ed->maxRows>ed->rows+1?ed->maxRows-ed->rows-1:0; ed->curY=ed->rows>0?rnd()%ed->rows:0; if(ed->scrollY+ed->curY>=ed->maxRows) ed->curY=0;
+    ed->scrollX=rnd()%3==0?rnd()%80:0; ed->curX=rnd()%(maxx+1); ed->anchorX=rnd()%2?ed->scrollX+ed->curX:rnd()%60; ed->anchorY=rnd()%2?ed->scrollY+ed->curY:rnd()%(ed->maxRows); ed->focused=rnd()%4!=0; ed->inText=rnd()%2; if(rnd()%12==0){ /* right edge of the 256 columns */ ed->scrollX=ed->cols<256?256-ed->cols:0; ed->curX=ed->cols>0?ed->cols-1:0; ed->anchorX=ed->scrollX+ed->curX; } te_clip(); RE_GLOBAL(0x6d00e8,s32)=rnd()%3==0?0x147:(rnd()%3==0?0x14f:0); RE_GLOBAL(0x6d00ec,s32)=rnd()%2?RE_GLOBAL(0x6d00e8,s32):0; RE_GLOBAL(0x6d00f0,s32)=rnd()%7; }
+  return w; }
+static void c_te_create(s32*res){ WobEditCtl*ed; GuiWindow*w=te_make(&ed,0); *res=w!=0; mix(ed->usedRows); mix(ed->cols); mix(ed->rows); mix(ed->textX); mix(ed->textY); mix(ed->textW); mix(ed->textH); for(int i=0;i<ed->usedRows;i++) mixstr(ed->text[i]); (void)w; }
+static const s32 tekeys[]={0xd,0xd,8,8,8,0x153,0x153,0x152,0x147,0x147,0x14f,0x14f,0x148,0x150,0x14b,0x14d,0x14b,0x14d,0x149,0x151,0x13b,0x144,0x145,0x146,0x14a,0x14c,0x14e,9,9,' ','a','z','Q','5','~',0x1b,0x1061,0x7f,0x200,0xfff,0x5000,0x13a,0x154,-1,0};
+static void te_send(GuiWindow*w,WobEditCtl*ed,s32 msg,s32 a,s32 p1,s32 p2,s32 p3,s32 p4,s32*lastkey){ (void)lastkey; if(getenv("TEDBG")) fprintf(stderr,"msg %d p1 %d | pre sx %d sy %d cx %d cy %d anc %d,%d used %d row \"%.60s\" len %d b255 %d clip %p/%d\n",msg,p1,ed->scrollX,ed->scrollY,ed->curX,ed->curY,ed->anchorX,ed->anchorY,ed->usedRows,ed->text[ed->scrollY+ed->curY],(int)strnlen(ed->text[ed->scrollY+ed->curY],400),ed->text[ed->scrollY+ed->curY][255],RE_GLOBAL(0x72b538,char*)?0:0,RE_GLOBAL(0x72b53c,s32)); s32 r=w->proc(w,msg,a,0,p1,p2,p3,p4); mix(r); }
+static void c_te_proc(s32*res){ ((GuiKeySvc*)*(void**)0x72b548)->GetKey=te_getkey; WobEditCtl*ed; GuiWindow*w=te_make(&ed,1); int lastkey=0; *res=0;
+  for(int i=0;i<14;i++){ int k=rnd()%100; if(k<62){ s32 key=rnd()%4==0&&lastkey?lastkey:(rnd()%12==0?(s32)(rnd()%0x400):tekeys[rnd()%(sizeof tekeys/sizeof*tekeys)]); if((key==0xd||key==0x150||key==0x151||key==9)&&!(ed->scrollY+ed->curY+ed->rows+2<ed->maxRows)) key=0x148; if(key==0x152&&!(ed->scrollY+ed->curY+ed->rows+6<ed->maxRows)) key=0x148; lastkey=key; te_send(w,ed,3,0,key,0,0,0,0); }
+    else if(k<74){ s32 x=w->screenRect.x-w->surfaceRect.x+ed->textX+(s32)(rnd()%(u32)(ed->textW>0?ed->textW+12:12))-6, y=w->screenRect.y-w->surfaceRect.y+ed->textY+(s32)(rnd()%(u32)(ed->textH>0?ed->textH+12:12))-6; te_send(w,ed,1,0,x,y,rnd()%2,rnd()%2,0); }
+    else if(k<80){ s32 x=w->screenRect.x-w->surfaceRect.x+ed->textX+(s32)(rnd()%(u32)(ed->textW>0?ed->textW:1)), y=w->screenRect.y-w->surfaceRect.y+ed->textY+(s32)(rnd()%(u32)(ed->textH>0?ed->textH:1)); te_send(w,ed,2,0,x,y,rnd()%2,rnd()%2,0); }
+    else if(k<90){ InsaneRect*c=rnd()%4?rrect():0; if(c&&rnd()%2){ c->x=ed->textX-(s32)(rnd()%8); c->y=ed->textY-(s32)(rnd()%8); c->w=rnd()%(ed->textW>0?ed->textW+20:20); c->h=rnd()%(ed->textH>0?ed->textH+20:20); } te_send(w,ed,0,0,(s32)c,rnd()%8,0,0,0); }
+    else if(k<94){ InsaneRect*q=rrect(); q->x=rnd()%10; q->y=rnd()%10; q->w=rnd()%2?40+rnd()%300:20+rnd()%60; q->h=40+rnd()%71; if(teTiny) q->h=40+rnd()%11; if(rnd()%3) q->w=q->w<60?60:q->w; if(ed->scrollX+(q->w-26)/6+2>250) q->w=60; te_send(w,ed,4,0,(s32)w,(s32)q,0,0,0); }
+    else if(k<98){ char**out=h_malloc(8,0); out[0]=(char*)0x1234; if(rnd()%3==0) allocFail=1; s32 r=w->proc(w,0xd,0,0,(s32)out,0,0,0); allocFail=0; mix(r); if(r==0) mixstr(out[0]); else mix((u32)out[0]); }
+    else { s32 m=rnd()%0x12; te_send(w,ed,m==0||m==1||m==2||m==3||m==4||m==0xd?5:m,rnd()%0x20,rnd(),rnd(),rnd(),rnd(),0); } }
+  *res=ed->usedRows; mix(ed->scrollX); mix(ed->scrollY); mix(ed->curX); mix(ed->curY); mix(ed->anchorX); mix(ed->anchorY); for(int i=0;i<ed->usedRows&&i<ed->maxRows;i++) mixstr(ed->text[i]); }
+static void c_te_paint(s32*res){ WobEditCtl*ed; GuiWindow*w=te_make(&ed,1); if(rnd()%3==0){ w->surfaceRect.w=1+rnd()%80; w->surfaceRect.h=1+rnd()%80; } if(rnd()%4==0) root_->screenRect.w=rnd()%2?800+rnd()%900:100+rnd()%700;
+  InsaneRect*c=rnd()%4?rrect():0; if(c&&rnd()%2){ c->x=ed->textX-(s32)(rnd()%8); c->y=ed->textY-(s32)(rnd()%8); c->w=rnd()%(ed->textW>0?ed->textW+20:20); c->h=rnd()%(ed->textH>0?ed->textH+20:20); }
+  CALLN(0x55f56f)((s32)w,(s32)ed,(s32)c,rnd()%8,0,0,0,0); mix(ed->focused); *res=0; }
+static void c_te_click(s32*res){ WobEditCtl*ed; GuiWindow*w=te_make(&ed,1); s32 x=w->screenRect.x-w->surfaceRect.x+ed->textX+(s32)(rnd()%(u32)(ed->textW>0?ed->textW+12:12))-6, y=w->screenRect.y-w->surfaceRect.y+ed->textY+(s32)(rnd()%(u32)(ed->textH>0?ed->textH+12:12))-6;
+  CALLN(0x55fc5f)((s32)w,(s32)ed,x,y,rnd()%2,rnd()%2,0,0); mix(ed->curX); mix(ed->curY); mix(ed->anchorX); mix(ed->anchorY); mix(ed->inText); *res=0; }
+
+// ---- foreign font glyph blit (gui_cjk.c): real pixels, random font data, glyph size, clip and flags
+typedef void(__cdecl*F11)(s32,s32,s32,s32,s32,s32,s32,s32,s32,s32,s32);
+static void c_glyph(s32*res){ int bw=8+rnd()%90, bh=8+rnd()%50; InsaneBitmap*b=h_malloc(sizeof*b,0); memset(b,0,sizeof*b); b->width=bw; b->height=bh; b->pitch=bw; b->bytesPerPixel=1; b->bits=h_malloc(bw*bh+64,0); for(int i=0;i<bw*bh+64;i++) b->bits[i]=rnd();
+  u8*font=h_malloc(0x10000,0); for(int i=0;i<0x10000;i++) font[i]=rnd()%3?rnd():(rnd()%2?0xff:0); RE_GLOBAL(0x63a3b4,s32)=1+rnd()%16; RE_GLOBAL(0x63a3b8,s32)=1+rnd()%16;
+  s32 mode=rnd()%5; int a,c; if(mode==0){ a=0x81; c=rnd()%0x100; } else if(mode==1){ a=0xb0+rnd()%3; c=0xa1+rnd()%0x5e; } else { a=0xa4; c=0x40+rnd()%0x40; } if(rnd()%6==0){ a=rnd(); c=rnd()%0x100; if(mode==0) a=0x81; if(mode>2) a=0; }
+  InsaneRect*clip=0; if(rnd()%2){ clip=h_malloc(16,0); clip->x=(s32)(rnd()%10)-3; clip->y=(s32)(rnd()%10)-3; clip->w=bw+(s32)(rnd()%8)-3; clip->h=bh+(s32)(rnd()%8)-3; }
+  s32 x=(s32)(rnd()%(bw+6))-3, y=(s32)(rnd()%(bh+6))-3; if(rnd()%3==0){ x=RE_GLOBAL(0x63a3b4,s32)==0?0:(clip?clip->x:0)+rnd()%2; y=clip?clip->y:0; } u8*col=h_malloc(4,0); *col=rnd(); u32 fl=rnd()%2?0x10:0; if(rnd()%2) fl|=0x20; if(rnd()%5==0) fl|=rnd();
+  ((F11)0x555e40)((s32)font,mode,(s32)b,(s32)clip,x,y,(s32)col,rnd()%256,fl,a|(rnd()<<8),c|(rnd()<<8)); *res=0; (void)bh; }
 static Class classes[]={
  {"getstring",0,c_getstring,1},{"edittext",0,c_edittext,1},{"msgbox",0,c_msgbox,1},{"chooselist",0,c_chooselist,1},{"choosex",0,c_choosex,1},{"valuedlg",0,c_valuedlg,1},{"filedlg",0,c_filedlg,1},{"filemenu",0,c_filemenu,1},{"run",0,c_run,1},
  {"create_scroll",0,c_create_scroll2},{"create_filelist",0,c_create_filelist,1},
  {"valueapply",1,c_valueapply},{"valuefield",0,c_valuefield},{"valueradio",0,c_valueradio},{"runslider",0,c_slider},{"setnumber",0,c_setnumber,1},{"listbox",0,c_listbox},
- {"fl_paint",1,c_fl_paint},{"fl_proc",0,c_fl_proc},{"fl_scroll",1,c_fl_scroll},{"fl_fill",0,c_fl_fill},{"fl_activate",1,c_fl_activate},{"fl_click",1,c_fl_click},{"fl_key",0,c_fl_key},{"fl_drives",0,c_fl_drives},{"fl_goto",0,c_fl_goto,1},
+ {"glyph",1,c_glyph},{"te_create",0,c_te_create},{"te_proc",0,c_te_proc},{"te_paint",0,c_te_paint},{"te_click",0,c_te_click},{"fl_paint",1,c_fl_paint},{"fl_proc",0,c_fl_proc},{"fl_scroll",1,c_fl_scroll},{"fl_fill",0,c_fl_fill},{"fl_activate",1,c_fl_activate},{"fl_click",1,c_fl_click},{"fl_key",0,c_fl_key},{"fl_drives",0,c_fl_drives},{"fl_goto",0,c_fl_goto,1},
  {"fl_scrollnotify",0,c_fl_scrollnotify},{"fl_filter",0,c_fl_filter},{"fl_listdrives",1,c_fl_listdrives},{"fl_name",0,c_fl_name},{"fl_owner",0,c_fl_owner},
 };
 #define NCLASS (int)(sizeof classes/sizeof*classes)
 
 static uint64_t ddigest(void){ uint64_t h=digest(); for(uint32_t i=0x6cfc00;i<0x6d00f0;i+=4) h=(h^*(uint32_t*)i)*0x100000001b3ull; for(uint32_t i=0x72b500;i<0x72b510;i+=4) h=(h^*(uint32_t*)i)*0x100000001b3ull; return h; }
 static void run(Class*cl,uint32_t seed,int nm,uint64_t*dig){
-  rs=seed; acc=1; mouseCalls=0; arrowMode=0; dlg_services();
+  rs=seed; acc=1; mouseCalls=0; arrowMode=0; allocFail=0; dlg_services();
   Win_Create((GuiWindow**)0x72b52c,0,0,0,640,480,0,0,1,0,0); root_=g_guiRoot; root_->surfaceRect.w=600; root_->surfaceRect.h=440; /* differ from screenRect so the dialogs' choice of rect shows */
   par_=0; Win_Create(&par_,root_,rnd()%100,rnd()%100,300+rnd()%200,200+rnd()%200,v_proc,0,0,0,0);
   for(int i=0;i<nm;i++){ s32 r=0; cl->call(&r); if(!cl->noret) mix(r); dig[i]=cl->nodig?acc:ddigest(); }  // nodig: the modal dialog leaves stack / string pointers in the heap; only cmp3 looks at the memory
   dig[nm]=acc; }
 #include <signal.h>
+#include <setjmp.h>
+static sigjmp_buf origJb; static volatile int inOrig, nSkip, kSkip; /* a case whose ORIGINAL run crashes is skipped (the original has buffer overruns): test limit, counted */
 #include <ucontext.h>
-static void segv(int sg,siginfo_t*si,void*uc){ ucontext_t*u=uc; fprintf(stderr,"SEGV eip=%#x addr=%p esp=%#x\n",(unsigned)u->uc_mcontext.gregs[REG_EIP],si->si_addr,(unsigned)u->uc_mcontext.gregs[REG_ESP]); fprintf(stderr,"ret=%#x %#x %#x\n",*(unsigned*)u->uc_mcontext.gregs[REG_ESP],((unsigned*)u->uc_mcontext.gregs[REG_ESP])[1],((unsigned*)u->uc_mcontext.gregs[REG_ESP])[2]); _exit(3); }
-int main(int c,char**v){ { struct sigaction sa={0}; sa.sa_sigaction=segv; sa.sa_flags=SA_SIGINFO; sigaction(SIGSEGV,&sa,0); sigaction(SIGFPE,&sa,0);}  setvbuf(stdout,0,_IOLBF,0); h_init(); softassert=0; int cases=c>1?atoi(v[1]):100, nm=c>2?atoi(v[2]):10; const char*only=c>3?v[3]:0;
+static void segv(int sg,siginfo_t*si,void*uc){ ucontext_t*u=uc; if(inOrig){ inOrig=0; siglongjmp(origJb,1); } fprintf(stderr,"SEGV eip=%#x addr=%p esp=%#x\n",(unsigned)u->uc_mcontext.gregs[REG_EIP],si->si_addr,(unsigned)u->uc_mcontext.gregs[REG_ESP]); fprintf(stderr,"ret=%#x %#x %#x\n",*(unsigned*)u->uc_mcontext.gregs[REG_ESP],((unsigned*)u->uc_mcontext.gregs[REG_ESP])[1],((unsigned*)u->uc_mcontext.gregs[REG_ESP])[2]); _exit(3); }
+int main(int c,char**v){ { struct sigaction sa={0}; sa.sa_sigaction=segv; sa.sa_flags=SA_SIGINFO|SA_NODEFER; sigaction(SIGSEGV,&sa,0); sigaction(SIGFPE,&sa,0);}  setvbuf(stdout,0,_IOLBF,0); h_init(); softassert=0; int cases=c>1?atoi(v[1]):100, nm=c>2?atoi(v[2]):10; const char*only=c>3?v[3]:0;
   ctl_patch(); Snap s0=snap(); int bad=0,tot=0; uint64_t*dO=malloc(8*(nm+2)),*dN=malloc(8*(nm+2));
   for(int k=0;k<NCLASS;k++){ if(only&&strcmp(only,classes[k].name)) continue; int kb=0; for(int sd=0;sd<cases;sd++){ uint32_t seed=sd*7919+k*131+3+(getenv("SEED")?atoi(getenv("SEED")):0); setcw(0x27f);
-      if(getenv("PH")) fprintf(stderr,"seed %u orig\n",seed); restore(s0); hooks_off(); run(&classes[k],seed,nm,dO); Snap o=snap(); if(getenv("PH")) fprintf(stderr,"ours\n"); restore(s0); hooks_on(); counting=1; run(&classes[k],seed,nm,dN); counting=0; hooks_off();
+      if(getenv("PH")) fprintf(stderr,"seed %u orig\n",seed); restore(s0); hooks_off(); if(sigsetjmp(origJb,1)){ nSkip++; kSkip++; continue; } inOrig=1; run(&classes[k],seed,nm,dO); inOrig=0; Snap o=snap(); if(getenv("PH")) fprintf(stderr,"ours\n"); restore(s0); hooks_on(); counting=1; run(&classes[k],seed,nm,dN); counting=0; hooks_off();
       int first=-1; for(int i=0;i<=nm;i++) if(dO[i]!=dN[i]){ first=i; break; } int d=cmp3(o,2); tot++;
       if(first>=0||d){ kb++; if(kb<=3) printf("BAD %s seed %u: first diff at call %d, final mem diffs %d\n",classes[k].name,seed,first,d); if(getenv("TRACE")&&kb<=1){ trn[0]=trn[1]=0; trsel=0; restore(s0); hooks_off(); run(&classes[k],seed,first<0?nm:first+1,dO); trsel=1; restore(s0); hooks_on(); run(&classes[k],seed,first<0?nm:first+1,dN); hooks_off(); trsel=-1; trace_report(); } } free(o.g); free(o.a); }
-    printf("%s: %d bad of %d cases\n",classes[k].name,kb,cases); bad+=kb; }
+    printf("%s: %d bad of %d cases",classes[k].name,kb,cases); if(kSkip) printf(" (%d skipped: the original crashed)",kSkip); printf("\n"); kSkip=0; bad+=kb; }
   printf("hooks %d; calls dirlist %ld ticks %ld drawf %ld notify %ld fill %ld keys %ld\n",nhk,cnt[45],cnt[43],cnt[44],cnt[41],cnt[20],cnt[38]);
   printf("total %d cases x %d calls, %d bad\n",tot,nm,bad); return bad!=0; }

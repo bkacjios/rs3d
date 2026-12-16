@@ -660,7 +660,7 @@
 0053ce03	ImgAuto_Close	void __cdecl ImgAuto_Close(void **handle)	READANIM vtbl+0x08
 0053ce64	ImgAuto_GetInfo	s32 __cdecl ImgAuto_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
 0053ce98	ImgAuto_GetFrame	s32 __cdecl ImgAuto_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
-00555e40	Gui_Fn555e40		role not identified yet; size 1269
+00555e40	Gui_BlitForeignGlyph	void __cdecl Gui_BlitForeignGlyph(const u8 *fontData, s32 mode, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, const u8 *color, s32 bg, u32 flags, u8 c1, u8 c2)	blit of one double-byte font glyph (16 px wide rows) into an 8 bit bitmap; flags 0x10 fill background, 0x20 shadow pixel (guess name; was Gui_Fn555e40)
 00556335	Gui_Fn556335		role not identified yet; size 192
 005563f5	Gui_Fn5563f5		role not identified yet; size 316
 00556531	Gui_Fn556531		role not identified yet; size 171
@@ -712,8 +712,8 @@
 0055b5e3	Dlg_FileMenuNotify	s32 __cdecl Dlg_FileMenuNotify(GuiWindow *w, s32 msg, s32 a, GuiWindow *list, s32 item)	File menu of Dlg_FileDialog: 0 Delete (Yes / No box), 1 Rename, 2 New Folder
 0055b996	Dlg_FileNameNotify	s32 __cdecl Dlg_FileNameNotify(GuiWindow *win, s32 msg, s32 a, s32 *done, s32 key)	owner callback of the name field in Dlg_FileDialog (Return accepts) (name is a guess)
 0055ba90	Win_CreateFileList	s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter)	creator of the file list control (kind 0x46, record 0x8144 bytes, class proc 55c2c4); was Dlg_FileRequester
-0055c2c4	Win_FileListProc		class proc of the file list (not ported yet)
-0055c7b0	Win_FileListPaint		paint of the file list (not ported yet)
+0055c2c4	Win_FileListProc	s32 __cdecl Win_FileListProc(GuiWindow *win, s32 msg, s32 a, s32 p1, s32 p2, s32 p3, s32 p4, s32 user)	class proc of the file list; the prehook gets `user` (not the cookie) as callback arg 4; msg 0xb returns 1 for every code
+0055c7b0	Win_FileListPaint	void __cdecl Win_FileListPaint(GuiWindow *win, InsaneRect *clip)	paint of the file list: frame, name cells (selected one inverted) placed from the clip-intersected grid rect (original quirk)
 0055cdeb	FileList_Key	s32 __cdecl FileList_Key(GuiWindow *win, DlgFileList *l, s32 key)	file list key handling (arrows, Return, Tab, Backspace)
 0055d108	FileList_Click	void __cdecl FileList_Click(GuiWindow *win, DlgFileList *l, s32 x, s32 y, s32 buttons, s32 prevButtons)	file list mouse click / double click
 0055d2a3	FileList_Activate	void __cdecl FileList_Activate(GuiWindow *win, DlgFileList *l)	enter a directory / choose the selected file
@@ -725,14 +725,14 @@
 0055d911	FileList_ListDrives	void __cdecl FileList_ListDrives(void *unused, DlgFileList *l)	fills the drives list (DirectoryVtbl.ListDrives(out, 0x1a, 0))
 0055d936	FileList_Fill	s32 __cdecl FileList_Fill(GuiWindow *win, DlgFileList *l)	reads a directory into the file list
 0055da60	Win_CreateScrollBar	s32 __cdecl Win_CreateScrollBar(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 value, s32 range, s32 step, s32 pageDen, s32 vertical)	creator of the scroll bar control (record 0x74, class proc 55dc3a, paint 55ddd0, mouse 55e41f); was Dlg_Slot27
-0055dc3a	Win_ScrollBarProc		class proc of the scroll bar (not ported yet)
-0055ddd0	Win_ScrollBarPaint		paint of the scroll bar (not ported yet)
-0055e41f	Win_ScrollBarMouse		mouse handling of the scroll bar with its own mouse loop (not ported yet)
+0055dc3a	Win_ScrollBarProc	s32 __cdecl Win_ScrollBarProc(GuiWindow *win, s32 msg, s32 a, s32 p1, s32 p2, s32 p3, s32 p4, s32 user)	class proc of the scroll bar
+0055ddd0	Win_ScrollBarPaint	void __cdecl Win_ScrollBarPaint(GuiWindow *win, InsaneRect *clip)	paint of the scroll bar (arrows, track, thumb)
+0055e41f	Win_ScrollBarMouse	void __cdecl Win_ScrollBarMouse(GuiWindow *win, s32 x, s32 y)	mouse handling of the scroll bar with its own drag / arrow auto-repeat loops (notify codes 6 drag end, 7 drag, 8 page, 9/0xa arrows, 0x1f/0x20 repeat)
 0055eb00	Dlg_TextEditor	s32 __cdecl Dlg_TextEditor(void *parent, const char *title, void *buf, s32 size)	GUI+0x68: text editor window (WobEdit)
-0055f150	WobEdit_Fn55f150		role not identified yet; size 1013
-0055f56f	WobEdit_Fn55f56f		role not identified yet; size 1776
-0055fc5f	WobEdit_Fn55fc5f		role not identified yet; size 363
-0055fdca	WobEdit_Fn55fdca		role not identified yet; size 3213
+0055f150	WobEdit_Proc	s32 __cdecl WobEdit_Proc(GuiWindow *win, s32 msg, s32 a, s32 p1, s32 p2, s32 p3, s32 p4, s32 user)	class proc of the multi-line text editor control (msg 0 paint, 1 click, 2 focus, 3 key, 4 reshape, 0xd returns the text)
+0055f56f	WobEdit_Paint	void __cdecl WobEdit_Paint(GuiWindow *win, WobEditCtl *ed, InsaneRect *clip)	paint of the text editor: frame, visible rows, selection, caret
+0055fc5f	WobEdit_Click	void __cdecl WobEdit_Click(GuiWindow *win, WobEditCtl *ed, s32 x, s32 y, s32 buttons, s32 prev)	mouse click / drag in the text editor: places the cursor and the selection anchor
+0055fdca	WobEdit_Key	void __cdecl WobEdit_Key(GuiWindow *win, WobEditCtl *ed, s32 key)	key handling of the text editor (cursor, Home/End, PgUp/PgDn, Backspace, Delete, Tab, Enter, Insert, ctrl copy/cut/paste); several nav keys are inserted as characters (original quirk)
 00560aa0	WobEdit_Fn560aa0		role not identified yet; size 165
 00560b45	WobEdit_Fn560b45		role not identified yet; size 241
 00560c36	WobEdit_Fn560c36		role not identified yet; size 1103
@@ -806,3 +806,5 @@
 00568270	Mtx44_Perspective	void __cdecl Mtx44_Perspective(f32 *m, f32 fov)	Builds a 4x4 projection matrix from a field of view (hal_RenderView)
 0053cec0	ImgAuto_CountChain	s32 __cdecl ImgAuto_CountChain(void *fileSvc, const char *name)	counts the files of an image sequence name (name, name2, ...); stored in the TGA handle
 0053cf6f	ImgAuto_ChainName	s32 __cdecl ImgAuto_ChainName(char *dst, const char *src, s32 n)	builds the n-th file name of an image sequence
+
+005b8f90	Bitmap_OutlineRect		draws a dotted box (guess name); used by the editor, stubbed in the test

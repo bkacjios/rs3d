@@ -2,6 +2,7 @@
 // text drawing. Dead in the English game but still reachable. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "insane/insane.h"
+#include "fett/window.h"
 
 // 00556531: Shift-JIS code to a linear glyph row.
 s32 __cdecl Gui_SjisToIndex(u32 code)
@@ -96,3 +97,42 @@ s32 __cdecl Gui_GlyphOffset(s32 mode, u32 a, u32 b)
     return r;
 }
 RE_HOOK(0x005563F5, Gui_GlyphOffset);
+
+// 00555e40 (guess name; was Gui_Fn555e40, called by Text_DrawLine 00555230): draws one glyph of the foreign (double-byte)
+// font straight into the pixels of an 8 bit bitmap. `fontData` + the offset of the character (c1, c2) in code page `mode`
+// is its bitmap: one 16 bit word per row, the leftmost pixel is bit 0x80, then 0x40 .. 0x01, then 0x8000 .. 0x100 (16
+// pixels wide whatever the glyph width in 0063a3b4 is). `color` points at the foreground colour byte. flags 0x10 fills the
+// (width + 1) x (height + 1) box with `bg` first, flags 0x20 writes colour 0 to the pixel right of every set pixel (a
+// shadow; the next set pixel covers it). With a clip rectangle nothing is drawn unless the whole box is inside it; without
+// one the box must be inside the bitmap (x + width + 1 <= bitmap width, compared unsigned). The glyph size is 0063a3b4 x 0063a3b8.
+void __cdecl Gui_BlitForeignGlyph(const u8 *fontData, s32 mode, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, const u8 *color,
+                                  s32 bg, u32 flags, u8 c1, u8 c2)
+{
+    s32 glyphW = RE_GLOBAL(0x0063A3B4, s32), glyphH = RE_GLOBAL(0x0063A3B8, s32);
+    s32 offset = Gui_GlyphOffset(mode, c1, c2);
+    if (clip != 0) {
+        if (x < clip->x || x + glyphW + 1 > clip->x + clip->w || y < clip->y || y + glyphH + 1 > clip->y + clip->h)
+            return;
+    } else {
+        if (x < 0 || (u32)(x + glyphW + 1) > (u32)bm->width || y < 0 || (u32)(y + glyphH + 1) > (u32)bm->height)
+            return;
+    }
+    const s16 *src = (const s16 *)(fontData + offset);
+    u8 *dst = bm->bits + y * bm->width + x;
+    if (flags & 0x10)
+        Bitmap_FillRect(bm, clip, x, y, glyphW + 1, glyphH + 1, bg);
+    static const s32 bit[16] = {0x80, 0x40, 0x20, 0x10, 8, 4, 2, 1, 0x8000, 0x4000, 0x2000, 0x1000, 0x800, 0x400, 0x200, 0x100};
+    for (s32 row = 0; row < glyphH; row++) {
+        s32 bits = *src;
+        for (s32 i = 0; i < 16; i++) {
+            if (bits & bit[i]) {
+                dst[i] = *color;
+                if (flags & 0x20)
+                    dst[i + 1] = 0;
+            }
+        }
+        dst += bm->width;
+        src++;
+    }
+}
+RE_HOOK(0x00555E40, Gui_BlitForeignGlyph);
