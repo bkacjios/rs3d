@@ -73,7 +73,9 @@ s32 __cdecl FettGui_SetCursor(s32 cursor)
     // the clear colour is 0xff for indexed bitmaps (kind 0) and 0 otherwise: the original's `and cl,1` masks
     // only the low byte, so -1 -> 0xffffff01, + 0xff = 0
     Bitmap_ClearValue(g_cursorBmp, g_cursorBmp->kind != 0 ? 0 : 0xff);
-    s32 hot[2] = {0, 0};
+    // the image rect {0, 0, w, h} lives at ebp-0x14..-0x8 in the original; the MOUSE service passes it on
+    // to Sprite_SetImage, which reads all four fields (w/h set below, after clipping)
+    InsaneRect r = {0, 0, 0, 0};
     u32 w = ((u32(__cdecl *)(void *, s32))g_pictSvc[5])(g_cursorPic, g_cursorCur);
     u32 h = ((u32(__cdecl *)(void *, s32))g_pictSvc[6])(g_cursorPic, g_cursorCur);
     if (w > (u32)g_cursorBmp->width)
@@ -82,7 +84,9 @@ s32 __cdecl FettGui_SetCursor(s32 cursor)
         h = g_cursorBmp->height;
     ((void(__cdecl *)(void *, void *, s32, s32, s32, s32, s32, s32, s32, s32))g_pictSvc[2])(
         g_cursorPic, g_cursorBmp, 0, 0, 0, -1, 0, g_cursorCur, 1, 0);
-    ((void(__cdecl *)(void *, s32 *, s32, s32))g_boxSvc[2])(g_cursorBmp, hot, (s32)w / 2, (s32)h / 2);
+    r.w = (s32)w;
+    r.h = (s32)h;
+    ((void(__cdecl *)(void *, InsaneRect *, s32, s32))g_boxSvc[2])(g_cursorBmp, &r, (s32)w / 2, (s32)h / 2);
     return old;
 }
 RE_HOOK(0x00507178, FettGui_SetCursor);
