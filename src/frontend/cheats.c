@@ -39,7 +39,7 @@ typedef enum CheatId {
     CHEAT_HEAD_3           = 9,  // 50526652  F HOLGIHEAD
     CHEAT_HEAD_4           = 10, // 72450975  F BASTIOHEAD
     CHEAT_HEAD_5           = 11, // fe0aa95f  P CREDITS     published as "plays the credits"; that is cheat 21 here
-    CHEAT_HEAD_6           = 12, // ca01c401  F CHIPPIE
+    CHEAT_HEAD_6           = 12, // ca01c401  P CHIPPIE     C. Huelsbeck
     CHEAT_HEAD_7           = 13, // 99bf247d  F DIRKHEAD
     CHEAT_HEAD_8           = 14, // 262ffc1d  F TOBIHEAD
     CHEAT_HEAD_9_ATST      = 15, // e7d7da0a  P CHICKEN     also: play as an AT-ST (not on levels 10, 15 and 17)
