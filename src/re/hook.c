@@ -14,10 +14,39 @@ void re_RegisterHook(re_HookReg* h)
     g_hookList = h;
 }
 
-// RE_DISABLE=all or RE_DISABLE=name1,name2
+// RE_DISABLE=all, RE_DISABLE=name1,name2, or RE_DISABLE=@path: the names in a file, separated by commas or
+// newlines (for bisecting over more names than fit in an environment variable).
+static const char* DisableList(void)
+{
+    static const char* list;
+    static bool loaded;
+    if (loaded)
+        return list;
+    loaded = true;
+    list = getenv("RE_DISABLE");
+    if (!list || list[0] != '@')
+        return list;
+    FILE* f = fopen(list + 1, "rb");
+    if (!f) {
+        re_Log("RE_DISABLE: cannot open %s", list + 1);
+        return list = NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char* buf = malloc((size_t)n + 1);
+    n = (long)fread(buf, 1, (size_t)n, f);
+    fclose(f);
+    buf[n] = 0;
+    for (char* c = buf; *c; c++)
+        if (*c == '\n' || *c == '\r')
+            *c = ',';
+    return list = buf;
+}
+
 static bool IsDisabled(const char* name)
 {
-    const char* list = getenv("RE_DISABLE");
+    const char* list = DisableList();
     if (!list || !*list)
         return false;
     if (strcmp(list, "all") == 0)
