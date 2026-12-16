@@ -607,7 +607,7 @@
 00475368	Debug_InitDetail	void __cdecl Debug_InitDetail(void)	reduced fx below 211 MHz, opkg type from Debug_HasTrueColor, detail level from CPU MHz
 0047542f	Debug_HasTrueColor	u8 __cdecl Debug_HasTrueColor(void)	(was Hud_CreateTempMaterial) 1 when a 32x32 RGBA32 "tempmat" gets >= 24 bpp; leaks its 0xc00-byte buffer
 004754d0	Radar_CountNear	u16 __cdecl Radar_CountNear(u32 list)	(was Debug_LookupKey) objects of list within g_RadarNearDist (0064b9c8, set by Radar_CollectBlips); 0 if not a radar list
-00475533	Radar_Load	Radar * __cdecl Radar_Load(HalNode **outNode, HalMatrix **outMtx)	creates g_Radar (0064b9d8, Radar in radar.c, 0xdbc bytes)
+00475533	Radar_Load	Radar * __cdecl Radar_Load(HalNode **outNode, HalMatrix **outMtx)	creates g_Radar (0064b9d8, Radar in radar.c, 0xdbc bytes); returns the radar
 00475fb3	Radar_FillColumn	void __cdecl Radar_FillColumn(void *radar, s32 col)	(was Radar_ResetBlips) image column col&31 from the map
 0047616d	Radar_IsEnabled	u8 __cdecl Radar_IsEnabled(void *radar)	+0xdb8: cockpit has ckp_ra
 0047617b	Radar_Update	void __cdecl Radar_Update(void *radar, f32 dt)	scroll one cell, cockpit or HUD placement, terrain fan, marker, pointer, blips
@@ -626,17 +626,17 @@
 # --- src/main/score.c (HUD: cockpit display, score, messages)
 0047a0bb	PlayerAtst_IsBlocked	u8 __cdecl PlayerAtst_IsBlocked(void *vars, f32 dt)	(was PlayerAtst_Footstep) 1 when the next step leaves the level box, hits surface type 1 or an object of list 14; dt unused
 0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 n)	first char of the file name = '0'+n; 1 if the resource exists in g_LevelResGroup, else restored
-0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(void *face, HalObject **obj, s8 flag)	asserts snode->fn->vertex_num == 4; 3 args (Cockpit_InitLights)
+0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(HudFace *face, HalObject **obj, s8 flag)	asserts vertex_num == 4 and face_num == 1; corners sorted by screen x/y; mesh polys -> face+0x20 (Cockpit_InitLights, Hud_Handler)
 0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	sprite poly material id<<16 at +0x28, colour at +0x44; id 0xffff hides (+0x20 |= 0x100)
-0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object: health, shields, score, messages [I]
-0047bbaa	Hud_Layout	void __cdecl Hud_Layout(void *hud)	screen-size dependent [I]
-0047bd10	Hud_DrawHealth	void __cdecl Hud_DrawHealth(void *hud)	[I]
-0047c1af	Hud_UpdateTimers	void __cdecl Hud_UpdateTimers(void *hud)	[I]
-0047c2cc	Hud_PauseInput	void __cdecl Hud_PauseInput(void *hud)	[I]
-0047c45d	Hud_UpdateMenu	void __cdecl Hud_UpdateMenu(void *hud, f32 dt)	in-game pause menu: volume, settings [I]
-0047d455	Hud_Draw	void __cdecl Hud_Draw(void *hud, void *view)	[I]
+0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object (Hud, 0xf64 B in score.c): 1 create, 2 free, 3 update, 4 draw, 5 wipe (data f32 rate), 0xc reset
+0047bbaa	Hud_Layout	void __cdecl Hud_Layout(Hud *h, s32 slot, u16 *tex, s16 (*pos)[2], s16 x, s16 y, f32 scale, u32 flags)	sprite slot at hud+0x3c+slot*0x30; flags 1 unscaled size, 2 unscaled position; colour white
+0047bd10	Hud_DrawHealth	void __cdecl Hud_DrawHealth(Hud *h, f32 dt)	craft icon colours from health (palette 005fa1e8), low-health pulse, damage flash
+0047c1af	Hud_UpdateTimers	void __cdecl Hud_UpdateTimers(Hud *h)	secondary icon (+0xf61) and upgrade level (+0xf62) from g_ProfileSecondary and upgrade bits (name kept)
+0047c2cc	Hud_PauseInput	u8 __cdecl Hud_PauseInput(s32 player, s32 which)	0 up 1 down 2 left 3 right 4 back 5 none 6 select; pad read is always player 0
+0047c45d	Hud_UpdateMenu	void __cdecl Hud_UpdateMenu(Hud *h, f32 dt)	pause menu state machine (open in loop mode 5), goal speech, toggles, volume sliders
+0047d455	Hud_Draw	void __cdecl Hud_Draw(void **drawArgs, Hud *h)	pause menu rows (two layout passes), backdrop quad, spinning logo + canopy; note arg order
 0047eecc	Hud_Create	void __cdecl Hud_Create(void)	00704947 = set goal slots (005fa218 + level*4); HUD object id 0064ba60
 0047ef36	Hud_Reset	void __cdecl Hud_Reset(void)	msg 0xc to the HUD, Radar_Reset
-0047ef53	Hud_ShowMessage	void __cdecl Hud_ShowMessage(s32 *text, u8 a)	00704cbc = *text; msg 5 with &a
+0047ef53	Hud_StartWipe	void __cdecl Hud_StartWipe(u32 *colour, f32 rate)	(was Hud_ShowMessage) screen wipe; colour alpha != 0 wipes out; GameLoop.c Fade_Request
 0047ef78	Player_GetHealthFraction	f32 __cdecl Player_GetHealthFraction(s32 player)	g_Players +0xc4 / +0xc8, 0 when <= 0
 0047efc0	Craft_SpawnSmoke	u16 __cdecl Craft_SpawnSmoke(u16 objId, void *at, f32 life, f32 rate, f32 size)	damage smoke emitter; life < 0: fire sprites; attached unless objId 0xffff

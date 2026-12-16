@@ -60,3 +60,10 @@
 0064ae78	g_CamCutsceneMtx	HalMatrix	tow view follow matrix (Camera_UpdateTowView)
 005f7838	g_TowCamObj	u16	tow cable anchor object for the cutscene camera (0xffff none)
 005f5640	g_ViewportRects	s32[4]	viewport width, height, centre x, centre y
+00704cbc	g_WipeColour	u8[4]	Hud_StartWipe colour; [3] != 0 wipes out (score.c)
+00704cc0	g_HudAlpha	f32	HUD overlay alpha, fades to 0 while paused (score.c)
+00704945	g_GoalsDone	u8	goal bits completed (pause menu "$" rows)
+00704946	g_GoalsHidden	u8	goal bits not listed or read out
+005fa1e8	g_HudHealthPal	u8[5][8]	craft icon colours: [0] crash grace, [1..4] full to empty
+005fa2c0	g_HudMenus	HudMenuItem[]	pause menus 0..4 at 005fa2c0/330/388/430/478, 8 B rows ended by flags 0xffff
+005fa530	g_LogoDir	HalVec3	pause logo light direction (Hud_Draw)
