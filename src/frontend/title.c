@@ -764,7 +764,7 @@ RE_HOOK(0x0045C9B9, Ending_CreateShuttle);
 RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
 RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
 RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
-RE_FUNC(0x00414850, void, __cdecl, Glow_LoadTexture, (const char* name));
+RE_FUNC(0x00414850, u16, __cdecl, Glow_LoadTexture, (const char* name));
 RE_FUNC(0x0046D250, void, __cdecl, Node_InitPool, (void));
 RE_FUNC(0x0046D9C8, void, __cdecl, Obj_InitPool, (void));
 RE_FUNC(0x00466160, void, __cdecl, ObjLists_Create, (void));
@@ -801,6 +801,52 @@ void __cdecl Ending_LoadLevel(void)
     Particle_Init();
 }
 RE_HOOK(0x0045C823, Ending_LoadLevel);
+
+void __cdecl Shadow_CreateMaterials(f32 scale);   // backdrop.c
+RE_FUNC(0x004339A3, void, __cdecl, Font_LoadEffectMaterials, (s8 skipSolid));
+
+// 004500a3: set up the gold medal screen: 640x480 view with the borders off, three layer pools (0x40,
+// 8, 8), the "frontend/gold_TM" material (kept at 0x64a974, asserted valid), fonts 5, 8 and 11
+// (5's layers 8/10/12 get the pale colour and priority 0x19, 8 gets the centred line offset and a
+// glow (font 8, layer 14) in the second colour), centre-mode layout, models, speech, shadows.
+void __cdecl Title_InitGoldMedals(void)
+{
+    Frontend_SetViewport(0x1e0, 0xf0);
+    hal_SetBorderFlagA(0);
+    hal_SetDefaultRenderMode(0);
+    hal_IsRenderReady();
+    hal_MtxIdentity((HalMatrix*)0x0064A5D4);
+    g_FrontendPool = LayerPool_Create(0x40);
+    g_FrontendPool2 = LayerPool_Create(8);
+    RE_GLOBAL(0x00649708, LayerPool*) = LayerPool_Create(8);
+    g_RenderFrameCount = 0;
+    TexAnim_Init(4);
+    RE_GLOBAL(0x0064A974, u16) = Glow_LoadTexture("frontend/gold_TM");
+    FRONTEND_ASSERT(RE_GLOBAL(0x0064A974, u16) != 0xffff, "RefMat != HAL_MATERR", "title.c", 0xb9c);
+    Font_LoadEffectMaterials(1);
+    Font_Load(g_FrontendPool, 5, 0xd, 0x20);
+    Font_Load(g_FrontendPool, 8, 0x11, 0x400);
+    Font_Load(RE_GLOBAL(0x00649708, LayerPool*), 0xb, 8, 0x200);
+    Font_AddLayersToPool(0xb, 0x14);
+    Font_SetLayerColour(5, 8, (u8*)0x005F29B8);
+    Font_SetLayerColour(5, 10, (u8*)0x005F29B8);
+    Font_SetLayerColour(5, 12, (u8*)0x005F29B8);
+    Font_AddLayersToPool(8, 0x14);
+    Font_AddLayersToPool(5, 0x14);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 8), 0x19);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 10), 0x19);
+    LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 12), 0x19);
+    Font_SetLineOffsetFn((void*)Title_GetTextWidth);
+    RE_GLOBAL(0x006493EC, FontGlow*) = FontGlow_Create(8, 0x28, 0xe, -0x108, -0x80, 0xb4, 1.35f);
+    Font_SetLayerColour(8, 0xe, (u8*)0x005F29BC);
+    Font_SetLayoutMode(2, 0x280, 0);
+    Model_InitSystem();
+    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+    RE_GLOBAL(0x0064A960, u32) = 0;
+    Shadow_CreateMaterials(150.0f);
+    Frontend_NoOp1();
+}
+RE_HOOK(0x004500A3, Title_InitGoldMedals);
 
 // 00455909: fade the letter sprites of a title text: while alpha < 1 every letter of both rows
 // (29 sprites of 0x38 bytes at +0x140 and +0x798) gets the alpha in all four vertex colours, and
@@ -1830,7 +1876,6 @@ void __cdecl SaveSlots_Load(void)
 RE_HOOK(0x0044F0C8, SaveSlots_Load);
 
 RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
-RE_FUNC(0x004500A3, void, __cdecl, Title_InitGoldMedals, (void));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
 void __cdecl Scroller_RequestStop(Scroller* s);
 void __cdecl Medal_LoadRequirements(void);
