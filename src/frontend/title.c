@@ -1543,6 +1543,54 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
 }
 RE_HOOK(0x004586BE, Tally_BuildText);
 
+
+
+// 0044ed23: build the title logo: the 64x32 "logo" backdrop (scale 1.075 * 1.25), a copy of its layer at
+// 0x649808 (the shadow, offset +5/+5, black, with its own tile map "LogoShadowLayer.map" that is 0xffff
+// everywhere except the last row/column) and the 32x32 "the_headN" pilot head, N chosen by the highest
+// set progress bit among 0x80..0x40000.
+void __cdecl Title_CreateLogo(void)
+{
+    RE_GLOBAL(0x006497F8, Backdrop*) = Backdrop_CreateBlank("logo", 0x40, 0x20, 0);
+    FontLayer* l = Backdrop_GetLayer(RE_GLOBAL(0x006497F8, Backdrop*));
+    l->flags |= 3;
+    l->scaleY = 1.075f;
+    l->scaleX = 1.075f;
+    l->scaleX = l->scaleX * 1.25f;
+    Backdrop_SetPosition(RE_GLOBAL(0x006497F8, Backdrop*), (s16)(s32)((double)-194.0f * (double)l->scaleX), -197);
+    LayerPool_Add(RE_GLOBAL(0x006493E0, LayerPool*), l, 0x23);
+    FontLayer* shadow = (FontLayer*)0x00649808;
+    hal_MemCopy(shadow, l, 0x30);
+    shadow->x = l->x + 5.0f;
+    shadow->y = l->y + 5.0f;
+    shadow->rgba[0] = 0;
+    shadow->rgba[1] = 0;
+    shadow->rgba[2] = 0;
+    shadow->rgba[3] = 0;
+    shadow->materials = (u16*)gsys_malloc((u32)l->numChars * 2 * l->unk_0a, 0);
+    FRONTEND_ASSERT(shadow->materials != NULL, "LogoShadowLayer.map", "title.c", 0x9fd);
+    hal_MemCopy(shadow->materials, l->materials, (u32)l->numChars * 2 * l->unk_0a);
+    for (u16 y = 0; y < l->unk_0a - 1; y++)
+        for (u16 x = 0; x < l->numChars - 1; x++)
+            shadow->materials[(u32)y * l->numChars + x] = 0xffff;
+    LayerPool_Add(RE_GLOBAL(0x006493E0, LayerPool*), shadow, 0x25);
+
+    u16 head = 0;
+    u32 prog = RE_GLOBAL(0x00704248, u32);
+    for (u16 k = 0; k < 12; k++)
+        if (prog & (0x80u << k))
+            head = k + 1;
+    char name[16];
+    crt_sprintf(name, "the_head%d", (s32)head);
+    RE_GLOBAL(0x0064A87C, Backdrop*) = Backdrop_CreateBlank(name, 0x20, 0x20, 0);
+    FRONTEND_ASSERT(RE_GLOBAL(0x0064A87C, Backdrop*) != NULL, "SkywalkerHead", "title.c", 0xa13);
+    l = Backdrop_GetLayer(RE_GLOBAL(0x0064A87C, Backdrop*));
+    l->flags |= 3;
+    Backdrop_SetPosition(RE_GLOBAL(0x0064A87C, Backdrop*), 0xa4, -150);
+    LayerPool_Add(RE_GLOBAL(0x006493E0, LayerPool*), l, 0x22);
+}
+RE_HOOK(0x0044ED23, Title_CreateLogo);
+
 RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
 RE_FUNC(0x004500A3, void, __cdecl, Title_InitGoldMedals, (void));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
