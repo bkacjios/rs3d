@@ -940,7 +940,7 @@ void __cdecl Slider_SetStyle(s8 style)
 RE_HOOK(0x00456EE0, Slider_SetStyle);
 
 // 0045b6f9: intro caption layers (font 9, layers 0..9). Layer 8 sits at x = 0x25 - 0x140, the others at
-// x = 0x100 - 0x140; y comes from a table shifted up by 0x50 on the non-low-memory path. Text rows
+// x = -0x140 (the original's `and al,0xdb` masks only the low byte: -1 -> -0x25, + 0x25 = 0); y comes from a table shifted up by 0x50 on the non-low-memory path. Text rows
 // are chosen by Frontend_IsLowMemory (two tables of 10 string pointers at 0x5f2ed0).
 void __cdecl Intro_InitView(void)
 {
@@ -950,7 +950,7 @@ void __cdecl Intro_InitView(void)
     u8 row = Frontend_IsLowMemory() ? 1 : 0;
     Font_SetLayoutMode(2, 0x280, 0);
     for (u8 i = 0; i < 10; i++) {
-        s16 x = (s16)((i != 8 ? 0x100 : 0x25) - 0x140);
+        s16 x = (s16)((i != 8 ? 0 : 0x25) - 0x140);
         s16 y = (s16)(ys[i] - 0x14 - yoff);
         char* text = RE_ARRAY(0x005F2ED0, char*)[row * 10 + i];
         Font_SetText(9, text, i, x, y);
