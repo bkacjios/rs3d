@@ -420,23 +420,31 @@ void __fastcall hal_QuatMul(HalQuat* a, HalQuat* b, HalQuat* out)
 RE_HOOK(0x00568d10, hal_QuatMul);
 
 // 00568f60: spherical interpolation, out = slerp(a, b, t). Intermediate values stay in x87
-// registers in the original; the angle and sine are rounded to double. The CRT acos at 005a3e10
-// is replaced with libm acos.
+// registers; the angle and sine are rounded to double. The arc cosine is the EXE's CRT function (005a3e10, argument and
+// result in st(0)).
 // Quirk kept: when a.b is close to -1 (opposite quaternions) the original builds the orthogonal
 // quaternion (-a.y, a.x, -a.w, a.z) into out and blends towards it with sin() over a quarter
 // turn, and the w component of out is left as a.z (it is not blended).
+static inline x87 crt_CIacos(x87 x)
+{
+    x87 r;
+    __asm__ volatile("call *%2" : "=t"(r) : "0"(x), "r"(0x005a3e10)
+                     : "eax", "ecx", "edx", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)", "memory", "cc");
+    return r;
+}
+
 void __fastcall hal_QuatSlerp(HalQuat* a, HalQuat* b, f32 t, HalQuat* out)
 {
-    double dot = (double)((x87)a->z * b->z + (x87)a->y * b->y + (x87)a->w * b->w + (x87)a->x * b->x);
-    // (the original sums in the order z, y, w(+0xc), x; only rounding noise differs)
-    if (dot + 1.0 > 1e-5) {
+    x87 dotx = (x87)a->y * b->y + (x87)a->x * b->x + (x87)b->z * a->z + (x87)a->w * b->w;
+    volatile double dot = (double)dotx;     // only the first test uses the unrounded sum
+    if (dotx + (x87)1.0 > (x87)1e-5) {
         x87 s1, s2; // weight of a, weight of b
-        if (1.0 - dot <= 1e-5) {
+        if (!((x87)1.0 - dot > (x87)1e-5)) {
             s1 = (x87)1.0f - (x87)t;
             s2 = (x87)t;
         } else {
-            double theta = acos(dot);
-            double sn = (double)x87_sqrt((x87)(1.0 - dot * dot));
+            volatile double theta = (double)crt_CIacos(dot);
+            volatile double sn = (double)x87_sqrt((x87)1.0 - (x87)dot * dot);
             s1 = x87_sin(((x87)1.0f - (x87)t) * theta / sn);
             s2 = x87_sin((x87)t * theta / sn);
         }
@@ -525,7 +533,7 @@ u32 __fastcall hal_SphereInView(void* camera, HalMatrix* m, HalVec3* center, f32
     HalVec3 axis;
     static const HalVec3 kDiag = {0.57735026f, 0.57735026f, 0.57735026f}; // 0063af60
     hal_MtxRotateVector(m, (HalVec3*)&kDiag, &axis);
-    f32 r = sqrtf(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z) * radius;
+    volatile f32 r = (f32)(x87_sqrt((x87)axis.z * axis.z + (x87)axis.y * axis.y + (x87)axis.x * axis.x) * radius);
     if (p.z + r <= 0.0f)
         return 0;
     f32 z = p.z < zNear ? zNear : p.z; // sphere centre clamped to the near plane
