@@ -409,11 +409,12 @@ void __cdecl Ctrl_DecayMouseAxis(f32 dt, s16 delta, f32* axis, f32* timer)
     } else if (t > 0.0) {
         *timer = *timer - dt;
     }
-    if (t >= 0.6 && t <= 0.9)
+    // the thresholds are the original f64 constants (0.3 and 0.6 one ulp up, 0.9 one ulp down)
+    if (t >= 0.6000000000000001 && t <= 0.8999999999999999)
         *axis = (f32)(*axis * 0.75);
-    else if (t >= 0.3 && t <= 0.6)
+    else if (t >= 0.30000000000000004 && t <= 0.6000000000000001)
         *axis = (f32)(*axis * 0.5);
-    else if (t >= 0.0 && t <= 0.3)
+    else if (t >= 0.0 && t <= 0.30000000000000004)
         *axis = (f32)(*axis * 0.25);
     else if (t <= 0.0f)
         *axis = 0.0f;

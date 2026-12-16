@@ -446,7 +446,7 @@ void __fastcall hal_QuatSlerp(HalQuat* a, HalQuat* b, f32 t, HalQuat* out)
         out->w = (f32)((x87)a->w * s1 + (x87)b->w * s2);
         return;
     }
-    const double kQuarterTurn = 1.5707963267948966; // 005e2e78
+    const double kQuarterTurn = 1.570796327; // 005e2e78 (the original constant has only these digits)
     out->x = -a->y;
     out->y = a->x;
     out->z = -a->w;

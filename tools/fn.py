@@ -188,8 +188,17 @@ def f32(bits):
     return struct.unpack('<f', struct.pack('<I', bits))[0]
 
 
-def short_float(v):
-    s = '%.7g' % v
+def short_float(v, size=8):
+    """Shortest decimal that gives exactly the same constant (size 4 = f32, 8 = f64): safe to copy into C."""
+    s = repr(v)
+    if size == 4:
+        for digits in range(1, 10):
+            s = '%.*g' % (digits, v)
+            try:
+                if struct.pack('<f', float(s)) == struct.pack('<f', v):
+                    break
+            except OverflowError:       # rounded up past FLT_MAX: needs more digits
+                pass
     if 'e' not in s and '.' not in s and 'inf' not in s and 'nan' not in s:
         s += '.0'
     return s
@@ -476,7 +485,7 @@ def main():
                     init = sec and va - sec[1] + 8 <= sec[4]
                     if b and (ro or (init and va not in S.glob)):
                         v = struct.unpack('<f', b[:4])[0] if mm.group(1) == 'f32' else struct.unpack('<d', b)[0]
-                        note.append('=' + short_float(v) + ('' if ro else '?'))
+                        note.append('=' + short_float(v, 4 if mm.group(1) == 'f32' else 8) + ('' if ro else '?'))
             # absolute addresses -> names; immediates -> strings/floats
             def sub_addr(mm):
                 v = int(mm.group(0), 16)
