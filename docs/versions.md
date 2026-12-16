@@ -59,9 +59,19 @@ compiler output. Nothing was run. Names are those of this source.
   the mission result picture is chosen by `\LANGID` (de, fr, sp, it), and the launcher scripts moved to `*_P.slb` files in
   the new `BUNDLE.002`.
 
+**Data tables**
+
+The tables in `.rdata` and `.data` were aligned and compared too. No existing gameplay number changed: craft, weapons,
+enemies and levels have the values they had. What is new there is for craft type 8 (its handler pointer, speeds, camera
+limits, engine sound), whose entries are zero or absent in 1.0, so 1.0 has the handler's code but nothing that points to
+it. The other changes are texts, file names and the DirectX library's own constants.
+
 **Smaller changes**
 
 - `Save_StoreCurrent` uses the Windows date and time formats instead of the C library's.
+- `FettText_GetValue` knows one more kind of value, and `TextTable_Load` returns 0 instead of 1 on one path.
+- `Bridge_SetBriefingText` tests other progress flags, and `Bridge_Update` / `Ending_Run` were reordered; the effect of
+  these on screen has not been worked out.
 - `Settings_ResetDefaults` and `Shell_InitFettDefaults` no longer change a setting on 200 MHz machines with a Glide card;
   the test is now `Shell_IsFastMachine`.
 - `Intro_Run` no longer loads a Nintendo 64 Controller Pak model (`frontend/mempak`). Unused helmet and controller model
