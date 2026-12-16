@@ -810,20 +810,20 @@
 005b8f90	Bitmap_OutlineRect	void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 value)	XOR outline of a rectangle (guess name); the text editor's cursor
 005ba223	Bitmap_XorHLine	void __cdecl Bitmap_XorHLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, u8 value)	XORs a clipped horizontal run of pixels (guess name)
 005ba32d	Bitmap_XorVLine	void __cdecl Bitmap_XorVLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 h, u8 value)	XORs a clipped vertical run of pixels (guess name); no check for h < 0 after clipping
-005b87d0	FUN_005b87d0	void FUN_005b87d0()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8825	FUN_005b8825	void FUN_005b8825()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b884b	FUN_005b884b	void FUN_005b884b()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8963	FUN_005b8963	void FUN_005b8963()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b89a6	FUN_005b89a6	void FUN_005b89a6()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8a24	FUN_005b8a24	void FUN_005b8a24()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8a4a	FUN_005b8a4a	void FUN_005b8a4a()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8a7e	FUN_005b8a7e	void FUN_005b8a7e()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8b28	FUN_005b8b28	void FUN_005b8b28()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8be8	FUN_005b8be8	void FUN_005b8be8()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8c13	FUN_005b8c13	void FUN_005b8c13()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8c20	FUN_005b8c20	void FUN_005b8c20()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8c30	FUN_005b8c30	void FUN_005b8c30()	INSANE window / bitmap code in the CRT address range; unnamed yet
-005b8c4b	FUN_005b8c4b	void FUN_005b8c4b()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b87d0	VirtHerc_Register	s32 __cdecl VirtHerc_Register(LecShareHost *host, void *param)	"LECMODULE=insane_virtherc" register (published with "VIRTHERC=insane"); sets the screen to 80 x 25; entry of the register list at 0x60d570
+005b8825	VirtHerc_Unregister	void __cdecl VirtHerc_Unregister(void)	unpublishes both tables
+005b884b	VirtHerc_Startup	s32 __cdecl VirtHerc_Startup(void)	acquires MEMORY.workspace / BITMAP.storage, creates the (cols + 2) x rows 8-bit text bitmap, fills it with blanks and a NUL at column width - 2; -1 without services
+005b8963	VirtHerc_Shutdown	void __cdecl VirtHerc_Shutdown(void)	frees the bitmap, releases both services
+005b89a6	VirtHerc_SetCursor	void __cdecl VirtHerc_SetCursor(s32 x, s32 y)	service slot 0: sets the cursor with unsigned clamps (negative becomes the last column / row)
+005b8a24	VirtHerc_GetCursor	void __cdecl VirtHerc_GetCursor(s32 *x, s32 *y)	slot 1; either pointer may be NULL
+005b8a4a	VirtHerc_PutChar	void __cdecl VirtHerc_PutChar(s32 ch)	slot 2: stores a character at the cursor and advances (with wrap)
+005b8a7e	VirtHerc_Printf	void __cdecl VirtHerc_Printf(const char *fmt, ...)	slot 3: vsprintf into 0x703124 and print; '\n' starts a line, long lines wrap
+005b8b28	VirtHerc_PrintfClip	void __cdecl VirtHerc_PrintfClip(const char *fmt, ...)	slot 4: as Printf but without wrapping, output stops at the last column
+005b8be8	VirtHerc_FillRect	void __cdecl VirtHerc_FillRect(s32 x, s32 y, s32 w, s32 h, s32 ch)	slot 5: Bitmap_FillRect of the screen without clip, character as signed byte
+005b8c13	VirtHerc_GetRows	s32 __cdecl VirtHerc_GetRows(void)	slot 6
+005b8c20	VirtHerc_GetCols	s32 __cdecl VirtHerc_GetCols(void)	slot 7: bitmap width - 2
+005b8c30	VirtHerc_GetRowPtr	u8 *__cdecl VirtHerc_GetRowPtr(s32 row)	slot 8: text of a row
+005b8c4b	VirtHerc_Advance	void __cdecl VirtHerc_Advance(s32 newline, s32 wrap)	internal: next cell / new line; scrolls the screen up when past the last row
 005b8d30	FUN_005b8d30	void FUN_005b8d30()	INSANE window / bitmap code in the CRT address range; unnamed yet
 005b8df0	FUN_005b8df0	void FUN_005b8df0()	INSANE window / bitmap code in the CRT address range; unnamed yet
 005b9050	FUN_005b9050	void FUN_005b9050()	INSANE window / bitmap code in the CRT address range; unnamed yet
