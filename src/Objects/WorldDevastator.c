@@ -1168,7 +1168,7 @@ RE_HOOK(0x004BF142, Devastator_ShieldGenHandler);
 // garbage that the created handler overwrites or never reads); our C leaves the same parts unset. The differential test
 // compares only the written bytes (stub kind 'X', see tools/missions/diff/stub.h).
 s32 __cdecl Shield_FxHandler(GameObj* obj, s16 msg, void* data);   // Shield.c (the shield glow that follows a hull part)
-RE_FUNC(0x004BC67C, s32, __cdecl, Devastator_TurretHandler, (GameObj* obj, s16 msg, void* data));   // (not ported yet)
+s32 __cdecl Devastator_TurretHandler(GameObj* obj, s16 msg, void* data);
 RE_FUNC(0x0047244E, u8, __cdecl, Dev_LocatorIterFirst, (ModelInst* inst, void* iter));
 RE_FUNC(0x004724C7, u8, __cdecl, Dev_LocatorIterNext, (void* iter));
 RE_FUNC(0x0059E470, int, __cdecl, Dev_sprintf, (char* dst, const char* fmt, ...));
@@ -1710,3 +1710,222 @@ s32 __cdecl Devastator_Handler(GameObj* obj, s16 msg, void* data)
     return 1;
 }
 RE_HOOK(0x004B8FA2, Devastator_Handler);
+
+// ---- round 12: Devastator_TurretHandler -------------------------------------------------------------------------------
+// The three node names of a gun kind (yaw, pitch, third node) are pointers in front of its table row (the table at 0x6004B4
+// starts with the aim offset, the names lie 0xc bytes before it: row k + 0x30 of the previous row, see DevastatorKind).
+#define DevNodeName(kind, i) (*(const char**)((u8*)&g_DevKinds[(s32)(kind)] - 0xc + (i) * 4))
+
+// 0x004BC67C: handler of the hull's turrets (kinds 0 "tpt", 1 "btg", 2 "sdh", 3 "spt", 4 "btm"; made by UpdateGroundTargets,
+// creation data DevTurretInit). Vars (in the object's small memory block): +0 frame, +0x24 velocity (the hull's), +0x30 model,
+// +0x34 actor record of the kind, +0x38 AI, +0x3c / +0x40 / +0x44 yaw / pitch / third node (their records +0x48 / +0x4c /
+// +0x50), +0x54 matrix of the turret relative to the hull, +0x84 scale, +0x88 draw radius, +0x8c yaw, +0x90 pitch, +0x9c
+// recoil, +0xa4 kind, +0xa6 hull object, +0xa8 / +0xaa object list nodes, +0xac state (0 alive, 1 dying), +0xb0 explosion timer,
+// +0xb4 explosions left. Dying: three small explosions at random points of the turret 0..2 frames apart, then a big one and
+// the object is deleted. The hull is told of the death with a note (kind 0xf, word 2 = 0).
+s32 __cdecl Devastator_TurretHandler(GameObj* obj, s16 msg, void* data)
+{
+    u8* vars = (u8*)obj->mem;
+    switch ((u16)msg) {
+    case MSG_CREATE: {
+        u8* a = (u8*)data;
+        const char* modelName = NULL;
+        if ((obj->flags & 1) != 0)
+            Assert_Fail("sizeof(WDEV_GUN_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kDevFile, 0x8da);
+        VarAt(u32, vars, 0x34) = *(u32*)a;
+        switch ((s32)*(s16*)(a + 0x3a)) {
+        case 0: modelName = "tpt"; break;
+        case 1: modelName = "btg"; break;
+        case 2: modelName = "sdh"; break;
+        case 3: modelName = "spt"; break;
+        case 4: modelName = "btm"; break;
+        }
+        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
+        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+            Assert_Fail("wgun->inst != NULL", kDevFile, 0x8e8);
+        VarAt(u16, vars, 0xa4) = *(u16*)(a + 0x3a);
+        memcpy(vars, a + 4, 0x30);
+        VarAt(u32, vars, 0x2c) = 0;
+        VarAt(u32, vars, 0x28) = 0;
+        VarAt(u32, vars, 0x24) = 0;
+        volatile f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
+        VarAt(f32, vars, 0x84) = inv * *(f32*)(a + 0x34);
+        Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x84));
+        obj->frame = vars;
+        obj->inst = VarAt(ModelInst*, vars, 0x30);
+        VarAt(u16, vars, 0xa8) = List_Insert(g_ObjLists[14], obj);
+        VarAt(u16, vars, 0xaa) = List_Insert(g_ObjLists[6], obj);
+        VarAt(void*, vars, 0x3c) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), DevNodeName(VarAt(s16, vars, 0xa4), 0), (void**)(vars + 0x48));
+        VarAt(void*, vars, 0x40) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), DevNodeName(VarAt(s16, vars, 0xa4), 1), (void**)(vars + 0x4c));
+        VarAt(void*, vars, 0x44) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), DevNodeName(VarAt(s16, vars, 0xa4), 2), (void**)(vars + 0x50));
+        VarAt(u32, vars, 0x8c) = 0;
+        VarAt(u32, vars, 0x90) = 0;
+        VarAt(f32, vars, 0x88) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x84);
+        AiSys_Create((AiRec**)(vars + 0x38), 0, obj, (void*)Devastator_OnAiReset_B, NULL);
+        VarAt(u16, vars, 0xa6) = *(u16*)(a + 0x38);
+        ObjFrame* hull = Obj_GetFrame(*(u16*)(a + 0x38));
+        HalMatrix hullM, inv2;
+        f32 rel[9];
+        Frame_ToMatrix(&hullM, hull, 1.0f);
+        ((f32*)&hullM)[11] = 0.0f;   // (the translation row is cleared: a pure rotation)
+        ((f32*)&hullM)[10] = 0.0f;
+        ((f32*)&hullM)[9] = 0.0f;
+        hal_MtxInverse(&inv2, &hullM);
+        HalVec3 d;
+        volatile f32 dx = VarAt(f32, vars, 0) - hull->pos.x;
+        volatile f32 dy = VarAt(f32, vars, 4) - hull->pos.y;
+        volatile f32 dz = VarAt(f32, vars, 8) - hull->pos.z;
+        d.x = dx; d.y = dy; d.z = dz;
+        hal_MtxTransformPoint(&inv2, &d, (HalVec3*)(rel + 0));
+        hal_MtxTransformPoint(&inv2, (HalVec3*)(vars + 0xc), (HalVec3*)(rel + 3));
+        hal_MtxTransformPoint(&inv2, (HalVec3*)(vars + 0x18), (HalVec3*)(rel + 6));
+        Frame_ToMatrix((HalMatrix*)(vars + 0x54), (ObjFrame*)rel, 1.0f);
+        break;
+    }
+    case MSG_DESTROY:
+        AiSys_Destroy((AiRec**)(vars + 0x38));
+        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        break;
+    case MSG_UPDATE: {
+        f32 dt = *(f32*)data;
+        ObjFrame* hull = Obj_GetFrame(VarAt(u16, vars, 0xa6));
+        HalMatrix hullM, world;
+        Frame_ToMatrix(&hullM, hull, 1.0f);
+        hal_MtxMul(&hullM, (HalMatrix*)(vars + 0x54), &world);
+        Frame_FromMatrix((ObjFrame*)vars, &world);
+        VarAt(u32, vars, 0x24) = *(u32*)((u8*)hull + 0x24);
+        VarAt(u32, vars, 0x28) = *(u32*)((u8*)hull + 0x28);
+        VarAt(u32, vars, 0x2c) = *(u32*)((u8*)hull + 0x2c);
+        u8* a = VarAt(u8*, vars, 0x34);
+        switch ((s32)VarAt(s16, vars, 0xac)) {
+        case 0:
+            Devastator_UpdateTimers(vars, dt * 4.0f);
+            Ai_SelectTarget(VarAt(AiRec*, vars, 0x38), *(s32*)(a + 0x7c), *(s32*)(a + 0x80), dt);
+            Devastator_UpdateMove(vars, dt);
+            if (Devastator_UpdateFollowLeader(vars) == 1)
+                Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
+            break;
+        case 1:
+            Devastator_UpdateTimers(vars, dt * 4.0f);
+            VarAt(volatile f32, vars, 0xb0) = VarAt(f32, vars, 0xb0) - dt;
+            if (VarAt(f32, vars, 0xb0) > 0.0f)
+                break;
+            VarAt(s16, vars, 0xb4) = VarAt(s16, vars, 0xb4) - 1;
+            if (VarAt(s16, vars, 0xb4) <= 0) {
+                Explosion_Spawn((HalVec3*)vars, VarAt(f32, vars, 0x88) * 5.0f);
+                sndAddEmitter(NULL, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 24.0f, 0.6f, 0, 0x22, 0x7d, 0x50);
+                Obj_Delete(obj->id);
+                return 1;
+            }
+            VarAt(f32, vars, 0xb0) = (f32)(crt_rand() % 3) * 0.033333335f;
+            sndAddEmitter(NULL, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 24.0f, 0.4f, 0, 0x2a, 0x7e, 0x3c);
+            {
+                // a small explosion at a random point within +-radius / 2 of the turret (the y offset is always downward)
+                f32 p[3];
+                s32 n = crt_rand() & 0x7f;
+                p[0] = ((f32)n - 64.0f) / (64.0f / (VarAt(f32, vars, 0x88) / 2.0f)) + VarAt(f32, vars, 0);
+                volatile double y0 = VarAt(f32, vars, 4);
+                n = crt_rand() & 0x7f;
+                p[1] = (f32)(y0 - crt_fabs((double)(((f32)n - 64.0f) / (64.0f / (VarAt(f32, vars, 0x88) / 2.0f)))));
+                n = crt_rand() & 0x7f;
+                p[2] = ((f32)n - 64.0f) / (64.0f / (VarAt(f32, vars, 0x88) / 2.0f)) + VarAt(f32, vars, 8);
+                Explosion_SpawnSmall((HalVec3*)p);
+            }
+            break;
+        }
+        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        break;
+    }
+    case MSG_DRAW: {
+        void** args = (void**)data;
+        ModelInst* inst = VarAt(ModelInst*, vars, 0x30);
+        Frame_ToMatrix((HalMatrix*)((u8*)inst + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x84));
+        HalMatrix* m;
+        u8* info;
+        switch ((s32)VarAt(s16, vars, 0xa4)) {
+        case 2:   // pitch node: pitch then yaw; third node: recoil
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x40) + 0x1c);
+            info = VarAt(u8*, vars, 0x4c);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateX(m, VarAt(f32, vars, 0x90));
+            hal_MtxRotateY(m, VarAt(f32, vars, 0x8c));
+            Obj_NodeMatrixEnd(m, info);
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x44) + 0x1c);
+            info = VarAt(u8*, vars, 0x50);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, VarAt(f32, vars, 0x9c) * DevKind(vars)->unk2c);
+            Obj_NodeMatrixEnd(m, info);
+            break;
+        case 4:   // yaw node, pitch node, third node pitched with the second
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x3c) + 0x1c);
+            info = VarAt(u8*, vars, 0x48);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateY(m, VarAt(f32, vars, 0x8c));
+            Obj_NodeMatrixEnd(m, info);
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x40) + 0x1c);
+            info = VarAt(u8*, vars, 0x4c);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateX(m, VarAt(f32, vars, 0x90));
+            Obj_NodeMatrixEnd(m, info);
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x44) + 0x1c);
+            info = VarAt(u8*, vars, 0x50);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateX(m, VarAt(f32, vars, 0x90));
+            Obj_NodeMatrixEnd(m, info);
+            break;
+        default:   // yaw node, pitch node, third node: recoil
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x3c) + 0x1c);
+            info = VarAt(u8*, vars, 0x48);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateY(m, VarAt(f32, vars, 0x8c));
+            Obj_NodeMatrixEnd(m, info);
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x40) + 0x1c);
+            info = VarAt(u8*, vars, 0x4c);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateX(m, VarAt(f32, vars, 0x90));
+            Obj_NodeMatrixEnd(m, info);
+            m = (HalMatrix*)(VarAt(u8*, vars, 0x44) + 0x1c);
+            info = VarAt(u8*, vars, 0x50);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, VarAt(f32, vars, 0x9c) * DevKind(vars)->unk2c);
+            Obj_NodeMatrixEnd(m, info);
+            break;
+        }
+        Model_Draw(args[0], inst, (ObjFrame*)vars, VarAt(f32, vars, 0x88));
+        break;
+    }
+    case MSG_HIT: {   // data = the hit record (+0 shot object, +6 damage)
+        u8* hit = (u8*)data;
+        if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
+            Sfx_SpawnImpactByType(hit);
+            sndAddEmitter(NULL, (HalVec3*)vars, (HalVec3*)(vars + 0x24), 24.0f, 0.4f, 0, 0x2a, 0x7e, 0x3c);
+            if (!(Ai_SubHealth(VarAt(AiRec*, vars, 0x38), *(u16*)(hit + 6)) > 0)) {
+                VarAt(u16, vars, 0xac) = 1;
+                VarAt(u16, vars, 0xb4) = 3;
+                VarAt(u32, vars, 0xb0) = 0;
+                Node_Remove(VarAt(u16, vars, 0xa8), obj);
+                Node_Remove(VarAt(u16, vars, 0xaa), obj);
+                List_Insert(g_ObjLists[10], obj);
+                u8* a = VarAt(u8*, vars, 0x34);
+                Actor_ApplyFlags(*(s32*)(a + 0x6c), *(s32*)(a + 0x70), *(s32*)(a + 0x64), *(s32*)(a + 0x68), *(s32*)(a + 0x74),
+                                 *(s32*)(a + 0x78));
+                Ai_ClearTarget(VarAt(AiRec*, vars, 0x38));
+                Obj_SetFlag10(obj);
+                u8 note[0x20];
+                note[0x18] = 0xf;
+                *(u16*)(note + 0) = obj->id;
+                *(u16*)(note + 2) = 0;
+                msg_SendToList(VarAt(u16, vars, 0xa6), 9, note);
+            }
+        }
+        if (*(u16*)hit != 0xffff)
+            Obj_Delete(*(u16*)hit);
+        break;
+    }
+    case 7:
+        Ai_ForwardHit(obj, data);
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x004BC67C, Devastator_TurretHandler);

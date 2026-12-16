@@ -34,7 +34,7 @@ static Ov OV[] = {
   {"SfxObj_GetWorldMatrix", 0, ov_wm}, {"SfxObj_Detach", 0, ov_detach}, {"Model_FindNode", 0, ov_node}, {"Sfx_GetObjectFace", 14}, {"AiMove_SteerToward", 8}, {"World_GetHeight", 0, 0, ov_height}, {"World_GetSurfaceType", 0, ov_surf},
 };
 static void ah(const char* e, const char* f, int l) { Rec* r = &LG[cur][NL[cur]++]; r->spec = NSP - 1; r->n = 1; r->fm = 0; r->w[0] = l; }
-static FnMap FM[] = {{(void*)Devastator_OnAiReset_A, 0x4ba556}, {(void*)Devastator_VortexHandler, 0x4bf9f8}, {(void*)Devastator_ShieldGenHandler, 0x4bf142}, {(void*)Shield_FxHandler, 0x4a7327}, {(void*)Devastator_DebrisHandler, 0x4bc353}};
+static FnMap FM[] = {{(void*)Devastator_OnAiReset_A, 0x4ba556}, {(void*)Devastator_VortexHandler, 0x4bf9f8}, {(void*)Devastator_ShieldGenHandler, 0x4bf142}, {(void*)Shield_FxHandler, 0x4a7327}, {(void*)Devastator_TurretHandler, 0x4bc67c}, {(void*)Devastator_DebrisHandler, 0x4bc353}};
 static u32 vars_at, obj_at, actor_at;
 static const char* const secnames[] = {"f_a1", "f_b2", "f_c3", "f_d4", "f_e5", "f_f0", "g_x2", "fx_1", "f_a2", "f_a3", "f_a4"};
 static void unitv(f32* v) { do { for (int i = 0; i < 3; i++) v[i] = frnd(-1, 1); } while (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 0.05f); f32 l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); for (int i = 0; i < 3; i++) v[i] /= l; }

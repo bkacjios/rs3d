@@ -14,3 +14,5 @@ grep -h 'Ai_TargetInPlayerRange\|AiGroup_\|Ai_TargetInRange' thunks_atat_h.inc >
 sort -u thunks_dev_h.inc -o thunks_dev_h.inc
 echo '__asm__(".weak Shield_FxHandler\nShield_FxHandler: movl $0x4a7327,%eax\n jmp *%eax\n");' >> thunks_dev_h.inc
 sort -u thunks_dev_h.inc -o thunks_dev_h.inc
+cat thunks_dev_hd.inc >> thunks_dev_h.inc; sort -u thunks_dev_h.inc -o thunks_dev_h.inc   # (Devastator_Handler is compiled in too)
+cat thunks_dev_h.inc thunks_dev_hd.inc thunks_dev_ht.inc 2>/dev/null | sort -u > thunks_dev_h.tmp && mv thunks_dev_h.tmp thunks_dev_h.inc   # (all three tests compile the whole file: union of the callee thunks)

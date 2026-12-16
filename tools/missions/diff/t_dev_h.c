@@ -34,7 +34,7 @@ static Ov OV[] = {
 };
 static void ah(const char* e, const char* f, int l) { Rec* r = &LG[cur][NL[cur]++]; r->spec = NSP - 1; r->n = 1; r->fm = 0; r->w[0] = l; }
 #define FMN(n, a) {(void*)Devastator_##n, a}
-static FnMap FM[] = {FMN(AimGun_A, 0x4be329), FMN(AimGun_B, 0x4be4dc), FMN(AimGun_C, 0x4be68f), FMN(AimGun_D, 0x4be7a7), FMN(AimGun_E, 0x4be8a4), FMN(DebrisHandler, 0x4bc353), FMN(OnTurretAiReset, 0x4bf9a0), FMN(VortexHandler, 0x4bf9f8), FMN(ShieldGenHandler, 0x4bf142), {(void*)Shield_FxHandler, 0x4a7327}};
+static FnMap FM[] = {FMN(AimGun_A, 0x4be329), FMN(AimGun_B, 0x4be4dc), FMN(AimGun_C, 0x4be68f), FMN(AimGun_D, 0x4be7a7), FMN(AimGun_E, 0x4be8a4), FMN(DebrisHandler, 0x4bc353), FMN(OnTurretAiReset, 0x4bf9a0), FMN(VortexHandler, 0x4bf9f8), FMN(ShieldGenHandler, 0x4bf142), {(void*)Shield_FxHandler, 0x4a7327}, {(void*)Devastator_TurretHandler, 0x4bc67c}};
 static u32 vars_at, obj_at, actor_at;
 static void unitv(f32* v) { do { for (int i = 0; i < 3; i++) v[i] = frnd(-1, 1); } while (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 0.05f); f32 l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); for (int i = 0; i < 3; i++) v[i] /= l; }
 static f32 f_or_nan(f32 f, int nanrate) { if (rnd() % nanrate == 0) { u32 q = 0x7fc00000; memcpy(&f, &q, 4); } return f; }
