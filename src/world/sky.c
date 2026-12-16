@@ -153,20 +153,6 @@ RE_FUNC(0x004710E0, void, __cdecl, sky_ModelFreeInst, (ModelInst* inst));
 RE_FUNC(0x0047136C, ModelDef*, __cdecl, sky_ModelFindPooledDef, (const char* name));
 RE_FUNC(0x00471D89, void, __cdecl, sky_ModelSetDrawFlags, (ModelInst* inst, void* objList, u32 set, u32 clear));
 
-// A value the original stores in memory as a float before using it: forces the rounding that the
-// x87 registers would skip.
-static inline f32 AsF32(f32 v)
-{
-    volatile f32 t = v;
-    return t;
-}
-
-// __ftol: truncation through 64 bits, so a huge value gives its low 32 bits (0 for infinity).
-static inline s32 Ftol(long double v)
-{
-    return (s32)(long long)v;
-}
-
 static HalNode* InstNode(ModelInst* inst)
 {
     return (HalNode*)((u8*)inst + 0xc);

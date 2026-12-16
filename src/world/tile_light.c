@@ -6,6 +6,8 @@
 // them and kept in blocks of 5 (CachedTile.norm); the colours from the sun and the static
 // lights are stored in the tile (TileLight_Bake), and dynamic lights are added each frame into a
 // per-frame buffer (TileLight_UpdateTile).
+#include "simulation/object.h"
+#include "simulation/sim.h"
 #include "tile_local.h"
 
 // Vertices by normal block, in storage order: the corners, then what the next finer detail adds.
@@ -492,3 +494,268 @@ void __cdecl L3d_MarkTiles4000(f32 x0, f32 x1, f32 z0, f32 z1)
     L3d_MarkTiles(x0, x1, z0, z1, 0x4000, 2);
 }
 RE_HOOK(0x004D4E2B, L3d_MarkTiles4000);
+
+// ---- dynamic light object ("DLIGHT" in the assert) ---------------------------------------------
+
+enum { DLIGHT_NODES = 64 };
+
+enum {  // DLightParams.flags and DLightVars.flags
+    DLIGHT_POS      = 0x001,    // params: position and radius are set; vars: has moved
+    DLIGHT_COLOR    = 0x002,    // params: the colour is set
+    DLIGHT_PALETTE  = 0x100,    // the colour runs through a palette range
+    DLIGHT_ONCE     = 0x200,    // ... and the light goes away at its end (else it loops)
+    DLIGHT_NO_PARAMS = 0x10000  // vars: created without parameters
+};
+
+// Parameters of MSG_CREATE and DLIGHT_MSG_SET (the weapons' view of it: simulation/weapons.h).
+typedef struct DLightParams {
+    HalVec3 pos;                // +0x00 world
+    f32     radius;             // +0x0c
+    u16     flags;              // +0x10
+    u16     pad_12;
+    union {                     // +0x14
+        const u8 (*palette)[4]; // DLIGHT_PALETTE
+        u8 rgb[3];              // else
+    };
+    u8      first, end;         // +0x18 palette range
+    u8      pad_1a[2];
+    f32     rate;               // +0x1c palette entries per second
+} DLightParams;
+_Static_assert(sizeof(DLightParams) == 0x20, "DLightParams");
+
+typedef struct DLightVars {
+    TileLightRec light;         // +0x00 pos and radius in map cells
+    u16     nodes[DLIGHT_NODES];// +0x20 its map nodes, 0xffff-terminated unless full
+    u32     flags;              // +0xa0
+    const u8 (*palette)[4];     // +0xa4
+    u8      first, end;         // +0xa8
+    u8      pad_aa[2];
+    f32     rate;               // +0xac
+    f32     index;              // +0xb0 current palette entry
+} DLightVars;
+_Static_assert(sizeof(DLightVars) == 0xb4, "DLightVars");
+
+enum { DLIGHT_MSG_SET = 0x1000 };
+
+#define l3d_ObjLists    RE_ARRAY(0x007071A0, u16)       // object list ids
+enum { OBJLIST_DLIGHT = 0x1b };
+
+// Takes the light's nodes out of their cells and puts them in front of the free list.
+// Quirk kept: the last store is not guarded against an empty free list (0xffff), which writes
+// behind the node pool.
+static void DLight_FreeNodes(DLightVars* v)
+{
+    MapNode* nodes = g_MapNodes;
+    for (s32 i = 0; i < DLIGHT_NODES && v->nodes[i] != 0xffff; i++) {
+        u16 n = v->nodes[i];
+        u16 prev = nodes[n].prev, next = nodes[n].next;
+        if (next != 0xffff)
+            nodes[next].prev = prev;
+        if (prev != 0xffff)
+            nodes[prev].next = next;
+        else
+            g_WorldMap.cells[nodes[n].unk_06] = next;
+        nodes[n].next = g_MapNodeFree;
+        if (g_MapNodeFree != 0xffff)
+            nodes[g_MapNodeFree].prev = n;
+        g_MapNodeFree = n;
+    }
+    nodes[g_MapNodeFree].prev = 0xffff;
+}
+
+// 0x004d4774 (was Shockwave_Deform): links the light into every map cell that its
+// sphere reaches, as nodes of kind MAPNODE_LIGHT behind the cell's tile node, and lists them in
+// `out`. At most 64 cells; the list has no terminator when all 64 are used.
+void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
+{
+    const WorldMap* map = &g_WorldMap;
+    MapNode* nodes = g_MapNodes;
+    f32 r = light->radius;
+    f32 y = light->pos.y;
+    f32 scale = AsF32(map->heightScale / 256.0f / 2.0f);
+
+    s32 z0 = Ftol(light->pos.z - r);
+    if (z0 < 0)
+        z0 = 0;
+    s32 z1 = Ftol(light->pos.z + r);
+    if (z1 >= map->height)
+        z1 = map->height - 1;
+    s32 x1 = Ftol(light->pos.x + r);
+    if (x1 >= map->width)
+        x1 = map->width - 1;
+    s32 x0 = Ftol(light->pos.x - r);
+    if (x0 < 0)
+        x0 = 0;
+
+    f32 relX = AsF32(light->pos.x - (f32)x0);
+    f32 r2 = AsF32(r * r);
+    s32 left = DLIGHT_NODES;
+    for (s32 z = z0; z <= z1; z++) {
+        // distance to the nearer side of the cell (it counts up to half a cell in as outside)
+        double d = light->pos.z - (f32)z;
+        f32 dz = AsF32((f32)d);
+        if (d > 0.5)
+            dz = AsF32(dz - 1.0f);
+        f32 dz2 = AsF32(dz * dz);
+        for (s32 x = 0; x <= x1 - x0; x++) {
+            d = relX - (f32)x;
+            f32 dx = AsF32((f32)d);
+            if (d > 0.5)
+                dx = AsF32(dx - 1.0f);
+            double dist = dx * dx + dz2;
+            if (dist >= r2)
+                continue;
+            f32 dist2 = AsF32((f32)dist);
+
+            // height above or below the tile's samples
+            s32 cell = x0 + x + z * map->width;
+            const TileRec* rec = &map->recs[map->tiles[cell] & 0x1fff];
+            f32 dy;
+            d = (f32)rec->minH * scale - y;
+            if (d >= 0.0) {
+                dy = AsF32((f32)d);
+            } else {
+                d = y - (f32)rec->maxH * scale;
+                dy = d >= 0.0 ? AsF32((f32)d) : 0.0f;
+            }
+            if (dy * dy + dist2 >= r2)
+                continue;
+
+            u16 n = g_MapNodeFree;
+            if (n == 0xffff) {
+                *out = 0xffff;
+                return;
+            }
+            MapNode* node = &nodes[n];
+            *out++ = n;
+            g_MapNodeFree = node->next;
+            u32 at = map->cells[cell];
+            if (at == 0xffff) {
+                map->cells[cell] = n;
+                node->prev = 0xffff;
+                node->next = 0xffff;
+            } else {
+                at &= 0x7fff;
+                while (nodes[at].kind == MAPNODE_TILE && nodes[at].next != 0xffff)
+                    at = nodes[at].next;
+                if (nodes[at].kind == MAPNODE_TILE) {
+                    nodes[at].next = n;
+                    node->prev = (u16)at;
+                    node->next = 0xffff;
+                } else {
+                    node->prev = nodes[at].prev;
+                    if (node->prev != 0xffff)
+                        nodes[node->prev].next = n;
+                    else
+                        map->cells[cell] = n;
+                    nodes[at].prev = n;
+                    node->next = (u16)at;
+                }
+            }
+            node->kind = MAPNODE_LIGHT;
+            node->unk_06 = (u16)cell;
+            node->data = light;
+            if (--left == 0) {
+                if (g_MapNodeFree != 0xffff)
+                    nodes[g_MapNodeFree].prev = 0xffff;
+                return;
+            }
+        }
+    }
+    *out = 0xffff;
+    if (g_MapNodeFree != 0xffff)
+        nodes[g_MapNodeFree].prev = 0xffff;
+}
+RE_HOOK(0x004D4774, DLight_AddToMap);
+
+static void DLight_SetColor(DLightVars* v, const u8* rgb)
+{
+    for (s32 i = 0; i < 3; i++)
+        v->light.color[i] = (f32)rgb[i];
+}
+
+static void DLight_SetParams(DLightVars* v, const DLightParams* p)
+{
+    if (p->flags & DLIGHT_POS) {
+        v->light.pos.x = (p->pos.x - g_WorldMap.origin.x) / 2.0f;
+        v->light.pos.y = (p->pos.y - g_WorldMap.origin.y) / 2.0f;
+        v->light.pos.z = (p->pos.z - g_WorldMap.origin.z) / 2.0f;
+        v->light.radius = p->radius / 2.0f;
+        v->flags |= DLIGHT_POS;
+    }
+    if ((p->flags & DLIGHT_COLOR) == 0)
+        return;
+    if (p->flags & DLIGHT_PALETTE) {
+        v->palette = p->palette;
+        v->first = p->first;
+        v->end = p->end;
+        v->rate = p->rate;
+        v->index = (f32)v->first;
+        DLight_SetColor(v, v->palette[v->first]);
+        v->flags |= p->flags & (DLIGHT_PALETTE | DLIGHT_ONCE);
+    } else {
+        DLight_SetColor(v, p->rgb);
+    }
+}
+
+// 0x004d40e1 (was Shockwave_Handler): the object behind every moving
+// light on the terrain (shots, explosions). It moves its map nodes when it was moved and steps
+// its colour through the palette range. Quirks kept: light.negative is never set, so it keeps
+// what the object memory held; MSG_CREATE writes DLIGHT_POS | DLIGHT_COLOR into the caller's
+// parameters.
+s32 __cdecl DLight_Handler(GameObj* obj, s16 msg, void* data)
+{
+    DLightVars* v = obj->mem;
+    switch ((u16)msg) {
+    case MSG_CREATE: {
+        if (obj->flags & OBJF_SMALL_MEM)
+            Assert_Fail("sizeof(DLIGHT_VARS) <= OBJ_UMEM_SMALL_SIZE",
+                        "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\tile_light.c", 0x4b7);
+        List_Insert(l3d_ObjLists[OBJLIST_DLIGHT], obj);
+        v->flags = 0;
+        v->nodes[0] = 0xffff;
+        v->light.type = 1;
+        v->light.area = 0;
+        DLightParams* p = data;
+        if (p != NULL) {
+            p->flags |= DLIGHT_POS | DLIGHT_COLOR;
+            DLight_SetParams(v, p);
+        } else {
+            v->flags = DLIGHT_NO_PARAMS;
+        }
+        break;
+    }
+
+    case DLIGHT_MSG_SET:
+        if (data != NULL)
+            DLight_SetParams(v, data);
+        break;
+
+    case MSG_DESTROY:
+        DLight_FreeNodes(v);
+        break;
+
+    case MSG_UPDATE:
+        if (v->flags & DLIGHT_PALETTE) {
+            v->index = AsF32(*(f32*)data * v->rate + v->index);
+            s32 i = Ftol(v->index);
+            if (i >= v->end) {
+                if (v->flags & DLIGHT_ONCE) {
+                    Obj_Delete(obj->id);
+                    return 1;
+                }
+                v->index = AsF32(v->index - (f32)i + (f32)v->first);
+                i = Ftol(v->index);
+            }
+            DLight_SetColor(v, v->palette[i]);
+        }
+        if (v->flags & DLIGHT_POS) {
+            v->flags &= ~DLIGHT_POS;
+            DLight_FreeNodes(v);
+            DLight_AddToMap(&v->light, v->nodes);
+        }
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x004D40E1, DLight_Handler);

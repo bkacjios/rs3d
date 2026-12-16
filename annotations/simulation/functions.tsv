@@ -307,7 +307,7 @@
 # --- src/weapons/weapons.c
 004c3a70	Weapon_FindTargetAhead	u16 __cdecl Weapon_FindTargetAhead(ObjBody *src, f32 lead, u16 ignoreId, u16 list, WorldHit *out)	nearest object of list hit by the sweep pos..pos+vel*lead (unk_18 < 2); out = last hit tested
 004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit *out)	first object of list whose model the sweep pos..pos+vel*dt hits
-004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(HalVec3 *pos)	dynamic light flash (Shockwave_Handler = DLIGHT): radius 6, palette 0/0x10, 20 s fade
+004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(HalVec3 *pos)	dynamic light flash (DLight_Handler = DLIGHT): radius 6, palette 0..0xf at 20 entries per second
 004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(HalVec3 *pos, s8 type)	as Shockwave_Spawn with palette entries type, type+0x10
 004c3d33	Weapon_Fire	s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame *frame, void *params, u16 flags, f32 speed, f32 damageScale)	creates a projectile; damage from the difficulty table g_weaponDamage (+0x38 for the player's shots)
 004c418f	Laser_Handler	s32 __cdecl Laser_Handler(GameObj *obj, s16 msg, void *data)	bolt/projectile object: flight, hit tests against target lists, impact effects
@@ -383,8 +383,8 @@
 004d3101	TileLight_UpdateCopy	void __cdecl TileLight_UpdateCopy(void *tile)	(was TileLight_ApplyTile) colours of a tile copy outside the map = its owner's
 004d3205	TileLight_UpdateTile	void __cdecl TileLight_UpdateTile(void *tile)	vertex colours of a visible tile: rebake when detail rises, add up to 8 dynamic lights
 004d3e73	TileLight_AddLights	void __cdecl TileLight_AddLights(u8 *out, HalVec3 *n, void **lights, u8 *base, f32 x, f32 y, f32 z)	(was TileLight_Fade) base colour + dynamic point lights, clamped
-004d40e1	Shockwave_Handler	s32 __cdecl Shockwave_Handler(GameObj *obj, s16 msg, void *data)	ground ripple / shockwave object [I]
-004d4774	Shockwave_Deform	void __cdecl Shockwave_Deform(void *vars, f32 dt)	[I]
+004d40e1	DLight_Handler	s32 __cdecl DLight_Handler(GameObj *obj, s16 msg, void *data)	(was Shockwave_Handler) moving light on the terrain: DLIGHT object, msg 0x1000 = set DLightParams
+004d4774	DLight_AddToMap	void __cdecl DLight_AddToMap(void *light, u16 *nodes)	(was Shockwave_Deform) links the light into the map cells it reaches, at most 64; lists the nodes
 004d4c90	L3d_MarkTiles8000	void __cdecl L3d_MarkTiles8000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordA) map cells in the world rectangle |= 0x8000, tile record flag |= 1
 004d4e2b	L3d_MarkTiles4000	void __cdecl L3d_MarkTiles4000(f32 x0, f32 x1, f32 z0, f32 z1)	(was L3d_ReadRecordB) map cells |= 0x4000, tile record flag |= 2
 # --- src/world/world.c

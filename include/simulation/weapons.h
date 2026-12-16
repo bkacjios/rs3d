@@ -33,7 +33,7 @@ struct LaserVars {
     f32 age;            // +0xd8 seconds
     f32 lifetime;       // +0xdc 1.5 s, 1.875 s for the player's shots
     u16 ownerId;        // +0xe0
-    u16 lightId;        // +0xe2 dynamic light object (Shockwave_Handler) or 0xffff
+    u16 lightId;        // +0xe2 dynamic light object (DLight_Handler) or 0xffff
     u16 damage;         // +0xe4
     u8 type;            // +0xe6 LaserTypeBits
     u8 soundSlot;       // +0xe7 index into g_LaserEmitters or 0xff
@@ -62,8 +62,8 @@ struct LaserModifyMsg {
     u8 mode;            // +0x1c kind 2: 0 none, 1 explode at end + no ground test, else no ground test
 };
 
-// Dynamic light parameters (Shockwave_Handler MSG_CREATE and MSG 0x1000; the handler is the
-// DLIGHT object of the world code, despite its name).
+// Dynamic light parameters (DLight_Handler MSG_CREATE and MSG 0x1000; the handler is the
+// DLIGHT object of src/world/tile_light.c).
 typedef struct DLightParams DLightParams;
 struct DLightParams {
     HalVec3 pos;        // +0x00
@@ -72,9 +72,9 @@ struct DLightParams {
     u16 pad;
     void* palette;      // +0x14 4-byte RGB entries
     u8 colour;          // +0x18 palette index
-    u8 colour2;         // +0x19
+    u8 colour2;         // +0x19 end of the palette range
     u8 pad_1a[2];
-    f32 fadeTime;       // +0x1c
+    f32 rate;           // +0x1c palette entries per second
 };
 
 // Camera-facing sprite record (0x30 bytes) of bombs and explosions.c effects, linked into the
@@ -122,7 +122,7 @@ struct MissileVars {
     HalVec3 scale;      // +0x34 ProjectileParams.size
     f32 age;            // +0x40
     u16 ownerId;        // +0x44
-    u16 lightId;        // +0x46 dynamic light (Shockwave_Handler) or 0xffff
+    u16 lightId;        // +0x46 dynamic light (DLight_Handler) or 0xffff
     u16 damage;         // +0x48
     s16 type;           // +0x4a 10, 11 missiles, 13 proton torpedo, 14 cluster missile
     u16 targetList;     // +0x4c
@@ -182,7 +182,7 @@ RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out))
 // Nearest object of `list` (not ignoreId) hit by the sweep pos..pos + vel * lead (fraction in
 // out->unk_18, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
 u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out);
-RE_FUNC(0x004D40E1, s32, __cdecl, Shockwave_Handler, (GameObj* obj, s16 msg, void* data));
+RE_FUNC(0x004D40E1, s32, __cdecl, DLight_Handler, (GameObj* obj, s16 msg, void* data));
 // Sfx_* (audio visual effects): include audio/sfx.h.
 // renderer (hal_misc.cpp), __fastcall: nonzero when the sphere is in the view frustum.
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix* m, HalVec3* center, f32 radius,

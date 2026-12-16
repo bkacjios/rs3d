@@ -77,8 +77,9 @@ u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId
 }
 RE_HOOK(0x004C3B73, Weapon_FindTargetNear);
 
-// Dynamic light flash (Shockwave_Handler is the world's DLIGHT object): radius 6 one unit above
-// pos (y points down), colours `colour` and colour + 0x10 of g_LightPalette, fading in 20 s.
+// Dynamic light flash (DLight_Handler is the world's DLIGHT object): radius 6 one unit above
+// pos (y points down), runs once through the 16 entries of g_LightPalette from `colour`, 20 per
+// second.
 static inline void Shockwave_Create(HalVec3* pos, u8 colour)
 {
     DLightParams lp;
@@ -89,9 +90,9 @@ static inline void Shockwave_Create(HalVec3* pos, u8 colour)
     lp.palette = g_LightPalette;
     lp.colour = colour;
     lp.colour2 = (u8)(colour + 0x10);
-    lp.fadeTime = 20.0f;
+    lp.rate = 20.0f;
     lp.flags = 0x300;
-    Obj_Create(((void*)(Shockwave_Handler)), &lp, 2, 0xf);
+    Obj_Create(((void*)(DLight_Handler)), &lp, 2, 0xf);
 }
 
 // 0x004c3c64: explosion light, palette entries 0 and 0x10.
@@ -368,9 +369,9 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
         lp.palette = g_LightPalette;
         lp.colour = g_LaserLightColour[v->type];
         lp.colour2 = (u8)(g_LaserLightColour[v->type] + 0x10);
-        lp.fadeTime = 60.0f;
+        lp.rate = 60.0f;
         lp.flags = 0x100;
-        v->lightId = Obj_Create(((void*)(Shockwave_Handler)), &lp, 2, (s8)(obj->priority + 10));
+        v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, 2, (s8)(obj->priority + 10));
     } else {
         // Ask the owner for its class (MSG 0xb); class 0xd gets a ground flash instead.
         s16 query[2] = { -1, -1 };

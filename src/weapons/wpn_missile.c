@@ -100,9 +100,9 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     lp.palette = g_LightPalette;
     lp.colour = g_LaserLightColour[v->type];
     lp.colour2 = (u8)(g_LaserLightColour[v->type] + 0x10);
-    lp.fadeTime = 60.0f;
+    lp.rate = 60.0f;
     lp.flags = 0x100;
-    v->lightId = Obj_Create(((void*)(Shockwave_Handler)), &lp, 2, (s8)(obj->priority + 10));
+    v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, 2, (s8)(obj->priority + 10));
 
     u8* colours;
     switch (v->type) {
@@ -120,7 +120,7 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
                 lp.palette = g_LightPalette;
                 lp.colour = 0x30;
                 lp.colour2 = 0x40;
-                lp.fadeTime = 60.0f;
+                lp.rate = 60.0f;
                 lp.flags = 0x102;
                 msg_SendToList(v->lightId, 0x1000, &lp);
             }

@@ -647,7 +647,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
     67 % of the sweep moves the bolt to a later phase. The owner is immune for the first second.
     A hit sends MSG_HIT {self, owner, type, damage, pos}; the receiver clears sourceId when it
     takes the hit (then a small explosion). Ground: hit when `height <= y` (y points down), then
-    `Sfx_SpawnGroundImpact` and an impact sound. A dynamic light (`Shockwave_Handler`, which is
+    `Sfx_SpawnGroundImpact` and an impact sound. A dynamic light (`DLight_Handler`, which is
     the world DLIGHT object) follows the player's bolts and AI bolts not aimed > 10 deg down.
     4 shared fly-by emitters within 1.5 units of the listener. Class query (MSG 0xb): 0x1000,
     0x1001 for type 12.
