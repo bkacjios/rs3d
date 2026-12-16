@@ -490,3 +490,22 @@
 0050d169	AnimPlay_SetPause	s32 __cdecl AnimPlay_SetPause(AnimPlayer *anim, s32 mode)	Really Pcplay.c: ANIMPLAY slot 9; 2 toggles, 4 single step, 5 query, else set. Returns the state
 004e5e00	Sprite_Create	s32 __cdecl Sprite_Create(s32 *id, s32 w, s32 h, s32 flags)	SPRITE+0x00. First free of 10 slots; creates image + composite + saveUnder bitmaps; *id = slot + 1; -0x65 on failure, -1 never
 004e5ffd	Sprite_Destroy	void __cdecl Sprite_Destroy(s32 *id)	SPRITE+0x04. Restores the area under the sprite, frees its 3 bitmaps, *id = 0
+00520df7	Directory_GetCwd	s32 Directory_GetCwd(char *out, s32 max)	directory.c; was mislabelled zlib
+00520e7d	Directory_ParentDir	s32 Directory_ParentDir(char *out, char *path)	directory.c
+00520f09	Directory_MakePath	s32 Directory_MakePath(char *out, char *base, char *path, s32 max)	directory.c
+005210a1	Directory_ListDrives	s32 Directory_ListDrives(void *out, s32 max)	directory.c
+00521148	Dos_Open	s32 Dos_Open(char *path, u32 mode, void **handle)	Win32 stand-in for _dos_open [?]
+0052117f	Dos_Close	void Dos_Close(void *handle)	Win32 stand-in for _dos_close [?]
+0052118e	Dos_GetFileTime	s32 Dos_GetFileTime(void *handle, u16 *date, u16 *time)	Win32 stand-in for _dos_getftime [?]
+005211d0	FUN_005211d0	u32 FUN_005211d0(void *p)	returns *(p + 0x40) [?]
+00536d90	ImgJpeg_Register	s32 ImgJpeg_Register(LecShareHost *host, void *param)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536dd1	ImgJpeg_Unregister	void ImgJpeg_Unregister(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536df7	ImgJpeg_Startup	s32 ImgJpeg_Startup(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536eaf	ImgJpeg_Shutdown	void ImgJpeg_Shutdown(void)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536eeb	ImgJpeg_GetText	char *ImgJpeg_GetText(s32 which)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536fab	ImgJpeg_IsFile	s32 ImgJpeg_IsFile(char *name)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00536fed	ImgJpeg_Open	s32 ImgJpeg_Open(void **out, char *name)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+0053713f	ImgJpeg_Close	void ImgJpeg_Close(void **handle)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+005371ab	ImgJpeg_GetInfo	s32 ImgJpeg_GetInfo(void *h, s32 *w, s32 *ht, s32 *rate, s32 *type, s32 *frames)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+0053721c	ImgJpeg_GetFrame	s32 ImgJpeg_GetFrame(void *h, InsaneBitmap *dst, s32 unused)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg
+00537455	ImgJpeg_ReadImage	s32 ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)	readjpeg.c (INSANE READANIM=insane_jpeg); was mislabelled libjpeg

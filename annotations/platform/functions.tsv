@@ -367,3 +367,4 @@
 004ea42c	LecMain	void LecMain(s32 argc, char **argv)	[__cdecl] INSANE start-up: service defaults ("VIDEO=rogue" etc.), LecShare_Initialize, options /l /v, registry key, module subscription, Fett run
 004ea707	LecMain_Shutdown	void LecMain_Shutdown(void)	[__cdecl]
 004ea726	LecMain_Restart	void LecMain_Restart(s32 argc, char **argv, s32 runFett)	[__cdecl] same start-up as LecMain; with runFett == 0 only re-inits the shell (Shell_InitFettDefaults + 004ea9f0) and returns without shutting down
+004d9d92	AddCraft_LoadKoelsch	s32 AddCraft_LoadKoelsch(s32 a)	add_craft.c: validates resource koelsch_HMT, returns a if it is sound

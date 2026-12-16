@@ -809,4 +809,28 @@
 
 005b8f90	Bitmap_OutlineRect	void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 value)	XOR outline of a rectangle (guess name); the text editor's cursor
 005ba223	Bitmap_XorHLine	void __cdecl Bitmap_XorHLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, u8 value)	XORs a clipped horizontal run of pixels (guess name)
-005ba32d	Bitmap_XorVLine	void __cdecl Bitmap_XorVLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 h, u8 value)	XORs a clipped vertical run of pixels (guess name); no check for h < 0 after clipping
+005ba32d	Bitmap_XorVLine	void __cdecl Bitmap_XorVLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 h, u8 value)	XORs a clipped vertical run of pixels (guess name); no check for h < 0 after clipping005b87d0	FUN_005b87d0	void FUN_005b87d0()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8825	FUN_005b8825	void FUN_005b8825()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b884b	FUN_005b884b	void FUN_005b884b()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8963	FUN_005b8963	void FUN_005b8963()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b89a6	FUN_005b89a6	void FUN_005b89a6()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8a24	FUN_005b8a24	void FUN_005b8a24()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8a4a	FUN_005b8a4a	void FUN_005b8a4a()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8a7e	FUN_005b8a7e	void FUN_005b8a7e()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8b28	FUN_005b8b28	void FUN_005b8b28()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8be8	FUN_005b8be8	void FUN_005b8be8()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8c13	FUN_005b8c13	void FUN_005b8c13()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8c20	FUN_005b8c20	void FUN_005b8c20()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8c30	FUN_005b8c30	void FUN_005b8c30()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8c4b	FUN_005b8c4b	void FUN_005b8c4b()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8d30	FUN_005b8d30	void FUN_005b8d30()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b8df0	FUN_005b8df0	void FUN_005b8df0()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b9050	FUN_005b9050	void FUN_005b9050()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b90f6	FUN_005b90f6	void FUN_005b90f6()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b9190	FUN_005b9190	void FUN_005b9190()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005b9b50	FUN_005b9b50	void FUN_005b9b50()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005ba440	FUN_005ba440	void FUN_005ba440()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005bacf0	FUN_005bacf0	void FUN_005bacf0()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005bad44	FUN_005bad44	void FUN_005bad44()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005bad6e	FUN_005bad6e	void FUN_005bad6e()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005badc6	FUN_005badc6	void FUN_005badc6()	INSANE window / bitmap code in the CRT address range; unnamed yet
