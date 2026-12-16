@@ -152,3 +152,93 @@ s32 __cdecl FettText_WriteScript(void *file, FettObject *obj, s32 indent)
     return 0;
 }
 RE_HOOK(0x004FCCC9, FettText_WriteScript);
+
+RE_FUNC(0x00504158, void *, __cdecl, dbs_DatabaseOpen_t, (const char *dir, const char *name));
+RE_FUNC(0x00504700, s32, __cdecl, dbs_RecordSeek_t, (void *db, s32 index, s32 mode));
+RE_FUNC(0x00504EAF, s32, __cdecl, dbs_FieldSize_t, (void *db, s32 field));
+RE_FUNC(0x00504D91, s32, __cdecl, dbs_FieldGet_t, (void *db, char *dst, s32 max, s32 field));
+RE_FUNC(0x004F1AAE, s32, __cdecl, FettLink_AddText, (const char *text, s32 a, s32 b, s32 handle, FettObject *obj));
+RE_FUNC(0x0059E470, s32, __cdecl, Crt_Sprintf_t, (char *dst, const char *fmt, ...));
+RE_FUNC(0x0059ED00, s32, __cdecl, Crt_Strlen_t, (const char *s));
+#define g_textTableSvc RE_GLOBAL(0x00708648, void **)   // [2](0, id) = the text-table string with that id
+#define g_guiSvc_t RE_GLOBAL(0x00708640, void **)
+
+// 004fcf16: TEXT refresh. Rebuilds the text block +0x1e4: 4 bytes "^fNN" (font number +0x20c) followed by the
+// text, which comes from the database field (flag +0x1f0 & 0x80: record +0x214, field +0x218, with leading '$'
+// comment lines skipped through the start offset +0x1e8) or from the text table entry +0x1e0. Then
+// re-registers the text with the link index (when flag 4 is set, a line break followed by text becomes a space
+// or a CR, depending on whether the previous line ended in text) and recomputes the inner rectangle +0x334.
+void __cdecl FettText_Refresh(FettObject *obj, s32 force)
+{
+    s32 afterText = 0;
+    textFreeBlock(obj, 0x1e4, 0x1f5);
+    FIELD(obj, 0x1e8) = 0;
+    if ((FIELD(obj, 0x1f0) & 0x80) != 0) {
+        if (FIELD(obj, 0x210) == 0)
+            FIELD(obj, 0x210) = (s32)dbs_DatabaseOpen_t(FCHARS(obj, 0x21c), FCHARS(obj, 0x2e4));
+        if (FIELD(obj, 0x210) != 0) {
+            void *db = (void *)FIELD(obj, 0x210);
+            dbs_RecordSeek_t(db, FIELD(obj, 0x214), 0);
+            s32 size = dbs_FieldSize_t(db, FIELD(obj, 0x218));
+            char *buf = g_fettMem->Alloc(size + 5, STR(0x006176C8), 0x208);
+            FIELD(obj, 0x1e4) = (s32)buf;
+            if (buf != 0) {
+                dbs_FieldGet_t(db, buf + 4, size, FIELD(obj, 0x218));
+                while (buf[4 + FIELD(obj, 0x1e8)] == '$') {   // skip "$..." comment lines
+                    FIELD(obj, 0x1e8)++;
+                    while (buf[4 + FIELD(obj, 0x1e8)] != 0 && buf[4 + FIELD(obj, 0x1e8)] != '\n' &&
+                           buf[4 + FIELD(obj, 0x1e8)] != '\r')
+                        FIELD(obj, 0x1e8)++;
+                    while (buf[4 + FIELD(obj, 0x1e8)] == '\n' || buf[4 + FIELD(obj, 0x1e8)] == '\r')
+                        FIELD(obj, 0x1e8)++;
+                }
+                s32 at = FIELD(obj, 0x1e8);
+                buf[at] = '^';
+                buf[at + 1] = 'f';
+                buf[at + 2] = (char)(FIELD(obj, 0x20c) / 10 + '0');
+                buf[at + 3] = (char)(FIELD(obj, 0x20c) % 10 + '0');
+            }
+        }
+    } else if (FIELD(obj, 0x1e0) != 0) {
+        const char *str = ((const char *(__cdecl *)(s32, s32))g_textTableSvc[2])(0, FIELD(obj, 0x1e0));
+        char *buf = g_fettMem->Alloc(Crt_Strlen_t(str) + 5, STR(0x006176F0), 0x22e);
+        FIELD(obj, 0x1e4) = (s32)buf;
+        if (buf != 0) {
+            Crt_Sprintf_t(buf, STR(0x00617718), FIELD(obj, 0x20c));   // "^f%02d"
+            Crt_Strcpy(buf + 4, str);
+        }
+    }
+
+    if (FIELD(obj, 0x1e4) != 0) {
+        if (FIELD(obj, 0x348) != 0)
+            ((void(__cdecl *)(s32 *))g_guiSvc_t[0x1c / 4])(FPTR(obj, 0x348));
+        if (FIELD(obj, 0x344) != 0)
+            FIELD(obj, 0x348) = FIELD(obj, 0x344);
+        FIELD(obj, 0x344) = 0;
+        if ((FIELD(obj, 0x1f0) & 4) != 0) {
+            for (u8 *p = (u8 *)FIELD(obj, 0x1e4) + FIELD(obj, 0x1e8); *p != 0; p++) {
+                if ((*p == '\n' || *p == '\r') && p[1] > 0x20)
+                    *p = (u8)((afterText != 0 ? 0x13 : 0) + 0xd);
+                if (!(p[1] == '\n' && *p == '\r') && (p[1] == '\r' || p[1] == '\n'))
+                    afterText = *p > 0x20;
+            }
+        }
+        if (FIELD(obj, 0x34c) != 0)
+            FettObject_Fn4f1ea7(FIELD(obj, 0x34c));
+        FettLink_AddText((const char *)FIELD(obj, 0x1e4) + FIELD(obj, 0x1e8), FIELD(obj, 0x1f4), FIELD(obj, 0x1f8),
+                         FIELD(obj, 0x34c), obj);
+    }
+    FIELD(obj, 0x350) = 0;
+    memcpy((u8 *)obj + 0x334, (u8 *)obj + 0x34, 16);
+    FIELD(obj, 0x334) += FIELD(obj, 0x204);
+    FIELD(obj, 0x338) += FIELD(obj, 0x1fc);
+    FIELD(obj, 0x33c) -= FIELD(obj, 0x204) + FIELD(obj, 0x208);
+    FIELD(obj, 0x340) -= FIELD(obj, 0x1fc) + FIELD(obj, 0x200);
+    if ((FIELD(obj, 0x1f0) & 8) != 0) {
+        FIELD(obj, 0x33c) -= 0x14;
+        if ((FIELD(obj, 0x1f0) & 0x20) != 0)
+            FIELD(obj, 0x334) += 0x14;
+    }
+    FIELD(obj, 0x354) = 0;
+}
+RE_HOOK(0x004FCF16, FettText_Refresh);

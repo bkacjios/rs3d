@@ -210,3 +210,130 @@ s32 __cdecl FettNavMap_WriteScript(void *file, FettObject *obj, s32 indent)
     return 0;
 }
 RE_HOOK(0x004F7B6F, FettNavMap_WriteScript);
+
+RE_FUNC(0x0059EFB0, s32, __cdecl, Crt_Stricmp_m, (const char *a, const char *b));
+
+#define MAPNODE_MAX_LINKS 8
+
+// 004f6251: MAPNODE refresh. Forces the node to a 20x20 square around its centre, then (re)resolves its
+// link names: for every entry i (names +0x27c + i*0x32, centre x +0x40c[i], centre y +0x42c[i]) it finds the
+// mapnode with that name, stores that node's centre and makes sure the other node links back (the
+// reverse entry gets this node's centre). An entry whose node does not exist is deleted.
+// QUIRK kept: the delete shifts the entries of the LAST node the list scan looked at (`other`), not of `obj`,
+// using the count of `obj`. The original leaves `other` uninitialised when the list is empty; the C version
+// then skips the shift (the original would walk a garbage pointer).
+void __cdecl FettMapNode_Refresh(FettObject *obj, s32 force)
+{
+    FIELD(obj, 0x44c) = 0;
+    if (obj->rect.w != 0x14 || obj->rect.h != 0x14) {
+        obj->rect.x = obj->rect.x + obj->rect.w / 2 - 10;
+        obj->rect.y = obj->rect.y + obj->rect.h / 2 - 10;
+        obj->rect.w = 0x14;
+        obj->rect.h = 0x14;
+    }
+    obj->flags |= 0x40;
+    if (g_navMapCount != 0)
+        obj->flags |= 0x1 | 0x100 | 0x80;
+    else
+        obj->flags &= ~(0x1u | 0x100u | 0x80u);
+
+    FettObject *other = 0;
+    for (s32 i = 0; i < FIELD(obj, 0x278); i++) {
+        FIELD(obj, 0x40c + i * 4) = -1;
+        FIELD(obj, 0x42c + i * 4) = -1;
+        LecNode *node;
+        for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+            other = MAPNODE_FROM_NODE(node);
+            if (other == obj || Crt_Stricmp_m(FCHARS(other, 0x1e8), FCHARS(obj, 0x27c + i * 0x32)) != 0)
+                continue;
+            FIELD(other, 0x44c) = 0;
+            FIELD(obj, 0x40c + i * 4) = FIELD(other, 0x34) + FIELD(other, 0x3c) / 2;
+            FIELD(obj, 0x42c + i * 4) = FIELD(other, 0x38) + FIELD(other, 0x40) / 2;
+            s32 j;
+            for (j = 0; j < FIELD(other, 0x278); j++) {
+                if (Crt_Stricmp_m(FCHARS(obj, 0x1e8), FCHARS(other, 0x27c + j * 0x32)) == 0) {
+                    FIELD(other, 0x40c + j * 4) = FIELD(obj, 0x34) + FIELD(obj, 0x3c) / 2;
+                    FIELD(other, 0x42c + j * 4) = FIELD(obj, 0x38) + FIELD(obj, 0x40) / 2;
+                    break;
+                }
+            }
+            if (j >= FIELD(other, 0x278) && FIELD(other, 0x278) < MAPNODE_MAX_LINKS) {
+                s32 n = FIELD(other, 0x278);
+                Crt_Strcpy(FCHARS(other, 0x27c + n * 0x32), FCHARS(obj, 0x1e8));
+                FIELD(other, 0x40c + n * 4) = FIELD(obj, 0x34) + FIELD(obj, 0x3c) / 2;
+                FIELD(other, 0x42c + n * 4) = FIELD(obj, 0x38) + FIELD(obj, 0x40) / 2;
+                FIELD(other, 0x278) = n + 1;
+            }
+            break;
+        }
+        if (node == MAPNODE_END) {
+            // no node of that name: drop the entry
+            FIELD(obj, 0x278)--;
+            if (other != 0) {
+                for (s32 j = i; j < FIELD(obj, 0x278); j++) {
+                    Crt_Strcpy(FCHARS(other, 0x27c + j * 0x32), FCHARS(other, 0x27c + (j + 1) * 0x32));
+                    FIELD(other, 0x40c + j * 4) = FIELD(other, 0x410 + j * 4);
+                    FIELD(other, 0x42c + j * 4) = FIELD(other, 0x430 + j * 4);
+                }
+            }
+            i--;
+        }
+    }
+}
+RE_HOOK(0x004F6251, FettMapNode_Refresh);
+
+RE_FUNC(0x005508FB, s32, __cdecl, Rect_Contains_m, (const InsaneRect *r, s32 x, s32 y));
+RE_FUNC(0x0059ED00, s32, __cdecl, Crt_Strlen_m, (const char *s));
+RE_FUNC(0x004F1DA8, s32, __cdecl, FettLink_AddLocal,
+        (const char *text, s32 textLen, const char *tag, s32 tagLen, s32 x, s32 y, s32 handle, FettObject *node));
+
+// 004f7cfc: NAVMAP refresh. Marks the mapnodes relative to the map's centre node (+0x2f0): +0x24c bit 0x100 =
+// the centre node itself (its centre goes to +0x350 / +0x354), 0x400 = a node linked to it, 0x200 = a node that
+// lies inside the map's view rectangle (the map size halved, around the centre). Registers the names of the
+// centre node and of the linked nodes as local "~CODE" links on the map's link handle (+0x360).
+void __cdecl FettNavMap_Refresh(FettObject *obj, s32 force)
+{
+    if (FIELD(obj, 0x360) != 0)
+        FettObject_Fn4f1ea7(FIELD(obj, 0x360));
+
+    LecNode *node;
+    FettObject *other = 0;
+    for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+        other = MAPNODE_FROM_NODE(node);
+        FIELD(other, 0x24c) &= ~0x700;
+    }
+    for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+        other = MAPNODE_FROM_NODE(node);
+        if (FCHARS(obj, 0x2f0)[0] == 0)
+            continue;
+        if (Crt_Stricmp_m(FCHARS(obj, 0x2f0), FCHARS(other, 0x1e8)) == 0) {
+            FIELD(other, 0x24c) |= 0x100;
+            FIELD(obj, 0x350) = FIELD(other, 0x34) + FIELD(other, 0x3c) / 2;
+            FIELD(obj, 0x354) = FIELD(other, 0x38) + FIELD(other, 0x40) / 2;
+        }
+        for (s32 i = 0; i < FIELD(other, 0x278); i++) {
+            if (Crt_Stricmp_m(FCHARS(obj, 0x2f0), FCHARS(other, 0x27c + i * 0x32)) != 0)
+                continue;
+            const char *tag = STR(0x00613674);   // "~CODE"
+            FIELD(other, 0x24c) |= 0x400;
+            if (FCHARS(other, 0x21a)[0] != 0)
+                FettLink_AddLocal(FCHARS(other, 0x21a), Crt_Strlen_m(FCHARS(other, 0x21a)), tag, Crt_Strlen_m(tag),
+                                  FIELD(obj, 0x324), FIELD(obj, 0x328), FIELD(obj, 0x360), other);
+            FettLink_AddLocal(FCHARS(other, 0x1e8), Crt_Strlen_m(FCHARS(other, 0x1e8)), tag, Crt_Strlen_m(tag),
+                              FIELD(obj, 0x324), FIELD(obj, 0x328), FIELD(obj, 0x360), other);
+        }
+    }
+
+    InsaneRect view;
+    view.w = (obj->rect.w << 8) / 0x200;
+    view.h = (obj->rect.h << 8) / 0x200;
+    view.x = FIELD(obj, 0x350) - view.w / 2;
+    view.y = FIELD(obj, 0x354) - view.h / 2;
+    for (node = MAPNODE_FIRST; node != MAPNODE_END; node = node->succ) {
+        other = MAPNODE_FROM_NODE(node);
+        if (Rect_Contains_m(&view, FIELD(other, 0x34) + FIELD(other, 0x3c) / 2, FIELD(other, 0x38) + FIELD(other, 0x40) / 2) != 0)
+            FIELD(other, 0x24c) |= 0x200;
+    }
+    FIELD(obj, 0x364) = 0;
+}
+RE_HOOK(0x004F7CFC, FettNavMap_Refresh);

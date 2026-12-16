@@ -86,3 +86,32 @@ s32 __cdecl FettScroll_WriteScript(void *file, FettObject *obj, s32 indent)
     return 0;
 }
 RE_HOOK(0x004F3EBD, FettScroll_WriteScript);
+
+RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH_sl, (s32 x, s32 y, s32 w, s32 h));
+
+// 004f4757: SCROLL layout. Tracks the animated offset (+0xaf4 / +0xaf8 scaled by `scale`, 16.16) and the
+// interpolated byte +0xafc..+0xb00; when any of them changed, marks the old and new rectangles dirty.
+// Cache: +0xb1c valid, +0xb20 / +0xb24 offset, +0xb28 level (low byte only), +0xb2c style bits.
+void __cdecl FettScroll_Layout(FettObject *obj, s32 scale, s32 force)
+{
+    s32 style = ((obj->flags & 4) != 0 ? 1 : 0) | ((obj->flags & 0x1000) != 0 ? 2 : 0);
+    // The original keeps the sum in a byte variable (mov [ebp-0xc],cl) and reads it back with `and eax,0xff`.
+    u8 level = (u8)(FIELD(obj, 0xafc) + ((scale * (FIELD(obj, 0xb00) - FIELD(obj, 0xafc))) >> 16));
+    s32 x = FIELD(obj, 0xaf4) - ((scale * FIELD(obj, 0xaf4)) >> 16);
+    s32 y = FIELD(obj, 0xaf8) - ((scale * FIELD(obj, 0xaf8)) >> 16);
+    s32 grow = obj->unk_064 + obj->unk_068;
+
+    if (FIELD(obj, 0xb1c) == 0 || x != FIELD(obj, 0xb20) || y != FIELD(obj, 0xb24) || level != FIELD(obj, 0xb28) ||
+        ((style & 3) != (FIELD(obj, 0xb2c) & 3) && (obj->flags & 0xe00) == 0x600) || force != 0) {
+        FettDirty_AddXYWH_sl(obj->rect.x - grow + FIELD(obj, 0xb20), obj->rect.y - grow + FIELD(obj, 0xb24),
+                            obj->rect.w + grow + grow, obj->rect.h + grow + grow);
+        FettDirty_AddXYWH_sl(obj->rect.x - grow + x, obj->rect.y - grow + y, obj->rect.w + grow + grow,
+                            obj->rect.h + grow + grow);
+        FIELD(obj, 0xb1c) = 1;
+    }
+    FIELD(obj, 0xb28) = level;
+    FIELD(obj, 0xb2c) = style;
+    FIELD(obj, 0xb20) = x;
+    FIELD(obj, 0xb24) = y;
+}
+RE_HOOK(0x004F4757, FettScroll_Layout);
