@@ -81,12 +81,19 @@ static void install_stubs(Spec* sp, int n, Ov* ov, int nov) {
   }
   for (int r = 0; r < 2; r++) LG[r] = malloc(sizeof(Rec) * MAXREC);
 }
+// Float arguments: 1e-6 relative is ~8 ulp; a looser bound hides wrong constants in small offsets that are added to a position.
+#ifndef LOG_REL
+#define LOG_REL 1e-6f
+#define LOG_ABS 1e-6f
+#define MEM_ABS 5e-7f
+#endif
 // first difference of the call logs; returns 0 when equal
 static int cmp_logs(int verbose) {
   int n = NL[0] < NL[1] ? NL[0] : NL[1];
   for (int i = 0; i < n; i++) { Rec *a = &LG[0][i], *b = &LG[1][i]; int bad = a->spec != b->spec || a->n != b->n;
     if (!bad) for (int k = 0; k < a->n; k++) { if (a->w[k] == b->w[k]) continue;
-      if (a->fm >> k & 1) { float x, y; memcpy(&x, &a->w[k], 4); memcpy(&y, &b->w[k], 4); if (fabsf(x - y) <= 1e-4f * fmaxf(fabsf(x), fabsf(y)) + 1e-6f) continue; }
+      if (a->fm >> k & 1) { float x, y; memcpy(&x, &a->w[k], 4); memcpy(&y, &b->w[k], 4); if (fabsf(x - y) <= LOG_REL * fmaxf(fabsf(x), fabsf(y)) + LOG_ABS) continue;
+        if (((a->w[k] ^ b->w[k]) == 0x00400000) && x != x && y != y) continue; }   // signalling NaN from the random state, quieted by an x87 load
       bad = 1; }
     if (bad) { if (verbose) { printf("  call %d: orig %s(", i, specs[a->spec].name); for (int k = 0; k < a->n; k++) printf("%s%s%g/%08x", k ? ", " : "", a->fm >> k & 1 ? "f" : "", *(float*)&a->w[k], a->w[k]);
         printf(")\n          new  %s(", specs[b->spec].name); for (int k = 0; k < b->n; k++) printf("%s%s%g/%08x", k ? ", " : "", b->fm >> k & 1 ? "f" : "", *(float*)&b->w[k], b->w[k]); printf(")\n"); }
@@ -101,7 +108,7 @@ static int cmpmem(Snap s, int tol, int n) {
     if (r) { cnt = (*brk_ - ARENA + 64) / 4; if (cnt > s.n / 4) cnt = s.n / 4; }
     for (u32 i = 0; i < cnt; i++) if (x[i] != y[i]) { int d = (int)(x[i] - y[i]); if (d < 0) d = -d; float fx = *(float*)&x[i];
       if (d <= tol && fabsf(fx) > 1e-30f && fabsf(fx) < 1e30f) continue;
-      { float fy = *(float*)&y[i]; if (fabsf(fx) < 1e4f && fabsf(fy) < 1e4f && fabsf(fx - fy) <= 3e-5f && (fabsf(fx) > 1e-20f) == (fabsf(fy) > 1e-20f) && (fabsf(fx) > 1e-20f || x[i] == y[i])) continue; }   // x87 extended intermediates vs f32 rounding after cancellation
+      { float fy = *(float*)&y[i]; if (fabsf(fx) < 1e4f && fabsf(fy) < 1e4f && fabsf(fx - fy) <= MEM_ABS && (fabsf(fx) > 1e-20f) == (fabsf(fy) > 1e-20f) && (fabsf(fx) > 1e-20f || x[i] == y[i])) continue; }   // x87 extended intermediates vs f32 rounding after cancellation
       if (bad++ < n) printf("  mem %08x: orig %08x new %08x (%g %g)\n", base + i * 4, x[i], y[i], fx, *(float*)&y[i]); } }
   return bad;
 }

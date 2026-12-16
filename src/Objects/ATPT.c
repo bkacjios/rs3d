@@ -476,8 +476,9 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
                 L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
                 AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
                 VarAt(f32, vars, 0x9c) = dt / VarAt(f32, vars, 0xa0) + VarAt(f32, vars, 0x9c);
-                if (VarAt(f32, vars, 0x9c) >= 1.0f) {
-                    VarAt(f32, vars, 0x9c) = VarAt(f32, vars, 0x9c) - 1.0f;
+                // volatile: the original reloads the rounded f32; GCC would subtract from the unrounded x87 sum
+                if (VarAt(volatile f32, vars, 0x9c) >= 1.0f) {
+                    VarAt(f32, vars, 0x9c) = VarAt(volatile f32, vars, 0x9c) - 1.0f;
                     if (VarAt(s8, vars, 0xb3) != 0)
                         Atpt_SwitchAnim(vars);
                 }
@@ -487,8 +488,9 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
                 L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
                 AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
                 VarAt(f32, vars, 0x9c) = dt / VarAt(f32, vars, 0xa0) + VarAt(f32, vars, 0x9c);
-                if (VarAt(f32, vars, 0x9c) >= 1.0f) {
-                    VarAt(f32, vars, 0x9c) = VarAt(f32, vars, 0x9c) - 1.0f;
+                // volatile: the original reloads the rounded f32; GCC would subtract from the unrounded x87 sum
+                if (VarAt(volatile f32, vars, 0x9c) >= 1.0f) {
+                    VarAt(f32, vars, 0x9c) = VarAt(volatile f32, vars, 0x9c) - 1.0f;
                     VarAt(u8, vars, 0xb3) = 3;
                     Atpt_SwitchAnim(vars);
                 }

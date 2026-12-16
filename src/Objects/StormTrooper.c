@@ -260,13 +260,14 @@ s32 __cdecl Trooper_Handler(GameObj* obj, s16 msg, void* data)
                     VarAt(u32, vars, 4) = *(u32*)(link + 0x14);
                     VarAt(f32, vars, 8) = Obj_RandSigned(64.0f / radius) + *(f32*)(link + 0x18);
                     HalVec3 off;
-                    off.x = VarAt(f32, vars, 0) - *(f32*)(link + 0x10);
+                    // volatile: the original reloads the rounded f32 (GCC would keep the unrounded x87 sum)
+                    off.x = VarAt(volatile f32, vars, 0) - *(f32*)(link + 0x10);
                     off.y = VarAt(f32, vars, 4) - *(f32*)(link + 0x14);
-                    off.z = VarAt(f32, vars, 8) - *(f32*)(link + 0x18);
-                    f32 len = hal_VecLength(&off);
+                    off.z = VarAt(volatile f32, vars, 8) - *(f32*)(link + 0x18);
+                    volatile f32 len = hal_VecLength(&off);
                     if (len > radius) {
-                        VarAt(f32, vars, 0) = radius / len * off.x + *(f32*)(link + 0x10);
-                        VarAt(f32, vars, 8) = radius / len * off.z + *(f32*)(link + 0x18);
+                        VarAt(f32, vars, 0) = radius / len * *(volatile f32*)&off.x + *(f32*)(link + 0x10);
+                        VarAt(f32, vars, 8) = radius / len * *(volatile f32*)&off.z + *(f32*)(link + 0x18);
                     }
                     VarAt(f32, vars, 4) = World_GetHeight(VarAt(f32, vars, 0), VarAt(f32, vars, 8), g_HeightCache, NULL);
                     VarAt(f32, vars, 0xc) = Obj_RandSigned(64.0f);
