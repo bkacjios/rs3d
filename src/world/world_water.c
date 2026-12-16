@@ -107,14 +107,12 @@ static void World_InitTexAnimsDead(u32 start)
 // 0x004d99bc (was WorldPc_ResetTextures): the PC build jumps straight to the end after clearing
 // the count (0x4d99d3), so no terrain texture animates: World_GetTexAnim finds nothing and
 // World_UpdateTexAnims does nothing. The rest of the original body is World_InitTexAnimsDead.
-// Not hooked: the original stays in use (same effect), because the hook audit measures the
-// function by Ghidra's 0x20-byte extent (up to the jmp), which has no ret; the real end is the
-// ret at 0x4d9b70 (size 0x1b5).
-static void World_InitTexAnims(u32 start)
+void __cdecl World_InitTexAnims(u32 start)
 {
     (void)start;
     g_TexAnimCount = 0;
 }
+RE_HOOK(0x004D99BC, World_InitTexAnims);
 
 // 0x004d9b71 (was Water_Animate): per frame after drawing. Advances every animation; at most 4
 // whose code asks for an update (bit 14) and shows another frame are switched to the new frame

@@ -69,6 +69,13 @@ def orig(a):
             tail = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % t, '--stop-address=%#x' % (t + 8), EXE]).decode().split('\n')
             n = next((i for i, x in enumerate(tail) if re.search(r'\tret', x)), None)
             if n is not None: st = (stats(tail[:n + 1])[0],) + st[1:]
+    elif not st[0]:   # Ghidra's size leaves out code after a noreturn call (longjmp): the ret follows just behind, before the next function
+        tail = subprocess.check_output(['objdump', '-d', '-M', 'intel', '--start-address=%#x' % a, '--stop-address=%#x' % (a + sz + 16), EXE]).decode().split('\n')
+        for x in tail:
+            m = re.match(r'\s*([0-9a-f]+):\t(.*)', x)
+            if not m: continue
+            if int(m.group(1), 16) >= a + sz and re.search(r'push\s+ebp', x): break
+            if re.search(r'\tret', x): st = (stats([x])[0],) + st[1:]; break
     return st
 addrs.sort()
 def comp(sym):
