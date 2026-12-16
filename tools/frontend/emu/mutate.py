@@ -25,6 +25,8 @@ try:
         except subprocess.TimeoutExpired: res.append((desc,'TIMEOUT')); continue
         m=re.search(r'mismatches (\d+)',t.stdout)
         if t.returncode not in(0,1) or not m: res.append((desc,'CRASH/NO RESULT: '+(t.stderr or t.stdout)[-200:].replace('\n',' '))); continue
+        lm=re.search(r'limit (\d+)',t.stdout)
+        if int(m.group(1))==0 and lm and int(lm.group(1))>0: res.append((desc,'LIMIT (step limit hit, not counted as caught)')); continue
         res.append((desc,'CAUGHT' if int(m.group(1))>0 else 'SURVIVED'))
         print(res[-1],flush=True)
 finally:

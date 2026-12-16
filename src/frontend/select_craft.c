@@ -65,7 +65,7 @@ __attribute__((noipa)) void __cdecl Hangar_SetEntryFlag(u8* list, u8 flag)
 RE_HOOK(0x00446F39, Hangar_SetEntryFlag);
 
 // 004470b1: camera position and target (3 floats each), reset of the transition state
-void __cdecl Hangar_SetCamera(const u32* pos, const u32* target)
+__attribute__((noipa)) void __cdecl Hangar_SetCamera(const u32* pos, const u32* target)
 {
     RE_GLOBAL(0x006484B4, u32) = 0;
     RE_GLOBAL(0x00648154, u32) = 0;
@@ -117,7 +117,7 @@ RE_FUNC(0x0043EC20, void, __cdecl, Scroller_RequestStop, (Scroller* s));
 
 // 00446f7d: pressing a menu key (0xf) arms the craft's briefing speech again; a speech for
 // another craft is stopped. After the timer passes 5 s (and < 6 s) the craft's speech queue starts.
-void __cdecl Hangar_HandleInput(void)
+__attribute__((noipa)) void __cdecl Hangar_HandleInput(void)
 {
     if ((Input_GetMenuKeys(RE_GLOBAL(0x006482F0, u8)) & 0xf) != 0) {
         u16 craft = g_HangarCraftMap[RE_GLOBAL(0x006481D8, u8)];
@@ -143,7 +143,7 @@ RE_HOOK(0x00446F7D, Hangar_HandleInput);
 
 // 00447102: advance the two camera blends (position over 7.5 s, target over 5 s) and ease the
 // camera between the two stored poses; returns 1 once both blends are complete
-u8 __cdecl Hangar_UpdateCamera(f32* posOut, f32* targetOut, f32 dt)
+__attribute__((noipa)) u8 __cdecl Hangar_UpdateCamera(f32* posOut, f32* targetOut, f32 dt)
 {
     if (g_HangarCamBlend < 1.0f) {
         g_HangarCamBlend = dt / 7.5f + g_HangarCamBlend;
@@ -202,7 +202,7 @@ RE_FUNC(0x00428856, void, __cdecl, Fade_Begin, (LayerPool* pool, const s32* scre
 RE_FUNC(0x0042896B, u8, __cdecl, Fade_Update, (LayerPool* pool, const s32* screen, f32 dt));
 RE_FUNC(0x0042895A, u8, __cdecl, Fade_IsActive, (void));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
-RE_FUNC(0x00443B88, void, __cdecl, Hangar_Draw, (u32 frame));
+void __cdecl Hangar_Draw(u8 index);
 void __cdecl Hangar_UpdateLights(void);
 RE_FUNC(0x0043DA43, u8, __cdecl, Frustum_TestBox, (u32* view, HalMatrix* m, f32* min, f32* max, s8 skipDepth));
 void __cdecl Hangar_DrawObjects(void);
@@ -506,6 +506,563 @@ RE_HOOK(0x0044624C, Hangar_DrawObjects);
 #define g_HangarResult      RE_GLOBAL(0x006482F4, s32)    // 0xfffffe = back
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
 #define g_HangarCraftLabel  RE_ARRAY(0x005F1A70, u8)      // selected index -> label variant
+RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
+RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
+RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
+RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
+RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (void* keys, HalVec3* out, f32 t));
+RE_FUNC(0x00568020, f32, __cdecl, Math_Asin, (f32 x));
+RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
+RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568820, void, __thiscall, hal_MtxSetRotY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568400, void, __fastcall, hal_MtxInverse, (HalMatrix* out, HalMatrix* in));
+RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener, (void* li, HalVec3* pos, HalVec3* dir, HalVec3* heading, HalVec3* up, f32 frontSurDis, f32 backSurDis, f32 soundSpeed, u32 flags, u8 vol));
+RE_FUNC(0x0058AEB7, u32, __fastcall, sndUpdateListener, (void* li, HalVec3* pos, HalVec3* dir, HalVec3* heading, HalVec3* up, u8 vol));
+RE_FUNC(0x0059538D, void, __fastcall, sndSeqCrossFade, (void* cf, u32* newSeqId));
+RE_FUNC(0x0058ADA8, u32, __fastcall, sndRemoveEmitter, (void* em));
+RE_FUNC(0x0058F878, u32, __fastcall, sndFXKeyOff, (u32 vid));
+RE_FUNC(0x00594EE1, void, __fastcall, sndSeqVolume, (u8 vol, u16 timeMs, u32 seqId, u8 endAction));
+RE_FUNC(0x00473139, void, __cdecl, Particle_UncacheModel, (void* model));
+RE_FUNC(0x00471C50, u8*, __cdecl, Model_FindNode, (void* inst, const char* name, void** outInfo));
+
+
+#define HD_STATE     RE_GLOBAL(0x006486B0, u8)         // 0 init, 1 intro, 2 craft select, 3 craft shown, 4 falcon detour, 5 fly in, 6 turn, 7 take off, 8 leaving
+#define HD_POS       RE_GLOBAL(0x006481C0, f32)        // position on the spline of the selected craft's camera
+#define HD_TARGET    RE_GLOBAL(0x006482EC, f32)        // the same for the look-at spline
+#define HD_POSVEL    RE_GLOBAL(0x006481D4, f32)
+#define HD_TARGETVEL RE_GLOBAL(0x006481EC, f32)
+#define HD_TAB_POS   RE_ARRAY(0x005F1A78, f32)         // [8] spline position at which each craft is shown
+#define HD_TAB_TGT   RE_ARRAY(0x005F1A98, f32)
+#define HD_ENT(i)    (g_HangarEntries + (u32)(i) * 0x260)
+#define HD_F(x)      ((double)(x))
+#define HD_BITS(a)   RE_GLOBAL(a, u32)
+#define HD_SEL       g_HangarSelected
+#define HD_PLAYER    g_HangarPlayerEntry
+#define HD_KINDS     RE_ARRAY(0x005F1A58, u8)
+#define HD_LABELS    RE_ARRAY(0x005F1A70, u8)
+#define HD_CMAP      RE_ARRAY(0x005F1A68, u8)
+#define HD_ROUTE(i)  ((u8*)(0x00648500 + (u32)(i) * 0x24))
+#define HD_PLAYER_Y  (*(u32*)(*(u8**)(HD_ENT(HD_PLAYER) + 8) + 0x14))   // the actor's y of the shown craft
+#define HD_KEYS      Input_GetMenuKeys(RE_GLOBAL(0x006482F0, u8))
+#define HD_FILE_NAME "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_craft.c"
+
+// out += the vector behind a route's pointer (+0xc)
+static void Hangar_AddOffset(u32 out, u8* route)
+{
+    f32* off = *(f32**)(route + 0xc);
+    RE_GLOBAL(out, f32) = (f32)(HD_F(RE_GLOBAL(out, f32)) + HD_F(off[0]));
+    RE_GLOBAL(out + 4, f32) = (f32)(HD_F(RE_GLOBAL(out + 4, f32)) + HD_F(off[1]));
+    RE_GLOBAL(out + 8, f32) = (f32)(HD_F(RE_GLOBAL(out + 8, f32)) + HD_F(off[2]));
+}
+
+// |a - b| as the original builds it (the smaller from the larger, stored as f32; a NaN takes the b - a side)
+static f32 Hangar_AbsDiff(f32 a, f32 b)
+{
+    return !(a > b) ? (f32)(HD_F(b) - HD_F(a)) : (f32)(HD_F(a) - HD_F(b));
+}
+
+// state 2: ease the velocity *vel of one spline position `cur` toward the craft's spot `tab` (the camera
+// spins on the shortest way round: the distance is folded to 0..0.5, the target speed is that distance + 0.005
+// capped at `cap` and signed by the direction, the step per frame is capped at `stepCap`)
+static void Hangar_EaseVelocity(f32 cur, f32 tab, f32* vel, f32 cap, f32 stepCap)
+{
+    // the original keeps every one of these in a stack slot, i.e. rounded to f32 between the steps
+    volatile f32 dir, dist, want, step, gap;
+    double v;
+    dir = (f32)(HD_F(tab) - HD_F(cur));
+    dist = !(tab >= cur) ? (f32)(HD_F(cur) - HD_F(tab)) : (f32)(HD_F(tab) - HD_F(cur));
+    if (dist > 0.5f) {
+        dir = -dir;
+        dist = (f32)(1.0 - HD_F(dist));
+    }
+    v = HD_F(dist) + HD_F(0.005f);
+    want = (f32)v;          // the compare below uses the unrounded sum
+    if (v > HD_F(cap))
+        want = cap;
+    want = (f32)(HD_F(want) * HD_F(dir >= 0.0f ? 1.0f : -1.0f));
+    gap = !(*vel >= want) ? (f32)(HD_F(want) - HD_F(*vel)) : (f32)(HD_F(*vel) - HD_F(want));
+    if (gap > stepCap) {
+        step = stepCap;
+    } else {
+        gap = !(*vel >= want) ? (f32)(HD_F(want) - HD_F(*vel)) : (f32)(HD_F(*vel) - HD_F(want));
+        step = (f32)(HD_F(gap) / HD_F(2.0f));
+    }
+    if (!(*vel >= want))
+        *vel = (f32)(HD_F(*vel) + HD_F(step));
+    if (*vel > want)
+        *vel = (f32)(HD_F(*vel) - HD_F(step));
+}
+
+// 00443b88: one step of the hangar state machine (HD_STATE), then the camera orientation and the sound
+// listener, every frame. `index` is the level index (picks the take-off route at 0x5f1c60).
+// Quirks kept: states 6 and 7 enter the state-5 walk code when a fade is already running (the original's
+// shared key handler falls into it); in state 3 the wing flags are set again every frame while the craft rests.
+__attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
+{
+    f32 anglesOut[3] = {0, 0, 0};   // lcc, lc8, lc4
+    f32 posOut[3];                  // lbc, lb8, lb4 (written by Camera_SplineLookAt)
+    HalMatrix mRotY, mCam;
+    f32 diff[3], dir[3];
+    f32 yawOld;
+    volatile f32 yawDelta;   // the original keeps it in a stack slot (rounded to f32 between the steps)
+    u8 first = 0;                   // l44
+
+    if (HD_STATE == 2) {
+        f32 ldc = Hangar_AbsDiff(HD_TAB_POS[HD_SEL], HD_POS);
+        if (!(ldc >= 0.0002f)) {
+            f32 le0 = Hangar_AbsDiff(HD_TAB_TGT[HD_SEL], HD_TARGET);
+            if (!(le0 >= 0.0002f)) {
+                HD_STATE = 3;
+                RE_GLOBAL(0x00648404, u8) = HD_SEL;
+                HD_PLAYER = HD_CMAP[RE_GLOBAL(0x00648404, u8)];
+                HD_BITS(0x006485FC) = HD_PLAYER_Y;
+            }
+        }
+        Hangar_EaseVelocity(HD_POS, HD_TAB_POS[HD_SEL], &HD_POSVEL, 0.13f, 0.004f);
+        if (!(Hangar_AbsDiff(HD_TAB_POS[HD_SEL], HD_POS) >= 0.0002f))
+            HD_POSVEL = 0;
+        Hangar_EaseVelocity(HD_TARGET, HD_TAB_TGT[HD_SEL], &HD_TARGETVEL, 0.17f, 0.007f);
+        if (!(Hangar_AbsDiff(HD_TAB_TGT[HD_SEL], HD_TARGET) >= 0.0002f))
+            HD_TARGETVEL = 0;
+    }
+    Hangar_HandleInput();
+    first = 0;
+    switch (HD_STATE) {
+    case 0:
+        HD_POS = 0;
+        HD_STATE = 1;
+        first = 1;
+        HD_BITS(0x006481F8) = 0x40400000;   // 3.0
+        HD_BITS(0x006485FC) = HD_PLAYER_Y;
+        RE_GLOBAL(0x006482E4, u8) = 0;
+        HD_BITS(0x005F1A44) = 0x3f000000;   // 0.5
+        HD_BITS(0x00648698) = 0;
+        RE_GLOBAL(0x00648690, u8) = 0;
+        HD_BITS(0x0064820C) = 0;
+        RE_GLOBAL(0x0064815C, u8) = 0;
+        RE_GLOBAL(0x006484AC, u8) = 1;
+        // fall through
+    case 1: {
+        u16 la8;
+        HD_POS = (f32)(HD_F(g_HangarDt) / HD_F(3.0f) + HD_F(HD_POS));
+        for (la8 = 0; la8 < 8; la8++) {
+            if (HD_CMAP[la8] == HD_PLAYER)
+                break;
+        }
+        if (HD_POS >= 1.0f) {
+            HD_SEL = (u8)la8;
+            RE_GLOBAL(0x00648404, u8) = HD_SEL;
+            HD_BITS(0x006481C0) = ((u32*)0x005F1A78)[la8];
+            HD_BITS(0x006482EC) = ((u32*)0x005F1A98)[la8];
+            HD_BITS(0x0064820C) = 0x3f800000;
+            HD_STATE = 3;
+            goto after;
+        }
+        RE_GLOBAL(0x0064820C, f32) = Math_SmoothStep(HD_POS);
+        hal_SplineEval(HD_ROUTE(RE_GLOBAL(0x006484AC, u8)), (HalVec3*)0x006486A0, ((f32*)0x005F1A98)[la8]);
+        Hangar_AddOffset(0x006486A0, HD_ROUTE(RE_GLOBAL(0x006484AC, u8)));
+        hal_SplineEval(HD_ROUTE(RE_GLOBAL(0x0064815C, u8)), (HalVec3*)0x006484B8, ((f32*)0x005F1A78)[la8]);
+        Hangar_AddOffset(0x006484B8, HD_ROUTE(RE_GLOBAL(0x0064815C, u8)));
+        if (HD_STATE != 3)
+            Vec3_Lerp((f32*)0x006484B8, (f32*)(0x006483A0 + ((u32)HD_PLAYER - 1) * 0xc), (f32*)0x006484B8, Math_SmoothStep(HD_POS));
+        goto after;
+    }
+    case 2:
+        HD_POS = (f32)(HD_F(HD_POSVEL) * HD_F(g_HangarDt) + HD_F(HD_POS));
+        HD_TARGET = (f32)(HD_F(HD_TARGETVEL) * HD_F(g_HangarDt) + HD_F(HD_TARGET));
+        if (!(HD_POS >= 0.0f))
+            HD_POS = (f32)(HD_F(HD_POS) + HD_F(1.0f));
+        if (HD_POS >= 1.0f)
+            HD_POS = (f32)(HD_F(HD_POS) - HD_F(1.0f));
+        if (!(HD_TARGET >= 0.0f))
+            HD_TARGET = (f32)(HD_F(HD_TARGET) + HD_F(1.0f));
+        if (HD_TARGET >= 1.0f)
+            HD_TARGET = (f32)(HD_F(HD_TARGET) - HD_F(1.0f));
+        hal_SplineEval(HD_ROUTE(RE_GLOBAL(0x006484AC, u8)), (HalVec3*)0x006486A0, HD_TARGET);
+        Hangar_AddOffset(0x006486A0, HD_ROUTE(RE_GLOBAL(0x006484AC, u8)));
+        hal_SplineEval(HD_ROUTE(RE_GLOBAL(0x0064815C, u8)), (HalVec3*)0x006484B8, HD_POS);
+        Hangar_AddOffset(0x006484B8, HD_ROUTE(RE_GLOBAL(0x0064815C, u8)));
+        // fall through
+    case 3: {
+        f32 l118 = HD_KINDS[HD_PLAYER] == 8 ? -1.0f : 1.0f;
+        double v = HD_F(g_HangarDt) * HD_F(l118) + HD_F(RE_GLOBAL(0x006485E8, f32));
+        RE_GLOBAL(0x006485E8, f32) = (f32)v;
+        if (v > 1.0)
+            RE_GLOBAL(0x006485E8, f32) = 1.0f;
+        if (!(RE_GLOBAL(0x006485E8, f32) >= 0.0f))
+            RE_GLOBAL(0x006485E8, f32) = 0;
+        if (HD_STATE == 3 && RE_GLOBAL(0x006482E4, u8) != 0)
+            goto enter5;
+        if (RE_GLOBAL(0x006482E4, u8) == 0 && (HD_KEYS & 0x9000)) {
+            if (!(RE_GLOBAL(0x00648600, u32) & (1u << HD_LABELS[HD_SEL]))) {
+                sndFXStart(0x19, 0x5f, 0x40);
+            } else if (HD_STATE != 3) {
+                sndFXStart(0x18, 0x5f, 0x40);
+                RE_GLOBAL(0x006482E4, u8) = 1;
+            } else {
+                sndFXStart(0x18, 0x5f, 0x40);
+                goto enter5;
+            }
+        }
+        goto select;
+    }
+    case 4: {
+        u8 back = !(RE_GLOBAL(0x00648150, f32) >= 0.0f) && !(RE_GLOBAL(0x006484D8, f32) < 0.0f || RE_GLOBAL(0x006484D8, f32) > 0.0f);
+        f32* camTarget = back ? (f32*)0x00648310 : (f32*)0x006484A0;
+        f32* camPos = back ? (f32*)0x006484E8 : (f32*)0x006485F0;
+        if (!(Hangar_UpdateCamera(camPos, camTarget, (f32)(HD_F(g_HangarDt) * HD_F(3.5f))) & 0xff))
+            goto after;
+        {
+            f32 ld0 = Math_SmoothStep(RE_GLOBAL(0x006484D8, f32));
+            hal_SplineEval((void*)0x00648590, (HalVec3*)0x006485F0, ld0);
+            Hangar_AddOffset(0x006485F0, (u8*)0x00648590);
+            hal_SplineEval((void*)0x006485B4, (HalVec3*)0x006484A0, ld0);
+            Hangar_AddOffset(0x006484A0, (u8*)0x006485B4);
+        }
+        if (RE_GLOBAL(0x00648150, f32) > 0.0f) {
+            if (!(RE_GLOBAL(0x006484D8, f32) >= 1.0f)) {
+                double v = HD_F(g_HangarDt) / HD_F(5.0f) + HD_F(RE_GLOBAL(0x006484D8, f32));
+                RE_GLOBAL(0x006484D8, f32) = (f32)v;
+                if (v > 1.0) {
+                    RE_GLOBAL(0x006484D8, f32) = 1.0f;
+                    FontFade_SetText(RE_GLOBAL(0x00648494, FontFade*), TextRes_GetString(0x1e));
+                    HD_PLAYER = 7;
+                    HD_BITS(0x006485FC) = HD_PLAYER_Y;
+                    HD_BITS(0x00648698) = 0x40800000;   // 4.0
+                }
+            } else if (HD_KEYS & 0x9000) {
+                sndFXStart(0x18, 0x5f, 0x40);
+                goto enter5;
+            } else if (HD_KEYS & 0x100400) {
+                sndFXStart(0x17, 0x64, 0x40);
+                HD_BITS(0x00648150) = 0xbf800000;   // -1.0
+            }
+        } else if (RE_GLOBAL(0x006484D8, f32) < 0.0f || RE_GLOBAL(0x006484D8, f32) > 0.0f) {
+            double v = HD_F(RE_GLOBAL(0x006484D8, f32)) - HD_F(g_HangarDt) / HD_F(5.0f);
+            RE_GLOBAL(0x006484D8, f32) = (f32)v;
+            if (!(v >= 0.0)) {
+                RE_GLOBAL(0x006484D8, f32) = 0;
+                Hangar_SetCamera((u32*)0x006484B8, (u32*)0x006486A0);
+            }
+        } else {
+            HD_SEL = RE_GLOBAL(0x00648300, u8);
+            RE_GLOBAL(0x00648404, u8) = HD_SEL;
+            goto newcraft;
+        }
+        goto after;
+    }
+    case 5:
+        if (!(HD_KEYS & 0x9000))
+            goto walk5;
+    leave:
+        if (!(Fade_IsActive() & 0xff)) {
+            RE_GLOBAL(0x006482F4, u32) = HD_KINDS[HD_PLAYER];
+            Fade_Begin(g_HangarPool, (const s32*)g_HangarView, 24.0f);
+            sndSeqVolume(0, 0x15e, RE_GLOBAL(0x00648490, u32), 1);
+            sndVolume(0, 0x15e, 0xfe);
+            HD_STATE = 8;
+            goto after;
+        }
+    walk5: {
+        u8* ent;
+        if (RE_GLOBAL(0x0064820C, f32) > 0.0f) {
+            double v = HD_F(RE_GLOBAL(0x0064820C, f32)) - HD_F(g_HangarDt) * HD_F(200.0f) / HD_F(255.0f);
+            RE_GLOBAL(0x0064820C, f32) = (f32)v;
+            if (!(v > 0.0))
+                RE_GLOBAL(0x0064820C, f32) = 0;
+        }
+        ent = HD_ENT(HD_PLAYER);
+        if (HD_KINDS[HD_PLAYER] == 6) {
+            f32 l84 = (f32)(HD_F(*(f32*)(ent + 0x204)) / HD_F(*(f32*)(ent + 0x208)));
+            Vec3_Lerp((f32*)0x00648320, (f32*)(0x00648330 + ((u32)HD_PLAYER - 1) * 0xc), (f32*)0x00648390, Math_SmoothStep(l84));
+        } else {
+            u32* w = (u32*)(0x00648330 + ((u32)HD_PLAYER - 1) * 0xc);
+            HD_BITS(0x00648320) = w[0];
+            HD_BITS(0x00648324) = w[1];
+            HD_BITS(0x00648328) = w[2];
+        }
+        Hangar_UpdateCamera((f32*)0x00648320, (f32*)(ent + 0xc), g_HangarDt);
+        {
+            double v = HD_F(g_HangarDt) / HD_F(3.4953814f) + HD_F(RE_GLOBAL(0x0064840C, f32));
+            RE_GLOBAL(0x0064840C, f32) = (f32)v;
+            if (v > 1.0)
+                RE_GLOBAL(0x0064840C, f32) = 1.0f;
+        }
+        {
+            f32 ay = *(f32*)(*(u8**)(ent + 8) + 0x14);
+            if (ay < 26.0f || ay > 26.0f) {
+                f32 s = Math_SmoothStep((f32)(1.0 - HD_F(RE_GLOBAL(0x0064840C, f32))));
+                *(f32*)(*(u8**)(ent + 8) + 0x14) = (f32)((double)s * (HD_F(RE_GLOBAL(0x006485FC, f32)) - HD_F(26.0f)) + HD_F(26.0f));
+                *(u16*)(ent + 0x254) = (u16)(s32)(long long)(HD_F(RE_GLOBAL(0x0064840C, f32)) * HD_F(12032.0f) + HD_F(256.0f));
+            }
+        }
+        if (*(f32*)(ent + 0x204) >= *(f32*)(ent + 0x208))
+            goto after;
+        if (!(*(f32*)(*(u8**)(ent + 8) + 0x14) >= 26.5f))
+            *(f32*)(ent + 0x204) = (f32)(HD_F(g_HangarDt) * HD_F(4.5f) + HD_F(*(f32*)(ent + 0x204)));
+        {
+            double q = HD_F(*(f32*)(ent + 0x204)) / HD_F(*(f32*)(ent + 0x208));
+            f32 l84 = (f32)q;
+            f32 t = q > 1.0 ? 1.0f : Math_SmoothStep(l84);
+            Camera_SplineLookAtEx(ent + 0x1f8, (f32*)(*(u8**)(ent + 8) + 0x10), (f32*)(ent + 0xc), (f32*)(ent + 0x18),
+                                  *(f32*)(ent + 0x20c), *(u32*)(ent + 0x3c), t);
+            if (*(u32*)&t != 0x3f800000)
+                goto after;
+        }
+        HD_BITS(0x0064840C) = 0;
+        {
+            u16 r = (u16)(RE_ARRAY(0x005F1C60, u8)[index] + 2);
+            u8* rt = HD_ROUTE(r);
+            u32* off = *(u32**)(rt + 0xc);
+            *(u32*)(ent + 0x1f8) = *(u32*)rt;
+            *(u32*)(ent + 0x1fc) = *(u32*)(rt + 4);
+            *(u32*)(ent + 0x200) = *(u32*)(rt + 8);
+            *(u32*)(*(u8**)(ent + 8) + 0x10) = off[0];
+            *(u32*)(*(u8**)(ent + 8) + 0x14) = off[1];
+            *(u32*)(*(u8**)(ent + 8) + 0x18) = off[2];
+        }
+        HD_BITS(0x00648200) = *(u32*)(ent + 0xc);
+        HD_BITS(0x00648204) = *(u32*)(ent + 0x10);
+        HD_BITS(0x00648208) = *(u32*)(ent + 0x14);
+        HD_BITS(0x006481C8) = *(u32*)(ent + 0x18);
+        HD_BITS(0x006481CC) = *(u32*)(ent + 0x1c);
+        HD_BITS(0x006481D0) = *(u32*)(ent + 0x20);
+        if (!(RE_GLOBAL(0x006481CC, f32) >= -180.0f))
+            RE_GLOBAL(0x006481CC, f32) = (f32)(HD_F(RE_GLOBAL(0x006481CC, f32)) + HD_F(360.0f));
+        if (RE_GLOBAL(0x006481CC, f32) > 180.0f)
+            RE_GLOBAL(0x006481CC, f32) = (f32)(HD_F(RE_GLOBAL(0x006481CC, f32)) - HD_F(360.0f));
+        HD_STATE = 6;
+        goto after;
+    }
+    case 6: {
+        u8* ent;
+        double v;
+        if (HD_KEYS & 0x9000)
+            goto leave;
+        v = HD_F(g_HangarDt) * HD_F(RE_ARRAY(0x005F1AB4, f32)[HD_PLAYER]) + HD_F(RE_GLOBAL(0x0064840C, f32));
+        RE_GLOBAL(0x0064840C, f32) = (f32)v;
+        if (v > 1.0)
+            RE_GLOBAL(0x0064840C, f32) = 1.0f;
+        ent = HD_ENT(HD_PLAYER);
+        Camera_SplineLookAt(ent + 0x1f8, (f32*)(*(u8**)(ent + 8) + 0x10), posOut, anglesOut, 0.0f);
+        Vec3_Lerp((f32*)(ent + 0xc), (f32*)0x00648200, posOut, Math_SmoothStep(RE_GLOBAL(0x0064840C, f32)));
+        Vec3_Lerp((f32*)(ent + 0x18), (f32*)0x006481C8, anglesOut, Math_SmoothStep(RE_GLOBAL(0x0064840C, f32)));
+        if (HD_BITS(0x0064840C) == 0x3f800000) {
+            HD_BITS(0x0064840C) = 0;
+            HD_STATE = 7;
+        }
+        HD_BITS(0x006486A0) = *(u32*)(ent + 0xc);
+        HD_BITS(0x006486A4) = *(u32*)(ent + 0x10);
+        HD_BITS(0x006486A8) = *(u32*)(ent + 0x14);
+        goto after;
+    }
+    case 7: {
+        u8* ent;
+        double v;
+        if (HD_KEYS & 0x9000)
+            goto leave;
+        v = HD_F(g_HangarDt) / HD_F(4.2129f) + HD_F(RE_GLOBAL(0x0064840C, f32));
+        RE_GLOBAL(0x0064840C, f32) = (f32)v;
+        if (v > 1.0)
+            RE_GLOBAL(0x0064840C, f32) = 1.0f;
+        if (RE_GLOBAL(0x0064840C, f32) > 0.95f && !(Fade_IsActive() & 0xff)) {
+            RE_GLOBAL(0x006482F4, u32) = HD_KINDS[HD_PLAYER];
+            Fade_Begin(g_HangarPool, (const s32*)g_HangarView, 24.0f);
+            sndSeqVolume(0, 0x190, RE_GLOBAL(0x00648490, u32), 1);
+            sndVolume(0, 0x190, 0xfe);
+        }
+        if (!(RE_GLOBAL(0x005F1A44, f32) >= 3.0f))
+            RE_GLOBAL(0x005F1A44, f32) = (f32)(HD_F(g_HangarDt) / HD_F(3.0f) + HD_F(RE_GLOBAL(0x005F1A44, f32)));
+        HD_BITS(0x006481F8) = 0x41000000;   // 8.0
+        HD_BITS(0x006484B8) = HD_BITS(0x00648320);
+        RE_GLOBAL(0x006484BC, f32) = (f32)(HD_F(Math_SmoothStep(RE_GLOBAL(0x0064840C, f32))) + HD_F(RE_GLOBAL(0x00648324, f32)));
+        RE_GLOBAL(0x006484C0, f32) = (f32)(HD_F(Math_SmoothStep(RE_GLOBAL(0x0064840C, f32))) + HD_F(RE_GLOBAL(0x00648328, f32)));
+        ent = HD_ENT(HD_PLAYER);
+        HD_BITS(0x006486A0) = *(u32*)(ent + 0xc);
+        HD_BITS(0x006486A4) = *(u32*)(ent + 0x10);
+        HD_BITS(0x006486A8) = *(u32*)(ent + 0x14);
+        Camera_SplineLookAtEx(ent + 0x1f8, (f32*)(*(u8**)(ent + 8) + 0x10), (f32*)(ent + 0xc), (f32*)(ent + 0x18),
+                              *(f32*)(ent + 0x20c), *(u32*)(ent + 0x3c),
+                              (f32)(HD_F(Math_SmoothStep((f32)(HD_F(RE_GLOBAL(0x0064840C, f32)) / HD_F(2.0f)))) * HD_F(2.0f)));
+        goto after;
+    }
+    case 8:
+        goto after;
+    default:
+        gsys_AssertFail("FALSE", HD_FILE_NAME, 0x628);
+        goto after;
+    }
+    // ---- shared tails of the states above ----
+enter5:   // 00443be2 .. leave the craft pick: fly the camera to the craft, switch the music, drop the other engines
+    Hangar_SetCamera((u32*)0x006484B8, (u32*)0x006486A0);
+    HD_BITS(0x0064840C) = 0;
+    Model_SetDrawFlags(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4), NULL, 0x10000000, 0x20000000);
+    HD_STATE = 5;
+    if (g_HangarSpeech != NULL)
+        Scroller_RequestStop((Scroller*)g_HangarSpeech);
+    RE_GLOBAL(0x005F1AD8, u32) = RE_GLOBAL(0x00648408, u32);
+    RE_GLOBAL(0x005F1AE8, void*) = Audio_GetSongData(4);
+    sndSeqCrossFade((void*)0x005F1AD8, (u32*)0x00648490);
+    if (RE_GLOBAL(0x00704250, u8) > 0x6e)
+        sndFXKeyOff(RE_GLOBAL(0x00648128, u32));
+    for (u16 i = 1; i <= 8; i++) {
+        if (*(u32*)(HD_ENT(i) + 0x218) != 0 && i != HD_PLAYER)
+            sndRemoveEmitter(HD_ENT(i) + 0x210);
+    }
+select:   // 00443d2c: left / right / the falcon detour key
+    if (RE_GLOBAL(0x006482E4, u8) != 0)
+        goto after;
+    if (HD_KEYS & 0x800200) {
+        do {
+            HD_SEL = HD_SEL != 6 ? HD_SEL + 1 : 0;
+        } while ((HD_LABELS[HD_SEL] == 5 && RE_GLOBAL(0x00648308, u8) == 0) || (HD_LABELS[HD_SEL] == 8 && g_HangarOptionB == 0));
+        goto pick;
+    }
+    if (HD_KEYS & 0x400100) {
+        do {
+            HD_SEL = HD_SEL != 0 ? HD_SEL - 1 : 6;
+        } while ((HD_LABELS[HD_SEL] == 5 && RE_GLOBAL(0x00648308, u8) == 0) || (HD_LABELS[HD_SEL] == 8 && g_HangarOptionB == 0));
+        goto pick;
+    }
+    if ((HD_KEYS & 0x200800) && HD_LABELS[RE_GLOBAL(0x00648404, u8)] == 5 && g_HangarOptionA != 0) {
+        HD_BITS(0x006484E8) = HD_BITS(0x006484B8);
+        HD_BITS(0x006484EC) = HD_BITS(0x006484BC);
+        HD_BITS(0x006484F0) = HD_BITS(0x006484C0);
+        HD_BITS(0x00648310) = HD_BITS(0x006486A0);
+        HD_BITS(0x00648314) = HD_BITS(0x006486A4);
+        HD_BITS(0x00648318) = HD_BITS(0x006486A8);
+        RE_GLOBAL(0x00648300, u8) = RE_GLOBAL(0x00648404, u8);
+        hal_SplineEval((void*)0x00648590, (HalVec3*)0x006485F0, 0.0f);
+        Hangar_AddOffset(0x006485F0, (u8*)0x00648590);
+        hal_SplineEval((void*)0x006485B4, (HalVec3*)0x006484A0, 0.0f);
+        Hangar_AddOffset(0x006484A0, (u8*)0x006485B4);
+        sndFXStart(0x17, 0x64, 0x40);
+        HD_SEL = 7;
+        RE_GLOBAL(0x00648404, u8) = HD_SEL;
+        HD_BITS(0x006484D8) = 0;
+        HD_BITS(0x00648150) = 0x3f800000;
+        Hangar_SetCamera((u32*)0x006484B8, (u32*)0x006486A0);
+        if (g_HangarSpeech != NULL) {
+            RE_GLOBAL(0x00648690, u8) = RE_ARRAY(0x005F1A6E, u8)[0];
+            Scroller_RequestStop((Scroller*)g_HangarSpeech);
+        }
+        HD_BITS(0x00648698) = 0x41100000;   // 9.0
+        HD_STATE = 4;
+    }
+    goto after;
+pick:
+    sndFXStart(0x17, 0x64, 0x40);
+newcraft:   // 00443e97: back to the free spin with the new craft's name
+    HD_STATE = 2;
+    HD_BITS(0x00648698) = 0;
+    FontFade_SetText(RE_GLOBAL(0x00648494, FontFade*), TextRes_GetString(HD_LABELS[HD_SEL] + 0x18));
+after:   // 00443cf1: aim the camera: yaw and pitch from the position/target difference, then the listener
+    yawOld = RE_GLOBAL(0x006484CC, f32);
+    diff[0] = (f32)(HD_F(RE_GLOBAL(0x006486A0, f32)) - HD_F(RE_GLOBAL(0x006484B8, f32)));
+    diff[1] = (f32)(HD_F(RE_GLOBAL(0x006486A4, f32)) - HD_F(RE_GLOBAL(0x006484BC, f32)));
+    diff[2] = (f32)(HD_F(RE_GLOBAL(0x006486A8, f32)) - HD_F(RE_GLOBAL(0x006484C0, f32)));
+    dir[0] = diff[0];
+    dir[1] = diff[1];
+    dir[2] = diff[2];
+    dir[1] = 0;
+    hal_VecNormalize((HalVec3*)dir);
+    // yaw (0x6484cc) from the horizontal direction; the four quadrant tests run one after the other
+    if (!(dir[0] >= 0.0f) && !(dir[2] >= 0.0f))
+        RE_GLOBAL(0x006484CC, f32) = (f32)(crt_fabs(HD_F(Math_Asin(-dir[0])) * HD_F(57.29578f)) - 180.0);
+    if (dir[0] >= 0.0f && !(dir[2] >= 0.0f))
+        RE_GLOBAL(0x006484CC, f32) = (f32)(-crt_fabs(HD_F(Math_Asin(dir[0])) * HD_F(57.29578f)) - 180.0);
+    if (!(dir[0] >= 0.0f) && dir[2] >= 0.0f)
+        RE_GLOBAL(0x006484CC, f32) = (f32)(-crt_fabs(HD_F(Math_Asin(-dir[0])) * HD_F(57.29578f)));
+    if (dir[0] >= 0.0f && dir[2] >= 0.0f)
+        RE_GLOBAL(0x006484CC, f32) = (f32)crt_fabs(HD_F(Math_Asin(dir[0])) * HD_F(57.29578f));
+    if (!(RE_GLOBAL(0x006484CC, f32) >= 0.0f))
+        RE_GLOBAL(0x006484CC, f32) = (f32)(HD_F(RE_GLOBAL(0x006484CC, f32)) + HD_F(360.0f));
+    hal_MtxSetRotY(&mRotY, -RE_GLOBAL(0x006484CC, f32));
+    hal_MtxTransformPoint(&mRotY, (HalVec3*)diff, (HalVec3*)dir);
+    dir[0] = 0;
+    hal_VecNormalize((HalVec3*)dir);
+    // pitch (0x6484c8) from the rotated direction
+    if (!(dir[1] >= 0.0f) && !(dir[2] >= 0.0f))
+        RE_GLOBAL(0x006484C8, f32) = (f32)(crt_fabs(HD_F(Math_Asin(-dir[2])) * HD_F(57.29578f)) - 270.0);
+    if (dir[1] >= 0.0f && !(dir[2] >= 0.0f))
+        RE_GLOBAL(0x006484C8, f32) = (f32)(-crt_fabs(HD_F(Math_Asin(-dir[2])) * HD_F(57.29578f)) - 90.0);
+    if (!(dir[1] >= 0.0f) && dir[2] >= 0.0f)
+        RE_GLOBAL(0x006484C8, f32) = (f32)(-crt_fabs(HD_F(Math_Asin(dir[2])) * HD_F(57.29578f)) - 270.0);
+    if (dir[1] >= 0.0f && dir[2] >= 0.0f)
+        RE_GLOBAL(0x006484C8, f32) = (f32)(crt_fabs(HD_F(Math_Asin(dir[2])) * HD_F(57.29578f)) - 90.0);
+    {
+        double d = HD_F(RE_GLOBAL(0x006484CC, f32)) - HD_F(yawOld);
+        yawDelta = (f32)d;
+        if (d > HD_F(180.0f))
+            yawDelta = (f32)(HD_F(yawDelta) - HD_F(360.0f));
+        if (!(yawDelta >= -180.0f))
+            yawDelta = (f32)(HD_F(yawDelta) + HD_F(360.0f));
+        yawDelta = HD_STATE == 1 ? 0.0f : (f32)(HD_F(yawDelta) * HD_F(0.5f) + HD_F(RE_GLOBAL(0x006484D0, f32)));
+        RE_GLOBAL(0x006484D0, f32) = first != 0 ? 0.0f : (f32)(HD_F(yawDelta) * HD_F(337.5f) / HD_F(360.0f));
+    }
+    hal_MtxIdentity(&mCam);
+    hal_MtxRotateZ(&mCam, RE_GLOBAL(0x006484D0, f32));
+    hal_MtxRotateX(&mCam, RE_GLOBAL(0x006484C8, f32));
+    hal_MtxRotateY(&mCam, RE_GLOBAL(0x006484CC, f32));
+    {
+        double x0 = HD_F(RE_GLOBAL(0x006484B8, f32));
+        RE_GLOBAL(0x005F1A48, f32) = (f32)(crt_sin(HD_F(g_HangarClock) / HD_F(21.0f)) * 0.10999999940395355 + x0);
+        HD_BITS(0x005F1A4C) = HD_BITS(0x006484BC);
+        double z0 = HD_F(RE_GLOBAL(0x006484C0, f32));
+        RE_GLOBAL(0x005F1A50, f32) = (f32)(crt_sin(HD_F(g_HangarClock) / HD_F(27.0f)) * 0.09000000357627869 + z0);
+    }
+    hal_MtxAddTranslation(&mCam, RE_GLOBAL(0x005F1A48, f32), RE_GLOBAL(0x005F1A4C, f32), RE_GLOBAL(0x005F1A50, f32));
+    HD_BITS(0x006486B8) = HD_BITS(0x005F1A48);
+    HD_BITS(0x006486BC) = HD_BITS(0x005F1A4C);
+    HD_BITS(0x006486C0) = HD_BITS(0x005F1A50);
+    HD_BITS(0x005F1B10) = ((u32*)&mCam)[2];
+    HD_BITS(0x005F1B14) = ((u32*)&mCam)[5];
+    HD_BITS(0x005F1B18) = ((u32*)&mCam)[8];
+    RE_GLOBAL(0x005F1B00, f32) = -((f32*)&mCam)[1];
+    RE_GLOBAL(0x005F1B04, f32) = -((f32*)&mCam)[4];
+    RE_GLOBAL(0x005F1B08, f32) = -((f32*)&mCam)[7];
+    if (RE_GLOBAL(0x00648304, u8) == 0) {
+        sndAddListener((void*)0x00648608, (HalVec3*)0x006486B8, (HalVec3*)0x005F1B10, (HalVec3*)0x005F1B10, (HalVec3*)0x005F1B00, 2.0f, 2.0f, 200.0f, 0, 0x7f);
+        RE_GLOBAL(0x00648304, u8) = 1;
+    }
+    sndUpdateListener((void*)0x00648608, (HalVec3*)0x006486B8, (HalVec3*)0x005F1B10, (HalVec3*)0x005F1B10, (HalVec3*)0x005F1B00, 0x7f);
+    hal_MtxInverse((HalMatrix*)0x0064845C, &mCam);
+    // wing animation of the x-wing (flag 0x10000000 on its nodes "wngrot_a/b") while a craft rests
+    if (!(HD_POSVEL < 0.0f || HD_POSVEL > 0.0f) && !(HD_TARGETVEL < 0.0f || HD_TARGETVEL > 0.0f) && HD_STATE == 3) {
+        if (RE_GLOBAL(0x00648160, u8) != HD_PLAYER) {
+            if (HD_KINDS[HD_PLAYER] != 0) {
+                Model_SetDrawFlags(*(u8**)(HD_ENT(HD_PLAYER) + 4), NULL, 0x20000000, 0x10000000);
+                Particle_UncacheModel(*(u8**)(HD_ENT(HD_PLAYER) + 4));
+                RE_GLOBAL(0x00648160, u8) = HD_PLAYER;
+            } else {
+                u8* n = Model_FindNode(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4), "wngrot_a", NULL);
+                Model_SetDrawFlags(NULL, *(void**)(*(u8**)(n + 0x10) + 8), 0x20000000, 0x10000000);
+                n = Model_FindNode(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4), "wngrot_b", NULL);
+                Model_SetDrawFlags(NULL, *(void**)(*(u8**)(n + 0x10) + 8), 0x20000000, 0x10000000);
+                Particle_UncacheModel(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4));
+            }
+        }
+    } else if (RE_GLOBAL(0x00648160, u8) != 0) {
+        if (HD_KINDS[RE_GLOBAL(0x00648160, u8)] != 0) {
+            Model_SetDrawFlags(*(u8**)(HD_ENT(RE_GLOBAL(0x00648160, u8)) + 4), NULL, 0x10000000, 0x20000000);
+            Particle_UncacheModel(*(u8**)(HD_ENT(RE_GLOBAL(0x00648160, u8)) + 4));
+            RE_GLOBAL(0x00648160, u8) = 0;
+        } else {
+            u8* n = Model_FindNode(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4), "wngrot_a", NULL);
+            Model_SetDrawFlags(NULL, *(void**)(*(u8**)(n + 0x10) + 8), 0x10000000, 0x20000000);
+            n = Model_FindNode(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4), "wngrot_b", NULL);
+            Model_SetDrawFlags(NULL, *(void**)(*(u8**)(n + 0x10) + 8), 0x10000000, 0x20000000);
+            Particle_UncacheModel(*(u8**)(HD_ENT(RE_GLOBAL(0x006481F4, u16)) + 4));
+            RE_GLOBAL(0x00648160, u8) = 0;
+        }
+    }
+    hal_IsRenderReady();
+    hal_IsRenderReady();
+}
+
+RE_HOOK(0x00443B88, Hangar_Draw);
+
 
 // 00443070: one frame of the hangar; 0xffffff while running, else the result (0xfffffe on back)
 u32 __cdecl Hangar_Run(u8 index)
@@ -575,7 +1132,6 @@ RE_HOOK(0x00443070, Hangar_Run);
 
 RE_FUNC(0x0048AF00, void, __cdecl, Speech_Init, (u8 packageId, u8 volume));
 RE_FUNC(0x0043CEC8, u32, __cdecl, Level_GetCraftMask, (u32 level));
-RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x0056E9C0, u32, __fastcall, hal_SetDefaultRenderMode, (u32 mode));
 RE_FUNC(0x004CAB56, void*, __cdecl, L3d_Load, (const char* name));
 RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
@@ -583,7 +1139,6 @@ RE_FUNC(0x00414850, u16, __cdecl, Glow_LoadTexture, (const char* name));
 RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
 RE_FUNC(0x0046FA6C, void, __cdecl, Model_LoadPackage, (const char* name, void* tint, u32 texFlags, u32 objFlags));
 RE_FUNC(0x004706D7, u8*, __cdecl, Model_CreateInst, (const char* name));
-RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
 RE_FUNC(0x0048C617, u16, __cdecl, TexAnim_Load, (const char* materialName, const char* resName));
 RE_FUNC(0x0048C451, void, __cdecl, TexAnim_Play, (u16 idx, f32 fps, u16 flags));
 RE_FUNC(0x004CBA60, u8*, __cdecl, Actor_FindIn, (void* table, const char* name));
@@ -592,12 +1147,9 @@ RE_FUNC(0x0043D5B0, void, __cdecl, Spline_EvalOffset, (void* spline, f32* offset
 RE_FUNC(0x004155AD, void*, __cdecl, Glow_Create, (void* inst));
 RE_FUNC(0x0045D488, void, __cdecl, Audio_PushGroup, (u16 groupId));
 RE_FUNC(0x0045D4B4, void, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
-RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
 RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
-RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
 RE_FUNC(0x004339A3, void, __cdecl, Font_LoadEffectMaterials, (s8 skipSolid));
-RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0059ED00, size_t, __cdecl, crt_strlen, (const char* s));
 
