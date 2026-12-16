@@ -37,7 +37,8 @@ functions are decompiled, `src/re/variants.c` applies the same bytes at load:
   `re_fn_0xADDR`) instead of through the hooked original addresses, and at load the original data's function pointers
   are redirected to ours. The libraries the game was linked with are replaced too (`src/re/libs.c`): the compiler's C
   library, with the parts of the MSVC 5 debug CRT that the game can notice rewritten in `include/re/libs_crt.h`, and the
-  original sources of zlib 1.0.9 and libjpeg 6b in `third_party/` with INSANE's changes (marked `INSANE:`). Checked
+  original releases of zlib 1.0.9 and libjpeg 6b (submodules in `third_party/`, so run `git submodule update --init`
+  first) with INSANE's changes applied from `third_party/patches/` at configure time (needs `patch`). Checked
   against the EXE's own library code with `tools/insane/diff/run_libs.sh`. The EXE still provides the data and the start-up.
 - `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
 

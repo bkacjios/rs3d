@@ -2,7 +2,7 @@
 // `re_fn_0xADDR` (include/re/hook.h); each symbol jumps to the function that replaces it:
 //   - the C library (MSVC 5 debug CRT): the compiler's C library, except where its behaviour is visible in the game.
 //     Those are written out below: x87 math, debug heap fill patterns, qsort/bsearch order of equal elements;
-//   - zlib 1.0.9 and libjpeg 6b: third_party/, with the changes INSANE made to them;
+//   - zlib 1.0.9 and libjpeg 6b: submodules in third_party/, with the changes INSANE made to them;
 //   - DirectX entry points: the import libraries.
 // RE_LIB also registers the address, so pointers to these functions in the game's tables are redirected; the original
 // code gets no JMP, because the EXE's own start-up code still uses its own CRT.

@@ -55,13 +55,12 @@ if(RE_DIRECT)
     target_compile_definitions(rogue_re PRIVATE RE_DIRECT)
 endif()
 if(RE_DIRECT)
-    # The libraries the game was linked with (src/re/libs.c), built as they are: old C, no decomp prelude.
-    file(GLOB RE_THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib-1.0.9/*.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/jpeg-6b/*.c)
-    add_library(re_third_party STATIC ${RE_THIRD_PARTY})
+    # The libraries the game was linked with (src/re/libs.c), plus INSANE's changes: old C, no decomp prelude.
+    include(third_party/libs.cmake)
+    add_library(re_third_party STATIC ${RE_ZLIB_SOURCES} ${RE_JPEG_SOURCES})
     set_target_properties(re_third_party PROPERTIES C_STANDARD 90)
     target_compile_options(re_third_party PRIVATE -w)
-    target_include_directories(re_third_party PRIVATE third_party/zlib-1.0.9 third_party/jpeg-6b)
+    target_include_directories(re_third_party PRIVATE ${RE_ZLIB_DIR} ${RE_JPEG_DIR})
     target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid)
 endif()
 # Self-contained DLL: only system DLLs (kernel32, msvcrt, user32) at runtime.

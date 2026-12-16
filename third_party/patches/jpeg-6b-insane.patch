@@ -1,0 +1,125 @@
+--- a/insane.h
++++ b/insane.h
+@@ -0,0 +1,13 @@
++/* The parts of the INSANE services that the game's libjpeg uses (tables in include/insane/insane.h). */
++#ifndef INSANE_JPEG_H
++#define INSANE_JPEG_H
++typedef struct InsaneFileService {
++  void* (*Open) (const char* name, const char* mode);
++  void (*Close) (void* file);
++  int (*Read) (void* file, void* buf, int size);
++} InsaneFileService;
++typedef struct InsaneMemoryService {
++  void* (*Alloc) (unsigned int size, const char* file, int line);
++  void (*Free) (void* p, const char* file, int line);
++} InsaneMemoryService;
++#endif
+--- a/jconfig.h
++++ b/jconfig.h
+@@ -0,0 +1,41 @@
++/* jconfig.vc --- jconfig.h for Microsoft Visual C++ on Windows 95 or NT. */
++/* see jconfig.doc for explanations */
++
++#define HAVE_PROTOTYPES
++#define HAVE_UNSIGNED_CHAR
++#define HAVE_UNSIGNED_SHORT
++/* #define void char */
++/* #define const */
++#undef CHAR_IS_UNSIGNED
++#define HAVE_STDDEF_H
++#define HAVE_STDLIB_H
++#undef NEED_BSD_STRINGS
++#undef NEED_SYS_TYPES_H
++#undef NEED_FAR_POINTERS	/* we presume a 32-bit flat memory model */
++#undef NEED_SHORT_EXTERNAL_NAMES
++#undef INCOMPLETE_TYPES_BROKEN
++
++/* INSANE: "boolean" stays int (jpeg_decompress_struct is 0x1d0 bytes in the game) */
++
++
++#ifdef JPEG_INTERNALS
++
++#undef RIGHT_SHIFT_IS_UNSIGNED
++
++#endif /* JPEG_INTERNALS */
++
++#ifdef JPEG_CJPEG_DJPEG
++
++#define BMP_SUPPORTED		/* BMP image file format */
++#define GIF_SUPPORTED		/* GIF image file format */
++#define PPM_SUPPORTED		/* PBMPLUS PPM/PGM image file format */
++#undef RLE_SUPPORTED		/* Utah RLE image file format */
++#define TARGA_SUPPORTED		/* Targa image file format */
++
++#define TWO_FILE_COMMANDLINE	/* optional */
++#define USE_SETMODE		/* Microsoft has setmode() */
++#undef NEED_SIGNAL_CATCHER
++#undef DONT_USE_B_MODE
++#undef PROGRESS_REPORT		/* optional */
++
++#endif /* JPEG_CJPEG_DJPEG */
+--- a/jdatasrc.c
++++ b/jdatasrc.c
+@@ -19,6 +19,13 @@
+ #include "jpeglib.h"
+ #include "jerror.h"
+ 
++/* INSANE: the file is a handle of the game's FILE.io service, set with jpeg_SetFileService. */
++#include "insane.h"
++static const InsaneFileService* g_jpegFileService;
++GLOBAL(void) jpeg_SetFileService (const InsaneFileService* file) { g_jpegFileService = file; }
++#undef JFREAD
++#define JFREAD(file, buf, size)  ((size_t) g_jpegFileService->Read(file, buf, (int) (size)))
++
+ 
+ /* Expanded data source object for stdio input */
+ 
+--- a/jmemnobs.c
++++ b/jmemnobs.c
+@@ -20,6 +20,12 @@
+ #include "jpeglib.h"
+ #include "jmemsys.h"		/* import the system-dependent declarations */
+ 
++/* INSANE: memory comes from the game's MEMORY.workspace service, set with jpeg_SetMemoryService. */
++#include "insane.h"
++#define INSANE_FILE "F:\\btm\\INSANE\\source\\image\\jpeg\\jmemnobs.c"
++static const InsaneMemoryService* g_jpegMemoryService;
++GLOBAL(void) jpeg_SetMemoryService (const InsaneMemoryService* mem) { g_jpegMemoryService = mem; }
++
+ #ifndef HAVE_STDLIB_H		/* <stdlib.h> should declare malloc(),free() */
+ extern void * malloc JPP((size_t size));
+ extern void free JPP((void *ptr));
+@@ -34,13 +40,14 @@
+ GLOBAL(void *)
+ jpeg_get_small (j_common_ptr cinfo, size_t sizeofobject)
+ {
+-  return (void *) malloc(sizeofobject);
++  return (void *) g_jpegMemoryService->Alloc(sizeofobject, INSANE_FILE, 0x36);
+ }
+ 
+ GLOBAL(void)
+ jpeg_free_small (j_common_ptr cinfo, void * object, size_t sizeofobject)
+ {
+-  free(object);
++  if (object != NULL)
++    g_jpegMemoryService->Free(object, INSANE_FILE, 0x41);
+ }
+ 
+ 
+@@ -54,13 +61,14 @@
+ GLOBAL(void FAR *)
+ jpeg_get_large (j_common_ptr cinfo, size_t sizeofobject)
+ {
+-  return (void FAR *) malloc(sizeofobject);
++  return (void FAR *) g_jpegMemoryService->Alloc(sizeofobject, INSANE_FILE, 0x54);
+ }
+ 
+ GLOBAL(void)
+ jpeg_free_large (j_common_ptr cinfo, void FAR * object, size_t sizeofobject)
+ {
+-  free(object);
++  if (object != NULL)
++    g_jpegMemoryService->Free(object, INSANE_FILE, 0x5f);
+ }
+ 
+ 

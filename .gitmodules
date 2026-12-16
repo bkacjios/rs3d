@@ -1,0 +1,6 @@
+[submodule "third_party/zlib"]
+	path = third_party/zlib
+	url = https://github.com/madler/zlib
+[submodule "third_party/jpeg"]
+	path = third_party/jpeg
+	url = https://github.com/libjpeg-turbo/ijg

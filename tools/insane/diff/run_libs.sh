@@ -2,7 +2,10 @@
 # Builds and runs t_libs.c: run_libs.sh DIR (see the comment there). Needs gcc -m32 and work/bin/rogue_game.exe.
 set -e
 D=$(cd "$(dirname "$0")/../../.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-for f in "$D"/third_party/zlib-1.0.9/*.c "$D"/third_party/jpeg-6b/*.c; do
+printf '%s\n' 'cmake_minimum_required(VERSION 3.20)' 'project(t NONE)' "include($D/third_party/libs.cmake)" \
+    'string(REPLACE ";" "\n" l "${RE_ZLIB_SOURCES};${RE_JPEG_SOURCES}")' 'file(WRITE ${CMAKE_BINARY_DIR}/list "${l}\n")' > "$T/CMakeLists.txt"
+cmake -S "$T" -B "$T/b" > /dev/null
+for f in $(cat "$T/b/list"); do
     gcc -m32 -std=gnu89 -w -O2 -include errno.h -include unistd.h -Dfprintf=lib_fprintf -Drewind=lib_rewind -DOS_CODE=0x0b -c "$f" -o "$T/$(basename "$f" .c).o" &
 done; wait
 printf '%s\n' '#include <stdarg.h>' 'int mf_fprintf(void*, const char*, ...); void mf_rewind(void*);' '#include <stdio.h>' \
@@ -11,6 +14,6 @@ printf '%s\n' '#include <stdarg.h>' 'int mf_fprintf(void*, const char*, ...); vo
     'extern int mf_put(void*,const void*,int); int mf_vprint(void* h,const char* f,va_list a){ char b[512]; int n=vsnprintf(b,512,f,a); return mf_put(h,b,n); }' > "$T/glue.c"
 gcc -m32 -w -c "$T/glue.c" -o "$T/glue.o"
 gcc -m32 -std=gnu23 -no-pie -I"$D/tools/insane/diff/win" -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w \
-    -DRE_ROOT="\"$(dirname "$D")\"" -I"$D/include" -I"$D/types" -I"$D/src" -I"$D/tools/fett/diff" -g \
+    -DRE_ROOT="\"$(dirname "$D")\"" -I"$D/include" -I"$D/types" -I"$D/src" -I"$D/tools/fett/diff" -I"$T/b/third_party/zlib" -I"$T/b/third_party/jpeg" -g \
     "$D/tools/insane/diff/t_libs.c" "$T"/*.o -o "$T/t_libs" -lm
 "$T/t_libs" "$1"
