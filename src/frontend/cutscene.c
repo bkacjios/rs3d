@@ -1393,9 +1393,9 @@ RE_HOOK(0x00431F8F, Cutscene_CreateBackdrop);
 RE_FUNC(0x00469060, void*, __cdecl, Data_LoadResourceEx, (const char* name, u16 memFlags));
 RE_FUNC(0x004876F2, void, __cdecl, SfxObj_InitEffects, (void));
 RE_FUNC(0x004CF997, void, __cdecl, TileCache_Nop1, (u32 arg));
-RE_FUNC(0x0042B1C2, void, __cdecl, Cutscene_CreateCrafts, (u8* script, s8 level, s8 pass));
 RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0059ED00, u32, __cdecl, crt_strlen, (const char* s));
+void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass);
 
 // 0042a133: load the script resource "cuts/id<level>_<type name>" (type names at 005ecd08), apply
 // the craft models, allocate and reset one 0x13c byte slot per craft (slot+1 = length of the model
@@ -2437,3 +2437,149 @@ u8 __cdecl Cutscene_ProcessEvent(u8* script, u32 id, u8 a, u32 b, s8 c)
     }
 }
 RE_HOOK(0x0042CA35, Cutscene_ProcessEvent);
+
+RE_FUNC(0x00470C63, void*, __cdecl, Model_CloneSingleInst, (const char* name));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
+RE_FUNC(0x004815A1, u32, __cdecl, Sfx_AttachCraftGlows, (u8* glow, void* inst));
+RE_FUNC(0x004155AD, void*, __cdecl, Glow_Create, (void* inst));
+RE_FUNC(0x0048785B, u8*, __cdecl, ShadowObj_Create, (f32 halfWidth, f32 halfLength, u32 type));
+RE_FUNC(0x00583B00, void, __fastcall, asys_Relocate, (void* data));
+RE_FUNC(0x00583A70, s32, __fastcall, asys_Create, (void* root, void* data));
+RE_FUNC(0x00583C80, s32, __fastcall, asys_EnableTrack, (s32 handle, s32 track));
+RE_FUNC(0x00583F20, void, __fastcall, asys_SetLength, (s32 handle, f32 len));
+RE_FUNC(0x00473139, void, __cdecl, Particle_UncacheModel, (void* model));
+RE_FUNC(0x004B8B6C, void, __cdecl, Devastator_SplitDebris, (void* vars, void* arg2));
+#define g_CsCraftTable   RE_ARRAY(0x005ECF88, u8)        // 0x5c byte craft records: +0 model path, +0x20 name, +0x30 info, +0x3c anim file, +0x54 scale, +0x58 flags
+#define g_CsAnimData     RE_ARRAY(0x00646838, void*)     // [32] loaded animation data per craft type
+
+// 0042b1c2: models and animations of the script's craft slots (records with flag 0x80). Pass 0 only loads the
+// model packages (each distinct one once, unless the record name starts "l_"); any other pass
+// builds the instances: craft type (slot+2) by name in the craft table, flags (slot+3: 1 glow, 4 shadow,
+// 8 uncache particles, 0x10 simple instance, 0x20/0x40 draw flag tweaks), animation (slot+0x58) from
+// the type's anim file, the instance's +4 pointer set to the craft record's +0x30 data. `level` 0x13
+// substitutes the rebel transport "rmobil" for the "vwing" model when progress bit 2 is set.
+void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass)
+{
+    char path[0x102];                // the original has 0x40 bytes here; a longer cut index would run into its other locals
+    char loaded[0x20][0x20];
+    char name[0x40];
+    u8 nloaded = 0;
+    for (s16 i = 0; i < 0x20; i++)
+        g_CsAnimData[i] = NULL;
+    for (s16 i = 0; (s32)i < (s32)*(u16*)(script + 0x4a); i++) {
+        if (!(script[(s32)i * 0x4c + 0x13f7] & 0x80))
+            continue;
+        crt_strcpy(path, (const char*)(script + (s32)i * 0x4c + 0x13d8));
+        path[g_CsSlots[(s32)i * 0x13c + 1] + 1] = 0;    // keeps the first (slot byte 1) + 1 characters of the record name
+        s16 k = (s16)(crt_strlen(path) - 1);
+        for (; k >= 0; k--) {
+            if (path[k] == '/') {
+                k++;
+                break;
+            }
+        }
+        if (k < 0)
+            k = 0;
+        if (!Cutscene_BytesDiffer(&path[k], "l_", 2))
+            k += 2;
+        crt_strcpy(name, path);
+        // Original quirk: j is stepped twice per round (body end and loop increment), so only every
+        // second character is lowercased, and the bound uses the length of name + k.
+        for (s16 j = k; (u32)(s32)j < crt_strlen(&name[k]); j++) {
+            if (name[j] >= 'A' && name[j] <= 'Z')
+                name[j] |= 0x20;
+            j++;
+        }
+        u8 craft = 0;
+        while (crt_strcmp((const char*)(g_CsCraftTable + 0x20 + (u32)craft * 0x5c), "***") != 0) {
+            if (crt_strcmp(&name[k], (const char*)(g_CsCraftTable + 0x20 + (u32)craft * 0x5c)) == 0)
+                break;
+            craft++;
+        }
+        u8* info = g_CsCraftTable + (u32)craft * 0x5c;
+        if (Cutscene_BytesDiffer(path, "l_", 2)) {
+            bool found = false;
+            const char* pkg = crt_strlen((const char*)info) != 0 ? (const char*)info : path;
+            if ((u8)level == 0x13 && (RE_GLOBAL(0x00704248, u32) & 2) && crt_strcmp(pkg, "pl_crafts/vwing") == 0)
+                pkg = "pl_crafts/rmobil";
+            for (u8 q = 0; q < nloaded; q++) {
+                if (crt_strcmp(loaded[q], pkg) == 0) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found && (u8)pass == 0) {
+                Model_LoadPackage(pkg, NULL, (*(u32*)(info + 0x58) & 0x40) != 0,
+                                  (*(u32*)(info + 0x58) & 0x20) ? 0x10000 : 0);
+                crt_strcpy(loaded[nloaded], pkg);
+                nloaded++;
+            }
+        }
+        if ((u8)pass == 0)
+            continue;
+
+        u8* slot = g_CsSlots + (s32)i * 0x13c;
+        slot[2] = craft;
+        slot[3] = info[0x58];
+        if (slot[3] & 0x10) {
+            void* single = Model_CloneSingleInst(&name[k]);
+            *(void**)(g_CsSlots + (s32)i * 0x13c + 0x54) = single;
+            CS_ASSERT(*(void**)(g_CsSlots + (s32)i * 0x13c + 0x54) != NULL, "cut_objs[i].SimpleInstance", 0x778);
+            slot = g_CsSlots + (s32)i * 0x13c;
+            *(void**)(slot + 0x50) = *(void**)(slot + 0x54);
+            u8* model = **(u8***)(slot + 0x50);
+            u8* node = *(u8**)(model + 0x10);
+            u8* object = *(u8**)(node + 0x10);
+            *(u32*)(object + 0xc) &= ~8u;                    // clears flag 8 of the model's first object
+            *(u32*)(*(u8**)(slot + 0x54) + 0x64) &= ~8u;
+        } else {
+            void* inst = Model_CreateInst(&name[k]);
+            slot = g_CsSlots + (s32)i * 0x13c;
+            *(void**)(slot + 0x50) = inst;
+            *(u32*)(slot + 0x54) = 0;
+            CS_ASSERT(*(void**)(slot + 0x50) != NULL, "cut_objs[i].Instance", 0x77f);
+            if ((slot[3] & 0x20) && !(slot[3] & 0x40))
+                Model_SetDrawFlags(*(void**)(slot + 0x50), NULL, 0x10000, 0);
+            Sfx_AttachCraftGlows(slot + 0x104, *(void**)(slot + 0x50));
+        }
+        slot = g_CsSlots + (s32)i * 0x13c;
+        *(u8**)(*(u8**)(slot + 0x50) + 4) = g_CsCraftTable + (u32)craft * 0x5c + 0x30;
+        *(u32*)(slot + 0x60) = 0;
+        if (slot[3] & 1) {
+            *(void**)(slot + 0x60) = Glow_Create(*(void**)(slot + 0x50));
+            CS_ASSERT(*(void**)(g_CsSlots + (s32)i * 0x13c + 0x60) != NULL, "cut_objs[i].CraftFX", 0x78d);
+        }
+        slot = g_CsSlots + (s32)i * 0x13c;
+        if (slot[3] & 4) {
+            u8* sh = ShadowObj_Create(*(f32*)(0x005EDB0C + (u32)craft * 0x14), *(f32*)(0x005EDB10 + (u32)craft * 0x14),
+                                      *(u16*)(0x005EDB08 + (u32)craft * 0x14));
+            slot = g_CsSlots + (s32)i * 0x13c;
+            *(u8**)(slot + 0x6c) = sh;
+            *(f32*)(sh + 0x14) = 7.0f;
+            *(f32*)(sh + 0x10) = 0.2f;
+        }
+        slot = g_CsSlots + (s32)i * 0x13c;
+        *(u32*)(slot + 0x58) = 0xffff;
+        if ((s8)info[0x3c] != 0) {
+            if (g_CsAnimData[craft] == NULL) {
+                g_CsAnimData[craft] = Data_LoadResourceEx((const char*)(info + 0x3c), 0x100);
+                CS_ASSERT(g_CsAnimData[craft] != NULL, "CUT_AnimData[lod_index]", 0x79c);
+                asys_Relocate(g_CsAnimData[craft]);
+            }
+            slot = g_CsSlots + (s32)i * 0x13c;
+            *(s32*)(slot + 0x58) = asys_Create(*(void**)(*(u8**)(slot + 0x50) + 0x18), g_CsAnimData[craft]);
+            slot = g_CsSlots + (s32)i * 0x13c;
+            *(s32*)(slot + 0x5c) = asys_EnableTrack(*(s32*)(slot + 0x58), 0);
+            asys_SetLength(*(s32*)(g_CsSlots + (s32)i * 0x13c + 0x58), 1.0f);
+        }
+        slot = g_CsSlots + (s32)i * 0x13c;
+        if ((slot[3] & 8) && !(RE_GLOBAL(0x00704240, u32) & 1)) {
+            Model_SetDrawFlags(*(void**)(slot + 0x50), NULL, 0x20000000, 0);
+            Particle_UncacheModel(*(void**)(g_CsSlots + (s32)i * 0x13c + 0x50));
+        }
+        slot = g_CsSlots + (s32)i * 0x13c;
+        if (slot[2] == 0xe)
+            Devastator_SplitDebris(NULL, *(void**)(slot + 0x50));
+    }
+}
+RE_HOOK(0x0042B1C2, Cutscene_CreateCrafts);
