@@ -55,7 +55,7 @@
 0042b1c2	Cutscene_CreateCrafts	void __cdecl Cutscene_CreateCrafts(s32 script, s8 a, s8 b)	creates the player craft models and effects of the cut_objs (awing, vwing, rmobil...)
 0042bc9e	Cutscene_BytesDiffer	u8 __cdecl Cutscene_BytesDiffer(const char *a, const char *b, u32 len)	1 when the first len bytes differ
 0042bcf4	Cutscene_UpdateTracks	void __cdecl Cutscene_UpdateTracks(s32 *state, s32 script, f32 dt, void *out)	
-0042c402	Cutscene_AttachObject	void *__cdecl Cutscene_AttachObject(u8 *script, u32 id, HalMatrix *m, f32 t)	
+0042c402	Cutscene_AttachObject	void *__cdecl Cutscene_AttachObject(u8 *script, u8 id, HalMatrix *m, f32 t)	
 0042c8b3	Cutscene_LinkNode	void __cdecl Cutscene_LinkNode(void *list, void *node)	list = child appended to node's child list
 0042c917	Cutscene_UnlinkNode	void __cdecl Cutscene_UnlinkNode(void **head, void *node)	asserts "parent"
 0042ca35	Cutscene_ProcessEvent	u8 __cdecl Cutscene_ProcessEvent(s32 script, u32 id, u8 a, u32 b, s8 c)	

@@ -227,7 +227,7 @@ typedef struct CsNode {
 } CsNode;
 
 // 0042c8b3: make `list` (a child) the last child of `node`; next is not cleared when appending
-void __cdecl Cutscene_LinkNode(CsNode* list, CsNode* node)
+__attribute__((noinline)) void __cdecl Cutscene_LinkNode(CsNode* list, CsNode* node)
 {
     list->parent = node;
     if (node->firstChild == NULL) {
@@ -1707,3 +1707,106 @@ void* __cdecl Cutscene_AttachObject(u8* script, u32 id, HalMatrix* m, f32 t)
     return pos;
 }
 RE_HOOK(0x0042C402, Cutscene_AttachObject);
+
+RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* view, HalMatrix* m, HalVec3* center, f32 radius, f32* outDepth));
+RE_FUNC(0x00487B58, void, __cdecl, Shadow_Draw, (void* renderList, void* view, f32* frame, void* shadow));
+RE_FUNC(0x00583E90, void, __fastcall, asys_SetTime, (s32 handle, f32 t));
+RE_FUNC(0x00583F70, void, __fastcall, asys_Apply, (s32 handle));
+RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
+RE_FUNC(0x00481C4E, void, __cdecl, Sfx_AnimateGlows, (u8* glow, void* model, f32 dt));
+RE_FUNC(0x00481D18, void, __cdecl, Sfx_DrawGlows, (u8* glow, void* model, u8* view));
+
+// 0042bcf4: per-frame update of the craft slots of a cutscene script: place every object
+// (Cutscene_AttachObject; flag 0x80 of record byte +0x13f7+i*0x4c = model object, its matrix is at
+// inst+0x28, otherwise the slot's own matrix at +0x20), refresh the world matrices
+// (Cutscene_UpdateTimers), clear every slot's links and re-link them into the view's object list
+// (head = *view; the low 6 bits of the record byte name the parent slot, 0x3f = root). Model
+// objects of slots with flag 4 in +3 and a zero +0 also draw their shadow. Finally every model
+// object that is in the view (and whose +0 is zero) animates (asys time = fmod(dt * +0x68, 1)),
+// draws its glow and its lights; the others leave the list. `glowDt` is the original's 4th
+// argument (passed on to Sfx_AnimateGlows as its dt).
+void __cdecl Cutscene_UpdateTracks(CsNode** view, u8* script, f32 dt, f32 glowDt)
+{
+    for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8* slot = g_CsSlots + i * 0x13c;
+        if (script[i * 0x4c + 0x13f7] & 0x80)
+            Cutscene_AttachObject(script, (u8)i, (HalMatrix*)(*(u8**)(slot + 0x50) + 0x28), dt);
+        else
+            Cutscene_AttachObject(script, (u8)i, (HalMatrix*)(slot + 0x20), dt);
+    }
+    Cutscene_UpdateTimers(script);
+    for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8* slot = g_CsSlots + i * 0x13c;
+        u8* inst = *(u8**)(slot + 0x50);
+        if (inst == NULL) {
+            *(u32*)(slot + 0x10) = 0;
+            *(u32*)(slot + 0x08) = 0;
+            *(u32*)(slot + 0x04) = 0;
+            *(u32*)(slot + 0x0c) = 0;
+        } else {
+            *(u32*)(inst + 0x10) = 0;
+            *(u32*)(inst + 0x0c) = 0;
+            *(u32*)(inst + 0x14) = 0;
+        }
+    }
+    for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8 rec = script[i * 0x4c + 0x13f7];
+        u8* slot = g_CsSlots + i * 0x13c;
+        u8* parent = g_CsSlots + (u32)(rec & 0x3f) * 0x13c;
+        if (rec & 0x80) {
+            CsNode* node = (CsNode*)(*(u8**)(slot + 0x50) + 0xc);
+            if ((rec & 0x3f) == 0x3f) {
+                node->next = *view;
+                if (node->next)
+                    node->next->prev = node;
+                node->prev = NULL;
+                *view = node;
+            } else {
+                Cutscene_LinkNode(node, (CsNode*)(parent + 4));
+            }
+            if ((slot[3] & 4) && slot[0] == 0) {
+                f32 frame[12];
+                Frame_FromMatrix(frame, (HalMatrix*)(slot + 0x88));
+                frame[0] += *(f32*)(0x005EDB14 + (u32)slot[2] * 0x14);
+                frame[2] += *(f32*)(0x005EDB18 + (u32)slot[2] * 0x14);
+                Shadow_Draw((void*)0x0064679C, view, frame, *(void**)(slot + 0x6c));
+            }
+        } else {
+            CsNode* node = (CsNode*)(slot + 4);
+            if ((rec & 0x3f) == 0x3f) {
+                node->next = *view;
+                if (node->next)
+                    node->next->prev = node;
+                node->prev = NULL;
+                *view = node;
+            } else {
+                Cutscene_LinkNode(node, (CsNode*)(parent + 4));
+            }
+        }
+    }
+    for (u32 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        if (!(script[i * 0x4c + 0x13f7] & 0x80))
+            continue;
+        u8* slot = g_CsSlots + i * 0x13c;
+        u8* inst = *(u8**)(slot + 0x50);
+        f32 depth;
+        f32 radius = *(f32*)(**(u8***)(slot + 0x50) + 0x44) * *(f32*)(slot + 0x64);
+        if (!hal_SphereInView(view, (HalMatrix*)((u8*)view + 0x2c), (HalVec3*)(slot + 0x70), radius, &depth) ||
+            slot[0] != 0) {
+            Cutscene_UnlinkNode(view, (CsNode*)(inst + 0xc));
+            continue;
+        }
+        if (*(s32*)(slot + 0x58) != 0xffff) {
+            double t = crt_fmod((double)dt * (double)*(f32*)(slot + 0x68), 1.0);
+            asys_SetTime(*(s32*)(slot + 0x58), (f32)t);
+            asys_Apply(*(s32*)(slot + 0x58));
+        }
+        if (slot[3] & 1)
+            Glow_Draw(*(void**)(slot + 0x60), (f32*)RE_GLOBAL(0x00647624, u32), 6.0f);
+        if (*(u32*)(slot + 0x54) == 0 && slot[0x104] != 0xff) {
+            Sfx_AnimateGlows(slot + 0x104, inst, glowDt);
+            Sfx_DrawGlows(slot + 0x104, inst, (u8*)0x006467B0);
+        }
+    }
+}
+RE_HOOK(0x0042BCF4, Cutscene_UpdateTracks);
