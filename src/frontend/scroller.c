@@ -46,7 +46,7 @@ void __cdecl Scroller_Free(void)
 RE_HOOK(0x0043F8EF, Scroller_Free);
 
 // 0043f921: scale 0.625 / 0.625 / 1, translate y by `y`, store the inverse in the view matrix
-HalMatrix* __cdecl Scroller_SetMatrix(f32 y)
+__attribute__((noinline)) HalMatrix* __cdecl Scroller_SetMatrix(f32 y)
 {
     hal_MtxSetScale(&g_ScrollerMatrix, 0.625f, 0.625f, 1.0f);
     hal_MtxAddTranslation(&g_ScrollerMatrix, 0.0f, y, 0.0f);
@@ -266,9 +266,6 @@ RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
 RE_FUNC(0x00414850, void, __cdecl, Glow_LoadTexture, (const char* name));
 RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
 RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, u32 unused, f32 t));
-RE_FUNC(0x00440B40, void, __cdecl, Scroller_StartFlyBy, (u32 idx));
-RE_FUNC(0x004403D6, void, __cdecl, Scroller_UpdateSound, (u32 idx));
-RE_FUNC(0x0044089D, void, __cdecl, Scroller_PlayFlyBy, (f32 a, f32 b, u32 idx));
 f32 __cdecl Frontend_GetFrameDelta(void);
 f32 __cdecl Math_SmoothStep(f32 t);
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
@@ -427,6 +424,231 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
     return y;
 }
 RE_HOOK(0x0043F965, Scroller_BuildLetters);
+
+#define g_FlyByNames  ((const u8*)0x005F149C)   // [row] craft count; row table at 0x5f14a0: 4 name pointers
+#define g_FlySpeed    RE_GLOBAL(0x00648124, f32)
+#define g_ScrollerListener ((void*)0x00648040)
+// fly_objs (0x90 bytes each from 0x647dc8): +0 craft instance, +4 delay (-0.05 * i), +8 sound emitter
+// (0x44 bytes), +0x4c volume, +0x50 position, +0x5c angles, +0x68 previous position, +0x74 route spline
+// (0xc), +0x80 route offset, +0x8c craft effect (Glow)
+#define FB(i, off, type) (*(type*)((u8*)0x00647DC8 + (u32)(i) * 0x90 + (off)))
+// scroller_objs (0x30 bytes each from 0x647d58): +0 name, +4 instance, +8 actor, +0xc position,
+// +0x18 rotation, +0x24 scale
+#define SO(i, off, type) (*(type*)((u8*)0x00647D58 + (u32)(i) * 0x30 + (off)))
+
+RE_FUNC(0x0058AEB7, u32, __fastcall, sndUpdateListener, (void* li, HalVec3* pos, HalVec3* vel, HalVec3* heading, HalVec3* up, u8 vol));
+RE_FUNC(0x0058B021, u32, __fastcall, sndAddListener, (void* li, HalVec3* pos, HalVec3* dir, HalVec3* heading, HalVec3* up, f32 frontSurDis, f32 backSurDis, f32 soundSpeed, u32 flags, u8 vol));
+RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
+RE_FUNC(0x0058AD55, u32, __fastcall, sndAddEmitterEx, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u32 groupId, u8 maxVol, u8 minVol));
+RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, HalVec3* pos, HalVec3* vel, u8 volume));
+RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
+RE_FUNC(0x00593B8D, void, __fastcall, snd_HwCallIfActive, (void* params));
+RE_FUNC(0x0045D488, s32, __cdecl, Audio_PushGroup, (s32 groupId));
+RE_FUNC(0x0045D4B4, s32, __cdecl, Audio_LoadSong, (u32 thread, s32 songId));
+RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
+RE_FUNC(0x004706D7, void*, __cdecl, Model_CreateInst, (const char* name));
+RE_FUNC(0x004729D4, void, __cdecl, Model_TintObjects, (void* objList, f32* tint));
+RE_FUNC(0x004CBA60, u8*, __cdecl, Actor_FindIn, (void* table, const char* name));
+RE_FUNC(0x004CBB36, u8*, __cdecl, Actor_GetPosition, (void* table, void* out, const char* name));
+RE_FUNC(0x004155AD, void*, __cdecl, Glow_Create, (void* inst));
+RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
+char* __cdecl Hangar_ParseLabel(const char* s);   // select_craft.c
+void __cdecl Camera_SplineLookAt(void* spline, f32* offset, f32* outPos, f32* angles, f32 t);   // math_utility.c
+
+// 0044089d: per frame fly-by sound update. `a` is the frame time (0 = paused), `b` the crawl position
+// (it moves the listener matrix, Scroller_SetMatrix). The volume factor g_FlySpeed (0x648124) ramps up
+// by a/5 per second to 1 (and is reset when b == 0). The listener follows the matrix (velocity =
+// distance / a); every fly-by craft emitter gets its velocity (distance since last frame, not divided
+// by the time) and volume * g_FlySpeed.
+void __cdecl Scroller_PlayFlyBy(f32 a, f32 b, u32 idx)
+{
+    f32 speed;
+    HalVec3 pos, vel, heading, up;
+    if (b < 0.0f || b > 0.0f)
+        speed = SF((long double)a / 5.0f + g_FlySpeed);
+    else
+        speed = 0.0f;
+    g_FlySpeed = speed;
+    if (!(g_FlySpeed < 1.0f))
+        g_FlySpeed = 1.0f;
+    f32* m = (f32*)Scroller_SetMatrix(b);
+    pos.x = m[9];
+    pos.y = m[10];
+    pos.z = m[11];
+    if (a > 0.0f) {
+        vel.x = SF(((long double)pos.x - RE_GLOBAL(0x00647DB8, f32)) / a);
+        vel.y = SF(((long double)pos.y - RE_GLOBAL(0x00647DBC, f32)) / a);
+        vel.z = SF(((long double)pos.z - RE_GLOBAL(0x00647DC0, f32)) / a);
+    } else {
+        vel.z = 0.0f;
+        vel.y = vel.z;
+        vel.x = vel.y;
+    }
+    RE_GLOBAL(0x00647DB8, f32) = pos.x;
+    RE_GLOBAL(0x00647DBC, f32) = pos.y;
+    RE_GLOBAL(0x00647DC0, f32) = pos.z;
+    heading.x = m[2];
+    heading.y = m[5];
+    heading.z = m[8];
+    up.x = -m[1];
+    up.y = -m[4];
+    up.z = -m[7];
+    sndUpdateListener(g_ScrollerListener, &pos, &vel, &heading, &up, 0x7f);
+    for (u16 i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
+        HalVec3 d;
+        d.x = SF((long double)FB(i, 0x50, f32) - FB(i, 0x68, f32));
+        d.y = SF((long double)FB(i, 0x54, f32) - FB(i, 0x6c, f32));
+        d.z = SF((long double)FB(i, 0x58, f32) - FB(i, 0x70, f32));
+        FB(i, 0x68, u32) = FB(i, 0x50, u32);
+        FB(i, 0x6c, u32) = FB(i, 0x54, u32);
+        FB(i, 0x70, u32) = FB(i, 0x58, u32);
+        snd3d_SetEmitter(&FB(i, 8, u8), (HalVec3*)&FB(i, 0x50, f32), &d, (u8)(s32)((long double)FB(i, 0x4c, u8) * g_FlySpeed));
+    }
+}
+RE_HOOK(0x0044089D, Scroller_PlayFlyBy);
+
+// 004403d6: start the crawl's sound: song group 2 / song 2 (volumes 0x7f / 0x78, the reverb block at
+// 0x648008), one 3D emitter per fly-by craft whose first name letter picks the sound
+// (a x s v y t f k), then the listener at the crawl matrix.
+void __cdecl Scroller_UpdateSound(u32 idx)
+{
+    f32* m = NULL;
+    HalVec3 zero = {0.0f, 0.0f, 0.0f};
+    HalVec3 pos, heading, up;
+    Audio_PushGroup(2);
+    Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), 2);
+    sndVolume(0x7f, 0x32, 0xfe);
+    sndVolume(0x78, 0x32, 0xfd);
+    RE_GLOBAL(0x00648008, u16) = 0xa0;
+    RE_GLOBAL(0x00648022, u8) = 1;
+    RE_GLOBAL(0x0064800A, u16) = 0xa0;
+    RE_GLOBAL(0x0064801A, u8) = 0x78;
+    RE_GLOBAL(0x00648023, u8) = 0x32;
+    RE_GLOBAL(0x00648024, u8) = 1;
+    RE_GLOBAL(0x00648026, u16) = 0x51e;
+    RE_GLOBAL(0x00648028, u16) = 0xf5c;
+    RE_GLOBAL(0x0064802A, u16) = 0x1999;
+    RE_GLOBAL(0x0064802C, u16) = 0x800;
+    snd_HwCallIfActive((void*)0x00648008);
+    RE_GLOBAL(0x00648030, u32) = sndSeqPlay(2, 2, Audio_GetSongData(2), NULL);
+    for (u8 i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
+        HalVec3* epos = (HalVec3*)&FB(i, 0x50, f32);
+        m = (f32*)Scroller_SetMatrix(0.0f);
+        const char* name = RE_ARRAY(0x005F14A0, const char*)[(idx & 0xff) * 4 + i];
+        if (name == NULL)
+            break;
+        switch (*name) {
+        case 'a':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 10.0f, 0.3f, 0xf, 0xf, 0, 0);
+            FB(i, 0x4c, u8) = 0x78;
+            break;
+        case 'x':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 10.0f, 0.5f, 0xf, 0xe, 0, 0);
+            FB(i, 0x4c, u8) = 0x78;
+            break;
+        case 's':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 10.0f, 0.0f, 0xf, 0x13, 0x78, 0);
+            FB(i, 0x4c, u8) = 0x5a;
+            break;
+        case 'v':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 10.0f, 0.3f, 0xf, 0x12, 0x78, 0);
+            FB(i, 0x4c, u8) = 0x64;
+            break;
+        case 'y':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 10.0f, 0.3f, 0xf, 0x11, 0x78, 0);
+            FB(i, 0x4c, u8) = 0x64;
+            break;
+        case 't':
+            sndAddEmitterEx(&FB(i, 8, u8), epos, &zero, 21.0f, 0.6f, 0xf, 7, 1, 0x7f, 0x28);
+            FB(i, 0x4c, u8) = 0x7f;
+            break;
+        case 'f':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 12.0f, 0.6f, 0xf, 0x2e, 0x78, 0);
+            FB(i, 0x4c, u8) = 0x78;
+            break;
+        case 'k':
+            sndAddEmitter(&FB(i, 8, u8), epos, &zero, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0);
+            FB(i, 0x4c, u8) = 0x6e;
+            break;
+        default:
+            break;
+        }
+    }
+    pos.x = m[9];
+    pos.y = m[10];
+    pos.z = m[11];
+    heading.x = m[2];
+    heading.y = m[5];
+    heading.z = m[8];
+    up.x = -m[1];
+    up.y = -m[4];
+    up.z = -m[7];
+    sndAddListener(g_ScrollerListener, &pos, &heading, &heading, &up, 2.0f, 2.0f, 50.0f, 0, 0x7f);
+}
+RE_HOOK(0x004403D6, Scroller_UpdateSound);
+
+// 00440b40: load the crawl's models and fly-by craft. scroller_objs: "+starwars" (the title text
+// model) and "-starwars_logo" (tinted with the 3 bytes at 0x5f1520), each placed from its actor in
+// the scene table (position, rotation, scale); then the row's extra model packages (up to 4) and one
+// craft per name (with its Glow, and the route_%d spline `i % 3` from the scene: position, offset,
+// start angles).
+void __cdecl Scroller_StartFlyBy(u32 idx)
+{
+    char name[0x18];
+    u16 i = 0;
+    SO(i, 0, const char*) = "+starwars";
+    i++;
+    SO(i, 0, const char*) = "-starwars_logo";
+    i++;
+    FRONTEND_ASSERT(i == 2, "i == SCROLLER_MAX_OBJ", "scroller.c", 0x3e0);
+    for (i = 0; i < 2; i++) {
+        SO(i, 4, void*) = Model_CreateInst(Hangar_ParseLabel(SO(i, 0, const char*)));
+        FRONTEND_ASSERT(SO(i, 4, void*) != NULL, "scroller_objs[i].Inst != NULL", "scroller.c", 0x3e5);
+        if (i == 1) {
+            f32 tint[3];
+            tint[0] = SF((long double)RE_ARRAY(0x005F1520, u8)[0] / 256.0f);
+            tint[1] = SF((long double)RE_ARRAY(0x005F1520, u8)[1] / 256.0f);
+            tint[2] = SF((long double)RE_ARRAY(0x005F1520, u8)[2] / 256.0f);
+            Model_TintObjects(*(void**)(*(u8**)(*(u8**)SO(i, 4, u8*) + 0x10) + 0x10), tint);
+        }
+        u8* g = Actor_FindIn(RE_GLOBAL(0x00648034, void*), SO(i, 0, const char*) + 1);
+        SO(i, 8, u8*) = g;
+        FRONTEND_ASSERT(g != NULL, "g != NULL", "scroller.c", 0x3f5);
+        memcpy(&SO(i, 0xc, u8), g + 0x10, 12);
+        memcpy(&SO(i, 0x18, u8), g + 0x1c, 12);
+        memcpy(&SO(i, 0x24, u8), g + 0x28, 12);
+        HalMatrix* mtx = (HalMatrix*)(SO(i, 4, u8*) + 0x28);
+        hal_MtxSetScale(mtx, SO(i, 0x24, f32), SO(i, 0x28, f32), SO(i, 0x2c, f32));
+        hal_MtxRotateX(mtx, SO(i, 0x18, f32));
+        hal_MtxRotateY(mtx, SO(i, 0x1c, f32));
+        hal_MtxRotateZ(mtx, SO(i, 0x20, f32));
+        hal_MtxAddTranslation(mtx, SO(i, 0xc, f32), SO(i, 0x10, f32), SO(i, 0x14, f32));
+    }
+    Model_SetDrawFlags(SO(0, 4, void*), NULL, 0x60000, 0);
+    Model_SetDrawFlags(SO(1, 4, void*), NULL, 0x60000, 0);
+    for (i = 0; i < 4; i++) {
+        const char* pkg = RE_ARRAY(0x005F14E0, const char*)[(idx & 0xff) * 4 + i];
+        if (pkg == NULL)
+            break;
+        Model_LoadPackage(pkg, NULL, 1, 0x10000);
+    }
+    for (i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
+        FB(i, 0, void*) = Model_CreateInst(RE_ARRAY(0x005F14A0, const char*)[(idx & 0xff) * 4 + i]);
+        *(u32*)(FB(i, 0, u8*) + 4) = 0x5f1528;
+        FB(i, 4, f32) = (f32)(s32)i * -0.05f;
+        FB(i, 0x8c, void*) = Glow_Create(FB(i, 0, void*));
+        FRONTEND_ASSERT(FB(i, 0x8c, void*) != NULL, "fly_objs[i].CraftFX", "scroller.c", 0x41a);
+        crt_sprintf(name, "route_%d", (s32)i % 3);
+        u8* sp = Actor_GetPosition(RE_GLOBAL(0x00648034, void*), &FB(i, 0x74, u8), name);
+        FRONTEND_ASSERT(sp != NULL, "sp", "scroller.c", 0x41f);
+        memcpy(&FB(i, 0x80, u8), sp + 0x10, 12);
+        Camera_SplineLookAt(&FB(i, 0x74, u8), (f32*)&FB(i, 0x80, u8), (f32*)&FB(i, 0x50, u8), (f32*)&FB(i, 0x5c, u8), 0.0f);
+        FB(i, 0x68, u32) = 0;
+        FB(i, 0x6c, u32) = 0;
+        FB(i, 0x70, u32) = 0;
+    }
+}
+RE_HOOK(0x00440B40, Scroller_StartFlyBy);
 
 #define SR_HEAD RE_GLOBAL(0x006480C8, u32)
 
