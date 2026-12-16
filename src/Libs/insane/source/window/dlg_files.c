@@ -317,3 +317,133 @@ s32 __cdecl Dlg_FileListOwnerNotify(GuiWindow *win, s32 msg, s32 code, s32 *done
     return 0;
 }
 RE_HOOK(0x0055B4EE, Dlg_FileListOwnerNotify);
+
+// The window measures of the file list: the bars above the grid are 10 / 16 or 1/40 of the screen wide (Dlg_Unit scales
+// the same width, at least 16; the buttons use at least 10).
+static inline s32 FileList_Unit(s32 min)
+{
+    s32 m = (g_guiRoot->screenRect.w * 8) / 0x140;
+    return m < min ? min : m;
+}
+
+// 0055c7b0: paints the control: a bevelled background, the current path on top (a sunken box when the control is the
+// active window, which also turns key handling on: keysEnabled = paint flag 4), a bevelled frame for the grid and the
+// visible entries (parent row and directories in colour 6, files in colour 4; the selected one is XOR marked).
+// Original quirks kept: the entries are placed from the grid rectangle AFTER it was intersected with the clip (the cell
+// origin moves with the clip), and the intersection result of every cell is not checked.
+static void __cdecl Win_FileListPaint(GuiWindow *win, DlgFileList *l, InsaneRect *clip, u32 flags)
+{
+    InsaneBitmap *bm = win->surface;
+    s32 x = win->surfaceRect.x, y = win->surfaceRect.y, w = win->surfaceRect.w, h = win->surfaceRect.h;
+    const u8 *c = l->colors->c;
+    Bitmap_FillFrame(bm, clip, x, y, w, h, c[0], c[1], c[3]);
+    l->keysEnabled = flags & 4;
+    if (l->keysEnabled != 0) {
+        Bitmap_FillRect(bm, clip, x + 2, y + 2, w - 4, FileList_Unit(0x10) - 4, c[2]);
+        g_svcText->DrawString(g_guiFont, bm, clip, x + 3, y + 3, c[6], c[2], 0, 0, l->path);
+    } else {
+        g_svcText->DrawString(g_guiFont, bm, clip, x + 3, y + 3, c[4], c[1], 0, 0, l->path);
+    }
+    s32 top = FileList_Unit(10) + FileList_Unit(0x10); // height of the path bar and the buttons below it
+    // (the original computes width - 4 through a chain of (w - 2) / 3 terms that cancel out)
+    Bitmap_FillFrame(bm, clip, x + 2, y + top + 2, w - 4 - FileList_Unit(0x10) - 2, h - top - 2 - 2, c[3], c[0], c[0]);
+    l->gridX = win->surfaceRect.x + 5;
+    l->gridY = top + win->surfaceRect.y + 5;
+    InsaneRect grid = {l->gridX, l->gridY, l->gridW, l->gridH};
+    if (clip != 0 && Rect_Intersect_w(&grid, &grid, clip) != 0)
+        return;
+    clip = &grid;
+    s32 index = l->scroll;
+    for (s32 row = 0; row < l->rows; row++) {
+        for (s32 col = 0; col < l->cols; col++, index++) {
+            if (index >= l->count)
+                continue;
+            InsaneRect cell = {grid.x + col * l->cellW, grid.y + row * l->cellH, l->cellW, l->cellH};
+            Rect_Intersect_w(&cell, &cell, &grid);
+            g_svcText->DrawString(g_guiFont, bm, &cell, grid.x + col * l->cellW, grid.y + row * l->cellH,
+                                  c[(index >= l->dirEnd) ? 4 : 6], c[0], 0, 0, l->names[index]);
+            if (index == l->selected)
+                Bitmap_XorRect(bm, &cell, grid.x + col * l->cellW - 1, grid.y + row * l->cellH - 1, l->cellW + 1,
+                               l->cellH + 1, c[0] ^ c[6]);
+        }
+    }
+}
+RE_HOOK(0x0055C7B0, Win_FileListPaint);
+
+// 0055c2c4: class proc of the file list. The first message of any kind reads the directory and the drives (and activates
+// the window when the control flag 1 is set). Message 4 (reshape, p2 = new rectangle) recomputes the grid: width minus
+// the scroll bar, height minus the bars above; message 0xb code 0x16 = go to path p1 and select the entry named p2
+// (the repaint goes to the `user` argument, which is 0 = the whole desktop: probably meant for the window; every other code
+// of 0xb answers 1 as well); message 0xc code 0x1a copies the path to p1, 0x1b the selected entry name (or "") to p1.
+s32 __cdecl Win_FileListProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+{
+    DlgFileList *l = win->classData;
+    s32 res = 0;
+    if (l->started == 0) {
+        l->started = 1;
+        FileList_Fill(win, l);
+        FileList_ListDrives(win, l);
+        if ((l->flags & 1) != 0)
+            Win_ActivatePrevious(win);
+    }
+    // Original quirk: the owner callback gets the window's `user` argument (0) here, not the cookie (the PAINTED
+    // notification below does use the cookie).
+    if (GuiCtl_Prehook(win, l->notify, user, msg, a, p1, p2, p3, p4, &res))
+        return 1;
+    switch (msg) {
+    case GMSG_PAINT:
+        Win_FileListPaint(win, l, (InsaneRect *)p1, p2);
+        if ((l->flags & 0x10) != 0 && l->notify != 0)
+            l->notify(win, GMSG_PAINTED, a, l->cookie, p1, p2, p3, p4);
+        return 2;
+    case GMSG_RESHAPE: {
+        const InsaneRect *r = (const InsaneRect *)p2;
+        l->gridW = r->w - 4 - FileList_Unit(0x10) - 8;
+        l->gridH = r->h - (FileList_Unit(10) + FileList_Unit(0x10) + 2) - 8;
+        l->cols = l->gridW / l->cellW;
+        l->rows = l->gridH / l->cellH;
+        if (l->rows < 1)
+            l->rows = 1;
+        if (l->cols < 1)
+            l->cols = 1;
+        return res;
+    }
+    case 0xe:
+        FileList_Click(win, l, 0, 0, 0, 0);
+        return 1;
+    case GMSG_MOUSE_DOWN:
+        FileList_Click(win, l, p1, p2, p3, p4);
+        return 1;
+    case GMSG_KEY:
+        if (l->keysEnabled != 0 && FileList_Key(win, l, p1) == 0)
+            return 1;
+        return res;
+    case GMSG_COMMAND:
+        if (a == 0x16) {
+            if (p1 != 0) {
+                g_svcDirectory->MakePath(l->path, l->path, (const char *)p1, FILELIST_PATH);
+                FileList_Fill(win, l);
+            }
+            if (p2 != 0) {
+                l->selected = -1;
+                for (s32 i = l->parentEnd; i < l->count; i++)
+                    if (Dlg_Stricmp(l->names[i], (const char *)p2) == 0)
+                        l->selected = i;
+                FileList_ScrollIntoView(win, l);
+            }
+            Win_Invalidate((GuiWindow *)user, 0, 0);
+            Win_Update((GuiWindow *)user, 0, 0);
+        }
+        return 1;
+    case GMSG_COMMAND2:
+        if (a == 0x1a) {
+            Dlg_Strcpy((char *)p1, l->path);
+        } else if (a == 0x1b) {
+            Dlg_Strcpy((char *)p1, l->selected >= 0 ? l->names[l->selected] : (const char *)0x006D00E4);
+        }
+        return res;
+    default:
+        return res;
+    }
+}
+RE_HOOK(0x0055C2C4, Win_FileListProc);

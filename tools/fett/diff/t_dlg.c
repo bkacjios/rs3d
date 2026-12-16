@@ -11,6 +11,7 @@
 #include "Libs/insane/source/window/win_create.c"
 #include "Libs/insane/source/window/dlg_value.c"
 #include "Libs/insane/source/window/dlg_files.c"
+#include "Libs/insane/source/window/win_scroll.c"
 #include "Libs/insane/source/window/dialog.c"
 #include "Libs/insane/source/window/gui_text.c"
 s32 __cdecl Gui_PostEvent(s32 x, s32 y, s32 b, s32 k){ return ((s32(__cdecl*)(s32,s32,s32,s32))0x556C52)(x,y,b,k); } /* original event pump, not under test here */
@@ -23,7 +24,7 @@ static s32 __cdecl d_keydown(s32 k){ ID(39); mix(k); return (rnd()%4)==0; }
 
 static s32 __cdecl d_ticks(void){ ID(43); if(tickForced){ tickForced=0; ticks=tickForce; mix(ticks); return ticks; } { int k=rnd()%7; ticks+=k==0?0x91a6e:k==1?0x91a6d:k==2?0x91a6f:rnd()%0x80000; } /* the double click window is 0x91a6e: hit its edges */ mix(ticks); return ticks; }
 static void __cdecl d_sleep(s32 ms){ ID(40); mix(ms); }
-static void __cdecl t_drawc(TextFont*f,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32 fg,u32 bg,u32 fl,s32 ch){ ID(56); mix(x); mix(y); mix(fg); mix(bg); mix(fl); mix(ch); }
+static void __cdecl t_drawc(TextFont*f,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32 fg,u32 bg,u32 fl,s32 ch){ ID(56); mix(x); mix(y); mix(fg); mix(bg); mix(fl); mix((u8)ch); /* the real DrawChar reads only the low byte (movsx byte [ebp+0x28]) */ }
 static s32 __cdecl t_drawf(TextFont*f,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32 fg,u32 bg,u32 fl,InsaneRect*bo,const char*fmt,...){
   ID(44); mix((u32)f); mixbmp(b); mixrect(c); mix(x); mix(y); mix(fg); mix(bg); mix(fl); mixrect(bo); mixstr(fmt);
   if(fmt&&strchr(fmt,'%')){ va_list ap; va_start(ap,fmt); mix(va_arg(ap,int)); va_end(ap); } return 5; }
@@ -116,6 +117,14 @@ static void c_fl_click(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); s32 x=l->g
   *res=CALLN(0x55d108)((s32)w,(s32)l,x,y,rnd()%4==0?0:1,rnd()%2,0,0); }
 static void c_fl_key(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); static const s32 ks[]={0x148,0x149,0x14b,0x14d,0x150,0x151,0xd,0xa,0x14a,0x14c,0x14e,0x14f,0x147,0x152,'a',0,-1,0x1b,9};
   *res=CALLN(0x55cdeb)((s32)w,(s32)l,ks[rnd()%19],0,0,0,0,0); mix(l->selected); }
+static void fl_vary(GuiWindow*w,DlgFileList*l){ if(rnd()%3==0){ w->surfaceRect.w=1+rnd()%80; w->surfaceRect.h=1+rnd()%80; } if(rnd()%3==0) root_->screenRect.w=rnd()%2?800+rnd()%900:100+rnd()%700; l->keysEnabled=rnd()%2; if(rnd()%4==0) l->scroll=(s32)(rnd()%(l->count+2))-1; }
+static void c_fl_paint(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); fl_vary(w,l); InsaneRect*clip=rnd()%4?rrect():0; if(clip&&rnd()%3==0){ clip->x=l->gridX-(s32)(rnd()%10); clip->y=l->gridY-(s32)(rnd()%10); clip->w=rnd()%(l->gridW+20); clip->h=rnd()%(l->gridH+20); }
+  *res=0; CALLN(0x55c7b0)((s32)w,(s32)l,(s32)clip,rnd()%8,0,0,0,0); mix(l->keysEnabled); mix(l->gridX); mix(l->gridY); }
+static void c_fl_proc(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); fl_vary(w,l); static const s32 ms[]={0,0,0,1,1,3,3,4,4,0xb,0xb,0xb,0xc,0xc,0xe,2,5,9,0x10,0xd}; s32 msg=ms[rnd()%20]; s32 a=0,p1=rnd(),p2=rnd(),p3=rnd()%2,p4=rnd()%2; s32 user=rnd()%2?0:(rnd()%2?(s32)w:(s32)par_);
+  static const s32 keys[]={0x148,0x150,0x14b,0x14d,0x149,0x151,0xd,0x147,0x14f,'a',0x1b};
+  switch(msg){ case 0: p1=rnd()%4?(s32)rrect():0; p2=rnd()%8; break; case 1: p1=l->gridX+(s32)(rnd()%(l->gridW+10))-5+w->screenRect.x-w->surfaceRect.x; p2=l->gridY+(s32)(rnd()%(l->gridH+10))-5+w->screenRect.y-w->surfaceRect.y; break; case 3: p1=keys[rnd()%11]; break; case 4: p2=(s32)rrect(); if(rnd()%2){ ((InsaneRect*)p2)->w=rnd()%300; ((InsaneRect*)p2)->h=rnd()%300; } else { /* grid of 0..3 cells */ s32 um=(g_guiRoot->screenRect.w*8)/0x140, u16=um<16?16:um, u10=um<10?10:um; ((InsaneRect*)p2)->w=4+u16+8+l->cellW*(s32)(rnd()%4)+(s32)(rnd()%l->cellW); ((InsaneRect*)p2)->h=u10+u16+2+8+l->cellH*(s32)(rnd()%4)+(s32)(rnd()%l->cellH); } break;
+   case 0xb: a=rnd()%4?0x16:rnd()%0x20; p1=rnd()%2?(s32)names[rnd()%7]:0; p2=rnd()%2?(s32)names[rnd()%7]:0; break; case 0xc: { a=rnd()%3==0?rnd()%0x20:(rnd()%2?0x1a:0x1b); p1=(s32)h_malloc(300,0); memset((void*)p1,'q',300); } break; }
+  char*out=(char*)p1; *res=((F8)0x55c2c4)((s32)w,msg,a,user,p1,p2,p3,p4); if(msg==0xc) mixstr(out); mix(l->started); mix(l->selected); mix(l->scroll); mix(l->gridW); mix(l->gridH); mix(l->cols); mix(l->rows); }
 static void c_fl_drives(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); *res=CALLN(0x55d6d2)((s32)par_,rnd()%5?5:rnd()%12,0,(s32)w,0,0,0,0); (void)l; }
 static void c_fl_goto(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); *res=CALLN(0x55d7e0)((s32)par_,rnd()%5?5:rnd()%12,0,(s32)w,0,0,0,0); (void)l; }
 static void c_fl_scrollnotify(s32*res){ GuiWindow*w; DlgFileList*l=mkfl(&w); *res=CALLN(0x55d679)((s32)par_,rnd()%5?5:rnd()%12,0,(s32)w,rnd()%20,0,0,0); (void)l; }
@@ -164,7 +173,7 @@ static Class classes[]={
  {"getstring",0,c_getstring,1},{"edittext",0,c_edittext,1},{"msgbox",0,c_msgbox,1},{"chooselist",0,c_chooselist,1},{"choosex",0,c_choosex,1},{"valuedlg",0,c_valuedlg,1},{"filedlg",0,c_filedlg,1},{"filemenu",0,c_filemenu,1},{"run",0,c_run,1},
  {"create_scroll",0,c_create_scroll2},{"create_filelist",0,c_create_filelist,1},
  {"valueapply",1,c_valueapply},{"valuefield",0,c_valuefield},{"valueradio",0,c_valueradio},{"runslider",0,c_slider},{"setnumber",0,c_setnumber,1},{"listbox",0,c_listbox},
- {"fl_scroll",1,c_fl_scroll},{"fl_fill",0,c_fl_fill},{"fl_activate",1,c_fl_activate},{"fl_click",1,c_fl_click},{"fl_key",0,c_fl_key},{"fl_drives",0,c_fl_drives},{"fl_goto",0,c_fl_goto,1},
+ {"fl_paint",1,c_fl_paint},{"fl_proc",0,c_fl_proc},{"fl_scroll",1,c_fl_scroll},{"fl_fill",0,c_fl_fill},{"fl_activate",1,c_fl_activate},{"fl_click",1,c_fl_click},{"fl_key",0,c_fl_key},{"fl_drives",0,c_fl_drives},{"fl_goto",0,c_fl_goto,1},
  {"fl_scrollnotify",0,c_fl_scrollnotify},{"fl_filter",0,c_fl_filter},{"fl_listdrives",1,c_fl_listdrives},{"fl_name",0,c_fl_name},{"fl_owner",0,c_fl_owner},
 };
 #define NCLASS (int)(sizeof classes/sizeof*classes)
