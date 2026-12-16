@@ -888,3 +888,103 @@ void __cdecl Cutscene_UpdateTimers(u8* script)
     }
 }
 RE_HOOK(0x0042D8D6, Cutscene_UpdateTimers);
+
+RE_FUNC(0x0047F95D, void, __cdecl, Sfx_RandomRange, (f32* out, f32 lo, f32 hi));
+RE_FUNC(0x00430956, void, __cdecl, Cutscene_UpdateObject, (u8 id, u8 a, void* obj, f32* out));
+RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
+RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
+
+// 0042aed3: sample the keyframe track `a` (see Cutscene_FindKeyframe) at time t (arg c is the
+// duration the script's key count n = script[0x44] maps onto). With flag 00647628 clear, or when the
+// last argument is set, use a Catmull-Rom spline through the 4 keys around key index n/c*t;
+// near the ends (k0 < 0, k2 or k3 > 1) or with the flag set and d clear, plain linear keyframes.
+// All of it is x87 double precision, rounded to f32 where the original stores a float.
+void __cdecl Cutscene_PlaceObject(const f32* a, f32* out, f32 t, f32 c, s8 d)
+{
+    u32 n = *(u32*)(g_CsScript + 0x44);
+    s32 idx = (s32)((double)n / (double)c * (double)t);
+    f32 k[4];
+    k[0] = (f32)((double)(idx - 1) / ((double)n / (double)c));
+    k[1] = (f32)((double)idx / ((double)n / (double)c));
+    k[2] = (f32)((double)(idx + 1) / ((double)n / (double)c));
+    k[3] = (f32)((double)(idx + 2) / ((double)n / (double)c));
+    if (k[0] < 0.0f || k[2] > 1.0f || k[3] > 1.0f ||
+        !(RE_GLOBAL(0x00647628, u16) == 0 || (u8)d != 0)) {
+        Cutscene_FindKeyframe(a, out, t);
+        return;
+    }
+    f32 v[4];
+    for (u16 j = 0; j < 4; j++)
+        Cutscene_FindKeyframe(a, &v[j], k[j]);
+    double dd = (double)k[2] - (double)k[1];
+    f32 dt = (f32)dd;
+    if (dd < (double)5.0e-5f)
+        dt = 5.0e-5f;                       // 0x3851b717
+    double ud = ((double)t - (double)k[1]) / (double)dt;
+    f32 u = (f32)ud;
+    double p2 = ud * (double)u;
+    f32 u2 = (f32)p2;
+    double p3 = p2 * (double)u;
+    f32 u3 = (f32)p3;
+    f32 w0 = (f32)((-0.5 * (double)u3 + (double)u2) + (-0.5 * (double)u));
+    f32 w1 = (f32)((1.5 * (double)u3 + (-2.5 * (double)u2)) + 1.0);
+    f32 w2 = (f32)((-1.5 * (double)u3 + 2.0 * (double)u2) + 0.5 * (double)u);
+    f32 w3 = (f32)(0.5 * (double)u3 + (-0.5 * (double)u2));
+    *out = (f32)((((double)w0 * (double)v[0] + (double)w1 * (double)v[1]) + (double)w2 * (double)v[2]) +
+                 (double)w3 * (double)v[3]);
+}
+RE_HOOK(0x0042AED3, Cutscene_PlaceObject);
+
+// 0042edb4: for the model `name`, when a script is running (word 006475c8): the turret models (and
+// on level 7 the buildings selected by `c` 1..4) get a destroyed-model name copied to `dst`; the
+// building ones also toggle a counter (byte 00646828) so only every other call plays the effect.
+// Returns whether it is one of those; if so and `obj` is given, plays a random-pitch (0.8..1.5) sound.
+u8 __cdecl Cutscene_CreateTurret(const char* name, char* dst, void* obj, u8 c)
+{
+    u8 isTurret = 0;
+    u8 isBuilding = 0;
+    if (RE_GLOBAL(0x006475C8, u16) != 0) {
+        if (crt_strcmp(name, "i_gtu_hi") == 0) {
+            if (dst) crt_strcpy(dst, "i_gtu_hi_dst");
+            isTurret = 1;
+        }
+        if (crt_strcmp(name, "i_mtu_hi") == 0) {
+            if (dst) crt_strcpy(dst, "i_gtu_hi_dst");
+            isTurret = 1;
+        }
+        if (crt_strcmp(name, "megaturret") == 0) {
+            if (dst) crt_strcpy(dst, "megaturdst");
+            isTurret = 1;
+        }
+        if (crt_strcmp(name, "r_tur_hi") == 0) {
+            if (dst) crt_strcpy(dst, "r_tur_dst");
+            isTurret = 1;
+        }
+        if (crt_strcmp(name, "b_ttu_hi") == 0) {
+            if (dst) crt_strcpy(dst, "b_ttu_dst");
+            isTurret = 1;
+        }
+        if (RE_GLOBAL(0x00704220, u8) == 7 && !isTurret) {
+            static const char* const dsts[4] = {"bld_a_dst", "bld_b_dst", "bld_c_dst", "fueltnk_dst"};
+            u32 sel = (u32)c - 1;
+            if (sel <= 3) {
+                if (dst) crt_strcpy(dst, dsts[sel]);
+                isBuilding = 1;
+                isTurret = 1;
+            }
+        }
+    }
+    u8 play = 1;
+    if (isBuilding) {
+        RE_GLOBAL(0x00646828, u8)++;
+        if (RE_GLOBAL(0x00646828, u8) & 1)
+            play = 0;
+    }
+    if (isTurret && obj && play) {
+        f32 v[3] = {0.3f, 1.0f, 0.2f};
+        Sfx_RandomRange(v, 0.8f, 1.5f);
+        Cutscene_UpdateObject(0, 5, obj, v);
+    }
+    return isTurret;
+}
+RE_HOOK(0x0042EDB4, Cutscene_CreateTurret);
