@@ -6,6 +6,49 @@
 #include <stdio.h>
 #include <stddef.h>
 
+// Title_Run (0044aea0, below) calls these same-file functions; the original calls them, so they must not be inlined or analysed (noipa)
+// (the differential test stubs every callee).
+__attribute__((noipa)) u32 __cdecl Title_NoOp3(void);
+__attribute__((noipa)) void __cdecl Frontend_FormatTitle(char* buf);
+__attribute__((noipa)) void __cdecl Menu_Reset(Menu* m);
+__attribute__((noipa)) void __cdecl Menu_SetItemStates(Menu* m, u32 player);
+__attribute__((noipa)) void __cdecl Menu_SetPending(Menu* m, u32 v);
+__attribute__((noipa)) void* __cdecl Menu_Setup(Menu* def);
+__attribute__((noipa)) void __cdecl Menu_SetupConfirm(Menu* m, u8 a, s8 b);
+__attribute__((noipa)) void __cdecl Menu_SetupDifficulty(Menu* m);
+__attribute__((noipa)) void __cdecl Menu_ShowItems(Menu* m, u32 mask, u8 visible);
+__attribute__((noipa)) void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d);
+__attribute__((noipa)) void __cdecl Menu_UpdatePending(Menu* m, f32 dt);
+__attribute__((noipa)) void* __cdecl Passcode_Reset(void);
+__attribute__((noipa)) void __cdecl Passcode_Screen(s32 tableBase, u8* st, u32 player, f32 dt, f32 fade, s8 keys);
+__attribute__((noipa)) void __cdecl Passcode_Submit(const char* code);
+__attribute__((noipa)) void __cdecl SaveSlots_Clear(void);
+__attribute__((noipa)) void __cdecl SaveSlots_Load(void);
+__attribute__((noipa)) void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t);
+__attribute__((noipa)) void __cdecl SaveSlots_Select(u8 slot, s32 arg);
+__attribute__((noipa)) void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e);
+__attribute__((noipa)) void __cdecl SaveSlots_Update(f32 dt);
+__attribute__((noipa)) void __cdecl SaveSlots_UpdateScroll(u32 a, f32 dt);
+__attribute__((noipa)) void __cdecl Slider_Create(LayerPool* pool, u32 priority);
+__attribute__((noipa)) void __cdecl Slider_SetStyle(s8 style);
+__attribute__((noipa)) void __cdecl Slider_Update(LayerPool* pool, f32 v, f32 y, u8 max);
+__attribute__((noipa)) void* __cdecl Star_Alloc(void);
+__attribute__((noipa)) void __cdecl Star_Init(u32* s, u32 a, u32 b, u32 c);
+__attribute__((noipa)) bool __cdecl Star_Update(f32* s, f32 dt);
+__attribute__((noipa)) void __cdecl Title_CreateLayer(u8** list, f32 b, f32 c, f32 d);
+__attribute__((noipa)) void __cdecl Title_CreateLogo(void);
+__attribute__((noipa)) void __cdecl Title_InitGoldMedals(void);
+__attribute__((noipa)) u32 __cdecl Title_NoOp4(u32 a, u32 b);
+__attribute__((noipa)) void __cdecl Title_NoOp5(void);
+__attribute__((noipa)) void __cdecl Title_SetFontAlpha(f32 a);
+__attribute__((noipa)) void __cdecl Title_Shutdown(s8 stopSpeech);
+__attribute__((noipa)) void __cdecl Title_StartMusic(void);
+__attribute__((noipa)) u16 __cdecl Title_StepConfirm(s8 reset, u16 b, f32 dt, s32 menu, f32 alpha, u8 player);
+__attribute__((noipa)) void* __cdecl TitleText_Create(void);
+__attribute__((noipa)) u8 __cdecl TitleText_Update(u32* t, u8* u, u32 a, f32 b, f32 c, s8 d, s16 e, s8 f);
+__attribute__((noipa)) void __cdecl Title_UpdateLogoFade(u32 a, f32 t);
+__attribute__((noipa)) void __cdecl Title_UpdateTransition(u8* screen, f32 a);
+
 RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x005689D0, void, __fastcall, hal_MtxRotateVector, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
@@ -124,7 +167,7 @@ RE_HOOK(0x0045AEB4, Credits_Free);
 // plane row, three tiles per row (the middle one is the moving edge, the outer two the full and the
 // empty side). Per tile the fractional position f of the edge is turned into UVs (f * 0x1000) and
 // vertex alphas (f * 255). Other modes build nothing (0 tiles); modes 2 and 3 hit assert FALSE.
-__attribute__((noinline)) void __cdecl Starfield_BuildMesh(f32* s)
+__attribute__((noipa)) void __cdecl Starfield_BuildMesh(f32* s)
 {
     s32 startCol = 0;
     s32 step = 0;
@@ -898,7 +941,7 @@ RE_HOOK(0x0045807E, Medal_SetSpin);
 
 // 00454f5b: start a title text animation: reset the scroll (+0x14bc), set the start constant (+0x14c0,
 // 86.8997f) and the two parameters (+0x14c8/+0x14cc)
-__attribute__((noinline)) void __cdecl TitleText_Start(s32 t, u32 a, u32 b)
+__attribute__((noipa)) void __cdecl TitleText_Start(s32 t, u32 a, u32 b)
 {
     u8* p = (u8*)t;
     *(u32*)(p + 0x14c0) = 0x42adcca5;   // 86.8997f
@@ -4219,3 +4262,1324 @@ void __cdecl Title_UpdateLogoFade(u32 a, f32 t)
     }
 }
 RE_HOOK(0x004505F2, Title_UpdateLogoFade);
+
+// callees defined in other source files
+Backdrop* __cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags);                              // backdrop.c
+Backdrop* __cdecl Backdrop_CreateSub(Backdrop* src, u16 a, u16 bh, u32 flags, u16 x, u16 y);              // backdrop.c
+void __cdecl Shadow_Create(LayerPool* pool, Backdrop* b, f32 y, u8 flag);                                  // backdrop.c
+void __cdecl Shadow_Update(LayerPool* pool, void* a, Backdrop* b, f32 t);                                  // backdrop.c
+void __cdecl Backdrop_Reload(Backdrop* b, char* name, u32 threadId);                                       // backdrop.c
+void __cdecl Save_LoadSlot(u8 slot);                                                                       // load_save.c
+void __cdecl Save_NewGame(const char* pilotName, u8 slot);                                                 // load_save.c
+void __cdecl Settings_DefaultCheatFlags(void);                                                             // load_save.c
+void __cdecl Settings_DefaultVolume(void);                                                                 // load_save.c
+void __cdecl Settings_ApplyAudio(void);                                                                    // load_save.c
+void __cdecl HighScores_InitDefaults(void);                                                                // load_save.c
+HighScoreRecord* __cdecl HighScores_GetTable(void);                                                        // load_save.c
+SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume);                                     // queue.c
+void __cdecl TextRes_Free(void);                                                                           // TextResource.c
+void __cdecl TextRes_LoadGame(const char* fileName);                                                       // TextResource.c
+#define g_language RE_GLOBAL(0x00704226, u8)
+
+// ---------------------------------------------------------------------------------------------
+// 0044aea0 Title_Run: the title screen / main menu / pilot slot state machine.
+// `a` is the player index, `b` the entry reason (bit 1 black backdrop, 2 skip fade, 4 passcode screen, 8 language
+// screen, 0x10 difficulty/info screen; 0xb returns straight from the menus without music). Runs until `quit` is set
+// by a fade out (state 2 with bit 2, or state 3), then shuts the scene down.
+// States (`state`):
+//   0 main menu input     1 fade the menu in     2 star field / next screen   3 fade out (start game)
+//   4 title carousel      5 info screen (briefing text for the picked info)   6 pilot slots
+//   7 new pilot name      8 name done, slide in difficulty   9 erase pilot    0xa slot fade out
+//   0xb erase confirm     0xc after erase                    0xd passcode entry   0xe passcode fade out
+//   0xf passcode screen   0x10 option reset fade / colour    0x11 volume sliders
+// The shared menu navigation block (L0729: move up/down, select, back) is entered from many states, so the code
+// keeps the original's goto structure; labels are the original's offsets from the function start.
+// Quirks of the original kept: the state 0x10 / 0x11 / 5 / 8 / 0xd blocks end in the menu navigation block; the
+// right arrow of the carousel does not set the slide position (only the left arrow does); the case-0 menu-option
+// toggle writes the cheat word indexed by the player (0x70423c + 4 * a); an unknown menu kind asserts "FALSE" and goes on.
+#define TR_VF(addr) (*(volatile f32*)(addr))
+#define TR_VB(addr) (*(volatile u32*)(addr))
+#define TR_BITS(v)  (*(volatile u32*)&(v))
+#define TR_FTOL(x)  ((s32)(long long)(x))
+#define TR_SLOT_BD(i) (*(Backdrop**)SLOT(i))            // first field of a pilot card: its backdrop
+#define TR_TBL5(v)  ((const u8*)0x005F2AC4 + (u32)(v) * 0xc)  // menu option table: +0 kind (1 = flags word), +2 u16 bit
+#define TR_ROW(i)   ((const u8*)0x005F29EC + (u32)(i) * 0x24) // info screen rows
+static inline f32 TR_F(u32 bits) { union { u32 u; f32 f; } x = { bits }; return x.f; }
+
+void __cdecl Title_Run(u8 a, u8 b)
+{
+    u8* menu;                    // l4
+    u8 quit = 0;                 // l8
+    u32 noop3;                   // lc
+    u8* star;                    // ld4
+    u8 bgIndex;                  // la8
+    u8 slotOpened = 0;           // l98: 1 after a pilot slot was loaded / created
+    u8 leaveToMenu = 0;          // l2c
+    u8 slotUsed = 1;             // lac
+    u8 nameLen = 0;              // lb4
+    u8 eraseStage = 0;           // lf8
+    u8 infoStage = 0;            // lc0
+    u8 infoKey = 0;              // la4
+    u8 nextScreen = 0;           // lf4
+    u8 newStage = 2;             // le4
+    u8 codeLen = 0;              // l8c
+    u8 lastMusicVol = 0;         // ld0
+    u8 lastSpeechVol = 0;        // lf0
+    u8 resetKind = 0;            // l24
+    u8 optStage = 0;             // lec
+    u8 volStage = 0;             // la0
+    u8 volIdx = 0;               // l88
+    u8 optItem = 0;              // le0
+    u32 prevMenuT = 0;           // lcc (bits of the last menu timer)
+    u8* menuCopy = NULL;         // l14
+    u8* passState = NULL;        // l78
+    volatile f32 logoFade = 0;   // l10
+    volatile f32 eraseFade = 0;  // l80
+    volatile f32 optFade = 0;    // l84
+    volatile f32 volFade = 0;    // le8
+    volatile f32 passFade = 0;   // l7c
+    volatile f32 slotFade = 0;   // l34
+    volatile f32 infoFade = 0;   // ld8
+    volatile f32 menuT;          // l20
+    volatile f32 carPos;         // l1c
+    volatile f32 carVel;         // lb0
+    volatile f32 langTimer;      // l9c
+    volatile f32 dt;             // l18
+    volatile f32 lb8;            // lb8
+    volatile f32 bgFade;         // l30
+    u8 bgDone, passLeave, passLeaveFlag, carTitleSet;   // l94, lc4, l90, l28
+    u32 state;                   // ldc
+    char name[0x40];             // l74
+    FontLayer* layer;            // l120
+    u32 savedRgba = 0;           // l124
+    u8 oldSel;                   // l128
+    double s;
+    u8 changed;
+    u8 letter;                   // l104
+    u8 tmp;
+    volatile f32 yF;             // l118 (y of the volume sliders)
+    volatile f32 tF;             // l10c, l15c, l17c ... scratch floats stored as f32 in the original
+
+    Title_InitGoldMedals();
+    Title_StartMusic();
+    SaveSlots_Clear();
+    RE_GLOBAL(0x006493E4, void*) = TitleText_Create();
+    Slider_Create(g_FrontendPool, 0xf);
+    star = (u8*)Star_Alloc();
+    noop3 = Title_NoOp3();
+    bgIndex = (u8)(crt_rand() % 7);
+    RE_GLOBAL(0x0064AAC0, Backdrop*) = Backdrop_Alloc(2, 0x40, 0x20, 0);
+    RE_GLOBAL(0x0064A97C, Backdrop*) = Backdrop_CreateSub(RE_GLOBAL(0x0064AAC0, Backdrop*), 0xc0, 0xa0, 0, 0, 0);
+    layer = Backdrop_GetLayer(RE_GLOBAL(0x0064A97C, Backdrop*));
+    layer->scaleX = 1.25f;
+    LayerPool_Add(g_FrontendPool, layer, 0x14);
+    Shadow_Create(g_FrontendPool, RE_GLOBAL(0x0064A97C, Backdrop*), 8.0f, 0x14);
+    for (u32 i = 0; i < 3; i++) {
+        TR_SLOT_BD(i) = Backdrop_CreateSub(RE_GLOBAL(0x0064AAC0, Backdrop*), 0x100, 0xa0, 0, 0x100, 0xa0);
+        Shadow_Create(g_FrontendPool, TR_SLOT_BD(i), 12.0f, 0x14);
+        layer = Backdrop_GetLayer(TR_SLOT_BD(i));
+        layer->flags |= 0x20;
+        LayerPool_Add(g_FrontendPool, layer, 0x14);
+    }
+    RE_GLOBAL(0x0064A958, Backdrop*) = Backdrop_CreateBlank("hilite", 0x80, 0x20, 1);
+    LayerPool_Add(g_FrontendPool, Backdrop_GetLayer(RE_GLOBAL(0x0064A958, Backdrop*)), 0x2d);
+    crt_strcpy(name, "title");
+    if (b != 0)
+        crt_sprintf(name, "back%d", (s32)bgIndex + 1);
+    RE_GLOBAL(0x0064A474, Backdrop*) = Backdrop_Load(name, 2, 0x40, 0x20, NULL, g_GameThread);
+    Backdrop_SetPosition(RE_GLOBAL(0x0064A474, Backdrop*), (s16)-0x140, (s16)-0xf0);
+    Title_CreateLogo();
+    if (b != 0xb)
+        RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(1, 1, Audio_GetSongData(1), NULL);
+    state = 0;
+    menu = (u8*)Menu_Build(0, a, b);
+    menuT = 0.0f;
+    carPos = 0.0f;
+    carVel = 0.0f;
+    TR_VB(0x0064A9C8) = 0;
+    TR_VB(0x00649800) = 0;
+    RE_GLOBAL(0x0064A9CC, u8) = 0;
+    RE_GLOBAL(0x00649C6C, u8) = 0;
+    TR_VB(0x0064A978) = 0;
+    carTitleSet = 0;
+    TR_VB(0x00649C68) = 0x3f800000;
+    TR_VB(0x00649C60) = 0;
+    TR_VB(0x0064A95C) = 0;
+    langTimer = 30.0f;
+    dt = 0.0f;
+    TR_BITS(lb8) = 0x41ba2c71;
+    RE_GLOBAL(0x00649850, u8) = 0;
+    RE_GLOBAL(0x006493E8, u8) = 0;
+    RE_GLOBAL(0x00649C64, u8) = 0;
+    TR_VB(0x006497FC) = 0;
+    bgFade = 0.0f;
+    bgDone = 0;
+    passLeave = 0;
+    passLeaveFlag = 0;
+    if (b & 4) {
+        passState = (u8*)Passcode_Reset();
+        TR_VB(0x00649C60) = 0;
+        TR_VB(0x0064A95C) = 0x3f800000;
+        Menu_Reset((Menu*)menu);
+        Menu_Build(4, a, b);
+        Menu_Update((Menu*)menu, dt, 0.0f, 1, 1);
+        M8(menu, 5) = 1;
+        state = 0xf;
+    }
+    if (b & 8) {
+        Menu_Reset((Menu*)menu);
+        Menu_Build(9, a, b);
+        Menu_Update((Menu*)menu, dt, 0.0f, 1, 1);
+        state = 0;
+    }
+    if (b & 0x10) {
+        Backdrop_Reload(RE_GLOBAL(0x0064AAC0, Backdrop*), "back1", g_GameThread);
+        leaveToMenu = 0;
+        infoStage = 0;
+        nextScreen = 8;
+        Menu_Reset((Menu*)menu);
+        Menu_Build(8, a, b);
+        Menu_Update((Menu*)menu, dt, 0.0f, 1, 1);
+        b &= 0xfd;
+        state = 5;
+    }
+    for (;;) {                                             // L0583
+        dt = Frontend_GetFrameDelta();
+        gsys_PollInput();
+        Input_PollMenu();
+        TR_VF(0x0064A978) = (f32)((double)dt * (double)30.0f + (double)TR_VF(0x0064A978));
+        crt_rand();
+        if (bgDone == 0) {                                 // the backdrop fades in
+            s = (double)dt * (double)3.0f + (double)bgFade;
+            bgFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(bgFade) = 0x3f800000;
+            layer = Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*));
+            layer->flags |= 2;
+            layer->rgba[0] = (u8)TR_FTOL((double)bgFade * (double)255.0f);
+            layer->rgba[1] = (u8)TR_FTOL((double)bgFade * (double)255.0f);
+            layer->rgba[2] = (u8)TR_FTOL((double)bgFade * (double)255.0f);
+            layer->rgba[3] = 0xff;
+            if (TR_BITS(bgFade) == 0x3f800000)
+                bgDone = 1;
+        }
+        TR_VB(0x0064970C) = 0;
+        TR_VB(0x0064A5A8) = 0;
+        TR_VB(0x0064A5AC) = 0;
+        TR_VB(0x0064A5B0) = 0;
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        RE_GLOBAL(0x0064A5B4, FontLayer*) = Backdrop_GetLayer(RE_GLOBAL(0x0064A474, Backdrop*));
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_FinishView();
+        TR_VB(0x0064A5B4) = 0;
+        switch (state) {
+        case 0:  goto L06f2;
+        case 1:  goto L12c3;
+        case 2:  goto L1387;
+        case 3:  goto L1552;
+        case 4:  goto L15b0;
+        case 5:  goto L17f0;
+        case 6:  goto L1d7f;
+        case 7:  goto L1f92;
+        case 8:  goto L2333;
+        case 9:  goto L23ce;
+        case 0xa: goto L26b4;
+        case 0xb: goto L2730;
+        case 0xc: goto L2787;
+        case 0xd: goto L2899;
+        case 0xe: goto L2a8e;
+        case 0xf: goto L2b04;
+        case 0x10: goto L2cf4;
+        case 0x11: goto L3180;
+        default: goto L372b;
+        }
+        // ---- state 0: main menu ----
+    L06f2:;
+        if (b & 1) {                                       // language screen: the timer runs out into the default language
+            s = (double)langTimer - (double)dt;
+            langTimer = (f32)s;
+            if (!(s >= 0.0)) {
+                g_language = 0;
+                goto L0a62;
+            }
+        }
+    L0729:;                                                // shared menu navigation
+        prevMenuT = TR_BITS(menuT);
+        s = (double)menuT + (double)dt;
+        menuT = (f32)s;
+        if (!(s > 1.0))
+            goto L127b;
+        oldSel = M8(menu, 0x94);
+        TR_BITS(menuT) = 0x3f800000;
+        if ((Input_GetMenuKeys(a) & 0xc00300) && M8(menu, 0x28 + M8(menu, 0x94)) == 5)
+            goto L0d7f;
+        if (Input_GetMenuKeys(a) & 0x500500) {             // down: skip hidden rows and locked option rows
+        L07ae:;
+            M8(menu, 0x94)++;
+            if (M8(menu, 0x94) == M8(menu, 0x95))
+                M8(menu, 0x94) = 0;
+            if (RE_GLOBAL(0x00649C64, u8) != 0 && M8(menu, 0x28 + M8(menu, 0x94)) == 5 &&
+                TR_TBL5(M32(menu, 0x74 + M8(menu, 0x94) * 4))[0] != 0 &&
+                *(u16*)(TR_TBL5(M32(menu, 0x74 + M8(menu, 0x94) * 4)) + 2) == 4)
+                goto L07ae;
+            if (!((M16(menu, 0x98) & (1u << M8(menu, 0x94))) && M8(menu, 0x28 + M8(menu, 0x94)) != 0 &&
+                  M8(menu, 0x28 + M8(menu, 0x94)) != 0xd))
+                goto L07ae;
+        }
+        if (Input_GetMenuKeys(a) & 0xa00a00) {             // up
+        L08cb:;
+            M8(menu, 0x94)--;
+            if (M8(menu, 0x94) == 0xff)
+                M8(menu, 0x94) = (u8)(M8(menu, 0x95) - 1);
+            if (RE_GLOBAL(0x00649C64, u8) != 0 && M8(menu, 0x28 + M8(menu, 0x94)) == 5 &&
+                TR_TBL5(M32(menu, 0x74 + M8(menu, 0x94) * 4))[0] != 0 &&
+                *(u16*)(TR_TBL5(M32(menu, 0x74 + M8(menu, 0x94) * 4)) + 2) == 4)
+                goto L08cb;
+            if (!((M16(menu, 0x98) & (1u << M8(menu, 0x94))) && M8(menu, 0x28 + M8(menu, 0x94)) != 0 &&
+                  M8(menu, 0x28 + M8(menu, 0x94)) != 0xd))
+                goto L08cb;
+        }
+        if (M8(menu, 0x94) != oldSel) {
+            sndFXStart(0x17, 0x7f, 0x40);
+            M32(menu, 0x9c) = 0;
+            M32(menu, 0xa0) = 0x3f000000;
+        }
+        if (b & 8)
+            Input_ClearMenuBits(a, 0x4000);
+        if ((Input_GetMenuKeys(a) & 0x4000) && M8(menu, 5) != M8(menu, 4)) {   // back
+        L0a62:;
+            sndFXStart(0x6d, 0x64, 0x40);
+            Settings_Store();
+            if (M8(menu, 4) == 7) {
+                TR_BITS(passFade) = 0x3f800000;
+                state = 0xe;
+                goto L372b;
+            }
+        L0a98:;
+            nextScreen = M8(menu, 5);
+            goto L0b87;
+        }
+        if (!(Input_GetMenuKeys(a) & 0x9000))              // select
+            goto L127b;
+        switch (M8(menu, 0x28 + M8(menu, 0x94))) {
+        case 1:                                            // go to screen
+            sndFXStart(0x18, 0x6e, 0x40);
+            nextScreen = (u8)M32(menu, 0x74 + M8(menu, 0x94) * 4);
+            if (nextScreen == 8) {
+                RE_GLOBAL(0x0064A470, u8) = 0xff;
+                RE_GLOBAL(0x00649804, u8) = 0;
+            }
+            goto L0b87;
+        case 2:                                            // start: fade out
+        L0d35:;
+            if (!(Fade_IsActive() & 0xff)) {
+                Fade_Begin(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)0x0064A5A8, 16.0f);
+                sndSeqVolume(0, 0x190, RE_GLOBAL(0x0064A47C, u32), 1);
+                state = 3;
+            }
+            goto L127b;
+        case 3:                                            // pilot slot: new pilot or load
+            if (*(u32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0xc) == 0) {
+                sndFXStart(0x7b, 0x3c, 0x40);
+                nameLen = 0;
+                TR_VB(0x0064AAC4) = 0x3f800000;
+                newStage = 0;
+                TitleText_Start(RE_GLOBAL(0x006493E4, s32), 0x3f266666, 0xc1600000);
+                Menu_SetPending((Menu*)menu, (u32)TextRes_GetString(0xab));
+                TR_VB(0x006497FC) = 0;
+                state = 7;
+                goto L127b;
+            }
+            sndFXStart(0x18, 0x5f, 0x40);
+            Save_LoadSlot(RE_GLOBAL(0x0064A9CC, u8));
+            slotUsed = 1;
+        L0d18:;
+            TR_BITS(slotFade) = 0x3f800000;
+            slotOpened = 1;
+            state = 0xa;
+            goto L127b;
+        case 5:
+            goto L0d7f;
+        case 6:
+        case 7:
+        case 8:
+            infoKey = M8(menu, 0x28 + M8(menu, 0x94));
+            goto L127b;
+        case 9:                                            // erase pilot
+            if (*(u32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0xc) == 0) {
+                sndFXStart(0x19, 0x64, 0x40);
+                goto L127b;
+            }
+            sndFXStart(0x6a, 0x64, 0x40);
+            Menu_SetPending((Menu*)menu, (u32)TextRes_GetString(0xa9));
+            Title_StepConfirm(1, (u16)state, dt, (s32)menu, menuT, a);
+            state = 0xb;
+            goto L127b;
+        case 0xb:                                          // new pilot name entered
+            sndFXStart(0x18, 0x5f, 0x40);
+            Save_NewGame(*(char**)(menu + 8), RE_GLOBAL(0x0064A9CC, u8));
+            slotUsed = 0;
+            goto L0d18;
+        case 0xc:                                          // erase: clear the name, fade the card
+            sndFXStart(0x19, 0x64, 0x40);
+            crt_strcpy((char*)SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x10, "---");
+            RE_GLOBAL(0x0064AACC, u8) = 0;
+            eraseStage = 1;
+            TR_BITS(eraseFade) = 0;
+            state = 9;
+            goto L127b;
+        case 0xe:
+        case 0xf:                                          // option row: colour fade out (0xe reset cheats, 0xf volumes)
+            sndFXStart(0x18, 0x6e, 0x40);
+            TR_BITS(optFade) = 0;
+            resetKind = (M8(menu, 0x28 + M8(menu, 0x94)) == 0xf);
+            optStage = 0;
+            optItem = M8(menu, 0x94);
+            layer = Font_GetLayer(5, optItem);
+            savedRgba = *(u32*)layer->rgba;
+            state = 0x10;
+            goto L127b;
+        case 0x10:                                         // confirm the reset
+            switch (resetKind) {
+            case 0: {
+                u8 keep = (u8)(RE_GLOBAL(0x00704240, u32) & 0x80);
+                Settings_DefaultCheatFlags();
+                Settings_Store();
+                if (keep != 0)
+                    RE_GLOBAL(0x00704240, u8) |= 0x80;
+                Settings_ApplyAudio();
+                break;
+            }
+            case 1:
+                Settings_DefaultVolume();
+                Settings_Store();
+                Settings_ApplyAudio();
+                break;
+            }
+            sndFXStart(0x18, 0x5f, 0x40);
+            optStage = 3;
+            goto L127b;
+        case 0x11:
+            sndFXStart(0x19, 0x64, 0x40);
+            optStage = 3;
+            goto L127b;
+        case 0x12:                                         // passcode submit
+            Passcode_Submit(*(const char**)(menu + 8));
+            crt_strcpy(*(char**)(menu + 8), "--------");
+            Menu_ShowItems((Menu*)menu, 1, 0);
+            codeLen = 0;
+            if (g_ProgressWords[0] & 0x20)
+                goto L0c49;
+            if (g_ProgressWords[0] & 0x200000) {
+                sndFXStart(0x18, 0x5f, 0x40);
+                b |= 2;
+                goto L0b87;
+            }
+            goto L127b;
+        case 0x13:
+            sndFXStart(0x6d, 0x64, 0x40);
+            TR_BITS(passFade) = 0x3f800000;
+            state = 0xe;
+            goto L127b;
+        case 0x14:
+            goto L127b;
+        case 0x15:
+        case 0x16:
+        case 0x17:                                         // volume sliders (music, fx, speech)
+            sndFXStart(0x6a, 0x64, 0x40);
+            volIdx = (u8)(M8(menu, 0x28 + M8(menu, 0x94)) - 0x15);
+            volStage = 0;
+            state = 0x11;
+            goto L127b;
+        case 0x18:                                         // language
+            sndFXStart(0x18, 0x6e, 0x40);
+            TextRes_Free();
+            g_language = (u8)M32(menu, 0x74 + M8(menu, 0x94) * 4);
+            TextRes_LoadGame("front_TXT");
+            if (g_language != 0)
+                RE_GLOBAL(0x00704240, u32) &= ~0x10u;
+            goto L0a98;
+        case 0x19:
+            sndFXStart(0x6d, 0x64, 0x40);
+            nextScreen = M8(menu, 5);
+            Settings_Store();
+            goto L0b87;
+        case 0x1a:
+        L0c49:;
+            sndFXStart(0x18, 0x5f, 0x40);
+            b |= 2;
+            RE_GLOBAL(0x00704240, u32) |= 0x200;
+            goto L0b87;
+        case 0x1b:
+            sndFXStart(0x18, 0x5f, 0x40);
+            HighScores_InitDefaults();
+            nextScreen = M8(menu, 5);
+            goto L0b87;
+        default:
+            FRONTEND_ASSERT(0, "FALSE", "title.c", 0x619);
+            goto L127b;
+        }
+    L0b87:;                                            // switch to screen `nextScreen`: new backdrop name
+        if (RE_GLOBAL(0x00649850, u8) == 0)
+            bgIndex = (u8)(((u32)bgIndex + (crt_rand() & 3) + 1) % 7);
+        crt_sprintf(name, "back%d", (s32)bgIndex + 1);
+        if (nextScreen == 0)
+            crt_strcpy(name, "title");
+        if (b & 2)
+            crt_strcpy(name, "black");
+        if (RE_GLOBAL(0x00649850, u8) == 0)
+            Backdrop_ReloadMasked(RE_GLOBAL(0x0064AAC0, Backdrop*), name);
+        state = 1;
+        goto L127b;
+    L0d7f:;                                                // option row (kind 5): toggle its flag bit
+        {
+            u16 row = (u16)M32(menu, 0x74 + M8(menu, 0x94) * 4);
+            if (TR_TBL5(row)[0] != 1)
+                RE_ARRAY(0x0070423C, u32)[a] ^= 1u << (u8)(*(u16*)(TR_TBL5(row) + 2) & 0xff);
+            else
+                RE_GLOBAL(0x00704240, u32) ^= 1u << (u8)(*(u16*)(TR_TBL5(row) + 2) & 0xff);
+        }
+        sndFXStart(0x6a, 0x64, 0x40);
+        Menu_SetItemStates((Menu*)menu, a);
+        M32(menu, 0x9c) = 0x409fae14;
+        Settings_ApplyAudio();
+    L127b:;
+        changed = (menuT < TR_F(prevMenuT) || menuT > TR_F(prevMenuT));
+        Menu_Update((Menu*)menu, dt, menuT, (s8)changed, 1);
+        goto L372b;
+
+        // ---- state 1: the menu fades in (menu timer counts down), then the star field starts ----
+    L12c3:;
+        if (menuT > 0.0f) {
+            s = (double)menuT - (double)dt;
+            menuT = (f32)s;
+            if (!(s >= 0.0))
+                TR_BITS(menuT) = 0;
+            Menu_Update((Menu*)menu, dt, menuT, 1, 1);
+            goto L372b;
+        }
+        {
+            u8 clr;
+            if ((Frontend_ClearByte(&clr) & 0xff) == 0 && RE_GLOBAL(0x00649850, u8) == 0)
+                goto L372b;
+        }
+        {
+            Backdrop* g1 = RE_GLOBAL(0x0064AAC0, Backdrop*);
+            Backdrop* g2 = RE_GLOBAL(0x0064A474, Backdrop*);
+            u32 r = (u32)crt_rand() & 3;
+            Star_Init((u32*)star, r, (u32)g2, (u32)g1);
+        }
+        if (b & 2)
+            sndSeqVolume(0, 0x1f4, RE_GLOBAL(0x0064A47C, u32), 1);
+        state = 2;
+        goto L372b;
+
+        // ---- state 2: star field; when it ends go to the screen picked in `nextScreen` ----
+    L1387:;
+        if (!(Star_Update((f32*)star, dt) & 0xff) && RE_GLOBAL(0x00649850, u8) == 0)
+            goto L372b;
+        if (b & 2) {
+            quit = 1;
+            goto L372b;
+        }
+        RE_GLOBAL(0x00649850, u8) = 0;
+        switch (nextScreen) {
+        case 0:
+            TR_BITS(lb8) = 0x41ba2c71;
+            state = 0;
+            break;
+        case 1:
+            SaveSlots_Load();
+            TR_VB(0x0064A9C8) = 0;
+            state = 6;
+            break;
+        case 4:
+            passState = (u8*)Passcode_Reset();
+            TR_VB(0x00649C60) = 0;
+            TR_VB(0x0064A95C) = 0x3f800000;
+            passLeave = 0;
+            if (passLeaveFlag != 0) {
+                b |= 2;
+                passLeaveFlag = 0;
+            }
+            state = 0xf;
+            break;
+        case 5:
+            TR_BITS(carVel) = 0;
+            TR_BITS(carPos) = TR_BITS(carVel);
+            TR_BITS(logoFade) = TR_BITS(carPos);
+            Title_NoOp4(noop3, g_GameInfo.unk_05);
+            state = 4;
+            break;
+        case 7:
+            sndFXStart(0x7b, 0x3c, 0x40);
+            TitleText_Start(RE_GLOBAL(0x006493E4, s32), 0x3e0f5c29, 0xc02ccccd);
+            TR_BITS(passFade) = 0;
+            codeLen = 0;
+            state = 0xd;
+            break;
+        case 8:
+            leaveToMenu = 0;
+            infoStage = 0;
+            state = 5;
+            break;
+        default:
+            state = 0;
+            break;
+        }
+        Menu_Reset((Menu*)menu);
+        Menu_Build(nextScreen, a, b);
+        TR_BITS(menuT) = 0;
+        goto L372b;
+
+        // ---- state 3: fade out to the game ----
+    L1552:;
+        s = (double)menuT - (double)dt;
+        menuT = (f32)s;
+        if (!(s >= 0.0)) {
+            TR_BITS(menuT) = 0;
+            if (Fade_Update(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)0x0064A5A8, dt) & 0xff)
+                quit = 1;
+        }
+        Menu_Update((Menu*)menu, dt, menuT, 1, 1);
+        goto L372b;
+
+        // ---- state 4: title carousel (g_GameInfo.unk_05 = picked entry 0..3) ----
+    L15b0:;
+        if (carVel < 0.0f || carVel > 0.0f) {              // moving
+            s = (double)carVel * (double)dt + (double)carPos;
+            carPos = (f32)s;
+            if (!(s > 0.0)) {
+                TR_BITS(carVel) = 0;
+                TR_BITS(carPos) = TR_BITS(carVel);
+            } else if (carPos >= 1.0f) {
+                TR_BITS(carVel) = 0;
+                TR_BITS(carPos) = TR_BITS(carVel);
+            }
+            if (carTitleSet == 0) {
+                if ((carPos > 0.5f && carVel > 0.0f) || (!(carPos >= 0.5f) && !(carVel >= 0.0f))) {
+                    Frontend_FormatTitle((char*)0x0064A9A8);
+                    M32(menu, 0) = 0x0064A9A8;
+                    Font_SetText(5, *(char**)menu, 9, (s16)((s16)M16(menu, 0x50) - 0x140),
+                                 (s16)(-0x48 - (s32)(M8(menu, 0x95) * 0x24) / 2 + (s16)M16(menu, 0x96) + (s16)M16(menu, 0x52)));
+                    M32(menu, 0x9c) = 0;
+                    Title_NoOp4(noop3, g_GameInfo.unk_05);
+                    carTitleSet = 1;
+                }
+            }
+        }
+        if (!(carVel < 0.0f || carVel > 0.0f)) {           // at rest (or NaN): left / right pick
+            if (Input_GetMenuKeys(a) & 0x800200) {
+                g_GameInfo.unk_05 = (g_GameInfo.unk_05 == 0) ? 3 : (u8)(g_GameInfo.unk_05 - 1);
+                sndFXStart(0x7b, 0x41, 0x40);
+                TR_BITS(carPos) = 0x3f800000;
+                TR_BITS(carVel) = 0xbf800000;
+                carTitleSet = 0;
+            }
+            if (Input_GetMenuKeys(a) & 0x400100) {
+                g_GameInfo.unk_05 = (g_GameInfo.unk_05 == 3) ? 0 : (u8)(g_GameInfo.unk_05 + 1);
+                sndFXStart(0x7b, 0x41, 0x40);
+                TR_BITS(carVel) = 0x3f800000;
+                carTitleSet = 0;
+            }
+        }
+        goto L0729;
+
+        // ---- state 5: info screen (backdrop with a briefing text) ----
+    L17f0:;
+        layer = Backdrop_GetLayer(RE_GLOBAL(0x0064A97C, Backdrop*));
+        Shadow_Update(g_FrontendPool, g_FrontendPool, RE_GLOBAL(0x0064A97C, Backdrop*), 0.0f);
+        FontGlow_Update(RE_GLOBAL(0x006493EC, FontGlow*), dt);
+        if (infoStage >= 2) {
+            Font_SetText(8, (char*)TextRes_GetString(0xad), 1, (s16)-0x140, 0xd2);
+            Font_SetLayerColour(8, 1, (u8*)0x005F29BC);
+            Font_CentreLayer(8, 1, 1.0f);
+            if (infoStage == 4)
+                tF = (f32)(1.0 - (double)infoFade);
+            else
+                tF = infoFade;
+            Font_SetLayerAlpha(8, 1, (s8)TR_FTOL((double)tF * (double)254.0f));
+        }
+        switch (infoStage) {
+        case 0: {
+            const u8* row = TR_ROW((s8)RE_GLOBAL(0x00649804, u8));
+            layer = Backdrop_GetLayer(RE_GLOBAL(0x0064A97C, Backdrop*));
+            layer->numChars = (u16)((s32)*(u16*)(row + 4) / 64);
+            layer->unk_0a = (u16)((s32)*(u16*)(row + 6) / 32);
+            *(u16*)((u8*)RE_GLOBAL(0x0064A97C, Backdrop*) + 0x30) = *(u16*)(row + 4);
+            *(u16*)((u8*)RE_GLOBAL(0x0064A97C, Backdrop*) + 0x32) = *(u16*)(row + 6);
+            Backdrop_CopyTileIds(RE_GLOBAL(0x0064A97C, Backdrop*), RE_GLOBAL(0x0064AAC0, Backdrop*), 0);
+            Backdrop_ReloadMasked(RE_GLOBAL(0x0064A97C, Backdrop*), *(char**)row);
+            Backdrop_SetPosition(RE_GLOBAL(0x0064A97C, Backdrop*), (s16)(*(u16*)(row + 8) - 0x140), (s16)(*(u16*)(row + 10) - 0xf0));
+            sndSeqVolume(0x3c, 0x1f4, RE_GLOBAL(0x0064A47C, u32), 0);
+            infoStage = 1;
+            break;
+        }
+        case 1: {
+            u8 clr;
+            if (Frontend_ClearByte(&clr) & 0xff) {
+                const u8* row = TR_ROW((s8)RE_GLOBAL(0x00649804, u8));
+                RE_GLOBAL(0x0064A960, SpeechQueue*) = SpeechQueue_Create((s16*)(row + 0x14), 0.7f, 0x7d);
+                Font_SetLayoutMode(0xd, 0, 0x221);
+                FontGlow_Start(RE_GLOBAL(0x006493EC, FontGlow*), (char*)TextRes_GetString(*(u16*)(row + 0xe)), 8);
+                Font_SetLayoutMode(2, 0x280, 0);
+                LayerPool_SetVisible(g_FrontendPool, layer, 1);
+                layer->flags |= 3;
+                layer->rgba[3] = 0;
+                TR_BITS(infoFade) = 0;
+                infoStage = 2;
+            }
+            break;
+        }
+        case 2:
+            s = (double)infoFade + (double)dt;
+            infoFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(infoFade) = 0x3f800000;
+            layer->rgba[3] = (u8)TR_FTOL((double)infoFade * (double)255.0f);
+            if (TR_BITS(infoFade) == 0x3f800000) {
+                layer->flags &= ~3u;
+                infoKey = 0;
+                infoStage = 3;
+            }
+            break;
+        case 3:
+            if (Input_GetMenuKeys(a) & 0x4000)
+                infoKey = 6;
+            switch (infoKey) {
+            case 6:
+                leaveToMenu = 1;
+                infoKey = 0;
+                RE_GLOBAL(0x006493E8, u8) = 0;
+                sndFXStart(0x6d, 0x64, 0x40);
+                if (b & 0x10)
+                    b |= 2;
+                goto L1c73;
+            case 8:
+                RE_GLOBAL(0x00649850, u8) = 1;
+                RE_GLOBAL(0x006493E8, u8) = 1;
+                RE_GLOBAL(0x0064A470, u8) = 2;
+                RE_GLOBAL(0x00649804, u8)++;
+                sndFXStart(0x18, 0x6e, 0x40);
+                goto L1c73;
+            case 7:
+                RE_GLOBAL(0x00649850, u8) = 1;
+                RE_GLOBAL(0x006493E8, u8) = 1;
+                RE_GLOBAL(0x0064A470, u8) = 0;
+                RE_GLOBAL(0x00649804, u8)--;
+                sndFXStart(0x18, 0x6e, 0x40);
+            L1c73:;
+                FontGlow_StartErase(RE_GLOBAL(0x006493EC, FontGlow*));
+                layer->flags |= 3;
+                if (RE_GLOBAL(0x0064A960, SpeechQueue*) != NULL)
+                    Scroller_RequestStop((Scroller*)RE_GLOBAL(0x0064A960, SpeechQueue*));
+                TR_BITS(infoFade) = 0;
+                infoStage = 4;
+                infoKey = 0;
+                break;
+            default:
+                break;
+            }
+            Input_ClearMenuBits(a, 0x4000);
+            goto L0729;
+        case 4:
+            s = (double)infoFade + (double)dt;
+            infoFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(infoFade) = 0x3f800000;
+            layer->rgba[3] = (u8)TR_FTOL((1.0 - (double)infoFade) * (double)255.0f);
+            if (TR_BITS(infoFade) == 0x3f800000 && (FontGlow_IsIdle(RE_GLOBAL(0x006493EC, FontGlow*)) & 0xff)) {
+                LayerPool_SetVisible(g_FrontendPool, layer, 0);
+                if (leaveToMenu != 0)
+                    nextScreen = M8(menu, 5);
+                goto L0b87;
+            }
+            break;
+        default:
+            break;
+        }
+        goto L372b;
+
+        // ---- state 6: pilot slots (three cards, left / right scroll) ----
+    L1d7f:;
+        SaveSlots_UpdateScroll((u32)menu, dt);
+        if (!(TR_VF(0x00649800) < 0.0f || TR_VF(0x00649800) > 0.0f)) {
+            if (Input_GetMenuKeys(a) & 0x400100) {
+                sndFXStart(0x17, 0x7f, 0x40);
+                TR_VF(0x0064A9C8) = (f32)(1.0 - (double)dt);
+                TR_VB(0x00649800) = 0xbf800000;
+                RE_GLOBAL(0x00649C6C, u8)--;
+                if ((s8)RE_GLOBAL(0x00649C6C, u8) < 0)
+                    RE_GLOBAL(0x00649C6C, u8) = 2;
+                RE_GLOBAL(0x0064A968, u8) = 0;
+            }
+            if (Input_GetMenuKeys(a) & 0x800200) {
+                sndFXStart(0x17, 0x7f, 0x40);
+                TR_VB(0x00649800) = 0x3f800000;
+                RE_GLOBAL(0x00649C6C, u8)++;
+                if ((s8)RE_GLOBAL(0x00649C6C, u8) == 3)
+                    RE_GLOBAL(0x00649C6C, u8) = 0;
+                RE_GLOBAL(0x0064A968, u8) = 0;
+            }
+        }
+        {
+            volatile f32 fm = (f32)crt_fmod((double)TR_VF(0x0064A9C8), 1.0);
+            f32 ss = Math_SmoothStep(fm);
+            s32 cur = (s8)RE_GLOBAL(0x00649C6C, u8);
+            SaveSlots_Update((f32)((double)ss / (double)3.0f + (double)cur / (double)3.0f));
+        }
+        Input_ClearMenuBits(a, 0xc00300);
+        if ((TR_VF(0x0064A9C8) < 0.0f || TR_VF(0x0064A9C8) > 0.0f) && TR_VB(0x0064A9C8) != 0x3f800000) {
+            Input_ClearMenuBits(a, 0x9000);
+            Input_ClearMenuBits(a, 0xf00);
+            Input_ClearMenuBits(a, 0xf00000);
+        }
+        if (RE_GLOBAL(0x0064A896, u8) == 0 || RE_GLOBAL(0x0064A8DE, u8) == 0 || RE_GLOBAL(0x0064A926, u8) == 0) {
+            Input_ClearMenuBits(a, 0x4000);
+            goto L0729;
+        }
+        if (Input_GetMenuKeys(a) & 0x4000) {
+            sndFXStart(0x6d, 0x64, 0x40);
+            TR_BITS(slotFade) = 0x3f800000;
+            slotOpened = 0;
+            state = 0xa;
+            goto L372b;
+        }
+        goto L0729;
+
+        // ---- state 7: new pilot: slide the card in, then the name letter wheel ----
+    L1f92:;
+        if (TR_VF(0x0064AAC4) > 0.0f) {
+            s = (double)TR_VF(0x0064AAC4) - (double)dt;
+            TR_VF(0x0064AAC4) = (f32)s;
+            if (!(s >= 0.0))
+                TR_VB(0x0064AAC4) = 0;
+        }
+        if (TR_VF(0x0064AAC4) >= 0.5f)
+            tF = TR_VF(0x0064AAC4);
+        else
+            tF = 0.5f;
+        yF = tF;                                           // l10c
+        yF = (f32)(((double)yF - (double)0.5f) * (double)2.0f);
+        SaveSlots_SetColours(yF, 1, 1, 0, 0);
+        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+        switch (newStage) {
+        case 0:
+            layer->flags |= 1;
+            layer->rgba[3] = (u8)TR_FTOL((double)TR_VF(0x0064AAC4) * (double)255.0f);
+            if (!(TR_VF(0x0064AAC4) < 0.0f || TR_VF(0x0064AAC4) > 0.0f)) {
+                LayerPool_SetVisible(g_FrontendPool, layer, 0);
+                SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), (u32)"level0");
+                newStage = 1;
+            }
+            break;
+        case 1:
+            if (*(u8*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x16) != 0 &&
+                !(*(f32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x18) < 1.0f || *(f32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x18) > 1.0f))
+                newStage = 2;
+            break;
+        case 2:
+            if (nameLen == 3) {
+                Menu_SetupConfirm((Menu*)menu, 0, 1);
+                Menu_Update((Menu*)menu, dt, menuT, 0, 1);
+                Menu_SetPending((Menu*)menu, (u32)TextRes_GetString(0xa8));
+                state = 8;
+            }
+            break;
+        }
+        if (TR_VF(0x0064AAC4) > 0.0f)
+            goto L372b;
+        s = (double)TR_VF(0x006497FC) + (double)dt;
+        TR_VF(0x006497FC) = (f32)s;
+        if (s > 1.0)
+            TR_VB(0x006497FC) = 0x3f800000;
+        letter = (u8)TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(TR_VF(0x006497FC)), dt, 1, (s16)state, 1);
+        if (*(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) < 0.0f || *(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) > 0.0f)
+            goto L372b;
+        if (Input_GetMenuKeys(a) & 0x9000) {
+            if (nameLen < 3) {
+                (*(u8**)(menu + 8))[nameLen] = (*(u8**)0x005F2D00)[letter];
+                nameLen++;
+                sndFXStart(0x31, 0x50, 0x40);
+                Menu_ShowItems((Menu*)menu, 1, 0);
+            } else {
+                sndFXStart(0x19, 0x64, 0x40);
+            }
+        }
+        if (Input_GetMenuKeys(a) & 0x4000) {
+            if (nameLen > 0) {
+                sndFXStart(0x7c, 0x7f, 0x40);
+                nameLen--;
+                (*(u8**)(menu + 8))[nameLen] = 0x2d;
+                Menu_ShowItems((Menu*)menu, 1, 0);
+            } else {
+                sndFXStart(0x19, 0x64, 0x40);
+            }
+        }
+        goto L372b;
+
+        // ---- state 8: name entered, the letter wheel fades out ----
+    L2333:;
+        if (TR_VF(0x0064AAC4) >= 1.0f)
+            goto L0729;
+        s = (double)TR_VF(0x0064AAC4) + (double)dt;
+        TR_VF(0x0064AAC4) = (f32)s;
+        if (s > 1.0)
+            TR_VB(0x0064AAC4) = 0x3f800000;
+        {
+            f32 arg = (f32)(1.0 - (double)TR_VF(0x0064AAC4));
+            TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(arg), dt, 0, (s16)state, 0);
+        }
+        SaveSlots_SetColours(TR_VF(0x0064AAC4), 0, 1, 0, 0);
+        goto L372b;
+
+        // ---- state 9: erase pilot: fade the card, then the difficulty rows ----
+    L23ce:;
+        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+        switch (eraseStage) {
+        case 1:
+            s = (double)dt * (double)2.0f + (double)eraseFade;
+            eraseFade = (f32)s;
+            if (s > 1.0) {
+                TR_BITS(eraseFade) = 0x3f800000;
+                SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), (u32)"empty");
+                eraseStage = 2;
+            }
+            break;
+        case 2:
+            if (*(u8*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x16) != 0 &&
+                !(*(f32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x18) < 1.0f || *(f32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x18) > 1.0f))
+                eraseStage = 3;
+            break;
+        }
+        if (TR_VF(0x0064AAC4) > 0.0f) {
+            s = (double)TR_VF(0x0064AAC4) - (double)dt;
+            TR_VF(0x0064AAC4) = (f32)s;
+            if (!(s >= 0.0))
+                TR_VB(0x0064AAC4) = 0;
+            if (TR_VF(0x0064AAC4) > 0.5f)
+                tF = (f32)(1.0 - (double)TR_VF(0x0064AAC4));
+            else
+                tF = TR_VF(0x0064AAC4);
+            yF = tF;
+            yF = (f32)(1.0 - (double)yF * (double)2.0f);
+            for (u16 i = (RE_GLOBAL(0x0064AAD4, u8) != 0) ? 2 : 0; i < 5; i++)
+                Font_SetLayerAlpha(5, i, (s8)TR_FTOL((double)yF * (double)254.0f));
+            SaveSlots_SetColours((f32)(1.0 - (double)TR_VF(0x0064AAC4)), 1, 0, 0, 0);
+            layer = Font_GetLayer(5, M8(menu, 0x94));
+            Font_SetLayerAlpha(5, 8, (s8)TR_FTOL((double)85.0f * (double)menuT * ((double)layer->rgba[3] / (double)255.0f)));
+            if (TR_VF(0x0064AAC4) < 0.5f && RE_GLOBAL(0x0064AACC, u8) == 0) {
+                Menu_SetupDifficulty((Menu*)menu);
+                Menu_Update((Menu*)menu, dt, menuT, 0, 1);
+                RE_GLOBAL(0x0064AACC, u8) = 1;
+            }
+        }
+        if (TR_VF(0x0064AAC4) < 0.0f || TR_VF(0x0064AAC4) > 0.0f)
+            goto L372b;
+        if (eraseStage == 0 || eraseStage == 3) {
+            RE_GLOBAL(0x0064AAD4, u8) = 0;
+            eraseStage = 0;
+            state = (RE_GLOBAL(0x0064AAD0, u8) != 0 ? 6 : 0) + 6;
+            RE_GLOBAL(0x0064AAD0, u8) = 0;
+        }
+        goto L372b;
+
+        // ---- state 0xa: the picked pilot card fades out, then the game fades out (or back to the menu) ----
+    L26b4:;
+        s = (double)slotFade - (double)dt * (double)3.0f;
+        slotFade = (f32)s;
+        if (!(s >= 0.0))
+            TR_BITS(slotFade) = 0;
+        SaveSlots_SetColours(slotFade, 1, 0, 1, slotUsed == 0);
+        if (slotFade < 0.0f || slotFade > 0.0f)
+            goto L372b;
+        if (slotOpened == 0) {
+            M8(menu, 5) = 0;
+            goto L0a98;
+        }
+        goto L0d35;
+
+        // ---- state 0xb: erase confirmation ----
+    L2730:;
+        {
+            u16 r = Title_StepConfirm(0, (u16)state, dt, (s32)menu, menuT, a);
+            if (r == 0xffff)
+                goto L0729;
+            state = r;
+        }
+        goto L372b;
+
+        // ---- state 0xc: after erase ----
+    L2787:;
+        switch (RE_GLOBAL(0x0064AAD8, u8)) {
+        case 0:
+            s = (double)TR_VF(0x0064AAC8) + (double)dt * (double)2.0;
+            TR_VF(0x0064AAC8) = (f32)s;
+            if (s > 1.0)
+                TR_VB(0x0064AAC8) = 0x3f800000;
+            layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+            layer->flags |= 1;
+            layer->rgba[3] = (u8)TR_FTOL((1.0 - (double)TR_VF(0x0064AAC8)) * (double)255.0f);
+            if (TR_VB(0x0064AAC8) == 0x3f800000) {
+                SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), (u32)"empty");
+                RE_GLOBAL(0x0064AAD8, u8) = 1;
+            }
+            break;
+        case 1:
+            if (*(u8*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x16) != 0 &&
+                !(*(f32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x18) < 1.0f || *(f32*)(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8)) + 0x18) > 1.0f))
+                state = 6;
+            break;
+        }
+        goto L372b;
+
+        // ---- state 0xd: passcode letter entry (name wheel) ----
+    L2899:;
+        s = (double)passFade + (double)dt;
+        passFade = (f32)s;
+        if (s > 1.0)
+            TR_BITS(passFade) = 0x3f800000;
+        if (M8(menu, 0x94) == 0) {
+            letter = (u8)TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 1, (s16)state, 1);
+            if (!(*(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) < 0.0f || *(f32*)(RE_GLOBAL(0x006493E4, u8*) + 0x14bc) > 0.0f)) {
+                if (Input_GetMenuKeys(a) & 0x9000) {
+                    if (codeLen < 8) {
+                        (*(u8**)(menu + 8))[codeLen] = (*(u8**)0x005F2D00)[letter];
+                        codeLen++;
+                        sndFXStart(0x31, 0x50, 0x40);
+                        Menu_ShowItems((Menu*)menu, 1, 0);
+                    } else {
+                        sndFXStart(0x19, 0x64, 0x40);
+                    }
+                }
+                if (Input_GetMenuKeys(a) & 0x4000) {
+                    if (codeLen > 0) {
+                        sndFXStart(0x7c, 0x7f, 0x40);
+                        codeLen--;
+                        (*(u8**)(menu + 8))[codeLen] = 0x2d;
+                        Menu_ShowItems((Menu*)menu, 1, 0);
+                    } else {
+                        sndFXStart(0x19, 0x64, 0x40);
+                    }
+                }
+            }
+            Input_ClearMenuBits(a, 0xc04300);
+        } else {
+            Input_ClearMenuBits(a, 0xc00300);
+            TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 0, (s16)state, 0);
+            M32(RE_GLOBAL(0x006493E4, u8*), 0x14c4) = 0;
+        }
+        goto L0729;
+
+        // ---- state 0xe: passcode text fades out, back to the previous screen ----
+    L2a8e:;
+        s = (double)passFade - (double)dt;
+        passFade = (f32)s;
+        if (!(s >= 0.0))
+            TR_BITS(passFade) = 0;
+        TitleText_Update((u32*)0x0064A5A8, RE_GLOBAL(0x006493E4, u8*), a, Math_SmoothStep(passFade), dt, 0, (s16)state, 0);
+        if (passFade < 0.0f || passFade > 0.0f)
+            goto L372b;
+        nextScreen = M8(menu, 5);
+        goto L0b87;
+
+        // ---- state 0xf: passcode screen ----
+    L2b04:;
+        s = (double)TR_VF(0x0064A95C) * (double)dt + (double)TR_VF(0x00649C60);
+        TR_VF(0x00649C60) = (f32)s;
+        if (s > 1.0)
+            TR_VB(0x00649C60) = 0x3f800000;
+        if (!(TR_VF(0x00649C60) >= 0.0f))
+            TR_VB(0x00649C60) = 0;
+        {
+            void* table = HighScores_GetTable();
+            u8 full = (TR_BITS(menuT) == 0x3f800000);
+            Passcode_Screen((s32)table, passState, a, dt, TR_VF(0x00649C60), (s8)full);
+        }
+        if (passState[0] != 2)
+            goto L372b;
+        if (TR_BITS(menuT) == 0x3f800000 && (Input_GetMenuKeys(a) & 0xd000)) {
+            if (TR_VB(0x00649C60) == 0x3f800000) {
+                TR_VB(0x0064A95C) = 0xbf800000;
+                sndFXStart(0x6d, 0x64, 0x40);
+            }
+            if (M8(menu, 0x94) == 0) {
+                if (b & 2) {
+                    passLeaveFlag = 1;
+                    b &= 0xfd;
+                }
+                passLeave = 1;
+            }
+        }
+        if (!(TR_VF(0x00649C60) < 0.0f || TR_VF(0x00649C60) > 0.0f) && !(TR_VF(0x0064A95C) >= 0.0f)) {
+            if (passLeave == 0) {
+                LayerPool_SetVisible(g_FrontendPool, Backdrop_GetLayer(RE_GLOBAL(0x0064A958, Backdrop*)), 0);
+                nextScreen = M8(menu, 5);
+            } else {
+                LayerPool_SetVisible(g_FrontendPool, Backdrop_GetLayer(RE_GLOBAL(0x0064A958, Backdrop*)), 0);
+                nextScreen = 0xa;
+            }
+            goto L0b87;
+        }
+        Input_ClearMenuBits(a, 0x30dc00);
+        if (!(TR_VF(0x0064A95C) >= 0.0f))
+            TR_BITS(menuT) = TR_VB(0x00649C60);
+        goto L0729;
+
+        // ---- state 0x10: option reset: the option row fades to the highlight colour, a confirm submenu follows ----
+    L2cf4:;
+        switch (optStage) {
+        case 0: {
+            u8 rgba[4];
+            s = (double)optFade + (double)dt;
+            optFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(optFade) = 0x3f800000;
+            Menu_Update((Menu*)menu, dt, (f32)(1.0 - (double)optFade), 1, 0);
+            rgba[0] = (u8)TR_FTOL((double)(s32)(savedRgba & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C4 * (double)optFade);
+            rgba[1] = (u8)TR_FTOL((double)(s32)((savedRgba >> 8) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C5 * (double)optFade);
+            rgba[2] = (u8)TR_FTOL((double)(s32)((savedRgba >> 16) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C6 * (double)optFade);
+            rgba[3] = (u8)TR_FTOL((double)(s32)((savedRgba >> 24) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)0x005F29C7 * (double)optFade);
+            Font_SetLayerColour(5, optItem, rgba);
+            Font_SetLayerAlpha(5, optItem, (s8)rgba[3]);
+            Font_SetLayerAlpha(5, 0xa, 0x55);
+            Font_SetLayerAlpha(5, 9, 0xfe);
+            if (TR_BITS(optFade) == 0x3f800000) {
+                menuCopy = (u8*)Menu_Setup((Menu*)menu);
+                M16(menu, 0x98) |= (u16)(1u << (optItem & 31));
+                M8(menu, 0x28 + optItem) = 0;
+                optStage = 1;
+            }
+            break;
+        }
+        case 1:
+            s = (double)optFade - (double)dt;
+            optFade = (f32)s;
+            if (!(s >= 0.0))
+                TR_BITS(optFade) = 0;
+            Menu_Update((Menu*)menu, dt, (f32)(1.0 - (double)optFade), 1, 0);
+            Font_SetLayerAlpha(5, optItem, (s8)0xfe);
+            Font_SetLayerAlpha(5, 0xa, 0x55);
+            Font_SetLayerAlpha(5, 9, 0xfe);
+            if (!(optFade < 0.0f || optFade > 0.0f)) {
+                TR_BITS(optFade) = 0;
+                optStage = 2;
+            }
+            break;
+        case 2:
+            goto L0729;
+        case 3:
+            s = (double)optFade + (double)dt;
+            optFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(optFade) = 0x3f800000;
+            Menu_Update((Menu*)menu, dt, (f32)(1.0 - (double)optFade), 1, 0);
+            Font_SetLayerAlpha(5, optItem, (s8)0xfe);
+            Font_SetLayerAlpha(5, 0xa, 0x55);
+            Font_SetLayerAlpha(5, 9, 0xfe);
+            if (TR_BITS(optFade) == 0x3f800000) {
+                hal_MemCopy(menu, menuCopy, 0xf8);
+                Menu_ShowItems((Menu*)menu, M16(menu, 0x98), 0);
+                Menu_SetItemStates((Menu*)menu, a);
+                TR_BITS(optFade) = 0;
+                optStage = 4;
+            }
+            break;
+        case 4:
+            s = (double)optFade + (double)dt;
+            optFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(optFade) = 0x3f800000;
+            Menu_Update((Menu*)menu, dt, optFade, 1, 0);
+            Font_SetLayerAlpha(5, optItem, (s8)0xfe);
+            Font_SetLayerAlpha(5, 0xa, 0x55);
+            Font_SetLayerAlpha(5, 9, 0xfe);
+            if (TR_BITS(optFade) == 0x3f800000) {
+                M32(menu, 0xa0) = 0;
+                state = 0;
+            }
+            break;
+        default:
+            break;
+        }
+        goto L372b;
+
+        // ---- state 0x11: volume sliders (volIdx 0 music, 1 effects, 2 speech) ----
+    L3180:;
+        {
+            u8* vol = (u8*)0x00704250;
+            yF = (f32)(s32)((s32)M8(menu, 0x94) * 0x24 - (s32)(M8(menu, 0x95) * 0x24) / 2 + (s16)M16(menu, 0x96) +
+                            (s16)M16(menu, 0x32 + M8(menu, 0x94) * 4) + 7);
+            switch (volStage) {
+            case 0:
+                TR_BITS(volFade) = 0;
+                lastMusicVol = vol[1];
+                lastSpeechVol = vol[2];
+                Font_SetText(8, (char*)TextRes_GetString(0xba), 1, (s16)-0x195, (s16)TR_FTOL((double)yF + (double)2.0f));
+                Font_SetText(8, (char*)TextRes_GetString(0xbb), 2, (s16)-0xe8, (s16)TR_FTOL((double)yF + (double)2.0f));
+                Font_SetLayerColour(8, 1, (u8*)0x005F29BC);
+                Font_CentreLayer(8, 1, 1.0f);
+                Font_SetLayerColour(8, 2, (u8*)0x005F29BC);
+                Font_CentreLayer(8, 2, 1.0f);
+                volStage = 1;
+                // fall through
+            case 1:
+                s = (double)dt * (double)3.0f + (double)volFade;
+                volFade = (f32)s;
+                if (s > 1.0)
+                    TR_BITS(volFade) = 0x3f800000;
+                Slider_Update(g_FrontendPool, volFade, yF, vol[volIdx]);
+                Font_SetLayerAlpha(5, M8(menu, 0x94), (s8)TR_FTOL((1.0 - (double)volFade * (double)0.75f) * (double)254.0f));
+                Font_SetLayerAlpha(8, 1, (s8)TR_FTOL((double)254.0f * (double)volFade));
+                Font_SetLayerAlpha(8, 2, (s8)TR_FTOL((double)254.0f * (double)volFade));
+                if (TR_BITS(volFade) == 0x3f800000)
+                    volStage = 2;
+                break;
+            case 2:
+                if (lastMusicVol != vol[1]) {
+                    if (!(Input_ReadPlayer(a) & 0xc00300)) {
+                        u32 r = (u32)crt_rand();
+                        sndFXStart((r & 1) ? 0x1a : 0xb, 0x7f, 0x40);
+                        lastMusicVol = vol[1];
+                    }
+                }
+                if (lastSpeechVol != vol[2]) {
+                    if (!(Input_ReadPlayer(a) & 0xc00300) && RE_GLOBAL(0x0064A960, SpeechQueue*) == NULL) {
+                        u32 r = (u32)crt_rand();
+                        *(u16*)0x005F2B24 = ((u16*)0x005F2E10)[r & 3];
+                        RE_GLOBAL(0x0064A960, SpeechQueue*) = SpeechQueue_Create((s16*)0x005F2B24, 0.7f, 0x7f);
+                        lastSpeechVol = vol[2];
+                    }
+                }
+                if (Input_ReadPlayer(a) & 0x800200) {
+                    if (vol[volIdx] != 0) {
+                        vol[volIdx]--;
+                        Settings_ApplyAudio();
+                    }
+                }
+                if (Input_ReadPlayer(a) & 0x400100) {
+                    if (vol[volIdx] < 0x80) {
+                        vol[volIdx]++;
+                        Settings_ApplyAudio();
+                    }
+                }
+                Slider_Update(g_FrontendPool, volFade, yF, vol[volIdx]);
+                RE_GLOBAL(0x00649C64, u8) = (vol[2] == 0);
+                Menu_SetItemStates((Menu*)menu, a);
+                if (Input_GetMenuKeys(a) & 0xd000) {
+                    sndFXStart(0x18, 0x6e, 0x40);
+                    TR_BITS(volFade) = 0;
+                    volStage = 3;
+                }
+                break;
+            case 3:
+                s = (double)dt * (double)3.0f + (double)volFade;
+                volFade = (f32)s;
+                if (s > 1.0)
+                    TR_BITS(volFade) = 0x3f800000;
+                Slider_Update(g_FrontendPool, (f32)(1.0 - (double)volFade), yF, vol[volIdx]);
+                Font_SetLayerAlpha(5, M8(menu, 0x94), (s8)TR_FTOL((1.0 - (1.0 - (double)volFade) * (double)0.75f) * (double)254.0f));
+                Font_SetLayerAlpha(8, 1, (s8)TR_FTOL((1.0 - (double)volFade) * (double)254.0f));
+                Font_SetLayerAlpha(8, 2, (s8)TR_FTOL((1.0 - (double)volFade) * (double)254.0f));
+                if (TR_BITS(volFade) == 0x3f800000)
+                    state = 0;
+                break;
+            default:
+                break;
+            }
+        }
+        Input_ClearMenuBits(a, 0xd000);
+        Input_ClearMenuBits(a, 0xc00300);
+        Input_ClearMenuBits(a, 0x300c00);
+        goto L0729;
+
+        // ---- common end of a frame: slot cards, logos, shadows, speech, rendering ----
+    L372b:;
+        SaveSlots_Refresh(0, 0, dt);
+        Title_UpdateLogoFade(0x0064A5A8, 1.0f);
+        Slider_SetStyle(0);
+        Menu_UpdatePending((Menu*)menu, dt);
+        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+        if (LayerPool_GetVisible(g_FrontendPool, layer) & 0xff)
+            Title_SetFontAlpha((f32)(((double)layer->rgba[3] / (double)255.0f) * (double)TR_VF(0x00649C68)));
+        for (u16 i = 0; i < 3; i++)
+            Shadow_Update(g_FrontendPool, g_FrontendPool, TR_SLOT_BD(i), -2.0f);
+        if (RE_GLOBAL(0x0064A960, SpeechQueue*) != NULL) {
+            if ((SpeechQueue_Update(RE_GLOBAL(0x0064A960, SpeechQueue*), dt) & 0xff) == 1) {
+                sndSeqVolume(0x78, 0x1f4, RE_GLOBAL(0x0064A47C, u32), 0);
+                RE_GLOBAL(0x0064A960, SpeechQueue*) = NULL;
+            }
+        }
+        if (state == 2) {                                  // the star field model is drawn as an object of the view
+            u8* node = *(u8**)(star + 0x14) + 4;
+            hal_MtxSetScale((HalMatrix*)(node + 0x1c), TR_F(0x3e8888d7), TR_F(0x3e086e51), 1.0f);
+            hal_MtxAddTranslation((HalMatrix*)(node + 0x1c), TR_F(0xbadc3372), TR_F(0xba54562e), TR_F(0x401a826b));
+            *(u32*)node = TR_VB(0x0064A5A8);
+            if (TR_VB(0x0064A5A8) != 0)
+                *(u32*)(TR_VB(0x0064A5A8) + 4) = (u32)node;
+            *(u32*)(node + 4) = 0;
+            TR_VB(0x0064A5A8) = (u32)node;
+        }
+        if (!(b & 2) || !(lb8 >= 0.0f)) {
+            layer = Backdrop_GetLayer(RE_GLOBAL(0x006497F8, Backdrop*));
+            layer->rgba[3] = (u8)TR_FTOL((double)menuT * (double)255.0f);
+            LayerPool_SetVisible(g_FrontendPool, layer, M8(menu, 4) == 0);
+            RE_GLOBAL(0x00649837, u8) = (u8)TR_FTOL((double)menuT * (double)128.0f);
+            LayerPool_SetVisible(g_FrontendPool, (FontLayer*)0x00649808, M8(menu, 4) == 0);
+            layer = Backdrop_GetLayer(RE_GLOBAL(0x0064A87C, Backdrop*));
+            layer->rgba[3] = (u8)TR_FTOL((double)menuT * (double)255.0f);
+            LayerPool_SetVisible(g_FrontendPool, layer, M8(menu, 4) == 0);
+            Title_UpdateTransition(menu, menuT);
+        }
+        if (state == 4) {
+            s = (double)logoFade + (double)dt;
+            logoFade = (f32)s;
+            if (s > 1.0)
+                TR_BITS(logoFade) = 0x3f800000;
+        } else {
+            s = (double)logoFade - (double)dt;
+            logoFade = (f32)s;
+            if (!(s >= 0.0))
+                TR_BITS(logoFade) = 0;
+        }
+        if (carPos > 0.5f)
+            tF = (f32)(1.0 - (double)carPos);
+        else
+            tF = carPos;
+        yF = tF;                                           // l10c
+        if (logoFade > 0.025f) {
+            Title_CreateLayer((u8**)0x0064A5A8, logoFade, TR_F(TR_VB(0x0064A978)), carPos);
+            Title_NoOp5();
+        }
+        if (quit == 1)
+            goto L3bbe;
+        RE_GLOBAL(0x0064A5B0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x006493F0, LayerPool*));
+        RE_GLOBAL(0x0064A5B4, FontLayer*) = LayerPool_BuildDrawList(g_FrontendPool);
+        hal_RenderView((u32*)0x0064A5A8);
+        if (TR_VB(0x0064970C) != 0) {
+            hal_FinishView();
+            TR_VB(0x0064A5B0) = 0;
+            TR_VB(0x0064A5B4) = 0;
+            TR_VB(0x0064A5A8) = TR_VB(0x0064970C);
+            hal_RenderView((u32*)0x0064A5A8);
+        }
+        hal_FinishView();
+        RE_GLOBAL(0x0064A5B0, FontLayer*) = LayerPool_BuildDrawList(RE_GLOBAL(0x00649708, LayerPool*));
+        TR_VB(0x0064A5B4) = 0;
+        TR_VB(0x0064A5A8) = 0;
+        hal_RenderView((u32*)0x0064A5A8);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+        Debug_ScreenshotKey();
+    }
+L3bbe:;
+    Title_Shutdown(1);
+    hal_BackendEndScene();
+    Fade_End(RE_GLOBAL(0x006493F0, LayerPool*), (const s32*)0x0064A5A8);
+    sndSilence();
+    while (!(sndIsIdle() & 0xff))
+        ;
+    snd_HwCallLocked();
+}
+RE_HOOK(0x0044AEA0, Title_Run);
