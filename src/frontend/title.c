@@ -8,7 +8,8 @@
 
 // Title_Run (0044aea0, below) calls these same-file functions; the original calls them, so they must not be inlined or analysed (noipa)
 // (the differential test stubs every callee).
-__attribute__((noipa)) u32 __cdecl Title_NoOp3(void);
+typedef struct ControlButton ControlButton;
+__attribute__((noipa)) u32 __cdecl ControlDiagram_Create(void);
 __attribute__((noipa)) void __cdecl Frontend_FormatTitle(char* buf);
 __attribute__((noipa)) void __cdecl Menu_Reset(Menu* m);
 __attribute__((noipa)) void __cdecl Menu_SetItemStates(Menu* m, u32 player);
@@ -38,8 +39,8 @@ __attribute__((noipa)) bool __cdecl Star_Update(f32* s, f32 dt);
 __attribute__((noipa)) void __cdecl Title_CreateLayer(u8** list, f32 b, f32 c, f32 d);
 __attribute__((noipa)) void __cdecl Title_CreateLogo(void);
 __attribute__((noipa)) void __cdecl Title_InitGoldMedals(void);
-__attribute__((noipa)) u32 __cdecl Title_NoOp4(u32 a, u32 b);
-__attribute__((noipa)) void __cdecl Title_NoOp5(void);
+__attribute__((noipa)) u32 __cdecl ControlDiagram_SetLabels(ControlButton* buttons, u32 scheme);
+__attribute__((noipa)) void __cdecl ControlDiagram_Draw(u8** list, ControlButton* buttons, f32 alpha);
 __attribute__((noipa)) void __cdecl Title_SetFontAlpha(f32 a);
 __attribute__((noipa)) void __cdecl Title_Shutdown(s8 stopSpeech);
 __attribute__((noipa)) void __cdecl Title_StartMusic(void);
@@ -79,18 +80,6 @@ RE_FUNC(0x0059ED00, u32, __cdecl, crt_strlen, (const char* s));
 RE_FUNC(0x00428A72, void, __cdecl, Frontend_NoOp2, (void));
 
 // 0045d066, 0045d06b
-// 00453d67, 004542ea, 00454746: stubs whose bodies were compiled out (the code behind the early jump is dead).
-// NoOp3 returns 0, NoOp4 leaves its second argument (low byte) in eax, NoOp5 returns nothing. All called by Title_Run.
-u32 __cdecl Title_NoOp3(void) { return 0; }
-RE_HOOK(0x00453D67, Title_NoOp3);
-u32 __cdecl Title_NoOp4(u32 a, u32 b)
-{
-    (void)a;
-    return b & 0xff;
-}
-RE_HOOK(0x004542EA, Title_NoOp4);
-void __cdecl Title_NoOp5(void) {}
-RE_HOOK(0x00454746, Title_NoOp5);
 void __cdecl Title_NoOp6(void) {}
 RE_HOOK(0x0045D066, Title_NoOp6);
 void __cdecl Title_NoOp7(void) {}
@@ -670,6 +659,242 @@ RE_HOOK(0x00456BF4, Slider_Create);
 void __cdecl Menu_ShowItems(Menu* m, u32 mask, u8 visible);
 u32 __cdecl SaveSlots_GetSlotIndex(Menu* m);
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+
+// ---- Control diagram (cut screen: the preset screen's controller picture, title state 4) ----------------------------
+// 00453d67 Create, 004542ea SetLabels, 00454746 Draw. In the PC build all three are stubs: each starts with an early
+// jump to its epilogue and the code behind it is never run. The EXE still contains that code; it is written out here
+// after the `goto` (the compiler drops it, the hooks replace only the first bytes). The picture has 14 buttons, one
+// 0x1a0 byte record each (label text at +0): a marker quad on the button and a line quad to the label.
+// What MSVC dropped together with the dead `return`: the loop start values (the loops count with a pre-increment
+// of an unset counter), the allocation of the 14 records in Create (the base pointer is never assigned) and the
+// two alpha bytes in Draw. Those are left unset below, as in the EXE. Draw's three arguments are pushed by its only
+// call site (list, buttons, alpha).
+typedef struct ControlVert { f32 x, y, z; } ControlVert;
+typedef struct ControlPoly {        /* 0x34 */
+    u32 flags;                      /* +0x00 */
+    u32 info;                       /* +0x04 */
+    u32 unk08;
+    u16 idx[4];                     /* +0x0c */
+    u8  pad14[0x10];
+    u32 colour[4];                  /* +0x24, alpha is byte 3 */
+} ControlPoly;
+typedef struct ControlObject {      /* 0x54 at +0x84 */
+    u8  pad00[0xc];
+    u32 flags;                      /* +0x0c bit 5: set every other frame in Draw */
+    u8  pad10[4];
+    s32 vertCount;                  /* +0x14 */
+    u8  pad18[8];
+    void* vertsA;                   /* +0x20 */
+    void* vertsB;                   /* +0x24 */
+    u8  pad28[0x1c];
+    u8  spare44[8];
+    ControlPoly* polys;             /* +0x4c */
+    s32 polyCount;                  /* +0x50 */
+} ControlObject;
+struct ControlButton {              /* 0x1a0 */
+    char text[0x20];                /* +0x00 joined action names, "A/B/C" */
+    f32  fromX, fromY;              /* +0x20 button position on the picture */
+    f32  anchorX, anchorY;          /* +0x28 */
+    f32  labelX, labelY;            /* +0x30 label position in pixels */
+    void* nodeNext;                 /* +0x38 list node */
+    void* nodePrev;                 /* +0x3c */
+    u8   pad40[8];
+    void* object;                   /* +0x48 -> obj */
+    u8   pad4c[8];
+    HalMatrix matrix;               /* +0x54 */
+    ControlObject obj;              /* +0x84 */
+    ControlPoly poly[2];            /* +0xd8 */
+    ControlVert marker[4];          /* +0x140 */
+    ControlVert line[4];            /* +0x170 */
+};
+_Static_assert(sizeof(ControlPoly) == 0x34 && sizeof(ControlObject) == 0x54 && sizeof(ControlButton) == 0x1a0, "ControlButton");
+typedef struct ControlGeom { f32 labelX, labelY, anchorX, anchorY, fromX, fromY; } ControlGeom;   /* 0x18 */
+#define g_ControlGeom   RE_ARRAY(0x005F2BB0, ControlGeom)   /* [14] */
+#define g_ControlOrder  RE_ARRAY(0x005F2B38, u16)           /* action order, 0xffff ends */
+#define g_ControlSchemes RE_ARRAY(0x005F2B28, u16*)         /* per controller style: action -> key list */
+#define g_ControlTextIds RE_ARRAY(0x005F2B60, u16)
+#define g_ControlButtonIds RE_ARRAY(0x005F2BA8, u32)        /* [14] {u16 button id, u32 key}; on PC only the 0xffff end entry */
+#define g_ControlColour RE_GLOBAL(0x005F29BC, u32)
+RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
+
+// @ 00453d67  creates the button records: matrix, polygons, marker quad and line quad. Returns 0 (the dead code would
+// return its record base).
+u32 __cdecl ControlDiagram_Create(void)
+{
+    ControlButton* base = 0;   /* never assigned in the EXE */
+    s32 i;
+    u32 result = 0;
+    goto done;
+    for (i = 0; i < 14; i++) {
+        ControlButton* b = &base[i];
+        hal_MtxIdentity(&b->matrix);
+        b->object = &b->obj;
+        b->obj.vertsA = b->obj.spare44;
+        b->obj.vertsB = b->marker;
+        b->obj.vertCount = 8;
+        b->obj.flags = 0x60009;
+        b->obj.polys = b->poly;
+        b->obj.polyCount = 2;
+        const ControlGeom* g = (const ControlGeom*)((u8*)g_ControlGeom + i * 0x18);
+        b->labelX = g->labelX;
+        b->labelY = (f32)((double)g->labelY - 240.0 + 64.0);
+        b->anchorX = g->anchorX;
+        b->anchorY = g->anchorY;
+        b->fromX = g->fromX;
+        b->fromY = g->fromY;
+        f32 x0 = b->fromX, y0 = b->fromY, z0 = 0.0f;
+        f32 x1 = b->labelX / 64.0f + b->anchorX, y1 = b->labelY / 32.0f + b->anchorY, z1 = 0.0f;
+        HalVec3 dir = { x1 - x0, y1 - y0, z1 - z0 };
+        dir.x = dir.x * 0x1.2428d4p-2f;
+        dir.y = dir.y * 0x1.10dca2p-3f;
+        hal_VecNormalize(&dir);
+        HalVec3 up = { 0.0f, 0.0f, 1.0f };
+        HalVec3 side;
+        hal_VecCross(&side, &dir, &up);
+        side.x = side.x * 0x1.47ae14p-8f;
+        side.y = side.y * 0x1.47ae14p-8f;
+        side.z = side.z * 0x1.47ae14p-8f;
+        side.x = side.x * 0x1.c0a1b4p+1f;
+        side.y = side.y * 0x1.e05c3cp+2f;
+        ControlVert* q = b->line;
+        q[0].x = x0 - side.x; q[0].y = y0 - side.y;
+        q[1].x = x0 + side.x; q[1].y = y0 + side.y;
+        q[2].x = x1 - side.x; q[2].y = y1 - side.y;
+        q[3].x = x1 + side.x; q[3].y = y1 + side.y;
+        q = b->marker;
+        q[0].x = b->fromX - 0x1.47ae14p-5f; q[0].y = b->fromY - 0x1.47ae14p-4f;
+        q[1].x = b->fromX + 0x1.47ae14p-5f; q[1].y = b->fromY - 0x1.47ae14p-4f;
+        q[2].x = b->fromX - 0x1.47ae14p-5f; q[2].y = b->fromY + 0x1.47ae14p-4f;
+        q[3].x = b->fromX + 0x1.47ae14p-5f; q[3].y = b->fromY + 0x1.47ae14p-4f;
+        hal_MtxSetScale(&b->matrix, 0x1.2428d4p-2f, 0x1.10dca2p-3f, 1.0f);
+        hal_MtxAddTranslation(&b->matrix, 0.0f, 0x1.555556p-4f, 0x1.3504d6p+1f);
+        for (u32 k = 0; k < 2; k++) {
+            ControlPoly* p = &b->poly[k];
+            p->flags = 0x9e;
+            p->info = 0x0d0c9005;
+            p->unk08 = 0;
+            p->flags &= ~0x14u;
+            p->unk08 = 0;
+            p->idx[0] = (u16)(k * 4);
+            p->idx[1] = (u16)(k * 4 + 1);
+            p->idx[2] = (u16)(k * 4 + 3);
+            p->idx[3] = (u16)(k * 4 + 2);
+            p->colour[3] = g_ControlColour;
+            p->colour[2] = g_ControlColour;
+            p->colour[1] = g_ControlColour;
+            p->colour[0] = g_ControlColour;
+        }
+    }
+    result = (u32)base;
+done:
+    return result;
+}
+RE_HOOK(0x00453D67, ControlDiagram_Create);
+
+// @ 004542ea  writes each button's label ("A/B/C" from the text ids of the actions bound to it) and merges the 14
+// text layers of font 8 into layer 0. Returns the scheme's low byte (what the live stub leaves in eax).
+u32 __cdecl ControlDiagram_SetLabels(ControlButton* buttons, u32 scheme)
+{
+    u32 result = scheme & 0xff;
+    u16* keys = g_ControlSchemes[result];
+    u32 mask[14];
+    u16 id, action;
+    s32 n, i, j, len;
+    goto done;
+    for (i = 0; i < 14; i++) {
+        mask[i] = 0;
+        buttons[i].text[0] = 0;
+    }
+    Font_SetLayoutMode(1, 0, 0);
+    n = 0;
+    for (;;) {
+        action = g_ControlOrder[n++];
+        if (action == 0xffff)
+            break;
+        id = 0xffff;
+        for (j = 0; j < 14; j++) {
+            if (g_ControlButtonIds[j * 2 + 1] == keys[action]) {
+                id = (u16)g_ControlButtonIds[j * 2];
+                break;
+            }
+        }
+        if (id == 0xffff || id >= 14)
+            gsys_AssertFail("button_id != 0xffff && button_id < TITLE_NUM_PHYSICAL_BUTTONS", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\title.c", 0x113b);
+        if (((1u << (action & 0x1f)) & mask[id]) == 0) {
+            len = (s32)crt_strlen(buttons[id].text);
+            if (len != 0) {
+                buttons[id].text[len] = '/';
+                len++;
+            }
+            crt_strcpy(buttons[id].text + len, TextRes_GetString(g_ControlTextIds[action]));
+            mask[id] |= 1u << (action & 0x1f);
+            if (((1u << (action & 0x1f)) & 0xe00) != 0)
+                mask[id] |= 0xe00;
+        }
+    }
+    for (i = 0; i < 14; i++) {
+        Font_SetText(8, buttons[i].text, (u16)i, (s16)(s32)buttons[i].labelX, (s16)(s32)(buttons[i].labelY + 16.0f));
+        Font_SetLayerColour(8, (u16)i, (u8*)0x005F29BC);
+        Font_SetLayerAlpha(8, (u16)i, 0);
+        Font_CentreLayer(8, (u16)i, 1.0f);
+    }
+    u16 total = 0;
+    FontLayer* first = Font_GetLayer(8, 0);
+    for (i = 0; i < 14; i++) {
+        FontLayer* l = Font_GetLayer(8, (u16)i);
+        hal_MemCopy(&RE_ARRAY(0x0064A608, u16)[total], l->materials, l->numChars * 2u);
+        hal_MemCopy(&RE_ARRAY(0x00649860, s16)[total * 2u], l->offsets, l->numChars * 4u);
+        if (i != 0) {
+            f32 dx = l->x - first->x;
+            f32 dy = l->y - first->y;
+            for (j = 0; j < l->numChars; j++) {
+                s16* o = &RE_ARRAY(0x00649860, s16)[(total + j) * 2u];
+                o[0] = (s16)(s32)((f32)o[0] + dx);
+                o[1] = (s16)(s32)((f32)o[1] + dy);
+            }
+        }
+        total = (u16)(total + l->numChars);
+    }
+    first->materials = RE_ARRAY(0x0064A608, u16);
+    first->offsets = RE_ARRAY(0x00649860, s16);
+    first->numChars = total;
+    Font_SetLayoutMode(2, 0x280, 0);
+done:
+    return result;
+}
+RE_HOOK(0x004542EA, ControlDiagram_SetLabels);
+
+// @ 00454746  per frame: sets the alpha bytes of both polygons of every button (flicker flag every other button per
+// frame), links the 14 records into the draw list when alpha > 0.05, and sets font 8 layer 0's alpha to alpha * 254.
+// The two alpha bytes are unset in the EXE (their computation was dropped with the dead return).
+void __cdecl ControlDiagram_Draw(u8** list, ControlButton* buttons, f32 alpha)
+{
+    u8 alphaA, alphaB;   /* [ebp-0xc], [ebp-0x10]: never assigned */
+    s32 i;
+    goto done;
+    for (i = 0; i < 14; i++) {
+        ControlPoly* p = &buttons[i].poly[1];
+        for (s32 k = 0; k < 4; k++)
+            ((u8*)&p->colour[k])[3] = alphaA;
+        p = &buttons[i].poly[0];
+        for (s32 k = 0; k < 4; k++)
+            ((u8*)&p->colour[k])[3] = alphaB;
+        if (((g_RenderFrameCount + i) & 1) != 0)
+            buttons[i].obj.flags |= 0x20;
+    }
+    if (alpha > 0.05f) {
+        for (i = 0; i < 14; i++) {
+            buttons[i].nodeNext = *list;
+            if (buttons[i].nodeNext != 0)
+                ((void**)buttons[i].nodeNext)[1] = &buttons[i].nodeNext;
+            buttons[i].nodePrev = 0;
+            *list = (u8*)&buttons[i].nodeNext;
+        }
+    }
+    Font_SetLayerAlpha(8, 0, (s8)(s32)(alpha * 254.0f));
+done:;
+}
+RE_HOOK(0x00454746, ControlDiagram_Draw);
 
 // 00452b04: confirm dialog ("yes"/"no" texts 0xbd, 0xbf, 0xc0): items 2..4 shown; `b` removes one
 void __cdecl Menu_SetupConfirm(Menu* m, u8 a, s8 b)
@@ -3118,7 +3343,6 @@ void __cdecl Medal_Update(u32* list, f32 t, f32 ang, f32 c)
 }
 RE_HOOK(0x00457CFE, Medal_Update);
 
-RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
 
 // 00454d04: place letter `a` of the title text `t` on a ring of 29 slots (radius 2.0, starting
 // 0.1083 rad before slot 0). Writes the letter quad's 4 vertices (12 byte positions at t+0xdf0,
@@ -4374,7 +4598,7 @@ void __cdecl Title_Run(u8 a, u8 b)
     RE_GLOBAL(0x006493E4, void*) = TitleText_Create();
     Slider_Create(g_FrontendPool, 0xf);
     star = (u8*)Star_Alloc();
-    noop3 = Title_NoOp3();
+    noop3 = ControlDiagram_Create();
     bgIndex = (u8)(crt_rand() % 7);
     RE_GLOBAL(0x0064AAC0, Backdrop*) = Backdrop_Alloc(2, 0x40, 0x20, 0);
     RE_GLOBAL(0x0064A97C, Backdrop*) = Backdrop_CreateSub(RE_GLOBAL(0x0064AAC0, Backdrop*), 0xc0, 0xa0, 0, 0, 0);
@@ -4817,7 +5041,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             TR_BITS(carVel) = 0;
             TR_BITS(carPos) = TR_BITS(carVel);
             TR_BITS(logoFade) = TR_BITS(carPos);
-            Title_NoOp4(noop3, g_GameInfo.unk_05);
+            ControlDiagram_SetLabels((ControlButton*)noop3, g_GameInfo.unk_05);
             state = 4;
             break;
         case 7:
@@ -4872,7 +5096,7 @@ void __cdecl Title_Run(u8 a, u8 b)
                     Font_SetText(5, *(char**)menu, 9, (s16)((s16)M16(menu, 0x50) - 0x140),
                                  (s16)(-0x48 - (s32)(M8(menu, 0x95) * 0x24) / 2 + (s16)M16(menu, 0x96) + (s16)M16(menu, 0x52)));
                     M32(menu, 0x9c) = 0;
-                    Title_NoOp4(noop3, g_GameInfo.unk_05);
+                    ControlDiagram_SetLabels((ControlButton*)noop3, g_GameInfo.unk_05);
                     carTitleSet = 1;
                 }
             }
@@ -5558,7 +5782,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         yF = tF;                                           // l10c
         if (logoFade > 0.025f) {
             Title_CreateLayer((u8**)0x0064A5A8, logoFade, TR_F(TR_VB(0x0064A978)), carPos);
-            Title_NoOp5();
+            ControlDiagram_Draw((u8**)0x0064A5A8, (ControlButton*)noop3, (1.0f - yF * 2.0f) * logoFade);
         }
         if (quit == 1)
             goto L3bbe;

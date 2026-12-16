@@ -182,7 +182,7 @@ def over_():
         if x!=x: return float('nan')
         x=min(max(x,0.0),1.0); return f32(x*x*(3-2*x))
     o['Math_SmoothStep']=smooth
-    o['Title_NoOp4']=lambda e,a: a[1]&0xff
+    o['ControlDiagram_SetLabels']=lambda e,a: a[1]&0xff
     return o
 def rand_(e): return st['rng'].randrange(0,32768)
 def fmod_(e):
@@ -194,7 +194,7 @@ def fmod_(e):
 def af(e): e.log.append(('Assert',e.cstr(e.arg(0)),e.cstr(e.arg(1)),e.arg(2))); return 0
 STRARGS['Backdrop_CreateBlank']=[0]; STRARGS['Backdrop_Load']=[0]; STRARGS['Backdrop_Reload']=[1]; STRARGS['Backdrop_ReloadMasked']=[1]; STRARGS['TextRes_LoadGame']=[0]; STRARGS['SaveSlots_Select']=[1]
 DEREF['Font_SetLayerColour']=[(2,1)]
-NORM={'Input_GetMenuKeys':{0},'Input_ReadPlayer':{0},'Input_ClearMenuBits':{0},'Menu_SetItemStates':{1},'Title_NoOp4':{1},'Menu_Build':{1,2},'TitleText_Update':{2},'Passcode_Screen':{2}}
+NORM={'Input_GetMenuKeys':{0},'Input_ReadPlayer':{0},'Input_ClearMenuBits':{0},'Menu_SetItemStates':{1},'ControlDiagram_SetLabels':{1},'Menu_Build':{1,2},'TitleText_Update':{2},'Passcode_Screen':{2}}
 ANY={'Menu_Build':{2}}   # the upper bytes of this u32 are stale stack/register garbage in the original; mine passes the byte
 def norm(x):
     if x[0] in ANY and isinstance(x[1],tuple):

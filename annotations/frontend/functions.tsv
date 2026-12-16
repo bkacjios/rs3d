@@ -346,9 +346,9 @@
 00453027	Star_Update	bool __cdecl Star_Update(f32 *s, f32 dt)	
 004533a8	Starfield_Create	void *__cdecl Starfield_Create(void)	0x1364 bytes
 00453549	Starfield_BuildMesh	void __cdecl Starfield_BuildMesh(f32 *s)	asserts num_tiles <= TITLE_MAX_POLYGON_TILES
-00453d67	Title_NoOp3	u32 __cdecl Title_NoOp3(void)	
-004542ea	Title_NoOp4	void __cdecl Title_NoOp4(u32 a, u32 b)	
-00454746	Title_NoOp5	void __cdecl Title_NoOp5(void)	
+00453d67	ControlDiagram_Create	u32 __cdecl ControlDiagram_Create(void)	cut controller diagram (preset screen): builds the 14 button records; stub, code behind the early jump is dead
+004542ea	ControlDiagram_SetLabels	u32 __cdecl ControlDiagram_SetLabels(ControlButton *buttons, u32 scheme)	button labels from the scheme; stub, dead body
+00454746	ControlDiagram_Draw	void __cdecl ControlDiagram_Draw(u8 **list, ControlButton *buttons, f32 alpha)	links the buttons into the draw list, sets alpha; stub, dead body
 004548e0	Title_GetTextWidth	u16 __cdecl Title_GetTextWidth(s16 x)	
 00454944	TitleText_Create	void *__cdecl TitleText_Create(void)	0x14d4-byte animated letter text (A-Z!?&)
 00454d04	TitleText_Place	void __cdecl TitleText_Place(s32 t, u8 a, f32 b)	places letter a of the title wheel on the 29-slot ring: quad vertices at t+0xdf0, normal at t+0x1360

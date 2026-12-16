@@ -33,6 +33,8 @@ builds our safer variant (README, "Build options").
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |
 | src/frontend/select_level.c select_craft.c cutscene.c, src/craft/craft_fx.c | Bridge_LoadCraftIcons, Hangar_LoadShadows, Cutscene_UpdateMissiles, Glow_LoadTexture | HalMaterial / CsMissile locals with only a few fields set (the HalMaterial callee, reset 1, overwrites flags, scales and unk_0c/unk_10; the rest is copied and name goes through a strlen <= 16 assert, so the default build sets only `name[0] = 0` where the original leaves it unset; CsMissile state 4 never reads the unset fields) | C | RE_FIXES = zeroed |
 
+| src/frontend/title.c | ControlDiagram_Create (453d67), SetLabels (4542ea), Draw (454746) | dead bodies behind the early jump written out after `goto`; the loop start values, the record allocation (Create) and the two alpha bytes (Draw) were dropped by MSVC and stay unset | A | - |
+| src/Libs/insane/source/FILE/directory.c, src/Libs/zlib/gzio_file.c, src/Libs/insane/source/image/readjpeg.c | 520df7..5210a1, 521148..52118e, 5211d0, 536d90..537455 | missed functions now hooked; no behaviour difference known (sprintf, strlen... run as our CRT, libjpeg/gzio stay in the EXE) | - | - |
 | src/Objects/StormTrooper.c | Trooper_UpdateFollowLeader (4abe94), Trooper_Handler (4aaaa0) | dead else branches behind `if (1)` (UpdateFollowGun call; timed once-per-second update through +0x68) | A | - |
 | src/main/sfx_obj.c | Sfx_Init (482082) | dead level switch for the glow cache size behind `if (1)` | A | - |
 | src/Objects/ATST.c | Atst_Handler (492bc0) | hit on the wreck: size `state == 2 ? 0.15 : 0.4` and the dead smoke-puff branch (Sfx_BacktrackPos) | A | - |
