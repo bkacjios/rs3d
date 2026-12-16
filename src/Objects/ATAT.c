@@ -192,7 +192,7 @@ void __cdecl Atat_SwitchAnim(void* vars)
     asys_Free(VarAt(s32, vars, 0x78));
     VarAt(u8, vars, 0x6f) = 1;
     VarAt(f32, vars, 0x84) = 1.0f / (VarAt(f32, vars, 0x84) * VarAt(f32, vars, 0x88));
-    VarAt(f32, vars, 0x88) = 0.10122f / VarAt(f32, vars, 0x54);
+    VarAt(f32, vars, 0x88) = 0.101220004f / VarAt(f32, vars, 0x54);
     Atat_PlaySfx_60(((HalVec3*)(vars)));
     VarAt(u8, vars, 0x6d) = 0;
     Ai_SaveState(VarAt(void*, vars, 0x38), VarAt(void*, vars, 0x34));
