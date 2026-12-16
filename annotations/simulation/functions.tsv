@@ -342,7 +342,7 @@
 004ca7e6	World_GetSurfaceType	s32 __cdecl World_GetSurfaceType(f32 x, f32 z, void *cache)	1 = water [I]
 # --- src/world/l3d.c (level actors / triggers)
 004ca9d0	Map_AllocNode	void __cdecl Map_AllocNode(void *actor, ObjFrame *frame)	free map node -> head of the trigger grid cell under frame->pos (kind 3); "PANIC: running out of map nodes"; eax unused by callers
-004cab56	L3d_Load	void __cdecl L3d_Load(char *level)	[I] loads the level actor file, models and objects
+004cab56	L3d_Load	void * __cdecl L3d_Load(const char *level)	loads <level>/dat: relocates the actor tables and name table, area marks, spawn trigger grid, pending actors, model packages opkg and opkg2. Returns the file while g_FrontendActive is 1 (nothing else done then), else 0
 004cba16	L3d_Free	void __cdecl L3d_Free(void)	frees pending actors, actor table, trigger grid
 004cba48	Actor_Find	void * __cdecl Actor_Find(char *name)	named actor of the current level (g_levelActors 00704040); returns a LevelActor (include/simulation/object.h), NULL if unknown
 004cba60	Actor_FindIn	void * __cdecl Actor_FindIn(void *table, char *name)	hash = h*33 + c (start 0xffff, u16), 256 buckets at table+0x44 of {actor, name}, ended by actor == -1
@@ -351,7 +351,7 @@
 004cbbcc	L3d_UpdateTriggersAt	void __cdecl L3d_UpdateTriggersAt(f32 *pos)	spawns trigger nodes (kind 3) of the cell grid 0070405c within 12 cells, then pending actors 0064c72c
 004cc03b	L3d_IsNearViewer	s32 __cdecl L3d_IsNearViewer(f32 *pos)	within 48 units (x/z) of the viewer; frontend: of Cutscene_NoOp's camera pos
 004cc0a3	L3d_InRange2D	s32 __cdecl L3d_InRange2D(f32 *a, f32 *b)	(dx/4)^2+(dz/4)^2 <= 144 (NaN true); sets all of eax
-004cc0fc	WorldActor_Handler	s32 __cdecl WorldActor_Handler(GameObj *obj, s16 msg, void *data)	[I] static level model with glows
+004cc0fc	WorldActor_Handler	s32 __cdecl WorldActor_Handler(GameObj *obj, s16 msg, void *data)	level actor that is only a model (optional glows); goes back to a spawn trigger after 21 updates out of reach
 004cc520	L3d_CheckZone	s32 __cdecl L3d_CheckZone(ObjBody *body, f32 dt, u16 *zones)	enter/leave trigger zones at pos+vel*dt (bit 15 = inside, bit 14 = x/z only, & 0xfff = index into actor table +0x3c); types 0x18/0x19 fire events; returns 0
 004cc6f5	L3d_LinkZones	void __cdecl L3d_LinkZones(void **actors, s32 count)	(was L3d_SpawnActor) radar markers (type 0x3a); zone actors 0x18/0x19 added to the zone lists of the actors they name ("ply" = player 0)
 # --- src/world/sky.c

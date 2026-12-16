@@ -700,9 +700,8 @@ static void DLight_SetParams(DLightVars* v, const DLightParams* p)
 
 // 0x004d40e1 (was Shockwave_Handler): the object behind every moving
 // light on the terrain (shots, explosions). It moves its map nodes when it was moved and steps
-// its colour through the palette range. Quirks kept: light.negative is never set, so it keeps
-// what the object memory held; MSG_CREATE writes DLIGHT_POS | DLIGHT_COLOR into the caller's
-// parameters.
+// its colour through the palette range. Quirk kept: MSG_CREATE writes DLIGHT_POS | DLIGHT_COLOR
+// into the caller's parameters. light.negative is never set; only World_Load reads that field.
 s32 __cdecl DLight_Handler(GameObj* obj, s16 msg, void* data)
 {
     DLightVars* v = obj->mem;
