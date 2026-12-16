@@ -333,6 +333,13 @@ RE_FUNC(0x0047EFC0, u16, __cdecl, Craft_SpawnSmoke, (u16 objId, ObjBody* at, f32
 
 // A random value in [-1, 1) as (rand & 0x7f) - 64 over `div`.
 static inline f32 Obj_RandSigned(f32 div) { return ((f32)((crt_rand() & 0x7f) - 64)) / div; }
+// Same for a range: random in [-range, range). The original divides after the rand call; Obj_RandSigned(64.0f / range) would
+// make GCC spill the quotient as a rounded f32 across the call.
+static inline f32 Obj_RandRange(const f32* range)
+{
+    s32 r = (crt_rand() & 0x7f) - 64;
+    return (f32)r / (64.0f / *range);
+}
 
 // Random 1-in-3 smoke / smoke trail / fire emitter that follows a crippled object (the AI's object id sits at ai+0x198).
 static inline void Obj_SpawnCrippleTrail(void* vars)

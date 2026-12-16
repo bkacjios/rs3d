@@ -256,9 +256,9 @@ s32 __cdecl Trooper_Handler(GameObj* obj, s16 msg, void* data)
                 AiMove_SetRoam(VarAt(AiRec*, vars, 0x38), 4.0f, 3.0f, 22.5f, 180.0f, 1.0f);
                 if (obj->flags & 0x20) {                  // clones start at a random spot inside the circle
                     f32 radius = *(f32*)(link + 0x1c);
-                    VarAt(f32, vars, 0) = Obj_RandSigned(64.0f / radius) + *(f32*)(link + 0x10);
+                    VarAt(f32, vars, 0) = Obj_RandRange((f32*)(link + 0x1c)) + *(f32*)(link + 0x10);
                     VarAt(u32, vars, 4) = *(u32*)(link + 0x14);
-                    VarAt(f32, vars, 8) = Obj_RandSigned(64.0f / radius) + *(f32*)(link + 0x18);
+                    VarAt(f32, vars, 8) = Obj_RandRange((f32*)(link + 0x1c)) + *(f32*)(link + 0x18);
                     HalVec3 off;
                     // volatile: the original reloads the rounded f32 (GCC would keep the unrounded x87 sum)
                     off.x = VarAt(volatile f32, vars, 0) - *(f32*)(link + 0x10);
@@ -280,8 +280,8 @@ s32 __cdecl Trooper_Handler(GameObj* obj, s16 msg, void* data)
                 AiMove_StartRoamBox(VarAt(AiRec*, vars, 0x38), link, VarAt(f32, vars, 0x58), 5.0f);
                 AiMove_SetRoamBox(VarAt(AiRec*, vars, 0x38), 4.0f, 3.0f, 22.5f, 180.0f, 1.0f);
                 if (obj->flags & 0x20) {                  // clones start at a random spot inside the box (always on the +x / +z side)
-                    VarAt(f32, vars, 0) = ((f32)(crt_fabs(Obj_RandSigned(64.0f / *(f32*)(link + 0x28))) + (double)*(f32*)(link + 0x10)));
-                    VarAt(f32, vars, 8) = ((f32)(crt_fabs(Obj_RandSigned(64.0f / *(f32*)(link + 0x30))) + (double)*(f32*)(link + 0x18)));
+                    VarAt(f32, vars, 0) = ((f32)(crt_fabs(Obj_RandRange((f32*)(link + 0x28))) + (double)*(f32*)(link + 0x10)));
+                    VarAt(f32, vars, 8) = ((f32)(crt_fabs(Obj_RandRange((f32*)(link + 0x30))) + (double)*(f32*)(link + 0x18)));
                     VarAt(f32, vars, 4) = World_GetHeight(VarAt(f32, vars, 0), VarAt(f32, vars, 8), g_HeightCache, NULL);
                     VarAt(f32, vars, 0xc) = Obj_RandSigned(64.0f);
                     VarAt(u32, vars, 0x10) = 0;
