@@ -2209,7 +2209,7 @@ void __cdecl Cutscene_UpdateMissiles(CsNode** view, f32 dt)
 }
 RE_HOOK(0x0042FF98, Cutscene_UpdateMissiles);
 
-RE_FUNC(0x0042F171, void, __cdecl, Cutscene_BuildScene, (u8* ev));
+void __cdecl Cutscene_BuildScene(u8* ev);
 RE_FUNC(0x0048B44B, void, __cdecl, Speech_Queue, (s32 speechId, u8 volume, f32 delay, u16 flags));
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 RE_FUNC(0x0058F878, u32, __fastcall, sndFXKeyOff, (u32 vid));
@@ -2583,3 +2583,232 @@ void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass)
     }
 }
 RE_HOOK(0x0042B1C2, Cutscene_CreateCrafts);
+
+// ---------------------------------------------------------------------------
+// 0042f171: event 0xf, scripted explosions of the power station / shuttle bay scenes. ev[2] (dword
+// at +8) selects the scene. Effects are spawned directly (flashes, debris, sprite) or as scripted
+// effect records (CsMissile, see Cutscene_UpdateMissiles). Cases 1 and 3 fall through into the next
+// case and case 3 into case 4, as in the original.
+RE_FUNC(0x0059E274, double, __cdecl, crt_sqrt, (double x));
+RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
+RE_FUNC(0x00484FD5, s16, __cdecl, Sfx_SpawnSprite, (HalVec3* pos, u16 objId, f32 a, f32 b, f32 s0, f32 s1, f32 s2, f32 s3, f32 s4, f32 life));
+
+typedef struct CsHitMsg {
+    u16 a, b, c, d;
+    f32* pos;
+} CsHitMsg;
+
+static void Cs_Flash(s32 type, HalVec3* pos, HalVec3* dir, CsFlashColor* col, f32 start, f32 end, f32 light, f32 life)
+{
+    Sfx_SpawnExplosionFlash(type, pos, dir, col, start, end, light, life);
+}
+
+// the three flashes shared by the building blasts
+static void Cs_BlastFlashes(HalVec3* pos, HalVec3* up, CsFlashColor* col)
+{
+    Cs_Flash(0, pos, up, col, 0.5f, 15.0f, 1.5f, 0.7f);
+    Cs_Flash(0, pos, up, col, 0.5f, 14.0f, 1.5f, 1.4f);
+    Cs_Flash(0, pos, up, col, 0.5f, 13.0f, 1.5f, 2.1f);
+}
+
+void __cdecl Cutscene_BuildScene(u8* ev)
+{
+    CsFlashColor color = { { 0xff, 0xff, 0xff, 0x80 }, 0.0f };
+    CsHitMsg msg;
+    HalVec3 pos, at, vel;
+    HalVec3 up = { 0.0f, 1.0f, 0.0f };
+    CsMissile rec;
+    u16 id;
+    msg.a = 0xffff;
+    msg.b = 0xffff;
+    msg.c = 7;
+    msg.d = 10000;
+    msg.pos = &pos.x;
+    u32 scene = *(u32*)(ev + 8);
+    if (scene > 9)
+        return;
+    u8* obj;
+
+    switch (scene) {
+    case 0: {
+        obj = (u8*)Cutscene_CreateObject("b_fac_hi", 0xe, NULL);
+        if (obj) {
+            u8* inst = *(u8**)(obj + 4);
+            memset(&rec, 0, sizeof rec);
+            rec.state = 1;
+            u8* shape = **(u8***)(inst + 0x30);
+            rec.scaleBase = (f32)(crt_sqrt((double)*(f32*)(shape + 0x48)) / 4.0);
+            rec.scaleSpread = 6.0f;
+            rec.pos[0] = *(f32*)(inst + 0);
+            rec.pos[1] = (f32)((double)*(f32*)(inst + 4) - ((double)rec.scaleBase / 2.0) * (double)*(f32*)(*(u8**)(inst + 0x34) + 0x28));
+            rec.pos[2] = *(f32*)(inst + 8);
+            rec.life = 6.0f;
+            rec.sub = 3;
+            rec.spread[0] = 4.0f;
+            rec.spread[1] = 5.0f;
+            rec.spread[2] = 4.0f;
+            Cutscene_FindFreeMissile(&rec);
+        }
+        break;
+    }
+    case 1:
+        obj = (u8*)Cutscene_CreateObject("b_fac_hi", 0xe, &id);
+        if (obj) {
+            memcpy(&pos, *(void**)(obj + 8), sizeof pos);
+            pos.y = pos.y - 3.0f;
+            Cs_BlastFlashes(&pos, &up, &color);
+            Cs_Flash(2, &pos, &up, &color, 0.5f, 12.0f, 0.75f, 0.25f);
+            msg_SendToList(id, 5, &msg);
+        }
+        /* fall through */
+    case 3:
+        obj = (u8*)Cutscene_CreateObject("b_pwrtran_hi", 0xe, &id);
+        if (obj) {
+            memcpy(&pos, *(void**)(obj + 8), sizeof pos);
+            pos.y = pos.y - 6.0f;
+            Cs_BlastFlashes(&pos, &up, &color);
+            for (u16 q = 0; q < 12; q++) {
+                Sfx_RandomConeDir(&at, &vel, 1.5f, 0x78, 0, 0);
+                at.x = pos.x + at.x;
+                at.y = pos.y + at.y;
+                at.z = pos.z + at.z;
+                Sfx_RandomRange(&vel.x, 2.0f, 4.0f);
+                f32 scale = (f32)((crt_fabs(((double)(crt_rand() & 0x7f) - 64.0) / 320.0) + (double)0.6f) * 1.5);
+                f32 life = (f32)((crt_fabs(((double)(crt_rand() & 0x7f) - 64.0) / 128.0) + 1.0) * 3.0 + 6.0);
+                f32 spin = (f32)(crt_fabs(((double)(crt_rand() & 0x7f) - 64.0) / (double)12.8f) + 12.0);
+                Sfx_SpawnDebris(&at, &vel, spin, life, scale);
+            }
+            msg_SendToList(id, 5, &msg);
+        }
+        /* fall through */
+    case 4:
+        obj = (u8*)Cutscene_CreateObject("b_20sb_hi", 0xe, &id);
+        if (obj) {
+            memcpy(&pos, *(void**)(obj + 8), sizeof pos);
+            pos.y = pos.y - 7.0f;
+            Cs_BlastFlashes(&pos, &up, &color);
+            Cs_Flash(2, &pos, &up, &color, 0.5f, 8.0f, 0.75f, 0.35f);
+            msg_SendToList(id, 5, &msg);
+            vel.x = 0.0f;
+            vel.y = 1.0f;
+            vel.z = 0.0f;
+            static const f32 offs[4][3] = { { -3.2f, 4.0f, -1.2f }, { 2.5f, 4.0f, -0.8f }, { -1.0f, 4.0f, 1.2f }, { 2.8f, 4.0f, 1.7f } };
+            for (int n = 0; n < 4; n++) {
+                at.x = pos.x + offs[n][0];
+                at.y = pos.y + offs[n][1];
+                at.z = pos.z + offs[n][2];
+                Cutscene_UpdateObject(0, 4, &at.x, &vel.x);
+            }
+        }
+        break;
+    case 5: {
+        pos.x = Cs_Bits(0x433fee14) * 0.25f;
+        pos.y = Cs_Bits(0x408147ae) * 0.25f;
+        pos.z = Cs_Bits(0x4318f5c3) * 0.25f;
+        for (u16 q = 0; q < 12; q++) {
+            Sfx_RandomConeDir(&at, &vel, 2.0f, 0x19, 0x60, -2);
+            Sfx_RandomRange(&vel.x, 2.0f, 8.0f);
+            f32 scale = (f32)(((double)(crt_rand() & 0x7f) - 64.0) / 320.0 + (double)0.6f);
+            f32 life = (f32)(((double)(crt_rand() & 0x7f) - 64.0) / 256.0 + 1.25);
+            f32 spin = (f32)(((double)(crt_rand() & 0x7f) - 64.0) / 8.0 + 11.0);
+            Sfx_SpawnDebris(&pos, &vel, spin, life, scale);
+        }
+        Cs_Flash(2, &pos, &vel, &color, 0.7f, Cs_Bits(0x3f570a3e), 1.0f, 0.55f);
+        Cs_Flash(2, &pos, &vel, &color, 0.5f, 1.26f, 1.0f, 0.5f);
+        Cs_Flash(2, &pos, &vel, &color, 0.3f, Cs_Bits(0x3fd70a3e), 1.0f, 0.45f);
+        memset(&rec, 0, sizeof rec);
+        rec.state = 2;
+        memcpy(rec.pos, &pos, sizeof pos);
+        rec.life = 3.0f;
+        Cutscene_FindFreeMissile(&rec);
+        rec.state = 1;
+        rec.scaleBase = 1.7f;
+        rec.scaleSpread = 0.8f;
+        rec.spread[0] = 0.4f;
+        rec.spread[1] = 0.4f;
+        rec.spread[2] = 0.4f;
+        rec.life = 1.5f;
+        rec.sub = 1;
+        Cutscene_FindFreeMissile(&rec);
+        break;
+    }
+    case 6:
+    case 7: {
+        u8* s0 = g_CsSlots + 0x2ce0;
+        pos.x = *(f32*)(s0 + 0) - 1.25f;
+        pos.y = *(f32*)(s0 + 4);
+        pos.z = *(f32*)(s0 + 8) + 0.5f;
+        if (scene == 6) {
+            memset(&rec, 0, sizeof rec);
+            memcpy(rec.pos, &pos, sizeof pos);
+            rec.life = 3.5f;
+            rec.spread[0] = 0.0f;
+            rec.state = 3;
+            Cutscene_FindFreeMissile(&rec);
+            rec.state = 1;
+            rec.scaleBase = 5.0f;
+            rec.scaleSpread = 2.0f;
+            rec.spread[0] = 9.0f;
+            rec.spread[1] = 0.01f;
+            rec.spread[2] = 4.5f;
+            rec.life = 2.5f;
+            rec.sub = 2;
+            Cutscene_FindFreeMissile(&rec);
+            rec.life = 2.0f;
+            rec.sub = 1;
+            rec.spread[0] = (f32)((double)rec.spread[0] * (double)Cs_Bits(0x3f352bd4));
+            rec.spread[1] = (f32)((double)rec.spread[1] * (double)Cs_Bits(0x3f352bd4));
+            rec.spread[2] = (f32)((double)rec.spread[2] * (double)Cs_Bits(0x3f352bd4));
+            Cutscene_FindFreeMissile(&rec);
+            vel.x = 1.0f;
+            vel.y = 0.1f;
+            vel.z = 0.1f;
+            hal_VecNormalize(&vel);
+            Cs_Flash(0, &pos, &vel, &color, 0.5f, 22.0f, 1.5f, 1.2f);
+            Cs_Flash(0, &pos, &vel, &color, 0.5f, 21.0f, 1.5f, 2.4f);
+            Cs_Flash(0, &pos, &vel, &color, 0.5f, 20.0f, 1.5f, 3.6f);
+            Cs_Flash(0, &pos, &vel, &color, 0.5f, 19.0f, 1.5f, 4.8f);
+        } else {
+            pos.y = pos.y + 2.9f;
+            Sfx_SpawnSprite(&pos, 0xffff, 10.0f, 20.0f, 1.0f, 3.0f, 2.0f, 0.45f, 0.5f, 0.2f);
+            pos.y = pos.y - 2.9f;
+            color.rgba[0] = 0x8c;
+            color.rgba[1] = 0x1e;
+            color.rgba[2] = 0x1e;
+            color.rgba[3] = 0x40;
+            vel.x = 1.0f;
+            vel.y = 0.1f;
+            vel.z = 0.1f;
+            Cs_Flash(1, &pos, &vel, &color, 0.5f, 6.0f, 6.5f, 1.5f);
+            Cs_Flash(1, &pos, &vel, &color, 0.5f, 5.0f, 5.0f, 1.0f);
+        }
+        break;
+    }
+    case 8:
+    case 9:
+        memset(&rec, 0, sizeof rec);
+        rec.life = scene == 8 ? 6.0f : 20.0f;
+        rec.t = 0.0f;
+        if (scene == 8) {
+            rec.pos[0] = 82.5f;
+            rec.pos[1] = -1.6f;
+            rec.pos[2] = 77.5f;
+            rec.spread[0] = 1.6f;
+            rec.spread[1] = 0.3f;
+            rec.spread[2] = 1.6f;
+        } else {
+            rec.pos[0] = 144.3f;
+            rec.pos[1] = -12.5f;
+            rec.pos[2] = 73.0f;
+            rec.spread[0] = 1.6f;
+            rec.spread[1] = 0.8f;
+            rec.spread[2] = 1.6f;
+        }
+        rec.state = 5;
+        Cutscene_FindFreeMissile(&rec);
+        break;
+    default:
+        break;
+    }
+}
+RE_HOOK(0x0042F171, Cutscene_BuildScene);
