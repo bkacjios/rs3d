@@ -91,7 +91,7 @@ typedef struct ParticleEmitterParams {
     u32 *colors;                /* +0x68 colour table (part_pal) */
     u8   numFrames;             /* +0x6c */
     u8   numColors;             /* +0x6d 0 = no colour animation */
-    u16  pad6e;
+    u16  pad6e;                 /* +0x6e frame speed (8.8 frames/s) used instead of one loop per life when flags & 0x30 */
     u16  sizeStart;             /* +0x70 8.8 (default 12) */
     u16  sizeEnd;               /* +0x72 8.8, 0 = constant */
     s16  maxParticles;          /* +0x74 count down, 0 = unlimited */

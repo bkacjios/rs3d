@@ -1,8 +1,14 @@
-// Particle emitters (particle.c, 0x00473139..0x00473544, 0x00474de0): the thin API around the emitter
-// object (handler 0x473545, still original). An emitter is a game object; its ParticleEmitter record
-// is fetched with message 0x1000 (GET_VARS).
+// Particle emitters (particle.c, 0x00473139..0x00474ded): the API around the emitter object, the emitter object
+// handler (0x473545), the particle spawner and the per-frame update. An emitter is a game object; its
+// ParticleEmitter record is fetched with message 0x1000 (GET_VARS).
+#include <string.h>
 #include "re/hook.h"
 #include "renderer/renderfx.h"
+
+// The original (MSVC 5) rounds to 32 bits at every store to a float variable or field and keeps expression temporaries
+// on the x87 stack at full precision; this gives the same rounding points.
+#pragma GCC optimize("excess-precision=standard")
+
 
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
@@ -16,11 +22,33 @@ RE_FUNC(0x0046D80A, s32, __cdecl, msg_SendToList, (u16 list, s16 msg, void* data
 RE_FUNC(0x0046E8D2, u16, __cdecl, Obj_MakeRef, (u16 ownerId, u16 targetId));
 RE_FUNC(0x0056E970, u8, __fastcall, hal_UncacheObject, (HalObject* obj));
 RE_FUNC(0x0056F5C0, void, __fastcall, hal_DebugPrint, (const char* s));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 size));
+RE_FUNC(0x0056E960, void, __fastcall, hal_ClearObjectViewFlags, (HalObject* obj));
+RE_FUNC(0x0046D459, void, __cdecl, List_Insert, (u16 list, void* obj));
+RE_FUNC(0x0046E945, void, __cdecl, List_Free, (u16 list));
+RE_FUNC(0x0046EACF, u16, __cdecl, Ref_GetId, (u16 ref));
+RE_FUNC(0x0046E438, ShadowFrame*, __cdecl, Obj_GetFrame, (u16 id));
+RE_FUNC(0x0046F260, void, __cdecl, Frame_ToMatrix, (HalMatrix* out, ShadowFrame* frame, f32 scale));
+RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
+RE_FUNC(0x00568670, void, __thiscall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* view, HalMatrix* m, HalVec3* center, f32 radius, f32* out));
+RE_FUNC(0x00568BB0, void, __fastcall, hal_QuatFromAxisIndex, (HalQuat* q, u8 axis, f32 deg));
+RE_FUNC(0x00568C50, void, __fastcall, hal_QuatFromAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
+RE_FUNC(0x00568CE0, void, __fastcall, hal_QuatFromUnitAxisAngle, (HalQuat* q, HalVec3* axis, f32 deg));
+RE_FUNC(0x00568D10, void, __fastcall, hal_QuatMul, (HalQuat* a, HalQuat* b, HalQuat* out));
+RE_FUNC(0x00568D90, void, __fastcall, hal_QuatRotateVector, (HalQuat* q, HalVec3* in, HalVec3* out));
+RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 
 #define g_particlePool  RE_GLOBAL(0x0064B79C, void*)
 #define g_particleSpr   RE_GLOBAL(0x00704CC4, void*)
 #define g_particlePal   RE_GLOBAL(0x00704CC8, void*)
 #define g_particleFreeHead RE_GLOBAL(0x0064B770, u16)   // first free particle of the pool, 0xffff none
+
+#define g_objFreeTop       RE_GLOBAL(0x00704CD0, s32)  // top of the free object slot stack; child particles need > 3 free slots
+#define g_particleTestForce RE_GLOBAL(0x0064B778, ParticleForce)
+#define g_listParticles    RE_GLOBAL(0x007071B4, u16)  // object list the emitters are inserted into (handler message 1)
+#define g_player0Obj       RE_GLOBAL(0x00704DFA, u16)
 
 enum { MSG_GET_VARS = 0x1000, PARTICLE_HANDLER = 0x00473545 };
 
@@ -201,3 +229,476 @@ void Particle_InitParams(ParticleEmitterParams* p, ShadowFrame* frame, int unuse
     p->radius = 5.0f;
 }
 RE_HOOK(0x00474b52, Particle_InitParams);
+
+// sqrt as the original CRT does it (fsqrt of the widened value, then one rounding to 32 bits). Calling sqrtf here gives
+// results that differ in the last bit.
+static f32 SqrtF(f32 x)
+{
+    long double r;
+    __asm__("fsqrt" : "=t"(r) : "0"((long double)x));
+    return (f32)r;
+}
+
+#define POOL ((Particle*)g_particlePool)
+
+enum {
+    PF_TRANSLUCENT = 0x01,
+    PF_FOLLOW_ORIENT = 0x02,
+    PF_RANDOM_FLIP = 0x08,
+    PF_CLAMP_ANIM = 0x10,
+    PF_FRAME_RATE_FIXED = 0x20,  // with PF_CLAMP_ANIM: frame speed is the emitter's fixed rate instead of one loop per life
+    PF_CHILD_OBJECT = 0x40,
+    PF_CHILD_MODE2 = 0x80,
+};
+
+// Random spread rotation around `axis`: an angle in [-spread/2, spread/2) degrees, or the identity for 0.
+static void SpreadQuat(HalQuat* q, s16 spread, HalVec3* axis)
+{
+    if (spread == 0) {
+        hal_QuatFromAxisIndex(q, 0, 0.0f);
+        return;
+    }
+    u32 r = (u32)crt_rand() & 0xffff;
+    s16 m = (s16)((s32)r % spread);
+    hal_QuatFromUnitAxisAngle(q, axis, (f32)((s32)m - spread / 2));
+}
+
+// 00473ca7: take a particle from the free list and initialise it from the emitter parameters. `baseVel` is added to
+// the velocity (the emitter's own velocity; a NULL baseVel crashes on the y component like the original), `offset` is
+// the spawn position relative to the emitter. With PF_CHILD_OBJECT the particle is a game object of childHandler
+// (needs more than 3 free object slots). Returns the pool index or 0xffff.
+u16 Particle_Spawn(ParticleEmitter* em, f32* baseVel, u16* listHead, f32* offset)
+{
+    u16 idx = g_particleFreeHead;
+    if (idx == 0xffff)
+        return 0xffff;
+    if ((em->p.flags & PF_CHILD_OBJECT) && g_objFreeTop < 4)
+        return 0xffff;
+
+    Particle* pt = &POOL[idx];
+    g_particleFreeHead = (u16)pt->next;
+    if (g_particleFreeHead != 0xffff)
+        POOL[g_particleFreeHead].prev = -1;
+    if (listHead) {
+        pt->next = (s16)*listHead;
+        if ((u16)pt->next != 0xffff)
+            POOL[(u16)pt->next].prev = (s16)idx;
+        pt->prev = -1;
+        *listHead = idx;
+    }
+    pt->flags = em->p.flags;
+
+    HalVec3 v;
+    if (em->p.spawnRadius != 0.0f) {
+        // random point on a disc: rotate dir about (dir x side) by a random angle, scale by a random radius.
+        // The x87 keeps the radius unrounded for the x component only (the other two reload the stored float).
+        HalQuat q;
+        hal_VecCross(&v, (HalVec3*)em->p.dir, (HalVec3*)em->p.side);
+        hal_QuatFromAxisAngle(&q, &v, (f32)(crt_rand() % 360));
+        hal_QuatRotateVector(&q, (HalVec3*)em->p.dir, &v);
+        long double r = (long double)(crt_rand() % 100) * em->p.spawnRadius / 100.0f;
+        f32 rf = (f32)r;
+        pt->pos[0] = (f32)(r * v.x + offset[0]);
+        pt->pos[1] = rf * v.y + offset[1];
+        pt->pos[2] = rf * v.z + offset[2];
+    } else {
+        pt->pos[0] = offset[0];
+        pt->pos[1] = offset[1];
+        pt->pos[2] = offset[2];
+    }
+
+    HalQuat qDir, qSide, qSpread;
+    SpreadQuat(&qDir, em->p.spreadDir, (HalVec3*)em->p.dir);
+    SpreadQuat(&qSide, em->p.spreadSide, (HalVec3*)em->p.side);
+    hal_QuatMul(&qDir, &qSide, &qSpread);
+
+    if (em->p.speedVar != 0.0f) {
+        f32 scale = ((f32)(crt_rand() % 100) * em->p.speedVar) / 100.0f + 1.0f - em->p.speedVar / 2.0f;
+        hal_QuatRotateVector(&qSpread, (HalVec3*)em->p.vel, &v);
+        pt->vel[0] = v.x * scale;
+        pt->vel[1] = v.y * scale;
+        pt->vel[2] = v.z * scale;
+    } else {
+        hal_QuatRotateVector(&qSpread, (HalVec3*)em->p.vel, (HalVec3*)pt->vel);
+    }
+    if (baseVel)
+        pt->vel[0] = pt->vel[0] + baseVel[0];
+    pt->vel[1] = pt->vel[1] + baseVel[1];
+    pt->vel[2] = pt->vel[2] + baseVel[2];
+
+    pt->life = ((f32)(crt_rand() % 100) * em->p.lifeVar) / 100.0f + em->p.life;
+
+    if (em->p.flags & PF_CHILD_OBJECT) {
+        // child object particle: +0x28 keeps the life (as f32), +0x24 the object id and +0x26 a weak reference to it
+        memcpy(&pt->frameSpeed, &pt->life, sizeof(f32));
+        struct { ParticleEmitter* em; Particle* pt; u32 zero0, zero1; } msg = { em, pt, 0, 0 };
+        pt->frameCount = Obj_Create(em->p.childHandler, &msg, ((em->p.flags & PF_CHILD_MODE2) != 0) + 1, 0xf);
+        pt->framePos = Obj_MakeRef(0xffff, pt->frameCount);
+        return idx;
+    }
+
+    pt->spr.flags = 0;
+    if (em->p.flags & PF_RANDOM_FLIP)
+        pt->spr.flags |= (u16)crt_rand() & 0x1c00;
+    pt->frames = em->p.frames;
+    if (em->p.numFrames > 1) {
+        pt->frameCount = (u16)(em->p.numFrames << 8);
+        f32 speed;
+        if (em->p.flags & (PF_CLAMP_ANIM | PF_FRAME_RATE_FIXED))
+            speed = (f32)em->p.pad6e;
+        else
+            speed = (f32)pt->frameCount / pt->life;
+        pt->frameSpeed = (s16)(s32)speed;
+    } else {
+        pt->frameCount = 0x100;
+        pt->frameSpeed = 0;
+    }
+    pt->framePos = 0;
+    pt->spr.material = pt->frames[0];
+
+    pt->colors = em->p.colors;
+    if (em->p.numColors > 0) {
+        pt->colorCount = (u16)(em->p.numColors << 8);
+        pt->colorSpeed = (s16)(s32)((double)pt->colorCount / pt->life);
+        pt->spr.flags |= 0x200;
+        pt->spr.rgba = pt->colors[0];
+    } else {
+        pt->colorCount = 0x100;
+        pt->colorSpeed = 0;
+    }
+    pt->colorPos = 0;
+
+    pt->spr.height = (f32)em->p.sizeStart / 256.0f;
+    pt->spr.width = pt->spr.height;
+    if (em->p.sizeEnd != 0 && em->p.sizeEnd != em->p.sizeStart)
+        pt->sizeSpeed = (s16)(s32)((double)((s32)em->p.sizeEnd - (s32)em->p.sizeStart) / pt->life);
+    else
+        pt->sizeSpeed = 0;
+    if (em->p.flags & PF_TRANSLUCENT)
+        pt->spr.flags |= 0x100;
+    return idx;
+}
+RE_HOOK(0x00473ca7, Particle_Spawn);
+
+// 004742cb: age the emitter's particles by `dt`. Dead particles (life < 0, or a child object that was deleted) go
+// back to the free list. The others get gravity (constant forces) and point attractors, drag, and are moved by their
+// velocity plus `emitterDelta` (so they trail a moving emitter). Plain particles advance their frame/colour/size
+// animation and are linked into `spriteList` (if not NULL) with the position as 10.2 fixed point; child objects
+// get message 4 with {emitter, particle, dt, drawCtx}.
+void Particle_UpdateList(ParticleEmitter* em, f32 dt, f32* emitterDelta, void** spriteList, void* drawCtx)
+{
+    f32 drag = em->p.drag;
+    ParticleForce** forces = em->forces;
+    f32 gx = 0.0f, gy = 0.0f, gz = 0.0f;
+    u16 numPoint = 0;
+    for (u16 i = 0; forces[i]; i++) {
+        if (!forces[i]->isPoint) {
+            gx = gx + forces[i]->accel[0];
+            gy = gy + forces[i]->accel[1];
+            gz = gz + forces[i]->accel[2];
+        } else {
+            numPoint++;
+        }
+    }
+    f32 dgx = gx * dt;
+    f32 dgy = gy * dt;
+    f32 dgz = gz * dt;
+    if (numPoint == 0)
+        forces = NULL;
+
+    u16 next;
+    for (u16 idx = em->particles; idx != 0xffff; idx = next) {
+        Particle* pt = &POOL[idx];
+        next = (u16)pt->next;
+        pt->life = pt->life - dt;
+
+        if (pt->life < 0.0f || ((pt->flags & PF_CHILD_OBJECT) && Ref_GetId(pt->framePos) == 0xffff)) {
+            if (pt->flags & PF_CHILD_OBJECT) {
+                if (Ref_GetId(pt->framePos) != 0xffff)
+                    Obj_Delete(pt->frameCount);
+                List_Free(pt->framePos);
+            }
+            if ((u16)pt->prev == 0xffff) {
+                em->particles = next;
+                if (next != 0xffff)
+                    POOL[next].prev = -1;
+            } else {
+                POOL[(u16)pt->prev].next = (s16)next;
+                if (next != 0xffff)
+                    POOL[next].prev = pt->prev;
+            }
+            pt->next = (s16)g_particleFreeHead;
+            if (g_particleFreeHead != 0xffff)
+                POOL[g_particleFreeHead].prev = (s16)idx;
+            pt->prev = -1;
+            g_particleFreeHead = idx;
+            continue;
+        }
+
+        f32 ax = dgx, ay = dgy, az = dgz;
+        if (forces) {
+            for (u16 j = 0; forces[j]; j++) {
+                ParticleForce* f = forces[j];
+                if (!f->isPoint)
+                    continue;
+                f32 distSq = ((pt->pos[0] + em->p.pos[0]) - f->pos[0]) * ((pt->pos[0] + em->p.pos[0]) - f->pos[0])
+                           + ((pt->pos[1] + em->p.pos[1]) - f->pos[1]) * ((pt->pos[1] + em->p.pos[1]) - f->pos[1])
+                           + ((pt->pos[2] + em->p.pos[2]) - f->pos[2]) * ((pt->pos[2] + em->p.pos[2]) - f->pos[2]);
+                if (!(distSq < f->radiusSq))
+                    continue;
+                f32 dist = SqrtF(distSq);
+                f32 t = (1.0f - distSq / f->radiusSq) * dt;
+                f32 k = f->strength * t / dist;
+                if (k != 0.0f) {
+                    ax = ((f->pos[0] - pt->pos[0]) - em->p.pos[0]) * k + ax;
+                    ay = ((f->pos[1] - pt->pos[1]) - em->p.pos[1]) * k + ay;
+                    az = ((f->pos[2] - pt->pos[2]) - em->p.pos[2]) * k + az;
+                }
+                ax = f->accel[0] * t + ax;
+                ay = f->accel[1] * t + ay;
+                az = f->accel[2] * t + az;
+            }
+        }
+
+        pt->vel[0] = pt->vel[0] + ax;
+        ax = pt->vel[0] * dt;
+        pt->vel[1] = pt->vel[1] + ay;
+        ay = pt->vel[1] * dt;
+        pt->vel[2] = pt->vel[2] + az;
+        az = pt->vel[2] * dt;
+        if (drag != 0.0f) {
+            ax = ax - ax * drag;
+            ay = ay - ay * drag;
+            az = az - az * drag;
+        }
+        pt->pos[0] = ax + emitterDelta[0] + pt->pos[0];
+        pt->pos[1] = ay + emitterDelta[1] + pt->pos[1];
+        pt->pos[2] = az + emitterDelta[2] + pt->pos[2];
+
+        if (pt->flags & PF_CHILD_OBJECT) {
+            if (Ref_GetId(pt->framePos) != 0xffff) {
+                struct { ParticleEmitter* em; Particle* pt; f32 dt; void* drawCtx; } msg = { em, pt, dt, drawCtx };
+                msg_SendToList(pt->frameCount, 4, &msg);
+            }
+            continue;
+        }
+
+        pt->spr.pos[0] = (s16)(s32)(pt->pos[0] * 256.0f * 4.0f);
+        pt->spr.pos[1] = (s16)(s32)(pt->pos[1] * 256.0f * 4.0f);
+        pt->spr.pos[2] = (s16)(s32)(pt->pos[2] * 256.0f * 4.0f);
+
+        // frame animation: 8.8 position; the speeds are read as unsigned words
+        u16 oldPos = pt->framePos & 0xff00;
+        pt->framePos = (u16)(s32)((double)pt->framePos + (double)(u16)pt->frameSpeed * dt);
+        if ((pt->framePos & 0xff00) != oldPos) {
+            if (pt->framePos >= pt->frameCount) {
+                if (pt->flags & PF_CLAMP_ANIM) {
+                    pt->framePos = pt->frameCount - 0x100;
+                    pt->frameSpeed = 0;
+                } else {
+                    pt->framePos = pt->framePos - pt->frameCount;
+                }
+            }
+            pt->spr.material = pt->frames[pt->framePos >> 8];
+        }
+
+        // colour animation (no wrap: the speed makes it reach the last colour as the particle dies)
+        oldPos = pt->colorPos & 0xff00;
+        pt->colorPos = (u16)(s32)((double)pt->colorPos + (double)(u16)pt->colorSpeed * dt);
+        if ((pt->colorPos & 0xff00) != oldPos)
+            pt->spr.rgba = pt->colors[pt->colorPos >> 8];
+
+        pt->spr.width = ((f32)pt->sizeSpeed / 256.0f) * dt + pt->spr.width;
+        if (pt->spr.width < 0.0001f)
+            pt->spr.width = 0.0001f;
+        pt->spr.height = pt->spr.width;
+
+        if (spriteList) {
+            pt->spr.next = *spriteList;
+            if (pt->spr.next)
+                pt->spr.next->prev = &pt->spr;
+            pt->spr.prev = NULL;
+            *spriteList = &pt->spr;
+        }
+    }
+}
+RE_HOOK(0x004742cb, Particle_UpdateList);
+
+// 00473545: emitter object handler. Messages: 1 create (params = ParticleEmitterParams, copied into a new record),
+// 2 destroy (frees the particles), 3 update (data = f32* dt: accumulate the number of particles to spawn),
+// 4 draw (data = view list head pointer: follow the attached object, spawn, update, link the sprite object into the
+// view when its cull sphere is visible), 0x1000 return the record.
+s32 Particle_EmitterHandler(void* obj, u32 msg, void* data)
+{
+    ParticleEmitter* em = *(ParticleEmitter**)((u8*)obj + 4);
+    switch (msg & 0xffff) {
+    case 1: {
+        em = gsys_malloc(sizeof(ParticleEmitter), 0);
+        *(ParticleEmitter**)((u8*)obj + 4) = em;
+        if (!em)
+            hal_AssertFail("vars != NULL", kParticleFile, 0xdc);
+        hal_MemCopy(em, data, sizeof(ParticleEmitterParams));
+        em->spawnAccum = 0.0f;
+        em->dtAccum = 0.0f;
+        em->particles = 0xffff;
+        em->forces[0] = NULL;
+        em->attachLink = 0xffff;
+        em->attachOffset[2] = 0.0f;
+        em->attachOffset[1] = 0.0f;
+        em->attachOffset[0] = 0.0f;
+        em->velInherit = 0.0f;
+        em->vel[2] = 0.0f;
+        em->vel[1] = 0.0f;
+        em->vel[0] = 0.0f;
+        em->dead = 0;
+        // the HAL node/object that carries the sprite list (not every field is initialised, like the original)
+        em->hal.node.children = NULL;
+        em->hal.node.unk_08 = 0;
+        em->hal.node.prev = NULL;
+        em->hal.node.next = NULL;
+        em->hal.node.objects = &em->hal.obj;
+        em->hal.node.unk_14 = 0;
+        em->hal.obj.source = NULL;
+        em->hal.obj.unk_04 = 0;
+        em->hal.obj.next = NULL;
+        em->hal.obj.lights = NULL;
+        em->hal.obj.numNormals = 0;
+        em->hal.obj.numVerts = 0;
+        em->hal.obj.flags = em->p.meshFlags | 0x40000000;
+        em->hal.obj.prims = NULL;
+        hal_ClearObjectViewFlags(&em->hal.obj);
+        List_Insert(g_listParticles, obj);
+        break;
+    }
+    case 2:
+        List_Free(em->attachLink);
+        if (em->particles != 0xffff) {
+            f32 zero[3] = { 0.0f, 0.0f, 0.0f };
+            Particle_UpdateList(em, 10000.0f, zero, NULL, NULL);
+            if (em->particles != 0xffff)
+                hal_AssertFail("vars->particles == NODE_NIL", kParticleFile, 0x104);
+        }
+        break;
+    case 3:
+        if (!em->dead) {
+            em->spawnAccum = (((f32)(crt_rand() % 100) * em->p.rateVar) / 100.0f + em->p.rate) * *(f32*)data + em->spawnAccum;
+        } else {
+            em->spawnAccum = 0.0f;
+            if (em->particles == 0xffff)
+                Obj_Delete(*(u16*)((u8*)obj + 0x16));
+        }
+        em->dtAccum = em->dtAccum + *(f32*)data;
+        break;
+    case 4: {
+        f32 delta[3] = { 0.0f, 0.0f, 0.0f };
+        if (em->attachLink != 0xffff && 0.0f < em->dtAccum) {
+            u16 target = Ref_GetId(em->attachLink);
+            if (target == 0xffff) {
+                em->dead = 1;
+            } else {
+                ShadowFrame* frame = Obj_GetFrame(target);
+                HalMatrix m;
+                Frame_ToMatrix(&m, frame, 1.0f);
+                hal_MtxTransformPoint(&m, (HalVec3*)em->attachOffset, (HalVec3*)delta);
+                // delta = where the attach point is now minus the emitter position; the emitter moves there
+                // (the x87 keeps the unrounded difference on the stack while it stores the rounded one in delta)
+                for (int i = 0; i < 3; i++) {
+                    long double d = (long double)delta[i] - em->p.pos[i];
+                    delta[i] = (f32)d;
+                    em->p.pos[i] = (f32)(d + em->p.pos[i]);
+                }
+                em->vel[0] = (delta[0] / em->dtAccum) * em->velInherit;
+                em->vel[1] = (delta[1] / em->dtAccum) * em->velInherit;
+                em->vel[2] = (delta[2] / em->dtAccum) * em->velInherit;
+                if ((em->p.flags & PF_FOLLOW_ORIENT) && 1.0f < em->spawnAccum) {
+                    em->p.dir[0] = frame->fwd[0];
+                    em->p.dir[1] = frame->fwd[1];
+                    em->p.dir[2] = frame->fwd[2];
+                    hal_VecCross((HalVec3*)em->p.side, (HalVec3*)frame->fwd, (HalVec3*)frame->up);
+                }
+            }
+        }
+        // new particles are spread backwards along the movement of this frame
+        delta[0] = -delta[0] / 4.0f;
+        delta[1] = -delta[1] / 4.0f;
+        delta[2] = -delta[2] / 4.0f;
+
+        if (!(em->spawnAccum < 1.0f)) {
+            f32 n;
+            for (n = 1.0f; em->spawnAccum >= n; n = n + 1.0f) {
+                f32 t = n / em->spawnAccum + -1.0f;
+                f32 off[3] = { delta[0] * t, delta[1] * t, delta[2] * t };
+                Particle_Spawn(em, em->vel, &em->particles, off);
+                if (em->p.maxParticles != 0) {
+                    em->p.maxParticles = (s16)(em->p.maxParticles - 1);
+                    if (em->p.maxParticles == 0) {
+                        em->dead = 1;
+                        break;
+                    }
+                }
+            }
+            em->spawnAccum = em->spawnAccum - (n - 1.0f);
+        }
+        em->p.rate = em->p.rate - em->p.rateDecay * em->dtAccum;
+        if (em->p.rate < 0.0f)
+            em->dead = 1;
+
+        em->hal.obj.prims = NULL;
+        Particle_UpdateList(em, em->dtAccum, delta, &em->hal.obj.prims, data);
+        em->dtAccum = 0.0f;
+        if (em->hal.obj.prims) {
+            hal_MtxSetScale(&em->hal.node.local, 0.25f, 0.25f, 0.25f);
+            hal_MtxSetTranslation(&em->hal.node.local, em->p.pos[0], em->p.pos[1], em->p.pos[2]);
+            if (hal_SphereInView(*(void**)data, NULL, (HalVec3*)em->p.pos, em->p.radius, NULL) & 0xff) {
+                // link the emitter's node at the head of the view's node list (data points at the list head)
+                HalNode** head = *(HalNode***)data;
+                em->hal.node.next = *head;
+                if (em->hal.node.next)
+                    em->hal.node.next->prev = &em->hal.node;
+                em->hal.node.prev = NULL;
+                *head = &em->hal.node;
+            }
+        }
+        break;
+    }
+    case MSG_GET_VARS:
+        *(ParticleEmitter**)data = em;
+        break;
+    }
+    return 1;
+}
+RE_HOOK(0x00473545, Particle_EmitterHandler);
+
+// 00474cd7: debug helper (no callers): an emitter on object `objId` with the particle sprite and colour tables and
+// a point force at (113, 0, 115) that is set up but never registered with the emitter; attached to player 0.
+void Particle_CreateTestEmitter(u16 objId)
+{
+    ShadowFrame* frame = Obj_GetFrame(objId);
+    if (!frame)
+        return;
+    ParticleEmitterParams p;
+    Particle_InitParams(&p, frame, 0);
+    p.frames = g_particleSpr;
+    p.numFrames = 6;
+    p.colors = g_particlePal;
+    p.numColors = 0x10;
+    p.sizeStart = 0x19;
+    p.sizeEnd = 0x100;
+    p.unk58 = 1.0f;
+    p.flags |= PF_FOLLOW_ORIENT;
+    p.vel[1] = -1.0f;
+    p.spreadDir = 0x168;
+    u16 em = Particle_CreateEmitter(&p);
+    ParticleForce* f = &g_particleTestForce;
+    f->isPoint = 1;
+    f->pos[0] = 113.0f;
+    f->pos[1] = 0.0f;
+    f->pos[2] = 115.0f;
+    f->accel[0] = 0.0f;
+    f->accel[1] = 0.0f;
+    f->accel[2] = 0.0f;
+    f->radiusSq = 128.0f;
+    f->strength = 1.0f;
+    Particle_AttachEmitter(em, g_player0Obj, NULL, 0.0f);
+}
+RE_HOOK(0x00474cd7, Particle_CreateTestEmitter);
