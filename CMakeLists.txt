@@ -11,6 +11,10 @@ set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_EXTENSIONS ON)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/re/prelude.h)
+# MSVC 5 assumed neither strict aliasing nor undefined signed overflow, and the decompiled code reads the same
+# memory through different types everywhere. GCC miscompiled Model_RelocObjects without this (it used the value from
+# before the relocation).
+add_compile_options(-fno-strict-aliasing -fwrapv)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
