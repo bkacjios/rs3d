@@ -1,0 +1,10 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script hash_other 0
+#pragma x
+#include
+#inc
+#defin
+n1(1);
+@end

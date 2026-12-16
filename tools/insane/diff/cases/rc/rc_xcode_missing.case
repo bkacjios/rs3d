@@ -1,0 +1,7 @@
+@native n1 1 0
+@file a.code
+XCODE nofile.s xname
+@end
+@script rc_xcode_missing 0
+n1(1);
+@end

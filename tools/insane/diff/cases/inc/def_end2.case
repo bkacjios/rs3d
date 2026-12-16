@@ -1,0 +1,7 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script def_end2 0
+n1(1);
+#define E
+@end

@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_40_0 0
+int x;
+pchar s;
+{
+x = &x[3];
+}
+@end
+@script err_40_1 0
+int x;
+pchar s;
+{
+x = x[ ;
+}
+@end
+@script err_40_2 0
+int x;
+pchar s;
+{
+x = x[1;
+}
+@end
+@script err_40_3 0
+int x;
+pchar s;
+{
+x = x[1]]; 
+}
+@end
+@script err_40_4 0
+int x;
+pchar s;
+{
+n1(1 2);
+}
+@end
+@script err_40_5 0
+int x;
+pchar s;
+{
+n1((1);
+}
+@end
+@script err_40_6 0
+int x;
+pchar s;
+{
+n1(1));
+}
+@end
+@script err_40_7 0
+int x;
+pchar s;
+{
+n1 (1);
+}
+@end

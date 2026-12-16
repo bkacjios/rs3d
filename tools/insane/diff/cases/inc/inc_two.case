@@ -1,0 +1,14 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@file a.s
+int p1 = 1;
+@end
+@file b.s
+int p2 = 2;
+@end
+@script inc_two 0
+#include "a.s"
+#include   "b.s"
+n2(p1,p2);
+@end

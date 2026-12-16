@@ -1,0 +1,7 @@
+@native n1 1 0
+@file a.code
+WEIRD 1 foo
+@end
+@script rc_unknown 0
+n1(1);
+@end

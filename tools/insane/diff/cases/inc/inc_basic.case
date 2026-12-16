@@ -1,0 +1,12 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@file a/b.s
+#define X 3
+int q;
+@end
+@script inc_basic 0
+#include "a\\b.s"
+n1(X);
+n1(q);
+@end

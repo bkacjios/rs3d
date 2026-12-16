@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_32_0 0
+int x;
+pchar s;
+{
+++;
+}
+@end
+@script err_32_1 0
+int x;
+pchar s;
+{
+-;
+}
+@end
+@script err_32_2 0
+int x;
+pchar s;
+{
+x = ~;
+}
+@end
+@script err_32_3 0
+int x;
+pchar s;
+{
+x = !;
+}
+@end
+@script err_32_4 0
+int x;
+pchar s;
+{
+x = *;
+}
+@end
+@script err_32_5 0
+int x;
+pchar s;
+{
+x = &;
+}
+@end
+@script err_32_6 0
+int x;
+pchar s;
+{
+x = &5;
+}
+@end
+@script err_32_7 0
+int x;
+pchar s;
+{
+x = *5;
+}
+@end

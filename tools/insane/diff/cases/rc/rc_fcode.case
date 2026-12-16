@@ -1,0 +1,16 @@
+@native n1 1 0
+@file a.code
+FCODE big script
+   FCSTART ------
+n1(1);
+n1(2);
+n1(3);
+n1(4);
+n1(5);
+n1(6);
+   FCEND ------
+rest
+@end
+@script rc_fcode 0
+n1(1);
+@end

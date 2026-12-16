@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_24_0 0
+int x;
+pchar s;
+{
+while x { }
+}
+@end
+@script err_24_1 0
+int x;
+pchar s;
+{
+do { } while;
+}
+@end
+@script err_24_2 0
+int x;
+pchar s;
+{
+do { } until (1);
+}
+@end
+@script err_24_3 0
+int x;
+pchar s;
+{
+if x { }
+}
+@end
+@script err_24_4 0
+int x;
+pchar s;
+{
+return 5 6;
+}
+@end
+@script err_24_5 0
+int x;
+pchar s;
+{
+x = 1 2;
+}
+@end
+@script err_24_6 0
+int x;
+pchar s;
+{
+x =;
+}
+@end
+@script err_24_7 0
+int x;
+pchar s;
+{
+x++ ++;
+}
+@end

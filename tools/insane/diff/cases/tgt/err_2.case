@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_16_0 0
+int x;
+pchar s;
+{
+continue;
+}
+@end
+@script err_16_1 0
+int x;
+pchar s;
+{
+goto foo;
+}
+@end
+@script err_16_2 0
+int x;
+pchar s;
+{
+else { }
+}
+@end
+@script err_16_3 0
+int x;
+pchar s;
+{
+}
+}
+@end
+@script err_16_4 0
+int x;
+pchar s;
+{
+int;
+}
+@end
+@script err_16_5 0
+int x;
+pchar s;
+{
+char 5;
+}
+@end
+@script err_16_6 0
+int x;
+pchar s;
+{
+for (x = 0; x < 2) { }
+}
+@end
+@script err_16_7 0
+int x;
+pchar s;
+{
+for (;;;) { }
+}
+@end

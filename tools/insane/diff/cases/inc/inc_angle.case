@@ -1,0 +1,10 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@file a.s
+int q = 4;
+@end
+@script inc_angle 0
+#include <a.s>
+n1(q);
+@end

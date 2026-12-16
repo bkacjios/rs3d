@@ -1,0 +1,7 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script inc_empty 0
+#include ""
+n1(1);
+@end

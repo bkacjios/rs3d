@@ -1,0 +1,9 @@
+@native n1 1 0
+@file a.s
+int w = 1;<NUL>int z = 2;
+@end
+@script nul 0
+#include "a.s"
+n1(w);
+n1(z);
+@end

@@ -1,0 +1,16 @@
+@native n1 1 0
+@file a.code
+CODE 9 big
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+n1(1); n1(2);
+@end
+@script rc_big 0
+n1(1);
+@end

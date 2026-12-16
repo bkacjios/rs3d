@@ -1,0 +1,8 @@
+@native n1 1 0
+@file a.code
+FCODE trunc
+n1(1);
+@end
+@script rc_fcode_nostart 0
+n1(1);
+@end

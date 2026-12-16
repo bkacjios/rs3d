@@ -1,0 +1,27 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_88_0 0
+int x;
+pchar s;
+{
+#define A
+x = A;
+}
+@end
+@script err_88_1 0
+int x;
+pchar s;
+{
+#define
+x = 1;
+}
+@end
+@script err_88_2 0
+int x;
+pchar s;
+{
+#define A 5 +
+x = A 1;
+}
+@end

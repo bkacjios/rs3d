@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_8_0 0
+int x;
+pchar s;
+{
+n1(1,);
+}
+@end
+@script err_8_1 0
+int x;
+pchar s;
+{
+n2(1);
+}
+@end
+@script err_8_2 0
+int x;
+pchar s;
+{
+n2(1,2,3);
+}
+@end
+@script err_8_3 0
+int x;
+pchar s;
+{
+nosuch(1);
+}
+@end
+@script err_8_4 0
+int x;
+pchar s;
+{
+y = 3;
+}
+@end
+@script err_8_5 0
+int x;
+pchar s;
+{
+x = x / 0;
+}
+@end
+@script err_8_6 0
+int x;
+pchar s;
+{
+x = x % 0;
+}
+@end
+@script err_8_7 0
+int x;
+pchar s;
+{
+break;
+}
+@end

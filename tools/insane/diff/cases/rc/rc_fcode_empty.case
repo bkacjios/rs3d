@@ -1,0 +1,10 @@
+@native n1 1 0
+@file a.code
+FCODE nothing
+FCSTART
+FCEND
+more
+@end
+@script rc_fcode_empty 0
+n1(1);
+@end

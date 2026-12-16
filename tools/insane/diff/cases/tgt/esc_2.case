@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script esc_16_0 0
+int x;
+pchar s;
+{
+x = '\19'; n1(x);
+}
+@end
+@script esc_16_1 0
+int x;
+pchar s;
+{
+x = '\1a1'; n1(x);
+}
+@end
+@script esc_16_2 0
+int x;
+pchar s;
+{
+x = 0x; n1(x);
+}
+@end
+@script esc_16_3 0
+int x;
+pchar s;
+{
+x = 0xfffffffff; n1(x);
+}
+@end
+@script esc_16_4 0
+int x;
+pchar s;
+{
+x = 09; n1(x);
+}
+@end
+@script esc_16_5 0
+int x;
+pchar s;
+{
+x = 123456789012; n1(x);
+}
+@end
+@script esc_16_6 0
+int x;
+pchar s;
+{
+x = 'a; n1(x);
+}
+@end
+@script esc_16_7 0
+int x;
+pchar s;
+{
+s = ""; n1(s); n1(s[0]);
+}
+@end

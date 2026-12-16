@@ -1,0 +1,12 @@
+@native n1 1 0
+@file a.code
+CODE 2 hello world
+n1(1);
+n1(2);
+@end
+@file x.s
+int q;
+@end
+@script rc_code 0
+n1(1);
+@end

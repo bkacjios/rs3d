@@ -1,0 +1,7 @@
+@native n1 1 0
+@file a.code
+CODE 0 empty
+@end
+@script rc_code0 0
+n1(1);
+@end

@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script esc_0_0 0
+int x;
+pchar s;
+{
+s = "a\rb\n\t\\"q"; n1(s);
+}
+@end
+@script esc_0_1 0
+int x;
+pchar s;
+{
+x = '\r'; n1(x);
+}
+@end
+@script esc_0_2 0
+int x;
+pchar s;
+{
+x = '\n'; n1(x);
+}
+@end
+@script esc_0_3 0
+int x;
+pchar s;
+{
+x = '\t'; n1(x);
+}
+@end
+@script esc_0_4 0
+int x;
+pchar s;
+{
+x = '\\'; n1(x);
+}
+@end
+@script esc_0_5 0
+int x;
+pchar s;
+{
+x = '\101'; n1(x);
+}
+@end
+@script esc_0_6 0
+int x;
+pchar s;
+{
+x = '\0'; n1(x);
+}
+@end
+@script esc_0_7 0
+int x;
+pchar s;
+{
+x = '\377'; n1(x);
+}
+@end

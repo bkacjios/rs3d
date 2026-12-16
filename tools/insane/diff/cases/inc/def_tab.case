@@ -1,0 +1,7 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script def_tab 0
+#define	T	7
+n1(T);
+@end

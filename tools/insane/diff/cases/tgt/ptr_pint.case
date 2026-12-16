@@ -1,0 +1,28 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script ptr_pint 0
+pint p;
+int buf[8];
+int q;
+{
+  p = buf;
+  p[1] = 65;
+  q = p[1];
+  p[1]++;
+  ++p[2];
+  p[3] += 4;
+  q = p[1] + p[2] + p[3];
+  n1(q);
+  n1(p[1]);
+  n1(*p);
+  p = p + 2;
+  p++;
+  q = p - buf;
+  n1(q);
+  n1(p[0]);
+  p[9] = 1;
+  n1(&buf[2]);
+  n1(&p[1]);
+}
+@end

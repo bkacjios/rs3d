@@ -1,0 +1,13 @@
+@native n1 1 0
+@file a.code
+CODE 3 three
+#define A 1
+n1(A);
+#include "x.s"
+@end
+@file x.s
+int qq;
+@end
+@script rc_code3 0
+n1(1);
+@end

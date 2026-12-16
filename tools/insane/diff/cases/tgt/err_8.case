@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_64_0 0
+int x;
+pchar s;
+{
+int int z4;
+}
+@end
+@script err_64_1 0
+int x;
+pchar s;
+{
+public static int z5;
+}
+@end
+@script err_64_2 0
+int x;
+pchar s;
+{
+int x;
+}
+@end
+@script err_64_3 0
+int x;
+pchar s;
+{
+int 1x;
+}
+@end
+@script err_64_4 0
+int x;
+pchar s;
+{
+int x1[0];
+}
+@end
+@script err_64_5 0
+int x;
+pchar s;
+{
+int x2[-1];
+}
+@end
+@script err_64_6 0
+int x;
+pchar s;
+{
+int x3[100000];
+}
+@end
+@script err_64_7 0
+int x;
+pchar s;
+{
+x = K1 + K2;
+}
+@end

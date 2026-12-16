@@ -1,0 +1,10 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script def_basic 0
+#define A 1
+#define B   2 + 3
+#define C
+#define
+n2(A,B);
+@end

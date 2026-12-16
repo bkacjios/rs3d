@@ -1,0 +1,10 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@file e.s
+
+@end
+@script inc_empty_file 0
+#include "e.s"
+n1(1);
+@end

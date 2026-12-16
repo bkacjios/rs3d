@@ -1,0 +1,15 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@file a.s
+#include "b.s"
+int qa = 1;
+@end
+@file b.s
+#define Z 9
+int qb = Z;
+@end
+@script inc_nested 0
+#include "a.s"
+n2(qa,qb);
+@end

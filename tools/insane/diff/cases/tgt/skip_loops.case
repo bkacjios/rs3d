@@ -1,0 +1,24 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script skip_loops 0
+int x;
+{
+  x = 0;
+  if (0) {
+    while (x < 3) { x++; }
+    do { x++; } while (x < 5);
+    for (x = 0; x < 3; x++) { n1(x); }
+    for (;;) { x++; }
+    if (x) { n1(1); } else { n1(2); }
+  } else {
+    n1(7);
+  }
+  if (1) { n1(1); } else { while (1) { x++; } do { x--; } while (x); for (x = 0; x < 2; x++) n1(x); }
+  while (0) { for (x = 0; x < 3; x++) { n1(x); } }
+  for (x = 0; x < 0; x++) { while (1) { n1(1); } do { n1(2); } while (1); }
+  while (x < 2) { x++; if (x == 1) { n1(x); } }
+  do { x--; } while (0);
+  n1(x);
+}
+@end

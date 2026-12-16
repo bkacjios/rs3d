@@ -1,0 +1,11 @@
+@native n1 1 0
+@file a.code
+XCODE  xc.s  xname
+@end
+@file xc.s
+n1(7);
+n1(8);
+@end
+@script rc_xcode 0
+n1(1);
+@end

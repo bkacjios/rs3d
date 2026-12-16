@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_72_0 0
+int x;
+pchar s;
+{
+K1 = 2;
+}
+@end
+@script err_72_1 0
+int x;
+pchar s;
+{
+K1++;
+}
+@end
+@script err_72_2 0
+int x;
+pchar s;
+{
+x = &K1;
+}
+@end
+@script err_72_3 0
+int x;
+pchar s;
+{
+x = TRUE ? FALSE : BIG;
+}
+@end
+@script err_72_4 0
+int x;
+pchar s;
+{
+x = BIG * BIG;
+}
+@end
+@script err_72_5 0
+int x;
+pchar s;
+{
+x = -BIG;
+}
+@end
+@script err_72_6 0
+int x;
+pchar s;
+{
+x = 1 << 40;
+}
+@end
+@script err_72_7 0
+int x;
+pchar s;
+{
+x = 1 << -1;
+}
+@end

@@ -1,0 +1,23 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script decl_lists 0
+int a[3] = { 1, 2, 3 };
+int b[3] = { 1, 2, 3 }
+int c[2] = { 1, 2 }, d = 5;
+int e[2] = { 1, 2, };
+int f[2] = { 1 2 };
+int g[] = { 1, 2 };
+char s[10] = "abc";
+char t[2] = "abcdef";
+string u = "hello";
+static int h = 4, i2[2] = {7, 8};
+public short j;
+static uchar k[3] = { 255, 256, -1 };
+int m[2] = { 1, 2 };;
+int n[2] = {
+{
+  n2(a[1], c[1]);
+  n1(s[1]); n1(u);
+}
+@end

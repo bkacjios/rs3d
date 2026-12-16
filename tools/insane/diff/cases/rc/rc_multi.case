@@ -1,0 +1,16 @@
+@native n1 1 0
+@file a.code
+CODE 1 one
+n1(1);
+FCODE two
+FCSTART
+n1(2);
+FCEND
+XCODE xc.s three
+@end
+@file xc.s
+n1(3);
+@end
+@script rc_multi 0
+n1(1);
+@end

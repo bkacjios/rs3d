@@ -1,0 +1,8 @@
+@native n1 1 0
+@file a.code
+CODE 1   spaced name  
+n1(1);
+@end
+@script rc_ws 0
+n1(1);
+@end

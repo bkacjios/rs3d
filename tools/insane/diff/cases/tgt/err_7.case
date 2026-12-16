@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script err_56_0 0
+int x;
+pchar s;
+{
+(x);
+}
+@end
+@script err_56_1 0
+int x;
+pchar s;
+{
+x;
+}
+@end
+@script err_56_2 0
+int x;
+pchar s;
+{
+5;
+}
+@end
+@script err_56_3 0
+int x;
+pchar s;
+{
+"abc";
+}
+@end
+@script err_56_4 0
+int x;
+pchar s;
+{
+x = sizeof(x);
+}
+@end
+@script err_56_5 0
+int x;
+pchar s;
+{
+static int z; z = 1; n1(z);
+}
+@end
+@script err_56_6 0
+int x;
+pchar s;
+{
+public int z2; z2 = 1;
+}
+@end
+@script err_56_7 0
+int x;
+pchar s;
+{
+static static int z3;
+}
+@end

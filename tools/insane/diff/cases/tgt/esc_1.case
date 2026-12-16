@@ -1,0 +1,59 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@script esc_8_0 0
+int x;
+pchar s;
+{
+x = '\400'; n1(x);
+}
+@end
+@script esc_8_1 0
+int x;
+pchar s;
+{
+x = '\x'; n1(x);
+}
+@end
+@script esc_8_2 0
+int x;
+pchar s;
+{
+x = 'ab'; n1(x);
+}
+@end
+@script esc_8_3 0
+int x;
+pchar s;
+{
+x = ''; n1(x);
+}
+@end
+@script esc_8_4 0
+int x;
+pchar s;
+{
+n1("x\ry");
+}
+@end
+@script esc_8_5 0
+int x;
+pchar s;
+{
+n1("\q");
+}
+@end
+@script esc_8_6 0
+int x;
+pchar s;
+{
+n1("abc);
+}
+@end
+@script esc_8_7 0
+int x;
+pchar s;
+{
+x = '\3'; n1(x);
+}
+@end

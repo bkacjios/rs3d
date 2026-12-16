@@ -1,0 +1,12 @@
+@native n1 1 0
+@native n2 2 0
+@const K1 5
+@file a.s
+int w = 1;
+@end
+@script def_inc 0
+#define A 1
+#include "a.s"
+#define B 2
+n2(A,B);
+@end
