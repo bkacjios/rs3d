@@ -809,7 +809,8 @@
 
 005b8f90	Bitmap_OutlineRect	void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 value)	XOR outline of a rectangle (guess name); the text editor's cursor
 005ba223	Bitmap_XorHLine	void __cdecl Bitmap_XorHLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, u8 value)	XORs a clipped horizontal run of pixels (guess name)
-005ba32d	Bitmap_XorVLine	void __cdecl Bitmap_XorVLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 h, u8 value)	XORs a clipped vertical run of pixels (guess name); no check for h < 0 after clipping005b87d0	FUN_005b87d0	void FUN_005b87d0()	INSANE window / bitmap code in the CRT address range; unnamed yet
+005ba32d	Bitmap_XorVLine	void __cdecl Bitmap_XorVLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 h, u8 value)	XORs a clipped vertical run of pixels (guess name); no check for h < 0 after clipping
+005b87d0	FUN_005b87d0	void FUN_005b87d0()	INSANE window / bitmap code in the CRT address range; unnamed yet
 005b8825	FUN_005b8825	void FUN_005b8825()	INSANE window / bitmap code in the CRT address range; unnamed yet
 005b884b	FUN_005b884b	void FUN_005b884b()	INSANE window / bitmap code in the CRT address range; unnamed yet
 005b8963	FUN_005b8963	void FUN_005b8963()	INSANE window / bitmap code in the CRT address range; unnamed yet
