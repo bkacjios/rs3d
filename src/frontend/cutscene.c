@@ -750,3 +750,141 @@ void __cdecl Cutscene_InitDisplay(s32* out, s8 type)
     RE_GLOBAL(0x00647644, LayerPool*) = LayerPool_Create(4);
 }
 RE_HOOK(0x0042DBF1, Cutscene_InitDisplay);
+
+RE_FUNC(0x0046F44C, void, __cdecl, Frame_FromMatrix, (void* out, HalMatrix* m));
+RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x0056E960, u8, __thiscall, hal_ClearObjectViewFlags, (void* obj));
+RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
+
+// 0042a728: build the static draw-message block at 006467b0 (view list head `out`, four list heads
+// at 00646798.., the node at 006475d0 and the dummy object at 00647760 with a 512.0 radius) and
+// the view matrix translation from the frame of `m`.
+void __cdecl Cutscene_InitNodeMatrices(u32* out, HalMatrix* m)
+{
+    *out = 0;
+    for (u8 i = 0; i < 4; i++)
+        ((u32*)0x00646798)[i] = 0;
+    u32* blk = (u32*)0x006467B0;
+    blk[0] = (u32)out;
+    blk[1] = 0x00646798;
+    blk[2] = 0x0064679C;
+    blk[3] = 0x006467A0;
+    blk[4] = 0x006467A4;
+    blk[5] = 0x006465A8;
+    *(u32*)0x006467F8 = 0x00647760;
+    *(u32*)0x006465A8 = 0;
+    *(u32*)0x006465AC = 0x006466F0;
+    Frame_FromMatrix((void*)0x006467C8, m);
+    *(u32*)0x006475DC = 0;
+    *(u32*)0x006475D8 = *(u32*)0x006475DC;
+    *(u32*)0x006475D4 = *(u32*)0x006475D8;
+    *(u32*)0x006475D0 = *(u32*)0x006475D4;
+    *(u32*)0x006475E4 = 0;
+    *(u32*)0x006475E0 = 0x00647760;
+    hal_MtxSetTranslation((HalMatrix*)0x006475EC, *(f32*)0x006467C8, *(f32*)0x006467CC, *(f32*)0x006467D0);
+    *(u32*)0x00647768 = 0;
+    *(u32*)0x00647764 = *(u32*)0x00647768;
+    *(u32*)0x00647760 = *(u32*)0x00647764;
+    *(u32*)0x0064776C = 0x49000000;    // 524288.0f
+    *(u32*)0x00647770 = 0;
+    *(u32*)0x00647778 = 0;
+    *(u32*)0x00647774 = *(u32*)0x00647778;
+    *(u32*)0x00647780 = 0;
+    hal_ClearObjectViewFlags((void*)0x00647760);
+}
+RE_HOOK(0x0042A728, Cutscene_InitNodeMatrices);
+
+// 00430780: three 32 entry 4 byte colour ramps for the fire effect (pointers at 00646800): odd
+// entries fade with 0xff - 7j (table 0 all channels, 1 byte 1 only, 2 byte 0 plus a third of it in
+// byte 1); even entries are zero except table 2 ({0x50, 0x50, 0xc8, 0xc8}).
+void __cdecl Cutscene_InitFire(void)
+{
+    u8** tables = (u8**)0x00646800;
+    for (s8 i = 0; i < 3; i++) {
+        tables[i] = (u8*)gsys_malloc(0x80, 0x100);
+        CS_ASSERT(tables[i] != NULL, "fire_colors[i]", 0xe3f);
+        for (s8 j = 0; j < 0x20; j++) {
+            u8 v8 = 0, v10 = 0, vc = 0, v4 = 0xff;
+            if (j & 1) {
+                switch (i) {
+                case 0:
+                    v4 = (u8)(0xff - j * 7);
+                    v8 = v4;
+                    v10 = v8;
+                    vc = v10;
+                    break;
+                case 1:
+                    v10 = (u8)(0xff - j * 7);
+                    break;
+                case 2:
+                    vc = (u8)(0xff - j * 7);
+                    v10 = (u8)(vc / 3);
+                    break;
+                }
+            } else {
+                switch (i) {
+                case 0:
+                case 1:
+                    v4 = 0;
+                    v8 = v4;
+                    v10 = v8;
+                    vc = v10;
+                    break;
+                case 2:
+                    v4 = 0xc8;
+                    v8 = v4;
+                    v10 = 0x50;
+                    vc = v10;
+                    break;
+                }
+            }
+            tables[i][j * 4 + 0] = vc;
+            tables[i][j * 4 + 1] = v10;
+            tables[i][j * 4 + 2] = v8;
+            tables[i][j * 4 + 3] = v4;
+        }
+    }
+}
+RE_HOOK(0x00430780, Cutscene_InitFire);
+
+// 0042d8d6: per craft slot (count at script+0x4a; flag 0x80 of the byte at script+i*0x4c+0x13f7):
+// without the flag zero the +0x70 vector and reset the +0x88 matrix. With it compose the matrix
+// from the model's node chain (inst+0x50 -> +0xc, next at +8, node matrix at +0x1c, at most 8 deep)
+// and copy the resulting translation (+0xac..) to +0x70.
+void __cdecl Cutscene_UpdateTimers(u8* script)
+{
+    for (s16 i = 0; i < *(u16*)(script + 0x4a); i++) {
+        u8* slot = g_CsSlots + (s32)i * 0x13c;
+        if (!(script[(s32)i * 0x4c + 0x13f7] & 0x80)) {
+            *(u32*)(slot + 0x70) = 0;
+            *(u32*)(slot + 0x74) = 0;
+            *(u32*)(slot + 0x78) = 0;
+            hal_MtxIdentity((HalMatrix*)(slot + 0x88));
+            continue;
+        }
+        HalMatrix* mats[9];
+        s16 n = 0;
+        u8* node = *(u8**)(slot + 0x50) + 0xc;
+        for (;;) {
+            mats[n] = (HalMatrix*)(node + 0x1c);
+            if (*(u32*)(node + 8) == 0)
+                break;
+            node = *(u8**)(node + 8);
+            n++;
+            CS_ASSERT(n < 8, "i < 8", 0x9e0);
+            if (n >= 9)
+                break;
+        }
+        hal_MtxIdentity((HalMatrix*)(g_CsSlots + (s32)i * 0x13c + 0x88));
+        for (s16 k = n; k >= 0; k--) {
+            u8 tmp[0x30];
+            memcpy(tmp, g_CsSlots + (s32)i * 0x13c + 0x88, 0x30);
+            hal_MtxMul((HalMatrix*)tmp, mats[k], (HalMatrix*)(g_CsSlots + (s32)i * 0x13c + 0x88));
+        }
+        slot = g_CsSlots + (s32)i * 0x13c;
+        *(u32*)(slot + 0x70) = *(u32*)(slot + 0xac);
+        *(u32*)(slot + 0x74) = *(u32*)(slot + 0xb0);
+        *(u32*)(slot + 0x78) = *(u32*)(slot + 0xb4);
+    }
+}
+RE_HOOK(0x0042D8D6, Cutscene_UpdateTimers);
