@@ -29,9 +29,9 @@
 0048266d	Sfx_AttachWaterSpray	s16 __cdecl Sfx_AttachWaterSpray(u16 parentObj, void *params)	Creates a water spray object (type 0) attached to parentObj; returns 0xffff when spray is disabled.
 004826c4	Sfx_WaterSprayHandler	s32 __cdecl Sfx_WaterSprayHandler(GameObj *obj, s16 msg, void *data)	Water spray/splash object handler ("water" model).
 004830a1	Sfx_SpawnWaterSplash	void __cdecl Sfx_SpawnWaterSplash(f32 *pos, f32 size, f32 height, f32 a, f32 life, f32 b)	Splash ring spray + dust puff + flash; 6 args (+8 pos, +c..+1c f32).
-00483197	Sfx_SpawnSmokeEmitter	u16 __cdecl Sfx_SpawnSmokeEmitter(void *pos, s16 parentObj, f32 a, f32 b, f32 c)	Creates a particle emitter (00473344) and attaches it to parentObj. [?]
+00483197	Sfx_SpawnSmokeEmitter	u16 __cdecl Sfx_SpawnSmokeEmitter(void *pos, s16 parentObj, f32 size, f32 a, f32 rate, f32 count)	Creates a particle emitter (00473344) and attaches it to parentObj. [?]
 0048335d	Sfx_SpawnDustPuff	s32 __cdecl Sfx_SpawnDustPuff(void *pos, f32 size, f32 life)	Particle puff scaled by camera distance; level 4 variant. [?]
-0048351c	Sfx_SpawnFireEmitter	u16 __cdecl Sfx_SpawnFireEmitter(void *pos, s16 parentObj, f32 a, f32 b, f32 c)	Particle emitter variant (colour 0x1400). [?]
+0048351c	Sfx_SpawnFireEmitter	u16 __cdecl Sfx_SpawnFireEmitter(void *pos, s16 parentObj, f32 size, f32 a, f32 rate, f32 count)	Particle emitter variant (colour 0x1400). [?]
 004836f3	Sfx_DistanceToCamera	f32 __cdecl Sfx_DistanceToCamera(f32 *pos)	Length of pos - camera position (g_camera+0x4c).
 0048373c	Sfx_SpawnSmokePuff	s32 __cdecl Sfx_SpawnSmokePuff(void *pos, f32 size, f32 life)	Smoke particle if Sfx_IsVisible; uses 0064bc90 limiter. [?]
 0048393b	Sfx_IsVisible	u32 __cdecl Sfx_IsVisible(f32 *pos, f32 *outDist)	True when pos is in front of the camera and its projected size exceeds a threshold.
