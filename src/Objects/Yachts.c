@@ -351,7 +351,7 @@ s32 __cdecl Yacht_Handler(GameObj* obj, s16 msg, void* data)
             AiMove_SetPathParams(ai, *(u32*)d, d[9], d[0xa], d[8], *(u32*)(d + 4));
             break;
         case 2:                                           // stop and bob on the spot (from the saved orientation)
-            if (*(f32*)d == 0.0f) {
+            if (!(*(f32*)d < 0.0f || *(f32*)d > 0.0f)) {   // x == 0 (also true for NaN: fcomp / test ah,0x40)
                 AiMove_Stop(ai);
                 VarAt(u8, vars, 0xc9) = 2;
                 memcpy((u8*)vars + 0x6c, (u8*)vars + 0xc, 12);
