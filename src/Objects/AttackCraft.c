@@ -232,7 +232,8 @@ struct AttackCraftAimTable {
     f32 yawMin[2];      // +0x28
     f32 pitchMax[2];    // +0x30
     f32 pitchMin[2];    // +0x38
-    f32 unused[8];      // +0x40 (read by other functions)
+    f32 recoil[2];      // +0x40 how far the gun nodes slide back per unit of recoil (+0xac[i])
+    f32 unused[6];      // +0x48
 };
 _Static_assert(sizeof(AttackCraftAimTable) == 0x60, "AttackCraftAimTable");
 #define g_AttackCraftAim RE_ARRAY(0x005FD8B0, AttackCraftAimTable)
@@ -349,3 +350,96 @@ void __cdecl AttackCraft_UpdateMove(void* vars, f32 dt)
     }
 }
 RE_HOOK(0x0049718C, AttackCraft_UpdateMove);
+
+// 0x00497CFF: rebuilds the node matrices of the guns: the two turret yaw nodes (+0x3c[i], info +0x54[i]: rotate about Y by
+// +0x74[i]), the two barrel nodes (+0x44[i], info +0x5c[i]: slide back by the recoil, pitch about X by +0x7c[i]) and the
+// two recoil-only nodes (+0x4c[i], info +0x64[i]). Only while the craft is alive. The craft's model matrix is refreshed
+// first (scale +0x70).
+void __cdecl AttackCraft_UpdateDrawFrames(void* vars)
+{
+    Frame_ToMatrix(((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28)), ((ObjFrame*)(vars)), VarAt(f32, vars, 0x70));
+    if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) <= 0)
+        return;
+    for (s32 i = 0; i < 2; i++) {
+        u8 type = VarAt(u8, vars, 0x99);
+        if (VarAt(u8*, vars, 0x3c + i * 4) != NULL) {
+            HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x3c + i * 4) + 0x1c));
+            u8* info = VarAt(u8*, vars, 0x54 + i * 4);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxRotateY(m, VarAt(f32, vars, 0x74 + i * 4));
+            Obj_NodeMatrixEnd(m, info);
+        }
+        if (VarAt(u8*, vars, 0x44 + i * 4) != NULL) {
+            HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x44 + i * 4) + 0x1c));
+            u8* info = VarAt(u8*, vars, 0x5c + i * 4);
+            Obj_NodeMatrixBegin(m, info);
+            if (VarAt(u32, vars, 0x4c + i * 4) == 0)
+                hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, vars, 0xac + i * 4) * g_AttackCraftAim[type].recoil[i]);
+            hal_MtxRotateX(m, VarAt(f32, vars, 0x7c + i * 4));
+            Obj_NodeMatrixEnd(m, info);
+        }
+        if (VarAt(u8*, vars, 0x4c + i * 4) != NULL) {
+            HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x4c + i * 4) + 0x1c));
+            u8* info = VarAt(u8*, vars, 0x64 + i * 4);
+            Obj_NodeMatrixBegin(m, info);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, vars, 0xac + i * 4) * g_AttackCraftAim[type].recoil[i]);
+            Obj_NodeMatrixEnd(m, info);
+        }
+    }
+}
+RE_HOOK(0x00497CFF, AttackCraft_UpdateDrawFrames);
+
+void __cdecl Convoy_PlaySfx_21(void* vars);   // Convoy.c (the explosion sound is shared)
+
+// 0x00498349: death effects by craft type (+0x99): 0 and 1 spawn an explosion at the model centre, a shockwave, the
+// explosion sound, flashes (type 1 only), 4..6 (type 0) or 10..14 (type 1) pieces of debris and a water splash.
+void __cdecl AttackCraft_SpawnEffects(void* vars)
+{
+    u8 flashColor[4] = {0xce, 0xfe, 0xfb, 0xff};
+    u8 type = VarAt(u8, vars, 0x99);
+    HalVec3 center;
+    if (type == 0) {
+        Object_GetCenter(VarAt(ModelInst*, vars, 0x30), &center);
+        f32 s = VarAt(f32, vars, 0x70) * 13.333f;
+        Explosion_Spawn(&center, VarAt(f32, vars, 0x6c) * 2.5f);
+        Shockwave_Spawn(((HalVec3*)(vars)));
+        Convoy_PlaySfx_21(vars);
+        s32 pieces = crt_rand() % 3 + 4;
+        for (s32 i = 0; i < pieces; i++) {
+            HalVec3 pos, vel;
+            Sfx_RandomConeDir(&pos, &vel, VarAt(f32, vars, 0x6c) / 2.0f, 0x3c, 0, 0);
+            pos.x = pos.x + center.x;
+            pos.y = pos.y + center.y;
+            pos.z = pos.z + center.z;
+            Sfx_RandomRange(&vel.x, 2.0f, 3.0f);
+            f32 scale = ((f32)(crt_fabs(Obj_RandSigned(320.0f)) + 0.20000000298023224));
+            f32 life = ((f32)(crt_fabs(Obj_RandSigned(64.0f)) + 1.0));
+            f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
+            Sfx_SpawnDebris(&pos, &vel, spin, life, scale);
+        }
+        Sfx_SpawnWaterSplash(((HalVec3*)(vars)), s * 1.5f, s * 2.5f, s * 3.0f, s * 6.0f, 1.0f);
+    } else if (type == 1) {
+        Object_GetCenter(VarAt(ModelInst*, vars, 0x30), &center);
+        f32 s = VarAt(f32, vars, 0x70) * 40.0f;
+        Explosion_Spawn(&center, VarAt(f32, vars, 0x6c) * 2.5f);
+        Shockwave_Spawn(((HalVec3*)(vars)));
+        Convoy_PlaySfx_21(vars);
+        Sfx_SpawnExplosionFlash(0x8002, &center, NULL, NULL, 0.75f * s, 1.2f * s, 1.0f, 0.6f);
+        Sfx_SpawnExplosionFlash(0x8001, &center, NULL, flashColor, 0.5f * s, 0.7f * s, 1.0f, 0.4f);
+        s32 pieces = crt_rand() % 5 + 10;
+        for (s32 i = 0; i < pieces; i++) {
+            HalVec3 pos, vel;
+            Sfx_RandomConeDir(&pos, &vel, VarAt(f32, vars, 0x6c) / 2.0f, 0x3c, 0, 0);
+            pos.x = pos.x + center.x;
+            pos.y = pos.y + center.y;
+            pos.z = pos.z + center.z;
+            Sfx_RandomRange(&vel.x, 2.0f, 3.0f);
+            f32 scale = ((f32)(crt_fabs(Obj_RandSigned(320.0f)) + 0.20000000298023224));
+            f32 life = ((f32)(crt_fabs(Obj_RandSigned(32.0f)) + 2.5));
+            f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
+            Sfx_SpawnDebris(&pos, &vel, spin, life, scale);
+        }
+        Sfx_SpawnWaterSplash(((HalVec3*)(vars)), s * 4.0f, s * 6.0f, s * 5.0f, s * 10.0f, 2.0f);
+    }
+}
+RE_HOOK(0x00498349, AttackCraft_SpawnEffects);
