@@ -12,6 +12,12 @@
 
 // ---- game CRT / helpers ------------------------------------------------
 typedef struct GameFile GameFile;
+#ifdef RE_DIRECT
+int __cdecl _fileno(GameFile* f);
+#define GAME_FILENO(f) _fileno(f)
+#else
+#define GAME_FILENO(f) (*(int*)((u8*)(f) + 0x10))   // MSVC FILE._file
+#endif
 RE_FUNC(0x0059EBF0, GameFile*, __cdecl, game_fopen, (const char* path, const char* mode));
 RE_FUNC(0x0059E9A0, int, __cdecl, game_fclose, (GameFile* f));
 RE_FUNC(0x005A14C0, u32, __cdecl, game_fread, (void* buf, u32 size, u32 n, GameFile* f));
@@ -252,7 +258,7 @@ void __cdecl File_Move(const char* from, const char* to)
         game_fclose(in);
         return;
     }
-    u32 left = game_filelength(*(int*)((u8*)in + 0x10));
+    u32 left = game_filelength(GAME_FILENO(in));
     while (left > 0x32) {
         game_fread(g_CopyBuf, 1, 0x32, in);
         game_fwrite(g_CopyBuf, 1, 0x32, out);

@@ -35,7 +35,7 @@ builds our safer variant (README, "Build options").
 | src/frontend/select_level.c select_craft.c cutscene.c, src/craft/craft_fx.c | Bridge_LoadCraftIcons, Hangar_LoadShadows, Cutscene_UpdateMissiles, Glow_LoadTexture | HalMaterial / CsMissile locals with only a few fields set (the HalMaterial callee, reset 1, overwrites flags, scales and unk_0c/unk_10; the rest is copied and name goes through a strlen <= 16 assert, so the default build sets only `name[0] = 0` where the original leaves it unset; CsMissile state 4 never reads the unset fields) | C | RE_FIXES = zeroed |
 
 | src/frontend/title.c | ControlDiagram_Create (453d67), SetLabels (4542ea), Draw (454746) | dead bodies behind the early jump written out after `goto`; the loop start values, the record allocation (Create) and the two alpha bytes (Draw) were dropped by MSVC and stay unset | A | - |
-| src/Libs/insane/source/FILE/directory.c, src/Libs/zlib/gzio_file.c, src/Libs/insane/source/image/readjpeg.c | 520df7..5210a1, 521148..52118e, 5211d0, 536d90..537455 | missed functions now hooked; no behaviour difference known (sprintf, strlen... run as our CRT, libjpeg/gzio stay in the EXE) | - | - |
+| src/Libs/insane/source/FILE/directory.c, src/Libs/zlib/gzio_file.c, src/Libs/insane/source/image/readjpeg.c | 520df7..5210a1, 521148..52118e, 5211d0, 536d90..537455 | missed functions now hooked; no behaviour difference known (sprintf, strlen... run as our CRT, libjpeg/gzio stay in the EXE except with RE_DIRECT) | - | - |
 | src/Objects/StormTrooper.c | Trooper_UpdateFollowLeader (4abe94), Trooper_Handler (4aaaa0) | dead else branches behind `if (1)` (UpdateFollowGun call; timed once-per-second update through +0x68) | A | - |
 | src/main/sfx_obj.c | Sfx_Init (482082) | dead level switch for the glow cache size behind `if (1)` | A | - |
 | src/Objects/ATST.c | Atst_Handler (492bc0) | hit on the wreck: size `state == 2 ? 0.15 : 0.4` and the dead smoke-puff branch (Sfx_BacktrackPos) | A | - |
@@ -85,3 +85,15 @@ src/main/camera.c (Camera speed controller and look-back blend): the frame-rate 
 | src/hal, src/glide_glue, src/dx_glue | hal_QuatSlerp, hal_SphereInView | summation order, comparison precision and arc cosine differed | - | restored (tools/renderer/glide_diff/t_hal.c: 20,000 cases, bit for bit); the other comments there describe original behaviour that the code reproduces |
 | d3d_draw.c:525, glide_draw.c:326 | clippers | `t` unset for plane codes that never occur | C | unreachable |
 | src/musyx | engine-0 mixer (salFpu_*) and its branches in hw.c | were left out | A | restored; salFpu_Exit (599189, a single `ret` followed by other code) cannot take a hook, our hwdExit calls ours |
+
+## Libraries in the RE_DIRECT build (src/re/libs.c)
+
+The other builds run the library code in the EXE. Math, qsort/bsearch, zlib, libjpeg and the GIF decoder were compared bit
+for bit (tools/insane/diff/t_libs.c). Known differences of the rest:
+
+| what | original (MSVC 5 debug CRT) | RE_DIRECT |
+|---|---|---|
+| heap | fills 0xcd/0xdd, 0xfd guard bytes checked on free (message box) | same fills, guard bytes written but not checked |
+| printf family | exponents have 3 digits, %n works | C library of the system; the game uses neither |
+| math errors | errno and _matherr | errno not set; the game does not read it |
+| atoi of more than 32 bits | wraps | saturates |

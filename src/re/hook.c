@@ -81,6 +81,8 @@ int InstallHooks(void)
 {
     int count = 0;
     for (re_HookReg* h = g_hookList; h; h = h->next) {
+        if (h->pointersOnly)
+            continue;
         if (IsDisabled(h->name)) {
             re_Log("hook %-28s 0x%08X  DISABLED (original code runs)", h->name,
                 (unsigned)h->original);
@@ -136,7 +138,7 @@ int RedirectPointers(void)
             uint8_t* at = base + block->VirtualAddress + (*e & 0xfff);
             uint32_t target;
             memcpy(&target, at, 4);
-            re_HookReg key = {target, NULL, NULL, NULL};
+            re_HookReg key = {target, NULL, NULL, NULL, false};
             re_HookReg* keyp = &key;
             re_HookReg** hit = bsearch(&keyp, sorted, n, sizeof *sorted, CompareHooks);
             if (!hit || IsDisabled((*hit)->name))

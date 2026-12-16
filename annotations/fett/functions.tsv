@@ -806,6 +806,10 @@
 00568270	Mtx44_Perspective	void __cdecl Mtx44_Perspective(f32 *m, f32 fov)	Builds a 4x4 projection matrix from a field of view (hal_RenderView)
 0053cec0	ImgAuto_CountChain	s32 __cdecl ImgAuto_CountChain(void *fileSvc, const char *name)	counts the files of an image sequence name (name, name2, ...); stored in the TGA handle
 0053cf6f	ImgAuto_ChainName	s32 __cdecl ImgAuto_ChainName(char *dst, const char *src, s32 n)	builds the n-th file name of an image sequence
+0053ea08	GifLzw_Init	s32 __cdecl GifLzw_Init(void *fileSvc, s32 codeSize)	starts the GIF LZW decoder (linked between the libjpeg objects)
+0053eaff	GifLzw_NextPixel	s32 __cdecl GifLzw_NextPixel(void *file)	next pixel, -1 at the end code
+0053ecd3	GifLzw_NextCode	s16 __cdecl GifLzw_NextCode(void *file)	next LZW code
+0053eeff	GifLzw_NextByte	s16 __cdecl GifLzw_NextByte(void *file)	next byte of the GIF sub-blocks
 
 005b8f90	Bitmap_OutlineRect	void __cdecl Bitmap_OutlineRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, s32 value)	XOR outline of a rectangle (guess name); the text editor's cursor
 005ba223	Bitmap_XorHLine	void __cdecl Bitmap_XorHLine(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, u8 value)	XORs a clipped horizontal run of pixels (guess name)

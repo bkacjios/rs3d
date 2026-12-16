@@ -164,7 +164,7 @@ s32 __cdecl FettMapNode_Fn4f7538(s32 prompt)
 {
     s32 picked = 0;
     typedef s32(__cdecl * PickFn)(s32, s32, s32, s32, s32 *, void *);
-    if (((PickFn)g_guiSvc[0x94 / 4])(0, prompt, RE_GLOBAL(0x0066C564, s32), 1, &picked, (void *)0x004F7581) == 0)
+    if (((PickFn)g_guiSvc[0x94 / 4])(0, prompt, RE_GLOBAL(0x0066C564, s32), 1, &picked, (void *)RE_CODE(0x004F7581)) == 0)
         return FettMapNode_Fn4f7581(picked);
     return 0;
 }

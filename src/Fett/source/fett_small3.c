@@ -170,10 +170,10 @@ s32 __cdecl anm_AnimPlay(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6,
     ((void(__cdecl *)(void))mod[0x10 / 4])();
     RE_GLOBAL(0x006A6AC0, s32) = a3;
     RE_GLOBAL(0x006A6AC4, s32) = a4;
-    Bl16_Config_s3(1, (s32)0x00503A34, 0);
+    Bl16_Config_s3(1, (s32)RE_CODE(0x00503A34), 0);
     s32 abs7 = a7 < 0 ? -a7 : a7;
     typedef s32(__cdecl * PlayFn)(const char *, s32, s32, s32, s32, s32, s32, s32, s32, void *, s32, s32, s32);
-    s32 result = ((PlayFn)RE_GLOBAL(0x00708610, void **)[0])(name, a2, 0x400d, a3, a4, a5, a6, -1, 0, (void *)0x005039A9,
+    s32 result = ((PlayFn)RE_GLOBAL(0x00708610, void **)[0])(name, a2, 0x400d, a3, a4, a5, a6, -1, 0, (void *)RE_CODE(0x005039A9),
                                                              abs7, 1000000, 1000000);
     Bl16_Config_s3(1, 0, 0);
     ((void(__cdecl *)(void))mod[0x14 / 4])();

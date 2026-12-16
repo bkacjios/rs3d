@@ -428,7 +428,7 @@ RE_HOOK(0x00568D10, hal_QuatMul);
 static inline x87 crt_CIacos(x87 x)
 {
     x87 r;
-    __asm__ volatile("call *%2" : "=t"(r) : "0"(x), "r"(0x005a3e10)
+    __asm__ volatile("call *%2" : "=t"(r) : "0"(x), "r"(RE_CODE(0x005A3E10))
                      : "eax", "ecx", "edx", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)", "memory", "cc");
     return r;
 }

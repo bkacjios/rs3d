@@ -46,6 +46,7 @@
 // runs): set RE_DISABLE=name1,name2 or RE_DISABLE=all in the environment.
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct re_HookReg {
@@ -53,6 +54,7 @@ typedef struct re_HookReg {
     void* replacement;           // our function
     const char* name;            // for logs and RE_DISABLE
     struct re_HookReg* next;
+    bool pointersOnly;           // library function (RE_DIRECT, src/re/libs.c): redirect pointers, write no JMP
 } re_HookReg;
 
 // Adds `h` to the hook list (RE_HOOK does this from a constructor at DLL load).
@@ -80,7 +82,7 @@ void ApplyVariantPatches(void);
 //   ON   every hooked address is a linker symbol `re_fn_0xADDR` (an alias of the replacement), so our code calls our
 //        code directly. At load, RedirectPointers rewrites the EXE's own pointers to hooked functions (found through
 //        its relocation table), so a function has one address everywhere: ours. Functions that only exist in the EXE
-//        (CRT, zlib, libjpeg, imports) get a stub in src/re/orig_calls.c.
+//        (CRT, zlib, libjpeg, imports) are mapped to their replacements in src/re/libs.c.
 //
 // The address must be written as 0x + 8 upper-case digits in RE_HOOK, RE_FUNC and RE_CODE: it is the symbol name.
 #ifdef RE_DIRECT

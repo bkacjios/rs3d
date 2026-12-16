@@ -33,9 +33,12 @@ functions are decompiled, `src/re/variants.c` applies the same bytes at load:
 - `-DRE_FIXES=ON`: use our own safer variants where the original crashes, reads uninitialised stack or
   needs the setjmp/longjmp trick (`#ifdef RE_FIXES ... #else <original> #endif`). Default OFF = the original
   behaviour. The list is `docs/deviations.md`.
-- `-DRE_DIRECT=ON`: first stage of the standalone EXE, default OFF. Our functions call each other directly (linker symbols
+- `-DRE_DIRECT=ON`: first two stages of the standalone EXE, default OFF. Our functions call each other directly (linker symbols
   `re_fn_0xADDR`) instead of through the hooked original addresses, and at load the original data's function pointers
-  are redirected to ours. Functions that only exist in the EXE are listed in `src/re/orig_calls.c`.
+  are redirected to ours. The libraries the game was linked with are replaced too (`src/re/libs.c`): the compiler's C
+  library, with the parts of the MSVC 5 debug CRT that the game can notice rewritten in `include/re/libs_crt.h`, and the
+  original sources of zlib 1.0.9 and libjpeg 6b in `third_party/` with INSANE's changes (marked `INSANE:`). Checked
+  against the EXE's own library code with `tools/insane/diff/run_libs.sh`. The EXE still provides the data and the start-up.
 - `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
 
 ## Layout
@@ -192,5 +195,5 @@ Updated by the pre-commit hook on every commit (`tools/progress.py`; enable once
 | Audio: MusyX music, DirectSound, voice | audio | 572 | 572 | 100.0% |
 | Front end: menus, pilot profiles, briefings | frontend | 383 | 383 | 100.0% |
 | INSANE engine runtime: data bundles, files, scripts, video | insane | 510 | 510 | 100.0% |
-| Fett: PC shell UI, GUI windows, image readers | fett | 835 | 835 | 100.0% |
-| **Total** | | **4297** | **4297** | **100.0%** |
+| Fett: PC shell UI, GUI windows, image readers | fett | 839 | 839 | 100.0% |
+| **Total** | | **4301** | **4301** | **100.0%** |

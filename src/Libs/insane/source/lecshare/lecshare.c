@@ -30,7 +30,7 @@ enum { kMaxEntries = 0x200 };
 // The "LECMODULE" literals: each function uses its own copy in the original.
 static const char kLecModule[] = "LECMODULE";
 
-RE_FUNC(0x005A2B90, int, __cdecl, game_tolower, (int c));
+RE_FUNC(0x005A2B90, int, __cdecl, game_toupper, (int c));
 RE_FUNC(0x0059EC20, char *, __cdecl, game_strcat, (char *dst, const char *src));
 
 // Declarations of the functions below (all hooked; calls go straight to the C++ versions).
@@ -441,7 +441,7 @@ char *__cdecl LecShare_ConfigLookup(const char *name, const char *cfg)
 
         // Compare the key with name.
         const char *q = name;
-        while (*p && *q && game_tolower(*q) == game_tolower(*p)) {
+        while (*p && *q && game_toupper(*q) == game_toupper(*p)) {
             q++;
             p++;
         }
@@ -528,8 +528,8 @@ s32 __cdecl LecShare_StrICmp(const char *a, const char *b)
 {
     s32 diff = -1;
     while (*a || *b) {
-        diff = game_tolower(*a++);
-        diff -= game_tolower(*b++);
+        diff = game_toupper(*a++);
+        diff -= game_toupper(*b++);
         if (diff != 0)
             return diff;
     }
@@ -544,8 +544,8 @@ s32 __cdecl LecShare_StrNICmp(const char *a, const char *b, s32 n)
     while (n != 0) {
         if (*a == '\0' && *b == '\0')
             break;
-        diff = game_tolower(*a++);
-        diff -= game_tolower(*b++);
+        diff = game_toupper(*a++);
+        diff -= game_toupper(*b++);
         n--;
         if (diff != 0)
             return diff;

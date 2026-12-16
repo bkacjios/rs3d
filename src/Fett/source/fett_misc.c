@@ -8,7 +8,7 @@
 #include "fett/fett.h"
 
 RE_FUNC(0x005A24A0, int, __cdecl, Crt_Sscanf, (const char *buf, const char *fmt, ...));
-RE_FUNC(0x005A2B90, int, __cdecl, Crt_Tolower, (int c));
+RE_FUNC(0x005A2B90, int, __cdecl, Crt_Toupper, (int c));
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH, (s32 x, s32 y, s32 w, s32 h));
 RE_FUNC(0x00504700, s32, __cdecl, dbs_RecordSeek, (void *rec, s32 index, s32 mode));
@@ -134,7 +134,7 @@ s32 __cdecl FettApi_strstri(s32 text, s32 needle)
         for (;; i++) {
             if (i >= len)
                 return (s32)t;
-            if (Crt_Tolower(t[i]) != Crt_Tolower(n[i]))
+            if (Crt_Toupper(t[i]) != Crt_Toupper(n[i]))
                 break;
         }
     }

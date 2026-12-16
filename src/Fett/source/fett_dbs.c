@@ -450,7 +450,7 @@ RE_HOOK(0x00504FA7, dbs_IndexCreate);
 // ---- prc_SortDatabase / prc_FilterDatabase --------------------------------------------------------------------------
 RE_FUNC(0x00505849, s32, __cdecl, dbs_strcmpi, (const char *a, const char *b));      // "strcmpi" native (fett_small3.c)
 RE_FUNC(0x005055C0, void, __cdecl, dbs_WriteRecord, (void *file, void *db, s32 record, s32 fields));   // CSV row writer
-RE_FUNC(0x005A2B90, s32, __cdecl, dbs_Tolower, (s32 c));
+RE_FUNC(0x005A2B90, s32, __cdecl, dbs_Toupper, (s32 c));
 #define g_prcInDir    ((char *)0x006AE118)   // input / output file chosen with the dialogs (dir + name)
 #define g_prcInName   ((char *)0x006AE1E0)
 #define g_prcOutDir   ((char *)0x006AE220)
@@ -589,7 +589,7 @@ s32 __cdecl prc_FilterDatabase(const char *dir, const char *name, const char *ou
             case 1: hit = hit != 0; break;
             case 2: hit = hit < 0; break;
             case 3: hit = hit > 0; break;
-            case 4: hit = dbs_Tolower(g_prcField[0]) == dbs_Tolower(g_prcLast[0]); break;
+            case 4: hit = dbs_Toupper(g_prcField[0]) == dbs_Toupper(g_prcLast[0]); break;
             }
             if (hit != 0) {
                 written++;
