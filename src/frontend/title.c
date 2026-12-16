@@ -123,6 +123,52 @@ void __cdecl Star_Init(u32* s, u32 a, u32 b, u32 c)
 }
 RE_HOOK(0x00452FE3, Star_Init);
 
+// A star's two meshes (s[1], s[2]) are double buffers: +0xc points to a data block (+8 width, +0xa
+// rows, +0xc a u16 plane), +0x14 is a second u16 plane; each plane has `rows` lines of `width` entries.
+// Swap column `col` of both planes between the two meshes.
+static void Star_SwapColumn(u8** s, s32 width, s32 col)
+{
+    for (u16 j = 0; j < *(u16*)(*(u8**)(s[1] + 0xc) + 0xa); j++) {
+        u32 idx = (u32)j * width + col;
+        u16 t = (*(u16**)(*(u8**)(s[1] + 0xc) + 0xc))[idx];
+        (*(u16**)(*(u8**)(s[1] + 0xc) + 0xc))[idx] = (*(u16**)(*(u8**)(s[2] + 0xc) + 0xc))[idx];
+        (*(u16**)(*(u8**)(s[2] + 0xc) + 0xc))[idx] = t;
+        t = (*(u16**)(s[1] + 0x14))[idx];
+        (*(u16**)(s[1] + 0x14))[idx] = (*(u16**)(s[2] + 0x14))[idx];
+        (*(u16**)(s[2] + 0x14))[idx] = t;
+    }
+}
+
+// 00453027: advance a star's sweep time by 10.5 per second. Mode 0 (+0xc) reveals column
+// ftol(t) - 2 from the left, mode 1 column width - (ftol(t) - 1); when the column changes it is swapped
+// between the two meshes and remembered in s[4]. Returns true once the sweep has run off the end.
+bool __cdecl Star_Update(f32* s, f32 dt)
+{
+    bool done = false;
+    u8** m = (u8**)s;
+    s32 width = *(u16*)(*(u8**)(m[1] + 0xc) + 8);
+    Starfield_BuildMesh(s);
+    s[0] = (f32)((long double)dt * 10.5f + s[0]);
+    if (*(u8*)(s + 3) == 0) {
+        s32 col = (s32)s[0] - 2;
+        if (col != ((s32*)s)[4] && col >= 0 && col < width) {
+            Star_SwapColumn(m, width, col);
+            ((s32*)s)[4] = col;
+        }
+        done = (s32) * (u16*)(*(u8**)(m[1] + 0xc) + 8) <= col;
+    } else if (*(u8*)(s + 3) == 1) {
+        s32 col = width - ((s32)s[0] - 1);
+        if (col != ((s32*)s)[4] && col >= 0 && col < width) {
+            Star_SwapColumn(m, width, col);
+            ((s32*)s)[4] = col;
+        }
+        if (col < 0)
+            done = true;
+    }
+    return done;
+}
+RE_HOOK(0x00453027, Star_Update);
+
 RE_FUNC(0x0045D488, s32, __cdecl, Audio_PushGroup, (u16 groupId));
 RE_FUNC(0x0045D4B4, s32, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
 RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
