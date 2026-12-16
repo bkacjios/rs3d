@@ -439,3 +439,28 @@ void __cdecl FettMapNode_Layout(FettObject *obj, s32 scale, s32 force)
     FIELD(obj, 0x44c) = 1;
 }
 RE_HOOK(0x004F665C, FettMapNode_Layout);
+
+RE_FUNC(0x005309E0, void, __cdecl, Bitmap_DrawLine_m, (InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, u32 color));
+// 005323b0 is really a filled ellipse with 7 arguments (bitdraw.c names it Bitmap_FrameRectBevel, 8 parameters).
+RE_FUNC(0x005323B0, void, __cdecl, Bitmap_FillEllipse_m, (InsaneBitmap *bm, InsaneRect *clip, s32 x0, s32 y0, s32 x1, s32 y1, u32 color));
+
+// 004f6b3b: MAPNODE draw (not while a navmap is active): the lines to the linked nodes (colour +0x258), the node
+// disc (radius +0x25c, colour +0x254) and the name +0x1e8 at the label offset (+0x260 / +0x264, colour +0x250).
+// Alignment of the name: flag 2 = 1 (centred), else flag 1 = 2, else 0.
+s32 __cdecl FettMapNode_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
+{
+    if (g_navMapCount != 0)
+        return 0;
+    s32 cx = obj->rect.x + obj->rect.w / 2, cy = obj->rect.y + obj->rect.h / 2;
+    for (s32 i = 0; i < FIELD(obj, 0x278); i++) {
+        if (FIELD(obj, 0x40c + i * 4) >= 0 && FIELD(obj, 0x42c + i * 4) >= 0)
+            Bitmap_DrawLine_m(dst, clip, cx, cy, FIELD(obj, 0x40c + i * 4), FIELD(obj, 0x42c + i * 4), FIELD(obj, 0x258));
+    }
+    s32 radius = FIELD(obj, 0x25c);
+    Bitmap_FillEllipse_m(dst, clip, cx - radius, cy - radius, cx + radius, cy + radius, FIELD(obj, 0x254));
+    s32 align = (FIELD(obj, 0x24c) & 2) != 0 ? 1 : ((FIELD(obj, 0x24c) & 1) != 0 ? 2 : 0);
+    ((FettDrawTextFn)g_textSvc_m[6])(-1, dst, clip, cx + FIELD(obj, 0x260), cy + FIELD(obj, 0x264), FIELD(obj, 0x250), 0, align,
+                                     0, FCHARS(obj, 0x1e8));
+    return 0;
+}
+RE_HOOK(0x004F6B3B, FettMapNode_Draw);

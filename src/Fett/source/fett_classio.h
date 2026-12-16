@@ -59,3 +59,15 @@ static inline char *FettSkipTokens(char *line, s32 n)
 {
     return (char *)str_SkipTokens((s32)line, n);
 }
+
+// Helpers of the Draw slots (not decompiled yet): rectangle clip, object shade fill and editor selection frame.
+// Shade / frame: (object, destination bitmap, clip rectangle, x, y, w, h, alpha 0..255).
+RE_FUNC(0x005507E3, s32, __cdecl, Fett_RectIntersect, (InsaneRect *out, const InsaneRect *a, const InsaneRect *b));
+RE_FUNC(0x004F09A7, void, __cdecl, Fett_DrawShade,
+        (FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 alpha));
+RE_FUNC(0x004F0C44, void, __cdecl, Fett_DrawEditorFrame,
+        (FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 alpha));
+#define g_fettTextSvc RE_GLOBAL(0x0070862C, void **)   // text service: [2] width, [3] height, [6] draw text (10 args)
+// [6](font -1 = current, dst, clip, x, y, ?, ?, 0x40, 0, text): draws `text` with its vertical centre at y
+typedef void(__cdecl *FettDrawTextFn)(s32 font, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, s32 a, s32 b, s32 c, s32 d,
+                                      const char *text);

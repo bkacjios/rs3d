@@ -118,3 +118,38 @@ s32 __cdecl FettRadio_WriteScript(void *file, FettObject *obj, s32 indent)
     return 0;
 }
 RE_HOOK(0x004FA0DD, FettRadio_WriteScript);
+
+// 004fa683: RADIO draw: the shade and editor frame, then one line per entry: the caption (+0x1e0 when the line is
+// the selected one +0x228, else +0x1f5) at the left and the entry's own text (a slice of +0x20c, temporarily
+// terminated in place) after the caption column (+0x230). Line height +0x22c, entry count +0x234.
+// The original hands its own rectangle (uninitialised when clip was null) to the text drawing: the C version
+// always computes the rectangle and intersects only when a clip is given.
+s32 __cdecl FettRadio_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
+{
+    InsaneRect vis;
+    vis.x = obj->rect.x - obj->unk_068 - obj->unk_064;
+    vis.y = obj->rect.y - obj->unk_068 - obj->unk_064;
+    vis.w = obj->rect.w + (obj->unk_068 + obj->unk_064) * 2;
+    vis.h = obj->rect.h + (obj->unk_068 + obj->unk_064) * 2;
+    if (clip != 0) {
+        s32 r = Fett_RectIntersect(&vis, &vis, clip);
+        if (r != 0)
+            return r;
+    }
+    Fett_DrawShade(obj, dst, &vis, obj->rect.x, obj->rect.y, obj->rect.w, obj->rect.h, obj->unk_074 >> 24);
+    Fett_DrawEditorFrame(obj, dst, &vis, obj->rect.x, obj->rect.y, obj->rect.w, obj->rect.h, obj->unk_06c >> 24);
+    for (s32 i = 0; i < FIELD(obj, 0x234); i++) {
+        s32 lineY = obj->rect.y + i * FIELD(obj, 0x22c) + 7 + FIELD(obj, 0x22c) / 2;
+        ((FettDrawTextFn)g_fettTextSvc[6])(-1, dst, &vis, obj->rect.x + 7, lineY, FIELD(obj, 0x214), FIELD(obj, 0x218),
+                                           0x40, 0, i == FIELD(obj, 0x228) ? FCHARS(obj, 0x1e0) : FCHARS(obj, 0x1f5));
+        char *text = (char *)FIELD(obj, 0x20c);
+        s32 end = FIELD(obj, 0x238 + i * 4) + FIELD(obj, 0x288 + i * 4);
+        char saved = text[end];
+        text[end] = 0;
+        ((FettDrawTextFn)g_fettTextSvc[6])(-1, dst, &vis, obj->rect.x + FIELD(obj, 0x230) + 0xe, lineY, FIELD(obj, 0x214),
+                                           FIELD(obj, 0x218), 0x40, 0, text + FIELD(obj, 0x238 + i * 4));
+        text[end] = saved;
+    }
+    return 0;
+}
+RE_HOOK(0x004FA683, FettRadio_Draw);

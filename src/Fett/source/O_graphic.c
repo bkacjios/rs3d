@@ -210,3 +210,58 @@ void __cdecl FettGraphic_Layout(FettObject *obj, s32 scale, s32 force, s32 ticks
     FIELD(obj, 0xb54) = style;
 }
 RE_HOOK(0x004FF94D, FettGraphic_Layout);
+
+RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit_g, (InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
+RE_FUNC(0x0052EE70, void, __cdecl, Bitmap_BlendBlit_g,
+        (InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette, s16 alpha));
+
+// 004fffd7: GRAPHIC draw. The object's rectangle grown by the margins and moved by the layout offset (+0xb48 /
+// +0xb4c) is clipped to `clip`; draws the shade and the editor frame, then the current frame (frame +0xb60, plus the
+// +0xb5c offset when the hover / pressed styles apply) of the image +0x1e0 (BITMAP service slot 7: handle, frame, 5)
+// with the palette at +0x308, or +0x708 for the highlighted state, blended when the level +0xb50 is below 0xfe or
+// flags 0x1004 are set. Frames are not drawn in play mode (flags 0xe00 == 0x800 together with 4).
+// The original passes its own rectangle as clip even when `clip` was null (then it is uninitialised): the C version
+// always computes the rectangle, and only intersects it with `clip` when one is given.
+s32 __cdecl FettGraphic_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
+{
+    InsaneRect vis;
+    s32 grow = obj->unk_068 + obj->unk_064;
+    vis.x = obj->rect.x - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb48);
+    vis.y = obj->rect.y - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb4c);
+    vis.w = obj->rect.w + grow * 2;
+    vis.h = obj->rect.h + grow * 2;
+    if (clip != 0) {
+        s32 r = Fett_RectIntersect(&vis, &vis, clip);
+        if (r != 0)
+            return r;
+    }
+    Fett_DrawShade(obj, dst, &vis, obj->rect.x + FIELD(obj, 0xb48), obj->rect.y + FIELD(obj, 0xb4c), obj->rect.w,
+                         obj->rect.h, ((u32)FIELD(obj, 0xb50) * (obj->unk_074 >> 24)) >> 8);
+    Fett_DrawEditorFrame(obj, dst, &vis, obj->rect.x + FIELD(obj, 0xb48), obj->rect.y + FIELD(obj, 0xb4c),
+                               obj->rect.w, obj->rect.h, ((u32)FIELD(obj, 0xb50) * (obj->unk_06c >> 24)) >> 8);
+    if ((obj->flags & 0xe00) == 0x800 && (obj->flags & 4) != 0)
+        return 0;
+    if (FIELD(obj, 0x1e0) == 0)
+        return 0;
+
+    s32 frameOffset = 0;
+    if ((FIELD(obj, 0xb34) & 0x80) != 0 && (FIELD(obj, 0xb54) & 1) != 0)
+        frameOffset += FIELD(obj, 0xb5c);
+    if ((FIELD(obj, 0xb34) & 0x400) != 0 && (FIELD(obj, 0xb54) & 2) != 0)
+        frameOffset += FIELD(obj, 0xb5c);
+    InsaneBitmap *img = ((InsaneBitmap * (__cdecl *)(s32, s32, s32)) g_fettImgSvc[0x1c / 4])(
+        FIELD(obj, 0x1e0), FIELD(obj, 0xb60) + frameOffset, 5);
+    if (img == 0)
+        return 0;
+    u32 *palette = (((FIELD(obj, 0xb34) & 0x100) != 0 && (FIELD(obj, 0xb54) & 1) != 0) ||
+                    ((FIELD(obj, 0xb34) & 0x800) != 0 && (FIELD(obj, 0xb54) & 2) != 0))
+                       ? (u32 *)FPTR(obj, 0x708)
+                       : (u32 *)FPTR(obj, 0x308);
+    if (FIELD(obj, 0xb50) < 0xfe || (FIELD(obj, 0xb34) & 0x1004) != 0)
+        Bitmap_BlendBlit_g(dst, &vis, obj->rect.x + FIELD(obj, 0xb48), obj->rect.y + FIELD(obj, 0xb4c), img, palette,
+                           (s16)FIELD(obj, 0xb50));
+    else
+        Bitmap_Blit_g(dst, &vis, obj->rect.x + FIELD(obj, 0xb48), obj->rect.y + FIELD(obj, 0xb4c), img, palette);
+    return 0;
+}
+RE_HOOK(0x004FFFD7, FettGraphic_Draw);

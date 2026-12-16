@@ -115,3 +115,61 @@ void __cdecl FettScroll_Layout(FettObject *obj, s32 scale, s32 force)
     FIELD(obj, 0xb24) = y;
 }
 RE_HOOK(0x004F4757, FettScroll_Layout);
+
+RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect_s, (InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
+
+// 004f499b: SCROLL draw: shade, editor frame, then the visible rows (up to 500 text pointers at +0x1e8, row height
+// +0x9c8, text offset +0x9dc / 2) inside the list rectangle (+0xb08, moved by the layout offset +0xb20 / +0xb24).
+// The selected row (+0x9e4, unless flag 0x10) uses the colour +0x1e0 and, without flag 0x20, a filled background
+// of colour +0x1e4. Column alignment: +0x9bc flag 1 = right, 2 = centred, else left. Finally redraws the scroll bar.
+// The original passes its rectangle on even when `clip` was null (then it is uninitialised); the C version always
+// computes it and intersects only when a clip is given.
+s32 __cdecl FettScroll_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
+{
+    InsaneRect vis;
+    s32 grow = obj->unk_068 + obj->unk_064;
+    vis.x = obj->rect.x - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb20);
+    vis.y = obj->rect.y - obj->unk_068 - obj->unk_064 + FIELD(obj, 0xb24);
+    vis.w = obj->rect.w + grow * 2;
+    vis.h = obj->rect.h + grow * 2;
+    if (clip != 0) {
+        s32 r = Fett_RectIntersect(&vis, &vis, clip);
+        if (r != 0)
+            return r;
+    }
+    Fett_DrawShade(obj, dst, &vis, obj->rect.x + FIELD(obj, 0xb20), obj->rect.y + FIELD(obj, 0xb24), obj->rect.w, obj->rect.h,
+                   ((u32)FIELD(obj, 0xb28) * (obj->unk_074 >> 24)) >> 8);
+    Fett_DrawEditorFrame(obj, dst, &vis, obj->rect.x + FIELD(obj, 0xb20), obj->rect.y + FIELD(obj, 0xb24), obj->rect.w,
+                         obj->rect.h, ((u32)FIELD(obj, 0xb28) * (obj->unk_06c >> 24)) >> 8);
+    FIELD(obj, 0xb08) += FIELD(obj, 0xb20);
+    FIELD(obj, 0xb0c) += FIELD(obj, 0xb24);
+    Fett_RectIntersect(&vis, &vis, (InsaneRect *)FPTR(obj, 0xb08));
+    s32 rowY = FIELD(obj, 0xb0c);
+    for (s32 i = 0; i < 500 && FIELD(obj, 0x1e8 + i * 4) != 0; i++) {
+        u32 color;
+        if (FIELD(obj, 0xb04) + i == FIELD(obj, 0x9e4) && (FIELD(obj, 0x9bc) & 0x10) == 0) {
+            color = ((u32)FIELD(obj, 0x1e0) & 0xffffff) | ((u32)(u8)FIELD(obj, 0xb28) << 24);
+            if ((FIELD(obj, 0x9bc) & 0x20) == 0)
+                Bitmap_FillRect_s(dst, &vis, FIELD(obj, 0xb08), rowY, FIELD(obj, 0xb10), FIELD(obj, 0x9c8), FIELD(obj, 0x1e4));
+        } else {
+            color = (obj->color & 0xffffff) | ((u32)(u8)FIELD(obj, 0xb28) << 24);
+        }
+        const char *text = (const char *)FIELD(obj, 0x1e8 + i * 4);
+        s32 y = rowY + FIELD(obj, 0x9dc) / 2;
+        if ((FIELD(obj, 0x9bc) & 1) != 0)
+            ((FettDrawTextFn)g_fettTextSvc[6])(-1, dst, &vis, FIELD(obj, 0xb08) + FIELD(obj, 0xb10), y, color,
+                                               obj->unk_074, 2, 0, text);
+        else if ((FIELD(obj, 0x9bc) & 2) != 0)
+            ((FettDrawTextFn)g_fettTextSvc[6])(-1, dst, &vis, FIELD(obj, 0xb08) + FIELD(obj, 0xb10) / 2, y, color,
+                                               obj->unk_074, 1, 0, text);
+        else
+            ((FettDrawTextFn)g_fettTextSvc[6])(-1, dst, &vis, FIELD(obj, 0xb08), y, color, obj->unk_074, 0, 0, text);
+        rowY += FIELD(obj, 0x9c8);
+    }
+    FIELD(obj, 0xb08) -= FIELD(obj, 0xb20);
+    FIELD(obj, 0xb0c) -= FIELD(obj, 0xb24);
+    if (FIELD(obj, 0xb18) != 0)
+        ((void(__cdecl *)(s32, s32, s32))RE_GLOBAL(0x00708640, void **)[0x3c / 4])(FIELD(obj, 0xb18), 0, 0);
+    return 0;
+}
+RE_HOOK(0x004F499B, FettScroll_Draw);
