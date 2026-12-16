@@ -194,7 +194,7 @@ RE_FUNC(0x004DBF00, void, __cdecl, PC_StartShell, (void));
 RE_FUNC(0x004DC052, void, __cdecl, FettMain_ShutdownFett, (void));
 RE_FUNC(0x004DC09A, u16, __cdecl, FettMain_FruteLoop, (u32 arg, u32 freeMask));
 RE_FUNC(0x004D9D92, u32, __cdecl, AddCraft_LoadKoelsch, (u32 arg));
-RE_FUNC(0x0043CB2D, u32, __cdecl, Frontend_DebugMenu, (u8 kind, const char* title));
+u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title);
 RE_FUNC(0x0044AEA0, void, __cdecl, Title_Run, (u8 arg0, u8 mode));
 RE_FUNC(0x00457046, void, __cdecl, Tally_Run, (u8 arg0, void* stats, u8 level, u8 arg));
 RE_FUNC(0x0043EC30, void, __cdecl, Scroller_Run, (u8 arg0, u8 chapter));
@@ -502,11 +502,106 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
 RE_HOOK(0x0043C230, Frontend_Run);
 
 // 0043d4f4
-u32 __cdecl Frontend_ReturnZero(void)
+__attribute__((noipa)) u32 __cdecl Frontend_ReturnZero(void)
 {
     return 0;
 }
 RE_HOOK(0x0043D4F4, Frontend_ReturnZero);
+
+RE_FUNC(0x0056F5C0, void, __fastcall, hal_DebugPrint, (const char* text));
+RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
+RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
+RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
+RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (void* m));
+RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
+RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+u32 __cdecl Input_GetMenuKeys(u32 player);
+void __cdecl Input_PollMenu(void);
+
+// 0043cb2d: the debug text menu run before the real front end: a list of choices printed with hal_DebugPrint,
+// up/down (0x200800 / 0x100400) move the cursor ('>'), select/back (0x5000) leaves. Returns the chosen index.
+// kind: 1 levels (text 0..0x12), 2 cutscenes (text 0x18..), 3 difficulties (text 0x14..; the cursor starts at
+// Frontend_ReturnZero(), kind 3 also prints the hard-wired difficulty note), 4 ALPHA..DELTA, 5 INTRO/EXTRO/SPECIAL.
+// Quirk: the original passes the first game info byte to Frontend_ReturnZero, which takes no argument.
+u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title)
+{
+    const char* greek[4] = {"ALPHA", "BETA", "GAMMA", "DELTA"};
+    const char* scenes[3] = {"INTRO", "EXTRO", "SPECIAL"};
+    const char* items[0x13] = {0};
+    char line[0x100];
+    char note[0x100];
+    u32 last = 0;
+    u32 sel = 0;
+
+    hal_MtxIdentity((void*)0x005F1054);
+    switch (kind) {
+    case 1:
+        last = 0x12;
+        for (u32 i = 0; i <= last; i++)
+            items[i] = TextRes_GetString(i);
+        break;
+    case 2:
+        last = 8;
+        for (u32 i = 0; i <= last; i++)
+            items[i] = TextRes_GetString(i + 0x18);
+        break;
+    case 3:
+        last = 3;
+        for (u32 i = 0; i <= last; i++)
+            items[i] = TextRes_GetString(i + 0x14);
+        sel = Frontend_ReturnZero();
+        break;
+    case 4:
+        last = 3;
+        for (u32 i = 0; i <= last; i++)
+            items[i] = greek[i];
+        break;
+    case 5:
+        last = 2;
+        for (u32 i = 0; i <= last; i++)
+            items[i] = scenes[i];
+        break;
+    }
+
+    for (;;) {
+        crt_rand();
+        gsys_PollInput();
+        Input_PollMenu();
+        hal_IsRenderReady();
+        hal_BeginFrame();
+        hal_DebugPrint("\nROGUE SQUADRON\n");
+        hal_DebugPrint("Copyright (C) 1998");
+        hal_DebugPrint("LucasArts Entertainment Co. LLC\n");
+        hal_DebugPrint(title);
+        for (u32 i = 0; i <= last; i++) {
+            crt_sprintf(line, " %s", items[i]);
+            if (i == sel)
+                line[0] = '>';
+            hal_DebugPrint(line);
+        }
+        if (kind == 3) {
+            const char* now = TextRes_GetString(Frontend_ReturnZero() + 0x14);
+            const char* name = TextRes_GetString(g_GameInfo.level);
+            crt_sprintf(note, "\nNOTE: HARDWIRED DIFFICULTY FOR\n      %s\n      IS %s", name, now);
+            hal_DebugPrint(note);
+        }
+        if (Input_GetMenuKeys(0) & 0x200800)
+            sel = sel == 0 ? last : sel - 1;
+        if (Input_GetMenuKeys(0) & 0x100400)
+            sel = sel == last ? 0 : sel + 1;
+        if (Input_GetMenuKeys(0) & 0x5000)
+            break;
+        hal_RenderView((void*)0x005F1028);
+        hal_TerminateFrameDL();
+        hal_EndFrame();
+    }
+    hal_BackendEndScene();
+    return sel;
+}
+RE_HOOK(0x0043CB2D, Frontend_DebugMenu);
 
 RE_FUNC(0x0056A0F0, u32, __fastcall, hal_GetFrameTiming, (HalFrameTiming* out));
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));

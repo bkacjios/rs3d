@@ -36,6 +36,17 @@ RE_FUNC(0x0059ED00, u32, __cdecl, crt_strlen, (const char* s));
 RE_FUNC(0x00428A72, void, __cdecl, Frontend_NoOp2, (void));
 
 // 0045d066, 0045d06b
+// 00453d67, 004542ea, 00454746: stubs whose bodies were compiled out (the code behind the early jump is dead).
+// NoOp3 returns 0, NoOp4 leaves its second argument (low byte) in eax, NoOp5 returns nothing. All called by Title_Run.
+// NOT hooked: tools/missions/audit_hooks.py reports a false `ret` mismatch because the original's ret is in the shared tail
+// outside the stub's own address range (the hooks would be safe: 55 8b ec 83 ec ... jmp to the epilogue).
+u32 __cdecl Title_NoOp3(void) { return 0; }
+u32 __cdecl Title_NoOp4(u32 a, u32 b)
+{
+    (void)a;
+    return b & 0xff;
+}
+void __cdecl Title_NoOp5(void) {}
 void __cdecl Title_NoOp6(void) {}
 RE_HOOK(0x0045D066, Title_NoOp6);
 void __cdecl Title_NoOp7(void) {}

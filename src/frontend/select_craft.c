@@ -54,7 +54,7 @@ void __cdecl Hangar_Shutdown(void)
 RE_HOOK(0x004435E3, Hangar_Shutdown);
 
 // 00446f39: set byte +0x27 of every 0x28-byte entry of a list (entries at +8, count at +0xc)
-void __cdecl Hangar_SetEntryFlag(u8* list, u8 flag)
+__attribute__((noipa)) void __cdecl Hangar_SetEntryFlag(u8* list, u8 flag)
 {
     u8* e = *(u8**)(list + 8);
     for (u32 i = 0; i < *(u32*)(list + 0xc); i++) {
@@ -203,7 +203,7 @@ RE_FUNC(0x0042896B, u8, __cdecl, Fade_Update, (LayerPool* pool, const s32* scree
 RE_FUNC(0x0042895A, u8, __cdecl, Fade_IsActive, (void));
 RE_FUNC(0x0043EA9E, u8, __cdecl, SpeechQueue_Update, (SpeechQueue* q, f32 dt));
 RE_FUNC(0x00443B88, void, __cdecl, Hangar_Draw, (u32 frame));
-RE_FUNC(0x00443637, void, __cdecl, Hangar_UpdateLights, (void));
+void __cdecl Hangar_UpdateLights(void);
 RE_FUNC(0x0043DA43, u8, __cdecl, Frustum_TestBox, (u32* view, HalMatrix* m, f32* min, f32* max, s8 skipDepth));
 RE_FUNC(0x0044624C, void, __cdecl, Hangar_DrawObjects, (void));
 f32 __cdecl Frontend_GetFrameDelta(void);
@@ -236,6 +236,102 @@ void __cdecl Hangar_UpdateVisible(u32 idx)
     e[0x259] = 1;
 }
 RE_HOOK(0x0044341D, Hangar_UpdateVisible);
+
+RE_FUNC(0x00568670, void, __thiscall, hal_MtxSetScale, (HalMatrix* m, f32 sx, f32 sy, f32 sz));
+RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005686B0, void, __thiscall, hal_MtxRotateX, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568790, void, __thiscall, hal_MtxRotateY, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00568870, void, __thiscall, hal_MtxRotateZ, (HalMatrix* m, f32 deg));
+RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* view, HalMatrix* m, HalVec3* center, f32 radius, f32* out));
+RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
+
+#define HANGAR_LIGHT_ENTRY RE_ARRAY(0x005F1B88, u8)      // [8] hangar entry of each floor light
+#define HANGAR_ENTRY_KIND  RE_ARRAY(0x005F1A58, u8)      // per entry: kind (6 and 8 are optional ones)
+#define HANGAR_LIGHT_SIZE  ((const f32*)0x005F1BA0)      // [8][3] light scales (x at +0, z at +8)
+#define g_HangarLightY     RE_ARRAY(0x00648410, f32)     // [8] last height used to set the light's glow
+#define g_HangarOptionA    RE_GLOBAL(0x006482F8, u8)
+#define g_HangarOptionB    RE_GLOBAL(0x00648694, u8)
+#define g_HangarObjCount   RE_GLOBAL(0x006484DC, u16)
+
+// push a node on the front of the hangar view's node list (+0 next, +4 prev)
+static void Hangar_LinkNode(u8* node)
+{
+    *(u32*)node = g_HangarView[0];
+    if (g_HangarView[0] != 0)
+        *(u32*)(*(u32*)node + 4) = (u32)node;
+    *(u32*)(node + 4) = 0;
+    g_HangarView[0] = (u32)node;
+}
+
+// 00443637: place the floor lights (the first 8 entries' flat light quads, node at entry+0x48) under the craft
+// positions and the shadow/marker nodes of every entry flagged 0xc0; whatever is in the view is linked in.
+// Per light: when the entry's height changed its glow brightness (list at entry+0xd8) follows
+// ((y - 26) / 3.35 * 128 + 130); scale is the light's x/z size (table 0x5f1ba0), y is fixed at 29.35.
+// Entries of kind 6 / 8 are skipped while their option flag is off.
+void __cdecl Hangar_UpdateLights(void)
+{
+    for (u8 i = 0; i < 8; i++) {
+        u8 idx = HANGAR_LIGHT_ENTRY[i];
+        u8* ent = g_HangarEntries + (u32)idx * 0x260;
+        u8* node = ent + 0x48;
+        f32 pos[3];
+        f32 sizeX, sizeZ, radius;
+        f32 depth;
+        pos[0] = *(f32*)(ent + 0xc);
+        pos[1] = *(f32*)(ent + 0x10);
+        pos[2] = *(f32*)(ent + 0x14);
+        if (g_HangarLightY[i] < pos[1] || g_HangarLightY[i] > pos[1]) {
+            Hangar_SetEntryFlag(ent + 0xd8, (u8)(s32)(((double)pos[1] - (double)26.0f) / (double)3.3500004f * (double)128.0f +
+                                                        (double)130.0f));
+            g_HangarLightY[i] = pos[1];
+        }
+        sizeX = HANGAR_LIGHT_SIZE[i * 3];
+        sizeZ = HANGAR_LIGHT_SIZE[i * 3 + 2];
+        pos[1] = 29.35f;
+        hal_MtxSetScale((HalMatrix*)(node + 0x1c), sizeX, 1.0f, sizeZ);
+        hal_MtxRotateZ((HalMatrix*)(node + 0x1c), -*(f32*)(ent + 0x20));
+        hal_MtxRotateY((HalMatrix*)(node + 0x1c), (f32)((double)*(f32*)(ent + 0x1c) + (double)180.0f));
+        hal_MtxAddTranslation((HalMatrix*)(node + 0x1c), pos[0], pos[1], pos[2]);
+        radius = sizeX > sizeZ ? sizeX : sizeZ;
+        if (!(hal_SphereInView(g_HangarView, NULL, (HalVec3*)pos, radius, &depth) & 0xff))
+            continue;
+        if (HANGAR_ENTRY_KIND[idx] == 6 && g_HangarOptionA == 0)
+            continue;
+        if (HANGAR_ENTRY_KIND[idx] == 8 && g_HangarOptionB == 0)
+            continue;
+        Hangar_LinkNode(node);
+    }
+    for (u8 i = 0; i < g_HangarObjCount; i++) {
+        u8* ent = g_HangarEntries + (u32)i * 0x260;
+        if (!(*(u16*)(ent + 0x40) & 0xc0))
+            continue;
+        f32 pos[3];
+        volatile f32 w, d;
+        u8* node = ent + 0x48;
+        u8* box = **(u8***)(ent + 4);   // the entry's model: bounding box at +0x5c (min) / +0x68 (max)
+        pos[0] = *(f32*)(ent + 0xc);
+        pos[1] = *(f32*)(ent + 0x10);
+        pos[2] = *(f32*)(ent + 0x14);
+        w = (f32)crt_fabs((double)*(f32*)(box + 0x68) - (double)*(f32*)(box + 0x5c));
+        d = (f32)crt_fabs((double)*(f32*)(box + 0x70) - (double)*(f32*)(box + 0x64));
+        if (*(u16*)(ent + 0x40) & 0x100) {
+            w = (f32)((double)w * (double)2.5f);
+            d = (f32)((double)d * (double)2.5f);
+        }
+        if (*(u16*)(ent + 0x40) & 0x1000) {
+            w = (f32)((double)w * (double)0.35f);
+            d = (f32)((double)d * (double)0.35f);
+        }
+        hal_MtxSetScale((HalMatrix*)(node + 0x1c), w, 1.0f, d);
+        hal_MtxRotateX((HalMatrix*)(node + 0x1c), *(f32*)(ent + 0x18));
+        hal_MtxRotateY((HalMatrix*)(node + 0x1c), *(f32*)(ent + 0x1c));
+        hal_MtxRotateZ((HalMatrix*)(node + 0x1c), *(f32*)(ent + 0x20));
+        hal_MtxAddTranslation((HalMatrix*)(node + 0x1c), pos[0], 29.35f, pos[2]);
+        if (Frustum_TestBox(g_HangarView, (HalMatrix*)(node + 0x1c), (f32*)(box + 0x5c), (f32*)(box + 0x68), 0))
+            Hangar_LinkNode(node);
+    }
+}
+RE_HOOK(0x00443637, Hangar_UpdateLights);
 
 #define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
 #define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
