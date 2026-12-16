@@ -1,0 +1,9 @@
+__asm__(".weak AnimSystem_Load\nAnimSystem_Load: movl $0x45d183,%eax\n jmp *%eax\n");
+__asm__(".weak Craft_IsFlag\nCraft_IsFlag: movl $0x46ca90,%eax\n jmp *%eax\n");
+__asm__(".weak Model_LoadPackage\nModel_LoadPackage: movl $0x46fa6c,%eax\n jmp *%eax\n");
+__asm__(".weak Model_Exists\nModel_Exists: movl $0x4705eb,%eax\n jmp *%eax\n");
+__asm__(".weak Shadow_LoadMaterial\nShadow_LoadMaterial: movl $0x487710,%eax\n jmp *%eax\n");
+__asm__(".weak TexAnim_Play\nTexAnim_Play: movl $0x48c451,%eax\n jmp *%eax\n");
+__asm__(".weak TexAnim_Load\nTexAnim_Load: movl $0x48c617,%eax\n jmp *%eax\n");
+__asm__(".weak Shield_LoadPalette\nShield_LoadPalette: movl $0x4a79e2,%eax\n jmp *%eax\n");
+__asm__(".weak _memset\n_memset: movl $0x59e410,%eax\n jmp *%eax\n");

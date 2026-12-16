@@ -62,6 +62,197 @@ typedef enum ActorType ActorType;
 static inline u16 ActorType_Of(const void* a) { return *((const u16*)(a)); }
 #define ActorField(T, a, off) (*(T*)((u8*)(a) + (off)))
 
+// ---- Actor_LoadModels ---------------------------------------------------------------------------------------------
+
+s32 __cdecl Craft_IsFlag(s32 craft);                          // renderer src/main/main.c
+void __cdecl Shadow_LoadMaterial(int type);                   // renderer src/main/shadows.c
+s32 __cdecl Model_Exists(char* name);                         // simulation src/main/object.c
+u16 __cdecl TexAnim_Load(char* materialName, char* resName);  // renderer src/main/tex_anim.c
+void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);       // renderer src/main/tex_anim.c
+void* __cdecl AnimSystem_Load(const char* name);              // renderer
+void __cdecl Shield_LoadPalette(void);                        // src/Objects/Shield.c
+RE_FUNC(0x0059E470, int, __cdecl, Actor_sprintf, (char* dst, const char* fmt, ...));
+RE_FUNC(0x0046FA6C, void*, __cdecl, Actor_LoadPackage, (const char* path, const void* mask, u32 flags, u32 size));
+RE_FUNC(0x0059E410, void*, __cdecl, Actor_memset, (void* dst, int value, u32 size));
+#define g_ActorModelLoaded RE_ARRAY(0x0064C408, s8)   // 0x53 flags: the model of this actor type was loaded
+#define g_TrooperAnim      RE_ARRAY(0x007041B0, u16)  // texture animations of the walking soldiers (0xffff = none)
+
+// 0x004C0100: loads the model package of every actor type that the level uses (once per type), the animation sets
+// of the walkers and the texture animations of the soldiers. Returns 1.
+// The prefix / name pair (l3c, l38) is picked per type; a type that leaves the name alone uses the one of the previous
+// actor (the original keeps it in a local that is only cleared once; only type 0x45 can reach that, and it asserts).
+s32 __cdecl Actor_LoadModels(void)
+{
+    char path[0x28];
+    const char* name = NULL;
+    const void* tint = NULL;      // colour tint of the package (levels 6)
+    Actor_memset((void*)0x007041C0, 1, 6);
+    Actor_memset((void*)&g_ActorModelLoaded[0], 0, 0x53);
+    Actor_memset((void*)&g_TrooperAnim[0], 0xff, 0x10);
+    u8* table = (u8*)g_LevelActors;
+    for (u32 n = 0; n < *(u32*)table; n++) {
+        u8* rec = (*(u8***)(table + 4))[n];
+        const char* prefix = (const char*)0x0064C45C;
+        bool whole = true;        // load the package as one block (the shield and the power up are not)
+        tint = NULL;
+        u32 type = *(u16*)rec;
+        if (g_ActorModelLoaded[type] != 0)
+            continue;
+        g_ActorModelLoaded[type] = 1;
+        if (type - 0xc > 0x44) {
+            name = NULL;
+        } else {
+            switch (type) {
+            case 0x0c: prefix = "imp_stuff/"; name = "tiefighter"; break;
+            case 0x12: prefix = "imp_stuff/"; name = "tieinter"; break;
+            case 0x13: Shadow_LoadMaterial(0xd); prefix = "imp_stuff/"; name = "tiebomber"; break;
+            case 0x29: prefix = "imp_stuff/"; name = "tie_d"; break;
+            case 0x0d: prefix = "imp_stuff/"; name = Craft_IsFlag(4) ? "gun_turretl" : "gun_turret"; break;
+            case 0x0e: prefix = "imp_stuff/"; name = "prbdroid"; break;
+            case 0x1e: prefix = "imp_stuff/"; name = Craft_IsFlag(4) ? "mis_turret" : "mis_turretl"; break;
+            case 0x14: prefix = "gnrc_stuff/"; name = "destbuild"; break;
+            case 0x2a: prefix = "gnrc_stuff/"; name = "radardish"; break;
+            case 0x24: prefix = "imp_stuff/"; name = "shuttle"; break;
+            case 0x25: prefix = "imp_stuff/"; name = "tankdroid"; break;
+            case 0x2b: prefix = "reb_stuff/"; name = "r_transp"; break;
+            case 0x2d: prefix = "imp_stuff/"; name = "cargo01"; break;
+            case 0x3e: prefix = "imp_stuff/"; name = "assboat"; break;
+            case 0x40: prefix = "imp_stuff/"; name = "wskimmer"; break;
+            case 0x2e: prefix = "reb_stuff/"; name = "r_combat"; break;
+            case 0x32:
+                prefix = "gnrc_stuff/";
+                name = ActorField(s32, rec, 0x70) != 0 ? "shield_h" : "shield";
+                whole = false;
+                break;
+            case 0x37:
+                Actor_LoadPackage("imp_stuff/wrld_dvfx", NULL, 0, 0);
+                prefix = "imp_stuff/";
+                name = "wrld_dvstr";
+                break;
+            case 0x3b: prefix = "imp_stuff/"; name = "trooper"; break;
+            case 0x50: prefix = "imp_stuff/"; name = "bsoldier"; break;
+            case 0x3c: prefix = "reb_stuff/"; name = "r_pilot"; break;
+            case 0x3d: prefix = "gnrc_stuff/"; name = "civilian"; break;
+            case 0x41: prefix = "reb_stuff/"; name = "r_turret"; break;
+            case 0x42: prefix = "imp_stuff/"; name = "tal_turret"; break;
+            case 0x43: prefix = "gnrc_stuff/"; name = "cloudcar"; break;
+            case 0x44:
+                Actor_LoadPackage(Craft_IsFlag(3) ? "imp_stuff/lplatformlo" : "imp_stuff/lplatform", NULL, 1, 0x10000);
+                continue;
+            case 0x4a: prefix = "imp_stuff/"; name = "pwrgen"; break;
+            case 0x4c: prefix = "gnrc_stuff/"; name = "powerup"; whole = false; break;
+            case 0x4d: prefix = "imp_stuff/"; name = "raptor"; break;
+            case 0x2c: prefix = "imp_stuff/"; name = "hvyshut"; break;
+            case 0x48: prefix = "imp_stuff/"; name = "bosshut"; break;
+            case 0x0f:
+                prefix = "imp_stuff/";
+                name = "atat";
+                if (g_CurrentLevel == 6)
+                    tint = (const void*)0x00600CC0;
+                AnimSystem_Load("imp_stuff/atat_walk");
+                AnimSystem_Load("imp_stuff/atat_die");
+                break;
+            case 0x1f:
+                prefix = "imp_stuff/";
+                name = Craft_IsFlag(1) ? "atst_hi" : "atst";
+                if (g_CurrentLevel == 6)
+                    tint = (const void*)0x00600CC0;
+                AnimSystem_Load("imp_stuff/atst_walk");
+                AnimSystem_Load("imp_stuff/atst_start");
+                AnimSystem_Load("imp_stuff/atst_stop");
+                break;
+            case 0x47:
+                prefix = "reb_stuff/";
+                name = "atpt_i_hi";
+                AnimSystem_Load("reb_stuff/atpt_walk");
+                AnimSystem_Load("reb_stuff/atpt_start");
+                AnimSystem_Load("reb_stuff/atpt_stop");
+                break;
+            case 0x28:
+                prefix = "imp_stuff/";
+                name = g_CurrentLevel == 4 ? "g5turret" : g_CurrentLevel == 0x11 ? "dsturret" : "megaturret";
+                break;
+            case 0x2f: case 0x30: case 0x31:
+                g_ActorModelLoaded[0x2f] = g_ActorModelLoaded[0x30] = g_ActorModelLoaded[0x31] = 1;
+                prefix = "imp_stuff/";
+                name = "train";
+                break;
+            case 0x33: prefix = "imp_stuff/"; name = "train_pil"; break;
+            case 0x34: case 0x35:
+                g_ActorModelLoaded[0x34] = g_ActorModelLoaded[0x35] = 1;
+                prefix = "reb_stuff/";
+                name = "r_train";
+                break;
+            case 0x36: prefix = "reb_stuff/"; name = "r_tr_pil"; break;
+            case 0x45:                                      // (an assert that always fires; the name is the stale one)
+                Assert_Fail("0", kFile, 0xf9);
+                break;
+            case 0x27: {                                    // wingmen: the craft depends on the actor, loaded every time
+                g_ActorModelLoaded[0x27] = 0;
+                s32 craft = 2;
+                name = "wmxwng";
+                switch ((u32)(ActorField(s32, rec, 0x8c) - 1)) {
+                case 0: name = "wmywng"; craft = 3; break;
+                case 1: name = "wmawng"; craft = 0; break;
+                case 2: name = "wmvwng"; craft = 1; break;
+                case 3: name = "wmspdr"; craft = 4; break;
+                case 4: name = "wmfalc"; craft = 5; break;
+                case 5: name = "tie"; craft = 7; break;
+                case 6: name = "t16"; craft = 6; break;
+                default: break;
+                }
+                if (!(Model_Exists((char*)name) & 0xff)) {
+                    Actor_sprintf(path, "pl_crafts/%s", name);
+                    Actor_LoadPackage(path, NULL, 1, 0);
+                }
+                Shadow_LoadMaterial(craft);
+                continue;
+            }
+            default:
+                name = NULL;
+                break;
+            }
+        }
+        if (name != NULL) {
+            Actor_sprintf(path, "%s%s", prefix, name);
+            Actor_LoadPackage(path, tint, whole ? 1 : 0, 0);
+        }
+    }
+    switch (g_CurrentLevel) {
+    case 5: case 6: case 9: case 0xb: case 0xd: case 0xe:
+        Actor_LoadPackage("gnrc_stuff/lamps", tint, 1, 0x10000);
+        break;
+    default: break;
+    }
+    if (g_ActorModelLoaded[0x32] != 0 || g_CurrentLevel == 0xf)
+        Shield_LoadPalette();
+    if (g_ActorModelLoaded[0x3b] != 0) {
+        Actor_sprintf(path, "%strp_anm_run", "imp_stuff/");
+        g_TrooperAnim[0] = TexAnim_Load("st_run", path);
+        Actor_sprintf(path, "%strp_anm_sht", "imp_stuff/");
+        g_TrooperAnim[1] = TexAnim_Load("st_sht", path);
+        TexAnim_Play(g_TrooperAnim[0], 12.0f, 0);
+        TexAnim_Play(g_TrooperAnim[1], 12.0f, 0);
+    }
+    if (g_ActorModelLoaded[0x3c] != 0) {
+        Actor_sprintf(path, "%sr_pilot_anm", "reb_stuff/");
+        g_TrooperAnim[2] = TexAnim_Load("rp_run", path);
+        TexAnim_Play(g_TrooperAnim[2], 12.0f, 0);
+    }
+    if (g_ActorModelLoaded[0x3d] != 0) {
+        Actor_sprintf(path, "%sciv_anm_run", "gnrc_stuff/");
+        g_TrooperAnim[4] = TexAnim_Load("civ_run", path);
+        TexAnim_Play(g_TrooperAnim[4], 12.0f, 0);
+    }
+    if (g_ActorModelLoaded[0x50] != 0) {
+        Actor_sprintf(path, "%sblk_anm_run", "imp_stuff/");
+        g_TrooperAnim[6] = TexAnim_Load("ibu_run", path);
+        TexAnim_Play(g_TrooperAnim[6], 12.0f, 0);
+    }
+    return 1;
+}
+RE_HOOK(0x004C0100, Actor_LoadModels);
+
 // 0x004C0CB6: creates the GameObj of an actor and sends it one UPDATE of 1/30 s.
 u16 __cdecl Actor_Spawn(void* actor)
 {
