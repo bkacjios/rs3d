@@ -12,5 +12,5 @@ if i < 0 or a not in s[i:]: print("mutation text not found:", a); sys.exit(1)
 open(p, 'w').write(s[:i] + s[i:].replace(a, b, 1))
 E
 echo "MUT [$4] -> [$5]"
-MUT=$M "$D/tools/missions/diff/run.sh" "$1" "${6:-3000}" 1 2>&1 | tail -1
+MUT=$M "$D/tools/missions/diff/run.sh" "$1" "${6:-3000}" 1 2>&1 | awk '/ [1-9][0-9]* with differences/ { print; f = 1 } { last = $0 } END { if (!f) print last }'
 rm -rf "$M"

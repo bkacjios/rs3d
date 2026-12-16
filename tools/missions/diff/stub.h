@@ -52,6 +52,7 @@ u32 __attribute__((cdecl, used)) dispatch(u32 idx, u32 ecx, u32 edx, u32* args) 
       case 's': put(r, readable(v) ? fnv((const char*)v) : v, 0); break;
       case 'W': if (is_stack(v, args)) { for (int i = 0; i < 12; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // 0x30 bytes (frame + velocity) of a stack block
       case 'Q': if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 0); } else put(r, v, 0); break;   // 12 raw bytes of a stack struct (e.g. an ObjHitMsg)
+      case 'C': if (readable(v)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;   // pointer to a constant vector (the original's .rdata copy and ours differ): compare the 3 floats
       case 'V': if (out >> pi & 1) { put(r, 0x57AC4, 0); } else if (is_stack(v, args)) { for (int i = 0; i < 3; i++) put(r, ((u32*)v)[i], 1); } else put(r, v, 0); break;
     }
   }
