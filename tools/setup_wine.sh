@@ -36,7 +36,7 @@ printf 'ROGUE_1_000\n' > "$WORK/cd/.windows-label"
 ln -sfn ../../game "$WINEPREFIX/drive_c/Rogue"
 ln -sfn ../../cd   "$WINEPREFIX/dosdevices/d:"
 wine regedit /S "$(winepath -w "$ROOT/decomp/tools/rogue.reg")"
-# Never let the game take over the real display: force an 800x600 Wine virtual desktop.
-wine regedit /S "$(winepath -w "$ROOT/decomp/tools/wine_virtual_desktop.reg")"
+# No default virtual desktop: run_game.sh runs the hooked game in a plain window (RE_WINDOWED) and
+# starts `explorer /desktop=` itself when one is needed (--original, --shot, --desktop).
 wineserver -w
 echo "runtime ready: $WINEPREFIX"
