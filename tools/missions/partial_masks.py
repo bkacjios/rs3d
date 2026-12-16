@@ -48,4 +48,4 @@ for i, (addr, ins) in enumerate(lines):
     minus1 = ((0xffffffff ^ ((1 << width) - 1)) | imm) + k & 0xffffffff
     s = lambda v: hex(v) if v < 0x80000000 else '-' + hex((1 << 32) - v)
     f = funcs[bisect.bisect_right(starts, addr) - 1]
-    print(f'{addr:08x}  {f[0]:08x} {f[1]:28}  0 -> {s(k & 0xffffffff)}   -1 -> {s(minus1)}   (wrong reading: {s(imm + k)})')
+    print(f'{addr:08x}  {f[0]:08x} {f[1]:28}  0 -> {s(k & 0xffffffff)}   -1 -> {s(minus1)}   (wrong reading: {s(imm + k & 0xffffffff)})')
