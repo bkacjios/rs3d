@@ -2,8 +2,7 @@
 // (MEMORY=rogue). 0x004e8920..0x004e8d94 (keyboard), 0x004ea020..0x004ea135 (memory).
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 //
-// Not done: KbdMod_Update/TranslateKey/GetKeyName/IsKeyDown (key translation tables),
-// Mouse/Joy modules, LecMain.
+// Joystick and mouse modules: lec_mouse_joy.c. Not done: LecMain.
 //
 // Publish() strips blanks from the name IN PLACE, so the names passed to it must live in
 // writable memory: the original strings in the EXE .data are used (never DLL literals).
@@ -12,6 +11,7 @@
 #include "platform/input.h"
 
 #include <string.h>
+#include <windows.h>
 
 typedef struct LecHost LecHost;
 struct LecHost {
@@ -296,3 +296,156 @@ u32 __cdecl Passcode_Remove(const char* code)
     return removed != 0;
 }
 RE_HOOK(0x004DBE0F, Passcode_Remove);
+
+// ---- keyboard translation / update --------------------------------------
+RE_FUNC(0x005A17D0, s32, __cdecl, crt_tolower, (s32 c));
+RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
+
+#define KEY_SHIFT_L 0x2a
+#define KEY_SHIFT_R 0x36
+#define KEY_CTRL    0x1d
+#define KEY_ALT     0x38
+
+// 004e8edb: Windows virtual key + scan code to the game's key code. Printable keys come from
+// ToAscii; the rest map to 0x1xx (extended keys), 0x10xx (keypad), 0x13b.. (function keys).
+u32 __cdecl KbdMod_TranslateKey(u32 vk, u32 scan)
+{
+    u32 shift = (u32)g_KbdKeys[KEY_SHIFT_L] | (u32)g_KbdKeys[KEY_SHIFT_R];
+    static u8* const toAsciiState = (u8*)0x00658518;   // 256 byte key state, only VK_SHIFT is set
+    toAsciiState[0x10] = (u8)shift;
+    WORD out;
+    s32 n = ToAscii(vk, scan, toAsciiState, &out, 0);
+    if (n == 1)
+        return (u32)(s32)(s16)out;
+    if (n == 2)
+        return 0;
+    switch (vk) {
+    case 0x08: return 0x08;
+    case 0x09: return 0x09;
+    case 0x0d: return 0x0d;
+    case 0x11: return 0x168;
+    case 0x1b: return 0x1b;
+    case 0x20: return 0x20;
+    case 0x21: return 0x149;
+    case 0x22: return 0x151;
+    case 0x23: return 0x14f;
+    case 0x24: return 0x147;
+    case 0x25: return 0x14b;
+    case 0x26: return 0x148;
+    case 0x27: return 0x14d;
+    case 0x28: return 0x150;
+    case 0x2d: return 0x152;
+    case 0x2e: return 0x153;
+    case 0x60: case 0x61: case 0x62: case 0x63: case 0x64:
+    case 0x65: case 0x66: case 0x67: case 0x68: case 0x69:
+        return 0x1030 + (vk - 0x60);
+    case 0x6a: return 0x102a;
+    case 0x6b: return 0x102b;
+    case 0x6d: return 0x102d;
+    case 0x6e: return 0x102e;
+    case 0x6f: return 0x102f;
+    case 0x70: case 0x71: case 0x72: case 0x73: case 0x74:
+    case 0x75: case 0x76: case 0x77: case 0x78: case 0x79:   // F1..F10, shifted +0x19
+        return 0x13b + (vk - 0x70) + (shift ? 0x19 : 0);
+    case 0x7a: return shift ? 0x15e : 0x160;   // F11
+    case 0x7b: return shift ? 0x15f : 0x161;   // F12
+    case 0x90: return 0x145;
+    default: return vk;
+    }
+}
+RE_HOOK(0x004E8EDB, KbdMod_TranslateKey);
+
+// 004e89c5: drains the polled key events into the key table and the key ring. Returns 1 when any
+// key event was seen. Alt/Ctrl held adds 0x4000/0x2000 (and lowercases) to the queued key code.
+s32 __cdecl KbdMod_Update(void)
+{
+    s32 changed = 0;
+    GsysKeyboardState* src = g_KbdModSource;
+    for (s32 i = 0; i < (s32)src->charCount; i++) {
+        s32 ch = (s32)src->chars[i].ch;
+        u16 scan = src->chars[i].scan;
+        u16 keyScan = scan & 0xff;
+        if (scan & 0x100)
+            keyScan |= 0x80;
+        if (scan & 0x200) {
+            changed = 1;
+            if (g_KbdRingHead + 1 != g_KbdRingTail && g_KbdRingHead - 0xff != g_KbdRingTail) {
+                s32 key = (s32)KbdMod_TranslateKey((u32)ch, keyScan);
+                if (key != 0 && key != 0x167 && key != 0x165 && key != 0x14) {
+                    if (g_KbdKeys[KEY_ALT]) {
+                        key = crt_tolower(key);
+                        key |= 0x4000;
+                    }
+                    if (g_KbdKeys[KEY_CTRL]) {
+                        key = crt_tolower(key);
+                        key |= 0x2000;
+                    }
+                    s32 at = g_KbdRingHead;
+                    g_KbdRingHead++;
+                    if (g_KbdRingHead >= 0x100)
+                        g_KbdRingHead = 0;
+                    g_KbdRing[g_KbdRingHead * 2] = 0;
+                    g_KbdRing[g_KbdRingHead * 2 + 1] = 0;
+                    g_KbdRing[at * 2] = (u32)key;
+                    g_KbdRing[at * 2 + 1] = keyScan;
+                }
+            }
+            if (keyScan < 0x100)
+                g_KbdKeys[keyScan] = 0xff;
+        } else {
+            if (ch == 0x79) {
+                s32 at = g_KbdRingHead;
+                g_KbdRingHead++;
+                if (g_KbdRingHead >= 0x100)
+                    g_KbdRingHead = 0;
+                g_KbdRing[g_KbdRingHead * 2] = 0;
+                g_KbdRing[g_KbdRingHead * 2 + 1] = 0;
+                g_KbdRing[at * 2] = KbdMod_TranslateKey((u32)ch, keyScan);
+                g_KbdRing[at * 2 + 1] = keyScan;
+            }
+            if (keyScan < 0x100)
+                g_KbdKeys[keyScan] = 0;
+        }
+    }
+    return changed;
+}
+RE_HOOK(0x004E89C5, KbdMod_Update);
+
+// 004e8da6: key codes carry modifier bits 0x4000 (Alt) / 0x2000 (Ctrl) that must be held too.
+u32 __cdecl KbdMod_IsKeyDown(u32 key)
+{
+    if ((key & 0x4000) && !g_KbdKeys[KEY_ALT])
+        return 0;
+    if ((key & 0x2000) && !g_KbdKeys[KEY_CTRL])
+        return 0;
+    key &= 0xfff;
+    switch (key) {
+    case 0x164: return g_KbdKeys[0x2a];
+    case 0x165: return g_KbdKeys[0x36];
+    case 0x166: return g_KbdKeys[0x38];
+    case 0x167: return g_KbdKeys[0x38];
+    case 0x168: return g_KbdKeys[0x1d];
+    case 0x145: return g_KbdKeys[0x45];
+    case 0x102a: return g_KbdKeys[0x37];
+    case 0x102d: return g_KbdKeys[0x4a];
+    default:
+        if ((s32)key > 0 && (s32)key < 0x15d)
+            return g_KbdKeys[key];
+        return 0;
+    }
+}
+RE_HOOK(0x004E8DA6, KbdMod_IsKeyDown);
+
+// 004e933b: looks `scan` up in the EXE's {scan, name} table (0x609ed8, -1 terminated).
+u32 __cdecl KbdMod_GetKeyName(s32 scan, char* out)
+{
+    const s32* t = (const s32*)0x00609ED8;
+    for (s32 i = 0; t[i * 2] != -1; i++) {
+        if (t[i * 2] == scan) {
+            crt_strcpy(out, (const char*)t[i * 2 + 1]);
+            return 1;
+        }
+    }
+    return 0;
+}
+RE_HOOK(0x004E933B, KbdMod_GetKeyName);
