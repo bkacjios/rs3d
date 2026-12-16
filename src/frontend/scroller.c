@@ -93,14 +93,14 @@ static void Scroller_Append(ScrollerNode** head, ScrollerNode* n)
 }
 
 // 00440346: append a row to the list at +0x20
-void __cdecl Scroller_AddRow(u8* s, ScrollerNode* row)
+__attribute__((noinline)) void __cdecl Scroller_AddRow(u8* s, ScrollerNode* row)
 {
     Scroller_Append((ScrollerNode**)(s + 0x20), row);
 }
 RE_HOOK(0x00440346, Scroller_AddRow);
 
 // 0044038e: append an object to the list at +0x10
-void __cdecl Scroller_AddObject(u8* s, ScrollerNode* obj)
+__attribute__((noinline)) void __cdecl Scroller_AddObject(u8* s, ScrollerNode* obj)
 {
     Scroller_Append((ScrollerNode**)(s + 0x10), obj);
 }
@@ -191,7 +191,7 @@ RE_HOOK(0x004411CF, Scroller_LoadPlayerCraft);
 // 00440135: initialise one scroller quad row: `row` (+8 points at its display-list node at +0x10; word
 // +8 = texture << 16, +0xc..+0x12 the quad indices base, base+1, base+3, base+2, the rest the 0xfc0
 // colour words) and fill `verts` with the four corners ((i - 0.5) * sx + x0, (j - 0.5) * sy + y0, 0)
-void __cdecl Scroller_InitRow(u8* row, u16 tex, f32 x0, f32 y0, f32 sx, f32 sy, f32* verts, u16 base, const u32* flags)
+__attribute__((noinline)) void __cdecl Scroller_InitRow(u8* row, u16 tex, f32 x0, f32 y0, f32 sx, f32 sy, f32* verts, u16 base, const u32* flags)
 {
     u8* q = row + 0x10;
     *(u32*)(row + 4) = 0;
@@ -266,7 +266,6 @@ RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
 RE_FUNC(0x00414850, void, __cdecl, Glow_LoadTexture, (const char* name));
 RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
 RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, u32 unused, f32 t));
-RE_FUNC(0x0043F965, f32, __cdecl, Scroller_BuildLetters, (u32 row, void* rows));
 RE_FUNC(0x00440B40, void, __cdecl, Scroller_StartFlyBy, (u32 idx));
 RE_FUNC(0x004403D6, void, __cdecl, Scroller_UpdateSound, (u32 idx));
 RE_FUNC(0x0044089D, void, __cdecl, Scroller_PlayFlyBy, (f32 a, f32 b, u32 idx));
@@ -279,6 +278,155 @@ void __cdecl Scroller_FreeFlyBy(u32 idx);
 void __cdecl Scroller_LoadPlayerCraft(u8 row);
 extern int sprintf(char*, const char*, ...);
 RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
+
+RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
+RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
+RE_FUNC(0x0056E960, u8, __thiscall, hal_ClearObjectViewFlags, (void* obj));
+RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
+u16 __cdecl Font_GetSolidMaterial(u16 fontId, s8 ch);   // fonts.c
+u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch);   // fonts.c
+
+// The original keeps these values in stack floats: force the f32 rounding at each store.
+static inline f32 SF(long double v)
+{
+    volatile f32 t = (f32)v;
+    return t;
+}
+
+// 0043f965: lay out chapter `row`'s crawl text (string table index from the byte table at 0x5f1498)
+// as quad rows in font 3. One object per text line is added to `rows` (a Scroller, objects at +0x10);
+// the row nodes live in g_ScrollerRowBuf (one 0x38 byte node per printed letter). Markup:
+// '*' centres the line, '{' / '}' switch the letter scale (1.2 x 1.8 / 0.87 x 0.77), '\n' ends a line.
+// A line is broken at x > 7.7 on the next space; when its width is over 8.7 + 0.1 it is thrown away
+// and rebuilt up to the last space. Otherwise the spare width (8.7 - width) is spread over the spaces
+// (or halved when centred) and the line moved by -4.35. Returns the height used (1.2 per line).
+__attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, void* rows)
+{
+    f32 verts[0x200 * 3];
+    u8 spaceIdx[16];
+    const char* text = TextRes_GetString(RE_ARRAY(0x005F1498, u8)[row & 0xff]);
+    u16 count = 0;
+    for (u16 i = 0; i < strlen(text); i++) {
+        if (text[i] != '\n' && text[i] != '*')
+            count++;
+    }
+    g_ScrollerRowBuf = gsys_malloc((u32)count * 0x38, 0);
+    FRONTEND_ASSERT(g_ScrollerRowBuf != NULL, "Letters", "scroller.c", 0x238);
+    const u8* p = (const u8*)text;
+    f32 y = 0.0f;
+    const u8* lineBreak = NULL;
+    s32 rowIdx = 0;
+    u8 ch;
+    memset(rows, 0, 0x4c);
+    for (;;) {
+        u8* obj = gsys_malloc(0x48, 0);
+        FRONTEND_ASSERT(obj != NULL, "trow", "scroller.c", 0x245);
+    retry:
+        *(u32*)(obj + 0x44) = 0;
+        memset(obj, 0, 0x44);
+        *(u32*)(obj + 0xc) = 0x60009;
+        u32 nverts = 0;
+        u8 spaces = 0;
+        f32 x = 0.0f;
+        u8 centre = 0;
+        f32 sx = 1.0f, sy = 1.0f;
+        const u8* lineStart = p;
+        s32 savedRow = rowIdx;
+        u8 lastCh;
+        for (;;) {
+            lastCh = 0;
+            ch = *p++;
+            if (ch == '\n' || ch == 0 || lineBreak == p || (x > 7.7f && ch == ' '))
+                break;
+            switch (ch) {
+            case ' ':
+                spaceIdx[spaces] = (u8)nverts;
+                spaces++;
+                x = SF(x + 0.28f);
+                break;
+            case '*':
+                centre = 1;
+                break;
+            case '{':
+                sx = 1.2f;
+                sy = 1.8f;
+                x = SF(sx / 2.0f - 0.5f);
+                break;
+            case '}':
+                *(u32*)&sx = 0x3f5e9bd4;
+                *(u32*)&sy = 0x3f44ec4f;
+                x = SF(sx / 2.0f - 0.5f);
+                break;
+            default: {
+                lastCh = ch;
+                u16 alpha = Font_GetAlphaMaterial(3, (s8)ch);
+                u16 solid = Font_GetSolidMaterial(3, (s8)ch);
+                u16 mat = (alpha != 0xffff) ? alpha : solid;
+                Scroller_InitRow((u8*)g_ScrollerRowBuf + rowIdx * 0x38, mat, x, y, sx, sy, verts + nverts * 3,
+                                 (u16)nverts, (const u32*)0x005F1520);
+                nverts += 4;
+                FRONTEND_ASSERT(nverts < 0x200, "vert_index < SCROLLER_NUM_TEMP_VERTS", "scroller.c", 0x2af);
+                Scroller_AddRow(obj, (ScrollerNode*)((u8*)g_ScrollerRowBuf + rowIdx * 0x38));
+                s16 w = (s16)Font_GetCharWidth(3, (s8)ch);
+                x = SF((long double)w / 64.0f * sx + x);
+                rowIdx++;
+                break;
+            }
+            }
+        }
+        lineBreak = NULL;
+        if (nverts != 0) {
+            *(void**)(obj + 0x24) = gsys_malloc(nverts * 12, 0);
+            *(void**)(obj + 0x44) = *(void**)(obj + 0x24);
+            FRONTEND_ASSERT(*(void**)(obj + 0x44) != NULL, "trow->Verts", "scroller.c", 0x260);
+            hal_MemCopy(*(void**)(obj + 0x44), verts, nverts * 12);
+        }
+        *(u32*)(obj + 0x14) = nverts;
+        hal_ClearObjectViewFlags(obj);
+        if (nverts != 0) {
+            f32* ov = *(f32**)(obj + 0x44);
+            s16 w = (s16)Font_GetCharWidth(3, (s8)lastCh);
+            f32 lastX = SF((long double)w / 64.0f * sx + ov[(nverts - 4) * 3]);
+            if (centre) {
+                f32 off = SF(((long double)8.7f - lastX) / 2.0f);
+                for (u16 i = 0; i < nverts; i++)
+                    (*(f32**)(obj + 0x44))[i * 3] += off;
+            } else {
+                f32 off;
+                if (spaces != 0)
+                    off = SF(((long double)8.7f - lastX) / (s32)spaces);
+                else
+                    off = SF(((long double)8.7f - lastX) / 2.0f);
+                if (off < -0.1f) {
+                    gsys_free(*(void**)(obj + 0x44));
+                    lineBreak = p - 2;
+                    while (*lineBreak != ' ')
+                        lineBreak--;
+                    lineBreak++;
+                    p = lineStart;
+                    rowIdx = savedRow;
+                    goto retry;
+                }
+                if (ch != '\n' && ch != 0) {
+                    for (u16 k = 0; k < spaces; k++) {
+                        for (u16 j = spaceIdx[k]; j < nverts; j++)
+                            (*(f32**)(obj + 0x44))[j * 3] += off;
+                    }
+                }
+            }
+            for (u16 i = 0; i < nverts; i++)
+                (*(f32**)(obj + 0x44))[i * 3] -= 4.35f;
+        }
+        Scroller_AddObject((u8*)rows, (ScrollerNode*)obj);
+        y = SF(y + 1.2f);
+        if (ch == 0)
+            break;
+    }
+    *(u32*)((u8*)rows + 0x14) = 0;
+    hal_MtxIdentity((HalMatrix*)((u8*)rows + 0x1c));
+    return y;
+}
+RE_HOOK(0x0043F965, Scroller_BuildLetters);
 
 #define SR_HEAD RE_GLOBAL(0x006480C8, u32)
 
