@@ -754,6 +754,7 @@ RE_HOOK(0x0042DBF1, Cutscene_InitDisplay);
 
 RE_FUNC(0x0046F44C, void, __cdecl, Frame_FromMatrix, (void* out, HalMatrix* m));
 RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x00568790, void, __fastcall, hal_MtxRotateY, (HalMatrix* m, f32 deg));
 RE_FUNC(0x0056E960, u8, __thiscall, hal_ClearObjectViewFlags, (void* obj));
 RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
 
@@ -1628,3 +1629,81 @@ void __cdecl Cutscene_SetFovB(u32 a)
     RE_GLOBAL(0x00646820, u8) = a < 0x1a4;
 }
 RE_HOOK(0x004318A5, Cutscene_SetFovB);
+
+#define g_CsAttachPos RE_ARRAY(0x00646240, f32)     // [3] result of the last Cutscene_AttachObject (also its return value)
+#define g_CsScaleExtra RE_GLOBAL(0x0064761C, f32)   // extra scale for type 0x1b objects
+#define g_CsCraftScale RE_ARRAY(0x005ECFDC, u8)     // 0x5c byte craft info records, f32 scale at +0
+
+// 0042c402: place object `id` of the script at the pose its animation tracks give at time t and
+// write the result to matrix m. The record (0x4c bytes at script+0x13d8) holds track indices (0xc
+// byte track headers at script+0x25ac): +0x20/24/28 position, +0x2c scale, +0x30/34/38 rotation
+// axis, +0x3c rotation angle, +0x40/44/48 pivot offset. With flag 0x40 in +0x1f the tracks are
+// sampled with Cutscene_PlaceObject, otherwise the fields hold the constant values themselves.
+// Position and offset are scaled by 0.25. Flag 0x80 takes the scale from the craft table of the
+// slot (names starting "l_" use it as is, others 2/9 of it unless it is zero). Returns the position.
+void* __cdecl Cutscene_AttachObject(u8* script, u32 id, HalMatrix* m, f32 t)
+{
+    u8* rec = script + 0x13d8 + (id & 0xff) * 0x4c;
+    f32 scale, pivot[3], axis[3], angle;
+    f32* pos = g_CsAttachPos;
+    if ((rec[0x1f] & 0x40) == 0x40) {
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x20) * 0xc), &pos[0], t, 6.0f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x24) * 0xc), &pos[1], t, 6.0f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x28) * 0xc), &pos[2], t, 6.0f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x2c) * 0xc), &scale, t, 6.0f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x40) * 0xc), &pivot[0], t, 3.5f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x44) * 0xc), &pivot[1], t, 3.5f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x48) * 0xc), &pivot[2], t, 3.5f, 0);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x30) * 0xc), &axis[0], t, 3.5f, 1);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x34) * 0xc), &axis[1], t, 3.5f, 1);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x38) * 0xc), &axis[2], t, 3.5f, 1);
+        Cutscene_PlaceObject((f32*)(script + 0x25ac + *(s32*)(rec + 0x3c) * 0xc), &angle, t, 3.5f, 1);
+    } else {
+        pos[0] = *(f32*)(rec + 0x20);
+        pos[1] = *(f32*)(rec + 0x24);
+        pos[2] = *(f32*)(rec + 0x28);
+        scale = *(f32*)(rec + 0x2c);
+        pivot[0] = *(f32*)(rec + 0x40);
+        pivot[1] = *(f32*)(rec + 0x44);
+        pivot[2] = *(f32*)(rec + 0x48);
+        axis[0] = *(f32*)(rec + 0x30);
+        axis[1] = *(f32*)(rec + 0x34);
+        axis[2] = *(f32*)(rec + 0x38);
+        angle = *(f32*)(rec + 0x3c);
+    }
+    pos[0] *= 0.25f;
+    pos[1] *= 0.25f;
+    pos[2] *= 0.25f;
+    pivot[0] *= 0.25f;
+    pivot[1] *= 0.25f;
+    pivot[2] *= 0.25f;
+
+    u8* slot = g_CsSlots + (id & 0xff) * 0x13c;
+    if (rec[0x1f] & 0x80) {
+        f32 craftScale = *(f32*)(g_CsCraftScale + (u32)slot[2] * 0x5c);
+        if (!Cutscene_BytesDiffer((const char*)rec, "l_", 2)) {
+            scale = craftScale;
+        } else {
+            volatile f32 rounded = scale * 0.22222222f;     // 0x3e638e39, stored as f32 before the next multiply
+            scale = rounded;
+            if (craftScale != 0.0f)
+                scale *= craftScale;
+        }
+    } else {
+        scale = 1.0f;
+    }
+    *(f32*)(slot + 0x64) = scale;
+
+    hal_MtxSetTranslation(m, -pivot[0], -pivot[1], -pivot[2]);
+    if (slot[2] == 0x1a || slot[2] == 0x1b)
+        hal_MtxRotateY(m, 180.0f);
+    HalQuat q;
+    hal_QuatFromAxisAngle(&q, (HalVec3*)axis, angle);
+    hal_MtxMulQuat(m, &q);
+    hal_MtxPreScale(m, scale, scale, scale);
+    if (slot[2] == 0x1b)
+        hal_MtxPreScale(m, g_CsScaleExtra, g_CsScaleExtra, g_CsScaleExtra);
+    hal_MtxAddTranslation(m, pivot[0] + pos[0], pivot[1] + pos[1], pivot[2] + pos[2]);
+    return pos;
+}
+RE_HOOK(0x0042C402, Cutscene_AttachObject);
