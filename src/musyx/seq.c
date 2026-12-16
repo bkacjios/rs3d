@@ -808,9 +808,9 @@ u32 __fastcall seqStartPlay(MUSYX_PAGE_ENTRY* normPage, MUSYX_PAGE_ENTRY* drumPa
         g_synthStudioVolume[i] = 0x7f;
         s->track[i].frac = 0;
         s->track[i].tick = 0;
-        s->pattern[i].frac = 0;
-        ((u32*)&s->pattern[i])[1] = 0;
-        ((u32*)&s->pattern[i])[2] = 0;
+        s->pattern[i].event = NULL;
+        s->pattern[i].pitchStream = NULL;
+        s->pattern[i].modStream = NULL;
         u32 off = *(u32*)((u8*)song + i * 4 + tableOff);
         if (off == 0) {
             s->track[i].base = NULL;

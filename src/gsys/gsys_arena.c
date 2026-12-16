@@ -30,7 +30,7 @@ void __cdecl gsys_ArenaReset(GsysArenaBlock* mem, u32 size)
 {
     g_ArenaSize = size;
     g_ArenaHead = mem;
-    g_ArenaEnd = ((GsysArenaBlock*)(((u8*)(mem)) + 0x10 + size));
+    g_ArenaEnd = ((GsysArenaBlock*)(((u8*)(mem)) + size));
     g_ArenaFree = size - 0x20;
     mem->next = g_ArenaEnd;
     g_ArenaHead->prev = NULL;
