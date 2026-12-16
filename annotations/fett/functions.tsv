@@ -448,7 +448,7 @@
 00504d91	dbs_FieldGet	s32 __cdecl dbs_FieldGet(s32 a0, s32 a1, s32 a2, s32 a3)	script native "dbs_FieldGet" (argc 4)
 00504eaf	dbs_FieldSize	s32 __cdecl dbs_FieldSize(s32 a0, s32 a1)	script native "dbs_FieldSize" (argc 2)
 00504fa7	dbs_IndexCreate	void __cdecl dbs_IndexCreate(s32 a, s32 b, s32 c, s32 d, s32 e)	script native "dbs_IndexCreate" (argc 2); Scans a text database with a progress dialog
-00505220	FettDb_ReadRecordRef	s32 __cdecl FettDb_ReadRecordRef(void *file, void *out)	Reads a database record reference of a text/scroll/anim object (callers: every class ReadScript)
+00505220	FettDb_ReadRecordRef	s32 __cdecl FettDb_ReadRecordRef(void *out, const char *text)	Reads a database record reference of a text/scroll/anim object (callers: every class ReadScript)
 00505307	str_SkipTokens	s32 __cdecl str_SkipTokens(s32 a0, s32 a1)	script native "str_SkipTokens" (argc 2)
 0050538e	str_ReadLong	s32 __cdecl str_ReadLong(s32 a0, s32 a1)	script native "str_ReadLong" (argc 2)
 005053f4	str_ReadHexLong	s32 __cdecl str_ReadHexLong(s32 a0, s32 a1)	script native "str_ReadHexLong" (argc 2)
