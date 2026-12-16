@@ -171,38 +171,94 @@ typedef struct ShadowInfo {         /* 0x20 bytes at +0x20 of a Backdrop (only 0
 /* ------------------------------------------------------------------ */
 /* jpeg.c / layer_util.c: the game's own baseline JPEG decoder */
 typedef struct JpegInfo {           /* 0x30 bytes, copied into the decoder */
-    u16  tileW;                     /* +0x00 */
-    u16  tileH;                     /* +0x02 */
-    u16  flags;                     /* +0x04 bit0/1/2: range-checked fields below */
+    u16  tileW;                     /* +0x00 output width of one strip (JpegDec_DecodeStrip) */
+    u16  tileH;                     /* +0x02 output height */
+    u16  flags;                     /* +0x04 bit0/1/2: per-channel bias +0x10/+0x12/+0x14 in use,
+                                       bit3 plain 15-bit, bit4 smoothed chroma, bit5 own IDCT
+                                       constants (+0x18), bit6 size need not divide, bit7 scaled */
     u16  unk_06;                    /* +0x06 left uninitialised by Backdrop_OpenImages */
-    u32  mode;                      /* +0x08 backdrop image id, 4/5 for the alpha image */
-    u32  unk_0c;                    /* +0x0c */
-    s16  param0;                    /* +0x10 */
-    s16  param1;                    /* +0x12 */
-    u8   unk_14[0x14];
+    u32  mode;                      /* +0x08 output format: 2 = 15 bit, 3 = 24 bit, 4 = 4 bit gray, 5 = 8 bit gray */
+    u32  allocFlags;                /* +0x0c gsys_malloc flags; must be 0 or 4 */
+    s16  bias[3];                   /* +0x10 +0x12 +0x14 (flags bit0..2), range -256..256 */
+    u8   unk_16[2];
+    f32  idctConst[4];              /* +0x18 flags bit5: replaces the IDCT scale constants */
     u16  offX;                      /* +0x28 sub-rectangle origin */
     u16  offY;                      /* +0x2a */
     u8   unk_2c[4];
 } JpegInfo;
 
-typedef struct JpegDec {            /* 0x7f0 bytes (partial) */
-    u8   unk_00[0x34];
+/* One Huffman table (a DHT entry), 0xa8 bytes, four per decoder, indexed class + 2 * id
+ * (0 DC0, 1 AC0, 2 DC1, 3 AC1). */
+typedef struct JpegHuff {
+    u8  *counts;                    /* +0x00 the 16 code counts, inside the file buffer */
+    u8  *sizes;                     /* +0x04 code length of every symbol (allocated) */
+    s32 *codes;                     /* +0x08 code of every symbol (allocated) */
+    s16  nvals;                     /* +0x0c number of symbols */
+    u8   unk_0e[2];
+    u8  *vals;                      /* +0x10 symbol values, inside the file buffer */
+    s32  maxcode[18];               /* +0x14 per code length 1..16 (-1: none), [17] = 0xfffff stop */
+    s32  valoff[18];                /* +0x5c per code length: index of the first symbol - first code */
+    s32  count;                     /* +0xa4 number of symbols as counted by BuildHuffTable */
+} JpegHuff;
+
+typedef struct JpegComp {           /* 0x2c bytes, one per colour component (at most 3 fit) */
+    u8   id;                        /* +0x00 */
+    u8   h;                         /* +0x01 horizontal sampling */
+    u8   v;                         /* +0x02 vertical sampling */
+    u8   tq;                        /* +0x03 quantisation table */
+    u8   dcTable;                   /* +0x04 */
+    u8   acTable;                   /* +0x05 */
+    s16  dcPred;                    /* +0x06 */
+    s32  width;                     /* +0x08 row pitch of the component plane */
+    s32  height;                    /* +0x0c */
+    u8  *pixels;                    /* +0x10 plane (allocated) */
+    s32  h2;                        /* +0x14 copy of h */
+    s32  v2;                        /* +0x18 copy of v */
+    s32  blocks;                    /* +0x1c h * v blocks per MCU */
+    s32  mcuW;                      /* +0x20 h * 8 pixels per MCU */
+    s32  rows;                      /* +0x24 */
+    s32  cols;                      /* +0x28 */
+} JpegComp;
+
+typedef struct JpegDec {            /* 0x7f0 bytes */
+    JpegInfo cfg;                   /* +0x00 copy of the caller's JpegInfo */
+    u8  *file;                      /* +0x30 whole file (allocated) */
     u8  *cursor;                    /* +0x34 read pointer into the file */
-    u8   unk_38[0x0c];
+    u8  *scan;                      /* +0x38 start of the entropy-coded data */
+    u16  width;                     /* +0x3c image size */
+    u16  height;                    /* +0x3e */
+    u16  stripW;                    /* +0x40 size of one decoded strip (= cfg.tileW/tileH unless scaled) */
+    u16  stripH;                    /* +0x42 */
     u16  bitBuf;                    /* +0x44 */
     s16  bitsLeft;                  /* +0x46 */
-    u8   unk_48[2];
-    u8   sampH;                     /* +0x4a */
+    u8   huffMask;                  /* +0x48 bit n: huff[n] present */
+    u8   quantMask;                 /* +0x49 bit n: quantisation table n present */
+    u8   sampH;                     /* +0x4a largest horizontal sampling */
     u8   sampV;                     /* +0x4b */
-    u8   unk_4c;
+    u8   ncomp;                     /* +0x4c 1 or 3 */
     u8   eoi;                       /* +0x4d */
     u8   unk_4e[2];
-    u8   unk_50[0x77c];
-    u16  mcuCols;                   /* +0x7cc */
-    u16  mcuRows;                   /* +0x7ce */
-    u16  curRow;                    /* +0x7d0 */
-    u16  rowsDone;                  /* +0x7d2 */
-    u8   unk_7d4[0x1c];
+    u8  *clamp;                     /* +0x50 range limit table, used with +0x80 and index & 0x3ff */
+    u8  *clamp5;                    /* +0x54 same, values >> 3 */
+    JpegHuff huff[4];               /* +0x58 */
+    f32  quant[4][64];              /* +0x2f8 dequantisation multipliers (scaled for the AAN IDCT) */
+    JpegComp comp[3];               /* +0x6f8 */
+    u8  *blocks[16];                /* +0x77c coefficient blocks of one MCU (rows of 0x80 bytes) */
+    u8   blockComp[16];             /* +0x7bc component of each block of the MCU */
+    u16  mcuCols;                   /* +0x7cc MCUs per row */
+    u16  blocksPerMcu;              /* +0x7ce */
+    u16  mcuRowCount;               /* +0x7d0 number of MCU rows */
+    u16  rowsDone;                  /* +0x7d2 MCU rows decoded */
+    u16  mcuHeight;                 /* +0x7d4 pixel rows per MCU row */
+    u8   unk_7d6[2];
+    s32 *tabCrR;                    /* +0x7d8 YCC tables of 256 ints: Cr to R, Cb to B, Cr to G, Cb to G */
+    s32 *tabCbB;                    /* +0x7dc */
+    s32 *tabCrG;                    /* +0x7e0 */
+    s32 *tabCbG;                    /* +0x7e4 */
+    u16  stripX;                    /* +0x7e8 next column to output */
+    u16  stripY;                    /* +0x7ea next row to output */
+    u16  rowOffset;                 /* +0x7ec row offset of the next MCU row inside the component planes */
+    u16  rowsReady;                 /* +0x7ee pixel rows decoded so far */
 } JpegDec;
 
 /* ------------------------------------------------------------------ */

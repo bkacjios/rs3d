@@ -292,7 +292,7 @@ void __cdecl Backdrop_OpenImages(Backdrop* b, BackdropLoadState* st, char* name,
     ji.offX = b->unk_34;
     ji.offY = b->unk_36;
     ji.mode = b->info->id;
-    ji.unk_0c = 0;
+    ji.allocFlags = 0;
     ji.flags = 0x50;
     if (b->unk_34 != 0 && b->unk_36 != 0)
         ji.flags = 0xd0;
