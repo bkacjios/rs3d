@@ -328,3 +328,341 @@ s32 __cdecl FettApi_Delay(void *ctx, s32 n)
     return 0;
 }
 RE_HOOK(0x005037B1, FettApi_Delay);
+
+// ---- editor menu bar: the four pop-up menus (callbacks of the menu windows made in fett_dialogs.c) ----------------
+// Every menu callback is (window, event, ?, ?, item); events other than 5 (item chosen) are ignored, and everything is
+// ignored while the editor is not enabled ([0x658df0] == 0). A chosen item clears the mouse buttons first. The item numbers
+// are the positions in the menu text. All of them return 0.
+RE_FUNC(0x00506421, void, __cdecl, FettGui_EraseView_mn, (void));
+RE_FUNC(0x005065BC, void, __cdecl, FettGui_LoadViewDialog_mn, (void));
+RE_FUNC(0x005067CA, void, __cdecl, FettGui_SaveViewDialog_mn, (void));
+RE_FUNC(0x00506A15, void, __cdecl, FettGui_EditScriptMenu_mn, (s32 which));
+RE_FUNC(0x00506AEB, s32, __cdecl, FettGui_SetTemplateDialog_mn, (s32 overlay));
+RE_FUNC(0x004EEC5D, void, __cdecl, FettObject_Fn4eec5d_mn, (void));
+RE_FUNC(0x004EC9E3, FettObject *, __cdecl, FettObject_NewFromMenu_mn, (void));
+RE_FUNC(0x00506337, void, __cdecl, FettGui_LoadObjects_mn, (void *slot, const char *name));
+RE_FUNC(0x005063AC, void, __cdecl, FettGui_SaveSelectedObjects_mn, (void *slot, const char *name));
+RE_FUNC(0x004EDBC1, void, __cdecl, FettObject_RelayoutSelected_mn, (void));
+RE_FUNC(0x004EDD60, void, __cdecl, FettObject_ToggleSelectedLock_mn, (s32 mode));
+RE_FUNC(0x004EDDC3, void, __cdecl, FettObject_EnableAll_mn, (void));
+RE_FUNC(0x004EDE13, void, __cdecl, FettObject_EnableSelected_mn, (void));
+RE_FUNC(0x004EF4C9, void, __cdecl, FettObject_DestroySelected_mn, (void));
+RE_FUNC(0x004EF545, void, __cdecl, FettObject_Slot13Selected_mn, (void));
+RE_FUNC(0x004EF596, void, __cdecl, FettObject_Slot14Selected_mn, (void));
+RE_FUNC(0x004EF0C7, void, __cdecl, FettObject_EditTextSelected_mn, (void));
+RE_FUNC(0x004EF118, void, __cdecl, FettObject_EditPropertiesSelected_mn, (void));
+RE_FUNC(0x004F11A4, void, __cdecl, FettObject_SetHoverFlags_mn, (s32 on));
+RE_FUNC(0x005059BB, s32, __cdecl, prc_SortDatabase_mn, (s32 a, s32 b, s32 c, s32 d, s32 e));
+RE_FUNC(0x00505C7E, s32, __cdecl, prc_FilterDatabase_mn, (s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 mode));
+RE_FUNC(0x00504FA7, void, __cdecl, dbs_IndexCreate_mn, (const char *dir, const char *name));
+RE_FUNC(0x00508A00, void, __cdecl, FettGui_AlignLeftDialog_mn, (void));
+RE_FUNC(0x00508A9A, void, __cdecl, FettGui_AlignTopDialog_mn, (void));
+RE_FUNC(0x00508B34, void, __cdecl, FettGui_AlignRightDialog_mn, (void));
+RE_FUNC(0x00508BD4, void, __cdecl, FettGui_AlignBottomDialog_mn, (void));
+RE_FUNC(0x00508C74, void, __cdecl, FettGui_SetLocationDialog_mn, (void));
+RE_FUNC(0x00506282, void, __cdecl, FettGui_LoadSettings_mn, (void *slot, const char *name));
+RE_FUNC(0x005062EC, void, __cdecl, FettGui_SaveSettings_mn, (void));
+RE_FUNC(0x005070CC, s32, __cdecl, wor_CursorLoad_mn, (s32 a, s32 b));
+RE_FUNC(0x00507136, s32, __cdecl, wor_CursorFree_mn, (void));
+RE_FUNC(0x005072BD, s32, __cdecl, wor_FontLoad_mn, (s32 a, s32 b));
+RE_FUNC(0x00507372, s32, __cdecl, wor_FontFree_mn, (s32 which));
+RE_FUNC(0x0050749E, void, __cdecl, FettGui_FontsDialog_mn, (void));
+RE_FUNC(0x005076D1, void, __cdecl, FettGui_LoadIndexDialog_mn, (void));
+RE_FUNC(0x0050771C, void, __cdecl, FettGui_ResetIndex_mn, (void));
+RE_FUNC(0x0050774A, void, __cdecl, FettGui_ReloadIndex_mn, (void));
+RE_FUNC(0x0050845F, void, __cdecl, FettGui_MoveMenuBar_mn, (s32 show));
+RE_FUNC(0x004F2BEB, void, __cdecl, FettAnim_Fn4f2beb_mn, (s32 which));
+RE_FUNC(0x00506940, void, __cdecl, FettGui_ShowScriptsDisabled_mn, (s32 arg));
+RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH_mn, (s32 x, s32 y, s32 w, s32 h));
+RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear_mn, (InsaneBitmap * bm, u32 color));
+void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 select);
+
+#define MENU_ENABLED RE_GLOBAL(0x00658DF0, s32)
+#define MENU_BAR_UP RE_GLOBAL(0x00658DF4, s32)
+#define MENU_BUTTONS RE_GLOBAL(0x00658E38, s32)
+#define MENU_SCREEN RE_GLOBAL(0x00658E08, InsaneBitmap *)
+#define MENU_TICKS RE_GLOBAL(0x00658E20, s32)
+typedef s32(__cdecl * MenuBoxFn)(s32 parent, const char *title, const char *b1, const char *b2, s32 c, s32 w, s32 h, s32 d,
+                                 const char *text);
+
+// Clears the screen bitmap and marks all of it dirty.
+static void FettMenu_ClearScreen(void)
+{
+    Bitmap_Clear_mn(MENU_SCREEN, 0);
+    FettDirty_AddXYWH_mn(0, 0, MENU_SCREEN->width, MENU_SCREEN->height);
+}
+
+// 004eb3cd: "View" menu: 0 erase view, 1 load, 2 save, 5..8 edit script (enter / exit / loop / file), 10 and 11 underlay /
+// overlay template, 13 erase view and flush the files, 14 re-run the view's start, 15 save the screen to SCREEN.TGA, 16 quit.
+s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
+{
+    if (MENU_ENABLED == 0 || event != 5)
+        return 0;
+    MENU_BUTTONS = 0;
+    switch (item) {
+    case 0:
+        if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DBE8), STR(0x0060DBE0), STR(0x0060DBD8), 0, 0x79, 0x6e, 0, STR(0x0060DBC0)) == 0) {
+            FettGui_EraseView_mn();
+            FettMenu_ClearScreen();
+        }
+        break;
+    case 1:
+        FettGui_LoadViewDialog_mn();
+        break;
+    case 2:
+        FettGui_SaveViewDialog_mn();
+        break;
+    case 5:
+        FettGui_EditScriptMenu_mn(0);
+        break;
+    case 6:
+        FettGui_EditScriptMenu_mn(1);
+        break;
+    case 7:
+        FettGui_EditScriptMenu_mn(2);
+        break;
+    case 8:
+        FettGui_EditScriptMenu_mn(3);
+        break;
+    case 10:
+        FettGui_SetTemplateDialog_mn(0);
+        break;
+    case 11:
+        FettGui_SetTemplateDialog_mn(1);
+        break;
+    case 13:
+        if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DC24), STR(0x0060DC1C), STR(0x0060DC14), 0, 0x79, 0x6e, 0, STR(0x0060DBFC)) == 0) {
+            FettGui_EraseView_mn();
+            FettMenu_ClearScreen();
+            // service 0x708630 slot 0 (no arguments), then opens "$$FLUSH$$" and ignores the handle (a leak in the original)
+            ((void(__cdecl *)(void))RE_GLOBAL(0x00708630, void **)[0])();
+            ((void *(__cdecl *)(const char *, const char *))((void **)g_fettFile)[0])(STR(0x0060DC3C), STR(0x0060DC38));
+        }
+        break;
+    case 14:
+        FettGui_SetCursor(2);
+        FettObject_Fn4eec5d_mn();
+        FettGui_SetCursor(0);
+        RE_GLOBAL(0x00658E1C, s32) = 0;   // frame counter
+        MENU_TICKS = 0;
+        RE_GLOBAL(0x00658E24, s32) = 0;   // tick remainder
+        RE_GLOBAL(0x00658E28, s32) = ((s32(__cdecl *)(void))RE_GLOBAL(0x00708608, void **)[6])();   // PIT counter
+        break;
+    case 15: {
+        void *name = ((void *(__cdecl *)(const char *))RE_GLOBAL(0x0070861C, void **)[7])(STR(0x0060DC48));
+        ((void(__cdecl *)(InsaneBitmap *, void *))RE_GLOBAL(0x00708650, void **)[5])(MENU_SCREEN, name);
+        ((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DC94), STR(0x0060DC8C), 0, 0, 0x6f, 0, 0, STR(0x0060DC54));
+        break;
+    }
+    case 16:
+        RE_GLOBAL(0x00658DF8, s32) =
+            (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(0x0060DCD4), STR(0x0060DCCC), STR(0x0060DCC4), 0, 0x79, 0x6e, 0, STR(0x0060DCAC)) == 0);
+        break;
+    }
+    return 0;
+}
+RE_HOOK(0x004EB3CD, Fett_EditorViewMenu);
+
+// 004eb68c: "Object" menu over the selected objects (item numbers as in the menu text; 3 saves the selection to $$TEMP.SOB,
+// loads it back as a copy and deletes the file).
+s32 __cdecl Fett_EditorObjectMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
+{
+    if (MENU_ENABLED == 0 || event != 5)
+        return 0;
+    MENU_BUTTONS = 0;
+    switch (item) {
+    case 0:
+        FettObject_NewFromMenu_mn();
+        break;
+    case 1:
+        FettGui_LoadObjects_mn(0, 0);
+        break;
+    case 2:
+        FettGui_SaveSelectedObjects_mn(0, 0);
+        break;
+    case 3:
+        FettGui_SaveSelectedObjects_mn((void *)0x00659668, STR(0x0060DCE8));
+        FettGui_LoadObjects_mn((void *)0x0065966C, STR(0x0060DCF4));
+        ((void(__cdecl *)(const char *))RE_GLOBAL(0x00708604, void **)[7])(STR(0x0060DD00));   // delete the file
+        break;
+    case 5:
+        FettObject_RelayoutSelected_mn();
+        break;
+    case 6:
+        FettObject_MoveSelectedDialog();
+        break;
+    case 8:
+        FettObject_EnableAll_mn();
+        break;
+    case 9:
+        FettObject_EnableSelected_mn();
+        break;
+    case 10:
+        FettObject_ToggleSelectedLock_mn(2);
+        break;
+    case 12:
+        FettObject_Fn4ef5e7(0, MENU_TICKS, MENU_BAR_UP, 1);
+        break;
+    case 13:
+        FettObject_SelectObjectDialog_f74b(MENU_TICKS, MENU_BAR_UP, 1);
+        break;
+    case 14:
+        FettObject_Fn4ef5e7(0, MENU_TICKS, MENU_BAR_UP, 0);
+        break;
+    case 15:
+        FettObject_SelectObjectDialog_f74b(MENU_TICKS, MENU_BAR_UP, 0);
+        break;
+    case 17:
+        FettObject_DestroySelected_mn();
+        break;
+    case 18:
+        FettObject_RenameObjectDialog_ef5d();
+        break;
+    case 19:
+        FettObject_SetObjectSlaveDialog_efc1();
+        break;
+    case 21:
+        FettObject_Fn4ef3ae(0);
+        break;
+    case 22:
+        FettObject_Fn4ef3ae(1);
+        break;
+    case 23:
+        FettObject_Fn4ef3ae(2);
+        break;
+    case 24:
+        FettObject_Fn4ef3ae(3);
+        break;
+    case 26:
+        FettObject_Slot13Selected_mn();
+        break;
+    case 27:
+        FettObject_Slot14Selected_mn();
+        break;
+    case 28:
+        FettObject_EditTextSelected_mn();
+        break;
+    case 30:
+        FettObject_LinkToViewDialog_f27a(0, 0);
+        break;
+    case 31:
+        FettObject_LinkToViewDialog_f27a(1, 0);
+        break;
+    case 32:
+        FettObject_LinkToViewDialog_f27a(2, 0);
+        break;
+    case 33:
+        FettObject_EditPropertiesSelected_mn();
+        break;
+    case 34:
+        FettObject_Fn4ef169();
+        break;
+    case 36:
+        FettObject_SetHoverFlags_mn(1);
+        break;
+    case 37:
+        FettObject_SetHoverFlags_mn(0);
+        break;
+    }
+    return 0;
+}
+RE_HOOK(0x004EB68C, Fett_EditorObjectMenu);
+
+// 004eb938: "Database" menu: 1 sort, 3..7 filter (modes 0..4), 9 create index, 10..13 align top / left / right / bottom,
+// 14 location (the natives run with empty arguments so that they ask with their own dialogs).
+s32 __cdecl Fett_EditorDatabaseMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
+{
+    if (MENU_ENABLED == 0 || event != 5)
+        return 0;
+    MENU_BUTTONS = 0;
+    switch (item) {
+    case 1:
+        prc_SortDatabase_mn(0, 0, 0, 0, 0);
+        break;
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+        prc_FilterDatabase_mn(0, 0, 0, 0, 0, 0, item - 3);
+        break;
+    case 9:
+        dbs_IndexCreate_mn(0, 0);
+        break;
+    case 10:
+        FettGui_AlignTopDialog_mn();
+        break;
+    case 11:
+        FettGui_AlignLeftDialog_mn();
+        break;
+    case 12:
+        FettGui_AlignRightDialog_mn();
+        break;
+    case 13:
+        FettGui_AlignBottomDialog_mn();
+        break;
+    case 14:
+        FettGui_SetLocationDialog_mn();
+        break;
+    }
+    return 0;
+}
+RE_HOOK(0x004EB938, Fett_EditorDatabaseMenu);
+
+// 004eba88: "File" menu: 0 load settings, 1 save, 4 load fonts, 5 / 6 free fonts (which), 7 fonts window, 9 load cursors,
+// 10 free cursors, 12 load index, 13 reset index, 14 reload index, 16 toggle the menu bar (and clear the screen),
+// 17 and 18 the animation / scripts-disabled helpers with 2.
+s32 __cdecl Fett_EditorFileMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
+{
+    if (MENU_ENABLED == 0 || event != 5)
+        return 0;
+    MENU_BUTTONS = 0;
+    switch (item) {
+    case 0:
+        FettGui_LoadSettings_mn(0, 0);
+        break;
+    case 1:
+        FettGui_SaveSettings_mn();
+        break;
+    case 4:
+        wor_FontLoad_mn(0, 0);
+        break;
+    case 5:
+        wor_FontFree_mn(0);
+        break;
+    case 6:
+        wor_FontFree_mn(1);
+        break;
+    case 7:
+        FettGui_FontsDialog_mn();
+        break;
+    case 9:
+        wor_CursorLoad_mn(0, 0);
+        break;
+    case 10:
+        wor_CursorFree_mn();
+        break;
+    case 12:
+        FettGui_LoadIndexDialog_mn();
+        break;
+    case 13:
+        FettGui_ResetIndex_mn();
+        break;
+    case 14:
+        FettGui_ReloadIndex_mn();
+        break;
+    case 16:
+        MENU_BAR_UP = (MENU_BAR_UP == 0);
+        FettGui_MoveMenuBar_mn(MENU_BAR_UP);
+        FettMenu_ClearScreen();
+        break;
+    case 17:
+        FettAnim_Fn4f2beb_mn(2);
+        break;
+    case 18:
+        FettGui_ShowScriptsDisabled_mn(2);
+        break;
+    }
+    return 0;
+}
+RE_HOOK(0x004EBA88, Fett_EditorFileMenu);
