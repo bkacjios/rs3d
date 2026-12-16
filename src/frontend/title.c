@@ -25,7 +25,8 @@ bool __cdecl Frontend_IsLowMemory(void);   // main_frontend.c
 #define g_PasscodeState ((u8*)0x0064AA18)   // [0] [1] flags, +4 dword
 RE_FUNC(0x0048B0D8, s32, __cdecl, Speech_Shutdown, (void));
 RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
-RE_FUNC(0x0044F489, void, __cdecl, SaveSlots_Refresh, (u32 slot, s32 arg, f32 t));
+void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t);
+void __cdecl SaveSlots_Update(f32 dt);
 void* __cdecl Starfield_Create(void);   // 004533a8, below
 RE_FUNC(0x00453549, void, __cdecl, Starfield_BuildMesh, (f32* s));
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
@@ -1590,6 +1591,197 @@ void __cdecl Title_CreateLogo(void)
     LayerPool_Add(RE_GLOBAL(0x006493E0, LayerPool*), l, 0x22);
 }
 RE_HOOK(0x0044ED23, Title_CreateLogo);
+
+
+u8 __cdecl Save_NoOp1(void);
+u8 __cdecl Save_NoOp2(void);
+ProfileProgress* __cdecl Save_GetSlot(u8 slot);
+u8 __cdecl Backdrop_ReloadMasked(Backdrop* b, char* name);
+u8 __cdecl Frontend_ClearByte(u8* p);
+void __cdecl Backdrop_CopyTileIds(Backdrop* dst, Backdrop* src, u32 first);
+RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
+
+// Save slot card (0x48 bytes at 0x64a880): +0 Backdrop*, +4/+6 s16 x/y, +8 f32 scale, +0xc progress,
+// +0x10 name, +0x14 level text id, +0x15 empty flag, +0x16 level, +0x18 f32 timer, +0x1c f32 alpha,
+// +0x20 loaded backdrop id, +0x21 pending image name, +0x41 state (0 loaded, 1 fade out, 2 fade in,
+// 3 idle, 4 load pending).
+
+// 0044f489: advance the cards' load/fade state machines. With `arg` (a name) just queue the load.
+void __cdecl SaveSlots_Refresh(u32 slot, s32 arg, f32 t)
+{
+    u8 found = 0;
+    u8 id;
+    if (arg != 0) {
+        crt_strcpy((char*)(SLOT(slot & 0xff) + 0x21), (const char*)arg);
+        SLOT(slot & 0xff)[0x41] = 4;
+        return;
+    }
+    for (u8 i = 0; i < 3; i++) {
+        if (SLOT(i)[0x41] == 0) {
+            found = Frontend_ClearByte(&id);
+            break;
+        }
+    }
+    for (u8 n = 0; n < 3; n++) {
+        u8 j = (u8)((RE_GLOBAL(0x0064A9CC, s8) + n) % 3);
+        u8* c = SLOT(j);
+        switch (c[0x41]) {
+        case 4:
+            if (!(*(f32*)(c + 0x18) <= 0.0f))
+                *(f32*)(c + 0x18) = *(f32*)(c + 0x18) - t;
+            if (*(f32*)(c + 0x18) <= 0.0f) {
+                *(f32*)(c + 0x18) = 0.0f;
+                c[0x20] = Backdrop_ReloadMasked(*(Backdrop**)c, (char*)(c + 0x21));
+                c[0x16] = 0;
+                c[0x41] = 0;
+            }
+            break;
+        case 0:
+            if (found == 1) {
+                for (u8 k = 0; k < 3; k++) {
+                    if (SLOT(k)[0x20] == id) {
+                        SLOT(k)[0x16] = 1;
+                        SLOT(k)[0x41] = 2;
+                        SLOT(k)[0x15] = (crt_strcmp((const char*)(SLOT(k) + 0x21), "empty") == 0);
+                        break;
+                    }
+                }
+            }
+            break;
+        case 1:
+            *(f32*)(c + 0x18) = *(f32*)(c + 0x18) - t;
+            if (*(f32*)(c + 0x18) < 0.0f) {
+                *(f32*)(c + 0x18) = 0.0f;
+                c[0x41] = 3;
+            }
+            break;
+        case 2:
+            *(f32*)(c + 0x18) = *(f32*)(c + 0x18) + t;
+            if (!(*(f32*)(c + 0x18) <= 1.0f)) {
+                *(f32*)(c + 0x18) = 1.0f;
+                c[0x41] = 3;
+            }
+            break;
+        case 3:
+            break;
+        default:
+            gsys_AssertFail("FALSE", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\title.c", 0xac8);
+            break;
+        }
+    }
+    for (u8 i = 0; i < 3; i++) {
+        FontLayer* l = Backdrop_GetLayer(*(Backdrop**)SLOT(i));
+        l->flags &= ~3u;
+        f32 a = *(f32*)(SLOT(i) + 0x18) * *(f32*)(SLOT(i) + 0x1c);
+        if (a > 0.0f && a < 1.0f)
+            l->flags |= 3;
+        l->rgba[3] = (u8)(s32)(a * 255.0f);
+        LayerPool_SetVisible(g_FrontendPool, l, l->rgba[3] != 0);
+    }
+}
+RE_HOOK(0x0044F489, SaveSlots_Refresh);
+
+// 0044f911: scroll the slot cards (speed 0x649800, position 0x64a9c8 in 0..1). Fades the name texts
+// around the turn, and once past the half way mark refills the menu (rotated slots) one time.
+void __cdecl SaveSlots_UpdateScroll(u32 a, f32 dt)
+{
+    f32 ss = 1.0f;
+    f32 speed = RE_GLOBAL(0x00649800, f32);
+    if (!(speed == 0.0f)) {
+        RE_GLOBAL(0x0064A9C8, f32) = (f32)((double)speed * (double)dt / (double)0x1.458e22p+0f + (double)RE_GLOBAL(0x0064A9C8, f32));
+        f32 pos = RE_GLOBAL(0x0064A9C8, f32);
+        if (!(pos > 0.0f)) {
+            RE_GLOBAL(0x00649800, f32) = 0.0f;
+            RE_GLOBAL(0x0064A9C8, f32) = 0.0f;
+        } else if (!(pos < 1.0f)) {
+            RE_GLOBAL(0x00649800, f32) = 0.0f;
+            RE_GLOBAL(0x0064A9C8, f32) = 0.0f;
+        }
+        pos = RE_GLOBAL(0x0064A9C8, f32);
+        f32 half = (pos > 0.5f) ? 1.0f - pos : pos;
+        ss = Math_SmoothStep(1.0f - half * 2.0f);
+        for (s8 i = 0; i < 4; i++)
+            Font_SetLayerAlpha(5, i, (s8)(s32)(ss * 254.0f));
+        pos = RE_GLOBAL(0x0064A9C8, f32);
+        speed = RE_GLOBAL(0x00649800, f32);
+        if ((pos > 0.5f && speed > 0.0f) || (pos < 0.5f && speed < 0.0f)) {
+            if (RE_GLOBAL(0x0064A968, u8) == 0) {
+                RE_GLOBAL(0x0064A9CC, u8) = (u8)SaveSlots_GetSlotIndex((Menu*)a);
+                Menu_ShowItems((Menu*)a, 0xf, 0);
+                RE_GLOBAL(0x0064A968, u8) = 1;
+            }
+        }
+    }
+    RE_GLOBAL(0x00649C68, f32) = ss;
+}
+RE_HOOK(0x0044F911, SaveSlots_UpdateScroll);
+
+// 0044fb8c: orbit the three cards on a ring (angle from `dt`, 120 degrees apart): position (s16 x, y),
+// scale, and the backdrop layers' placement.
+void __cdecl SaveSlots_Update(f32 dt)
+{
+    if (RE_GLOBAL(0x00649800, f32) > 0.0f)
+        {
+            volatile f32 d = dt - 0x1.555556p-2f;   // the original stores the argument back as f32
+            dt = d;
+        }
+    for (u32 i = 0; i < 3; i++) {
+        u8* c = SLOT(i);
+        FontLayer* l = Backdrop_GetLayer(*(Backdrop**)c);
+        double r = (double)i * (double)0x1.0c157cp+1f;
+        *(s16*)(c + 4) = (s16)(s32)(crt_sin(((double)dt + (double)0.5f) * (double)2.0f * (double)3.1415927f + r) * 180.0 - 128.0);
+        *(s16*)(c + 6) = (s16)(s32)(crt_cos(((double)dt + (double)0.5f) * (double)2.0f * (double)3.1415927f + r) * 140.0 - 20.0);
+        volatile double cs = crt_cos((double)2.0f * (double)dt * (double)3.1415927f + r) * (double)0.37f;
+        volatile double cs2 = cs + 1.0;   // keep the (cos*k + 1) - k evaluation order
+        *(f32*)(c + 8) = (f32)(cs2 - (double)0.37f);
+        f32 sc = *(f32*)(c + 8);
+        l->x = (f32)((double)*(s16*)(c + 4) + (1.0 - (double)sc * 640.0 / 640.0) * 0.5 * 256.0);
+        l->y = (f32)((double)*(s16*)(c + 6) + (1.0 - (double)sc) * 0.5 * 160.0);
+        l->scaleX = (f32)((double)sc * 640.0 / 640.0);
+        l->scaleY = sc;
+    }
+}
+RE_HOOK(0x0044FB8C, SaveSlots_Update);
+
+// 0044f0c8: fill the three cards from the saved profiles (bit i of Save_NoOp1() = slot i exists)
+void __cdecl SaveSlots_Load(void)
+{
+    u8 mask = Save_NoOp1();
+    RE_GLOBAL(0x0064A9CC, u8) = Save_NoOp2();
+    RE_GLOBAL(0x00649C6C, s8) = (s8)((3 - RE_GLOBAL(0x0064A9CC, s8)) % 3);
+    for (u32 i = 0; i < 3; i++) {
+        char text[0x14];
+        u8* c = SLOT(i);
+        if (mask & (1u << i)) {
+            ProfileProgress* p = Save_GetSlot((u8)i);
+            *(ProfileProgress**)(c + 0xc) = p;
+            FRONTEND_ASSERT(p != NULL, "Slot[i].SavedGame", "title.c", 0xa35);
+            u8 level = ((u8*)*(void**)(c + 0xc))[0x16];
+            if (level > 0xf)
+                level = 0xf;
+            crt_sprintf(text, "level%d", (s32)level);
+            crt_strcpy((char*)(c + 0x10), (const char*)*(void**)(c + 0xc));
+            if (crt_strlen((const char*)(c + 0x10)) != 3)
+                crt_strcpy((char*)(c + 0x10), "---");
+            c[0x14] = ((u8*)*(void**)(c + 0xc))[0x15];
+            u8 medals[0x14];
+            Save_UnpackMedals(*(void**)(c + 0xc), medals);
+            Title_FormatMedals(medals);
+        } else {
+            *(u32*)(c + 0xc) = 0;
+            c[0x14] = 0;
+            crt_strcpy((char*)(c + 0x10), "---");
+            crt_sprintf(text, "empty");
+            Title_FormatMedals(NULL);
+        }
+        Backdrop_CopyTileIds(*(Backdrop**)c, RE_GLOBAL(0x0064AAC0, Backdrop*), i * 0x14);
+        SaveSlots_Select((u8)i, (s32)text);
+        *(f32*)(c + 0x1c) = 1.0f;
+        *(f32*)(c + 0x18) = 0.0f;
+    }
+    SaveSlots_Update((f32)((double)RE_GLOBAL(0x00649C6C, s8) / (double)3.0f));
+}
+RE_HOOK(0x0044F0C8, SaveSlots_Load);
 
 RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
 RE_FUNC(0x004500A3, void, __cdecl, Title_InitGoldMedals, (void));
