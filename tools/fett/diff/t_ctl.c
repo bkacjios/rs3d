@@ -86,7 +86,7 @@ static void run(Class*cl,uint32_t seed,int nm,uint64_t*dig){
   dig[nm]=acc; }
 int main(int c,char**v){ setvbuf(stdout,0,_IOLBF,0); h_init(); softassert=0; int cases=c>1?atoi(v[1]):200, nm=c>2?atoi(v[2]):30;
   ctl_patch(); Snap s0=snap(); int bad=0,tot=0; uint64_t*dO=malloc(8*(nm+2)),*dN=malloc(8*(nm+2));
-  for(int k=0;k<NCLASS;k++){ int kb=0; for(int sd=0;sd<cases;sd++){ uint32_t seed=sd*7919+k*131+3; setcw(0x27f);
+  for(int k=0;k<NCLASS;k++){ int kb=0; for(int sd=0;sd<cases;sd++){ uint32_t seed=sd*7919+k*131+3+(getenv("SEED")?atoi(getenv("SEED")):0); setcw(0x27f);
       restore(s0); hooks_off(); run(&classes[k],seed,nm,dO); Snap o=snap(); restore(s0); hooks_on(); counting=1; run(&classes[k],seed,nm,dN); counting=0; hooks_off();
       int first=-1; for(int i=0;i<=nm;i++) if(dO[i]!=dN[i]){ first=i; break; } int d=cmp(o,0,2); tot++;
       if(first>=0||d){ kb++; printf("BAD %s seed %u: first diff at msg %d, final mem diffs %d\n",classes[k].name,seed,first,d); if(getenv("TRACE")&&kb<=1){ trn[0]=trn[1]=0; trsel=0; restore(s0); hooks_off(); run(&classes[k],seed,first<0?nm:first+1,dO); trsel=1; restore(s0); hooks_on(); run(&classes[k],seed,first<0?nm:first+1,dN); hooks_off(); trsel=-1; trace_report(); } } free(o.g); free(o.a); }
