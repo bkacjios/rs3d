@@ -3,11 +3,10 @@
 //
 // "object.c" in the original is the model side of an object: ObjFrame (position + forward/up
 // vectors) and the model packages ("opkg": .HMT materials + .HOB models) with their instances.
-// Not decompiled yet here: Model_LoadPackage, Model_CreateInst/CloneSingleInst, Model_Draw*,
-// relocation and tint helpers (they stay original).
 #include "simulation/object.h"
 #include "simulation/extern.h"
 #include "simulation/sim.h"
+#include <stdio.h>
 #include <string.h>
 
 #define g_modelBuckets      RE_ARRAY(0x0064B240, u16)
@@ -822,3 +821,480 @@ u8 __cdecl Model_LocatorIterNext(LocatorIter* it)
     return 0;
 }
 RE_HOOK(0x004724C7, Model_LocatorIterNext);
+
+// ---------------------------------------------------------------------------------------------
+// Drawing and loading (round 19)
+
+#define g_RenderFrameCount   RE_GLOBAL(0x00704FE4, u32)
+#define g_inFrontend RE_GLOBAL(0x007041CF, u8)     // set in the frontend (audio: g_audioDataStatic)
+#define g_defaultLodDist     RE_ARRAY(0x005F9570, f32)
+#define g_LevelResGroup      RE_GLOBAL(0x007051F0, s32)
+#define g_GameThreadId       RE_GLOBAL(0x00704FF0, u32)
+#define g_OpkgType           RE_GLOBAL(0x00704FF4, s16)
+
+RE_FUNC(0x00568580, void, __thiscall, obj_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005685F0, void, __thiscall, obj_MtxPreScale, (HalMatrix* m, f32 x, f32 y, f32 z));
+RE_FUNC(0x005690D0, void, __fastcall, obj_MtxMulQuat, (HalMatrix* m, HalQuat* q));
+RE_FUNC(0x005698B0, u32, __fastcall, obj_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+RE_FUNC(0x00469130, int, __cdecl, obj_HalveTexture, (HalTexInfo* tex));
+RE_FUNC(0x00587390, u8, __stdcall, gsys_ResourceExists, (s32 group, char* name));
+RE_FUNC(0x005873F0, u32, __stdcall, gsys_GetResourceLength, (s32 group, char* name));
+RE_FUNC(0x00586E60, int, __stdcall, gsys_LoadResource, (u32 thread, u16* asyncStatus, s32 group, char* name, u16 flags));
+RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, int slot, u32 offset, u32 length, void* dest));
+RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
+
+// Adds base to the file offset *p unless it is 0 (= NULL).
+static inline void Reloc(void* p, u32 base)
+{
+    if (*(u32*)p != 0)
+        *(u32*)p += base;
+}
+
+// 004725d4: turns the file offsets of an object list into pointers and marks the objects as
+// cacheable. Objects listed in skipList (12-byte entries, NULL-ended) keep their geometry in the
+// package at `base`; the others have it at texBase (the same address unless the package was
+// loaded in two parts). matMap (may be NULL) maps the file's material numbers to HAL materials.
+// Quirk kept: without matMap the polygon offsets stay unrelocated.
+void __cdecl Model_RelocObjects(void* obj, s32 base, s32 texBase, void* matMap, void* skipList)
+{
+    for (HalObject* o = (HalObject*)obj; o != NULL; o = o->next) {
+        u32 geo = (u32)texBase;
+        for (void** e = (void**)skipList; *e != NULL; e += 3) {
+            if (*e == o) {
+                geo = (u32)base;
+                break;
+            }
+        }
+        ((u32*)o)[-1] -= (u32)o - (u32)base;    // end offset -> object size
+        o->flags |= 0x100008;
+        Reloc(&o->next, (u32)base);
+        Reloc(&o->unk_04, (u32)base);
+        if (o->prims != NULL) {
+            o->prims = (u8*)o->prims + geo;
+            for (HalMesh* mesh = (HalMesh*)o->prims; mesh != NULL; mesh = mesh->next) {
+                Reloc(&mesh->next, geo);
+                Reloc(&mesh->unk_04, geo);
+                if (mesh->polys != NULL && matMap != NULL) {
+                    Reloc(&mesh->polys, geo);
+                    u32* p = mesh->polys;
+                    for (u32 i = 0; i < mesh->numPolys; i++) {
+                        p[2] = (u32)((u16*)matMap)[p[2] >> 16] << 16;
+                        p = (u32*)((u8*)p + ((p[1] & 0x3f000000) >> 22));
+                    }
+                }
+            }
+        }
+        Reloc(&o->verts, geo);
+        Reloc(&o->normals, geo);
+    }
+}
+RE_HOOK(0x004725D4, Model_RelocObjects);
+
+// Node of a model file: a HalNode followed by the transform its matrix is built from.
+typedef struct ModelFileNode {
+    HalNode node;       // +0x00
+    u32     flags;      // +0x4c 1 pivot, 2 scale, 4 rot, 8 trans
+    HalVec3 pivot;      // +0x50
+    HalVec3 scale;      // +0x5c
+    HalQuat rot;        // +0x68
+    HalVec3 trans;      // +0x78
+} ModelFileNode;
+_Static_assert(sizeof(ModelFileNode) == 0x84, "ModelFileNode");
+
+// 004727a4: relocates a node tree (siblings and children) with its objects, and builds each
+// node's matrix: to the pivot, scale, rotate, back from the pivot plus the translation.
+void __cdecl Model_RelocNodes(void* node, s32 base, s32 texBase, void* matMap, void* skipList)
+{
+    for (ModelFileNode* n = (ModelFileNode*)node; n != NULL; n = (ModelFileNode*)n->node.next) {
+        Reloc(&n->node.next, (u32)base);
+        Reloc(&n->node.prev, (u32)base);
+        Reloc(&n->node.unk_08, (u32)base);
+        Reloc(&n->node.children, (u32)base);
+        if (n->node.objects != NULL) {
+            Reloc(&n->node.objects, (u32)base);
+            Model_RelocObjects(n->node.objects, base, texBase, matMap, skipList);
+        }
+        if (n->node.children != NULL)
+            Model_RelocNodes(n->node.children, base, texBase, matMap, skipList);
+
+        HalMatrix* m = &n->node.local;
+        hal_MtxIdentity(m);
+        if (n->flags & 1)
+            obj_MtxAddTranslation(m, -n->pivot.x, -n->pivot.y, -n->pivot.z);
+        if (n->flags & 2)
+            obj_MtxPreScale(m, n->scale.x, n->scale.y, n->scale.z);
+        if (n->flags & 4)
+            obj_MtxMulQuat(m, &n->rot);
+        if ((n->flags & 8) && (n->flags & 1))
+            obj_MtxAddTranslation(m, n->trans.x + n->pivot.x, n->trans.y + n->pivot.y,
+                                  n->trans.z + n->pivot.z);
+        else if (n->flags & 8)
+            obj_MtxAddTranslation(m, n->trans.x, n->trans.y, n->trans.z);
+        else if (n->flags & 1)
+            obj_MtxAddTranslation(m, n->pivot.x, n->pivot.y, n->pivot.z);
+    }
+}
+RE_HOOK(0x004727A4, Model_RelocNodes);
+
+// LOD for a view depth: the first switch distance beyond it, at most the last LOD the model
+// has. Quirk kept: for a model with all four LODs the fifth slot looked at is nodeNames, so it
+// can give LOD 4 (Model_SetLod then reads nodeNames as an object table).
+static void Model_SelectLod(ModelInst* inst, ModelDef* def, f32 depth)
+{
+    const f32* dist = inst->lodDist;
+    if (dist == NULL)
+        dist = g_defaultLodDist;
+    void** next = (void**)((u8*)def + 0x1c);    // &def->lod[1]
+    s32 lod = 0;
+    while (lod < 4 && next[lod] != NULL && !(dist[lod] > depth))
+        lod++;
+    if (lod != (s32)inst->lod)
+        Model_SetLod(inst, lod);
+}
+
+// Blinking models (inst flag 8): once per frame and model, at full detail only, toggles the
+// objects between HAL flags 0x120 and 0xa0 and has them recompiled.
+static void Model_Blink(ModelInst* inst, ModelDef* def)
+{
+    if ((inst->flags & 8) == 0 || inst->lod != 0 || def->blinkFrame > g_RenderFrameCount)
+        return;
+    def->blinkFrame = g_RenderFrameCount + 1;
+    def->flags ^= 0x10;
+    HalNodeTree_SetFlags(def->root, (def->flags & 0x10) ? 0x120 : 0xa0, 0x100000);
+}
+
+// Puts the instance at the head of the view's node list.
+static void Model_LinkToView(void* view, ModelInst* inst)
+{
+    void** head = (void**)view;
+    inst->drawNext = *head;
+    if (inst->drawNext != NULL)
+        ((void**)inst->drawNext)[1] = &inst->drawNext;
+    inst->drawPrev = NULL;
+    *head = &inst->drawNext;
+}
+
+// Visibility test of this frame's half of the instances. Flag 0x80 puts an instance in the half
+// tested on even frames, 0x100 in the one tested on odd frames; on first use it joins the smaller
+// half and is tested at once.
+static bool Model_FrameTest(void* view, ModelInst* inst, ObjFrame* frame, f32 scale, f32* depth)
+{
+    if ((inst->flags & 0x180) == 0) {
+        u16* even = (u16*)&g_modelEvenCount;
+        u16* odd = (u16*)&g_modelOddCount;
+        if (*even < *odd) {
+            inst->flags |= 0x80;
+            (*even)++;
+        } else {
+            inst->flags |= 0x100;
+            (*odd)++;
+        }
+    }
+    if ((u8)obj_SphereInView(view, NULL, &frame->pos, scale, depth) == 0) {
+        inst->flags &= 0xfdff;
+        return false;
+    }
+    inst->flags |= 0x200;
+    return true;
+}
+
+// 004715b2: queues the instance in the view if it is visible (returns 1). `scale` is the radius
+// of the bounding sphere at frame->pos. Each instance is only tested every other frame and uses
+// the last result (flag 0x200) in between; the LOD changes only on tested frames.
+// Quirk kept: in the frontend every instance is tested every frame, but the LOD is never
+// updated.
+s32 __cdecl Model_Draw(void* view, ModelInst* inst, ObjFrame* frame, f32 scale)
+{
+    ModelDef* def = Def(inst);
+    bool tested = false;
+    f32 depth;
+    Model_ReleaseSphereSlot(inst);
+    if (g_inFrontend != 0) {
+        if ((u8)obj_SphereInView(view, NULL, &frame->pos, scale, &depth) != 0)
+            inst->flags |= 0x200;
+        else
+            inst->flags &= 0xfdff;
+    } else {
+        u16 skip = (g_RenderFrameCount & 1) ? 0x80 : 0x100;
+        if ((inst->flags & skip) == 0) {
+            if (!Model_FrameTest(view, inst, frame, scale, &depth))
+                return 0;
+            tested = true;
+        }
+    }
+    if ((inst->flags & 0x200) == 0)
+        return 0;
+    if (def->lod[1] != NULL && tested)
+        Model_SelectLod(inst, def, depth);
+    Model_Blink(inst, def);
+    Model_LinkToView(view, inst);
+    return 1;
+}
+RE_HOOK(0x004715B2, Model_Draw);
+
+// 004719c9: Model_Draw for a model that grows with distance, tested every frame: the node
+// matrix scale is scale + grow * depth / view far distance, grow at most.
+s32 __cdecl Model_DrawGrowing(void* view, ModelInst* inst, ObjFrame* frame, f32 scale, f32 grow)
+{
+    ModelDef* def = Def(inst);
+    HalMatrix* mtx = (HalMatrix*)((u8*)inst + 0x28);
+    f32 depth;
+    Model_ReleaseSphereSlot(inst);
+    if ((u8)obj_SphereInView(view, NULL, &frame->pos, (scale + grow) * def->sphereScale, &depth) == 0) {
+        Frame_ToMatrix(mtx, frame, scale);
+        return 0;
+    }
+    if (def->lod[1] != NULL)
+        Model_SelectLod(inst, def, depth);
+    Model_Blink(inst, def);
+    long double ratio = (long double)depth / *(f32*)((u8*)view + 0x28);     // zFar
+    f32 extra = ratio > 1.0L ? grow : (f32)((f32)ratio * (long double)grow);
+    Frame_ToMatrix(mtx, frame, scale + extra);
+    Model_LinkToView(view, inst);
+    return 1;
+}
+RE_HOOK(0x004719C9, Model_DrawGrowing);
+
+// 004706d7: new instance of the model called `name`, NULL if none is loaded. Small pooled models
+// (def flag 1: one node, one object) come from the simple pool while it has blocks. Layout: the
+// header, one ModelNode per skeleton entry, then the object copies of every LOD 0 object.
+ModelInst* __cdecl Model_CreateInst(char* name)
+{
+    u16 e = Model_Lookup(name);
+    if (e == ODIR_END)
+        return NULL;
+    ModelDef* def = (ModelDef*)g_modelDir[e].def;
+    u16* skel = def->skeleton;                  // [0] nodes, [1] objects
+    u32* src = (u32*)def->lod[0] + 1;           // per node a 0-terminated run of objects
+    ModelInst* inst;
+    if ((def->flags & 1) && (u8)g_modelSimpleFree != 0) {
+        g_modelSimpleFree--;
+        inst = (ModelInst*)(g_modelSimpleBlocks + g_modelSimpleStack[(u8)g_modelSimpleFree] * 0x9c);
+        inst->flags = 4;
+        g_modelSimpleUsed++;
+    } else {
+        inst = (ModelInst*)gsys_malloc(skel[0] * 0x4c + skel[1] * 0x44 + 0xc, 0);
+        if (inst == NULL)
+            Assert_Fail("inst != NULL", kFile, 0x256);
+        inst->flags = 0;
+    }
+    ModelNode* nodes = InstNode(inst, 0);
+    def->refCount++;
+    inst->def = def;
+    inst->lodDist = NULL;
+    inst->lod = 0;
+    inst->sphereSlot = 0;
+    HalObject* obj = (HalObject*)(nodes + skel[0]);
+    for (s32 i = 0; i < (s32)skel[1]; i++) {
+        obj[i].flags = 4;
+        obj_ClearObjectViewFlags(&obj[i]);
+    }
+    for (s32 i = 0; i < (s32)skel[0]; i++) {
+        // Skeleton entry: four 6-bit node numbers (1-based, 0 = none), then the model's node.
+        u32 links = *(u32*)((u8*)skel + 4 + i * 8);
+        HalNode* from = *(HalNode**)((u8*)skel + 8 + i * 8);
+        u32 next = (links >> 24) & 0x3f, prev = (links >> 18) & 0x3f;
+        u32 parent = (links >> 12) & 0x3f, child = (links >> 6) & 0x3f;
+        ModelNode* n = &nodes[i];
+        n->drawNext = next ? &nodes[next - 1] : NULL;
+        n->drawPrev = prev ? &nodes[prev - 1] : NULL;
+        n->parent = parent ? &nodes[parent - 1] : NULL;
+        n->child = child ? &nodes[child - 1] : NULL;
+        n->unk_14 = from->unk_14;
+        n->unk_18 = from->unk_18;
+        hal_MemCopy(&n->local, &from->local, 0x30);
+        if (*src == 0) {
+            n->objects = NULL;
+        } else {
+            n->objects = obj;
+            HalObject* last = NULL;
+            do {
+                obj->next = src[1] != 0 ? obj + 1 : NULL;
+                obj->unk_04 = (u32)last;
+                obj->source = (HalObject*)*src;
+                obj->flags = 4;
+                last = obj;
+                obj++;
+                src++;
+            } while (*src != 0);
+        }
+        src++;
+    }
+    return inst;
+}
+RE_HOOK(0x004706D7, Model_CreateInst);
+
+// Loads the whole resource (kept open only for the read) into dst.
+static void Opkg_ReadResource(char* name, u32 size, void* dst)
+{
+    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, name, 0);
+    gsys_GetData(g_GameThreadId, NULL, slot, 0, size, dst);
+    gsys_UnloadResource(g_GameThreadId, slot);
+}
+
+// .HMT file: header, material records at +8, and a texture table (u16 count, records at +4).
+typedef struct HmtFile {
+    u16         numMaterials;   // +0
+    u16         pad;
+    u8*         textures;       // +4 file offset of the texture table, 0 = none
+    HalMaterial mat[];          // +8; .texture is an index into the table
+} HmtFile;
+
+// .HOB file: header and the models; everything else is reached through them.
+typedef struct HobFile {
+    u16      numModels;         // +0
+    u16      pad;
+    u32      headerSize;        // +4 size of the part without geometry (unused here, see below)
+    ModelDef model[];           // +8
+} HobFile;
+_Static_assert(sizeof(ModelDef) == 0x74, "ModelDef");
+
+// 0046fa6c: loads the package `name`: materials and textures (.HMT) and models (.HOB), and
+// registers each model in the directory. tint (f32[3], NULL = none) multiplies the vertex
+// colours, texFlags 2 halves the textures and 2|4 quarters them, objFlags are HAL flags set on
+// every object. With g_OpkgType > 0 the first letter of the file name becomes that digit if such
+// a file exists. Names with "koelsch"/"kolsch" always come from resource group 1; "koelsch"
+// itself is never tinted.
+// The original has a second way to load (chosen by a local that is always 0): compile every
+// object at once, then keep only the first headerSize + 4 bytes. It is dead and left out.
+// Quirk kept: a package without materials returns early, leaking the .HMT, and loads no models.
+void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlags)
+{
+    char file[0x50];
+    char* variant = NULL;
+    s32 type = g_OpkgType;
+    s32 group = g_LevelResGroup;
+    sprintf(file, "%s_HMT", name);
+    if (type > 0) {
+        variant = file;
+        for (s32 i = 0; file[i] != '\0'; i++) {
+            if (file[i] == '/')
+                variant = &file[i + 1];
+        }
+        *variant = (char)(type + '0');
+        if (gsys_ResourceExists(g_LevelResGroup, file) != 1) {
+            sprintf(file, "%s_HMT", name);
+            type = 0;
+        }
+    }
+    if (strstr(file, "koelsch") != NULL || strstr(file, "kolsch") != NULL)
+        g_LevelResGroup = 1;
+
+    u32 size = gsys_GetResourceLength(g_LevelResGroup, file);
+    HmtFile* omat = (HmtFile*)gsys_malloc(size, 0);
+    if (omat == NULL)
+        Assert_Fail("omat != NULL", kFile, 0x114);
+    Opkg_ReadResource(file, size, omat);
+    if (strcmp(name, "koelsch") == 0)
+        tint = NULL;
+
+    u8* table = NULL;
+    if (omat->textures != NULL) {
+        table = (u8*)omat + (u32)omat->textures;
+        omat->textures = table;
+        for (s32 i = 0; i < (s32)*(u16*)table; i++) {
+            HalTexInfo* t = (HalTexInfo*)(table + 4 + i * 0x34);
+            Reloc(&t->palette, (u32)omat);
+            Reloc(&t->name, (u32)omat);
+            for (s32 m = 0; m < 8; m++)
+                Reloc(&t->mip[m], (u32)omat);
+            if (texFlags & 2) {
+                obj_HalveTexture(t);
+                if (texFlags & 4)
+                    obj_HalveTexture(t);
+            }
+        }
+    }
+    if (omat->numMaterials == 0) {
+        g_LevelResGroup = group;
+        return;
+    }
+    u16* matList = (u16*)gsys_malloc(omat->numMaterials * 2, 0);
+    if (matList == NULL)
+        Assert_Fail("mat_list != NULL", kFile, 0x14f);
+    for (s32 i = 0; i < (s32)omat->numMaterials; i++) {
+        HalMaterial* mat = &omat->mat[i];
+        HalTexInfo* t = (mat->flags & 1) ? (HalTexInfo*)(table + 4 + mat->texture * 0x34) : NULL;
+        matList[i] = (u16)obj_MaterialCreateAuto(mat, t, 0);
+    }
+    gsys_free(omat);
+
+    sprintf(file, "%s_HOB", name);
+    if (type > 0)
+        *variant = (char)(type + '0');
+    size = gsys_GetResourceLength(g_LevelResGroup, file);
+    HobFile* opkg = (HobFile*)gsys_malloc(size, 0x100);
+    if (opkg == NULL)
+        opkg = (HobFile*)gsys_malloc(size, 0x100);      // the original tries again the same way
+    if (opkg == NULL)
+        Assert_Fail("opkg != NULL", kFile, 0x16f);
+    Opkg_ReadResource(file, size, opkg);
+
+    u32 base = (u32)opkg;
+    for (s32 i = 0; i < (s32)opkg->numModels; i++) {
+        ModelDef* def = &opkg->model[i];
+        def->flags = 1;
+        def->refCount = 0;
+        def->blinkFrame = g_RenderFrameCount;
+        // These four are relocated even when the offset is 0.
+        def->nodeNames = (ModelNodeName*)((u8*)def->nodeNames + base);
+        u32* names = (u32*)((u8*)def->names2C + base);
+        def->names2C = names;
+        for (u32* n = names; *n != 0; n += 3)
+            *n += base;
+        def->locators += base;
+        def->shapes = (ModelShape*)((u8*)def->shapes + base);
+
+        Reloc(&def->root, base);
+        if (def->skeleton != NULL) {
+            u16* skel = (u16*)((u8*)def->skeleton + base);
+            def->skeleton = skel;
+            for (s32 k = 0; k < (s32)skel[0]; k++)
+                *(u32*)((u8*)skel + 8 + k * 8) += base;
+            if (skel[0] != 1 || skel[1] != 1)
+                def->flags &= 0xfffe;
+        }
+        for (s32 lod = 0; lod < 4; lod++) {
+            if (def->lod[lod] == NULL)
+                continue;
+            u32* list = (u32*)((u8*)def->lod[lod] + base);
+            def->lod[lod] = list;
+            s32 k = 0;
+            for (s32 node = 0; node < (s32)*(u16*)list; node++, k++) {
+                for (; list[k + 1] != 0; k++) {
+                    list[k + 1] += base;
+                    if (lod > 0) {      // LOD 0 objects are relocated through the node tree
+                        HalObject* o = (HalObject*)list[k + 1];
+                        o->next = NULL;
+                        Model_RelocObjects(o, (s32)base, (s32)base, matList, names);
+                        if (tint != NULL)
+                            Model_TintObjects(o, (f32*)tint);
+                        if (objFlags != 0)
+                            HalObjList_SetFlags(o, objFlags, 0);
+                    }
+                }
+            }
+        }
+        Model_RelocNodes(def->root, (s32)base, (s32)base, matList, names);
+        if (objFlags != 0)
+            HalNodeTree_SetFlags(def->root, objFlags, 0);
+        if (tint != NULL)
+            Model_TintNodes((HalNode*)def->root, (f32*)tint);
+
+        s32 hash = 0;
+        for (s32 k = 0; k < 16 && def->name[k] != '\0'; k++)
+            hash += (s8)def->name[k];
+        hash %= NUM_BUCKETS;
+        u16 j = g_modelDirFree;
+        if (j == ODIR_END)
+            Assert_Fail("j != ODIR_END", kFile, 0x1f5);
+        g_modelDirFree = g_modelDir[j].next;
+        g_modelDir[j].next = g_modelBuckets[hash];
+        g_modelBuckets[hash] = j;
+        g_modelDir[j].def = def;
+        g_modelDir[j].block = i == 0 ? opkg : NULL;
+    }
+    gsys_free(matList);
+    g_LevelResGroup = group;
+}
+RE_HOOK(0x0046FA6C, Model_LoadPackage);
