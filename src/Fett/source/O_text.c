@@ -287,3 +287,108 @@ void __cdecl FettText_Layout(FettObject *obj, s32 scale, s32 force)
     FIELD(obj, 0x370) = y;
 }
 RE_HOOK(0x004FD52A, FettText_Layout);
+
+typedef s32(__cdecl *FettTextDrawFn)(s32 font, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, u32 color, s32 bg, s32 flags,
+                                     InsaneRect *box, const char *text);
+s32 __cdecl FettText_BarEvent(void *win, s32 msg, s32 what, FettObject *obj, s32 value);
+
+// 004fd870: TEXT draw: shade + editor frame, then the text word-wrapped into the box at +0x334 (moved by the layout
+// offset +0x36c / +0x370). Flags +0x1f0: 1 right, 2 centre, 0x100 bottom, 0x200 middle, 8/0x10/0x20 scroll bar
+// placement. The text service call with colour alpha 0 only measures. Afterwards the scroll bar (+0x344) is created
+// when the text is taller than the box (or flag 8), repositioned otherwise; +0x348 is released.
+// As in the other Draw functions the rectangle is always computed (the original leaves it uninitialised without clip).
+s32 __cdecl FettText_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
+{
+    const char *text = (const char *)(FIELD(obj, 0x1e4) != 0 ? FIELD(obj, 0x1e4) + FIELD(obj, 0x1e8) : FIELD(obj, 0x1e0));
+    s32 dx = 0, dy = 0;
+    InsaneRect vis;
+    InsaneRect *box = (InsaneRect *)FPTR(obj, 0x334);
+    FettTextDrawFn drawText = (FettTextDrawFn)g_fettTextSvc[6];
+    if ((FIELD(obj, 0x98) & 0xe00) == 0x600 && (FIELD(obj, 0x98) & 0x1000) != 0) {
+        dx++;
+        dy++;
+    }
+    s32 grow = FIELD(obj, 0x68) + FIELD(obj, 0x64);
+    vis.x = obj->rect.x - grow + FIELD(obj, 0x36c);
+    vis.y = obj->rect.y - grow + FIELD(obj, 0x370);
+    vis.w = obj->rect.w + grow * 2;
+    vis.h = obj->rect.h + grow * 2;
+    if (clip != 0 && Fett_RectIntersect(&vis, &vis, clip) != 0)
+        return 0;
+    Fett_DrawShade(obj, dst, &vis, obj->rect.x + FIELD(obj, 0x36c), obj->rect.y + FIELD(obj, 0x370), obj->rect.w, obj->rect.h,
+                   ((u32)FIELD(obj, 0x374) * (u8)((u32)FIELD(obj, 0x74) >> 24)) >> 8);
+    Fett_DrawEditorFrame(obj, dst, &vis, obj->rect.x + FIELD(obj, 0x36c), obj->rect.y + FIELD(obj, 0x370), obj->rect.w,
+                         obj->rect.h, ((u32)FIELD(obj, 0x374) * (u8)((u32)FIELD(obj, 0x6c) >> 24)) >> 8);
+    FIELD(obj, 0x334) += FIELD(obj, 0x36c);
+    FIELD(obj, 0x338) += FIELD(obj, 0x370);
+    Fett_RectIntersect(&vis, &vis, box);
+    s32 end = FIELD(obj, 0x338) - FIELD(obj, 0x350) + dy;
+    FIELD(obj, 0x380) = end;
+    if (text != 0) {
+        u32 color = FIELD(obj, 0x70);
+        if ((FIELD(obj, 0x1f0) & 0x400) != 0 && (FIELD(obj, 0x37c) & 1) != 0)
+            color = FIELD(obj, 0x1f8);
+        s32 mode = FIELD(obj, 0x98) & 0xe00;
+        if ((mode == 0x600 || mode == 0x800) && (FIELD(obj, 0x98) & 4) != 0) {
+            // brighten each channel halfway to white
+            u32 r = 0xff - ((0xff - (color & 0xff)) >> 1);
+            u32 g = 0xff - ((0xff - ((color >> 8) & 0xff)) >> 1);
+            u32 bl = 0xff - ((0xff - ((color >> 16) & 0xff)) >> 1);
+            color = (r & 0xff) | ((g & 0xff) << 8) | ((bl & 0xff) << 16) | 0xff000000;
+        }
+        if (FIELD(obj, 0x374) > 0) {
+            s32 x = FIELD(obj, 0x334) + dx;
+            s32 y = FIELD(obj, 0x338) - FIELD(obj, 0x350) + dy;
+            s32 flags = 0x104;
+            if ((FIELD(obj, 0x1f0) & 1) != 0) {
+                x += FIELD(obj, 0x33c);
+                flags |= 2;
+            } else if ((FIELD(obj, 0x1f0) & 2) != 0) {
+                x += FIELD(obj, 0x33c) / 2;
+                flags |= 1;
+            }
+            if ((FIELD(obj, 0x1f0) & 0x100) != 0) {
+                s32 w = drawText(-1, dst, &vis, 0, 0, 0, 0, flags, box, text);
+                y += FIELD(obj, 0x340) - w;
+            } else if ((FIELD(obj, 0x1f0) & 0x200) != 0) {
+                s32 w = drawText(-1, dst, &vis, 0, 0, 0, 0, flags, box, text);
+                y += (FIELD(obj, 0x340) - w) / 2;
+            }
+            end = drawText(-1, dst, &vis, x, y, (color & 0xffffff) | ((u32)(u8)FIELD(obj, 0x374) << 24), FIELD(obj, 0x74), flags,
+                           box, text);
+            FIELD(obj, 0x380) = end;
+            end -= y;
+        }
+    }
+    FIELD(obj, 0x334) -= FIELD(obj, 0x36c);
+    FIELD(obj, 0x338) -= FIELD(obj, 0x370);
+    if (text == 0)
+        return 0;
+    if (FIELD(obj, 0x344) == 0 &&
+        (((FIELD(obj, 0x1f0) & 0x10) != 0 && end > FIELD(obj, 0x340)) || (FIELD(obj, 0x1f0) & 8) != 0)) {
+        s32 h = FIELD(obj, 0x340) > end ? FIELD(obj, 0x340) : end;
+        s32 range = end + 10 - FIELD(obj, 0x340) < 0 ? 0 : end + 10 - FIELD(obj, 0x340);
+        s32 barH = (FIELD(obj, 0x1f0) & 8) != 0 ? FIELD(obj, 0x340) : obj->rect.h;
+        s32 barY = (FIELD(obj, 0x1f0) & 8) != 0 ? FIELD(obj, 0x338) : obj->rect.y;
+        s32 barX;
+        if ((FIELD(obj, 0x1f0) & 8) != 0 && (FIELD(obj, 0x1f0) & 0x20) != 0)
+            barX = obj->rect.x + FIELD(obj, 0x204);
+        else if ((FIELD(obj, 0x1f0) & 8) != 0)
+            barX = obj->rect.x + obj->rect.w - FIELD(obj, 0x208) - 0xf;
+        else if ((FIELD(obj, 0x1f0) & 0x20) != 0)
+            barX = obj->rect.x - 0xf;
+        else
+            barX = obj->rect.x + obj->rect.w;
+        ((void(__cdecl *)(s32 *, s32, s32, s32, s32, s32, s32, void *, FettObject *, s32, s32, s32, s32, s32, s32, s32))
+             g_guiSvc_t[0x6c / 4])(FPTR(obj, 0x344), 0x29, 0, barX, barY, 0xf, barH, (void *)FettText_BarEvent, obj, 0, 0,
+                                   FIELD(obj, 0x350), range, FIELD(obj, 0x340), h, 0xa);
+        if (FIELD(obj, 0x344) != 0)
+            ((void(__cdecl *)(s32, s32, s32))g_guiSvc_t[0x3c / 4])(FIELD(obj, 0x344), 0, 0);
+    } else if (FIELD(obj, 0x344) != 0) {
+        ((void(__cdecl *)(s32, InsaneRect *, s32))g_guiSvc_t[0x3c / 4])(FIELD(obj, 0x344), &vis, 0);
+    }
+    if (FIELD(obj, 0x348) != 0)
+        ((void(__cdecl *)(s32 *))g_guiSvc_t[0x1c / 4])(FPTR(obj, 0x348));
+    return 0;
+}
+RE_HOOK(0x004FD870, FettText_Draw);
