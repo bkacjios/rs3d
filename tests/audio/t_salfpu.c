@@ -1,11 +1,13 @@
 // Differential test of the engine-0 (x87) mixer, src/musyx/sal_fpu.c: every salFpu_* function (00598cd9 .. 00599d44)
-// is called at its original address with the original code (hooks off) and with ours (hooks on), the same registers
-// (eax..ebp, up to 8 stack arguments) and the same memory. Compared: all memory (globals and arena: voices, buses, output,
-// reverb ring), every register and eflags after the call, and the x87 state left behind (fnsave image). salFpu_Mix runs the
-// whole engine (envelopes, both voice mixers, declick, reverb, every output format).
+// with the original code (at its address) and with ours, the same memory. The original's helpers with register arguments
+// are called with callfn, ours as C functions. Compared: all memory (globals and arena: voices, buses, output, reverb
+// ring), the preserved registers of the cdecl functions, and that the x87 stack is left empty with the same control word.
+// salFpu_Mix runs the whole engine (envelopes, both voice mixers, declick, reverb, every output format).
 // Run: tests/insane/runh.sh audio/t_salfpu [cases]
 #include "hx.h"
 #include "musyx/sal_fpu.c"
+
+static int ours;        // 0: the original code, 1: ours
 
 #define VSZ 0x54
 #define G32(a) (*(uint32_t*)(a))
@@ -69,7 +71,8 @@ static void mkvoice(uint8_t* v)
     GF((uintptr_t)v + 0x4c) = rf(-100, 100); GF((uintptr_t)v + 0x50) = rf(-100, 100);
 }
 static Regs rregs(void) { Regs r; r.eax = rnd() * 3; r.ecx = rnd() * 5; r.edx = rnd() * 7; r.ebx = rnd() * 11; r.esi = rnd() * 13; r.edi = rnd() * 17; r.ebp = rnd() * 19; r.eflags = 0; return r; }
-static void result(const Regs* o) { mixregs(o); fpu_save(); mixbuf(fpu_img, sizeof fpu_img); }
+static void result(const Regs* o) { mixsaved(o); fpu_save(); mixfpu(); }
+static void result0(void) { fpu_save(); mixfpu(); }    // register-argument functions
 
 // ---- test cases ----
 static void t_calcvolpan(uint32_t seed, int k)
@@ -94,7 +97,7 @@ static void t_init(uint32_t seed, int k)
 static void t_envstart(uint32_t seed, int k)
 {
     rs = seed; acc = 1; smp = h_malloc(SMPN * 2, 0); init_globals(); uint8_t* v = h_malloc(VSZ + 16, 0); mkvoice(v);
-    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)v; callfn(0x598f60, in, &o); result(&o);
+    setcw(0x27f); Regs in = rregs(), o; if (ours) { salFpu_EnvStart((SalFpuVoice*)v); } else { in.eax = (uint32_t)v; callfn(0x598f60, in, &o); } result0();
 }
 static void t_envupdate(uint32_t seed, int k)
 {
@@ -102,7 +105,9 @@ static void t_envupdate(uint32_t seed, int k)
     if (rnd() % 3 == 0) { v[0x46] = 0; GF((uintptr_t)v + 0x38) = 0.9f + rf(0, 0.1f); GF((uintptr_t)v + 0x34) = rf(0, 0.05f); GF((uintptr_t)v + 0x48) = rf(0, 3); }
     if (rnd() % 3 == 0) { v[0x46] = 1; GF((uintptr_t)v + 0x38) = rf(0.5f, 1); GF((uintptr_t)v + 0x34) = rf(-0.05f, 0.02f); GF((uintptr_t)v + 0x48) = rf(0, 3); }
     if (rnd() % 3 == 0) { v[0x46] = 3; GF((uintptr_t)v + 0x38) = rf(0, 0.2f); GF((uintptr_t)v + 0x34) = rf(-0.05f, 0.02f); GF((uintptr_t)v + 0x48) = rf(0, 3); }
-    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)v; in.ebx = 1 + rnd() % 200; callfn(0x598fa4, in, &o); result(&o);
+    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)v; in.ebx = 1 + rnd() % 200;
+    if (ours) salFpu_EnvUpdate((SalFpuVoice*)v, in.ebx); else callfn(0x598fa4, in, &o);
+    result0();
 }
 static void t_voicestart(uint32_t seed, int k)
 {
@@ -127,7 +132,8 @@ static void t_mixvoice(uint32_t seed, int add)
     v[0x16] = 1; if (rnd() % 4 == 0) { v[0x47] = 0; } if (rnd() % 3 == 0) *(uint32_t*)(v + 0xc) = 0;
     if (rnd() % 5 == 0) *(int32_t*)(v + 0x1c) = 1 + rnd() % 3;
     setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)v; in.ebx = n; in.edx = (uint32_t)bus;
-    callfn(add ? 0x5995de : 0x59926d, in, &o); result(&o);
+    if (ours) (add ? salFpu_MixVoiceAdd : salFpu_MixVoiceStore)((SalFpuVoice*)v, n, bus); else callfn(add ? 0x5995de : 0x59926d, in, &o);
+    result0();
 }
 static void t_out(uint32_t seed, int which)   // 0 Out16Sum, 1 Out16, 2 Out8Mono, 3 Out8MonoSum, 4 Out8Stereo, 5 Out8StereoSum
 {
@@ -135,21 +141,32 @@ static void t_out(uint32_t seed, int which)   // 0 Out16Sum, 1 Out16, 2 Out8Mono
     rs = seed; acc = 1; int n = 1 + rnd() % 30; init_globals();
     float* A = h_malloc(n * 8 + 64, 0); float* B = h_malloc(n * 8 + 64, 0); uint8_t* out = h_malloc(n * 4 + 64, 0); memset(out, 0x5a, n * 4 + 64);
     for (int i = 0; i < n * 2; i++) { for (int c = 0; c < 2; c++) { float x;
-        switch (rnd() % 15) { case 10: x = 32766.0f; break; case 11: x = 32766.4f; break; case 12: x = -32767.0f; break; case 13: x = -32768.0f; break; case 14: x = 32767.0f; break; case 0: x = 32767.4f; break; case 1: x = -32768.5f; break; case 2: x = 40000; break; case 3: x = -40000; break; case 4: x = 0.5f; break; case 5: x = -0.5f; break; case 6: x = 1.5f; break; case 7: x = 2.5f; break; default: x = rf(-34000, 34000); }
+        switch (rnd() % 15) { case 10: x = 32766.0f; break; case 11: x = 32766.4f; break; case 12: x = -32767.0f; break; case 13: x = -32768.0f; break; case 14: x = 32767.0f; break; case 0: x = 32767.4f; break; case 1: x = -32768.5f; break; case 2: x = rnd() % 2 ? 40000 : rf(-1e10f, 1e10f); break; case 3: x = -40000; break; case 4: x = 0.5f; break; case 5: x = -0.5f; break; case 6: x = 1.5f; break; case 7: x = 2.5f; break; default: x = rf(-34000, 34000); }
         (c ? B : A)[i] = x; } }
     setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)A; in.ecx = (uint32_t)B; in.edx = (uint32_t)out; in.ebx = n;
-    callfn(a[which], in, &o); result(&o);
+    if (!ours) callfn(a[which], in, &o);
+    else switch (which) {
+    case 0: salFpu_Out16Sum(A, B, (int16_t*)out, n); break;
+    case 1: salFpu_Out16(A, (int16_t*)out, n); break;
+    case 2: salFpu_Out8Mono(A, out, n); break;
+    case 3: salFpu_Out8MonoSum(A, B, out, n); break;
+    case 4: salFpu_Out8Stereo(A, out, n); break;
+    case 5: salFpu_Out8StereoSum(A, B, out, n); break;
+    }
+    result0();
 }
 static void t_reverb(uint32_t seed, int k)
 {
     rs = seed; acc = 1; int n = 1 + rnd() % 30; init_globals(); float* bus = h_malloc(n * 8 + 64, 0); for (int i = 0; i < n * 2; i++) bus[i] = rf(-20000, 20000);
     init_reverb(n);
-    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)bus; in.edx = n; callfn(0x599c87, in, &o); result(&o);
+    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)bus; in.edx = n; if (ours) salFpu_Reverb(bus, n); else callfn(0x599c87, in, &o);
+    result0();
 }
 static void t_declick(uint32_t seed, int k)
 {
     rs = seed; acc = 1; int n = 1 + rnd() % 30; init_globals(); float* bus = h_malloc(n * 8 + 64, 0); for (int i = 0; i < n * 2; i++) bus[i] = rf(-20000, 20000);
-    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)bus; in.edx = n; callfn(0x599d44, in, &o); result(&o);
+    setcw(0x27f); Regs in = rregs(), o; in.eax = (uint32_t)bus; in.edx = n; if (ours) salFpu_Declick(bus, n); else callfn(0x599d44, in, &o);
+    result0();
 }
 static void t_mix(uint32_t seed, int k)
 {
@@ -184,8 +201,8 @@ int main(int c, char** v)
             uint32_t seed = sd * 7919 + 17 + t * 1000003;
             if (getenv("PSEED")) printf("seed %u\n", seed);
             if (getenv("ONLYSEED") && atoi(getenv("ONLYSEED")) != (int)seed) continue;
-            lrestore(s0); hooks_off(); T[t].f(seed, T[t].arg); uint64_t a0 = acc; LSnap o = lsnap();
-            lrestore(s0); hooks_on(); T[t].f(seed, T[t].arg); uint64_t a1 = acc; hooks_off();
+            lrestore(s0); hooks_off(); ours = 0; T[t].f(seed, T[t].arg); uint64_t a0 = acc; LSnap o = lsnap();
+            lrestore(s0); hooks_on(); ours = 1; T[t].f(seed, T[t].arg); uint64_t a1 = acc; hooks_off();
             int d = lcmp(o, bad < 2);
             if (a0 != a1 || d) { bad++; if (bad <= 3) printf("BAD %s seed %u: regs/fpu %s, memory diffs %d\n", T[t].name, seed, a0 == a1 ? "equal" : "DIFFERENT", d); }
             lfree(o);

@@ -1,9 +1,7 @@
-// Differential test of the Bl16 block kernels, src/Libs/insane/source/FLOBJECT/D_bloc16.c: Bl16_Block8x8 (0052e40e),
-// Bl16_Block4x4 (0052e7a3), Bl16_Block2x2 (0052e967) called at their original addresses with the original code (hooks off)
-// and with ours (hooks on), the same registers (esi = stream, edi = block, ebp = pitch, eax..edx garbage) and the same
-// memory (surface, glyph and colour tables, the globals the kernels read). Compared: all registers and eflags after the
-// call (the stream pointer the kernel returns in esi included) and all memory. Then Bl16_DecodeBlocks (0052e351, the C
-// function that calls the 8x8 kernel for a whole frame) the same way, with ours calling the ported kernel.
+// Differential test of the Bl16 block decoders, src/Libs/insane/source/FLOBJECT/D_bloc16.c: Bl16_Block8x8 (0052e40e),
+// Bl16_Block4x4 (0052e7a3) and Bl16_Block2x2 (0052e967), the original called at its address with its register arguments
+// (esi = stream, edi = block, ebp = pitch), ours as the C function. Compared: where the stream ends up and all memory.
+// Then Bl16_DecodeBlocks (0052e351), which decodes a whole frame with them, the same way through its hook.
 // Streams are random bytes whose first opcode is biased to the special range 0xf5..0xff, so every opcode, including the
 // nested 0xff splits, the glyph lists with counts 0, small and large, and the 0xf5 / mv table copies are covered.
 // Run: tests/insane/runh.sh audio/t_bl16 [cases]
@@ -12,6 +10,7 @@
 
 #define SURF 0x40000
 #define BLOCK0 0x20000
+static int ours;                    // 0: the original code, 1: ours
 static uint8_t* surf; static uint8_t* stream; static int16_t* mv; static uint16_t* colors; static uint16_t* params;
 static uint8_t* gl4; static uint8_t* gl8;
 #define G32(a) (*(uint32_t*)(a))
@@ -48,12 +47,14 @@ static void t_kernel(uint32_t seed, int which)       // 0 = 8x8, 1 = 4x4, 2 = 2x
 {
     static const uint32_t a[] = {0x52e40e, 0x52e7a3, 0x52e967};
     setup(seed, 400);
-    Regs in, o; in.eax = rnd(); in.ebx = rnd(); in.ecx = rnd(); in.edx = rnd(); in.eflags = 0;
     stream[0] = rnd() % 5 ? 0xf5 + rnd() % 11 : rnd() % 0xf5;
-    in.esi = (uint32_t)stream; in.edi = (uint32_t)(surf + BLOCK0 + (rnd() % 64) * 2);
-    in.ebp = 2 * (4 + rnd() % 124);
-    callfn(a[which], in, &o); mixregs(&o);
-    mix(o.esi - (uint32_t)stream); mix(o.edi - in.edi); mix(o.ebp - in.ebp);
+    u8* block = surf + BLOCK0 + (rnd() % 64) * 2; s32 pitch = 2 * (4 + rnd() % 124); const u8* end;
+    if (ours) end = (which == 0 ? Bl16_Block8x8 : which == 1 ? Bl16_Block4x4 : Bl16_Block2x2)(stream, block, pitch);
+    else {
+        Regs in = {0}, o; in.esi = (uint32_t)stream; in.edi = (uint32_t)block; in.ebp = pitch;
+        callfn(a[which], in, &o); end = (const u8*)o.esi;
+    }
+    mix(end - stream);
 }
 static void t_decode(uint32_t seed, int k)
 {
@@ -79,10 +80,10 @@ int main(int c, char** v)
         int bad = 0;
         for (int sd = 0; sd < cases; sd++) {
             uint32_t seed = sd * 7919 + 17 + t * 1000003;
-            lrestore(s0); hooks_off(); T[t].f(seed, T[t].arg); uint64_t a0 = acc; LSnap o = lsnap();
-            lrestore(s0); hooks_on(); T[t].f(seed, T[t].arg); uint64_t a1 = acc; hooks_off();
+            lrestore(s0); hooks_off(); ours = 0; T[t].f(seed, T[t].arg); uint64_t a0 = acc; LSnap o = lsnap();
+            lrestore(s0); hooks_on(); ours = 1; T[t].f(seed, T[t].arg); uint64_t a1 = acc; hooks_off();
             int d = lcmp(o, bad < 2);
-            if (a0 != a1 || d) { bad++; if (bad <= 3) printf("BAD %s seed %u: regs %s, memory diffs %d\n", T[t].name, seed, a0 == a1 ? "equal" : "DIFFERENT", d); }
+            if (a0 != a1 || d) { bad++; if (bad <= 3) printf("BAD %s seed %u: stream %s, memory diffs %d\n", T[t].name, seed, a0 == a1 ? "equal" : "DIFFERENT", d); }
             lfree(o);
         }
         printf("%-18s %d cases, %d bad\n", T[t].name, cases, bad); fails += bad;

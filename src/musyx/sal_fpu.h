@@ -1,6 +1,4 @@
-// the entry points of the engine-0 (x87) mixer, src/musyx/sal_fpu.c. All cdecl; the voice is a SAL_FPU_VOICE
-// (0x54 bytes). The register-argument helpers (EnvStart, EnvUpdate, MixVoice*, Out*, Reverb, Declick) are only
-// reachable from inside that file.
+// the entry points of the engine-0 (x87) mixer, src/musyx/sal_fpu.c. All cdecl; the voice is a SalFpuVoice.
 #pragma once
 #include <stdint.h>
 

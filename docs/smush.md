@@ -155,7 +155,7 @@ swap 1: `cur <-> delta1`; swap 2: `delta0 <- delta1, delta1 <- cur, cur <- old d
 |---|---|---|---|
 | 0 | raw RGB565, width x height | memcpy | yes (key frames) |
 | 1 | half resolution RGB565, upscaled with 565 averaging | `Bl16_DecodeHalfRes` | no |
-| 2 | 8x8 block codec (5.4) | `Bl16_DecodeBlocks` (asm) | yes (most frames) |
+| 2 | 8x8 block codec (5.4) | `Bl16_DecodeBlocks` | yes (most frames) |
 | 3 | copy of delta1 (repeat previous frame) | memcpy | yes |
 | 4 | copy of delta0 | memcpy | yes (COVER) |
 | 5 | byte RLE of the whole frame, `rleSize` bytes | `Polyglot RLE 0x00550b80` | no |
@@ -187,8 +187,8 @@ holds 255 (x, y) pairs (the SMUSH codec 47 table), converted to `y * width + x`.
 | 0xfe | 3: u16 pixel | 3 | fill with raw pixel |
 | 0xff | 1 + 4 sub-blocks | 9: 4 raw pixels | split into 4 sub-blocks (top-left, top-right, bottom-left, bottom-right) of the next level; at 2x2 same as 0xf8 |
 
-Implemented in hand-written assembly: `Bl16_Block8x8` (0x0052e40e), `Bl16_Block4x4` (0x0052e7a3),
-`Bl16_Block2x2` (0x0052e967), registers esi = stream, edi = block, ebp = pitch in bytes.
+Assembler in the original, C in the decompilation: `Bl16_Block8x8` (0x0052e40e), `Bl16_Block4x4` (0x0052e7a3),
+`Bl16_Block2x2` (0x0052e967); original registers esi = stream, edi = block, ebp = pitch in bytes.
 
 Opcode counts over all 8 files:
 

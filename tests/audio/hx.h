@@ -60,3 +60,5 @@ static void mixregs(const Regs* r) { mixbuf(r, sizeof *r); }
 static void mixsaved(const Regs* r) { mix(r->ebx); mix(r->esi); mix(r->edi); mix(r->ebp); }
 // ... and of the x87 state only the control, status and tag words (stale contents of empty registers are not state).
 static void mixfpuw(void) { mixbuf(fpu_img, 12); }
+// For C in place of assembler: the control word, the stack top and the tag word (the exception flags differ).
+static void mixfpu(void) { uint16_t* w = (uint16_t*)fpu_img; mix(w[0]); mix(w[2] & 0x3800); mix(w[4]); }

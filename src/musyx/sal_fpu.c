@@ -1,2058 +1,688 @@
-// lib/musyx/sal: "engine 0", the x87 assembly mixer (00598cd9-00599d44). Dead code in the shipped game: hwdInit always
-// selects engine 1 (the sal* mixer in sal.c / sal_mix.c) before the dispatchers read the selector, so nothing here runs.
-// It is ported anyway, as assembler: hand-written in the original (register arguments, long x87 sequences, jumps
-// between functions through registers), so the same instructions in the same order, with readable labels, symbolic
-// offsets for the voice record and the globals, and comments. Calls go to the ported versions (RE_SYM).
+// lib/musyx/sal: "engine 0", the older software mixer (00598cd9-00599d44). Nothing reaches it in this build: hwdInit
+// always selects engine 1 (sal.c), and the cases for engine 0 in hw.c are the only callers.
 //
-// Model: the engine mixes into two float stereo buses (an "aux" bus for the reverb and a dry bus), each frame being a
-// pair of floats. Voices are 0x54 byte records (SAL_FPU_VOICE in types/53_aux.h) in an array of 64 given to salFpu_Init
-// (hwdInit's `fpuVoices`; hwdSetVolume and friends address them at 007c2640 + voice * 0x54). A voice plays raw s16 at a
-// 4.12 pitch ratio with optional linear interpolation, a float ADSR envelope (per sample linear ramp) and two float gains
-// (left, right). Per block: salFpu_Mix updates the envelopes, mixes the voices into the buses (the first voice on a bus
-// stores, the others add), declicks, runs the reverb on the aux bus and converts the buses to the output format.
+// The original is assembler (x87, arguments in registers between the functions of this file). This is the same arithmetic
+// in C. The functions that take register arguments there (EnvStart, EnvUpdate, MixVoice*, Out*, Reverb, Declick) are only
+// called from this file, so they are static and have no RE_HOOK: a C function cannot take their place at those addresses.
 //
-// Calling conventions: the entry points used by the hwd* dispatchers (CalcVolPan, Mix, Init, Exit, VoiceStart, VoiceStop,
-// VoiceKeyOff, VoiceBreak) are cdecl with stack arguments; the internal helpers (EnvStart, EnvUpdate, MixVoiceStore/Add,
-// the Out* converters, Reverb, Declick) take their arguments in registers, as documented at each. All of them preserve the
-// registers they change. There is no compiler involved, so every function is a naked function and its C prototype only
-// documents the interface.
+// Model: up to 64 voices of s16 samples, 4.12 pitch, float ADSR envelope; two float stereo buses (aux, through the
+// reverb, and dry); output 16-bit stereo or 8-bit mono / stereo.
 //
-// Original quirks kept (details at the code): salFpu_CalcVolPan interpolates the volume with a denormal weight (fld f32 of
-// an integer, so V = table[i]); the 8-bit stereo converters forget the + 0x80 bias of the mono ones; salFpu_MixVoiceAdd
-// restarts a loop at the end of a block without the key / tail test (that block is unreachable); the reverb state is never
-// initialised.
+// Rounding: values the original keeps on the FPU stack are double here (the game runs with 53 bit precision); what it
+// stores as f32 in between is cast to float, and the additions are in its order.
+//
+// Original quirks kept (details at the code): salFpu_CalcVolPan interpolates the volume with a denormal weight; the 8-bit
+// stereo converters forget the + 0x80 bias of the mono ones; salFpu_MixVoiceAdd restarts a loop in the last frame of a
+// block without the key / tail test; a voice that ends in MixVoiceStore's two faster paths clears one frame too many; the
+// reverb state is never initialised.
 #include "re/hook.h"
-#include "musyx/asmsym.h"
+#include "musyx/sal_fpu.h"
 
+#include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
-// Equates for the assembler: SAL_FPU_VOICE field offsets and the original globals.
-__asm__(
-    ".intel_syntax noprefix\n"
-    /* SAL_FPU_VOICE (0x54 bytes, 64 of them) */
-    ".equ FV_start,      0x00\n"                     /* s16* sample data */
-    ".equ FV_length,     0x04\n"                     /* samples */
-    ".equ FV_loopStart,  0x08\n"                     /* s16* loop start */
-    ".equ FV_loopLength, 0x0c\n"                     /* samples, 0 = no loop */
-    ".equ FV_tail,       0x10\n"                     /* samples played after the key-off at the loop end (0 = loop on), -1 = already in the tail */
-    ".equ FV_pitch,      0x14\n"                     /* u16, 4.12 samples per output frame */
-    ".equ FV_active,     0x16\n"
-    ".equ FV_flags,      0x17\n"                     /* bit 0 linear interpolation, bit 1 dry bus only */
-    ".equ FV_cur,        0x18\n"                     /* s16* current position */
-    ".equ FV_remain,     0x1c\n"                     /* samples left in the run (to the loop end / end) */
-    ".equ FV_frac,       0x20\n"                     /* position fraction as 12.20 fixed point (carry = next sample) */
-    ".equ FV_fracF,      0x24\n"                     /* the same fraction as a float, 0..1 */
-    ".equ FV_gainL,      0x28\n"                     /* f32 gain of the left bus slot */
-    ".equ FV_gainR,      0x2c\n"                     /* f32 gain of the right bus slot */
-    ".equ FV_env,        0x30\n"                     /* f32 envelope level at the start of the block */
-    ".equ FV_envDelta,   0x34\n"                     /* f32 level change per output sample */
-    ".equ FV_envTarget,  0x38\n"                     /* f32 level at the end of the block */
-    ".equ FV_attackMs,   0x3c\n"                     /* s16 */
-    ".equ FV_decayMs,    0x3e\n"                     /* s16 */
-    ".equ FV_sustain,    0x40\n"                     /* f32 sustain level */
-    ".equ FV_releaseMs,  0x44\n"                     /* s16 */
-    ".equ FV_envState,   0x46\n"                     /* 0 attack, 1 decay, 2 sustain, 3 release */
-    ".equ FV_keyOn,      0x47\n"
-    ".equ FV_envTimeMs,  0x48\n"                     /* f32 time left in the phase */
-    ".equ FV_lastL,      0x4c\n"                     /* f32 last left output (declick) */
-    ".equ FV_lastR,      0x50\n"
-    /* original globals */
-    ".equ G_salFpuVolTab,       " RE_ASM_ADDR(0x00641118) "\n"        /* f32[128] volume curve (+ one more entry) */
-    ".equ G_salFpuSurroundGain, " RE_ASM_ADDR(0x00641318) "\n"        /* f32 0.7079 */
-    ".equ G_salFpuPanTab,       " RE_ASM_ADDR(0x0064131c) "\n"        /* f32[3] {0, 0.7079, 1.0} */
-    ".equ G_salFpuPanScale,     " RE_ASM_ADDR(0x00641328) "\n"        /* f32 2^-22 */
-    ".equ G_salFpuPitchScale,   " RE_ASM_ADDR(0x00641340) "\n"        /* f32 1/4096 */
-    ".equ G_salFpuMagicRound,   " RE_ASM_ADDR(0x00641354) "\n"        /* f32 1.5 * 2^23 */
-    ".equ G_salFpuDeclickDecay, " RE_ASM_ADDR(0x00641358) "\n"        /* f32 0.98 */
-    ".equ G_salFpuReverb,       " RE_ASM_ADDR(0x006e19c0) "\n"        /* reverb state: u32 tap count; taps (gain L, R at +0x28 + 8 * i, delay at +0xa8 + 8 * i) */
-    ".equ G_salFpuReverbBuf,    " RE_ASM_ADDR(0x006e19c4) "\n"        /* f32* delay ring (L, R pairs) */
-    ".equ G_salFpuReverbPos,    " RE_ASM_ADDR(0x006e19c8) "\n"
-    ".equ G_salFpuReverbMask,   " RE_ASM_ADDR(0x006e19cc) "\n"
-    ".equ G_salFpuRvInL,        " RE_ASM_ADDR(0x006e19d0) "\n"        /* reverb coefficients */
-    ".equ G_salFpuRvInR,        " RE_ASM_ADDR(0x006e19d4) "\n"
-    ".equ G_salFpuRvFbLL,       " RE_ASM_ADDR(0x006e19d8) "\n"
-    ".equ G_salFpuRvFbRR,       " RE_ASM_ADDR(0x006e19dc) "\n"
-    ".equ G_salFpuRvFbRL,       " RE_ASM_ADDR(0x006e19e0) "\n"
-    ".equ G_salFpuRvFbLR,       " RE_ASM_ADDR(0x006e19e4) "\n"
-    ".equ G_salFpuDeclickL,     " RE_ASM_ADDR(0x006e1b68) "\n"        /* f32 declick accumulators */
-    ".equ G_salFpuDeclickR,     " RE_ASM_ADDR(0x006e1b6c) "\n"
-    ".equ G_salFpuNumVoices,    " RE_ASM_ADDR(0x006e1b70) "\n"
-    ".equ G_hwOutputRate,       " RE_ASM_ADDR(0x006e1b74) "\n"        /* u32 (shared with engine 1) */
-    ".equ G_salFpuFormat,       " RE_ASM_ADDR(0x006e1b78) "\n"        /* u32: 8 / 9 = 8-bit mono / stereo, else 16-bit; bit 1 swaps the channels */
-    ".equ G_salFpuTickMs,       " RE_ASM_ADDR(0x006e1b7c) "\n"        /* f32 ms per Mix call */
-    ".equ G_salFpuAuxBus,       " RE_ASM_ADDR(0x006e1b80) "\n"        /* f32* (aux / reverb bus) */
-    ".equ G_salFpuDryBus,       " RE_ASM_ADDR(0x006e1b84) "\n"        /* f32* (dry bus) */
-    ".equ G_salFpuPrevL,        " RE_ASM_ADDR(0x006e1b88) "\n"        /* last bus frame before a voice was added (MixVoiceAdd) */
-    ".equ G_salFpuPrevR,        " RE_ASM_ADDR(0x006e1b8c) "\n"
-    ".equ G_salFpuFlags,        " RE_ASM_ADDR(0x006e1b90) "\n"        /* bit 0: interpolation allowed */
-    ".equ G_salFpuReverbOn,     " RE_ASM_ADDR(0x006e1b91) "\n"        /* bit 0: reverb bus enabled (never set) */
-        ".att_syntax prefix\n");
+enum { ENV_ATTACK, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
+enum { VOICE_INTERPOLATE = 1, VOICE_DRY_ONLY = 2 };
 
-// 00598cd9  salFpu_CalcVolPan(gainL*, gainR*, vol, pan): volume and pan (16.16, 0..0x7f0000) to two float gains.
-//     V = lerp(volTab[vol >> 16], volTab[(vol >> 16) + 1], frac)            // see the bug below
-//     pan == 0x800000: gainL = V * 0.7079, gainR = -gainL                    // antiphase (surround)
-//     else:            gainL = V * P(pan), gainR = V * P(0x7f0000 - pan)     // P: 3 point law {0, 0.7079, 1}
-__attribute__((naked)) void __cdecl salFpu_CalcVolPan(float* gainL, float* gainR, uint32_t vol, uint32_t pan)
+typedef struct SalFpuVoice SalFpuVoice;
+struct SalFpuVoice {                // SAL_FPU_VOICE, 64 of them
+    const int16_t* start;           // +0x00 sample data
+    uint32_t length;                // +0x04 in samples
+    const int16_t* loopStart;       // +0x08
+    uint32_t loopLength;            // +0x0c in samples, 0 = no loop
+    int32_t  tail;                  // +0x10 samples to play past the loop end after the key-off; 0 = go on looping, -1 = in the tail
+    uint16_t pitch;                 // +0x14 4.12 samples per output frame
+    uint8_t  active;                // +0x16
+    uint8_t  flags;                 // +0x17 VOICE_*
+    const int16_t* cur;             // +0x18 current position
+    int32_t  remain;                // +0x1c samples left to the loop end / sample end
+    uint32_t frac;                  // +0x20 position fraction, the 12 bits on top (the carry is the next sample)
+    float    fracF;                 // +0x24 the same fraction, 0..1
+    float    gainL;                 // +0x28
+    float    gainR;                 // +0x2c
+    float    env;                   // +0x30 envelope level at the start of the block
+    float    envDelta;              // +0x34 level change per output frame
+    float    envTarget;             // +0x38 level at the end of the block
+    int16_t  attackMs;              // +0x3c
+    int16_t  decayMs;               // +0x3e
+    float    sustain;               // +0x40
+    int16_t  releaseMs;             // +0x44
+    uint8_t  envState;              // +0x46 ENV_*
+    uint8_t  keyOn;                 // +0x47
+    float    envTimeMs;             // +0x48 time left in the phase
+    float    lastL;                 // +0x4c last output, for the declick
+    float    lastR;                 // +0x50
+};
+_Static_assert(sizeof(void*) != 4 || sizeof(SalFpuVoice) == 0x54, "SalFpuVoice");
+
+typedef struct SalFpuTapGain SalFpuTapGain;
+struct SalFpuTapGain { float l, r; };
+typedef struct SalFpuTapDelay SalFpuTapDelay;
+struct SalFpuTapDelay { uint32_t frames, pad; };
+
+#define g_salFpuVolTab       RE_ARRAY(0x00641118, float)            // [128] volume curve (+ one more entry)
+#define g_salFpuSurroundGain RE_GLOBAL(0x00641318, float)           // 0.7079
+#define g_salFpuPanTab       RE_ARRAY(0x0064131C, float)            // [3] {0, 0.7079, 1.0}
+#define g_salFpuPanScale     RE_GLOBAL(0x00641328, float)           // 2^-22
+#define g_salFpuPitchScale   RE_GLOBAL(0x00641340, float)           // 1/4096
+#define g_salFpuMagicRound   RE_GLOBAL(0x00641354, float)           // 1.5 * 2^23
+#define g_salFpuDeclickDecay RE_GLOBAL(0x00641358, float)           // 0.98
+#define g_salFpuRvTaps       RE_GLOBAL(0x006E19C0, uint32_t)        // reverb: number of taps
+#define g_salFpuRvBuf        RE_GLOBAL(0x006E19C4, float*)          // delay ring (L, R pairs)
+#define g_salFpuRvPos        RE_GLOBAL(0x006E19C8, uint32_t)
+#define g_salFpuRvMask       RE_GLOBAL(0x006E19CC, uint32_t)
+#define g_salFpuRvInL        RE_GLOBAL(0x006E19D0, float)           // taps back into the ring
+#define g_salFpuRvInR        RE_GLOBAL(0x006E19D4, float)
+#define g_salFpuRvDryL       RE_GLOBAL(0x006E19D8, float)           // bus to output
+#define g_salFpuRvDryR       RE_GLOBAL(0x006E19DC, float)
+#define g_salFpuRvWetL       RE_GLOBAL(0x006E19E0, float)           // taps to output
+#define g_salFpuRvWetR       RE_GLOBAL(0x006E19E4, float)
+#define g_salFpuRvTapGain    RE_ARRAY(0x006E19E8, SalFpuTapGain)    // [16]
+#define g_salFpuRvTapDelay   RE_ARRAY(0x006E1A68, SalFpuTapDelay)   // [16] distance from the tap before
+#define g_salFpuDeclickL     RE_GLOBAL(0x006E1B68, float)
+#define g_salFpuDeclickR     RE_GLOBAL(0x006E1B6C, float)
+#define g_salFpuNumVoices    RE_GLOBAL(0x006E1B70, uint32_t)
+#define g_hwOutputRate       RE_GLOBAL(0x006E1B74, int32_t)         // shared with engine 1
+#define g_salFpuFormat       RE_GLOBAL(0x006E1B78, uint32_t)        // 8 / 9 = 8-bit mono / stereo, else 16-bit; bit 1 swaps L and R
+#define g_salFpuTickMs       RE_GLOBAL(0x006E1B7C, float)           // ms per Mix call
+#define g_salFpuAuxBus       RE_GLOBAL(0x006E1B80, float*)
+#define g_salFpuDryBus       RE_GLOBAL(0x006E1B84, float*)
+#define g_salFpuPrevL        RE_GLOBAL(0x006E1B88, float)           // the bus's last frame before MixVoiceAdd
+#define g_salFpuPrevR        RE_GLOBAL(0x006E1B8C, float)
+#define g_salFpuFlags        RE_GLOBAL(0x006E1B90, uint8_t)         // bit 0: interpolation allowed
+#define g_salFpuReverbOn     RE_GLOBAL(0x006E1B91, uint8_t)         // bit 0: aux bus and reverb in use (never set)
+
+static inline int32_t Clamp16(int32_t v) { return v > 0x7fff ? 0x7fff : v < -0x8000 ? -0x8000 : v; }
+
+// float to s32 as the FPU does it (fistp): out of range gives the smallest s32, also for large positive values.
+static inline int32_t RoundToInt(double x)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* save every register the function touches */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        /* eax = &gainL, edx = &gainR, ebx = vol (16.16), ecx = pan (16.16) */
-        "    mov eax, dword ptr [esp+0x1c]\n"
-        "    mov edx, dword ptr [esp+0x20]\n"
-        "    mov ebx, dword ptr [esp+0x24]\n"
-        "    mov ecx, dword ptr [esp+0x28]\n"
-        /* vol = min(vol, 0x7f0000) */
-        "    cmp ebx, 0x7f0000\n"
-        "    jb .Lvp_vol_ok\n"
-        "    mov ebx, 0x7f0000\n"
-        ".Lvp_vol_ok:\n"
-        /* t0 = volTab[vol >> 16]; weight = (vol & 0xffff) / 0x10000, V = t0 + weight * (t1 - t0). */
-        /* Original bug: the weight is pushed as an integer but loaded with `fld f32` (not `fild i32`), so it is a denormal */
-        /* and V = t0 in practice. */
-        "    mov edi, ebx\n"
-        "    shr edi, 0x10\n"
-        "    lea esi, [edi*4+G_salFpuVolTab]\n"
-        "    fld dword ptr [esi]\n"
-        "    and ebx, 0xffff\n"
-        "    push ebx\n"
-        "    mov ebx, 0x10000\n"
-        "    push ebx\n"
-        "    fld dword ptr [esp+0x4]\n"
-        "    fidiv dword ptr [esp]\n"
-        "    add esp, 0x8\n"
-        "    fld dword ptr [esi+0x4]\n"
-        "    fsub st, st(2)\n"
-        "    fmulp st(1), st\n"
-        "    faddp st(1), st\n"
-        /* pan == 0x800000: antiphase (surround) pair */
-        "    cmp ecx, 0x800000\n"
-        "    jne .Lvp_pan_law\n"
-        /* gainL = V * 0.7079, gainR = -gainL */
-        "    fmul dword ptr [G_salFpuSurroundGain]\n"
-        "    fst dword ptr [eax]\n"
-        "    fldz\n"
-        "    fsubrp st(1), st\n"
-        "    fstp dword ptr [edx]\n"
-        "    jmp .Lvp_done\n"
-        ".Lvp_pan_law:\n"
-        /* 3 point pan law {0, 0.7079, 1.0}: P(p) = lerp(panTab[p >> 22], panTab[(p >> 22) + 1], (p & 0x3fffff) / 2^22) */
-        /* gainL = V * P(pan) */
-        "    mov edi, ecx\n"
-        "    mov esi, ecx\n"
-        "    and edi, 0x3fffff\n"
-        "    shr esi, 0x16\n"
-        "    push edi\n"
-        "    fld dword ptr [esi*4+G_salFpuPanTab]\n"
-        "    fld dword ptr [esi*4+G_salFpuPanTab+4]\n"
-        "    fsub st, st(1)\n"
-        "    fild dword ptr [esp]\n"
-        "    add esp, 0x4\n"
-        "    fmul dword ptr [G_salFpuPanScale]\n"
-        "    fmulp st(1), st\n"
-        "    faddp st(1), st\n"
-        "    fld st(1)\n"
-        "    fmulp st(1), st\n"
-        "    fstp dword ptr [eax]\n"
-        /* gainR = V * P(0x7f0000 - pan) */
-        "    mov edi, 0x7f0000\n"
-        "    sub edi, ecx\n"
-        "    mov esi, edi\n"
-        "    and edi, 0x3fffff\n"
-        "    shr esi, 0x16\n"
-        "    push edi\n"
-        "    fld dword ptr [esi*4+G_salFpuPanTab]\n"
-        "    fld dword ptr [esi*4+G_salFpuPanTab+4]\n"
-        "    fsub st, st(1)\n"
-        "    fild dword ptr [esp]\n"
-        "    add esp, 0x4\n"
-        "    fmul dword ptr [G_salFpuPanScale]\n"
-        "    fmulp st(1), st\n"
-        "    faddp st(1), st\n"
-        "    fmulp st(1), st\n"
-        "    fstp dword ptr [edx]\n"
-        ".Lvp_done:\n"
-        /* restore registers */
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    return x >= -2147483648.5 && x < 2147483647.5 ? (int32_t)llrint(x) : INT32_MIN;
+}
+
+// ---------------------------------------------------------------- gains
+
+// The 3 point pan law {0, 0.7079, 1}, linear in between.
+static inline double PanLaw(uint32_t pan)
+{
+    const float* t = &g_salFpuPanTab[pan >> 22];
+    return ((double)t[1] - t[0]) * ((double)(pan & 0x3fffff) * g_salFpuPanScale) + t[0];
+}
+
+// 00598cd9: volume and pan (16.16, 0..0x7f0000) to two float gains. pan 0x800000 is the surround setting: both sides
+// equal, in antiphase.
+void __cdecl salFpu_CalcVolPan(float* gainL, float* gainR, uint32_t vol, uint32_t pan)
+{
+    if (vol >= 0x7f0000) vol = 0x7f0000;
+
+    // Original bug: the weight between the two table entries is an integer, but it is loaded as a float. That makes it a
+    // denormal, next to 0, so in effect the volume is not interpolated.
+    uint32_t weightBits = vol & 0xffff;
+    float weight;
+    memcpy(&weight, &weightBits, sizeof weight);
+    const float* t = &g_salFpuVolTab[vol >> 16];
+    double v = (double)weight / 0x10000 * ((double)t[1] - t[0]) + t[0];
+
+    if (pan == 0x800000) {
+        v *= g_salFpuSurroundGain;
+        *gainL = (float)v;
+        *gainR = (float)(0.0 - v);
+    } else {
+        *gainL = (float)(PanLaw(pan) * v);
+        *gainR = (float)(v * PanLaw(0x7f0000 - pan));
+    }
 }
 RE_HOOK(0x00598CD9, salFpu_CalcVolPan);
 
-// 00598dc0  salFpu_Mix(voices, numSamples, out): renders one block with the engine-0 mixer.
-//     tickMs = numSamples * 1000 / outputRate
-//     for each of numVoices voices with active == 1:
-//         envelope update (EnvUpdate); mix the voice into the aux bus (first voice stores, the others add) or,
-//         for voices with the dry-only flag, into the dry bus
-//     clear a bus no voice wrote (aux only when the reverb is on); declick the buses; reverb the aux bus
-//     convert to the output format (16-bit stereo, 8-bit mono, 8-bit stereo; the Sum variants add the aux and dry bus)
-// Everything is saved and restored (registers, flags, es).
-__attribute__((naked)) void __cdecl salFpu_Mix(void* voices, uint32_t numSamples, void* out)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* save registers, flags and es */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push ebp\n"
-        "    push edi\n"
-        "    push esi\n"
-        "    pushf\n"
-        "    push es\n"
-        /* eax = voices, edx = numSamples, ebx = out; es = ds (rep stos below) */
-        "    mov eax, dword ptr [esp+0x28]\n"
-        "    mov edx, dword ptr [esp+0x2c]\n"
-        "    mov ebx, dword ptr [esp+0x30]\n"
-        "    mov cx, ds\n"
-        "    .byte 0x66\n"                           /* operand size prefix of `mov es, cx` (the assembler would drop it for `mov es, ecx`) */
-        "    mov es, ecx\n"
-        /* tickMs = numSamples * 1000 / outputRate */
-        "    mov ecx, edx\n"
-        "    imul ecx, ecx, 0x3e8\n"
-        "    push ecx\n"
-        "    fild dword ptr [esp]\n"
-        "    fidiv dword ptr [G_hwOutputRate]\n"
-        "    add esp, 0x4\n"
-        "    fstp dword ptr [G_salFpuTickMs]\n"
-        /* ebp = which buses a voice has written so far (bit 0: aux bus, bit 1: dry bus), ebx = numSamples, ecx = voices left */
-        "    mov ebp, 0x0\n"
-        "    mov ebx, edx\n"
-        "    mov ecx, dword ptr [G_salFpuNumVoices]\n"
-        ".Lmix_voice:\n"
-        /* for each voice: skip it unless active == 1 */
-        "    cmp byte ptr [eax+FV_active], 0x1\n"
-        "    jne .Lmix_next\n"
-        /* update the envelope (eax = voice, ebx = numSamples) */
-        "    call " RE_SYM(salFpu_EnvUpdate) "\n"
-        /* voice flag bit 1 set: it goes to the dry bus only */
-        "    test byte ptr [eax+FV_flags], 0x2\n"
-        "    jne .Lmix_dry_only\n"
-        /* edx = aux bus; the first voice stores into the bus, later ones add */
-        "    mov edx, dword ptr [G_salFpuAuxBus]\n"
-        "    test ebp, 0x1\n"
-        "    jne .Lmix_add\n"
-        "    or ebp, 0x1\n"
-        "    call " RE_SYM(salFpu_MixVoiceStore) "\n"
-        "    jmp .Lmix_next\n"
-        ".Lmix_dry_only:\n"
-        /* edx = dry bus, same rule */
-        "    mov edx, dword ptr [G_salFpuDryBus]\n"
-        "    test ebp, 0x2\n"
-        "    jne .Lmix_add\n"
-        "    or ebp, 0x2\n"
-        "    call " RE_SYM(salFpu_MixVoiceStore) "\n"
-        "    jmp .Lmix_next\n"
-        ".Lmix_add:\n"
-        "    call " RE_SYM(salFpu_MixVoiceAdd) "\n"
-        ".Lmix_next:\n"
-        /* next voice (0x54 bytes) */
-        "    add eax, 0x54\n"
-        "    dec ecx\n"
-        "    jne .Lmix_voice\n"
-        /* reverb on and no voice wrote the aux bus: clear it (2 * numSamples floats) */
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    je .Lmix_dry_ready\n"
-        "    test ebp, 0x1\n"
-        "    jne .Lmix_dry_ready\n"
-        "    mov edi, dword ptr [G_salFpuAuxBus]\n"
-        "    mov ecx, dword ptr [esp+0x2c]\n"
-        "    mov eax, 0x0\n"
-        "    shl ecx, 1\n"
-        "    cld\n"
-        "    rep stos dword ptr es:[edi], eax\n"
-        ".Lmix_dry_ready:\n"
-        /* no voice wrote the dry bus: clear it */
-        "    test ebp, 0x2\n"
-        "    jne .Lmix_declick\n"
-        "    mov edi, dword ptr [G_salFpuDryBus]\n"
-        "    mov ecx, dword ptr [esp+0x2c]\n"
-        "    mov eax, 0x0\n"
-        "    shl ecx, 1\n"
-        "    cld\n"
-        "    rep stos dword ptr es:[edi], eax\n"
-        ".Lmix_declick:\n"
-        /* declick the aux bus (reverb on) and the dry bus */
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    je .Lmix_declick_dry\n"
-        "    mov eax, [G_salFpuAuxBus]\n"
-        "    mov edx, dword ptr [esp+0x2c]\n"
-        "    call " RE_SYM(salFpu_Declick) "\n"
-        ".Lmix_declick_dry:\n"
-        "    mov eax, [G_salFpuDryBus]\n"
-        "    mov edx, dword ptr [esp+0x2c]\n"
-        "    call " RE_SYM(salFpu_Declick) "\n"
-        /* reverb on: run the reverb over the aux bus */
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    je .Lmix_reverb_done\n"
-        "    mov eax, [G_salFpuAuxBus]\n"
-        "    mov edx, dword ptr [esp+0x2c]\n"
-        "    call " RE_SYM(salFpu_Reverb) "\n"
-        ".Lmix_reverb_done:\n"
-        /* convert to the output format: (format & ~2) == 8: 8-bit mono, 9: 8-bit stereo, else 16-bit stereo */
-        "    mov edx, dword ptr [esp+0x30]\n"
-        "    mov ebx, dword ptr [esp+0x2c]\n"
-        "    mov al, [G_salFpuFormat]\n"
-        "    and al, 0xfd\n"
-        "    cmp al, 0x8\n"
-        "    je .Lmix_out8_mono\n"
-        "    cmp al, 0x9\n"
-        "    je .Lmix_out8_stereo\n"
-        /* 16-bit: two buses summed when reverb is on (Out16Sum), else the dry bus alone */
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    je .Lmix_out16_dry\n"
-        "    mov eax, [G_salFpuAuxBus]\n"
-        "    mov ecx, dword ptr [G_salFpuDryBus]\n"
-        "    call " RE_SYM(salFpu_Out16Sum) "\n"
-        "    jmp .Lmix_done\n"
-        ".Lmix_out16_dry:\n"
-        "    mov eax, [G_salFpuDryBus]\n"
-        "    call " RE_SYM(salFpu_Out16) "\n"
-        "    jmp .Lmix_done\n"
-        ".Lmix_out8_stereo:\n"
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    je .Lmix_out8_stereo_dry\n"
-        "    mov eax, [G_salFpuAuxBus]\n"
-        "    mov ecx, dword ptr [G_salFpuDryBus]\n"
-        "    call " RE_SYM(salFpu_Out8StereoSum) "\n"
-        "    jmp .Lmix_done\n"
-        ".Lmix_out8_stereo_dry:\n"
-        "    mov eax, [G_salFpuDryBus]\n"
-        "    call " RE_SYM(salFpu_Out8Stereo) "\n"
-        "    jmp .Lmix_done\n"
-        ".Lmix_out8_mono:\n"
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    je .Lmix_out8_mono_dry\n"
-        "    mov eax, [G_salFpuAuxBus]\n"
-        "    mov ecx, dword ptr [G_salFpuDryBus]\n"
-        "    call " RE_SYM(salFpu_Out8MonoSum) "\n"
-        "    jmp .Lmix_done\n"
-        ".Lmix_out8_mono_dry:\n"
-        "    mov eax, [G_salFpuDryBus]\n"
-        "    call " RE_SYM(salFpu_Out8Mono) "\n"
-        ".Lmix_done:\n"
-        /* restore es, flags and registers */
-        "    pop es\n"
-        "    popf\n"
-        "    pop esi\n"
-        "    pop edi\n"
-        "    pop ebp\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x00598DC0, salFpu_Mix);
+// ---------------------------------------------------------------- envelope
 
-// 00598f60  salFpu_EnvStart: eax = voice. Starts the envelope: keyOn = 1, state = attack (0), level = target = 0,
-// envTimeMs = attackMs (1 when 0), envDelta = 1000 / (outputRate * ms) per output sample.
-__attribute__((naked)) void salFpu_EnvStart(void)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = voice */
-        "    push ebx\n"
-        /* keyOn = 1, state = attack, level = 0, target = 0 */
-        "    mov byte ptr [eax+FV_keyOn], 0x1\n"
-        "    mov byte ptr [eax+FV_envState], 0x0\n"
-        "    mov dword ptr [eax+FV_env], 0x0\n"
-        "    mov dword ptr [eax+FV_envTarget], 0x0\n"
-        /* ms = attackMs, or 1 when it is 0 */
-        "    test word ptr [eax+FV_attackMs], 0xffff\n"
-        "    jne .Les_ms\n"
-        "    fld1\n"
-        "    jmp .Les_ms_ready\n"
-        ".Les_ms:\n"
-        "    fild word ptr [eax+FV_attackMs]\n"
-        ".Les_ms_ready:\n"
-        /* envTimeMs = ms; envDelta = 1000 / (outputRate * ms) per output sample */
-        "    fst dword ptr [eax+FV_envTimeMs]\n"
-        "    mov ebx, 0x3e8\n"
-        "    push ebx\n"
-        "    fild dword ptr [G_hwOutputRate]\n"
-        "    fmulp st(1), st\n"
-        "    fild dword ptr [esp]\n"
-        "    fdivrp st(1), st\n"
-        "    add esp, 0x4\n"
-        "    fstp dword ptr [eax+FV_envDelta]\n"
-        "    pop ebx\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x00598F60, salFpu_EnvStart);
+static inline int32_t PhaseMs(int16_t ms) { return ms != 0 ? ms : 1; }
 
-// 00598fa4  salFpu_EnvUpdate: eax = voice, ebx = number of samples of the block. Float ADSR, state 0 attack, 1 decay,
-// 2 sustain, 3 release. Phases last attackMs / decayMs / releaseMs (timeMs counts down by the tick length); the
-// level moves linearly by envDelta per sample, so the target after the block is level + envDelta * numSamples.
-// The voice is switched off when the release ends.
-__attribute__((naked)) void salFpu_EnvUpdate(void)
+// 00598f60 (voice in eax): starts the envelope at level 0.
+static void salFpu_EnvStart(SalFpuVoice* v)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = voice, [esp] (after the pushes) = numSamples (the caller's ebx) */
-        "    push eax\n"
-        "    push ebx\n"
-        "    mov ebx, eax\n"
-        /* key released (keyOn == 0) and not yet releasing: start the release phase */
-        "    cmp byte ptr [ebx+FV_keyOn], 0x0\n"
-        "    jne .Leu_running\n"
-        "    cmp byte ptr [ebx+FV_envState], 0x3\n"
-        "    je .Leu_running\n"
-        /* state = release; ms = releaseMs (1 when 0); delta = -level / (outputRate * ms / 1000) per sample */
-        "    mov byte ptr [ebx+FV_envState], 0x3\n"
-        "    fldz\n"
-        "    fsub dword ptr [ebx+FV_envTarget]\n"
-        "    test word ptr [ebx+FV_releaseMs], 0xffff\n"
-        "    jne .Leu_rel_ms\n"
-        "    fld1\n"
-        "    jmp .Leu_rel_ms_ready\n"
-        ".Leu_rel_ms:\n"
-        "    fild word ptr [ebx+FV_releaseMs]\n"
-        ".Leu_rel_ms_ready:\n"
-        "    fst dword ptr [ebx+FV_envTimeMs]\n"
-        "    mov eax, 0x3e8\n"
-        "    push eax\n"
-        "    fimul dword ptr [G_hwOutputRate]\n"
-        "    fidiv dword ptr [esp]\n"
-        "    add esp, 0x4\n"
-        "    fdivp st(1), st\n"
-        "    fstp dword ptr [ebx+FV_envDelta]\n"
-        "    jmp .Leu_ramp\n"
-        ".Leu_running:\n"
-        /* a phase is running (state != sustain): timeMs -= tickMs; while timeMs > 0 stay in it */
-        "    cmp byte ptr [ebx+FV_envState], 0x2\n"
-        "    je .Leu_ramp\n"
-        "    fld dword ptr [ebx+FV_envTimeMs]\n"
-        "    fsub dword ptr [G_salFpuTickMs]\n"
-        "    ftst\n"
-        "    fstsw ax\n"
-        "    fstp dword ptr [ebx+FV_envTimeMs]\n"
-        "    sahf\n"
-        "    ja .Leu_ramp\n"
-        /* phase over: attack -> decay (target 1.0, delta towards the sustain level over decayMs) */
-        "    cmp byte ptr [ebx+FV_envState], 0x0\n"
-        "    jne .Leu_not_attack\n"
-        "    mov byte ptr [ebx+FV_envState], 0x1\n"
-        "    fld1\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    fsubr dword ptr [ebx+FV_sustain]\n"
-        "    test word ptr [ebx+FV_decayMs], 0xffff\n"
-        "    jne .Leu_dec_ms\n"
-        "    fld1\n"
-        "    jmp .Leu_dec_ms_ready\n"
-        ".Leu_dec_ms:\n"
-        "    fild word ptr [ebx+FV_decayMs]\n"
-        ".Leu_dec_ms_ready:\n"
-        "    fst dword ptr [ebx+FV_envTimeMs]\n"
-        "    mov eax, 0x3e8\n"
-        "    push eax\n"
-        "    fimul dword ptr [G_hwOutputRate]\n"
-        "    fidiv dword ptr [esp]\n"
-        "    add esp, 0x4\n"
-        "    fdivp st(1), st\n"
-        "    fstp dword ptr [ebx+FV_envDelta]\n"
-        "    jmp .Leu_ramp\n"
-        ".Leu_not_attack:\n"
-        /* decay -> sustain (level = sustain, delta = 0); release over -> voice off */
-        "    cmp byte ptr [ebx+FV_envState], 0x1\n"
-        "    jne .Leu_off\n"
-        "    mov byte ptr [ebx+FV_envState], 0x2\n"
-        "    mov eax, dword ptr [ebx+FV_sustain]\n"
-        "    mov dword ptr [ebx+FV_env], eax\n"
-        "    mov dword ptr [ebx+FV_envTarget], eax\n"
-        "    mov dword ptr [ebx+FV_envDelta], 0x0\n"
-        "    jmp .Leu_ramp\n"
-        ".Leu_off:\n"
-        "    mov byte ptr [ebx+FV_active], 0x0\n"
-        ".Leu_ramp:\n"
-        /* level at the start of this mix = target of the last one; then advance the target by delta * numSamples */
-        /* per state (attack up to 1.0, decay down to the sustain level, release down to 0), clamping and recomputing delta */
-        "    mov eax, dword ptr [ebx+FV_envTarget]\n"
-        "    mov dword ptr [ebx+FV_env], eax\n"
-        "    cmp byte ptr [ebx+FV_envState], 0x0\n"
-        "    jne .Leu_ramp_decay\n"
-        "    fld dword ptr [ebx+FV_envDelta]\n"
-        "    fimul dword ptr [esp]\n"
-        "    fadd dword ptr [ebx+FV_env]\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    fld1\n"
-        "    fcompp\n"
-        "    fstsw ax\n"
-        "    sahf\n"
-        "    jae .Leu_done\n"
-        "    fld dword ptr [ebx+FV_env]\n"
-        "    fld1\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    fsubrp st(1), st\n"
-        "    fidiv dword ptr [esp]\n"
-        "    fstp dword ptr [ebx+FV_envDelta]\n"
-        "    jmp .Leu_done\n"
-        ".Leu_ramp_decay:\n"
-        "    cmp byte ptr [ebx+FV_envState], 0x1\n"
-        "    jne .Leu_ramp_release\n"
-        "    fld dword ptr [ebx+FV_envDelta]\n"
-        "    fimul dword ptr [esp]\n"
-        "    fadd dword ptr [ebx+FV_env]\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    test dword ptr [ebx+FV_envDelta], 0xffffffff\n"
-        "    jns .Leu_decay_up\n"
-        "    fld dword ptr [ebx+FV_sustain]\n"
-        "    fcompp\n"
-        "    fstsw ax\n"
-        "    sahf\n"
-        "    jbe .Leu_done\n"
-        ".Leu_decay_target:\n"
-        "    fld dword ptr [ebx+FV_env]\n"
-        "    fld dword ptr [ebx+FV_sustain]\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    fsubrp st(1), st\n"
-        "    fidiv dword ptr [esp]\n"
-        "    fstp dword ptr [ebx+FV_envDelta]\n"
-        "    jmp .Leu_done\n"
-        ".Leu_decay_up:\n"
-        "    fld dword ptr [ebx+FV_sustain]\n"
-        "    fcompp\n"
-        "    fstsw ax\n"
-        "    sahf\n"
-        "    jae .Leu_done\n"
-        "    jmp .Leu_decay_target\n"
-        ".Leu_ramp_release:\n"
-        "    cmp byte ptr [ebx+FV_envState], 0x3\n"
-        "    jne .Leu_done\n"
-        "    fld dword ptr [ebx+FV_envDelta]\n"
-        "    fimul dword ptr [esp]\n"
-        "    fadd dword ptr [ebx+FV_env]\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    fldz\n"
-        "    fcompp\n"
-        "    fstsw ax\n"
-        "    sahf\n"
-        "    jbe .Leu_done\n"
-        "    fld dword ptr [ebx+FV_env]\n"
-        "    fldz\n"
-        "    fst dword ptr [ebx+FV_envTarget]\n"
-        "    fsubrp st(1), st\n"
-        "    fidiv dword ptr [esp]\n"
-        "    fstp dword ptr [ebx+FV_envDelta]\n"
-        ".Leu_done:\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    v->keyOn = 1;
+    v->envState = ENV_ATTACK;
+    v->env = 0;
+    v->envTarget = 0;
+    int32_t ms = PhaseMs(v->attackMs);
+    v->envTimeMs = (float)ms;
+    v->envDelta = (float)(1000.0 / ((double)ms * g_hwOutputRate));
 }
-RE_HOOK(0x00598FA4, salFpu_EnvUpdate);
+// RE_NOHOOK(0x00598F60, salFpu_EnvStart)
 
-// 0059910c  salFpu_VoiceBreak(v): state = sustain, keyOn = 0: the release starts at the next envelope update.
-__attribute__((naked)) void __cdecl salFpu_VoiceBreak(void* voice)
+// Enters a phase of `ms` in which the level changes by `change`.
+static inline void StartPhase(SalFpuVoice* v, double change, int16_t phaseMs)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        "    push eax\n"
-        /* v = [esp + 8] */
-        "    mov eax, dword ptr [esp+0x8]\n"
-        /* state = sustain, keyOn = 0: the next envelope update starts the release */
-        "    mov byte ptr [eax+FV_envState], 0x2\n"
-        "    mov byte ptr [eax+FV_keyOn], 0x0\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    int32_t ms = PhaseMs(phaseMs);
+    v->envTimeMs = (float)ms;
+    v->envDelta = (float)(change / ((double)ms * g_hwOutputRate / 1000.0));
+}
+
+// The ramp of this block would pass `level`: stop it there.
+static inline void EndRampAt(SalFpuVoice* v, float level, int32_t numSamples)
+{
+    v->envTarget = level;
+    v->envDelta = (float)(((double)level - v->env) / numSamples);
+}
+
+// 00598fa4 (voice in eax, numSamples in ebx): the envelope of one block. Each phase lasts its time in ms, counted down by
+// the block length; the level moves by envDelta per frame, to envTarget at the end of the block. The voice goes off at the
+// end of the release.
+static void salFpu_EnvUpdate(SalFpuVoice* v, int32_t numSamples)
+{
+    if (v->keyOn == 0 && v->envState != ENV_RELEASE) {
+        v->envState = ENV_RELEASE;
+        StartPhase(v, 0.0 - v->envTarget, v->releaseMs);
+    } else if (v->envState != ENV_SUSTAIN) {
+        double left = (double)v->envTimeMs - g_salFpuTickMs;
+        v->envTimeMs = (float)left;
+        if (!(left > 0)) {
+            if (v->envState == ENV_ATTACK) {
+                v->envState = ENV_DECAY;
+                v->envTarget = 1.0f;
+                StartPhase(v, (double)v->sustain - 1.0, v->decayMs);
+            } else if (v->envState == ENV_DECAY) {
+                v->envState = ENV_SUSTAIN;
+                v->env = v->sustain;
+                v->envTarget = v->sustain;
+                v->envDelta = 0;
+            } else {
+                v->active = 0;
+            }
+        }
+    }
+
+    v->env = v->envTarget;
+    if (v->envState != ENV_ATTACK && v->envState != ENV_DECAY && v->envState != ENV_RELEASE) return;
+    double target = (double)v->envDelta * numSamples + v->env;
+    v->envTarget = (float)target;
+    if (v->envState == ENV_ATTACK) {
+        if (!(1.0 >= target)) EndRampAt(v, 1.0f, numSamples);
+    } else if (v->envState == ENV_DECAY) {
+        if (signbit(v->envDelta) ? v->sustain > target : !(v->sustain >= target)) EndRampAt(v, v->sustain, numSamples);
+    } else {
+        if (0.0 > target) EndRampAt(v, 0.0f, numSamples);
+    }
+}
+// RE_NOHOOK(0x00598FA4, salFpu_EnvUpdate)
+
+// ---------------------------------------------------------------- voice control
+
+// 0059910c: state = sustain, keyOn = 0: the release starts at the next envelope update.
+void __cdecl salFpu_VoiceBreak(void* voice)
+{
+    SalFpuVoice* v = voice;
+    v->envState = ENV_SUSTAIN;
+    v->keyOn = 0;
 }
 RE_HOOK(0x0059910C, salFpu_VoiceBreak);
 
-// 0059911b  salFpu_VoiceSetNoAux(v): flags |= 2, the voice goes to the dry bus only. No callers.
-__attribute__((naked)) void __cdecl salFpu_VoiceSetNoAux(void* voice)
+// 0059911b: the voice goes to the dry bus only. No callers.
+void __cdecl salFpu_VoiceSetNoAux(void* voice)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        "    push eax\n"
-        "    mov eax, dword ptr [esp+0x8]\n"
-        /* flags |= 2: the voice mixes into the dry bus only (no caller) */
-        "    or byte ptr [eax+FV_flags], 0x2\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    ((SalFpuVoice*)voice)->flags |= VOICE_DRY_ONLY;
 }
 RE_HOOK(0x0059911B, salFpu_VoiceSetNoAux);
 
-// 00599126  salFpu_Init(voices, numVoices, rate, format, flags, auxBus, dryBus): stores the configuration in the globals
-// (outputRate, format, flags, buses, numVoices), marks 64 voices inactive and clears the declick accumulators.
-__attribute__((naked)) void __cdecl salFpu_Init(void* voices, uint32_t numVoices, uint32_t rate, uint32_t format, uint8_t flags, void* auxBus, void* dryBus)
+// 00599126: stores the configuration, marks the voices inactive (always 64, not numVoices) and clears the declick.
+void __cdecl salFpu_Init(void* voices, uint32_t numVoices, uint32_t rate, uint32_t format, uint8_t flags, void* auxBus, void* dryBus)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        "    push ebp\n"
-        "    mov ebp, esp\n"
-        "    push eax\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push ecx\n"
-        "    push ebx\n"
-        /* eax = voices, edx = numVoices, ebx = outputRate, ecx = format (args at [ebp + 8 ...]) */
-        "    mov eax, dword ptr [ebp+0x8]\n"
-        "    mov edx, dword ptr [ebp+0xc]\n"
-        "    mov ebx, dword ptr [ebp+0x10]\n"
-        "    mov ecx, dword ptr [ebp+0x14]\n"
-        /* store the configuration in the globals */
-        "    mov dword ptr [G_hwOutputRate], ebx\n"
-        "    mov dword ptr [G_salFpuFormat], ecx\n"
-        "    mov bl, byte ptr [ebp+0x18]\n"
-        "    mov byte ptr [G_salFpuFlags], bl\n"
-        "    mov ebx, dword ptr [ebp+0x1c]\n"
-        "    mov dword ptr [G_salFpuAuxBus], ebx\n"
-        "    mov ebx, dword ptr [ebp+0x20]\n"
-        "    mov dword ptr [G_salFpuDryBus], ebx\n"
-        "    mov dword ptr [G_salFpuNumVoices], edx\n"
-        /* mark all 64 voices inactive (always 64, not numVoices) */
-        "    mov edx, 0x40\n"
-        ".Lfi_clear:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    add eax, 0x54\n"
-        "    dec edx\n"
-        "    jne .Lfi_clear\n"
-        /* declick accumulators = 0 (edx is 0 here) */
-        "    mov dword ptr [G_salFpuDeclickL], edx\n"
-        "    mov dword ptr [G_salFpuDeclickR], edx\n"
-        "    pop ebx\n"
-        "    pop ecx\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop eax\n"
-        "    pop ebp\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    g_hwOutputRate = (int32_t)rate;
+    g_salFpuFormat = format;
+    g_salFpuFlags = flags;
+    g_salFpuAuxBus = auxBus;
+    g_salFpuDryBus = dryBus;
+    g_salFpuNumVoices = numVoices;
+    SalFpuVoice* v = voices;
+    for (int i = 0; i < 64; ++i) v[i].active = 0;
+    g_salFpuDeclickL = 0;
+    g_salFpuDeclickR = 0;
 }
 RE_HOOK(0x00599126, salFpu_Init);
 
-// 00599189  salFpu_Exit: engine-0 shutdown, nothing to do. The original is a single `ret` directly followed by
-// other code, so it cannot take a hook (5 bytes); hwdExit calls this one.
-__attribute__((naked)) void __cdecl salFpu_Exit(void)
+// 00599189: engine-0 shutdown, nothing to do. The original is a single `ret` directly followed by other code, so it
+// cannot take a hook (5 bytes); hwdExit calls this one.
+void __cdecl salFpu_Exit(void)
 {
-    __asm__("ret");
 }
 // RE_NOHOOK(0x00599189, salFpu_Exit)
 
-// 0059918a  salFpu_VoiceStart(v, flags): cur = start; flag bit 0 (linear interpolation) = flags & global flags & 1, bit 1
-// (dry bus only) when the reverb is off; for a looping sample remain = loopLength + (loopStart - start) in samples and
-// tail = the samples after the loop end (0 below 10), else remain = length and tail = 0; position and last output 0;
-// active = 1; starts the envelope (EnvStart).
-__attribute__((naked)) void __cdecl salFpu_VoiceStart(void* voice, uint8_t flags)
+// 0059918a: starts a voice from the beginning of its sample. `flags` bit 0 asks for interpolation.
+void __cdecl salFpu_VoiceStart(void* voice, uint8_t flags)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* save eax, ebx, ecx, edx */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        /* v = [esp + 0x14], flags = [esp + 0x18] (after the four pushes) */
-        "    mov eax, dword ptr [esp+0x14]\n"
-        /* voice flag bit 0 (interpolate) = flags & globalFlags & 1; bit 1 (dry bus only) when reverb is off */
-        "    mov dl, byte ptr [esp+0x18]\n"
-        "    and dl, byte ptr [G_salFpuFlags]\n"
-        "    and dl, 0x1\n"
-        "    test byte ptr [G_salFpuReverbOn], 0x1\n"
-        "    jne .Lvs_flags\n"
-        "    or dl, 0x2\n"
-        ".Lvs_flags:\n"
-        "    mov byte ptr [eax+FV_flags], dl\n"
-        /* cur = start */
-        "    mov ebx, dword ptr [eax+FV_start]\n"
-        "    mov dword ptr [eax+FV_cur], ebx\n"
-        /* looping sample: remain = loopLength + (loopStart - start); tail = length - remain, 0 when fewer than 10 */
-        "    mov ebx, dword ptr [eax+FV_loopLength]\n"
-        "    cmp ebx, 0x0\n"
-        "    je .Lvs_oneshot\n"
-        "    mov ecx, dword ptr [eax+FV_loopStart]\n"
-        "    sub ecx, dword ptr [eax+FV_start]\n"
-        "    shr ecx, 1\n"
-        "    add ebx, ecx\n"
-        "    mov dword ptr [eax+FV_remain], ebx\n"
-        "    mov ecx, dword ptr [eax+FV_length]\n"
-        "    sub ecx, ebx\n"
-        "    cmp ecx, 0xa\n"
-        "    jae .Lvs_tail\n"
-        "    xor ecx, ecx\n"
-        ".Lvs_tail:\n"
-        "    mov dword ptr [eax+FV_tail], ecx\n"
-        "    jmp .Lvs_init\n"
-        ".Lvs_oneshot:\n"
-        /* one shot: tail = 0, remain = length */
-        "    mov dword ptr [eax+FV_tail], 0x0\n"
-        "    mov ebx, dword ptr [eax+FV_length]\n"
-        "    mov dword ptr [eax+FV_remain], ebx\n"
-        ".Lvs_init:\n"
-        /* frac = 0, fracF = 0, lastL = lastR = 0, active = 1; start the envelope */
-        "    mov dword ptr [eax+FV_frac], 0x0\n"
-        "    mov dword ptr [eax+FV_fracF], 0x0\n"
-        "    mov dword ptr [eax+FV_lastL], 0x0\n"
-        "    mov dword ptr [eax+FV_lastR], 0x0\n"
-        "    mov byte ptr [eax+FV_active], 0x1\n"
-        "    call " RE_SYM(salFpu_EnvStart) "\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    SalFpuVoice* v = voice;
+    v->flags = flags & g_salFpuFlags & VOICE_INTERPOLATE;
+    if (!(g_salFpuReverbOn & 1)) v->flags |= VOICE_DRY_ONLY;
+    v->cur = v->start;
+    if (v->loopLength != 0) {
+        // run to the loop end; what follows it is the tail, unless that is shorter than 10 samples
+        uint32_t loopOffset = (uint32_t)((uintptr_t)v->loopStart - (uintptr_t)v->start) >> 1;
+        uint32_t loopEnd = v->loopLength + loopOffset;
+        uint32_t tail = v->length - loopEnd;
+        v->remain = (int32_t)loopEnd;
+        v->tail = tail >= 10 ? (int32_t)tail : 0;
+    } else {
+        v->tail = 0;
+        v->remain = (int32_t)v->length;
+    }
+    v->frac = 0;
+    v->fracF = 0;
+    v->lastL = 0;
+    v->lastR = 0;
+    v->active = 1;
+    salFpu_EnvStart(v);
 }
 RE_HOOK(0x0059918A, salFpu_VoiceStart);
 
-// 0059920f  salFpu_VoiceStop(v): active = 0; the voice's last output (lastL, lastR) is added to the declick accumulators.
-__attribute__((naked)) void __cdecl salFpu_VoiceStop(void* voice)
+// 0059920f: switches a voice off; what it was putting out fades away in the declick.
+void __cdecl salFpu_VoiceStop(void* voice)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        "    push eax\n"
-        /* v = [esp + 8] */
-        "    mov eax, dword ptr [esp+0x8]\n"
-        /* active = 0 */
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        /* declick accumulators += the voice's last output (lastL, lastR) */
-        "    fld dword ptr [eax+FV_lastL]\n"
-        "    fld dword ptr [eax+FV_lastR]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [G_salFpuDeclickL]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [G_salFpuDeclickR]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [G_salFpuDeclickL]\n"
-        "    fstp dword ptr [G_salFpuDeclickR]\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    SalFpuVoice* v = voice;
+    v->active = 0;
+    g_salFpuDeclickL = (float)((double)v->lastL + g_salFpuDeclickL);
+    g_salFpuDeclickR = (float)((double)v->lastR + g_salFpuDeclickR);
 }
 RE_HOOK(0x0059920F, salFpu_VoiceStop);
 
-// 0059923e  salFpu_VoiceKeyOff(v): keyOn = 0.
-__attribute__((naked)) void __cdecl salFpu_VoiceKeyOff(void* voice)
+// 0059923e
+void __cdecl salFpu_VoiceKeyOff(void* voice)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        "    push eax\n"
-        "    mov eax, dword ptr [esp+0x8]\n"
-        /* keyOn = 0 */
-        "    mov byte ptr [eax+FV_keyOn], 0x0\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    ((SalFpuVoice*)voice)->keyOn = 0;
 }
 RE_HOOK(0x0059923E, salFpu_VoiceKeyOff);
 
-// 0059926d  salFpu_MixVoiceStore: eax = voice, ebx = number of frames, edx = float stereo bus. Mixes the voice into the bus,
-// overwriting it (used for the first voice on a bus). Source: s16 at 4.12 pitch (pitch / 4096 samples per frame), with
-// linear interpolation (flag bit 0) or without; per frame x * envelope level * gainL / gainR; the level ramps by envDelta
-// per frame. At the end of the run (loop end / sample end) the loop restarts while the key is down, after the key-off the
-// sample plays `tail` more samples, then the voice ends (active = 0, the rest of the block is silence). Leaves lastL /
-// lastR = the last frame written. Saves and restores all registers.
-__attribute__((naked)) void salFpu_MixVoiceStore(void)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = voice, ebx = number of frames, edx = output bus (float L, R per frame; stores) */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        "    sub esp, 0x14\n"
-        /* ecx = frames left, esi = cur (s16*), edi = samples left in the run, bp = pitch (4.12) */
-        "    mov ecx, ebx\n"
-        "    mov esi, dword ptr [eax+FV_cur]\n"
-        "    mov edi, dword ptr [eax+FV_remain]\n"
-        "    mov bp, word ptr [eax+FV_pitch]\n"
-        /* flags bit 0 clear: no interpolation */
-        "    test byte ptr [eax+FV_flags], 0x1\n"
-        "    je .Lmvs_near\n"
-        /* pitch >= 1.0 (0x1000): the interpolating path for the faster pitches */
-        "    cmp bp, 0x1000\n"
-        "    jae .Lmvs_fast\n"
-        /* --- interpolating, pitch < 1.0: linear interpolation between two source samples, each scaled by the envelope level */
-        /* and the two gains; fracF is the position between them (float), ebx / ebp the same position as a 12.20 fixed point whose */
-        /* carry says when the next source sample starts. [esp+8] = pitch ratio, [esp+0xc] = envDelta per source sample. */
-        "    mov ebx, dword ptr [eax+FV_frac]\n"
-        "    shl ebp, 0x14\n"
-        "    fld dword ptr [eax+FV_envDelta]\n"
-        "    fild word ptr [eax+FV_pitch]\n"
-        "    fmul dword ptr [G_salFpuPitchScale]\n"
-        "    fst dword ptr [esp+0x8]\n"
-        "    fdivp st(1), st\n"
-        "    fstp dword ptr [esp+0xc]\n"
-        "    fld dword ptr [eax+FV_env]\n"
-        "    fld dword ptr [eax+FV_fracF]\n"
-        "    fild word ptr [esi]\n"
-        "    fmul st, st(2)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        ".Lmvs_slow_src:\n"
-        /* next source sample: both ends of the segment (left/right values) and their slopes */
-        "    fild word ptr [esi+0x2]\n"
-        "    fmul st, st(4)\n"
-        "    fxch st(4)\n"
-        "    fadd dword ptr [esp+0xc]\n"
-        "    fxch st(4)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        "    fld st(1)\n"
-        "    fstp dword ptr [esp+0x4]\n"
-        "    fst dword ptr [esp]\n"
-        "    fsub st, st(2)\n"
-        "    fld st(3)\n"
-        "    fsubp st(2), st\n"
-        ".Lmvs_slow_frame:\n"
-        /* one output frame: start + slope * fracF; fracF += ratio */
-        "    fld st(0)\n"
-        "    fmul st, st(5)\n"
-        "    fld st(2)\n"
-        "    fmul st, st(6)\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(4)\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(5)\n"
-        "    fxch st(6)\n"
-        "    fadd dword ptr [esp+0x8]\n"
-        "    fxch st(6)\n"
-        "    fstp dword ptr [edx+0x4]\n"
-        "    fstp dword ptr [edx]\n"
-        "    add ebx, ebp\n"
-        "    dec ecx\n"
-        "    je .Lmvs_slow_last\n"
-        "    lea edx, [edx+0x8]\n"
-        /* no carry: the same segment goes on */
-        "    jae .Lmvs_slow_frame\n"
-        /* carry: fracF -= 1.0, the next source sample starts; samples left in the run -= 1 */
-        "    fcompp\n"
-        "    fcompp\n"
-        "    fld1\n"
-        "    fsubp st(1), st\n"
-        "    fld dword ptr [esp+0x4]\n"
-        "    fld dword ptr [esp]\n"
-        "    add esi, 0x2\n"
-        "    dec edi\n"
-        "    jne .Lmvs_slow_src\n"
-        /* run over: keyOn: restart the loop (if there is one); released: the tail, or the loop when tail is 0 */
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmvs_slow_release\n"
-        ".Lmvs_slow_loop:\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    mov edi, dword ptr [eax+FV_loopLength]\n"
-        "    cmp edi, 0x0\n"
-        "    jne .Lmvs_slow_src\n"
-        ".Lmvs_slow_off:\n"
-        /* voice finished: active = 0, the remaining frames are silent */
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        ".Lmvs_silence:\n"
-        "    mov ebp, 0x0\n"
-        ".Lmvs_silence_frame:\n"
-        "    mov dword ptr [edx], ebp\n"
-        "    mov dword ptr [edx+0x4], ebp\n"
-        "    add edx, 0x8\n"
-        "    dec ecx\n"
-        "    ja .Lmvs_silence_frame\n"
-        "    jmp .Lmvs_return\n"
-        ".Lmvs_slow_release:\n"
-        /* tail == 0: loop again; tail == -1 (already in the tail): voice off; else tail = -1 and play the tail */
-        "    mov edi, dword ptr [eax+FV_tail]\n"
-        "    cmp edi, 0x0\n"
-        "    je .Lmvs_slow_loop\n"
-        "    cmp edi, 0xffffffff\n"
-        "    je .Lmvs_slow_off\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        "    jmp .Lmvs_slow_src\n"
-        ".Lmvs_slow_last:\n"
-        /* last frame of the block */
-        "    lea edx, [edx+0x8]\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        "    jae .Lmvs_slow_save\n"
-        "    fld1\n"
-        "    fsubp st(1), st\n"
-        "    add esi, 0x2\n"
-        "    dec edi\n"
-        "    jne .Lmvs_slow_save\n"
-        "    mov edi, dword ptr [eax+FV_loopLength]\n"
-        "    cmp edi, 0x0\n"
-        "    jne .Lmvs_slow_last2\n"
-        ".Lmvs_slow_off2:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    jmp .Lmvs_save_last\n"
-        ".Lmvs_slow_last2:\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmvs_slow_tail\n"
-        ".Lmvs_slow_restart:\n"
-        "    mov edi, dword ptr [eax+FV_loopLength]\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    jmp .Lmvs_slow_save\n"
-        ".Lmvs_slow_tail:\n"
-        "    mov edi, dword ptr [eax+FV_tail]\n"
-        "    cmp edi, 0x0\n"
-        "    je .Lmvs_slow_restart\n"
-        "    jl .Lmvs_slow_off2\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        ".Lmvs_slow_save:\n"
-        /* save the position: fracF, cur, remain, frac, level */
-        "    fstp dword ptr [eax+FV_fracF]\n"
-        "    mov dword ptr [eax+FV_cur], esi\n"
-        "    mov dword ptr [eax+FV_remain], edi\n"
-        "    mov dword ptr [eax+FV_frac], ebx\n"
-        "    fstp dword ptr [eax+FV_env]\n"
-        ".Lmvs_save_last:\n"
-        /* lastL / lastR = the last frame written (declick) */
-        "    mov ebx, dword ptr [edx-0x8]\n"
-        "    mov ecx, dword ptr [edx-0x4]\n"
-        "    mov dword ptr [eax+FV_lastL], ebx\n"
-        "    mov dword ptr [eax+FV_lastR], ecx\n"
-        ".Lmvs_return:\n"
-        "    add esp, 0x14\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".Lmvs_fast:\n"
-        /* --- interpolating, pitch >= 1.0: [esp] = integer step, [esp+4] = the same in bytes, [esp+0x10] = fractional step */
-        /* (float), ebp = fractional step as 12.20, ebx = fraction. x = (s0 + fracF * (s1 - s0)) * level, both channels scaled by their gain. */
-        "    fld1\n"
-        "    mov ebx, ebp\n"
-        "    and ebx, 0xfff\n"
-        "    mov dword ptr [esp+0x10], ebx\n"
-        "    fild dword ptr [esp+0x10]\n"
-        "    fmul dword ptr [G_salFpuPitchScale]\n"
-        "    fstp dword ptr [esp+0x10]\n"
-        "    and ebp, 0xffff\n"
-        "    rol ebp, 0x14\n"
-        "    mov ebx, ebp\n"
-        "    and ebp, 0xfff00000\n"
-        "    and ebx, 0xfffff\n"
-        "    mov dword ptr [esp], ebx\n"
-        "    shl ebx, 1\n"
-        "    mov dword ptr [esp+0x4], ebx\n"
-        "    mov ebx, dword ptr [eax+FV_frac]\n"
-        "    fld dword ptr [eax+FV_fracF]\n"
-        "    fld dword ptr [eax+FV_env]\n"
-        "    fld dword ptr [eax+FV_envDelta]\n"
-        ".Lmvs_fast_frame:\n"
-        /* one output frame */
-        "    fild word ptr [esi]\n"
-        "    fild word ptr [esi+0x2]\n"
-        "    fsub st, st(1)\n"
-        "    fmul st, st(4)\n"
-        "    faddp st(1), st\n"
-        "    fmul st, st(2)\n"
-        "    fxch st(2)\n"
-        "    fadd st, st(1)\n"
-        "    fxch st(2)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [edx+0x4]\n"
-        "    fstp dword ptr [edx]\n"
-        "    add edx, 0x8\n"
-        "    add ebx, ebp\n"
-        "    jae .Lmvs_fast_nocarry\n"
-        /* carry: fracF += fractional step - 1.0; samples left -= integer step + 1 */
-        "    fxch st(2)\n"
-        "    fadd dword ptr [esp+0x10]\n"
-        "    fsub st, st(3)\n"
-        "    fxch st(2)\n"
-        "    sbb edi, dword ptr [esp]\n"
-        "    jg .Lmvs_fast_step\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmvs_fast_release\n"
-        ".Lmvs_fast_wrap:\n"
-        /* run over, keyOn or tail == 0: loop (cur = loopStart + overshoot, remain = loopLength - overshoot), or voice off */
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmvs_fast_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_fast_frame\n"
-        "    jmp .Lmvs_fast_save\n"
-        ".Lmvs_fast_release:\n"
-        /* released: tail == 0 -> loop; tail == -1 -> off; else remain += tail, tail = -1 */
-        "    cmp dword ptr [eax+FV_tail], 0x0\n"
-        "    je .Lmvs_fast_wrap\n"
-        "    cmp dword ptr [eax+FV_tail], 0xffffffff\n"
-        "    je .Lmvs_fast_off\n"
-        "    add edi, dword ptr [eax+FV_tail]\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        ".Lmvs_fast_step:\n"
-        /* cur += step in bytes (+ 2 on carry) */
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    add esi, 0x2\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_fast_frame\n"
-        "    jmp .Lmvs_fast_save\n"
-        ".Lmvs_fast_off:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        "    jmp .Lmvs_silence\n"
-        ".Lmvs_fast_nocarry:\n"
-        /* no carry: fracF += fractional step; samples left -= integer step */
-        "    fxch st(2)\n"
-        "    fadd dword ptr [esp+0x10]\n"
-        "    fxch st(2)\n"
-        "    sub edi, dword ptr [esp]\n"
-        "    jg .Lmvs_fast_step2\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmvs_fast_release\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmvs_fast_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_fast_frame\n"
-        "    jmp .Lmvs_fast_save\n"
-        ".Lmvs_fast_step2:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_fast_frame\n"
-        ".Lmvs_fast_save:\n"
-        "    fcomp st(1)\n"
-        "    fstp dword ptr [eax+FV_env]\n"
-        "    fstp dword ptr [eax+FV_fracF]\n"
-        "    fcomp st(1)\n"
-        "    mov dword ptr [eax+FV_cur], esi\n"
-        "    mov dword ptr [eax+FV_remain], edi\n"
-        "    mov dword ptr [eax+FV_frac], ebx\n"
-        "    jmp .Lmvs_save_last\n"
-        ".Lmvs_near:\n"
-        /* --- no interpolation: x = s[cur] * level; position as above without the fraction of the sample */
-        "    and ebp, 0xffff\n"
-        "    rol ebp, 0x14\n"
-        "    mov ebx, ebp\n"
-        "    and ebp, 0xfff00000\n"
-        "    and ebx, 0xfffff\n"
-        "    mov dword ptr [esp], ebx\n"
-        "    shl ebx, 1\n"
-        "    mov dword ptr [esp+0x4], ebx\n"
-        "    mov ebx, dword ptr [eax+FV_frac]\n"
-        "    fld dword ptr [eax+FV_env]\n"
-        "    fld dword ptr [eax+FV_envDelta]\n"
-        ".Lmvs_near_frame:\n"
-        /* one output frame */
-        "    fild word ptr [esi]\n"
-        "    fmul st, st(2)\n"
-        "    fxch st(2)\n"
-        "    fadd st, st(1)\n"
-        "    fxch st(2)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [edx+0x4]\n"
-        "    fstp dword ptr [edx]\n"
-        "    add edx, 0x8\n"
-        "    add ebx, ebp\n"
-        "    jae .Lmvs_near_nocarry\n"
-        "    sbb edi, dword ptr [esp]\n"
-        "    jg .Lmvs_near_step\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmvs_near_release\n"
-        ".Lmvs_near_wrap:\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmvs_near_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_near_frame\n"
-        "    jmp .Lmvs_near_save\n"
-        ".Lmvs_near_release:\n"
-        "    cmp dword ptr [eax+FV_tail], 0x0\n"
-        "    je .Lmvs_near_wrap\n"
-        "    cmp dword ptr [eax+FV_tail], 0xffffffff\n"
-        "    je .Lmvs_near_off\n"
-        "    add edi, dword ptr [eax+FV_tail]\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        ".Lmvs_near_step:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    add esi, 0x2\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_near_frame\n"
-        "    jmp .Lmvs_near_save\n"
-        ".Lmvs_near_off:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    jmp .Lmvs_silence\n"
-        ".Lmvs_near_nocarry:\n"
-        "    sub edi, dword ptr [esp]\n"
-        "    jg .Lmvs_near_step2\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmvs_near_release\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmvs_near_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_near_frame\n"
-        "    jmp .Lmvs_near_save\n"
-        ".Lmvs_near_step2:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    dec ecx\n"
-        "    jne .Lmvs_near_frame\n"
-        ".Lmvs_near_save:\n"
-        "    fcomp st(1)\n"
-        "    fstp dword ptr [eax+FV_env]\n"
-        "    mov dword ptr [eax+FV_cur], esi\n"
-        "    mov dword ptr [eax+FV_remain], edi\n"
-        "    mov dword ptr [eax+FV_frac], ebx\n"
-        "    mov dword ptr [eax+FV_fracF], 0x0\n"
-        "    jmp .Lmvs_save_last\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x0059926D, salFpu_MixVoiceStore);
+// ---------------------------------------------------------------- voice mixers
 
-// 005995de  salFpu_MixVoiceAdd: as salFpu_MixVoiceStore, but adds to the bus. lastL / lastR = the voice's own last frame (bus
-// after minus bus before). Differences kept from the original: in the last frame of a block the loop end handling
-// restarts the loop without looking at the key state or the tail (that block is unreachable code), and the
-// out-of-samples case writes no silence (the bus already holds the other voices).
-__attribute__((naked)) void salFpu_MixVoiceAdd(void)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* same as salFpu_MixVoiceStore, but the frames are added to the bus */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        "    sub esp, 0x14\n"
-        /* remember the last frame of the bus before mixing (PrevL, PrevR), to get the voice's own last output at the end */
-        "    mov edi, dword ptr [edx+ebx*8-0x8]\n"
-        "    mov esi, dword ptr [edx+ebx*8-0x4]\n"
-        "    mov dword ptr [G_salFpuPrevL], edi\n"
-        "    mov dword ptr [G_salFpuPrevR], esi\n"
-        /* ecx = frames left, esi = cur, edi = samples left in the run, bp = pitch */
-        "    mov ecx, ebx\n"
-        "    mov esi, dword ptr [eax+FV_cur]\n"
-        "    mov edi, dword ptr [eax+FV_remain]\n"
-        "    mov bp, word ptr [eax+FV_pitch]\n"
-        "    test byte ptr [eax+FV_flags], 0x1\n"
-        "    je .Lmva_near\n"
-        "    cmp bp, 0x1000\n"
-        "    jae .Lmva_fast\n"
-        "    mov ebx, dword ptr [eax+FV_frac]\n"
-        "    shl ebp, 0x14\n"
-        "    fld dword ptr [eax+FV_envDelta]\n"
-        "    fild word ptr [eax+FV_pitch]\n"
-        "    fmul dword ptr [G_salFpuPitchScale]\n"
-        "    fst dword ptr [esp+0x8]\n"
-        "    fdivp st(1), st\n"
-        "    fstp dword ptr [esp+0xc]\n"
-        "    fld dword ptr [eax+FV_env]\n"
-        "    fld dword ptr [eax+FV_fracF]\n"
-        "    fild word ptr [esi]\n"
-        "    fmul st, st(2)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        ".Lmva_slow_src:\n"
-        "    fild word ptr [esi+0x2]\n"
-        "    fmul st, st(4)\n"
-        "    fxch st(4)\n"
-        "    fadd dword ptr [esp+0xc]\n"
-        "    fxch st(4)\n"
-        /* (see salFpu_MixVoiceStore for the three paths: slow interpolating, fast interpolating, nearest) */
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        "    fld st(1)\n"
-        "    fstp dword ptr [esp+0x4]\n"
-        "    fst dword ptr [esp]\n"
-        "    fsub st, st(2)\n"
-        "    fld st(3)\n"
-        "    fsubp st(2), st\n"
-        ".Lmva_slow_frame:\n"
-        "    fld st(0)\n"
-        "    fmul st, st(5)\n"
-        "    fld st(2)\n"
-        "    fmul st, st(6)\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(4)\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(5)\n"
-        "    fxch st(6)\n"
-        "    fadd dword ptr [esp+0x8]\n"
-        "    fxch st(6)\n"
-        "    fadd dword ptr [edx+0x4]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [edx]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [edx+0x4]\n"
-        "    fstp dword ptr [edx]\n"
-        "    add ebx, ebp\n"
-        "    dec ecx\n"
-        "    je .Lmva_slow_last\n"
-        "    lea edx, [edx+0x8]\n"
-        "    jae .Lmva_slow_frame\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        "    fld1\n"
-        "    fsubp st(1), st\n"
-        "    fld dword ptr [esp+0x4]\n"
-        "    fld dword ptr [esp]\n"
-        "    add esi, 0x2\n"
-        "    dec edi\n"
-        "    jne .Lmva_slow_src\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmva_slow_release\n"
-        ".Lmva_slow_loop:\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    mov edi, dword ptr [eax+FV_loopLength]\n"
-        "    cmp edi, 0x0\n"
-        "    jne .Lmva_slow_src\n"
-        ".Lmva_slow_off:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        "    jmp .Lmva_save_last\n"
-        ".Lmva_slow_release:\n"
-        "    mov edi, dword ptr [eax+FV_tail]\n"
-        "    cmp edi, 0x0\n"
-        "    je .Lmva_slow_loop\n"
-        "    cmp edi, 0xffffffff\n"
-        "    je .Lmva_slow_off\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        "    jmp .Lmva_slow_src\n"
-        ".Lmva_slow_last:\n"
-        "    lea edx, [edx+0x8]\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        "    jae .Lmva_slow_save\n"
-        "    fld1\n"
-        "    fsubp st(1), st\n"
-        "    add esi, 0x2\n"
-        "    dec edi\n"
-        "    jne .Lmva_slow_save\n"
-        /* run over in the last frame: this version restarts the loop whatever the key state; the key / tail handling in the */
-        /* next block (0x134) is unreachable */
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    mov edi, dword ptr [eax+FV_loopLength]\n"
-        "    cmp edi, 0x0\n"
-        "    jne .Lmva_slow_save\n"
-        ".Lmva_slow_off2:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    jmp .Lmva_save_last\n"
-        /* unreachable: key / tail handling, as in salFpu_MixVoiceStore 0x124 */
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmva_slow_tail\n"
-        ".Lmva_slow_restart:\n"
-        "    mov edi, dword ptr [eax+FV_loopLength]\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    jmp .Lmva_slow_save\n"
-        ".Lmva_slow_tail:\n"
-        "    mov edi, dword ptr [eax+FV_tail]\n"
-        "    cmp edi, 0x0\n"
-        "    je .Lmva_slow_restart\n"
-        "    jl .Lmva_slow_off2\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        ".Lmva_slow_save:\n"
-        "    fstp dword ptr [eax+FV_fracF]\n"
-        "    mov dword ptr [eax+FV_cur], esi\n"
-        "    mov dword ptr [eax+FV_remain], edi\n"
-        "    mov dword ptr [eax+FV_frac], ebx\n"
-        "    fstp dword ptr [eax+FV_env]\n"
-        ".Lmva_save_last:\n"
-        /* lastL / lastR = the last bus frame minus the frame saved at the start = this voice's own contribution */
-        "    fld dword ptr [edx-0x8]\n"
-        "    fld dword ptr [edx-0x4]\n"
-        "    fxch st(1)\n"
-        "    fsub dword ptr [G_salFpuPrevL]\n"
-        "    fxch st(1)\n"
-        "    fsub dword ptr [G_salFpuPrevR]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [eax+FV_lastL]\n"
-        "    fstp dword ptr [eax+FV_lastR]\n"
-        ".Lmva_return:\n"
-        "    add esp, 0x14\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".Lmva_fast:\n"
-        "    fld1\n"
-        "    mov ebx, ebp\n"
-        "    and ebx, 0xfff\n"
-        "    mov dword ptr [esp+0x10], ebx\n"
-        "    fild dword ptr [esp+0x10]\n"
-        "    fmul dword ptr [G_salFpuPitchScale]\n"
-        "    fstp dword ptr [esp+0x10]\n"
-        "    and ebp, 0xffff\n"
-        "    rol ebp, 0x14\n"
-        "    mov ebx, ebp\n"
-        "    and ebp, 0xfff00000\n"
-        "    and ebx, 0xfffff\n"
-        "    mov dword ptr [esp], ebx\n"
-        "    shl ebx, 1\n"
-        "    mov dword ptr [esp+0x4], ebx\n"
-        "    mov ebx, dword ptr [eax+FV_frac]\n"
-        "    fld dword ptr [eax+FV_fracF]\n"
-        "    fld dword ptr [eax+FV_env]\n"
-        "    fld dword ptr [eax+FV_envDelta]\n"
-        ".Lmva_fast_frame:\n"
-        "    fild word ptr [esi]\n"
-        "    fild word ptr [esi+0x2]\n"
-        "    fsub st, st(1)\n"
-        "    fmul st, st(4)\n"
-        "    faddp st(1), st\n"
-        "    fmul st, st(2)\n"
-        "    fxch st(2)\n"
-        "    fadd st, st(1)\n"
-        "    fxch st(2)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [edx+0x4]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [edx]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [edx+0x4]\n"
-        "    fstp dword ptr [edx]\n"
-        "    add edx, 0x8\n"
-        "    add ebx, ebp\n"
-        "    jae .Lmva_fast_nocarry\n"
-        "    fxch st(2)\n"
-        "    fadd dword ptr [esp+0x10]\n"
-        "    fsub st, st(3)\n"
-        "    fxch st(2)\n"
-        "    sbb edi, dword ptr [esp]\n"
-        "    jg .Lmva_fast_step\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmva_fast_release\n"
-        ".Lmva_fast_wrap:\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmva_fast_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmva_fast_frame\n"
-        "    jmp .Lmva_fast_save\n"
-        ".Lmva_fast_off:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    fcompp\n"
-        "    jmp .Lmva_return\n"
-        ".Lmva_fast_release:\n"
-        "    cmp dword ptr [eax+FV_tail], 0x0\n"
-        "    je .Lmva_fast_wrap\n"
-        "    cmp dword ptr [eax+FV_tail], 0xffffffff\n"
-        "    je .Lmva_fast_off\n"
-        "    add edi, dword ptr [eax+FV_tail]\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        ".Lmva_fast_step:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    add esi, 0x2\n"
-        "    dec ecx\n"
-        "    jne .Lmva_fast_frame\n"
-        "    jmp .Lmva_fast_save\n"
-        ".Lmva_fast_nocarry:\n"
-        "    fxch st(2)\n"
-        "    fadd dword ptr [esp+0x10]\n"
-        "    fxch st(2)\n"
-        "    sub edi, dword ptr [esp]\n"
-        "    jg .Lmva_fast_step2\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmva_fast_release\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmva_fast_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmva_fast_frame\n"
-        "    jmp .Lmva_fast_save\n"
-        ".Lmva_fast_step2:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    dec ecx\n"
-        "    jne .Lmva_fast_frame\n"
-        ".Lmva_fast_save:\n"
-        "    fcomp st(1)\n"
-        "    fstp dword ptr [eax+FV_env]\n"
-        "    fstp dword ptr [eax+FV_fracF]\n"
-        "    fcomp st(1)\n"
-        "    mov dword ptr [eax+FV_cur], esi\n"
-        "    mov dword ptr [eax+FV_remain], edi\n"
-        "    mov dword ptr [eax+FV_frac], ebx\n"
-        "    jmp .Lmva_save_last\n"
-        ".Lmva_near:\n"
-        "    and ebp, 0xffff\n"
-        "    rol ebp, 0x14\n"
-        "    mov ebx, ebp\n"
-        "    and ebp, 0xfff00000\n"
-        "    and ebx, 0xfffff\n"
-        "    mov dword ptr [esp], ebx\n"
-        "    shl ebx, 1\n"
-        "    mov dword ptr [esp+0x4], ebx\n"
-        "    mov ebx, dword ptr [eax+FV_frac]\n"
-        "    fld dword ptr [eax+FV_env]\n"
-        "    fld dword ptr [eax+FV_envDelta]\n"
-        ".Lmva_near_frame:\n"
-        "    fild word ptr [esi]\n"
-        "    fmul st, st(2)\n"
-        "    fxch st(2)\n"
-        "    fadd st, st(1)\n"
-        "    fxch st(2)\n"
-        "    fld st(0)\n"
-        "    fmul dword ptr [eax+FV_gainR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [eax+FV_gainL]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [edx+0x4]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [edx]\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [edx+0x4]\n"
-        "    fstp dword ptr [edx]\n"
-        "    add edx, 0x8\n"
-        "    add ebx, ebp\n"
-        "    jae .Lmva_near_nocarry\n"
-        "    sbb edi, dword ptr [esp]\n"
-        "    jg .Lmva_near_step\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmva_near_release\n"
-        ".Lmva_near_wrap:\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmva_near_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmva_near_frame\n"
-        "    jmp .Lmva_near_save\n"
-        ".Lmva_near_release:\n"
-        "    cmp dword ptr [eax+FV_tail], 0x0\n"
-        "    je .Lmva_near_wrap\n"
-        "    cmp dword ptr [eax+FV_tail], 0xffffffff\n"
-        "    je .Lmva_near_off\n"
-        "    add edi, dword ptr [eax+FV_tail]\n"
-        "    mov dword ptr [eax+FV_tail], 0xffffffff\n"
-        ".Lmva_near_step:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    add esi, 0x2\n"
-        "    dec ecx\n"
-        "    jne .Lmva_near_frame\n"
-        "    jmp .Lmva_near_save\n"
-        ".Lmva_near_off:\n"
-        "    mov byte ptr [eax+FV_active], 0x0\n"
-        "    fcompp\n"
-        "    jmp .Lmva_save_last\n"
-        ".Lmva_near_nocarry:\n"
-        "    sub edi, dword ptr [esp]\n"
-        "    jg .Lmva_near_step2\n"
-        "    cmp byte ptr [eax+FV_keyOn], 0x0\n"
-        "    je .Lmva_near_release\n"
-        "    test dword ptr [eax+FV_loopLength], 0xffffffff\n"
-        "    je .Lmva_near_off\n"
-        "    mov esi, dword ptr [eax+FV_loopStart]\n"
-        "    sub esi, edi\n"
-        "    sub esi, edi\n"
-        "    add edi, dword ptr [eax+FV_loopLength]\n"
-        "    dec ecx\n"
-        "    jne .Lmva_near_frame\n"
-        "    jmp .Lmva_near_save\n"
-        ".Lmva_near_step2:\n"
-        "    add esi, dword ptr [esp+0x4]\n"
-        "    dec ecx\n"
-        "    jne .Lmva_near_frame\n"
-        ".Lmva_near_save:\n"
-        "    fcomp st(1)\n"
-        "    fstp dword ptr [eax+FV_env]\n"
-        "    mov dword ptr [eax+FV_cur], esi\n"
-        "    mov dword ptr [eax+FV_remain], edi\n"
-        "    mov dword ptr [eax+FV_frac], ebx\n"
-        "    mov dword ptr [eax+FV_fracF], 0x0\n"
-        "    jmp .Lmva_save_last\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x005995DE, salFpu_MixVoiceAdd);
+// MixVoiceStore and MixVoiceAdd are one and the same code in the original but for the points marked `add`; each has three
+// paths: interpolating below pitch 1.0 (MixSlow), interpolating from 1.0 up, and not interpolating (both MixStep).
 
-// 00599987  salFpu_Out16Sum: eax = aux bus, ecx = dry bus, edx = out (s16 stereo), ebx = frames: (A + B) to s16, rounded
-// with the 1.5 * 2^23 trick, clamped. The channels are stored swapped unless format bit 1 is set.
-__attribute__((naked)) void salFpu_Out16Sum(void)
+static inline void PutFrame(float* bus, double l, double r, bool add)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus A (aux), ecx = bus B (dry), edx = out (s16 stereo), ebx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    sub esp, 0x8\n"
-        /* magic = 1.5 * 2^23: adding it rounds a float to nearest even into the low mantissa bits */
-        "    fld dword ptr [G_salFpuMagicRound]\n"
-        /* esi / edi = byte offsets of the two output channels; format bit 1 swaps them */
-        "    mov edi, 0xfffffffc\n"
-        "    mov esi, 0xfffffffe\n"
-        "    test byte ptr [G_salFpuFormat], 0x2\n"
-        "    je .Lo16s_frame\n"
-        "    xchg esi, edi\n"
-        ".Lo16s_frame:\n"
-        /* one frame: (A + B) for both channels, magic added, low 32 bits minus the magic's bits = the rounded integer, clamped to s16 */
-        "    fld dword ptr [eax]\n"
-        "    fld dword ptr [eax+0x4]\n"
-        "    fadd dword ptr [ecx+0x4]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [ecx]\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(2)\n"
-        "    add eax, 0x8\n"
-        "    add ecx, 0x8\n"
-        "    add edx, 0x4\n"
-        "    fstp dword ptr [esp]\n"
-        "    fadd st, st(1)\n"
-        "    mov ebp, dword ptr [esp]\n"
-        "    sub ebp, dword ptr [G_salFpuMagicRound]\n"
-        "    cmp ebp, 0x7fff\n"
-        "    jle .Lo16s_c1\n"
-        "    mov ebp, 0x7fff\n"
-        "    jmp .Lo16s_c1_done\n"
-        ".Lo16s_c1:\n"
-        "    cmp ebp, 0xffff8000\n"
-        "    jge .Lo16s_c1_done\n"
-        "    mov ebp, 0xffff8000\n"
-        ".Lo16s_c1_done:\n"
-        "    fstp dword ptr [esp+0x4]\n"
-        "    mov word ptr [edi+edx*1], bp\n"
-        "    mov ebp, dword ptr [esp+0x4]\n"
-        "    sub ebp, dword ptr [G_salFpuMagicRound]\n"
-        "    cmp ebp, 0x7fff\n"
-        "    jle .Lo16s_c2\n"
-        "    mov ebp, 0x7fff\n"
-        "    jmp .Lo16s_c2_done\n"
-        ".Lo16s_c2:\n"
-        "    cmp ebp, 0xffff8000\n"
-        "    jge .Lo16s_c2_done\n"
-        "    mov ebp, 0xffff8000\n"
-        ".Lo16s_c2_done:\n"
-        "    dec ebx\n"
-        "    mov word ptr [esi+edx*1], bp\n"
-        "    jne .Lo16s_frame\n"
-        "    fcomp st(1)\n"
-        "    add esp, 0x8\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    if (add) {
+        r += bus[1];
+        l += bus[0];
+    }
+    bus[1] = (float)r;
+    bus[0] = (float)l;
 }
-RE_HOOK(0x00599987, salFpu_Out16Sum);
 
-// 00599a2f  salFpu_Out16: eax = bus, edx = out (s16 stereo), ebx = frames: float to s16 with fistp, clamped. Channel order as
-// salFpu_Out16Sum.
-__attribute__((naked)) void salFpu_Out16(void)
+// The voice ended: MixVoiceStore has to fill the rest of the bus.
+static inline void Silence(float* bus, uint32_t frames)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus, edx = out (s16 stereo), ebx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    sub esp, 0x10\n"
-        /* esi / edi = byte offsets of the two output channels; format bit 1 swaps them */
-        "    mov esi, 0xfffffffc\n"
-        "    mov edi, 0xfffffffe\n"
-        "    test byte ptr [G_salFpuFormat], 0x2\n"
-        "    je .Lo16_frame\n"
-        "    xchg esi, edi\n"
-        ".Lo16_frame:\n"
-        /* one frame: fistp each channel to 64 bits and clamp to s16 */
-        "    fld dword ptr [eax]\n"
-        "    fld dword ptr [eax+0x4]\n"
-        "    fxch st(0)\n"
-        "    fistp qword ptr [esp]\n"
-        "    add eax, 0x8\n"
-        "    add edx, 0x4\n"
-        "    fistp qword ptr [esp+0x8]\n"
-        "    cmp dword ptr [esp+0x4], 0xffffffff\n"
-        "    mov ebp, dword ptr [esp]\n"
-        "    jl .Lo16_l_min\n"
-        "    jne .Lo16_l_nomin\n"
-        "    cmp ebp, 0xffff8000\n"
-        "    jge .Lo16_l_nomin\n"
-        ".Lo16_l_min:\n"
-        "    mov ebp, 0xffff8000\n"
-        "    jmp .Lo16_l_store\n"
-        ".Lo16_l_nomin:\n"
-        "    cmp dword ptr [esp+0x4], 0x0\n"
-        "    jg .Lo16_l_max\n"
-        "    cmp ebp, 0x7fff\n"
-        "    jle .Lo16_l_store\n"
-        ".Lo16_l_max:\n"
-        "    mov ebp, 0x7fff\n"
-        ".Lo16_l_store:\n"
-        "    mov word ptr [esi+edx*1], bp\n"
-        "    cmp dword ptr [esp+0xc], 0xffffffff\n"
-        "    mov ebp, dword ptr [esp+0x8]\n"
-        "    jl .Lo16_r_min\n"
-        "    jne .Lo16_r_nomin\n"
-        "    cmp ebp, 0xffff8000\n"
-        "    jge .Lo16_r_nomin\n"
-        ".Lo16_r_min:\n"
-        "    mov ebp, 0xffff8000\n"
-        "    jmp .Lo16_r_store\n"
-        ".Lo16_r_nomin:\n"
-        "    cmp dword ptr [esp+0xc], 0x0\n"
-        "    jg .Lo16_r_max\n"
-        "    cmp ebp, 0x7fff\n"
-        "    jle .Lo16_r_store\n"
-        ".Lo16_r_max:\n"
-        "    mov ebp, 0x7fff\n"
-        ".Lo16_r_store:\n"
-        "    mov word ptr [edi+edx*1], bp\n"
-        "    dec ebx\n"
-        "    jne .Lo16_frame\n"
-        "    add esp, 0x10\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    for (; frames != 0; --frames, bus += 2) bus[0] = bus[1] = 0;
 }
-RE_HOOK(0x00599A2F, salFpu_Out16);
 
-// 00599ad5  salFpu_Out8Mono: eax = bus, edx = out (u8 mono), ebx = frames: (L + R) clamped to s16, high byte + 0x80.
-__attribute__((naked)) void salFpu_Out8Mono(void)
+static inline void SavePosition(SalFpuVoice* v, const int16_t* cur, int32_t remain, uint32_t frac, double fracF, double env)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus, edx = out (u8 mono), ebx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        "    sub esp, 0x4\n"
-        "    mov esi, 0x7fff\n"
-        "    mov edi, 0xffff8000\n"
-        ".Lo8m_frame:\n"
-        /* one frame: (L + R) rounded to int, clamped to s16, high byte + 0x80 (unsigned 8-bit) */
-        "    fld dword ptr [eax]\n"
-        "    fadd dword ptr [eax+0x4]\n"
-        "    fistp dword ptr [esp]\n"
-        "    add eax, 0x8\n"
-        "    inc edx\n"
-        "    mov ecx, dword ptr [esp]\n"
-        "    cmp ecx, esi\n"
-        "    jle .Lo8m_nomax\n"
-        "    mov ecx, esi\n"
-        "    jmp .Lo8m_store\n"
-        ".Lo8m_nomax:\n"
-        "    cmp ecx, edi\n"
-        "    jge .Lo8m_store\n"
-        "    mov ecx, edi\n"
-        ".Lo8m_store:\n"
-        "    add ch, 0x80\n"
-        "    mov byte ptr [edx-0x1], ch\n"
-        "    dec ebx\n"
-        "    jne .Lo8m_frame\n"
-        "    add esp, 0x4\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    v->cur = cur;
+    v->remain = remain;
+    v->frac = frac;
+    v->fracF = (float)fracF;
+    v->env = (float)env;
 }
-RE_HOOK(0x00599AD5, salFpu_Out8Mono);
 
-// 00599b1a  salFpu_Out8MonoSum: eax = aux bus, ecx = dry bus, edx = out, ebx = frames: both buses, L and R, summed, as Out8Mono.
-__attribute__((naked)) void salFpu_Out8MonoSum(void)
+// Below pitch 1.0 every source sample gives one or more output frames: scale both ends of the segment between two source
+// samples by envelope and gain, then step along it. Returns the end of what was written, or NULL when the voice ended and
+// its last output is not to be saved (MixVoiceStore, after clearing the rest of the bus).
+static inline __attribute__((always_inline)) float* MixSlow(SalFpuVoice* v, uint32_t frames, float* bus, bool add)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus A, ecx = bus B, edx = out (u8 mono), ebx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        "    sub esp, 0x4\n"
-        "    mov esi, ecx\n"
-        ".Lo8ms_frame:\n"
-        /* one frame: (A.L + A.R + B.L + B.R), clamped to s16, high byte + 0x80 */
-        "    fld dword ptr [eax]\n"
-        "    fadd dword ptr [eax+0x4]\n"
-        "    add eax, 0x8\n"
-        "    fadd dword ptr [esi]\n"
-        "    inc edx\n"
-        "    fadd dword ptr [esi+0x4]\n"
-        "    add esi, 0x8\n"
-        "    fistp dword ptr [esp]\n"
-        "    mov ecx, dword ptr [esp]\n"
-        "    cmp ecx, 0x7fff\n"
-        "    jle .Lo8ms_nomax\n"
-        "    mov ecx, 0x7fff\n"
-        "    jmp .Lo8ms_store\n"
-        ".Lo8ms_nomax:\n"
-        "    cmp ecx, 0xffff8000\n"
-        "    jge .Lo8ms_store\n"
-        "    mov ecx, 0xffff8000\n"
-        ".Lo8ms_store:\n"
-        "    add ch, 0x80\n"
-        "    mov byte ptr [edx-0x1], ch\n"
-        "    dec ebx\n"
-        "    jne .Lo8ms_frame\n"
-        "    add esp, 0x4\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x00599B1A, salFpu_Out8MonoSum);
+    const int16_t* cur = v->cur;
+    int32_t remain = v->remain;
+    uint32_t frac = v->frac, step = (uint32_t)v->pitch << 20;
+    double ratio = (double)v->pitch * g_salFpuPitchScale;
+    float stepF = (float)ratio;
+    float envStep = (float)(v->envDelta / ratio);           // level change per source sample
+    double env = v->env, fracF = v->fracF;
+    double x = cur[0] * env;
+    double left = x * v->gainL, right = x * v->gainR;
 
-// 00599b6d  salFpu_Out8Stereo: eax = bus, edx = out (8-bit stereo), ebx = frames. Original bug: stores the high byte without
-// the + 0x80 bias, so the samples are signed bytes in an unsigned format.
-__attribute__((naked)) void salFpu_Out8Stereo(void)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus, edx = out (8-bit stereo), ebx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        "    sub esp, 0x8\n"
-        "    mov edi, 0xfffffffe\n"
-        "    mov esi, 0xffffffff\n"
-        "    test byte ptr [G_salFpuFormat], 0x2\n"
-        "    je .Lo8s_frame\n"
-        "    xchg esi, edi\n"
-        ".Lo8s_frame:\n"
-        /* one frame: both channels clamped to s16, high byte stored. Original bug: no + 0x80, so the bytes are signed */
-        /* (the mono variants add the bias) */
-        "    fld dword ptr [eax]\n"
-        "    fld dword ptr [eax+0x4]\n"
-        "    fistp dword ptr [esp+0x4]\n"
-        "    add eax, 0x8\n"
-        "    add edx, 0x2\n"
-        "    fistp dword ptr [esp]\n"
-        "    mov ecx, dword ptr [esp]\n"
-        "    cmp ecx, 0x7fff\n"
-        "    jle .Lo8s_c1_nomax\n"
-        "    mov ecx, 0x7fff\n"
-        "    jmp .Lo8s_c1_store\n"
-        ".Lo8s_c1_nomax:\n"
-        "    cmp ecx, 0xffff8000\n"
-        "    jge .Lo8s_c1_store\n"
-        "    mov ecx, 0xffff8000\n"
-        ".Lo8s_c1_store:\n"
-        "    mov byte ptr [edi+edx*1], ch\n"
-        "    mov ecx, dword ptr [esp+0x4]\n"
-        "    cmp ecx, 0x7fff\n"
-        "    jle .Lo8s_c2_nomax\n"
-        "    mov ecx, 0x7fff\n"
-        "    jmp .Lo8s_c2_store\n"
-        ".Lo8s_c2_nomax:\n"
-        "    cmp ecx, 0xffff8000\n"
-        "    jge .Lo8s_c2_store\n"
-        "    mov ecx, 0xffff8000\n"
-        ".Lo8s_c2_store:\n"
-        "    mov byte ptr [esi+edx*1], ch\n"
-        "    dec ebx\n"
-        "    jne .Lo8s_frame\n"
-        "    add esp, 0x8\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x00599B6D, salFpu_Out8Stereo);
+    for (;;) {
+        x = cur[1] * env;
+        env += envStep;
+        double nextR = x * v->gainR, nextL = x * v->gainL;
+        double slopeL = nextL - left, slopeR = nextR - right;
+        bool carry;
+        do {
+            PutFrame(bus, slopeL * fracF + left, slopeR * fracF + right, add);
+            bus += 2;
+            fracF += stepF;
+            frac += step;
+            carry = frac < step;
+        } while (--frames != 0 && !carry);
 
-// 00599bf1  salFpu_Out8StereoSum: eax = aux bus, ecx = dry bus, edx = out, ebx = frames: A + B per channel, same missing bias.
-__attribute__((naked)) void salFpu_Out8StereoSum(void)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus A, ecx = bus B, edx = out (8-bit stereo), ebx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        "    sub esp, 0x8\n"
-        "    mov esi, ecx\n"
-        "    mov edi, edx\n"
-        "    mov ebp, ebx\n"
-        "    mov edx, 0xffffffff\n"
-        "    mov ebx, 0xfffffffe\n"
-        "    test byte ptr [G_salFpuFormat], 0x2\n"
-        "    je .Lo8ss_frame\n"
-        "    xchg ebx, edx\n"
-        ".Lo8ss_frame:\n"
-        /* one frame: A + B per channel, clamped to s16, high byte stored (no + 0x80, as salFpu_Out8Stereo) */
-        "    fld dword ptr [eax]\n"
-        "    fld dword ptr [eax+0x4]\n"
-        "    fadd dword ptr [esi+0x4]\n"
-        "    fxch st(1)\n"
-        "    fadd dword ptr [esi]\n"
-        "    fxch st(1)\n"
-        "    fistp dword ptr [esp+0x4]\n"
-        "    add eax, 0x8\n"
-        "    add esi, 0x8\n"
-        "    add edi, 0x2\n"
-        "    fistp dword ptr [esp]\n"
-        "    mov ecx, dword ptr [esp+0x4]\n"
-        "    cmp ecx, 0x7fff\n"
-        "    jle .Lo8ss_c1_nomax\n"
-        "    mov ecx, 0x7fff\n"
-        "    jmp .Lo8ss_c1_store\n"
-        ".Lo8ss_c1_nomax:\n"
-        "    cmp ecx, 0xffff8000\n"
-        "    jge .Lo8ss_c1_store\n"
-        "    mov ecx, 0xffff8000\n"
-        ".Lo8ss_c1_store:\n"
-        "    mov byte ptr [edx+edi*1], ch\n"
-        "    mov ecx, dword ptr [esp]\n"
-        "    cmp ecx, 0x7fff\n"
-        "    jle .Lo8ss_c2_nomax\n"
-        "    mov ecx, 0x7fff\n"
-        "    jmp .Lo8ss_c2_store\n"
-        ".Lo8ss_c2_nomax:\n"
-        "    cmp ecx, 0xffff8000\n"
-        "    jge .Lo8ss_c2_store\n"
-        "    mov ecx, 0xffff8000\n"
-        ".Lo8ss_c2_store:\n"
-        "    mov byte ptr [ebx+edi*1], ch\n"
-        "    dec ebp\n"
-        "    jne .Lo8ss_frame\n"
-        "    add esp, 0x8\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
-}
-RE_HOOK(0x00599BF1, salFpu_Out8StereoSum);
+        if (frames == 0) {
+            if (carry) {
+                fracF -= 1.0;
+                cur++;
+                if (--remain == 0) {
+                    if (v->loopLength == 0) {
+                        v->active = 0;
+                        return bus;
+                    }
+                    // Original bug: MixVoiceAdd always restarts the loop here. The same code as below follows there too, but
+                    // nothing jumps to it.
+                    if (!add && v->keyOn == 0 && v->tail != 0) {
+                        if (v->tail < 0) {
+                            v->active = 0;
+                            return bus;
+                        }
+                        remain = v->tail;
+                        v->tail = -1;
+                    } else {
+                        remain = (int32_t)v->loopLength;
+                        cur = v->loopStart;
+                    }
+                }
+            }
+            SavePosition(v, cur, remain, frac, fracF, env);
+            return bus;
+        }
 
-// 00599c87  salFpu_Reverb: eax = bus, edx = frames. In-place multi-tap stereo delay with feedback on a float ring buffer. The
-// state (tap count, ring, position, mask, coefficients) is never initialised in the game, so this is not reachable:
-// the reverb flag is never set.
-__attribute__((naked)) void salFpu_Reverb(void)
-{
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus (stereo float frames, in place), edx = number of frames */
-        "    push eax\n"
-        "    push ebx\n"
-        "    push ecx\n"
-        "    push edx\n"
-        "    push esi\n"
-        "    push edi\n"
-        "    push ebp\n"
-        /* esi = bus, ecx = frames, eax = write position in the delay ring, ebp = ring mask, edx = ring (float L, R pairs) */
-        "    mov esi, eax\n"
-        "    mov ecx, edx\n"
-        "    mov eax, [G_salFpuReverbPos]\n"
-        "    mov ebp, dword ptr [G_salFpuReverbMask]\n"
-        "    mov edx, dword ptr [G_salFpuReverbBuf]\n"
-        ".Lrv_frame:\n"
-        /* one frame: sum the taps. Tap i reads the ring at (pos + delay[i]) & mask, weighted with gain L/R of the tap */
-        /* (0x6e19e8 + 8 * i, delays at 0x6e1a68 + 8 * i, count at 0x6e19c0) */
-        "    push eax\n"
-        "    push ecx\n"
-        "    fldz\n"
-        "    fld st(0)\n"
-        "    mov edi, offset G_salFpuReverb\n"
-        "    mov ecx, dword ptr [edi]\n"
-        ".Lrv_tap:\n"
-        "    add eax, dword ptr [edi+0xa8]\n"
-        "    and eax, ebp\n"
-        "    fld dword ptr [edx+eax*8+0x4]\n"
-        "    fld dword ptr [edx+eax*8]\n"
-        "    fmul dword ptr [edi+0x28]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [edi+0x2c]\n"
-        "    fxch st(1)\n"
-        "    faddp st(2), st\n"
-        "    faddp st(2), st\n"
-        "    add edi, 0x8\n"
-        "    dec ecx\n"
-        "    jne .Lrv_tap\n"
-        "    pop ecx\n"
-        "    pop eax\n"
-        /* mix the input frame into the ring entry at pos (rounded with frndint) and the cross-fed taps into the output */
-        "    fld dword ptr [esi+0x4]\n"
-        "    fld dword ptr [esi]\n"
-        "    fld st(3)\n"
-        "    fld st(3)\n"
-        "    fmul dword ptr [G_salFpuRvInL]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [G_salFpuRvInR]\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(2)\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(3)\n"
-        "    fxch st(1)\n"
-        "    frndint\n"
-        "    fstp dword ptr [edx+eax*8]\n"
-        "    frndint\n"
-        "    fstp dword ptr [edx+eax*8+0x4]\n"
-        "    fmul dword ptr [G_salFpuRvFbLL]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [G_salFpuRvFbRR]\n"
-        "    fxch st(3)\n"
-        "    fmul dword ptr [G_salFpuRvFbLR]\n"
-        "    fxch st(2)\n"
-        "    fmul dword ptr [G_salFpuRvFbRL]\n"
-        "    fxch st(3)\n"
-        "    faddp st(2), st\n"
-        "    faddp st(2), st\n"
-        "    fstp dword ptr [esi+0x4]\n"
-        "    fstp dword ptr [esi]\n"
-        /* pos = (pos - 1) & mask */
-        "    dec eax\n"
-        "    and eax, ebp\n"
-        "    add esi, 0x8\n"
-        "    dec ecx\n"
-        "    jne .Lrv_frame\n"
-        /* save the ring position */
-        "    mov [G_salFpuReverbPos], eax\n"
-        "    pop ebp\n"
-        "    pop edi\n"
-        "    pop esi\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop ebx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+        // the next source sample
+        fracF -= 1.0;
+        right = (float)nextR;
+        left = (float)nextL;
+        cur++;
+        if (--remain != 0) continue;
+        if (v->keyOn == 0 && v->tail != 0 && v->tail != -1) {
+            remain = v->tail;
+            v->tail = -1;
+            continue;
+        }
+        if ((v->keyOn != 0 || v->tail == 0) && v->loopLength != 0) {
+            cur = v->loopStart;
+            remain = (int32_t)v->loopLength;
+            continue;
+        }
+        v->active = 0;
+        if (add) return bus;
+        Silence(bus, frames);
+        return NULL;
+    }
 }
-RE_HOOK(0x00599C87, salFpu_Reverb);
 
-// 00599d44  salFpu_Declick: eax = bus, edx = frames. When an accumulator is non-zero: both are multiplied by 0.98, added to every
-// frame of the bus, and stored back rounded (frndint).
-__attribute__((naked)) void salFpu_Declick(void)
+// From pitch 1.0 up, and without interpolation: one or more source samples per output frame. Returns as MixSlow.
+static inline __attribute__((always_inline)) float* MixStep(SalFpuVoice* v, uint32_t frames, float* bus, bool add, bool interpolate)
 {
-    __asm__(
-        ".intel_syntax noprefix\n"
-        /* eax = bus (stereo float frames, in place), edx = number of frames */
-        "    push eax\n"
-        "    push ecx\n"
-        "    push edx\n"
-        /* nothing to do when both accumulators are 0 */
-        "    mov ecx, dword ptr [G_salFpuDeclickL]\n"
-        "    or ecx, dword ptr [G_salFpuDeclickR]\n"
-        "    je .Ldc_done\n"
-        /* dcL, dcR *= 0.98 (once per call) */
-        "    fld dword ptr [G_salFpuDeclickL]\n"
-        "    fld dword ptr [G_salFpuDeclickR]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [G_salFpuDeclickDecay]\n"
-        "    fxch st(1)\n"
-        "    fmul dword ptr [G_salFpuDeclickDecay]\n"
-        ".Ldc_frame:\n"
-        /* add (dcL, dcR) to every frame */
-        "    fld dword ptr [eax]\n"
-        "    fld dword ptr [eax+0x4]\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(3)\n"
-        "    fxch st(1)\n"
-        "    fadd st, st(2)\n"
-        "    fxch st(1)\n"
-        "    fstp dword ptr [eax]\n"
-        "    fstp dword ptr [eax+0x4]\n"
-        "    add eax, 0x8\n"
-        "    dec edx\n"
-        "    jne .Ldc_frame\n"
-        /* accumulators = rint(decayed value) */
-        "    frndint\n"
-        "    fstp dword ptr [G_salFpuDeclickR]\n"
-        "    frndint\n"
-        "    fstp dword ptr [G_salFpuDeclickL]\n"
-        ".Ldc_done:\n"
-        "    pop edx\n"
-        "    pop ecx\n"
-        "    pop eax\n"
-        "    ret\n"
-        ".att_syntax prefix\n");
+    const int16_t* cur = v->cur;
+    int32_t remain = v->remain;
+    uint32_t frac = v->frac, step = (uint32_t)v->pitch << 20;
+    int32_t stepInt = v->pitch >> 12;
+    float stepF = (float)((double)(v->pitch & 0xfff) * g_salFpuPitchScale);
+    double env = v->env, fracF = v->fracF;
+
+    do {
+        double x = cur[0];
+        if (interpolate) x = (cur[1] - x) * fracF + x;
+        x *= env;
+        env += v->envDelta;
+        PutFrame(bus, x * v->gainL, x * v->gainR, add);
+        bus += 2;
+
+        frac += step;
+        int32_t advance = stepInt;
+        fracF += stepF;
+        if (frac < step) {
+            fracF -= 1.0;
+            advance++;
+        }
+        remain -= advance;
+        if (remain > 0) {
+            cur += advance;
+        } else if (v->keyOn == 0 && v->tail != 0 && v->tail != -1) {
+            // into the tail. Original bug: without a carry this still advances one sample more.
+            remain += v->tail;
+            v->tail = -1;
+            cur += stepInt + 1;
+        } else if ((v->keyOn != 0 || v->tail == 0) && v->loopLength != 0) {
+            cur = v->loopStart - remain;                    // as far into the loop as the step went past its end
+            remain += (int32_t)v->loopLength;
+        } else {
+            v->active = 0;
+            // Original bug: the frame just written is not counted yet, so this clears one frame past the block.
+            if (!add) Silence(bus, frames);
+            // MixVoiceAdd keeps the old last output here only in the interpolating path
+            return add && !interpolate ? bus : NULL;
+        }
+    } while (--frames != 0);
+    SavePosition(v, cur, remain, frac, interpolate ? fracF : 0.0, env);
+    return bus;
 }
-RE_HOOK(0x00599D44, salFpu_Declick);
+
+static inline __attribute__((always_inline)) float* MixVoice(SalFpuVoice* v, uint32_t frames, float* bus, bool add)
+{
+    if (!(v->flags & VOICE_INTERPOLATE)) return MixStep(v, frames, bus, add, false);
+    if (v->pitch >= 0x1000) return MixStep(v, frames, bus, add, true);
+    return MixSlow(v, frames, bus, add);
+}
+
+// 0059926d (voice in eax, frames in ebx, bus in edx): mixes the first voice of a bus, overwriting what is there.
+static void salFpu_MixVoiceStore(SalFpuVoice* v, uint32_t frames, float* bus)
+{
+    const float* end = MixVoice(v, frames, bus, false);
+    if (end == NULL) return;
+    v->lastL = end[-2];
+    v->lastR = end[-1];
+}
+// RE_NOHOOK(0x0059926D, salFpu_MixVoiceStore)
+
+// 005995de (arguments as MixVoiceStore): mixes a further voice of a bus, adding to it. The voice's own last output is the
+// bus after minus the bus before. Original bug: "before" is the last frame of the block even when the voice ended earlier.
+static void salFpu_MixVoiceAdd(SalFpuVoice* v, uint32_t frames, float* bus)
+{
+    g_salFpuPrevL = bus[frames * 2 - 2];
+    g_salFpuPrevR = bus[frames * 2 - 1];
+    const float* end = MixVoice(v, frames, bus, true);
+    if (end == NULL) return;
+    v->lastL = (float)((double)end[-2] - g_salFpuPrevL);
+    v->lastR = (float)((double)end[-1] - g_salFpuPrevR);
+}
+// RE_NOHOOK(0x005995DE, salFpu_MixVoiceAdd)
+
+// ---------------------------------------------------------------- output formats
+
+// In the original these take the bus in eax (the second one of the Sum variants in ecx), the output in edx and the number
+// of frames in ebx. The Sum variants add the aux and the dry bus.
+
+// Rounds by adding 1.5 * 2^23, which leaves the integer in the low mantissa bits.
+static inline int16_t MagicRound16(double x)
+{
+    float magic = g_salFpuMagicRound, sum = (float)(x + magic);
+    int32_t bits, magicBits;
+    memcpy(&bits, &sum, sizeof bits);
+    memcpy(&magicBits, &magic, sizeof magicBits);
+    return (int16_t)Clamp16((int32_t)((uint32_t)bits - (uint32_t)magicBits));
+}
+
+// 00599987: 16-bit stereo. The right channel comes first unless format bit 1 is set.
+static void salFpu_Out16Sum(const float* a, const float* b, int16_t* out, uint32_t frames)
+{
+    int left = g_salFpuFormat & 2 ? 0 : 1;
+    do {
+        out[left ^ 1] = MagicRound16((double)a[1] + b[1]);
+        out[left] = MagicRound16((double)a[0] + b[0]);
+        a += 2;
+        b += 2;
+        out += 2;
+    } while (--frames);
+}
+// RE_NOHOOK(0x00599987, salFpu_Out16Sum)
+
+// The original converts to 64 bits (fistp) and clamps the two halves one after the other, the lower one as a signed number:
+// values beyond 32 bits come out right, those from 2^31 to 2^32 on either side do not.
+static inline int16_t Round16(float x)
+{
+    int64_t v = fabsf(x) < 9223372036854775808.0f ? llrintf(x) : INT64_MIN;
+    int32_t high = (int32_t)(v >> 32), low = (int32_t)v;
+    if (high < -1 || (high == -1 && low < -0x8000)) low = -0x8000;
+    else if (high > 0 || low > 0x7fff) low = 0x7fff;
+    return (int16_t)low;
+}
+
+// 00599a2f: 16-bit stereo, channel order as salFpu_Out16Sum.
+static void salFpu_Out16(const float* bus, int16_t* out, uint32_t frames)
+{
+    int left = g_salFpuFormat & 2 ? 0 : 1;
+    do {
+        out[left ^ 1] = Round16(bus[1]);
+        out[left] = Round16(bus[0]);
+        bus += 2;
+        out += 2;
+    } while (--frames);
+}
+// RE_NOHOOK(0x00599A2F, salFpu_Out16)
+
+static inline uint8_t High8(double x) { return (uint8_t)(Clamp16(RoundToInt(x)) >> 8); }
+
+// 00599ad5: 8-bit mono, L + R.
+static void salFpu_Out8Mono(const float* bus, uint8_t* out, uint32_t frames)
+{
+    do {
+        *out++ = High8((double)bus[0] + bus[1]) + 0x80;
+        bus += 2;
+    } while (--frames);
+}
+// RE_NOHOOK(0x00599AD5, salFpu_Out8Mono)
+
+// 00599b1a
+static void salFpu_Out8MonoSum(const float* a, const float* b, uint8_t* out, uint32_t frames)
+{
+    do {
+        *out++ = High8((double)a[0] + a[1] + b[0] + b[1]) + 0x80;
+        a += 2;
+        b += 2;
+    } while (--frames);
+}
+// RE_NOHOOK(0x00599B1A, salFpu_Out8MonoSum)
+
+// 00599b6d: 8-bit stereo, the left channel first unless format bit 1 is set (the other way round than 16-bit). Original bug:
+// without the + 0x80 of the mono variants, so the samples are signed in an unsigned format.
+static void salFpu_Out8Stereo(const float* bus, uint8_t* out, uint32_t frames)
+{
+    int left = g_salFpuFormat & 2 ? 1 : 0;
+    do {
+        out[left] = High8(bus[0]);
+        out[left ^ 1] = High8(bus[1]);
+        bus += 2;
+        out += 2;
+    } while (--frames);
+}
+// RE_NOHOOK(0x00599B6D, salFpu_Out8Stereo)
+
+// 00599bf1: the same missing bias.
+static void salFpu_Out8StereoSum(const float* a, const float* b, uint8_t* out, uint32_t frames)
+{
+    int left = g_salFpuFormat & 2 ? 1 : 0;
+    do {
+        out[left ^ 1] = High8((double)a[1] + b[1]);
+        out[left] = High8((double)a[0] + b[0]);
+        a += 2;
+        b += 2;
+        out += 2;
+    } while (--frames);
+}
+// RE_NOHOOK(0x00599BF1, salFpu_Out8StereoSum)
+
+// ---------------------------------------------------------------- bus effects
+
+// 00599c87 (bus in eax, frames in edx): multi-tap stereo delay with feedback, in place. Nothing ever sets up its state or
+// the flag that turns it on.
+static void salFpu_Reverb(float* bus, uint32_t frames)
+{
+    float* ring = g_salFpuRvBuf;
+    uint32_t mask = g_salFpuRvMask, pos = g_salFpuRvPos;
+    do {
+        double tapL = 0, tapR = 0;
+        const SalFpuTapGain* gain = g_salFpuRvTapGain;
+        const SalFpuTapDelay* delay = g_salFpuRvTapDelay;
+        uint32_t at = pos, taps = g_salFpuRvTaps;
+        do {
+            at = (at + delay++->frames) & mask;
+            tapL += (double)ring[at * 2] * gain->l;
+            tapR += (double)ring[at * 2 + 1] * gain->r;
+            gain++;
+        } while (--taps);
+
+        double inL = bus[0], inR = bus[1];
+        ring[pos * 2] = (float)rint(tapL * g_salFpuRvInL + inL);
+        ring[pos * 2 + 1] = (float)rint(tapR * g_salFpuRvInR + inR);
+        bus[1] = (float)(tapR * g_salFpuRvWetR + inR * g_salFpuRvDryR);
+        bus[0] = (float)(tapL * g_salFpuRvWetL + inL * g_salFpuRvDryL);
+        bus += 2;
+        pos = (pos - 1) & mask;
+    } while (--frames);
+    g_salFpuRvPos = pos;
+}
+// RE_NOHOOK(0x00599C87, salFpu_Reverb)
+
+// 00599d44 (bus in eax, frames in edx): adds the declick level to every frame; it falls by 2% per call.
+static void salFpu_Declick(float* bus, uint32_t frames)
+{
+    uint32_t bitsL, bitsR;                  // tested as integers: -0.0 counts as something to add
+    memcpy(&bitsL, &g_salFpuDeclickL, sizeof bitsL);
+    memcpy(&bitsR, &g_salFpuDeclickR, sizeof bitsR);
+    if ((bitsL | bitsR) == 0) return;
+
+    double left = (double)g_salFpuDeclickL * g_salFpuDeclickDecay;
+    double right = (double)g_salFpuDeclickR * g_salFpuDeclickDecay;
+    do {
+        bus[0] = (float)(bus[0] + left);
+        bus[1] = (float)(bus[1] + right);
+        bus += 2;
+    } while (--frames);
+    g_salFpuDeclickR = (float)rint(right);
+    g_salFpuDeclickL = (float)rint(left);
+}
+// RE_NOHOOK(0x00599D44, salFpu_Declick)
+
+// ---------------------------------------------------------------- per block
+
+// 00598dc0: renders one block of numSamples frames into `out`.
+void __cdecl salFpu_Mix(void* voices, uint32_t numSamples, void* out)
+{
+    g_salFpuTickMs = (float)((double)(int32_t)(numSamples * 1000) / g_hwOutputRate);
+
+    bool auxUsed = false, dryUsed = false;      // the first voice of a bus stores, the others add
+    SalFpuVoice* v = voices;
+    uint32_t left = g_salFpuNumVoices;
+    do {
+        if (v->active == 1) {
+            salFpu_EnvUpdate(v, (int32_t)numSamples);
+            bool dry = v->flags & VOICE_DRY_ONLY;
+            float* bus = dry ? g_salFpuDryBus : g_salFpuAuxBus;
+            bool* used = dry ? &dryUsed : &auxUsed;
+            if (*used) salFpu_MixVoiceAdd(v, numSamples, bus);
+            else salFpu_MixVoiceStore(v, numSamples, bus);
+            *used = true;
+        }
+        v++;
+    } while (--left);
+
+    bool reverb = g_salFpuReverbOn & 1;
+    if (reverb && !auxUsed) memset(g_salFpuAuxBus, 0, numSamples * 2 * sizeof(float));
+    if (!dryUsed) memset(g_salFpuDryBus, 0, numSamples * 2 * sizeof(float));
+    if (reverb) salFpu_Declick(g_salFpuAuxBus, numSamples);
+    salFpu_Declick(g_salFpuDryBus, numSamples);
+    if (reverb) salFpu_Reverb(g_salFpuAuxBus, numSamples);
+
+    const float* aux = g_salFpuAuxBus;
+    const float* dry = g_salFpuDryBus;
+    switch (g_salFpuFormat & 0xfd) {
+    case 8:
+        if (reverb) salFpu_Out8MonoSum(aux, dry, out, numSamples);
+        else salFpu_Out8Mono(dry, out, numSamples);
+        break;
+    case 9:
+        if (reverb) salFpu_Out8StereoSum(aux, dry, out, numSamples);
+        else salFpu_Out8Stereo(dry, out, numSamples);
+        break;
+    default:
+        if (reverb) salFpu_Out16Sum(aux, dry, out, numSamples);
+        else salFpu_Out16(dry, out, numSamples);
+        break;
+    }
+}
+RE_HOOK(0x00598DC0, salFpu_Mix);

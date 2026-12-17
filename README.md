@@ -156,8 +156,9 @@ callers' stack cleanup.
 
 Rules for replacements:
 - The original function must be at least 5 bytes long, and nothing may jump into its first 5 bytes. Shorter functions are
-  written out and marked `RE_NOHOOK(0xADDR, Fn)`.
-- Data of the original is reached only through `RE_GLOBAL`, `RE_ARRAY`, `RE_ADDR` (a number) and `RE_ASM_ADDR` (assembler),
+  written out and marked `RE_NOHOOK(0xADDR, Fn)`. So are the few functions that take register arguments in the original
+  (movie block decoders, old mixer): they are plain C here, called only by our own code.
+- Data of the original is reached only through `RE_GLOBAL`, `RE_ARRAY` and `RE_ADDR` (a number),
   never by a plain address, because the standalone EXE places that data elsewhere.
 - In the hook build the game has its own static MSVC CRT. Never mix its `FILE*`, heap blocks or `errno` with ours.
 - Keep the observable behaviour, including quirks and bugs; note them in a comment. A fix goes behind `RE_FIXES` and into
@@ -171,7 +172,6 @@ Rules for replacements:
 | `check.sh FILES...` | builds HEAD plus the given files in all variants and compares the hooked functions with the original |
 | `fn.py ADDR` | annotated disassembly of an original function |
 | `audit_hooks.py`, `check_masks.py`, `partial_masks.py` | the single checks behind `check.sh` |
-| `asmgen.py`, `asmcmp.py` | listing and byte comparison of the hand-written assembler functions |
 | `make_image.py`, `check_image.py` | the original data as a linkable object, and the check of the result |
 | `patch_exe.py`, `setup_wine.sh`, `run_game.sh` | loading the DLL, Wine setup, starting the game |
 | `apply.sh` | applies `types/` and `annotations/` to the Ghidra project and exports it again |

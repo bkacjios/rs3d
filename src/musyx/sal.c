@@ -65,30 +65,6 @@ struct HwSampleInfo {           // sndStream / hw sample descriptor (HW_SAMPLEIN
     uint32_t loopLength;
 };
 
-// Per-voice kernel parameter block, built on salMix's stack (0xd0 bytes: the MMX kernel writes
-// 32 bytes of lastOut).
-typedef struct SalMixParams SalMixParams;
-struct SalMixParams {
-    union {
-        struct { float gain[4]; float step[4]; } f;          // float: gain, per-4-sample step
-        struct { int32_t gain[16]; int32_t step[16]; } i;    // MMX: staggered per-sample gains
-    };
-    int16_t* sample;
-    void*    busRight;
-    void*    busLeft;
-    void*    busSurround;
-    void*    busAux;
-    uint32_t wrapAt;            // loopStart+loopLength, or end+8 when not looping
-    uint32_t wrapTo;            // loopStart, or end
-    uint32_t stepInt;
-    uint32_t stepFrac;
-    uint32_t posInt;
-    uint32_t posFrac;
-    uint32_t numSamples;        // multiple of 4
-    uint32_t lastOut[8];
-};
-_Static_assert(sizeof(SalMixParams) == 0xD0, "SalMixParams");
-
 
 #define g_salVoices     RE_ARRAY(0x007BFA20, SalVoice)
 #define g_salNumVoices  RE_GLOBAL(0x007C1620, uint32_t)
@@ -382,8 +358,8 @@ uint32_t __fastcall salMix(uint32_t numSamples, int16_t* out)
             }
             for (int k = 0; k < 4; ++k)
                 for (int b = 0; b < 4; ++b) {
-                    p.i.gain[b * 4 + k] = cur[b];
-                    p.i.step[b * 4 + k] = step[b] << 2;
+                    p.i.gain[b][k] = cur[b];
+                    p.i.step[b][k] = step[b] << 2;
                     cur[b] = (int32_t)((uint32_t)cur[b] + (uint32_t)step[b]);
                 }
         } else {

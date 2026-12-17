@@ -1,7 +1,7 @@
 // Differential test of the live mixer kernels (src/musyx/sal_mix.c): salMixVoiceMMX / Q0..Q3 (0059b9c9 ..), salBusInitMMX
 // (0059bca4), salOutMMX (0059ae19) and salOutFloat (0059ae89). The original code at its address (hooks off) against our
-// code (hooks on), same registers, same memory. Compared: all memory (globals, arena: parameter block, sample data, buses,
-// output), the returned and the preserved registers and eflags, and the x87 / MMX state left behind (fnsave image).
+// code (hooks on), same memory. Compared: all memory (globals, arena: parameter block, sample data, buses,
+// output), the preserved registers, and that the x87 stack is left empty with the same control word.
 // Run: tests/insane/runh.sh audio/t_salmix [cases]
 #include "hx.h"
 #include "musyx/sal_mix.c"
@@ -52,7 +52,7 @@ static void run_kernel(uint32_t seed, int kind)   // 0 MMX, 1..4 = Q0..Q3 (float
     *(uint32_t*)(p + 0xa4) = posInt; *(uint32_t*)(p + 0xa8) = posFrac; *(uint32_t*)(p + 0xac) = n;
     setcw(0x27f);
     Regs in = {0}, out; callfn((void*)addr[kind], in, &out, (uint32_t)p, 0, 0, 0, 0, 0); fpu_save();
-    mixregs(&out); mixbuf(fpu_img, sizeof fpu_img);
+    mixsaved(&out); mixfpu();
 }
 
 static void run_businit(uint32_t seed, int dummy)
@@ -67,7 +67,7 @@ static void run_businit(uint32_t seed, int dummy)
         ((int32_t*)0x7c1750)[i] = v; }
     setcw(0x27f);
     Regs in = {0}, out; callfn((void*)0x59bca4, in, &out, n, 0, 0, 0, 0, 0); fpu_save();
-    mixsaved(&out); mixfpuw();
+    mixsaved(&out); mixfpu();
 }
 
 static void run_out(uint32_t seed, int kind)   // 0 salOutMMX (fastcall), 1 salOutFloat (cdecl)
@@ -95,7 +95,7 @@ static void run_out(uint32_t seed, int kind)   // 0 salOutMMX (fastcall), 1 salO
     Regs in = {0}, o;
     if (kind == 0) { in.ecx = (uint32_t)out; in.edx = n; callfn((void*)0x59ae19, in, &o, 0, 0, 0, 0, 0, 0); }
     else callfn((void*)0x59ae89, in, &o, (uint32_t)out, n, 0, 0, 0, 0);
-    fpu_save(); mixsaved(&o); mixfpuw();
+    fpu_save(); mixsaved(&o); mixfpu();
 }
 
 typedef void (*RunFn)(uint32_t, int);

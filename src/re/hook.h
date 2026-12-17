@@ -119,13 +119,11 @@ void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 #ifdef RE_STANDALONE
 extern unsigned char re_image[] __asm__("re_image");
 #define RE_ADDR(addr) ((uintptr_t)re_image + ((addr) - 0x005BF000))
-#define RE_ASM_ADDR(addr) "(re_image+" #addr "-0x5BF000)"
 #else
 #define RE_ADDR(addr) (addr)
-#define RE_ASM_ADDR(addr) #addr
 #endif
 
-// RE_ADDR(0x00704264): address of original data as a number. RE_ASM_ADDR: the same for top-level assembler.
+// RE_ADDR(0x00704264): address of original data as a number.
 
 // Lvalue of an original global of type `type` at `addr`.
 #define RE_GLOBAL(addr, type) (*(type*)RE_ADDR(addr))

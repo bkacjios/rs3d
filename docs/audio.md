@@ -28,7 +28,7 @@ The behavior matches MusyX in several independent places:
 Calling convention: the library is MSVC `__fastcall` throughout (ECX, EDX, then stack, callee pops).
 Exceptions:
 
-- the hand-written asm pieces in 00598b60-00599d44;
+- the asm pieces in 00598b60-00599d44 (C in the decompilation);
 - the cdecl comparators and zero-argument functions;
 - a few stdcall Win32 callbacks.
 
@@ -563,7 +563,7 @@ The game's `-s` option ("4ch/2ch, interpolated or not") selects among these.
 
 **Pitch.** `pitch = round(freq*4096/outRate)` (4.12), stored as 16.16 and capped at 4x.
 
-**Engine 0** (00598cd9-00599d44, hand-written x87 asm) is unreachable because `hwdInit` always selects
+**Engine 0** (00598cd9-00599d44, x87 asm in the original) is unreachable because `hwdInit` always selects
 engine 1. It has:
 
 - 64 voices of 0x54 bytes and float stereo buses (dry, plus aux/reverb);
