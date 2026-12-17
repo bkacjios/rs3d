@@ -158,3 +158,7 @@ typedef struct CifrProject {
     void       *device;         /* +0x44 */
     CifrEffect  slots[6];       /* +0x48 */
 } CifrProject;                  /* 0x900, instance at 0x653158 */
+
+#ifdef RE_ENHANCEMENTS
+int InputUnfocused(void);   // gsys_input_di.c: the game runs in a window (or borderless) that does not have the focus
+#endif

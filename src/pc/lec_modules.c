@@ -313,7 +313,11 @@ u32 __cdecl KbdMod_TranslateKey(u32 vk, u32 scan)
     u32 shift = (u32)g_KbdKeys[KEY_SHIFT_L] | (u32)g_KbdKeys[KEY_SHIFT_R];
     static u8* const toAsciiState = (u8*)RE_ADDR(0x00658518);   // 256 byte key state, only VK_SHIFT is set
     toAsciiState[0x10] = (u8)shift;
+#ifdef RE_FIXES
+    WORD out = 0;   // for one character ToAscii writes only the low byte: the rest would be stack garbage
+#else
     WORD out;
+#endif
     s32 n = ToAscii(vk, scan, toAsciiState, &out, 0);
     if (n == 1)
         return (u32)(s32)(s16)out;
@@ -360,6 +364,12 @@ RE_HOOK(0x004E8EDB, KbdMod_TranslateKey);
 s32 __cdecl KbdMod_Update(void)
 {
     s32 changed = 0;
+#ifdef RE_ENHANCEMENTS
+    // The release of a key held while switching away goes to the other window. Without this, Alt stays down after Alt+Tab
+    // and every typed character becomes Alt+character, which the name field ignores.
+    if (InputUnfocused())
+        memset(g_KbdKeys, 0, 0x100);
+#endif
     GsysKeyboardState* src = g_KbdModSource;
     for (s32 i = 0; i < (s32)src->charCount; i++) {
         s32 ch = (s32)src->chars[i].ch;

@@ -32,6 +32,7 @@ deviation but another version of the original: `docs/versions.md`.
 | src/dx_glue/d3d.c | d3d_LockFrameBuffer (57c3b0) | pointer moved down by borderTop rows while the shell draws 480 rows: writes up to 70 rows past the surface when the shell restarts on the level select (heap damage, crash after a won mission) | A | RE_FIXES or RE_GOG = no offset (the GOG/Steam patch) |
 | src/pc/cd_verify.c | CD_VerifyDisc (4ec466) | asks for the original CD when the registry turns the check on | A | RE_GOG = check skipped (the GOG/Steam patch) |
 | | CD_VerifyDisc (4ec466) | `path[80]` is too small for a long "Source Dir" plus `Rogue\Data\` (GOG's default folder needs 82 bytes): the end overwrites the caller's saved registers | B | RE_FIXES = 128 bytes |
+| src/pc/lec_modules.c | KbdMod_TranslateKey (4e8edb) | high byte of the ToAscii result uninitialised: typed characters can be lost | C | RE_FIXES = 0 |
 | src/main/main.c | ParseCommandLine_GetAppDescriptor (46bd9f) | SoundCard buffer not cleared before the registry read | C | RE_FIXES = cleared |
 | src/pc/game_settings.c | Game_GetSetting (4dca88) category 9/2 | `ok` unset for some entries: the original reads a saved frame pointer byte there, in practice not 0 | C | 1 in both builds; same result as the original for its only caller (tests/frontend_emu/t_reset.py) |
 | src/craft/xwing.c | Secondary_Fire type 9 (HomingMsg), Hud_ReticlePoints | message tail / `eye` unset | C | RE_FIXES = zero / NULL |

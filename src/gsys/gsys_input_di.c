@@ -96,7 +96,7 @@ u8 __cdecl gsys_AcquireKeyboard(void);
 #ifdef RE_ENHANCEMENTS
 // The game runs on without the focus (dx_glue/windowed.c). The devices cannot be read then: they report that nothing is
 // pressed, so that a key held while switching away does not stay down.
-static int InputUnfocused(void)
+int InputUnfocused(void)
 {
     return windowed_Enabled() && !re_ReplayActive() && GetForegroundWindow() != (HWND)g_hMainWnd;
 }
@@ -241,6 +241,9 @@ u8 __cdecl gsys_PollKeyboard(void)
         memset(kb->keys, 0, sizeof kb->keys);
         kb->charCount = 0;
         kb->valid = 1;
+        EnterCriticalSection(&g_KeyCharCS);
+        g_KeyCharCount = 0;   // a key pressed just before the switch (Alt of Alt+Tab) must not arrive afterwards
+        LeaveCriticalSection(&g_KeyCharCS);
         return 1;
     }
 #endif
