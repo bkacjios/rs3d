@@ -103,6 +103,14 @@ With `RE_MODERN_RENDERER` as well:
 | video page (src/bgfx_glue/modern_options.c) | resolution, brightness, gamma, V-Sync | also renderer (from the next start), display, antialiasing and texture filter (at once), with more room between the boxes. They are added to the text of `video_P.slb` while it is loaded, the file stays as it is. Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots |
 | edges of see-through textures (src/bgfx_glue/modern_tex.c, HideKey) | smoothing mixes in the colour key, such as a red outline around the people in the hangar | transparent pixels have the colour of their visible neighbours |
 
+## RE_SLAVE1: a craft the original does not have
+
+OFF by default in every build. Does not need RE_ENHANCEMENTS.
+
+| what | original | RE_SLAVE1 |
+|---|---|---|
+| Slave I (src/craft/slave1.c, naboo.c, select_craft.c, `assets/slave1`) | does not exist | a further pick in the hangar, right after the Naboo Starfighter and on the same pad, wherever that can be used. It shares the fighter's craft number (8), flight, weapons, cockpit and sounds; the model, the wings (elevons that follow the stick), the gun positions, the engine flames and the outside cameras are its own. It lies on its back in the hangar and turns upright as it lifts off. `assets/slave1/export.py` makes the package files from the Blender file. The pilot's pictures are stand-ins there; the game takes the X-wing's |
+
 ## Still different (defined value kept, reason)
 
 | file:line | function | difference | class | reason |

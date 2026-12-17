@@ -175,6 +175,7 @@ RE_HOOK(0x00414437, CraftFx_ExplosionRumble);
 // Engine sound object and model effects (0x00414510..0x0041574f), types in src/craft/glow.h.
 
 #include "craft/glow.h"
+#include "craft/slave1.h"
 #include "main/camera.h"
 
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
@@ -433,6 +434,10 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* g, u16 unused)
             break;
         }
     }
+#ifdef RE_SLAVE1
+    if (crt_strcmp(name, "slave1") == 0)
+        g->kind = 8;   // speeds of the Naboo fighter; the flames are drawn by Slave1_SetThrust
+#endif
     if (g->kind < 0)
         return;
 
@@ -495,6 +500,12 @@ void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
     HalMatrix* m = &((ModelNode*)((u8*)g->inst + 0xc))->local;   // root node matrix (+0x28)
     if (g->wnd != NULL)
         Glow_MapCanopy(*g->wnd, m, eye);
+#ifdef RE_SLAVE1
+    if (crt_strcmp(((ModelDef*)g->inst->def)->name, "slave1") == 0) {
+        Slave1_SetThrust(g->inst, 0.25f + 0.75f * (t < 1.0f ? t : 1.0f));
+        return;
+    }
+#endif
     if (g->crm[0] != NULL) {
         HalVec3 e;
         if (g_FrontendActive) {

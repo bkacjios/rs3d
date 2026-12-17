@@ -3,6 +3,7 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\select_craft.c.
 #include "frontend/common.h"
 #include "frontend/fonts.h"
+#include "craft/slave1.h"
 
 #define g_HangarLabel      RE_GLOBAL(0x0064848C, FontFade*)  // mission name fade at the top of the screen
 #define g_HangarLabelLevel RE_GLOBAL(0x0064839C, u8)         // variant shown in the label
@@ -100,6 +101,21 @@ void __cdecl Hangar_SetLabel(u8 level, s8 variant, f32 dt)
 }
 RE_HOOK(0x00447268, Hangar_SetLabel);
 
+#ifdef RE_SLAVE1
+// Slave I stands on the Naboo starfighter's pad: left and right go through both, and the entry shows one of the two.
+static bool s_slave1Shown;
+static f32 s_slave1Rise;                         // 0 lies on its back, 1 upright
+static f32 s_slave1Thrust;                       // of the engines, 0..1: they light up before it lifts off
+static f32 s_slave1Drop;                         // from the entry's height to where it lies on the floor
+static u8 *s_nabooInst, *s_slave1Inst;           // models and their effects
+static void *s_nabooGlow, *s_slave1Glow;
+
+bool Hangar_Slave1Shown(void)
+{
+    return s_slave1Shown;
+}
+#endif
+
 RE_FUNC(0x0043D9C4, f32, __cdecl, Math_SmoothStep, (f32 t));
 RE_FUNC(0x0043E04E, void, __cdecl, Vec3_Lerp, (f32* out, const f32* a, const f32* b, f32 t));
 RE_FUNC(0x0043E4BE, u32, __cdecl, Input_GetMenuKeys, (u32 player));
@@ -131,6 +147,10 @@ __attribute__((noipa)) void __cdecl Hangar_HandleInput(void)
     }
     if (RE_GLOBAL(0x006486B0, u8) < 5 && g_HangarSpeechTimer > 5.0f && g_HangarSpeechTimer < 6.0f) {
         u16 craft = g_HangarCraftMap[RE_GLOBAL(0x006481D8, u8)];
+#ifdef RE_SLAVE1
+        if (craft == 8 && s_slave1Shown)
+            return;   // the speech is about the Naboo starfighter
+#endif
         if (g_HangarSpeech == NULL && g_HangarSpoken[craft] == 0) {
             g_HangarSpeech = SpeechQueue_Create(g_HangarSpeechIds[craft], 0.7f, 0x78);
             g_HangarSpoken[craft] = 1;
@@ -259,6 +279,7 @@ RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
 #define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
 #define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
 #define g_HangarObjCount   RE_GLOBAL(0x006484DC, u16)
+#define g_HangarOptEntryB   RE_GLOBAL(0x006485E0, u16)   // entry shown only while g_HangarOptionB
 
 // push a node on the front of the hangar view's node list (+0 next, +4 prev)
 static void Hangar_LinkNode(u8* node)
@@ -295,6 +316,12 @@ void __cdecl Hangar_UpdateLights(void)
         sizeX = HANGAR_LIGHT_SIZE[i * 3];
         sizeZ = HANGAR_LIGHT_SIZE[i * 3 + 2];
         pos[1] = 29.35f;
+#ifdef RE_SLAVE1
+        if (idx == g_HangarOptEntryB && s_slave1Shown) {
+            sizeX = 6.0f;
+            sizeZ = 6.6f - 3.2f * s_slave1Rise;
+        }
+#endif
         hal_MtxSetScale((HalMatrix*)(node + 0x1c), sizeX, 1.0f, sizeZ);
         hal_MtxRotateZ((HalMatrix*)(node + 0x1c), -*(f32*)(ent + 0x20));
         hal_MtxRotateY((HalMatrix*)(node + 0x1c), (f32)((double)*(f32*)(ent + 0x1c) + (double)180.0f));
@@ -428,7 +455,40 @@ RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
 #define g_HangarDriftA      RE_GLOBAL(0x006481F0, u16)   // entries that drift left, wrapping at -50
 #define g_HangarDriftB      RE_GLOBAL(0x006484B0, u16)
 #define g_HangarOptEntryA   RE_GLOBAL(0x006485DC, u16)   // entry shown only while g_HangarOptionA
-#define g_HangarOptEntryB   RE_GLOBAL(0x006485E0, u16)   // entry shown only while g_HangarOptionB
+
+#ifdef RE_SLAVE1
+// Slave I lies on its back, with the engines to the floor, and turns upright as it lifts off; the wings stay level with the
+// floor. Turns the matrix (before the entry's own rotation) and returns the height to add to the entry's, so that the ship
+// neither floats nor sinks into the floor.
+static f32 Hangar_PoseSlave1(u8* e, HalMatrix* m)
+{
+    const u8 state = RE_GLOBAL(0x006486B0, u8);
+    f32 drop = 0.0f;
+    if (state < 5) {
+        s_slave1Rise = 0.0f;
+        s_slave1Thrust = 0.0f;
+    } else if (state == 5) {
+        s_slave1Thrust = RE_GLOBAL(0x0064840C, f32) < 0.25f ? RE_GLOBAL(0x0064840C, f32) * 4.0f : 1.0f;
+        f32 t = (RE_GLOBAL(0x0064840C, f32) - 0.25f) / 0.75f;   // lift-off, 0..1 in 3.5 s
+        drop = s_slave1Drop * (1.0f - Math_SmoothStep(RE_GLOBAL(0x0064840C, f32)));
+        s_slave1Rise = t > 0.0f ? Math_SmoothStep(t < 1.0f ? t : 1.0f) : 0.0f;
+    } else if (state < 8) {
+        s_slave1Rise = s_slave1Thrust = 1.0f;
+    }
+    const f32 tilt = 90.0f * (1.0f - s_slave1Rise);
+    hal_MtxRotateX(m, tilt);
+    Slave1_SetWings(*(u8**)(e + 4), tilt, tilt);
+
+    const u8* def = **(u8***)(e + 4);
+    const f32 tail = *(f32*)(def + 0x6c);   // the model's lowest point when upright; the engines reach 5.55 to the back
+    const f32 rad = tilt / 57.29578f;
+    const f32 below = (tail * (f32)crt_sin(1.5707964f - rad) + 5.55f * (f32)crt_sin(rad)) * *(f32*)(e + 0x3c);
+    const f32 room = 29.35f - (0.02f + 0.35f * s_slave1Rise) - below - *(f32*)(e + 0x10);
+    if (state < 5)
+        s_slave1Drop = drop = room;
+    return room < drop ? room : drop;
+}
+#endif
 
 // 0044624c: animate every hangar entry (not flagged 2) and place its model; then frustum-cull it.
 // Entry layout (0x260 bytes): +4 model instance (matrix at +0x28), +8 camera/spline owner, +0xc/+0x10/+0x14
@@ -448,6 +508,11 @@ void __cdecl Hangar_DrawObjects(void)
         ((u32*)(e + 0x30))[2] = ((u32*)(e + 0xc))[2];
         f32 scale = *(f32*)(e + 0x3c);
         hal_MtxSetScale(m, scale, scale, scale);
+#ifdef RE_SLAVE1
+        f32 lift = 0.0f;
+        if (i == g_HangarOptEntryB && s_slave1Shown)
+            lift = Hangar_PoseSlave1(e, m);
+#endif
         if (*(f32*)(e + 0x208) > 0.0f) {
             if (!(flags & 1)) {
                 volatile f32* pos = (volatile f32*)(e + 0x204);   // stored and reloaded as f32
@@ -462,6 +527,10 @@ void __cdecl Hangar_DrawObjects(void)
                                       *(f32*)(e + 0x20c), *(u32*)(e + 0x3c), t);
             } else {
                 f32 amp = (i == g_HangarPlayerEntry) ? *(f32*)RE_ADDR(0x005F1A44) : 0.5f;
+#ifdef RE_SLAVE1
+                if (i == g_HangarOptEntryB && s_slave1Shown)
+                    amp *= s_slave1Rise;   // it does not hover while it lies on the floor
+#endif
                 if (flags & 0x400) {
                     hal_MtxRotateZ(m, (f32)(crt_sin((double)g_HangarClock / (double)9.0f) * (double)amp));
                     hal_MtxRotateX(m, (f32)(crt_sin((double)g_HangarClock / (double)11.0f) * (double)amp));
@@ -487,10 +556,18 @@ void __cdecl Hangar_DrawObjects(void)
             hal_MtxRotateY(m, *(f32*)(e + 0x1c));
             hal_MtxRotateZ(m, *(f32*)(e + 0x20));
         }
+#ifdef RE_SLAVE1
+        hal_MtxAddTranslation(m, *(f32*)(e + 0xc), *(f32*)(e + 0x10) + lift, *(f32*)(e + 0x14));
+#else
         hal_MtxAddTranslation(m, *(f32*)(e + 0xc), *(f32*)(e + 0x10), *(f32*)(e + 0x14));
+#endif
         if (flags & 1) {
             if (flags & 0x200)
                 Glow_Draw(*(void**)(e + 0x1f4), (f32*)RE_ADDR(0x005F1A48), (i == g_HangarPlayerEntry) ? g_HangarPlayerGlow : 3.0f);
+#ifdef RE_SLAVE1
+            if (i == g_HangarOptEntryB && s_slave1Shown)
+                Slave1_SetThrust(*(u8**)(e + 4), s_slave1Thrust);   // off while it is parked
+#endif
             if (*(u32*)(e + 0x218) != 0) {
                 u16 pitch = *(u16*)(e + 0x254);
                 sndFXPitchBend(sndCheckEmitter(e + 0x210), pitch);
@@ -551,6 +628,40 @@ RE_FUNC(0x00471C50, u8*, __cdecl, Model_FindNode, (void* inst, const char* name,
 #define HD_PLAYER_Y  (*(u32*)(*(u8**)(HD_ENT(HD_PLAYER) + 8) + 0x14))   // the actor's y of the shown craft
 #define HD_KEYS      Input_GetMenuKeys(RE_GLOBAL(0x006482F0, u8))
 #define HD_FILE_NAME "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\select_craft.c"
+
+#ifdef RE_SLAVE1
+// Puts Slave I or the Naboo starfighter on their pad.
+static void Hangar_ShowSlave1(bool show)
+{
+    if (show == s_slave1Shown || s_slave1Inst == NULL)
+        return;
+    const u16 entry = g_HangarOptEntryB;
+    u8* e = HD_ENT(entry);
+    if (RE_GLOBAL(0x00648160, u8) == entry) {   // take the marks of the craft that is shown off the old model
+        Model_SetDrawFlags(*(u8**)(e + 4), NULL, 0x10000000, 0x20000000);
+        Particle_UncacheModel(*(u8**)(e + 4));
+        RE_GLOBAL(0x00648160, u8) = 0;
+    }
+    s_slave1Shown = show;
+    s_slave1Rise = 0.0f;
+    *(u8**)(e + 4) = show ? s_slave1Inst : s_nabooInst;
+    *(void**)(e + 0x1f4) = show ? s_slave1Glow : s_nabooGlow;
+    Hangar_InitList((u32*)(e + 0x48), (u16)g_ShadowMaterials[show ? 10 : RE_ARRAY(0x005F1B90, u8)[entry]], RE_ADDR(0x005F1C08));
+    for (u32 i = 0; i < 8; i++) {
+        if (HANGAR_LIGHT_ENTRY[i] == entry)
+            g_HangarLightY[i] = -1000.0f;       // sets the new shadow's strength
+    }
+}
+
+// The next pick stays on the pad with the two crafts. `first`: the one that is met first in this direction is Slave I.
+static bool Hangar_PickOnPad(bool first)
+{
+    if (HD_LABELS[HD_SEL] != 8 || s_slave1Inst == NULL || s_slave1Shown != first)
+        return false;
+    Hangar_ShowSlave1(!first);
+    return true;
+}
+#endif
 
 // out += the vector behind a route's pointer (+0xc)
 static void Hangar_AddOffset(u32 out, u8* route)
@@ -919,15 +1030,31 @@ select:   // 00443d2c: left / right / the falcon detour key
     if (RE_GLOBAL(0x006482E4, u8) != 0)
         goto after;
     if (HD_KEYS & 0x800200) {
+#ifdef RE_SLAVE1
+        if (Hangar_PickOnPad(false))
+            goto pick;
+#endif
         do {
             HD_SEL = HD_SEL != 6 ? HD_SEL + 1 : 0;
         } while ((HD_LABELS[HD_SEL] == 5 && RE_GLOBAL(0x00648308, u8) == 0) || (HD_LABELS[HD_SEL] == 8 && g_HangarOptionB == 0));
+#ifdef RE_SLAVE1
+        if (HD_LABELS[HD_SEL] == 8)
+            Hangar_ShowSlave1(false);
+#endif
         goto pick;
     }
     if (HD_KEYS & 0x400100) {
+#ifdef RE_SLAVE1
+        if (Hangar_PickOnPad(true))
+            goto pick;
+#endif
         do {
             HD_SEL = HD_SEL != 0 ? HD_SEL - 1 : 6;
         } while ((HD_LABELS[HD_SEL] == 5 && RE_GLOBAL(0x00648308, u8) == 0) || (HD_LABELS[HD_SEL] == 8 && g_HangarOptionB == 0));
+#ifdef RE_SLAVE1
+        if (HD_LABELS[HD_SEL] == 8)
+            Hangar_ShowSlave1(true);
+#endif
         goto pick;
     }
     if ((HD_KEYS & 0x200800) && HD_LABELS[RE_GLOBAL(0x00648404, u8)] == 5 && g_HangarOptionA != 0) {
@@ -961,6 +1088,11 @@ pick:
 newcraft:   // 00443e97: back to the free spin with the new craft's name
     HD_STATE = 2;
     HD_BITS(RE_ADDR(0x00648698)) = 0;
+#ifdef RE_SLAVE1
+    if (HD_LABELS[HD_SEL] == 8 && s_slave1Shown)
+        FontFade_SetText(RE_GLOBAL(0x00648494, FontFade*), (char*)"SLAVE I");
+    else
+#endif
     FontFade_SetText(RE_GLOBAL(0x00648494, FontFade*), TextRes_GetString(HD_LABELS[HD_SEL] + 0x18));
 after:   // 00443cf1: aim the camera: yaw and pitch from the position/target difference, then the listener
     yawOld = RE_GLOBAL(0x006484CC, f32);
@@ -1324,6 +1456,12 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
 #else
         Model_LoadPackage("koelsch", NULL, 0, 0);
 #endif
+#ifdef RE_SLAVE1
+    s_slave1Shown = false;
+    s_slave1Inst = NULL;
+    if (g_HangarOptionB != 0)
+        Model_LoadPackage(SLAVE1_MODEL, NULL, 0, 0);
+#endif
     Model_LoadPackage("pl_crafts/awing", NULL, 0, 0);
     if (crt_strlen(HI_PLANET_NAME[index]) != 0) {
         crt_sprintf(buf, "frontend/%s/%s", HI_PLANET_NAME[index] + 1, HI_PLANET_NAME[index] + 1);
@@ -1481,6 +1619,15 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
         Hangar_InitList((u32*)(e + 0x48), (u16)g_ShadowMaterials[RE_ARRAY(0x005F1B90, u8)[i]], RE_ADDR(0x005F1C08));
         RE_ARRAY(0x0064840C, u32)[i] = 0;
     }
+#ifdef RE_SLAVE1
+    if (g_HangarOptionB != 0) {
+        s_nabooInst = *(u8**)(HI_ENT(g_HangarOptEntryB) + 4);
+        s_nabooGlow = *(void**)(HI_ENT(g_HangarOptEntryB) + 0x1f4);
+        s_slave1Inst = Model_CreateInst(SLAVE1_MODEL);
+        *(u32*)(s_slave1Inst + 4) = RE_ADDR(0x005F1A40);
+        s_slave1Glow = Glow_Create(s_slave1Inst);
+    }
+#endif
     Font_LoadEffectMaterials(0);
     Font_Load(g_HangarPool, 0, 3, 0x80);
     Font_Load(g_HangarPool, 2, 3, 0x80);

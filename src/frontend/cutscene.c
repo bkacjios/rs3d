@@ -3,6 +3,7 @@
 // scene builders are still original.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cutscene.c.
 #include "frontend/common.h"
+#include "craft/slave1.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -1116,6 +1117,12 @@ void __cdecl Cutscene_LoadCraftModel(u8* obj, s8 craft)
                 if (slot == 0x63)
                     return;
             }
+#ifdef RE_SLAVE1
+            if ((u8)craft == 8 && g_Slave1Selected) {
+                crt_strcpy((char*)(obj + 0x13d8 + slot * 0x4c), SLAVE1_MODEL);
+                continue;
+            }
+#endif
             if ((u8)craft <= 8)
                 crt_strcpy((char*)(obj + 0x13d8 + slot * 0x4c), models[(u8)craft]);
         }
@@ -1433,6 +1440,10 @@ __attribute__((noipa)) u8* __cdecl Cutscene_LoadScript(s8 level, u32 type)
         char* model = (char*)(script + 0x13d8 + i * 0x4c);
         s32 k = (s32)crt_strlen(model) - 1;
         slot[1] = (u8)k;
+#ifdef RE_SLAVE1
+        if (crt_strcmp(model, SLAVE1_MODEL) == 0)
+            continue;   // like the T-16: the digit is part of the name
+#endif
         if (crt_strcmp(model, "pl_crafts/t16") != 0 && model[k] >= '0' && model[k] <= '9') {
             while ((model[k] >= '0' && model[k] <= '9') || model[k] == '_')
                 k--;
@@ -2503,8 +2514,13 @@ void __cdecl Cutscene_CreateCrafts(u8* script, s8 level, s8 pass)
             j++;
         }
         u8 craft = 0;
+        const char* record = &name[k];
+#ifdef RE_SLAVE1
+        if (crt_strcmp(record, SLAVE1_MODEL) == 0)
+            record = "koelsch";   // no record of its own
+#endif
         while (crt_strcmp((const char*)(g_CsCraftTable + 0x20 + (u32)craft * 0x5c), "***") != 0) {
-            if (crt_strcmp(&name[k], (const char*)(g_CsCraftTable + 0x20 + (u32)craft * 0x5c)) == 0)
+            if (crt_strcmp(record, (const char*)(g_CsCraftTable + 0x20 + (u32)craft * 0x5c)) == 0)
                 break;
             craft++;
         }

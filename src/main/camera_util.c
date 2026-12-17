@@ -6,6 +6,7 @@
 #include "main/camera.h"
 #include "craft/craft_fn.h"
 #include "main/sim.h"
+#include "craft/slave1.h"
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -336,8 +337,12 @@ void __cdecl Camera_Setup(s32 vp, s32 craftType, ObjBody* body)
         Assert_Fail("(0 <= v) && (v < MAX_VIEWPORTS)", k_cameraFile, 0xd88);
     if (craftType >= 9)
         Assert_Fail("type < MAX_PLAYER_CRAFTS", k_cameraFile, 0xd89);
-    Camera_SetupForCraft(g_CraftCameraTables[craftType], vp, body, 0.046875f,
-                         Player_Craft(vp)->cameraMode);
+    CameraDef* table = g_CraftCameraTables[craftType];
+#ifdef RE_SLAVE1
+    if (craftType == 8 && g_Slave1Selected)
+        table = Slave1_Cameras(table);
+#endif
+    Camera_SetupForCraft(table, vp, body, 0.046875f, Player_Craft(vp)->cameraMode);
 }
 RE_HOOK(0x00462E52, Camera_Setup);
 

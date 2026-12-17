@@ -50,10 +50,12 @@ set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACH
 #             null checks where the original crashes)
 #   RE_ENHANCEMENTS  things the original never did: the menus use the resolution chosen in the options,
 #             the game runs on without the focus, Alt+Enter switches full screen
+#   RE_SLAVE1  Slave I, a craft the original does not have, as a further pick in the hangar (its model is in assets/slave1)
 option(RE_V10 "1.0 behaviour instead of 1.2" OFF)
 option(RE_GOG "the two patches of the GOG/Steam EXE" ${RE_STANDALONE})
 option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDALONE})
 option(RE_ENHANCEMENTS "improvements the original never had, such as menus at the chosen resolution" ${RE_STANDALONE})
+option(RE_SLAVE1 "Slave I as a further craft in the hangar" OFF)
 #   RE_MODERN_RENDERER  a third renderer beside Glide and Direct3D 6, on bgfx: Direct3D 11/12, OpenGL or Vulkan.
 #             Standalone only, in progress. The game takes -v d3d11, d3d12, opengl or vulkan.
 #   RE_SDL    SDL3 in place of the old Windows interfaces, step by step (in progress; always on for Linux). So far: the settings
@@ -72,7 +74,7 @@ endif()
 if(RE_MODERN_RENDERER AND NOT RE_STANDALONE)
     message(FATAL_ERROR "RE_MODERN_RENDERER needs RE_STANDALONE")
 endif()
-foreach(flag RE_V10 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_MODERN_RENDERER RE_SDL)
+foreach(flag RE_V10 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_SLAVE1 RE_MODERN_RENDERER RE_SDL)
     if(${flag})
         add_compile_definitions(${flag})
     endif()
@@ -87,6 +89,13 @@ set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE src types)
 target_compile_options(rogue_re PRIVATE
     -Wall -Wno-unused-function)
+if(RE_SLAVE1)
+    # src/craft/slave1.c embeds the model.
+    set(RE_SLAVE1_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/slave1)
+    target_compile_definitions(rogue_re PRIVATE RE_SLAVE1_DIR="${RE_SLAVE1_DIR}")
+    set_source_files_properties(src/craft/slave1.c PROPERTIES OBJECT_DEPENDS
+        "${RE_SLAVE1_DIR}/slave1.hmt;${RE_SLAVE1_DIR}/slave1.hob")
+endif()
 if(RE_STANDALONE)
     target_compile_definitions(rogue_re PRIVATE RE_STANDALONE)
     # The libraries the game was linked with (src/re/libs.c), plus INSANE's changes: old C, no decomp prelude.

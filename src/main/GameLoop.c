@@ -248,6 +248,7 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 #include <string.h>
 #include "main/object.h"   // ObjFrame
 #include "main/frame_step.h"
+#include "craft/slave1.h"
 
 s32 g_FrameTicks = 1;
 
@@ -642,6 +643,9 @@ RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
 
 // 0046b8ee: creates each active player's craft object and its cockpit object, loading the
 // model packages first when the craft's model is not resident yet.
+#ifdef RE_SLAVE1
+s32 __cdecl Slave1_Handler();   // naboo.c
+#endif
 RE_FUNC(0x00462421, s32,  __cdecl, Camera_SetupAtstPlayer, (s32 player));
 RE_FUNC(0x004705EB, u8,   __cdecl, Model_Exists, (const char* name));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
@@ -675,7 +679,14 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             return;
 
         char path[80];
+#ifdef RE_SLAVE1
+        const bool slave1 = craftType == 8 && g_Slave1Selected;
+        if (slave1 && !Model_Exists(SLAVE1_MODEL))
+            Model_LoadPackage(SLAVE1_MODEL, NULL, 1, 0x10000);
+        if (!slave1 && !Model_Exists(g_CraftNames[craftType])) {
+#else
         if (!Model_Exists(g_CraftNames[craftType])) {
+#endif
             const char* dir = (craftType == 6) ? "imp_stuff" : "pl_crafts";
             CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
             if (craftType == 3 && (g_ProgressFlags & 2))
@@ -690,7 +701,11 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
 
         f32 arg[8];
         arg[0] = (f32)p;
+#ifdef RE_SLAVE1
+        Obj_Create(slave1 ? (void*)Slave1_Handler : g_CraftCreateFns[craftType], arg, 4, 100);
+#else
         Obj_Create(g_CraftCreateFns[craftType], arg, 4, 100);
+#endif
 
         if (!Model_Exists(g_CockpitModelNames[craftType])) {
             CRT_sprintf(path, "pl_crafts/%s", g_CockpitModelNames[craftType]);

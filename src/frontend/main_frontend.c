@@ -2,6 +2,7 @@
 // attract demo cycling, next-state table). Frontend_Run itself (0043c230) stays original for now.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\main_frontend.c.
 #include "frontend/common.h"
+#include "craft/slave1.h"
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
@@ -213,6 +214,9 @@ RE_FUNC(0x0045B880, void, __cdecl, Ending_Run, (u8 arg0));
 RE_FUNC(0x004413D5, void, __cdecl, Hangar_Init, (u8 a, s8 level, u32 craftMask, u8 index));
 RE_FUNC(0x00443070, u32, __cdecl, Hangar_Run, (u8 index));
 RE_FUNC(0x004435E3, void, __cdecl, Hangar_Shutdown, (void));
+#ifdef RE_SLAVE1
+bool Hangar_Slave1Shown(void);   // select_craft.c
+#endif
 RE_FUNC(0x00447680, void, __cdecl, Bridge_Init, (u8 curLevel, u32 firstMask, u32 lastMask));
 RE_FUNC(0x00447F9F, s32, __cdecl, Bridge_Run, (void));
 RE_FUNC(0x0044828A, void, __cdecl, Bridge_Shutdown, (void));
@@ -286,6 +290,9 @@ static void Frontend_StartDemo()
     g_GameInfo.level = g_DemoLevelTable[g_GameInfo.demoIndex];
     g_GameInfo.craft = (u8)g_LevelDefaultCraft[g_GameInfo.level];
     g_GameInfo.unk_02 = 0;
+#ifdef RE_SLAVE1
+    g_Slave1Selected = false;
+#endif
 }
 
 // 0043c97e: level select (the "bridge"). The player may pick levels up to the highest unlocked one
@@ -333,6 +340,9 @@ bool __cdecl Frontend_SelectCraft(GameInfo* info, u8 level, u32 index)
     Hangar_Shutdown();
     if (r != 0xfffffe)
         info->craft = (u8)r;
+#ifdef RE_SLAVE1
+    g_Slave1Selected = r == 8 && Hangar_Slave1Shown();
+#endif
     return r != 0xfffffe;
 }
 RE_HOOK(0x0043CAB5, Frontend_SelectCraft);
