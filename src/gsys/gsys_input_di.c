@@ -11,6 +11,9 @@
 #include <windows.h>
 #include "dx_glue/windowed.h"
 #include "re/replay.h"
+#if defined(RE_SDL) && defined(_WIN32)
+#include "sdl/input.h"
+#endif
 
 // ---- COM helpers (all stdcall, 32 bit arguments) -------------------------
 #define VT(o) (*(void***)(o))
@@ -330,7 +333,16 @@ void __cdecl gsys_InitJoysticks(void)   // 00585700
     g_JoystickCount = 0;
     g_JoystickStateBuf = 0;
     void* cb = (void*)RE_CODE(0x00585320);   // gsys_EnumJoysticksCb
+#if defined(RE_SDL) && defined(_WIN32)
+    // Joysticks and pads from SDL (sdl/input.c): DirectInput does not see those that are XInput only, such as the pads of
+    // Steam Input. The callback creates the devices through g_DirectInput, so it is SDL's for the time of the enumeration.
+    void* real = g_DirectInput;
+    g_DirectInput = sdl_JoystickInput();
     com4(g_DirectInput, DI_ENUMDEVICES, 4, ADDR(cb), 0, 1);
+    g_DirectInput = real;
+#else
+    com4(g_DirectInput, DI_ENUMDEVICES, 4, ADDR(cb), 0, 1);
+#endif
 }
 RE_HOOK(0x00585700, gsys_InitJoysticks);
 

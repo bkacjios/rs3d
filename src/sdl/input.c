@@ -1,13 +1,32 @@
-// Native Linux build: the part of DirectInput that gsys/gsys_input_di.c uses. The keyboard and the mouse come from the
-// window's events (window.c), joysticks and pads from SDL. No force feedback.
+// RE_SDL: the part of DirectInput that gsys/gsys_input_di.c uses, over SDL. No force feedback.
+// Native Linux build: all of it. The keyboard and the mouse come from the window's events (linux/window.c), joysticks and
+// pads from SDL.
+// Windows: joysticks and pads only (sdl_JoystickInput); the keyboard and the mouse stay with DirectInput. DirectInput
+// misses what is only XInput, such as the pads of Steam Input, Steam's game mode included.
 // A pad that SDL knows, the Steam Deck's for one, always looks as an Xbox pad does to DirectInput (gsys/input.h, PAD_A ...),
 // whatever its driver numbers its axes and buttons.
-#include "linux.h"
+#ifdef _WIN32
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "re/hook.h"
+typedef uint8_t u8;
+typedef uint32_t u32;
+typedef int32_t s32;
+typedef int64_t s64;
+#else
+#include "linux/linux.h"
+#endif
 
 #include <SDL3/SDL.h>
 
+#include "sdl/input.h"
+
+#ifndef _WIN32
 // The data formats only have to be told apart from each other; the game passes their addresses on.
 const char c_dfDIMouse[1], c_dfDIKeyboard[1], c_dfDIJoystick[1];
+#endif
 
 enum { DI_OK_ = 0, DI_FAIL = (s32)0x80004005 };
 typedef enum { MOUSE, KEYBOARD, JOYSTICK } Kind;
@@ -118,7 +137,7 @@ static s32 __stdcall SetProperty(Device* d, uintptr_t property, const u32* p)   
 static s32 __stdcall Ok0(Device* d) { (void)d; return DI_OK_; }                    // Acquire, Unacquire
 static s32 __stdcall Ok1(Device* d, u32 a) { (void)d, (void)a; return DI_OK_; }    // SetDataFormat
 static s32 __stdcall Ok2(Device* d, u32 a, u32 b) { (void)d, (void)a, (void)b; return DI_OK_; }   // SetCooperativeLevel
-static s32 __stdcall EnumObjects(Device* d, u32 callback, u32 ref, u32 flags)
+static s32 __stdcall DevEnumObjects(Device* d, u32 callback, u32 ref, u32 flags)
 {
     (void)d, (void)callback, (void)ref, (void)flags;
     return DI_FAIL;                // only asked for to set up force feedback
@@ -177,13 +196,17 @@ static s32 __stdcall GetDeviceState(Device* d, u32 size, void* out)
 {
     memset(out, 0, size);
     if (d->kind == MOUSE) {
+#ifndef _WIN32
         struct { s32 x, y, z; u8 buttons[4]; }* m = out;
         linux_TakeMouse(&m->x, &m->y, &m->z);
         for (int i = 0; i < 4; i++)
             m->buttons[i] = linux_mouseButtons[i];
+#endif
     } else if (d->kind == KEYBOARD) {
+#ifndef _WIN32
         for (u32 i = 0; i < 256 && i < size; i++)
             ((u8*)out)[i] = linux_keys[i];
+#endif
     } else {
         struct { s32 axis[6], slider[2]; u32 pov[4]; u8 buttons[32]; }* j = out;
         if (!SDL_JoystickConnected(d->joystick))
@@ -207,7 +230,7 @@ static s32 __stdcall GetDeviceState(Device* d, u32 size, void* out)
 
 static void* s_deviceVtbl[27] = {
     [0] = QueryInterface, [1] = AddRef, [2] = Release, [3] = GetCapabilities, [6] = SetProperty, [7] = Ok0, [8] = Ok0,
-    [9] = GetDeviceState, [11] = Ok1, [13] = Ok2, [15] = GetDeviceInfo, [19] = EnumObjects, [25] = Poll,
+    [9] = GetDeviceState, [11] = Ok1, [13] = Ok2, [15] = GetDeviceInfo, [19] = DevEnumObjects, [25] = Poll,
 };
 
 // ---- IDirectInput ----
@@ -257,13 +280,23 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
 
 static s32 __stdcall ReleaseInput(Input* di) { (void)di; return 0; }
 
+void* sdl_JoystickInput(void)
+{
+    static void* vtbl[8] = {[2] = ReleaseInput, [3] = CreateDevice, [4] = EnumDevices};
+    static Input input = {vtbl};
+#ifdef _WIN32
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");   // SDL has no window here; the game reads the focus itself
+#endif
+    if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
+        re_Log("input: no joysticks: %s", SDL_GetError());
+    return &input;
+}
+
+#ifndef _WIN32
 s32 WINAPI DirectInputCreateA(void* instance, u32 version, void** out, void* outer)
 {
     (void)instance, (void)version, (void)outer;
-    static void* vtbl[8] = {[2] = ReleaseInput, [3] = CreateDevice, [4] = EnumDevices};
-    static Input input = {vtbl};
-    if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
-        re_Log("input: no joysticks: %s", SDL_GetError());
-    *out = &input;
+    *out = sdl_JoystickInput();
     return DI_OK_;
 }
+#endif
