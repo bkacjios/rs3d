@@ -127,7 +127,9 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
     if (g.textured) {
         key.texture = g.texture;
         key.sampler = ((g.texFlags & 0x200) ? 0 : BGFX_SAMPLER_U_CLAMP) | ((g.texFlags & 0x100) ? 0 : BGFX_SAMPLER_V_CLAMP) |
-                      (g.linear ? 0 : BGFX_SAMPLER_POINT);
+                      (!g.linear ? BGFX_SAMPLER_POINT
+                       : g_modernOptions.filter == MODERN_FILTER_ANISOTROPIC
+                           ? BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC : 0);
         key.colorSource = g.colorSource;
         key.alphaSource = g.alphaSource;
     }

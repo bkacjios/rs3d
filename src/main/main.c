@@ -432,6 +432,16 @@ void __stdcall App_SelectVideoDevice(VideoDeviceList* devices)
         Start_LogPrintf("No renderer %s: d3d11, d3d12, opengl or vulkan\n", s_OptRenderer);
     }
 #endif
+#ifdef RE_MODERN_RENDERER
+    if (g_OptVideoDevice < -1) {   // the one chosen on the video page
+        int n = modern_SavedDevice(devices);
+        if (n >= 0) {
+            g_AppDescriptor.hal.videoDevice = (u8)n;
+            Start_LogPrintf("Renderer # %i  (%s)\n", n, devices->devices[n].name);
+            return;
+        }
+    }
+#endif
     if (g_OptVideoDevice < -1) {
         for (i = 0; i < devices->count; i++) {
             if (strcmp(vdevice, devices->devices[i].name) == 0) {

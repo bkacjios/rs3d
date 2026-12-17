@@ -85,6 +85,12 @@ ON by default in the standalone EXE, OFF in the hook DLL.
 | display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen or a window, switched with Alt+Enter. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
 | closing the window (src/pc/pc_shell_fett.c) | in the menus the process goes on, with music, until it is killed | the shell ends as with its exit button |
 
+With `RE_MODERN_RENDERER` as well:
+
+| what | original | RE_MODERN_RENDERER |
+|---|---|---|
+| video page (src/bgfx_glue/modern_options.c) | resolution, brightness, gamma, V-Sync | also renderer (from the next start), antialiasing and texture filter (at once). They are added to the text of `video_P.slb` while it is loaded, the file stays as it is. Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots |
+
 ## Still different (defined value kept, reason)
 
 | file:line | function | difference | class | reason |

@@ -271,6 +271,48 @@ int main(int argc, char** argv)
     Pixel("below", 100, 40, 0, 0, 255);
     modern_UnlockFrameBuffer();
 
+    // antialiasing: pixels between the two colours along a slanted edge, none without it
+    static const f32 slant[3][3] = {{-1, -0.9f, 0.5f}, {1, 0.8f, 0.5f}, {-1, 0.8f, 0.5f}};
+    static u8 board[64 * 64 * 3];                     // one pixel black, one white: grey when made smaller
+    for (int i = 0; i < 64 * 64; i++)
+        memset(board + i * 3, ((i ^ i >> 6) & 1) ? 255 : 0, 3);
+    mips[0] = board;
+    g_halMaterials[4].texture = modern_TexCreate(0xffff, mips, NULL, 64, 64, HALTEX_RGBA32 | HALTEXF_SINGLELEVEL, 1, 0, NULL);
+    s_wantW = W;
+    s_wantH = H + TOP + BOTTOM;
+    for (int samples = 0; samples <= 8; samples += samples ? samples : 2) {
+        g_modernOptions.samples = (u8)samples;
+        g_modernOptions.filter = samples == 0 ? MODERN_FILTER_ORIGINAL : samples == 2 ? MODERN_FILTER_MIPMAPS
+                                                                                     : MODERN_FILTER_ANISOTROPIC;
+        modern_ShellResize();
+        s_checks++;
+        if (modern_OptionsPending()) {
+            printf("%s: antialiasing %d not taken\n", s_api, samples);
+            s_bad++;
+        }
+        Begin(0, 0);
+        Op(DLOP_MATERIAL, 0, 0, 0);
+        Triangle(slant, 0, 0xff0000ffu);
+        Texture(4, 0, 0);
+        Rect(200, 150, 8, 8, 255, 255, 255, 255);
+        Show();
+        Lock(0);
+        int between = 0;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < 190; x++) {
+                const int r = *(u16*)((u8*)s_fb.pixels + (y + TOP) * s_fb.pitch + x * 2) >> 11;
+                between += r > 3 && r < 28;
+            }
+        s_checks++;
+        if (modern_Antialiasing() ? between < 50 : between != 0) {
+            printf("%s: antialiasing %d (%d) has %d mixed pixels\n", s_api, samples, modern_Antialiasing(), between);
+            s_bad++;
+        }
+        if (samples)
+            Pixel("mipmap", 204, 154, 128, 128, 128);
+        modern_UnlockFrameBuffer();
+    }
+
     modern_TexFreeAll();
     modern_Shutdown();
     printf("%s: %d of %d right\n", s_api, s_checks - s_bad, s_checks);

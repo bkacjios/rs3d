@@ -42,7 +42,8 @@ where this code can behave differently from the original.
   queued 100 ms ahead instead of 680.
 - `-DRE_MODERN_RENDERER=ON` (standalone only, default OFF, in progress): a third video driver beside Glide and Direct3D 6, on
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
-  `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
+  `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also
+  gets antialiasing and texture filtering. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
 
   `RE_GOG`, `RE_FIXES` and `RE_ENHANCEMENTS` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The
   switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF -DRE_ENHANCEMENTS=OFF`.

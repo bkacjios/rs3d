@@ -6,6 +6,9 @@
 #include "gsys/input.h"
 #include "main/game.h"
 #include <string.h>
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 #define g_Settings       RE_GLOBAL(0x007035E0, ProfileSettings)
 #define g_SettingsClean  RE_GLOBAL(0x00602CCC, u8)           // cleared by every write that is not a roster command
@@ -54,6 +57,10 @@ _Static_assert(sizeof(GsysJoystickInfo) == 0x108, "joystick info stride");
 //   6 roster query (a, b, c), 8 roster rescan; 7 does nothing.
 s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
 {
+#ifdef RE_MODERN_RENDERER
+    if (category == MODERN_OPTION_CATEGORY)
+        return modern_GetOption(a, out);
+#endif
     ProfileSettings* st = &g_Settings;
     if (category == 9) {
         s32 kind = a;
@@ -172,6 +179,10 @@ RE_HOOK(0x004DCA88, Game_GetSetting);
 // Everything but 6 and 7 marks the settings as changed. Returns 0.
 s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
 {
+#ifdef RE_MODERN_RENDERER
+    if (category == MODERN_OPTION_CATEGORY)
+        return modern_NextOption(a);
+#endif
     if (category != 6 && category != 7)
         g_SettingsClean = 0;
     ProfileSettings* st = &g_Settings;
@@ -229,6 +240,15 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
                     break;
                 }
             }
+#ifdef RE_MODERN_RENDERER
+            const char* help = found ? NULL : modern_OptionHelp(buttonName);
+            if (help != NULL) {
+                void* obj = obj_ObjectFind("expline");
+                if (obj != NULL)
+                    obj_ObjectSetVal(obj, 2, help, 0, 0, 0);
+                found = true;
+            }
+#endif
             if (!found && g_PlayerCount != 0) {
                 for (idx = 0; idx < g_PlayerCount; idx++) {
                     CRT_sprintf(player, "player_%d", idx + 1);

@@ -47,6 +47,9 @@ RE_FUNC(0x004ED828, void, __cdecl, FettObject_WriteObjList, (void *file, s32 a, 
 RE_FUNC(0x004F1214, void, __cdecl, FettApi_ShowAutoHideObjects, (s32 show));
 RE_FUNC(0x004EEC5D, void, __cdecl, FettObject_Fn4eec5d, (void));
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_ClearValue, (InsaneBitmap *bm, s32 value));
+#ifdef RE_MODERN_RENDERER
+void *modern_PatchView(const char *name, void *f, void *io);   // bgfx_glue/modern_options.c
+#endif
 s32 __cdecl FettGui_EraseView(void);
 s32 __cdecl FettGui_SetCursor(s32 cursor);
 
@@ -112,6 +115,9 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
             FettGui_SetCursor(0);
         return -1;
     }
+#ifdef RE_MODERN_RENDERER
+    f = modern_PatchView(file, f, g_fileSvc);
+#endif
     if (isSubView == 0)
         FettGui_EraseView();
     // header line (not used), then the base view line

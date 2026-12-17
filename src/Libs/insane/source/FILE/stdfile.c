@@ -63,28 +63,40 @@ RE_HOOK(0x0051D349, StdFile_Shutdown);
 void *__cdecl StdFile_Open(const char *name, const char *mode) { return g_stdfileFilio->Open(name, mode); }
 RE_HOOK(0x0051D360, StdFile_Open);
 
+#ifdef RE_MODERN_RENDERER   // the video page with more options comes from memory (bgfx_glue/modern_options.c)
+FilioCoreVtbl *modern_PageFile(void *f);
+static FilioCoreVtbl *Filio(void *f)
+{
+    FilioCoreVtbl *page = modern_PageFile(f);
+    return page ? page : g_stdfileFilio;
+}
+#define FILIO(f) Filio(f)
+#else
+#define FILIO(f) g_stdfileFilio
+#endif
+
 // @ 0x0051d378  StdFile_Close
-void __cdecl StdFile_Close(void *f) { g_stdfileFilio->Close(f); }
+void __cdecl StdFile_Close(void *f) { FILIO(f)->Close(f); }
 RE_HOOK(0x0051D378, StdFile_Close);
 
 // @ 0x0051d38d  StdFile_Read
-s32 __cdecl StdFile_Read(void *f, void *buf, s32 len) { return g_stdfileFilio->Read(f, buf, len); }
+s32 __cdecl StdFile_Read(void *f, void *buf, s32 len) { return FILIO(f)->Read(f, buf, len); }
 RE_HOOK(0x0051D38D, StdFile_Read);
 
 // @ 0x0051d3a9  StdFile_Write
-s32 __cdecl StdFile_Write(void *f, const void *buf, s32 len) { return g_stdfileFilio->Write(f, buf, len); }
+s32 __cdecl StdFile_Write(void *f, const void *buf, s32 len) { return FILIO(f)->Write(f, buf, len); }
 RE_HOOK(0x0051D3A9, StdFile_Write);
 
 // @ 0x0051d3c5  StdFile_Tell
-s32 __cdecl StdFile_Tell(void *f) { return g_stdfileFilio->Tell(f); }
+s32 __cdecl StdFile_Tell(void *f) { return FILIO(f)->Tell(f); }
 RE_HOOK(0x0051D3C5, StdFile_Tell);
 
 // @ 0x0051d3da  StdFile_Seek
-void __cdecl StdFile_Seek(void *f, s32 off, s32 whence) { g_stdfileFilio->Seek(f, off, whence); }
+void __cdecl StdFile_Seek(void *f, s32 off, s32 whence) { FILIO(f)->Seek(f, off, whence); }
 RE_HOOK(0x0051D3DA, StdFile_Seek);
 
 // @ 0x0051d3f6  StdFile_Flush
-void __cdecl StdFile_Flush(void *f) { g_stdfileFilio->Flush(f); }
+void __cdecl StdFile_Flush(void *f) { FILIO(f)->Flush(f); }
 RE_HOOK(0x0051D3F6, StdFile_Flush);
 
 // @ 0x0051d40b  StdFile_Length
@@ -92,10 +104,10 @@ RE_HOOK(0x0051D3F6, StdFile_Flush);
 // (harmless for cdecl callees).
 s32 __cdecl StdFile_Length(void *f)
 {
-    s32 pos = g_stdfileFilio->Tell(f);
-    ((void (*)(void *, s32, s32, s32))g_stdfileFilio->Seek)(f, 0, 2, pos);
-    s32 len = g_stdfileFilio->Tell(f);
-    g_stdfileFilio->Seek(f, pos, 0);
+    s32 pos = FILIO(f)->Tell(f);
+    ((void (*)(void *, s32, s32, s32))FILIO(f)->Seek)(f, 0, 2, pos);
+    s32 len = FILIO(f)->Tell(f);
+    FILIO(f)->Seek(f, pos, 0);
     return len;
 }
 RE_HOOK(0x0051D40B, StdFile_Length);
@@ -144,7 +156,7 @@ void __cdecl StdFile_Printf(void *f, const char *fmt, ...)
     va_start(args, fmt);
     crt_vsprintf(text, fmt, args);
     va_end(args);
-    g_stdfileFilio->Write(f, text, (s32)strlen(text));
+    FILIO(f)->Write(f, text, (s32)strlen(text));
 }
 RE_HOOK(0x0051D50C, StdFile_Printf);
 
@@ -152,7 +164,7 @@ RE_HOOK(0x0051D50C, StdFile_Printf);
 s32 __cdecl StdFile_Getc(void *f)
 {
     u32 c;
-    if (g_stdfileFilio->Read(f, &c, 1) == 0)
+    if (FILIO(f)->Read(f, &c, 1) == 0)
         return -1;
     return c & 0xff;
 }
@@ -161,7 +173,7 @@ RE_HOOK(0x0051D56D, StdFile_Getc);
 // @ 0x0051d5ad  StdFile_Putc
 s32 __cdecl StdFile_Putc(void *f, s32 c)
 {
-    if (g_stdfileFilio->Write(f, &c, 1) == 0)
+    if (FILIO(f)->Write(f, &c, 1) == 0)
         return -1;
     return c & 0xff;
 }

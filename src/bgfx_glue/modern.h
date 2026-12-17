@@ -3,6 +3,7 @@
 //   modern_dev.c   the render thread, modes, the front and back picture, the 2D shell's frame buffer
 //   modern_exec.c  display lists: transform, clipping, lighting and states as in dx_glue/d3d_exec.c and d3d_draw.c
 //   modern_tex.c   textures and palettes
+//   modern_options.c  renderer, antialiasing and filter on the video page
 #pragma once
 #include "re/hook.h"
 #include "hal/hal.h"
@@ -49,7 +50,22 @@ void modern_TexUnlock(HalTexLock* lock, const u8* buf);
 void modern_TexGetPixelFormat(u16 tex, HalPixelFormatDesc* out);
 void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const u8* palette, const u32* key);
 
-// ---- between the three files ----
+// ---- options (modern_options.c) ----
+enum { MODERN_OPTION_CATEGORY = 100 };    // for GetGameData and SetGameData of the scripts
+enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC, MODERN_FILTERS };
+typedef struct ModernOptions { u8 samples, filter; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
+extern ModernOptions g_modernOptions;
+void modern_LoadOptions(void);
+int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video page; -1: none
+void modern_ForgetDevice(void);                         // it does not work
+s32  modern_GetOption(s32 what, u32* out);
+s32  modern_NextOption(s32 what);
+const char* modern_OptionHelp(const char* button);      // explanation line, NULL: not one of ours
+int  modern_OptionsPending(void);                       // the pictures do not fit the options yet
+
+int  modern_Antialiasing(void);                         // samples in use, fewer than chosen if the card has no more
+
+// ---- between the files ----
 typedef struct ModernTexScale { f32 uScale, vScale, uBias, vBias; } ModernTexScale;
 
 // A run of triangles with the same states. Filled by modern_exec.c, drawn on the render thread.

@@ -169,7 +169,8 @@ void menuScale_EndLock(int back)
 void menuScale_ShellUpdate(u32 width, u32 height)
 {
 #ifdef RE_MODERN_RENDERER
-    if (g_halDriverType == HAL_DRIVER_MODERN && ((s32)width != s_wantW || (s32)height != s_wantH)) {
+    if (g_halDriverType == HAL_DRIVER_MODERN && ((s32)width != s_wantW || (s32)height != s_wantH ||
+                                                 modern_OptionsPending())) {
         if (g_videoMutex)
             WaitForSingleObject(g_videoMutex, INFINITE);
         menuScale_Request(width, height);

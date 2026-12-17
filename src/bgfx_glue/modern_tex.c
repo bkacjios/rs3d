@@ -18,6 +18,7 @@ typedef struct ModernTex {
     u8* texels;                   // w * h indices or RGBA8 pixels
     u8  palette[0x300];
     u16 handle;
+    u8  mips;                     // the bgfx texture has all smaller levels
 } ModernTex;
 
 static ModernTex* s_tex[MAX_TEXTURES];
@@ -270,30 +271,80 @@ u8 modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale)
 
 // ---- render thread ----
 
+// The next smaller level: the mean of four pixels each, weighted with their alpha so that the colour of transparent ones does
+// not show at the edges. Colour keyed textures have no half transparent pixels, in any level.
+static void Halve(u8* out, const u8* in, u32 w, u32 h, int keyed)
+{
+    const u32 nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
+    for (u32 y = 0; y < nh; y++)
+        for (u32 x = 0; x < nw; x++, out += 4) {
+            const u32 x1 = w > 1 ? 1 : 0, y1 = h > 1 ? w : 0, at = (h > 1 ? y * 2 : 0) * w + (w > 1 ? x * 2 : 0);
+            const u8* p[4] = {in + at * 4, in + (at + x1) * 4, in + (at + y1) * 4, in + (at + x1 + y1) * 4};
+            const u32 a = (u32)p[0][3] + p[1][3] + p[2][3] + p[3][3];
+            for (int c = 0; c < 3; c++)
+                out[c] = a ? (u8)((p[0][c] * p[0][3] + p[1][c] * p[1][3] + p[2][c] * p[2][3] + p[3][c] * p[3][3] + a / 2) / a)
+                           : (u8)((p[0][c] + p[1][c] + p[2][c] + p[3][c] + 2) / 4);
+            out[3] = keyed ? (a >= 2 * 255 ? 255 : 0) : (u8)((a + 2) / 4);
+        }
+}
+
+static void Upload(const ModernTex* t)
+{
+    const u32 n = (u32)t->w * t->h;
+    const bgfx_texture_handle_t handle = {t->handle};
+    const bgfx_memory_t* mem = bgfx_alloc(n * 4);
+    if (t->paletted) {
+        u32 rgba[0x100];
+        for (u32 i = 0; i < 0x100; i++) {
+            const u8* e = t->palette + (i < t->palCount ? i : 0) * 3;
+            rgba[i] = e[0] | (u32)e[1] << 8 | (u32)e[2] << 16 | 0xff000000u;
+        }
+        for (u32 i = 0; i < n; i++)
+            ((u32*)mem->data)[i] = rgba[t->texels[i]];
+    } else {
+        memcpy(mem->data, t->texels, n * 4);
+    }
+    if (t->mips) {
+        // what is beyond the picture would get into it in the smaller levels: repeat the edge there
+        u32* px = (u32*)mem->data;
+        for (u32 y = 0; y < t->h; y++)
+            for (u32 x = y < t->srcH ? t->srcW : 0; x < t->w; x++)
+                px[y * t->w + x] = px[(y < t->srcH ? y : t->srcH - 1u) * t->w + (x < t->srcW ? x : t->srcW - 1u)];
+        u8* level = malloc(n * 4);
+        u32 w = t->w, h = t->h;
+        if (level)
+            memcpy(level, px, n * 4);
+        for (u8 m = 1; level && (w > 1 || h > 1); m++) {
+            const u32 nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
+            const bgfx_memory_t* small = bgfx_alloc(nw * nh * 4);
+            Halve(small->data, level, w, h, (t->flags & HALTEXF_COLOURKEY) != 0);
+            memcpy(level, small->data, nw * nh * 4);
+            w = nw;
+            h = nh;
+            bgfx_update_texture_2d(handle, 0, m, 0, 0, (u16)w, (u16)h, small, UINT16_MAX);
+        }
+        free(level);
+    }
+    bgfx_update_texture_2d(handle, 0, 0, 0, 0, t->w, t->h, mem, UINT16_MAX);
+}
+
 u16 modern_TexBind(u16 tex)
 {
     ModernTex* t = tex < MAX_TEXTURES ? s_tex[tex] : NULL;
     if (!t)
         return UINT16_MAX;
+    const u8 mips = g_modernOptions.filter != MODERN_FILTER_ORIGINAL;
+    if (t->handle != UINT16_MAX && t->mips != mips) {
+        bgfx_destroy_texture((bgfx_texture_handle_t){t->handle});
+        t->handle = UINT16_MAX;
+    }
     if (t->handle == UINT16_MAX) {
-        t->handle = bgfx_create_texture_2d(t->w, t->h, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, NULL, 0).idx;
+        t->handle = bgfx_create_texture_2d(t->w, t->h, mips, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, NULL, 0).idx;
+        t->mips = mips;
         t->dirty = 1;
     }
     if (t->dirty && t->handle != UINT16_MAX) {
-        const u32 n = (u32)t->w * t->h;
-        const bgfx_memory_t* mem = bgfx_alloc(n * 4);
-        if (t->paletted) {
-            u32 rgba[0x100];
-            for (u32 i = 0; i < 0x100; i++) {
-                const u8* e = t->palette + (i < t->palCount ? i : 0) * 3;
-                rgba[i] = e[0] | (u32)e[1] << 8 | (u32)e[2] << 16 | 0xff000000u;
-            }
-            for (u32 i = 0; i < n; i++)
-                ((u32*)mem->data)[i] = rgba[t->texels[i]];
-        } else {
-            memcpy(mem->data, t->texels, n * 4);
-        }
-        bgfx_update_texture_2d((bgfx_texture_handle_t){t->handle}, 0, 0, 0, 0, t->w, t->h, mem, UINT16_MAX);
+        Upload(t);
         t->dirty = 0;
     }
     return t->handle;

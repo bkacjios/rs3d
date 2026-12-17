@@ -5,7 +5,7 @@
 // own (RenderThread) makes every bgfx call; Call() runs a function there and waits for it.
 //
 // As with DirectDraw there is a back picture, which the display lists draw into, and a front picture, which is on screen;
-// modern_Flip exchanges them. Each call of bgfx_frame also copies the front picture to the window.
+// modern_Flip exchanges them. Frame(1) also copies the front picture to the window.
 //
 // The 2D shell (menus, movies) writes pixels to the locked front buffer. It gets a 16 or 32 bit picture in memory (s_soft) of the
 // size the game believes in; on unlock it is drawn over the front picture. The back buffer is only locked to read it
@@ -46,6 +46,8 @@ enum { VIEW_CLEAR0, VIEW_CLEAR1, VIEW_SCENE, VIEW_SOFT, VIEW_SHRINK, VIEW_READ, 
 
 static struct { s16 width, height, top, bottom; u32 bpp, vsync; } s_mode;   // as the game asked
 static s32 s_w, s_h;                      // real size of the pictures
+static u8 s_samples;                      // and their antialiasing, as chosen
+static u8 s_msaa;                         // what the card does of it
 
 // render thread only
 static bgfx_vertex_layout_t s_layout;
@@ -58,7 +60,9 @@ static bgfx_frame_buffer_handle_t s_small;
 static u16 s_softTexW, s_softTexH, s_smallW, s_smallH;
 static int s_front;                       // index of the front picture
 static int s_haveTargets;
-static u32 s_windowW, s_windowH;
+static u32 s_windowW, s_windowH, s_reset;
+static DWORD s_shown;                     // when the window last got a picture
+static int s_owed;                        // it has not got the newest one
 static bgfx_swap_chain_t s_chain;
 static f32 s_depthScale, s_depthOffset;
 static int s_bottomUp;                    // OpenGL: pictures start at the bottom row
@@ -77,11 +81,16 @@ static void* s_jobArg;
 static int s_up;
 static int s_busy;                        // a job is under way; guarded by s_mutex
 
+static u32 Frame(int show);
+
 static DWORD WINAPI RenderThread(LPVOID unused)
 {
     (void)unused;
     for (;;) {
-        WaitForSingleObject(s_go, INFINITE);
+        if (WaitForSingleObject(s_go, s_owed ? 5 : INFINITE) == WAIT_TIMEOUT) {
+            Frame(1);
+            continue;
+        }
         if (!s_job)
             return 0;
         s_job(s_jobArg);
@@ -153,17 +162,30 @@ static void DrawPicture(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32
     bgfx_submit(view, s_program, 0, BGFX_DISCARD_ALL);
 }
 
-// Everything submitted since the last time, then the front picture to the window.
-static u32 Frame(void)
+// The wait for the vertical blank is the graphics API's, so that no picture is torn. Anisotropic filtering only matters for
+// textures that ask for it.
+static u32 ResetFlags(void)
 {
+    return BGFX_RESET_MAXANISOTROPY | (s_mode.vsync ? BGFX_RESET_VSYNC : 0);
+}
+
+// Everything submitted since the last time, then, if show, the front picture to the window.
+static u32 Frame(int show)
+{
+    if (!show)
+        return bgfx_frame(0);
+    s_owed = 0;
     static const bgfx_frame_buffer_handle_t window = {UINT16_MAX};
     RECT client = {0, 0, 0, 0};
     GetClientRect(g_hMainWnd, &client);
     if (client.right > 0 && client.bottom > 0) {
-        if ((u32)client.right != s_windowW || (u32)client.bottom != s_windowH) {
+        if ((u32)client.right != s_windowW || (u32)client.bottom != s_windowH ||
+            ResetFlags() != s_reset) {
             s_chain.width = s_windowW = (u32)client.right;
             s_chain.height = s_windowH = (u32)client.bottom;
-            bgfx_reset(BGFX_RESET_NONE, &s_chain);
+            s_reset = ResetFlags();
+            bgfx_reset(s_reset, &s_chain);
+            re_Log("modern: window %ux%u, V-Sync %s\n", s_windowW, s_windowH, s_mode.vsync ? "on" : "off");
         }
         SetView(VIEW_WINDOW, window, s_windowW, s_windowH);
         bgfx_set_view_clear(VIEW_WINDOW, BGFX_CLEAR_COLOR, 0x000000ff, 1.0f, 0);
@@ -174,7 +196,9 @@ static u32 Frame(void)
             DrawPicture(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1);
         }
     }
-    return bgfx_frame(0);
+    const u32 n = bgfx_frame(0);
+    s_shown = GetTickCount();
+    return n;
 }
 
 // ---- jobs ----
@@ -189,7 +213,7 @@ static int StartApi(const struct Api* api)
     bgfx_init_ctor(&init);
     init.type = api->type;
     init.fallback = false;
-    init.reset = BGFX_RESET_NONE;         // the vertical blank is waited for in modern_Flip
+    init.reset = s_reset = ResetFlags();
     init.swapChain.nwh = g_hMainWnd;
     init.swapChain.width = client.right > 0 ? (u32)client.right : 640;
     init.swapChain.height = client.bottom > 0 ? (u32)client.bottom : 480;
@@ -252,8 +276,26 @@ static void ResizeJob(void* arg)          // both pictures, black
     (void)arg;
     FreeTargets();
     const u16 w = (u16)s_w, h = (u16)s_h;
-    const u64 rt = BGFX_TEXTURE_RT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
-    s_depth = bgfx_create_texture_2d(w, h, false, 1, BGFX_TEXTURE_FORMAT_D32F, BGFX_TEXTURE_RT, NULL, 0);
+    // the most samples up to the wanted number that the card has for both; bgfx makes the plain picture from them
+    static const struct { u8 samples; u64 flag; } tries[] = {
+        {8, BGFX_TEXTURE_RT_MSAA_X8}, {4, BGFX_TEXTURE_RT_MSAA_X4}, {2, BGFX_TEXTURE_RT_MSAA_X2}};
+    static const bgfx_texture_format_t depths[] = {BGFX_TEXTURE_FORMAT_D32F, BGFX_TEXTURE_FORMAT_D24S8, BGFX_TEXTURE_FORMAT_D16};
+    u64 aa = BGFX_TEXTURE_RT;
+    bgfx_texture_format_t depth = BGFX_TEXTURE_FORMAT_D32F;
+    s_msaa = 0;
+    for (u32 t = 0; t < 3 && !s_msaa; t++)
+        for (u32 d = 0; d < 3 && !s_msaa; d++)
+            if (tries[t].samples <= s_samples &&
+                bgfx_is_texture_valid(0, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, tries[t].flag) &&
+                bgfx_is_texture_valid(0, false, 1, depths[d], tries[t].flag | BGFX_TEXTURE_RT_WRITE_ONLY)) {
+                s_msaa = tries[t].samples;
+                aa = tries[t].flag;
+                depth = depths[d];
+            }
+    if (s_msaa != s_samples)
+        re_Log("modern: antialiasing %d, this card has no %d\n", s_msaa, s_samples);
+    const u64 rt = aa | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+    s_depth = bgfx_create_texture_2d(w, h, false, 1, depth, aa | BGFX_TEXTURE_RT_WRITE_ONLY, NULL, 0);
     for (int i = 0; i < 2; i++) {
         s_color[i] = bgfx_create_texture_2d(w, h, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, rt, NULL, 0);
         const bgfx_texture_handle_t both[2] = {s_color[i], s_depth};
@@ -264,7 +306,7 @@ static void ResizeJob(void* arg)          // both pictures, black
     }
     s_front = 0;
     s_haveTargets = 1;
-    Frame();
+    Frame(0);
 }
 
 static void ShutdownJob(void* arg)
@@ -272,16 +314,17 @@ static void ShutdownJob(void* arg)
     (void)arg;
     modern_TexDestroyPending();
     bgfx_shutdown();                      // frees what is left
+    s_owed = 0;
     s_haveTargets = 0;
 }
 
-static void FrameJob(void* arg) { (void)arg; Frame(); }
+static void FrameJob(void* arg) { (void)arg; Frame(1); }
 
 static void FlipJob(void* arg)
 {
     (void)arg;
     s_front ^= 1;
-    Frame();
+    Frame(1);
 }
 
 typedef struct SubmitJob { const D3DTLVERTEX* verts; u32 vertCount; const ModernDraw* draws; u32 drawCount; } SubmitJob;
@@ -315,7 +358,7 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
         SetUniforms((f32)s_w, (f32)s_h, env, d->fogColor);
         bgfx_set_texture(0, s_uTexture, tex, sampler);
         bgfx_set_scissor(d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3]);
-        bgfx_set_state(d->state, 0);
+        bgfx_set_state(d->state | (s_msaa ? BGFX_STATE_MSAA : 0), 0);
         bgfx_submit(VIEW_SCENE, s_program, 0, BGFX_DISCARD_ALL);
     }
 }
@@ -347,7 +390,10 @@ static void SoftToFront(void* arg)        // the shell's picture, as large as th
     bgfx_update_texture_2d(s_softTex, 0, 0, 0, 0, s_softTexW, s_softTexH, mem, UINT16_MAX);
     SetView(VIEW_SOFT, s_target[s_front], (u32)s_w, (u32)s_h);
     DrawPicture(VIEW_SOFT, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_softTex, 0);
-    Frame();
+    // The shell unlocks several times per picture, for the cursor alone too: with V-Sync not each time may wait for the
+    // screen. What is not shown at once RenderThread shows a moment later.
+    s_owed = s_mode.vsync && GetTickCount() - s_shown < 12;
+    Frame(!s_owed);
 }
 
 typedef struct ReadJob { int back; u32 w, h; u32* rgba; int ok; } ReadJob;
@@ -376,7 +422,7 @@ static void ReadJobFn(void* arg)          // a picture as w x h RGBA8, top row f
     bgfx_touch(VIEW_READ);
     bgfx_blit(VIEW_READ, &dst, &src);
     const u32 ready = bgfx_read_texture(&dst, j->rgba);
-    for (int i = 0; i < 8 && Frame() < ready; i++) {}
+    for (int i = 0; i < 8 && Frame(0) < ready; i++) {}
     if (s_bottomUp) {
         for (u32 y = 0; y < j->h / 2; y++) {
             u32 *a = j->rgba + y * j->w, *b = j->rgba + (j->h - 1 - y) * j->w;
@@ -440,6 +486,7 @@ u8 modern_Init(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, 
     static int first = 1;
     if (!modern_AllocVerts() || !(u8)hmap_Init())
         return 0;
+    modern_LoadOptions();
     s_mutex = CreateMutexA(NULL, FALSE, NULL);
     s_go = CreateEventA(NULL, FALSE, FALSE, NULL);
     s_done = CreateEventA(NULL, FALSE, FALSE, NULL);
@@ -449,8 +496,10 @@ u8 modern_Init(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, 
     InitJob job = {api < API_COUNT ? api : API_COUNT - 1, first};
     first = 0;
     Call(InitJobFn, &job);
-    if (!job.ok)
+    if (!job.ok) {
+        modern_ForgetDevice();            // or the game would never start again
         return 0;
+    }
     s_up = 1;
     s_mode.width = -1;
     return modern_SetMode(width, height, bpp, borderTop, borderBottom, vsync);
@@ -473,7 +522,7 @@ u8 modern_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBotto
 #endif
     menuScale_Pick(width, modeHeight);
     const s32 w = menuScale_Width(), h = menuScale_Height();
-    if (sameMode && w == s_w && h == s_h)
+    if (sameMode && w == s_w && h == s_h && !modern_OptionsPending())
         return 1;
 
     if (!sameMode || !s_soft) {
@@ -490,10 +539,11 @@ u8 modern_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBotto
     }
     s_w = w;
     s_h = h;
+    s_samples = g_modernOptions.samples;
     windowed_Resize((u32)w, (u32)h);
     modern_ResetState();
     Call(ResizeJob, NULL);
-    re_Log("modern: %dx%d, drawn in %dx%d\n", width, modeHeight, s_w, s_h);
+    re_Log("modern: %dx%d, drawn in %dx%d, antialiasing %d\n", width, modeHeight, s_w, s_h, s_samples);
     return 1;
 }
 
@@ -532,8 +582,8 @@ static void MaybeShot(void)               // RE_SHOT, see windowed.c
 
 void modern_Flip(void)
 {
-    if (s_mode.vsync)
-        windowed_Pace();
+    if (s_mode.vsync && IsIconic(g_hMainWnd))
+        windowed_Pace();                  // nothing is shown, so nothing waits
     Call(FlipJob, NULL);
     s_stale = 1;
     MaybeShot();
@@ -603,6 +653,16 @@ u8 modern_UnlockFrameBuffer(void)
     Call(SoftToFront, NULL);
     MaybeShot();
     return 1;
+}
+
+int modern_OptionsPending(void)
+{
+    return s_samples != g_modernOptions.samples;
+}
+
+int modern_Antialiasing(void)
+{
+    return s_msaa;
 }
 
 void modern_ShellResize(void)
