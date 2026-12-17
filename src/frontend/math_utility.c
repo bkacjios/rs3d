@@ -197,7 +197,11 @@ u8 __cdecl Frustum_TestBox(s32 view, HalMatrix* m, f32* min, f32* max, s8 skipDe
             if (pz > *(f32*)(view + 0x24) && crt_fabs(px) < 1.0 && crt_fabs(py) < 1.0)
                 return 1;
         }
+#ifdef RE_ENHANCEMENTS
+        c[i].x = c[i].x * (1.7777778f / RE_GLOBAL(0x007907e8, f32));   // g_halAspect: wide screens show more to the sides
+#else
         c[i].x = c[i].x * 1.3333334f;
+#endif
         c[i].y = c[i].y * 1.3333334f;
     }
     for (u8 i = 0; i < 12; i++) {

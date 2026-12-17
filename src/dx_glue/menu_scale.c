@@ -7,6 +7,8 @@
 //   the 2D shell           draws into a 640x480 surface in system memory (s_soft) in place of the front buffer. At each unlock it
 //                          is copied to s_copy, a surface of the same size the card can stretch smoothly, and from there to
 //                          the front buffer.
+// Mission select and hangar are rooms in 3D: on a wide screen they show more to the sides, as missions do (menuScale_Wide).
+// The 640 columns are then spread over the whole width, and g_halAspect puts that right.
 // g_d3d.width / modeHeight and the g_hal sizes stay the game's 640x480. Glide is not scaled.
 //
 // With RE_MODERN_RENDERER the chosen resolution is for the full screen; in a window everything is drawn in the window's size
@@ -25,6 +27,7 @@
 #define g_d3d           g_menuScaleD3D
 #define g_ddraw         RE_GLOBAL(0x0072b580, DDrawState)
 #define g_halDriverType RE_GLOBAL(0x00790830, u8)
+#define g_halAspect     RE_GLOBAL(0x007907e8, f32)
 #define g_videoMutex    RE_GLOBAL(0x00657CB4, HANDLE)   // Pcvidi.c: held around every shell access to the frame buffer
 
 u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync);
@@ -38,6 +41,8 @@ static int s_replaced;                   // a mission has the window's size inst
 static s32 s_realW, s_realH;             // size of the current surfaces
 static f32 s_scaleX = 1.0f, s_scaleY = 1.0f;
 static int s_scaled;
+static int s_wide;                       // menuScale_Wide
+static f32 s_aspect;                     // menuScale_Aspect
 static IDirectDrawSurface4 *s_soft, *s_copy;
 static u32 s_softW, s_softH, s_softBpp, s_softGreen;
 static int s_stale = 1;                  // the front buffer is newer than s_soft
@@ -52,6 +57,9 @@ void menuScale_Request(u32 width, u32 height)
         s_chosenH = (s32)height;
     }
 }
+
+void menuScale_Wide(int wide) { s_wide = wide; }
+f32 menuScale_Aspect(void) { return s_aspect; }
 
 void menuScale_EnterMission(u16* width, u16* height)
 {
@@ -106,7 +114,8 @@ static int RealSize(s32 width, s32 height, s32* realW, s32* realH)
     }
     if (w <= width || h < height)        // never smaller than what the menu was made for
         return 0;
-    if (windowed_Enabled()) {            // the menus are 4:3: the window shows them in the middle
+    if (s_wide && w * 3 > h * 4) {
+    } else if (windowed_Enabled()) {     // the other menus are 4:3: the window shows them in the middle
         if (w * 3 > h * 4)
             w = h * 4 / 3;
         else if (window)
@@ -142,6 +151,10 @@ int menuScale_Pick(s32 width, s32 height)
     s_scaled = scale;
     s_scaleX = (f32)w / (f32)width;
     s_scaleY = (f32)h / (f32)height;
+    const f32 aspect = s_wide && s_wantW && scale && w * 3 > h * 4 ? (f32)w / (f32)h : 0.0f;
+    if (aspect != s_aspect && s_wantW)   // also when the window changes; a new mode sets it again (hal_InitCommon)
+        g_halAspect = aspect != 0.0f ? aspect : 1.3333334f;
+    s_aspect = aspect;
     if (changed)
         s_stale = 1;
     return changed;

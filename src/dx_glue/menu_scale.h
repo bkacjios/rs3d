@@ -7,6 +7,8 @@
 
 #ifdef RE_ENHANCEMENTS
 void menuScale_Request(u32 width, u32 height);   // real size for the next mode changes; 0, 0: unscaled (missions)
+void menuScale_Wide(int wide);                   // the next menu may be wider than 4:3
+f32  menuScale_Aspect(void);                     // width / height of such a menu, 0: not now
 void menuScale_ShellUpdate(u32 width, u32 height); // game thread, in the shell loop: switch at once if the size changed
 void menuScale_EnterMission(u16* width, u16* height); // the resolution of the missions: in a window its size instead
 void menuScale_LeaveMission(u16* width, u16* height); // the chosen one again

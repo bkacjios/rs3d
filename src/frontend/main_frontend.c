@@ -357,6 +357,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         Frontend_ApplyScreenMode();
 #ifdef RE_ENHANCEMENTS
         // the pilot's resolution, which the original uses for missions only
+        menuScale_Wide(g_FrontendState <= 1);   // hangar and level select
         menuScale_Request(*(u16*)(g_SavedAppDescriptor + 0x12), *(u16*)(g_SavedAppDescriptor + 0x14));
 #endif
         gsys_ChangeMode(g_AppDescriptorLive + 0x10, g_AppDescriptorLive + 0x2c, g_AppDescriptorLive + 0x1c);
