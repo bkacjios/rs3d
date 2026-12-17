@@ -14,7 +14,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RE_LIB(addr, fn) __asm__(".text\n.p2align 2\n.globl re_fn_" #addr "\nre_fn_" #addr ":\n\tjmp _" #fn "\n");
+#ifdef _WIN32
+#define LIB_NAME(fn) "_" #fn
+#define CRT(fn) fn
+#define STDCALL(fn, bytes) fn@bytes
+#else
+#define LIB_NAME(fn) #fn
+#define CRT(fn) re_##fn      // ours, with the behaviour of MSVC's or with Windows paths: src/linux
+#define STDCALL(fn, bytes) fn
+#endif
+#define RE_LIB2(addr, fn) __asm__(".text\n.p2align 2\n.globl re_fn_" #addr "\nre_fn_" #addr ":\n\tjmp " LIB_NAME(fn) "\n");
+#define RE_LIB(addr, fn) RE_LIB2(addr, fn)
 #define KEEP __attribute__((used))
 
 #include "re/libs_crt.h"
@@ -27,8 +37,8 @@ RE_LIB(0x0059E334, re_sin)
 RE_LIB(0x0059E3D0, re_fmod)
 RE_LIB(0x0059E600, re_ceil)
 RE_LIB(0x005A3E10, re_CIacos)
-RE_LIB(0x0059DCA0, srand)
-RE_LIB(0x0059DCB0, rand)
+RE_LIB(0x0059DCA0, CRT(srand))
+RE_LIB(0x0059DCB0, CRT(rand))
 
 // ---- heap, sorting ----
 RE_LIB(0x0059F720, re_malloc)
@@ -61,7 +71,7 @@ RE_LIB(0x005A2560, printf)
 RE_LIB(0x005A2600, _splitpath)
 
 // ---- files, process ----
-RE_LIB(0x0059EBF0, fopen)
+RE_LIB(0x0059EBF0, CRT(fopen))
 RE_LIB(0x0059E9A0, fclose)
 RE_LIB(0x005A14C0, fread)
 RE_LIB(0x0059E740, fwrite)
@@ -70,14 +80,14 @@ RE_LIB(0x005A1320, fseek)
 RE_LIB(0x005A2FB0, fflush)
 RE_LIB(0x005A34D0, fprintf)
 RE_LIB(0x005A1E40, _filelength)
-RE_LIB(0x005A1DA0, remove)
-RE_LIB(0x005A3350, rename)
+RE_LIB(0x005A1DA0, CRT(remove))
+RE_LIB(0x005A3350, CRT(rename))
 RE_LIB(0x005A1DF0, _mkdir)
 RE_LIB(0x005A3260, _getdrive)
 RE_LIB(0x005A32C0, _chdrive)
 RE_LIB(0x005A4600, _getcwd)
-RE_LIB(0x005A1F40, exit)
-RE_LIB(0x005A2D60, clock)
+RE_LIB(0x005A1F40, CRT(exit))
+RE_LIB(0x005A2D60, CRT(clock))
 RE_LIB(0x005A3C30, getenv)
 RE_LIB(0x005A3EE0, _putenv)
 RE_LIB(0x005A4340, _getch)
@@ -103,10 +113,10 @@ RE_LIB(0x0053DE80, jpeg_start_decompress)
 RE_LIB(0x0053E10F, jpeg_read_scanlines)
 
 // ---- DirectX ----
-RE_LIB(0x005BB08A, DirectSoundCreate@12)
-RE_LIB(0x005BB090, DirectSoundEnumerateA@8)
-RE_LIB(0x005BB096, DirectDrawEnumerateExA@12)
-RE_LIB(0x005BB09C, DirectDrawCreate@12)
-RE_LIB(0x005BC438, DirectInputCreateA@16)
+RE_LIB(0x005BB08A, STDCALL(DirectSoundCreate, 12))
+RE_LIB(0x005BB090, STDCALL(DirectSoundEnumerateA, 8))
+RE_LIB(0x005BB096, STDCALL(DirectDrawEnumerateExA, 12))
+RE_LIB(0x005BB09C, STDCALL(DirectDrawCreate, 12))
+RE_LIB(0x005BC438, STDCALL(DirectInputCreateA, 16))
 
 #endif

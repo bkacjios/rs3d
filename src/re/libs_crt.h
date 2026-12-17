@@ -212,11 +212,14 @@ KEEP void* __cdecl re_bsearch(const void* key, const void* base, uint32_t num, u
     return NULL;
 }
 
-#ifdef _WIN32
 // 0059f720, 0059fb70, 005a00f0: the debug heap fills new memory with 0xcd and freed memory with 0xdd, and puts 4 bytes
 // of 0xfd behind every block. The game reads uninitialised memory in places, so the patterns are kept. The guard bytes
 // are not checked on free (the original reports a damaged block in a message box).
 #define RE_GUARD 4
+#ifndef _WIN32
+#include <malloc.h>
+#define _msize malloc_usable_size   // may be more than was asked for
+#endif
 KEEP void* __cdecl re_malloc(uint32_t size)
 {
     if (size > 0xffffffe0u - 0x24)
@@ -224,6 +227,9 @@ KEEP void* __cdecl re_malloc(uint32_t size)
     uint8_t* p = malloc(size + RE_GUARD);
     if (p) {
         memset(p, 0xcd, size);
+#ifndef _WIN32
+        memset(p + size, 0xcd, _msize(p) - size);
+#endif
         memset(p + size, 0xfd, RE_GUARD);
     }
     return p;
@@ -248,13 +254,19 @@ KEEP void* __cdecl re_realloc(void* p, uint32_t size)
     if (size > 0xffffffe0u - 0x24)
         return NULL;
     uint32_t old = (uint32_t)_msize(p);
+#ifndef _WIN32
+    while (old > RE_GUARD && ((uint8_t*)p)[old - 1] != 0xfd)
+        old--;                      // what re_malloc left behind the guard bytes
+#endif
     old = old > RE_GUARD ? old - RE_GUARD : 0;
     uint8_t* q = realloc(p, size + RE_GUARD);
     if (q) {
         if (size > old)
             memset(q + old, 0xcd, size - old);
+#ifndef _WIN32
+        memset(q + size, 0xcd, _msize(q) - size);
+#endif
         memset(q + size, 0xfd, RE_GUARD);
     }
     return q;
 }
-#endif

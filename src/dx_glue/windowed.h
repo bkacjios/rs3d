@@ -5,6 +5,7 @@
 #include "dx_glue/d3d.h"
 
 int windowed_Enabled(void);                     // env RE_WINDOWED=1 (read once)
+int windowed_Fullscreen(void);                  // borderless over the whole screen
 u32 windowed_Setup(void* hwnd);                 // restyle + subclass the main window; returns DDSCL_NORMAL
 HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 bpp, IDirectDrawSurface4** front);
 void windowed_SetPictureSize(u32 width, u32 height); // the window's size, if not that of the surfaces (wide screens)
@@ -16,4 +17,5 @@ void windowed_FitPicture(s32 clientW, s32 clientH, s32 srcW, s32 srcH, s32* x, s
 void windowed_Pace(void);                       // wait for the next refresh
 int  windowed_ShotDue(void);                    // RE_SHOT: the second that is due, or -1
 void windowed_SaveShot(int sec, const u32* rgba, u32 width, u32 height);
+void windowed_WriteBmp(int sec, const u8* bgr, u32 w, u32 h);   // 24 bit, bottom row first
 void windowed_Shutdown(void);                   // before ddraw_Shutdown releases IDirectDraw4

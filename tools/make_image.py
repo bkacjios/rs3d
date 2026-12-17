@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the standalone build's data object from an original ROGUE SQUADRON.EXE.
 
-    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S
+    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf]
 
 OUT.S defines `re_image` (src/re/hook.h): the original .rdata, .data and the zeroed variables behind it, in one piece,
 as long as they are not C variables yet. Every pointer in it (found through the original's relocation table) is
@@ -12,7 +12,7 @@ written as a symbol, so the linker can put it anywhere:
     to the original C library's internals  0xC0000000 + address: nothing uses them; following one is an access violation
 
 The import slots that the source reads by address hold the imported functions. The resources (icon, dialog, version)
-go into .rsrc. The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
+go into .rsrc. With "elf" the object is for the native Linux build: plain symbol names, no resources. The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
 Requires: python3 -m pip install pefile.
 """
 import glob
@@ -35,9 +35,10 @@ IMPORTS = {
 
 
 def main():
-    if len(sys.argv) != 4:
+    elf = sys.argv[4:] == ["elf"]
+    if len(sys.argv) != (5 if elf else 4):
         sys.exit(__doc__)
-    original, src, out = sys.argv[1:]
+    original, src, out = sys.argv[1:4]
     if not os.path.exists(original):
         sys.exit("%s not found: give the path of your ROGUE SQUADRON.EXE (-DRE_ORIGINAL_EXE=...)" % original)
     pe = pefile.PE(original)
@@ -77,7 +78,8 @@ def main():
     for dll in pe.DIRECTORY_ENTRY_IMPORT:
         for i in dll.imports:
             name = (i.name or b"").decode()
-            words[i.address] = IMPORTS.get(name, "0")
+            symbol = IMPORTS.get(name, "0")
+            words[i.address] = symbol[1:].split("@")[0] if elf and name in IMPORTS else symbol
             used.add(name)
     if set(IMPORTS) - used:
         sys.exit("no import of %s" % ", ".join(sorted(set(IMPORTS) - used)))
@@ -99,7 +101,7 @@ def main():
     with open(binary, "wb") as f:
         f.write(body + rbody)
     lines = ["# Made by tools/make_image.py from an original EXE: copyrighted game data, do not publish.",
-             '.section .reimage, "dw"', ".balign 4096", ".globl re_image", "re_image:"]
+             '.section .data.reimage, "aw", @progbits' if elf else '.section .reimage, "dw"', ".balign 4096", ".globl re_image", "re_image:"]
 
     def emit(start, size, patches, skip):
         pos = 0
@@ -114,8 +116,11 @@ def main():
             lines.append('.incbin "%s", %d, %d' % (binary, skip + pos, size - pos))
     emit(START, len(body), {a: ".long " + w for a, w in words.items()}, 0)
     lines.append(".skip %d" % (END - raw_end))
-    lines += ['.section .rsrc, "dw"', ".balign 4", "re_rsrc:"]
-    emit(res.VirtualAddress, len(rbody), {a: ".rva re_rsrc+%#x" % o for a, o in rwords.items()}, len(body))
+    if elf:
+        lines.append('.section .note.GNU-stack, "", @progbits')
+    else:
+        lines += ['.section .rsrc, "dw"', ".balign 4", "re_rsrc:"]
+        emit(res.VirtualAddress, len(rbody), {a: ".rva re_rsrc+%#x" % o for a, o in rwords.items()}, len(body))
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
     print("%s: %d bytes of original data, %s" % (out, END - START, ", ".join("%d %s pointers" % (n, k) for k, n in count.items())))

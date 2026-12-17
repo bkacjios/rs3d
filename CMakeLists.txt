@@ -28,9 +28,17 @@ file(GLOB_RECURSE RE_SOURCES CONFIGURE_DEPENDS
 # exclude it locally with -DRE_EXCLUDE_REGEX='...'.
 set(RE_EXCLUDE_REGEX "\\.wip\\.c$" CACHE STRING "regex of src files to leave out")
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
+if(WIN32)
+    list(FILTER RE_SOURCES EXCLUDE REGEX "/src/linux/")
+    set(RE_STANDALONE_DEFAULT OFF)
+else()
+    # Native Linux: -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake. src/linux has the Windows functions, the window code too.
+    list(FILTER RE_SOURCES EXCLUDE REGEX "/src/dx_glue/windowed\\.c$")
+    set(RE_STANDALONE_DEFAULT ON)
+endif()
 # What to build. OFF: rogue_re.dll, which hooks the original EXE (the reference build). ON: the standalone
 # "Rogue Squadron RE.exe", with the game's data taken from your own copy of the original EXE (tools/make_image.py).
-option(RE_STANDALONE "build the standalone EXE instead of the hook DLL" OFF)
+option(RE_STANDALONE "build the standalone EXE instead of the hook DLL" ${RE_STANDALONE_DEFAULT})
 set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACHE FILEPATH
     "your original ROGUE SQUADRON.EXE (1.2, CD or GOG), for RE_STANDALONE")
 
@@ -48,7 +56,10 @@ option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDA
 option(RE_ENHANCEMENTS "improvements the original never had, such as menus at the chosen resolution" ${RE_STANDALONE})
 #   RE_MODERN_RENDERER  a third renderer beside Glide and Direct3D 6, on bgfx: Direct3D 11/12, OpenGL or Vulkan.
 #             Standalone only, in progress. The game takes -v d3d11, d3d12, opengl or vulkan.
-option(RE_MODERN_RENDERER "renderer on Direct3D 11/12, OpenGL and Vulkan (in progress)" OFF)
+option(RE_MODERN_RENDERER "renderer on Direct3D 11/12, OpenGL and Vulkan (in progress)" ${RE_STANDALONE_DEFAULT})
+if(NOT WIN32 AND NOT (RE_STANDALONE AND RE_MODERN_RENDERER))
+    message(FATAL_ERROR "on Linux there is only the standalone build with RE_MODERN_RENDERER")
+endif()
 if(RE_MODERN_RENDERER AND NOT RE_STANDALONE)
     message(FATAL_ERROR "RE_MODERN_RENDERER needs RE_STANDALONE")
 endif()
@@ -76,6 +87,10 @@ if(RE_STANDALONE)
     target_compile_options(re_third_party PRIVATE -w)
     target_include_directories(re_third_party PRIVATE ${RE_ZLIB_DIR} ${RE_JPEG_DIR})
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(NOT WIN32)
+        include(cmake/linux.cmake)
+        return()
+    endif()
     find_program(RE_DLLTOOL NAMES ${CMAKE_DLLTOOL} i686-w64-mingw32-dlltool REQUIRED)
     set(RE_IFORCE_LIB ${CMAKE_BINARY_DIR}/libiforce2.a)
     add_custom_command(OUTPUT ${RE_IFORCE_LIB}

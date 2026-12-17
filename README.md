@@ -55,7 +55,7 @@ where this code can behave differently from the original.
 |---|---|
 | `src/<dir>/` | the game code, one file per original source file where its name is known; headers sit next to the code and are included by their path from `src/` |
 | `src/re/` | not game code: hook runtime, data access macros (`hook.h`), library replacements and start-up of the standalone EXE, input replay |
-| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER` |
+| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER`; SDL for the native Linux build |
 | `docs/` | how the parts of the game work, file formats, versions, deviations |
 | `types/`, `annotations/` | C types and the names, prototypes and comments of all functions and globals, as applied to Ghidra |
 | `tests/` | differential tests: the original code against ours |
@@ -78,6 +78,22 @@ git submodule update --init                               # standalone EXE
 cmake -S . -B build-exe -G Ninja -DRE_STANDALONE=ON
 cmake --build build-exe                                   # -> build-exe/Rogue Squadron RE.exe
 ```
+
+### Native Linux
+
+A 32-bit Linux program without Wine, over SDL3 (`src/linux/` stands in for the Windows functions). It has the OpenGL and Vulkan
+renderers only, and no force feedback. Needs a 32-bit capable gcc and the 32-bit X11, Wayland, OpenGL, Vulkan and sound
+libraries.
+
+```sh
+git submodule update --init
+cmake -S . -B build-linux -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake
+cmake --build build-linux                                 # -> build-linux/rogue_squadron_re
+cd <the game's folder> && <repo>/build-linux/rogue_squadron_re    # or name the folder in RE_GAME_DIR
+```
+
+It starts in full screen, with `RE_WINDOWED=1` in a window; Alt+Enter switches. `-v vulkan` or `-v opengl` picks the renderer.
+What the Windows version keeps in the registry is in `rogue_re.ini` in the game's folder.
 
 ## Run
 

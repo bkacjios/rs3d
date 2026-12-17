@@ -16,3 +16,7 @@
 	path = third_party/bgfx
 	url = https://github.com/bkaradzic/bgfx
 	shallow = true
+[submodule "third_party/SDL"]
+	path = third_party/SDL
+	url = https://github.com/libsdl-org/SDL
+	shallow = true

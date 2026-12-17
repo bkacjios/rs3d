@@ -20,6 +20,9 @@
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "gsys/gsys.h"
+#ifdef __linux__
+#include "linux/native_window.h"
+#endif
 
 #define g_hMainWnd RE_GLOBAL(0x00796628, HWND)
 
@@ -36,8 +39,10 @@ static const struct Api {
 #define API(name, option, type, s) {name, option, type, vs_game_##s, fs_game_##s, sizeof(vs_game_##s), sizeof(fs_game_##s)}
     API("OpenGL", "opengl", BGFX_RENDERER_TYPE_OPENGL, gl),
     API("Vulkan", "vulkan", BGFX_RENDERER_TYPE_VULKAN, vk),
+#ifdef _WIN32
     API("Direct3D 12", "d3d12", BGFX_RENDERER_TYPE_DIRECT3D12, dx12),
     API("Direct3D 11", "d3d11", BGFX_RENDERER_TYPE_DIRECT3D11, dx11),
+#endif
 };
 enum { API_COUNT = sizeof s_apis / sizeof *s_apis };
 
@@ -217,7 +222,12 @@ static int StartApi(const struct Api* api)
     init.type = api->type;
     init.fallback = false;
     init.reset = s_reset = ResetFlags();
+#ifdef __linux__
+    init.platformData.type = linux_NativeWindow(&init.swapChain.ndt, &init.swapChain.nwh) ?
+        BGFX_NATIVE_WINDOW_HANDLE_TYPE_WAYLAND : BGFX_NATIVE_WINDOW_HANDLE_TYPE_DEFAULT;
+#else
     init.swapChain.nwh = g_hMainWnd;
+#endif
     init.swapChain.width = client.right > 0 ? (u32)client.right : 640;
     init.swapChain.height = client.bottom > 0 ? (u32)client.bottom : 480;
     s_chain = init.swapChain;

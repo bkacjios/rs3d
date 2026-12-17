@@ -76,7 +76,6 @@ static u32 s_winW, s_winH;               // size of the window, see windowed_Set
 static RECT s_lastDst;                   // where the picture was last shown
 static int s_clipped;
 static int s_positioned;
-static LARGE_INTEGER s_lastPresent;
 static int s_fullscreen;                 // borderless over the whole monitor (RE_ENHANCEMENTS)
 static CRITICAL_SECTION s_lock;          // s_front against the WM_PAINT repaint on the window thread
 
@@ -97,6 +96,8 @@ int windowed_Enabled(void)
     }
     return s_enabled;
 }
+
+int windowed_Fullscreen(void) { return s_fullscreen; }
 
 static void UpdateClip(int want)
 {
@@ -132,24 +133,6 @@ static HRESULT_ BltToDesktop(const RECT* dst, IDirectDrawSurface4* src, const RE
     if (IsRectEmpty(&s))
         return 0;
     return s_primary->lpVtbl->Blt(s_primary, (RECT_*)&d, src, (RECT_*)&s, flags, NULL);
-}
-
-// Where a picture goes in the window: as large as fits, in the middle. Full screen, 1280x1024 is 4:3 like on the monitors of
-// the time.
-void windowed_FitPicture(s32 clientW, s32 clientH, s32 srcW, s32 srcH, s32* x, s32* y, s32* w, s32* h)
-{
-    if (s_fullscreen && srcW * 3 < srcH * 4) {
-        srcW = 4;
-        srcH = 3;
-    }
-    *w = clientW;
-    *h = clientH;
-    if (clientW * srcH > clientH * srcW)
-        *w = clientH * srcW / srcH;
-    else
-        *h = clientW * srcH / srcW;
-    *x = (clientW - *w) / 2;
-    *y = (clientH - *h) / 2;
 }
 
 // Blit the whole front buffer to the window's client area. `flags` DDBLT_WAIT from the game thread; 0 from
@@ -429,58 +412,11 @@ void windowed_ReleaseDevice(void)
     LeaveCriticalSection(&s_lock);
 }
 
-// Full screen, Flip with DDFLIP_WAIT waits for the vertical blank (the game's frame limiter when vsync is on).
-// An offscreen flip and a windowed Blt do not, so with vsync pace the presents to the display refresh rate.
-void windowed_Pace(void)
-{
-    static LARGE_INTEGER freq;
-    static LONGLONG period;
-    if (!period) {
-        DEVMODEA dm;
-        memset(&dm, 0, sizeof(dm));
-        dm.dmSize = sizeof(dm);
-        u32 hz = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) ? dm.dmDisplayFrequency : 0;
-        if (hz < 30 || hz > 240)
-            hz = 60;
-        QueryPerformanceFrequency(&freq);
-        period = freq.QuadPart / hz;
-    }
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    LONGLONG due = s_lastPresent.QuadPart + period;
-    if (s_lastPresent.QuadPart && now.QuadPart < due) {
-        LONGLONG ms = (due - now.QuadPart) * 1000 / freq.QuadPart;
-        if (ms > 2)
-            Sleep((DWORD)(ms - 2));
-        do {
-            QueryPerformanceCounter(&now);
-        } while (now.QuadPart < due);
-        s_lastPresent.QuadPart = due;
-    } else {
-        s_lastPresent = now;
-    }
-}
-
 void windowed_PresentFlip(u32 vsync)
 {
     if (vsync)
         windowed_Pace();
     windowed_Present();
-}
-
-// Screenshots without a virtual desktop: env RE_SHOT = "SEC[,SEC...]" (seconds after process start) and
-// RE_SHOT_PATH = file prefix. At the first present at or after each time the front buffer is written to
-// "<prefix>.<SEC>s.bmp" (24-bit). tools/run_game.sh --shot sets both and converts the files to PNG.
-static int s_shotTimes[16], s_shotCount = -1, s_shotNext;
-
-static double SecondsSinceStart(void)
-{
-    FILETIME created, exited, kernel, user, now;
-    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
-    GetSystemTimeAsFileTime(&now);
-    ULARGE_INTEGER a = {{created.dwLowDateTime, created.dwHighDateTime}};
-    ULARGE_INTEGER b = {{now.dwLowDateTime, now.dwHighDateTime}};
-    return (double)(b.QuadPart - a.QuadPart) / 1e7;
 }
 
 static u32 Channel(u32 px, u32 mask)   // the masked channel scaled to 0..255
@@ -493,8 +429,6 @@ static u32 Channel(u32 px, u32 mask)   // the masked channel scaled to 0..255
     u32 max = mask >> shift;
     return ((px & mask) >> shift) * 255 / max;
 }
-
-static void WriteBmp(int sec, const u8* bgr, u32 w, u32 h);   // 24 bit, bottom row first
 
 static void SaveShot(int sec)   // s_lock held
 {
@@ -522,60 +456,7 @@ static void SaveShot(int sec)   // s_lock held
     s_front->lpVtbl->Unlock(s_front, NULL);
     if (!out)
         return;
-    WriteBmp(sec, out, w, h);
-    free(out);
-}
-
-static void WriteBmp(int sec, const u8* bgr, u32 w, u32 h)
-{
-    const u32 row = (w * 3 + 3) & ~3u;
-    char path[MAX_PATH];
-    wsprintfA(path, "%s.%ds.bmp", getenv("RE_SHOT_PATH"), sec);
-    BITMAPFILEHEADER fh = {0x4d42, (DWORD)(sizeof fh + sizeof(BITMAPINFOHEADER) + row * h), 0, 0,
-                           (DWORD)(sizeof fh + sizeof(BITMAPINFOHEADER))};
-    BITMAPINFOHEADER ih = {sizeof ih, (LONG)w, (LONG)h, 1, 24, BI_RGB, row * h, 0, 0, 0, 0};
-    HANDLE f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-    if (f != INVALID_HANDLE_VALUE) {
-        DWORD n;
-        WriteFile(f, &fh, sizeof fh, &n, NULL);
-        WriteFile(f, &ih, sizeof ih, &n, NULL);
-        WriteFile(f, bgr, row * h, &n, NULL);
-        CloseHandle(f);
-        re_Log("windowed: screenshot %s\n", path);
-    }
-}
-
-int windowed_ShotDue(void)
-{
-    if (s_shotCount < 0) {
-        s_shotCount = 0;
-        const char* list = getenv("RE_SHOT");
-        while (list && *list && s_shotCount < 16) {
-            s_shotTimes[s_shotCount++] = atoi(list);
-            list = strchr(list, ',');
-            list = list ? list + 1 : NULL;
-        }
-    }
-    if (s_shotNext < s_shotCount && SecondsSinceStart() >= s_shotTimes[s_shotNext])
-        return s_shotTimes[s_shotNext++];
-    return -1;
-}
-
-void windowed_SaveShot(int sec, const u32* rgba, u32 width, u32 height)
-{
-    const u32 row = (width * 3 + 3) & ~3u;
-    u8* out = getenv("RE_SHOT_PATH") ? malloc(row * height) : NULL;
-    if (!out)
-        return;
-    for (u32 y = 0; y < height; y++) {
-        u8* dst = out + (height - 1 - y) * row;
-        for (u32 x = 0; x < width; x++, rgba++, dst += 3) {
-            dst[0] = (u8)(*rgba >> 16);
-            dst[1] = (u8)(*rgba >> 8);
-            dst[2] = (u8)*rgba;
-        }
-    }
-    WriteBmp(sec, out, width, height);
+    windowed_WriteBmp(sec, out, w, h);
     free(out);
 }
 
