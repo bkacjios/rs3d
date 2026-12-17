@@ -18,6 +18,7 @@
 #include "re/hook.h"
 #include "musyx/sal_mix.h"
 
+#include <cpuid.h>
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
@@ -433,7 +434,7 @@ RE_FUNC(0x005A00F0, void, __cdecl, sal_free, (void* p));
 uint8_t __cdecl hwCpuHasMMX(void)
 {
     unsigned a, b, c, d;
-    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1));
+    __cpuid(1, a, b, c, d);
     return (d & 0x800000) != 0;
 }
 RE_HOOK(0x00599DA2, hwCpuHasMMX);

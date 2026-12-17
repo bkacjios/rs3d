@@ -3,17 +3,19 @@
 // libgsm (no saturation in the lattice filter, de-emphasis in an int), so every shift and truncation is kept.
 #include "musyx/lib.h"
 
-// 005bc440: forward byte copy (callers may overlap)
+#include <string.h>
+
+// 005bc440
 void __fastcall Gsm_MemCpy(u8* dst, u8* src, u32 n)
 {
-    __asm__ volatile("rep movsb" : "+D"(dst), "+S"(src), "+c"(n) : : "memory");
+    memcpy(dst, src, n);
 }
 RE_HOOK(0x005BC440, Gsm_MemCpy);
 
 // 005bc48d
 void __fastcall Gsm_MemSet(u8* dst, u8 val, u32 n)
 {
-    __asm__ volatile("rep stosb" : "+D"(dst), "+c"(n) : "a"(val) : "memory");
+    memset(dst, val, n);
 }
 RE_HOOK(0x005BC48D, Gsm_MemSet);
 
@@ -88,7 +90,7 @@ RE_HOOK(0x005BCAEC, Gsm_Finish);
 // 005bef13
 void __fastcall Gsm_MemZero(u8* dst, u32 n)
 {
-    __asm__ volatile("rep stosb" : "+D"(dst), "+c"(n) : "a"(0) : "memory");
+    memset(dst, 0, n);
 }
 RE_HOOK(0x005BEF13, Gsm_MemZero);
 

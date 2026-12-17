@@ -68,8 +68,8 @@ void __cdecl LecMain_LogMemory(const char* where)
 RE_HOOK(0x004EA1E6, LecMain_LogMemory);
 
 // 004ea239: byte copy by increasing alignment (1, 2, 4, then 8 byte moves through the FPU), written
-// in assembly in the original (all registers preserved). The FPU moves convert signalling NaN bit
-// patterns to quiet ones, as the original does.
+// in assembly in the original (all registers preserved). Original quirk: the FPU turns 8 bytes that
+// look like a signalling NaN into a quiet one (sets bit 51), so such data is not copied exactly.
 void __cdecl LecMain_CopyBytes(void* dstv, void* srcv, s32 n)
 {
     u8* dst = dstv;
@@ -98,7 +98,11 @@ void __cdecl LecMain_CopyBytes(void* dstv, void* srcv, s32 n)
                 u8* end = (u8*)(((uintptr_t)dst + n) & ~(uintptr_t)7);
                 n &= 7;
                 while (dst != end) {
-                    __asm__ volatile("fldl (%1)\n\tfstpl (%0)" : : "r"(dst), "r"(src) : "memory", "st");
+                    unsigned long long v;
+                    memcpy(&v, src, 8);
+                    if ((v & 0x7FFFFFFFFFFFFFFFull) > 0x7FF0000000000000ull)
+                        v |= 0x0008000000000000ull;
+                    memcpy(dst, &v, 8);
                     src += 8;
                     dst += 8;
                 }
