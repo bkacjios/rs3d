@@ -15,6 +15,10 @@ void re_Log(const char* fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf - 2, fmt, ap);
     va_end(ap);
+    // Some callers end the message with a newline themselves: drop it, so that each message ends with exactly one.
+    size_t len = strlen(buf);
+    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
+        buf[--len] = '\0';
     strcat(buf, "\n");
 
     OutputDebugStringA(buf);
