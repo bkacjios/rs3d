@@ -596,6 +596,11 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
     if (!s_window) {
         re_Log("window: %s", SDL_GetError());
     } else {
+        extern const u8 re_icon[32 * 32 * 4] __asm__("re_icon");   // tools/make_image.py
+        SDL_Surface* icon = SDL_CreateSurfaceFrom(32, 32, SDL_PIXELFORMAT_RGBA32, (void*)re_icon, 32 * 4);
+        if (!SDL_SetWindowIcon(s_window, icon))
+            re_Log("window: no icon: %s", SDL_GetError());   // not every Wayland desktop takes one from a program
+        SDL_DestroySurface(icon);
         CountDisplays();
         u32 w = (u32)s_wantW, h = (u32)s_wantH;
         int maximized = 0;

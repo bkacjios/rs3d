@@ -12,7 +12,8 @@ written as a symbol, so the linker can put it anywhere:
     to the original C library's internals  0xC0000000 + address: nothing uses them; following one is an access violation
 
 The import slots that the source reads by address hold the imported functions. The resources (icon, dialog, version)
-go into .rsrc. With "elf" the object is for the native Linux build: plain symbol names, no resources. The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
+go into .rsrc. With "elf" the object is for the native Linux build: plain symbol names, and instead of the
+resources only the icon, as `re_icon` (32x32 RGBA). The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
 Requires: python3 -m pip install pefile.
 """
 import glob
@@ -22,6 +23,8 @@ import struct
 import sys
 
 import pefile
+
+import exe_icon
 
 TIMESTAMP = 0x3777F753   # v1.0 CD, update 1.2, GOG and Steam
 BASE, START, END = 0x400000, 0x5BF000, 0x7E0274
@@ -100,6 +103,11 @@ def main():
     rbody = image[res.VirtualAddress:res.VirtualAddress + res.Misc_VirtualSize]
     with open(binary, "wb") as f:
         f.write(body + rbody)
+        if elf:
+            w, h, icon = exe_icon.rgba(pe)
+            if (w, h) != (32, 32):
+                sys.exit("the icon is %dx%d" % (w, h))
+            f.write(icon)
     lines = ["# Made by tools/make_image.py from an original EXE: copyrighted game data, do not publish.",
              '.section .data.reimage, "aw", @progbits' if elf else '.section .reimage, "dw"', ".balign 4096", ".globl re_image", "re_image:"]
 
@@ -117,6 +125,8 @@ def main():
     emit(START, len(body), {a: ".long " + w for a, w in words.items()}, 0)
     lines.append(".skip %d" % (END - raw_end))
     if elf:
+        lines += ['.section .rodata.reicon, "a", @progbits', ".balign 4", ".globl re_icon", "re_icon:",
+                  '.incbin "%s", %d, %d' % (binary, len(body) + len(rbody), len(icon))]
         lines.append('.section .note.GNU-stack, "", @progbits')
     else:
         lines += ['.section .rsrc, "dw"', ".balign 4", "re_rsrc:"]

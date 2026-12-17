@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Packs the native Linux build as an AppImage (cmake -DRE_APPIMAGE=ON). Needs mksquashfs, objdump, strip, pefile and Pillow.
+"""Packs the native Linux build as an AppImage (cmake -DRE_APPIMAGE=ON). Needs mksquashfs, objdump, strip and pefile.
 usage: make_appimage.py PROGRAM ORIGINAL_EXE GAME_DIR RUNTIME OUT
 GAME_DIR: the folder with BUNDLE.000 and DATA, to pack the game's data too; "" leaves it out."""
-import io, os, re, shutil, struct, subprocess, sys
+import os, re, shutil, subprocess, sys
 from pathlib import Path
+
+import pefile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import exe_icon
 
 OLDEST_GLIBC = (2, 39)       # SteamOS 3.6
 DATA = 'BUNDLE.000 BUNDLE.001 BUNDLE.002 BUNDLE.003 DATA/BUNDLE.000 DATA/BUNDLE.001 DATA/OUT/DATA.HDR DATA/OUT/DATA.DAT'.split()
@@ -25,25 +30,7 @@ def check_glibc(f):
 
 
 def icon(exe, out):
-    import pefile
-    from PIL import Image
-    pe = pefile.PE(str(exe), fast_load=True)
-    pe.parse_data_directories([pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_RESOURCE']])
-    res = {}
-    for t in pe.DIRECTORY_ENTRY_RESOURCE.entries:
-        for e in t.directory.entries if t.id in (3, 14) else ():
-            d = e.directory.entries[0].data.struct
-            res[t.id, e.id] = pe.get_data(d.OffsetToData, d.Size)
-    group = next(v for (t, _), v in sorted(res.items()) if t == 14)
-    n = struct.unpack_from('<H', group, 4)[0]
-    head, body = bytearray(struct.pack('<3H', 0, 1, n)), b''
-    for i in range(n):
-        entry = group[6 + 14 * i:20 + 14 * i]
-        head += entry[:12] + struct.pack('<I', 6 + 16 * n + len(body))
-        body += res[3, struct.unpack_from('<H', entry, 12)[0]]
-    im = Image.open(io.BytesIO(bytes(head) + body))
-    im.size = max(im.info['sizes'])
-    im.convert('RGBA').resize((256, 256), Image.Resampling.NEAREST).save(out)
+    out.write_bytes(exe_icon.png(*exe_icon.rgba(pefile.PE(exe)), scale=8))
 
 
 def find(folder, path):

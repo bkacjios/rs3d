@@ -108,8 +108,7 @@ cmake --build build-appimage                              # -> build-appimage/Ro
 ```
 
 One file with the game's data from `RE_APPIMAGE_GAME_DIR` (default: the folder of `RE_ORIGINAL_EXE`), so never publish it. With
-`-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`, and `python3` with `pefile`
-and `Pillow`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's 32-bit graphics,
+`-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's 32-bit graphics,
 sound and X11 libraries. Settings and saves are in `~/.local/share/rogue-squadron-re`.
 
 ## Run

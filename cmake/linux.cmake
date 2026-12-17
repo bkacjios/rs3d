@@ -20,7 +20,7 @@ set(RE_IMAGE ${CMAKE_BINARY_DIR}/re_image.S)
 add_custom_command(OUTPUT ${RE_IMAGE}
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
         ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} elf
-    DEPENDS tools/make_image.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
+    DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
 set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
 target_sources(rogue_re PRIVATE ${RE_IMAGE})
 
@@ -51,6 +51,6 @@ if(RE_APPIMAGE)
     add_custom_command(OUTPUT ${RE_APPIMAGE_FILE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/appimage/make_appimage.py $<TARGET_FILE:rogue_re>
             ${RE_ORIGINAL_EXE} "${RE_APPIMAGE_GAME_DIR}" ${RE_APPIMAGE_RUNTIME} ${RE_APPIMAGE_FILE}
-        DEPENDS rogue_re tools/appimage/make_appimage.py tools/appimage/AppRun VERBATIM)
+        DEPENDS rogue_re tools/appimage/make_appimage.py tools/appimage/AppRun tools/exe_icon.py VERBATIM)
     add_custom_target(appimage ALL DEPENDS ${RE_APPIMAGE_FILE})
 endif()

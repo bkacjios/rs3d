@@ -119,7 +119,7 @@ if(RE_STANDALONE)
     add_custom_command(OUTPUT ${RE_IMAGE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
             ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE}
-        DEPENDS tools/make_image.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
+        DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
     set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
     target_sources(rogue_re PRIVATE ${RE_IMAGE} ${RE_IFORCE_LIB})
     if(RE_MODERN_RENDERER)

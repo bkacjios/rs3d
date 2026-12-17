@@ -97,7 +97,11 @@ u8 __fastcall gsys_CreateMainWindow(const char* title)
     wc->cbClsExtra = 0;
     wc->cbWndExtra = 0;
     wc->hInstance = g_hInstance;
+#ifdef RE_ENHANCEMENTS
+    wc->hIcon = LoadIconA(g_hInstance, MAKEINTRESOURCEA(101));   // the EXE's own
+#else
     wc->hIcon = LoadIconA(NULL, MAKEINTRESOURCEA(0x7f00));
+#endif
     wc->hCursor = LoadCursorA(NULL, MAKEINTRESOURCEA(0x7f00));
     wc->hbrBackground = ((HBRUSH)(GetStockObject(4)));
     wc->lpszMenuName = NULL;
