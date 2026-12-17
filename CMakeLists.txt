@@ -47,7 +47,7 @@ option(RE_GOG "the two patches of the GOG/Steam EXE" ${RE_STANDALONE})
 option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDALONE})
 option(RE_ENHANCEMENTS "improvements the original never had, such as menus at the chosen resolution" ${RE_STANDALONE})
 #   RE_MODERN_RENDERER  a third renderer beside Glide and Direct3D 6, on bgfx: Direct3D 11/12, OpenGL or Vulkan.
-#             Standalone only. In progress: so far it only adds the library.
+#             Standalone only, in progress. The game takes -v d3d11, d3d12, opengl or vulkan.
 option(RE_MODERN_RENDERER "renderer on Direct3D 11/12, OpenGL and Vulkan (in progress)" OFF)
 if(RE_MODERN_RENDERER AND NOT RE_STANDALONE)
     message(FATAL_ERROR "RE_MODERN_RENDERER needs RE_STANDALONE")
