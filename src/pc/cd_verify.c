@@ -34,7 +34,11 @@ typedef int (__cdecl *FileLengthFn)(int file);
 // RE_GOG: the check is always skipped, as in the GOG/Steam EXE.
 void __cdecl CD_VerifyDisc()
 {
+#ifdef RE_FIXES
+    char path[128];   // "Source Dir" may fill 80 bytes by itself (GOG's default folder: 70), and "Rogue\Data\" is added to it
+#else
     char path[80];
+#endif
     wor_SetDiskMessage(STR(RE_ADDR(0x0060DD4C)));          // "TXT_REINSERT_CD ..."
 
 #ifdef RE_GOG
