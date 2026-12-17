@@ -330,6 +330,16 @@ static void UpdateSize(void)
     }
 }
 
+// Borderless over the only screen the mouse cannot be anywhere else. Without a mouse, as on a Steam Deck, SDL may never report
+// that it entered the window.
+static volatile int s_oneDisplay;
+static void CountDisplays(void)
+{
+    int n = 0;
+    SDL_free(SDL_GetDisplays(&n));
+    s_oneDisplay = n == 1;
+}
+
 static void SDLCALL ApplyCapture(void* unused)
 {
     (void)unused;
@@ -356,7 +366,7 @@ int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
     pthread_mutex_lock(&s_mouseLock);
     *x = (s32)(s_cursorX * density);
     *y = (s32)(s_cursorY * density);
-    *inside = s_capture || s_cursorInside;
+    *inside = s_capture || s_cursorInside || (s_fullscreen > 0 && s_oneDisplay);
     pthread_mutex_unlock(&s_mouseLock);
     *w = s_width;
     *h = s_height;
@@ -435,6 +445,8 @@ static void Event(const SDL_Event* e)
     }
     case SDL_EVENT_WINDOW_MOUSE_ENTER: s_cursorInside = 1; break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: s_cursorInside = 0; break;
+    case SDL_EVENT_DISPLAY_ADDED:
+    case SDL_EVENT_DISPLAY_REMOVED: CountDisplays(); break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: Focus(1); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST: Focus(0); break;
     case SDL_EVENT_WINDOW_MINIMIZED: s_minimized = 1; break;
@@ -584,6 +596,7 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
     if (!s_window) {
         re_Log("window: %s", SDL_GetError());
     } else {
+        CountDisplays();
         u32 w = (u32)s_wantW, h = (u32)s_wantH;
         int maximized = 0;
         modern_SavedWindow(&w, &h, &maximized);

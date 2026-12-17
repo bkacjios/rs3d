@@ -31,3 +31,26 @@ set_target_properties(rogue_re PROPERTIES OUTPUT_NAME rogue_squadron_re POSITION
 target_compile_options(rogue_re PRIVATE -fno-pie)
 target_link_options(rogue_re PRIVATE -no-pie -static-libgcc -static-libstdc++)
 target_link_libraries(rogue_re PRIVATE re_third_party re_bgfx SDL3::SDL3-static m pthread dl)
+
+# One file for other computers, such as the Steam Deck: tools/appimage.
+if(RE_APPIMAGE)
+    target_compile_definitions(rogue_re PRIVATE RE_APPIMAGE)
+    # no marks that only glibc 2.42 and later know
+    include(CheckLinkerFlag)
+    foreach(flag --no-gnu-tls-tag --no-gnu2-tls-tag)
+        string(MAKE_C_IDENTIFIER "RE_LD${flag}" has)
+        check_linker_flag(C "-Wl,${flag}" ${has})
+        if(${has})
+            target_link_options(rogue_re PRIVATE "-Wl,${flag}")
+        endif()
+    endforeach()
+    set(RE_APPIMAGE_RUNTIME ${CMAKE_BINARY_DIR}/appimage-runtime-x86_64)
+    file(DOWNLOAD https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 ${RE_APPIMAGE_RUNTIME}
+        EXPECTED_HASH SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d)
+    set(RE_APPIMAGE_FILE "${CMAKE_BINARY_DIR}/Rogue_Squadron_3D-x86_64.AppImage")
+    add_custom_command(OUTPUT ${RE_APPIMAGE_FILE}
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/appimage/make_appimage.py $<TARGET_FILE:rogue_re>
+            ${RE_ORIGINAL_EXE} "${RE_APPIMAGE_GAME_DIR}" ${RE_APPIMAGE_RUNTIME} ${RE_APPIMAGE_FILE}
+        DEPENDS rogue_re tools/appimage/make_appimage.py tools/appimage/AppRun VERBATIM)
+    add_custom_target(appimage ALL DEPENDS ${RE_APPIMAGE_FILE})
+endif()

@@ -100,6 +100,18 @@ cd <the game's folder> && <repo>/build-linux/rogue_squadron_re    # or name the 
 It starts borderless over the whole screen or as chosen on the video page, with `RE_WINDOWED=1` in a window; Alt+Enter or F11 switches. `-v vulkan` or `-v opengl` picks the renderer.
 What the Windows version keeps in the registry is in `rogue_re.ini` in the game's folder.
 
+#### AppImage, for the Steam Deck
+
+```sh
+cmake -S . -B build-appimage -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake -DRE_APPIMAGE=ON
+cmake --build build-appimage                              # -> build-appimage/Rogue_Squadron_3D-x86_64.AppImage
+```
+
+One file with the game's data from `RE_APPIMAGE_GAME_DIR` (default: the folder of `RE_ORIGINAL_EXE`), so never publish it. With
+`-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`, and `python3` with `pefile`
+and `Pillow`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's 32-bit graphics,
+sound and X11 libraries. Settings and saves are in `~/.local/share/rogue-squadron-re`.
+
 ## Run
 
 ```sh

@@ -60,6 +60,14 @@ option(RE_ENHANCEMENTS "improvements the original never had, such as menus at th
 #             are in rogue_re.ini in the game's folder, not in the registry. Standalone with RE_MODERN_RENDERER only.
 option(RE_SDL "SDL3 in place of the old Windows interfaces (in progress)" ${RE_STANDALONE_DEFAULT})
 option(RE_MODERN_RENDERER "renderer on Direct3D 11/12, OpenGL and Vulkan (in progress)" ${RE_SDL})
+#   RE_APPIMAGE  Linux only: packs the program as an AppImage, for the Steam Deck for example. With the game's data from
+#             RE_APPIMAGE_GAME_DIR; if that is empty, the AppImage looks for the data in the folder it is in.
+option(RE_APPIMAGE "pack the Linux build as an AppImage" OFF)
+cmake_path(GET RE_ORIGINAL_EXE PARENT_PATH RE_GAME_DIR_DEFAULT)
+set(RE_APPIMAGE_GAME_DIR "${RE_GAME_DIR_DEFAULT}" CACHE STRING "the folder with BUNDLE.000 and DATA to pack, or empty")
+if(RE_APPIMAGE AND WIN32)
+    message(FATAL_ERROR "RE_APPIMAGE needs the Linux build: -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake")
+endif()
 if(NOT WIN32 AND NOT (RE_STANDALONE AND RE_MODERN_RENDERER AND RE_SDL))
     message(FATAL_ERROR "on Linux there is only the standalone build with RE_MODERN_RENDERER and RE_SDL")
 endif()
