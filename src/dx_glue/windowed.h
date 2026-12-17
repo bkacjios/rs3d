@@ -32,6 +32,7 @@ void windowed_Resize(u32 width, u32 height);    // the window, to a picture of t
 void windowed_FitPicture(s32 clientW, s32 clientH, s32 srcW, s32 srcH, s32* x, s32* y, s32* w, s32* h);
 void windowed_CaptureMouse(int on);             // RE_ENHANCEMENTS: keep the system cursor in the window (missions)
 int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside); // system cursor in the client area of w x h; 0: no focus
+void windowed_MoveCursor(s32 x, s32 y);         // put it there, in the same units
 void windowed_Pace(void);                       // wait for the next refresh
 void windowed_WaitFrame(f32 seconds);           // RE_ENHANCEMENTS: wait until this long after the last call's frame
 int  windowed_ShotDue(void);                    // RE_SHOT: the second that is due, or -1

@@ -362,6 +362,29 @@ int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
     *h = s_height;
     return 1;
 }
+
+static void WarpCursor(void* unused)
+{
+    (void)unused;
+    pthread_mutex_lock(&s_mouseLock);
+    const float x = s_cursorX, y = s_cursorY;
+    pthread_mutex_unlock(&s_mouseLock);
+    SDL_WarpMouseInWindow(s_window, x, y);
+}
+
+void windowed_MoveCursor(s32 x, s32 y)
+{
+    float density = s_window ? SDL_GetWindowPixelDensity(s_window) : 0;
+    if (!s_window)
+        return;
+    if (density <= 0)
+        density = 1;
+    pthread_mutex_lock(&s_mouseLock);
+    s_cursorX = (float)x / density;
+    s_cursorY = (float)y / density;
+    pthread_mutex_unlock(&s_mouseLock);
+    SDL_RunOnMainThread(WarpCursor, NULL, false);
+}
 #endif
 
 static void Focus(int on)

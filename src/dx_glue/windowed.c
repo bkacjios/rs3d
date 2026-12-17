@@ -724,6 +724,13 @@ int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
     *inside = PtInRect(&r, p);
     return 1;
 }
+
+void windowed_MoveCursor(s32 x, s32 y)
+{
+    POINT p = {x, y};
+    if (s_hwnd && ClientToScreen(s_hwnd, &p))
+        SetCursorPos(p.x, p.y);
+}
 #endif
 
 void windowed_SetPictureSize(u32 width, u32 height)

@@ -325,6 +325,10 @@ RE_HOOK(0x004E95BE, MouseMod_Poll);
 // The shell's cursor is where the system cursor is, in place of adding up DirectInput's deltas: the mouse need not be confined
 // to the window and moves at the desktop's speed. Beside the picture it stays at the edge. A button counts only if it was
 // pressed over the window, not on its caption.
+// The arrow keys put the shell's cursor on the next button (MouseMod_SetPosition). The system cursor is moved there too, and
+// if it cannot be (it is beside the window), the shell's stays on the button until the mouse moves.
+static s32 s_systemX = -1, s_systemY = -1;   // system cursor when the shell's followed it last; -1: follow in any case
+
 static void FollowSystemCursor(s32* nx, s32* ny, GsysMouseState* src)
 {
     static int pressedInside;
@@ -341,13 +345,36 @@ static void FollowSystemCursor(s32* nx, s32* ny, GsysMouseState* src)
     if (w > 0 && h > 0) {
         cx = cx < x ? x : cx >= x + w ? x + w - 1 : cx;
         cy = cy < y ? y : cy >= y + h ? y + h - 1 : cy;
-        *nx = (cx - x) * g_MouseClampW / w;
-        *ny = (cy - y) * g_MouseClampH / h;
+        cx = (cx - x) * g_MouseClampW / w;
+        cy = (cy - y) * g_MouseClampH / h;
+        if (cx != s_systemX || cy != s_systemY) {
+            *nx = s_systemX = cx;
+            *ny = s_systemY = cy;
+        } else {                             // nor by DirectInput's deltas
+            *nx = g_MouseX;
+            *ny = g_MouseY;
+        }
     }
     if (src->buttons == 0)
         pressedInside = inside;
     else if (!pressedInside)
         src->buttons = 0;
+}
+
+static void MoveSystemCursor(void)
+{
+    s32 cx, cy, cw, ch, x, y, w, h;
+    int inside;
+    if (!windowed_Enabled() || re_ReplayActive() || !windowed_CursorPos(&cx, &cy, &cw, &ch, &inside) || !inside)
+        return;
+    windowed_FitPicture(cw, ch, menuScale_Width(), menuScale_Height(), &x, &y, &w, &h);
+    if (w <= 0 || h <= 0)
+        return;
+    cx = (g_MouseX * w + g_MouseClampW - 1) / g_MouseClampW;   // rounded up: FollowSystemCursor gets the same back
+    cy = (g_MouseY * h + g_MouseClampH - 1) / g_MouseClampH;
+    windowed_MoveCursor(x + cx, y + cy);
+    s_systemX = cx * g_MouseClampW / w;
+    s_systemY = cy * g_MouseClampH / h;
 }
 #endif
 
@@ -435,6 +462,9 @@ s32 __cdecl MouseMod_Open(s32 width, s32 height)
     g_MouseVisStack[0] = 0;
     g_MouseVisTop = 0;
     MouseMod_SetCursor(0);
+#ifdef RE_ENHANCEMENTS
+    s_systemX = s_systemY = -1;
+#endif
     MouseMod_SetPosition(0, 0, -1);
     g_MouseMoved = 0;
     return 0;
@@ -467,6 +497,10 @@ void __cdecl MouseMod_SetPosition(s32 x, s32 y, s32 buttons)   // 004e9993
     if (buttons != -1)
         g_MouseButtons = (u32)buttons;
     g_MouseDirty = 1;
+#ifdef RE_ENHANCEMENTS
+    if (s_systemX >= 0)                      // not when the shell opens: its cursor goes to the system's then
+        MoveSystemCursor();
+#endif
 }
 RE_HOOK(0x004E9993, MouseMod_SetPosition);
 
