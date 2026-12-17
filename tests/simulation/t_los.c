@@ -25,11 +25,11 @@ int main(int argc,char**argv){
       if(r1!=r2||memcmp(&a,&b,sizeof a)){ if(bad++<8) printf("ray %d: orig %d new %d  from %g %g %g delta %g %g %g dist %g %g\n",i,r1,r2,p.x,p.y,p.z,d.x,d.y,d.z,a.dist,b.dist); }
     } }
   // the height queries, inside and outside the map
-  typedef f32(__cdecl* HeightFn)(f32,f32,void*,void*); long hb=0; f32 worst=0;
+  typedef f32(__cdecl* HeightFn)(f32,f32,void*,void*); long hb=0; volatile f32 worst=0;
   for(int cw=0;cw<2;cw++){ setcw(cw?0x007f:0x027f); for(int i=0;i<n;i++){ f32 x=frnd(-39.5f,39.5f), z=frnd(-39.5f,39.5f);
     for(int k=0;k<2;k++){ u8 a[64],b[64]; memset(a,0x55,64); memset(b,0x55,64);
       f32 r1=((HeightFn)(k?0x4C8FB1:0x4C8BA0))(x,z,cache,a), r2=(k?(HeightFn)World_GetHeightEx:(HeightFn)World_GetHeight)(x,z,cache,b);
-      int far=memcmp(&r1,&r2,4)!=0; for(int q=0;q<16;q++){ f32 d=fabsf(((f32*)a)[q]-((f32*)b)[q]); if(d>(k?2.5e-7f:0.0f)) far=1; if(d>worst) worst=d; }
-      if(far){ if(hb++<4) printf("height%s %g %g: orig %.9g new %.9g\n",k?"Ex":"",x,z,r1,r2); } } } }
+      int far=memcmp(&r1,&r2,4)!=0; for(int q=0;q<16;q++){ if(!memcmp(a+4*q,b+4*q,4)) continue; f32 d=fabsf(((f32*)a)[q]-((f32*)b)[q]); if(!(d<=(k?2.5e-7f:0.0f))) far=1; if(d>worst) worst=d; }
+      if(far){ if(hb++<4) { printf("height%s %g %g: %.9g %.9g;",k?"Ex":"",x,z,r1,r2); for(int q=0;q<8;q++) printf(" %g/%g",((f32*)a)[q],((f32*)b)[q]); puts(""); }; } } } }
   printf("heights: %ld bad of %d, largest difference %g (the smooth normal of World_GetHeightEx may differ in the last digit)\n",hb,4*n,worst);
   printf("%ld clear, %ld blocked, %d bad\n",hits[0],hits[1],bad); return bad!=0||hb!=0; }
