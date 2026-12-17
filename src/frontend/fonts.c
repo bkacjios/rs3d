@@ -651,7 +651,7 @@ void __cdecl FontFade_Update(FontFade* fade, f32 scale, f32 dt)
     Font_GetLayer(fade->font, fade->layer);
     Font_GetLayer(fade->font, (u16)(fade->layer + 1));
     if (fade->direction != 0) {
-        f32 step = (f32)((int)fade->direction * (u32)fade->rate);
+        f32 step = (f32)(fade->direction * (int)fade->rate);
         fade->alpha = step * dt * 30.0f + fade->alpha;
         if (fade->alpha < 0.0f || !(fade->alpha <= 255.0f)) {
             fade->direction = 0;
