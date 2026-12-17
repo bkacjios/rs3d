@@ -9,6 +9,10 @@
 #include "craft/craft_anim.h"     // hal_MtxAddTranslation
 #include "craft/cockpit_view.h"   // Cockpit_FindNamed
 #include "main/renderfx.h"       // ParticleEmitterParams
+#ifdef RE_ENHANCEMENTS
+#include <string.h>
+#include "pc/option_pages.h"     // master volume
+#endif
 
 typedef struct Radar Radar;     // radar.c
 Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx);
@@ -217,12 +221,57 @@ static inline void Hud_PushNode(void** head, void* node)
     *head = n;
 }
 
+#ifdef RE_ENHANCEMENTS
+// The audio menu (2) has a master volume above the other three. Its table is the original's with five rows more; they do not
+// fit into Hud.menuSpr, so the sprites of all menus are here.
+enum { AUDIO_ROWS = 21, MASTER_ROWS = 5, MASTER_AT = 2, VOLUME_MASTER = 3, TEXT_MASTER = 0x7fff };
+static HudSprite s_menuSpr[20];
+#define MENU_SPR(h) s_menuSpr
+
+static HudMenuItem* Hud_AudioItems(void)
+{
+    static const HudMenuItem master[MASTER_ROWS] = {
+        {0x4201, TEXT_MASTER, VOLUME_MASTER}, {0x4400, VOLUME_MASTER, 0}, {0x4800, VOLUME_MASTER, 0},
+        {0x4800, VOLUME_MASTER, 1}, {0x1000, 1, 0}};
+    static HudMenuItem items[AUDIO_ROWS + MASTER_ROWS];
+    // Copied each time: Hud_Draw changes a row of the original.
+    memcpy(items, g_HudMenuAudio, MASTER_AT * sizeof *items);
+    memcpy(items + MASTER_AT, master, sizeof master);
+    memcpy(items + MASTER_AT + MASTER_ROWS, g_HudMenuAudio + MASTER_AT, (AUDIO_ROWS - MASTER_AT) * sizeof *items);
+    return items;
+}
+#else
+#define MENU_SPR(h) ((h)->menuSpr)
+#endif
+
+static char* Hud_RowText(s32 text)
+{
+#ifdef RE_ENHANCEMENTS
+    if (text == TEXT_MASTER)
+        return (char*)"MASTER VOLUME";
+#endif
+    return hud_Text(text);
+}
+
+static s32 Hud_RowVolume(s32 which)
+{
+#ifdef RE_ENHANCEMENTS
+    if (which == VOLUME_MASTER)
+        return option_MasterVolume();
+#endif
+    return g_Volume[which == 0 ? 0 : which == 1 ? 1 : 2];
+}
+
 static inline HudMenuItem* Hud_MenuItems(s32 id)
 {
     if (id == 0)
         return (HudMenuItem*)RE_ADDR(0x005FA2C0);
     if (id == 1)
         return (HudMenuItem*)RE_ADDR(0x005FA330);
+#ifdef RE_ENHANCEMENTS
+    if (id == 2)
+        return Hud_AudioItems();
+#endif
     if (id == 2)
         return (HudMenuItem*)RE_ADDR(0x005FA388);
     if (id == 3)
@@ -925,6 +974,9 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
                 g_GameFlags704fe8 |= 0xc;
             }
             hud_ShellSettingsStore();
+#ifdef RE_ENHANCEMENTS
+            option_SaveMasterVolume();
+#endif
         }
         if (g_PauseKeepMenu && (g_LoopFlags & 0x100) && h->menuFade < 0.5f)
             g_LoopFlags &= ~0x100u;
@@ -1022,8 +1074,7 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
 
     if (cur->flags & 0x200) {
         s32 changed = 0;
-        u8* vol = &g_Volume[cur->arg == 0 ? 0 : cur->arg == 1 ? 1 : 2];
-        f32 v = (f32)*vol;
+        f32 v = (f32)Hud_RowVolume(cur->arg);
         f32 step = dt * 32.0f;
         if (step < 1.0f)
             step = 1.0f;
@@ -1038,12 +1089,25 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
                 v = 127.0f;
             changed = 1;
         }
+#ifdef RE_ENHANCEMENTS
+        if (changed && cur->arg == VOLUME_MASTER) {
+            option_SetMasterVolume((s32)v);
+            changed = 0;
+        } else {
+            option_SaveMasterVolume();      // the key is up again
+        }
+#endif
         if (changed) {
-            *vol = (u8)(s32)v;
+            g_Volume[cur->arg == 0 ? 0 : cur->arg == 1 ? 1 : 2] = (u8)(s32)v;
             h->saveDelay = 3;
             hud_ApplyAudio();
         }
     }
+#ifdef RE_ENHANCEMENTS
+    else {
+        option_SaveMasterVolume();
+    }
+#endif
 
     if (Hud_PauseInput(h->player, 0) || (cur->text == 0x32 && Hud_PauseInput(h->player, 2))) {
         if (!(h->repeat > 0.0f)) {
@@ -1116,9 +1180,9 @@ void __cdecl Hud_Draw(void** args, Hud* h)
     s32 sel = 0;
     s32 n;
     for (n = 0; it->flags != 0xffff; n++, it++) {
-        HudSprite* s = &h->menuSpr[n];
-        s->prev = n == 0 ? NULL : &h->menuSpr[n - 1];
-        s->next = &h->menuSpr[n + 1];
+        HudSprite* s = &MENU_SPR(h)[n];
+        s->prev = n == 0 ? NULL : &MENU_SPR(h)[n - 1];
+        s->next = &MENU_SPR(h)[n + 1];
         SPR_ROWS(s) = 1;
         SPR_COLS(s) = 1;
         s->tex = n == 0 ? h->menuTex : s->prev->tex + SPR_COLS(s->prev);
@@ -1253,7 +1317,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
             *s->tex = h->wipeTex[0];
             s->y = (f32)y;
             if (it->arg == 0) {
-                tmp = g_Volume[it->text == 0 ? 0 : it->text == 1 ? 1 : 2];
+                tmp = Hud_RowVolume(it->text);
                 s->rgba[3] = 0xff;
                 s->width = (f32)barW / 16.0f / 127.0f * (f32)tmp;
                 if (s->width < 0.01f) {
@@ -1277,7 +1341,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
             }
             SPR_COLS(s) -= 2;
         } else {                            // plain row; 0x31 left, 0x32 right aligned
-            score_sprintf(buf, "%sA\nA", hud_Text(it->text));
+            score_sprintf(buf, "%sA\nA", Hud_RowText(it->text));
             hud_FontLayout(g_subtitleWindow, s, 0x50, buf, 0, 0);
             SPR_COLS(s) -= 2;
             if (it->text == 0x31)
@@ -1292,7 +1356,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
     }
 
     if (h->menuId == 0 && goalEnd == 0)
-        goalEnd = (s32)h->menuSpr[1].y;
+        goalEnd = (s32)MENU_SPR(h)[1].y;
     if (goalEnd > 0) {
         y -= goalEnd;
         tmp = (viewH / 2 - goalEnd) / 2 + viewH / 10;
@@ -1303,7 +1367,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
 
     it = Hud_MenuItems(h->menuId);
     for (n = 0; it->flags != 0xffff; n++, it++) {
-        HudSprite* s = &h->menuSpr[n];
+        HudSprite* s = &MENU_SPR(h)[n];
         if (it->flags & 0x1000) {
             n--;
             continue;
@@ -1355,11 +1419,11 @@ void __cdecl Hud_Draw(void** args, Hud* h)
 #endif
     }
     if (n > 0 && h->menuState == 3) {
-        h->menuSpr[n - 1].next = view->bitmaps;
-        if (h->menuSpr[n - 1].next != NULL)
-            h->menuSpr[n - 1].next->prev = &h->menuSpr[n - 1];
-        h->menuSpr[0].prev = NULL;
-        view->bitmaps = &h->menuSpr[0];
+        MENU_SPR(h)[n - 1].next = view->bitmaps;
+        if (MENU_SPR(h)[n - 1].next != NULL)
+            MENU_SPR(h)[n - 1].next->prev = &MENU_SPR(h)[n - 1];
+        MENU_SPR(h)[0].prev = NULL;
+        view->bitmaps = &MENU_SPR(h)[0];
     }
 
     // Backdrop one unit in front of the camera (the frame computed first is overwritten).

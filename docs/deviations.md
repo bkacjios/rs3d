@@ -93,13 +93,13 @@ ON by default in the standalone EXE, OFF in the hook DLL.
 | other steps per frame (src/main/frame_step.h): throttle of the player's craft, jolt from a hit, smallest turn (0.1 degrees), altitude limits and following of the ground, fall and slide of the player's shot-down craft, cockpit sway (src/craft); laser bolts past their lifetime, missile speed and fall, growth of the hit flash (src/weapons); shot-down wingmen, probe droid spin, World Devastator vortex, removal of objects after 20 frames out of sight (src/Objects, src/world/l3d.c); shadow fades (src/main/shadows.c) | a fixed step per frame: faster at higher frame rates | the speed they have at 30 frames per second. Demos keep the original's steps |
 | speed of the demos (src/main/GameLoop.c, windowed_WaitFrame) | a recorded step per frame: faster at higher frame rates | a frame takes at least its recorded time |
 | closing the window (src/pc/pc_shell_fett.c) | in the menus the process goes on, with music, until it is killed | the shell ends as with its exit button |
+| master volume (src/pc/option_pages.c, src/musyx/ds.c) | music, effects and voice volume | also a master volume on the audio page, added to the text of `audio_P.slb` while it is loaded, and in the sound settings of the pause menu (src/main/score.c, Hud_AudioItems). Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots. The mixed sound is scaled by its square |
 
 With `RE_MODERN_RENDERER` as well:
 
 | what | original | RE_MODERN_RENDERER |
 |---|---|---|
 | video page (src/bgfx_glue/modern_options.c) | resolution, brightness, gamma, V-Sync | also renderer (from the next start), display, antialiasing and texture filter (at once), with more room between the boxes. They are added to the text of `video_P.slb` while it is loaded, the file stays as it is. Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots |
-| master volume (src/bgfx_glue/modern_options.c, src/musyx/ds.c) | music, effects and voice volume | also a master volume on the audio page, added to `audio_P.slb` the same way and kept in the same place. The mixed sound is scaled by its square |
 
 ## Still different (defined value kept, reason)
 

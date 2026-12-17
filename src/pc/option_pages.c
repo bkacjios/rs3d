@@ -1,0 +1,369 @@
+// RE_ENHANCEMENTS: master volume on the audio page. Also what it shares with the video page (RE_MODERN_RENDERER,
+// bgfx_glue/modern_options.c): the saved settings and the change of a page while it is loaded.
+//
+// The pages are view files of the game (config\audio_P.slb, docs/fett.md section 6), and they stay as they are on the disk:
+// option_PatchView changes the text while FettView_Load reads it. The added script reads and sets the options through
+// GetGameData and SetGameData with a category of our own (OPTION_CATEGORY, game_settings.c).
+// The options belong to the machine and not to a pilot: they are in HKEY_CURRENT_USER, which needs no administrator (with
+// RE_SDL in rogue_re.ini).
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+#include "re/hook.h"
+#include "pc/option_pages.h"
+#ifdef RE_OPTION_PAGES
+#include "Libs/insane/source/FILE/file.h"
+#include "main/game.h"
+#include "sdl/registry.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
+
+// ---- registry ----
+
+void option_Save(const char* name, unsigned type, const void* data, unsigned size)
+{
+    HKEY key;
+    if (RegCreateKeyExA(HKEY_CURRENT_USER, RE_OPTIONS_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &key, NULL) != 0)
+        return;
+    RegSetValueExA(key, name, 0, type, data, size);
+    RegCloseKey(key);
+}
+
+int option_Load(const char* name, unsigned type, void* data, unsigned size)
+{
+    HKEY key;
+    DWORD got = 0, len = size;
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, RE_OPTIONS_KEY, 0, KEY_QUERY_VALUE, &key) != 0)
+        return 0;
+    const int ok = RegQueryValueExA(key, name, NULL, &got, data, &len) == 0 && got == type && len != 0;
+    RegCloseKey(key);
+    return ok;
+}
+
+void option_Forget(const char* name)
+{
+    HKEY key;
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, RE_OPTIONS_KEY, 0, KEY_SET_VALUE, &key) == 0) {
+        RegDeleteValueA(key, name);
+        RegCloseKey(key);
+    }
+}
+
+// ---- master volume ----
+
+#ifdef RE_ENHANCEMENTS
+static volatile s32 s_volume = -1;        // -1: not read yet
+static int s_volumeChanged;               // and not saved yet
+
+s32 option_MasterVolume(void)
+{
+    if (s_volume < 0) {
+        DWORD v;
+        s_volume = option_Load("MasterVolume", REG_DWORD, &v, sizeof v) && v <= 127 ? (s32)v : 127;
+    }
+    return s_volume;
+}
+
+void option_SetMasterVolume(s32 volume)
+{
+    volume = volume < 0 ? 0 : volume > 127 ? 127 : volume;
+    if (volume != option_MasterVolume()) {
+        s_volume = volume;
+        s_volumeChanged = 1;
+    }
+}
+
+void option_SaveMasterVolume(void)
+{
+    if (!s_volumeChanged)
+        return;
+    const DWORD v = (DWORD)s_volume;
+    s_volumeChanged = 0;
+    option_Save("MasterVolume", REG_DWORD, &v, sizeof v);
+}
+#endif
+
+// ---- what the pages' scripts ask ----
+
+s32 option_Get(s32 what, u32* out)
+{
+#ifdef RE_ENHANCEMENTS
+    if (what == OPTION_MASTER_VOLUME) {
+        *out = (u32)option_MasterVolume();
+        return 0;
+    }
+#endif
+#ifdef RE_MODERN_RENDERER
+    return modern_GetOption(what, out);
+#else
+    return 0;
+#endif
+}
+
+s32 option_Set(s32 what, s32 value)
+{
+#ifdef RE_ENHANCEMENTS
+    if (what == OPTION_MASTER_VOLUME) {
+        option_SetMasterVolume(value);
+        option_SaveMasterVolume();
+        return 0;
+    }
+#endif
+#ifdef RE_MODERN_RENDERER
+    return modern_SetOption(what);
+#else
+    return 0;
+#endif
+}
+
+const char* option_Help(const char* button)
+{
+#ifdef RE_ENHANCEMENTS
+    if (strncmp(button, "master_volume_", 14) == 0)
+        return "Adjust the volume of music, effects and voices together.";
+#endif
+#ifdef RE_MODERN_RENDERER
+    return modern_OptionHelp(button);
+#else
+    return NULL;
+#endif
+}
+
+// ---- changing the text of a page ----
+
+// text, malloc'ed, with the edits done; or NULL, text freed, if one does not fit. count -1: every one there is.
+char* option_EditText(char* text, const PageEdit* edits, u32 count, const char* name)
+{
+    for (u32 i = 0; text && i < count; i++) {
+        const char *from = edits[i].from, *to = edits[i].to;
+        const size_t a = strlen(from), b = strlen(to), size = strlen(text);
+        int n = 0;
+        for (const char* at = text; (at = strstr(at, from)) != NULL; at += a)
+            n++;
+        char* out = n == 0 || (edits[i].count >= 0 && n != (edits[i].count ? edits[i].count : 1))
+                        ? NULL : malloc(size + (size_t)n * b + 1);
+        if (!out) {
+            re_Log("options: the %s page is another version, its options stay as they are (edit %u)\n", name, i);
+        } else {
+            char* o = out;
+            const char *in = text, *at;
+            while ((at = strstr(in, from)) != NULL) {
+                memcpy(o, in, (size_t)(at - in));
+                o += at - in;
+                memcpy(o, to, b);
+                o += b;
+                in = at + a;
+            }
+            strcpy(o, in);
+        }
+        free(text);
+        text = out;
+    }
+    return text;
+}
+
+// The file without its \r; the reader takes lines without it as well.
+char* option_PageText(const char* file, u32 size)
+{
+    char* text = malloc(size + 1);
+    u32 n = 0;
+    for (u32 i = 0; text && i < size; i++)
+        if (file[i] != '\r')
+            text[n++] = file[i];
+    if (text)
+        text[n] = '\0';
+    return text;
+}
+
+// ---- the audio page ----
+
+#ifdef RE_ENHANCEMENTS
+// The audio page after AddMasterSlider: the master slider is above the other three, which move down a little, the check boxes
+// up. The script's slider mode works on audioData, whose size is the game's: it gets a variable of its own instead. (Not a pointer:
+// the interpreter's += does not work through one.)
+// Buttons 18 and 19 of the keyboard navigation are the new slider and its "off".
+static const PageEdit s_audioEdits[] = {
+    {"\tOBJLIST 55\n", "\tOBJLIST 61\n"},
+    {"\t\t\t91 147 155 22\n", "\t\t\t91 128 155 22\n"},
+    {"\t\t\t296 147 188 22\n", "\t\t\t296 128 188 22\n"},
+    {"\t\t\t267 147 22 22\n", "\t\t\t267 128 22 22\n", 2},
+    {"\t\t\t62 147 22 22\n", "\t\t\t62 128 22 22\n", 2},
+    {"\t\t\t267 147 217 22\n", "\t\t\t267 128 217 22\n"},
+    {"\t\t\t62 147 184 22\n", "\t\t\t62 128 184 22\n"},
+    {"\t\t\t50 228 100 21\n", "\t\t\t50 219 100 21\n"},
+    {"\t\t\t101 250 353 22\n", "\t\t\t101 242 353 22\n", 2},
+    {"\t\t\t50 250 22 22\n", "\t\t\t50 242 22 22\n"},
+    {"\t\t\t455 250 22 22\n", "\t\t\t455 242 22 22\n"},
+    {"\t\t\t73 250 27 22\n", "\t\t\t73 242 27 22\n"},
+    {"\t\t\t50 278 132 21\n", "\t\t\t50 273 132 21\n"},
+    {"\t\t\t101 300 353 22\n", "\t\t\t101 296 353 22\n", 2},
+    {"\t\t\t50 300 22 22\n", "\t\t\t50 296 22 22\n"},
+    {"\t\t\t455 300 22 22\n", "\t\t\t455 296 22 22\n"},
+    {"\t\t\t73 300 27 22\n", "\t\t\t73 296 27 22\n"},
+    {"      GetGameData(GET_DEFAULT,AUDIO,i,0,&audioData[i]);\n",
+     "      GetGameData(GET_DEFAULT,AUDIO,i,0,&audioData[i]);\n   set_master(127);\n"},
+    {"long slider_old_value;\n",
+     "long slider_old_value;\nlong slider_value;\nlong master_volume;\n"},
+    {"long slider_names[9]={", "long slider_names[12]={"},
+    {"\"voice_volume_light\", VOICE_VOLUME};",
+     "\"voice_volume_light\", VOICE_VOLUME,\n   \"master_volume_dark\",\"master_volume_light\", 0};"},
+    {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 20;"},
+    {"      \"voice_volume_off\"\n   };",
+     "      \"voice_volume_off\",\n      \"master_volume_dark\",\n      \"master_volume_off\"\n   };"},
+    {"1,2,3,4,5,6,7,8,9,11,10,12,15,13,16,14,17,0};", "1,2,3,4,5,6,7,8,9,11,19,10,16,17,0,12,13,14,15,18};"},
+    {"nav_move_10[4] = {2,6,12,11};", "nav_move_10[4] = {2,6,18,11};"},
+    {"nav_move_11[4] = {1,10,15,6};", "nav_move_11[4] = {1,10,19,6};"},
+    {"nav_move_12[4] = {10,7,13,15};", "nav_move_12[4] = {18,7,13,15};"},
+    {"nav_move_15[4] = {11,12,16,7};",
+     "nav_move_15[4] = {19,12,16,7};\nlong nav_move_18[4] = {10,7,12,19};\nlong nav_move_19[4] = {11,18,15,7};"},
+    {"nav_move_15,nav_move_16,nav_move_17", "nav_move_15,nav_move_16,nav_move_17,\n      nav_move_18,nav_move_19"},
+    {"// Turns on slider mode so you can adjust volume with keyboard/joystick.\n",
+     "long set_master(long volume)\n{\n   master_volume = volume;\n   SetGameData(100,6,0,0,volume);\n}\n"
+     "// Sets and plays the volume that slider mode has changed.\n"
+     "long apply_slider(long i)\n{\n   if (slider_number == 3)\n      set_master(slider_value);\n   else\n   {\n"
+     "      audioData[i] = slider_value;\n      TestVolume(i, slider_value, TRUE);\n   }\n}\n"
+     "// Turns on slider mode so you can adjust volume with keyboard/joystick.\n"},
+    {"      slider_old_value = audioData[slider_names[(slider_number*3)+2]];\n",
+     "      if (slider_number == 3)\n         slider_value = master_volume;\n      else\n"
+     "         slider_value = audioData[slider_names[(slider_number*3)+2]];\n      slider_old_value = slider_value;\n"},
+    {"      button_hiliteButton(12+slider_number);\n",
+     "      if (slider_number == 3)\n         button_hiliteButton(18);\n      else\n"
+     "         button_hiliteButton(12+slider_number);\n"},
+    {"   if ((but>=12)&&(but<=14))\n",
+     "   if (but==18)\n   {\n      sou_SoundStart(135,127,64,0);\n      enable_slider_mode(TRUE,3);\n      return(TRUE);\n   }\n"
+     "   if ((but>=12)&&(but<=14))\n"},
+    {"   TestVolume(MUSIC_VOLUME, audioData[MUSIC_VOLUME], FALSE);\n",
+     "   GetGameData(100,6,0,0,&master_volume);\n"
+     "   setDarkener(\"master_volume_light\", \"master_volume_dark\", 0, 127, master_volume);\n"
+     "   TestVolume(MUSIC_VOLUME, audioData[MUSIC_VOLUME], FALSE);\n"},
+    {"long display_list_length = 30;", "long display_list_length = 40;"},
+    {"      \"voice_volume_more\",    1\n",
+     "      \"voice_volume_more\",    1,\n\n      \"master_volume_less\",    1,\n      \"master_volume_off\",     1,\n"
+     "      \"master_volume_light\",   0,\n      \"master_volume_dark\",    1,\n      \"master_volume_more\",    1\n"},
+    // slider mode, in the loop
+    {"         audioData[i] += move_direction;\n", "         slider_value += move_direction;\n"},
+    {"if (audioData[i]<0) audioData[i] = 0;", "if (slider_value<0) slider_value = 0;"},
+    {"if (audioData[i]>127) audioData[i] = 127;", "if (slider_value>127) slider_value = 127;"},
+    {"            0,127,audioData[i]);\n", "            0,127,slider_value);\n", 2},
+    {"         TestVolume(i, audioData[i], TRUE);\n", "         apply_slider(i);\n", 2},
+    {"         audioData[i] = slider_old_value;\n", "         slider_value = slider_old_value;\n"},
+};
+
+// The music slider's objects to the master's.
+static const PageEdit s_masterEdits[] = {
+    {"\t\t\t50 228 100 21\n", "\t\t\t50 165 120 21\n"},
+    {"\t\t\t101 250 353 22\n", "\t\t\t101 188 353 22\n", 2},
+    {"\t\t\t50 250 22 22\n", "\t\t\t50 188 22 22\n"},
+    {"\t\t\t455 250 22 22\n", "\t\t\t455 188 22 22\n"},
+    {"\t\t\t73 250 27 22\n", "\t\t\t73 188 27 22\n"},
+    {"\t\tOBJECT 7\n", "\t\tOBJECT 9\n"},
+    {"\nMusic Volume\n", "\nMaster Volume\n"},
+    {"TestVolume(MUSIC_VOLUME, audioData[MUSIC_VOLUME], TRUE);", "set_master(master_volume);", -1},
+    {"audioData[MUSIC_VOLUME]", "master_volume", -1},
+    {"music_volume_", "master_volume_", -1},
+};
+
+// The audio page with the objects of a fourth slider, made from those of the music slider. Frees text.
+static char* AddMasterSlider(char* text)
+{
+    // the bar, then the title, arrows and "off"
+    static const char* const parts[2][2] = {{"\t\tOBJECT music_volume_dark\n", "\t\tOBJECT voice_volume_dark\n"},
+                                            {"\t\tOBJECT 7\n", "\t\tOBJECT 8\n"}};
+    static const char before[] = "\t\tOBJECT popup_cover_box\n";
+    const char* at = text ? strstr(text, before) : NULL;
+    char* added = text ? malloc(strlen(text) + 1) : NULL;
+    char* out = NULL;
+    if (added) {
+        added[0] = '\0';
+        for (int i = 0; i < 2; i++) {
+            const char* a = strstr(text, parts[i][0]);
+            const char* b = a ? strstr(a, parts[i][1]) : NULL;
+            if (b)
+                strncat(added, a, (size_t)(b - a));
+        }
+        added = option_EditText(added, s_masterEdits, sizeof s_masterEdits / sizeof *s_masterEdits, "audio");
+    }
+    if (at && added && (out = malloc(strlen(text) + strlen(added) + 1)) != NULL) {
+        const size_t head = (size_t)(at - text);
+        memcpy(out, text, head);
+        strcpy(out + head, added);
+        strcat(out, at);
+    }
+    free(added);
+    free(text);
+    return out;
+}
+
+// The edited text of the page, or NULL if it is not the file we know.
+static char* EditAudioPage(const char* file, u32 size)
+{
+    return option_EditText(AddMasterSlider(option_PageText(file, size)), s_audioEdits, sizeof s_audioEdits / sizeof *s_audioEdits, "audio");
+}
+#endif
+
+// ---- a file in memory, for stdfile.c ----
+
+static struct { char* text; s32 size, pos; } s_page;
+
+static void __cdecl PageClose(void* f) { (void)f; free(s_page.text); s_page.text = NULL; }
+static s32 __cdecl PageTell(void* f) { (void)f; return s_page.pos; }
+static s32 __cdecl PageRead(void* f, void* buf, s32 len)
+{
+    (void)f;
+    if (len > s_page.size - s_page.pos)
+        len = s_page.size - s_page.pos;
+    memcpy(buf, s_page.text + s_page.pos, (size_t)len);
+    s_page.pos += len;
+    return len;
+}
+static void __cdecl PageSeek(void* f, s32 off, s32 whence)
+{
+    (void)f;
+    off += whence == 1 ? s_page.pos : whence == 2 ? s_page.size : 0;
+    s_page.pos = off < 0 ? 0 : off > s_page.size ? s_page.size : off;
+}
+
+FilioCoreVtbl* option_PageFile(void* f)
+{
+    static FilioCoreVtbl vtbl;
+    if (f != &s_page)
+        return NULL;
+    vtbl.Close = (void*)PageClose;
+    vtbl.Read = (void*)PageRead;
+    vtbl.Tell = (void*)PageTell;
+    vtbl.Seek = (void*)PageSeek;
+    return &vtbl;
+}
+
+// FettView_Load: the opened view file, or the edited one instead of it.
+void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
+{
+    char* (*edit)(const char* file, u32 size) = NULL;
+#ifdef RE_MODERN_RENDERER
+    if (lstrcmpiA(name, "video_P.slb") == 0 || lstrcmpiA(name, "video.slb") == 0)
+        edit = modern_EditVideoPage;
+#endif
+#ifdef RE_ENHANCEMENTS
+    if (lstrcmpiA(name, "audio_P.slb") == 0 || lstrcmpiA(name, "audio.slb") == 0)
+        edit = EditAudioPage;
+#endif
+    if (s_page.text || !edit)
+        return f;
+    const s32 size = io->Length(f);
+    char* file = malloc((size_t)size);
+    if (!file)
+        return f;
+    if (io->Read(f, file, size) == size)
+        s_page.text = edit(file, (u32)size);
+    free(file);
+    if (!s_page.text) {
+        io->Seek(f, 0, 0);
+        return f;
+    }
+    io->Close(f);
+    s_page.size = (s32)strlen(s_page.text);
+    s_page.pos = 0;
+    return &s_page;
+}
+#endif

@@ -52,7 +52,6 @@ void modern_TexGetPixelFormat(u16 tex, HalPixelFormatDesc* out);
 void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const u8* palette, const u32* key);
 
 // ---- options (modern_options.c) ----
-enum { MODERN_OPTION_CATEGORY = 100 };    // for GetGameData and SetGameData of the scripts
 enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC, MODERN_FILTERS };
 typedef struct ModernOptions { u8 samples, filter; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
 extern ModernOptions g_modernOptions;
@@ -60,12 +59,12 @@ void modern_LoadOptions(void);
 int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video page; -1: none
 void modern_ForgetDevice(void);                         // it does not work
 s32  modern_GetOption(s32 what, u32* out);
-s32  modern_SetOption(s32 what, s32 value);
+s32  modern_SetOption(s32 what);
+char* modern_EditVideoPage(const char* file, u32 size); // for option_PatchView
 int  modern_SavedDisplay(int other);                     // DISPLAY_... (dx_glue/windowed.h); other: none is saved
 void modern_SaveDisplay(int display);
 void modern_SavedWindow(u32* w, u32* h, int* maximized); // unchanged if none is saved
 void modern_SaveWindow(u32 w, u32 h, int maximized);    // w 0: the size stays
-s32  modern_MasterVolume(void);                         // 0 to 127
 const char* modern_OptionHelp(const char* button);      // explanation line, NULL: not one of ours
 int  modern_SizePending(void);                          // nor the window (menu_scale.c)
 int  modern_OptionsPending(void);                       // the pictures do not fit the options yet

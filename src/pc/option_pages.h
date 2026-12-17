@@ -1,0 +1,32 @@
+// Options that the original does not have: where they are kept, and how they get onto the game's options pages.
+//   master volume          RE_ENHANCEMENTS      option_pages.c
+//   video page             RE_MODERN_RENDERER   bgfx_glue/modern_options.c
+// Plain C types: it is used with and without windows.h.
+#pragma once
+
+#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER)
+#define RE_OPTION_PAGES
+#endif
+
+// ---- settings, for all pilots ----
+void option_Save(const char* name, unsigned type, const void* data, unsigned size);   // type: REG_DWORD or REG_SZ
+int  option_Load(const char* name, unsigned type, void* data, unsigned size);         // 0: not there
+void option_Forget(const char* name);
+
+// ---- RE_ENHANCEMENTS: master volume ----
+int  option_MasterVolume(void);                         // 0 to 127
+void option_SetMasterVolume(int volume);                // heard at once, not saved yet
+void option_SaveMasterVolume(void);                     // if it was changed
+
+// ---- for the pages' scripts (game_settings.c) ----
+enum { OPTION_CATEGORY = 100 };                         // for GetGameData and SetGameData
+enum { OPTION_MASTER_VOLUME = 6 };                      // 0 to 5: modern_options.c
+int  option_Get(int what, unsigned* out);
+int  option_Set(int what, int value);
+const char* option_Help(const char* button);            // explanation line, NULL: not one of ours
+
+// ---- changing a page while it is loaded ----
+// What is in the file, what takes its place, and how often it is there (0: once, -1: any number).
+typedef struct PageEdit { const char *from, *to; int count; } PageEdit;
+char* option_PageText(const char* file, unsigned size);
+char* option_EditText(char* text, const PageEdit* edits, unsigned count, const char* name);

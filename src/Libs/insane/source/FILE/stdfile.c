@@ -63,11 +63,11 @@ RE_HOOK(0x0051D349, StdFile_Shutdown);
 void *__cdecl StdFile_Open(const char *name, const char *mode) { return g_stdfileFilio->Open(name, mode); }
 RE_HOOK(0x0051D360, StdFile_Open);
 
-#ifdef RE_MODERN_RENDERER   // the video page with more options comes from memory (bgfx_glue/modern_options.c)
-FilioCoreVtbl *modern_PageFile(void *f);
+#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER)   // options pages with more options come from memory (pc/option_pages.c)
+FilioCoreVtbl *option_PageFile(void *f);
 static FilioCoreVtbl *Filio(void *f)
 {
-    FilioCoreVtbl *page = modern_PageFile(f);
+    FilioCoreVtbl *page = option_PageFile(f);
     return page ? page : g_stdfileFilio;
 }
 #define FILIO(f) Filio(f)
