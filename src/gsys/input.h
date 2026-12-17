@@ -160,5 +160,5 @@ typedef struct CifrProject {
 } CifrProject;                  /* 0x900, instance at 0x653158 */
 
 #ifdef RE_ENHANCEMENTS
-int InputUnfocused(void);   // gsys_input_di.c: the game runs in a window (or borderless) that does not have the focus
+int InputUnfocused(void);   // gsys_input_di.c: the game runs in a window (or borderless) that does not have the focus or the mouse
 #endif

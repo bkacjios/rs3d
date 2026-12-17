@@ -721,7 +721,7 @@ int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
     *y = p.y;
     *w = r.right;
     *h = r.bottom;
-    *inside = PtInRect(&r, p);
+    *inside = s_capture || PtInRect(&r, p);
     return 1;
 }
 

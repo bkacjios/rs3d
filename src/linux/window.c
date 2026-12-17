@@ -356,7 +356,7 @@ int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
     pthread_mutex_lock(&s_mouseLock);
     *x = (s32)(s_cursorX * density);
     *y = (s32)(s_cursorY * density);
-    *inside = s_cursorInside;
+    *inside = s_capture || s_cursorInside;
     pthread_mutex_unlock(&s_mouseLock);
     *w = s_width;
     *h = s_height;

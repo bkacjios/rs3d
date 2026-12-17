@@ -90,15 +90,26 @@ RE_FUNC(0x005852F0, void, __cdecl, gsys_FFShutdown, (void));
 RE_FUNC(0x005BC438, s32, __stdcall, DirectInputCreateA_, (void* hinst, u32 version, void** out, void* outer));
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 
+#ifdef RE_ENHANCEMENTS
+// Also S_FALSE, "already acquired": InputUnfocused can end without the devices having been lost (the mouse left the window and
+// came back, the focus stayed). Taken for a failure, the device would never be read again.
+#define ACQUIRED(hr) ((s32)(hr) >= 0)
+#else
+#define ACQUIRED(hr) ((hr) == 0)
+#endif
 u8 __cdecl gsys_AcquireMouse(void);
 u8 __cdecl gsys_AcquireKeyboard(void);
 
 #ifdef RE_ENHANCEMENTS
 // The game runs on without the focus (dx_glue/windowed.c). The devices cannot be read then: they report that nothing is
-// pressed, so that a key held while switching away does not stay down.
+// pressed, so that a key held while switching away does not stay down. The same while the mouse is not over the picture.
 int InputUnfocused(void)
 {
-    return windowed_Enabled() && !re_ReplayActive() && GetForegroundWindow() != (HWND)g_hMainWnd;
+    s32 x, y, w, h;
+    int inside;
+    if (!windowed_Enabled() || re_ReplayActive())
+        return 0;
+    return GetForegroundWindow() != (HWND)g_hMainWnd || !windowed_CursorPos(&x, &y, &w, &h, &inside) || !inside;
 }
 #endif
 
@@ -128,7 +139,7 @@ RE_HOOK(0x00585AC0, gsys_InitMouse);
 void __cdecl gsys_ShutdownMouse(void) { com0(g_MouseDevice, DEV_RELEASE); }   // 00585b70
 RE_HOOK(0x00585B70, gsys_ShutdownMouse);
 
-u8 __cdecl gsys_AcquireMouse(void) { return com0(g_MouseDevice, DEV_ACQUIRE) == 0; }   // 00585c40
+u8 __cdecl gsys_AcquireMouse(void) { return ACQUIRED(com0(g_MouseDevice, DEV_ACQUIRE)); }   // 00585c40
 RE_HOOK(0x00585C40, gsys_AcquireMouse);
 
 // 00585b80: DIMOUSESTATE -> GsysMouseState (delta, wheel, 4 button bits).
@@ -140,7 +151,9 @@ u8 __cdecl gsys_PollMouse(void)
     if (g_MouseAcquired == 0)
         return 1;
 #ifdef RE_ENHANCEMENTS
+    static u8 heldOutside;   // a button pressed outside, or the click that gives the focus, does nothing until it is released
     if (InputUnfocused()) {
+        heldOutside = 1;
         g_MouseLost = 1;
         g_MouseStateBuf->dx = g_MouseStateBuf->dy = g_MouseStateBuf->dz = 0;
         g_MouseStateBuf->buttons = 0;
@@ -169,6 +182,12 @@ u8 __cdecl gsys_PollMouse(void)
         if (st.buttons[i] & 0x80)
             g_MouseStateBuf->buttons |= (u8)(1u << i);
     }
+#ifdef RE_ENHANCEMENTS
+    if (g_MouseStateBuf->buttons == 0)
+        heldOutside = 0;
+    else if (heldOutside)
+        g_MouseStateBuf->buttons = 0;
+#endif
     g_MouseStateBuf->valid = 1;
     return 1;
 }
@@ -222,7 +241,7 @@ RE_HOOK(0x00585CF0, gsys_InitKeyboard);
 void __cdecl gsys_ShutdownKeyboard(void) { com0(g_KeyboardDevice, DEV_RELEASE); }   // 00585da0
 RE_HOOK(0x00585DA0, gsys_ShutdownKeyboard);
 
-u8 __cdecl gsys_AcquireKeyboard(void) { return com0(g_KeyboardDevice, DEV_ACQUIRE) == 0; }   // 00585ef0
+u8 __cdecl gsys_AcquireKeyboard(void) { return ACQUIRED(com0(g_KeyboardDevice, DEV_ACQUIRE)); }   // 00585ef0
 RE_HOOK(0x00585EF0, gsys_AcquireKeyboard);
 
 // 00585db0: immediate key states plus the characters queued by gsys_QueueKeyChar.
@@ -302,7 +321,7 @@ RE_HOOK(0x00585F80, gsys_GetKeyboardInfo);
 // ======================= joysticks ==========================================
 u8 __fastcall gsys_AcquireJoystick(int joystick)   // 00585970
 {
-    return com0(g_Joysticks[joystick].device, DEV_ACQUIRE) == 0;
+    return ACQUIRED(com0(g_Joysticks[joystick].device, DEV_ACQUIRE));
 }
 RE_HOOK(0x00585970, gsys_AcquireJoystick);
 
