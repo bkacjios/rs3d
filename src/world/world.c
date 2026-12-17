@@ -24,11 +24,17 @@ static inline s32 Tile_Sample(const u8* rec, s32 sx, s32 sz)
     return (s8)rec[5 + sz * 5 + sx];
 }
 
+// The original stores every intermediate value of the functions below as a 32-bit float. GCC would keep x87 registers at
+// higher precision, so the values are volatile. It matters most in World_LineOfSight: a step to the next tile edge must land
+// exactly on the edge, or the walk reads the wrong part of the tile. Checked by tests/simulation/t_los.c.
+typedef volatile f32 StoredF32;
+
 // Wraps a coordinate relative to the level box into the 2-unit tile period when it lies outside
 // the box (as the original does: the upper test compares the relative value with the absolute
 // box maximum), then splits it into map cell, quad (0..3) and the fraction inside the quad.
-static inline void World_SplitCoord(f32 rel, f32 boxMax, s32* cell, s32* quad, f32* frac)
+static inline void World_SplitCoord(f32 rel0, f32 boxMax, s32* cell, s32* quad, StoredF32* frac)
 {
+    StoredF32 rel = rel0;   // not a volatile parameter: GCC does not round those when inlining
     if (rel < 0.0f || rel != rel) {
         rel = (rel - (f32)(s32)(rel / 2.0f) * 2.0f) + 2.0f;
     } else if (!(rel < boxMax)) {
@@ -48,7 +54,7 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, WorldHit* out)
 {
     (void)cache;
     s32 cx, qx, cz, qz;
-    f32 fx, fz;
+    StoredF32 fx, fz;
     World_SplitCoord(x - g_LevelBoxMinX, g_LevelBoxMaxX, &cx, &qx, &fx);
     World_SplitCoord(z - g_LevelBoxMinZ, g_LevelBoxMaxZ, &cz, &qz, &fz);
     if (cx < 0 || cx >= (s32)g_MapWidth || cz < 0 || cz >= (s32)g_MapHeight) {
@@ -63,8 +69,8 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, WorldHit* out)
         return 0.0f;
     }
     const u8* rec = g_TileRecords + (g_TileMap[cx + cz * g_MapWidth] & 0x1fff) * 0x1e;
-    f32 scale = g_HeightScale / 256.0f;
-    f32 h;
+    StoredF32 scale = g_HeightScale / 256.0f;
+    StoredF32 h;
     if (!(fx - fz < 0.0f || fx - fz != fx - fz)) {
         // Lower-right triangle: corners (1,0), (0,0), (1,1) of the quad.
         s32 base = Tile_Sample(rec, qx + 1, qz);
@@ -95,7 +101,7 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, WorldHit* out)
     h = h * scale;
     h = h + g_HeightBase;
     if (out) {
-        f32 len = (f32)crt_sqrt((double)(out->normal.x * out->normal.x + 1.0f + out->normal.z * out->normal.z));
+        StoredF32 len = (f32)crt_sqrt((double)(out->normal.x * out->normal.x + 1.0f + out->normal.z * out->normal.z));
         out->normal.x = out->normal.x / len;
         out->normal.y = out->normal.y / len;
         out->normal.z = out->normal.z / len;
@@ -114,11 +120,11 @@ static inline const u8* World_TileAt(s32 cx, s32 cz)
 
 // Unit vertex normal from the height differences across a vertex: (dx, 256 / heightScale, dz)
 // normalised (sqrt in double, the components divided as floats).
-static inline void World_VertexNormal(HalVec3* n, s32 dx, s32 dz, f32 up)
+static inline void World_VertexNormal(volatile HalVec3* n, s32 dx, s32 dz, f32 up)
 {
-    f32 a = (f32)dx;
-    f32 b = (f32)dz;
-    f32 len = (f32)crt_sqrt((double)(a * a + up * up + b * b));
+    StoredF32 a = (f32)dx;
+    StoredF32 b = (f32)dz;
+    StoredF32 len = (f32)crt_sqrt((double)(a * a + up * up + b * b));
     n->x = a / len;
     n->y = up / len;
     n->z = b / len;
@@ -132,9 +138,9 @@ static inline void World_VertexNormal(HalVec3* n, s32 dx, s32 dz, f32 up)
 f32 __cdecl World_GetHeightEx(f32 x, f32 z, void* cache, WorldHit* out)
 {
     (void)cache;
-    f32 up = 256.0f / g_HeightScale;
+    StoredF32 up = 256.0f / g_HeightScale;
     s32 cx, qx, cz, qz;
-    f32 fx, fz;
+    StoredF32 fx, fz;
     World_SplitCoord(x - g_LevelBoxMinX, g_LevelBoxMaxX, &cx, &qx, &fx);
     World_SplitCoord(z - g_LevelBoxMinZ, g_LevelBoxMaxZ, &cz, &qz, &fz);
     if (cx < 0 || cx >= (s32)g_MapWidth || cz < 0 || cz >= (s32)g_MapHeight) {
@@ -149,7 +155,7 @@ f32 __cdecl World_GetHeightEx(f32 x, f32 z, void* cache, WorldHit* out)
         return 0.0f;
     }
     const u8* rec = World_TileAt(cx, cz);
-    f32 scale = g_HeightScale / 256.0f;
+    StoredF32 scale = g_HeightScale / 256.0f;
     // Quad corners.
     s32 s00 = Tile_Sample(rec, qx, qz);
     s32 s10 = Tile_Sample(rec, qx + 1, qz);
@@ -189,10 +195,10 @@ f32 __cdecl World_GetHeightEx(f32 x, f32 z, void* cache, WorldHit* out)
         zp0 = Tile_Sample(rec, qx, qz + 2);
         zp1 = Tile_Sample(rec, qx + 1, qz + 2);
     }
-    HalVec3 n00, n11, nc;   // vertex normals at (qx, qz), (qx+1, qz+1) and the third corner
+    volatile HalVec3 n00, n11, nc;   // vertex normals at (qx, qz), (qx+1, qz+1) and the third corner
     World_VertexNormal(&n00, xm0 - s10, zm0 - s01, up);
     World_VertexNormal(&n11, s01 - xp1, s10 - zp1, up);
-    f32 h;
+    StoredF32 h;
     if (!(fx - fz < 0.0f || fx - fz != fx - fz)) {
         // Lower-right triangle, third corner (qx+1, qz).
         h = (1.0f - fx) * (f32)(s00 - s10);
@@ -217,7 +223,7 @@ f32 __cdecl World_GetHeightEx(f32 x, f32 z, void* cache, WorldHit* out)
         }
     }
     if (out) {
-        f32 inv = (f32)(1.0 / crt_sqrt((double)(out->normal.x * out->normal.x + out->normal.y * out->normal.y +
+        StoredF32 inv = (f32)(1.0 / crt_sqrt((double)(out->normal.x * out->normal.x + out->normal.y * out->normal.y +
                                                  out->normal.z * out->normal.z)));
         out->normal.x = out->normal.x * inv;
         out->normal.y = out->normal.y * inv;
@@ -241,23 +247,24 @@ RE_HOOK(0x004C8FB1, World_GetHeightEx);
 // triangles of one tile (coordinates in quad units, heights in sample units); 1.0 = none. A
 // crossing only counts when it lies inside the quad being tested. A start a hair below 0 in x
 // or z is moved into the next tile period (+4).
-f32 __cdecl World_LosStep(f32 a, f32 b, f32 c, f32 d, f32 e, f32 f, const u8* rec)
+f32 __cdecl World_LosStep(f32 a0, f32 b0, f32 c0, f32 d0, f32 e0, f32 f0, const u8* rec)
 {
+    StoredF32 a = a0, b = b0, c = c0, d = d0, e = e0, f = f0;
     if (!(a + d >= -0.001f))
         a = a + 4.0f;
     if (!(c + f >= -0.001f))
         c = c + 4.0f;
-    f32 best = 1.0f;
+    StoredF32 best = 1.0f;
     for (s32 j = 0; j < 4; j++) {
         for (s32 i = 0; i < 4; i++) {
             // Triangle at corner (i+1, j+1).
-            f32 gx = (f32)(Tile_Sample(rec, i, j + 1) - Tile_Sample(rec, i + 1, j + 1)) * 1.0f;
-            f32 gz = (f32)(Tile_Sample(rec, i + 1, j) - Tile_Sample(rec, i + 1, j + 1)) * 1.0f;
-            f32 num = ((f32)i + 1.0f - a) * gx + ((f32)Tile_Sample(rec, i + 1, j + 1) - b) +
+            StoredF32 gx = (f32)(Tile_Sample(rec, i, j + 1) - Tile_Sample(rec, i + 1, j + 1)) * 1.0f;
+            StoredF32 gz = (f32)(Tile_Sample(rec, i + 1, j) - Tile_Sample(rec, i + 1, j + 1)) * 1.0f;
+            StoredF32 num = ((f32)i + 1.0f - a) * gx + ((f32)Tile_Sample(rec, i + 1, j + 1) - b) +
                       ((f32)j + 1.0f - c) * gz;
-            f32 den = gx * d + e + gz * f;
+            StoredF32 den = gx * d + e + gz * f;
             if (num >= 0.0f && !(num >= den)) {
-                f32 s = num / den;
+                StoredF32 s = num / den;
                 if (!(s >= best) && (s32)(d * s + a) == i && (s32)(f * s + c) == j)
                     best = s;
             }
@@ -267,7 +274,7 @@ f32 __cdecl World_LosStep(f32 a, f32 b, f32 c, f32 d, f32 e, f32 f, const u8* re
             num = ((f32)i - a) * gx + ((f32)Tile_Sample(rec, i, j) - b) + ((f32)j - c) * gz;
             den = gx * d + e + gz * f;
             if (num >= 0.0f && !(num >= den)) {
-                f32 s = num / den;
+                StoredF32 s = num / den;
                 if (!(s >= best) && (s32)(d * s + a) == i && (s32)(f * s + c) == j)
                     best = s;
             }
@@ -285,7 +292,8 @@ static inline const u8* World_LosRecord(const u16* tile)
 // Fraction of a tile coordinate inside its tile (negative coordinates: 1 + p - trunc(p)).
 static inline f32 World_LosFrac(f32 p)
 {
-    return p >= 0.0f ? p - (f32)(s32)p : (1.0f + p) - (f32)(s32)p;
+    StoredF32 frac = p >= 0.0f ? p - (f32)(s32)p : (1.0f + p) - (f32)(s32)p;
+    return frac;
 }
 
 // 0x004c9973: walks the tiles along from..from+delta. Each tile whose maximum height (record
@@ -294,18 +302,18 @@ static inline f32 World_LosFrac(f32 p)
 // and unk_18 = t. `cache` is only passed on to World_GetHeight.
 s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldHit* out)
 {
-    f32 t = 0.0f;
+    StoredF32 t = 0.0f;
     // Position and direction in tile units (x, z) and sample units (y).
-    f32 px = (from->x - g_LevelBoxMinX) / 2.0f;
+    StoredF32 px = (from->x - g_LevelBoxMinX) / 2.0f;
     if (px == 0.0f || px != px)
         px = 0.1f;
-    f32 pz = (from->z - g_LevelBoxMinZ) / 2.0f;
+    StoredF32 pz = (from->z - g_LevelBoxMinZ) / 2.0f;
     if (pz == 0.0f || pz != pz)
         pz = 0.1f;
-    f32 py = (from->y - g_HeightBase) / g_HeightScale * 256.0f;
-    f32 dx = delta->x / 2.0f;
-    f32 dz = delta->z / 2.0f;
-    f32 dy = delta->y / g_HeightScale * 256.0f;
+    StoredF32 py = (from->y - g_HeightBase) / g_HeightScale * 256.0f;
+    StoredF32 dx = delta->x / 2.0f;
+    StoredF32 dz = delta->z / 2.0f;
+    StoredF32 dy = delta->y / g_HeightScale * 256.0f;
     s32 w = g_MapWidth;
     s32 hgt = g_MapHeight;
     s32 outside = 0;
@@ -338,7 +346,7 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
 
     for (;;) {
         // Distance to the next tile edge along x and z.
-        f32 stepX, stepZ;
+        StoredF32 stepX, stepZ;
         if (px >= 0.0f) {
             stepX = dx >= 0.0f ? (f32)((s32)px + 1) - px : (f32)(s32)px - px;
             if (stepX == 0.0f || stepX != stepX)
@@ -353,8 +361,8 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
         } else {
             stepZ = dz >= 0.0f ? (1.0f - (f32)(s32)pz) - pz : -1.0f - (pz - (f32)(s32)pz);
         }
-        f32 fracX = (dx == 0.0f || dx != dx) ? 1.0f : stepX / dx;
-        f32 fracZ = (dz == 0.0f || dz != dz) ? 1.0f : stepZ / dz;
+        StoredF32 fracX = (dx == 0.0f || dx != dx) ? 1.0f : stepX / dx;
+        StoredF32 fracZ = (dz == 0.0f || dz != dz) ? 1.0f : stepZ / dz;
 
         if (fracX >= 1.0f && fracZ >= 1.0f) {
             // The rest of the segment stays in this tile.
@@ -363,7 +371,7 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
             const u8* rec = World_LosRecord(tile);
             f32 top = (f32)(s8)rec[3];
             if (!(top >= py) || !(top >= py + dy)) {
-                f32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f, dx * 4.0f, dy,
+                StoredF32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f, dx * 4.0f, dy,
                                       dz * 4.0f, rec);
                 if (!(r >= 1.0f))
                     t = (r - r * t) + t;
@@ -380,7 +388,7 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
         if (!(fracX >= fracZ)) {
             // The next edge crossed is an x edge.
             if (!(top >= py) || !(top >= dy * fracX + py)) {
-                f32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f, stepX * 4.0f,
+                StoredF32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f, stepX * 4.0f,
                                       dy * fracX, dz * fracX * 4.0f, rec);
                 if (!(r >= 1.0f)) {
                     t = fracX * r * (1.0f - t) + t;
@@ -399,7 +407,7 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
         } else {
             // The next edge crossed is a z edge.
             if (!(top >= py) || !(top >= dy * fracZ + py)) {
-                f32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f,
+                StoredF32 r = World_LosStep(World_LosFrac(px) * 4.0f, py, World_LosFrac(pz) * 4.0f,
                                       dx * fracZ * 4.0f, dy * fracZ, stepZ * 4.0f, rec);
                 if (!(r >= 1.0f)) {
                     t = fracZ * r * (1.0f - t) + t;
