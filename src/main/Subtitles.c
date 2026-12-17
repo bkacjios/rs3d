@@ -50,14 +50,26 @@ struct SubtitleDrawCtx {
     int32_t   height;
 };
 
+// Size of the screen the text is laid out for.
+#ifdef RE_ENHANCEMENTS
+// The original lays the text out in pixels of the screen, so it shrinks as the resolution grows. Above 480 lines it is
+// laid out for 640x480 and scaled in Subtitles_Draw, like the pause menu (score.c, Hud_Draw).
+static bool Subtitles_Scaled(void) { return (uint16_t)App_GetScreenHeight() > 480; }
+static int32_t Subtitles_LayoutWidth(void) { return Subtitles_Scaled() ? 640 : (uint16_t)App_GetScreenWidth(); }
+static int32_t Subtitles_LayoutHeight(void) { return Subtitles_Scaled() ? 480 : (uint16_t)App_GetScreenHeight(); }
+#else
+static int32_t Subtitles_LayoutWidth(void) { return (uint16_t)App_GetScreenWidth(); }
+static int32_t Subtitles_LayoutHeight(void) { return (uint16_t)App_GetScreenHeight(); }
+#endif
+
 // 0048bc6e: window placement, scaled from 640x480 to the screen.
 void __cdecl Subtitles_SetPosition(int16_t x, int16_t y)
 {
-    uint16_t w = (uint16_t)App_GetScreenWidth();
+    uint16_t w = (uint16_t)Subtitles_LayoutWidth();
     g_subtitle->x = (int16_t)((int)(w * (x + 0x18)) / 0x280);
-    uint16_t h = (uint16_t)App_GetScreenHeight();
+    uint16_t h = (uint16_t)Subtitles_LayoutHeight();
     g_subtitle->y = (int16_t)((int)(h * (int)y) / 0x1E0);
-    w = (uint16_t)App_GetScreenWidth();
+    w = (uint16_t)Subtitles_LayoutWidth();
     g_subtitle->width = (int16_t)((int)(w * 0x128) / 0x280) - g_subtitle->x;
 }
 RE_HOOK(0x0048BC6E, Subtitles_SetPosition);
@@ -122,12 +134,26 @@ void __cdecl Subtitles_Draw(SubtitleDrawCtx* ctx)
         layer->next->prev = layer;
     layer->prev = NULL;
     ctx->layerHead = layer;
-    layer->x = (float)((-ctx->width) / 2 + st->x);
-    layer->y = (float)(ctx->height / 2 + st->y + st->yOffset);
+    int32_t width = ctx->width;
+    int32_t height = ctx->height;
+#ifdef RE_ENHANCEMENTS
+    const f32 scaleX = (f32)(uint16_t)App_GetScreenWidth() / (f32)Subtitles_LayoutWidth();
+    const f32 scaleY = (f32)(uint16_t)App_GetScreenHeight() / (f32)Subtitles_LayoutHeight();
+    width = (int32_t)((f32)width / scaleX);
+    height = (int32_t)((f32)height / scaleY);
+#endif
+    layer->x = (float)((-width) / 2 + st->x);
+    layer->y = (float)(height / 2 + st->y + st->yOffset);
     // Lines 0x222 / 0x223 are centred on the glyph extent instead (offsets[n-1].x, 5 * spacing).
     if (st->textIndex == 0x222 || st->textIndex == 0x223)
-        layer->x = (float)(ctx->width / 2 - layer->offsets[(layer->numChars - 1) * 2]
+        layer->x = (float)(width / 2 - layer->offsets[(layer->numChars - 1) * 2]
                            - layer->offsets[2] * 5);
+#ifdef RE_ENHANCEMENTS
+    layer->x *= scaleX;
+    layer->y *= scaleY;
+    layer->scaleX = scaleX;
+    layer->scaleY = scaleY;
+#endif
 }
 RE_HOOK(0x0048BD5C, Subtitles_Draw);
 
@@ -146,7 +172,7 @@ void __cdecl Subtitles_Update(float dt)
 
     if (!st->laidOut) {
         // Word wrap by hand: glyph offsets are (x, y) s16 pairs.
-        layer = Font_SetText(g_subtitleWindow, (char*)text, 0, (int16_t)(App_GetScreenWidth() * -100 / 640), 10);
+        layer = Font_SetText(g_subtitleWindow, (char*)text, 0, (int16_t)(Subtitles_LayoutWidth() * -100 / 640), 10);
         layer = Font_GetLayer(g_subtitleWindow, 0);
         if (layer->numChars == 0) {
             st->textIndex = 0xFFFF;

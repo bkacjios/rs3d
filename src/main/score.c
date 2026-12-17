@@ -1090,6 +1090,19 @@ void __cdecl Hud_Draw(void** args, Hud* h)
     s32 valW = 0;
     s32 goalEnd = 0;
     char buf[80];
+    s32 screenW = (u16)hud_ScreenWidth();
+    s32 viewH = view->height;
+#ifdef RE_ENHANCEMENTS
+    // The original lays the rows out in pixels, so they shrink as the resolution grows. Above 480 lines they are laid out
+    // for 640x480 here and scaled to the screen at the end, like the other HUD sprites (Hud_Layout).
+    f32 scaleX = 1.0f, scaleY = 1.0f;
+    if ((u16)hud_ScreenHeight() > 480) {
+        scaleX = (f32)screenW / 640.0f;
+        scaleY = (f32)(u16)hud_ScreenHeight() / 480.0f;
+        screenW = 640;
+        viewH = (s32)((f32)viewH / scaleY);
+    }
+#endif
     if (g_PlayerDying)
         return;
     if (g_Volume[2] == 0)       // speech volume row: selectable only with speech on
@@ -1268,9 +1281,9 @@ void __cdecl Hud_Draw(void** args, Hud* h)
             hud_FontLayout(g_subtitleWindow, s, 0x50, buf, 0, 0);
             SPR_COLS(s) -= 2;
             if (it->text == 0x31)
-                s->x = (f32)((u16)hud_ScreenWidth() * -50 / 640);
+                s->x = (f32)(screenW * -50 / 640);
             else if (it->text == 0x32)
-                s->x = (f32)((u16)hud_ScreenWidth() * 50 / 640 - SPR_POS(s)[SPR_COLS(s)][0]);
+                s->x = (f32)(screenW * 50 / 640 - SPR_POS(s)[SPR_COLS(s)][0]);
             else
                 s->x = (f32)(-SPR_POS(s)[SPR_COLS(s)][0] / 2);
             s->y = (f32)y;
@@ -1282,10 +1295,10 @@ void __cdecl Hud_Draw(void** args, Hud* h)
         goalEnd = (s32)h->menuSpr[1].y;
     if (goalEnd > 0) {
         y -= goalEnd;
-        tmp = (view->height / 2 - goalEnd) / 2 + view->height / 10;
+        tmp = (viewH / 2 - goalEnd) / 2 + viewH / 10;
         if (tmp < 0x10)
             tmp = 0x10;
-        tmp -= view->height / 2;
+        tmp -= viewH / 2;
     }
 
     it = Hud_MenuItems(h->menuId);
@@ -1331,9 +1344,15 @@ void __cdecl Hud_Draw(void** args, Hud* h)
         if (goalEnd > 0 && (f32)goalEnd > s->y)
             s->y = (f32)tmp + s->y;     // quirk: a 0x400 row above changes tmp
         else if (goalEnd > 0)
-            s->y = (f32)((view->height / 2 - y) / 2 - goalEnd) + s->y;
+            s->y = (f32)((viewH / 2 - y) / 2 - goalEnd) + s->y;
         else
             s->y = (f32)(-y / 2) + s->y;
+#ifdef RE_ENHANCEMENTS
+        s->x *= scaleX;
+        s->y *= scaleY;
+        s->width *= scaleX;
+        s->height *= scaleY;
+#endif
     }
     if (n > 0 && h->menuState == 3) {
         h->menuSpr[n - 1].next = view->bitmaps;
