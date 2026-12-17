@@ -415,7 +415,7 @@
 00432e5a	Font_Load	void __cdecl Font_Load(void *pool, u16 fontId, u16 numLayers, u16 maxChars)	loads "fonts\\%s%s" mip files, creates per-glyph alpha/solid materials, allocates numLayers FontLayers and the char offset/material pools. Asserts font_id < FONTS_MAX_FONTS (12)
 004338d7	Font_BuildCharMap	void __cdecl Font_BuildCharMap(u8 fontId)	256-entry char -> glyph index (0xff = missing; 0 and 1..6 map to glyph 0)
 004339a3	Font_LoadEffectMaterials	void __cdecl Font_LoadEffectMaterials(s8 skipSolid)	loads the 6 colour glow bitmaps (yellow_bnt...) into alpha/solid materials g_FxMatAlpha[6] g_FxMatSolid[6]
-00433c1b	Font_Detach	void __cdecl Font_Detach(u16 fontId)	clears mapping/material pointers and the layer mask (does not free). audio Subtitles_Shutdown calls it
+00433c1b	Font_Detach	void __cdecl Font_Detach(u16 fontId)	clears mapping/material pointers and the layer mask (does not free). Subtitles_Shutdown calls it
 00433c82	Font_SetLayerColour	void __cdecl Font_SetLayerColour(u16 fontId, u16 layer, u8 *rgb)	
 00433d0e	Font_SetLayerAlpha	void __cdecl Font_SetLayerAlpha(u16 fontId, u16 layer, s8 alpha)	alpha -1 = opaque (switches to the solid materials), -2 = opaque with alpha materials, 0..255 translucent; hides layer when 0
 00434073	Font_CentreLayer	f32 __cdecl Font_CentreLayer(u16 fontId, u16 layer, f32 scale)	sets layer scale and recomputes the origin so the text stays centred
@@ -974,14 +974,14 @@
 0047ef53	Hud_StartWipe	void __cdecl Hud_StartWipe(u32 *colour, f32 rate)	(was Hud_ShowMessage) screen wipe; colour alpha != 0 wipes out; GameLoop.c Fade_Request
 0047ef78	Player_GetHealthFraction	f32 __cdecl Player_GetHealthFraction(s32 player)	g_Players +0xc4 / +0xc8, 0 when <= 0
 0047efc0	Craft_SpawnSmoke	u16 __cdecl Craft_SpawnSmoke(u16 objId, void *at, f32 life, f32 rate, f32 size)	damage smoke emitter; life < 0: fire sprites; attached unless objId 0xffff
-0047f124	Sfx_SpawnDebris	void __cdecl Sfx_SpawnDebris(AUDIO_Vec3 *pos, AUDIO_Vec3 *vel, f32 spin, f32 life, f32 scale)	Visual effect (not audio): creates a "debris1" model object with handler Sfx_DebrisHandler.
+0047f124	Sfx_SpawnDebris	void __cdecl Sfx_SpawnDebris(HalVec3 *pos, HalVec3 *vel, f32 spin, f32 life, f32 scale)	Visual effect (not audio): creates a "debris1" model object with handler Sfx_DebrisHandler.
 0047f169	Sfx_DebrisHandler	s32 __cdecl Sfx_DebrisHandler(GameObj *obj, s16 msg, void *data)	Object message handler for flying debris: 1 init, 2 destroy, 3 physics (gravity, ground bounce via terrain height, spin), 4 draw.
-0047f7d4	Sfx_RandomConeDir	void __cdecl Sfx_RandomConeDir(AUDIO_Vec3 *dir, AUDIO_Vec3 *out, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase)	Random direction around dir within a cone (degrees), scaled. [?]
-0047f894	Sfx_RandomConeDirMin	void __cdecl Sfx_RandomConeDirMin(AUDIO_Vec3 *dir, AUDIO_Vec3 *out, f32 len, s32 spreadDeg, s32 minDeg, s32 yawRange, s32 yawBase)	As Sfx_RandomConeDir with a minimum cone angle. [?]
+0047f7d4	Sfx_RandomConeDir	void __cdecl Sfx_RandomConeDir(HalVec3 *dir, HalVec3 *out, f32 len, s32 spreadDeg, s32 yawRange, s32 yawBase)	Random direction around dir within a cone (degrees), scaled. [?]
+0047f894	Sfx_RandomConeDirMin	void __cdecl Sfx_RandomConeDirMin(HalVec3 *dir, HalVec3 *out, f32 len, s32 spreadDeg, s32 minDeg, s32 yawRange, s32 yawBase)	As Sfx_RandomConeDir with a minimum cone angle. [?]
 0047f95d	Sfx_RandomRange	void __cdecl Sfx_RandomRange(f32 *out, f32 lo, f32 hi)	*out = lo + (hi-lo)*(rand()&0xfff)/4096.
 0047f9b6	Sfx_SpawnShockwave	void __cdecl Sfx_SpawnShockwave(s32 type, void *xform, void *color, f32 startScale, f32 endScale, f32 life)	Spawns an expanding flash/shockwave sprite object (handler Sfx_ShockwaveHandler); types 0/1 suppressed when 0064af0c is set (except level 0x13). [?]
 0047fa1b	Sfx_ShockwaveHandler	s32 __cdecl Sfx_ShockwaveHandler(GameObj *obj, s16 msg, void *data)	Message handler: scale grows by a sine curve over life, alpha fades; types 2/3 recolour from palettes 00704120/007040c0.
-0047fe00	Sfx_SpawnExplosionFlash	void __cdecl Sfx_SpawnExplosionFlash(s32 type, AUDIO_Vec3 *pos, AUDIO_Vec3 *dir, void *color, f32 startScale, f32 endScale, f32 lightScale, f32 life)	Adds a dynamic light (craft_fx 00414437) then a shockwave sprite oriented by dir (default up).
+0047fe00	Sfx_SpawnExplosionFlash	void __cdecl Sfx_SpawnExplosionFlash(s32 type, HalVec3 *pos, HalVec3 *dir, void *color, f32 startScale, f32 endScale, f32 lightScale, f32 life)	Adds a dynamic light (craft_fx 00414437) then a shockwave sprite oriented by dir (default up).
 0047fecd	Sfx_SpawnFlash	void __cdecl Sfx_SpawnFlash(HalVec3 *pos, HalVec3 *dir, void *color, f32 startScale, f32 endScale, f32 life)	Shockwave sprite of type 0 without a light.
 0047ff7d	Sfx_SpawnFlashDefault	void __cdecl Sfx_SpawnFlashDefault(HalVec3 *pos, HalVec3 *dir, void *color, f32 endScale, f32 life)	Sfx_SpawnFlash with depth 1e-4.
 0047ffa3	Sfx_CreateTrail	s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32 *offset, void *colours, u8 flagA, u8 flagB)	Creates a trail object (Sfx_TrailHandler) following parentObj; 7 args (ret). Verified vs disasm: +c f32, +10 s16, +14/+18 ptrs, +1c/+20 bytes.
@@ -1071,7 +1071,7 @@
 0048a6d1	SongMgr_PlayJingleSong	void __cdecl SongMgr_PlayJingleSong(s16 groupId, u16 songId)	Queues a one-shot jingle (vol 0x7f, fades 100/100 ms) that interrupts the current music.
 0048a737	SongMgr_PlayJingle	void __cdecl SongMgr_PlayJingle(s32 n)	n in 0..7: songId g_jingleSongs[n], group 0x1e for n==3 else 0x1d.
 0048a786	SongMgr_GetCurrentVolume	u8 __cdecl SongMgr_GetCurrentVolume(void)	Returns the volume byte of the current request (0064bd90). [?]
-0048a790	SongMgr_EnterBox	u32 __cdecl SongMgr_EnterBox(AUDIO_MusicBoxParams *box)	Player entered a music box: optionally pushes the current song, sets the pending EnterMusic song, copies the box timing/loop/choice params. Ignored when 00704d28 != 0.
+0048a790	SongMgr_EnterBox	u32 __cdecl SongMgr_EnterBox(MusicBoxParams *box)	Player entered a music box: optionally pushes the current song, sets the pending EnterMusic song, copies the box timing/loop/choice params. Ignored when 00704d28 != 0.
 0048aa5c	SongMgr_PushSong	void __cdecl SongMgr_PushSong(void)	Pushes the saved song onto the 8-deep stack (asserts sm_StackPtr < SM_STACK_SIZE).
 0048ab06	SongMgr_PopSong	void __cdecl SongMgr_PopSong(void)	Pops the stack into the pending song (asserts sm_StackPtr != 0).
 0048abb1	SongMgr_QueueBoxSong	void __cdecl SongMgr_QueueBoxSong(void *boxRef, s32 which)	Looks up a L3DP_TYPE_MUSIC (0x10) box and queues its Enter/Choice1/Fallback/Leave song (which 0..3) as override.
