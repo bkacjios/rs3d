@@ -50,6 +50,9 @@ void windowed_Pace(void) {}
 int windowed_Display(void) { return 0; }
 void windowed_SetDisplay(int d) { (void)d; }
 int windowed_CanSwitchMode(void) { return 0; }
+void windowed_AllowExclusive(int c) { (void)c; }
+int windowed_Exclusive(u32* w, u32* h) { (void)w; (void)h; return 0; }
+void windowed_ExclusiveState(int s) { (void)s; }
 int menuScale_Outdated(s32 w, s32 h) { (void)w; (void)h; return 0; }
 int windowed_ShotDue(void) { return -1; }
 void windowed_SaveShot(int s, const u32* p, u32 w, u32 h) { (void)s; (void)p; (void)w; (void)h; }

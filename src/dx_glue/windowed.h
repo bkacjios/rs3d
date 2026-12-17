@@ -12,6 +12,10 @@ int windowed_Display(void);                     // one of these
 int windowed_ClientSize(u32* w, u32* h);        // what the pictures are to fill, once the player is done with a change; 0: not in a window
 void windowed_SetDisplay(int display);          // change and save it
 int windowed_CanSwitchMode(void);               // DISPLAY_FULLSCREEN is more than DISPLAY_BORDERLESS
+// Exclusive full screen, which the renderer does (render thread); without it DISPLAY_FULLSCREEN changes the resolution itself.
+void windowed_AllowExclusive(int can);
+int windowed_Exclusive(u32* w, u32* h);         // whether it should be now, and the resolution
+void windowed_ExclusiveState(int state);        // 1: being entered, 0: left, -1: refused
 #else
 static inline int windowed_ClientSize(u32* w, u32* h) { (void)w, (void)h; return 0; }
 static inline int windowed_Display(void) { return DISPLAY_WINDOW; }

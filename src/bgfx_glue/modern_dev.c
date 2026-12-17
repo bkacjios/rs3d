@@ -69,6 +69,11 @@ static u32 s_windowW, s_windowH, s_reset;
 static DWORD s_shown;                     // when the window last got a picture
 static int s_owed;                        // it has not got the newest one
 static bgfx_swap_chain_t s_chain;
+#if defined RE_ENHANCEMENTS && !defined __linux__
+#define MODERN_EXCLUSIVE
+static int s_exclusive;                   // exclusive full screen was asked for, and not yet given back
+int* re_bgfx_exclusive(void);             // third_party/patches/bgfx-exclusive.patch: 1 it is, 0 not, -1 not done yet
+#endif
 static f32 s_depthScale, s_depthOffset;
 static int s_bottomUp;                    // OpenGL: pictures start at the bottom row
 
@@ -177,6 +182,31 @@ static u32 ResetFlags(void)
     return BGFX_RESET_MAXANISOTROPY | (s_mode.vsync ? BGFX_RESET_VSYNC : 0);
 }
 
+#ifdef MODERN_EXCLUSIVE
+static void SetExclusive(int on, u32 w, u32 h)
+{
+    s_exclusive = on;
+    s_chain.width = s_windowW = w;
+    s_chain.height = s_windowH = h;
+    s_chain.flags = on ? s_chain.flags | BGFX_SWAP_CHAIN_FULLSCREEN : s_chain.flags & ~BGFX_SWAP_CHAIN_FULLSCREEN;
+    s_reset = ResetFlags();
+    *re_bgfx_exclusive() = -1;
+    if (on)
+        windowed_ExclusiveState(1);       // before: the window gets messages from the change
+    bgfx_reset(s_reset, &s_chain);
+    bgfx_frame(0);
+    if (!on) {
+        windowed_ExclusiveState(0);
+        re_Log("modern: exclusive full screen left\n");
+    } else if (*re_bgfx_exclusive() == 0) {
+        windowed_ExclusiveState(-1);      // the next Frame goes back
+        re_Log("modern: exclusive full screen %ux%u refused\n", w, h);
+    } else {
+        re_Log("modern: exclusive full screen %ux%u\n", w, h);
+    }
+}
+#endif
+
 // Everything submitted since the last time, then, if show, the front picture to the window.
 static u32 Frame(int show)
 {
@@ -186,6 +216,16 @@ static u32 Frame(int show)
     static const bgfx_frame_buffer_handle_t window = {UINT16_MAX};
     RECT client = {0, 0, 0, 0};
     GetClientRect(g_hMainWnd, &client);
+#ifdef MODERN_EXCLUSIVE
+    u32 w = s_windowW, h = s_windowH;
+    const int exclusive = windowed_Exclusive(&w, &h);
+    if (exclusive != s_exclusive || (exclusive && (w != s_windowW || h != s_windowH)))
+        SetExclusive(exclusive, w, h);    // also while minimized
+    if (s_exclusive) {                    // the window may follow a moment later
+        client.right = (LONG)s_windowW;
+        client.bottom = (LONG)s_windowH;
+    }
+#endif
     if (client.right > 0 && client.bottom > 0) {
         if ((u32)client.right != s_windowW || (u32)client.bottom != s_windowH ||
             ResetFlags() != s_reset) {
@@ -270,6 +310,11 @@ static void InitJobFn(void* arg)
     for (int i = API_COUNT - 1; i >= 0 && !j->ok; i--)
         if ((u32)i != j->api)
             j->ok = StartApi(&s_apis[i]);
+#ifdef MODERN_EXCLUSIVE
+    const bgfx_renderer_type_t type = bgfx_get_renderer_type();
+    s_exclusive = 0;
+    windowed_AllowExclusive(j->ok && (type == BGFX_RENDERER_TYPE_DIRECT3D11 || type == BGFX_RENDERER_TYPE_DIRECT3D12));
+#endif
 }
 
 static void FreeTargets(void)
@@ -326,6 +371,11 @@ static void ShutdownJob(void* arg)
 {
     (void)arg;
     modern_TexDestroyPending();
+#ifdef MODERN_EXCLUSIVE
+    windowed_AllowExclusive(0);
+    if (s_exclusive)                      // Direct3D does not allow its end in this state
+        SetExclusive(0, s_windowW, s_windowH);
+#endif
     bgfx_shutdown();                      // frees what is left
     s_owed = 0;
     s_haveTargets = 0;

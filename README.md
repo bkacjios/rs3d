@@ -36,7 +36,7 @@ where this code can behave differently from the original.
   `docs/deviations.md`.
 
 - `-DRE_ENHANCEMENTS=ON`: things the original never did. So far: the menus use the resolution chosen in the options
-  (`src/dx_glue/menu_scale.c`; the original shows them in 640x480), the game goes on without the focus, and Alt+Enter switches
+  (`src/dx_glue/menu_scale.c`; the original shows them in 640x480), the game goes on without the focus, and Alt+Enter or F11 switches
   between a window and a borderless full screen (`src/dx_glue/windowed.c`; start in a window with `RE_WINDOWED=1`). The mouse is
   captured only during missions. The options
   list the resolutions that the system reports and apply them at once, wide ones show more to the sides in missions, and sound is
@@ -60,7 +60,7 @@ where this code can behave differently from the original.
 |---|---|
 | `src/<dir>/` | the game code, one file per original source file where its name is known; headers sit next to the code and are included by their path from `src/` |
 | `src/re/` | not game code: hook runtime, data access macros (`hook.h`), library replacements and start-up of the standalone EXE, input replay |
-| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER`; SDL for the native Linux build |
+| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER`, with a patch for exclusive full screen; SDL for the native Linux build |
 | `docs/` | how the parts of the game work, file formats, versions, deviations |
 | `types/`, `annotations/` | C types and the names, prototypes and comments of all functions and globals, as applied to Ghidra |
 | `tests/` | differential tests: the original code against ours |
@@ -97,7 +97,7 @@ cmake --build build-linux                                 # -> build-linux/rogue
 cd <the game's folder> && <repo>/build-linux/rogue_squadron_re    # or name the folder in RE_GAME_DIR
 ```
 
-It starts borderless over the whole screen or as chosen on the video page, with `RE_WINDOWED=1` in a window; Alt+Enter switches. `-v vulkan` or `-v opengl` picks the renderer.
+It starts borderless over the whole screen or as chosen on the video page, with `RE_WINDOWED=1` in a window; Alt+Enter or F11 switches. `-v vulkan` or `-v opengl` picks the renderer.
 What the Windows version keeps in the registry is in `rogue_re.ini` in the game's folder.
 
 ## Run

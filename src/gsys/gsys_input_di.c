@@ -265,6 +265,7 @@ u8 __cdecl gsys_PollKeyboard(void)
         hideEnter = 1;
     if (hideEnter)
         keys[0x1c] = keys[0x9c] = 0;
+    keys[0x57] = 0;   // F11 switches too
 #endif
     for (s32 i = 0; i < 0x100; i++)
         g_KeyboardStateBuf->keys[i] = (keys[i] >> 7) & 1;

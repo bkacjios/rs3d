@@ -215,7 +215,7 @@ const char* modern_OptionHelp(const char* button)
     if (strcmp(button, "videobox_7") == 0)
         return "Click for calmer and sharper textures in the distance.";
     if (strcmp(button, "videobox_8") == 0)
-        return "Click for a window, a borderless window or full screen. Alt+Enter switches too.";
+        return "Click for a window, a borderless window or full screen. Alt+Enter or F11 switches too.";
     if (strncmp(button, "master_volume_", 14) == 0)
         return "Adjust the volume of music, effects and voices together.";
     return NULL;

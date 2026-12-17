@@ -27,9 +27,11 @@
 // deactivation and taken again once the cursor is back over the client area of the active window.
 //
 // RE_ENHANCEMENTS: this mode is the default (RE_WINDOWED unset: starts full screen, 1: starts in a window, 0: the original
-// exclusive mode). Full screen is a borderless window over the monitor with the menus in 4:3; Alt+Enter switches. With
+// exclusive mode). Full screen is a borderless window over the monitor with the menus in 4:3; Alt+Enter or F11 switches. With
 // RE_MODERN_RENDERER the video page has the choice too (saved, RE_WINDOWED goes before it), and a third one: DISPLAY_FULLSCREEN
-// also sets the monitor to the chosen resolution while the game has the focus, and minimizes the game without it. The window's
+// also sets the monitor to the chosen resolution while the game has the focus, and minimizes the game without it. With Direct3D
+// 11 and 12 that is exclusive full screen: the window thread says when (s_exclusiveSize), the render thread asks DXGI for it
+// (bgfx_glue/modern_dev.c) and says when it is over (s_exclusive), and only then the window changes again. The window's
 // size is the player's, whatever the resolution; with RE_MODERN_RENDERER it is saved and the game is drawn in it. The game
 // goes on running without the focus: the deactivation is not passed on, the sound buffer is a global focus one (musyx/ds.c)
 // and the input devices read as idle (gsys/gsys_input_di.c). The cursor is confined to the window only while a mission runs and
@@ -93,7 +95,9 @@ static int s_positioned;
 static int s_fullscreen;                 // over the whole monitor (RE_ENHANCEMENTS)
 #ifdef RE_ENHANCEMENTS
 static volatile int s_display;           // DISPLAY_..., what is wanted
-static int s_altEnter = DISPLAY_BORDERLESS; // what Alt+Enter goes to from a window
+static int s_altEnter = DISPLAY_BORDERLESS; // what Alt+Enter and F11 go to from a window
+static volatile int s_canExclusive, s_exclusive, s_refused;
+static volatile LPARAM s_exclusiveSize;  // the resolution while it should be exclusive, else 0
 static char s_switched[CCHDEVICENAME];   // the monitor whose resolution is changed, or empty
 static u32 s_ownW = 1280, s_ownH = 720;  // client area of the window when it is not maximized
 static int s_startMaximized;
@@ -166,6 +170,7 @@ void windowed_SetDisplay(int display)
     s_display = display;
     if (display != DISPLAY_WINDOW)
         s_altEnter = display;
+    s_refused = 0;
 #ifdef RE_MODERN_RENDERER
     modern_SaveDisplay(display);
 #endif
@@ -181,6 +186,41 @@ int windowed_CanSwitchMode(void)
 #else
     return 0;
 #endif
+}
+#endif
+
+#ifdef RE_ENHANCEMENTS
+void windowed_AllowExclusive(int can)
+{
+    s_canExclusive = can;
+    if (!can)
+        s_exclusiveSize = 0;
+    else if (s_hwnd && s_display == DISPLAY_FULLSCREEN)
+        PostMessageA(s_hwnd, WM_DISPLAY, 0, 0);
+}
+
+int windowed_Exclusive(u32* w, u32* h)
+{
+    const LPARAM size = s_exclusiveSize;
+    if (!size)
+        return 0;
+    *w = LOWORD(size);
+    *h = HIWORD(size);
+    return 1;
+}
+
+void windowed_ExclusiveState(int state)
+{
+    if (state < 0) {
+        s_refused = 1;
+        s_exclusiveSize = 0;
+        return;
+    }
+    s_exclusive = state;
+    if (!state) {
+        s_exclusiveSize = 0;                // ApplyDisplay starts it again if it should be
+        PostMessageA(s_hwnd, WM_DISPLAY, 0, 0);
+    }
 }
 #endif
 
@@ -268,16 +308,12 @@ static void RestoreMode(void)
     re_Log("windowed: resolution of the desktop\n");
 }
 
-// The resolution w x h for the monitor; Windows takes it back itself if the game ends without RestoreMode. The refresh rate is
-// the highest up to that of the desktop. A size that the monitor does not have leaves the desktop's.
-static void SwitchMode(const char* monitor, u32 w, u32 h)
+// The monitor's mode of w x h with the highest refresh rate up to that of the desktop; 0 if it has none.
+static int FindMode(const char* monitor, u32 w, u32 h, DEVMODEA* found, DEVMODEA* itsDesktop)
 {
-    static u32 nowW, nowH;
-    if (s_switched[0] && strcmp(s_switched, monitor) == 0 && nowW == w && nowH == h)
-        return;
     DEVMODEA desktop = {.dmSize = sizeof desktop}, dm = {.dmSize = sizeof dm}, best = {0};
     if (!EnumDisplaySettingsA(monitor, ENUM_REGISTRY_SETTINGS, &desktop))
-        return;
+        return 0;
     const DWORD most = desktop.dmDisplayFrequency;
     for (DWORD i = 0; EnumDisplaySettingsA(monitor, i, &dm); i++) {
         if (dm.dmPelsWidth != w || dm.dmPelsHeight != h || dm.dmBitsPerPel != 32)
@@ -286,7 +322,20 @@ static void SwitchMode(const char* monitor, u32 w, u32 h)
         if (!best.dmSize || (hz <= most ? hz > had || had > most : hz < had))
             best = dm;
     }
-    if (!best.dmSize || (w == desktop.dmPelsWidth && h == desktop.dmPelsHeight)) {
+    *found = best;
+    *itsDesktop = desktop;
+    return best.dmSize != 0;
+}
+
+// The resolution w x h for the monitor; Windows takes it back itself if the game ends without RestoreMode. A size that the
+// monitor does not have leaves the desktop's.
+static void SwitchMode(const char* monitor, u32 w, u32 h)
+{
+    static u32 nowW, nowH;
+    if (s_switched[0] && strcmp(s_switched, monitor) == 0 && nowW == w && nowH == h)
+        return;
+    DEVMODEA desktop, best;
+    if (!FindMode(monitor, w, h, &best, &desktop) || (w == desktop.dmPelsWidth && h == desktop.dmPelsHeight)) {
         RestoreMode();
         return;
     }
@@ -317,7 +366,24 @@ static void ApplyDisplay(void)
     const HMONITOR monitor = MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST);
     if (!GetMonitorInfoA(monitor, (MONITORINFO*)&mi))
         return;
-    if (full && GetForegroundWindow() == s_hwnd) {
+    const int active = GetForegroundWindow() == s_hwnd;
+    LPARAM exclusive = 0;
+    if (full && active && s_canExclusive && !s_refused) {
+        DEVMODEA desktop = {0}, best;
+        const int has = FindMode(mi.szDevice, s_winW, s_winH, &best, &desktop);
+        exclusive = has ? MAKELPARAM(s_winW, s_winH) : MAKELPARAM(desktop.dmPelsWidth, desktop.dmPelsHeight);
+    }
+    if (s_exclusive) {                      // the window is DXGI's; once the render thread has left, this comes again
+        if (!exclusive || s_exclusiveSize)
+            s_exclusiveSize = exclusive;
+        if (full && !active)
+            ShowWindow(s_hwnd, SW_MINIMIZE);
+        return;
+    }
+    s_exclusiveSize = 0;
+    if (exclusive) {
+        RestoreMode();
+    } else if (full && active) {
         SwitchMode(mi.szDevice, s_winW, s_winH);
     } else if (s_switched[0]) {
         RestoreMode();
@@ -352,7 +418,9 @@ static void ApplyDisplay(void)
     }
     SetRectEmpty(&s_lastDst);   // paint the bars again
     InvalidateRect(s_hwnd, NULL, TRUE);
-    re_Log("windowed: %s\n", display == DISPLAY_WINDOW ? "window" : s_switched[0] ? "full screen" : "borderless");
+    s_exclusiveSize = exclusive;            // last: the render thread may start at once
+    re_Log("windowed: %s\n", display == DISPLAY_WINDOW ? "window" : exclusive ? "exclusive full screen" :
+                             s_switched[0] ? "full screen" : "borderless");
 }
 #endif
 
@@ -404,6 +472,12 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     case WM_MOVE:
     case WM_SIZE:
 #ifdef RE_ENHANCEMENTS
+        if (msg == WM_SIZE) {
+            static int minimized;
+            if (minimized && wParam != SIZE_MINIMIZED && s_display == DISPLAY_FULLSCREEN)
+                PostMessageA(hwnd, WM_DISPLAY, 0, 0);   // it may have been activated before
+            minimized = wParam == SIZE_MINIMIZED;
+        }
         if (msg == WM_SIZE && !s_fullscreen && wParam != SIZE_MINIMIZED && LOWORD(lParam) && HIWORD(lParam)) {
             s_clientTime = GetTickCount();
             s_maximized = wParam == SIZE_MAXIMIZED;
@@ -422,6 +496,14 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             UpdateClip(1);
         break;
 #ifdef RE_ENHANCEMENTS
+    case WM_KEYDOWN:
+    case WM_KEYUP:
+        if (wParam == VK_F11) {      // as Alt+Enter
+            if (msg == WM_KEYDOWN && !(lParam & 0x40000000))
+                windowed_SetDisplay(s_display == DISPLAY_WINDOW ? s_altEnter : DISPLAY_WINDOW);
+            return 0;
+        }
+        break;
     case WM_SYSKEYDOWN:
     case WM_SYSKEYUP:
     case WM_SYSCHAR:
@@ -440,10 +522,18 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (!wParam)
             UpdateClip(0);
 #ifdef RE_ENHANCEMENTS
+        if (!wParam)
+            s_exclusiveSize = 0;
+        else
+            s_refused = 0;
         if (s_display == DISPLAY_FULLSCREEN)
             PostMessageA(hwnd, WM_DISPLAY, 0, 0);   // once the change of the focus is done
         if (!wParam)
             return 0;   // the game does not learn about it and goes on
+        // So there is nothing to resume. It would wait for the render lock, whose holder may be waiting for the render thread,
+        // and that one, in a change to or from exclusive full screen, for this thread.
+        if (windowed_CanSwitchMode() && RE_GLOBAL(0x00796650, u8))   // g_AppActive
+            return 0;
 #endif
         // Test replays (RE_INPUT) inject their input, so the game must not pause while the window lies in
         // the background: present every deactivation to the game as an activation.
@@ -453,6 +543,7 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     case WM_DESTROY:
         UpdateClip(0);
 #ifdef RE_ENHANCEMENTS
+        s_exclusiveSize = 0;
         RestoreMode();
 #endif
         break;

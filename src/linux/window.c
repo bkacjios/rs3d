@@ -1,7 +1,7 @@
 // Native Linux build: the game's window (SDL3), its messages, and what dx_glue/windowed.c does on Windows. The thread that
 // runs main is the window thread: GetMessageA turns SDL's events into the messages that gsys_MainWndProc expects.
 //
-// RE_WINDOWED=1 starts in a window, otherwise the game starts borderless over the whole screen. Alt+Enter switches.
+// RE_WINDOWED=1 starts in a window, otherwise the game starts borderless over the whole screen. Alt+Enter or F11 switches.
 #include "linux.h"
 
 #include <SDL3/SDL.h>
@@ -103,7 +103,7 @@ BOOL WINAPI TranslateMessage(const MSG* msg) { (void)msg; return FALSE; }   // t
 LRESULT WINAPI DispatchMessageA(const MSG* msg) { return WindowProc(msg->message, msg->wParam, msg->lParam); }
 
 static volatile int s_display = DISPLAY_BORDERLESS;
-static int s_altEnter = DISPLAY_BORDERLESS;   // what Alt+Enter goes to from a window
+static int s_altEnter = DISPLAY_BORDERLESS;   // what Alt+Enter and F11 go to from a window
 static u32 s_pictureW, s_pictureH;
 static volatile int s_wantW = 1280, s_wantH = 720;   // pixels, of the window; the player's, not the resolution
 static volatile u32 s_resized;                // when
@@ -169,6 +169,14 @@ void windowed_SetDisplay(int display)
 static LRESULT WindowProc(UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg) {
+    case WM_KEYDOWN:
+    case WM_KEYUP:
+        if (wParam == VK_F11) {      // as Alt+Enter
+            if (msg == WM_KEYDOWN && !(lParam & 0x40000000))
+                windowed_SetDisplay(s_fullscreen ? DISPLAY_WINDOW : s_altEnter);
+            return 0;
+        }
+        break;
     case WM_SYSKEYDOWN:
     case WM_SYSKEYUP:
         if (wParam == VK_RETURN) {
