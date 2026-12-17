@@ -87,8 +87,11 @@ static DWORD WINAPI RenderThread(LPVOID unused)
 {
     (void)unused;
     for (;;) {
-        if (WaitForSingleObject(s_go, s_owed ? 5 : INFINITE) == WAIT_TIMEOUT) {
-            Frame(1);
+        // The menus only draw when something changes, and a picture can get lost on its way to the screen (seen when the last
+        // ones of a burst never arrived: half a menu until the mouse moved). So the newest one is shown again and again.
+        if (WaitForSingleObject(s_go, s_owed ? 5 : 100) == WAIT_TIMEOUT) {
+            if (s_haveTargets)
+                Frame(1);
             continue;
         }
         if (!s_job)

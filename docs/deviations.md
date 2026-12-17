@@ -82,7 +82,7 @@ ON by default in the standalone EXE, OFF in the hook DLL.
 | when the resolution applies (src/pc/pc_shell_fett.c) | after leaving the video page; after the login when the game starts | as soon as it is picked; from the start, taken from the last pilot's file |
 | sound delay (src/musyx/ds.c) | 340 ms, 680 ms on NT, where the mixer thread also never sleeps | 100 ms, mixed every 10 ms; after a stall it catches up in place of repeating old sound |
 | losing the focus (src/dx_glue/windowed.c, src/gsys/gsys_input_di.c, src/musyx/ds.c) | the game and the sound pause | the game goes on, input reads as idle |
-| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen or a window, switched with Alt+Enter. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
+| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen or a window, switched with Alt+Enter. Alt+F4 closes the game (the original takes it for a game key). `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
 | closing the window (src/pc/pc_shell_fett.c) | in the menus the process goes on, with music, until it is killed | the shell ends as with its exit button |
 
 With `RE_MODERN_RENDERER` as well:

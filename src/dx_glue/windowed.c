@@ -257,6 +257,10 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                 SetFullscreen(!s_fullscreen);
             return 0;
         }
+        if (wParam == VK_F4 && msg == WM_SYSKEYDOWN) {   // Alt+F4: the original takes it for a key of the game
+            PostMessageA(hwnd, WM_CLOSE, 0, 0);
+            return 0;
+        }
         break;
 #endif
     case WM_ACTIVATEAPP:

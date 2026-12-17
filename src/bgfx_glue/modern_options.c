@@ -154,7 +154,7 @@ const char* modern_OptionHelp(const char* button)
     "\t\t\t1 8209 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tffb8ff00 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n"                \
     "   FCODE Object Code\n      FCSTART -----------------\n{\n   next_option(" n "-5);\n}\n"                           \
     "      FCEND -------------------\n"                                                                                 \
-    "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"                  \
+    "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"  \
     "\t\t\t   TSTART\n\n\t\t\t   TEND\n"
 
 // {what is in the file, once; what takes its place}. Buttons 18 to 20 of the keyboard navigation are the new boxes: down the
