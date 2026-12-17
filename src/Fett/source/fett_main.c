@@ -8,6 +8,7 @@
 
 #include "re/hook.h"
 #include "Fett/source/fett.h"
+#include "gsys/input.h"
 
 // ---- shell state (0x658dxx - 0x658exx) -----------------------------------------------------------
 #define g_fettSkipObjects  RE_GLOBAL(0x00658E04, s32)   // one-shot: next frame skips the object walk
@@ -135,6 +136,12 @@ u32 __cdecl ctl_JoystickRead()
         bits |= 4;
     else if (g_fettJoy[1] < -0x32)
         bits |= 1;
+#ifdef RE_ENHANCEMENTS
+    if (pad_IsSelected()) {                  // the D-pad like the stick
+        const s32 pov = g_fettJoy[6];
+        bits |= pov == PAD_UP ? 1 : pov == PAD_RIGHT ? 2 : pov == PAD_DOWN ? 4 : pov == PAD_LEFT ? 8 : 0;
+    }
+#endif
     if (g_fettJoy[7] & 1)
         bits |= 0x10;
     if (g_fettJoy[7] & 2)

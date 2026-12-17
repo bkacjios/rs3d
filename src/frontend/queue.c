@@ -14,6 +14,7 @@ typedef u32 (__stdcall* TimeGetTimeFn)(void);
 
 #define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
 #define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
+#define g_LoopMode       RE_GLOBAL(0x00704D28, s32)
 #define g_KeyboardState  RE_GLOBAL(0x00704980, GsysKeyboardState)
 #define g_MouseState     RE_GLOBAL(0x007041F0, GsysMouseState)
 #define g_MouseMoveTimeX RE_GLOBAL(0x00647D18, u32)
@@ -23,6 +24,7 @@ typedef struct JoyButtonMap { u32 menuKey; u32 buttonMask; } JoyButtonMap;      
 #define g_JoyButtonMap RE_ARRAY(0x005F13D0, JoyButtonMap)
 
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
+RE_FUNC(0x0046893F, u16, __cdecl, Ctrl_GetPovButtons, (void));
 RE_FUNC(0x0048B312, void, __cdecl, Speech_SetGainScale, (f32 scale));
 RE_FUNC(0x0048B2A0, void, __cdecl, Speech_StopHandle, (u8 handle));
 RE_FUNC(0x0048B10D, u8, __cdecl, Speech_PlaySample, (s32 id, u8 volume));
@@ -38,12 +40,40 @@ void __cdecl Input_ClearMenuKeys(void)
 }
 RE_HOOK(0x0043E3D0, Input_ClearMenuKeys);
 
+#ifdef RE_ENHANCEMENTS
+// The menus still know the bits of the N64 pad: Start 0x1000, D-pad up 0x800, down 0x400, left 0x200, right 0x100.
+// In the pause menu Start goes back to the game, as Escape does. Up is up, not down as with the original's flight stick.
+static u32 PadKeys(const GsysJoystickState* joy)
+{
+    u32 keys = 0;
+    const u32 pov = Ctrl_GetPovButtons();
+    for (u32 i = 0; i < 8; i++)
+        if (joy->buttons & ~PAD_RSTICK & g_JoyButtonMap[i].buttonMask)
+            keys |= g_JoyButtonMap[i].menuKey;
+    if (joy->buttons & PAD_START) keys |= g_LoopMode == 5 ? 0x4000 : 0x1000;
+    if (pov == PAD_UP) keys |= 0x800;
+    if (pov == PAD_DOWN) keys |= 0x400;
+    if (pov == PAD_LEFT) keys |= 0x200;
+    if (pov == PAD_RIGHT) keys |= 0x100;
+    if (joy->x < -512) keys |= 0x800000;
+    if (joy->x > 512) keys |= 0x400000;
+    if (joy->y < -512) keys |= 0x200000;
+    if (joy->y > 512) keys |= 0x100000;
+    return keys;
+}
+#endif
+
 // 0043e5a7: current menu key mask from all devices (the player argument is ignored).
 // The mouse acts as a d-pad: a movement over 30 counts steps once, then repeats after 500 ms.
 u32 __cdecl Input_ReadDevices(u8 /*player*/)
 {
     u32 keys = 0;
     const GsysJoystickState* joy = &g_JoystickStates[g_SelectedJoystick];
+#ifdef RE_ENHANCEMENTS
+    if (joy->valid == 1 && pad_IsSelected())
+        keys = PadKeys(joy);
+    else
+#endif
     if ((*joy).valid == 1) {
         for (u32 i = 0; i < 8; i++)
             if ((*joy).buttons & g_JoyButtonMap[i].buttonMask)

@@ -66,7 +66,13 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
         s32 entry = c;
         switch (kind) {
         case 0: {
-            u16* list = g_OptBindingLists[dev];
+            const u16* list = g_OptBindingLists[dev];
+#ifdef RE_ENHANCEMENTS
+            if (dev == 0 && pad_IsSelected()) {
+                *out = pad_DefaultBinding(entry);
+                break;
+            }
+#endif
             if (list == NULL || list[entry] == 0) {
                 *out = 0;
             } else if (dev == 0 || dev == 1) {
@@ -91,7 +97,13 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
             break;
         }
         case 1: {
-            u16* list = g_OptAxisLists[dev];
+            const u16* list = g_OptAxisLists[dev];
+#ifdef RE_ENHANCEMENTS
+            if (dev == 0 && pad_IsSelected()) {
+                *out = pad_DefaultAxis(entry);
+                break;
+            }
+#endif
             if (list == NULL) {
                 *out = 0;
             } else {

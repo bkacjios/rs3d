@@ -7,6 +7,7 @@
 #include "re/hook.h"
 #include "gsys/base.h"
 #include "main/game.h"
+#include "gsys/input.h"
 
 #include <string.h>
 
@@ -383,6 +384,9 @@ u8 __cdecl Profile_Load(s32 index, const char* path)
     if (failed == 0) {
         gsys_LogPrintf("LoadPlayer: Found valid data in settings file \"%s\".  Version %d.%d\n",
                        path, version >> 16, version & 0xffff);
+#ifdef RE_ENHANCEMENTS
+        pad_UpdateUntouched(&g_Settings);
+#endif
     } else if (version != 0) {
         gsys_LogPrintf("LoadPlayer: Nonexistant or Invalid RoguePC settings file \"%s\", using defaults.\n", path);
         gsys_LogPrintf("    Found version %d.%d, expecting version %d.%d.\n",

@@ -111,6 +111,22 @@ One file with the game's data from `RE_APPIMAGE_GAME_DIR` (default: the folder o
 `-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's 32-bit graphics,
 sound and X11 libraries. Settings and saves are in `~/.local/share/rogue-squadron-re`.
 
+#### Gamepads
+
+The default controls on the Steam Deck and other pads. Most can be changed on the joystick page of the options (not pause and the D-pad views); its "defaults" button brings them back.
+
+| | in flight | | in flight |
+|---|---|---|---|
+| left stick | pitch and turn | right stick | look around |
+| right trigger | thrust, by how far it is pulled | left trigger | brake, likewise |
+| A | primary weapon | B | secondary weapon |
+| X | special (S-foils) | Y | link weapons |
+| RB | hold to roll | LB | next camera |
+| D-pad up, left, right, down | cockpit, close, normal, look back | Back (View) | drop camera |
+| left stick click | full thrust | Start (Menu) | pause |
+
+In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). The pad has to be there when the game starts.
+
 ## Run
 
 ```sh

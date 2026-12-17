@@ -231,6 +231,10 @@ u8 __cdecl Ctrl_IsAxisActive(s32 device, s32 axis)
     s16 v = Ctrl_GetAxis(device, axis);
     if (device == 0 && v > 0x14)
         return 1;
+#ifdef RE_ENHANCEMENTS
+    if (device == 0 && v < -0x14)        // a stick looks both ways, and a trigger brakes
+        return 1;
+#endif
     if (device == 1 && v > 5)
         return 1;
     return 0;

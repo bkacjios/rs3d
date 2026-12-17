@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "fett_classio.h"
+#include "gsys/input.h"
 
 RE_FUNC(0x00550B29, void, __cdecl, LecList_Remove, (LecNode * node));
 RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (void *node, void *where, s32 before));
@@ -279,10 +280,18 @@ s32 __cdecl FettApi_WhichController(void)
     s32 result = -1;
     s32 *joy = RE_ARRAY(0x00658E48, s32);
     s32 key = RE_GLOBAL(0x00658E40, s32);
+#ifdef RE_ENHANCEMENTS
+    static s32 lastPov;
+    const s32 pov = pad_IsSelected() ? joy[6] : 0;
+    const bool povChanged = pov != lastPov;
+    lastPov = pov;
+#else
+    const bool povChanged = false;
+#endif
     if (MouseMod_HasMoved()) {
         RE_GLOBAL(0x0060DB24, s32) = 1;
         result = 1;
-    } else if (joy[0] != RE_GLOBAL(0x00659658, s32) || joy[1] != RE_GLOBAL(0x0065965C, s32)) {
+    } else if (joy[0] != RE_GLOBAL(0x00659658, s32) || joy[1] != RE_GLOBAL(0x0065965C, s32) || povChanged) {
         RE_GLOBAL(0x0060DB24, s32) = 0;
         result = 0;
     } else if (key == 0x14B || key == 0x14D || key == 0x148 || key == 0x150 || key == 9 || key == 0xD) {

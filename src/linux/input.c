@@ -1,5 +1,7 @@
 // Native Linux build: the part of DirectInput that gsys/gsys_input_di.c uses. The keyboard and the mouse come from the
 // window's events (window.c), joysticks and pads from SDL. No force feedback.
+// A pad that SDL knows, the Steam Deck's for one, always looks as an Xbox pad does to DirectInput (gsys/input.h, PAD_A ...),
+// whatever its driver numbers its axes and buttons.
 #include "linux.h"
 
 #include <SDL3/SDL.h>
@@ -15,6 +17,7 @@ typedef struct Device {
     LONG refs;
     Kind kind;
     SDL_Joystick* joystick;
+    SDL_Gamepad* pad;              // or NULL: `joystick` as it is
     s32 min[6], max[6], dead[6];   // of each axis; dead zone in 1/10000
 } Device;
 
@@ -32,15 +35,25 @@ static s32 __stdcall Release(Device* d)
 {
     const LONG n = InterlockedDecrement(&d->refs);
     if (n == 0) {
-        if (d->joystick)
+        if (d->pad)
+            SDL_CloseGamepad(d->pad);                        // `joystick` belongs to it
+        else if (d->joystick)
             SDL_CloseJoystick(d->joystick);
         free(d);
     }
     return n;
 }
 
+static const u8 s_padButtons[10] = {
+    SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
+    SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
+    SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+};
+
 static int Axes(const Device* d)
 {
+    if (d->pad)
+        return 5;
     const int n = SDL_GetNumJoystickAxes(d->joystick);
     return n < 0 ? 0 : n > 6 ? 6 : n;
 }
@@ -61,8 +74,8 @@ static s32 __stdcall GetCapabilities(Device* d, u32* caps)   // DIDEVCAPS
     } else {
         caps[2] = 4;
         caps[3] = (u32)Axes(d);
-        caps[4] = (u32)SDL_GetNumJoystickButtons(d->joystick);
-        caps[5] = (u32)SDL_GetNumJoystickHats(d->joystick);
+        caps[4] = d->pad ? 10 : (u32)SDL_GetNumJoystickButtons(d->joystick);
+        caps[5] = d->pad ? 1 : (u32)SDL_GetNumJoystickHats(d->joystick);
     }
     return DI_OK_;
 }
@@ -76,7 +89,7 @@ static s32 __stdcall GetDeviceInfo(Device* d, u8* info)      // DIDEVICEINSTANCE
     const char* name = d->kind == MOUSE ? "Mouse" : "Keyboard";
     if (d->kind == JOYSTICK) {
         const SDL_JoystickType t = SDL_GetJoystickType(d->joystick);
-        type = t == SDL_JOYSTICK_TYPE_GAMEPAD ? 0x404 : t == SDL_JOYSTICK_TYPE_WHEEL ? 0x604 :
+        type = d->pad || t == SDL_JOYSTICK_TYPE_GAMEPAD ? 0x404 : t == SDL_JOYSTICK_TYPE_WHEEL ? 0x604 :
                t == SDL_JOYSTICK_TYPE_FLIGHT_STICK ? 0x304 : 0x204;
         name = SDL_GetJoystickName(d->joystick);
     }
@@ -114,19 +127,42 @@ static s32 __stdcall EnumObjects(Device* d, u32 callback, u32 ref, u32 flags)
 static s32 __stdcall Poll(Device* d)
 {
     (void)d;
-    SDL_UpdateJoysticks();
+    SDL_UpdateGamepads();          // and all joysticks
     return DI_OK_;
+}
+
+static s32 RawAxis(const Device* d, int i)                   // -32768..32767
+{
+    static const u8 sticks[5] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, 0, SDL_GAMEPAD_AXIS_RIGHTX,
+                                 SDL_GAMEPAD_AXIS_RIGHTY};
+    if (i >= Axes(d))
+        return 0;
+    if (!d->pad)
+        return SDL_GetJoystickAxis(d->joystick, i);
+    if (i == 2)                                              // both triggers, each 0..32767
+        return SDL_GetGamepadAxis(d->pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) -
+               SDL_GetGamepadAxis(d->pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    return SDL_GetGamepadAxis(d->pad, sticks[i]);
 }
 
 static s32 AxisValue(const Device* d, int i)
 {
-    const s32 v = i < Axes(d) ? SDL_GetJoystickAxis(d->joystick, i) : 0;       // -32768..32767
-    const s32 dead = (s32)((s64)32768 * d->dead[i] / 10000), mid = (d->min[i] + d->max[i]) / 2;
+    const s32 v = RawAxis(d, i);
+    const s32 part = d->pad && i != 2 && d->dead[i] < 1200 ? 1200 : d->dead[i];   // thumb sticks do not centre as well
+    const s32 dead = (s32)((s64)32768 * part / 10000), mid = (d->min[i] + d->max[i]) / 2;
     if (v > dead)
         return mid + (s32)((s64)(v - dead) * (d->max[i] - mid) / (32767 - dead));
     if (v < -dead)
         return mid - (s32)((s64)(-v - dead) * (mid - d->min[i]) / (32768 - dead));
     return mid;
+}
+
+static u8 PadHat(SDL_Gamepad* pad)
+{
+    return (u8)((SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP) ? SDL_HAT_UP : 0) |
+                (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) ? SDL_HAT_RIGHT : 0) |
+                (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) ? SDL_HAT_DOWN : 0) |
+                (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) ? SDL_HAT_LEFT : 0));
 }
 
 static u32 HatAngle(u8 hat)        // hundredths of a degree, clockwise from up
@@ -154,6 +190,13 @@ static s32 __stdcall GetDeviceState(Device* d, u32 size, void* out)
             return DI_FAIL;
         for (int i = 0; i < 6; i++)
             j->axis[i] = AxisValue(d, i);
+        if (d->pad) {
+            for (int i = 0; i < 4; i++)
+                j->pov[i] = i == 0 ? HatAngle(PadHat(d->pad)) : 0xffffffffu;
+            for (int i = 0; i < 10; i++)
+                j->buttons[i] = SDL_GetGamepadButton(d->pad, s_padButtons[i]) ? 0x80 : 0;
+            return DI_OK_;
+        }
         for (int i = 0; i < 4; i++)
             j->pov[i] = i < SDL_GetNumJoystickHats(d->joystick) ? HatAngle(SDL_GetJoystickHat(d->joystick, i)) : 0xffffffffu;
         for (int i = 0; i < 32 && i < SDL_GetNumJoystickButtons(d->joystick); i++)
@@ -183,7 +226,8 @@ static s32 __stdcall CreateDevice(Input* di, const u32* guid, Device** out, void
         d->kind = KEYBOARD;
     } else {
         d->kind = JOYSTICK;
-        d->joystick = SDL_OpenJoystick(guid[0]);
+        d->pad = SDL_IsGamepad(guid[0]) ? SDL_OpenGamepad(guid[0]) : NULL;
+        d->joystick = d->pad ? SDL_GetGamepadJoystick(d->pad) : SDL_OpenJoystick(guid[0]);
         if (!d->joystick) {
             free(d);
             return DI_FAIL;
@@ -198,10 +242,12 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
     (void)di, (void)type, (void)flags;
     int n = 0;
     SDL_JoystickID* ids = SDL_GetJoysticks(&n);
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < 2 * n; i++) {                        // pads first: the game takes the first one
+        if ((i < n) != SDL_IsGamepad(ids[i % n]))
+            continue;
         u8 instance[0x23c] = {0};  // DIDEVICEINSTANCEA; SDL's number stands in for the GUID
         *(u32*)instance = sizeof instance;
-        *(u32*)(instance + 4) = ids[i];
+        *(u32*)(instance + 4) = ids[i % n];
         if (!callback(instance, ref))
             break;
     }
@@ -216,7 +262,7 @@ s32 WINAPI DirectInputCreateA(void* instance, u32 version, void** out, void* out
     (void)instance, (void)version, (void)outer;
     static void* vtbl[8] = {[2] = ReleaseInput, [3] = CreateDevice, [4] = EnumDevices};
     static Input input = {vtbl};
-    if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK))
+    if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
         re_Log("input: no joysticks: %s", SDL_GetError());
     *out = &input;
     return DI_OK_;
