@@ -43,8 +43,13 @@ void menuScale_Request(u32 width, u32 height)
 int menuScale_Pick(s32 width, s32 height)
 {
     // never smaller than what the menu was made for
-    int scale = s_wantW > width && s_wantH > height;
+    int scale = s_wantW > width && s_wantH >= height;
     s32 w = scale ? s_wantW : width, h = scale ? s_wantH : height;
+    if (windowed_Enabled()) {
+        windowed_SetPictureSize((u32)w, (u32)h);
+        if (scale && w * 3 > h * 4)   // the menus are 4:3: the window shows them in the middle
+            w = h * 4 / 3;
+    }
     int changed = w != s_realW || h != s_realH;
     s_realW = w;
     s_realH = h;

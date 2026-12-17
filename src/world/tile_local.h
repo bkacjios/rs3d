@@ -105,6 +105,16 @@ enum { MAPNODE_TILE = 0, MAPNODE_LIGHT = 1, MAPNODE_STATIC_LIGHT = 2 };   // Map
 
 #define g_MapFile        RE_GLOBAL(0x00703F40, MapFile*)    // the level map resource (world_load.c)
 #define g_CurrentLevel   RE_GLOBAL(0x00704264, s32)         // 10 has no terrain
+#ifdef RE_ENHANCEMENTS
+#define GRID_PITCH 128      // the view pyramid of a wide screen covers more cells
+extern s16 g_SpanLeftWide[GRID_PITCH + 8], g_SpanRightWide[GRID_PITCH + 8];   // world_draw.c
+#define g_SpanLeft  g_SpanLeftWide
+#define g_SpanRight g_SpanRightWide
+#else
+#define GRID_PITCH 64
+#define g_SpanLeft  RE_ARRAY(0x00650750, s16)               // World_ScanLeftEdge / RightEdge
+#define g_SpanRight RE_ARRAY(0x006507F8, s16)
+#endif
 #define g_ViewScale      RE_GLOBAL(0x006507F4, f32)         // view distance factor (World_SetVar6507f4)
 #define g_WorldMaxTiles  RE_GLOBAL(0x00650740, u16)         // visible tiles at most (World_Init)
 #define g_SortedPool     RE_GLOBAL(0x00703F90, struct VisibleTile*)   // sorted_pool: g_WorldMaxTiles entries

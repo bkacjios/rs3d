@@ -27,7 +27,7 @@
 // deactivation and taken again once the cursor is back over the client area of the active window.
 //
 // RE_ENHANCEMENTS: this mode is the default (RE_WINDOWED unset: starts full screen, 1: starts in a window, 0: the original
-// exclusive mode). Full screen is a borderless window over the monitor with the picture in 4:3; Alt+Enter switches. The game
+// exclusive mode). Full screen is a borderless window over the monitor with the menus in 4:3; Alt+Enter switches. The game
 // goes on running without the focus: the deactivation is not passed on, the sound buffer is a global focus one (musyx/ds.c)
 // and the input devices read as idle (gsys/gsys_input_di.c).
 #include <windows.h>
@@ -69,6 +69,8 @@ static IDirectDrawSurface4* s_primary;   // the real (desktop) primary surface
 static IDirectDrawClipper* s_clipper;
 static IDirectDrawSurface4* s_front;     // == g_d3d.primary while a mode is set; NULL otherwise
 static u32 s_srcW, s_srcH;
+static u32 s_winW, s_winH;               // size of the window, see windowed_SetPictureSize
+static RECT s_lastDst;                   // where the picture was last shown
 static int s_clipped;
 static int s_positioned;
 static LARGE_INTEGER s_lastPresent;
@@ -109,6 +111,26 @@ static void UpdateClip(int want)
     }
 }
 
+// Blt to the desktop. DirectDraw refuses the whole Blt (DDERR_INVALIDRECT) when dst reaches past the desktop's edge, as for a
+// window partly off screen: only the part on the desktop is drawn. src NULL: black.
+static HRESULT_ BltToDesktop(const RECT* dst, IDirectDrawSurface4* src, const RECT* srcRect, u32 flags)
+{
+    RECT desktop = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)}, d;
+    if (!IntersectRect(&d, dst, &desktop))
+        return 0;
+    if (!src) {
+        u32 fx[25] = {sizeof fx};   // DDBLTFX, dwFillColor 0
+        return s_primary->lpVtbl->Blt(s_primary, (RECT_*)&d, NULL, NULL, 0x400 | flags, (void*)fx);   // DDBLT_COLORFILL
+    }
+    LONG dw = dst->right - dst->left, dh = dst->bottom - dst->top;
+    LONG sw = srcRect->right - srcRect->left, sh = srcRect->bottom - srcRect->top;
+    RECT s = {srcRect->left + MulDiv(d.left - dst->left, sw, dw), srcRect->top + MulDiv(d.top - dst->top, sh, dh),
+              srcRect->left + MulDiv(d.right - dst->left, sw, dw), srcRect->top + MulDiv(d.bottom - dst->top, sh, dh)};
+    if (IsRectEmpty(&s))
+        return 0;
+    return s_primary->lpVtbl->Blt(s_primary, (RECT_*)&d, src, (RECT_*)&s, flags, NULL);
+}
+
 // Blit the whole front buffer to the window's client area. `flags` DDBLT_WAIT from the game thread; 0 from
 // WM_PAINT (a front buffer locked by the game thread then just fails with SURFACEBUSY).
 static void PresentLocked(u32 flags)
@@ -120,19 +142,39 @@ static void PresentLocked(u32 flags)
     if (!GetClientRect(s_hwnd, &client) || client.right <= 0 || client.bottom <= 0 || !ClientToScreen(s_hwnd, &p))
         return;
     RECT dst = {p.x, p.y, p.x + client.right, p.y + client.bottom};
-    if (s_fullscreen) {   // 4:3, as on the monitors of the time, whatever the resolution
-        LONG w = client.right, h = client.bottom;
-        if (w * 3 > h * 4)
-            w = h * 4 / 3;
+    {   // As large as fits. Full screen, 1280x1024 is 4:3 like on the monitors of the time.
+        LONG w = client.right, h = client.bottom, aw = (LONG)s_srcW, ah = (LONG)s_srcH;
+        if (s_fullscreen && aw * 3 < ah * 4) {
+            aw = 4;
+            ah = 3;
+        }
+        if (w * ah > h * aw)
+            w = h * aw / ah;
         else
-            h = w * 3 / 4;
+            h = w * ah / aw;
         dst.left += (client.right - w) / 2;
         dst.top += (client.bottom - h) / 2;
         dst.right = dst.left + w;
         dst.bottom = dst.top + h;
     }
+    if (!EqualRect(&dst, &s_lastDst) || flags == 0) {   // moved, or WM_PAINT: the bars around it are black
+        RECT whole = {p.x, p.y, p.x + client.right, p.y + client.bottom};
+        RECT bars[4] = {{whole.left, whole.top, dst.left, whole.bottom}, {dst.right, whole.top, whole.right, whole.bottom},
+                        {dst.left, whole.top, dst.right, dst.top}, {dst.left, dst.bottom, dst.right, whole.bottom}};
+        int ok = 1;
+        for (int i = 0; i < 4; i++)
+            if (bars[i].right > bars[i].left && bars[i].bottom > bars[i].top)
+                ok &= BltToDesktop(&bars[i], NULL, NULL, flags) == 0;
+        if (ok)
+            s_lastDst = dst;
+    }
     RECT src = {0, 0, (LONG)s_srcW, (LONG)s_srcH};
-    HRESULT_ hr = s_primary->lpVtbl->Blt(s_primary, (RECT_*)&dst, s_front, (RECT_*)&src, flags, NULL);
+    HRESULT_ hr = BltToDesktop(&dst, s_front, &src, flags);
+    static HRESULT_ lastError;
+    if (hr && flags && hr != lastError)   // not from WM_PAINT, where a busy surface is normal
+        re_Log("windowed: present failed %08x\n", (u32)hr);
+    if (flags)
+        lastError = hr;
     if (hr == DDERR_SURFACELOST__)
         g_ddraw.dd4->lpVtbl->RestoreAllSurfaces(g_ddraw.dd4);
 }
@@ -157,8 +199,9 @@ static void SetFullscreen(int on)
         SetWindowLongA(s_hwnd, GWL_STYLE, (GetWindowLongA(s_hwnd, GWL_STYLE) & WS_VISIBLE) | WIN_STYLE);
         if (s_positioned)
             SetWindowPos(s_hwnd, NULL, place.left, place.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-        SizeWindow(s_srcW ? s_srcW : 640, s_srcH ? s_srcH : 480);
+        SizeWindow(s_winW ? s_winW : 640, s_winH ? s_winH : 480);
     }
+    SetRectEmpty(&s_lastDst);   // paint the bars again
     InvalidateRect(s_hwnd, NULL, TRUE);
     re_Log("windowed: %s\n", on ? "full screen" : "window");
 }
@@ -229,16 +272,34 @@ static void SizeWindow(u32 w, u32 h)
 {
     if (s_fullscreen)
         return;
+    MONITORINFO mi = {.cbSize = sizeof mi};
+    GetMonitorInfoA(MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    const RECT work = mi.rcWork;
+    RECT frame = {0, 0, 0, 0};
+    AdjustWindowRectEx(&frame, (DWORD)GetWindowLongA(s_hwnd, GWL_STYLE), FALSE, (DWORD)GetWindowLongA(s_hwnd, GWL_EXSTYLE));
+    LONG maxW = work.right - work.left - (frame.right - frame.left), maxH = work.bottom - work.top - (frame.bottom - frame.top);
+    if ((LONG)w > maxW && maxW > 0) {   // larger than the desktop: the picture is shown smaller
+        h = (u32)MulDiv((int)h, maxW, (int)w);
+        w = (u32)maxW;
+    }
+    if ((LONG)h > maxH && maxH > 0) {
+        w = (u32)MulDiv((int)w, maxH, (int)h);
+        h = (u32)maxH;
+    }
     RECT r = {0, 0, (LONG)w, (LONG)h};
     AdjustWindowRectEx(&r, (DWORD)GetWindowLongA(s_hwnd, GWL_STYLE), FALSE, (DWORD)GetWindowLongA(s_hwnd, GWL_EXSTYLE));
     UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
     int x = 0, y = 0;
     if (s_positioned) {
-        flags |= SWP_NOMOVE;
+        RECT now;   // where it is, but all of it on the desktop
+        GetWindowRect(s_hwnd, &now);
+        x = now.left;
+        y = now.top;
+        if (x > work.right - (r.right - r.left)) x = work.right - (r.right - r.left);
+        if (y > work.bottom - (r.bottom - r.top)) y = work.bottom - (r.bottom - r.top);
+        if (x < work.left) x = work.left;
+        if (y < work.top) y = work.top;
     } else {
-        RECT work;
-        if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0))
-            SetRect(&work, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         x = work.left + ((work.right - work.left) - (r.right - r.left)) / 2;
         y = work.top + ((work.bottom - work.top) - (r.bottom - r.top)) / 2;
         if (x < work.left) x = work.left;
@@ -308,7 +369,7 @@ HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 b
             s_clipper = NULL;
         }
     }
-    SizeWindow(width, height);
+    SizeWindow(s_winW ? s_winW : width, s_winH ? s_winH : height);
 
     memset(&desc, 0, sizeof(desc));
     desc.dwSize = sizeof(desc);
@@ -331,6 +392,12 @@ HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 b
     LeaveCriticalSection(&s_lock);
     re_Log("windowed: %ux%u %u bpp\n", width, height, bpp);
     return 0;
+}
+
+void windowed_SetPictureSize(u32 width, u32 height)
+{
+    s_winW = width;
+    s_winH = height;
 }
 
 void windowed_ReleaseDevice(void)

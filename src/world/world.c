@@ -557,8 +557,15 @@ RE_HOOK(0x004D8AA2, World_SetDetailTable);
 // truncated to s16 (ftol). The row of the upper vertex keeps the outer of its two candidates.
 // Both return the next free row index.
 
+
+#ifdef RE_ENHANCEMENTS
+extern s16 g_SpanLeftWide[], g_SpanRightWide[];     // world_draw.c, tile_local.h: longer, for wide screens
+#define g_SpanLeft   g_SpanLeftWide
+#define g_SpanRight  g_SpanRightWide
+#else
 #define g_SpanLeft   RE_ARRAY(0x00650750, s16)
 #define g_SpanRight  RE_ARRAY(0x006507F8, s16)
+#endif
 
 // Shared helpers. The original computes in x87 registers with the slope rounded to f32.
 static inline s16 Span_X(const HalVec3* a, s32 z, f32 slope)

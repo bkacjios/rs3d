@@ -67,6 +67,11 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     g_halModeHeight = (s16)((u32)height + borderTop + borderBottom);
     g_halBpp = (u16)bpp;
     g_halAspect = 1.3333334f;
+#ifdef RE_ENHANCEMENTS
+    // Wide screens show more to the sides. Sizes narrower than 4:3 (1280x1024) are for a 4:3 monitor, as in the original.
+    if ((s32)width * 3 > (s32)g_halModeHeight * 4)
+        g_halAspect = (f32)width / (f32)g_halModeHeight;
+#endif
     g_halDriverType = (u8)driver;
     g_halFrameParity = 0;
     g_halModeChanged = 0;

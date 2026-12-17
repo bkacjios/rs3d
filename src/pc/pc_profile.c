@@ -46,7 +46,73 @@ RE_FUNC(0x004668B5, void, __cdecl, Ctrl_SetBindings,
 #define g_SettingsClean   RE_GLOBAL(0x00602CCC, u8)    // settings of the current pilot are unmodified
 #define g_SettingsLoaded  RE_GLOBAL(0x00652FAC, u8)    // current pilot's profile already loaded
 #define g_RescanRoster    RE_GLOBAL(0x00603598, u8)    // 1 = Roster_Scan must rebuild the list
+#ifdef RE_ENHANCEMENTS
+#include <windows.h>
+// The sizes the system reports for the monitor, smallest first, and always 640x480 and the size of the desktop. The four
+// original sizes keep their ids, the others have width << 16 | height: a pilot's choice does not depend on the list. One
+// that is not reported on this monitor becomes the next smaller one.
+enum { MAX_RESOLUTIONS = 128 };
+static u32 s_resolutions[MAX_RESOLUTIONS + 1][3];
+static u32 s_resolutionCount;
+
+static void Resolution_Add(u32 w, u32 h)
+{
+    if (w < 640 || h < 480 || w < h || w > 0x7fff || s_resolutionCount == MAX_RESOLUTIONS)
+        return;
+    u32 at = 0;
+    while (at < s_resolutionCount && (s_resolutions[at][0] < w || (s_resolutions[at][0] == w && s_resolutions[at][1] < h)))
+        at++;
+    if (s_resolutions[at][0] == w && s_resolutions[at][1] == h)
+        return;
+    memmove(s_resolutions[at + 1], s_resolutions[at], (s_resolutionCount - at) * sizeof s_resolutions[0]);
+    s_resolutionCount++;
+    s_resolutions[at][0] = w;
+    s_resolutions[at][1] = h;
+    s_resolutions[at][2] = w << 16 | h;
+    const u32* old = (const u32*)RE_ADDR(0x00603520);   // the original's rows {w, h, id}
+    for (; old[0] != 0; old += 3)
+        if (old[0] == w && old[1] == h)
+            s_resolutions[at][2] = old[2];
+}
+
+u32* __cdecl Resolution_Table(void)
+{
+    if (s_resolutionCount == 0) {
+        Resolution_Add(640, 480);
+        Resolution_Add((u32)GetSystemMetrics(SM_CXSCREEN), (u32)GetSystemMetrics(SM_CYSCREEN));
+        DEVMODEA dm;
+        memset(&dm, 0, sizeof dm);
+        dm.dmSize = sizeof dm;
+        for (DWORD i = 0; EnumDisplaySettingsA(NULL, i, &dm); i++)
+            Resolution_Add(dm.dmPelsWidth, dm.dmPelsHeight);
+        re_Log("%u resolutions reported\n", s_resolutionCount);
+    }
+    return s_resolutions[0];
+}
+#define g_Resolutions     (Resolution_Table())
+
+// id if it is in the list, else the id of the largest entry that is no larger.
+u32 __cdecl Resolution_Nearest(u32 id)
+{
+    u32 w = id >> 16, h = id & 0xffff;
+    for (const u32* old = (const u32*)RE_ADDR(0x00603520); old[0] != 0; old += 3)
+        if (old[2] == id) {
+            w = old[0];
+            h = old[1];
+        }
+    const u32* t = Resolution_Table();
+    u32 best = t[2];
+    for (; t[0] != 0; t += 3) {
+        if (t[2] == id)
+            return id;
+        if (t[0] <= w && t[1] <= h)
+            best = t[2];
+    }
+    return best;
+}
+#else
 #define g_Resolutions     RE_ARRAY(0x00603520, u32)   // rows of {w, h, id}, w == 0 ends
+#endif
 #define g_GameInfo        RE_GLOBAL(0x00704220, GameInfo)
 #define g_FettDb          RE_GLOBAL(0x00708638, void**)
 #define g_lngmMap         RE_GLOBAL(0x0064C724, void*)
@@ -101,6 +167,9 @@ void __cdecl Settings_Apply()
 
     if (s->videoFeature == 0) g_VideoFeatureBits &= ~1u; else g_VideoFeatureBits |= 1u;
 
+#ifdef RE_ENHANCEMENTS
+    s->resolutionId = Resolution_Nearest(s->resolutionId);
+#endif
     int i = 0;
     while (g_Resolutions[i * 3 + 0] != 0) {
         if (s->resolutionId == g_Resolutions[i * 3 + 2]) {
@@ -488,6 +557,16 @@ void __cdecl Roster_Scan()
         g_CurrentPlayer = (s8)(g_PlayerCount - 1);
 }
 RE_HOOK(0x004DB2DF, Roster_Scan);
+
+#ifdef RE_ENHANCEMENTS
+// Reads the current pilot's file into g_Settings and nothing else (pc_shell_fett.c, at the start).
+bool __cdecl Profile_LoadCurrent(void)
+{
+    char path[52];
+    game_sprintf(path, kPlayerFmt, g_Roster[g_CurrentPlayer].fileNumber);
+    return Profile_Load(g_CurrentPlayer, path) == 0;
+}
+#endif
 
 // 004daf0c: saves, loads src, copies its roster entry to dst (optionally with a new file number
 // and name), saves as dst and reloads the previous pilot.

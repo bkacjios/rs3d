@@ -77,8 +77,13 @@ ON by default in the standalone EXE, OFF in the hook DLL.
 | what | original | RE_ENHANCEMENTS |
 |---|---|---|
 | menu resolution (src/dx_glue/menu_scale.c) | all menus run in 640x480, the chosen resolution is for missions | the Direct3D backend scales the 640x480 menus to the chosen resolution; 3D scenes are drawn at full resolution, the 2D shell is stretched. A change in the options applies at once. Not with Glide |
+| resolutions (src/pc/pc_profile.c) | 640x480, 800x600, 1024x768, 1280x1024 | the sizes the system reports for the monitor |
+| wide screens (src/hal/hal_init.c, hal_view.c, src/world) | the 4:3 picture is stretched | missions show more to the sides and the HUD keeps its shape in the 4:3 part in the middle; menus are 4:3 with black bars (stretched with `RE_WINDOWED=0`) |
+| when the resolution applies (src/pc/pc_shell_fett.c) | after leaving the video page; after the login when the game starts | as soon as it is picked; from the start, taken from the last pilot's file |
+| sound delay (src/musyx/ds.c) | 340 ms, 680 ms on NT, where the mixer thread also never sleeps | 100 ms, mixed every 10 ms; after a stall it catches up in place of repeating old sound |
 | losing the focus (src/dx_glue/windowed.c, src/gsys/gsys_input_di.c, src/musyx/ds.c) | the game and the sound pause | the game goes on, input reads as idle |
-| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen in 4:3 or a window, switched with Alt+Enter. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
+| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen or a window, switched with Alt+Enter. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
+| closing the window (src/pc/pc_shell_fett.c) | in the menus the process goes on, with music, until it is killed | the shell ends as with its exit button |
 
 ## Still different (defined value kept, reason)
 

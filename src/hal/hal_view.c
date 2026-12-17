@@ -76,6 +76,41 @@ static inline u8* Reserve(u8* dl, u32 n)
 }
 
 static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
+#ifdef RE_ENHANCEMENTS
+// The 2D code (HUD, texts, reticles) stretches 4:3 positions and sizes over the width of the screen. On a wide screen they
+// are narrowed to the 4:3 part in the middle: right proportions, and what is projected for 4:3 (reticles, lock marker) stays
+// on its target. Pictures over the whole width (fades, wipes) stay as they are.
+static void NarrowBitmap(HalBitmap* bm, const HalView* view)
+{
+    f32 left = 0.0f, right = 0.0f;
+    bool any = false;
+    const u16* pos = (bm->flags & 0x10) ? (const u16*)bm->positions : NULL;
+    for (u32 row = 0, i = 0; row < bm->rows; row++) {
+        f32 x = 0.0f;
+        for (u32 col = 0; col < bm->cols; col++, i++) {
+            u16 w = 0, h = 0;
+            if (bm->tiles[i] == 0xffff)
+                continue;
+            hal_MaterialGetTexSize(bm->tiles[i], &w, &h);
+            x = pos ? (f32)(s16)pos[i * 2] : (f32)(col * w);
+            if (!any || x < left)
+                left = x;
+            if (!any || x + (f32)w > right)
+                right = x + (f32)w;
+            any = true;
+        }
+    }
+    left = bm->x + left * bm->scaleX;
+    right = bm->x + right * bm->scaleX;
+    f32 half = (f32)view->width * 0.5f;
+    if (left <= 1.0f - half && right >= half - 1.0f)
+        return;
+    f32 k = 1.3333334f / g_halAspect;
+    bm->x *= k;
+    bm->scaleX *= k;
+}
+#endif
+
 static inline f32 Recip1(f32 n) { return (f32)(1.0L / (long double)n + 1.0L); }
 
 
@@ -88,6 +123,14 @@ static inline f32 Recip1(f32 n) { return (f32)(1.0L / (long double)n + 1.0L); }
 // original passes its stale tile-size locals, which this port keeps (tileW/tileH persist).
 void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
 {
+#ifdef RE_ENHANCEMENTS
+    HalBitmap narrow;
+    if (g_halAspect > 1.334f) {
+        narrow = *bm;
+        NarrowBitmap(&narrow, view);
+        bm = &narrow;
+    }
+#endif
     HalDLBlock* blk = hal_DLAllocBlock();
     u8* const start = blk->data;
     u8* dl = start;

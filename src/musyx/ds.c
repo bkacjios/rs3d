@@ -117,6 +117,13 @@ u8 __fastcall ds_GetWritableBytes(void** outMixBuf, u32* outBytes)
     }
     u32 play, write;
     if (COM(g_dsSecondary, GetCurrentPosition, COM_a2, &play, &write) == 0) {
+#ifdef RE_ENHANCEMENTS
+        // Fallen behind the play cursor (a long stall): go on at the write cursor. The original takes that for a nearly
+        // full buffer and repeats old sound until the play cursor has gone all the way round.
+        u32 size = g_dsSecondaryCaps.dwBufferBytes;
+        if ((g_dsWriteCursor + size - play) % size > g_dsWriteAheadBytes * 2)
+            g_dsWriteCursor = write - write % g_dsWaveFormat.nBlockAlign;
+#endif
         u32 wc = g_dsWriteCursor;
         if (wc < play) wc += g_dsSecondaryCaps.dwBufferBytes;
         s32 n = (s32)(play + g_dsWriteAheadBytes - wc);
@@ -262,6 +269,25 @@ DWORD __stdcall ds_NotifyThreadProc(void* param)
     (void)param;
     ds_InitThreadFPU();
     ((s32(__stdcall*)(void*, u32, u32, u32))g_dsSecondary->vtbl->Play)(g_dsSecondary, 0, 0, 1);
+#ifdef RE_ENHANCEMENTS
+    // Every 10 ms. The original waits for 200 events on NT, more than the 64 Windows allows: the wait fails at once and the
+    // thread never sleeps.
+    HANDLE stop = g_dsNotifyEvents[g_dsNumNotify];
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    while (WaitForSingleObject(stop, 10) == WAIT_TIMEOUT) {
+        if (WaitForSingleObject(g_dsReentryGuard, 0) == 0) {
+            WaitForSingleObject(g_dsMixSemaphore, INFINITE);
+            int stopped = WaitForSingleObject(stop, 0) != WAIT_TIMEOUT;   // while waiting: the buffer is gone
+            if (!stopped)
+                ds_MixTick();
+            ReleaseSemaphore(g_dsMixSemaphore, 1, NULL);
+            if (stopped)
+                return 0;
+            ReleaseSemaphore(g_dsReentryGuard, 1, NULL);
+        }
+    }
+    return 0;
+#endif
     while (WaitForMultipleObjects(g_dsNumNotify + 1, g_dsNotifyEvents, FALSE, INFINITE) != g_dsNumNotify) {
         if (WaitForSingleObject(g_dsReentryGuard, 0) == 0) {
             WaitForSingleObject(g_dsMixSemaphore, INFINITE);
@@ -327,6 +353,9 @@ void __cdecl ds_StopNotifyThread(void)
         game_timeKillEvent(g_dsTimerId);
         game_timeEndPeriod(g_dsTimerPeriodMs);
     } else if (g_dsUseNotify == 1) {
+#ifdef RE_ENHANCEMENTS
+        SetEvent(g_dsNotifyEvents[g_dsNumNotify]);   // the original lets the thread run on
+#endif
         for (u32 i = 0; i < g_dsNumNotify; i++) CloseHandle(g_dsNotifyEvents[i]);
         COM(g_dsNotify, Release, COM_a0);
         game_free(g_dsNotifyPositions);
@@ -393,6 +422,10 @@ u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFr
     s32 ahead = (s32)((long double)*rate / 1000.0f * 8.5f * 40);
     g_dsWriteAheadBytes = block * (u32)ahead;
     if (g_dsIsNT) g_dsWriteAheadBytes *= 2;
+#ifdef RE_ENHANCEMENTS
+    // Every sound is heard this much late: 100 ms in place of 340, or 680 on NT.
+    g_dsWriteAheadBytes = block * (*rate / 10);
+#endif
     g_dsWriteAheadBytes = (g_dsWriteAheadBytes + 0xf) & 0xfffffff0;
     if (g_dsSecondaryCaps.dwBufferBytes < g_dsWriteAheadBytes) g_dsWriteAheadBytes = g_dsSecondaryCaps.dwBufferBytes;
     COM(g_dsSecondary, SetVolume, COM_a1i, 0);

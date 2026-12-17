@@ -657,7 +657,11 @@ void __cdecl Sky_AddClearRects(SkyDrawMsg* msg, SkyVars* sv, ObjFrame* cam)
         HalVec3 world, v;
         hal_MtxTransformPoint(&m, &dir, &world);
         hal_MtxTransformPoint(viewMtx, &world, &v);
+#ifdef RE_ENHANCEMENTS
+        p[i].x = v.x * zoom / v.z / RE_GLOBAL(0x007907e8, f32);   // g_halAspect
+#else
         p[i].x = v.x * zoom / v.z * 0.75f;
+#endif
         p[i].y = v.y * zoom / v.z;
         p[i].z = v.z;
     }

@@ -16,8 +16,27 @@
 #define g_CurrentPlayer   RE_GLOBAL(0x0070396C, s8)
 #define g_VideoDeviceList RE_GLOBAL(0x00704CD8, VideoDeviceList*)
 #define g_InputDevices    RE_GLOBAL(0x00704280, GsysInputDevices)
+#ifdef RE_ENHANCEMENTS
+#include <windows.h>
+#include "dx_glue/windowed.h"
+u32* __cdecl Resolution_Table(void);   // pc_profile.c
+bool __cdecl Profile_LoadCurrent(void);
+u32 __cdecl Resolution_Nearest(u32 id);
+RE_FUNC(0x00587FF0, u8, __cdecl, gsys_IsQuitRequested, (void));
+s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value);   // game_settings.c
+#define g_Resolutions     ((u32(*)[3])Resolution_Table())
+#else
 #define g_Resolutions     ((u32(*)[3])RE_ADDR(0x00603520))                // {width, height, id}, ends with width 0
+#endif
 #define g_ResolutionMask  RE_GLOBAL(0x007035CC, u16)             // bit id set = mode usable
+#ifdef RE_ENHANCEMENTS
+static u8 s_resolutionUsable[129];      // by row: the list is longer than g_ResolutionMask
+#define RES_USABLE(row)      (s_resolutionUsable[row])
+#define RES_SET_USABLE(row)  (s_resolutionUsable[row] = 1)
+#else
+#define RES_USABLE(row)      (g_ResolutionMask & (1 << g_Resolutions[row][2]))
+#define RES_SET_USABLE(row)  (g_ResolutionMask |= (u16)(1 << g_Resolutions[row][2]))
+#endif
 #define g_VideoModeCount  RE_GLOBAL(0x00703DBC, u32)
 #define g_DefaultVolume   RE_ARRAY(0x006034D8, u32)              // 3 volumes used without a pilot (stride 4)
 #define g_LevelResGroup   RE_GLOBAL(0x007051F0, s32)
@@ -198,6 +217,39 @@ void __cdecl Shell_PlaySoundTest(s32 channel, u8 volume, s32 arg)
 }
 RE_HOOK(0x004DBBC5, Shell_PlaySoundTest);
 
+#ifdef RE_ENHANCEMENTS
+// The video page stores a new resolution only when the player leaves it. Its script asks for the id of the one just picked,
+// last of all after a search through the list: once the questions stop, that is the choice.
+static u32 s_pickedId, s_pickedTime;
+static void Shell_ApplyPickedResolution(void)
+{
+    if (s_pickedId == 0 || GetTickCount() - s_pickedTime < 100)
+        return;
+    if (g_CurrentPlayer >= 0 && s_pickedId != g_Settings.resolutionId)
+        Game_SetSetting(3, 0, 0, 0, s_pickedId);
+    s_pickedId = 0;
+}
+
+// The pilot's file is read only at the login, so the opening movies and the first menus would run in 640x480. At the start
+// this takes the resolution of the last pilot from it. g_SettingsLoaded stays 0: the login loads the file as before.
+static void Shell_UseLastPilotsResolution(void)
+{
+    static bool done;
+    if (done || g_CurrentPlayer < 0)
+        return;
+    done = true;
+    if (!Profile_LoadCurrent())
+        return;
+    u32 id = Resolution_Nearest(g_Settings.resolutionId);
+    for (s32 r = 0; g_Resolutions[r][0] != 0; r++) {
+        if (g_Resolutions[r][2] == id && RES_USABLE(r)) {
+            g_AppDescriptor.video.width = (u16)g_Resolutions[r][0];
+            g_AppDescriptor.video.height = (u16)g_Resolutions[r][1];
+        }
+    }
+}
+#endif
+
 // 004dbc4c: the index-th usable resolution (counting from 0): "<w> x <h>" into `text` (when not
 // NULL) and its id into *id (when not NULL). Usable = bit id set in g_ResolutionMask.
 // Returns 0 even when there are fewer resolutions.
@@ -205,13 +257,19 @@ u32 __cdecl Shell_GetResolution(s32 index, char* text, u32* id)
 {
     index++;
     for (s32 i = 0; g_Resolutions[i][0] != 0; i++) {
-        if (g_ResolutionMask & (1 << g_Resolutions[i][2])) {
+        if (RES_USABLE(i)) {
             index--;
             if (index == 0) {
                 if (text != NULL)
                     CRT_sprintf(text, "%d x %d", g_Resolutions[i][0], g_Resolutions[i][1]);
                 if (id != NULL)
                     *id = g_Resolutions[i][2];
+#ifdef RE_ENHANCEMENTS
+                if (text == NULL && id != NULL) {   // select_res of the video page, or its search for the current one
+                    s_pickedId = g_Resolutions[i][2];
+                    s_pickedTime = GetTickCount();
+                }
+#endif
                 break;
             }
         }
@@ -268,7 +326,7 @@ void __cdecl Shell_InitFettDefaults(void)
             for (s32 r = 0; g_Resolutions[r][0] != 0; r++) {
                 if (mode[0] == g_Resolutions[r][0] && mode[1] == g_Resolutions[r][1]) {
                     if ((s32)g_Resolutions[r][2] > 4 || g_Settings.passcode30 != 0)
-                        g_ResolutionMask |= (u16)(1 << g_Resolutions[r][2]);
+                        RES_SET_USABLE(r);
                     else
                         g_VideoModeCount--;
                     found = true;
@@ -281,6 +339,17 @@ void __cdecl Shell_InitFettDefaults(void)
             g_VideoModeCount--;
         }
     }
+#ifdef RE_ENHANCEMENTS
+    // In a window or borderless no display mode is set: every reported size will do, not just the first 32 of the driver.
+    if (windowed_Enabled()) {
+        g_VideoModeCount = 0;
+        for (s32 r = 0; g_Resolutions[r][0] != 0; r++) {
+            RES_SET_USABLE(r);
+            g_VideoModeCount++;
+        }
+    }
+    Shell_UseLastPilotsResolution();
+#endif
     if (!hal_SetGamma(1.3f))
         g_Settings.gammaX10 = -1;
     else if (g_Settings.gammaX10 == -1)
@@ -590,6 +659,9 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
                 Video_SetUseBuffer(1);
             g_ShellExit = Fett_Begin();
 #ifdef RE_ENHANCEMENTS
+            if (gsys_IsQuitRequested())   // the window was closed; the original's shell does not notice and goes on
+                g_ShellExit = 1;
+            Shell_ApplyPickedResolution();
             menuScale_ShellUpdate(RE_GLOBAL(0x00703592, u16), RE_GLOBAL(0x00703594, u16));   // g_VideoWidth, g_VideoHeight
 #endif
             if (g_SpriteActive)

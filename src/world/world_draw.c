@@ -30,19 +30,22 @@ typedef struct VisibleTile {
 } VisibleTile;
 _Static_assert(sizeof(VisibleTile) == 0x18, "VisibleTile");
 
-// The view grid: the map cells around the view pyramid, in rows of 64.
+// The view grid: the map cells around the view pyramid, in rows of GRID_PITCH (64 in the original).
 #define g_GridX       RE_GLOBAL(0x00650738, s32)            // map cell of grid column 0
 #define g_GridZ       RE_GLOBAL(0x0065073C, s32)
 #define g_GridCols    RE_GLOBAL(0x006508D4, s32)
 #define g_GridRows    RE_GLOBAL(0x006508D8, s32)
+#ifdef RE_ENHANCEMENTS
+static s8 g_GridTop[GRID_PITCH * GRID_PITCH], g_GridBottom[GRID_PITCH * GRID_PITCH];
+static VisibleTile* g_GridTiles[GRID_PITCH * GRID_PITCH];
+s16 g_SpanLeftWide[GRID_PITCH + 8], g_SpanRightWide[GRID_PITCH + 8];
+#else
 #define g_GridTop     RE_ARRAY(0x006508E0, s8)              // height range of the pyramid over the cell,
 #define g_GridBottom  RE_ARRAY(0x006518E0, s8)              // in sample steps; GRID_NONE outside
 #define g_GridTiles   RE_ARRAY(0x0064C738, VisibleTile*)
-#define GRID_PITCH 64
+#endif
 #define GRID_NONE  (-0x80)
 
-#define g_SpanLeft    RE_ARRAY(0x00650750, s16)             // World_ScanLeftEdge / RightEdge
-#define g_SpanRight   RE_ARRAY(0x006507F8, s16)
 #define g_ViewPyramid RE_ARRAY(0x00650898, HalVec3)         // [5] eye and far corners, in cells
 #define g_ViewReach   RE_GLOBAL(0x00602714, f32)            // length of the pyramid's edges
 #define g_WorldFogDist2 RE_GLOBAL(0x006528E4, f32)
@@ -475,6 +478,9 @@ HeightPatch* __cdecl World_Draw(HalVec3* centre, HeightPatch** nearList, f32 fov
     v.x = v.x * g_ViewReach;
     v.y = v.y * g_ViewReach;
     v.z = v.z * g_ViewReach;
+#ifdef RE_ENHANCEMENTS
+    v.x = v.x * (RE_GLOBAL(0x007907e8, f32) * 0.75f);   // g_halAspect: the same depth, wider
+#endif
 
     HalMatrix m = *cam;
     m.t = pts[0];

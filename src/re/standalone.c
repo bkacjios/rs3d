@@ -17,6 +17,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
     const unsigned short cw = 0x27f;
     __asm__ volatile("fldcw %0" : : "m"(cw));
     re_Log("rogue: standalone EXE (pid %lu)", GetCurrentProcessId());
+#ifdef RE_ENHANCEMENTS
+    // Windows' display scaling: real pixels, so that the resolutions and the full screen are the monitor's own.
+    BOOL(WINAPI* setDpiAware)(void) = (void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware");
+    if (setDpiAware)
+        setDpiAware();
+#endif
     ReplayStart();
     return App_WinMain(inst, prev, cmdLine, show);
 }
