@@ -37,7 +37,12 @@ where this code can behave differently from the original.
 
 - `-DRE_ENHANCEMENTS=ON`: things the original never did. So far: the menus use the resolution chosen in the options
   (`src/dx_glue/menu_scale.c`; the original shows them in 640x480), the game goes on without the focus, and Alt+Enter switches
-  between a window and a borderless full screen (`src/dx_glue/windowed.c`; start in a window with `RE_WINDOWED=1`).
+  between a window and a borderless full screen (`src/dx_glue/windowed.c`; start in a window with `RE_WINDOWED=1`). The options
+  list the resolutions that the system reports and apply them at once, wide ones show more to the sides in missions, and sound is
+  queued 100 ms ahead instead of 680.
+- `-DRE_MODERN_RENDERER=ON` (standalone only, default OFF, in progress): a renderer on bgfx, for Direct3D 11, Direct3D 12, OpenGL and
+  Vulkan. So far it has the library (`third_party/bgfx.cmake`) and the shaders (`src/bgfx_glue/shaders`, compiled by
+  `tools/shaderc/build.sh`, checked by `tests/renderer/run_bgfx_shaders.sh`); the game does not draw with it yet.
 
   `RE_GOG`, `RE_FIXES` and `RE_ENHANCEMENTS` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The
   switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF -DRE_ENHANCEMENTS=OFF`.
@@ -49,7 +54,7 @@ where this code can behave differently from the original.
 |---|---|
 | `src/<dir>/` | the game code, one file per original source file where its name is known; headers sit next to the code and are included by their path from `src/` |
 | `src/re/` | not game code: hook runtime, data access macros (`hook.h`), library replacements and start-up of the standalone EXE, input replay |
-| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches |
+| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER` |
 | `docs/` | how the parts of the game work, file formats, versions, deviations |
 | `types/`, `annotations/` | C types and the names, prototypes and comments of all functions and globals, as applied to Ghidra |
 | `tests/` | differential tests: the original code against ours |
