@@ -225,7 +225,7 @@ BOOL WINAPI GetVolumeInformationA(const char* root, char* label, DWORD labelSize
                                   char* fs, DWORD fsSize);
 DWORD WINAPI SearchPathA(const char* path, const char* file, const char* ext, DWORD size, char* buf, char** part);
 
-// ---- registry (registry.c) ----
+// ---- registry (the functions: sdl/registry.h) ----
 #define HKEY_CURRENT_USER ((HKEY)0x80000001u)
 #define HKEY_LOCAL_MACHINE ((HKEY)0x80000002u)
 #define KEY_QUERY_VALUE 1
@@ -235,13 +235,6 @@ DWORD WINAPI SearchPathA(const char* path, const char* file, const char* ext, DW
 #define REG_SZ 1
 #define REG_BINARY 3
 #define REG_DWORD 4
-LSTATUS WINAPI RegOpenKeyExA(HKEY parent, const char* name, DWORD options, DWORD access, HKEY* out);
-LSTATUS WINAPI RegCreateKeyExA(HKEY parent, const char* name, DWORD reserved, char* cls, DWORD options, DWORD access,
-                               void* security, HKEY* out, DWORD* disposition);
-LSTATUS WINAPI RegQueryValueExA(HKEY key, const char* name, DWORD* reserved, DWORD* type, BYTE* data, DWORD* size);
-LSTATUS WINAPI RegSetValueExA(HKEY key, const char* name, DWORD reserved, DWORD type, const BYTE* data, DWORD size);
-LSTATUS WINAPI RegDeleteValueA(HKEY key, const char* name);
-LSTATUS WINAPI RegCloseKey(HKEY key);
 
 // ---- window and messages (window.c) ----
 enum {

@@ -5,6 +5,7 @@
 #include "gsys/base.h"
 
 #include <windows.h>
+#include "sdl/registry.h"   // RE_SDL: rogue_re.ini
 
 // Key names live in the EXE's data; used by address so there is one copy.
 #define kKeySoftware  ((const char*)(RE_ADDR(0x00602B30)))   // "Software"

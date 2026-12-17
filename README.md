@@ -44,6 +44,10 @@ where this code can behave differently from the original.
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
   `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also
   gets antialiasing and texture filtering. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
+- `-DRE_SDL=ON` (standalone with `RE_MODERN_RENDERER`, which it turns on; default OFF, in progress): SDL3 in place of the old
+  Windows interfaces, sharing code with the native Linux build (`src/sdl/`). So far: the settings are in `rogue_re.ini` in the
+  game's folder in place of the registry (the first start copies what the registry has), and the game reads `DATA` from its own
+  folder if it is there, so it needs no installation. Window, input and sound still use Windows directly.
 
   `RE_GOG`, `RE_FIXES` and `RE_ENHANCEMENTS` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The
   switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF -DRE_ENHANCEMENTS=OFF`.

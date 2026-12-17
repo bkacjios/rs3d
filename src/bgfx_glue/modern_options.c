@@ -3,7 +3,8 @@
 // The video page is a view file of the game (config\video_P.slb, docs/fett.md section 6), and it stays as it is on the disk:
 // modern_PatchView adds three boxes and their script while FettView_Load reads it. Their script asks for the texts and
 // changes the options through GetGameData and SetGameData with a category of our own (OPTION_CATEGORY, game_settings.c).
-// The options belong to the machine and not to a pilot: they are in HKEY_CURRENT_USER, which needs no administrator.
+// The options belong to the machine and not to a pilot: they are in HKEY_CURRENT_USER, which needs no administrator (with
+// RE_SDL in rogue_re.ini).
 #ifdef RE_MODERN_RENDERER
 #include <windows.h>
 #include <stdio.h>
@@ -12,10 +13,11 @@
 #include "bgfx_glue/modern.h"
 #include "Libs/insane/source/FILE/file.h"
 #include "main/game.h"
+#include "sdl/registry.h"
 
 #define g_VideoDeviceList RE_GLOBAL(0x00704CD8, VideoDeviceList*)
 #define g_AppDescriptor   RE_GLOBAL(0x005F8898, AppDescriptor)
-#define OPTIONS_KEY "Software\\Rogue Squadron RE"
+#define OPTIONS_KEY RE_OPTIONS_KEY
 
 ModernOptions g_modernOptions;
 static int s_picked = -1;                 // device for the next start; -1: the running one

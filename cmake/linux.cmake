@@ -1,15 +1,12 @@
 # The native Linux program "rogue_squadron_re": the standalone build with src/linux in place of Windows, over SDL3.
 # Included by CMakeLists.txt.
-if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL/CMakeLists.txt)
-    message(FATAL_ERROR "third_party/SDL is empty: run `git submodule update --init`")
-endif()
 
 # The game's own code: structures as MSVC lays them out, and the x87 for all calculations, as in the original. The other files
 # share structures with system libraries, which have the usual layout.
 target_include_directories(rogue_re PRIVATE src/linux/include)
 target_compile_options(rogue_re PRIVATE -march=i686 -mfpmath=387)
 foreach(source ${RE_SOURCES})
-    if(source MATCHES "/src/(linux|bgfx_glue)/")
+    if(source MATCHES "/src/(linux|sdl|bgfx_glue)/")
         set_source_files_properties(${source} PROPERTIES COMPILE_OPTIONS "-mstackrealign"
             COMPILE_DEFINITIONS "_GNU_SOURCE;_FILE_OFFSET_BITS=64;_TIME_BITS=64")
     else()
@@ -27,14 +24,7 @@ add_custom_command(OUTPUT ${RE_IMAGE}
 set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
 target_sources(rogue_re PRIVATE ${RE_IMAGE})
 
-set(SDL_SHARED OFF)
-set(SDL_STATIC ON)
-set(SDL_TEST_LIBRARY OFF)
-set(SDL_INSTALL OFF)
-get_directory_property(options COMPILE_OPTIONS)      # without the game's: the prelude disturbs SDL's own set-up
-set_directory_properties(PROPERTIES COMPILE_OPTIONS "")
-add_subdirectory(third_party/SDL EXCLUDE_FROM_ALL)
-set_directory_properties(PROPERTIES COMPILE_OPTIONS "${options}")
+include(cmake/sdl.cmake)
 include(third_party/bgfx.cmake)
 
 set_target_properties(rogue_re PROPERTIES OUTPUT_NAME rogue_squadron_re POSITION_INDEPENDENT_CODE OFF)

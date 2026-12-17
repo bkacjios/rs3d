@@ -49,6 +49,13 @@ void __cdecl CD_VerifyDisc()
     RegReadFn regRead = *((RegReadFn*)(g_RegIface + 0x14));
 
     if (!checkCd) {
+#if defined(RE_SDL) && defined(_WIN32)   // on Linux src/linux/files.c does this
+        // The game's own folder comes first: no installer has to have set "Source Dir", and it may name a folder that is gone.
+        if (GetFileAttributesA("DATA\\BUNDLE.000") != INVALID_FILE_ATTRIBUTES) {
+            Bundle_Config(6, ".\\DATA\\", 0);
+            return;
+        }
+#endif
         if (regRead(STR(RE_ADDR(0x0060E044)), path, 0x50) == 0) {      // "Source Dir"
             CRT_strcat(path, STR(RE_ADDR(0x0060E050)));                  // "Rogue\Data\"
             Bundle_Config(6, path, 0);

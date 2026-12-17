@@ -11,6 +11,7 @@
 
 #include "re/hook.h"
 #include "Libs/insane/source/core.h"
+#include "sdl/registry.h"   // RE_SDL: rogue_re.ini
 
 // ---- original globals -------------------------------------------------------------------------
 #define g_regHost           RE_GLOBAL(0x006CF660, LecShareHost *)

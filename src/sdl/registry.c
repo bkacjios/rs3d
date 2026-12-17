@@ -1,20 +1,27 @@
-// Native Linux build: the registry, as the text file rogue_re.ini in the game's folder. A section for each key, with lines
+// RE_SDL: the registry, as the text file rogue_re.ini in the game's folder. A section for each key, with lines
 //
 //   name = type "text"        the bytes of a string, its final 0 included
 //   name = type 01 02 ...     anything else, in hexadecimal
 //
 // type is the registry's (1 string, 4 number); the game stores its strings as type 4 too. Keys always exist.
-#include "linux.h"
-
+// On Windows the first start, without the file, takes over what the real registry has.
+#define RE_REAL_REGISTRY
+#include <windows.h>
 #include <ctype.h>
-#include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <SDL3/SDL.h>
+
+#include "re/hook.h"
+#include "sdl/registry.h"
 
 #define INI "rogue_re.ini"
 
 typedef struct Value { struct Value* next; char *key, *name; DWORD type, size; BYTE* data; } Value;
 static Value* s_values;
-static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
+static SDL_SpinLock s_lock;
 
 static Value** Find(const char* key, const char* name)
 {
@@ -41,6 +48,32 @@ static void Put(const char* key, const char* name, DWORD type, const void* data,
     v->type = type;
 }
 
+static void Save(void);
+
+static const char s_gameKey[] = "HKEY_LOCAL_MACHINE\\Software\\LucasArts Entertainment Company LLC\\Rogue Squadron\\v1.0";
+
+#ifdef _WIN32
+static void ImportKey(HKEY root, const char* path, const char* key)   // path: below root; key: the name of the section
+{
+    HKEY h;
+    if (RegOpenKeyExA(root, path, 0, KEY_QUERY_VALUE, &h) != ERROR_SUCCESS)
+        return;
+    char name[256];
+    static BYTE data[4096];
+    for (DWORD i = 0;; i++) {
+        DWORD nameLen = sizeof name, type, size = sizeof data;
+        const LSTATUS r = RegEnumValueA(h, i, name, &nameLen, NULL, &type, data, &size);
+        if (r == ERROR_MORE_DATA)
+            continue;
+        if (r != ERROR_SUCCESS)
+            break;
+        if (name[0])
+            Put(key, name, type, data, size);
+    }
+    RegCloseKey(h);
+}
+#endif
+
 static void Load(void)   // s_lock held
 {
     static int loaded;
@@ -48,15 +81,24 @@ static void Load(void)   // s_lock held
         return;
     loaded = 1;
     // What the installer writes.
-    static const char key[] = "HKEY_LOCAL_MACHINE\\Software\\LucasArts Entertainment Company LLC\\Rogue Squadron\\v1.0";
     static const char* const installed[][2] = {
+#ifndef _WIN32   // the paths of src/linux/files.c
         {"Install Path", "C:\\Rogue"}, {"Source Dir", "D:\\"}, {"Source Path", "D:\\"}, {"CD Path", "D:\\"},
+#endif
         {"3DSetup", "TRUE"}, {"SoundCard", "TRUE"},
     };
     for (size_t i = 0; i < sizeof installed / sizeof *installed; i++)
-        Put(key, installed[i][0], REG_SZ, installed[i][1], (DWORD)strlen(installed[i][1]) + 1);
+        Put(s_gameKey, installed[i][0], REG_SZ, installed[i][1], (DWORD)strlen(installed[i][1]) + 1);
 
     FILE* f = fopen(INI, "r");
+#ifdef _WIN32
+    if (!f) {
+        ImportKey(HKEY_LOCAL_MACHINE, strchr(s_gameKey, '\\') + 1, s_gameKey);
+        ImportKey(HKEY_CURRENT_USER, RE_OPTIONS_KEY, "HKEY_CURRENT_USER\\" RE_OPTIONS_KEY);
+        Save();
+        return;
+    }
+#endif
     static char line[65536], section[512];
     static BYTE data[32768];
     while (f && fgets(line, sizeof line, f)) {
@@ -78,8 +120,12 @@ static void Load(void)   // s_lock held
                     *end = 0;
                 n = (DWORD)snprintf((char*)data, sizeof data, "%s", p + 1) + 1;
             } else {
-                for (int used; n < sizeof data && sscanf(p, "%2hhx%n", &data[n], &used) == 1; n++)
-                    p += used;
+                for (char* end; n < sizeof data; n++, p = end) {
+                    const unsigned long v = strtoul(p, &end, 16);
+                    if (end == p)
+                        break;
+                    data[n] = (BYTE)v;
+                }
             }
             Put(section, line, type, data, n);
         }
@@ -91,8 +137,10 @@ static void Load(void)   // s_lock held
 static void Save(void)
 {
     FILE* f = fopen(INI ".new", "w");
-    if (!f)
+    if (!f) {
+        re_Log("settings: cannot write " INI);
         return;
+    }
     // values of one key together: for each key, at its first value
     for (Value* a = s_values; a; a = a->next) {
         int first = 1;
@@ -115,8 +163,8 @@ static void Save(void)
             fputc('\n', f);
         }
     }
-    if (fclose(f) == 0)
-        rename(INI ".new", INI);
+    if (fclose(f) != 0 || !SDL_RenamePath(INI ".new", INI))   // replaces the old one, on Windows too
+        re_Log("settings: cannot write " INI);
 }
 
 // A key is its path.
@@ -125,36 +173,36 @@ static const char* PathOf(HKEY key)
     return key == HKEY_LOCAL_MACHINE ? "HKEY_LOCAL_MACHINE" : key == HKEY_CURRENT_USER ? "HKEY_CURRENT_USER" : (const char*)key;
 }
 
-LSTATUS WINAPI RegOpenKeyExA(HKEY parent, const char* name, DWORD options, DWORD access, HKEY* out)
+LSTATUS WINAPI plat_RegOpenKeyExA(HKEY parent, const char* name, DWORD options, DWORD access, HKEY* out)
 {
     (void)options, (void)access;
     const char* p = PathOf(parent);
     char* path = malloc(strlen(p) + strlen(name) + 2);
     sprintf(path, "%s\\%s", p, name);
-    *out = path;
+    *out = (HKEY)path;
     return ERROR_SUCCESS;
 }
 
-LSTATUS WINAPI RegCreateKeyExA(HKEY parent, const char* name, DWORD reserved, char* cls, DWORD options, DWORD access,
-                               void* security, HKEY* out, DWORD* disposition)
+LSTATUS WINAPI plat_RegCreateKeyExA(HKEY parent, const char* name, DWORD reserved, char* cls, DWORD options, DWORD access,
+                                    void* security, HKEY* out, DWORD* disposition)
 {
     (void)reserved, (void)cls, (void)security;
     if (disposition)
         *disposition = 2;   // it existed
-    return RegOpenKeyExA(parent, name, options, access, out);
+    return plat_RegOpenKeyExA(parent, name, options, access, out);
 }
 
-LSTATUS WINAPI RegCloseKey(HKEY key)
+LSTATUS WINAPI plat_RegCloseKey(HKEY key)
 {
     free(key);
     return ERROR_SUCCESS;
 }
 
-LSTATUS WINAPI RegQueryValueExA(HKEY key, const char* name, DWORD* reserved, DWORD* type, BYTE* data, DWORD* size)
+LSTATUS WINAPI plat_RegQueryValueExA(HKEY key, const char* name, DWORD* reserved, DWORD* type, BYTE* data, DWORD* size)
 {
     (void)reserved;
     LSTATUS r = ERROR_FILE_NOT_FOUND;
-    pthread_mutex_lock(&s_lock);
+    SDL_LockSpinlock(&s_lock);
     Load();
     const Value* v = *Find(PathOf(key), name);
     if (v) {
@@ -166,24 +214,24 @@ LSTATUS WINAPI RegQueryValueExA(HKEY key, const char* name, DWORD* reserved, DWO
         if (size)
             *size = v->size;
     }
-    pthread_mutex_unlock(&s_lock);
+    SDL_UnlockSpinlock(&s_lock);
     return r;
 }
 
-LSTATUS WINAPI RegSetValueExA(HKEY key, const char* name, DWORD reserved, DWORD type, const BYTE* data, DWORD size)
+LSTATUS WINAPI plat_RegSetValueExA(HKEY key, const char* name, DWORD reserved, DWORD type, const BYTE* data, DWORD size)
 {
     (void)reserved;
-    pthread_mutex_lock(&s_lock);
+    SDL_LockSpinlock(&s_lock);
     Load();
     Put(PathOf(key), name, type, data, size);
     Save();
-    pthread_mutex_unlock(&s_lock);
+    SDL_UnlockSpinlock(&s_lock);
     return ERROR_SUCCESS;
 }
 
-LSTATUS WINAPI RegDeleteValueA(HKEY key, const char* name)
+LSTATUS WINAPI plat_RegDeleteValueA(HKEY key, const char* name)
 {
-    pthread_mutex_lock(&s_lock);
+    SDL_LockSpinlock(&s_lock);
     Load();
     Value** at = Find(PathOf(key), name);
     Value* v = *at;
@@ -192,6 +240,6 @@ LSTATUS WINAPI RegDeleteValueA(HKEY key, const char* name)
         free(v->key), free(v->name), free(v->data), free(v);
         Save();
     }
-    pthread_mutex_unlock(&s_lock);
+    SDL_UnlockSpinlock(&s_lock);
     return v ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
 }
