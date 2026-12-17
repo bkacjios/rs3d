@@ -43,7 +43,8 @@ compiler output. Nothing was run. Names are those of this source.
   X-wing is available. Levels 3, 6, 8, 0xB, 0x10 and 0x12 (counted from 0) do not allow it.
 - Craft type 8 was added to the per-craft switches: shields, damage and its speech, altitude limit, flight, trails.
 - New effects: chrome reflection (`Glow_MapChrome`) and its own missile trail (`Missile_Handler`).
-- It has no cockpit view: `Camera_Control` and `Camera_RestoreMode` send it to view 0.
+- It has a cockpit (`c_kolsch`, also in `data2`) and a cockpit view like the other craft. Only the change to some outside
+  views differs: `Camera_Control` (action 6) and `Camera_RestoreMode` switch at once instead of blending.
 
 **Graphics**
 

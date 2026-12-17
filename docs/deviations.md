@@ -24,6 +24,7 @@ deviation but another version of the original: `docs/versions.md`.
 | | Script_ReadCode (50e0b5) | word buffer uninitialised for a blank first line | C | RE_FIXES = empty |
 | src/Libs/insane/source/clami/Symbol.c | Symtab_GetValue (512a8a) | uninitialised return for proc/data/bad types | C | RE_FIXES = 0 |
 | src/Libs/insane/source/clami/Exec.c | Clami_EvalOperator (51927d) | result of operators without a case uninitialised | C | RE_FIXES = 0 |
+| src/frontend/cheats.c | Cheat_FindCode (4294eb), Cheat_Apply (4291e0) | the checksum of the car's passcode is that of `KOELSCH___`, which the passcode box cannot give: it fills up with `-` | B | RE_FIXES = the checksum of `KOELSCH---` |
 | src/Objects/Destroyable.c | Destroyable_Handler (49b430) | dead `0 &&` cap of 12 pieces on levels 3,6,9,0xd | A | - |
 | src/Objects/ATAT.c | Atat_SpawnEffects_A (48fdc1) | dead level switch behind `if (1)` | A | - |
 | src/Objects/ATPT.c | Atpt_Handler (4906cf) | same dead level switch | A | - |
