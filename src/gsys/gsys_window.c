@@ -25,7 +25,11 @@
 #define g_SoundInitialized   RE_GLOBAL(0x006DF510, u8)
 #define g_MessageLoopRunning RE_GLOBAL(0x006DF520, u8)
 #define g_AppWasDeactivated  RE_GLOBAL(0x006DFB98, u8)
+#ifdef RE_MODERN_RENDERER
+extern VideoDeviceList g_VideoDevices;   // gsys_boot.c
+#else
 #define g_VideoDevices       RE_GLOBAL(0x006DF628, VideoDeviceList)
+#endif
 
 // Original helpers.
 RE_FUNC(0x0059E470, int,  __cdecl,    CRT_sprintf, (char* dst, const char* fmt, ...));

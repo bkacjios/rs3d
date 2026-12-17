@@ -11,4 +11,9 @@ void windowed_SetPictureSize(u32 width, u32 height); // the window's size, if no
 void windowed_ReleaseDevice(void);              // before d3d_ReleaseDevice frees the flip chain
 void windowed_PresentFlip(u32 vsync);           // after the (offscreen) Flip: pace, then show the front buffer
 void windowed_Present(void);                    // after a CPU write to the front buffer (Fett shell, cursor)
+void windowed_Resize(u32 width, u32 height);    // the window, to a picture of this size
+void windowed_FitPicture(s32 clientW, s32 clientH, s32 srcW, s32 srcH, s32* x, s32* y, s32* w, s32* h);
+void windowed_Pace(void);                       // wait for the next refresh
+int  windowed_ShotDue(void);                    // RE_SHOT: the second that is due, or -1
+void windowed_SaveShot(int sec, const u32* rgba, u32 width, u32 height);
 void windowed_Shutdown(void);                   // before ddraw_Shutdown releases IDirectDraw4

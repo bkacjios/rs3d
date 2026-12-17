@@ -1,0 +1,71 @@
+// RE_MODERN_RENDERER: a third driver beside Glide (0) and Direct3D 6 (1), on bgfx: Direct3D 11/12, OpenGL or Vulkan.
+// Not original code. The HAL calls these functions where it calls glide_* and d3d_* for the other two.
+//   modern_dev.c   the render thread, modes, the front and back picture, the 2D shell's frame buffer
+//   modern_exec.c  display lists: transform, clipping, lighting and states as in dx_glue/d3d_exec.c and d3d_draw.c
+//   modern_tex.c   textures and palettes
+#pragma once
+#include "re/hook.h"
+#include "hal/hal.h"
+#include "dx_glue/d3d.h"
+#include "gsys/gsys.h"
+
+typedef unsigned long long u64;
+
+enum { HAL_DRIVER_MODERN = 2 };       // g_halDriverType
+enum { VIDEO_DRIVER_MODERN = 3 };     // VideoDeviceList.driverType (1 Glide, 2 Direct3D 6)
+
+// ---- HAL interface (modern_dev.c) ----
+void modern_EnumerateDevices(VideoDeviceList* list);
+int  modern_SelectByName(const VideoDeviceList* list, const char* name);   // d3d11, d3d12, opengl, vulkan; -1: none
+u8   modern_Init(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync, u32 api);
+u8   modern_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync);
+void modern_Shutdown(void);
+void modern_Flip(void);
+u8   modern_LockFrameBuffer(u8 back, HalFrameBufferInfo* info);
+u8   modern_UnlockFrameBuffer(void);
+void modern_ShellResize(void);        // menu_scale.c: the same mode in the new real size, with the menu still on screen
+void modern_Repaint(void);            // the window was uncovered or resized
+
+// ---- display lists (modern_exec.c) ----
+u8   modern_RenderFrame(u8* dl);
+void modern_SetFogColor(u8 r, u8 g, u8 b);
+void modern_SetFogRange(f32 start, f32 density);
+void modern_ResetState(void);         // new mode: the states a new Direct3D device has
+int  modern_AllocVerts(void);
+void modern_FreeVerts(void);
+
+// ---- textures (modern_tex.c) ----
+void modern_TexInit(void);
+void modern_TexFreeAll(void);
+void modern_TexFree(u16 tex);
+u16  modern_TexCreate(u16 oldTex, u8** mip, const u8* palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 alphaShift,
+                      const u32* key);
+void modern_TexGetSize(u16 tex, u16* w, u16* h);
+u16  modern_TexGetFlags(u16 tex);
+u16  modern_TexGetPalette(u16 tex);
+u8   modern_TexRotatePalette(u16 pal, u8 first, u16 count, s8 dir);
+void modern_TexLock(u16 tex, HalTexLock* lock);
+void modern_TexUnlock(HalTexLock* lock, const u8* buf);
+void modern_TexGetPixelFormat(u16 tex, HalPixelFormatDesc* out);
+void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const u8* palette, const u32* key);
+
+// ---- between the three files ----
+typedef struct ModernTexScale { f32 uScale, vScale, uBias, vBias; } ModernTexScale;
+
+// A run of triangles with the same states. Filled by modern_exec.c, drawn on the render thread.
+typedef struct ModernDraw {
+    u64 state;                // BGFX_STATE_*
+    u32 sampler;              // BGFX_SAMPLER_*
+    u32 fogColor;             // r | g << 8 | b << 16
+    u16 scissor[4];           // x, y, width, height
+    u16 texture;              // index of modern_tex.c, 0xffff: none
+    u8  colorSource, alphaSource;   // 0 vertex, 1 texture, 2 both multiplied
+    u8  dropAlpha0, fog;
+    u16 pad;
+    u32 first, count;         // vertices; not compared
+} ModernDraw;
+
+u8   modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale);   // 0: no such texture
+u16  modern_TexBind(u16 tex);              // render thread: the bgfx handle; uploads a changed texture
+void modern_TexDestroyPending(void);                               // render thread
+void modern_Submit(const D3DTLVERTEX* verts, u32 vertCount, ModernDraw* draws, u32 drawCount);   // into the back picture

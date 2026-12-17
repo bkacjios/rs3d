@@ -268,6 +268,10 @@ RE_FUNC(0x004752AD, u8, __cdecl, Start_DebugSetDetail, (s32 level));
 // that is not an option logs "Illegal option". Quirks kept: -c and -i only write the low byte of their flag;
 // the SoundCard buffer is not cleared before the registry read (the original reads stack garbage when the
 // value is missing; RE_FIXES clears it, which never compares equal to "FALSE").
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+static char s_OptRenderer[16];   // -v d3d11, d3d12, opengl or vulkan
+#endif
 AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
 {
     char token[0x200];
@@ -290,6 +294,12 @@ AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
                     Start_LogPrintf("D3D device # %i has been selected.  Your fate is in the air....\n", g_OptVideoDevice);
                 }
                 break;
+#ifdef RE_MODERN_RENDERER
+            case 'v':   // a renderer of bgfx_glue by name
+                pos = CmdLine_NextToken(pos, token);
+                strncpy(s_OptRenderer, token, sizeof s_OptRenderer - 1);
+                break;
+#endif
             case 'f':
                 pos = CmdLine_NextToken(pos, token);
                 if (token[0] != 0) {
@@ -411,6 +421,17 @@ void __stdcall App_SelectVideoDevice(VideoDeviceList* devices)
         Start_RegistryReadValue(vdevice, "VDEVICE", 0x40);
         Start_RegistryReadValue(driver, "Driver", 0x40);
     }
+#ifdef RE_MODERN_RENDERER
+    if (s_OptRenderer[0]) {
+        int n = modern_SelectByName(devices, s_OptRenderer);
+        if (n >= 0) {
+            g_AppDescriptor.hal.videoDevice = (u8)n;
+            Start_LogPrintf("Renderer # %i  (%s)\n", n, devices->devices[n].name);
+            return;
+        }
+        Start_LogPrintf("No renderer %s: d3d11, d3d12, opengl or vulkan\n", s_OptRenderer);
+    }
+#endif
     if (g_OptVideoDevice < -1) {
         for (i = 0; i < devices->count; i++) {
             if (strcmp(vdevice, devices->devices[i].name) == 0) {

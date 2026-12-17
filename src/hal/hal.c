@@ -4,6 +4,9 @@
 // Most of these are driver dispatchers: g_halDriverType 0 = Glide, 1 = Direct3D (see docs/hal.md).
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 #include <windows.h>
 #include <string.h>
 #include <x86intrin.h>
@@ -188,6 +191,12 @@ u32 __fastcall hal_SetFog(u32 r, u32 g, u32 b, f32 start, f32 end)
         d3d_SetFogColor(r, g, b);
         d3d_SetFogRange(start, end);
     }
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN) {
+        modern_SetFogColor((u8)r, (u8)g, (u8)b);
+        modern_SetFogRange(start, end);
+    }
+#endif
     return 1;
 }
 RE_HOOK(0x0056E9E0, hal_SetFog);
@@ -199,6 +208,10 @@ u32 __fastcall hal_SetFogColor(u32 r, u32 g, u32 b)
         glide_SetFogColour(r, g, b);
     else if (g_halDriverType == 1)
         d3d_SetFogColor(r, g, b);
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_SetFogColor((u8)r, (u8)g, (u8)b);
+#endif
     return 1;
 }
 RE_HOOK(0x0056EA30, hal_SetFogColor);
@@ -331,6 +344,10 @@ u8 __fastcall hal_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
         return glide_LfbLock(back, info);
     if (g_halDriverType == 1)
         return d3d_LockFrameBuffer(back, info);
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return modern_LockFrameBuffer(back, info);
+#endif
     return 0;
 }
 RE_HOOK(0x0056EF80, hal_LockFrameBuffer);
@@ -343,6 +360,10 @@ u8 hal_UnlockFrameBuffer(void)
         ok = glide_LfbUnlock();
     else if (g_halDriverType == 1)
         ok = d3d_UnlockFrameBuffer();
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        ok = modern_UnlockFrameBuffer();
+#endif
     hal_FBLockRelease();
     hal_RenderUnlock();
     return ok;
@@ -356,6 +377,10 @@ s32 hal_GetVendorQuirk(void)
         return 0;
     if (g_halDriverType == 1)
         return (s32)d3d_GetVendorQuirk();
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return 0;
+#endif
     return (s32)g_halDriverType - 1;
 }
 RE_HOOK(0x0056F040, hal_GetVendorQuirk);
@@ -391,6 +416,10 @@ u8 hal_Shutdown(void)
         glide_Shutdown();
     else if (g_halDriverType == 1)
         d3d_Shutdown();
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_Shutdown();
+#endif
     hal_CloseRenderSemaphore();
     return 1;
 }

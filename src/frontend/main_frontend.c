@@ -241,7 +241,7 @@ RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, 
 #define g_Unk704254         RE_GLOBAL(0x00704254, u8)
 #define g_Unk704258         RE_GLOBAL(0x00704258, u32)
 #define g_VideoFeature      RE_GLOBAL(0x00703604, u32)       // g_Settings.videoFeature
-#define g_VideoDeviceList   RE_GLOBAL(0x00704CD8, u8*)       // per device: driverType at [dev + 1]
+#define g_VideoDeviceList   RE_GLOBAL(0x00704CD8, VideoDeviceList*)
 #define g_DemoLevelTable    RE_ARRAY(0x005F1020, u8)         // level of each attract demo
 #define g_FrontendResGroup  RE_GLOBAL(0x007051F0, int)
 #define g_ScreenModes       RE_ARRAY(0x005F0F40, u8)         // [state * 14]: width, height, hal 08/0a (u16), sound enabled/voices/channels
@@ -264,7 +264,7 @@ static void Frontend_ApplyScreenMode()
     bool forceOff = false;
     if (g_VideoFeature != 0) {
         u8 device = d[0x38];
-        if (g_VideoDeviceList[device + 1] == 1) {
+        if (g_VideoDeviceList->driverType[device] == 1) {
             u32 st = g_FrontendState;
             if (st == 1 || (st > 2 && st < 0xe))
                 forceOff = true;

@@ -36,6 +36,9 @@
 #include "re/hook.h"
 #include "windowed.h"
 #include "re/replay.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
@@ -131,6 +134,24 @@ static HRESULT_ BltToDesktop(const RECT* dst, IDirectDrawSurface4* src, const RE
     return s_primary->lpVtbl->Blt(s_primary, (RECT_*)&d, src, (RECT_*)&s, flags, NULL);
 }
 
+// Where a picture goes in the window: as large as fits, in the middle. Full screen, 1280x1024 is 4:3 like on the monitors of
+// the time.
+void windowed_FitPicture(s32 clientW, s32 clientH, s32 srcW, s32 srcH, s32* x, s32* y, s32* w, s32* h)
+{
+    if (s_fullscreen && srcW * 3 < srcH * 4) {
+        srcW = 4;
+        srcH = 3;
+    }
+    *w = clientW;
+    *h = clientH;
+    if (clientW * srcH > clientH * srcW)
+        *w = clientH * srcW / srcH;
+    else
+        *h = clientW * srcH / srcW;
+    *x = (clientW - *w) / 2;
+    *y = (clientH - *h) / 2;
+}
+
 // Blit the whole front buffer to the window's client area. `flags` DDBLT_WAIT from the game thread; 0 from
 // WM_PAINT (a front buffer locked by the game thread then just fails with SURFACEBUSY).
 static void PresentLocked(u32 flags)
@@ -142,21 +163,9 @@ static void PresentLocked(u32 flags)
     if (!GetClientRect(s_hwnd, &client) || client.right <= 0 || client.bottom <= 0 || !ClientToScreen(s_hwnd, &p))
         return;
     RECT dst = {p.x, p.y, p.x + client.right, p.y + client.bottom};
-    {   // As large as fits. Full screen, 1280x1024 is 4:3 like on the monitors of the time.
-        LONG w = client.right, h = client.bottom, aw = (LONG)s_srcW, ah = (LONG)s_srcH;
-        if (s_fullscreen && aw * 3 < ah * 4) {
-            aw = 4;
-            ah = 3;
-        }
-        if (w * ah > h * aw)
-            w = h * aw / ah;
-        else
-            h = w * ah / aw;
-        dst.left += (client.right - w) / 2;
-        dst.top += (client.bottom - h) / 2;
-        dst.right = dst.left + w;
-        dst.bottom = dst.top + h;
-    }
+    s32 x, y, w, h;
+    windowed_FitPicture(client.right, client.bottom, (s32)s_srcW, (s32)s_srcH, &x, &y, &w, &h);
+    dst = (RECT){p.x + x, p.y + y, p.x + x + w, p.y + y + h};
     if (!EqualRect(&dst, &s_lastDst) || flags == 0) {   // moved, or WM_PAINT: the bars around it are black
         RECT whole = {p.x, p.y, p.x + client.right, p.y + client.bottom};
         RECT bars[4] = {{whole.left, whole.top, dst.left, whole.bottom}, {dst.right, whole.top, whole.right, whole.bottom},
@@ -217,6 +226,9 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         EnterCriticalSection(&s_lock);
         PresentLocked(0);
         LeaveCriticalSection(&s_lock);
+#ifdef RE_MODERN_RENDERER
+        modern_Repaint();
+#endif
         return 0;
     }
     case WM_SETCURSOR:
@@ -394,6 +406,12 @@ HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 b
     return 0;
 }
 
+void windowed_Resize(u32 width, u32 height)
+{
+    if (s_hwnd)
+        SizeWindow(s_winW ? s_winW : width, s_winH ? s_winH : height);
+}
+
 void windowed_SetPictureSize(u32 width, u32 height)
 {
     s_winW = width;
@@ -409,7 +427,7 @@ void windowed_ReleaseDevice(void)
 
 // Full screen, Flip with DDFLIP_WAIT waits for the vertical blank (the game's frame limiter when vsync is on).
 // An offscreen flip and a windowed Blt do not, so with vsync pace the presents to the display refresh rate.
-static void Pace(void)
+void windowed_Pace(void)
 {
     static LARGE_INTEGER freq;
     static LONGLONG period;
@@ -442,7 +460,7 @@ static void Pace(void)
 void windowed_PresentFlip(u32 vsync)
 {
     if (vsync)
-        Pace();
+        windowed_Pace();
     windowed_Present();
 }
 
@@ -472,6 +490,8 @@ static u32 Channel(u32 px, u32 mask)   // the masked channel scaled to 0..255
     return ((px & mask) >> shift) * 255 / max;
 }
 
+static void WriteBmp(int sec, const u8* bgr, u32 w, u32 h);   // 24 bit, bottom row first
+
 static void SaveShot(int sec)   // s_lock held
 {
     const char* prefix = getenv("RE_SHOT_PATH");
@@ -480,8 +500,6 @@ static void SaveShot(int sec)   // s_lock held
     d.dwSize = sizeof d;
     if (!prefix || !s_front || s_front->lpVtbl->Lock(s_front, NULL, &d, 1 /* DDLOCK_WAIT */, NULL) != 0)
         return;
-    char path[MAX_PATH];
-    wsprintfA(path, "%s.%ds.bmp", prefix, sec);
     u32 w = d.dwWidth, h = d.dwHeight, bpp = d.ddpfPixelFormat.dwRGBBitCount / 8, row = (w * 3 + 3) & ~3u;
     u8* out = malloc(row * h);
     if (out) {
@@ -500,6 +518,15 @@ static void SaveShot(int sec)   // s_lock held
     s_front->lpVtbl->Unlock(s_front, NULL);
     if (!out)
         return;
+    WriteBmp(sec, out, w, h);
+    free(out);
+}
+
+static void WriteBmp(int sec, const u8* bgr, u32 w, u32 h)
+{
+    const u32 row = (w * 3 + 3) & ~3u;
+    char path[MAX_PATH];
+    wsprintfA(path, "%s.%ds.bmp", getenv("RE_SHOT_PATH"), sec);
     BITMAPFILEHEADER fh = {0x4d42, (DWORD)(sizeof fh + sizeof(BITMAPINFOHEADER) + row * h), 0, 0,
                            (DWORD)(sizeof fh + sizeof(BITMAPINFOHEADER))};
     BITMAPINFOHEADER ih = {sizeof ih, (LONG)w, (LONG)h, 1, 24, BI_RGB, row * h, 0, 0, 0, 0};
@@ -508,14 +535,13 @@ static void SaveShot(int sec)   // s_lock held
         DWORD n;
         WriteFile(f, &fh, sizeof fh, &n, NULL);
         WriteFile(f, &ih, sizeof ih, &n, NULL);
-        WriteFile(f, out, row * h, &n, NULL);
+        WriteFile(f, bgr, row * h, &n, NULL);
         CloseHandle(f);
         re_Log("windowed: screenshot %s\n", path);
     }
-    free(out);
 }
 
-static void MaybeShot(void)   // s_lock held
+int windowed_ShotDue(void)
 {
     if (s_shotCount < 0) {
         s_shotCount = 0;
@@ -526,8 +552,33 @@ static void MaybeShot(void)   // s_lock held
             list = list ? list + 1 : NULL;
         }
     }
-    while (s_shotNext < s_shotCount && SecondsSinceStart() >= s_shotTimes[s_shotNext])
-        SaveShot(s_shotTimes[s_shotNext++]);
+    if (s_shotNext < s_shotCount && SecondsSinceStart() >= s_shotTimes[s_shotNext])
+        return s_shotTimes[s_shotNext++];
+    return -1;
+}
+
+void windowed_SaveShot(int sec, const u32* rgba, u32 width, u32 height)
+{
+    const u32 row = (width * 3 + 3) & ~3u;
+    u8* out = getenv("RE_SHOT_PATH") ? malloc(row * height) : NULL;
+    if (!out)
+        return;
+    for (u32 y = 0; y < height; y++) {
+        u8* dst = out + (height - 1 - y) * row;
+        for (u32 x = 0; x < width; x++, rgba++, dst += 3) {
+            dst[0] = (u8)(*rgba >> 16);
+            dst[1] = (u8)(*rgba >> 8);
+            dst[2] = (u8)*rgba;
+        }
+    }
+    WriteBmp(sec, out, width, height);
+    free(out);
+}
+
+static void MaybeShot(void)   // s_lock held
+{
+    for (int sec; (sec = windowed_ShotDue()) >= 0;)
+        SaveShot(sec);
 }
 
 void windowed_Present(void)

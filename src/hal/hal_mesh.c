@@ -8,6 +8,9 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
@@ -72,6 +75,10 @@ static u8 TexHasColourKey(u16 tex)
         return (glide_TexGetFlags(tex) >> 14) & 1;
     if (g_halDriverType == 1)
         return (d3dtex_GetFlags(tex) >> 14) & 1;
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return (modern_TexGetFlags(tex) >> 14) & 1;
+#endif
     return 0;
 }
 

@@ -8,6 +8,9 @@
 #include <windows.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 RE_FUNC(0x0056A1C0, void, __cdecl, hal_ClearTransBuckets, (void));
@@ -234,6 +237,18 @@ u8 hal_EndFrame(void)
             g_halFrameParity ^= 1;
             result = d3d_RenderFrame(g_halFrameDL);
         }
+#ifdef RE_MODERN_RENDERER
+    } else if (g_halDriverType == HAL_DRIVER_MODERN) {
+        if (hal_IsRenderReady()) {
+            modern_Flip();
+            hal_TimerStopFlip();
+            hal_TimerStartFlip();
+            hal_TimerStartFrame();
+            hal_FreeUncached();
+            g_halFrameParity ^= 1;
+            result = modern_RenderFrame(g_halFrameDL);
+        }
+#endif
     } else if (g_halDriverType == 0) {
         if (hal_IsRenderReady()) {
             glide_SwapBuffers();

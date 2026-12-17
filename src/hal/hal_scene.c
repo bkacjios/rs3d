@@ -7,6 +7,9 @@
 // a pair of matrices (modelView, viewToModel) stored in the per-frame matrix pool.
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00573180, u8, __cdecl, d3d_IsAlphaTestSupported, (void));
@@ -44,6 +47,10 @@ u8 hal_IsAlphaTestSupported(void)
         return 1;
     if (g_halDriverType == 1)
         return d3d_IsAlphaTestSupported();
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return 1;
+#endif
     return 0;
 }
 RE_HOOK(0x0056B490, hal_IsAlphaTestSupported);

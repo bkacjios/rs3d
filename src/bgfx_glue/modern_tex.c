@@ -1,0 +1,307 @@
+// RE_MODERN_RENDERER: textures. Every texture is RGBA8; the texels are made by the converters of dx_glue/d3d_blit.c, with the
+// sizes, padding and coordinates of dx_glue/d3d_texture.c. A texture with a palette and no transparency keeps its indices, so
+// that a rotated palette shows (Direct3D 6: a PAL8 surface). Each texture has its own palette, so the index of the texture also
+// serves as the HAL's palette index.
+#ifdef RE_MODERN_RENDERER
+#include <stdlib.h>
+#include <string.h>
+#include <bgfx/c99/bgfx.h>
+#include "bgfx_glue/modern.h"
+
+enum { MAX_TEXTURES = 0x800 };
+
+typedef struct ModernTex {
+    u8  paletted, dirty;          // paletted: texels are indices
+    u16 flags, srcW, srcH, w, h;
+    u16 palCount;                 // 0: no palette
+    u32 colourKey, byteSize;
+    u8* texels;                   // w * h indices or RGBA8 pixels
+    u8  palette[0x300];
+    u16 handle;
+} ModernTex;
+
+static ModernTex* s_tex[MAX_TEXTURES];
+static u16 s_pending[MAX_TEXTURES * 2];   // handles of freed textures, for the render thread
+static u32 s_pendingCount;
+
+#define CONVERT_ARGS u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH
+#define FORMAT_ARGS  u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits, u8 aShift, u8 aBits
+#define RGBA8        0, 8, 8, 8, 16, 8, 24, 8
+void  __fastcall hal_BlitSetInvertAlpha(u8 invert);
+void* __fastcall hal_BlitP4ToP8Keyed(CONVERT_ARGS, const u8* palette, const u8* key);
+void* __fastcall hal_BlitP8ToP8Keyed(CONVERT_ARGS, const u8* palette, const u8* key);
+void* __fastcall hal_BlitP4To32(CONVERT_ARGS, FORMAT_ARGS, const u8* palette, const u8* key, u8 paletteHasAlpha);
+void* __fastcall hal_BlitP8To32(CONVERT_ARGS, FORMAT_ARGS, const u8* palette, const u8* key, u8 paletteHasAlpha);
+void* __fastcall hal_Blit1555To32(u8* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, FORMAT_ARGS, const u8* key,
+                                  u32 planeMode, const u32* alphaInfo);
+void* __fastcall hal_BlitRGB24To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key);
+void* __fastcall hal_BlitRGBA32To32(CONVERT_ARGS, FORMAT_ARGS, u32 unused);
+void* __fastcall hal_BlitI4To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key, u32 flags);
+void* __fastcall hal_BlitI8To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key, u32 flags);
+void* __fastcall hal_BlitIA44To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key);
+void* __fastcall hal_BlitIA88To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key);
+void* __fastcall hal_BlitI4AlphaPlaneTo32(CONVERT_ARGS, FORMAT_ARGS, u32 planeMode, const u32* alphaInfo);
+void* __fastcall hal_BlitI8AlphaPlaneTo32(CONVERT_ARGS, FORMAT_ARGS, u32 planeMode, const u32* alphaInfo);
+
+// d3dtex_ConvertImage for one level: indices for a paletted texture, else RGBA8.
+static void Convert(const ModernTex* t, u8* dst, u8** mip, const u8* palette, u8 alphaShift, const u32* key32)
+{
+    const u16 fl = t->flags;
+    const u8* key = (const u8*)key32;
+    const u8* src = mip[0];
+    const u16 w = t->w, h = t->h, sw = t->srcW, sh = t->srcH;
+    u32 alphaInfo[2] = {(fl & 0xc00) ? (u32)mip[1] : 0, alphaShift};
+    const u32 planeMode = 2 - ((fl & 0x800) != 0);
+
+    hal_BlitSetInvertAlpha(0);
+    switch (fl & HALTEXF_KIND_MASK) {
+    case HALTEX_CI4:
+        if (t->paletted)
+            hal_BlitP4ToP8Keyed(dst, w, h, src, sw, sh, palette, NULL);
+        else
+            hal_BlitP4To32(dst, w, h, src, sw, sh, RGBA8, palette, key, (fl & HALTEXF_ALPHA) != 0);
+        break;
+    case HALTEX_CI8:
+        if (t->paletted)
+            hal_BlitP8ToP8Keyed(dst, w, h, src, sw, sh, palette, NULL);
+        else
+            hal_BlitP8To32(dst, w, h, src, sw, sh, RGBA8, palette, key, (fl & HALTEXF_ALPHA) != 0);
+        break;
+    case HALTEX_RGBA16:
+        hal_Blit1555To32(dst, w, h, (const u16*)src, sw, sh, RGBA8, (fl & 0xc00) ? NULL : key, (fl & 0xc00) ? planeMode : 0,
+                         (fl & 0xc00) ? alphaInfo : NULL);
+        break;
+    case HALTEX_RGBA32:
+        if (fl & HALTEXF_ALPHA)
+            hal_BlitRGBA32To32(dst, w, h, src, sw, sh, RGBA8, 0);
+        else
+            hal_BlitRGB24To32(dst, w, h, src, sw, sh, RGBA8, key);
+        break;
+    case HALTEX_I4:
+        if (fl & HALTEXF_ALPHA)
+            hal_BlitIA44To32(dst, w, h, src, sw, sh, RGBA8, NULL);
+        else if (!(fl & HALTEXF_INTENSITY_A) && (fl & 0xc00))
+            hal_BlitI4AlphaPlaneTo32(dst, w, h, src, sw, sh, RGBA8, planeMode, alphaInfo);
+        else
+            hal_BlitI4To32(dst, w, h, src, sw, sh, RGBA8, (fl & HALTEXF_INTENSITY_A) ? NULL : key, 0);
+        break;
+    case HALTEX_I8:
+        if (fl & HALTEXF_ALPHA)
+            hal_BlitIA88To32(dst, w, h, src, sw, sh, RGBA8, NULL);
+        else if (!(fl & HALTEXF_INTENSITY_A) && (fl & 0xc00))
+            hal_BlitI8AlphaPlaneTo32(dst, w, h, src, sw, sh, RGBA8, planeMode, alphaInfo);
+        else
+            hal_BlitI8To32(dst, w, h, src, sw, sh, RGBA8, (fl & HALTEXF_INTENSITY_A) ? NULL : key, 0);
+        break;
+    default:
+        break;
+    }
+}
+
+void modern_TexInit(void)
+{
+    modern_TexFreeAll();
+}
+
+void modern_TexFreeAll(void)
+{
+    for (u32 i = 0; i < MAX_TEXTURES; i++)
+        modern_TexFree((u16)i);
+}
+
+void modern_TexFree(u16 tex)
+{
+    if (tex >= MAX_TEXTURES || !s_tex[tex])
+        return;
+    if (s_tex[tex]->handle != UINT16_MAX && s_pendingCount < MAX_TEXTURES * 2)
+        s_pending[s_pendingCount++] = s_tex[tex]->handle;
+    free(s_tex[tex]->texels);
+    free(s_tex[tex]);
+    s_tex[tex] = NULL;
+}
+
+static u16 Pow2(u16 v)   // at least 16, as the Direct3D 6 driver
+{
+    u16 p = 16;
+    while (p < v)
+        p <<= 1;
+    return p;
+}
+
+u16 modern_TexCreate(u16 oldTex, u8** mip, const u8* palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 alphaShift,
+                     const u32* key)
+{
+    if (oldTex != 0xffff)
+        modern_TexFree(oldTex);
+    if (!(flags & HALTEXF_SINGLELEVEL) && mipCount != 1)   // the Direct3D 6 driver has no mipmaps either
+        return 0xffff;
+    u16 i = 0;
+    while (i < MAX_TEXTURES && s_tex[i])
+        i++;
+    if (i == MAX_TEXTURES)
+        return 0xffff;
+    ModernTex* t = calloc(1, sizeof *t);
+    if (!t)
+        return 0xffff;
+    const u32 kind = flags & HALTEXF_KIND_MASK;
+    const int keyed = (flags & HALTEXF_COLOURKEY) != 0;
+    t->flags = flags;
+    t->srcW = w;
+    t->srcH = h;
+    t->w = Pow2(w);
+    t->h = Pow2(h);
+    t->handle = UINT16_MAX;
+    if (keyed)
+        t->colourKey = *key;
+    t->palCount = kind == HALTEX_CI4 ? 0x10 : kind == HALTEX_CI8 ? 0x100 : 0;
+    t->paletted = t->palCount && !keyed && !(flags & HALTEXF_ALPHA);
+    t->byteSize = (u32)t->w * t->h * (t->paletted ? 1 : 4);
+    t->texels = calloc(1, t->byteSize);
+    if (!t->texels) {
+        free(t);
+        return 0xffff;
+    }
+    if (t->palCount)
+        memcpy(t->palette, palette, t->palCount * 3u);
+    Convert(t, t->texels, mip, palette, alphaShift, keyed ? &t->colourKey : NULL);
+    t->dirty = 1;
+    s_tex[i] = t;
+    return i;
+}
+
+void modern_TexGetSize(u16 tex, u16* w, u16* h)
+{
+    const ModernTex* t = tex < MAX_TEXTURES ? s_tex[tex] : NULL;
+    *w = t ? t->srcW : 0;
+    *h = t ? t->srcH : 0;
+}
+
+u16 modern_TexGetFlags(u16 tex)
+{
+    return tex < MAX_TEXTURES && s_tex[tex] ? s_tex[tex]->flags : 0;
+}
+
+u16 modern_TexGetPalette(u16 tex)
+{
+    return tex < MAX_TEXTURES && s_tex[tex] && s_tex[tex]->palCount ? tex : 0xffff;
+}
+
+// d3dtex_RotatePalette, with its quirk: upwards, the last entry goes to entry 0 and not to `first`.
+u8 modern_TexRotatePalette(u16 pal, u8 first, u16 count, s8 dir)
+{
+    ModernTex* t = pal < MAX_TEXTURES ? s_tex[pal] : NULL;
+    const u32 end = (u32)first + count;
+    if (!t || !count || end >= t->palCount)
+        return 0;
+    u8* p = t->palette;
+    u8 c[3];
+    if (dir < 0) {
+        memcpy(c, p + first * 3, 3);
+        memmove(p + first * 3, p + first * 3 + 3, (count - 1u) * 3);
+        memcpy(p + (end - 1) * 3, c, 3);
+    } else {
+        memcpy(c, p + (end - 1) * 3, 3);
+        memmove(p + first * 3 + 3, p + first * 3, (count - 1u) * 3);
+        memcpy(p, c, 3);
+    }
+    if (t->paletted)
+        t->dirty = 1;
+    return 1;
+}
+
+// Animated textures: the caller fills a buffer with the texels and, after them, the palette.
+void modern_TexLock(u16 tex, HalTexLock* lock)
+{
+    const ModernTex* t = s_tex[tex];
+    lock->texIdx = tex;
+    lock->bufferSize = t->byteSize + t->palCount * 3u;
+    memcpy(lock->colourKey, &t->colourKey, 4);
+    lock->texFlags = t->flags;
+    lock->ownsBuffer = 0;
+}
+
+void modern_TexUnlock(HalTexLock* lock, const u8* buf)
+{
+    ModernTex* t = s_tex[(u16)lock->texIdx];
+    memcpy(t->texels, buf, t->byteSize);
+    if (t->paletted)
+        memcpy(t->palette, buf + t->byteSize, t->palCount * 3u);
+    t->dirty = 1;
+}
+
+void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const u8* palette, const u32* key)
+{
+    const ModernTex* t = s_tex[tex];
+    (void)lock;
+    Convert(t, buf, mip, palette, 1, key);
+    if (t->paletted)
+        memcpy(buf + t->byteSize, palette, t->palCount * 3u);
+}
+
+void modern_TexGetPixelFormat(u16 tex, HalPixelFormatDesc* out)
+{
+    if (s_tex[tex]->paletted) {
+        out->type = 2;
+        out->bpp = 8;
+        return;
+    }
+    out->type = 4;
+    out->bpp = 32;
+    out->rShift = 0;
+    out->gShift = 8;
+    out->bShift = 16;
+    out->aShift = 24;
+    out->rBits = out->gBits = out->bBits = out->aBits = 8;
+}
+
+u8 modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale)
+{
+    const ModernTex* t = tex < MAX_TEXTURES ? s_tex[tex] : NULL;
+    if (!t)
+        return 0;
+    *flags = t->flags;
+    // d3dtex_SelectFormatAndSize: the outermost texel centres are the edges of the picture
+    scale->uScale = (f32)(t->srcW - 1) / (f32)t->w;
+    scale->vScale = (f32)(t->srcH - 1) / (f32)t->h;
+    scale->uBias = 0.5f / (f32)(t->srcW - 1);
+    scale->vBias = 0.5f / (f32)(t->srcH - 1);
+    return 1;
+}
+
+// ---- render thread ----
+
+u16 modern_TexBind(u16 tex)
+{
+    ModernTex* t = tex < MAX_TEXTURES ? s_tex[tex] : NULL;
+    if (!t)
+        return UINT16_MAX;
+    if (t->handle == UINT16_MAX) {
+        t->handle = bgfx_create_texture_2d(t->w, t->h, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, NULL, 0).idx;
+        t->dirty = 1;
+    }
+    if (t->dirty && t->handle != UINT16_MAX) {
+        const u32 n = (u32)t->w * t->h;
+        const bgfx_memory_t* mem = bgfx_alloc(n * 4);
+        if (t->paletted) {
+            u32 rgba[0x100];
+            for (u32 i = 0; i < 0x100; i++) {
+                const u8* e = t->palette + (i < t->palCount ? i : 0) * 3;
+                rgba[i] = e[0] | (u32)e[1] << 8 | (u32)e[2] << 16 | 0xff000000u;
+            }
+            for (u32 i = 0; i < n; i++)
+                ((u32*)mem->data)[i] = rgba[t->texels[i]];
+        } else {
+            memcpy(mem->data, t->texels, n * 4);
+        }
+        bgfx_update_texture_2d((bgfx_texture_handle_t){t->handle}, 0, 0, 0, 0, t->w, t->h, mem, UINT16_MAX);
+        t->dirty = 0;
+    }
+    return t->handle;
+}
+
+void modern_TexDestroyPending(void)   // bgfx keeps them alive for what is already submitted
+{
+    while (s_pendingCount)
+        bgfx_destroy_texture((bgfx_texture_handle_t){s_pending[--s_pendingCount]});
+}
+#endif

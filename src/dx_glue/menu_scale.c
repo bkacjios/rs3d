@@ -14,6 +14,9 @@
 #include <windows.h>
 #include <string.h>
 #include "windowed.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 #define g_d3d           g_menuScaleD3D
 #define g_ddraw         RE_GLOBAL(0x0072b580, DDrawState)
@@ -165,6 +168,17 @@ void menuScale_EndLock(int back)
 // backend changes mode: the shell keeps its 640x480 picture, and everything else is set up again when the shell is left.
 void menuScale_ShellUpdate(u32 width, u32 height)
 {
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN && ((s32)width != s_wantW || (s32)height != s_wantH)) {
+        if (g_videoMutex)
+            WaitForSingleObject(g_videoMutex, INFINITE);
+        menuScale_Request(width, height);
+        modern_ShellResize();
+        if (g_videoMutex)
+            ReleaseMutex(g_videoMutex);
+        return;
+    }
+#endif
     if (g_halDriverType != 1 || ((s32)width == s_wantW && (s32)height == s_wantH))
         return;
     // The cursor sprite is drawn from a timer thread.

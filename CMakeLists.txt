@@ -98,6 +98,12 @@ if(RE_STANDALONE)
         target_include_directories(bgfx_shaders PRIVATE src)
         target_link_libraries(bgfx_shaders PRIVATE re_bgfx)
         target_link_options(bgfx_shaders PRIVATE -static)
+        add_executable(modern_driver EXCLUDE_FROM_ALL tests/renderer/modern_driver.c src/dx_glue/d3d_blit.c
+            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c)
+        target_include_directories(modern_driver PRIVATE src)
+        target_compile_definitions(modern_driver PRIVATE RE_STANDALONE RE_MODERN_RENDERER RE_FIXES RE_ENHANCEMENTS)
+        target_link_libraries(modern_driver PRIVATE re_bgfx)
+        target_link_options(modern_driver PRIVATE -static)
     endif()
     target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid winmm ole32 ${RE_IFORCE_LIB})
 

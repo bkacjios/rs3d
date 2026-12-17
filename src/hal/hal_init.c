@@ -4,6 +4,9 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
@@ -138,6 +141,10 @@ u8 __fastcall hal_Init(u32 width, u32 height, u32 bpp, u32 borderTop, u32 border
         ok = (u8)glide_Init(width, height, bpp, borderTop, borderBottom, a, b);
     else if ((u8)driver == 1)
         ok = (u8)d3d_Init(width, height, bpp, borderTop, borderBottom, a, b);
+#ifdef RE_MODERN_RENDERER
+    else if ((u8)driver == HAL_DRIVER_MODERN)
+        ok = modern_Init((s16)width, (s16)height, bpp, (s16)borderTop, (s16)borderBottom, a, b);
+#endif
     else
         ok = (u8)borderBottom;
     if (!ok) {
@@ -167,6 +174,10 @@ u8 __fastcall hal_SetMode(u32 width, u32 height, u32 bpp, u32 borderTop, u32 bor
         ok = (u8)glide_SetMode(width, height, bpp, borderTop, borderBottom, vsync);
     else if ((u8)driver == 1)
         ok = (u8)d3d_SetMode(width, height, bpp, borderTop, borderBottom, vsync);
+#ifdef RE_MODERN_RENDERER
+    else if ((u8)driver == HAL_DRIVER_MODERN)
+        ok = modern_SetMode((s16)width, (s16)height, bpp, (s16)borderTop, (s16)borderBottom, vsync);
+#endif
     else
         ok = (u8)borderBottom;
     if (!ok)

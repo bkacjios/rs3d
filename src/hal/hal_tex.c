@@ -6,6 +6,9 @@
 // arguments, so they are declared with the same __fastcall signatures.
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 #define g_halMaterials  RE_ARRAY(0x0079ae80, HalMaterial)   // [0x800]
 #define g_halDriverType RE_GLOBAL(0x00790830, u8)
@@ -56,6 +59,10 @@ void hal_TexInit(void)
         glide_TexInit();
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_Init();
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexInit();
+#endif
 }
 RE_HOOK(0x005696A0, hal_TexInit);
 
@@ -66,6 +73,10 @@ void hal_TexFreeAll(void)
         glide_TexShutdown();
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_FreeAll();
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexFreeAll();
+#endif
 }
 RE_HOOK(0x005696C0, hal_TexFreeAll);
 
@@ -76,6 +87,10 @@ void __fastcall hal_TexFree(u16 tex)
         glide_TexFree(tex);
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_FreeTexture(tex);
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexFree(tex);
+#endif
 }
 RE_HOOK(0x005696E0, hal_TexFree);
 
@@ -87,6 +102,10 @@ u16 __fastcall hal_TexCreate(u16 oldTex, u8** mipData, u8* palette, u16 w, u16 h
         return glide_TexCreate(oldTex, mipData, palette, w, h, flags, mipCount, alphaPlaneShift, colourKey, name);
     if (g_halDriverType == HAL_DRIVER_D3D)
         return d3dtex_CreateTexture(oldTex, mipData, palette, w, h, flags, mipCount, alphaPlaneShift, colourKey, name);
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return modern_TexCreate(oldTex, mipData, palette, w, h, flags, mipCount, alphaPlaneShift, colourKey);
+#endif
     return 0xffff;
 }
 RE_HOOK(0x00569700, hal_TexCreate);
@@ -98,6 +117,10 @@ void __fastcall hal_TexGetSize(u16 tex, u16* outW, u16* outH)
         glide_TexGetSize(tex, outW, outH);
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_GetSize(tex, outW, outH);
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexGetSize(tex, outW, outH);
+#endif
 }
 RE_HOOK(0x00569780, hal_TexGetSize);
 
@@ -175,6 +198,10 @@ u8 __fastcall hal_TexRotatePalette(u16 tex, u8 first, u16 count, s8 dir)
         return glide_PaletteRotate(tex, first, count, dir);
     if (g_halDriverType == HAL_DRIVER_D3D)
         return d3dtex_RotatePalette(tex, first, count, dir);
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return modern_TexRotatePalette(tex, first, count, dir);
+#endif
     return 0;
 }
 RE_HOOK(0x00569B50, hal_TexRotatePalette);
@@ -191,6 +218,10 @@ u32 __fastcall hal_TexAnimBegin(u16 mat, HalTexLock* lock)
         glide_TexLock(tex, lock);
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_TexAnimBeginLock(tex, lock);
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexLock(tex, lock);
+#endif
     return 1;
 }
 RE_HOOK(0x00569B90, hal_TexAnimBegin);
@@ -204,6 +235,10 @@ u32 __fastcall hal_TexAnimUpload(HalTexLock* lock, u8* frame)
         glide_TexUnlock(lock, frame);
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_TexAnimUnlock(lock, frame);
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexUnlock(lock, frame);
+#endif
     if (lock->ownsBuffer & 1)
         gsys_free(frame);
     return 1;
@@ -218,6 +253,10 @@ u16 __fastcall hal_TexGetPalette(u16 mat)
             return glide_TexGetPaletteIdx(g_halMaterials[mat].texture);
         if (g_halDriverType == HAL_DRIVER_D3D)
             return d3dtex_GetPaletteIndex(g_halMaterials[mat].texture);
+#ifdef RE_MODERN_RENDERER
+        if (g_halDriverType == HAL_DRIVER_MODERN)
+            return modern_TexGetPalette(g_halMaterials[mat].texture);
+#endif
     }
     return 0xffff;
 }
@@ -230,6 +269,10 @@ void __fastcall hal_TexGetPixelFormat(u16 mat, HalPixelFormatDesc* out)
         glide_TexGetFormatDesc(g_halMaterials[mat].texture, out);
     else if (g_halDriverType == HAL_DRIVER_D3D)
         d3dtex_GetPixelFormatDesc(g_halMaterials[mat].texture, out);
+#ifdef RE_MODERN_RENDERER
+    else if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexGetPixelFormat(g_halMaterials[mat].texture, out);
+#endif
 }
 RE_HOOK(0x00569E30, hal_TexGetPixelFormat);
 
@@ -266,6 +309,10 @@ u8 __fastcall hal_TexAnimConvertFrame(HalTexLock* lock, u8** bufPtr, u8** mip, u
                 d3dtex_CopyPaletteRange(*bufPtr + lock->bufferSize - 0x300, palette, 0, 0x100, hasAlpha, 0);
         }
     }
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        modern_TexConvertFrame(lock, *bufPtr, tex, mip, palette, (u32*)key);
+#endif
     return 1;
 }
 RE_HOOK(0x00569BE0, hal_TexAnimConvertFrame);

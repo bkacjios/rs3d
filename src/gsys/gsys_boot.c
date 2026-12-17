@@ -32,7 +32,12 @@
 #define g_NumProcessors   RE_GLOBAL(0x00796644, u32)
 #define g_CpuType         RE_GLOBAL(0x0079664D, u8)
 #define g_CpuMHz          RE_GLOBAL(0x0079664E, u16)
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+VideoDeviceList g_VideoDevices;   // longer than the original's
+#else
 #define g_VideoDevices    RE_GLOBAL(0x006DF628, VideoDeviceList)
+#endif
 #define g_AppDesc         RE_GLOBAL(0x007905C8, AppDescriptor*)
 #define g_AppActive       RE_GLOBAL(0x00796650, u8)
 #define g_hAppTimerDoneEvent RE_GLOBAL(0x006DFA88, HANDLE)
@@ -264,6 +269,9 @@ void __cdecl gsys_EnumerateVideoDevices()
     g_VideoDevices.count = 0;
     glide_EnumerateDevices(&g_VideoDevices);
     d3d_EnumerateDevices(&g_VideoDevices);
+#ifdef RE_MODERN_RENDERER
+    modern_EnumerateDevices(&g_VideoDevices);
+#endif
 }
 RE_HOOK(0x00587D60, gsys_EnumerateVideoDevices);
 
@@ -357,6 +365,10 @@ u8 __cdecl hal_SelectDriverType()
         return 0;
     if (pref == 2)
         return 1;
+#ifdef RE_MODERN_RENDERER
+    if (pref == VIDEO_DRIVER_MODERN)
+        return HAL_DRIVER_MODERN;
+#endif
     return pref;
 }
 RE_HOOK(0x00588710, hal_SelectDriverType);

@@ -7,6 +7,9 @@
 #include "dx_glue/d3d.h"
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 #include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
@@ -279,10 +282,10 @@ RE_HOOK(0x0057BB50, d3d_EnumModesCallback);
 s32 __stdcall d3d_EnumDeviceCallback(GUID_* guid, char* description, char* name, void* ctx, void* hMonitor)
 {
     (void)name;
-    u8* list = ctx;
+    VideoDeviceList* list = ctx;
     if (hMonitor)
         return 1;
-    u8 count = list[0];
+    u8 count = list->count;
     if (count == ENUM_MAX_DEVICES || g_enumIndex == ENUM_MAX_DEVICES)
         return 0;
     IDirectDraw* dd = NULL;
@@ -291,13 +294,13 @@ s32 __stdcall d3d_EnumDeviceCallback(GUID_* guid, char* description, char* name,
     DDCAPS halCaps, helCaps;   // E+0x88, E+0x204
     DDDEVICEIDENTIFIER ident;  // E+0x380
 
-    *(u8**)((u8*)list + 0x10 + count * 4) = g_modeStore + g_enumIndex * 0xc0;
-    g_enumModes = *(u8**)((u8*)list + 0x10 + list[0] * 4);
+    list->modes[count] = g_modeStore + g_enumIndex * 0xc0;
+    g_enumModes = list->modes[list->count];
     if (DirectDrawCreate_(guid, &dd, NULL))
         return 1;
     HRESULT_ hr = dd->lpVtbl->QueryInterface(dd, IID_IDirectDraw4_, (void**)&dd4);
     if (hr == 0) {
-        list[0 + 9 + list[0]] = 0;   // mode count of this device
+        list->numModes[list->count] = 0;   // mode count of this device
         halCaps.dwSize = 0x17c;
         helCaps.dwSize = 0x17c;
         if (dd4->lpVtbl->GetCaps(dd4, &halCaps, &helCaps) == 0) {
@@ -310,25 +313,25 @@ s32 __stdcall d3d_EnumDeviceCallback(GUID_* guid, char* description, char* name,
                 desc.dwBackBufferCount = 1;
                 *(u32*)((u8*)&desc + 0x4c) = 0x2000;
                 *(u32*)((u8*)&desc + 0x54) = 0x10;
-                u8* modeCount = list + 9 + list[0];
+                u8* modeCount = &list->numModes[list->count];
                 if (dd4->lpVtbl->EnumDisplayModes(dd4, 0, &desc, modeCount, (DDEnumModesCallback2)d3d_EnumModesCallback) == 0) {
                     int ok = 1;
                     if (*modeCount == 0) {
                         desc.dwFlags = 0x21;
                         ok = dd4->lpVtbl->EnumDisplayModes(dd4, 0, &desc, modeCount,
                                                           (DDEnumModesCallback2)d3d_EnumModesCallback) == 0 &&
-                             list[9 + list[0]] != 0;
+                             list->numModes[list->count] != 0;
                     }
                     if (ok) {
-                        u8 c = list[0];
-                        strncpy((char*)list + 0x20 + c * 0x100, description, 0xff);
-                        list[0x20 + c * 0x100 + 0xff] = 0;
-                        list[1 + list[0]] = 2;   // driver type: D3D
+                        u8 c = list->count;
+                        strncpy((char*)&list->devices[c], description, 0xff);
+                        ((char*)&list->devices[c])[0xff] = 0;
+                        list->driverType[list->count] = 2;   // driver type: D3D
                         if (dd4->lpVtbl->GetDeviceIdentifier(dd4, &ident, 0) == 0) {
-                            c = list[0];
-                            memcpy(list + 0x420 + c * 0x10, &ident.guidDeviceIdentifier, 0x10);
-                            list[5 + list[0]] = g_enumIndex;
-                            list[0]++;
+                            c = list->count;
+                            memcpy(list->guids[c], &ident.guidDeviceIdentifier, 0x10);
+                            list->ddrawDevice[list->count] = g_enumIndex;
+                            list->count++;
                             g_enumIndex++;
                         }
                     }
@@ -584,6 +587,16 @@ u8 __fastcall ddraw_Init(u8 driver, u32 unused, u32 device)
         g_ddraw.dd4 = NULL;
         return 1;
     }
+#ifdef RE_MODERN_RENDERER
+    if (driver == HAL_DRIVER_MODERN) {   // needs only the window
+        g_ddraw.dd = NULL;
+        g_ddraw.unk_004 = NULL;
+        g_ddraw.dd4 = NULL;
+        if (windowed_Enabled())
+            windowed_Setup(g_hMainWnd);
+        return 1;
+    }
+#endif
     if (driver != 1)
         return 0;
     g_ddEnumCounter = 0;

@@ -77,14 +77,20 @@ typedef struct VideoDevice {
     u8   unk_40[0xc0];
 } VideoDevice;                    /* 0x100 */
 
+#ifdef RE_MODERN_RENDERER
+enum { VIDEO_DEVICES = 8 };       /* four more, for bgfx_glue; the list is not at 006df628 then */
+#else
+enum { VIDEO_DEVICES = 4 };
+#endif
 typedef struct VideoDeviceList {
     u8          count;            /* +0x00 006df628 */
-    u8          driverType[4];    /* +0x01 006df629: 1 Glide, 2 D3D */
-    u8          ddrawDevice[4];   /* +0x05 006df62d: passed to ddraw_Init (005812c0) */
-    u8          numModes[4];      /* +0x09 Glide enumerator 00576880: mode count per device */
+    u8          driverType[VIDEO_DEVICES];  /* +0x01 006df629: 1 Glide, 2 D3D */
+    u8          ddrawDevice[VIDEO_DEVICES];   /* +0x05 006df62d: passed to ddraw_Init (005812c0) */
+    u8          numModes[VIDEO_DEVICES];      /* +0x09 Glide enumerator 00576880: mode count per device */
     u8          unk_0d[3];
-    void       *modes[4];         /* +0x10 GlideModeEntry* per device (22_glide.h) */
-    VideoDevice devices[4];       /* +0x20 */
+    void       *modes[VIDEO_DEVICES];         /* +0x10 GlideModeEntry* per device (22_glide.h) */
+    VideoDevice devices[VIDEO_DEVICES];  /* +0x20 */
+    u8          guids[VIDEO_DEVICES][0x10];  /* +0x420 D3D: DDDEVICEIDENTIFIER.guidDeviceIdentifier */
 } VideoDeviceList;
 
 /* ------------------------------------------------------------------ */

@@ -1,0 +1,278 @@
+// Runs the RE_MODERN_RENDERER driver (src/bgfx_glue) without the game: small display lists, textures, the frame buffer and a
+// change of size, and checks the pixels read back through modern_LockFrameBuffer.
+// Usage: modern_driver.exe <d3d11|d3d12|opengl|vulkan>. The window it creates is never shown. Run by run_bgfx_shaders.sh.
+// The game's variables (RE_GLOBAL) are in a zeroed stand-in for the original's image.
+#include <windows.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "bgfx_glue/modern.h"
+#include "dx_glue/menu_scale.h"
+#include "dx_glue/windowed.h"
+
+enum { W = 320, H = 200, TOP = 20, BOTTOM = 20 };
+#define g_hMainWnd    RE_GLOBAL(0x00796628, HWND)
+#define g_halMaterials RE_ARRAY(0x0079ae80, HalMaterial)
+
+// ---- what the driver uses of the rest of the game ----
+unsigned char re_image[0x400000];
+static void* __stdcall TestMalloc(u32 size, u32 tag) { (void)tag; return malloc(size); }
+static void __stdcall TestFree(void* p) { free(p); }
+static void __cdecl TestAssert(const char* e, const char* f, int l) { printf("assert %s, %s:%d\n", e, f, l); exit(1); }
+void __fastcall hal_BlitSetInvertAlpha(u8 invert) { (void)invert; }
+RE_HOOK(0x005846F0, TestMalloc);
+RE_HOOK(0x00584960, TestFree);
+RE_HOOK(0x0059DCF0, TestAssert);
+RE_HOOK(0x0057C8D0, hal_BlitSetInvertAlpha);
+static s32 s_realW, s_realH, s_wantW, s_wantH, s_gameW = W, s_gameH = H + TOP + BOTTOM;
+void re_Log(const char* fmt, ...) { va_list a; va_start(a, fmt); vprintf(fmt, a); va_end(a); }
+void hal_TimerStartRender(void) {}
+void hal_TimerStopRender(void) {}
+void light_InitPool(void) {}
+void light_FreeObjectLights(void) {}
+void light_Prepare(void) {}
+void __fastcall light_SetAmbient(void* c) { (void)c; }
+void __fastcall light_SetMatrix(HalMatrix* m) { (void)m; }
+void __fastcall light_Add(HalLight* l, u8 v) { (void)l; (void)v; }
+void __fastcall light_SetVertexArrays(void* a, void* b, u8 c, void* d, void* e, u8 f)
+{ (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; }
+void __fastcall light_ShadeVertices(f32* o, const u16* v, const void* c, const u16* n, u32 f)
+{ (void)o; (void)v; (void)c; (void)n; (void)f; }
+u32 hmap_Init(void) { return 1; }
+void hmap_Shutdown(void) {}
+void __fastcall hmap_BuildGrid(const s8* a, const u8* b, const u8* c, const f32* d, u32 e, u32 f)
+{ (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; }
+s32 __cdecl hmap_GenerateGrid(s16 a, f32 b, f32 c, f32 d) { (void)a; (void)b; (void)c; (void)d; return 0; }
+void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) { (void)m; *out = *p; }
+void windowed_Resize(u32 w, u32 h) { (void)w; (void)h; }
+void windowed_Pace(void) {}
+int windowed_ShotDue(void) { return -1; }
+void windowed_SaveShot(int s, const u32* p, u32 w, u32 h) { (void)s; (void)p; (void)w; (void)h; }
+void windowed_FitPicture(s32 cw, s32 ch, s32 sw, s32 sh, s32* x, s32* y, s32* w, s32* h)
+{ (void)sw; (void)sh; *x = *y = 0; *w = cw; *h = ch; }
+int menuScale_Pick(s32 w, s32 h)
+{ (void)w; (void)h; s_realW = s_wantW ? s_wantW : s_gameW; s_realH = s_wantH ? s_wantH : s_gameH; return 0; }
+s32 menuScale_Width(void) { return s_realW; }
+s32 menuScale_Height(void) { return s_realH; }
+s32 menuScale_X(s32 x) { return x * s_realW / s_gameW; }
+s32 menuScale_Y(s32 y) { return y * s_realH / s_gameH; }
+void menuScale_Verts(D3DTLVERTEX* v, u32 n)
+{ for (u32 i = 0; i < n; i++) { v[i].sx *= (f32)s_realW / s_gameW; v[i].sy *= (f32)s_realH / s_gameH; } }
+
+// ---- building lists ----
+static struct { HalDLBlock* link[2]; u8 data[0x4000]; } s_block;
+static u8* s_p;
+static void Put(const void* cmd, u32 size) { memcpy(s_p, cmd, size); s_p += size; }
+static void Op(u8 op, u8 b1, u8 b2, u8 b3) { const u8 c[4] = {op, b1, b2, b3}; Put(c, 4); }
+static void OpPtr(u8 op, void* p) { Op(op, 0, 0, 0); Put(&p, 4); }
+
+static HalMatrix44 s_proj = {.m = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+
+static void Begin(int fog, int point)
+{
+    s_p = s_block.data;
+    const HalDLViewport vp = {.op = DLOP_VIEWPORT, .x0 = 0, .y0 = TOP, .x1 = W - 1, .y1 = TOP + H - 1, .zNear = 1, .zFar = 101};
+    const HalDLClear clear = {DLOP_CLEAR, 1, 1, 0, 0, 0, 255, 255};
+    const struct { u8 op, pad[3]; f32 cx, cy, w, h; } screen = {DLOP_SCREEN, {0}, W / 2, TOP + H / 2, W, H};
+    const HalDLRenderMode mode = {.op = DLOP_RENDER_MODE, .flags = (u16)((point ? 1 : 0) | 2 | (fog ? 4 : 0)), .fogStart = -1};
+    Put(&vp, sizeof vp);
+    Op(DLOP_BEGIN_VIEW, 0, 0, 0);
+    Put(&clear, sizeof clear);
+    Put(&screen, sizeof screen);
+    Put(&mode, sizeof mode);
+    Op(DLOP_CULL, 0, 0, 0);
+    Op(DLOP_BLEND, 0, 0, 0);
+    OpPtr(DLOP_PROJECTION, &s_proj);
+    OpPtr(DLOP_LOAD_MATRIX, &s_proj);
+}
+
+static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a)
+{
+    const HalDLRect c = {DLOP_RECT2D, 0, 0, (f32)x, (f32)y, (f32)(x + w), (f32)(y + h), 0, 0, 1, 1, r, g, b, a};
+    Put(&c, sizeof c);
+}
+
+static void Texture(u16 mat, u8 modulate, u8 alpha)
+{
+    const u8 c[4] = {DLOP_TEXTURE, 0, (u8)mat, (u8)(mat >> 8)};
+    Put(c, 4);
+    Op(DLOP_TEXENV, modulate, alpha, 0);
+}
+
+static f32 s_verts[9][3];   // rgba: r in the lowest byte
+static void Triangle(const f32 v[3][3], int slot, u32 rgba)
+{
+    memcpy(s_verts[slot * 3], v, sizeof(f32) * 9);
+    const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = s_verts[slot * 3], .count = 3};
+    Put(&c, sizeof c);
+    const HalDLTri t = {.op = DLOP_TRI_G, .polyFlags = 2, .v = {0, 1, 2}, .rgba = {rgba, rgba, rgba}};
+    Put(&t, sizeof t);
+}
+
+static void Show(void)   // draws, flips, and the picture is in front
+{
+    Op(DLOP_END, 0, 0, 0);
+    modern_RenderFrame(s_block.data);
+    modern_Flip();
+}
+
+// ---- checking ----
+static const char* s_api;
+static int s_bad, s_checks;
+static HalFrameBufferInfo s_fb;
+
+static void Pixel(const char* what, int x, int y, int r, int g, int b)   // y from the top border's end
+{
+    const u16 p = *(u16*)((u8*)s_fb.pixels + (y + TOP) * s_fb.pitch + x * 2);
+    const int pr = (p >> 11) * 255 / 31, pg = (p >> 5 & 63) * 255 / 63, pb = (p & 31) * 255 / 31;
+    s_checks++;
+    if (abs(pr - r) > 12 || abs(pg - g) > 12 || abs(pb - b) > 12) {
+        printf("%s: %s at %d,%d is %d,%d,%d and not %d,%d,%d\n", s_api, what, x, y, pr, pg, pb, r, g, b);
+        s_bad++;
+    }
+}
+
+static void Lock(u8 back)
+{
+    s_checks++;
+    if (!modern_LockFrameBuffer(back, &s_fb)) {
+        printf("%s: no frame buffer\n", s_api);
+        exit(1);
+    }
+}
+
+int main(int argc, char** argv)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc < 2)
+        return 2;
+    s_api = argv[1];
+    WNDCLASSA wc = {.lpfnWndProc = DefWindowProcA, .hInstance = GetModuleHandleA(NULL), .lpszClassName = "test"};
+    RegisterClassA(&wc);
+    g_hMainWnd = CreateWindowA("test", "", WS_POPUP, 0, 0, W, H + TOP + BOTTOM, NULL, NULL, wc.hInstance, NULL);
+    RE_GLOBAL(0x007907e0, s16) = W;
+    RE_GLOBAL(0x007907e2, s16) = H;
+    RE_GLOBAL(0x007907e4, s16) = TOP;
+    RE_GLOBAL(0x007907e6, s16) = H + TOP + BOTTOM;
+
+    static VideoDeviceList list;
+    modern_EnumerateDevices(&list);
+    const int n = modern_SelectByName(&list, s_api);
+    if (n < 0 || !modern_Init(W, H, 16, TOP, BOTTOM, 0, list.ddrawDevice[n]))
+        return 1;
+    modern_TexInit();
+
+    // 2 x 2 blocks in 16 x 16: red, green / blue, white; and the same with a palette
+    static u8 rgb[16 * 16 * 3], idx[16 * 16], pal[0x300] = {255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255};
+    for (int i = 0; i < 256; i++) {
+        idx[i] = (u8)((i & 8) >> 3 | (i & 128) >> 6);
+        memcpy(rgb + i * 3, pal + idx[i] * 3, 3);
+    }
+    u8* mips[8] = {rgb};
+    g_halMaterials[1].texture = modern_TexCreate(0xffff, mips, NULL, 16, 16, HALTEX_RGBA32 | HALTEXF_SINGLELEVEL, 1, 0, NULL);
+    mips[0] = idx;
+    g_halMaterials[2].texture = modern_TexCreate(0xffff, mips, pal, 16, 16, HALTEX_CI8 | HALTEXF_SINGLELEVEL, 1, 0, NULL);
+    static const u8 keyRgb[4] = {0, 255, 0, 0};
+    u32 key;
+    memcpy(&key, keyRgb, 4);
+    mips[0] = rgb;
+    g_halMaterials[3].texture = modern_TexCreate(0xffff, mips, NULL, 16, 16,
+                                                 HALTEX_RGBA32 | HALTEXF_SINGLELEVEL | HALTEXF_COLOURKEY, 1, 0, &key);
+
+    static const f32 near_[3][3] = {{-1, 0, 0.2f}, {0, 0, 0.2f}, {-1, -1, 0.2f}};     // left, above the middle
+    static const f32 far_[3][3] = {{-1, 0, 0.8f}, {1, 0, 0.8f}, {-1, -1, 0.8f}};      // behind it, and wider
+    static const f32 huge[3][3] = {{0.5f, 0.5f, 0.5f}, {9, 0.5f, 0.5f}, {0.5f, 9, 0.5f}};   // clipped right and below
+    for (int size = 0; size < 2; size++) {   // the second time drawn in double size
+        Begin(0, 1);
+        Op(DLOP_MATERIAL, 0, 0, 0);
+        Rect(10, 10, 20, 20, 255, 0, 0, 255);
+        Op(DLOP_BLEND, 1, 0, 0);
+        Rect(40, 10, 20, 20, 255, 255, 0, 128);
+        Op(DLOP_BLEND, 2, 0, 0);
+        Rect(70, 10, 20, 20, 255, 0, 0, 255);
+        Op(DLOP_BLEND, 0, 0, 0);
+        Texture(1, 0, 0);
+        Rect(100, 10, 32, 32, 255, 255, 255, 255);
+        Texture(1, 1, 0);
+        Rect(140, 10, 32, 32, 128, 128, 128, 255);
+        Texture(2, 0, 0);
+        Rect(180, 10, 32, 32, 255, 255, 255, 255);
+        Texture(3, 0, 0);
+        Rect(220, 10, 32, 32, 255, 255, 255, 255);
+        Op(DLOP_MATERIAL, 0, 0, 0);
+        Rect(300, 180, 200, 200, 255, 0, 255, 255);   // past the edge
+        {
+            const HalDLRenderMode mode = {.op = DLOP_RENDER_MODE, .flags = 0};
+            Put(&mode, sizeof mode);
+        }
+        Triangle(near_, 0, 0xff00ff00u);
+        Triangle(far_, 1, 0xff0000ffu);
+        Triangle(huge, 2, 0xffffffffu);
+        Show();
+        Lock(0);
+        Pixel("clear", 280, 5, 0, 0, 255);
+        Pixel("border", 5, -5, 0, 0, 0);
+        Pixel("border", 5, H + 5, 0, 0, 0);
+        Pixel("rectangle", 11, 11, 255, 0, 0);
+        Pixel("rectangle", 28, 28, 255, 0, 0);
+        Pixel("outside", 95, 12, 0, 0, 255);
+        Pixel("transparent", 50, 20, 128, 128, 127);
+        Pixel("additive", 80, 20, 255, 0, 255);
+        Pixel("texture 0", 104, 14, 255, 0, 0);
+        Pixel("texture 1", 128, 14, 0, 255, 0);
+        Pixel("texture 2", 104, 38, 0, 0, 255);
+        Pixel("texture 3", 128, 38, 255, 255, 255);
+        Pixel("modulated", 168, 38, 128, 128, 128);
+        Pixel("palette 1", 208, 14, 0, 255, 0);
+        Pixel("palette 2", 184, 38, 0, 0, 255);
+        Pixel("keyed 0", 224, 14, 255, 0, 0);
+        Pixel("keyed 1", 248, 14, 0, 0, 255);
+        Pixel("edge", 310, 190, 255, 0, 255);
+        Pixel("near triangle", 20, 90, 0, 255, 0);
+        Pixel("far triangle", 200, 95, 255, 0, 0);
+        Pixel("clipped triangle", 318, 160, 255, 255, 255);
+        Pixel("clipped triangle", 245, 198, 255, 255, 255);
+        modern_UnlockFrameBuffer();
+        if (!size) {
+            s_wantW = W * 2;
+            s_wantH = (H + TOP + BOTTOM) * 2;
+            modern_ShellResize();
+            Lock(0);
+            Pixel("kept picture", 20, 20, 255, 0, 0);
+            modern_UnlockFrameBuffer();
+        }
+    }
+
+    // a rotated palette shows in the next frame; fog
+    modern_TexRotatePalette(g_halMaterials[2].texture, 0, 4, 1);
+    modern_SetFogColor(0, 255, 0);
+    modern_SetFogRange(2, 32);
+    Begin(1, 1);
+    Texture(2, 0, 0);
+    Rect(180, 10, 32, 32, 255, 255, 255, 255);
+    Op(DLOP_END, 0, 0, 0);
+    modern_RenderFrame(s_block.data);
+    Lock(1);                                          // the back picture, before it is shown
+    Pixel("back, fogged", 190, 20, 0, 255, 0);
+    modern_UnlockFrameBuffer();
+    modern_Flip();
+
+    // the shell's pixels stay when the next lock reads them back
+    Lock(0);
+    for (int y = 0; y < 50; y++)
+        for (int x = 0; x < W; x++)
+            ((u16*)((u8*)s_fb.pixels + y * s_fb.pitch))[x] = 0xf81f;
+    modern_UnlockFrameBuffer();
+    modern_Flip();
+    modern_Flip();
+    Lock(0);
+    Pixel("shell", 100, 10, 255, 0, 255);
+    Pixel("below", 100, 40, 0, 0, 255);
+    modern_UnlockFrameBuffer();
+
+    modern_TexFreeAll();
+    modern_Shutdown();
+    printf("%s: %d of %d right\n", s_api, s_checks - s_bad, s_checks);
+    return s_bad != 0;
+}
