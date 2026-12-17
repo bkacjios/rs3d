@@ -7,6 +7,7 @@
 #include "main/extern.h"
 #include "main/sim.h"
 #include "main/sfx.h"
+#include "main/frame_step.h"
 #include "world_local.h"
 
 #define g_LevelActorTab   RE_GLOBAL(0x00704040, u8*)     // g_LevelActors (Objects/objects.h)
@@ -831,7 +832,7 @@ s32 __cdecl WorldActor_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_UPDATE:
         if (L3d_IsNearViewer(&v->frame.pos.x)) {
             v->farFrames = 0;
-        } else if (++v->farFrames > 20) {
+        } else if ((v->farFrames += g_FrameTicks) > 20) {
             Obj_Delete(obj->id);
             return 1;
         }

@@ -1,6 +1,7 @@
 // Object type TankDroid (original src/Objects/Tankdroid.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004AD4BB: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl TankDroid_PlaySfx_21(HalVec3* pos)
@@ -296,7 +297,7 @@ s32 __cdecl TankDroid_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u8, vars, 0xf2) = 0;
         } else {
-            VarAt(u8, vars, 0xf2) = VarAt(u8, vars, 0xf2) + 1;
+            VarAt(u8, vars, 0xf2) = VarAt(u8, vars, 0xf2) + g_FrameTicks;
             if (VarAt(s8, vars, 0xf2) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

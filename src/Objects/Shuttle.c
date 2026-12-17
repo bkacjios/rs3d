@@ -1,6 +1,7 @@
 // Object type Shuttle (original src/Objects/Shuttle.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004A9BB7: one-shot positional sound 0x50
 __attribute__((noinline)) void __cdecl Shuttle_PlaySfx_50_A(HalVec3* pos)
@@ -504,7 +505,7 @@ s32 __cdecl Shuttle_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u32, vars, 0x6c) = 0;
         } else {
-            VarAt(s32, vars, 0x6c) = VarAt(s32, vars, 0x6c) + 1;
+            VarAt(s32, vars, 0x6c) = VarAt(s32, vars, 0x6c) + g_FrameTicks;
             if (VarAt(s32, vars, 0x6c) > 0x14) {            // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;

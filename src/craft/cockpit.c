@@ -14,6 +14,7 @@
 #include "ai/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
 #include "craft/cockpit_view.h"
 #include "main/camera.h"
+#include "main/frame_step.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -105,6 +106,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
                                  u8* autoPitch, u8* autoLevel)
 {
     HalVec3 zero = { 0.0f, 0.0f, 0.0f };
+    const f32 frames = Frame_Steps(dt);
     WorldHit ground[2];                          // under the craft, and 10 frames ahead
 
     Craft_UpdateScrapeSound(cv);
@@ -186,7 +188,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
         if (-g_CraftMinY < ceiling)
             ceiling = -g_CraftMinY;
         cv->altitude = -cv->body.frame.pos.y;
-        step = cv->speed * dt * 10.0f;
+        step = cv->speed * Frame_StepTime(dt) * 10.0f;
         x = cv->body.frame.fwd.x * step + cv->body.frame.pos.x;
         z = cv->body.frame.fwd.z * step + cv->body.frame.pos.z;
         World_GetHeightEx(x, z, g_HeightCache, &ground[1]);
@@ -203,7 +205,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
             t = 0.0f;
         if (cv->body.frame.fwd.y < 0.0f && cv->speed > 0.0f) {    // climbing
             oldFwd = cv->body.frame.fwd;
-            cv->body.frame.fwd.y = cv->body.frame.fwd.y * t;
+            cv->body.frame.fwd.y = cv->body.frame.fwd.y * Frame_Factor(t, frames);
             hal_VecNormalize(&cv->body.frame.fwd);
             hal_VecCross(&axis, &oldFwd, &cv->body.frame.fwd);
             f32 angle = Math_Acos(hal_VecDot(&oldFwd, &cv->body.frame.fwd)) * k_radToDeg2;
@@ -211,12 +213,12 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
             hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.fwd);
             oldFwd = cv->body.frame.up;
             hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.up);
-            *pitch = *pitch * t;
+            *pitch = *pitch * Frame_Factor(t, frames);
             if (cv->pitchRate < 0.0f)
                 cv->pitchRate = cv->pitchRate * t;
         }
         if (t == 0.0f)
-            cv->body.frame.pos.y = (cv->altitude - ceiling) * 0.5f + cv->body.frame.pos.y;
+            cv->body.frame.pos.y = (cv->altitude - ceiling) * (1.0f - Frame_Factor(0.5f, frames)) + cv->body.frame.pos.y;
     } else if (cv->craftType == 4 || cv->craftType == 3) {
         // Ground craft: follow the ground ahead.
         f32 above = -groundAhead - cv->body.frame.pos.y;
@@ -291,7 +293,8 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
                     }
                 }
                 *autoPitch = 0;
-                *pitch = (1.0f - g_GroundPitchBlend) * *pitch + groundPitch * g_GroundPitchBlend;
+                f32 keep = Frame_Factor(1.0f - g_GroundPitchBlend, frames);
+                *pitch = keep * *pitch + groundPitch * (1.0f - keep);
             }
 
             if (fabs(g_CtrlAxes[0][1]) > 0.2f) {
@@ -309,11 +312,12 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
                     }
                 }
                 *autoLevel = 0;
-                *roll = (1.0f - g_GroundRollBlend) * *roll + groundRoll * g_GroundRollBlend;
+                f32 keep = Frame_Factor(1.0f - g_GroundRollBlend, frames);
+                *roll = keep * *roll + groundRoll * (1.0f - keep);
             }
 
             if (t == 1.0f)
-                cv->body.frame.pos.y = cv->body.frame.pos.y - (near - above) * 0.5f;
+                cv->body.frame.pos.y = cv->body.frame.pos.y - (near - above) * (1.0f - Frame_Factor(0.5f, frames));
         }
     } else if (floorAlt - 2.5f > cv->altitude) {
         // Within 2.5 of the floor: same bend for a descending craft.
@@ -323,7 +327,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
             t = 0.0f;
         if (cv->body.frame.fwd.y > 0.0f && cv->speed > 0.0f) {
             oldFwd = cv->body.frame.fwd;
-            cv->body.frame.fwd.y = cv->body.frame.fwd.y * t;
+            cv->body.frame.fwd.y = cv->body.frame.fwd.y * Frame_Factor(t, frames);
             hal_VecNormalize(&cv->body.frame.fwd);
             hal_VecCross(&axis, &oldFwd, &cv->body.frame.fwd);
             f32 angle = Math_Acos(hal_VecDot(&oldFwd, &cv->body.frame.fwd)) * k_radToDeg2;
@@ -331,12 +335,12 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
             hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.fwd);
             oldFwd = cv->body.frame.up;
             hal_QuatRotateVector(&q, &oldFwd, &cv->body.frame.up);
-            *pitch = *pitch * t;
+            *pitch = *pitch * Frame_Factor(t, frames);
             if (cv->pitchRate > 0.0f)
                 cv->pitchRate = cv->pitchRate * t;
         }
         if (t == 0.0f)
-            cv->body.frame.pos.y = cv->body.frame.pos.y - (cv->altitude - floorAlt) * 0.5f;
+            cv->body.frame.pos.y = cv->body.frame.pos.y - (cv->altitude - floorAlt) * (1.0f - Frame_Factor(0.5f, frames));
     }
 
     Player_Craft(cv->player)->orient.t = cv->body.frame.pos;
@@ -362,6 +366,31 @@ void __cdecl Craft_UpdateMatrix(CraftVars* cv)
     p->eulerCopy[2] = cv->roll;
 }
 RE_HOOK(0x00412571, Craft_UpdateMatrix);
+
+#ifdef RE_ENHANCEMENTS
+// Degrees the original still turns the craft for an impulse: it takes `decay` off, then adds the rest, every frame.
+static f32 Craft_ImpulseLeft(f32 impulse, f32 decay)
+{
+    f32 sum = 0.0f;
+    if (decay > 0.0f)
+        for (impulse -= decay; impulse > 0.0f; impulse -= decay)
+            sum += impulse;
+    return sum;
+}
+
+// Decays a hit impulse by `frames` steps and returns the turn for this frame. In total a hit turns the craft as far as
+// in the original, at any frame rate.
+static f32 Craft_TakeImpulse(f32* impulse, f32 decay, f32 frames)
+{
+    f32 sign = *impulse < 0.0f ? -1.0f : 1.0f;
+    f32 was = *impulse * sign;
+    f32 now = was - decay * frames;
+    if (now < 0.0f)
+        now = 0.0f;
+    *impulse = now * sign;
+    return (Craft_ImpulseLeft(was, decay) - Craft_ImpulseLeft(now, decay)) * sign;
+}
+#endif
 
 // ---------------------------------------------------------------------------------------------
 // 0x0040ecce: one frame of player flight.
@@ -518,6 +547,11 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         pitchDelta = -pitchDelta;
     pitchRate = pitchRate + pitchDelta;
 
+    const f32 frames = Frame_Steps(dt);
+#ifdef RE_ENHANCEMENTS
+    const f32 rollKick = Craft_TakeImpulse(&cv->rollImpulse, cv->rollImpulseDecay, frames);
+    const f32 pitchKick = Craft_TakeImpulse(&cv->pitchImpulse, cv->pitchImpulseDecay, frames);
+#else
     // Impulses (hits): added to the angles, decaying toward zero
     cv->roll = cv->roll + cv->rollImpulse;
     if (cv->rollImpulse > 0.0f) {
@@ -539,6 +573,9 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         if (cv->pitchImpulse > 0.0f)
             cv->pitchImpulse = 0.0f;
     }
+    const f32 rollKick = cv->rollImpulse;
+    const f32 pitchKick = cv->pitchImpulse;
+#endif
 
     if (!(Player_Craft(p)->statusFlags & CRAFTST_OUT_OF_BOUNDS)) {
         cv->yawRate = yawRate;
@@ -604,8 +641,8 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         cv->pitchRate = 0.0f;
         cv->rollRate = 0.0f;
     }
-    cv->pitchRate = cv->pitchRate + cv->pitchImpulse;
-    cv->rollRate = cv->rollRate + cv->rollImpulse;
+    cv->pitchRate = cv->pitchRate + pitchKick;
+    cv->rollRate = cv->rollRate + rollKick;
 
     levelUp.x = 0.0f; levelUp.y = 1.0f; levelUp.z = 0.0f;
     fwd.x = m->m[2]; fwd.y = m->m[5]; fwd.z = m->m[8];
@@ -721,11 +758,11 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
             cv->rollRate = (f32)(-((double)cv->bankLimit - fabs(bank)) * (double)dt);
     }
 
-    if (fabs(cv->yawRate) < 0.1f)
+    if (fabs(cv->yawRate) < 0.1f * frames)
         cv->yawRate = 0.0f;
-    if (fabs(cv->pitchRate) < 0.1f)
+    if (fabs(cv->pitchRate) < 0.1f * frames)
         cv->pitchRate = 0.0f;
-    if (fabs(cv->rollRate) < 0.1f)
+    if (fabs(cv->rollRate) < 0.1f * frames)
         cv->rollRate = 0.0f;
 
     // The original calls fmod(angle, 180.0) after each sum and discards the result.
@@ -1484,7 +1521,7 @@ void __cdecl Craft_UpdateDying(CraftVars* cv, f32 dt)
     cv->body.vel.x = cv->speed * f->fwd.x;
     cv->body.vel.y = cv->speed * f->fwd.y;
     cv->body.vel.z = cv->speed * f->fwd.z;
-    cv->speed = cv->speed * 1.01f;
+    cv->speed = cv->speed * Frame_Factor(1.01f, Frame_Steps(dt));
     Vec_AddScaled(&f->pos, &f->pos, dt, &cv->body.vel);
     m->t = f->pos;
     HalVec3 pos;
@@ -1511,11 +1548,11 @@ void __cdecl Craft_UpdateDying(CraftVars* cv, f32 dt)
         if (hit == 2)
             Frame_Orthonormalize(f);
     } else if (cv->rollImpulseDecay > 0.0f) {
-        cv->rollImpulseDecay = cv->rollImpulseDecay + 2.0f;
+        cv->rollImpulseDecay = cv->rollImpulseDecay + 2.0f * Frame_Steps(dt);
         if (cv->rollImpulseDecay > 180.0f)
             cv->rollImpulseDecay = 180.0f;
     } else {
-        cv->rollImpulseDecay = cv->rollImpulseDecay - 2.0f;
+        cv->rollImpulseDecay = cv->rollImpulseDecay - 2.0f * Frame_Steps(dt);
         if (cv->rollImpulseDecay < -180.0f)
             cv->rollImpulseDecay = -180.0f;
     }
@@ -1541,7 +1578,7 @@ void __cdecl Craft_UpdateCrashed(CraftVars* cv, f32 dt)
     if (cv->body.vel.x > 0.0f || cv->body.vel.z > 0.0f) {
         cv->body.frame.pos.x = cv->body.vel.x * dt + cv->body.frame.pos.x;
         cv->body.frame.pos.z = cv->body.vel.z * dt + cv->body.frame.pos.z;
-        Vec_Scale(&cv->body.vel, 0.75f, &cv->body.vel);
+        Vec_Scale(&cv->body.vel, Frame_Factor(0.75f, Frame_Steps(dt)), &cv->body.vel);
         if (hal_VecLength(&cv->body.vel) < 0.025f) {
             cv->body.vel.x = 0.0f;
             cv->body.vel.y = 0.0f;
@@ -1562,11 +1599,11 @@ void __cdecl Craft_UpdateCrashed(CraftVars* cv, f32 dt)
     if (cam[2] == 4) {
         f32* v = ((f32*)(((u8*)(Viewport_Camera(cv->player))) + 0xd8));
         if (*v >= 0.0f) {
-            *v = *v - 0.5f;
+            *v = *v - 0.5f * Frame_Steps(dt);
             if (*v < 0.0f)
                 *v = 0.0f;
         } else {
-            *v = *v + 0.5f;
+            *v = *v + 0.5f * Frame_Steps(dt);
             if (*v > 0.0f)
                 *v = 0.0f;
         }
@@ -2079,14 +2116,14 @@ void __cdecl Cockpit_HitShake(CraftVars* cv, HalVec3* dir, f32 strength)
 RE_HOOK(0x0040D660, Cockpit_HitShake);
 
 // Spring a sway component back toward 0 by 0.00125 per frame.
-static void Cockpit_Settle(f32* v)
+static void Cockpit_Settle(f32* v, f32 frames)
 {
     if (*v > 0.0f) {
-        *v -= 0.00125f;
+        *v -= 0.00125f * frames;
         if (!(*v >= 0.0f))
             *v = 0.0f;
     } else {
-        *v += 0.00125f;
+        *v += 0.00125f * frames;
         if (*v > 0.0f)
             *v = 0.0f;
     }
@@ -2141,6 +2178,7 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
             hal_MtxTransformPoint(&m, &side, &at);
             m.t = at;
         }
+        const f32 frames = Frame_Steps(*dt);
         f32 gain = -0.005f;
         if (cv->statusFlags & CRAFTST_PLAYER) {
             if (Ctrl_IsActionDown(p, ACT_VIEW) && !(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE))
@@ -2149,17 +2187,17 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
                  (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && !g_PlayerDying)) &&
                 !Ctrl_IsActionDown(p, ACT_LOOK) && crt_fabs(g_CtrlAxes[p][1]) > (double)0.1f) {
                 if (!(crt_fabs(ck->sway.x) >= 0.024999999441206455)) {
-                    ck->sway.x += g_CtrlAxes[p][1] * gain;
+                    ck->sway.x += g_CtrlAxes[p][1] * gain * frames;
                     if (crt_fabs(ck->sway.x) > 0.024999999441206455)
                         ck->sway.x = ck->sway.x > 0.0f ? 0.024999999f : -0.024999999f;
                 }
-                ck->sway.y += g_CtrlAxes[p][0] * 0.005f;
+                ck->sway.y += g_CtrlAxes[p][0] * 0.005f * frames;
                 if (crt_fabs(ck->sway.y) > (double)0.015f)
                     ck->sway.y = ck->sway.y > 0.0f ? 0.015f : -0.015f;
             }
             ck->sway.z = g_CtrlAxes[p][0] * 0.005f;
-            Cockpit_Settle(&ck->sway.x);
-            Cockpit_Settle(&ck->sway.y);
+            Cockpit_Settle(&ck->sway.x, frames);
+            Cockpit_Settle(&ck->sway.y, frames);
             ck->hideTimer -= *dt;
             if (!(ck->hideTimer >= 0.0f))
                 ck->hideTimer = 0.0f;

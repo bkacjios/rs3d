@@ -2,6 +2,7 @@
 // v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "weapons/weapons.h"
 #include "main/sfx.h"
+#include "main/frame_step.h"
 
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
 // +0x18 missiles (10, 11, 14), +0x20 type 12, +0x28 type 13, +0x38 default for player 0's shots.
@@ -412,8 +413,8 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
             Obj_Delete(v->lightId);
             v->lightId = 0xffff;
         }
-        v->size.z = v->size.z - 0.2f;
-        if (v->damage > 1)
+        v->size.z = v->size.z - 0.2f * Frame_Steps(*dtp);
+        for (s32 n = Frame_WholeSteps(v->age - v->lifetime, *dtp); n > 0 && v->damage > 1; n--)
             v->damage = v->damage - 1;
         if (!(v->size.z > 0.0f)) {
             Obj_Delete(obj->id);

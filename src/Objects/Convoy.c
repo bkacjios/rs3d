@@ -1,6 +1,7 @@
 // Object type Convoy (original src/Objects/Convoy.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x0049ACAE: signed XZ angle
 f32 __cdecl Convoy_SignedAngleXZ(HalVec3* a, HalVec3* b)
@@ -617,7 +618,7 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer((HalVec3*)vars) != 0 || *(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0) {
             VarAt(u8, vars, 0xd0) = 0;
         } else {
-            VarAt(u8, vars, 0xd0) = VarAt(u8, vars, 0xd0) + 1;
+            VarAt(u8, vars, 0xd0) = VarAt(u8, vars, 0xd0) + g_FrameTicks;
             if (VarAt(s8, vars, 0xd0) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

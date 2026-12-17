@@ -5,6 +5,7 @@
 #include "ai/ai.h"
 #include "craft/craft_fire.h"
 #include "craft/craft_fn.h"
+#include "main/frame_step.h"
 
 // __fastcall: out = in / |in|, returns |in|.
 RE_FUNC(0x00568AC0, f32, __fastcall, hal_VecNormalizeTo, (HalVec3* out, HalVec3* in));
@@ -229,8 +230,16 @@ static inline void Missile_Rotate(MissileVars* v, HalQuat* q)
 // moves along fwd.
 static inline void Missile_Advance(MissileVars* v, f32 dt)
 {
+#ifdef RE_ENHANCEMENTS
+    // the same speed at the same time as with whole steps
+    const f32 frames = Frame_Steps(dt);
+    f32 was = v->accel;
+    v->accel = was + 0.4f * frames;
+    v->speed = v->speed + ((was + v->accel) * 0.5f + 0.2f) * frames;
+#else
     v->accel = v->accel + 0.4f;
     v->speed = v->speed + v->accel;
+#endif
     if (v->speed > v->maxSpeed)
         v->speed = v->maxSpeed;
     v->body.vel.x = v->body.frame.fwd.x * v->speed;
@@ -317,6 +326,7 @@ RE_HOOK(0x004C767B, Missile_Steer);
 void __cdecl Missile_Turn(MissileVars* v, f32 dt)
 {
     HalVec3 down = { 0.0f, 1.0f, 0.0f };
+    const f32 maxTurn = 15.0f * Frame_Steps(dt);
     f32 ang = Math_Acos(hal_VecDot(&down, &v->body.frame.fwd)) * 57.29578f;
     if (crt_fabs((double)ang) > 1.0) {
         HalVec3 axis;
@@ -326,13 +336,13 @@ void __cdecl Missile_Turn(MissileVars* v, f32 dt)
             // uninitialized for ang == 0, which the test above excludes.
             HalQuat q;
             if (!(ang >= 0.0f))
-                hal_QuatFromUnitAxisAngle(&q, &axis, ang >= -15.0f ? ang : -15.0f);
+                hal_QuatFromUnitAxisAngle(&q, &axis, ang >= -maxTurn ? ang : -maxTurn);
             else if (ang > 0.0f)
-                hal_QuatFromUnitAxisAngle(&q, &axis, ang > 15.0f ? 15.0f : ang);
+                hal_QuatFromUnitAxisAngle(&q, &axis, ang > maxTurn ? maxTurn : ang);
             Missile_Rotate(v, &q);
         }
     }
-    v->accel = v->accel + 0.4f;
+    v->accel = v->accel + 0.4f * Frame_Steps(dt);
     v->body.vel.x = v->body.frame.fwd.x * v->speed;
     v->body.vel.y = v->body.frame.fwd.y * v->speed + v->accel;
     v->body.vel.z = v->body.frame.fwd.z * v->speed;

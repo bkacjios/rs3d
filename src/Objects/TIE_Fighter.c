@@ -1,6 +1,7 @@
 // Object type Tie (original src/Objects/TIE_Fighter.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004AFD28: one-shot positional sound 0x21
 __attribute__((noinline)) void __cdecl Tie_PlaySfx_21_A(HalVec3* pos)
@@ -547,7 +548,7 @@ s32 __cdecl Tie_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u8, vars, 0xbd) = 0;
         } else {
-            VarAt(u8, vars, 0xbd) = VarAt(u8, vars, 0xbd) + 1;
+            VarAt(u8, vars, 0xbd) = VarAt(u8, vars, 0xbd) + g_FrameTicks;
             if (VarAt(s8, vars, 0xbd) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

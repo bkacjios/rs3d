@@ -1,6 +1,7 @@
 // Object type Vehicle (original src/Objects/GenericVehicle.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x0049D404: stops the looping sound emitter
 __attribute__((noinline)) void __cdecl Vehicle_StopLoopSfx(void* vars)
@@ -277,7 +278,7 @@ s32 __cdecl Vehicle_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(a + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u16, vars, 0xa6) = 0;
         } else {
-            VarAt(u16, vars, 0xa6) = VarAt(u16, vars, 0xa6) + 1;
+            VarAt(u16, vars, 0xa6) = VarAt(u16, vars, 0xa6) + g_FrameTicks;
             if (VarAt(s16, vars, 0xa6) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

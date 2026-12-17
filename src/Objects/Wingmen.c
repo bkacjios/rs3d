@@ -1,6 +1,7 @@
 // Object type Wingman (original src/Objects/Wingmen.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004B6DE6: one-shot positional sound 0x1b
 __attribute__((noinline)) void __cdecl Wingman_PlaySfx_1b(HalVec3* pos)
@@ -382,6 +383,7 @@ __attribute__((noinline)) s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
     HalVec3* fwd = ((HalVec3*)(((u8*)(vars)) + 0xc));
     HalVec3* upAxis = ((HalVec3*)(((u8*)(vars)) + 0x18));
     WorldHit hit;
+    const f32 frames = Frame_Steps(dt);
     if (VarAt(u8, vars, 0x5c) == 2) {
         VarAt(f32, vars, 0x28) = 1.2f * dt + VarAt(f32, vars, 0x28);
         f32 angle = Math_Acos(hal_VecDot(&up, fwd)) * 57.29578f;
@@ -390,8 +392,8 @@ __attribute__((noinline)) s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
             hal_VecCross(&axis, fwd, &up);
             if (0.0001f < hal_VecLength(&axis)) {
                 HalQuat roll, turn, both;
-                hal_QuatFromAxisIndex(&roll, 2, 2.0f);
-                hal_QuatFromAxisAngle(&turn, &axis, angle <= 0.6f ? angle : 0.6f);
+                hal_QuatFromAxisIndex(&roll, 2, 2.0f * frames);
+                hal_QuatFromAxisAngle(&turn, &axis, angle <= 0.6f * frames ? angle : 0.6f * frames);
                 hal_QuatMul(&turn, &roll, &both);
                 hal_QuatRotateVector(&both, fwd, fwd);
                 hal_QuatRotateVector(&both, upAxis, upAxis);
@@ -430,19 +432,19 @@ __attribute__((noinline)) s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
             pos[2] = VarAt(f32, vars, 0x2c) * dt + pos[2];
             pos[1] = World_GetHeight(pos[0], pos[2], g_HeightCache, &hit) - VarAt(f32, vars, 0x58);
             if (VarAt(f32, vars, 0x64) <= pos[1]) {
-                pos[9] = pos[9] * 0.96f;
-                pos[11] = pos[11] * 0.96f;
+                pos[9] = pos[9] * Frame_Factor(0.96f, frames);
+                pos[11] = pos[11] * Frame_Factor(0.96f, frames);
             } else {
                 if (VarAt(f32, vars, 0x54) < 2.0f) {
                     HalQuat q;
-                    hal_QuatFromUnitAxisAngle(&q, upAxis, 2.0f);
+                    hal_QuatFromUnitAxisAngle(&q, upAxis, 2.0f * frames);
                     hal_QuatRotateVector(&q, fwd, fwd);
                     hal_QuatRotateVector(&q, upAxis, upAxis);
                     Frame_Orthonormalize(((ObjFrame*)(vars)));
                 }
                 VarAt(f32, vars, 0x64) = pos[1];
-                pos[9] = pos[9] * 0.9f;
-                pos[11] = pos[11] * 0.9f;
+                pos[9] = pos[9] * Frame_Factor(0.9f, frames);
+                pos[11] = pos[11] * Frame_Factor(0.9f, frames);
             }
             f32 angle = Math_Acos(hal_VecDot(&hit.normal, upAxis)) * 57.29578f;
             if (2.0f < angle) {
@@ -450,7 +452,7 @@ __attribute__((noinline)) s32 __cdecl Wingman_UpdateMove(void* vars, f32 dt)
                 hal_VecCross(&axis, upAxis, &hit.normal);
                 if (0.0001f < hal_VecLength(&axis)) {
                     HalQuat q;
-                    hal_QuatFromAxisAngle(&q, &axis, angle <= 5.0f ? angle : 5.0f);
+                    hal_QuatFromAxisAngle(&q, &axis, angle <= 5.0f * frames ? angle : 5.0f * frames);
                     hal_QuatRotateVector(&q, fwd, fwd);
                     hal_QuatRotateVector(&q, upAxis, upAxis);
                     Frame_Orthonormalize(((ObjFrame*)(vars)));
@@ -786,7 +788,7 @@ s32 __cdecl Wingman_Handler(GameObj* obj, s16 msg, void* data)
                 if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
                     VarAt(u8, vars, 0x52) = 0;
                 } else {
-                    VarAt(u8, vars, 0x52) = VarAt(u8, vars, 0x52) + 1;
+                    VarAt(u8, vars, 0x52) = VarAt(u8, vars, 0x52) + g_FrameTicks;
                     if (VarAt(s8, vars, 0x52) > 0x14) {
                         Obj_Delete(obj->id);
                         return 1;

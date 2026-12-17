@@ -1,6 +1,7 @@
 // Object type Atst (original src/Objects/ATST.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 #include "main/sfx.h"
 
 // 0x004944CA: one-shot positional sound 0x21
@@ -586,7 +587,7 @@ s32 __cdecl Atst_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u8, vars, 0xf9) = 0;
         } else {
-            VarAt(u8, vars, 0xf9) = VarAt(u8, vars, 0xf9) + 1;
+            VarAt(u8, vars, 0xf9) = VarAt(u8, vars, 0xf9) + g_FrameTicks;
             if (VarAt(u8, vars, 0xf9) > 0x14) {             // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;

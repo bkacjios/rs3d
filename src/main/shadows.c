@@ -3,6 +3,9 @@
 // (handlers 0x0048848f and 0x00488632) keep one alive for a static object or a fading explosion decal.
 #include "re/hook.h"
 #include "main/renderfx.h"
+#include "main/frame_step.h"
+
+s32 g_ShadowFadeStep = 0x20;
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
@@ -285,11 +288,11 @@ void Shadow_Draw(void** renderList, void* view, ShadowFrame* frame, Shadow* sh)
     if (sh->alpha == 0)
         return;
     if (sh->alpha < 0) {
-        sh->alpha += 0x20;
+        sh->alpha += g_ShadowFadeStep;
         if (sh->alpha >= 0)
             sh->alpha = 0;
     } else {
-        sh->alpha += 0x20;
+        sh->alpha += g_ShadowFadeStep;
         if (sh->alpha > 0xff)
             sh->alpha = 0xff;
     }

@@ -1,6 +1,7 @@
 // Object type Atat (original src/Objects/ATAT.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 #ifndef g_CurrentLevel
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
 #endif
@@ -808,7 +809,7 @@ s32 __cdecl Atat_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u16, vars, 0xe4) = 0;
         } else {
-            VarAt(u16, vars, 0xe4) = VarAt(u16, vars, 0xe4) + 1;
+            VarAt(u16, vars, 0xe4) = VarAt(u16, vars, 0xe4) + g_FrameTicks;
             if (VarAt(s16, vars, 0xe4) > 0x14) {            // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;

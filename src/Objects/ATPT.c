@@ -1,6 +1,7 @@
 // Object type Atpt (original src/Objects/ATPT.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 #ifndef g_CurrentLevel
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
 #endif
@@ -568,7 +569,7 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(s32, vars, 0xb4) = 0;
         } else {
-            VarAt(s32, vars, 0xb4) = VarAt(s32, vars, 0xb4) + 1;
+            VarAt(s32, vars, 0xb4) = VarAt(s32, vars, 0xb4) + g_FrameTicks;
             if (VarAt(s32, vars, 0xb4) > 0x14) {            // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;

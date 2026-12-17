@@ -8,6 +8,7 @@
 // The generator deletes itself when it has produced `maxTotal` objects, and also when the viewer has been
 // far away for 21 updates in a row.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ObjGenerator.c";
 
@@ -153,7 +154,7 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer(&v->body.frame.pos) != 0) {
             v->unseen = 0;
         } else {
-            v->unseen = v->unseen + 1;
+            v->unseen = v->unseen + g_FrameTicks;
             if (v->unseen > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

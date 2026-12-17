@@ -1,6 +1,7 @@
 // Object type Shield (original src/Objects/Shield.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004A5EC5: signed XZ angle
 f32 __cdecl Shield_SignedAngleXZ(HalVec3* a, HalVec3* b)
@@ -297,7 +298,7 @@ s32 __cdecl PowerGen_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x68) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u32, vars, 0x14c) = 0;
         } else {
-            VarAt(s32, vars, 0x14c) = VarAt(s32, vars, 0x14c) + 1;
+            VarAt(s32, vars, 0x14c) = VarAt(s32, vars, 0x14c) + g_FrameTicks;
             if (VarAt(s32, vars, 0x14c) > 0x14) {           // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;
@@ -819,7 +820,7 @@ s32 __cdecl Shield_Handler(GameObj* obj, s16 msg, void* data)
                 if (L3d_IsNearViewer(((HalVec3*)(((u8*)(vars)) + 8))) != 0) {
                     VarAt(u16, vars, 0x17a) = 0;
                 } else {
-                    VarAt(u16, vars, 0x17a) = VarAt(u16, vars, 0x17a) + 1;
+                    VarAt(u16, vars, 0x17a) = VarAt(u16, vars, 0x17a) + g_FrameTicks;
                     if (VarAt(s16, vars, 0x17a) > 0x14) {
                         Obj_Delete(obj->id);
                         return 1;

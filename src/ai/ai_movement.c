@@ -9,6 +9,7 @@
 #include "craft/craft_fire.h"
 #include "main/extern.h"
 #include "main/sim.h"
+#include "main/frame_step.h"
 #include "Objects/objects.h"   // Actor_Find, g_GameCounters
 
 #define g_AiMoveCache     RE_ARRAY(0x007064A4, u8)    // World_GetHeight cache
@@ -482,7 +483,8 @@ static void Mv_FollowGround(AiPath* p, ObjFrame* f, HalVec3* normal, f32 dt)
 // 0x00405788: path variance on top of the spline: a vertical bob of amplitude `variance`
 // (cos(bob * pi) / 4), rolled by `roll` around forward, then the frame turns towards the new
 // velocity (at most turnLimit degrees: slerp from the last turn). Both phases ease (1 - cos)
-// to random goals; their steps are per frame (bobStep * speed / 4, rollStep), not per second.
+// to random goals; their steps are per frame (bobStep * speed / 4, rollStep), not per second: at 144 Hz the craft bobs
+// almost five times as fast as at 30 Hz. RE_ENHANCEMENTS scales the steps to the speed at 30 Hz.
 // The first argument is not used.
 void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt)
 {
@@ -494,6 +496,8 @@ void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt)
         p->prevVel.z = 0.0f;
         return;
     }
+
+    const f32 frames = Frame_Steps(dt);
 
     // Amplitude towards its goal.
     f32 goal = Mv_IsZero(p->varianceOverride) ? p->maxVariance : p->varianceOverride;
@@ -538,7 +542,7 @@ void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt)
         p->bobDelta = p->bobGoal - p->bobFrom;
     }
     if (!Mv_IsEq(p->bob, p->bobGoal)) {
-        p->bobT = p->speed / k_mvSpeedDiv * p->bobStep + p->bobT;
+        p->bobT = p->speed / k_mvSpeedDiv * p->bobStep * frames + p->bobT;
         if (p->bobT >= k_mvOne) {
             p->bob = p->bobGoal;
             p->bobTimer = 0.0f;
@@ -572,7 +576,7 @@ void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt)
         p->rollDelta = d;
     }
     if (!Mv_IsEq(p->roll, p->rollGoal)) {
-        p->rollT = p->rollT + p->rollStep;
+        p->rollT = p->rollT + p->rollStep * frames;
         if (p->rollT >= k_mvOne) {
             p->roll = p->rollGoal;
             p->rollTimer = 0.0f;

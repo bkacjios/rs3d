@@ -53,6 +53,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
 
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         f32 target = cv->targetSpeed;
+        const f32 frames = Frame_Steps(dt);
         if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
             cv->boostTimer == 0.0f) {
             Craft_ThrottleFromStick(&target, &camDist, (s32)g_VwingBurnerEnded, dt);
@@ -68,7 +69,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
             cv->boostTimer != 0.0f) {
             cv->yawGain = 50.0f;
         } else {
-            target = target - 1.0f;
+            target = target - 1.0f * frames;
             camDist = camDist - 0.375f;
             cv->yawGain = 90.0f;
         }
@@ -78,7 +79,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
             target = 2.25f;
         if (Ctrl_IsActionDown(vars->player, ACT_BOOST) && !Ctrl_IsActionDown(vars->player, ACT_BRAKE) &&
             cv->boostTimer == 0.0f) {
-            target = target + 0.45f;
+            target = target + 0.45f * frames;
             camDist = camDist + 0.375f;
         }
         if (((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(vars->player, ACT_BRAKE)) ||
@@ -92,7 +93,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
         if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
             !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
             cv->speed < 3.0f && cv->boostTimer == 0.0f) {
-            target = target + 1.0f;
+            target = target + 1.0f * frames;
             if (target > 3.0f)
                 target = 3.0f;
         }
@@ -134,7 +135,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
         }
         Craft_UpdateEngineEffects(target, cv->speed, 1.0f, cv->boostTimer == 0.0f, target == 6.0f);
         cv->targetSpeed = target;
-        Craft_StepSpeed(cv, target);
+        Craft_StepSpeed(cv, target, dt);
     }
     Craft_Fly(cv, dt);
     Camera_UpdateCraft(vars->player, 0.375f, 0.375f, &Player_Craft(vars->player)->orient, 1.0f, dt);

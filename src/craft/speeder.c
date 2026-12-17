@@ -182,7 +182,7 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
             target = maxSpeed;
         Craft_UpdateEngineEffects(target, cv->speed, 1.0f, 1, 0);
         cv->targetSpeed = target;
-        Craft_StepSpeed(cv, target);
+        Craft_StepSpeed(cv, target, dt);
     }
     Craft_Fly(cv, dt);
     Camera_UpdateCraft(vars->player, 0.046875f, 0.046875f, &Player_Craft(vars->player)->orient,

@@ -1,6 +1,7 @@
 // Object type RadarDish (original src/Objects/RadarDish.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004A5BC0: one-shot positional sound 0x26
 __attribute__((noinline)) void __cdecl RadarDish_PlaySfx_26(HalVec3* pos)
@@ -29,28 +30,34 @@ RE_HOOK(0x004A5C10, RadarDish_StopLoopSfx);
 // factor. While spinning up (step > 0) and past half a turn the factor decays by 0.98 (floor 1.0); the step grows by
 // the factor and the angle follows it; the spin stops when the factor reached 1.0 or the angle passed one full turn.
 // While stopped (step <= 0) the angle shrinks by 0.9 per call and restarts the cycle (step 0.05, factor 1.1) below 0.05.
-void __cdecl RadarDish_UpdateSpin(void* vars)
+// `frames`: the length of the step in frames, 1 in the original (src/main/frame_step.h).
+void RadarDish_StepSpin(void* vars, f32 frames)
 {
     f32* angle = &VarAt(f32, vars, 0x48);
     f32* step = &VarAt(f32, vars, 0x4c);
     f32* accel = &VarAt(f32, vars, 0x50);
     if ((*step) > 0.0f) {
         if ((*angle) > 0.5f) {
-            (*accel) = (*accel) * 0.98f;
+            (*accel) = (*accel) * Frame_Factor(0.98f, frames);
             if ((*accel) < 1.0f)
                 (*accel) = 1.0f;
         }
-        (*step) = (*step) * (*accel);
+        (*step) = (*step) * Frame_Factor(*accel, frames);
         (*angle) = 1.0f * (*step);
         if ((*accel) == 1.0f || !((*angle) < 1.0f))
             (*step) = 0.0f;
     } else {
-        (*angle) = (*angle) * 0.9f;
+        (*angle) = (*angle) * Frame_Factor(0.9f, frames);
         if ((*angle) < 0.05f) {
             (*step) = 0.05f;
             (*accel) = 1.1f;
         }
     }
+}
+
+void __cdecl RadarDish_UpdateSpin(void* vars)
+{
+    RadarDish_StepSpin(vars, 1.0f);
 }
 RE_HOOK(0x004A4CC9, RadarDish_UpdateSpin);
 
@@ -247,7 +254,7 @@ s32 __cdecl RadarDish_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u16, vars, 0xb2) = 0;
         } else {
-            VarAt(u16, vars, 0xb2) = VarAt(u16, vars, 0xb2) + 1;
+            VarAt(u16, vars, 0xb2) = VarAt(u16, vars, 0xb2) + g_FrameTicks;
             if (VarAt(s16, vars, 0xb2) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

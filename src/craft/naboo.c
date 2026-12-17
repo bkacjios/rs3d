@@ -35,28 +35,29 @@ void __cdecl Naboo_Control(NabooVars* vars, f32 dt)
 
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         f32 target = cv->targetSpeed;
+        const f32 frames = Frame_Steps(dt);
         f32 camDist = 0.375f;
         if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST))
             Craft_ThrottleFromStick(&target, &camDist, 0, dt);
         if (Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
-            target = target - 0.3f;
+            target = target - 0.3f * frames;
             camDist = camDist - 0.375f;
         }
         if (!Ctrl_IsActionDown(vars->player, ACT_VIEW) || (g_PlayerCtrlFlags[vars->player] & CTRLF_ALT_MODE)) {
             cv->bankLimit = 60.0f;
         } else {
             cv->bankLimit = 85.0f;
-            target = target - 0.3f;
+            target = target - 0.3f * frames;
             camDist = camDist - 0.375f;
         }
         if (target < 1.6875f)
             target = 1.6875f;
-        target = Ctrl_GetActionHeldTime(vars->player, ACT_BOOST) / 1.0f * 0.3f + target;
+        target = Ctrl_GetActionHeldTime(vars->player, ACT_BOOST) / 1.0f * 0.3f * frames + target;
         Ctrl_GetActionHeldTime(vars->player, ACT_BOOST);   // result unused in the original
         if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
             !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
             cv->speed < 3.0f) {
-            target = target + 0.3f;
+            target = target + 0.3f * frames;
             if (target > 3.0f)
                 target = 3.0f;
         }
@@ -68,7 +69,7 @@ void __cdecl Naboo_Control(NabooVars* vars, f32 dt)
             camDist = 0.0f;
         Craft_UpdateEngineEffects(target, cv->speed, 1.0f, 1, 0);
         cv->targetSpeed = target;
-        Craft_StepSpeed(cv, target);
+        Craft_StepSpeed(cv, target, dt);
     }
     Craft_Fly(cv, dt);
     f32 zoom = (cv->speed - 1.6875f) / 4.3125f + 1.0f;
@@ -340,13 +341,15 @@ void __cdecl Craft_ThrottleFromStick(f32* speed, f32* camDist, u8 holdReset, f32
     else if (g_ThrottleHoldTimer > 0.0f)
         g_ThrottleHoldTimer -= dt;
 
+    const f32 boostStep = g_ThrottleBoostStep * Frame_Steps(dt);
+    const f32 brakeStep = g_ThrottleBrakeStep * Frame_Steps(dt);
     if (target > *speed || !(g_ThrottleHoldTimer > 0.0f)) {
-        if (target - *speed > g_ThrottleBoostStep)
-            *speed += g_ThrottleBoostStep;
+        if (target - *speed > boostStep)
+            *speed += boostStep;
         else
             *speed = target;
-    } else if (g_ThrottleHoldTimer > 0.0f && !(g_ThrottleBrakeStep / 2.0f > *speed - target)) {
-        *speed = *speed - g_ThrottleBrakeStep / 2.0f;
+    } else if (g_ThrottleHoldTimer > 0.0f && !(brakeStep / 2.0f > *speed - target)) {
+        *speed = *speed - brakeStep / 2.0f;
     }
     *camDist = g_StickThrottle * g_ThrottleCamStep + *camDist;
     if (g_ThrottleCraftType == 4 && Craft_GetBoostState() > 0)

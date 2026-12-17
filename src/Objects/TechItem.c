@@ -5,6 +5,7 @@
 // the player's craft comes within the cull radius. The pickup sets an upgrade bit in the player control flags
 // (one of eight kinds), then the model shrinks away and the object deletes itself.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\TechnologyItem.c";
 
@@ -175,7 +176,7 @@ s32 __cdecl TechItem_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer(&v->body.frame.pos) != 0) {
             v->unseen = 0;
         } else {
-            v->unseen = v->unseen + 1;
+            v->unseen = v->unseen + g_FrameTicks;
             if (v->unseen > 0x14)
                 Obj_Delete(obj->id);
         }

@@ -2,6 +2,7 @@
 // sprites for explosions, ion-style fireballs and smoke puffs. Decompiled from ROGUE SQUADRON.EXE
 // v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "weapons/weapons.h"
+#include "main/frame_step.h"
 
 static const char kExplosionsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\explosions.c";
 
@@ -291,8 +292,9 @@ s32 __cdecl Flash_Handler(GameObj* obj, s16 msg, void* data)
         f32 dt = *(f32*)data;
         v->age = v->age + dt;
         v->alpha = v->alpha - 512.0f * dt;
-        v->sprite.width = v->sprite.width * 1.1f;
-        v->sprite.height = v->sprite.height * 1.1f;
+        f32 grow = Frame_Factor(1.1f, Frame_Steps(dt));
+        v->sprite.width = v->sprite.width * grow;
+        v->sprite.height = v->sprite.height * grow;
         v->pos.y = v->pos.y - 1.0f * dt;
         if (!(v->alpha > 0.0f)) {
             Obj_Delete(obj->id);

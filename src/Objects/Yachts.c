@@ -1,6 +1,7 @@
 // Object type Yacht (original src/Objects/Yachts.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004C2AFD: one-shot positional sound 0x23
 __attribute__((noinline)) void __cdecl Yacht_PlaySfx_23(HalVec3* pos)
@@ -247,7 +248,7 @@ s32 __cdecl Yacht_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u32, vars, 0x4c) = 0;
         } else {
-            VarAt(s32, vars, 0x4c) = VarAt(s32, vars, 0x4c) + 1;
+            VarAt(s32, vars, 0x4c) = VarAt(s32, vars, 0x4c) + g_FrameTicks;
             if (VarAt(s32, vars, 0x4c) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

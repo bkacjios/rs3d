@@ -31,6 +31,7 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
 
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         f32 target = cv->targetSpeed;
+        const f32 frames = Frame_Steps(dt);
         f32 camDist = 0.28125f;
         if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
             vars->foilsClosed == 0) {
@@ -38,7 +39,7 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
             g_XwingFoilsOpened = 0.0f;
         }
         if (Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
-            target = target - 0.1875f;
+            target = target - 0.1875f * frames;
             camDist = camDist - 0.375f;
         }
         if (!Ctrl_IsActionDown(vars->player, ACT_VIEW) || (g_PlayerCtrlFlags[vars->player] & CTRLF_ALT_MODE)) {
@@ -46,12 +47,12 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
         } else {
             // hard bank: steeper bank, slows down like the brake
             cv->bankLimit = 85.0f;
-            target = target - 0.1875f;
+            target = target - 0.1875f * frames;
             camDist = camDist - 0.375f;
         }
         if (target < 2.25f * vars->speedScale)
             target = 2.25f * vars->speedScale;
-        target = Ctrl_GetActionHeldTime(vars->player, ACT_BOOST) / 1.0f * 0.1875f + target;
+        target = Ctrl_GetActionHeldTime(vars->player, ACT_BOOST) / 1.0f * 0.1875f * frames + target;
         // The original reads the boost hold time a second time into a clamped local it never uses.
         Ctrl_GetActionHeldTime(vars->player, ACT_BOOST);
 
@@ -66,7 +67,7 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
         if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
             !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
             cv->speed < 2.625f) {
-            target = target + 0.1875f;
+            target = target + 0.1875f * frames;
             if (target > 2.625f * vars->speedScale)
                 target = 2.625f * vars->speedScale;
         }
@@ -81,7 +82,7 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
         Craft_UpdateEngineEffects(target, cv->speed, vars->speedScale, vars->foilsClosed == 0,
                                   vars->foilT > 0.0f);
         cv->targetSpeed = target;
-        Craft_StepSpeed(cv, target);
+        Craft_StepSpeed(cv, target, dt);
 
         // S-foils: ACT_SPECIAL starts the travel from either end; it runs over 1 s.
         if (vars->foilsClosed == 0) {

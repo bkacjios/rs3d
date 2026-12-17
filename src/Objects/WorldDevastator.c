@@ -1,6 +1,7 @@
 // Object type Devastator (original src/Objects/WorldDevastator.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004BA736: one-shot positional sound 0x23
 void __cdecl Devastator_PlaySfx_23(HalVec3* pos)
@@ -958,7 +959,7 @@ s32 __cdecl Devastator_VortexHandler(GameObj* obj, s16 msg, void* data)
             VarAt(u32, vars, 0x28) = 0;
             VarAt(u32, vars, 0x2c) = 0;
         }
-        VarAt(volatile f32, vars, 0x48) = (f32)crt_fmod((double)VarAt(volatile f32, vars, 0x48) + 2.0, 360.0);
+        VarAt(volatile f32, vars, 0x48) = (f32)crt_fmod((double)VarAt(volatile f32, vars, 0x48) + 2.0 * Frame_Steps(dt), 360.0);
         HalQuat q;
         hal_QuatFromUnitAxisAngle(&q, (HalVec3*)(vars + 0x18), VarAt(volatile f32, vars, 0x48));
         hal_QuatRotateVector(&q, (HalVec3*)(vars + 0xc), (HalVec3*)(vars + 0xc));
@@ -1534,7 +1535,7 @@ s32 __cdecl Devastator_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(a + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(s32, vars, 0x124) = 0;
         } else {
-            VarAt(s32, vars, 0x124) = VarAt(s32, vars, 0x124) + 1;
+            VarAt(s32, vars, 0x124) = VarAt(s32, vars, 0x124) + g_FrameTicks;
             if (VarAt(s32, vars, 0x124) > 0x14) {   // out of sight for 21 updates: the hull is removed
                 Obj_Delete(obj->id);
                 return 1;

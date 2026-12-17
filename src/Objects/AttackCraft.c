@@ -1,6 +1,7 @@
 // Object type AttackCraft (original src/Objects/AttackCraft.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x00496ABC: stops the looping sound emitter
 __attribute__((noinline)) void __cdecl AttackCraft_StopLoopSfx(void* vars)
@@ -664,7 +665,7 @@ s32 __cdecl AttackCraft_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u8, vars, 0x98) = 0;
         } else {
-            VarAt(u8, vars, 0x98) = VarAt(u8, vars, 0x98) + 1;
+            VarAt(u8, vars, 0x98) = VarAt(u8, vars, 0x98) + g_FrameTicks;
             if (VarAt(s8, vars, 0x98) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

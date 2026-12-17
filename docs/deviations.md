@@ -79,19 +79,24 @@ ON by default in the standalone EXE, OFF in the hook DLL.
 | what | original | RE_ENHANCEMENTS |
 |---|---|---|
 | menu resolution (src/dx_glue/menu_scale.c) | all menus run in 640x480, the chosen resolution is for missions | the Direct3D backend scales the 640x480 menus to the chosen resolution; 3D scenes are drawn at full resolution, the 2D shell is stretched. A change in the options applies at once. Not with Glide |
-| resolutions (src/pc/pc_profile.c) | 640x480, 800x600, 1024x768, 1280x1024 | the sizes the system reports for the monitor |
+| resolutions (src/pc/pc_profile.c) | 640x480, 800x600, 1024x768, 1280x1024 | the sizes the system reports for the monitor. The passcode `USEDAFORCE` adds 320x200, 320x240, 512x384 and 640x400 at the next visit of the video page; the original looks at it only when the game starts and needs a driver that has them. They are for missions, the menus stay at 640x480 |
 | wide screens (src/hal/hal_init.c, hal_view.c, src/world) | the 4:3 picture is stretched | missions show more to the sides and the HUD keeps its shape in the 4:3 part in the middle; menus are 4:3 with black bars (stretched with `RE_WINDOWED=0`) |
 | when the resolution applies (src/pc/pc_shell_fett.c) | after leaving the video page; after the login when the game starts | as soon as it is picked; from the start, taken from the last pilot's file |
 | sound delay (src/musyx/ds.c) | 340 ms, 680 ms on NT, where the mixer thread also never sleeps | 100 ms, mixed every 10 ms; after a stall it catches up in place of repeating old sound |
 | losing the focus (src/dx_glue/windowed.c, src/gsys/gsys_input_di.c, src/musyx/ds.c) | the game and the sound pause | the game goes on, input reads as idle |
-| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen or a window, switched with Alt+Enter. Alt+F4 closes the game (the original takes it for a game key). `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
+| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen or a window, switched with Alt+Enter. Alt+F4 closes the game (the original takes it for a game key). `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses). With `RE_MODERN_RENDERER` the video page has the choice, which is saved, and a third one, full screen: the monitor is set to the chosen resolution while the game has the focus, and the game is minimized without it. With Direct3D 6 there is no third one. The window can be resized and maximized, and keeps its size whatever the resolution; with `RE_MODERN_RENDERER` the size is saved and the game is drawn in it, so that the chosen resolution is for the two full screens only |
+| mouse (src/dx_glue/windowed.c, src/pc/lec_mouse_joy.c) | always captured; the menus' cursor adds up the movements | captured only in a mission that is not paused; the menus' cursor follows the system cursor. Not with `RE_WINDOWED=0` |
+| bobbing of craft on a path, such as wingmen (src/ai/ai_movement.c, AiMove_PathSpline) | a fixed step per frame: faster at higher frame rates | the speed it has at 30 frames per second |
+| other steps per frame (src/main/frame_step.h): throttle of the player's craft, jolt from a hit, smallest turn (0.1 degrees), altitude limits and following of the ground, fall and slide of the player's shot-down craft, cockpit sway (src/craft); laser bolts past their lifetime, missile speed and fall, growth of the hit flash (src/weapons); shot-down wingmen, probe droid spin, World Devastator vortex, removal of objects after 20 frames out of sight (src/Objects, src/world/l3d.c); shadow fades (src/main/shadows.c) | a fixed step per frame: faster at higher frame rates | the speed they have at 30 frames per second. Demos keep the original's steps |
+| speed of the demos (src/main/GameLoop.c, windowed_WaitFrame) | a recorded step per frame: faster at higher frame rates | a frame takes at least its recorded time |
 | closing the window (src/pc/pc_shell_fett.c) | in the menus the process goes on, with music, until it is killed | the shell ends as with its exit button |
 
 With `RE_MODERN_RENDERER` as well:
 
 | what | original | RE_MODERN_RENDERER |
 |---|---|---|
-| video page (src/bgfx_glue/modern_options.c) | resolution, brightness, gamma, V-Sync | also renderer (from the next start), antialiasing and texture filter (at once). They are added to the text of `video_P.slb` while it is loaded, the file stays as it is. Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots |
+| video page (src/bgfx_glue/modern_options.c) | resolution, brightness, gamma, V-Sync | also renderer (from the next start), display, antialiasing and texture filter (at once), with more room between the boxes. They are added to the text of `video_P.slb` while it is loaded, the file stays as it is. Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots |
+| master volume (src/bgfx_glue/modern_options.c, src/musyx/ds.c) | music, effects and voice volume | also a master volume on the audio page, added to `audio_P.slb` the same way and kept in the same place. The mixed sound is scaled by its square |
 
 ## Still different (defined value kept, reason)
 

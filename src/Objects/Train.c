@@ -1,6 +1,7 @@
 // Object type Train (original src/Objects/Train.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004B2916: one-shot positional sound 0x23
 __attribute__((noinline)) void __cdecl Train_PlaySfx_23(HalVec3* pos)
@@ -1173,7 +1174,7 @@ s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
         if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u8, vars, 0xb0) = 0;
         } else {
-            VarAt(u8, vars, 0xb0) = VarAt(u8, vars, 0xb0) + 1;
+            VarAt(u8, vars, 0xb0) = VarAt(u8, vars, 0xb0) + g_FrameTicks;
             if (VarAt(s8, vars, 0xb0) > 0x14) {             // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;

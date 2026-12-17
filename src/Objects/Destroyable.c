@@ -1,6 +1,7 @@
 // Object type Destroyable (original src/Objects/Destroyable.c, actor handler 0x0049B430).
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 #ifndef g_CurrentLevel
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
 #endif
@@ -137,7 +138,7 @@ s32 __cdecl Destroyable_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u8, vars, 0x44) = 0;
         } else {
-            VarAt(u8, vars, 0x44) = VarAt(u8, vars, 0x44) + 1;
+            VarAt(u8, vars, 0x44) = VarAt(u8, vars, 0x44) + g_FrameTicks;
             if (VarAt(u8, vars, 0x44) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

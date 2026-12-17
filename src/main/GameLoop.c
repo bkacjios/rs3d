@@ -6,6 +6,7 @@
 #include "gsys/gsys.h"
 #include "gsys/input.h"
 #include "main/game.h"
+#include "dx_glue/windowed.h"
 
 #define g_DeferredCalls  RE_ARRAY(0x0064AF20, u8)      // 48 x 16 bytes
 #define g_MissionResult  RE_GLOBAL(0x00704944, u8)
@@ -246,6 +247,9 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 #include <stddef.h>
 #include <string.h>
 #include "main/object.h"   // ObjFrame
+#include "main/frame_step.h"
+
+s32 g_FrameTicks = 1;
 
 #define g_LoopFlagsRun    g_LoopFlags
 #define g_GameInfoFlags   RE_GLOBAL(0x00704240, u32)
@@ -415,6 +419,19 @@ void __cdecl GameLoop_Run()
             dt = Demo_GetFrameTime(dt);
         upd.dt = dt;
 
+#ifdef RE_ENHANCEMENTS
+        if (g_GameInfoFlags & 0x20)
+            windowed_WaitFrame(dt);                  // the original plays a record per frame, however fast they come
+        windowed_CaptureMouse(g_LoopMode != 5 && (g_GameInfoFlags & 0x20) == 0);   // not while paused, nor in a demo
+        static f32 ticks;                            // the part of a whole step left over
+        ticks += Frame_Steps(dt);
+        g_FrameTicks = (s32)ticks;
+        ticks -= (f32)g_FrameTicks;
+        static f32 shadowFade;                       // the part of a whole alpha step left over
+        shadowFade += 32.0f * Frame_Steps(dt);
+        g_ShadowFadeStep = (s32)shadowFade;
+        shadowFade -= (f32)g_ShadowFadeStep;
+#endif
         gsys_PollInput();
         Ctrl_Update(dt);
 
@@ -1107,6 +1124,11 @@ void __cdecl main_GameStateLoop()
 #endif
                 GameLoop_Init();
                 GameLoop_Run();
+#ifdef RE_ENHANCEMENTS
+                windowed_CaptureMouse(0);
+                g_ShadowFadeStep = 0x20;
+                g_FrameTicks = 1;
+#endif
                 GameLoop_Shutdown();
                 gsys_UnregisterResource(g_LevelResGroup);
 #ifndef RE_V10

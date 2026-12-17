@@ -1,6 +1,7 @@
 // Object type ProbeDroid (original src/Objects/ProbeDroid.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 // 0x004A4214: one-shot positional sound 0x2a
 __attribute__((noinline)) void __cdecl ProbeDroid_PlaySfx_2a(HalVec3* pos)
@@ -74,7 +75,7 @@ __attribute__((noinline)) void __cdecl ProbeDroid_PlaySfx_1c(void* vars, f32 dt)
 RE_HOOK(0x004A42B4, ProbeDroid_PlaySfx_1c);
 
 // Original functions used below.
-void __cdecl RadarDish_UpdateSpin(void* vars);   // RadarDish.c (the probe's spin uses the same fields)
+void RadarDish_StepSpin(void* vars, f32 frames);   // RadarDish.c (the probe's spin uses the same fields)
 
 // Idle timer (+0x58): 1 + |((rand & 0x7f) - 64) / 32|, in seconds, with the move timer (+0x54) cleared.
 static void ProbeDroid_RestartIdle(void* vars)
@@ -221,7 +222,7 @@ __attribute__((noinline)) void __cdecl ProbeDroid_UpdateMove(void* vars, f32 dt)
     }
         // fall through: the spin runs in states 0 and 1
     case 0:
-        RadarDish_UpdateSpin(vars);
+        RadarDish_StepSpin(vars, Frame_Steps(dt));
         break;
     case 2:
     case 3: {
@@ -451,7 +452,7 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
         if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
             VarAt(u32, vars, 0x94) = 0;
         } else {
-            VarAt(s32, vars, 0x94) = VarAt(s32, vars, 0x94) + 1;
+            VarAt(s32, vars, 0x94) = VarAt(s32, vars, 0x94) + g_FrameTicks;
             if (VarAt(s32, vars, 0x94) > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

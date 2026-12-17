@@ -6,6 +6,7 @@
 #include "craft/craft_anim.h"
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
+#include "main/frame_step.h"
 
 // Per-craft vars handed to the A-wing callbacks (original names from the asserts: flap_l_tn ...).
 // Node pairs are (anim info, model node).
@@ -142,16 +143,17 @@ void __cdecl Awing_Control(AwingVars* vars, f32 dt)
 
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         target = cv->targetSpeed;
+        const f32 frames = Frame_Steps(dt);
         if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST))
             Craft_ThrottleFromStick(&target, &camDist, 0, dt);
         if (Ctrl_IsActionDown(vars->player, ACT_BRAKE)) {
-            target = target - 0.09375f;
+            target = target - 0.09375f * frames;
             camDist = camDist - 0.375f;
         }
         if (target < 2.25f)
             target = 2.25f;
         if (Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
-            target = target + 0.09375f;
+            target = target + 0.09375f * frames;
             camDist = camDist + 0.375f;
         }
         // S-foils (the A-wing's open/closed engine state) follow boosting
@@ -165,7 +167,7 @@ void __cdecl Awing_Control(AwingVars* vars, f32 dt)
         if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
             !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST) &&
             cv->speed < 3.0f) {
-            target = target + 0.09375f;
+            target = target + 0.09375f * frames;
             if (target > 3.0f)
                 target = 3.0f;
         }
@@ -173,12 +175,12 @@ void __cdecl Awing_Control(AwingVars* vars, f32 dt)
             target = 5.625f;
         Craft_UpdateEngineEffects(target, cv->speed, 1.0f, 1, 0);
         cv->targetSpeed = target;
-        f32 step = cv->accelStep;
+        f32 step = cv->accelStep * frames;
         if (target - cv->speed > step)
             cv->speed = cv->speed + step;
         else
             cv->speed = target;
-        step = cv->decelStep;
+        step = cv->decelStep * frames;
         if (-step > target - cv->speed)
             cv->speed = cv->speed - step;
         else

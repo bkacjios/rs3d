@@ -26,16 +26,17 @@ void __cdecl Ywing_Control(YwingVars* vars, f32 dt)
 
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         f32 target = cv->targetSpeed;
+        const f32 frames = Frame_Steps(dt);
         if (!Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST))
             Craft_ThrottleFromStick(&target, &camDist, 0, dt);
         if (Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
-            target = target - 0.1125f;
+            target = target - 0.1125f * frames;
             camDist = camDist - 0.375f;
         }
         if (target < 1.6875f)
             target = 1.6875f;
         if (Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
-            target = target + 0.075f;
+            target = target + 0.075f * frames;
             camDist = camDist + 0.375f;
         }
         if ((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(vars->player, ACT_BRAKE)) ||
@@ -49,7 +50,7 @@ void __cdecl Ywing_Control(YwingVars* vars, f32 dt)
             target = 3.375f;
         Craft_UpdateEngineEffects(target, cv->speed, 1.0f, 1, 0);
         cv->targetSpeed = target;
-        Craft_StepSpeed(cv, target);
+        Craft_StepSpeed(cv, target, dt);
     }
     Craft_Fly(cv, dt);
     Camera_UpdateCraft(vars->player, 0.28125f, 0.28125f, &Player_Craft(vars->player)->orient, 1.0f, dt);

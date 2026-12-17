@@ -6,6 +6,7 @@
 // outcome when the player rams it (hit type 0xd). The object deletes itself after it has been out of view of
 // the camera for 21 updates in a row.
 #include "Objects/objects.h"
+#include "main/frame_step.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\NonDestructibles.c";
 
@@ -143,7 +144,7 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
         break;
     case MSG_UPDATE:
         if (L3d_IsNearViewer(&v->body.frame.pos) == 0) {
-            v->unseen = v->unseen + 1;
+            v->unseen = v->unseen + g_FrameTicks;
             if (v->unseen > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;

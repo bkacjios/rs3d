@@ -1,6 +1,7 @@
 // helpers shared by the per-craft Control/Update functions (src/craft/<craft>.c).
 #pragma once
 #include "craft/craft_fn.h"
+#include "main/frame_step.h"
 
 // Control actions (Ctrl_IsActionDown). [I] marks names guessed from one use.
 enum CraftAction {
@@ -30,14 +31,15 @@ RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 // Speed follows the throttle target by at most accelStep up / decelStep down per frame.
 // The original inlines this after every Craft_UpdateEngineEffects call; it stores the target
 // itself when the step would overshoot, in both halves.
-static inline void Craft_StepSpeed(CraftVars* cv, f32 target)
+static inline void Craft_StepSpeed(CraftVars* cv, f32 target, f32 dt)
 {
-    f32 step = cv->accelStep;
+    const f32 frames = Frame_Steps(dt);
+    f32 step = cv->accelStep * frames;
     if (target - cv->speed > step)
         cv->speed = cv->speed + step;
     else
         cv->speed = target;
-    step = cv->decelStep;
+    step = cv->decelStep * frames;
     if (-step > target - cv->speed)
         cv->speed = cv->speed - step;
     else
@@ -80,16 +82,17 @@ static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f3
 {
     if (Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER) {
         f32 target = cv->targetSpeed;
+        const f32 frames = Frame_Steps(dt);
         f32 camDist = k->camDist;
         if (!Ctrl_IsActionDown(player, ACT_BRAKE) && !Ctrl_IsActionDown(player, ACT_BOOST))
             Craft_ThrottleFromStick(&target, &camDist, 0, dt);
         if (Ctrl_IsActionDown(player, ACT_BRAKE) && !Ctrl_IsActionDown(player, ACT_BOOST)) {
-            target = target - k->step;
+            target = target - k->step * frames;
             camDist = camDist - k->camStep;
         }
         if (target < k->minSpeed * *scale)
             target = k->minSpeed * *scale;
-        target = Ctrl_GetActionHeldTime(player, ACT_BOOST) / 1.0f * k->holdGain + target;
+        target = Ctrl_GetActionHeldTime(player, ACT_BOOST) / 1.0f * k->holdGain * frames + target;
         Ctrl_GetActionHeldTime(player, ACT_BOOST);   // read again into a local the original never uses
         if (!k->engineGlow) {
         } else if ((Craft_GetBoostState() > 0 && !Ctrl_IsActionDown(player, ACT_BRAKE)) ||
@@ -103,7 +106,7 @@ static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f3
         if (!Ctrl_IsAxisActive(0, 2) && !Ctrl_IsAxisActive(1, 2) &&
             !Ctrl_IsActionDown(player, ACT_BRAKE) && !Ctrl_IsActionDown(player, ACT_BOOST) &&
             cv->speed < k->cruise) {
-            target = target + k->step;
+            target = target + k->step * frames;
             if (target > k->cruise * *scale)
                 target = k->cruise * *scale;
         }
@@ -115,7 +118,7 @@ static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f3
             target = k->maxSpeed * *scale;
         Craft_UpdateEngineEffects(target, cv->speed, *scale, 1, 0);
         cv->targetSpeed = target;
-        Craft_StepSpeed(cv, target);
+        Craft_StepSpeed(cv, target, dt);
         *scale = 1.0f;
     }
     Craft_Fly(cv, dt);
