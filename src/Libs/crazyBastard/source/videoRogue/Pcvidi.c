@@ -211,6 +211,9 @@ s32 __cdecl Video_LockSurface(void)
     // The original stores only the low 16 bits of the two dimension words.
     *(u16 *)&g_videoLockedWidth = g_videoLockInfo.width;
     *(u16 *)&g_videoLockedHeight = g_videoLockInfo.height;
+#ifdef RE_ENHANCEMENTS
+    g_videoScreen.pitch = g_videoLockInfo.pitch;   // the menu surface changes with the resolution (menu_scale.c)
+#endif
     g_videoSurfaceLocked = 1;
     return 0;
 }

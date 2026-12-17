@@ -5,6 +5,7 @@
 #include "re/hook.h"
 #include "gsys/gsys.h"
 #include "dx_glue/d3d.h"
+#include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 #include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
 
 #define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
@@ -366,7 +367,8 @@ u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 bor
     g_d3d.borderBottom = borderBottom;
     g_d3d.height = height;
     g_d3d.flags = (vsync & 1) << 1;
-    if (width == g_d3d.width && (s32)height + borderTop + borderBottom == g_d3d.modeHeight &&
+    int resized = menuScale_Pick(width, (s32)height + borderTop + borderBottom);   // 0 without RE_ENHANCEMENTS
+    if (!resized && width == g_d3d.width && (s32)height + borderTop + borderBottom == g_d3d.modeHeight &&
         (u16)g_d3d.bpp == (u16)bpp)
         return 1;
     if (g_d3d.width != -1)
@@ -377,7 +379,7 @@ u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 bor
     g_d3d.width = width;
     // WINDOWED: no display-mode change in a window.
     if (!windowed_Enabled()) {
-        hr = g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, width, g_d3d.modeHeight, bpp & 0xff, 0, 0);
+        hr = g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, menuScale_Width(), menuScale_Height(), bpp & 0xff, 0, 0);
         if (hr) {
             d3d_ReportError((const char*)RE_ADDR(0x0063D544), hr);
             goto fail;
@@ -392,7 +394,7 @@ u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 bor
     // WINDOWED: an offscreen flip chain of the mode size stands in for the primary flip chain; the back buffer
     // below is fetched from it with the same GetAttachedSurface.
     if (windowed_Enabled())
-        hr = windowed_CreateSurfaces(g_ddraw.dd4, (u32)(s32)width, (u32)(s32)g_d3d.modeHeight, bpp & 0xff,
+        hr = windowed_CreateSurfaces(g_ddraw.dd4, (u32)menuScale_Width(), (u32)menuScale_Height(), bpp & 0xff,
                                      &g_d3d.primary);
     else
         hr = g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &g_d3d.primary, NULL);
@@ -448,8 +450,8 @@ u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 bor
         if (g_d3d.zBufferDepth == 0)
             goto fail_d3d;
         // desc keeps its stale dwBackBufferCount (1) and the pixel format filled in by the callback
-        desc.dwHeight = (u32)(s32)g_d3d.modeHeight;
-        desc.dwWidth = (u32)(s32)g_d3d.width;
+        desc.dwHeight = (u32)menuScale_Height();
+        desc.dwWidth = (u32)menuScale_Width();
         desc.dwSize = 0x7c;
         desc.dwFlags = 0x1007;          // CAPS | HEIGHT | WIDTH | PIXELFORMAT
         desc.ddsCaps.dwCaps = 0x26000;  // ZBUFFER | VIDEOMEMORY | 3DDEVICE

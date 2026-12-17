@@ -7,6 +7,7 @@
 #include "gsys/input.h"
 #include "main/game.h"
 #include "hal/hal.h"
+#include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
 // ---- globals ---------------------------------------------------------------
 #define g_AppDescriptor   RE_GLOBAL(0x005F8898, AppDescriptor)
@@ -588,6 +589,9 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
             if (firstFrame)
                 Video_SetUseBuffer(1);
             g_ShellExit = Fett_Begin();
+#ifdef RE_ENHANCEMENTS
+            menuScale_ShellUpdate(RE_GLOBAL(0x00703592, u16), RE_GLOBAL(0x00703594, u16));   // g_VideoWidth, g_VideoHeight
+#endif
             if (g_SpriteActive)
                 Sprite_TimerProc();
             if (firstFrame) {

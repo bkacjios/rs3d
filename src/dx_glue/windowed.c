@@ -25,6 +25,11 @@
 // pauses, sound stops, DirectInput drops the foreground mouse); d3d_Suspend / d3d_Resume are skipped
 // (no display mode to restore, no exclusive level to re-take). The cursor clip is released on
 // deactivation and taken again once the cursor is back over the client area of the active window.
+//
+// RE_ENHANCEMENTS: this mode is the default (RE_WINDOWED unset: starts full screen, 1: starts in a window, 0: the original
+// exclusive mode). Full screen is a borderless window over the monitor with the picture in 4:3; Alt+Enter switches. The game
+// goes on running without the focus: the deactivation is not passed on, the sound buffer is a global focus one (musyx/ds.c)
+// and the input devices read as idle (gsys/gsys_input_di.c).
 #include <windows.h>
 #include <string.h>
 #include <stdlib.h>
@@ -67,6 +72,7 @@ static u32 s_srcW, s_srcH;
 static int s_clipped;
 static int s_positioned;
 static LARGE_INTEGER s_lastPresent;
+static int s_fullscreen;                 // borderless over the whole monitor (RE_ENHANCEMENTS)
 static CRITICAL_SECTION s_lock;          // s_front against the WM_PAINT repaint on the window thread
 
 int windowed_Enabled(void)
@@ -75,6 +81,10 @@ int windowed_Enabled(void)
         char v[8];
         DWORD n = GetEnvironmentVariableA("RE_WINDOWED", v, sizeof(v));
         s_enabled = n > 0 && n < sizeof(v) && v[0] != '0';
+#ifdef RE_ENHANCEMENTS
+        if (n == 0)
+            s_enabled = s_fullscreen = 1;
+#endif
         if (s_enabled) {
             InitializeCriticalSection(&s_lock);
             re_Log("windowed: RE_WINDOWED set, running in a window (DDSCL_NORMAL)\n");
@@ -110,11 +120,49 @@ static void PresentLocked(u32 flags)
     if (!GetClientRect(s_hwnd, &client) || client.right <= 0 || client.bottom <= 0 || !ClientToScreen(s_hwnd, &p))
         return;
     RECT dst = {p.x, p.y, p.x + client.right, p.y + client.bottom};
+    if (s_fullscreen) {   // 4:3, as on the monitors of the time, whatever the resolution
+        LONG w = client.right, h = client.bottom;
+        if (w * 3 > h * 4)
+            w = h * 4 / 3;
+        else
+            h = w * 3 / 4;
+        dst.left += (client.right - w) / 2;
+        dst.top += (client.bottom - h) / 2;
+        dst.right = dst.left + w;
+        dst.bottom = dst.top + h;
+    }
     RECT src = {0, 0, (LONG)s_srcW, (LONG)s_srcH};
     HRESULT_ hr = s_primary->lpVtbl->Blt(s_primary, (RECT_*)&dst, s_front, (RECT_*)&src, flags, NULL);
     if (hr == DDERR_SURFACELOST__)
         g_ddraw.dd4->lpVtbl->RestoreAllSurfaces(g_ddraw.dd4);
 }
+
+static void SizeWindow(u32 w, u32 h);
+
+#ifdef RE_ENHANCEMENTS
+// Window thread. Full screen: no caption, over the monitor the window is on. Back: the caption and the old place.
+static void SetFullscreen(int on)
+{
+    static RECT place;
+    if (on) {
+        GetWindowRect(s_hwnd, &place);
+        MONITORINFO mi = {.cbSize = sizeof mi};
+        GetMonitorInfoA(MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        s_fullscreen = 1;
+        SetWindowLongA(s_hwnd, GWL_STYLE, (GetWindowLongA(s_hwnd, GWL_STYLE) & WS_VISIBLE) | (LONG)WS_POPUP);
+        SetWindowPos(s_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED);
+    } else {
+        s_fullscreen = 0;
+        SetWindowLongA(s_hwnd, GWL_STYLE, (GetWindowLongA(s_hwnd, GWL_STYLE) & WS_VISIBLE) | WIN_STYLE);
+        if (s_positioned)
+            SetWindowPos(s_hwnd, NULL, place.left, place.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+        SizeWindow(s_srcW ? s_srcW : 640, s_srcH ? s_srcH : 480);
+    }
+    InvalidateRect(s_hwnd, NULL, TRUE);
+    re_Log("windowed: %s\n", on ? "full screen" : "window");
+}
+#endif
 
 static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -145,9 +193,24 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (s_clipped)
             UpdateClip(1);
         break;
+#ifdef RE_ENHANCEMENTS
+    case WM_SYSKEYDOWN:
+    case WM_SYSKEYUP:
+    case WM_SYSCHAR:
+        if (wParam == VK_RETURN) {   // Alt+Enter; not on auto-repeat
+            if (msg == WM_SYSKEYDOWN && !(lParam & 0x40000000))
+                SetFullscreen(!s_fullscreen);
+            return 0;
+        }
+        break;
+#endif
     case WM_ACTIVATEAPP:
         if (!wParam)
             UpdateClip(0);
+#ifdef RE_ENHANCEMENTS
+        if (!wParam)
+            return 0;   // the game does not learn about it and goes on
+#endif
         // Test replays (RE_INPUT) inject their input, so the game must not pause while the window lies in
         // the background: present every deactivation to the game as an activation.
         if (!wParam && re_ReplayActive())
@@ -164,6 +227,8 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 // the game thread) asynchronously: the window thread may be waiting for the render lock that thread holds.
 static void SizeWindow(u32 w, u32 h)
 {
+    if (s_fullscreen)
+        return;
     RECT r = {0, 0, (LONG)w, (LONG)h};
     AdjustWindowRectEx(&r, (DWORD)GetWindowLongA(s_hwnd, GWL_STYLE), FALSE, (DWORD)GetWindowLongA(s_hwnd, GWL_EXSTYLE));
     UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
@@ -194,6 +259,10 @@ u32 windowed_Setup(void* hwnd)
     if (!s_origProc)
         s_origProc = (WNDPROC)SetWindowLongA(s_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)WindowedProc);
     SizeWindow(640, 480);   // until d3d_SetMode knows the mode
+#ifdef RE_ENHANCEMENTS
+    if (s_fullscreen)
+        SetFullscreen(1);
+#endif
     return DDSCL_NORMAL_;
 }
 

@@ -3,6 +3,7 @@
 #include "re/hook.h"
 #include "dx_glue/d3d.h"
 #include "windowed.h"   // WINDOWED: optional windowed mode (env RE_WINDOWED)
+#include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
 #define g_d3d   RE_GLOBAL(0x0073a500, D3DState)
 #define g_ddraw RE_GLOBAL(0x0072b580, DDrawState)
@@ -53,6 +54,7 @@ void d3d_Flip(void)
         hr = g_d3d.primary->lpVtbl->Flip(g_d3d.primary, NULL, 9);
     if (hr == DDERR_SURFACELOST_)
         g_ddraw.dd4->lpVtbl->RestoreAllSurfaces(g_ddraw.dd4);
+    menuScale_FrontChanged();
     // WINDOWED: the flip swapped the offscreen chain; show its new front in the window.
     if (windowed_Enabled())
         windowed_PresentFlip(g_d3d.flags & D3D_FLAG_VSYNC);
@@ -67,8 +69,8 @@ void __fastcall d3d_Clear(HalDLClear* cmd)
     D3DRECT_ rect;
     rect.x1 = 0;
     rect.y1 = 0;
-    rect.x2 = g_d3d.width;
-    rect.y2 = g_d3d.modeHeight;
+    rect.x2 = menuScale_Width();
+    rect.y2 = menuScale_Height();
     u32 flags = cmd->clearColor != 0;     // D3DCLEAR_TARGET
     if (cmd->clearDepth && g_d3d.useZBuffer)
         flags |= 2;                       // D3DCLEAR_ZBUFFER
@@ -151,6 +153,9 @@ u8 __fastcall d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
     DDSURFACEDESC2 desc;
     IDirectDrawSurface4* surf = back ? g_d3d.backBuffer : g_d3d.primary;
 
+#ifdef RE_ENHANCEMENTS
+    surf = menuScale_BeginLock(surf, back);
+#endif
     desc.dwSize = sizeof(DDSURFACEDESC2);
     if (surf->lpVtbl->Lock(surf, NULL, &desc, 1 /* DDLOCK_WAIT */, NULL) != 0)
         return 0;
@@ -192,6 +197,16 @@ RE_HOOK(0x0057C3B0, d3d_LockFrameBuffer);
 u8 d3d_UnlockFrameBuffer(void)
 {
     IDirectDrawSurface4* surf = g_d3dBackLocked ? g_d3d.backBuffer : g_d3d.primary;
+#ifdef RE_ENHANCEMENTS
+    if (menuScale_LockedSurface()) {
+        surf = menuScale_LockedSurface();
+        u8 ok = surf->lpVtbl->Unlock(surf, NULL) == 0;
+        menuScale_EndLock(g_d3dBackLocked);
+        if (windowed_Enabled() && !g_d3dBackLocked)
+            windowed_Present();
+        return ok;
+    }
+#endif
     // WINDOWED: CPU writes to the front buffer (Fett shell, cursor sprite) are on screen at once in full screen;
     // show them in the window too.
     if (windowed_Enabled()) {
@@ -299,7 +314,7 @@ void d3d_Resume(void)
     if (windowed_Enabled())
         return;
     g_ddraw.dd4->lpVtbl->SetCooperativeLevel(g_ddraw.dd4, g_hMainWnd, 0xc11);
-    g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, g_d3d.width, g_d3d.modeHeight, g_d3d.bpp, 0, 0);
+    g_ddraw.dd4->lpVtbl->SetDisplayMode(g_ddraw.dd4, menuScale_Width(), menuScale_Height(), g_d3d.bpp, 0, 0);
 }
 RE_HOOK(0x0057C2A0, d3d_Resume);
 
@@ -351,8 +366,10 @@ void __fastcall d3d_SetViewport(HalDLViewport* cmd)
     s32 w = (s32)(u16)cmd->x1 - (s32)(u16)cmd->x0 + 1;
     s32 h = (s32)(u16)cmd->y1 - (s32)(u16)cmd->y0 + 1;
     vp.dwSize = sizeof(D3DVIEWPORT2);
-    vp.dwX = (u16)cmd->x0;
-    vp.dwY = (u16)cmd->y0;
+    vp.dwX = menuScale_X((u16)cmd->x0);
+    vp.dwY = menuScale_Y((u16)cmd->y0);
+    w = menuScale_X((u16)cmd->x0 + w) - (s32)vp.dwX;
+    h = menuScale_Y((u16)cmd->y0 + h) - (s32)vp.dwY;
     vp.dwWidth = w;
     vp.dwHeight = h;
     vp.dvClipX = 0.0f;
@@ -376,13 +393,13 @@ void __fastcall d3d_ClearBorders(u16 x0, u16 y0, u16 x1, u16 y1)
     full = saved;
     full.dwX = 0;
     full.dwY = 0;
-    full.dwWidth = g_d3d.width;
-    full.dwHeight = g_d3d.modeHeight;
-    full.dvClipWidth = (f32)g_d3d.width;
-    full.dvClipHeight = (f32)g_d3d.modeHeight;
+    full.dwWidth = menuScale_Width();
+    full.dwHeight = menuScale_Height();
+    full.dvClipWidth = (f32)menuScale_Width();
+    full.dvClipHeight = (f32)menuScale_Height();
     g_d3d.viewport->lpVtbl->SetViewport2(g_d3d.viewport, &full);
 
-    D3DRECT_ r = {x0, y0, (s32)x1 + 1, (s32)y1 + 1};
+    D3DRECT_ r = {menuScale_X(x0), menuScale_Y(y0), menuScale_X((s32)x1 + 1), menuScale_Y((s32)y1 + 1)};
     g_d3d.viewport->lpVtbl->Clear2(g_d3d.viewport, 1, &r, 1 /* D3DCLEAR_TARGET */, 0, 1.0f, 0);
     g_d3d.viewport->lpVtbl->SetViewport2(g_d3d.viewport, &saved);
 }

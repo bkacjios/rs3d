@@ -3,6 +3,7 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\main_frontend.c.
 #include "frontend/common.h"
 #include <stdio.h>
+#include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
 #define g_SavedCheatFlags RE_GLOBAL(0x00704948, u32)
 #define g_HighestLevel    RE_GLOBAL(0x0070495F, u8)
@@ -351,6 +352,10 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         while (sndIsIdle() == 0) {
         }
         Frontend_ApplyScreenMode();
+#ifdef RE_ENHANCEMENTS
+        // the pilot's resolution, which the original uses for missions only
+        menuScale_Request(*(u16*)(g_SavedAppDescriptor + 0x12), *(u16*)(g_SavedAppDescriptor + 0x14));
+#endif
         gsys_ChangeMode(g_AppDescriptorLive + 0x10, g_AppDescriptorLive + 0x2c, g_AppDescriptorLive + 0x1c);
         SongMgr_Stub0(1);
         g_FrontendResGroup = gsys_RegisterResource("data");
@@ -514,6 +519,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
     }
     info->unk_03 = (u8)Frontend_NextState((s8)info->level, (s8)info->craft, 0);
     hal_MemCopy(g_AppDescriptorLive, g_SavedAppDescriptor, 0x4c);
+#ifdef RE_ENHANCEMENTS
+    menuScale_Request(0, 0);
+#endif
     g_FrontendActive = 0;
 }
 RE_HOOK(0x0043C230, Frontend_Run);

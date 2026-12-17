@@ -362,7 +362,11 @@ u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFr
     DS_BUFFERDESC desc;
     memset(&desc, 0, sizeof desc);
     desc.dwSize = 0x14;
-    desc.dwFlags = 0x14000;
+#ifdef RE_ENHANCEMENTS
+    desc.dwFlags = 0x18000;   // GETCURRENTPOSITION2 | GLOBALFOCUS: heard without the focus too
+#else
+    desc.dwFlags = 0x14000;   // GETCURRENTPOSITION2 | STICKYFOCUS
+#endif
     desc.dwBufferBytes = (*rate * 2 * g_dsWaveFormat.nBlockAlign + 0xf) & 0xfffffff0;
     desc.lpwfxFormat = &g_dsWaveFormat;
     if (g_dsIsNT) desc.dwBufferBytes <<= 2;

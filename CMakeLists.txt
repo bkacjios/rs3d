@@ -40,10 +40,13 @@ set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACH
 #   RE_GOG    the two patches of the GOG/Steam EXE: no CD check, no heap damage in the menus after a won mission
 #   RE_FIXES  crash fixes: that menu fix too, and our safer variants (no setjmp/longjmp trick, no uninitialised reads,
 #             null checks where the original crashes)
+#   RE_ENHANCEMENTS  things the original never did: the menus use the resolution chosen in the options,
+#             the game runs on without the focus, Alt+Enter switches full screen
 option(RE_V10 "1.0 behaviour instead of 1.2" OFF)
 option(RE_GOG "the two patches of the GOG/Steam EXE" ${RE_STANDALONE})
 option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDALONE})
-foreach(flag RE_V10 RE_GOG RE_FIXES)
+option(RE_ENHANCEMENTS "improvements the original never had, such as menus at the chosen resolution" ${RE_STANDALONE})
+foreach(flag RE_V10 RE_GOG RE_FIXES RE_ENHANCEMENTS)
     if(${flag})
         add_compile_definitions(${flag})
     endif()

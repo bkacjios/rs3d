@@ -5,8 +5,8 @@ The source builds in two ways:
 
 - `rogue_re.dll`, loaded into the **original** EXE, where it redirects every original function to the new code. Each
   function can be switched off to compare it with the original.
-- `Rogue Squadron RE.exe`, a standalone EXE that needs no hooking (`-DRE_STANDALONE=ON`). **It builds and passes the static
-  checks, but has not been run yet since the game's data became an ordinary linked object.** The data itself still comes
+- `Rogue Squadron RE.exe`, a standalone EXE that needs no hooking (`-DRE_STANDALONE=ON`). It runs the game
+  (menus and missions played). The data itself still comes
   from your own copy of the original EXE at build time; moving it into C is the current work.
 
 You need your own copy of the game. The repository holds no original game data.
@@ -35,8 +35,12 @@ where this code can behave differently from the original.
   the original crashes, reads uninitialised stack or needs the setjmp/longjmp trick. It leaves the CD check on. List:
   `docs/deviations.md`.
 
-  `RE_GOG` and `RE_FIXES` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The three
-  switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF`.
+- `-DRE_ENHANCEMENTS=ON`: things the original never did. So far: the menus use the resolution chosen in the options
+  (`src/dx_glue/menu_scale.c`; the original shows them in 640x480), the game goes on without the focus, and Alt+Enter switches
+  between a window and a borderless full screen (`src/dx_glue/windowed.c`; start in a window with `RE_WINDOWED=1`).
+
+  `RE_GOG`, `RE_FIXES` and `RE_ENHANCEMENTS` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The
+  switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF -DRE_ENHANCEMENTS=OFF`.
 - `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA`: the original chase camera without the frame-rate fix (`src/main/camera.c`); the fix is the default.
 
 ## Layout

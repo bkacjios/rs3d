@@ -9,6 +9,8 @@
 
 #include <string.h>
 #include <windows.h>
+#include "dx_glue/windowed.h"
+#include "re/replay.h"
 
 // ---- COM helpers (all stdcall, 32 bit arguments) -------------------------
 #define VT(o) (*(void***)(o))
@@ -91,6 +93,15 @@ RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 u8 __cdecl gsys_AcquireMouse(void);
 u8 __cdecl gsys_AcquireKeyboard(void);
 
+#ifdef RE_ENHANCEMENTS
+// The game runs on without the focus (dx_glue/windowed.c). The devices cannot be read then: they report that nothing is
+// pressed, so that a key held while switching away does not stay down.
+static int InputUnfocused(void)
+{
+    return windowed_Enabled() && !re_ReplayActive() && GetForegroundWindow() != (HWND)g_hMainWnd;
+}
+#endif
+
 // ======================= mouse ==============================================
 void __cdecl gsys_InitMouse(void)   // 00585ac0
 {
@@ -128,6 +139,15 @@ u8 __cdecl gsys_PollMouse(void)
     g_MouseStateBuf->valid = 0;
     if (g_MouseAcquired == 0)
         return 1;
+#ifdef RE_ENHANCEMENTS
+    if (InputUnfocused()) {
+        g_MouseLost = 1;
+        g_MouseStateBuf->dx = g_MouseStateBuf->dy = g_MouseStateBuf->dz = 0;
+        g_MouseStateBuf->buttons = 0;
+        g_MouseStateBuf->valid = 1;
+        return 1;
+    }
+#endif
     if (g_MouseLost != 0) {
         g_MouseLost = gsys_AcquireMouse() == 0;
         if (g_MouseLost)
@@ -215,6 +235,15 @@ u8 __cdecl gsys_PollKeyboard(void)
     kb->valid = 0;
     if (g_KeyboardAcquired == 0)
         return 1;
+#ifdef RE_ENHANCEMENTS
+    if (InputUnfocused()) {
+        g_KeyboardLost = 1;
+        memset(kb->keys, 0, sizeof kb->keys);
+        kb->charCount = 0;
+        kb->valid = 1;
+        return 1;
+    }
+#endif
     if (g_KeyboardLost != 0) {
         g_KeyboardLost = gsys_AcquireKeyboard() == 0;
         if (g_KeyboardLost)
@@ -224,6 +253,16 @@ u8 __cdecl gsys_PollKeyboard(void)
         g_KeyboardLost = gsys_AcquireKeyboard() == 0;
         return 1;
     }
+#ifdef RE_ENHANCEMENTS
+    // Alt+Enter switches full screen: the game does not see that Enter (nor the one on the keypad) until it is released.
+    static u8 hideEnter;
+    if (!((keys[0x1c] | keys[0x9c]) & 0x80))
+        hideEnter = 0;
+    else if ((keys[0x38] | keys[0xb8]) & 0x80)
+        hideEnter = 1;
+    if (hideEnter)
+        keys[0x1c] = keys[0x9c] = 0;
+#endif
     for (s32 i = 0; i < 0x100; i++)
         g_KeyboardStateBuf->keys[i] = (keys[i] >> 7) & 1;
     g_KeyboardStateBuf->valid = 1;
@@ -290,6 +329,18 @@ u8 __cdecl gsys_PollJoysticks(void)
         g_JoystickStateBuf[i].valid = 0;
     for (s32 p = 0; p < (s32)g_JoystickCount; p++) {
         GsysJoystick* j = &g_Joysticks[p];
+#ifdef RE_ENHANCEMENTS
+        if (InputUnfocused()) {
+            GsysJoystickState* idle = &g_JoystickStateBuf[p];
+            j->lost = 1;
+            memset(idle, 0, sizeof *idle);
+            idle->axisMask = j->axisMask;
+            for (s32 k = 0; k < 4; k++)
+                idle->pov[k] = (s16)0xffff;
+            idle->valid = 1;
+            continue;
+        }
+#endif
         if (j->lost) {
             j->lost = (gsys_AcquireJoystick(p) == 0);
             if (j->lost)

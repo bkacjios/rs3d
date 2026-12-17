@@ -70,6 +70,16 @@ the dead spin-direction else branch.
 src/main/camera.c (Camera speed controller and look-back blend): the frame-rate fix is the default; `-DRE_ORIGINAL_CAMERA`
 (CMAKE_C_FLAGS) selects the complete original in both places (lines ~51 and ~268, `#ifdef RE_ORIGINAL_CAMERA`). Not part of RE_FIXES.
 
+## RE_ENHANCEMENTS: things the original never did
+
+ON by default in the standalone EXE, OFF in the hook DLL.
+
+| what | original | RE_ENHANCEMENTS |
+|---|---|---|
+| menu resolution (src/dx_glue/menu_scale.c) | all menus run in 640x480, the chosen resolution is for missions | the Direct3D backend scales the 640x480 menus to the chosen resolution; 3D scenes are drawn at full resolution, the 2D shell is stretched. A change in the options applies at once. Not with Glide |
+| losing the focus (src/dx_glue/windowed.c, src/gsys/gsys_input_di.c, src/musyx/ds.c) | the game and the sound pause | the game goes on, input reads as idle |
+| display (src/dx_glue/windowed.c) | exclusive full screen | borderless full screen in 4:3 or a window, switched with Alt+Enter. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` is the original mode (which still pauses) |
+
 ## Still different (defined value kept, reason)
 
 | file:line | function | difference | class | reason |

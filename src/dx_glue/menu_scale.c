@@ -1,0 +1,195 @@
+// RE_ENHANCEMENTS: menus at the resolution chosen in the options. Not original code.
+//
+// The original runs every menu in 640x480 (table 0x5f0f40) and uses the chosen resolution only in missions. Menu positions,
+// artwork and the shell's frame buffer code are all written for 640x480, so here the game goes on seeing a 640x480 mode and
+// only the Direct3D backend knows the real size:
+//   3D scenes and sprites  the screen vertices, viewports and clears are scaled, so they are drawn at full resolution;
+//   the 2D shell           draws into a 640x480 surface in system memory (s_soft) in place of the front buffer. At each unlock it
+//                          is copied to s_copy, a surface of the same size the card can stretch smoothly, and from there to
+//                          the front buffer.
+// g_d3d.width / modeHeight and the g_hal sizes stay the game's 640x480. Glide is not scaled.
+#include "dx_glue/menu_scale.h"
+
+#ifdef RE_ENHANCEMENTS
+#include <windows.h>
+#include <string.h>
+#include "windowed.h"
+
+#define g_d3d           g_menuScaleD3D
+#define g_ddraw         RE_GLOBAL(0x0072b580, DDrawState)
+#define g_halDriverType RE_GLOBAL(0x00790830, u8)
+#define g_videoMutex    RE_GLOBAL(0x00657CB4, HANDLE)   // Pcvidi.c: held around every shell access to the frame buffer
+
+u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync);
+
+enum { DDSCAPS_OFFSCREENPLAIN_ = 0x40, DDSCAPS_SYSTEMMEMORY_ = 0x800, DDSCAPS_VIDEOMEMORY_ = 0x4000, DDBLT_WAIT_ = 0x01000000 };
+enum { DDERR_SURFACELOST__ = (int)0x887601C2 };
+
+static s32 s_wantW, s_wantH;             // requested real size, 0 = the size the game asks for
+static s32 s_realW, s_realH;             // size of the current surfaces
+static f32 s_scaleX = 1.0f, s_scaleY = 1.0f;
+static int s_scaled;
+static IDirectDrawSurface4 *s_soft, *s_copy;
+static u32 s_softW, s_softH, s_softBpp, s_softGreen;
+static int s_stale = 1;                  // the front buffer is newer than s_soft
+static IDirectDrawSurface4* s_locked;
+
+void menuScale_Request(u32 width, u32 height)
+{
+    s_wantW = (s32)width;
+    s_wantH = (s32)height;
+}
+
+int menuScale_Pick(s32 width, s32 height)
+{
+    // never smaller than what the menu was made for
+    int scale = s_wantW > width && s_wantH > height;
+    s32 w = scale ? s_wantW : width, h = scale ? s_wantH : height;
+    int changed = w != s_realW || h != s_realH;
+    s_realW = w;
+    s_realH = h;
+    s_scaled = scale;
+    s_scaleX = (f32)w / (f32)width;
+    s_scaleY = (f32)h / (f32)height;
+    if (changed)
+        s_stale = 1;
+    return changed;
+}
+
+s32 menuScale_Width(void) { return s_realW; }
+s32 menuScale_Height(void) { return s_realH; }
+s32 menuScale_X(s32 x) { return s_scaled ? (s32)((f32)x * s_scaleX) : x; }
+s32 menuScale_Y(s32 y) { return s_scaled ? (s32)((f32)y * s_scaleY) : y; }
+void menuScale_FrontChanged(void) { s_stale = 1; }
+
+void menuScale_Verts(D3DTLVERTEX* v, u32 count)
+{
+    if (!s_scaled)
+        return;
+    for (u32 i = 0; i < count; i++) {
+        v[i].sx *= s_scaleX;
+        v[i].sy *= s_scaleY;
+    }
+}
+
+static HRESULT_ Copy(IDirectDrawSurface4* dst, IDirectDrawSurface4* src)
+{
+    HRESULT_ hr = dst->lpVtbl->Blt(dst, NULL, src, NULL, DDBLT_WAIT_, NULL);
+    if (hr == DDERR_SURFACELOST__) {
+        g_ddraw.dd4->lpVtbl->RestoreAllSurfaces(g_ddraw.dd4);
+        hr = dst->lpVtbl->Blt(dst, NULL, src, NULL, DDBLT_WAIT_, NULL);
+    }
+    return hr;
+}
+
+// Between surfaces of different size, through s_copy if there is one.
+static void Stretch(IDirectDrawSurface4* dst, IDirectDrawSurface4* src)
+{
+    if (s_copy && Copy(s_copy, src) == 0 && Copy(dst, s_copy) == 0)
+        return;
+    Copy(dst, src);
+}
+
+static void Free(IDirectDrawSurface4** s)
+{
+    if (*s)
+        (*s)->lpVtbl->Release(*s);
+    *s = NULL;
+}
+
+// s_soft and s_copy in the game's size and the front buffer's pixel format.
+static int EnsureSurfaces(IDirectDrawSurface4* like)
+{
+    DDSURFACEDESC2 desc;
+    memset(&desc, 0, sizeof desc);
+    desc.dwSize = sizeof desc;
+    if (like->lpVtbl->GetSurfaceDesc(like, &desc) != 0)
+        return 0;
+    DDPIXELFORMAT pf = desc.ddpfPixelFormat;
+    u32 w = (u32)(s32)g_d3d.width, h = (u32)(s32)g_d3d.modeHeight;
+    if (s_soft && s_softW == w && s_softH == h && s_softBpp == pf.dwRGBBitCount && s_softGreen == pf.dwGBitMask)
+        return 1;
+    Free(&s_copy);
+    Free(&s_soft);
+    memset(&desc, 0, sizeof desc);
+    desc.dwSize = sizeof desc;
+    desc.dwFlags = 0x1007;   // CAPS | HEIGHT | WIDTH | PIXELFORMAT
+    desc.dwWidth = w;
+    desc.dwHeight = h;
+    desc.ddpfPixelFormat = pf;
+    desc.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN_ | DDSCAPS_SYSTEMMEMORY_;
+    HRESULT_ hr = g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &s_soft, NULL);
+    if (hr) {
+        re_Log("menu scale: CreateSurface failed %08x\n", (u32)hr);
+        s_soft = NULL;
+        return 0;
+    }
+    desc.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN_ | DDSCAPS_VIDEOMEMORY_;
+    if (g_ddraw.dd4->lpVtbl->CreateSurface(g_ddraw.dd4, &desc, &s_copy, NULL) != 0)
+        s_copy = NULL;       // works without, less smooth
+    s_softW = w;
+    s_softH = h;
+    s_softBpp = pf.dwRGBBitCount;
+    s_softGreen = pf.dwGBitMask;
+    s_stale = 1;
+    return 1;
+}
+
+IDirectDrawSurface4* menuScale_BeginLock(IDirectDrawSurface4* surf, int back)
+{
+    s_locked = NULL;
+    if (!s_scaled || !EnsureSurfaces(surf))
+        return surf;
+    if (back || s_stale) {
+        Stretch(s_soft, surf);
+        s_stale = back != 0;   // s_soft now holds the back buffer: read the front again next time
+    }
+    return s_locked = s_soft;
+}
+
+IDirectDrawSurface4* menuScale_LockedSurface(void) { return s_locked; }
+
+void menuScale_EndLock(int back)
+{
+    if (s_locked && !back)   // the back buffer is only read (hal_CaptureScreen)
+        Stretch(g_d3d.primary, s_locked);
+    s_locked = NULL;
+}
+
+// The pilot's resolution is applied when a pilot logs in or leaves the options, in the middle of the shell loop. Only the
+// backend changes mode: the shell keeps its 640x480 picture, and everything else is set up again when the shell is left.
+void menuScale_ShellUpdate(u32 width, u32 height)
+{
+    if (g_halDriverType != 1 || ((s32)width == s_wantW && (s32)height == s_wantH))
+        return;
+    // The cursor sprite is drawn from a timer thread.
+    if (g_videoMutex)
+        WaitForSingleObject(g_videoMutex, INFINITE);
+    s32 oldW = s_wantW, oldH = s_wantH;
+    s16 w = g_d3d.width, h = g_d3d.height, top = g_d3d.borderTop, bottom = g_d3d.borderBottom;
+    u32 bpp = g_d3d.bpp, vsync = (g_d3d.flags >> 1) & 1;
+    // The picture on screen, to show it again in the new size.
+    int kept = EnsureSurfaces(g_d3d.primary);
+    if (kept && s_stale)
+        Stretch(s_soft, g_d3d.primary);
+    else if (kept && !s_scaled)
+        Copy(s_soft, g_d3d.primary);
+    menuScale_Request(width, height);
+    if (!d3d_SetMode(w, h, bpp, top, bottom, vsync)) {
+        re_Log("menu scale: %ux%u failed, back to %dx%d\n", width, height, oldW, oldH);
+        g_d3d.width = -1;      // nothing left to release
+        menuScale_Request(0, 0);
+        d3d_SetMode(w, h, bpp, top, bottom, vsync);
+        menuScale_Request(width, height);   // do not try again until the setting changes
+    }
+    if (kept) {
+        s_locked = s_soft;
+        menuScale_EndLock(0);
+        s_stale = 0;
+        if (windowed_Enabled())
+            windowed_Present();
+    }
+    if (g_videoMutex)
+        ReleaseMutex(g_videoMutex);
+}
+#endif

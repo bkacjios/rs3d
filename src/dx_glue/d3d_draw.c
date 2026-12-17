@@ -4,6 +4,7 @@
 #include <string.h>
 #include "re/hook.h"
 #include "dx_glue/d3d.h"
+#include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
 #define g_d3d          RE_GLOBAL(0x0073a500, D3DState)
 #define g_halWidth     RE_GLOBAL(0x007907e0, s16)
@@ -184,6 +185,7 @@ void __fastcall d3d_DrawRect2D(u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0,
         c[0] = rgba[2];
         c[3] = g_d3d.invertAlpha ? (u8)(0xff - rgba[3]) : rgba[3];
     }
+    menuScale_Verts(q, 4);
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, q, 4,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
@@ -225,6 +227,7 @@ void __fastcall d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 gouraud
     }
     if (!gouraud)
         t[0].color = t[1].color = t[2].color = g_d3d.flatColor;
+    menuScale_Verts(t, 3);
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLELIST_, D3DFVF_TLVERTEX_, t, 3,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
@@ -370,6 +373,7 @@ void __fastcall d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 gou
     }
     if (!gouraud)
         t[0].color = t[1].color = t[2].color = t[3].color = g_d3d.flatColor;
+    menuScale_Verts(t, 4);
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, t, 4,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
@@ -567,6 +571,7 @@ void __fastcall d3d_ClipTriangle(u8 textured, u8 gouraud)
     }
     for (u32 i = 0; i < count; i++)
         g_clipOut[i] = tl[dst[i]];
+    menuScale_Verts(g_clipOut, count);
     g_d3d.device->lpVtbl->DrawPrimitive(g_d3d.device, D3DPT_TRIANGLEFAN_, D3DFVF_TLVERTEX_, g_clipOut, count,
                                         D3DDP_NOCLIP_NOLIGHT_);
 }
