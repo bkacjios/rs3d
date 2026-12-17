@@ -168,6 +168,8 @@ RE_HOOK(0x0044923E, Bridge_CheckExit);
 u32 __cdecl Level_GetCraftMask(u32 level);
 #ifdef RE_V10
 #define BR_CRAFT_MASK(m) (m)                  // the masks of 1.0 have no Naboo bit
+#elif defined(RE_ENHANCEMENTS)
+#define BR_CRAFT_MASK(m) (m)                  // the Naboo starfighter too, with its own icon (naboo_blueprint.h)
 #else
 #define BR_CRAFT_MASK(m) ((m) & ~0x100u)      // the bridge never shows the Naboo starfighter
 #endif
@@ -294,6 +296,29 @@ RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 #define g_ShipScaleY    RE_ARRAY(0x005F2510, f32)         // [9]
 #define g_ShipSlotPos   RE_ARRAY(0x005F2538, s16)         // [8 icons-1][8 slots][x,y] icon layout per count
 
+#if defined(RE_ENHANCEMENTS) && !defined(RE_V10)
+#include "frontend/naboo_blueprint.h"
+
+// Puts the Naboo starfighter's picture into the second copy of the X-wing's (same size, 4 bits per pixel).
+static void Bridge_DrawNabooIcon(HalTexInfo* tex)
+{
+    if (tex->width != NABOO_BLUEPRINT_W || tex->height != NABOO_BLUEPRINT_H)
+        return;
+    u8* out = tex->mip[0];
+    for (u32 y = 0; y < NABOO_BLUEPRINT_H; y++) {
+        for (u32 x = 0; x < NABOO_BLUEPRINT_W; x++) {
+            char c = k_nabooBlueprint[y][x < NABOO_BLUEPRINT_W / 2 ? x : NABOO_BLUEPRINT_W - 1 - x];
+            u8 v = (u8)(c == '.' ? 0 : c <= '9' ? c - '0' : c - 'a' + 10);
+            if (x & 1)
+                *out++ |= v;
+            else
+                *out = (u8)(v << 4);
+        }
+    }
+    memcpy(tex->name, "naboo", 6);   // was "xwing"
+}
+#endif
+
 // 0044a0e4: load the nine craft icon bitmaps "blueprints/<name>" (xwing ... t16, xwing), make a
 // material of each and a one-glyph layer (scale from the 005f24e8/005f2510 tables, alpha 0xff)
 // in the bridge pool. The icon record is relocated in place and freed again after the material
@@ -309,6 +334,10 @@ void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
         BR_ASSERT(data != NULL, "tmp", 0x478);
         HalTexInfo* tex = (HalTexInfo*)((u8*)data + 4);
         Bitmap_Relocate(tex, (s32)tex);
+#if defined(RE_ENHANCEMENTS) && !defined(RE_V10)
+        if (i == 8)
+            Bridge_DrawNabooIcon(tex);
+#endif
 #ifdef RE_FIXES
         HalMaterial mat = {};   // RE_FIXES: zeroed; the original leaves all but the flags and name uninitialised
 #else
