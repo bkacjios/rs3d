@@ -23,7 +23,6 @@ u32* __cdecl Resolution_Table(void);   // pc_profile.c
 bool __cdecl Profile_LoadCurrent(void);
 u32 __cdecl Resolution_Nearest(u32 id);
 RE_FUNC(0x00587FF0, u8, __cdecl, gsys_IsQuitRequested, (void));
-s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value);   // game_settings.c
 #define g_Resolutions     ((u32(*)[3])Resolution_Table())
 #else
 #define g_Resolutions     ((u32(*)[3])RE_ADDR(0x00603520))                // {width, height, id}, ends with width 0
@@ -31,7 +30,7 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value);   // 
 #define g_ResolutionMask  RE_GLOBAL(0x007035CC, u16)             // bit id set = mode usable
 #ifdef RE_ENHANCEMENTS
 static u8 s_resolutionUsable[129];      // by row: the list is longer than g_ResolutionMask
-#define RES_USABLE(row)      (s_resolutionUsable[row])
+#define RES_USABLE(row)      (s_resolutionUsable[row] && Shell_IsAllowedResolution(g_Resolutions[row][2]))
 #define RES_SET_USABLE(row)  (s_resolutionUsable[row] = 1)
 #else
 #define RES_USABLE(row)      (g_ResolutionMask & (1 << g_Resolutions[row][2]))
@@ -218,16 +217,41 @@ void __cdecl Shell_PlaySoundTest(s32 channel, u8 volume, s32 arg)
 RE_HOOK(0x004DBBC5, Shell_PlaySoundTest);
 
 #ifdef RE_ENHANCEMENTS
+// Those below 640x480 need the passcode USEDAFORCE. The original looks at it only when the game starts, here it counts from the
+// next visit of the video page. The current choice stays in the list without it: the page's script has to find it.
+static bool Shell_IsAllowedResolution(u32 id)
+{
+    return id > 4 || (g_GameInfo.progressFlags & 0x40000000) != 0 || id == g_Settings.resolutionId;
+}
+
+u32 __cdecl Shell_CountResolutions(void)
+{
+    u32 n = 0;
+    for (s32 r = 0; g_Resolutions[r][0] != 0; r++)
+        n += RES_USABLE(r) ? 1 : 0;
+    return n;
+}
+
 // The video page stores a new resolution only when the player leaves it. Its script asks for the id of the one just picked,
 // last of all after a search through the list: once the questions stop, that is the choice.
 static u32 s_pickedId, s_pickedTime;
+static bool s_picked;
 static void Shell_ApplyPickedResolution(void)
 {
-    if (s_pickedId == 0 || GetTickCount() - s_pickedTime < 100)
+    if (!s_picked || GetTickCount() - s_pickedTime < 100)
         return;
-    if (g_CurrentPlayer >= 0 && s_pickedId != g_Settings.resolutionId)
-        Game_SetSetting(3, 0, 0, 0, s_pickedId);
-    s_pickedId = 0;
+    // Not with Game_SetSetting: that applies all of g_Settings, which does not have what the player has changed on the other
+    // pages yet, so the volumes would go back to the saved ones.
+    for (s32 r = 0; g_CurrentPlayer >= 0 && g_Resolutions[r][0] != 0; r++) {
+        if (g_Resolutions[r][2] == s_pickedId && s_pickedId != g_Settings.resolutionId) {
+            g_Settings.resolutionId = s_pickedId;
+            RE_GLOBAL(0x00602CCC, u8) = 0;       // g_SettingsClean
+            RE_GLOBAL(0x00703592, u16) = (u16)g_Resolutions[r][0];   // g_VideoWidth
+            RE_GLOBAL(0x00703594, u16) = (u16)g_Resolutions[r][1];   // g_VideoHeight
+            break;
+        }
+    }
+    s_picked = false;
 }
 
 // The pilot's file is read only at the login, so the opening movies and the first menus would run in 640x480. At the start
@@ -268,6 +292,7 @@ u32 __cdecl Shell_GetResolution(s32 index, char* text, u32* id)
                 if (text == NULL && id != NULL) {   // select_res of the video page, or its search for the current one
                     s_pickedId = g_Resolutions[i][2];
                     s_pickedTime = GetTickCount();
+                    s_picked = true;
                 }
 #endif
                 break;

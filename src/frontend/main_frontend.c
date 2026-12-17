@@ -345,6 +345,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
     bool introPlayed = false;
     g_FrontendState = startState;
     g_FrontendActive = 1;
+#ifdef RE_ENHANCEMENTS
+    menuScale_LeaveMission((u16*)(g_AppDescriptorLive + 0x12), (u16*)(g_AppDescriptorLive + 0x14));
+#endif
     hal_MemCopy(g_SavedAppDescriptor, g_AppDescriptorLive, 0x4c);
     Input_ClearMenuKeys();
     for (;;) {
@@ -520,7 +523,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
     info->unk_03 = (u8)Frontend_NextState((s8)info->level, (s8)info->craft, 0);
     hal_MemCopy(g_AppDescriptorLive, g_SavedAppDescriptor, 0x4c);
 #ifdef RE_ENHANCEMENTS
-    menuScale_Request(0, 0);
+    menuScale_EnterMission((u16*)(g_AppDescriptorLive + 0x12), (u16*)(g_AppDescriptorLive + 0x14));
 #endif
     g_FrontendActive = 0;
 }

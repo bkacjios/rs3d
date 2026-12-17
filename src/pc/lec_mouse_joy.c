@@ -10,6 +10,9 @@
 #include "gsys/base.h"
 #include "gsys/input.h"
 #include "Libs/insane/source/insane.h"
+#include "dx_glue/menu_scale.h"
+#include "dx_glue/windowed.h"
+#include "re/replay.h"
 
 #include <stdarg.h>
 
@@ -318,6 +321,36 @@ void __cdecl MouseMod_SetPosition(s32 x, s32 y, s32 buttons);
 s32 __cdecl MouseMod_Poll(void) { return MouseMod_Update(); }   // 004e95be: passes Update's result through
 RE_HOOK(0x004E95BE, MouseMod_Poll);
 
+#ifdef RE_ENHANCEMENTS
+// The shell's cursor is where the system cursor is, in place of adding up DirectInput's deltas: the mouse need not be confined
+// to the window and moves at the desktop's speed. Beside the picture it stays at the edge. A button counts only if it was
+// pressed over the window, not on its caption.
+static void FollowSystemCursor(s32* nx, s32* ny, GsysMouseState* src)
+{
+    static int pressedInside;
+    s32 cx, cy, cw, ch, x, y, w, h;
+    int inside;
+    if (!windowed_Enabled() || re_ReplayActive())
+        return;
+    if (!windowed_CursorPos(&cx, &cy, &cw, &ch, &inside)) {
+        pressedInside = 0;
+        src->buttons = 0;
+        return;
+    }
+    windowed_FitPicture(cw, ch, menuScale_Width(), menuScale_Height(), &x, &y, &w, &h);
+    if (w > 0 && h > 0) {
+        cx = cx < x ? x : cx >= x + w ? x + w - 1 : cx;
+        cy = cy < y ? y : cy >= y + h ? y + h - 1 : cy;
+        *nx = (cx - x) * g_MouseClampW / w;
+        *ny = (cy - y) * g_MouseClampH / h;
+    }
+    if (src->buttons == 0)
+        pressedInside = inside;
+    else if (!pressedInside)
+        src->buttons = 0;
+}
+#endif
+
 // 004e95c8: folds the polled mouse state into the cursor position (clamped to the screen) and
 // moves the sprite. Returns 1 when something moved or a button is down.
 s32 __cdecl MouseMod_Update(void)
@@ -337,6 +370,9 @@ s32 __cdecl MouseMod_Update(void)
             } else {
                 g_MouseMoved = 0;
             }
+#ifdef RE_ENHANCEMENTS
+            FollowSystemCursor(&nx, &ny, src);
+#endif
             if (nx < 0)
                 nx = 0;
             else if (nx >= g_MouseClampW)

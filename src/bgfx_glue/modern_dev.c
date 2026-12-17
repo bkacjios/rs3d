@@ -550,11 +550,15 @@ u8 modern_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBotto
         if (!s_soft)
             return 0;
     }
+    const s32 oldW = s_w, oldH = s_h;
     s_w = w;
     s_h = h;
     s_samples = g_modernOptions.samples;
     windowed_Resize((u32)w, (u32)h);
-    modern_ResetState();
+    if (sameMode)                         // perhaps in the middle of a mission, which goes on with its states
+        modern_ScaleView(oldW, oldH);
+    else
+        modern_ResetState();
     Call(ResizeJob, NULL);
     re_Log("modern: %dx%d, drawn in %dx%d, antialiasing %d\n", width, modeHeight, s_w, s_h, s_samples);
     return 1;
@@ -600,6 +604,8 @@ void modern_Flip(void)
     Call(FlipJob, NULL);
     s_stale = 1;
     MaybeShot();
+    if (modern_SizePending())
+        modern_ShellResize();
 }
 
 void modern_Submit(const D3DTLVERTEX* verts, u32 vertCount, ModernDraw* draws, u32 drawCount)
@@ -671,6 +677,15 @@ u8 modern_UnlockFrameBuffer(void)
 int modern_OptionsPending(void)
 {
     return s_samples != g_modernOptions.samples;
+}
+
+int modern_SizePending(void)
+{
+#ifdef RE_ENHANCEMENTS
+    return s_up && menuScale_Outdated(s_mode.width, (s32)s_mode.height + s_mode.top + s_mode.bottom);
+#else
+    return 0;
+#endif
 }
 
 int modern_Antialiasing(void)

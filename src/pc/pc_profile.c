@@ -51,13 +51,15 @@ RE_FUNC(0x004668B5, void, __cdecl, Ctrl_SetBindings,
 // The sizes the system reports for the monitor, smallest first, and always 640x480 and the size of the desktop. The four
 // original sizes keep their ids, the others have width << 16 | height: a pilot's choice does not depend on the list. One
 // that is not reported on this monitor becomes the next smaller one.
+// The original's sizes below 640x480 (ids 0 to 4) are in the list too, reported or not, but can only be chosen with the
+// passcode USEDAFORCE (pc_shell_fett.c). Without 320x400, which needs pixels twice as wide as high.
 enum { MAX_RESOLUTIONS = 128 };
 static u32 s_resolutions[MAX_RESOLUTIONS + 1][3];
 static u32 s_resolutionCount;
 
 static void Resolution_Add(u32 w, u32 h)
 {
-    if (w < 640 || h < 480 || w < h || w > 0x7fff || s_resolutionCount == MAX_RESOLUTIONS)
+    if (w < h || w > 0x7fff || s_resolutionCount == MAX_RESOLUTIONS)
         return;
     u32 at = 0;
     while (at < s_resolutionCount && (s_resolutions[at][0] < w || (s_resolutions[at][0] == w && s_resolutions[at][1] < h)))
@@ -78,20 +80,23 @@ static void Resolution_Add(u32 w, u32 h)
 u32* __cdecl Resolution_Table(void)
 {
     if (s_resolutionCount == 0) {
+        for (const u32* old = (const u32*)RE_ADDR(0x00603520); old[0] != 0 && old[2] <= 4; old += 3)
+            Resolution_Add(old[0], old[1]);
         Resolution_Add(640, 480);
         Resolution_Add((u32)GetSystemMetrics(SM_CXSCREEN), (u32)GetSystemMetrics(SM_CYSCREEN));
         DEVMODEA dm;
         memset(&dm, 0, sizeof dm);
         dm.dmSize = sizeof dm;
         for (DWORD i = 0; EnumDisplaySettingsA(NULL, i, &dm); i++)
-            Resolution_Add(dm.dmPelsWidth, dm.dmPelsHeight);
-        re_Log("%u resolutions reported\n", s_resolutionCount);
+            if (dm.dmPelsWidth >= 640 && dm.dmPelsHeight >= 480)
+                Resolution_Add(dm.dmPelsWidth, dm.dmPelsHeight);
+        re_Log("%u resolutions\n", s_resolutionCount);
     }
     return s_resolutions[0];
 }
 #define g_Resolutions     (Resolution_Table())
 
-// id if it is in the list, else the id of the largest entry that is no larger.
+// id if it is in the list, else the id of the largest entry that is no larger, from 640x480 on.
 u32 __cdecl Resolution_Nearest(u32 id)
 {
     u32 w = id >> 16, h = id & 0xffff;
@@ -101,11 +106,11 @@ u32 __cdecl Resolution_Nearest(u32 id)
             h = old[1];
         }
     const u32* t = Resolution_Table();
-    u32 best = t[2];
+    u32 best = 5;                        // 640x480
     for (; t[0] != 0; t += 3) {
         if (t[2] == id)
             return id;
-        if (t[0] <= w && t[1] <= h)
+        if (t[2] > 4 && t[0] <= w && t[1] <= h)
             best = t[2];
     }
     return best;

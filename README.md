@@ -37,13 +37,14 @@ where this code can behave differently from the original.
 
 - `-DRE_ENHANCEMENTS=ON`: things the original never did. So far: the menus use the resolution chosen in the options
   (`src/dx_glue/menu_scale.c`; the original shows them in 640x480), the game goes on without the focus, and Alt+Enter switches
-  between a window and a borderless full screen (`src/dx_glue/windowed.c`; start in a window with `RE_WINDOWED=1`). The options
+  between a window and a borderless full screen (`src/dx_glue/windowed.c`; start in a window with `RE_WINDOWED=1`). The mouse is
+  captured only during missions. The options
   list the resolutions that the system reports and apply them at once, wide ones show more to the sides in missions, and sound is
   queued 100 ms ahead instead of 680.
 - `-DRE_MODERN_RENDERER=ON` (standalone only, default OFF, in progress): a third video driver beside Glide and Direct3D 6, on
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
   `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also
-  gets antialiasing and texture filtering. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
+  gets antialiasing, texture filtering and the choice of window, borderless or full screen. The audio page gets a master volume. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
 - `-DRE_SDL=ON` (standalone with `RE_MODERN_RENDERER`, which it turns on; default OFF, in progress): SDL3 in place of the old
   Windows interfaces, sharing code with the native Linux build (`src/sdl/`). So far: the settings are in `rogue_re.ini` in the
   game's folder in place of the registry (the first start copies what the registry has), and the game reads `DATA` from its own
@@ -96,7 +97,7 @@ cmake --build build-linux                                 # -> build-linux/rogue
 cd <the game's folder> && <repo>/build-linux/rogue_squadron_re    # or name the folder in RE_GAME_DIR
 ```
 
-It starts in full screen, with `RE_WINDOWED=1` in a window; Alt+Enter switches. `-v vulkan` or `-v opengl` picks the renderer.
+It starts borderless over the whole screen or as chosen on the video page, with `RE_WINDOWED=1` in a window; Alt+Enter switches. `-v vulkan` or `-v opengl` picks the renderer.
 What the Windows version keeps in the registry is in `rogue_re.ini` in the game's folder.
 
 ## Run

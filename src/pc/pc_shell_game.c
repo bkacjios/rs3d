@@ -31,7 +31,19 @@ char* __cdecl Shell_GetVideoDeviceName()
 }
 RE_HOOK(0x004DBB95, Shell_GetVideoDeviceName);
 
-u32 __cdecl Shell_GetVideoModeCount() { return g_VideoModeCount; }   // 004dbc42
+#ifdef RE_ENHANCEMENTS
+u32 __cdecl Shell_CountResolutions(void);   // pc_shell_fett.c
+#endif
+
+// 004dbc42
+u32 __cdecl Shell_GetVideoModeCount()
+{
+#ifdef RE_ENHANCEMENTS
+    return Shell_CountResolutions();
+#else
+    return g_VideoModeCount;
+#endif
+}
 RE_HOOK(0x004DBC42, Shell_GetVideoModeCount);
 
 // 004dbcff: text of the index-th unlocked passcode. The mask is the 35 bit

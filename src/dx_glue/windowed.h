@@ -5,7 +5,19 @@
 #include "dx_glue/d3d.h"
 
 int windowed_Enabled(void);                     // env RE_WINDOWED=1 (read once)
-int windowed_Fullscreen(void);                  // borderless over the whole screen
+int windowed_Fullscreen(void);                  // over the whole screen, borderless or not
+enum { DISPLAY_WINDOW, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN, DISPLAYS };   // RE_ENHANCEMENTS
+#ifdef RE_ENHANCEMENTS
+int windowed_Display(void);                     // one of these
+int windowed_ClientSize(u32* w, u32* h);        // what the pictures are to fill, once the player is done with a change; 0: not in a window
+void windowed_SetDisplay(int display);          // change and save it
+int windowed_CanSwitchMode(void);               // DISPLAY_FULLSCREEN is more than DISPLAY_BORDERLESS
+#else
+static inline int windowed_ClientSize(u32* w, u32* h) { (void)w, (void)h; return 0; }
+static inline int windowed_Display(void) { return DISPLAY_WINDOW; }
+static inline void windowed_SetDisplay(int display) { (void)display; }
+static inline int windowed_CanSwitchMode(void) { return 0; }
+#endif
 u32 windowed_Setup(void* hwnd);                 // restyle + subclass the main window; returns DDSCL_NORMAL
 HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 bpp, IDirectDrawSurface4** front);
 void windowed_SetPictureSize(u32 width, u32 height); // the window's size, if not that of the surfaces (wide screens)
@@ -14,7 +26,10 @@ void windowed_PresentFlip(u32 vsync);           // after the (offscreen) Flip: p
 void windowed_Present(void);                    // after a CPU write to the front buffer (Fett shell, cursor)
 void windowed_Resize(u32 width, u32 height);    // the window, to a picture of this size
 void windowed_FitPicture(s32 clientW, s32 clientH, s32 srcW, s32 srcH, s32* x, s32* y, s32* w, s32* h);
+void windowed_CaptureMouse(int on);             // RE_ENHANCEMENTS: keep the system cursor in the window (missions)
+int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside); // system cursor in the client area of w x h; 0: no focus
 void windowed_Pace(void);                       // wait for the next refresh
+void windowed_WaitFrame(f32 seconds);           // RE_ENHANCEMENTS: wait until this long after the last call's frame
 int  windowed_ShotDue(void);                    // RE_SHOT: the second that is due, or -1
 void windowed_SaveShot(int sec, const u32* rgba, u32 width, u32 height);
 void windowed_WriteBmp(int sec, const u8* bgr, u32 w, u32 h);   // 24 bit, bottom row first

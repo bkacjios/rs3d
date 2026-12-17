@@ -32,6 +32,7 @@ u8   modern_RenderFrame(u8* dl);
 void modern_SetFogColor(u8 r, u8 g, u8 b);
 void modern_SetFogRange(f32 start, f32 density);
 void modern_ResetState(void);         // new mode: the states a new Direct3D device has
+void modern_ScaleView(s32 oldW, s32 oldH);              // the pictures have another size, the mode is the same
 int  modern_AllocVerts(void);
 void modern_FreeVerts(void);
 
@@ -59,8 +60,14 @@ void modern_LoadOptions(void);
 int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video page; -1: none
 void modern_ForgetDevice(void);                         // it does not work
 s32  modern_GetOption(s32 what, u32* out);
-s32  modern_NextOption(s32 what);
+s32  modern_SetOption(s32 what, s32 value);
+int  modern_SavedDisplay(int other);                     // DISPLAY_... (dx_glue/windowed.h); other: none is saved
+void modern_SaveDisplay(int display);
+void modern_SavedWindow(u32* w, u32* h, int* maximized); // unchanged if none is saved
+void modern_SaveWindow(u32 w, u32 h, int maximized);    // w 0: the size stays
+s32  modern_MasterVolume(void);                         // 0 to 127
 const char* modern_OptionHelp(const char* button);      // explanation line, NULL: not one of ours
+int  modern_SizePending(void);                          // nor the window (menu_scale.c)
 int  modern_OptionsPending(void);                       // the pictures do not fit the options yet
 
 int  modern_Antialiasing(void);                         // samples in use, fewer than chosen if the card has no more

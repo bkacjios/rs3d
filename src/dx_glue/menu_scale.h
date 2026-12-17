@@ -8,6 +8,9 @@
 #ifdef RE_ENHANCEMENTS
 void menuScale_Request(u32 width, u32 height);   // real size for the next mode changes; 0, 0: unscaled (missions)
 void menuScale_ShellUpdate(u32 width, u32 height); // game thread, in the shell loop: switch at once if the size changed
+void menuScale_EnterMission(u16* width, u16* height); // the resolution of the missions: in a window its size instead
+void menuScale_LeaveMission(u16* width, u16* height); // the chosen one again
+int  menuScale_Outdated(s32 width, s32 height);  // Pick would now choose another size for this mode
 int  menuScale_Pick(s32 width, s32 height);      // d3d_SetMode: choose the real size for this mode; 1 if it changed
 s32  menuScale_Width(void);                      // real size of the surfaces
 s32  menuScale_Height(void);

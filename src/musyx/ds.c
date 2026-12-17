@@ -5,6 +5,9 @@
 #include <windows.h>
 #include <string.h>
 #include "musyx/lib.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 #define g_sndActive          RE_GLOBAL(0x006E1940, u8)
 #define g_dsLockPtr1         RE_GLOBAL(0x006E1948, void*)
@@ -230,6 +233,14 @@ void __cdecl ds_MixTick(void)
         u32 e = qpc_low();
         g_dsProfTime_599df6 += e - d;
     }
+#ifdef RE_MODERN_RENDERER   // the master volume of the audio page. Squared: half of the slider is heard as about half.
+    const s32 volume = modern_MasterVolume();
+    if (volume < 127 && g_dsWaveFormat.wBitsPerSample == 16) {
+        s16* p = (s16*)mixBuf;
+        for (u32 i = 0; i < (u32)done * g_dsFrameBytes / 2; i++)
+            p[i] = (s16)(p[i] * (volume * volume) / (127 * 127));
+    }
+#endif
     ds_CommitMix((u32)done * g_dsFrameBytes);
 }
 RE_HOOK(0x0059756E, ds_MixTick);

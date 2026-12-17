@@ -8,6 +8,10 @@
 //                          is copied to s_copy, a surface of the same size the card can stretch smoothly, and from there to
 //                          the front buffer.
 // g_d3d.width / modeHeight and the g_hal sizes stay the game's 640x480. Glide is not scaled.
+//
+// With RE_MODERN_RENDERER the chosen resolution is for the full screen; in a window everything is drawn in the window's size
+// (windowed_ClientSize). A mission starts with that size as its mode. If the window changes later, the mission keeps its mode,
+// and its picture is scaled like that of the menus, in its own shape.
 #include "dx_glue/menu_scale.h"
 
 #ifdef RE_ENHANCEMENTS
@@ -29,6 +33,8 @@ enum { DDSCAPS_OFFSCREENPLAIN_ = 0x40, DDSCAPS_SYSTEMMEMORY_ = 0x800, DDSCAPS_VI
 enum { DDERR_SURFACELOST__ = (int)0x887601C2 };
 
 static s32 s_wantW, s_wantH;             // requested real size, 0 = the size the game asks for
+static s32 s_chosenW, s_chosenH;         // the pilot's resolution, 0 = not known yet
+static int s_replaced;                   // a mission has the window's size instead of it
 static s32 s_realW, s_realH;             // size of the current surfaces
 static f32 s_scaleX = 1.0f, s_scaleY = 1.0f;
 static int s_scaled;
@@ -41,17 +47,94 @@ void menuScale_Request(u32 width, u32 height)
 {
     s_wantW = (s32)width;
     s_wantH = (s32)height;
+    if (width && height) {
+        s_chosenW = (s32)width;
+        s_chosenH = (s32)height;
+    }
+}
+
+void menuScale_EnterMission(u16* width, u16* height)
+{
+    u32 w, h;
+    menuScale_Request(0, 0);
+    s_chosenW = *width;
+    s_chosenH = *height;
+    if (!windowed_ClientSize(&w, &h))
+        return;
+    if (w * 3 < h * 4)                   // the game can show more to the sides, but not above and below
+        h = w * 3 / 4;
+    *width = (u16)w;
+    *height = (u16)h;
+    s_replaced = 1;
+}
+
+void menuScale_LeaveMission(u16* width, u16* height)
+{
+    if (s_replaced) {
+        *width = (u16)s_chosenW;
+        *height = (u16)s_chosenH;
+    }
+    s_replaced = 0;
+}
+
+// The real size for a mode of the game; 1 if it is another one.
+static int RealSize(s32 width, s32 height, s32* realW, s32* realH)
+{
+    u32 windowW, windowH;
+    const int window = windowed_ClientSize(&windowW, &windowH);
+    s32 w = window ? (s32)windowW : s_wantW, h = window ? (s32)windowH : s_wantH;
+    *realW = width;
+    *realH = height;
+    if (s_wantW == 0) {                  // a mission
+#ifdef RE_MODERN_RENDERER
+        if (!window) {
+            w = s_chosenW;
+            h = s_chosenH;
+        }
+        if (g_halDriverType != HAL_DRIVER_MODERN || !windowed_Enabled() || w <= 0 || h <= 0 || (w == width && h == height))
+            return 0;
+        if (w * height > h * width)
+            w = (h * width + height / 2) / height;
+        else
+            h = (w * height + width / 2) / width;
+        *realW = w;
+        *realH = h;
+        return w != width || h != height;
+#else
+        return 0;
+#endif
+    }
+    if (w <= width || h < height)        // never smaller than what the menu was made for
+        return 0;
+    if (windowed_Enabled()) {            // the menus are 4:3: the window shows them in the middle
+        if (w * 3 > h * 4)
+            w = h * 4 / 3;
+        else if (window)
+            h = w * 3 / 4;
+    }
+    *realW = w;
+    *realH = h;
+    return 1;
+}
+
+int menuScale_Outdated(s32 width, s32 height)
+{
+    s32 w, h;
+    RealSize(width, height, &w, &h);
+    return w != s_realW || h != s_realH;
 }
 
 int menuScale_Pick(s32 width, s32 height)
 {
-    // never smaller than what the menu was made for
-    int scale = s_wantW > width && s_wantH >= height;
-    s32 w = scale ? s_wantW : width, h = scale ? s_wantH : height;
-    if (windowed_Enabled()) {
-        windowed_SetPictureSize((u32)w, (u32)h);
-        if (scale && w * 3 > h * 4)   // the menus are 4:3: the window shows them in the middle
-            w = h * 4 / 3;
+    s32 w, h;
+    const int scale = RealSize(width, height, &w, &h);
+    if (windowed_Enabled()) {            // for the full screen
+        if (s_chosenW >= 640 && s_chosenH >= 480)
+            windowed_SetPictureSize((u32)s_chosenW, (u32)s_chosenH);
+        else if (s_chosenW)
+            windowed_SetPictureSize(640, 480);
+        else
+            windowed_SetPictureSize((u32)w, (u32)h);
     }
     int changed = w != s_realW || h != s_realH;
     s_realW = w;
@@ -170,7 +253,7 @@ void menuScale_ShellUpdate(u32 width, u32 height)
 {
 #ifdef RE_MODERN_RENDERER
     if (g_halDriverType == HAL_DRIVER_MODERN && ((s32)width != s_wantW || (s32)height != s_wantH ||
-                                                 modern_OptionsPending())) {
+                                                 modern_OptionsPending() || modern_SizePending())) {
         if (g_videoMutex)
             WaitForSingleObject(g_videoMutex, INFINITE);
         menuScale_Request(width, height);

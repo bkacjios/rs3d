@@ -671,6 +671,14 @@ void modern_ResetState(void)
     g.viewport[3] = (u16)menuScale_Height();
 }
 
+void modern_ScaleView(s32 oldW, s32 oldH)
+{
+    const s32 now[2] = {menuScale_Width(), menuScale_Height()}, old[2] = {oldW, oldH};
+    for (int i = 0; i < 4; i++)
+        if (old[i & 1] > 0)
+            g.viewport[i] = (u16)((s32)g.viewport[i] * now[i & 1] / old[i & 1]);
+}
+
 int modern_AllocVerts(void)
 {
     s_verts = calloc(MAX_VERTS, sizeof *s_verts);

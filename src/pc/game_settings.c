@@ -181,7 +181,7 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
 {
 #ifdef RE_MODERN_RENDERER
     if (category == MODERN_OPTION_CATEGORY)
-        return modern_NextOption(a);
+        return modern_SetOption(a, (s32)value);
 #endif
     if (category != 6 && category != 7)
         g_SettingsClean = 0;

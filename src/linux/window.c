@@ -102,11 +102,67 @@ BOOL WINAPI DestroyWindow(HWND w)
 BOOL WINAPI TranslateMessage(const MSG* msg) { (void)msg; return FALSE; }   // the game reads no WM_CHAR
 LRESULT WINAPI DispatchMessageA(const MSG* msg) { return WindowProc(msg->message, msg->wParam, msg->lParam); }
 
-static void SetFullscreen(int on)
+static volatile int s_display = DISPLAY_BORDERLESS;
+static int s_altEnter = DISPLAY_BORDERLESS;   // what Alt+Enter goes to from a window
+static u32 s_pictureW, s_pictureH;
+static volatile int s_wantW = 1280, s_wantH = 720;   // pixels, of the window; the player's, not the resolution
+static volatile u32 s_resized;                // when
+static void SDLCALL SizeWindow(void* unused);
+
+// SDL minimizes the window and takes the resolution back when a full screen with its own resolution loses the focus.
+static void SDLCALL ApplyDisplay(void* unused)
 {
-    s_fullscreen = on;
-    SDL_SetWindowFullscreen(s_window, on);
-    re_Log("window: %s", on ? "full screen" : "window");
+    (void)unused;
+    if (!s_window)
+        return;
+    const int display = s_display;
+    SDL_DisplayMode mode;
+    const int own = display == DISPLAY_FULLSCREEN && s_pictureW &&
+                    SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(s_window), (int)s_pictureW, (int)s_pictureH, 0,
+                                                        true, &mode) &&
+                    mode.w == (int)s_pictureW && mode.h == (int)s_pictureH;
+    s_fullscreen = display != DISPLAY_WINDOW;
+    SDL_SetWindowFullscreenMode(s_window, own ? &mode : NULL);
+    SDL_SetWindowFullscreen(s_window, s_fullscreen);
+    if (!s_fullscreen)
+        SizeWindow(NULL);
+    re_Log("window: %s", !s_fullscreen ? "window" : own ? "full screen" : "borderless");
+}
+
+int windowed_Display(void) { return s_display; }
+
+// Game thread. New pictures for each step of a change would be slow: until it is over the old ones are stretched.
+int windowed_ClientSize(u32* w, u32* h)
+{
+    static int nowW, nowH;
+    const int cw = s_width, ch = s_height;
+    if (s_display != DISPLAY_WINDOW || s_fullscreen || !s_window || cw <= 0 || ch <= 0)
+        return 0;
+    if (!nowW || ((cw != nowW || ch != nowH) && (u32)SDL_GetTicks() - s_resized > 150)) {
+        const int first = !nowW;
+        nowW = cw;
+        nowH = ch;
+        const int maximized = (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MAXIMIZED) != 0;
+        if (!first)
+            modern_SaveWindow(maximized ? 0 : (u32)cw, (u32)ch, maximized);
+        if (!first && !maximized) {
+            s_wantW = cw;
+            s_wantH = ch;
+        }
+    }
+    *w = (u32)nowW;
+    *h = (u32)nowH;
+    return 1;
+}
+int windowed_CanSwitchMode(void) { return 1; }
+
+void windowed_SetDisplay(int display)
+{
+    s_display = display;
+    if (display != DISPLAY_WINDOW)
+        s_altEnter = display;
+    modern_SaveDisplay(display);
+    SDL_RunOnMainThread(ApplyDisplay, NULL, false);
 }
 
 // In front of the game's own, like WindowedProc in dx_glue/windowed.c.
@@ -117,7 +173,7 @@ static LRESULT WindowProc(UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_SYSKEYUP:
         if (wParam == VK_RETURN) {
             if (msg == WM_SYSKEYDOWN && !(lParam & 0x40000000))   // not on auto-repeat
-                SetFullscreen(!s_fullscreen);
+                windowed_SetDisplay(s_fullscreen ? DISPLAY_WINDOW : s_altEnter);
             return 0;
         }
         if (wParam == VK_F4 && msg == WM_SYSKEYDOWN) {
@@ -180,6 +236,13 @@ volatile u8 linux_keys[256];
 volatile u8 linux_mouseButtons[4];
 static pthread_mutex_t s_mouseLock = PTHREAD_MUTEX_INITIALIZER;
 static float s_mouseX, s_mouseY, s_wheel;
+static float s_cursorX, s_cursorY;        // in the window, in its own units
+static int s_cursorInside;
+#ifdef RE_ENHANCEMENTS
+static volatile int s_capture;            // a mission wants the mouse
+#else
+enum { s_capture = 1 };
+#endif
 
 void linux_TakeMouse(s32* x, s32* y, s32* wheel)
 {
@@ -259,10 +322,44 @@ static void UpdateSize(void)
     }
 }
 
+static void SDLCALL ApplyCapture(void* unused)
+{
+    (void)unused;
+    SDL_SetWindowRelativeMouseMode(s_window, s_focus && s_capture);
+    SDL_HideCursor();                        // over the window: the game draws its own
+}
+
+#ifdef RE_ENHANCEMENTS
+void windowed_CaptureMouse(int on)
+{
+    if (!s_window || s_capture == on)
+        return;
+    s_capture = on;
+    SDL_RunOnMainThread(ApplyCapture, NULL, false);
+}
+
+int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
+{
+    if (!s_window || !s_focus || s_width <= 0 || s_height <= 0)
+        return 0;
+    float density = SDL_GetWindowPixelDensity(s_window);
+    if (density <= 0)
+        density = 1;
+    pthread_mutex_lock(&s_mouseLock);
+    *x = (s32)(s_cursorX * density);
+    *y = (s32)(s_cursorY * density);
+    *inside = s_cursorInside;
+    pthread_mutex_unlock(&s_mouseLock);
+    *w = s_width;
+    *h = s_height;
+    return 1;
+}
+#endif
+
 static void Focus(int on)
 {
     s_focus = on;
-    SDL_SetWindowRelativeMouseMode(s_window, on);   // the game draws its own cursor
+    ApplyCapture(NULL);
     if (on) {
         if (s_wasDeactivated)
             Push(WM_ACTIVATEAPP, TRUE, 0, NULL);
@@ -288,9 +385,13 @@ static void Event(const SDL_Event* e)
         pthread_mutex_lock(&s_mouseLock);
         if (e->type == SDL_EVENT_MOUSE_WHEEL) {
             s_wheel += e->wheel.y * 120;
-        } else if (s_focus) {
-            s_mouseX += e->motion.xrel;
-            s_mouseY += e->motion.yrel;
+        } else {
+            s_cursorX = e->motion.x;
+            s_cursorY = e->motion.y;
+            if (s_focus) {
+                s_mouseX += e->motion.xrel;
+                s_mouseY += e->motion.yrel;
+            }
         }
         pthread_mutex_unlock(&s_mouseLock);
         break;
@@ -301,6 +402,8 @@ static void Event(const SDL_Event* e)
             linux_mouseButtons[button[e->button.button]] = e->button.down ? 0x80 : 0;
         break;
     }
+    case SDL_EVENT_WINDOW_MOUSE_ENTER: s_cursorInside = 1; break;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE: s_cursorInside = 0; break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED: Focus(1); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST: Focus(0); break;
     case SDL_EVENT_WINDOW_MINIMIZED: s_minimized = 1; break;
@@ -309,6 +412,7 @@ static void Event(const SDL_Event* e)
     case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: s_fullscreen = 1; break;   // also by the desktop's own shortcut
     case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: s_fullscreen = 0; break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        s_resized = (u32)SDL_GetTicks();
         UpdateSize();
         modern_Repaint();
         break;
@@ -441,14 +545,25 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
     SDL_SetNumberProperty(p, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 480);
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, s_fullscreen);
+    SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);   // bgfx draws
     s_window = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
-    if (!s_window)
+    if (!s_window) {
         re_Log("window: %s", SDL_GetError());
-    else
+    } else {
+        u32 w = (u32)s_wantW, h = (u32)s_wantH;
+        int maximized = 0;
+        modern_SavedWindow(&w, &h, &maximized);
+        s_wantW = (int)w;
+        s_wantH = (int)h;
+        SDL_SetWindowMinimumSize(s_window, 640, 480);
+        SizeWindow(NULL);
+        if (maximized && !s_fullscreen)
+            SDL_MaximizeWindow(s_window);
         UpdateSize();
+    }
     return s_window;
 }
 
@@ -521,20 +636,20 @@ int windowed_Enabled(void)
 {
     if (s_fullscreen < 0) {
         const char* v = getenv("RE_WINDOWED");
-        s_fullscreen = !v || !*v || *v == '0';
+        s_display = !v || !*v ? modern_SavedDisplay(DISPLAY_BORDERLESS) : *v == '0' ? DISPLAY_BORDERLESS : DISPLAY_WINDOW;
+        s_fullscreen = s_display != DISPLAY_WINDOW;
+        if (s_fullscreen)
+            s_altEnter = s_display;
     }
     return 1;
 }
 
 int windowed_Fullscreen(void) { return s_fullscreen; }
 
-static volatile int s_wantW, s_wantH;     // pixels
-static u32 s_pictureW, s_pictureH;
-
 static void SDLCALL SizeWindow(void* unused)
 {
     (void)unused;
-    if (!s_window || s_fullscreen)
+    if (!s_window || s_fullscreen || s_wantW <= 0 || s_wantH <= 0)
         return;
     float w = (float)s_wantW, h = (float)s_wantH, density = SDL_GetWindowPixelDensity(s_window);
     SDL_Rect room;
@@ -556,9 +671,9 @@ static void SDLCALL SizeWindow(void* unused)
 
 void windowed_Resize(u32 width, u32 height)
 {
-    s_wantW = (int)(s_pictureW ? s_pictureW : width);
-    s_wantH = (int)(s_pictureH ? s_pictureH : height);
-    SDL_RunOnMainThread(SizeWindow, NULL, false);   // not waited for: the window thread may wait for this one
+    (void)width, (void)height;
+    if (s_display == DISPLAY_FULLSCREEN)
+        SDL_RunOnMainThread(ApplyDisplay, NULL, false);   // not waited for: the window thread may wait for this one
 }
 
 void windowed_SetPictureSize(u32 width, u32 height)

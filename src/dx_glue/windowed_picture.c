@@ -57,6 +57,27 @@ void windowed_Pace(void)
     }
 }
 
+// Demos: a frame may take no less than its recorded time.
+void windowed_WaitFrame(f32 seconds)
+{
+    static LONGLONG due;
+    LARGE_INTEGER freq, now;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    LONGLONG length = (LONGLONG)((double)seconds * (double)freq.QuadPart);
+    if (now.QuadPart < due && due - now.QuadPart <= freq.QuadPart) {
+        LONGLONG ms = (due - now.QuadPart) * 1000 / freq.QuadPart;
+        if (ms > 2)
+            Sleep((DWORD)(ms - 2));
+        do {
+            QueryPerformanceCounter(&now);
+        } while (now.QuadPart < due);
+        due += length;
+    } else {
+        due = now.QuadPart + length;
+    }
+}
+
 // Screenshots without a virtual desktop: env RE_SHOT = "SEC[,SEC...]" (seconds after process start) and
 // RE_SHOT_PATH = file prefix. At the first present at or after each time the front buffer is written to
 // "<prefix>.<SEC>s.bmp" (24-bit). tools/run_game.sh --shot sets both and converts the files to PNG.

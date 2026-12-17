@@ -27,9 +27,13 @@
 // deactivation and taken again once the cursor is back over the client area of the active window.
 //
 // RE_ENHANCEMENTS: this mode is the default (RE_WINDOWED unset: starts full screen, 1: starts in a window, 0: the original
-// exclusive mode). Full screen is a borderless window over the monitor with the menus in 4:3; Alt+Enter switches. The game
+// exclusive mode). Full screen is a borderless window over the monitor with the menus in 4:3; Alt+Enter switches. With
+// RE_MODERN_RENDERER the video page has the choice too (saved, RE_WINDOWED goes before it), and a third one: DISPLAY_FULLSCREEN
+// also sets the monitor to the chosen resolution while the game has the focus, and minimizes the game without it. The window's
+// size is the player's, whatever the resolution; with RE_MODERN_RENDERER it is saved and the game is drawn in it. The game
 // goes on running without the focus: the deactivation is not passed on, the sound buffer is a global focus one (musyx/ds.c)
-// and the input devices read as idle (gsys/gsys_input_di.c).
+// and the input devices read as idle (gsys/gsys_input_di.c). The cursor is confined to the window only while a mission runs and
+// is not paused (windowed_CaptureMouse); in the menus the game's cursor follows the system cursor (pc/lec_mouse_joy.c).
 #include <windows.h>
 #include <string.h>
 #include <stdlib.h>
@@ -51,7 +55,11 @@ enum {
     DDPF_RGB_ = 0x40,
     DDBLT_WAIT_ = 0x01000000,
     DDERR_SURFACELOST__ = (int)0x887601C2,
+#ifdef RE_ENHANCEMENTS
+    WIN_STYLE = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME,
+#else
     WIN_STYLE = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+#endif
 };
 
 // IDirectDrawClipper: dx_glue/dx.h declares only IUnknown; SetHWnd is method 8.
@@ -75,8 +83,24 @@ static u32 s_srcW, s_srcH;
 static u32 s_winW, s_winH;               // size of the window, see windowed_SetPictureSize
 static RECT s_lastDst;                   // where the picture was last shown
 static int s_clipped;
+#ifdef RE_ENHANCEMENTS
+enum { WM_CAPTURE = WM_APP + 1, WM_DISPLAY };
+static volatile int s_capture;           // a mission wants the mouse
+#else
+enum { s_capture = 1 };
+#endif
 static int s_positioned;
-static int s_fullscreen;                 // borderless over the whole monitor (RE_ENHANCEMENTS)
+static int s_fullscreen;                 // over the whole monitor (RE_ENHANCEMENTS)
+#ifdef RE_ENHANCEMENTS
+static volatile int s_display;           // DISPLAY_..., what is wanted
+static int s_altEnter = DISPLAY_BORDERLESS; // what Alt+Enter goes to from a window
+static char s_switched[CCHDEVICENAME];   // the monitor whose resolution is changed, or empty
+static u32 s_ownW = 1280, s_ownH = 720;  // client area of the window when it is not maximized
+static int s_startMaximized;
+static volatile LPARAM s_client;         // newest client area of the window, as in WM_SIZE; not of the full screen
+static volatile DWORD s_clientTime;
+static volatile int s_sizing, s_maximized;
+#endif
 static CRITICAL_SECTION s_lock;          // s_front against the WM_PAINT repaint on the window thread
 
 int windowed_Enabled(void)
@@ -86,8 +110,16 @@ int windowed_Enabled(void)
         DWORD n = GetEnvironmentVariableA("RE_WINDOWED", v, sizeof(v));
         s_enabled = n > 0 && n < sizeof(v) && v[0] != '0';
 #ifdef RE_ENHANCEMENTS
-        if (n == 0)
-            s_enabled = s_fullscreen = 1;
+        if (n == 0) {
+            s_enabled = 1;
+            s_display = DISPLAY_BORDERLESS;
+#ifdef RE_MODERN_RENDERER
+            s_display = modern_SavedDisplay(s_display);
+#endif
+            s_fullscreen = s_display != DISPLAY_WINDOW;
+            if (s_fullscreen)
+                s_altEnter = s_display;
+        }
 #endif
         if (s_enabled) {
             InitializeCriticalSection(&s_lock);
@@ -99,9 +131,62 @@ int windowed_Enabled(void)
 
 int windowed_Fullscreen(void) { return s_fullscreen; }
 
+#ifdef RE_ENHANCEMENTS
+int windowed_Display(void) { return s_display; }
+
+// Game thread. New pictures for each step of a change would be slow: until it is over the old ones are stretched.
+int windowed_ClientSize(u32* w, u32* h)
+{
+    static LPARAM now;
+    static int maximized;
+    const LPARAM client = s_client;
+    if (s_display != DISPLAY_WINDOW || !windowed_CanSwitchMode() || !client)
+        return 0;
+    if (!now) {
+        now = client;
+        maximized = s_maximized;
+    } else if (client != now && !s_sizing && GetTickCount() - s_clientTime > 150) {
+        now = client;
+        maximized = s_maximized;
+#ifdef RE_MODERN_RENDERER
+        if (maximized)
+            modern_SaveWindow(0, 0, 1);
+        else
+            modern_SaveWindow(LOWORD(now), HIWORD(now), 0);
+#endif
+    }
+    *w = LOWORD(now);
+    *h = HIWORD(now);
+    return 1;
+}
+
+// Any thread. The window thread does it.
+void windowed_SetDisplay(int display)
+{
+    s_display = display;
+    if (display != DISPLAY_WINDOW)
+        s_altEnter = display;
+#ifdef RE_MODERN_RENDERER
+    modern_SaveDisplay(display);
+#endif
+    if (s_hwnd)
+        PostMessageA(s_hwnd, WM_DISPLAY, 0, 0);
+}
+
+// Direct3D 6 would lose its surfaces with a change of the resolution: there full screen is the borderless one.
+int windowed_CanSwitchMode(void)
+{
+#ifdef RE_MODERN_RENDERER
+    return s_enabled > 0 && RE_GLOBAL(0x00790830, u8) == HAL_DRIVER_MODERN;   // g_halDriverType
+#else
+    return 0;
+#endif
+}
+#endif
+
 static void UpdateClip(int want)
 {
-    if (want) {
+    if (want && s_capture) {
         RECT r;
         POINT p = {0, 0};
         if (!GetClientRect(s_hwnd, &r) || !ClientToScreen(s_hwnd, &p))
@@ -174,34 +259,114 @@ static void PresentLocked(u32 flags)
 static void SizeWindow(u32 w, u32 h);
 
 #ifdef RE_ENHANCEMENTS
-// Window thread. Full screen: no caption, over the monitor the window is on. Back: the caption and the old place.
-static void SetFullscreen(int on)
+static void RestoreMode(void)
 {
-    static RECT place;
-    if (on) {
-        GetWindowRect(s_hwnd, &place);
-        MONITORINFO mi = {.cbSize = sizeof mi};
-        GetMonitorInfoA(MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST), &mi);
-        s_fullscreen = 1;
+    if (!s_switched[0])
+        return;
+    ChangeDisplaySettingsExA(s_switched, NULL, NULL, 0, NULL);
+    s_switched[0] = 0;
+    re_Log("windowed: resolution of the desktop\n");
+}
+
+// The resolution w x h for the monitor; Windows takes it back itself if the game ends without RestoreMode. The refresh rate is
+// the highest up to that of the desktop. A size that the monitor does not have leaves the desktop's.
+static void SwitchMode(const char* monitor, u32 w, u32 h)
+{
+    static u32 nowW, nowH;
+    if (s_switched[0] && strcmp(s_switched, monitor) == 0 && nowW == w && nowH == h)
+        return;
+    DEVMODEA desktop = {.dmSize = sizeof desktop}, dm = {.dmSize = sizeof dm}, best = {0};
+    if (!EnumDisplaySettingsA(monitor, ENUM_REGISTRY_SETTINGS, &desktop))
+        return;
+    const DWORD most = desktop.dmDisplayFrequency;
+    for (DWORD i = 0; EnumDisplaySettingsA(monitor, i, &dm); i++) {
+        if (dm.dmPelsWidth != w || dm.dmPelsHeight != h || dm.dmBitsPerPel != 32)
+            continue;
+        const DWORD hz = dm.dmDisplayFrequency, had = best.dmDisplayFrequency;
+        if (!best.dmSize || (hz <= most ? hz > had || had > most : hz < had))
+            best = dm;
+    }
+    if (!best.dmSize || (w == desktop.dmPelsWidth && h == desktop.dmPelsHeight)) {
+        RestoreMode();
+        return;
+    }
+    if (strcmp(s_switched, monitor) != 0)
+        RestoreMode();
+    best.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY;
+    const LONG r = ChangeDisplaySettingsExA(monitor, &best, NULL, CDS_FULLSCREEN, NULL);
+    re_Log("windowed: resolution %ux%u at %lu Hz: %ld\n", w, h, best.dmDisplayFrequency, r);
+    if (r != DISP_CHANGE_SUCCESSFUL)
+        return;
+    lstrcpynA(s_switched, monitor, sizeof s_switched);
+    nowW = w;
+    nowH = h;
+}
+
+// Window thread: make the window what s_display says. Full screen: no caption, over the monitor the window is on. Window: the
+// caption and the old place.
+static void ApplyDisplay(void)
+{
+    static WINDOWPLACEMENT place;
+    static int covers;
+    if (IsIconic(s_hwnd) && !s_switched[0])
+        return;                             // again when it is restored (WM_ACTIVATEAPP)
+    const int display = s_display;
+    const int full = display == DISPLAY_FULLSCREEN && windowed_CanSwitchMode() && s_winW != 0;
+    MONITORINFOEXA mi;
+    mi.cbSize = sizeof mi;
+    const HMONITOR monitor = MonitorFromWindow(s_hwnd, MONITOR_DEFAULTTONEAREST);
+    if (!GetMonitorInfoA(monitor, (MONITORINFO*)&mi))
+        return;
+    if (full && GetForegroundWindow() == s_hwnd) {
+        SwitchMode(mi.szDevice, s_winW, s_winH);
+    } else if (s_switched[0]) {
+        RestoreMode();
+        if (full) {
+            ShowWindow(s_hwnd, SW_MINIMIZE);
+            return;
+        }
+    }
+    GetMonitorInfoA(monitor, (MONITORINFO*)&mi);   // its size may be another now
+    if (display != DISPLAY_WINDOW) {
+        if (!covers && s_positioned) {
+            place.length = sizeof place;
+            GetWindowPlacement(s_hwnd, &place);
+        }
+        covers = s_fullscreen = 1;
         SetWindowLongA(s_hwnd, GWL_STYLE, (GetWindowLongA(s_hwnd, GWL_STYLE) & WS_VISIBLE) | (LONG)WS_POPUP);
         SetWindowPos(s_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
                      mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED);
     } else {
-        s_fullscreen = 0;
+        covers = s_fullscreen = 0;
+        const int maximize = s_startMaximized;
+        s_startMaximized = 0;
         SetWindowLongA(s_hwnd, GWL_STYLE, (GetWindowLongA(s_hwnd, GWL_STYLE) & WS_VISIBLE) | WIN_STYLE);
-        if (s_positioned)
-            SetWindowPos(s_hwnd, NULL, place.left, place.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-        SizeWindow(s_winW ? s_winW : 640, s_winH ? s_winH : 480);
+        if (place.length) {
+            SetWindowPlacement(s_hwnd, &place);
+            SetWindowPos(s_hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        } else {
+            SizeWindow(s_ownW, s_ownH);
+            if (maximize)
+                ShowWindow(s_hwnd, SW_MAXIMIZE);
+        }
     }
     SetRectEmpty(&s_lastDst);   // paint the bars again
     InvalidateRect(s_hwnd, NULL, TRUE);
-    re_Log("windowed: %s\n", on ? "full screen" : "window");
+    re_Log("windowed: %s\n", display == DISPLAY_WINDOW ? "window" : s_switched[0] ? "full screen" : "borderless");
 }
 #endif
 
 static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg) {
+#ifdef RE_ENHANCEMENTS
+    case WM_CAPTURE:
+        UpdateClip(GetForegroundWindow() == hwnd);
+        return 0;
+    case WM_DISPLAY:
+        ApplyDisplay();
+        return 0;
+#endif
     case WM_PAINT: {
         PAINTSTRUCT ps;
         BeginPaint(hwnd, &ps);
@@ -220,9 +385,34 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (!s_clipped && GetForegroundWindow() == hwnd)
             UpdateClip(1);
         break;                                                  // original: SetCursor(NULL)
+#ifdef RE_ENHANCEMENTS
+    case WM_GETMINMAXINFO: {                // the menus need 640x480
+        RECT r = {0, 0, 640, 480};
+        DefWindowProcA(hwnd, msg, wParam, lParam);
+        AdjustWindowRectEx(&r, (DWORD)GetWindowLongA(hwnd, GWL_STYLE), FALSE, (DWORD)GetWindowLongA(hwnd, GWL_EXSTYLE));
+        ((MINMAXINFO*)lParam)->ptMinTrackSize = (POINT){r.right - r.left, r.bottom - r.top};
+        return 0;
+    }
+    case WM_ENTERSIZEMOVE:
+        s_sizing = 1;
+        break;
+    case WM_EXITSIZEMOVE:
+        s_clientTime = GetTickCount();
+        s_sizing = 0;
+        break;
+#endif
     case WM_MOVE:
     case WM_SIZE:
+#ifdef RE_ENHANCEMENTS
+        if (msg == WM_SIZE && !s_fullscreen && wParam != SIZE_MINIMIZED && LOWORD(lParam) && HIWORD(lParam)) {
+            s_clientTime = GetTickCount();
+            s_maximized = wParam == SIZE_MAXIMIZED;
+            s_client = lParam;
+        }
+        if (msg == WM_SIZE && !s_sizing) {
+#else
         if (msg == WM_SIZE) {
+#endif
             RECT wr;
             GetWindowRect(hwnd, &wr);
             re_Log("windowed: WM_SIZE client %ux%u window %ldx%ld at %ld,%ld\n", (u32)LOWORD(lParam), (u32)HIWORD(lParam),
@@ -237,7 +427,7 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     case WM_SYSCHAR:
         if (wParam == VK_RETURN) {   // Alt+Enter; not on auto-repeat
             if (msg == WM_SYSKEYDOWN && !(lParam & 0x40000000))
-                SetFullscreen(!s_fullscreen);
+                windowed_SetDisplay(s_display == DISPLAY_WINDOW ? s_altEnter : DISPLAY_WINDOW);
             return 0;
         }
         if (wParam == VK_F4 && msg == WM_SYSKEYDOWN) {   // Alt+F4: the original takes it for a key of the game
@@ -250,6 +440,8 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (!wParam)
             UpdateClip(0);
 #ifdef RE_ENHANCEMENTS
+        if (s_display == DISPLAY_FULLSCREEN)
+            PostMessageA(hwnd, WM_DISPLAY, 0, 0);   // once the change of the focus is done
         if (!wParam)
             return 0;   // the game does not learn about it and goes on
 #endif
@@ -260,6 +452,9 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         break;
     case WM_DESTROY:
         UpdateClip(0);
+#ifdef RE_ENHANCEMENTS
+        RestoreMode();
+#endif
         break;
     }
     return CallWindowProcA(s_origProc, hwnd, msg, wParam, lParam);
@@ -318,10 +513,17 @@ u32 windowed_Setup(void* hwnd)
     SetWindowLongA(s_hwnd, GWL_STYLE, (style & WS_VISIBLE) | WIN_STYLE);
     if (!s_origProc)
         s_origProc = (WNDPROC)SetWindowLongA(s_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)WindowedProc);
-    SizeWindow(640, 480);   // until d3d_SetMode knows the mode
 #ifdef RE_ENHANCEMENTS
+#ifdef RE_MODERN_RENDERER
+    modern_SavedWindow(&s_ownW, &s_ownH, &s_startMaximized);
+#endif
+    SizeWindow(s_ownW, s_ownH);
     if (s_fullscreen)
-        SetFullscreen(1);
+        ApplyDisplay();
+    else if (s_startMaximized)
+        PostMessageA(s_hwnd, WM_DISPLAY, 0, 0);   // once the game has shown the window
+#else
+    SizeWindow(640, 480);   // until d3d_SetMode knows the mode
 #endif
     return DDSCL_NORMAL_;
 }
@@ -368,7 +570,9 @@ HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 b
             s_clipper = NULL;
         }
     }
+#ifndef RE_ENHANCEMENTS
     SizeWindow(s_winW ? s_winW : width, s_winH ? s_winH : height);
+#endif
 
     memset(&desc, 0, sizeof(desc));
     desc.dwSize = sizeof(desc);
@@ -395,9 +599,41 @@ HRESULT_ windowed_CreateSurfaces(IDirectDraw4* dd4, u32 width, u32 height, u32 b
 
 void windowed_Resize(u32 width, u32 height)
 {
+#ifndef RE_ENHANCEMENTS
     if (s_hwnd)
         SizeWindow(s_winW ? s_winW : width, s_winH ? s_winH : height);
+#else
+    (void)width, (void)height;
+    if (s_hwnd && s_display == DISPLAY_FULLSCREEN)
+        PostMessageA(s_hwnd, WM_DISPLAY, 0, 0);
+#endif
 }
+
+#ifdef RE_ENHANCEMENTS
+// Game thread. The window thread does the clipping.
+void windowed_CaptureMouse(int on)
+{
+    if (!s_hwnd || s_capture == on)
+        return;
+    s_capture = on;
+    PostMessageA(s_hwnd, WM_CAPTURE, 0, 0);
+}
+
+int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
+{
+    POINT p;
+    RECT r;
+    if (!s_hwnd || GetForegroundWindow() != s_hwnd || !GetCursorPos(&p) || !ScreenToClient(s_hwnd, &p) ||
+        !GetClientRect(s_hwnd, &r) || IsRectEmpty(&r))
+        return 0;
+    *x = p.x;
+    *y = p.y;
+    *w = r.right;
+    *h = r.bottom;
+    *inside = PtInRect(&r, p);
+    return 1;
+}
+#endif
 
 void windowed_SetPictureSize(u32 width, u32 height)
 {
@@ -488,4 +724,7 @@ void windowed_Shutdown(void)
     }
     LeaveCriticalSection(&s_lock);
     UpdateClip(0);
+#ifdef RE_ENHANCEMENTS
+    RestoreMode();
+#endif
 }
