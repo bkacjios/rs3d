@@ -101,6 +101,7 @@ With `RE_MODERN_RENDERER` as well:
 | what | original | RE_MODERN_RENDERER |
 |---|---|---|
 | video page (src/bgfx_glue/modern_options.c) | resolution, brightness, gamma, V-Sync | also renderer (from the next start), display, antialiasing and texture filter (at once), with more room between the boxes. They are added to the text of `video_P.slb` while it is loaded, the file stays as it is. Kept in `HKEY_CURRENT_USER\\Software\\Rogue Squadron RE`, for all pilots |
+| edges of see-through textures (src/bgfx_glue/modern_tex.c, HideKey) | smoothing mixes in the colour key, such as a red outline around the people in the hangar | transparent pixels have the colour of their visible neighbours |
 
 ## Still different (defined value kept, reason)
 

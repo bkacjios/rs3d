@@ -288,9 +288,34 @@ static void Halve(u8* out, const u8* in, u32 w, u32 h, int keyed)
         }
 }
 
+// Smoothing mixes a pixel at an edge with the transparent one beside it, whose colour is the colour key: the people in the
+// hangar had a red outline. Transparent pixels get the mean colour of their visible neighbours and stay transparent.
+static void HideKey(u8* px, u32 w, u32 h)
+{
+    for (u32 y = 0; y < h; y++)
+        for (u32 x = 0; x < w; x++) {
+            u8* p = px + (y * w + x) * 4;
+            u32 sum[3] = {0, 0, 0}, n = 0;
+            if (p[3])
+                continue;
+            for (u32 y1 = y ? y - 1 : 0; y1 <= y + 1 && y1 < h; y1++)
+                for (u32 x1 = x ? x - 1 : 0; x1 <= x + 1 && x1 < w; x1++) {
+                    const u8* q = px + (y1 * w + x1) * 4;
+                    if (!q[3])
+                        continue;
+                    for (int c = 0; c < 3; c++)
+                        sum[c] += q[c];
+                    n++;
+                }
+            for (int c = 0; n && c < 3; c++)
+                p[c] = (u8)((sum[c] + n / 2) / n);
+        }
+}
+
 static void Upload(const ModernTex* t)
 {
     const u32 n = (u32)t->w * t->h;
+    const int keyed = (t->flags & HALTEXF_COLOURKEY) != 0;
     const bgfx_texture_handle_t handle = {t->handle};
     const bgfx_memory_t* mem = bgfx_alloc(n * 4);
     if (t->paletted) {
@@ -303,6 +328,8 @@ static void Upload(const ModernTex* t)
             ((u32*)mem->data)[i] = rgba[t->texels[i]];
     } else {
         memcpy(mem->data, t->texels, n * 4);
+        if (keyed)
+            HideKey(mem->data, t->w, t->h);
     }
     if (t->mips) {
         // what is beyond the picture would get into it in the smaller levels: repeat the edge there
@@ -317,7 +344,9 @@ static void Upload(const ModernTex* t)
         for (u8 m = 1; level && (w > 1 || h > 1); m++) {
             const u32 nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
             const bgfx_memory_t* small = bgfx_alloc(nw * nh * 4);
-            Halve(small->data, level, w, h, (t->flags & HALTEXF_COLOURKEY) != 0);
+            Halve(small->data, level, w, h, keyed);
+            if (keyed)
+                HideKey(small->data, nw, nh);
             memcpy(level, small->data, nw * nh * 4);
             w = nw;
             h = nh;
