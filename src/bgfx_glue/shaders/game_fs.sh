@@ -1,0 +1,120 @@
+// The body of fs_game.sc and fs_scene.sc: the texture stage, alpha test and fog of the Direct3D 6 backend (d3d_exec.c);
+// lighting per pixel (lighting.sh) when the vertex shader left it to us (v_lrow >= 0); ray-traced sun shadows
+// (raytrace.sh).
+//
+// With MODERN_MRT (fs_scene.sc, the 3D picture) the shadows are not drawn here: a second picture gets how much darker the
+// pixel is in them, for modern_dev.c to blur and multiply the picture with. A blended polygon takes its share of what is
+// under it out of that picture (modern_dev.c's blend), so that the HUD and smoke are not darkened.
+#include <bgfx_shader.sh>
+#include "lighting.sh"
+#include "raytrace.sh"
+
+SAMPLER2D(s_texture, 0);
+uniform vec4 u_env;      // x colour, y alpha: 0 vertex, 1 texture, 2 both multiplied; z 1 = drop alpha 0; w 1 = fog
+uniform vec4 u_fogColor;
+
+void main()
+{
+	// In the shadow a lit polygon goes without its directional lights; one lit by its artist goes down to the shadow's
+	// brightness, in a shadow or turned from the sun.
+	float sun = sunVisible(v_vpos.xyz, v_vpos.w);
+	vec4 vertex = v_color0;
+	float turned = 0.0;   // RE_RT_DEBUG=3: how far it turns from the sun, 0..1
+	float dark = 0.0;
+	// Ambient occlusion (lighting "ray traced + AO", rtAmbient): up to half darker where the space over it is closed.
+	float aoDark = 0.0;
+	if (u_lightMode.x > 3.5 && sun > -0.5) {
+		vec3 an = seenNormal(v_vpos.xyz);
+		if (u_shadow.w > 0.5) {
+			vec3 s = normalize(v_lnormal);
+			an = dot(s, an) < 0.0 ? -s : s;
+		}
+		float spin = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+		aoDark = 0.5 * (1.0 - rtAmbient(v_vpos.xyz, an, v_vpos.w, spin));
+	}
+	if (v_lrow > -0.5) {
+		vec3 base = floor(v_color0.xyz * 255.0 + 0.5);
+#ifdef MODERN_MRT
+		vec3 lit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, 1.0));
+		if (sun == 0.0) {
+			vec3 unlit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, 0.0));
+			dark = 1.0 - (unlit.x + unlit.y + unlit.z) / max(lit.x + lit.y + lit.z, 1.0);
+		}
+		vertex.xyz = lit / 255.0;
+#else
+		vertex.xyz = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, max(sun, 0.0) + step(sun, -0.5))) / 255.0;
+#endif
+	} else if (u_shadow.w > 0.5 && sun > -0.5) {
+		// Terrain: the brightness its artist painted in goes (the hue stays; kept in part, it stood out in the shadows as
+		// bands), and the sun lights it, over smooth normals (modern_exec.c's DrawHeightmap), its shadows included.
+		float lum = dot(vertex.xyz, vec3(0.299, 0.587, 0.114));
+		vertex.xyz *= u_sun.w / max(lum, 0.02);
+		vec3 n = normalize(v_lnormal);
+		if (dot(n, seenNormal(v_vpos.xyz)) < 0.0)
+			n = -n;
+		// All of it in the shadows' picture (modern_dev.c blurs it): drawn in the full sun, darker by as much as the slope
+		// turns from the sun and the shadows take. A slope turned away and a shadow at its foot are then the same there,
+		// and the blur draws no edge between them (it did, when the slope's was in its colour).
+		float direct = 0.7 * max(dot(n, u_sun.xyz), 0.0);
+		turned = 1.0 - direct / 0.7;
+		vertex.xyz *= 1.15;
+		dark = 1.0 - (0.45 + direct * sun) / 1.15;
+#ifndef MODERN_MRT
+		vertex.xyz *= 1.0 - dark;
+		dark = 0.0;
+#endif
+	} else if (sun > -0.5) {
+		// Lit by its artist: in a shadow it comes down to the brightness of terrain in the shadow (its ambient, 0.45 of
+		// the terrain's mean), no darker. What the artist painted as darker already stays as it is: the two meet without
+		// an edge, as Source's shadows meet its lightmaps. Turned from the sun, it is in a shadow of its own, as dark: else
+		// a cliff's face, painted lighter, stood out from the shadow it casts.
+		float lum = max(dot(vertex.xyz, vec3(0.299, 0.587, 0.114)), 0.001);
+		float away = 1.0 - smoothstep(-0.15, 0.15, dot(seenNormal(v_vpos.xyz), u_sun.xyz));
+		turned = away;
+		dark = clamp(1.0 - 0.45 * u_sun.w / lum, 0.0, 0.6) * max(1.0 - sun, away);
+#ifndef MODERN_MRT
+		vertex.xyz *= 1.0 - dark;
+		dark = 0.0;
+#endif
+	}
+#ifdef MODERN_MRT
+	dark = 1.0 - (1.0 - dark) * (1.0 - aoDark);
+#else
+	vertex.xyz *= 1.0 - aoDark;
+#endif
+	vec4 texel = texture2D(s_texture, v_texcoord0);
+	vec3 color = u_env.x < 0.5 ? vertex.xyz : (u_env.x < 1.5 ? texel.xyz : texel.xyz * vertex.xyz);
+	float alpha = u_env.y < 0.5 ? vertex.w : (u_env.y < 1.5 ? texel.w : texel.w * vertex.w);
+	if (u_env.z > 0.5 && alpha <= 0.0)
+		discard;
+#ifdef MODERN_MRT   // the 3D picture only: fs_game.sc draws it to the screen after
+	if (u_lightMode.y > 1.5 && u_lightMode.y < 2.5 && u_shadow.w > 0.5)   // RE_RT_DEBUG=2: no terrain
+		discard;
+	if (u_lightMode.y > 0.5 && u_lightMode.y < 2.5) {   // RE_RT_DEBUG: red terrain lit here, green lit by its artist, blue by the game's lights
+		vec3 tint = vec3(0.25, 1.0, 0.25);
+		if (v_lrow > -0.5)
+			tint = vec3(0.25, 0.25, 1.0);
+		if (u_shadow.w > 0.5)
+			tint = vec3(1.0, 0.25, 0.25);
+		color = tint * dot(color, vec3(0.299, 0.587, 0.114));
+	}
+	if (u_lightMode.y > 2.5 && u_lightMode.y < 3.5) {   // RE_RT_DEBUG=3: blue cast shadow, yellow turned away, green AO
+		float shade = sun > -0.5 ? 1.0 - sun : 0.0;
+		color = vec3_splat(0.35 * dot(color, vec3(0.299, 0.587, 0.114)) + 0.15) + shade * vec3(0.0, 0.1, 0.8) +
+		        turned * vec3(0.7, 0.55, 0.0) + 2.0 * aoDark * vec3(0.0, 0.6, 0.0);
+		dark = 0.0;
+	}
+#endif
+	if (u_env.w > 0.5) {
+		color = mix(u_fogColor.xyz, color, v_fog);
+		dark *= v_fog;
+	}
+#ifdef MODERN_MRT
+	gl_FragData[0] = vec4(color, alpha);
+	// g: how far away, on a log scale (fs_post.sc's blur keeps to the pixels as far): 0 for what has no place
+	float far = clamp(log2(length(v_vpos.xyz) * 16.0 + 1.0) / 20.0, 0.0, 1.0);
+	gl_FragData[1] = vec4(dark, far, 0.0, alpha);
+#else
+	gl_FragColor = vec4(color, alpha);
+#endif
+}

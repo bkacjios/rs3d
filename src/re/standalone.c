@@ -9,6 +9,9 @@
 #include <windows.h>
 
 RE_FUNC(0x00588200, int, __stdcall, App_WinMain, (HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show));
+#ifdef RE_EMBED_DATA
+int re_EmbedUnpack(void);   // src/re/embedded.c
+#endif
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
 {
@@ -22,6 +25,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
     BOOL(WINAPI* setDpiAware)(void) = (void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware");
     if (setDpiAware)
         setDpiAware();
+#endif
+#ifdef RE_EMBED_DATA
+    if (!re_EmbedUnpack()) {
+        MessageBoxA(NULL, "The game's data could not be unpacked to %LOCALAPPDATA%\\Rogue Squadron RE (see rogue_re.log).",
+                    "Rogue Squadron RE", MB_ICONERROR);
+        return 1;
+    }
 #endif
     ReplayStart();
     return App_WinMain(inst, prev, cmdLine, show);

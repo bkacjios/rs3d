@@ -176,8 +176,16 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
                                HalView* view)
 {
     u8 ok = 1;
+#ifdef RE_MODERN_RENDERER
+    static u8 noCast;   // in the nodes of a model that casts no sun shadows (modern_RtNoCast): all its parts
+    const u8 outerNoCast = noCast;
+#endif
     do {
         HalMatrix modelView, viewToModel, tmp;
+#ifdef RE_MODERN_RENDERER
+        // A model instance links its node at +0xc (select_craft.c's Hangar_UpdateVisible).
+        noCast = outerNoCast || (modern_RtShadows() && modern_RtIsNoCast((const u8*)node - 0xc));
+#endif
         hal_MtxMul(parentModelView, &node->local, &modelView);
         if (!parentViewToModel) {
             hal_MtxInverse(&viewToModel, &node->local);
@@ -188,6 +196,10 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
         if (node->objects) {
             g_halMatrixPoolCur[0] = modelView;
             g_halMatrixPoolCur[1] = viewToModel;
+#ifdef RE_MODERN_RENDERER
+            if (noCast)
+                modern_RtNoCastMatrix(&g_halMatrixPoolCur[0]);
+#endif
             for (HalObject* obj = node->objects; obj; obj = obj->next) {
                 if (!ok) // an earlier object failed: stop (ok is already 0)
                     break;
@@ -199,6 +211,9 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
             ok = hal_DrawNodeList(node->children, &modelView, &viewToModel, view);
         node = node->next;
     } while (node && ok);
+#ifdef RE_MODERN_RENDERER
+    noCast = outerNoCast;
+#endif
     return ok;
 }
 RE_HOOK(0x0056D020, hal_DrawNodeList);

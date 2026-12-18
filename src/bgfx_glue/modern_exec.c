@@ -10,6 +10,10 @@
 // of the light texture with the lights of that moment (light_PackForGpu). The original keeps its sums per normal, so a
 // point light gives every corner with that normal the result of the first one; the GPU lights each corner (or pixel) where
 // it is. Fixed depths are still lit here.
+//
+// Lighting "ray traced" also gives sun shadows (modern_rt.c): the solid polygons go into a hierarchy in view space, and
+// their pixels send a ray toward the sun, the first directional light. Views one after the other with the same lens and
+// sun share a hierarchy, being one camera: a mission draws its sky, world, cockpit ... as views of their own.
 #ifdef RE_MODERN_RENDERER
 #include <math.h>
 #include <stdlib.h>
@@ -42,6 +46,13 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgba, 
 void __fastcall hmap_BuildGrid(const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift,
                                u32 size);
 s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz);
+f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out);   // world/world.c: the ground's height there
+#define g_TileMap        RE_GLOBAL(0x00703FA0, u16*)   // world/world.c: the level's heights
+#define g_TileRecords    RE_GLOBAL(0x00703FA4, u8*)
+#define g_LevelBoxMinX   RE_GLOBAL(0x00703FC0, f32)
+#define g_LevelBoxMinZ   RE_GLOBAL(0x00703FCC, f32)
+#define g_MapWidth       RE_GLOBAL(0x00703FD8, u16)    // map cells (2 units, 4 samples) along x
+#define g_MapHeight      RE_GLOBAL(0x00703FDA, u16)
 
 enum { MAX_VERTS = 0x1000, MAX_SORT = 0x1000 };
 enum { CULL_NONE = 1, CULL_CW = 2, CULL_CCW = 3 };
@@ -50,12 +61,15 @@ enum { OUT_FAR = 1, OUT_RIGHT = 2, OUT_LEFT = 4, OUT_TOP = 8, OUT_BOTTOM = 0x10,
 
 typedef struct Vert {
     f32 x, y, z, w;           // clip space
+    f32 view[3];              // view space, for ray-traced shadows (s_rtView)
+    f32 normal[3];            // terrain's, smooth, in view space (DrawHeightmap), for the sun on it
     f32 u, v;
     D3DTLVERTEX tl;           // colours stay from one use of the slot to the next, as in the original
     u8  code;                 // OUT_*
 } Vert;
 
 static Vert* s_verts;
+static HalMatrix* s_modelView;            // object -> view of the vertices
 static HalMatrix44* s_projection;
 static HalMatrix44 s_clipMatrix;
 
@@ -156,6 +170,118 @@ static s32 s_row;
 static LitCorner s_lit[4];                // the corners of the next polygon, if s_polyRow >= 0
 static s32 s_polyRow = -1;
 
+// Ray-traced shadows: the view's camera (its matrix, as hal_RenderView noted it, the screen rectangle and the
+// projection's x and y scale) and sun, and its group (-1: none yet, -2: none). The pause screen's medallion is drawn
+// through a camera of its own, with the world's lens.
+enum { RT_CAMERAS = 64, RT_KEY = 12 + 6 };
+static HalMatrix s_cameras[RT_CAMERAS];
+static u32 s_cameraCount, s_viewOrdinal;
+static f32 s_cameraSun[RT_CAMERAS][3];   // modern_RtNoteSun: the way its light goes, in the world
+static u8 s_cameraHasSun[RT_CAMERAS];
+static f32 s_cameraReach[RT_CAMERAS], s_nextReach, s_viewReach;
+static f32 s_nextSun[3];
+// modern_RtNoCast: models that cast no shadows this frame, and the matrices their parts are drawn with (hal_DrawNodeList)
+#define RT_NO_CAST 64
+#define RT_NO_CAST_MATRICES 256
+static const void* s_noCastObjects[RT_NO_CAST];
+static const void* s_noCastMatrices[RT_NO_CAST_MATRICES];
+static u32 s_noCastObjectCount, s_noCastMatrixCount;
+static u8 s_objectNoCast;   // the matrix loaded is one of them
+static u8 s_haveNextSun;
+static u8  s_viewHasCamera, s_noCast;   // s_noCast: the polygons drawn cast no shadow (terrain's skirts)
+static u8  s_terrain;                   // the polygons drawn are terrain (a heightmap): painted with its own shading
+static u32 s_object;                    // counts the matrices loaded: the object of the polygons, for the shadows
+static double s_terrainSum;               // the brightness of the terrain drawn this frame, summed over its corners
+static u32 s_terrainCount;
+static f32 s_terrainLum = -1.0f;        // its mean, kept over frames (modern_rt.c's ModernRt.terrainLum); < 0 none yet
+static f32* s_heights;                  // the level's heights (ModernRt.heights), and what they were made from
+static u32 s_heightW, s_heightH, s_heightVersion;
+static const void* s_heightMap;
+static u32 s_heightHash;                // of the tile map they were made from: a new level may reuse its memory
+static u8 s_heightsFrame;               // RtHeights has run this frame
+static f32 s_heightMinX, s_heightMinZ;
+static f32 s_groupCamera[MODERN_RT_GROUPS][12];   // world -> view of each group (s_viewLens), and if known
+static u8  s_groupHasCamera[MODERN_RT_GROUPS], s_groupTerrain[MODERN_RT_GROUPS];
+
+// The heights of the level being played, at its 0.5 unit samples, made again when the level changes. Only from the
+// first terrain of a frame (DrawHeightmap): before a level is loaded, or while it is, its tables are not to be read.
+static void RtHeights(void)
+{
+    const u16* map = g_TileMap;
+    const u32 w = (u32)g_MapWidth * 4 + 1, h = (u32)g_MapHeight * 4 + 1;
+    if (!map || !g_TileRecords || w < 2 || h < 2 || w > 4096 || h > 4096) {
+        s_heightMap = NULL;
+        return;
+    }
+    u32 hash = 2166136261u ^ (u32)(uintptr_t)g_TileRecords;
+    for (u32 i = 0, cells = (u32)g_MapWidth * g_MapHeight; i < cells; i++)
+        hash = (hash ^ map[i]) * 16777619u;
+    if (map == s_heightMap && hash == s_heightHash && w == s_heightW && h == s_heightH &&
+        g_LevelBoxMinX == s_heightMinX && g_LevelBoxMinZ == s_heightMinZ)
+        return;
+    s_heightHash = hash;
+    f32* hs = realloc(s_heights, (size_t)w * h * sizeof *hs);
+    if (!hs) {
+        s_heightMap = NULL;
+        return;
+    }
+    s_heights = hs;
+    s_heightMap = map;
+    s_heightW = w;
+    s_heightH = h;
+    s_heightMinX = g_LevelBoxMinX;
+    s_heightMinZ = g_LevelBoxMinZ;
+    const f32 maxX = s_heightMinX + (f32)(w - 1) * 0.5f - 0.001f, maxZ = s_heightMinZ + (f32)(h - 1) * 0.5f - 0.001f;
+    for (u32 j = 0; j < h; j++) {
+        f32 z = s_heightMinZ + (f32)j * 0.5f;
+        if (z > maxZ)
+            z = maxZ;
+        for (u32 i = 0; i < w; i++) {
+            f32 x = s_heightMinX + (f32)i * 0.5f;
+            if (x > maxX)
+                x = maxX;
+            hs[j * w + i] = World_GetHeight(x, z, NULL, NULL);
+        }
+    }
+    s_heightVersion++;
+}
+static u8  s_rtView;
+static s32 s_viewGroup, s_lastGroup;
+static f32 s_viewLens[RT_KEY], s_lastLens[RT_KEY];   // camera, screen, x and y scale
+static u8  s_viewHasSun, s_lastHasSun;
+static f32 s_viewSun[3], s_lastSun[3];
+
+// The group of the view's polygons: the last one if the view looks through the same camera, else a new one.
+static s32 RtGroup(void)
+{
+    if (s_viewGroup != -1)
+        return s_viewGroup;
+    const int same = s_lastGroup >= 0 && !memcmp(s_viewLens, s_lastLens, sizeof s_viewLens) &&
+                     (!s_viewHasSun || !s_lastHasSun ||
+                      s_viewSun[0] * s_lastSun[0] + s_viewSun[1] * s_lastSun[1] + s_viewSun[2] * s_lastSun[2] > 0.999f);
+    s_viewGroup = same ? s_lastGroup : modern_RtGroup();
+    if (s_viewGroup < 0) {
+        s_viewGroup = -2;
+        return -2;
+    }
+    if (!same) {
+        memcpy(s_groupCamera[s_viewGroup], s_viewLens, sizeof s_groupCamera[0]);
+        s_groupHasCamera[s_viewGroup] = s_viewHasCamera;
+        s_groupTerrain[s_viewGroup] = 0;
+    }
+    s_lastGroup = s_viewGroup;
+    memcpy(s_lastLens, s_viewLens, sizeof s_lastLens);
+    if (s_viewHasSun && !modern_RtHasSun(s_viewGroup)) {
+        modern_RtSetSun(s_viewGroup, s_viewSun);
+        modern_RtSetReach(s_viewGroup, s_viewReach);
+    }
+    if (s_viewHasSun) {
+        memcpy(s_lastSun, s_viewSun, sizeof s_lastSun);
+        s_lastHasSun = 1;
+    }
+    return s_viewGroup;
+}
+
 static void LightsChanged(void) { s_lightVersion++; }
 
 // The row with the lights as they are now; -1 if there is no room (the CPU lights then).
@@ -215,7 +341,8 @@ static int GpuLight(const u16* v, const u16* n, const u8* rgba, u32 polyFlags, i
     return 1;
 }
 
-static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const LitCorner* lit, s32 row)
+static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const LitCorner* lit, s32 row,
+                const f32 (*view)[3])
 {
     ModernVert* out = Reserve(key, (count - 2) * 3);
     if (!out)
@@ -233,6 +360,11 @@ static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const Li
                 memset(out->normal, 0, sizeof out->normal);
                 out->row = -1.0f;
             }
+            if (view)
+                memcpy(out->view, view[corner[k]], 3 * sizeof *out->view);
+            else
+                memset(out->view, 0, 3 * sizeof *out->view);
+            out->view[3] = (f32)s_object;
         }
     }
 }
@@ -249,7 +381,7 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
         v[i].sx += 0.5f;
         v[i].sy += 0.5f;
     }
-    Fan(&key, v, count, NULL, -1);
+    Fan(&key, v, count, NULL, -1, NULL);
 }
 
 // A rectangle in real pixels, as Clear2 makes it: limited to the viewport, no other states.
@@ -349,6 +481,14 @@ static void Transform(const void* verts, u32 count, u8 isFloat)
         c->z = (x * m[8] + y * m[9]) + (z * m[10] + m[11]);
         c->w = (x * m[12] + y * m[13]) + (z * m[14] + m[15]);
         c->code = Classify(c);   // ClipPoly projects its copies
+        if (s_rtView && s_modelView) {
+            const HalMatrix* mv = s_modelView;
+            c->view[0] = x * mv->m[0] + y * mv->m[1] + z * mv->m[2] + mv->t.x;
+            c->view[1] = x * mv->m[3] + y * mv->m[4] + z * mv->m[5] + mv->t.y;
+            c->view[2] = x * mv->m[6] + y * mv->m[7] + z * mv->m[8] + mv->t.z;
+        } else {
+            c->view[0] = c->view[1] = c->view[2] = 0.0f;
+        }
     }
 }
 
@@ -437,8 +577,38 @@ static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 }
 
 // The polygon in clip space, for the GPU to clip. Wholly outside one plane: dropped here, as by ClipPoly.
+// A shadow caster. Culled, it casts from the side that is drawn only: D3D culls by the winding on the screen (y down),
+// clockwise with CULL_CW; that side is the one of (b - a) x (c - a) or the other as it is turned to the camera or not.
+static void RtTri(const Vert* a, const Vert* b, const Vert* c)
+{
+    if (s_terrain && s_heightMap)   // terrain shadows from the level's heights
+        return;
+    int front = 0;
+    if (g.cull != CULL_NONE && a->w > 0.0f && b->w > 0.0f && c->w > 0.0f) {
+        const f32 ax = a->x / a->w, ay = a->y / a->w, bx = b->x / b->w, by = b->y / b->w;
+        const f32 cx = c->x / c->w, cy = c->y / c->w;
+        const f32 area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);   // > 0: clockwise
+        const f32 e1[3] = {b->view[0] - a->view[0], b->view[1] - a->view[1], b->view[2] - a->view[2]};
+        const f32 e2[3] = {c->view[0] - a->view[0], c->view[1] - a->view[1], c->view[2] - a->view[2]};
+        const f32 n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+        const f32 toCamera = -(n[0] * a->view[0] + n[1] * a->view[1] + n[2] * a->view[2]);
+        if (area != 0.0f && toCamera != 0.0f) {
+            const int drawn = g.cull == CULL_CW ? area < 0.0f : area > 0.0f;
+            front = (drawn == (toCamera > 0.0f)) ? 1 : -1;
+        }
+    }
+    modern_RtAddTri(a->view, b->view, c->view, s_terrain, front, s_object);
+}
+
 static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
+    // A shadow caster counts off screen too.
+    const int solid = g.blend == BLEND_OFF;
+    const s32 group = s_rtView && solid ? RtGroup() : -2;
+    if (group >= 0 && !g.alphaTest && !s_noCast && !s_objectNoCast)   // see-through texels would need the texture: they cast no shadow
+        for (u32 i = 2; i < count; i++)
+            RtTri(&s_verts[idx[0] & (MAX_VERTS - 1)], &s_verts[idx[i - 1] & (MAX_VERTS - 1)],
+                  &s_verts[idx[i] & (MAX_VERTS - 1)]);
     u8 all = 0xff;
     for (u32 i = 0; i < count; i++)
         all &= s_verts[idx[i] & (MAX_VERTS - 1)].code;
@@ -457,6 +627,8 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         key.fogZ[0] = g.fogStartZ;
         key.fogZ[1] = g.fogScale;
     }
+    key.shadowed = (u8)(group + 1 > 0 ? (group + 1) | (s_terrain ? 0x80 : 0) : 0);
+    f32 view[4][3];
     D3DTLVERTEX t[4];
     for (u32 i = 0; i < count; i++) {
         const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
@@ -471,8 +643,20 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         }
         if (!gouraud)
             t[i].color = g.flatColor;
+        memcpy(view[i], c->view, sizeof view[i]);
     }
-    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow);
+    // Terrain under ray-traced shadows is lit by the sun here (game_fs.sh): its smooth normals go with it, unlit (row -1).
+    LitCorner ground[4];
+    if (s_terrain && group >= 0 && s_polyRow < 0) {
+        for (u32 i = 0; i < count; i++) {
+            const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
+            memcpy(ground[i].pos, c->view, sizeof ground[i].pos);
+            memcpy(ground[i].normal, c->normal, sizeof ground[i].normal);
+        }
+        Fan(&key, t, count, ground, -1, (const f32 (*)[3])view);
+        return;
+    }
+    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, group >= 0 ? (const f32 (*)[3])view : NULL);
 }
 
 static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
@@ -659,6 +843,10 @@ static void SortInsert(u32 a, u32 b, u32 c, u8 skirt)
 
 static void DrawHeightmap(const u8* c, u8 textured)
 {
+    if (s_rtView && !s_heightsFrame) {
+        s_heightsFrame = 1;
+        RtHeights();
+    }
     f32 scales[5];
     for (int i = 0; i < 5; i++)
         scales[i] = (f32)((const u16*)(c + 0x16))[i] * (1.0f / 65536.0f);
@@ -684,6 +872,53 @@ static void DrawHeightmap(const u8* c, u8 textured)
                 s_verts[v].v = ((f32)j / (f32)(n - 1) + g.uv.vBias) * g.uv.vScale;
             }
         }
+    }
+
+    if (s_rtView) {   // smooth normals across the grid, from the neighbours' places in view space; the terrain's brightness
+        // From the world's heights where the view's camera is known: the same on both sides of a patch's edge, which its
+        // own grid alone is not.
+        const f32* cam = s_viewLens;   // HalMatrix: m[9] world -> view, then t
+        // Over 1 unit (2 samples) whatever the patch's detail: a corner two patches share gets one normal.
+        const f32 step = 1.0f;
+        for (s32 r = 0; r < n; r++)
+            for (s32 i = 0; i < n; i++) {
+                if (s_viewHasCamera && s_heightMap && step > 0.0f) {   // the level's heights are good to read
+                    const f32* v = s_verts[r * n + i].view;
+                    const f32 d[3] = {v[0] - cam[9], v[1] - cam[10], v[2] - cam[11]};
+                    const f32 wx = cam[0] * d[0] + cam[3] * d[1] + cam[6] * d[2];
+                    const f32 wz = cam[2] * d[0] + cam[5] * d[1] + cam[8] * d[2];
+                    const f32 gx = (World_GetHeight(wx + step, wz, NULL, NULL) - World_GetHeight(wx - step, wz, NULL, NULL)) / (2.0f * step);
+                    const f32 gz = (World_GetHeight(wx, wz + step, NULL, NULL) - World_GetHeight(wx, wz - step, NULL, NULL)) / (2.0f * step);
+                    const f32 w[3] = {-gx, 1.0f, -gz};   // the normal of y = height(x, z); its side game_fs.sh picks
+                    f32* nv = s_verts[r * n + i].normal;
+                    for (int k = 0; k < 3; k++)
+                        nv[k] = cam[k * 3] * w[0] + cam[k * 3 + 1] * w[1] + cam[k * 3 + 2] * w[2];
+                    const f32 len = sqrtf(nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]);
+                    for (int k = 0; k < 3; k++)
+                        nv[k] /= len;
+                    const f32* col = g_hmapColors + (r * n + i) * 4;
+                    s_terrainSum += (col[0] * 0.299f + col[1] * 0.587f + col[2] * 0.114f) * (1.0f / 255.0f);
+                    s_terrainCount++;
+                    continue;
+                }
+                const f32* l = s_verts[r * n + (i > 0 ? i - 1 : i)].view;
+                const f32* rt = s_verts[r * n + (i < n - 1 ? i + 1 : i)].view;
+                const f32* dn = s_verts[(r > 0 ? r - 1 : r) * n + i].view;
+                const f32* up = s_verts[(r < n - 1 ? r + 1 : r) * n + i].view;
+                const f32 a[3] = {rt[0] - l[0], rt[1] - l[1], rt[2] - l[2]};
+                const f32 b[3] = {up[0] - dn[0], up[1] - dn[1], up[2] - dn[2]};
+                f32* nv = s_verts[r * n + i].normal;
+                nv[0] = a[1] * b[2] - a[2] * b[1];
+                nv[1] = a[2] * b[0] - a[0] * b[2];
+                nv[2] = a[0] * b[1] - a[1] * b[0];
+                const f32 len = sqrtf(nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]);
+                if (len > 0.0f)
+                    for (int k = 0; k < 3; k++)
+                        nv[k] /= len;
+                const f32* col = g_hmapColors + (r * n + i) * 4;
+                s_terrainSum += (col[0] * 0.299f + col[1] * 0.587f + col[2] * 0.114f) * (1.0f / 255.0f);
+                s_terrainCount++;
+            }
     }
 
     s_sortHint = s_sortTail = -1;
@@ -715,8 +950,16 @@ static void DrawHeightmap(const u8* c, u8 textured)
     for (s32 i = s_sortTail; i != -1; i = s_sort[i].prev) {
         if (cull == CULL_CW)
             g.cull = s_sort[i].skirt ? CULL_NONE : CULL_CW;
+        s_noCast = s_sort[i].skirt;   // the skirts close the seams between levels of detail: no shadows from them
+        s_terrain = 1;
+        if (s_rtView && s_heightMap) {
+            const s32 group = RtGroup();
+            if (group >= 0)
+                s_groupTerrain[group] = 1;
+        }
         DrawPoly(s_sort[i].v, 3, textured, 1);
     }
+    s_noCast = s_terrain = 0;
     g.cull = cull;
 }
 
@@ -797,6 +1040,28 @@ static void BeginView(void)
 {
     light_InitPool();
     LightsChanged();
+    s_rtView = s_lightMode >= MODERN_LIGHT_RAYTRACED;
+    s_viewGroup = -1;
+    s_viewHasSun = 0;
+    s_viewReach = 0.0f;
+    memset(s_viewLens, 0, sizeof s_viewLens);
+    s_viewHasCamera = s_viewOrdinal < s_cameraCount && s_viewOrdinal < RT_CAMERAS;
+    if (s_viewHasCamera)
+        memcpy(s_viewLens, &s_cameras[s_viewOrdinal], sizeof(HalMatrix));
+    if (s_viewHasCamera && s_cameraHasSun[s_viewOrdinal]) {   // a sun of our own (modern_RtNoteSun), in view space
+        const f32* w = s_cameraSun[s_viewOrdinal];
+        f32 d[3];
+        for (int k = 0; k < 3; k++)
+            d[k] = s_viewLens[k * 3] * w[0] + s_viewLens[k * 3 + 1] * w[1] + s_viewLens[k * 3 + 2] * w[2];
+        const f32 len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (len > 0.0f) {
+            for (int k = 0; k < 3; k++)
+                s_viewSun[k] = -d[k] / len;
+            s_viewHasSun = 1;
+            s_viewReach = s_cameraReach[s_viewOrdinal];
+        }
+    }
+    s_viewOrdinal++;
     g.lighting = 0;
     const s32 top = g_halBorderTop, bottom = g_halModeHeight - g_halHeight - top;
     if (top)
@@ -851,8 +1116,61 @@ int modern_AllocVerts(void)
     return s_verts != NULL;
 }
 
+void modern_RtNoteCamera(const HalMatrix* camera)
+{
+    if (!camera) {   // the frame list is done with, drawn or not
+        s_cameraCount = 0;
+        s_noCastObjectCount = s_noCastMatrixCount = 0;
+        return;
+    }
+    if (s_cameraCount < RT_CAMERAS) {
+        s_cameras[s_cameraCount] = *camera;
+        s_cameraHasSun[s_cameraCount] = s_haveNextSun;
+        memcpy(s_cameraSun[s_cameraCount], s_nextSun, sizeof s_nextSun);
+        s_cameraReach[s_cameraCount] = s_haveNextSun ? s_nextReach : 0.0f;
+    }
+    s_haveNextSun = 0;
+    s_cameraCount++;
+}
+
+void modern_RtNoCast(const void* object)
+{
+    if (s_noCastObjectCount < RT_NO_CAST)
+        s_noCastObjects[s_noCastObjectCount++] = object;
+}
+
+int modern_RtIsNoCast(const void* object)
+{
+    for (u32 i = 0; i < s_noCastObjectCount; i++)
+        if (s_noCastObjects[i] == object)
+            return 1;
+    return 0;
+}
+
+void modern_RtNoCastMatrix(const void* modelView)
+{
+    if (s_noCastMatrixCount < RT_NO_CAST_MATRICES)
+        s_noCastMatrices[s_noCastMatrixCount++] = modelView;
+}
+
+void modern_RtNoteSun(const f32 along[3], f32 reach)
+{
+    memcpy(s_nextSun, along, sizeof s_nextSun);
+    s_nextReach = reach;
+    s_haveNextSun = 1;
+}
+
+int modern_RtShadows(void)
+{
+    return s_verts && g_modernOptions.lighting >= MODERN_LIGHT_RAYTRACED;   // s_verts: the modern renderer is in use
+}
+
 void modern_FreeVerts(void)
 {
+    modern_RtFree();
+    free(s_heights);
+    s_heights = NULL;
+    s_heightMap = NULL;
     free(s_lightRows);
     s_lightRows = NULL;
     free(s_verts);
@@ -878,6 +1196,17 @@ u8 modern_RenderFrame(u8* dl)
     s_lightRowCount = 0;
     s_rowVersion = s_lightVersion - 1;
     s_polyRow = -1;
+    s_rtView = 0;
+    s_viewOrdinal = 0;
+    s_terrainSum = 0.0;
+    s_terrainCount = 0;
+    s_heightsFrame = 0;
+    if (s_lightMode < MODERN_LIGHT_RAYTRACED)
+        s_heightMap = NULL;
+    s_lastGroup = -1;
+    s_lastHasSun = 0;
+    s_modelView = NULL;
+    modern_RtBegin();
     for (;;) {
         switch (*p) {
         case DLOP_NEXT_BLOCK:
@@ -913,11 +1242,19 @@ u8 modern_RenderFrame(u8* dl)
             p += 0x14;
             break;
         case DLOP_LOAD_MATRIX:
+            s_modelView = *(HalMatrix**)(p + 4);
+            s_object = (s_object + 1) & 0xffffff;   // exact in a float
+            s_objectNoCast = 0;
+            for (u32 i = 0; i < s_noCastMatrixCount; i++)
+                if (s_noCastMatrices[i] == s_modelView)
+                    s_objectNoCast = 1;
             hal_Mtx44MulMtx(s_projection, *(HalMatrix**)(p + 4), &s_clipMatrix);
             p += 8;
             break;
         case DLOP_PROJECTION:
             s_projection = *(HalMatrix44**)(p + 4);
+            s_viewLens[12] = s_projection->m[0];
+            s_viewLens[13] = s_projection->m[5];
             p += 8;
             break;
         case DLOP_RENDER_MODE:
@@ -952,6 +1289,7 @@ u8 modern_RenderFrame(u8* dl)
             g.screenY = f[1];
             g.halfW = f[2] * 0.5f;
             g.halfH = f[3] * 0.5f;
+            memcpy(s_viewLens + 12 + 2, f, 4 * sizeof *f);
             p += 0x14;
             break;
         }
@@ -1043,6 +1381,33 @@ u8 modern_RenderFrame(u8* dl)
         case DLOP_LIGHT:
             light_Add((HalLight*)(p + 4), p[1]);
             LightsChanged();
+            if (s_rtView && ((HalLight*)(p + 4))->type == 1) {
+                // Its direction before light_Transform is in the world (the light matrices leave the camera out, see
+                // hal_DrawNodeList); the view's camera turns it into view space.
+                const f32* w = (const f32*)(p + 4 + 0x18);
+                f32 d[3] = {w[0], w[1], w[2]};
+                if (s_viewHasCamera)
+                    for (int k = 0; k < 3; k++)
+                        d[k] = s_viewLens[k * 3] * w[0] + s_viewLens[k * 3 + 1] * w[1] + s_viewLens[k * 3 + 2] * w[2];
+                const f32 len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                if (len > 0.0f) {
+                    f32 toSun[3];
+                    for (int k = 0; k < 3; k++)
+                        toSun[k] = -d[k] / len;   // the light goes along d
+                    if (p[1] && !s_viewHasSun && s_viewGroup == -1) {   // a view light, before the view's polygons
+                        memcpy(s_viewSun, toSun, sizeof s_viewSun);
+                        s_viewHasSun = 1;
+                    } else if (p[1] && s_viewGroup >= 0 && !modern_RtHasSun(s_viewGroup)) {   // one after some of them
+                        modern_RtSetSun(s_viewGroup, toSun);
+                    } else if (!p[1] && s_viewGroup >= 0 && !modern_RtHasSun(s_viewGroup)) {   // an object's
+                        modern_RtSetSun(s_viewGroup, toSun);
+                    } else if (!p[1] && s_viewGroup == -1 && !s_viewHasSun) {
+                        RtGroup();
+                        if (s_viewGroup >= 0 && !modern_RtHasSun(s_viewGroup))
+                            modern_RtSetSun(s_viewGroup, toSun);
+                    }
+                }
+            }
             p += 0x5c;
             break;
         case DLOP_POP_LIGHTS:
@@ -1066,7 +1431,38 @@ u8 modern_RenderFrame(u8* dl)
         }
     }
 done:
-    modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode);
+    ModernRt rt;
+    if (!s_rtView || !modern_RtBuild(&rt))
+        rt.texels = NULL;
+    if (s_terrainCount) {   // a slow mean: the terrain keeps its brightness as it comes and goes
+        const f32 mean = (f32)(s_terrainSum / s_terrainCount);
+        s_terrainLum = s_terrainLum < 0.0f ? mean : s_terrainLum + (mean - s_terrainLum) * 0.05f;
+    }
+    rt.terrainLum = s_terrainLum < 0.0f ? 0.5f : s_terrainLum;
+    rt.heights = s_heightMap ? s_heights : NULL;
+    rt.heightW = s_heightW;
+    rt.heightH = s_heightH;
+    rt.heightVersion = s_heightVersion;
+    rt.heightMinX = s_heightMinX;
+    rt.heightMinZ = s_heightMinZ;
+    for (u32 g = 0; g < MODERN_RT_GROUPS; g++) {
+        rt.heightfield[g] = 0;
+        if (!rt.texels || !rt.lit[g] || !rt.heights || !s_groupTerrain[g] || !s_groupHasCamera[g])
+            continue;
+        const f32* c = s_groupCamera[g];   // world -> view: R (rows), t; back: R transposed, -R^T t
+        f32* m = rt.toWorld[g];
+        for (int k = 0; k < 3; k++) {
+            m[k * 4 + 0] = c[k];
+            m[k * 4 + 1] = c[3 + k];
+            m[k * 4 + 2] = c[6 + k];
+            m[k * 4 + 3] = -(c[k] * c[9] + c[3 + k] * c[10] + c[6 + k] * c[11]);
+        }
+        // Which way is up: the camera is above the ground.
+        const f32 ground = World_GetHeight(m[3], m[11], NULL, NULL);
+        rt.up[g] = m[7] >= ground ? 1.0f : -1.0f;
+        rt.heightfield[g] = 1;
+    }
+    modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
     hal_TimerStopRender();
     return 1;
 }

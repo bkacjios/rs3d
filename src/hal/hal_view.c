@@ -6,6 +6,9 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
@@ -352,6 +355,9 @@ u8 __fastcall hal_RenderView(HalView* view)
     dl = Reserve(dl, 4);
     dl[0] = DLOP_END;
 
+#ifdef RE_MODERN_RENDERER
+    modern_RtNoteCamera((const HalMatrix*)&view->cullFlags);   // which views see through one camera (sun shadows)
+#endif
     if (view->root)
         ok = hal_DrawNodeList(view->root, (HalMatrix*)&view->cullFlags, NULL, view);
     g_halViewRecords[g_halViewIndex].endSolid = g_halSolidCount;

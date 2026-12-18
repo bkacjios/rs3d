@@ -19,6 +19,7 @@ but the older release 1.0: see `docs/versions.md`.
 | Asks for the CD (`CD_VerifyDisc`) | no CD check | `RE_GOG` |
 | A long install folder overflows an 80-byte path, as GOG's default folder does (`CD_VerifyDisc`) | 128 bytes | `RE_FIXES` |
 | The car cheat `KOELSCH` cannot be typed: the box fills with `-`, the code wants `_` (`Cheat_FindCode`) | `KOELSCH---` works | `RE_FIXES` |
+| Pausing takes the sun out of the level for good: ships lose its light (`Hud_Draw` empties the world view's lights) | the sun stays | `RE_FIXES` |
 | Typed characters can get lost (`KbdMod_TranslateKey`) | they are not | `RE_FIXES` |
 | Above 30 fps the chase camera falls behind the craft and rolls faster (`src/main/camera.c`) | same as at 30 fps at any frame rate | `RE_FIXES` |
 | The timer jumps around with `setjmp`/`longjmp`, once into a buffer that was never saved (`Timer_DispatchDeferred`) | plain code without jumps | `RE_FIXES` |
@@ -53,8 +54,10 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Mouse | always captured; menu cursor adds up movements | captured only in missions; menu cursor follows the system cursor |
 | Window icon | Windows default | the game's own icon |
 | Frame rate | many things speed up above 30 fps (craft bobbing, throttle, shots, missiles, debris, shadows, demos...) | they run at 30 fps speed at any frame rate; demos keep the original steps |
+| Level of detail | hills and models switch to simpler shapes a short way off, and change shape as they come nearer | always at full detail |
 | Shot probe droids | the shadow turns, shrinks and flips on the ground as the droid tumbles | the shadow keeps the droid's heading from when it was hit |
-| Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL; no force feedback |
+| Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL |
+| Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect |
 | Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in README.md); half-pulled triggers are extra buttons |
 | Gamepad in menus | stick only, up goes down in 3D menus, no Start | D-pad and Start work, up is up |
 | Quick taps in menus | taps within 350 ms are lost | every tap counts; holding repeats every 350 ms |
@@ -73,6 +76,9 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Window size | — | resizable, remembered |
 | See-through texture edges | colored outline when smoothed (red around people in the hangar) | clean edges |
 | Lighting | on the CPU; light from explosions and lasers is worked out once per normal, so neighbouring corners get the same | "original" keeps that; "per vertex" and "per pixel" light every corner or pixel on the GPU, smoother |
+| Shadows | round or craft-shaped patches on the ground under ships, walkers and troopers | lighting "ray traced": per pixel, plus real sun shadows from every solid object onto everything, in place of the patches |
+| Ambient occlusion | none | lighting "ray traced + AO": as "ray traced", and creases, corners and the ground under things darker |
+| Hangar shadows | craft-shaped patches on the floor; the hangar has no lights | lighting "ray traced": a light from above of our own, the crafts' real shadows on the floor in place of the patches |
 | Clipping 3D polygons | done on the CPU; colors along a cut edge rounded to whole steps | done on the GPU; a polygon through the near plane is cut at a slightly different spot. 2D and sky stay as before |
 
 Settings are stored in `HKEY_CURRENT_USER\Software\Rogue Squadron RE` (or `rogue_re.ini` with `RE_SDL`), for all pilots.

@@ -1,4 +1,5 @@
-// RE_SDL: the part of DirectInput that gsys/gsys_input_di.c uses, over SDL. No force feedback.
+// RE_SDL: the part of DirectInput that gsys/gsys_input_di.c uses, over SDL. Force feedback is SDL's rumble instead
+// (sdl/rumble.c), on every stick opened here.
 // Native Linux build: all of it. The keyboard and the mouse come from the window's events (linux/window.c), joysticks and
 // pads from SDL.
 // Windows: joysticks and pads only (sdl_JoystickInput); the keyboard and the mouse stay with DirectInput. DirectInput
@@ -50,10 +51,25 @@ static s32 __stdcall QueryInterface(Device* d, const void* iid, void** out)   //
 
 static s32 __stdcall AddRef(Device* d) { return InterlockedIncrement(&d->refs); }
 
+enum { RUMBLE_DEVICES = 8 };
+static Device* s_sticks[RUMBLE_DEVICES];   // the joysticks and pads open
+
+void sdl_RumbleAll(unsigned short low, unsigned short high, unsigned ms)
+{
+    for (int i = 0; i < RUMBLE_DEVICES; i++)
+        if (s_sticks[i])
+            SDL_RumbleJoystick(s_sticks[i]->joystick, low, high, ms);
+}
+
 static s32 __stdcall Release(Device* d)
 {
     const LONG n = InterlockedDecrement(&d->refs);
     if (n == 0) {
+        for (int i = 0; i < RUMBLE_DEVICES; i++)
+            if (s_sticks[i] == d) {
+                SDL_RumbleJoystick(d->joystick, 0, 0, 0);
+                s_sticks[i] = NULL;
+            }
         if (d->pad)
             SDL_CloseGamepad(d->pad);                        // `joystick` belongs to it
         else if (d->joystick)
@@ -147,6 +163,7 @@ static s32 __stdcall Poll(Device* d)
 {
     (void)d;
     SDL_UpdateGamepads();          // and all joysticks
+    sdl_FFUpdate();
     return DI_OK_;
 }
 
@@ -258,6 +275,11 @@ static s32 __stdcall CreateDevice(Input* di, const u32* guid, Device** out, void
             free(d);
             return DI_FAIL;
         }
+        for (int i = 0; i < RUMBLE_DEVICES; i++)
+            if (!s_sticks[i]) {
+                s_sticks[i] = d;
+                break;
+            }
     }
     *out = d;
     return DI_OK_;

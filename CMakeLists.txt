@@ -68,6 +68,14 @@ set(RE_APPIMAGE_GAME_DIR "${RE_GAME_DIR_DEFAULT}" CACHE STRING "the folder with 
 if(RE_APPIMAGE AND WIN32)
     message(FATAL_ERROR "RE_APPIMAGE needs the Linux build: -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake")
 endif()
+#   RE_EMBED_DATA  Windows standalone only: the game's data (BUNDLE.nnn and DATA from RE_EMBED_GAME_DIR) go into the EXE,
+#             which is then all there is to the game. It unpacks them to %LOCALAPPDATA%\Rogue Squadron RE and runs there:
+#             the saves and rogue_re.ini are kept there too (src/re/embedded.c).
+option(RE_EMBED_DATA "the game's data inside the EXE" OFF)
+set(RE_EMBED_GAME_DIR "${RE_GAME_DIR_DEFAULT}" CACHE PATH "the folder with BUNDLE.000 and DATA to put into the EXE")
+if(RE_EMBED_DATA AND NOT (WIN32 AND RE_STANDALONE))
+    message(FATAL_ERROR "RE_EMBED_DATA needs the standalone EXE on Windows")
+endif()
 if(NOT WIN32 AND NOT (RE_STANDALONE AND RE_MODERN_RENDERER AND RE_SDL))
     message(FATAL_ERROR "on Linux there is only the standalone build with RE_MODERN_RENDERER and RE_SDL")
 endif()
@@ -121,7 +129,20 @@ if(RE_STANDALONE)
             ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE}
         DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
     set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
-    target_sources(rogue_re PRIVATE ${RE_IMAGE} ${RE_IFORCE_LIB})
+    if(RE_EMBED_DATA)
+        set(RE_PACK ${CMAKE_BINARY_DIR}/re_data.S)
+        file(GLOB_RECURSE RE_PACK_FILES CONFIGURE_DEPENDS ${RE_EMBED_GAME_DIR}/BUNDLE.* ${RE_EMBED_GAME_DIR}/DATA/*)
+        add_custom_command(OUTPUT ${RE_PACK}
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/pack_data.py ${RE_EMBED_GAME_DIR} ${RE_PACK}
+            DEPENDS tools/pack_data.py ${RE_PACK_FILES} VERBATIM)
+        set_source_files_properties(${RE_PACK} PROPERTIES COMPILE_OPTIONS "-x;assembler")
+        target_sources(rogue_re PRIVATE ${RE_PACK})
+        target_compile_definitions(rogue_re PRIVATE RE_EMBED_DATA)
+    endif()
+    target_sources(rogue_re PRIVATE ${RE_IMAGE})
+    if(NOT RE_SDL)   # with RE_SDL IFORCE2.dll is not needed: src/sdl/iforce.c, force feedback through SDL
+        target_sources(rogue_re PRIVATE ${RE_IFORCE_LIB})
+    endif()
     if(RE_MODERN_RENDERER)
         include(third_party/bgfx.cmake)
         target_link_libraries(rogue_re PRIVATE re_bgfx)
@@ -131,7 +152,7 @@ if(RE_STANDALONE)
         target_link_libraries(bgfx_shaders PRIVATE re_bgfx)
         target_link_options(bgfx_shaders PRIVATE -static)
         add_executable(modern_driver EXCLUDE_FROM_ALL tests/renderer/modern_driver.c src/dx_glue/d3d_blit.c
-            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_options.c
+            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_options.c src/bgfx_glue/modern_rt.c
             src/pc/option_pages.c)
         target_include_directories(modern_driver PRIVATE src)
         target_compile_definitions(modern_driver PRIVATE RE_STANDALONE RE_MODERN_RENDERER RE_FIXES RE_ENHANCEMENTS)
@@ -146,7 +167,10 @@ if(RE_STANDALONE)
             target_link_libraries(modern_driver PRIVATE SDL3::SDL3-static)
         endif()
     endif()
-    target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid winmm ole32 ${RE_IFORCE_LIB})
+    target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid winmm ole32 shell32)
+    if(NOT RE_SDL)
+        target_link_libraries(rogue_re PRIVATE ${RE_IFORCE_LIB})
+    endif()
 
     set(RE_IMAGE_BASE 0x400000 CACHE STRING "address of the standalone EXE (tools/check_image.py needs 0x10000000)")
     # Header values as in the original EXE: fixed address, 1 MB stack and heap, subsystem version 4.0.

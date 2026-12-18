@@ -1488,7 +1488,11 @@ void __cdecl Hud_Draw(void** args, Hud* h)
         v.z = (f32)(crt_sin((double)(h->time * 30.0f * HUD_PI / 180.0f)) * (double)0.1f - 0.0);
         Glow_MapCanopy(*h->logoWnd, &node->local, &v);
     }
+#ifndef RE_FIXES
+    // Quirk: the view is the world's (viewport 0), and its lights are the level's sun, which nothing links again: from the
+    // first pause on the world has no sun.
     view->lights = NULL;
+#endif
 }
 RE_HOOK(0x0047D455, Hud_Draw);
 

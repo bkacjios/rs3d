@@ -96,7 +96,8 @@ s32 modern_GetOption(s32 what, u32* out)
 {
     static const char* const filters[MODERN_FILTERS] = {"original", "smooth", "anisotropic 16x"};
     static const char* const displays[DISPLAYS] = {"windowed", "borderless", "fullscreen"};
-    static const char* const lights[MODERN_LIGHTS] = {"original", "per vertex", "per pixel"};
+    static const char* const lights[MODERN_LIGHTS] = {"original", "per vertex", "per pixel", "ray traced",
+                                                                "ray traced + AO"};
     const VideoDeviceList* list = g_VideoDeviceList;
     const int device = Picked();
     switch (what) {
@@ -179,7 +180,8 @@ const char* modern_OptionHelp(const char* button)
     if (strcmp(button, "videobox_8") == 0)
         return "Click for a window, a borderless window or full screen. Alt+Enter or F11 switches too.";
     if (strcmp(button, "videobox_9") == 0)
-        return "Click for smoother light from explosions and lasers, per corner or per pixel.";
+        return "Click for smoother light from explosions and lasers, or per pixel with ray-traced sun shadows, and ambient "
+               "occlusion.";
     return NULL;
 }
 

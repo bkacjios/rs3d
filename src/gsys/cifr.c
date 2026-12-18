@@ -5,6 +5,9 @@
 #include "gsys/input.h"
 
 #include <string.h>
+#ifdef RE_SDL
+#include "sdl/input.h"
+#endif
 
 #define g_FFDisabled     RE_GLOBAL(0x007ACFA8, u8)
 #define g_Joysticks      RE_ARRAY(0x007ACFAC, GsysJoystick)
@@ -511,6 +514,10 @@ u8 __cdecl FF_PlayEffect(u32 effectId, s32 gain, s32 direction, s32 durationMs, 
     CifrEffect* e = &g_CifrProject.slots[Cifr_FindSlot(effectId)];
     if (g_FFDisabled != 0 || (g_GameFlags & 0x20) || (g_GameFlags & 0x40))
         return 1;                                        // skipped during demo/attract
+#ifdef RE_SDL
+    (void)e, (void)direction, (void)rumbleMask;
+    return sdl_FFPlay(effectId, gain, durationMs);       // rumble (sdl/rumble.c)
+#endif
     u8 loaded = Cifr_EnsureEffectLoaded(effectId, 0);
     if (g_FFEffectPlaying[effectId] != 0 && Cifr_IsEffectPlaying(e) == 0) {
         Cifr_StopEffect(e);
@@ -552,6 +559,9 @@ RE_HOOK(0x004DE1DD, FF_PlayEffect);
 // 004de3ae
 u8 __cdecl FF_StopEffect(u32 effectId)
 {
+#ifdef RE_SDL
+    sdl_FFStop(effectId);
+#endif
     s32 slot = Cifr_FindSlot(effectId);
     if (g_FFEffectPlaying[effectId] != 0)
         g_FFEffectPlaying[effectId] = 0;
@@ -567,6 +577,9 @@ RE_HOOK(0x004DE3AE, FF_StopEffect);
 // 004de423
 void __cdecl FF_StopAll()
 {
+#ifdef RE_SDL
+    sdl_FFStopAll();
+#endif
     for (int i = 0; i < 6; i++)
         FF_StopEffect((u32)g_CifrProject.slots[i].effectId);
 }
@@ -575,6 +588,10 @@ RE_HOOK(0x004DE423, FF_StopAll);
 // 004de601: set the magnitude fields (+4,+8,+0x1c,+0x20) of the effect's type parameters.
 u8 __cdecl FF_SetEffectLevel(u32 effectId, s32 level)
 {
+#ifdef RE_SDL
+    sdl_FFLevel(effectId, level);
+    return 1;
+#endif
     s32 slot = Cifr_FindSlot(effectId);
     if (slot < 0)
         return 0;

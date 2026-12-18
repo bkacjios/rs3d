@@ -45,10 +45,18 @@ where this code can behave differently from the original.
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
   `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also
   gets antialiasing, texture filtering and the choice of window, borderless or full screen. The audio page gets a master volume. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
+  To see how the ray-traced lighting works, set `RE_RT_DEBUG` before starting the game: `1` colours the 3D picture by how
+  it is lit (red terrain, green painted by its artist, blue the game's lights), `2` leaves the terrain out, `3` shows what
+  darkens it (blue sun shadow, yellow turned from the sun, green ambient occlusion) without the blur.
 - `-DRE_SDL=ON` (standalone with `RE_MODERN_RENDERER`, which it turns on; default OFF, in progress): SDL3 in place of the old
   Windows interfaces, sharing code with the native Linux build (`src/sdl/`). So far: the settings are in `rogue_re.ini` in the
   game's folder in place of the registry (the first start copies what the registry has), and the game reads `DATA` from its own
-  folder if it is there, so it needs no installation. Window, input and sound still use Windows directly.
+  folder if it is there, so it needs no installation. Window, input and sound still use Windows directly. Force feedback is
+  SDL's rumble on pads and joysticks, so it needs no `IFORCE2.dll`.
+- `-DRE_EMBED_DATA=ON` (standalone on Windows; default OFF): the game's data (`BUNDLE.nnn` and `DATA` from
+  `RE_EMBED_GAME_DIR`, default the folder of `RE_ORIGINAL_EXE`) go into the EXE, which is then all there is to the game. The
+  first start unpacks them to `%LOCALAPPDATA%\Rogue Squadron RE`, and the game runs there: saves and `rogue_re.ini` are kept
+  there too. One file with the game's data, so never publish it.
 
   `RE_GOG`, `RE_FIXES` and `RE_ENHANCEMENTS` default to ON for the standalone EXE and OFF for the hook DLL (= the original behaviour). The
   switches are independent: a plain 1.0 is `-DRE_V10=ON -DRE_GOG=OFF -DRE_FIXES=OFF -DRE_ENHANCEMENTS=OFF`.
@@ -86,7 +94,7 @@ cmake --build build-exe                                   # -> build-exe/Rogue S
 ### Native Linux
 
 A 32-bit Linux program without Wine, over SDL3 (`src/linux/` stands in for the Windows functions). It has the OpenGL and Vulkan
-renderers only, and no force feedback. Needs a 32-bit capable gcc and the 32-bit X11, Wayland, OpenGL, Vulkan and sound
+renderers only. Force feedback is SDL's rumble. Needs a 32-bit capable gcc and the 32-bit X11, Wayland, OpenGL, Vulkan and sound
 libraries.
 
 ```sh

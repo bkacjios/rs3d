@@ -3,6 +3,16 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\select_craft.c.
 #include "frontend/common.h"
 #include "frontend/fonts.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+// The hangar has no lights, its light and shade are painted in: for the sun shadows (lighting "ray traced") a light from
+// above, a little aslant. y goes down here (the crafts' shadows at 29.35 are under them). Only what is within 5 units
+// shadows: the crafts on the floor (they hover up to 3.35 over it, 3.6 along the light), not the roofs of the bays.
+static const f32 s_hangarSun[3] = {0.35f, 1.0f, 0.25f};
+#define HANGAR_SUN() modern_RtNoteSun(s_hangarSun, 5.0f)
+#else
+#define HANGAR_SUN() ((void)0)
+#endif
 
 #define g_HangarLabel      RE_GLOBAL(0x0064848C, FontFade*)  // mission name fade at the top of the screen
 #define g_HangarLabelLevel RE_GLOBAL(0x0064839C, u8)         // variant shown in the label
@@ -233,6 +243,10 @@ void __cdecl Hangar_UpdateVisible(u32 idx)
         }
     }
     u8* inst = *(u8**)(e + 4);
+#ifdef RE_MODERN_RENDERER
+    if (!(flags & 1) && modern_RtShadows())   // the room and its fittings take the crafts' shadows, cast none (HANGAR_SUN)
+        modern_RtNoCast(inst);
+#endif
     *(u32*)(inst + 0xc) = g_HangarView[0];
     if (g_HangarView[0] != 0)
         *(u32*)(*(u32*)(inst + 0xc) + 4) = (u32)(inst + 0xc);
@@ -306,6 +320,10 @@ void __cdecl Hangar_UpdateLights(void)
             continue;
         if (HANGAR_ENTRY_KIND[idx] == 8 && g_HangarOptionB == 0)
             continue;
+#ifdef RE_MODERN_RENDERER
+        if (modern_RtShadows())   // these are the crafts' shadows (g_ShadowMaterials): ray traced instead (HANGAR_SUN)
+            continue;
+#endif
         Hangar_LinkNode(node);
     }
     for (u8 i = 0; i < g_HangarObjCount; i++) {
@@ -334,6 +352,10 @@ void __cdecl Hangar_UpdateLights(void)
         hal_MtxRotateY((HalMatrix*)(node + 0x1c), *(f32*)(ent + 0x1c));
         hal_MtxRotateZ((HalMatrix*)(node + 0x1c), *(f32*)(ent + 0x20));
         hal_MtxAddTranslation((HalMatrix*)(node + 0x1c), pos[0], 29.35f, pos[2]);
+#ifdef RE_MODERN_RENDERER
+        if (modern_RtShadows())   // the crafts cast their shadows by ray tracing (HANGAR_SUN): not the pictures too
+            continue;
+#endif
         if (Frustum_TestBox(g_HangarView, (HalMatrix*)(node + 0x1c), (f32*)(box + 0x5c), (f32*)(box + 0x68), 0))
             Hangar_LinkNode(node);
     }
@@ -1107,6 +1129,7 @@ u32 __cdecl Hangar_Run(u8 index)
         if (!(f & 0x800) && (f & 4))
             Hangar_UpdateVisible((u16)i);
     }
+    HANGAR_SUN();
     hal_RenderView(g_HangarView);
     hal_FinishView();
     hal_SetBorderFlagA(0);
@@ -1118,6 +1141,7 @@ u32 __cdecl Hangar_Run(u8 index)
         if (!(f & 0x800) && (f & 2) && !(f & 4))
             Hangar_UpdateVisible((u16)i);
     }
+    HANGAR_SUN();
     hal_RenderView(g_HangarView);
     hal_TerminateFrameDL();
     hal_EndFrame();

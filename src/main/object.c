@@ -6,6 +6,9 @@
 #include "main/object.h"
 #include "main/extern.h"
 #include "main/sim.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -599,6 +602,25 @@ typedef struct LocatorIter {
     const char* next;       // +0x08 next group, NULL when done
 } LocatorIter;
 
+#ifdef RE_MODERN_RENDERER
+// Ray-traced sun shadows (bgfx_glue/modern_rt.c): a model off screen casts its shadow into the view all the same. It is
+// queued if a sphere over its shadow is in view: the model's moved away from the sun by 8 radii and 8 radii larger. The
+// GPU leaves out its pixels; the shadow no longer comes and goes as it leaves the screen.
+static int Model_ShadowInView(void* view, const HalVec3* pos, f32 scale)
+{
+    if (!modern_RtShadows())
+        return 0;
+    const f32* d = RE_GLOBAL(0x00703FE8, f32*) + 4;   // the level's light, as Shadow_Draw has it: its way through the world
+    const f32 len = (f32)crt_sqrt((double)(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
+    if (!(len > 0.0f))
+        return 0;
+    const f32 reach = 8.0f * scale / len;
+    HalVec3 c = {pos->x + d[0] * reach, pos->y + d[1] * reach, pos->z + d[2] * reach};
+    f32 depth;
+    return (u8)obj_SphereInView(view, NULL, &c, 9.0f * scale, &depth) != 0;
+}
+#endif
+
 // 004719a6: sphere test of the frame position against the view; inst is unused.
 u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 scale)
 {
@@ -949,8 +971,14 @@ static void Model_SelectLod(ModelInst* inst, ModelDef* def, f32 depth)
         dist = g_defaultLodDist;
     void** next = (void**)((u8*)def + 0x1c);    // &def->lod[1]
     s32 lod = 0;
+#ifndef RE_ENHANCEMENTS
     while (lod < 4 && next[lod] != NULL && !(dist[lod] > depth))
         lod++;
+#else
+    (void)next;   // full detail at any distance: models no longer change as they come nearer
+    (void)dist;
+    (void)depth;
+#endif
     if (lod != (s32)inst->lod)
         Model_SetLod(inst, lod);
 }
@@ -993,7 +1021,11 @@ static bool Model_FrameTest(void* view, ModelInst* inst, ObjFrame* frame, f32 sc
             (*odd)++;
         }
     }
-    if ((u8)obj_SphereInView(view, NULL, &frame->pos, scale, depth) == 0) {
+    if ((u8)obj_SphereInView(view, NULL, &frame->pos, scale, depth) == 0
+#ifdef RE_MODERN_RENDERER
+        && !Model_ShadowInView(view, &frame->pos, scale)
+#endif
+    ) {
         inst->flags &= 0xfdff;
         return false;
     }
@@ -1043,7 +1075,11 @@ s32 __cdecl Model_DrawGrowing(void* view, ModelInst* inst, ObjFrame* frame, f32 
     HalMatrix* mtx = (HalMatrix*)((u8*)inst + 0x28);
     f32 depth;
     Model_ReleaseSphereSlot(inst);
-    if ((u8)obj_SphereInView(view, NULL, &frame->pos, (scale + grow) * def->sphereScale, &depth) == 0) {
+    if ((u8)obj_SphereInView(view, NULL, &frame->pos, (scale + grow) * def->sphereScale, &depth) == 0
+#ifdef RE_MODERN_RENDERER
+        && !Model_ShadowInView(view, &frame->pos, (scale + grow) * def->sphereScale)
+#endif
+    ) {
         Frame_ToMatrix(mtx, frame, scale);
         return 0;
     }

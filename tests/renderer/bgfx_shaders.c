@@ -8,7 +8,7 @@
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/shaders/shaders.h"
 
-typedef struct { float x, y, z, rhw; uint32_t color, specular; float u, v, pos[3], row, normal[3]; } Vertex;   // ModernVert
+typedef struct { float x, y, z, rhw; uint32_t color, specular; float u, v, pos[3], row, normal[3], view[4]; } Vertex;   // ModernVert
 
 static const struct { const char* name; bgfx_renderer_type_t type; const uint8_t *vs, *fs; uint32_t vsSize, fsSize; }
 s_apis[] = {
@@ -76,6 +76,7 @@ int main(int argc, char** argv)
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD1, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD2, 3, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD3, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_end(&s_layout);
     s_program = bgfx_create_program(bgfx_create_shader(bgfx_copy(s_apis[a].vs, s_apis[a].vsSize)),
                                     bgfx_create_shader(bgfx_copy(s_apis[a].fs, s_apis[a].fsSize)), true);

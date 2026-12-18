@@ -1,5 +1,5 @@
-$input a_position, a_color0, a_color1, a_texcoord0, a_texcoord1, a_texcoord2
-$output v_color0, v_fog, v_texcoord0, v_lpos, v_lnormal, v_lrow
+$input a_position, a_color0, a_color1, a_texcoord0, a_texcoord1, a_texcoord2, a_texcoord3
+$output v_color0, v_fog, v_texcoord0, v_lpos, v_lnormal, v_lrow, v_vpos
 
 // The game's vertices, in one of two forms (u_clip.w):
 // 0: as the Direct3D 6 backend makes them (D3DTLVERTEX): already projected, x,y in pixels, z 0..1, w = 1/w, fog in the
@@ -36,12 +36,13 @@ void main()
 	v_texcoord0 = a_texcoord0;
 	v_lpos = a_texcoord1.xyz;
 	v_lnormal = a_texcoord2;
+	v_vpos = a_texcoord3;               // view space and object, for the sun shadows (raytrace.sh)
 	v_lrow = -1.0;
 	if (a_texcoord1.w > -0.5) {
 		if (u_lightMode.x > 1.5)
 			v_lrow = a_texcoord1.w;     // per pixel
 		else
-			v_color0.xyz = floor(shadeLights(floor(v_color0.xyz * 255.0 + 0.5), a_texcoord1.xyz, a_texcoord2, a_texcoord1.w))
+			v_color0.xyz = floor(shadeLights(floor(v_color0.xyz * 255.0 + 0.5), a_texcoord1.xyz, a_texcoord2, a_texcoord1.w, 1.0))
 			             / 255.0;
 	}
 }

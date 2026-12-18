@@ -4,6 +4,9 @@
 #include "re/hook.h"
 #include "main/renderfx.h"
 #include "main/frame_step.h"
+#ifdef RE_MODERN_RENDERER
+#include "bgfx_glue/modern.h"
+#endif
 
 s32 g_ShadowFadeStep = 0x20;
 
@@ -242,6 +245,10 @@ RE_HOOK(0x00487F49, Shadow_ConformToTerrain);
 // out by a random countdown) and falls off with height above the ground.
 void Shadow_Draw(void** renderList, void* view, ShadowFrame* frame, Shadow* sh)
 {
+#ifdef RE_MODERN_RENDERER
+    if (renderList && modern_RtShadows())   // ray-traced sun shadows instead
+        return;
+#endif
     HalVec3 pos;
     f32 t;
     if (!frame) {

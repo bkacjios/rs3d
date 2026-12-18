@@ -248,6 +248,7 @@ u8 hal_EndFrame(void)
             g_halFrameParity ^= 1;
             result = modern_RenderFrame(g_halFrameDL);
         }
+        modern_RtNoteCamera(NULL);
 #endif
     } else if (g_halDriverType == 0) {
         if (hal_IsRenderReady()) {

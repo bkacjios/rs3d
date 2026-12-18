@@ -1,14 +1,15 @@
 // light_ShadeVertices (hal/light.c) for one place: the sums of the lights in the row of s_lights that light_PackForGpu
 // filled, applied to a colour of 0..255. Without the original's cache per normal (see modern_exec.c).
 SAMPLER2D(s_lights, 1);
-uniform vec4 u_lightMode;   // x: MODERN_LIGHT_* (1 per vertex, 2 per pixel)
+uniform vec4 u_lightMode;   // x: MODERN_LIGHT_* (1 per vertex, 2 per pixel, 3 per pixel with sun shadows, 4 and ambient occlusion)
 
 vec4 lightTexel(int row, int x)
 {
 	return texelFetch(s_lights, ivec2(x, row), 0);
 }
 
-vec3 shadeLights(vec3 color, vec3 pos, vec3 n, float rowF)
+// sun: how much of the directional lights reaches the place (ray-traced shadows), 1 without them.
+vec3 shadeLights(vec3 color, vec3 pos, vec3 n, float rowF, float sun)
 {
 	int row = int(rowF + 0.5);
 	vec4 sh = lightTexel(row, 0);   // ambient, diffuse and glow scale, the glow's curve
@@ -28,7 +29,7 @@ vec3 shadeLights(vec3 color, vec3 pos, vec3 n, float rowF)
 		float att = 1.0;
 		float d;
 		if (t.x < 1.5) {
-			d = dot(lightTexel(row, 4 + i * 4).xyz, n);
+			d = dot(lightTexel(row, 4 + i * 4).xyz, n) * sun;
 			if (!(d > 0.0))
 				continue;
 		} else {

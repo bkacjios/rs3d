@@ -53,7 +53,9 @@ void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const 
 
 // ---- options (modern_options.c) ----
 enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC, MODERN_FILTERS };
-enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHTS };   // on the CPU, or per vertex or pixel on the GPU
+// On the CPU, per vertex or pixel on the GPU, or per pixel with ray-traced sun shadows (modern_rt.c)
+enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHT_RAYTRACED, MODERN_LIGHT_RAYTRACED_AO,
+       MODERN_LIGHTS };   // RAYTRACED_AO: RAYTRACED and ambient occlusion
 typedef struct ModernOptions { u8 samples, filter, lighting; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
 extern ModernOptions g_modernOptions;
 void modern_LoadOptions(void);
@@ -85,7 +87,8 @@ typedef struct ModernDraw {
     u8  colorSource, alphaSource;   // 0 vertex, 1 texture, 2 both multiplied
     u8  dropAlpha0, fog;
     u8  clipSpace;            // the vertices are in clip space (vs_game.sc), not in pixels
-    u8  pad;
+    u8  shadowed;             // ray-traced sun shadows of group (shadowed & 0x7f) - 1 fall on it (modern_rt.c); 0 none;
+                              // 0x80: it is terrain, which other terrain does not shadow
     f32 pixel[4];             // clip space: pixel x = x / w * [0] + [1], pixel y = y / w * [2] + [3]
     f32 fogZ[2];              // clip space: z where the fog starts, 255 / (its end - start)
     u32 first, count;         // vertices; not compared
@@ -100,8 +103,50 @@ typedef struct ModernVert {
     D3DTLVERTEX tl;
     f32 pos[3], row;
     f32 normal[3];
+    f32 view[4];              // position in view space and object (modern_RtAddTri), for the shadow rays (ModernDraw.shadowed)
 } ModernVert;
 enum { MODERN_LIGHT_ROWS = 1024 };        // sets of lights in a frame; beyond them the CPU lights
 
+// Ray-traced sun shadows (modern_rt.c). The solid triangles of views seen through one camera make a group, with a
+// hierarchy of its own; all of them as texels, MODERN_RT_WIDTH per row.
+enum { MODERN_RT_MAX_TRIS = 0x20000, MODERN_RT_WIDTH = 2048, MODERN_RT_TEXELS = MODERN_RT_WIDTH * 512, MODERN_RT_GROUPS = 8 };
+typedef struct ModernRt {
+    const f32* texels;        // NULL: no shadows this frame
+    u32 texelCount, triBase;  // triBase: texel of the first triangle
+    s32 root[MODERN_RT_GROUPS];        // node of each group's hierarchy; -1: none (no triangles or no sun)
+    u8  lit[MODERN_RT_GROUPS];         // the group has a sun: its shadows are drawn
+    f32 reach[MODERN_RT_GROUPS];       // > 0: only what is nearer shadows (modern_RtNoteSun); 0 all
+    f32 toSun[MODERN_RT_GROUPS][3];    // view space
+    f32 terrainLum;                    // the terrain's mean brightness, 0..1: what its colours are brought to (game_fs.sh)
+    // The level's heights (World_GetHeight at every sample, 0.5 apart from the level box's corner): terrain shadows from
+    // them (raytrace.sh), not from its triangles, which only come where the view looks, coarse.
+    const f32* heights;                // NULL: none
+    u32 heightW, heightH, heightVersion;   // heightVersion changes with the level
+    f32 heightMinX, heightMinZ;
+    u8  heightfield[MODERN_RT_GROUPS]; // the group's views are of the level
+    f32 toWorld[MODERN_RT_GROUPS][12]; // view -> world, rows of rotation and translation
+    f32 up[MODERN_RT_GROUPS];          // 1: higher ground has a greater y, -1 a smaller one
+} ModernRt;
+int  modern_RtShadows(void);   // the modern renderer draws ray-traced sun shadows: the game's own are left out
+void modern_RtNoteCamera(const HalMatrix* camera);   // hal_RenderView: the camera of the frame's next view; NULL: frame done
+void modern_RtNoteSun(const f32 along[3], f32 reach); // a sun of our own for the next view noted, which has none: the way
+                                                     // its light goes, in the world (the hangar, select_craft.c); only
+                                                     // what is nearer than reach shadows (> 0; 0: all)
+void modern_RtBegin(void);
+int  modern_RtGroup(void);                    // a new group, the triangles from now on in it; -1: no more groups
+void modern_RtSetSun(int group, const f32* toSun);
+void modern_RtSetReach(int group, f32 reach);
+void modern_RtNoCast(const void* object);   // this frame the model casts no sun shadows (it takes them): the hangar's room
+int  modern_RtIsNoCast(const void* object);
+void modern_RtNoCastMatrix(const void* modelView);   // hal_DrawNodeList: a part of such a model is drawn with this matrix   // only what is nearer shadows the group (ModernRt.reach)
+int  modern_RtHasSun(int group);
+// View space, into the newest group. front: 1 or -1, the side (b - a) x (c - a) points to, or the other, is the only one
+// that casts (a culled polygon is not drawn from behind: a ground decal does not shadow the ground dipping under it); 0
+// both sides.
+// object: none of an object's triangles shadow the object (its shading is the artist's), nor terrain terrain.
+void modern_RtAddTri(const f32* a, const f32* b, const f32* c, int terrain, int front, u32 object);
+int  modern_RtBuild(ModernRt* out);
+void modern_RtFree(void);
+
 void modern_Submit(const ModernVert* verts, u32 vertCount, ModernDraw* draws, u32 drawCount, const f32* lightRows,
-                   u32 lightRowCount, u8 lightMode);   // into the back picture; lightMode MODERN_LIGHT_*
+                   u32 lightRowCount, u8 lightMode, const ModernRt* rt);   // into the back picture; lightMode MODERN_LIGHT_*

@@ -48,6 +48,7 @@ void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) 
 void windowed_Resize(u32 w, u32 h) { (void)w; (void)h; }
 void windowed_Pace(void) {}
 int pad_IsSelected(void) { return 0; }
+f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out) { (void)x; (void)z; (void)cache; (void)out; return 0; }
 // For lighting on the GPU: an ambient light of 0.25 and a directional one of 0.5 straight along the normals (0, 0, 1).
 static int s_lights;
 static f32 s_litVerts[3][3], s_litNormals[1][3] = {{0, 0, 1}};
@@ -100,9 +101,8 @@ static void OpPtr(u8 op, void* p) { Op(op, 0, 0, 0); Put(&p, 4); }
 
 static HalMatrix44 s_proj = {.m = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
 
-static void Begin(int fog, int point)
+static void View(int fog, int point)   // a view more in the list
 {
-    s_p = s_block.data;
     const HalDLViewport vp = {.op = DLOP_VIEWPORT, .x0 = 0, .y0 = TOP, .x1 = W - 1, .y1 = TOP + H - 1, .zNear = 1, .zFar = 101};
     const HalDLClear clear = {DLOP_CLEAR, 1, 1, 0, 0, 0, 255, 255};
     const struct { u8 op, pad[3]; f32 cx, cy, w, h; } screen = {DLOP_SCREEN, {0}, W / 2, TOP + H / 2, W, H};
@@ -116,6 +116,12 @@ static void Begin(int fog, int point)
     Op(DLOP_BLEND, 0, 0, 0);
     OpPtr(DLOP_PROJECTION, &s_proj);
     OpPtr(DLOP_LOAD_MATRIX, &s_proj);
+}
+
+static void Begin(int fog, int point)
+{
+    s_p = s_block.data;
+    View(fog, point);
 }
 
 static void Rect(int x, int y, int w, int h, u8 r, u8 g, u8 b, u8 a)
@@ -329,6 +335,164 @@ int main(int argc, char** argv)
         Pixel(mode == MODERN_LIGHT_VERTEX ? "lit per vertex" : "lit per pixel", 40, 40, 191, 191, 191);
         modern_UnlockFrameBuffer();
         s_lights = 0;
+    }
+    // ray-traced sun shadows: a square at z 0.1 shades a white wall at z 0.9, the sun behind it and to the left
+    {
+        g_modernOptions.lighting = MODERN_LIGHT_RAYTRACED;
+        static HalMatrix identity = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}};
+        Begin(0, 1);
+        OpPtr(DLOP_LOAD_MATRIX, &identity);
+        const HalDLRenderMode m = {.op = DLOP_RENDER_MODE, .flags = 0};
+        Put(&m, sizeof m);
+        u8 sun[0x5c] = {DLOP_LIGHT, 1};
+        sun[4 + 8] = 1;                                // directional, its light going along +x and +z
+        const f32 dir[3] = {1, 0, 1};
+        memcpy(sun + 4 + 0x18, dir, sizeof dir);
+        Put(sun, sizeof sun);
+        Op(DLOP_MATERIAL, 0, 0, 0);
+        static const f32 wall[2][3][3] = {{{-1, -1, 0.9f}, {1, -1, 0.9f}, {-1, 1, 0.9f}}, {{1, -1, 0.9f}, {1, 1, 0.9f}, {-1, 1, 0.9f}}};
+        static const f32 square[2][3][3] = {{{0, -0.3f, 0.1f}, {0.3f, -0.3f, 0.1f}, {0, 0.3f, 0.1f}},
+                                            {{0.3f, -0.3f, 0.1f}, {0.3f, 0.3f, 0.1f}, {0, 0.3f, 0.1f}}};
+        Triangle(wall[0], 0, 0xffffffffu);
+        Triangle(wall[1], 1, 0xffffffffu);
+        OpPtr(DLOP_LOAD_MATRIX, &identity);            // another object
+        Triangle(square[0], 2, 0xffff0000u);
+        Triangle(square[1], 3, 0xffff0000u);
+        Show();
+        Lock(0);
+        Pixel("in the sun", 80, 100, 255, 255, 255);
+        Pixel("in the shadow", 304, 100, 102, 102, 102);   // 0.8 to the right of the square: as dark as the 60% at most
+        {   // the shadow begins at 288; blurred, it fades in over pixels: between the light and the shadow
+            const u16 q = *(u16*)((u8*)s_fb.pixels + (100 + TOP) * s_fb.pitch + 288 * 2);
+            const int r = (q >> 11) * 255 / 31;
+            s_checks++;
+            if (r < 115 || r > 242) {
+                printf("%s: blurred edge at 288,100 is %d, not between the shadow and the light\n", s_api, r);
+                s_bad++;
+            }
+        }
+        modern_UnlockFrameBuffer();
+
+        // painted darker than the shadow already (0x30, under the shadow's 0.45 of the mean brightness 0.5): the same in it
+        {
+            Begin(0, 1);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            Put(&m, sizeof m);
+            Put(sun, sizeof sun);
+            Op(DLOP_MATERIAL, 0, 0, 0);
+            Triangle(wall[0], 0, 0xff303030u);
+            Triangle(wall[1], 1, 0xff303030u);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            Triangle(square[0], 2, 0xffff0000u);
+            Triangle(square[1], 3, 0xffff0000u);
+            Show();
+            Lock(0);
+            Pixel("painted dark, in the shadow no darker", 304, 100, 0x30, 0x30, 0x30);
+            modern_UnlockFrameBuffer();
+        }
+
+        // turned from the sun (its light going along +x and -z, toward the camera): in a shadow of its own, as dark
+        {
+            u8 back[sizeof sun];
+            memcpy(back, sun, sizeof sun);
+            const f32 against[3] = {1, 0, -1};
+            memcpy(back + 4 + 0x18, against, sizeof against);
+            Begin(0, 1);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            Put(&m, sizeof m);
+            Put(back, sizeof back);
+            Op(DLOP_MATERIAL, 0, 0, 0);
+            Triangle(wall[0], 0, 0xffffffffu);
+            Triangle(wall[1], 1, 0xffffffffu);
+            Show();
+            Lock(0);
+            Pixel("turned from the sun, as dark as a shadow", 80, 100, 102, 102, 102);
+            modern_UnlockFrameBuffer();
+        }
+
+        // ambient occlusion: a floor meets the wall (along y 70 on the screen); with "ray traced + AO" the corner is
+        // darker, the wall far from it not, and without AO neither is
+        for (int ao = 0; ao < 2; ao++) {
+            g_modernOptions.lighting = ao ? MODERN_LIGHT_RAYTRACED_AO : MODERN_LIGHT_RAYTRACED;
+            Begin(0, 1);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            Put(&m, sizeof m);
+            Put(sun, sizeof sun);
+            Op(DLOP_MATERIAL, 0, 0, 0);
+            Triangle(wall[0], 0, 0xffffffffu);
+            Triangle(wall[1], 1, 0xffffffffu);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            static const f32 floor_[2][3][3] = {{{-1, -0.3f, 0.3f}, {-1, -0.3f, 0.9f}, {1, -0.3f, 0.3f}},
+                                                {{1, -0.3f, 0.3f}, {-1, -0.3f, 0.9f}, {1, -0.3f, 0.9f}}};
+            Triangle(floor_[0], 2, 0xffffffffu);
+            Triangle(floor_[1], 3, 0xffffffffu);
+            Show();
+            Lock(0);
+            Pixel(ao ? "ambient occlusion in the corner" : "no ambient occlusion without it", 120, 70, ao ? 205 : 255,
+                  ao ? 205 : 255, ao ? 205 : 255);
+            Pixel("no ambient occlusion far from it", 120, 180, 255, 255, 255);
+            modern_UnlockFrameBuffer();
+        }
+        g_modernOptions.lighting = MODERN_LIGHT_RAYTRACED;
+
+        // no shadow of an object on itself; culled, a polygon casts from the side drawn only: the square as wound is
+        // clockwise on the screen, not drawn with CULL_CW, so it faces the wall and casts; turned around it does not
+        static const f32 turned[2][3][3] = {{{0, -0.3f, 0.1f}, {0, 0.3f, 0.1f}, {0.3f, -0.3f, 0.1f}},
+                                            {{0.3f, -0.3f, 0.1f}, {0, 0.3f, 0.1f}, {0.3f, 0.3f, 0.1f}}};
+        for (int c = 0; c < 3; c++) {
+            Begin(0, 1);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            Put(&m, sizeof m);
+            Put(sun, sizeof sun);
+            Op(DLOP_MATERIAL, 0, 0, 0);
+            Triangle(wall[0], 0, 0xffffffffu);
+            Triangle(wall[1], 1, 0xffffffffu);
+            if (c > 0) {
+                OpPtr(DLOP_LOAD_MATRIX, &identity);
+                Op(DLOP_CULL, 1, 0, 0);
+            }
+            const f32 (*sq)[3][3] = c == 2 ? turned : square;
+            Triangle(sq[0], 2, 0xffff0000u);
+            Triangle(sq[1], 3, 0xffff0000u);
+            Show();
+            Lock(0);
+            static const char* const what[3] = {"not shadowed by itself", "culled, cast from its front", "culled, not from its back"};
+            const int v = c == 1 ? 102 : 255;
+            Pixel(what[c], 304, 100, v, v, v);
+            modern_UnlockFrameBuffer();
+        }
+
+        // the square and the wall in views of their own: shadowed through one camera, not through two. The camera is
+        // turned a quarter about y, and the sun given in the world: (-1, 0, 1) there is (1, 0, 1) in view space.
+        u8 worldSun[sizeof sun];
+        memcpy(worldSun, sun, sizeof sun);
+        const f32 world[3] = {-1, 0, 1};
+        memcpy(worldSun + 4 + 0x18, world, sizeof world);
+        for (int cameras = 1; cameras <= 2; cameras++) {
+            static HalMatrix camera[2] = {{.m = {0, 0, 1, 0, 1, 0, -1, 0, 0}}, {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .t = {5, 0, 0}}};
+            s_p = s_block.data;
+            for (int v = 0; v < 2; v++) {
+                modern_RtNoteCamera(&camera[cameras == 2 ? v : 0]);
+                View(0, 1);
+                OpPtr(DLOP_LOAD_MATRIX, &identity);
+                Put(&m, sizeof m);
+                Put(worldSun, sizeof worldSun);
+                Op(DLOP_MATERIAL, 0, 0, 0);
+                if (v == 0) {
+                    Triangle(square[0], 2, 0xffff0000u);
+                    Triangle(square[1], 3, 0xffff0000u);
+                } else {
+                    Triangle(wall[0], 0, 0xffffffffu);
+                    Triangle(wall[1], 1, 0xffffffffu);
+                }
+            }
+            Show();
+            modern_RtNoteCamera(NULL);
+            Lock(0);
+            Pixel(cameras == 1 ? "shadowed from another view" : "not from another camera's", 304, 100,
+                  cameras == 1 ? 102 : 255, cameras == 1 ? 102 : 255, cameras == 1 ? 102 : 255);
+            modern_UnlockFrameBuffer();
+        }
     }
     g_modernOptions.lighting = MODERN_LIGHT_ORIGINAL;
     Begin(0, 1);                                     // only the clear again, for the shell's test

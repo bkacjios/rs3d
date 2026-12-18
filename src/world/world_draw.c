@@ -383,6 +383,12 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
         if (range == 1 || range == 3)
             morph = ((long double)e->dist2 - g_WorldDetailTab[range + 1]) /
                     ((long double)g_WorldDetailTab[range] - g_WorldDetailTab[range + 1]);
+#ifdef RE_ENHANCEMENTS
+        // Full detail at any distance: the hills no longer change shape as they come nearer. The tiles an area mark
+        // makes coarse stay so (below): finer, their edges do not meet their neighbours'.
+        lod = 0;
+        morph = 0.0f;
+#endif
         if (flags & TILEF_AREA4) {
             lod = 1;
             morph = 0.0f;
@@ -425,6 +431,9 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
     }
 
     // Full detail tiles next to a coarsest one (an area mark) get the middle level.
+#ifdef RE_ENHANCEMENTS
+    fullEnd = NULL;   // all tiles are at full detail
+#endif
     for (; e != fullEnd; e = e->next) {
         HeightPatch* p = &e->tile->patch;
         if (p->lod != 0)
