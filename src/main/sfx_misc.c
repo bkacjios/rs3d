@@ -64,7 +64,9 @@ RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 // takes the model locators of its leg nodes (g_towLegNames) and keeps the closest one. On a hit fills *outDist,
 // outFrames[0] (the closest leg's locator frame) and *outCorner (its name index), then outFrames[1..3] with the
 // other three legs of the same group of four (corner + 1.. wrapped inside the group). Returns the object id or 0xffff.
-u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjFrame* outFrames, s32* outCorner)
+// The frames are 0x30 bytes apart (an ObjBody: the locator frame, then 0xc bytes the locator leaves alone), as
+// TowCable_CheckWrap and TowCable_Update read them.
+u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjBody* outFrames, s32* outCorner)
 {
     GameObj* bestObj = NULL;
     ObjFrame* player = Obj_GetFrame(Player_GetObjId(0));
@@ -77,9 +79,9 @@ u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjFrame* outFram
         if (!(hal_VecLength(&d) <= maxDist)) continue;
         GameObj* o = Obj_Get(id);
         for (s32 k = 0; g_towLegNames[k] != NULL; k++) {
-            ObjFrame loc;
-            Model_GetLocator(o->inst, (char*)g_towLegNames[k], 0, &loc, NULL, 0);
-            HalVec3 e = {player->pos.x - loc.pos.x, player->pos.y - loc.pos.y, player->pos.z - loc.pos.z};
+            ObjBody loc;   // 0x30 bytes copied whole, as the original's rep movs
+            Model_GetLocator(o->inst, (char*)g_towLegNames[k], 0, &loc.frame, NULL, 0);
+            HalVec3 e = {player->pos.x - loc.frame.pos.x, player->pos.y - loc.frame.pos.y, player->pos.z - loc.frame.pos.z};
             f32 len = hal_VecLength(&e);
             if (len <= *outDist) {
                 best = id;
@@ -96,7 +98,7 @@ u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjFrame* outFram
         for (s32 i = 1; i < 4; i++) {
             c++;
             if ((c & 3) == 0) c = base;
-            Model_GetLocator(bestObj->inst, (char*)g_towLegNames[c], 0, &outFrames[i], NULL, 0);
+            Model_GetLocator(bestObj->inst, (char*)g_towLegNames[c], 0, &outFrames[i].frame, NULL, 0);
         }
     }
     return best;
