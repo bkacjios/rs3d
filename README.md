@@ -121,9 +121,10 @@ The default controls on the Steam Deck and other pads. Most can be changed on th
 | right trigger | thrust, by how far it is pulled | left trigger | brake, likewise |
 | A | primary weapon | B | secondary weapon |
 | X | special (S-foils) | Y | link weapons |
-| RB | hold to roll | LB | next camera |
-| D-pad up, left, right, down | cockpit, close, normal, look back | Back (View) | drop camera |
-| left stick click | full thrust | Start (Menu) | pause |
+| RB | boost | LB | full brake |
+| D-pad up | next camera | D-pad down | look back |
+| D-pad left | cockpit | D-pad right | drop camera |
+| left stick click | hold to roll | Start (Menu) | pause |
 
 In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). The pad has to be there when the game starts.
 
