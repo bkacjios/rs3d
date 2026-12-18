@@ -309,25 +309,25 @@ static char* EditAudioPage(const char* file, u32 size)
 
 #ifdef RE_ENHANCEMENTS
 // The joystick page names the buttons of an Xbox-style pad (pad_IsSelected) A, B, X, Y, LB and so on, its hat the D-pad and
-// its axes the sticks and triggers, instead of "Button 3" or "X Axis". The script asks GetGameData(100, OPTION_PAD).
+// its axes the sticks and triggers, instead of "BUTTON 3" or "X AXIS": short and in capitals like those, the boxes are narrow. The script asks GetGameData(100, OPTION_PAD).
 static const PageEdit s_joystickEdits[] = {
     {"// Displays or hides the objects on the screen.\n"
      "long enableThings",
      "// The names of an Xbox-style pad's buttons, D-pad and axes, when one is selected (GetGameData 100, 7).\n"
-     "long pad_button_names[12]={\"A\",\"B\",\"X\",\"Y\",\"LB\",\"RB\",\"Back\",\"Start\",\n"
-     "      \"Left stick click\",\"Right stick click\",\"Left trigger\",\"Right trigger\"};\n"
+     "long pad_button_names[12]={\"A\",\"B\",\"X\",\"Y\",\"LB\",\"RB\",\"BACK\",\"START\",\n"
+     "      \"LS CLICK\",\"RS CLICK\",\"LT\",\"RT\"};\n"
      "long pad_axis_names[10]={\n"
-     "      CONTROLLER_AXIS_X,         \"Left stick left/right\",\n"
-     "      CONTROLLER_AXIS_Y,         \"Left stick up/down\",\n"
-     "      CONTROLLER_AXIS_Z,         \"Triggers\",\n"
-     "      CONTROLLER_AXIS_XROT,      \"Right stick left/right\",\n"
-     "      CONTROLLER_AXIS_YROT,      \"Right stick up/down\"\n"
+     "      CONTROLLER_AXIS_X,         \"LS X AXIS\",\n"
+     "      CONTROLLER_AXIS_Y,         \"LS Y AXIS\",\n"
+     "      CONTROLLER_AXIS_Z,         \"LT/RT\",\n"
+     "      CONTROLLER_AXIS_XROT,      \"RS X AXIS\",\n"
+     "      CONTROLLER_AXIS_YROT,      \"RS Y AXIS\"\n"
      "   };\n"
      "long pad_pov_names[8]={\n"
-     "      CONTROLLER_POV_UP,         \"D-pad up\",\n"
-     "      CONTROLLER_POV_DOWN,       \"D-pad down\",\n"
-     "      CONTROLLER_POV_LEFT,       \"D-pad left\",\n"
-     "      CONTROLLER_POV_RIGHT,      \"D-pad right\"\n"
+     "      CONTROLLER_POV_UP,         \"D-PAD UP\",\n"
+     "      CONTROLLER_POV_DOWN,       \"D-PAD DOWN\",\n"
+     "      CONTROLLER_POV_LEFT,       \"D-PAD LEFT\",\n"
+     "      CONTROLLER_POV_RIGHT,      \"D-PAD RIGHT\"\n"
      "   };\n"
      "// The pad's name of a button or D-pad direction, or of an axis (is_axis); 0 if it has none.\n"
      "long pad_name(long what, long is_axis)\n"
