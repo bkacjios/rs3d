@@ -355,9 +355,40 @@ void __cdecl gsys_ShutdownJoysticks(void)   // 00585730
 }
 RE_HOOK(0x00585730, gsys_ShutdownJoysticks);
 
+#ifdef RE_SDL
+#include "main/game.h"
+#define g_InputDevices RE_GLOBAL(0x00704280, GsysInputDevices)
+#define g_Settings     RE_GLOBAL(0x007035E0, ProfileSettings)
+void __cdecl Ctrl_FlagForceFeedbackSticks(void);
+void __cdecl Ctrl_SelectRegistryJoystick(void);
+u8 __fastcall gsys_GetInputDeviceInfo(GsysInputDevices* out);   // gsys_input.c
+
+// A joystick or pad plugged in or out while the game runs: what the game does at its start (PC_StartShell), again. The
+// original knows only those there at the start; one plugged in later had no buttons for the controls' defaults.
+static void RescanJoysticks(void)
+{
+    if (!sdl_JoysticksChanged())
+        return;
+    GsysJoystickState* buf = g_JoystickStateBuf;   // gsys_InitJoysticks clears it
+    gsys_ShutdownJoysticks();
+    gsys_InitJoysticks();
+    g_JoystickStateBuf = buf;
+    gsys_GetInputDeviceInfo(&g_InputDevices);
+    Ctrl_FlagForceFeedbackSticks();
+    Ctrl_SelectRegistryJoystick();
+#ifdef RE_ENHANCEMENTS
+    pad_UpdateUntouched(&g_Settings);   // a pilot without joystick controls gets the pad's
+#endif
+    gsys_LogPrintf("Joysticks changed: %d now.\n", (u32)g_JoystickCount);
+}
+#endif
+
 // 00585770: DIJOYSTATE -> GsysJoystickState[4] (axes only where the device has them).
 u8 __cdecl gsys_PollJoysticks(void)
 {
+#ifdef RE_SDL
+    RescanJoysticks();
+#endif
     if (g_JoystickStateBuf == 0)
         return 0;
     for (s32 i = 0; i < 4; i++)

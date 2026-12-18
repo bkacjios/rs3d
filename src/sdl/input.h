@@ -3,6 +3,7 @@
 
 // An IDirectInput with EnumDevices and CreateDevice for joysticks and pads, as many times as asked for.
 void* sdl_JoystickInput(void);
+int sdl_JoysticksChanged(void);   // a joystick or pad plugged in or out since the game enumerated them
 
 // Rumble on every pad and joystick the game opened: each motor 0..65535, for ms (sdl/input.c).
 void sdl_RumbleAll(unsigned short low, unsigned short high, unsigned ms);

@@ -285,11 +285,18 @@ static s32 __stdcall CreateDevice(Input* di, const u32* guid, Device** out, void
     return DI_OK_;
 }
 
+// The joysticks the game last enumerated (sdl_JoysticksChanged).
+static SDL_JoystickID s_seen[16];
+static int s_seenCount = -1;
+
 static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u8* instance, void* ref), void* ref, u32 flags)
 {
     (void)di, (void)type, (void)flags;
     int n = 0;
     SDL_JoystickID* ids = SDL_GetJoysticks(&n);
+    s_seenCount = n < 16 ? n : 16;
+    for (int i = 0; i < s_seenCount; i++)
+        s_seen[i] = ids[i];
     for (int i = 0; i < 2 * n; i++) {                        // pads first: the game takes the first one
         if ((i < n) != SDL_IsGamepad(ids[i % n]))
             continue;
@@ -301,6 +308,20 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
     }
     SDL_free(ids);
     return DI_OK_;
+}
+
+int sdl_JoysticksChanged(void)
+{
+    if (s_seenCount < 0)   // not enumerated yet
+        return 0;
+    SDL_UpdateJoysticks();   // SDL finds the ones plugged in or out
+    int n = 0;
+    SDL_JoystickID* ids = SDL_GetJoysticks(&n);
+    int changed = (n < 16 ? n : 16) != s_seenCount;
+    for (int i = 0; !changed && i < s_seenCount; i++)
+        changed = ids[i] != s_seen[i];
+    SDL_free(ids);
+    return changed;
 }
 
 static s32 __stdcall ReleaseInput(Input* di) { (void)di; return 0; }
