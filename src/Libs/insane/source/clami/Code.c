@@ -929,12 +929,26 @@ RE_HOOK(0x00511486, Script_DebugDraw);
 // The menus' button navigation, rogue\\scripts\\kev_butn.s, changed as it is included:
 //  - The joystick may move again only 350 ms after a move, even when it was let go in between: quick taps of the stick
 //    or D-pad were lost. Letting go now ends the wait (holding still repeats every 350 ms).
-//  - A settings page starts with the cursor on its own tab, which is not in the page's list of buttons: the first move
-//    went from the list's first button instead, to some other place. It now goes to the nearest button that way.
+//  - A settings page starts with the cursor on its own tab, which is not in its list of buttons. Its first move is
+//    meant to come from the page's start graph (from the AUDIO tab, right goes to KEYBOARD), but the original uses
+//    that only while nothing at all is hilited, and the tab is: the first move went from the list's first button, to
+//    another tab. Until a button of the list has been hilited, a page's start graph now gives the move.
 static const PageEdit s_navEdits[] = {
     {"long button_buttonObjects[50];\n",
      "long button_buttonObjects[50];\n"
-     "long button_offList = 0;\n"},
+     "long button_known = 0;   // a move or the cursor has put button_currentButton on a button of this list\n"},
+    {"   button_currentButton=whichButton;\n"
+     "}\n",
+     "   button_currentButton=whichButton;\n"
+     "   button_known=1;\n"
+     "}\n"},
+    {"   button_joystickSleeping=0;\n"
+     "   button_justStarted=0;\n"
+     "}\n",
+     "   button_joystickSleeping=0;\n"
+     "   button_justStarted=0;\n"
+     "   button_known=0;\n"
+     "}\n"},
     {"long button_moveButton(int direction) {\n"
      "   pint buttonWays;   \n"
      "   int newButton;\n"
@@ -947,66 +961,15 @@ static const PageEdit s_navEdits[] = {
      "   long disabled;\n"
      "   long previous_button = button_currentButton;\n"
      "   \n"
-     "   if (button_offList)\n"
-     "   {\n"
-     "      button_offList = 0;\n"
-     "      newButton = button_nearest(button_currentObject, direction);\n"
-     "      if (newButton != -1)\n"
-     "      {\n"
-     "         button_hiliteButton(newButton);\n"
-     "         return;\n"
-     "      }\n"
-     "   }\n"},
-    {"// Moves in \"direction\".  Decides",
-     "// The cursor is on an object that is not in the list (a settings page's own tab): the nearest enabled button\n"
-     "//   in \"direction\", by the centres of their bounds; -1 if there is none.\n"
-     "long button_nearest(long object, int direction)\n"
-     "{\n"
-     "   int x, y, w, h, cx, cy, i, along, across, d, best, bestD;\n"
-     "   long disabled;\n"
-     "   \n"
-     "   best = -1;\n"
-     "   bestD = 0;\n"
-     "   if (!object)\n"
-     "      return(-1);\n"
-     "   obj_ObjectGetVal(object, OBJECT_GETVAL_bounds, &x,&y,&w,&h);\n"
-     "   cx = x+w/2;\n"
-     "   cy = y+h/2;\n"
-     "   for(i=0; i<button_numButtons; i++)\n"
-     "   {\n"
-     "      if (button_buttonObjects[i])\n"
-     "      {\n"
-     "         obj_ObjectGetVal(button_buttonObjects[i], OBJECT_GETVAL_enable,NULL,&disabled,0,0);\n"
-     "         obj_ObjectGetVal(button_buttonObjects[i], OBJECT_GETVAL_bounds, &x,&y,&w,&h);\n"
-     "         x = x+w/2-cx;\n"
-     "         y = y+h/2-cy;\n"
-     "         along = 0;\n"
-     "         across = 0;\n"
-     "         if (direction == BUTTON_UP)    { along = -y; across = x; }\n"
-     "         if (direction == BUTTON_DOWN)  { along = y;  across = x; }\n"
-     "         if (direction == BUTTON_LEFT)  { along = -x; across = y; }\n"
-     "         if (direction == BUTTON_RIGHT) { along = x;  across = y; }\n"
-     "         if (across < 0)\n"
-     "            across = -across;\n"
-     "         d = along + 3*across;\n"
-     "         if ((!disabled) && (along > 0) && ((best == -1) || (d < bestD)))\n"
-     "         {\n"
-     "            best = i;\n"
-     "            bestD = d;\n"
-     "         }\n"
-     "      }\n"
-     "   }\n"
-     "   return(best);\n"
-     "}\n"
-     "\n"
-     "// Moves in \"direction\".  Decides"},
+     "   if ((!button_known) && button_buttonStartGraph)\n"
+     "      button_justStarted=1;\n"},
     {"         if(newCurrent!=-1)\n"
      "            button_currentButton=newCurrent;\n",
-     "         button_offList = 0;\n"
      "         if(newCurrent!=-1)\n"
+     "         {\n"
      "            button_currentButton=newCurrent;\n"
-     "         else\n"
-     "            button_offList = 1;\n"},
+     "            button_known=1;\n"
+     "         }\n"},
     {"      if(time<button_joystickSleepTime) {",
      "      if(!joy||time<button_joystickSleepTime) {"},
 };

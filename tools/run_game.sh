@@ -65,7 +65,7 @@ if [ "$MODE" = hooked ]; then
 fi
 if [ "$MODE" = standalone ]; then
     SRC="${RE_EXE:-$ROOT/decomp/build-exe/$EXE}"
-    [ -n "$RE_EXE" ] || [ -f "$SRC" ] || SRC="$ROOT/decomp/build-exe/Rogue Squadron RE SDL.exe"   # an RE_SDL build
+    [ -n "${RE_EXE:-}" ] || [ -f "$SRC" ] || SRC="$ROOT/decomp/build-exe/Rogue Squadron RE SDL.exe"   # an RE_SDL build
     [ -f "$SRC" ] && cp "$SRC" "$GAME/$EXE"
     [ -f "$GAME/$EXE" ] || { echo "no $EXE: build decomp with -DRE_STANDALONE=ON first" >&2; exit 1; }
 fi
