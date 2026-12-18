@@ -141,6 +141,10 @@ if(RE_STANDALONE)
     if(RE_SDL)
         include(cmake/sdl.cmake)
         target_link_libraries(rogue_re PRIVATE SDL3::SDL3-static)
+        if(RE_MODERN_RENDERER)   # the settings of option_pages.c
+            target_sources(modern_driver PRIVATE src/sdl/registry.c)
+            target_link_libraries(modern_driver PRIVATE SDL3::SDL3-static)
+        endif()
     endif()
     target_link_libraries(rogue_re PRIVATE re_third_party ddraw dsound dinput dxguid winmm ole32 ${RE_IFORCE_LIB})
 

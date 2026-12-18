@@ -1,4 +1,4 @@
-# bgfx's shader compiler as a native Linux tool (bgfx ships no binary of it). Only needed to change the shaders of
+# bgfx's shader compiler as a native tool for Linux or Windows (MinGW-w64, 64-bit; bgfx ships no binary of it). Only needed to change the shaders of
 # RE_MODERN_RENDERER: their compiled form is in the repository. Use tools/shaderc/build.sh.
 cmake_minimum_required(VERSION 3.20)
 project(shaderc C CXX)
@@ -23,7 +23,11 @@ target_compile_definitions(spirv-cross PRIVATE SPIRV_CROSS_EXCEPTIONS_TO_ASSERTI
 target_include_directories(spirv-cross PUBLIC ${P}/spirv-cross PRIVATE ${P}/spirv-cross/include)
 
 file(GLOB_RECURSE glsl ${P}/glslang/glslang/*.cpp ${P}/glslang/hlsl/*.cpp ${P}/glslang/SPIRV/*.cpp)
-list(FILTER glsl EXCLUDE REGEX "OSDependent/(Windows|Web)")
+if(WIN32)
+    list(FILTER glsl EXCLUDE REGEX "OSDependent/(Unix|Web)")
+else()
+    list(FILTER glsl EXCLUDE REGEX "OSDependent/(Windows|Web)")
+endif()
 add_library(glslang STATIC ${glsl})
 target_compile_definitions(glslang PRIVATE ENABLE_OPT=1 ENABLE_HLSL=1)
 target_compile_options(glslang PRIVATE -fno-strict-aliasing)
@@ -36,7 +40,14 @@ add_executable(shaderc ${src} ${T}/bgfx/src/vertexlayout.cpp ${T}/bgfx/src/shade
 target_compile_definitions(shaderc PRIVATE BX_CONFIG_DEBUG=0 SHADERC_CONFIG_HAS_TINT=0 __STDC_FORMAT_MACROS
     __STDC_LIMIT_MACROS __STDC_CONSTANT_MACROS)
 target_compile_options(shaderc PRIVATE -fno-exceptions -fno-rtti -msse4.2)
-target_include_directories(shaderc PRIVATE ${T}/bx/include ${T}/bx/include/compat/linux ${T}/bx/3rdparty
-    ${T}/bimg/include ${T}/bgfx/include ${P}/d3d4linux/include ${P}/directx-headers/include/directx
-    ${P}/directx-headers/include ${P}/directx-headers/include/wsl/stubs)
-target_link_libraries(shaderc PRIVATE glslang spirv-opt spirv-cross pthread dl)
+target_include_directories(shaderc PRIVATE ${T}/bx/include ${T}/bx/3rdparty ${T}/bimg/include ${T}/bgfx/include)
+if(WIN32)   # Microsoft's compiler for Direct3D: d3dcompiler_47.dll and dxcompiler.dll beside shaderc.exe
+    target_include_directories(shaderc PRIVATE ${T}/bx/include/compat/mingw ${P}/directx-headers/include/directx
+        ${P}/directx-headers/include)
+    target_link_libraries(shaderc PRIVATE glslang spirv-opt spirv-cross psapi)
+    target_link_options(shaderc PRIVATE -static)
+else()
+    target_include_directories(shaderc PRIVATE ${T}/bx/include/compat/linux ${P}/d3d4linux/include
+        ${P}/directx-headers/include/directx ${P}/directx-headers/include ${P}/directx-headers/include/wsl/stubs)
+    target_link_libraries(shaderc PRIVATE glslang spirv-opt spirv-cross pthread dl)
+endif()

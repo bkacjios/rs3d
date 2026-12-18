@@ -47,6 +47,7 @@ s32 __cdecl hmap_GenerateGrid(s16 a, f32 b, f32 c, f32 d) { (void)a; (void)b; (v
 void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) { (void)m; *out = *p; }
 void windowed_Resize(u32 w, u32 h) { (void)w; (void)h; }
 void windowed_Pace(void) {}
+int pad_IsSelected(void) { return 0; }
 int windowed_Display(void) { return 0; }
 void windowed_SetDisplay(int d) { (void)d; }
 int windowed_CanSwitchMode(void) { return 0; }
