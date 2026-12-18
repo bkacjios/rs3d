@@ -17,6 +17,7 @@ int  menuScale_Pick(s32 width, s32 height);      // d3d_SetMode: choose the real
 s32  menuScale_Width(void);                      // real size of the surfaces
 s32  menuScale_Height(void);
 void menuScale_Verts(D3DTLVERTEX* v, u32 count); // screen vertices, just before DrawPrimitive
+void menuScale_Factors(f32* x, f32* y);          // what menuScale_Verts multiplies with
 s32  menuScale_X(s32 x);
 s32  menuScale_Y(s32 y);
 void menuScale_FrontChanged(void);               // the front buffer was replaced by a flip or a new mode
@@ -28,6 +29,7 @@ static inline int  menuScale_Pick(s32 width, s32 height) { (void)width; (void)he
 static inline s32  menuScale_Width(void) { return g_menuScaleD3D.width; }
 static inline s32  menuScale_Height(void) { return g_menuScaleD3D.modeHeight; }
 static inline void menuScale_Verts(D3DTLVERTEX* v, u32 count) { (void)v; (void)count; }
+static inline void menuScale_Factors(f32* x, f32* y) { *x = *y = 1.0f; }
 static inline s32  menuScale_X(s32 x) { return x; }
 static inline s32  menuScale_Y(s32 y) { return y; }
 static inline void menuScale_FrontChanged(void) {}

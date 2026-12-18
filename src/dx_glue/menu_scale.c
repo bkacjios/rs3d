@@ -166,6 +166,12 @@ s32 menuScale_X(s32 x) { return s_scaled ? (s32)((f32)x * s_scaleX) : x; }
 s32 menuScale_Y(s32 y) { return s_scaled ? (s32)((f32)y * s_scaleY) : y; }
 void menuScale_FrontChanged(void) { s_stale = 1; }
 
+void menuScale_Factors(f32* x, f32* y)
+{
+    *x = s_scaled ? s_scaleX : 1.0f;
+    *y = s_scaled ? s_scaleY : 1.0f;
+}
+
 void menuScale_Verts(D3DTLVERTEX* v, u32 count)
 {
     if (!s_scaled)

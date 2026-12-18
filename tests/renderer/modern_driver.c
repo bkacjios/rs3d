@@ -65,6 +65,7 @@ s32 menuScale_Width(void) { return s_realW; }
 s32 menuScale_Height(void) { return s_realH; }
 s32 menuScale_X(s32 x) { return x * s_realW / s_gameW; }
 s32 menuScale_Y(s32 y) { return y * s_realH / s_gameH; }
+void menuScale_Factors(f32* x, f32* y) { *x = (f32)s_realW / s_gameW; *y = (f32)s_realH / s_gameH; }
 void menuScale_Verts(D3DTLVERTEX* v, u32 n)
 { for (u32 i = 0; i < n; i++) { v[i].sx *= (f32)s_realW / s_gameW; v[i].sy *= (f32)s_realH / s_gameH; } }
 
@@ -108,7 +109,7 @@ static void Texture(u16 mat, u8 modulate, u8 alpha)
     Op(DLOP_TEXENV, modulate, alpha, 0);
 }
 
-static f32 s_verts[9][3];   // rgba: r in the lowest byte
+static f32 s_verts[12][3];   // rgba: r in the lowest byte
 static void Triangle(const f32 v[3][3], int slot, u32 rgba)
 {
     memcpy(s_verts[slot * 3], v, sizeof(f32) * 9);
@@ -191,6 +192,7 @@ int main(int argc, char** argv)
     static const f32 near_[3][3] = {{-1, 0, 0.2f}, {0, 0, 0.2f}, {-1, -1, 0.2f}};     // left, above the middle
     static const f32 far_[3][3] = {{-1, 0, 0.8f}, {1, 0, 0.8f}, {-1, -1, 0.8f}};      // behind it, and wider
     static const f32 huge[3][3] = {{0.5f, 0.5f, 0.5f}, {9, 0.5f, 0.5f}, {0.5f, 9, 0.5f}};   // clipped right and below
+    static const f32 behind[3][3] = {{-0.9f, 0.2f, -1}, {-0.2f, 0.2f, 1}, {-0.2f, 0.9f, 1}};   // cut where z = 0 (x -0.55)
     for (int size = 0; size < 2; size++) {   // the second time drawn in double size
         Begin(0, 1);
         Op(DLOP_MATERIAL, 0, 0, 0);
@@ -217,6 +219,7 @@ int main(int argc, char** argv)
         Triangle(near_, 0, 0xff00ff00u);
         Triangle(far_, 1, 0xff0000ffu);
         Triangle(huge, 2, 0xffffffffu);
+        Triangle(behind, 3, 0xff00ffffu);
         Show();
         Lock(0);
         Pixel("clear", 280, 5, 0, 0, 255);
@@ -241,6 +244,8 @@ int main(int argc, char** argv)
         Pixel("far triangle", 200, 95, 255, 0, 0);
         Pixel("clipped triangle", 318, 160, 255, 255, 255);
         Pixel("clipped triangle", 245, 198, 255, 255, 255);
+        Pixel("behind the near plane", 40, 125, 0, 0, 255);
+        Pixel("in front of it", 112, 125, 255, 255, 0);
         modern_UnlockFrameBuffer();
         if (!size) {
             s_wantW = W * 2;
@@ -265,6 +270,23 @@ int main(int argc, char** argv)
     Pixel("back, fogged", 190, 20, 0, 255, 0);
     modern_UnlockFrameBuffer();
     modern_Flip();
+
+    // fog at a real depth, worked out by the GPU: halfway from its start to its end, half the fog colour
+    modern_SetFogRange(1, 0.32f);                    // view z 1..101, which is z 0..1
+    Begin(1, 1);
+    {
+        const HalDLRenderMode mode = {.op = DLOP_RENDER_MODE, .flags = 4};
+        Put(&mode, sizeof mode);
+    }
+    Op(DLOP_MATERIAL, 0, 0, 0);
+    static const f32 mid[3][3] = {{-1, -1, 0.5f}, {1, -1, 0.5f}, {-1, 1, 0.5f}};
+    Triangle(mid, 0, 0xff0000ffu);
+    Show();
+    Lock(0);
+    Pixel("fogged by depth", 40, 40, 127, 128, 0);
+    modern_UnlockFrameBuffer();
+    Begin(0, 1);                                     // only the clear again, for the shell's test
+    Show();
 
     // the shell's pixels stay when the next lock reads them back
     Lock(0);

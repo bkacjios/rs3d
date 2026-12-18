@@ -83,7 +83,10 @@ typedef struct ModernDraw {
     u16 texture;              // index of modern_tex.c, 0xffff: none
     u8  colorSource, alphaSource;   // 0 vertex, 1 texture, 2 both multiplied
     u8  dropAlpha0, fog;
-    u16 pad;
+    u8  clipSpace;            // the vertices are in clip space (vs_game.sc), not in pixels
+    u8  pad;
+    f32 pixel[4];             // clip space: pixel x = x / w * [0] + [1], pixel y = y / w * [2] + [3]
+    f32 fogZ[2];              // clip space: z where the fog starts, 255 / (its end - start)
     u32 first, count;         // vertices; not compared
 } ModernDraw;
 

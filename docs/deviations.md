@@ -71,6 +71,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Full screen | — | a third display mode that changes the monitor's resolution; true exclusive with Direct3D 11 and 12 |
 | Window size | — | resizable, remembered |
 | See-through texture edges | colored outline when smoothed (red around people in the hangar) | clean edges |
+| Clipping 3D polygons | done on the CPU; colors along a cut edge rounded to whole steps | done on the GPU; a polygon through the near plane is cut at a slightly different spot. 2D and sky stay as before |
 
 Settings are stored in `HKEY_CURRENT_USER\Software\Rogue Squadron RE` (or `rogue_re.ini` with `RE_SDL`), for all pilots.
 

@@ -57,7 +57,7 @@ static u8 s_msaa;                         // what the card does of it
 // render thread only
 static bgfx_vertex_layout_t s_layout;
 static bgfx_program_handle_t s_program;
-static bgfx_uniform_handle_t s_uScreen, s_uEnv, s_uFog, s_uTexture;
+static bgfx_uniform_handle_t s_uScreen, s_uEnv, s_uFog, s_uTexture, s_uClip, s_uPixelY, s_uFogZ;
 static bgfx_texture_handle_t s_color[2], s_depth;
 static bgfx_frame_buffer_handle_t s_target[2];
 static bgfx_texture_handle_t s_white, s_softTex, s_smallTex, s_readTex;
@@ -133,8 +133,14 @@ static void Call(void (*job)(void*), void* arg)
 
 // ---- drawing pictures ----
 
-static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog)
+static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDraw* d)
 {
+    const f32 clip[4] = {d ? d->pixel[0] : 0, d ? d->pixel[1] : 0, 0, d ? d->clipSpace : 0};
+    const f32 pixelY[4] = {d ? d->pixel[2] : 0, d ? d->pixel[3] : 0, 0, 0};
+    const f32 fogZ[4] = {d ? d->fogZ[0] : 0, d ? d->fogZ[1] : 0, 0, 0};
+    bgfx_set_uniform(s_uClip, clip, 1);
+    bgfx_set_uniform(s_uPixelY, pixelY, 1);
+    bgfx_set_uniform(s_uFogZ, fogZ, 1);
     const f32 screen[4] = {2.0f / w, 2.0f / h, s_depthScale, s_depthOffset};
     const f32 fogColor[4] = {(f32)(fog & 0xff) / 255.0f, (f32)(fog >> 8 & 0xff) / 255.0f, (f32)(fog >> 16 & 0xff) / 255.0f, 1};
     bgfx_set_uniform(s_uScreen, screen, 1);
@@ -169,7 +175,7 @@ static void DrawPicture(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32
         v[i].tv = (f32)((rendered && s_bottomUp) ? !low : low);
     }
     bgfx_set_transient_vertex_buffer(0, &vb, 0, 6);
-    SetUniforms((f32)viewW, (f32)viewH, env, 0);
+    SetUniforms((f32)viewW, (f32)viewH, env, 0, NULL);
     bgfx_set_texture(0, s_uTexture, tex, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
     bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS, 0);
     bgfx_submit(view, s_program, 0, BGFX_DISCARD_ALL);
@@ -292,6 +298,9 @@ static int StartApi(const struct Api* api)
     s_uScreen = bgfx_create_uniform("u_screen", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uEnv = bgfx_create_uniform("u_env", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uFog = bgfx_create_uniform("u_fogColor", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uClip = bgfx_create_uniform("u_clip", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uPixelY = bgfx_create_uniform("u_pixelY", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uFogZ = bgfx_create_uniform("u_fogZ", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uTexture = bgfx_create_uniform("s_texture", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     s_white = bgfx_create_texture_2d(1, 1, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, bgfx_copy("\xff\xff\xff\xff", 4), 0);
     s_haveTargets = 0;
@@ -418,7 +427,7 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
         }
         const f32 env[4] = {d->colorSource, d->alphaSource, d->dropAlpha0, d->fog};
         bgfx_set_transient_vertex_buffer(0, &vb, d->first, d->count);
-        SetUniforms((f32)s_w, (f32)s_h, env, d->fogColor);
+        SetUniforms((f32)s_w, (f32)s_h, env, d->fogColor, d);
         bgfx_set_texture(0, s_uTexture, tex, sampler);
         bgfx_set_scissor(d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3]);
         bgfx_set_state(d->state | (s_msaa ? BGFX_STATE_MSAA : 0), 0);

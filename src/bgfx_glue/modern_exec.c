@@ -1,7 +1,9 @@
 // RE_MODERN_RENDERER: runs the display lists. Transform, clipping, lighting, fog and states follow dx_glue/d3d_exec.c,
 // d3d_draw.c and d3d_sort.c; instead of drawing, the triangles are collected in runs of equal states, which modern_dev.c
 // gives to bgfx. Differences from the Direct3D 6 driver: no limits of old cards (there is always a z buffer, additive
-// blending and an alpha test) and no dithering.
+// blending and an alpha test) and no dithering. Polygons at a real depth go to the GPU in clip space: it divides, clips,
+// maps them to the screen and works out the fog (vs_game.sc). Those at a fixed depth (2D, sky) are still clipped and
+// projected here, as the original does.
 #ifdef RE_MODERN_RENDERER
 #include <math.h>
 #include <stdlib.h>
@@ -106,11 +108,8 @@ static D3DTLVERTEX* Reserve(const ModernDraw* key, u32 count)
     return out;
 }
 
-// A convex polygon in the game's coordinates with the current states.
-static void DrawFan(D3DTLVERTEX* v, u32 count)
+static void MakeKey(ModernDraw* out)
 {
-    if (count < 3)
-        return;
     ModernDraw key;
     memset(&key, 0, sizeof key);
     key.state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
@@ -137,13 +136,12 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
     key.fog = g.fogOn;
     key.fogColor = g.fogOn ? g.fogColor : 0;
     memcpy(key.scissor, g.viewport, sizeof key.scissor);
+    *out = key;
+}
 
-    menuScale_Verts(v, count);
-    for (u32 i = 0; i < count; i++) {   // Direct3D 6 has the pixel centres at whole numbers, the new ones at a half
-        v[i].sx += 0.5f;
-        v[i].sy += 0.5f;
-    }
-    D3DTLVERTEX* out = Reserve(&key, (count - 2) * 3);
+static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count)
+{
+    D3DTLVERTEX* out = Reserve(key, (count - 2) * 3);
     if (!out)
         return;
     for (u32 i = 2; i < count; i++) {
@@ -151,6 +149,21 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
         *out++ = v[i - 1];
         *out++ = v[i];
     }
+}
+
+// A convex polygon in the game's coordinates with the current states.
+static void DrawFan(D3DTLVERTEX* v, u32 count)
+{
+    if (count < 3)
+        return;
+    ModernDraw key;
+    MakeKey(&key);
+    menuScale_Verts(v, count);
+    for (u32 i = 0; i < count; i++) {   // Direct3D 6 has the pixel centres at whole numbers, the new ones at a half
+        v[i].sx += 0.5f;
+        v[i].sy += 0.5f;
+    }
+    Fan(&key, v, count);
 }
 
 // A rectangle in real pixels, as Clear2 makes it: limited to the viewport, no other states.
@@ -186,12 +199,10 @@ static void Fill(s32 x0, s32 y0, s32 x1, s32 y1, u32 argb, u8 color, u8 depth, i
 
 // ---- transform and clipping (d3d_draw.c) ----
 
-static void Project(Vert* c)
+static u8 Classify(const Vert* c)
 {
-    if (signbit(c->z)) {
-        c->code = OUT_NEAR;
-        return;
-    }
+    if (signbit(c->z))
+        return OUT_NEAR;
     u8 code = c->z > 1.0f ? OUT_FAR : 0;
     if (c->x > c->w)
         code |= OUT_RIGHT;
@@ -201,8 +212,14 @@ static void Project(Vert* c)
         code |= OUT_TOP;
     else if (-c->y > c->w)
         code |= OUT_BOTTOM;
-    c->code = code;
-    if (code)
+    return code;
+}
+
+// Screen position and fog, for ClipPoly.
+static void Project(Vert* c)
+{
+    c->code = Classify(c);
+    if (c->code)
         return;
     f32 inv = 1.0f / c->w;
     c->tl.sx = inv * c->x * g.halfW + g.screenX;
@@ -244,7 +261,7 @@ static void Transform(const void* verts, u32 count, u8 isFloat)
         c->y = (x * m[4] + y * m[5]) + (z * m[6] + m[7]);
         c->z = (x * m[8] + y * m[9]) + (z * m[10] + m[11]);
         c->w = (x * m[12] + y * m[13]) + (z * m[14] + m[15]);
-        Project(c);
+        c->code = Classify(c);   // ClipPoly projects its copies
     }
 }
 
@@ -286,7 +303,7 @@ static void Cut(Vert* n, const Vert* p, const Vert* q, u8 plane, u8 gouraud)   /
     Project(n);
 }
 
-static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
+static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
     static const u8 planes[6] = {OUT_NEAR, OUT_RIGHT, OUT_LEFT, OUT_TOP, OUT_BOTTOM, OUT_FAR};
     Vert buf[2][12];
@@ -295,6 +312,7 @@ static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     u8 any = 0, all = 0xff;
     for (u32 i = 0; i < count; i++) {
         in[i] = s_verts[idx[i] & (MAX_VERTS - 1)];
+        Project(&in[i]);
         any |= in[i].code;
         all &= in[i].code;
     }
@@ -331,19 +349,70 @@ static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     DrawFan(t, n);
 }
 
+// The polygon in clip space, for the GPU to clip. Wholly outside one plane: dropped here, as by ClipPoly.
+static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
+{
+    u8 all = 0xff;
+    for (u32 i = 0; i < count; i++)
+        all &= s_verts[idx[i] & (MAX_VERTS - 1)].code;
+    if (all)
+        return;
+    ModernDraw key;
+    MakeKey(&key);
+    f32 sx, sy;
+    menuScale_Factors(&sx, &sy);
+    key.clipSpace = 1;
+    key.pixel[0] = g.halfW * sx;                // as Project, menuScale_Verts and the half pixel of DrawFan
+    key.pixel[1] = g.screenX * sx + 0.5f;
+    key.pixel[2] = g.halfH * sy;
+    key.pixel[3] = g.screenY * sy + 0.5f;
+    if (g.fogOn) {
+        key.fogZ[0] = g.fogStartZ;
+        key.fogZ[1] = g.fogScale;
+    }
+    D3DTLVERTEX t[4];
+    for (u32 i = 0; i < count; i++) {
+        const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
+        t[i] = c->tl;
+        t[i].sx = c->x;
+        t[i].sy = c->y;
+        t[i].sz = c->z;
+        t[i].rhw = c->w;
+        if (textured) {
+            t[i].tu = (g.uv.uBias + c->u) * g.uv.uScale;
+            t[i].tv = (g.uv.vBias + c->v) * g.uv.vScale;
+        }
+        if (!gouraud)
+            t[i].color = g.flatColor;
+    }
+    Fan(&key, t, count);
+}
+
+static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
+{
+    if (g.fixedDepth)
+        ClipPoly(idx, count, textured, gouraud);
+    else
+        GpuPoly(idx, count, textured, gouraud);
+}
+
 static void DrawQuad(const u16* v, u8 textured, u8 gouraud)
 {
+    if (!g.fixedDepth) {
+        GpuPoly(v, 4, textured, gouraud);
+        return;
+    }
     // A clipped quad is two triangles, as in the original.
     u8 code = 0;
     for (int i = 0; i < 4; i++)
         code |= s_verts[v[i] & (MAX_VERTS - 1)].code;
     if (!code) {
-        DrawPoly(v, 4, textured, gouraud);
+        ClipPoly(v, 4, textured, gouraud);
         return;
     }
     const u16 second[3] = {v[0], v[2], v[3]};
-    DrawPoly(v, 3, textured, gouraud);
-    DrawPoly(second, 3, textured, gouraud);
+    ClipPoly(v, 3, textured, gouraud);
+    ClipPoly(second, 3, textured, gouraud);
 }
 
 // ---- colours ----
