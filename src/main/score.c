@@ -3,7 +3,6 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include <stddef.h>
 #include "re/hook.h"
-#include "gsys/input.h"
 #include "main/object.h"
 #include "main/sim.h"            // Obj_Create, msg_SendToList, List_Insert, Frame_*
 #include "craft/craft_obj.h"      // Model_CreateInst/FreeInst, g_LoopFlags, Glow_MapCanopy
@@ -847,12 +846,6 @@ u8 __cdecl Hud_PauseInput(s32 player, s32 which)
         on = (pad & 0x4000) != 0;
         break;
     case 6:
-#ifdef RE_ENHANCEMENTS
-        if (pad_IsSelected()) {     // a pad's A selects: its fire button is B, which goes back
-            on = (pad & 0x8000) != 0;
-            break;
-        }
-#endif
         on = Ctrl_IsActionDown(player, 0xd) || (pad & 0x8000);
         break;
     }
@@ -1454,6 +1447,15 @@ void __cdecl Hud_Draw(void** args, Hud* h)
     if (a > 1.0f)
         a = 1.0f;
     h->menuRgba[3] = (u8)(s32)(128.0f * a);
+#ifdef RE_ENHANCEMENTS
+    {
+        // The backdrop covers a 4:3 view. A wide screen shows more to the sides (hal_view.c): widen it by as much.
+        const f32 aspect = RE_GLOBAL(0x007907E8, f32);   // g_halAspect, width / height
+        const s16 half = aspect > 1.334f ? (s16)(256.0f * aspect / 1.3333334f) + 8 : 0x100;
+        h->menuVerts[0][0] = h->menuVerts[3][0] = (s16)-half;
+        h->menuVerts[1][0] = h->menuVerts[2][0] = half;
+    }
+#endif
     Hud_PushNode(args[3], &h->menuNode);
 
     // Logo: grows and turns half round with the fade, wobbles; shown front or back by angle.

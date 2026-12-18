@@ -921,6 +921,24 @@ void __cdecl Script_DebugDraw(void)
 RE_HOOK(0x00511486, Script_DebugDraw);
 
 
+#ifdef RE_ENHANCEMENTS
+// The menus' button navigation (rogue\scripts\kev_butn.s) lets the joystick move again only 350 ms after a move, even
+// when it was let go in between: quick taps of the stick or D-pad are lost. Letting go now ends the wait (holding still
+// repeats every 350 ms). Same length, so the text around it stays where it is.
+static void Script_PatchInclude(char* text, s32 len)
+{
+    static const char from[] = "      if(time<button_joystickSleepTime) {";
+    static const char to[]   = "if(!joy||time<button_joystickSleepTime) {";
+    _Static_assert(sizeof from == sizeof to, "same length");
+    const s32 n = (s32)sizeof from - 1;
+    for (s32 i = 0; i + n <= len; i++)
+        if (memcmp(text + i, from, (size_t)n) == 0) {
+            memcpy(text + i, to, (size_t)n);
+            return;
+        }
+}
+#endif
+
 // @ 0x0050f5d2  Script_Preprocess
 // Rewrites the source text of a code block in place so the parser needs no special cases:
 //  - "#define NAME value<newline>" becomes "#define NAME=value;" (the newline turns into ';').
@@ -1013,6 +1031,9 @@ s32 __cdecl Script_Preprocess(s32 code)
                     if (text[nameEnd + 0xf + j] == '\0')
                         text[nameEnd + 0xf + j] = ' ';
                 }
+#ifdef RE_ENHANCEMENTS
+                Script_PatchInclude(text + nameEnd + 0xf, len);
+#endif
                 p = text + nameEnd + 0xe;
             } else {
                 g_scriptHost->Error("code_include(): Not enough memory to include file %s.", text + nameStart);

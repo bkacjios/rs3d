@@ -1,4 +1,4 @@
-// RE_ENHANCEMENTS: master volume on the audio page. Also what it shares with the video page (RE_MODERN_RENDERER,
+// RE_ENHANCEMENTS: master volume on the audio page, the pad's own names on the joystick page. Also what it shares with the video page (RE_MODERN_RENDERER,
 // bgfx_glue/modern_options.c): the saved settings and the change of a page while it is loaded.
 //
 // The pages are view files of the game (config\audio_P.slb, docs/fett.md section 6), and they stay as they are on the disk:
@@ -14,6 +14,7 @@
 #ifdef RE_OPTION_PAGES
 #include "Libs/insane/source/FILE/file.h"
 #include "main/game.h"
+#include "gsys/input.h"
 #include "sdl/registry.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
@@ -91,6 +92,10 @@ s32 option_Get(s32 what, u32* out)
 #ifdef RE_ENHANCEMENTS
     if (what == OPTION_MASTER_VOLUME) {
         *out = (u32)option_MasterVolume();
+        return 0;
+    }
+    if (what == OPTION_PAD) {
+        *out = (u32)pad_IsSelected();
         return 0;
     }
 #endif
@@ -302,6 +307,83 @@ static char* EditAudioPage(const char* file, u32 size)
 }
 #endif
 
+#ifdef RE_ENHANCEMENTS
+// The joystick page names the buttons of an Xbox-style pad (pad_IsSelected) A, B, X, Y, LB and so on, its hat the D-pad and
+// its axes the sticks and triggers, instead of "Button 3" or "X Axis". The script asks GetGameData(100, OPTION_PAD).
+static const PageEdit s_joystickEdits[] = {
+    {"// Displays or hides the objects on the screen.\n"
+     "long enableThings",
+     "// The names of an Xbox-style pad's buttons, D-pad and axes, when one is selected (GetGameData 100, 7).\n"
+     "long pad_button_names[12]={\"A\",\"B\",\"X\",\"Y\",\"LB\",\"RB\",\"Back\",\"Start\",\n"
+     "      \"Left stick click\",\"Right stick click\",\"Left trigger\",\"Right trigger\"};\n"
+     "long pad_axis_names[10]={\n"
+     "      CONTROLLER_AXIS_X,         \"Left stick left/right\",\n"
+     "      CONTROLLER_AXIS_Y,         \"Left stick up/down\",\n"
+     "      CONTROLLER_AXIS_Z,         \"Triggers\",\n"
+     "      CONTROLLER_AXIS_XROT,      \"Right stick left/right\",\n"
+     "      CONTROLLER_AXIS_YROT,      \"Right stick up/down\"\n"
+     "   };\n"
+     "long pad_pov_names[8]={\n"
+     "      CONTROLLER_POV_UP,         \"D-pad up\",\n"
+     "      CONTROLLER_POV_DOWN,       \"D-pad down\",\n"
+     "      CONTROLLER_POV_LEFT,       \"D-pad left\",\n"
+     "      CONTROLLER_POV_RIGHT,      \"D-pad right\"\n"
+     "   };\n"
+     "// The pad's name of a button or D-pad direction, or of an axis (is_axis); 0 if it has none.\n"
+     "long pad_name(long what, long is_axis)\n"
+     "{\n"
+     "   long is_pad, i, n;\n"
+     "   is_pad = 0;\n"
+     "   GetGameData(100,7,0,0,&is_pad);\n"
+     "   if ((!is_pad) || (!what))\n"
+     "      return(0);\n"
+     "   if (is_axis)\n"
+     "   {\n"
+     "      for(i=0; i<10; i+=2)\n"
+     "         if (what == pad_axis_names[i])\n"
+     "            return(pad_axis_names[i+1]);\n"
+     "      return(0);\n"
+     "   }\n"
+     "   for(i=0; i<8; i+=2)\n"
+     "      if (what == pad_pov_names[i])\n"
+     "         return(pad_pov_names[i+1]);\n"
+     "   n = getButtonNumber(what);\n"
+     "   if ((n>=1) && (n<=12))\n"
+     "      return(pad_button_names[n-1]);\n"
+     "   return(0);\n"
+     "}\n"
+     "\n"
+     "// Displays or hides the objects on the screen.\n"
+     "long enableThings"},
+    {"               sprintf(string,\"%s\",pov_to_desc[j+1]);\n"
+     "      }else",
+     "               sprintf(string,\"%s\",pov_to_desc[j+1]);\n"
+     "         if (pad_name(button,0))\n"
+     "            strcpy(string, pad_name(button,0));\n"
+     "      }else"},
+    {"                  strcpy(string, axis_to_desc[j+1]);\n"
+     "         }else",
+     "                  strcpy(string, axis_to_desc[j+1]);\n"
+     "            if (pad_name(axis,1))\n"
+     "               strcpy(string, pad_name(axis,1));\n"
+     "         }else"},
+    {"               sprintf(current_function_name, \"%s\",pov_to_desc[j+1]);\n",
+     "               sprintf(current_function_name, \"%s\",pov_to_desc[j+1]);\n"
+     "         if (pad_name(current_chosen_function,0))\n"
+     "            strcpy(current_function_name, pad_name(current_chosen_function,0));\n"},
+    {"                  strcpy(current_function_name, axis_to_desc[j+1]);\n",
+     "                  strcpy(current_function_name, axis_to_desc[j+1]);\n"
+     "            if (pad_name(current_chosen_function,1))\n"
+     "               strcpy(current_function_name, pad_name(current_chosen_function,1));\n"},
+};
+
+static char* EditJoystickPage(const char* file, u32 size)
+{
+    return option_EditText(option_PageText(file, size), s_joystickEdits, sizeof s_joystickEdits / sizeof *s_joystickEdits,
+                           "joystick");
+}
+#endif
+
 // ---- a file in memory, for stdfile.c ----
 
 static struct { char* text; s32 size, pos; } s_page;
@@ -347,6 +429,8 @@ void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
 #ifdef RE_ENHANCEMENTS
     if (lstrcmpiA(name, "audio_P.slb") == 0 || lstrcmpiA(name, "audio.slb") == 0)
         edit = EditAudioPage;
+    if (lstrcmpiA(name, "joystick_P.slb") == 0 || lstrcmpiA(name, "joystick.slb") == 0)
+        edit = EditJoystickPage;
 #endif
     if (s_page.text || !edit)
         return f;

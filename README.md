@@ -119,8 +119,8 @@ The default controls on the Steam Deck and other pads, after Luke's layout of th
 |---|---|---|---|
 | left stick | pitch and turn | right stick | look around; click: look back |
 | right trigger | thrust, by how far it is pulled; snowspeeder: right air brake | left trigger | brake, likewise; snowspeeder: left air brake |
-| A | boost | B | primary weapon |
-| X | secondary weapon (tow cable) | Y | special (S-foils) |
+| A | boost | X | primary weapon |
+| B | secondary weapon (tow cable) | Y | special (S-foils) |
 | RB | hold to roll | LB | link weapons |
 | D-pad up | behind | D-pad left | close behind |
 | D-pad right | cockpit | Start (Menu) | pause |

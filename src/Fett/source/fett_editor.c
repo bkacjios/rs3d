@@ -281,10 +281,12 @@ s32 __cdecl FettApi_WhichController(void)
     s32 *joy = RE_ARRAY(0x00658E48, s32);
     s32 key = RE_GLOBAL(0x00658E40, s32);
 #ifdef RE_ENHANCEMENTS
-    static s32 lastPov;
+    static s32 lastPov, lastButtons;
     const s32 pov = pad_IsSelected() ? joy[6] : 0;
-    const bool povChanged = pov != lastPov;
+    const s32 buttons = pad_IsSelected() ? joy[7] : 0;
+    const bool povChanged = pov != lastPov || (buttons & ~lastButtons) != 0;   // or a button newly pressed
     lastPov = pov;
+    lastButtons = buttons;
 #else
     const bool povChanged = false;
 #endif
