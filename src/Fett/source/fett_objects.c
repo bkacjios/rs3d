@@ -160,6 +160,7 @@ RE_HOOK(0x004F00A7, FettObject_HitHandle);
 #define g_objInputBusy RE_GLOBAL(0x0065999C, s32)
 #define OBJ_MSGBUF ((char *)RE_ADDR(0x00659680))                        // text buffer printed in the null pointer message
 
+RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add, (InsaneRect * r));
 void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 invalidate);
 RE_FUNC(0x004ECA7C, void, __cdecl, FettObject_SetHilite_v, (FettObject * obj));
 
@@ -197,6 +198,12 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
             obj->flags &= ~1u;
         if (old != obj->flags)
             OBJ_LAID_OUT_FLAG(obj) = 0;
+#ifdef RE_FIXES
+        // Hidden, it is not drawn, and nothing marked what is under it to be drawn again: a dialog closed (the quit
+        // question's "No") stayed on the screen, going a piece at a time where the mouse over the buttons redrew them.
+        if (!(old & 0x100) && (obj->flags & 0x100))
+            FettDirty_Add(&obj->rect);
+#endif
         g_objInputBusy = 0;
         break;
     }

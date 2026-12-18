@@ -63,7 +63,7 @@ RE_HOOK(0x0051D349, StdFile_Shutdown);
 void *__cdecl StdFile_Open(const char *name, const char *mode) { return g_stdfileFilio->Open(name, mode); }
 RE_HOOK(0x0051D360, StdFile_Open);
 
-#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER)   // options pages with more options come from memory (pc/option_pages.c)
+#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER) || defined(RE_FIXES)   // views changed as they load come from memory (pc/option_pages.c)
 FilioCoreVtbl *option_PageFile(void *f);
 static FilioCoreVtbl *Filio(void *f)
 {

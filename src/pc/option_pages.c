@@ -386,30 +386,32 @@ static char* EditJoystickPage(const char* file, u32 size)
 
 // ---- a file in memory, for stdfile.c ----
 
-static struct { char* text; s32 size, pos; } s_page;
+// One for each view open at once: a view's subviews (the quit box in overlay.slb) load while it is still open.
+typedef struct PageFile { char* text; s32 size, pos; } PageFile;
+static PageFile s_pages[4];
 
-static void __cdecl PageClose(void* f) { (void)f; free(s_page.text); s_page.text = NULL; }
-static s32 __cdecl PageTell(void* f) { (void)f; return s_page.pos; }
+static void __cdecl PageClose(void* f) { PageFile* p = f; free(p->text); p->text = NULL; }
+static s32 __cdecl PageTell(void* f) { return ((PageFile*)f)->pos; }
 static s32 __cdecl PageRead(void* f, void* buf, s32 len)
 {
-    (void)f;
-    if (len > s_page.size - s_page.pos)
-        len = s_page.size - s_page.pos;
-    memcpy(buf, s_page.text + s_page.pos, (size_t)len);
-    s_page.pos += len;
+    PageFile* p = f;
+    if (len > p->size - p->pos)
+        len = p->size - p->pos;
+    memcpy(buf, p->text + p->pos, (size_t)len);
+    p->pos += len;
     return len;
 }
 static void __cdecl PageSeek(void* f, s32 off, s32 whence)
 {
-    (void)f;
-    off += whence == 1 ? s_page.pos : whence == 2 ? s_page.size : 0;
-    s_page.pos = off < 0 ? 0 : off > s_page.size ? s_page.size : off;
+    PageFile* p = f;
+    off += whence == 1 ? p->pos : whence == 2 ? p->size : 0;
+    p->pos = off < 0 ? 0 : off > p->size ? p->size : off;
 }
 
 FilioCoreVtbl* option_PageFile(void* f)
 {
     static FilioCoreVtbl vtbl;
-    if (f != &s_page)
+    if ((PageFile*)f < s_pages || (PageFile*)f >= s_pages + sizeof s_pages / sizeof *s_pages)
         return NULL;
     vtbl.Close = (void*)PageClose;
     vtbl.Read = (void*)PageRead;
@@ -419,6 +421,43 @@ FilioCoreVtbl* option_PageFile(void* f)
 }
 
 // FettView_Load: the opened view file, or the edited one instead of it.
+#ifdef RE_FIXES
+// The pilot screen (rogueLogin_P.slb) starts on START when there are pilots.
+// Closing a yes/no box put the menu's button back the way the keys and the stick do it, by moving the mouse onto it: "No"
+// with the mouse threw the pointer onto another button (on the pilot screen, CREATE). The button is now only remembered:
+// the pointer stays where it is, and the keys and the stick go on from that button.
+static const PageEdit s_quitEdits[] = {
+    {"         init_button_navigation(0);\n"
+     "         button_hiliteButton(popup_quit_old_button);\n",
+     "         init_button_navigation(0);\n"
+     "         button_currentButton=popup_quit_old_button;\n"},
+};
+static char* EditOverlay(const char* file, u32 size)
+{
+    return option_EditText(option_PageText(file, size), s_quitEdits, sizeof s_quitEdits / sizeof *s_quitEdits, "quit box");
+}
+static const PageEdit s_loginEdits[] = {
+    // The pilot screen put the pointer on START (CREATE with no pilots) but left its button at the list's first, CREATE:
+    // the keys, the stick and the quit box went on from CREATE.
+    {"            button_setHilite(\"start_button\");\n"
+     "         else\n"
+     "            button_setHilite(\"create_button\");\n",
+     "            button_hiliteButton(15);\n"
+     "         else\n"
+     "            button_hiliteButton(0);\n"},
+    {"         init_button_navigation(0);\n"
+     "         if (current_button_button!=-1)\n"
+     "            button_hiliteButton(current_button_button);\n",
+     "         init_button_navigation(0);\n"
+     "         if (current_button_button!=-1)\n"
+     "            button_currentButton=current_button_button;\n"},
+};
+static char* EditLogin(const char* file, u32 size)
+{
+    return option_EditText(option_PageText(file, size), s_loginEdits, sizeof s_loginEdits / sizeof *s_loginEdits, "pilot screen");
+}
+#endif
+
 void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
 {
     char* (*edit)(const char* file, u32 size) = NULL;
@@ -432,22 +471,32 @@ void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
     if (lstrcmpiA(name, "joystick_P.slb") == 0 || lstrcmpiA(name, "joystick.slb") == 0)
         edit = EditJoystickPage;
 #endif
-    if (s_page.text || !edit)
+#ifdef RE_FIXES
+    if (lstrcmpiA(name, "overlay.slb") == 0)
+        edit = EditOverlay;
+    if (lstrcmpiA(name, "rogueLogin_P.slb") == 0 || lstrcmpiA(name, "rogueLogin.slb") == 0)
+        edit = EditLogin;
+#endif
+    PageFile* page = NULL;
+    for (u32 i = 0; i < sizeof s_pages / sizeof *s_pages && !page; i++)
+        if (!s_pages[i].text)
+            page = &s_pages[i];
+    if (!page || !edit)
         return f;
     const s32 size = io->Length(f);
     char* file = malloc((size_t)size);
     if (!file)
         return f;
     if (io->Read(f, file, size) == size)
-        s_page.text = edit(file, (u32)size);
+        page->text = edit(file, (u32)size);
     free(file);
-    if (!s_page.text) {
+    if (!page->text) {
         io->Seek(f, 0, 0);
         return f;
     }
     io->Close(f);
-    s_page.size = (s32)strlen(s_page.text);
-    s_page.pos = 0;
-    return &s_page;
+    page->size = (s32)strlen(page->text);
+    page->pos = 0;
+    return page;
 }
 #endif

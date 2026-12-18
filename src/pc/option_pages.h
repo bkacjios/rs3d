@@ -2,10 +2,11 @@
 //   master volume          RE_ENHANCEMENTS      option_pages.c
 //   pad names (joystick)   RE_ENHANCEMENTS      option_pages.c
 //   video page             RE_MODERN_RENDERER   bgfx_glue/modern_options.c
+// And a fix to the views' scripts (RE_FIXES): closing the quit question leaves the mouse where it is.
 // Plain C types: it is used with and without windows.h.
 #pragma once
 
-#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER)
+#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER) || defined(RE_FIXES)
 #define RE_OPTION_PAGES
 #endif
 

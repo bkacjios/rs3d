@@ -97,7 +97,25 @@ s32 __cdecl Fett_RunFrame(u32 flags)
     ctx.mouseX = g_fettMouseX;
     ctx.mouseY = g_fettMouseY;
     ctx.buttons = g_fettMouseButtons;
+#ifdef RE_FIXES
+    // What the script marks dirty here (a dialog it hides: the quit question's "No") was updated on the screen and then
+    // flushed, never drawn: the screen kept the dialog. Those rectangles are marked again after the flush, for the draw.
+    InsaneRect before[16], added[16];
+    s32 nBefore = FettDirty_GetCount(), nAdded = 0;
+    for (s32 i = 0; i < nBefore && i < 16; i++)
+        before[i] = *FettDirty_Get(i);
+#endif
     ((Fn2)g_fettScript[0x30 / 4])(&ctx, 0);
+#ifdef RE_FIXES
+    for (s32 i = 0, n = FettDirty_GetCount(); i < n && nAdded < 16; i++) {
+        const InsaneRect *r = FettDirty_Get(i);
+        s32 known = 0;
+        for (s32 j = 0; j < nBefore && j < 16 && !known; j++)
+            known = memcmp(r, &before[j], sizeof *r) == 0;
+        if (!known)
+            added[nAdded++] = *r;
+    }
+#endif
     if (g_fettSkipObjects != 0) {
         g_fettGui->WinUpdate(0, 0, 0);
         g_fettSkipObjects--;
@@ -107,6 +125,10 @@ s32 __cdecl Fett_RunFrame(u32 flags)
             g_fettGui->WinUpdate(0, FettDirty_Get(i), 0);
     }
     FettDirty_Flush();
+#ifdef RE_FIXES
+    for (s32 i = 0; i < nAdded; i++)
+        FettDirty_Add(&added[i]);
+#endif
     if (g_fettUpdRect.w > 0 && g_fettUpdRect.h > 0) {
         FettDirty_Add(&g_fettUpdRect);
         g_fettUpdRect.w = 0;

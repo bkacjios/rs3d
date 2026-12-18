@@ -23,6 +23,9 @@ but the older release 1.0: see `docs/versions.md`.
 | Typed characters can get lost (`KbdMod_TranslateKey`) | they are not | `RE_FIXES` |
 | Above 30 fps the chase camera falls behind the craft and rolls faster (`src/main/camera.c`) | same as at 30 fps at any frame rate | `RE_FIXES` |
 | The timer jumps around with `setjmp`/`longjmp`, once into a buffer that was never saved (`Timer_DispatchDeferred`) | plain code without jumps | `RE_FIXES` |
+| Closing the quit question with "No" leaves it on the screen until the mouse passes over it (Fett screens repaint only marked areas) | the area is repainted | `RE_FIXES` |
+| Closing a yes/no box moves the mouse pointer onto another button; on the pilot screen, CREATE | the pointer stays | `RE_FIXES` |
+| The pilot screen points at START but keys, stick and the quit box carry on from CREATE | they carry on from START (CREATE with no pilots) | `RE_FIXES` |
 | Some values are read before they are set, so they hold leftover garbage. Most of these cases never happen in play; where they do, the original can crash | set to 0 or empty | `RE_FIXES` |
 
 The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refresh`, `Intro_Run`, `Script_Compile`,
