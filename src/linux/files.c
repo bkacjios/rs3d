@@ -245,6 +245,29 @@ BOOL WINAPI GetVolumeInformationA(const char* root, char* label, DWORD labelSize
     return TRUE;
 }
 
+DWORD WINAPI GetFileAttributesA(const char* path)
+{
+    char p[LINUX_PATH];
+    linux_FilePath(p, path);
+    struct stat st;
+    if (stat(p, &st) != 0)
+        return INVALID_FILE_ATTRIBUTES;
+    return S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+}
+
+// A Windows path still (linux_FilePath takes it): one relative to the current directory gets its drive.
+DWORD WINAPI GetFullPathNameA(const char* path, DWORD size, char* buf, char** part)
+{
+    const char* prefix = path[0] && path[1] == ':' ? "" : path[0] == '\\' || path[0] == '/' ? (s_drive == 4 ? "D:" : "C:")
+                                                      : (s_drive == 4 ? "D:\\" : "C:\\");
+    const int n = snprintf(buf, size, "%s%s", prefix, path);
+    if (part) {
+        char* slash = strrchr(buf, '\\');
+        *part = slash ? slash + 1 : buf;
+    }
+    return n < 0 || (DWORD)n >= size ? (DWORD)(n < 0 ? 0 : n + 1) : (DWORD)n;
+}
+
 DWORD WINAPI SearchPathA(const char* path, const char* file, const char* ext, DWORD size, char* buf, char** part)
 {
     (void)path, (void)file, (void)ext, (void)size, (void)buf, (void)part;

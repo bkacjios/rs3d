@@ -202,6 +202,9 @@ enum { CREATE_NEW = 1, CREATE_ALWAYS, OPEN_EXISTING, OPEN_ALWAYS, TRUNCATE_EXIST
 #define FILE_ATTRIBUTE_DIRECTORY 0x10
 #define FILE_ATTRIBUTE_NORMAL 0x80
 #define FILE_FLAG_RANDOM_ACCESS 0x10000000
+#define INVALID_FILE_ATTRIBUTES 0xffffffffu
+#define INVALID_SET_FILE_POINTER 0xffffffffu
+enum { FILE_BEGIN, FILE_CURRENT, FILE_END };
 enum { DRIVE_UNKNOWN, DRIVE_NO_ROOT_DIR, DRIVE_REMOVABLE, DRIVE_FIXED, DRIVE_REMOTE, DRIVE_CDROM };
 #define ERROR_SUCCESS 0
 #define ERROR_FILE_NOT_FOUND 2
@@ -223,6 +226,8 @@ BOOL WINAPI FindClose(HANDLE h);
 UINT WINAPI GetDriveTypeA(const char* root);
 BOOL WINAPI GetVolumeInformationA(const char* root, char* label, DWORD labelSize, DWORD* serial, DWORD* maxName, DWORD* flags,
                                   char* fs, DWORD fsSize);
+DWORD WINAPI GetFileAttributesA(const char* path);
+DWORD WINAPI GetFullPathNameA(const char* path, DWORD size, char* buf, char** part);
 DWORD WINAPI SearchPathA(const char* path, const char* file, const char* ext, DWORD size, char* buf, char** part);
 
 // ---- registry (the functions: sdl/registry.h) ----

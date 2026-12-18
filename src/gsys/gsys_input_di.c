@@ -14,7 +14,7 @@
 #ifdef RE_EDITOR
 #include "editor/editor.h"
 #endif
-#if defined(RE_SDL) && defined(_WIN32)
+#ifdef RE_SDL
 #include "sdl/input.h"
 #endif
 

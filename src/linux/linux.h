@@ -12,6 +12,8 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 typedef int32_t s32;
 typedef int64_t s64;
+typedef uint64_t u64;
+typedef float f32;
 
 void linux_SetFpu(void);                          // a thread's x87 as Windows sets it: 53 bits
 uint64_t linux_Ms(void);                          // since an arbitrary point in time
