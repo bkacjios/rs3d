@@ -93,7 +93,7 @@ static s32 __stdcall GetCapabilities(Device* d, u32* caps)   // DIDEVCAPS
     } else {
         caps[2] = 4;
         caps[3] = (u32)Axes(d);
-        caps[4] = d->pad ? 10 : (u32)SDL_GetNumJoystickButtons(d->joystick);
+        caps[4] = d->pad ? 12 : (u32)SDL_GetNumJoystickButtons(d->joystick);   // a pad: 10, then both triggers
         caps[5] = d->pad ? 1 : (u32)SDL_GetNumJoystickHats(d->joystick);
     }
     return DI_OK_;
@@ -218,6 +218,9 @@ static s32 __stdcall GetDeviceState(Device* d, u32 size, void* out)
                 j->pov[i] = i == 0 ? HatAngle(PadHat(d->pad)) : 0xffffffffu;
             for (int i = 0; i < 10; i++)
                 j->buttons[i] = SDL_GetGamepadButton(d->pad, s_padButtons[i]) ? 0x80 : 0;
+            // The triggers also as buttons 10 and 11 (PAD_LT, PAD_RT), pulled half way: the snowspeeder's air brakes.
+            j->buttons[10] = SDL_GetGamepadAxis(d->pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384 ? 0x80 : 0;
+            j->buttons[11] = SDL_GetGamepadAxis(d->pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384 ? 0x80 : 0;
             return DI_OK_;
         }
         for (int i = 0; i < 4; i++)

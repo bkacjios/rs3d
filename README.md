@@ -113,20 +113,19 @@ sound and X11 libraries. Settings and saves are in `~/.local/share/rogue-squadro
 
 #### Gamepads
 
-The default controls on the Steam Deck and other pads. Most can be changed on the joystick page of the options (not pause and the D-pad views); its "defaults" button brings them back.
+The default controls on the Steam Deck and other pads, after Luke's layout of the N64 version. Most can be changed on the joystick page of the options (not pause and the D-pad views); its "defaults" button brings them back.
 
 | | in flight | | in flight |
 |---|---|---|---|
-| left stick | pitch and turn | right stick | look around |
-| right trigger | thrust, by how far it is pulled | left trigger | brake, likewise |
-| A | primary weapon | B | secondary weapon |
-| X | special (S-foils) | Y | link weapons |
-| RB | boost | LB | full brake |
-| D-pad up | next camera | D-pad down | look back |
-| D-pad left | cockpit | D-pad right | drop camera |
-| left stick click | hold to roll | Start (Menu) | pause |
+| left stick | pitch and turn | right stick | look around; click: look back |
+| right trigger | thrust, by how far it is pulled; snowspeeder: right air brake | left trigger | brake, likewise; snowspeeder: left air brake |
+| A | boost | B | primary weapon |
+| X | secondary weapon (tow cable) | Y | special (S-foils) |
+| RB | hold to roll | LB | link weapons |
+| D-pad up | behind | D-pad left | close behind |
+| D-pad right | cockpit | Start (Menu) | pause |
 
-In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). The pad has to be there when the game starts.
+In the snowspeeder a trigger pulled half way opens that air brake for a tight turn; A gives it speed. In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). The pad has to be there when the game starts.
 
 ## Run
 

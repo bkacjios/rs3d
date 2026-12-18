@@ -3,6 +3,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include <stddef.h>
 #include "re/hook.h"
+#include "gsys/input.h"
 #include "main/object.h"
 #include "main/sim.h"            // Obj_Create, msg_SendToList, List_Insert, Frame_*
 #include "craft/craft_obj.h"      // Model_CreateInst/FreeInst, g_LoopFlags, Glow_MapCanopy
@@ -832,14 +833,26 @@ u8 __cdecl Hud_PauseInput(s32 player, s32 which)
     }
     case 2:
         on = g_CtrlAxes[player][1] < -0.2f;
+#ifdef RE_ENHANCEMENTS
+        on |= (pad & 0x200) != 0;   // a pad's D-pad left (Input_ReadDevices)
+#endif
         break;
     case 3:
         on = g_CtrlAxes[player][1] > 0.2f;
+#ifdef RE_ENHANCEMENTS
+        on |= (pad & 0x100) != 0;   // D-pad right
+#endif
         break;
     case 4:
         on = (pad & 0x4000) != 0;
         break;
     case 6:
+#ifdef RE_ENHANCEMENTS
+        if (pad_IsSelected()) {     // a pad's A selects: its fire button is B, which goes back
+            on = (pad & 0x8000) != 0;
+            break;
+        }
+#endif
         on = Ctrl_IsActionDown(player, 0xd) || (pad & 0x8000);
         break;
     }
