@@ -290,6 +290,32 @@ static inline __attribute__((always_inline)) void ProbeDroid_RandomSpinAxis(void
     VarAt(f32, vars, 0x88) = Obj_RandSigned(0.355555564f);
 }
 
+#ifdef RE_ENHANCEMENTS
+// The shadow is laid out along the droid's forward axis (Shadow_ConformToTerrain), so in the original it turns, shrinks and
+// flips on the ground while the shot droid tumbles. Here it keeps the heading the droid had when it was hit: forward x and z
+// and the up axis's y (it only ever turned about the vertical) are kept in the wander target (+0x6c..+0x74), which only the
+// living states 0 and 1 use.
+static void ProbeDroid_KeepShadowHeading(void* vars)
+{
+    if (VarAt(s16, vars, 0xe2) > 1)
+        return;
+    VarAt(f32, vars, 0x6c) = VarAt(f32, vars, 0x0c);
+    VarAt(f32, vars, 0x70) = VarAt(f32, vars, 0x1c);
+    VarAt(f32, vars, 0x74) = VarAt(f32, vars, 0x14);
+}
+
+static ObjFrame* ProbeDroid_ShadowFrame(void* vars, ObjFrame* kept)
+{
+    const s16 state = VarAt(s16, vars, 0xe2);
+    if (state != 2 && state != 3)
+        return (ObjFrame*)vars;
+    kept->pos = ((ObjFrame*)vars)->pos;
+    kept->fwd = (HalVec3){VarAt(f32, vars, 0x6c), 0.0f, VarAt(f32, vars, 0x74)};
+    kept->up = (HalVec3){0.0f, VarAt(f32, vars, 0x70), 0.0f};
+    return kept;
+}
+#endif
+
 // 0x004A2FD0: probe droid (actor type with model "probe_droid"). Vars (see the ProbeDroid_* helpers): +0x30 ModelInst*,
 // +0x34 actor record, +0x38 AiRec*, +0x3c shadow, +0x40 model scale, +0x44 radius, +0x48 hover phase / scale, +0x54 / +0x58
 // idle timer / limit, +0x5c home, +0x68 wander range, +0x6c wander target, +0x78 speed factor, +0x7c / +0x88 tumble axis /
@@ -476,8 +502,14 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
         VarAt(f32, vars, 0) = saved.x;
         VarAt(f32, vars, 4) = saved.y;
         VarAt(f32, vars, 8) = saved.z;
-        if (VarAt(void*, vars, 0x3c) != NULL)
+        if (VarAt(void*, vars, 0x3c) != NULL) {
+#ifdef RE_ENHANCEMENTS
+            ObjFrame kept;
+            Shadow_Draw(args[2], args[0], ProbeDroid_ShadowFrame(vars, &kept), VarAt(void*, vars, 0x3c));
+#else
             Shadow_Draw(args[2], args[0], (ObjFrame*)vars, VarAt(void*, vars, 0x3c));
+#endif
+        }
         if (VarAt(u8, vars, 0xe0) == 1)
             snd3d_SetEmitter((u8*)vars + 0x98, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), 0x6e);
         break;
@@ -493,6 +525,9 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
             VarAt(f32, vars, 0x24) = VarAt(f32, vars, 0x24) * 1.5f;
             VarAt(f32, vars, 0x28) = VarAt(f32, vars, 0x28) * 1.5f;
             VarAt(f32, vars, 0x2c) = VarAt(f32, vars, 0x2c) * 1.5f;
+#ifdef RE_ENHANCEMENTS
+            ProbeDroid_KeepShadowHeading(vars);
+#endif
             VarAt(s16, vars, 0xe2) = 2;
             ProbeDroid_RandomSpinAxis(vars);
             Explosion_Spawn((HalVec3*)vars, 0.5f);
@@ -534,6 +569,9 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
                     VarAt(f32, vars, 0x28) = hit->pos[4] * 1.5f;
                     VarAt(f32, vars, 0x2c) = hit->pos[5] * 1.5f;
                 }
+#ifdef RE_ENHANCEMENTS
+                ProbeDroid_KeepShadowHeading(vars);
+#endif
                 ProbeDroid_RandomSpinAxis(vars);
                 if (VarAt(u8, vars, 0xe0) == 1) {
                     VarAt(u8, vars, 0xe0) = 0;
