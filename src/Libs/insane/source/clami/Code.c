@@ -8,10 +8,14 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "re/hook.h"
 #include "Libs/insane/source/clami/script.h"
+#ifdef RE_ENHANCEMENTS
+#include "pc/option_pages.h"
+#endif
 
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Code.c";
 
@@ -922,20 +926,121 @@ RE_HOOK(0x00511486, Script_DebugDraw);
 
 
 #ifdef RE_ENHANCEMENTS
-// The menus' button navigation (rogue\scripts\kev_butn.s) lets the joystick move again only 350 ms after a move, even
-// when it was let go in between: quick taps of the stick or D-pad are lost. Letting go now ends the wait (holding still
-// repeats every 350 ms). Same length, so the text around it stays where it is.
-static void Script_PatchInclude(char* text, s32 len)
+// The menus' button navigation, rogue\\scripts\\kev_butn.s, changed as it is included:
+//  - The joystick may move again only 350 ms after a move, even when it was let go in between: quick taps of the stick
+//    or D-pad were lost. Letting go now ends the wait (holding still repeats every 350 ms).
+//  - A settings page starts with the cursor on its own tab, which is not in the page's list of buttons: the first move
+//    went from the list's first button instead, to some other place. It now goes to the nearest button that way.
+static const PageEdit s_navEdits[] = {
+    {"long button_buttonObjects[50];\n",
+     "long button_buttonObjects[50];\n"
+     "long button_offList = 0;\n"},
+    {"long button_moveButton(int direction) {\n"
+     "   pint buttonWays;   \n"
+     "   int newButton;\n"
+     "   long disabled;\n"
+     "   long previous_button = button_currentButton;\n"
+     "   \n",
+     "long button_moveButton(int direction) {\n"
+     "   pint buttonWays;   \n"
+     "   int newButton;\n"
+     "   long disabled;\n"
+     "   long previous_button = button_currentButton;\n"
+     "   \n"
+     "   if (button_offList)\n"
+     "   {\n"
+     "      button_offList = 0;\n"
+     "      newButton = button_nearest(button_currentObject, direction);\n"
+     "      if (newButton != -1)\n"
+     "      {\n"
+     "         button_hiliteButton(newButton);\n"
+     "         return;\n"
+     "      }\n"
+     "   }\n"},
+    {"// Moves in \"direction\".  Decides",
+     "// The cursor is on an object that is not in the list (a settings page's own tab): the nearest enabled button\n"
+     "//   in \"direction\", by the centres of their bounds; -1 if there is none.\n"
+     "long button_nearest(long object, int direction)\n"
+     "{\n"
+     "   int x, y, w, h, cx, cy, i, along, across, d, best, bestD;\n"
+     "   long disabled;\n"
+     "   \n"
+     "   best = -1;\n"
+     "   bestD = 0;\n"
+     "   if (!object)\n"
+     "      return(-1);\n"
+     "   obj_ObjectGetVal(object, OBJECT_GETVAL_bounds, &x,&y,&w,&h);\n"
+     "   cx = x+w/2;\n"
+     "   cy = y+h/2;\n"
+     "   for(i=0; i<button_numButtons; i++)\n"
+     "   {\n"
+     "      if (button_buttonObjects[i])\n"
+     "      {\n"
+     "         obj_ObjectGetVal(button_buttonObjects[i], OBJECT_GETVAL_enable,NULL,&disabled,0,0);\n"
+     "         obj_ObjectGetVal(button_buttonObjects[i], OBJECT_GETVAL_bounds, &x,&y,&w,&h);\n"
+     "         x = x+w/2-cx;\n"
+     "         y = y+h/2-cy;\n"
+     "         along = 0;\n"
+     "         across = 0;\n"
+     "         if (direction == BUTTON_UP)    { along = -y; across = x; }\n"
+     "         if (direction == BUTTON_DOWN)  { along = y;  across = x; }\n"
+     "         if (direction == BUTTON_LEFT)  { along = -x; across = y; }\n"
+     "         if (direction == BUTTON_RIGHT) { along = x;  across = y; }\n"
+     "         if (across < 0)\n"
+     "            across = -across;\n"
+     "         d = along + 3*across;\n"
+     "         if ((!disabled) && (along > 0) && ((best == -1) || (d < bestD)))\n"
+     "         {\n"
+     "            best = i;\n"
+     "            bestD = d;\n"
+     "         }\n"
+     "      }\n"
+     "   }\n"
+     "   return(best);\n"
+     "}\n"
+     "\n"
+     "// Moves in \"direction\".  Decides"},
+    {"         if(newCurrent!=-1)\n"
+     "            button_currentButton=newCurrent;\n",
+     "         button_offList = 0;\n"
+     "         if(newCurrent!=-1)\n"
+     "            button_currentButton=newCurrent;\n"
+     "         else\n"
+     "            button_offList = 1;\n"},
+    {"      if(time<button_joystickSleepTime) {",
+     "      if(!joy||time<button_joystickSleepTime) {"},
+};
+
+// The text to include in place of file f (path): edited, malloc'ed, without \r; NULL: the file as it is.
+static char *Script_EditInclude(const char *path, void *f)
 {
-    static const char from[] = "      if(time<button_joystickSleepTime) {";
-    static const char to[]   = "if(!joy||time<button_joystickSleepTime) {";
-    _Static_assert(sizeof from == sizeof to, "same length");
-    const s32 n = (s32)sizeof from - 1;
-    for (s32 i = 0; i + n <= len; i++)
-        if (memcmp(text + i, from, (size_t)n) == 0) {
-            memcpy(text + i, to, (size_t)n);
-            return;
-        }
+    const char *name = strrchr(path, '\\');
+    name = name ? name + 1 : path;
+    static const char want[] = "kev_butn.s";
+    for (s32 j = 0; j < (s32)sizeof want; j++)
+        if ((name[j] | 0x20) != (want[j] | 0x20))   // the letters, '.', '_' and the end compare without case
+            return NULL;
+    const s32 len = g_scriptFile->Length(f);
+    char *raw = malloc((size_t)len + 1);
+    if (raw == NULL)
+        return NULL;
+    g_scriptFile->Read(f, raw, len);
+    for (s32 j = 0; j < len; j++)
+        if (raw[j] == '\0')
+            raw[j] = ' ';
+    char *text = option_PageText(raw, (u32)len);
+    free(raw);
+    if (text == NULL)
+        return NULL;
+    char *copy = malloc(strlen(text) + 1);
+    if (copy == NULL)
+        return text;
+    strcpy(copy, text);
+    char *edited = option_EditText(copy, s_navEdits, sizeof s_navEdits / sizeof *s_navEdits, "menu navigation");
+    if (edited == NULL)
+        return text;   // another version: as it is
+    free(text);
+    return edited;
 }
 #endif
 
@@ -1014,7 +1119,12 @@ s32 __cdecl Script_Preprocess(s32 code)
                 continue;
             }
             text[nameEnd] = saved;
+#ifdef RE_ENHANCEMENTS
+            char *edited = Script_EditInclude(path, f);
+            s32 len = edited ? (s32)strlen(edited) : g_scriptFile->Length(f);
+#else
             s32 len = g_scriptFile->Length(f);
+#endif
             s32 add = len + 0x1a;
             g_scriptCode[idx] = g_scriptMemory->Realloc(g_scriptCode[idx],
                                                         g_scriptCode[idx]->textSize + add + 0x10c, kSrcFile, 0x405);
@@ -1026,18 +1136,23 @@ s32 __cdecl Script_Preprocess(s32 code)
                 memcpy(text + nameEnd + 0xd, "\r\n", 2);
                 memcpy(text + start, "//$$INCLUDE:", 0xc);
                 g_scriptCode[idx]->textSize += add;
+#ifdef RE_ENHANCEMENTS
+                if (edited)
+                    memcpy(text + nameEnd + 0xf, edited, (size_t)len);
+                else
+#endif
                 g_scriptFile->Read(f, text + nameEnd + 0xf, len);
                 for (s32 j = 0; j < len; j++) {
                     if (text[nameEnd + 0xf + j] == '\0')
                         text[nameEnd + 0xf + j] = ' ';
                 }
-#ifdef RE_ENHANCEMENTS
-                Script_PatchInclude(text + nameEnd + 0xf, len);
-#endif
                 p = text + nameEnd + 0xe;
             } else {
                 g_scriptHost->Error("code_include(): Not enough memory to include file %s.", text + nameStart);
             }
+#ifdef RE_ENHANCEMENTS
+            free(edited);
+#endif
             g_scriptFile->Close(f);
         }
     }
