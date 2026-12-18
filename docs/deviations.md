@@ -53,6 +53,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Mouse | always captured; menu cursor adds up movements | captured only in missions; menu cursor follows the system cursor |
 | Window icon | Windows default | the game's own icon |
 | Frame rate | many things speed up above 30 fps (craft bobbing, throttle, shots, missiles, debris, shadows, demos...) | they run at 30 fps speed at any frame rate; demos keep the original steps |
+| Shot probe droids | the shadow turns, shrinks and flips on the ground as the droid tumbles | the shadow keeps the droid's heading from when it was hit |
 | Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL; no force feedback |
 | Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in README.md); half-pulled triggers are extra buttons |
 | Gamepad in menus | stick only, up goes down in 3D menus, no Start | D-pad and Start work, up is up |
@@ -67,10 +68,11 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 
 | feature | original | now |
 |---|---|---|
-| Video page | resolution, brightness, gamma, V-Sync | also renderer (Direct3D 11/12, OpenGL, Vulkan), display mode, antialiasing, texture filter |
+| Video page | resolution, brightness, gamma, V-Sync | also renderer (Direct3D 11/12, OpenGL, Vulkan), display mode, antialiasing, texture filter, lighting |
 | Full screen | — | a third display mode that changes the monitor's resolution; true exclusive with Direct3D 11 and 12 |
 | Window size | — | resizable, remembered |
 | See-through texture edges | colored outline when smoothed (red around people in the hangar) | clean edges |
+| Lighting | on the CPU; light from explosions and lasers is worked out once per normal, so neighbouring corners get the same | "original" keeps that; "per vertex" and "per pixel" light every corner or pixel on the GPU, smoother |
 | Clipping 3D polygons | done on the CPU; colors along a cut edge rounded to whole steps | done on the GPU; a polygon through the near plane is cut at a slightly different spot. 2D and sky stay as before |
 
 Settings are stored in `HKEY_CURRENT_USER\Software\Rogue Squadron RE` (or `rogue_re.ini` with `RE_SDL`), for all pilots.

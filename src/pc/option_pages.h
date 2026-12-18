@@ -23,6 +23,7 @@ void option_SaveMasterVolume(void);                     // if it was changed
 enum { OPTION_CATEGORY = 100 };                         // for GetGameData and SetGameData
 enum { OPTION_MASTER_VOLUME = 6 };                      // 0 to 5: modern_options.c
 enum { OPTION_PAD = 7 };                                // 1: an Xbox-style pad is selected (joystick page)
+enum { OPTION_LIGHTING = 8 };                           // modern_options.c
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours

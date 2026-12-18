@@ -1,6 +1,6 @@
-// RE_MODERN_RENDERER: renderer, display, antialiasing and texture filtering on the video page.
+// RE_MODERN_RENDERER: renderer, display, antialiasing, texture filtering and lighting on the video page.
 //
-// The page gets four boxes and their script, and the others move apart, while it is loaded (pc/option_pages.c). The script
+// The page gets five boxes and their script, and the others move apart, while it is loaded (pc/option_pages.c). The script
 // asks for the texts and changes the options through option_Get and option_Set.
 #ifdef RE_MODERN_RENDERER
 #include <windows.h>
@@ -17,10 +17,10 @@
 
 ModernOptions g_modernOptions;
 static int s_picked = -1;                 // device for the next start; -1: the running one
-static char s_text[4][0x60];
+static char s_text[5][0x60];
 
-// What the scripts read and set.
-enum { OPT_RENDERER, OPT_ANTIALIASING, OPT_FILTER, OPT_DISPLAY, OPT_IS_MODERN, OPT_RESTART };
+// What the scripts read and set. 6 and 7 belong to option_pages.c.
+enum { OPT_RENDERER, OPT_ANTIALIASING, OPT_FILTER, OPT_DISPLAY, OPT_IS_MODERN, OPT_RESTART, OPT_LIGHTING = OPTION_LIGHTING };
 
 // ---- what is saved ----
 
@@ -31,6 +31,8 @@ void modern_LoadOptions(void)
         g_modernOptions.samples = (u8)v;
     if (option_Load("Filtering", REG_DWORD, &v, sizeof v) && v < MODERN_FILTERS)
         g_modernOptions.filter = (u8)v;
+    if (option_Load("Lighting", REG_DWORD, &v, sizeof v) && v < MODERN_LIGHTS)
+        g_modernOptions.lighting = (u8)v;
 }
 
 int modern_SavedDevice(const VideoDeviceList* list)
@@ -94,6 +96,7 @@ s32 modern_GetOption(s32 what, u32* out)
 {
     static const char* const filters[MODERN_FILTERS] = {"original", "smooth", "anisotropic 16x"};
     static const char* const displays[DISPLAYS] = {"windowed", "borderless", "fullscreen"};
+    static const char* const lights[MODERN_LIGHTS] = {"original", "per vertex", "per pixel"};
     const VideoDeviceList* list = g_VideoDeviceList;
     const int device = Picked();
     switch (what) {
@@ -119,7 +122,11 @@ s32 modern_GetOption(s32 what, u32* out)
         snprintf(s_text[3], sizeof s_text[3], "Display: %s", displays[windowed_Display()]);
         *out = (u32)s_text[3];
         break;
-    case OPT_IS_MODERN:   // antialiasing and filter have an effect
+    case OPT_LIGHTING:
+        snprintf(s_text[4], sizeof s_text[4], "Lighting: %s", lights[g_modernOptions.lighting]);
+        *out = (u32)s_text[4];
+        break;
+    case OPT_IS_MODERN:   // antialiasing, filter and lighting have an effect
         *out = list->driverType[device] == VIDEO_DRIVER_MODERN;
         break;
     case OPT_RESTART:   // another renderer than the running one
@@ -149,6 +156,11 @@ s32 modern_SetOption(s32 what)
         g_modernOptions.filter = (u8)v;
         option_Save("Filtering", REG_DWORD, &v, sizeof v);
         break;
+    case OPT_LIGHTING:
+        v = (g_modernOptions.lighting + 1u) % MODERN_LIGHTS;
+        g_modernOptions.lighting = (u8)v;
+        option_Save("Lighting", REG_DWORD, &v, sizeof v);
+        break;
     case OPT_DISPLAY:
         windowed_SetDisplay((windowed_Display() + 1) % (windowed_CanSwitchMode() ? DISPLAYS : DISPLAY_FULLSCREEN));
         break;
@@ -166,23 +178,26 @@ const char* modern_OptionHelp(const char* button)
         return "Click for calmer and sharper textures in the distance.";
     if (strcmp(button, "videobox_8") == 0)
         return "Click for a window, a borderless window or full screen. Alt+Enter or F11 switches too.";
+    if (strcmp(button, "videobox_9") == 0)
+        return "Click for smoother light from explosions and lasers, per corner or per pixel.";
     return NULL;
 }
 
 // ---- the page ----
 
-#define BOX(n, y)                                                                                                       \
+#define BOX(n, y) BOX_OPTION(n, y, n "-5")
+#define BOX_OPTION(n, y, option)                                                                                        \
     "\t\tOBJECT videobox_" n "\n\t\t\tTEXT  1\n\t\t\t254 " y " 211 22\n\t\t\t254 159 354 159 354 259 254 259\n"         \
     "\t\t\t1 8209 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tffb8ff00 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n"                \
-    "   FCODE Object Code\n      FCSTART -----------------\n{\n   next_option(" n "-5);\n}\n"                           \
+    "   FCODE Object Code\n      FCSTART -----------------\n{\n   next_option(" option ");\n}\n"                        \
     "      FCEND -------------------\n"                                                                                 \
     "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"  \
     "\t\t\t   TSTART\n\n\t\t\t   TEND\n"
 
-// Buttons 18 to 21 of the keyboard navigation are the new boxes: down the right column they are renderer (18), display (21),
-// V-Sync (15), antialiasing (19), filter (20).
+// Buttons 18 to 22 of the keyboard navigation are the new boxes: down the right column they are renderer (18), display (21),
+// V-Sync (15), antialiasing (19), filter (20), lighting (22).
 static const PageEdit s_videoEdits[] = {
-    {"\tOBJLIST 58\n", "\tOBJLIST 62\n"},
+    {"\tOBJLIST 58\n", "\tOBJLIST 63\n"},
     // The resolutions and the right column begin higher and have gaps.
     {"\t\t\t85 135 121 22\n", "\t\t\t85 117 121 22\n"},
     {"\t\t\t85 159 121 114\n", "\t\t\t85 140 121 130\n"},
@@ -209,11 +224,12 @@ static const PageEdit s_videoEdits[] = {
     {"\t\t\t443 356 22 22\n", "\t\t\t443 359 22 22\n"},
     {"\nCurrent Video Device\n", "\nRenderer\n"},
     {"\t\t\t254 159 200 22\n", "\t\t\t0 0 0 0\n"},   // showcurrentdrivers: the name of the device, never shown
-    {"\t\tOBJECT popup_cover_box\n", BOX("5", "116") BOX("6", "215") BOX("7", "248") BOX("8", "149") "\t\tOBJECT popup_cover_box\n"},
-    {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 22;"},
+    {"\t\tOBJECT popup_cover_box\n", BOX("5", "116") BOX("6", "215") BOX("7", "248") BOX("8", "149") BOX_OPTION("9", "278", "8")
+     "\t\tOBJECT popup_cover_box\n"},
+    {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 23;"},
     {"      \"brightness_dark\",\n      \"gamma_dark\"\n   };",
-     "      \"brightness_dark\",\n      \"gamma_dark\",\n      \"videobox_5\",\n      \"videobox_6\",\n      \"videobox_7\",\n      \"videobox_8\"\n   };"},
-    {"15,16,17,0};", "15,16,17,18,19,20,21,0};"},
+     "      \"brightness_dark\",\n      \"gamma_dark\",\n      \"videobox_5\",\n      \"videobox_6\",\n      \"videobox_7\",\n      \"videobox_8\",\n      \"videobox_9\"\n   };"},
+    {"15,16,17,0};", "15,16,17,18,19,20,21,22,0};"},
     {"nav_move_2[4] = {17,3,15,1};", "nav_move_2[4] = {17,3,18,1};"},
     {"nav_move_3[4] = {17,4,15,2};", "nav_move_3[4] = {17,4,18,2};"},
     {"nav_move_10[4] = {-1,6,11,6};", "nav_move_10[4] = {-1,21,11,6};"},
@@ -221,26 +237,28 @@ static const PageEdit s_videoEdits[] = {
     {"nav_move_14[4] = {13,8,-1,8};", "nav_move_14[4] = {13,20,-1,8};"},
     {"nav_move_15[4] = {2,7,16,12};",
      "nav_move_15[4] = {21,7,19,12};\nlong nav_move_18[4] = {2,6,21,10};\nlong nav_move_19[4] = {15,7,20,13};\n"
-     "long nav_move_20[4] = {19,8,16,14};\nlong nav_move_21[4] = {18,6,15,10};"},
-    {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {20,9,17,9};"},
-    {"nav_move_15,nav_move_16,nav_move_17", "nav_move_15,nav_move_16,nav_move_17,\n      nav_move_18,nav_move_19,nav_move_20,nav_move_21"},
+     "long nav_move_20[4] = {19,8,22,14};\nlong nav_move_21[4] = {18,6,15,10};\nlong nav_move_22[4] = {20,9,16,14};"},
+    {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {22,9,17,9};"},
+    {"nav_move_15,nav_move_16,nav_move_17", "nav_move_15,nav_move_16,nav_move_17,\n      nav_move_18,nav_move_19,nav_move_20,nav_move_21,nav_move_22"},
     {"   // If brightness bar doesn't exist.\n",
-     "   // Antialiasing and filter are only there for the modern renderers.\n"
-     "   if ((but==19) || (but==20))\n   {\n      if (dir == BUTTON_DOWN)\n      {\n"
+     "   // Antialiasing, filter and lighting are only there for the modern renderers.\n"
+     "   if ((but==19) || (but==20) || (but==22))\n   {\n      if (dir == BUTTON_DOWN)\n      {\n"
      "         if (videoData[BRIGHTNESS] >= 0)\n            return(16);\n"
      "         if (videoData[GAMMA_CORRECTION] >= 0)\n            return(17);\n         return(1);\n      }\n"
      "      return(15);\n   }\n   // If brightness bar doesn't exist.\n"},
     {"      set_check_box(\"x4\",videoData[VSYNC_ENABLED]);\n",
      "      set_check_box(\"x4\",videoData[VSYNC_ENABLED]);\n      show_options();\n"},
     {"   make_rollers();\n",
-     "   make_rollers();\n   for(i=5; i<9; i++)\n   {\n      sprintf(name,\"videobox_%d\",i);\n"
+     "   make_rollers();\n   for(i=5; i<10; i++)\n   {\n      sprintf(name,\"videobox_%d\",i);\n"
      "      roller_registerRoller(name,name,name,global_rollover_plain_color,global_rollover_hilite_color);\n   }\n"},
     {"long right_pressed()\n",
-     "// Renderer, antialiasing, filter, display: the texts, and the middle two only for the modern renderers.\n"
-     "long show_options()\n{\n   long text,modern,i;\n   char name[200];\n   GetGameData(100,4,0,0,&modern);\n"
-     "   for(i=0; i<4; i++)\n   {\n      sprintf(name,\"videobox_%d\",i+5);\n      GetGameData(100,i,0,0,&text);\n"
+     "// Renderer, antialiasing, filter, display, lighting (option 8): the texts, and antialiasing, filter and lighting only\n"
+     "// for the modern renderers.\n"
+     "long show_options()\n{\n   long text,modern,i,option;\n   char name[200];\n   GetGameData(100,4,0,0,&modern);\n"
+     "   for(i=0; i<5; i++)\n   {\n      sprintf(name,\"videobox_%d\",i+5);\n      option = i;\n"
+     "      if (i==4)\n         option = 8;\n      GetGameData(100,option,0,0,&text);\n"
      "      obj_ObjectSetVal(obj_ObjectFind(name),TEXT_SETVAL_source_text,text,0,0,0);\n"
-     "      if ((i==1) || (i==2))\n         obj_ObjectSetVal(obj_ObjectFind(name),OBJECT_SETVAL_enable,modern,!modern,0,0);\n   }\n}\n"
+     "      if ((i==1) || (i==2) || (i==4))\n         obj_ObjectSetVal(obj_ObjectFind(name),OBJECT_SETVAL_enable,modern,!modern,0,0);\n   }\n}\n"
      "long next_option(long which)\n{\n   long restart;\n   sou_SoundStart(109,127,64,0);\n"
      "   SetGameData(100,which,0,0,1);\n   show_options();\n   GetGameData(100,5,0,0,&restart);\n"
      "   if (which == 0)\n   {\n      if (restart)\n"

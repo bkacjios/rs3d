@@ -57,7 +57,9 @@ static u8 s_msaa;                         // what the card does of it
 // render thread only
 static bgfx_vertex_layout_t s_layout;
 static bgfx_program_handle_t s_program;
-static bgfx_uniform_handle_t s_uScreen, s_uEnv, s_uFog, s_uTexture, s_uClip, s_uPixelY, s_uFogZ;
+static bgfx_uniform_handle_t s_uScreen, s_uEnv, s_uFog, s_uTexture, s_uClip, s_uPixelY, s_uFogZ, s_uLights, s_uLightMode;
+static bgfx_texture_handle_t s_lightTex;  // modern_exec.c's rows of lights (light_PackForGpu), RGBA32F
+static u8 s_lightMode;                    // MODERN_LIGHT_* of the frame being drawn
 static bgfx_texture_handle_t s_color[2], s_depth;
 static bgfx_frame_buffer_handle_t s_target[2];
 static bgfx_texture_handle_t s_white, s_softTex, s_smallTex, s_readTex;
@@ -138,6 +140,9 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
     const f32 clip[4] = {d ? d->pixel[0] : 0, d ? d->pixel[1] : 0, 0, d ? d->clipSpace : 0};
     const f32 pixelY[4] = {d ? d->pixel[2] : 0, d ? d->pixel[3] : 0, 0, 0};
     const f32 fogZ[4] = {d ? d->fogZ[0] : 0, d ? d->fogZ[1] : 0, 0, 0};
+    const f32 lightMode[4] = {s_lightMode, 0, 0, 0};
+    bgfx_set_uniform(s_uLightMode, lightMode, 1);
+    bgfx_set_texture(1, s_uLights, s_lightTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
     bgfx_set_uniform(s_uClip, clip, 1);
     bgfx_set_uniform(s_uPixelY, pixelY, 1);
     bgfx_set_uniform(s_uFogZ, fogZ, 1);
@@ -163,16 +168,18 @@ static void DrawPicture(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32
     static const u8 corner[6] = {0, 1, 2, 1, 3, 2};
     bgfx_transient_vertex_buffer_t vb;
     bgfx_alloc_transient_vertex_buffer(&vb, 6, &s_layout);
-    D3DTLVERTEX* v = (D3DTLVERTEX*)vb.data;
+    ModernVert* v = (ModernVert*)vb.data;
+    memset(v, 0, 6 * sizeof *v);
     for (int i = 0; i < 6; i++) {
         const int right = corner[i] & 1, low = corner[i] >> 1;
-        v[i].sx = (f32)(x + (right ? w : 0));
-        v[i].sy = (f32)(y + (low ? h : 0));
-        v[i].sz = 0.0f;
-        v[i].rhw = 1.0f;
-        v[i].color = v[i].specular = 0xffffffffu;
-        v[i].tu = (f32)right;
-        v[i].tv = (f32)((rendered && s_bottomUp) ? !low : low);
+        v[i].tl.sx = (f32)(x + (right ? w : 0));
+        v[i].tl.sy = (f32)(y + (low ? h : 0));
+        v[i].tl.sz = 0.0f;
+        v[i].tl.rhw = 1.0f;
+        v[i].tl.color = v[i].tl.specular = 0xffffffffu;
+        v[i].tl.tu = (f32)right;
+        v[i].tl.tv = (f32)((rendered && s_bottomUp) ? !low : low);
+        v[i].row = -1.0f;
     }
     bgfx_set_transient_vertex_buffer(0, &vb, 0, 6);
     SetUniforms((f32)viewW, (f32)viewH, env, 0, NULL);
@@ -287,11 +294,13 @@ static int StartApi(const struct Api* api)
     s_depthScale = caps->homogeneousDepth ? 2.0f : 1.0f;
     s_depthOffset = caps->homogeneousDepth ? -1.0f : 0.0f;
     s_bottomUp = caps->originBottomLeft;
-    bgfx_vertex_layout_begin(&s_layout, BGFX_RENDERER_TYPE_NOOP);   // D3DTLVERTEX
+    bgfx_vertex_layout_begin(&s_layout, BGFX_RENDERER_TYPE_NOOP);   // ModernVert
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_COLOR0, 4, BGFX_ATTRIB_TYPE_UINT8, true, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_COLOR1, 4, BGFX_ATTRIB_TYPE_UINT8, true, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD1, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD2, 3, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_end(&s_layout);
     s_program = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vs, api->vsSize)),
                                     bgfx_create_shader(bgfx_copy(api->fs, api->fsSize)), true);
@@ -301,6 +310,10 @@ static int StartApi(const struct Api* api)
     s_uClip = bgfx_create_uniform("u_clip", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uPixelY = bgfx_create_uniform("u_pixelY", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uFogZ = bgfx_create_uniform("u_fogZ", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uLights = bgfx_create_uniform("s_lights", BGFX_UNIFORM_TYPE_SAMPLER, 1);
+    s_uLightMode = bgfx_create_uniform("u_lightMode", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_lightTex = bgfx_create_texture_2d(LIGHT_GPU_TEXELS, MODERN_LIGHT_ROWS, false, 1, BGFX_TEXTURE_FORMAT_RGBA32F,
+                                        BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP, NULL, 0);
     s_uTexture = bgfx_create_uniform("s_texture", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     s_white = bgfx_create_texture_2d(1, 1, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, bgfx_copy("\xff\xff\xff\xff", 4), 0);
     s_haveTargets = 0;
@@ -399,7 +412,15 @@ static void FlipJob(void* arg)
     Frame(1);
 }
 
-typedef struct SubmitJob { const D3DTLVERTEX* verts; u32 vertCount; const ModernDraw* draws; u32 drawCount; } SubmitJob;
+typedef struct SubmitJob {
+    const ModernVert* verts;
+    u32 vertCount;
+    const ModernDraw* draws;
+    u32 drawCount;
+    const f32* lightRows;
+    u32 lightRowCount;
+    u8 lightMode;
+} SubmitJob;
 
 static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it at the next Frame
 {
@@ -408,9 +429,13 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
     if (!s_haveTargets || !j->vertCount)
         return;
     SetView(VIEW_SCENE, s_target[s_front ^ 1], (u32)s_w, (u32)s_h);
+    s_lightMode = j->lightMode;
+    if (j->lightRowCount)
+        bgfx_update_texture_2d(s_lightTex, 0, 0, 0, 0, LIGHT_GPU_TEXELS, (u16)j->lightRowCount,
+                               bgfx_copy(j->lightRows, j->lightRowCount * LIGHT_GPU_TEXELS * 16), UINT16_MAX);
     bgfx_transient_vertex_buffer_t vb;
     bgfx_alloc_transient_vertex_buffer(&vb, j->vertCount, &s_layout);
-    const u32 have = vb.size / sizeof(D3DTLVERTEX);
+    const u32 have = vb.size / sizeof(ModernVert);
     memcpy(vb.data, j->verts, vb.size);
     for (u32 i = 0; i < j->drawCount; i++) {
         const ModernDraw* d = &j->draws[i];
@@ -667,9 +692,10 @@ void modern_Flip(void)
         modern_ShellResize();
 }
 
-void modern_Submit(const D3DTLVERTEX* verts, u32 vertCount, ModernDraw* draws, u32 drawCount)
+void modern_Submit(const ModernVert* verts, u32 vertCount, ModernDraw* draws, u32 drawCount, const f32* lightRows,
+                   u32 lightRowCount, u8 lightMode)
 {
-    SubmitJob job = {verts, vertCount, draws, drawCount};
+    SubmitJob job = {verts, vertCount, draws, drawCount, lightRows, lightRowCount, lightMode};
     Call(SubmitJobFn, &job);
 }
 

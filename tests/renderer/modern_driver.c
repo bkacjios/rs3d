@@ -48,6 +48,28 @@ void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) 
 void windowed_Resize(u32 w, u32 h) { (void)w; (void)h; }
 void windowed_Pace(void) {}
 int pad_IsSelected(void) { return 0; }
+// For lighting on the GPU: an ambient light of 0.25 and a directional one of 0.5 straight along the normals (0, 0, 1).
+static int s_lights;
+static f32 s_litVerts[3][3], s_litNormals[1][3] = {{0, 0, 1}};
+int light_PackForGpu(f32* out)
+{
+    if (!s_lights)
+        return 0;
+    memset(out, 0, LIGHT_GPU_TEXELS * 16);
+    out[0] = out[1] = 1;                          // ambient and diffuse scale; no glow
+    out[4] = 2;                                   // lights
+    out[20] = out[21] = out[22] = 0.25f;          // ambient: type 0, colour
+    out[24] = 1;                                  // directional
+    out[34] = 1;                                  // dir 0, 0, 1
+    out[36] = out[37] = out[38] = 0.5f;
+    return 1;
+}
+void light_GpuArrays(const void** v, u8* vf, const void** n, u8* nf)
+{
+    *v = s_lights ? s_litVerts : NULL;
+    *n = s_lights ? s_litNormals : NULL;
+    *vf = *nf = 1;
+}
 int windowed_Display(void) { return 0; }
 void windowed_SetDisplay(int d) { (void)d; }
 int windowed_CanSwitchMode(void) { return 0; }
@@ -285,6 +307,30 @@ int main(int argc, char** argv)
     Lock(0);
     Pixel("fogged by depth", 40, 40, 127, 128, 0);
     modern_UnlockFrameBuffer();
+    // lighting on the GPU, per vertex and per pixel: white times (0.25 + 0.5)
+    for (u8 mode = MODERN_LIGHT_VERTEX; mode <= MODERN_LIGHT_PIXEL; mode++) {
+        g_modernOptions.lighting = mode;
+        s_lights = 1;
+        Begin(0, 1);
+        {
+            const HalDLRenderMode m = {.op = DLOP_RENDER_MODE, .flags = 0};
+            Put(&m, sizeof m);
+        }
+        Op(DLOP_MATERIAL, 0, 0, 0);
+        Op(DLOP_LIGHTING, 1, 0, 0);
+        memcpy(s_litVerts, mid, sizeof mid);
+        const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = s_litVerts, .count = 3};
+        Put(&c, sizeof c);
+        const HalDLTri t = {.op = DLOP_TRI_G, .polyFlags = 0x40 | 0x10, .v = {0, 1, 2}, .n = {0, 0, 0},
+                            .rgba = {0xffffffffu, 0xffffffffu, 0xffffffffu}};
+        Put(&t, sizeof t);
+        Show();
+        Lock(0);
+        Pixel(mode == MODERN_LIGHT_VERTEX ? "lit per vertex" : "lit per pixel", 40, 40, 191, 191, 191);
+        modern_UnlockFrameBuffer();
+        s_lights = 0;
+    }
+    g_modernOptions.lighting = MODERN_LIGHT_ORIGINAL;
     Begin(0, 1);                                     // only the clear again, for the shell's test
     Show();
 

@@ -4,6 +4,12 @@
 // blending and an alpha test) and no dithering. Polygons at a real depth go to the GPU in clip space: it divides, clips,
 // maps them to the screen and works out the fog (vs_game.sc). Those at a fixed depth (2D, sky) are still clipped and
 // projected here, as the original does.
+//
+// Lighting (option on the video page): light_ShadeVertices here, as the original; or on the GPU per vertex or per pixel. Then
+// the polygon carries the colour before lighting, the position and normal that light_ShadeVertices would read, and the row
+// of the light texture with the lights of that moment (light_PackForGpu). The original keeps its sums per normal, so a
+// point light gives every corner with that normal the result of the first one; the GPU lights each corner (or pixel) where
+// it is. Fixed depths are still lit here.
 #ifdef RE_MODERN_RENDERER
 #include <math.h>
 #include <stdlib.h>
@@ -71,14 +77,14 @@ static struct {
 } g;
 
 // What this frame draws.
-static D3DTLVERTEX* s_out;
+static ModernVert* s_out;
 static u32 s_outCount, s_outMax;
 static ModernDraw* s_draws;
 static u32 s_drawCount, s_drawMax;
 
 // ---- output ----
 
-static D3DTLVERTEX* Reserve(const ModernDraw* key, u32 count)
+static ModernVert* Reserve(const ModernDraw* key, u32 count)
 {
     if (s_outCount + count > s_outMax) {
         u32 n = s_outMax ? s_outMax * 2 : 0x10000;
@@ -103,7 +109,7 @@ static D3DTLVERTEX* Reserve(const ModernDraw* key, u32 count)
         s_drawCount++;
     }
     s_draws[s_drawCount - 1].count += count;
-    D3DTLVERTEX* out = s_out + s_outCount;
+    ModernVert* out = s_out + s_outCount;
     s_outCount += count;
     return out;
 }
@@ -139,15 +145,95 @@ static void MakeKey(ModernDraw* out)
     *out = key;
 }
 
-static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count)
+// ---- lighting on the GPU ----
+
+typedef struct LitCorner { f32 pos[3], normal[3]; } LitCorner;
+
+static u8  s_lightMode;                   // MODERN_LIGHT_*, for this frame
+static f32* s_lightRows;                  // MODERN_LIGHT_ROWS rows of LIGHT_GPU_TEXELS texels
+static u32 s_lightRowCount, s_lightVersion, s_rowVersion;
+static s32 s_row;
+static LitCorner s_lit[4];                // the corners of the next polygon, if s_polyRow >= 0
+static s32 s_polyRow = -1;
+
+static void LightsChanged(void) { s_lightVersion++; }
+
+// The row with the lights as they are now; -1 if there is no room (the CPU lights then).
+static s32 LightRow(void)
 {
-    D3DTLVERTEX* out = Reserve(key, (count - 2) * 3);
+    if (s_rowVersion == s_lightVersion)
+        return s_row;
+    s_rowVersion = s_lightVersion;
+    s_row = -1;
+    if (!s_lightRows)
+        s_lightRows = malloc(MODERN_LIGHT_ROWS * LIGHT_GPU_TEXELS * 4 * sizeof *s_lightRows);
+    if (s_lightRows && s_lightRowCount < MODERN_LIGHT_ROWS &&
+        light_PackForGpu(s_lightRows + s_lightRowCount * LIGHT_GPU_TEXELS * 4))
+        s_row = (s32)s_lightRowCount++;
+    return s_row;
+}
+
+static void ReadVec(f32* out, const void* array, u8 isFloat, u32 i)
+{
+    if (isFloat) {
+        memcpy(out, (const u8*)array + i * 12, 12);
+    } else {
+        const s16* v = (const s16*)((const u8*)array + i * 8);
+        for (int k = 0; k < 3; k++)
+            out[k] = (f32)v[k] * (1.0f / 256.0f);
+    }
+}
+
+// The polygon is lit on the GPU: s_lit and s_polyRow for it, what light_ShadeVertices would read for each corner (the
+// colours, the vertex v[i] and the normal n[i], or the first ones where polyFlags has no 0x10, 0x20). A flat one has the first
+// corner's everywhere. 0: light it here.
+static int GpuLight(const u16* v, const u16* n, const u8* rgba, u32 polyFlags, int flat)
+{
+    if (!s_lightMode || !g.lighting || !(polyFlags & 0x40) || g.fixedDepth)
+        return 0;
+    const s32 row = LightRow();
+    if (row < 0)
+        return 0;
+    const void *verts, *normals;
+    u8 vertsFloat, normalsFloat;
+    light_GpuArrays(&verts, &vertsFloat, &normals, &normalsFloat);
+    if (!verts || !normals)
+        return 0;
+    const int count = (polyFlags & 8) ? 4 : 3;
+    for (int k = 0; k < count; k++) {
+        const int i = flat || !(polyFlags & 0x30) ? 0 : k;
+        const int ci = !flat && (polyFlags & 0x10) ? k : 0, ni = !flat && (polyFlags & 0x20) ? k : 0;
+        ReadVec(s_lit[k].pos, verts, vertsFloat, v[i]);
+        ReadVec(s_lit[k].normal, normals, normalsFloat, n[ni]);
+        u8* c = flat ? (u8*)&g.flatColor : (u8*)&s_verts[v[k] & (MAX_VERTS - 1)].tl.color;
+        c[2] = rgba[ci * 4];
+        c[1] = rgba[ci * 4 + 1];
+        c[0] = rgba[ci * 4 + 2];
+        c[3] = rgba[ci * 4 + 3];
+    }
+    s_polyRow = row;
+    return 1;
+}
+
+static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const LitCorner* lit, s32 row)
+{
+    ModernVert* out = Reserve(key, (count - 2) * 3);
     if (!out)
         return;
     for (u32 i = 2; i < count; i++) {
-        *out++ = v[0];
-        *out++ = v[i - 1];
-        *out++ = v[i];
+        const u32 corner[3] = {0, i - 1, i};
+        for (int k = 0; k < 3; k++, out++) {
+            out->tl = v[corner[k]];
+            if (lit) {
+                memcpy(out->pos, lit[corner[k]].pos, sizeof out->pos);
+                memcpy(out->normal, lit[corner[k]].normal, sizeof out->normal);
+                out->row = (f32)row;
+            } else {
+                memset(out->pos, 0, sizeof out->pos);
+                memset(out->normal, 0, sizeof out->normal);
+                out->row = -1.0f;
+            }
+        }
     }
 }
 
@@ -163,7 +249,7 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
         v[i].sx += 0.5f;
         v[i].sy += 0.5f;
     }
-    Fan(&key, v, count);
+    Fan(&key, v, count, NULL, -1);
 }
 
 // A rectangle in real pixels, as Clear2 makes it: limited to the viewport, no other states.
@@ -182,18 +268,19 @@ static void Fill(s32 x0, s32 y0, s32 x1, s32 y1, u32 argb, u8 color, u8 depth, i
         key.scissor[2] = (u16)menuScale_Width();
         key.scissor[3] = (u16)menuScale_Height();
     }
-    D3DTLVERTEX* v = Reserve(&key, 6);
+    ModernVert* v = Reserve(&key, 6);
     if (!v)
         return;
     static const u8 corner[6] = {0, 1, 2, 1, 3, 2};
     for (int i = 0; i < 6; i++) {
         memset(&v[i], 0, sizeof v[i]);
-        v[i].sx = (f32)((corner[i] & 1) ? x1 : x0);
-        v[i].sy = (f32)((corner[i] & 2) ? y1 : y0);
-        v[i].sz = 1.0f;
-        v[i].rhw = 1.0f;
-        v[i].color = argb;
-        v[i].specular = 0xff000000u;
+        v[i].tl.sx = (f32)((corner[i] & 1) ? x1 : x0);
+        v[i].tl.sy = (f32)((corner[i] & 2) ? y1 : y0);
+        v[i].tl.sz = 1.0f;
+        v[i].tl.rhw = 1.0f;
+        v[i].tl.color = argb;
+        v[i].tl.specular = 0xff000000u;
+        v[i].row = -1.0f;
     }
 }
 
@@ -385,7 +472,7 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         if (!gouraud)
             t[i].color = g.flatColor;
     }
-    Fan(&key, t, count);
+    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow);
 }
 
 static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
@@ -420,6 +507,9 @@ static void DrawQuad(const u16* v, u8 textured, u8 gouraud)
 static void SetVertexColors(const u16* v, const u16* n, u32* rgba, u32 polyFlags)
 {
     const int count = (polyFlags & 8) ? 4 : 3;
+    s_polyRow = -1;
+    if (GpuLight(v, n, (const u8*)rgba, polyFlags, 0))
+        return;
     if (g.lighting && (polyFlags & 0x40)) {
         f32 lit[16];
         light_ShadeVertices(lit, v, rgba, n, polyFlags);
@@ -446,6 +536,9 @@ static void SetVertexColors(const u16* v, const u16* n, u32* rgba, u32 polyFlags
 static void SetFlatColor(u32* rgba, u32 polyFlags, const u16* v, const u16* n)
 {
     u8* c = (u8*)&g.flatColor;
+    s_polyRow = -1;
+    if (GpuLight(v, n, (const u8*)rgba, polyFlags, 1))
+        return;
     if (g.lighting && (polyFlags & 0x40)) {
         f32 lit[16];
         light_ShadeVertices(lit, v, rgba, n, polyFlags);
@@ -618,6 +711,7 @@ static void DrawHeightmap(const u8* c, u8 textured)
             SortInsert(s, s + n, s - n, 1);
 
     const u8 cull = g.cull;
+    s_polyRow = -1;
     for (s32 i = s_sortTail; i != -1; i = s_sort[i].prev) {
         if (cull == CULL_CW)
             g.cull = s_sort[i].skirt ? CULL_NONE : CULL_CW;
@@ -650,8 +744,10 @@ static void SetRenderMode(const u8* cmd)
 
 static void SetMaterial(u16 idx)
 {
-    if (g.lighting)
+    if (g.lighting) {
         light_SetAmbient(&g_halMaterials[idx]);
+        LightsChanged();
+    }
 }
 
 static void SetTexture(u16 idx)
@@ -700,6 +796,7 @@ static void SetViewport(HalDLViewport* cmd)
 static void BeginView(void)
 {
     light_InitPool();
+    LightsChanged();
     g.lighting = 0;
     const s32 top = g_halBorderTop, bottom = g_halModeHeight - g_halHeight - top;
     if (top)
@@ -756,6 +853,8 @@ int modern_AllocVerts(void)
 
 void modern_FreeVerts(void)
 {
+    free(s_lightRows);
+    s_lightRows = NULL;
     free(s_verts);
     free(s_out);
     free(s_draws);
@@ -775,6 +874,10 @@ u8 modern_RenderFrame(u8* dl)
 
     hal_TimerStartRender();
     s_outCount = s_drawCount = 0;
+    s_lightMode = g_modernOptions.lighting;
+    s_lightRowCount = 0;
+    s_rowVersion = s_lightVersion - 1;
+    s_polyRow = -1;
     for (;;) {
         switch (*p) {
         case DLOP_NEXT_BLOCK:
@@ -839,6 +942,7 @@ u8 modern_RenderFrame(u8* dl)
             Transform(v->verts, v->count, v->isFloat);
             if (g.lighting && v->normalCount)
                 light_SetVertexArrays(v->verts, (void*)v->count, v->isFloat, v->normals, (void*)v->normalCount, v->b2);
+            s_polyRow = -1;
             p += 0x14;
             break;
         }
@@ -938,16 +1042,19 @@ u8 modern_RenderFrame(u8* dl)
             break;
         case DLOP_LIGHT:
             light_Add((HalLight*)(p + 4), p[1]);
+            LightsChanged();
             p += 0x5c;
             break;
         case DLOP_POP_LIGHTS:
             light_FreeObjectLights();
+            LightsChanged();
             p += 4;
             break;
         case DLOP_LIGHTING:
             g.lighting = p[1];
             if (p[1])
                 light_Prepare();
+            LightsChanged();
             p += 4;
             break;
         case DLOP_LIGHT_MATRIX:
@@ -959,7 +1066,7 @@ u8 modern_RenderFrame(u8* dl)
         }
     }
 done:
-    modern_Submit(s_out, s_outCount, s_draws, s_drawCount);
+    modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode);
     hal_TimerStopRender();
     return 1;
 }

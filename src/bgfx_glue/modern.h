@@ -53,7 +53,8 @@ void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const 
 
 // ---- options (modern_options.c) ----
 enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC, MODERN_FILTERS };
-typedef struct ModernOptions { u8 samples, filter; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
+enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHTS };   // on the CPU, or per vertex or pixel on the GPU
+typedef struct ModernOptions { u8 samples, filter, lighting; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
 extern ModernOptions g_modernOptions;
 void modern_LoadOptions(void);
 int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video page; -1: none
@@ -93,4 +94,14 @@ typedef struct ModernDraw {
 u8   modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale);   // 0: no such texture
 u16  modern_TexBind(u16 tex);              // render thread: the bgfx handle; uploads a changed texture
 void modern_TexDestroyPending(void);                               // render thread
-void modern_Submit(const D3DTLVERTEX* verts, u32 vertCount, ModernDraw* draws, u32 drawCount);   // into the back picture
+// What vs_game.sc gets: the Direct3D 6 vertex, and for lighting on the GPU the position and normal in the object's space and
+// the row of the light texture (light_PackForGpu) with the lights; row -1: not lit there, the colour is final.
+typedef struct ModernVert {
+    D3DTLVERTEX tl;
+    f32 pos[3], row;
+    f32 normal[3];
+} ModernVert;
+enum { MODERN_LIGHT_ROWS = 1024 };        // sets of lights in a frame; beyond them the CPU lights
+
+void modern_Submit(const ModernVert* verts, u32 vertCount, ModernDraw* draws, u32 drawCount, const f32* lightRows,
+                   u32 lightRowCount, u8 lightMode);   // into the back picture; lightMode MODERN_LIGHT_*

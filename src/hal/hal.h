@@ -309,6 +309,13 @@ typedef struct HalLight {
     f32  cosHalfCone;           /* +0x54 */
 } HalLight;
 
+#ifdef RE_MODERN_RENDERER
+/* light.c, for lighting on the GPU (bgfx_glue/modern_exec.c): 32 lights, as many as the pool has. */
+enum { LIGHT_GPU_MAX = 32, LIGHT_GPU_TEXELS = 2 + 4 * LIGHT_GPU_MAX };
+int  light_PackForGpu(f32* out);   /* LIGHT_GPU_TEXELS * 4 floats */
+void light_GpuArrays(const void** verts, u8* vertsFloat, const void** normals, u8* normalsFloat);
+#endif
+
 /* Mesh part (list at HalObject+0x20 for ordinary meshes): packed N64-style polygon records. */
 typedef struct HalMesh {
     struct HalMesh *next;       /* +0x00 */

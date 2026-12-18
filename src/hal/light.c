@@ -4,6 +4,7 @@
 // Lights are HalLight records (0x58 bytes) in a pool of 32 (g_lightPool, free list g_lightFreeList).
 // Two lists: view lights (set per view) and object lights (set per object, popped after it).
 // light_Prepare transforms them into the object's space with the matrix set by light_SetMatrix.
+#include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
 
@@ -295,3 +296,46 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgbaPt
     }
 }
 RE_HOOK(0x00581510, light_ShadeVertices);
+
+#ifdef RE_MODERN_RENDERER
+// For lighting on the GPU (bgfx_glue/modern_exec.c, vs_game.sc): what light_ShadeVertices would use now, as LIGHT_GPU_TEXELS
+// RGBA texels: the shading record (ambient, diffuse and glow scale, the glow's curve; the glow scale 0 where the original
+// leaves it out), the number of lights, then per light (type, rangeXf, cosHalfCone, 1 if it has a range), pos, dir, colour.
+// 0 if there is no shading record.
+int light_PackForGpu(f32* out)
+{
+    const LightShading* sh = g_lightAmbient;
+    if (!sh)
+        return 0;
+    memset(out, 0, LIGHT_GPU_TEXELS * 4 * sizeof *out);
+    out[0] = sh->ambientScale;
+    out[1] = sh->diffuseScale;
+    out[2] = sh->glowScale != 0.0f && sh->glowScale == sh->glowScale ? sh->glowScale : 0.0f;
+    out[3] = (f32)sh->curve;
+    int n = 0;
+    for (int list = 0; list < 2; list++)
+        for (HalLight* l = list == 0 ? g_lightViewLights : g_lightObjLights; l && n < LIGHT_GPU_MAX; l = l->next) {
+            if (l->type > 3)
+                continue;
+            f32* t = out + 8 + n++ * 16;
+            const f32* col = (const f32*)((u8*)l + 0x24);
+            t[0] = l->type;
+            t[1] = l->rangeXf;
+            t[2] = l->cosHalfCone;
+            t[3] = l->range != 0.0f;
+            t[4] = l->pos.x, t[5] = l->pos.y, t[6] = l->pos.z;
+            t[8] = l->dir.x, t[9] = l->dir.y, t[10] = l->dir.z;
+            t[12] = col[0], t[13] = col[1], t[14] = col[2];
+        }
+    out[4] = (f32)n;
+    return 1;
+}
+
+void light_GpuArrays(const void** verts, u8* vertsFloat, const void** normals, u8* normalsFloat)
+{
+    *verts = g_lightVerts;
+    *vertsFloat = g_lightVertsFloat;
+    *normals = g_lightNormals;
+    *normalsFloat = g_lightNormalsFloat;
+}
+#endif

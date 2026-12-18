@@ -8,7 +8,7 @@
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/shaders/shaders.h"
 
-typedef struct { float x, y, z, rhw; uint32_t color, specular; float u, v; } Vertex;   // D3DTLVERTEX
+typedef struct { float x, y, z, rhw; uint32_t color, specular; float u, v, pos[3], row, normal[3]; } Vertex;   // ModernVert
 
 static const struct { const char* name; bgfx_renderer_type_t type; const uint8_t *vs, *fs; uint32_t vsSize, fsSize; }
 s_apis[] = {
@@ -28,7 +28,7 @@ static void Square(int cell, float z, uint32_t color, uint8_t fog, const float e
     float x = cell % 4 * 16.0f, y = cell / 4 * 16.0f, fogColor[4] = {0, 0, 1, 1};
     Vertex q[4];
     for (int i = 0; i < 4; i++)
-        q[i] = (Vertex){x + (i & 1) * 16, y + (i >> 1) * 16, z, 0.25f, color, (uint32_t)fog << 24, i & 1, i >> 1};
+        q[i] = (Vertex){x + (i & 1) * 16, y + (i >> 1) * 16, z, 0.25f, color, (uint32_t)fog << 24, i & 1, i >> 1, {0}, -1, {0}};
     Vertex v[6] = {q[0], q[1], q[2], q[1], q[3], q[2]};
     bgfx_transient_vertex_buffer_t vb;
     bgfx_alloc_transient_vertex_buffer(&vb, 6, &s_layout);
@@ -74,6 +74,8 @@ int main(int argc, char** argv)
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_COLOR0, 4, BGFX_ATTRIB_TYPE_UINT8, true, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_COLOR1, 4, BGFX_ATTRIB_TYPE_UINT8, true, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD0, 2, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD1, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_TEXCOORD2, 3, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_end(&s_layout);
     s_program = bgfx_create_program(bgfx_create_shader(bgfx_copy(s_apis[a].vs, s_apis[a].vsSize)),
                                     bgfx_create_shader(bgfx_copy(s_apis[a].fs, s_apis[a].fsSize)), true);
