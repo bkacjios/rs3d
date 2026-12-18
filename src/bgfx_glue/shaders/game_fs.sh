@@ -106,6 +106,8 @@ void main()
 		        turned * vec3(0.7, 0.55, 0.0) + 2.0 * aoDark * vec3(0.0, 0.6, 0.0);
 		dark = 0.0;
 	}
+	if (u_lightMode.y > 3.5 && u_lightMode.y < 4.5)   // RE_RT_DEBUG=4: white, for the shadows' darkness alone
+		color = vec3_splat(1.0);
 #endif
 	if (u_env.w > 0.5) {
 		color = mix(u_fogColor.xyz, color, v_fog);
@@ -113,9 +115,12 @@ void main()
 	}
 #ifdef MODERN_MRT
 	gl_FragData[0] = vec4(color, alpha);
-	// g: how far away, on a log scale (fs_post.sc's blur keeps to the pixels as far): 0 for what has no place
-	float far = clamp(log2(length(v_vpos.xyz) * 16.0 + 1.0) / 20.0, 0.0, 1.0);
-	gl_FragData[1] = vec4(dark, far, 0.0, alpha);
+	// g: how far away, on a log scale (fs_post.sc's blur keeps to the pixels as far): 0 for what has no place; b: its
+	// next 8 bits (in 8 bits alone a model far away and the ground behind it were as far)
+	float far = clamp(log2(length(v_vpos.xyz) * 16.0 + 1.0) / 20.0, 0.0, 1.0) * 255.0;
+	// Blended, it takes the darkness under it out as much as its alpha (modern_dev.c); a soft edge, mostly see-through,
+	// keeps it: else the ground behind a model's edge lost its shadow, a light ring a pixel or two wide.
+	gl_FragData[1] = vec4(dark, floor(far) / 255.0, fract(far), smoothstep(0.5, 1.0, alpha));
 #else
 	gl_FragColor = vec4(color, alpha);
 #endif

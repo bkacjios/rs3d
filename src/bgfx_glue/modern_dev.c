@@ -20,6 +20,10 @@
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "gsys/gsys.h"
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#include "editor/edui.h"
+#endif
 #ifdef __linux__
 #include "linux/native_window.h"
 #endif
@@ -33,11 +37,12 @@ void hmap_Shutdown(void);
 static const struct Api {
     const char *name, *option;
     bgfx_renderer_type_t type;
-    const u8 *vs, *fs, *fsScene, *fsPost;
-    u32 vsSize, fsSize, fsSceneSize, fsPostSize;
+    const u8 *vs, *fs, *fsScene, *fsPost, *fsDepth;
+    u32 vsSize, fsSize, fsSceneSize, fsPostSize, fsDepthSize;
 } s_apis[] = {
 #define API(name, option, type, s) {name, option, type, vs_game_##s, fs_game_##s, fs_scene_##s, fs_post_##s, \
-    sizeof(vs_game_##s), sizeof(fs_game_##s), sizeof(fs_scene_##s), sizeof(fs_post_##s)}
+    fs_depth_##s, sizeof(vs_game_##s), sizeof(fs_game_##s), sizeof(fs_scene_##s), sizeof(fs_post_##s), \
+    sizeof(fs_depth_##s)}
     API("OpenGL", "opengl", BGFX_RENDERER_TYPE_OPENGL, gl),
     API("Vulkan", "vulkan", BGFX_RENDERER_TYPE_VULKAN, vk),
 #ifdef _WIN32
@@ -48,8 +53,8 @@ static const struct Api {
 enum { API_COUNT = sizeof s_apis / sizeof *s_apis };
 
 // In this order each time, so that a view sees what the ones before it drew.
-// VIEW_BLUR_H, VIEW_BLUR_V and VIEW_SHADE put the sun shadows on the 3D picture (fs_scene.sc).
-enum { VIEW_CLEAR0, VIEW_CLEAR1, VIEW_SCENE, VIEW_BLUR_H, VIEW_BLUR_V, VIEW_SHADE, VIEW_SOFT, VIEW_SHRINK, VIEW_READ,
+// VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V and VIEW_SHADE put the sun shadows on the 3D picture (fs_scene.sc).
+enum { VIEW_CLEAR0, VIEW_CLEAR1, VIEW_SCENE, VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V, VIEW_SHADE, VIEW_SOFT, VIEW_SHRINK, VIEW_READ,
        VIEW_WINDOW };
 
 static struct { s16 width, height, top, bottom; u32 bpp, vsync; } s_mode;   // as the game asked
@@ -59,8 +64,9 @@ static u8 s_msaa;                         // what the card does of it
 
 // render thread only
 static bgfx_vertex_layout_t s_layout;
-static bgfx_program_handle_t s_program, s_programScene, s_programPost;   // fs_game, fs_scene, fs_post
-static bgfx_uniform_handle_t s_uPost;
+static bgfx_program_handle_t s_program, s_programScene, s_programPost;
+static bgfx_program_handle_t s_programDepth;   // fs_depth.sc: the depth pre-pass of the ray-traced 3D picture   // fs_game, fs_scene, fs_post
+static bgfx_uniform_handle_t s_uPost, s_uMask;
 static bgfx_uniform_handle_t s_uScreen, s_uEnv, s_uFog, s_uTexture, s_uClip, s_uPixelY, s_uFogZ, s_uLights, s_uLightMode;
 static bgfx_texture_handle_t s_lightTex;  // modern_exec.c's rows of lights (light_PackForGpu), RGBA32F
 static u8 s_lightMode;                    // MODERN_LIGHT_* of the frame being drawn
@@ -70,9 +76,14 @@ static ModernRt s_rt;                     // of the frame being drawn; texels NU
 static bgfx_uniform_handle_t s_uHeights, s_uWorld, s_uHeightMap, s_uHeightSize;
 static bgfx_texture_handle_t s_heightTex;  // the level's heights (ModernRt.heights), R32F; 1 x 1 before there are any
 static u32 s_heightVersion;
+static bgfx_uniform_handle_t s_uHeightTop;   // u_heightTop: x the greatest of the heights, y the least
+static f32 s_heightMax, s_heightMin;
 static bgfx_texture_handle_t s_color[2], s_depth;
 static bgfx_texture_handle_t s_mask, s_blurTex[2];   // the shadows' darkness (fs_scene.sc), blurred across and down
 static bgfx_frame_buffer_handle_t s_blur[2];
+// A copy of s_mask, for VIEW_SHADE: it draws into the target that s_mask belongs to, and cannot read s_mask itself.
+static bgfx_texture_handle_t s_maskCopyTex;
+static bgfx_frame_buffer_handle_t s_maskCopy;
 static u16 s_blurW, s_blurH;
 static bgfx_frame_buffer_handle_t s_target[2];
 static bgfx_texture_handle_t s_white, s_softTex, s_smallTex, s_readTex;
@@ -148,14 +159,27 @@ static void Call(void (*job)(void*), void* arg)
 
 // ---- drawing pictures ----
 
+// RE_RT_DEBUG at the start, or the level editor's View menu: the 3D picture coloured by how it is lit (game_fs.sh).
+// 1 lit by whom, 2 the same without terrain, 3 shadow / turned away / AO, 4 the shadows' darkness alone. -1: not read yet.
+volatile int modern_rtDebug = -1;
+volatile int modern_noFog;   // the editor's scene: no fog (its Fog toggle)
+static int NoFog(void)
+{
+#ifdef RE_EDITOR
+    return modern_noFog && editor_Editing();   // Play always has it
+#else
+    return 0;
+#endif
+}
+
 static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDraw* d)
 {
     const f32 clip[4] = {d ? d->pixel[0] : 0, d ? d->pixel[1] : 0, 0, d ? d->clipSpace : 0};
     const f32 pixelY[4] = {d ? d->pixel[2] : 0, d ? d->pixel[3] : 0, 0, 0};
     const f32 fogZ[4] = {d ? d->fogZ[0] : 0, d ? d->fogZ[1] : 0, 0, 0};
-    static int debug = -1;   // RE_RT_DEBUG=1: the 3D picture coloured by how it is lit (game_fs.sh)
-    if (debug < 0)
-        debug = getenv("RE_RT_DEBUG") ? atoi(getenv("RE_RT_DEBUG")) : 0;
+    if (modern_rtDebug < 0)
+        modern_rtDebug = getenv("RE_RT_DEBUG") ? atoi(getenv("RE_RT_DEBUG")) : 0;
+    const int debug = modern_rtDebug;
     const f32 lightMode[4] = {s_lightMode, (f32)debug, 0, 0};
     bgfx_set_uniform(s_uLightMode, lightMode, 1);
     bgfx_set_texture(1, s_uLights, s_lightTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
@@ -174,6 +198,8 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
     const f32 hsize[4] = {(f32)s_rt.heightW, (f32)s_rt.heightH, 2.0f, group >= 0 ? s_rt.reach[group] : 0.0f};
     bgfx_set_uniform(s_uHeightMap, hmap, 1);
     bgfx_set_uniform(s_uHeightSize, hsize, 1);
+    const f32 htop[4] = {s_heightMax, s_heightMin, 0.0f, 0.0f};
+    bgfx_set_uniform(s_uHeightTop, htop, 1);
     bgfx_set_texture(3, s_uHeights, s_heightTex, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
     bgfx_set_uniform(s_uShadow, shadow, 1);
     bgfx_set_uniform(s_uSun, sun, 1);
@@ -241,6 +267,10 @@ static void Shade(bgfx_frame_buffer_handle_t target)
 {
     const f32 reach = s_h > 320 ? (f32)s_h / 320.0f : 1.0f;   // pixels between the taps: the same blur at any size
     const u64 write = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS;
+    SetView(VIEW_MASK, s_maskCopy, (u32)s_w, (u32)s_h);
+    const f32 copy[4] = {3, 0, 0, 0};
+    bgfx_set_uniform(s_uPost, copy, 1);
+    DrawQuad(VIEW_MASK, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_mask, 1, s_programPost, write, 0);
     SetView(VIEW_BLUR_H, s_blur[0], s_blurW, s_blurH);
     const f32 across[4] = {1, reach / (f32)s_w, 0, 0};
     bgfx_set_uniform(s_uPost, across, 1);
@@ -250,8 +280,9 @@ static void Shade(bgfx_frame_buffer_handle_t target)
     bgfx_set_uniform(s_uPost, down, 1);
     DrawQuad(VIEW_BLUR_V, s_blurW, s_blurH, 0, 0, s_blurW, s_blurH, s_blurTex[0], 1, s_programPost, write, 0);
     SetView(VIEW_SHADE, target, (u32)s_w, (u32)s_h);
-    const f32 shade[4] = {2, 0, 0, 0};
+    const f32 shade[4] = {2, 1.0f / (f32)s_blurW, 1.0f / (f32)s_blurH, 0};   // and a texel of the blurred picture
     bgfx_set_uniform(s_uPost, shade, 1);
+    bgfx_set_texture(4, s_uMask, s_maskCopyTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);   // depth-aware upsampling; stage 4: SetUniforms binds 1 to 3
     DrawQuad(VIEW_SHADE, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_blurTex[1], 1, s_programPost,
              BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_ZERO) |
                  BGFX_STATE_BLEND_INDEPENDENT,
@@ -323,12 +354,33 @@ static u32 Frame(int show)
         bgfx_touch(VIEW_WINDOW);
         if (s_haveTargets) {
             s32 x, y, w, h;
+#ifdef RE_EDITOR
+            s32 rx, ry, rw, rh;               // the editor's scene: the picture in the middle of its windows
+            if (editor_SceneRect(&rx, &ry, &rw, &rh)) {   // covering the scene, the rest cut off
+                editor_CoverPicture(rw, rh, s_w, s_h, &x, &y, &w, &h);
+                x += rx;
+                y += ry;
+                bgfx_set_scissor((u16)rx, (u16)ry, (u16)rw, (u16)rh);
+            } else
+#endif
             windowed_FitPicture((s32)s_windowW, (s32)s_windowH, s_w, s_h, &x, &y, &w, &h);
             DrawPicture(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1);
         }
+#ifdef RE_EDITOR
+        if (editor_Enabled())
+            edui_Render(VIEW_WINDOW + 1, s_windowW, s_windowH);
+#endif
     }
     const u32 n = bgfx_frame(0);
     s_shown = GetTickCount();
+    {   // for RE_RT_STATS (modern_exec.c): the GPU's and this thread's time of the frame bgfx last finished
+        extern volatile f32 modern_gpuMs, modern_frameMs;
+        const bgfx_stats_t* st = bgfx_get_stats();
+        if (st && st->gpuTimerFreq > 0)
+            modern_gpuMs = (f32)((double)(st->gpuTimeEnd - st->gpuTimeBegin) * 1000.0 / (double)st->gpuTimerFreq);
+        if (st && st->cpuTimerFreq > 0)
+            modern_frameMs = (f32)((double)st->cpuTimeFrame * 1000.0 / (double)st->cpuTimerFreq);
+    }
     return n;
 }
 
@@ -379,7 +431,10 @@ static int StartApi(const struct Api* api)
                                          bgfx_create_shader(bgfx_copy(api->fsScene, api->fsSceneSize)), true);
     s_programPost = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vs, api->vsSize)),
                                         bgfx_create_shader(bgfx_copy(api->fsPost, api->fsPostSize)), true);
+    s_programDepth = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vs, api->vsSize)),
+                                         bgfx_create_shader(bgfx_copy(api->fsDepth, api->fsDepthSize)), true);
     s_uPost = bgfx_create_uniform("u_post", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uMask = bgfx_create_uniform("s_mask", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     s_uScreen = bgfx_create_uniform("u_screen", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uEnv = bgfx_create_uniform("u_env", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uFog = bgfx_create_uniform("u_fogColor", BGFX_UNIFORM_TYPE_VEC4, 1);
@@ -397,6 +452,7 @@ static int StartApi(const struct Api* api)
     s_uWorld = bgfx_create_uniform("u_world", BGFX_UNIFORM_TYPE_VEC4, 3);
     s_uHeightMap = bgfx_create_uniform("u_heightMap", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uHeightSize = bgfx_create_uniform("u_heightSize", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uHeightTop = bgfx_create_uniform("u_heightTop", BGFX_UNIFORM_TYPE_VEC4, 1);
     static const f32 flat = 0.0f;
     s_heightTex = bgfx_create_texture_2d(1, 1, false, 1, BGFX_TEXTURE_FORMAT_R32F, 0, bgfx_copy(&flat, 4), 0);
     s_heightVersion = 0;
@@ -437,6 +493,8 @@ static void FreeTargets(void)
     bgfx_destroy_texture(s_color[1]);
     bgfx_destroy_texture(s_depth);
     bgfx_destroy_texture(s_mask);
+    bgfx_destroy_frame_buffer(s_maskCopy);
+    bgfx_destroy_texture(s_maskCopyTex);
     for (int i = 0; i < 2; i++) {
         bgfx_destroy_frame_buffer(s_blur[i]);
         bgfx_destroy_texture(s_blurTex[i]);
@@ -470,6 +528,9 @@ static void ResizeJob(void* arg)          // both pictures, black
     const u64 rt = aa | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
     s_depth = bgfx_create_texture_2d(w, h, false, 1, depth, aa | BGFX_TEXTURE_RT_WRITE_ONLY, NULL, 0);
     s_mask = bgfx_create_texture_2d(w, h, false, 1, BGFX_TEXTURE_FORMAT_RGBA8, rt, NULL, 0);
+    s_maskCopyTex = bgfx_create_texture_2d(w, h, false, 1, BGFX_TEXTURE_FORMAT_RGBA8,
+                                           BGFX_TEXTURE_RT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP, NULL, 0);
+    s_maskCopy = bgfx_create_frame_buffer_from_handles(1, &s_maskCopyTex, false);
     s_blurW = (u16)(w > 1 ? w / 2 : 1);
     s_blurH = (u16)(h > 1 ? h / 2 : 1);
     for (int i = 0; i < 2; i++) {
@@ -500,6 +561,9 @@ static void ShutdownJob(void* arg)
         SetExclusive(0, s_windowW, s_windowH);
 #endif
     bgfx_shutdown();                      // frees what is left
+#ifdef RE_EDITOR
+    edui_DeviceLost();
+#endif
     s_owed = 0;
     s_haveTargets = 0;
 }
@@ -524,6 +588,41 @@ typedef struct SubmitJob {
     const ModernRt* rt;
 } SubmitJob;
 
+// The depth pre-pass (SubmitJobFn): solid, writing and testing the depth as usual.
+static int Prepassed(const ModernDraw* d)
+{
+    return !(d->state & BGFX_STATE_BLEND_MASK) && (d->state & BGFX_STATE_WRITE_Z) &&
+           (d->state & BGFX_STATE_DEPTH_TEST_MASK) == BGFX_STATE_DEPTH_TEST_LEQUAL;
+}
+
+// A clear of the depth (modern_exec.c's Fill): what comes after it is not hidden by what came before.
+static int DepthClear(const ModernDraw* d)
+{
+    return (d->state & BGFX_STATE_WRITE_Z) && (d->state & BGFX_STATE_DEPTH_TEST_MASK) == BGFX_STATE_DEPTH_TEST_ALWAYS;
+}
+
+// One draw of the job with a program and states of its own (the pre-pass).
+static void SubmitDraw(const ModernDraw* d, const bgfx_transient_vertex_buffer_t* vb, bgfx_program_handle_t program,
+                       u64 state, u32 rt1Blend)
+{
+    bgfx_texture_handle_t tex = s_white;
+    u32 sampler = BGFX_SAMPLER_POINT;
+    if (d->texture != UINT16_MAX) {
+        const u16 h = modern_TexBind(d->texture);
+        if (h != UINT16_MAX) {
+            tex.idx = h;
+            sampler = d->sampler;
+        }
+    }
+    const f32 env[4] = {d->colorSource, d->alphaSource, d->dropAlpha0, NoFog() ? 0.0f : d->fog};
+    bgfx_set_transient_vertex_buffer(0, vb, d->first, d->count);
+    SetUniforms((f32)s_w, (f32)s_h, env, d->fogColor, d);
+    bgfx_set_texture(0, s_uTexture, tex, sampler);
+    bgfx_set_scissor(d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3]);
+    bgfx_set_state(state, rt1Blend);
+    bgfx_submit(VIEW_SCENE, program, 0, BGFX_DISCARD_ALL);
+}
+
 static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it at the next Frame
 {
     const SubmitJob* j = arg;
@@ -531,10 +630,32 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
     if (!s_haveTargets || !j->vertCount)
         return;
     SetView(VIEW_SCENE, s_target[s_front ^ 1], (u32)s_w, (u32)s_h);
+#ifdef RE_EDITOR
+    // Editing, the camera goes where the game's never does (high, looking down): beyond the world's reach no sky covers
+    // the picture, which is not cleared, and the frames before stay there, a trail. The fog's colour under all.
+    if (editor_Editing()) {
+        u32 fog = 0;
+        for (u32 i = 0; i < j->drawCount; i++)
+            if (j->draws[i].fog) {
+                fog = j->draws[i].fogColor;
+                break;
+            }
+        bgfx_set_view_clear(VIEW_SCENE, BGFX_CLEAR_COLOR,
+                            (fog & 0xff) << 24 | (fog >> 8 & 0xff) << 16 | (fog >> 16 & 0xff) << 8 | 0xff, 1.0f, 0);
+    }
+#endif
     s_lightMode = j->lightMode;
     s_rt = *j->rt;
     if (s_rt.heights && s_rt.heightVersion != s_heightVersion) {   // a level of its own
         s_heightVersion = s_rt.heightVersion;
+        s_heightMax = -3.0e38f;   // a shadow ray above all of them, and rising, meets no more ground (raytrace.sh)
+        s_heightMin = 3.0e38f;
+        for (u32 i = 0; i < s_rt.heightW * s_rt.heightH; i++) {
+            if (s_rt.heights[i] > s_heightMax)
+                s_heightMax = s_rt.heights[i];
+            if (s_rt.heights[i] < s_heightMin)
+                s_heightMin = s_rt.heights[i];
+        }
         bgfx_destroy_texture(s_heightTex);
         s_heightTex = bgfx_create_texture_2d((u16)s_rt.heightW, (u16)s_rt.heightH, false, 1, BGFX_TEXTURE_FORMAT_R32F, 0,
                                              bgfx_copy(s_rt.heights, s_rt.heightW * s_rt.heightH * 4), 0);
@@ -556,10 +677,31 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
     bgfx_alloc_transient_vertex_buffer(&vb, j->vertCount, &s_layout);
     const u32 have = vb.size / sizeof(ModernVert);
     memcpy(vb.data, j->verts, vb.size);
+    // With ray-traced shadows each fragment is costly: the solid polygons go in first with their depth alone (fs_depth.sc),
+    // then all as they came, so that only what is seen is shaded. In runs between the clears of the depth (a fill writing
+    // it with no test), which the polygons before them must not see.
+    const int prepass = s_rt.texels != NULL && modern_rtDebug != 2;   // RE_RT_DEBUG 2 drops the terrain it would hide
+    u32 segment = 0;           // the first draw of the run; the pre-pass has drawn it up to segmentEnd
+    u32 segmentEnd = 0;
     for (u32 i = 0; i < j->drawCount; i++) {
         const ModernDraw* d = &j->draws[i];
         if (d->first + d->count > have)
             break;
+        if (prepass && i == segmentEnd && DepthClear(d))
+            segmentEnd = i + 1;               // the clear first: the run's pre-pass comes after it
+        else if (prepass && i == segmentEnd) {   // the next run: its solid polygons' depth
+            segment = i;
+            segmentEnd = i + 1;
+            while (segmentEnd < j->drawCount && !DepthClear(&j->draws[segmentEnd]) &&
+                   j->draws[segmentEnd].first + j->draws[segmentEnd].count <= have)
+                segmentEnd++;
+            for (u32 k = segment; k < segmentEnd; k++)
+                if (Prepassed(&j->draws[k]))
+                    SubmitDraw(&j->draws[k], &vb, s_programDepth,
+                               (j->draws[k].state & ~(u64)(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A)) |
+                                   (s_msaa ? BGFX_STATE_MSAA : 0),
+                               0);
+        }
         bgfx_texture_handle_t tex = s_white;
         u32 sampler = BGFX_SAMPLER_POINT;
         if (d->texture != UINT16_MAX) {
@@ -569,7 +711,7 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
                 sampler = d->sampler;
             }
         }
-        const f32 env[4] = {d->colorSource, d->alphaSource, d->dropAlpha0, d->fog};
+        const f32 env[4] = {d->colorSource, d->alphaSource, d->dropAlpha0, NoFog() ? 0.0f : d->fog};
         bgfx_set_transient_vertex_buffer(0, &vb, d->first, d->count);
         SetUniforms((f32)s_w, (f32)s_h, env, d->fogColor, d);
         bgfx_set_texture(0, s_uTexture, tex, sampler);

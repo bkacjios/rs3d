@@ -15,6 +15,9 @@
 // (windowed_ClientSize). A mission starts with that size as its mode. If the window changes later, the mission keeps its mode,
 // and its picture is scaled like that of the menus, in its own shape.
 #include "dx_glue/menu_scale.h"
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 
 #ifdef RE_ENHANCEMENTS
 #include <windows.h>
@@ -101,6 +104,22 @@ static int RealSize(s32 width, s32 height, s32* realW, s32* realH)
         }
         if (g_halDriverType != HAL_DRIVER_MODERN || !windowed_Enabled() || w <= 0 || h <= 0 || (w == width && h == height))
             return 0;
+#ifdef RE_EDITOR
+        // Editing: as large as it takes to cover the editor's scene (editor_CoverPicture), not the window: no more
+        // pixels than are seen.
+        int ex, ey, ew, eh;
+        if (editor_SceneRect(&ex, &ey, &ew, &eh) && ew >= 64 && eh >= 64) {
+            w = ew;
+            h = eh;
+            if (w * height > h * width)
+                h = (w * height + width / 2) / width;
+            else
+                w = (h * width + height / 2) / height;
+            *realW = w;
+            *realH = h;
+            return w != width || h != height;
+        }
+#endif
         if (w * height > h * width)
             w = (h * width + height / 2) / height;
         else

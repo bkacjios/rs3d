@@ -63,6 +63,8 @@ int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video p
 void modern_ForgetDevice(void);                         // it does not work
 s32  modern_GetOption(s32 what, u32* out);
 s32  modern_SetOption(s32 what);
+void modern_SetOptionValue(s32 what, u32 v);           // the level editor: 1 antialiasing, 2 filter, 3 display, lighting
+enum { MODERN_OPT_ANTIALIASING = 1, MODERN_OPT_FILTER = 2, MODERN_OPT_DISPLAY = 3 };   // modern_options.c's OPT_*
 char* modern_EditVideoPage(const char* file, u32 size); // for option_PatchView
 int  modern_SavedDisplay(int other);                     // DISPLAY_... (dx_glue/windowed.h); other: none is saved
 void modern_SaveDisplay(int display);

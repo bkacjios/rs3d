@@ -283,6 +283,42 @@ void __cdecl Settings_ResetDefaults()
 }
 RE_HOOK(0x004DA5BB, Settings_ResetDefaults);
 
+#ifdef RE_EDITOR
+// The level editor's pilot (editor/editor.c): the defaults that Settings_ResetDefaults gives a new pilot, written straight
+// into g_Settings (Game_SetSetting's categories 0..5) and applied, without a roster entry or file. No pilot is current
+// (g_CurrentPlayer -1), so nothing is ever saved over the real pilots.
+void Settings_EditorDefaults(void)
+{
+    ProfileSettings* st = &g_Settings;
+    s32 v;
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 0x22; j++) {
+            FettGet()(9, 0, i, j, &v);
+            st->bindings[i][j] = (u16)v;
+        }
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 5; j++) {
+            FettGet()(9, 1, i, j, &v);
+            st->axes[i][j] = (u16)v;
+        }
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 6; j++) {
+            FettGet()(9, 2, i, j, &v);
+            st->deviceOptions[i][j] = (u16)v;
+        }
+    for (int i = 0; i < 5; i++)
+        st->generalOption[i] = g_DefaultsA[i];
+    for (int i = 0; i < 5; i++)
+        (&st->resolutionId)[i] = g_DefaultsB[i];
+    for (int i = 0; i < 5; i++)
+        ((u32*)st)[i] = g_DefaultsC[i];
+    const s8 current = g_CurrentPlayer;
+    g_CurrentPlayer = 0;                    // Settings_Apply does nothing without a pilot
+    Settings_Apply();
+    g_CurrentPlayer = current < 0 ? current : -1;
+}
+#endif
+
 // 004dac3a: number of the 19 missions whose medal equals `medal` (progress by value).
 s32 __cdecl Roster_CountMedals(ProfileProgress progress, s32 medal)
 {

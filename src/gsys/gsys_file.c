@@ -132,6 +132,11 @@ GsysFile* __stdcall gsys_fopen(const char* name, const char* mode)
     }
 
     char path[260];
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+    if (name[0] != 0 && name[1] == ':')     // absolute: a mod's archive (re/mods.c)
+        game_sprintf(path, "%s", name);
+    else
+#endif
     game_sprintf(path, "%s\\%s", g_DataDir, name);
     DWORD disposition;
     if (f->modeWrite == 1 && f->modeRead == 0) disposition = CREATE_ALWAYS;

@@ -1,4 +1,7 @@
 // X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 #include "craft/craft_fire.h"
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
@@ -1019,6 +1022,10 @@ void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
 {
     if (g_HudLoopFlags & 0x100)
         return;
+#ifdef RE_EDITOR
+    if (editor_Editing())               // no reticle while the level is edited
+        return;
+#endif
     SecondarySlot* s = &g_Secondary[(u8)player];
     if (s->cheat100 && Player_GetCraftType(0) == 4 && !TowCable_IsIdle())
         return;

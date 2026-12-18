@@ -15,6 +15,7 @@
 // their pixels send a ray toward the sun, the first directional light. Views one after the other with the same lens and
 // sun share a hierarchy, being one camera: a mission draws its sky, world, cockpit ... as views of their own.
 #ifdef RE_MODERN_RENDERER
+#include <windows.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -203,6 +204,12 @@ static u8 s_heightsFrame;               // RtHeights has run this frame
 static f32 s_heightMinX, s_heightMinZ;
 static f32 s_groupCamera[MODERN_RT_GROUPS][12];   // world -> view of each group (s_viewLens), and if known
 static u8  s_groupHasCamera[MODERN_RT_GROUPS], s_groupTerrain[MODERN_RT_GROUPS];
+
+// The editor changed the terrain: the heights are made again at the next frame's terrain.
+void modern_RtHeightsChanged(void)
+{
+    s_heightMap = NULL;
+}
 
 // The heights of the level being played, at its 0.5 unit samples, made again when the level changes. Only from the
 // first terrain of a frame (DrawHeightmap): before a level is loaded, or while it is, its tables are not to be read.
@@ -578,14 +585,16 @@ static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 }
 
 // The polygon in clip space, for the GPU to clip. Wholly outside one plane: dropped here, as by ClipPoly.
-// A shadow caster. Culled, it casts from the side that is drawn only: D3D culls by the winding on the screen (y down),
-// clockwise with CULL_CW; that side is the one of (b - a) x (c - a) or the other as it is turned to the camera or not.
+// A shadow caster. A model's casts from both sides: many are open where they are not seen (a speeder has no underside),
+// and a ray up from the ground meets their top from behind. Culled terrain casts from the side that is drawn only: D3D
+// culls by the winding on the screen (y down), clockwise with CULL_CW; that side is the one of (b - a) x (c - a) or the
+// other as it is turned to the camera or not.
 static void RtTri(const Vert* a, const Vert* b, const Vert* c)
 {
     if (s_terrain && s_heightMap)   // terrain shadows from the level's heights
         return;
     int front = 0;
-    if (g.cull != CULL_NONE && a->w > 0.0f && b->w > 0.0f && c->w > 0.0f) {
+    if (s_terrain && g.cull != CULL_NONE && a->w > 0.0f && b->w > 0.0f && c->w > 0.0f) {
         const f32 ax = a->x / a->w, ay = a->y / a->w, bx = b->x / b->w, by = b->y / b->w;
         const f32 cx = c->x / c->w, cy = c->y / c->w;
         const f32 area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);   // > 0: clockwise
@@ -1187,8 +1196,53 @@ void modern_FreeVerts(void)
 }
 
 // The list. Commands and sizes: hal/hal.h. Runs on the game thread; modern_Submit hands the result to the render thread.
+// RE_RT_STATS=1: once a second, what the ray-traced shadows cost (the frames' means): triangles and nodes, the game
+// thread's time gathering the frame and making the hierarchy, the texels sent, and the GPU's time (modern_dev.c).
+volatile f32 modern_gpuMs, modern_frameMs;   // modern_dev.c, the last frame's
+u32 modern_RtTriCount(void);   // modern_rt.c
+void re_Log(const char* fmt, ...);
+static int RtStatsOn(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("RE_RT_STATS") != NULL;
+    return on;
+}
+static double StatsNow(void)
+{
+    LARGE_INTEGER c, f;
+    QueryPerformanceCounter(&c);
+    QueryPerformanceFrequency(&f);
+    return (double)c.QuadPart * 1000.0 / (double)f.QuadPart;
+}
+static struct { double gather, build, submit, gpu, frame, tris, texels; u32 frames; double since; } s_stats;
+static void RtStatsFrame(double gather, double build, double submit, u32 tris, u32 texels)
+{
+    s_stats.gather += gather;
+    s_stats.build += build;
+    s_stats.submit += submit;
+    s_stats.tris += tris;
+    s_stats.texels += texels;
+    s_stats.gpu += modern_gpuMs;
+    s_stats.frame += modern_frameMs;
+    s_stats.frames++;
+    const double now = StatsNow();
+    if (s_stats.since == 0.0)
+        s_stats.since = now;
+    if (now - s_stats.since < 1000.0)
+        return;
+    const double n = s_stats.frames;
+    re_Log("rt stats: %.0f fps, tris %.0f, upload %.1f MB | ms: gather %.2f, build %.2f, submit %.2f, gpu %.2f, "
+           "render thread frame %.2f\n", n * 1000.0 / (now - s_stats.since), s_stats.tris / n,
+           s_stats.texels / n * 16.0 / 1048576.0, s_stats.gather / n, s_stats.build / n, s_stats.submit / n,
+           s_stats.gpu / n, s_stats.frame / n);
+    memset(&s_stats, 0, sizeof s_stats);
+    s_stats.since = now;
+}
+
 u8 modern_RenderFrame(u8* dl)
 {
+    const double statsStart = RtStatsOn() ? StatsNow() : 0.0;
     struct { u8* ret; HalDLBlock* block; } stack[9];
     u32 depth = 0;
     HalDLBlock* block = (HalDLBlock*)(dl - 8);
@@ -1434,10 +1488,12 @@ u8 modern_RenderFrame(u8* dl)
             goto done;
         }
     }
-done:
+done:;
+    const double statsGathered = RtStatsOn() ? StatsNow() : 0.0;
     ModernRt rt;
     if (!s_rtView || !modern_RtBuild(&rt))
         rt.texels = NULL;
+    const double statsBuilt = RtStatsOn() ? StatsNow() : 0.0;
     if (s_terrainCount) {   // a slow mean: the terrain keeps its brightness as it comes and goes
         const f32 mean = (f32)(s_terrainSum / s_terrainCount);
         s_terrainLum = s_terrainLum < 0.0f ? mean : s_terrainLum + (mean - s_terrainLum) * 0.05f;
@@ -1467,6 +1523,9 @@ done:
         rt.heightfield[g] = 1;
     }
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
+    if (RtStatsOn())
+        RtStatsFrame(statsGathered - statsStart, statsBuilt - statsGathered, StatsNow() - statsBuilt,
+                     modern_RtTriCount(), rt.texels ? rt.texelCount : 0);
     hal_TimerStopRender();
     return 1;
 }

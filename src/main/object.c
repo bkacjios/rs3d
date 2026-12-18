@@ -1224,6 +1224,15 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
 #endif
 
     u32 size = gsys_GetResourceLength(g_LevelResGroup, file);
+#ifdef RE_EDITOR
+    // Not original: a package the data lacks is left out, not fatal (the test level, lv_j, has no sky; the original
+    // asserts here, on the allocation of 0 bytes).
+    if (size == 0) {
+        re_Log("Model_LoadPackage: no %s, left out\n", file);
+        g_LevelResGroup = group;
+        return;
+    }
+#endif
     HmtFile* omat = (HmtFile*)gsys_malloc(size, 0);
     if (omat == NULL)
         Assert_Fail("omat != NULL", kFile, 0x114);

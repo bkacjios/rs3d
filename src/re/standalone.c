@@ -5,6 +5,12 @@
 
 #include "re/hook.h"
 #include "re/replay.h"
+#ifdef RE_ENHANCEMENTS
+#include "re/mods.h"
+#endif
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 
 #include <windows.h>
 
@@ -34,6 +40,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
     }
 #endif
     ReplayStart();
+#ifdef RE_ENHANCEMENTS
+    mods_FromCommandLine(cmdLine);          // -mod <name>: mods\<name> (re/mods.c)
+#endif
+#ifdef RE_EDITOR
+    editor_ParseCommandLine(cmdLine);       // -editor [level]
+#endif
     return App_WinMain(inst, prev, cmdLine, show);
 }
 

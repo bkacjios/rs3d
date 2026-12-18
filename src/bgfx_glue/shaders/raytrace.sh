@@ -8,6 +8,7 @@ SAMPLER2D(s_heights, 3);
 uniform vec4 u_world[3];    // view -> world: rows of rotation and translation
 uniform vec4 u_heightMap;   // x, y the corner (x, z); z 1: the heights shadow this draw; w 1 up is +y, -1 -y
 uniform vec4 u_heightSize;  // x, y samples; z samples per unit; w > 0: the sun's shadows only from what is nearer
+uniform vec4 u_heightTop;   // x the greatest height, y the least
 
 vec4 rtTexel(int i)
 {
@@ -15,14 +16,16 @@ vec4 rtTexel(int i)
 	return texelFetch(s_rt, ivec2(i - row * 2048, row), 0);
 }
 
-bool rtBox(vec3 o, vec3 invD, vec3 lo, vec3 hi)
+// Does the ray meet the box before tMax? (The ambient occlusion's rays are short: without it they would open every box
+// on their line.)
+bool rtBox(vec3 o, vec3 invD, vec3 lo, vec3 hi, float tMax)
 {
 	vec3 t0 = (lo - o) * invD;
 	vec3 t1 = (hi - o) * invD;
 	vec3 tn = min(t0, t1);
 	vec3 tf = max(t0, t1);
 	float a = max(max(tn.x, tn.y), max(tn.z, 0.0));
-	float b = min(min(tf.x, tf.y), tf.z);
+	float b = min(min(min(tf.x, tf.y), tf.z), tMax);
 	return a <= b;
 }
 
@@ -97,8 +100,13 @@ bool rtTerrain(vec3 o, vec3 d)
 	// dip under them a ray from them starts below. Not for terrain, which is on them: one 1.5 units out under the ground
 	// is at the foot of a slope rising to the sun, in its shadow (it came out lit, a light seam along the slope's foot).
 	bool above = u_shadow.w > 0.5;
+	// Above the highest ground and not falling: nothing more to meet (most rays to the sun, after a few steps).
+	float top = u_heightMap.w > 0.0 ? u_heightTop.x : -u_heightTop.y;   // the highest, up as u_heightMap.w has it
+	bool rising = dw.y * u_heightMap.w >= 0.0;
 	for (int i = 0; i < 128; i++) {
 		vec3 q = ow + dw * t;
+		if (rising && q.y * u_heightMap.w > top)
+			break;
 		float under = (rtHeight(q.xz) - q.y) * u_heightMap.w;
 		if (above && under > 0.005 * t + 0.05)
 			return true;
@@ -146,9 +154,12 @@ bool rtOccluded(vec3 o, vec3 d, float tMin, float tTerrain, float object, float 
 			break;
 		sp--;
 		int n = stack[sp];
-		vec4 lo = rtTexel(n * 2);
-		vec4 hi = rtTexel(n * 2 + 1);
-		if (!rtBox(o, invD, lo.xyz, hi.xyz))
+		vec4 lo = rtTexel(n * 3);
+		vec4 hi = rtTexel(n * 3 + 1);
+		if (!rtBox(o, invD, lo.xyz, hi.xyz, tMax))
+			continue;
+		// All of one object, which casts no shadow on itself: skipped whole (terrain shadows itself; its nodes are -1).
+		if (u_shadow.w < 0.5 && abs(rtTexel(n * 3 + 2).x - object) < 0.5)
 			continue;
 		int first = int(lo.w + 0.5);
 		int count = int(hi.w + 0.5);

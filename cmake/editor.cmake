@@ -1,0 +1,14 @@
+# RE_EDITOR: Dear ImGui (from bgfx's 3rdparty, with ImGuizmo among its widgets) and the C++ half of the level editor
+# (src/editor/*.cpp). The C half is part of rogue_re like every other src/*.c. Defines the library re_imgui.
+set(RE_IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bgfx/3rdparty/dear-imgui)
+set(RE_IMGUI_EXAMPLE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bgfx/examples/common/imgui)
+file(GLOB RE_EDITOR_CXX CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/editor/*.cpp)
+add_library(re_imgui STATIC ${RE_IMGUI_DIR}/imgui.cpp ${RE_IMGUI_DIR}/imgui_draw.cpp ${RE_IMGUI_DIR}/imgui_tables.cpp
+    ${RE_IMGUI_DIR}/imgui_widgets.cpp ${RE_IMGUI_DIR}/imgui_demo.cpp ${RE_EDITOR_CXX})
+# Without the game's prelude (C only); -mstackrealign as for re_bgfx: the game calls with a 4-byte aligned stack.
+set_target_properties(re_imgui PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
+    COMPILE_OPTIONS "-O2;-fno-exceptions;-fno-rtti;-msse4.2;-mstackrealign;-Wno-unused-function")
+target_compile_definitions(re_imgui PRIVATE RE_EDITOR WIN32 MINGW_HAS_SECURE_API=1)
+target_include_directories(re_imgui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMGUI_DIR}/..
+    ${RE_IMGUI_EXAMPLE} ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bx/include/compat/mingw)
+target_link_libraries(re_imgui PUBLIC re_bgfx)

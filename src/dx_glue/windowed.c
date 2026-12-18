@@ -42,6 +42,9 @@
 #include "re/hook.h"
 #include "windowed.h"
 #include "re/replay.h"
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -470,6 +473,14 @@ static void ApplyDisplay(void)
 
 static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+#ifdef RE_EDITOR
+    if (editor_WndProc(hwnd, msg, (unsigned)wParam, (long)lParam))
+        return 0;                           // the editor's windows have it
+    if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT && editor_Editing()) {
+        SetCursor(LoadCursorA(NULL, IDC_ARROW));
+        return TRUE;
+    }
+#endif
     switch (msg) {
 #ifdef RE_ENHANCEMENTS
     case WM_CAPTURE:

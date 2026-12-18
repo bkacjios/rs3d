@@ -7,6 +7,9 @@
 #include "gsys/input.h"
 #include "main/game.h"
 #include "dx_glue/windowed.h"
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 
 #define g_DeferredCalls  RE_ARRAY(0x0064AF20, u8)      // 48 x 16 bytes
 #define g_MissionResult  RE_GLOBAL(0x00704944, u8)
@@ -422,7 +425,11 @@ void __cdecl GameLoop_Run()
 #ifdef RE_ENHANCEMENTS
         if (g_GameInfoFlags & 0x20)
             windowed_WaitFrame(dt);                  // the original plays a record per frame, however fast they come
-        windowed_CaptureMouse(g_LoopMode != 5 && (g_GameInfoFlags & 0x20) == 0);   // not while paused, nor in a demo
+        windowed_CaptureMouse(g_LoopMode != 5 && (g_GameInfoFlags & 0x20) == 0   // not while paused, nor in a demo
+#ifdef RE_EDITOR
+                              && !editor_Editing()
+#endif
+        );
         static f32 ticks;                            // the part of a whole step left over
         ticks += Frame_Steps(dt);
         g_FrameTicks = (s32)ticks;
@@ -442,6 +449,9 @@ void __cdecl GameLoop_Run()
                 g_LoopEvents &= ~(1u << id);
         }
 
+#ifdef RE_EDITOR
+        if (!editor_Editing())              // the editor: the level stands still
+#endif
         switch (g_LoopMode) {
         case 0: GameLoop_ModePlay(); break;
         case 1: GameLoop_ModeDeath(dt); break;
@@ -465,13 +475,28 @@ void __cdecl GameLoop_Run()
         } else {
             Water_Update(0.0f);
         }
+#ifdef RE_EDITOR
+        if (!editor_Editing())              // no mission talk while the level is edited
+#endif
+        {
         Speech_Update(dt);
         Subtitles_Update(dt);
+        }
         msg_SendToList(g_ObjLists[0x0b], 3, &upd);   // HUD list: updated while paused too
+#ifdef RE_EDITOR
+        if (editor_Editing()) {
+            editor_AfterCamera();           // the editor's free camera; nothing spawns
+        } else
+#endif
+        {
         Camera_Control();
         Camera_Frame(dt);
+        }
         Camera_UpdateListener(dt);
         SongMgr_Update(dt);
+#ifdef RE_EDITOR
+        if (!editor_Editing())
+#endif
         L3d_UpdateTriggers();
         g_FrameCount++;
 
@@ -522,12 +547,23 @@ void __cdecl GameLoop_Run()
             hal_ClearObjectViewFlags(vp + 0xe8);
             draw.node = vp + 0xe8;
 
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 12; i++) {
+#ifdef RE_EDITOR
+                if (kDrawLists[i] == 0x0b && editor_Editing())
+                    continue;               // no HUD
+#endif
                 msg_SendToList(g_ObjLists[kDrawLists[i]], 4, &draw);
+            }
+#ifdef RE_EDITOR
+            editor_Draw(&draw);             // every actor's model where the editor has it
+#endif
             if (g_DrawPlayerList == 1 && g_WorldNodeId != 0xffff)
                 msg_SendToList(g_WorldNodeId, 4, &draw);
 
             // Subtitles draw into the overlay list; then chain the sentinel node at its head.
+#ifdef RE_EDITOR
+            if (!editor_Editing())
+#endif
             Subtitles_Draw(vp + 0x08);
             u32 head = *((u32*)(vp + 0x08));
             ViewportSet32(vp, 0x9c, head);
@@ -572,6 +608,10 @@ void __cdecl GameLoop_Run()
         g_RenderFrameCount++;
         hal_TerminateFrameDL();
         hal_EndFrame();
+#ifdef RE_EDITOR
+        if (editor_Enabled())
+            editor_Frame(dt);
+#endif
         Debug_HandleKeys();
         Particle_AdaptDetailLevel(dt);
         Debug_SetDetail(-1);
@@ -1045,8 +1085,62 @@ RE_FUNC(0x0043C1D9, void, __cdecl,    Demo_NextIndex, ());
 #define g_CraftNum          RE_GLOBAL(0x00704221, u8)
 #define g_AppDescriptorRaw  RE_ADDR(0x005F8898)
 
+#ifdef RE_EDITOR
+// -editor: no front end; one level after the other as the editor asks (src/editor/editor.c), until it lets go.
+static void GameLoop_Editor(void)
+{
+    editor_SetupPilot();
+    for (;;) {
+        const int level = editor_NextLevel();
+        if (level < 0)
+            return;
+        g_LevelNum = (u8)level;
+        g_CraftNum = (u8)editor_Craft();
+        g_GameInfoFlags |= 0x100;           // no cut scene before the mission
+        g_GameInfoFlags &= ~0x20u;          // no demo
+        g_Lives[0] = 3;
+        App_SetDisplayMode(0);
+        Demo_RequestStop_();
+        Main_Nop();
+        gsys_ChangeMode(((void*)(g_AppDescriptorRaw + 0x10)),
+                        ((void*)(g_AppDescriptorRaw + 0x2c)),
+                        ((void*)(g_AppDescriptorRaw + 0x1c)));
+        editor_BeforeLoad();
+        g_LevelResGroup = gsys_RegisterResource("data");
+#ifndef RE_V10
+        gsys_RegisterResource("data2");
+#endif
+        GameLoop_Init();
+        editor_LevelLoaded();
+        // edit mode: silent (music 0xfd, sound effects 0xfe, as the pause menu does it); Play: full volume
+        sndVolume2(editor_Editing() ? 0 : 0x7f, 0, 0xfd);
+        sndVolume2(editor_Editing() ? 0 : 0x7f, 0, 0xfe);
+        GameLoop_Run();
+        windowed_CaptureMouse(0);
+        g_ShadowFadeStep = 0x20;
+        g_FrameTicks = 1;
+        editor_LevelUnloading();
+        GameLoop_Shutdown();
+        gsys_UnregisterResource(g_LevelResGroup);
+#ifndef RE_V10
+        gsys_UnregisterResource(-1);
+#endif
+    }
+}
+#endif
+
 void __cdecl main_GameStateLoop()
 {
+#ifdef RE_EDITOR
+    if (editor_Enabled()) {
+        GameLoop_Editor();
+        // The editor let go (File > Quit): as the front end's Quit, the window goes and the program ends. Returning
+        // alone left it waiting on a window no one closed.
+        void __cdecl gsys_QuitApp(void);
+        gsys_QuitApp();
+        return;
+    }
+#endif
     for (;;) {
         // ---- top: back at the front end between missions ----
         g_GameInfoFlags &= ~0x20u;

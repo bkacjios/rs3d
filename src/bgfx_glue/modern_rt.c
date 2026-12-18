@@ -5,9 +5,13 @@
 // modern_RtBuild makes a bounding volume hierarchy of each group and packs them into RGBA32F texels for the fragment shader
 // (raytrace.sh), which sends one ray per pixel toward its group's sun.
 //
-// Texels: first the nodes, two each: (min x, y, z, first child or first triangle) and (max x, y, z, triangles; 0 = inner
-// node, whose children are the node named and the one after it). Then the triangles, three each: their corners, the
-// first one's w 1 if the triangle is terrain, the second's its front, the third's its object (modern_RtAddTri).
+// The tree is first one of the objects (each run of triangles of one object is kept whole), then one of each object's
+// triangles: a ray from an object skips all of the object's own nodes (it casts no shadow on itself) in one test.
+//
+// Texels: first the nodes, three each: (min x, y, z, first child or first triangle), (max x, y, z, triangles; 0 = inner
+// node, whose children are the node named and the one after it) and (the object all its triangles are of, -1 if of
+// several). Then the triangles, three each: their corners, the first one's w 1 if the triangle is terrain, the second's
+// its front, the third's its object (modern_RtAddTri).
 #ifdef RE_MODERN_RENDERER
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +21,8 @@ enum { LEAF_TRIS = 4, STACK = 64 };
 
 typedef struct Tri { f32 v[3][3]; u8 terrain; s8 front; u32 object; } Tri;
 typedef struct Box { f32 lo[3], hi[3]; } Box;
-typedef struct Node { Box box; u32 first, count; } Node;   // count 0: children first, first + 1
+typedef struct Node { Box box; u32 first, count; s32 object; } Node;   // count 0: children first, first + 1
+typedef struct Run { u32 start, count, object; f32 center[3]; } Run;    // a run of triangles of one object
 
 static Tri* s_tris;
 static u32 s_triCount;
@@ -25,6 +30,10 @@ static f32 (*s_center)[3];
 static u32* s_index;
 static Node* s_nodes;
 static u32 s_nodeCount;
+static Run* s_runs;
+static u32* s_runNode;     // the nodes made of runs: their first run and runs (s_runFirst, s_runCount), in order made
+static u32 *s_runFirst, *s_runCount;
+static u32 s_runNodeCount;
 static f32* s_texels;
 static u32 s_groupCount, s_groupFirst[MODERN_RT_GROUPS];
 static u8  s_groupSun[MODERN_RT_GROUPS];
@@ -44,9 +53,13 @@ static int Allocate(void)
     s_tris = malloc(MODERN_RT_MAX_TRIS * sizeof *s_tris);
     s_center = malloc(MODERN_RT_MAX_TRIS * sizeof *s_center);
     s_index = malloc(MODERN_RT_MAX_TRIS * sizeof *s_index);
-    s_nodes = malloc((2 * MODERN_RT_MAX_TRIS + MODERN_RT_GROUPS) * sizeof *s_nodes);
+    s_nodes = malloc((3 * MODERN_RT_MAX_TRIS + MODERN_RT_GROUPS) * sizeof *s_nodes);   // the runs' and the triangles'
     s_texels = malloc(MODERN_RT_TEXELS * 4 * sizeof *s_texels);
-    if (!s_tris || !s_center || !s_index || !s_nodes || !s_texels) {
+    s_runs = malloc(MODERN_RT_MAX_TRIS * sizeof *s_runs);
+    s_runNode = malloc(2 * MODERN_RT_MAX_TRIS * sizeof *s_runNode);
+    s_runFirst = malloc(2 * MODERN_RT_MAX_TRIS * sizeof *s_runFirst);
+    s_runCount = malloc(2 * MODERN_RT_MAX_TRIS * sizeof *s_runCount);
+    if (!s_tris || !s_center || !s_index || !s_nodes || !s_texels || !s_runs || !s_runNode || !s_runFirst || !s_runCount) {
         modern_RtFree();
         return 0;
     }
@@ -170,12 +183,130 @@ static void Split(u32 node)
         Select(nd->first, nd->first + nd->count, nd->first + left, axis);
         const u32 child = s_nodeCount;
         s_nodeCount += 2;
-        s_nodes[child] = (Node){.first = nd->first, .count = left};
-        s_nodes[child + 1] = (Node){.first = nd->first + left, .count = nd->count - left};
+        s_nodes[child] = (Node){.first = nd->first, .count = left, .object = nd->object};
+        s_nodes[child + 1] = (Node){.first = nd->first + left, .count = nd->count - left, .object = nd->object};
         nd->first = child;
         nd->count = 0;
         todo[n++] = child + 1;
         todo[n++] = child;
+    }
+}
+
+u32 modern_RtTriCount(void) { return s_triCount; }   // RE_RT_STATS
+
+// The same as Select over runs by their centres.
+static void SelectRun(u32 lo, u32 hi, u32 k, int axis)
+{
+    while (hi - lo > 1) {
+        const f32 pivot = s_runs[lo + (hi - lo - 1) / 2].center[axis];
+        u32 i = lo, j = hi - 1;
+        for (;;) {
+            while (s_runs[i].center[axis] < pivot)
+                i++;
+            while (s_runs[j].center[axis] > pivot)
+                j--;
+            if (i >= j)
+                break;
+            const Run t = s_runs[i];
+            s_runs[i] = s_runs[j];
+            s_runs[j] = t;
+            i++;
+            j--;
+        }
+        if (k <= j)
+            hi = j + 1;
+        else
+            lo = j + 1;
+    }
+}
+
+// The tree of the group's triangles [first, end), its root at s_nodeCount: of its objects, then of each object's triangles.
+static void BuildGroup(u32 first, u32 end)
+{
+    u32 runs = 0;   // the runs: modern_RtAddTri keeps the triangles in order, s_index[i] = i
+    for (u32 i = first; i < end; i++) {
+        if (!runs || s_tris[i].object != s_runs[runs - 1].object || s_tris[i].terrain != s_tris[i - 1].terrain)
+            s_runs[runs++] = (Run){.start = i, .count = 0, .object = s_tris[i].object};
+        s_runs[runs - 1].count++;
+    }
+    for (u32 r = 0; r < runs; r++) {
+        f32 lo[3] = {3.0e38f, 3.0e38f, 3.0e38f}, hi[3] = {-3.0e38f, -3.0e38f, -3.0e38f};
+        for (u32 i = s_runs[r].start; i < s_runs[r].start + s_runs[r].count; i++)
+            for (int k = 0; k < 3; k++) {
+                if (s_center[i][k] < lo[k])
+                    lo[k] = s_center[i][k];
+                if (s_center[i][k] > hi[k])
+                    hi[k] = s_center[i][k];
+            }
+        for (int k = 0; k < 3; k++)
+            s_runs[r].center[k] = (lo[k] + hi[k]) * 0.5f;
+    }
+    // The nodes of runs, split by the runs' centres as Split does the triangles.
+    const u32 root = s_nodeCount++;
+    s_runNodeCount = 0;
+    s_runNode[s_runNodeCount] = root;
+    s_runFirst[s_runNodeCount] = 0;
+    s_runCount[s_runNodeCount] = runs;
+    s_runNodeCount++;
+    for (u32 q = 0; q < s_runNodeCount; q++) {
+        const u32 rf = s_runFirst[q], rc = s_runCount[q];
+        if (rc < 2)
+            continue;
+        f32 lo[3] = {3.0e38f, 3.0e38f, 3.0e38f}, hi[3] = {-3.0e38f, -3.0e38f, -3.0e38f};
+        for (u32 r = rf; r < rf + rc; r++)
+            for (int k = 0; k < 3; k++) {
+                if (s_runs[r].center[k] < lo[k])
+                    lo[k] = s_runs[r].center[k];
+                if (s_runs[r].center[k] > hi[k])
+                    hi[k] = s_runs[r].center[k];
+            }
+        int axis = 0;
+        for (int k = 1; k < 3; k++)
+            if (hi[k] - lo[k] > hi[axis] - lo[axis])
+                axis = k;
+        const u32 left = rc / 2;
+        SelectRun(rf, rf + rc, rf + left, axis);
+        const u32 child = s_nodeCount;
+        s_nodeCount += 2;
+        s_nodes[s_runNode[q]].first = child;
+        s_nodes[s_runNode[q]].count = 0;
+        s_runNode[s_runNodeCount] = child;
+        s_runFirst[s_runNodeCount] = rf;
+        s_runCount[s_runNodeCount] = left;
+        s_runNodeCount++;
+        s_runNode[s_runNodeCount] = child + 1;
+        s_runFirst[s_runNodeCount] = rf + left;
+        s_runCount[s_runNodeCount] = rc - left;
+        s_runNodeCount++;
+    }
+    // The triangles in the order of the runs; a node of one run is that run's triangles, split by Split.
+    u32 at = first;
+    for (u32 r = 0; r < runs; r++) {
+        for (u32 i = 0; i < s_runs[r].count; i++)
+            s_index[at + i] = s_runs[r].start + i;
+        s_runs[r].start = at;   // now where it lies in s_index
+        at += s_runs[r].count;
+    }
+    for (u32 q = 0; q < s_runNodeCount; q++) {
+        Node* nd = &s_nodes[s_runNode[q]];
+        const u32 rf = s_runFirst[q], rc = s_runCount[q];
+        nd->object = rc == 1 && !s_tris[s_index[s_runs[rf].start]].terrain ? (s32)s_runs[rf].object : -1;
+        if (rc == 1) {   // its run's triangles
+            nd->first = s_runs[rf].start;
+            nd->count = s_runs[rf].count;
+            Split(s_runNode[q]);
+        }
+    }
+    for (u32 q = s_runNodeCount; q-- > 0;) {   // the boxes of the nodes of several runs: their children's, made after them
+        if (s_runCount[q] < 2)
+            continue;
+        Node* nd = &s_nodes[s_runNode[q]];
+        const Box* a = &s_nodes[nd->first].box;
+        const Box* b = &s_nodes[nd->first + 1].box;
+        for (int k = 0; k < 3; k++) {
+            nd->box.lo[k] = a->lo[k] < b->lo[k] ? a->lo[k] : b->lo[k];
+            nd->box.hi[k] = a->hi[k] > b->hi[k] ? a->hi[k] : b->hi[k];
+        }
     }
 }
 
@@ -202,24 +333,24 @@ int modern_RtBuild(ModernRt* out)
         if (end == first)
             continue;
         out->root[g] = (s32)s_nodeCount;
-        s_nodes[s_nodeCount] = (Node){.first = first, .count = end - first};
-        s_nodeCount++;
-        Split(s_nodeCount - 1);
+        BuildGroup(first, end);
     }
     if (!any)
         return 0;
-    const u32 texels = s_nodeCount * 2 + s_triCount * 3;
+    const u32 texels = s_nodeCount * 3 + s_triCount * 3;
     if (texels > MODERN_RT_TEXELS)
         return 0;
     f32* p = s_texels;
-    for (u32 i = 0; i < s_nodeCount; i++, p += 8) {
+    for (u32 i = 0; i < s_nodeCount; i++, p += 12) {
         const Node* nd = &s_nodes[i];
         memcpy(p, nd->box.lo, 12);
         p[3] = (f32)nd->first;
         memcpy(p + 4, nd->box.hi, 12);
         p[7] = (f32)nd->count;
+        p[8] = (f32)nd->object;
+        p[9] = p[10] = p[11] = 0.0f;
     }
-    out->triBase = s_nodeCount * 2;
+    out->triBase = s_nodeCount * 3;
     for (u32 i = 0; i < s_triCount; i++, p += 12) {
         const Tri* t = &s_tris[s_index[i]];
         for (int c = 0; c < 3; c++) {
@@ -239,6 +370,12 @@ void modern_RtFree(void)
     free(s_index);
     free(s_nodes);
     free(s_texels);
+    free(s_runs);
+    free(s_runNode);
+    free(s_runFirst);
+    free(s_runCount);
+    s_runs = NULL;
+    s_runNode = s_runFirst = s_runCount = NULL;
     s_tris = NULL;
     s_center = NULL;
     s_index = NULL;

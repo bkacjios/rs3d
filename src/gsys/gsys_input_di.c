@@ -11,6 +11,9 @@
 #include <windows.h>
 #include "dx_glue/windowed.h"
 #include "re/replay.h"
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 #if defined(RE_SDL) && defined(_WIN32)
 #include "sdl/input.h"
 #endif
@@ -110,6 +113,10 @@ int InputUnfocused(void)
 {
     s32 x, y, w, h;
     int inside;
+#ifdef RE_EDITOR
+    if (editor_BlocksGameInput())
+        return 1;                           // the editor has the mouse and the keyboard
+#endif
     if (!windowed_Enabled() || re_ReplayActive())
         return 0;
     return GetForegroundWindow() != (HWND)g_hMainWnd || !windowed_CursorPos(&x, &y, &w, &h, &inside) || !inside;

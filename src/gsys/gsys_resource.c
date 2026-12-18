@@ -5,6 +5,9 @@
 #include "re/hook.h"
 #include "gsys/base.h"
 #include "gsys/gsys.h"
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+#include "re/mods.h"
+#endif
 
 #include <windows.h>
 
@@ -173,6 +176,15 @@ u8 __cdecl resthread_DoLoad(s32* outSlot)
         *outSlot = -1;
         return 1;
     }
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+    if (mods_IsReplaced(e)) {          // a mod's file (re/mods.c)
+        if ((u32)mods_Read(e, 0, *owner, len) != len) {
+            gsys_ErrorPrintf("gsys_LoadResource(): Error loading resource!\n");
+            *outSlot = -1;
+        }
+        return 1;
+    }
+#endif
     if (!gsys_fseek(g_ResDataFile, baseOffset + e->offset, 0)) {
         gsys_ErrorPrintf("gsys_LoadResource(): Error seeking in resource!\n");
         *outSlot = -1;
@@ -225,6 +237,15 @@ u8 __cdecl resthread_DoGetData(u8* error)
             *error = 1;
             return 1;
         }
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+        if (mods_IsReplaced(e)) {      // a mod's file (re/mods.c)
+            if ((u32)mods_Read(e, req->arg1, (void*)req->arg3, req->arg2) != req->arg2) {
+                gsys_ErrorPrintf("gsys_GetData(): Error reading resource!\n");
+                *error = 1;
+            }
+            return 1;
+        }
+#endif
         if (!gsys_fseek(g_ResDataFile, g_ResGroups[slot->group].baseOffset + req->arg1 + e->offset, 0)) {
             gsys_ErrorPrintf("gsys_GetData(): Error seeking in resource!\n");
             *error = 1;
@@ -493,6 +514,9 @@ s32 __stdcall gsys_RegisterResource(const char* name)
                 if (!gsys_fseek(g_ResDataFile, hdr[0] + base, 0)) {
                     fmt = "gsys_RegisterResource(): Error locating the resource directory!\n";
                 } else if (gsys_fread(grp->dir, 1, size, g_ResDataFile) == size) {
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+                    mods_GroupRegistered(g, name);
+#endif
                     LeaveCriticalSection(&g_ResCS);
                     return g;
                 } else {
@@ -524,6 +548,10 @@ static void ReleaseGroupSlots(u32 g)
 u8 __stdcall gsys_UnregisterResource(s32 group)
 {
     EnterCriticalSection(&g_ResCS);
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+    if (group == -1 || ((u32)group < 4 && g_ResGroups[group].used != 0))
+        mods_GroupUnregistered(group);
+#endif
     if (group == -1) {
         for (u32 g = 0; g < 4; g++) {
             GsysResGroup* grp = &g_ResGroups[g];

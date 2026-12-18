@@ -3,6 +3,9 @@
 #include "re/hook.h"
 #include "gsys/base.h"
 #include "gsys/gsys.h"
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+#include "re/mods.h"
+#endif
 
 #include <windows.h>
 
@@ -231,8 +234,12 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
                 gsys_ShutdownMemory();
             } else {
                 gsys_LogLine("Filesystem initialized.");
-                if (!gsys_SetupPCResourceManager(g_AppDesc->resCacheSize, 0, g_AppDesc->resHeaderFile,
-                                                 g_AppDesc->resDataFile)) {
+                const char* resHeader = g_AppDesc->resHeaderFile;
+                const char* resData = g_AppDesc->resDataFile;
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+                mods_ArchiveFiles(&resHeader, &resData);   // a mod's DATA.HDR / DATA.DAT (re/mods.c)
+#endif
+                if (!gsys_SetupPCResourceManager(g_AppDesc->resCacheSize, 0, resHeader, resData)) {
                     gsys_FatalError("Could not initialize GSYS resource manager.");
                     gsys_ShutdownFileSystem();
                     gsys_ShutdownThreads();

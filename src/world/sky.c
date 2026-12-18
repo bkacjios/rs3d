@@ -7,6 +7,9 @@
 #include "main/game.h"
 #include "tile_local.h"
 
+#ifdef RE_EDITOR
+RE_FUNC(0x00587390, u8, __stdcall, sky_ResourceExists, (s32 group, char* name));   // gsys_ResourceExists
+#endif
 #include <stdint.h>
 
 #define SKY_C "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\sky.c"
@@ -745,6 +748,14 @@ static void Sky_Create(GameObj* obj)
     }
     char name[48];
     sky_sprintf(name, "level/sky_%c", level < 10 ? level + '0' : level + 'a' - 10);
+#ifdef RE_EDITOR
+    {   // Not original: a level with no sky of its own (the test level, 0x13) has Mos Eisley's, as the front end gives it.
+        char hmt[56];
+        sky_sprintf(hmt, "%s_HMT", name);
+        if (sky_ResourceExists(RE_GLOBAL(0x007051F0, s32), hmt) != 1)   // g_LevelResGroup
+            sky_sprintf(name, "level/sky_0");
+    }
+#endif
     sky_ModelLoadPackage(name, NULL, 0, 0);
     sv->dome = sky_ModelCreateInst("sky");
     if (sv->dome == NULL)

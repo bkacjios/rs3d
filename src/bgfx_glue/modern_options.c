@@ -137,6 +137,37 @@ s32 modern_GetOption(s32 what, u32* out)
     return 0;
 }
 
+// The level editor's settings: one option to a value, saved as the video page saves it. Antialiasing is used when the
+// pictures are made again (a level loads), filtering by the textures loaded after.
+void modern_SetOptionValue(s32 what, u32 v)
+{
+    DWORD d = v;
+    switch (what) {
+    case OPT_ANTIALIASING:
+        if (v != 0 && v != 2 && v != 4 && v != 8)
+            return;
+        g_modernOptions.samples = (u8)v;
+        option_Save("Antialiasing", REG_DWORD, &d, sizeof d);
+        break;
+    case OPT_FILTER:
+        if (v >= MODERN_FILTERS)
+            return;
+        g_modernOptions.filter = (u8)v;
+        option_Save("Filtering", REG_DWORD, &d, sizeof d);
+        break;
+    case OPT_LIGHTING:
+        if (v >= MODERN_LIGHTS)
+            return;
+        g_modernOptions.lighting = (u8)v;
+        option_Save("Lighting", REG_DWORD, &d, sizeof d);
+        break;
+    case OPT_DISPLAY:
+        if (v < DISPLAYS && (v != DISPLAY_FULLSCREEN || windowed_CanSwitchMode()))
+            windowed_SetDisplay((int)v);
+        break;
+    }
+}
+
 // Goes on to the next choice.
 s32 modern_SetOption(s32 what)
 {
