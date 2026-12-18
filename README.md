@@ -81,7 +81,7 @@ cmake --build build                                       # -> build/rogue_re.dl
 
 git submodule update --init                               # standalone EXE
 cmake -S . -B build-exe -G Ninja -DRE_STANDALONE=ON
-cmake --build build-exe                                   # -> build-exe/Rogue Squadron RE.exe
+cmake --build build-exe                                   # -> build-exe/Rogue Squadron RE.exe ("Rogue Squadron RE SDL.exe" with RE_SDL)
 ```
 
 ### Native Linux

@@ -150,7 +150,11 @@ if(RE_STANDALONE)
         -Wl,--image-base,${RE_IMAGE_BASE} -Wl,--disable-dynamicbase -Wl,--disable-nxcompat -Wl,--disable-reloc-section
         "SHELL:-Xlinker --stack -Xlinker 0x100000,0x1000" "SHELL:-Xlinker --heap -Xlinker 0x100000,0x1000"
         -Wl,--major-subsystem-version,4 -Wl,--minor-subsystem-version,0)
-    set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE.exe")
+    if(RE_SDL)
+        set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE SDL.exe")   # told apart from a build without SDL
+    else()
+        set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE.exe")
+    endif()
     add_custom_command(OUTPUT ${RE_EXE}
         COMMAND ${CMAKE_STRIP} -o ${RE_EXE} $<TARGET_FILE:rogue_re>
         DEPENDS rogue_re VERBATIM)

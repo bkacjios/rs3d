@@ -8,7 +8,8 @@
 #   --original     run work/game/original.exe (unmodified) instead of the
 #                  patched "ROGUE SQUADRON.EXE" that loads rogue_re.dll. It goes exclusive full screen,
 #                  so it always runs inside a Wine virtual desktop.
-#   --standalone   run the standalone EXE (RE_STANDALONE build; RE_EXE=<path>, default build-exe/) the same way.
+#   --standalone   run the standalone EXE (RE_STANDALONE build; RE_EXE=<path>, default build-exe/, "Rogue Squadron RE.exe"
+#                  or with RE_SDL "Rogue Squadron RE SDL.exe") the same way.
 #   --desktop WxH  run inside a Wine virtual desktop of that size (full-screen mode, as the original).
 #   --timeout SEC  kill the game after SEC seconds (for unattended tests)
 #   --shot SEC[,SEC...]  at each time (seconds after start), save a screenshot to work/logs/<run>.<SEC>s.png.
@@ -64,6 +65,7 @@ if [ "$MODE" = hooked ]; then
 fi
 if [ "$MODE" = standalone ]; then
     SRC="${RE_EXE:-$ROOT/decomp/build-exe/$EXE}"
+    [ -n "$RE_EXE" ] || [ -f "$SRC" ] || SRC="$ROOT/decomp/build-exe/Rogue Squadron RE SDL.exe"   # an RE_SDL build
     [ -f "$SRC" ] && cp "$SRC" "$GAME/$EXE"
     [ -f "$GAME/$EXE" ] || { echo "no $EXE: build decomp with -DRE_STANDALONE=ON first" >&2; exit 1; }
 fi
