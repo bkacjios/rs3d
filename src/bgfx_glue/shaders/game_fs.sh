@@ -71,7 +71,9 @@ void main()
 		float lum = max(dot(vertex.xyz, vec3(0.299, 0.587, 0.114)), 0.001);
 		float away = 1.0 - smoothstep(-0.15, 0.15, dot(seenNormal(v_vpos.xyz), u_sun.xyz));
 		turned = away;
-		dark = clamp(1.0 - 0.45 * u_sun.w / lum, 0.0, 0.6) * max(1.0 - sun, away);
+		// u_sun.w < 0: a sun of our own (the hangar's) says how much its shadows take.
+		float most = u_sun.w < 0.0 ? -u_sun.w : clamp(1.0 - 0.45 * u_sun.w / lum, 0.0, 0.6);
+		dark = most * max(1.0 - sun, away);
 #ifndef MODERN_MRT
 		vertex.xyz *= 1.0 - dark;
 		dark = 0.0;

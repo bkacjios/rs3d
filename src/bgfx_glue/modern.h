@@ -116,6 +116,7 @@ typedef struct ModernRt {
     s32 root[MODERN_RT_GROUPS];        // node of each group's hierarchy; -1: none (no triangles or no sun)
     u8  lit[MODERN_RT_GROUPS];         // the group has a sun: its shadows are drawn
     f32 reach[MODERN_RT_GROUPS];       // > 0: only what is nearer shadows (modern_RtNoteSun); 0 all
+    f32 dark[MODERN_RT_GROUPS];        // > 0: how much a shadow takes of what its artist lit; 0: down to the terrain's
     f32 toSun[MODERN_RT_GROUPS][3];    // view space
     f32 terrainLum;                    // the terrain's mean brightness, 0..1: what its colours are brought to (game_fs.sh)
     // The level's heights (World_GetHeight at every sample, 0.5 apart from the level box's corner): terrain shadows from
@@ -129,13 +130,14 @@ typedef struct ModernRt {
 } ModernRt;
 int  modern_RtShadows(void);   // the modern renderer draws ray-traced sun shadows: the game's own are left out
 void modern_RtNoteCamera(const HalMatrix* camera);   // hal_RenderView: the camera of the frame's next view; NULL: frame done
-void modern_RtNoteSun(const f32 along[3], f32 reach); // a sun of our own for the next view noted, which has none: the way
-                                                     // its light goes, in the world (the hangar, select_craft.c); only
-                                                     // what is nearer than reach shadows (> 0; 0: all)
+void modern_RtNoteSun(const f32 along[3], f32 reach, f32 dark);   // a sun of our own for the next view noted, which has
+                                                     // none: the way its light goes, in the world (the hangar,
+                                                     // select_craft.c); only what is nearer than reach shadows (> 0; 0:
+                                                     // all); its shadows take dark of what its artist lit (0..1)
 void modern_RtBegin(void);
 int  modern_RtGroup(void);                    // a new group, the triangles from now on in it; -1: no more groups
 void modern_RtSetSun(int group, const f32* toSun);
-void modern_RtSetReach(int group, f32 reach);
+void modern_RtSetReach(int group, f32 reach, f32 dark);   // only what is nearer shadows the group; dark: ModernRt.dark
 void modern_RtNoCast(const void* object);   // this frame the model casts no sun shadows (it takes them): the hangar's room
 int  modern_RtIsNoCast(const void* object);
 void modern_RtNoCastMatrix(const void* modelView);   // hal_DrawNodeList: a part of such a model is drawn with this matrix   // only what is nearer shadows the group (ModernRt.reach)

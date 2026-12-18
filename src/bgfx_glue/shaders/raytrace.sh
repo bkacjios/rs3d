@@ -2,7 +2,7 @@
 SAMPLER2D(s_rt, 2);
 uniform vec4 u_shadow;   // x 1: sun shadows fall on this draw; y texel of the first triangle; z root node of its group;
                          // w 1: it is terrain, lit by the sun here (game_fs.sh)
-uniform vec4 u_sun;      // xyz toward the sun, view space; w the terrain's mean brightness
+uniform vec4 u_sun;      // xyz toward the sun, view space; w the terrain's mean brightness, < 0: how much shadows take
 // The level's heights (modern_exec.c's RtHeights), 0.5 units apart from the level box's corner: terrain shadows.
 SAMPLER2D(s_heights, 3);
 uniform vec4 u_world[3];    // view -> world: rows of rotation and translation

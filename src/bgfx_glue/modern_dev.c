@@ -165,7 +165,8 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
     const s32 root = group >= 0 ? s_rt.root[group] : -1;
     const f32 shadow[4] = {group >= 0 ? 1.0f : 0.0f, (f32)s_rt.triBase, (f32)root, d && (d->shadowed & 0x80) ? 1.0f : 0.0f};
     const f32 sun[4] = {group >= 0 ? s_rt.toSun[group][0] : 0, group >= 0 ? s_rt.toSun[group][1] : 0,
-                        group >= 0 ? s_rt.toSun[group][2] : 0, s_rt.terrainLum};
+                        group >= 0 ? s_rt.toSun[group][2] : 0,
+                        group >= 0 && s_rt.dark[group] > 0.0f ? -s_rt.dark[group] : s_rt.terrainLum};
     const int heights = group >= 0 && s_rt.heightfield[group];
     static const f32 none[12] = {0};
     bgfx_set_uniform(s_uWorld, heights ? s_rt.toWorld[group] : none, 3);

@@ -179,6 +179,7 @@ static u32 s_cameraCount, s_viewOrdinal;
 static f32 s_cameraSun[RT_CAMERAS][3];   // modern_RtNoteSun: the way its light goes, in the world
 static u8 s_cameraHasSun[RT_CAMERAS];
 static f32 s_cameraReach[RT_CAMERAS], s_nextReach, s_viewReach;
+static f32 s_cameraDark[RT_CAMERAS], s_nextDark, s_viewDark;
 static f32 s_nextSun[3];
 // modern_RtNoCast: models that cast no shadows this frame, and the matrices their parts are drawn with (hal_DrawNodeList)
 #define RT_NO_CAST 64
@@ -273,7 +274,7 @@ static s32 RtGroup(void)
     memcpy(s_lastLens, s_viewLens, sizeof s_lastLens);
     if (s_viewHasSun && !modern_RtHasSun(s_viewGroup)) {
         modern_RtSetSun(s_viewGroup, s_viewSun);
-        modern_RtSetReach(s_viewGroup, s_viewReach);
+        modern_RtSetReach(s_viewGroup, s_viewReach, s_viewDark);
     }
     if (s_viewHasSun) {
         memcpy(s_lastSun, s_viewSun, sizeof s_lastSun);
@@ -1043,7 +1044,7 @@ static void BeginView(void)
     s_rtView = s_lightMode >= MODERN_LIGHT_RAYTRACED;
     s_viewGroup = -1;
     s_viewHasSun = 0;
-    s_viewReach = 0.0f;
+    s_viewReach = s_viewDark = 0.0f;
     memset(s_viewLens, 0, sizeof s_viewLens);
     s_viewHasCamera = s_viewOrdinal < s_cameraCount && s_viewOrdinal < RT_CAMERAS;
     if (s_viewHasCamera)
@@ -1059,6 +1060,7 @@ static void BeginView(void)
                 s_viewSun[k] = -d[k] / len;
             s_viewHasSun = 1;
             s_viewReach = s_cameraReach[s_viewOrdinal];
+            s_viewDark = s_cameraDark[s_viewOrdinal];
         }
     }
     s_viewOrdinal++;
@@ -1128,6 +1130,7 @@ void modern_RtNoteCamera(const HalMatrix* camera)
         s_cameraHasSun[s_cameraCount] = s_haveNextSun;
         memcpy(s_cameraSun[s_cameraCount], s_nextSun, sizeof s_nextSun);
         s_cameraReach[s_cameraCount] = s_haveNextSun ? s_nextReach : 0.0f;
+        s_cameraDark[s_cameraCount] = s_haveNextSun ? s_nextDark : 0.0f;
     }
     s_haveNextSun = 0;
     s_cameraCount++;
@@ -1153,10 +1156,11 @@ void modern_RtNoCastMatrix(const void* modelView)
         s_noCastMatrices[s_noCastMatrixCount++] = modelView;
 }
 
-void modern_RtNoteSun(const f32 along[3], f32 reach)
+void modern_RtNoteSun(const f32 along[3], f32 reach, f32 dark)
 {
     memcpy(s_nextSun, along, sizeof s_nextSun);
     s_nextReach = reach;
+    s_nextDark = dark;
     s_haveNextSun = 1;
 }
 

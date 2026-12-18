@@ -7,9 +7,10 @@
 #include "bgfx_glue/modern.h"
 // The hangar has no lights, its light and shade are painted in: for the sun shadows (lighting "ray traced") a light from
 // above, a little aslant. y goes down here (the crafts' shadows at 29.35 are under them). Only what is within 5 units
-// shadows: the crafts on the floor (they hover up to 3.35 over it, 3.6 along the light), not the roofs of the bays.
+// shadows: the crafts on the floor (they hover up to 3.35 over it, 3.6 along the light), not the roofs of the bays. Its
+// shadows take 55% of the light: the floor is darker than the terrain the shadows' brightness follows elsewhere.
 static const f32 s_hangarSun[3] = {0.35f, 1.0f, 0.25f};
-#define HANGAR_SUN() modern_RtNoteSun(s_hangarSun, 5.0f)
+#define HANGAR_SUN() modern_RtNoteSun(s_hangarSun, 5.0f, 0.55f)
 #else
 #define HANGAR_SUN() ((void)0)
 #endif

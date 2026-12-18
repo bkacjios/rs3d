@@ -29,7 +29,7 @@ static f32* s_texels;
 static u32 s_groupCount, s_groupFirst[MODERN_RT_GROUPS];
 static u8  s_groupSun[MODERN_RT_GROUPS];
 static f32 s_sun[MODERN_RT_GROUPS][3];
-static f32 s_reach[MODERN_RT_GROUPS];
+static f32 s_reach[MODERN_RT_GROUPS], s_dark[MODERN_RT_GROUPS];
 
 void modern_RtBegin(void)
 {
@@ -60,6 +60,7 @@ int modern_RtGroup(void)
     s_groupFirst[s_groupCount] = s_triCount;
     s_groupSun[s_groupCount] = 0;
     s_reach[s_groupCount] = 0.0f;
+    s_dark[s_groupCount] = 0.0f;
     return (int)s_groupCount++;
 }
 
@@ -69,9 +70,10 @@ void modern_RtSetSun(int group, const f32* toSun)
     s_groupSun[group] = 1;
 }
 
-void modern_RtSetReach(int group, f32 reach)
+void modern_RtSetReach(int group, f32 reach, f32 dark)
 {
     s_reach[group] = reach;
+    s_dark[group] = dark;
 }
 
 int modern_RtHasSun(int group)
@@ -188,11 +190,13 @@ int modern_RtBuild(ModernRt* out)
         out->root[g] = -1;
         out->lit[g] = 0;
         out->reach[g] = 0.0f;
+        out->dark[g] = 0.0f;
         if (g >= s_groupCount || !s_groupSun[g])
             continue;
         out->lit[g] = 1;   // the level's heights may shadow it, if no triangle does
         memcpy(out->toSun[g], s_sun[g], sizeof out->toSun[g]);
         out->reach[g] = s_reach[g];
+        out->dark[g] = s_dark[g];
         any = 1;
         const u32 first = s_groupFirst[g], end = g + 1 < s_groupCount ? s_groupFirst[g + 1] : s_triCount;
         if (end == first)
