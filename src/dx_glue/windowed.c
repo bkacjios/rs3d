@@ -86,7 +86,7 @@ static u32 s_winW, s_winH;               // size of the window, see windowed_Set
 static RECT s_lastDst;                   // where the picture was last shown
 static int s_clipped;
 #ifdef RE_ENHANCEMENTS
-enum { WM_CAPTURE = WM_APP + 1, WM_DISPLAY };
+enum { WM_CAPTURE = WM_APP + 1, WM_DISPLAY, WM_PLACECURSOR };
 static volatile int s_capture;           // a mission wants the mouse
 #else
 enum { s_capture = 1 };
@@ -104,6 +104,8 @@ static int s_startMaximized;
 static volatile LPARAM s_client;         // newest client area of the window, as in WM_SIZE; not of the full screen
 static volatile DWORD s_clientTime;
 static volatile int s_sizing, s_maximized;
+static volatile LONG s_keepX, s_keepY;   // the cursor's place in the client area (1/65536) while the display changes
+static volatile DWORD s_keepTime;        // when that change began; 0: none
 #endif
 static CRITICAL_SECTION s_lock;          // s_front against the WM_PAINT repaint on the window thread
 
@@ -164,9 +166,47 @@ int windowed_ClientSize(u32* w, u32* h)
     return 1;
 }
 
+// A change of the resolution leaves the cursor at the same pixel of the desktop, somewhere else on the picture, and the
+// shell's cursor would follow it there. KeepCursor notes where it is on the client area; until PlaceCursor puts it there
+// again in the new one, windowed_CursorPos does not report it. The note lapses after 2 s, as when exclusive mode is refused.
+static void KeepCursor(void)
+{
+    POINT p;
+    RECT r;
+    if (!s_hwnd || GetForegroundWindow() != s_hwnd || !GetCursorPos(&p) || !ScreenToClient(s_hwnd, &p) ||
+        !GetClientRect(s_hwnd, &r) || !PtInRect(&r, p))
+        return;
+    s_keepX = MulDiv(2 * p.x + 1, 32768, r.right);   // the middle of the pixel
+    s_keepY = MulDiv(2 * p.y + 1, 32768, r.bottom);
+    s_keepTime = GetTickCount() | 1;
+}
+
+static int Keeping(void)
+{
+    const DWORD since = s_keepTime;
+    return since && GetTickCount() - since < 2000;
+}
+
+static void PlaceCursor(void)
+{
+    RECT r;
+    if (!Keeping()) {
+        s_keepTime = 0;
+        return;
+    }
+    if (GetClientRect(s_hwnd, &r) && !IsRectEmpty(&r)) {
+        POINT p = {MulDiv(s_keepX, r.right, 65536), MulDiv(s_keepY, r.bottom, 65536)};
+        if (ClientToScreen(s_hwnd, &p))
+            SetCursorPos(p.x, p.y);
+    }
+    s_keepTime = 0;
+}
+
 // Any thread. The window thread does it.
 void windowed_SetDisplay(int display)
 {
+    if (display != s_display)
+        KeepCursor();
     s_display = display;
     if (display != DISPLAY_WINDOW)
         s_altEnter = display;
@@ -217,7 +257,9 @@ void windowed_ExclusiveState(int state)
         return;
     }
     s_exclusive = state;
-    if (!state) {
+    if (state)
+        PostMessageA(s_hwnd, WM_PLACECURSOR, 0, 0);   // in the resolution of exclusive mode
+    else {
         s_exclusiveSize = 0;                // ApplyDisplay starts it again if it should be
         PostMessageA(s_hwnd, WM_DISPLAY, 0, 0);
     }
@@ -418,6 +460,8 @@ static void ApplyDisplay(void)
     }
     SetRectEmpty(&s_lastDst);   // paint the bars again
     InvalidateRect(s_hwnd, NULL, TRUE);
+    if (!exclusive)                         // else once the render thread is in exclusive mode
+        PlaceCursor();
     s_exclusiveSize = exclusive;            // last: the render thread may start at once
     re_Log("windowed: %s\n", display == DISPLAY_WINDOW ? "window" : exclusive ? "exclusive full screen" :
                              s_switched[0] ? "full screen" : "borderless");
@@ -433,6 +477,9 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         return 0;
     case WM_DISPLAY:
         ApplyDisplay();
+        return 0;
+    case WM_PLACECURSOR:
+        PlaceCursor();
         return 0;
 #endif
     case WM_PAINT: {
@@ -714,7 +761,7 @@ int windowed_CursorPos(s32* x, s32* y, s32* w, s32* h, int* inside)
 {
     POINT p;
     RECT r;
-    if (!s_hwnd || GetForegroundWindow() != s_hwnd || !GetCursorPos(&p) || !ScreenToClient(s_hwnd, &p) ||
+    if (!s_hwnd || Keeping() || GetForegroundWindow() != s_hwnd || !GetCursorPos(&p) || !ScreenToClient(s_hwnd, &p) ||
         !GetClientRect(s_hwnd, &r) || IsRectEmpty(&r))
         return 0;
     *x = p.x;
