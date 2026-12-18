@@ -425,7 +425,7 @@ Source: src/craft/cockpit.c (0x40d660..0x40e38b), types in `src/craft/cockpit_vi
 
 ## Camera (src/main/camera.c)
 
-Build with `-DRE_ORIGINAL_CAMERA` for the original camera code (both fixes off).
+Both fixes are `RE_FIXES` only; without it the camera code is the original.
 
 The rest of the camera code (look-at, ground clearance, target ref, set-up, hand-off, mode
 switch, look input, view keys, orbit, free look, clip to world, tracking, death/explode views,
@@ -514,7 +514,7 @@ involved; it is pure frame-time dependence.
 
 Fix (src/main/camera.c, `Camera_ChaseStep`, marked `FIX (not original)`): `minDt = dt` every
 frame (no ratchet, no sub-step) and the dead band is a rate (`0.3 * dt`, = 0.01 at 30 Hz). At a
-steady 30 Hz the result is identical to the original. Build with `-DRE_ORIGINAL_CAMERA` for the
+steady 30 Hz the result is identical to the original. `RE_FIXES` only; without it, the
 original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
 
 ## AI (src/ai)

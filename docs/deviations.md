@@ -20,6 +20,7 @@ but the older release 1.0: see `docs/versions.md`.
 | A long install folder overflows an 80-byte path, as GOG's default folder does (`CD_VerifyDisc`) | 128 bytes | `RE_FIXES` |
 | The car cheat `KOELSCH` cannot be typed: the box fills with `-`, the code wants `_` (`Cheat_FindCode`) | `KOELSCH---` works | `RE_FIXES` |
 | Typed characters can get lost (`KbdMod_TranslateKey`) | they are not | `RE_FIXES` |
+| Above 30 fps the chase camera falls behind the craft and rolls faster (`src/main/camera.c`) | same as at 30 fps at any frame rate | `RE_FIXES` |
 | The timer jumps around with `setjmp`/`longjmp`, once into a buffer that was never saved (`Timer_DispatchDeferred`) | plain code without jumps | `RE_FIXES` |
 | Some values are read before they are set, so they hold leftover garbage. Most of these cases never happen in play; where they do, the original can crash | set to 0 or empty | `RE_FIXES` |
 
@@ -30,8 +31,6 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 
 ## Different in every build
 
-- **Chase camera**: speed and look-back no longer depend on the frame rate (`src/main/camera.c`). Build with
-  `-DCMAKE_C_FLAGS=-DRE_ORIGINAL_CAMERA` for the original.
 - **Random seed** (`Insane_Random`): the original adds a leftover stack value that cannot be reproduced. Here it is fixed.
 - **Leftover values that are never used** get a fixed value instead of garbage, for example in `MemDebug_Realloc`,
   `Rle_GetByte`, `AnimFrame` init, `FettAnim_Draw`, `Game_GetSetting`, the World Devastator and the clippers. The game behaves

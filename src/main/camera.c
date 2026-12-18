@@ -48,7 +48,7 @@ static f32 Camera_ChaseStep(Camera* cam, f32* dtInOut)
     }
     HalVec3 target = m.t;
 
-#ifdef RE_ORIGINAL_CAMERA
+#ifndef RE_FIXES
     if (dt > cam->minDt && !X87IsZero(cam->minDt)) {
         // Move the extra time of this frame at the old speed.
         HalVec3 d = { target.x - cam->pos.x, target.y - cam->pos.y, target.z - cam->pos.z };
@@ -66,8 +66,8 @@ static f32 Camera_ChaseStep(Camera* cam, f32* dtInOut)
     // dead band as a rate (0.3 units/s, i.e. 0.01 per frame at 30 Hz). The original ratchets
     // cam->minDt down to the shortest frame ever seen and integrates the controller with it,
     // which makes the camera fall behind the craft at frame rates above 30 Hz (see above).
-    // Identical to the original at a steady 30 Hz. Build with -DRE_ORIGINAL_CAMERA for the
-    // original behaviour.
+    // Identical to the original at a steady 30 Hz. RE_FIXES only; without it the original
+    // behaviour.
     cam->minDt = dt;
     const f32 deadBand = 0.3f * dt;
 #endif
@@ -265,7 +265,7 @@ static void Camera_RotateView(Camera* cam, HalMatrix* rot)
 // rolls in faster the higher the frame rate.
 static f32 Camera_PerFrameFraction(f32 k, f32 dt)
 {
-#ifdef RE_ORIGINAL_CAMERA
+#ifndef RE_FIXES
     (void)dt;
     return k;
 #else
