@@ -1100,6 +1100,11 @@ RE_FUNC(0x0043C1D9, void, __cdecl,    Demo_NextIndex, ());
 
 #ifdef RE_EDITOR
 // -editor: no front end; one level after the other as the editor asks (src/editor/editor.c), until it lets go.
+// It runs inside the shell (ApplicationRun), whose cursor timer (Pcvidi.c Sprite_TimerProc) still draws into the menu
+// picture and shows it. The mode change replaces that picture (modern_SetMode): under the video mutex the timer takes,
+// so that it does not draw into or show the old one meanwhile.
+void Video_EditorHold(void);      // Pcvidi.c
+void Video_EditorRelease(void);
 static void GameLoop_Editor(void)
 {
     editor_SetupPilot();
@@ -1115,9 +1120,11 @@ static void GameLoop_Editor(void)
         App_SetDisplayMode(0);
         Demo_RequestStop_();
         Main_Nop();
+        Video_EditorHold();
         gsys_ChangeMode(((void*)(g_AppDescriptorRaw + 0x10)),
                         ((void*)(g_AppDescriptorRaw + 0x2c)),
                         ((void*)(g_AppDescriptorRaw + 0x1c)));
+        Video_EditorRelease();
         editor_BeforeLoad();
         g_LevelResGroup = gsys_RegisterResource("data");
 #ifndef RE_V10

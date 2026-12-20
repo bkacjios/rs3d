@@ -196,6 +196,21 @@ void __cdecl Video_Unlock(const char *who)
 }
 RE_HOOK(0x004E78AC, Video_Unlock);
 
+#ifdef RE_EDITOR
+// main/GameLoop.c GameLoop_Editor: the mode change under the video mutex, without the frame buffer lock of Video_Lock
+void Video_EditorHold(void)
+{
+    if (g_videoMutex)
+        WaitForSingleObject(g_videoMutex, INFINITE);
+}
+
+void Video_EditorRelease(void)
+{
+    if (g_videoMutex)
+        ReleaseMutex(g_videoMutex);
+}
+#endif
+
 // @ 0x004e78ea  Video_IsSurfaceLocked
 s32 __cdecl Video_IsSurfaceLocked(void) { return g_videoSurfaceLocked; }
 RE_HOOK(0x004E78EA, Video_IsSurfaceLocked);
