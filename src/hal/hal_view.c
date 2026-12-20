@@ -11,6 +11,7 @@
 #endif
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
+RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
 RE_FUNC(0x0056BEF0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
 RE_FUNC(0x0056BF40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
@@ -297,6 +298,11 @@ u8 __fastcall hal_RenderView(HalView* view)
 
     HalDLBlock* blk = hal_DLAllocBlock();
     u8* dl = blk->data;
+#ifdef RE_FIXES
+    // The only entry of the list taken without the check the others make: a full list was written one past its end.
+    if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
+        hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal_view.c", __LINE__);
+#endif
     HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
     e->dl = dl;
     e->modelView = NULL;

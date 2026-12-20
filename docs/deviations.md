@@ -17,6 +17,10 @@ but the older release 1.0: see `docs/versions.md`.
 |---|---|---|
 | Menus write past the end of the screen after a won mission; the game can crash (`d3d_LockFrameBuffer`) | write in the right place | `RE_FIXES` or `RE_GOG` |
 | A busy frame writes matrices past the end of the 24 KB frame matrix pool and damages the heap; the game crashes later, often somewhere unrelated (`hal_DrawNodeList`, `hal_RenderView`). Wide screens make it likelier: more of the scene is drawn | pools of 384 KB, checked: what does not fit is left out of the frame, logged once | `RE_FIXES` |
+| A very wide screen or field of view makes the visible-cell grid wider than its 64 (`RE_ENHANCEMENTS`: 128) columns and rows; nothing checks, and the grid is written past its end (`World_CullCells`) | the view's far corners stay within half a grid of the eye: only the farthest edge cells are left out | `RE_FIXES` |
+| Freeing a dynamic light that got no map nodes, while the node pool is still empty, writes node 0xffff, far past the pool (`DLight_FreeNodes`) | not written | `RE_FIXES` |
+| The water sample buffers hold one block per shore cell, but off-map copies of edge tiles take blocks too; nothing checks the end (`Water_DrawTile`) | past the end, a spare block (waves on those tiles may be off) | `RE_FIXES` |
+| `hal_RenderView` adds to the solid list without the check every other caller makes: a full list is written one past its end | the same assert as the others | `RE_FIXES` |
 | Asks for the CD (`CD_VerifyDisc`) | no CD check | `RE_GOG` |
 | A long install folder overflows an 80-byte path, as GOG's default folder does (`CD_VerifyDisc`) | 128 bytes | `RE_FIXES` |
 | The car cheat `KOELSCH` cannot be typed: the box fills with `-`, the code wants `_` (`Cheat_FindCode`) | `KOELSCH---` works | `RE_FIXES` |

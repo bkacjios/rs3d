@@ -560,6 +560,10 @@ static void DLight_FreeNodes(DLightVars* v)
             nodes[g_MapNodeFree].prev = n;
         g_MapNodeFree = n;
     }
+#ifdef RE_FIXES
+    // A light that found the pool empty has no nodes: with the pool still empty this wrote node 0xffff, far past it.
+    if (g_MapNodeFree != 0xffff)
+#endif
     nodes[g_MapNodeFree].prev = 0xffff;
 }
 

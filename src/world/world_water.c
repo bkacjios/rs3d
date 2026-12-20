@@ -168,6 +168,9 @@ RE_HOOK(0x004D9CEB, World_GetTexAnim);
 #define g_WaterBufs        RE_ARRAY(0x00652E58, s8*)     // [frame] per-frame sample buffers
 #define g_WaterBufUsed     RE_GLOBAL(0x00652D38, s32)    // 25-byte blocks used this frame
 #define g_WaterBufMax      RE_GLOBAL(0x00652ECC, s32)    // most blocks ever used
+#ifdef RE_FIXES
+static s32 s_waterBufBlocks;                              // blocks in each of g_WaterBufs (Water_Init)
+#endif
 
 // Fields of a CachedTile (tile_cache.c) used here.
 #define TILE_HEIGHTS(t)    (*(u16*)((u8*)(t) + 0x0a))   // five u16 at +0x0a..+0x13
@@ -195,7 +198,15 @@ void __cdecl Water_DrawTile(void* tile)
             dst[i] = ((const u16*)(tmpl + 0x0a))[i];
         return;
     }
+#ifdef RE_FIXES
+    // The buffers hold one block per shore cell of the map, but the off-map copies of edge tiles and a second view take
+    // blocks too, and nothing checked the end. Past it the tile gets a spare block (shared: its waves may be off).
+    static s8 s_spare[2][5 * 5];
+    s8* out = g_WaterBufUsed < s_waterBufBlocks ? g_WaterBufs[g_WaterFrame] + g_WaterBufUsed * 5 * 5
+                                                : s_spare[g_WaterFrame & 1];
+#else
     s8* out = g_WaterBufs[g_WaterFrame] + g_WaterBufUsed * 5 * 5;
+#endif
     const s8* ground = Water_TileSamples(tile);
     const s8* water = &g_WaterHeights[g_WaterFrame * 0x78 + Water_Parity(tile) * 0x1e];
     for (s32 i = 0; i < 0x19; i++)
@@ -280,6 +291,9 @@ void __cdecl Water_Init(WorldMap* map, s32 numRecs)
                 shore++;
         }
     }
+#ifdef RE_FIXES
+    s_waterBufBlocks = shore;
+#endif
     if (shore > 0) {
         g_WaterBufs[0] = gsys_malloc(shore * 25, 0);
         if (g_WaterBufs[0] == NULL)

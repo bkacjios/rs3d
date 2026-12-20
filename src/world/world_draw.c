@@ -125,6 +125,24 @@ RE_HOOK(0x004D5B20, World_ClipSpan);
 // columns and rows.
 void __cdecl World_CullCells(HalVec3* pts)
 {
+#ifdef RE_FIXES
+    // A very wide screen or field of view makes the pyramid wider than the grid, which was written past its end.
+    // Corners more than half a grid from the eye (pts[0]) are pulled in: only the farthest edge cells are lost.
+    HalVec3 inside[5];
+    const f32 reach = (GRID_PITCH - 2) / 2;
+    for (s32 i = 0; i < 5; i++) {
+        inside[i] = pts[i];
+        if (inside[i].x > pts[0].x + reach)
+            inside[i].x = pts[0].x + reach;
+        else if (inside[i].x < pts[0].x - reach)
+            inside[i].x = pts[0].x - reach;
+        if (inside[i].z > pts[0].z + reach)
+            inside[i].z = pts[0].z + reach;
+        else if (inside[i].z < pts[0].z - reach)
+            inside[i].z = pts[0].z - reach;
+    }
+    pts = inside;
+#endif
     volatile f32 scale = 512.0f / g_WorldMap.heightScale;
     f32 minX = pts[0].x, maxX = minX;
     f32 minZ = pts[0].z, maxZ = minZ;
