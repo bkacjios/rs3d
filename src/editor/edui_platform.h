@@ -16,6 +16,7 @@ typedef struct RECT { LONG left, top, right, bottom; } RECT;
 typedef pthread_mutex_t CRITICAL_SECTION;
 
 extern "C" void linux_WindowPixels(int* w, int* h);   // linux/window.c
+extern "C" float linux_WindowScale(void);              // linux/window.c: the display's scale, 1 for 100 %
 
 static inline void InitializeCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_init(cs, NULL); }
 static inline void EnterCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_lock(cs); }

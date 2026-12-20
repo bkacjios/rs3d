@@ -140,6 +140,12 @@ void linux_WindowPixels(int* w, int* h)   // editor/edui_platform.h
     *h = s_height;
 }
 
+float linux_WindowScale(void)   // editor/edui_platform.h: the desktop's scale, as Windows' dpi / 96
+{
+    const float s = s_window ? SDL_GetWindowDisplayScale(s_window) : 0;
+    return s > 0 ? s : 1;
+}
+
 // Game thread. New pictures for each step of a change would be slow: until it is over the old ones are stretched.
 int windowed_ClientSize(u32* w, u32* h)
 {

@@ -238,6 +238,10 @@ float s_scale = 0;          // what the style is scaled by now
 
 float WindowScale(HWND hwnd)
 {
+#ifndef _WIN32
+    (void)hwnd;
+    const float s = linux_WindowScale();
+#else
     typedef UINT(WINAPI * GetDpiForWindowFn)(HWND);
     static GetDpiForWindowFn getDpi = (GetDpiForWindowFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"),
                                                                                   "GetDpiForWindow");
@@ -250,6 +254,7 @@ float WindowScale(HWND hwnd)
         ReleaseDC(NULL, dc);
     }
     const float s = dpi ? dpi / 96.0f : 1.0f;
+#endif
     return s < 1.0f ? 1.0f : s > 4.0f ? 4.0f : s;
 }
 
