@@ -1,6 +1,12 @@
 // world.c, third part (0x004d72e8..0x004d8947): loading the level map.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "tile_local.h"
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+#include "bgfx_glue/modern.h"
+#endif
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 
 RE_FUNC(0x0059E470, int, __cdecl, wl_sprintf, (char* out, const char* fmt, ...));
 RE_FUNC(0x0059E410, void*, __cdecl, wl_memset, (void* dst, int c, u32 n));
@@ -186,6 +192,11 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
         }
         if (pass == 0) {
             World_InitMapNodes(numNodes + g_WorldMaxTiles + wl_LevelConst2000());
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+            if (numNodes + g_WorldMaxTiles + wl_LevelConst2000() > 0x7fff)   // node numbers have 15 bits
+                re_Log("far view: %d map nodes, more than there are numbers for\n",
+                       (int)(numNodes + g_WorldMaxTiles + wl_LevelConst2000()));
+#endif
             if (numNodes == 0)
                 break;
         }
@@ -341,6 +352,14 @@ RE_HOOK(0x004D72E8, World_FlattenTiles);
 // the canopy reflection map, fog and view distances.
 void __cdecl World_Init(s32 maxTiles)
 {
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+    if (maxTiles < FAR_VIEW_TILES && (g_modernOptions.farView
+#ifdef RE_EDITOR
+                                      || editor_Enabled()
+#endif
+                                      ))
+        maxTiles = FAR_VIEW_TILES;          // Far view's tiles (world_pc.c); as many as the cache's u16 numbers allow
+#endif
     g_WorldMaxTiles = (u16)maxTiles;
     s32 levelChar = g_CurrentLevel < 10 ? g_CurrentLevel + '0' : g_CurrentLevel + ('a' - 10);
     wl_sprintf(g_WorldName, "level/lv_%c", levelChar);

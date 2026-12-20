@@ -56,8 +56,9 @@ enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC,
 // On the CPU, per vertex or pixel on the GPU, or per pixel with ray-traced sun shadows (modern_rt.c)
 enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHT_RAYTRACED, MODERN_LIGHT_RAYTRACED_AO,
        MODERN_LIGHTS };   // RAYTRACED_AO: RAYTRACED and ambient occlusion
-typedef struct ModernOptions { u8 samples, filter, lighting; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
+typedef struct ModernOptions { u8 samples, filter, lighting, farView; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
 extern ModernOptions g_modernOptions;
+enum { FAR_VIEW_TILES = 6000 };                         // world_load.c: the tile cache with Far view (the game's: 2048)
 void modern_LoadOptions(void);
 int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video page; -1: none
 void modern_ForgetDevice(void);                         // it does not work

@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+FILE* re_fopen(const char* path, const char* mode);   // linux/files.c: the game's Windows paths
+#define fopen re_fopen
+#endif
 
 #include "re/hook.h"
 #include "re/mods.h"
@@ -64,6 +68,8 @@ static int s_numInst;
 EdState* ed_State(void) { return &s_ed; }
 int editor_Enabled(void) { return s_enabled; }
 int editor_Editing(void) { return s_editing; }
+volatile int ed_farView;
+int editor_FarView(void) { return ed_farView && s_editing; }
 const char* ed_LevelName(int level) { return level >= 0 && level < ED_LEVELS ? kLevelNames[level] : "?"; }
 static char LevelChar(int level) { return (char)(level < 10 ? '0' + level : 'a' + level - 10); }
 

@@ -27,6 +27,7 @@ void editor_BeforeLoad(void);               // the mod folders for this load
 void editor_LevelLoaded(void);              // after GameLoop_Init
 void editor_LevelUnloading(void);           // before GameLoop_Shutdown
 int  editor_Editing(void);                  // in edit mode with a level loaded (any thread)
+int  editor_FarView(void);                  // editing with Far view on: the terrain as far as it can go, the fog with it (any thread)
 void editor_AfterCamera(void);              // GameLoop_Run, after Camera_Frame: the editor's view
 void editor_Draw(void* drawMsg);            // GameLoop_Run, the draw phase: the actors' models
 void editor_Frame(float dt);                // GameLoop_Run, end of the frame: the user interface
@@ -36,6 +37,7 @@ int  editor_SceneRect(int* x, int* y, int* w, int* h);   // render thread: where
 int  editor_WndProc(void* hwnd, unsigned msg, unsigned wParam, long lParam);   // window thread: 1 = eaten
 
 // ---- for editor_ui.cpp ----
+extern volatile int ed_farView;            // the Far view toggle
 typedef struct EdCamera {
     float pos[3];
     float yaw, pitch;                       // degrees; yaw 0 looks along +z, pitch > 0 up

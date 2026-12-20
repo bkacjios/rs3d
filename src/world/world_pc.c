@@ -3,6 +3,11 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "re/hook.h"
 #include "main/extern.h"
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+#include <math.h>
+#include "world/tile_local.h"
+int modern_FarView(void);   // bgfx_glue/modern_options.c: the video page's Far view, or the editor's
+#endif
 
 RE_FUNC(0x0059E470, int, __cdecl, wpc_sprintf, (char* out, const char* fmt, ...));
 RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
@@ -30,6 +35,27 @@ u32 __cdecl World_GetTexAnim(s32 i, u16** frames);     // world_water.c
 // setting; below LowY: the far one; otherwise interpolated (as written this only happens when
 // HighY == LowY == height). Level 10 always uses 22. The fog distance squared is 0 on levels
 // 2 and 19.
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+// Far view (the video page, or the level editor's toggle): the longest view distance (in cells) whose pyramid still fits the grid (GRID_PITCH) and whose
+// cells the tile cache can hold, as World_Draw builds it (world_draw.c): edges of reach = dist * g_ViewScale /
+// cos(fov / 2), the sides widened by the aspect ratio. Never more than the map's diagonal.
+static f32 FarDist(const void* view)
+{
+    const double fov = (*(const f32*)((const u8*)view + 0x20) + 4.0) * 3.14159265 / 180.0;
+    const double wide = RE_GLOBAL(0x007907e8, f32) * 0.75 > 1.0 ? RE_GLOBAL(0x007907e8, f32) * 0.75 : 1.0;   // g_halAspect
+    const double side = 4.0 * g_ViewScale * wide * tan(fov / 2) / 3.0;   // tan of the half width
+    double reach = (GRID_PITCH - 8) / (2.0 * wide);          // the corners lie within reach * wide of the eye
+    const double byTiles = sqrt(0.5 * g_WorldMaxTiles / (side > 0.1 ? side : 0.1));
+    if (byTiles < reach)
+        reach = byTiles;
+    const double diag = sqrt((double)g_WorldMap.width * g_WorldMap.width + (double)g_WorldMap.height * g_WorldMap.height);
+    if (diag > 0 && diag < reach)
+        reach = diag;
+    const f32 dist = (f32)(reach * cos(fov / 2) / (g_ViewScale > 0 ? g_ViewScale : 1.0f));
+    return dist > g_WorldViewDist ? dist : g_WorldViewDist;
+}
+#endif
+
 void __cdecl World_UpdateLod(void* view)
 {
     f32 y = *(f32*)(wpc_Viewport0Cam + 0x50);
@@ -45,6 +71,10 @@ void __cdecl World_UpdateLod(void* view)
     }
     if (wpc_CurrentLevel == 10)
         g_WorldViewDist = 22.0f;
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+    if (modern_FarView() && wpc_CurrentLevel != 10)
+        g_WorldViewDist = FarDist(view);
+#endif
     if (wpc_CurrentLevel == 2 || wpc_CurrentLevel == 0x13) {
         g_WorldFogDist2 = 0.0f;
     } else {

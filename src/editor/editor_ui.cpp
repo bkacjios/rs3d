@@ -1352,6 +1352,13 @@ void SceneToolbar(float x, float y, float w, float h)
         modern_noFog = !fog;
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The level's fog in the scene (Play always has it)");
+    ImGui::SameLine();
+    bool far = ed_farView != 0;
+    if (ToggleButton("Far view", &far))
+        ed_farView = far;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The terrain as far as the engine can draw it (about three times the game's distance), the fog "
+                          "moved out with it (Play keeps the game's)");
 
     // right: from the right edge leftwards
     static const char* shading[] = {"Final image", "Light sources", "Light sources (no terrain)", "Shadows and AO",

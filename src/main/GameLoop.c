@@ -7,6 +7,10 @@
 #include "gsys/input.h"
 #include "main/game.h"
 #include "dx_glue/windowed.h"
+#if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
+void L3d_DrawFarScenery(void* draw);   // world/l3d.c
+void L3d_FreeFarScenery(void);
+#endif
 #ifdef RE_EDITOR
 #include "editor/editor.h"
 #endif
@@ -557,6 +561,12 @@ void __cdecl GameLoop_Run()
 #ifdef RE_EDITOR
             editor_Draw(&draw);             // every actor's model where the editor has it
 #endif
+#if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
+#ifdef RE_EDITOR
+            if (!editor_Editing())          // it draws them all itself
+#endif
+            L3d_DrawFarScenery(&draw);      // Far view: the buildings beyond the spawn range (world/l3d.c)
+#endif
             if (g_DrawPlayerList == 1 && g_WorldNodeId != 0xffff)
                 msg_SendToList(g_WorldNodeId, 4, &draw);
 
@@ -887,6 +897,9 @@ void __cdecl GameLoop_Shutdown()
     Audio_RemoveListener();
     Audio_Shutdown();
     TexAnim_Shutdown();
+#if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
+    L3d_FreeFarScenery();
+#endif
     Model_FreeAll();
     Node_ShutdownPool();
     L3d_Free();

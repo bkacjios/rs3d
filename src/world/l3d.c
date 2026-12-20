@@ -9,6 +9,7 @@
 #include "main/sfx.h"
 #include "main/frame_step.h"
 #include "world_local.h"
+#include <string.h>
 
 #define g_LevelActorTab   RE_GLOBAL(0x00704040, u8*)     // g_LevelActors (Objects/objects.h)
 #define g_TrigGridX       RE_GLOBAL(0x00704044, f32)     // world x of cell column 0
@@ -855,3 +856,116 @@ s32 __cdecl WorldActor_Handler(GameObj* obj, s16 msg, void* data)
     return 1;
 }
 RE_HOOK(0x004CC0FC, WorldActor_Handler);
+
+// ---- Far view: scenery beyond the spawn range ----------------------------------------------------------------------
+//
+// RE_ENHANCEMENTS, RE_MODERN_RENDERER: the level's actors exist only within 12 trigger cells (48 units) of the viewer
+// (L3d_InRange2D); the game's view ends about there. With Far view (bgfx_glue/modern_options.c) the terrain reaches
+// further, and the scenery waiting in the trigger grid out there (buildings, rocks: Actor_IsScenery, with its spawn
+// condition holding) is drawn as models alone, as its handler would place them. Nothing is created: no objects, no
+// collisions, nothing in the game changes. Nearer, the actor spawns as always and its node leaves the grid.
+#if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
+int modern_FarView(void);                                   // bgfx_glue/modern_options.c
+s32 Actor_IsScenery(void* actor);                           // Objects/WorldObjects.c
+
+typedef struct FarModel {
+    void*      actor;                   // NULL: free slot
+    ModelInst* inst;                    // NULL: no model
+    ObjFrame   frame;                   // pos only, as WorldActor_Handler
+    f32        radius;
+} FarModel;
+enum { FAR_SLOTS = 4096 };              // open addressing on the actor's address
+static FarModel s_farModels[FAR_SLOTS];
+
+// The model of an actor as its handler makes it: WorldActor_Handler, or Frame_SetRotation and Frame_ToMatrixScaled
+// for Destroyable_Handler and NonDestructible_Handler.
+static void FarMake(FarModel* f, ObjectActor* a)
+{
+    const u16 type = *(u16*)a;
+    const int placed = type == 0x14 || type == 0x33 || type == 0x36 || type == 0x44 || type == 0x4b || type == 0x4f;
+    f->actor = a;
+    f->inst = NULL;
+    if ((!placed && (a->flags & OBJACTOR_NO_MODEL)) || a->model.ptr == NULL)
+        return;
+    ModelInst* inst = l3d_ModelCreateInst(a->model.ptr);
+    if (inst == NULL)
+        return;
+    inst->flags |= INSTF_KEEP_SPHERE;
+    memset(&f->frame, 0, sizeof f->frame);
+    f->frame.pos = a->rec.pos;
+    HalMatrix* m = (HalMatrix*)((u8*)inst + 0x28);
+    if (placed) {
+        Frame_SetRotation(&f->frame, a->euler.x, a->euler.y, a->euler.z);
+        Frame_ToMatrixScaled(m, &f->frame, &a->scale);
+    } else {
+        hal_MtxSetRotX(m, a->euler.x);
+        hal_MtxRotateY(m, a->euler.y);
+        hal_MtxRotateZ(m, a->euler.z);
+        l3d_MtxPreScale(m, a->scale.x, a->scale.y, a->scale.z);
+        l3d_MtxAddTranslation(m, f->frame.pos.x, f->frame.pos.y, f->frame.pos.z);
+    }
+    f->radius = ((ModelDef*)inst->def)->sphereScale * WorldActor_MaxScale(inst, &a->scale);
+    f->inst = inst;
+}
+
+static FarModel* FarFind(void* actor)
+{
+    u32 h = ((u32)(uintptr_t)actor >> 2) * 2654435761u;
+    for (u32 i = 0; i < FAR_SLOTS; i++) {
+        FarModel* f = &s_farModels[(h + i) % FAR_SLOTS];
+        if (f->actor == actor)
+            return f;
+        if (f->actor == NULL) {
+            FarMake(f, actor);
+            return f;
+        }
+    }
+    return NULL;                        // full: not drawn
+}
+
+// GameLoop_Run, the draw phase, after the objects: `draw` is the viewport's draw message.
+void L3d_DrawFarScenery(void* draw)
+{
+    if (!modern_FarView() || l3d_FrontendMode != 0 || g_TrigGrid == NULL)
+        return;
+    void* view = *(void**)draw;
+    const f32 zFar = *(f32*)((u8*)view + 0x28);
+    const f32* eye = L3d_ViewerPos();
+    const f32 reach = zFar / TRIG_CELL + 1.0f;
+    const f32 gx = (eye[0] - g_TrigGridX) / TRIG_CELL, gz = (eye[2] - g_TrigGridZ) / TRIG_CELL;
+    const s32 x0 = L3d_Cell((long double)gx - reach, g_TrigGridW), x1 = L3d_Cell((long double)gx + reach, g_TrigGridW);
+    const s32 z0 = L3d_Cell((long double)gz - reach, g_TrigGridH), z1 = L3d_Cell((long double)gz + reach, g_TrigGridH);
+    // The cells L3d_UpdateTriggersAt scans, [-10, +10) around the viewer: only there does an actor within range spawn.
+    // Beyond them it waits in the grid even within L3d_InRange2D's 12 cells, and is drawn here.
+    const s32 sx0 = L3d_Cell((long double)gx - TRIG_REACH, g_TrigGridW), sx1 = L3d_Cell((long double)gx + TRIG_REACH, g_TrigGridW);
+    const s32 sz0 = L3d_Cell((long double)gz - TRIG_REACH, g_TrigGridH), sz1 = L3d_Cell((long double)gz + TRIG_REACH, g_TrigGridH);
+    for (s32 z = z0; z <= z1; z++) {
+        for (s32 x = x0; x <= x1; x++) {
+            const int scanned = x >= sx0 && x < sx1 && z >= sz0 && z < sz1;
+            for (u16 n = g_TrigGrid[z * g_TrigGridW + x]; n != 0xffff; n = g_MapNodes[n].next) {
+                MapNode* node = &g_MapNodes[n];
+                void* actor = node->data;
+                if (node->kind != MAPNODE_TRIGGER || *(u16*)actor == 0xffff)
+                    continue;
+                const f32* pos = (const f32*)((u8*)actor + 0x10);
+                if ((scanned && L3d_InRange2D(eye, pos)) || !Actor_IsScenery(actor) || !Actor_CheckSpawnCondition(actor))
+                    continue;                // it spawns this frame
+                FarModel* f = FarFind(actor);
+                if (f != NULL && f->inst != NULL)
+                    l3d_ModelDraw(view, f->inst, &f->frame, f->radius);
+            }
+        }
+    }
+}
+
+// GameLoop_Shutdown, before the models go.
+void L3d_FreeFarScenery(void)
+{
+    for (u32 i = 0; i < FAR_SLOTS; i++) {
+        if (s_farModels[i].inst != NULL)
+            l3d_ModelFreeInst(s_farModels[i].inst);
+        s_farModels[i].actor = NULL;
+        s_farModels[i].inst = NULL;
+    }
+}
+#endif

@@ -106,7 +106,7 @@ enum { MAPNODE_TILE = 0, MAPNODE_LIGHT = 1, MAPNODE_STATIC_LIGHT = 2 };   // Map
 #define g_MapFile        RE_GLOBAL(0x00703F40, MapFile*)    // the level map resource (world_load.c)
 #define g_CurrentLevel   RE_GLOBAL(0x00704264, s32)         // 10 has no terrain
 #ifdef RE_ENHANCEMENTS
-#define GRID_PITCH 128      // the view pyramid of a wide screen covers more cells
+#define GRID_PITCH 256      // the view pyramid of a wide screen covers more cells, and Far view more again (world_pc.c)
 extern s16 g_SpanLeftWide[GRID_PITCH + 8], g_SpanRightWide[GRID_PITCH + 8];   // world_draw.c
 #define g_SpanLeft  g_SpanLeftWide
 #define g_SpanRight g_SpanRightWide

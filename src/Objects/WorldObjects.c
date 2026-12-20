@@ -308,6 +308,31 @@ u16 __cdecl Actor_Spawn(void* actor)
 }
 RE_HOOK(0x004C0CB6, Actor_Spawn);
 
+#if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
+// Far view (world/l3d.c): 1 for the actors Actor_Spawn makes into scenery that stands still and does nothing of itself
+// (WorldActor_Handler, Destroyable_Handler, NonDestructible_Handler): beyond the spawn range they are only drawn.
+s32 Actor_IsScenery(void* actor)
+{
+    switch (ActorType_Of(actor)) {
+    case ACTOR_DESTROYABLE:
+    case 0x33: case 0x36: case 0x44: case 0x4b: case 0x4f:
+        return 1;
+    case ACTOR_TIE_FIGHTER: case ACTOR_TIE_INTERCEPTOR: case ACTOR_TIE_BOMBER: case 0x29: case 0x43:
+    case ACTOR_GUN_TURRET: case ACTOR_MISSILE_TURRET: case 0x28: case 0x41: case 0x42:
+    case ACTOR_PROBE_DROID: case ACTOR_ATAT: case ACTOR_SOUND_BOX: case ACTOR_OBJ_GENERATOR: case ACTOR_ATST:
+    case ACTOR_YACHT: case ACTOR_SHUTTLE: case ACTOR_SHUTTLE_B: case 0x48: case 0x4d: case ACTOR_TANK_DROID:
+    case ACTOR_WINGMAN: case ACTOR_RADAR_DISH: case ACTOR_CONVOY_A: case ACTOR_CONVOY_B: case ACTOR_CONVOY_C:
+    case 0x2f: case 0x30: case 0x31: case 0x34: case 0x35: case ACTOR_SHIELD: case ACTOR_DEVASTATOR:
+    case ACTOR_TROOPER_A: case ACTOR_TROOPER_B: case ACTOR_TROOPER_C: case ACTOR_TROOPER_D:
+    case ACTOR_ATTACK_CRAFT_A: case ACTOR_ATTACK_CRAFT_B: case ACTOR_VEHICLE: case ACTOR_ATPT:
+    case ACTOR_POWER_GENERATOR: case ACTOR_TECH_ITEM:
+        return 0;
+    default:
+        return 1;   // WorldActor_Handler
+    }
+}
+#endif
+
 // 0x004C1145: same for the few types that can be created through Obj_CreateAlt (flags 0x22). `holder`
 // points to a struct whose +0xC is the actor record. Returns the object id (0xffff = not created).
 u32 __cdecl Actor_SpawnAlt(void* holder)
