@@ -12,6 +12,9 @@
 #include "linux/native_window.h"
 #include "linux/sdl_window.h"
 #include "re/replay.h"
+#ifdef RE_EDITOR
+#include "editor/editor.h"
+#endif
 
 static SDL_Window* s_window;
 static WNDPROC s_proc;
@@ -130,6 +133,12 @@ static void SDLCALL ApplyDisplay(void* unused)
 }
 
 int windowed_Display(void) { return s_display; }
+
+void linux_WindowPixels(int* w, int* h)   // editor/edui_platform.h
+{
+    *w = s_width;
+    *h = s_height;
+}
 
 // Game thread. New pictures for each step of a change would be slow: until it is over the old ones are stretched.
 int windowed_ClientSize(u32* w, u32* h)
@@ -264,6 +273,69 @@ void linux_TakeMouse(s32* x, s32* y, s32* wheel)
     pthread_mutex_unlock(&s_mouseLock);
 }
 
+// RE_EDITOR: the editor sees SDL's events as the messages dx_glue/windowed.c hands it on Windows (editor_WndProc); one it
+// eats does not reach the game. The cursor shows while a level is edited.
+#ifdef RE_EDITOR
+static int ToEditor(UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    return editor_Enabled() && editor_WndProc(s_window, msg, (unsigned)wParam, (long)lParam);
+}
+
+static float Density(void)
+{
+    const float d = SDL_GetWindowPixelDensity(s_window);
+    return d > 0 ? d : 1;
+}
+
+static void EditorMouse(const SDL_Event* e)
+{
+    switch (e->type) {
+    case SDL_EVENT_MOUSE_MOTION: {
+        const float d = Density();
+        const u32 x = (u32)(s32)(e->motion.x * d) & 0xffff, y = (u32)(s32)(e->motion.y * d) & 0xffff;
+        ToEditor(WM_MOUSEMOVE, 0, (LPARAM)(x | y << 16));
+        break;
+    }
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (e->wheel.y != 0)
+            ToEditor(WM_MOUSEWHEEL, (WPARAM)((u32)(uint16_t)(int16_t)(e->wheel.y * 120) << 16), 0);
+        if (e->wheel.x != 0)
+            ToEditor(WM_MOUSEHWHEEL, (WPARAM)((u32)(uint16_t)(int16_t)(e->wheel.x * 120) << 16), 0);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        static const UINT down[] = {0, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN};
+        if (e->button.button >= 1 && e->button.button <= 3)
+            ToEditor(e->button.down ? down[e->button.button] : down[e->button.button] + 1, 0, 0);
+        break;
+    }
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE: ToEditor(WM_MOUSELEAVE, 0, 0); break;
+    case SDL_EVENT_TEXT_INPUT:
+        for (const u8* s = (const u8*)e->text.text; *s;) {   // UTF-8 to the characters of WM_CHAR (UTF-16)
+            u32 c = *s++;
+            int more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
+            c &= more == 3 ? 0x07 : more == 2 ? 0x0f : more == 1 ? 0x1f : 0x7f;
+            for (; more > 0 && (*s & 0xc0) == 0x80; more--)
+                c = c << 6 | (*s++ & 0x3f);
+            if (c >= 0x10000) {
+                c -= 0x10000;
+                ToEditor(WM_CHAR, 0xd800 + (c >> 10), 0);
+                c = 0xdc00 + (c & 0x3ff);
+            }
+            ToEditor(WM_CHAR, c, 0);
+        }
+        break;
+    }
+    if (editor_Enabled()) {
+        const bool show = editor_Editing() != 0;
+        if (show != SDL_CursorVisible())
+            show ? SDL_ShowCursor() : SDL_HideCursor();
+        if (!SDL_TextInputActive(s_window))
+            SDL_StartTextInput(s_window);
+    }
+}
+#endif
+
 static u8 KeypadVk(u8 vk)        // with Num Lock on
 {
     static const u8 off[] = {VK_INSERT, VK_END, VK_DOWN, VK_NEXT, VK_LEFT, 0x0c, VK_RIGHT, VK_HOME, VK_UP, VK_PRIOR};
@@ -292,6 +364,12 @@ static void Key(const SDL_KeyboardEvent* e)
         const u32 bits = 1u | (u32)(dik & 0x7f) << 16 | (dik & 0x80 ? 1u << 24 : 0) | (alt ? 1u << 29 : 0) |
                          (!e->down ? 3u << 30 : e->repeat ? 1u << 30 : 0);
         const int sys = alt || vk == VK_MENU || vk == VK_F10;
+        const UINT msg = e->down ? (sys ? WM_SYSKEYDOWN : WM_KEYDOWN) : (sys ? WM_SYSKEYUP : WM_KEYUP);
+#ifdef RE_EDITOR
+        if (ToEditor(msg, vk, (LPARAM)bits))
+            return;
+#endif
+        (void)msg;
         Push(e->down ? (sys ? WM_SYSKEYDOWN : WM_KEYDOWN) : (sys ? WM_SYSKEYUP : WM_KEYUP), vk, (LPARAM)bits, NULL);
         return;
     }
@@ -344,6 +422,12 @@ static void SDLCALL ApplyCapture(void* unused)
 {
     (void)unused;
     SDL_SetWindowRelativeMouseMode(s_window, s_focus && s_capture);
+#ifdef RE_EDITOR
+    if (editor_Editing()) {
+        SDL_ShowCursor();
+        return;
+    }
+#endif
     SDL_HideCursor();                        // over the window: the game draws its own
 }
 
@@ -400,6 +484,9 @@ void windowed_MoveCursor(s32 x, s32 y)
 static void Focus(int on)
 {
     s_focus = on;
+#ifdef RE_EDITOR
+    ToEditor(on ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0);
+#endif
     ApplyCapture(NULL);
     if (on) {
         if (s_wasDeactivated)
@@ -416,6 +503,9 @@ static void Focus(int on)
 
 static void Event(const SDL_Event* e)
 {
+#ifdef RE_EDITOR
+    EditorMouse(e);
+#endif
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:

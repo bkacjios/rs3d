@@ -8,6 +8,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+FILE* re_fopen(const char* path, const char* mode);   // linux/files.c: the game's Windows paths
+#define fopen re_fopen
+#endif
 #include "re/hook.h"
 #include "gsys/gsys.h"
 #include "editor/editor.h"

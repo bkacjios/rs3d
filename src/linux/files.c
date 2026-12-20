@@ -255,6 +255,14 @@ DWORD WINAPI GetFileAttributesA(const char* path)
     return S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 }
 
+int _mkdir(const char* path);
+
+BOOL WINAPI CreateDirectoryA(const char* path, void* security)
+{
+    (void)security;
+    return _mkdir(path) == 0;
+}
+
 // A Windows path still (linux_FilePath takes it): one relative to the current directory gets its drive.
 DWORD WINAPI GetFullPathNameA(const char* path, DWORD size, char* buf, char** part)
 {

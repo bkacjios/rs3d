@@ -2,8 +2,8 @@
 // The game thread runs ImGui and copies what it drew (vertices, indices, commands) and the textures it made or changed;
 // the render thread draws the newest copy, as often as Frame shows a picture. Textures are kept on the CPU as well, so
 // that a change of video device (bgfx shut down and started again) only uploads them again.
-#include <windows.h>
-#include <windowsx.h>
+#include "edui_platform.h"
+#include <float.h>
 #include <stdlib.h>
 #include <string.h>
 #include <vector>

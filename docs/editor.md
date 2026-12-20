@@ -1,6 +1,7 @@
 # Level editor
 
-`-DRE_EDITOR=ON` (Windows, with `RE_MODERN_RENDERER` and `RE_ENHANCEMENTS`) adds the level editor to the standalone EXE. Start it
+`-DRE_EDITOR=ON` (with `RE_MODERN_RENDERER` and `RE_ENHANCEMENTS`) adds the level editor to the standalone EXE, the native
+Linux program and the AppImage. On Linux `src/linux/window.c` hands it SDL's events as window messages. Start it
 with `-editor [level]` (0..19, see `docs/missions.md`), optionally `-mod <name>`. Without `-editor` the game is unchanged.
 
 The game goes straight into the level and holds it still (edit mode). The editor draws its windows with Dear ImGui over bgfx

@@ -227,6 +227,7 @@ UINT WINAPI GetDriveTypeA(const char* root);
 BOOL WINAPI GetVolumeInformationA(const char* root, char* label, DWORD labelSize, DWORD* serial, DWORD* maxName, DWORD* flags,
                                   char* fs, DWORD fsSize);
 DWORD WINAPI GetFileAttributesA(const char* path);
+BOOL WINAPI CreateDirectoryA(const char* path, void* security);
 DWORD WINAPI GetFullPathNameA(const char* path, DWORD size, char* buf, char** part);
 DWORD WINAPI SearchPathA(const char* path, const char* file, const char* ext, DWORD size, char* buf, char** part);
 
@@ -246,7 +247,8 @@ enum {
     WM_CREATE = 1, WM_DESTROY = 2, WM_MOVE = 3, WM_SIZE = 5, WM_PAINT = 0xf, WM_CLOSE = 0x10, WM_QUIT = 0x12,
     WM_ACTIVATEAPP = 0x1c, WM_SETCURSOR = 0x20, WM_KEYDOWN = 0x100, WM_KEYUP, WM_CHAR, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP,
     WM_SYSCHAR, WM_SYSCOMMAND = 0x112, WM_HSCROLL = 0x114, WM_VSCROLL = 0x115, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP, WM_USER = 0x400
+    WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP, WM_MBUTTONDOWN = 0x207, WM_MBUTTONUP, WM_MOUSEWHEEL = 0x20a, WM_MOUSEHWHEEL = 0x20e,
+    WM_MOUSELEAVE = 0x2a3, WM_SETFOCUS = 7, WM_KILLFOCUS = 8, WM_USER = 0x400
 };
 enum {
     VK_BACK = 8, VK_TAB, VK_RETURN = 13, VK_SHIFT = 16, VK_CONTROL, VK_MENU, VK_PAUSE, VK_CAPITAL, VK_ESCAPE = 27, VK_SPACE = 32,

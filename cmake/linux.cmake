@@ -31,6 +31,10 @@ set_target_properties(rogue_re PROPERTIES OUTPUT_NAME rogue_squadron_re POSITION
 target_compile_options(rogue_re PRIVATE -fno-pie)
 target_link_options(rogue_re PRIVATE -no-pie -static-libgcc -static-libstdc++)
 target_link_libraries(rogue_re PRIVATE re_third_party re_bgfx SDL3::SDL3-static m pthread dl)
+if(RE_EDITOR)
+    include(cmake/editor.cmake)
+    target_link_libraries(rogue_re PRIVATE re_imgui)
+endif()
 
 # One file for other computers, such as the Steam Deck: tools/appimage.
 if(RE_APPIMAGE)

@@ -1,14 +1,15 @@
 // RE_APPIMAGE: glibc 2.43 has new versions of these functions, and a program linked against it starts with no older glibc.
-// These definitions stand in front of the library's and call the versions that every glibc has.
+// These definitions stand in front of the library's and call the versions that every glibc has. Hidden: exported, they
+// would also answer the old_ calls, which then jump to themselves for ever (the editor's Dear ImGui calls acosf).
 #ifdef RE_APPIMAGE
 #define OLD1(type, name) \
     __asm__(".symver old_" #name "," #name "@GLIBC_2.0"); \
     type old_##name(type x); \
-    type name(type x) { return old_##name(x); }
+    __attribute__((visibility("hidden"))) type name(type x) { return old_##name(x); }
 #define OLD2(type, name) \
     __asm__(".symver old_" #name "," #name "@GLIBC_2.0"); \
     type old_##name(type x, type y); \
-    type name(type x, type y) { return old_##name(x, y); }
+    __attribute__((visibility("hidden"))) type name(type x, type y) { return old_##name(x, y); }
 
 OLD1(float, acosf)
 OLD1(float, asinf)
