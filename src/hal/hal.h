@@ -53,6 +53,16 @@ typedef enum HalLimits {
     HAL_MAX_DEBUG_CHARS = 0x800
 } HalLimits;
 
+/* Frame matrix pool (two, by frame parity): 0x60 per drawn scene node (hal_DrawNodeList), 0x40 per view projection
+ * (hal_RenderView). The original never checks the end: a busy frame writes matrices over the next heap block. Wide
+ * screens make it likelier (RE_ENHANCEMENTS culls a wider view). RE_FIXES: ten times the size, and checked. */
+#ifdef RE_FIXES
+enum { HAL_MATRIX_POOL_SIZE = 0x60000 };
+u8 hal_MatrixPoolRoom(u32 bytes);   /* hal_frame.c: 1 if bytes still fit in this frame's pool */
+#else
+enum { HAL_MATRIX_POOL_SIZE = 0x6000 };
+#endif
+
 typedef struct HalDLBlock {
     struct HalDLBlock *next;    /* +0x00 */
     struct HalDLBlock *prev;    /* +0x04 */

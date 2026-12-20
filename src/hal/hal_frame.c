@@ -188,6 +188,23 @@ void hal_ResetFrameDL(void)
 }
 RE_HOOK(0x0056A2C0, hal_ResetFrameDL);
 
+#ifdef RE_FIXES
+// End of this frame's matrix pool (hal.h, HAL_MATRIX_POOL_SIZE). The original writes past it in a busy frame.
+static u8* s_matrixPoolEnd;
+
+u8 hal_MatrixPoolRoom(u32 bytes)
+{
+    if (s_matrixPoolEnd && (u8*)g_halMatrixPoolCur + bytes <= s_matrixPoolEnd)
+        return 1;
+    static u8 logged;
+    if (!logged) {
+        logged = 1;
+        re_Log("hal: matrix pool full (0x%x bytes): what does not fit is left out of the frame\n", HAL_MATRIX_POOL_SIZE);
+    }
+    return 0;
+}
+#endif
+
 // 0056a210: start a frame: reset stats and lists, free the DL chain this parity used two frames
 // ago, switch to the other matrix pool, and let the backend know (Glide: texture cache
 // next frame; D3D: no-op).
@@ -204,6 +221,9 @@ u32 hal_BeginFrame(void)
     RE_GLOBAL(0x0073dbe0, u32) = 0;
     RE_GLOBAL(0x00797e68, u32) = 0;
     g_halMatrixPoolCur = g_halMatrixPool[g_halFrameParity];
+#ifdef RE_FIXES
+    s_matrixPoolEnd = (u8*)g_halMatrixPool[g_halFrameParity] + HAL_MATRIX_POOL_SIZE;
+#endif
     g_halClearPending = g_halClearPendingSrc;
     hal_ClearTransBuckets();
     if (g_halDriverType == 0)

@@ -193,7 +193,12 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
             hal_MtxInverse(&tmp, &node->local);
             hal_MtxMul(&tmp, parentViewToModel, &viewToModel);
         }
-        if (node->objects) {
+        u8 draw = node->objects != NULL;
+#ifdef RE_FIXES
+        // Full pool: this node's objects are left out of the frame instead of written past the end (hal.h).
+        draw = draw && hal_MatrixPoolRoom(2 * sizeof(HalMatrix));
+#endif
+        if (draw) {
             g_halMatrixPoolCur[0] = modelView;
             g_halMatrixPoolCur[1] = viewToModel;
 #ifdef RE_MODERN_RENDERER

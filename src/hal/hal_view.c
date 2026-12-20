@@ -29,6 +29,7 @@ RE_FUNC(0x00568270, void, __fastcall, Mtx44_Perspective,
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 #define g_halViewRecords   RE_ARRAY(0x0073dc00, HalViewRecord)
 #define g_halMatrixPoolCur RE_GLOBAL(0x0073d7c4, u8*) // advanced in bytes here (0x40 per projection)
+#define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
 #define g_halFrameStamp    RE_GLOBAL(0x00790814, u32)
 #define g_halWidth         RE_GLOBAL(0x007907e0, s16)
 #define g_halHeight        RE_GLOBAL(0x007907e2, s16)
@@ -319,12 +320,23 @@ u8 __fastcall hal_RenderView(HalView* view)
     long double asp = (long double)g_halModeHeight / (long double)g_halWidth;
     asp = asp * ((long double)view->width / (long double)view->height);
     f32 aspect = (f32)(asp * g_halAspect);
-    Mtx44_Perspective((HalMatrix44*)g_halMatrixPoolCur, view->fovDeg, aspect, view->zNear, view->zFar);
+#ifdef RE_FIXES
+    // Full pool (hal.h): the projection goes to a spare matrix of this frame instead of past the end of the pool.
+    static HalMatrix44 s_spareProjection[2];   // by frame parity, like the pools: the other frame may still be drawn
+    const u8 inPool = hal_MatrixPoolRoom(sizeof(HalMatrix44));
+    u8* proj = inPool ? g_halMatrixPoolCur : (u8*)&s_spareProjection[g_halFrameParity & 1];
+#else
+    u8* proj = g_halMatrixPoolCur;
+#endif
+    Mtx44_Perspective((HalMatrix44*)proj, view->fovDeg, aspect, view->zNear, view->zFar);
     dl = Reserve(dl, 8);
     dl[0] = DLOP_PROJECTION;
-    memcpy(dl + 4, &g_halMatrixPoolCur, 4);
+    memcpy(dl + 4, &proj, 4);
     dl += 8;
-    g_halMatrixPoolCur += 0x40;
+#ifdef RE_FIXES
+    if (inPool)
+#endif
+        g_halMatrixPoolCur += 0x40;
 
     if (g_halClearEnable && (g_halClearDepth || g_halClearColour))
         dl = hal_EmitClearRects(dl, g_halClearColour, g_halClearDepth);

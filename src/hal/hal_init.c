@@ -93,10 +93,10 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     tmpl.flags = 2;
     if ((u16)hal_MaterialCreateAuto(&tmpl, NULL, 1) == 0xffff)
         return 0;
-    g_halMatrixPool0 = gsys_malloc(0x6000, 0);
+    g_halMatrixPool0 = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);   // 0x6000 in the original; RE_FIXES: hal.h
     if (!g_halMatrixPool0)
         return 0;
-    g_halMatrixPool1 = gsys_malloc(0x6000, 0);
+    g_halMatrixPool1 = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);
     if (!g_halMatrixPool1) {
         gsys_free(g_halMatrixPool0);
         return 0;
