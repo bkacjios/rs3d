@@ -244,6 +244,15 @@ static HudMenuItem* Hud_AudioItems(void)
 #define MENU_SPR(h) ((h)->menuSpr)
 #endif
 
+#ifdef RE_ENHANCEMENTS
+// The HUD digits' size: the screen's height over 480, never below the original's 1.
+static f32 Hud_DigitScale(void)
+{
+    const f32 s = (f32)(u16)hud_ScreenHeight() / 480.0f;
+    return s > 1.0f ? s : 1.0f;
+}
+#endif
+
 static char* Hud_RowText(s32 text)
 {
 #ifdef RE_ENHANCEMENTS
@@ -448,6 +457,16 @@ static void Hud_Init(GameObj* obj)
     h->ammoPos[1][0] = 0x10;
     h->ammoPos[1][1] = 0;
     h->ammoPos[0][1] = 0;
+#ifdef RE_ENHANCEMENTS
+    // The lives and ammo digits keep the font's pixel size (flag 1), made for 640 x 480: at a higher resolution they shrank
+    // while the rest of the HUD grew. They grow with the screen's height here (the same in x, so they keep their shape);
+    // the gap between the ammo's two digits grows with them (hal_EmitBitmap scales the tile positions).
+    {
+        const f32 digits = Hud_DigitScale();
+        h->spr[1].width = h->spr[1].height = digits;
+        h->spr[4].width = h->spr[4].height = digits;
+    }
+#endif
 
     Hud_Layout(h, 5, &h->secTex, NULL, -0x118, 0x8c, 1.0f, 0);
     Hud_UpdateTimers(h);
@@ -551,10 +570,16 @@ static void Hud_Update(Hud* h, f32* dtp)
     h->ammoTex[1] = h->font[n % 10];
     h->spr[4].tex = n >= 10 ? &h->ammoTex[0] : &h->ammoTex[1];
     SPR_COLS(&h->spr[4]) = (u16)((n >= 10) + 1);
+#ifdef RE_ENHANCEMENTS
+    // Two digits sit half a digit (8 pixels at 640 x 480) further left, so the number stays centred: half a digit of the
+    // grown font.
+    h->spr[4].x = (f32)(u16)hud_ScreenWidth() * -254.0f / 640.0f - (SPR_COLS(&h->spr[4]) == 1 ? 0.0f : 8.0f * Hud_DigitScale());
+#else
     if (SPR_COLS(&h->spr[4]) == 1)
         h->spr[4].x = (f32)(u16)hud_ScreenWidth() * -254.0f / 640.0f;
     else
         h->spr[4].x = (f32)(u16)hud_ScreenWidth() * -262.0f / 640.0f;
+#endif
     Radar_FadeIn(h->radar, *dtp);
 
     if (h->wipe > 0.0f) {

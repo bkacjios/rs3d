@@ -54,6 +54,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Resolutions | 640x480 up to 1280x1024 | everything the monitor offers; the passcode `USEDAFORCE` adds the small ones on the next visit to the video page |
 | Wide screens | stretched 4:3 picture | missions, level select and hangar show more at the sides; the HUD keeps its shape; menus get black bars |
 | Pause menu and subtitles | text shrinks at high resolutions | text grows with the screen |
+| HUD lives and ammo digits | shrink at high resolutions | grow with the screen's height |
 | Naboo Starfighter | never shown on the level select | shown, with its own icon |
 | Changing resolution | applies after leaving the page | applies at once |
 | Sound delay | 340 ms (680 ms on NT) | 100 ms |
