@@ -259,6 +259,30 @@ static f32 s_viewLens[RT_KEY], s_lastLens[RT_KEY];   // camera, screen, x and y 
 static u8  s_viewHasSun, s_lastHasSun;
 static f32 s_viewSun[3], s_lastSun[3];
 
+// The way a level's sun light goes through the world (y is down, sky.c), as its shadows take it. The maps' suns were set
+// for the game's own lighting, which casts no shadows from them: lv_6's light goes up from under the ground (everything
+// was in shadow) and lv_f's lies 0.6 degrees over the horizon (a canyon was in shadow from wall to wall). For the shadows
+// the sun is kept 20 degrees or more above the horizon, from the same compass direction.
+static void ShadowSunWorld(const f32 going[3], f32 out[3])
+{
+    const f32 minUp = 0.342f;   // sin 20 degrees
+    const f32 len = sqrtf(going[0] * going[0] + going[1] * going[1] + going[2] * going[2]);
+    if (len <= 0.0f) {
+        memcpy(out, going, 3 * sizeof *out);
+        return;
+    }
+    f32 x = going[0] / len, down = going[1] / len, z = going[2] / len;   // down > 0: the light comes from above
+    if (down < 0.0f)
+        down = -down;
+    if (down < minUp) {
+        const f32 flat = sqrtf(x * x + z * z);
+        const f32 k = flat > 0.0f ? sqrtf(1.0f - minUp * minUp) / flat : 0.0f;
+        x *= k, z *= k;
+        down = flat > 0.0f ? minUp : 1.0f;
+    }
+    out[0] = x * len, out[1] = down * len, out[2] = z * len;
+}
+
 // The group of the view's polygons: the last one if the view looks through the same camera, else a new one.
 static s32 RtGroup(void)
 {
@@ -1442,7 +1466,8 @@ u8 modern_RenderFrame(u8* dl)
             if (s_rtView && ((HalLight*)(p + 4))->type == 1) {
                 // Its direction before light_Transform is in the world (the light matrices leave the camera out, see
                 // hal_DrawNodeList); the view's camera turns it into view space.
-                const f32* w = (const f32*)(p + 4 + 0x18);
+                f32 w[3];
+                ShadowSunWorld((const f32*)(p + 4 + 0x18), w);
                 f32 d[3] = {w[0], w[1], w[2]};
                 if (s_viewHasCamera)
                     for (int k = 0; k < 3; k++)
@@ -1509,13 +1534,21 @@ done:;
         rt.heightfield[g] = 0;
         if (!rt.texels || !rt.lit[g] || !rt.heights || !s_groupTerrain[g] || !s_groupHasCamera[g])
             continue;
-        const f32* c = s_groupCamera[g];   // world -> view: R (rows), t; back: R transposed, -R^T t
+        // world -> view: v = A w + t, with A's rows c[0..2], c[3..5], c[6..8] (as the sun is turned in BeginView); back:
+        // w = A^-1 (v - t). A gameplay camera is a pure turn (A^-1 = A^T), but a cutscene's, made by the game's cutscene
+        // code, need not be: the transpose put the terrain's shadows on itself in the wrong place there.
+        const f32* c = s_groupCamera[g];
+        const double a = c[0], b = c[1], cc = c[2], d = c[3], e = c[4], f = c[5], gg = c[6], h = c[7], i = c[8];
+        const double co[9] = {e * i - f * h, cc * h - b * i, b * f - cc * e, f * gg - d * i, a * i - cc * gg,
+                              cc * d - a * f, d * h - e * gg, b * gg - a * h, a * e - b * d};
+        const double det = a * co[0] + b * co[3] + cc * co[6];
+        if (fabs(det) < 1e-12)
+            continue;
         f32* m = rt.toWorld[g];
         for (int k = 0; k < 3; k++) {
-            m[k * 4 + 0] = c[k];
-            m[k * 4 + 1] = c[3 + k];
-            m[k * 4 + 2] = c[6 + k];
-            m[k * 4 + 3] = -(c[k] * c[9] + c[3 + k] * c[10] + c[6 + k] * c[11]);
+            for (int j = 0; j < 3; j++)
+                m[k * 4 + j] = (f32)(co[k * 3 + j] / det);
+            m[k * 4 + 3] = -(m[k * 4 + 0] * c[9] + m[k * 4 + 1] * c[10] + m[k * 4 + 2] * c[11]);
         }
         // Which way is up: the camera is above the ground.
         const f32 ground = World_GetHeight(m[3], m[11], NULL, NULL);
