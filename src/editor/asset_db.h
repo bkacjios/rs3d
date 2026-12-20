@@ -10,6 +10,7 @@
 #ifndef EDITOR_ASSET_DB_H
 #define EDITOR_ASSET_DB_H
 
+#include <stdio.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -32,6 +33,7 @@ bool ReadPath(const std::string& path, std::vector<uint8_t>& out);
 void SetMod(const char* mod);                          // the mod whose loose files win; "" none
 // The mod's loose copy of a file of the data group (mods/<mod>/data/<path>), which the game then reads instead.
 std::string ModFilePath(const std::string& path);
+FILE* Open(const std::string& path, const char* mode);   // fopen of a game path (on Linux through linux/files.c)
 bool WriteModFile(const std::string& path, const std::vector<uint8_t>& bytes);
 bool RemoveModFile(const std::string& path);
 bool HasModFile(const std::string& path);

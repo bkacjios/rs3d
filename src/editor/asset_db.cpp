@@ -16,8 +16,27 @@
 
 extern "C" const char* ed_ArchiveDir(void);    // editor_pack.c: the game's data folder (DATA/OUT)
 extern "C" void re_Log(const char* fmt, ...);
+#ifndef _WIN32
+extern "C" void linux_FilePath(char* out, const char* path);   // linux/files.c: the game's Windows path -> a path here
+#endif
 
 namespace assets {
+
+// The game's relative paths (DATA\OUT, mods\<mod>) are where the game's own file calls find them: on Linux the game's
+// folder, with the names' case as the disk has it.
+std::string HostPath(const std::string& path)
+{
+#ifdef _WIN32
+    return path;
+#else
+    char p[1024];   // LINUX_PATH
+    linux_FilePath(p, path.c_str());
+    return p;
+#endif
+}
+
+FILE* Open(const std::string& path, const char* mode) { return fopen(HostPath(path).c_str(), mode); }
+
 namespace {
 
 uint16_t U16(const uint8_t* b, size_t o) { return (uint16_t)(b[o] | b[o + 1] << 8); }
@@ -54,7 +73,7 @@ FILE* OpenEither(const std::string& dir, const char* upper, const char* lower, s
 {
     for (const char* n : {upper, lower}) {
         std::string p = dir.empty() ? n : dir + "/" + n;
-        if (FILE* f = fopen(p.c_str(), "rb")) {
+        if (FILE* f = Open(p, "rb")) {
             if (path)
                 *path = p;
             return f;
@@ -124,7 +143,7 @@ void ReadArchive()
 
 bool ReadLoose(const std::string& path, std::vector<uint8_t>& out)
 {
-    FILE* f = fopen(path.c_str(), "rb");
+    FILE* f = Open(path, "rb");
     if (!f)
         return false;
     out.clear();
@@ -165,8 +184,8 @@ bool WriteModFile(const std::string& path, const std::vector<uint8_t>& bytes)
     if (full.empty())
         return false;
     std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::path(full).parent_path(), ec);
-    FILE* f = fopen(full.c_str(), "wb");
+    std::filesystem::create_directories(std::filesystem::path(HostPath(full)).parent_path(), ec);
+    FILE* f = Open(full, "wb");
     if (!f)
         return false;
     const bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
@@ -176,13 +195,13 @@ bool WriteModFile(const std::string& path, const std::vector<uint8_t>& bytes)
 bool RemoveModFile(const std::string& path)
 {
     const std::string full = ModFilePath(path);
-    return !full.empty() && remove(full.c_str()) == 0;
+    return !full.empty() && remove(HostPath(full).c_str()) == 0;
 }
 
 bool HasModFile(const std::string& path)
 {
     const std::string full = ModFilePath(path);
-    FILE* f = full.empty() ? nullptr : fopen(full.c_str(), "rb");
+    FILE* f = full.empty() ? nullptr : Open(full, "rb");
     if (f)
         fclose(f);
     return f != nullptr;
@@ -192,7 +211,7 @@ bool Read(const File& f, std::vector<uint8_t>& out)
 {
     if (!s_mod.empty() && ReadLoose("mods/" + s_mod + "/" + f.group + "/" + f.path, out))
         return true;
-    FILE* d = fopen(s_dat.c_str(), "rb");
+    FILE* d = Open(s_dat, "rb");
     if (!d)
         return false;
     out.resize(f.size);

@@ -2016,7 +2016,7 @@ bool TestAnim(const char* what)
             return false;
         std::vector<uint8_t> b;
         assets::Clip back;
-        FILE* f = fopen(assets::ModFilePath(s_edit.path).c_str(), "rb");
+        FILE* f = assets::Open(assets::ModFilePath(s_edit.path), "rb");
         if (!f)
             return false;
         fseek(f, 0, SEEK_END);
