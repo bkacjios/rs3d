@@ -63,6 +63,9 @@ void ed_RequestStop(void);
 void ed_RequestQuit(void);
 int  ed_Save(void);                         // the doc into the mod's folder; 1 ok
 int  ed_ExportArchive(void);                // a whole DATA.HDR / DATA.DAT with the mod's files, into the mod's folder
+const char* ed_ArchiveDir(void);            // the folder of DATA.HDR / DATA.DAT
+// The models the level has loaded (the game finds an actor's model only among them); fn once for each.
+void ed_ForEachLoadedModel(void (*fn)(const char* name, void* ctx), void* ctx);
 void ed_SetStatus(const char* fmt, ...);
 
 // actors

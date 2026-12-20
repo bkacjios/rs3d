@@ -232,7 +232,41 @@ void SetStyle()
     c[ImGuiCol_DockingEmptyBg] = ImVec4(0, 0, 0, 0);
 }
 
+// ---- the desktop's scale (Windows' "Scale" setting: 96 dpi is 100 %) ----
+
+float s_scale = 0;          // what the style is scaled by now
+
+float WindowScale(HWND hwnd)
+{
+    typedef UINT(WINAPI * GetDpiForWindowFn)(HWND);
+    static GetDpiForWindowFn getDpi = (GetDpiForWindowFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"),
+                                                                                  "GetDpiForWindow");
+    UINT dpi = 0;
+    if (getDpi && hwnd)
+        dpi = getDpi(hwnd);
+    if (dpi == 0) {
+        HDC dc = GetDC(NULL);
+        dpi = (UINT)GetDeviceCaps(dc, LOGPIXELSX);
+        ReleaseDC(NULL, dc);
+    }
+    const float s = dpi ? dpi / 96.0f : 1.0f;
+    return s < 1.0f ? 1.0f : s > 4.0f ? 4.0f : s;
+}
+
+// The style made again at this scale: sizes and spacing (ScaleAllSizes) and the font (FontScaleDpi: Dear ImGui draws the
+// glyphs anew at that size, so text stays sharp).
+void ApplyScale(float scale)
+{
+    s_scale = scale;
+    ImGui::GetStyle() = ImGuiStyle();
+    SetStyle();
+    ImGui::GetStyle().ScaleAllSizes(scale);
+    ImGui::GetStyle().FontScaleDpi = scale;
+}
+
 } // namespace
+
+extern "C" float edui_Scale(void) { return s_scale > 0 ? s_scale : 1.0f; }
 
 // ---- window thread ----
 
@@ -308,6 +342,9 @@ extern "C" int edui_BeginFrame(float dt)
     if (s_hwnd != NULL)
         GetClientRect(s_hwnd, &r);
     io.DisplaySize = ImVec2((float)(r.right > 0 ? r.right : 1), (float)(r.bottom > 0 ? r.bottom : 1));
+    const float scale = WindowScale(s_hwnd);       // the window may have gone to a monitor of another scale
+    if (scale != s_scale)
+        ApplyScale(scale);
     io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;
     EnterCriticalSection(&s_evLock);
     for (const Event& e : s_events) {
@@ -341,6 +378,58 @@ extern "C" void edui_EndFrame(void)
     EnterCriticalSection(&s_drawLock);
     TakeTextures(ImGui::GetDrawData());
     TakeDrawData(ImGui::GetDrawData());
+    LeaveCriticalSection(&s_drawLock);
+}
+
+// The editor's own pictures share s_tex with ImGui's: a free slot (dead and destroyed) or a new one.
+extern "C" unsigned long long edui_NewImage(int w, int h, const void* rgba)
+{
+    if (!s_ready || w <= 0 || h <= 0)
+        return 0;
+    EnterCriticalSection(&s_drawLock);
+    size_t slot = s_tex.size();
+    for (size_t i = 0; i < s_tex.size(); i++) {
+        if (s_tex[i].dead && !bgfx::isValid(s_tex[i].handle)) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot == s_tex.size())
+        s_tex.emplace_back();
+    Texture& t = s_tex[slot];
+    t = Texture();
+    t.w = w;
+    t.h = h;
+    t.rgba.assign((const unsigned char*)rgba, (const unsigned char*)rgba + (size_t)w * h * 4);
+    LeaveCriticalSection(&s_drawLock);
+    return (unsigned long long)(slot + 1);
+}
+
+extern "C" void edui_SetImage(unsigned long long id, int w, int h, const void* rgba)
+{
+    if (!s_ready || id == 0 || w <= 0 || h <= 0)
+        return;
+    EnterCriticalSection(&s_drawLock);
+    if (id <= s_tex.size() && !s_tex[(size_t)id - 1].dead) {
+        Texture& t = s_tex[(size_t)id - 1];
+        t.w = w;
+        t.h = h;
+        t.rgba.assign((const unsigned char*)rgba, (const unsigned char*)rgba + (size_t)w * h * 4);
+        t.dirty = true;
+    }
+    LeaveCriticalSection(&s_drawLock);
+}
+
+extern "C" void edui_FreeImage(unsigned long long id)
+{
+    if (!s_ready || id == 0)
+        return;
+    EnterCriticalSection(&s_drawLock);
+    if (id <= s_tex.size()) {
+        s_tex[(size_t)id - 1].dead = true;
+        s_tex[(size_t)id - 1].rgba.clear();
+        s_tex[(size_t)id - 1].rgba.shrink_to_fit();
+    }
     LeaveCriticalSection(&s_drawLock);
 }
 

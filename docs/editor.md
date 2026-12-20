@@ -18,6 +18,47 @@ The game goes straight into the level and holds it still (edit mode). The editor
 - Play (F5): writes the level to `mods\_editor_play` and runs the mission from it. Stop (F5) or the end of the mission comes
   back to edit mode with the edits still in place.
 
+- Project (bottom): every file of the game's archive, as Unity's Project window shows a project's (`src/editor/asset_ui.cpp`).
+  A folder tree on the left, the folder's assets as tiles on the right, a search over everything, and a tile size slider. A
+  model package (`_HOB` with its `_HMT`) is a folder of its models and textures, and the samples of `sound/samp_SND` are in
+  `sound/samples`. Selecting an asset shows it in the Inspector, with a preview at its bottom:
+  - models: turned with the mouse (drag turns, wheel zooms, double-click resets), with their textures, and whether the level
+    has loaded them;
+  - textures and picture lists (explosions, sprites, HUD pictures), the lists animated;
+  - sounds: Play / Stop, loop, waveform with the loop marked (raw samples, not through the game's MusyX macros);
+  - text tables, decoded; anything else as hex;
+  - animation clips (the walkers' `_walk`, `_start`, `_stop`, `_die` files, `src/hal/asys.c`): played on their model with
+    play / pause, loop, a timeline to scrub and the length of a run (the game sets it from the walker's speed). The clip's
+    nodes are listed with their keys. A model with clips lists them in the Inspector, and the one chosen plays in its
+    preview. The pose is made as the game's `asys_Sample` / `asys_Apply` make it, its slerp included.
+- The Inspector's Model field shows the model's thumbnail. Click it to show the model in the Project window; double-click
+  it to select the model; click the circle to choose another from a picker; or drop a model on it from the Project window.
+  Only models the level has loaded can be given to an actor (the game looks them up among loaded models only). The others
+  are shown dimmed.
+- The Animation window (View > Animation, docked beside the Project window) edits a clip as Unity's does. It opens the clip
+  playing in the Inspector, or one chosen from its list:
+  - a dopesheet: a row per node (named and indented as in the model) with its keys as diamonds, a ruler in seconds and a
+    red playhead. Click the ruler or empty space to move the playhead. Click a key to select it; Ctrl+click adds it to the
+    selection. Drag to move the selected keys. Double-click empty space to add a key there, and Del deletes the selected
+    keys. Right-click a row for the same commands.
+  - Add key: keys at the playhead on the selected node, or on every node when none is selected. A new key holds the
+    values the node had there, so the motion does not change until you edit it.
+  - the selected key's time, position, rotation (as angles; kept as the game's quaternion), scale and pivot. A channel that
+    has one value for all of a node's keys gets a value per key when one is changed.
+  - a preview playing the edited clip, with the selected node drawn brighter.
+  - Undo / Redo (Ctrl+Z / Ctrl+Y while the window has focus), Save (Ctrl+S) into `mods\<mod>\data\<clip>`, Revert, and
+    "Use the game's", which deletes the mod's copy. A node's first key stays at time 0, because the game reads it first.
+    A clip the game could not play (keys out of order, arrays of the wrong length) is not saved.
+  The game plays the saved clip from the next level start. Only the clips each walker type already plays can be changed;
+  a model without clips needs game code to be animated.
+- The editor follows Windows' display scale (and the monitor's, when the window moves). It always starts in a window.
+
+`src/editor/asset_db.cpp` reads the archive and decodes the assets with the C++ standard library and SDL3 audio only, so it
+builds on Linux as well. The rest of the editor's shell is still Windows-only. `tests/editor/t_assets.cpp` decodes every
+package, picture list, sample and clip, writes every clip back byte for byte (and again after adding and deleting a key),
+and writes contact sheets of model previews, textures and clip poses. `RE_EDITOR_SELFTEST=3` walks
+through the asset panels and edits, saves and removes a copy of `atat_walk` in the Animation window.
+
 In edit mode nothing spawns or moves, there is no HUD, no speech and no subtitles. The camera is the editor's own:
 `editor_AfterCamera` writes it into the active game camera.
 
@@ -43,4 +84,5 @@ back byte for byte, including after renaming every record and renaming it back.
 ## Not yet
 
 These are not done yet: terrain, lights, fog and sky (`hmp`, `LevelParams` in the EXE), mission scripts (a trigger graph is
-planned), new models, and adding new files to a mod (only replacing existing ones).
+planned), importing new models, and adding new files to a mod (only replacing existing ones). The Project window does not
+yet show JPEG pictures (backdrops), play songs (MusyX sequences) or play speech (GSM).

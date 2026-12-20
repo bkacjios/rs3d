@@ -12,3 +12,7 @@ target_compile_definitions(re_imgui PRIVATE RE_EDITOR WIN32 MINGW_HAS_SECURE_API
 target_include_directories(re_imgui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMGUI_DIR}/..
     ${RE_IMGUI_EXAMPLE} ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bx/include/compat/mingw)
 target_link_libraries(re_imgui PUBLIC re_bgfx)
+# the asset browser's sound player (src/editor/asset_db.cpp); SDL3::SDL3-static comes from cmake/sdl.cmake
+if(RE_SDL)
+    target_link_libraries(re_imgui PRIVATE SDL3::SDL3-static)
+endif()

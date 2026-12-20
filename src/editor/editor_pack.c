@@ -106,6 +106,8 @@ static void Walk(Pack* p, u32 first, u32 count, const char* prefix)
     }
 }
 
+const char* ed_ArchiveDir(void) { return ed_DataDir; }
+
 int ed_ExportArchive(void)
 {
     const EdState* ed = ed_State();

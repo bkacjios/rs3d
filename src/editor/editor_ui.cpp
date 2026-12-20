@@ -16,6 +16,8 @@
 extern "C" void re_Log(const char* fmt, ...);   // re/hook.h (C)
 #include "editor/level_dat.h"
 #include "editor/editor_terrain.h"
+#include "editor/asset_ui.h"
+#include "editor/edui.h"
 #include <memory>
 
 namespace {
@@ -61,6 +63,9 @@ struct Ui {
 } s_ui;
 
 EdState* Ed() { return ed_State(); }
+
+// sizes in pixels at 100 % are multiplied by the desktop's scale
+float S() { return edui_Scale(); }
 
 // ---- undo: the whole file before each change (a level's actors are some 100 KB) ----
 
@@ -186,6 +191,7 @@ void Select(int kind, int index)
 {
     Ed()->selKind = kind;
     Ed()->selIndex = index;
+    asset_ui::ClearSelection();         // the Inspector shows the record, not an asset
 }
 
 // a copy of rec placed at pos, selected
@@ -354,7 +360,7 @@ void DrawPath(ImDrawList* dl, const LevelDatRec* r, const float origin[3], bool 
             const float q[3] = {origin[0] + keys[a * 3], origin[1] + keys[a * 3 + 1], origin[2] + keys[a * 3 + 2]};
             ImVec2 sq;
             if (Project(q, &sq))
-                dl->AddCircleFilled(sq, 3.0f, IM_COL32(255, 255, 255, 220));
+                dl->AddCircleFilled(sq, 3.0f * S(), IM_COL32(255, 255, 255, 220));
         }
 }
 
@@ -569,7 +575,7 @@ void CameraControl(float dt)
         snprintf(text, sizeof text, "Speed %.1f", c.speed);
         const ImVec2 at(io.MousePos.x + 18, io.MousePos.y + 18), size = ImGui::CalcTextSize(text);
         ImDrawList* dl = ImGui::GetForegroundDrawList();
-        dl->AddRectFilled(ImVec2(at.x - 6, at.y - 3), ImVec2(at.x + size.x + 6, at.y + size.y + 3), IM_COL32(20, 20, 20, 200), 4);
+        dl->AddRectFilled(ImVec2(at.x - 6 * S(), at.y - 3 * S()), ImVec2(at.x + size.x + 6 * S(), at.y + size.y + 3 * S()), IM_COL32(20, 20, 20, 200), 4 * S());
         dl->AddText(at, IM_COL32(255, 255, 255, 255), text);
     }
     if (panning) {
@@ -714,13 +720,13 @@ void DrawBrush(const float c[3])
         ImVec2 q;
         const bool ok = Project(p, &q);
         if (ok && havePrev)
-            dl->AddLine(prev, q, col, 2.0f);
+            dl->AddLine(prev, q, col, 2.0f * S());
         prev = q;
         havePrev = ok;
     }
     ImVec2 q;
     if (Project(c, &q))
-        dl->AddCircleFilled(q, 3.0f, col);
+        dl->AddCircleFilled(q, 3.0f * S(), col);
 }
 
 void TerrainScene(float dt)
@@ -975,6 +981,11 @@ void Inspector()
         ImGui::End();
         return;
     }
+    if (asset_ui::InspectorActive()) {
+        asset_ui::Inspector();
+        ImGui::End();
+        return;
+    }
     LevelDatRec* r = Selected();
     if (!r) {
         ImGui::TextDisabled("Nothing selected.");
@@ -988,6 +999,9 @@ void Inspector()
     ImGui::Text("%s #%d", ed_KindName(kind), index);
     ImGui::SameLine();
     ImGui::TextDisabled("type 0x%02x  %s", type, ed_TypeName(kind, type));
+    char shown[64] = "";
+    const bool preview = ed_ActorModel(kind, index, shown, sizeof shown) != 0;
+    asset_ui::BeginDetails(preview);
 
     char name[128];
     const char* n = LevelDat_Name(r);
@@ -1026,23 +1040,22 @@ void Inspector()
             LevelDat_SetU32(r, 0x4c, noSpawn ? flags | 4 : flags & ~4u);
         }
         if (!noModel && r->fixedSize >= 0x60) {
-            changed |= StringField("Model", r, 0x5c);
-            static std::vector<std::string> models;
-            if (ImGui::IsWindowAppearing() || models.empty())
-                models = LevelModels();
-            if (ImGui::BeginCombo("##models", "Models of this level")) {
-                for (auto& m : models)
-                    if (ImGui::Selectable(m.c_str())) {
-                        PushUndo();
-                        LevelDat_SetString(r, 0x5c, m.c_str());
-                        changed = true;
-                    }
-                ImGui::EndCombo();
+            std::string chosen;
+            if (asset_ui::ModelField("Model", LevelDat_String(r, 0x5c), chosen)) {
+                PushUndo();
+                LevelDat_SetString(r, 0x5c, chosen.c_str());
+                changed = true;
             }
-        } else {
-            char model[64];
-            if (ed_ActorModel(kind, index, model, sizeof model))
-                ImGui::TextDisabled("Model: %s (by its type)", model);
+            if (ImGui::TreeNode("Model name as text")) {
+                changed |= StringField("##modelname", r, 0x5c);
+                ImGui::TreePop();
+            }
+        } else if (shown[0]) {
+            std::string unused;
+            ImGui::BeginDisabled();
+            asset_ui::ModelField("Model", shown, unused);
+            ImGui::EndDisabled();
+            ImGui::TextDisabled("chosen by its type, in the game's code");
         }
         if (HasSpawnGate(type) && r->fixedSize >= 0x6c) {
             ImGui::SeparatorText("Appears when");
@@ -1105,6 +1118,12 @@ void Inspector()
     }
     if (changed)
         ed_ActorChanged(kind, index);
+    asset_ui::EndDetails(preview, "Preview");
+    if (preview) {
+        char model[64] = "";
+        if (ed_ActorModel(kind, index, model, sizeof model))      // again: a change above may have replaced it
+            asset_ui::ModelPreview(model, 0);
+    }
     ImGui::End();
 }
 
@@ -1271,6 +1290,8 @@ void MenuBar()
     SettingsMenu();
     if (ImGui::BeginMenu("View")) {
         ImGui::MenuItem("Gizmos", nullptr, &s_ui.showGizmos);   // the rest of the scene's view: its toolbar
+        if (ImGui::MenuItem("Animation", nullptr, asset_ui::AnimationShown()))
+            asset_ui::ShowAnimation(!asset_ui::AnimationShown());
         ImGui::MenuItem("ImGui demo", nullptr, &s_ui.showDemo);
         ImGui::EndMenu();
     }
@@ -1280,7 +1301,7 @@ void MenuBar()
 void Toolbar()
 {
     ImGui::Begin("Toolbar", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
-    const float playW = 90;                 // as Unity's: Play in the middle
+    const float playW = ImGui::CalcTextSize("Play (F5)").x + ImGui::GetStyle().FramePadding.x * 4;   // as Unity's: in the middle
     ImGui::SetCursorPosX((ImGui::GetWindowWidth() - playW) * 0.5f);
     if (ImGui::Button("Play (F5)", ImVec2(playW, 0)))
         ed_RequestPlay();
@@ -1310,14 +1331,14 @@ void SceneToolbar(float x, float y, float w, float h)
 {
     ImGui::SetNextWindowPos(ImVec2(x, y));
     ImGui::SetNextWindowSize(ImVec2(w, h));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6 * S(), 3 * S()));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4 * S(), 4 * S()));
     ImGui::Begin("##scenebar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove |
                                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
     // left
-    if (ImGui::Button(s_ui.localSpace ? "Local" : "Global", ImVec2(60, 0)))
+    if (ImGui::Button(s_ui.localSpace ? "Local" : "Global", ImVec2(60 * S(), 0)))
         s_ui.localSpace = !s_ui.localSpace;
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The handles along the object's own axes (Local) or the world's (Global)");
@@ -1342,7 +1363,7 @@ void SceneToolbar(float x, float y, float w, float h)
                                         "  blue: in a cast shadow\n  yellow: facing away from the sun\n  green: ambient "
                                         "occlusion",
                                         "Everything white, darkened only by the sun shadows (after their blur)"};
-    const float shadingW = 190, gizmosW = ImGui::CalcTextSize("Gizmos").x + 16, arrowW = ImGui::GetFrameHeight();
+    const float shadingW = 190 * S(), gizmosW = ImGui::CalcTextSize("Gizmos").x + 16, arrowW = ImGui::GetFrameHeight();
     const float cameraW = ImGui::CalcTextSize("Camera").x + 16;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     ImGui::SameLine(w - 6 - (shadingW + spacing + gizmosW + arrowW + spacing + 8 + cameraW + arrowW));
@@ -1396,10 +1417,10 @@ void SceneToolbar(float x, float y, float w, float h)
 // The tools, floating at the scene's top left as Unity's: hand, move, rotate, scale (Q W E R).
 void ToolPalette()
 {
-    const float b = 28;
+    const float b = 28 * S();
     ImGui::SetNextWindowPos(ImVec2(s_ui.scene[0] + 8, s_ui.scene[1] + 8));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(3, 3));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(3 * S(), 3 * S()));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2 * S()));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 4.0f);
     ImGui::Begin("##tools", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove |
@@ -1464,8 +1485,8 @@ void ToolPalette()
 // world being y down) seen from the camera; a click on one looks along it towards the middle.
 void ViewAxes()
 {
-    const float rad = 34;
-    const ImVec2 c(s_ui.scene[0] + s_ui.scene[2] - rad - 18, s_ui.scene[1] + rad + 14);
+    const float rad = 34 * S();
+    const ImVec2 c(s_ui.scene[0] + s_ui.scene[2] - rad - 18 * S(), s_ui.scene[1] + rad + 14 * S());
     float r[3], u[3], f[3];
     ed_CameraBasis(r, u, f);
     struct Arm { float dir[3]; const char* name; ImU32 col; float depth; ImVec2 end; bool positive; };
@@ -1486,25 +1507,27 @@ void ViewAxes()
     }
     std::sort(arms, arms + 6, [](const Arm& p, const Arm& q) { return p.depth > q.depth; });   // the far ones first
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    dl->AddCircleFilled(c, rad + 12, IM_COL32(30, 30, 30, 90));
+    dl->AddCircleFilled(c, rad + 12 * S(), IM_COL32(30, 30, 30, 90));
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const Arm* hit = nullptr;
     for (const Arm& a : arms) {
         const float d2 = (mouse.x - a.end.x) * (mouse.x - a.end.x) + (mouse.y - a.end.y) * (mouse.y - a.end.y);
-        if (d2 < 100)
+        if (d2 < 100 * S() * S())
             hit = &a;                                   // the nearest to the camera wins: drawn last
     }
     for (const Arm& a : arms) {
         const ImU32 col = a.positive ? a.col : IM_COL32(170, 170, 170, 255);
         if (a.positive)
-            dl->AddLine(c, a.end, col, 3.0f);
-        dl->AddCircleFilled(a.end, a.positive ? 8.0f : 6.0f, col);
+            dl->AddLine(c, a.end, col, 3.0f * S());
+        dl->AddCircleFilled(a.end, (a.positive ? 8.0f : 6.0f) * S(), col);
         if (&a == hit)
-            dl->AddCircle(a.end, 10.0f, IM_COL32(255, 255, 255, 255), 0, 2.0f);
-        if (a.positive)
-            dl->AddText(ImVec2(a.end.x - 3, a.end.y - 8), IM_COL32(20, 20, 20, 255), a.name);
+            dl->AddCircle(a.end, 10.0f * S(), IM_COL32(255, 255, 255, 255), 0, 2.0f * S());
+        if (a.positive) {
+            const ImVec2 ts = ImGui::CalcTextSize(a.name);
+            dl->AddText(ImVec2(a.end.x - ts.x * 0.5f, a.end.y - ts.y * 0.5f), IM_COL32(20, 20, 20, 255), a.name);
+        }
     }
-    dl->AddText(ImVec2(c.x - 14, c.y + rad + 10), IM_COL32(200, 200, 200, 220), "Persp");
+    dl->AddText(ImVec2(c.x - ImGui::CalcTextSize("Persp").x * 0.5f, c.y + rad + 10 * S()), IM_COL32(200, 200, 200, 220), "Persp");
     if (hit && !ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         // look along -dir: forward (-sin h cos e, sin e, cos h cos e)
         const float fx = -hit->dir[0], fy = -hit->dir[1], fz = -hit->dir[2];
@@ -1518,8 +1541,8 @@ void ViewAxes()
 
 bool OverViewAxes()
 {
-    const float rad = 34;
-    const ImVec2 c(s_ui.scene[0] + s_ui.scene[2] - rad - 18, s_ui.scene[1] + rad + 14);
+    const float rad = 34 * S();
+    const ImVec2 c(s_ui.scene[0] + s_ui.scene[2] - rad - 18 * S(), s_ui.scene[1] + rad + 14 * S());
     const ImVec2 m = ImGui::GetIO().MousePos;
     return (m.x - c.x) * (m.x - c.x) + (m.y - c.y) * (m.y - c.y) < (rad + 12) * (rad + 12);
 }
@@ -1530,7 +1553,7 @@ void StatusBar()
     const float h = ImGui::GetFrameHeight();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x, vp->WorkPos.y + vp->WorkSize.y - h));
     ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, h));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 2));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * S(), 2 * S()));
     ImGui::Begin("##status", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
     const EdCamera& c = Ed()->cam;
@@ -1556,7 +1579,9 @@ void Dockspace()
     const ImGuiID id = ImGui::GetID("EditorDock");
     if (!s_ui.layoutDone && vp->WorkSize.x > 200 && vp->WorkSize.y > 200) {
         s_ui.layoutDone = true;
-        if (ImGui::DockBuilderGetNode(id) == nullptr || ImGui::DockBuilderGetNode(id)->IsLeafNode()) {
+        // a layout saved before the Project window existed is made again, with it
+        const bool hasProject = ImGui::FindWindowSettingsByID(ImHashStr("Project")) != nullptr;
+        if (ImGui::DockBuilderGetNode(id) == nullptr || ImGui::DockBuilderGetNode(id)->IsLeafNode() || !hasProject) {
             ImGui::DockBuilderRemoveNode(id);
             ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace);
             ImGui::DockBuilderSetNodeSize(id, ImVec2(vp->WorkSize.x, vp->WorkSize.y - statusH));
@@ -1564,9 +1589,12 @@ void Dockspace()
             ImGuiID top = ImGui::DockBuilderSplitNode(center, ImGuiDir_Up, 0.05f, nullptr, &center);
             ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.20f, nullptr, &center);
             ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.27f, nullptr, &center);
+            ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.32f, nullptr, &center);
             ImGui::DockBuilderDockWindow("Toolbar", top);
             ImGui::DockBuilderDockWindow("Hierarchy", left);
             ImGui::DockBuilderDockWindow("Inspector", right);
+            ImGui::DockBuilderDockWindow("Project", bottom);
+            ImGui::DockBuilderDockWindow("Animation", bottom);
             if (ImGuiDockNode* n = ImGui::DockBuilderGetNode(top))
                 n->LocalFlags |= ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoResizeY;
             ImGui::DockBuilderFinish(id);
@@ -1576,7 +1604,7 @@ void Dockspace()
     ImGuiDockNode* c = ImGui::DockBuilderGetCentralNode(id);
     ImGui::End();
     if (c) {                                // the scene's toolbar on top, the picture under it
-        const float barH = ImGui::GetFrameHeight() + 6;
+        const float barH = ImGui::GetFrameHeight() + 6 * S();
         SceneToolbar(c->Pos.x, c->Pos.y, c->Size.x, barH);
         s_ui.scene[0] = c->Pos.x;
         s_ui.scene[1] = c->Pos.y + barH;
@@ -1590,6 +1618,8 @@ void Shortcuts()
 {
     ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Right))
+        return;
+    if (asset_ui::AnimationFocused())     // its own undo, delete and save
         return;
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S))
         ed_Save();
@@ -1705,11 +1735,14 @@ extern "C" void ed_UiFrame(float dt)
         PlayOverlay();
         return;
     }
+    asset_ui::Frame();
     MenuBar();
     Dockspace();
     Toolbar();
     Hierarchy();
     Inspector();
+    asset_ui::ProjectWindow();
+    asset_ui::AnimationWindow();
     StatusBar();
     Shortcuts();
     Popups();

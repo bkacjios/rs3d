@@ -204,6 +204,21 @@ void __cdecl Model_FreeAll()
 }
 RE_HOOK(0x0046F942, Model_FreeAll);
 
+#ifdef RE_EDITOR
+// Not original: the editor's asset picker lists what Model_CreateInst can find (editor/editor.h).
+void ed_ForEachLoadedModel(void (*fn)(const char* name, void* ctx), void* ctx)
+{
+    for (int b = 0; b < NUM_BUCKETS; b++) {
+        for (u16 e = g_modelBuckets[b]; e != ODIR_END; e = g_modelDir[e].next) {
+            char name[17];
+            memcpy(name, ((ModelDef*)g_modelDir[e].def)->name, 16);
+            name[16] = '\0';
+            fn(name, ctx);
+        }
+    }
+}
+#endif
+
 // Hash: sum of the (signed) name characters modulo 25.
 static u16 Model_Lookup(const char* name)
 {

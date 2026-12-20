@@ -349,12 +349,77 @@ void Step()
     }
 }
 
+// 3: the asset panels, one after another, each held for a while to be looked at (logged as "selftest: showing ..."):
+// a model, a texture, a sound playing, picture frames, an actor's Model field with its preview, the model picker. Quits.
+void ShowAssets()
+{
+    struct Show { const char* path; const char* name; const char* what; };
+    static const Show shows[] = {
+        {"pl_crafts/xwing", "xwing", "model"},
+        {"imp_stuff/atat", "atat", "model with nodes"},
+        {"imp_stuff", "atat_walk", "animation clip"},
+        {"imp_stuff/atat", "atat", "model playing its clip"},
+        {"pl_crafts/xwing", "*TEX", "texture"},
+        {"sound/samples", "*SND", "sound"},
+        {"", "*PIC", "pictures"},
+        {"", "*TXT", "text"},
+        {"actor", "", "actor"},
+        {"ping", "", "ping"},
+        {"picker", "", "picker"},
+        {"anim", "open", "animation window"},
+        {"anim", "key", "a key selected"},
+        {"anim", "edit", "the key turned"},
+        {"anim", "add", "a key added"},
+        {"anim", "undo", "undone"},
+        {"anim", "save", "saved into the mod"},
+        {"anim", "clean", "the game's clip again"},
+    };
+    if (s_step >= (int)(sizeof shows / sizeof shows[0])) {
+        re_Log("selftest: done, %d failed\n", s_fails);
+        s_mode = 0;
+        ed_RequestQuit();
+        return;
+    }
+    const Show& sh = shows[s_step++];
+    bool ok = true;
+    if (!strcmp(sh.path, "actor")) {
+        // the first actor whose model the level names (its Model field is not chosen by its type)
+        ok = false;
+        for (int i = 0; i < Ed()->doc.count[0] && !ok; i++) {
+            LevelDatRec* r = Rec(0, i);
+            char m[64];
+            const char* named = r ? LevelDat_String(r, 0x5c) : nullptr;
+            if (named && named[0] && ed_ActorModel(0, i, m, sizeof m)) {
+                Select(0, i);
+                ok = true;
+            }
+        }
+    } else if (!strcmp(sh.path, "ping")) {     // the selected actor's model, as a click on its Model field
+        char m[64] = "";
+        ok = Ed()->selIndex >= 0 && ed_ActorModel(Ed()->selKind, Ed()->selIndex, m, sizeof m) &&
+             asset_ui::TestShow("ping", m);
+    } else if (!strcmp(sh.path, "anim"))
+        ok = asset_ui::TestAnim(sh.name);
+    else
+        ok = asset_ui::TestShow(sh.path, sh.name);
+    Check(ok, "show an asset", sh.what);
+    re_Log("selftest: showing %s\n", sh.what);
+    s_wait = 600;
+}
+
 void Frame()
 {
+    if (s_mode == 3) {
+        if (s_wait > 0)
+            s_wait--;
+        else
+            ShowAssets();
+        return;
+    }
     if (s_mode < 0) {
         const char* env = getenv("RE_EDITOR_SELFTEST");
         s_mode = env ? atoi(env) : 0;
-        s_wait = 10;
+        s_wait = s_mode == 3 ? 180 : 10;
     }
     if (s_mode > 0)
         Step();

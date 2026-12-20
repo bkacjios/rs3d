@@ -125,6 +125,11 @@ int windowed_Enabled(void)
 #ifdef RE_MODERN_RENDERER
             s_display = modern_SavedDisplay(s_display);
 #endif
+#ifdef RE_EDITOR
+            // the editor always starts in a window, whatever the game's saved display is (F11 still switches)
+            if (editor_Enabled())
+                s_display = DISPLAY_WINDOW;
+#endif
             s_fullscreen = s_display != DISPLAY_WINDOW;
             if (s_fullscreen)
                 s_altEnter = s_display;
