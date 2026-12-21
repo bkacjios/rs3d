@@ -1189,12 +1189,12 @@ void SettingsMenu()
 {
     if (!ImGui::BeginMenu("Settings"))
         return;
-    static const char* lights[] = {"Original (CPU)", "Per vertex", "Per pixel", "Ray traced shadows",
-                                   "Ray traced shadows + AO"};
+    static const struct { const char* name; unsigned value; } lights[] = {   // MODERN_LIGHT_* (bgfx_glue/modern.h)
+        {"Original (CPU)", 0}, {"Per vertex", 1}, {"Per pixel", 2}, {"Dynamic shadows", 5}, {"Ray traced shadows", 3}};
     if (ImGui::BeginMenu("Lighting")) {
-        for (unsigned i = 0; i < 5; i++)
-            if (ImGui::MenuItem(lights[i], nullptr, g_modernOptions.lighting == i))
-                modern_SetOptionValue(8, i);     // OPTION_LIGHTING
+        for (const auto& l : lights)
+            if (ImGui::MenuItem(l.name, nullptr, g_modernOptions.lighting == l.value))
+                modern_SetOptionValue(8, l.value);     // OPTION_LIGHTING
         ImGui::Separator();
         ImGui::TextDisabled("Ray traced is the slowest: it gathers every\nvisible model's triangles each frame.");
         ImGui::EndMenu();

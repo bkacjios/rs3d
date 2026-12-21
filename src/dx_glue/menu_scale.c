@@ -52,6 +52,38 @@ static u32 s_softW, s_softH, s_softBpp, s_softGreen;
 static int s_stale = 1;                  // the front buffer is newer than s_soft
 static IDirectDrawSurface4* s_locked;
 
+// The last pilot's resolution is saved for the next start: the first pictures come before any pilot is read, and in full
+// screen the monitor would change to 640x480 for them and then to the pilot's.
+static void LoadChosen(void)
+{
+    static int done;
+    DWORD w, h;
+    if (done)
+        return;
+    done = 1;
+    if (!s_chosenW && option_Load("PictureWidth", REG_DWORD, &w, sizeof w) && option_Load("PictureHeight", REG_DWORD, &h, sizeof h) &&
+        w >= 640 && h >= 480 && w <= 16384 && h <= 16384) {
+        s_chosenW = (s32)w;
+        s_chosenH = (s32)h;
+    }
+}
+
+static void SaveChosen(void)
+{
+    static s32 savedW, savedH;
+    if (RE_GLOBAL(0x0070396C, s8) < 0 || (s_chosenW == savedW && s_chosenH == savedH))   // g_CurrentPlayer
+        return;
+#ifdef RE_EDITOR
+    if (editor_Enabled())                // its pilot has the defaults
+        return;
+#endif
+    const DWORD w = (DWORD)s_chosenW, h = (DWORD)s_chosenH;
+    option_Save("PictureWidth", REG_DWORD, &w, sizeof w);
+    option_Save("PictureHeight", REG_DWORD, &h, sizeof h);
+    savedW = s_chosenW;
+    savedH = s_chosenH;
+}
+
 void menuScale_Request(u32 width, u32 height)
 {
     s_wantW = (s32)width;
@@ -59,6 +91,7 @@ void menuScale_Request(u32 width, u32 height)
     if (width && height) {
         s_chosenW = (s32)width;
         s_chosenH = (s32)height;
+        SaveChosen();
     }
 }
 
@@ -156,6 +189,7 @@ int menuScale_Outdated(s32 width, s32 height)
 int menuScale_Pick(s32 width, s32 height)
 {
     s32 w, h;
+    LoadChosen();
     const int scale = RealSize(width, height, &w, &h);
     if (windowed_Enabled()) {            // for the full screen
         if (s_chosenW >= 640 && s_chosenH >= 480)
@@ -163,7 +197,7 @@ int menuScale_Pick(s32 width, s32 height)
         else if (s_chosenW)
             windowed_SetPictureSize(640, 480);
         else
-            windowed_SetPictureSize((u32)w, (u32)h);
+            windowed_SetPictureSize(0, 0);   // not known yet: over the monitor as it is
     }
     int changed = w != s_realW || h != s_realH;
     s_realW = w;

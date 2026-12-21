@@ -37,9 +37,9 @@ void modern_LoadOptions(void)
     if (option_Load("Filtering", REG_DWORD, &v, sizeof v) && v < MODERN_FILTERS)
         g_modernOptions.filter = (u8)v;
     if (option_Load("Lighting", REG_DWORD, &v, sizeof v)) {
-        if (v < MODERN_LIGHTS)
+        if (v < MODERN_LIGHTS && v != 4)
             g_modernOptions.lighting = (u8)v;
-        else if (v == MODERN_LIGHTS) {   // "ray traced + AO" of before: the ambient occlusion is an option of its own now
+        else if (v == 4) {   // "ray traced + AO" of before: the ambient occlusion is an option of its own now
             g_modernOptions.lighting = MODERN_LIGHT_RAYTRACED;
             g_modernOptions.ao = MODERN_AO_GTAO;
         }
@@ -74,6 +74,15 @@ int modern_SavedDevice(const VideoDeviceList* list)
 
 void modern_ForgetDevice(void)
 {
+#ifdef RE_SDL
+    // A modern one is the default (App_SelectVideoDevice): the next start needs another by name.
+    const VideoDeviceList* list = g_VideoDeviceList;
+    for (u32 i = 0; list && i < list->count; i++)
+        if (list->driverType[i] == 2) {
+            option_Save("Renderer", REG_SZ, list->devices[i].name, (DWORD)strlen(list->devices[i].name) + 1);
+            return;
+        }
+#endif
     option_Forget("Renderer");
 }
 
@@ -122,7 +131,8 @@ s32 modern_GetOption(s32 what, u32* out)
 {
     static const char* const filters[MODERN_FILTERS] = {"original", "smooth", "anisotropic 16x"};
     static const char* const displays[DISPLAYS] = {"windowed", "borderless", "fullscreen"};
-    static const char* const lights[MODERN_LIGHTS] = {"original", "per vertex", "per pixel", "ray traced"};
+    static const char* const lights[MODERN_LIGHTS] = {"original", "per vertex", "per pixel", "ray traced",
+                                                     [MODERN_LIGHT_DYNAMIC] = "dynamic"};
     static const char* const aos[MODERN_AOS] = {"off", "SSAO", "HBAO", "GTAO"};
     const VideoDeviceList* list = g_VideoDeviceList;
     const int device = Picked();
@@ -189,7 +199,7 @@ void modern_SetOptionValue(s32 what, u32 v)
         option_Save("Filtering", REG_DWORD, &d, sizeof d);
         break;
     case OPT_LIGHTING:
-        if (v >= MODERN_LIGHTS)
+        if (v >= MODERN_LIGHTS || v == 4)
             return;
         g_modernOptions.lighting = (u8)v;
         option_Save("Lighting", REG_DWORD, &d, sizeof d);
@@ -234,7 +244,9 @@ s32 modern_SetOption(s32 what)
         option_Save("Filtering", REG_DWORD, &v, sizeof v);
         break;
     case OPT_LIGHTING:
-        v = (g_modernOptions.lighting + 1u) % MODERN_LIGHTS;
+        v = g_modernOptions.lighting == MODERN_LIGHT_PIXEL ? MODERN_LIGHT_DYNAMIC   // from the plainest to the finest
+          : g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC ? MODERN_LIGHT_RAYTRACED
+          : g_modernOptions.lighting == MODERN_LIGHT_RAYTRACED ? MODERN_LIGHT_ORIGINAL : g_modernOptions.lighting + 1u;
         g_modernOptions.lighting = (u8)v;
         option_Save("Lighting", REG_DWORD, &v, sizeof v);
         break;
@@ -267,7 +279,7 @@ const char* modern_OptionHelp(const char* button)
     if (strcmp(button, "videobox_8") == 0)
         return "Click for a window, a borderless window or full screen.";
     if (strcmp(button, "videobox_9") == 0)
-        return "Click for smoother light, or ray-traced sun shadows.";
+        return "Click for smoother light, and sun shadows: dynamic (faster) or ray traced.";
     if (strcmp(button, "videobox_11") == 0)
         return "Click for darker creases and corners: SSAO, HBAO or GTAO (the best, slowest).";
     if (strcmp(button, "videobox_12") == 0)

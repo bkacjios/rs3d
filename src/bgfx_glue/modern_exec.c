@@ -204,6 +204,9 @@ static const void* s_heightMap;
 static u32 s_heightHash;                // of the tile map they were made from: a new level may reuse its memory
 static u8 s_heightsFrame;               // RtHeights has run this frame
 static f32 s_heightMinX, s_heightMinZ;
+static ModernShade s_shade;             // the shadows of the heights (modern_shade.c), and the heights' version they are of
+static u32 s_shadeOf;
+static f32 s_shadeSun[3];               // the last frame's sun
 static f32 s_groupCamera[MODERN_RT_GROUPS][12];   // world -> view of each group (s_viewLens), and if known
 static u8  s_groupHasCamera[MODERN_RT_GROUPS], s_groupTerrain[MODERN_RT_GROUPS];
 
@@ -1228,6 +1231,7 @@ int modern_RtShadows(void)
 void modern_FreeVerts(void)
 {
     modern_RtFree();
+    modern_ShadeFree(&s_shade);
     free(s_heights);
     s_heights = NULL;
     s_heightMap = NULL;
@@ -1285,6 +1289,52 @@ static void RtStatsFrame(double gather, double build, double submit, u32 tris, u
            s_stats.gpu / n, s_stats.frame / n);
     memset(&s_stats, 0, sizeof s_stats);
     s_stats.since = now;
+}
+
+static int SameSun(const f32 a[3], const f32 b[3])
+{
+    return fabsf(a[0] - b[0]) < 1e-3f && fabsf(a[1] - b[1]) < 1e-3f && fabsf(a[2] - b[2]) < 1e-3f;
+}
+
+// The ground's shadows worked out ahead for the first of the groups on the level, at most 3 ms of it in a frame. Begun
+// again when the heights or the sun change, once the sun stays for a frame. rt has its heights, suns and cameras by now.
+static void RtShade(ModernRt* rt)
+{
+    f32 suns[MODERN_RT_GROUPS][3];
+    s32 first = -1;
+    rt->shade = NULL;
+    for (u32 g = 0; g < MODERN_RT_GROUPS; g++) {
+        rt->shaded[g] = 0;
+        if (!rt->heightfield[g])
+            continue;
+        const f32 *m = rt->toWorld[g], *v = rt->toSun[g];
+        for (int k = 0; k < 3; k++)
+            suns[g][k] = m[k * 4] * v[0] + m[k * 4 + 1] * v[1] + m[k * 4 + 2] * v[2];
+        const f32 len = sqrtf(suns[g][0] * suns[g][0] + suns[g][1] * suns[g][1] + suns[g][2] * suns[g][2]);
+        for (int k = 0; k < 3; k++)
+            suns[g][k] /= len > 0.0f ? len : 1.0f;
+        if (first < 0)
+            first = (s32)g;
+    }
+    if (first < 0)
+        return;
+    const int stays = SameSun(suns[first], s_shadeSun);
+    memcpy(s_shadeSun, suns[first], sizeof s_shadeSun);
+    if (!s_shade.h || s_shadeOf != rt->heightVersion || s_shade.up != rt->up[first] || !SameSun(suns[first], s_shade.sun)) {
+        s_shade.h = 0;
+        s_shade.ready = 0;
+        if (!stays || !modern_ShadeStart(&s_shade, rt->heights, rt->heightW, rt->heightH, suns[first], rt->up[first]))
+            return;
+        s_shadeOf = rt->heightVersion;
+    }
+    const double until = StatsNow() + 3.0;
+    while (!modern_ShadeStep(&s_shade, 1))
+        if (StatsNow() >= until)
+            return;
+    rt->shade = s_shade.out;
+    rt->shadeVersion = s_shade.version;
+    for (u32 g = 0; g < MODERN_RT_GROUPS; g++)
+        rt->shaded[g] = rt->heightfield[g] && rt->up[g] == s_shade.up && SameSun(suns[g], s_shade.sun);
 }
 
 u8 modern_RenderFrame(u8* dl)
@@ -1545,7 +1595,7 @@ u8 modern_RenderFrame(u8* dl)
 done:;
     const double statsGathered = RtStatsOn() ? StatsNow() : 0.0;
     ModernRt rt;
-    if (!s_rtView || !modern_RtBuild(&rt))
+    if (!s_rtView || !modern_RtBuild(&rt, s_lightMode == MODERN_LIGHT_DYNAMIC))
         rt.texels = NULL;
     const double statsBuilt = RtStatsOn() ? StatsNow() : 0.0;
     if (s_terrainCount) {   // a slow mean: the terrain keeps its brightness as it comes and goes
@@ -1560,8 +1610,10 @@ done:;
     rt.heightMinX = s_heightMinX;
     rt.heightMinZ = s_heightMinZ;
     for (u32 g = 0; g < MODERN_RT_GROUPS; g++) {
+        static const f32 same[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
         rt.heightfield[g] = 0;
-        if (!rt.texels || !rt.lit[g] || !rt.heights || !s_groupTerrain[g] || !s_groupHasCamera[g])
+        memcpy(rt.toWorld[g], same, sizeof same);
+        if (!rt.texels || !rt.lit[g] || !s_groupHasCamera[g])
             continue;
         // world -> view: v = A w + t, with A's rows c[0..2], c[3..5], c[6..8] (as the sun is turned in BeginView); back:
         // w = A^-1 (v - t). A gameplay camera is a pure turn (A^-1 = A^T), but a cutscene's, made by the game's cutscene
@@ -1579,11 +1631,17 @@ done:;
                 m[k * 4 + j] = (f32)(co[k * 3 + j] / det);
             m[k * 4 + 3] = -(m[k * 4 + 0] * c[9] + m[k * 4 + 1] * c[10] + m[k * 4 + 2] * c[11]);
         }
+        if (!rt.heights || !s_groupTerrain[g])
+            continue;
         // Which way is up: the camera is above the ground.
         const f32 ground = World_GetHeight(m[3], m[11], NULL, NULL);
         rt.up[g] = m[7] >= ground ? 1.0f : -1.0f;
         rt.heightfield[g] = 1;
     }
+    RtShade(&rt);
+    rt.sunGroup = -1;
+    if (rt.texels && s_lightMode == MODERN_LIGHT_DYNAMIC)
+        modern_RtSunMap(&rt);
     rt.ao = s_lens[0] != 0.0f ? s_frameAo : MODERN_AO_OFF;
     memcpy(rt.lens, s_lens, sizeof rt.lens);
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);

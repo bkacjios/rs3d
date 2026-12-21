@@ -201,8 +201,13 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
 #ifdef RE_FIXES
         // Hidden, it is not drawn, and nothing marked what is under it to be drawn again: a dialog closed (the quit
         // question's "No") stayed on the screen, going a piece at a time where the mouse over the buttons redrew them.
-        if (!(old & 0x100) && (obj->flags & 0x100))
-            FettDirty_Add(&obj->rect);
+        // With its border, which is drawn around the rectangle (+0x64 and +0x68 wide, as in FettText_Draw): the video
+        // page's boxes left their empty frames when a renderer without them was picked.
+        if (!(old & 0x100) && (obj->flags & 0x100)) {
+            const s32 grow = obj->unk_064 + obj->unk_068;
+            InsaneRect r = {obj->rect.x - grow, obj->rect.y - grow, obj->rect.w + grow * 2, obj->rect.h + grow * 2};
+            FettDirty_Add(&r);
+        }
 #endif
         g_objInputBusy = 0;
         break;

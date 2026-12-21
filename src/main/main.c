@@ -440,6 +440,16 @@ void __stdcall App_SelectVideoDevice(VideoDeviceList* devices)
             Start_LogPrintf("Renderer # %i  (%s)\n", n, devices->devices[n].name);
             return;
         }
+#ifdef RE_SDL
+        // None chosen: the last modern one (Direct3D 11, on Linux Vulkan). Not VDEVICE, which the original's setup wrote
+        // and the first start takes over from the registry: it names the Direct3D 6 device.
+        for (n = (int)devices->count - 1; n >= 0; n--)
+            if (devices->driverType[n] == VIDEO_DRIVER_MODERN) {
+                g_AppDescriptor.hal.videoDevice = (u8)n;
+                Start_LogPrintf("Default renderer # %i  (%s)\n", n, devices->devices[n].name);
+                return;
+            }
+#endif
     }
 #endif
     if (g_OptVideoDevice < -1) {

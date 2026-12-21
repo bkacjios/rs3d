@@ -170,7 +170,7 @@ if(RE_STANDALONE)
         target_link_libraries(bgfx_shaders PRIVATE re_bgfx)
         target_link_options(bgfx_shaders PRIVATE -static)
         add_executable(modern_driver EXCLUDE_FROM_ALL tests/renderer/modern_driver.c src/dx_glue/d3d_blit.c
-            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_options.c src/bgfx_glue/modern_rt.c
+            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_options.c src/bgfx_glue/modern_rt.c src/bgfx_glue/modern_shade.c
             src/pc/option_pages.c)
         target_include_directories(modern_driver PRIVATE src)
         target_compile_definitions(modern_driver PRIVATE RE_STANDALONE RE_MODERN_RENDERER RE_FIXES RE_ENHANCEMENTS)
@@ -205,6 +205,17 @@ if(RE_STANDALONE)
         COMMAND ${CMAKE_STRIP} -o ${RE_EXE} $<TARGET_FILE:rogue_re>
         DEPENDS rogue_re VERBATIM)
     add_custom_target(standalone ALL DEPENDS ${RE_EXE})
+    # The Windows installer (tools/installer/rogue_re.nsi), with NSIS: --target installer. MSYS2 has it for mingw64 only.
+    get_filename_component(RE_TOOLS_DIR ${CMAKE_C_COMPILER} DIRECTORY)
+    find_program(RE_MAKENSIS makensis HINTS ${RE_TOOLS_DIR}/../../mingw64/bin)
+    if(RE_MAKENSIS AND NOT RE_EMBED_DATA)
+        set(RE_SETUP "${CMAKE_BINARY_DIR}/Rogue Squadron RE Setup.exe")
+        file(TO_NATIVE_PATH ${RE_EXE} RE_NSIS_EXE)      # File wants backslashes on Windows
+        file(TO_NATIVE_PATH ${RE_SETUP} RE_NSIS_OUT)
+        add_custom_target(installer
+            COMMAND ${RE_MAKENSIS} -V2 -WX -DEXE=${RE_NSIS_EXE} -DOUT=${RE_NSIS_OUT} ${CMAKE_CURRENT_SOURCE_DIR}/tools/installer/rogue_re.nsi
+            DEPENDS standalone VERBATIM)
+    endif()
     return()
 endif()
 # Self-contained DLL: only system DLLs (kernel32, msvcrt, user32) at runtime.

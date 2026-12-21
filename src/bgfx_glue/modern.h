@@ -5,6 +5,7 @@
 //   modern_tex.c   textures and palettes
 //   modern_options.c  renderer, antialiasing and filter on the video page
 #pragma once
+#include "bgfx_glue/modern_shade.h"
 #include "re/hook.h"
 #include "hal/hal.h"
 #include "dx_glue/d3d.h"
@@ -55,7 +56,10 @@ void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const 
 // ---- options (modern_options.c) ----
 enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC, MODERN_FILTERS };
 // On the CPU, per vertex or pixel on the GPU, or per pixel with ray-traced sun shadows (modern_rt.c)
-enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHT_RAYTRACED, MODERN_LIGHTS };
+// "Dynamic" is the same with the models' shadows from a picture of the depth as the sun sees them (a shadow map). From
+// ray traced on there are sun shadows. The numbers are what is saved; 4 was "ray traced + AO" (modern_LoadOptions).
+enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHT_RAYTRACED, MODERN_LIGHT_DYNAMIC = 5,
+       MODERN_LIGHTS };
 // Ambient occlusion in screen space (fs_post.sc), from the distances in the second picture: SSAO samples a half sphere,
 // HBAO looks for the horizon along 4 directions, GTAO integrates the visible arc of 2 slices of it.
 enum { MODERN_AO_OFF, MODERN_AO_SSAO, MODERN_AO_HBAO, MODERN_AO_GTAO, MODERN_AOS };
@@ -121,6 +125,9 @@ enum { MODERN_LIGHT_ROWS = 1024 };        // sets of lights in a frame; beyond t
 // Ray-traced sun shadows (modern_rt.c). The solid triangles of views seen through one camera make a group, with a
 // hierarchy of its own; all of them as texels, MODERN_RT_WIDTH per row.
 enum { MODERN_RT_MAX_TRIS = 0x20000, MODERN_RT_WIDTH = 2048, MODERN_RT_TEXELS = MODERN_RT_WIDTH * 512, MODERN_RT_GROUPS = 8 };
+// Lighting "dynamic": the shadow map of one group, the level's. MODERN_SUN_TILES squares, each around the eye and wider than
+// the one before, 2 x 2 in one picture.
+enum { MODERN_SUN_TILES = 4, MODERN_SUN_TILE = 1536 };
 typedef struct ModernRt {
     const f32* texels;        // NULL: no shadows this frame
     u32 texelCount, triBase;  // triBase: texel of the first triangle
@@ -138,6 +145,17 @@ typedef struct ModernRt {
     u8  heightfield[MODERN_RT_GROUPS]; // the group's views are of the level
     f32 toWorld[MODERN_RT_GROUPS][12]; // view -> world, rows of rotation and translation
     f32 up[MODERN_RT_GROUPS];          // 1: higher ground has a greater y, -1 a smaller one
+    // How high the ground's shadows reach at each of the heights (modern_shade.c), for the groups whose sun they are of.
+    const f32* shade;                  // two per height; NULL: not worked out (yet), the pixels walk over the heights
+    u32 shadeVersion;                  // changes with them
+    u8  shaded[MODERN_RT_GROUPS];
+    // Lighting "dynamic" (modern_RtSunMap): the triangles for the shadow map and where they go in it.
+    s32 sunGroup;                      // -1: no shadow map
+    const f32* sunVerts;               // three per triangle: view space, object + 1
+    u32 sunVertCount;
+    f32 sunAxes[12];                   // view space -> x, y across the map, z toward the sun
+    f32 sunTiles[MODERN_SUN_TILES][4]; // middle x, y, half the side, the side of a texel
+    f32 sunDepth[2];                   // the least and the greatest z
     // Not only for the ray tracing: what the frame's post passes need (modern_dev.c's Shade).
     u8  ao;                            // MODERN_AO_*: ambient occlusion in screen space
     f32 lens[4];                       // the largest 3D view's: view x / z = (pixel x - lens[1]) * lens[0], y the same
@@ -162,7 +180,8 @@ int  modern_RtHasSun(int group);
 // both sides.
 // object: none of an object's triangles shadow the object (its shading is the artist's), nor terrain terrain.
 void modern_RtAddTri(const f32* a, const f32* b, const f32* c, int terrain, int front, u32 object);
-int  modern_RtBuild(ModernRt* out);
+int  modern_RtBuild(ModernRt* out, int dynamic);   // dynamic: no hierarchy, modern_RtSunMap has the triangles
+void modern_RtSunMap(ModernRt* rt);           // after its toWorld and heightfield are known
 void modern_RtFree(void);
 
 void modern_Submit(const ModernVert* verts, u32 vertCount, ModernDraw* draws, u32 drawCount, const f32* lightRows,

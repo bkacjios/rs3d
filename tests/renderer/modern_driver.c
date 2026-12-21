@@ -3,10 +3,12 @@
 // Usage: modern_driver.exe <d3d11|d3d12|opengl|vulkan>. The window it creates is never shown. Run by run_bgfx_shaders.sh.
 // The game's variables (RE_GLOBAL) are in a zeroed stand-in for the original's image.
 #include <windows.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
@@ -48,6 +50,11 @@ void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) 
 void windowed_Resize(u32 w, u32 h) { (void)w; (void)h; }
 void windowed_Pace(void) {}
 int pad_IsSelected(void) { return 0; }
+struct ProfileSettings;
+void pad_UpdateUntouched(struct ProfileSettings* s) { (void)s; }
+int ds_DeviceCount(void) { return 0; }
+const char* ds_DeviceName(int i) { (void)i; return ""; }
+int ds_DeviceInUse(void) { return -1; }
 f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out) { (void)x; (void)z; (void)cache; (void)out; return 0; }
 // For lighting on the GPU: an ambient light of 0.25 and a directional one of 0.5 straight along the normals (0, 0, 1).
 static int s_lights;
@@ -93,7 +100,7 @@ void menuScale_Verts(D3DTLVERTEX* v, u32 n)
 { for (u32 i = 0; i < n; i++) { v[i].sx *= (f32)s_realW / s_gameW; v[i].sy *= (f32)s_realH / s_gameH; } }
 
 // ---- building lists ----
-static struct { HalDLBlock* link[2]; u8 data[0x4000]; } s_block;
+static struct { HalDLBlock* link[2]; u8 data[0x100000]; } s_block;
 static u8* s_p;
 static void Put(const void* cmd, u32 size) { memcpy(s_p, cmd, size); s_p += size; }
 static void Op(u8 op, u8 b1, u8 b2, u8 b3) { const u8 c[4] = {op, b1, b2, b3}; Put(c, 4); }
@@ -142,6 +149,14 @@ static void Triangle(const f32 v[3][3], int slot, u32 rgba)
 {
     memcpy(s_verts[slot * 3], v, sizeof(f32) * 9);
     const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = s_verts[slot * 3], .count = 3};
+    Put(&c, sizeof c);
+    const HalDLTri t = {.op = DLOP_TRI_G, .polyFlags = 2, .v = {0, 1, 2}, .rgba = {rgba, rgba, rgba}};
+    Put(&t, sizeof t);
+}
+
+static void TriangleAt(const f32 v[3][3], u32 rgba)   // v has to stay until it is drawn
+{
+    const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = (void*)v, .count = 3};
     Put(&c, sizeof c);
     const HalDLTri t = {.op = DLOP_TRI_G, .polyFlags = 2, .v = {0, 1, 2}, .rgba = {rgba, rgba, rgba}};
     Put(&t, sizeof t);
@@ -196,6 +211,155 @@ static void Lock(u8 back)
     }
 }
 
+// The ground's shadows, walked for in the shader and looked up in what modern_shade.c worked out, have to look alike: a
+// plane seen from above, over it a ridge that is only in the heights. y is down, as in the game.
+static void GroundShadows(void)
+{
+    enum { N = 129 };
+    static f32 heights[N * N];
+    for (int z = 0; z < N; z++)
+        for (int x = 0; x < N; x++)
+            heights[z * N + x] = x >= 60 && x < 64 && z > 20 && z < 90 ? 5.0f + z * 0.02f : 10.0f;
+    static const f32 texel[4];
+    ModernRt rt = {.texels = texel, .terrainLum = 0.8f, .heights = heights, .heightW = N, .heightH = N, .heightVersion = 77,
+                   .heightMinX = -32, .heightMinZ = -32, .sunGroup = -1};
+    const f32 len = sqrtf(1 + 0.25f + 0.04f), sun[3] = {-1 / len, -0.5f / len, 0.2f / len};
+    rt.root[0] = -1;
+    rt.lit[0] = rt.heightfield[0] = 1;
+    memcpy(rt.toSun[0], sun, sizeof sun);
+    rt.toWorld[0][0] = rt.toWorld[0][5] = rt.toWorld[0][10] = 1;
+    rt.up[0] = -1;
+    ModernShade shade = {0};
+    if (!modern_ShadeStart(&shade, heights, N, N, sun, -1) || !modern_ShadeStep(&shade, N)) {
+        printf("%s: no ground shadows made\n", s_api);
+        s_bad++;
+        return;
+    }
+    const u8 lighting = g_modernOptions.lighting;
+    g_modernOptions.lighting = MODERN_LIGHT_RAYTRACED;
+    for (int terrain = 0; terrain < 2; terrain++) {
+        static u8 green[2][H][W];
+        for (int map = 0; map < 2; map++) {
+            ModernVert v[6] = {0};
+            for (int i = 0; i < 6; i++) {
+                static const u8 cx[6] = {0, 1, 0, 0, 1, 1}, cy[6] = {0, 0, 1, 1, 0, 1};
+                v[i].tl.sx = (f32)(cx[i] * s_realW);
+                v[i].tl.sy = (f32)(cy[i] * s_realH);
+                v[i].tl.sz = 0.5f;
+                v[i].tl.rhw = 1;
+                v[i].tl.color = 0xffc0c0c0;
+                v[i].tl.specular = 0xff000000;
+                v[i].row = -1;
+                v[i].normal[1] = -1;
+                v[i].view[0] = cx[i] ? 30.0f : -30.0f;
+                v[i].view[1] = terrain ? 10.0f : 9.0f;
+                v[i].view[2] = cy[i] ? 30.0f : -30.0f;
+                v[i].view[3] = 1;
+            }
+            ModernDraw d = {.state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_ALWAYS,
+                            .scissor = {0, 0, (u16)s_realW, (u16)s_realH}, .texture = 0xffff,
+                            .shadowed = (u8)(terrain ? 0x81 : 1), .count = 6};
+            rt.shade = map ? shade.out : NULL;
+            rt.shadeVersion = shade.version;
+            rt.shaded[0] = (u8)map;
+            modern_Submit(v, 6, &d, 1, NULL, 0, MODERN_LIGHT_RAYTRACED, &rt);
+            modern_Flip();
+            Lock(0);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    green[map][y][x] = (u8)Green(x, y);
+            modern_UnlockFrameBuffer();
+        }
+        int most = 0, dark = 0, differ = 0;
+        const u8 *walk = &green[0][0][0], *look = &green[1][0][0];
+        for (int i = 0; i < W * H; i++)
+            most = walk[i] > most ? walk[i] : most;
+        for (int i = 0; i < W * H; i++) {
+            dark += look[i] < most - 40;
+            differ += abs(walk[i] - look[i]) > 24;
+        }
+        s_checks++;
+        const int ok = dark > W * H / 50 && dark < W * H / 2 && differ < W * H / 100;
+        printf("%s: ground shadows on %s: %.1f%% dark, %.2f%% differ from the walk's%s\n", s_api, terrain ? "terrain" : "models",
+               dark * 100.0 / (W * H), differ * 100.0 / (W * H), ok ? "" : "  WRONG");
+        s_bad += !ok;
+    }
+    g_modernOptions.lighting = lighting;
+    modern_ShadeFree(&shade);
+}
+
+// modern_driver <api> bench: the GPU's time for a picture of 3840 x 2160 with 8x antialiasing, a floor with 400 boxes
+// (4800 triangles) on it, by the kind of lighting.
+extern volatile f32 modern_gpuMs;
+static void Bench(void)
+{
+    static HalMatrix identity = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}};
+    static HalMatrix44 lens = {.m = {1, 0, 0, 0, 0, 1.6f, 0, 0, 0, 0, 1 / 200.0f, -0.1f / 200.0f, 0, 0, 1, 0}};
+    static f32 ground[2][3][3] = {{{-150, -4, 1}, {150, -4, 1}, {-150, -4, 150}}, {{150, -4, 1}, {150, -4, 150}, {-150, -4, 150}}};
+    static f32 box[400][12][3][3];
+    static const u8 face[12][3] = {{0, 1, 2}, {1, 3, 2}, {4, 6, 5}, {5, 6, 7}, {0, 4, 1}, {1, 4, 5},
+                                   {2, 3, 6}, {3, 7, 6}, {0, 2, 4}, {2, 6, 4}, {1, 5, 3}, {3, 5, 7}};
+    for (int b = 0; b < 400; b++)
+        for (int t = 0; t < 12; t++)
+            for (int c = 0; c < 3; c++) {
+                const int k = face[t][c];
+                box[b][t][c][0] = (f32)(b % 20 - 10) * 4.0f + (k & 1 ? 1.2f : 0.0f);
+                box[b][t][c][1] = -4.0f + (k & 2 ? 0.8f + (f32)(b * 7 % 5) * 0.4f : 0.0f);
+                box[b][t][c][2] = 5.0f + (f32)(b / 20) * 4.0f + (k & 4 ? 1.2f : 0.0f);
+            }
+    g_modernOptions.samples = 8;
+    s_wantW = 3840, s_wantH = 2160;
+    modern_ShellResize();
+    static const struct { u8 mode; const char* name; } modes[3] = {
+        {MODERN_LIGHT_PIXEL, "per pixel"}, {MODERN_LIGHT_DYNAMIC, "dynamic"}, {MODERN_LIGHT_RAYTRACED, "ray traced"}};
+    for (int m = 0; m < 3; m++) {
+        g_modernOptions.lighting = modes[m].mode;
+        double sum = 0;
+        for (int frame = 0; frame < 90; frame++) {
+            Begin(0, 1);
+            OpPtr(DLOP_PROJECTION, &lens);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            const HalDLRenderMode mode = {.op = DLOP_RENDER_MODE, .flags = 0};
+            Put(&mode, sizeof mode);
+            Op(DLOP_DEPTH, 1, 1, 0);
+            u8 sun[0x5c] = {DLOP_LIGHT, 1};
+            sun[4 + 8] = 1;
+            const f32 dir[3] = {1, 0.7f, 0.5f};
+            for (int k = 0; k < 3; k++)
+                ((f32*)(sun + 4 + 0x18))[k] = k == 1 ? -dir[k] : dir[k];
+            Put(sun, sizeof sun);
+            Op(DLOP_MATERIAL, 0, 0, 0);
+            TriangleAt(ground[0], 0xffffffffu);
+            TriangleAt(ground[1], 0xffffffffu);
+            for (int b = 0; b < 400; b++) {
+                OpPtr(DLOP_LOAD_MATRIX, &identity);
+                for (int t = 0; t < 12; t++)
+                    TriangleAt(box[b][t], 0xffb0b0b0u);
+            }
+            Show();
+            if (frame >= 30)
+                sum += modern_gpuMs;
+        }
+        printf("%s: %s %.2f ms\n", s_api, modes[m].name, sum / 60);
+        if (getenv("BENCH_PICTURES")) {   // <the name in it><mode>.ppm
+            char path[MAX_PATH];
+            snprintf(path, sizeof path, "%s%d.ppm", getenv("BENCH_PICTURES"), m);
+            FILE* f = fopen(path, "wb");
+            Lock(0);
+            if (f)
+                fprintf(f, "P6 %d %d 255\n", W, H);
+            for (int i = 0; f && i < W * H; i++) {
+                const u16 q = *(u16*)((u8*)s_fb.pixels + (i / W + TOP) * s_fb.pitch + i % W * 2);
+                const u8 rgb[3] = {(u8)((q >> 11) * 255 / 31), (u8)((q >> 5 & 63) * 255 / 63), (u8)((q & 31) * 255 / 31)};
+                fwrite(rgb, 1, 3, f);
+            }
+            if (f)
+                fclose(f);
+            modern_UnlockFrameBuffer();
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -216,6 +380,12 @@ int main(int argc, char** argv)
     if (n < 0 || !modern_Init(W, H, 16, TOP, BOTTOM, 0, list.ddrawDevice[n]))
         return 1;
     modern_TexInit();
+    if (argc > 2 && strcmp(argv[2], "bench") == 0) {
+        Bench();
+        modern_TexFreeAll();
+        modern_Shutdown();
+        return 0;
+    }
 
     // 2 x 2 blocks in 16 x 16: red, green / blue, white; and the same with a palette
     static u8 rgb[16 * 16 * 3], idx[16 * 16], pal[0x300] = {255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255};
@@ -353,9 +523,14 @@ int main(int argc, char** argv)
         modern_UnlockFrameBuffer();
         s_lights = 0;
     }
-    // ray-traced sun shadows: a square at z 0.1 shades a white wall at z 0.9, the sun behind it and to the left
-    {
-        g_modernOptions.lighting = MODERN_LIGHT_RAYTRACED;
+    // sun shadows, ray traced and from the shadow map: a square at z 0.1 shades a white wall at z 0.9, the sun behind it and to the left. The sun is
+    // given level, and raised to 20 degrees (ShadowSunWorld): 0.412 on the way to the wall, which the square lies lower.
+    const char* const api = s_api;
+    for (int dynamic = 0; dynamic < 2; dynamic++) {
+        static char name[32];
+        snprintf(name, sizeof name, "%s %s", api, dynamic ? "dynamic" : "ray traced");
+        s_api = name;
+        g_modernOptions.lighting = dynamic ? MODERN_LIGHT_DYNAMIC : MODERN_LIGHT_RAYTRACED;
         static HalMatrix identity = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}};
         Begin(0, 1);
         OpPtr(DLOP_LOAD_MATRIX, &identity);
@@ -368,8 +543,8 @@ int main(int argc, char** argv)
         Put(sun, sizeof sun);
         Op(DLOP_MATERIAL, 0, 0, 0);
         static const f32 wall[2][3][3] = {{{-1, -1, 0.9f}, {1, -1, 0.9f}, {-1, 1, 0.9f}}, {{1, -1, 0.9f}, {1, 1, 0.9f}, {-1, 1, 0.9f}}};
-        static const f32 square[2][3][3] = {{{0, -0.3f, 0.1f}, {0.3f, -0.3f, 0.1f}, {0, 0.3f, 0.1f}},
-                                            {{0.3f, -0.3f, 0.1f}, {0.3f, 0.3f, 0.1f}, {0, 0.3f, 0.1f}}};
+        static const f32 square[2][3][3] = {{{0, -0.712f, 0.1f}, {0.3f, -0.712f, 0.1f}, {0, -0.112f, 0.1f}},
+                                            {{0.3f, -0.712f, 0.1f}, {0.3f, -0.112f, 0.1f}, {0, -0.112f, 0.1f}}};
         Triangle(wall[0], 0, 0xffffffffu);
         Triangle(wall[1], 1, 0xffffffffu);
         OpPtr(DLOP_LOAD_MATRIX, &identity);            // another object
@@ -461,10 +636,10 @@ int main(int argc, char** argv)
         }
         g_modernOptions.ao = MODERN_AO_OFF;
 
-        // no shadow of an object on itself; culled, a polygon casts from the side drawn only: the square as wound is
-        // clockwise on the screen, not drawn with CULL_CW, so it faces the wall and casts; turned around it does not
-        static const f32 turned[2][3][3] = {{{0, -0.3f, 0.1f}, {0, 0.3f, 0.1f}, {0.3f, -0.3f, 0.1f}},
-                                            {{0.3f, -0.3f, 0.1f}, {0, 0.3f, 0.1f}, {0.3f, 0.3f, 0.1f}}};
+        // no shadow of an object on itself; culled, a model's polygon casts from both sides: the square as wound is
+        // clockwise on the screen, not drawn with CULL_CW; turned around it is
+        static const f32 turned[2][3][3] = {{{0, -0.712f, 0.1f}, {0, -0.112f, 0.1f}, {0.3f, -0.712f, 0.1f}},
+                                            {{0.3f, -0.712f, 0.1f}, {0, -0.112f, 0.1f}, {0.3f, -0.112f, 0.1f}}};
         for (int c = 0; c < 3; c++) {
             Begin(0, 1);
             OpPtr(DLOP_LOAD_MATRIX, &identity);
@@ -482,8 +657,8 @@ int main(int argc, char** argv)
             Triangle(sq[1], 3, 0xffff0000u);
             Show();
             Lock(0);
-            static const char* const what[3] = {"not shadowed by itself", "culled, cast from its front", "culled, not from its back"};
-            const int v = c == 1 ? 102 : 255;
+            static const char* const what[3] = {"not shadowed by itself", "culled, cast from its front", "culled, cast from its back, too"};
+            const int v = c ? 102 : 255;
             Pixel(what[c], 304, 100, v, v, v);
             modern_UnlockFrameBuffer();
         }
@@ -520,6 +695,7 @@ int main(int argc, char** argv)
             modern_UnlockFrameBuffer();
         }
     }
+    s_api = api;
     g_modernOptions.lighting = MODERN_LIGHT_ORIGINAL;
     Begin(0, 1);                                     // only the clear again, for the shell's test
     Show();
@@ -536,6 +712,8 @@ int main(int argc, char** argv)
     Pixel("shell", 100, 10, 255, 0, 255);
     Pixel("below", 100, 40, 0, 0, 255);
     modern_UnlockFrameBuffer();
+
+    GroundShadows();
 
     // antialiasing: pixels between the two colours along a slanted edge, none without it
     static const f32 slant[3][3] = {{-1, -0.9f, 0.5f}, {1, 0.8f, 0.5f}, {-1, 0.8f, 0.5f}};

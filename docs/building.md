@@ -96,14 +96,34 @@ The switches are independent. With the hook DLL the first three default to OFF, 
   To see how the ray-traced lighting works, set `RE_RT_DEBUG` before starting the game: `1` colours the 3D picture by how
   it is lit (red terrain, green painted by its artist, blue the game's lights), `2` leaves the terrain out, `3` shows what
   darkens it (blue sun shadow, yellow turned from the sun) without the blur, `4` the darkness of shadows and ambient
-  occlusion alone.
+  occlusion alone. The shadows the ground casts are worked out once for each level's sun (`modern_shade.c`), a
+  few rows in each frame; until they are done, each pixel walks over the heights toward the sun. `RE_RT_STATS=1` writes the cost to
+  `rogue_re.log` every second. Test, against that walk on every level: `tests/renderer/t_shade.cpp`. The kinds of lighting at 3840 x 2160, timed on the
+  graphics card: `modern_driver.exe d3d11 bench`.
 - `-DRE_SDL=ON` (standalone with `RE_MODERN_RENDERER`, which it turns on; default OFF, in progress): SDL3 in place of the old
   Windows interfaces, sharing code with the native Linux build (`src/sdl/`). So far: the settings are in `rogue_re.ini` in the
   game's folder in place of the registry (the first start copies what the registry has), and the game reads `DATA` from its own
   folder if it is there, so it needs no installation. Window, input and sound still use Windows directly. Force feedback is
-  SDL's rumble on pads and joysticks, so it needs no `IFORCE2.dll`.
+  SDL's rumble on pads and joysticks, so it needs no `IFORCE2.dll`. Without a choice on the video page or `-v` it starts with
+  a modern renderer, Direct3D 11 (on Linux Vulkan); if none of them works, the next start uses Direct3D 6.
 - `-DRE_EMBED_DATA=ON` (standalone on Windows; default OFF): the game's data (`BUNDLE.nnn` and `DATA` from
   `RE_EMBED_GAME_DIR`, default the folder of `RE_ORIGINAL_EXE`) go into the EXE, which is then all there is to the game. The
   first start unpacks them to `%LOCALAPPDATA%\Rogue Squadron RE`, and the game runs there: saves and `rogue_re.ini` are kept
-  there too. One file with the game's data, so never publish it.
+  there too. One file with the game's data, so never publish it. Virus scanners tend to distrust it, as it is a program that writes
+  80 MB out of itself; the installer below does without that.
+
+## Windows installer
+
+```sh
+cmake --build build-exe --target installer     # -> build-exe/Rogue Squadron RE Setup.exe
+```
+
+Needs NSIS 3 (`makensis`; in MSYS2 `mingw-w64-x86_64-nsis`) when CMake configures, and not `RE_EMBED_DATA`. The script is
+`tools/installer/rogue_re.nsi`. Setup holds the EXE but none of the game's data files: it finds the player's installed copy
+(Steam, GOG or CD) or asks for its folder, and copies the data from there. For another computer of yours without the game, put the game's `ROGUE`
+folder next to the setup: it looks there first. It installs for one user without administrator
+rights, by default to `%LOCALAPPDATA%\Programs\Rogue Squadron RE`, and takes over the pilots and settings of an
+`RE_EMBED_DATA` build. Uninstalling keeps pilots and settings. Unattended:
+`setup.exe /S [/GAME=<the game's folder>] [/D=<where to>]`. The EXE still contains data of the original EXE, so what is said
+above about publishing holds for the installer too.
 

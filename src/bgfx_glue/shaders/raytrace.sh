@@ -8,7 +8,9 @@ SAMPLER2D(s_heights, 3);
 uniform vec4 u_world[3];    // view -> world: rows of rotation and translation
 uniform vec4 u_heightMap;   // x, y the corner (x, z); z 1: the heights shadow this draw; w 1 up is +y, -1 -y
 uniform vec4 u_heightSize;  // x, y samples; z samples per unit; w > 0: the sun's shadows only from what is nearer
-uniform vec4 u_heightTop;   // x the greatest height, y the least
+uniform vec4 u_heightTop;   // x the greatest height, y the least; z 1: s_shade holds for this draw's sun
+// How high above each of the heights the ground's shadows reach (modern_shade.c), upwards: x for terrain, y for models.
+SAMPLER2D(s_shade, 5);   // 4 is fs_post.sc's
 
 vec4 rtTexel(int i)
 {
@@ -118,6 +120,35 @@ bool rtTerrain(vec3 o, vec3 d)
 	return false;
 }
 
+vec2 rtShade(ivec2 i)
+{
+	return texelFetch(s_shade, clamp(i, ivec2(0, 0), ivec2(u_heightSize.xy) - 1), 0).xy;
+}
+
+// The same as rtTerrain, worked out ahead: is o lower than the shadow over it reaches?
+bool rtTerrainMap(vec3 o)
+{
+	vec3 w = rtWorld(o);
+	vec2 g = (w.xz - u_heightMap.xy) * u_heightSize.z;
+	vec2 c = floor(g);
+	vec2 f = g - c;
+	ivec2 i = ivec2(c);
+	vec2 reach;   // over the triangle the ground has there (rtHeight)
+	if (f.x - f.y >= 0.0) {
+		vec2 base = rtShade(i + ivec2(1, 0));
+		reach = base + (1.0 - f.x) * (rtShade(i) - base) + f.y * (rtShade(i + ivec2(1, 1)) - base);
+	} else {
+		vec2 base = rtShade(i + ivec2(0, 1));
+		reach = base + f.x * (rtShade(i + ivec2(1, 1)) - base) + (1.0 - f.y) * (rtShade(i) - base);
+	}
+	float y = w.y * u_heightMap.w;
+	if (u_shadow.w > 0.5)
+		return y < reach.x;
+	// A model's part under the ground is in the shadow if the ground over it is.
+	float ground = rtHeight(w.xz) * u_heightMap.w;
+	return y >= ground ? y < reach.y : ground < reach.x;
+}
+
 // tMin: hits nearer do not count; tTerrain the same for terrain on terrain; none beyond tMax.
 bool rtOccluded(vec3 o, vec3 d, float tMin, float tTerrain, float object, float tMax)
 {
@@ -165,7 +196,49 @@ bool rtOccluded(vec3 o, vec3 d, float tMin, float tTerrain, float object, float 
 	return false;
 }
 
-// How much of the sun reaches p, 0 or 1, or -1: no shadows here. One ray (modern_dev.c blurs the shadows). A side turned
+// Lighting "dynamic": the models as the sun sees them (modern_dev.c's SunMap). In each texel the place nearest to the sun:
+// x how far toward it, y its object + 1, 0 nothing.
+SAMPLER2D(s_sunMap, 6);
+uniform vec4 u_sunAxes[3];    // ModernRt.sunAxes, sunTiles
+uniform vec4 u_sunTiles[4];
+uniform vec4 u_sunMap;        // x 1: it shadows this draw; y the side of a square in texels
+
+float sunTap(ivec2 i, float z, float object, float reach)
+{
+	vec2 c = texelFetch(s_sunMap, i, 0).xy;
+	return c.y > 0.5 && abs(c.y - 1.0 - object) > 0.5 && c.x > z && c.x < z + reach ? 0.0 : 1.0;   // no object shadows itself
+}
+
+vec3 sunPlace(vec3 p)
+{
+	vec4 q = vec4(p, 1.0);
+	return vec3(dot(u_sunAxes[0], q), dot(u_sunAxes[1], q), dot(u_sunAxes[2], q));
+}
+
+// How much of the sun reaches p past the models, 0..1: the four texels around it in the finest square that has it. n: the
+// polygon's side that is seen; p is moved off it by about a texel, else what lies flat on it or beside it shadowed it.
+float sunMapLit(vec3 p, vec3 n, float object, float reach)
+{
+	vec3 l = sunPlace(p);
+	for (int i = 0; i < 4; i++) {
+		vec4 t = u_sunTiles[i];
+		vec2 d = abs(l.xy - t.xy);
+		if (max(d.x, d.y) > t.z * 0.98)
+			continue;
+		l = sunPlace(p + n * (t.w * 1.5));
+		vec2 at = clamp(((l.xy - t.xy) / t.z * 0.5 + 0.5) * u_sunMap.y - 0.5, vec2_splat(0.0), vec2_splat(u_sunMap.y - 1.001));
+		vec2 c = floor(at);
+		vec2 f = at - c;
+		int row = i / 2;
+		ivec2 k = ivec2(c) + ivec2(i - row * 2, row) * int(u_sunMap.y + 0.5);
+		float z = l.z + t.w * 0.5 + 0.0005 * length(p);
+		return mix(mix(sunTap(k, z, object, reach), sunTap(k + ivec2(1, 0), z, object, reach), f.x),
+		           mix(sunTap(k + ivec2(0, 1), z, object, reach), sunTap(k + ivec2(1, 1), z, object, reach), f.x), f.y);
+	}
+	return 1.0;
+}
+
+// How much of the sun reaches p, 0 to 1, or -1: no shadows here. One ray (modern_dev.c blurs the shadows). A side turned
 // away from the sun is tested too: the small slopes of a dune do not darken it, and a shadow across them had holes. Its
 // own object, or terrain on terrain, cannot shadow it from behind (rtOccluded). Hits nearer than a hundredth of the distance from the
 // camera are not counted: else a polygon is shadowed by its neighbours (terrain) where they meet at a small angle.
@@ -195,5 +268,14 @@ float sunVisible(vec3 p, float object)
 	vec3 o = p + n * (0.002 * dist + 0.002);
 	float tMin = 0.0005 * dist;
 	float reach = u_heightSize.w > 0.0 ? u_heightSize.w : 1e30;
+	if (u_heightMap.z > 0.5 && u_heightTop.z > 0.5) {   // the ground first: it takes one look
+		if (rtTerrainMap(o))
+			return 0.0;
+		if (u_sunMap.x > 0.5)
+			return sunMapLit(p, n, object, reach);
+		return rtOccluded(o, s, tMin, tMin, object, reach) ? 0.0 : 1.0;
+	}
+	if (u_sunMap.x > 0.5)
+		return rtTerrain(o, s) ? 0.0 : sunMapLit(p, n, object, reach);
 	return rtOccluded(o, s, tMin, tMin, object, reach) || rtTerrain(o, s) ? 0.0 : 1.0;
 }

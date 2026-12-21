@@ -28,7 +28,7 @@ but the older release 1.0: see `docs/versions.md`. Nor is `RE_N64`, the Nintendo
 | Typed characters can get lost (`KbdMod_TranslateKey`) | they are not | `RE_FIXES` |
 | Above 30 fps the chase camera falls behind the craft and rolls faster (`src/main/camera.c`) | same as at 30 fps at any frame rate | `RE_FIXES` |
 | The timer jumps around with `setjmp`/`longjmp`, once into a buffer that was never saved (`Timer_DispatchDeferred`) | plain code without jumps | `RE_FIXES` |
-| Closing the quit question with "No" leaves it on the screen until the mouse passes over it (Fett screens repaint only marked areas) | the area is repainted | `RE_FIXES` |
+| Closing the quit question with "No" leaves it on the screen until the mouse passes over it (Fett screens repaint only marked areas) | the area is repainted, with the border drawn around it | `RE_FIXES` |
 | Closing a yes/no box moves the mouse pointer onto another button; on the pilot screen, CREATE | the pointer stays | `RE_FIXES` |
 | The pilot screen points at START but keys, stick and the quit box carry on from CREATE | they carry on from START (CREATE with no pilots) | `RE_FIXES` |
 | Some values are read before they are set, so they hold leftover garbage. Most of these cases never happen in play; where they do, the original can crash | set to 0 or empty | `RE_FIXES` |
@@ -57,6 +57,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | HUD lives and ammo digits | shrink at high resolutions | grow with the screen's height |
 | Naboo Starfighter | never shown on the level select | shown, with its own icon |
 | Changing resolution | applies after leaving the page | applies at once |
+| Resolution at the start | 640x480 until a pilot is read | the last pilot's from the first picture on |
 | Sound delay | 340 ms (680 ms on NT) | 100 ms |
 | Losing focus | game and sound pause | game keeps running, input is ignored |
 | Display | exclusive full screen | borderless or window; Alt+Enter or F11 switches; Alt+F4 quits. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` gives the original |
@@ -87,11 +88,11 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Window size | — | resizable, remembered |
 | See-through texture edges | colored outline when smoothed (red around people in the hangar) | clean edges |
 | Lighting | on the CPU; light from explosions and lasers is worked out once per normal, so neighbouring corners get the same | "original" keeps that; "per vertex" and "per pixel" light every corner or pixel on the GPU, smoother |
-| Shadows | round or craft-shaped patches on the ground under ships, walkers and troopers | lighting "ray traced": per pixel, plus real sun shadows from every solid object onto everything, in place of the patches |
+| Shadows | round or craft-shaped patches on the ground under ships, walkers and troopers | lighting "dynamic" and "ray traced": per pixel, plus real sun shadows from every solid object onto everything, in place of the patches. "Dynamic" takes the models' shadows from a shadow map, which is faster; "ray traced" sends a ray per pixel, sharp at any distance |
 | Ambient occlusion | none | "AO" on the video page, with any lighting: SSAO, HBAO or GTAO darken creases, corners and the ground under things, worked out on the screen from how far each pixel is (`fs_post.sc`) and blurred with the sun shadows. Off by default. Replaces the ray-traced "ray traced + AO" lighting, which was too slow; a saved "ray traced + AO" becomes "ray traced" with GTAO |
 | Gamma | the video page's gamma slider only with a Direct3D 6 driver that can set a gamma ramp, (i/255)^(1/gamma): already brighter at the default 1.3 | also with the modern renderers, applied as the picture goes into the window; the default 1.3 leaves the picture as it was, and the slider brightens or darkens from there (picture^(1.3/gamma)). A pilot saved without gamma (-1) gets the default 1.3 where it can now be set |
 | Fog | by the depth (Direct3D 6's fog): the same over a plane across the view, so turning the view uncovers at the edges of the picture what was in the fog straight ahead | "Distance fog" on the video page: by the distance from the eye, per pixel, so it does not change as the view turns. Off (the default) keeps the depth. The sky and 2D keep theirs, and so do the opening logos, which fade into the fog on purpose |
-| Hangar shadows | craft-shaped patches on the floor; the hangar has no lights | lighting "ray traced": a light from above of our own, the crafts' real shadows on the floor in place of the patches |
+| Hangar shadows | craft-shaped patches on the floor; the hangar has no lights | lighting "dynamic" or "ray traced": a light from above of our own, the crafts' real shadows on the floor in place of the patches |
 | Clipping 3D polygons | done on the CPU; colors along a cut edge rounded to whole steps | done on the GPU; a polygon through the near plane is cut at a slightly different spot. 2D and sky stay as before |
 
 Settings are stored in `HKEY_CURRENT_USER\Software\Rogue Squadron RE` (or `rogue_re.ini` with `RE_SDL`), for all pilots.

@@ -27,8 +27,8 @@ void main()
 		vec3 base = floor(v_color0.xyz * 255.0 + 0.5);
 #ifdef MODERN_MRT
 		vec3 lit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, 1.0));
-		if (sun == 0.0) {
-			vec3 unlit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, 0.0));
+		if (sun > -0.5 && sun < 1.0) {
+			vec3 unlit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, sun));
 			dark = 1.0 - (unlit.x + unlit.y + unlit.z) / max(lit.x + lit.y + lit.z, 1.0);
 		}
 		vertex.xyz = lit / 255.0;

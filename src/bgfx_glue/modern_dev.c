@@ -37,12 +37,12 @@ void hmap_Shutdown(void);
 static const struct Api {
     const char *name, *option;
     bgfx_renderer_type_t type;
-    const u8 *vs, *fs, *fsScene, *fsPost, *fsDepth;
-    u32 vsSize, fsSize, fsSceneSize, fsPostSize, fsDepthSize;
+    const u8 *vs, *fs, *fsScene, *fsPost, *fsDepth, *vsSun, *fsSun;
+    u32 vsSize, fsSize, fsSceneSize, fsPostSize, fsDepthSize, vsSunSize, fsSunSize;
 } s_apis[] = {
 #define API(name, option, type, s) {name, option, type, vs_game_##s, fs_game_##s, fs_scene_##s, fs_post_##s, \
-    fs_depth_##s, sizeof(vs_game_##s), sizeof(fs_game_##s), sizeof(fs_scene_##s), sizeof(fs_post_##s), \
-    sizeof(fs_depth_##s)}
+    fs_depth_##s, vs_sun_##s, fs_sun_##s, sizeof(vs_game_##s), sizeof(fs_game_##s), sizeof(fs_scene_##s), sizeof(fs_post_##s), \
+    sizeof(fs_depth_##s), sizeof(vs_sun_##s), sizeof(fs_sun_##s)}
     API("OpenGL", "opengl", BGFX_RENDERER_TYPE_OPENGL, gl),
     API("Vulkan", "vulkan", BGFX_RENDERER_TYPE_VULKAN, vk),
 #ifdef _WIN32
@@ -54,7 +54,8 @@ enum { API_COUNT = sizeof s_apis / sizeof *s_apis };
 
 // In this order each time, so that a view sees what the ones before it drew.
 // VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V and VIEW_SHADE put the sun shadows on the 3D picture (fs_scene.sc).
-enum { VIEW_CLEAR0, VIEW_CLEAR1, VIEW_SCENE, VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V, VIEW_SHADE, VIEW_SOFT, VIEW_SHRINK, VIEW_READ,
+// VIEW_SUN and the ones after it draw the shadow map's squares.
+enum { VIEW_CLEAR0, VIEW_CLEAR1, VIEW_SUN, VIEW_SCENE = VIEW_SUN + MODERN_SUN_TILES, VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V, VIEW_SHADE, VIEW_SOFT, VIEW_SHRINK, VIEW_READ,
        VIEW_WINDOW };
 
 static struct { s16 width, height, top, bottom; u32 bpp, vsync; } s_mode;   // as the game asked
@@ -76,7 +77,18 @@ static ModernRt s_rt;                     // of the frame being drawn; texels NU
 static bgfx_uniform_handle_t s_uHeights, s_uWorld, s_uHeightMap, s_uHeightSize;
 static bgfx_texture_handle_t s_heightTex;  // the level's heights (ModernRt.heights), R32F; 1 x 1 before there are any
 static u32 s_heightVersion;
-static bgfx_uniform_handle_t s_uHeightTop;   // u_heightTop: x the greatest of the heights, y the least
+static bgfx_uniform_handle_t s_uHeightTop;   // u_heightTop: x the greatest of the heights, y the least; z 1: s_shadeTex holds
+static bgfx_texture_handle_t s_shadeTex;     // how high the ground's shadows reach (ModernRt.shade), RG32F
+static bgfx_uniform_handle_t s_uShade;
+static u32 s_shadeVersion;
+// Lighting "dynamic": the shadow map, RG32F (raytrace.sh's s_sunMap), made when it is first needed, and its triangles
+static bgfx_program_handle_t s_programSun;
+static bgfx_vertex_layout_t s_sunLayout;
+static bgfx_texture_handle_t s_sunTex;
+static bgfx_frame_buffer_handle_t s_sunTarget;
+static bgfx_dynamic_vertex_buffer_handle_t s_sunVerts;
+static int s_haveSunMap;
+static bgfx_uniform_handle_t s_uSunMap, s_uSunMapSet, s_uSunAxes, s_uSunTiles, s_uSunTile, s_uSunDepth;
 static f32 s_heightMax, s_heightMin;
 static bgfx_texture_handle_t s_color[2], s_depth;
 static bgfx_texture_handle_t s_mask, s_blurTex[2];   // the shadows' darkness (fs_scene.sc), blurred across and down
@@ -198,9 +210,18 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
     const f32 hsize[4] = {(f32)s_rt.heightW, (f32)s_rt.heightH, 2.0f, group >= 0 ? s_rt.reach[group] : 0.0f};
     bgfx_set_uniform(s_uHeightMap, hmap, 1);
     bgfx_set_uniform(s_uHeightSize, hsize, 1);
-    const f32 htop[4] = {s_heightMax, s_heightMin, 0.0f, 0.0f};
+    const f32 htop[4] = {s_heightMax, s_heightMin, heights && s_rt.shade && s_rt.shaded[group] ? 1.0f : 0.0f, 0.0f};
     bgfx_set_uniform(s_uHeightTop, htop, 1);
     bgfx_set_texture(3, s_uHeights, s_heightTex, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+    bgfx_set_texture(5, s_uShade, s_shadeTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
+    const int sunMap = s_haveSunMap && group >= 0 && group == s_rt.sunGroup;
+    const f32 sunSet[4] = {sunMap ? 1.0f : 0.0f, (f32)MODERN_SUN_TILE, 0.0f, 0.0f};
+    bgfx_set_uniform(s_uSunMapSet, sunSet, 1);
+    if (sunMap) {
+        bgfx_set_uniform(s_uSunAxes, s_rt.sunAxes, 3);
+        bgfx_set_uniform(s_uSunTiles, s_rt.sunTiles, MODERN_SUN_TILES);
+    }
+    bgfx_set_texture(6, s_uSunMap, sunMap ? s_sunTex : s_white, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
     bgfx_set_uniform(s_uShadow, shadow, 1);
     bgfx_set_uniform(s_uSun, sun, 1);
     bgfx_set_texture(2, s_uRt, s_rtTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
@@ -297,7 +318,7 @@ static void Shade(bgfx_frame_buffer_handle_t target)
     SetView(VIEW_SHADE, target, (u32)s_w, (u32)s_h);
     const f32 shade[4] = {2, 1.0f / (f32)s_blurW, 1.0f / (f32)s_blurH, 0};   // and a texel of the blurred picture
     bgfx_set_uniform(s_uPost, shade, 1);
-    bgfx_set_texture(4, s_uMask, s_maskCopyTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);   // depth-aware upsampling; stage 4: SetUniforms binds 1 to 3
+    bgfx_set_texture(4, s_uMask, s_maskCopyTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);   // depth-aware upsampling; stage 4: SetUniforms binds the others up to 6
     DrawQuad(VIEW_SHADE, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_blurTex[1], 1, s_programPost,
              BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_ZERO) |
                  BGFX_STATE_BLEND_INDEPENDENT,
@@ -407,6 +428,40 @@ static u32 Frame(int show)
     return n;
 }
 
+// The shadow map of the frame (lighting "dynamic"): the triangles of modern_RtSunMap, once into each square.
+static void SunMap(void)
+{
+    if (s_rt.sunGroup < 0 || !s_rt.sunVertCount)
+        return;
+    if (!s_haveSunMap) {
+        const u16 side = MODERN_SUN_TILE * 2;
+        s_sunTex = bgfx_create_texture_2d(side, side, false, 1, BGFX_TEXTURE_FORMAT_RG32F,
+                                          BGFX_TEXTURE_RT | BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP, NULL, 0);
+        const bgfx_texture_handle_t both[2] = {
+            s_sunTex, bgfx_create_texture_2d(side, side, false, 1, BGFX_TEXTURE_FORMAT_D32F, BGFX_TEXTURE_RT_WRITE_ONLY, NULL, 0)};
+        s_sunTarget = bgfx_create_frame_buffer_from_handles(2, both, true);
+        s_sunVerts = bgfx_create_dynamic_vertex_buffer(0x8000, &s_sunLayout, BGFX_BUFFER_ALLOW_RESIZE);
+        s_haveSunMap = 1;
+    }
+    bgfx_update_dynamic_vertex_buffer(s_sunVerts, 0, bgfx_copy(s_rt.sunVerts, s_rt.sunVertCount * 16));
+    const f32 depth[4] = {s_rt.sunDepth[1], 1.0f / (s_rt.sunDepth[1] - s_rt.sunDepth[0]), s_depthScale, s_depthOffset};
+    for (int i = 0; i < MODERN_SUN_TILES; i++) {
+        const u16 view = (u16)(VIEW_SUN + i);
+        const f32* t = s_rt.sunTiles[i];
+        const f32 tile[4] = {t[0], t[1], 1.0f / t[2], s_bottomUp ? 1.0f : -1.0f};
+        const int row = s_bottomUp ? 1 - i / 2 : i / 2;   // raytrace.sh counts the rows as they lie in the texture
+        SetView(view, s_sunTarget, 0, 0);
+        bgfx_set_view_rect(view, (u16)(i % 2 * MODERN_SUN_TILE), (u16)(row * MODERN_SUN_TILE), MODERN_SUN_TILE, MODERN_SUN_TILE, 0, 1);
+        bgfx_set_view_clear(view, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0, 1.0f, 0);
+        bgfx_set_uniform(s_uSunAxes, s_rt.sunAxes, 3);
+        bgfx_set_uniform(s_uSunTile, tile, 1);
+        bgfx_set_uniform(s_uSunDepth, depth, 1);
+        bgfx_set_dynamic_vertex_buffer(0, s_sunVerts, 0, s_rt.sunVertCount);
+        bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS, 0);
+        bgfx_submit(view, s_programSun, 0, BGFX_DISCARD_ALL);
+    }
+}
+
 // ---- jobs ----
 
 typedef struct InitJob { u32 api; int ok; } InitJob;
@@ -456,6 +511,18 @@ static int StartApi(const struct Api* api)
                                         bgfx_create_shader(bgfx_copy(api->fsPost, api->fsPostSize)), true);
     s_programDepth = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vs, api->vsSize)),
                                          bgfx_create_shader(bgfx_copy(api->fsDepth, api->fsDepthSize)), true);
+    bgfx_vertex_layout_begin(&s_sunLayout, BGFX_RENDERER_TYPE_NOOP);
+    bgfx_vertex_layout_add(&s_sunLayout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
+    bgfx_vertex_layout_end(&s_sunLayout);
+    s_programSun = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vsSun, api->vsSunSize)),
+                                       bgfx_create_shader(bgfx_copy(api->fsSun, api->fsSunSize)), true);
+    s_haveSunMap = 0;
+    s_uSunMap = bgfx_create_uniform("s_sunMap", BGFX_UNIFORM_TYPE_SAMPLER, 1);
+    s_uSunMapSet = bgfx_create_uniform("u_sunMap", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uSunAxes = bgfx_create_uniform("u_sunAxes", BGFX_UNIFORM_TYPE_VEC4, 3);
+    s_uSunTiles = bgfx_create_uniform("u_sunTiles", BGFX_UNIFORM_TYPE_VEC4, MODERN_SUN_TILES);
+    s_uSunTile = bgfx_create_uniform("u_sunTile", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uSunDepth = bgfx_create_uniform("u_sunDepth", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uPost = bgfx_create_uniform("u_post", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uLens = bgfx_create_uniform("u_lens", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uMask = bgfx_create_uniform("s_mask", BGFX_UNIFORM_TYPE_SAMPLER, 1);
@@ -480,6 +547,10 @@ static int StartApi(const struct Api* api)
     static const f32 flat = 0.0f;
     s_heightTex = bgfx_create_texture_2d(1, 1, false, 1, BGFX_TEXTURE_FORMAT_R32F, 0, bgfx_copy(&flat, 4), 0);
     s_heightVersion = 0;
+    s_uShade = bgfx_create_uniform("s_shade", BGFX_UNIFORM_TYPE_SAMPLER, 1);
+    static const f32 noShade[2] = {0.0f, 0.0f};
+    s_shadeTex = bgfx_create_texture_2d(1, 1, false, 1, BGFX_TEXTURE_FORMAT_RG32F, 0, bgfx_copy(noShade, 8), 0);
+    s_shadeVersion = 0;
     s_rtTex = bgfx_create_texture_2d(MODERN_RT_WIDTH, MODERN_RT_TEXELS / MODERN_RT_WIDTH, false, 1, BGFX_TEXTURE_FORMAT_RGBA32F,
                                      BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP, NULL, 0);
     s_uTexture = bgfx_create_uniform("s_texture", BGFX_UNIFORM_TYPE_SAMPLER, 1);
@@ -684,6 +755,12 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
         s_heightTex = bgfx_create_texture_2d((u16)s_rt.heightW, (u16)s_rt.heightH, false, 1, BGFX_TEXTURE_FORMAT_R32F, 0,
                                              bgfx_copy(s_rt.heights, s_rt.heightW * s_rt.heightH * 4), 0);
     }
+    if (s_rt.shade && s_rt.shadeVersion != s_shadeVersion) {
+        s_shadeVersion = s_rt.shadeVersion;
+        bgfx_destroy_texture(s_shadeTex);
+        s_shadeTex = bgfx_create_texture_2d((u16)s_rt.heightW, (u16)s_rt.heightH, false, 1, BGFX_TEXTURE_FORMAT_RG32F, 0,
+                                            bgfx_copy(s_rt.shade, s_rt.heightW * s_rt.heightH * 8), 0);
+    }
     if (s_rt.texels && s_rt.texelCount) {
         const u32 rows = (s_rt.texelCount + MODERN_RT_WIDTH - 1) / MODERN_RT_WIDTH;
         bgfx_update_texture_2d(s_rtTex, 0, 0, 0, 0, MODERN_RT_WIDTH, (u16)rows,
@@ -692,6 +769,7 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
     if (j->lightRowCount)
         bgfx_update_texture_2d(s_lightTex, 0, 0, 0, 0, LIGHT_GPU_TEXELS, (u16)j->lightRowCount,
                                bgfx_copy(j->lightRows, j->lightRowCount * LIGHT_GPU_TEXELS * 16), UINT16_MAX);
+    SunMap();
     const int shade = s_rt.texels || s_rt.ao;   // the second picture is used: shadows, or the distances for the AO
     if (shade)   // no darkness from the frame before: the picture is not cleared each time
         DrawQuad(VIEW_SCENE, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_white, 0, s_programScene,
