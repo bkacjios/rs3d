@@ -30,6 +30,9 @@ where this code can behave differently from the original.
 - `-DRE_V10=ON`: the code of the first release, 1.0, where it differs from 1.2 (`#ifdef RE_V10`). Default: OFF. The
   addresses and the game's data still come from the 1.2 EXE, so this cannot hook a 1.0 EXE, and differences that are only
   in the data stay as in 1.2. List: `docs/versions.md`, "The `RE_V10` build".
+- `-DRE_N64=ON`: the game code of the Nintendo 64 release (USA 1.0) where it differs from the PC (`#ifdef RE_N64`).
+  Standalone only. Default: OFF. It still uses the PC's data and platform code, so only the game's behaviour changes. List:
+  `docs/n64.md`, "The `RE_N64` build".
 - `-DRE_GOG=ON`: the two patches of the GOG/Steam EXE: no CD check, and no heap damage in the menus after a won mission.
 - `-DRE_FIXES=ON`: crash fixes (`#ifdef RE_FIXES ... #else <original> #endif`): that same menu fix, and safer variants where
   the original crashes, reads uninitialised stack or needs the setjmp/longjmp trick. It leaves the CD check on. List:

@@ -239,6 +239,11 @@ u8 __cdecl Sfx_SpawnGroundImpact(HalVec3* pos, HalVec3* vel, u16 objId)
     s32 type = World_GetSurfaceType(pos->x, pos->z, g_HeightCache);
     if (type == 0) {
         Flash_Spawn(&pos->x, 0.5f, g_sfxHitColor);
+#ifdef RE_N64
+        // N64 0x8007483C: the decal, debris, smoke and embers only for the player's own shots
+        if (objId != Player_GetObjId(0))
+            return 0;
+#endif
         if (objId == Player_GetObjId(0) && g_lastDecalTime + 0.1f < g_missionTime) {
             g_lastDecalTime = g_missionTime;
             Shadow_CreateDecal(pos->x, pos->z, 0.08f, 0.08f, 0xc);

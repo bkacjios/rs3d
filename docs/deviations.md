@@ -9,7 +9,7 @@ switch (README, "Build options"):
 - `RE_MODERN_RENDERER`: the new video driver and its options.
 
 The standalone EXE has all four on. The hook DLL has them off, so it plays like the original. `RE_V10` is not a difference
-but the older release 1.0: see `docs/versions.md`.
+but the older release 1.0: see `docs/versions.md`. Nor is `RE_N64`, the Nintendo 64 release's game code: see `docs/n64.md`.
 
 ## Bug fixes (`RE_FIXES`, `RE_GOG`)
 

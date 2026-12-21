@@ -50,7 +50,13 @@ set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACH
 #             null checks where the original crashes)
 #   RE_ENHANCEMENTS  things the original never did: the menus use the resolution chosen in the options,
 #             the game runs on without the focus, Alt+Enter switches full screen
+#   RE_N64    the game code of the N64 release (USA 1.0) where it differs from the PC, still with the PC's data and
+#             platform code. Standalone only. See docs/n64.md
 option(RE_V10 "1.0 behaviour instead of 1.2" OFF)
+option(RE_N64 "the N64 release's game code where it differs from the PC" OFF)
+if(RE_N64 AND NOT RE_STANDALONE)
+    message(FATAL_ERROR "RE_N64 needs RE_STANDALONE")
+endif()
 option(RE_GOG "the two patches of the GOG/Steam EXE" ${RE_STANDALONE})
 option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDALONE})
 option(RE_ENHANCEMENTS "improvements the original never had, such as menus at the chosen resolution" ${RE_STANDALONE})
@@ -96,7 +102,7 @@ endif()
 if(RE_MODERN_RENDERER AND NOT RE_STANDALONE)
     message(FATAL_ERROR "RE_MODERN_RENDERER needs RE_STANDALONE")
 endif()
-foreach(flag RE_V10 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_MODERN_RENDERER RE_SDL RE_EDITOR)
+foreach(flag RE_V10 RE_N64 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_MODERN_RENDERER RE_SDL RE_EDITOR)
     if(${flag})
         add_compile_definitions(${flag})
     endif()

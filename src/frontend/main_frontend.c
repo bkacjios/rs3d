@@ -397,6 +397,10 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             break;
         }
         case 2: {   // title menu through the Fett shell loop
+#ifdef RE_N64
+            // N64 0x800C58A0: there is no shell; the title menu is the main menu (state 3 below, the N64's state 2)
+            goto title_menu;
+#endif
             if (g_FrontendFlag60 != 0) {
                 g_ShellQuitState = 1;
                 g_FrontendFlag60 = 0;
@@ -420,6 +424,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             break;
         }
         case 3:     // title screen, entered from the shell with a reason in `arg`
+#ifdef RE_N64
+        title_menu:
+#endif
             Title_Run(0, (u8)arg);
             g_Unk704254 = 0;
             if (arg == 0xb) {

@@ -296,8 +296,8 @@ u8 __cdecl PlayerAtst_IsBlocked(AtstVars* v, f32 dt);
 void __cdecl PlayerAtst_Fire(AtstVars* v, s32 gun);
 void __cdecl PlayerAtst_Control(AtstVars* v, f32 dt);
 
-// 0x004780ca: player 0's craft record for the walker: shields 300, speed 2.625, the speeder's
-// steering constants. vars is unused.
+// 0x004780ca: player 0's craft record for the walker: shields 300 (150 on the N64), speed 2.625,
+// the speeder's steering constants. vars is unused.
 void __cdecl PlayerAtst_Reset(void* vars, u16 status)
 {
     (void)vars;
@@ -305,7 +305,11 @@ void __cdecl PlayerAtst_Reset(void* vars, u16 status)
     cv->statusFlags = status;
     cv->craftType = 0;
     Craft_Reset(cv);
+#ifdef RE_N64
+    cv->health = 150.0f;   // N64 0x800D1088
+#else
     cv->health = 300.0f;
+#endif
     cv->maxHealth = cv->health;
     cv->speed = 2.625f;
     cv->targetSpeed = 2.625f;

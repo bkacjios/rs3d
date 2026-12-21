@@ -3766,8 +3766,9 @@ RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s3
 #define g_RebelFaceNode    RE_GLOBAL(0x0064A478, u8**)
 #define g_FrontendMaterial RE_GLOBAL(0x0064A974, u16)
 
-#ifdef RE_V10
+#if defined(RE_V10) || defined(RE_N64)
 // 1.0 only (00450154 and 0044ff52 there): models of the N64 title screen. 1.2 still has the code that draws them.
+// The N64 loads the same three (0x800C4B90).
 static void TitleText_LoadModel(void)
 {
     Model_LoadPackage("frontend/helmet/helmet", NULL, 0, 0);
@@ -3871,6 +3872,12 @@ _Static_assert(offsetof(MenuLayout, mask) == 0x98, "MenuLayout");
 
 u32 __cdecl Frontend_GetDifficulty(u8 level);
 
+#ifdef RE_N64
+#define MENU_ROGUES_TEXT 0xae   // N64 0x800BA0F0: "ELITE ROGUES" (the PC table still has it, as HIGHSCORES)
+#else
+#define MENU_ROGUES_TEXT 0xaf   // "ROGUES GALLERY"
+#endif
+
 // screen ids: 0 profile, 1 save slots, 2 main menu, 3 options, 4 erase confirm, 5 pilot name,
 // 6 mission options, 7 passcode, 8 difficulty, 9 language, 10 quit confirm, 11 ..., 12 credits, 13 ...
 __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
@@ -3925,7 +3932,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->title = TextRes_GetString(0xa3);
         if (!(g_ProgressWords[0] & 0x80000) && !(g_ProgressWords[0] & 0x100000)) {
             m->items[i] = TextRes_GetString(0xac); m->kind[i] = 1; m->value[i] = 8; i++;
-            m->items[i] = TextRes_GetString(0xaf); m->kind[i] = 1; m->value[i] = 4; i++;
+            m->items[i] = TextRes_GetString(MENU_ROGUES_TEXT); m->kind[i] = 1; m->value[i] = 4; i++;
             m->items[i] = TextRes_GetString(0xb0); m->kind[i] = 1; m->value[i] = 7; i++;
             m->items[i] = (const char*)RE_ADDR(0x0064AAF4); i++;
             m->items[i] = TextRes_GetString(0xb1); m->kind[i] = 1; m->value[i] = 3; i++;
@@ -3939,7 +3946,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
             m->pos[4][1] = m->pos[5][1];
         } else {
             m->items[i] = TextRes_GetString(0xac); m->kind[i] = 1; m->value[i] = 8; i++;
-            m->items[i] = TextRes_GetString(0xaf); m->kind[i] = 1; m->value[i] = 4; i++;
+            m->items[i] = TextRes_GetString(MENU_ROGUES_TEXT); m->kind[i] = 1; m->value[i] = 4; i++;
             m->items[i] = TextRes_GetString(0xde); m->kind[i] = 0x1a; i++;
             m->items[i] = TextRes_GetString(0xb0); m->kind[i] = 1; m->value[i] = 7; i++;
             m->items[i] = TextRes_GetString(0xb1); m->kind[i] = 1; m->value[i] = 3; i++;
@@ -3971,7 +3978,13 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     }
     case 4:
         m->style = 2;
-        m->title = TextRes_GetString(0xaf);
+        m->title = TextRes_GetString(MENU_ROGUES_TEXT);
+#ifdef RE_N64
+        // N64: BACK only. The PC added ERASE, which leads to screen 10 (erase the table).
+        m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
+        m->yBase = -0x5a;
+        m->pos[0][1] = 0xfa;
+#else
         m->items[i] = TextRes_GetString(0xaa); m->kind[i] = 1; m->value[i] = 10; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
         m->yBase = -0x56;
@@ -3980,6 +3993,7 @@ __attribute__((noipa)) u32* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->pos[1][0] = 0xa0;
         m->pos[1][1] = 0xfe;
         m->selected = 1;
+#endif
         break;
     case 5:
         m->style = 2;
@@ -4633,7 +4647,7 @@ void __cdecl Title_Run(u8 a, u8 b)
 
     Title_InitGoldMedals();
     Title_StartMusic();
-#ifdef RE_V10
+#if defined(RE_V10) || defined(RE_N64)
     Title_LoadModels();
 #endif
     SaveSlots_Clear();
