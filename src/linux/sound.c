@@ -21,6 +21,8 @@ typedef struct Buffer {
     pthread_mutex_t lock;
 } Buffer;
 
+static SDL_AudioDeviceID s_playback = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;   // DirectSoundCreate's device
+
 static void SDLCALL Feed(void* user, SDL_AudioStream* stream, int need, int total)
 {
     (void)total;
@@ -165,7 +167,7 @@ static s32 __stdcall CreateSoundBuffer(void* ds, const DS_BUFFERDESC* desc, Buff
     const SDL_AudioSpec spec = {b->format.wBitsPerSample == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16LE, b->format.nChannels,
                                 (int)b->format.nSamplesPerSec};
     if (SDL_InitSubSystem(SDL_INIT_AUDIO))
-        b->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, b);
+        b->stream = SDL_OpenAudioDeviceStream(s_playback, &spec, Feed, b);
     if (b->stream)
         re_Log("sound: %s, %d Hz", SDL_GetCurrentAudioDriver(), spec.freq);
     else
@@ -184,7 +186,8 @@ static s32 __stdcall ReleaseDevice(void* ds) { (void)ds; return 1; }   // ds_Shu
 
 s32 WINAPI DirectSoundCreate(void* guid, void** out, void* outer)
 {
-    (void)guid, (void)outer;
+    (void)outer;
+    s_playback = guid ? *(const u32*)guid : SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
     static DS_IDirectSoundVtbl vtbl = {.AddRef = AddRef, .Release = ReleaseDevice, .CreateSoundBuffer = CreateSoundBuffer,
                                        .GetCaps = GetDeviceCaps, .SetCooperativeLevel = SetCooperativeLevel};
     static DS_IDirectSound device = {&vtbl};
@@ -192,8 +195,20 @@ s32 WINAPI DirectSoundCreate(void* guid, void** out, void* outer)
     return OK;
 }
 
+// The default device, then SDL's playback devices by name (the audio page picks one): an SDL number stands in for the GUID.
 s32 WINAPI DirectSoundEnumerateA(void* callback, void* context)
 {
-    ((s32(__stdcall*)(void*, const char*, const char*, void*))callback)(NULL, "Primary Sound Driver", "", context);
+    s32(__stdcall * found)(void*, const char*, const char*, void*) = callback;
+    if (!found(NULL, "Primary Sound Driver", "", context) || !SDL_InitSubSystem(SDL_INIT_AUDIO))
+        return OK;
+    int n = 0;
+    SDL_AudioDeviceID* ids = SDL_GetAudioPlaybackDevices(&n);
+    for (int i = 0; ids && i < n; i++) {
+        u32 guid[4] = {ids[i], 0, 0, 0};
+        const char* name = SDL_GetAudioDeviceName(ids[i]);
+        if (!found(guid, name ? name : "Sound device", "", context))
+            break;
+    }
+    SDL_free(ids);
     return OK;
 }

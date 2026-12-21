@@ -8,6 +8,7 @@
 #include "main/game.h"
 #include "hal/hal.h"
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
+#include "pc/option_pages.h"
 
 // ---- globals ---------------------------------------------------------------
 #define g_AppDescriptor   RE_GLOBAL(0x005F8898, AppDescriptor)
@@ -375,7 +376,13 @@ void __cdecl Shell_InitFettDefaults(void)
     }
     Shell_UseLastPilotsResolution();
 #endif
+#ifdef RE_ENHANCEMENTS
+    extern int pc_gammaWorks;               // pc_profile.c: for the pilots' files read later
+    pc_gammaWorks = hal_SetGamma(1.3f) != 0;
+    if (!pc_gammaWorks)
+#else
     if (!hal_SetGamma(1.3f))
+#endif
         g_Settings.gammaX10 = -1;
     else if (g_Settings.gammaX10 == -1)
         g_Settings.gammaX10 = 13;
@@ -423,6 +430,9 @@ void __cdecl PC_StartShell(void)
         gsys_GetInputDeviceInfo(&g_InputDevices);
         Ctrl_FlagForceFeedbackSticks();
         Ctrl_SelectRegistryJoystick();
+#ifdef RE_ENHANCEMENTS
+        option_PickPad();               // the one picked on the joystick page, if it is there
+#endif
         Shell_RegisterText();
         LecMain(argc, argv);
     } else if (g_ShellRestart) {

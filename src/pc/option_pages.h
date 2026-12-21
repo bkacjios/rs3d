@@ -2,6 +2,7 @@
 //   master volume          RE_ENHANCEMENTS      option_pages.c
 //   wide screen            RE_ENHANCEMENTS      option_pages.c (its check box: on the video page)
 //   pad names (joystick)   RE_ENHANCEMENTS      option_pages.c
+//   sound device, pad      RE_ENHANCEMENTS      option_pages.c (audio and joystick pages)
 //   video page             RE_MODERN_RENDERER   bgfx_glue/modern_options.c
 // And a fix to the views' scripts (RE_FIXES): closing the quit question leaves the mouse where it is.
 // Plain C types: it is used with and without windows.h.
@@ -21,6 +22,10 @@ int  option_FullDetail(void);                          // 1: hills at full detai
 int  option_FullModels(void);                          // 1: models at full detail at any distance; 0: the original
 int  option_WideScreen(void);                           // 1: show more at the sides (the default); 0: the original 4:3
 
+// ---- RE_ENHANCEMENTS: the sound device and the pad ----
+int  option_AudioDeviceOrder(int n);                    // the nth device for ds_InitDirectSound to try: the picked one first
+void option_PickPad(void);                              // selects the picked pad, if it is there
+
 // ---- RE_ENHANCEMENTS: master volume ----
 int  option_MasterVolume(void);                         // 0 to 127
 void option_SetMasterVolume(int volume);                // heard at once, not saved yet
@@ -35,6 +40,9 @@ enum { OPTION_FULL_DETAIL = 9 };                        // RE_ENHANCEMENTS, here
 enum { OPTION_WIDE_SCREEN = 10 };                       // RE_ENHANCEMENTS, here: 0 or 1
 enum { OPTION_AO = 11, OPTION_FOG = 12 };               // modern_options.c: MODERN_AO_*, MODERN_FOG_*
 enum { OPTION_FULL_MODELS = 13 };                       // RE_ENHANCEMENTS, here: 0 or 1
+enum { OPTION_AUDIO_DEVICE = 14 };                      // RE_ENHANCEMENTS, here: its text; set: the next device
+enum { OPTION_AUDIO_RESTART = 15 };                     // 1: the device picked is not the one in use until a restart
+enum { OPTION_PAD_DEVICE = 16 };                        // RE_ENHANCEMENTS, here: its text; set: the next pad
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours

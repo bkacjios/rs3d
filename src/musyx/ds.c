@@ -468,6 +468,13 @@ s32 __stdcall ds_EnumCallback(void* guid, const char* desc, const char* module, 
 }
 RE_HOOK(0x0059813E, ds_EnumCallback);
 
+#ifdef RE_ENHANCEMENTS
+// The audio page's list (option_pages.c): what DirectSound enumerated, and the one in use (-1: none).
+int ds_DeviceCount(void) { return g_dsDeviceCount; }
+const char* ds_DeviceName(int i) { return g_dsDevices[i].description; }
+int ds_DeviceInUse(void) { return g_dsDevice ? g_dsSelectedDevice : -1; }
+#endif
+
 // 00597ede: try every enumerated device until one fully initialises. Returns 0 on success.
 u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u32* outBufferFrames,
                                  char* outDeviceName)
@@ -481,7 +488,12 @@ u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u3
     g_dsMixBuffer = NULL;
     g_dsDeviceCount = 0;
     if (game_DirectSoundEnumerateA((void*)ds_EnumCallback, NULL) == 0) {
-        for (s32 i = 0; i < (s32)g_dsDeviceCount; i++) {
+        for (s32 n = 0; n < (s32)g_dsDeviceCount; n++) {
+#ifdef RE_ENHANCEMENTS
+            const s32 i = option_AudioDeviceOrder(n);   // the one picked on the audio page first, then the rest as they come
+#else
+            const s32 i = n;
+#endif
             void* guid = g_dsDevices[i].isDefault ? NULL : &g_dsDevices[i];
             if (game_DirectSoundCreate(guid, &g_dsDevice, NULL) != 0) continue;
             s32 hr = ((s32(__stdcall*)(void*, void*, u32))g_dsDevice->vtbl->SetCooperativeLevel)(g_dsDevice, hwnd, 3);

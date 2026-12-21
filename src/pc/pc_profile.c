@@ -394,6 +394,10 @@ void __cdecl File_Move(const char* from, const char* to)
 }
 RE_HOOK(0x004DB1DF, File_Move);
 
+#ifdef RE_ENHANCEMENTS
+int pc_gammaWorks;                          // pc_shell_fett.c: the renderer can set the gamma
+#endif
+
 // 004db751: reads a ProfileFile into g_Roster[index] and g_Settings.
 // Returns 0 on success, 1 on failure (missing, short read, version != 1.15).
 u8 __cdecl Profile_Load(s32 index, const char* path)
@@ -422,6 +426,10 @@ u8 __cdecl Profile_Load(s32 index, const char* path)
                        path, version >> 16, version & 0xffff);
 #ifdef RE_ENHANCEMENTS
         pad_UpdateUntouched(&g_Settings);
+        // A pilot saved where the gamma could not be set (-1: the video page hides its slider) gets the default, as the
+        // start of the shell gives one, where it can now (the modern renderers, modern_SetGamma).
+        if (pc_gammaWorks && g_Settings.gammaX10 == -1)
+            g_Settings.gammaX10 = 13;
 #endif
     } else if (version != 0) {
         gsys_LogPrintf("LoadPlayer: Nonexistant or Invalid RoguePC settings file \"%s\", using defaults.\n", path);

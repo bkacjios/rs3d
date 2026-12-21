@@ -364,6 +364,7 @@ RE_HOOK(0x00585730, gsys_ShutdownJoysticks);
 
 #ifdef RE_SDL
 #include "main/game.h"
+#include "pc/option_pages.h"
 #define g_InputDevices RE_GLOBAL(0x00704280, GsysInputDevices)
 #define g_Settings     RE_GLOBAL(0x007035E0, ProfileSettings)
 void __cdecl Ctrl_FlagForceFeedbackSticks(void);
@@ -384,6 +385,7 @@ static void RescanJoysticks(void)
     Ctrl_FlagForceFeedbackSticks();
     Ctrl_SelectRegistryJoystick();
 #ifdef RE_ENHANCEMENTS
+    option_PickPad();                   // the one picked on the joystick page, if it is there
     pad_UpdateUntouched(&g_Settings);   // a pilot without joystick controls gets the pad's
 #endif
     gsys_LogPrintf("Joysticks changed: %d now.\n", (u32)g_JoystickCount);

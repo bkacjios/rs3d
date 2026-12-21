@@ -7,6 +7,7 @@
 // The options belong to the machine and not to a pilot: they are in HKEY_CURRENT_USER, which needs no administrator (with
 // RE_SDL in rogue_re.ini).
 #include <windows.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "re/hook.h"
@@ -127,6 +128,105 @@ static void SetWideScreen(int on)
 }
 #endif
 
+// ---- the sound device and the pad ----
+
+int ds_DeviceCount(void);                   // musyx/ds.c: what DirectSound enumerated at the start
+const char* ds_DeviceName(int i);
+int ds_DeviceInUse(void);                   // -1: none
+
+// The device picked on the audio page: a name ("AudioDevice"), as DirectSound lists them. ds_InitDirectSound tries it
+// first, from the next start: the sound system is made once.
+static int PickedAudioDevice(void)
+{
+    char name[0x104];
+    if (!option_Load("AudioDevice", REG_SZ, name, sizeof name - 1))
+        return -1;
+    name[sizeof name - 1] = '\0';
+    for (int i = 0; i < ds_DeviceCount(); i++)
+        if (strcmp(ds_DeviceName(i), name) == 0)
+            return i;
+    return -1;
+}
+
+int option_AudioDeviceOrder(int n)
+{
+    const int picked = PickedAudioDevice();
+    return picked < 0 ? n : n == 0 ? picked : n <= picked ? n - 1 : n;
+}
+
+static int s_audioPick = -1;                // the page's choice; -1: the one in use
+
+static int AudioPick(void)
+{
+    if (s_audioPick < 0 || s_audioPick >= ds_DeviceCount())
+        s_audioPick = ds_DeviceInUse() >= 0 ? ds_DeviceInUse() : 0;
+    return s_audioPick;
+}
+
+static void NextAudioDevice(void)
+{
+    const int count = ds_DeviceCount();
+    if (count == 0)
+        return;
+    s_audioPick = (AudioPick() + 1) % count;
+    const char* name = ds_DeviceName(s_audioPick);
+    option_Save("AudioDevice", REG_SZ, name, (unsigned)strlen(name) + 1);
+}
+
+// The pad: its name ("Pad") and which of the pads of that name it is ("PadNumber", 0: the first), as gsys_GetInputDeviceInfo
+// names them. SDL's numbers for them change from one start to the next, the original's "JoystickGUID" with them.
+#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
+#define g_JoystickCount    RE_GLOBAL(0x007ACFA9, u8)
+#define g_InputDevices     RE_GLOBAL(0x00704280, GsysInputDevices)
+#define g_Settings         RE_GLOBAL(0x007035E0, ProfileSettings)
+
+static int Pads(void) { return g_JoystickCount < 4 ? g_JoystickCount : 4; }
+
+// Which of the pads named as pad i it is.
+static int PadNumber(int i)
+{
+    int n = 0;
+    for (int k = 0; k < i; k++)
+        n += strcmp(g_InputDevices.joysticks[k].name, g_InputDevices.joysticks[i].name) == 0;
+    return n;
+}
+
+void option_PickPad(void)
+{
+    char name[0x100];
+    DWORD number = 0;
+    if (!option_Load("Pad", REG_SZ, name, sizeof name - 1))
+        return;
+    name[sizeof name - 1] = '\0';
+    option_Load("PadNumber", REG_DWORD, &number, sizeof number);
+    for (int i = 0; i < Pads(); i++)
+        if (g_InputDevices.joysticks[i].present && strcmp(g_InputDevices.joysticks[i].name, name) == 0 &&
+            PadNumber(i) == (int)number) {
+            g_SelectedJoystick = (u8)i;
+            return;
+        }
+}
+
+// The next pad there is, at once: its controls are the pilot's joystick controls, the pad's own if the pilot did not
+// change them (pad_UpdateUntouched).
+static void NextPad(void)
+{
+    const int count = Pads();
+    for (int k = 1; k <= count; k++) {
+        const int i = (g_SelectedJoystick + k) % count;
+        if (!g_InputDevices.joysticks[i].present)
+            continue;
+        g_SelectedJoystick = (u8)i;
+        const DWORD number = (DWORD)PadNumber(i);
+        option_Save("Pad", REG_SZ, g_InputDevices.joysticks[i].name, (unsigned)strlen(g_InputDevices.joysticks[i].name) + 1);
+        option_Save("PadNumber", REG_DWORD, &number, sizeof number);
+        pad_UpdateUntouched(&g_Settings);
+        return;
+    }
+}
+
+static char s_deviceText[2][0x120];
+
 // ---- what the pages' scripts ask ----
 
 s32 option_Get(s32 what, u32* out)
@@ -150,6 +250,27 @@ s32 option_Get(s32 what, u32* out)
     }
     if (what == OPTION_FULL_MODELS) {
         *out = (u32)option_FullModels();
+        return 0;
+    }
+    if (what == OPTION_AUDIO_DEVICE) {
+        if (ds_DeviceCount() == 0)
+            snprintf(s_deviceText[0], sizeof s_deviceText[0], "Sound device: none");
+        else
+            snprintf(s_deviceText[0], sizeof s_deviceText[0], "Sound device: %s", ds_DeviceName(AudioPick()));
+        *out = (u32)s_deviceText[0];
+        return 0;
+    }
+    if (what == OPTION_AUDIO_RESTART) {
+        *out = ds_DeviceCount() != 0 && AudioPick() != ds_DeviceInUse();
+        return 0;
+    }
+    if (what == OPTION_PAD_DEVICE) {
+        const GsysJoystickInfo* joy = &g_InputDevices.joysticks[g_SelectedJoystick];
+        if (g_SelectedJoystick < Pads() && joy->present)
+            snprintf(s_deviceText[1], sizeof s_deviceText[1], "Controller: %s", joy->name);
+        else
+            snprintf(s_deviceText[1], sizeof s_deviceText[1], "Controller: none");
+        *out = (u32)s_deviceText[1];
         return 0;
     }
 #endif
@@ -184,6 +305,14 @@ s32 option_Set(s32 what, s32 value)
         option_Save("FullModels", REG_DWORD, &v, sizeof v);
         return 0;
     }
+    if (what == OPTION_AUDIO_DEVICE) {
+        NextAudioDevice();
+        return 0;
+    }
+    if (what == OPTION_PAD_DEVICE) {
+        NextPad();
+        return 0;
+    }
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_SetOption(what);
@@ -197,6 +326,10 @@ const char* option_Help(const char* button)
 #ifdef RE_ENHANCEMENTS
     if (strncmp(button, "master_volume_", 14) == 0)
         return "Adjust the volume of music, effects and voices together.";
+    if (strcmp(button, "audiobox_3") == 0)
+        return "Click to choose where the sound plays. From the next start.";
+    if (strcmp(button, "joybox_25") == 0)
+        return "Click to choose the joystick or pad that the game uses.";
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_OptionHelp(button);
@@ -325,6 +458,41 @@ static const PageEdit s_audioEdits[] = {
     {"         audioData[i] = slider_old_value;\n", "         slider_value = slider_old_value;\n"},
 };
 
+// A box that shows a choice and goes on to the next on a click, as the video page's: name, x, y, width; fn: what a click runs.
+#define CHOICE_BOX(name, x, y, w, fn)                                                                                   \
+    "\t\tOBJECT " name "\n\t\t\tTEXT  1\n\t\t\t" x " " y " " w " 22\n\t\t\t254 159 354 159 354 259 254 259\n"           \
+    "\t\t\t1 8209 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tffb8ff00 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n"                \
+    "   FCODE Object Code\n      FCSTART -----------------\n{\n   " fn "();\n}\n      FCEND -------------------\n"        \
+    "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"           \
+    "\t\t\t   TSTART\n\n\t\t\t   TEND\n"
+
+// The sound device, after s_audioEdits: a box (audiobox_3, button 20 of the keyboard navigation) right of the page's title,
+// above the check boxes. DisplayButtons shows and hides it with the other audioboxes.
+static const PageEdit s_audioDeviceEdits[] = {
+    {"\tOBJLIST 61\n", "\tOBJLIST 62\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX("audiobox_3", "200", "90", "284", "next_audio_device") "\t\tOBJECT popup_cover_box\n"},
+    {"   make_rollers();\n",
+     "   make_rollers();\n   roller_registerRoller(\"audiobox_3\",\"audiobox_3\",\"audiobox_3\",\n"
+     "      global_rollover_plain_color,global_rollover_hilite_color);\n   show_audio_device();\n"},
+    {"// Main enter code.\n",
+     "// The sound device's box (GetGameData 100, 14); a click picks the next, used from the next start (100, 15).\n"
+     "long show_audio_device()\n{\n   long text;\n   GetGameData(100,14,0,0,&text);\n"
+     "   obj_ObjectSetVal(obj_ObjectFind(\"audiobox_3\"),TEXT_SETVAL_source_text,text,0,0,0);\n}\n"
+     "long next_audio_device()\n{\n   long restart;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,14,0,0,1);\n"
+     "   show_audio_device();\n   GetGameData(100,15,0,0,&restart);\n   if (restart)\n"
+     "      start_flashy_explanation(\"Restart the game to use this sound device.\",5000);\n"
+     "   else\n      stop_flashy_explanation();\n}\n\n// Main enter code.\n"},
+    {"long NUM_NAV_BUTTONS = 20;", "long NUM_NAV_BUTTONS = 21;"},
+    {"      \"master_volume_off\"\n   };", "      \"master_volume_off\",\n      \"audiobox_3\"\n   };"},
+    {"1,2,3,4,5,6,7,8,9,11,19,10,16,17,0,12,13,14,15,18};", "1,2,3,4,5,6,7,8,9,20,19,10,16,17,0,12,13,14,15,18,11};"},
+    {"nav_move_2[4] = {14,3,10,1};", "nav_move_2[4] = {14,3,20,1};"},
+    {"nav_move_3[4] = {14,4,10,2};", "nav_move_3[4] = {14,4,20,2};"},
+    {"nav_move_10[4] = {2,6,18,11};", "nav_move_10[4] = {20,6,18,11};"},
+    {"nav_move_11[4] = {1,10,19,6};", "nav_move_11[4] = {20,10,19,6};"},
+    {"long nav_move_19[4] = {11,18,15,7};", "long nav_move_19[4] = {11,18,15,7};\nlong nav_move_20[4] = {2,5,10,11};"},
+    {"      nav_move_18,nav_move_19", "      nav_move_18,nav_move_19,nav_move_20"},
+};
+
 // The music slider's objects to the master's.
 static const PageEdit s_masterEdits[] = {
     {"\t\t\t50 228 100 21\n", "\t\t\t50 165 120 21\n"},
@@ -373,7 +541,9 @@ static char* AddMasterSlider(char* text)
 // The edited text of the page, or NULL if it is not the file we know.
 static char* EditAudioPage(const char* file, u32 size)
 {
-    return option_EditText(AddMasterSlider(option_PageText(file, size)), s_audioEdits, sizeof s_audioEdits / sizeof *s_audioEdits, "audio");
+    char* text = option_EditText(AddMasterSlider(option_PageText(file, size)), s_audioEdits,
+                                 sizeof s_audioEdits / sizeof *s_audioEdits, "audio");
+    return option_EditText(text, s_audioDeviceEdits, sizeof s_audioDeviceEdits / sizeof *s_audioDeviceEdits, "audio");
 }
 #endif
 
@@ -447,10 +617,35 @@ static const PageEdit s_joystickEdits[] = {
      "               strcpy(current_function_name, pad_name(current_chosen_function,1));\n"},
 };
 
+// The pad: a box (joybox_25, button 35 of the keyboard navigation) right of the page's title, above the right column.
+// enableThings shows and hides it with the other joyboxes. A click picks the next pad at once and shows its controls.
+static const PageEdit s_padEdits[] = {
+    {"\tOBJLIST 115\n", "\tOBJLIST 116\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX("joybox_25", "220", "90", "270", "next_pad") "\t\tOBJECT popup_cover_box\n"},
+    {"   makeRollies();\n",
+     "   makeRollies();\n   roller_registerRoller(\"joybox_25\",\"joybox_25\",\"joybox_25\",\n"
+     "      global_rollover_plain_color,global_rollover_hilite_color);\n   show_pad();\n"},
+    {"// Main enter code.\n",
+     "// The pad's box (GetGameData 100, 16); a click picks the next pad there is.\n"
+     "long show_pad()\n{\n   long text;\n   GetGameData(100,16,0,0,&text);\n"
+     "   obj_ObjectSetVal(obj_ObjectFind(\"joybox_25\"),TEXT_SETVAL_source_text,text,0,0,0);\n}\n"
+     "long next_pad()\n{\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,16,0,0,1);\n   show_pad();\n"
+     "   readJoystickData();\n   displayControls(TRUE);\n}\n\n// Main enter code.\n"},
+    {"long NUM_NAV_BUTTONS = 35;", "long NUM_NAV_BUTTONS = 36;"},
+    {"      \"joybox_22\"\n   };", "      \"joybox_22\",\n      \"joybox_25\"\n   };"},
+    {"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,0};", "1,2,3,4,5,6,7,8,9,10,35,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,0,11};"},
+    {"long nav_move_3[4] = {34,4,19,2};", "long nav_move_3[4] = {34,4,35,2};"},
+    {"long nav_move_19[4] = {3,6,20,11};", "long nav_move_19[4] = {35,6,20,11};"},
+    {"long nav_move_34[4] = {32,10,3,29};", "long nav_move_34[4] = {32,10,3,29};\nlong nav_move_35[4] = {3,5,19,11};"},
+    {"nav_move_30,nav_move_31,nav_move_32,nav_move_33,nav_move_34\n",
+     "nav_move_30,nav_move_31,nav_move_32,nav_move_33,nav_move_34,nav_move_35\n"},
+};
+
 static char* EditJoystickPage(const char* file, u32 size)
 {
-    return option_EditText(option_PageText(file, size), s_joystickEdits, sizeof s_joystickEdits / sizeof *s_joystickEdits,
-                           "joystick");
+    char* text = option_EditText(option_PageText(file, size), s_joystickEdits, sizeof s_joystickEdits / sizeof *s_joystickEdits,
+                                 "joystick");
+    return option_EditText(text, s_padEdits, sizeof s_padEdits / sizeof *s_padEdits, "joystick");
 }
 #endif
 
