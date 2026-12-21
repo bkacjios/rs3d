@@ -1,7 +1,7 @@
 # Differences from the original
 
 The code aims to do exactly what the 1999 game did. Where it does not, it is listed here. Most changes sit behind a build
-switch (README, "Build options"):
+switch ([Building](building.md), "Build options"):
 
 - `RE_FIXES`: bug fixes.
 - `RE_GOG`: the two patches of the GOG/Steam release.
@@ -67,7 +67,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Shot probe droids | the shadow turns, shrinks and flips on the ground as the droid tumbles | the shadow keeps the droid's heading from when it was hit |
 | Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL |
 | Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect |
-| Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in README.md); half-pulled triggers are extra buttons |
+| Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in [Running](running.md)); half-pulled triggers are extra buttons |
 | Gamepad in menus | stick only, up goes down in 3D menus, no Start | D-pad and Start work, up is up |
 | Quick taps in menus | taps within 350 ms are lost | every tap counts; holding repeats every 350 ms |
 | First move on a settings page | goes the wrong way (from AUDIO, right went to VIDEO) | goes the right way (to KEYBOARD) |

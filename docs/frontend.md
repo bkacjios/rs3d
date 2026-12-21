@@ -33,7 +33,7 @@ counts steps once, then waits 500 ms before repeating. `GameInfo.inputLocked` (0
 
 ## Passcodes and cheats (cheats.c)
 
-All codes, checksums and effects: `src/frontend/cheats.c`.
+Every code and what it does, PC and N64: [Passcodes](passcodes.md). The table itself: `src/frontend/cheats.c`.
 
 A typed 10-character code is hashed with CRC32 (reflected polynomial 0xedb88320, start value
 0xfac5fac5, no final xor) and looked up in `g_CheatCodeCrc` (005eb300, 35 entries). The table index
