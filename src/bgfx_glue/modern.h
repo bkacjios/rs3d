@@ -31,6 +31,7 @@ void modern_Repaint(void);            // the window was uncovered or resized
 u8   modern_RenderFrame(u8* dl);
 void modern_SetFogColor(u8 r, u8 g, u8 b);
 void modern_SetFogRange(f32 start, f32 density);
+u8   modern_SetGamma(f32 gamma);                       // hal_SetGamma: the window's picture ^ (1.3 / gamma), from the next frame
 void modern_ResetState(void);         // new mode: the states a new Direct3D device has
 void modern_ScaleView(s32 oldW, s32 oldH);              // the pictures have another size, the mode is the same
 int  modern_AllocVerts(void);

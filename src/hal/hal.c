@@ -258,6 +258,10 @@ u8 __stdcall hal_SetGamma(f32 gamma)
         return glide_SetGamma(gamma);
     if (g_halDriverType == 1)
         return d3d_SetGamma(gamma);
+#ifdef RE_MODERN_RENDERER
+    if (g_halDriverType == HAL_DRIVER_MODERN)
+        return modern_SetGamma(gamma);
+#endif
     return 0;
 }
 RE_HOOK(0x0056EAD0, hal_SetGamma);

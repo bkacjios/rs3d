@@ -250,6 +250,16 @@ static void DrawQuad(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32 h,
     bgfx_submit(view, program, 0, BGFX_DISCARD_ALL);
 }
 
+// The gamma of the video page (hal_SetGamma), as an exponent of the window's picture: 1.3, the game's default, leaves it as
+// it is (Direct3D 6's ramp, (i/255)^(1/gamma), made it brighter already at the default).
+static volatile f32 s_gammaPower = 1.0f;
+
+u8 modern_SetGamma(f32 gamma)
+{
+    s_gammaPower = gamma > 0.05f ? 1.3f / gamma : 1.0f;
+    return 1;
+}
+
 // One texture over the rectangle x, y, w, h of a view of viewW x viewH.
 static void DrawPicture(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32 h, bgfx_texture_handle_t tex, int rendered)
 {
@@ -369,7 +379,15 @@ static u32 Frame(int show)
             } else
 #endif
             windowed_FitPicture((s32)s_windowW, (s32)s_windowH, s_w, s_h, &x, &y, &w, &h);
-            DrawPicture(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1);
+            const f32 power = s_gammaPower;
+            if (power > 0.999f && power < 1.001f) {
+                DrawPicture(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1);
+            } else {                      // fs_post.sc: the picture ^ power
+                const f32 post[4] = {7, power, 0, 0};
+                bgfx_set_uniform(s_uPost, post, 1);
+                DrawQuad(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1, s_programPost,
+                         BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS, 0);
+            }
         }
 #ifdef RE_EDITOR
         if (editor_Enabled())

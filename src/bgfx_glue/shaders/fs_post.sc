@@ -2,7 +2,8 @@ $input v_color0, v_fog, v_texcoord0, v_lpos, v_lnormal, v_lrow, v_vpos
 
 // The sun shadows' second picture (game_fs.sh), after the 3D picture: u_post.x 1 blurs it along u_post.yz (a texel),
 // 2 gives what to multiply the 3D picture with, 3 copies it; 4, 5 and 6 copy it with ambient occlusion added to its
-// darkness (SSAO, HBAO, GTAO; u_post.yz a pixel), which the blur after smooths.
+// darkness (SSAO, HBAO, GTAO; u_post.yz a pixel), which the blur after smooths. 7: the finished picture into the window,
+// with the video page's gamma (u_post.y: the power, modern_dev.c).
 #include <bgfx_shader.sh>
 
 SAMPLER2D(s_texture, 0);
@@ -195,6 +196,9 @@ void main()
 			sum += wa + wb;
 		}
 		gl_FragColor = vec4(d / sum, c.y, c.z, 1.0);
+	} else if (u_post.x > 6.5) {
+		vec4 c = texture2D(s_texture, v_texcoord0);
+		gl_FragColor = vec4(pow(max(c.rgb, vec3_splat(0.0)), vec3_splat(u_post.y)), c.a);
 	} else if (u_post.x > 3.5) {
 		gl_FragColor = withAmbientOcclusion(v_texcoord0, u_post.x);
 	} else if (u_post.x > 2.5) {
