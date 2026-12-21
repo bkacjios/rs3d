@@ -54,17 +54,23 @@ void modern_TexConvertFrame(HalTexLock* lock, u8* buf, u16 tex, u8** mip, const 
 // ---- options (modern_options.c) ----
 enum { MODERN_FILTER_ORIGINAL, MODERN_FILTER_MIPMAPS, MODERN_FILTER_ANISOTROPIC, MODERN_FILTERS };
 // On the CPU, per vertex or pixel on the GPU, or per pixel with ray-traced sun shadows (modern_rt.c)
-enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHT_RAYTRACED, MODERN_LIGHT_RAYTRACED_AO,
-       MODERN_LIGHTS };   // RAYTRACED_AO: RAYTRACED and ambient occlusion
-typedef struct ModernOptions { u8 samples, filter, lighting, farView; } ModernOptions;   // samples: 0 (off), 2, 4 or 8
+enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LIGHT_RAYTRACED, MODERN_LIGHTS };
+// Ambient occlusion in screen space (fs_post.sc), from the distances in the second picture: SSAO samples a half sphere,
+// HBAO looks for the horizon along 4 directions, GTAO integrates the visible arc of 2 slices of it.
+enum { MODERN_AO_OFF, MODERN_AO_SSAO, MODERN_AO_HBAO, MODERN_AO_GTAO, MODERN_AOS };
+enum { MODERN_FOG_ORIGINAL, MODERN_FOG_DISTANCE, MODERN_FOGS };     // original: by the depth; distance: from the eye
+// samples: 0 (off), 2, 4 or 8. The level editor knows the first three (editor_ui.cpp): new ones go at the end.
+typedef struct ModernOptions { u8 samples, filter, lighting, ao, fog; } ModernOptions;
 extern ModernOptions g_modernOptions;
-enum { FAR_VIEW_TILES = 6000 };                         // world_load.c: the tile cache with Far view (the game's: 2048)
+enum { FAR_VIEW_TILES = 6000 };                         // world_load.c: the tile cache in the editor, for its Far view
+                                                        // (the game's: 2048)
 void modern_LoadOptions(void);
 int  modern_SavedDevice(const VideoDeviceList* list);   // chosen on the video page; -1: none
 void modern_ForgetDevice(void);                         // it does not work
 s32  modern_GetOption(s32 what, u32* out);
 s32  modern_SetOption(s32 what);
-void modern_SetOptionValue(s32 what, u32 v);           // the level editor: 1 antialiasing, 2 filter, 3 display, lighting
+void modern_SetOptionValue(s32 what, u32 v);           // the level editor: 1 antialiasing, 2 filter, 3 display, lighting,
+                                                        // 11 ambient occlusion, 12 fog
 enum { MODERN_OPT_ANTIALIASING = 1, MODERN_OPT_FILTER = 2, MODERN_OPT_DISPLAY = 3 };   // modern_options.c's OPT_*
 char* modern_EditVideoPage(const char* file, u32 size); // for option_PatchView
 int  modern_SavedDisplay(int other);                     // DISPLAY_... (dx_glue/windowed.h); other: none is saved
@@ -93,7 +99,8 @@ typedef struct ModernDraw {
     u8  shadowed;             // ray-traced sun shadows of group (shadowed & 0x7f) - 1 fall on it (modern_rt.c); 0 none;
                               // 0x80: it is terrain, which other terrain does not shadow
     f32 pixel[4];             // clip space: pixel x = x / w * [0] + [1], pixel y = y / w * [2] + [3]
-    f32 fogZ[2];              // clip space: z where the fog starts, 255 / (its end - start)
+    f32 fogZ[4];              // clip space: z where the fog starts, 255 / (its end - start); fog "distance": the
+                              // distance from the eye where it starts, 1 / (its end - start), 0: by the depth
     u32 first, count;         // vertices; not compared
 } ModernDraw;
 
@@ -130,6 +137,10 @@ typedef struct ModernRt {
     u8  heightfield[MODERN_RT_GROUPS]; // the group's views are of the level
     f32 toWorld[MODERN_RT_GROUPS][12]; // view -> world, rows of rotation and translation
     f32 up[MODERN_RT_GROUPS];          // 1: higher ground has a greater y, -1 a smaller one
+    // Not only for the ray tracing: what the frame's post passes need (modern_dev.c's Shade).
+    u8  ao;                            // MODERN_AO_*: ambient occlusion in screen space
+    f32 lens[4];                       // the largest 3D view's: view x / z = (pixel x - lens[1]) * lens[0], y the same
+                                       // with lens[3] and lens[2]; lens[0] 0: none
 } ModernRt;
 int  modern_RtShadows(void);   // the modern renderer draws ray-traced sun shadows: the game's own are left out
 void modern_RtNoteCamera(const HalMatrix* camera);   // hal_RenderView: the camera of the frame's next view; NULL: frame done

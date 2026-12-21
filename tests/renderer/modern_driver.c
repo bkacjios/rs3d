@@ -170,6 +170,23 @@ static void Pixel(const char* what, int x, int y, int r, int g, int b)   // y fr
     }
 }
 
+// The pixel's brightness (its green), 0..255.
+static int Green(int x, int y)
+{
+    const u16 p = *(u16*)((u8*)s_fb.pixels + (y + TOP) * s_fb.pitch + x * 2);
+    return (p >> 5 & 63) * 255 / 63;
+}
+
+static void Darker(const char* what, int x, int y, int than)   // by 15 or more
+{
+    const int g = Green(x, y);
+    s_checks++;
+    if (g > than - 15) {
+        printf("%s: %s at %d,%d is %d, not darker than %d\n", s_api, what, x, y, g, than);
+        s_bad++;
+    }
+}
+
 static void Lock(u8 back)
 {
     s_checks++;
@@ -410,11 +427,18 @@ int main(int argc, char** argv)
             modern_UnlockFrameBuffer();
         }
 
-        // ambient occlusion: a floor meets the wall (along y 70 on the screen); with "ray traced + AO" the corner is
-        // darker, the wall far from it not, and without AO neither is
-        for (int ao = 0; ao < 2; ao++) {
-            g_modernOptions.lighting = ao ? MODERN_LIGHT_RAYTRACED_AO : MODERN_LIGHT_RAYTRACED;
+        // ambient occlusion in screen space: a floor meets the wall (along y 70 on the screen); with SSAO, HBAO or GTAO
+        // the corner is darker, the wall far from it not, and without AO neither is
+        int without = 0;
+        for (int ao = 0; ao < MODERN_AOS; ao++) {
+            static const char* const names[MODERN_AOS] = {"", "SSAO in the corner", "HBAO in the corner",
+                                                          "GTAO in the corner"};
+            g_modernOptions.ao = (u8)ao;
+            // It needs a lens (the game's, Mtx44_Perspective: w = m[14] z): the wall at z 0.9 is where it was, the floor
+            // goes from row 10 to the corner at row 70.
+            static HalMatrix44 lens = {.m = {0.9f, 0, 0, 0, 0, 0.9f, 0, 0, 0, 0, 1 / 100.9f, -0.1f / 100.9f, 0, 0, 1, 0}};
             Begin(0, 1);
+            OpPtr(DLOP_PROJECTION, &lens);
             OpPtr(DLOP_LOAD_MATRIX, &identity);
             Put(&m, sizeof m);
             Put(sun, sizeof sun);
@@ -428,12 +452,14 @@ int main(int argc, char** argv)
             Triangle(floor_[1], 3, 0xffffffffu);
             Show();
             Lock(0);
-            Pixel(ao ? "ambient occlusion in the corner" : "no ambient occlusion without it", 120, 70, ao ? 205 : 255,
-                  ao ? 205 : 255, ao ? 205 : 255);
+            if (ao)
+                Darker(names[ao], 120, 71, without);
+            else
+                without = Green(120, 71);
             Pixel("no ambient occlusion far from it", 120, 180, 255, 255, 255);
             modern_UnlockFrameBuffer();
         }
-        g_modernOptions.lighting = MODERN_LIGHT_RAYTRACED;
+        g_modernOptions.ao = MODERN_AO_OFF;
 
         // no shadow of an object on itself; culled, a polygon casts from the side drawn only: the square as wound is
         // clockwise on the screen, not drawn with CULL_CW, so it faces the wall and casts; turned around it does not

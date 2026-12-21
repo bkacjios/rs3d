@@ -118,26 +118,6 @@ bool rtTerrain(vec3 o, vec3 d)
 	return false;
 }
 
-// The same over the ray from t0 to t1 in 8 even steps: the ambient occlusion's short rays (rtAmbient).
-bool rtTerrainNear(vec3 o, vec3 d, float t0, float t1)
-{
-	if (u_heightMap.z < 0.5)
-		return false;
-	vec3 ow = rtWorld(o);
-	vec3 dw = rtWorldDir(d);
-	bool above = false;
-	for (int i = 0; i <= 8; i++) {
-		float t = mix(t0, t1, float(i) / 8.0);
-		vec3 q = ow + dw * t;
-		float under = (rtHeight(q.xz) - q.y) * u_heightMap.w;
-		if (above && under > 0.02 + 0.02 * t)
-			return true;
-		if (under < 0.0)
-			above = true;
-	}
-	return false;
-}
-
 // tMin: hits nearer do not count; tTerrain the same for terrain on terrain; none beyond tMax.
 bool rtOccluded(vec3 o, vec3 d, float tMin, float tTerrain, float object, float tMax)
 {
@@ -216,28 +196,4 @@ float sunVisible(vec3 p, float object)
 	float tMin = 0.0005 * dist;
 	float reach = u_heightSize.w > 0.0 ? u_heightSize.w : 1e30;
 	return rtOccluded(o, s, tMin, tMin, object, reach) || rtTerrain(o, s) ? 0.0 : 1.0;
-}
-
-// Ambient occlusion (lighting "ray traced + AO"): how open the half space over p is, 0..1, from 4 short rays around the
-// normal n, turned by spin (a noise of the pixel: the blur of the shadows, modern_dev.c, smooths it). Other objects within
-// 1.5 units close it, and the ground: around terrain, from 0.75 to 4 units out (nearer its own triangles would, as with the
-// sun, rtTerrain).
-float rtAmbient(vec3 p, vec3 n, float object, float spin)
-{
-	vec3 t = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
-	vec3 b = cross(n, t);
-	float dist = length(p);
-	bool terrain = u_shadow.w > 0.5;
-	float reach = terrain ? 4.0 : 1.5;
-	vec3 o = p + n * (0.002 * dist + 0.002);
-	float tMin = 0.0005 * dist;
-	float open = 0.0;
-	for (int i = 0; i < 4; i++) {
-		float a = spin + float(i) * 1.5707963;
-		float r = (i == 0 || i == 2) ? 0.5 : 0.85;   // how far from the normal it leans: sine of its angle
-		vec3 d = normalize(n * sqrt(1.0 - r * r) + (t * cos(a) + b * sin(a)) * r);
-		bool hit = rtOccluded(o, d, tMin, tMin, object, reach) || rtTerrainNear(o, d, terrain ? 0.75 : 0.05, reach);
-		open += hit ? 0.0 : 0.25;
-	}
-	return open;
 }

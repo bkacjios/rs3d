@@ -23,6 +23,7 @@
 #include <windows.h>
 #include <string.h>
 #include "windowed.h"
+#include "pc/option_pages.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -170,7 +171,7 @@ int menuScale_Pick(s32 width, s32 height)
     s_scaled = scale;
     s_scaleX = (f32)w / (f32)width;
     s_scaleY = (f32)h / (f32)height;
-    const f32 aspect = s_wide && s_wantW && scale && w * 3 > h * 4 ? (f32)w / (f32)h : 0.0f;
+    const f32 aspect = s_wide && option_WideScreen() && s_wantW && scale && w * 3 > h * 4 ? (f32)w / (f32)h : 0.0f;
     if (aspect != s_aspect && s_wantW)   // also when the window changes; a new mode sets it again (hal_InitCommon)
         g_halAspect = aspect != 0.0f ? aspect : 1.3333334f;
     s_aspect = aspect;

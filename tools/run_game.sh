@@ -17,6 +17,8 @@
 #                  --original/--desktop: build/wshot.exe grabs the virtual desktop. ImageMagick `magick` converts.
 #   --input SCRIPT replay an input script inside the game (env RE_INPUT, src/re/replay.c;
 #                  syntax at the top of that file). Hooked mode only. Log lines "replay:" in .re.log
+#   --level N      straight into mission N (1..19) past the front end (env RE_LEVEL, main/GameLoop.c; RE_ENHANCEMENTS)
+#   --level-intro N  the same, with the mission's cutscene first (RE_LEVEL_INTRO=1)
 #   --fresh-profiles  before the run, reset work/game/PlayerProfiles to the pristine copy
 #                  (work/PlayerProfiles.pristine, saved on first use); known start state
 #
@@ -44,6 +46,8 @@ while [ $# -gt 0 ]; do
         --timeout)  TIMEOUT="$2"; shift ;;
         --shot)     SHOT="$2"; shift ;;
         --input)    INPUT="$(realpath "$2")"; shift ;;
+        --level)    export RE_LEVEL="$2"; unset RE_LEVEL_INTRO; shift ;;
+        --level-intro) export RE_LEVEL="$2" RE_LEVEL_INTRO=1; shift ;;
         --fresh-profiles) FRESH=1 ;;
         --) shift; break ;;
         *) echo "unknown option $1" >&2; exit 2 ;;

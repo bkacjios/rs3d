@@ -83,6 +83,38 @@ void option_SaveMasterVolume(void)
     s_volumeChanged = 0;
     option_Save("MasterVolume", REG_DWORD, &v, sizeof v);
 }
+
+// ---- wide screens ----
+
+// hal_InitCommon and menuScale_Pick: on a wide screen missions, the hangar and the level select show more at the sides,
+// or, off, the original's 4:3 picture is stretched over it. From the next mode: a mission, or the menus' next size.
+static volatile s32 s_wide = -1;          // -1: not read yet
+
+static s32 s_fullDetail = -1;
+int option_FullDetail(void)
+{
+    if (s_fullDetail < 0) {
+        DWORD v;
+        s_fullDetail = option_Load("FullDetail", REG_DWORD, &v, sizeof v) ? v != 0 : 0;
+    }
+    return s_fullDetail;
+}
+
+int option_WideScreen(void)
+{
+    if (s_wide < 0) {
+        DWORD v;
+        s_wide = option_Load("WideScreen", REG_DWORD, &v, sizeof v) ? v != 0 : 1;
+    }
+    return s_wide;
+}
+
+static void SetWideScreen(int on)
+{
+    const DWORD v = on != 0;
+    s_wide = (s32)v;
+    option_Save("WideScreen", REG_DWORD, &v, sizeof v);
+}
 #endif
 
 // ---- what the pages' scripts ask ----
@@ -96,6 +128,14 @@ s32 option_Get(s32 what, u32* out)
     }
     if (what == OPTION_PAD) {
         *out = (u32)pad_IsSelected();
+        return 0;
+    }
+    if (what == OPTION_WIDE_SCREEN) {
+        *out = (u32)option_WideScreen();
+        return 0;
+    }
+    if (what == OPTION_FULL_DETAIL) {
+        *out = (u32)option_FullDetail();
         return 0;
     }
 #endif
@@ -112,6 +152,16 @@ s32 option_Set(s32 what, s32 value)
     if (what == OPTION_MASTER_VOLUME) {
         option_SetMasterVolume(value);
         option_SaveMasterVolume();
+        return 0;
+    }
+    if (what == OPTION_WIDE_SCREEN) {   // the page's check box: the other choice
+        SetWideScreen(!option_WideScreen());
+        return 0;
+    }
+    if (what == OPTION_FULL_DETAIL) {   // from the next frame
+        const DWORD v = !option_FullDetail();
+        s_fullDetail = (s32)v;
+        option_Save("FullDetail", REG_DWORD, &v, sizeof v);
         return 0;
     }
 #endif

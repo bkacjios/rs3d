@@ -1,7 +1,7 @@
 // light_ShadeVertices (hal/light.c) for one place: the sums of the lights in the row of s_lights that light_PackForGpu
 // filled, applied to a colour of 0..255. Without the original's cache per normal (see modern_exec.c).
 SAMPLER2D(s_lights, 1);
-uniform vec4 u_lightMode;   // x: MODERN_LIGHT_* (1 per vertex, 2 per pixel, 3 per pixel with sun shadows, 4 and ambient occlusion)
+uniform vec4 u_lightMode;   // x: MODERN_LIGHT_* (1 per vertex, 2 per pixel, 3 per pixel with sun shadows)
 
 vec4 lightTexel(int row, int x)
 {

@@ -52,7 +52,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 |---|---|---|
 | Menu resolution | menus are always 640x480 | menus use the chosen resolution (not with Glide) |
 | Resolutions | 640x480 up to 1280x1024 | everything the monitor offers; the passcode `USEDAFORCE` adds the small ones on the next visit to the video page |
-| Wide screens | stretched 4:3 picture | missions, level select and hangar show more at the sides; the HUD keeps its shape; menus get black bars |
+| Wide screens | stretched 4:3 picture | missions, level select and hangar show more at the sides; the HUD keeps its shape; menus get black bars. "Wide screen" on the video page (with `RE_MODERN_RENDERER`) turns it off for the original's stretched 4:3, from the next mission |
 | Pause menu and subtitles | text shrinks at high resolutions | text grows with the screen |
 | HUD lives and ammo digits | shrink at high resolutions | grow with the screen's height |
 | Naboo Starfighter | never shown on the level select | shown, with its own icon |
@@ -63,7 +63,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Mouse | always captured; menu cursor adds up movements | captured only in missions; menu cursor follows the system cursor |
 | Window icon | Windows default | the game's own icon |
 | Frame rate | many things speed up above 30 fps (craft bobbing, throttle, shots, missiles, debris, shadows, demos...) | they run at 30 fps speed at any frame rate; demos keep the original steps |
-| Level of detail | hills and models switch to simpler shapes a short way off, and change shape as they come nearer | always at full detail |
+| Level of detail | hills and models switch to simpler shapes a short way off, and change shape as they come nearer | the same by default; the video page's "Full detail" check box draws them at full detail at any distance; the terrain's pool of vertex normals then holds all 25 of every cached tile (the game's: 10, so far tiles had to stay coarse), as many as its 16-bit numbers allow |
 | Shot probe droids | the shadow turns, shrinks and flips on the ground as the droid tumbles | the shadow keeps the droid's heading from when it was hit |
 | Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL |
 | Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect |
@@ -80,13 +80,14 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 
 | feature | original | now |
 |---|---|---|
-| Video page | resolution, brightness, gamma, V-Sync | also renderer (Direct3D 11/12, OpenGL, Vulkan), display mode, antialiasing, texture filter, lighting |
+| Video page | resolution, brightness, gamma, V-Sync | also renderer (Direct3D 11/12, OpenGL, Vulkan), display mode, antialiasing, texture filter, lighting, ambient occlusion, and the check boxes Distance fog, Wide screen and Full detail. The right column is wider and grouped under the titles Display, Graphics and Lighting; brightness and gamma move down to make room |
 | Full screen | — | a third display mode that changes the monitor's resolution; true exclusive with Direct3D 11 and 12 |
 | Window size | — | resizable, remembered |
 | See-through texture edges | colored outline when smoothed (red around people in the hangar) | clean edges |
 | Lighting | on the CPU; light from explosions and lasers is worked out once per normal, so neighbouring corners get the same | "original" keeps that; "per vertex" and "per pixel" light every corner or pixel on the GPU, smoother |
 | Shadows | round or craft-shaped patches on the ground under ships, walkers and troopers | lighting "ray traced": per pixel, plus real sun shadows from every solid object onto everything, in place of the patches |
-| Ambient occlusion | none | lighting "ray traced + AO": as "ray traced", and creases, corners and the ground under things darker |
+| Ambient occlusion | none | "AO" on the video page, with any lighting: SSAO, HBAO or GTAO darken creases, corners and the ground under things, worked out on the screen from how far each pixel is (`fs_post.sc`) and blurred with the sun shadows. Off by default. Replaces the ray-traced "ray traced + AO" lighting, which was too slow; a saved "ray traced + AO" becomes "ray traced" with GTAO |
+| Fog | by the depth (Direct3D 6's fog): the same over a plane across the view, so turning the view uncovers at the edges of the picture what was in the fog straight ahead | "Distance fog" on the video page: by the distance from the eye, per pixel, so it does not change as the view turns. Off (the default) keeps the depth. The sky and 2D keep theirs, and so do the opening logos, which fade into the fog on purpose |
 | Hangar shadows | craft-shaped patches on the floor; the hangar has no lights | lighting "ray traced": a light from above of our own, the crafts' real shadows on the floor in place of the patches |
 | Clipping 3D polygons | done on the CPU; colors along a cut edge rounded to whole steps | done on the GPU; a polygon through the near plane is cut at a slightly different spot. 2D and sky stay as before |
 

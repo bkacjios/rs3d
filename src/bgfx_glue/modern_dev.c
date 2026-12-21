@@ -66,7 +66,7 @@ static u8 s_msaa;                         // what the card does of it
 static bgfx_vertex_layout_t s_layout;
 static bgfx_program_handle_t s_program, s_programScene, s_programPost;
 static bgfx_program_handle_t s_programDepth;   // fs_depth.sc: the depth pre-pass of the ray-traced 3D picture   // fs_game, fs_scene, fs_post
-static bgfx_uniform_handle_t s_uPost, s_uMask;
+static bgfx_uniform_handle_t s_uPost, s_uMask, s_uLens;
 static bgfx_uniform_handle_t s_uScreen, s_uEnv, s_uFog, s_uTexture, s_uClip, s_uPixelY, s_uFogZ, s_uLights, s_uLightMode;
 static bgfx_texture_handle_t s_lightTex;  // modern_exec.c's rows of lights (light_PackForGpu), RGBA32F
 static u8 s_lightMode;                    // MODERN_LIGHT_* of the frame being drawn
@@ -176,7 +176,7 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
 {
     const f32 clip[4] = {d ? d->pixel[0] : 0, d ? d->pixel[1] : 0, 0, d ? d->clipSpace : 0};
     const f32 pixelY[4] = {d ? d->pixel[2] : 0, d ? d->pixel[3] : 0, 0, 0};
-    const f32 fogZ[4] = {d ? d->fogZ[0] : 0, d ? d->fogZ[1] : 0, 0, 0};
+    const f32 fogZ[4] = {d ? d->fogZ[0] : 0, d ? d->fogZ[1] : 0, d ? d->fogZ[2] : 0, d ? d->fogZ[3] : 0};
     if (modern_rtDebug < 0)
         modern_rtDebug = getenv("RE_RT_DEBUG") ? atoi(getenv("RE_RT_DEBUG")) : 0;
     const int debug = modern_rtDebug;
@@ -261,20 +261,25 @@ static void DrawPicture(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32
 // BGFX_STATE_BLEND_* >> BGFX_STATE_BLEND_SHIFT).
 #define RT1_BLEND(src, dst) ((u32)((src) >> BGFX_STATE_BLEND_SHIFT) | (u32)((dst) >> BGFX_STATE_BLEND_SHIFT) << 4)
 
-// The sun shadows on the 3D picture: their darkness blurred across into s_blur[0], down into s_blur[1], at half the size,
-// and the picture multiplied with what is left of the light (fs_post.sc).
+// The sun shadows on the 3D picture: their darkness copied, with the ambient occlusion added (s_rt.ao), blurred across
+// into s_blur[0], down into s_blur[1], at half the size, and the picture multiplied with what is left of the light
+// (fs_post.sc).
 static void Shade(bgfx_frame_buffer_handle_t target)
 {
     const f32 reach = s_h > 320 ? (f32)s_h / 320.0f : 1.0f;   // pixels between the taps: the same blur at any size
     const u64 write = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS;
     SetView(VIEW_MASK, s_maskCopy, (u32)s_w, (u32)s_h);
-    const f32 copy[4] = {3, 0, 0, 0};
+    const f32 copy[4] = {s_rt.ao ? 3.0f + (f32)s_rt.ao : 3.0f, 1.0f / (f32)s_w, 1.0f / (f32)s_h, 0};   // 4 SSAO, 5 HBAO, 6 GTAO
     bgfx_set_uniform(s_uPost, copy, 1);
+    // fs_post.sc reads the picture's texels: on OpenGL the rows go up from the bottom.
+    const f32 lens[4] = {s_rt.lens[0], s_rt.lens[1], s_bottomUp ? -s_rt.lens[2] : s_rt.lens[2],
+                         s_bottomUp ? (f32)s_h - s_rt.lens[3] : s_rt.lens[3]};
+    bgfx_set_uniform(s_uLens, lens, 1);
     DrawQuad(VIEW_MASK, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_mask, 1, s_programPost, write, 0);
     SetView(VIEW_BLUR_H, s_blur[0], s_blurW, s_blurH);
     const f32 across[4] = {1, reach / (f32)s_w, 0, 0};
     bgfx_set_uniform(s_uPost, across, 1);
-    DrawQuad(VIEW_BLUR_H, s_blurW, s_blurH, 0, 0, s_blurW, s_blurH, s_mask, 1, s_programPost, write, 0);
+    DrawQuad(VIEW_BLUR_H, s_blurW, s_blurH, 0, 0, s_blurW, s_blurH, s_maskCopyTex, 1, s_programPost, write, 0);
     SetView(VIEW_BLUR_V, s_blur[1], s_blurW, s_blurH);
     const f32 down[4] = {1, 0, reach / (f32)s_h, 0};
     bgfx_set_uniform(s_uPost, down, 1);
@@ -434,6 +439,7 @@ static int StartApi(const struct Api* api)
     s_programDepth = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vs, api->vsSize)),
                                          bgfx_create_shader(bgfx_copy(api->fsDepth, api->fsDepthSize)), true);
     s_uPost = bgfx_create_uniform("u_post", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uLens = bgfx_create_uniform("u_lens", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uMask = bgfx_create_uniform("s_mask", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     s_uScreen = bgfx_create_uniform("u_screen", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uEnv = bgfx_create_uniform("u_env", BGFX_UNIFORM_TYPE_VEC4, 1);
@@ -668,7 +674,8 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
     if (j->lightRowCount)
         bgfx_update_texture_2d(s_lightTex, 0, 0, 0, 0, LIGHT_GPU_TEXELS, (u16)j->lightRowCount,
                                bgfx_copy(j->lightRows, j->lightRowCount * LIGHT_GPU_TEXELS * 16), UINT16_MAX);
-    if (s_rt.texels)   // no darkness from the frame before: the picture is not cleared each time
+    const int shade = s_rt.texels || s_rt.ao;   // the second picture is used: shadows, or the distances for the AO
+    if (shade)   // no darkness from the frame before: the picture is not cleared each time
         DrawQuad(VIEW_SCENE, (u32)s_w, (u32)s_h, 0, 0, s_w, s_h, s_white, 0, s_programScene,
                  BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS |
                      BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_ONE) | BGFX_STATE_BLEND_INDEPENDENT,
@@ -722,7 +729,7 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
                        blended ? RT1_BLEND(BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_INV_SRC_ALPHA) : 0);
         bgfx_submit(VIEW_SCENE, s_programScene, 0, BGFX_DISCARD_ALL);
     }
-    if (s_rt.texels)
+    if (shade)
         Shade(s_target[s_front ^ 1]);
 }
 

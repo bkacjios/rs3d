@@ -44,10 +44,12 @@ where this code can behave differently from the original.
 - `-DRE_MODERN_RENDERER=ON` (standalone only, default OFF, in progress): a third video driver beside Glide and Direct3D 6, on
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
   `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also
-  gets antialiasing, texture filtering and the choice of window, borderless or full screen. The audio page gets a master volume. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
+  gets antialiasing, texture filtering, lighting, ambient occlusion (SSAO, HBAO, GTAO), fog by the distance from the eye,
+  Wide screen, Full detail and the choice of window, borderless or full screen. The audio page gets a master volume. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
   To see how the ray-traced lighting works, set `RE_RT_DEBUG` before starting the game: `1` colours the 3D picture by how
   it is lit (red terrain, green painted by its artist, blue the game's lights), `2` leaves the terrain out, `3` shows what
-  darkens it (blue sun shadow, yellow turned from the sun, green ambient occlusion) without the blur.
+  darkens it (blue sun shadow, yellow turned from the sun) without the blur, `4` the darkness of shadows and ambient
+  occlusion alone.
 - `-DRE_SDL=ON` (standalone with `RE_MODERN_RENDERER`, which it turns on; default OFF, in progress): SDL3 in place of the old
   Windows interfaces, sharing code with the native Linux build (`src/sdl/`). So far: the settings are in `rogue_re.ini` in the
   game's folder in place of the registry (the first start copies what the registry has), and the game reads `DATA` from its own
@@ -142,6 +144,7 @@ tools/run_game.sh                      # original EXE with rogue_re.dll (patches
 tools/run_game.sh --standalone         # the standalone EXE (RE_EXE=<path>, default build-exe/)
 tools/run_game.sh --original           # unmodified EXE
 tools/run_game.sh --timeout 100 --shot 90      # unattended: kill after 100 s, screenshot at 90 s
+tools/run_game.sh --standalone --level 2       # straight into mission 2 (RE_LEVEL; --level-intro N: its cutscene first)
 RE_DISABLE=HighScores_Load tools/run_game.sh   # one hook off (original code); RE_DISABLE=all for every hook
 ```
 

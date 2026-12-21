@@ -6,7 +6,7 @@
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
 #include <math.h>
 #include "world/tile_local.h"
-int modern_FarView(void);   // bgfx_glue/modern_options.c: the video page's Far view, or the editor's
+int modern_FarView(void);   // bgfx_glue/modern_options.c: the editor's Far view
 #endif
 
 RE_FUNC(0x0059E470, int, __cdecl, wpc_sprintf, (char* out, const char* fmt, ...));

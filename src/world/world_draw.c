@@ -4,6 +4,9 @@
 // Everything here that the original stores as f32 is `volatile f32`, so that it is rounded there;
 // the rest stays in extended precision as in the original.
 #include "tile_local.h"
+#ifdef RE_ENHANCEMENTS
+#include "pc/option_pages.h"
+#endif
 
 RE_FUNC(0x0059E334, double, __cdecl, wd_sin, (double x));
 RE_FUNC(0x0059E094, double, __cdecl, wd_cos, (double x));
@@ -367,6 +370,9 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
         return 0;
     s32 range = 0;              // between g_WorldDetailTab[range] and [range + 1]
     VisibleTile* fullEnd = NULL;    // the tiles nearer than this one are at full detail
+#ifdef RE_ENHANCEMENTS
+    const int fullDetail = option_FullDetail();
+#endif
     while (!(list->dist2 >= g_WorldDetailTab[range + 1]))
         range++;
 
@@ -402,10 +408,12 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
             morph = ((long double)e->dist2 - g_WorldDetailTab[range + 1]) /
                     ((long double)g_WorldDetailTab[range] - g_WorldDetailTab[range + 1]);
 #ifdef RE_ENHANCEMENTS
-        // Full detail at any distance: the hills no longer change shape as they come nearer. The tiles an area mark
-        // makes coarse stay so (below): finer, their edges do not meet their neighbours'.
-        lod = 0;
-        morph = 0.0f;
+        // Full detail (video page): the hills no longer change shape as they come nearer. The tiles an area mark makes
+        // coarse stay so (below): finer, their edges do not meet their neighbours'.
+        if (fullDetail) {
+            lod = 0;
+            morph = 0.0f;
+        }
 #endif
         if (flags & TILEF_AREA4) {
             lod = 1;
@@ -450,7 +458,8 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
 
     // Full detail tiles next to a coarsest one (an area mark) get the middle level.
 #ifdef RE_ENHANCEMENTS
-    fullEnd = NULL;   // all tiles are at full detail
+    if (fullDetail)
+        fullEnd = NULL;   // all tiles are at full detail
 #endif
     for (; e != fullEnd; e = e->next) {
         HeightPatch* p = &e->tile->patch;

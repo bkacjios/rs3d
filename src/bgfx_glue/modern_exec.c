@@ -24,6 +24,8 @@
 #include "dx_glue/menu_scale.h"
 
 #define g_halWidth      RE_GLOBAL(0x007907e0, s16)
+#define g_csPlaying     RE_GLOBAL(0x007041CF, u8)    // frontend/cutscene.c: a cutscene runs (l3d_FrontendMode)
+#define g_csLevel       RE_GLOBAL(0x00704264, u32)   // its number: 0x13 the opening logos
 #define g_halHeight     RE_GLOBAL(0x007907e2, s16)
 #define g_halBorderTop  RE_GLOBAL(0x007907e4, s16)
 #define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
@@ -62,7 +64,7 @@ enum { OUT_FAR = 1, OUT_RIGHT = 2, OUT_LEFT = 4, OUT_TOP = 8, OUT_BOTTOM = 0x10,
 
 typedef struct Vert {
     f32 x, y, z, w;           // clip space
-    f32 view[3];              // view space, for ray-traced shadows (s_rtView)
+    f32 view[3];              // view space, for ray-traced shadows, ambient occlusion and fog by distance (s_needView)
     f32 normal[3];            // terrain's, smooth, in view space (DrawHeightmap), for the sun on it
     f32 u, v;
     D3DTLVERTEX tl;           // colours stay from one use of the slot to the next, as in the original
@@ -254,6 +256,11 @@ static void RtHeights(void)
     s_heightVersion++;
 }
 static u8  s_rtView;
+// The polygons carry their places in view space (ModernVert.view): for ray-traced shadows, ambient occlusion in screen
+// space (the distance in the second picture, game_fs.sh) and fog by the distance from the eye. Options of the frame.
+static u8  s_needView, s_frameAo, s_frameFog;
+static f32 s_lens[4];                     // ModernRt.lens
+static u32 s_lensArea;                    // of the view it is of
 static s32 s_viewGroup, s_lastGroup;
 static f32 s_viewLens[RT_KEY], s_lastLens[RT_KEY];   // camera, screen, x and y scale
 static u8  s_viewHasSun, s_lastHasSun;
@@ -513,7 +520,7 @@ static void Transform(const void* verts, u32 count, u8 isFloat)
         c->z = (x * m[8] + y * m[9]) + (z * m[10] + m[11]);
         c->w = (x * m[12] + y * m[13]) + (z * m[14] + m[15]);
         c->code = Classify(c);   // ClipPoly projects its copies
-        if (s_rtView && s_modelView) {
+        if (s_needView && s_modelView) {
             const HalMatrix* mv = s_modelView;
             c->view[0] = x * mv->m[0] + y * mv->m[1] + z * mv->m[2] + mv->t.x;
             c->view[1] = x * mv->m[3] + y * mv->m[4] + z * mv->m[5] + mv->t.y;
@@ -660,6 +667,21 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     if (g.fogOn) {
         key.fogZ[0] = g.fogStartZ;
         key.fogZ[1] = g.fogScale;
+        if (s_frameFog == MODERN_FOG_DISTANCE && g.fogEnd > g.fogStart && s_modelView) {
+            key.fogZ[2] = g.fogStart;
+            key.fogZ[3] = 1.0f / (g.fogEnd - g.fogStart);
+        }
+    }
+    // The lens of the largest view, for the ambient occlusion: Mtx44_Perspective's projection (x = m[0] x, w = m[14] z)
+    // then pixel = x / w * pixel[0] + pixel[1].
+    const u32 area = (u32)g.viewport[2] * g.viewport[3];
+    if (s_frameAo && s_projection && area > s_lensArea && s_projection->m[0] != 0.0f && s_projection->m[5] != 0.0f &&
+        key.pixel[0] != 0.0f && key.pixel[2] != 0.0f) {
+        s_lensArea = area;
+        s_lens[0] = s_projection->m[14] / (s_projection->m[0] * key.pixel[0]);
+        s_lens[1] = key.pixel[1];
+        s_lens[2] = s_projection->m[14] / (s_projection->m[5] * key.pixel[2]);
+        s_lens[3] = key.pixel[3];
     }
     key.shadowed = (u8)(group + 1 > 0 ? (group + 1) | (s_terrain ? 0x80 : 0) : 0);
     f32 view[4][3];
@@ -690,7 +712,7 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         Fan(&key, t, count, ground, -1, (const f32 (*)[3])view);
         return;
     }
-    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, group >= 0 ? (const f32 (*)[3])view : NULL);
+    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, s_needView ? (const f32 (*)[3])view : NULL);
 }
 
 static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
@@ -1075,6 +1097,7 @@ static void BeginView(void)
     light_InitPool();
     LightsChanged();
     s_rtView = s_lightMode >= MODERN_LIGHT_RAYTRACED;
+    s_needView = s_rtView || s_frameAo || s_frameFog;
     s_viewGroup = -1;
     s_viewHasSun = 0;
     s_viewReach = s_viewDark = 0.0f;
@@ -1279,6 +1302,12 @@ u8 modern_RenderFrame(u8* dl)
     s_rowVersion = s_lightVersion - 1;
     s_polyRow = -1;
     s_rtView = 0;
+    s_frameAo = g_modernOptions.ao < MODERN_AOS ? g_modernOptions.ao : 0;
+    // Distance fog leaves the opening logos alone: they fade into the fog on purpose, by the depth.
+    s_frameFog = g_csPlaying && g_csLevel == 0x13 ? MODERN_FOG_ORIGINAL : g_modernOptions.fog;
+    s_needView = s_frameAo || s_frameFog;
+    s_lensArea = 0;
+    memset(s_lens, 0, sizeof s_lens);
     s_viewOrdinal = 0;
     s_terrainSum = 0.0;
     s_terrainCount = 0;
@@ -1555,6 +1584,8 @@ done:;
         rt.up[g] = m[7] >= ground ? 1.0f : -1.0f;
         rt.heightfield[g] = 1;
     }
+    rt.ao = s_lens[0] != 0.0f ? s_frameAo : MODERN_AO_OFF;
+    memcpy(rt.lens, s_lens, sizeof rt.lens);
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
     if (RtStatsOn())
         RtStatsFrame(statsGathered - statsStart, statsBuilt - statsGathered, StatsNow() - statsBuilt,

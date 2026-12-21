@@ -252,6 +252,7 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 
 // ---- GameLoop_Run (0046a3e4) -------------------------------------------------
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 #include "main/object.h"   // ObjFrame
 #include "main/frame_step.h"
@@ -1149,8 +1150,39 @@ static void GameLoop_Editor(void)
 }
 #endif
 
+#ifdef RE_ENHANCEMENTS
+// RE_LEVEL=<n>: straight into mission n (1 to 19, as the front end counts them), with a new pilot's default controls in
+// memory (no pilot logs in, nothing is saved), past the front end and the opening. RE_LEVEL_INTRO=1 plays the mission's
+// cutscene first. When the mission ends it starts again; quitting it from the pause menu ends the program.
+void Settings_EditorDefaults(void);     // pc/pc_profile.c
+static int DirectLevel(void)
+{
+    const char* env = getenv("RE_LEVEL");
+    const int n = env ? atoi(env) : 0;
+    if (n < 1 || n > 0x13)
+        return 0;
+    Settings_EditorDefaults();
+    g_LevelNum = (u8)(n - 1);
+    g_CraftNum = n <= 0x10 ? g_CutsceneCraftTbl[(n - 1) * 4] : 0;
+    g_ContinueMode = 0;
+    g_GameInfoFlags &= ~0x20u;              // no demo
+    if (getenv("RE_LEVEL_INTRO") && atoi(getenv("RE_LEVEL_INTRO")))
+        g_GameInfoFlags &= ~0x100u;
+    else
+        g_GameInfoFlags |= 0x100;           // no cut scene before the mission
+    g_Lives[0] = 3;
+    re_Log("RE_LEVEL: mission %d, craft %d\n", n, g_CraftNum);
+    return 1;
+}
+#endif
+
 void __cdecl main_GameStateLoop()
 {
+#ifdef RE_ENHANCEMENTS
+    const int direct = DirectLevel();
+    if (direct)
+        goto mission;
+#endif
 #ifdef RE_EDITOR
     if (editor_Enabled()) {
         GameLoop_Editor();
@@ -1210,6 +1242,9 @@ void __cdecl main_GameStateLoop()
                 PC_StartShell();
                 continue;                       // back to 46cd84
             }
+#ifdef RE_ENHANCEMENTS
+        mission:
+#endif
             g_FirstAttempt = 1;
 
             for (;;) {
@@ -1247,6 +1282,17 @@ void __cdecl main_GameStateLoop()
                 gsys_UnregisterResource(g_LevelResGroup);
 #ifndef RE_V10
                 gsys_UnregisterResource(-1);
+#endif
+#ifdef RE_ENHANCEMENTS
+                if (direct) {                   // RE_LEVEL: again, or quit
+                    if (g_MissionResult == 4 || g_MissionResult == 5 || g_MissionResult == 6) {
+                        void __cdecl gsys_QuitApp(void);
+                        gsys_QuitApp();
+                        return;
+                    }
+                    g_Lives[0] = 3;
+                    continue;
+                }
 #endif
                 if (g_MissionResult != 4 && g_MissionResult != 5 && g_MissionResult != 1)
                     Cheat_RestoreSessionFlags();

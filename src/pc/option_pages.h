@@ -1,5 +1,6 @@
 // Options that the original does not have: where they are kept, and how they get onto the game's options pages.
 //   master volume          RE_ENHANCEMENTS      option_pages.c
+//   wide screen            RE_ENHANCEMENTS      option_pages.c (its check box: on the video page)
 //   pad names (joystick)   RE_ENHANCEMENTS      option_pages.c
 //   video page             RE_MODERN_RENDERER   bgfx_glue/modern_options.c
 // And a fix to the views' scripts (RE_FIXES): closing the quit question leaves the mouse where it is.
@@ -15,6 +16,10 @@ void option_Save(const char* name, unsigned type, const void* data, unsigned siz
 int  option_Load(const char* name, unsigned type, void* data, unsigned size);         // 0: not there
 void option_Forget(const char* name);
 
+// ---- RE_ENHANCEMENTS: wide screens ----
+int  option_FullDetail(void);                          // 1: hills and models at full detail at any distance; 0: the original
+int  option_WideScreen(void);                           // 1: show more at the sides (the default); 0: the original 4:3
+
 // ---- RE_ENHANCEMENTS: master volume ----
 int  option_MasterVolume(void);                         // 0 to 127
 void option_SetMasterVolume(int volume);                // heard at once, not saved yet
@@ -25,7 +30,9 @@ enum { OPTION_CATEGORY = 100 };                         // for GetGameData and S
 enum { OPTION_MASTER_VOLUME = 6 };                      // 0 to 5: modern_options.c
 enum { OPTION_PAD = 7 };                                // 1: an Xbox-style pad is selected (joystick page)
 enum { OPTION_LIGHTING = 8 };                           // modern_options.c
-enum { OPTION_FAR_VIEW = 9 };                           // modern_options.c: 0 or 1
+enum { OPTION_FULL_DETAIL = 9 };                        // RE_ENHANCEMENTS, here: 0 or 1
+enum { OPTION_WIDE_SCREEN = 10 };                       // RE_ENHANCEMENTS, here: 0 or 1
+enum { OPTION_AO = 11, OPTION_FOG = 12 };               // modern_options.c: MODERN_AO_*, MODERN_FOG_*
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours

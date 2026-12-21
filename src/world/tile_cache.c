@@ -44,6 +44,12 @@ void __cdecl TileCache_Init(s32 count)
     }
 
     g_CnormCount = count * 2;
+#ifdef RE_ENHANCEMENTS
+    // Full detail (video page, world_draw.c) needs all 5 blocks of every tile, not about 2 as the game's coarse far
+    // tiles did: short of them the normals of the tile's middle came from block 0, unset, and far hills showed dark
+    // squares. As many as the u16 block numbers allow (the editor's Far view has more tiles).
+    g_CnormCount = count * 5 < 0xfffe / 5 ? count * 5 : 0xfffe / 5;
+#endif
     g_CnormPool = (HalVec3*)gsys_malloc((g_CnormCount * 5 + 1) * sizeof(HalVec3), 0);
     if (g_CnormPool == NULL)
         Assert_Fail("cnorm_pool != NULL", kTileCacheFile, 0x8e);

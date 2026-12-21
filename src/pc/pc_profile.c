@@ -283,8 +283,8 @@ void __cdecl Settings_ResetDefaults()
 }
 RE_HOOK(0x004DA5BB, Settings_ResetDefaults);
 
-#ifdef RE_EDITOR
-// The level editor's pilot (editor/editor.c): the defaults that Settings_ResetDefaults gives a new pilot, written straight
+#if defined(RE_EDITOR) || defined(RE_ENHANCEMENTS)
+// The level editor's pilot (editor/editor.c), and RE_LEVEL's (main/GameLoop.c): the defaults that Settings_ResetDefaults gives a new pilot, written straight
 // into g_Settings (Game_SetSetting's categories 0..5) and applied, without a roster entry or file. No pilot is current
 // (g_CurrentPlayer -1), so nothing is ever saved over the real pilots.
 void Settings_EditorDefaults(void)

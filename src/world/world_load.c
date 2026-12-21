@@ -352,13 +352,9 @@ RE_HOOK(0x004D72E8, World_FlattenTiles);
 // the canopy reflection map, fog and view distances.
 void __cdecl World_Init(s32 maxTiles)
 {
-#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
-    if (maxTiles < FAR_VIEW_TILES && (g_modernOptions.farView
-#ifdef RE_EDITOR
-                                      || editor_Enabled()
-#endif
-                                      ))
-        maxTiles = FAR_VIEW_TILES;          // Far view's tiles (world_pc.c); as many as the cache's u16 numbers allow
+#if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS) && defined(RE_EDITOR)
+    if (maxTiles < FAR_VIEW_TILES && editor_Enabled())
+        maxTiles = FAR_VIEW_TILES;          // the editor's Far view (world_pc.c); as many as the cache's u16 numbers allow
 #endif
     g_WorldMaxTiles = (u16)maxTiles;
     s32 levelChar = g_CurrentLevel < 10 ? g_CurrentLevel + '0' : g_CurrentLevel + ('a' - 10);

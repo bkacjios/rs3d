@@ -6,6 +6,9 @@
 #include "main/object.h"
 #include "main/extern.h"
 #include "main/sim.h"
+#ifdef RE_ENHANCEMENTS
+#include "pc/option_pages.h"
+#endif
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -986,14 +989,11 @@ static void Model_SelectLod(ModelInst* inst, ModelDef* def, f32 depth)
         dist = g_defaultLodDist;
     void** next = (void**)((u8*)def + 0x1c);    // &def->lod[1]
     s32 lod = 0;
-#ifndef RE_ENHANCEMENTS
+#ifdef RE_ENHANCEMENTS
+    if (!option_FullDetail())   // Full detail: models no longer change as they come nearer
+#endif
     while (lod < 4 && next[lod] != NULL && !(dist[lod] > depth))
         lod++;
-#else
-    (void)next;   // full detail at any distance: models no longer change as they come nearer
-    (void)dist;
-    (void)depth;
-#endif
     if (lod != (s32)inst->lod)
         Model_SetLod(inst, lod);
 }

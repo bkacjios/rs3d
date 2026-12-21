@@ -5,6 +5,7 @@
 #include "re/hook.h"
 #include "hal/hal.h"
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: wide menus
+#include "pc/option_pages.h"      // and the option for them
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -73,7 +74,8 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     g_halAspect = 1.3333334f;
 #ifdef RE_ENHANCEMENTS
     // Wide screens show more to the sides. Sizes narrower than 4:3 (1280x1024) are for a 4:3 monitor, as in the original.
-    if ((s32)width * 3 > (s32)g_halModeHeight * 4)
+    // Not with Wide screen off on the video page (option_pages.c): the original's stretched 4:3.
+    if ((s32)width * 3 > (s32)g_halModeHeight * 4 && option_WideScreen())
         g_halAspect = (f32)width / (f32)g_halModeHeight;
     if (driver != 0 && menuScale_Aspect() != 0.0f)
         g_halAspect = menuScale_Aspect();
