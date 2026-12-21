@@ -990,7 +990,7 @@ static void Model_SelectLod(ModelInst* inst, ModelDef* def, f32 depth)
     void** next = (void**)((u8*)def + 0x1c);    // &def->lod[1]
     s32 lod = 0;
 #ifdef RE_ENHANCEMENTS
-    if (!option_FullDetail())   // Full detail: models no longer change as they come nearer
+    if (!option_FullModels())   // Full models (video page): models no longer change as they come nearer
 #endif
     while (lod < 4 && next[lod] != NULL && !(dist[lod] > depth))
         lod++;

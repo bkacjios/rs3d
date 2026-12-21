@@ -63,7 +63,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Mouse | always captured; menu cursor adds up movements | captured only in missions; menu cursor follows the system cursor |
 | Window icon | Windows default | the game's own icon |
 | Frame rate | many things speed up above 30 fps (craft bobbing, throttle, shots, missiles, debris, shadows, demos...) | they run at 30 fps speed at any frame rate; demos keep the original steps |
-| Level of detail | hills and models switch to simpler shapes a short way off, and change shape as they come nearer | the same by default; the video page's "Full detail" check box draws them at full detail at any distance; the terrain's pool of vertex normals then holds all 25 of every cached tile (the game's: 10, so far tiles had to stay coarse), as many as its 16-bit numbers allow |
+| Level of detail | hills and models switch to simpler shapes a short way off, and change shape as they come nearer | the same by default; the video page's check boxes "Full terrain" and "Full models" draw them at full detail at any distance; with Full terrain the terrain's pool of vertex normals then holds all 25 of every cached tile (the game's: 10, so far tiles had to stay coarse), as many as its 16-bit numbers allow |
 | Shot probe droids | the shadow turns, shrinks and flips on the ground as the droid tumbles | the shadow keeps the droid's heading from when it was hit |
 | Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL |
 | Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect |
@@ -80,7 +80,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 
 | feature | original | now |
 |---|---|---|
-| Video page | resolution, brightness, gamma, V-Sync | also renderer (Direct3D 11/12, OpenGL, Vulkan), display mode, antialiasing, texture filter, lighting, ambient occlusion, and the check boxes Distance fog, Wide screen and Full detail. The right column is wider and grouped under the titles Display, Graphics and Lighting; brightness and gamma move down to make room |
+| Video page | resolution, brightness, gamma, V-Sync | also renderer (Direct3D 11/12, OpenGL, Vulkan), display mode, antialiasing, texture filter, lighting, ambient occlusion, and the check boxes Distance fog, Wide screen, Full terrain and Full models. The right column is wider and grouped under the titles Display and Graphics; brightness and gamma move down to make room |
 | Full screen | — | a third display mode that changes the monitor's resolution; true exclusive with Direct3D 11 and 12 |
 | Window size | — | resizable, remembered |
 | See-through texture edges | colored outline when smoothed (red around people in the hangar) | clean edges |

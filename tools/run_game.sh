@@ -19,6 +19,8 @@
 #                  syntax at the top of that file). Hooked mode only. Log lines "replay:" in .re.log
 #   --level N      straight into mission N (1..19) past the front end (env RE_LEVEL, main/GameLoop.c; RE_ENHANCEMENTS)
 #   --level-intro N  the same, with the mission's cutscene first (RE_LEVEL_INTRO=1)
+#   --no-intro     no intro movie and opening logos (env RE_NO_INTRO)
+#   --level-select straight to level select with the last pilot (env RE_LEVEL_SELECT)
 #   --fresh-profiles  before the run, reset work/game/PlayerProfiles to the pristine copy
 #                  (work/PlayerProfiles.pristine, saved on first use); known start state
 #
@@ -48,6 +50,8 @@ while [ $# -gt 0 ]; do
         --input)    INPUT="$(realpath "$2")"; shift ;;
         --level)    export RE_LEVEL="$2"; unset RE_LEVEL_INTRO; shift ;;
         --level-intro) export RE_LEVEL="$2" RE_LEVEL_INTRO=1; shift ;;
+        --no-intro) export RE_NO_INTRO=1 ;;
+        --level-select) export RE_LEVEL_SELECT=1 ;;
         --fresh-profiles) FRESH=1 ;;
         --) shift; break ;;
         *) echo "unknown option $1" >&2; exit 2 ;;

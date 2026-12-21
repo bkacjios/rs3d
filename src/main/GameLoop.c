@@ -1174,6 +1174,32 @@ static int DirectLevel(void)
     re_Log("RE_LEVEL: mission %d, craft %d\n", n, g_CraftNum);
     return 1;
 }
+
+// RE_LEVEL_SELECT=1: the last pilot (the registry's CurrentPlayer) logs in as the title menu's start does, and the game
+// opens at level select: with a pilot loaded the front end begins there by itself. Past the opening. Without a pilot,
+// the normal start.
+void __cdecl Roster_Scan(void);                 // pc/pc_profile.c
+void __cdecl Settings_Apply(void);
+void* __cdecl Save_GetSlot(u8 slot);            // frontend/load_save.c
+void __cdecl Save_LoadSlot(u8 slot);
+#define g_CurrentPlayer RE_GLOBAL(0x0070396C, s8)
+static int DirectLevelSelect(void)
+{
+    const char* env = getenv("RE_LEVEL_SELECT");
+    if (!env || !atoi(env))
+        return 0;
+    Roster_Scan();                              // the pilots, and which was the last
+    if (g_CurrentPlayer < 0) {
+        re_Log("RE_LEVEL_SELECT: no pilot, the normal start\n");
+        return 0;
+    }
+    Roster_Scan();                              // that pilot's settings
+    Settings_Apply();
+    Save_GetSlot((u8)g_CurrentPlayer);          // and progress (Game_StartMission)
+    Save_LoadSlot((u8)g_CurrentPlayer);
+    re_Log("RE_LEVEL_SELECT: pilot %d\n", g_CurrentPlayer);
+    return 1;
+}
 #endif
 
 void __cdecl main_GameStateLoop()
@@ -1182,6 +1208,14 @@ void __cdecl main_GameStateLoop()
     const int direct = DirectLevel();
     if (direct)
         goto mission;
+    // RE_NO_INTRO=1: no intro movie and no opening logos, once at the start.
+    int skipIntro = getenv("RE_NO_INTRO") && atoi(getenv("RE_NO_INTRO"));
+    if (DirectLevelSelect()) {
+        skipIntro = 1;
+        g_FrontendFlag60 = 0;       // as the title menu would have it: the opening does not come back after a mission
+    }
+#else
+    const int skipIntro = 0;
 #endif
 #ifdef RE_EDITOR
     if (editor_Enabled()) {
@@ -1201,7 +1235,7 @@ void __cdecl main_GameStateLoop()
         g_ProgressFlags &= ~0x20u;
         App_SetDisplayMode(1);
         if (g_FrontendFlag60) {
-            if (g_OptFrontendIntro)
+            if (g_OptFrontendIntro && !skipIntro)
                 Frontend_Run(g_GameInfoPtr, 0xa, 0);
             if (Frontend_IsLowMemory() && Settings_GetSeenBit(5) == 0) {
                 App_SetDisplayMode(1);
@@ -1209,10 +1243,13 @@ void __cdecl main_GameStateLoop()
                 Settings_SetSeenBit(5);
             }
         }
-        if (!g_ContinueMode && g_MissionResult != 6 && g_MissionResult != 5 && g_MissionResult != 3) {
+        if (!skipIntro && !g_ContinueMode && g_MissionResult != 6 && g_MissionResult != 5 && g_MissionResult != 3) {
             App_SetDisplayMode(2);
             Cutscene_Play_(0x13, 2, 0);
         }
+#ifdef RE_ENHANCEMENTS
+        skipIntro = 0;
+#endif
 
     front_end:
         for (;;) {

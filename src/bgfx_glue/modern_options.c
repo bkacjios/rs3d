@@ -135,10 +135,10 @@ s32 modern_GetOption(s32 what, u32* out)
         *out = (u32)s_text[0];
         break;
     case OPT_ANTIALIASING:
-        if (g_modernOptions.samples)   // half a row: Distance fog beside it
-            snprintf(s_text[1], sizeof s_text[1], "AA: %dx", g_modernOptions.samples);
+        if (g_modernOptions.samples)
+            snprintf(s_text[1], sizeof s_text[1], "Antialiasing: %dx", g_modernOptions.samples);
         else
-            snprintf(s_text[1], sizeof s_text[1], "AA: off");
+            snprintf(s_text[1], sizeof s_text[1], "Antialiasing: off");
         *out = (u32)s_text[1];
         break;
     case OPT_FILTER:
@@ -273,7 +273,9 @@ const char* modern_OptionHelp(const char* button)
     if (strcmp(button, "videobox_12") == 0)
         return "Click for fog by the distance: turning the view no longer uncovers things.";
     if (strcmp(button, "videobox_10") == 0)
-        return "Click to draw hills and models at full detail at any distance, so they keep their shape.";
+        return "Click to draw the hills at full detail at any distance, so they keep their shape.";
+    if (strcmp(button, "videobox_14") == 0)
+        return "Click to draw models at full detail at any distance, so they keep their shape.";
     if (strcmp(button, "videobox_13") == 0)
         return "Click to see more at the sides on a wide screen, or the original stretched 4:3.";
     return NULL;
@@ -291,26 +293,29 @@ const char* modern_OptionHelp(const char* button)
     "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"  \
     "\t\t\t   TSTART\n\n\t\t\t   TEND\n"
 
-// A check box in the right half of the right column, as V-Sync's: its text, frame, tick and the button over them (label,
-// x<n>, x<n>-x, videobox_<n>); a click runs fn().
-#define CHECK_BOX(label, n, y, text, fn)                                                                                \
-    "\t\tOBJECT " label "\n\t\t\tTEXT  1\n\t\t\t407 " y " 98 22\n\t\t\t207 204 307 204 307 304 207 304\n"                \
+// A check box, as V-Sync's: its text, frame, tick and the button over them (label, x<n>, x<n>-x, videobox_<n>); a click
+// runs fn(). x: the box; lx, lw: the text; bw: the button's width.
+#define CHECK_BOX_AT(label, n, x, lx, lw, bw, y, text, fn)                                                                         \
+    "\t\tOBJECT " label "\n\t\t\tTEXT  1\n\t\t\t" lx " " y " " lw " 22\n\t\t\t207 204 307 204 307 304 207 304\n"                \
     "\t\t\t1 8193 0 0 0\n\t\t\t0 0 ff828200\n\t\t\tffc8ff00 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n   CODE 0\n"         \
     "\t\t\tTEXT\n\t\t\t\t1280 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"          \
     "\t\t\t   TSTART\n" text "\n\t\t\t   TEND\n"                                                                      \
-    "\t\tOBJECT x" n "\n\t\t\tTEXT  1\n\t\t\t381 " y " 22 22\n\t\t\t342 257 442 257 442 357 342 357\n"                     \
+    "\t\tOBJECT x" n "\n\t\t\tTEXT  1\n\t\t\t" x " " y " 22 22\n\t\t\t342 257 442 257 442 357 342 357\n"                     \
     "\t\t\t1 8209 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tff0096ff 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n   CODE 0\n"         \
     "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff0096ff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"           \
     "\t\t\t   TSTART\n\n\t\t\t   TEND\n"                                                                              \
-    "\t\tOBJECT x" n "-x\n\t\t\tGRPH  0\n\t\t\t381 " y " 22 22\n\t\t\t290 206 390 206 390 306 290 306\n"                   \
+    "\t\tOBJECT x" n "-x\n\t\t\tGRPH  0\n\t\t\t" x " " y " 22 22\n\t\t\t290 206 390 206 390 306 290 306\n"                   \
     "\t\t\t0 8193 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tffffffff 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n   CODE 0\n"         \
     "\t\t\tGRAPHIC\n\t\t\t\t0 0 22 22\n\t\t\t\t0 0 255 255\n\t\t\t\t0 0\n\t\t\t\t0 12289\n\t\t\t\t0 0 0 0\n\n\n"           \
     "\t\t\t\t\\scoundrel\\data\\fett\\rogue\\images\\\n\t\t\t\tCheck.TGA\n"                                                \
-    "\t\tOBJECT videobox_" n "\n\t\t\tTEXT  1\n\t\t\t381 " y " 124 22\n\t\t\t291 206 391 206 391 306 291 306\n"            \
+    "\t\tOBJECT videobox_" n "\n\t\t\tTEXT  1\n\t\t\t" x " " y " " bw " 22\n\t\t\t291 206 391 206 391 306 291 306\n"            \
     "\t\t\t1 8209 0 0 0\n\t\t\t0 0 ffffffff\n\t\t\tffffffff 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n"                    \
     "   FCODE Object Code\n      FCSTART -----------------\n{\n   " fn "();\n}\n      FCEND -------------------\n"        \
     "\t\t\tTEXT\n\t\t\t\t0 ffff8080 ffffff00 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"             \
     "\t\t\t   TSTART\n\t\t\t   TEND\n"
+
+// One in the right half of the right column.
+#define CHECK_BOX(label, n, y, text, fn) CHECK_BOX_AT(label, n, "381", "407", "98", "124", y, text, fn)
 
 // A title over a group of the right column, as the page's own "Current Video Device" (which becomes "Display").
 #define HEADER(name, y, text)                                                                                           \
@@ -319,13 +324,14 @@ const char* modern_OptionHelp(const char* button)
     "\t\t\tTEXT\n\t\t\t\t1536 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"          \
     "\t\t\t   TSTART\n" text "\n\t\t\t   TEND\n"
 
-// The right column, from x 254 to 505, in three groups under titles: Display (y 70): display mode (videobox_8), V-Sync and
-// Wide screen (13); Graphics (146): renderer (5), AA (6) and Distance fog (12), filter (7); Lighting (248): lighting (9),
-// AO (11) and Full detail (10). Rows 26 apart (4 pixels between the boxes), the boxes of a row 7 apart; brightness and
-// gamma move down to make room. Buttons 18 to 26 of the keyboard navigation are the new boxes: renderer (18), AA (19),
-// filter (20), display (21), lighting (22), AO (23), Distance fog (24), Wide screen (25), Full detail (26); V-Sync stays 15.
+// The right column, from x 254 to 505, in two groups under titles: Display (y 70): display mode (videobox_8), V-Sync and
+// Wide screen (13); Graphics (146): renderer (5), AA (6), filter (7), Full terrain (10) and Full models (14), lighting (9),
+// AO (11) and Distance fog (12). Rows 26 apart (4 pixels between the boxes), the boxes of a row 7 apart; brightness and
+// gamma move down to make room. Buttons 18 to 27 of the keyboard navigation are the new boxes: renderer (18), AA (19),
+// filter (20), display (21), lighting (22), AO (23), Distance fog (24), Wide screen (25), Full terrain (26), Full models
+// (27); V-Sync stays 15.
 static const PageEdit s_videoEdits[] = {
-    {"\tOBJLIST 58\n", "\tOBJLIST 78\n"},
+    {"\tOBJLIST 58\n", "\tOBJLIST 81\n"},
     // The resolutions begin higher and have gaps.
     {"\t\t\t85 135 121 22\n", "\t\t\t85 117 121 22\n"},
     {"\t\t\t85 159 121 114\n", "\t\t\t85 140 121 130\n"},
@@ -357,17 +363,18 @@ static const PageEdit s_videoEdits[] = {
     {"\t\t\t254 159 200 22\n", "\t\t\t0 0 0 0\n"},   // showcurrentdrivers: the name of the device, never shown
     {"\t\tOBJECT popup_cover_box\n",
      BOX("8", "92", "3") CHECK_BOX("wide_label", "13", "118", "Wide screen", "wide_screen")
-     HEADER("graphics_title", "146", "Graphics") BOX("5", "168", "0") BOX_AT("6", "254", "194", "120", "1")
-     CHECK_BOX("fog_label", "12", "194", "Distance fog", "distance_fog") BOX("7", "220", "2")
-     HEADER("lighting_title", "248", "Lighting") BOX("9", "270", "8") BOX_AT("11", "254", "296", "120", "11")
-     CHECK_BOX("detail_label", "10", "296", "Full detail", "full_detail")
+     HEADER("graphics_title", "146", "Graphics") BOX("5", "168", "0") BOX("6", "194", "1") BOX("7", "220", "2")
+     CHECK_BOX_AT("terrain_label", "10", "254", "280", "94", "120", "246", "Full terrain", "full_terrain")
+     CHECK_BOX("models_label", "14", "246", "Full models", "full_models")
+     BOX("9", "272", "8") BOX_AT("11", "254", "298", "120", "11")
+     CHECK_BOX("fog_label", "12", "298", "Distance fog", "distance_fog")
      "\t\tOBJECT popup_cover_box\n"},
-    {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 27;"},
+    {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 28;"},
     {"      \"brightness_dark\",\n      \"gamma_dark\"\n   };",
      "      \"brightness_dark\",\n      \"gamma_dark\",\n      \"videobox_5\",\n      \"videobox_6\",\n      \"videobox_7\",\n"
      "      \"videobox_8\",\n      \"videobox_9\",\n      \"videobox_11\",\n      \"videobox_12\",\n"
-     "      \"videobox_13\",\n      \"videobox_10\"\n   };"},
-    {"14,15,16,17,0};", "14,21,15,25,18,19,24,20,22,23,26,16,17,0};"},
+     "      \"videobox_13\",\n      \"videobox_10\",\n      \"videobox_14\"\n   };"},
+    {"14,15,16,17,0};", "14,21,15,25,18,19,20,26,27,22,23,24,16,17,0};"},
     {"nav_move_2[4] = {17,3,15,1};", "nav_move_2[4] = {17,3,21,1};"},
     {"nav_move_3[4] = {17,4,15,2};", "nav_move_3[4] = {17,4,21,2};"},
     {"nav_move_10[4] = {-1,6,11,6};", "nav_move_10[4] = {-1,21,11,6};"},
@@ -375,16 +382,16 @@ static const PageEdit s_videoEdits[] = {
     {"nav_move_13[4] = {12,15,14,8};", "nav_move_13[4] = {12,19,14,8};"},
     {"nav_move_14[4] = {13,8,-1,8};", "nav_move_14[4] = {13,20,-1,8};"},
     // {up, right, down, left}, down the right column: display (21), V-Sync (15) and Wide screen (25), renderer (18), AA
-    // (19) and Distance fog (24), filter (20), lighting (22), AO (23) and Full detail (26)
+    // (19), filter (20), Full terrain (26) and Full models (27), lighting (22), AO (23) and Distance fog (24)
     {"nav_move_15[4] = {2,7,16,12};",
-     "nav_move_15[4] = {21,25,18,11};\nlong nav_move_18[4] = {15,6,19,12};\nlong nav_move_19[4] = {18,24,20,13};\n"
-     "long nav_move_20[4] = {19,7,22,14};\nlong nav_move_21[4] = {2,5,15,10};\nlong nav_move_22[4] = {20,8,23,14};\n"
-     "long nav_move_23[4] = {22,26,16,14};\nlong nav_move_24[4] = {18,7,20,19};\nlong nav_move_25[4] = {21,6,18,15};\n"
-     "long nav_move_26[4] = {22,9,16,23};"},
+     "nav_move_15[4] = {21,25,18,11};\nlong nav_move_18[4] = {15,6,19,12};\nlong nav_move_19[4] = {18,7,20,13};\n"
+     "long nav_move_20[4] = {19,7,26,14};\nlong nav_move_21[4] = {2,5,15,10};\nlong nav_move_22[4] = {26,8,23,14};\n"
+     "long nav_move_23[4] = {22,24,16,14};\nlong nav_move_24[4] = {22,9,16,23};\nlong nav_move_25[4] = {21,6,18,15};\n"
+     "long nav_move_26[4] = {20,27,22,14};\nlong nav_move_27[4] = {20,8,22,26};"},
     {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {23,9,17,9};"},
     {"nav_move_15,nav_move_16,nav_move_17",
      "nav_move_15,nav_move_16,nav_move_17,\n      nav_move_18,nav_move_19,nav_move_20,nav_move_21,nav_move_22,nav_move_23,\n"
-     "      nav_move_24,nav_move_25,nav_move_26"},
+     "      nav_move_24,nav_move_25,nav_move_26,nav_move_27"},
     {"   // If brightness bar doesn't exist.\n",
      "   // Antialiasing, filter, lighting, AO and fog are only there for the modern renderers: down goes on to the\n"
      "   // sliders, anything else back to the renderer.\n"
@@ -396,12 +403,12 @@ static const PageEdit s_videoEdits[] = {
     {"      set_check_box(\"x4\",videoData[VSYNC_ENABLED]);\n",
      "      set_check_box(\"x4\",videoData[VSYNC_ENABLED]);\n      show_options();\n"},
     {"   make_rollers();\n",
-     "   make_rollers();\n   for(i=5; i<14; i++)\n   {\n      sprintf(name,\"videobox_%d\",i);\n"
+     "   make_rollers();\n   for(i=5; i<15; i++)\n   {\n      sprintf(name,\"videobox_%d\",i);\n"
      "      roller_registerRoller(name,name,name,global_rollover_plain_color,global_rollover_hilite_color);\n   }\n"},
     {"long right_pressed()\n",
      "// The boxes' texts: renderer, antialiasing, filter, display, lighting (option 8) and AO (11); all but renderer\n"
-     "// and display only for the modern renderers. The check boxes Distance fog (12, modern only), Wide screen (10) and\n"
-     "// Full detail (9).\n"
+     "// and display only for the modern renderers. The check boxes Distance fog (12, modern only), Wide screen (10), Full\n"
+     "// terrain (9) and Full models (13).\n"
      "long show_options()\n{\n   long text,modern,i,option;\n   char name[200];\n   GetGameData(100,4,0,0,&modern);\n"
      "   for(i=0; i<6; i++)\n   {\n      option = i;\n      if (i==4)\n         option = 8;\n      if (i>4)\n"
      "         option = i+6;\n      sprintf(name,\"videobox_%d\",i+5);\n      if (i>4)\n"
@@ -412,9 +419,12 @@ static const PageEdit s_videoEdits[] = {
      "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_12\"),OBJECT_SETVAL_enable,modern,!modern,0,0);\n"
      "   obj_ObjectSetVal(obj_ObjectFind(\"fog_label\"),OBJECT_SETVAL_enable,modern,!modern,0,0);\n"
      "   GetGameData(100,10,0,0,&text);\n   set_check_box(\"x13\",text);\n"
-     "   GetGameData(100,9,0,0,&text);\n   set_check_box(\"x10\",text);\n}\n"
-     "long full_detail()\n{\n   long on;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,9,0,0,1);\n"
+     "   GetGameData(100,9,0,0,&text);\n   set_check_box(\"x10\",text);\n"
+     "   GetGameData(100,13,0,0,&text);\n   set_check_box(\"x14\",text);\n}\n"
+     "long full_terrain()\n{\n   long on;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,9,0,0,1);\n"
      "   GetGameData(100,9,0,0,&on);\n   set_check_box(\"x10\",on);\n}\n"
+     "long full_models()\n{\n   long on;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,13,0,0,1);\n"
+     "   GetGameData(100,13,0,0,&on);\n   set_check_box(\"x14\",on);\n}\n"
      "long distance_fog()\n{\n   long on;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,12,0,0,1);\n"
      "   GetGameData(100,12,0,0,&on);\n   set_check_box(\"x12\",on);\n}\n"
      "long wide_screen()\n{\n   long on;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,10,0,0,1);\n"

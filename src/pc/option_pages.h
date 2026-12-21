@@ -17,7 +17,8 @@ int  option_Load(const char* name, unsigned type, void* data, unsigned size);   
 void option_Forget(const char* name);
 
 // ---- RE_ENHANCEMENTS: wide screens ----
-int  option_FullDetail(void);                          // 1: hills and models at full detail at any distance; 0: the original
+int  option_FullDetail(void);                          // 1: hills at full detail at any distance; 0: the original
+int  option_FullModels(void);                          // 1: models at full detail at any distance; 0: the original
 int  option_WideScreen(void);                           // 1: show more at the sides (the default); 0: the original 4:3
 
 // ---- RE_ENHANCEMENTS: master volume ----
@@ -33,6 +34,7 @@ enum { OPTION_LIGHTING = 8 };                           // modern_options.c
 enum { OPTION_FULL_DETAIL = 9 };                        // RE_ENHANCEMENTS, here: 0 or 1
 enum { OPTION_WIDE_SCREEN = 10 };                       // RE_ENHANCEMENTS, here: 0 or 1
 enum { OPTION_AO = 11, OPTION_FOG = 12 };               // modern_options.c: MODERN_AO_*, MODERN_FOG_*
+enum { OPTION_FULL_MODELS = 13 };                       // RE_ENHANCEMENTS, here: 0 or 1
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours

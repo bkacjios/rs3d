@@ -100,6 +100,16 @@ int option_FullDetail(void)
     return s_fullDetail;
 }
 
+static s32 s_fullModels = -1;
+int option_FullModels(void)
+{
+    if (s_fullModels < 0) {
+        DWORD v;
+        s_fullModels = option_Load("FullModels", REG_DWORD, &v, sizeof v) ? v != 0 : 0;
+    }
+    return s_fullModels;
+}
+
 int option_WideScreen(void)
 {
     if (s_wide < 0) {
@@ -138,6 +148,10 @@ s32 option_Get(s32 what, u32* out)
         *out = (u32)option_FullDetail();
         return 0;
     }
+    if (what == OPTION_FULL_MODELS) {
+        *out = (u32)option_FullModels();
+        return 0;
+    }
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_GetOption(what, out);
@@ -162,6 +176,12 @@ s32 option_Set(s32 what, s32 value)
         const DWORD v = !option_FullDetail();
         s_fullDetail = (s32)v;
         option_Save("FullDetail", REG_DWORD, &v, sizeof v);
+        return 0;
+    }
+    if (what == OPTION_FULL_MODELS) {
+        const DWORD v = !option_FullModels();
+        s_fullModels = (s32)v;
+        option_Save("FullModels", REG_DWORD, &v, sizeof v);
         return 0;
     }
 #endif
