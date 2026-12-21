@@ -227,6 +227,17 @@ static void NextPad(void)
 
 static char s_deviceText[2][0x120];
 
+// "label: name" in at most max characters, the name cut short with "..." if it is longer: the box shows one line.
+static const char* DeviceText(char* out, const char* label, const char* name, int max)
+{
+    const int room = max - (int)strlen(label) - 2;
+    if ((int)strlen(name) <= room)
+        snprintf(out, sizeof s_deviceText[0], "%s: %s", label, name);
+    else
+        snprintf(out, sizeof s_deviceText[0], "%s: %.*s...", label, room - 3, name);
+    return out;
+}
+
 // ---- what the pages' scripts ask ----
 
 s32 option_Get(s32 what, u32* out)
@@ -253,11 +264,7 @@ s32 option_Get(s32 what, u32* out)
         return 0;
     }
     if (what == OPTION_AUDIO_DEVICE) {
-        if (ds_DeviceCount() == 0)
-            snprintf(s_deviceText[0], sizeof s_deviceText[0], "Sound device: none");
-        else
-            snprintf(s_deviceText[0], sizeof s_deviceText[0], "Sound device: %s", ds_DeviceName(AudioPick()));
-        *out = (u32)s_deviceText[0];
+        *out = (u32)DeviceText(s_deviceText[0], "Sound", ds_DeviceCount() ? ds_DeviceName(AudioPick()) : "none", 36);
         return 0;
     }
     if (what == OPTION_AUDIO_RESTART) {
@@ -266,11 +273,8 @@ s32 option_Get(s32 what, u32* out)
     }
     if (what == OPTION_PAD_DEVICE) {
         const GsysJoystickInfo* joy = &g_InputDevices.joysticks[g_SelectedJoystick];
-        if (g_SelectedJoystick < Pads() && joy->present)
-            snprintf(s_deviceText[1], sizeof s_deviceText[1], "Controller: %s", joy->name);
-        else
-            snprintf(s_deviceText[1], sizeof s_deviceText[1], "Controller: none");
-        *out = (u32)s_deviceText[1];
+        const int there = g_SelectedJoystick < Pads() && joy->present;
+        *out = (u32)DeviceText(s_deviceText[1], "Controller", there ? joy->name : "none", 30);
         return 0;
     }
 #endif
@@ -617,11 +621,12 @@ static const PageEdit s_joystickEdits[] = {
      "               strcpy(current_function_name, pad_name(current_chosen_function,1));\n"},
 };
 
-// The pad: a box (joybox_25, button 35 of the keyboard navigation) right of the page's title, above the right column.
+// The pad: a box (joybox_25, button 35 of the keyboard navigation) over the right column, right of the page's title and
+// above its "Button Settings" (object 29, y 100 to 127).
 // enableThings shows and hides it with the other joyboxes. A click picks the next pad at once and shows its controls.
 static const PageEdit s_padEdits[] = {
     {"\tOBJLIST 115\n", "\tOBJLIST 116\n"},
-    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX("joybox_25", "220", "90", "270", "next_pad") "\t\tOBJECT popup_cover_box\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX("joybox_25", "271", "74", "219", "next_pad") "\t\tOBJECT popup_cover_box\n"},
     {"   makeRollies();\n",
      "   makeRollies();\n   roller_registerRoller(\"joybox_25\",\"joybox_25\",\"joybox_25\",\n"
      "      global_rollover_plain_color,global_rollover_hilite_color);\n   show_pad();\n"},
