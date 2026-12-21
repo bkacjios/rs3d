@@ -20,6 +20,26 @@
 #include "editor/editor.h"
 #include "editor/edui.h"
 
+// The backdrops are baseline JPEGs: stb_image (bimg's copy), static here so it does not meet bimg's own.
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#define STBI_NO_HDR
+#define STBI_NO_LINEAR
+#define STBI_NO_FAILURE_STRINGS
+#include "../../third_party/bimg/3rdparty/stb/stb_image.h"
+
+extern "C" {
+// editor_audio.c: speech decoded by the game's GSM decoder, songs played by its MusyX sequencer
+int edaudio_SpeechCount(const uint8_t* bank, uint32_t size);
+uint32_t edaudio_SpeechPcm(const uint8_t* bank, uint32_t size, int entry, int16_t* out, uint32_t max, uint32_t* rate);
+const char* edaudio_SongPlay(const char* name, void* data);
+void edaudio_SongStop(void);
+int edaudio_SongPlaying(void);
+void re_Log(const char* fmt, ...);
+}
+
 namespace asset_ui {
 namespace {
 
@@ -37,15 +57,17 @@ void Note(const char* text)
 }
 using assets::Package;
 
-enum Kind { K_FOLDER, K_PACKAGE, K_MODEL, K_TEXTURE, K_PICTURES, K_JPEG, K_SAMPLE, K_SONG, K_TEXT, K_LEVEL, K_ANIM, K_FILE };
+enum Kind { K_FOLDER, K_PACKAGE, K_MODEL, K_TEXTURE, K_PICTURES, K_JPEG, K_SAMPLE, K_SONG, K_TEXT, K_LEVEL, K_ANIM, K_FILE,
+            K_SPEECH };
 
-const char* const kKindName[] = {"Folder", "Model package", "Model", "Texture", "Pictures", "JPEG picture", "Sound",
-                                 "Song", "Text table", "Level data", "Animation", "File"};
-const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN"};
+const char* const kKindName[] = {"Folder", "Model package", "Model", "Texture", "Pictures", "Backdrop", "Sound",
+                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank"};
+const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX"};
 const ImU32 kKindColour[] = {IM_COL32(200, 170, 90, 255),  IM_COL32(90, 160, 230, 255), IM_COL32(90, 200, 255, 255),
                              IM_COL32(220, 120, 200, 255), IM_COL32(200, 110, 160, 255), IM_COL32(180, 130, 90, 255),
                              IM_COL32(120, 220, 120, 255), IM_COL32(110, 200, 170, 255), IM_COL32(200, 200, 200, 255),
-                             IM_COL32(230, 200, 90, 255),  IM_COL32(120, 170, 255, 255), IM_COL32(140, 140, 150, 255)};
+                             IM_COL32(230, 200, 90, 255),  IM_COL32(120, 170, 255, 255), IM_COL32(140, 140, 150, 255),
+                             IM_COL32(240, 170, 110, 255)};
 
 struct Item {
     Kind kind = K_FILE;
@@ -101,6 +123,31 @@ const Thumb* ImageThumb(const std::string& key, const Image& im)
     t.w = im.w;
     t.h = im.h;
     return &(s_thumbs[key] = t);
+}
+
+// A backdrop decoded (kept, by path): a JPEG (the menus'), or a raw picture (the cutscenes' and the credits'); nullptr
+// when it is neither.
+const Image* JpegImage(const std::string& path)
+{
+    static std::map<std::string, Image> s_jpegs;
+    auto it = s_jpegs.find(path);
+    if (it != s_jpegs.end())
+        return it->second.w ? &it->second : nullptr;
+    Image& im = s_jpegs[path];
+    im.name = path.substr(path.rfind('/') + 1);
+    std::vector<uint8_t> b;
+    int w = 0, h = 0, n = 0;
+    if (assets::ReadPath(path, b) && b.size() > 2 && b[0] == 0xff && b[1] == 0xd8)
+        if (stbi_uc* px = stbi_load_from_memory(b.data(), (int)b.size(), &w, &h, &n, 4)) {
+            im.w = w;
+            im.h = h;
+            im.rgba.assign(px, px + (size_t)w * h * 4);
+            stbi_image_free(px);
+            im.flags = 0xffff;                  // a JPEG
+        }
+    if (!im.w && !b.empty() && !assets::DecodeRawPicture(b, im))
+        im = Image();
+    return im.w ? &im : nullptr;
 }
 
 int ThumbPx() { return std::min(256, (int)(96 * S())); }
@@ -174,6 +221,8 @@ Kind Classify(const std::string& path)
         return K_TEXT;
     if (path.compare(0, 9, "backdrop/") == 0)
         return K_JPEG;
+    if (path == "speech")
+        return K_SPEECH;
     if (path.compare(0, 6, "level/") == 0 && (EndsWith(path, "/dat") || EndsWith(path, "/hmp") || EndsWith(path, "/gvm")))
         return K_LEVEL;
     if (EndsWith(path, "_TM") || EndsWith(path, "_IMGS") || EndsWith(path, "_spr") || path.compare(0, 3, "ov/") == 0 ||
@@ -326,6 +375,10 @@ const Thumb* ItemThumb(const Item& it)
             return ImageThumb("T|" + it.path + "|" + std::to_string(it.index), pk->textures[(size_t)it.index]);
         return nullptr;
     }
+    case K_JPEG:
+        if (const Image* im = JpegImage(it.path))
+            return ImageThumb("J|" + it.path, *im);
+        return nullptr;
     default:
         return nullptr;
     }
@@ -615,14 +668,123 @@ void AdvanceAnim()
     }
 }
 
-// pv: the preview's own state (the Inspector's, or another window's); highlight: a bone drawn brighter.
+// The preview's grids: one plane each, named by the axis it stands across.
+enum { GRID_X = 1, GRID_Y = 2, GRID_Z = 4, GRID_AXES = 8 };
+
+// A round spacing (1, 2 or 5 times a power of ten) giving about a dozen lines across the model.
+float GridStep(float size)
+{
+    const float raw = std::max(1e-4f, size / 6.0f);
+    const float ten = powf(10.0f, floorf(log10f(raw)));
+    return raw / ten < 2 ? ten : raw / ten < 5 ? 2 * ten : 5 * ten;
+}
+
+// The grid planes' lines, sized by the rest pose (base): X through x = 0, Z through z = 0 (the model's origin, where the
+// game places it, kept inside the model's box), Y the floor under the rest pose. The lines through the origin take the
+// colour of the axis they run along.
+void GridLines(const assets::Model& base, int grid, std::vector<assets::Line3>& out)
+{
+    float size = 0;
+    for (int a = 0; a < 3; a++)
+        size = std::max(size, base.hi[a] - base.lo[a]);
+    const float step = GridStep(size);
+    float lo[3], hi[3], at[3];
+    for (int a = 0; a < 3; a++) {
+        const float mid = (base.lo[a] + base.hi[a]) * 0.5f, half = size * 0.75f + step;
+        lo[a] = floorf((mid - half) / step) * step;
+        hi[a] = ceilf((mid + half) / step) * step;
+        at[a] = std::max(base.lo[a], std::min(base.hi[a], 0.0f));
+    }
+    at[1] = base.lo[1];
+    const uint32_t axisCol[3] = {IM_COL32(220, 70, 60, 255), IM_COL32(110, 200, 70, 255), IM_COL32(70, 120, 230, 255)};
+    for (int plane = 0; plane < 3; plane++) {
+        if (!(grid & (1 << plane)))
+            continue;
+        const int u = plane == 0 ? 1 : 0, v = plane == 2 ? 1 : 2;        // the plane's two axes
+        for (int dir = 0; dir < 2; dir++) {                              // lines along v (stepping u), then along u
+            const int across = dir ? v : u, along = dir ? u : v;
+            for (float t = lo[across]; t <= hi[across] + step * 0.5f; t += step) {
+                assets::Line3 ln;
+                ln.a[plane] = ln.b[plane] = at[plane];
+                ln.a[across] = ln.b[across] = t;
+                ln.a[along] = lo[along];
+                ln.b[along] = hi[along];
+                const bool origin = fabsf(t) < step * 0.01f;      // over the axis (the floor: under it)
+                ln.rgba = origin ? axisCol[along] : fabsf(fmodf(t, step * 5)) < step * 0.01f ? IM_COL32(110, 110, 116, 255)
+                                                                                              : IM_COL32(78, 78, 84, 255);
+                ln.width = origin ? 2.0f : 1.0f;
+                out.push_back(ln);
+            }
+        }
+    }
+}
+
+// The view's axes as the scene view shows them (editor_ui.cpp ViewAxes): an arm each way per axis, X red, Y green, Z blue,
+// the negative ones grey, turned as the view is. Clicking an arm looks along it at the model. True: it took the click.
+bool ViewGizmo(ImDrawList* dl, ImVec2 c, float rad, assets::View& v)
+{
+    const float yaw = v.yaw * 3.14159265f / 180, pitch = -v.pitch * 3.14159265f / 180;      // as RenderModel
+    const float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
+    struct Arm { float dir[3]; const char* name; ImU32 col; float depth; ImVec2 end; bool positive; };
+    Arm arms[6] = {{{1, 0, 0}, "x", IM_COL32(230, 70, 60, 255)}, {{0, 1, 0}, "y", IM_COL32(130, 210, 60, 255)},
+                   {{0, 0, 1}, "z", IM_COL32(60, 120, 230, 255)}};
+    for (int a = 0; a < 3; a++) {
+        arms[a].positive = true;
+        arms[a + 3] = arms[a];
+        arms[a + 3].positive = false;
+        for (int k = 0; k < 3; k++)
+            arms[a + 3].dir[k] = -arms[a].dir[k];
+    }
+    for (Arm& a : arms) {
+        const float x1 = cy * a.dir[0] - sy * a.dir[2], z1 = sy * a.dir[0] + cy * a.dir[2];
+        const float y2 = cp * a.dir[1] - sp * z1;
+        a.depth = sp * a.dir[1] + cp * z1;
+        a.end = ImVec2(c.x + x1 * rad, c.y - y2 * rad);
+    }
+    std::sort(arms, arms + 6, [](const Arm& p, const Arm& q) { return p.depth > q.depth; });   // the far ones first
+    dl->AddCircleFilled(c, rad + 12 * S(), IM_COL32(30, 30, 30, 90));
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const Arm* hit = nullptr;
+    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        for (const Arm& a : arms) {
+            const float d2 = (mouse.x - a.end.x) * (mouse.x - a.end.x) + (mouse.y - a.end.y) * (mouse.y - a.end.y);
+            if (d2 < 100 * S() * S())
+                hit = &a;                               // the nearest to the camera wins: drawn last
+        }
+    for (const Arm& a : arms) {
+        const ImU32 col = a.positive ? a.col : IM_COL32(170, 170, 170, 255);
+        if (a.positive)
+            dl->AddLine(c, a.end, col, 3.0f * S());
+        dl->AddCircleFilled(a.end, (a.positive ? 8.0f : 6.0f) * S(), col);
+        if (&a == hit)
+            dl->AddCircle(a.end, 10.0f * S(), IM_COL32(255, 255, 255, 255), 0, 2.0f * S());
+        if (a.positive) {
+            const ImVec2 ts = ImGui::CalcTextSize(a.name);
+            dl->AddText(ImVec2(a.end.x - ts.x * 0.5f, a.end.y - ts.y * 0.5f), IM_COL32(20, 20, 20, 255), a.name);
+        }
+    }
+    if (!hit || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        return false;
+    // the arm towards the viewer: its depth -1
+    const float* d = hit->dir;
+    if (d[1] != 0)
+        v.pitch = d[1] > 0 ? 89.0f : -89.0f;
+    else {
+        v.pitch = 0;
+        v.yaw = atan2f(-d[0], -d[2]) * 57.29578f;
+    }
+    return true;
+}
+
+// pv: the preview's own state (the Inspector's, or another window's); highlight: a bone drawn brighter; controls: the
+// clip's play / time controls above it (the Animation editor has its own); grid: GRID_* flags.
 void ModelPreviewOf(const Package* pk, int index, ImVec2 avail, const assets::Clip* clip = nullptr, Preview* pv = nullptr,
-                    int highlight = -1)
+                    int highlight = -1, bool controls = true, int grid = 0)
 {
     Preview& P = pv ? *pv : s_preview;
     if (!pk || index < 0 || index >= (int)pk->models.size() || avail.x < 16 || avail.y < 16)
         return;
-    if (clip) {
+    if (clip && controls) {
         const float y0 = ImGui::GetCursorPosY();
         AnimControls(*clip);
         avail.y -= ImGui::GetCursorPosY() - y0;
@@ -661,20 +823,28 @@ void ModelPreviewOf(const Package* pk, int index, ImVec2 avail, const assets::Cl
         const float wheel = ImGui::GetIO().MouseWheel;
         if (wheel != 0)
             P.view.zoom = std::max(0.2f, std::min(8.0f, P.view.zoom * powf(1.15f, wheel)));
-        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        // double-click resets, but not on the axes (two quick clicks there choose a view twice)
+        const ImVec2 m = ImGui::GetIO().MousePos, g(p0.x + avail.x - 52 * S(), p0.y + 48 * S());
+        const bool onAxes = (grid & GRID_AXES) && (m.x - g.x) * (m.x - g.x) + (m.y - g.y) * (m.y - g.y) < 50 * 50 * S() * S();
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !onAxes)
             P.view = assets::View();
     }
     const int w = std::min(1536, (int)avail.x), h = std::min(1536, (int)avail.y);
     char state[256];
-    snprintf(state, sizeof state, "%s|%.2f|%.2f|%.3f|%dx%d|%s|%d|%.5f|%d|%d", key.c_str(), P.view.yaw, P.view.pitch,
-             P.view.zoom, w, h, clip ? clip->path.c_str() : "", s_anim.track, clip ? s_anim.u : 0.0f, highlight, s_clipEdits);
+    snprintf(state, sizeof state, "%s|%.2f|%.2f|%.3f|%dx%d|%s|%d|%.5f|%d|%d|%d", key.c_str(), P.view.yaw, P.view.pitch,
+             P.view.zoom, w, h, clip ? clip->path.c_str() : "", s_anim.track, clip ? s_anim.u : 0.0f, highlight, s_clipEdits,
+             grid);
     if (P.drawn != state) {
         P.drawn = state;
         std::vector<uint8_t> px;
         assets::Model framed = m;              // framed by the rest pose: the camera stays still while it moves
         memcpy(framed.lo, base.lo, sizeof base.lo);
         memcpy(framed.hi, base.hi, sizeof base.hi);
-        assets::RenderModel(*pk, clip || highlight >= 0 ? framed : m, P.view, w, h, 0xff2c2b2a, px);
+        std::vector<assets::Line3> lines;
+        if (grid & (GRID_X | GRID_Y | GRID_Z))
+            GridLines(base, grid, lines);
+        assets::RenderModel(*pk, clip || highlight >= 0 ? framed : m, P.view, w, h, 0xff2c2b2a, px,
+                            lines.empty() ? nullptr : &lines);
         if (P.id)
             edui_SetImage(P.id, w, h, px.data());
         else
@@ -683,8 +853,14 @@ void ModelPreviewOf(const Package* pk, int index, ImVec2 avail, const assets::Cl
         P.h = h;
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (P.w < (int)avail.x || P.h < (int)avail.y)       // a big area: the picture's background round it
+        dl->AddRectFilled(p0, ImVec2(p0.x + avail.x, p0.y + avail.y), IM_COL32(0x2a, 0x2b, 0x2c, 255));
     const ImVec2 o(p0.x + (avail.x - P.w) * 0.5f, p0.y + (avail.y - P.h) * 0.5f);
     dl->AddImage(ImTextureRef((ImTextureID)P.id), o, ImVec2(o.x + P.w, o.y + P.h));
+    if (grid & GRID_AXES) {
+        const float rad = 34 * S();
+        ViewGizmo(dl, ImVec2(p0.x + avail.x - rad - 18 * S(), p0.y + rad + 14 * S()), rad, P.view);
+    }
     char info[96];
     snprintf(info, sizeof info, "%s  %d triangles", m.name.c_str(), m.triangles);
     dl->AddText(ImVec2(p0.x + 6 * S(), p0.y + 4 * S()), IM_COL32(220, 220, 220, 200), info);
@@ -788,6 +964,55 @@ struct Player {
     bool loop = true;
 } s_player;
 
+// What makes a sound: the asset the Inspector showed last frame, and the one whose sound plays. Playback ends when the
+// Inspector no longer shows that asset (another one selected, a record, nothing, the Animator's screen).
+std::string s_inspected, s_soundOwner;
+
+std::string ItemKey(const Item& it) { return std::to_string(it.kind) + "|" + it.path + "|" + std::to_string(it.index) + "|" + it.name; }
+
+void StopSounds()
+{
+    assets::Stop();
+    edaudio_SongStop();
+    s_soundOwner.clear();
+}
+
+// A sound's waveform: per column the lowest and highest value, the loop shaded (loopLen 0: none), where it plays.
+void Waveform(const std::vector<int16_t>& pcm, int rate, uint32_t loopStart, uint32_t loopLen, bool playing, ImVec2 avail)
+{
+    ImVec2 wa = ImGui::GetContentRegionAvail();
+    wa.y = std::max(40.0f * S(), std::min(wa.y, avail.y) - 4 * S());
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(wa);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p0, ImVec2(p0.x + wa.x, p0.y + wa.y), IM_COL32(28, 30, 32, 255), 3.0f);
+    const size_t n = pcm.size();
+    if (n == 0)
+        return;
+    const float mid = p0.y + wa.y * 0.5f, half = wa.y * 0.45f;
+    if (loopLen) {
+        const float x0 = p0.x + wa.x * (float)loopStart / n;
+        const float x1 = p0.x + wa.x * (float)std::min<size_t>(loopStart + loopLen, n) / n;
+        dl->AddRectFilled(ImVec2(x0, p0.y), ImVec2(x1, p0.y + wa.y), IM_COL32(60, 90, 60, 90));
+    }
+    const int cols = std::max(1, (int)wa.x);
+    for (int x = 0; x < cols; x++) {
+        const size_t a = n * (size_t)x / cols, b = std::max(a + 1, n * (size_t)(x + 1) / cols);
+        int lo = 0, hi = 0;
+        for (size_t i = a; i < b && i < n; i++) {
+            lo = std::min(lo, (int)pcm[i]);
+            hi = std::max(hi, (int)pcm[i]);
+        }
+        dl->AddLine(ImVec2(p0.x + x + 0.5f, mid - hi / 32768.0f * half), ImVec2(p0.x + x + 0.5f, mid - lo / 32768.0f * half + 1),
+                    IM_COL32(120, 220, 120, 255));
+    }
+    if (playing) {
+        const float at = assets::PlayPosition() * rate / n;
+        const float x = p0.x + wa.x * std::min(1.0f, at);
+        dl->AddLine(ImVec2(x, p0.y), ImVec2(x, p0.y + wa.y), IM_COL32(255, 220, 90, 255), 2.0f * S());
+    }
+}
+
 void SamplePlayer(int index, ImVec2 avail)
 {
     const auto& all = assets::Samples();
@@ -809,47 +1034,18 @@ void SamplePlayer(int index, ImVec2 avail)
                 assets::Stop();
             else
                 assets::Play(s_player.pcm, smp.rate, canLoop && s_player.loop ? (int)smp.loopStart : -1, key);
+            s_soundOwner = s_inspected;
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(!canLoop);
-        ImGui::Checkbox("Loop", &s_player.loop);
+        if (ImGui::Checkbox("Loop", &s_player.loop) && playing)
+            assets::SetLoop(s_player.loop ? (int)smp.loopStart : -1);     // off: this pass is the last
         ImGui::EndDisabled();
         ImGui::SameLine();
         const float len = (float)s_player.pcm.size() / (float)std::max(1, smp.rate);
         ImGui::Text("%.2f / %.2f s", playing ? assets::PlayPosition() : 0.0f, len);
     }
-    // the waveform: per column the lowest and highest value, the loop shaded, where it plays
-    ImVec2 wa = ImGui::GetContentRegionAvail();
-    wa.y = std::max(40.0f * S(), std::min(wa.y, avail.y) - 4 * S());
-    const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(wa);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p0, ImVec2(p0.x + wa.x, p0.y + wa.y), IM_COL32(28, 30, 32, 255), 3.0f);
-    const size_t n = s_player.pcm.size();
-    if (n == 0)
-        return;
-    const float mid = p0.y + wa.y * 0.5f, half = wa.y * 0.45f;
-    if (canLoop) {
-        const float x0 = p0.x + wa.x * (float)smp.loopStart / n;
-        const float x1 = p0.x + wa.x * (float)std::min<size_t>(smp.loopStart + smp.loopLen, n) / n;
-        dl->AddRectFilled(ImVec2(x0, p0.y), ImVec2(x1, p0.y + wa.y), IM_COL32(60, 90, 60, 90));
-    }
-    const int cols = std::max(1, (int)wa.x);
-    for (int x = 0; x < cols; x++) {
-        const size_t a = n * (size_t)x / cols, b = std::max(a + 1, n * (size_t)(x + 1) / cols);
-        int lo = 0, hi = 0;
-        for (size_t i = a; i < b && i < n; i++) {
-            lo = std::min(lo, (int)s_player.pcm[i]);
-            hi = std::max(hi, (int)s_player.pcm[i]);
-        }
-        dl->AddLine(ImVec2(p0.x + x + 0.5f, mid - hi / 32768.0f * half), ImVec2(p0.x + x + 0.5f, mid - lo / 32768.0f * half + 1),
-                    IM_COL32(120, 220, 120, 255));
-    }
-    if (playing) {
-        const float at = assets::PlayPosition() * smp.rate / n;
-        const float x = p0.x + wa.x * std::min(1.0f, at);
-        dl->AddLine(ImVec2(x, p0.y), ImVec2(x, p0.y + wa.y), IM_COL32(255, 220, 90, 255), 2.0f * S());
-    }
+    Waveform(s_player.pcm, smp.rate, canLoop ? smp.loopStart : 0, canLoop ? smp.loopLen : 0, playing, avail);
 }
 
 // ---- the picker ----
@@ -992,6 +1188,13 @@ void Frame()
 {
     assets::SetMod(ed_State()->mod);
     assets::Update();
+    if (!editor_Editing())          // a song preview ends with edit mode: the level's sound system is set up again
+        edaudio_SongStop();
+    // the Inspector showed something else last frame (or nothing): the sound it started stops
+    const std::string shown = s_inspected;
+    s_inspected.clear();
+    if (!s_soundOwner.empty() && shown != s_soundOwner)
+        StopSounds();
     RefreshLevel();
     MakeWantedThumbs();
 }
@@ -999,6 +1202,62 @@ void Frame()
 void ClearSelection() { s.selected = false; }
 
 bool InspectorActive() { return s.selected; }
+
+bool TestAudio(const char* what)
+{
+    ShowAnimation(false);                   // the Editor tab: the Project window and the Inspector
+    if (!strcmp(what, "jpeg")) {            // every backdrop decodes; the first shown
+        int n = 0, ok = 0;
+        for (const assets::File& f : assets::Files())
+            if (f.group == "data" && Classify(f.path) == K_JPEG) {
+                n++;
+                if (const Image* im = JpegImage(f.path)) {
+                    ok++;
+                    if (ok == 1)
+                        re_Log("selftest: %s is %dx%d\n", f.path.c_str(), im->w, im->h);
+                }
+            }
+        re_Log("selftest: %d of %d backdrops decoded\n", ok, n);
+        return n > 0 && ok == n && TestShow("backdrop", "*JPG");
+    }
+    if (!strcmp(what, "speech")) {          // every entry decodes, not all silence; the bank shown
+        std::vector<uint8_t> bank;
+        if (!assets::ReadPath("speech", bank))
+            return false;
+        const int count = edaudio_SpeechCount(bank.data(), (uint32_t)bank.size());
+        int ok = 0;
+        double seconds = 0;
+        std::vector<int16_t> pcm;
+        for (int e = 1; e < count; e++) {
+            uint32_t rate = 0;
+            const uint32_t n = edaudio_SpeechPcm(bank.data(), (uint32_t)bank.size(), e, nullptr, 0, &rate);
+            pcm.assign(n, 0);
+            if (n && edaudio_SpeechPcm(bank.data(), (uint32_t)bank.size(), e, pcm.data(), n, &rate) == n) {
+                int peak = 0;
+                for (int16_t v : pcm)
+                    peak = std::max(peak, abs((int)v));
+                ok += peak > 256;
+                seconds += (double)n / rate;
+            }
+        }
+        re_Log("selftest: %d of %d speech entries decoded with sound, %.0f s in all\n", ok, count - 1, seconds);
+        return count > 1 && ok == count - 1 && TestShow("", "*VOX");
+    }
+    if (!strcmp(what, "song")) {            // a level's song through the game's sequencer
+        static std::vector<uint8_t> data;
+        if (!TestShow("sound", "action01_SNG") || !assets::ReadPath("sound/action01_SNG", data))
+            return false;
+        const char* why = edaudio_SongPlay("action01", data.data());
+        re_Log("selftest: song %s\n", *why ? why : "started");
+        return !*why && edaudio_SongPlaying();
+    }
+    if (!strcmp(what, "songstop")) {        // still playing after a while; then off
+        const bool was = edaudio_SongPlaying() != 0;
+        edaudio_SongStop();
+        return was;
+    }
+    return false;
+}
 
 bool TestShow(const char* path, const char* name)
 {
@@ -1165,9 +1424,140 @@ void EndDetails(bool preview, const char* title)
     ImGui::TextDisabled("%s", title);
 }
 
+// ---- speech and songs ----
+
+// The speech bank: its entries with their subtitles (voice_TXT, the same index), the selected one decoded and playable.
+void SpeechInspector(const Item& it)
+{
+    static std::vector<uint8_t> bank;
+    static std::vector<std::string> subs;
+    static bool loaded = false;
+    static int sel = -1, decoded = -1;
+    static std::vector<int16_t> pcm;
+    static uint32_t rate = 8000;
+    static char filter[64] = "";
+    if (!loaded) {
+        loaded = true;
+        assets::ReadPath(it.path, bank);
+        std::vector<uint8_t> txt;
+        if (assets::ReadPath("voice_TXT", txt))
+            subs = TextStrings(txt, true);
+    }
+    const int count = edaudio_SpeechCount(bank.data(), (uint32_t)bank.size());
+    BeginDetails(sel >= 0);
+    ImGui::Text("data/speech: %d entries of GSM speech (MORT streams), %u bytes", count, (unsigned)bank.size());
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##find", "Find in the subtitles", filter, sizeof filter);
+    std::string want = filter;
+    for (char& c : want)
+        c = (char)tolower((unsigned char)c);
+    bool playNow = false;
+    if (ImGui::BeginTable("##speech", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit,
+                          ImVec2(0, std::max(120 * S(), ImGui::GetContentRegionAvail().y)))) {
+        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 40 * S());
+        ImGui::TableSetupColumn("Subtitle", ImGuiTableColumnFlags_WidthStretch);
+        for (int e = 1; e < count; e++) {             // entry 0: a one-frame silent stub
+            const std::string& sub = e < (int)subs.size() ? subs[(size_t)e] : std::string();
+            if (!want.empty()) {
+                std::string low = sub;
+                for (char& c : low)
+                    c = (char)tolower((unsigned char)c);
+                if (low.find(want) == std::string::npos && std::to_string(e).find(want) == std::string::npos)
+                    continue;
+            }
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::PushID(e);
+            char num[16];
+            snprintf(num, sizeof num, "%d", e);
+            if (ImGui::Selectable(num, sel == e, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
+                sel = e;
+                playNow = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+            }
+            ImGui::TableNextColumn();
+            ImGui::TextWrapped("%s", sub.empty() ? "(no subtitle)" : sub.c_str());
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    EndDetails(sel >= 0, "Preview");
+    if (sel < 0)
+        return;
+    if (decoded != sel) {
+        decoded = sel;
+        pcm.clear();
+        const uint32_t n = edaudio_SpeechPcm(bank.data(), (uint32_t)bank.size(), sel, nullptr, 0, &rate);
+        pcm.resize(n);
+        if (!n || edaudio_SpeechPcm(bank.data(), (uint32_t)bank.size(), sel, pcm.data(), n, &rate) != n)
+            pcm.clear();
+    }
+    const int key = 50000 + sel;
+    const bool playing = assets::Playing() == key;
+    if (pcm.empty())
+        ImGui::TextDisabled("Entry %d could not be decoded.", sel);
+    else if (!assets::CanPlay())
+        ImGui::TextDisabled("No sound device (or this build has no SDL3).");
+    else {
+        if (ImGui::Button(playing ? "Stop" : "Play", ImVec2(70 * S(), 0)) || (playNow && !playing)) {
+            if (playing)
+                assets::Stop();
+            else
+                assets::Play(pcm, (int)rate, -1, key);
+            s_soundOwner = s_inspected;
+        }
+        ImGui::SameLine();
+        ImGui::Text("Entry %d  %u Hz  %.2f / %.2f s", sel, rate, playing ? assets::PlayPosition() : 0.0f,
+                    (float)pcm.size() / (float)rate);
+    }
+    Waveform(pcm, (int)rate, 0, 0, playing, ImGui::GetContentRegionAvail());
+}
+
+// A *_SNG song, played by the game's own MusyX sequencer (the level's sound system, which runs while it is edited).
+void SongInspector(const Item& it)
+{
+    static std::vector<uint8_t> playingData;       // the song being played: the sequencer reads it while it plays
+    static std::string playingPath, status;
+    const std::vector<uint8_t>& b = FileBytes(it.path);
+    const std::string file = it.path.substr(it.path.rfind('/') + 1);
+    const std::string name = file.size() > 4 ? file.substr(0, file.size() - 4) : file;     // without _SNG
+    const bool playing = edaudio_SongPlaying() && playingPath == it.path;
+    BeginDetails(false);
+    ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)b.size());
+    ImGui::Text("A MusyX song: 64 tracks of patterns, 384 ticks a quarter note");
+    if (!editor_Editing())
+        ImGui::TextDisabled("Open a level to play songs: they play on its sound system.");
+    else {
+        if (ImGui::Button(playing ? "Stop" : "Play", ImVec2(70 * S(), 0))) {
+            if (playing) {
+                edaudio_SongStop();
+                status.clear();
+            } else {
+                edaudio_SongStop();                     // the old one is off before its data goes
+                playingData = b;
+                playingPath = it.path;
+                status = edaudio_SongPlay(name.c_str(), playingData.data());
+                s_soundOwner = s_inspected;
+                if (!status.empty())
+                    playingPath.clear();
+            }
+        }
+        ImGui::SameLine();
+        if (playing)
+            ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1), "Playing (it loops as in the game)");
+        else if (!status.empty())
+            ImGui::TextColored(ImVec4(1, 0.7f, 0.4f, 1), "%s", status.c_str());
+    }
+    Note("Played through the game's sequencer and the instruments of its song group in proj_SND, as the game plays it. "
+         "The level's own music stays silent while you edit.");
+    ImGui::SeparatorText("Bytes");
+    HexDump(b, 2048);
+    EndDetails(false, "");
+}
+
 void Inspector()
 {
     const Item it = s.sel;
+    s_inspected = ItemKey(it);
     ImGui::TextColored(ImColor(kKindColour[it.kind]), "%s", kKindName[it.kind]);
     ImGui::SameLine();
     ImGui::TextUnformatted(it.name.c_str());
@@ -1225,6 +1615,8 @@ void Inspector()
             ImGui::Text("%s  %dx%d %s", im.name.c_str(), im.w, im.h, assets::TextureKindName(im.flags));
             ImGui::PopID();
         }
+        if (clipHere && ImGui::Button("Edit in the Animator"))
+            OpenAnimation(s_anim.clip);
         Note("Drag the model from the Project window onto an actor's Model field.");
         EndDetails(true, "Preview");
         ModelPreviewOf(pk, it.index, ImGui::GetContentRegionAvail(), clipHere ? ShownClip(s_anim.clip) : nullptr);
@@ -1287,6 +1679,8 @@ void Inspector()
                 ImGui::PopID();
             }
             Note("The game plays this clip on its walker by name; the walker's speed sets how long a run of it takes.");
+            if (ImGui::Button("Edit in the Animator"))
+                OpenAnimation(it.path);
         }
         EndDetails(ok, "Preview");
         if (ok) {
@@ -1416,16 +1810,36 @@ void Inspector()
         EndDetails(false, "");
         break;
     }
+    case K_JPEG: {
+        const Image* im = JpegImage(it.path);
+        BeginDetails(im != nullptr);
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)FileBytes(it.path).size());
+        if (im && im->flags == 0xffff) {
+            ImGui::Text("%d x %d JPEG", im->w, im->h);
+            Note("A backdrop of the front end's menus (frontend/backdrop.c decodes it with the game's own JPEG reader).");
+        } else if (im) {
+            ImGui::Text("%d x %d, %s", im->w, im->h, assets::TextureKindName(im->flags));
+            Note("A raw picture: a cutscene's or a menu's, cut into tiles as the game shows it (Cutscene_CreateBackdrop).");
+        } else
+            Note("Not a picture this preview can read.");
+        EndDetails(im != nullptr, "Preview");
+        if (im)
+            if (const Thumb* th = ImageThumb("J|" + it.path, *im))
+                FitImage(th->id, th->w, th->h, ImGui::GetContentRegionAvail(), false);
+        break;
+    }
+    case K_SPEECH:
+        SpeechInspector(it);
+        break;
+    case K_SONG:
+        SongInspector(it);
+        break;
     default: {
         const std::vector<uint8_t>& b = FileBytes(it.path);
         BeginDetails(false);
         ImGui::Text("%s", it.path.c_str());
         ImGui::Text("%u bytes", (unsigned)b.size());
-        if (it.kind == K_JPEG && b.size() > 2 && b[0] == 0xff && b[1] == 0xd8)
-            Note("A JPEG picture (the front end's). The editor does not show JPEGs yet.");
-        else if (it.kind == K_SONG)
-            Note("A MusyX song: it plays through the game's sequencer, not previewed here yet.");
-        else if (it.kind == K_LEVEL)
+        if (it.kind == K_LEVEL)
             Note("Part of a level: the editor edits it when that level is open.");
         ImGui::SeparatorText("Bytes");
         HexDump(b, 4096);
@@ -2036,32 +2450,37 @@ bool TestAnim(const char* what)
     return false;
 }
 void ShowAnimation(bool show) { s_showAnim = show; }
-bool AnimationFocused() { return s_showAnim && s_animFocused; }
+bool AnimationFocused() { return s_showAnim; }      // the whole screen is it
 
 void AnimationWindow()
 {
     s_animFocused = false;
     if (!s_showAnim)
         return;
-    // the first time: as a tab beside the Project window
-    if (ImGuiWindow* project = ImGui::FindWindowByName("Project"))
-        if (project->DockId)
-            ImGui::SetNextWindowDockID(project->DockId, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(900 * S(), 400 * S()), ImGuiCond_FirstUseEver);
+    // the whole screen under the menu bar, over the status bar: the model on top, its keys below
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->WorkPos);
+    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight()));
     if (s_focusAnim) {
         ImGui::SetNextWindowFocus();
         s_focusAnim = false;
     }
-    if (!ImGui::Begin("Animation", &s_showAnim)) {
-        ImGui::End();
-        return;
-    }
-    s_animFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImVec4 bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+    bg.w = 1.0f;                                    // opaque: the level is not seen through it
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, bg);
+    ImGui::Begin("Animator###animeditor", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    // the keys are its own while it is up, unless a menu or popup has them
+    s_animFocused = !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     // it follows the clip played in the Inspector, unless it has unsaved edits
     if (!s_anim.clip.empty() && s_anim.clip != s_edit.path && !s_edit.dirty)
         OpenForEdit(s_anim.clip);
-    // the toolbar
-    ImGui::SetNextItemWidth(220 * S());
+    // the toolbar (the Editor tab in the menu bar goes back to the level; the clip's edits stay until saved or reverted)
+    ImGui::SetNextItemWidth(260 * S());
     if (ImGui::BeginCombo("##clip", s_edit.path.empty() ? "Choose a clip" : s_edit.path.c_str())) {
         for (const std::string& c : AllClips())
             if (ImGui::Selectable(c.c_str(), c == s_edit.path)) {
@@ -2080,9 +2499,6 @@ void AnimationWindow()
     assets::ClipTrack* tr = EditTrack();
     const ClipModelRef& cm = ModelOfClip(s_edit.path);
     const assets::Model* model = cm.index >= 0 ? &cm.pk->models[(size_t)cm.index] : nullptr;
-    ImGui::SameLine();
-    if (ImGui::Button(s_anim.playing ? "Pause" : "Play"))
-        s_anim.playing = !s_anim.playing;
     ImGui::SameLine();
     if (ImGui::Button("Add key"))
         AddKeysAtPlayhead();
@@ -2131,7 +2547,7 @@ void AnimationWindow()
     ImGui::SameLine();
     ImGui::TextColored(s_edit.dirty ? ImVec4(1, 0.8f, 0.4f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1), "%s%s",
                        s_edit.dirty ? "unsaved " : "", s_edit.status.c_str());
-    // keys from the keyboard while it has focus
+    // keys from the keyboard
     const ImGuiIO& io = ImGui::GetIO();
     if (s_animFocused && !io.WantTextInput) {
         if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z))
@@ -2149,14 +2565,70 @@ void AnimationWindow()
         ImGui::End();
         return;
     }
-    // the clip's time moves on while playing (the Inspector's controls do it when they are shown; here otherwise)
-    AdvanceAnim();
-    // three columns: the sheet (names and keys), the key's values, the preview
+
+    // the view's own bar: the grids and the axes
+    static int s_grid = GRID_Y | GRID_AXES;
+    static float s_previewFrac = 0.58f;
+    ImGui::Separator();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Grid");
+    const char* gridNames[3] = {"X", "Y", "Z"};
+    const char* gridTips[3] = {"The plane across X (through the model's origin): seen from the side",
+                               "The floor, under the rest pose: seen from above or at an angle",
+                               "The plane across Z (through the model's origin): seen from the front or back"};
+    const ImVec4 gridCols[3] = {ImVec4(0.75f, 0.27f, 0.24f, 1), ImVec4(0.40f, 0.68f, 0.28f, 1), ImVec4(0.28f, 0.45f, 0.82f, 1)};
+    for (int a = 0; a < 3; a++) {
+        ImGui::SameLine();
+        const bool on = (s_grid & (1 << a)) != 0;
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? gridCols[a] : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+        if (ImGui::Button(gridNames[a], ImVec2(ImGui::GetFrameHeight() * 1.3f, 0)))
+            s_grid ^= 1 << a;
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", gridTips[a]);
+    }
+    ImGui::SameLine();
+    bool axes = (s_grid & GRID_AXES) != 0;
+    if (ImGui::Checkbox("Axes", &axes))
+        s_grid ^= GRID_AXES;
+    ImGui::SameLine();
+    if (ImGui::Button("Reset view"))
+        s_animPreview.view = assets::View();
+
+    // the preview, the width of the screen; a bar under it to drag
+    const float splitH = 6 * S();
+    const float transportH = ImGui::GetFrameHeightWithSpacing() * (s_edit.clip.tracks.size() > 1 ? 2 : 1) + 4 * S();
+    const float restH = ImGui::GetContentRegionAvail().y;
+    const float previewH = std::max(80 * S(), std::min(restH - splitH - transportH - 120 * S(), restH * s_previewFrac));
+    ImGui::BeginChild("##preview", ImVec2(0, previewH), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    if (model) {
+        const int bone = s_edit.node >= 0 ? s_edit.node + cm.first : -1;
+        ModelPreviewOf(cm.pk, cm.index, ImGui::GetContentRegionAvail(), &s_edit.clip, &s_animPreview, bone, false, s_grid);
+    } else
+        Note("Its model was not found.");
+    ImGui::EndChild();
+    ImGui::InvisibleButton("##split", ImVec2(-1, splitH));
+    if (ImGui::IsItemActive() && restH > 0)
+        s_previewFrac = std::max(0.15f, std::min(0.85f, s_previewFrac + io.MouseDelta.y / restH));
+    if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, (a.y + b.y) * 0.5f), ImVec2(b.x, (a.y + b.y) * 0.5f),
+                                            ImGui::IsItemActive() ? IM_COL32(200, 200, 200, 255) : IM_COL32(80, 80, 86, 255),
+                                            2.0f * S());
+    }
+
+    // the transport: play, loop, length, the time (moves the clip on while playing)
+    AnimControls(s_edit.clip);
+
+    // the sheet (names and keys) and the selected key's values beside it
     const ImVec2 avail = ImGui::GetContentRegionAvail();
-    const float panelW = std::min(360 * S(), avail.x * 0.3f), previewW = std::min(420 * S(), avail.x * 0.28f);
-    const float sheetW = std::max(100.0f, avail.x - panelW - previewW - 2 * ImGui::GetStyle().ItemSpacing.x);
+    const float panelW = std::min(380 * S(), avail.x * 0.3f);
+    const float sheetW = std::max(100.0f, avail.x - panelW - ImGui::GetStyle().ItemSpacing.x);
     ImGui::BeginChild("##sheet", ImVec2(sheetW, avail.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
-    DopeSheet(*tr, model, cm.first, std::min(200 * S(), sheetW * 0.35f), avail.y);
+    DopeSheet(*tr, model, cm.first, std::min(220 * S(), sheetW * 0.3f), avail.y);
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("##key", ImVec2(panelW, avail.y), ImGuiChildFlags_Borders);
@@ -2164,15 +2636,21 @@ void AnimationWindow()
     KeyPanel(*tr);
     ImGui::PopItemWidth();
     ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("##preview", ImVec2(previewW, avail.y));
-    if (model) {
-        const int bone = s_edit.node >= 0 ? s_edit.node + cm.first : -1;
-        ModelPreviewOf(cm.pk, cm.index, ImGui::GetContentRegionAvail(), &s_edit.clip, &s_animPreview, bone);
-    } else
-        Note("Its model was not found.");
-    ImGui::EndChild();
     ImGui::End();
+}
+
+void OpenAnimation(const std::string& clip)
+{
+    if (!clip.empty() && clip != s_edit.path) {
+        if (s_edit.dirty)
+            s_edit.status = "Save or revert the changes to " + s_edit.path + " first.";
+        else {
+            PlayClip(clip);
+            OpenForEdit(clip);
+        }
+    }
+    s_showAnim = true;
+    s_focusAnim = true;
 }
 
 } // namespace asset_ui

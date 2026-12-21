@@ -235,6 +235,31 @@ const char* TextureKindName(uint16_t flags)
     return kinds[flags & 15];
 }
 
+bool DecodeRawPicture(const std::vector<uint8_t>& b, Image& out)
+{
+    if (b.size() < 0xc)
+        return false;
+    const uint16_t flags = (uint16_t)(b[0] | b[1] << 8);
+    const int kind = flags & 15, w = b[4] | b[5] << 8, h = b[6] | b[7] << 8;
+    if (kind > 5 || w <= 0 || h <= 0)
+        return false;
+    const size_t pal = (kind == 0 || kind == 1) ? (size_t)(kind == 0 ? 16 : 256) * (flags & 0x8000 ? 4 : 3) : 0;
+    // the texture decoder reads a HalTexInfo: one made after the file, pointing into it
+    std::vector<uint8_t> t(b);
+    const size_t o = t.size();
+    t.resize(o + 0x34, 0);
+    auto put32 = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; i++) t[at + i] = (uint8_t)(v >> (8 * i)); };
+    put32(o, (uint32_t)(0xc + pal));                    // texels
+    put32(o + 0x20, 0xc);                               // palette
+    t[o + 0x28] = (uint8_t)w;
+    t[o + 0x29] = (uint8_t)(w >> 8);
+    t[o + 0x2a] = (uint8_t)h;
+    t[o + 0x2b] = (uint8_t)(h >> 8);
+    t[o + 0x2e] = (uint8_t)(flags & 0x800f);
+    t[o + 0x2f] = (uint8_t)((flags & 0x800f) >> 8);
+    return DecodeTexture(t.data(), t.size(), o, out);
+}
+
 bool DecodeTexture(const uint8_t* b, size_t size, size_t o, Image& out)
 {
     if (o + 0x34 > size)
@@ -1216,6 +1241,7 @@ bool s_audioTried, s_audioOk;
 #ifdef ASSETS_SDL
 std::vector<int16_t> s_pcm;
 int s_rate = 0, s_loopFrom = -1;
+int s_posLoopFrom = -1;         // the loop the position is counted round (kept when the loop is switched off)
 uint64_t s_framesPut = 0;
 #endif
 int s_key = 0;
@@ -1261,6 +1287,7 @@ void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key)
     s_pcm = pcm;
     s_rate = rate;
     s_loopFrom = loopFrom >= 0 && loopFrom < (int)pcm.size() ? loopFrom : -1;
+    s_posLoopFrom = s_loopFrom;
     s_key = key;
     SDL_PutAudioStreamData(s_stream, s_pcm.data(), (int)(s_pcm.size() * 2));
     s_framesPut = s_pcm.size();
@@ -1272,6 +1299,19 @@ void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key)
 
 int Playing() { return s_key; }
 
+void SetLoop(int loopFrom)
+{
+#ifdef ASSETS_SDL
+    if (!s_stream)
+        return;
+    s_loopFrom = loopFrom >= 0 && loopFrom < (int)s_pcm.size() ? loopFrom : -1;
+    if (s_loopFrom >= 0)
+        s_posLoopFrom = s_loopFrom;
+#else
+    (void)loopFrom;
+#endif
+}
+
 float PlayPosition()
 {
 #ifdef ASSETS_SDL
@@ -1280,9 +1320,9 @@ float PlayPosition()
     const int queued = SDL_GetAudioStreamQueued(s_stream);
     const uint64_t played = s_framesPut - (uint64_t)(queued > 0 ? queued / 2 : 0);
     uint64_t at = played;
-    if (s_loopFrom >= 0 && at > s_pcm.size()) {     // inside the loop: show where in the sample
-        const uint64_t len = s_pcm.size() - (uint64_t)s_loopFrom;
-        at = (uint64_t)s_loopFrom + (at - s_pcm.size()) % len;
+    if (s_posLoopFrom >= 0 && at > s_pcm.size()) {  // inside the loop: show where in the sample
+        const uint64_t len = s_pcm.size() - (uint64_t)s_posLoopFrom;
+        at = (uint64_t)s_posLoopFrom + (at - s_pcm.size()) % len;
     }
     return (float)at / (float)s_rate;
 #else
@@ -1311,7 +1351,7 @@ void Update()
 // ---- a picture of a model: a small rasteriser, z-buffered, textured, lit from the viewer's upper left ----
 
 void RenderModel(const Package& pkg, const Model& m, const View& v, int w, int h, uint32_t background,
-                 std::vector<uint8_t>& out)
+                 std::vector<uint8_t>& out, const std::vector<Line3>* lines)
 {
     // drawn twice the size, then averaged, for smooth edges; a big picture (a high-dpi screen) has small pixels already
     const int ss = (size_t)w * h > 300000 ? 1 : 2;
@@ -1331,7 +1371,8 @@ void RenderModel(const Package& pkg, const Model& m, const View& v, int w, int h
     radius = sqrtf(radius);
     if (radius < 1e-4f)
         radius = 1;
-    const float yaw = v.yaw * 3.14159265f / 180, pitch = v.pitch * 3.14159265f / 180;
+    // pitch > 0 looks down on the model (from above), as a grabbed model turns: drag down, see its top
+    const float yaw = v.yaw * 3.14159265f / 180, pitch = -v.pitch * 3.14159265f / 180;
     const float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
     const float fov = 35.0f * 3.14159265f / 180;
     const float dist = radius / sinf(fov * 0.5f) / std::max(0.05f, v.zoom) * 1.05f;
@@ -1362,7 +1403,56 @@ void RenderModel(const Package& pkg, const Model& m, const View& v, int w, int h
     };
     const float light[3] = {-0.45f, 0.6f, -0.66f};      // towards the light, in view space
 
+    // a line in view space, cut where it passes behind the near plane, then stepped along pixel by pixel
+    auto drawLine = [&](const Line3& ln) {
+        float e[2][3];
+        for (int k = 0; k < 2; k++) {
+            const float* q = k ? ln.b : ln.a;
+            const float x = q[0] - c[0], y = q[1] - c[1], z = q[2] - c[2];
+            const float x1 = cy * x - sy * z, z1 = sy * x + cy * z;
+            e[k][0] = x1;
+            e[k][1] = cp * y - sp * z1;
+            e[k][2] = sp * y + cp * z1 + dist;
+        }
+        if (e[0][2] < zNear && e[1][2] < zNear)
+            return;
+        for (int k = 0; k < 2; k++)
+            if (e[k][2] < zNear) {
+                const float t = (zNear - e[k][2]) / (e[1 - k][2] - e[k][2]);
+                for (int a = 0; a < 3; a++)
+                    e[k][a] += (e[1 - k][a] - e[k][a]) * t;
+            }
+        float sx[2], sy2[2], iz[2];
+        for (int k = 0; k < 2; k++) {
+            iz[k] = 1 / e[k][2];
+            sx[k] = W * 0.5f + e[k][0] * focal * iz[k];
+            sy2[k] = H * 0.5f - e[k][1] * focal * iz[k];
+        }
+        const float dx = sx[1] - sx[0], dy = sy2[1] - sy2[0];
+        const int steps = (int)std::min(20000.0f, std::max(fabsf(dx), fabsf(dy))) + 1;
+        const int thick = std::max(1, (int)(ln.width * ss + 0.5f));
+        const float rgb[3] = {(float)(ln.rgba & 255), (float)(ln.rgba >> 8 & 255), (float)(ln.rgba >> 16 & 255)};
+        for (int i = 0; i <= steps; i++) {
+            const float t = (float)i / steps;
+            const int px = (int)floorf(sx[0] + dx * t) - thick / 2, py = (int)floorf(sy2[0] + dy * t) - thick / 2;
+            if (px + thick <= 0 || py + thick <= 0 || px >= W || py >= H)
+                continue;
+            const float z = 1 / (iz[0] + (iz[1] - iz[0]) * t);
+            for (int yy = std::max(0, py); yy < std::min(H, py + thick); yy++)
+                for (int xx = std::max(0, px); xx < std::min(W, px + thick); xx++) {
+                    if (z > depth[(size_t)yy * W + xx] * 1.002f)
+                        continue;           // behind the model (a little give: a foot on the floor's grid)
+                    float* cp4 = &col[((size_t)yy * W + xx) * 4];
+                    memcpy(cp4, rgb, sizeof rgb);
+                    cp4[3] = 255.0f;
+                }
+        }
+    };
+
     for (int pass = 0; pass < 2; pass++) {             // the solid first, then what is seen through
+        if (pass == 1 && lines)
+            for (const Line3& ln : *lines)
+                drawLine(ln);
         for (const Batch& bt : m.batches) {
             if (bt.translucent != (pass == 1))
                 continue;

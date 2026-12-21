@@ -49,6 +49,9 @@ struct Image {
 
 // One HalTexInfo (0x34 bytes at o in b, its pointers relative to b) as RGBA. False: out of range.
 bool DecodeTexture(const uint8_t* b, size_t size, size_t o, Image& out);
+// A raw picture of backdrop/ (as Cutscene_CreateBackdrop reads one): u16 flags (& 15 the kind, 0x8000 alpha) at 0,
+// width at 4, height at 6, then the palette (CI kinds) and the texels from 0xc. False: not one.
+bool DecodeRawPicture(const std::vector<uint8_t>& b, Image& out);
 const char* TextureKindName(uint16_t flags);
 // A picture list. False: not one.
 bool DecodePictureList(const std::vector<uint8_t>& b, std::vector<Image>& out);
@@ -186,18 +189,25 @@ bool CanPlay();                         // a sound device can be had
 void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key);
 void Stop();
 int Playing();                          // the key of what plays, 0 nothing
+void SetLoop(int loopFrom);             // while it plays: loop from there, or (-1) end after this pass
 float PlayPosition();                   // seconds into it
 void Update();                          // once a frame: keeps a loop fed
 
 // ---- a picture of a model (software, on the CPU) ----
 
 struct View {
-    float yaw = 35.0f, pitch = 20.0f;   // degrees
+    float yaw = 35.0f, pitch = 20.0f;   // degrees; pitch > 0 from above
     float zoom = 1.0f;
 };
-// w x h RGBA; background 0: transparent
+// A line drawn with the model (a grid, an axis), in the model's space; hidden where the model is in front of it.
+struct Line3 {
+    float a[3], b[3];
+    uint32_t rgba;              // 0xAABBGGRR as ImGui's colours; alpha is ignored
+    float width = 1;            // in output pixels
+};
+// w x h RGBA; background 0: transparent; lines: drawn after the solid faces, before the see-through ones
 void RenderModel(const Package& pkg, const Model& m, const View& v, int w, int h, uint32_t background,
-                 std::vector<uint8_t>& out);
+                 std::vector<uint8_t>& out, const std::vector<Line3>* lines = nullptr);
 
 } // namespace assets
 

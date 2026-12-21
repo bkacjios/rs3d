@@ -24,11 +24,13 @@ void ModelPreview(const char* model, float height);
 void BeginDetails(bool preview);
 void EndDetails(bool preview, const char* title);    // then draw the preview into what is left
 
-// The Animation window (as Unity's): the clip being edited, its nodes, a dopesheet of their keys with a playhead, the
-// selected key's values, a preview. Edits are kept until saved into the mod (mods/<mod>/data/<clip>).
+// The Animation editor: a screen of its own in place of the level's windows. The clip's model alone in a big preview
+// on top (grids across X, Y, Z to switch on), the dopesheet of the nodes' keys with a playhead and the selected key's
+// values below. Edits are kept until saved into the mod (mods/<mod>/data/<clip>).
 void AnimationWindow();
-bool AnimationShown();
+bool AnimationShown();               // it is up: the level's windows and scene are not drawn
 void ShowAnimation(bool show);
+void OpenAnimation(const std::string& clip);    // up, editing the clip (unless another has unsaved edits)
 bool AnimationFocused();             // it has the keyboard: the editor's own shortcuts stand aside
 
 // For RE_EDITOR_SELFTEST=3: select the asset named name in the folder (or package) at path and show that folder;
@@ -36,6 +38,9 @@ bool AnimationFocused();             // it has the keyboard: the editor's own sh
 bool TestShow(const char* path, const char* name);
 // The Animation window, as clicked: "open" (atat_walk), "key", "edit", "add", "undo", "save", "clean".
 bool TestAnim(const char* what);
+// The Project window's media: "jpeg" (every backdrop decodes), "speech" (every entry decodes), "song" (action01 plays
+// through the game's sequencer), "songstop" (it still plays; stopped).
+bool TestAudio(const char* what);
 
 } // namespace asset_ui
 

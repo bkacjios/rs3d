@@ -373,6 +373,10 @@ void ShowAssets()
         {"anim", "undo", "undone"},
         {"anim", "save", "saved into the mod"},
         {"anim", "clean", "the game's clip again"},
+        {"media", "jpeg", "backdrops"},
+        {"media", "speech", "speech"},
+        {"media", "song", "a song playing"},
+        {"media", "songstop", "the song still playing, stopped"},
     };
     if (s_step >= (int)(sizeof shows / sizeof shows[0])) {
         re_Log("selftest: done, %d failed\n", s_fails);
@@ -400,6 +404,8 @@ void ShowAssets()
              asset_ui::TestShow("ping", m);
     } else if (!strcmp(sh.path, "anim"))
         ok = asset_ui::TestAnim(sh.name);
+    else if (!strcmp(sh.path, "media"))
+        ok = asset_ui::TestAudio(sh.name);
     else
         ok = asset_ui::TestShow(sh.path, sh.name);
     Check(ok, "show an asset", sh.what);

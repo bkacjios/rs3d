@@ -1230,6 +1230,36 @@ void SettingsMenu()
     ImGui::EndMenu();
 }
 
+// The editor's two screens as tabs in the middle of the menu bar: Editor (the level's windows and scene) and Animator
+// (asset_ui's animation editor). Switching keeps each one as it was, the clip's unsaved edits included.
+void WorkspaceTabs()
+{
+    const char* names[2] = {"Editor", "Animator"};
+    const bool anim = asset_ui::AnimationShown();
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float w = 0;
+    for (const char* n : names)
+        w += ImGui::CalcTextSize(n).x + st.FramePadding.x * 4 + st.ItemSpacing.x;
+    const float x = std::max(ImGui::GetCursorPosX() + 16 * S(), (ImGui::GetWindowWidth() - w) * 0.5f);
+    ImGui::SetCursorPosX(x);
+    for (int i = 0; i < 2; i++) {
+        const bool on = (i == 1) == anim;
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? st.Colors[ImGuiCol_TabSelected] : ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? st.Colors[ImGuiCol_TabSelected] : st.Colors[ImGuiCol_TabHovered]);
+        ImGui::PushStyleColor(ImGuiCol_Text, on ? st.Colors[ImGuiCol_Text] : st.Colors[ImGuiCol_TextDisabled]);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x * 2, st.FramePadding.y));
+        if (ImGui::Button(names[i]) && !on)
+            asset_ui::ShowAnimation(i == 1);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
+        if (on) {                               // the selected tab underlined, as a tab bar's
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, b.y - 1), ImVec2(b.x, b.y - 1),
+                                                ImGui::GetColorU32(ImGuiCol_TabSelectedOverline), 2.0f * S());
+        }
+    }
+}
+
 void MenuBar()
 {
     if (!ImGui::BeginMainMenuBar())
@@ -1290,11 +1320,10 @@ void MenuBar()
     SettingsMenu();
     if (ImGui::BeginMenu("View")) {
         ImGui::MenuItem("Gizmos", nullptr, &s_ui.showGizmos);   // the rest of the scene's view: its toolbar
-        if (ImGui::MenuItem("Animation", nullptr, asset_ui::AnimationShown()))
-            asset_ui::ShowAnimation(!asset_ui::AnimationShown());
         ImGui::MenuItem("ImGui demo", nullptr, &s_ui.showDemo);
         ImGui::EndMenu();
     }
+    WorkspaceTabs();
     ImGui::EndMainMenuBar();
 }
 
@@ -1565,6 +1594,11 @@ void StatusBar()
                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
     const EdCamera& c = Ed()->cam;
     ImGui::Text("%s", Ed()->status);
+    if (asset_ui::AnimationShown()) {        // the level's camera is not on the Animator's screen
+        ImGui::End();
+        ImGui::PopStyleVar();
+        return;
+    }
     ImGui::SameLine(ImGui::GetWindowWidth() - 360);
     ImGui::TextDisabled("cam %.1f %.1f %.1f  yaw %.1f pitch %.1f   RMB look + WASD/QE, MMB pan, wheel", c.pos[0], c.pos[1],
                         c.pos[2], c.yaw, c.pitch);
@@ -1601,7 +1635,6 @@ void Dockspace()
             ImGui::DockBuilderDockWindow("Hierarchy", left);
             ImGui::DockBuilderDockWindow("Inspector", right);
             ImGui::DockBuilderDockWindow("Project", bottom);
-            ImGui::DockBuilderDockWindow("Animation", bottom);
             if (ImGuiDockNode* n = ImGui::DockBuilderGetNode(top))
                 n->LocalFlags |= ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoResizeY;
             ImGui::DockBuilderFinish(id);
@@ -1744,12 +1777,19 @@ extern "C" void ed_UiFrame(float dt)
     }
     asset_ui::Frame();
     MenuBar();
+    if (asset_ui::AnimationShown()) {     // a screen of its own: the level's windows and scene wait under it
+        asset_ui::AnimationWindow();
+        StatusBar();
+        Popups();
+        if (s_ui.showDemo)
+            ImGui::ShowDemoWindow(&s_ui.showDemo);
+        return;
+    }
     Dockspace();
     Toolbar();
     Hierarchy();
     Inspector();
     asset_ui::ProjectWindow();
-    asset_ui::AnimationWindow();
     StatusBar();
     Shortcuts();
     Popups();
