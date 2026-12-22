@@ -43,7 +43,8 @@ word). Rules in `Cheat_Apply`:
 - mode 0 sets the bit, mode 1 clears it, other modes only query.
 - indices 7..18 are mutually exclusive: enabling one clears the other eleven.
 - index 4 always reports "unknown" to the caller (the bit is still set).
-- only the indices in the savable list (19, 20, 30, 33, 34) are written to the saved settings.
+- only the indices in the savable list (19, 20, 30, 33, 34) are written to the saved settings; with `RE_ENHANCEMENTS`
+  all but 4, 5, 15, 21 and 25.
 - return: 0 unknown, 1 now enabled, 2 now disabled.
 
 ## Medals (medals.c)

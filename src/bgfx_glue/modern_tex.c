@@ -269,6 +269,20 @@ u8 modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale)
     return 1;
 }
 
+int modern_TexColor(u16 tex, f32 u, f32 v, f32 rgb[3])
+{
+    const ModernTex* t = tex < MAX_TEXTURES ? s_tex[tex] : NULL;
+    if (!t || !(u > -1000.0f && u < 1000.0f && v > -1000.0f && v < 1000.0f))
+        return 0;
+    const u32 x = (u32)(s32)((u + 1024.0f) * t->w) & (t->w - 1u), y = (u32)(s32)((v + 1024.0f) * t->h) & (t->h - 1u);   // powers of 2
+    const u8* c = t->texels + (y * t->w + x) * (t->paletted ? 1 : 4);
+    if (t->paletted)
+        c = t->palette + (*c < t->palCount ? *c : 0) * 3;
+    for (int k = 0; k < 3; k++)
+        rgb[k] = (f32)c[k] * (1.0f / 255.0f);
+    return 1;
+}
+
 // ---- render thread ----
 
 // The next smaller level: the mean of four pixels each, weighted with their alpha so that the colour of transparent ones does

@@ -100,8 +100,17 @@ u32 __cdecl Crc32_Update(u32* table, const char* data, u32 len)
 RE_HOOK(0x00429549, Crc32_Update);
 
 // 00429642: the cheats that are written to the profile are listed in a -1 terminated table.
+//
+// RE_ENHANCEMENTS: all of them are, as the pilot can take each off the list again. Not those that start something: the
+// credits and FLOHEAD stay on until taken off, and saved, the title screen would lead to the credits, or past the level
+// select, at every start; the team picture turns itself off; CHICKEN puts the player in the AT-ST. Cheat 4 is no code of
+// its own.
 u8 __cdecl Cheat_IsSavable(u8 cheat)
 {
+#ifdef RE_ENHANCEMENTS
+    return cheat < NUM_CHEATS && cheat != CHEAT_NABOO_KEY && cheat != CHEAT_TEAM_PICTURE && cheat != CHEAT_CREDITS &&
+           cheat != CHEAT_LEAVE_FRONTEND && cheat != CHEAT_HEAD_9_ATST;
+#endif
     for (u8 i = 0;; i++) {
         if (g_CheatSavableList[i] == -1)
             return 0;

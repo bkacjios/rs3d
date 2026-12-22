@@ -321,7 +321,8 @@ typedef struct HalLight {
 
 #ifdef RE_MODERN_RENDERER
 /* light.c, for lighting on the GPU (bgfx_glue/modern_exec.c): 32 lights, as many as the pool has. */
-enum { LIGHT_GPU_MAX = 32, LIGHT_GPU_TEXELS = 2 + 4 * LIGHT_GPU_MAX };
+enum { LIGHT_GPU_MAX = 32, LIGHT_GPU_EYE = 2 + 4 * LIGHT_GPU_MAX,   /* three texels more: modern_exec.c's PackEye */
+       LIGHT_GPU_TEXELS = LIGHT_GPU_EYE + 3 };
 int  light_PackForGpu(f32* out);   /* LIGHT_GPU_TEXELS * 4 floats */
 void light_GpuArrays(const void** verts, u8* vertsFloat, const void** normals, u8* normalsFloat);
 #endif

@@ -269,6 +269,10 @@ u32 __cdecl Passcode_Add(const char* code)
     size_t n = 10;
     u8 hidden = 0;
     s8 applied = Cheat_Apply(code, 0, &hidden);
+#ifdef RE_ENHANCEMENTS
+    if (applied)
+        RE_GLOBAL(0x00602CCC, u8) = 0;   // g_SettingsClean: every cheat is saved (Cheat_IsSavable)
+#endif
     u8 slot = Cheat_FindCode(code);
     if (slot < 0x23) {
         const char* dash = strchr(code, '-');
@@ -291,6 +295,10 @@ u32 __cdecl Passcode_Remove(const char* code)
         padded[len] = '-';
     padded[10] = 0;   // the original leaves this byte uninitialised
     s8 removed = Cheat_Apply(padded, 1, &hidden);
+#ifdef RE_ENHANCEMENTS
+    if (removed)
+        RE_GLOBAL(0x00602CCC, u8) = 0;
+#endif
     u8 slot = Cheat_FindCode(padded);
     if (slot < 0x23)
         g_PasscodeTextsMod[slot * 11] = 0;

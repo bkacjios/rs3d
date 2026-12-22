@@ -1315,6 +1315,10 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         srcBase = base;
         base = (u32)opkg;
     }
+#ifdef RE_MODERN_RENDERER
+    modern_NotePackage(opkg, compile ? fileBlock->headerSize + 4 : size,
+                       strncmp(name, "imp_stuff/", 10) == 0 || strncmp(name, "pl_crafts/", 10) == 0);
+#endif
     for (s32 i = 0; i < (s32)opkg->numModels; i++) {
         ModelDef* def = &opkg->model[i];
         def->flags = 1;

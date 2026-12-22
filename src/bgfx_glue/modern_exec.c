@@ -198,6 +198,11 @@ static const void* s_noCastObjects[RT_NO_CAST];
 static const void* s_noCastMatrices[RT_NO_CAST_MATRICES];
 static u32 s_noCastObjectCount, s_noCastMatrixCount;
 static u8 s_objectNoCast;   // the matrix loaded is one of them
+// modern_NotePackage, modern_MetalMatrix. The matrices lie side by side in a pool: each has a place of its own here.
+enum { METAL_PACKAGES = 64, METAL_MATRICES = 8192 };
+static struct { uintptr_t from, to; } s_metalPackages[METAL_PACKAGES];
+static const void* s_metalMatrices[METAL_MATRICES];
+static u8 s_anyMetal, s_objectMetal;      // s_objectMetal: the matrix loaded is one of them
 static u8 s_haveNextSun;
 static u8  s_viewHasCamera, s_noCast;   // s_noCast: the polygons drawn cast no shadow (terrain's skirts)
 static u8  s_terrain;                   // the polygons drawn are terrain (a heightmap): painted with its own shading
@@ -336,6 +341,115 @@ static s32 RtGroup(void)
 
 static void LightsChanged(void) { s_lightVersion++; }
 
+// ---- reflections (ModernOptions.reflections) ----
+
+static u8  s_shine;                       // for this frame
+static u8  s_skyOpen;                     // nothing solid is drawn yet: what is at a fixed depth is the sky
+static f32 s_skySum[5][4];                // the frame's: ground, then the sky by height; [3] how many
+static f32 s_surround[5][3];              // their slow means
+static u8  s_surroundKnown[5];
+
+// The inverse of the 3 x 3 in rows m; 0 if it has none.
+static int Invert3(const f32* m, f32 out[9])
+{
+    const f32 co[9] = {m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
+                       m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5],
+                       m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]};
+    const f32 det = m[0] * co[0] + m[1] * co[3] + m[2] * co[6];
+    if (!(fabsf(det) > 1e-18f))
+        return 0;
+    for (int k = 0; k < 9; k++)
+        out[k] = co[k] / det;
+    return 1;
+}
+
+// The last texels of a row of lights: the turn from the object's space to the world in rows, each with a coordinate of the
+// eye in the object's space. The second texel's y says that they are there.
+static void PackEye(f32* row)
+{
+    static const f32 same[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    f32 inv[9], cam[9];
+    if (!s_shine || !s_modelView || !Invert3(s_modelView->m, inv))
+        return;
+    if (!s_viewHasCamera || !Invert3(s_viewLens, cam))
+        memcpy(cam, same, sizeof cam);
+    const f32 *m = s_modelView->m, t[3] = {s_modelView->t.x, s_modelView->t.y, s_modelView->t.z};
+    f32* out = row + LIGHT_GPU_EYE * 4;
+    for (int k = 0; k < 3; k++) {
+        for (int j = 0; j < 3; j++)
+            out[k * 4 + j] = cam[k * 3] * m[j] + cam[k * 3 + 1] * m[3 + j] + cam[k * 3 + 2] * m[6 + j];
+        out[k * 4 + 3] = -(inv[k * 3] * t[0] + inv[k * 3 + 1] * t[1] + inv[k * 3 + 2] * t[2]);
+    }
+    row[5] = 1.0f;
+}
+
+// The colour of a polygon of the sky or the ground at some places of it, for s_surround.
+static void NoteSurround(const u16* idx, u32 count, u8 textured, u8 gouraud, int ground)
+{
+    static const f32 at[4][3] = {{0.34f, 0.33f, 0.33f}, {0.8f, 0.1f, 0.1f}, {0.1f, 0.8f, 0.1f}, {0.1f, 0.1f, 0.8f}};
+    for (u32 i = 2; i < count; i++) {
+        const Vert* v[3] = {&s_verts[idx[0] & (MAX_VERTS - 1)], &s_verts[idx[i - 1] & (MAX_VERTS - 1)],
+                            &s_verts[idx[i] & (MAX_VERTS - 1)]};
+        for (int p = 0; p < (ground ? 1 : 4); p++) {
+            f32 dir[3] = {0, 0, 0}, rgb[3] = {0, 0, 0}, tex[3], u = 0, w = 0;
+            for (int c = 0; c < 3; c++) {
+                const u8* col = (const u8*)(gouraud ? &v[c]->tl.color : &g.flatColor);   // b, g, r
+                for (int k = 0; k < 3; k++) {
+                    dir[k] += v[c]->view[k] * at[p][c];
+                    rgb[k] += (f32)col[2 - k] * at[p][c] * (1.0f / 255.0f);
+                }
+                u += v[c]->u * at[p][c];
+                w += v[c]->v * at[p][c];
+            }
+            int bin = 0;
+            if (!ground) {
+                const f32 len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+                const f32 y = s_viewLens[1] * dir[0] + s_viewLens[4] * dir[1] + s_viewLens[7] * dir[2];   // down in the world
+                if (!(len > 0.0f) || y > 0.05f * len)
+                    continue;
+                const f32 up = y < 0.0f ? -y / len : 0.0f;
+                bin = 1 + (int)((up < 1.0f ? up : 1.0f) * 3.0f + 0.5f);
+            }
+            if (textured && g.colorSource &&
+                modern_TexColor(g.texture, (g.uv.uBias + u) * g.uv.uScale, (g.uv.vBias + w) * g.uv.vScale, tex))
+                for (int k = 0; k < 3; k++)
+                    rgb[k] = g.colorSource == 1 ? tex[k] : rgb[k] * tex[k];
+            for (int k = 0; k < 3; k++)
+                s_skySum[bin][k] += rgb[k];
+            s_skySum[bin][3] += 1.0f;
+        }
+    }
+}
+
+// At the end of a frame. Turned from the sky, or a part of it, its colour stays; indoors (no sky, no ground) an even grey.
+static void Surround(f32 out[5][4])
+{
+    static const f32 indoors[5] = {0.10f, 0.18f, 0.26f, 0.34f, 0.40f};
+    f32 any = 0.0f;
+    for (int b = 0; b < 5; b++) {
+        const f32 n = s_skySum[b][3];
+        any += n;
+        for (int k = 0; n > 0.0f && k < 3; k++) {
+            const f32 now = s_skySum[b][k] / n;
+            s_surround[b][k] = s_surroundKnown[b] ? s_surround[b][k] + (now - s_surround[b][k]) * 0.1f : now;
+        }
+        if (n > 0.0f)
+            s_surroundKnown[b] = 1;
+    }
+    for (int b = 0; b < 5; b++) {
+        int from = b;                     // a height not seen yet: as the one below it, or else above
+        while (from > 1 && !s_surroundKnown[from])
+            from--;
+        while (from < 4 && !s_surroundKnown[from])
+            from++;
+        for (int k = 0; k < 3; k++)
+            out[b][k] = any > 0.0f ? (s_surroundKnown[from] ? s_surround[from][k] : 0.0f) : indoors[b];
+        for (int k = 0; b == 0 && any > 0.0f && !s_surroundKnown[0] && k < 3; k++)   // no ground seen: a darker sky
+            out[0][k] = s_surroundKnown[1] ? s_surround[1][k] * 0.4f : 0.0f;
+        out[b][3] = 0.0f;
+    }
+}
+
 // The row with the lights as they are now; -1 if there is no room (the CPU lights then).
 static s32 LightRow(void)
 {
@@ -346,8 +460,10 @@ static s32 LightRow(void)
     if (!s_lightRows)
         s_lightRows = malloc(MODERN_LIGHT_ROWS * LIGHT_GPU_TEXELS * 4 * sizeof *s_lightRows);
     if (s_lightRows && s_lightRowCount < MODERN_LIGHT_ROWS &&
-        light_PackForGpu(s_lightRows + s_lightRowCount * LIGHT_GPU_TEXELS * 4))
+        light_PackForGpu(s_lightRows + s_lightRowCount * LIGHT_GPU_TEXELS * 4)) {
+        PackEye(s_lightRows + s_lightRowCount * LIGHT_GPU_TEXELS * 4);
         s_row = (s32)s_lightRowCount++;
+    }
     return s_row;
 }
 
@@ -661,6 +777,11 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
     // A shadow caster counts off screen too.
     const int solid = g.blend == BLEND_OFF;
+    if (s_shine) {
+        s_skyOpen = 0;
+        if (s_terrain)
+            NoteSurround(idx, count, textured, gouraud, 1);
+    }
     const s32 group = s_rtView && solid ? RtGroup() : -2;
     if (group >= 0 && !g.alphaTest && !s_noCast && !s_objectNoCast)   // see-through texels would need the texture: they cast no shadow
         for (u32 i = 2; i < count; i++)
@@ -699,6 +820,10 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         s_lens[2] = s_projection->m[14] / (s_projection->m[5] * key.pixel[2]);
         s_lens[3] = key.pixel[3];
     }
+    key.shiny = !s_shine || !solid ? 0 : s_polyRow >= 0 ? 1 : s_objectMetal && !g.alphaTest && !s_terrain ? 2 : 0;
+    if (key.shiny)
+        for (int k = 0; k < 3; k++)   // y is down in the world
+            key.up[k] = s_viewHasCamera ? -s_viewLens[k * 3 + 1] : k == 1 ? -1.0f : 0.0f;
     key.shadowed = (u8)(group + 1 > 0 ? (group + 1) | (s_terrain ? 0x80 : 0) : 0);
     f32 view[4][3];
     D3DTLVERTEX t[4];
@@ -733,6 +858,8 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 
 static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
+    if (s_shine && s_skyOpen && g.fixedDepth && g.blend == BLEND_OFF && s_viewHasCamera)
+        NoteSurround(idx, count, textured, gouraud, 0);
     if (g.fixedDepth)
         ClipPoly(idx, count, textured, gouraud);
     else
@@ -745,6 +872,8 @@ static void DrawQuad(const u16* v, u8 textured, u8 gouraud)
         GpuPoly(v, 4, textured, gouraud);
         return;
     }
+    if (s_shine && s_skyOpen && g.blend == BLEND_OFF && s_viewHasCamera)
+        NoteSurround(v, 4, textured, gouraud, 0);
     // A clipped quad is two triangles, as in the original.
     u8 code = 0;
     for (int i = 0; i < 4; i++)
@@ -1120,7 +1249,7 @@ static void BeginView(void)
     light_InitPool();
     LightsChanged();
     s_rtView = s_lightMode >= MODERN_LIGHT_RAYTRACED;
-    s_needView = s_rtView || s_frameAo || s_frameFog;
+    s_needView = s_rtView || s_frameAo || s_frameFog || s_shine;
     s_viewGroup = -1;
     s_viewHasSun = 0;
     s_viewReach = s_viewDark = 0.0f;
@@ -1202,6 +1331,9 @@ void modern_RtNoteCamera(const HalMatrix* camera)
     if (!camera) {   // the frame list is done with, drawn or not
         s_cameraCount = 0;
         s_noCastObjectCount = s_noCastMatrixCount = 0;
+        if (s_anyMetal)
+            memset(s_metalMatrices, 0, sizeof s_metalMatrices);
+        s_anyMetal = 0;
         return;
     }
     if (s_cameraCount < RT_CAMERAS) {
@@ -1213,6 +1345,38 @@ void modern_RtNoteCamera(const HalMatrix* camera)
     }
     s_haveNextSun = 0;
     s_cameraCount++;
+}
+
+void modern_NotePackage(const void* block, u32 size, int metal)
+{
+    const uintptr_t from = (uintptr_t)block, to = from + size;
+    int place = -1;
+    for (int i = 0; i < METAL_PACKAGES; i++) {
+        if (s_metalPackages[i].from < to && from < s_metalPackages[i].to)   // that one is gone, its memory used again
+            s_metalPackages[i].from = s_metalPackages[i].to = 0;
+        if (!s_metalPackages[i].to)
+            place = i;
+    }
+    if (metal && place >= 0) {
+        s_metalPackages[place].from = from;
+        s_metalPackages[place].to = to;
+    }
+}
+
+int modern_IsMetal(const void* object)
+{
+    for (int i = 0; i < METAL_PACKAGES; i++)
+        if ((uintptr_t)object >= s_metalPackages[i].from && (uintptr_t)object < s_metalPackages[i].to)
+            return 1;
+    return 0;
+}
+
+static u32 MetalPlace(const void* m) { return (u32)((uintptr_t)m / sizeof(HalMatrix)) % METAL_MATRICES; }
+
+void modern_MetalMatrix(const void* modelView)
+{
+    s_metalMatrices[MetalPlace(modelView)] = modelView;
+    s_anyMetal = 1;
 }
 
 void modern_RtNoCast(const void* object)
@@ -1384,7 +1548,10 @@ u8 modern_RenderFrame(u8* dl)
     s_frameAo = 0;
     s_frameFog = MODERN_FOG_ORIGINAL;
 #endif
-    s_needView = s_frameAo || s_frameFog;
+    s_shine = g_modernOptions.reflections && s_lightMode >= MODERN_LIGHT_PIXEL;
+    s_skyOpen = 1;
+    memset(s_skySum, 0, sizeof s_skySum);
+    s_needView = s_frameAo || s_frameFog || s_shine;
     s_lensArea = 0;
     memset(s_lens, 0, sizeof s_lens);
     s_viewOrdinal = 0;
@@ -1435,6 +1602,9 @@ u8 modern_RenderFrame(u8* dl)
             s_modelView = *(HalMatrix**)(p + 4);
             s_object = (s_object + 1) & 0xffffff;   // exact in a float
             s_objectNoCast = 0;
+            if (s_shine)                  // the eye is somewhere else in the new object's space
+                LightsChanged();
+            s_objectMetal = s_shine && s_anyMetal && s_metalMatrices[MetalPlace(s_modelView)] == s_modelView;
             for (u32 i = 0; i < s_noCastMatrixCount; i++)
                 if (s_noCastMatrices[i] == s_modelView)
                     s_objectNoCast = 1;
@@ -1679,6 +1849,7 @@ done:;
         modern_RtSunMap(&rt);
     rt.ao = s_lens[0] != 0.0f ? s_frameAo : MODERN_AO_OFF;
     memcpy(rt.lens, s_lens, sizeof rt.lens);
+    Surround(rt.surround);
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
     if (RtStatsOn())
         RtStatsFrame(statsGathered - statsStart, statsBuilt - statsGathered, StatsNow() - statsBuilt,

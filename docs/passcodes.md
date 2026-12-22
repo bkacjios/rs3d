@@ -49,7 +49,9 @@ Codes without a mark are published ones. Effects are read from the code, not tri
 - ² guessed: a word or name that gives the checksum; the original may be spelled otherwise
 - ³ made up: letters that give the checksum; the original is not known
 - ⁴ candidate from the search, less certain than ¹
-- "saved": kept in the saved settings; the other codes last until the game is quit.
+- "saved": kept in the saved settings; the other codes last until the game is quit. With `RE_ENHANCEMENTS` every code is
+  saved with the pilot until it is taken off the list, but for those that start something: 4, 5, 15 (`CHICKEN`), 21
+  (the credits) and 25.
 - Entries 7..18 are exclusive: entering one clears the other eleven.
 - The original PC 1.0 code for the car is `KOELSCH___`, which cannot be typed: the box fills up with `-`, not `_`. With
   `RE_FIXES`, `KOELSCH` works.

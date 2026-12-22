@@ -65,7 +65,8 @@ enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LI
 enum { MODERN_AO_OFF, MODERN_AO_SSAO, MODERN_AO_HBAO, MODERN_AO_GTAO, MODERN_AOS };
 enum { MODERN_FOG_ORIGINAL, MODERN_FOG_DISTANCE, MODERN_FOGS };     // original: by the depth; distance: from the eye
 // samples: 0 (off), 2, 4 or 8. The level editor knows the first three (editor_ui.cpp): new ones go at the end.
-typedef struct ModernOptions { u8 samples, filter, lighting, ao, fog; } ModernOptions;
+// reflections: highlights and the level's sky on what the game's lights light per pixel (game_fs.sh's shine).
+typedef struct ModernOptions { u8 samples, filter, lighting, ao, fog, reflections; } ModernOptions;
 extern ModernOptions g_modernOptions;
 enum { FAR_VIEW_TILES = 6000 };                         // world_load.c: the tile cache in the editor, for its Far view
                                                         // (the game's: 2048)
@@ -103,6 +104,9 @@ typedef struct ModernDraw {
     u8  clipSpace;            // the vertices are in clip space (vs_game.sc), not in pixels
     u8  shadowed;             // ray-traced sun shadows of group (shadowed & 0x7f) - 1 fall on it (modern_rt.c); 0 none;
                               // 0x80: it is terrain, which other terrain does not shadow
+    u8  shiny;                // highlights and reflections (ModernOptions.reflections): 1 lit per pixel, 2 metal with its
+                              // light painted in
+    f32 up[3];                // shiny: the world's up in view space
     f32 pixel[4];             // clip space: pixel x = x / w * [0] + [1], pixel y = y / w * [2] + [3]
     f32 fogZ[4];              // clip space: z where the fog starts, 255 / (its end - start); fog "distance": the
                               // distance from the eye where it starts, 1 / (its end - start), 0: by the depth
@@ -110,6 +114,7 @@ typedef struct ModernDraw {
 } ModernDraw;
 
 u8   modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale);   // 0: no such texture
+int  modern_TexColor(u16 tex, f32 u, f32 v, f32 rgb[3]);           // the texel there, 0..1; 0: no such texture
 u16  modern_TexBind(u16 tex);              // render thread: the bgfx handle; uploads a changed texture
 void modern_TexDestroyPending(void);                               // render thread
 // What vs_game.sc gets: the Direct3D 6 vertex, and for lighting on the GPU the position and normal in the object's space and
@@ -165,6 +170,7 @@ typedef struct ModernRt {
 #endif
     // Not only for the ray tracing: what the frame's post passes need (modern_dev.c's Shade).
     u8  ao;                            // MODERN_AO_*: ambient occlusion in screen space
+    f32 surround[5][4];                // what metal reflects: the ground's colour, the sky's at the horizon, 1/3, 2/3, up
     f32 lens[4];                       // the largest 3D view's: view x / z = (pixel x - lens[1]) * lens[0], y the same
                                        // with lens[3] and lens[2]; lens[0] 0: none
 } ModernRt;
@@ -181,6 +187,11 @@ void modern_RtSetReach(int group, f32 reach, f32 dark);   // only what is nearer
 void modern_RtNoCast(const void* object);   // this frame the model casts no sun shadows (it takes them): the hangar's room
 int  modern_RtIsNoCast(const void* object);
 void modern_RtNoCastMatrix(const void* modelView);   // hal_DrawNodeList: a part of such a model is drawn with this matrix   // only what is nearer shadows the group (ModernRt.reach)
+// Reflections on models whose light is painted in (enemy craft, walkers, turrets): a package's memory, metal or not
+// (Model_LoadPackage), and the matrix a part of such a model is drawn with this frame (hal_DrawNodeList).
+void modern_NotePackage(const void* block, u32 size, int metal);
+int  modern_IsMetal(const void* object);
+void modern_MetalMatrix(const void* modelView);
 int  modern_RtHasSun(int group);
 // View space, into the newest group. front: 1 or -1, the side (b - a) x (c - a) points to, or the other, is the only one
 // that casts (a culled polygon is not drawn from behind: a ground decal does not shadow the ground dipping under it); 0

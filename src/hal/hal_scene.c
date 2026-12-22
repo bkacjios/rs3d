@@ -204,6 +204,9 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
 #ifdef RE_MODERN_RENDERER
             if (noCast)
                 modern_RtNoCastMatrix(&g_halMatrixPoolCur[0]);
+            if (g_modernOptions.reflections &&
+                modern_IsMetal(node->objects->flags & HALOBJ_INSTANCE ? node->objects->source : node->objects))
+                modern_MetalMatrix(&g_halMatrixPoolCur[0]);
 #endif
             for (HalObject* obj = node->objects; obj; obj = obj->next) {
                 if (!ok) // an earlier object failed: stop (ok is already 0)

@@ -1179,7 +1179,7 @@ void RequestLevel(int level)
 }
 
 extern "C" volatile int modern_rtDebug, modern_noFog;   // bgfx_glue/modern_dev.c
-extern "C" struct EdModernOptions { unsigned char samples, filter, lighting; } g_modernOptions;   // bgfx_glue/modern.h
+extern "C" struct EdModernOptions { unsigned char samples, filter, lighting, ao, fog, reflections; } g_modernOptions;   // bgfx_glue/modern.h
 extern "C" void modern_SetOptionValue(int what, unsigned v);
 extern "C" int windowed_Display(void);
 extern "C" int windowed_CanSwitchMode(void);
@@ -1211,6 +1211,8 @@ void SettingsMenu()
         ImGui::TextDisabled("Used when a level loads (Level menu, or Play).");
         ImGui::EndMenu();
     }
+    if (ImGui::MenuItem("Reflections", nullptr, g_modernOptions.reflections != 0))   // needs lighting per pixel or finer
+        modern_SetOptionValue(17, !g_modernOptions.reflections);                     // OPTION_REFLECTIONS
     if (ImGui::BeginMenu("Texture filtering")) {
         static const char* filters[] = {"Original", "Smooth (mipmaps)", "Anisotropic 16x"};
         for (unsigned i = 0; i < 3; i++)

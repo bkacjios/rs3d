@@ -46,7 +46,16 @@ void hmap_Shutdown(void) {}
 void __fastcall hmap_BuildGrid(const s8* a, const u8* b, const u8* c, const f32* d, u32 e, u32 f)
 { (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; }
 s32 __cdecl hmap_GenerateGrid(s16 a, f32 b, f32 c, f32 d) { (void)a; (void)b; (void)c; (void)d; return 0; }
-void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) { (void)m; *out = *p; }
+void __fastcall hal_Mtx44MulMtx(HalMatrix44* p, HalMatrix* m, HalMatrix44* out) {   // p after m
+    HalMatrix44 o;
+    const f32 t[3] = {m->t.x, m->t.y, m->t.z};
+    for (int r = 0; r < 4; r++) {
+        for (int c = 0; c < 3; c++)
+            o.m[r * 4 + c] = p->m[r * 4] * m->m[c] + p->m[r * 4 + 1] * m->m[3 + c] + p->m[r * 4 + 2] * m->m[6 + c];
+        o.m[r * 4 + 3] = p->m[r * 4] * t[0] + p->m[r * 4 + 1] * t[1] + p->m[r * 4 + 2] * t[2] + p->m[r * 4 + 3];
+    }
+    *out = o;
+}
 void windowed_Resize(u32 w, u32 h) { (void)w; (void)h; }
 void windowed_Pace(void) {}
 int pad_IsSelected(void) { return 0; }
@@ -58,6 +67,8 @@ int ds_DeviceInUse(void) { return -1; }
 f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out) { (void)x; (void)z; (void)cache; (void)out; return 0; }
 // For lighting on the GPU: an ambient light of 0.25 and a directional one of 0.5 straight along the normals (0, 0, 1).
 static int s_lights;
+static const f32 (*s_meshVerts)[3], (*s_meshNormals)[3];   // instead of the two below
+static f32 s_sunGoes[3] = {0, 0, 1};
 static f32 s_litVerts[3][3], s_litNormals[1][3] = {{0, 0, 1}};
 int light_PackForGpu(f32* out)
 {
@@ -68,14 +79,14 @@ int light_PackForGpu(f32* out)
     out[4] = 2;                                   // lights
     out[20] = out[21] = out[22] = 0.25f;          // ambient: type 0, colour
     out[24] = 1;                                  // directional
-    out[34] = 1;                                  // dir 0, 0, 1
+    memcpy(out + 32, s_sunGoes, sizeof s_sunGoes);
     out[36] = out[37] = out[38] = 0.5f;
     return 1;
 }
 void light_GpuArrays(const void** v, u8* vf, const void** n, u8* nf)
 {
-    *v = s_lights ? s_litVerts : NULL;
-    *n = s_lights ? s_litNormals : NULL;
+    *v = !s_lights ? NULL : s_meshVerts ? (const void*)s_meshVerts : s_litVerts;
+    *n = !s_lights ? NULL : s_meshNormals ? (const void*)s_meshNormals : s_litNormals;
     *vf = *nf = 1;
 }
 int windowed_Display(void) { return 0; }
@@ -107,6 +118,7 @@ static void Op(u8 op, u8 b1, u8 b2, u8 b3) { const u8 c[4] = {op, b1, b2, b3}; P
 static void OpPtr(u8 op, void* p) { Op(op, 0, 0, 0); Put(&p, 4); }
 
 static HalMatrix44 s_proj = {.m = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+static HalMatrix s_still = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}};
 
 static void View(int fog, int point)   // a view more in the list
 {
@@ -122,7 +134,7 @@ static void View(int fog, int point)   // a view more in the list
     Op(DLOP_CULL, 0, 0, 0);
     Op(DLOP_BLEND, 0, 0, 0);
     OpPtr(DLOP_PROJECTION, &s_proj);
-    OpPtr(DLOP_LOAD_MATRIX, &s_proj);
+    OpPtr(DLOP_LOAD_MATRIX, &s_still);
 }
 
 static void Begin(int fog, int point)
@@ -288,9 +300,283 @@ static void GroundShadows(void)
     modern_ShadeFree(&shade);
 }
 
+// Reflections: a grey and a red ball under a sky, pale at the horizon and blue above, the sun from the upper left behind the
+// eye. With them the grey one has a highlight and the sky on its top, the red one (paint) much less; without, neither.
+extern volatile f32 modern_gpuMs;
+static u8 s_ball[2][2][H][W][3];   // [red][reflections]
+static void Balls(int bench)   // bench: the GPU's time for them instead, at the size set
+{
+    enum { RINGS = 24, SEGS = 32 };
+    static f32 v[(RINGS + 1) * (SEGS + 1)][3], n[(RINGS + 1) * (SEGS + 1)][3];
+    static HalMatrix identity = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}};
+    static HalMatrix44 lens = {.m = {1, 0, 0, 0, 0, 1.6f, 0, 0, 0, 0, 1 / 200.0f, -0.1f / 200.0f, 0, 0, 1, 0}};
+    static const f32 bands[4] = {-60, -30, -12, 0};   // y is down
+    static const u32 sky[4] = {0xffc05020u, 0xffd08040u, 0xffe0c0a0u, 0xffe8e0e0u};   // a, b, g, r
+    static f32 dome[3][4][3];
+    for (int i = 0; i <= RINGS; i++)
+        for (int k = 0; k <= SEGS; k++) {
+            const f32 a = 3.14159265f * (f32)i / RINGS, b = 6.2831853f * (f32)k / SEGS;
+            const f32 d[3] = {sinf(a) * cosf(b), -cosf(a), sinf(a) * sinf(b)};
+            for (int c = 0; c < 3; c++) {
+                n[i * (SEGS + 1) + k][c] = -d[c];   // inward, as the game's
+                v[i * (SEGS + 1) + k][c] = d[c] * 1.5f + (c == 2 ? 5.0f : 0.0f);
+            }
+        }
+    for (int b = 0; b < 3; b++)
+        for (int c = 0; c < 4; c++) {
+            dome[b][c][0] = c & 1 ? 80.0f : -80.0f;
+            dome[b][c][1] = bands[b + (c >> 1)];
+            dome[b][c][2] = 40;
+        }
+    const u8 lighting = g_modernOptions.lighting;
+    g_modernOptions.lighting = MODERN_LIGHT_PIXEL;
+    s_sunGoes[0] = 0.508f, s_sunGoes[1] = 0.609f, s_sunGoes[2] = 0.609f;
+    s_meshVerts = v, s_meshNormals = n;
+    for (int red = 0; red < 2; red++)
+        for (int on = 0; on < 2; on++) {
+            g_modernOptions.reflections = (u8)on;
+            double sum = 0;
+            for (int frame = 0; frame < (bench ? 90 : 1); frame++) {
+            modern_RtNoteCamera(&identity);
+            Begin(0, 0);
+            OpPtr(DLOP_PROJECTION, &lens);
+            OpPtr(DLOP_LOAD_MATRIX, &identity);
+            Op(DLOP_DEPTH, 0, 0, 0);
+            Op(DLOP_MATERIAL, 0, 0, 0);
+            for (int b = 0; b < 3; b++) {
+                const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = dome[b], .count = 4};
+                Put(&c, sizeof c);
+                const HalDLTri t[2] = {{.op = DLOP_TRI_G, .polyFlags = 0x12, .v = {0, 1, 2}, .rgba = {sky[b], sky[b], sky[b + 1]}},
+                                       {.op = DLOP_TRI_G, .polyFlags = 0x12, .v = {1, 3, 2}, .rgba = {sky[b], sky[b + 1], sky[b + 1]}}};
+                Put(t, sizeof t);
+            }
+            const HalDLRenderMode solid = {.op = DLOP_RENDER_MODE, .flags = 0};
+            Put(&solid, sizeof solid);
+            Op(DLOP_DEPTH, 1, 1, 0);
+            Op(DLOP_LIGHTING, 1, 0, 0);
+            const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = v, .count = (RINGS + 1) * (SEGS + 1)};
+            Put(&c, sizeof c);
+            s_lights = 1;
+            const u32 paint = red ? 0xff2020d0u : 0xffb0b0b0u;
+            for (int i = 0; i < RINGS; i++)
+                for (int k = 0; k < SEGS; k++) {
+                    const u16 a = (u16)(i * (SEGS + 1) + k), b = (u16)(a + SEGS + 1), a1 = (u16)(a + 1), b1 = (u16)(b + 1);
+                    const HalDLTri t[2] = {{.op = DLOP_TRI_G, .polyFlags = 0x70, .v = {a, a1, b}, .n = {a, a1, b}, .rgba = {paint, paint, paint}},
+                                           {.op = DLOP_TRI_G, .polyFlags = 0x70, .v = {a1, b1, b}, .n = {a1, b1, b}, .rgba = {paint, paint, paint}}};
+                    Put(t, sizeof t);
+                }
+            Op(DLOP_LIGHTING, 0, 0, 0);
+            Show();
+            s_lights = 0;
+            modern_RtNoteCamera(NULL);
+            if (frame >= 30)
+                sum += modern_gpuMs;
+            }
+            if (bench) {
+                printf("%s: %s ball, reflections %s %.2f ms\n", s_api, red ? "red" : "grey", on ? "on" : "off", sum / 60);
+                continue;
+            }
+            Lock(0);
+            for (int i = 0; i < W * H; i++) {
+                const u16 q = *(u16*)((u8*)s_fb.pixels + (i / W + TOP) * s_fb.pitch + i % W * 2);
+                u8* p = s_ball[red][on][i / W][i % W];
+                p[0] = (u8)((q >> 11) * 255 / 31), p[1] = (u8)((q >> 5 & 63) * 255 / 63), p[2] = (u8)((q & 31) * 255 / 31);
+            }
+            modern_UnlockFrameBuffer();
+        }
+    s_meshVerts = s_meshNormals = NULL;
+    s_sunGoes[0] = s_sunGoes[1] = 0, s_sunGoes[2] = 1;
+    g_modernOptions.reflections = 0;
+    g_modernOptions.lighting = lighting;
+    if (bench)
+        return;
+    // the highlight: its normal halfway between the sun and the eye; the top, near its edge; beside the ball
+    const u8 *g0 = s_ball[0][0][78][141], *g1 = s_ball[0][1][78][141], *r0 = s_ball[1][0][78][141], *r1 = s_ball[1][1][78][141];
+    const u8 *t0 = s_ball[0][0][56][160], *t1 = s_ball[0][1][56][160];
+    const struct { const char* what; int ok; } checks[] = {
+        {"grey ball has a highlight", g1[1] > g0[1] + 40},
+        {"red ball has a weaker one", r1[1] > r0[1] && r1[1] - r0[1] < (g1[1] - g0[1]) / 2},
+        {"the blue sky on the grey ball's top", t1[2] - t0[2] > t1[0] - t0[0] + 6},
+        {"the sky itself stays", !memcmp(s_ball[0][0][20], s_ball[0][1][20], sizeof s_ball[0][0][20])},
+    };
+    for (u32 i = 0; i < sizeof checks / sizeof *checks; i++) {
+        s_checks++;
+        s_bad += !checks[i].ok;
+        if (!checks[i].ok)
+            printf("%s: reflections: %s  WRONG (%d,%d,%d to %d,%d,%d; red %d to %d; top %d,%d to %d,%d)\n", s_api, checks[i].what, g0[0],
+                   g0[1], g0[2], g1[0], g1[1], g1[2], r0[1], r1[1], t0[0], t0[2], t1[0], t1[2]);
+    }
+    FILE* f = getenv("BALLS_PICTURE") ? fopen(getenv("BALLS_PICTURE"), "wb") : NULL;
+    if (f) {   // off and on, grey above red
+        fprintf(f, "P6 %d %d 255\n", W * 2, H * 2);
+        for (int y = 0; y < H * 2; y++)
+            for (int on = 0; on < 2; on++)
+                fwrite(s_ball[y / H][on][y % H], 1, W * 3, f);
+        fclose(f);
+    }
+}
+
+// modern_driver <api> models <out.ppm> <file>...: models (textures and triangles) from three
+// sides, a row each, without reflections and with them, under Balls' sky and in the sun: to look at.
+typedef struct { f32 pos[3], normal[3], uv[2]; u8 rgba[4]; } FileVert;
+static void Models(const char* out, char** files, int count)
+{
+    enum { MOST = 0x1000, SIDES = 3 };
+    static f32 v[MOST][3], n[MOST][3];
+    static HalMatrix identity = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}}, turn;
+    static HalMatrix44 lens = {.m = {1.6f, 0, 0, 0, 0, 2.56f, 0, 0, 0, 0, 1 / 200.0f, -0.1f / 200.0f, 0, 0, 1, 0}};
+    static const f32 bands[4] = {-60, -30, -12, 4};
+    static const u32 sky[4] = {0xffa06038u, 0xffb08050u, 0xffc8b098u, 0xffd0c8c0u};
+    static f32 dome[3][4][3], ground[4][3] = {{-80, 4, 39}, {80, 4, 39}, {-80, 60, 39}, {80, 60, 39}};
+    for (int b = 0; b < 3; b++)
+        for (int c = 0; c < 4; c++)
+            dome[b][c][0] = c & 1 ? 80.0f : -80.0f, dome[b][c][1] = bands[b + (c >> 1)], dome[b][c][2] = 40;
+    u8* sheet = calloc(1, (size_t)W * SIDES * 2 * H * count * 3);
+    g_modernOptions.lighting = MODERN_LIGHT_DYNAMIC;
+    for (int k = 0; k < count; k++) {
+        FILE* f = fopen(files[k], "rb");
+        if (!f)
+            continue;
+        s32 textures = 0, batches = 0, total = 0;
+        fread(&textures, 4, 1, f);
+        for (int i = 0; i < textures; i++) {
+            s32 size[2];
+            fread(size, 4, 2, f);
+            u8* px = malloc((size_t)size[0] * size[1] * 3);
+            fread(px, 3, (size_t)size[0] * size[1], f);
+            u8* mips[8] = {px};
+            g_halMaterials[10 + i].texture = modern_TexCreate(0xffff, mips, NULL, (u16)size[0], (u16)size[1],
+                                                              HALTEX_RGBA32 | HALTEXF_SINGLELEVEL, 1, 0, NULL);
+            free(px);
+        }
+        static FileVert fv[MOST];
+        static s32 batch[256][3];   // texture, back faces are not drawn, vertices
+        fread(&batches, 4, 1, f);
+        for (int i = 0; i < batches && i < 256; i++) {
+            fread(batch[i], 4, 3, f);
+            if (total + batch[i][2] > MOST)
+                batch[i][2] = 0;
+            fread(fv + total, sizeof *fv, (size_t)batch[i][2], f);
+            total += batch[i][2];
+        }
+        fclose(f);
+        f32 lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, half = 0;
+        for (int i = 0; i < total; i++)
+            for (int c = 0; c < 3; c++) {
+                lo[c] = fminf(lo[c], fv[i].pos[c]);
+                hi[c] = fmaxf(hi[c], fv[i].pos[c]);
+            }
+        for (int c = 0; c < 3; c++)
+            half = fmaxf(half, (hi[c] - lo[c]) * 0.5f);
+        for (int i = 0; i < total; i++)
+            for (int c = 0; c < 3; c++) {
+                v[i][c] = (fv[i].pos[c] - (lo[c] + hi[c]) * 0.5f) / half;
+                n[i][c] = fv[i].normal[c];
+            }
+        s_meshVerts = v, s_meshNormals = n;
+        for (int side = 0; side < SIDES; side++) {
+            static const f32 yaws[SIDES] = {0.6f, 2.5f, 4.0f}, pitches[SIDES] = {0.35f, 0.5f, -0.3f};
+            const f32 cy = cosf(yaws[side]), sy = sinf(yaws[side]), cp = cosf(pitches[side]), sp = sinf(pitches[side]);
+            const f32 m[9] = {cy, 0, sy, sp * sy, cp, -sp * cy, -cp * sy, sp, cp * cy};
+            memcpy(turn.m, m, sizeof m);
+            turn.t.x = turn.t.y = 0, turn.t.z = 2.9f;
+            const f32 goes[3] = {0.508f, 0.609f, 0.609f};
+            for (int c = 0; c < 3; c++)
+                s_sunGoes[c] = m[c] * goes[0] + m[3 + c] * goes[1] + m[6 + c] * goes[2];
+            for (int on = 0; on < 2; on++) {
+                g_modernOptions.reflections = (u8)on;
+                modern_RtNoteCamera(&identity);
+                Begin(0, 0);
+                OpPtr(DLOP_PROJECTION, &lens);
+                OpPtr(DLOP_LOAD_MATRIX, &identity);
+                Op(DLOP_DEPTH, 0, 0, 0);
+                Op(DLOP_MATERIAL, 0, 0, 0);
+                u8 sun[0x5c] = {DLOP_LIGHT, 1};
+                sun[4 + 8] = 1;
+                memcpy(sun + 4 + 0x18, goes, sizeof goes);
+                Put(sun, sizeof sun);
+                for (int b = 0; b < 4; b++) {
+                    const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = b < 3 ? dome[b] : ground, .count = 4};
+                    Put(&c, sizeof c);
+                    const u32 c0 = b < 3 ? sky[b] : 0xff406070u, c1 = b < 3 ? sky[b + 1] : 0xff406070u;
+                    const HalDLTri t[2] = {{.op = DLOP_TRI_G, .polyFlags = 0x12, .v = {0, 1, 2}, .rgba = {c0, c0, c1}},
+                                           {.op = DLOP_TRI_G, .polyFlags = 0x12, .v = {1, 3, 2}, .rgba = {c0, c1, c1}}};
+                    Put(t, sizeof t);
+                }
+                const HalDLRenderMode solid = {.op = DLOP_RENDER_MODE, .flags = 0};
+                Put(&solid, sizeof solid);
+                Op(DLOP_DEPTH, 1, 1, 0);
+                Op(DLOP_LIGHTING, 1, 0, 0);
+                modern_MetalMatrix(&turn);
+                OpPtr(DLOP_LOAD_MATRIX, &turn);
+                const HalDLVertices c = {.op = DLOP_VERTICES, .isFloat = 1, .verts = v, .count = (u32)total};
+                Put(&c, sizeof c);
+                s_lights = 1;
+                for (int i = 0, at = 0; i < batches; at += batch[i++][2]) {
+                    Op(DLOP_CULL, (u8)batch[i][1], 0, 0);
+                    if (batch[i][0] >= 0) {
+                        Texture((u16)(10 + batch[i][0]), 2, 0);
+                    } else {
+                        Op(DLOP_MATERIAL, 0, 0, 0);
+                    }
+                    for (int j = at; j < at + batch[i][2]; j += 3) {
+                        const FileVert* q = fv + j;
+                        const int lit = q->normal[0] != 0 || q->normal[1] != 0 || q->normal[2] != 0;
+                        HalDLTriTex t = {.tri = {.op = batch[i][0] >= 0 ? DLOP_TRI_GT : DLOP_TRI_G, .polyFlags = lit ? 0x70 : 0x30,
+                                                 .v = {(u16)j, (u16)(j + 1), (u16)(j + 2)}, .n = {(u16)j, (u16)(j + 1), (u16)(j + 2)}}};
+                        for (int c1 = 0; c1 < 3; c1++) {
+                            memcpy(&t.tri.rgba[c1], q[c1].rgba, 4);
+                            memcpy(t.uv[c1], q[c1].uv, 8);
+                        }
+                        Put(&t, batch[i][0] >= 0 ? sizeof t : sizeof t.tri);
+                    }
+                }
+                Op(DLOP_LIGHTING, 0, 0, 0);
+                Show();
+                s_lights = 0;
+                modern_RtNoteCamera(NULL);
+                Lock(0);
+                for (int i = 0; i < W * H; i++) {
+                    const u16 q = *(u16*)((u8*)s_fb.pixels + (i / W + TOP) * s_fb.pitch + i % W * 2);
+                    u8* p = sheet + (((size_t)k * H + i / W) * W * SIDES * 2 + (side * 2 + on) * W + i % W) * 3;
+                    p[0] = (u8)((q >> 11) * 255 / 31), p[1] = (u8)((q >> 5 & 63) * 255 / 63), p[2] = (u8)((q & 31) * 255 / 31);
+                }
+                modern_UnlockFrameBuffer();
+            }
+        }
+        for (int i = 0; i < textures; i++)
+            modern_TexFree(g_halMaterials[10 + i].texture);
+        printf("%s: %d vertices\n", files[k], total);
+    }
+    FILE* o = fopen(out, "wb");
+    if (o) {
+        fprintf(o, "P6 %d %d 255\n", W * SIDES * 2, H * count);
+        fwrite(sheet, 3, (size_t)W * SIDES * 2 * H * count, o);
+        fclose(o);
+    }
+    free(sheet);
+}
+
+// modern_driver <api> page <file>: the video page (video_P.slb) with our options, to the file's name + ".out".
+static int Page(const char* path)
+{
+    FILE* f = fopen(path, "rb");
+    static char text[0x80000];
+    const size_t size = f ? fread(text, 1, sizeof text, f) : 0;
+    char* out = modern_EditVideoPage(text, (u32)size);
+    char name[MAX_PATH];
+    snprintf(name, sizeof name, "%s.out", path);
+    FILE* o = out ? fopen(name, "wb") : NULL;
+    printf("page: %s\n", out ? "edited" : "NOT edited");
+    if (o) {
+        fputs(out, o);
+        fclose(o);
+    }
+    return !out;
+}
+
 // modern_driver <api> bench: the GPU's time for a picture of 3840 x 2160 with 8x antialiasing, a floor with 400 boxes
 // (4800 triangles) on it, by the kind of lighting.
-extern volatile f32 modern_gpuMs;
 static void Bench(void)
 {
     static HalMatrix identity = {.m = {1, 0, 0, 0, 1, 0, 0, 0, 1}};
@@ -380,8 +666,20 @@ int main(int argc, char** argv)
     if (n < 0 || !modern_Init(W, H, 16, TOP, BOTTOM, 0, list.ddrawDevice[n]))
         return 1;
     modern_TexInit();
+    if (argc > 4 && strcmp(argv[2], "models") == 0) {
+        Models(argv[3], argv + 4, argc - 4);
+        modern_TexFreeAll();
+        modern_Shutdown();
+        return 0;
+    }
+    if (argc > 3 && strcmp(argv[2], "page") == 0) {
+        const int bad = Page(argv[3]);
+        modern_Shutdown();
+        return bad;
+    }
     if (argc > 2 && strcmp(argv[2], "bench") == 0) {
         Bench();
+        Balls(1);
         modern_TexFreeAll();
         modern_Shutdown();
         return 0;
@@ -487,6 +785,7 @@ int main(int argc, char** argv)
     modern_Flip();
 
     // fog at a real depth, worked out by the GPU: halfway from its start to its end, half the fog colour
+    g_modernOptions.fog = MODERN_FOG_ORIGINAL;       // whatever this PC has saved
     modern_SetFogRange(1, 0.32f);                    // view z 1..101, which is z 0..1
     Begin(1, 1);
     {
@@ -714,6 +1013,7 @@ int main(int argc, char** argv)
     modern_UnlockFrameBuffer();
 
     GroundShadows();
+    Balls(0);
 
     // antialiasing: pixels between the two colours along a slanted edge, none without it
     static const f32 slant[3][3] = {{-1, -0.9f, 0.5f}, {1, 0.8f, 0.5f}, {-1, 0.8f, 0.5f}};

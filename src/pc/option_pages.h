@@ -42,6 +42,7 @@ enum { OPTION_AO = 11, OPTION_FOG = 12 };               // modern_options.c: MOD
 enum { OPTION_FULL_MODELS = 13 };                       // RE_ENHANCEMENTS, here: 0 or 1
 enum { OPTION_AUDIO_DEVICE = 14 };                      // RE_ENHANCEMENTS, here: its text; set: the next device
 enum { OPTION_AUDIO_RESTART = 15 };                     // 1: the device picked is not the one in use until a restart
+enum { OPTION_REFLECTIONS = 17 };                       // modern_options.c: 0 or 1
 enum { OPTION_PAD_DEVICE = 16 };                        // RE_ENHANCEMENTS, here: its text; set: the next pad
 enum { OPTION_KEYBOARD = 17 };                          // RE_S30: s30/s30_input.c; 0: no keyboard, 1: typed, 2: cancelled
 int  option_Get(int what, unsigned* out);

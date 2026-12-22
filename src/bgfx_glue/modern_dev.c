@@ -89,6 +89,7 @@ static bgfx_frame_buffer_handle_t s_sunTarget;
 static bgfx_dynamic_vertex_buffer_handle_t s_sunVerts;
 static int s_haveSunMap;
 static bgfx_uniform_handle_t s_uSunMap, s_uSunMapSet, s_uSunAxes, s_uSunTiles, s_uSunTile, s_uSunDepth;
+static bgfx_uniform_handle_t s_uSurround, s_uUp;   // ModernRt.surround, ModernDraw.up
 static f32 s_heightMax, s_heightMin;
 static bgfx_texture_handle_t s_color[2], s_depth;
 static bgfx_texture_handle_t s_mask, s_blurTex[2];   // the shadows' darkness (fs_scene.sc), blurred across and down
@@ -192,7 +193,12 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
     if (modern_rtDebug < 0)
         modern_rtDebug = getenv("RE_RT_DEBUG") ? atoi(getenv("RE_RT_DEBUG")) : 0;
     const int debug = modern_rtDebug;
-    const f32 lightMode[4] = {s_lightMode, (f32)debug, 0, 0};
+    const f32 lightMode[4] = {s_lightMode, (f32)debug, d ? (f32)d->shiny : 0.0f, 0};
+    if (d && d->shiny) {
+        const f32 up[4] = {d->up[0], d->up[1], d->up[2], 0};
+        bgfx_set_uniform(s_uSurround, s_rt.surround, 5);
+        bgfx_set_uniform(s_uUp, up, 1);
+    }
     bgfx_set_uniform(s_uLightMode, lightMode, 1);
     bgfx_set_texture(1, s_uLights, s_lightTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
     int group = d && (d->shadowed & 0x7f) && s_rt.texels ? (d->shadowed & 0x7f) - 1 : -1;
@@ -517,6 +523,8 @@ static int StartApi(const struct Api* api)
     s_programSun = bgfx_create_program(bgfx_create_shader(bgfx_copy(api->vsSun, api->vsSunSize)),
                                        bgfx_create_shader(bgfx_copy(api->fsSun, api->fsSunSize)), true);
     s_haveSunMap = 0;
+    s_uUp = bgfx_create_uniform("u_up", BGFX_UNIFORM_TYPE_VEC4, 1);
+    s_uSurround = bgfx_create_uniform("u_surround", BGFX_UNIFORM_TYPE_VEC4, 5);
     s_uSunMap = bgfx_create_uniform("s_sunMap", BGFX_UNIFORM_TYPE_SAMPLER, 1);
     s_uSunMapSet = bgfx_create_uniform("u_sunMap", BGFX_UNIFORM_TYPE_VEC4, 1);
     s_uSunAxes = bgfx_create_uniform("u_sunAxes", BGFX_UNIFORM_TYPE_VEC4, 3);
