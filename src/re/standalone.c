@@ -23,8 +23,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
 {
     // The MSVC start-up sets the x87 to 53-bit precision (_setdefaultprecision), the MinGW one to 64-bit. Windows
     // starts new threads with 53 bits, as the original relies on.
+#ifdef __i386__
     const unsigned short cw = 0x27f;
     __asm__ volatile("fldcw %0" : : "m"(cw));
+#endif
     re_Log("rogue: standalone EXE (pid %lu)", GetCurrentProcessId());
 #ifdef RE_ENHANCEMENTS
     // Windows' display scaling: real pixels, so that the resolutions and the full screen are the monitor's own.

@@ -30,7 +30,11 @@
 #define k_snapEpsilon       RE_GLOBAL(0x005C0398, double)  // 1e-7
 #define k_radToDeg          RE_GLOBAL(0x005C03A0, f32)
 
+#ifdef __i386__
 RE_FUNC(0x00568130, double, __stdcall, hal_Atan2, (f32 y, f32 x));  // radians
+#else   // Math_Atan2 returns f32: not the same register as a double's here
+RE_FUNC(0x00568130, f32, __stdcall, hal_Atan2, (f32 y, f32 x));
+#endif
 RE_FUNC(0x0056E970, u8, __fastcall, hal_UncacheObject, (void* obj));
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\object.c";

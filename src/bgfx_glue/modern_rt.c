@@ -317,7 +317,11 @@ static void BuildGroup(u32 first, u32 end)
 // the camera moves.
 void modern_RtSunMap(ModernRt* rt)
 {
+#ifdef RE_S30
+    f32 half[MODERN_SUN_TILES] = {4.0f, 28.0f};
+#else
     f32 half[MODERN_SUN_TILES] = {3.0f, 12.0f, 40.0f, 120.0f};   // on a level
+#endif
     s32 best = -1;
     u32 most = 0;
     rt->sunGroup = -1;

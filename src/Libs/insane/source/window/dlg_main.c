@@ -105,7 +105,7 @@ s32 __cdecl Dlg_MessageBox(const GuiColors *colors, const char *title, const cha
     MOUSE_SLOT(3)();
     va_list ap;
     va_start(ap, fmt);
-    Dlg_Vsprintf(text, fmt, ap);
+    Dlg_Vsprintf(text, fmt, *(void**)&ap);   // va_list is a struct on ARM
     va_end(ap);
     btnH = Gui_MaxTextWidth(btnH, btn1);
     btnH = Gui_MaxTextWidth(btnH, btn2);

@@ -9,7 +9,18 @@
 #endif
 #include <windows.h>
 #include <string.h>
+#ifdef __i386__
 #include <x86intrin.h>
+#else
+#include <time.h>
+// No time stamp counter to read (ARM): a nanosecond clock, so gsys_MeasureCpuMHz finds 1000 MHz.
+static unsigned long long __rdtsc(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (unsigned long long)ts.tv_sec * 1000000000ull + (unsigned long long)ts.tv_nsec;
+}
+#endif
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));

@@ -127,7 +127,11 @@ enum { MODERN_LIGHT_ROWS = 1024 };        // sets of lights in a frame; beyond t
 enum { MODERN_RT_MAX_TRIS = 0x20000, MODERN_RT_WIDTH = 2048, MODERN_RT_TEXELS = MODERN_RT_WIDTH * 512, MODERN_RT_GROUPS = 8 };
 // Lighting "dynamic": the shadow map of one group, the level's. MODERN_SUN_TILES squares, each around the eye and wider than
 // the one before, 2 x 2 in one picture.
+#ifdef RE_S30
+enum { MODERN_SUN_TILES = 2, MODERN_SUN_TILE = 512 };   // s30/s30_dev.c: a picture each
+#else
 enum { MODERN_SUN_TILES = 4, MODERN_SUN_TILE = 1536 };
+#endif
 typedef struct ModernRt {
     const f32* texels;        // NULL: no shadows this frame
     u32 texelCount, triBase;  // triBase: texel of the first triangle
@@ -156,6 +160,9 @@ typedef struct ModernRt {
     f32 sunAxes[12];                   // view space -> x, y across the map, z toward the sun
     f32 sunTiles[MODERN_SUN_TILES][4]; // middle x, y, half the side, the side of a texel
     f32 sunDepth[2];                   // the least and the greatest z
+#ifdef RE_S30
+    f32 sunLens[3];                    // the terrain's clip space x, y, w -> view space x, y, z
+#endif
     // Not only for the ray tracing: what the frame's post passes need (modern_dev.c's Shade).
     u8  ao;                            // MODERN_AO_*: ambient occlusion in screen space
     f32 lens[4];                       // the largest 3D view's: view x / z = (pixel x - lens[1]) * lens[0], y the same

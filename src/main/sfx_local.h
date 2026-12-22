@@ -41,7 +41,7 @@ RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cac
 RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, void* out));
 RE_FUNC(0x004C359B, void, __cdecl, Flash_Spawn, (f32* pos, f32 scale, void* color));
 RE_FUNC(0x004885F3, void, __cdecl, Shadow_CreateDecal, (f32 x, f32 z, f32 halfWidth, f32 halfLength, u16 type));
-RE_FUNC(0x004C3534, void, __cdecl, Fireball_SpawnEx, (f32* pos, f32 a, f32 b, f32 c));
+RE_FUNC(0x004C3534, void, __cdecl, Fireball_SpawnEx, (f32* pos, f32 size, f32 growth, const u8* colour));
 RE_FUNC(0x004C300B, void, __cdecl, Explosion_Spawn, (f32* pos, f32 scale));
 RE_FUNC(0x00414437, u8, __cdecl, CraftFx_ExplosionRumble, (void* listener, f32* pos, f32 a, f32 radius, f32 b));
 

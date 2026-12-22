@@ -165,6 +165,14 @@ static int RealSize(s32 width, s32 height, s32* realW, s32* realH)
         return 0;
 #endif
     }
+#ifdef RE_S30
+    // The screen is smaller than the menus' 640x480: only the rooms in 3D are drawn in its size, and so to its sides.
+    if (s_wide && window && w * 3 > h * 4) {
+        *realW = w;
+        *realH = h;
+        return 1;
+    }
+#endif
     if (w <= width || h < height)        // never smaller than what the menu was made for
         return 0;
     if (s_wide && w * 3 > h * 4) {

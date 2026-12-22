@@ -78,7 +78,8 @@ static LayerPoolItem* FindItem(LayerPool* pool, FontLayer* layer)
 // 0043a922
 void __cdecl LayerPool_SetVisible(LayerPool* pool, FontLayer* layer, u8 visible)
 {
-    if (LayerPoolItem* item = FindItem(pool, layer))
+    LayerPoolItem* item = FindItem(pool, layer);
+    if (item)
         item->visible = visible;
 }
 RE_HOOK(0x0043A922, LayerPool_SetVisible);

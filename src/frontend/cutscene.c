@@ -1126,8 +1126,12 @@ RE_HOOK(0x004312AE, Cutscene_LoadCraftModel);
 RE_FUNC(0x0046F820, void, __cdecl, Model_InitSystem, (void));
 RE_FUNC(0x0056EA60, u8, __fastcall, hal_EnableFog, (u8 on));
 RE_FUNC(0x004D7BE6, void, __cdecl, World_Init, (u32 worldId));
-RE_FUNC(0x004D8A8C, void, __cdecl, World_SetDetail, (f32 a, f32 b));
-RE_FUNC(0x004D8A7F, void, __cdecl, World_SetVar6507f4, (f32 v));
+RE_FUNC(0x004D8A8C, void, __cdecl, World_SetDetailBits, (u32 a, u32 b));
+RE_FUNC(0x004D8A7F, void, __cdecl, World_SetVar6507f4Bits, (u32 v));
+// world.c stores them as they come: the floats' bits, in integer registers as on x86's stack
+static u32 FloatBits(f32 f) { u32 u; memcpy(&u, &f, 4); return u; }
+#define World_SetDetail(a, b) World_SetDetailBits(FloatBits(a), FloatBits(b))
+#define World_SetVar6507f4(v) World_SetVar6507f4Bits(FloatBits(v))
 RE_FUNC(0x0046DB96, u16, __cdecl, Obj_Create, (void* handler, void* params, u16 flags, s8 priority));
 RE_FUNC(0x004D4FC6, s32, __cdecl, World_Handler, (void* obj, s16 msg, void* data));
 Backdrop* __cdecl Cutscene_CreateBackdrop(const char* name, u16 w, u16 h, s8 mode);

@@ -86,15 +86,18 @@ RE_HOOK(0x005532F0, Text_Register);
 // @ 0x0055334c  Text_Config: tag 1 = (foreign font type, file name); 0-terminated tag list
 s32 __cdecl Text_Config(s32 tag, ...)
 {
-    s32 *arg = (s32 *)(&tag + 1);
+    va_list ap;   // (tag, type, name) triples; the original walks the stack from &tag
+    va_start(ap, tag);
     while (tag != 0) {
-        if (tag != 1)
+        if (tag != 1) {
+            va_end(ap);
             return -1;
-        g_textForeignFontType = arg[0];
-        strcpy(g_textForeignFontName, (const char *)(uintptr_t)arg[1]);
-        tag = arg[2];
-        arg += 3;
+        }
+        g_textForeignFontType = va_arg(ap, s32);
+        strcpy(g_textForeignFontName, va_arg(ap, const char *));
+        tag = va_arg(ap, s32);
     }
+    va_end(ap);
     return 0;
 }
 RE_HOOK(0x0055334C, Text_Config);

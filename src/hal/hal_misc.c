@@ -21,6 +21,7 @@ typedef long double x87;
 #define g_degToRadHalf RE_GLOBAL(0x005e2e68, f32)
 #define g_two          RE_GLOBAL(0x005e2e6c, f32)
 
+#ifdef __i386__
 static inline x87 x87_sin(x87 a)
 {
     x87 r;
@@ -41,6 +42,12 @@ static inline x87 x87_sqrt(x87 a)
     __asm__("fsqrt" : "=t"(r) : "0"(a));
     return r;
 }
+#else
+// No x87 (ARM): the C library's, in the widest type there is.
+static inline x87 x87_sin(x87 a) { return __builtin_sinl(a); }
+static inline x87 x87_cos(x87 a) { return __builtin_cosl(a); }
+static inline x87 x87_sqrt(x87 a) { return __builtin_sqrtl(a); }
+#endif
 
 // 005682e0: out = a * b. Both inputs are copied first, so out may alias a or b.
 void __fastcall hal_MtxMul(HalMatrix* a, HalMatrix* b, HalMatrix* out)
@@ -262,26 +269,33 @@ f32 __fastcall hal_VecLength(HalVec3* v)
 }
 RE_HOOK(0x00568A50, hal_VecLength);
 
+// What the callers declare is f32. In st(0) it is the same register as an x87 value; elsewhere it is not (ARM: s0, d0).
+#ifdef __i386__
+typedef x87 x87_ret;
+#else
+typedef f32 x87_ret;
+#endif
+
 // 00568a80: no zero-length check (divides by 0 like the original).
 // Returns the length: the original leaves it (unrounded) in st(0), and ~150 callers store it.
-x87 __fastcall hal_VecNormalize(HalVec3* v)
+x87_ret __fastcall hal_VecNormalize(HalVec3* v)
 {
     x87 len = x87_sqrt((x87)v->z * v->z + (x87)v->y * v->y + (x87)v->x * v->x);
     v->x = (f32)(v->x / len);
     v->y = (f32)(v->y / len);
     v->z = (f32)(v->z / len);
-    return len;
+    return (x87_ret)len;
 }
 RE_HOOK(0x00568A80, hal_VecNormalize);
 
 // 00568ac0: returns the length in st(0), as hal_VecNormalize.
-x87 __fastcall hal_VecNormalizeTo(HalVec3* out, HalVec3* in)
+x87_ret __fastcall hal_VecNormalizeTo(HalVec3* out, HalVec3* in)
 {
     x87 len = x87_sqrt((x87)in->z * in->z + (x87)in->y * in->y + (x87)in->x * in->x);
     out->x = (f32)(in->x / len);
     out->y = (f32)(in->y / len);
     out->z = (f32)(in->z / len);
-    return len;
+    return (x87_ret)len;
 }
 RE_HOOK(0x00568AC0, hal_VecNormalizeTo);
 
@@ -425,6 +439,7 @@ RE_HOOK(0x00568D10, hal_QuatMul);
 // Quirk kept: when a.b is close to -1 (opposite quaternions) the original builds the orthogonal
 // quaternion (-a.y, a.x, -a.w, a.z) into out and blends towards it with sin() over a quarter
 // turn, and the w component of out is left as a.z (it is not blended).
+#ifdef __i386__
 static inline x87 crt_CIacos(x87 x)
 {
     x87 r;
@@ -432,6 +447,9 @@ static inline x87 crt_CIacos(x87 x)
                      : "eax", "ecx", "edx", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)", "memory", "cc");
     return r;
 }
+#else
+static inline x87 crt_CIacos(x87 x) { return __builtin_acosl(x); }
+#endif
 
 void __fastcall hal_QuatSlerp(HalQuat* a, HalQuat* b, f32 t, HalQuat* out)
 {

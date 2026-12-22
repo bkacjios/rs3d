@@ -1,7 +1,9 @@
 // Native Linux build: kernel objects and waiting, critical sections, threads, multimedia timers, time, memory.
 #include "linux.h"
 
+#if defined(__GLIBC__)
 #include <execinfo.h>
+#endif
 #include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
@@ -330,8 +332,10 @@ void WINAPI DeleteCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_destroy(
 
 void linux_SetFpu(void)
 {
+#ifdef __i386__
     const uint16_t cw = 0x27f;
     __asm__ volatile("fldcw %0" : : "m"(cw));
+#endif
 }
 
 static void ThreadEnded(void* arg)
@@ -716,7 +720,11 @@ USHORT WINAPI RtlCaptureStackBackTrace(ULONG skip, ULONG count, void** frames, U
 {
     (void)hash;
     void* all[64];
+#if defined(__GLIBC__)
     const int n = backtrace(all, 64);
+#else
+    const int n = 0;   // musl has no backtrace()
+#endif
     USHORT out = 0;
     for (int i = (int)skip + 1; i < n && out < count; i++)
         frames[out++] = all[i];

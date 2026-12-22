@@ -28,12 +28,16 @@ f32 __fastcall hal_VecNormalize(HalVec3* v);
 #define g_lightArg5         RE_GLOBAL(0x006d2714, void*)
 #define g_lightNormalsFloat RE_GLOBAL(0x006d2718, u8)
 
+#ifdef __i386__
 static inline long double x87_cos(long double a)
 {
     long double r;
     __asm__("fcos" : "=t"(r) : "0"(a));
     return r;
 }
+#else
+static inline long double x87_cos(long double a) { return __builtin_cosl(a); }
+#endif
 
 // 00581e50: vertex/normal arrays for the next light_ShadeVertices (Gouraud/lit meshes). The *Float flags
 // say whether the arrays hold f32 xyz (12 bytes) or s16 xyz + pad (8 bytes, scaled by 1/256-ish). Stack args.

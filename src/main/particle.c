@@ -235,9 +235,13 @@ RE_HOOK(0x00474B52, Particle_InitParams);
 // results that differ in the last bit.
 static f32 SqrtF(f32 x)
 {
+#ifdef __i386__
     long double r;
     __asm__("fsqrt" : "=t"(r) : "0"((long double)x));
     return (f32)r;
+#else
+    return (f32)__builtin_sqrt((double)x);
+#endif
 }
 
 #define POOL ((Particle*)g_particlePool)

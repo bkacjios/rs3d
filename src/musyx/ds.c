@@ -246,12 +246,14 @@ RE_HOOK(0x0059756E, ds_MixTick);
 // 005977cc: single precision FPU for the mixing thread
 void __cdecl ds_InitThreadFPU(void)
 {
+#ifdef __i386__
     __asm__ volatile("fninit");
     u16 cw;
     __asm__ volatile("fnstcw %0" : "=m"(cw));
     g_dsFpuControlWord = (g_dsFpuControlWord & 0xffff0000u) | cw;
     g_dsFpuControlWord &= 0xfffffcff;
     __asm__ volatile("fldcw %0" : : "m"(*(u16*)&g_dsFpuControlWord));
+#endif
 }
 RE_HOOK(0x005977CC, ds_InitThreadFPU);
 

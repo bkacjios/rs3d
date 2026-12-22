@@ -554,11 +554,16 @@ static char* EditAudioPage(const char* file, u32 size)
 #ifdef RE_ENHANCEMENTS
 // The joystick page names the buttons of an Xbox-style pad (pad_IsSelected) A, B, X, Y, LB and so on, its hat the D-pad and
 // its axes the sticks and triggers, instead of "BUTTON 3" or "X AXIS": short and in capitals like those, the boxes are narrow. The script asks GetGameData(100, OPTION_PAD).
+#ifdef RE_S30   // the pad's buttons go by their place (sdl/input.c), and these are the labels there
+#define PAD_FACE_NAMES "\"B\",\"A\",\"Y\",\"X\""
+#else
+#define PAD_FACE_NAMES "\"A\",\"B\",\"X\",\"Y\""
+#endif
 static const PageEdit s_joystickEdits[] = {
     {"// Displays or hides the objects on the screen.\n"
      "long enableThings",
      "// The names of an Xbox-style pad's buttons, D-pad and axes, when one is selected (GetGameData 100, 7).\n"
-     "long pad_button_names[12]={\"A\",\"B\",\"X\",\"Y\",\"LB\",\"RB\",\"BACK\",\"START\",\n"
+     "long pad_button_names[12]={" PAD_FACE_NAMES ",\"LB\",\"RB\",\"BACK\",\"START\",\n"
      "      \"L CLICK\",\"R CLICK\",\"LT\",\"RT\"};\n"
      "long pad_axis_names[10]={\n"
      "      CONTROLLER_AXIS_X,         \"L X AXIS\",\n"

@@ -7,6 +7,10 @@
 #include "main/game.h"
 #include <string.h>
 #include "pc/option_pages.h"
+#ifdef RE_S30
+void s30_AskField(char* text, int max, int passcode);   // s30/s30_input.c
+int  s30_FieldResult(void);
+#endif
 
 #define g_Settings       RE_GLOBAL(0x007035E0, ProfileSettings)
 #define g_SettingsClean  RE_GLOBAL(0x00602CCC, u8)           // cleared by every write that is not a roster command
@@ -57,7 +61,17 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
 {
 #ifdef RE_OPTION_PAGES
     if (category == OPTION_CATEGORY)
+#ifdef RE_S30
+    {
+        if (a == OPTION_KEYBOARD) {
+            *out = (u32)s30_FieldResult();
+            return 0;
+        }
         return option_Get(a, out);
+    }
+#else
+        return option_Get(a, out);
+#endif
 #endif
     ProfileSettings* st = &g_Settings;
     if (category == 9) {
@@ -191,7 +205,17 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
 {
 #ifdef RE_OPTION_PAGES
     if (category == OPTION_CATEGORY)
+#ifdef RE_S30
+    {
+        if (a == OPTION_KEYBOARD) {   // value: the field's text, b: its longest, c: a passcode
+            s30_AskField((char*)value, b, c != 0);
+            return 0;
+        }
         return option_Set(a, (s32)value);
+    }
+#else
+        return option_Set(a, (s32)value);
+#endif
 #endif
     if (category != 6 && category != 7)
         g_SettingsClean = 0;

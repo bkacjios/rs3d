@@ -275,7 +275,7 @@ RE_HOOK(0x004839D9, Sfx_SpawnGroundImpact);
 // 004844ce: fire ball at pos; with `persistent` also a long-lived smoke object that follows objId.
 void __cdecl Sfx_SpawnBurningWreck(HalVec3* pos, u16 objId, f32 size, u8 persistent)
 {
-    if (pos) Fireball_SpawnEx(&pos->x, size, size * 2.0f, 0.0f);
+    if (pos) Fireball_SpawnEx(&pos->x, size, size * 2.0f, NULL);
     if (persistent) {
         struct { f32 a; f32 size; u16 objId; u16 pad; } p = {0.6f, size, objId, 0};
         Obj_Create(SFX_WRECKSMOKE_HANDLER, &p, 4, 0xa);

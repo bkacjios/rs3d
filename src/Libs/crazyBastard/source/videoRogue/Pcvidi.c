@@ -4,6 +4,7 @@
 // Everything in Pcvidi.c is rewritten here: module plumbing, surface lock, sprite layer
 // (004e5e00..004e758a), blits, grab, palette, brightness, gamma and the pixel copy routines.
 // Sprite and blit argument lists come from the disassembly (Ghidra output for these has stack garbage).
+#include <stdarg.h>
 #include <windows.h>
 
 #include "re/hook.h"
@@ -106,14 +107,17 @@ RE_HOOK(0x004E7640, Video_Register);
 // Tag list, 0-terminated. 1: value for g_videoConfigParam (handed to Video_Init, which ignores it).
 s32 __cdecl Video_Config(s32 tag, ...)
 {
-    s32 *arg = (s32 *)(&tag + 1);
+    va_list ap;   // (tag, value) pairs; the original walks the stack from &tag
+    va_start(ap, tag);
     while (tag != 0) {
-        if (tag != 1)
+        if (tag != 1) {
+            va_end(ap);
             return -1;
-        g_videoConfigParam = *arg;
-        tag = arg[1];
-        arg += 2;
+        }
+        g_videoConfigParam = va_arg(ap, s32);
+        tag = va_arg(ap, s32);
     }
+    va_end(ap);
     return 0;
 }
 RE_HOOK(0x004E7696, Video_Config);

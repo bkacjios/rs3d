@@ -1,6 +1,7 @@
 // INSANE "Blocky16" SMUSH frame decoder (FLOBDEC=insane_blocky16, chunk tag 'Bl16') and the
 // generic bitmap blit / pixel format conversion routines that live in the same object file.
 // Original: F:\btm\INSANE\source\FLOBJECT\D_bloc16.c. Format: decomp/docs/smush.md section 5.
+#include <stdarg.h>
 #include "re/hook.h"
 #include "Libs/insane/source/ANIMATE/video.h"
 
@@ -111,19 +112,24 @@ RE_HOOK(0x0052C5A0, Bl16_Register);
 // Tag list terminated by 0. 1: set the blit hook, 2: read it, 3: read the last shown bitmap.
 s32 __cdecl Bl16_Config(s32 tag, ...)
 {
-    void **arg = (void **)(&tag + 1);
+    // (tag, value) pairs. The original walks the stack from &tag; va_arg does the same on any ABI.
+    va_list ap;
+    va_start(ap, tag);
     while (tag != 0) {
+        void *arg = va_arg(ap, void *);
         if (tag == 1)
-            g_bl16BlitHook = (Bl16BlitFn)*arg;
+            g_bl16BlitHook = (Bl16BlitFn)arg;
         else if (tag == 2)
-            *(Bl16BlitFn *)*arg = g_bl16BlitHook;
+            *(Bl16BlitFn *)arg = g_bl16BlitHook;
         else if (tag == 3)
-            *(InsaneBitmap **)*arg = g_bl16LastBitmap;
-        else
+            *(InsaneBitmap **)arg = g_bl16LastBitmap;
+        else {
+            va_end(ap);
             return -1;
-        tag = *(s32 *)(arg + 1);
-        arg += 2;
+        }
+        tag = va_arg(ap, s32);
     }
+    va_end(ap);
     return 0;
 }
 RE_HOOK(0x0052C5E1, Bl16_Config);

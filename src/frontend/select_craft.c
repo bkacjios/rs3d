@@ -10,7 +10,12 @@
 // shadows: the crafts on the floor (they hover up to 3.35 over it, 3.6 along the light), not the roofs of the bays. Its
 // shadows take 55% of the light: the floor is darker than the terrain the shadows' brightness follows elsewhere.
 static const f32 s_hangarSun[3] = {0.35f, 1.0f, 0.25f};
+#ifdef RE_S30   // shadows fall on terrain only (s30/s30_dev.c): the hangar keeps the game's own
+#define HANGAR_SUN() ((void)s_hangarSun)
+#define modern_RtShadows() 0
+#else
 #define HANGAR_SUN() modern_RtNoteSun(s_hangarSun, 5.0f, 0.55f)
+#endif
 #else
 #define HANGAR_SUN() ((void)0)
 #endif
@@ -438,7 +443,7 @@ __attribute__((noipa)) void __cdecl Hangar_InitList(u32* list, u16 count, s32 me
 RE_HOOK(0x00446C2D, Hangar_InitList);
 
 RE_FUNC(0x0043D5F5, void, __cdecl, Camera_SplineLookAt, (void* spline, f32* offset, f32* outPos, f32* angles, f32 t));
-RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, u32 unused, f32 t));
+RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, f32 unused, f32 t));
 RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
 RE_FUNC(0x0058AE40, u32, __fastcall, sndCheckEmitter, (void* em));
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pb));
@@ -482,7 +487,7 @@ void __cdecl Hangar_DrawObjects(void)
                     Camera_SplineLookAt(e + 0x1f8, (f32*)(*(u8**)(e + 8) + 0x10), (f32*)(e + 0xc), (f32*)(e + 0x18), t);
                 }
                 Camera_SplineLookAtEx(e + 0x1f8, (f32*)(*(u8**)(e + 8) + 0x10), (f32*)(e + 0xc), (f32*)(e + 0x18),
-                                      *(f32*)(e + 0x20c), *(u32*)(e + 0x3c), t);
+                                      *(f32*)(e + 0x20c), *(f32*)(e + 0x3c), t);
             } else {
                 f32 amp = (i == g_HangarPlayerEntry) ? *(f32*)RE_ADDR(0x005F1A44) : 0.5f;
                 if (flags & 0x400) {
@@ -834,7 +839,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
             f32 l84 = (f32)q;
             f32 t = q > 1.0 ? 1.0f : Math_SmoothStep(l84);
             Camera_SplineLookAtEx(ent + 0x1f8, (f32*)(*(u8**)(ent + 8) + 0x10), (f32*)(ent + 0xc), (f32*)(ent + 0x18),
-                                  *(f32*)(ent + 0x20c), *(u32*)(ent + 0x3c), t);
+                                  *(f32*)(ent + 0x20c), *(f32*)(ent + 0x3c), t);
             if (*(u32*)&t != 0x3f800000)
                 goto after;
         }
@@ -911,7 +916,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
         HD_BITS(RE_ADDR(0x006486A4)) = *(u32*)(ent + 0x10);
         HD_BITS(RE_ADDR(0x006486A8)) = *(u32*)(ent + 0x14);
         Camera_SplineLookAtEx(ent + 0x1f8, (f32*)(*(u8**)(ent + 8) + 0x10), (f32*)(ent + 0xc), (f32*)(ent + 0x18),
-                              *(f32*)(ent + 0x20c), *(u32*)(ent + 0x3c),
+                              *(f32*)(ent + 0x20c), *(f32*)(ent + 0x3c),
                               (f32)(HD_F(Math_SmoothStep((f32)(HD_F(RE_GLOBAL(0x0064840C, f32)) / HD_F(2.0f)))) * HD_F(2.0f)));
         goto after;
     }

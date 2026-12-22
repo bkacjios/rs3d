@@ -79,7 +79,8 @@ RE_HOOK(0x004E8C84, KbdMod_Open);
 void __cdecl KbdMod_Close() { g_KbdModRefs--; }   // 004e8cd9
 RE_HOOK(0x004E8CD9, KbdMod_Close);
 
-void __cdecl KbdMod_Startup() { KbdMod_Open(); }   // 004e89b1
+// LecModule.Startup: nonzero fails. The original returns what KbdMod_Open left in EAX, 0 (a void here read r0 on ARM).
+s32 __cdecl KbdMod_Startup() { return KbdMod_Open(); }   // 004e89b1
 RE_HOOK(0x004E89B1, KbdMod_Startup);
 
 void __cdecl KbdMod_Shutdown() { KbdMod_Close(); }   // 004e89bb

@@ -211,8 +211,8 @@ __attribute__((noinline)) s32 __cdecl Train_AimGun_A(GameObj* obj, s32 sub);
 __attribute__((noinline)) s32 __cdecl Train_AimGun_B(GameObj* obj, s32 sub);
 __attribute__((noinline)) s32 __cdecl Train_AimGun_C(GameObj* obj);
 __attribute__((noinline)) s32 __cdecl Train_AimGun_E(GameObj* obj);
-RE_FUNC(0x00402672, void, __cdecl, AiGun_Setup, (void* gun, s32 period, s32 pause, s32 shots, s32 variance, void* callback,
-                                                   f32 e, f32 f, s32 coneDeg));
+RE_FUNC(0x00402672, void, __cdecl, AiGun_Setup, (void* gun, f32 period, f32 pause, f32 shots, f32 variance, void* callback,
+                                                   f32 e, f32 f, f32 coneDeg));
 #define kTrainCannonSpeed 50.0f
 
 // 0x004B2421: AI reset. `user` is the train's block at ai+0x1a8 (move speed +0xc, tracking speed +8, flash timers
@@ -251,8 +251,8 @@ __attribute__((noinline)) void __cdecl Train_OnAiReset(GameObj* obj, u8* user)
                     ((void*)(Train_AimGun_A)), 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], 15.0f, 0);
         Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
                     ((void*)(Train_AimGun_B)), 1, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], 15.0f, 0);
-        AiGun_Setup(user + 0xb4, *(s32*)(a + 0x108), *(s32*)(a + 0x10c), *(s32*)(a + 0x110), *(s32*)(a + 0x114),
-                    ((void*)(Train_AimGun_C)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0);
+        AiGun_Setup(user + 0xb4, *(f32*)(a + 0x108), *(f32*)(a + 0x10c), *(f32*)(a + 0x110), *(f32*)(a + 0x114),
+                    ((void*)(Train_AimGun_C)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0.0f);
         VarAt(u8, vars, 0xfc) = 3;
         VarAt(u8, vars, 0xfd) = 0;
         g_TrainSpeechTimeA = 0.0f;
@@ -268,8 +268,8 @@ __attribute__((noinline)) void __cdecl Train_OnAiReset(GameObj* obj, u8* user)
                     ((void*)(Train_AimGunCallback0)), 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], 15.0f, 0);
         Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
                     ((void*)(Train_AimGunCallback1)), 1, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], 15.0f, 0);
-        AiGun_Setup(user + 0xb4, *(s32*)(a + 0x108), *(s32*)(a + 0x10c), *(s32*)(a + 0x110), *(s32*)(a + 0x114),
-                    ((void*)(Train_AimGun_E)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0);
+        AiGun_Setup(user + 0xb4, *(f32*)(a + 0x108), *(f32*)(a + 0x10c), *(f32*)(a + 0x110), *(f32*)(a + 0x114),
+                    ((void*)(Train_AimGun_E)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0.0f);
     } else if (type == 3) {
         VarAt(u8, vars, 0xfc) = 3;
         VarAt(u8, vars, 0xfd) = 0;

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#ifdef __i386__
 // 0059e094, 0059e334 (cos, sin): the x87 instruction on the double argument, result left in st(0) with 64 bits of
 // mantissa; 0x27f is the control word they run under. Arguments of 2^63 and more are reduced by pi * 2^62 first.
 static inline uint16_t re_SetCw(uint16_t cw)
@@ -99,6 +100,24 @@ KEEP long double __cdecl re_ceil(double x)
     re_RestoreCw(cw);
     return r;
 }
+
+#else
+// No x87 (ARM): the C library's in double, the widest type there is. The special cases are the CRT's.
+KEEP long double __cdecl re_cos(double x) { return __builtin_cos(x); }
+KEEP long double __cdecl re_sin(double x) { return __builtin_sin(x); }
+KEEP long double __cdecl re_sqrt(double x) { return __builtin_sqrt(x); }
+KEEP long double __cdecl re_CIacos(long double x) { return __builtin_acos((double)x); }
+KEEP long double __cdecl re_fmod(double x, double y)
+{
+    if (y - y != 0.0 || x - x != 0.0 || y == 0.0)
+        return __builtin_nanl("");
+    if (x == 0.0)
+        return 0.0L;
+    return __builtin_fmod(x, y);
+}
+KEEP long double __cdecl re_fabs(double x) { return __builtin_fabs(x); }
+KEEP long double __cdecl re_ceil(double x) { return __builtin_ceil(x); }
+#endif
 
 // 0059f350: median-of-nothing quicksort (middle element as pivot) with a selection sort for 8 or fewer elements. Kept
 // because the order of equal elements depends on it.

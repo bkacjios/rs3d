@@ -974,15 +974,49 @@ static const PageEdit s_navEdits[] = {
      "      if(!joy||time<button_joystickSleepTime) {"},
 };
 
+#ifdef RE_S30
+// The text fields (pilot names, the passcode), rogue\\scripts\\field.s: as a field starts, the S30's own on-screen
+// keyboard asks for the text and the field ends at once with it, or cancelled (GetGameData 100, OPTION_KEYBOARD: 1, 2).
+// 0, no such keyboard: the field goes on as it is.
+static const PageEdit s_fieldEdits[] = {
+    {"long field_noReadTimer;\n", "long field_noReadTimer;\nlong field_typed;\n"},
+    {"      field_stringLength=strlen(field_postCursor);\n",
+     "      SetGameData(100,17,field_maxAllowed,field_caps & FIELD_ENABLE_passcode,field_postCursor);\n"
+     "      GetGameData(100,17,0,0,&field_typed);\n"
+     "      if (field_typed)\n"
+     "      {\n"
+     "         field_exitStatus=(field_typed==1);\n"
+     "         field_doStuffEnding=1;\n"
+     "      }\n"
+     "      field_stringLength=strlen(field_postCursor);\n"},
+};
+#endif
+
+static bool SameName(const char *a, const char *lower)
+{
+    for (; *a && *lower; a++, lower++)
+        if ((*a | 0x20) != (*lower | 0x20))   // the letters, '.' and '_' compare without case
+            return false;
+    return *a == *lower;
+}
+
 // The text to include in place of file f (path): edited, malloc'ed, without \r; NULL: the file as it is.
 static char *Script_EditInclude(const char *path, void *f)
 {
     const char *name = strrchr(path, '\\');
     name = name ? name + 1 : path;
-    static const char want[] = "kev_butn.s";
-    for (s32 j = 0; j < (s32)sizeof want; j++)
-        if ((name[j] | 0x20) != (want[j] | 0x20))   // the letters, '.', '_' and the end compare without case
-            return NULL;
+    const PageEdit *edits = s_navEdits;
+    u32 count = sizeof s_navEdits / sizeof *s_navEdits;
+    const char *what = "menu navigation";
+#ifdef RE_S30
+    if (SameName(name, "field.s")) {
+        edits = s_fieldEdits;
+        count = sizeof s_fieldEdits / sizeof *s_fieldEdits;
+        what = "text field";
+    } else
+#endif
+    if (!SameName(name, "kev_butn.s"))
+        return NULL;
     const s32 len = g_scriptFile->Length(f);
     char *raw = malloc((size_t)len + 1);
     if (raw == NULL)
@@ -999,7 +1033,7 @@ static char *Script_EditInclude(const char *path, void *f)
     if (copy == NULL)
         return text;
     strcpy(copy, text);
-    char *edited = option_EditText(copy, s_navEdits, sizeof s_navEdits / sizeof *s_navEdits, "menu navigation");
+    char *edited = option_EditText(copy, edits, count, what);
     if (edited == NULL)
         return text;   // another version: as it is
     free(text);

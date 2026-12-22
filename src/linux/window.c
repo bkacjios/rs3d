@@ -173,6 +173,10 @@ int windowed_CanSwitchMode(void) { return 1; }
 
 void windowed_SetDisplay(int display)
 {
+#ifdef RE_S30
+    (void)display;
+    return;
+#endif
     s_display = display;
     if (display != DISPLAY_WINDOW)
         s_altEnter = display;
@@ -543,9 +547,11 @@ static void Event(const SDL_Event* e)
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: s_cursorInside = 0; break;
     case SDL_EVENT_DISPLAY_ADDED:
     case SDL_EVENT_DISPLAY_REMOVED: CountDisplays(); break;
+#ifndef RE_S30   // the screen is ours alone: always in front
     case SDL_EVENT_WINDOW_FOCUS_GAINED: Focus(1); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST: Focus(0); break;
     case SDL_EVENT_WINDOW_MINIMIZED: s_minimized = 1; break;
+#endif
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED: s_minimized = 0; break;
     case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: s_fullscreen = 1; break;   // also by the desktop's own shortcut
@@ -621,6 +627,11 @@ int linux_InitWindows(void)
 {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "1");
+#ifdef RE_S30
+    // The screen is s30/s30_kms.c's: SDL only for the gamepad, sound and events, with a window that is not shown.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");   // killall ends the game
+#endif
     SDL_SetAppMetadata("Rogue Squadron 3D", NULL, "rogue_re");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "no display: %s\n", SDL_GetError());
@@ -643,6 +654,14 @@ int linux_InitWindows(void)
         s_modes[s_modeCount++].hz = (int)(modes[i]->refresh_rate + 0.5f);
     }
     SDL_free(modes);
+#ifdef RE_S30
+    s_desktop.w = 480;   // s30_kms.c's screen, landscape
+    s_desktop.h = 320;
+    s_desktop.hz = 60;
+    s_modeCount = 0;
+    s_modes[s_modeCount++] = (typeof(s_desktop)){640, 480, 60};   // what the menus are drawn in
+    s_modes[s_modeCount++] = s_desktop;
+#endif
     if (s_modeCount == 0)
         s_modes[s_modeCount++] = s_desktop;
     re_Log("window: %s, screen %dx%d at %d Hz", SDL_GetCurrentVideoDriver(), s_desktop.w, s_desktop.h, s_desktop.hz);
@@ -700,14 +719,24 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
         CountDisplays();
         u32 w = (u32)s_wantW, h = (u32)s_wantH;
         int maximized = 0;
+#ifdef RE_S30
+        w = 480;
+        h = 320;
+#else
         modern_SavedWindow(&w, &h, &maximized);
+#endif
         s_wantW = (int)w;
         s_wantH = (int)h;
+#ifndef RE_S30
         SDL_SetWindowMinimumSize(s_window, 640, 480);
+#endif
         SizeWindow(NULL);
         if (maximized && !s_fullscreen)
             SDL_MaximizeWindow(s_window);
         UpdateSize();
+#ifdef RE_S30
+        s_focus = 1;
+#endif
     }
     return s_window;
 }
@@ -769,8 +798,10 @@ int WINAPI MessageBoxA(HWND owner, const char* text, const char* title, UINT typ
     (void)owner, (void)type;
     fprintf(stderr, "%s: %s\n", title, text);
     re_Log("%s: %s", title, text);
+#ifndef RE_S30
     if (SDL_IsMainThread())
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, NULL);
+#endif
     return 1;
 }
 
@@ -779,6 +810,11 @@ int WINAPI MessageBoxA(HWND owner, const char* text, const char* title, UINT typ
 
 int windowed_Enabled(void)
 {
+#ifdef RE_S30
+    s_display = DISPLAY_WINDOW;   // the window is the screen: its size goes for the pictures (windowed_ClientSize)
+    s_fullscreen = 0;
+    return 1;
+#endif
     if (s_fullscreen < 0) {
         const char* v = getenv("RE_WINDOWED");
         s_display = !v || !*v ? modern_SavedDisplay(DISPLAY_BORDERLESS) : *v == '0' ? DISPLAY_BORDERLESS : DISPLAY_WINDOW;

@@ -77,7 +77,13 @@ void re_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 //
 // The address must be written as 0x + 8 upper-case digits in RE_HOOK, RE_FUNC and RE_CODE: it is the symbol name.
 #ifdef RE_STANDALONE
+#if defined(__clang__) && !defined(__i386__)
+// clang has no top-level asm with operands: the symbol is an alias of the function, which this file defines before.
+#define RE_HOOK_STR(x) #x
+#define RE_HOOK(addr, fn) extern __typeof__(fn) re_fn_##addr __attribute__((alias(RE_HOOK_STR(fn))));
+#else
 #define RE_HOOK(addr, fn) __asm__(".globl re_fn_" #addr "\n.set re_fn_" #addr ", %cc0" :: "i"(fn));
+#endif
 
 #define RE_FUNC(addr, ret, cc, name, params) \
     extern ret cc name params __asm__("re_fn_" #addr)

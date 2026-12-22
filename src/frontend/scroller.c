@@ -265,7 +265,7 @@ RE_FUNC(0x004715B2, s32, __cdecl, Model_Draw, (void* view, void* inst, void* fra
 RE_FUNC(0x0048C380, void, __cdecl, TexAnim_Init, (s32 count));
 RE_FUNC(0x00414850, void, __cdecl, Glow_LoadTexture, (const char* name));
 RE_FUNC(0x004153E0, void, __cdecl, Glow_Draw, (void* glow, f32* eye, f32 speed));
-RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, u32 unused, f32 t));
+RE_FUNC(0x0043D62A, void, __cdecl, Camera_SplineLookAtEx, (void* spline, f32* offset, f32* outPos, f32* angles, f32 smooth, f32 unused, f32 t));
 f32 __cdecl Frontend_GetFrameDelta(void);
 f32 __cdecl Math_SmoothStep(f32 t);
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
@@ -798,7 +798,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
                     t = 1.0f;
                 hal_MtxSetScale(m, s, s, s);
                 Camera_SplineLookAtEx(slot + 0x74, (f32*)(slot + 0x80), (f32*)(slot + 0x50), (f32*)(slot + 0x5c), 4.0f,
-                                      *(u32*)&s, t);
+                                      s, t);
                 hal_MtxRotateZ(m, *(f32*)(slot + 0x64));
                 hal_MtxRotateX(m, *(f32*)(slot + 0x5c));
                 hal_MtxRotateY(m, *(f32*)(slot + 0x60));

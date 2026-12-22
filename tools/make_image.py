@@ -109,7 +109,7 @@ def main():
                 sys.exit("the icon is %dx%d" % (w, h))
             f.write(icon)
     lines = ["# Made by tools/make_image.py from an original EXE: copyrighted game data, do not publish.",
-             '.section .data.reimage, "aw", @progbits' if elf else '.section .reimage, "dw"', ".balign 4096", ".globl re_image", "re_image:"]
+             '.section .data.reimage, "aw", %progbits' if elf else '.section .reimage, "dw"', ".balign 4096", ".globl re_image", "re_image:"]
 
     def emit(start, size, patches, skip):
         pos = 0
@@ -125,9 +125,9 @@ def main():
     emit(START, len(body), {a: ".long " + w for a, w in words.items()}, 0)
     lines.append(".skip %d" % (END - raw_end))
     if elf:
-        lines += ['.section .rodata.reicon, "a", @progbits', ".balign 4", ".globl re_icon", "re_icon:",
+        lines += ['.section .rodata.reicon, "a", %progbits', ".balign 4", ".globl re_icon", "re_icon:",
                   '.incbin "%s", %d, %d' % (binary, len(body) + len(rbody), len(icon))]
-        lines.append('.section .note.GNU-stack, "", @progbits')
+        lines.append('.section .note.GNU-stack, "", %progbits')
     else:
         lines += ['.section .rsrc, "dw"', ".balign 4", "re_rsrc:"]
         emit(res.VirtualAddress, len(rbody), {a: ".rva re_rsrc+%#x" % o for a, o in rwords.items()}, len(body))

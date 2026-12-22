@@ -33,7 +33,7 @@ void L3d_FreeFarScenery(void);
 u8 __fastcall gsys_SetInputBuffer(u8 kind, void* buffer);   // gsys/gsys_input.c
 
 RE_FUNC(0x0048BA54, u8,   __cdecl,   Speech_IsIdle, ());
-RE_FUNC(0x0047EF53, void, __cdecl,   Fade_Request, (u32* color, u32 arg));
+RE_FUNC(0x0047EF53, void, __cdecl,   Fade_Request, (u32* color, f32 rate));
 RE_FUNC(0x0059DCF0, void, __cdecl,   Assert_Fail, (const char* expr, const char* file, int line));
 RE_FUNC(0x0059DCA0, void, __cdecl,   crt_srand, (u32 seed));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
@@ -98,7 +98,7 @@ void __cdecl GameLoop_ModeQuitFade(f32 dt)
 {
     u32 black = 0xff000000;
     if (g_LoopTimer > 0.5f && g_LoopTimer - dt <= 0.5f)
-        Fade_Request(&black, 0x40000000);
+        Fade_Request(&black, 2.0f);
     g_LoopTimer -= dt;
     if (g_LoopTimer < 0.0f)
         g_LoopFlags |= 0x40;

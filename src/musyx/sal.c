@@ -18,7 +18,9 @@
 #include "re/hook.h"
 #include "musyx/sal_mix.h"
 
+#ifdef __i386__
 #include <cpuid.h>
+#endif
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
@@ -433,9 +435,13 @@ RE_FUNC(0x005A00F0, void, __cdecl, sal_free, (void* p));
 // 00599da2: cpuid(1).EDX bit 23
 uint8_t __cdecl hwCpuHasMMX(void)
 {
+#ifdef __i386__
     unsigned a, b, c, d;
     __cpuid(1, a, b, c, d);
     return (d & 0x800000) != 0;
+#else
+    return 0;   // no MMX: the float mixing path
+#endif
 }
 RE_HOOK(0x00599DA2, hwCpuHasMMX);
 

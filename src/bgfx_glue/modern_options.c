@@ -48,6 +48,16 @@ void modern_LoadOptions(void)
         g_modernOptions.ao = (u8)v;
     if (option_Load("Fog", REG_DWORD, &v, sizeof v) && v < MODERN_FOGS)
         g_modernOptions.fog = (u8)v;
+#ifdef RE_S30
+    // The Mali-400 (s30/s30_dev.c): no antialiasing, lighting on the CPU as the original ("dynamic": with the
+    // models' shadows on the ground), fog by the depth.
+    g_modernOptions.samples = 0;
+    g_modernOptions.filter = g_modernOptions.filter == MODERN_FILTER_ANISOTROPIC ? MODERN_FILTER_MIPMAPS : g_modernOptions.filter;
+    if (g_modernOptions.lighting != MODERN_LIGHT_DYNAMIC)
+        g_modernOptions.lighting = MODERN_LIGHT_ORIGINAL;
+    g_modernOptions.ao = MODERN_AO_OFF;
+    g_modernOptions.fog = MODERN_FOG_ORIGINAL;
+#endif
 }
 
 // The editor's Far view (world/world_pc.c, l3d.c): the terrain as far as the engine can draw it, in its edit mode. Never
@@ -240,6 +250,10 @@ s32 modern_SetOption(s32 what)
         break;
     case OPT_FILTER:
         v = (g_modernOptions.filter + 1u) % MODERN_FILTERS;
+#ifdef RE_S30
+        if (v == MODERN_FILTER_ANISOTROPIC)
+            v = 0;
+#endif
         g_modernOptions.filter = (u8)v;
         option_Save("Filtering", REG_DWORD, &v, sizeof v);
         break;
@@ -247,6 +261,9 @@ s32 modern_SetOption(s32 what)
         v = g_modernOptions.lighting == MODERN_LIGHT_PIXEL ? MODERN_LIGHT_DYNAMIC   // from the plainest to the finest
           : g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC ? MODERN_LIGHT_RAYTRACED
           : g_modernOptions.lighting == MODERN_LIGHT_RAYTRACED ? MODERN_LIGHT_ORIGINAL : g_modernOptions.lighting + 1u;
+#ifdef RE_S30
+        v = g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC ? MODERN_LIGHT_ORIGINAL : MODERN_LIGHT_DYNAMIC;
+#endif
         g_modernOptions.lighting = (u8)v;
         option_Save("Lighting", REG_DWORD, &v, sizeof v);
         break;
@@ -279,7 +296,11 @@ const char* modern_OptionHelp(const char* button)
     if (strcmp(button, "videobox_8") == 0)
         return "Click for a window, a borderless window or full screen.";
     if (strcmp(button, "videobox_9") == 0)
+#ifdef RE_S30
+        return "Click for shadows of the craft and buildings on the ground: dynamic. It is slower.";
+#else
         return "Click for smoother light, and sun shadows: dynamic (faster) or ray traced.";
+#endif
     if (strcmp(button, "videobox_11") == 0)
         return "Click for darker creases and corners: SSAO, HBAO or GTAO (the best, slowest).";
     if (strcmp(button, "videobox_12") == 0)
@@ -342,6 +363,31 @@ const char* modern_OptionHelp(const char* button)
 // gamma move down to make room. Buttons 18 to 27 of the keyboard navigation are the new boxes: renderer (18), AA (19),
 // filter (20), display (21), lighting (22), AO (23), Distance fog (24), Wide screen (25), Full terrain (26), Full models
 // (27); V-Sync stays 15.
+// RE_S30: antialiasing, AO and Distance fog, which it cannot do, are hidden (HIDE) and the others close up; the navigation
+// leaves them out.
+#ifdef RE_S30
+#define Y_FILTER   "194"
+#define Y_FULL     "220"
+#define Y_LIGHTING "246"
+#define HIDE "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_6\"),OBJECT_SETVAL_enable,0,1,0,0);\n"   \
+             "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_11\"),OBJECT_SETVAL_enable,0,1,0,0);\n"  \
+             "   set_check_box(\"x12\",-1);\n"                                                       \
+             "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_12\"),OBJECT_SETVAL_enable,0,1,0,0);\n"  \
+             "   obj_ObjectSetVal(obj_ObjectFind(\"fog_label\"),OBJECT_SETVAL_enable,0,1,0,0);\n"
+#define NAV_AFTER_RENDERER  "20"
+#define NAV_BEFORE_FILTER   "18"
+#define NAV_AFTER_LIGHTING  "16"
+#define NAV_BEFORE_SLIDERS  "22"
+#else
+#define Y_FILTER   "220"
+#define Y_FULL     "246"
+#define Y_LIGHTING "272"
+#define HIDE ""
+#define NAV_AFTER_RENDERER  "19"
+#define NAV_BEFORE_FILTER   "19"
+#define NAV_AFTER_LIGHTING  "23"
+#define NAV_BEFORE_SLIDERS  "23"
+#endif
 static const PageEdit s_videoEdits[] = {
     {"\tOBJLIST 58\n", "\tOBJLIST 81\n"},
     // The resolutions begin higher and have gaps.
@@ -375,10 +421,10 @@ static const PageEdit s_videoEdits[] = {
     {"\t\t\t254 159 200 22\n", "\t\t\t0 0 0 0\n"},   // showcurrentdrivers: the name of the device, never shown
     {"\t\tOBJECT popup_cover_box\n",
      BOX("8", "92", "3") CHECK_BOX("wide_label", "13", "118", "Wide screen", "wide_screen")
-     HEADER("graphics_title", "146", "Graphics") BOX("5", "168", "0") BOX("6", "194", "1") BOX("7", "220", "2")
-     CHECK_BOX_AT("terrain_label", "10", "254", "280", "94", "120", "246", "Full terrain", "full_terrain")
-     CHECK_BOX("models_label", "14", "246", "Full models", "full_models")
-     BOX("9", "272", "8") BOX_AT("11", "254", "298", "120", "11")
+     HEADER("graphics_title", "146", "Graphics") BOX("5", "168", "0") BOX("6", "194", "1") BOX("7", Y_FILTER, "2")
+     CHECK_BOX_AT("terrain_label", "10", "254", "280", "94", "120", Y_FULL, "Full terrain", "full_terrain")
+     CHECK_BOX("models_label", "14", Y_FULL, "Full models", "full_models")
+     BOX("9", Y_LIGHTING, "8") BOX_AT("11", "254", "298", "120", "11")
      CHECK_BOX("fog_label", "12", "298", "Distance fog", "distance_fog")
      "\t\tOBJECT popup_cover_box\n"},
     {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 28;"},
@@ -391,16 +437,16 @@ static const PageEdit s_videoEdits[] = {
     {"nav_move_3[4] = {17,4,15,2};", "nav_move_3[4] = {17,4,21,2};"},
     {"nav_move_10[4] = {-1,6,11,6};", "nav_move_10[4] = {-1,21,11,6};"},
     {"nav_move_12[4] = {11,15,13,7};", "nav_move_12[4] = {11,18,13,7};"},
-    {"nav_move_13[4] = {12,15,14,8};", "nav_move_13[4] = {12,19,14,8};"},
+    {"nav_move_13[4] = {12,15,14,8};", "nav_move_13[4] = {12," NAV_AFTER_RENDERER ",14,8};"},
     {"nav_move_14[4] = {13,8,-1,8};", "nav_move_14[4] = {13,20,-1,8};"},
     // {up, right, down, left}, down the right column: display (21), V-Sync (15) and Wide screen (25), renderer (18), AA
     // (19), filter (20), Full terrain (26) and Full models (27), lighting (22), AO (23) and Distance fog (24)
     {"nav_move_15[4] = {2,7,16,12};",
-     "nav_move_15[4] = {21,25,18,11};\nlong nav_move_18[4] = {15,6,19,12};\nlong nav_move_19[4] = {18,7,20,13};\n"
-     "long nav_move_20[4] = {19,7,26,14};\nlong nav_move_21[4] = {2,5,15,10};\nlong nav_move_22[4] = {26,8,23,14};\n"
+     "nav_move_15[4] = {21,25,18,11};\nlong nav_move_18[4] = {15,6," NAV_AFTER_RENDERER ",12};\nlong nav_move_19[4] = {18,7,20,13};\n"
+     "long nav_move_20[4] = {" NAV_BEFORE_FILTER ",7,26,14};\nlong nav_move_21[4] = {2,5,15,10};\nlong nav_move_22[4] = {26,8," NAV_AFTER_LIGHTING ",14};\n"
      "long nav_move_23[4] = {22,24,16,14};\nlong nav_move_24[4] = {22,9,16,23};\nlong nav_move_25[4] = {21,6,18,15};\n"
      "long nav_move_26[4] = {20,27,22,14};\nlong nav_move_27[4] = {20,8,22,26};"},
-    {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {23,9,17,9};"},
+    {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {" NAV_BEFORE_SLIDERS ",9,17,9};"},
     {"nav_move_15,nav_move_16,nav_move_17",
      "nav_move_15,nav_move_16,nav_move_17,\n      nav_move_18,nav_move_19,nav_move_20,nav_move_21,nav_move_22,nav_move_23,\n"
      "      nav_move_24,nav_move_25,nav_move_26,nav_move_27"},
@@ -430,6 +476,7 @@ static const PageEdit s_videoEdits[] = {
      "   GetGameData(100,12,0,0,&text);\n   if (!modern)\n      text = -1;\n   set_check_box(\"x12\",text);\n"
      "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_12\"),OBJECT_SETVAL_enable,modern,!modern,0,0);\n"
      "   obj_ObjectSetVal(obj_ObjectFind(\"fog_label\"),OBJECT_SETVAL_enable,modern,!modern,0,0);\n"
+     HIDE
      "   GetGameData(100,10,0,0,&text);\n   set_check_box(\"x13\",text);\n"
      "   GetGameData(100,9,0,0,&text);\n   set_check_box(\"x10\",text);\n"
      "   GetGameData(100,13,0,0,&text);\n   set_check_box(\"x14\",text);\n}\n"

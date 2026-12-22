@@ -57,6 +57,13 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out);   // world/wo
 #define g_MapWidth       RE_GLOBAL(0x00703FD8, u16)    // map cells (2 units, 4 samples) along x
 #define g_MapHeight      RE_GLOBAL(0x00703FDA, u16)
 
+// The hills shadow the ground, and the sun lights it by its slope. RE_S30: neither, the models' shadows only.
+#ifdef RE_S30
+enum { GROUND_SHADOWS = 0 };
+#else
+enum { GROUND_SHADOWS = 1 };
+#endif
+
 enum { MAX_VERTS = 0x1000, MAX_SORT = 0x1000 };
 enum { CULL_NONE = 1, CULL_CW = 2, CULL_CCW = 3 };
 enum { BLEND_OFF, BLEND_ALPHA, BLEND_ADD };
@@ -264,6 +271,9 @@ static u8  s_rtView;
 static u8  s_needView, s_frameAo, s_frameFog;
 static f32 s_lens[4];                     // ModernRt.lens
 static u32 s_lensArea;                    // of the view it is of
+#ifdef RE_S30
+static f32 s_sunLens[3];                  // ModernRt.sunLens
+#endif
 static s32 s_viewGroup, s_lastGroup;
 static f32 s_viewLens[RT_KEY], s_lastLens[RT_KEY];   // camera, screen, x and y scale
 static u8  s_viewHasSun, s_lastHasSun;
@@ -357,6 +367,9 @@ static void ReadVec(f32* out, const void* array, u8 isFloat, u32 i)
 // corner's everywhere. 0: light it here.
 static int GpuLight(const u16* v, const u16* n, const u8* rgba, u32 polyFlags, int flat)
 {
+#ifdef RE_S30
+    return 0;
+#endif
     if (!s_lightMode || !g.lighting || !(polyFlags & 0x40) || g.fixedDepth)
         return 0;
     const s32 row = LightRow();
@@ -625,7 +638,7 @@ static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 // other as it is turned to the camera or not.
 static void RtTri(const Vert* a, const Vert* b, const Vert* c)
 {
-    if (s_terrain && s_heightMap)   // terrain shadows from the level's heights
+    if (s_terrain && (s_heightMap || !GROUND_SHADOWS))   // terrain shadows from the level's heights
         return;
     int front = 0;
     if (s_terrain && g.cull != CULL_NONE && a->w > 0.0f && b->w > 0.0f && c->w > 0.0f) {
@@ -706,7 +719,7 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     }
     // Terrain under ray-traced shadows is lit by the sun here (game_fs.sh): its smooth normals go with it, unlit (row -1).
     LitCorner ground[4];
-    if (s_terrain && group >= 0 && s_polyRow < 0) {
+    if (GROUND_SHADOWS && s_terrain && group >= 0 && s_polyRow < 0) {
         for (u32 i = 0; i < count; i++) {
             const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
             memcpy(ground[i].pos, c->view, sizeof ground[i].pos);
@@ -902,7 +915,14 @@ static void SortInsert(u32 a, u32 b, u32 c, u8 skirt)
 
 static void DrawHeightmap(const u8* c, u8 textured)
 {
-    if (s_rtView && !s_heightsFrame) {
+#ifdef RE_S30
+    if (s_rtView && s_projection && s_projection->m[0] != 0.0f && s_projection->m[5] != 0.0f && s_projection->m[14] != 0.0f) {
+        s_sunLens[0] = 1.0f / s_projection->m[0];
+        s_sunLens[1] = 1.0f / s_projection->m[5];
+        s_sunLens[2] = 1.0f / s_projection->m[14];
+    }
+#endif
+    if (GROUND_SHADOWS && s_rtView && !s_heightsFrame) {
         s_heightsFrame = 1;
         RtHeights();
     }
@@ -933,7 +953,7 @@ static void DrawHeightmap(const u8* c, u8 textured)
         }
     }
 
-    if (s_rtView) {   // smooth normals across the grid, from the neighbours' places in view space; the terrain's brightness
+    if (GROUND_SHADOWS && s_rtView) {   // smooth normals across the grid, from the neighbours' places in view space; the terrain's brightness
         // From the world's heights where the view's camera is known: the same on both sides of a patch's edge, which its
         // own grid alone is not.
         const f32* cam = s_viewLens;   // HalMatrix: m[9] world -> view, then t
@@ -1011,7 +1031,7 @@ static void DrawHeightmap(const u8* c, u8 textured)
             g.cull = s_sort[i].skirt ? CULL_NONE : CULL_CW;
         s_noCast = s_sort[i].skirt;   // the skirts close the seams between levels of detail: no shadows from them
         s_terrain = 1;
-        if (s_rtView && s_heightMap) {
+        if (s_rtView && (s_heightMap || !GROUND_SHADOWS)) {
             const s32 group = RtGroup();
             if (group >= 0)
                 s_groupTerrain[group] = 1;
@@ -1225,6 +1245,9 @@ void modern_RtNoteSun(const f32 along[3], f32 reach, f32 dark)
 
 int modern_RtShadows(void)
 {
+#ifdef RE_S30
+    return g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC;
+#endif
     return s_verts && g_modernOptions.lighting >= MODERN_LIGHT_RAYTRACED;   // s_verts: the modern renderer is in use
 }
 
@@ -1355,6 +1378,12 @@ u8 modern_RenderFrame(u8* dl)
     s_frameAo = g_modernOptions.ao < MODERN_AOS ? g_modernOptions.ao : 0;
     // Distance fog leaves the opening logos alone: they fade into the fog on purpose, by the depth.
     s_frameFog = g_csPlaying && g_csLevel == 0x13 ? MODERN_FOG_ORIGINAL : g_modernOptions.fog;
+#ifdef RE_S30
+    if (s_lightMode != MODERN_LIGHT_DYNAMIC)   // s30/s30_dev.c draws none of the others, and of this one the shadows
+        s_lightMode = MODERN_LIGHT_ORIGINAL;
+    s_frameAo = 0;
+    s_frameFog = MODERN_FOG_ORIGINAL;
+#endif
     s_needView = s_frameAo || s_frameFog;
     s_lensArea = 0;
     memset(s_lens, 0, sizeof s_lens);
@@ -1631,6 +1660,8 @@ done:;
                 m[k * 4 + j] = (f32)(co[k * 3 + j] / det);
             m[k * 4 + 3] = -(m[k * 4 + 0] * c[9] + m[k * 4 + 1] * c[10] + m[k * 4 + 2] * c[11]);
         }
+        if (!GROUND_SHADOWS)
+            rt.heightfield[g] = s_groupTerrain[g];
         if (!rt.heights || !s_groupTerrain[g])
             continue;
         // Which way is up: the camera is above the ground.
@@ -1638,7 +1669,11 @@ done:;
         rt.up[g] = m[7] >= ground ? 1.0f : -1.0f;
         rt.heightfield[g] = 1;
     }
-    RtShade(&rt);
+    if (GROUND_SHADOWS)
+        RtShade(&rt);
+#ifdef RE_S30
+    memcpy(rt.sunLens, s_sunLens, sizeof rt.sunLens);
+#endif
     rt.sunGroup = -1;
     if (rt.texels && s_lightMode == MODERN_LIGHT_DYNAMIC)
         modern_RtSunMap(&rt);

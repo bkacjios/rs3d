@@ -1,6 +1,7 @@
 // INSANE animation frame dispatcher (ANIMFRAME=insane): walks the chunks of one SANM FRME frame and
 // hands each to the FLOBDEC codec that owns its tag. Original: F:\btm\INSANE\source\ANIMATE\Frame.c.
 // Format: decomp/docs/smush.md.
+#include <stdarg.h>
 #include "re/hook.h"
 #include "Libs/insane/source/ANIMATE/video.h"
 
@@ -60,17 +61,21 @@ RE_HOOK(0x00508D40, AnimFrame_Register);
 // Tag list ended by 0. 1: size of the 'stor' buffer, 2: size of the 'load' buffer.
 s32 __cdecl AnimFrame_Config(s32 tag, ...)
 {
-    s32 *arg = (s32 *)(&tag + 1);
+    va_list ap;   // (tag, value) pairs; the original walks the stack from &tag
+    va_start(ap, tag);
     while (tag != 0) {
+        const s32 arg = va_arg(ap, s32);
         if (tag == 1)
-            g_animStoreSize = *arg;
+            g_animStoreSize = arg;
         else if (tag == 2)
-            g_animLoadSize = *arg;
-        else
+            g_animLoadSize = arg;
+        else {
+            va_end(ap);
             return -1;
-        tag = arg[1];
-        arg += 2;
+        }
+        tag = va_arg(ap, s32);
     }
+    va_end(ap);
     return 0;
 }
 RE_HOOK(0x00508D96, AnimFrame_Config);
