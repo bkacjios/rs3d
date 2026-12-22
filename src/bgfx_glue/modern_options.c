@@ -363,8 +363,8 @@ const char* modern_OptionHelp(const char* button)
     "\t\t\tTEXT\n\t\t\t\t0 ffff8080 ffffff00 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"             \
     "\t\t\t   TSTART\n\t\t\t   TEND\n"
 
-// One in the right half of the right column.
-#define CHECK_BOX(label, n, y, text, fn) CHECK_BOX_AT(label, n, "381", "407", "98", "124", y, text, fn)
+// One of the grid under both columns: x of the box and of its text.
+#define CHECK_BOX(label, n, x, lx, y, text, fn) CHECK_BOX_AT(label, n, x, lx, "98", "143", y, text, fn)
 
 // A title over a group of the right column, as the page's own "Current Video Device" (which becomes "Display").
 #define HEADER(name, y, text)                                                                                           \
@@ -373,18 +373,18 @@ const char* modern_OptionHelp(const char* button)
     "\t\t\tTEXT\n\t\t\t\t1536 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"          \
     "\t\t\t   TSTART\n" text "\n\t\t\t   TEND\n"
 
-// The right column, from x 254 to 505, in two groups under titles: Display (y 70): display mode (videobox_8), V-Sync and
-// Wide screen (13); Graphics (146): renderer (5), AA (6), filter (7), Full terrain (10) and Full models (14), lighting (9),
-// AO (11) and Distance fog (12). Rows 26 apart (4 pixels between the boxes), the boxes of a row 7 apart; brightness and
-// gamma move down to make room. Buttons 18 to 27 of the keyboard navigation are the new boxes: renderer (18), AA (19),
-// filter (20), display (21), lighting (22), AO (23), Distance fog (24), Wide screen (25), Full terrain (26), Full models
-// (27), Reflections (28, videobox_15); V-Sync stays 15.
-// RE_S30: antialiasing, Reflections, AO and Distance fog, which it cannot do, are hidden (HIDE) and the others close up; the navigation
-// leaves them out.
+// The right column, from x 254 to 505, has the boxes with choices, all as wide as it: under Display (y 70) the display mode
+// (videobox_8); under Graphics (118) renderer (5), AA (6), filter (7), lighting (9) and AO (11), next to the resolutions.
+// Under both columns are the check boxes, three to a row: V-Sync, Wide screen (13), Distance fog (12); Full terrain (10),
+// Full models (14), Reflections (15). The third column is the modern renderers' only. Rows 26 apart (4 pixels between the
+// boxes); brightness and gamma move down to make room. Buttons 18 to 28 of the keyboard navigation are the new boxes:
+// renderer (18), AA (19), filter (20), display (21), lighting (22), AO (23), Distance fog (24), Wide screen (25), Full
+// terrain (26), Full models (27), Reflections (28); V-Sync stays 15.
+// RE_S30: antialiasing, Reflections, AO and Distance fog, which it cannot do, are hidden (HIDE) and the others close up; the
+// navigation leaves them out. NAV_ROW: the box beside the resolution of that row.
 #ifdef RE_S30
-#define Y_FILTER   "194"
-#define Y_FULL     "220"
-#define Y_LIGHTING "246"
+#define Y_FILTER   "166"
+#define Y_LIGHTING "192"
 #define HIDE "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_6\"),OBJECT_SETVAL_enable,0,1,0,0);\n"   \
              "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_11\"),OBJECT_SETVAL_enable,0,1,0,0);\n"  \
              "   set_check_box(\"x12\",-1);\n"                                                       \
@@ -395,17 +395,22 @@ const char* modern_OptionHelp(const char* button)
              "   obj_ObjectSetVal(obj_ObjectFind(\"shine_label\"),OBJECT_SETVAL_enable,0,1,0,0);\n"
 #define NAV_AFTER_RENDERER  "20"
 #define NAV_BEFORE_FILTER   "18"
-#define NAV_AFTER_LIGHTING  "16"
-#define NAV_BEFORE_SLIDERS  "22"
+#define NAV_AFTER_LIGHTING  "25"
+#define NAV_BEFORE_CHECKS   "22"
+#define NAV_ROW2 "20"
+#define NAV_ROW3 "22"
+#define NAV_ROW5 "22"
 #else
-#define Y_FILTER   "220"
-#define Y_FULL     "246"
-#define Y_LIGHTING "272"
+#define Y_FILTER   "192"
+#define Y_LIGHTING "218"
 #define HIDE ""
 #define NAV_AFTER_RENDERER  "19"
 #define NAV_BEFORE_FILTER   "19"
 #define NAV_AFTER_LIGHTING  "23"
-#define NAV_BEFORE_SLIDERS  "23"
+#define NAV_BEFORE_CHECKS   "23"
+#define NAV_ROW2 "19"
+#define NAV_ROW3 "20"
+#define NAV_ROW5 "23"
 #endif
 static const PageEdit s_videoEdits[] = {
     {"\tOBJLIST 58\n", "\tOBJLIST 85\n"},
@@ -421,62 +426,73 @@ static const PageEdit s_videoEdits[] = {
     {"\t\t\t211 159 22 22\n", "\t\t\t211 140 22 22\n", 2},
     {"\t\t\t211 182 22 68\n", "\t\t\t211 163 22 84\n"},
     {"\t\t\t211 251 22 22\n", "\t\t\t211 248 22 22\n", 2},
-    // "Current Video Device" is the title of the Display group; V-Sync goes into it, with a shorter name.
+    // "Current Video Device" is the title of the Display group; V-Sync goes into the grid, with a shorter name.
     {"\t\t\t290 135 144 22\n", "\t\t\t254 70 251 20\n"},
     {"\nCurrent Video Device\n", "\nDisplay\n"},
-    {"\t\t\t320 206 114 22\n", "\t\t\t280 118 94 22\n"},
-    {"\t\t\t290 206 22 22\n", "\t\t\t254 118 22 22\n", 2},
-    {"\t\t\t290 206 145 22\n", "\t\t\t254 118 120 22\n"},
+    {"\t\t\t320 206 114 22\n", "\t\t\t92 274 98 22\n"},
+    {"\t\t\t290 206 22 22\n", "\t\t\t66 274 22 22\n", 2},
+    {"\t\t\t290 206 145 22\n", "\t\t\t66 274 143 22\n"},
     {"\nEnable V-Sync\n", "\nV-Sync\n"},
     // Brightness and gamma lower down.
-    {"\t\t\t65 283 112 21\n", "\t\t\t65 302 112 21\n"},
-    {"\t\t\t89 306 353 22\n", "\t\t\t89 324 353 22\n", 2},
-    {"\t\t\t66 306 22 22\n", "\t\t\t66 324 22 22\n"},
-    {"\t\t\t443 306 22 22\n", "\t\t\t443 324 22 22\n"},
-    {"\t\t\t65 333 112 21\n", "\t\t\t65 352 112 21\n"},
-    {"\t\t\t89 356 353 22\n", "\t\t\t89 374 353 22\n", 2},
-    {"\t\t\t66 356 22 22\n", "\t\t\t66 374 22 22\n"},
-    {"\t\t\t443 356 22 22\n", "\t\t\t443 374 22 22\n"},
+    {"\t\t\t65 283 112 21\n", "\t\t\t65 320 112 21\n"},
+    {"\t\t\t89 306 353 22\n", "\t\t\t89 340 353 22\n", 2},
+    {"\t\t\t66 306 22 22\n", "\t\t\t66 340 22 22\n"},
+    {"\t\t\t443 306 22 22\n", "\t\t\t443 340 22 22\n"},
+    {"\t\t\t65 333 112 21\n", "\t\t\t65 361 112 21\n"},
+    {"\t\t\t89 356 353 22\n", "\t\t\t89 382 353 22\n", 2},
+    {"\t\t\t66 356 22 22\n", "\t\t\t66 382 22 22\n"},
+    {"\t\t\t443 356 22 22\n", "\t\t\t443 382 22 22\n"},
     {"\t\t\t254 159 200 22\n", "\t\t\t0 0 0 0\n"},   // showcurrentdrivers: the name of the device, never shown
     {"\t\tOBJECT popup_cover_box\n",
-     BOX("8", "92", "3") CHECK_BOX("wide_label", "13", "118", "Wide screen", "wide_screen")
-     HEADER("graphics_title", "146", "Graphics") BOX("5", "168", "0") BOX_AT("6", "254", "194", "120", "1")
-     CHECK_BOX("shine_label", "15", "194", "Reflections", "reflections") BOX("7", Y_FILTER, "2")
-     CHECK_BOX_AT("terrain_label", "10", "254", "280", "94", "120", Y_FULL, "Full terrain", "full_terrain")
-     CHECK_BOX("models_label", "14", Y_FULL, "Full models", "full_models")
-     BOX("9", Y_LIGHTING, "8") BOX_AT("11", "254", "298", "120", "11")
-     CHECK_BOX("fog_label", "12", "298", "Distance fog", "distance_fog")
+     BOX("8", "92", "3") HEADER("graphics_title", "118", "Graphics") BOX("5", "140", "0") BOX("6", "166", "1")
+     BOX("7", Y_FILTER, "2") BOX("9", Y_LIGHTING, "8") BOX("11", "244", "11")
+     CHECK_BOX("wide_label", "13", "214", "240", "274", "Wide screen", "wide_screen")
+     CHECK_BOX("fog_label", "12", "362", "388", "274", "Distance fog", "distance_fog")
+     CHECK_BOX("terrain_label", "10", "66", "92", "298", "Full terrain", "full_terrain")
+     CHECK_BOX("models_label", "14", "214", "240", "298", "Full models", "full_models")
+     CHECK_BOX("shine_label", "15", "362", "388", "298", "Reflections", "reflections")
      "\t\tOBJECT popup_cover_box\n"},
     {"long NUM_NAV_BUTTONS = 18;", "long NUM_NAV_BUTTONS = 29;"},
     {"      \"brightness_dark\",\n      \"gamma_dark\"\n   };",
      "      \"brightness_dark\",\n      \"gamma_dark\",\n      \"videobox_5\",\n      \"videobox_6\",\n      \"videobox_7\",\n"
      "      \"videobox_8\",\n      \"videobox_9\",\n      \"videobox_11\",\n      \"videobox_12\",\n"
      "      \"videobox_13\",\n      \"videobox_10\",\n      \"videobox_14\",\n      \"videobox_15\"\n   };"},
-    {"14,15,16,17,0};", "14,21,15,25,18,19,28,20,26,27,22,23,24,16,17,0};"},
+    {"14,15,16,17,0};", "14,21,18,19,20,22,23,15,25,24,26,27,28,16,17,0};"},
     {"nav_move_2[4] = {17,3,15,1};", "nav_move_2[4] = {17,3,21,1};"},
     {"nav_move_3[4] = {17,4,15,2};", "nav_move_3[4] = {17,4,21,2};"},
-    {"nav_move_10[4] = {-1,6,11,6};", "nav_move_10[4] = {-1,21,11,6};"},
-    {"nav_move_12[4] = {11,15,13,7};", "nav_move_12[4] = {11,18,13,7};"},
-    {"nav_move_13[4] = {12,15,14,8};", "nav_move_13[4] = {12," NAV_AFTER_RENDERER ",14,8};"},
-    {"nav_move_14[4] = {13,8,-1,8};", "nav_move_14[4] = {13,20,-1,8};"},
-    // {up, right, down, left}, down the right column: display (21), V-Sync (15) and Wide screen (25), renderer (18), AA
-    // (19), filter (20), Full terrain (26) and Full models (27), lighting (22), AO (23) and Distance fog (24)
+    // {up, right, down, left}
+    {"nav_move_6[4] = {5,10,7,10};", "nav_move_6[4] = {5,10,7,18};"},
+    {"nav_move_7[4] = {6,12,8,15};", "nav_move_7[4] = {6,12,8,22};"},
+    {"nav_move_8[4] = {7,13,9,15};", "nav_move_8[4] = {7,13,9,24};"},
+    {"nav_move_10[4] = {-1,6,11,6};", "nav_move_10[4] = {-1,18,11,6};"},
+    {"nav_move_11[4] = {10,15,12,7};", "nav_move_11[4] = {10," NAV_ROW2 ",12,7};"},
+    {"nav_move_12[4] = {11,15,13,7};", "nav_move_12[4] = {11," NAV_ROW3 ",13,7};"},
+    {"nav_move_13[4] = {12,15,14,8};", "nav_move_13[4] = {12,22,14,8};"},
+    {"nav_move_14[4] = {13,8,-1,8};", "nav_move_14[4] = {13," NAV_ROW5 ",-1,8};"},
     {"nav_move_15[4] = {2,7,16,12};",
-     "nav_move_15[4] = {21,25,18,11};\nlong nav_move_18[4] = {15,6," NAV_AFTER_RENDERER ",12};\nlong nav_move_19[4] = {18,28,20,13};\n"
-     "long nav_move_20[4] = {" NAV_BEFORE_FILTER ",7,26,14};\nlong nav_move_21[4] = {2,5,15,10};\nlong nav_move_22[4] = {26,8," NAV_AFTER_LIGHTING ",14};\n"
-     "long nav_move_23[4] = {22,24,16,14};\nlong nav_move_24[4] = {22,9,16,23};\nlong nav_move_25[4] = {21,6,18,15};\n"
-     "long nav_move_26[4] = {20,27,22,14};\nlong nav_move_27[4] = {20,8,22,26};\nlong nav_move_28[4] = {18,7,20,19};"},
-    {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {" NAV_BEFORE_SLIDERS ",9,17,9};"},
+     "nav_move_15[4] = {14,25,26,8};\nlong nav_move_18[4] = {21,6," NAV_AFTER_RENDERER ",10};\nlong nav_move_19[4] = {18,6,20,11};\n"
+     "long nav_move_20[4] = {" NAV_BEFORE_FILTER ",7,22,12};\nlong nav_move_21[4] = {2,5,18,10};\n"
+     "long nav_move_22[4] = {20,7," NAV_AFTER_LIGHTING ",13};\nlong nav_move_23[4] = {22,8,25,14};\n"
+     "long nav_move_24[4] = {" NAV_BEFORE_CHECKS ",8,28,25};\nlong nav_move_25[4] = {" NAV_BEFORE_CHECKS ",24,27,15};\n"
+     "long nav_move_26[4] = {15,27,16,9};\nlong nav_move_27[4] = {25,28,16,26};\nlong nav_move_28[4] = {24,9,16,27};"},
+    {"nav_move_16[4] = {15,9,17,9};", "nav_move_16[4] = {26,9,17,9};"},
+    // Down from the resolutions: to the check boxes.
+    {"         return(14);\n      }else\n         if (videoData[BRIGHTNESS] >= 0)\n            return(16);\n         else\n"
+     "         if (videoData[GAMMA_CORRECTION] >= 0)\n            return(17);\n         else\n            return(1);\n",
+     "         return(14);\n      }else\n         return(15);\n"},
+    {"      if (dir == BUTTON_DOWN)\n         if (videoData[BRIGHTNESS] >= 0)\n            return(16);\n         else\n"
+     "         if (videoData[GAMMA_CORRECTION] >= 0)\n            return(17);\n         else\n            return(1);\n      return(9+num_res);\n",
+     "      if (dir == BUTTON_DOWN)\n         return(15);\n      return(9+num_res);\n"},
     {"nav_move_15,nav_move_16,nav_move_17",
      "nav_move_15,nav_move_16,nav_move_17,\n      nav_move_18,nav_move_19,nav_move_20,nav_move_21,nav_move_22,nav_move_23,\n"
      "      nav_move_24,nav_move_25,nav_move_26,nav_move_27,nav_move_28"},
     {"   // If brightness bar doesn't exist.\n",
-     "   // Antialiasing, filter, lighting, AO and fog are only there for the modern renderers: down goes on to the\n"
-     "   // sliders, anything else back to the renderer.\n"
-     "   if ((but==19) || (but==20) || (but==22) || (but==23) || (but==24) || (but==28))\n   {\n"
-     "      if (dir == BUTTON_DOWN)\n      {\n"
-     "         if (videoData[BRIGHTNESS] >= 0)\n            return(16);\n"
-     "         if (videoData[GAMMA_CORRECTION] >= 0)\n            return(17);\n         return(1);\n      }\n"
+     "   // Some are only there for the modern renderers. Of the boxes with choices: down goes on to the check boxes,\n"
+     "   // anything else back to the renderer. Of the check boxes' third column: right goes on past it, else back left.\n"
+     "   if ((but==24) || (but==28))\n   {\n      if (dir == BUTTON_RIGHT)\n         return(8);\n"
+     "      if (but == 24)\n         return(25);\n      return(27);\n   }\n"
+     "   if ((but==19) || (but==20) || (but==22) || (but==23))\n   {\n"
+     "      if (dir == BUTTON_DOWN)\n         return(15);\n"
      "      return(18);\n   }\n   // If brightness bar doesn't exist.\n"},
     {"      set_check_box(\"x4\",videoData[VSYNC_ENABLED]);\n",
      "      set_check_box(\"x4\",videoData[VSYNC_ENABLED]);\n      show_options();\n"},
