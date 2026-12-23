@@ -107,13 +107,15 @@ whether everything fits together; that program does not run. What Apple's ARM co
 ### AppImage, for the Steam Deck
 
 ```sh
+cmake -S . -B build-appimage64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake -DRE_APPIMAGE=ON
+cmake --build build-appimage64                            # -> build-appimage64/Rogue_Squadron_3D-x86_64.AppImage
 cmake -S . -B build-appimage -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake -DRE_APPIMAGE=ON
-cmake --build build-appimage                              # -> build-appimage/Rogue_Squadron_3D-x86_64.AppImage
+cmake --build build-appimage                              # 32 bits: build-appimage/Rogue_Squadron_3D-i686.AppImage
 ```
 
 One file with the game's data from `RE_APPIMAGE_GAME_DIR` (default: the folder of `RE_ORIGINAL_EXE`), so never publish it. With
-`-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's 32-bit graphics,
-sound and X11 libraries. Settings and saves are in `~/.local/share/rogue-squadron-re`.
+`-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's graphics,
+sound and X11 libraries, the 32-bit ones for the i686 version. Settings and saves are in `~/.local/share/rogue-squadron-re`.
 
 ## Build options
 

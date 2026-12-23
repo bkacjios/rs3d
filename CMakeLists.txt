@@ -83,7 +83,7 @@ option(RE_APPIMAGE "pack the Linux build as an AppImage" OFF)
 cmake_path(GET RE_ORIGINAL_EXE PARENT_PATH RE_GAME_DIR_DEFAULT)
 set(RE_APPIMAGE_GAME_DIR "${RE_GAME_DIR_DEFAULT}" CACHE STRING "the folder with BUNDLE.000 and DATA to pack, or empty")
 if(RE_APPIMAGE AND WIN32)
-    message(FATAL_ERROR "RE_APPIMAGE needs the Linux build: -DCMAKE_TOOLCHAIN_FILE=cmake/i686-linux.cmake")
+    message(FATAL_ERROR "RE_APPIMAGE needs a Linux build: -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake or cmake/i686-linux.cmake")
 endif()
 #   RE_EMBED_DATA  Windows standalone only: the game's data (BUNDLE.nnn and DATA from RE_EMBED_GAME_DIR) go into the EXE,
 #             which is then all there is to the game. It unpacks them to %LOCALAPPDATA%\Rogue Squadron RE and runs there:

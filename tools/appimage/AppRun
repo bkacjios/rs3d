@@ -3,7 +3,7 @@
 # so it runs in a folder of its own, with links to the data inside the AppImage.
 #   RE_GAME_DIR   another game folder to use instead, as without the AppImage
 app=$(dirname "$(readlink -f "$0")")
-# The 32-bit graphics, sound and X11 libraries are the system's (where Steam runs they are there).
+# The graphics, sound and X11 libraries (32-bit ones for the i686 version) are the system's (where Steam runs they are there).
 if [ -z "${RE_GAME_DIR:-}" ]; then
     if [ -d "$app/game" ]; then
         RE_GAME_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/rogue-squadron-re

@@ -2,12 +2,17 @@
 // These definitions stand in front of the library's and call the versions that every glibc has. Hidden: exported, they
 // would also answer the old_ calls, which then jump to themselves for ever (the editor's Dear ImGui calls acosf).
 #ifdef RE_APPIMAGE
+#ifdef __x86_64__   // the first version of each
+#define OLDEST "GLIBC_2.2.5"
+#else
+#define OLDEST "GLIBC_2.0"
+#endif
 #define OLD1(type, name) \
-    __asm__(".symver old_" #name "," #name "@GLIBC_2.0"); \
+    __asm__(".symver old_" #name "," #name "@" OLDEST); \
     type old_##name(type x); \
     __attribute__((visibility("hidden"))) type name(type x) { return old_##name(x); }
 #define OLD2(type, name) \
-    __asm__(".symver old_" #name "," #name "@GLIBC_2.0"); \
+    __asm__(".symver old_" #name "," #name "@" OLDEST); \
     type old_##name(type x, type y); \
     __attribute__((visibility("hidden"))) type name(type x, type y) { return old_##name(x, y); }
 

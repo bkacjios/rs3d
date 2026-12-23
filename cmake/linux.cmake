@@ -78,10 +78,15 @@ if(RE_APPIMAGE)
             target_link_options(rogue_re PRIVATE "-Wl,${flag}")
         endif()
     endforeach()
+    set(arch i686)
+    if(RE_64)
+        set(arch x86_64)
+    endif()
+    # the program that opens the AppImage is a 64-bit one for both
     set(RE_APPIMAGE_RUNTIME ${CMAKE_BINARY_DIR}/appimage-runtime-x86_64)
     file(DOWNLOAD https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 ${RE_APPIMAGE_RUNTIME}
         EXPECTED_HASH SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d)
-    set(RE_APPIMAGE_FILE "${CMAKE_BINARY_DIR}/Rogue_Squadron_3D-x86_64.AppImage")
+    set(RE_APPIMAGE_FILE "${CMAKE_BINARY_DIR}/Rogue_Squadron_3D-${arch}.AppImage")
     add_custom_command(OUTPUT ${RE_APPIMAGE_FILE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/appimage/make_appimage.py $<TARGET_FILE:rogue_re>
             ${RE_ORIGINAL_EXE} "${RE_APPIMAGE_GAME_DIR}" ${RE_APPIMAGE_RUNTIME} ${RE_APPIMAGE_FILE}
