@@ -6,6 +6,7 @@
 #include "linux.h"
 
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -28,8 +29,26 @@ static int HasGame(void)
 }
 #endif
 
+#ifdef __ANDROID__
+// The app (tools/android) has copied the game's files into its own folder before it starts this.
+#include <SDL3/SDL_system.h>
+static void SetUpAndroid(void)
+{
+    char dir[LINUX_PATH];
+    snprintf(dir, sizeof dir, "%s/game", SDL_GetAndroidInternalStoragePath());
+    setenv("RE_GAME_DIR", dir, 1);
+    if (chdir(dir) == 0) {
+        freopen("stderr.log", "w", stderr);
+        mkdir("PlayerProfiles", 0777);          // the high scores are written before any pilot
+    }
+}
+#endif
+
 static int Run(int argc, char** argv)
 {
+#ifdef __ANDROID__
+    SetUpAndroid();
+#endif
 #ifdef RE_NO_ORIGINAL
     if (!re_FindGame())
         return 1;
@@ -88,4 +107,8 @@ static int Run(int argc, char** argv)
     ExitProcess((UINT)code);
 }
 
+#ifdef __ANDROID__     // SDL's activity looks for it by name. Never back to it: a second start needs a new process.
+__attribute__((visibility("default"))) int SDL_main(int argc, char** argv) { _exit(Run(argc, argv)); }
+#else
 int main(int argc, char** argv) { return Run(argc, argv); }
+#endif

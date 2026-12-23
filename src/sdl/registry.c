@@ -134,6 +134,16 @@ static void Load(void)   // s_lock held
         fclose(f);
 }
 
+// Replaces the file `to`, on Windows too. (On Android SDL takes a relative path from another folder than the current one.)
+static int Replace(const char* from, const char* to)
+{
+#ifdef _WIN32
+    return SDL_RenamePath(from, to);
+#else
+    return rename(from, to) == 0;
+#endif
+}
+
 static void Save(void)
 {
     FILE* f = fopen(INI ".new", "w");
@@ -163,7 +173,7 @@ static void Save(void)
             fputc('\n', f);
         }
     }
-    if (fclose(f) != 0 || !SDL_RenamePath(INI ".new", INI))   // replaces the old one, on Windows too
+    if (fclose(f) != 0 || !Replace(INI ".new", INI))
         re_Log("settings: cannot write " INI);
 }
 

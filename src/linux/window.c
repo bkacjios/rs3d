@@ -355,8 +355,19 @@ static u8 KeypadVk(u8 vk)        // with Num Lock on
     return vk == VK_DELETE ? VK_DECIMAL : vk;
 }
 
+#ifdef __ANDROID__
+static bool SDLCALL AppEvent(void* unused, SDL_Event* e);
+#endif
+
 static void Key(const SDL_KeyboardEvent* e)
 {
+#ifdef __ANDROID__
+    SDL_KeyboardEvent back = *e;
+    if (e->scancode == SDL_SCANCODE_AC_BACK) {
+        back.scancode = SDL_SCANCODE_ESCAPE;
+        e = &back;
+    }
+#endif
     for (int i = 0; i < KEYS; i++) {
         if (s_keys[i].sdl != e->scancode)
             continue;
@@ -632,6 +643,11 @@ int linux_InitWindows(void)
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");   // killall ends the game
 #endif
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");     // Escape
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_AddEventWatch(AppEvent, NULL);
+#endif
     SDL_SetAppMetadata("Rogue Squadron 3D", NULL, "rogue_re");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "no display: %s\n", SDL_GetError());
@@ -678,6 +694,25 @@ int linux_NativeWindow(void** display, void** window)
     *display = NULL;
     *window = SDL_Metal_GetLayer(s_metalView);
     return 0;
+}
+#elif defined(__ANDROID__)
+int linux_NativeWindow(void** display, void** window)
+{
+    *display = NULL;
+    *window = SDL_GetPointerProperty(SDL_GetWindowProperties(s_window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+    return 0;
+}
+
+// Called at once, on the window thread, which SDL then keeps until the app is in front again.
+static bool SDLCALL AppEvent(void* unused, SDL_Event* e)
+{
+    (void)unused;
+    switch (e->type) {
+    case SDL_EVENT_WILL_ENTER_BACKGROUND: modern_Pause(1); break;
+    case SDL_EVENT_DID_ENTER_FOREGROUND: modern_Pause(0); break;
+    case SDL_EVENT_TERMINATING: ExitProcess(0);       // the saves are written when they change
+    }
+    return true;
 }
 #else
 int linux_NativeWindow(void** display, void** window)

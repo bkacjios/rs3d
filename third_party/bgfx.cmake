@@ -80,6 +80,10 @@ elseif(APPLE)
     foreach(framework Cocoa IOKit QuartzCore Metal MetalKit)
         target_link_libraries(re_bgfx PUBLIC "-framework ${framework}")
     endforeach()
+elseif(ANDROID)
+    target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_VULKAN=1 BGFX_CONFIG_RENDERER_OPENGLES=0
+        BGFX_CONFIG_RENDERER_OPENGL=0 BGFX_CONFIG_RENDERER_WEBGPU=0 BGFX_CONFIG_VIDEO=0 ASTCENC_POPCNT=0)
+    target_link_libraries(re_bgfx PUBLIC android log)
 else()
     target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_DIRECT3D11=0 BGFX_CONFIG_RENDERER_DIRECT3D12=0
         BGFX_CONFIG_RENDERER_OPENGL=1 BGFX_CONFIG_RENDERER_VULKAN=1 BGFX_CONFIG_RENDERER_WEBGPU=0

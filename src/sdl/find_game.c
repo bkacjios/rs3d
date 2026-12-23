@@ -34,7 +34,7 @@
 
 #include "sdl/find_game.h"
 
-enum { PATH_SIZE = 2048, IMAGE_START = 0x1BF000, EXE_TIME = 0x3777F753, STEAM_ID = 455910, MAX_EXE = 16 << 20 };
+enum { PATH_SIZE = 4096, IMAGE_START = 0x1BF000, EXE_TIME = 0x3777F753, STEAM_ID = 455910, MAX_EXE = 16 << 20 };
 #define TITLE "Rogue Squadron 3D"
 
 extern unsigned char re_image[] __asm__("re_image");
@@ -557,6 +557,13 @@ int re_FindGame(void)
         if (Try(set) && GoTo(s_dir))
             return 1;
         fprintf(stderr, "The game's files are not in RE_GAME_DIR. %s\n", s_why);
+#ifdef __ANDROID__      // the app's first screen copies them again
+        char ready[PATH_SIZE + 16];
+        snprintf(ready, sizeof ready, "%s/../ready", set);
+        unlink(ready);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, TITLE, "The copied files are not those of version 1.2. Start the app again and "
+                                 "choose another folder.", NULL);
+#endif
         return 0;
     }
     char* own = SDL_GetPrefPath(NULL, "rogue-squadron-re");

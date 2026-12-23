@@ -44,7 +44,12 @@ enum { OPTION_AUDIO_DEVICE = 14 };                      // RE_ENHANCEMENTS, here
 enum { OPTION_AUDIO_RESTART = 15 };                     // 1: the device picked is not the one in use until a restart
 enum { OPTION_REFLECTIONS = 17 };                       // modern_options.c: 0 or 1
 enum { OPTION_PAD_DEVICE = 16 };                        // RE_ENHANCEMENTS, here: its text; set: the next pad
-enum { OPTION_KEYBOARD = 17 };                          // RE_S30: s30/s30_input.c; 0: no keyboard, 1: typed, 2: cancelled
+enum { OPTION_KEYBOARD = 18 };                          // RE_ASK_FIELD: 0: no keyboard, 1: typed, 2: cancelled
+#if defined(RE_S30) || defined(__ANDROID__)             // no keyboard: the system asks for the text of a field
+#define RE_ASK_FIELD
+void keyboard_AskField(char* text, int max, int passcode);   // s30/s30_input.c, linux/android.c
+int  keyboard_FieldResult(void);
+#endif
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours

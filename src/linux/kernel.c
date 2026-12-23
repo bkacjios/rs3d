@@ -42,6 +42,7 @@ typedef struct Object {
     void* param;
     DWORD id;
     volatile int suspended;
+    volatile int terminated; // Android
     int started;             // runs the game's function, so a signal has to stop it
     pthread_cond_t resume;
 } Object;
@@ -59,6 +60,12 @@ static Waiter* s_waiters;
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread Object* t_self;
 static __thread DWORD t_lastError;
+
+#ifdef __ANDROID__   // it has no pthread_cancel: TerminateThread leaves a mark that the thread finds when it waits
+#define END_IF_TERMINATED() ((void)(t_self && t_self->terminated ? (pthread_exit(NULL), 0) : 0))
+#else
+#define END_IF_TERMINATED() ((void)0)
+#endif
 
 DWORD WINAPI GetLastError(void) { return t_lastError; }
 void WINAPI SetLastError(DWORD error) { t_lastError = error; }
@@ -326,6 +333,7 @@ DWORD WINAPI WaitForMultipleObjects(DWORD count, const HANDLE* handles, BOOL all
             result = WAIT_TIMEOUT;
             break;
         }
+        END_IF_TERMINATED();
         if (ms == INFINITE)
             pthread_cond_wait(&w.wake, &s_lock);
         else
@@ -344,9 +352,16 @@ DWORD WINAPI WaitForSingleObject(HANDLE h, DWORD ms) { return WaitForMultipleObj
 // used without InitializeCriticalSection.
 typedef struct Section { pthread_mutex_t* mutex; } Section;
 
+// Some of them lie at addresses that 8 does not divide, where ARM has no atomic access: the first place inside that it does.
+static Section* SectionOf(CRITICAL_SECTION* cs)
+{
+    _Static_assert(sizeof(CRITICAL_SECTION) >= sizeof(Section) + 7, "room for it");
+    return (Section*)(((uintptr_t)cs + 7) & ~(uintptr_t)7);
+}
+
 static pthread_mutex_t* Mutex(CRITICAL_SECTION* cs)
 {
-    pthread_mutex_t* m = ((Section*)cs)->mutex;
+    pthread_mutex_t* m = SectionOf(cs)->mutex;
     if (m)
         return m;
     m = malloc(sizeof *m);
@@ -356,10 +371,10 @@ static pthread_mutex_t* Mutex(CRITICAL_SECTION* cs)
     pthread_mutex_init(m, &a);
     pthread_mutexattr_destroy(&a);
     pthread_mutex_t* other = NULL;
-    if (__atomic_compare_exchange_n(&((Section*)cs)->mutex, &other, m, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+    if (__atomic_compare_exchange_n(&SectionOf(cs)->mutex, &other, m, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
         return m;
     free(m);                 // another thread was faster
-    return ((Section*)cs)->mutex;
+    return SectionOf(cs)->mutex;
 }
 
 void WINAPI InitializeCriticalSection(CRITICAL_SECTION* cs) { memset(cs, 0, sizeof *cs); }
@@ -368,7 +383,7 @@ void WINAPI LeaveCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_unlock(Mu
 
 void WINAPI DeleteCriticalSection(CRITICAL_SECTION* cs)
 {
-    pthread_mutex_t* m = ((Section*)cs)->mutex;
+    pthread_mutex_t* m = SectionOf(cs)->mutex;
     if (m)
         pthread_mutex_destroy(m);
     free(m);
@@ -543,7 +558,15 @@ BOOL WINAPI TerminateThread(HANDLE h, DWORD code)
     Object* o = Find(h);
     const BOOL ok = o && o->type == THREAD;
     if (ok && o->count == 0)
+#ifdef __ANDROID__
+    {
+        o->terminated = 1;
+        for (Waiter* w = s_waiters; w; w = w->next)     // each looks whether it is meant
+            pthread_cond_signal(&w->wake);
+    }
+#else
         pthread_cancel(o->thread);
+#endif
     pthread_mutex_unlock(&s_lock);
     return ok;
 }
@@ -555,6 +578,7 @@ DWORD WINAPI GetCurrentThreadId(void) { return t_self ? t_self->id : 1; }
 
 void WINAPI Sleep(DWORD ms)
 {
+    END_IF_TERMINATED();
     if (ms == INFINITE)
         for (;;)
             pause();

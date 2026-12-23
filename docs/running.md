@@ -30,6 +30,16 @@ The default controls on the Steam Deck and other pads, after Luke's layout of th
 
 In the snowspeeder a trigger pulled half way opens that air brake for a tight turn; A gives it speed. In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). The pad has to be there when the game starts.
 
+## On Android
+
+The app shows the system's keyboard for a pilot's name and for passcodes. The back button is Escape. A debuggable build, which the
+one of [Building](building.md#android) is, takes the `RE_*` switches from the command line, and keeps `rogue_re.log` with its saves:
+
+```sh
+adb shell am start -n org.rs3d.game/.SetupActivity -e RE_LEVEL 3
+adb shell run-as org.rs3d.game cat files/game/rogue_re.log
+```
+
 ## Under Wine, for development
 
 ```sh

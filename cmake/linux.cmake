@@ -1,4 +1,4 @@
-# The native Linux and Mac program "rogue_squadron_re": the standalone build with src/linux in place of Windows, over SDL3.
+# The native Linux and Mac program, and the library for Android (tools/android): "rogue_squadron_re": the standalone build with src/linux in place of Windows, over SDL3.
 # Included by CMakeLists.txt.
 
 # The game's own code: structures as MSVC lays them out, and the x87 for all calculations, as in the original. The other files
@@ -44,6 +44,10 @@ include(third_party/bgfx.cmake)
 set_target_properties(rogue_re PROPERTIES OUTPUT_NAME rogue_squadron_re POSITION_INDEPENDENT_CODE OFF)
 if(APPLE)
     # nothing: programs there are position independent
+elseif(ANDROID)
+    set_target_properties(rogue_re PROPERTIES PREFIX lib OUTPUT_NAME main POSITION_INDEPENDENT_CODE ON)
+    target_link_options(rogue_re PRIVATE -Wl,-Bsymbolic -Wl,--version-script,${CMAKE_CURRENT_SOURCE_DIR}/tools/android/exports.txt)
+    set_property(TARGET rogue_re APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/android/exports.txt)
 elseif(RE_64)
     target_link_options(rogue_re PRIVATE -pie)
 else()
@@ -51,12 +55,25 @@ else()
     target_link_options(rogue_re PRIVATE -no-pie -static-libgcc -static-libstdc++)
 endif()
 target_link_libraries(rogue_re PRIVATE re_third_party re_bgfx SDL3::SDL3-static)
-if(NOT APPLE)
+if(ANDROID)
+    target_link_libraries(rogue_re PRIVATE m dl log android)
+elseif(NOT APPLE)
     target_link_libraries(rogue_re PRIVATE m pthread dl)
 endif()
 if(RE_EDITOR)
     include(cmake/editor.cmake)
     target_link_libraries(rogue_re PRIVATE re_imgui)
+endif()
+
+if(ANDROID)
+    set(RE_ANDROID_ICON "" CACHE FILEPATH "a .png for the app's icon; empty: the project's own")
+    set(RE_APK ${CMAKE_BINARY_DIR}/Rogue_Squadron_3D-${RE_ANDROID_ABI}.apk)
+    file(GLOB_RECURSE RE_APK_FILES CONFIGURE_DEPENDS tools/android/*)
+    add_custom_command(OUTPUT ${RE_APK}
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/android/make_apk.py ${RE_ANDROID_SDK} ${RE_ANDROID_ABI}
+            $<TARGET_FILE:rogue_re> ${CMAKE_STRIP} ${RE_APK} ${RE_ANDROID_ICON}
+        DEPENDS rogue_re ${RE_APK_FILES} tools/own_icon.py tools/exe_icon.py VERBATIM)
+    add_custom_target(apk ALL DEPENDS ${RE_APK})
 endif()
 
 # One file for other computers, such as the Steam Deck: tools/appimage.

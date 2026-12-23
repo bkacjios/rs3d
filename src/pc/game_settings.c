@@ -8,10 +8,6 @@
 #include <string.h>
 #include "pc/option_pages.h"
 #include "Libs/insane/source/clami/value.h"
-#ifdef RE_S30
-void s30_AskField(char* text, int max, int passcode);   // s30/s30_input.c
-int  s30_FieldResult(void);
-#endif
 
 
 // Tables of the options screens, indexed by device (0 joystick, 1 mouse, 2.. keyboard etc.):
@@ -54,10 +50,10 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
 {
 #ifdef RE_OPTION_PAGES
     if (category == OPTION_CATEGORY)
-#ifdef RE_S30
+#ifdef RE_ASK_FIELD
     {
         if (a == OPTION_KEYBOARD) {
-            *out = (u32)s30_FieldResult();
+            *out = (u32)keyboard_FieldResult();
             return 0;
         }
         return option_Get(a, out);
@@ -198,10 +194,10 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
 {
 #ifdef RE_OPTION_PAGES
     if (category == OPTION_CATEGORY)
-#ifdef RE_S30
+#ifdef RE_ASK_FIELD
     {
         if (a == OPTION_KEYBOARD) {   // value: the field's text, b: its longest, c: a passcode
-            s30_AskField((char*)value, b, c != 0);
+            keyboard_AskField(Clami_PointerOfValue((s32)value), b, c != 0);
             return 0;
         }
         return option_Set(a, (s32)value);

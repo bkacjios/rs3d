@@ -131,7 +131,11 @@ foreach(flag RE_V10 RE_N64 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_MODERN_RENDERER RE
 endforeach()
 
 if(RE_STANDALONE)
+    if(ANDROID)
+        add_library(rogue_re SHARED ${RE_SOURCES})     # the app loads it (tools/android)
+    else()
     add_executable(rogue_re WIN32 ${RE_SOURCES})   # with symbols; "Rogue Squadron RE.exe" is the stripped copy
+    endif()
 else()
     add_library(rogue_re SHARED ${RE_SOURCES} src/re/rogue_re.def)
 endif()

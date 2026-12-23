@@ -50,7 +50,9 @@ static const struct Api {
 #ifdef __APPLE__
     API("Metal", "metal", BGFX_RENDERER_TYPE_METAL, mtl),
 #else
+#ifndef __ANDROID__   // it has OpenGL ES only
     API("OpenGL", "opengl", BGFX_RENDERER_TYPE_OPENGL, gl),
+#endif
     API("Vulkan", "vulkan", BGFX_RENDERER_TYPE_VULKAN, vk),
 #endif
 #ifdef _WIN32
@@ -136,6 +138,7 @@ static HANDLE s_thread, s_mutex, s_go, s_done;
 static void (*s_job)(void*);
 static void* s_jobArg;
 static int s_up;
+static volatile int s_paused;             // Android: there is no window at the moment
 static int s_busy;                        // a job is under way; guarded by s_mutex
 
 static u32 Frame(int show);
@@ -147,7 +150,7 @@ static DWORD WINAPI RenderThread(LPVOID unused)
         // The menus only draw when something changes, and a picture can get lost on its way to the screen (seen when the last
         // ones of a burst never arrived: half a menu until the mouse moved). So the newest one is shown again and again.
         if (WaitForSingleObject(s_go, s_owed ? 5 : 100) == WAIT_TIMEOUT) {
-            if (s_haveTargets)
+            if (s_haveTargets && !s_paused)
                 Frame(1);
             continue;
         }
@@ -177,6 +180,34 @@ static void Call(void (*job)(void*), void* arg)
     s_busy = 0;
     ReleaseMutex(s_mutex);
 }
+
+#ifdef __ANDROID__
+// Android takes the window away while another app is in front, and gives a new one afterwards. Until then the window thread
+// keeps s_mutex: a thread that wants to draw waits, and with it the game. Both calls come from the window thread.
+static void PauseJob(void* arg) { (void)arg; s_paused = 1; }
+
+static void ResumeJob(void* arg)
+{
+    (void)arg;
+    linux_NativeWindow(&s_chain.ndt, &s_chain.nwh);
+    s_chain.flags ^= BGFX_SWAP_CHAIN_HIDPI;     // the new one may have the old one's address: this makes bgfx take it anew
+    s_windowW = 0;                        // the next Frame sets it up
+    s_paused = 0;
+}
+
+void modern_Pause(int on)
+{
+    static int held;
+    if (!s_up || on == held)
+        return;
+    held = on;
+    if (on)
+        WaitAnswering(s_mutex);
+    Call(on ? PauseJob : ResumeJob, NULL);
+    if (!on)
+        ReleaseMutex(s_mutex);
+}
+#endif
 
 // ---- drawing pictures ----
 

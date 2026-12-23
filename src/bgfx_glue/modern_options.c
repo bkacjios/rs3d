@@ -51,6 +51,14 @@ void modern_LoadOptions(void)
         g_modernOptions.fog = (u8)v;
     if (option_Load("Reflections", REG_DWORD, &v, sizeof v))
         g_modernOptions.reflections = v != 0;
+#ifdef __ANDROID__   // the first start: what a phone does easily; the video page has the rest
+    if (!option_Load("Lighting", REG_DWORD, &v, sizeof v))
+        g_modernOptions.lighting = MODERN_LIGHT_ORIGINAL;
+    if (!option_Load("AmbientOcclusion", REG_DWORD, &v, sizeof v))
+        g_modernOptions.ao = MODERN_AO_OFF;
+    if (!option_Load("Reflections", REG_DWORD, &v, sizeof v))
+        g_modernOptions.reflections = 0;
+#endif
 #ifdef RE_S30
     // The Mali-400 (s30/s30_dev.c): no antialiasing, lighting on the CPU as the original ("dynamic": with the
     // models' shadows on the ground), fog by the depth.

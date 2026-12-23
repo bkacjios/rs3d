@@ -154,6 +154,23 @@ leaves the installed game as it is; with `RE_GAME_DIR` it runs in that folder it
 `tools/image_layout.txt` says where the pointers in the data are (addresses only). `tests/find_game/run.py [wine]` tests the search;
 `tools/check_public.py ORIGINAL.exe PROGRAM` looks for bytes of the original in the finished program.
 
+## Android
+
+An app for 64-bit ARM phones and tablets with Android 9 or newer and Vulkan 1.1. It is a build without the original's data, and it
+needs a gamepad for the missions: there are no touch controls. It takes the SDK from `ANDROID_HOME` or `~/Android/Sdk`, with an NDK, the build-tools
+and a platform installed (Android Studio's SDK Manager has all three), and a JDK; no Gradle.
+
+```sh
+cmake -S . -B build-android -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm64-android.cmake -DRE_ORIGINAL_EXE=none
+cmake --build build-android             # -> build-android/Rogue_Squadron_3D-arm64-v8a.apk
+adb install -r build-android/Rogue_Squadron_3D-arm64-v8a.apk
+```
+
+`-DRE_ANDROID_ABI=x86_64` builds it for the emulator, `-DRE_ANDROID_ICON=icon.png` gives it another icon. It is signed with the debug
+key of Android's tools. At the first start the app asks for the game: its folder, or an image of the CD (`.iso`, or the `.bin` of a
+`.bin`/`.cue` pair) with version 1.2, and copies the files into its own storage. `tests/android/disc.sh IMAGE.iso` compares the app's
+reader of such images with `bsdtar`.
+
 ## Build options
 
 | Option | Default | What it does |

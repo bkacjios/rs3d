@@ -984,15 +984,15 @@ static const PageEdit s_navEdits[] = {
      "      if(!joy||time<button_joystickSleepTime) {"},
 };
 
-#ifdef RE_S30
-// The text fields (pilot names, the passcode), rogue\\scripts\\field.s: as a field starts, the S30's own on-screen
-// keyboard asks for the text and the field ends at once with it, or cancelled (GetGameData 100, OPTION_KEYBOARD: 1, 2).
+#ifdef RE_ASK_FIELD
+// The text fields (pilot names, the passcode), rogue\\scripts\\field.s: as a field starts, the system's on-screen
+// keyboard (the S30's, Android's) asks for the text and the field ends at once with it, or cancelled (GetGameData 100, OPTION_KEYBOARD: 1, 2).
 // 0, no such keyboard: the field goes on as it is.
 static const PageEdit s_fieldEdits[] = {
     {"long field_noReadTimer;\n", "long field_noReadTimer;\nlong field_typed;\n"},
     {"      field_stringLength=strlen(field_postCursor);\n",
-     "      SetGameData(100,17,field_maxAllowed,field_caps & FIELD_ENABLE_passcode,field_postCursor);\n"
-     "      GetGameData(100,17,0,0,&field_typed);\n"
+     "      SetGameData(100,18,field_maxAllowed,field_caps & FIELD_ENABLE_passcode,field_postCursor);\n"
+     "      GetGameData(100,18,0,0,&field_typed);\n"
      "      if (field_typed)\n"
      "      {\n"
      "         field_exitStatus=(field_typed==1);\n"
@@ -1018,7 +1018,7 @@ static char *Script_EditInclude(const char *path, void *f)
     const PageEdit *edits = s_navEdits;
     u32 count = sizeof s_navEdits / sizeof *s_navEdits;
     const char *what = "menu navigation";
-#ifdef RE_S30
+#ifdef RE_ASK_FIELD
     if (SameName(name, "field.s")) {
         edits = s_fieldEdits;
         count = sizeof s_fieldEdits / sizeof *s_fieldEdits;

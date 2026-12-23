@@ -5,7 +5,7 @@
 static int s_result;
 
 // text: the field's buffer (500 bytes, field.s), its new text on return if the player typed one.
-void s30_AskField(char* text, int max, int passcode)
+void keyboard_AskField(char* text, int max, int passcode)
 {
     char typed[64];
     snprintf(typed, sizeof typed, "%s", passcode ? "" : text);   // the empty passcode box holds dashes
@@ -17,5 +17,5 @@ void s30_AskField(char* text, int max, int passcode)
         strcpy(text, typed);
 }
 
-int s30_FieldResult(void) { return s_result; }
+int keyboard_FieldResult(void) { return s_result; }
 #endif
