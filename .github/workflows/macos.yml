@@ -1,0 +1,25 @@
+# Does it compile, link and start on a Mac? Without the game's data (RE_ORIGINAL_EXE=none), so nothing can be played or is kept.
+name: macOS
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'cmake/**', 'third_party/**', 'tools/make_image.py', 'CMakeLists.txt', '.github/workflows/macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - run: cmake -S . -B build-macos -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm64-macos.cmake -DRE_ORIGINAL_EXE=none
+      - run: cmake --build build-macos
+      - name: It starts and asks for the game's files
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/build-macos/rogue_squadron_re" 2>&1 | tee out.txt || true
+          grep -q "The game's files" out.txt
