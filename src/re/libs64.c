@@ -21,6 +21,9 @@ char* _strupr(char* s);
 void* re_memset(void* p, int c, uint32_t n) { return memset(p, c, n); }
 void* re_memcpy(void* d, const void* s, uint32_t n) { return memcpy(d, s, n); }
 void* re_memmove(void* d, const void* s, uint32_t n) { return memmove(d, s, n); }
+uint32_t re_fread(void* p, uint32_t size, uint32_t n, FILE* f) { return (uint32_t)fread(p, size, n, f); }
+uint32_t re_fwrite(const void* p, uint32_t size, uint32_t n, FILE* f) { return (uint32_t)fwrite(p, size, n, f); }
+int re_fseek(FILE* f, int offset, int whence) { return fseek(f, offset, whence); }
 int re_strcmp(const char* a, const char* b) { return strcmp(a, b); }
 char* re_strcpy(char* d, const char* s) { return strcpy(d, s); }
 char* re_strcat(char* d, const char* s) { return strcat(d, s); }

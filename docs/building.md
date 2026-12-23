@@ -16,6 +16,18 @@ cmake --build build-exe                                   # -> build-exe/Rogue S
 Put the EXE in the game's folder and start it. Without `RE_STANDALONE` the build makes the hook DLL instead
 (`build/rogue_re.dll`), which is loaded into the original EXE: see [Running](running.md) and [Hooking](hooking.md).
 
+### 64-bit
+
+The version with SDL, with `x86_64-w64-mingw32-gcc`:
+
+```sh
+cmake -S . -B build-exe64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-w64-mingw32.cmake -DRE_STANDALONE=ON -DRE_SDL=ON
+cmake --build build-exe64    # -> build-exe64/Rogue Squadron RE x64.exe
+```
+
+It plays as the 32-bit EXE does and compiles the game as the 64-bit Linux build does (`cmake/options64.cmake`). Tested with
+Direct3D 11 so far. Glide would need a 64-bit `glide2x.dll`. The hook DLL and the EXE without SDL are 32-bit only.
+
 ## Native Linux
 
 A 32-bit Linux program without Wine, over SDL3 (`src/linux/` stands in for the Windows functions). It has the OpenGL and

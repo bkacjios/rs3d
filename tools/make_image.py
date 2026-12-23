@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the standalone build's data object from an original ROGUE SQUADRON.EXE.
 
-    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf|elf64|macho64]
+    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf|elf64|macho64|pe64]
 
 OUT.S defines `re_image` (src/re/hook.h): the original .rdata, .data and the zeroed variables behind it, in one piece,
 as long as they are not C variables yet (RE_VAR_DEF, RE_VAR_DATA: nothing may use those here). Every pointer in it (found through the original's relocation table) is
@@ -14,7 +14,7 @@ written as a symbol, so the linker can put it anywhere:
 The import slots are zero: the source calls those functions by name (RE_IMPORT). The resources (icon, dialog, version)
 go into .rsrc. With "elf" the object is for the native Linux build: plain symbol names, and instead of the
 resources only the icon, as `re_icon` (32x32 RGBA). "elf64" is the same for RE_64: each pointer is the distance
-from re_image, in 32 bits (RE_IMAGE_PTR). "macho64" is that for a Mac, where C names have an underscore in front. The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
+from re_image, in 32 bits (RE_IMAGE_PTR). "pe64" is that for 64-bit Windows and "macho64" for a Mac, where C names have an underscore in front. The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
 With "none" for ORIGINAL.exe the data is all zeros: enough to see whether everything compiles and links, on a computer without the
 game. That program does not run, and holds nothing of the original.
 Requires: python3 -m pip install pefile (not with "none").
@@ -51,9 +51,9 @@ def blank(out, macho, elf):
 def main():
     macho = sys.argv[4:] == ["macho64"]
     elf = macho or sys.argv[4:] in (["elf"], ["elf64"])     # for src/linux
-    c = "_" if macho or not elf else ""                     # in front of the names of C variables
-    base = "-re_image" if sys.argv[4:] in (["elf64"], ["macho64"]) else ""
-    if len(sys.argv) != (5 if elf else 4):
+    c = "" if elf and not macho or sys.argv[4:] == ["pe64"] else "_"                     # in front of the names of C variables
+    base = "-re_image" if sys.argv[4:] in (["elf64"], ["macho64"], ["pe64"]) else ""
+    if len(sys.argv) != (5 if elf or sys.argv[4:] == ["pe64"] else 4):
         sys.exit(__doc__)
     original, src, out = sys.argv[1:4]
     if original == "none":

@@ -13,7 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
+#ifdef _WIN64
+#define LIB_NAME(fn) #fn
+#define CRT(fn) fn
+#define STDCALL(fn, bytes) fn
+#elif defined(_WIN32)
 #define LIB_NAME(fn) "_" #fn
 #define CRT(fn) fn
 #define STDCALL(fn, bytes) fn@bytes
@@ -87,10 +91,10 @@ RE_LIB(0x005A2600, _splitpath)
 // ---- files, process ----
 RE_LIB(0x0059EBF0, CRT(fopen))
 RE_LIB(0x0059E9A0, fclose)
-RE_LIB(0x005A14C0, fread)
-RE_LIB(0x0059E740, fwrite)
+RE_LIB(0x005A14C0, ADDR32(fread))
+RE_LIB(0x0059E740, ADDR32(fwrite))
 RE_LIB(0x005A1010, ftell)
-RE_LIB(0x005A1320, fseek)
+RE_LIB(0x005A1320, ADDR32(fseek))
 RE_LIB(0x005A2FB0, fflush)
 RE_LIB(0x005A34D0, fprintf)
 RE_LIB(0x005A1E40, _filelength)

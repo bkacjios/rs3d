@@ -30,7 +30,7 @@ set(RE_EXCLUDE_REGEX "\\.wip\\.c$" CACHE STRING "regex of src files to leave out
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
 # RE_S30 (cmake/armv7-s30.cmake): the PocketGo S30's screen and renderer (src/s30) in place of bgfx's.
 option(RE_S30 "the PocketGo S30 build" OFF)
-# RE_64 (cmake/x86_64-linux.cmake, cmake/arm64-macos.cmake): a 64-bit program. See docs/building.md.
+# RE_64 (cmake/x86_64-linux.cmake, cmake/x86_64-w64-mingw32.cmake, cmake/arm64-macos.cmake): a 64-bit program. See docs/building.md.
 option(RE_64 "64-bit build" OFF)
 if(RE_S30)
     list(FILTER RE_SOURCES EXCLUDE REGEX "/src/bgfx_glue/modern_dev\\.c$")
@@ -143,6 +143,12 @@ if(RE_STANDALONE)
     target_compile_options(re_third_party PRIVATE -w)
     target_include_directories(re_third_party PRIVATE ${RE_ZLIB_DIR} ${RE_JPEG_DIR})
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(RE_64 AND WIN32)
+        if(NOT RE_SDL)
+            message(FATAL_ERROR "RE_64 needs RE_SDL")
+        endif()
+        include(cmake/options64.cmake)
+    endif()
     if(RE_S30)
         include(cmake/s30.cmake)
         return()
@@ -150,7 +156,7 @@ if(RE_STANDALONE)
         include(cmake/linux.cmake)
         return()
     endif()
-    find_program(RE_DLLTOOL NAMES ${CMAKE_DLLTOOL} i686-w64-mingw32-dlltool REQUIRED)
+    find_program(RE_DLLTOOL NAMES ${CMAKE_DLLTOOL} ${TOOLCHAIN_PREFIX}-dlltool i686-w64-mingw32-dlltool REQUIRED)
     set(RE_IFORCE_LIB ${CMAKE_BINARY_DIR}/libiforce2.a)
     add_custom_command(OUTPUT ${RE_IFORCE_LIB}
         COMMAND ${RE_DLLTOOL} -d ${CMAKE_CURRENT_SOURCE_DIR}/cmake/iforce2.def -l ${RE_IFORCE_LIB}
@@ -160,8 +166,8 @@ if(RE_STANDALONE)
     set(RE_IMAGE ${CMAKE_BINARY_DIR}/re_image.S)
     add_custom_command(OUTPUT ${RE_IMAGE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE}
-        DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
+            ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} $<$<BOOL:${RE_64}>:pe64>
+        DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} COMMAND_EXPAND_LISTS VERBATIM)
     set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
     if(RE_EMBED_DATA)
         set(RE_PACK ${CMAKE_BINARY_DIR}/re_data.S)
@@ -211,12 +217,18 @@ if(RE_STANDALONE)
     endif()
 
     set(RE_IMAGE_BASE 0x400000 CACHE STRING "address of the standalone EXE (tools/check_image.py needs 0x10000000)")
+    if(RE_64)
+        target_link_options(rogue_re PRIVATE -static -static-libgcc)    # anywhere in memory
+    else()
     # Header values as in the original EXE: fixed address, 1 MB stack and heap, subsystem version 4.0.
     target_link_options(rogue_re PRIVATE -static -static-libgcc -Wl,--enable-stdcall-fixup
         -Wl,--image-base,${RE_IMAGE_BASE} -Wl,--disable-dynamicbase -Wl,--disable-nxcompat -Wl,--disable-reloc-section
         "SHELL:-Xlinker --stack -Xlinker 0x100000,0x1000" "SHELL:-Xlinker --heap -Xlinker 0x100000,0x1000"
         -Wl,--major-subsystem-version,4 -Wl,--minor-subsystem-version,0)
-    if(RE_SDL)
+    endif()
+    if(RE_64)
+        set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE x64.exe")
+    elseif(RE_SDL)
         set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE SDL.exe")   # told apart from a build without SDL
     else()
         set(RE_EXE "${CMAKE_BINARY_DIR}/Rogue Squadron RE.exe")

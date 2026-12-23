@@ -167,7 +167,7 @@ extern unsigned char re_image[] __asm__("re_image");
 
 // The function that the original calls through its import slot at `addr`. `type` is its function pointer type, `bytes` the size of
 // its parameters (__stdcall). The name of its own keeps out of the way of windows.h.
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(_WIN64)
 #define RE_IMPORT_SYMBOL(symbol, bytes) "_" #symbol "@" #bytes
 #elif defined(__APPLE__)
 #define RE_IMPORT_SYMBOL(symbol, bytes) "_" #symbol

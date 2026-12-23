@@ -5,20 +5,7 @@
 # share structures with system libraries, which have the usual layout.
 target_include_directories(rogue_re PRIVATE src/linux/include)
 if(RE_64)
-    # As the 32-bit builds: char is signed, long double is what MSVC has (double), and pointers may wrap and point to 0.
-    # A multiplication and an addition stay two operations (-ffp-contract).
-    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")   # on a Mac long double is that already
-        target_compile_options(rogue_re PRIVATE -mlong-double-64)
-    endif()
-    target_compile_options(rogue_re PRIVATE -fPIE -fms-extensions -ffp-contract=off -fsigned-char
-        -fno-delete-null-pointer-checks $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-unknown-attributes> -Wno-ignored-attributes -Wno-attributes)
-    include(CheckCCompilerFlag)   # where it is unknown, -fwrapv is for pointers too
-    check_c_compiler_flag(-fwrapv-pointer RE_HAS_WRAPV_POINTER)
-    if(RE_HAS_WRAPV_POINTER)
-        target_compile_options(rogue_re PRIVATE -fwrapv-pointer)
-    endif()
-    set_source_files_properties(src/re/libs64.c PROPERTIES INCLUDE_DIRECTORIES ${RE_JPEG_DIR})
-    target_compile_definitions(re_third_party PRIVATE RE_64)
+    include(cmake/options64.cmake)
     set(host_options "")
     set(game_options "-mms-bitfields;-DRE_GAME_CODE")
 else()
