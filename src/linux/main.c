@@ -1,6 +1,7 @@
 // Native Linux build: the program's entry. Finds the game's folder, then goes on like the Windows one (re/standalone.c).
 //
 //   RE_GAME_DIR   the game's folder: the one with BUNDLE.000 and DATA. Default: the current one, else the program's own
+//                 (an AppImage: the folder it is in). A program without the original's data looks further: sdl/find_game.c
 //   RE_CD_DIR     the folder with the CD's files. Default: the game's folder
 #include "linux.h"
 
@@ -11,9 +12,11 @@
 #endif
 
 #include "linux/sdl_window.h"
+#include "sdl/find_game.h"
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show);
 
+#ifndef RE_NO_ORIGINAL
 static int HasGame(void)
 {
     char p[LINUX_PATH];
@@ -23,9 +26,14 @@ static int HasGame(void)
     linux_FilePath(p, "DATA\\BUNDLE.000");
     return access(p, R_OK) == 0;
 }
+#endif
 
 static int Run(int argc, char** argv)
 {
+#ifdef RE_NO_ORIGINAL
+    if (!re_FindGame())
+        return 1;
+#else
     const char* dir = getenv("RE_GAME_DIR");
     if (dir && chdir(dir) != 0) {
         fprintf(stderr, "RE_GAME_DIR: no folder %s\n", dir);
@@ -41,6 +49,9 @@ static int Run(int argc, char** argv)
         const ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
         exe[n > 0 ? n : 0] = 0;
 #endif
+        const char* image = getenv("APPIMAGE");
+        if (image)
+            snprintf(exe, sizeof exe, "%s", image);
         char* slash = strrchr(exe, '/');
         if (slash) {
             *slash = 0;
@@ -53,6 +64,7 @@ static int Run(int argc, char** argv)
                         "RE_GAME_DIR.\n");
         return 1;
     }
+#endif
     linux_cdDir = getenv("RE_CD_DIR");
 
     size_t size = 64;

@@ -34,7 +34,9 @@ cmake --build build-exe        # -> build-exe/Rogue Squadron RE.exe: copy it int
 Needs `i686-w64-mingw32-gcc`, CMake, Ninja and `python3` with `pefile`. Linux, the AppImage and every build option:
 [Building](docs/building.md). Starting it, controls and switches: [Running](docs/running.md).
 
-Never publish a build: it contains the game's data.
+Never publish such a build: it contains the game's data. Built with `RE_ORIGINAL_EXE=none` the program holds nothing from the
+original EXE and finds the player's own copy when it starts:
+[A build without the original's data](docs/building.md#a-build-without-the-originals-data).
 
 ## How it was made
 

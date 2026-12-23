@@ -1,7 +1,8 @@
 # Building
 
 You need your own copy of the game: the build takes the game's data from your original EXE (1.2, CD, GOG or Steam). The
-repository holds no original game data, and nothing a build makes from your copy may be published.
+repository holds no original game data, and nothing a build makes from your copy may be published. The one kind of build that holds
+none either is [below](#a-build-without-the-originals-data).
 
 ## Windows EXE (cross-compiled)
 
@@ -128,6 +129,30 @@ cmake --build build-appimage                              # 32 bits: build-appim
 One file with the game's data from `RE_APPIMAGE_GAME_DIR` (default: the folder of `RE_ORIGINAL_EXE`), so never publish it. With
 `-DRE_APPIMAGE_GAME_DIR=` the data stays out and the AppImage looks for it in its own folder. Needs `mksquashfs`; downloads the AppImage runtime. It runs with glibc 2.39 (SteamOS 3.6) and later and uses the system's graphics,
 sound and X11 libraries, the 32-bit ones for the i686 version. Settings and saves are in `~/.local/share/rogue-squadron-re`.
+
+## A build without the original's data
+
+`-DRE_ORIGINAL_EXE=none` (64 bits only) needs no original to build, and the program has none of its data:
+
+```sh
+cmake -S . -B build-public-appimage -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake -DRE_APPIMAGE=ON \
+    -DRE_ORIGINAL_EXE=none -DRE_APPIMAGE_GAME_DIR=
+cmake --build build-public-appimage     # -> build-public-appimage/Rogue_Squadron_3D-x86_64.AppImage
+cmake -S . -B build-public-exe -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-w64-mingw32.cmake -DRE_STANDALONE=ON -DRE_SDL=ON \
+    -DRE_ORIGINAL_EXE=none
+cmake --build build-public-exe          # -> build-public-exe/Rogue Squadron RE x64.exe
+```
+
+When it starts it looks for the game (`src/sdl/find_game.c`): in `RE_GAME_DIR`, next to the program, in the current folder, where it
+was the last time, where the original's or GOG's installer put it (on Linux in Wine's folders, also those of Lutris, Heroic and
+Bottles), and in every library folder of Steam. If it is nowhere, the player chooses the folder. It reads `.rdata` and `.data` from
+the `ROGUE SQUADRON.EXE` there and checks them: 1.2 from the CD with the update, GOG or Steam.
+
+On Windows the game runs and saves in that folder. On Linux it plays in `~/.local/share/rogue-squadron-re` with links to the data and
+leaves the installed game as it is; with `RE_GAME_DIR` it runs in that folder itself.
+
+`tools/image_layout.txt` says where the pointers in the data are (addresses only). `tests/find_game/run.py [wine]` tests the search;
+`tools/check_public.py ORIGINAL.exe PROGRAM` looks for bytes of the original in the finished program.
 
 ## Build options
 

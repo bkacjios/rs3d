@@ -18,6 +18,11 @@ add_compile_options(-fno-strict-aliasing -fwrapv)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
+if(RE_ORIGINAL_EXE MATCHES "(^|/)none$")    # may be given to others: no paths of this computer in it, the libraries' neither
+    foreach(lang C CXX)
+        string(APPEND CMAKE_${lang}_FLAGS " -ffile-prefix-map=${CMAKE_BINARY_DIR}=build -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+    endforeach()
+endif()
 
 # rogue_re.dll: hook runtime + decompiled game code. Loaded by the patched
 # "ROGUE SQUADRON.EXE" (see tools/patch_exe.py); redirects original functions
@@ -164,10 +169,24 @@ if(RE_STANDALONE)
     # The original's data, as an object that the linker places like any other (RE_ADDR in src/re/hook.h).
     enable_language(ASM)
     set(RE_IMAGE ${CMAKE_BINARY_DIR}/re_image.S)
+    set(RE_IMAGE_EXE ${RE_ORIGINAL_EXE})
+    if(RE_ORIGINAL_EXE MATCHES "(^|/)none$")   # without the original's data: src/sdl/find_game.c. CMake makes a path of the word.
+        if(NOT (RE_64 AND RE_SDL))
+            message(FATAL_ERROR "RE_ORIGINAL_EXE=none: on Windows only with RE_64")
+        endif()
+        set(RE_ORIGINAL_EXE none)
+        set(RE_IMAGE_EXE "")
+        target_compile_definitions(rogue_re PRIVATE RE_NO_ORIGINAL)
+        enable_language(RC)
+        set(RE_OWN_ICON ${CMAKE_BINARY_DIR}/own_icon.rc)
+        add_custom_command(OUTPUT ${RE_OWN_ICON}
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/own_icon.py ${RE_OWN_ICON} DEPENDS tools/own_icon.py VERBATIM)
+        target_sources(rogue_re PRIVATE ${RE_OWN_ICON})
+    endif()
     add_custom_command(OUTPUT ${RE_IMAGE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
             ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} $<$<BOOL:${RE_64}>:pe64>
-        DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} COMMAND_EXPAND_LISTS VERBATIM)
+        DEPENDS tools/make_image.py tools/image_layout.txt tools/exe_icon.py tools/own_icon.py ${RE_IMAGE_EXE} ${RE_SOURCES} COMMAND_EXPAND_LISTS VERBATIM)
     set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
     if(RE_EMBED_DATA)
         set(RE_PACK ${CMAKE_BINARY_DIR}/re_data.S)

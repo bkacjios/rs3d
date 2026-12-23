@@ -2,7 +2,10 @@
 import struct
 import zlib
 
-import pefile
+try:
+    import pefile
+except ImportError:
+    pefile = None       # rgba needs it, png does not
 
 
 def rgba(pe):

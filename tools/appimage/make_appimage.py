@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Packs the native Linux build as an AppImage (cmake -DRE_APPIMAGE=ON). Needs mksquashfs, objdump, strip and pefile.
 usage: make_appimage.py PROGRAM ORIGINAL_EXE GAME_DIR RUNTIME OUT
+ORIGINAL_EXE: for its icon, or "none": the icon of this project
 GAME_DIR: the folder with BUNDLE.000 and DATA, to pack the game's data too; "" leaves it out."""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
-import pefile
+try:
+    import pefile
+except ImportError:
+    pefile = None       # only for the icon of an original EXE
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import exe_icon
+import own_icon
 
 OLDEST_GLIBC = (2, 39)       # SteamOS 3.6
 DATA = 'BUNDLE.000 BUNDLE.001 BUNDLE.002 BUNDLE.003 DATA/BUNDLE.000 DATA/BUNDLE.001 DATA/OUT/DATA.HDR DATA/OUT/DATA.DAT'.split()
@@ -30,7 +35,8 @@ def check_glibc(f):
 
 
 def icon(exe, out):
-    out.write_bytes(exe_icon.png(*exe_icon.rgba(pefile.PE(exe)), scale=8))
+    pixels = own_icon.rgba(256) if exe == 'none' else exe_icon.rgba(pefile.PE(exe))
+    out.write_bytes(exe_icon.png(*pixels, scale=256 // pixels[0]))
 
 
 def find(folder, path):

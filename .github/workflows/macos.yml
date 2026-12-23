@@ -1,9 +1,9 @@
-# Does it compile, link and start on a Mac? Without the game's data (RE_ORIGINAL_EXE=none), so nothing can be played or is kept.
+# Does it compile, link and start on a Mac? Without the original's data (RE_ORIGINAL_EXE=none).
 name: macOS
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'cmake/**', 'third_party/**', 'tools/make_image.py', 'CMakeLists.txt', '.github/workflows/macos.yml']
+    paths: ['src/**', 'cmake/**', 'third_party/**', 'tools/*.py', 'tools/image_layout.txt', 'CMakeLists.txt', '.github/workflows/macos.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,5 +21,6 @@ jobs:
       - name: It starts and asks for the game's files
         run: |
           cd "$RUNNER_TEMP"
+          export RE_GAME_DIR=$PWD      # no dialog
           "$GITHUB_WORKSPACE/build-macos/rogue_squadron_re" 2>&1 | tee out.txt || true
           grep -q "The game's files" out.txt

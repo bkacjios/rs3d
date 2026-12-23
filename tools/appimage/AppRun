@@ -5,7 +5,7 @@
 app=$(dirname "$(readlink -f "$0")")
 # The graphics, sound and X11 libraries (32-bit ones for the i686 version) are the system's (where Steam runs they are there).
 if [ -z "${RE_GAME_DIR:-}" ]; then
-    if [ -d "$app/game" ]; then
+    if [ -d "$app/game" ]; then     # without the data the program looks for them itself
         RE_GAME_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/rogue-squadron-re
         mkdir -p "$RE_GAME_DIR/PlayerProfiles" || exit 1
         # The links go to this start's mount point: a second start would take them away from the first.
@@ -21,9 +21,7 @@ if [ -z "${RE_GAME_DIR:-}" ]; then
                 ln -sfn "$f" "$to"
             fi
         done
-    else
-        RE_GAME_DIR=$(dirname "${APPIMAGE:-$app}")
+        export RE_GAME_DIR
     fi
-    export RE_GAME_DIR
 fi
 exec "$app/rogue_squadron_re" "$@"
