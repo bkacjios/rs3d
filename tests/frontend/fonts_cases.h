@@ -106,8 +106,8 @@ static void put_layer(const FontLayer* l)
 }
 static void put_state(const Run* r)
 {
-    put("pool %u/%u:", r->pool->count, r->pool->capacity);
-    for (u32 i = 0; i < r->pool->count; i++) put(" %d/%u/%u", id_of(r, r->pool->items[i].layer), r->pool->items[i].priority, r->pool->items[i].visible);
+    put("pool %u/%u:", r->pool->NumLayers, r->pool->MaxNumLayers);
+    for (u32 i = 0; i < r->pool->NumLayers; i++) put(" %d/%u/%u", id_of(r, r->pool->Items[i].layer), r->pool->Items[i].priority, r->pool->Items[i].visible);
     put("\ndraw:");
     const FontLayer* prev = NULL;
     int n = 0;
@@ -115,7 +115,7 @@ static void put_state(const Run* r)
     put("\n");
     for (int i = 0; i < r->nknown; i++) { put("layer %d", i); put_layer(r->known[i]); }
     if (r->fade) put("fade %u %d %08x %u %u\n", r->fade->front, r->fade->direction, bits(r->fade->alpha), r->fade->font, r->fade->layer);
-    if (r->glow) put("glow %08x %08x shown %u of %u len %u %u %u %u\n", bits(r->glow->timer), bits(r->glow->trailTimer), r->glow->shown, r->glow->total, r->glow->glowLen, r->glow->erasing, r->glow->started, r->glow->endReported);
+    if (r->glow) put("glow %08x %08x shown %u of %u len %u %u %u %u\n", bits(r->glow->timer), bits(r->glow->trailTimer), r->glow->shown, r->glow->total, r->glow->GlowLen, r->glow->erasing, r->glow->started, r->glow->endReported);
 }
 // Words of up to four letters: they fit into the narrowest wrap width used, else the original searches for a space before the
 // start of the text.
@@ -186,7 +186,7 @@ static void run_case(const Api* a, int k)
             put("-> %u %u %u %u %u\n", s, t, a->Font_GetCharWidth(font, c), a->Font_GetHeight(font), a->Font_GetMaterialWidth(font, rnd() % 2 ? s : t));
             break;
         }
-        case 10: if (r.pool->count < 50) { FontLayer* x = r.known[rnd() % r.nknown]; a->LayerPool_Add(r.pool, x, rnd() % 40); } break;
+        case 10: if (r.pool->NumLayers < 50) { FontLayer* x = r.known[rnd() % r.nknown]; a->LayerPool_Add(r.pool, x, rnd() % 40); } break;
         case 11: a->LayerPool_Remove(r.pool, r.known[rnd() % r.nknown]); break;
         case 12: { FontLayer* x = r.known[rnd() % r.nknown]; a->LayerPool_SetVisible(r.pool, x, rnd() % 2); put("-> %u\n", a->LayerPool_GetVisible(r.pool, x)); break; }
         case 13: { FontLayer* x = r.known[rnd() % r.nknown]; a->LayerPool_SetPriority(r.pool, x, rnd() % 40); } break;
@@ -197,7 +197,7 @@ static void run_case(const Api* a, int k)
             break;
         default:
             if (!r.glow) {
-                if (!a->Font_GetLayer(font, 0) || r.pool->count > 50) break;
+                if (!a->Font_GetLayer(font, 0) || r.pool->NumLayers > 50) break;
                 u8 rate = 1 + rnd() % 200, alpha = rnd();
                 s16 x = rnd() % 600 - 300, y = rnd() % 400 - 200;
                 r.glow = a->FontGlow_Create(font, rate, l, x, y, alpha, frnd(0.5f, 2.5f));

@@ -53,12 +53,12 @@ static void fill_actor(u8* actor) {   // the hull's actor record (also the creat
 }
 static void build(u32 seed) {
   rs = seed * 2654435761u + 1; setcw(seed & 1 ? 0x7f : 0x27f);
-  for (int i = 0; i < 0x20; i++) g_ObjLists[i] = 0x100 + i;
-  g_Difficulty = rnd() % 3; g_CurrentLevel = rnd() % 20; g_AudioDataStatic = rnd() & 1; g_MissionTime = frnd(0, 500);
+  for (int i = 0; i < 0x20; i++) g_ObjListIds[i] = 0x100 + i;
+  g_Difficulty = rnd() % 3; g_CurrentLevelId = rnd() % 20; g_InFrontend = rnd() & 1; g_MissionTime = frnd(0, 500);
   g_DevastatorLevelState = rnd() % 3 == 0;
   GameObj* obj = h_malloc(sizeof *obj, 0); memset(obj, 0, sizeof *obj);
   obj->flags = rnd() % 6 == 0 ? 1 : 0; obj->id = 1 + rnd() % 0x7ff;
-  u8* vars = blk(0x300); u8* actor = blk(0x300); obj->mem = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
+  u8* vars = blk(0x300); u8* actor = blk(0x300); obj->data = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
   fill_actor(actor);
   for (int i = 0; i < 3; i++) *(f32*)(vars + i * 4) = frnd(-100, 100);
   unitv((f32*)(vars + 0xc)); unitv((f32*)(vars + 0x18));
@@ -97,7 +97,7 @@ static s32 run(int which, u32 seed) {
   s16 msg = msgs[rnd() % (sizeof msgs / sizeof *msgs)];
   void* data = 0; static f32 dt; static void* dargs[4];
   switch (msg) {
-    case 1: { u8* a = blk(0x300); fill_actor(a); obj->mem = 0; obj->flags |= 0; data = a;
+    case 1: { u8* a = blk(0x300); fill_actor(a); obj->data = 0; obj->flags |= 0; data = a;
       iterleft = rnd() % 9 == 0 ? 20 + rnd() % 25 : rnd() % 7; allmatch = rnd() % 16 == 0; if (allmatch) iterleft = 40 + rnd() % 12; break; }
     case 3: dt = rnd() % 5 == 0 ? frnd(0.5f, 3) : frnd(0.001f, 0.2f); data = &dt;
       if (rnd() % 3 == 0) *(s16*)(vars + 0x1b2) = 1;

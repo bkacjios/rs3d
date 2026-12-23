@@ -129,14 +129,14 @@ RE_HOOK(0x00581F60, light_Add);
 void __fastcall light_Transform(HalLight* l, HalMatrix* m)
 {
     switch (l->type) {
-    case 1:     // directional
+    case HALLIGHT_DIRECTIONAL:
         hal_MtxRotateVector(m, &l->worldDir, &l->dir);
         hal_VecNormalize(&l->dir);
         break;
-    case 2:     // point
-    case 3:     // spot
+    case HALLIGHT_POINT:
+    case HALLIGHT_SPOT:
         hal_MtxTransformPoint(m, &l->worldPos, &l->pos);
-        if (l->type == 3) {
+        if (l->type == HALLIGHT_SPOT) {
             hal_MtxRotateVector(m, &l->worldDir, &l->dir);
             hal_VecNormalize(&l->dir);
         }
@@ -146,8 +146,8 @@ void __fastcall light_Transform(HalLight* l, HalMatrix* m)
             hal_MtxRotateVector(m, &in, &out);
             l->rangeXf = hal_VecLength(&out);
         }
-        if (l->type == 3) {
-            l->cosHalfCone = (f32)x87_cos((long double)l->coneDeg * (long double)RE_GLOBAL(0x005e2e68, f32));
+        if (l->type == HALLIGHT_SPOT) {
+            l->cosHalfCone = (f32)x87_cos((long double)l->coneDeg * (long double)g_degToRadHalf);
         }
         break;
     }
@@ -197,8 +197,8 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgbaPt
 {
     const u8* rgba = rgbaPtr;
     const LightShading* sh;
-    s32 last = (polyFlags & 0x30) ? (s32)((u8)((polyFlags & 8) | 0x10) >> 3) : 0;
-    u32 perColor = polyFlags & 0x10, perNormal = polyFlags & 0x20;
+    s32 last = (polyFlags & (HALPOLY_COLOURS | HALPOLY_NORMALS)) ? (s32)((u8)((polyFlags & HALPOLY_QUAD) | 0x10) >> 3) : 0;
+    u32 perColor = polyFlags & HALPOLY_COLOURS, perNormal = polyFlags & HALPOLY_NORMALS;
     for (s32 i = 0; i <= last; i++, out += 4, vtx++) {
         u32 ci = perColor ? (u32)i : 0;
         for (int k = 0; k < 4; k++)
@@ -222,9 +222,9 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgbaPt
             for (int list = 0; list < 2; list++) {
                 for (HalLight* l = list == 0 ? g_lightViewLights : g_lightObjLights; l; l = l->next) {
                     const f32* col = l->color;
-                    if (l->type > 3)
+                    if (l->type > HALLIGHT_SPOT)
                         continue;
-                    if (l->type == 0) {
+                    if (l->type == HALLIGHT_AMBIENT) {
                         A[0] += col[0];
                         A[1] += col[1];
                         A[2] += col[2];
@@ -241,7 +241,7 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgbaPt
                     }
                     f32 att = 1.0f;
                     f32 d;
-                    if (l->type == 1) {
+                    if (l->type == HALLIGHT_DIRECTIONAL) {
                         d = l->dir.z * n[2] + l->dir.y * n[1] + l->dir.x * n[0];
                         if (!(d > 0.0f))
                             continue;
@@ -263,7 +263,7 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgbaPt
                         d = diff.z * n[2] + diff.y * n[1] + diff.x * n[0];
                         if (!(d > 0.0f))
                             continue;
-                        if (l->type == 3 &&
+                        if (l->type == HALLIGHT_SPOT &&
                             (diff.z * l->dir.z + diff.y * l->dir.y + diff.x * l->dir.x) < l->cosHalfCone)
                             continue;
                         if (l->range != 0.0f)
@@ -324,7 +324,7 @@ int light_PackForGpu(f32* out)
     int n = 0;
     for (int list = 0; list < 2; list++)
         for (HalLight* l = list == 0 ? g_lightViewLights : g_lightObjLights; l && n < LIGHT_GPU_MAX; l = l->next) {
-            if (l->type > 3)
+            if (l->type > HALLIGHT_SPOT)
                 continue;
             f32* t = out + 8 + n++ * 16;
             const f32* col = l->color;

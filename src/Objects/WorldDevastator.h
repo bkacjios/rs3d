@@ -4,7 +4,7 @@
 #include "main/renderfx.h"   // ParticleForce, ParticleEmitter
 #include "musyx/types.h"     // SND_EMITTER
 
-enum { DEV_SECTIONS = 4, DEV_MAX_TURRETS = 0x20 };
+enum { DEV_SECTIONS = 4, MAX_CHILD_OBJECTS = 0x20 };
 typedef enum DevState { DEV_NEW, DEV_FLYING, DEV_FALLING, DEV_LANDED, DEV_DONE } DevState;
 
 // Actor record of the hull (type 0x37)
@@ -24,7 +24,7 @@ typedef struct DevActor {
     f32     hoverHeight;    // +0xa4
     f32     hoverRate;      // +0xa8
     f32     tiltAngle;      // +0xac how far the hull tilts when sections are gone
-    f32     tiltTime;       // +0xb0
+    f32     DamageTiltTime; // +0xb0
     s32     side;           // +0xb4
     s32     inRadarList;    // +0xb8
     s32     genHealth;      // +0xbc shield generator
@@ -96,7 +96,7 @@ typedef struct DevVars {
     u8  shielded;               // +0xf8 until the generator is destroyed
     u8  sectionsGone;           // +0xf9 bits
     s16 numGone;                // +0xfa
-    u16 vortex[DEV_SECTIONS];   // +0xfc objects, 0xffff = none
+    u16 VortexIDs[DEV_SECTIONS]; // +0xfc objects, 0xffff = none
     u16 oldVortex[DEV_SECTIONS];    // +0x104 vortices that still fade
     u16 shieldGlow[DEV_SECTIONS];   // +0x10c
     u16 section[DEV_SECTIONS];  // +0x114
@@ -107,9 +107,9 @@ typedef struct DevVars {
     u8  engineSoundOn;          // +0x1b0
     u8  vacuumSoundOn;          // +0x1b1
     s16 state;                  // +0x1b2 DevState
-    s16 numTurrets;             // +0x1b4
-    u16 turrets[DEV_MAX_TURRETS];   // +0x1b6
-    u16 generator;              // +0x1f6
+    s16 NumChildren;            // +0x1b4
+    u16 turrets[MAX_CHILD_OBJECTS];   // +0x1b6
+    u16 GeneratorID;            // +0x1f6
     ObjBody flown;              // +0x1f8 the body without tilt and hover
     ParticleForce smokeForce[4];    // +0x228
     f32 smokeTimer;             // +0x2b8
@@ -117,7 +117,12 @@ typedef struct DevVars {
 } DevVars;
 RE_LAYOUT32(DevVars, 0x2f4);
 
-typedef struct DevTurretVars {
+// WDEV_GUN_OBJECT_VARS.kind: by the name of the model, which is also that of the locators on the hull. Index in g_DevKinds.
+enum DevTurretKind { DEVTURRET_TPT, DEVTURRET_BTG, DEVTURRET_SDH, DEVTURRET_SPT, DEVTURRET_BTM };
+// ActorNote.child.what of the NOTE_CHILD_GONE that the devastator gets
+enum DevChildKind { DEVCHILD_TURRET, DEVCHILD_GENERATOR, DEVCHILD_VORTEX };
+
+typedef struct WDEV_GUN_OBJECT_VARS {
     ObjBody body;
     ModelInst      *inst;       // +0x30
     DevTurretActor *actor;      // +0x34
@@ -129,7 +134,7 @@ typedef struct DevTurretVars {
     f32 radius;                 // +0x88
     f32 yaw;                    // +0x8c
     f32 pitch;                  // +0x90
-    f32 trackSpeed;             // +0x94 degrees per second
+    f32 TrackingSpeed;          // +0x94 degrees per second
     f32 flash;                  // +0x98 0..1 after a shot
     f32 recoil;                 // +0x9c
     s32 shotsLeft;              // +0xa0
@@ -141,10 +146,10 @@ typedef struct DevTurretVars {
     s16 barrel;                 // +0xae the next one to fire
     f32 explosionTimer;         // +0xb0
     s16 explosionsLeft;         // +0xb4
-} DevTurretVars;
-RE_LAYOUT32(DevTurretVars, 0xb8);
+} WDEV_GUN_OBJECT_VARS;
+RE_LAYOUT32(WDEV_GUN_OBJECT_VARS, 0xb8);
 
-typedef struct DevGenVars {
+typedef struct WDEV_SHLD_GEN_OBJECT_VARS {
     ObjBody body;
     ModelInst *inst;        // +0x30
     AiRec     *ai;          // +0x34
@@ -158,8 +163,8 @@ typedef struct DevGenVars {
     s16 destroyed;              // +0x7c
     SND_EMITTER sound;          // +0x80
     u8  soundOn;                // +0xc4
-} DevGenVars;
-RE_LAYOUT32(DevGenVars, 0xc8);
+} WDEV_SHLD_GEN_OBJECT_VARS;
+RE_LAYOUT32(WDEV_SHLD_GEN_OBJECT_VARS, 0xc8);
 
 typedef struct DevVortexVars {
     ObjBody body;

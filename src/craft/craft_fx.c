@@ -6,18 +6,15 @@
 #include "main/renderfx.h"   // BitmapRes
 
 
-#define g_LastPilotLine   RE_GLOBAL(0x005E9380, s32)   // Craft_SayOnce/SayWarning: last line spoken
 #define g_HitLines        RE_ARRAY(0x005E9350, s32)    // [6] pilot hit lines
 #define g_HitLines15      RE_ARRAY(0x005E9368, s32)    // [6] the same for level 15's pilot
 RE_VAR(0x00645F78, CraftVars *, g_RumbleCraft);  // CraftFx_ExplosionRumble listener
 RE_VAR_DEF(0x00645F78, 0x4, CraftVars *, g_RumbleCraft);
-#define g_FFDisabled      RE_GLOBAL(0x007ACFA8, u8)
-#define g_ProgressFlags2  RE_GLOBAL(0x0070424C, u32)   // [I] bits 0x2 / 0x4: wider explosion rumble
 
 // Level 15 has its own pilot: its speech ids replace the usual ones (0x28c is its "none").
 static inline s32 Pilot_Line(s32 usual, s32 level15)
 {
-    return g_GameLevel != 15 ? usual : level15;
+    return g_GameInfo.level != LEVEL_CALAMARI ? usual : level15;
 }
 
 // 0x00413e8e: hit sound (fx 0x1b) at the craft.
@@ -46,7 +43,7 @@ void __cdecl CraftFx_DamageSpeech(CraftVars* cv)
     if (!(CraftFx_Rand64() < 0.5f))
         return;
     while (line == g_LastPilotLine) {
-        if (g_GameLevel != 15)
+        if (g_GameInfo.level != LEVEL_CALAMARI)
             line = g_HitLines[(s32)((f32)(crt_rand() & 0x3f) / 10.666667f)];
         else
             line = g_HitLines15[(s32)((f32)(crt_rand() & 0x3f) / 10.666667f)];
@@ -78,7 +75,7 @@ void __cdecl CraftFx_DamageSpeech(CraftVars* cv)
     } else {
         g_LastPilotLine = line;
     }
-    Speech_Queue(line, 0x73, 0.0f, 1);
+    Speech_Queue(line, 0x73, 0.0f, SPEECH_F_SUBTITLE);
     g_WarningTimer = 5.0f;
 }
 RE_HOOK(0x0041416D, CraftFx_DamageSpeech);
@@ -89,7 +86,7 @@ static inline void CraftFx_LowShieldSpeech(CraftVars* cv)
 {
     if (g_RegenEnabled && !(cv->health / cv->maxHealth >= 0.25f)) {
         Craft_SayOnce(Pilot_Line(0x272, 0x28c), 0);
-        Craft_SayOnce(Pilot_Line(0x104, 0x28c), 1);
+        Craft_SayOnce(Pilot_Line(0x104, 0x28c), SPEECH_F_SUBTITLE);
         g_RegenEnabled = 0;
     } else {
         CraftFx_DamageSpeech(cv);
@@ -110,23 +107,23 @@ u8 __cdecl CraftFx_ApplyDamage(CraftVars* cv, f32 damage)
     }
     switch (cv->craftType) {
 #ifdef RE_V10
-    case 0:
+    case CRAFT_XWING:
         CraftFx_LowShieldSpeech(cv);
 #else
-    case 0: case 8:
+    case CRAFT_XWING: case CRAFT_NABOO:
         CraftFx_LowShieldSpeech(cv);
 #endif
         break;
-    case 1:
-        if (!(u8)Craft_SayOnce(Pilot_Line(0x122, 0x206), 1) && !(u8)Craft_SayOnce(Pilot_Line(0x123, 0x207), 1))
+    case CRAFT_YWING:
+        if (!(u8)Craft_SayOnce(Pilot_Line(0x122, 0x206), SPEECH_F_SUBTITLE) && !(u8)Craft_SayOnce(Pilot_Line(0x123, 0x207), SPEECH_F_SUBTITLE))
             CraftFx_LowShieldSpeech(cv);
         break;
-    case 2:
-        if (!(u8)Craft_SayOnce(Pilot_Line(0x124, 0x208), 1))
+    case CRAFT_AWING:
+        if (!(u8)Craft_SayOnce(Pilot_Line(0x124, 0x208), SPEECH_F_SUBTITLE))
             CraftFx_DamageSpeech(cv);
         break;
-    case 5:
-        if (!(u8)Craft_SayOnce(Pilot_Line(0x132, 0x28c), 1))
+    case CRAFT_FALCON:
+        if (!(u8)Craft_SayOnce(Pilot_Line(0x132, 0x28c), SPEECH_F_SUBTITLE))
             CraftFx_DamageSpeech(cv);
         break;
     default:
@@ -141,7 +138,7 @@ RE_HOOK(0x00413EB9, CraftFx_ApplyDamage);
 void __cdecl CraftFx_Kill(CraftVars* cv)
 {
     cv->health = -1.0f;
-    Speech_Queue(0xf9, 0x73, 0.0f, 0x11);
+    Speech_Queue(0xf9, 0x73, 0.0f, SPEECH_F_SUBTITLE | SPEECH_F_INTERRUPT);
     g_HitCommentUrgent = 1;
     Craft_Die(cv);
 }
@@ -165,7 +162,7 @@ u8 __cdecl CraftFx_ExplosionRumble(CraftVars* listener, f32* pos, f32 a, f32 rad
     d.y = g_RumbleCraft->body.frame.pos.y - pos[1];
     d.z = g_RumbleCraft->body.frame.pos.z - pos[2];
     f32 dist = hal_VecLength(&d);
-    f32 k = ((g_ProgressFlags2 & 2) || (g_ProgressFlags2 & 4)) ? 7.0f : 5.0f;
+    f32 k = ((g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_ENGINE)) || (g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_THROTTLE))) ? 7.0f : 5.0f;
     if (!(radius * k >= dist))
         return 0;
     FF_PlayEffect(0x10, -1, -1, -1, 0);
@@ -178,6 +175,7 @@ RE_HOOK(0x00414437, CraftFx_ExplosionRumble);
 
 #include "craft/glow.h"
 #include "main/camera.h"
+#include "main/game.h"
 
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pitch));
 RE_FUNC(0x0059E570, int, __cdecl, crt_strcmp, (const char* a, const char* b));
@@ -192,10 +190,6 @@ void __cdecl Bitmap_Relocate(void* header, s32 base);                 // src/mai
 ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);         // src/main/object.c
 void __cdecl Model_RemapMaterial(void* obj, u16 from, s32 to);       // src/main/object.c
 
-#define g_GameThreadId    RE_GLOBAL(0x00704FF0, u32)
-#define g_DataArchive     RE_GLOBAL(0x007051F0, s32)
-#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
-#define g_FrontendActive  RE_GLOBAL(0x007041E0, u8)
 #define g_GlowLodDist     ((f32*)RE_ADDR(0x005E95D0))   // LOD distances of a craft model with effects
 // Per-call caches of transformed normals / view directions, 16 slots keyed by index & 15.
 #define g_GlowNormals     RE_ARRAY(0x00645F80, HalVec3)
@@ -209,7 +203,7 @@ static const char k_craftFxFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\c
 // EngineSoundParams). The pitch rises with speed and with diving.
 s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
 {
-    EngineSound* v = (EngineSound*)obj->mem;
+    EngineSound* v = (EngineSound*)obj->data;
     EngineSoundDef* def = v->def;
     switch ((u16)msg) {
     case MSG_CREATE: {
@@ -227,13 +221,13 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
         v->craftRef = Obj_MakeRef(obj->id, v->craftId);
         // Progress/cheat bit 2 swaps craft type 3 for the "rmobil" model (GameLoop.c): own sound.
         u16 fx;
-        if ((g_ProgressFlags & CHEAT_BIT(CHEAT_CAR)) && v->craftType == 3 && v->craftId == Player_GetObjId(0))
+        if ((g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CAR)) && v->craftType == CRAFT_VWING && v->craftId == Player_GetObjId(0))
             fx = 0x78;
         else
             fx = def->fx;
         sndAddEmitter(&v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xf, fx,
                       def->maxVol, def->minVol);
-        List_Insert(g_ObjListIds[0x1c], obj);
+        List_Insert(g_ObjListIds[OBJLIST_ENGINE_SOUNDS], obj);
         break;
     }
     case MSG_DESTROY:
@@ -243,7 +237,7 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_UPDATE: {
         u16 id = Ref_GetId(v->craftRef);
         ObjBody* body;
-        if (id == 0xffff || (body = (ObjBody*)Obj_GetFrame(id)) == NULL) {
+        if (id == NODE_NIL || (body = (ObjBody*)Obj_GetFrame(id)) == NULL) {
             Obj_Delete(obj->id);
             return 1;
         }
@@ -282,11 +276,11 @@ u16 __cdecl Glow_LoadTexture(char* name)
     HalMaterial tmpl;        // name is left uninitialised, as in the original (see select_craft.c: strlen assert)
     tmpl.name[0] = 0;
 #endif
-    u32 size = gsys_GetResourceLength(g_DataArchive, name);
+    u32 size = gsys_GetResourceLength(g_LevelResGroup, name);
     BitmapRes* data = gsys_malloc(size, 0);
     if (data == NULL)
         Assert_Fail("data != NULL", k_craftFxFile, 0x49);
-    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_DataArchive, name, 0);
+    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, name, 0);
     gsys_GetData(g_GameThreadId, NULL, slot, 0, size, data);
     gsys_UnloadResource(g_GameThreadId, slot);
     HalTexInfo info;
@@ -296,7 +290,7 @@ u16 __cdecl Glow_LoadTexture(char* name)
     tmpl.scaleV = 1.0f;
     tmpl.unk_0c = 0;
     tmpl.unk_10 = 1;
-    tex->flags |= 0x300;   // wrap
+    tex->flags |= HALTEXF_CLAMP_S | HALTEXF_CLAMP_T;
     g_GlowMaterial = (u16)hal_MaterialCreateAuto(&tmpl, tex, 1);
     gsys_free(data);
     return g_GlowMaterial;
@@ -341,7 +335,7 @@ void __cdecl Glow_MapCanopy(HalObject* obj, HalMatrix* m, HalVec3* eye)
         u16* nIdx = Poly_NormalIdx(poly);
         u16* vIdx = Poly_VertIdx(poly);
         s16* uv = Poly_UV(poly);
-        for (s32 k = ((poly[0] & 8) != 0) + 2; k >= 0; k--) {
+        for (s32 k = ((poly[0] & HALPOLY_QUAD) != 0) + 2; k >= 0; k--) {
             u16 ni = *nIdx++;
             if (g_GlowNormalKey[ni & 0xf] != ni) {
                 g_GlowNormalKey[ni & 0xf] = ni;
@@ -380,7 +374,7 @@ void __cdecl Glow_MapChrome(HalObject* obj, HalMatrix* m, HalVec3* eye)
         u16* nIdx = Poly_NormalIdx(poly);
         u16* vIdx = Poly_VertIdx(poly);
         s16* uv = Poly_UV(poly);
-        for (s32 k = ((poly[0] & 8) != 0) + 2; k >= 0; k--) {
+        for (s32 k = ((poly[0] & HALPOLY_QUAD) != 0) + 2; k >= 0; k--) {
             HalVec3 dir, nrm, r;
             Glow_EyeDir(obj, m, eye, *vIdx, &dir);
             s16* np = (s16*)obj->normals + *nIdx * 4;
@@ -418,7 +412,7 @@ RE_HOOK(0x00414EA1, Glow_Flicker);
 
 // 0x00414f04: find the effect meshes of a craft model. The model is identified by its name;
 // other models get kind -1 and nothing else is set. `unused` is the craft object id.
-void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* g, u16 unused)
+void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
 {
     static const char* const kinds[] = {"awing", "vwing", "xwing", "ywing", "snowspeeder",
                                         "falcon", "tie_inter", "koelsch", "t16"};
@@ -429,55 +423,55 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* g, u16 unused)
     };
     (void)unused;
     const char* name = ((ModelDef*)inst->def)->name;
-    g->kind = -1;
+    var->kind = -1;
     for (u32 i = 0; i < 9; i++) {
         if (crt_strcmp(name, kinds[i]) == 0) {
-            g->kind = kindIds[i];
+            var->kind = kindIds[i];
             break;
         }
     }
-    if (g->kind < 0)
+    if (var->kind < 0)
         return;
 
-    g->inst = inst;
-    g->wnd = Model_FindNamed2C(inst, (char*)"wnd_a");
-    if (g->wnd != NULL) {
-        g->wnd->obj->flags &= ~HALOBJ_CACHE;   // UVs change every frame
-        Model_RemapMaterial(g->wnd->obj, 0xffff, g_GlowMaterial);
+    var->inst = inst;
+    var->wnd = Model_FindNamed2C(inst, (char*)"wnd_a");
+    if (var->wnd != NULL) {
+        var->wnd->fn->flags &= ~HALOBJ_CACHE;    // UVs change every frame
+        Model_RemapMaterial(var->wnd->fn, 0xffff, g_GlowMaterial);
     }
-    g->crm[0] = NULL;
-    g->crm[1] = NULL;
+    var->crm[0] = NULL;
+    var->crm[1] = NULL;
     for (s32 i = 0; i < 2; i++) {
-        g->engRest[i] = (TrailGlowVert*)gsys_malloc(0x80, 0);
-        if (g->engRest[i] == NULL)
+        var->eng_vert[i] = (TrailGlowVert*)gsys_malloc(0x80, 0);
+        if (var->eng_vert[i] == NULL)
             Assert_Fail("var->eng_vert[i] != NULL", k_craftFxFile, 0x112);
         char nodeName[16];
         crt_sprintf(nodeName, "eng_%c", i + 'a');
-        g->eng[i] = Model_FindNamed2C(inst, nodeName);
-        if (g->eng[i] != NULL) {
-            g->eng[i]->obj->flags &= ~HALOBJ_CACHE;
-            hal_MemCopy(g->engRest[i], g->eng[i]->obj->verts, 0x80);
+        var->eng[i] = Model_FindNamed2C(inst, nodeName);
+        if (var->eng[i] != NULL) {
+            var->eng[i]->fn->flags &= ~HALOBJ_CACHE;
+            hal_MemCopy(var->eng_vert[i], var->eng[i]->fn->verts, 0x80);
         }
-        g->unk_24[i] = 0;
+        var->unk_24[i] = 0;
     }
-    if (g->kind == 8) {
-        g->crm[0] = Model_FindNamed2C(inst, (char*)"crm_a");
-        if (g->crm[0] != NULL)
-            g->crm[0]->obj->flags &= ~HALOBJ_CACHE;
-        g->crm[1] = Model_FindNamed2C(inst, (char*)"crm_b");
-        if (g->crm[1] != NULL)
-            g->crm[1]->obj->flags &= ~HALOBJ_CACHE;
+    if (var->kind == 8) {
+        var->crm[0] = Model_FindNamed2C(inst, (char*)"crm_a");
+        if (var->crm[0] != NULL)
+            var->crm[0]->fn->flags &= ~HALOBJ_CACHE;
+        var->crm[1] = Model_FindNamed2C(inst, (char*)"crm_b");
+        if (var->crm[1] != NULL)
+            var->crm[1]->fn->flags &= ~HALOBJ_CACHE;
     }
-    g->minSpeed = speeds[g->kind][0];
-    g->maxSpeed = speeds[g->kind][1];
+    var->minSpeed = speeds[var->kind][0];
+    var->maxSpeed = speeds[var->kind][1];
 }
 RE_HOOK(0x00414F04, Glow_Setup);
 
-// 0x004153ae. Quirk: a model without effects (kind -1) never set engRest.
+// 0x004153ae. Quirk: a model without effects (kind -1) never set eng_vert.
 void __cdecl Glow_Free(CraftGlow* g)
 {
     for (s32 i = 0; i < 2; i++)
-        gsys_free(g->engRest[i]);
+        gsys_free(g->eng_vert[i]);
 }
 RE_HOOK(0x004153AE, Glow_Free);
 
@@ -497,7 +491,7 @@ void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
     u16 amount = (u16)(s32)(1024.0f * t + 1.0f);
     HalMatrix* m = &((ModelInst*)g->inst)->nodes[0].local;   // root node matrix
     if (g->wnd != NULL)
-        Glow_MapCanopy(g->wnd->obj, m, eye);
+        Glow_MapCanopy(g->wnd->fn, m, eye);
     if (g->crm[0] != NULL) {
         HalVec3 e;
         if (g_FrontendActive) {
@@ -507,15 +501,15 @@ void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
         } else {
             e = *eye;
         }
-        GLOW_MAP_CHROME(g->crm[0]->obj, m, &e);
+        GLOW_MAP_CHROME(g->crm[0]->fn, m, &e);
         if (g->crm[1] != NULL)
-            GLOW_MAP_CHROME(g->crm[1]->obj, m, &e);
+            GLOW_MAP_CHROME(g->crm[1]->fn, m, &e);
     }
     if (g_RenderFrameCount & 1) {
         if (g->eng[0] != NULL)
-            Glow_Flicker((TrailGlowVert*)g->eng[0]->obj->verts, g->engRest[0], amount);
+            Glow_Flicker((TrailGlowVert*)g->eng[0]->fn->verts, g->eng_vert[0], amount);
     } else if (g->eng[1] != NULL) {
-        Glow_Flicker((TrailGlowVert*)g->eng[1]->obj->verts, g->engRest[1], amount);
+        Glow_Flicker((TrailGlowVert*)g->eng[1]->fn->verts, g->eng_vert[1], amount);
     }
 }
 RE_HOOK(0x004153E0, Glow_Draw);
@@ -525,7 +519,7 @@ CraftGlow* __cdecl Glow_Create(ModelInst* inst)
 {
     CraftGlow* g = (CraftGlow*)gsys_malloc(sizeof(CraftGlow), 0);
     if (g != NULL)
-        Glow_Setup(inst, g, 0xffff);
+        Glow_Setup(inst, g, NODE_NIL);
     return g;
 }
 RE_HOOK(0x004155AD, Glow_Create);
@@ -533,7 +527,7 @@ RE_HOOK(0x004155AD, Glow_Create);
 // 0x004155df: the effects object of a craft (MSG_CREATE data: the craft object id).
 s32 __cdecl Glow_Handler(GameObj* obj, s16 msg, void* data)
 {
-    CraftGlow* g = (CraftGlow*)obj->mem;
+    CraftGlow* g = (CraftGlow*)obj->data;
     ModelInst* inst;
     switch ((u16)msg) {
     case MSG_CREATE:
@@ -545,7 +539,7 @@ s32 __cdecl Glow_Handler(GameObj* obj, s16 msg, void* data)
         }
         Glow_Setup(inst, g, g->objId);
         inst->lodDist = g_GlowLodDist;
-        List_Insert(g_ObjListIds[0x1a], obj);
+        List_Insert(g_ObjListIds[OBJLIST_DRAW_ONLY], obj);
         break;
     case MSG_DESTROY:
         Glow_Free(g);

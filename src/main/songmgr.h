@@ -4,7 +4,7 @@
 
 typedef struct SongMgrRequest SongMgrRequest;
 struct SongMgrRequest {         // 0x24 bytes
-    uint32_t seqId;             // MusyX sequence id, -1 none; bit 31 = crossfade pending
+    uint32_t sid;               // MusyX sequence id, -1 none; bit 31 = crossfade pending
     int16_t  groupId;
     uint16_t songId;
     uint8_t  volume;
@@ -19,6 +19,8 @@ struct SongMgrRequest {         // 0x24 bytes
     uint8_t  pad14[0x10];
 };
 RE_CHECK_LAYOUT(sizeof(SongMgrRequest) == 0x24, "SongMgrRequest");
+
+#define SM_STACK_SIZE 8         // songs that SongMgr_PushSong can save
 
 typedef struct SongMgrStackEntry SongMgrStackEntry;
 struct SongMgrStackEntry {      // g_smStack[8], 0x1c bytes

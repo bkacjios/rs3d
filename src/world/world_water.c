@@ -56,7 +56,7 @@ RE_HOOK(0x004D9D7D, Player_GetObjId);
 // (texture number, material id). The animated code's pair gets 0x8000 | index of the current
 // frame's pair; bit 14 of it (set elsewhere) asks for an update.
 
-#define g_WorldCodes     (g_WorldMap.codes)
+#define g_WorldCodes     (world_hmap.tcache)
 #define g_TexAnimCount   RE_GLOBAL(0x00652EC8, s32)
 #define g_TexAnimOrder   RE_ARRAY(0x00652E60, u8)       // [16] update order (indices into g_TexAnims)
 
@@ -102,7 +102,7 @@ void __cdecl World_InitTexAnims(u32 start)
             a->first = (u16)frame;
             a->count = rec[2];
             a->code = rec[0];
-            g_WorldCodes[rec[0] * 2] = (u16)(frame | 0x8000);
+            g_WorldCodes[rec[0] * 2] = (u16)(frame | TILECODE_REDIRECT);
             s32 n;
             for (n = 0; n < rec[2]; n++)
                 rec[6 + n * 2 + 1] = 0xffff;
@@ -127,7 +127,7 @@ void __cdecl World_UpdateTexAnims(f32 dt)
     for (s32 i = 0; i < g_TexAnimCount; i++) {
         TexAnim* a = &g_TexAnims[g_TexAnimOrder[i]];
         a->phase = a->rate * dt + a->phase;
-        u16 frame = (u16)(((s32)a->phase % (s32)a->count + a->first) | 0x8000);
+        u16 frame = (u16)(((s32)a->phase % (s32)a->count + a->first) | TILECODE_REDIRECT);
         u16* code = &g_WorldCodes[a->code * 2];
         if (nChanged < 4 && (*code & 0x4000) && (*code & 0xbfff) != frame) {
             changed[nChanged++] = (u8)i;
@@ -160,20 +160,19 @@ RE_HOOK(0x004D9CEB, World_GetTexAnim);
 // everything from one of four template tiles chosen by the parity of its map cell; otherwise only
 // the samples at or above g_WaterSampleLevel are replaced by the animated water surface.
 
-#define g_TileMap          g_WorldMap.tiles
-#define g_TileRecords      ((u8*)g_WorldMap.recs)    // 0x1e-byte records, 25 s8 samples at +5
-#define g_MapWidth         g_WorldMap.width
-#define g_WaterSampleLevel RE_GLOBAL(0x00703DC0, s32)
+#define g_TileMap          world_hmap.tiles
+#define g_TileRecords      ((u8*)world_hmap.recs)    // 0x1e-byte records, 25 s8 samples at +5
+#define g_MapWidth         world_hmap.width
 RE_VAR(0x00652A50, CachedTile[4], g_WaterTemplates);   // 0 .. 3: Water_Parity
 RE_VAR_DEF(0x00652A50, 0x2e0, CachedTile[4], g_WaterTemplates);
 #define g_WaterFrame       RE_GLOBAL(0x00652D3C, u8)     // current water animation frame
 #define g_WaterHeights     RE_ARRAY(0x00652D4D, s8)      // [frame][parity][0x1e] samples
-RE_VAR(0x00652E58, s8*[2], g_WaterBufs);  // [frame] per-frame sample buffers
-RE_VAR_DEF(0x00652E58, 0x8, s8*[2], g_WaterBufs);
+RE_VAR(0x00652E58, s8*[2], hmap_buffer_t); // [frame] per-frame sample buffers
+RE_VAR_DEF(0x00652E58, 0x8, s8*[2], hmap_buffer_t);
 #define g_WaterBufUsed     RE_GLOBAL(0x00652D38, s32)    // 25-byte blocks used this frame
 #define g_WaterBufMax      RE_GLOBAL(0x00652ECC, s32)    // most blocks ever used
 #ifdef RE_FIXES
-static s32 s_waterBufBlocks;                              // blocks in each of g_WaterBufs (Water_Init)
+static s32 s_waterBufBlocks;                              // blocks in each of hmap_buffer_t (Water_Init)
 #endif
 
 // Fields of a CachedTile (tile_cache.c) used here.
@@ -181,7 +180,7 @@ static s32 s_waterBufBlocks;                              // blocks in each of g
 static inline s32 Water_Parity(const CachedTile* tile) { return (tile->x & 1) + (tile->z & 1) * 2; }
 static inline const s8* Water_TileSamples(const CachedTile* tile)
 {
-    return g_WorldMap.recs[g_TileMap[tile->x + tile->z * g_MapWidth] & 0x1fff].h;
+    return world_hmap.recs[g_TileMap[tile->x + tile->z * g_MapWidth] & TILECELL_REC].h;
 }
 
 // 0x004d9713: points the tile's samples at this frame's water heights.
@@ -200,10 +199,10 @@ void __cdecl Water_DrawTile(void* cachedTile)
     // The buffers hold one block per shore cell of the map, but the off-map copies of edge tiles and a second view take
     // blocks too, and nothing checked the end. Past it the tile gets a spare block (shared: its waves may be off).
     static s8 s_spare[2][5 * 5];
-    s8* out = g_WaterBufUsed < s_waterBufBlocks ? g_WaterBufs[g_WaterFrame] + g_WaterBufUsed * 5 * 5
+    s8* out = g_WaterBufUsed < s_waterBufBlocks ? hmap_buffer_t[g_WaterFrame] + g_WaterBufUsed * 5 * 5
                                                 : s_spare[g_WaterFrame & 1];
 #else
-    s8* out = g_WaterBufs[g_WaterFrame] + g_WaterBufUsed * 5 * 5;
+    s8* out = hmap_buffer_t[g_WaterFrame] + g_WaterBufUsed * 5 * 5;
 #endif
     const s8* ground = Water_TileSamples(tile);
     const s8* water = &g_WaterHeights[g_WaterFrame * 0x78 + Water_Parity(tile) * 0x1e];
@@ -236,7 +235,6 @@ RE_HOOK(0x004D98ED, Water_TileLevel);
 
 #define g_WaterOn      RE_GLOBAL(0x00652D34, u8)           // the map has water
 #define g_WaterAmp     RE_GLOBAL(0x00652A48, f32)          // wave height in sample steps
-#define g_WaterAmpY    RE_GLOBAL(0x00703DC8, f32)          // the same in world units [I]
 #define g_WaterPhaseX  RE_GLOBAL(0x00652D30, f32)
 #define g_WaterPhaseZ  RE_GLOBAL(0x00652A4C, f32)
 #define g_WaterRateX   RE_GLOBAL(0x00652D40, f32)          // in half turns per second
@@ -281,9 +279,9 @@ void __cdecl Water_Init(WorldMap* map, s32 numRecs)
 
     s32 shore = 0;
     for (s32 i = 0; i < map->width * map->height; i++) {
-        u8 flags = map->recs[map->tiles[i] & 0x1fff].flags;
+        u8 flags = map->recs[map->tiles[i] & TILECELL_REC].flags;
         if (flags & (TILERECF_WATER | TILERECF_SHORE)) {
-            map->tiles[i] = (map->tiles[i] | 0x2000) & 0x3fff;
+            map->tiles[i] = (map->tiles[i] | TILECELL_WATER) & (TILECELL_WATER | TILECELL_REC);
             // The tile number is unchanged: 0x2000 is above it.
             if (flags & TILERECF_SHORE)
                 shore++;
@@ -293,11 +291,11 @@ void __cdecl Water_Init(WorldMap* map, s32 numRecs)
     s_waterBufBlocks = shore;
 #endif
     if (shore > 0) {
-        g_WaterBufs[0] = gsys_malloc(shore * 25, 0);
-        if (g_WaterBufs[0] == NULL)
+        hmap_buffer_t[0] = gsys_malloc(shore * 25, 0);
+        if (hmap_buffer_t[0] == NULL)
             Assert_Fail("hmap_buffer_t[0] != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world_water.c", 0x9f);
-        g_WaterBufs[1] = gsys_malloc(shore * 25, 0);
-        if (g_WaterBufs[1] == NULL)
+        hmap_buffer_t[1] = gsys_malloc(shore * 25, 0);
+        if (hmap_buffer_t[1] == NULL)
             Assert_Fail("hmap_buffer_t[1] != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world_water.c", 0xa1);
     }
 
@@ -306,7 +304,7 @@ void __cdecl Water_Init(WorldMap* map, s32 numRecs)
     g_WaterMap.width = 4;
     g_WaterMap.height = 4;
     g_WaterMap.recs = g_WaterRecs;
-    g_WaterMap.cells = NULL;
+    g_WaterMap.omap = NULL;
     for (s32 i = 0; i < 4; i++) {
         CachedTile* t = &g_WaterTemplates[i];
         t->x = (s16)(i % 2 + 1);

@@ -7,11 +7,14 @@
  * Needs 21_hal.h (HalNode, HalObject, HalSprite, HalTexLock). */
 
 /* ---------------- AnimSystem.c ---------------- */
-/* g_animHandles @0064ab18 [16] : cache of loaded animation resources by name */
+/* anim_Handles @0064ab18 [16] : cache of loaded animation resources by name */
 typedef struct AnimSystemHandle {
     void *asys_Handle;          /* +0x00 resource data (gsys_malloc'd, relocated by 00583b00) */
     char  name[32];             /* +0x04 resource path, strlen < 32 */
 } AnimSystemHandle;             /* size 0x24 */
+
+/* Clips of the walkers (AT-ST, AT-PT, AT-AT, the player's AT-ST). The AT-AT has only WALK and DIE. */
+enum { ANIM_TYPE_WALK = 0, ANIM_TYPE_START = 1, ANIM_TYPE_STOP = 2, ANIM_TYPE_DIE = 1 };
 
 /* ---------------- HAL node + its single object, embedded in game records ----------------
  * Particle emitters (+0x80) and shadows (+0x20) embed a HalNode whose object list points at
@@ -108,6 +111,24 @@ typedef struct ParticleEmitter {
 } ParticleEmitter;              /* size 0x14c */
 
 /* ---------------- shadows.c ---------------- */
+/* Shadow types: the pictures in pl_crafts/shadows_TM and the index in g_ShadowMaterials. The four from
+ * SHADOW_FLYER on are always loaded. 8, 14 and 15 are not used by a number in the code. */
+enum ShadowType {
+    SHADOW_A_WING     = 0,
+    SHADOW_V_WING     = 1,
+    SHADOW_X_WING     = 2,
+    SHADOW_Y_WING     = 3,
+    SHADOW_SPEEDER    = 4,
+    SHADOW_FALCON     = 5,
+    SHADOW_T16        = 6,
+    SHADOW_TIE        = 7,
+    SHADOW_FLYER      = 9,      /* TIE fighters, interceptors and defenders */
+    SHADOW_BLOB       = 10,     /* troopers, probe droids, AT-STs */
+    SHADOW_BOX        = 11,     /* AT-ATs */
+    SHADOW_BURN       = 12,     /* the mark that wrecks leave (Shadow_CreateObject) */
+    SHADOW_TIE_BOMBER = 13
+};
+
 typedef struct ShadowFrame {    /* object orientation as used by Shadow_Draw */
     f32 pos[3];                 /* +0x00 */
     f32 fwd[3];                 /* +0x0c */
@@ -166,6 +187,7 @@ static inline BitmapRes* BitmapRes_Next(BitmapRes* b)
 }
 
 /* ---------------- tex_anim.c ---------------- */
+#define TEX_ANIM_ERROR 0xffff       /* no texture animation (TexAnim_Load) */
 
 typedef struct TexAnim {
     HalTexLock *buf;            /* +0x00 info + numFrames*frameSize */
@@ -186,7 +208,7 @@ typedef struct SfxDetachParams {
     HalVec3 offset;             // +0x20
     f32     spin;               // +0x2c
 } SfxDetachParams;
-// Message 0xf to the object it came from, where it hits the ground; the owner sets objId to 0xffff to take it over
+// MSG_PIECE_LANDED to the object it came from, where it hits the ground; the owner sets objId to 0xffff to take it over
 typedef struct SfxLanded {
     u16     objId;
     HalVec3 pos;                // +0x04
@@ -202,7 +224,7 @@ typedef struct SfxGlow {
     u8  frameSlot;              // +0x06 g_glowFrames, 0 = none
     u8  unk_07;
     union {                     // +0x08
-        struct SfxGlow *group;  // of a group: its SFXGLOW_MAX glows
+        struct SfxGlow *more;   // of a group: its SFXGLOW_MAX glows
         HalSprite spr;              // of a single one
     };
 } SfxGlow;

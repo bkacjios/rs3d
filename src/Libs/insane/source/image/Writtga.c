@@ -28,7 +28,7 @@ RE_FUNC(0x0059EFB0, int, __cdecl, Crt_Stricmp, (const char *a, const char *b));
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 RE_FUNC(0x00533267, void, __cdecl, Bitmap_BlitFlipV, (InsaneBitmap * dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
 RE_FUNC(0x0053CF6F, s32, __cdecl, ImgAuto_ChainName, (char *dst, const char *src, s32 n));   // name of the n-th chained file
-s32 __cdecl ImgWriteTga_Open(void **handle, const char *name);
+s32 __cdecl img_writetga_Open(void **handle, const char *name);
 s32 __cdecl ImgWriteTga_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette);
 static inline void wtgaPut16(u8 *p, u16 v) { memcpy(p, &v, 2); }
 
@@ -97,7 +97,7 @@ RE_HOOK(0x005363C4, ImgWriteTga_Close);
 s32 __cdecl ImgWriteTga_WriteImage(InsaneBitmap *bm, u32 *palette, char *name)
 {
     void *h;
-    s32 r = ImgWriteTga_Open(&h, name);
+    s32 r = img_writetga_Open(&h, name);
     if (r == 0) {
         r = ImgWriteTga_WriteFrame(h, bm, palette);
         ImgWriteTga_Close(&h);
@@ -120,7 +120,7 @@ RE_HOOK(0x0053628B, ImgWriteTga_Accepts);
 
 // 005362cd: allocates the 0x1ae byte state and creates the file ("wb"). +0x00 the 18 byte TGA header (zeroed),
 // +0x12 file, +0x16 frames written, +0x1e file name, +0xe6 scratch name of the next frame.
-s32 __cdecl ImgWriteTga_Open(void **handle, const char *name)
+s32 __cdecl img_writetga_Open(void **handle, const char *name)
 {
     WriteTgaState *h = g_wtgaMem->Alloc(sizeof(WriteTgaState), STR(RE_ADDR(0x00635F24)), 0xd0);
     s32 r = (h == 0) ? -1 : 0;
@@ -143,7 +143,7 @@ s32 __cdecl ImgWriteTga_Open(void **handle, const char *name)
         g_wtgaMem->Free(h, STR(RE_ADDR(0x00635F78)), 0xe0);
     return r;
 }
-RE_HOOK(0x005362CD, ImgWriteTga_Open);
+RE_HOOK(0x005362CD, img_writetga_Open);
 
 // 0053643a: frame 0 writes the header, the palette (256 entries R,G,B,A) and the bitmap, flipped vertically;
 // later frames go to successively numbered files (NAMExxx.EXT) through ImgWriteTga_WriteImage.
@@ -206,7 +206,7 @@ RE_VAR_DATA(0x00635CD8, 0x10, void *[4], g_imgWriteTgaModule,
 
 RE_VAR_DATA(0x00635CE8, 0x24, void *[9], g_imgWriteTgaTable,
 {
-    (void*)ImgWriteTga_Describe, (void*)ImgWriteTga_Open, (void*)ImgWriteTga_Close, (void*)ImgWriteTga_Setup,
+    (void*)ImgWriteTga_Describe, (void*)img_writetga_Open, (void*)ImgWriteTga_Close, (void*)ImgWriteTga_Setup,
     (void*)ImgWriteTga_WriteFrame, (void*)ImgWriteTga_WriteImage, (void*)ImgWriteTga_Accepts, (void*)ImgWriteTga_Slot7,
     (void*)ImgWriteTga_Slot8,
 });

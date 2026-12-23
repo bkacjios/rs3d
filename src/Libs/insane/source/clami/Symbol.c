@@ -54,20 +54,15 @@ RE_VAR(0x00633610, void *[15], g_symInterface);  // SYMTABLE=insane_clami
 // Interpreter globals (set by Clami_Init / Clami_Compile).
 RE_VAR(0x006B4958, ClamiFunction *, g_clamiFunctions);
 RE_VAR_DEF(0x006B4958, 0x4, ClamiFunction *, g_clamiFunctions);
-#define g_clamiFunctionCount  RE_GLOBAL(0x006B4978, s32)
 RE_VAR(0x006B495C, ClamiConstant *, g_clamiConstants);
-#define g_clamiConstantCount  RE_GLOBAL(0x006B497C, s32)
 RE_VAR(0x006B4970, ClamiSymtabVtbl *, g_clamiSymtab);
 RE_VAR_DEF(0x006B4970, 0x4, ClamiSymtabVtbl *, g_clamiSymtab);
 RE_VAR(0x006B4960, char *, g_clamiCompileOut);
 RE_VAR(0x006B4964, s32 *, g_clamiCompilePos);
-#define g_clamiCompileMax     RE_GLOBAL(0x006B4968, s32)
-#define g_clamiCompiling      RE_GLOBAL(0x006B4974, s32)
 #define g_clamiStmtState      RE_GLOBAL(0x006B496C, s32)
 #define g_clamiError          RE_GLOBAL(0x006B4980, s32)
 #define g_clamiOpRightAssoc   RE_ARRAY(0x00633A90, s8)        // [64]
 #define g_clamiOpPrecedence   RE_ARRAY(0x00633AD0, s8)        // [64]
-#define g_clamiTypeSize       RE_ARRAY(0x00633B10, u8)        // [16]
 
 // ---- callees ---------------------------------------------------------------------------------
 RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList *list));
@@ -389,23 +384,23 @@ void __cdecl Symtab_DestroyTable(s32 table)
     g_symTableCount--;
 }
 
-void *__cdecl Symtab_AllocN(s32 table, const char *name, s32 type, s32 count, s32 nameLen);
-void *__cdecl Symtab_Fetch(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen, s32 recurse);
+void *__cdecl variable_alloc(s32 table, const char *name, s32 type, s32 count, s32 nameLen);
+void *__cdecl variable_fetch(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen, s32 recurse);
 
 // @ 0x005125c1  Symtab_Alloc   (SYMTABLE+0x14)
 void *__cdecl Symtab_Alloc(s32 table, const char *name, s32 type, s32 count)
 {
-    return Symtab_AllocN(table, name, type, count, (s32)strlen(name));
+    return variable_alloc(table, name, type, count, (s32)strlen(name));
 }
 
-// @ 0x005125eb  Symtab_AllocN   (SYMTABLE+0x18, variable_alloc)
+// @ 0x005125eb  variable_alloc   (SYMTABLE+0x18)
 // Only the given table is searched. An existing variable of the same type and count is
 // returned as is (declarations re-run every time a script passes them).
-void *__cdecl Symtab_AllocN(s32 table, const char *name, s32 type, s32 count, s32 nameLen)
+void *__cdecl variable_alloc(s32 table, const char *name, s32 type, s32 count, s32 nameLen)
 {
     char msg[44];
     ClamiSymTable *t = &g_symTables[table];
-    void *var = Symtab_Fetch(table, name, 0, 0, nameLen, 0);
+    void *var = variable_fetch(table, name, 0, 0, nameLen, 0);
     if (var != 0) {
         CopyName40(msg, name, nameLen);
         ClamiVariable *v = VarHeader(var);
@@ -455,19 +450,19 @@ void __cdecl Symtab_Free(void *var)
 // @ 0x00512923  Symtab_Find   (SYMTABLE+0x20)
 void *__cdecl Symtab_Find(s32 table, const char *name, s32 *type, s32 *count)
 {
-    return Symtab_Fetch(table, name, type, count, (s32)strlen(name), 1);
+    return variable_fetch(table, name, type, count, (s32)strlen(name), 1);
 }
 
 // @ 0x0051294d  Symtab_FindN   (SYMTABLE+0x24)
 void *__cdecl Symtab_FindN(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen)
 {
-    return Symtab_Fetch(table, name, type, count, nameLen, 1);
+    return variable_fetch(table, name, type, count, nameLen, 1);
 }
 
-// @ 0x00512970  Symtab_Fetch   (variable_fetch)
+// @ 0x00512970  variable_fetch
 // Linear search; a hit is moved to the head of its list (most recently used first). With
 // recurse, misses continue in the parent table (table 0 has no parent).
-void *__cdecl Symtab_Fetch(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen, s32 recurse)
+void *__cdecl variable_fetch(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen, s32 recurse)
 {
     ClamiSymTable *t = &g_symTables[table];
     LecNode *n;
@@ -475,7 +470,7 @@ void *__cdecl Symtab_Fetch(s32 table, const char *name, s32 *type, s32 *count, s
         if (n == VarEndOfList(t)) {
             if (table == 0 || recurse == 0)
                 return 0;
-            return Symtab_Fetch(t->parent, name, type, count, nameLen, recurse);
+            return variable_fetch(t->parent, name, type, count, nameLen, recurse);
         }
         ClamiVariable *v = (ClamiVariable *)n;
         if (strncmp(name, v->name, nameLen) == 0 && v->name[nameLen] == 0)
@@ -493,8 +488,8 @@ void *__cdecl Symtab_Fetch(s32 table, const char *name, s32 *type, s32 *count, s
     return v->data;
 }
 
-// @ 0x00512a8a  Symtab_GetValue   (SYMTABLE+0x28, variable_getval)
-s32 __cdecl Symtab_GetValue(void *var, s32 index)
+// @ 0x00512a8a  variable_getval   (SYMTABLE+0x28)
+s32 __cdecl variable_getval(void *var, s32 index)
 {
     ClamiVariable *v = VarHeader(var);
     s32 value;
@@ -519,9 +514,9 @@ s32 __cdecl Symtab_GetValue(void *var, s32 index)
     return value;
 }
 
-// @ 0x00512bbf  Symtab_SetValue   (SYMTABLE+0x2c, variable_setval)
+// @ 0x00512bbf  variable_setval   (SYMTABLE+0x2c)
 // Quirk: the bounds message prints the count instead of the index.
-s32 __cdecl Symtab_SetValue(void *var, s32 index, s32 value)
+s32 __cdecl variable_setval(void *var, s32 index, s32 value)
 {
     ClamiVariable *v = VarHeader(var);
     if (index < 0 || index >= v->count) {
@@ -540,8 +535,8 @@ s32 __cdecl Symtab_SetValue(void *var, s32 index, s32 value)
     return 0;
 }
 
-// @ 0x00512cf2  Symtab_Rename   (SYMTABLE+0x30, variable_rename)
-s32 __cdecl Symtab_Rename(s32 table, const char *name, void *var)
+// @ 0x00512cf2  variable_rename   (SYMTABLE+0x30)
+s32 __cdecl variable_rename(s32 table, const char *name, void *var)
 {
     s32 len = (s32)strlen(name);
     if (Symtab_Find(table, name, 0, 0) != 0) {
@@ -570,7 +565,7 @@ s32 __cdecl Symtab_Resize(s32 table, s32 count, void **var)
     Mem_Copy(nv, *var, old->byteSize < n->byteSize ? old->byteSize : n->byteSize);
     strcpy(name, old->name);
     Symtab_Free(*var);
-    Symtab_Rename(table, name, nv);
+    variable_rename(table, name, nv);
     *var = nv;
     return 0;
 }
@@ -603,14 +598,14 @@ RE_HOOK(0x00511AB8, Symtab_Reset);
 RE_HOOK(0x00512494, Symtab_CreateTable);
 RE_HOOK(0x0051253F, Symtab_DestroyTable);
 RE_HOOK(0x005125C1, Symtab_Alloc);
-RE_HOOK(0x005125EB, Symtab_AllocN);
+RE_HOOK(0x005125EB, variable_alloc);
 RE_HOOK(0x005128C2, Symtab_Free);
 RE_HOOK(0x00512923, Symtab_Find);
 RE_HOOK(0x0051294D, Symtab_FindN);
-RE_HOOK(0x00512970, Symtab_Fetch);
-RE_HOOK(0x00512A8A, Symtab_GetValue);
-RE_HOOK(0x00512BBF, Symtab_SetValue);
-RE_HOOK(0x00512CF2, Symtab_Rename);
+RE_HOOK(0x00512970, variable_fetch);
+RE_HOOK(0x00512A8A, variable_getval);
+RE_HOOK(0x00512BBF, variable_setval);
+RE_HOOK(0x00512CF2, variable_rename);
 RE_HOOK(0x00512D93, Symtab_Resize);
 RE_HOOK(0x0051184B, Symtab_Config);
 RE_HOOK(0x00511AD0, Symtab_Save);
@@ -1824,7 +1819,7 @@ RE_VAR_DATA(0x00633600, 0x10, void *[4], g_symLecModule,
 RE_VAR_DATA(0x00633610, 0x3c, void *[15], g_symInterface,
 {
     (void*)Symtab_Reset, (void*)Symtab_CreateTable, (void*)Symtab_DestroyTable, (void*)Symtab_Save,
-    (void*)Symtab_Load, (void*)Symtab_Alloc, (void*)Symtab_AllocN, (void*)Symtab_Free, (void*)Symtab_Find,
-    (void*)Symtab_FindN, (void*)Symtab_GetValue, (void*)Symtab_SetValue, (void*)Symtab_Rename, (void*)Symtab_Resize,
+    (void*)Symtab_Load, (void*)Symtab_Alloc, (void*)variable_alloc, (void*)Symtab_Free, (void*)Symtab_Find,
+    (void*)Symtab_FindN, (void*)variable_getval, (void*)variable_setval, (void*)variable_rename, (void*)Symtab_Resize,
     (void*)Symtab_Dump,
 });

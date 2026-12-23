@@ -17,16 +17,10 @@ static inline CraftVars* Player_Craft(s32 player)
     return &g_Players[player].craftVars;
 }
 
-#define g_LoopMode       RE_GLOBAL(0x00704D28, u32)
-#define g_PlayerDying    RE_GLOBAL(0x00704FED, u8)
-#define g_GameLevel      RE_GLOBAL(0x00704220, u8)     // GameInfo.level
-#define g_Difficulty     RE_GLOBAL(0x00705508, u32)
 // GameInfo.cheatFlags (0x70423c), indexed by player like an array. Bits: CTRLF_ (main/game_flags.h)
-#define g_PlayerCtrlFlags RE_ARRAY(0x0070423C, u32)
 // GameInfo word at 0x704248 (cheatFlags[3]), game-wide craft options [I]:
 //   CHEAT_BIT(CHEAT_CAR) big V-wing (model drawn at 1.4x, bigger shadow)
 //   CHEAT_BIT(CHEAT_SPEEDER_TURN) snowspeeder air brake turns twice as hard while the boost state is up
-#define g_ProgressFlags RE_GLOBAL(0x00704248, u32)
 // Combined analog stick per device: [0] pitch axis, [1] turn axis (stride 0x14).
 #define g_CtrlAxes       (((f32 (*)[5])(RE_ADDR(0x00706920))))
 // The camera the player's viewport shows (mode 2, 3 = cockpit).
@@ -48,7 +42,6 @@ static inline Camera* Viewport_Camera(s32 player)
 #define g_GroundRollBlend  RE_GLOBAL(0x00645C60, f32)
 #define g_CockpitHideTimer    RE_GLOBAL(0x00645A40, f32)
 #define g_RegenEnabled   RE_GLOBAL(0x005E9384, u8)
-#define g_HeightCache    RE_ARRAY(0x007064A4, u8)      // passed to World_GetHeight*
 
 // ---- CRT, math ------------------------------------------------------------------------------
 RE_FUNC(0x0059E094, double, __cdecl, crt_cos, (double x));
@@ -84,7 +77,6 @@ RE_FUNC(0x004C9973, s32, __cdecl, World_LineOfSight, (HalVec3* from, HalVec3* de
 // First object of `list` (not selfId) hit by the sweep pt..pt+delta: its id, or 0xffff.
 u16 __cdecl Craft_SweepObjects(ObjFrame* pt, HalVec3* delta, u16 selfId, f32 dt, WorldHit* out, u16 list);   // cockpit.c
 RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
-#define g_ObjListIds     RE_ARRAY(0x007071A0, u16)     // list id per object class
 // 0x5e970c: u16 object classes the craft collides with ({0xe, 0xffff}); the same address as a
 // char* table holds the collision locator names for indices 1..5: zt, zb, zl, zr, zf.
 #define g_CollideClasses RE_ARRAY(0x005E970C, u16)

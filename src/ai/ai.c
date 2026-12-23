@@ -11,8 +11,6 @@
 #include "Objects/objects.h"   // Actor_Find
 
 
-#define g_Difficulty  RE_GLOBAL(0x00705508, u32)
-#define k_percent     RE_GLOBAL(0x005BF2C0, f32)   // 100.0
 
 static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";
 
@@ -81,7 +79,7 @@ RE_HOOK(0x00401000, Ai_InitHealth);
 void __cdecl Ai_SetMode(AiRec* ai, s16 mode)
 {
     ai->mode = mode;
-    GameObj* obj = Obj_Get(ai->objId);
+    GameObj* obj = Obj_Get(ai->MyID);
     obj->flags = obj->flags & (u16)~OBJF_MODE_MASK;
     obj->flags = obj->flags | (u16)((3 - mode) * 0x40);
 }
@@ -104,11 +102,11 @@ RE_HOOK(0x004034BB, Obj_GetAiMode);
 
 void __cdecl AiLink_Clear(AiLink* link)
 {
-    if (link->active == 1 && link->id != 0xffff) {
-        if (List_First(link->list, NULL) != 0xffff)
+    if (link->active == 1 && link->id != NODE_NIL) {
+        if (List_First(link->Group, NULL) != NODE_NIL)
             Node_Remove(link->node, Obj_Get(link->node));
-        link->id = 0xffff;
-        link->node = 0xffff;
+        link->id = NODE_NIL;
+        link->node = NODE_NIL;
         link->active = 0;
     }
 }
@@ -116,15 +114,15 @@ RE_HOOK(0x0040208F, AiLink_Clear);
 
 s32 __cdecl AiLink_Set(AiLink* link, u16 id)
 {
-    if (id != 0xffff) {
+    if (id != NODE_NIL) {
         GameObj* obj = Obj_Get(id);
-        link->node = List_Insert(link->list, obj);
-        if (link->node != 0xffff) {
+        link->node = List_Insert(link->Group, obj);
+        if (link->node != NODE_NIL) {
             link->id = id;
             link->active = 1;
             return 1;
         }
-        link->id = 0xffff;
+        link->id = NODE_NIL;
         link->active = 0;
     }
     return 0;
@@ -192,15 +190,15 @@ u8 __cdecl Ai_OnDestroyed(AiRec* ai, u8 destroyed, void* l3dParam, u8 savePos, s
     if (ai->healthIsValue == 0) {
         if (l3dParam == NULL)
             Assert_Fail("l3dParam != NULL", k_aiFile, 0x193);
-        actor->hdr.objId = 0xffff;
+        actor->hdr.objId = NODE_NIL;
         if (destroyed == 0 && ai->ownsObject == 0 && ai->leftByPath == 0) {
             if (savePos == 1)
-                actor->hdr.pos = Obj_GetFrame(ai->objId)->pos;
+                actor->hdr.pos = Obj_GetFrame(ai->MyID)->pos;
             Map_AllocNode(l3dParam, (ObjFrame*)&actor->hdr.pos);
         }
     } else {
-        if (actor->hdr.objId == ai->objId)
-            actor->hdr.objId = 0xffff;
+        if (actor->hdr.objId == ai->MyID)
+            actor->hdr.objId = NODE_NIL;
         if (destroyed == 0 && ai->ownsObject == 0 && ai->leftByPath == 0) {
             if (ai->groupCount != NULL)
                 *ai->groupCount = *ai->groupCount - 1;
@@ -222,7 +220,7 @@ void __cdecl Ai_SaveState(AiRec* ai, void* l3dParam)
 {
     if (ai->healthIsValue == 0) {
         LevelActor* actor = l3dParam;
-        ObjFrame* frame = Obj_GetFrame(ai->objId);
+        ObjFrame* frame = Obj_GetFrame(ai->MyID);
         f32 euler[3];
         Frame_GetEuler(frame, euler);
         actor->pos = frame->pos;
@@ -438,8 +436,6 @@ RE_HOOK(0x00402C27, Ai_Wobble);
 // Target queries (0x00402d26..0x004034bb). Ai_CollectTargets: the objects of one list that a
 // ray hits (model test), nearest first, the ray cut short by the terrain. Ai_FindBestTarget:
 // the objects of several lists inside a cone and a distance band, best first.
-#define g_AiObjLists  RE_ARRAY(0x007071A0, u16)   // g_ObjLists (message.c)
-#define g_AiLosCache  RE_ARRAY(0x007064A4, u8)    // World_LineOfSight cache
 
 // 0x00403127
 void __cdecl Ai_SwapTargets(f32* keys, u16* ids, s32 i, s32 j)
@@ -474,7 +470,7 @@ RE_HOOK(0x00403042, Ai_SortTargets);
 // Next object of q->iter that the ray hits; its hit distance goes to q->hitDist.
 static u16 Ai_NextRayHit(AiRayQuery* q, u16 id)
 {
-    for (; id != 0xffff; id = List_Next(&q->iter)) {
+    for (; id != NODE_NIL; id = List_Next(&q->iter)) {
         GameObj* obj = Obj_Get(id);
         WorldHit hit;
         if (Model_RayTest(obj->inst, &q->origin, &q->delta, &hit) != 0) {
@@ -483,7 +479,7 @@ static u16 Ai_NextRayHit(AiRayQuery* q, u16 id)
         }
     }
     q->done = 1;
-    return 0xffff;
+    return NODE_NIL;
 }
 
 // 0x00402e41: start a ray query from ray (pos, then direction at +0xc) over q->range along
@@ -499,7 +495,7 @@ u16 __cdecl Ai_FindVisibleTarget(f32* ray, u16 list, AiRayQuery* q)
     q->delta.y = ray[4] * q->range;
     q->delta.z = ray[5] * q->range;
     WorldHit hit;
-    if (World_LineOfSight(&q->origin, &q->delta, g_AiLosCache, &hit) != 0) {
+    if (World_LineOfSight(&q->origin, &q->delta, g_HeightCache, &hit) != 0) {
         q->delta.x = hit.pos.x - q->origin.x;
         q->delta.y = hit.pos.y - q->origin.y;
         q->delta.z = hit.pos.z - q->origin.z;
@@ -513,7 +509,7 @@ RE_HOOK(0x00402E41, Ai_FindVisibleTarget);
 u16 __cdecl Ai_FindTargetInList(AiRayQuery* q)
 {
     if (q->done != 0)
-        return 0xffff;
+        return NODE_NIL;
     return Ai_NextRayHit(q, List_Next(&q->iter));
 }
 RE_HOOK(0x00402F9D, Ai_FindTargetInList);
@@ -522,7 +518,7 @@ RE_HOOK(0x00402F9D, Ai_FindTargetInList);
 s32 __cdecl Ai_CollectTargets(f32* ray, u16 list, AiRayQuery* q)
 {
     u16 id = Ai_FindVisibleTarget(ray, list, q);
-    while (q->count < 8 && id != 0xffff) {
+    while (q->count < 8 && id != NODE_NIL) {
         q->dists[q->count] = q->hitDist;
         q->ids[q->count] = id;
         q->count++;
@@ -542,7 +538,7 @@ s32 __cdecl Ai_CollectTargets(f32* ray, u16 list, AiRayQuery* q)
 }
 RE_HOOK(0x00402D26, Ai_CollectTargets);
 
-// 0x0040318d: objects of the lists q->lists (0xff-terminated g_ObjLists indices) inside the
+// 0x0040318d: objects of the lists q->lists (0xff-terminated g_ObjListIds indices) inside the
 // cone q->coneDeg around q->dir and between minRange and maxRange of q->pos, except
 // q->ignoreId (and, with skipFlag100, objects with flag 0x100). The position is the model
 // centre, else the frame. Up to 32 in q->ids sorted by distance + (1 - cos) * 100. Returns
@@ -552,10 +548,10 @@ s32 __cdecl Ai_FindBestTarget(AiConeQuery* q)
     f32 keys[32];
     s32 n = 0;
     f32 cosLimit = (f32)crt_cos((double)(q->coneDeg * k_aiDegToRad));
-    q->ids[0] = 0xffff;
+    q->ids[0] = NODE_NIL;
     for (s32 i = 0; q->lists[i] != 0xff; i++) {
         ObjListIter it;
-        for (u16 id = List_First(g_AiObjLists[q->lists[i]], &it); id != 0xffff; id = List_Next(&it)) {
+        for (u16 id = List_First(g_ObjListIds[q->lists[i]], &it); id != NODE_NIL; id = List_Next(&it)) {
             if (id == q->ignoreId)
                 continue;
             GameObj* obj = Obj_Get(id);
@@ -624,24 +620,24 @@ static inline bool X87IsZeroAi(f32 x)
 static u16 Ai_FindNearest(AiRec* ai, const u16* lists, s32 count, bool idleOnly, f32* bestDist)
 {
     AiTarget* t = &ai->target;
-    u16 best = 0xffff;
+    u16 best = NODE_NIL;
     *bestDist = 0.0f;
     for (s32 i = 0; i < count; i++) {
         ObjListIter it;
-        u16 id = List_First(g_ObjListIds[lists[i]], &it);
-        if (id == ai->objId)
+        u16 TargetID = List_First(g_ObjListIds[lists[i]], &it);
+        if (TargetID == ai->MyID)
             Assert_Fail("TargetID != AI->Common.MyID", k_aiFile, 0x2d3);
-        while (id != 0xffff && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
-            if (!idleOnly || Obj_GetAiMode(id) == 0) {
+        while (TargetID != NODE_NIL && !(Obj_Get(TargetID)->flags & OBJF_AI_IGNORE)) {
+            if (!idleOnly || Obj_GetAiMode(TargetID) == SIDE_FRIEND) {
                 f32 dist;
-                f32* tf = (f32*)Obj_GetFrame(id);
-                if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->objId), t->range, t->cosLimit, tf, &dist) == 1 &&
-                    (best == 0xffff || !(dist >= *bestDist))) {   // x87: NaN counts as nearer
+                f32* tf = (f32*)Obj_GetFrame(TargetID);
+                if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->MyID), t->range, t->cosLimit, tf, &dist) == 1 &&
+                    (best == NODE_NIL || !(dist >= *bestDist))) {   // x87: NaN counts as nearer
                     *bestDist = dist;
-                    best = id;
+                    best = TargetID;
                 }
             }
-            id = List_Next(&it);
+            TargetID = List_Next(&it);
         }
     }
     return best;
@@ -652,8 +648,8 @@ static u16 Ai_FindNearest(AiRec* ai, const u16* lists, s32 count, bool idleOnly,
 // in range of class mode1 (target.mode1 unless 6), then of class mode2; class 6 clears the
 // target. Mode-1 AIs may then pick the player instead (difficulty rolls). Returns 1 when a
 // target is linked.
-//   class: 0 player list, 1/2/3 one list per side (ai->mode == 1: 9/0/8, else 7/5/6),
-//   4 all four, 5 list 0xc/0xd; 7-10 = 0-3 limited to targets with AI mode 0 (7 = player list
+//   class: 0 player list, 1/2/3 one list per side (GROUND, AIR, BUILDING of the other side),
+//   4 all three and MARKED, 5 OBJLIST_x_MARKED; 7-10 = 0-3 limited to targets with AI mode 0 (7 = player list
 //   as 0; 8-10 also skip the player roll, like 0).
 u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
 {
@@ -671,7 +667,7 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
         LevelActor* actor = Actor_Find(t->actorName);
         if (actor != NULL) {
             u16 id = actor->objId;
-            if (id != 0xffff && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
+            if (id != NODE_NIL && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
                 AiLink_Clear(link);
                 if ((u8)AiLink_Set(link, id) == 1)
                     return 1;
@@ -679,12 +675,12 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
         }
     }
 
-    if (t->mode1 != 6)
+    if (t->mode1 != AITARGET_NONE)
         mode1 = t->mode1;
-    if (t->mode2 != 6)
+    if (t->mode2 != AITARGET_NONE)
         mode2 = t->mode2;
 
-    const bool side1 = ai->mode == 1;
+    const bool side1 = ai->mode == SIDE_ENEMY;
     u16 lists[4];
     s32 count;
     bool noPlayerRoll, idleOnly;
@@ -695,61 +691,67 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
         noPlayerRoll = false;
         idleOnly = false;
         switch (mode1) {
-        case 7:
+        case AITARGET_IDLE_PLAYER:
             idleOnly = true;
             // fall through
-        case 0:
-            lists[0] = 1;
+        case AITARGET_PLAYER:
+            lists[0] = OBJLIST_PLAYER;
             noPlayerRoll = true;
             break;
-        case 8:
-            noPlayerRoll = true;
-            idleOnly = true;
-            // fall through
-        case 1:
-            lists[0] = side1 ? 9 : 7;
-            break;
-        case 9:
+        case AITARGET_IDLE_GROUND:
             noPlayerRoll = true;
             idleOnly = true;
             // fall through
-        case 2:
-            lists[0] = side1 ? 0 : 5;
+        case AITARGET_GROUND:
+            lists[0] = side1 ? OBJLIST_FRIEND_GROUND : OBJLIST_ENEMY_GROUND;
             break;
-        case 10:
+        case AITARGET_IDLE_AIR:
             noPlayerRoll = true;
             idleOnly = true;
             // fall through
-        case 3:
-            lists[0] = side1 ? 8 : 6;
+        case AITARGET_AIR:
+            lists[0] = side1 ? OBJLIST_FRIEND_AIR : OBJLIST_ENEMY_AIR;
             break;
-        case 4:
+        case AITARGET_IDLE_BUILDING:
+            noPlayerRoll = true;
+            idleOnly = true;
+            // fall through
+        case AITARGET_BUILDING:
+            lists[0] = side1 ? OBJLIST_FRIEND_BUILDING : OBJLIST_ENEMY_BUILDING;
+            break;
+        case AITARGET_ANY:
             if (side1) {
-                lists[0] = 0xc; lists[1] = 0; lists[2] = 9; lists[3] = 8;
+                lists[0] = OBJLIST_FRIEND_MARKED;
+                lists[1] = OBJLIST_FRIEND_AIR;
+                lists[2] = OBJLIST_FRIEND_GROUND;
+                lists[3] = OBJLIST_FRIEND_BUILDING;
             } else {
-                lists[0] = 0xd; lists[1] = 5; lists[2] = 7; lists[3] = 6;
+                lists[0] = OBJLIST_ENEMY_MARKED;
+                lists[1] = OBJLIST_ENEMY_AIR;
+                lists[2] = OBJLIST_ENEMY_GROUND;
+                lists[3] = OBJLIST_ENEMY_BUILDING;
             }
             count = 4;
             break;
-        case 5:
-            lists[0] = side1 ? 0xc : 0xd;
+        case AITARGET_MARKED:
+            lists[0] = side1 ? OBJLIST_FRIEND_MARKED : OBJLIST_ENEMY_MARKED;
             break;
-        case 6:
+        case AITARGET_NONE:
             AiLink_Clear(link);
             return 0;
         default:
             break;   // (lists[0] left as it is: uninitialised on the first pass)
         }
         best = Ai_FindNearest(ai, lists, count, idleOnly, &bestDist);
-        if (best != 0xffff || mode2 == 6)
+        if (best != NODE_NIL || mode2 == 6)
             break;
         mode1 = mode2;
         mode2 = 6;
     }
 
-    if (!noPlayerRoll && ai->mode == 1) {
+    if (!noPlayerRoll && ai->mode == SIDE_ENEMY) {
         bool roll = false;
-        if (best == 0xffff)
+        if (best == NODE_NIL)
             roll = true;
         else if (crt_rand() % 100 < g_AiPlayerPickChance[g_Difficulty])
             roll = true;
@@ -766,16 +768,16 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
         }
         if (roll) {
             ObjListIter it;
-            u16 id = List_First(g_ObjListIds[1], &it);
-            while (id != 0xffff && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
+            u16 id = List_First(g_ObjListIds[OBJLIST_PLAYER], &it);
+            while (id != NODE_NIL && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
                 f32 dist;
                 f32* tf = (f32*)Obj_GetFrame(id);
-                if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->objId), range, cosLimit, tf, &dist) == 1) {
+                if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->MyID), range, cosLimit, tf, &dist) == 1) {
                     if (playerFirst) {
                         playerFirst = false;
-                        best = 0xffff;
+                        best = NODE_NIL;
                     }
-                    if (best == 0xffff || !(dist >= bestDist)) {
+                    if (best == NODE_NIL || !(dist >= bestDist)) {
                         bestDist = dist;
                         best = id;
                         idleOnly = true;
@@ -792,7 +794,7 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
     }
     t->idleOnly = idleOnly;
     AiLink_Clear(link);
-    if (best == 0xffff)
+    if (best == NODE_NIL)
         return 0;
     return (u8)AiLink_Set(link, best);
 }
@@ -803,12 +805,12 @@ RE_HOOK(0x00401A6A, Ai_SelectTarget);
 // Linked target id, or 0xffff (unlinking it) when the link is not set up or the target is dead.
 static u16 Ai_LiveTarget(AiTarget* t)
 {
-    if (t->enabled == 0 || t->active == 0 || t->list == 0xffff || t->node == 0xffff || t->id == 0xffff)
-        return 0xffff;
-    u16 id = List_First(t->list, NULL);
-    if (id == 0xffff || (Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
+    if (t->enabled == 0 || t->active == 0 || t->Group == NODE_NIL || t->node == NODE_NIL || t->id == NODE_NIL)
+        return NODE_NIL;
+    u16 id = List_First(t->Group, NULL);
+    if (id == NODE_NIL || (Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
         AiLink_Clear(t);
-        return 0xffff;
+        return NODE_NIL;
     }
     return id;
 }
@@ -816,7 +818,7 @@ static u16 Ai_LiveTarget(AiTarget* t)
 // 0x0040217a
 u8 __cdecl Ai_HasTarget(void* aiRec)
 {
-    return Ai_LiveTarget(&((AiRec*)aiRec)->target) != 0xffff ? 1 : 0;
+    return Ai_LiveTarget(&((AiRec*)aiRec)->target) != NODE_NIL ? 1 : 0;
 }
 RE_HOOK(0x0040217A, Ai_HasTarget);
 
@@ -826,10 +828,10 @@ u8 __cdecl Ai_TargetInPlayerRange(void* aiRec)
     AiRec* ai = (AiRec*)aiRec;
     AiTarget* t = &ai->target;
     u16 id = Ai_LiveTarget(t);
-    if (id == 0xffff)
+    if (id == NODE_NIL)
         return 0;
     f32* tf = (f32*)Obj_GetFrame(id);
-    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->objId), t->playerRange, t->playerCosLimit, tf) == 1 ? 1 : 0;
+    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->MyID), t->playerRange, t->playerCosLimit, tf) == 1 ? 1 : 0;
 }
 RE_HOOK(0x00402230, Ai_TargetInPlayerRange);
 
@@ -839,10 +841,10 @@ u8 __cdecl Ai_TargetInRange(void* aiRec)
     AiRec* ai = (AiRec*)aiRec;
     AiTarget* t = &ai->target;
     u16 id = Ai_LiveTarget(t);
-    if (id == 0xffff)
+    if (id == NODE_NIL)
         return 0;
     f32* tf = (f32*)Obj_GetFrame(id);
-    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->objId), t->range, t->cosLimit, tf) == 1 ? 1 : 0;
+    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->MyID), t->range, t->cosLimit, tf) == 1 ? 1 : 0;
 }
 RE_HOOK(0x0040232F, Ai_TargetInRange);
 
@@ -851,21 +853,21 @@ u8 __cdecl Ai_TargetInCone(void* aiRec, f32 range, f32 coneDeg)
 {
     AiRec* ai = (AiRec*)aiRec;
     u16 id = Ai_LiveTarget(&ai->target);
-    if (id == 0xffff)
+    if (id == NODE_NIL)
         return 0;
     f32* tf = (f32*)Obj_GetFrame(id);
     f32 cosLimit = (f32)crt_cos((double)(coneDeg * 0.017453292f));
-    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->objId), range * 0.25f, cosLimit, tf) == 1 ? 1 : 0;
+    return Ai_InRangeXZ((f32*)Obj_GetFrame(ai->MyID), range * 0.25f, cosLimit, tf) == 1 ? 1 : 0;
 }
 RE_HOOK(0x0040242D, Ai_TargetInCone);
 
 // 0x00402549
 f32* __cdecl Ai_GetTargetFrame(void* aiRec, f32* out)
 {
-    u16 list = ((AiRec*)aiRec)->target.list;
-    if (list == 0xffff)
+    u16 grp = ((AiRec*)aiRec)->target.Group;
+    if (grp == NODE_NIL)
         Assert_Fail("grp != NODE_NIL", k_aiFile, 0x3c6);
-    GameObj* obj = Obj_Get(List_First(list, NULL));
+    GameObj* obj = Obj_Get(List_First(grp, NULL));
     if (out == NULL || obj->inst == NULL)
         return (f32*)obj->frame;
     hal_MemCopy(out, obj->frame, 0x30);
@@ -877,10 +879,10 @@ RE_HOOK(0x00402549, Ai_GetTargetFrame);
 // 0x004025e1
 u16 __cdecl Ai_GetTargetId(void* aiRec)
 {
-    u16 list = ((AiRec*)aiRec)->target.list;
-    if (list == 0xffff)
+    u16 grp = ((AiRec*)aiRec)->target.Group;
+    if (grp == NODE_NIL)
         Assert_Fail("grp != NODE_NIL", k_aiFile, 0x3df);
-    return List_First(list, NULL);
+    return List_First(grp, NULL);
 }
 RE_HOOK(0x004025E1, Ai_GetTargetId);
 
@@ -919,13 +921,13 @@ u16 __cdecl Ai_FireWeapon(void* aiRec, s32 type, ObjFrame* frame, const f32* spr
                           f32 delay)
 {
     AiRec* ai = (AiRec*)aiRec;
-    u16 shot = (u16)Weapon_Fire(type, ai->objId, frame, spread, (u8)flags, speed, Ai_GetDamageScale(ai));
+    u16 shot = (u16)Weapon_Fire(type, ai->MyID, frame, spread, (u8)flags, speed, Ai_GetDamageScale(ai));
     if (delay >= 0.0f) {   // x87: skipped for NaN too
         LaserModifyMsg m = {};
-        m.kind = 2;
+        m.kind = SHOTMOD_RANGE;
         m.value = delay;
         m.mode = delay == 0.0f ? 2 : 1;
-        msg_SendToList(shot, 10, &m);
+        msg_SendToList(shot, MSG_MODIFY_SHOT, &m);
     }
     return shot;
 }
@@ -1014,7 +1016,7 @@ static void __cdecl AiGun_Update(AiRec* ai, AiGun* gun, f32 dt, s32 unused)
             gun->delay = 0.0f;
             gun->burst++;
             cb = (AiGunCallback)gun->callback;
-            if (cb(Obj_Get(ai->objId), gun->burst) != 0)
+            if (cb(Obj_Get(ai->MyID), gun->burst) != 0)
                 gun->callback = NULL;
         }
         return;
@@ -1033,7 +1035,7 @@ static void __cdecl AiGun_Update(AiRec* ai, AiGun* gun, f32 dt, s32 unused)
     gun->delay = 0.0f;
     gun->burst = 0;
     cb = (AiGunCallback)gun->callback;
-    if (cb(Obj_Get(ai->objId), 0) != 0)
+    if (cb(Obj_Get(ai->MyID), 0) != 0)
         gun->callback = NULL;
     gun->shot++;
     if (gun->shot >= gun->shots) {

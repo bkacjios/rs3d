@@ -123,18 +123,20 @@ typedef s32(__cdecl *Svc2Fn)(s32, s32);
 
 RE_VAR(0x00669BD8, const void *, g_animBlitLookup);  // color table of the last blit
 RE_VAR_DEF(0x00669BD8, 0x4, const void *, g_animBlitLookup);
+#define g_animBlitSkip RE_GLOBAL(0x0060EE10, s32)   // frames FettAnim_BlitHook still leaves out; 1 at the start
+#define g_animInBlit   RE_GLOBAL(0x006BEE90, s32)   // 1 while FettAnim_BlitHook runs; never read
 
 // 004f3a55: blit hook handed to Bl16_Config: forwards the frame to video slot 10 unless a skip count is pending.
 s32 __cdecl FettAnim_BlitHook(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette, const void *lookup)
 {
     if (src != 0) {
         g_animBlitLookup = lookup;
-        RE_GLOBAL(0x006BEE90, s32) = 1;
-        if (RE_GLOBAL(0x0060EE10, s32) == 0)
+        g_animInBlit = 1;
+        if (g_animBlitSkip == 0)
             ((void(__cdecl *)(InsaneBitmap *, s32, s32, InsaneRect *, const void *))g_videoSvc[0x28 / 4])(src, x, y, clip, lookup);
         else
-            RE_GLOBAL(0x0060EE10, s32)--;
-        RE_GLOBAL(0x006BEE90, s32) = 0;
+            g_animBlitSkip--;
+        g_animInBlit = 0;
     }
     return 0;
 }

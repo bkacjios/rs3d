@@ -22,12 +22,21 @@ RE_VAR(0x0072B500, GuiWindow *, g_dlgFileListWin);
 RE_VAR_DEF(0x0072B500, 0x4, GuiWindow *, g_dlgFileListWin);
 RE_VAR(0x0072B504, GuiWindow *, g_dlgFileNameWin);
 RE_VAR_DEF(0x0072B504, 0x4, GuiWindow *, g_dlgFileNameWin);
-#define g_dlgChosen RE_GLOBAL(0x006CFC90, s32) // index set by Dlg_ChooserProc
 // position and size the multi line text dialog (Dlg_EditText) had when it was closed last
 #define g_dlgEditX RE_GLOBAL(0x006CFC80, s32)
 #define g_dlgEditY RE_GLOBAL(0x006CFC84, s32)
 #define g_dlgEditW RE_GLOBAL(0x006CFC88, s32)
 #define g_dlgEditH RE_GLOBAL(0x006CFC8C, s32)
+#define g_dlgLabelText2  RE_ARRAY(0x006CFCFC, const char)   // text of the 2nd label of a radio row, 100 bytes; the 1st is at 0x6cfc98 (g_dlgSplitText of dlg_value.c)
+#define g_dlgLabelText3  RE_ARRAY(0x006CFD60, const char)
+#define g_dlgLabelText4  RE_ARRAY(0x006CFDC4, const char)
+#define g_dlgLabelText5  RE_ARRAY(0x006CFE28, const char)
+#define g_dlgLabelText6  RE_ARRAY(0x006CFE8C, const char)
+#define g_dlgLabelText7  RE_ARRAY(0x006CFEF0, const char)
+#define g_dlgLabelText8  RE_ARRAY(0x006CFF54, const char)
+#define g_dlgLabelText9  RE_ARRAY(0x006CFFB8, const char)
+#define g_dlgLabelText10 RE_ARRAY(0x006D001C, const char)
+#define g_dlgLabelText11 RE_ARRAY(0x006D0080, const char)
 RE_VAR(0x0063A860, const char *[10], g_dlgRadioLabels);  // pointers to the 2nd .. 11th label of Dlg_ValueRadioNotify
 RE_VAR(0x0063A8A8, const char *[3], g_dlgFileMenu);     // "Delete", "Rename", "New Folder"
 
@@ -679,16 +688,16 @@ RE_HOOK(0x0055AF00, Dlg_FileDialog);
 
 RE_VAR_DATA(0x0063A860, 0x28, const char *[10], g_dlgRadioLabels,
 {
-    RE_ARRAY(0x006CFCFC, const char),
-    RE_ARRAY(0x006CFD60, const char),
-    RE_ARRAY(0x006CFDC4, const char),
-    RE_ARRAY(0x006CFE28, const char),
-    RE_ARRAY(0x006CFE8C, const char),
-    RE_ARRAY(0x006CFEF0, const char),
-    RE_ARRAY(0x006CFF54, const char),
-    RE_ARRAY(0x006CFFB8, const char),
-    RE_ARRAY(0x006D001C, const char),
-    RE_ARRAY(0x006D0080, const char),
+    g_dlgLabelText2,
+    g_dlgLabelText3,
+    g_dlgLabelText4,
+    g_dlgLabelText5,
+    g_dlgLabelText6,
+    g_dlgLabelText7,
+    g_dlgLabelText8,
+    g_dlgLabelText9,
+    g_dlgLabelText10,
+    g_dlgLabelText11,
 });
 
 RE_VAR_DATA(0x0063A8A8, 0xc, const char *[3], g_dlgFileMenu, {"Delete", "Rename", "New Folder"});

@@ -23,7 +23,6 @@ RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 size));
 
-#define g_halMaterials RE_ARRAY(0x0079ae80, HalMaterial)
 
 // Image converters (dx_glue/d3d_blit.c); every one returns the destination advanced past the converted level.
 RE_FUNC(0x0057D9C0, void*, __fastcall, hal_BlitP4ToAP88PalAlpha, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGBA, u32 unused));

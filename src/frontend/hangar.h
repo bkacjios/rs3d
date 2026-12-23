@@ -23,14 +23,14 @@ typedef struct HangarShadow {
 } HangarShadow;
 RE_LAYOUT32(HangarShadow, 0x1ac);
 
-enum { HANGAR_ENTRIES = 0x38 };     // room for; HANGAR_MAX_OBJ (0x30) are used
+enum { HANGAR_ENTRIES = 0x38, HANGAR_MAX_OBJ = 0x30 }; // room for, and used
 
 // A model in the hangar. Flags: 1 craft, 2 stands still, 4 floor or sky (drawn first), 8 always visible, 0x10 visible also in front of
 // the near plane, 0xc0 has a shadow (0x80 an oval one), 0x100 shadow 2.5 times the size, 0x200 engine glow, 0x400 wobbles,
 // 0x800 never drawn here, 0x1000 shadow 0.35 times the size
 typedef struct HangarEntry {
     const char *name;           // +0x000 "+name" or "-name#n" of the actor and the model
-    ModelInst *inst;            // +0x004
+    ModelInst *Inst;            // +0x004
     StaticActor *actor;         // +0x008 in the level "frontend/hangar"
     HalVec3   pos;              // +0x00c
     HalVec3   rot;              // +0x018 degrees

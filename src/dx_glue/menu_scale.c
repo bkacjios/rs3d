@@ -30,8 +30,6 @@
 
 #define g_d3d           g_menuScaleD3D
 RE_VAR(0x0072B580, DDrawState, g_ddraw);
-#define g_halDriverType RE_GLOBAL(0x00790830, u8)
-#define g_halAspect     RE_GLOBAL(0x007907e8, f32)
 RE_VAR(0x00657CB4, HANDLE, g_videoMutex);  // Pcvidi.c: held around every shell access to the frame buffer
 
 u8 __fastcall d3d_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, u32 vsync);
@@ -71,7 +69,7 @@ static void LoadChosen(void)
 static void SaveChosen(void)
 {
     static s32 savedW, savedH;
-    if (RE_GLOBAL(0x0070396C, s8) < 0 || (s_chosenW == savedW && s_chosenH == savedH))   // g_CurrentPlayer
+    if (g_CurrentPlayer < 0 || (s_chosenW == savedW && s_chosenH == savedH))   // g_CurrentPlayer
         return;
 #ifdef RE_EDITOR
     if (editor_Enabled())                // its pilot has the defaults

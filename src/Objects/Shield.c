@@ -21,7 +21,7 @@ RE_HOOK(0x004A5F6A, Shield_SignedAnglePitch);
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
 // 0x004A5FCD: the radar dish turns
-void __cdecl Shield_StartLoopSfx_4b(DishVars* vars)
+void __cdecl Shield_StartLoopSfx_4b(RDISH_OBJECT_VARS* vars)
 {
     if (vars->turnSoundOn == 0) {
         vars->turnSoundOn = 1;
@@ -31,14 +31,14 @@ void __cdecl Shield_StartLoopSfx_4b(DishVars* vars)
 RE_HOOK(0x004A5FCD, Shield_StartLoopSfx_4b);
 
 static const char kShieldFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Shield.c";
-RE_VAR(0x0064C3F4, void *, g_ShieldPalette);
-RE_VAR_DEF(0x0064C3F4, 0x4, void *, g_ShieldPalette);
+RE_VAR(0x0064C3F4, void *, shield_col);
+RE_VAR_DEF(0x0064C3F4, 0x4, void *, shield_col);
 
 // 0x004A79E2: loads the shield colour palette "shield_PAL" (asserts it exists)
 void __cdecl Shield_LoadPalette()
 {
-    g_ShieldPalette = Data_Load("shield_PAL");
-    if (g_ShieldPalette == NULL)
+    shield_col = Data_Load("shield_PAL");
+    if (shield_col == NULL)
         Assert_Fail("shield_col != NULL", kShieldFile, 0x358);
 }
 RE_HOOK(0x004A79E2, Shield_LoadPalette);
@@ -63,7 +63,7 @@ RE_HOOK(0x004A7191, Shield_FxFindFreeRipple);
 // to the actor's hit points for the difficulty, the state and the AI.
 __attribute__((noinline)) void __cdecl PowerGen_OnAiReset(GameObj* obj)
 {
-    PowerGenVars* vars = obj->mem;
+    PowerGenVars* vars = obj->data;
     vars->state = PGEN_INTACT;
     for (int i = 0; i < PGEN_PLATES; i++)
         vars->plateHealth[i] = ByDifficulty(vars->actor->base.health);
@@ -105,8 +105,8 @@ __attribute__((noinline)) void __cdecl PowerGen_SpawnEffects(PowerGenVars* vars,
     Sfx_SpawnExplosionFlash(0, at, &up, color, 0.5f, 13.0f, 1.5f, 1.5f);
     Sfx_SpawnExplosionFlash(2, at, &up, color, 0.5f, 12.0f, 0.75f, 0.25f);
     Obj_Delete(vars->landed[idx]);
-    vars->landed[idx] = 0xffff;
-    vars->flying[idx] = 0xffff;
+    vars->landed[idx] = NODE_NIL;
+    vars->flying[idx] = NODE_NIL;
     vars->numLanded = vars->numLanded + 1;
 }
 RE_HOOK(0x004A2C13, PowerGen_SpawnEffects);
@@ -138,224 +138,224 @@ static inline void PowerGen_PoseNode(ModelNode* node, const void* info, int lift
 // "cb_trns1".."cb_trns7" and the energy beam "engybeam" between its parts).
 s32 __cdecl PowerGen_Handler(GameObj* obj, s16 msg, void* data)
 {
-    PowerGenVars* vars = obj->mem;
+    PowerGenVars* pgen = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         PowerGenActor* a = data;
-        vars = gsys_malloc(sizeof *vars, 0);
-        obj->mem = vars;
+        pgen = gsys_malloc(sizeof *pgen, 0);
+        obj->data = pgen;
         obj->flags |= OBJF_NO_TARGET;
-        vars->actor = a;
-        vars->inst = Model_CreateInst(Actor_Model(&a->base));
-        if (vars->inst == NULL)
+        pgen->actor = a;
+        pgen->inst = Model_CreateInst(Actor_Model(&a->base));
+        if (pgen->inst == NULL)
             Assert_Fail("pgen->inst != NULL", kPowerGenFile, 0xca);
-        vars->beam = Model_CreateInst("engybeam");
-        if (vars->beam == NULL)
+        pgen->binst = Model_CreateInst("engybeam");
+        if (pgen->binst == NULL)
             Assert_Fail("pgen->binst != NULL", kPowerGenFile, 0xcc);
-        Model_SetDrawFlags(vars->beam, NULL, 0x10000, 0);
-        vars->body.frame.pos.x = a->base.hdr.pos.x;
-        vars->body.frame.pos.y = a->base.hdr.pos.y;
-        vars->body.frame.pos.z = a->base.hdr.pos.z;
-        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        f32 inv = 1.0f / vars->inst->def->radius;
-        vars->scale = inv * a->base.scale.x;
-        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        Model_SetDrawFlags(pgen->binst, NULL, HALOBJ_NOFOG, 0);
+        pgen->body.frame.pos.x = a->base.hdr.pos.x;
+        pgen->body.frame.pos.y = a->base.hdr.pos.y;
+        pgen->body.frame.pos.z = a->base.hdr.pos.z;
+        Frame_SetRotation(&pgen->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        pgen->body.vel.z = 0.0f;
+        pgen->body.vel.y = 0.0f;
+        pgen->body.vel.x = 0.0f;
+        f32 inv = 1.0f / pgen->inst->def->radius;
+        pgen->scale = inv * a->base.scale.x;
+        HalMatrix* mtx = &pgen->inst->nodes[0].local;
         hal_MtxSetScale(mtx, inv * a->base.scale.x, inv * a->base.scale.y, inv * a->base.scale.z);
         hal_MtxRotateX(mtx, a->base.hdr.euler.x);
         hal_MtxRotateY(mtx, a->base.hdr.euler.y);
         hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
-        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->bottom = Model_FindNode(vars->inst, "base", &vars->bottomInfo);
-        vars->middle = Model_FindNode(vars->inst, "maintrns", &vars->middleInfo);
-        vars->top = Model_FindNode(vars->inst, "top_top", &vars->topInfo);
+        hal_MtxAddTranslation(mtx, pgen->body.frame.pos.x, pgen->body.frame.pos.y, pgen->body.frame.pos.z);
+        obj->frame = &pgen->body.frame;
+        obj->inst = pgen->inst;
+        pgen->bottom = Model_FindNode(pgen->inst, "base", &pgen->bottomInfo);
+        pgen->middle = Model_FindNode(pgen->inst, "maintrns", &pgen->middleInfo);
+        pgen->top = Model_FindNode(pgen->inst, "top_top", &pgen->topInfo);
         char name[12];
         PowerGen_strcpy(name, "cb_trns1");
         for (s32 i = 0; i < PGEN_PLATES; i++) {
-            vars->plate[i] =
-                Model_FindNode(vars->inst, name, &vars->plateInfo[i]);
+            pgen->plate[i] =
+                Model_FindNode(pgen->inst, name, &pgen->plateInfo[i]);
             name[7]++;
         }
         PowerGen_strcpy(name, "cb1");
         for (s32 i = 0; i < PGEN_PLATES; i++) {
-            vars->plateTarget[i] = Attach_CreateAtLocator(obj->id, name, NULL);
+            pgen->plateTarget[i] = Attach_CreateAtLocator(obj->id, name, NULL);
             name[2]++;
         }
-        Model_GetLocator(vars->inst, "03", 0, &vars->beamBody.frame, NULL, 0);
-        vars->beamBody.frame.up.x = -vars->beamBody.frame.up.x;
-        vars->beamBody.frame.up.y = -vars->beamBody.frame.up.y;
-        vars->beamBody.frame.up.z = -vars->beamBody.frame.up.z;
-        vars->beamSize.x = 1.8f * vars->scale;
-        vars->beamSize.y = 1.5f;
-        vars->beamSize.z = 1.8f * vars->scale;
+        Model_GetLocator(pgen->inst, "03", 0, &pgen->beamBody.frame, NULL, 0);
+        pgen->beamBody.frame.up.x = -pgen->beamBody.frame.up.x;
+        pgen->beamBody.frame.up.y = -pgen->beamBody.frame.up.y;
+        pgen->beamBody.frame.up.z = -pgen->beamBody.frame.up.z;
+        pgen->beamSize.x = 1.8f * pgen->scale;
+        pgen->beamSize.y = 1.5f;
+        pgen->beamSize.z = 1.8f * pgen->scale;
         u32 side = a->side;
-        vars->sideNode = List_Insert(g_ObjLists[((side != 1) ? 2 : 0) + 7], obj);
+        pgen->sideNode = List_Insert(g_ObjListIds[((side != SIDE_ENEMY) ? OBJLIST_FRIEND_GROUND - OBJLIST_ENEMY_GROUND : 0) + OBJLIST_ENEMY_GROUND], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+            pgen->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(side)], obj);
         else
-            vars->radarNode = 0xffff;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
-        s32 list = side == 1 ? 0x13 : (side != 0) + 0x14;
-        vars->targetNode = List_Insert(g_ObjLists[list], obj);
-        vars->radius = vars->inst->def->sphereScale * vars->scale;
-        vars->middleAngle = 0.0f;
-        vars->bottomAngle = 0.0f;
-        vars->plateAngle = 0.0f;
-        vars->liftTime = 0.0f;
-        vars->lift = 0.0f;
-        vars->flying[1] = 0xffff;
-        vars->flying[0] = 0xffff;
-        vars->landed[1] = 0xffff;
-        vars->landed[0] = 0xffff;
-        vars->numLanded = 0;
-        vars->platesGone = 0;
-        vars->farTicks = 0;
-        vars->humOn = 1;
-        Obj_StartLoopSfxAt(&vars->hum, &vars->body.frame.pos, 14.0f, 0.6f, 7, 0x14, 0x7f, 0x3c);
-        if (g_AudioDataStatic == 0) {
-            AiSys_Create(&vars->ai, 0, obj, (void*)PowerGen_OnAiReset, NULL);
+            pgen->radarNode = NODE_NIL;
+        pgen->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        s32 list = OBJLIST_RADAR_BUILDING3(side);
+        pgen->targetNode = List_Insert(g_ObjListIds[list], obj);
+        pgen->radius = pgen->inst->def->sphereScale * pgen->scale;
+        pgen->middleAngle = 0.0f;
+        pgen->bottomAngle = 0.0f;
+        pgen->plateAngle = 0.0f;
+        pgen->liftTime = 0.0f;
+        pgen->lift = 0.0f;
+        pgen->flying[1] = NODE_NIL;
+        pgen->flying[0] = NODE_NIL;
+        pgen->landed[1] = NODE_NIL;
+        pgen->landed[0] = NODE_NIL;
+        pgen->numLanded = 0;
+        pgen->platesGone = 0;
+        pgen->farTicks = 0;
+        pgen->humOn = 1;
+        Obj_StartLoopSfxAt(&pgen->hum, &pgen->body.frame.pos, 14.0f, 0.6f, 7, 0x14, 0x7f, 0x3c);
+        if (g_InFrontend == 0) {
+            AiSys_Create(&pgen->ai, 0, obj, (void*)PowerGen_OnAiReset, NULL);
         } else {
-            vars->state = PGEN_INTACT;
-            if (RE_GLOBAL(0x00704200, u8) != 0) {           // cutscene: the plates are already gone
+            pgen->state = PGEN_INTACT;
+            if (l3d_HideType32 != 0) {           // cutscene: the plates are already gone
                 for (s32 i = 0; i < 7; i++) {
-                    vars->plateHealth[i] = -1;
+                    pgen->plateHealth[i] = -1;
                     SfxDetachParams p;
                     SfxObj_InitDetachParams((f32*)&p);
                     p.life = 0.0f;
                     char node[16];
                     PowerGen_sprintf(node, "cb_trns%d", i + 1);
                     PowerGen_Detach(&p, obj, node);
-                    Obj_Delete(vars->plateTarget[i]);
-                    vars->plateTarget[i] = 0xffff;
+                    Obj_Delete(pgen->plateTarget[i]);
+                    pgen->plateTarget[i] = NODE_NIL;
                 }
-                vars->plateHealth[7] = 1;
-                vars->platesGone = 7;
+                pgen->plateHealth[7] = 1;
+                pgen->platesGone = 7;
             }
         }
-        Sfx_AttachCraftGlows(&vars->glows, vars->inst);
+        Sfx_AttachCraftGlows(&pgen->glows, pgen->inst);
         break;
     }
     case MSG_DESTROY:
-        Obj_StopLoopSfxOf(&vars->humOn, &vars->hum);
-        if (g_AudioDataStatic == 0) {
-            PowerGenActor* a = vars->actor;
-            Ai_OnDestroyed(vars->ai, vars->state == PGEN_COLLAPSING, a, 0, &a->base.destroyed.counter);
-            AiSys_Destroy(&vars->ai);
+        Obj_StopLoopSfxOf(&pgen->humOn, &pgen->hum);
+        if (g_InFrontend == 0) {
+            PowerGenActor* a = pgen->actor;
+            Ai_OnDestroyed(pgen->ai, pgen->state == PGEN_COLLAPSING, a, 0, &a->base.destroyed.counter);
+            AiSys_Destroy(&pgen->ai);
         }
-        Sfx_FreeGlows(&vars->glows);
-        Model_FreeInst(vars->inst);
+        Sfx_FreeGlows(&pgen->glows);
+        Model_FreeInst(pgen->inst);
         break;
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         Sfx_UpdateLevelStrikes();
-        u8 state = vars->state;
+        u8 state = pgen->state;
         if (state == PGEN_INTACT) {                                   // intact: the three parts spin against each other
-            volatile f32 rot = vars->actor->spinSpeed * dt * 30.0f;
-            vars->bottomAngle = (f32)PowerGen_fmod(vars->bottomAngle + rot, 360.0);
-            vars->middleAngle = (f32)PowerGen_fmod(vars->middleAngle - rot, 360.0);
-            vars->plateAngle = (f32)PowerGen_fmod(2.0f * rot + vars->plateAngle, 360.0);
+            volatile f32 rot = pgen->actor->spinSpeed * dt * 30.0f;
+            pgen->bottomAngle = (f32)PowerGen_fmod(pgen->bottomAngle + rot, 360.0);
+            pgen->middleAngle = (f32)PowerGen_fmod(pgen->middleAngle - rot, 360.0);
+            pgen->plateAngle = (f32)PowerGen_fmod(2.0f * rot + pgen->plateAngle, 360.0);
         } else if (state == PGEN_COLLAPSING) {                            // the top lifts off, the spin runs down
-            vars->liftTime = dt / 1.5f + vars->liftTime;
-            if (vars->liftTime > 1.0f)
-                vars->liftTime = 1.0f;
-            vars->lift = Math_SmoothStep(vars->liftTime);
-            volatile f32 rot = vars->actor->spinSpeed * dt * 30.0f * (1.0f - vars->lift);
-            vars->bottomAngle = (f32)PowerGen_fmod(vars->bottomAngle + rot, 360.0);
-            vars->middleAngle = (f32)PowerGen_fmod(vars->middleAngle - rot, 360.0);
-            if (vars->landed[0] != 0xffff) {
-                vars->landedAt[0].y = vars->landedAt[0].y - 6.0f;
-                PowerGen_SpawnEffects(vars, 0);
+            pgen->liftTime = dt / 1.5f + pgen->liftTime;
+            if (pgen->liftTime > 1.0f)
+                pgen->liftTime = 1.0f;
+            pgen->lift = Math_SmoothStep(pgen->liftTime);
+            volatile f32 rot = pgen->actor->spinSpeed * dt * 30.0f * (1.0f - pgen->lift);
+            pgen->bottomAngle = (f32)PowerGen_fmod(pgen->bottomAngle + rot, 360.0);
+            pgen->middleAngle = (f32)PowerGen_fmod(pgen->middleAngle - rot, 360.0);
+            if (pgen->landed[0] != NODE_NIL) {
+                pgen->landedAt[0].y = pgen->landedAt[0].y - 6.0f;
+                PowerGen_SpawnEffects(pgen, 0);
             }
-            if (vars->landed[1] != 0xffff)
-                PowerGen_SpawnEffects(vars, 1);
-            if (vars->numLanded == 2) {
+            if (pgen->landed[1] != NODE_NIL)
+                PowerGen_SpawnEffects(pgen, 1);
+            if (pgen->numLanded == 2) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        if (vars->actor->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-            vars->farTicks = 0;
+        if (pgen->actor->removeWhenFar == 0 || L3d_IsNearViewer(&pgen->body.frame.pos) != 0) {
+            pgen->farTicks = 0;
         } else {
-            vars->farTicks = vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {           // out of sight for 20 frames
+            pgen->farTicks = pgen->farTicks + g_FrameTicks;
+            if (pgen->farTicks > 0x14) {           // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        if (vars->glows.type != SFXGLOW_NONE)
-            Sfx_AnimateGlows(&vars->glows, vars->inst, *(f32*)data);
-        if (g_AudioDataStatic == 0)
-            Ai_DeleteIfOwned(vars->ai);
+        if (pgen->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&pgen->glows, pgen->inst, *(f32*)data);
+        if (g_InFrontend == 0)
+            Ai_DeleteIfOwned(pgen->ai);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        PowerGen_PoseNode(vars->bottom, vars->bottomInfo, 0, vars->bottomAngle);
-        PowerGen_PoseNode(vars->middle, vars->middleInfo, 0, vars->middleAngle);
-        PowerGen_PoseNode(vars->top, vars->topInfo, 1, vars->lift * 2.0f);
+        PowerGen_PoseNode(pgen->bottom, pgen->bottomInfo, 0, pgen->bottomAngle);
+        PowerGen_PoseNode(pgen->middle, pgen->middleInfo, 0, pgen->middleAngle);
+        PowerGen_PoseNode(pgen->top, pgen->topInfo, 1, pgen->lift * 2.0f);
         for (s32 i = 0; i < PGEN_PLATES; i++) {
-            if (vars->plateHealth[i] > 0)
-                PowerGen_PoseNode(vars->plate[i], vars->plateInfo[i], 0, vars->plateAngle);
+            if (pgen->plateHealth[i] > 0)
+                PowerGen_PoseNode(pgen->plate[i], pgen->plateInfo[i], 0, pgen->plateAngle);
         }
-        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
-        if (Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius) != 0 &&
-            vars->glows.type != SFXGLOW_NONE)
-            Sfx_DrawGlows(&vars->glows, vars->inst, data);
-        Model_GetLocator(vars->inst, "03", 0, &vars->beamBody.frame, NULL, 0);
-        vars->beamBody.frame.up.x = -vars->beamBody.frame.up.x;
-        vars->beamBody.frame.up.y = -vars->beamBody.frame.up.y;
-        vars->beamBody.frame.up.z = -vars->beamBody.frame.up.z;
+        Frame_ToMatrix(&pgen->inst->nodes[0].local, &pgen->body.frame, pgen->scale);
+        if (Model_Draw(args->view, pgen->inst, &pgen->body.frame, pgen->radius) != 0 &&
+            pgen->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&pgen->glows, pgen->inst, data);
+        Model_GetLocator(pgen->inst, "03", 0, &pgen->beamBody.frame, NULL, 0);
+        pgen->beamBody.frame.up.x = -pgen->beamBody.frame.up.x;
+        pgen->beamBody.frame.up.y = -pgen->beamBody.frame.up.y;
+        pgen->beamBody.frame.up.z = -pgen->beamBody.frame.up.z;
         HalVec3 beam;                                       // the energy beam shrinks while the top lifts off
-        beam.x = (1.0f - vars->lift) * vars->beamSize.x;
-        beam.y = (1.0f - vars->lift) * vars->beamSize.y;
-        beam.z = (1.0f - vars->lift) * vars->beamSize.z;
+        beam.x = (1.0f - pgen->lift) * pgen->beamSize.x;
+        beam.y = (1.0f - pgen->lift) * pgen->beamSize.y;
+        beam.z = (1.0f - pgen->lift) * pgen->beamSize.z;
         if (beam.y > 0.0f) {
-            Frame_ToMatrixScaled(&vars->beam->nodes[0].local, &vars->beamBody.frame, &beam);
-            Model_Draw(args->view, vars->beam, &vars->beamBody.frame, vars->radius);
+            Frame_ToMatrixScaled(&pgen->binst->nodes[0].local, &pgen->beamBody.frame, &beam);
+            Model_Draw(args->view, pgen->binst, &pgen->beamBody.frame, pgen->radius);
         }
         for (s32 i = 0; i < 2; i++) {                       // the flying parts draw themselves
-            if (vars->flying[i] != 0xffff)
-                msg_SendToList(vars->flying[i], 0xe, data);
+            if (pgen->flying[i] != NODE_NIL)
+                msg_SendToList(pgen->flying[i], MSG_DRAW_CHILD, data);
         }
-        if (vars->humOn != 0)
-            snd3d_SetEmitter(&vars->hum, &vars->body.frame.pos, &vars->body.vel, 0x7f);
+        if (pgen->humOn != 0)
+            snd3d_SetEmitter(&pgen->hum, &pgen->body.frame.pos, &pgen->body.vel, 0x7f);
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = (ObjHitMsg*)data;
-        bool alive = g_AudioDataStatic == 0 ? Ai_GetHealth(vars->ai) > 0 : true;
+        bool alive = g_InFrontend == 0 ? Ai_GetHealth(pgen->ai) > 0 : true;
         if (alive) {
             Sfx_SpawnImpactByType(data);
             const char* part = hit->pos != NULL ? (const char*)((const WorldHit*)hit->pos)->part : NULL;
             if (part != NULL && part[0] == 'c' && part[1] == 'b' && part[2] == '_') {   // an armour plate "cb_trnsN"
                 s32 i = part[7] - '1';
-                if (vars->plateHealth[i] > 0) {
-                    Obj_PlaySfx3D(&vars->body.frame.pos, 24.0f, 0.4f, 0x2a, 0x78, 0x3c);
-                    vars->plateHealth[i] = vars->plateHealth[i] - (u16)hit->damage;
-                    if (vars->plateHealth[i] <= 0) {      // the plate blows off
+                if (pgen->plateHealth[i] > 0) {
+                    Obj_PlaySfx3D(&pgen->body.frame.pos, 24.0f, 0.4f, 0x2a, 0x78, 0x3c);
+                    pgen->plateHealth[i] = pgen->plateHealth[i] - (u16)hit->damage;
+                    if (pgen->plateHealth[i] <= 0) {      // the plate blows off
                         char locator[4] = {'c', 'b', (char)(i + '1'), 0};
                         ObjFrame at;
-                        Model_GetLocator(vars->inst, locator, 0, &at, NULL, 0);
-                        f32 scale = vars->scale;
+                        Model_GetLocator(pgen->inst, locator, 0, &at, NULL, 0);
+                        f32 scale = pgen->scale;
                         Sfx_SpawnExplosionFlash(2, &at.pos, NULL, NULL, scale * 1.3f, scale * 1.9f, 0.8f, 0.6f);
                         Sfx_SpawnExplosionFlash(2, &at.pos, NULL, NULL, scale * 1.1f, scale * 2.0f, 0.8f, 0.5f);
                         Sfx_SpawnExplosionFlash(3, &at.pos, NULL, NULL, scale * 0.9f, scale * 2.2f, 0.8f, 0.45f);
                         Explosion_Spawn(&at.pos, scale * 4.0f);
-                        Obj_PlaySfx3D(&vars->body.frame.pos, 24.0f, 0.6f, 0x23, 0x7d, 0x50);
-                        if (vars->plateTarget[i] != 0xffff)
-                            Obj_Delete(vars->plateTarget[i]);
-                        vars->plateTarget[i] = 0xffff;
+                        Obj_PlaySfx3D(&pgen->body.frame.pos, 24.0f, 0.6f, 0x23, 0x7d, 0x50);
+                        if (pgen->plateTarget[i] != NODE_NIL)
+                            Obj_Delete(pgen->plateTarget[i]);
+                        pgen->plateTarget[i] = NODE_NIL;
                         SfxDetachParams p;
                         SfxObj_InitDetachParams((f32*)&p);
                         p.life = 0.0f;
                         PowerGen_Detach(&p, obj, part);
-                        vars->platesGone = vars->platesGone + 1;
-                        if (vars->platesGone == 8) {          // all plates down: the top and the base break off
-                            vars->state = PGEN_COLLAPSING;
+                        pgen->platesGone = pgen->platesGone + 1;
+                        if (pgen->platesGone == 8) {          // all plates down: the top and the base break off
+                            pgen->state = PGEN_COLLAPSING;
                             SfxObj_InitDetachParams((f32*)&p);
                             p.offset.z = 0.0f;
                             p.offset.y = 0.0f;
@@ -366,48 +366,48 @@ s32 __cdecl PowerGen_Handler(GameObj* obj, s16 msg, void* data)
                             p.gravity = 2.4f;
                             p.spin = 5.0f;
                             p.life = 2.5f;
-                            vars->flying[0] = PowerGen_Detach(&p, obj, "maintrns");
+                            pgen->flying[0] = PowerGen_Detach(&p, obj, "maintrns");
                             p.vel.x = 0.2f;
                             p.vel.y = 0.2f;
                             p.vel.z = 0.9f;
                             p.gravity = 1.3f;
                             p.spin = 45.0f;
                             p.life = 3.4f;
-                            vars->flying[1] = PowerGen_Detach(&p, obj, "base");
-                            if (g_AudioDataStatic == 0) {
-                                PowerGenActor* ac = vars->actor;
-                                Node_Remove(vars->targetNode, obj);
-                                Node_Remove(vars->sideNode, obj);
-                                if (vars->radarNode != 0xffff)
-                                    Node_Remove(vars->radarNode, obj);
-                                List_Insert(g_ObjLists[10], obj);
+                            pgen->flying[1] = PowerGen_Detach(&p, obj, "base");
+                            if (g_InFrontend == 0) {
+                                PowerGenActor* ac = pgen->actor;
+                                Node_Remove(pgen->targetNode, obj);
+                                Node_Remove(pgen->sideNode, obj);
+                                if (pgen->radarNode != NODE_NIL)
+                                    Node_Remove(pgen->radarNode, obj);
+                                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
                                 Actor_ApplyEvent(&ac->base.destroyed);
                                 Ai_CountMode1(obj);
                                 Obj_SetFlag10(obj);
                             }
-                            Obj_StopLoopSfxOf(&vars->humOn, &vars->hum);
+                            Obj_StopLoopSfxOf(&pgen->humOn, &pgen->hum);
                         }
                     }
                 }
             } else {
-                Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.4f, 0x2a, 0x78, 0x3c);
+                Obj_PlaySfx3D(&pgen->body.frame.pos, 18.0f, 0.4f, 0x2a, 0x78, 0x3c);
             }
         }
-        if ((u16)hit->sourceId != 0xffff)
+        if ((u16)hit->sourceId != NODE_NIL)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
-        if (g_AudioDataStatic == 0)
+    case MSG_FORWARD_HIT:
+        if (g_InFrontend == 0)
             Ai_ForwardHit(obj, data);
         break;
-    case 0xf: {                                             // a flying part reports its position
+    case MSG_PIECE_LANDED: {                                             // a flying part reports its position
         SfxLanded* landed = data;
         for (s32 i = 0; i < 2; i++) {
-            if (vars->flying[i] == landed->objId) {
-                vars->landed[i] = vars->flying[i];
-                vars->landedAt[i] = landed->pos;
-                landed->objId = 0xffff;
+            if (pgen->flying[i] == landed->objId) {
+                pgen->landed[i] = pgen->flying[i];
+                pgen->landedAt[i] = landed->pos;
+                landed->objId = NODE_NIL;
                 return 1;
             }
         }
@@ -429,27 +429,27 @@ void __cdecl Shield_FxInit(ShieldFx* fx, ModelInst* inst)
     HalObject* mesh = inst->nodes[0].objects->source;
     fx->mesh = mesh;
     HalMesh* prims = mesh->prims;
-    u32 **list = gsys_malloc((mesh->numVerts + prims->numPolys * 4) * sizeof *list, 0);
-    fx->colors = list;
-    if (list == NULL)
+    u32 **ilist = gsys_malloc((mesh->numVerts + prims->numPolys * 4) * sizeof *ilist, 0);
+    fx->colors = ilist;
+    if (ilist == NULL)
         Assert_Fail("ilist != NULL", kShieldFile, 0x71);
     for (u32 i = 0; i < mesh->numVerts; i++) {
         u32* rec = prims->polys;
         for (s32 n = prims->numPolys; n > 0; n--) {
-            if ((rec[0] & 8) != 0 && (rec[0] & 0x10) != 0) {
+            if ((rec[0] & HALPOLY_QUAD) != 0 && (rec[0] & HALPOLY_COLOURS) != 0) {
                 u16* idx = (u16*)((u8*)rec + ((rec[1] & 0xfc0000) >> 0x10));
                 for (s32 j = 0; j < 4; j++) {
                     if (idx[j] == i)
-                        *list++ = (u32*)((u8*)rec + j * 4 + ((rec[1] & 0x3f000) >> 10));
+                        *ilist++ = (u32*)((u8*)rec + j * 4 + ((rec[1] & 0x3f000) >> 10));
                 }
             }
             rec = (u32*)((u8*)rec + ((rec[1] & 0x3f000000) >> 0x16));
         }
-        *list++ = NULL;
+        *ilist++ = NULL;
     }
     for (s32 i = 0; i < SHIELD_RIPPLES; i++)
         fx->ripples[i].flags = 0;
-    mesh->flags |= 0x9010008;
+    mesh->flags |= HALOBJ_CACHE | HALOBJ_NOFOG | HALOBJ_QUALITY_BOTH(4);
 }
 RE_HOOK(0x004A69E5, Shield_FxInit);
 
@@ -499,8 +499,8 @@ void __cdecl Shield_FxDraw(ShieldFx* fx)
         for (; *list != NULL; list++)
             **list = color;
     }
-    mesh->flags |= 0x20;
-    mesh->flags &= 0xfffffe7f;
+    mesh->flags |= HALOBJ_DYNAMIC_20;
+    mesh->flags &= ~(HALOBJ_UNK_80 | HALOBJ_UNK_100);
 }
 RE_HOOK(0x004A6B8A, Shield_FxDraw);
 
@@ -574,12 +574,13 @@ RE_HOOK(0x004A71D8, Shield_FxStartRipple);
 static inline void Shield_OnHit(ShieldVars* vars, ObjHitMsg* hit, bool ripple)
 {
     ModelInst* inst = vars->inst;
-    if (hit->type != 7 && hit->pos != NULL) {
+    if (hit->type != SHOT_NONE && hit->pos != NULL) {
         s32 palIdx = 0xc;
         const u8* color;
         switch (hit->type) {
-        case 0: case 1: case 3: case 5: case 6: color = ((const u8*)(RE_ADDR(0x005FEBF8))); break;
-        case 2: case 4: color = ((const u8*)(RE_ADDR(0x005FEBFC))); palIdx = 0xe; break;
+        case SHOT_LASER: case SHOT_LASER_HOMING: case SHOT_LASER_ATST: case SHOT_LASER_ATAT:
+        case SHOT_LASER_TROOPER: color = ((const u8*)(RE_ADDR(0x005FEBF8))); break;
+        case SHOT_LASER_GREEN: case SHOT_LASER_TIE: color = ((const u8*)(RE_ADDR(0x005FEBFC))); palIdx = 0xe; break;
         default: color = NULL; break;
         }
         Fireball_SpawnEx((HalVec3*)hit->pos, 0.2f, 1.4f, color);
@@ -593,7 +594,7 @@ static inline void Shield_OnHit(ShieldVars* vars, ObjHitMsg* hit, bool ripple)
                 hal_MtxInverse(&inv, &inst->nodes[0].local);
                 hal_MtxRotateVector(&inv, &((WorldHit*)hit->pos)->normal, &dir);
                 hal_VecNormalize(&dir);
-                Shield_FxStartRipple(rip, (u8*)g_ShieldPalette + palIdx * 4, 1);
+                Shield_FxStartRipple(rip, (u8*)shield_col + palIdx * 4, 1);
                 rip->threshold = 60000.0f;
                 rip->dir[0] = (s16)(s32)(dir.x * -256.0f);
                 rip->dir[1] = (s16)(s32)(dir.y * -256.0f);
@@ -619,37 +620,37 @@ static inline void Shield_LinkDraw(ModelInst* inst, void* data)
 // 0x004A7327: shield effect object that is attached to another object (data: ShieldFxParams). Always returns 1.
 s32 __cdecl Shield_FxHandler(GameObj* obj, s16 msg, void* data)
 {
-    ShieldVars* vars = obj->mem;
+    ShieldVars* shield = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         ShieldFxParams* d = data;
-        vars = gsys_malloc(sizeof *vars, 0);
-        obj->mem = vars;
-        if (vars == NULL)
+        shield = gsys_malloc(sizeof *shield, 0);
+        obj->data = shield;
+        if (shield == NULL)
             Assert_Fail("shield != NULL", kShieldFile, 0x28c);
-        obj->frame = &vars->body.frame;
-        vars->body = d->body;
-        vars->state = SHIELD_UP;
-        vars->inst = Model_CreateInst(d->model);
-        obj->inst = vars->inst;
-        if (vars->inst == NULL)
+        obj->frame = &shield->body.frame;
+        shield->body = d->body;
+        shield->state = SHIELD_UP;
+        shield->inst = Model_CreateInst(d->model);
+        obj->inst = shield->inst;
+        if (shield->inst == NULL)
             Assert_Fail("shield->inst != NULL", kShieldFile, 0x294);
-        Shield_FxInit(&vars->fx, vars->inst);
-        ModelDef* def = vars->inst->def;
+        Shield_FxInit(&shield->fx, shield->inst);
+        ModelDef* def = shield->inst->def;
         def->shapes = NULL;
         f32 inv = 1.0f / def->radius;
-        vars->scale.x = inv * d->scale.x;
-        vars->scale.y = inv * d->scale.y;
-        vars->scale.z = inv * d->scale.z;
-        f32 big = vars->scale.x;
-        if (vars->scale.y > big)
-            big = vars->scale.y;
-        if (vars->scale.z > big)
-            big = vars->scale.z;
-        vars->radius = def->sphereScale * big;
-        List_Insert(g_ObjLists[6], obj);
-        List_Insert(g_ObjLists[14], obj);
-        vars->parent = d->parent;
+        shield->scale.x = inv * d->scale.x;
+        shield->scale.y = inv * d->scale.y;
+        shield->scale.z = inv * d->scale.z;
+        f32 big = shield->scale.x;
+        if (shield->scale.y > big)
+            big = shield->scale.y;
+        if (shield->scale.z > big)
+            big = shield->scale.z;
+        shield->radius = def->sphereScale * big;
+        List_Insert(g_ObjListIds[OBJLIST_ENEMY_BUILDING], obj);
+        List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        shield->parent = d->parent;
         ObjFrame* parent = Obj_GetFrame(d->parent);
         HalMatrix pm, pinv;
         Frame_ToMatrix(&pm, parent, 1.0f);
@@ -657,49 +658,49 @@ s32 __cdecl Shield_FxHandler(GameObj* obj, s16 msg, void* data)
         pm.t.y = 0.0f;
         pm.t.z = 0.0f;
         hal_MtxInverse(&pinv, &pm);
-        HalVec3 rel = {vars->body.frame.pos.x - parent->pos.x, vars->body.frame.pos.y - parent->pos.y,
-                       vars->body.frame.pos.z - parent->pos.z};
+        HalVec3 rel = {shield->body.frame.pos.x - parent->pos.x, shield->body.frame.pos.y - parent->pos.y,
+                       shield->body.frame.pos.z - parent->pos.z};
         ObjFrame local;
         hal_MtxTransformPoint(&pinv, &rel, &local.pos);
-        hal_MtxTransformPoint(&pinv, &vars->body.frame.fwd, &local.fwd);
-        hal_MtxTransformPoint(&pinv, &vars->body.frame.up, &local.up);
-        Frame_ToMatrix(&vars->attach, &local, 1.0f);
+        hal_MtxTransformPoint(&pinv, &shield->body.frame.fwd, &local.fwd);
+        hal_MtxTransformPoint(&pinv, &shield->body.frame.up, &local.up);
+        Frame_ToMatrix(&shield->attach, &local, 1.0f);
         break;
     }
     case MSG_DESTROY:
-        Shield_FxFree(&vars->fx);
-        Model_FreeInst(vars->inst);
+        Shield_FxFree(&shield->fx);
+        Model_FreeInst(shield->inst);
         break;
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        ObjFrame* parent = Obj_GetFrame(vars->parent);
+        ObjFrame* parent = Obj_GetFrame(shield->parent);
         HalMatrix pm, world;
         Frame_ToMatrix(&pm, parent, 1.0f);
-        hal_MtxMul(&pm, &vars->attach, &world);
-        Frame_FromMatrix(&vars->body.frame, &world);
-        vars->body.vel = ((ObjBody*)parent)->vel;
-        Shield_FxUpdate(&vars->fx, dt);
+        hal_MtxMul(&pm, &shield->attach, &world);
+        Frame_FromMatrix(&shield->body.frame, &world);
+        shield->body.vel = ((ObjBody*)parent)->vel;
+        Shield_FxUpdate(&shield->fx, dt);
         break;
     }
     case MSG_DRAW: {
         s32 i;
         for (i = 0; i < SHIELD_RIPPLES; i++) {
-            if (vars->fx.ripples[i].flags != 0)
+            if (shield->fx.ripples[i].flags != 0)
                 break;
         }
         if (i >= SHIELD_RIPPLES)
             break;
-        ModelInst* inst = vars->inst;
-        if (Model_IsVisible(((DrawMsgArgs*)data)->view, inst, &vars->body.frame, vars->radius)) {
-            Frame_ToMatrixScaled(&inst->nodes[0].local, &vars->body.frame,
-                                 &vars->scale);
-            Shield_FxDraw(&vars->fx);
+        ModelInst* inst = shield->inst;
+        if (Model_IsVisible(((DrawMsgArgs*)data)->view, inst, &shield->body.frame, shield->radius)) {
+            Frame_ToMatrixScaled(&inst->nodes[0].local, &shield->body.frame,
+                                 &shield->scale);
+            Shield_FxDraw(&shield->fx);
             Shield_LinkDraw(inst, data);
         }
         break;
     }
     case MSG_HIT:
-        Shield_OnHit(vars, data, true);
+        Shield_OnHit(shield, data, true);
         break;
     default:
         break;
@@ -712,43 +713,43 @@ RE_HOOK(0x004A7327, Shield_FxHandler);
 // band runs down), 2 band running, 3 fading until the last ripple is gone, then the object deletes itself.
 s32 __cdecl Shield_Handler(GameObj* obj, s16 msg, void* data)
 {
-    ShieldVars* vars = obj->mem;
+    ShieldVars* shield = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         ShieldActor* a = data;
-        vars = gsys_malloc(sizeof *vars, 0);
-        obj->mem = vars;
-        if (vars == NULL)
+        shield = gsys_malloc(sizeof *shield, 0);
+        obj->data = shield;
+        if (shield == NULL)
             Assert_Fail("shield != NULL", kShieldFile, 0x152);
-        obj->frame = &vars->body.frame;
-        vars->actor = a;
-        vars->body.frame.pos.x = a->hdr.pos.x;
-        vars->body.frame.pos.y = a->hdr.pos.y;
-        vars->body.frame.pos.z = a->hdr.pos.z;
-        vars->body.frame.up.x = 0.0f;
-        vars->body.frame.up.y = 1.0f;
-        vars->body.frame.up.z = 0.0f;
-        vars->body.frame.fwd.x = 0.0f;
-        vars->body.frame.fwd.y = 0.0f;
-        vars->body.frame.fwd.z = 1.0f;
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        vars->farTicks = 0;
-        vars->state = SHIELD_UP;
-        vars->inst = Model_CreateInst("shield");
-        obj->inst = vars->inst;
-        if (vars->inst == NULL)
+        obj->frame = &shield->body.frame;
+        shield->actor = a;
+        shield->body.frame.pos.x = a->hdr.pos.x;
+        shield->body.frame.pos.y = a->hdr.pos.y;
+        shield->body.frame.pos.z = a->hdr.pos.z;
+        shield->body.frame.up.x = 0.0f;
+        shield->body.frame.up.y = 1.0f;
+        shield->body.frame.up.z = 0.0f;
+        shield->body.frame.fwd.x = 0.0f;
+        shield->body.frame.fwd.y = 0.0f;
+        shield->body.frame.fwd.z = 1.0f;
+        shield->body.vel.z = 0.0f;
+        shield->body.vel.y = 0.0f;
+        shield->body.vel.x = 0.0f;
+        shield->farTicks = 0;
+        shield->state = SHIELD_UP;
+        shield->inst = Model_CreateInst("shield");
+        obj->inst = shield->inst;
+        if (shield->inst == NULL)
             Assert_Fail("shield->inst != NULL", kShieldFile, 0x165);
-        Shield_FxInit(&vars->fx, vars->inst);
-        ModelDef* def = vars->inst->def;
+        Shield_FxInit(&shield->fx, shield->inst);
+        ModelDef* def = shield->inst->def;
         def->shapes = NULL;
         def->radiusSq = 1.0f;
         def->center.z = 0.0f;
         def->center.y = 0.0f;
         def->center.x = 0.0f;
-        ShieldRipple* rip = Shield_FxFindFreeRipple(&vars->fx);
-        Shield_FxStartRipple(rip, (u8*)g_ShieldPalette + 0x18, 1);
+        ShieldRipple* rip = Shield_FxFindFreeRipple(&shield->fx);
+        Shield_FxStartRipple(rip, (u8*)shield_col + 0x18, 1);
         rip->threshold = 40000.0f;
         rip->dir[0] = 0x100;
         rip->dir[2] = 0;
@@ -759,64 +760,64 @@ s32 __cdecl Shield_Handler(GameObj* obj, s16 msg, void* data)
         rip->flags |= RIPPLE_BAND;
         rip->rate = 0.0f;
         rip->age = 0.5f;
-        vars->timer = 0.0f;
-        vars->scale.x = (1.0f / def->radius) * a->scale.x;
-        vars->radius = def->sphereScale * a->scale.x;
-        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame,
-                       vars->scale.x);
-        List_Insert(g_ObjLists[6], obj);
-        List_Insert(g_ObjLists[14], obj);
+        shield->timer = 0.0f;
+        shield->scale.x = (1.0f / def->radius) * a->scale.x;
+        shield->radius = def->sphereScale * a->scale.x;
+        Frame_ToMatrix(&shield->inst->nodes[0].local, &shield->body.frame,
+                       shield->scale.x);
+        List_Insert(g_ObjListIds[OBJLIST_ENEMY_BUILDING], obj);
+        List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
         break;
     }
     case MSG_DESTROY:
-        Shield_FxFree(&vars->fx);
-        vars->actor->hdr.objId = 0xffff;
-        if (vars->state == SHIELD_UP)
-            Map_AllocNode(vars->actor, (ObjFrame*)&vars->actor->hdr.pos);
-        Model_FreeInst(vars->inst);
+        Shield_FxFree(&shield->fx);
+        shield->actor->hdr.objId = NODE_NIL;
+        if (shield->state == SHIELD_UP)
+            Map_AllocNode(shield->actor, (ObjFrame*)&shield->actor->hdr.pos);
+        Model_FreeInst(shield->inst);
         break;
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        ShieldActor* a = vars->actor;
+        ShieldActor* a = shield->actor;
         s32 i;
-        u8 state = vars->state;
+        u8 state = shield->state;
         if (state == SHIELD_UP) {
             if (a->removeWhenFar != 0) {
-                if (L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-                    vars->farTicks = 0;
+                if (L3d_IsNearViewer(&shield->body.frame.pos) != 0) {
+                    shield->farTicks = 0;
                 } else {
-                    vars->farTicks = (u16)vars->farTicks + g_FrameTicks;
-                    if (vars->farTicks > 0x14) {
+                    shield->farTicks = (u16)shield->farTicks + g_FrameTicks;
+                    if (shield->farTicks > 0x14) {
                         Obj_Delete(obj->id);
                         return 1;
                     }
                 }
             }
-            if (a->flag != 0 && g_GameFlags[a->flag] == a->flagValue)
-                vars->state = SHIELD_HIT;
+            if (a->flag != 0 && g_ScriptFlags[a->flag] == a->flagValue)
+                shield->state = SHIELD_HIT;
             if (a->counter != 0 && g_GameCounters[a->counter] >= a->counterValue)
-                vars->state = SHIELD_HIT;
-            vars->timer = vars->timer - dt;
-            if (vars->timer < 0.0f) {
-                ShieldRipple* rip = Shield_FxFindFreeRipple(&vars->fx);
+                shield->state = SHIELD_HIT;
+            shield->timer = shield->timer - dt;
+            if (shield->timer < 0.0f) {
+                ShieldRipple* rip = Shield_FxFindFreeRipple(&shield->fx);
                 if (rip != NULL) {
-                    Shield_FxStartRipple(rip, g_ShieldPalette, 3);
+                    Shield_FxStartRipple(rip, shield_col, 3);
                     rip->threshold = 40000.0f;
                     rip->spin.y = (f32)(0xb4 - crt_rand() % 0x168);
                     if (crt_fabs(rip->spin.y) < 90.0)
                         rip->spin.y = rip->spin.y + (rip->spin.y < 0.0f ? -90.0f : 90.0f);
                     rip->flags |= RIPPLE_POINT;
-                    vars->timer = (f32)(crt_rand() & 0xff) * 1.0f / 255.0f + 1.0f;
+                    shield->timer = (f32)(crt_rand() & 0xff) * 1.0f / 255.0f + 1.0f;
                 }
             }
         } else if (state == SHIELD_HIT) {
             for (i = 0; i < SHIELD_RIPPLES; i++) {
-                if (vars->fx.ripples[i].flags != 0 && vars->fx.ripples[i].rate == 0.0f)
-                    vars->fx.ripples[i].rate = 1.0f;
+                if (shield->fx.ripples[i].flags != 0 && shield->fx.ripples[i].rate == 0.0f)
+                    shield->fx.ripples[i].rate = 1.0f;
             }
-            ShieldRipple* rip = Shield_FxFindFreeRipple(&vars->fx);
+            ShieldRipple* rip = Shield_FxFindFreeRipple(&shield->fx);
             if (rip != NULL) {
-                Shield_FxStartRipple(rip, (u8*)g_ShieldPalette + 0x18, 1);
+                Shield_FxStartRipple(rip, (u8*)shield_col + 0x18, 1);
                 rip->dir[2] = 0;
                 rip->dir[0] = 0;
                 rip->dir[1] = -256;
@@ -825,29 +826,29 @@ s32 __cdecl Shield_Handler(GameObj* obj, s16 msg, void* data)
                 rip->threshold = 50000.0f;
                 rip->age = 0.5f;
                 rip->rate = 0.0f;
-                vars->timer = 1.0f;
-                vars->state = SHIELD_SINKING;
+                shield->timer = 1.0f;
+                shield->state = SHIELD_SINKING;
             }
         } else if (state == SHIELD_SINKING) {
             for (i = 0; i < SHIELD_RIPPLES; i++) {
-                if (vars->fx.ripples[i].flags != 0 && vars->fx.ripples[i].dir[1] == -256) {
-                    vars->fx.ripples[i].threshold = vars->timer * 50000.0f;
+                if (shield->fx.ripples[i].flags != 0 && shield->fx.ripples[i].dir[1] == -256) {
+                    shield->fx.ripples[i].threshold = shield->timer * 50000.0f;
                     break;
                 }
             }
-            vars->timer = vars->timer - dt;
-            if (vars->timer < -1.0f) {
+            shield->timer = shield->timer - dt;
+            if (shield->timer < -1.0f) {
                 // Original quirk: when no ripple matched, i == 4 and this writes past the ripples, into `attach`
                 // (which only Shield_FxHandler uses).
                 if (i < SHIELD_RIPPLES)
-                    vars->fx.ripples[i].rate = 0.5f;
+                    shield->fx.ripples[i].rate = 0.5f;
                 else
-                    vars->attach.m[7] = 0.5f;
-                vars->state = SHIELD_FADING;
+                    shield->attach.m[7] = 0.5f;
+                shield->state = SHIELD_FADING;
             }
         } else {
             for (i = 0; i < SHIELD_RIPPLES; i++) {
-                if (vars->fx.ripples[i].flags != 0)
+                if (shield->fx.ripples[i].flags != 0)
                     break;
             }
             if (i >= SHIELD_RIPPLES) {
@@ -855,19 +856,19 @@ s32 __cdecl Shield_Handler(GameObj* obj, s16 msg, void* data)
                 return 1;
             }
         }
-        Shield_FxUpdate(&vars->fx, dt);
+        Shield_FxUpdate(&shield->fx, dt);
         break;
     }
     case MSG_DRAW: {
-        ModelInst* inst = vars->inst;
-        if (Model_IsVisible(((DrawMsgArgs*)data)->view, inst, &vars->body.frame, vars->radius)) {
-            Shield_FxDraw(&vars->fx);
+        ModelInst* inst = shield->inst;
+        if (Model_IsVisible(((DrawMsgArgs*)data)->view, inst, &shield->body.frame, shield->radius)) {
+            Shield_FxDraw(&shield->fx);
             Shield_LinkDraw(inst, data);
         }
         break;
     }
     case MSG_HIT:
-        Shield_OnHit(vars, data, vars->state == SHIELD_UP);
+        Shield_OnHit(shield, data, shield->state == SHIELD_UP);
         break;
     default:
         break;

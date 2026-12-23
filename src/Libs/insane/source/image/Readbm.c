@@ -23,7 +23,7 @@ typedef struct BmState {
 } BmState;
 
 s32 __cdecl ImgBm_Open(void **handle, const char *name);
-s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
+s32 __cdecl img_readbm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
 s32 __cdecl ImgBm_DecodeRows(void *file, u8 *dst, s32 bytesPerPixel, s32 pixels);
 RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap * dst, void *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
 
@@ -89,7 +89,7 @@ s32 __cdecl ImgBm_ReadImage(InsaneBitmap *pixels, u32 *palette, char *name)
     void *h;
     s32 r = ImgBm_Open(&h, name);
     if (r == 0) {
-        r = ImgBm_GetFrame(h, pixels, palette);
+        r = img_readbm_GetFrame(h, pixels, palette);
         ImgBm_Close(&h);
     }
     return r;
@@ -298,7 +298,7 @@ RE_HOOK(0x00538EE3, ImgBm_DecodeRows);
 // 00538902: reads the next frame (the first one has its header already read by Open) into a work bitmap
 // built from the file's format descriptor, blits it onto bm, and reads the palette stored at the end
 // of the file (type 2: 256 RGB triples, type 3: 256 RGBA entries).
-s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
+s32 __cdecl img_readbm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
 {
     BmState *st = handle;
     const u8 *h = st->header;
@@ -375,7 +375,7 @@ s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
     }
     return 0;
 }
-RE_HOOK(0x00538902, ImgBm_GetFrame);
+RE_HOOK(0x00538902, img_readbm_GetFrame);
 
 RE_VAR_DATA(0x00636940, 0x10, void *[4], g_imgBmModule,
 {
@@ -384,6 +384,6 @@ RE_VAR_DATA(0x00636940, 0x10, void *[4], g_imgBmModule,
 
 RE_VAR_DATA(0x00636950, 0x1c, void *[7], g_imgBmTable,
 {
-    (void*)ImgBm_Describe, (void*)ImgBm_Open, (void*)ImgBm_Close, (void*)ImgBm_GetInfo, (void*)ImgBm_GetFrame,
+    (void*)ImgBm_Describe, (void*)ImgBm_Open, (void*)ImgBm_Close, (void*)ImgBm_GetInfo, (void*)img_readbm_GetFrame,
     (void*)ImgBm_ReadImage, (void*)ImgBm_Accepts,
 });

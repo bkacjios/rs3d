@@ -10,8 +10,8 @@ RE_VAR(0x00646224, Backdrop *, g_FadeActive);  // backdrop of the running fade, 
 RE_VAR_DEF(0x00646224, 0x4, Backdrop *, g_FadeActive);
 #define g_FadeRate        RE_GLOBAL(0x00646218, f32)       // alpha units per second
 #define g_FadeFullFrames  RE_GLOBAL(0x00646228, u8)        // frames the fade has stayed at full alpha
-RE_VAR(0x0064622C, Backdrop *, g_FadeBase);  // the shared black fade backdrop (Fade_Init)
-RE_VAR_DEF(0x0064622C, 0x4, Backdrop *, g_FadeBase);
+RE_VAR(0x0064622C, Backdrop *, TheLayer);  // the shared black fade backdrop (Fade_Init)
+RE_VAR_DEF(0x0064622C, 0x4, Backdrop *, TheLayer);
 #define g_AlphaNameBuf    ((char*)RE_ADDR(0x006461D8))              // 0x40 byte scratch for Backdrop_MakeAlphaName
 #define g_BackdropMatName RE_ARRAY(0x005EAEBC, char) // "P____": texture name, byte 1 patched per backdrop
 #define g_BackdropMatTmpl RE_ARRAY(0x005EAEAC, char) // "P____": material name template
@@ -43,15 +43,15 @@ RE_HOOK(0x0042838D, Backdrop_Release);
 // 0042839e
 FontLayer* __cdecl Backdrop_GetLayer(Backdrop* b)
 {
-    return b->layer;
+    return b->Layer;
 }
 RE_HOOK(0x0042839E, Backdrop_GetLayer);
 
 // 004283a9
 void __cdecl Backdrop_SetPosition(Backdrop* b, s16 x, s16 y)
 {
-    b->layer->x = (f32)x;
-    b->layer->y = (f32)y;
+    b->Layer->x = (f32)x;
+    b->Layer->y = (f32)y;
 }
 RE_HOOK(0x004283A9, Backdrop_SetPosition);
 
@@ -74,10 +74,10 @@ Backdrop* __cdecl Fade_CreateLayer(s16 xsize, s16 ysize)
     mat.scaleU = 1.0f;
     mat.scaleV = 1.0f;
     memcpy(mat.name, g_BackdropMatTmpl, 6);
-    HalTexInfo tex = {};
-    tex.name = g_BackdropMatName;
-    tex.mipCount = 1;
-    tex.flags = HALTEX_I4;
+    HalTexInfo tex_info = {};
+    tex_info.name = g_BackdropMatName;
+    tex_info.mipCount = 1;
+    tex_info.flags = HALTEX_I4;
 
     BD_ASSERT((xsize & 63) == 0 && (ysize & 15) == 0, "(xsize&63) == ZERO && (ysize&15)==ZERO", 0x220);
     Backdrop* b = (Backdrop*)gsys_malloc(sizeof(Backdrop), 0);
@@ -88,32 +88,32 @@ Backdrop* __cdecl Fade_CreateLayer(s16 xsize, s16 ysize)
     b->mipCount = 1;
     b->numTiles = (u32)(xsize / b->tileW);
     b->numTiles *= (u32)(ysize / b->tileH);
-    b->tileMaterials = (u16*)gsys_malloc(b->numTiles * 2, 0);
-    BD_ASSERT(b->tileMaterials != NULL, "b->MaterialIDs", 0x22d);
+    b->MaterialIDs = (u16*)gsys_malloc(b->numTiles * 2, 0);
+    BD_ASSERT(b->MaterialIDs != NULL, "b->MaterialIDs", 0x22d);
     FontLayer* l = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-    b->layer = l;
+    b->Layer = l;
     BD_ASSERT(l != NULL, "l", 0x22f);
     memset(l, 0, sizeof(FontLayer));
     l->tiles = (u16*)gsys_malloc(b->numTiles * 2, 0);
     BD_ASSERT(l->tiles != NULL, "l->map", 0x232);
 
-    s32 blockSize = ((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2;
-    BD_ASSERT((u32)blockSize <= 0x1000, "blocksize <= 4096", 0x236);
-    tex.width = b->tileW;
-    tex.height = b->tileH;
-    tex.mipCount = 1;
-    tex.alphaPlaneShift = 0;
-    tex.mip[0] = (u8*)gsys_malloc((u32)blockSize, 0);
-    BD_ASSERT(tex.mip[0] != NULL, "tex_info.data[0]", 0x23d);
-    memset(tex.mip[0], 0xff, (u32)blockSize);
+    s32 blocksize = ((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2;
+    BD_ASSERT((u32)blocksize <= 0x1000, "blocksize <= 4096", 0x236);
+    tex_info.width = b->tileW;
+    tex_info.height = b->tileH;
+    tex_info.mipCount = 1;
+    tex_info.alphaPlaneShift = 0;
+    tex_info.mip[0] = (u8*)gsys_malloc((u32)blocksize, 0);
+    BD_ASSERT(tex_info.mip[0] != NULL, "tex_info.data[0]", 0x23d);
+    memset(tex_info.mip[0], 0xff, (u32)blocksize);
 
     // the material name gets the backdrop index: "P<'A'+n>___"
     g_BackdropMatName[1] = (char)(g_BackdropCount + 0x41);
     mat.name[1] = (char)(g_BackdropCount + 0x41);
-    b->tileMaterials[0] = (u16)hal_MaterialCreateAuto(&mat, &tex, 1);
-    l->tiles[0] = b->tileMaterials[0];
-    BD_ASSERT(b->tileMaterials[0] != 0xffff, "b->MaterialIDs[0] != HAL_MATERR", 0x243);
-    gsys_free(tex.mip[0]);
+    b->MaterialIDs[0] = (u16)hal_MaterialCreateAuto(&mat, &tex_info, 1);
+    l->tiles[0] = b->MaterialIDs[0];
+    BD_ASSERT(b->MaterialIDs[0] != HAL_MATERR, "b->MaterialIDs[0] != HAL_MATERR", 0x243);
+    gsys_free(tex_info.mip[0]);
 
     l->cols = (u16)(xsize / b->tileW);
     l->rows = (u16)(ysize / b->tileH);
@@ -121,7 +121,7 @@ Backdrop* __cdecl Fade_CreateLayer(s16 xsize, s16 ysize)
     l->scaleX = 1.0f;
     for (u32 i = 1; i < b->numTiles; i++) {
         l->tiles[i] = l->tiles[0];
-        b->tileMaterials[i] = 0xffff;
+        b->MaterialIDs[i] = HAL_MATERR;
     }
     b->index = (u8)g_BackdropCount;
     g_BackdropCount++;
@@ -132,7 +132,7 @@ RE_HOOK(0x0042844C, Fade_CreateLayer);
 // 00428840: the shared 64x16 black fade layer (stretched over the screen by Fade_Begin)
 void __cdecl Fade_Init(void)
 {
-    g_FadeBase = Fade_CreateLayer(0x40, 0x10);
+    TheLayer = Fade_CreateLayer(0x40, 0x10);
 }
 RE_HOOK(0x00428840, Fade_Init);
 
@@ -144,8 +144,8 @@ void __cdecl Fade_Begin(LayerPool* pool, const HalView* view, f32 speed)
         return;
     g_FadeFullFrames = 0;
     g_FadeRate = speed * 30.0f;
-    BD_ASSERT(g_FadeBase != NULL, "TheLayer", 0x26c);
-    g_FadeActive = g_FadeBase;
+    BD_ASSERT(TheLayer != NULL, "TheLayer", 0x26c);
+    g_FadeActive = TheLayer;
     FontLayer* l = Backdrop_GetLayer(g_FadeActive);
     l->scaleX = (f32)view->width / 64.0f;
     l->scaleY = (f32)view->height / 16.0f;
@@ -171,7 +171,7 @@ u8 __cdecl Fade_Update(LayerPool* pool, const HalView* view, f32 dt)
 {
     if (!g_FadeActive)
         return 0;
-    FontLayer* l = g_FadeActive->layer;
+    FontLayer* l = g_FadeActive->Layer;
     f32 a = g_FadeRate * dt + (f32)l->rgba[3];
     if (a < 255.0f) {
         l->rgba[3] = (u8)(s32)a;
@@ -188,7 +188,7 @@ void __cdecl Fade_End(LayerPool* pool)
 {
     if (!g_FadeActive)
         return;
-    LayerPool_Remove(pool, g_FadeActive->layer);
+    LayerPool_Remove(pool, g_FadeActive->Layer);
     Backdrop_Release();
     g_FadeActive = NULL;
 }
@@ -199,7 +199,7 @@ f32 __cdecl Fade_GetProgress(void)
 {
     if (!g_FadeActive)
         return 1.0f;
-    return 1.0f - (f32)g_FadeActive->layer->rgba[3] / 255.0f;
+    return 1.0f - (f32)g_FadeActive->Layer->rgba[3] / 255.0f;
 }
 RE_HOOK(0x00428A2C, Fade_GetProgress);
 
@@ -212,7 +212,7 @@ RE_HOOK(0x00428A72, Frontend_NoOp2);
 // 00428a77: Backdrop_Reload on the game thread
 u8 __cdecl Backdrop_ReloadMasked(Backdrop* b, char* name)
 {
-    Backdrop_Reload(b, name, RE_GLOBAL(0x00704FF0, u32));
+    Backdrop_Reload(b, name, g_GameThreadId);
     return 0;
 }
 RE_HOOK(0x00428A77, Backdrop_ReloadMasked);
@@ -236,8 +236,8 @@ RE_HOOK(0x00428FF4, Shadow_Update);
 void __cdecl Backdrop_CopyTileIds(Backdrop* dst, Backdrop* src, u32 first)
 {
     for (u32 i = 0; i < dst->numTiles; i++) {
-        dst->tileMaterials[i] = src->tileMaterials[i + (first & 0xffff)];
-        dst->layer->tiles[i] = dst->tileMaterials[i];
+        dst->MaterialIDs[i] = src->MaterialIDs[i + (first & 0xffff)];
+        dst->Layer->tiles[i] = dst->MaterialIDs[i];
     }
 }
 RE_HOOK(0x00427C52, Backdrop_CopyTileIds);
@@ -248,10 +248,10 @@ Backdrop* __cdecl Backdrop_Alloc(u16 id, s16 tilesX, s16 tilesY, u32 flags)
     Backdrop* b = (Backdrop*)gsys_malloc(sizeof(Backdrop), 0);
     BD_ASSERT(b != NULL, "b", 0x11e);
     memset(b, 0, sizeof(Backdrop));
-    b->info = (BackdropInfo*)gsys_malloc(0x10, 0);
-    BD_ASSERT(b->info != NULL, "b->Image", 0x122);
-    memset(b->info, 0, 0x10);
-    b->info->id = id;
+    b->Image = (BackdropInfo*)gsys_malloc(0x10, 0);
+    BD_ASSERT(b->Image != NULL, "b->Image", 0x122);
+    memset(b->Image, 0, 0x10);
+    b->Image->id = id;
     b->flags = flags;
     b->tileW = (u16)tilesX;
     b->tileH = (u16)tilesY;
@@ -263,13 +263,13 @@ RE_HOOK(0x0042792D, Backdrop_Alloc);
 
 // 0042792d..: JPEG tile loading --------------------------------------------------------------
 
-#define g_ShadowMatLR RE_GLOBAL(0x0064621C, u16)   // "GRAD1A" material (left/right shadow edge)
-#define g_ShadowMatTD RE_GLOBAL(0x006461D0, u16)   // "GRAD2A" material (top/bottom shadow edge)
+#define ShadowLR_Mat RE_GLOBAL(0x0064621C, u16)   // "GRAD1A" material (left/right shadow edge)
+#define ShadowTD_Mat RE_GLOBAL(0x006461D0, u16)   // "GRAD2A" material (top/bottom shadow edge)
 
 // tile mip count of a backdrop image id (2: 4, 3: 8, 4: 1, 5: 2; other ids keep it)
 static void Backdrop_SetMipCount(Backdrop* b)
 {
-    switch (b->info->id) {
+    switch (b->Image->id) {
     case 2: b->mipCount = 4; break;
     case 3: b->mipCount = 8; break;
     case 4: b->mipCount = 1; break;
@@ -278,8 +278,8 @@ static void Backdrop_SetMipCount(Backdrop* b)
 }
 
 // 004271e9: open "backdrop/<name>" (and its "<name>alpha" companion) and prepare the decode state.
-// On the first call for a Backdrop (info->tileW == 0) it also sizes the tile tables and the layer.
-void __cdecl Backdrop_OpenImages(Backdrop* b, BackdropLoadState* st, char* name, u32 threadId)
+// On the first call for a Backdrop (Image->tileW == 0) it also sizes the tile tables and the layer.
+void __cdecl Backdrop_OpenImages(Backdrop* b, BackdropLoadState* r, char* name, u32 threadId)
 {
     JpegInfo ji;
     char path[48];
@@ -289,99 +289,99 @@ void __cdecl Backdrop_OpenImages(Backdrop* b, BackdropLoadState* st, char* name,
     ji.tileH = b->tileH;
     ji.offX = b->offX;
     ji.offY = b->offY;
-    ji.mode = b->info->id;
+    ji.mode = b->Image->id;
     ji.allocFlags = 0;
     ji.flags = 0x50;
     if (b->offX != 0 && b->offY != 0)
         ji.flags = 0xd0;
     sprintf(path, "backdrop/%s", name);
-    st->jpegDec = JpegDec_Create(path, &ji, err, threadId);
-    BD_ASSERT(st->jpegDec != NULL, "r->d", 0x95);
+    r->d = JpegDec_Create(path, &ji, err, threadId);
+    BD_ASSERT(r->d != NULL, "r->d", 0x95);
 
-    if (b->info->tileW == 0) {
-        b->info->tileW = st->jpegDec->width;
-        b->info->tileH = st->jpegDec->height;
+    if (b->Image->tileW == 0) {
+        b->Image->tileW = r->d->width;
+        b->Image->tileH = r->d->height;
         Backdrop_SetMipCount(b);
-        b->numTiles = (((s32)b->info->tileW - 1 + (s32)b->tileW) / (s32)b->tileW) *
-                      (((s32)b->info->tileH - 1 + (s32)b->tileH) / (s32)b->tileH);
-        b->tileMaterials = (u16*)gsys_malloc(b->numTiles << 1, 0);
-        BD_ASSERT(b->tileMaterials != NULL, "b->MaterialIDs", 0xa6);
+        b->numTiles = (((s32)b->Image->tileW - 1 + (s32)b->tileW) / (s32)b->tileW) *
+                      (((s32)b->Image->tileH - 1 + (s32)b->tileH) / (s32)b->tileH);
+        b->MaterialIDs = (u16*)gsys_malloc(b->numTiles << 1, 0);
+        BD_ASSERT(b->MaterialIDs != NULL, "b->MaterialIDs", 0xa6);
         for (u32 i = 0; i < b->numTiles; i++)
-            b->tileMaterials[i] = 0xffff;
-        if (!b->layer) {
-            b->layer = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-            BD_ASSERT(b->layer != NULL, "b->Layer", 0xac);
-            memset(b->layer, 0, sizeof(FontLayer));
+            b->MaterialIDs[i] = HAL_MATERR;
+        if (!b->Layer) {
+            b->Layer = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
+            BD_ASSERT(b->Layer != NULL, "b->Layer", 0xac);
+            memset(b->Layer, 0, sizeof(FontLayer));
         }
-        FontLayer* l = b->layer;
+        FontLayer* l = b->Layer;
         l->tiles = (u16*)gsys_malloc(b->numTiles << 1, 0);
         BD_ASSERT(l->tiles != NULL, "l->map", 0xb1);
-        l->cols = (u16)(st->jpegDec->width / b->tileW);
-        l->rows = (u16)(st->jpegDec->height / b->tileH);
+        l->cols = (u16)(r->d->width / b->tileW);
+        l->rows = (u16)(r->d->height / b->tileH);
         l->scaleX = 1.0f;
         l->scaleY = 1.0f;
         l->rgba[0] = l->rgba[1] = l->rgba[2] = l->rgba[3] = 0xff;
     }
 
-    strcpy(st->matName, "P____");
-    strcpy(st->texName, "Q_____");
-    st->matName[1] = (char)(b->index + 'A');
-    st->texName[1] = (char)(b->index + 'A');
-    memset(&st->mat, 0, sizeof(st->mat));
-    memset(&st->tex, 0, sizeof(st->tex));
-    strcpy(st->mat.name, st->matName);
-    st->tex.name = st->texName;
-    st->tex.width = b->tileW;
-    st->tex.height = b->tileH;
-    st->tex.mipCount = 1;
-    st->tex.flags = b->info->id;
+    strcpy(r->matName, "P____");
+    strcpy(r->texName, "Q_____");
+    r->matName[1] = (char)(b->index + 'A');
+    r->texName[1] = (char)(b->index + 'A');
+    memset(&r->mat, 0, sizeof(r->mat));
+    memset(&r->tex_info, 0, sizeof(r->tex_info));
+    strcpy(r->mat.name, r->matName);
+    r->tex_info.name = r->texName;
+    r->tex_info.width = b->tileW;
+    r->tex_info.height = b->tileH;
+    r->tex_info.mipCount = 1;
+    r->tex_info.flags = b->Image->id;
     if (b->flags & (BACKDROPF_ALPHA4 | BACKDROPF_ALPHA8)) {
         if (b->flags & BACKDROPF_ALPHA4) {
-            st->tex.flags |= HALTEXF_ALPHAPLANE4;
+            r->tex_info.flags |= HALTEXF_ALPHAPLANE4;
             ji.mode = 4;
         }
         if (b->flags & BACKDROPF_ALPHA8) {
-            st->tex.flags |= HALTEXF_ALPHAPLANE8;
+            r->tex_info.flags |= HALTEXF_ALPHAPLANE8;
             ji.mode = 5;
         }
         ji.tileW = (u16)((s32)b->tileW >> 1);
         ji.tileH = (u16)((s32)b->tileH >> 1);
-        st->tex.alphaPlaneShift = 1;
-        st->alphaDec = JpegDec_Create(Backdrop_MakeAlphaName(path), &ji, err, threadId);
-        BD_ASSERT(st->alphaDec != NULL, "r->d_a", 0xd7);
+        r->tex_info.alphaPlaneShift = 1;
+        r->d_a = JpegDec_Create(Backdrop_MakeAlphaName(path), &ji, err, threadId);
+        BD_ASSERT(r->d_a != NULL, "r->d_a", 0xd7);
     }
 
     u32 alphaSize = 0;
     if (b->flags & (BACKDROPF_ALPHA4 | BACKDROPF_ALPHA8))
         alphaSize = (u32)(((s32)b->tileW * (s32)b->tileH) >> 2);
-    st->tex.mip[0] = (u8*)gsys_malloc((u32)((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2, 0);
-    BD_ASSERT(st->tex.mip[0] != NULL, "r->tex_info.data[0]", 0xe0);
+    r->tex_info.mip[0] = (u8*)gsys_malloc((u32)((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2, 0);
+    BD_ASSERT(r->tex_info.mip[0] != NULL, "r->tex_info.data[0]", 0xe0);
     if (b->flags & (BACKDROPF_ALPHA4 | BACKDROPF_ALPHA8)) {
-        st->tex.mip[1] = (u8*)gsys_malloc(alphaSize, 0);
-        BD_ASSERT(st->tex.mip[1] != NULL, "r->tex_info.data[1]", 0xe3);
+        r->tex_info.mip[1] = (u8*)gsys_malloc(alphaSize, 0);
+        BD_ASSERT(r->tex_info.mip[1] != NULL, "r->tex_info.data[1]", 0xe3);
     }
-    st->curTile = 0;
+    r->curr_tile = 0;
 }
 RE_HOOK(0x004271E9, Backdrop_OpenImages);
 
 // 00427766: decode the next `numTiles` tiles of each image into materials
-void __cdecl Backdrop_DecodeTiles(Backdrop* b, BackdropLoadState* st, u32 numTiles)
+void __cdecl Backdrop_DecodeTiles(Backdrop* b, BackdropLoadState* r, u32 numTiles)
 {
     for (u32 i = 0; i < (numTiles & 0xffff); i++) {
-        sprintf(st->mat.name + 2, "%03ld", (long)st->curTile);
-        sprintf(st->texName + 2, "%03ld", (long)st->curTile);
-        JpegDec_DecodeStrip(st->jpegDec, st->tex.mip[0]);
+        sprintf(r->mat.name + 2, "%03ld", (long)r->curr_tile);
+        sprintf(r->texName + 2, "%03ld", (long)r->curr_tile);
+        JpegDec_DecodeStrip(r->d, r->tex_info.mip[0]);
         if (b->flags & (BACKDROPF_ALPHA4 | BACKDROPF_ALPHA8))
-            JpegDec_DecodeStrip(st->alphaDec, st->tex.mip[1]);
+            JpegDec_DecodeStrip(r->d_a, r->tex_info.mip[1]);
         u16 id;
-        if (b->tileMaterials[st->curTile] == 0xffff)
-            id = (u16)hal_MaterialCreateAuto(&st->mat, &st->tex, 0);
+        if (b->MaterialIDs[r->curr_tile] == HAL_MATERR)
+            id = (u16)hal_MaterialCreateAuto(&r->mat, &r->tex_info, 0);
         else
-            id = (u16)hal_MaterialReload(b->tileMaterials[st->curTile], &st->mat, &st->tex, 0);
-        b->tileMaterials[st->curTile] = id;
-        BD_ASSERT(b->tileMaterials[st->curTile] != 0xffff, "b->MaterialIDs[r->curr_tile] != HAL_MATERR", 0xfb);
-        b->layer->tiles[st->curTile] = b->tileMaterials[st->curTile];
-        st->curTile++;
+            id = (u16)hal_MaterialReload(b->MaterialIDs[r->curr_tile], &r->mat, &r->tex_info, 0);
+        b->MaterialIDs[r->curr_tile] = id;
+        BD_ASSERT(b->MaterialIDs[r->curr_tile] != HAL_MATERR, "b->MaterialIDs[r->curr_tile] != HAL_MATERR", 0xfb);
+        b->Layer->tiles[r->curr_tile] = b->MaterialIDs[r->curr_tile];
+        r->curr_tile++;
     }
 }
 RE_HOOK(0x00427766, Backdrop_DecodeTiles);
@@ -390,11 +390,11 @@ RE_HOOK(0x00427766, Backdrop_DecodeTiles);
 void __cdecl Backdrop_CloseImages(Backdrop* b, BackdropLoadState* st)
 {
     if (b->flags & (BACKDROPF_ALPHA4 | BACKDROPF_ALPHA8)) {
-        gsys_free(st->tex.mip[1]);
-        JpegDec_Free(st->alphaDec);
+        gsys_free(st->tex_info.mip[1]);
+        JpegDec_Free(st->d_a);
     }
-    gsys_free(st->tex.mip[0]);
-    JpegDec_Free(st->jpegDec);
+    gsys_free(st->tex_info.mip[0]);
+    JpegDec_Free(st->d);
 }
 RE_HOOK(0x004278E5, Backdrop_CloseImages);
 
@@ -415,14 +415,14 @@ Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void
     Backdrop* b = Backdrop_Alloc((u16)mode, tileW, tileH, (u32)(uintptr_t)palette);
     Backdrop_OpenImages(b, st, name, threadId);
     Backdrop_DecodeTiles(b, st, (u16)b->numTiles);
-    FontLayer* l = b->layer;
-    l->cols = (u16)((s32)st->jpegDec->width / (s32)tileW);
-    l->rows = (u16)((s32)st->jpegDec->height / (s32)tileH);
+    FontLayer* l = b->Layer;
+    l->cols = (u16)((s32)st->d->width / (s32)tileW);
+    l->rows = (u16)((s32)st->d->height / (s32)tileH);
     l->scaleX = 1.0f;
     l->scaleY = 1.0f;
     l->rgba[0] = l->rgba[1] = l->rgba[2] = l->rgba[3] = 0xff;
     for (u32 i = 0; i < b->numTiles; i++)
-        l->tiles[i] = b->tileMaterials[i];
+        l->tiles[i] = b->MaterialIDs[i];
     Backdrop_CloseImages(b, st);
     return b;
 }
@@ -431,22 +431,22 @@ RE_HOOK(0x00427070, Backdrop_Load);
 // 004279f6: a sub-rectangle (a x b at x,y) backdrop that shares the source's tile materials
 Backdrop* __cdecl Backdrop_CreateSub(Backdrop* src, u16 a, u16 bh, u32 flags, u16 x, u16 y)
 {
-    Backdrop* b = Backdrop_Alloc(src->info->id, (s16)src->tileW, (s16)src->tileH, flags);
+    Backdrop* b = Backdrop_Alloc(src->Image->id, (s16)src->tileW, (s16)src->tileH, flags);
     g_BackdropCount--;
     b->index = src->index;
-    b->info->tileW = a;
-    b->info->tileH = bh;
+    b->Image->tileW = a;
+    b->Image->tileH = bh;
     b->offX = x;
     b->offY = y;
     Backdrop_SetMipCount(b);
-    b->numTiles = (((s32)b->info->tileW - 1 + (s32)b->tileW) / (s32)b->tileW) *
-                  (((s32)b->info->tileH - 1 + (s32)b->tileH) / (s32)b->tileH);
-    b->tileMaterials = (u16*)gsys_malloc(b->numTiles << 1, 0);
-    BD_ASSERT(b->tileMaterials != NULL, "b->MaterialIDs", 0x14e);
-    b->layer = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-    BD_ASSERT(b->layer != NULL, "b->Layer", 0x152);
-    memset(b->layer, 0, sizeof(FontLayer));
-    FontLayer* l = b->layer;
+    b->numTiles = (((s32)b->Image->tileW - 1 + (s32)b->tileW) / (s32)b->tileW) *
+                  (((s32)b->Image->tileH - 1 + (s32)b->tileH) / (s32)b->tileH);
+    b->MaterialIDs = (u16*)gsys_malloc(b->numTiles << 1, 0);
+    BD_ASSERT(b->MaterialIDs != NULL, "b->MaterialIDs", 0x14e);
+    b->Layer = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
+    BD_ASSERT(b->Layer != NULL, "b->Layer", 0x152);
+    memset(b->Layer, 0, sizeof(FontLayer));
+    FontLayer* l = b->Layer;
     l->tiles = (u16*)gsys_malloc(b->numTiles << 1, 0);
     BD_ASSERT(l->tiles != NULL, "l->map", 0x156);
     l->cols = (u16)((u32)a / (u32)b->tileW);
@@ -468,8 +468,8 @@ Backdrop* __cdecl Backdrop_CreateBlank(const char* name, u16 width, u16 height, 
     memset(b, 0, sizeof(Backdrop));
     char path[64];
     sprintf(path, "backdrop/%s", name);
-    b->info = (BackdropInfo*)Data_Load(path);
-    BD_ASSERT(b->info != NULL, "b->Image", 0x182);
+    b->Image = (BackdropInfo*)Data_Load(path);
+    BD_ASSERT(b->Image != NULL, "b->Image", 0x182);
     b->flags = 0;
     b->tileW = width;
     b->tileH = height;
@@ -477,26 +477,26 @@ Backdrop* __cdecl Backdrop_CreateBlank(const char* name, u16 width, u16 height, 
     g_BackdropCount++;
     s32 palEntries = 0x100;
     b->mipCount = 2;
-    if ((b->info->id & 0xf) == 0) {
+    if ((b->Image->id & 0xf) == 0) {
         b->mipCount = 1;
         palEntries = 0x10;
     }
-    if ((b->info->id & 0xf) == 2)
+    if ((b->Image->id & 0xf) == 2)
         b->mipCount = 4;
-    if ((b->info->id & 0xf) == 3)
+    if ((b->Image->id & 0xf) == 3)
         b->mipCount = 8;
-    b->numTiles = ((s32)b->info->tileW - 1 + (s32)b->tileW) / (s32)b->tileW;
-    b->numTiles = b->numTiles * (((s32)b->info->tileH - 1 + (s32)b->tileH) / (s32)b->tileH);
-    b->tileMaterials = (u16*)gsys_malloc(b->numTiles << 1, 0);
-    BD_ASSERT(b->tileMaterials != NULL, "b->MaterialIDs", 0x196);
+    b->numTiles = ((s32)b->Image->tileW - 1 + (s32)b->tileW) / (s32)b->tileW;
+    b->numTiles = b->numTiles * (((s32)b->Image->tileH - 1 + (s32)b->tileH) / (s32)b->tileH);
+    b->MaterialIDs = (u16*)gsys_malloc(b->numTiles << 1, 0);
+    BD_ASSERT(b->MaterialIDs != NULL, "b->MaterialIDs", 0x196);
     for (u32 i = 0; i < b->numTiles; i++)
-        b->tileMaterials[i] = 0xffff;
+        b->MaterialIDs[i] = HAL_MATERR;
     FontLayer* l = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-    b->layer = l;
-    BD_ASSERT(b->layer != NULL, "b->Layer", 0x199);
-    memset(b->layer, 0, sizeof(FontLayer));
-    b->layer->tiles = (u16*)gsys_malloc(b->numTiles << 1, 0);
-    BD_ASSERT(b->layer->tiles != NULL, "b->Layer->map", 0x19c);
+    b->Layer = l;
+    BD_ASSERT(b->Layer != NULL, "b->Layer", 0x199);
+    memset(b->Layer, 0, sizeof(FontLayer));
+    b->Layer->tiles = (u16*)gsys_malloc(b->numTiles << 1, 0);
+    BD_ASSERT(b->Layer->tiles != NULL, "b->Layer->map", 0x19c);
 
     char matName[8], texName[8];
     strcpy(matName, "P____");
@@ -504,50 +504,50 @@ Backdrop* __cdecl Backdrop_CreateBlank(const char* name, u16 width, u16 height, 
     matName[1] = (char)(b->index + 'A');
     texName[1] = (char)(b->index + 'A');
     HalMaterial mat;
-    HalTexInfo tex;
+    HalTexInfo tex_info;
     memset(&mat, 0, sizeof(mat));
-    memset(&tex, 0, sizeof(tex));
+    memset(&tex_info, 0, sizeof(tex_info));
     strcpy(mat.name, matName);
-    tex.name = texName;
-    tex.width = b->tileW;
-    tex.height = b->tileH;
-    tex.mipCount = 1;
-    tex.flags = (u16)(b->info->id | (mode != 0 ? HALTEXF_INTENSITY_A : 0));
-    tex.palette = (u8*)((u32*)b->info->unk_08 + 1);
-    tex.mip[0] = (u8*)gsys_malloc((u32)((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2, 0);
-    BD_ASSERT(tex.mip[0] != NULL, "tex_info.data[0]", 0x1b0);
+    tex_info.name = texName;
+    tex_info.width = b->tileW;
+    tex_info.height = b->tileH;
+    tex_info.mipCount = 1;
+    tex_info.flags = (u16)(b->Image->id | (mode != 0 ? HALTEXF_INTENSITY_A : 0));
+    tex_info.palette = (u8*)((u32*)b->Image->unk_08 + 1);
+    tex_info.mip[0] = (u8*)gsys_malloc((u32)((s32)b->tileW * (s32)b->tileH * (s32)b->mipCount) / 2, 0);
+    BD_ASSERT(tex_info.mip[0] != NULL, "tex_info.data[0]", 0x1b0);
 
     // pixel data follows the palette (3 or 4 bytes per entry) for the paletted kinds
-    u8* pixels = (u8*)b->info->unk_08 + (((b->info->id & 0x8000) != 0) + 3) * palEntries + 4;
-    u32 kind = b->info->id & 0xf;
+    u8* pixels = (u8*)b->Image->unk_08 + (((b->Image->id & 0x8000) != 0) + 3) * palEntries + 4;
+    u32 kind = b->Image->id & 0xf;
     if (kind == 4 || kind == 5 || kind == 2 || kind == 3)
-        pixels = (u8*)((u32*)b->info->unk_08 + 1);
+        pixels = (u8*)((u32*)b->Image->unk_08 + 1);
 
-    for (u32 t = 0; t < b->numTiles; t++) {
-        sprintf(mat.name + 2, "%03ld", (long)t);
-        sprintf(tex.name + 2, "%03ld", (long)t);
-        u32 perRow = (u32)b->info->tileW / (u32)b->tileW;
-        u32 col = t % perRow;
-        u32 row = t / perRow;
-        u16 tw = b->tileW, th = b->tileH, iw = b->info->tileW, mips = b->mipCount;
+    for (u32 i = 0; i < b->numTiles; i++) {
+        sprintf(mat.name + 2, "%03ld", (long)i);
+        sprintf(tex_info.name + 2, "%03ld", (long)i);
+        u32 perRow = (u32)b->Image->tileW / (u32)b->tileW;
+        u32 col = i % perRow;
+        u32 row = i / perRow;
+        u16 tw = b->tileW, th = b->tileH, iw = b->Image->tileW, mips = b->mipCount;
         for (u32 y = 0; y < b->tileH; y++) {
-            hal_MemCopy(tex.mip[0] + ((y * b->tileW * (u32)b->mipCount) >> 1),
+            hal_MemCopy(tex_info.mip[0] + ((y * b->tileW * (u32)b->mipCount) >> 1),
                         pixels + (((col * tw + row * th * (u32)iw) * (u32)mips) >> 1) +
-                            ((y * b->info->tileW * (u32)b->mipCount) >> 1),
+                            ((y * b->Image->tileW * (u32)b->mipCount) >> 1),
                         (u32)((s32)b->tileW * (s32)b->mipCount) / 2);
         }
-        l->tiles[t] = (u16)hal_MaterialCreateAuto(&mat, &tex, 1);
-        b->tileMaterials[t] = l->tiles[t];
-        BD_ASSERT(b->tileMaterials[t] != 0xffff, "b->MaterialIDs[i] != HAL_MATERR", 0x1c7);
+        l->tiles[i] = (u16)hal_MaterialCreateAuto(&mat, &tex_info, 1);
+        b->MaterialIDs[i] = l->tiles[i];
+        BD_ASSERT(b->MaterialIDs[i] != HAL_MATERR, "b->MaterialIDs[i] != HAL_MATERR", 0x1c7);
     }
-    gsys_free(tex.mip[0]);
-    l->cols = (u16)(b->info->tileW / b->tileW);
-    l->rows = (u16)(b->info->tileH / b->tileH);
+    gsys_free(tex_info.mip[0]);
+    l->cols = (u16)(b->Image->tileW / b->tileW);
+    l->rows = (u16)(b->Image->tileH / b->tileH);
     l->scaleX = 1.0f;
     l->scaleY = 1.0f;
     l->rgba[0] = l->rgba[1] = l->rgba[2] = l->rgba[3] = 0xff;
-    gsys_free(b->info);
-    b->info = NULL;
+    gsys_free(b->Image);
+    b->Image = NULL;
     return b;
 }
 RE_HOOK(0x00427CBC, Backdrop_CreateBlank);
@@ -596,10 +596,10 @@ void __cdecl Shadow_CreateMaterials(f32 scale)
     texTD.mip[1] = alphaTD;
     texLR.mip[0] = opaque;
     texLR.mip[1] = alphaLR;
-    g_ShadowMatLR = (u16)hal_MaterialCreateAuto(&matLR, &texLR, 1);
-    BD_ASSERT(g_ShadowMatLR != 0xffff, "ShadowLR_Mat != HAL_MATERR", 0x365);
-    g_ShadowMatTD = (u16)hal_MaterialCreateAuto(&matTD, &texTD, 1);
-    BD_ASSERT(g_ShadowMatTD != 0xffff, "ShadowTD_Mat != HAL_MATERR", 0x367);
+    ShadowLR_Mat = (u16)hal_MaterialCreateAuto(&matLR, &texLR, 1);
+    BD_ASSERT(ShadowLR_Mat != HAL_MATERR, "ShadowLR_Mat != HAL_MATERR", 0x365);
+    ShadowTD_Mat = (u16)hal_MaterialCreateAuto(&matTD, &texTD, 1);
+    BD_ASSERT(ShadowTD_Mat != HAL_MATERR, "ShadowTD_Mat != HAL_MATERR", 0x367);
 }
 RE_HOOK(0x00428AA1, Shadow_CreateMaterials);
 
@@ -608,19 +608,19 @@ void __cdecl Shadow_Create(LayerPool* pool, Backdrop* b, f32 y, u8 flag)
 {
     ShadowInfo* info = &b->shadow;
     FontLayer* src = Backdrop_GetLayer(b);
-    Shadow_Build(pool, info, src, (s16)b->info->tileW, (s16)b->info->tileH, y, flag);
+    Shadow_Build(pool, info, src, (s16)b->Image->tileW, (s16)b->Image->tileH, y, flag);
 }
 RE_HOOK(0x00428E4F, Shadow_Create);
 
 // 00428ea3: the two shadow layers (left/right edge, top/bottom edge) of the rectangle w x h cast by `src`
 void __cdecl Shadow_Build(LayerPool* pool, ShadowInfo* info, FontLayer* src, s16 w, s16 h, f32 y, u8 flag)
 {
-    BD_ASSERT(info->layers[0] == NULL, "info->ShadowLayers[0] == NULL", 0x380);
-    BD_ASSERT(info->layers[1] == NULL, "info->ShadowLayers[1] == NULL", 0x381);
+    BD_ASSERT(info->ShadowLayers[0] == NULL, "info->ShadowLayers[0] == NULL", 0x380);
+    BD_ASSERT(info->ShadowLayers[1] == NULL, "info->ShadowLayers[1] == NULL", 0x381);
     FontLayer* l1 = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-    info->layers[0] = l1;
+    info->ShadowLayers[0] = l1;
     FontLayer* l2 = (FontLayer*)gsys_malloc(sizeof(FontLayer), 0);
-    info->layers[1] = l2;
+    info->ShadowLayers[1] = l2;
     BD_ASSERT(l1 != NULL && l2 != NULL, "l1 && l2", 0x385);
     memset(l1, 0, sizeof(FontLayer));
     memset(l2, 0, sizeof(FontLayer));
@@ -628,8 +628,8 @@ void __cdecl Shadow_Build(LayerPool* pool, ShadowInfo* info, FontLayer* src, s16
     info->src = src;
     info->w = (u16)w;
     info->h = (u16)h;
-    l1->tiles = &g_ShadowMatLR;
-    l2->tiles = &g_ShadowMatTD;
+    l1->tiles = &ShadowLR_Mat;
+    l2->tiles = &ShadowTD_Mat;
     l2->rows = 1;
     l2->cols = 1;
     l1->rows = 1;
@@ -644,8 +644,8 @@ RE_HOOK(0x00428EA3, Shadow_Build);
 // 0042901d: size/position the two shadow layers from the source layer (offset by t) and mirror its alpha
 void __cdecl Shadow_UpdateLayers(LayerPool* pool, void* a, ShadowInfo* info, f32 t)
 {
-    FontLayer* l = info->layers[0];
-    FontLayer* l2 = info->layers[1];
+    FontLayer* l = info->ShadowLayers[0];
+    FontLayer* l2 = info->ShadowLayers[1];
     FontLayer* src = info->src;
 
     l->scaleX = ((f32)info->w + info->depth) / 64.0f;

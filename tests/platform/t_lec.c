@@ -61,7 +61,7 @@ int main(int c,char**v){ h_init(); int runs=c>1?atoi(v[1]):500;
   patch(0x4da876,s_initdef); patch(0x4ea9f0,s_fettinit);
   const char*nm[]={"LogMemory","CopyBytes","AddSleepEntries","LecMain","Shutdown","Restart"};
   void*orig[]={(void*)0x4ea1e6,(void*)0x4ea239,(void*)0x4ea2f0,(void*)0x4ea42c,(void*)0x4ea707,(void*)0x4ea726};
-  void*port[]={LecMain_LogMemory,LecMain_CopyBytes,LecMain_AddSleepEntries,LecMain,LecMain_Shutdown,LecMain_Restart};
+  void*port[]={LecMain_LogMemory,LecMain_CopyBytes,LecMain_AddSleepEntries,LecMain,fett_lecshare_cleanup,LecMain_Restart};
   Snap s0=snap(); int tot=0;
   for(int w=0;w<6;w++){ int bad=0;
     for(int r=0;r<runs;r++){ restore(s0); scenario(w,orig[w],r*977+w); uint64_t ho=acc; Snap o=snap(); restore(s0); scenario(w,port[w],r*977+w); uint64_t hn=acc;

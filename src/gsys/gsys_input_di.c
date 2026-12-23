@@ -46,12 +46,10 @@ enum { DEV_QI = 0, DEV_RELEASE = 2, DEV_GETCAPS = 3, DEV_SETPROP = 6, DEV_ACQUIR
 // ---- globals --------------------------------------------------------------
 RE_VAR(0x00796628, void *, g_hMainWnd);
 RE_VAR(0x00796620, HINSTANCE, g_hInstance);
-#define g_OsType            RE_GLOBAL(0x0079664C, u8)
 RE_VAR(0x007905C8, AppDescriptor *, g_AppDesc);
 RE_VAR(0x007ACFA0, void *, g_DirectInput);
 RE_VAR_DEF(0x007ACFA0, 0x4, void *, g_DirectInput);
 #define g_DirectInputVersion RE_GLOBAL(0x007ACFA4, u32)
-#define g_FFDisabled        RE_GLOBAL(0x007ACFA8, u8)
 #define g_JoystickCount     RE_GLOBAL(0x007ACFA9, u8)
 RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
 RE_VAR_DEF(0x007ACFAC, 0x11dd0, GsysJoystick[4], g_Joysticks);
@@ -65,9 +63,6 @@ RE_VAR(0x006DEDE4, GsysKeyboardState *, g_KeyboardStateBuf);
 RE_VAR_DEF(0x006DEDE4, 0x4, GsysKeyboardState *, g_KeyboardStateBuf);
 RE_VAR(0x006DE5B0, CRITICAL_SECTION, g_KeyCharCS);
 RE_VAR_DEF(0x006DE5B0, 0x18, CRITICAL_SECTION, g_KeyCharCS);
-#define g_KeyCharQueue      RE_ARRAY(0x006DEBD8, GsysKeyChar)
-#define g_KeyCharCount      RE_GLOBAL(0x006DEDE0, u8)
-#define g_KeyCharQueueEnabled RE_GLOBAL(0x006DEDE8, u8)
 
 RE_VAR(0x007BEFB4, void *, g_MouseDevice);
 RE_VAR_DEF(0x007BEFB4, 0x4, void *, g_MouseDevice);
@@ -374,8 +369,6 @@ RE_HOOK(0x00585730, gsys_ShutdownJoysticks);
 #ifdef RE_SDL
 #include "main/game.h"
 #include "pc/option_pages.h"
-#define g_InputDevices RE_GLOBAL(0x00704280, GsysInputDevices)
-#define g_Settings     RE_GLOBAL(0x007035E0, ProfileSettings)
 void __cdecl Ctrl_FlagForceFeedbackSticks(void);
 void __cdecl Ctrl_SelectRegistryJoystick(void);
 u8 __fastcall gsys_GetInputDeviceInfo(GsysInputDevices* out);   // gsys_input.c
@@ -446,10 +439,10 @@ u8 __cdecl gsys_PollJoysticks(void)
         o->valid = 1;
         o->x = (s16)st.lX;
         o->y = (s16)st.lY;
-        o->z = (j->axisMask & 4) ? (s16)st.lZ : 0;
-        o->rx = (j->axisMask & 8) ? (s16)st.lRx : 0;
-        o->ry = (j->axisMask & 0x10) ? (s16)st.lRy : 0;
-        o->rz = (j->axisMask & 0x20) ? (s16)st.lRz : 0;
+        o->z = (j->axisMask & JOYAXISF_Z) ? (s16)st.lZ : 0;
+        o->rx = (j->axisMask & JOYAXISF_RX) ? (s16)st.lRx : 0;
+        o->ry = (j->axisMask & JOYAXISF_RY) ? (s16)st.lRy : 0;
+        o->rz = (j->axisMask & JOYAXISF_RZ) ? (s16)st.lRz : 0;
         o->axisMask = j->axisMask;
         for (s32 k = 0; k < 4; k++) {
             if ((st.pov[k] & 0xffff) == 0xffff)
@@ -500,6 +493,16 @@ void __fastcall gsys_GetJoystickInfo(GsysJoystickInfo* out)   // 00585990
 }
 RE_HOOK(0x00585990, gsys_GetJoystickInfo);
 
+// What an effect of a joystick can do: the DIEFT_ bits of DirectInput
+enum {
+    FFTYPE_ATTACK              = 0x0200,
+    FFTYPE_FADE                = 0x0400,
+    FFTYPE_SATURATION          = 0x0800,
+    FFTYPE_POSNEG_COEFFICIENTS = 0x1000,
+    FFTYPE_POSNEG_SATURATION   = 0x2000,
+    FFTYPE_DEADBAND            = 0x4000
+};
+
 // 00584f30: DIDEVICEOBJECTINSTANCE callback; fills the per-joystick object table
 // (GsysJoystickObjects). No bounds check on the copy,
 // as in the original.
@@ -524,12 +527,12 @@ s32 __stdcall gsys_EnumJoystickObjectsCb(const DiObjectInstance* inst, void* ref
     GsysJoystickObject* e = &table->list[n];
     memcpy(e->guidType, inst->guidType, 16);
     u32 type = inst->ofs;
-    if (type & 0x4000) e->flags |= 1;
-    if (type & 0x0200) e->flags |= 2;
-    if (type & 0x0400) e->flags |= 4;
-    if (type & 0x1000) e->flags |= 8;
-    if (type & 0x2000) e->flags |= 0x10;
-    if (type & 0x0800) e->flags |= 0x20;
+    if (type & FFTYPE_DEADBAND) e->flags |= 1;
+    if (type & FFTYPE_ATTACK) e->flags |= 2;
+    if (type & FFTYPE_FADE) e->flags |= 4;
+    if (type & FFTYPE_POSNEG_COEFFICIENTS) e->flags |= 8;
+    if (type & FFTYPE_POSNEG_SATURATION) e->flags |= 0x10;
+    if (type & FFTYPE_SATURATION) e->flags |= 0x20;
     crt_strcpy(e->name, inst->name);
     table->count = n + 1;
     return 1;
@@ -594,15 +597,15 @@ s32 __stdcall gsys_EnumJoysticksCb(u8* devInst, void* ref)
         goto fail;
     if (!SetAxis(dev, 4))
         goto fail;
-    u32 mask = 3;
+    u32 mask = JOYAXISF_X | JOYAXISF_Y;
     if (SetAxis(dev, 8))
-        mask = 7;
+        mask = JOYAXISF_X | JOYAXISF_Y | JOYAXISF_Z;
     if (SetAxis(dev, 0xc))
-        mask |= 8;
+        mask |= JOYAXISF_RX;
     if (SetAxis(dev, 0x10))
-        mask |= 0x10;
+        mask |= JOYAXISF_RY;
     if (SetAxis(dev, 0x14))
-        mask |= 0x20;
+        mask |= JOYAXISF_RZ;
     DiPropDword ac = {0x14, 0x10, 0, 0, (g_AppDesc->hal.flags >> 1) & 1};   // DIPROP_AUTOCENTER
     com2(dev, DEV_SETPROP, 9, ADDR(&ac));
     gsys_LogPrintf("Joystick #%d detected and initialized.\n", (u32)g_JoystickCount);

@@ -30,6 +30,15 @@ s32 __cdecl FettLink_AllocEntry(LecNode *list, void **out, const char *key, u32 
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 #define GUI_SLOT(off) (((void **)g_fettGui)[(off) / 4])
 
+#define g_fettNotJoystick RE_GLOBAL(0x0060DB24, s32)   // 1: the mouse or the keyboard was used last, 0: the joystick (FettApi_WhichController); 1 at the start
+#define g_fettLastMouseX  RE_GLOBAL(0x00659650, s32)   // mouse position at the last FettApi_WhichController; never read
+#define g_fettLastMouseY  RE_GLOBAL(0x00659654, s32)
+#define g_fettLastJoyX    RE_GLOBAL(0x00659658, s32)   // joystick position at the last FettApi_WhichController
+#define g_fettLastJoyY    RE_GLOBAL(0x0065965C, s32)
+#define g_objDescription  RE_ARRAY(0x00659840, char)   // line about an object, made by FettObject_Fn4ef890
+#define k_strEmptyFlags   RE_GLOBAL(0x006599A4, u8)   // an empty string (its one byte): the first value of `flags` there
+#define k_strEmptyTag     RE_GLOBAL(0x006599A8, u8)   // ... of `tag`
+
 typedef s32(__cdecl * StringDlgFn)(void *parent, const char *title, s32 maxLen, char *buf, char *buf2);
 
 // 004eef5d: renames the selected objects (name field, 39 chars).
@@ -182,22 +191,22 @@ RE_HOOK(0x004EF5E7, FettObject_Fn4ef5e7);
 // 004ef890: one line description of the sel-th selected (or unselected) object, for the lists.
 char *__cdecl FettObject_Fn4ef890(s32 index)
 {
-    FettObject *o = FettObject_NthBySelection(index, RE_GLOBAL(0x00659908, s32));
+    FettObject *o = FettObject_NthBySelection(index, g_objListSelected);
     if (o == 0)
         return "None";
     char flags[16] = {0};
     char tag[32] = {0};
-    flags[0] = RE_GLOBAL(0x006599A4, u8);
-    tag[0] = RE_GLOBAL(0x006599A8, u8);
+    flags[0] = k_strEmptyFlags;
+    tag[0] = k_strEmptyTag;
     if (o->flags & 0x100)
         strcat(flags, STR(RE_ADDR(0x0060E890)));
     if (o->flags & 0x8000)
         strcat(flags, STR(RE_ADDR(0x0060E894)));
     if (strlen(flags) > 0)
         sprintf(tag, " [%s]", flags);
-    sprintf(RE_ARRAY(0x00659840, char), "%-40s( %3d, %3d, %3d, %3d )%s", o->name, o->rect.x, o->rect.y,
+    sprintf(g_objDescription, "%-40s( %3d, %3d, %3d, %3d )%s", o->name, o->rect.x, o->rect.y,
             o->rect.w, o->rect.h, tag);
-    return RE_ARRAY(0x00659840, char);
+    return g_objDescription;
 }
 RE_HOOK(0x004EF890, FettObject_Fn4ef890);
 
@@ -301,8 +310,8 @@ RE_HOOK(0x00505220, FettDb_ReadRecordRefImpl);
 s32 __cdecl FettApi_WhichController(void)
 {
     s32 result = -1;
-    s32 *joy = RE_ARRAY(0x00658E48, s32);
-    s32 key = RE_GLOBAL(0x00658E40, s32);
+    s32 *joy = g_fettJoy;
+    s32 key = g_fettKey;
 #ifdef RE_ENHANCEMENTS
     static s32 lastPov, lastButtons;
     const s32 pov = pad_IsSelected() ? joy[6] : 0;
@@ -314,25 +323,25 @@ s32 __cdecl FettApi_WhichController(void)
     const bool povChanged = false;
 #endif
     if (MouseMod_HasMoved()) {
-        RE_GLOBAL(0x0060DB24, s32) = 1;
+        g_fettNotJoystick = 1;
         result = 1;
-    } else if (joy[0] != RE_GLOBAL(0x00659658, s32) || joy[1] != RE_GLOBAL(0x0065965C, s32) || povChanged) {
-        RE_GLOBAL(0x0060DB24, s32) = 0;
+    } else if (joy[0] != g_fettLastJoyX || joy[1] != g_fettLastJoyY || povChanged) {
+        g_fettNotJoystick = 0;
         result = 0;
     } else if (key == 0x14B || key == 0x14D || key == 0x148 || key == 0x150 || key == 9 || key == 0xD) {
-        RE_GLOBAL(0x0060DB24, s32) = 1;
+        g_fettNotJoystick = 1;
         result = 2;
-    } else if (RE_GLOBAL(0x0060DB24, s32) == 0) {
+    } else if (g_fettNotJoystick == 0) {
         u32 bits = ctl_JoystickRead();
         bits &= ~0x10u;
         bits &= ~0x20u;
         if (bits == 0)
             result = 0;
     }
-    RE_GLOBAL(0x00659650, s32) = RE_GLOBAL(0x00658E2C, s32);
-    RE_GLOBAL(0x00659654, s32) = RE_GLOBAL(0x00658E30, s32);
-    RE_GLOBAL(0x00659658, s32) = joy[0];
-    RE_GLOBAL(0x0065965C, s32) = joy[1];
+    g_fettLastMouseX = g_fettMouseX;
+    g_fettLastMouseY = g_fettMouseY;
+    g_fettLastJoyX = joy[0];
+    g_fettLastJoyY = joy[1];
     return result;
 }
 RE_HOOK(0x004EC2F6, FettApi_WhichController);
@@ -413,15 +422,11 @@ RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH_mn, (s32 x, s32 y, s32 w, s
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear_mn, (InsaneBitmap * bm, u32 color));
 void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 select);
 
-#define MENU_ENABLED RE_GLOBAL(0x00658DF0, s32)
-#define MENU_BAR_UP RE_GLOBAL(0x00658DF4, s32)
-#define MENU_BUTTONS RE_GLOBAL(0x00658E38, s32)
 RE_VAR(0x00658E08, InsaneBitmap *, g_fettScreenBitmap);
 RE_VAR(0x00708604, void* *, g_dbsSvc);
 RE_VAR(0x0070861C, void* *, g_videoSvc);
 RE_VAR(0x00708650, void* *, g_editorBitmapSvc);
 RE_VAR_DEF(0x00708650, 0x4, void* *, g_editorBitmapSvc);
-#define MENU_TICKS RE_GLOBAL(0x00658E20, s32)
 typedef s32(__cdecl * MenuBoxFn)(void *parent, const char *title, const char *b1, const char *b2, const char *b3, s32 key1, s32 key2, s32 key3,
                                  const char *text);
 
@@ -436,9 +441,9 @@ static void FettMenu_ClearScreen(void)
 // overlay template, 13 erase view and flush the files, 14 re-run the view's start, 15 save the screen to SCREEN.TGA, 16 quit.
 s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
 {
-    if (MENU_ENABLED == 0 || event != 5)
+    if (g_fettEditorMenu == 0 || event != 5)
         return 0;
-    MENU_BUTTONS = 0;
+    g_fettMouseButtons = 0;
     switch (item) {
     case 0:
         if (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(RE_ADDR(0x0060DBE8)), STR(RE_ADDR(0x0060DBE0)), STR(RE_ADDR(0x0060DBD8)), 0, 0x79, 0x6e, 0, STR(RE_ADDR(0x0060DBC0))) == 0) {
@@ -483,10 +488,10 @@ s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         FettGui_SetCursor(2);
         FettObject_Fn4eec5d_mn();
         FettGui_SetCursor(0);
-        RE_GLOBAL(0x00658E1C, s32) = 0;   // frame counter
-        MENU_TICKS = 0;
-        RE_GLOBAL(0x00658E24, s32) = 0;   // tick remainder
-        RE_GLOBAL(0x00658E28, s32) = ((s32(__cdecl *)(void))g_fettShell[6])();   // PIT counter
+        g_fettFrameCounter = 0;   // frame counter
+        g_fettFrameTicks = 0;
+        g_fettTickRemainder = 0;   // tick remainder
+        g_fettLastPit = ((s32(__cdecl *)(void))g_fettShell[6])();   // PIT counter
         break;
     case 15: {
         void *name = ((void *(__cdecl *)(const char *))g_videoSvc[7])(STR(RE_ADDR(0x0060DC48)));
@@ -495,7 +500,7 @@ s32 __cdecl Fett_EditorViewMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         break;
     }
     case 16:
-        RE_GLOBAL(0x00658DF8, s32) =
+        g_fettQuit =
             (((MenuBoxFn)GUI_SLOT(0x80))(0, STR(RE_ADDR(0x0060DCD4)), STR(RE_ADDR(0x0060DCCC)), STR(RE_ADDR(0x0060DCC4)), 0, 0x79, 0x6e, 0, STR(RE_ADDR(0x0060DCAC))) == 0);
         break;
     }
@@ -507,9 +512,9 @@ RE_HOOK(0x004EB3CD, Fett_EditorViewMenu);
 // loads it back as a copy and deletes the file).
 s32 __cdecl Fett_EditorObjectMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
 {
-    if (MENU_ENABLED == 0 || event != 5)
+    if (g_fettEditorMenu == 0 || event != 5)
         return 0;
-    MENU_BUTTONS = 0;
+    g_fettMouseButtons = 0;
     switch (item) {
     case 0:
         FettObject_NewFromMenu_mn();
@@ -541,16 +546,16 @@ s32 __cdecl Fett_EditorObjectMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         FettObject_ToggleSelectedLock_mn(2);
         break;
     case 12:
-        FettObject_Fn4ef5e7(0, MENU_TICKS, MENU_BAR_UP, 1);
+        FettObject_Fn4ef5e7(0, g_fettFrameTicks, g_fettEditor, 1);
         break;
     case 13:
-        FettObject_SelectObjectDialog_f74b(MENU_TICKS, MENU_BAR_UP, 1);
+        FettObject_SelectObjectDialog_f74b(g_fettFrameTicks, g_fettEditor, 1);
         break;
     case 14:
-        FettObject_Fn4ef5e7(0, MENU_TICKS, MENU_BAR_UP, 0);
+        FettObject_Fn4ef5e7(0, g_fettFrameTicks, g_fettEditor, 0);
         break;
     case 15:
-        FettObject_SelectObjectDialog_f74b(MENU_TICKS, MENU_BAR_UP, 0);
+        FettObject_SelectObjectDialog_f74b(g_fettFrameTicks, g_fettEditor, 0);
         break;
     case 17:
         FettObject_DestroySelected_mn();
@@ -612,9 +617,9 @@ RE_HOOK(0x004EB68C, Fett_EditorObjectMenu);
 // 14 location (the natives run with empty arguments so that they ask with their own dialogs).
 s32 __cdecl Fett_EditorDatabaseMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
 {
-    if (MENU_ENABLED == 0 || event != 5)
+    if (g_fettEditorMenu == 0 || event != 5)
         return 0;
-    MENU_BUTTONS = 0;
+    g_fettMouseButtons = 0;
     switch (item) {
     case 1:
         prc_SortDatabase_mn(0, 0, 0, 0, 0);
@@ -654,9 +659,9 @@ RE_HOOK(0x004EB938, Fett_EditorDatabaseMenu);
 // 17 and 18 the animation / scripts-disabled helpers with 2.
 s32 __cdecl Fett_EditorFileMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
 {
-    if (MENU_ENABLED == 0 || event != 5)
+    if (g_fettEditorMenu == 0 || event != 5)
         return 0;
-    MENU_BUTTONS = 0;
+    g_fettMouseButtons = 0;
     switch (item) {
     case 0:
         FettGui_LoadSettings_mn(0, 0);
@@ -692,8 +697,8 @@ s32 __cdecl Fett_EditorFileMenu(s32 a, s32 event, s32 b, s32 c, s32 item)
         FettGui_ReloadIndex_mn();
         break;
     case 16:
-        MENU_BAR_UP = (MENU_BAR_UP == 0);
-        FettGui_MoveMenuBar_mn(MENU_BAR_UP);
+        g_fettEditor = (g_fettEditor == 0);
+        FettGui_MoveMenuBar_mn(g_fettEditor);
         FettMenu_ClearScreen();
         break;
     case 17:

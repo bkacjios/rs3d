@@ -3,8 +3,6 @@
 #include "re/hook.h"
 #include <stdint.h>
 
-#define g_GameThreadId RE_GLOBAL(0x00704FF0, uint32_t)
-#define g_dataArchive  RE_GLOBAL(0x007051F0, int32_t)   // archive group id used for sound/*, *_TXT
 
 RE_FUNC(0x00586E60, int, __stdcall, gsys_LoadResource, (uint32_t thread, uint16_t* asyncStatus, int group, const char* name, uint16_t flags));
 RE_FUNC(0x005872D0, uint8_t, __stdcall, gsys_UnloadResource, (uint32_t thread, int slot));

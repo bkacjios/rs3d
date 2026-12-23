@@ -176,10 +176,7 @@ static void NextAudioDevice(void)
 
 // The pad: its name ("Pad") and which of the pads of that name it is ("PadNumber", 0: the first), as gsys_GetInputDeviceInfo
 // names them. SDL's numbers for them change from one start to the next, the original's "JoystickGUID" with them.
-#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
 #define g_JoystickCount    RE_GLOBAL(0x007ACFA9, u8)
-#define g_InputDevices     RE_GLOBAL(0x00704280, GsysInputDevices)
-#define g_Settings         RE_GLOBAL(0x007035E0, ProfileSettings)
 
 static int Pads(void) { return g_JoystickCount < 4 ? g_JoystickCount : 4; }
 

@@ -7,7 +7,6 @@
 
 #include <windows.h>
 
-#define g_FFDisabled     RE_GLOBAL(0x007ACFA8, u8)
 #define g_JoystickCount  RE_GLOBAL(0x007ACFA9, u8)
 RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
 RE_VAR(0x007ACEE0, GsysFFEffectSlot[16], g_FFEffects);  // 16

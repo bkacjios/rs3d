@@ -6,6 +6,7 @@ RE_VAR_DEF(0x00705000, 0x12c, Viewport[1], g_Viewports);
 #include "main/sim.h"
 #include <math.h>   // pow (FIX only; the EXE has no pow)
 #include "main/game.h"
+#include "main/actions.h"
 RE_VAR_DEF(0x00704D40, 0x2a0, PlayerState[1], g_Players);
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
@@ -108,7 +109,7 @@ static f32 Camera_ChaseStep(Camera* cam, f32* dtInOut)
 
     // A blend camera heading for this one takes over at the desired speed.
     Camera* active = Viewport_ActiveCamera(cam->viewport);
-    if (active->type == CAMTYPE_BLEND && active->blendB == cam)
+    if (active->type == CAM_HAND_OFF && active->blendB == cam)
         cam->speed = desired;
 
     *dtInOut = dt;
@@ -123,7 +124,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
 {
     if (g_PauseActive != 0)
         return;
-    if (g_PlayerDying != 0 && cam->type != CAMTYPE_BLEND)
+    if (g_PlayerDying != 0 && cam->type != CAM_HAND_OFF)
         return;
     if (cam == NULL)
         Assert_Fail("cam != NULL", k_cameraFile, 0x309);
@@ -173,7 +174,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         Camera_ChaseStep(cam, &dt);
         break;
 
-    case CAMTYPE_BLEND:
+    case CAM_HAND_OFF:
         if (!(cam->blendDelay > 0.0f)) {
             long double tl = (long double)cam->blendTime / cam->blendDuration;
             f32 t = (f32)tl;
@@ -192,12 +193,12 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         break;
     }
 
-    if (cam->mode == 4)
+    if (cam->mode == CAMMODE_ORBIT)
         Camera_UpdateOrbit(cam, dt);
 
     if (cam->flags & CAMF_LEASH) {
         // Horizontal forward of the pivot and of the view.
-        HalVec3 pf = { cam->target->m[2], cam->target->m[5], cam->target->m[8] };
+        HalVec3 pf = { cam->target_matrix->m[2], cam->target_matrix->m[5], cam->target_matrix->m[8] };
         pf.y = 0.0f;
         Vec_SafeNormalize(&pf);
         HalVec3 vf = { cam->view.m[2], cam->view.m[5], cam->view.m[8] };
@@ -205,7 +206,7 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         Vec_SafeNormalize(&vf);
         if (hal_VecDot(&pf, &vf) >= 0.0f) {
             // Keep within 2.5 of the pivot point.
-            hal_MtxTransformPoint(cam->target, &cam->targetOffset, &p);
+            hal_MtxTransformPoint(cam->target_matrix, &cam->targetOffset, &p);
             HalVec3 d = { cam->pos.x - p.x, cam->pos.y - p.y, cam->pos.z - p.z };
             if (!X87IsZeroVec(&d) && hal_VecLength(&d) >= 2.5f) {
                 Vec_SafeNormalize(&d);
@@ -219,12 +220,12 @@ void __cdecl Camera_UpdateChase(Camera* cam, f32 dt)
         }
     }
 
-    if (cam->mode == 0 && !(cam->flags & CAMF_NO_SNAP) && !(cam->flags & CAMF_NO_SNAP2)) {
+    if (cam->mode == CAMMODE_FREE && !(cam->flags & CAMF_NO_SNAP) && !(cam->flags & CAMF_NO_SNAP2)) {
         // Snap to the pivot when 8.75 or more away from its point.
-        hal_MtxTransformPoint(cam->target, &cam->targetOffset, &p);
+        hal_MtxTransformPoint(cam->target_matrix, &cam->targetOffset, &p);
         HalVec3 d = { cam->pos.x - p.x, cam->pos.y - p.y, cam->pos.z - p.z };
         if (!X87IsZeroVec(&d) && hal_VecLength(&d) >= 8.75f) {
-            cam->view = *cam->target;
+            cam->view = *cam->target_matrix;
             cam->pos = cam->view.t;
             Camera_SaveListenerPos();
         }
@@ -286,11 +287,11 @@ static f32 Camera_PerFrameFraction(f32 k, f32 dt)
 // 0x0045f109: orientation of one camera, after Camera_UpdateChase placed it (Camera_UpdateAll,
 // Camera_SetMode with dt = 1/30, Camera_Switch, Camera_Attach). vp is the camera's viewport
 // record; the blend type writes the camera it finished on into vp+4.
-void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
+void __cdecl Camera_Update(void* mv, Camera* cam, f32 dt)
 {
     if (g_PauseActive != 0)
         return;
-    if (vp == NULL || cam == NULL)
+    if (mv == NULL || cam == NULL)
         Assert_Fail("mv != NULL && cam != NULL", k_cameraFile, 0x605);
 
     // (The original also copies cam->euler[2] to a local it never reads.)
@@ -323,8 +324,8 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
 
     switch (cam->type) {
     case CAMTYPE_ATTACH:
-        if (cam->target != NULL) {
-            m = *cam->target;
+        if (cam->target_matrix != NULL) {
+            m = *cam->target_matrix;
             off = cam->targetOffset;
             if (!X87IsZeroVec(&off)) {
                 hal_MtxTransformPoint(&m, &off, &p);
@@ -357,14 +358,14 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
 
     case CAMTYPE_EULER:
     case CAMTYPE_CHASE:
-        if (cam->target == NULL)
+        if (cam->target_matrix == NULL)
             Assert_Fail("cam->target_matrix != NULL", k_cameraFile, 0x64b);
-        m = *cam->target;
+        m = *cam->target_matrix;
         off = cam->targetOffset;
         hal_MtxTransformPoint(&m, &off, &p);
         m.t = p;
 
-        if (cam->mode == 1) {
+        if (cam->mode == CAMMODE_CHASE_1) {
             HalVec3 fwd, dir, axis;
             HalQuat q;
 
@@ -415,12 +416,12 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             const s32 v = cam->viewport;
             if (!(g_PlayerCtrlFlags[v] & CTRLF_ROLL_BUTTON)) {
                 angle = angle * Camera_PerFrameFraction(cam->rollRate, dt);
-            } else if ((Ctrl_IsActionDown(v, 0x10) == 0 ||
+            } else if ((Ctrl_IsActionDown(v, ACT_VIEW) == 0 ||
                         (!(g_PlayerCtrlFlags[v] & CTRLF_ALT_MODE) && g_PlayerDying == 0)) &&
                        X87IsZero(cam->blendTimer)) {
                 angle = angle * Camera_PerFrameFraction(cam->rollRate, dt);
             }
-            if ((g_PlayerCtrlFlags[v] & CTRLF_ROLL_BUTTON) && Ctrl_IsActionDown(v, 0x10) != 0 &&
+            if ((g_PlayerCtrlFlags[v] & CTRLF_ROLL_BUTTON) && Ctrl_IsActionDown(v, ACT_VIEW) != 0 &&
                 ((g_PlayerCtrlFlags[v] & CTRLF_ALT_MODE) || g_PlayerDying != 0) &&
                 !X87IsZero(cam->blendTimer) &&
                 !(Player_Craft(v)->statusFlags & CRAFTST_OUT_OF_BOUNDS)) {
@@ -439,7 +440,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], 0.0f);
         }
 
-        if (cam->eulerSrc != NULL && cam->mode == 2) {
+        if (cam->eulerSrc != NULL && cam->mode == CAMMODE_CHASE_2) {
             // Take the target's rotation as is.
             for (int i = 0; i < 9; i++)
                 cam->view.m[i] = m.m[i];
@@ -447,14 +448,14 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
         }
         break;
 
-    case CAMTYPE_BLEND:
+    case CAM_HAND_OFF:
         if (cam->blendDelay > 0.0f) {
             cam->view = cam->blendA->view;
         } else if (!(blendT >= 1.0f)) {
             Camera* a = cam->blendA;
             Camera* b = cam->blendB;
-            if (a->type == CAMTYPE_EULER && b->type == CAMTYPE_EULER && a->target == b->target) {
-                m = *a->target;
+            if (a->type == CAMTYPE_EULER && b->type == CAMTYPE_EULER && a->target_matrix == b->target_matrix) {
+                m = *a->target_matrix;
                 off = a->targetOffset;
                 if (!X87IsZeroVec(&off)) {
                     hal_MtxTransformPoint(&m, &off, &p);
@@ -474,7 +475,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             // Blend done: the viewport switches to the destination camera.
             cam->flags &= ~CAMF_ENABLED;
             Camera_ReleaseTarget(cam);
-            ((Viewport*)vp)->camera = cam->blendB;
+            ((Viewport*)mv)->camera = cam->blendB;
             cam->blendA->flags &= ~CAMF_ENABLED;
             Camera_ReleaseTarget(cam->blendA);
         }
@@ -488,7 +489,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
     Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
     // Roll locked to 0 by flag 2, or by player option 0x40 outside the cockpit view.
     if ((cam->flags & CAMF_NO_ROLL) ||
-        ((g_PlayerCtrlFlags[cam->viewport] & CTRLF_NO_FREE_CAMERA) && cam->mode != 3 && cam->slot <= 4)) {
+        ((g_PlayerCtrlFlags[cam->viewport] & CTRLF_NO_FREE_CAMERA) && cam->mode != CAMMODE_COCKPIT && cam->slot <= 4)) {
         cam->euler[2] = 0.0f;
         Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
     }

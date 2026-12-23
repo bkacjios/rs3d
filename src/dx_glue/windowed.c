@@ -230,7 +230,7 @@ void windowed_SetDisplay(int display)
 int windowed_CanSwitchMode(void)
 {
 #ifdef RE_MODERN_RENDERER
-    return s_enabled > 0 && RE_GLOBAL(0x00790830, u8) == HAL_DRIVER_MODERN;   // g_halDriverType
+    return s_enabled > 0 && g_halDriverType == HAL_DRIVER_MODERN;   // g_halDriverType
 #else
     return 0;
 #endif
@@ -595,7 +595,7 @@ static LRESULT CALLBACK WindowedProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             return 0;   // the game does not learn about it and goes on
         // So there is nothing to resume. It would wait for the render lock, whose holder may be waiting for the render thread,
         // and that one, in a change to or from exclusive full screen, for this thread.
-        if (windowed_CanSwitchMode() && RE_GLOBAL(0x00796650, u8))   // g_AppActive
+        if (windowed_CanSwitchMode() && g_AppActive)
             return 0;
 #endif
         // Test replays (RE_INPUT) inject their input, so the game must not pause while the window lies in

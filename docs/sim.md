@@ -7,13 +7,13 @@ src/world and src/weapons. Types: `types/30_object.h`, `types/31_craft.h`
 
 ## Object system (message.c)
 
-- `GameObj` is 0x3c bytes. The pool holds 192 objects (`g_objPool` 0x64b238), with a free stack at
-  `g_objFreeStack` / `g_objFreeTop`.
+- `GameObj` is 0x3c bytes. The pool holds 192 objects (`obj_pool` 0x64b238), with a free stack at
+  `free_obj` / `next_free_obj`.
 - Object memory comes from pages (`ObjMemPage`, 0x204c bytes). Flag 1 means a small 0x80-byte block.
   Flag 4 means no memory. Flag 8 means delete pending.
-- List nodes are 8 bytes `{obj, next, prev}`. The pool holds 2048 nodes (`g_nodesPool`).
+- List nodes are 8 bytes `{obj, next, prev}`. The pool holds 2048 nodes (`nodes_pool`).
   Node 0 is the head of the all-objects list and node 1 is its tail sentinel. The free list starts at 2.
-  `g_ObjLists` (0x7071a0) holds the list ids for each object class.
+  `g_ObjListIds` (0x7071a0) holds the ids of the 32 object lists; `src/main/object_lists.h` (OBJLIST_*) says what each holds.
 - Handler signature: `s32 handler(GameObj *obj, s16 msg, void *data)`.
 
 | msg | meaning | data |
@@ -75,11 +75,11 @@ speeder. The animation helpers still run in the original.
   Update), 4 draw (model not in cockpit view 3, shadow, HUD), 5 hit (Craft_OnHit, then delete the
   projectile), 0xc reset (respawn, INVULN for 2 s). Paused (`g_LoopFlags & 4`): only destroy.
   Extras: Y-wing gets the ion cannon (`Secondary_Setup(1, 1, 255, 0)`); V-wing with
-  `g_ProgressFlags & 2` is drawn 1.4x with a bigger shadow; the speeder owns the tow cable
+  `g_GameInfo.progressFlags & 2` is drawn 1.4x with a bigger shadow; the speeder owns the tow cable
   and, while `g_CameraTracking` (0x64aea8) is set, only runs the cable.
 - **Init**: `Craft_InitBegin` (status, craft type, `Craft_Reset`, shields), the tuning table
   (`Craft_ApplyTuning`, `src/craft/craft_tuning.h`), model nodes, then `Craft_InitSpeed`
-  (stick throttle range). With `g_ProgressFlags & 0x40` every craft has 40 shields.
+  (stick throttle range). With `g_GameInfo.progressFlags & 0x40` every craft has 40 shields.
 - **Control**: throttle (action 9 brake, 0xc boost, 0x10 hard bank, 0x11 craft special), then
   `Craft_Fly` and `Camera_UpdateCraft`. Speed follows the target by accelStep/decelStep per frame.
 - **Update**: lasers on action 0xd when refireTimer <= 0 (then += refireDelay, or refireDelayMulti for
@@ -380,7 +380,7 @@ MSG_CREATE creates two helper objects.
   `8192 - fwd.y * climbPitch + pitchRange * (speed + 0.5 - minSpeed) / (maxSpeed - minSpeed)`,
   clamped to 0..0x3fff. Diving raises the pitch. A hidden player craft (`CRAFTST_HIDDEN`) is set
   to volume 0.
-- `Glow_Handler` (data: craft id) keeps a `CraftGlow` in obj->mem and sets the model's LOD table
+- `Glow_Handler` (data: craft id) keeps a `CraftGlow` in obj->data and sets the model's LOD table
   to 0x5e95d0. `Glow_Setup` identifies the model by name (awing, vwing, xwing, ywing, snowspeeder,
   falcon, tie_inter, t16, koelsch). Other models get no effects. On MSG_DRAW (`Glow_Draw`):
   - "wnd_a" (canopy) gets material `g_GlowMaterial` (`Glow_LoadTexture`, U scale 0.2).
@@ -456,7 +456,7 @@ CraftVars.cameraMode)` (5 arguments; the Ghidra decompile shows 3).
   `<= desired` (drops are immediate).
 
 - Orientation (`Camera_Update` 0x45f109, `(viewport, cam, dt)`, decompiled in src/main/camera.c),
-  after `Camera_UpdateChase`. `Camera.target` (+0x74, "target_matrix") and `targetOffset` give
+  after `Camera_UpdateChase`. `Camera.target_matrix` (+0x74) and `targetOffset` give
   the look-at point. Type 1: look at it with the target's roll, or (flag 0x800, cockpit look)
   target rotation * rot(lookYaw +0xd0, lookPitch +0xe0). Types 2/3, mode != 1: `Camera_LookAt`
   with roll 0 (immediate). Types 2/3, mode 1:
@@ -637,7 +637,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   for the player's shots), times damageScale (ftol). Player lasers pass `CraftVars.damageScale`.
   A bomb reads a velocity right after the frame (an `ObjBody`).
 - Projectile handlers (decompiled, layouts in `src/weapons/weapons.h`):
-  - `Laser_Handler` (weapons.c): `LaserVars`. Homing types 1, 4, 5 get a 0x108-byte gsys_malloc
+  - `Laser_Handler` (weapons.c): `LASER_VARS`. Homing types 1, 4, 5 get a 0x108-byte gsys_malloc
     block (never freed). A bolt starts 1/30 s ahead plus the model length. It lives 1.5 s
     (player 1.875 s); after that it shrinks (size.z -= 0.2, damage -1 per frame) until gone, or
     explodes when MSG 10 kind 2 mode 1 set the 0x40 bit. Object hits use
@@ -655,7 +655,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
     ground: `Bomb_DamageArea` (radius 2.5, damage * sqrt((r - d) / r), type 9, to class 0xe
     except the object hit directly), water splash on surface type 1; MSG_DESTROY plays the big
     explosion. age is never advanced, so the owner can never be hit. Class 0x1005.
-  - `Missile_Handler` (wpn_missile.c): `MissileVars` (0xc4). Motor burns 3 s (cluster 0.2 s,
+  - `Missile_Handler` (wpn_missile.c): `MISSILE_VARS` (0xc4). Motor burns 3 s (cluster 0.2 s,
     12 s or the given time once a target is set); then `Missile_Turn` only. With a target
     (MSG 10 kind 0) homing starts after homeDelay (0.2 s) through `Missile_Steer`. Hits use
     `Weapon_FindTargetNear`; missiles are themselves in class 0xe (can be shot: type 11 only).
@@ -664,7 +664,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   - MSG 10 (modifier) kinds: 0 target (+2 id, cone/turn data), 1 scale damage (+0x18, clamped
     65535), lasers 2 range / end mode, bombs 6 radius, missiles 3 turn rate + damage, 4 delay.
 - Effects: `Explosion_*`, `Fireball_*`, `Flash_*`, `Shockwave_*`.
-- Missile helpers (wpn_missile.c, decompiled round 10). MissileVars fields: +0x53 avoidGround,
+- Missile helpers (wpn_missile.c, decompiled round 10). MISSILE_VARS fields: +0x53 avoidGround,
   +0x5c accel, +0x60 steerTimer / +0x64 steerInterval, +0x68 turnRate (degrees per 1/30 s),
   +0x6c maxSpeed, +0x74 soundTimer, +0xc3 passTarget.
   - `Missile_Steer` (0x4c767b): turns toward the target's position plus a look-ahead of

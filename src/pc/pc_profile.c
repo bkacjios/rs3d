@@ -43,11 +43,6 @@ RE_FUNC(0x004668B5, void, __cdecl, Ctrl_SetBindings,
          u16* joyAxes, u16* mouseAxes, u8* joyOptions, u8* mouseOptions));
 
 // ---- globals -----------------------------------------------------------
-#define g_PlayerCount     RE_GLOBAL(0x00703968, s32)
-#define g_CurrentPlayer   RE_GLOBAL(0x0070396C, s8)
-#define g_Roster          RE_ARRAY(0x00703970, RosterEntry)
-#define g_Settings        RE_GLOBAL(0x007035E0, ProfileSettings)
-#define g_SettingsClean   RE_GLOBAL(0x00602CCC, u8)    // settings of the current pilot are unmodified
 #define g_SettingsLoaded  RE_GLOBAL(0x00652FAC, u8)    // current pilot's profile already loaded
 #define g_RescanRoster    RE_GLOBAL(0x00603598, u8)    // 1 = Roster_Scan must rebuild the list
 #ifdef RE_ENHANCEMENTS
@@ -122,11 +117,8 @@ u32 __cdecl Resolution_Nearest(u32 id)
 #else
 #define g_Resolutions     RE_ARRAY(0x00603520, u32)   // rows of {w, h, id}, w == 0 ends
 #endif
-#define g_GameInfo        RE_GLOBAL(0x00704220, GameInfo)
 RE_VAR(0x00708638, void **, g_gameSvc);
 RE_VAR(0x0064C724, void *, g_lngmMap);
-#define g_OptSoundLevel   RE_GLOBAL(0x005F8884, s32)
-#define g_OptSoundFreq    RE_GLOBAL(0x005F8888, s32)
 #define g_FFJoystick0     RE_GLOBAL(0x0070438A, u8)    // g_InputDevices.joysticks[0].forceFeedback
 RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);   // frontend/main_frontend.c
 #define g_ShellVsync g_ShellDescriptor.hal.vsync
@@ -134,9 +126,6 @@ RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);   // frontend/main_fronten
 #define g_AudioRate       g_ShellDescriptor.sound.sampleRate
 #define g_VideoWidth      g_ShellDescriptor.video.width
 #define g_VideoHeight     g_ShellDescriptor.video.height
-#define g_DefaultsA       RE_ARRAY(0x00603508, u32)
-#define g_DefaultsB       RE_ARRAY(0x006034F0, u32)
-#define g_DefaultsC       RE_ARRAY(0x006034D8, u32)
 #define g_PathBuf         RE_ARRAY(0x00652F40, char)   // scratch for Roster_DeleteFiles
 #define g_SavePathBuf     RE_ARRAY(0x00652F08, char)
 #define g_BackupPathBuf   RE_ARRAY(0x00652F78, char)
@@ -255,34 +244,34 @@ void __cdecl Settings_ResetDefaults()
     s32 v;
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 0x22; j++) {
-            FettGet()(9, 0, i, j, &v);
-            FettSet()(0, i, j, 0, v);
+            FettGet()(SETCAT_DEFAULTS, SETCAT_BINDINGS, i, j, &v);
+            FettSet()(SETCAT_BINDINGS, i, j, 0, v);
         }
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 5; j++) {
-            FettGet()(9, 1, i, j, &v);
-            FettSet()(1, i, j, 0, v);
+            FettGet()(SETCAT_DEFAULTS, SETCAT_AXES, i, j, &v);
+            FettSet()(SETCAT_AXES, i, j, 0, v);
         }
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 6; j++) {
-            FettGet()(9, 2, i, j, &v);
-            FettSet()(2, i, j, 0, v);
+            FettGet()(SETCAT_DEFAULTS, SETCAT_DEVICES, i, j, &v);
+            FettSet()(SETCAT_DEVICES, i, j, 0, v);
         }
     for (int i = 0; i < 5; i++)
-        FettSet()(5, i, 0, 0, (s32)g_DefaultsA[i]);
+        FettSet()(SETCAT_GENERAL, i, 0, 0, (s32)g_OptGeneral[i]);
 #ifndef RE_V10
     if ((intptr_t)g_lngmMap > 0)   // quirk: signed compare of the pointer in the original
-        FettSet()(5, 4, 0, 0, 1);
+        FettSet()(SETCAT_GENERAL, 4, 0, 0, 1);
 #endif
-    FettGet()(9, 5, 6, 0, NULL);   // quirk: null output pointer
+    FettGet()(SETCAT_DEFAULTS, SETCAT_GENERAL, 6, 0, NULL);   // quirk: null output pointer
     for (int i = 0; i < 5; i++)
-        FettSet()(3, i, 0, 0, (s32)g_DefaultsB[i]);
+        FettSet()(SETCAT_VIDEO, i, 0, 0, (s32)g_OptVideo[i]);
     for (int i = 0; i < 5; i++)
-        FettSet()(4, i, 0, 0, (s32)g_DefaultsC[i]);
+        FettSet()(SETCAT_AUDIO, i, 0, 0, (s32)g_OptAudio[i]);
     Roster_AssignFileNumber(g_CurrentPlayer);
 #ifdef RE_V10
     if (Shell_IsFastMachine())                  // the same test, written out here in 1.0
-        RE_GLOBAL(0x00703604, u32) = 0;         // g_Settings.vsync
+        g_VsyncSetting = 0;         // g_Settings.vsync
 #endif
 }
 RE_HOOK(0x004DA5BB, Settings_ResetDefaults);
@@ -297,25 +286,25 @@ void Settings_EditorDefaults(void)
     s32 v;
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 0x22; j++) {
-            FettGet()(9, 0, i, j, &v);
+            FettGet()(SETCAT_DEFAULTS, SETCAT_BINDINGS, i, j, &v);
             st->bindings[i][j] = (u16)v;
         }
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 5; j++) {
-            FettGet()(9, 1, i, j, &v);
+            FettGet()(SETCAT_DEFAULTS, SETCAT_AXES, i, j, &v);
             st->axes[i][j] = (u16)v;
         }
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 6; j++) {
-            FettGet()(9, 2, i, j, &v);
+            FettGet()(SETCAT_DEFAULTS, SETCAT_DEVICES, i, j, &v);
             st->deviceOptions[i][j] = (u16)v;
         }
     for (int i = 0; i < 5; i++)
-        st->generalOption[i] = g_DefaultsA[i];
+        st->generalOption[i] = g_OptGeneral[i];
     for (int i = 0; i < 5; i++)
-        (&st->resolutionId)[i] = g_DefaultsB[i];
+        (&st->resolutionId)[i] = g_OptVideo[i];
     for (int i = 0; i < 5; i++)
-        ((u32*)st)[i] = g_DefaultsC[i];
+        ((u32*)st)[i] = g_OptAudio[i];
     const s8 current = g_CurrentPlayer;
     g_CurrentPlayer = 0;                    // Settings_Apply does nothing without a pilot
     Settings_Apply();
@@ -340,9 +329,9 @@ RE_HOOK(0x004DAC3A, Roster_CountMedals);
 void __cdecl Roster_Query(s32 what, s32 index, s32 field, u32* out)
 {
     switch (what) {
-    case 0: *out = g_PlayerCount; break;
-    case 1: *out = (u32)(s32)g_CurrentPlayer; break;
-    case 2:
+    case ROSTERCMD_COUNT: *out = g_PlayerCount; break;
+    case ROSTERCMD_SELECT: *out = (u32)(s32)g_CurrentPlayer; break;
+    case ROSTERCMD_NAME:
         switch (field) {
         case 0: *out = (u32)Clami_ValueOfPointer(&g_Roster[index]); break;
         case 1: *out = g_Roster[index].progress.missionsCompleted; break;
@@ -353,7 +342,7 @@ void __cdecl Roster_Query(s32 what, s32 index, s32 field, u32* out)
         case 6: *out = g_Roster[index].fromBackup; break;
         }
         break;
-    case 6:   // copies the current pilot's progress out
+    case ROSTERCMD_PROGRESS:   // copies the current pilot's progress out
         memcpy(out, &g_Roster[(u8)g_CurrentPlayer].progress, sizeof(ProfileProgress));
         break;
     }
@@ -657,7 +646,7 @@ void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
 {
     s32 dst = g_PlayerCount;
     switch (op) {
-    case 1:
+    case ROSTERCMD_SELECT:
         Roster_SaveCurrentPlayer();
         if (g_CurrentPlayer != arg) {
             g_CurrentPlayer = (s8)arg;
@@ -665,12 +654,12 @@ void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
             g_SettingsClean = 1;
         }
         break;
-    case 2:
+    case ROSTERCMD_NAME:
         if (flag == 0)
             strcpy(g_Roster[index].name, Clami_PointerOfValue(arg));
         g_SettingsClean = 0;
         break;
-    case 3:
+    case ROSTERCMD_DELETE:
         if (g_PlayerCount > 0) {
             Roster_DeleteFiles(g_CurrentPlayer);
             g_SettingsClean = 1;
@@ -681,29 +670,29 @@ void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
                 g_CurrentPlayer--;
         }
         break;
-    case 4:
+    case ROSTERCMD_CREATE:
         Roster_SaveCurrentPlayer();
-        if (g_PlayerCount < 0xb) {
+        if (g_PlayerCount < MAX_SAVE_SLOT) {
             s32 slot = g_PlayerCount;
             s32 previous;
             s32 name;                   // the address as a script value
             g_PlayerCount++;
-            FettGet()(6, 1, 0, 0, &previous);
-            FettSet()(6, 1, 0, 0, slot);
-            FettSet()(6, 2, slot, 0, arg);
+            FettGet()(SETCAT_ROSTER, ROSTERCMD_SELECT, 0, 0, &previous);
+            FettSet()(SETCAT_ROSTER, ROSTERCMD_SELECT, 0, 0, slot);
+            FettSet()(SETCAT_ROSTER, ROSTERCMD_NAME, slot, 0, arg);
             Settings_ResetDefaults();
-            FettGet()(6, 2, slot, 0, &name);
+            FettGet()(SETCAT_ROSTER, ROSTERCMD_NAME, slot, 0, &name);
             Save_NewGame(Clami_PointerOfValue(name), (u8)slot);
-            FettSet()(6, 1, 0, 0, previous);
+            FettSet()(SETCAT_ROSTER, ROSTERCMD_SELECT, 0, 0, previous);
         }
         break;
-    case 5:
-        if (g_PlayerCount < 0xb) {
+    case ROSTERCMD_CLONE:
+        if (g_PlayerCount < MAX_SAVE_SLOT) {
             g_PlayerCount++;
             Roster_CopyPlayer(dst, index, 1, Clami_PointerOfValue(arg));
         }
         break;
-    case 6:
+    case ROSTERCMD_PROGRESS:
         memcpy(&g_Roster[(u8)g_CurrentPlayer].progress, Clami_PointerOfValue(arg), 0x44);
         g_SettingsClean = 0;
         break;

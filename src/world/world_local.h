@@ -13,7 +13,7 @@ typedef struct MapNode {
 } MapNode;
 RE_LAYOUT32(MapNode, 0xc);
 
-RE_VAR(0x00703F8C, MapNode*, g_MapNodes);  // map_nodes_pool
+RE_VAR(0x00703F8C, MapNode*, map_nodes_pool);
 #define g_MapNodeFree    RE_GLOBAL(0x00703DCC, u16)      // first free node
 #define g_MapNodeUsed    RE_GLOBAL(0x00703DCE, u16)      // first used node, 0xffff none [I]
 

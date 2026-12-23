@@ -32,7 +32,6 @@ RE_VAR_DATA(0x0063A988, 0x14, const char *[5], g_editMenuItems,
 });
 RE_VAR(0x0072B538, char *, g_clipRows);
 RE_VAR_DEF(0x0072B538, 0x4, char *, g_clipRows);
-#define g_clipCount RE_GLOBAL(0x0072B53C, s32)
 
 // 00560b45: scrolls the view so the cursor (col, row) is visible, then recomputes the cursor position.
 void __cdecl WobEdit_ScrollToCursor(WobEditCtl *ed, s32 col, s32 row)

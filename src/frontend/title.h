@@ -9,7 +9,7 @@ typedef struct SaveSlot {
     Backdrop *picture;          // +0x00
     s16  x, y;                  // +0x04 on the ring
     f32  scale;                 // +0x08
-    ProfileProgress *save;      // +0x0c NULL = empty
+    ProfileProgress *SavedGame; // +0x0c NULL = empty
     char name[4];               // +0x10 the pilot's three letters
     u8   rank;                  // +0x14
     u8   isEmpty;               // +0x15 shows the Rebel logo
@@ -39,7 +39,7 @@ typedef struct TitleQuad {
 } TitleQuad;
 RE_LAYOUT(TitleQuad, 0x34);
 
-enum { TITLE_MAX_POLYGON_TILES = 0x30, TITLE_NUM_LETTERS = 0x1d };
+enum { TITLE_MAX_POLYGON_TILES = 0x30, TITLE_NUM_LETTERS = 0x1d, TITLE_NUM_PHYSICAL_BUTTONS = 0xe, NUM_TALLY_MODES = 4, CREDIT_NUM_LAYERS = 0x10 };
 
 // The moving column of the sweep between two pictures (Starfield_Create)
 typedef struct StarMesh {
@@ -94,7 +94,7 @@ typedef struct EndShuttle {
     f32  time;                  // +0x04 in phase 1
     f32  size;                  // +0x08 0..1
     f32  angle;                 // +0x0c
-    ModelInst *inst;            // +0x10
+    ModelInst *Instance;        // +0x10
     void *glow;                 // +0x14 Glow_Create
     SfxGlow engineGlows;        // +0x18 Sfx_AttachCraftGlows; type SFXGLOW_NONE = none
 } EndShuttle;
@@ -109,7 +109,13 @@ typedef struct Credits {
     u8   state;                 // +0x14 0 next page, 1 fades in, 2 stays, 3 fades out, 4 scrolls
     u8   scrolls;               // +0x15
     u8   pad_16[2];
-    char *lines[16];            // +0x18 left and right column, then the lines in the middle
+    union {
+        char *lines[CREDIT_NUM_LAYERS];                 // +0x18
+        struct {
+            char *Left, *Right;                         // the two columns
+            char *Mid[CREDIT_NUM_LAYERS - 2];           // lines in the middle
+        };
+    };
     f32  scroll;                // +0x58
     f32  speed;                 // +0x5c
     u8   isLast;                // +0x60

@@ -22,7 +22,7 @@ RE_HOOK(0x0049AD53, Convoy_SignedAnglePitch);
 
 // 0x0049AE85: the hit flash timers of the two guns and their recoil.
 // (the Ghidra name UpdateTimers is right, the 0x38 member is the AI)
-__attribute__((noinline)) void __cdecl Convoy_UpdateTimers(ConvoyVars* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Convoy_UpdateTimers(CONVOY_OBJECT_VARS* vars, f32 dt)
 {
     for (int i = 0; i < 2; i++)
         Obj_StepFlashTimer(&vars->flash[i], &vars->recoil[i], dt);
@@ -31,7 +31,7 @@ RE_HOOK(0x0049AE85, Convoy_UpdateTimers);
 
 // 0x0049A571: formation following of the two guns (pitch[i], yaw[i]); each one that follows the leader
 // updates its own gun (index i).
-__attribute__((noinline)) void __cdecl Convoy_UpdateFollowLeader(ConvoyVars* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Convoy_UpdateFollowLeader(CONVOY_OBJECT_VARS* vars, f32 dt)
 {
     for (int i = 0; i < 2; i++) {
         if (AiGroup_Leave(vars->ai) == 1) {
@@ -50,7 +50,7 @@ __attribute__((noinline)) void __cdecl Convoy_UpdateFollowLeader(ConvoyVars* var
 RE_HOOK(0x0049A571, Convoy_UpdateFollowLeader);
 
 // 0x00499F77: engine loop (enginePitch 0x2000); three variants by kind
-__attribute__((noinline)) void __cdecl Convoy_StartLoopSfx_4c(ConvoyVars* vars)
+__attribute__((noinline)) void __cdecl Convoy_StartLoopSfx_4c(CONVOY_OBJECT_VARS* vars)
 {
     vars->engineOn = 1;
     vars->enginePitch = 0x2000;
@@ -64,7 +64,7 @@ RE_HOOK(0x00499F77, Convoy_StartLoopSfx_4c);
 
 // 0x0049ADB6: the loop of the turning guns, kept in the AI's ConvoyAi (turnPitch 0x2000);
 // for all three kinds (all identical)
-__attribute__((noinline)) void __cdecl Convoy_StartLoopSfx_4b(ConvoyVars* vars)
+__attribute__((noinline)) void __cdecl Convoy_StartLoopSfx_4b(CONVOY_OBJECT_VARS* vars)
 {
     ConvoyAi* p = vars->ai->vars;
     if (p->turnSoundOn == 0) {
@@ -80,7 +80,7 @@ __attribute__((noinline)) void __cdecl Convoy_StartLoopSfx_4b(ConvoyVars* vars)
 RE_HOOK(0x0049ADB6, Convoy_StartLoopSfx_4b);
 
 // 0x00499F44: stops the loop of the turning guns
-__attribute__((noinline)) void __cdecl Convoy_StopLoopSfx_A(ConvoyVars* vars)
+__attribute__((noinline)) void __cdecl Convoy_StopLoopSfx_A(CONVOY_OBJECT_VARS* vars)
 {
     ConvoyAi* p = vars->ai->vars;
     Obj_StopLoopSfxOf(&p->turnSoundOn, &p->turnSound);
@@ -88,7 +88,7 @@ __attribute__((noinline)) void __cdecl Convoy_StopLoopSfx_A(ConvoyVars* vars)
 RE_HOOK(0x00499F44, Convoy_StopLoopSfx_A);
 
 // 0x0049A040: stops the engine loop
-__attribute__((noinline)) void __cdecl Convoy_StopLoopSfx_B(ConvoyVars* vars) { Obj_StopLoopSfxOf(&vars->engineOn, &vars->engine); }
+__attribute__((noinline)) void __cdecl Convoy_StopLoopSfx_B(CONVOY_OBJECT_VARS* vars) { Obj_StopLoopSfxOf(&vars->engineOn, &vars->engine); }
 RE_HOOK(0x0049A040, Convoy_StopLoopSfx_B);
 
 // 0x004987AB: one-shot sound 0x21 of the attack craft, by kind
@@ -103,7 +103,7 @@ __attribute__((noinline)) void __cdecl Convoy_PlaySfx_21(AttackCraftVars* vars)
 RE_HOOK(0x004987AB, Convoy_PlaySfx_21);
 
 // 0x00499E1A: one-shot by kind: CONVOY_TRANSPORT and CONVOY_CARGO play 0x21, CONVOY_COMBAT plays 0x22
-__attribute__((noinline)) void __cdecl Convoy_PlaySfx_21_22(ConvoyVars* vars)
+__attribute__((noinline)) void __cdecl Convoy_PlaySfx_21_22(CONVOY_OBJECT_VARS* vars)
 {
     HalVec3* pos = &vars->body.frame.pos;
     switch (vars->kind) {
@@ -115,7 +115,7 @@ __attribute__((noinline)) void __cdecl Convoy_PlaySfx_21_22(ConvoyVars* vars)
 RE_HOOK(0x00499E1A, Convoy_PlaySfx_21_22);
 
 // 0x00499EAF: one-shot sound 0x2a for all three kinds (identical)
-__attribute__((noinline)) void __cdecl Convoy_PlaySfx_2a(ConvoyVars* vars)
+__attribute__((noinline)) void __cdecl Convoy_PlaySfx_2a(CONVOY_OBJECT_VARS* vars)
 {
     HalVec3* pos = &vars->body.frame.pos;
     switch (vars->kind) {
@@ -127,12 +127,12 @@ __attribute__((noinline)) void __cdecl Convoy_PlaySfx_2a(ConvoyVars* vars)
 RE_HOOK(0x00499EAF, Convoy_PlaySfx_2a);
 
 // 0x0049B336: hover bob (hoverPhase, hoverRate, the actor's hoverHeight)
-__attribute__((noinline)) void __cdecl Convoy_UpdateSpin(ConvoyVars* vars, f32 dt) { Obj_Hover(&vars->body.frame.pos, dt, &vars->hoverPhase, &vars->hoverRate, &vars->actor->hoverHeight); }
+__attribute__((noinline)) void __cdecl Convoy_UpdateSpin(CONVOY_OBJECT_VARS* vars, f32 dt) { Obj_Hover(&vars->body.frame.pos, dt, &vars->hoverPhase, &vars->hoverRate, &vars->actor->hoverHeight); }
 RE_HOOK(0x0049B336, Convoy_UpdateSpin);
 
-// 0x00498820: level reset hook, clears the type's static state word
-#define g_ConvoyLevelState RE_GLOBAL(0x0064C3F0, u32)
-void __cdecl Convoy_ResetLevel() { g_ConvoyLevelState = 0; }
+// 0x00498820: level reset hook, clears the speech time
+#define g_ConvoyComplainTime RE_GLOBAL(0x0064C3F0, f32)   // mission time from which the next friendly fire complaint is allowed
+void __cdecl Convoy_ResetLevel() { *(u32*)&g_ConvoyComplainTime = 0; }
 RE_HOOK(0x00498820, Convoy_ResetLevel);
 
 // Fire parameters of the guns per kind: spread vector and an extra argument (always 10)
@@ -146,7 +146,7 @@ struct ConvoyGunTable {
 // Shared body of the Convoy gun callbacks A/B/D: fires `weaponType` from locator "a"; the sound differs.
 static s32 Convoy_AimGunCommon(GameObj* obj, s32 weaponType, f32 maxDis, f32 comp, u8 maxVol)
 {
-    ConvoyVars* vars = obj->mem;
+    CONVOY_OBJECT_VARS* vars = obj->data;
     ObjFrame gun;
     Model_GetLocator(vars->inst, "a", 0, &gun, NULL, 0);
     u8 car = vars->kind;
@@ -164,11 +164,11 @@ static s32 Convoy_AimGunCommon(GameObj* obj, s32 weaponType, f32 maxDis, f32 com
 
 // 0x0049A06D / 0x0049A199 / 0x0049A445: AI gun callbacks (weapon types 0, 2, 0). The pointer to the second per-car
 // block read first by the original is unused.
-s32 __cdecl Convoy_AimGun_A(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, 0, 18.0f, 0.5f, 0x6e); }
+s32 __cdecl Convoy_AimGun_A(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, SHOT_LASER, 18.0f, 0.5f, 0x6e); }
 RE_HOOK(0x0049A06D, Convoy_AimGun_A);
-s32 __cdecl Convoy_AimGun_B(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, 2, 18.0f, 0.4f, 0x6e); }
+s32 __cdecl Convoy_AimGun_B(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, SHOT_LASER_GREEN, 18.0f, 0.4f, 0x6e); }
 RE_HOOK(0x0049A199, Convoy_AimGun_B);
-s32 __cdecl Convoy_AimGun_D(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, 0, 19.0f, 0.5f, 0x78); }
+s32 __cdecl Convoy_AimGun_D(GameObj* obj, s32 which) { (void)which; return Convoy_AimGunCommon(obj, SHOT_LASER, 19.0f, 0.5f, 0x78); }
 RE_HOOK(0x0049A445, Convoy_AimGun_D);
 
 // Tables of the two guns per kind (0x50 bytes each): aim offset of the target (x,y,z per gun), yaw
@@ -189,34 +189,34 @@ static const char kConvoyFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\C
 s32 __cdecl Convoy_AimGun_C(GameObj* obj, s32 which);
 
 // 0x00499AE0: AI reset. Clears both guns (yaw, pitch, recoil; flash = 1.0), takes
-// moveSpeed and trackSpeed from the actor (both must be positive), then arms the guns by
+// MoveSpeed and TrackingSpeed from the actor (both must be positive), then arms the guns by
 // kind: CONVOY_TRANSPORT -> A, CONVOY_CARGO -> B, CONVOY_COMBAT -> D on gun 0 plus C on gun 1.
 __attribute__((noinline)) void __cdecl Convoy_OnAiReset(GameObj* obj)
 {
-    ConvoyVars* vars = obj->mem;
-    CraftActor* a = vars->actor;
-    vars->state = CONVOY_NEW;
+    CONVOY_OBJECT_VARS* convoy = obj->data;
+    CraftActor* a = convoy->actor;
+    convoy->state = CONVOY_NEW;
     for (int i = 0; i < 2; i++) {
-        vars->yaw[i] = 0.0f;
-        vars->pitch[i] = 0.0f;
-        vars->flash[i] = 1.0f;
-        vars->recoil[i] = 0.0f;
+        convoy->yaw[i] = 0.0f;
+        convoy->pitch[i] = 0.0f;
+        convoy->flash[i] = 1.0f;
+        convoy->recoil[i] = 0.0f;
     }
-    vars->unk_d2 = 0;
-    vars->moveSpeed = vars->actor->path.speed;
-    if (vars->moveSpeed <= 0.0f)
+    convoy->unk_d2 = 0;
+    convoy->MoveSpeed = convoy->actor->path.SplineSpeed;
+    if (convoy->MoveSpeed <= 0.0f)
         Assert_Fail("convoy->MoveSpeed > 0.0f", kConvoyFile, 0xfc);
-    Ai_InitHealth(vars->ai, &vars->actor->base.health, vars->actor);
-    Ai_SetMode(vars->ai, (s16)vars->actor->side);
-    vars->trackSpeed = ByDifficulty(vars->actor->trackSpeed);
-    if (vars->trackSpeed <= 0.0f)
+    Ai_InitHealth(convoy->ai, &convoy->actor->base.health, convoy->actor);
+    Ai_SetMode(convoy->ai, (s16)convoy->actor->side);
+    convoy->TrackingSpeed = ByDifficulty(convoy->actor->trackSpeed);
+    if (convoy->TrackingSpeed <= 0.0f)
         Assert_Fail("convoy->TrackingSpeed > 0.0f", kConvoyFile, 0x102);
-    a = vars->actor;
-    Ai_InitWander(vars->ai, ByDifficulty(a->cone), ByDifficulty(a->range),
+    a = convoy->actor;
+    Ai_InitWander(convoy->ai, ByDifficulty(a->cone), ByDifficulty(a->range),
                   ByDifficulty(a->playerCone), ByDifficulty(a->playerRange));
-    u8 car = vars->kind;
-    void* ai = vars->ai;
-    CraftActor* act = vars->actor;
+    u8 car = convoy->kind;
+    void* ai = convoy->ai;
+    CraftActor* act = convoy->actor;
     s32 g0 = act->gunPeriod, g1 = act->gunPause, g2 = act->gunShots, g3 = act->gunVariance;
     if (car == 0) {
         Ai_SetupGun(ai, g0, g1, g2, g3, (void*)Convoy_AimGun_A, 0, g_ConvoyGuns[car].arg, 15.0f, 0);
@@ -234,7 +234,7 @@ RE_HOOK(0x00499AE0, Convoy_OnAiReset);
 s32 __cdecl Convoy_AimGun_C(GameObj* obj, s32 which)
 {
     (void)which;
-    ConvoyVars* vars = obj->mem;
+    CONVOY_OBJECT_VARS* vars = obj->data;
     ObjFrame gunA, gunB;
     HalMatrix m;
     Model_GetLocator(vars->inst, "a_b", 0, &gunA, &m, 0);
@@ -247,8 +247,8 @@ s32 __cdecl Convoy_AimGun_C(GameObj* obj, s32 which)
     f32 delay;
     if (AiMove_GunAimSpeed(vars->ai, &gunA, 1, &delay) == 1) {
         vars->flash[1] = 0.0f;
-        Ai_FireWeapon(vars->ai, 0, &gunA, g_ConvoyGuns[3].spread, 1, g_ConvoyGuns[3].arg, delay);
-        Ai_FireWeapon(vars->ai, 0, &gunB, g_ConvoyGuns[3].spread, 0, g_ConvoyGuns[3].arg, delay);
+        Ai_FireWeapon(vars->ai, SHOT_LASER, &gunA, g_ConvoyGuns[3].spread, 1, g_ConvoyGuns[3].arg, delay);
+        Ai_FireWeapon(vars->ai, SHOT_LASER, &gunB, g_ConvoyGuns[3].spread, 0, g_ConvoyGuns[3].arg, delay);
         Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.3f, 0x1d, 0x78, 0x28);
     }
     return 0;
@@ -256,9 +256,9 @@ s32 __cdecl Convoy_AimGun_C(GameObj* obj, s32 which)
 RE_HOOK(0x0049A2C5, Convoy_AimGun_C);
 
 // 0x0049A67E: turret tracking, once per gun i (0, 1): turns yaw[i] / pitch[i] toward the leader (offset by
-// the kind's aim table), limited by trackSpeed * 30 deg/s and the kind's yaw / pitch limits (hitting a limit stops
+// the kind's aim table), limited by TrackingSpeed * 30 deg/s and the kind's yaw / pitch limits (hitting a limit stops
 // the motor sound); with no target both return to zero.
-__attribute__((noinline)) void __cdecl Convoy_UpdateMove(ConvoyVars* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Convoy_UpdateMove(CONVOY_OBJECT_VARS* vars, f32 dt)
 {
     HalVec3* const kFwd = ((HalVec3*)(RE_ADDR(0x005FDB38)));   // (0, 0, 1)
     u8 car = vars->kind;
@@ -289,8 +289,8 @@ __attribute__((noinline)) void __cdecl Convoy_UpdateMove(ConvoyVars* vars, f32 d
             bool startSfx = false;
             if (angle > 10.0f)
                 startSfx = true;
-            if (dt * 30.0f * vars->trackSpeed < angle)
-                angle = dt * 30.0f * vars->trackSpeed;
+            if (dt * 30.0f * vars->TrackingSpeed < angle)
+                angle = dt * 30.0f * vars->TrackingSpeed;
             HalVec3 axis;
             hal_VecCross(&axis, &cur, &dir);
             hal_VecNormalize(&axis);
@@ -335,8 +335,8 @@ __attribute__((noinline)) void __cdecl Convoy_UpdateMove(ConvoyVars* vars, f32 d
             }
             if (angle > 10.0f)
                 Convoy_StartLoopSfx_4b(vars);
-            if (dt * 30.0f * vars->trackSpeed < angle)
-                angle = dt * 30.0f * vars->trackSpeed;
+            if (dt * 30.0f * vars->TrackingSpeed < angle)
+                angle = dt * 30.0f * vars->TrackingSpeed;
             hal_VecCross(&axis, &cur, kFwd);
             hal_VecNormalize(&axis);
             HalQuat q;
@@ -359,7 +359,7 @@ RE_HOOK(0x0049A67E, Convoy_UpdateMove);
 // 0x0049AFA0: rebuilds the matrices of the two swivels (yaw about Y) and the
 // two barrels (slide back along Z by the recoil * table, then pitch
 // about X), then the model root matrix from the frame.
-__attribute__((noinline)) void __cdecl Convoy_UpdateDrawFrames(ConvoyVars* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Convoy_UpdateDrawFrames(CONVOY_OBJECT_VARS* vars, f32 dt)
 {
     (void)dt;   // the original's callers pass it, the function ignores it
     u8 car = vars->kind;
@@ -409,14 +409,12 @@ struct ConvoyNodeNames {     // names: RE_IMAGE_PTR, 0 = none
 RE_LAYOUT(ConvoyNodeNames, 0x50);
 #define g_ConvoyNodes RE_IMAGE(0x005FDBE0, ConvoyNodeNames)
 
-#define g_ConvoyMissionTime RE_GLOBAL(0x00704268, f32)            // seconds since the mission start
-#define g_ConvoyComplainTime RE_GLOBAL(0x0064C3F0, f32)           // g_ConvoyLevelState as a time: next allowed friendly fire complaint
 
-// 0x0049882F: convoy cars (actor types 0x2b rebel transport, 0x2d cargo, 0x2e combat ship). obj->mem is the small object
+// 0x0049882F: convoy cars (actor types 0x2b rebel transport, 0x2d cargo, 0x2e combat ship). obj->data is the small object
 // memory (no allocation). Always returns 1. Only message 1 creates (no clone message).
 s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
 {
-    ConvoyVars* vars = obj->mem;
+    CONVOY_OBJECT_VARS* convoy = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         CraftActor* a = data;
@@ -424,243 +422,243 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
         ConvoyAi* block;
         if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(CONVOY_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kConvoyFile, 0x3ce);
-        vars->actor = a;
-        switch (a->base.hdr.type) {
-        case 0x2b:
-            vars->kind = CONVOY_TRANSPORT;
+        convoy->actor = a;
+        switch (a->base.hdr.BaseType) {
+        case ACTORTYPE_REBEL_TRANSPORT:
+            convoy->kind = CONVOY_TRANSPORT;
             modelName = "reb_transport";
             break;
-        case 0x2d:
-            vars->kind = CONVOY_CARGO;
+        case ACTORTYPE_CARGO:
+            convoy->kind = CONVOY_CARGO;
             modelName = "cargo_v01";
             break;
-        case 0x2e:
-            vars->kind = CONVOY_COMBAT;
+        case ACTORTYPE_REBEL_COMBAT:
+            convoy->kind = CONVOY_COMBAT;
             modelName = "r_combat";
             break;
         default:
             Assert_Fail("0", kConvoyFile, 0x3d6);
             break;
         }
-        vars->inst = Model_CreateInst(modelName);
-        if (vars->inst == NULL)
+        convoy->inst = Model_CreateInst(modelName);
+        if (convoy->inst == NULL)
             Assert_Fail("convoy->inst != NULL", kConvoyFile, 0x3e6);
-        vars->inst->lodDist = (f32*)RE_ADDR(0x005FDB30);
-        vars->body.frame.pos.x = a->base.hdr.pos.x;
-        vars->body.frame.pos.y = a->base.hdr.pos.y;
-        vars->body.frame.pos.z = a->base.hdr.pos.z;
-        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        f32 inv = 1.0f / vars->inst->def->radius;
+        convoy->inst->lodDist = (f32*)RE_ADDR(0x005FDB30);
+        convoy->body.frame.pos.x = a->base.hdr.pos.x;
+        convoy->body.frame.pos.y = a->base.hdr.pos.y;
+        convoy->body.frame.pos.z = a->base.hdr.pos.z;
+        Frame_SetRotation(&convoy->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        convoy->body.vel.z = 0.0f;
+        convoy->body.vel.y = 0.0f;
+        convoy->body.vel.x = 0.0f;
+        f32 inv = 1.0f / convoy->inst->def->radius;
         f32 scale = inv * a->base.scale.x;               // (kept in a float so that the later products use the rounded value)
-        vars->scale = scale;
-        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        convoy->scale = scale;
+        HalMatrix* mtx = &convoy->inst->nodes[0].local;
         hal_MtxSetScale(mtx, inv * a->base.scale.x, inv * a->base.scale.y, inv * a->base.scale.z);
         hal_MtxRotateX(mtx, a->base.hdr.euler.x);
         hal_MtxRotateY(mtx, a->base.hdr.euler.y);
         hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
-        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
-        vars->radius = vars->inst->def->sphereScale * scale;
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
+        hal_MtxAddTranslation(mtx, convoy->body.frame.pos.x, convoy->body.frame.pos.y, convoy->body.frame.pos.z);
+        convoy->radius = convoy->inst->def->sphereScale * scale;
+        obj->frame = &convoy->body.frame;
+        obj->inst = convoy->inst;
+        convoy->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
         s32 cls = a->side;
-        vars->targetNode = List_Insert(g_ObjLists[0x17 - (cls != 1)], obj);
-        vars->farTicks = 0;
-        vars->hoverPhase = Obj_RandSigned(64.0640640258789f);
-        vars->hoverRate = 1.0f;
+        convoy->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR(cls)], obj);
+        convoy->farTicks = 0;
+        convoy->hoverPhase = Obj_RandSigned(64.0640640258789f);
+        convoy->hoverRate = 1.0f;
         for (s32 i = 0; i < 2; i++) {
-            const ConvoyNodeNames* names = &g_ConvoyNodes[vars->kind];
+            const ConvoyNodeNames* names = &g_ConvoyNodes[convoy->kind];
             if (names->swivel[i] != 0)
-                vars->swivel[i] = Model_FindNode(vars->inst, RE_IMAGE_PTR(names->swivel[i]), &vars->swivelInfo[i]);
+                convoy->swivel[i] = Model_FindNode(convoy->inst, RE_IMAGE_PTR(names->swivel[i]), &convoy->swivelInfo[i]);
             else
-                vars->swivel[i] = NULL;
-            names = &g_ConvoyNodes[vars->kind];
+                convoy->swivel[i] = NULL;
+            names = &g_ConvoyNodes[convoy->kind];
             if (names->barrel[i] != 0)
-                vars->barrel[i] = Model_FindNode(vars->inst, RE_IMAGE_PTR(names->barrel[i]), &vars->barrelInfo[i]);
+                convoy->barrel[i] = Model_FindNode(convoy->inst, RE_IMAGE_PTR(names->barrel[i]), &convoy->barrelInfo[i]);
             else
-                vars->barrel[i] = NULL;
+                convoy->barrel[i] = NULL;
         }
-        vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
+        convoy->sideNode = List_Insert(g_ObjListIds[OBJLIST_GROUND(cls)], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+            convoy->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(cls)], obj);
         else
-            vars->radarNode = 0xffff;
-        AiSys_Create(&vars->ai, sizeof(ConvoyAi), obj, (void*)Convoy_OnAiReset, NULL);
-        block = vars->ai->vars;
+            convoy->radarNode = NODE_NIL;
+        AiSys_Create(&convoy->ai, sizeof(ConvoyAi), obj, (void*)Convoy_OnAiReset, NULL);
+        block = convoy->ai->vars;
         block->turnSoundOn = 0;
-        vars->engineOn = 0;
+        convoy->engineOn = 0;
         const char* pathName = (const char*)a + a->path.name;
         if (pathName[0] != '-') {
-            u8* link = Actor_Find(pathName);
-            if (link == NULL)
+            u8* Spline = Actor_Find(pathName);
+            if (Spline == NULL)
                 Assert_Fail("Spline != NULL", kConvoyFile, 0x429);
-            CraftActor* act = vars->actor;
-            AiMove_StartPathA(vars->ai, link, vars->moveSpeed, act->path.start,
+            CraftActor* act = convoy->actor;
+            AiMove_StartPathA(convoy->ai, Spline, convoy->MoveSpeed, act->path.start,
                               act->path.liftDist, act->path.liftRoll, 0);
-            AiMove_SetVar40(vars->ai, vars->actor->path_a0);
-            AiMove_SetFlags(vars->ai, MOVEF_NOTE_SPEED | MOVEF_NOTE_WAITED | MOVEF_GROUND | MOVEF_GROUND_TILT, 0);
-            Convoy_StartLoopSfx_4c(vars);
+            AiMove_SetVar40(convoy->ai, convoy->actor->path_a0);
+            AiMove_SetFlags(convoy->ai, MOVEF_NOTE_SPEED | MOVEF_NOTE_WAITED | MOVEF_GROUND | MOVEF_GROUND_TILT, 0);
+            Convoy_StartLoopSfx_4c(convoy);
         }
         {
-            const ConvoyShadowInfo* si = &g_ConvoyShadow[vars->kind];
-            vars->shadow = Shadow_Create(si->halfWidth * scale, si->halfLength * scale, si->type);
-            si = &g_ConvoyShadow[vars->kind];
-            vars->shadow->fadeHeight = si->fadeHeight;
-            vars->shadow->offsFwd = si->offsFwd * scale;
-            vars->shadow->heightShift = si->heightShift;
-            vars->shadow->maxAlpha = si->maxAlpha;
+            const ConvoyShadowInfo* si = &g_ConvoyShadow[convoy->kind];
+            convoy->shadow = Shadow_Create(si->halfWidth * scale, si->halfLength * scale, si->type);
+            si = &g_ConvoyShadow[convoy->kind];
+            convoy->shadow->fadeHeight = si->fadeHeight;
+            convoy->shadow->offsFwd = si->offsFwd * scale;
+            convoy->shadow->heightShift = si->heightShift;
+            convoy->shadow->maxAlpha = si->maxAlpha;
         }
-        Sfx_AttachCraftGlows(&block->glows, vars->inst);
+        Sfx_AttachCraftGlows(&block->glows, convoy->inst);
         break;
     }
     case MSG_DESTROY: {
-        ConvoyAi* block = vars->ai->vars;
+        ConvoyAi* block = convoy->ai->vars;
         CraftActor* a;
-        Convoy_StopLoopSfx_A(vars);
-        Convoy_StopLoopSfx_B(vars);
+        Convoy_StopLoopSfx_A(convoy);
+        Convoy_StopLoopSfx_B(convoy);
         Sfx_FreeGlows(&block->glows);
-        if (vars->shadow != NULL)
-            gsys_free(vars->shadow);
-        a = vars->actor;
-        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0, &a->base.destroyed.counter);
-        AiSys_Destroy(&vars->ai);
-        Model_FreeInst(vars->inst);
+        if (convoy->shadow != NULL)
+            gsys_free(convoy->shadow);
+        a = convoy->actor;
+        Ai_OnDestroyed(convoy->ai, Ai_GetHealth(convoy->ai) <= 0, a, 0, &a->base.destroyed.counter);
+        AiSys_Destroy(&convoy->ai);
+        Model_FreeInst(convoy->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        ConvoyAi* block = vars->ai->vars;
-        Convoy_UpdateTimers(vars, dt * 4.0f);
-        switch (vars->state) {
+        ConvoyAi* block = convoy->ai->vars;
+        Convoy_UpdateTimers(convoy, dt * 4.0f);
+        switch (convoy->state) {
         case CONVOY_NEW:
-            vars->state = CONVOY_MOVING;
+            convoy->state = CONVOY_MOVING;
             // fall through
         case CONVOY_MOVING: {
-            CraftActor* a = vars->actor;
-            L3d_CheckZone(&vars->body, dt, a->base.zones);
-            AiMove_Update(vars->ai, dt);
-            Convoy_UpdateSpin(vars, dt);
-            Convoy_UpdateDrawFrames(vars, dt);
-            a = vars->actor;
-            Ai_SelectTarget(vars->ai, a->targetMode1, a->targetMode2, dt);
-            Convoy_UpdateMove(vars, dt);
-            Convoy_UpdateFollowLeader(vars, dt);
+            CraftActor* a = convoy->actor;
+            L3d_CheckZone(&convoy->body, dt, a->base.zones);
+            AiMove_Update(convoy->ai, dt);
+            Convoy_UpdateSpin(convoy, dt);
+            Convoy_UpdateDrawFrames(convoy, dt);
+            a = convoy->actor;
+            Ai_SelectTarget(convoy->ai, a->targetMode1, a->targetMode2, dt);
+            Convoy_UpdateMove(convoy, dt);
+            Convoy_UpdateFollowLeader(convoy, dt);
             break;
         }
         case CONVOY_DYING: {
-            Convoy_UpdateDrawFrames(vars, dt);
-            u8 car = vars->kind;
+            Convoy_UpdateDrawFrames(convoy, dt);
+            u8 car = convoy->kind;
             if (car <= 1) {                               // transport / cargo ship: two fragments per round, front and back
                 s32 pieces = (crt_rand() & 1) + 2;
                 for (s32 i = 0; i < pieces; i++) {
                     HalVec3 pos, vel;
-                    Sfx_RandomConeDir(&pos, &vel, vars->radius / 2.0f, 0x5a, 0, 0);
-                    pos.x = ((vars->body.frame.fwd.x * vars->radius) / 1.5f + vars->body.frame.pos.x) + pos.x;
-                    pos.y = ((vars->body.frame.fwd.y * vars->radius) / 1.5f + vars->body.frame.pos.y) + pos.y;
-                    pos.z = ((vars->body.frame.fwd.z * vars->radius) / 1.5f + vars->body.frame.pos.z) + pos.z;
+                    Sfx_RandomConeDir(&pos, &vel, convoy->radius / 2.0f, 0x5a, 0, 0);
+                    pos.x = ((convoy->body.frame.fwd.x * convoy->radius) / 1.5f + convoy->body.frame.pos.x) + pos.x;
+                    pos.y = ((convoy->body.frame.fwd.y * convoy->radius) / 1.5f + convoy->body.frame.pos.y) + pos.y;
+                    pos.z = ((convoy->body.frame.fwd.z * convoy->radius) / 1.5f + convoy->body.frame.pos.z) + pos.z;
                     Sfx_RandomRange(&vel.x, 3.0f, 4.0f);
                     Sfx_SpawnDebris(&pos, &vel, 30.0f, 0.8f, 0.3f);
-                    Sfx_RandomConeDir(&pos, &vel, vars->radius / 2.0f, 0x5a, 0, 0);
-                    pos.x = (vars->body.frame.pos.x - ((vars->body.frame.fwd.x * vars->radius) / 1.5f)) + pos.x;
-                    pos.y = (vars->body.frame.pos.y - ((vars->body.frame.fwd.y * vars->radius) / 1.5f)) + pos.y;
-                    pos.z = (vars->body.frame.pos.z - ((vars->body.frame.fwd.z * vars->radius) / 1.5f)) + pos.z;
+                    Sfx_RandomConeDir(&pos, &vel, convoy->radius / 2.0f, 0x5a, 0, 0);
+                    pos.x = (convoy->body.frame.pos.x - ((convoy->body.frame.fwd.x * convoy->radius) / 1.5f)) + pos.x;
+                    pos.y = (convoy->body.frame.pos.y - ((convoy->body.frame.fwd.y * convoy->radius) / 1.5f)) + pos.y;
+                    pos.z = (convoy->body.frame.pos.z - ((convoy->body.frame.fwd.z * convoy->radius) / 1.5f)) + pos.z;
                     Sfx_RandomRange(&vel.x, 3.0f, 4.0f);
                     Sfx_SpawnDebris(&pos, &vel, 30.0f, 0.8f, 0.3f);
                 }
-                Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, -1, 1.0f, 0.7f, 1.2f, 0.5f);
+                Sfx_SpawnSmokeEmitter(&convoy->body.frame.pos, -1, 1.0f, 0.7f, 1.2f, 0.5f);
                 ObjBody sw;
-                sw = vars->body;
-                sw.vel.x = vars->radius * 0.4f;
-                sw.vel.y = vars->radius * 0.4f;
-                sw.vel.z = vars->radius * 0.9f;
-                Sfx_SpawnShockwave(2, &sw, NULL, vars->radius * 1.0f, vars->radius * 1.5f, 0.35f);
-                Shadow_CreateObject(&vars->body.frame, g_ConvoyShadow[vars->kind].halfWidth * vars->scale * 4.0f,
-                                    g_ConvoyShadow[vars->kind].halfLength * vars->scale * 1.5f, 0xc);
+                sw = convoy->body;
+                sw.vel.x = convoy->radius * 0.4f;
+                sw.vel.y = convoy->radius * 0.4f;
+                sw.vel.z = convoy->radius * 0.9f;
+                Sfx_SpawnShockwave(2, &sw, NULL, convoy->radius * 1.0f, convoy->radius * 1.5f, 0.35f);
+                Shadow_CreateObject(&convoy->body.frame, g_ConvoyShadow[convoy->kind].halfWidth * convoy->scale * 4.0f,
+                                    g_ConvoyShadow[convoy->kind].halfLength * convoy->scale * 1.5f, SHADOW_BURN);
             } else {                                      // combat ship
                 s32 pieces = crt_rand() % 3 + 3;
                 for (s32 i = 0; i < pieces; i++) {
                     HalVec3 pos, vel;
-                    Sfx_RandomConeDir(&pos, &vel, vars->radius / 2.0f, 0x5a, 0, 0);
-                    pos.x = pos.x + vars->body.frame.pos.x;
-                    pos.y = pos.y + vars->body.frame.pos.y;
-                    pos.z = pos.z + vars->body.frame.pos.z;
+                    Sfx_RandomConeDir(&pos, &vel, convoy->radius / 2.0f, 0x5a, 0, 0);
+                    pos.x = pos.x + convoy->body.frame.pos.x;
+                    pos.y = pos.y + convoy->body.frame.pos.y;
+                    pos.z = pos.z + convoy->body.frame.pos.z;
                     Sfx_RandomRange(&vel.x, 3.0f, 4.0f);
                     Sfx_SpawnDebris(&pos, &vel, 30.0f, 0.8f, 0.3f);
                 }
-                Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, -1, 1.0f, 0.7f, 1.2f, 0.5f);
+                Sfx_SpawnSmokeEmitter(&convoy->body.frame.pos, -1, 1.0f, 0.7f, 1.2f, 0.5f);
                 ObjBody sw;
-                sw = vars->body;
-                sw.vel.x = vars->radius * 0.8f;
-                sw.vel.y = vars->radius * 0.4f;
-                sw.vel.z = vars->radius * 0.8f;
-                Sfx_SpawnShockwave(2, &sw, NULL, vars->radius * 1.0f, vars->radius * 1.5f, 0.35f);
-                Shadow_CreateObject(&vars->body.frame, g_ConvoyShadow[vars->kind].halfWidth * vars->scale * 2.5f,
-                                    g_ConvoyShadow[vars->kind].halfLength * vars->scale * 1.5f, 0xc);
+                sw = convoy->body;
+                sw.vel.x = convoy->radius * 0.8f;
+                sw.vel.y = convoy->radius * 0.4f;
+                sw.vel.z = convoy->radius * 0.8f;
+                Sfx_SpawnShockwave(2, &sw, NULL, convoy->radius * 1.0f, convoy->radius * 1.5f, 0.35f);
+                Shadow_CreateObject(&convoy->body.frame, g_ConvoyShadow[convoy->kind].halfWidth * convoy->scale * 2.5f,
+                                    g_ConvoyShadow[convoy->kind].halfLength * convoy->scale * 1.5f, SHADOW_BURN);
             }
-            Explosion_Spawn(&vars->body.frame.pos, vars->radius * 5.0f);
-            Convoy_PlaySfx_21_22(vars);
+            Explosion_Spawn(&convoy->body.frame.pos, convoy->radius * 5.0f);
+            Convoy_PlaySfx_21_22(convoy);
             Obj_Delete(obj->id);
             return 1;
         }
         default: break;
         }
-        if (L3d_IsNearViewer(&vars->body.frame.pos) != 0 || vars->actor->removeWhenFar == 0) {
-            vars->farTicks = 0;
+        if (L3d_IsNearViewer(&convoy->body.frame.pos) != 0 || convoy->actor->removeWhenFar == 0) {
+            convoy->farTicks = 0;
         } else {
-            vars->farTicks = (u8)vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {
+            convoy->farTicks = (u8)convoy->farTicks + g_FrameTicks;
+            if (convoy->farTicks > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(vars->ai);
+        Ai_DeleteIfOwned(convoy->ai);
         if (block->glows.type != 0xff)
-            Sfx_AnimateGlows(&block->glows, vars->inst, *(f32*)data);
+            Sfx_AnimateGlows(&block->glows, convoy->inst, *(f32*)data);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        ConvoyAi* block = vars->ai->vars;
+        ConvoyAi* block = convoy->ai->vars;
         if (block->turnSoundOn != 0)
-            snd3d_SetEmitter(&block->turnSound, &vars->body.frame.pos, &vars->body.vel, 0x7f);
-        if (vars->engineOn != 0)
-            snd3d_SetEmitter(&vars->engine, &vars->body.frame.pos, &vars->body.vel, 0x7f);
-        if (Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius) != 0 && block->glows.type != 0xff)
-            Sfx_DrawGlows(&block->glows, vars->inst, (u8*)data);
-        if (vars->shadow != NULL)
-            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &vars->body.frame, vars->shadow);
+            snd3d_SetEmitter(&block->turnSound, &convoy->body.frame.pos, &convoy->body.vel, 0x7f);
+        if (convoy->engineOn != 0)
+            snd3d_SetEmitter(&convoy->engine, &convoy->body.frame.pos, &convoy->body.vel, 0x7f);
+        if (Model_Draw(args->view, convoy->inst, &convoy->body.frame, convoy->radius) != 0 && block->glows.type != 0xff)
+            Sfx_DrawGlows(&block->glows, convoy->inst, (u8*)data);
+        if (convoy->shadow != NULL)
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &convoy->body.frame, convoy->shadow);
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = data;
-        AiRec* ai = vars->ai;
+        AiRec* ai = convoy->ai;
         if (Ai_GetHealth(ai) > 0) {
             Sfx_SpawnImpactByType((u8*)data);
-            Convoy_PlaySfx_2a(vars);
-            if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
+            Convoy_PlaySfx_2a(convoy);
+            if (Ai_GetMode(ai) == SIDE_ENEMY && g_InFrontend == 0)
                 Speech_Stub(0x1f4);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
                 CraftActor* a;
-                vars->state = CONVOY_DYING;
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->targetNode, obj);
-                Node_Remove(vars->sideNode, obj);
-                if (vars->radarNode != 0xffff)
-                    Node_Remove(vars->radarNode, obj);
-                List_Insert(g_ObjLists[10], obj);
-                a = vars->actor;
+                convoy->state = CONVOY_DYING;
+                Node_Remove(convoy->objNode, obj);
+                Node_Remove(convoy->targetNode, obj);
+                Node_Remove(convoy->sideNode, obj);
+                if (convoy->radarNode != NODE_NIL)
+                    Node_Remove(convoy->radarNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+                a = convoy->actor;
                 Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Ai_ClearTarget(ai);
                 Obj_SetFlag10(obj);
-                Convoy_StopLoopSfx_A(vars);
-                Convoy_StopLoopSfx_B(vars);
-            } else if (hit->shooterId != 0xffff && Ai_GetMode(ai) == 0 && hit->shooterId == (Player_GetObjId(0) & 0xffff) &&
-                       g_ConvoyComplainTime < g_ConvoyMissionTime) {   // the player hit a friendly: complain at most every 20 s
-                g_ConvoyComplainTime = g_ConvoyMissionTime + 20.0f;
+                Convoy_StopLoopSfx_A(convoy);
+                Convoy_StopLoopSfx_B(convoy);
+            } else if (hit->shooterId != NODE_NIL && Ai_GetMode(ai) == SIDE_FRIEND && hit->shooterId == (Player_GetObjId(0) & 0xffff) &&
+                       g_ConvoyComplainTime < g_MissionTime) {   // the player hit a friendly: complain at most every 20 s
+                g_ConvoyComplainTime = g_MissionTime + 20.0f;
                 Speech_Queue(0x217, 0x73, 0, 0);
             }
         }
@@ -668,12 +666,12 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
-    case 9: {
+    case MSG_NOTE: {
         ActorNote* note = data;
-        AiRec* ai = vars->ai;
+        AiRec* ai = convoy->ai;
         switch (note->kind) {
         case NOTE_PATH_WAIT:
             AiMove_SetPathParams(ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
@@ -681,14 +679,14 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
         case NOTE_SIDE:
             if (Ai_GetHealth(ai) > 0) {
                 u32 side = note->side;
-                Node_Remove(vars->targetNode, obj);
-                vars->targetNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-                Node_Remove(vars->sideNode, obj);
-                vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
-                if (vars->radarNode != 0xffff) {
-                    Node_Remove(vars->radarNode, obj);
-                    if (vars->actor->inRadarList != 0)
-                        vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+                Node_Remove(convoy->targetNode, obj);
+                convoy->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR(side)], obj);
+                Node_Remove(convoy->sideNode, obj);
+                convoy->sideNode = List_Insert(g_ObjListIds[OBJLIST_GROUND(side)], obj);
+                if (convoy->radarNode != NODE_NIL) {
+                    Node_Remove(convoy->radarNode, obj);
+                    if (convoy->actor->inRadarList != 0)
+                        convoy->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(side)], obj);
                 }
                 Ai_SetMode(ai, (s16)side);
             }

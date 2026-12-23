@@ -6,6 +6,8 @@
 
 #define g_radioScriptLine RE_ARRAY(0x0066DA48, char)
 #define g_radioWord RE_ARRAY(0x0066C6C0, char)
+#define g_radioDefTextColor RE_GLOBAL(0x0061424C, s32)   // colours of a new radio button: white
+#define g_radioDefTextBack  RE_GLOBAL(0x00614250, s32)   // ... black
 #define RADIO_FILE "D:\\Scoundrel\\Code\\Fett\\source\\O_radio.c"
 
 // 004f9c88
@@ -15,8 +17,8 @@ s32 __cdecl FettRadio_Create(FettObject **out)
     if (r != 0)
         return r;
     FettRadio *self = (FettRadio *)*out;
-    self->textColor = RE_GLOBAL(0x0061424C, s32);
-    self->textBack = RE_GLOBAL(0x00614250, s32);
+    self->textColor = g_radioDefTextColor;
+    self->textBack = g_radioDefTextBack;
     self->borderColor = -1;
     self->borderGap = 1;
     Crt_Strcpy(self->onText, "On");

@@ -4,22 +4,14 @@
 #include "re/hook.h"
 #include "gsys/base.h"
 #include "frontend/cheats.h"
+#include "main/game.h"
 
 #include <string.h>
 
 RE_FUNC(0x004D9F40, u8, __cdecl, PcRegistry_ReadValue, (u8* buf, const char* name, u32 size));
 
-#define g_ShellLeave      RE_GLOBAL(0x00703529, u8)   // leave the front end loop
-#define g_ShellQuitToggle RE_GLOBAL(0x0070352A, u8)
-#define g_ShellExit       RE_GLOBAL(0x00703564, u8)
-#define g_ShellResult     RE_GLOBAL(0x00605464, u16)  // FettMain_FruteLoop result
-#define g_ShellQuitState  RE_GLOBAL(0x00653004, u8)   // 3 = quit confirmed
-#define g_VideoModeCount  RE_GLOBAL(0x00703DBC, u32)
 #define g_VideoDeviceName RE_ARRAY(0x00652FB0, char)  // registry VDEVICE, 64 bytes
 #define g_ReadVdevice     RE_GLOBAL(0x0060359C, u8)   // 1 until the registry was read
-#define g_ProgressFlags   RE_GLOBAL(0x00704248, u32)  // GameInfo.progressFlags
-#define g_PasscodeTexts   RE_ARRAY(0x00703624, char)  // 35 entries of 11 bytes
-#define g_PasscodeMask    RE_ARRAY(0x00704248, u32)
 
 // 004dbb95: registry VDEVICE, read once on first use.
 char* __cdecl Shell_GetVideoDeviceName()
@@ -56,7 +48,7 @@ u32 __cdecl Passcode_GetText(s32 index, char* out)
     int found = 0;
     int bit = 0;
     while (bit < 0x23 && found <= index) {
-        if (g_PasscodeMask[bit >> 5] & (1u << (bit & 0x1f)))
+        if ((&g_GameInfo.progressFlags)[bit >> 5] & (1u << (bit & 0x1f)))
             found++;
         bit++;
     }
@@ -129,7 +121,7 @@ s32 __cdecl Shell_RequestResult12()
     g_ShellResult = 12;
     g_ShellQuitToggle = 0;
     g_ShellLeave = 1;
-    if ((g_ProgressFlags & CHEAT_BIT(CHEAT_CONCERT_HALL)) || (g_ProgressFlags & CHEAT_BIT(CHEAT_MOVIES)))
+    if ((g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CONCERT_HALL)) || (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_MOVIES)))
         g_ShellResult = 11;
     return 0;
 }

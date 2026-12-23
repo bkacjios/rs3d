@@ -27,21 +27,18 @@ RE_FUNC(0x004C9973, s32, __cdecl, World_LineOfSight, (HalVec3* from, HalVec3* de
 RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* view, HalMatrix* m, HalVec3* center, f32 radius, f32* out));
 RE_FUNC(0x005685B0, void, __thiscall, hal_MtxSetTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
 
-#define g_shadowMaterials      RE_ARRAY(0x00704CA0, s16)   // material per shadow type (0..15), -1 = not loaded
 #define g_shadowPolyTemplate   RE_ARRAY(0x005FB2B8, u8)    // four 0x28 byte quads
 #define g_shadowLosChecks      RE_GLOBAL(0x0064BD0C, u16) // line of sight tests done in frame g_shadowLosFrame
 #define g_shadowLosFrame       RE_GLOBAL(0x0064BD10, u32)
-#define g_RenderFrameCount     RE_GLOBAL(0x00704FE4, u32)
-#define g_heightCache          RE_ARRAY(0x007064A4, u8)
-#define SHADOW_LIST_OBJECT     RE_GLOBAL(0x007071D4, u16)
-#define SHADOW_LIST_DECAL      RE_GLOBAL(0x007071B4, u16)
+#define SHADOW_LIST_OBJECT     g_ObjListIds[0x1a]
+#define SHADOW_LIST_DECAL      g_ObjListIds[0x0a]
 
-#define SHADOW_CALL_HEIGHT(x, z) World_GetHeight((x), (z), g_heightCache, NULL)
+#define SHADOW_CALL_HEIGHT(x, z) World_GetHeight((x), (z), g_HeightCache, NULL)
 
 // The height query returns on the x87 stack; the original stores it as a 32-bit float before using it.
 static f32 Shadow_Height(f32 x, f32 z)
 {
-    volatile f32 h = World_GetHeight(x, z, g_heightCache, NULL);
+    volatile f32 h = World_GetHeight(x, z, g_HeightCache, NULL);
     return h;
 }
 
@@ -65,7 +62,7 @@ typedef struct ShadowDecalParams {
 // not loaded yet. Types 9..12 are always loaded together with it.
 void Shadow_LoadMaterial(int type)
 {
-    if ((u16)g_shadowMaterials[type] != 0xffff)
+    if ((u16)g_ShadowMaterials[type] != HAL_MATERR)
         return;
     BitmapRes* bundle = Data_Load("pl_crafts/shadows_TM");
     do {
@@ -78,15 +75,15 @@ void Shadow_LoadMaterial(int type)
         HalMaterial tmpl;
         tmpl.flags = HALMATF_TEXTURED;
         tmpl.name[0] = '\0';
-        g_shadowMaterials[type] = (s16)hal_MaterialCreateAuto(&tmpl, tex, 1);
-        type = 9;
-        if ((u16)g_shadowMaterials[9] != 0xffff) {
-            type = 10;
-            if ((u16)g_shadowMaterials[10] != 0xffff) {
-                type = 11;
-                if ((u16)g_shadowMaterials[11] != 0xffff) {
-                    type = 12;
-                    if ((u16)g_shadowMaterials[12] != 0xffff)
+        g_ShadowMaterials[type] = (s16)hal_MaterialCreateAuto(&tmpl, tex, 1);
+        type = SHADOW_FLYER;
+        if ((u16)g_ShadowMaterials[SHADOW_FLYER] != HAL_MATERR) {
+            type = SHADOW_BLOB;
+            if ((u16)g_ShadowMaterials[SHADOW_BLOB] != HAL_MATERR) {
+                type = SHADOW_BOX;
+                if ((u16)g_ShadowMaterials[SHADOW_BOX] != HAL_MATERR) {
+                    type = SHADOW_BURN;
+                    if ((u16)g_ShadowMaterials[SHADOW_BURN] != HAL_MATERR)
                         break;
                 }
             }
@@ -111,7 +108,8 @@ void Shadow_InitGeometry(Shadow* sh, f32 uScale, f32 vScale, u16 material)
     sh->hal.obj.prev = NULL;
     sh->hal.obj.next = NULL;
     sh->hal.obj.source = NULL;
-    sh->hal.obj.flags = 0x02960001;
+    sh->hal.obj.flags = HALOBJ_FLOAT_VERTS | HALOBJ_NOZTEST | HALOBJ_NOZWRITE | HALOBJ_UNLIT | HALOBJ_QUALITY(2) |
+                       HALOBJ_QUALITY_B(1);
     sh->hal.obj.fogDist = 0.0f;
     sh->hal.obj.lights = NULL;
     sh->hal.obj.numVerts = 9;
@@ -129,7 +127,7 @@ void Shadow_InitGeometry(Shadow* sh, f32 uScale, f32 vScale, u16 material)
         sh->polys[i].pad08 = 0;
         sh->polys[i].material = material;
     }
-    if (material == (u16)g_shadowMaterials[5] || material == (u16)g_shadowMaterials[12]) {
+    if (material == (u16)g_ShadowMaterials[SHADOW_FALCON] || material == (u16)g_ShadowMaterials[SHADOW_BURN]) {
         sh->polys[3].uv[1][0] = 0x800;
         sh->polys[3].uv[0][0] = 0x800;
         sh->polys[2].uv[3][0] = 0x800;
@@ -150,21 +148,21 @@ RE_HOOK(0x00487927, Shadow_InitGeometry);
 // shift 0.5, fade height 2.0, full alpha.
 static Shadow* GroundShadow_Create(f32 halfWidth, f32 halfLength, u32 type)
 {
-    Shadow* sh = gsys_malloc(sizeof(Shadow), 0);
-    if (!sh)
+    Shadow* sv = gsys_malloc(sizeof(Shadow), 0);
+    if (!sv)
         hal_AssertFail("sv != NULL", kShadowFile, 0xe8);
     Shadow_LoadMaterial(type & 0xffff & 0xf);
-    Shadow_InitGeometry(sh, 1.0f, 1.0f, (u16)g_shadowMaterials[type & 0xffff & 0xf]);
-    sh->halfWidth = halfWidth;
-    sh->halfLength = halfLength;
-    sh->offsFwd = 0.0f;
-    sh->offsSide = 0.0f;
-    sh->fadeHeight = 2.0f;
-    sh->maxAlpha = 1.0f;
-    sh->heightShift = 0.5f;
-    sh->losTimer = 0;
-    sh->alpha = 0xff;
-    return sh;
+    Shadow_InitGeometry(sv, 1.0f, 1.0f, (u16)g_ShadowMaterials[type & 0xffff & 0xf]);
+    sv->halfWidth = halfWidth;
+    sv->halfLength = halfLength;
+    sv->offsFwd = 0.0f;
+    sv->offsSide = 0.0f;
+    sv->fadeHeight = 2.0f;
+    sv->maxAlpha = 1.0f;
+    sv->heightShift = 0.5f;
+    sv->losTimer = 0;
+    sv->alpha = 0xff;
+    return sv;
 }
 RE_HOOK(0x0048785B, GroundShadow_Create);
 
@@ -264,7 +262,7 @@ void Shadow_Draw(HalNode** renderList, void* view, ShadowFrame* frame, Shadow* s
         long double crossZ = (long double)frame->up[0] * frame->fwd[1] - (long double)frame->up[1] * frame->fwd[0];
         pos.z = (f32)(az + crossZ * side);
         pos.y = Shadow_Height(pos.x, pos.z);
-        HalVec3* light = &g_WorldMap.sun[0]->pos;   // its direction
+        HalVec3* light = &world_hmap.sun[0]->pos;   // its direction
         t = (f32)(((long double)pos.y - frame->pos[1]) * sh->heightShift);
         pos.x = (f32)((long double)light->x * t + pos.x);
         pos.z = (f32)((long double)light->z * t + pos.z);
@@ -283,7 +281,7 @@ void Shadow_Draw(HalNode** renderList, void* view, ShadowFrame* frame, Shadow* s
             delta.x = (f32)((long double)g_Viewports[0].camera->view.t.x - pos.x);
             delta.y = (f32)((long double)g_Viewports[0].camera->view.t.y - pos.y);
             delta.z = (f32)((long double)g_Viewports[0].camera->view.t.z - pos.z);
-            if (World_LineOfSight(&pos, &delta, g_heightCache, NULL)) {
+            if (World_LineOfSight(&pos, &delta, g_HeightCache, NULL)) {
                 int a = sh->alpha;
                 sh->alpha = (s16)-(a < 0 ? -a : a);
             } else if (sh->alpha < 1) {
@@ -334,8 +332,8 @@ RE_HOOK(0x00487B58, Shadow_Draw);
 // ShadowObjVars.
 int Shadow_ObjectHandler(GameObj* obj, s16 msg, void* data)
 {
-    ShadowObjVars* vars = obj->mem;
-    if (msg == 1) {
+    ShadowObjVars* vars = obj->data;
+    if (msg == MSG_CREATE) {
         ShadowObjectParams* in = data;
         Shadow* sh = GroundShadow_Create(in->halfWidth, in->halfLength, in->type);
         vars->shadow = sh;
@@ -346,14 +344,14 @@ int Shadow_ObjectHandler(GameObj* obj, s16 msg, void* data)
         sh->heightShift = 0.0f;
         sh->fadeHeight = 100.0f;
         Shadow_Draw(NULL, NULL, in->frame, sh);
-        sh->hal.obj.flags = (sh->hal.obj.flags & 0xf1ffffff) | 0x8000000;
+        sh->hal.obj.flags = (sh->hal.obj.flags & ~HALOBJ_QUALITY_B_MASK) | HALOBJ_QUALITY_B(4);
         vars->pos[0] = sh->hal.node.local.t.x;
         vars->pos[1] = sh->hal.node.local.t.y;
         vars->pos[2] = sh->hal.node.local.t.z;
         List_Insert(SHADOW_LIST_OBJECT, obj);
-    } else if (msg == 2) {
+    } else if (msg == MSG_DESTROY) {
         gsys_free(vars->shadow);
-    } else if (msg == 4) {
+    } else if (msg == MSG_DRAW) {
         if (!L3d_IsNearViewer((HalVec3*)vars->pos)) {
             Obj_Delete(obj->id);
             return 1;
@@ -369,9 +367,9 @@ RE_HOOK(0x0048848F, Shadow_ObjectHandler);
 // per second). On create the decal is laid flat at (x, terrain, z) facing +z.
 int Shadow_DecalHandler(GameObj* obj, u32 msg, void* data)
 {
-    ShadowObjVars* vars = obj->mem;
+    ShadowObjVars* vars = obj->data;
     switch (msg & 0xffff) {
-    case 1: {
+    case MSG_CREATE: {
         vars->fade = 1.0f;
         ShadowDecalParams* in = data;
         Shadow* sh = GroundShadow_Create(in->halfWidth, in->halfLength, in->type);
@@ -385,17 +383,17 @@ int Shadow_DecalHandler(GameObj* obj, u32 msg, void* data)
         sh->fadeHeight = 100.0f;
         ShadowFrame frame = {{in->x, 0.0f, in->z}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}};
         Shadow_Draw(NULL, NULL, &frame, sh);
-        sh->hal.obj.flags = (sh->hal.obj.flags & 0xf1ffffff) | 0x8000000;
+        sh->hal.obj.flags = (sh->hal.obj.flags & ~HALOBJ_QUALITY_B_MASK) | HALOBJ_QUALITY_B(4);
         vars->pos[0] = sh->hal.node.local.t.x;
         vars->pos[1] = sh->hal.node.local.t.y;
         vars->pos[2] = sh->hal.node.local.t.z;
         List_Insert(SHADOW_LIST_DECAL, obj);
         break;
     }
-    case 2:
+    case MSG_DESTROY:
         gsys_free(vars->shadow);
         break;
-    case 3:
+    case MSG_UPDATE:
         vars->fade = (f32)((long double)vars->fade - (long double)0.5f * *(f32*)data);
         if (vars->fade <= 0.0f) {
             Obj_Delete(obj->id);
@@ -403,7 +401,7 @@ int Shadow_DecalHandler(GameObj* obj, u32 msg, void* data)
         }
         vars->shadow->maxAlpha = vars->fade;
         break;
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* d = data;
         Shadow_Draw(d->drawList[VPLIST_SECOND], d->view, NULL, vars->shadow);
         break;

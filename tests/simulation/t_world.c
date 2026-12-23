@@ -44,14 +44,14 @@ typedef struct{void(__cdecl*init)(s32);void(__cdecl*upd)(f32);HeightPatch*(__cde
 Api O={(void*)0x4d7be6,(void*)0x4d92a3,(void*)0x4d5543,(void*)0x4d4fc6},N={World_Init,Water_Update,World_Draw,World_Handler};
 static long nt,nn;
 static void run(Api*a,int lev,uint32_t seed,int steps){ rs=seed; H=1; nt=nn=0;
-  g_CurrentLevel=lev; *(u8*)0x7041cf=seed%4==3; *(u32*)0x70423c=seed%3==0?0x10000000:0; *(u32*)0x704240=0;
+  g_CurrentLevelId=lev; *(u8*)0x7041cf=seed%4==3; *(u32*)0x70423c=seed%3==0?0x10000000:0; *(u32*)0x704240=0;
   wdepth=seed%3==1||lev==10?-1:1+rnd()%100; wamp=rnd()%9;
   {int q=rnd()%4; a->init(q==0?40:q==1?150:1000); if(q==2)g_WorldMaxTiles=9;};
   u8*cam=h_malloc(0x100,0); memset(cam,0,0x100); g_ViewCamera=(void*)cam; f32*m=(f32*)(cam+0x28);
   HalView*v=h_malloc(0x100,0); memset(v,0,0x100);
   GameObj*ob=h_malloc(64,0); memset(ob,0,64); HalNode*root=h_malloc(0x4c,0); memset(root,0,0x4c); HalNode**hd=h_malloc(16,0); *hd=root; DrawMsgArgs*msg=h_malloc(sizeof*msg,0); memset(msg,0,sizeof*msg); msg->view=v; msg->drawList[VPLIST_SECOND]=hd;
   a->handler(ob,1,0);
-  WorldMap*w=&g_WorldMap; HeightPatch**far=h_malloc(16,0);
+  WorldMap*w=&world_hmap; HeightPatch**far=h_malloc(16,0);
   for(int s=0;s<steps;s++){ *(u32*)0x704fe4=s;
     if(s%6<3){ float y=frnd(-3.2f,3.2f),p=frnd(-1.2f,1.2f); if(rnd()%5==0)p*=1.3f; if(rnd()%7==0){y=0;p=0;}
     float cy=cosf(y),sy=sinf(y),cp=cosf(p),sp=sinf(p); f32 R[9]={cy,sy*sp,sy*cp, 0,cp,-sp, -sy,cy*sp,cy*cp}; memcpy(m,R,36); }

@@ -52,7 +52,7 @@ RE_HOOK(0x0055984E, Dlg_StringProc);
 s32 __cdecl Dlg_ChooserProc(void *win, s32 msg, s32 a, intptr_t b)
 {
     if (msg == 5)
-        RE_GLOBAL(0x006CFC90, s32) = b;
+        g_dlgChosen = b;
     return 2;
 }
 RE_HOOK(0x0055A1D3, Dlg_ChooserProc);

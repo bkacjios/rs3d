@@ -6,11 +6,7 @@
 #include "dx_glue/d3d.h"
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
-#define g_halWidth     RE_GLOBAL(0x007907e0, s16)
-#define g_halHeight    RE_GLOBAL(0x007907e2, s16)
-#define g_halBorderTop RE_GLOBAL(0x007907e4, s16)
 #define g_clipMatrix   RE_ARRAY(0x006d18b0, f32)          // 4x4 row-major, built by DLOP_LOAD_MATRIX
-#define g_d3dTriCount  RE_GLOBAL(0x0073d7b4, u32)          // triangles submitted (stats)
 #define g_rectVerts    RE_ARRAY(0x006d18f8, D3DTLVERTEX)   // [4] scratch for DrawRect2D
 #define g_triVerts     RE_ARRAY(0x006d1520, D3DTLVERTEX)   // [4] scratch for DrawTriangle/DrawQuad
 #define g_clipTri      RE_ARRAY(0x006d1978, u32)           // [3] vertex indices handed to d3d_ClipTriangle
@@ -203,7 +199,7 @@ RE_HOOK(0x00579A30, d3d_DrawRect2D);
 // OpTriG passes 1, the flat ops 0.)
 void __fastcall d3d_DrawTriangle(u32 i0, u32 i1, u32 i2, u8 textured, u8 gouraud)
 {
-    g_d3dTriCount++;
+    g_halTriCount++;
     i0 &= 0xffff;
     i1 &= 0xffff;
     i2 &= 0xffff;
@@ -341,7 +337,7 @@ RE_HOOK(0x0057A7E0, d3d_OpTriFT);
 // triangles (i0,i1,i2) and (i0,i2,i3). The triangle counter advances by 2.
 void __fastcall d3d_DrawQuad(u32 i0, u32 i1, u32 i2, u32 i3, u8 textured, u8 gouraud)
 {
-    g_d3dTriCount += 2;
+    g_halTriCount += 2;
     i0 &= 0xffff;
     i1 &= 0xffff;
     i2 &= 0xffff;

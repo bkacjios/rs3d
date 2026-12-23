@@ -61,15 +61,15 @@ void __cdecl T16_FireLasers(T16Vars* vars, u32 gun)
     CraftVars* cv = Player_Craft(vars->player);
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
-    s32 id = Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9E30))), 1, 12.5f, cv->damageScale);
+    s32 id = Weapon_Fire(SHOT_LASER, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9E30))), 1, 12.5f, cv->damageScale);
     struct {
         u16 kind;          // 1
         u8 unk_02[0x16];   // left uninitialised by the original
         f32 value;         // +0x18 0.7
     } m;
-    m.kind = 1;
+    m.kind = SHOTMOD_DAMAGE;
     m.value = 0.7f;
-    msg_SendToList((u16)id, 10, &m);
+    msg_SendToList((u16)id, MSG_MODIFY_SHOT, &m);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(NULL, &shot.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x31, 0x64, 0x32);
 }
@@ -107,7 +107,7 @@ static const CraftTuning kT16Tuning = {
 // 0x0041c780: T-16 setup: tuning, shields 80, throttle 1.875 .. 6.0.
 void __cdecl T16_Init(T16Vars* vars, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 7, 80);
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, CRAFT_T16, 80);
     Craft_ApplyTuning(cv, &kT16Tuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);

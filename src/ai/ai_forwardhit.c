@@ -21,7 +21,7 @@ s32 __cdecl Ai_ForwardHit(GameObj* obj, const HitForward* rec)
         return 0;
     ObjHitMsg msg;
     msg.sourceId = -1;
-    msg.type = 7;
+    msg.type = SHOT_NONE;
     msg.damage = *rec->damage;
     msg.pos = NULL;
     msg_SendToList(rec->receivers, MSG_HIT, &msg);

@@ -21,9 +21,7 @@ RE_FUNC(0x00594A6A, void, __fastcall, sndSeqStop, (u32 seqId));
 RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
 RE_FUNC(0x00593722, void, __fastcall, sndVolume2, (u8 vol, u16 timeMs, u8 group));
 
-#define g_sndActive       RE_GLOBAL(0x006E1940, u8)
 RE_VAR(0x007C3B80, u8*[16], g_groupStack);
-#define g_groupStackDepth RE_GLOBAL(0x007C3BC0, s16)
 RE_VAR(0x0064AE70, void *, g_sndSamp);
 RE_VAR(0x00707A8C, void *, g_sndProj);
 #define g_sndProj_bytes RE_VIEW(u8 *, g_sndProj)

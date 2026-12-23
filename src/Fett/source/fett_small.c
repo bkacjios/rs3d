@@ -12,6 +12,9 @@
 typedef struct FettObject FettObject;
 RE_VAR(0x0066C540, FettObject *, g_navmapObj);
 RE_VAR_DEF(0x0066C540, 0x4, FettObject *, g_navmapObj);
+#define g_linkLastHandle       RE_GLOBAL(0x00669A14, s32)   // last handle given out by FettObject_Fn4f1e90 for the links of an object
+#define k_strObjectModuleUnpub RE_ARRAY(0x0060E32C, char)   // "LECMODULE=swe_object"
+#define k_strDebugModuleUnpub  RE_ARRAY(0x0060EC6C, char)   // "LECMODULE=swe_debug"
 
 // ---- originals still called by address ---------------------------------------------------------
 RE_FUNC(0x004E8D94, u8, __cdecl, KbdMod_GetKeyState, (s32 scan));
@@ -157,9 +160,9 @@ RE_VAR(0x00659990, FettObject *, g_hilite);
 typedef struct GuiWindow GuiWindow;
 RE_VAR(0x0072B530, GuiWindow *, g_guiFocus);
 
-s32 __cdecl FettObject_Unregister(void) { return g_objectHost->Unpublish(RE_ARRAY(0x0060E32C, char)); }   // 004ec7bd
+s32 __cdecl FettObject_Unregister(void) { return g_objectHost->Unpublish(k_strObjectModuleUnpub); }   // 004ec7bd
 RE_HOOK(0x004EC7BD, FettObject_Unregister);
-s32 __cdecl FettDebug_Unregister(void) { return g_dbgHost->Unpublish(RE_ARRAY(0x0060EC6C, char)); }     // 004f26dd
+s32 __cdecl FettDebug_Unregister(void) { return g_dbgHost->Unpublish(k_strDebugModuleUnpub); }     // 004f26dd
 RE_HOOK(0x004F26DD, FettDebug_Unregister);
 
 s32 __cdecl FettObject_Startup(void) { return FettObject_EnumerateClasses(); }   // 004ec7d2
@@ -178,25 +181,25 @@ RE_HOOK(0x004EF0B3, obj_ObjectGetCurrent);
 void *__cdecl obj_ObjectGetHilite(void) { return g_hilite; }    // 004ef0bd
 RE_HOOK(0x004EF0BD, obj_ObjectGetHilite);
 
-void __cdecl FettLink_DebugSetFlags(u32 flags) { RE_GLOBAL(0x00669A10, u32) = flags; }   // 004f2696
+void __cdecl FettLink_DebugSetFlags(u32 flags) { g_linkDebugFlags = flags; }   // 004f2696
 RE_HOOK(0x004F2696, FettLink_DebugSetFlags);
-u32 __cdecl FettLink_DebugGetFlags(void) { return RE_GLOBAL(0x00669A10, u32); }          // 004f26a3
+u32 __cdecl FettLink_DebugGetFlags(void) { return g_linkDebugFlags; }          // 004f26a3
 RE_HOOK(0x004F26A3, FettLink_DebugGetFlags);
 
-// 004f1e90: pre-increments a counter at 0x669a14 and returns it.
+// 004f1e90: a new handle for the links of an object: adds 1 to g_linkLastHandle and returns it.
 s32 __cdecl FettObject_Fn4f1e90(void)
 {
-    RE_GLOBAL(0x00669A14, s32)++;
-    return RE_GLOBAL(0x00669A14, s32);
+    g_linkLastHandle++;
+    return g_linkLastHandle;
 }
 RE_HOOK(0x004F1E90, FettObject_Fn4f1e90);
 
-// 004f220a: returns the value at 0x669a18 and (if out != 0) the value at 0x669a1c through out.
+// 004f220a: returns g_linkHitHandle and (if out != 0) g_linkHitChanged through out.
 s32 __cdecl FettObject_Fn4f220a(s32 *out)
 {
     if (out)
-        *out = RE_GLOBAL(0x00669A1C, s32);
-    return RE_GLOBAL(0x00669A18, s32);
+        *out = g_linkHitChanged;
+    return g_linkHitHandle;
 }
 RE_HOOK(0x004F220A, FettObject_Fn4f220a);
 

@@ -2,6 +2,11 @@
 #pragma once
 #include "gsys/base.h"
 #include "hal/hal.h"
+#include "weapons/shot_types.h"
+
+#define NODE_NIL 0xffff            /* no object, list, group or node (u16 ids) */
+#define ODIR_END 0xffff            /* end of a chain of model directory entries */
+#define MAX_GROUPS_MEMBER 16       /* lists that an object can be in */
 
 /* game object system (src/main/message.c) and model instances (src/main/object.c).
  * See decomp/docs/sim.md. Partial structs: unknown bytes are unk_XXX (hex offset).
@@ -24,19 +29,46 @@ typedef enum ObjMsg {
     MSG_UPDATE      = 3,    /* data = f32 *dt (seconds) */
     MSG_DRAW        = 4,    /* data = DrawMsgArgs * (types/12_game.h) */
     MSG_HIT         = 5,    /* data = ObjHitMsg * (damage from a projectile/collision) */
+    MSG_CONTACT     = 6,    /* data = u16 * id of an object that touches or passes this one; the player's crash test
+                             * appends a byte that the receiver sets when it needs no MSG_HIT */
+    MSG_FORWARD_HIT = 7,    /* a hit for the objects of a script's list: Ai_ForwardHit; nothing found that sends it */
     MSG_CREATE_ALT  = 8,    /* creation through Obj_CreateAlt (004c1145, WorldObjects) */
+    MSG_NOTE        = 9,    /* data = ActorNote *: orders of the scripts and between the parts of an actor */
+    MSG_MODIFY_SHOT = 10,   /* data = LaserModifyMsg * or MissileModifyMsg *: change one parameter of a shot */
+    MSG_QUERY       = 0xb,  /* data = ActorQuery *: the receiver writes its actor type or SHOTCLASS_* */
     MSG_RESET       = 0xc,  /* respawn / restart at checkpoint */
     MSG_DRAW_CHILD  = 0xe,  /* draw request forwarded to attached objects (data = DrawMsgArgs *) */
-    MSG_QUERY_0F    = 0xf   /* player: writes -1 to *data and raises loop event 4 [I] */
+    MSG_PIECE_LANDED = 0xf  /* data = SfxLanded *: a detached part of the receiver has come down (SfxDetach_Handler) */
 } ObjMsg;
+
+/* ActorNote.kind (MSG_NOTE, Objects/objects.h): from the script, a path event, or another object */
+typedef enum ActorNoteKind {
+    NOTE_USER       = 0,        /* path event with free values */
+    NOTE_PATH_WAIT  = 1,        /* new wait of a path (AiMove_SetPathParams) */
+    NOTE_CLIP_SPEED = 2,        /* the path's speed changed (MOVEF_NOTE_SPEED) */
+    NOTE_WALK       = 3,        /* a wait is over (MOVEF_NOTE_WAITED) */
+    NOTE_WEAPON     = 4,
+    NOTE_SPEED      = 5,        /* AiMove_SetSpeed */
+    NOTE_RELAY_HIT  = 6,        /* damage without a shot; crashed */
+    NOTE_FOLLOW     = 7,        /* fly in a formation */
+    NOTE_SIDE       = 8,        /* change the side */
+    NOTE_STOMP      = 9,        /* an AT-AT steps on it */
+    NOTE_WRECK      = 10,
+    NOTE_PLAYER_HIT = 0xb,      /* to the wingmen: the player's craft was hit */
+    NOTE_HALT       = 0xc,      /* to a walker: the tow cable holds a leg */
+    NOTE_GO_ON      = 0xd,      /* the cable is off */
+    NOTE_KILL       = 0xe,      /* the cable is wound up; also script */
+    NOTE_CHILD_GONE = 0xf,
+    NOTE_FADE       = 0x10
+} ActorNoteKind;
 
 /* Object handler: returns 0 to stop a list broadcast (msg_SendToList), else 1.
  * typedef s32 (*ObjHandlerFn)(GameObj *obj, s16 msg, void *data);  (stored as void *) */
 
 /* Object flags (GameObj.flags). Bits 0..3 are used by message.c. */
 typedef enum ObjFlag {
-    OBJF_SMALL_MEM  = 0x0001,   /* obj->mem is a 0x80-byte block (else 0x100) */
-    OBJF_EXT_MEM    = 0x0002,   /* obj->mem is a 0x100-byte block; only cleared (Obj_FreeMem), never tested */
+    OBJF_SMALL_MEM  = 0x0001,   /* obj->data is a 0x80-byte block (else 0x100) */
+    OBJF_EXT_MEM    = 0x0002,   /* obj->data is a 0x100-byte block; only cleared (Obj_FreeMem), never tested */
     OBJF_NO_MEM     = 0x0004,   /* no per-object memory block */
     OBJF_DELETED    = 0x0008,   /* delete requested while locked; deleted when lock reaches 0 */
     OBJF_AI_IGNORE  = 0x0010,   /* the AI's target selection skips it: destroyed objects, tech items (Obj_SetFlag10) */
@@ -47,10 +79,10 @@ typedef enum ObjFlag {
     OBJF_PROBE_2    = 0x0400
 } ObjFlag;
 
-/* Game object, 0x3c bytes, allocated from obj_pool (g_objPool, 192 entries). */
+/* Game object, 0x3c bytes, allocated from obj_pool (192 entries). */
 typedef struct GameObj {
     void   *handler;    /* +0x00 ObjHandlerFn */
-    void   *mem;        /* +0x04 per-object variables (0x100 or 0x80 bytes from an ObjMemPage) */
+    void   *data;       /* +0x04 per-object variables (0x100 or 0x80 bytes from an ObjMemPage) */
     void   *frame;      /* +0x08 ObjFrame * position/orientation (usually inside mem or the player record) */
     void   *inst;       /* +0x0c ModelInst * */
     struct AiRec *ai;   /* +0x10 NULL without one (AiSys_Create) */
@@ -59,11 +91,11 @@ typedef struct GameObj {
     s8      memSlot;    /* +0x18 slot index of mem inside its ObjMemPage */
     s8      priority;   /* +0x19 list order: higher first (List_Insert) */
     u8      lock;       /* +0x1a >0 while a message is being delivered */
-    u8      numGroups;  /* +0x1b number of nodes in groups[] */
-    u16     groups[16]; /* +0x1c every node that refers to this object (self node first) */
+    u8      num_groups_member; /* +0x1b number of nodes in groups[] */
+    u16     groups[MAX_GROUPS_MEMBER]; /* +0x1c every node that refers to this object (self node first) */
 } GameObj;
 
-/* nodes_pool entry, 8 bytes, 2048 entries (g_nodesPool). Node 0 and 1 are reserved. */
+/* nodes_pool entry, 8 bytes, 2048 entries. Node 0 and 1 are reserved. */
 typedef struct ObjNode {
     GameObj *obj;       /* +0 NULL for a list head */
     u16      next;      /* +4 0xffff = end */
@@ -108,18 +140,22 @@ typedef struct ObjBody {
 typedef struct ObjHitMsg {
     s16  sourceId;      /* +0 object id of the projectile (deleted by the receiver when != -1) [I] */
     u16  shooterId;     /* +2 object that fired it (0xffff none): the player's own hits are told by it */
-    u16  type;          /* +4 hit kind: 10, 11, 13 explosive, 12 fire (Craft_OnHit effects) [I] */
+    u16  type;          /* +4 SHOT_*: what hit */
     u16  damage;        /* +6 */
     f32 *pos;           /* +8 impact position (may be NULL) */
 } ObjHitMsg;
 
 /* ------------------------------------------------------------------ */
+/* texFlags of Model_LoadPackage. The callers also pass 1, which nothing reads. */
+enum { LOADTEX_HALF = 2, LOADTEX_QUARTER = 4 };    /* textures of half the size; with both, of a quarter */
+
 /* Attachment object (message.c 0046ebdd): follows a parent object. */
 typedef enum AttachMode {
     ATTACH_RELATIVE = 0,    /* fixed transform relative to the parent frame */
     ATTACH_HARDPOINT = 1,   /* follows a named hardpoint of the parent's model instance */
     ATTACH_OFFSET   = 2     /* parent position + offset rotated by the parent frame */
 } AttachMode;
+enum { ATTACHF_OFFSET = 1 };    /* AttachParams.flags, ATTACH_HARDPOINT: has an offset */
 
 typedef struct AttachParams {
     u16      mode;      /* +0x00 AttachMode */
@@ -166,7 +202,7 @@ typedef struct ModelLocator {
    types. The type-specific data follows (docs/missions.md; most types keep their spawn gate at
    +0x60..+0x68). */
 typedef struct LevelActor {
-    u16     type;       /* +0x00 actor type (docs/missions.md) */
+    u16     BaseType;   /* +0x00 ACTORTYPE_* (world/level_actors.h) */
     u8      noHealth;   /* +0x02 Script_GetActorHealth: nonzero = an unspawned actor has no health value */
     u8      unk_03;
     u16     index;      /* +0x04 place in its table (world/level_actors.h) */
@@ -257,7 +293,7 @@ typedef struct ModelLodList {
 
 /* An object that the code finds by name (ModelDef.names2C); the list ends at obj == NULL. */
 typedef struct ModelNamedObj {
-    HalObject *obj;
+    HalObject *fn;
     char       name[8];         /* +0x04 */
 } ModelNamedObj;
 RE_LAYOUT32(ModelNamedObj, 0xc);
@@ -351,7 +387,7 @@ typedef struct DeferredCall {
     void *fn;           /* +0x00 void (*)(void) */
     union {
         struct {
-            u8 flag;        /* +0x04 game flag index (0 = none); fire when g_GameFlags[flag] == flagState */
+            u8 flag;        /* +0x04 game flag index (0 = none); fire when g_ScriptFlags[flag] == flagState */
             u8 flagState;   /* +0x05 0/1 */
             u8 counter;     /* +0x06 game counter index (0 = none) */
             u8 counterLT;   /* +0x07 1: fire when counter < value, 0: when counter >= value */

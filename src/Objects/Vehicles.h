@@ -54,8 +54,8 @@ typedef struct AttackCraftVars {
     u8  kind;                   // +0x99 AttackCraftKind
     u8  state;                  // +0x9a AttackCraftState
     u8  unk_9b;
-    f32 trackSpeed;             // +0x9c
-    f32 moveSpeed;              // +0xa0
+    f32 TrackingSpeed;          // +0x9c
+    f32 MoveSpeed;              // +0xa0
     f32 flash[2];               // +0xa4 0..1 after a shot
     f32 recoil[2];              // +0xac
     SND_EMITTER engine;         // +0xb4
@@ -69,7 +69,7 @@ RE_LAYOUT32(AttackCraftVars, 0x138);
 // ---- convoy ----
 typedef enum ConvoyKind { CONVOY_TRANSPORT, CONVOY_CARGO, CONVOY_COMBAT } ConvoyKind;
 typedef enum ConvoyState { CONVOY_NEW, CONVOY_MOVING, CONVOY_DYING } ConvoyState;
-typedef struct ConvoyVars {
+typedef struct CONVOY_OBJECT_VARS {
     ObjBody body;
     ModelInst  *inst;       // +0x30
     CraftActor *actor;      // +0x34
@@ -96,12 +96,12 @@ typedef struct ConvoyVars {
     s8  farTicks;               // +0xd0
     u8  state;                  // +0xd1 ConvoyState
     u16 unk_d2;
-    f32 trackSpeed;             // +0xd4
-    f32 moveSpeed;              // +0xd8
+    f32 TrackingSpeed;          // +0xd4
+    f32 MoveSpeed;              // +0xd8
     f32 flash[2];               // +0xdc 0..1 after a shot
     f32 recoil[2];              // +0xe4
-} ConvoyVars;
-RE_LAYOUT32(ConvoyVars, 0xec);
+} CONVOY_OBJECT_VARS;
+RE_LAYOUT32(CONVOY_OBJECT_VARS, 0xec);
 typedef struct ConvoyAi {
     SND_EMITTER turnSound;
     u16 turnPitch;              // +0x44
@@ -123,7 +123,7 @@ typedef struct GenVehicleActor {
     s32 inRadarList;            // +0xb0
 } GenVehicleActor;
 RE_CHECK_LAYOUT(sizeof(GenVehicleActor) == 0xb4, "GenVehicleActor");
-typedef struct VehicleVars {
+typedef struct GENV_OBJECT_VARS {
     ObjBody body;
     ModelInst       *inst;  // +0x30
     GenVehicleActor *actor; // +0x34
@@ -134,7 +134,7 @@ typedef struct VehicleVars {
     f32 scale;                  // +0x44
     f32 hoverPhase;             // +0x48
     f32 hoverRate;              // +0x4c
-    f32 moveSpeed;              // +0x50
+    f32 MoveSpeed;              // +0x50
     Shadow *shadow;         // +0x54
     u16 objNode;                // +0x58 its places in the object lists
     u16 targetNode;             // +0x5a
@@ -144,8 +144,8 @@ typedef struct VehicleVars {
     u8  engineOn;               // +0xa4
     u8  engineVolume;           // +0xa5
     s16 farTicks;               // +0xa6
-} VehicleVars;
-RE_LAYOUT32(VehicleVars, 0xa8);
+} GENV_OBJECT_VARS;
+RE_LAYOUT32(GENV_OBJECT_VARS, 0xa8);
 
 // ---- tank droid ----
 typedef enum TankState { TANK_NEW, TANK_MOVING, TANK_DYING } TankState;
@@ -165,13 +165,13 @@ typedef struct TankDroidActor {
     f32 gunTurn;                // +0xd4 of the machine gun: Ai_TurnToLeader and its range; ByDifficulty
 } TankDroidActor;
 RE_CHECK_LAYOUT(sizeof(TankDroidActor) == 0xd8, "TankDroidActor");
-typedef struct TankDroidVars {
+typedef struct TDROID_OBJECT_VARS {
     ObjBody body;
     ModelInst      *inst;   // +0x30
     TankDroidActor *actor;  // +0x34
     AiRec          *ai;     // +0x38
-    ModelNode *turret;      // +0x3c
-    ModelNode *barrel;      // +0x40
+    ModelNode *tnode_Guns;  // +0x3c
+    ModelNode *tnode_Barrels; // +0x40
     void *turretInfo;       // +0x44 Obj_NodeMatrixBegin
     void *barrelInfo;       // +0x48
     f32 radius;                 // +0x4c
@@ -189,8 +189,8 @@ typedef struct TankDroidVars {
     u8  treadSoundOn;           // +0xf1
     s8  farTicks;               // +0xf2
     u8  state;                  // +0xf3 TankState
-    f32 trackSpeed;             // +0xf4
+    f32 TrackingSpeed;          // +0xf4
     f32 flash;                  // +0xf8 0..1 after a shot
     f32 recoil;                 // +0xfc
-} TankDroidVars;
-RE_LAYOUT32(TankDroidVars, 0x100);
+} TDROID_OBJECT_VARS;
+RE_LAYOUT32(TDROID_OBJECT_VARS, 0x100);

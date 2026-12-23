@@ -240,7 +240,7 @@ typedef struct GsysResEntry {
 /* Registered resource group (level directory, "data2"), 0x4d bytes, 4 at 006df2b8. */
 typedef struct GsysResGroup {
     char          unk_00[0x20];
-    char          path[0x20];    /* +0x20 prefix prepended by gsys_FindResource */
+    char          path[0x20];    /* +0x20 prefix prepended by __gsys_FindResource */
     GsysResEntry *dir;           /* +0x40 loaded directory */
     u32           baseOffset;    /* +0x44 offset in data.dat */
     u32           entryCount;    /* +0x48 */

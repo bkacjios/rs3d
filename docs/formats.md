@@ -109,7 +109,7 @@ Quirk: the "Looking for file %s (Hash %hx)" trace prints an uninitialized hash (
 
 Not INSANE. Loaded by gsys (`00586a00` gsys_SetupPCResourceManager, `00586b90`
 gsys_RegisterResource, `005864c0` gsys_LoadResource, `00587480` gsys_GetResourceLength, `00586750`
-gsys_GetData, `00587060` gsys_FindResource).
+gsys_GetData, `00587060` __gsys_FindResource).
 
 ### node flag 0x02 and field +0x08 [confirmed from code]
 

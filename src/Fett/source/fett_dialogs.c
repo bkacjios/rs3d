@@ -21,15 +21,9 @@ RE_VAR_DEF(0x0070862C, 0x4, void* *, g_fettTextSvc);
 RE_VAR(0x0070860C, void* *, g_bitmapSvc);
 RE_VAR(0x0070861C, void* *, g_videoSvc);
 
-#define g_fontCount RE_GLOBAL(0x006AE6A0, s32)
 RE_VAR(0x006AE734, void *, g_fontsWin);
 RE_VAR_DEF(0x006AE734, 0x4, void *, g_fontsWin);
-#define g_fontsRect RE_ARRAY(0x006AE738, s32)          // x, y, w, h of the fonts window (remembered)
-#define g_popupCount RE_GLOBAL(0x006AE958, s32)
 #define g_popupText RE_ARRAY(0x006AE438, char)
-#define g_fontDirs RE_ARRAY(0x006AEF50, char)          // 0xc8 bytes per slot
-#define g_fontNames RE_ARRAY(0x006AF720, char)         // 0x40 bytes per slot
-#define g_fontPaths RE_ARRAY(0x006AF9A0, char)         // 0x108 bytes per slot
 
 #define TEXT_FONT_DEFAULT ((void *)(intptr_t)-1)       // font set of the text service: its default one
 typedef s32(__cdecl *TextSizeFn)(void *font, const char *text);

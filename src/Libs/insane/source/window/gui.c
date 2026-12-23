@@ -12,15 +12,12 @@
 
 RE_VAR(0x0072B520, TextFont *, g_guiFont);  // font set of the text service (not a bitmap)
 RE_VAR_DEF(0x0072B520, 0x4, TextFont *, g_guiFont);
-#define g_guiFontW RE_GLOBAL(0x0072B524, s32)
-#define g_guiFontH RE_GLOBAL(0x0072B528, s32)
 RE_VAR(0x0072B52C, GuiWindow *, g_guiRoot);
 RE_VAR(0x0072B530, GuiWindow *, g_guiFocus);  // window that gets key input
 RE_VAR_DEF(0x0072B530, 0x4, GuiWindow *, g_guiFocus);
 RE_VAR(0x0072B534, GuiWindow *, g_guiCapture);  // window that gets mouse input (0 = root)
 RE_VAR_DEF(0x0072B534, 0x4, GuiWindow *, g_guiCapture);
 RE_VAR(0x0072B538, char *, g_clipRows);
-#define g_guiBufSize RE_GLOBAL(0x0072B53C, s32)
 RE_VAR(0x0072B540, GuiBitmapSvc *, g_svcBitmap);
 RE_VAR_DEF(0x0072B540, 0x4, GuiBitmapSvc *, g_svcBitmap);
 #define g_svcBitmap_slots RE_VIEW(void**, g_svcBitmap)
@@ -63,6 +60,23 @@ RE_VAR(0x0063A478, void *[13], g_guiDialogTable);  // DIALOG=insane: the dialogs
 void __cdecl Gui_Unregister(void);
 GuiWindow *__cdecl Win_GetFocus(void);
 
+#define k_strServiceBitmap    RE_ARRAY(0x0063A540, const char)   // "BITMAP.buffers"
+#define k_strServiceDirectory RE_ARRAY(0x0063A550, const char)   // "DIRECTORY.find"
+#define k_strServiceKeyboard  RE_ARRAY(0x0063A560, const char)   // "KEYBOARD.input"
+#define k_strServiceMemory    RE_ARRAY(0x0063A570, const char)   // "MEMORY.workspace"
+#define k_strServiceMouse     RE_ARRAY(0x0063A584, const char)   // "MOUSE.input"
+#define k_strServiceText      RE_ARRAY(0x0063A590, const char)   // "TEXT.labels"
+#define k_strServiceTimer     RE_ARRAY(0x0063A59C, const char)   // "TIMER.delays"
+#define k_strServiceVideo     RE_ARRAY(0x0063A5AC, const char)   // "VIDEO.display"
+#define k_strNoBitmap         RE_ARRAY(0x0063A5BC, const char)   // "Gui Module: Cannot allocate bitmap services."
+#define k_strNoDirectory      RE_ARRAY(0x0063A5EC, const char)   // "Gui Module: Cannot allocate directory services."
+#define k_strNoKeyboard       RE_ARRAY(0x0063A61C, const char)   // "Gui Module: Cannot allocate keyboard services."
+#define k_strNoMemory         RE_ARRAY(0x0063A64C, const char)   // "Gui Module: Cannot allocate memory services."
+#define k_strNoMouse          RE_ARRAY(0x0063A67C, const char)   // "Gui Module: Cannot allocate mouse services."
+#define k_strNoText           RE_ARRAY(0x0063A6A8, const char)   // "Gui Module: Cannot allocate text services."
+#define k_strNoTimer          RE_ARRAY(0x0063A6D4, const char)   // "Gui Module: Cannot allocate timer services."
+#define k_strNoVideo          RE_ARRAY(0x0063A700, const char)   // "Gui Module: Cannot allocate video services."
+
 // 00556710: LECMODULE=insane_gui, GUI=insane, DIALOG=insane.
 s32 __cdecl Gui_Register(LecShareHost *host, void *param)
 {
@@ -71,7 +85,7 @@ s32 __cdecl Gui_Register(LecShareHost *host, void *param)
     g_guiFontW = g_guiFontH = 0;
     g_guiRoot = g_guiFocus = g_guiCapture = NULL;
     g_clipRows = NULL;
-    RE_GLOBAL(0x0072B53C, s32) = 0;   // g_clipCount
+    g_clipCount = 0;
     g_svcBitmap = NULL;
     g_svcDirectory = NULL;
     g_svcKeyboard = NULL;
@@ -93,8 +107,10 @@ RE_HOOK(0x00556710, Gui_Register);
 // and creates the root window at the video size. -1 (with a message) when one is missing.
 s32 __cdecl Gui_Startup(void)
 {
-    static const char *const names[8] = {RE_ARRAY(0x0063A540, const char), RE_ARRAY(0x0063A550, const char), RE_ARRAY(0x0063A560, const char), RE_ARRAY(0x0063A570, const char), RE_ARRAY(0x0063A584, const char), RE_ARRAY(0x0063A590, const char), RE_ARRAY(0x0063A59C, const char), RE_ARRAY(0x0063A5AC, const char)};
-    static const char *const errors[8] = {RE_ARRAY(0x0063A5BC, const char), RE_ARRAY(0x0063A5EC, const char), RE_ARRAY(0x0063A61C, const char), RE_ARRAY(0x0063A64C, const char), RE_ARRAY(0x0063A67C, const char), RE_ARRAY(0x0063A6A8, const char), RE_ARRAY(0x0063A6D4, const char), RE_ARRAY(0x0063A700, const char)};
+    static const char *const names[8] = {k_strServiceBitmap, k_strServiceDirectory, k_strServiceKeyboard, k_strServiceMemory,
+                                         k_strServiceMouse, k_strServiceText, k_strServiceTimer, k_strServiceVideo};
+    static const char *const errors[8] = {k_strNoBitmap, k_strNoDirectory, k_strNoKeyboard, k_strNoMemory,
+                                         k_strNoMouse, k_strNoText, k_strNoTimer, k_strNoVideo};
     void ***svc[8] = {&g_svcBitmap_slots, &g_svcDirectory_slots, &g_svcKeyboard_slots, &g_svcMemory_slots,
                       &g_svcMouse_slots,  &g_svcText_slots,      &g_svcTimer_slots,    &g_svcVideo_slots};
     s32 w, h;
@@ -145,7 +161,7 @@ void __cdecl Gui_Release(void)
     if (g_clipRows != 0) {
         ((void(__cdecl *)(void *, const char *, s32))g_svcMemory_slots[1])(g_clipRows, (const char *)RE_ADDR(0x0063A734), 0x13d);
         g_clipRows = 0;
-        g_guiBufSize = 0;
+        g_clipCount = 0;
     }
     ((void(__cdecl *)(void))g_svcMouse_slots[5])();
 }

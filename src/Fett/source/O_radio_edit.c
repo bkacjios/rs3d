@@ -152,18 +152,19 @@ RE_HOOK(0x004F9964, FettRadio_Fn4f9964);
 
 RE_FUNC(0x004ECC05, void, __cdecl, FettObject_Destroy_r, (FettObject * obj));
 RE_FUNC(0x00506607, s32, __cdecl, FettGui_LoadViewByName_r, (const char *dir, const char *file));
+#define g_navMapLoading RE_GLOBAL(0x0066C6AC, s32)   // 1 while FettRadio_Fn4f9b1f loads the view of a NAVMAP
 
-// 004f9b1f: when the NAVMAP names a view (dir, file), destroys all map nodes and loads that view. Guarded against re-entry by the flag 0x66c6ac.
+// 004f9b1f: when the NAVMAP names a view (dir, file), destroys all map nodes and loads that view. Guarded against re-entry by g_navMapLoading.
 void __cdecl FettRadio_Fn4f9b1f(FettObject *obj)
 {
     FettNavMap *self = (FettNavMap *)obj;
-    if (self->file[0] != 0 && RE_GLOBAL(0x0066C6AC, s32) == 0) {
-        RE_GLOBAL(0x0066C6AC, s32) = 1;
-        while (RE_GLOBAL(0x0066C564, s32) > 0)
+    if (self->file[0] != 0 && g_navMapLoading == 0) {
+        g_navMapLoading = 1;
+        while (g_mapNodeCount > 0)
             FettObject_Destroy_r(&MAPNODE_OF(g_mapNodeList.first)->base);
         FettGui_LoadViewByName_r(self->dir, self->file);
         self->laidOut = 0;
-        RE_GLOBAL(0x0066C6AC, s32) = 0;
+        g_navMapLoading = 0;
     }
 }
 RE_HOOK(0x004F9B1F, FettRadio_Fn4f9b1f);

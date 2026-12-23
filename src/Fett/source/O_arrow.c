@@ -5,7 +5,8 @@
 #include "fett_classio.h"
 #include "O_arrow.h"
 
-#define g_scriptLine RE_ARRAY(0x0066EDF8, char)
+#define g_arrowScriptLine RE_ARRAY(0x0066EDF8, char)
+#define g_arrowStrokes RE_ARRAY(0x00614D60, u16)   // [shape] mask of the strokes, see FettArrow_Draw
 
 // 004faf18
 s32 __cdecl FettArrow_Create(FettObject **out)
@@ -42,13 +43,13 @@ RE_HOOK(0x004FAFBF, FettArrow_Destroy);
 s32 __cdecl FettArrow_ReadScript(void *file, FettObject *obj)
 {
     FettArrow *self = (FettArrow *)obj;
-    g_fettFile->Gets(file, g_scriptLine, 0x4f);
-    g_fettFile->Gets(file, g_scriptLine, 0xc7);
-    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x0061514C)), &self->options, &self->hasHead,
+    g_fettFile->Gets(file, g_arrowScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_arrowScriptLine, 0xc7);
+    Crt_Sscanf(g_arrowScriptLine, STR(RE_ADDR(0x0061514C)), &self->options, &self->hasHead,
                &self->shape);
-    g_fettFile->Gets(file, g_scriptLine, 0x4f);
-    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x00615158)), &self->startOpacity, &self->finalOpacity);
-    g_fettFile->Gets(file, g_scriptLine, 0x4f);
+    g_fettFile->Gets(file, g_arrowScriptLine, 0x4f);
+    Crt_Sscanf(g_arrowScriptLine, STR(RE_ADDR(0x00615158)), &self->startOpacity, &self->finalOpacity);
+    g_fettFile->Gets(file, g_arrowScriptLine, 0x4f);
     return 0;
 }
 RE_HOOK(0x004FB03A, FettArrow_ReadScript);
@@ -75,7 +76,7 @@ static s32 ArrowClamp(s32 v, s32 hi)
     return v > hi ? hi : (v < 0 ? 0 : v);
 }
 
-// 004fb2b4: draws the corner arrows (editor frame decoration). The table at 0x614d60 gives one u16 mask per
+// 004fb2b4: draws the corner arrows (editor frame decoration). g_arrowStrokes gives one u16 mask per
 // shape: bits 1/2/4/8 select the horizontal strokes (bottom-left, top-left, bottom-right, top-right),
 // 0x10/0x20/0x40/0x80 the vertical ones, 0x100/0x400 and 0x200/0x800 the lengths taken from `extent` (from the
 // near or the far side). Options & 3 == 2 mirrors the mask. Strokes of the head are 5 and 3 long, the
@@ -83,7 +84,7 @@ static s32 ArrowClamp(s32 v, s32 hi)
 s32 __cdecl FettArrow_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
     FettArrow *self = (FettArrow *)obj;
-    s32 mask = (s16)RE_ARRAY(0x00614D60, u16)[self->shape];
+    s32 mask = (s16)g_arrowStrokes[self->shape];
     s32 X = obj->rect.x, Y = obj->rect.y, W = obj->rect.w, H = obj->rect.h;
     u32 col = obj->color;
     s32 len = self->extent;

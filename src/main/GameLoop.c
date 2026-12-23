@@ -10,6 +10,7 @@
 #include "main/camera.h"
 #include "main/object.h"
 #include "dx_glue/windowed.h"
+#include "main/actions.h"
 #if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
 void L3d_DrawFarScenery(void* draw);   // world/l3d.c
 void L3d_FreeFarScenery(void);
@@ -18,19 +19,10 @@ void L3d_FreeFarScenery(void);
 #include "editor/editor.h"
 #endif
 
-#define g_MissionResult  RE_GLOBAL(0x00704944, u8)
 #define g_LoopSubState   RE_GLOBAL(0x00704D20, u8)
-#define g_LoopFlags      RE_GLOBAL(0x00704D24, u32)
-#define g_LoopEvents     RE_GLOBAL(0x00704D38, u32)
 #define g_LoopTimer      RE_GLOBAL(0x00704D30, f32)
-#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
-#define g_dataArchive    RE_GLOBAL(0x007051F0, s32)  // archive group of the game's data
 #define g_HudVariant      RE_GLOBAL(0x00704FE0, u16)
 #define g_OpkgType       RE_GLOBAL(0x00704FF4, u16)
-#define g_OptOpkgType    RE_GLOBAL(0x005F8880, s32)
-#define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
-#define g_KeyboardState  RE_GLOBAL(0x00704980, GsysKeyboardState)
-#define g_MouseState     RE_GLOBAL(0x007041F0, GsysMouseState)
 
 u8 __fastcall gsys_SetInputBuffer(u8 kind, void* buffer);   // gsys/gsys_input.c
 
@@ -76,7 +68,7 @@ RE_HOOK(0x0046AFC8, GameLoop_ModeNop);
 void __cdecl GameLoop_ModeEndingLose()
 {
     if (g_LoopSubState == 0 && Speech_IsIdle()) {
-        g_MissionResult = 2;
+        g_MissionResult = MISSION_RESULT_RESTART;
         g_LoopEvents |= LOOPEV_QUIT;
         g_LoopSubState++;
     }
@@ -87,7 +79,7 @@ RE_HOOK(0x0046AF45, GameLoop_ModeEndingLose);
 void __cdecl GameLoop_ModeEndingWin()
 {
     if (g_LoopSubState == 0 && Speech_IsIdle()) {
-        g_MissionResult = 1;
+        g_MissionResult = MISSION_RESULT_SUCCESS;
         g_LoopEvents |= LOOPEV_QUIT;
         g_LoopSubState++;
     }
@@ -111,17 +103,17 @@ RE_HOOK(0x0046AFCD, GameLoop_ModeQuitFade);
 // gsys block of the file's size. memFlags are gsys_malloc flags.
 void* __cdecl Data_LoadResourceEx(char* name, u16 memFlags)
 {
-    u32 size = gsys_GetResourceLength(g_dataArchive, name);
-    void* dest = gsys_malloc(size, memFlags);
-    if (dest == NULL)
-        Assert_Fail(((const char*)(RE_ADDR(0x005F832C))),    // "resBuf != NULL"
-                    ((const char*)(RE_ADDR(0x005F8300))), 0x24);
-    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_dataArchive, name, 0);
-    if (gsys_GetData(g_GameThreadId, NULL, slot, 0, size, dest) != 0)
-        Assert_Fail(((const char*)(RE_ADDR(0x005F8368))),    // "res != FALSE"
-                    ((const char*)(RE_ADDR(0x005F833C))), 0x2d);
+    u32 size = gsys_GetResourceLength(g_LevelResGroup, name);
+    void* resBuf = gsys_malloc(size, memFlags);
+    if (resBuf == NULL)
+        Assert_Fail("resBuf != NULL",
+                    "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\data.c", 0x24);
+    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, name, 0);
+    if (gsys_GetData(g_GameThreadId, NULL, slot, 0, size, resBuf) != 0)
+        Assert_Fail("res == FALSE",
+                    "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\data.c", 0x2d);
     gsys_UnloadResource(g_GameThreadId, slot);
-    return dest;
+    return resBuf;
 }
 RE_HOOK(0x00469060, Data_LoadResourceEx);
 
@@ -150,12 +142,6 @@ RE_HOOK(0x0046CC00, App_GameThreadMain);
 // ---- loop event handlers ------------------------------------
 // The loop-event table (0x5f8620) maps event bits of g_LoopEvents to these handlers;
 // a handler returns nonzero to clear its bit.
-#define g_LoopMode        RE_GLOBAL(0x00704D28, u32)
-#define g_PauseKeepMenu   RE_GLOBAL(0x00704D2C, u8)
-#define g_PauseActive     RE_GLOBAL(0x007051F5, u8)
-#define g_PauseRequested  RE_GLOBAL(0x007051F6, u8)
-#define g_PlayerDying     RE_GLOBAL(0x00704FED, u8)
-#define g_MusicDucked     RE_GLOBAL(0x007041CE, u8)
 
 RE_FUNC(0x0046833E, s32,  __cdecl,    Ctrl_IsActionDown_, (s32 player, s32 action));
 RE_FUNC(0x0046861E, void, __cdecl,    Ctrl_LatchAction_, (s32 player, s32 action));
@@ -172,10 +158,10 @@ RE_FUNC(0x00584E20, void, __fastcall, gsys_FFStopAll, (u32 keepMenu));
 s32 __cdecl GameLoop_OnQuitFade(s32 id, f32 dt)
 {
     (void)id; (void)dt;
-    for (int p = 0; p < 1; p++)
-        Ctrl_UnlatchAction_(p, 0xd);
-    if (g_LoopMode != 6) {
-        g_LoopMode = 6;
+    for (int p = 0; p < MAX_PLAYERS; p++)
+        Ctrl_UnlatchAction_(p, ACT_FIRE);
+    if (g_LoopMode != LOOPMODE_QUIT_FADE) {
+        g_LoopMode = LOOPMODE_QUIT_FADE;
         sndVolume(0, 1000, 0xff);
         g_LoopTimer = 1.1f;
     }
@@ -187,8 +173,8 @@ RE_HOOK(0x0046B141, GameLoop_OnQuitFade);
 s32 __cdecl GameLoop_OnPause(s32 id, f32 dt)
 {
     (void)id; (void)dt;
-    if (g_LoopMode == 0) {
-        g_LoopMode = 5;
+    if (g_LoopMode == LOOPMODE_PLAY) {
+        g_LoopMode = LOOPMODE_PAUSED;
         g_LoopFlags |= LOOP_PAUSED;
         g_PauseKeepMenu = (g_LoopFlags & LOOP_NO_HUD) == 0;   // evaluated after bit 0 was set
         g_LoopFlags |= LOOP_NO_HUD;
@@ -199,13 +185,13 @@ s32 __cdecl GameLoop_OnPause(s32 id, f32 dt)
         sndVolume2(0, 500, 0xfe);
         Speech_BeginHold();
         g_MusicDucked = 0;
-        for (int p = 0; p < 1; p++) {
+        for (int p = 0; p < MAX_PLAYERS; p++) {
             PlayerState* player = &g_Players[p];
-            if (player->active != 0 && Ctrl_IsActionDown_(p, 0) != 0 && g_PauseActive == 0 && g_PlayerDying == 0) {
+            if (player->active != 0 && Ctrl_IsActionDown_(p, ACT_PAUSE) != 0 && g_PauseActive == 0 && g_PlayerDying == 0) {
                 // (never true here: g_PauseActive was just set; kept as in the original)
                 player->craftVars.timer = 0;
                 player->craftVars.timer2 = 0x1e;
-                Ctrl_LatchAction_(p, 0xd);
+                Ctrl_LatchAction_(p, ACT_FIRE);
             }
         }
     }
@@ -217,8 +203,8 @@ RE_HOOK(0x0046B1A4, GameLoop_OnPause);
 s32 __cdecl GameLoop_OnUnpause(s32 id, f32 dt)
 {
     (void)id; (void)dt;
-    if (g_LoopMode == 5) {
-        g_LoopMode = 0;
+    if (g_LoopMode == LOOPMODE_PAUSED) {
+        g_LoopMode = LOOPMODE_PLAY;
         u32 flags = g_LoopFlags & ~LOOP_PAUSED;
         if (g_PauseKeepMenu != 0)
             flags = g_LoopFlags & ~(LOOP_PAUSED | LOOP_NO_HUD);   // clears the menu bit as well
@@ -228,10 +214,10 @@ s32 __cdecl GameLoop_OnUnpause(s32 id, f32 dt)
         sndVolume2(0x7f, 500, 0xfd);
         sndVolume2(0x7f, 500, 0xfe);
         Speech_EndHold();
-        for (int p = 0; p < 1; p++) {
+        for (int p = 0; p < MAX_PLAYERS; p++) {
             PlayerState* player = &g_Players[p];
             if (player->active != 0 && g_PauseActive == 0 && g_PlayerDying == 0)
-                Ctrl_UnlatchAction_(p, 0xd);
+                Ctrl_UnlatchAction_(p, ACT_FIRE);
             hal_IsRenderReady();
         }
     }
@@ -243,7 +229,7 @@ RE_HOOK(0x0046B2C5, GameLoop_OnUnpause);
 s32 __cdecl GameLoop_OnEvent8(s32 id, f32 dt)
 {
     (void)id; (void)dt;
-    if (g_LoopMode == 1) {
+    if (g_LoopMode == LOOPMODE_DEATH) {
         SongMgr_FadeOutAll(0.75f);
         g_LoopSubState++;
     }
@@ -262,21 +248,12 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 s32 g_FrameTicks = 1;
 
 #define g_LoopFlagsRun    g_LoopFlags
-#define g_GameInfoFlags   RE_GLOBAL(0x00704240, u32)
-#define g_DemoIndex       RE_GLOBAL(0x00704244, u8)
 #define g_BlankFrames     RE_GLOBAL(0x00704CE0, s32)
-#define g_MissionTime     RE_GLOBAL(0x00704268, f32)
-#define g_MissionTime2    RE_GLOBAL(0x00704CDC, f32)
-#define g_LevelTimers     RE_ARRAY(0x00704D00, f32)
 RE_VAR(0x005F8620, LoopEventEntry[10], g_LoopEventTable);
 #define g_FrameCount      RE_GLOBAL(0x00705504, u32)
-#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
 #define g_DrawPlayerList  RE_GLOBAL(0x007051F8, u32)
-#define g_WorldNodeId     RE_GLOBAL(0x00704260, u16)
-#define g_ObjLists        RE_ARRAY(0x007071A0, u16)
 #define g_MinFrameTime    RE_GLOBAL(0x005C0380, f32)
 #define g_MaxFrameTime    RE_GLOBAL(0x005C0384, f32)
-#define g_BorderRGB       RE_ARRAY(0x00703F88, u8)
 
 RE_FUNC(0x0046625A, void, __cdecl,    Demo_Start, (s32 index));
 RE_FUNC(0x00466549, f32,  __cdecl,    Demo_GetFrameTime, (f32 fallback));
@@ -320,25 +297,23 @@ RE_FUNC(0x004752AD, s32,  __cdecl,    Debug_SetDetail, (s32 level));
 RE_FUNC(0x0056E7C0, void, __cdecl,    hal_BackendEndScene, ());
 
 
-#define g_CheatFlags      RE_GLOBAL(0x0070423C, u32)
 #define g_DebugPosText    RE_ARRAY(0x00705200, char)
-#define g_DeathPlayer     RE_GLOBAL(0x00704D34, u8)
 
 // 0046ae36, loop mode 0 (play): a pressed pause action (action 0) requests the pause
 // loop event and latches the button; optionally prints the player position.
 void __cdecl GameLoop_ModePlay()
 {
-    for (int p = 0; p < 1; p++) {
+    for (int p = 0; p < MAX_PLAYERS; p++) {
         PlayerState* player = &g_Players[p];
-        if (player->active != 0 && Ctrl_IsActionDown_(p, 0) != 0 && g_PauseActive == 0 && g_PlayerDying == 0) {
+        if (player->active != 0 && Ctrl_IsActionDown_(p, ACT_PAUSE) != 0 && g_PauseActive == 0 && g_PlayerDying == 0) {
             g_LoopEvents |= LOOPEV_PAUSE;
             g_PauseRequested = 1;
             player->craftVars.timer = 0;
             player->craftVars.timer2 = 0x1e;
-            Ctrl_LatchAction_(p, 0xd);
+            Ctrl_LatchAction_(p, ACT_FIRE);
         }
     }
-    if (g_CheatFlags & CTRLF_SHOW_POSITION) {
+    if (g_GameInfo.cheatFlags & CTRLF_SHOW_POSITION) {
         const HalVec3* pos = &g_Players[0].craftVars.orient.t;
         CRT_sprintf(g_DebugPosText, ((const char*)(RE_ADDR(0x005F87BC))), (double)pos->x, (double)pos->y, (double)pos->z);
         hal_DebugPrint(g_DebugPosText);
@@ -360,7 +335,7 @@ void __cdecl GameLoop_ModeDeath(f32 dt)
         return;
     }
     if (g_LoopSubState == 1) {
-        msg_SendToList(Player_GetObjId(g_DeathPlayer), 0xc, NULL);
+        msg_SendToList(Player_GetObjId(g_CurPlayer), MSG_RESET, NULL);
         g_LoopTimer = 0.0f;
         g_LoopSubState = 2;
     } else if (g_LoopSubState == 2) {
@@ -371,7 +346,7 @@ void __cdecl GameLoop_ModeDeath(f32 dt)
             Trooper_RespawnAll();
             Speech_Disable();
             Speech_Enable();
-            g_LoopMode = 0;
+            g_LoopMode = LOOPMODE_PLAY;
         }
     }
 }
@@ -380,10 +355,19 @@ RE_HOOK(0x0046B04A, GameLoop_ModeDeath);
 // Message 3 argument (update): the frame time.
 typedef struct UpdateMsg { f32 dt; u32 zero; } UpdateMsg;
 
-// Update-message targets in the original order (index into g_ObjLists).
-static const u8 kUpdateLists[14] = {3, 4, 1, 0x0a, 5, 0, 6, 8, 7, 9, 0x1f, 0x1b, 0x1c, 0x1e};
+// Update-message targets in the original order (OBJLIST_*, indexes of g_ObjListIds).
+static const u8 kUpdateLists[14] = {
+    OBJLIST_SHOTS_A, OBJLIST_SHOTS_B, OBJLIST_PLAYER, OBJLIST_MISC,
+    OBJLIST_ENEMY_AIR, OBJLIST_FRIEND_AIR, OBJLIST_ENEMY_BUILDING, OBJLIST_FRIEND_BUILDING,
+    OBJLIST_ENEMY_GROUND, OBJLIST_FRIEND_GROUND, OBJLIST_ATTACHED, OBJLIST_LIGHTS, OBJLIST_ENGINE_SOUNDS,
+    OBJLIST_SOUND_BOXES,
+};
 // Draw-message targets.
-static const u8 kDrawLists[12] = {3, 4, 1, 5, 0, 6, 8, 7, 9, 0x0a, 0x1a, 0x0b};
+static const u8 kDrawLists[12] = {
+    OBJLIST_SHOTS_A, OBJLIST_SHOTS_B, OBJLIST_PLAYER, OBJLIST_ENEMY_AIR,
+    OBJLIST_FRIEND_AIR, OBJLIST_ENEMY_BUILDING, OBJLIST_FRIEND_BUILDING, OBJLIST_ENEMY_GROUND,
+    OBJLIST_FRIEND_GROUND, OBJLIST_MISC, OBJLIST_DRAW_ONLY, OBJLIST_HUD,
+};
 
 // 0046a3e4: mission frame loop, runs until LOOP_EXIT. One iteration is one frame:
 // timing, input, loop events, mode handler, object update messages (3), camera,
@@ -397,8 +381,8 @@ void __cdecl GameLoop_Run()
     draw.zero = 0;
     upd.zero = 0;
     g_BlankFrames = 3;
-    if (g_GameInfoFlags & GAMEF_DEMO)
-        Demo_Start(g_DemoIndex);
+    if (g_GameInfo.flags & GAMEF_DEMO)
+        Demo_Start(g_GameInfo.demoIndex);
 
     while ((g_LoopFlags & LOOP_EXIT) == 0) {
         hal_GetFrameTiming(&timing);
@@ -406,14 +390,14 @@ void __cdecl GameLoop_Run()
         f32 dt = (since > g_MinFrameTime) ? since : 0.033333335f;   // at least 1/30 s
         if (dt > g_MaxFrameTime)
             dt = 0.1f;                                              // clamp long frames
-        if (g_GameInfoFlags & GAMEF_DEMO)
+        if (g_GameInfo.flags & GAMEF_DEMO)
             dt = Demo_GetFrameTime(dt);
         upd.dt = dt;
 
 #ifdef RE_ENHANCEMENTS
-        if (g_GameInfoFlags & GAMEF_DEMO)
+        if (g_GameInfo.flags & GAMEF_DEMO)
             windowed_WaitFrame(dt);                  // the original plays a record per frame, however fast they come
-        windowed_CaptureMouse(g_LoopMode != 5 && (g_GameInfoFlags & GAMEF_DEMO) == 0   // not while paused, nor in a demo
+        windowed_CaptureMouse(g_LoopMode != LOOPMODE_PAUSED && (g_GameInfo.flags & GAMEF_DEMO) == 0   // not while paused, nor in a demo
 #ifdef RE_EDITOR
                               && !editor_Editing()
 #endif
@@ -441,12 +425,12 @@ void __cdecl GameLoop_Run()
         if (!editor_Editing())              // the editor: the level stands still
 #endif
         switch (g_LoopMode) {
-        case 0: GameLoop_ModePlay(); break;
-        case 1: GameLoop_ModeDeath(dt); break;
-        case 3: GameLoop_ModeEndingWin(); break;    // 0046af8a
-        case 4: GameLoop_ModeEndingLose(); break;   // 0046af45
-        case 5: GameLoop_ModeNop(); break;
-        case 6: GameLoop_ModeQuitFade(dt); break;
+        case LOOPMODE_PLAY: GameLoop_ModePlay(); break;
+        case LOOPMODE_DEATH: GameLoop_ModeDeath(dt); break;
+        case LOOPMODE_ENDING_WIN: GameLoop_ModeEndingWin(); break;    // 0046af8a
+        case LOOPMODE_ENDING_LOSE: GameLoop_ModeEndingLose(); break;   // 0046af45
+        case LOOPMODE_PAUSED: GameLoop_ModeNop(); break;
+        case LOOPMODE_QUIT_FADE: GameLoop_ModeQuitFade(dt); break;
         }
 
         if ((g_LoopFlags & LOOP_PAUSED) == 0) {
@@ -454,10 +438,10 @@ void __cdecl GameLoop_Run()
             g_MissionTime2 += dt;
             for (int i = 0; i < 8; i++)
                 g_LevelTimers[i] += dt;
-            if (g_LoopMode == 0)
+            if (g_LoopMode == LOOPMODE_PLAY)
                 Level_CallUpdate(dt);
             for (int i = 0; i < 14; i++)
-                msg_SendToList(g_ObjLists[kUpdateLists[i]], 3, &upd);
+                msg_SendToList(g_ObjListIds[kUpdateLists[i]], MSG_UPDATE, &upd);
             Water_Update(dt);
             GameEvents_Update(dt);
         } else {
@@ -470,7 +454,7 @@ void __cdecl GameLoop_Run()
         Speech_Update(dt);
         Subtitles_Update(dt);
         }
-        msg_SendToList(g_ObjLists[0x0b], 3, &upd);   // HUD list: updated while paused too
+        msg_SendToList(g_ObjListIds[OBJLIST_HUD], MSG_UPDATE, &upd);   // HUD list: updated while paused too
 #ifdef RE_EDITOR
         if (editor_Editing()) {
             editor_AfterCamera();           // the editor's free camera; nothing spawns
@@ -493,7 +477,7 @@ void __cdecl GameLoop_Run()
         Camera_ResetDrawList();
 
         // Build the draw lists of every active viewport (one in this build).
-        for (int v = 0; v < 1; v++) {
+        for (int v = 0; v < MAX_VIEWPORTS; v++) {
             Viewport* vp = &g_Viewports[v];
             if (vp->active == 0)
                 continue;
@@ -527,7 +511,7 @@ void __cdecl GameLoop_Run()
             obj->source = NULL;
             obj->prev = NULL;
             obj->next = NULL;
-            obj->flags = HALOBJ_SPRITES | 0x9000000;
+            obj->flags = HALOBJ_SPRITES | HALOBJ_QUALITY_BOTH(4);
             obj->lights = NULL;
             obj->numNormals = 0;
             obj->numVerts = 0;
@@ -537,10 +521,10 @@ void __cdecl GameLoop_Run()
 
             for (int i = 0; i < 12; i++) {
 #ifdef RE_EDITOR
-                if (kDrawLists[i] == 0x0b && editor_Editing())
+                if (kDrawLists[i] == OBJLIST_HUD && editor_Editing())
                     continue;               // no HUD
 #endif
-                msg_SendToList(g_ObjLists[kDrawLists[i]], 4, &draw);
+                msg_SendToList(g_ObjListIds[kDrawLists[i]], MSG_DRAW, &draw);
             }
 #ifdef RE_EDITOR
             editor_Draw(&draw);             // every actor's model where the editor has it
@@ -551,8 +535,8 @@ void __cdecl GameLoop_Run()
 #endif
             L3d_DrawFarScenery(&draw);      // Far view: the buildings beyond the spawn range (world/l3d.c)
 #endif
-            if (g_DrawPlayerList == 1 && g_WorldNodeId != 0xffff)
-                msg_SendToList(g_WorldNodeId, 4, &draw);
+            if (g_DrawPlayerList == 1 && world_node_id != NODE_NIL)
+                msg_SendToList(world_node_id, MSG_DRAW, &draw);
 
             // Subtitles draw into the overlay list; then chain the sentinel node at its head.
 #ifdef RE_EDITOR
@@ -576,7 +560,7 @@ void __cdecl GameLoop_Run()
         if (g_BlankFrames > 0) {
             // First frames after a (re)start are rendered black.
             hal_SetBorderColor(0, 0, 0);
-            for (int v = 0; v < 1; v++) {
+            for (int v = 0; v < MAX_VIEWPORTS; v++) {
                 Viewport* vp = &g_Viewports[v];
                 if (vp->active == 0)
                     continue;
@@ -595,7 +579,7 @@ void __cdecl GameLoop_Run()
             }
             g_BlankFrames--;
         } else {
-            hal_SetBorderColor(g_BorderRGB[0], g_BorderRGB[1], g_BorderRGB[2]);
+            hal_SetBorderColor(g_WorldFogColor[0], g_WorldFogColor[1], g_WorldFogColor[2]);
             Camera_RenderViews();
         }
 
@@ -680,13 +664,11 @@ RE_FUNC(0x0040D762, void, __cdecl, Cockpit_Handler, ());
 RE_VAR(0x005F8670, const char*[10], g_CraftNames);
 RE_VAR(0x005F8698, void*[9], g_CraftCreateFns);
 RE_VAR(0x005E8D48, const char*[10], g_CockpitModels);
-#define g_LevelBoxMinX     g_WorldMap.boxMinX
-#define g_LevelBoxMaxX     g_WorldMap.boxMaxX
-#define g_LevelBoxMinZ     g_WorldMap.boxMinZ
-#define g_LevelBoxMaxZ     g_WorldMap.boxMaxZ
+#define g_LevelBoxMinX     world_hmap.boxMinX
+#define g_LevelBoxMaxX     world_hmap.boxMaxX
+#define g_LevelBoxMinZ     world_hmap.boxMinZ
+#define g_LevelBoxMaxZ     world_hmap.boxMaxZ
 #define g_LevelCentre      RE_ARRAY(0x00705460, f32)
-#define g_ProgressFlags    RE_GLOBAL(0x00704248, u32)
-#define g_NabooKey         RE_GLOBAL(0x00704258, u32)   // key of the Naboo starfighter (koelsch): the code typed after cheat 4 in 1.0, 0 since
 
 void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
 {
@@ -695,7 +677,7 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
     g_LevelCentre[1] = 0.0f;
     g_LevelCentre[2] = (g_LevelBoxMaxZ - g_LevelBoxMinZ) / 2.0f + g_LevelBoxMinZ;
 
-    for (int p = 0; p < 1; p++) {
+    for (int p = 0; p < MAX_PLAYERS; p++) {
         PlayerState* player = &g_Players[p];
         if (player->active == 0)
             continue;
@@ -706,16 +688,16 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
 
         char path[80];
         if (!Model_Exists(g_CraftNames[craftType])) {
-            const char* dir = (craftType == 6) ? "imp_stuff" : "pl_crafts";
+            const char* dir = (craftType == CRAFT_TIE) ? "imp_stuff" : "pl_crafts";
             CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
-            if (craftType == 3 && (g_ProgressFlags & CHEAT_BIT(CHEAT_CAR)))
+            if (craftType == CRAFT_VWING && (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CAR)))
                 CRT_strcpy(path, "pl_crafts/rmobil");   // replaces the path (the car that stands in for the V-wing)
 #ifndef RE_V10
-            if (craftType == 8)
+            if (craftType == CRAFT_NABOO)
                 CRT_sprintf(path, "%s", g_CraftNames[craftType]);
 #endif
-            Model_LoadPackage(path, craftType == 8 ? ((void*)(uintptr_t)(g_NabooKey)) : NULL,
-                              craftType != 8 ? 1 : 0x8001, 0x10000);
+            Model_LoadPackage(path, craftType == CRAFT_NABOO ? ((void*)(uintptr_t)(g_NabooKey)) : NULL,
+                              craftType != CRAFT_NABOO ? 1 : 0x8001, 0x10000);
         }
 
         f32 arg[8];
@@ -725,33 +707,29 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
         if (!Model_Exists(g_CockpitModels[craftType])) {
             CRT_sprintf(path, "pl_crafts/%s", g_CockpitModels[craftType]);
 #ifndef RE_V10
-            if (craftType == 8)
+            if (craftType == CRAFT_NABOO)
                 CRT_sprintf(path, "%s", g_CockpitModels[craftType]);
 #endif
-            Model_LoadPackage(path, NULL, 1, 0x10000);
+            Model_LoadPackage(path, NULL, 1, HALOBJ_NOFOG);
         }
         player->craftVars.cockpitId = Obj_Create(((void*)(Cockpit_Handler)), arg, OBJF_NO_MEM, 100);
     }
 }
 RE_HOOK(0x0046B8EE, GameLoop_CreatePlayerCraft);
 
-#define g_GameInfoBytes  RE_ARRAY(0x00704220, u8)
-#define g_CurrentLevel   RE_GLOBAL(0x00704264, u32)
-#define g_Difficulty      RE_GLOBAL(0x00705508, u32)
 #define g_Unk7051f4      RE_GLOBAL(0x007051F4, u8)     // only ever set to 0
 #define g_OpkgFlag704ff6 RE_GLOBAL(0x00704FF6, u8)
 #define g_Byte705500     RE_GLOBAL(0x00705500, u8)
 #define g_Byte705130     RE_GLOBAL(0x00705130, u8)
-#define g_MissionSeconds RE_GLOBAL(0x007041D0, u32)
 
 // 00469fa0: start of a mission: subsystems, object lists, controls, camera, world,
 // player craft, HUD, speech and music, then the level's own init.
 void __cdecl GameLoop_Init()
 {
-    const u8 level = g_GameInfoBytes[0];
-    const u8 craft = g_GameInfoBytes[1];
+    const u8 level = g_GameInfo.level;
+    const u8 craft = g_GameInfo.craft;
 
-    if ((g_GameInfoFlags & GAMEF_DEMO) || (g_GameInfoFlags & 0x40))
+    if ((g_GameInfo.flags & GAMEF_DEMO) || (g_GameInfo.flags & GAMEF_UNK_40))
         crt_srand(1);                               // deterministic RNG for demos / replays
     Node_InitPool();
     Obj_InitPool();
@@ -769,18 +747,18 @@ void __cdecl GameLoop_Init()
     hal_SetDefaultRenderMode(1);
     TextRes_LoadGame(((const char*)(RE_ADDR(0x005F8708))));   // "game.TXT"
     Subtitles_Init();
-    Subtitles_SetPosition(craft != 4 ? 0x24 : 0, -10);
-    g_Difficulty = g_GameInfoBytes[2];
-    g_CurrentLevel = level;
-    g_LoopMode = 0;
+    Subtitles_SetPosition(craft != CRAFT_SPEEDER ? 0x24 : 0, -10);
+    g_Difficulty = g_GameInfo.difficulty;
+    g_CurrentLevelId = level;
+    g_LoopMode = LOOPMODE_PLAY;
     g_LoopFlags = 0;
     g_LoopEvents = 0;
     g_BlankFrames = 0;
     Save_ResetMission();
     Cheat_SaveSessionFlags();
-    if (g_CurrentLevel == 10)
+    if (g_CurrentLevelId == LEVEL_TALORAAN)
         g_LoopFlags |= LOOP_LEVEL10;
-    if (g_CheatFlags & CTRLF_DISPLAYS)
+    if (g_GameInfo.cheatFlags & CTRLF_DISPLAYS)
         g_LoopFlags &= ~LOOP_DISPLAYS_OFF;
     else
         g_LoopFlags |= LOOP_DISPLAYS_OFF;
@@ -799,41 +777,41 @@ void __cdecl GameLoop_Init()
     Ctrl_ResetPlayerTimers_();
 
     int p;
-    for (p = 0; p < 1; p++) {
-        Ctrl_LatchAction_(p, 0);
-        Ctrl_LatchAction_(p, 2);
-        Ctrl_LatchAction_(p, 1);
-        Ctrl_LatchAction_(p, 0xf);
-        if (craft != 1)
-            Ctrl_LatchAction_(p, 0x11);
+    for (p = 0; p < MAX_PLAYERS; p++) {
+        Ctrl_LatchAction_(p, ACT_PAUSE);
+        Ctrl_LatchAction_(p, ACT_REAR_VIEW);
+        Ctrl_LatchAction_(p, ACT_NEXT_VIEW);
+        Ctrl_LatchAction_(p, ACT_FIRE_MODE);
+        if (craft != CRAFT_YWING)
+            Ctrl_LatchAction_(p, ACT_SPECIAL);
     }
-    Ctrl_LatchAction_(p, 0x21);                       // p == 1 here (as in the original)
+    Ctrl_LatchAction_(p, ACT_VIEW_TOGGLE);                       // p == 1 here (as in the original)
     Camera_InitSlots();
     Camera_Init();
 
-    for (int i = 0; i < 1; i++) {
+    for (int i = 0; i < MAX_VIEWPORTS; i++) {
         Viewport* vp = &g_Viewports[i];
         Camera* cam = &g_Cameras[i][0];
         if (vp->active != 0) {
             cam->flags &= (u16)~CAMF_ENABLED;
-            cam->target = &g_Players[i].craftVars.orient;
+            cam->target_matrix = &g_Players[i].craftVars.orient;
             Camera_SetPosEuler(cam, (HalVec3*)RE_ADDR(0x0064AF10), (f32*)RE_ADDR(0x0064AF10));   // zeroes
             cam->type = CAMTYPE_EULER;
         }
     }
     Weapons_Init();
     World_Init(Level_GetConst800());
-    g_WorldNodeId = Obj_Create(((void*)(World_Handler)), NULL, OBJF_NO_MEM, 100);
-    if (g_WorldNodeId == 0xffff)
-        Assert_Fail(((const char*)(RE_ADDR(0x005F8744))),    // "world_node_id != NODE_NIL"
-                    ((const char*)(RE_ADDR(0x005F8714))), 0x11e);
+    world_node_id = Obj_Create(((void*)(World_Handler)), NULL, OBJF_NO_MEM, 100);
+    if (world_node_id == NODE_NIL)
+        Assert_Fail("world_node_id != NODE_NIL",
+                    "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\GameLoop.c", 0x11e);
 
     u32 playerCrafts[1];
-    for (int i = 0; i < 1; i++)
+    for (int i = 0; i < MAX_PLAYERS; i++)
         playerCrafts[i] = craft;
     GameLoop_CreatePlayerCraft(playerCrafts);
     Hud_Create();
-    Speech_Init(0, g_GameInfoBytes[0x32]);
+    Speech_Init(0, g_GameInfo.volume[2]);
     Audio_UpdateListener();
     SongMgr_LoadJingles();
     SongMgr_LoadLevel();
@@ -842,20 +820,20 @@ void __cdecl GameLoop_Init()
     g_MissionTime2 = 0.0f;
     for (int i = 0; i < 8; i++)
         g_LevelTimers[i] = 0.0f;
-    RE_GLOBAL(0x007041D0, u32) = 0;
-    RE_GLOBAL(0x007041D4, u32) = 0;
-    RE_GLOBAL(0x007041D8, u32) = 0;
-    RE_GLOBAL(0x007041DC, u16) = 0;
-    RE_GLOBAL(0x007041DE, u8) = 0;
-    RE_GLOBAL(0x007041DF, u8) = 0;
+    g_MissionSeconds = 0;
+    g_PlayerShotCount = 0;
+    g_PlayerHitCount = 0;
+    g_AiMode1Count = 0;
+    g_ScriptByte7041de = 0;
+    g_TechPickups = 0;
     Hud_Reset();
-    void* start = Actor_Find(((const char*)(RE_ADDR(0x005F8760))));   // "player StartPosition"
-    if (start == NULL)
-        Assert_Fail(((const char*)(RE_ADDR(0x005F87A8))),            // "pl_param != NULL"
-                    ((const char*)(RE_ADDR(0x005F8778))), 0x150);
+    void* pl_param = Actor_Find(((const char*)(RE_ADDR(0x005F8760)))); // "player StartPosition"
+    if (pl_param == NULL)
+        Assert_Fail("pl_param != NULL",
+                    "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\GameLoop.c", 0x150);
     Level_CallInit();
     SfxObj_InitEffects();
-    if (g_CurrentLevel != 10)
+    if (g_CurrentLevelId != LEVEL_TALORAAN)
         TileCache_Nop1(0x1000);
 }
 RE_HOOK(0x00469FA0, GameLoop_Init);
@@ -904,13 +882,10 @@ RE_FUNC(0x004712D5, void, __cdecl,    Model_Uncache, (void* inst));
 RE_FUNC(0x0041E640, void, __cdecl,    Trails_KillAll, (s32 arg));
 RE_FUNC(0x00421821, void, __cdecl,    Secondary_ResetAll, ());
 RE_FUNC(0x0040E765, void, __cdecl,    Craft_PlaceAtStart, (void* craftVars, void* pos));
-#define g_CurPlayer         RE_GLOBAL(0x00704D34, u8)
-#define g_Lives             RE_ARRAY(0x00704940, s8)
 #define g_Player0Status     (g_Players[0].craftVars.statusFlags)   // CraftVars statusFlags: 8/0x10/0x20/0x40 = dying states
-RE_VAR(0x0064AF08, const char *, g_CutsceneCameraName);
-RE_VAR_DEF(0x0064AF08, 0x4, const char *, g_CutsceneCameraName);
+RE_VAR(0x0064AF08, const char *, cut_scene_camera_name);
+RE_VAR_DEF(0x0064AF08, 0x4, const char *, cut_scene_camera_name);
 RE_VAR(0x005F7834, const char*, g_CableCamName);
-#define g_CutsceneCamPos    RE_GLOBAL(0x00704060, HalVec3)
 #define g_HudAlpha         RE_GLOBAL(0x00704CC0, u32)
 
 // 0046b3ac, loop events 1-3 (1 player died, 2 mission lost, 3 mission won): pick the next
@@ -918,32 +893,32 @@ RE_VAR(0x005F7834, const char*, g_CableCamName);
 s32 __cdecl GameLoop_OnMissionEnd(s32 id, f32 dt)
 {
     (void)dt;
-    if (g_LoopMode != 0)
+    if (g_LoopMode != LOOPMODE_PLAY)
         return 0;
     if (id == 3) {
-        g_LoopMode = 3;
+        g_LoopMode = LOOPMODE_ENDING_WIN;
     } else if (id == 2) {
-        g_LoopMode = 4;
+        g_LoopMode = LOOPMODE_ENDING_LOSE;
     } else {
-        if (g_GameInfoFlags & GAMEF_DEMO) {      // demo playback: leave the mission
+        if (g_GameInfo.flags & GAMEF_DEMO) {      // demo playback: leave the mission
             g_LoopEvents |= LOOPEV_QUIT;
-            g_MissionResult = 4;
+            g_MissionResult = MISSION_RESULT_QUIT;
             return 1;
         }
         Secondary_RestoreAmmo();
-        if (g_CurrentLevel == 0x10) {
+        if (g_CurrentLevelId == LEVEL_BONUS_1) {
             g_LoopEvents |= LOOPEV_LOST;
             return 1;
         }
-        if (g_ProgressFlags & CHEAT_BIT(CHEAT_INFINITE_LIVES))   // extra life cheat/bonus
+        if (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_INFINITE_LIVES))   // extra life cheat/bonus
             g_Lives[g_CurPlayer]++;
         g_Lives[g_CurPlayer]--;
         if (g_Lives[g_CurPlayer] == 0) {
-            g_MissionResult = 3;                  // game over
+            g_MissionResult = MISSION_RESULT_GAME_OVER;                  // game over
             g_LoopEvents |= LOOPEV_QUIT;
         } else {
             SongMgr_PlayJingleSong(0x1d, 0x37, 0, 1);
-            g_LoopMode = 1;
+            g_LoopMode = LOOPMODE_DEATH;
         }
     }
     g_LoopSubState = 0;
@@ -956,18 +931,18 @@ RE_HOOK(0x0046B3AC, GameLoop_OnMissionEnd);
 s32 __cdecl GameLoop_OnCutscene(s32 id, f32 dt)
 {
     (void)id; (void)dt;
-    if (g_LoopMode != 7 && g_LoopMode != 0)
+    if (g_LoopMode != LOOPMODE_CUTSCENE && g_LoopMode != LOOPMODE_PLAY)
         return 0;
-    if (g_CutsceneCameraName == NULL)
-        Assert_Fail(((const char*)(RE_ADDR(0x005F8804))),   // "cut_scene_camera_name != NULL"
-                    ((const char*)(RE_ADDR(0x005F87D4))), 0x553);
-    if (g_CutsceneCameraName != g_CableCamName) {
-        const LevelActor* actor = Actor_Find(g_CutsceneCameraName);
-        g_CutsceneCamPos = actor->pos;
+    if (cut_scene_camera_name == NULL)
+        Assert_Fail("cut_scene_camera_name != NULL",
+                    "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\GameLoop.c", 0x553);
+    if (cut_scene_camera_name != g_CableCamName) {
+        const LevelActor* actor = Actor_Find(cut_scene_camera_name);
+        g_FixedCamPos = actor->pos;
         g_LoopFlags |= LOOP_FIXED_CAMERA;
         L3d_UpdateTriggers();
     }
-    Camera_StartCutscene(0, g_CutsceneCameraName);
+    Camera_StartCutscene(0, cut_scene_camera_name);
     HalView* view = &g_Viewports[0].view.hal;
     World_SetVar6507f4(0x3fb4b4b5);
     view->fovDeg = 46.041668f;                       // cinematic fov
@@ -980,7 +955,7 @@ s32 __cdecl GameLoop_OnCutscene(s32 id, f32 dt)
     g_LoopFlags |= LOOP_CUTSCENE_CAM;
     g_LoopFlags |= LOOP_NO_HUD;
     g_HudAlpha = 0;
-    g_LoopMode = 7;
+    g_LoopMode = LOOPMODE_CUTSCENE;
     g_LoopSubState = 0;
     g_LoopTimer = 0.0f;
     g_BlankFrames = 3;
@@ -995,10 +970,10 @@ RE_HOOK(0x0046B519, GameLoop_OnCutscene);
 s32 __cdecl GameLoop_OnRespawn(s32 id, f32 dt)
 {
     (void)id; (void)dt;
-    if ((g_Player0Status & 0x38) != 0) {
+    if ((g_Player0Status & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED)) != 0) {
         g_Lives[g_CurPlayer]--;
         if (g_Lives[g_CurPlayer] == 0) {
-            g_MissionResult = 3;
+            g_MissionResult = MISSION_RESULT_GAME_OVER;
             g_LoopEvents |= LOOPEV_QUIT;
             return 1;
         }
@@ -1021,18 +996,18 @@ s32 __cdecl GameLoop_OnRespawn(s32 id, f32 dt)
     view->height = (u16)App_GetScreenHeight_();
     view->fovDeg = 65.0f;
     hal_ClearRectOff();
-    Subtitles_SetPosition(g_GameInfoBytes[1] != 4 ? 0x24 : 0, -10);
+    Subtitles_SetPosition(g_GameInfo.craft != CRAFT_SPEEDER ? 0x24 : 0, -10);
     g_LoopFlags &= ~LOOP_CUTSCENE_CAM;
     g_LoopFlags &= ~LOOP_NO_HUD;
-    g_LoopMode = 0;
+    g_LoopMode = LOOPMODE_PLAY;
     g_LoopSubState = 0;
     g_LoopTimer = 0.0f;
     g_BlankFrames = 3;
     TileCache_Nop2();
     Model_Uncache(NULL);
-    if ((g_Player0Status & 0x78) != 0) {
+    if ((g_Player0Status & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED | CRAFTST_INVULN)) != 0) {
         Secondary_RestoreAmmo();
-        g_LoopMode = 1;
+        g_LoopMode = LOOPMODE_DEATH;
         g_LoopSubState = 1;
         g_LoopTimer = 0.0f;
         g_LoopEvents &= ~LOOPEV_PLAYER_DIED;
@@ -1061,27 +1036,15 @@ RE_FUNC(0x004296A0, void, __cdecl,    Cheat_StartMedalCutscene, (void* medals, s
 RE_FUNC(0x0046620C, void, __cdecl,    Demo_RestoreSettings_, ());
 RE_FUNC(0x004661A0, void, __cdecl,    Demo_UseHighRes_, ());
 RE_FUNC(0x0043C1D9, void, __cdecl,    Demo_NextIndex, ());
-#define g_GameInfoPtr       ((void*)(RE_ADDR(0x00704220)))
-#define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
-#define g_ContinueMode      RE_GLOBAL(0x00704961, u8)
-#define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
-#define g_HighestLevel      RE_GLOBAL(0x0070495F, u8)
-#define g_FrontendFlag65    RE_GLOBAL(0x00704965, u8)
-#define g_FirstAttempt      RE_GLOBAL(0x00704FEC, u8)
-#define g_OptFrontendIntro  RE_GLOBAL(0x005F8878, u8)
-#define g_LevelResGroup     RE_GLOBAL(0x007051F0, s32)
-#define g_CutsceneCraftTbl  RE_ARRAY(0x005F8498, u8)   // 4-byte entries, craft of each level's cutscene
-#define g_LevelNum          RE_GLOBAL(0x00704220, u8)
-#define g_CraftNum          RE_GLOBAL(0x00704221, u8)
 RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 
 #ifdef RE_EDITOR
 // -editor: no front end; one level after the other as the editor asks (src/editor/editor.c), until it lets go.
-// It runs inside the shell (ApplicationRun), whose cursor timer (Pcvidi.c Sprite_TimerProc) still draws into the menu
+// It runs inside the shell (ApplicationRun), whose cursor timer (Pcvidi.c vid_sprite_handler) still draws into the menu
 // picture and shows it. The mode change replaces that picture (modern_SetMode): under the video mutex the timer takes,
 // so that it does not draw into or show the old one meanwhile.
-void Video_EditorHold(void);      // Pcvidi.c
-void Video_EditorRelease(void);
+void Video_ModeHold(void);      // Pcvidi.c
+void Video_ModeRelease(void);
 static void GameLoop_Editor(void)
 {
     editor_SetupPilot();
@@ -1089,19 +1052,19 @@ static void GameLoop_Editor(void)
         const int level = editor_NextLevel();
         if (level < 0)
             return;
-        g_LevelNum = (u8)level;
-        g_CraftNum = (u8)editor_Craft();
-        g_GameInfoFlags |= GAMEF_NO_INTRO;  // no cut scene before the mission
-        g_GameInfoFlags &= ~GAMEF_DEMO;     // no demo
+        g_GameInfo.level = (u8)level;
+        g_GameInfo.craft = (u8)editor_Craft();
+        g_GameInfo.flags |= GAMEF_NO_INTRO;  // no cut scene before the mission
+        g_GameInfo.flags &= ~GAMEF_DEMO;     // no demo
         g_Lives[0] = 3;
         App_SetDisplayMode(0);
         Demo_UseHighRes_();
         Main_Nop();
-        Video_EditorHold();
+        Video_ModeHold();
         gsys_ChangeMode(&g_AppDescriptor.video,
                         &g_AppDescriptor.hal,
                         &g_AppDescriptor.sound);
-        Video_EditorRelease();
+        Video_ModeRelease();
         editor_BeforeLoad();
         g_LevelResGroup = gsys_RegisterResource("data");
 #ifndef RE_V10
@@ -1138,16 +1101,16 @@ static int DirectLevel(void)
     if (n < 1 || n > 0x13)
         return 0;
     Settings_EditorDefaults();
-    g_LevelNum = (u8)(n - 1);
-    g_CraftNum = n <= 0x10 ? g_CutsceneCraftTbl[(n - 1) * 4] : 0;
+    g_GameInfo.level = (u8)(n - 1);
+    g_GameInfo.craft = n <= 0x10 ? ((u8*)g_LevelDefaultCraft)[(n - 1) * 4] : 0;
     g_ContinueMode = 0;
-    g_GameInfoFlags &= ~GAMEF_DEMO;         // no demo
+    g_GameInfo.flags &= ~GAMEF_DEMO;         // no demo
     if (getenv("RE_LEVEL_INTRO") && atoi(getenv("RE_LEVEL_INTRO")))
-        g_GameInfoFlags &= ~GAMEF_NO_INTRO;
+        g_GameInfo.flags &= ~GAMEF_NO_INTRO;
     else
-        g_GameInfoFlags |= GAMEF_NO_INTRO;  // no cut scene before the mission
+        g_GameInfo.flags |= GAMEF_NO_INTRO;  // no cut scene before the mission
     g_Lives[0] = 3;
-    re_Log("RE_LEVEL: mission %d, craft %d\n", n, g_CraftNum);
+    re_Log("RE_LEVEL: mission %d, craft %d\n", n, g_GameInfo.craft);
     return 1;
 }
 
@@ -1158,7 +1121,6 @@ void __cdecl Roster_Scan(void);                 // pc/pc_profile.c
 void __cdecl Settings_Apply(void);
 void* __cdecl Save_GetSlot(u8 slot);            // frontend/load_save.c
 void __cdecl Save_LoadSlot(u8 slot);
-#define g_CurrentPlayer RE_GLOBAL(0x0070396C, s8)
 static int DirectLevelSelect(void)
 {
     const char* env = getenv("RE_LEVEL_SELECT");
@@ -1205,21 +1167,21 @@ void __cdecl main_GameStateLoop()
 #endif
     for (;;) {
         // ---- top: back at the front end between missions ----
-        g_GameInfoFlags &= ~GAMEF_DEMO;
-        g_GameInfoFlags &= ~GAMEF_ENDING;
-        g_GameInfoFlags &= ~GAMEF_ALL_CUTSCENES;
-        g_ProgressFlags &= ~CHEAT_BIT(CHEAT_TEAM_PICTURE);
+        g_GameInfo.flags &= ~GAMEF_DEMO;
+        g_GameInfo.flags &= ~GAMEF_ENDING;
+        g_GameInfo.flags &= ~GAMEF_ALL_CUTSCENES;
+        g_GameInfo.progressFlags &= ~CHEAT_BIT(CHEAT_TEAM_PICTURE);
         App_SetDisplayMode(1);
         if (g_FrontendFlag60) {
             if (g_OptFrontendIntro && !skipIntro)
-                Frontend_Run(g_GameInfoPtr, 0xa, 0);
+                Frontend_Run(&g_GameInfo, 0xa, 0);
             if (Frontend_IsLowMemory() && Settings_GetSeenBit(5) == 0) {
                 App_SetDisplayMode(1);
-                Frontend_Run(g_GameInfoPtr, 3, 0xb);
+                Frontend_Run(&g_GameInfo, 3, 0xb);
                 Settings_SetSeenBit(5);
             }
         }
-        if (!skipIntro && !g_ContinueMode && g_MissionResult != 6 && g_MissionResult != 5 && g_MissionResult != 3) {
+        if (!skipIntro && !g_ContinueMode && g_MissionResult != MISSION_RESULT_FRONTEND && g_MissionResult != MISSION_RESULT_QUIT_DEMO && g_MissionResult != MISSION_RESULT_GAME_OVER) {
             App_SetDisplayMode(2);
             Cutscene_Play_(0x13, 2, 0);
         }
@@ -1232,25 +1194,25 @@ void __cdecl main_GameStateLoop()
             u8 arg = g_GameOverShown ? 4 : 0;
             App_SetDisplayMode(1);
             u8 screen = (g_ContinueMode == 1) ? 1 : 2;
-            Frontend_Run(g_GameInfoPtr, screen, arg);
+            Frontend_Run(&g_GameInfo, screen, arg);
 
-            if (g_GameInfoFlags & GAMEF_ALL_CUTSCENES) {
+            if (g_GameInfo.flags & GAMEF_ALL_CUTSCENES) {
                 // Attract mode: play every level's intro and outro cutscene.
-                g_GameInfoFlags &= ~GAMEF_CUTSCENE_ABORT;
+                g_GameInfo.flags &= ~GAMEF_CUTSCENE_ABORT;
                 App_SetDisplayMode(2);
                 for (u8 b = 0; b <= 0xf; b++) {
-                    g_CraftNum = g_CutsceneCraftTbl[b * 4];
+                    g_GameInfo.craft = ((u8*)g_LevelDefaultCraft)[b * 4];
                     Cutscene_Play_(b, 0, 0);
-                    if (g_GameInfoFlags & GAMEF_CUTSCENE_ABORT)
+                    if (g_GameInfo.flags & GAMEF_CUTSCENE_ABORT)
                         break;
-                    g_CraftNum = g_CutsceneCraftTbl[b * 4];
+                    g_GameInfo.craft = ((u8*)g_LevelDefaultCraft)[b * 4];
                     Cutscene_Play_(b, 1, 0);
-                    if (g_GameInfoFlags & GAMEF_CUTSCENE_ABORT)
+                    if (g_GameInfo.flags & GAMEF_CUTSCENE_ABORT)
                         break;
                 }
-                g_GameInfoFlags &= ~GAMEF_CUTSCENE_ABORT;
-                g_GameInfoFlags &= ~GAMEF_ALL_CUTSCENES;
-                g_LevelNum = 0;
+                g_GameInfo.flags &= ~GAMEF_CUTSCENE_ABORT;
+                g_GameInfo.flags &= ~GAMEF_ALL_CUTSCENES;
+                g_GameInfo.level = LEVEL_MOS_EISLEY;
                 g_ContinueMode = 0;
                 PC_StartShell();
                 continue;                       // back to 46cd84
@@ -1261,14 +1223,14 @@ void __cdecl main_GameStateLoop()
             g_FirstAttempt = 1;
 
             for (;;) {
-                if (!(g_GameInfoFlags & GAMEF_NO_INTRO)) {
+                if (!(g_GameInfo.flags & GAMEF_NO_INTRO)) {
                     App_SetDisplayMode(2);
-                    Cutscene_Play_(g_LevelNum, 0, 0);
-                    if ((g_GameInfoFlags & GAMEF_DEMO) && (g_GameInfoFlags & GAMEF_CUTSCENE_ABORT)) {
+                    Cutscene_Play_(g_GameInfo.level, 0, 0);
+                    if ((g_GameInfo.flags & GAMEF_DEMO) && (g_GameInfo.flags & GAMEF_CUTSCENE_ABORT)) {
                         // Demo playback was aborted during the cutscene.
-                        g_GameInfoFlags &= ~GAMEF_CUTSCENE_ABORT;
-                        g_GameInfoFlags &= ~GAMEF_DEMO;
-                        g_MissionResult = 5;
+                        g_GameInfo.flags &= ~GAMEF_CUTSCENE_ABORT;
+                        g_GameInfo.flags &= ~GAMEF_DEMO;
+                        g_MissionResult = MISSION_RESULT_QUIT_DEMO;
                         g_ContinueMode = 0;
                         Demo_NextIndex();
                         goto front_end;
@@ -1298,7 +1260,7 @@ void __cdecl main_GameStateLoop()
 #endif
 #ifdef RE_ENHANCEMENTS
                 if (direct) {                   // RE_LEVEL: again, or quit
-                    if (g_MissionResult == 4 || g_MissionResult == 5 || g_MissionResult == 6) {
+                    if (g_MissionResult == MISSION_RESULT_QUIT || g_MissionResult == MISSION_RESULT_QUIT_DEMO || g_MissionResult == MISSION_RESULT_FRONTEND) {
                         void __cdecl gsys_QuitApp(void);
                         gsys_QuitApp();
                         return;
@@ -1307,76 +1269,76 @@ void __cdecl main_GameStateLoop()
                     continue;
                 }
 #endif
-                if (g_MissionResult != 4 && g_MissionResult != 5 && g_MissionResult != 1)
+                if (g_MissionResult != MISSION_RESULT_QUIT && g_MissionResult != MISSION_RESULT_QUIT_DEMO && g_MissionResult != MISSION_RESULT_SUCCESS)
                     Cheat_RestoreSessionFlags();
 
                 bool toGameOver = false;
                 switch (g_MissionResult) {
-                case 0:     // died, no lives lost beyond the retry
+                case MISSION_RESULT_FAILED_RETRY:     // died, no lives lost beyond the retry
                     g_Lives[0]--;
                     if (g_Lives[0] > 0) {
                         App_SetDisplayMode(1);
-                        Frontend_Run(g_GameInfoPtr, 4, 2);
+                        Frontend_Run(&g_GameInfo, 4, 2);
                         goto next_top;
                     }
                     toGameOver = true;
                     break;
-                case 1: {   // mission complete
+                case MISSION_RESULT_SUCCESS: {   // mission complete
                     App_SetDisplayMode(2);
-                    Cutscene_Play_(g_LevelNum, 1, 0);
+                    Cutscene_Play_(g_GameInfo.level, 1, 0);
                     u8 prevHighest = g_HighestLevel;
                     Save_ResetLives();
-                    u32 next = (u32)g_LevelNum + 1;
+                    u32 next = (u32)g_GameInfo.level + 1;
                     g_HighestLevel = (next > g_HighestLevel) ? (u8)next : g_HighestLevel;
                     App_SetDisplayMode(1);
-                    Frontend_Run(g_GameInfoPtr, 4, 0);
-                    if (g_LevelNum >= 0x10)
+                    Frontend_Run(&g_GameInfo, 4, 0);
+                    if (g_GameInfo.level >= LEVEL_BONUS_1)
                         goto next_top;
-                    if ((g_LevelNum == 0xf && prevHighest <= 0xf) || g_FrontendFlag65) {
+                    if ((g_GameInfo.level == LEVEL_CALAMARI && prevHighest <= LEVEL_CALAMARI) || g_FrontendFlag65) {
                         App_SetDisplayMode(2);
-                        Cheat_StartMedalCutscene(((void*)(RE_ADDR(0x0070494C))), 0);
+                        Cheat_StartMedalCutscene(g_LevelMedalTable, 0);
                         App_SetDisplayMode(1);
-                        Frontend_Run(g_GameInfoPtr, 9, 0);
+                        Frontend_Run(&g_GameInfo, 9, 0);
                         g_ContinueMode = 0;
                         g_GameOverShown = 1;
-                        g_MissionResult = 3;
+                        g_MissionResult = MISSION_RESULT_GAME_OVER;
                     } else {
-                        g_LevelNum++;
+                        g_GameInfo.level++;
                     }
                     goto next_top;
                 }
-                case 2:     // restart
+                case MISSION_RESULT_RESTART:     // restart
                     g_FirstAttempt = 0;
                     g_Lives[0]--;
                     if (g_Lives[0] > 0) {
                         App_SetDisplayMode(1);
-                        Frontend_Run(g_GameInfoPtr, 4, 1);
+                        Frontend_Run(&g_GameInfo, 4, 1);
                         continue;               // straight back to the mission start (46cedf)
                     }
                     toGameOver = true;
                     break;
-                case 3:     // game over
+                case MISSION_RESULT_GAME_OVER:     // game over
                     toGameOver = true;
                     break;
-                case 4:
-                case 5:     // quit / quit demo
+                case MISSION_RESULT_QUIT:
+                case MISSION_RESULT_QUIT_DEMO:     // quit / quit demo
                     Demo_RestoreSettings_();
                     g_ContinueMode = 0;
                     Demo_NextIndex();
                     goto next_top;
-                case 6:     // back to the front end
+                case MISSION_RESULT_FRONTEND:     // back to the front end
                     g_ContinueMode = 0;
                     g_GameOverShown = 0;
                     goto next_top;
                 default:
-                    Assert_Fail("FALSE", ((const char*)(RE_ADDR(0x005F9278))), 0x26f);
+                    Assert_Fail("FALSE", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\main.c", 0x26f);
                     continue;                   // 46cedf
                 }
                 if (toGameOver) {
                     g_ContinueMode = 0;
-                    g_MissionResult = 3;
+                    g_MissionResult = MISSION_RESULT_GAME_OVER;
                     App_SetDisplayMode(1);
-                    Frontend_Run(g_GameInfoPtr, 4, 3);
+                    Frontend_Run(&g_GameInfo, 4, 3);
                     g_GameOverShown = 1;
                     goto next_top;
                 }

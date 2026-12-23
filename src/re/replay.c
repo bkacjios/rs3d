@@ -40,8 +40,6 @@
 
 RE_VAR(0x00796628, void *, g_hMainWnd);
 RE_VAR_DEF(0x00796628, 0x4, void *, g_hMainWnd);
-#define g_FrontendState RE_GLOBAL(0x00647CE4, u16)   // main_frontend.c
-#define g_ShellResult   RE_GLOBAL(0x00605464, u16)
 // DirectInput overlay: written by the replay thread, read by gsys_PollInput (single bytes: no lock).
 static volatile u8 g_keyDown[256];
 static volatile u8 g_mouseButtons;

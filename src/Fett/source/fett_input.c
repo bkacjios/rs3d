@@ -41,7 +41,6 @@ s32 __cdecl FettSound_Play(s32 slot, s32 vol, s32 pan);
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 
 RE_VAR(0x0065998C, FettObject *, g_lastCodeObject);  // object whose ~CODE / link code ran last
-#define g_inputBusy RE_GLOBAL(0x0065999C, s32)                 // HandleInput has run since the view loaded
 #define g_lastTicks RE_GLOBAL(0x006599A0, s32)
 #define g_lastMouseX RE_GLOBAL(0x0060E300, s32)
 #define g_lastMouseY RE_GLOBAL(0x0060E304, s32)
@@ -120,8 +119,8 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
 
     // ---- 2. hover / press / release (skipped when nothing changed in the last second) ----
     if (!(mouseX == g_lastMouseX && mouseY == g_lastMouseY && buttons == prevButtons && ticks >= g_lastTicks &&
-          ticks <= g_lastTicks + 1000 && g_inputBusy != 0)) {
-        g_inputBusy = 1;
+          ticks <= g_lastTicks + 1000 && g_fettInputBusy != 0)) {
+        g_fettInputBusy = 1;
         cursorOver = 0;
         for (FettObject *node = OBJ_FIRST; node != OBJ_END; node = OBJ_NEXT(node)) {
             obj = node;

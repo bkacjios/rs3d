@@ -96,11 +96,11 @@ typedef struct CsSlot {
     u8        craft;        // +0x02 index into the CsCraftInfo table
     u8        flags;        // +0x03 CSCRAFT_*
     ModelNode node;         // +0x04 stands for an object without a model
-    ModelInst *inst;        // +0x50
-    ModelInst *single;      // +0x54 the same when CSCRAFT_SINGLE, else NULL
+    ModelInst *Instance;    // +0x50
+    ModelInst *SimpleInstance; // +0x54 the same when CSCRAFT_SINGLE, else NULL
     s32       anim;         // +0x58 0xffff = none
     s32       animTrack;    // +0x5c
-    struct CraftGlow *glow;     // +0x60
+    struct CraftGlow *CraftFX;  // +0x60
     f32       scale;        // +0x64
     f32       animSpeed;    // +0x68
     Shadow   *shadow;       // +0x6c

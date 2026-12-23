@@ -17,25 +17,15 @@ RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
 RE_FUNC(0x00568BA0, f32, __fastcall, hal_VecCross2D, (f32* a, f32* b));
 
-#define g_halMaterials     RE_ARRAY(0x0079ae80, HalMaterial)
 RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 RE_VAR_DEF(0x007ACE80, 0x4, u8 *, g_halDLEnd);
-#define g_halSortStamp     RE_GLOBAL(0x00797e60, u8)
-#define g_halSortTabA      RE_ARRAY(0x00747188, u8)
-#define g_halSortTabB      RE_ARRAY(0x00742d60, u8)
 RE_VAR(0x00743180, HalSortNode*[4098], g_halSortHeadA);
 RE_VAR(0x00741D60, HalSortNode*[1024], g_halSortHeadB);
 RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
-#define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
 RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);
-#define g_halTransCount    RE_GLOBAL(0x00796654, u32)
 RE_VAR(0x00796660, HalTransEntry*[0x600], g_halTransBuckets);
-#define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
-#define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
 RE_VAR(0x007905D0, f32 *[2], g_halSpritePool);  // vertex pools by frame parity (HAL_VTXBUF_SIZE vertices)
-#define g_halSpriteVerts   RE_GLOBAL(0x00797e68, u32)   // vertices used this frame
-#define g_halPatchCount    RE_GLOBAL(0x0073d7b8, u32)   // heightmap patches emitted (stat)
 #define g_halWhite         RE_GLOBAL(0x0063b008, u32)   // 0xffffffff, default sprite colour
 
 
@@ -70,10 +60,10 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
     local.z = spr->pos[2] * (1.0f / 256.0f);
     hal_MtxTransformPoint(modelView, &local, &pos);
 
-    u32 used = g_halSpriteVerts;
+    u32 used = hal_vtx_num;
     f32* vtx = g_halSpritePool[g_halFrameParity] + used * 3;
-    g_halSpriteVerts = used + 4;
-    if (g_halSpriteVerts >= HAL_VTXBUF_SIZE)
+    hal_vtx_num = used + 4;
+    if (hal_vtx_num >= HAL_VTXBUF_SIZE)
         hal_AssertFail("hal_vtx_num<HAL_VTXBUF_SIZE", "hal.c", 0x43f);
     vtx[2] = vtx[5] = vtx[8] = vtx[11] = pos.z;
 
@@ -239,13 +229,13 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
         u8* dl = blk->data;
         g_halDLEnd = blk->data + 0xfff;
         obj->solidDL = dl;
-        HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
+        HalSolidEntry* e = &g_halSolidList[hal_solidlist_num];
         e->dl = dl;
         e->modelView = NULL;
         e->viewToModel = NULL;
         e->object = obj;
-        g_halSolidCount++;
-        if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
+        hal_solidlist_num++;
+        if (hal_solidlist_num >= MAX_SOLID_LISTS)
             hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x562);
         dl = hal_EmitRenderMode(dl, obj->flags, view);
         dl = Reserve(dl, 4);
@@ -283,7 +273,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
     else if (b >= 0x40)
         b = 0x3f;
     HalTransEntry** head = &g_halTransBuckets[g_halViewIndex * 0x60 + b];
-    HalTransEntry* e = &g_halTransList[g_halTransCount];
+    HalTransEntry* e = &g_halTransList[hal_translist_num];
     HalTransEntry* prev = *head;
     *head = e;
     e->next = prev;
@@ -292,8 +282,8 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
     e->viewToModel = NULL;
     e->object = obj;
     e->noSolidPart = !hasOpaque;
-    g_halTransCount++;
-    if ((int)g_halTransCount >= HAL_MAX_TRANS_LISTS)
+    hal_translist_num++;
+    if ((int)hal_translist_num >= MAX_TRANS_LISTS)
         hal_AssertFail("hal_translist_num<MAX_TRANS_LISTS", "hal.c", 0x58d);
     dl = hal_EmitRenderMode(dl, obj->flags, view);
     dl = Reserve(dl, 4);
@@ -340,13 +330,13 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
     u8* dl = blk->data;
     g_halDLEnd = blk->data + 0xfff;
     obj->solidDL = dl;
-    HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
+    HalSolidEntry* e = &g_halSolidList[hal_solidlist_num];
     e->dl = dl;
     e->modelView = g_halMatrixPoolCur;
     e->viewToModel = NULL;
     e->object = obj;
-    g_halSolidCount++;
-    if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
+    hal_solidlist_num++;
+    if (hal_solidlist_num >= MAX_SOLID_LISTS)
         hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x5d3);
     dl = hal_EmitRenderMode(dl, obj->flags, view);
     dl = Reserve(dl, 4);
@@ -357,12 +347,12 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
     dl[0] = DLOP_CULL;
     dl[1] = 1;
     dl += 4;
-    u16 prevMat = 0xffff;
+    u16 prevMat = HAL_MATERR;
     for (HeightPatch* patch = obj->prims; patch; patch = patch->next) {
         u16 mat = patch->material;
         u8 b1 = (u8)prevMat;
         if (mat != prevMat) {
-            b1 = g_halMaterials[mat].flags & 1;
+            b1 = g_halMaterials[mat].flags & HALMATF_TEXTURED;
             dl = hal_EmitOpaqueMaterial(dl, mat, obj->flags, b1 ? 0 : 4);
             prevMat = mat;
         }

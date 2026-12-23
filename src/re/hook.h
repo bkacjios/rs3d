@@ -197,3 +197,5 @@ extern unsigned char re_image[] __asm__("re_image");
 
 // Lvalue of type `type` at a run-time address (a pointer or the result of RE_ADDR).
 #define RE_AT(ptr, type) (*(type*)(ptr))
+
+#include "re/globals.h"

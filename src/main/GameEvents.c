@@ -6,17 +6,14 @@
 //
 #include "main/object.h"
 #include "main/extern.h"
+#include "main/game_flags.h"
 
 RE_VAR(0x0064AF20, DeferredCall[48], g_DeferredCalls);  // [48]
 RE_VAR_DEF(0x0064AF20, 0x300, DeferredCall[48], g_DeferredCalls);
-#define g_GameFlags      RE_ARRAY(0x0070547F, u8)            // [MAX_GAME_FLAGS + 1], index 0 unused
-#define g_GameCounters   RE_ARRAY(0x0070525C, s32)           // [MAX_GAME_COUNTERS + 1], index 0 unused
 #define k_zero           RE_GLOBAL(0x005C037C, f32)
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\GameEvents.c";
 static const s32 kNumDeferred = 48;
-static const u32 kMaxGameFlags = 0x80;
-static const u32 kMaxGameCounters = 0x80;
 
 typedef void (__cdecl *DeferredFn)(void);
 
@@ -30,7 +27,7 @@ RE_HOOK(0x00469C20, GameEvents_Reset);
 
 static bool Deferred_ConditionHolds(const DeferredCall* d)
 {
-    if (d->u.cond.flag != 0 && g_GameFlags[d->u.cond.flag] != d->u.cond.flagState)
+    if (d->u.cond.flag != 0 && g_ScriptFlags[d->u.cond.flag] != d->u.cond.flagState)
         return false;
     if (d->u.cond.counter != 0) {
         s32 count = g_GameCounters[d->u.cond.counter];
@@ -66,7 +63,7 @@ s32 __cdecl GameEvents_Update(f32 dt)
 RE_HOOK(0x00469C51, GameEvents_Update);
 
 // Returns 0 when all 48 slots are in use.
-s32 __cdecl GameEvents_Add(void* fn, u8 flag, u8 flagState, u8 counter, s32 value, u8 counterLT)
+s32 __cdecl GameEvents_Add(void* fn, u8 Flag, u8 State, u8 Counter, s32 value, u8 CounterLT)
 {
     s32 i = 0;
     while (i < kNumDeferred && g_DeferredCalls[i].active != 0)
@@ -79,19 +76,19 @@ s32 __cdecl GameEvents_Add(void* fn, u8 flag, u8 flagState, u8 counter, s32 valu
     d->cancelled = 0;
     d->kind = 0;
     d->fn = fn;
-    if (flag > kMaxGameFlags)
+    if (Flag > MAX_GAME_FLAGS)
         Assert_Fail("Flag <= MAX_GAME_FLAGS", kFile, 0x105);
-    d->u.cond.flag = flag;
-    if (flagState != 0 && flagState != 1)
+    d->u.cond.flag = Flag;
+    if (State != 0 && State != 1)
         Assert_Fail("State == 0 || State == 1", kFile, 0x107);
-    d->u.cond.flagState = flagState;
-    if (counter > kMaxGameCounters)
+    d->u.cond.flagState = State;
+    if (Counter > MAX_GAME_COUNTERS)
         Assert_Fail("Counter <= MAX_GAME_COUNTERS", kFile, 0x109);
-    d->u.cond.counter = counter;
+    d->u.cond.counter = Counter;
     d->counterValue = value;
-    if (counterLT != 0 && counterLT != 1)
+    if (CounterLT != 0 && CounterLT != 1)
         Assert_Fail("CounterLT == 0 || CounterLT == 1", kFile, 0x10c);
-    d->u.cond.counterLT = counterLT;
+    d->u.cond.counterLT = CounterLT;
     return 1;
 }
 RE_HOOK(0x00469D9D, GameEvents_Add);

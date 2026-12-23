@@ -2,10 +2,12 @@
 #pragma once
 #include "main/object.h"
 
+enum { FRONT_MAX_OBJ = 4 };      // models of the scene
+
 // The models of the scene "frontend/bridge"
 typedef struct BridgeModel {
     const char *name;           // +0x00 "+name" or "-name" of the actor and the model
-    ModelInst *inst;            // +0x04
+    ModelInst *Inst;            // +0x04
     StaticActor *actor;         // +0x08
     HalVec3 pos;                // +0x0c
     HalVec3 *rot;               // +0x18 the actor's

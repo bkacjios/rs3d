@@ -9,7 +9,7 @@ typedef struct VideoLockInfo {
     u16  width;                 /* +0x04 */
     u16  height;                /* +0x06 */
     s32  pitch;                 /* +0x08 bytes */
-    u32  format;                /* +0x0c HAL_TEXFORM_* (4 RGBA, 8 GRAY) */
+    u32  flags;                 /* +0x0c format: HAL_TEXFORM_* (4 RGBA, 8 GRAY) */
     u8   bpp;                   /* +0x10 */
     u8   rShift, rBits;         /* +0x11 */
     u8   gShift, gBits;         /* +0x13 */

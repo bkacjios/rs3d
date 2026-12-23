@@ -40,7 +40,7 @@ O_anim.c (Fett)                    ANIMPLAY=insane (0x62dab0, Pcplay.c)
                                                      'Bl16' -> FLOBDEC=insane_blocky16 Decode (D_bloc16.c)
                                                                  -> Bitmap_BlitLookup into the render bitmap
                                      AnimPlay_Present -> ANIMFRAME Present -> VIDEO=rogue Blit/PaletteShow
-VIDEO=rogue (Pcvidi.c)  Video_BlitLookup: lock HAL frame buffer, hide sprites, convert rows, restore sprites
+VIDEO=rogue (Pcvidi.c)  vid_video_BlitLookup: lock HAL frame buffer, hide sprites, convert rows, restore sprites
 ```
 
 Note: the SANM reader and a few ANIMPLAY entries (0x0050c7f0..0x0050d169: `AnimPlay` reset,
@@ -233,6 +233,6 @@ through `VIDEO.PaletteShow` (no hardware palette in this build: `Video_PaletteAp
 ## 7. Sprites (SPRITE=rogue)
 
 Software overlay sprites (mouse pointer) drawn over the frame buffer by a 30-300 Hz TIMER
-callback (`Sprite_TimerProc`). Each of the 10 slots keeps the image, a save-under and a composite
+callback (`vid_sprite_handler`). Each of the 10 slots keeps the image, a save-under and a composite
 bitmap. Every VIDEO blit/grab calls `Sprite_PreBlit` / `Sprite_PostBlit` / `Sprite_FixGrab` so
 sprites are never overwritten or captured.

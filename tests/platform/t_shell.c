@@ -1,4 +1,4 @@
-// Differential test for src/pc/pc_shell_fett.c: Shell_* helpers, Shell_InitFettDefaults, PC_StartShell,
+// Differential test for src/pc/pc_shell_fett.c: Shell_* helpers, InitFettDefaults, PC_StartShell,
 // FettMain_ShutdownFett, ApplicationRun, Shell_CreateTiles/FreeTiles/Load/FreeResources/RestoreSurfaces
 // and FettMain_FruteLoop. Every callee outside the file is a tracing stub (hash of its arguments, results
 // drawn from the shared random stream), so the original and our code must make the same calls in the same
@@ -129,7 +129,7 @@ typedef struct{
   void(__cdecl*fres)(u32); void(__cdecl*ctiles)(void); void(__cdecl*lres)(u32); void(__cdecl*rest)(void); u16(__cdecl*loop)(u32,u32); void(__cdecl*regtext)(void);
 } Api;
 Api O={(void*)0x4da1db,(void*)0x4dbc4c,(void*)0x4dbea7,(void*)0x4dbbc5,(void*)0x4da876,(void*)0x4dbf00,(void*)0x4dc052,(void*)0x4dd07c,(void*)0x4dc91a,(void*)0x4dc4d8,(void*)0x4dc5f0,(void*)0x4dc54e,(void*)0x4dc896,(void*)0x4dc09a,(void*)0x4daa83},
- N={Shell_CopyDisplayConfig,Shell_GetResolution,Shell_IsFastMachine,Shell_PlaySoundTest,Shell_InitFettDefaults,PC_StartShell,FettMain_ShutdownFett,ApplicationRun,Shell_FreeTiles,Shell_FreeResources,Shell_CreateTiles,Shell_LoadResources,Shell_RestoreSurfaces,FettMain_FruteLoop,Shell_RegisterText};
+ N={Shell_CopyDisplayConfig,Shell_GetResolution,Shell_IsFastMachine,Shell_PlaySoundTest,InitFettDefaults,PC_StartShell,FettMain_ShutdownFett,ApplicationRun,Shell_FreeTiles,Shell_FreeResources,Shell_CreateTiles,Shell_LoadResources,Shell_RestoreSurfaces,FettMain_FruteLoop,Shell_RegisterText};
 enum{ K_COPY,K_RES,K_FAST,K_SND,K_INIT,K_PCS,K_SHUT,K_APP,K_FTILES,K_FRES,K_CTILES,K_LRES,K_REST,K_LOOP,K_REGTEXT,K_N };
 static const char*nm[]={"CopyDisplayConfig","GetResolution","IsFastMachine","PlaySoundTest","InitFettDefaults","PC_StartShell","ShutdownFett","ApplicationRun","FreeTiles","FreeResources","CreateTiles","LoadResources","RestoreSurfaces","FruteLoop","RegisterText"};
 static void run(Api*a,uint32_t seed,int kind){

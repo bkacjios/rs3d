@@ -306,8 +306,6 @@ void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *te
 
 // ---- GUI module globals ----
 RE_VAR(0x0072B520, TextFont *, g_guiFont);  // font set of the screen (text service argument)
-#define g_guiFontW RE_GLOBAL(0x0072B524, s32)                 // cached metrics of that font
-#define g_guiFontH RE_GLOBAL(0x0072B528, s32)
 RE_VAR(0x0072B52C, GuiWindow *, g_guiRoot);  // the desktop window
 RE_VAR(0x0072B530, GuiWindow *, g_guiFocus);  // window that gets key input
 RE_VAR(0x0072B534, GuiWindow *, g_guiCapture);  // window that gets mouse input (0 = root)

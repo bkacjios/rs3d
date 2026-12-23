@@ -61,8 +61,8 @@ enum { TRAIN_MAX_CARS = 16 };
 typedef struct TrainAi {
     f32 rollPhase;              // +0x00 -1..1
     f32 rollRate;               // +0x04
-    f32 trackSpeed;             // +0x08
-    f32 moveSpeed;              // +0x0c
+    f32 TrackingSpeed;          // +0x08
+    f32 MoveSpeed;              // +0x0c
     f32 flash[3];               // +0x10 one per mount, 0..1 after a shot
     f32 recoil[3];              // +0x1c
     SND_EMITTER turnSound;      // +0x28 a mount turns
@@ -75,10 +75,10 @@ typedef struct TrainAi {
 } TrainAi;
 RE_LAYOUT32(TrainAi, 0xe0);
 
-typedef struct TrainVars {
+typedef struct TRAIN_OBJECT_VARS {
     ObjBody body;
     ModelInst  *inst;       // +0x30
-    TrainActor *actor;      // +0x34
+    TrainActor *l3dParam;   // +0x34
     AiRec      *ai;         // +0x38
     ModelNode  *base[3];    // +0x3c the gun mounts: turns about y ...
     ModelNode  *barrel[3];  // +0x48 ... tilts about x ...
@@ -108,11 +108,11 @@ typedef struct TrainVars {
     u8  smokeStarted;           // +0xc5
     u8  wreckWanted;            // +0xc6
     u8  hatchTicks;             // +0xc7
-    u16 hatchAnim;              // +0xc8
-    u16 cars[TRAIN_MAX_CARS];   // +0xca objects
+    u16 HatchAnimID;            // +0xc8
+    u16 LinkID[TRAIN_MAX_CARS]; // +0xca objects
     u8  carAlive[TRAIN_MAX_CARS];   // +0xea
     s16 numCars;                // +0xfa
     s8  linkDelay;              // +0xfc
     u8  linked;                 // +0xfd
-} TrainVars;
-RE_LAYOUT32(TrainVars, 0x100);
+} TRAIN_OBJECT_VARS;
+RE_LAYOUT32(TRAIN_OBJECT_VARS, 0x100);

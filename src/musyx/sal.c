@@ -78,8 +78,6 @@ RE_VAR(0x007C162C, void*[2], g_salBusSurround);  // [2], double buffered
 RE_VAR_DEF(0x007C162C, 0x8, void*[2], g_salBusSurround);
 RE_VAR(0x007C1634, void*[64], g_salBusAux);  // [64] ring
 RE_VAR_DEF(0x007C1634, 0x100, void*[64], g_salBusAux);
-#define g_salSurroundToggle RE_GLOBAL(0x007C1738, uint8_t)
-#define g_salAuxRingIdx RE_GLOBAL(0x007C1739, uint8_t)
 #define g_salAuxRingCount RE_GLOBAL(0x007C173A, uint8_t)
 #define g_salUseFloat   RE_GLOBAL(0x007C173B, uint8_t)   // 0 = MMX path
 #define g_salQuality    RE_GLOBAL(0x007C173C, uint8_t)
@@ -427,12 +425,9 @@ RE_HOOK(0x0059B193, salMix);
 
 // ---------------------------------------------------------------- init / exit
 
-#define g_hwChunkFramesInit RE_GLOBAL(0x007CCBCC, uint32_t)
 RE_VAR(0x007C1734, void *, g_salBusMem);
 RE_VAR_DEF(0x007C1734, 0x4, void *, g_salBusMem);
 #define g_salQualityMap     RE_ARRAY(0x00641974, uint8_t)
-#define g_salInterpTabQ15   RE_ARRAY(0x00641574, int16_t)
-#define g_salInterpTabF     RE_ARRAY(0x007BF220, float)
 RE_FUNC(0x0059F720, void*, __cdecl, sal_malloc, (uint32_t size));
 RE_FUNC(0x005A00F0, void, __cdecl, sal_free, (void* p));
 
@@ -456,7 +451,7 @@ uint8_t __fastcall salInit(uint32_t numVoices, uint32_t rate, uint32_t bufSample
                            uint32_t quality)
 {
     (void)bufSamplesIgnored;
-    uint32_t chunk = g_hwChunkFramesInit;
+    uint32_t chunk = g_hwChunkFrames;
     g_salAuxRingCount = auxEnable ? 0x40 : 1;
     g_salQuality = g_salQualityMap[quality & 3];
     if (g_salQuality == 0) g_salUseFloat = hwCpuHasMMX() ? 0 : 1;

@@ -41,8 +41,8 @@ m DebrisHandler 'Devastator_DebrisHandler(GameObj* obj, s16 msg, void* data)
 {' 'if (scale > 0.0f || scale < 0.0f)' 'if (scale > 0.0f)'
 m VortexHandler 'Devastator_VortexHandler(GameObj* obj, s16 msg, void* data)
 {' 'if (!(VarAt(volatile f32, vars, 0x3c) > 0.0f)) {
-                if (!g_AudioDataStatic)' 'if (!(VarAt(volatile f32, vars, 0x3c) > 0.1f)) {
-                if (!g_AudioDataStatic)'
+                if (!g_InFrontend)' 'if (!(VarAt(volatile f32, vars, 0x3c) > 0.1f)) {
+                if (!g_InFrontend)'
 m VortexHandler 'Devastator_VortexHandler(GameObj* obj, s16 msg, void* data)
 {' 'if (VarAt(u8, vars, 0x98) == 1)' 'if (VarAt(u8, vars, 0x98) != 0)'
 m VortexHandler 'Devastator_VortexHandler(GameObj* obj, s16 msg, void* data)

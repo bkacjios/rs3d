@@ -19,7 +19,7 @@ __attribute__((noinline)) void __cdecl RadarDish_PlaySfx_2a(HalVec3* pos)
 RE_HOOK(0x004A5BE8, RadarDish_PlaySfx_2a);
 
 // 0x004A5C10: stops the looping sound emitter
-__attribute__((noinline)) void __cdecl RadarDish_StopLoopSfx(DishVars* vars)
+__attribute__((noinline)) void __cdecl RadarDish_StopLoopSfx(RDISH_OBJECT_VARS* vars)
 {
     Obj_StopLoopSfxOf(&vars->turnSoundOn, &vars->turnSound);
 }
@@ -64,29 +64,29 @@ RE_HOOK(0x004A4CC9, RadarDish_UpdateSpin);
 
 f32 __cdecl Shield_SignedAngleXZ(HalVec3* a, HalVec3* b);
 f32 __cdecl Shield_SignedAnglePitch(HalVec3* a, HalVec3* b);
-void __cdecl Shield_StartLoopSfx_4b(DishVars* vars);
+void __cdecl Shield_StartLoopSfx_4b(RDISH_OBJECT_VARS* vars);
 
 static const char kRadarFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\RadarDish.c";
 
-// 0x004A5B00: init (state DISH_ALIVE); trackSpeed comes from the actor and must be positive
+// 0x004A5B00: init (state DISH_ALIVE); TrackingSpeed comes from the actor and must be positive
 __attribute__((noinline)) void __cdecl RadarDish_InitVars(GameObj* obj)
 {
-    DishVars* vars = obj->mem;
-    vars->state = DISH_ALIVE;
-    vars->trackSpeed = vars->actor->trackSpeed;
-    if (vars->trackSpeed <= 0.0f)
+    RDISH_OBJECT_VARS* rdish = obj->data;
+    rdish->state = DISH_ALIVE;
+    rdish->TrackingSpeed = rdish->actor->trackSpeed;
+    if (rdish->TrackingSpeed <= 0.0f)
         Assert_Fail("rdish->TrackingSpeed > 0.0f", kRadarFile, 0x8b);
-    Ai_InitHealth(vars->ai, &vars->actor->base.health, vars->actor);
-    Ai_InitWander(vars->ai, vars->actor->cone, vars->actor->range,
+    Ai_InitHealth(rdish->ai, &rdish->actor->base.health, rdish->actor);
+    Ai_InitWander(rdish->ai, rdish->actor->cone, rdish->actor->range,
                   0.0f, 0.0f);
-    Ai_SetMode(vars->ai, (s16)vars->actor->side);
+    Ai_SetMode(rdish->ai, (s16)rdish->actor->side);
 }
 RE_HOOK(0x004A5B00, RadarDish_InitVars);
 
 // 0x004A5C3A: the dish turns toward the target (frame of Ai_GetTargetFrame, lowered by dishHeight) when one is in range:
-// yaw, pitch (limited to -50..24 degrees, sign flipped) at trackSpeed; the model faces -Z. Otherwise it
-// idles, spinning its yaw by dt * 30 * trackSpeed degrees (mod 360).
-__attribute__((noinline)) void __cdecl RadarDish_UpdateMove(DishVars* vars, f32 dt)
+// yaw, pitch (limited to -50..24 degrees, sign flipped) at TrackingSpeed; the model faces -Z. Otherwise it
+// idles, spinning its yaw by dt * 30 * TrackingSpeed degrees (mod 360).
+__attribute__((noinline)) void __cdecl RadarDish_UpdateMove(RDISH_OBJECT_VARS* vars, f32 dt)
 {
     HalVec3* const kBack = ((HalVec3*)(RE_ADDR(0x005FEA28)));   // (0, 0, -1)
     if (Ai_HasTarget(vars->ai) == 1 && Ai_TargetInRange(vars->ai) == 1) {
@@ -108,8 +108,8 @@ __attribute__((noinline)) void __cdecl RadarDish_UpdateMove(DishVars* vars, f32 
         }
         if (10.0f < angle)
             Shield_StartLoopSfx_4b(vars);
-        if (dt * 30.0f * vars->trackSpeed < angle)
-            angle = dt * 30.0f * vars->trackSpeed;
+        if (dt * 30.0f * vars->TrackingSpeed < angle)
+            angle = dt * 30.0f * vars->TrackingSpeed;
         HalVec3 axis;
         hal_VecCross(&axis, &cur, &dir);
         hal_VecNormalize(&axis);
@@ -130,107 +130,106 @@ __attribute__((noinline)) void __cdecl RadarDish_UpdateMove(DishVars* vars, f32 
         else if (vars->pitch < -50.0f)
             vars->pitch = -50.0f;
     } else {
-        vars->yaw = ((f32)(crt_fmod(dt * 30.0f * vars->trackSpeed + vars->yaw, 360.0)));
+        vars->yaw = ((f32)(crt_fmod(dt * 30.0f * vars->TrackingSpeed + vars->yaw, 360.0)));
     }
 }
 RE_HOOK(0x004A5C3A, RadarDish_UpdateMove);
 
-#define g_ScriptBytes RE_ARRAY(0x007041C0, u8)   // level script bytes (Script_SetByte7041c0); [3] enables the dishes
 
 
 // 0x004A4DC0: radar dish (model "b_lrsp"; the "top_tran" node turns with the yaw, the "dish" node tilts).
 // Always returns 1.
 s32 __cdecl RadarDish_Handler(GameObj* obj, s16 msg, void* data)
 {
-    DishVars* vars = obj->mem;
+    RDISH_OBJECT_VARS* rdish = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         DishActor* a = data;
         if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(RDISH_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kRadarFile, 0x169);
-        vars->actor = a;
-        vars->inst = Model_CreateInst("b_lrsp");
-        if (vars->inst == NULL)
+        rdish->actor = a;
+        rdish->inst = Model_CreateInst("b_lrsp");
+        if (rdish->inst == NULL)
             Assert_Fail("rdish->inst != NULL", kRadarFile, 0x16f);
-        vars->body.frame.pos.x = a->base.hdr.pos.x;
-        vars->body.frame.pos.y = a->base.hdr.pos.y;
-        vars->body.frame.pos.z = a->base.hdr.pos.z;
-        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y + 180.0f, a->base.hdr.euler.z);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        ModelDef* def = vars->inst->def;
+        rdish->body.frame.pos.x = a->base.hdr.pos.x;
+        rdish->body.frame.pos.y = a->base.hdr.pos.y;
+        rdish->body.frame.pos.z = a->base.hdr.pos.z;
+        Frame_SetRotation(&rdish->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y + 180.0f, a->base.hdr.euler.z);
+        rdish->body.vel.z = 0.0f;
+        rdish->body.vel.y = 0.0f;
+        rdish->body.vel.x = 0.0f;
+        ModelDef* def = rdish->inst->def;
         f32 inv = 1.0f / def->radius;
-        vars->scale = inv * a->base.scale.x;
-        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        rdish->scale = inv * a->base.scale.x;
+        HalMatrix* mtx = &rdish->inst->nodes[0].local;
         hal_MtxSetScale(mtx, inv * a->base.scale.x, inv * a->base.scale.y, inv * a->base.scale.z);
         hal_MtxRotateX(mtx, a->base.hdr.euler.x);
         hal_MtxRotateY(mtx, a->base.hdr.euler.y + 180.0f);
         hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
-        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[0xe], obj);
+        hal_MtxAddTranslation(mtx, rdish->body.frame.pos.x, rdish->body.frame.pos.y, rdish->body.frame.pos.z);
+        obj->frame = &rdish->body.frame;
+        obj->inst = rdish->inst;
+        rdish->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
         s32 cls = a->side;
-        vars->targetNode = List_Insert(g_ObjLists[cls == 1 ? 0x13 : 0x14 + (cls != 0)], obj);
-        vars->dishHeight = vars->scale / 0.05f * -4.0f;
-        vars->dish = Model_FindNode(vars->inst, "top_tran", &vars->dishInfo);
-        if (vars->dish == NULL)
+        rdish->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR_BUILDING3(cls)], obj);
+        rdish->dishHeight = rdish->scale / 0.05f * -4.0f;
+        rdish->tnode_Dish = Model_FindNode(rdish->inst, "top_tran", &rdish->dishInfo);
+        if (rdish->tnode_Dish == NULL)
             Assert_Fail("rdish->tnode_Dish != NULL", kRadarFile, 0x18b);
-        vars->antenna = Model_FindNode(vars->inst, "dish", &vars->antennaInfo);
-        if (vars->antenna == NULL)
+        rdish->tnode_Antenna = Model_FindNode(rdish->inst, "dish", &rdish->antennaInfo);
+        if (rdish->tnode_Antenna == NULL)
             Assert_Fail("rdish->tnode_Antenna != NULL", kRadarFile, 0x18d);
-        vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
+        rdish->sideNode = List_Insert(g_ObjListIds[OBJLIST_GROUND(cls)], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+            rdish->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(cls)], obj);
         else
-            vars->radarNode = 0xffff;
-        vars->radius = def->sphereScale * vars->scale;
-        vars->yaw = 0.0f;
-        vars->pitch = 0.0f;
-        vars->farTicks = 0;
-        vars->turnSoundOn = 0;
-        AiSys_Create(&vars->ai, 0, obj, (void*)RadarDish_InitVars, NULL);
-        Sfx_AttachCraftGlows(&vars->glows, vars->inst);
+            rdish->radarNode = NODE_NIL;
+        rdish->radius = def->sphereScale * rdish->scale;
+        rdish->yaw = 0.0f;
+        rdish->pitch = 0.0f;
+        rdish->farTicks = 0;
+        rdish->turnSoundOn = 0;
+        AiSys_Create(&rdish->ai, 0, obj, (void*)RadarDish_InitVars, NULL);
+        Sfx_AttachCraftGlows(&rdish->glows, rdish->inst);
         break;
     }
     case MSG_DESTROY: {
-        DishActor* a = vars->actor;
-        RadarDish_StopLoopSfx(vars);
-        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0,
+        DishActor* a = rdish->actor;
+        RadarDish_StopLoopSfx(rdish);
+        Ai_OnDestroyed(rdish->ai, Ai_GetHealth(rdish->ai) <= 0, a, 0,
                        &a->base.destroyed.counter);
-        AiSys_Destroy(&vars->ai);
-        Sfx_FreeGlows(&vars->glows);
-        Model_FreeInst(vars->inst);
+        AiSys_Destroy(&rdish->ai);
+        Sfx_FreeGlows(&rdish->glows);
+        Model_FreeInst(rdish->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        DishActor* a = vars->actor;
-        switch (vars->state) {
+        DishActor* a = rdish->actor;
+        switch (rdish->state) {
         case DISH_ALIVE:
             if (g_ScriptBytes[3] == 1) {
                 if (a->spins != 0) {
-                    vars->yaw =
-                        ((f32)(crt_fmod(dt * 30.0f * vars->trackSpeed + vars->yaw, 360.0)));
+                    rdish->yaw =
+                        ((f32)(crt_fmod(dt * 30.0f * rdish->TrackingSpeed + rdish->yaw, 360.0)));
                 } else {
-                    Ai_SelectTarget(vars->ai, a->targetMode, 6, dt);
-                    RadarDish_UpdateMove(vars, dt);
+                    Ai_SelectTarget(rdish->ai, a->targetMode, AITARGET_NONE, dt);
+                    RadarDish_UpdateMove(rdish, dt);
                 }
             }
             break;
         case DISH_DYING: {
             HalVec3 center;
-            Object_GetCenter(vars->inst, &center);
-            f32 size = vars->scale * 20.0f;
-            Explosion_Spawn(&center, vars->radius * 3.0f);
-            Shockwave_Spawn(&vars->body.frame.pos);
+            Object_GetCenter(rdish->inst, &center);
+            f32 size = rdish->scale * 20.0f;
+            Explosion_Spawn(&center, rdish->radius * 3.0f);
+            Shockwave_Spawn(&rdish->body.frame.pos);
             Sfx_SpawnExplosionFlash(0x8002, &center, NULL, NULL, 0.75f * size, 1.2f * size, 1.0f, 0.4f);
             Sfx_SpawnSmokeEmitter(&center, -1, 1.6f, 2.5f * size, 1.5f, 1.0f);
             s32 count = crt_rand() % 3 + 7;
             for (s32 i = 0; i < count; i++) {
                 HalVec3 p, v;
-                Sfx_RandomConeDir(&p, &v, vars->radius / 3.0f, 0x3c, 0, 0);
+                Sfx_RandomConeDir(&p, &v, rdish->radius / 3.0f, 0x3c, 0, 0);
                 p.x = p.x + center.x;
                 p.y = p.y + center.y;
                 p.z = p.z + center.z;
@@ -240,81 +239,81 @@ s32 __cdecl RadarDish_Handler(GameObj* obj, s16 msg, void* data)
                 f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
                 Sfx_SpawnDebris(&p, &v, spin, life, scale);
             }
-            Shadow_CreateObject(&vars->body.frame, 35.0f * vars->scale, 35.0f * vars->scale, 0xc);
-            RadarDish_PlaySfx_26(&vars->body.frame.pos);
+            Shadow_CreateObject(&rdish->body.frame, 35.0f * rdish->scale, 35.0f * rdish->scale, SHADOW_BURN);
+            RadarDish_PlaySfx_26(&rdish->body.frame.pos);
             Obj_Delete(obj->id);
             return 1;
         }
         default: break;
         }
-        if (L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-            vars->farTicks = 0;
+        if (L3d_IsNearViewer(&rdish->body.frame.pos) != 0) {
+            rdish->farTicks = 0;
         } else {
-            vars->farTicks = (u16)vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {
+            rdish->farTicks = (u16)rdish->farTicks + g_FrameTicks;
+            if (rdish->farTicks > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(vars->ai);
-        if (vars->glows.type != SFXGLOW_NONE)
-            Sfx_AnimateGlows(&vars->glows, vars->inst, *(f32*)data);
+        Ai_DeleteIfOwned(rdish->ai);
+        if (rdish->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&rdish->glows, rdish->inst, *(f32*)data);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
         // dish yaw
-        ModelNode* node = vars->dish;
-        const void* info = vars->dishInfo;
+        ModelNode* node = rdish->tnode_Dish;
+        const void* info = rdish->dishInfo;
         HalMatrix* nm = &node->local;
         Obj_NodeMatrixBegin(nm, info);
-        hal_MtxRotateY(nm, vars->yaw);
+        hal_MtxRotateY(nm, rdish->yaw);
         Obj_NodeMatrixEnd(nm, info);
         // antenna pitch
-        node = vars->antenna;
-        info = vars->antennaInfo;
+        node = rdish->tnode_Antenna;
+        info = rdish->antennaInfo;
         nm = &node->local;
         Obj_NodeMatrixBegin(nm, info);
-        hal_MtxRotateX(nm, vars->pitch);
+        hal_MtxRotateX(nm, rdish->pitch);
         Obj_NodeMatrixEnd(nm, info);
-        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame,
-                       vars->scale);
-        if (Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius) != 0 &&
-            vars->glows.type != SFXGLOW_NONE)
-            Sfx_DrawGlows(&vars->glows, vars->inst, (u8*)data);
-        if (vars->turnSoundOn != 0)
-            snd3d_SetEmitter(&vars->turnSound, &vars->body.frame.pos, &vars->body.vel, 0x64);
+        Frame_ToMatrix(&rdish->inst->nodes[0].local, &rdish->body.frame,
+                       rdish->scale);
+        if (Model_Draw(args->view, rdish->inst, &rdish->body.frame, rdish->radius) != 0 &&
+            rdish->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&rdish->glows, rdish->inst, (u8*)data);
+        if (rdish->turnSoundOn != 0)
+            snd3d_SetEmitter(&rdish->turnSound, &rdish->body.frame.pos, &rdish->body.vel, 0x64);
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = data;
-        AiRec* ai = vars->ai;
+        AiRec* ai = rdish->ai;
         if (Ai_GetHealth(ai) > 0) {
-            DishActor* a = vars->actor;
+            DishActor* a = rdish->actor;
             Sfx_SpawnImpactByType((u8*)hit);
-            RadarDish_PlaySfx_2a(&vars->body.frame.pos);
-            if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
+            RadarDish_PlaySfx_2a(&rdish->body.frame.pos);
+            if (Ai_GetMode(ai) == SIDE_ENEMY && g_InFrontend == 0)
                 Speech_Stub(0x1f4);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
-                vars->state = DISH_DYING;
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->targetNode, obj);
-                Node_Remove(vars->sideNode, obj);
-                if (vars->radarNode != 0xffff)
-                    Node_Remove(vars->radarNode, obj);
-                List_Insert(g_ObjLists[10], obj);
+                rdish->state = DISH_DYING;
+                Node_Remove(rdish->objNode, obj);
+                Node_Remove(rdish->targetNode, obj);
+                Node_Remove(rdish->sideNode, obj);
+                if (rdish->radarNode != NODE_NIL)
+                    Node_Remove(rdish->radarNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
                 Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Ai_ClearTarget(ai);
                 Obj_SetFlag10(obj);
-                RadarDish_StopLoopSfx(vars);
+                RadarDish_StopLoopSfx(rdish);
             }
         }
         if (hit->sourceId != -1)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
     default: break;

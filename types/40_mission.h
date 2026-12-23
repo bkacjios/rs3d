@@ -1,7 +1,7 @@
 /* mission scripts (src/levels, the 295 callbacks at 0x004DEC60..0x004E5DFF).
  * See decomp/docs/missions.md. Uses the script API (Script_*, 0x0040B280..0x0040BBAA). */
 
-/* Per-level script table at 0x005E8738: 20 entries of 16 bytes, indexed by g_CurrentLevel
+/* Per-level script table at 0x005E8738: 20 entries of 16 bytes, indexed by g_CurrentLevelId
  * (the level directory data/level/lv_<0..9,a..j>). Level_Call{Init,Start,End,Update}
  * (0x0040AB20/33/46/59) call the entry of the running level.
  * The function pointers are void * in this header (Ghidra's parser): signatures in the comments. */

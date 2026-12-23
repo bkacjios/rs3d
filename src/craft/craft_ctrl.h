@@ -2,16 +2,7 @@
 #pragma once
 #include "craft/craft_fn.h"
 #include "main/frame_step.h"
-
-// Control actions (Ctrl_IsActionDown). [I] marks names guessed from one use.
-enum CraftAction {
-    ACT_LOOK = 3,          // [I]
-    ACT_BRAKE = 9,
-    ACT_BOOST = 0xc,
-    ACT_VIEW = 0x10,       // [I] also "roll"/hard-bank with CTRLF_ROLL_BUTTON
-    ACT_SPECIAL = 0x11,    // craft special: X-wing S-foils, Y-wing/Falcon/V-wing alternate modes
-};
-typedef enum CraftAction CraftAction;
+#include "main/actions.h"
 
 // ---- callees: craft helpers and other modules -------------------------
 // Analog throttle: moves *speed toward the stick throttle; a nonzero low byte of holdReset
@@ -56,7 +47,7 @@ static inline HalMatrix* Node_Matrix(void* node)
 // emitter at the craft (maxDis 20, no emitter handle kept).
 static inline void Craft_PlayFoilSound(CraftVars* cv, s32 player, u16 fx2d, u16 fx3d)
 {
-    if (Viewport_Camera(player)->mode == 3)
+    if (Viewport_Camera(player)->mode == CAMMODE_COCKPIT)
         sndFXStart(fx2d, 0x78, 0x40);
     else
         sndAddEmitter(NULL, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.0f, 0, fx3d, 0x5a, 0);

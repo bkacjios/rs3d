@@ -5,8 +5,6 @@
 RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (void *list));
 RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (void *node, void *where, s32 before));
 
-#define g_fettClassCount RE_GLOBAL(0x00659988, s32)
-#define g_fettObjectCount RE_GLOBAL(0x00659984, s32)
 
 typedef struct ShareHost {   // g_LecShare (0x708614), the slots used here
     void *slot0_1[2];
@@ -18,9 +16,10 @@ typedef struct ShareHost {   // g_LecShare (0x708614), the slots used here
 RE_VAR(0x00708614, ShareHost *, g_LecShare);
 RE_VAR(0x00659930, const char *[20], g_fettClassNames);   // names of the classes, for the "Choose an object type" dialog
 RE_VAR_DEF(0x00659930, 0x50, const char *[20], g_fettClassNames);
+#define g_fettClassHotkeys RE_ARRAY(0x006597E8, s32)   // [class] what Describe(5) points at
 
 // 004ec7e6: acquires every published SCROBJECT class into the class table at 0x6596f0
-// (vtbl, name, menu text; hotkey char at 0x6597e8, name copy in g_fettClassNames).
+// (vtbl, name, menu text; hotkey char in g_fettClassHotkeys, name copy in g_fettClassNames).
 s32 __cdecl FettObject_EnumerateClasses(void)
 {
     ShareHost *host = g_LecShare;
@@ -43,7 +42,7 @@ s32 __cdecl FettObject_EnumerateClasses(void)
         FettScrObjVtbl *vt = c->vtbl;
         c->name = (const char *)vt->Describe(0);
         c->menuText = (const char *)vt->Describe(3);
-        RE_ARRAY(0x006597E8, s32)[g_fettClassCount] = *vt->Describe(5);
+        g_fettClassHotkeys[g_fettClassCount] = *vt->Describe(5);
         g_fettClassNames[g_fettClassCount] = c->name;
         g_fettClassCount++;
     }
@@ -160,7 +159,6 @@ RE_HOOK(0x004F00A7, FettObject_HitHandle);
 RE_VAR(0x00659998, FettObject *, g_objLastSetNull);  // set by the all -1 call of SetVal (a reset marker)
 RE_VAR_DEF(0x00659998, 0x4, FettObject *, g_objLastSetNull);
 RE_VAR(0x00659990, FettObject *, g_hilite);
-#define g_objInputBusy RE_GLOBAL(0x0065999C, s32)
 #define OBJ_MSGBUF ((char *)RE_ADDR(0x00659680))                        // text buffer printed in the null pointer message
 
 RE_FUNC(0x0050309C, void, __cdecl, FettDirty_Add, (InsaneRect * r));
@@ -212,7 +210,7 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
             FettDirty_Add(&r);
         }
 #endif
-        g_objInputBusy = 0;
+        g_fettInputBusy = 0;
         break;
     }
     case 0x103:
@@ -410,7 +408,6 @@ void __cdecl FettObject_Relayout(FettObject *obj, s32 ticks, s32 invalidate, s32
 RE_HOOK(0x004F03C8, FettObject_Relayout);
 
 // ---- FettObject_ReadObjList ------------------------------------------------------------------------
-#define g_fettReadingObjects RE_GLOBAL(0x00659994, s32)   // 1 while a view's object list is being read
 RE_VAR(0x0070865C, void* *, g_fettScript);  // SCRIPT service: slot 5 (+0x14) compiles the object's script
 
 // 004ed304: reads the object list of a view file (text lines, FILE service Gets). The first line gives the object
@@ -651,15 +648,15 @@ void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 s
     typedef s32(__cdecl * ChooseFn)(void *, const char *, s32, s32, s32 *, void *);
     s32 count = 0;
     s32 value;
-    RE_GLOBAL(0x00659908, s32) = (select == 0);
+    g_objListSelected = (select == 0);
     for (FettObject *o = ((FettObject *)g_fettObjList.first); o != ((FettObject *)&g_fettObjList.last); o = (FettObject *)o->node.succ)
-        if ((RE_GLOBAL(0x00659908, s32) == 0) == !(o->flags & 4))
+        if ((g_objListSelected == 0) == !(o->flags & 4))
             count++;
     if (count == 0)
         return;
     if (((ChooseFn)((void **)g_fettGui)[0x94 / 4])(0, "^f02Select Object", count, 1, &value, (void *)RE_CODE(0x004EF890)) != 0 || value < 0)
         return;
-    FettObject *o = FettObject_NthBySelection(value, RE_GLOBAL(0x00659908, s32));
+    FettObject *o = FettObject_NthBySelection(value, g_objListSelected);
     if (o == 0)
         return;
     if (select != 0) {

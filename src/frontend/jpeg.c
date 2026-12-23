@@ -13,7 +13,6 @@ RE_FUNC(0x005873F0, u32, __stdcall, Jpeg_GetResourceLength, (s32 group, const ch
 RE_FUNC(0x00586E60, s32, __stdcall, Jpeg_LoadResource, (u32 thread, u16* async, s32 group, const char* name, u16 flags));
 RE_FUNC(0x00587500, u8, __stdcall, Jpeg_GetData, (u32 thread, u16* async, s32 slot, u32 offset, u32 length, void* dest));
 RE_FUNC(0x005872D0, u8, __stdcall, Jpeg_UnloadResource, (u32 thread, s32 slot));
-#define g_JpegResGroup RE_GLOBAL(0x007051F0, s32)   // g_LevelResGroup
 
 // 005bfb00: zigzag order. A run in corrupt data can push the index of DecodeBlock up to 78: the 16 bytes that follow the
 // table in the EXE belong to it.
@@ -75,16 +74,16 @@ RE_HOOK(0x0043A2FF, JpegDec_GetBits);
 // 00437a6d: one 0x800 byte buffer cut into 16 blocks of 0x80 bytes (64 s16 coefficients)
 void __cdecl JpegDec_AllocBlocks(JpegDec* d)
 {
-    u8* buf = (u8*)gsys_malloc(0x800, (u16)d->cfg.allocFlags);
-    FE_ASSERT(buf != NULL, "buffer", "jpeg.c", 0x421);
+    u8* buffer = (u8*)gsys_malloc(0x800, (u16)d->cfg.allocFlags);
+    FE_ASSERT(buffer != NULL, "buffer", "jpeg.c", 0x421);
     for (u8 i = 0; i < 0x10; i++)
-        d->blocks[i] = buf + (u32)i * 0x80;
+        d->blocks[i] = buffer + (u32)i * 0x80;
 }
 RE_HOOK(0x00437A6D, JpegDec_AllocBlocks);
 
 // 00436b08: free everything the decoder allocated, then the decoder itself: the Huffman tables that huffMask names, the
 // component planes, the blocks, the clamp table (allocated 0x100 bytes before its start), the colour tables and the file.
-// clamp5 is not freed (original leak).
+// ColorRangeLimitTab is not freed (original leak).
 void __cdecl JpegDec_Free(JpegDec* d)
 {
     if (d != NULL) {
@@ -95,8 +94,8 @@ void __cdecl JpegDec_Free(JpegDec* d)
             }
         }
         for (u8 i = 0; i < 3; i++) {
-            if (d->comp[i].pixels != NULL)
-                gsys_free(d->comp[i].pixels);
+            if (d->Components[i].Image != NULL)
+                gsys_free(d->Components[i].Image);
         }
         if (d->blocks[0] != NULL)
             gsys_free(d->blocks[0]);
@@ -161,28 +160,28 @@ RE_HOOK(0x00436CAA, JpegDec_FindJfif);
 // Tables and setup
 
 // 00437aec: two 0x580 byte clamp tables, 0..255 saturating add of a +-0x180 range. clamp (+0x50)
-// is the identity table (index masked to 10 bits after +0x80 by Idct8x8), clamp5 (+0x54) the same
+// is the identity table (index masked to 10 bits after +0x80 by Idct8x8), ColorRangeLimitTab (+0x54) the same
 // values >> 3 (five bit channels). Both pointers point 0x100 bytes into their allocation
-// (Free/Init subtract 0x100). The scratch table `base` is never freed (original leak).
+// (Free/Init subtract 0x100). The scratch `table` is never freed (original leak).
 void __cdecl JpegDec_BuildRangeLimit(JpegDec* d)
 {
-    u8* base = (u8*)gsys_malloc(0x580, (u16)d->cfg.allocFlags);
-    FE_ASSERT(base != NULL, "table", "jpeg.c", 0x433);
-    memset(base, 0, 0x580);
-    u8* p = base + 0x100;
+    u8* table = (u8*)gsys_malloc(0x580, (u16)d->cfg.allocFlags);
+    FE_ASSERT(table != NULL, "table", "jpeg.c", 0x433);
+    memset(table, 0, 0x580);
+    u8* p = table + 0x100;
     d->clamp = p;
     for (s32 i = 0; i < 0x100; i++)
         p[i] = (u8)i;
-    p = base + 0x180;
+    p = table + 0x180;
     for (s32 i = 0x80; i < 0x200; i++)
         p[i] = 0xff;
     Jpeg_MemCopy(p + 0x380, d->clamp, 0x80);
-    d->clamp5 = (u8*)gsys_malloc(0x580, (u16)d->cfg.allocFlags);
-    FE_ASSERT(d->clamp5 != NULL, "d->ColorRangeLimitTab", "jpeg.c", 0x442);
-    Jpeg_MemCopy(d->clamp5, base, 0x580);
+    d->ColorRangeLimitTab = (u8*)gsys_malloc(0x580, (u16)d->cfg.allocFlags);
+    FE_ASSERT(d->ColorRangeLimitTab != NULL, "d->ColorRangeLimitTab", "jpeg.c", 0x442);
+    Jpeg_MemCopy(d->ColorRangeLimitTab, table, 0x580);
     for (s32 i = 0; i < 0x580; i++)
-        d->clamp5[i] = (u8)(d->clamp5[i] >> 3);
-    d->clamp5 += 0x100;
+        d->ColorRangeLimitTab[i] = (u8)(d->ColorRangeLimitTab[i] >> 3);
+    d->ColorRangeLimitTab += 0x100;
 }
 RE_HOOK(0x00437AEC, JpegDec_BuildRangeLimit);
 
@@ -197,7 +196,7 @@ u32 __cdecl JpegDec_ComputeMcus(JpegDec* d)
     d->mcuRowCount = (u16)((d->height + mcuH - 1) / mcuH);
     d->blocksPerMcu = 0;
     for (u32 i = 0; i < d->ncomp; i++) {
-        JpegComp* c = &d->comp[i];
+        JpegComp* c = &d->Components[i];
         c->cols = (d->width * c->h + mcuW - 1) / mcuW;
         c->rows = (d->height * c->v + mcuH - 1) / mcuH;
         c->h2 = c->h;
@@ -374,21 +373,21 @@ u32 __cdecl JpegDec_ParseSOF(JpegDec* d)
     if (d->ncomp != 3 && d->ncomp != 1)
         return 0xc;
     for (u8 i = 0; i < d->ncomp; i++) {
-        d->comp[i].id = *d->cursor;
+        d->Components[i].id = *d->cursor;
         d->cursor++;
-        if (d->comp[i].id != i + 1)
+        if (d->Components[i].id != i + 1)
             return 0x13;
         u8 hv = *d->cursor;
         d->cursor++;
-        d->comp[i].h = hv >> 4;
-        d->comp[i].v = hv & 0xf;
-        d->comp[i].tq = *d->cursor;
+        d->Components[i].h = hv >> 4;
+        d->Components[i].v = hv & 0xf;
+        d->Components[i].tq = *d->cursor;
         d->cursor++;
     }
     d->sampH = 1;
     d->sampV = 1;
     for (u8 i = 0; i < d->ncomp; i++) {
-        JpegComp* c = &d->comp[i];
+        JpegComp* c = &d->Components[i];
         d->sampH = (d->sampH > c->h) ? d->sampH : c->h;
         d->sampV = (d->sampV > c->v) ? d->sampV : c->v;
     }
@@ -396,7 +395,7 @@ u32 __cdecl JpegDec_ParseSOF(JpegDec* d)
     s32 n = (d->height + d->sampV * 8 - 1) / (d->sampV << 3);
     d->mcuHeight = (u16)((d->height - 1 + n) / n);
     for (u8 i = 0; i < d->ncomp; i++) {
-        JpegComp* c = &d->comp[i];
+        JpegComp* c = &d->Components[i];
         c->width = (d->width * c->h + d->sampH - 1) / d->sampH;
         c->height = (d->height * c->v + d->sampV - 1) / d->sampV;
     }
@@ -504,7 +503,7 @@ u8 __cdecl JpegDec_ParseSOS(JpegDec* d)
     if (n != d->ncomp)
         return 0xc;
     for (u8 i = 0; i < n; i++) {
-        JpegComp* c = &d->comp[i];
+        JpegComp* c = &d->Components[i];
         u8 id = *d->cursor;
         d->cursor++;
         if (id != i + 1)
@@ -528,8 +527,8 @@ u8 __cdecl JpegDec_ParseSOS(JpegDec* d)
         rows = (u16)(rows + (d->stripH % d->mcuHeight != 0));
         rows = (u16)(rows * d->mcuHeight);
         rows = (u16)(rows >> ((d->sampV - c->v) & 0x1f));
-        c->pixels = (u8*)gsys_malloc((u32)pitch * rows, (u16)d->cfg.allocFlags);
-        FE_ASSERT(c->pixels != NULL, "d->Components[i].Image", "jpeg.c", 0x317);
+        c->Image = (u8*)gsys_malloc((u32)pitch * rows, (u16)d->cfg.allocFlags);
+        FE_ASSERT(c->Image != NULL, "d->Components[i].Image", "jpeg.c", 0x317);
     }
     u8 ss = *d->cursor;
     d->cursor++;
@@ -559,9 +558,9 @@ u32 __cdecl JpegDec_Init(JpegDec* d, const JpegInfo* info)
         d->clamp -= 0x100;
         gsys_free(d->clamp);
     }
-    if (d->clamp5 != NULL) {
-        d->clamp5 -= 0x100;
-        gsys_free(d->clamp5);
+    if (d->ColorRangeLimitTab != NULL) {
+        d->ColorRangeLimitTab -= 0x100;
+        gsys_free(d->ColorRangeLimitTab);
     }
     JpegDec_BuildRangeLimit(d);
     if (d->tabCrR != NULL)
@@ -605,7 +604,7 @@ JpegDec* __cdecl JpegDec_Create(const char* file, const JpegInfo* info, char* er
         *err = (char)code;
         return NULL;
     }
-    u32 length = Jpeg_GetResourceLength(g_JpegResGroup, file);
+    u32 length = Jpeg_GetResourceLength(g_LevelResGroup, file);
     if (length == 0 || length == 0xffffffff) {
         *err = 1;
         return NULL;
@@ -615,7 +614,7 @@ JpegDec* __cdecl JpegDec_Create(const char* file, const JpegInfo* info, char* er
         *err = 6;
         return NULL;
     }
-    s32 slot = Jpeg_LoadResource(thread, NULL, g_JpegResGroup, file, 0);
+    s32 slot = Jpeg_LoadResource(thread, NULL, g_LevelResGroup, file, 0);
     code = Jpeg_GetData(thread, NULL, slot, 0, length, d->file);
     if (code != 0) {
         *err = 2;
@@ -741,7 +740,7 @@ RE_HOOK(0x0043A473, JpegDec_DecodeHuff);
 // past 63; the zigzag table is read there as it lies in the EXE (original).
 void __cdecl JpegDec_DecodeBlock(JpegDec* d, u32 comp, s16* out)
 {
-    JpegComp* c = &d->comp[comp & 0xff];
+    JpegComp* c = &d->Components[comp & 0xff];
     memset(out, 0, 0x80);
     u8 dcTable = (u8)(c->dcTable << 1);
     u8 acTable = (u8)(c->acTable * 2 + 1);
@@ -815,7 +814,7 @@ static inline void IdctOdd(f32 z13, f32 z10, f32 z11, f32 z12, f32* t7, f32* t6,
 // Columns whose AC coefficients are all zero take the DC-only shortcut.
 void __cdecl JpegDec_Idct8x8(JpegDec* d, u32 comp, s16* coef, s32 x, s32 row)
 {
-    JpegComp* c = &d->comp[comp & 0xff];
+    JpegComp* c = &d->Components[comp & 0xff];
     const f32* q = d->quant[c->tq];
     f32 ws[64];
     const u8* lim = d->clamp + 0x80;
@@ -857,7 +856,7 @@ void __cdecl JpegDec_Idct8x8(JpegDec* d, u32 comp, s16* coef, s32 x, s32 row)
     }
     w = ws;
     for (u32 r = 0; r < 8; r++, w += 8) {
-        u8* dst = c->pixels + x + (row + (s32)r) * c->width;
+        u8* dst = c->Image + x + (row + (s32)r) * c->width;
         f32 t10 = JF(w[0] + w[4]);
         f32 t11 = JF(w[0] - w[4]);
         f32 t13 = JF(w[2] + w[6]);
@@ -891,7 +890,7 @@ u8 __cdecl JpegDec_DecodeMcuRow(JpegDec* d)
             JpegDec_DecodeBlock(d, d->blockComp[b], (s16*)d->blocks[b]);
         u8 blockIdx = 0;
         for (u8 ci = 0; ci < d->ncomp; ci++) {
-            JpegComp* c = &d->comp[ci];
+            JpegComp* c = &d->Components[ci];
             s32 y = d->rowOffset >> (d->sampV - c->v);
             for (u8 by = 0; by < c->v2; by++) {
                 s32 x = mx * c->mcuW;
@@ -937,8 +936,8 @@ static inline s32 ChromaStep(u32 pos, u32 last)
 static inline void ChromaAt(const JpegDec* d, s32 idx, bool smooth, s32 stepX, s32 stepY, s32 pitch,
                             u32* cb, u32* cr)
 {
-    const u8* p1 = d->comp[1].pixels;
-    const u8* p2 = d->comp[2].pixels;
+    const u8* p1 = d->Components[1].Image;
+    const u8* p2 = d->Components[2].Image;
     if (!smooth) {
         *cb = p1[idx];
         *cr = p2[idx];
@@ -978,8 +977,8 @@ u32 __cdecl JpegDec_DecodeStrip(JpegDec* d, void* dest)
         s16 keep = (s16)(d->rowsReady - d->stripY);
         if (keep > 0) {
             for (s16 i = 0; i < (s16)d->ncomp; i++) {
-                JpegComp* c = &d->comp[i];
-                Jpeg_MemCopy(c->pixels, c->pixels + c->width * d->stripH, (u32)(keep * c->width));
+                JpegComp* c = &d->Components[i];
+                Jpeg_MemCopy(c->Image, c->Image + c->width * d->stripH, (u32)(keep * c->width));
             }
             d->rowOffset = (u16)keep;
         } else {
@@ -994,17 +993,17 @@ u32 __cdecl JpegDec_DecodeStrip(JpegDec* d, void* dest)
     const u8* lutG = NULL;
     const u8* lutB = NULL;
     if (d->cfg.mode == 2) {
-        lutR = d->clamp5 + ((d->cfg.flags & 1) ? d->cfg.bias[0] : 0);
-        lutG = d->clamp5 + ((d->cfg.flags & 2) ? d->cfg.bias[1] : 0);
-        lutB = d->clamp5 + ((d->cfg.flags & 4) ? d->cfg.bias[2] : 0);
+        lutR = d->ColorRangeLimitTab + ((d->cfg.flags & 1) ? d->cfg.bias[0] : 0);
+        lutG = d->ColorRangeLimitTab + ((d->cfg.flags & 2) ? d->cfg.bias[1] : 0);
+        lutB = d->ColorRangeLimitTab + ((d->cfg.flags & 4) ? d->cfg.bias[2] : 0);
     } else if (d->cfg.mode == 3) {
         lutR = d->clamp + ((d->cfg.flags & 1) ? d->cfg.bias[0] : 0);
         lutG = d->clamp + ((d->cfg.flags & 2) ? d->cfg.bias[1] : 0);
         lutB = d->clamp + ((d->cfg.flags & 4) ? d->cfg.bias[2] : 0);
     }
     s32 idx = 0;
-    const u8* luma = d->comp[0].pixels;
-    s32 pitch = d->comp[0].width;
+    const u8* luma = d->Components[0].Image;
+    s32 pitch = d->Components[0].width;
     if (d->cfg.mode == 5 || d->cfg.mode == 4) {
         if (d->cfg.mode == 4) {
             for (u16 y = 0; y < tileH; y++) {
@@ -1025,9 +1024,9 @@ u32 __cdecl JpegDec_DecodeStrip(JpegDec* d, void* dest)
             }
         }
     } else {
-        s32 cpitch = d->comp[1].width;
-        u8 shX = (u8)(d->sampH - d->comp[1].h);
-        u8 shY = (u8)(d->sampV - d->comp[1].v);
+        s32 cpitch = d->Components[1].width;
+        u8 shX = (u8)(d->sampH - d->Components[1].h);
+        u8 shY = (u8)(d->sampV - d->Components[1].v);
         u16 flags = d->cfg.flags;
         // column range: the strip's columns, or (flags bit 7, scaled) tileW samples mapped onto it
         s32 x0 = (flags & 0x80) ? 0 : d->stripX;

@@ -92,7 +92,7 @@ A `FontLayer` is the HAL's `HalBitmap` (hal.h), as is the HUD's `HudSprite`: a l
 
 `FontGlow` starts with a `FontLayer`. Fields (offsets of a 32-bit build): timer +0x30, trailTimer +0x34 (f32),
 scale +0x38 (f32), font +0x3c, layer +0x3d, shown +0x3e, x +0x40, y +0x42, total +0x44, rate +0x46
-(chars per second), glowLen +0x47, alpha +0x48, glowOffsets +0x4a, glowLayer +0x44c, pool +0x450,
+(chars per second), GlowLen +0x47, alpha +0x48, glowOffsets +0x4a, glowLayer +0x44c, pool +0x450,
 erasing +0x454, all-shown +0x455, started +0x456.
 
 ## Screen state machine, ported (main_frontend.c)

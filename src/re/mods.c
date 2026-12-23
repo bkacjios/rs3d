@@ -6,7 +6,7 @@
 #include "re/hook.h"
 #include "re/mods.h"
 
-GsysResEntry* __cdecl gsys_FindResource(s32 group, const char* name, u8 quiet);   // gsys_resource.c
+GsysResEntry* __cdecl __gsys_FindResource(s32 group, const char* name, u8 quiet);   // gsys_resource.c
 
 typedef struct Replaced {
     GsysResEntry* entry;        // in the group's directory, which lives as long as the group is registered
@@ -83,7 +83,7 @@ static void Walk(s32 group, const char* dir, const char* rel)
             Walk(group, path, name);
             continue;
         }
-        GsysResEntry* e = gsys_FindResource(group, name, 1);
+        GsysResEntry* e = __gsys_FindResource(group, name, 1);
         if (e == NULL || (e->flags & GSYS_RES_DIR) || mods_IsReplaced(e) || s_numReplaced >= MAX_REPLACED) {
             if (e == NULL)
                 re_Log("mods: %s is not a file of the game, left out\n", path);

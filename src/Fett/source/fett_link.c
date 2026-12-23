@@ -4,6 +4,9 @@
 
 #include "fett_classio.h"
 #include "Libs/insane/source/window/window.h"
+#define g_dbgCount RE_GLOBAL(0x00669AF8, s32)
+#define g_fettInputFrame RE_GLOBAL(0x0060DB14, s32)   // g_fettFrameCounter when Fett_MouseCallback last ran the input walk; -1 at the start
+#define g_fettDebugBoxOn RE_GLOBAL(0x00659648, u8)   // lets Fett_ShowDebugBox show its text; nothing sets it
 RE_VAR(0x00669A38, char *[20], g_dbgNames);
 RE_VAR_DEF(0x00669A38, 0x50, char *[20], g_dbgNames);
 RE_VAR(0x00669A88, void **[20], g_dbgMods);
@@ -134,11 +137,11 @@ s32 __cdecl Fett_SystemRequestCallback(s32 unused, s32 event)
     typedef s32(__cdecl * MsgBoxFn)(void *, const char *, const char *, const char *, const char *, s32, s32, s32, const char *);
     if (event == 5) {
         s32 quit = 1;
-        if (RE_GLOBAL(0x00658DF0, s32) != 0 &&
+        if (g_fettEditorMenu != 0 &&
             ((MsgBoxFn)((void **)g_fettGui)[0x80 / 4])(0, "^f02System Request", "Yes", "No", 0, 0x79, 0x6E, 0,
                                                        "^f01Quit the Editor?") != 0)
             quit = 0;
-        RE_GLOBAL(0x00658DF8, s32) = quit;
+        g_fettQuit = quit;
     }
     return 0;
 }
@@ -148,13 +151,13 @@ RE_HOOK(0x004EB360, Fett_SystemRequestCallback);
 s32 __cdecl Fett_MouseCallback(s32 unused, s32 event)
 {
     if (event > 0 && (event <= 3 || event == 0xF)) {
-        if ((RE_GLOBAL(0x00658DF4, s32) != 0 || RE_GLOBAL(0x00658DFC, s32) == 0) &&
-            RE_GLOBAL(0x00658E1C, s32) != RE_GLOBAL(0x0060DB14, s32)) {
-            FettObject_HandleInput(g_fettScreenBitmap, 0, RE_GLOBAL(0x00658E2C, s32),
-                                   RE_GLOBAL(0x00658E30, s32), RE_GLOBAL(0x00658E38, s32),
-                                   RE_GLOBAL(0x00658E3C, s32), RE_GLOBAL(0x00658E20, s32),
-                                   RE_GLOBAL(0x00658DF4, s32), &RE_GLOBAL(0x00658E00, s32));
-            RE_GLOBAL(0x0060DB14, s32) = RE_GLOBAL(0x00658E1C, s32);
+        if ((g_fettEditor != 0 || g_fettNoObjUpdate == 0) &&
+            g_fettFrameCounter != g_fettInputFrame) {
+            FettObject_HandleInput(g_fettScreenBitmap, 0, g_fettMouseX,
+                                   g_fettMouseY, g_fettMouseButtons,
+                                   g_fettMousePrevButtons, g_fettFrameTicks,
+                                   g_fettEditor, &g_fettCursorFlag);
+            g_fettInputFrame = g_fettFrameCounter;
         }
     }
     return 0;
@@ -164,9 +167,9 @@ RE_HOOK(0x004EB2D4, Fett_MouseCallback);
 // 004eb181: shows `text` in the object named "debug_box" (first call only, when debug is enabled).
 void __cdecl Fett_ShowDebugBox(const char *text)
 {
-    if (RE_GLOBAL(0x00658DA4, s32) != 0 || RE_GLOBAL(0x00659648, u8) == 0)
+    if (g_fettDebugBoxShown != 0 || g_fettDebugBoxOn == 0)
         return;
-    RE_GLOBAL(0x00658DA4, s32) = 1;
+    g_fettDebugBoxShown = 1;
     FettObject *box = obj_ObjectFind("debug_box");
     if (box) {
         obj_ObjectSetVal(box, 0x102, 1, 1, 0, 0);
@@ -206,13 +209,13 @@ void __cdecl FettDebug_Shutdown(void)
 {
     if (g_dbgWin != NULL)
         ((void(__cdecl *)(void *))((void **)g_fettGui)[0x1C / 4])((void *)&g_dbgWin);
-    for (s32 i = 0; i < RE_GLOBAL(0x00669AF8, s32); i++) {
+    for (s32 i = 0; i < g_dbgCount; i++) {
         void **slot = g_dbgMods[i];
         ((void(__cdecl *)(s32))slot[1])(0);
         // quirk: frees the entry at index `count`, not `i`
-        ((void(__cdecl *)(void *))g_dbgHost_slots[3])((void *)g_dbgMods[RE_GLOBAL(0x00669AF8, s32)]);
+        ((void(__cdecl *)(void *))g_dbgHost_slots[3])((void *)g_dbgMods[g_dbgCount]);
     }
-    RE_GLOBAL(0x00669AF8, s32) = 0;
+    g_dbgCount = 0;
 }
 RE_HOOK(0x004F2872, FettDebug_Shutdown);
 
@@ -253,7 +256,7 @@ void __cdecl FettObject_Destroy(FettObject *obj)
         ((void(__cdecl *)(void *))g_fettScript[2])(obj->code);   // free the script code
     LecList_Remove(&obj->node);
     obj->vtbl->Destroy(&obj);
-    RE_GLOBAL(0x00659984, s32)--;
+    g_fettObjectCount--;
 }
 RE_HOOK(0x004ECC05, FettObject_Destroy);
 
@@ -264,7 +267,7 @@ FettObject *__cdecl FettObject_NewFromMenu(void)
 {
     typedef s32(__cdecl * ChooseFn)(void *, const char *, s32, const char **, void *);
     s32 sel = ((ChooseFn)((void **)g_fettGui)[0x7C / 4])(0, "^f02Choose an object type",
-                                                         RE_GLOBAL(0x00659988, s32), g_fettClassNames,
+                                                         g_fettClassCount, g_fettClassNames,
                                                          (void *)RE_ADDR(0x006597E8));
     if (sel < 0)
         return 0;
@@ -439,9 +442,9 @@ RE_VAR_DEF(0x00708618, 0x4, void* *, g_fettDebugSvc);
 
 // 004f1fc1: finds the local link record under (x, y). Every record has rectCount rectangles;
 // flag 1 marks the record under the cursor (all others are cleared first). Sets
-// 0x669a18 (handle of the hit) and 0x669a1c (the hit differs from the previous one), remembers the record in
-// 0x669a20 and returns the index entry's text; *objOut gets the entry's object. Returns 0 (and clears the
-// remembered record) when nothing is hit. With the debug flags 0xc0000000 set in 0x669a10 it first prints
+// g_linkHitHandle and g_linkHitChanged (the hit differs from the previous one), remembers the record in
+// g_linkLastNode and returns the index entry's text; *objOut gets the entry's object. Returns 0 (and clears the
+// remembered record) when nothing is hit. With 0xc0000000 set in g_linkDebugFlags it first prints
 // "Local Links" and every record through the console service.
 char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)
 {
@@ -450,9 +453,9 @@ char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)
     typedef void(__cdecl * Fn2)(s32, s32);
     typedef void(__cdecl * PrintFn)(const char *, ...);
 
-    RE_GLOBAL(0x00669A18, s32) = 0;
-    RE_GLOBAL(0x00669A1C, s32) = 0;
-    if ((RE_GLOBAL(0x00669A10, u32) & 0xC0000000) != 0) {
+    g_linkHitHandle = 0;
+    g_linkHitChanged = 0;
+    if ((g_linkDebugFlags & 0xC0000000) != 0) {
         s32 r1 = ((Fn1)g_fettDebugSvc[0x18 / 4])(0x20);
         s32 r2 = ((Fn1)g_fettDebugSvc[0x1C / 4])(r1);
         ((Fn3)g_fettDebugSvc[0x14 / 4])(0, 0, r2);
@@ -474,8 +477,8 @@ char *__cdecl FettLink_HitTest(s32 x, s32 y, FettObject **objOut)
             if (x < r[0] || y < r[1] || x >= r[0] + r[2] || y >= r[1] + r[3])
                 continue;
             l->flags |= 1;
-            RE_GLOBAL(0x00669A18, s32) = l->handle;
-            RE_GLOBAL(0x00669A1C, s32) = (n != g_linkLastNode);
+            g_linkHitHandle = l->handle;
+            g_linkHitChanged = (n != g_linkLastNode);
             if (objOut != 0)
                 *objOut = l->entry->object;
             g_linkLastNode = n;
@@ -582,9 +585,11 @@ s32 __cdecl FettLink_DrawGlyph(void *font, InsaneBitmap *bm, InsaneRect *clip, s
 RE_HOOK(0x004F2265, FettLink_DrawGlyph);
 
 // ---- Debug.c: the "Debug Data" window ------------------------------------------------------------------
-#define g_dbgShow RE_GLOBAL(0x00669ADC, s32)        // wanted: window shown
 #define g_dbgCur RE_GLOBAL(0x00669A30, s32)         // module chosen with "Set..."
-#define g_dbgCount RE_GLOBAL(0x00669AF8, s32)
+#define g_dbgWinX RE_GLOBAL(0x00669AE8, s32)   // place and size of the window
+#define g_dbgWinY RE_GLOBAL(0x00669AEC, s32)
+#define g_dbgWinW RE_GLOBAL(0x00669AF0, s32)
+#define g_dbgWinH RE_GLOBAL(0x00669AF4, s32)
 
 // 004f26f2 (FettDebug_Register's Startup): collects the DEBUG modules (at most 0x14) and asks each for its name (Describe(0))
 // and then to start (slot 1 with 0). The default window rectangle is 0x17c, 0x14, 0x104, 0x1cc. Returns 0, -1 / -2 when a
@@ -599,10 +604,10 @@ s32 __cdecl FettDebug_Startup(void)
     g_dbgShow = 0;
     g_dbgWin = 0;
     g_dbgCur = 0;
-    RE_GLOBAL(0x00669AE8, s32) = 0x17C;
-    RE_GLOBAL(0x00669AEC, s32) = 0x14;
-    RE_GLOBAL(0x00669AF0, s32) = 0x104;
-    RE_GLOBAL(0x00669AF4, s32) = 0x1CC;
+    g_dbgWinX = 0x17C;
+    g_dbgWinY = 0x14;
+    g_dbgWinW = 0x104;
+    g_dbgWinH = 0x1CC;
     g_dbgCount = 0;
     s32 n = ((Fn1)g_dbgHost_slots[0x1C / 4])("DEBUG");
     for (s32 i = 0; i < n && i < 0x14; i++) {
@@ -678,8 +683,8 @@ void __cdecl Fett_DebugOverlay(void)
     typedef void(__cdecl * DestroyFn)(void **);
     void **gui = (void **)g_fettGui;
     if (g_dbgShow != 0 && g_dbgWin == 0) {
-        ((DlgFn)gui[0x44 / 4])(&g_dbgWin, 1, 0, RE_GLOBAL(0x00669AE8, s32), RE_GLOBAL(0x00669AEC, s32), RE_GLOBAL(0x00669AF0, s32),
-                               RE_GLOBAL(0x00669AF4, s32), (void *)RE_CODE(0x004F2A55), 0, 0xB0012, 0, 0, "Debug Data");
+        ((DlgFn)gui[0x44 / 4])(&g_dbgWin, 1, 0, g_dbgWinX, g_dbgWinY, g_dbgWinW,
+                               g_dbgWinH, (void *)RE_CODE(0x004F2A55), 0, 0xB0012, 0, 0, "Debug Data");
         if (g_dbgWin != 0)
             ((BtnFn)gui[0x4C / 4])(0, 0x14, g_dbgWin, -0x19, 5, 0x50, 0x12, (void *)RE_CODE(0x004F2A55), 0, 0x1000, 0, "^f01Set...", 0x73);
         for (s32 i = 0; i < g_dbgCount; i++)

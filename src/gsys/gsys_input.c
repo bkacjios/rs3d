@@ -10,13 +10,9 @@
 #define g_InputTable          RE_ARRAY(0x006DE5D0, u32)            // 128 entries x 12 bytes, first word -1 = free
 #define g_InputTableCount     RE_GLOBAL(0x006DEBD4, u32)
 RE_VAR(0x006DE5B0, CRITICAL_SECTION, g_KeyCharCS);
-#define g_KeyCharQueue        RE_ARRAY(0x006DEBD8, GsysKeyChar)    // 64 entries
-#define g_KeyCharCount        RE_GLOBAL(0x006DEDE0, u8)
-#define g_KeyCharQueueEnabled RE_GLOBAL(0x006DEDE8, u8)
 RE_VAR(0x006DEDD8, GsysJoystickState *, g_JoystickStateBuf);
 RE_VAR(0x006DEDE4, GsysKeyboardState *, g_KeyboardStateBuf);
 RE_VAR(0x006DEDDC, GsysMouseState *, g_MouseStateBuf);
-#define g_FFDisabled          RE_GLOBAL(0x007ACFA8, u8)
 #define g_JoystickCount       RE_GLOBAL(0x007ACFA9, u8)
 RE_VAR(0x007ACEE0, GsysFFEffectSlot[16], g_FFEffects);  // 16 slots
 

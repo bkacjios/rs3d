@@ -14,11 +14,11 @@ typedef struct AwingVars AwingVars;
 struct AwingVars {
     s32 player;            // +0x00
     void* flapInfo[2];     // +0x04 inner flaps, left/right
-    void* flapNode[2];     // +0x0c
-    void* engInfo[2];      // +0x14 engine pods "rot_b"/"rot_a" (eng_l_tn, eng_r_tn)
-    void* engNode[2];      // +0x1c
+    void* flapNode[2];     // +0x0c flap_l_tn, flap_r_tn
+    void* engInfo[2];      // +0x14 engine pods "rot_b"/"rot_a"
+    void* engNode[2];      // +0x1c eng_l_tn, eng_r_tn
     void* gunInfo[2];      // +0x24 gun nodes "l_gn_trn"/"r_gn_trn"
-    void* gunNode[2];      // +0x2c
+    void* gunNode[2];      // +0x2c gun_l_tn, gun_r_tn
     s16 aimId;             // +0x34 -1 at init [I]
     u8 unk_36[2];
     f32 gunPitch;          // +0x38 gun pod pitch, degrees; follows gunPitchTarget at 21 deg/s
@@ -46,11 +46,11 @@ u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f
     eye.y = body->frame.pos.y - body->frame.fwd.y * back;
     eye.z = body->frame.pos.z - body->frame.fwd.z * back;
     maxDist = maxDist * 1.1f;
-    u16 best = 0xffff;
+    u16 best = NODE_NIL;
     f32 bestScore = 0.0f;
     for (s32 k = 0; g_AimLists[k] != 0xffff; k++) {
         ObjListIter it;
-        for (u16 id = List_First(g_ObjListIds[g_AimLists[k]], &it); id != 0xffff; id = List_Next(&it)) {
+        for (u16 id = List_First(g_ObjListIds[g_AimLists[k]], &it); id != NODE_NIL; id = List_Next(&it)) {
             GameObj* obj = Obj_Get(id);
             if (obj->flags & OBJF_NO_TARGET)
                 continue;
@@ -101,7 +101,7 @@ u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f
                 return currentId;
             }
             dist = ((1.0f - dot) * 180.0f + 1.0f) * dist;
-            if (best != 0xffff && bestScore < dist)
+            if (best != NODE_NIL && bestScore < dist)
                 continue;
             best = id;
             bestScore = dist;
@@ -205,7 +205,7 @@ RE_HOOK(0x0040BFD1, Awing_Control);
 
 void __cdecl Awing_Update(AwingVars* vars, f32 dt);
 
-void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status);
+void __cdecl Awing_Init(AwingVars* av, s32 player, u16 status);
 
 // 0x0040d1a7: player Awing object (vars 0x4c bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
@@ -241,7 +241,7 @@ void __cdecl Awing_FireLasers(AwingVars* vars, u32 gun, f32* outPos)
             hal_QuatRotateVector(&q, &v, &shot.fwd);
         }
     }
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E8988))), 1, 15.0f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E8988))), 1, 15.0f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }
@@ -278,20 +278,20 @@ static const CraftTuning kAwingTuning = {
 
 // 0x0040bbc0: A-wing setup (MSG_CREATE and MSG_RESET): tuning, shields 75, flap/engine/gun
 // nodes, throttle 2.25 .. 5.625 (cruise 3.0).
-void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status)
+void __cdecl Awing_Init(AwingVars* av, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 2, 75);
+    CraftVars* cv = Craft_InitBegin(&av->player, player, status, CRAFT_AWING, 75);
     Craft_ApplyTuning(cv, &kAwingTuning, true);
-    vars->secGun = 0;
-    vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "av->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 141);
-    vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "av->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 143);
-    vars->engNode[0] = Craft_FindNode(cv, "rot_b", &vars->engInfo[0], "av->eng_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 146);
-    vars->engNode[1] = Craft_FindNode(cv, "rot_a", &vars->engInfo[1], "av->eng_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 148);
-    vars->gunNode[0] = Craft_FindNode(cv, "l_gn_trn", &vars->gunInfo[0], "av->gun_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 151);
-    vars->gunNode[1] = Craft_FindNode(cv, "r_gn_trn", &vars->gunInfo[1], "av->gun_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 153);
-    vars->aimId = -1;
-    vars->gunPitch = 0.0f;
-    vars->gunPitchTarget = 0.0f;
+    av->secGun = 0;
+    av->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &av->flapInfo[0], "av->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 141);
+    av->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &av->flapInfo[1], "av->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 143);
+    av->engNode[0] = Craft_FindNode(cv, "rot_b", &av->engInfo[0], "av->eng_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 146);
+    av->engNode[1] = Craft_FindNode(cv, "rot_a", &av->engInfo[1], "av->eng_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 148);
+    av->gunNode[0] = Craft_FindNode(cv, "l_gn_trn", &av->gunInfo[0], "av->gun_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 151);
+    av->gunNode[1] = Craft_FindNode(cv, "r_gn_trn", &av->gunInfo[1], "av->gun_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 153);
+    av->aimId = -1;
+    av->gunPitch = 0.0f;
+    av->gunPitchTarget = 0.0f;
     Craft_InitSpeed(2.25f, 3.0f, 5.625f, 0.375f, 0.09375f, 0.09375f, cv);
 }
 RE_HOOK(0x0040BBC0, Awing_Init);
@@ -357,7 +357,7 @@ void __cdecl Awing_Update(AwingVars* vars, f32 dt)
     HalVec3 aimPos;
     u16 aim = Craft_FindAimTargetW(&cv->body, &aimPos, (u16)vars->aimId, 10.0f, 0.9659258f, 15.0f);
     bool aimed = false;
-    if (aim != 0xffff) {
+    if (aim != NODE_NIL) {
         vars->aimId = (s16)aim;
         HalMatrix m;
         Frame_ToMatrix(&m, ((ObjFrame*)(&cv->body)), 1.0f);

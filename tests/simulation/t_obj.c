@@ -17,14 +17,14 @@ typedef struct{void(__cdecl*load)(char*,void*,u32,u32);ModelInst*(__cdecl*ci)(ch
 Api O={(void*)0x46fa6c,(void*)0x4706d7,(void*)0x4715b2,(void*)0x4719c9},N={Model_LoadPackage,Model_CreateInst,Model_Draw,Model_DrawGrowing};
 static long rets;
 static void run(Api*a,char*name,uint32_t seed){ rs=seed;rets=0;matn=0; f32 tint[3]={frnd(0,2),frnd(0,2),frnd(0,2)};
-  g_OpkgType=seed%3==0?1:0; g_LevelResGroup=4; g_RenderFrameCount=rnd()%100; g_inFrontend=seed%5==4;
+  g_OpkgType=seed%3==0?1:0; g_LevelResGroup=4; g_RenderFrameCount=rnd()%100; g_InFrontend=seed%5==4;
   ((void(__cdecl*)(void))0x46f820)();
   a->load(name,rnd()%2?tint:NULL,rnd()%8,rnd()%2?rnd()&0xff0000:0);
   ModelInst*in[64];int n=0; ObjFrame*fr=h_malloc(64*sizeof*fr,0); u32*view=h_malloc(0x100,0); memset(view,0,0x100);
   *(f32*)&view[8]=60; *(f32*)&view[9]=0.1f;*(f32*)&view[10]=90; view[4]=640;view[5]=480;view[6]=320;view[7]=240;
   f32*m=(f32*)&view[11]; m[0]=m[4]=m[8]=1;
   ((void(__cdecl*)(void*))0)==0?0:0;
-  for(int b=0;b<25;b++)for(u16 e=g_modelBuckets[b];e!=0xffff;e=g_modelDir[e].next){ char nm[17]={0};memcpy(nm,g_modelDir[e].def,16); for(int k=0;k<2&&n<60;k++){in[n]=a->ci(nm); rets=rets*31+(u32)in[n]; if(in[n])in[n]->flags|=rnd()%2?8:0; if(in[n]&&rnd()%4==0)in[n]->sphereSlot=g_sphereSlotStack[g_SphereFreeCount--]; n++;} }
+  for(int b=0;b<25;b++)for(u16 e=g_modelBuckets[b];e!=0xffff;e=g_modelDir[e].next){ char nm[17]={0};memcpy(nm,g_modelDir[e].def,16); for(int k=0;k<2&&n<60;k++){in[n]=a->ci(nm); rets=rets*31+(u32)in[n]; if(in[n])in[n]->flags|=rnd()%2?8:0; if(in[n]&&rnd()%4==0)in[n]->sphereSlot=g_SphereSlotStack[g_SphereFreeCount--]; n++;} }
   rets=rets*31+(u32)a->ci("nosuchmodel");
   for(int f=0;f<40;f++){ view[0]=0; g_RenderFrameCount++; for(int i=0;i<n;i++)if(in[i]){ fr[i].pos=(HalVec3){frnd(-30,30),frnd(-30,30),frnd(-30,120)}; fr[i].fwd=(HalVec3){0,0,1};fr[i].up=(HalVec3){0,1,0};
      rets=rets*31+((i&3)==3?a->grow(view,in[i],&fr[i],frnd(0.1f,2),frnd(0,3)):a->draw(view,in[i],&fr[i],frnd(0.1f,4))); } }

@@ -38,10 +38,7 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, WorldHit* out);          
 s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldHit* out);
 const char* __cdecl Frontend_GetTurretModelName(u8 objType);                         // frontend/cutscene.c
 
-#define ed_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
 RE_VAR(0x00796628, void *, g_hMainWnd);  // the game's window
-#define ed_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
-#define ed_LoopFlags      RE_GLOBAL(0x00704D24, u32)
 #define ed_ViewportFov    (g_Viewports[0].view.hal.fovDeg)
 #define ED_VIEWPORT0_VIEW ((void*)&g_Viewports[0].view)      // as Camera_Frame passes it
 enum { LOOP_EXIT_FLAG = 0x40, LOOP_PAUSED_FLAG = 0x01 };
@@ -344,15 +341,15 @@ static int s_terStashLevel = -1, s_terStashChanged;
 // A file of the level's resource group as the game reads it (with the mods' replacements), malloc'ed; NULL none.
 u8* ed_ReadResource(const char* path, u32* size)
 {
-    *size = ed_GetResourceLength(ed_LevelResGroup, path);
+    *size = ed_GetResourceLength(g_LevelResGroup, path);
     if (*size == 0)
         return NULL;
     u8* bytes = malloc(*size);
     if (!bytes)
         return NULL;
-    const int slot = ed_LoadResource(ed_GameThreadId, NULL, ed_LevelResGroup, path, 0);
-    ed_GetData(ed_GameThreadId, NULL, slot, 0, *size, bytes);
-    ed_UnloadResource(ed_GameThreadId, slot);
+    const int slot = ed_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, path, 0);
+    ed_GetData(g_GameThreadId, NULL, slot, 0, *size, bytes);
+    ed_UnloadResource(g_GameThreadId, slot);
     return bytes;
 }
 
@@ -360,13 +357,13 @@ static int LoadDoc(int level)
 {
     char path[64];
     snprintf(path, sizeof path, "level/lv_%c/dat", LevelChar(level));
-    const u32 size = ed_GetResourceLength(ed_LevelResGroup, path);
+    const u32 size = ed_GetResourceLength(g_LevelResGroup, path);
     if (size == 0)
         return 0;
     u8* bytes = malloc(size);
-    const int slot = ed_LoadResource(ed_GameThreadId, NULL, ed_LevelResGroup, path, 0);
-    ed_GetData(ed_GameThreadId, NULL, slot, 0, size, bytes);
-    ed_UnloadResource(ed_GameThreadId, slot);
+    const int slot = ed_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, path, 0);
+    ed_GetData(g_GameThreadId, NULL, slot, 0, size, bytes);
+    ed_UnloadResource(g_GameThreadId, slot);
     LevelDat_Free(&s_ed.doc);
     const int ok = LevelDat_Parse(&s_ed.doc, bytes, size);
     free(bytes);
@@ -407,7 +404,7 @@ static void CameraToStart(void)
 void editor_LevelLoaded(void)
 {
     edui_Init(g_hMainWnd);
-    const int level = (int)RE_GLOBAL(0x00704264, u32);
+    const int level = (int)g_CurrentLevelId;
     const int newLevel = s_ed.docLevel != level;
     s_ed.level = level;
     if (s_ed.mode == ED_EDIT) {
@@ -422,7 +419,7 @@ void editor_LevelLoaded(void)
             }
             CameraToStart();
         }
-        ed_LoopFlags |= LOOP_PAUSED_FLAG;
+        g_LoopFlags |= LOOP_PAUSED_FLAG;
         ed_ActorsChanged();
         if (!ter_Load(level))
             re_Log("editor: the terrain of level %d could not be read for editing\n", level);
@@ -460,7 +457,7 @@ void ed_RequestLevel(int level)
     if (level < 0 || level >= ED_LEVELS)
         return;
     s_next = level;
-    ed_LoopFlags |= LOOP_EXIT_FLAG;
+    g_LoopFlags |= LOOP_EXIT_FLAG;
 }
 
 static int MakeDirs(const char* path)   // every folder of path (up to its last '\\')
@@ -528,7 +525,7 @@ void ed_RequestPlay(void)
         return;
     s_wantPlay = 1;
     s_next = s_ed.level;
-    ed_LoopFlags |= LOOP_EXIT_FLAG;
+    g_LoopFlags |= LOOP_EXIT_FLAG;
 }
 
 void ed_RequestStop(void)
@@ -536,13 +533,13 @@ void ed_RequestStop(void)
     if (s_ed.mode != ED_PLAY)
         return;
     s_next = s_ed.level;
-    ed_LoopFlags |= LOOP_EXIT_FLAG;
+    g_LoopFlags |= LOOP_EXIT_FLAG;
 }
 
 void ed_RequestQuit(void)
 {
     s_next = -2;
-    ed_LoopFlags |= LOOP_EXIT_FLAG;
+    g_LoopFlags |= LOOP_EXIT_FLAG;
 }
 
 // ---- camera ----

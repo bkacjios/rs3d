@@ -10,6 +10,8 @@ RE_FUNC(0x00504529, void, __cdecl, dbs_DatabaseClose, (void *db));
 
 #define g_textScriptLine RE_ARRAY(0x00670278, char)
 #define g_textWord RE_ARRAY(0x00671600, char)
+#define g_textDefLinkColor  RE_GLOBAL(0x00617374, s32)   // colours of the links of a new text: 0xffff8080
+#define g_textDefHoverColor RE_GLOBAL(0x00617378, s32)   // ... 0xffffff00
 #define TEXT_FILE "D:\\Scoundrel\\Code\\Fett\\source\\O_text.c"
 
 // 004fc6b8
@@ -19,8 +21,8 @@ s32 __cdecl FettText_Create(FettObject **out)
     if (r != 0)
         return r;
     FettText *o = (FettText *)*out;
-    o->linkColor = RE_GLOBAL(0x00617374, s32);
-    o->hoverColor = RE_GLOBAL(0x00617378, s32);
+    o->linkColor = g_textDefLinkColor;
+    o->hoverColor = g_textDefHoverColor;
     o->links = FettObject_Fn4f1e90();
     o->marginRight = 5;
     o->marginLeft = 5;

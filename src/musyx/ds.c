@@ -7,7 +7,6 @@
 #include "musyx/lib.h"
 #include "pc/option_pages.h"
 
-#define g_sndActive          RE_GLOBAL(0x006E1940, u8)
 RE_VAR(0x006E1948, void *, g_dsLockPtr1);
 RE_VAR_DEF(0x006E1948, 0x4, void *, g_dsLockPtr1);
 RE_VAR(0x006E194C, void *, g_dsLockPtr2);
@@ -18,12 +17,9 @@ RE_VAR_DEF(0x006E194C, 0x4, void *, g_dsLockPtr2);
 RE_VAR(0x006E195C, HANDLE, g_dsMixSemaphore);
 RE_VAR_DEF(0x006E195C, 0x4, HANDLE, g_dsMixSemaphore);
 #define g_dsFpuControlWord   RE_GLOBAL(0x006E1960, u32)
-#define g_dsPaused           RE_GLOBAL(0x006E1964, u8)
-#define g_dsFrameBytes       RE_GLOBAL(0x006E1968, u32)
 #define g_dsWriteCursor      RE_GLOBAL(0x006E196C, u32)
 RE_VAR(0x006E1970, void *, g_dsMixBuffer);
 RE_VAR_DEF(0x006E1970, 0x4, void *, g_dsMixBuffer);
-#define g_hwFramesMixed      RE_GLOBAL(0x006E1974, u32)
 #define g_dsTimerId          RE_GLOBAL(0x006E1978, u32)
 #define g_dsTimerPeriodMs    RE_GLOBAL(0x006E197C, u32)
 #define g_dsTimerNeedsFpuInit RE_GLOBAL(0x006E1980, u8)
@@ -40,7 +36,6 @@ RE_VAR_DEF(0x006E1994, 0x4, DS_POSITIONNOTIFY *, g_dsNotifyPositions);
 RE_VAR(0x006E1998, HANDLE *, g_dsNotifyEvents);
 RE_VAR_DEF(0x006E1998, 0x4, HANDLE *, g_dsNotifyEvents);
 #define g_dsWriteAheadBytes  RE_GLOBAL(0x006E199C, u32)
-#define g_hwMixReady         RE_GLOBAL(0x006E19A0, u8)
 #define g_dsLockFailCount    RE_GLOBAL(0x006E19A4, u32)
 #define g_dsRestoreFailCount RE_GLOBAL(0x006E19A8, u32)
 #define g_dsLastTickQpc      RE_GLOBAL(0x006E19AC, u32)
@@ -65,7 +60,6 @@ RE_VAR_DEF(0x007C3B50, 0x4, DS_IDirectSoundBuffer *, g_dsSecondary);
 #define g_dsTickIntervalQpc  RE_GLOBAL(0x007C3B74, u32)
 #define g_dsProfTime_58b1a1  RE_GLOBAL(0x007C3B78, u32)
 #define g_dsSelectedDevice   RE_GLOBAL(0x007C3B7C, u16)
-#define g_hwChunkFrames      RE_GLOBAL(0x007CCBCC, u32)
 
 // The DLL does not link winmm: use the game's import slots.
 typedef u32 (__stdcall *TimeFn1)(u32);

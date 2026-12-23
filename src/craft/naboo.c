@@ -3,6 +3,7 @@
 #include "craft/craft_anim.h"
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
+#include "main/game.h"
 
 typedef struct NabooVars NabooVars;
 struct NabooVars {
@@ -12,7 +13,7 @@ struct NabooVars {
     s16 aimId;             // +0x06 auto-aim target object, -1 none
     HalVec3 aimPos;        // +0x08
     void* flapInfo[2];     // +0x14 tail flaps (anim info), left/right
-    void* flapNode[2];     // +0x1c
+    void* flapNode[2];     // +0x1c flap_l_tn, flap_r_tn
 };
 
 // 0x0041941f: the flap's pitch, then the rest rotation.
@@ -81,7 +82,7 @@ RE_HOOK(0x00419012, Naboo_Control);
 
 void __cdecl Naboo_Update(NabooVars* vars, f32 dt);
 
-void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status);
+void __cdecl Naboo_Init(NabooVars* nv, s32 player, u16 status);
 
 // 0x00419a46: player Naboo object (vars 0x24 bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
@@ -106,7 +107,7 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
         Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005E9A70))) + (gun & 1) * 0xc, cv);
     if (vars->aimId != -1)
         Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
-    Weapon_Fire(2, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9A18))), 1, 15.0f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER_GREEN, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9A18))), 1, 15.0f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     if (outPos != NULL)
         Craft_StoreShotPos(outPos, &shot);
@@ -182,15 +183,15 @@ static const CraftTuning kNabooTuning = {
 };
 
 // 0x00418d00: Naboo starfighter setup: tuning, shields 150, tail flap nodes, throttle 1.6875 .. 6.0.
-void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status)
+void __cdecl Naboo_Init(NabooVars* nv, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 8, 150);
+    CraftVars* cv = Craft_InitBegin(&nv->player, player, status, CRAFT_NABOO, 150);
     Craft_ApplyTuning(cv, &kNabooTuning, true);
-    Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
-    vars->secGun = 0;
-    vars->aimId = -1;
-    vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "nv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 156);
-    vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "nv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 158);
+    Ctrl_SetActionHeldTime(nv->player, ACT_BOOST, 0);
+    nv->secGun = 0;
+    nv->aimId = -1;
+    nv->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &nv->flapInfo[0], "nv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 156);
+    nv->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &nv->flapInfo[1], "nv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 158);
     Craft_InitSpeed(1.6875f, 3.0f, 6.0f, 0.375f, 0.3f, 0.3f, cv);
 }
 RE_HOOK(0x00418D00, Naboo_Init);
@@ -235,8 +236,6 @@ void __cdecl Craft_InitSpeed(f32 minSpeed, f32 cruise, f32 maxSpeed, f32 camStep
 RE_HOOK(0x00419F00, Craft_InitSpeed);
 
 // ---- engine force feedback ----------------------------------------------------------------
-#define g_FFDisabled        RE_GLOBAL(0x007ACFA8, u8)
-#define g_ProgressFlags2    RE_GLOBAL(0x0070424C, u32)   // 2: engine rumble, 4: throttle kicks [I]
 #define g_EngineRumbleOn    RE_GLOBAL(0x0064618C, u8)    // force effect 0 playing
 #define g_EngineLastSpeed   RE_GLOBAL(0x00646184, f32)
 #define g_EngineSpeedSteady RE_GLOBAL(0x00646188, u8)    // level already set at the end stop
@@ -256,31 +255,31 @@ void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick
     f32 diff = target - speed;
     if (g_FFDisabled)
         return;
-    if (!g_EngineRumbleOn && (g_ProgressFlags2 & 2)) {
+    if (!g_EngineRumbleOn && (g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_ENGINE))) {
         FF_PlayEffect(0, -1, -1, -1, 0);
         g_EngineRumbleOn = 1;
-    } else if (g_EngineRumbleOn && !(g_ProgressFlags2 & 2)) {
+    } else if (g_EngineRumbleOn && !(g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_ENGINE))) {
         FF_StopEffect(0);
         g_EngineRumbleOn = 0;
     }
     if (g_Throttle708158 != 0xffff0001 && !((double)(s32)g_Throttle708158 == (double)target || target != target) && kick &&
-        (g_ProgressFlags2 & 4)) {
+        (g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_THROTTLE))) {
         if (!((double)g_ThrottleAccel * 0.9 > (double)diff)) {
             FF_PlayEffect(2, -1, 0, -1, 2);
         } else if (!(-(double)g_ThrottleDecel * 0.9 < (double)diff) ||
-                   (g_ThrottleCraftType == 1 && !(-g_ThrottleAccel < diff))) {
+                   (g_ThrottleCraftType == CRAFT_YWING && !(-g_ThrottleAccel < diff))) {
             s32 dir = 180;
-            if (g_ThrottleCraftType == 4 && Ctrl_IsActionDown(0, 10))
+            if (g_ThrottleCraftType == CRAFT_SPEEDER && Ctrl_IsActionDown(0, ACT_AIRBRAKE_L))
                 dir -= 45;
-            if (g_ThrottleCraftType == 4 && Ctrl_IsActionDown(0, 11))
+            if (g_ThrottleCraftType == CRAFT_SPEEDER && Ctrl_IsActionDown(0, ACT_AIRBRAKE_R))
                 dir += 45;
             FF_PlayEffect(1, -1, dir, -1, 2);
         }
-    } else if ((g_Throttle708158 == 0xffff0001 || !g_EngineRumbleOn) && (g_ProgressFlags2 & 2)) {
+    } else if ((g_Throttle708158 == 0xffff0001 || !g_EngineRumbleOn) && (g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_ENGINE))) {
         FF_PlayEffect(0, -1, -1, -1, 0);
         g_EngineRumbleOn = 1;
     }
-    if (g_ProgressFlags2 & 2) {
+    if (g_GameInfo.progressFlags2 & CHEAT_BIT(CHEAT_FF_ENGINE)) {
         g_EngineSetLevel = __builtin_fabs((double)(g_EngineLastSpeed - speed)) > (double)0.1f;
         if (g_EngineSetLevel) {
             g_EngineSpeedSteady = 0;
@@ -352,7 +351,7 @@ void __cdecl Craft_ThrottleFromStick(f32* speed, f32* camDist, u8 holdReset, f32
         *speed = *speed - brakeStep / 2.0f;
     }
     *camDist = g_StickThrottle * g_ThrottleCamStep + *camDist;
-    if (g_ThrottleCraftType == 4 && Craft_GetBoostState() > 0)
+    if (g_ThrottleCraftType == CRAFT_SPEEDER && Craft_GetBoostState() > 0)
         *camDist = g_StickThrottle * g_ThrottleCamStep + *camDist;
 }
 RE_HOOK(0x00419FB3, Craft_ThrottleFromStick);

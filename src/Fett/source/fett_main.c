@@ -11,23 +11,6 @@
 #include "gsys/input.h"
 
 // ---- shell state (0x658dxx - 0x658exx) -----------------------------------------------------------
-#define g_fettSkipObjects  RE_GLOBAL(0x00658E04, s32)   // one-shot: next frame skips the object walk
-#define g_fettQuit         RE_GLOBAL(0x00658DF8, s32)
-#define g_fettNoObjUpdate  RE_GLOBAL(0x00658DFC, s32)   // set by ctl_MouseSet(0)
-#define g_fettCursorFlag   RE_GLOBAL(0x00658E00, s32)   // ctl_MouseDeselectOn/Off
-#define g_fettUpdX         RE_GLOBAL(0x00658E0C, s32)   // pending update rectangle (gra_RefreshRect)
-#define g_fettUpdY         RE_GLOBAL(0x00658E10, s32)
-#define g_fettUpdW         RE_GLOBAL(0x00658E14, s32)
-#define g_fettUpdH         RE_GLOBAL(0x00658E18, s32)
-#define g_fettFrameTicks   RE_GLOBAL(0x00658E20, s32)   // animation clock, 1/100000 s
-#define g_fettMouseX       RE_GLOBAL(0x00658E2C, s32)
-#define g_fettMouseY       RE_GLOBAL(0x00658E30, s32)
-#define g_fettMouseWheel   RE_GLOBAL(0x00658E34, s32)
-#define g_fettMouseButtons RE_GLOBAL(0x00658E38, s32)
-#define g_fettKey          RE_GLOBAL(0x00658E40, s32)
-#define g_fettScanCode     RE_GLOBAL(0x00658E44, s32)
-#define g_fettJoy          RE_ARRAY(0x00658E48, s32)    // x, y, z, xRot, yRot, zRot, pov, buttons
-#define g_fettDiskNumber   RE_GLOBAL(0x00658E68, s32)
 
 // ---- view history ------------------------------------------------------------------------------
 // Ring of 10 (view file, target) pairs. 'cur' is the displayed entry, 'end' the newest one,
@@ -35,14 +18,12 @@
 RE_VAR(0x00658E6C, const char *, g_pendingView);
 RE_VAR(0x00658E70, const char *, g_pendingTarget);
 RE_VAR(0x00708634, void* *, g_mouseSvc);
-#define g_pendingFlags  RE_GLOBAL(0x00658E74, u32)
 #define g_histViews     RE_ARRAY(0x00658E78, char)      // 10 x 200
 #define g_histTargets   RE_ARRAY(0x00658A50, char)      // 10 x 64
 #define g_histCur       RE_GLOBAL(0x0060DB18, s32)
 #define g_histEnd       RE_GLOBAL(0x0060DB1C, s32)
 #define g_histAlt       RE_GLOBAL(0x0060DB20, s32)
 #define g_histFloor     RE_GLOBAL(0x0065964C, s32)
-#define g_fettDebugBoxShown RE_GLOBAL(0x00658DA4, s32)
 
 static const int HIST_SIZE = 10;
 static const int VIEW_LEN = 200;
@@ -165,10 +146,10 @@ RE_HOOK(0x004EC13D, wor_GetStartupDisk);
 // 004ebc0b gra_RefreshRect: remembers one rectangle that the next frame adds to the dirty list.
 s32 __cdecl gra_RefreshRect(s32 x, s32 y, s32 w, s32 h)
 {
-    g_fettUpdX = x;
-    g_fettUpdY = y;
-    g_fettUpdW = w;
-    g_fettUpdH = h;
+    g_fettUpdRect.x = x;
+    g_fettUpdRect.y = y;
+    g_fettUpdRect.w = w;
+    g_fettUpdRect.h = h;
     return 0;
 }
 RE_HOOK(0x004EBC0B, gra_RefreshRect);

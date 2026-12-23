@@ -40,12 +40,12 @@ static void unitv(f32* v) { do { for (int i = 0; i < 3; i++) v[i] = frnd(-1, 1);
 static f32 f_or_nan(f32 f, int nanrate) { if (rnd() % nanrate == 0) { u32 q = 0x7fc00000; memcpy(&f, &q, 4); } return f; }
 static void build(u32 seed) {
   rs = seed * 2654435761u + 1; setcw(seed & 1 ? 0x7f : 0x27f);
-  for (int i = 0; i < 0x20; i++) g_ObjLists[i] = 0x100 + i;
-  g_Difficulty = rnd() % 3; g_CurrentLevel = rnd() % 20;
-  for (int i = 0; i <= 0x80; i++) { g_GameFlags[i] = rnd() & 1; g_GameCounters[i] = rnd() % 12 - 2; }
+  for (int i = 0; i < 0x20; i++) g_ObjListIds[i] = 0x100 + i;
+  g_Difficulty = rnd() % 3; g_CurrentLevelId = rnd() % 20;
+  for (int i = 0; i <= 0x80; i++) { g_ScriptFlags[i] = rnd() & 1; g_GameCounters[i] = rnd() % 12 - 2; }
   GameObj* obj = h_malloc(sizeof *obj, 0); memset(obj, 0, sizeof *obj);
   obj->flags = rnd() % 6 == 0 ? 1 : 0; obj->id = 1 + rnd() % 0x7ff;
-  u8* vars = blk(0x300); u8* actor = blk(0x200); obj->mem = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
+  u8* vars = blk(0x300); u8* actor = blk(0x200); obj->data = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
   // actor record (hull: tilt, health table +0x6c, cone / range / rate by difficulty; gun: wander cones, tracking, flags)
   for (int i = 0x6c; i < 0xd0; i += 4) { if (rnd() % 3) *(f32*)(actor + i) = frnd(0.1f, 100); }
   for (int i = 0x84; i < 0x98; i += 4) *(f32*)(actor + i) = rnd() % 4 == 0 ? frnd(-1, 0.1f) : frnd(0.1f, 100);
@@ -163,7 +163,7 @@ int main(int c, char** v) {
   Snap s0 = snap();
   for (int hi = 0; hi < NH; hi++) { if (getenv("HSEL") && !strstr(H[hi].name, getenv("HSEL"))) continue; int bad = 0; u32 sigs[512]; int nsig = 0;
     for (int it = 0; it < runs; it++) { u32 seed = first + it;
-      restore(s0); build(seed); if (H[hi].kind >= 6) { g_AudioDataStatic = rnd() & 1; g_MissionTime = frnd(0, 500); } Snap pre = snap(); u32 rsave = rs;
+      restore(s0); build(seed); if (H[hi].kind >= 6) { g_InFrontend = rnd() & 1; g_MissionTime = frnd(0, 500); } Snap pre = snap(); u32 rsave = rs;
       s32 r0 = callh(&H[hi], 0, seed); Snap o = snap(); restore(pre); rs = rsave; s32 r1 = callh(&H[hi], 1, seed);
       int d = cmp_logs(0), m = cmpmem(o, 4, 0);
       u32 sig = NL[0]; for (int i = 0; i < NL[0]; i++) sig = sig * 31 + LG[0][i].spec; int k; for (k = 0; k < nsig; k++) if (sigs[k] == sig) break; if (k == nsig && nsig < 512) sigs[nsig++] = sig;

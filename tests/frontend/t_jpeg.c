@@ -41,7 +41,7 @@ static void run_side(Api* a, const Case* c, Res* r, uint8_t** outFull, uint32_t*
     for (int i = 0; i < 3; i++) ji.bias[i] = c->bias[i];
     for (int i = 0; i < 4; i++) ji.idctConst[i] = c->idct[i];
     ji.offX = c->offX; ji.offY = c->offY;
-    g_JpegResGroup = 3;
+    g_LevelResGroup = 3;
     char err = 0x77;
     JpegDec* d = a->create("backdrop/x", &ji, &err, c->thread);
     r->err = (uint8_t)err; r->nonnull = d != NULL;

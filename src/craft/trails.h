@@ -37,7 +37,7 @@ enum TrailState {
     TRAILST_OFF  = 2,     // Trails_KillPlayer: never again until Trails_Reset
 };
 
-// Per-player trail state (0x18 bytes), "trail[tn]" in the asserts.
+// Per-player trail state (0x18 bytes).
 typedef struct TrailSet TrailSet;
 struct TrailSet {
     CraftVars* cv;        // +0x00
@@ -60,7 +60,7 @@ struct TrailGlowVert {
 
 // Speed glow: up to 4 quads of the glw_a / glw_b meshes, scaled about their centre by speed.
 #define TRAIL_GLOW_QUADS 4
-RE_VAR(0x007080E0, TrailSet[1], g_Trails);
+RE_VAR(0x007080E0, TrailSet[1], trail);
 RE_VAR(0x00707FE0, ModelNamedObj*[2], g_TrailGlowEntry);  // Model_FindNamed2C entries (glw_a, glw_b)
 #define g_TrailGlowCount  RE_GLOBAL(0x00707FF0, u8)
 #define g_TrailGlowQuads  RE_GLOBAL(0x00707FF1, u8)
@@ -89,7 +89,7 @@ void __cdecl Trails_KillAll(u8 player);
 void __cdecl Trails_KillPlayer(u8 player);
 void __cdecl Trails_Reset(u8 player);
 void __cdecl Trails_Clear(CraftVars* cv);
-void __cdecl Trails_Create(CraftVars* cv, u8 player, const TrailParams* params);
+void __cdecl Trails_Create(CraftVars* cv, u8 tn, const TrailParams* params);
 void __cdecl Trails_SetupGlow(CraftVars* cv);
 void __cdecl Trails_Free(u8 player);
 void __cdecl Craft_SetSFoil(u8 player, u8 state, f32 time);

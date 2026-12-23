@@ -43,7 +43,7 @@ struct TowCable {
 RE_CHECK_LAYOUT(sizeof(TowCable) == 0x54, "TowCable size");
 
 #define g_TowCable  RE_GLOBAL(0x00708100, TowCable)
-RE_VAR(0x007080F8, TowSegment *, g_TowSegs);  // "tc_info"
+RE_VAR(0x007080F8, TowSegment *, tc_info);    // "tc_info"
 
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
 

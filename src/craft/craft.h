@@ -125,8 +125,38 @@ typedef enum CraftStatus {
  * fills the texture fields; Craft_DrawHud sets position, size and colour each frame. */
 typedef HalBitmap HudSprite;
 
+/* SecondarySlot.type, CraftVars.secondaryType, GameInfo.secondaryWeapon. */
+enum SecondaryType {
+    SECONDARY_CHARGED        = 1,   /* hold to charge an ion blast */
+    SECONDARY_MISSILE        = 2,
+    SECONDARY_HOMING_MISSILE = 3,
+    SECONDARY_BOMB           = 4,
+    SECONDARY_TORPEDO        = 5,
+    SECONDARY_TOW_CABLE      = 6,   /* the snowspeeder (Craft_GetSecondaryWeapon) */
+    SECONDARY_CLUSTER        = 7,
+    SECONDARY_HOMING_TORPEDO = 8,
+    SECONDARY_HOMING_CLUSTER = 9,
+    SECONDARY_NONE           = 0xff
+};
+
+/* SecondarySlot.state of the homing weapons and the bombs */
+enum SecondaryLockState {
+    SECLOCK_IDLE     = 0,
+    SECLOCK_ARMING   = 1,           /* 0.5 s */
+    SECLOCK_READY    = 2,           /* looks for a target; a bomb can drop */
+    SECLOCK_COOLDOWN = 3,
+    SECLOCK_WAIT     = 4            /* until the button is up */
+};
+
+/* SecondarySlot.state of the charged blast */
+enum SecondaryChargeState {
+    SECCHARGE_IDLE     = 0,
+    SECCHARGE_CHARGING = 1,
+    SECCHARGE_WAIT     = 2          /* until the button is up */
+};
+
 typedef struct SecondarySlot {
-    u8   type;              /* +0x000 weapon type 1..9 (see docs/sim.md "Secondary weapons") */
+    u8   type;              /* +0x000 SECONDARY_* (see docs/sim.md "Secondary weapons") */
     u8   state;             /* +0x001 per-type state (Secondary_Update) */
     u8   ammo;              /* +0x002 0xff = unlimited */
     u8   initialAmmo;       /* +0x003 restored on respawn */
@@ -136,7 +166,7 @@ typedef struct SecondarySlot {
     u8   released;          /* +0x007 the button was up since the last trigger */
     u8   gauge;             /* +0x008 HUD arming / lock gauge, 0..200 */
     u8   unk_009;
-    u16  hudTex[10];        /* +0x00a ov_target... HUD textures */
+    u16  mid[10];           /* +0x00a ov_target... HUD textures */
     u8   unk_01e[2];
     f32  timer;             /* +0x020 arming / cooldown timer (0.5 s) */
     f32  power;             /* +0x024 0..1, rises at 4/s while the weapon is usable */
@@ -191,7 +221,7 @@ typedef struct AiTarget {
     s8   mode1;             /* +0x18 target class (6 = use the caller's) */
     s8   mode2;             /* +0x19 fallback class (6 = use the caller's) */
     u16  id;                /* +0x1a linked object id, 0xffff none */
-    u16  list;              /* +0x1c */
+    u16  Group;             /* +0x1c */
     u16  node;              /* +0x1e */
     u8   active;            /* +0x20 */
     u8   enabled;           /* +0x21 */
@@ -209,12 +239,12 @@ typedef struct AiPath {
     HalVec3 angles;         /* +0x0c Euler angles from the spline (x pitch, y yaw, z roll) */
     HalVec3 groundUp;       /* +0x18 ground normal followed with moveFlags 0x10, (0, 1, 0) at the start */
     struct PathActor *def;  /* +0x24 the path (world/level_actors.h) */
-    struct PathActor *next;            /* +0x28 path def to take at the end ("spline->Next", AiMove_PickBranch) */
+    struct PathActor *Next;            /* +0x28 path def to take at the end (AiMove_PickBranch) */
     f32  paramRate;         /* +0x2c speed / length: spline parameter per second */
     f32  param;             /* +0x30 0..1 along the spline */
     s32  laps;              /* +0x34 times round (choice type 1); 0 on a branch */
     f32  groundHeight;      /* +0x38 x0.25 above the ground with moveFlags 4 (AiMove_SetVar40) */
-    s32  eventIdx;          /* +0x3c next path event (PathActor.events) */
+    s32  EventIdx;          /* +0x3c next path event (PathActor.events) */
     f32  eventParam;        /* +0x40 param of the next event, 10 when none is left */
     f32  tangentSmooth;     /* +0x44 Camera_SplineLookAtEx arg 5 (AiMove_StartPath arg 7) [I] */
     f32  speed;             /* +0x48 AiMove_GetSpeed */
@@ -297,6 +327,7 @@ typedef struct AiSense {
     u8   pad_25[3];
 } AiSense;
 
+enum { CHASEAREA_NONE = 0, CHASEAREA_BOX = 1, CHASEAREA_SPHERE = 2 };  /* AiChase.areaType: where it may chase */
 typedef struct AiChase {
     HalVec3 targetPos;      /* +0x00 (AiRec +0x08) player position, idleTarget.pos without a player */
     HalVec3 goal;           /* +0x0c point steered at */
@@ -329,7 +360,7 @@ typedef struct AiChase {
     HalVec3 areaPos;        /* +0xc8 (AiRec +0xd0) area actor position (box corner / sphere centre) */
     HalVec3 areaCentre;     /* +0xd4 */
     HalVec3 areaSize;       /* +0xe0 box size, or x = sphere radius */
-    s16  areaType;          /* +0xec 0 none, 1 box (actor type 6), 2 sphere (actor type 7) */
+    s16  areaType;          /* +0xec CHASEAREA_* */
     s16  pad_ee;
     u16  blockerId;         /* +0xf0 object hit by the forward probe, 0xffff none */
     s16  returning;         /* +0xf2 outside the area: flying back to its centre */
@@ -339,6 +370,30 @@ typedef struct AiChase {
     f32  closeTimer;        /* +0x100 */
     u32  unk_104;
 } AiChase;
+
+/* AiRec.moveMode: what moves the object */
+enum AiMoveMode {
+    AIMOVE_NONE     = 0,
+    AIMOVE_PATH     = 1,        /* along a path */
+    AIMOVE_ROAM     = 2,        /* anywhere inside a sphere */
+    AIMOVE_ROAM_BOX = 3,        /* anywhere inside a box */
+    AIMOVE_CHASE    = 4         /* after the player (AiMove_UpdateFollow) */
+};
+
+/* Target classes: AiTarget.mode1 / mode2 and the arguments of Ai_SelectTarget. Groups 1..5 are of the other side. */
+enum AiTargetClass {
+    AITARGET_PLAYER        = 0,
+    AITARGET_GROUND        = 1,
+    AITARGET_AIR           = 2,
+    AITARGET_BUILDING      = 3,
+    AITARGET_ANY           = 4, /* marked ones, air, ground and buildings */
+    AITARGET_MARKED        = 5,
+    AITARGET_NONE          = 6, /* AiTarget: use the caller's class */
+    AITARGET_IDLE_PLAYER   = 7, /* 7..10: as 0..3, but only idle ones (Ai_FindNearest) */
+    AITARGET_IDLE_GROUND   = 8,
+    AITARGET_IDLE_AIR      = 9,
+    AITARGET_IDLE_BUILDING = 10
+};
 
 /* AI record (GameObj.ai). Movement controller at the start, target link at +0x114,
  * guns at +0x138 and +0x164, health at +0x190. */
@@ -354,7 +409,7 @@ typedef struct AiRec {
         u8   raw[0x108];
     } move;
     u16  moveFlags;         /* +0x110 AiMove_SetFlags */
-    u8   moveMode;          /* +0x112 0 none, 1 path, 2 roam (sphere), 3 roam (box), 4 chase */
+    u8   moveMode;          /* +0x112 AIMOVE_* */
     u8   unk_113;
     AiTarget target;        /* +0x114 Ai_SelectTarget */
     AiGun guns[2];          /* +0x138 */
@@ -363,7 +418,7 @@ typedef struct AiRec {
         s32 *healthTable;   /* or, when !healthIsValue, the values per difficulty */
     };
     s32  maxHealth;         /* +0x194 */
-    u16  objId;             /* +0x198 */
+    u16  MyID;              /* +0x198 */
     s16  mode;              /* +0x19a 0..3, mirrored in GameObj.flags bits 6-7 as 3-mode */
     s32 *groupCount;        /* +0x19c decremented on death [I] */
     s32 *groupCount2;       /* +0x1a0 [I] */

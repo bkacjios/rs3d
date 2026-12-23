@@ -5,8 +5,7 @@
 #include "main/renderfx.h"   // Shadow
 #include "musyx/types.h"     // SND_EMITTER
 
-// The clips of the AT-ST and the AT-PT, and the requests that a script makes (played when the current clip ends)
-typedef enum WalkerClip { WALKER_WALK, WALKER_START, WALKER_STOP } WalkerClip;
+// The clips are numbered ANIM_TYPE_* (main/renderfx.h). The requests that a script makes are played when the current clip ends
 typedef enum WalkerRequest { WALKER_REQ_NONE, WALKER_REQ_STOP, WALKER_REQ_START, WALKER_REQ_WALK } WalkerRequest;
 
 // ---- AT-ST ----
@@ -29,13 +28,13 @@ typedef struct AtstActor {
 } AtstActor;
 RE_CHECK_LAYOUT(sizeof(AtstActor) == 0xdc, "AtstActor");
 
-typedef struct AtstVars {
+typedef struct ATST_OBJECT_VARS {
     ObjBody body;
     ModelInst *inst;        // +0x30
-    AtstActor *actor;       // +0x34
+    AtstActor *l3dParam;    // +0x34
     AiRec     *ai;          // +0x38
-    ModelNode *head;        // +0x3c
-    ModelNode *guns;        // +0x40
+    ModelNode *tnode_Body;  // +0x3c
+    ModelNode *tnode_Guns;  // +0x40
     void      *headInfo;    // +0x44 Obj_NodeMatrixBegin
     void      *gunsInfo;    // +0x48
     Shadow    *shadow;      // +0x4c
@@ -43,7 +42,7 @@ typedef struct AtstVars {
     f32 scale;                  // +0x54
     f32 yaw;                    // +0x58 of the head, degrees
     f32 pitch;                  // +0x5c
-    f32 trackSpeed;             // +0x60
+    f32 TrackingSpeed;          // +0x60
     f32 flash;                  // +0x64 0..1 after a shot
     f32 recoil;                 // +0x68
     f32 gunHeight;              // +0x6c of the guns above the body
@@ -54,10 +53,10 @@ typedef struct AtstVars {
     u16 radarNode;              // +0x78 0xffff = none
     u16 center;                 // +0x7a an object in the middle of the hull (Attach_CreateOffset)
     u8  unk_7c;
-    s16 clip;                   // +0x7e WalkerClip
-    void *clips[3];         // +0x80
-    s32 anim;                   // +0x8c asys_Create
-    s32 track;                  // +0x90 asys_EnableTrack
+    s16 clip;                   // +0x7e ANIM_TYPE_*
+    void *AnimationData[3]; // +0x80
+    s32 AnimationObjectHandle;  // +0x8c asys_Create
+    s32 AnimationHandle;        // +0x90 asys_EnableTrack
     f32 phase;                  // +0x94 0..1 of the clip
     f32 clipLength;             // +0x98 seconds
     f32 stride;                 // +0x9c clipLength = 1 / (speed * stride)
@@ -74,8 +73,8 @@ typedef struct AtstVars {
     u8  farTicks;               // +0xf9
     u8  state;                  // +0xfa AtstState
     s8  soundIndex;             // +0xfb
-} AtstVars;
-RE_LAYOUT32(AtstVars, 0xfc);
+} ATST_OBJECT_VARS;
+RE_LAYOUT32(ATST_OBJECT_VARS, 0xfc);
 
 // ---- AT-PT ----
 typedef enum AtptState { ATPT_NEW, ATPT_WALKING, ATPT_DYING, ATPT_DEAD } AtptState;
@@ -97,19 +96,19 @@ typedef struct AtptActor {
 } AtptActor;
 RE_CHECK_LAYOUT(sizeof(AtptActor) == 0xdc, "AtptActor");
 
-typedef struct AtptVars {
+typedef struct ATPT_OBJECT_VARS {
     ObjBody body;
     ModelInst *inst;        // +0x30
-    AtptActor *actor;       // +0x34
+    AtptActor *l3dParam;    // +0x34
     AiRec     *ai;          // +0x38
-    ModelNode *guns;        // +0x3c
-    ModelNode *barrels;     // +0x40
+    ModelNode *tnode_Guns;  // +0x3c
+    ModelNode *tnode_Barrels; // +0x40
     void      *gunsInfo;    // +0x44 Obj_NodeMatrixBegin
     void      *barrelsInfo; // +0x48
     Shadow    *shadow;      // +0x4c
     f32 radius;                 // +0x50
     f32 scale;                  // +0x54
-    f32 trackSpeed;             // +0x58
+    f32 TrackingSpeed;          // +0x58
     f32 flash;                  // +0x5c 0..1 after a shot
     f32 recoil;                 // +0x60
     f32 yaw;                    // +0x64 of the guns, degrees
@@ -124,10 +123,10 @@ typedef struct AtptVars {
     u16 unk_7e;
     u16 sideNode;               // +0x80
     u16 radarNode;              // +0x82 0xffff = none
-    s16 clip;                   // +0x84 WalkerClip
-    void *clips[3];         // +0x88
-    s32 anim;                   // +0x94 asys_Create
-    s32 track;                  // +0x98 asys_EnableTrack
+    s16 clip;                   // +0x84 ANIM_TYPE_*
+    void *AnimationData[3]; // +0x88
+    s32 AnimationObjectHandle;  // +0x94 asys_Create
+    s32 AnimationHandle;        // +0x98 asys_EnableTrack
     f32 phase;                  // +0x9c 0..1 of the clip
     f32 clipLength;             // +0xa0 seconds
     f32 stride;                 // +0xa4 clipLength = 1 / (speed * stride)
@@ -138,12 +137,11 @@ typedef struct AtptVars {
     u8  waitFlagValue;          // +0xb2
     u8  request;                // +0xb3 WalkerRequest
     s32 farTicks;               // +0xb4
-} AtptVars;
-RE_LAYOUT32(AtptVars, 0xb8);
+} ATPT_OBJECT_VARS;
+RE_LAYOUT32(ATPT_OBJECT_VARS, 0xb8);
 
 // ---- AT-AT ----
 typedef enum AtatState { ATAT_NEW, ATAT_WALKING, ATAT_FALLING, ATAT_DOWN, ATAT_HEADLESS, ATAT_BLOWN_UP } AtatState;
-enum { ATAT_CLIP_WALK, ATAT_CLIP_DIE };
 typedef struct AtatActor {
     ObjActor base;
     s32 removeWhenFar;          // +0x88
@@ -163,13 +161,13 @@ typedef struct AtatActor {
 } AtatActor;
 RE_CHECK_LAYOUT(sizeof(AtatActor) == 0xe0, "AtatActor");
 
-typedef struct AtatVars {
+typedef struct ATAT_OBJECT_VARS {
     ObjBody body;
     ModelInst *inst;        // +0x30
-    AtatActor *actor;       // +0x34
+    AtatActor *l3dParam;    // +0x34
     AiRec     *ai;          // +0x38
-    ModelNode *neck;        // +0x3c
-    ModelNode *head;        // +0x40
+    ModelNode *tnode_Neck;  // +0x3c
+    ModelNode *tnode_Head;  // +0x40
     void      *neckInfo;    // +0x44 Obj_NodeMatrixBegin
     void      *headInfo;    // +0x48
     Shadow    *shadow;      // +0x4c
@@ -186,10 +184,10 @@ typedef struct AtatVars {
     u8  scriptKill;             // +0x6c the script made it fall
     s8  fallStep;               // +0x6d sounds and dust of the fall
     u8  foot;                   // +0x6e
-    u8  clip;                   // +0x6f ATAT_CLIP_*
-    void *clips[2];         // +0x70
-    s32 anim;                   // +0x78 asys_Create
-    s32 track;                  // +0x7c asys_EnableTrack
+    u8  clip;                   // +0x6f ANIM_TYPE_*
+    void *AnimationData[2]; // +0x70
+    s32 AnimationObjectHandle;  // +0x78 asys_Create
+    s32 AnimationHandle;        // +0x7c asys_EnableTrack
     f32 phase;                  // +0x80 0..1 of the clip
     f32 clipLength;             // +0x84 seconds
     f32 stride;                 // +0x88 clipLength = 1 / (speed * stride)
@@ -210,7 +208,7 @@ typedef struct AtatVars {
     u32 killArg;                // +0xec ... and with what
     f32 soundPhase;             // +0xf0 Obj_AdvanceAnim
     f32 nextSound;              // +0xf4
-    f32 trackSpeed;             // +0xf8 blown up: seconds until the object goes
+    f32 TrackingSpeed;          // +0xf8 blown up: seconds until the object goes
     f32 lodTimer;               // +0xfc when it ends, the normal LOD distances come back
-} AtatVars;
-RE_LAYOUT32(AtatVars, 0x100);
+} ATAT_OBJECT_VARS;
+RE_LAYOUT32(ATAT_OBJECT_VARS, 0x100);

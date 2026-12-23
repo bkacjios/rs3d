@@ -32,54 +32,37 @@ RE_FUNC(0x0057B770, void, __fastcall, d3d_SetFogColor, (u32 r, u32 g, u32 b));
 RE_FUNC(0x0057B7B0, void, __stdcall, d3d_SetFogRange, (f32 start, f32 end));
 RE_FUNC(0x0057C2E0, u8, __stdcall, d3d_SetGamma, (f32 gamma));
 
-#define g_halDriverType         RE_GLOBAL(0x00790830, u8)   // 0 Glide, 1 Direct3D
-#define g_halModeChanged        RE_GLOBAL(0x00790831, u8)
-#define g_halFogEnable          RE_GLOBAL(0x00790819, u8)
-#define g_halDefaultRenderMode  RE_GLOBAL(0x007907f0, u32)  // written as a dword (original quirk)
 #define g_halRenderModeDefaults RE_ARRAY(0x0063aff8, u32)   // table 0063aff4: entry n at +4+4n is the default mode word
-RE_VAR(0x006D0224, HANDLE, g_halRenderSemaphore);
-#define g_halUncacheCount       RE_GLOBAL(0x0073d7c0, u32)
+RE_VAR(0x006D0224, HANDLE, hal_render_semaphore);
 RE_VAR(0x0073D7E0, HalDLBlock*[256], g_halUncacheList);  // [HAL_MAX_UNCACHE]
 RE_VAR_DEF(0x0073D7E0, 0x400, HalDLBlock*[256], g_halUncacheList);
 // Display-list block chain being built: these two globals hold the *addresses* of the head and
 // tail pointers (frame chain or an object's private chain, switched by the DL compiler).
 RE_VAR(0x00741D40, HalDLBlock**, g_halDLHeadPtr);
 RE_VAR(0x00743160, HalDLBlock**, g_halDLTailPtr);
-#define g_halBorderFlagA        RE_GLOBAL(0x0079081b, u8)
-#define g_halBorderFlagB        RE_GLOBAL(0x0079081c, u8)
-#define g_halBorderFlagC        RE_GLOBAL(0x0079081d, u8)
-#define g_halBorderR            RE_GLOBAL(0x0079081e, u8)
-#define g_halBorderG            RE_GLOBAL(0x0079081f, u8)
-#define g_halBorderB            RE_GLOBAL(0x00790820, u8)
-#define g_CpuMHz                RE_GLOBAL(0x0079664e, u16)
 #define g_halSwRender           RE_ARRAY(0x006d01fc, u32)
-#define g_halSwFrame            RE_ARRAY(0x006d0204, u32)
-#define g_halSwTotal            RE_ARRAY(0x006d020c, u32)
-#define g_halTimeRender         RE_GLOBAL(0x006d01f0, f32)
-#define g_halTimeFrame          RE_GLOBAL(0x006d01f4, f32)
-#define g_halTimeTotal          RE_GLOBAL(0x006d01f8, f32)
 
 // 00569e70: allocate a 0x1008-byte display-list block and append it to the chain being built.
 // Returns NULL after the assert if the allocation failed.
 HalDLBlock* hal_DLAllocBlock(void)
 {
-    HalDLBlock* b = (HalDLBlock*)gsys_malloc(sizeof(HalDLBlock), 0);
-    if (!b) {
+    HalDLBlock* rm = (HalDLBlock*)gsys_malloc(sizeof(HalDLBlock), 0);
+    if (!rm) {
         hal_AssertFail("rm!=NULL", "hal.c", 0x35);
         return NULL;
     }
     HalDLBlock* tail = *g_halDLTailPtr;
     if (!tail) {
-        b->next = NULL;
-        b->prev = NULL;
-        *g_halDLHeadPtr = b;
+        rm->next = NULL;
+        rm->prev = NULL;
+        *g_halDLHeadPtr = rm;
     } else {
-        tail->next = b;
-        b->next = NULL;
-        b->prev = tail;
+        tail->next = rm;
+        rm->next = NULL;
+        rm->prev = tail;
     }
-    *g_halDLTailPtr = b;
-    return b;
+    *g_halDLTailPtr = rm;
+    return rm;
 }
 RE_HOOK(0x00569E70, hal_DLAllocBlock);
 
@@ -152,15 +135,15 @@ RE_HOOK(0x00569FC0, hal_TimerStopTotal);
 // reset by the frame code).
 void hal_FreeUncached(void)
 {
-    for (u32 i = 0; i < g_halUncacheCount; i++)
+    for (u32 i = 0; i < hal_uncache_num; i++)
         hal_DLFreeChain(g_halUncacheList[i]);
 }
 RE_HOOK(0x0056E900, hal_FreeUncached);
 
 // 0056e930 / 0056e940: the render semaphore serialises hal_EndFrame against FB access.
-void hal_RenderLock(void) { WaitForSingleObject(g_halRenderSemaphore, INFINITE); }
+void hal_RenderLock(void) { WaitForSingleObject(hal_render_semaphore, INFINITE); }
 RE_HOOK(0x0056E930, hal_RenderLock);
-void hal_RenderUnlock(void) { ReleaseSemaphore(g_halRenderSemaphore, 1, NULL); }
+void hal_RenderUnlock(void) { ReleaseSemaphore(hal_render_semaphore, 1, NULL); }
 RE_HOOK(0x0056E940, hal_RenderUnlock);
 
 // 0056e960
@@ -175,10 +158,10 @@ RE_HOOK(0x0056E960, hal_ClearObjectViewFlags);
 // CACHE|CACHED flags so it is recompiled.
 u8 __fastcall hal_UncacheObject(HalObject* obj)
 {
-    if (g_halUncacheCount >= HAL_MAX_UNCACHE)
+    if (hal_uncache_num >= HAL_MAX_UNCACHE)
         hal_AssertFail("hal_uncache_num<HAL_MAX_UNCACHE", "hal.c", 0xa26);
-    g_halUncacheList[g_halUncacheCount] = obj->dlBlocks;
-    g_halUncacheCount++;
+    g_halUncacheList[hal_uncache_num] = obj->dlBlocks;
+    hal_uncache_num++;
     obj->flags &= ~(HALOBJ_CACHE | HALOBJ_CACHED);
     return 1;
 }
@@ -196,10 +179,10 @@ RE_HOOK(0x0056E9C0, hal_SetDefaultRenderMode);
 // glide_SetFogRange, for D3D to d3d_SetFogRange (end -> 32/end + start). Always returns 1.
 u32 __fastcall hal_SetFog(u32 r, u32 g, u32 b, f32 start, f32 end)
 {
-    if (g_halDriverType == 0) {
+    if (g_halDriverType == HAL_DRIVER_GLIDE) {
         glide_SetFogColour(r, g, b);
         glide_SetFogRange(start, end);
-    } else if (g_halDriverType == 1) {
+    } else if (g_halDriverType == HAL_DRIVER_D3D) {
         d3d_SetFogColor(r, g, b);
         d3d_SetFogRange(start, end);
     }
@@ -216,9 +199,9 @@ RE_HOOK(0x0056E9E0, hal_SetFog);
 // 0056ea30
 u32 __fastcall hal_SetFogColor(u32 r, u32 g, u32 b)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_SetFogColour(r, g, b);
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         d3d_SetFogColor(r, g, b);
 #ifdef RE_MODERN_RENDERER
     else if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -247,11 +230,11 @@ u8 __fastcall hal_SetBorderColor(u8 r, u8 g, u8 b)
 RE_HOOK(0x0056EA70, hal_SetBorderColor);
 
 // 0056ea90 / 0056eaa0 / 0056eab0: three border flags (meaning not established).
-u8 __fastcall hal_SetBorderFlagA(u8 on) { g_halBorderFlagA = on; return 1; }
+u8 __fastcall hal_SetBorderFlagA(u8 on) { g_halClearEnable = on; return 1; }
 RE_HOOK(0x0056EA90, hal_SetBorderFlagA);
-u8 __fastcall hal_SetBorderFlagB(u8 on) { g_halBorderFlagB = on; return 1; }
+u8 __fastcall hal_SetBorderFlagB(u8 on) { g_halClearDepth = on; return 1; }
 RE_HOOK(0x0056EAA0, hal_SetBorderFlagB);
-u8 __fastcall hal_SetBorderFlagC(u8 on) { g_halBorderFlagC = on; return 1; }
+u8 __fastcall hal_SetBorderFlagC(u8 on) { g_halClearColour = on; return 1; }
 RE_HOOK(0x0056EAB0, hal_SetBorderFlagC);
 
 // 0056eac0: read-and-clear "display mode changed".
@@ -266,9 +249,9 @@ RE_HOOK(0x0056EAC0, hal_TakeModeChanged);
 // 0056ead0
 u8 __stdcall hal_SetGamma(f32 gamma)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         return glide_SetGamma(gamma);
-    if (g_halDriverType == 1)
+    if (g_halDriverType == HAL_DRIVER_D3D)
         return d3d_SetGamma(gamma);
 #ifdef RE_MODERN_RENDERER
     if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -299,7 +282,7 @@ RE_VAR(0x00743168, HalDLBlock*[2], g_halFrameHead);  // frame DL chain heads by 
 RE_VAR(0x0073D7D0, HalMatrix *[2], g_halMatrixPool);  // by frame parity
 
 // 0056eec0
-void hal_CloseRenderSemaphore(void) { CloseHandle(g_halRenderSemaphore); }
+void hal_CloseRenderSemaphore(void) { CloseHandle(hal_render_semaphore); }
 RE_HOOK(0x0056EEC0, hal_CloseRenderSemaphore);
 
 // 0056eed0: free both queued DL chains and all materials, then reset the transparency buckets.
@@ -323,9 +306,9 @@ RE_HOOK(0x0056EEF0, hal_ShutdownCommon);
 // 0056ef00 / 0056ef20: application deactivated / reactivated.
 void hal_Suspend(void)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_Deactivate();
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         d3d_Suspend();
 }
 RE_HOOK(0x0056EF00, hal_Suspend);
@@ -333,9 +316,9 @@ RE_HOOK(0x0056EF00, hal_Suspend);
 void hal_Resume(void)
 {
     g_halModeChanged = 1;
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_Activate();
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         d3d_Resume();
 }
 RE_HOOK(0x0056EF20, hal_Resume);
@@ -357,9 +340,9 @@ u8 __fastcall hal_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
 {
     hal_RenderLock();
     hal_FBLockWait();
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         return glide_LfbLock(back, info);
-    if (g_halDriverType == 1)
+    if (g_halDriverType == HAL_DRIVER_D3D)
         return d3d_LockFrameBuffer(back, info);
 #ifdef RE_MODERN_RENDERER
     if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -373,9 +356,9 @@ RE_HOOK(0x0056EF80, hal_LockFrameBuffer);
 u8 hal_UnlockFrameBuffer(void)
 {
     u8 ok = 0;
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         ok = glide_LfbUnlock();
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         ok = d3d_UnlockFrameBuffer();
 #ifdef RE_MODERN_RENDERER
     else if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -390,9 +373,9 @@ RE_HOOK(0x0056EFD0, hal_UnlockFrameBuffer);
 // 0056f040: D3D only. For other drivers the original returns driverType - 1 (leftover EAX).
 s32 hal_GetVendorQuirk(void)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         return 0;
-    if (g_halDriverType == 1)
+    if (g_halDriverType == HAL_DRIVER_D3D)
         return (s32)d3d_GetVendorQuirk();
 #ifdef RE_MODERN_RENDERER
     if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -408,12 +391,6 @@ RE_FUNC(0x005696C0, void, __cdecl, hal_TexFreeAll, (void));
 RE_FUNC(0x00577950, void, __cdecl, glide_Shutdown, (void));
 RE_FUNC(0x0057C240, void, __cdecl, d3d_Shutdown, (void));
 
-#define g_halDebugChars     RE_ARRAY(0x0073a7a0, HalDebugChar)   // [0x800]
-#define g_halDebugCharCount RE_GLOBAL(0x0073d7a0, s16)
-#define g_halDebugEnable    RE_GLOBAL(0x0073d7a4, u8)
-#define g_halDebugCursorX   RE_GLOBAL(0x0073d7a6, u16)
-#define g_halDebugCursorY   RE_GLOBAL(0x0073d7a8, u16)
-#define g_halBlitInvertAlpha RE_GLOBAL(0x006d26fc, u8)
 
 // 0056ee50: tear everything down. (The 0xc000-byte buffers at 007905d0/d4 are not freed, like the original.)
 u8 hal_Shutdown(void)
@@ -427,9 +404,9 @@ u8 hal_Shutdown(void)
     if (g_halMatrixPool[1])
         gsys_free(g_halMatrixPool[1]);
     hal_TexFreeAll();
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_Shutdown();
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         d3d_Shutdown();
 #ifdef RE_MODERN_RENDERER
     else if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -445,7 +422,7 @@ RE_HOOK(0x0056EE50, hal_Shutdown);
 void __fastcall hal_DebugPutChar(s16 x, s16 y, char c)
 {
     s16 n = g_halDebugCharCount;
-    if (n >= 0x800 || !g_halDebugEnable)
+    if (n >= HAL_MAX_DEBUG_CHARS || !g_halDebugEnable)
         return;
     g_halDebugChars[n].x = x;
     g_halDebugChars[n].y = y;
@@ -503,8 +480,8 @@ RE_HOOK(0x0056EDB0, hal_SetDefaultFog);
 // 0056ebd0: the render semaphore (initial 1, max 1) taken by hal_RenderLock.
 void hal_CreateRenderSemaphore(void)
 {
-    g_halRenderSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
-    if (!g_halRenderSemaphore)
-        hal_AssertFail((const char*)RE_ADDR(0x0063B150), (const char*)RE_ADDR(0x0063B04C), 0xa10);
+    hal_render_semaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
+    if (!hal_render_semaphore)
+        hal_AssertFail("(hal_render_semaphore=CreateSemaphore(NULL,1,1,NULL))!=NULL", "hal.c", 0xa10);
 }
 RE_HOOK(0x0056EBD0, hal_CreateRenderSemaphore);

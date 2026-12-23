@@ -3,6 +3,7 @@
 #include "craft/craft_anim.h"
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
+#include "main/game.h"
 
 typedef struct FalconVars FalconVars;
 struct FalconVars {
@@ -10,7 +11,7 @@ struct FalconVars {
     f32 speedScale;        // +0x04 throttle limit multiplier; Falcon_Control resets it to 1 each frame
     NodeAnimInfo* info[4]; // +0x08 top turret base "top_trns", its barrels "rohr_t_1",
                            //       bottom turret base "top_tr_2", its barrels "rohr_t_2"
-    void* node[4];         // +0x18
+    void* node[4];         // +0x18 gun_t1_tn, gun_t2_tn, gun_b1_tn, gun_b2_tn
     u16 target[2];         // +0x28 turret target ids (0xffff none); top, bottom
     HalMatrix baseMtx[2];  // +0x2c each turret base's parent chain up to the model root
     HalVec3 pivot[2];      // +0x8c each base's pivot (0 without one)
@@ -77,12 +78,12 @@ void __cdecl Falcon_FireLasers(FalconVars* vars, u32 gun)
     ObjFrame shot;
     HalMatrix mtx;
     Model_GetLocator(cv->inst, name, 0, &shot, &mtx, 0);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9748))), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9748))), 1, 12.5f, cv->damageScale);
     Model_GetLocator(cv->inst, name, 1, &shot, &mtx, 1);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9748))), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9748))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(NULL, &shot.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x2f, 0x6e, 0x3c);
-    Craft_SayOnce((g_GameLevel != 0xf ? (s32)0xFFFFFEA7 : 0) + 0x28c, 9);
+    Craft_SayOnce((g_GameInfo.level != LEVEL_CALAMARI ? (s32)0xFFFFFEA7 : 0) + 0x28c, SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
 }
 RE_HOOK(0x00416D5E, Falcon_FireLasers);
 static const CraftTuning kFalconTuning = {
@@ -115,12 +116,12 @@ static const CraftTuning kFalconTuning = {
     .unk_174 = 0.1f,
 };
 
-void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* vars);
+void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* fv);
 
 // 0x00416690: Falcon setup: tuning, shields 400, turret nodes, throttle 2.25 .. 5.625.
 void __cdecl Falcon_Init(FalconVars* vars, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 5, 400);
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, CRAFT_FALCON, 400);
     Craft_ApplyTuning(cv, &kFalconTuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);
@@ -171,38 +172,38 @@ static inline void* Falcon_FindNode(CraftVars* cv, const char* name, NodeAnimInf
 // 0x00416f79: the two quad-laser turrets (base and barrels each), their parent chains and
 // pivots; no targets, all angles 0. Falcon_Init passes the craft too (the old binding left
 // it out, so the original read vars as cv).
-void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* vars)
+void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* fv)
 {
-    vars->node[0] = Falcon_FindNode(cv, "top_trns", &vars->info[0], "fv->gun_t1_tn != NULL", 0x1b1);
-    vars->node[1] = Falcon_FindNode(cv, "rohr_t_1", &vars->info[1], "fv->gun_t2_tn != NULL", 0x1b3);
-    vars->node[2] = Falcon_FindNode(cv, "top_tr_2", &vars->info[2], "fv->gun_b1_tn != NULL", 0x1b6);
-    vars->node[3] = Falcon_FindNode(cv, "rohr_t_2", &vars->info[3], "fv->gun_b2_tn != NULL", 0x1b8);
-    Falcon_InitTurretNode(&vars->baseMtx[0], vars->node[0], &cv->inst->nodes[0]);
-    Falcon_InitTurretNode(&vars->baseMtx[1], vars->node[2], &cv->inst->nodes[0]);
-    if (vars->info[0]->flags & NODE_PIVOT) {
-        vars->pivot[0] = vars->info[0]->pivot;
+    fv->node[0] = Falcon_FindNode(cv, "top_trns", &fv->info[0], "fv->gun_t1_tn != NULL", 0x1b1);
+    fv->node[1] = Falcon_FindNode(cv, "rohr_t_1", &fv->info[1], "fv->gun_t2_tn != NULL", 0x1b3);
+    fv->node[2] = Falcon_FindNode(cv, "top_tr_2", &fv->info[2], "fv->gun_b1_tn != NULL", 0x1b6);
+    fv->node[3] = Falcon_FindNode(cv, "rohr_t_2", &fv->info[3], "fv->gun_b2_tn != NULL", 0x1b8);
+    Falcon_InitTurretNode(&fv->baseMtx[0], fv->node[0], &cv->inst->nodes[0]);
+    Falcon_InitTurretNode(&fv->baseMtx[1], fv->node[2], &cv->inst->nodes[0]);
+    if (fv->info[0]->flags & NODE_PIVOT) {
+        fv->pivot[0] = fv->info[0]->pivot;
     } else {
-        vars->pivot[0].z = 0.0f;
-        vars->pivot[0].y = 0.0f;
-        vars->pivot[0].x = 0.0f;
+        fv->pivot[0].z = 0.0f;
+        fv->pivot[0].y = 0.0f;
+        fv->pivot[0].x = 0.0f;
     }
-    if (vars->info[2]->flags & NODE_PIVOT) {
-        vars->pivot[1] = vars->info[2]->pivot;
+    if (fv->info[2]->flags & NODE_PIVOT) {
+        fv->pivot[1] = fv->info[2]->pivot;
     } else {
-        vars->pivot[1].z = 0.0f;
-        vars->pivot[1].y = 0.0f;
-        vars->pivot[1].x = 0.0f;
+        fv->pivot[1].z = 0.0f;
+        fv->pivot[1].y = 0.0f;
+        fv->pivot[1].x = 0.0f;
     }
-    vars->target[1] = 0xffff;
-    vars->target[0] = 0xffff;
-    vars->yaw[1] = 0.0f;
-    vars->yaw[0] = 0.0f;
-    vars->yawTarget[1] = 0.0f;
-    vars->yawTarget[0] = 0.0f;
-    vars->pitch[1] = 0.0f;
-    vars->pitch[0] = 0.0f;
-    vars->pitchTarget[1] = 0.0f;
-    vars->pitchTarget[0] = 0.0f;
+    fv->target[1] = NODE_NIL;
+    fv->target[0] = NODE_NIL;
+    fv->yaw[1] = 0.0f;
+    fv->yaw[0] = 0.0f;
+    fv->yawTarget[1] = 0.0f;
+    fv->yawTarget[0] = 0.0f;
+    fv->pitch[1] = 0.0f;
+    fv->pitch[0] = 0.0f;
+    fv->pitchTarget[1] = 0.0f;
+    fv->pitchTarget[0] = 0.0f;
 }
 RE_HOOK(0x00416F79, Falcon_FindNodes);
 
@@ -215,7 +216,7 @@ void __cdecl Falcon_AimTurrets(CraftVars* cv, FalconVars* vars, f32 dt)
     for (u32 i = 0; i < 2; i++) {
         HalVec3 aim;
         u16 id = Craft_FindAimTarget(&cv->body, &aim, vars->target[i], 18.0f, 0.89f, 12.5f, (u8)(i + 1));
-        if (id != 0xffff) {
+        if (id != NODE_NIL) {
             HalMatrix world, inv;
             HalVec3 local, d;
             vars->target[i] = id;

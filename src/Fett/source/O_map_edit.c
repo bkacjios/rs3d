@@ -160,9 +160,9 @@ void __cdecl FettMapNode_EditProperties(FettObject *obj)
     s32 c8r = self->lineColor & 0xff, c8g = (self->lineColor >> 8) & 0xff, c8b = (self->lineColor >> 16) & 0xff;
     s32 c0r = self->labelColor & 0xff, c0g = (self->labelColor >> 8) & 0xff, c0b = (self->labelColor >> 16) & 0xff;
     s32 c4r = self->nodeColor & 0xff, c4g = (self->nodeColor >> 8) & 0xff, c4b = (self->nodeColor >> 16) & 0xff;
-    RE_GLOBAL(0x0066C6A4, s32) = self->labelX;
-    RE_GLOBAL(0x0066C6A8, s32) = self->labelY;
-    RE_GLOBAL(0x0066C6A0, s32) = (self->options & 1) ? 2 : ((self->options & 2) != 0);
+    g_mapNodeLabelX = self->labelX;
+    g_mapNodeLabelY = self->labelY;
+    g_mapNodeJustify = (self->options & 1) ? 2 : ((self->options & 2) != 0);
     g_mapNodeDlgItems[19].value = &c8r;
     g_mapNodeDlgItems[20].value = &c8g;
     g_mapNodeDlgItems[21].value = &c8b;
@@ -172,22 +172,22 @@ void __cdecl FettMapNode_EditProperties(FettObject *obj)
     g_mapNodeDlgItems[14].value = &c4r;
     g_mapNodeDlgItems[15].value = &c4g;
     g_mapNodeDlgItems[16].value = &c4b;
-    g_mapNodeDlgItems[4].value = RE_ARRAY(0x0066C6A0, s32);
-    g_mapNodeDlgItems[5].value = RE_ARRAY(0x0066C6A4, s32);
-    g_mapNodeDlgItems[6].value = RE_ARRAY(0x0066C6A8, s32);
+    g_mapNodeDlgItems[4].value = &g_mapNodeJustify;
+    g_mapNodeDlgItems[5].value = &g_mapNodeLabelX;
+    g_mapNodeDlgItems[6].value = &g_mapNodeLabelY;
     if (((s32(__cdecl *)(void *, void *))g_guiSvc_m[0x98 / 4])(0, &g_mapNodeDlg) == 0) {
-        self->labelX = RE_GLOBAL(0x0066C6A4, s32);
-        self->labelY = RE_GLOBAL(0x0066C6A8, s32);
+        self->labelX = g_mapNodeLabelX;
+        self->labelY = g_mapNodeLabelY;
         self->lineColor = RGB3(c8r, c8g, c8b);
-        RE_GLOBAL(0x00613084, s32) = self->lineColor;
+        g_mapNodeLineColor = self->lineColor;
         self->labelColor = RGB3(c0r, c0g, c0b);
-        RE_GLOBAL(0x0061307C, s32) = self->labelColor;
+        g_mapNodeLabelColor = self->labelColor;
         self->nodeColor = RGB3(c4r, c4g, c4b);
-        RE_GLOBAL(0x00613080, s32) = self->nodeColor;
+        g_mapNodeNodeColor = self->nodeColor;
         self->options &= ~3;
-        if (RE_GLOBAL(0x0066C6A0, s32) == 1)
+        if (g_mapNodeJustify == 1)
             self->options |= 2;
-        else if (RE_GLOBAL(0x0066C6A0, s32) == 2)
+        else if (g_mapNodeJustify == 2)
             self->options |= 1;
     }
     FettMapNode_Refresh_m(obj, 1);

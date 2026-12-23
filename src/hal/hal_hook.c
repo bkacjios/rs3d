@@ -7,8 +7,8 @@
 //
 // Thread protocol (all kernel objects are in original globals):
 //   g_halHookSemaphore  (count 1)  guards the hook table against the timer thread
-//   g_halHookQuitEvent  manual reset, set by hal_HookShutdown
-//   g_halHookDoneEvent  manual reset, set by the callback once it tore the timer down
+//   hal_hookquit_event  manual reset, set by hal_HookShutdown
+//   hal_hookdone_event  manual reset, set by the callback once it tore the timer down
 #include <windows.h>
 #include "re/hook.h"
 #include "gsys/base.h"
@@ -19,11 +19,11 @@ RE_VAR(0x007907F4, void*[8], g_halHooks);  // void (*)(void)[8]
 RE_VAR_DEF(0x007907F4, 0x20, void*[8], g_halHooks);
 RE_VAR(0x006D26EC, HANDLE, g_halHookSemaphore);
 RE_VAR_DEF(0x006D26EC, 0x4, HANDLE, g_halHookSemaphore);
-RE_VAR(0x006D26F0, HANDLE, g_halHookQuitEvent);
-RE_VAR_DEF(0x006D26F0, 0x4, HANDLE, g_halHookQuitEvent);
+RE_VAR(0x006D26F0, HANDLE, hal_hookquit_event);
+RE_VAR_DEF(0x006D26F0, 0x4, HANDLE, hal_hookquit_event);
 #define g_halHookTimerId   RE_GLOBAL(0x006d26f4, u32)
-RE_VAR(0x006D26F8, HANDLE, g_halHookDoneEvent);
-RE_VAR_DEF(0x006D26F8, 0x4, HANDLE, g_halHookDoneEvent);
+RE_VAR(0x006D26F8, HANDLE, hal_hookdone_event);
+RE_VAR_DEF(0x006D26F8, 0x4, HANDLE, hal_hookdone_event);
 
 enum { HAL_MAX_HOOKS = 8 };
 
@@ -74,12 +74,12 @@ RE_HOOK(0x0057C760, hal_ClearHooks);
 // Replacement for the label at 0057c810 (MSVC __stdcall TIMECALLBACK, 5 args).
 static void CALLBACK HookTimerProc(UINT, UINT, DWORD_PTR, DWORD_PTR, DWORD_PTR)
 {
-    if (WaitForSingleObject(g_halHookQuitEvent, 0) == WAIT_OBJECT_0) {
+    if (WaitForSingleObject(hal_hookquit_event, 0) == WAIT_OBJECT_0) {
         // shutdown requested: close the semaphore, stop the periodic timer, signal "done"
         CloseHandle(g_halHookSemaphore);
         ((TimeKillEventFn)GetProcAddress(Winmm(), "timeKillEvent"))(g_halHookTimerId);
         ((TimeBeginPeriodFn)GetProcAddress(Winmm(), "timeEndPeriod"))(10);
-        SetEvent(g_halHookDoneEvent);
+        SetEvent(hal_hookdone_event);
         return;
     }
     WaitForSingleObject(g_halHookSemaphore, INFINITE);
@@ -93,11 +93,11 @@ static void CALLBACK HookTimerProc(UINT, UINT, DWORD_PTR, DWORD_PTR, DWORD_PTR)
 // 0057c780: create the events/semaphore and start the 10 ms periodic timer.
 void hal_HookInit(void)
 {
-    g_halHookQuitEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
-    if (g_halHookQuitEvent == NULL)
+    hal_hookquit_event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (hal_hookquit_event == NULL)
         hal_AssertFail("hal_hookquit_event!=NULL", "hal_hook.c", 0x6c);
-    g_halHookDoneEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
-    if (g_halHookDoneEvent == NULL)
+    hal_hookdone_event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (hal_hookdone_event == NULL)
         hal_AssertFail("hal_hookdone_event!=NULL", "hal_hook.c", 0x6f);
     g_halHookSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
     HMODULE mm = Winmm();
@@ -110,8 +110,8 @@ RE_HOOK(0x0057C780, hal_HookInit);
 // 0057c890: ask the timer callback to shut down and wait until it has.
 void hal_HookShutdown(void)
 {
-    if (!SetEvent(g_halHookQuitEvent))
+    if (!SetEvent(hal_hookquit_event))
         hal_AssertFail("SetEvent(hal_hookquit_event)", "hal_hook.c", 0x7a);
-    WaitForSingleObject(g_halHookDoneEvent, INFINITE);
+    WaitForSingleObject(hal_hookdone_event, INFINITE);
 }
 RE_HOOK(0x0057C890, hal_HookShutdown);

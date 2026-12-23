@@ -16,10 +16,6 @@ RE_VAR_DEF(0x006D0650, 0x4, f32 *, g_glideViewMatrixPtr);
 
 RE_FUNC(0x00581510, void, __fastcall, light_ShadeVertices, (f32* out, const u16* vtx, const void* rgba, const u16* nrm, u32 polyFlags));
 
-#define g_halWidth      RE_GLOBAL(0x007907e0, s16)
-#define g_halHeight     RE_GLOBAL(0x007907e2, s16)
-#define g_halBorderTop  RE_GLOBAL(0x007907e4, s16)
-#define g_halTriCount   RE_GLOBAL(0x0073d7b4, u32)
 
 static inline s32 fbits(f32 f)
 {
@@ -659,7 +655,6 @@ RE_HOOK(0x005763F0, glide_SortTriInsert);
 
 RE_FUNC(0x00582110, void, __fastcall, hmap_BuildGrid, (const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift, u32 size));
 RE_FUNC(0x005837D0, s32, __cdecl, hmap_GenerateGrid, (s16 size, f32 sx, f32 sy, f32 sz));
-#define g_hmapSide    RE_GLOBAL(0x0072b574, u16)
 RE_VAR(0x0072B564, f32 *, g_hmapBufB);  // BufB: RGBA floats, 16 bytes per grid vertex
 RE_VAR(0x0072B56C, f32 *, g_hmapBufC);  // BufC: x, y, z per grid vertex
 
@@ -679,8 +674,8 @@ void __fastcall glide_DrawTerrainPatch(const HeightPatch* cmd, u8 textured)
     f32 sx = (f32)((long double)cmd->x * 0.00390625f);
     s32 total = hmap_GenerateGrid((s16)cmd->unk_22, sx, sy, sz);
     s32 v = 0;
-    for (s32 r = (s32)g_hmapSide - 1; r >= 0; r--) {
-        for (s32 j = 0; j < (s32)g_hmapSide; j++, v++) {
+    for (s32 r = (s32)g_hmapGridN - 1; r >= 0; r--) {
+        for (s32 j = 0; j < (s32)g_hmapGridN; j++, v++) {
             GrVertex* g = g_glideVerts + v;
             const u32* col = (const u32*)((u8*)g_hmapBufB + v * 16);
             memcpy(&g->r, &col[0], 4);
@@ -690,9 +685,9 @@ void __fastcall glide_DrawTerrainPatch(const HeightPatch* cmd, u8 textured)
             memcpy(&g->a, (const u8*)col + 12, 4);
             if (textured) {
                 GlideXfVertex* x = g_glideXfVerts + v;
-                s32 den = (s32)g_hmapSide - 1;
+                s32 den = (s32)g_hmapGridN - 1;
                 x->u = (f32)(((long double)j / den + g_glideCurTex->sBias) * g_glideCurTex->sScale);
-                den = (s32)g_hmapSide - 1;
+                den = (s32)g_hmapGridN - 1;
                 x->v = (f32)(((long double)r / den + g_glideCurTex->tBias) * g_glideCurTex->tScale);
             }
         }
@@ -701,35 +696,35 @@ void __fastcall glide_DrawTerrainPatch(const HeightPatch* cmd, u8 textured)
     g_glideSortDir = (u8)(~cmd->unk_2e) & 1;
     g_glideSortCur = -1;
     g_glideSortCount = 0;
-    s32 side = g_hmapSide;
+    s32 side = g_hmapGridN;
     for (s32 r = 0; r < side - 1; r++) {
         for (s32 c = 0; c < side - 1; c++) {
             s32 idx = side * r + c;
             glide_SortTriInsert(idx, idx + 1, idx + side + 1, 0);
-            side = g_hmapSide;
+            side = g_hmapGridN;
             glide_SortTriInsert(idx, idx + side + 1, idx + side, 0);
-            side = g_hmapSide;
+            side = g_hmapGridN;
         }
     }
-    side = g_hmapSide;
+    side = g_hmapGridN;
     if (cmd->lod != cmd->edgeLod[2] && side - 1 > 1) {
         for (s32 k = 1; k < side - 1; k += 2) {
             glide_SortTriInsert(k - 1, k + 1, k, 1);
-            side = g_hmapSide;
+            side = g_hmapGridN;
         }
     }
     if (cmd->lod != cmd->edgeLod[3] && side - 1 > 1) {
         s32 idx = (side - 1) * side + 1;
         for (s32 k = 1; k < side - 1; k += 2, idx += 2) {
             glide_SortTriInsert(idx, idx + 1, idx - 1, 1);
-            side = g_hmapSide;
+            side = g_hmapGridN;
         }
     }
     if (cmd->lod != cmd->edgeLod[0] && side - 1 > 1) {
         s32 idx = side;
         for (s32 k = 1; k < side - 1; k += 2) {
             glide_SortTriInsert(idx - side, idx, idx + side, 1);
-            side = g_hmapSide;
+            side = g_hmapGridN;
             idx += side * 2;
         }
     }
@@ -737,7 +732,7 @@ void __fastcall glide_DrawTerrainPatch(const HeightPatch* cmd, u8 textured)
         s32 idx = side * 2 - 1;
         for (s32 k = 1; k < side - 1; k += 2) {
             glide_SortTriInsert(idx, idx + side, idx - side, 1);
-            side = g_hmapSide;
+            side = g_hmapGridN;
             idx += side * 2;
         }
     }
@@ -798,7 +793,6 @@ RE_FUNC(0x00581FB0, void, __cdecl, light_Prepare, (void));
 RE_FUNC(0x00581F60, void, __fastcall, light_Add, (void* src, u8 viewLight));
 RE_FUNC(0x00581F10, void, __cdecl, light_FreeObjectLights, (void));
 RE_FUNC(0x00581E90, void, __fastcall, light_SetMatrix, (void* m));
-#define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
 #define g_halMaterialsBase RE_ADDR(0x0079AE80)
 
 static inline HalMaterial* material(u32 idx)

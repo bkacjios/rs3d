@@ -213,13 +213,13 @@ void __cdecl PlayerAtst_UpdateCamera(void* vars, f32 dt)
 }
 RE_HOOK(0x00478330, PlayerAtst_UpdateCamera);
 
-// Player AT-ST variables (obj->mem, "rsFoovars" in the asserts, 0xb4 bytes). body is copied to
+// Player AT-ST variables (obj->data, 0xb4 bytes). body is copied to
 // player 0's CraftVars.body every frame, so the craft code (camera, HUD, radar) sees the walker.
-typedef struct AtstVars {
+typedef struct rsFoovars {
     ObjBody body;           // +0x00 pos, fwd, up, vel
     ModelInst* inst;        // +0x30 "atst" (also player 0's cv->inst)
-    void* headNode;         // +0x34 "atst_hed" (tnode_Body): turned by headYaw/headPitch
-    void* gunNode;          // +0x38 "atst_chn" (tnode_Guns): moved back by the recoil
+    void* tnode_Body;       // +0x34 "atst_hed": turned by headYaw/headPitch
+    void* tnode_Guns;       // +0x38 "atst_chn": moved back by the recoil
     NodeAnimInfo* headInfo; // +0x3c
     NodeAnimInfo* gunInfo;  // +0x40
     f32 scale;              // +0x44 0.2 / model radius (ModelDef +0x34)
@@ -236,9 +236,9 @@ typedef struct AtstVars {
     f32 headPitchTarget;    // +0x6c pitch axis * -30
     u16 unk_70;
     u16 objId;              // +0x72
-    void* animData[3];      // +0x74 [0] "imp_stuff/atst_walk", the others NULL
-    s32 animObj;            // +0x80 asys handle
-    s32 animTrack;          // +0x84
+    void* AnimationData[3]; // +0x74 [0] "imp_stuff/atst_walk", the others NULL
+    s32 AnimationObjectHandle; // +0x80 asys handle
+    s32 AnimationHandle;    // +0x84
     f32 animT;              // +0x88 walk cycle phase 0..1
     f32 animLen;            // +0x8c cycle length in seconds: 1 / (|speed| * strideRate)
     f32 strideRate;         // +0x90 0.5 / scale
@@ -247,7 +247,7 @@ typedef struct AtstVars {
     s16 animIdx;            // +0xa0 index into animData (0)
     u8 blockedFwd;          // +0xa2 PlayerAtst_IsBlocked hit walking forwards: forward speed is 0
     u8 blockedBack;         // +0xa3 the same backwards
-    void* camCopy;          // +0xa4 saved g_AtstCamTable, restored on destroy
+    void* CamCopy;          // +0xa4 saved g_AtstCamTable, restored on destroy
     u8 unk_a8[2];
     u8 stepA;               // +0xaa footstep sound fx 6 played this half cycle
     u8 stepB;               // +0xab footstep sound fx 5 played
@@ -255,8 +255,8 @@ typedef struct AtstVars {
     u8 settling;            // +0xae the stick is centred: walking on (speed +-2) to a standing phase
     u8 savedCheat100;       // +0xaf cheatFlags[0] bit 0x100, cleared while the walker lives
     f32 health;             // +0xb0 300
-} AtstVars;
-RE_LAYOUT32(AtstVars, 0xb4);
+} rsFoovars;
+RE_LAYOUT32(rsFoovars, 0xb4);
 
 // Params of SfxObj_Detach (0x30 bytes; SfxObj_DetachHandler).
 typedef struct AtstDetachParams {
@@ -283,20 +283,17 @@ RE_FUNC(0x00583F70, void, __fastcall, atst_AnimApply, (s32 handle));
 #define g_AtstCamTable   RE_ARRAY(0x005F6910, u8)    // 0x3c0 bytes of camera settings [I]
 #define g_AtstCamValues  RE_ARRAY(0x005F9B40, u8)    // the walker's copy of them [I]
 #define g_AtstLodDist    RE_ARRAY(0x005F9B18, f32)
-#define g_Joy0Valid      RE_GLOBAL(0x007048DA, u8)   // g_JoystickStates[0] +0x1a
-#define g_ObjListIds     RE_ARRAY(0x007071A0, u16)
-#define g_LoopEvents     RE_GLOBAL(0x00704D38, u32)
-#define g_LevelBoxMinX   g_WorldMap.boxMinX
-#define g_LevelBoxMaxX   g_WorldMap.boxMaxX
-#define g_LevelBoxMinZ   g_WorldMap.boxMinZ
-#define g_LevelBoxMaxZ   g_WorldMap.boxMaxZ
+#define g_LevelBoxMinX   world_hmap.boxMinX
+#define g_LevelBoxMaxX   world_hmap.boxMaxX
+#define g_LevelBoxMinZ   world_hmap.boxMinZ
+#define g_LevelBoxMaxZ   world_hmap.boxMaxZ
 
 static const char kRsmathFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\rsmath.c";
 
 void __cdecl PlayerAtst_Reset(void* vars, u16 status);
-u8 __cdecl PlayerAtst_IsBlocked(AtstVars* v, f32 dt);
-void __cdecl PlayerAtst_Fire(AtstVars* v, s32 gun);
-void __cdecl PlayerAtst_Control(AtstVars* v, f32 dt);
+u8 __cdecl PlayerAtst_IsBlocked(rsFoovars* v, f32 dt);
+void __cdecl PlayerAtst_Fire(rsFoovars* v, s32 gun);
+void __cdecl PlayerAtst_Control(rsFoovars* v, f32 dt);
 
 // 0x004780ca: player 0's craft record for the walker: shields 300 (150 on the N64), speed 2.625,
 // the speeder's steering constants. vars is unused.
@@ -357,10 +354,10 @@ RE_HOOK(0x004780CA, PlayerAtst_Reset);
 
 // 0x0047a0bb (was PlayerAtst_Footstep): 1 when a step of 1 unit along fwd (backwards when
 // speed < 0) leaves the level box or lands on surface type 1, or when a ray of 0.2 * fwd from
-// 0.12 above the walker hits an object of list 14 (other than the walker). dt is unused.
+// 0.12 above the walker hits an object of OBJLIST_SOLID (other than the walker). dt is unused.
 // Quirk: the ground height at the step point is read and compared with 0.8, but the result
 // is not used.
-u8 __cdecl PlayerAtst_IsBlocked(AtstVars* v, f32 dt)
+u8 __cdecl PlayerAtst_IsBlocked(rsFoovars* v, f32 dt)
 {
     (void)dt;
     HalVec3 p;
@@ -382,7 +379,7 @@ u8 __cdecl PlayerAtst_IsBlocked(AtstVars* v, f32 dt)
         out = p.z - g_LevelBoxMaxZ;
     if (out > 0.0f)
         return 1;
-    if (World_GetSurfaceType(p.x, p.z, g_HeightCache) == 1)
+    if (World_GetSurfaceType(p.x, p.z, g_HeightCache) == SURFACE_WATER)
         return 1;
     f32 groundY = World_GetHeight(p.x, p.z, g_HeightCache, NULL);
     (void)(groundY < 0.8f);
@@ -399,7 +396,7 @@ u8 __cdecl PlayerAtst_IsBlocked(AtstVars* v, f32 dt)
     }
     ObjListIter it;
     WorldHit hit;
-    for (u16 id = List_First(g_ObjListIds[14], &it); id != 0xffff; id = List_Next(&it)) {
+    for (u16 id = List_First(g_ObjListIds[OBJLIST_SOLID], &it); id != NODE_NIL; id = List_Next(&it)) {
         if (id == v->objId)
             continue;
         GameObj* o = Obj_Get(id);
@@ -412,11 +409,11 @@ RE_HOOK(0x0047A0BB, PlayerAtst_IsBlocked);
 
 // 0x00479d64: one shot (Weapon_Fire type 3, scale 1, 1, 1.5) from locator "a" (gun 0) or "b",
 // started 0.2 back along the barrel. It is turned up to 3.5 degrees toward the best target
-// in a 6 degree cone within 15 units (list 14), led for a shot speed of 10. Starts the recoil.
-void __cdecl PlayerAtst_Fire(AtstVars* v, s32 gun)
+// in a 6 degree cone within 15 units (OBJLIST_SOLID), led for a shot speed of 10. Starts the recoil.
+void __cdecl PlayerAtst_Fire(rsFoovars* v, s32 gun)
 {
     f32 size[3] = { 1.0f, 1.0f, 1.5f };
-    u8 lists[2] = { 14, 0xff };
+    u8 lists[2] = { OBJLIST_SOLID, 0xff };
     ObjBody shot;   // vel is not set; AiMove_SteerToward reads the frame only [I]
     if (gun == 0) {
         Model_GetLocator(v->inst, "a", 0, &shot.frame, NULL, 0);
@@ -438,7 +435,7 @@ void __cdecl PlayerAtst_Fire(AtstVars* v, s32 gun)
     q.ignoreId = v->objId;
     q.skipFlag100 = 0;
     if (Ai_FindBestTarget(&q) == 0) {
-        Weapon_Fire(3, (s16)v->objId, &shot.frame, size, 1, 10.0f, 1.0f);
+        Weapon_Fire(SHOT_LASER_ATST, (s16)v->objId, &shot.frame, size, 1, 10.0f, 1.0f);
     } else {
         f32 maxTurn = 3.5f;
         GameObj* t = Obj_Get(q.ids[0]);
@@ -463,14 +460,14 @@ void __cdecl PlayerAtst_Fire(AtstVars* v, s32 gun)
             hal_QuatRotateVector(&rot, &shot.frame.fwd, &shot.frame.fwd);
             hal_QuatRotateVector(&rot, &shot.frame.up, &shot.frame.up);
         }
-        Weapon_Fire(3, (s16)v->objId, &shot.frame, size, 1, 10.0f, 1.0f);
+        Weapon_Fire(SHOT_LASER_ATST, (s16)v->objId, &shot.frame, size, 1, 10.0f, 1.0f);
     }
     sndAddEmitter(NULL, &v->body.frame.pos, &v->body.vel, 20.0f, 0.4f, 0, 0xd, 0x78, 0x28);
 }
 RE_HOOK(0x00479D64, PlayerAtst_Fire);
 
 // Stops forward (backward) walking while blocked that way; walking the other way clears it.
-static inline void Atst_ApplyBlocked(AtstVars* v)
+static inline void Atst_ApplyBlocked(rsFoovars* v)
 {
     if ((v->blockedFwd && v->speed > 0.0f) || (v->blockedBack && v->speed < 0.0f))
         v->speed = 0.0f;
@@ -480,7 +477,7 @@ static inline void Atst_ApplyBlocked(AtstVars* v)
         v->blockedFwd = 0;
 }
 
-static inline void Atst_CheckBlocked(AtstVars* v, f32 dt)
+static inline void Atst_CheckBlocked(rsFoovars* v, f32 dt)
 {
     if (PlayerAtst_IsBlocked(v, dt)) {
         if (v->speed > 0.0f)
@@ -490,14 +487,14 @@ static inline void Atst_CheckBlocked(AtstVars* v, f32 dt)
     }
 }
 
-static inline void Atst_StepA(AtstVars* v)
+static inline void Atst_StepA(rsFoovars* v)
 {
     v->stepA = 1;
     sndAddEmitter(NULL, &v->body.frame.pos, &v->body.vel, 16.0f, 0.5f, 0, 6, 0x78, 0x32);
     v->stepB = 0;
 }
 
-static inline void Atst_StepB(AtstVars* v)
+static inline void Atst_StepB(rsFoovars* v)
 {
     v->stepB = 1;
     sndAddEmitter(NULL, &v->body.frame.pos, &v->body.vel, 18.0f, 0.6f, 0, 5, 0x78, 0x32);
@@ -511,7 +508,7 @@ static inline void Atst_StepB(AtstVars* v)
 // walk cycle. Footstep sounds at fixed phases, ground height from the terrain, guns on ACT_FIRE.
 // Quirk: the dead zone (0.1) zeroes a copy of the turn axis that nothing reads; the turn uses
 // the raw axis.
-void __cdecl PlayerAtst_Control(AtstVars* v, f32 dt)
+void __cdecl PlayerAtst_Control(rsFoovars* v, f32 dt)
 {
     s32 player = 0;
     if (!Ctrl_IsActionDown(0, ACT_BRAKE)) {
@@ -543,7 +540,7 @@ void __cdecl PlayerAtst_Control(AtstVars* v, f32 dt)
             hal_QuatRotateVector(&q, &v->body.frame.up, &v->body.frame.up);
             Frame_OrthonormalizeSnap(&v->body.frame);
         }
-        if (g_Joy0Valid != 1 ||
+        if (g_JoystickStates[0].valid != 1 ||
             (Ctrl_IsActionDown(0, ACT_VIEW) && ((g_PlayerCtrlFlags[0] & CTRLF_ALT_MODE) || g_PlayerDying))) {
             v->headYawTarget = 0.0f;
             v->headPitchTarget = 0.0f;
@@ -618,18 +615,18 @@ void __cdecl PlayerAtst_Control(AtstVars* v, f32 dt)
 
     if (v->speed > 0.0f) {
         v->animLen = 1.0f / (v->speed * v->strideRate);
-        atst_AnimSetLength(v->animObj, v->animLen);
+        atst_AnimSetLength(v->AnimationObjectHandle, v->animLen);
         v->animT = dt / v->animLen + v->animT;
         if (v->animT > 1.0f)
             v->animT = v->animT - 1.0f;
-        atst_AnimSetTime(v->animObj, v->animT * v->animLen);
+        atst_AnimSetTime(v->AnimationObjectHandle, v->animT * v->animLen);
     } else if (v->speed < 0.0f) {
         v->animLen = -1.0f / (v->speed * v->strideRate);
-        atst_AnimSetLength(v->animObj, v->animLen);
+        atst_AnimSetLength(v->AnimationObjectHandle, v->animLen);
         v->animT = v->animT - dt / v->animLen;
         if (v->animT < 0.0f)
             v->animT = v->animT + 1.0f;
-        atst_AnimSetTime(v->animObj, v->animT * v->animLen);
+        atst_AnimSetTime(v->AnimationObjectHandle, v->animT * v->animLen);
     }
 
     v->body.vel.x = v->body.frame.fwd.x * v->speed * 0.1f;
@@ -670,7 +667,7 @@ RE_HOOK(0x00478FC4, PlayerAtst_Control);
 // off. Destroyed at 300 damage: the head flies off (SfxObj_Detach) and the walker stops.
 s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
 {
-    AtstVars* v = obj->mem;
+    rsFoovars* foo = obj->data;
     if (msg != MSG_DESTROY && (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return 1;
     CraftVars* cv = Player_Craft(0);
@@ -678,16 +675,16 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_CREATE: {
         if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(rsFoovars) <= OBJ_UMEM_SMALL_SIZE", kRsmathFile, 0x553);
-        v->camCopy = gsys_malloc(0x3c0, 0);
-        if (v->camCopy == NULL)
+        foo->CamCopy = gsys_malloc(0x3c0, 0);
+        if (foo->CamCopy == NULL)
             Assert_Fail("foo->CamCopy", kRsmathFile, 0x559);
-        hal_MemCopy(v->camCopy, g_AtstCamTable, 0x3c0);
+        hal_MemCopy(foo->CamCopy, g_AtstCamTable, 0x3c0);
         hal_MemCopy(g_AtstCamTable, g_AtstCamValues, 0x3c0);
-        v->savedCheat100 = (g_PlayerCtrlFlags[0] & CTRLF_CROSSHAIRS) != 0;
+        foo->savedCheat100 = (g_PlayerCtrlFlags[0] & CTRLF_CROSSHAIRS) != 0;
         g_PlayerCtrlFlags[0] &= ~CTRLF_CROSSHAIRS;
         cv = Player_Craft(0);
         cv->inst = Model_CreateInst("atst");
-        v->inst = cv->inst;
+        foo->inst = cv->inst;
         if (cv->inst == NULL)
             Assert_Fail("cv->inst != NULL", kRsmathFile, 0x568);
         cv->inst->lodDist = g_AtstLodDist;
@@ -698,68 +695,68 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         cv->player = 0;
         u16 status = CRAFTST_PLAYER;
         Craft_PlaceAtStart(cv, NULL);
-        PlayerAtst_Reset(v, status);
-        List_Insert(g_ObjListIds[1], obj);
-        List_Insert(g_ObjListIds[14], obj);
-        v->scale = 1.0f / v->inst->def->radius * 0.2f;
-        Shadow* sh = Shadow_Create(0.18f, 0.18f, 10);
+        PlayerAtst_Reset(foo, status);
+        List_Insert(g_ObjListIds[OBJLIST_PLAYER], obj);
+        List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        foo->scale = 1.0f / foo->inst->def->radius * 0.2f;
+        Shadow* sh = Shadow_Create(0.18f, 0.18f, SHADOW_BLOB);
         sh->fadeHeight = 1.0f;
         sh->offsFwd = -0.08f;
         sh->heightShift = 0.0f;
         sh->maxAlpha = 0.5f;
         cv->shadow = sh;
-        v->headNode = Model_FindNode(v->inst, "atst_hed", (void**)&v->headInfo);
-        if (v->headNode == NULL)
+        foo->tnode_Body = Model_FindNode(foo->inst, "atst_hed", (void**)&foo->headInfo);
+        if (foo->tnode_Body == NULL)
             Assert_Fail("foo->tnode_Body != NULL", kRsmathFile, 0x589);
-        v->gunNode = Model_FindNode(v->inst, "atst_chn", (void**)&v->gunInfo);
-        if (v->gunNode == NULL)
+        foo->tnode_Guns = Model_FindNode(foo->inst, "atst_chn", (void**)&foo->gunInfo);
+        if (foo->tnode_Guns == NULL)
             Assert_Fail("foo->tnode_Guns != NULL", kRsmathFile, 0x58b);
-        v->headYaw = 0.0f;
-        v->headPitch = 0.0f;
-        v->speed = 0.1f;
-        v->objId = obj->id;
-        v->recoilT = 1.0f;
-        v->recoil = 0.0f;
-        v->fireTimer = 0.0f;
-        v->gunSide = 0;
-        v->headYawTarget = 0.0f;
-        v->headPitchTarget = 0.0f;
-        v->lookTimer = 0.0f;
-        v->blockedBack = 0;
-        v->blockedFwd = 0;
-        v->stepA = 1;
-        v->stepB = 0;
-        v->health = 300.0f;
-        v->headObj = 0xffff;
-        v->settling = 0;
-        v->unk_9f = 0;
-        v->animIdx = 0;
-        v->strideRate = 0.5f / v->scale;
-        v->animData[0] = atst_AnimLoad("imp_stuff/atst_walk");
-        if (v->animData[0] == NULL)
+        foo->headYaw = 0.0f;
+        foo->headPitch = 0.0f;
+        foo->speed = 0.1f;
+        foo->objId = obj->id;
+        foo->recoilT = 1.0f;
+        foo->recoil = 0.0f;
+        foo->fireTimer = 0.0f;
+        foo->gunSide = 0;
+        foo->headYawTarget = 0.0f;
+        foo->headPitchTarget = 0.0f;
+        foo->lookTimer = 0.0f;
+        foo->blockedBack = 0;
+        foo->blockedFwd = 0;
+        foo->stepA = 1;
+        foo->stepB = 0;
+        foo->health = 300.0f;
+        foo->headObj = NODE_NIL;
+        foo->settling = 0;
+        foo->unk_9f = 0;
+        foo->animIdx = ANIM_TYPE_WALK;
+        foo->strideRate = 0.5f / foo->scale;
+        foo->AnimationData[ANIM_TYPE_WALK] = atst_AnimLoad("imp_stuff/atst_walk");
+        if (foo->AnimationData[ANIM_TYPE_WALK] == NULL)
             Assert_Fail("foo->AnimationData[ANIM_TYPE_WALK] != NULL", kRsmathFile, 0x5ad);
-        v->animData[1] = NULL;
-        v->animData[2] = NULL;
-        v->animObj = atst_AnimCreate(v->inst->nodes[0].child, v->animData[v->animIdx]);
-        if (v->animObj == 0)
+        foo->AnimationData[ANIM_TYPE_START] = NULL;
+        foo->AnimationData[ANIM_TYPE_STOP] = NULL;
+        foo->AnimationObjectHandle = atst_AnimCreate(foo->inst->nodes[0].child, foo->AnimationData[foo->animIdx]);
+        if (foo->AnimationObjectHandle == 0)
             Assert_Fail("foo->AnimationObjectHandle != 0", kRsmathFile, 0x5b1);
-        v->animTrack = atst_AnimEnableTrack(v->animObj, 0);
-        if (v->animTrack == 0)
+        foo->AnimationHandle = atst_AnimEnableTrack(foo->AnimationObjectHandle, 0);
+        if (foo->AnimationHandle == 0)
             Assert_Fail("foo->AnimationHandle != 0", kRsmathFile, 0x5b3);
-        v->animT = 0.0f;
-        v->animLen = 1.0f / (v->speed * v->strideRate);
-        atst_AnimSetLength(v->animObj, v->animLen);
-        atst_AnimSetTime(v->animObj, 0.0f);
+        foo->animT = 0.0f;
+        foo->animLen = 1.0f / (foo->speed * foo->strideRate);
+        atst_AnimSetLength(foo->AnimationObjectHandle, foo->animLen);
+        atst_AnimSetTime(foo->AnimationObjectHandle, 0.0f);
         Obj_ClearFlag10(obj);
         obj->flags &= (u16)~OBJF_MODE_MASK;
         obj->flags |= OBJF_MODE_MASK;
-        v->body = cv->body;
+        foo->body = cv->body;
         break;
     }
     case MSG_DESTROY:
-        hal_MemCopy(g_AtstCamTable, v->camCopy, 0x3c0);
-        gsys_free(v->camCopy);
-        if (v->savedCheat100)
+        hal_MemCopy(g_AtstCamTable, foo->CamCopy, 0x3c0);
+        gsys_free(foo->CamCopy);
+        if (foo->savedCheat100)
             g_PlayerCtrlFlags[0] |= CTRLF_CROSSHAIRS;
         gsys_free(cv->shadow);
         Model_FreeInst(cv->inst);
@@ -767,31 +764,31 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         break;
     case MSG_UPDATE: {
         f32* dt = data;
-        if (v->health > 0.0f)
-            PlayerAtst_Control(v, *dt);
-        cv->body = v->body;
-        PlayerAtst_UpdateCamera(v, *dt);
+        if (foo->health > 0.0f)
+            PlayerAtst_Control(foo, *dt);
+        cv->body = foo->body;
+        PlayerAtst_UpdateCamera(foo, *dt);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        if (v->health > 0.0f) {
-            atst_AnimApply(v->animObj);
+        if (foo->health > 0.0f) {
+            atst_AnimApply(foo->AnimationObjectHandle);
             // Head: the free-look turn on top of the walk animation.
-            HalMatrix* m = NodeAnim_Matrix(v->headNode);
-            NodeAnimInfo* info = v->headInfo;
+            HalMatrix* m = NodeAnim_Matrix(foo->tnode_Body);
+            NodeAnimInfo* info = foo->headInfo;
             (void)info;
             HalMatrix rot, anim;
-            hal_MtxSetRotX(&rot, -v->headPitch);
-            hal_MtxRotateY(&rot, v->headYaw);
+            hal_MtxSetRotX(&rot, -foo->headPitch);
+            hal_MtxRotateY(&rot, foo->headYaw);
             hal_MemCopy(&anim, m, sizeof(HalMatrix));
             hal_MtxMul(&anim, &rot, m);
             // Guns: rest transform, moved back by the recoil.
-            m = NodeAnim_Matrix(v->gunNode);
-            info = v->gunInfo;
+            m = NodeAnim_Matrix(foo->tnode_Guns);
+            info = foo->gunInfo;
             NodeAnim_Begin(m, info);
             NodeAnim_Rest(m, info);
-            hal_MtxAddTranslation(m, 0.0f, 0.0f, v->recoil * 8.0f);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, foo->recoil * 8.0f);
             NodeAnim_End(m, info);
         }
         Frame_ToMatrix(ModelInst_Matrix(cv->inst), &cv->body.frame, 0.2f);
@@ -799,10 +796,10 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         Model_ReleaseSphereSlot(cv->inst);
         if (cv->statusFlags & CRAFTST_HIDDEN)
             break;
-        if (Viewport_Camera(cv->player)->mode != 3) {
+        if (Viewport_Camera(cv->player)->mode != CAMMODE_COCKPIT) {
             Model_Draw(args->view, cv->inst, &cv->body.frame, 1.0f);
-            if (v->headObj != 0xffff)
-                msg_SendToList(v->headObj, MSG_DRAW_CHILD, data);
+            if (foo->headObj != NODE_NIL)
+                msg_SendToList(foo->headObj, MSG_DRAW_CHILD, data);
             if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
                 Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
         }
@@ -817,14 +814,14 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
             Sfx_SpawnSmokePuff(&p, 0.05f, 0.2f);
             Explosion_Spawn(&p, 0.2f);
         }
-        if (v->health > 0.0f && (v->health = v->health - (f32)hit->damage) <= 0.0f) {
+        if (foo->health > 0.0f && (foo->health = foo->health - (f32)hit->damage) <= 0.0f) {
             HalVec3 c;
-            Object_GetCenter(v->inst, &c);
+            Object_GetCenter(foo->inst, &c);
             c.y = c.y - 0.12f;
-            Shockwave_Spawn(&v->body.frame.pos);
+            Shockwave_Spawn(&foo->body.frame.pos);
             Sfx_SpawnSmokeEmitter(&c, -1, 1.2f, 0.5f, 0.6f, 10.0f);
             Explosion_Spawn(&c, 3.0f);
-            sndAddEmitter(NULL, &v->body.frame.pos, &v->body.vel, 24.0f, 0.7f, 0, 0x21, 0x7d, 0x50);
+            sndAddEmitter(NULL, &foo->body.frame.pos, &foo->body.vel, 24.0f, 0.7f, 0, 0x21, 0x7d, 0x50);
             AtstDetachParams d;
             Sfx_RandomDirFromCamera(NULL, &d.vel, 0.0f, 5, -15, 1);
             d.vel.x = d.vel.x * -2.0f;
@@ -837,19 +834,19 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
             d.offset.z = 0.0f;
             d.gravity = 4.0f;
             d.life = -3.0f;
-            v->headObj = atst_Detach(&d, obj, "atst_hed");
+            foo->headObj = atst_Detach(&d, obj, "atst_hed");
         }
-        if ((u16)hit->sourceId != 0xffff)
+        if ((u16)hit->sourceId != NODE_NIL)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
     case MSG_RESET:
         Craft_PlaceAtStart(Player_Craft(0), &Player_Craft(0)->body.frame.pos.x);
-        PlayerAtst_Reset(v, CRAFTST_INVULN);
+        PlayerAtst_Reset(foo, CRAFTST_INVULN);
         Secondary_ResetAll();
         break;
-    case MSG_QUERY_0F:
-        *(u16*)data = 0xffff;
+    case MSG_PIECE_LANDED:
+        *(u16*)data = NODE_NIL;
         g_LoopEvents |= LOOPEV_LOST;
         break;
     }

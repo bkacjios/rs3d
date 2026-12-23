@@ -2,7 +2,6 @@
 // (0058a620..0058a6e3). Convention: __fastcall (ECX emitter, EDX pos, stack: vel, volume; callee pops).
 #include "musyx/lib.h"
 
-#define g_sndActive RE_GLOBAL(0x006E1940, u8)
 
 // 0058a620: sets position, velocity and volume (0..127 scaled to 0..1, minVol only down to it) of a 3D emitter under the
 // IRQ lock. Returns 1 when the sound system is active, else 0 (nothing written).

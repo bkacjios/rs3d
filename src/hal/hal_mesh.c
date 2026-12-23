@@ -26,25 +26,16 @@ RE_FUNC(0x0056BFF0, void, __fastcall, hal_SetFogDistance, (HalView* view, f32 di
 u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* view);
 u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalView* view);
 
-#define g_halMaterials     RE_ARRAY(0x0079ae80, HalMaterial)
-#define g_halDriverType    RE_GLOBAL(0x00790830, u8)
 RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
-#define g_halSortStamp     RE_GLOBAL(0x00797e60, u8)
-#define g_halSortTabA      RE_ARRAY(0x00747188, u8)     // [0x1002] stamp per opaque bucket
-#define g_halSortTabB      RE_ARRAY(0x00742d60, u8)     // [0x400] stamp per translucent bucket
 RE_VAR(0x00743180, HalSortNode*[4098], g_halSortHeadA);  // [0x1002] list heads
 RE_VAR_DEF(0x00743180, 0x4008, HalSortNode*[4098], g_halSortHeadA);
 RE_VAR(0x00741D60, HalSortNode*[1024], g_halSortHeadB);  // [0x400] list heads
 RE_VAR_DEF(0x00741D60, 0x1000, HalSortNode*[1024], g_halSortHeadB);
-#define g_halNoColourKeySplit RE_GLOBAL(0x0079081a, u8)
 RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
-#define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
 RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);
 RE_VAR_DEF(0x00797E80, 0x3000, HalTransEntry[512], g_halTransList);
-#define g_halTransCount    RE_GLOBAL(0x00796654, u32)
 RE_VAR(0x00796660, HalTransEntry*[0x600], g_halTransBuckets);
 RE_VAR_DEF(0x00796660, 0x1800, HalTransEntry*[0x600], g_halTransBuckets);
-#define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
 
 
@@ -68,9 +59,9 @@ static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
 // 0056b460: 1 if the texture has a colour key (the only flag the mesh compiler cares about).
 static u8 TexHasColourKey(u16 tex)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         return (glide_TexGetFlags(tex) >> 14) & 1;
-    if (g_halDriverType == 1)
+    if (g_halDriverType == HAL_DRIVER_D3D)
         return (d3dtex_GetFlags(tex) >> 14) & 1;
 #ifdef RE_MODERN_RENDERER
     if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -107,24 +98,24 @@ u32 __fastcall hal_EmitPolygon(u8** dlp, u32* poly, HalObject* obj, u32 prevFlag
     const s16* uv = (const s16*)(poly + (w1 & 0x3f));
     u8* d = *dlp;
 
-    if ((flags ^ prevFlags) & 0x80) {
+    if ((flags ^ prevFlags) & HALPOLY_ONE_SIDED) {
         d = Reserve(d, 4);
         d[0] = DLOP_CULL;
         d[1] = ~(flags >> 7) & 1;
         d += 4;
     }
 
-    const bool quad = (flags & 8) != 0;
-    const bool tex = (flags & 4) != 0;
-    const bool lit = (flags & 0x40) != 0;
-    const u32 mode = flags & 0x30;
+    const bool quad = (flags & HALPOLY_QUAD) != 0;
+    const bool tex = (flags & HALPOLY_TEXTURED) != 0;
+    const bool lit = (flags & HALPOLY_LIT) != 0;
+    const u32 mode = flags & (HALPOLY_COLOURS | HALPOLY_NORMALS);
     // 0 flat, 1 gouraud with the face normal, 2 gouraud lit with one colour, 3 full gouraud
     int cls = 0;
-    if (mode == 0x10)
+    if (mode == HALPOLY_COLOURS)
         cls = 1;
-    else if (mode == 0x20)
+    else if (mode == HALPOLY_NORMALS)
         cls = lit ? 2 : 0;
-    else if (mode == 0x30)
+    else if (mode == (HALPOLY_COLOURS | HALPOLY_NORMALS))
         cls = 3;
     const int nv = quad ? 4 : 3;
 
@@ -176,7 +167,7 @@ static u32 TransBucket(HalMatrix* modelView, HalObject* obj, const u32* poly)
     u32 vi = *(const u16*)(poly + ((poly[1] >> 18) & 0x3f));
     const HalMatrix* m = modelView;
     f32 z;
-    if (obj->flags & 1) {
+    if (obj->flags & HALOBJ_FLOAT_VERTS) {
         const f32* v = (const f32*)obj->verts + vi * 3;
         z = v[1] * m->m[7] + v[2] * m->m[8];
         z = v[0] * m->m[6] + z;
@@ -197,7 +188,7 @@ static u32 TransBucket(HalMatrix* modelView, HalObject* obj, const u32* poly)
     return (u32)b;
 }
 
-static inline bool IsDecal(u32 flags) { return (flags & 0x10) || (flags & 0x60) == 0x60; }
+static inline bool IsDecal(u32 flags) { return (flags & HALPOLY_COLOURS) || (flags & (HALPOLY_NORMALS | HALPOLY_LIT)) == (HALPOLY_NORMALS | HALPOLY_LIT); }
 
 // Header common to the solid and translucent DLs: render mode, lighting enable, vertex load.
 static u8* EmitObjectHeader(u8* dl, HalObject* obj, HalView* view)
@@ -210,8 +201,8 @@ static u8* EmitObjectHeader(u8* dl, HalObject* obj, HalView* view)
     dl = Reserve(dl, sizeof(HalDLVertices));
     HalDLVertices* v = (HalDLVertices*)dl;
     dl[0] = DLOP_VERTICES;
-    dl[1] = obj->flags & 1;
-    dl[2] = (obj->flags >> 1) & 1;
+    dl[1] = obj->flags & HALOBJ_FLOAT_VERTS;
+    dl[2] = (obj->flags >> 1) & 1;    // HALOBJ_FLOAT_NORMALS
     v->verts = obj->verts;
     v->normals = obj->normals;
     v->count = obj->numVerts;
@@ -252,15 +243,15 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
         u32* p = mesh->polys;
         for (u32 i = 0; i < mesh->numPolys; i++) {
             u32 flags = p[0];
-            if (!(flags & 0x100)) {
-                bool toTrans = (flags & 2) != 0;
+            if (!(flags & HALPOLY_SKIP)) {
+                bool toTrans = (flags & HALPOLY_TRANSLUCENT) != 0;
                 u32 idx = 0;
                 if (!toTrans) {
                     hasOpaque = true;
                     u32 mat = p[2] >> 16;
-                    if ((g_halMaterials[mat].flags & 1) && (flags & 4)) {
+                    if ((g_halMaterials[mat].flags & HALMATF_TEXTURED) && (flags & HALPOLY_TEXTURED)) {
                         // textured: colour-keyed textures go to the translucent pass
-                        if (!g_halNoColourKeySplit && TexHasColourKey(g_halMaterials[mat].texture))
+                        if (!g_halAlphaTest && TexHasColourKey(g_halMaterials[mat].texture))
                             toTrans = true;
                         else
                             idx = g_halMaterials[mat].texture * 2 + 2;
@@ -305,13 +296,13 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
         g_halDLEnd = blk->data + 0xfff;
         obj->solidDL = dl;
         if (addToLists) {
-            HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
+            HalSolidEntry* e = &g_halSolidList[hal_solidlist_num];
             e->dl = dl;
             e->modelView = g_halMatrixPoolCur;
             e->viewToModel = g_halMatrixPoolCur + 1;
             e->object = obj;
-            g_halSolidCount++;
-            if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
+            hal_solidlist_num++;
+            if (hal_solidlist_num >= MAX_SOLID_LISTS)
                 hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x351);
         }
         dl = EmitObjectHeader(dl, obj, view);
@@ -353,7 +344,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
             else if (b >= 0x40)
                 b = 0x3f;
             HalTransEntry** head = &g_halTransBuckets[g_halViewIndex * 0x60 + b];
-            HalTransEntry* e = &g_halTransList[g_halTransCount];
+            HalTransEntry* e = &g_halTransList[hal_translist_num];
             HalTransEntry* prev = *head;
             *head = e;
             e->next = prev;
@@ -362,8 +353,8 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
             e->viewToModel = g_halMatrixPoolCur + 1;
             e->object = obj;
             e->noSolidPart = !hasOpaque;
-            g_halTransCount++;
-            if ((int)g_halTransCount >= HAL_MAX_TRANS_LISTS)
+            hal_translist_num++;
+            if ((int)hal_translist_num >= MAX_TRANS_LISTS)
                 hal_AssertFail("hal_translist_num<MAX_TRANS_LISTS", "hal.c", 0x3ab);
         }
         dl = EmitObjectHeader(dl, obj, view);

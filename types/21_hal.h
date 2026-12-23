@@ -41,8 +41,8 @@ typedef struct HalMatrix44 {
 typedef enum HalLimits {
     HAL_DL_BLOCK_SIZE = 0x1000,
     HAL_MAX_MATERIALS = 0x800,
-    HAL_MAX_SOLID_LISTS = 0x400,
-    HAL_MAX_TRANS_LISTS = 0x200,
+    MAX_SOLID_LISTS = 0x400,
+    MAX_TRANS_LISTS = 0x200,
     HAL_MAX_UNCACHE = 0x100,
     HAL_VTXBUF_SIZE = 0x1000,
     HAL_MAX_DEBUG_CHARS = 0x800
@@ -333,16 +333,25 @@ typedef struct HalSprite {
 
 /* HalObject.flags */
 typedef enum HalObjectFlags {
+    HALOBJ_FLOAT_VERTS  = 0x00000001, /* f32[3] vertices (else s16[4], 1/256) */
+    HALOBJ_FLOAT_NORMALS = 0x00000002, /* f32[3] normals (hal_mesh.c, EmitObjectHeader) */
     HALOBJ_INSTANCE     = 0x00000004, /* shares geometry */
     HALOBJ_CACHE        = 0x00000008, /* keep compiled DL between frames */
     HALOBJ_CACHED       = 0x00000010, /* DL is valid */
     HALOBJ_DYNAMIC      = 0x00000260, /* rebuild every frame */
+    HALOBJ_DYNAMIC_20   = 0x00000020, /* the one of the HALOBJ_DYNAMIC bits that the game sets */
+    HALOBJ_UNK_80       = 0x00000080, /* set or cleared together with HALOBJ_DYNAMIC_20; nothing found reads them */
+    HALOBJ_UNK_100      = 0x00000100,
     HALOBJ_POINTFILTER  = 0x00008000,
     HALOBJ_NOFOG        = 0x00010000,
     HALOBJ_NOZTEST      = 0x00020000,
     HALOBJ_NOZWRITE     = 0x00040000,
     HALOBJ_FIXEDDEPTH   = 0x00080000, /* sky: constant z/rhw */
+    HALOBJ_UNLIT        = 0x00100000, /* no vertex lighting (DLOP_LIGHTING off) */
+    HALOBJ_UNK_200000   = 0x00200000, /* sky and radar; nothing found reads it */
     HALOBJ_QUALITY_MASK = 0x01c00000, /* (flags>>22)&7 -> render-mode table 0063aff4 */
+    HALOBJ_QUALITY_B_MASK = 0x0e000000, /* a second index, mostly set to the same value; nothing found reads it */
+    HALOBJ_UNK28_MASK   = 0x30000000, /* two bits, 3 for a terrain in a still view; nothing found reads them */
     HALOBJ_SPRITES      = 0x40000000,
     HALOBJ_HEIGHTMAP    = 0x80000000
 } HalObjectFlags;
@@ -447,7 +456,7 @@ typedef struct HalFrameBufferInfo {
     u16  width;                 /* +0x04 */
     u16  height;                /* +0x06 */
     s32  pitch;                 /* +0x08 bytes */
-    u32  type;                  /* +0x0c 4 = RGB */
+    u32  flags;                 /* +0x0c format: HAL_TEXFORM_* (4 RGBA, 8 GRAY) */
     u8   bpp;                   /* +0x10 16 */
     u8   rShift, rBits;         /* +0x11 */
     u8   gShift, gBits;         /* +0x13 */

@@ -74,7 +74,7 @@ it. The other changes are texts, file names and the DirectX library's own consta
 - `Bridge_Update` draws the craft icons of a level at another moment: 1.0 when the new level slides in, 1.2 when the old one
   has gone and again when the level is picked. `Bridge_SetBriefingText` was rewritten but gives the same text.
 - `Ending_Run`: 1.0 starts the ending's song again when it has finished.
-- `Settings_ResetDefaults` and `Shell_InitFettDefaults` no longer change a setting on 200 MHz machines with a Glide card;
+- `Settings_ResetDefaults` and `InitFettDefaults` no longer change a setting on 200 MHz machines with a Glide card;
   the test is now `Shell_IsFastMachine`.
 - `Intro_Run` no longer loads a Nintendo 64 Controller Pak model (`frontend/mempak`), and `Title_Run` no longer loads the
   helmet, controller and rebel logo models of the N64 title screen. The models are still in the data, and 1.2 still has

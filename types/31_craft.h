@@ -120,7 +120,7 @@ typedef struct HudSprite {
     struct HudSprite* prev; /* +0x04 */
     u16  cols;              /* +0x08 1 */
     u16  rows;              /* +0x0a 1 */
-    u16* tiles;             /* +0x0c -> SecondarySlot.hudTex[n] */
+    u16* tiles;             /* +0x0c -> SecondarySlot.mid[n] */
     s16* positions;
     u32  flags;             /* +0x14 3 */
     f32  x;                 /* +0x18 screen position, pixels (top left) */
@@ -142,7 +142,7 @@ typedef struct SecondarySlot {
     u8   released;          /* +0x007 the button was up since the last trigger */
     u8   gauge;             /* +0x008 HUD arming / lock gauge, 0..200 */
     u8   unk_009;
-    u16  hudTex[10];        /* +0x00a ov_target... HUD textures */
+    u16  mid[10];           /* +0x00a ov_target... HUD textures */
     u8   unk_01e[2];
     f32  timer;             /* +0x020 arming / cooldown timer (0.5 s) */
     f32  power;             /* +0x024 0..1, rises at 4/s while the weapon is usable */
@@ -169,7 +169,7 @@ typedef struct SecondarySlot {
 typedef struct AiLink {
     u8   unk_00[0x1a];
     u16  id;                /* +0x1a linked object id, 0xffff none */
-    u16  list;              /* +0x1c list id */
+    u16  Group;             /* +0x1c list id */
     u16  node;              /* +0x1e node in list */
     u8   active;            /* +0x20 */
 } AiLink;
@@ -205,7 +205,7 @@ typedef struct AiTarget {
     s8   mode1;             /* +0x18 target class (6 = use the caller's) */
     s8   mode2;             /* +0x19 fallback class (6 = use the caller's) */
     u16  id;                /* +0x1a AiLink: linked object id, 0xffff none */
-    u16  list;              /* +0x1c */
+    u16  Group;             /* +0x1c */
     u16  node;              /* +0x1e */
     u8   active;            /* +0x20 */
     u8   enabled;           /* +0x21 */
@@ -222,12 +222,12 @@ typedef struct AiPath {
     HalVec3 angles;         /* +0x0c Euler angles from the spline (x pitch, y yaw, z roll) */
     HalVec3 groundUp;       /* +0x18 ground normal followed with moveFlags 0x10, (0, 1, 0) at the start */
     void *def;              /* +0x24 path definition: +0x10 offset, +0x1c/+0x20 points, +0x24 length, +0x28/+0x2c events, +0x40.. end-reached counter/flag, +0x50 reversed, +0x54 choices, +0xd4/+0xd8 links */
-    void *next;             /* +0x28 path def to take at the end ("spline->Next", AiMove_PickBranch) */
+    void *Next;             /* +0x28 path def to take at the end (AiMove_PickBranch) */
     f32  paramRate;         /* +0x2c speed / length: spline parameter per second */
     f32  param;             /* +0x30 0..1 along the spline */
     s32  laps;              /* +0x34 times round (choice type 1); 0 on a branch */
     f32  groundHeight;      /* +0x38 x0.25 above the ground with moveFlags 4 (AiMove_SetVar40) */
-    s32  eventIdx;          /* +0x3c next path event (def +0x2c: 8-byte entries, f32 param, u16 link at +6) */
+    s32  EventIdx;          /* +0x3c next path event (def +0x2c: 8-byte entries, f32 param, u16 link at +6) */
     f32  eventParam;        /* +0x40 param of the next event, 10 when none is left */
     f32  tangentSmooth;     /* +0x44 Camera_SplineLookAtEx arg 5 (AiMove_StartPath arg 7) [I] */
     f32  speed;             /* +0x48 AiMove_GetSpeed */
@@ -373,7 +373,7 @@ typedef struct AiRec {
     AiGun guns[2];          /* +0x138 */
     s32  health;            /* +0x190 value, or s32* per-difficulty table when !healthIsValue */
     s32  maxHealth;         /* +0x194 */
-    u16  objId;             /* +0x198 */
+    u16  MyID;              /* +0x198 */
     s16  mode;              /* +0x19a 0..3, mirrored in GameObj.flags bits 6-7 as 3-mode */
     s32 *groupCount;        /* +0x19c decremented on death [I] */
     s32 *groupCount2;       /* +0x1a0 [I] */
@@ -403,7 +403,7 @@ typedef struct EngineSoundDef {     /* 0x18, table at 0x5e9420 by craft type */
     u16  climbPitch;
 } EngineSoundDef;
 
-typedef struct EngineSound {        /* EngineSound_Handler obj->mem */
+typedef struct EngineSound {        /* EngineSound_Handler obj->data */
     u16  craftId;
     u16  craftRef;
     u16  craftType;
@@ -413,14 +413,14 @@ typedef struct EngineSound {        /* EngineSound_Handler obj->mem */
     EngineSoundDef *def;            /* +0x4c */
 } EngineSound;
 
-typedef struct CraftGlow {          /* 0x34, Glow_Handler obj->mem or Glow_Create */
+typedef struct CraftGlow {          /* 0x34, Glow_Handler obj->data or Glow_Create */
     u16  objId;
     s16  kind;                      /* +0x02 model kind 0..8, -1 none */
     ModelInst *inst;                /* +0x04 */
     HalObject **wnd;                /* +0x08 "wnd_a" */
     HalObject **crm[2];             /* +0x0c "crm_a", "crm_b" */
     HalObject **eng[2];             /* +0x14 "eng_a", "eng_b" */
-    TrailGlowVert *engRest[2];      /* +0x1c */
+    TrailGlowVert *eng_vert[2];     /* +0x1c */
     s16  unk_24[2];
     u8   pad_28[4];
     f32  minSpeed;                  /* +0x2c */

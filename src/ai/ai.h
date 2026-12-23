@@ -91,7 +91,7 @@ typedef struct AiConeQuery {
     f32  coneDeg;           /* +0x18 half angle */
     f32  maxRange;          /* +0x1c */
     f32  minRange;          /* +0x20 */
-    u8  *lists;             /* +0x24 g_ObjLists indices, 0xff-terminated */
+    u8  *lists;             /* +0x24 OBJLIST_* numbers, 0xff-terminated */
     u16  ignoreId;          /* +0x28 */
     u8   skipFlag100;       /* +0x2a skip objects with GameObj flag 0x100 */
     u8   pad_2b;
@@ -126,6 +126,7 @@ u8 __cdecl AiMove_Lookahead(void* ai, ObjBody* target, f32 dist, s32 which, f32*
 // Lead: where target (pos, fwd, up, vel) is once a shot of shotSpeed covers the distance.
 void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out);
 // Obstacle probe: terrain (flags 1) and object lists (flags 2); returns the nearest distance.
+enum { AIPROBE_GROUND = 1, AIPROBE_OBJECTS = 2 };      // AiMove_AvoidTerrain: what to test (flags), what was hit (outHits)
 f32 __cdecl AiMove_AvoidTerrain(f32* origin, f32* dir, u16 selfId, u16* outId, f32 range, f32 stopDist,
                                 f32* outDist, f32* outNormal, u32 flags, u8* outHits);
 void __cdecl Ai_CountMode1(GameObj* obj);
@@ -133,11 +134,11 @@ u8 __cdecl AiMove_StartPath(AiRec* ai, PathActor* def, f32 speed, f32 startFrac,
                               u8 reset);
 u8 __cdecl AiMove_StartPathA(AiRec* ai, void* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth);
 u8 __cdecl AiMove_StartPathB(AiRec* ai, PathActor* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth);
-u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 maxVariance, f32 b, f32 turnLimit);
+u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 MaxVariance, f32 b, f32 TurnLimit);
 void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset);
 void __cdecl AiMove_Update(AiRec* ai, f32 dt);
 u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt);                       // 1 after path event 0x4e
-u8 __cdecl AiMove_PickBranch(AiRec* ai, AiPath* p);                    // 0: no next path
+u8 __cdecl AiMove_PickBranch(AiRec* ai, AiPath* spline);               // 0: no next path
 void __cdecl AiMove_PathSpline(AiRec* ai, AiPath* p, ObjBody* body, f32 dt);   // variance; ai unused
 u8 __cdecl AiMove_PathEvents(AiRec* ai, void* node);                   // 1 for event 0x4e
 u8 __cdecl AiMove_TestFlag(void* ai, s32 flag);

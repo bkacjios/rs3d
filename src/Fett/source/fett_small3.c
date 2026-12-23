@@ -23,7 +23,6 @@ RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH, (s32 x, s32 y, s32 w, s32 
 #define OBJ_FIRST ((FettObject *)g_fettObjList.first)
 #define OBJ_END   ((FettObject *)&g_fettObjList.last)
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
-#define g_fettClassCount RE_GLOBAL(0x00659988, s32)
 #define CLASS_VTBL(i) (g_fettClasses[i].vtbl)
 
 // 004f1214: script native "ShowAutoHideObjects". After a view load: objects already shown
@@ -173,8 +172,8 @@ s32 __cdecl anm_AnimPlay(const char *a0, const char *a1, s32 a2, s32 a3, s32 a4,
     Crt_Sprintf_s3(name, "%s%s", a0, a1);
     void **mod = g_mouseSvc;
     ((void(__cdecl *)(void))mod[0x10 / 4])();
-    RE_GLOBAL(0x006A6AC0, s32) = a3;
-    RE_GLOBAL(0x006A6AC4, s32) = a4;
+    g_animPlayX = a3;
+    g_animPlayY = a4;
     Bl16_Config_s3(1, (void *)RE_CODE(0x00503A34), 0);
     s32 abs7 = a7 < 0 ? -a7 : a7;
     typedef s32(__cdecl * PlayFn)(const char *, s32, s32, s32, s32, s32, s32, s32, s32, void *, s32, s32, s32);

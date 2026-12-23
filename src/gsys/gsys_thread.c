@@ -7,8 +7,6 @@
 
 #include <windows.h>
 
-#define g_MsgSerial   RE_GLOBAL(0x006DFBA0, u16)
-#define g_LastThreadId RE_GLOBAL(0x006DFBA4, u32)
 RE_VAR(0x006DFBA8, GsysThread*, g_ThreadList);
 RE_VAR_DEF(0x006DFBA8, 0x4, GsysThread*, g_ThreadList);
 RE_VAR(0x006DFBB0, CRITICAL_SECTION, g_ThreadCS);

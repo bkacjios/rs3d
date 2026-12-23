@@ -28,14 +28,14 @@ RE_HOOK(0x004BEF78, Devastator_SignedAnglePitch);
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
 // 0x004BF088: hit flash timer of a turret (flash) and its recoil
-void __cdecl Devastator_UpdateTimers(DevTurretVars* vars, f32 dt)
+void __cdecl Devastator_UpdateTimers(WDEV_GUN_OBJECT_VARS* vars, f32 dt)
 {
     Obj_StepFlashTimer(&vars->flash, &vars->recoil, dt);
 }
 RE_HOOK(0x004BF088, Devastator_UpdateTimers);
 
 // 0x004BEFDB: formation following of a turret, with the frame turned to its pitch / yaw; returns 1 when the group code moved it
-u8 __cdecl Devastator_UpdateFollowLeader(DevTurretVars* vars)
+u8 __cdecl Devastator_UpdateFollowLeader(WDEV_GUN_OBJECT_VARS* vars)
 {
     u8 followed = 0;
     if (AiGroup_Leave(vars->ai) == 1) {
@@ -73,7 +73,7 @@ static const char kDevFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Worl
 RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, Player_GetFrame, (s32 player));
 RE_FUNC(0x0047337B, void, __cdecl, Particle_AddForce, (s16 id, void* force));
 
-// One row (0x3c bytes) per gun kind (DevTurretVars.kind), table at 0x6004A8. The kinds are the five gun layouts of the hull
+// One row (0x3c bytes) per gun kind (WDEV_GUN_OBJECT_VARS.kind), table at 0x6004A8. The kinds are the five gun layouts of the hull
 // (0 and 2 twin guns, 1 / 3 single mounts, 4 the heavy turret); the rows hold three node names, the aim point offset,
 // the shot spread, the shot speed and the yaw / pitch limits of the body turn.
 typedef struct DevastatorKind DevastatorKind;
@@ -98,7 +98,7 @@ typedef struct DevVortexInit {
     f32 scale[3];         // +0x30
     u16 owner;            // +0x3c hull object (0xffff in the frontend)
     s16 locator;          // +0x3e locator number "0N"
-    ModelInst* ownerInst; // +0x40 only set in the frontend (g_AudioDataStatic)
+    ModelInst* ownerInst; // +0x40 only set in the frontend (g_InFrontend)
 } DevVortexInit;
 RE_LAYOUT32(DevVortexInit, 0x44);
 
@@ -195,25 +195,25 @@ __attribute__((noinline)) void __cdecl Devastator_UpdateDebrisFall(DevVars* vars
     volatile f32 ground = World_GetHeight(vars->body.frame.pos.x, vars->body.frame.pos.z, g_HeightCache, NULL);
     if (!(ground > vars->body.frame.pos.y)) {   // (also taken for NaN: test ah,0x41 / je)
         vars->body.frame.pos.y = ground;
-        vars->state = 3;
+        vars->state = DEV_LANDED;
         vars->scaleY = vars->scale;
         vars->restScaleY = vars->scale * 0.9f;
         for (s32 i = 0; i < 4; i++) {
-            if (vars->section[i] != 0xffff) {
+            if (vars->section[i] != NODE_NIL) {
                 Obj_Delete(vars->section[i]);
-                vars->section[i] = 0xffff;
+                vars->section[i] = NODE_NIL;
             }
         }
         ObjHitMsg hit;
         hit.sourceId = -1;
-        hit.shooterId = 0xffff;
-        hit.type = 7;
+        hit.shooterId = NODE_NIL;
+        hit.type = SHOT_NONE;
         hit.damage = 0xffff;
         hit.pos = NULL;
-        for (s32 i = 0; i < vars->numTurrets; i++) {
-            if (vars->turrets[i] != 0xffff) {
-                msg_SendToList(vars->turrets[i], 5, &hit);
-                vars->turrets[i] = 0xffff;
+        for (s32 i = 0; i < vars->NumChildren; i++) {
+            if (vars->turrets[i] != NODE_NIL) {
+                msg_SendToList(vars->turrets[i], MSG_HIT, &hit);
+                vars->turrets[i] = NODE_NIL;
             }
         }
         Devastator_SpawnEffects_A(vars);
@@ -250,14 +250,14 @@ __attribute__((noinline)) void __cdecl Devastator_SpawnEffects_B(const HalVec3* 
     p.unk5c = 0.0f;
     p.frames = g_ParticleSprites + 0xe;
     p.numFrames = 1;
-    p.colors = World_GetSurfaceType(pos->x, pos->z, g_HeightCache) == 0
+    p.colors = World_GetSurfaceType(pos->x, pos->z, g_HeightCache) == SURFACE_LAND
                    ? ((u32*)(RE_ADDR(0x007040E0)))
                    : ((u32*)(RE_ADDR(0x00704080)));
     p.numColors = 16;
     p.sizeStart = ((u16)(((s32)(256.0f * sizeStartScale))));
     p.sizeEnd = ((u16)(((s32)(256.0f * sizeEndScale))));
     p.maxParticles = 4;
-    p.meshFlags = 0x9000000;
+    p.meshFlags = HALOBJ_QUALITY_BOTH(4);
     p.flags = PF_TRANSLUCENT;
     Particle_CreateEmitter(&p);
 }
@@ -268,7 +268,7 @@ RE_HOOK(0x004BB9DC, Devastator_SpawnEffects_B);
 __attribute__((noinline)) void __cdecl Devastator_SpawnEffects_A(DevVars* vars)
 {
     f32 origin[3], edgeU[3], edgeV[3];
-    Sfx_GetObjectFace(vars->ai->objId, origin, edgeU, edgeV, 1.0499999523162842f);
+    Sfx_GetObjectFace(vars->ai->MyID, origin, edgeU, edgeV, 1.0499999523162842f);
     for (s32 i = 0; i < 3; i++) {
         f32 p[3];
         p[0] = edgeU[0] / 3.0f * ((f32)(i)) + origin[0];
@@ -352,12 +352,12 @@ __attribute__((noinline)) void __cdecl Devastator_SpawnEffects_C(DevVars* vars)
     p.unk58 = 1.0f;
     p.frames = g_ParticleSprites + 0xe;
     p.numFrames = 1;
-    p.colors = (u32*)g_ParticleColors;
+    p.colors = (u32*)particle_colors;
     p.numColors = 16;
     p.sizeStart = ((u16)(((s32)(256.0f * sizeStart))));
     p.sizeEnd = ((u16)(((s32)(256.0f * sizeEnd))));
     p.maxParticles = ((s16)(((s32)(p.rate))));
-    p.meshFlags = 0x9000000;
+    p.meshFlags = HALOBJ_QUALITY_BOTH(4);
     p.flags = PF_TRANSLUCENT | PF_CHILD_OBJECT;
     p.childHandler = (void*)Devastator_DebrisHandler;
     u16 em = Particle_CreateEmitter(&p);
@@ -386,12 +386,12 @@ __attribute__((noinline)) void __cdecl Devastator_SpawnEffects_C(DevVars* vars)
     p.unk5c = 0.0f;
     p.frames = g_ParticleSprites + 0xe;
     p.numFrames = 1;
-    p.colors = (u32*)g_ParticleColors;
+    p.colors = (u32*)particle_colors;
     p.numColors = 16;
     p.sizeStart = ((u16)(((s32)(256.0f * sizeStart))));
     p.sizeEnd = ((u16)(((s32)(256.0f * sizeEnd))));
     p.maxParticles = ((s16)(((s32)(p.rate))));
-    p.meshFlags = 0x9000000;
+    p.meshFlags = HALOBJ_QUALITY_BOTH(4);
     p.flags = PF_TRANSLUCENT;
     em = Particle_CreateEmitter(&p);
     Particle_AddForce(em, &force[2]);
@@ -400,13 +400,13 @@ __attribute__((noinline)) void __cdecl Devastator_SpawnEffects_C(DevVars* vars)
 RE_HOOK(0x004BBCA5, Devastator_SpawnEffects_C);
 
 // 0x004BA556: AI reset of the main hull: sectionHealth (all four take the value Ai_InitHealth returns), hover bob start
-// (random phase, rate from the actor), damage tilt (tiltRate = 1 / the actor's tiltTime, asserted > 0), the pull of the vacuum
+// (random phase, rate from the actor), damage tilt (tiltRate = 1 / the actor's DamageTiltTime, asserted > 0), the pull of the vacuum
 // by difficulty (pullCone as a cosine, pullRange, pullForce), and the AI mode.
 __attribute__((noinline)) void __cdecl Devastator_OnAiReset_A(GameObj* obj)
 {
-    DevVars* vars = obj->mem;
-    DevActor* a = vars->actor;
-    vars->state = 0;
+    DevVars* vars = obj->data;
+    DevActor* param = vars->actor;
+    vars->state = DEV_NEW;
     vars->sectionHealth[3] = Ai_InitHealth(vars->ai, &vars->actor->health, vars->actor);
     vars->sectionHealth[2] = vars->sectionHealth[3];
     vars->sectionHealth[1] = vars->sectionHealth[2];
@@ -415,20 +415,20 @@ __attribute__((noinline)) void __cdecl Devastator_OnAiReset_A(GameObj* obj)
     vars->numGone = 0;
     vars->shielded = 1;
     vars->hoverPhase = Obj_RandSigned(64.0640640258789f);
-    vars->hoverRate = a->hoverRate;
+    vars->hoverRate = param->hoverRate;
     vars->tilt = 0.0f;
     vars->tiltPhase = 0.0f;
-    if (!(a->tiltTime > 0.0f))
+    if (!(param->DamageTiltTime > 0.0f))
         Assert_Fail("param->DamageTiltTime > 0.0f", kDevFile, 0x127);
-    vars->tiltRate = 1.0f / a->tiltTime;
-    vars->tiltAngle = a->tiltAngle;
+    vars->tiltRate = 1.0f / param->DamageTiltTime;
+    vars->tiltAngle = param->tiltAngle;
     vars->tiltBlend = 0.0f;
     vars->firstGone = 0;
     vars->breaksUp = 0;
     vars->smokeTimer = 0.0f;
-    vars->pullCone = (f32)crt_cos((double)(ByDifficulty(a->pullCone) * 0.017453292f));
-    vars->pullRange = ByDifficulty(a->pullRange);
-    vars->pullForce = ByDifficulty(a->pullForce);
+    vars->pullCone = (f32)crt_cos((double)(ByDifficulty(param->pullCone) * 0.017453292f));
+    vars->pullRange = ByDifficulty(param->pullRange);
+    vars->pullForce = ByDifficulty(param->pullForce);
     Ai_SetMode(vars->ai, (s16)vars->actor->side);
 }
 RE_HOOK(0x004BA556, Devastator_OnAiReset_A);
@@ -445,46 +445,46 @@ s32 __cdecl Devastator_AimGun_E(GameObj* obj);
 // the actor's shots by difficulty).
 __attribute__((noinline)) void __cdecl Devastator_OnAiReset_B(GameObj* obj)
 {
-    DevTurretVars* vars = obj->mem;
-    DevTurretActor* a = vars->actor;
-    vars->dying = 0;
-    vars->ai->healthIsValue = 1;
-    Ai_InitHealth(vars->ai, (&a->health), NULL);
-    vars->trackSpeed = ByDifficulty(a->trackSpeed);
-    vars->trackSpeed = vars->trackSpeed * 30.0f;
-    if (!(vars->trackSpeed > 0.0f))
+    WDEV_GUN_OBJECT_VARS* wgun = obj->data;
+    DevTurretActor* a = wgun->actor;
+    wgun->dying = 0;
+    wgun->ai->healthIsValue = 1;
+    Ai_InitHealth(wgun->ai, (&a->health), NULL);
+    wgun->TrackingSpeed = ByDifficulty(a->trackSpeed);
+    wgun->TrackingSpeed = wgun->TrackingSpeed * 30.0f;
+    if (!(wgun->TrackingSpeed > 0.0f))
         Assert_Fail("wgun->TrackingSpeed > 0.0f", kDevFile, 0x150);
-    vars->flash = 1.0f;
-    vars->recoil = 0.0f;
-    vars->barrel = 0;
+    wgun->flash = 1.0f;
+    wgun->recoil = 0.0f;
+    wgun->barrel = 0;
     f32 coneA = ByDifficulty(a->cone);
     f32 coneB = ByDifficulty(a->range);
     f32 rateA = ByDifficulty(a->playerCone);
     f32 rateB = ByDifficulty(a->playerRange);
-    if (vars->kind != 4) {
+    if (wgun->kind != DEVTURRET_BTM) {
         if (coneB > 50.0f) coneB = 50.0f;
         if (rateB > 50.0f) rateB = 50.0f;
         if (coneA > 70.0f) coneA = 70.0f;
         if (rateA > 70.0f) rateA = 70.0f;
     }
-    Ai_InitWander(vars->ai, coneA, coneB, rateA, rateB);
+    Ai_InitWander(wgun->ai, coneA, coneB, rateA, rateB);
     void* cb;
     f32 shotSpeed = 15.0f;
-    switch (vars->kind) {
-    case 0: cb = (void*)Devastator_AimGun_A; break;
-    case 1: cb = (void*)Devastator_AimGun_D; break;
-    case 2: cb = (void*)Devastator_AimGun_B; break;
-    case 3: cb = (void*)Devastator_AimGun_C; break;
-    case 4: cb = (void*)Devastator_AimGun_E; shotSpeed = 50.0f; break;
+    switch (wgun->kind) {
+    case DEVTURRET_TPT: cb = (void*)Devastator_AimGun_A; break;
+    case DEVTURRET_BTG: cb = (void*)Devastator_AimGun_D; break;
+    case DEVTURRET_SDH: cb = (void*)Devastator_AimGun_B; break;
+    case DEVTURRET_SPT: cb = (void*)Devastator_AimGun_C; break;
+    case DEVTURRET_BTM: cb = (void*)Devastator_AimGun_E; shotSpeed = 50.0f; break;
     default: cb = NULL; break;
     }
     if (cb) {
-        Ai_SetupGun(vars->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance, cb, 0,
-                    DevKind(vars)->shotSpeed, shotSpeed, 0);
-        if (vars->kind == 4)
-            vars->shotsLeft = ByDifficulty(a->shots);
+        Ai_SetupGun(wgun->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance, cb, 0,
+                    DevKind(wgun)->shotSpeed, shotSpeed, 0);
+        if (wgun->kind == DEVTURRET_BTM)
+            wgun->shotsLeft = ByDifficulty(a->shots);
     }
-    Ai_SetMode(vars->ai, 1);
+    Ai_SetMode(wgun->ai, SIDE_ENEMY);
 }
 RE_HOOK(0x004BDF56, Devastator_OnAiReset_B);
 
@@ -492,10 +492,10 @@ RE_HOOK(0x004BDF56, Devastator_OnAiReset_B);
 // DevShieldGenInit), mode 1, and `destroyed` cleared.
 __attribute__((noinline)) void __cdecl Devastator_OnTurretAiReset(GameObj* obj, void* vars_, void* user)
 {
-    DevGenVars* vars = obj->mem;
+    WDEV_SHLD_GEN_OBJECT_VARS* vars = obj->data;
     vars->ai->healthIsValue = 1;
     Ai_InitHealth(vars->ai, &((DevShieldGenInit*)user)->health, NULL);
-    Ai_SetMode(vars->ai, 1);
+    Ai_SetMode(vars->ai, SIDE_ENEMY);
     vars->destroyed = 0;
 }
 RE_HOOK(0x004BF9A0, Devastator_OnTurretAiReset);
@@ -507,7 +507,7 @@ RE_HOOK(0x004BF9A0, Devastator_OnTurretAiReset);
 // pair fires weapon 2 (the hull's row of the kind table gives spread and speed). Always returns 0.
 __attribute__((noinline)) s32 __cdecl Devastator_AimGun_A(GameObj* obj)
 {
-    DevTurretVars* vars = obj->mem;
+    WDEV_GUN_OBJECT_VARS* vars = obj->data;
     ObjFrame gunA, gunB;
     HalMatrix m;
     f32 delayA, delayB;
@@ -515,8 +515,8 @@ __attribute__((noinline)) s32 __cdecl Devastator_AimGun_A(GameObj* obj)
     Model_GetLocator(vars->inst, "a_b", 1, &gunB, &m, 1);
     if (AiMove_Lookahead(vars->ai, (ObjBody*)&gunA, 0.5f, 0, &delayA) == 1 &&
         AiMove_Lookahead(vars->ai, (ObjBody*)&gunB, 0.5f, 0, &delayB) == 1) {
-        Ai_FireWeapon(vars->ai, 2, &gunA, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayA);
-        Ai_FireWeapon(vars->ai, 2, &gunB, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayB);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_GREEN, &gunA, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayA);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_GREEN, &gunB, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayB);
         Dev_GunSfx(vars);
         vars->flash = 0.0f;
     }
@@ -527,7 +527,7 @@ RE_HOOK(0x004BE329, Devastator_AimGun_A);
 // 0x004BE4DC: the same for gun kind 2 (its own copies of the node names).
 __attribute__((noinline)) s32 __cdecl Devastator_AimGun_B(GameObj* obj)
 {
-    DevTurretVars* vars = obj->mem;
+    WDEV_GUN_OBJECT_VARS* vars = obj->data;
     ObjFrame gunA, gunB;
     HalMatrix m;
     f32 delayA, delayB;
@@ -535,8 +535,8 @@ __attribute__((noinline)) s32 __cdecl Devastator_AimGun_B(GameObj* obj)
     Model_GetLocator(vars->inst, "a_b", 1, &gunB, &m, 1);
     if (AiMove_Lookahead(vars->ai, (ObjBody*)&gunA, 0.5f, 0, &delayA) == 1 &&
         AiMove_Lookahead(vars->ai, (ObjBody*)&gunB, 0.5f, 0, &delayB) == 1) {
-        Ai_FireWeapon(vars->ai, 2, &gunA, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayA);
-        Ai_FireWeapon(vars->ai, 2, &gunB, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayB);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_GREEN, &gunA, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayA);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_GREEN, &gunB, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delayB);
         Dev_GunSfx(vars);
         vars->flash = 0.0f;
     }
@@ -547,7 +547,7 @@ RE_HOOK(0x004BE4DC, Devastator_AimGun_B);
 // 0x004BE68F: gun kind 3: three barrels "a_b_c" (sub 0..2). Sub 0 and 1 re-arm the aim (Ai_SetGunTarget 1/15 s), sub 2 does not.
 __attribute__((noinline)) s32 __cdecl Devastator_AimGun_C(GameObj* obj, s32 which)
 {
-    DevTurretVars* vars = obj->mem;
+    WDEV_GUN_OBJECT_VARS* vars = obj->data;
     ObjFrame gun;
     f32 delay;
     if (which != 2) {
@@ -557,7 +557,7 @@ __attribute__((noinline)) s32 __cdecl Devastator_AimGun_C(GameObj* obj, s32 whic
         Model_GetLocator(vars->inst, "a_b_c", which, &gun, NULL, 0);
     }
     if (AiMove_Lookahead(vars->ai, (ObjBody*)&gun, 0.5f, 0, &delay) == 1) {
-        Ai_FireWeapon(vars->ai, 2, &gun, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delay);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_GREEN, &gun, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delay);
         Dev_GunSfx(vars);
         vars->flash = 0.0f;
     }
@@ -569,7 +569,7 @@ RE_HOOK(0x004BE68F, Devastator_AimGun_C);
 // leaves the locator frame uninitialised; the AI only calls it with 0 and 1.)
 __attribute__((noinline)) s32 __cdecl Devastator_AimGun_D(GameObj* obj, s32 which)
 {
-    DevTurretVars* vars = obj->mem;
+    WDEV_GUN_OBJECT_VARS* vars = obj->data;
     ObjFrame gun;
     f32 delay;
     if (which == 0) {
@@ -579,7 +579,7 @@ __attribute__((noinline)) s32 __cdecl Devastator_AimGun_D(GameObj* obj, s32 whic
         Model_GetLocator(vars->inst, "a_b", which, &gun, NULL, 0);
     }
     if (AiMove_Lookahead(vars->ai, (ObjBody*)&gun, 0.5f, 0, &delay) == 1) {
-        Ai_FireWeapon(vars->ai, 2, &gun, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delay);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_GREEN, &gun, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delay);
         Dev_GunSfx(vars);
         vars->flash = 0.0f;
     }
@@ -608,10 +608,10 @@ struct DevShellInit {
 // spent), else 0.
 __attribute__((noinline)) s32 __cdecl Devastator_AimGun_E(GameObj* obj)
 {
-    DevTurretVars* vars = obj->mem;
+    WDEV_GUN_OBJECT_VARS* vars = obj->data;
     DevTurretActor* a = vars->actor;
     s32 result = 0;
-    if (a->fireFlag != 0 && g_GameFlags[a->fireFlag] == 0)
+    if (a->fireFlag != 0 && g_ScriptFlags[a->fireFlag] == 0)
         return 0;
     if (a->fireCounter != 0 && g_GameCounters[a->fireCounter] < a->fireCount)
         return 0;
@@ -626,19 +626,19 @@ __attribute__((noinline)) s32 __cdecl Devastator_AimGun_E(GameObj* obj)
     f32 delay;
     if (AiMove_Lookahead(vars->ai, &gun, 0.5f, 0, &delay) == 1) {
         DevShellInit init;
-        init.type = 0;
+        init.type = SHOTMOD_TARGET;
         init.leader = Ai_GetTargetId(vars->ai);
         init.p8 = 0;
         init.life = ((f32)(ByDifficulty(a->shellLife))) * 0.033333335f;
         init.pC = 0;
         init.minusOne = -1.0f;
         init.mode = 0;
-        u16 shot = Ai_FireWeapon(vars->ai, 0xb, &gun.frame, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delay);
+        u16 shot = Ai_FireWeapon(vars->ai, SHOT_AI_MISSILE, &gun.frame, DevKind(vars)->spread, 0, DevKind(vars)->shotSpeed, delay);
         if (a->homing != 0) {
-            msg_SendToList(shot, 10, &init);
-            init.type = 4;
+            msg_SendToList(shot, MSG_MODIFY_SHOT, &init);
+            init.type = SHOTMOD_HOME_DELAY;
             init.f18 = a->shell_b8;
-            msg_SendToList(shot, 10, &init);
+            msg_SendToList(shot, MSG_MODIFY_SHOT, &init);
         }
         Dev_GunSfx(vars);
         vars->shotsLeft = vars->shotsLeft - 1;
@@ -651,9 +651,9 @@ RE_HOOK(0x004BE8A4, Devastator_AimGun_E);
 
 // 0x004BEB1D: turn of a turret toward the target, every frame. With a target in range the aim point (target frame led by the
 // shot speed of the kind, moved by the kind's aim offset * scale, in the turret's local frame) becomes the direction the turret
-// (yaw, pitch) turns to at most dt * trackSpeed degrees; the angles are limited to the kind's limits. Without a target
+// (yaw, pitch) turns to at most dt * TrackingSpeed degrees; the angles are limited to the kind's limits. Without a target
 // the AI target is cleared.
-__attribute__((noinline)) void __cdecl Devastator_UpdateMove(DevTurretVars* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Devastator_UpdateMove(WDEV_GUN_OBJECT_VARS* vars, f32 dt)
 {
     static HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x00600498)));   // (0, 0, 1)
     if (Ai_HasTarget(vars->ai) != 1 || Ai_TargetInRange(vars->ai) != 1) {
@@ -679,8 +679,8 @@ __attribute__((noinline)) void __cdecl Devastator_UpdateMove(DevTurretVars* vars
     f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
     if (!(angle > 0.001f))
         return;
-    if (!(vars->trackSpeed * dt >= angle))   // (also taken for NaN: test ah,1 / je)
-        angle = vars->trackSpeed * dt;
+    if (!(vars->TrackingSpeed * dt >= angle))   // (also taken for NaN: test ah,1 / je)
+        angle = vars->TrackingSpeed * dt;
     HalVec3 axis, target;
     hal_VecCross(&axis, &cur, &dir);
     hal_VecNormalize(&axis);
@@ -835,60 +835,60 @@ RE_HOOK(0x004BAE1B, Devastator_UpdateState);
 // 0x004BC353: handler of the debris chunk. Returns 1.
 s32 __cdecl Devastator_DebrisHandler(GameObj* obj, s16 msg, void* data)
 {
-    DevDebrisVars* vars = obj->mem;
+    DevDebrisVars* debris = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         const ParticleChildMsg* child = data;
         const ParticleEmitter* emitter = child->emitter;
         const Particle* particle = child->particle;
-        vars->inst = Model_CreateInst("debris1");
-        if (vars->inst == NULL)
+        debris->inst = Model_CreateInst("debris1");
+        if (debris->inst == NULL)
             Assert_Fail("debris->inst != NULL", kDevFile, 0x5aa);
-        vars->body.frame.pos.x = emitter->p.pos[0] + particle->pos[0];
-        vars->body.frame.pos.y = emitter->p.pos[1] + particle->pos[1];
-        vars->body.frame.pos.z = emitter->p.pos[2] + particle->pos[2];
-        vars->body.frame.fwd.x = 0.0f;
-        vars->body.frame.fwd.y = 0.0f;
-        vars->body.frame.fwd.z = 1.0f;
-        vars->body.frame.up.x = 0.0f;
-        vars->body.frame.up.y = 1.0f;
-        vars->body.frame.up.z = 0.0f;
-        Rounded(vars->scale) = (f32)(emitter->p.sizeStart) / 256.0f * 0.2f;
-        volatile f32 growth = (f32)(emitter->p.sizeEnd) / 256.0f * 0.2f - vars->scale;
+        debris->body.frame.pos.x = emitter->p.pos[0] + particle->pos[0];
+        debris->body.frame.pos.y = emitter->p.pos[1] + particle->pos[1];
+        debris->body.frame.pos.z = emitter->p.pos[2] + particle->pos[2];
+        debris->body.frame.fwd.x = 0.0f;
+        debris->body.frame.fwd.y = 0.0f;
+        debris->body.frame.fwd.z = 1.0f;
+        debris->body.frame.up.x = 0.0f;
+        debris->body.frame.up.y = 1.0f;
+        debris->body.frame.up.z = 0.0f;
+        Rounded(debris->scale) = (f32)(emitter->p.sizeStart) / 256.0f * 0.2f;
+        volatile f32 growth = (f32)(emitter->p.sizeEnd) / 256.0f * 0.2f - debris->scale;
         if (particle->life > 0.0f || particle->life < 0.0f)   // (zero and NaN take the else branch)
-            vars->growth = growth / particle->life;
+            debris->growth = growth / particle->life;
         else
-            vars->growth = 0.0f;
+            debris->growth = 0.0f;
         f32 len;
         do {
-            vars->axis.x = Obj_RandSigned(64.0f);
-            vars->axis.y = Obj_RandSigned(64.0f);
-            vars->axis.z = Obj_RandSigned(64.0f);
-            len = hal_VecLength(&vars->axis);
+            debris->axis.x = Obj_RandSigned(64.0f);
+            debris->axis.y = Obj_RandSigned(64.0f);
+            debris->axis.z = Obj_RandSigned(64.0f);
+            len = hal_VecLength(&debris->axis);
         } while (!(len > 0.0f || len < 0.0f));
-        hal_VecNormalize(&vars->axis);
-        vars->spin = Obj_RandSigned(0.35555556f);
+        hal_VecNormalize(&debris->axis);
+        debris->spin = Obj_RandSigned(0.35555556f);
         break;
     }
     case MSG_DESTROY:
-        Model_FreeInst(vars->inst);
+        Model_FreeInst(debris->inst);
         break;
     case MSG_DRAW: {
         const ParticleChildMsg* child = data;
         const ParticleEmitter* emitter = child->emitter;
         const Particle* particle = child->particle;
         f32 age = child->age;
-        vars->body.frame.pos.x = emitter->p.pos[0] + particle->pos[0];
-        vars->body.frame.pos.y = emitter->p.pos[1] + particle->pos[1];
-        vars->body.frame.pos.z = emitter->p.pos[2] + particle->pos[2];
+        debris->body.frame.pos.x = emitter->p.pos[0] + particle->pos[0];
+        debris->body.frame.pos.y = emitter->p.pos[1] + particle->pos[1];
+        debris->body.frame.pos.z = emitter->p.pos[2] + particle->pos[2];
         HalQuat q;
-        hal_QuatFromUnitAxisAngle(&q, &vars->axis, vars->spin * age);
-        hal_QuatRotateVector(&q, &vars->body.frame.fwd, &vars->body.frame.fwd);
-        hal_QuatRotateVector(&q, &vars->body.frame.up, &vars->body.frame.up);
-        f32 scale = vars->growth * age + vars->scale;
+        hal_QuatFromUnitAxisAngle(&q, &debris->axis, debris->spin * age);
+        hal_QuatRotateVector(&q, &debris->body.frame.fwd, &debris->body.frame.fwd);
+        hal_QuatRotateVector(&q, &debris->body.frame.up, &debris->body.frame.up);
+        f32 scale = debris->growth * age + debris->scale;
         if (scale > 0.0f || scale < 0.0f) {   // (zero and NaN draw nothing)
-            Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, scale);
-            Model_Draw(child->draw->view, vars->inst, &vars->body.frame, 1.0f);
+            Frame_ToMatrix(&debris->inst->nodes[0].local, &debris->body.frame, scale);
+            Model_Draw(child->draw->view, debris->inst, &debris->body.frame, 1.0f);
         }
         break;
     }
@@ -898,7 +898,6 @@ s32 __cdecl Devastator_DebrisHandler(GameObj* obj, s16 msg, void* data)
 RE_HOOK(0x004BC353, Devastator_DebrisHandler);
 
 void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // src/main/object.c
-#define g_MissionTime RE_GLOBAL(0x00704268, f32)
 
 // 0x004BF9F8: a whirling vortex of water spray under a section of the hull (SplitDebris creates four of them). The frame starts
 // as a copy of the creation data, the velocity is the hull's.
@@ -906,113 +905,113 @@ void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 cle
 // 9 with NOTE_FADE makes it fade.
 s32 __cdecl Devastator_VortexHandler(GameObj* obj, s16 msg, void* data)
 {
-    DevVortexVars* vars = obj->mem;
+    DevVortexVars* vortex = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         const DevVortexInit* init = data;
-        vars = gsys_malloc(sizeof(DevVortexVars), 0);
-        obj->mem = vars;
-        if (obj->mem == NULL)
+        vortex = gsys_malloc(sizeof(DevVortexVars), 0);
+        obj->data = vortex;
+        if (obj->data == NULL)
             Assert_Fail("obj->data != NULL", kDevFile, 0xb61);
         obj->flags |= OBJF_NO_TARGET;
-        vars->inst = Model_CreateInst("vortex");
-        if (vars->inst == NULL)
+        vortex->inst = Model_CreateInst("vortex");
+        if (vortex->inst == NULL)
             Assert_Fail("vortex->inst != NULL", kDevFile, 0xb66);
-        Model_SetDrawFlags(vars->inst, NULL, 0x10000, 0);
-        memcpy(&vars->body, &init->frame, sizeof vars->body);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        volatile f32 modelScale = vars->inst->def->radius;
-        Rounded(vars->modelScale) = modelScale * init->scale[0];
-        Rounded(vars->scale.x) = modelScale * init->scale[0];
-        Rounded(vars->scale.y) = modelScale * init->scale[1];
-        Rounded(vars->scale.z) = modelScale * init->scale[2];
-        Frame_ToMatrixScaled(&vars->inst->nodes[0].local, &vars->body.frame, &vars->scale);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
-        vars->groupNode = List_Insert(g_ObjLists[6], obj);
-        Rounded(vars->radius) = vars->inst->def->sphereScale * modelScale * init->scale[1] * 100.0f;
-        vars->fading = 0;
-        vars->hull = init->owner;
-        vars->hullInst = init->ownerInst;
-        vars->locator = init->locator;
-        vars->spin = 0.0f;
-        vars->soundOn = 1;
-        sndAddEmitterEx(&vars->sound, &vars->body.frame.pos, &vars->body.vel, 10.0f, 0.6f, 0xf, 0x66, 1, 0x78, 0x28);
+        Model_SetDrawFlags(vortex->inst, NULL, HALOBJ_NOFOG, 0);
+        memcpy(&vortex->body, &init->frame, sizeof vortex->body);
+        vortex->body.vel.z = 0.0f;
+        vortex->body.vel.y = 0.0f;
+        vortex->body.vel.x = 0.0f;
+        volatile f32 modelScale = vortex->inst->def->radius;
+        Rounded(vortex->modelScale) = modelScale * init->scale[0];
+        Rounded(vortex->scale.x) = modelScale * init->scale[0];
+        Rounded(vortex->scale.y) = modelScale * init->scale[1];
+        Rounded(vortex->scale.z) = modelScale * init->scale[2];
+        Frame_ToMatrixScaled(&vortex->inst->nodes[0].local, &vortex->body.frame, &vortex->scale);
+        obj->frame = &vortex->body.frame;
+        obj->inst = vortex->inst;
+        vortex->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        vortex->groupNode = List_Insert(g_ObjListIds[OBJLIST_ENEMY_BUILDING], obj);
+        Rounded(vortex->radius) = vortex->inst->def->sphereScale * modelScale * init->scale[1] * 100.0f;
+        vortex->fading = 0;
+        vortex->hull = init->owner;
+        vortex->hullInst = init->ownerInst;
+        vortex->locator = init->locator;
+        vortex->spin = 0.0f;
+        vortex->soundOn = 1;
+        sndAddEmitterEx(&vortex->sound, &vortex->body.frame.pos, &vortex->body.vel, 10.0f, 0.6f, 0xf, 0x66, 1, 0x78, 0x28);
         f32 dims[3];
-        dims[0] = 0.9f * Rounded(vars->modelScale);
-        dims[1] = 0.6f * Rounded(vars->modelScale);
-        dims[2] = 0.9f * Rounded(vars->modelScale);
-        vars->spray = Sfx_AttachWaterSpray(obj->id, dims);
+        dims[0] = 0.9f * Rounded(vortex->modelScale);
+        dims[1] = 0.6f * Rounded(vortex->modelScale);
+        dims[2] = 0.9f * Rounded(vortex->modelScale);
+        vortex->spray = Sfx_AttachWaterSpray(obj->id, dims);
         break;
     }
     case MSG_DESTROY:
-        if (vars->soundOn == 1)
-            sndRemoveEmitter(&vars->sound);
-        Model_FreeInst(vars->inst);
+        if (vortex->soundOn == 1)
+            sndRemoveEmitter(&vortex->sound);
+        Model_FreeInst(vortex->inst);
         break;
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         char name[3];
         name[0] = '0';
-        name[1] = (char)(vars->locator + 0x31);
+        name[1] = (char)(vortex->locator + 0x31);
         name[2] = 0;
-        ModelInst* ownerInst = g_AudioDataStatic ? vars->hullInst : (ModelInst*)Obj_Get(vars->hull)->inst;
-        Model_GetLocator(ownerInst, name, 0, &vars->body.frame, NULL, 0);
-        Rounded(vars->body.frame.up.x) = -Rounded(vars->body.frame.up.x);
-        Rounded(vars->body.frame.up.y) = -Rounded(vars->body.frame.up.y);
-        Rounded(vars->body.frame.up.z) = -Rounded(vars->body.frame.up.z);
-        if (!g_AudioDataStatic) {
-            const ObjBody* ownerFrame = (const ObjBody*)Obj_GetFrame(vars->hull);
-            vars->body.vel.x = ownerFrame->vel.x;
-            vars->body.vel.y = ownerFrame->vel.y;
-            vars->body.vel.z = ownerFrame->vel.z;
+        ModelInst* ownerInst = g_InFrontend ? vortex->hullInst : (ModelInst*)Obj_Get(vortex->hull)->inst;
+        Model_GetLocator(ownerInst, name, 0, &vortex->body.frame, NULL, 0);
+        Rounded(vortex->body.frame.up.x) = -Rounded(vortex->body.frame.up.x);
+        Rounded(vortex->body.frame.up.y) = -Rounded(vortex->body.frame.up.y);
+        Rounded(vortex->body.frame.up.z) = -Rounded(vortex->body.frame.up.z);
+        if (!g_InFrontend) {
+            const ObjBody* ownerFrame = (const ObjBody*)Obj_GetFrame(vortex->hull);
+            vortex->body.vel.x = ownerFrame->vel.x;
+            vortex->body.vel.y = ownerFrame->vel.y;
+            vortex->body.vel.z = ownerFrame->vel.z;
         } else {
-            vars->body.vel.x = 0.0f;
-            vars->body.vel.y = 0.0f;
-            vars->body.vel.z = 0.0f;
+            vortex->body.vel.x = 0.0f;
+            vortex->body.vel.y = 0.0f;
+            vortex->body.vel.z = 0.0f;
         }
-        Rounded(vars->spin) = (f32)crt_fmod((double)Rounded(vars->spin) + 2.0 * Frame_Steps(dt), 360.0);
+        Rounded(vortex->spin) = (f32)crt_fmod((double)Rounded(vortex->spin) + 2.0 * Frame_Steps(dt), 360.0);
         HalQuat q;
-        hal_QuatFromUnitAxisAngle(&q, &vars->body.frame.up, Rounded(vars->spin));
-        hal_QuatRotateVector(&q, &vars->body.frame.fwd, &vars->body.frame.fwd);
-        if (vars->fading == 0) {
-            volatile f32 ground = World_GetHeight(Rounded(vars->body.frame.pos.x), Rounded(vars->body.frame.pos.z), g_HeightCache, NULL);
-            Rounded(vars->scale.y) = (ground - Rounded(vars->body.frame.pos.y) + 0.7f) / Rounded(vars->modelScale);
-            if (g_AudioDataStatic) {
-                double was = (double)Rounded(vars->scale.y);
-                Rounded(vars->scale.y) = (f32)((crt_sin((double)(g_MissionTime * 3.0f)) * 0.30000001192092896 + 2.5) * was);
+        hal_QuatFromUnitAxisAngle(&q, &vortex->body.frame.up, Rounded(vortex->spin));
+        hal_QuatRotateVector(&q, &vortex->body.frame.fwd, &vortex->body.frame.fwd);
+        if (vortex->fading == 0) {
+            volatile f32 ground = World_GetHeight(Rounded(vortex->body.frame.pos.x), Rounded(vortex->body.frame.pos.z), g_HeightCache, NULL);
+            Rounded(vortex->scale.y) = (ground - Rounded(vortex->body.frame.pos.y) + 0.7f) / Rounded(vortex->modelScale);
+            if (g_InFrontend) {
+                double was = (double)Rounded(vortex->scale.y);
+                Rounded(vortex->scale.y) = (f32)((crt_sin((double)(g_MissionTime * 3.0f)) * 0.30000001192092896 + 2.5) * was);
             }
-            if (!(Rounded(vars->scale.y) > 0.0f))
-                Rounded(vars->scale.y) = 0.001f;
+            if (!(Rounded(vortex->scale.y) > 0.0f))
+                Rounded(vortex->scale.y) = 0.001f;
         } else {
-            if (vars->spray != 0xffff) {
-                Obj_Delete(vars->spray);
-                vars->spray = 0xffff;
+            if (vortex->spray != NODE_NIL) {
+                Obj_Delete(vortex->spray);
+                vortex->spray = NODE_NIL;
             }
-            Rounded(vars->scale.y) = Rounded(vars->scale.y) - 3.0f * dt;
-            if (!(Rounded(vars->scale.y) > 0.0f)) {
-                if (!g_AudioDataStatic) {
+            Rounded(vortex->scale.y) = Rounded(vortex->scale.y) - 3.0f * dt;
+            if (!(Rounded(vortex->scale.y) > 0.0f)) {
+                if (!g_InFrontend) {
                     ActorNote note;
                     note.child.id = obj->id;
-                    note.child.what = 2;
+                    note.child.what = DEVCHILD_VORTEX;
                     note.kind = NOTE_CHILD_GONE;
-                    msg_SendToList(vars->hull, 9, &note);
+                    msg_SendToList(vortex->hull, MSG_NOTE, &note);
                 }
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Rounded(vars->radius) = vars->inst->def->sphereScale * Rounded(vars->scale.y);
+        Rounded(vortex->radius) = vortex->inst->def->sphereScale * Rounded(vortex->scale.y);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        ModelInst* inst = vars->inst;
-        Frame_ToMatrixScaled(&inst->nodes[0].local, &vars->body.frame, &vars->scale);
-        if (g_AudioDataStatic) {   // (no drawing: the model is only linked into the view's draw list)
+        ModelInst* inst = vortex->inst;
+        Frame_ToMatrixScaled(&inst->nodes[0].local, &vortex->body.frame, &vortex->scale);
+        if (g_InFrontend) {   // (no drawing: the model is only linked into the view's draw list)
             ModelNode* node = &inst->nodes[0];
             node->drawNext = args->view->root;
             if (node->drawNext != NULL)
@@ -1020,24 +1019,24 @@ s32 __cdecl Devastator_VortexHandler(GameObj* obj, s16 msg, void* data)
             node->drawPrev = NULL;
             args->view->root = (HalNode*)node;
         } else {
-            Model_Draw(args->view, inst, &vars->body.frame, 100.0f);
+            Model_Draw(args->view, inst, &vortex->body.frame, 100.0f);
         }
-        if (vars->soundOn != 0)
-            snd3d_SetEmitter(&vars->sound, &vars->body.frame.pos, &vars->body.vel, 0x78);
+        if (vortex->soundOn != 0)
+            snd3d_SetEmitter(&vortex->sound, &vortex->body.frame.pos, &vortex->body.vel, 0x78);
         break;
     }
-    case 5: {   // MSG_HIT: the vortex is shot down
+    case MSG_HIT: {   // the vortex is shot down
         ObjHitMsg* hit = data;
         if (hit->pos != NULL)
             Fireball_Spawn((HalVec3*)hit->pos, 0.4f);
-        sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 20.0f, 0.4f, 0, 0x2a, 0x78, 0x50);
-        if ((u16)hit->sourceId != 0xffff)
+        sndAddEmitter(NULL, &vortex->body.frame.pos, &vortex->body.vel, 20.0f, 0.4f, 0, 0x2a, 0x78, 0x50);
+        if ((u16)hit->sourceId != NODE_NIL)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 9:
+    case MSG_NOTE:
         if (((ActorNote*)data)->kind == NOTE_FADE)
-            vars->fading = 1;
+            vortex->fading = 1;
         break;
     }
     return 1;
@@ -1049,29 +1048,29 @@ RE_HOOK(0x004BF9F8, Devastator_VortexHandler);
 // 0x004BF142: handler. Returns 1.
 s32 __cdecl Devastator_ShieldGenHandler(GameObj* obj, s16 msg, void* data)
 {
-    DevGenVars* vars = obj->mem;
+    WDEV_SHLD_GEN_OBJECT_VARS* wgen = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         const DevShieldGenInit* init = data;
         if ((obj->flags & OBJF_SMALL_MEM) != 0)
             Assert_Fail("sizeof(WDEV_SHLD_GEN_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kDevFile, 0xa77);
-        vars->inst = Model_CreateInst("shldgen");
-        if (vars->inst == NULL)
+        wgen->inst = Model_CreateInst("shldgen");
+        if (wgen->inst == NULL)
             Assert_Fail("wgen->inst != NULL", kDevFile, 0xa7a);
-        memcpy(&vars->body, &init->frame, sizeof vars->body);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        volatile f32 invScale = 1.0f / vars->inst->def->radius;
-        Rounded(vars->scale) = invScale * init->scale;
-        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
-        vars->groupNode = List_Insert(g_ObjLists[6], obj);
-        Rounded(vars->radius) = vars->inst->def->sphereScale * vars->scale;
-        AiSys_Create(&vars->ai, 0, obj, (void*)Devastator_OnTurretAiReset, (u8*)init);
-        vars->hull = init->owner;
+        memcpy(&wgen->body, &init->frame, sizeof wgen->body);
+        wgen->body.vel.z = 0.0f;
+        wgen->body.vel.y = 0.0f;
+        wgen->body.vel.x = 0.0f;
+        volatile f32 invScale = 1.0f / wgen->inst->def->radius;
+        Rounded(wgen->scale) = invScale * init->scale;
+        Frame_ToMatrix(&wgen->inst->nodes[0].local, &wgen->body.frame, wgen->scale);
+        obj->frame = &wgen->body.frame;
+        obj->inst = wgen->inst;
+        wgen->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        wgen->groupNode = List_Insert(g_ObjListIds[OBJLIST_ENEMY_BUILDING], obj);
+        Rounded(wgen->radius) = wgen->inst->def->sphereScale * wgen->scale;
+        AiSys_Create(&wgen->ai, 0, obj, (void*)Devastator_OnTurretAiReset, (u8*)init);
+        wgen->hull = init->owner;
         ObjFrame* hull = Obj_GetFrame(init->owner);
         HalMatrix hullM, inv;
         f32 rel[9];
@@ -1081,45 +1080,45 @@ s32 __cdecl Devastator_ShieldGenHandler(GameObj* obj, s16 msg, void* data)
         hullM.t.x = 0.0f;
         hal_MtxInverse(&inv, &hullM);
         HalVec3 d;
-        volatile f32 dx = vars->body.frame.pos.x - hull->pos.x;
-        volatile f32 dy = vars->body.frame.pos.y - hull->pos.y;
-        volatile f32 dz = vars->body.frame.pos.z - hull->pos.z;
+        volatile f32 dx = wgen->body.frame.pos.x - hull->pos.x;
+        volatile f32 dy = wgen->body.frame.pos.y - hull->pos.y;
+        volatile f32 dz = wgen->body.frame.pos.z - hull->pos.z;
         d.x = dx; d.y = dy; d.z = dz;
         hal_MtxTransformPoint(&inv, &d, (HalVec3*)(rel + 0));
-        hal_MtxTransformPoint(&inv, &vars->body.frame.fwd, (HalVec3*)(rel + 3));
-        hal_MtxTransformPoint(&inv, &vars->body.frame.up, (HalVec3*)(rel + 6));
-        Frame_ToMatrix(&vars->onHull, (ObjFrame*)rel, 1.0f);
-        vars->soundOn = 1;
-        sndAddEmitterEx(&vars->sound, &vars->body.frame.pos, &vars->body.vel, 18.0f, 0.6f, 7, 0x66, 1, 0x7d, 0x50);
+        hal_MtxTransformPoint(&inv, &wgen->body.frame.fwd, (HalVec3*)(rel + 3));
+        hal_MtxTransformPoint(&inv, &wgen->body.frame.up, (HalVec3*)(rel + 6));
+        Frame_ToMatrix(&wgen->onHull, (ObjFrame*)rel, 1.0f);
+        wgen->soundOn = 1;
+        sndAddEmitterEx(&wgen->sound, &wgen->body.frame.pos, &wgen->body.vel, 18.0f, 0.6f, 7, 0x66, 1, 0x7d, 0x50);
         break;
     }
     case MSG_DESTROY:
-        if (vars->soundOn == 1)
-            sndRemoveEmitter(&vars->sound);
-        AiSys_Destroy(&vars->ai);
-        Model_FreeInst(vars->inst);
+        if (wgen->soundOn == 1)
+            sndRemoveEmitter(&wgen->sound);
+        AiSys_Destroy(&wgen->ai);
+        Model_FreeInst(wgen->inst);
         break;
     case MSG_UPDATE: {
-        const ObjBody* hull = (const ObjBody*)Obj_GetFrame(vars->hull);
+        const ObjBody* hull = (const ObjBody*)Obj_GetFrame(wgen->hull);
         HalMatrix hullM, world;
         Frame_ToMatrix(&hullM, (ObjFrame*)&hull->frame, 1.0f);
-        hal_MtxMul(&hullM, &vars->onHull, &world);
-        Frame_FromMatrix(&vars->body.frame, &world);
-        vars->body.vel.x = hull->vel.x;
-        vars->body.vel.y = hull->vel.y;
-        vars->body.vel.z = hull->vel.z;
-        if ((s16)vars->destroyed != 1) {   // intact (or any other state): the AI record is deleted if it owns the object
-            Ai_DeleteIfOwned(vars->ai);
+        hal_MtxMul(&hullM, &wgen->onHull, &world);
+        Frame_FromMatrix(&wgen->body.frame, &world);
+        wgen->body.vel.x = hull->vel.x;
+        wgen->body.vel.y = hull->vel.y;
+        wgen->body.vel.z = hull->vel.z;
+        if ((s16)wgen->destroyed != 1) {   // intact (or any other state): the AI record is deleted if it owns the object
+            Ai_DeleteIfOwned(wgen->ai);
             break;
         }
         // destroyed: a burst of debris, two flashes and a fireball, then the object is gone
         s32 pieces = crt_rand() % 3 + 7;
         for (s32 i = 0; i < pieces; i++) {
             HalVec3 p, v;
-            Sfx_RandomConeDir(&p, &v, vars->radius / 3.0f, 0x3c, 0, 0);
-            p.x = p.x + vars->body.frame.pos.x;
-            p.y = p.y + vars->body.frame.pos.y;
-            p.z = p.z + vars->body.frame.pos.z;
+            Sfx_RandomConeDir(&p, &v, wgen->radius / 3.0f, 0x3c, 0, 0);
+            p.x = p.x + wgen->body.frame.pos.x;
+            p.y = p.y + wgen->body.frame.pos.y;
+            p.z = p.z + wgen->body.frame.pos.z;
             Sfx_RandomRange(&v.x, 1.5f, 3.0f);
             f32 scale = (f32)(crt_fabs(((f32)((crt_rand() & 0x7f) - 64.0f)) / 320.0) + 0.20000000298023224);
             f32 life = (f32)(crt_fabs(((f32)((crt_rand() & 0x7f) - 64.0f)) / 64.0) + 1.5);
@@ -1127,48 +1126,48 @@ s32 __cdecl Devastator_ShieldGenHandler(GameObj* obj, s16 msg, void* data)
             Sfx_SpawnDebris(&p, &v, spin, life, scale);
             Sfx_SpawnSmokePuff(&p, 0.1f, 2.0f);
         }
-        Sfx_SpawnExplosionFlash(2, &vars->body.frame.pos, NULL, NULL, vars->scale * 25.0f, vars->scale * 30.0f, 1.0f, 1.0f);
-        Sfx_SpawnExplosionFlash(3, &vars->body.frame.pos, NULL, NULL, vars->scale * 22.0f, vars->scale * 34.0f, 1.0f, 0.8f);
-        Explosion_Spawn(&vars->body.frame.pos, vars->radius * 4.0f);
-        sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 24.0f, 0.7f, 0, 0x22, 0x7f, 0x50);
+        Sfx_SpawnExplosionFlash(2, &wgen->body.frame.pos, NULL, NULL, wgen->scale * 25.0f, wgen->scale * 30.0f, 1.0f, 1.0f);
+        Sfx_SpawnExplosionFlash(3, &wgen->body.frame.pos, NULL, NULL, wgen->scale * 22.0f, wgen->scale * 34.0f, 1.0f, 0.8f);
+        Explosion_Spawn(&wgen->body.frame.pos, wgen->radius * 4.0f);
+        sndAddEmitter(NULL, &wgen->body.frame.pos, &wgen->body.vel, 24.0f, 0.7f, 0, 0x22, 0x7f, 0x50);
         Obj_Delete(obj->id);
         return 1;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        ModelInst* inst = vars->inst;
-        Frame_ToMatrix(&inst->nodes[0].local, &vars->body.frame, vars->scale);
-        Model_Draw(args->view, inst, &vars->body.frame, vars->radius);
-        if (vars->soundOn != 0)
-            snd3d_SetEmitter(&vars->sound, &vars->body.frame.pos, &vars->body.vel, 0x7d);
+        ModelInst* inst = wgen->inst;
+        Frame_ToMatrix(&inst->nodes[0].local, &wgen->body.frame, wgen->scale);
+        Model_Draw(args->view, inst, &wgen->body.frame, wgen->radius);
+        if (wgen->soundOn != 0)
+            snd3d_SetEmitter(&wgen->sound, &wgen->body.frame.pos, &wgen->body.vel, 0x7d);
         break;
     }
     case MSG_HIT: {   // data = ObjHitMsg
         ObjHitMsg* hit = data;
-        if (!(hit->type == 7 && Ai_GetHealth(vars->ai) < 0)) {
+        if (!(hit->type == SHOT_NONE && Ai_GetHealth(wgen->ai) < 0)) {
             Sfx_SpawnImpactByType((u8*)hit);
-            sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 20.0f, 0.4f, 0, 0x2a, 0x78, 0x3c);
-            if (!(Ai_SubHealth(vars->ai, hit->damage) > 0)) {
-                vars->destroyed = 1;
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->groupNode, obj);
-                List_Insert(g_ObjLists[10], obj);
+            sndAddEmitter(NULL, &wgen->body.frame.pos, &wgen->body.vel, 20.0f, 0.4f, 0, 0x2a, 0x78, 0x3c);
+            if (!(Ai_SubHealth(wgen->ai, hit->damage) > 0)) {
+                wgen->destroyed = 1;
+                Node_Remove(wgen->objNode, obj);
+                Node_Remove(wgen->groupNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
                 Obj_SetFlag10(obj);
                 ActorNote note;
                 note.child.id = obj->id;
-                note.child.what = 1;
+                note.child.what = DEVCHILD_GENERATOR;
                 note.kind = NOTE_CHILD_GONE;
-                msg_SendToList(vars->hull, 9, &note);
-                if (vars->soundOn == 1)
-                    sndRemoveEmitter(&vars->sound);
-                vars->soundOn = 0;
+                msg_SendToList(wgen->hull, MSG_NOTE, &note);
+                if (wgen->soundOn == 1)
+                    sndRemoveEmitter(&wgen->sound);
+                wgen->soundOn = 0;
             }
         }
-        if ((u16)hit->sourceId != 0xffff)
+        if ((u16)hit->sourceId != NODE_NIL)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
     }
@@ -1202,78 +1201,78 @@ struct DevShieldFxInit {
 RE_LAYOUT32(DevShieldFxInit, 0x44);
 
 // 0x004B8B6C: sets up the four sections of the hull. For each of the vortex locators "01".."04" of the hull model (the frontend
-// model arg2 when g_AudioDataStatic is set) a water vortex is created (frame of the locator with the up vector turned over) and
-// sent an update of 1/30 s. In the frontend that is all. In the game its id is kept in vortex[i], an attachment is created that
+// model arg2 when g_InFrontend is set) a water vortex is created (frame of the locator with the up vector turned over) and
+// sent an update of 1/30 s. In the frontend that is all. In the game its id is kept in VortexIDs[i], an attachment is created that
 // follows the hull (section[i]), the locator point is stored in the hull's frame (corner[i], through the inverse of the hull
 // matrix without translation) and a shield glow "wshld<i+1>" is created at the locator (shieldGlow[i]); oldVortex[i] and piece[i]
 // are cleared to 0xffff. The asserts on the created ids only log; the following code runs with 0xffff anyway.
-__attribute__((noinline)) void __cdecl Devastator_SplitDebris(DevVars* vars, void* arg2)
+__attribute__((noinline)) void __cdecl Devastator_SplitDebris(DevVars* wdev, void* arg2)
 {
     f32 dt = 0.033333335f;   // 0x3d088889: the update message data
     DevVortexInit vortex;
     char name[16];
-    if (!g_AudioDataStatic) {
-        Rounded(vortex.scale[0]) = vars->actor->scale.x * 100.0f;
-        Rounded(vortex.scale[1]) = vars->actor->scale.x * 100.0f;
-        Rounded(vortex.scale[2]) = vars->actor->scale.x * 100.0f;
-        vortex.owner = vars->ai->objId;
+    if (!g_InFrontend) {
+        Rounded(vortex.scale[0]) = wdev->actor->scale.x * 100.0f;
+        Rounded(vortex.scale[1]) = wdev->actor->scale.x * 100.0f;
+        Rounded(vortex.scale[2]) = wdev->actor->scale.x * 100.0f;
+        vortex.owner = wdev->ai->MyID;
     } else {
         vortex.scale[0] = 5.0f;
         vortex.scale[1] = 5.0f;
         vortex.scale[2] = 5.0f;
-        vortex.owner = 0xffff;
+        vortex.owner = NODE_NIL;
         vortex.ownerInst = (ModelInst*)arg2;
     }
     for (s32 i = 0; i < 4; i++) {
         name[0] = '0';
         name[1] = (char)(i + 0x31);
         name[2] = 0;
-        ModelInst* inst = g_AudioDataStatic ? (ModelInst*)arg2 : vars->inst;
+        ModelInst* inst = g_InFrontend ? (ModelInst*)arg2 : wdev->inst;
         Model_GetLocator(inst, name, 0, &vortex.frame, NULL, 0);
         vortex.frame.up.x = -vortex.frame.up.x;
         vortex.frame.up.y = -vortex.frame.up.y;
         vortex.frame.up.z = -vortex.frame.up.z;
         vortex.locator = (s16)i;
-        if (!g_AudioDataStatic) {
-            vars->vortex[i] = Obj_Create((void*)Devastator_VortexHandler, &vortex, OBJF_NO_MEM,
-                                                          Obj_Get(vars->ai->objId)->priority + 1);
-            if (vars->vortex[i] == 0xffff)
+        if (!g_InFrontend) {
+            wdev->VortexIDs[i] = Obj_Create((void*)Devastator_VortexHandler, &vortex, OBJF_NO_MEM,
+                                                          Obj_Get(wdev->ai->MyID)->priority + 1);
+            if (wdev->VortexIDs[i] == NODE_NIL)
                 Assert_Fail("wdev->VortexIDs[i] != NODE_NIL", kDevFile, 0x3c5);
-            msg_SendToList(vars->vortex[i], 3, &dt);
-            vars->oldVortex[i] = 0xffff;
+            msg_SendToList(wdev->VortexIDs[i], MSG_UPDATE, &dt);
+            wdev->oldVortex[i] = NODE_NIL;
         } else {
             u16 tmp = Obj_Create((void*)Devastator_VortexHandler, &vortex, OBJF_NO_MEM, 0x56);
-            if (tmp == 0xffff)
+            if (tmp == NODE_NIL)
                 Assert_Fail("tmp != NODE_NIL", kDevFile, 0x3cd);
-            msg_SendToList(tmp, 3, &dt);
+            msg_SendToList(tmp, MSG_UPDATE, &dt);
         }
-        if (!g_AudioDataStatic) {
+        if (!g_InFrontend) {
             Rounded(vortex.frame.pos.y) = vortex.frame.pos.y - 0.25f * Rounded(vortex.scale[1]);
-            vars->section[i] = Attach_CreateRelative(vars->ai->objId, &vortex.frame);
+            wdev->section[i] = Attach_CreateRelative(wdev->ai->MyID, &vortex.frame);
             HalMatrix hullM, inv;
-            Frame_ToMatrix(&hullM, &vars->body.frame, 1.0f);
+            Frame_ToMatrix(&hullM, &wdev->body.frame, 1.0f);
             hullM.t.z = 0.0f;   // (the translation row is cleared: a pure rotation)
             hullM.t.y = 0.0f;
             hullM.t.x = 0.0f;
             hal_MtxInverse(&inv, &hullM);
             HalVec3 d;
-            d.x = vortex.frame.pos.x - vars->body.frame.pos.x;
-            d.y = Rounded(vortex.frame.pos.y) - vars->body.frame.pos.y;
-            d.z = vortex.frame.pos.z - vars->body.frame.pos.z;
-            hal_MtxTransformPoint(&inv, &d, &vars->corner[i]);
+            d.x = vortex.frame.pos.x - wdev->body.frame.pos.x;
+            d.y = Rounded(vortex.frame.pos.y) - wdev->body.frame.pos.y;
+            d.z = vortex.frame.pos.z - wdev->body.frame.pos.z;
+            hal_MtxTransformPoint(&inv, &d, &wdev->corner[i]);
             DevShieldFxInit fx;
-            Rounded(fx.size[0]) = vars->actor->scale.x * 100.0f;
-            Rounded(fx.size[1]) = vars->actor->scale.y * 100.0f;
-            Rounded(fx.size[2]) = vars->actor->scale.z * 100.0f;
-            fx.owner = vars->ai->objId;
+            Rounded(fx.size[0]) = wdev->actor->scale.x * 100.0f;
+            Rounded(fx.size[1]) = wdev->actor->scale.y * 100.0f;
+            Rounded(fx.size[2]) = wdev->actor->scale.z * 100.0f;
+            fx.owner = wdev->ai->MyID;
             fx.name = name;
             Dev_sprintf(name, "wshld%d", i + 1);
             memcpy(&fx, &vortex, 0x30);   // (12 dwords, the unset velocity included)
             fx.frame.pos.y = 0.08f * Rounded(fx.size[1]) + fx.frame.pos.y;
-            vars->shieldGlow[i] = Obj_Create((void*)Shield_FxHandler, &fx, OBJF_NO_MEM,
-                                                          Obj_Get(vars->ai->objId)->priority + 1);
-            msg_SendToList(vars->shieldGlow[i], 3, &dt);
-            vars->piece[i] = 0xffff;
+            wdev->shieldGlow[i] = Obj_Create((void*)Shield_FxHandler, &fx, OBJF_NO_MEM,
+                                                          Obj_Get(wdev->ai->MyID)->priority + 1);
+            msg_SendToList(wdev->shieldGlow[i], MSG_UPDATE, &dt);
+            wdev->piece[i] = NODE_NIL;
         }
     }
 }
@@ -1282,14 +1281,14 @@ RE_HOOK(0x004B8B6C, Devastator_SplitDebris);
 // 0x004BA75E: creates the turrets and the shield generator on the hull from its locators. The five actor records named in the actor's
 // turretNames must all exist (Actor_Find), otherwise nothing is made. Every locator group whose name
 // starts "spt", "btm", "sdh", "tpt" or "btg" gets a turret (kind 3, 4, 2, 0, 1) that is sent an update of 1/30 s and
-// remembered in turrets[numTurrets++] (the assert on the count of 0x20 only logs); then the "shld" locator gets the shield
-// generator (its id in `generator`, asserted). Original oddities: the result of Model_GetLocator is ignored, and a failed Obj_Create is
+// remembered in turrets[NumChildren++] (the assert on the count of 0x20 only logs); then the "shld" locator gets the shield
+// generator (its id in `GeneratorID`, asserted). Original oddities: the result of Model_GetLocator is ignored, and a failed Obj_Create is
 // skipped for the turrets but only asserted for the generator.
-__attribute__((noinline)) void __cdecl Devastator_UpdateGroundTargets(DevVars* vars)
+__attribute__((noinline)) void __cdecl Devastator_UpdateGroundTargets(DevVars* wdev)
 {
     f32 dt = 0.033333335f;
     DevTurretInit turret;
-    DevActor* a = vars->actor;
+    DevActor* a = wdev->actor;
     turret.scale = a->scale.x;
     void* found[5];
     found[0] = Actor_Find((const char*)((const u8*)a + a->turretNames[0]));
@@ -1297,31 +1296,31 @@ __attribute__((noinline)) void __cdecl Devastator_UpdateGroundTargets(DevVars* v
     found[2] = Actor_Find((const char*)((const u8*)a + a->turretNames[2]));
     found[3] = Actor_Find((const char*)((const u8*)a + a->turretNames[3]));
     found[4] = Actor_Find((const char*)((const u8*)a + a->turretNames[4]));
-    turret.owner = vars->ai->objId;
+    turret.owner = wdev->ai->MyID;
     for (s32 i = 0; i < 5; i++) {
         if (found[i] == NULL)
             return;
     }
-    vars->numTurrets = 0;
+    wdev->NumChildren = 0;
     struct { char name[6]; u16 count; void* next; } iter;
-    for (u8 more = Dev_LocatorIterFirst(vars->inst, &iter); more; more = Dev_LocatorIterNext(&iter)) {
-        Model_GetLocator(vars->inst, (char*)&iter, 0, &turret.frame, NULL, 0);
+    for (u8 more = Dev_LocatorIterFirst(wdev->inst, &iter); more; more = Dev_LocatorIterNext(&iter)) {
+        Model_GetLocator(wdev->inst, (char*)&iter, 0, &turret.frame, NULL, 0);
         u16 id;
         s32 slot;
-        if (iter.name[0] == 's' && iter.name[1] == 'p' && iter.name[2] == 't') { turret.kind = 3; slot = 4; }
-        else if (iter.name[0] == 'b' && iter.name[1] == 't' && iter.name[2] == 'm') { turret.kind = 4; slot = 3; }
-        else if (iter.name[0] == 's' && iter.name[1] == 'd' && iter.name[2] == 'h') { turret.kind = 2; slot = 1; }
-        else if (iter.name[0] == 't' && iter.name[1] == 'p' && iter.name[2] == 't') { turret.kind = 0; slot = 0; }
-        else if (iter.name[0] == 'b' && iter.name[1] == 't' && iter.name[2] == 'g') { turret.kind = 1; slot = 2; }
+        if (iter.name[0] == 's' && iter.name[1] == 'p' && iter.name[2] == 't') { turret.kind = DEVTURRET_SPT; slot = 4; }
+        else if (iter.name[0] == 'b' && iter.name[1] == 't' && iter.name[2] == 'm') { turret.kind = DEVTURRET_BTM; slot = 3; }
+        else if (iter.name[0] == 's' && iter.name[1] == 'd' && iter.name[2] == 'h') { turret.kind = DEVTURRET_SDH; slot = 1; }
+        else if (iter.name[0] == 't' && iter.name[1] == 'p' && iter.name[2] == 't') { turret.kind = DEVTURRET_TPT; slot = 0; }
+        else if (iter.name[0] == 'b' && iter.name[1] == 't' && iter.name[2] == 'g') { turret.kind = DEVTURRET_BTG; slot = 2; }
         else
             continue;
         turret.actor = found[slot];
-        id = Obj_Create((void*)Devastator_TurretHandler, &turret, OBJF_EXT_MEM, Obj_Get(vars->ai->objId)->priority + 1);
-        if (id != 0xffff) {
-            msg_SendToList(id, 3, &dt);
-            vars->turrets[vars->numTurrets] = id;
-            vars->numTurrets = vars->numTurrets + 1;
-            if (vars->numTurrets >= 0x20)
+        id = Obj_Create((void*)Devastator_TurretHandler, &turret, OBJF_EXT_MEM, Obj_Get(wdev->ai->MyID)->priority + 1);
+        if (id != NODE_NIL) {
+            msg_SendToList(id, MSG_UPDATE, &dt);
+            wdev->turrets[wdev->NumChildren] = id;
+            wdev->NumChildren = wdev->NumChildren + 1;
+            if (wdev->NumChildren >= MAX_CHILD_OBJECTS)
                 Assert_Fail("wdev->NumChildren < MAX_CHILD_OBJECTS", kDevFile, 0x371);
         }
     }
@@ -1329,13 +1328,13 @@ __attribute__((noinline)) void __cdecl Devastator_UpdateGroundTargets(DevVars* v
     gen.health = a->genHealth;
     memcpy(gen.unused, &a->genDestroyed, sizeof gen.unused);
     gen.scale = a->scale.x;
-    gen.owner = vars->ai->objId;
-    Model_GetLocator(vars->inst, "shld", 0, &gen.frame, NULL, 0);
-    vars->generator = Obj_Create((void*)Devastator_ShieldGenHandler, &gen, OBJF_EXT_MEM,
-                                          Obj_Get(vars->ai->objId)->priority + 1);
-    if (vars->generator == 0xffff)
+    gen.owner = wdev->ai->MyID;
+    Model_GetLocator(wdev->inst, "shld", 0, &gen.frame, NULL, 0);
+    wdev->GeneratorID = Obj_Create((void*)Devastator_ShieldGenHandler, &gen, OBJF_EXT_MEM,
+                                          Obj_Get(wdev->ai->MyID)->priority + 1);
+    if (wdev->GeneratorID == NODE_NIL)
         Assert_Fail("wdev->GeneratorID != NODE_NIL", kDevFile, 0x37b);
-    msg_SendToList(vars->generator, 3, &dt);
+    msg_SendToList(wdev->GeneratorID, MSG_UPDATE, &dt);
 }
 RE_HOOK(0x004BA75E, Devastator_UpdateGroundTargets);
 
@@ -1349,18 +1348,18 @@ RE_HOOK(0x004BA75E, Devastator_UpdateGroundTargets);
 // The asserts only log. A hit without a position does nothing but still deletes the shot.
 s32 __cdecl Devastator_Handler(GameObj* obj, s16 msg, void* data)
 {
-    DevVars* vars = obj->mem;
+    DevVars* wdev = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         DevActor* a = data;
-        obj->mem = gsys_malloc(sizeof(DevVars), 0);
-        vars = obj->mem;
-        if (obj->mem == NULL)
+        obj->data = gsys_malloc(sizeof(DevVars), 0);
+        wdev = obj->data;
+        if (obj->data == NULL)
             Assert_Fail("obj->data", kDevFile, 0x6ae);
         obj->flags |= OBJF_NO_TARGET;
-        vars->actor = a;
-        vars->inst = Model_CreateInst("wrld_dvstr");
-        if (vars->inst == NULL)
+        wdev->actor = a;
+        wdev->inst = Model_CreateInst("wrld_dvstr");
+        if (wdev->inst == NULL)
             Assert_Fail("wdev->inst != NULL", kDevFile, 0x6b7);
         if (g_DevastatorLevelState == 0) {
             g_DevastatorLevelState = 1;
@@ -1369,214 +1368,214 @@ s32 __cdecl Devastator_Handler(GameObj* obj, s16 msg, void* data)
             Dev_TexAnim_Add("vacuum", 0xa0, 0x10, 25.0f, 1);
             Dev_TexAnim_Add("vacuum", 0xb0, 0x10, 25.0f, 1);
         }
-        vars->body.frame.pos.x = a->hdr.pos.x;
-        vars->body.frame.pos.y = a->hdr.pos.y;
-        vars->body.frame.pos.z = a->hdr.pos.z;
-        Frame_SetRotation(&vars->body.frame, a->hdr.euler.x, a->hdr.euler.y, a->hdr.euler.z);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        volatile f32 inv = 1.0f / vars->inst->def->radius;
-        vars->scale = inv * a->scale.x;
-        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        wdev->body.frame.pos.x = a->hdr.pos.x;
+        wdev->body.frame.pos.y = a->hdr.pos.y;
+        wdev->body.frame.pos.z = a->hdr.pos.z;
+        Frame_SetRotation(&wdev->body.frame, a->hdr.euler.x, a->hdr.euler.y, a->hdr.euler.z);
+        wdev->body.vel.z = 0.0f;
+        wdev->body.vel.y = 0.0f;
+        wdev->body.vel.x = 0.0f;
+        volatile f32 inv = 1.0f / wdev->inst->def->radius;
+        wdev->scale = inv * a->scale.x;
+        HalMatrix* mtx = &wdev->inst->nodes[0].local;
         hal_MtxSetScale(mtx, inv * a->scale.x, inv * a->scale.y, inv * a->scale.z);
         hal_MtxRotateX(mtx, a->hdr.euler.x);
         hal_MtxRotateY(mtx, a->hdr.euler.y);
         hal_MtxRotateZ(mtx, a->hdr.euler.z);
-        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
-        vars->sideNode = List_Insert(g_ObjLists[0x19 - (a->side != 1)], obj);
-        vars->groupNode = List_Insert(g_ObjLists[5], obj);
+        hal_MtxAddTranslation(mtx, wdev->body.frame.pos.x, wdev->body.frame.pos.y, wdev->body.frame.pos.z);
+        obj->frame = &wdev->body.frame;
+        obj->inst = wdev->inst;
+        wdev->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        wdev->sideNode = List_Insert(g_ObjListIds[OBJLIST_RADAR_SHUTTLE(a->side)], obj);
+        wdev->groupNode = List_Insert(g_ObjListIds[OBJLIST_ENEMY_AIR], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[0xd - (a->side != 1)], obj);
+            wdev->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(a->side)], obj);
         else
-            vars->radarNode = 0xffff;
-        vars->radius = vars->inst->def->sphereScale * vars->scale;
-        vars->farTicks = 0;
-        AiSys_Create(&vars->ai, 0, obj, (void*)Devastator_OnAiReset_A, NULL);
-        Devastator_UpdateGroundTargets(vars);
-        Devastator_SplitDebris(vars, NULL);
+            wdev->radarNode = NODE_NIL;
+        wdev->radius = wdev->inst->def->sphereScale * wdev->scale;
+        wdev->farTicks = 0;
+        AiSys_Create(&wdev->ai, 0, obj, (void*)Devastator_OnAiReset_A, NULL);
+        Devastator_UpdateGroundTargets(wdev);
+        Devastator_SplitDebris(wdev, NULL);
         const char* pathName = (const char*)a + a->pathName;
         if (pathName[0] != '-') {
-            u8* link = Actor_Find(pathName);
-            if (link == NULL)
+            u8* Spline = Actor_Find(pathName);
+            if (Spline == NULL)
                 Assert_Fail("Spline != NULL", kDevFile, 0x6f0);
-            AiMove_StartPathA(vars->ai, link, a->moveSpeed, a->pathStart, a->pathLiftDist, a->pathLiftRoll, 0);
-            AiMove_SetVar40(vars->ai, a->path_a0);
-            AiMove_SetFlags(vars->ai, MOVEF_GROUND, 0);
+            AiMove_StartPathA(wdev->ai, Spline, a->moveSpeed, a->pathStart, a->pathLiftDist, a->pathLiftRoll, 0);
+            AiMove_SetVar40(wdev->ai, a->path_a0);
+            AiMove_SetFlags(wdev->ai, MOVEF_GROUND, 0);
         }
-        vars->engineSoundOn = 1;
-        sndAddEmitterEx(&vars->engineSound, &vars->body.frame.pos, &vars->body.vel, 34.0f, 0.8f, 7, 0x38, 1, 0x7f, 0x50);
-        vars->vacuumSoundOn = 1;
-        sndAddEmitterEx(&vars->vacuumSound, &vars->body.frame.pos, &vars->body.vel, 14.0f, 0.6f, 7, 0x14, 1, 0x78, 0x28);
-        Sfx_AttachCraftGlows(&vars->glows, vars->inst);
+        wdev->engineSoundOn = 1;
+        sndAddEmitterEx(&wdev->engineSound, &wdev->body.frame.pos, &wdev->body.vel, 34.0f, 0.8f, 7, 0x38, 1, 0x7f, 0x50);
+        wdev->vacuumSoundOn = 1;
+        sndAddEmitterEx(&wdev->vacuumSound, &wdev->body.frame.pos, &wdev->body.vel, 14.0f, 0.6f, 7, 0x14, 1, 0x78, 0x28);
+        Sfx_AttachCraftGlows(&wdev->glows, wdev->inst);
         break;
     }
     case MSG_DESTROY: {
-        for (s32 i = 0; i < vars->numTurrets; i++) {
-            if (vars->turrets[i] != 0xffff)
-                Obj_Delete(vars->turrets[i]);
+        for (s32 i = 0; i < wdev->NumChildren; i++) {
+            if (wdev->turrets[i] != NODE_NIL)
+                Obj_Delete(wdev->turrets[i]);
         }
         for (s32 i = 0; i < 4; i++) {
-            if (vars->shieldGlow[i] != 0xffff)
-                Obj_Delete(vars->shieldGlow[i]);
-            if (vars->vortex[i] != 0xffff)
-                Obj_Delete(vars->vortex[i]);
+            if (wdev->shieldGlow[i] != NODE_NIL)
+                Obj_Delete(wdev->shieldGlow[i]);
+            if (wdev->VortexIDs[i] != NODE_NIL)
+                Obj_Delete(wdev->VortexIDs[i]);
         }
-        if (vars->generator != 0xffff)
-            Obj_Delete(vars->generator);
-        if (vars->engineSoundOn == 1)
-            sndRemoveEmitter(&vars->engineSound);
-        if (vars->vacuumSoundOn == 1)
-            sndRemoveEmitter(&vars->vacuumSound);
-        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, vars->actor, 0, &vars->actor->destroyed.counter);
-        AiSys_Destroy(&vars->ai);
-        Sfx_FreeGlows(&vars->glows);
-        Model_FreeInst(vars->inst);
+        if (wdev->GeneratorID != NODE_NIL)
+            Obj_Delete(wdev->GeneratorID);
+        if (wdev->engineSoundOn == 1)
+            sndRemoveEmitter(&wdev->engineSound);
+        if (wdev->vacuumSoundOn == 1)
+            sndRemoveEmitter(&wdev->vacuumSound);
+        Ai_OnDestroyed(wdev->ai, Ai_GetHealth(wdev->ai) <= 0, wdev->actor, 0, &wdev->actor->destroyed.counter);
+        AiSys_Destroy(&wdev->ai);
+        Sfx_FreeGlows(&wdev->glows);
+        Model_FreeInst(wdev->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        DevActor* a = vars->actor;
-        switch ((s32)vars->state) {
-        case 0:
-            vars->state = 1;
+        DevActor* a = wdev->actor;
+        switch ((s32)wdev->state) {
+        case DEV_NEW:
+            wdev->state = DEV_FLYING;
             // fall through
-        case 1:
-            L3d_CheckZone(&vars->body, dt, a->zones);
-            AiMove_Update(vars->ai, dt);
-            if (vars->ai->moveMode == 0)
-                Frame_SetRotation(&vars->body.frame, a->hdr.euler.x, a->hdr.euler.y, a->hdr.euler.z);
-            vars->flown = vars->body;
-            Devastator_UpdateState(vars, dt);
-            Devastator_UpdateSpin(vars, dt);
-            Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
-            Devastator_SpawnEffects_C(vars);
-            Devastator_UpdateVacuumPull(vars);   // (the original also pushes dt, which the callee ignores)
-            if (vars->breaksUp != 0) {
+        case DEV_FLYING:
+            L3d_CheckZone(&wdev->body, dt, a->zones);
+            AiMove_Update(wdev->ai, dt);
+            if (wdev->ai->moveMode == AIMOVE_NONE)
+                Frame_SetRotation(&wdev->body.frame, a->hdr.euler.x, a->hdr.euler.y, a->hdr.euler.z);
+            wdev->flown = wdev->body;
+            Devastator_UpdateState(wdev, dt);
+            Devastator_UpdateSpin(wdev, dt);
+            Frame_ToMatrix(&wdev->inst->nodes[0].local, &wdev->body.frame, wdev->scale);
+            Devastator_SpawnEffects_C(wdev);
+            Devastator_UpdateVacuumPull(wdev);   // (the original also pushes dt, which the callee ignores)
+            if (wdev->breaksUp != 0) {
                 // the hull breaks apart: the vortices are told, the state goes to 2
                 ActorNote note;
                 note.kind = NOTE_FADE;
                 note.child.id = obj->id;
                 note.child.what = 0;
                 for (s32 i = 0; i < 4; i++) {
-                    if (vars->vortex[i] != 0xffff) {
-                        msg_SendToList(vars->vortex[i], 9, &note);
-                        vars->vortex[i] = 0xffff;
+                    if (wdev->VortexIDs[i] != NODE_NIL) {
+                        msg_SendToList(wdev->VortexIDs[i], MSG_NOTE, &note);
+                        wdev->VortexIDs[i] = NODE_NIL;
                     }
                 }
-                vars->state = 2;
-                if (vars->vacuumSoundOn == 1) {
-                    vars->vacuumSoundOn = 0;
-                    sndRemoveEmitter(&vars->vacuumSound);
+                wdev->state = DEV_FALLING;
+                if (wdev->vacuumSoundOn == 1) {
+                    wdev->vacuumSoundOn = 0;
+                    sndRemoveEmitter(&wdev->vacuumSound);
                 }
                 Actor_ApplyEvent(&a->destroyed);
-                Node_Remove(vars->sideNode, obj);
-                vars->sideNode = 0xffff;
+                Node_Remove(wdev->sideNode, obj);
+                wdev->sideNode = NODE_NIL;
                 Obj_SetFlag10(obj);
                 Ai_CountMode1(obj);
             }
             break;
-        case 2:
-            L3d_CheckZone(&vars->body, dt, a->zones);
-            Devastator_UpdateDebrisFall(vars, dt);
-            Devastator_UpdateState(vars, dt);
-            Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
+        case DEV_FALLING:
+            L3d_CheckZone(&wdev->body, dt, a->zones);
+            Devastator_UpdateDebrisFall(wdev, dt);
+            Devastator_UpdateState(wdev, dt);
+            Frame_ToMatrix(&wdev->inst->nodes[0].local, &wdev->body.frame, wdev->scale);
             break;
-        case 3: {
-            Devastator_UpdateTilt(vars, dt);
+        case DEV_LANDED: {
+            Devastator_UpdateTilt(wdev, dt);
             f32 scale[3];
-            scale[0] = vars->scale;
+            scale[0] = wdev->scale;
             scale[2] = scale[0];
-            scale[1] = vars->scaleY;
-            Frame_ToMatrixScaled(&vars->inst->nodes[0].local, &vars->body.frame, (HalVec3*)scale);
+            scale[1] = wdev->scaleY;
+            Frame_ToMatrixScaled(&wdev->inst->nodes[0].local, &wdev->body.frame, (HalVec3*)scale);
             break;
         }
-        case 4:
-            Explosion_Spawn(&vars->body.frame.pos, vars->radius * 3.0f);
-            Devastator_PlaySfx_23(&vars->body.frame.pos);
+        case DEV_DONE:
+            Explosion_Spawn(&wdev->body.frame.pos, wdev->radius * 3.0f);
+            Devastator_PlaySfx_23(&wdev->body.frame.pos);
             Obj_Delete(obj->id);
             return 1;
         default:
             break;
         }
-        if (a->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-            vars->farTicks = 0;
+        if (a->removeWhenFar == 0 || L3d_IsNearViewer(&wdev->body.frame.pos) != 0) {
+            wdev->farTicks = 0;
         } else {
-            vars->farTicks = vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {   // out of sight for 21 updates: the hull is removed
+            wdev->farTicks = wdev->farTicks + g_FrameTicks;
+            if (wdev->farTicks > 0x14) {   // out of sight for 21 updates: the hull is removed
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        if (vars->glows.type != SFXGLOW_NONE)
-            Sfx_AnimateGlows(&vars->glows, vars->inst, *(f32*)data);
-        Ai_DeleteIfOwned(vars->ai);
+        if (wdev->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&wdev->glows, wdev->inst, *(f32*)data);
+        Ai_DeleteIfOwned(wdev->ai);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        ModelInst* inst = vars->inst;
-        if (Model_Draw(args->view, inst, &vars->body.frame, vars->radius) != 0 && vars->glows.type != SFXGLOW_NONE)
-            Sfx_DrawGlows(&vars->glows, inst, (u8*)data);
-        if (vars->engineSoundOn != 0) {
+        ModelInst* inst = wdev->inst;
+        if (Model_Draw(args->view, inst, &wdev->body.frame, wdev->radius) != 0 && wdev->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&wdev->glows, inst, (u8*)data);
+        if (wdev->engineSoundOn != 0) {
             HalVec3 center;
             Object_GetCenter(inst, &center);
-            snd3d_SetEmitter(&vars->engineSound, &center, &vars->body.vel, 0x7f);
+            snd3d_SetEmitter(&wdev->engineSound, &center, &wdev->body.vel, 0x7f);
         }
-        if (vars->vacuumSoundOn != 0) {
+        if (wdev->vacuumSoundOn != 0) {
             ObjFrame vent;
             Model_GetLocator(inst, "vacu0", 0, &vent, NULL, 0);
-            snd3d_SetEmitter(&vars->vacuumSound, (HalVec3*)&vent, &vars->body.vel, 0x78);
+            snd3d_SetEmitter(&wdev->vacuumSound, (HalVec3*)&vent, &wdev->body.vel, 0x78);
         }
         for (s32 i = 0; i < 4; i++) {
-            if (vars->piece[i] != 0xffff)
-                msg_SendToList(vars->piece[i], 0xe, data);
+            if (wdev->piece[i] != NODE_NIL)
+                msg_SendToList(wdev->piece[i], MSG_DRAW_CHILD, data);
         }
         break;
     }
     case MSG_HIT: {   // data = ObjHitMsg: sourceId is the shot, pos a WorldHit whose part names the node
         ObjHitMsg* hit = data;
         if (hit->pos != NULL) {
-            if (vars->shielded == 0) {
+            if (wdev->shielded == 0) {
                 Sfx_SpawnImpactByType((u8*)hit);
-                sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 24.0f, 0.7f, 0, 0x2a, 0x7f, 0x50);
+                sndAddEmitter(NULL, &wdev->body.frame.pos, &wdev->body.vel, 24.0f, 0.7f, 0, 0x2a, 0x7f, 0x50);
             } else {
                 // (the shield is up: the shot ends in a fireball just before the point where it hit)
                 f32 point[3];
                 Sfx_BacktrackPos(hit->pos, NULL, point, 0.2f);
                 Fireball_SpawnEx((HalVec3*)point, 0.2f, 0.8f, NULL);
-                sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 24.0f, 0.3f, 0, 0x35, 0x7f, 0x46);
+                sndAddEmitter(NULL, &wdev->body.frame.pos, &wdev->body.vel, 24.0f, 0.3f, 0, 0x35, 0x7f, 0x46);
             }
             const char* name;
-            if (vars->state < 3 && ((const WorldHit*)hit->pos)->part != NULL &&
-                (name = ((const WorldHit*)hit->pos)->part->name, name[0] == 'f') && name[1] == '_' && vars->shielded == 0) {
+            if (wdev->state < DEV_LANDED && ((const WorldHit*)hit->pos)->part != NULL &&
+                (name = ((const WorldHit*)hit->pos)->part->name, name[0] == 'f') && name[1] == '_' && wdev->shielded == 0) {
                 // a hull section node "f_?N": its sectionHealth[N-1] takes the damage and at 0 it breaks off
                 s32 which = (s8)name[3] - 0x31;
                 if (which < 0 || which > 3)
                     Assert_Fail("which >= 0 && which <= 3", kDevFile, 0x7fb);
-                if (vars->sectionHealth[which] > 0) {
-                    vars->sectionHealth[which] = vars->sectionHealth[which] - hit->damage;
-                    if (!(vars->sectionHealth[which] > 0)) {
-                        if (vars->vortex[which] != 0xffff) {
+                if (wdev->sectionHealth[which] > 0) {
+                    wdev->sectionHealth[which] = wdev->sectionHealth[which] - hit->damage;
+                    if (!(wdev->sectionHealth[which] > 0)) {
+                        if (wdev->VortexIDs[which] != NODE_NIL) {
                             // the section's vortex is told to fade (and is remembered in oldVortex until it reports back)
                             ActorNote note;
                             note.kind = NOTE_FADE;
                             note.child.id = obj->id;
                             note.child.what = 0;
-                            msg_SendToList(vars->vortex[which], 9, &note);
-                            vars->oldVortex[which] = vars->vortex[which];
-                            vars->vortex[which] = 0xffff;
+                            msg_SendToList(wdev->VortexIDs[which], MSG_NOTE, &note);
+                            wdev->oldVortex[which] = wdev->VortexIDs[which];
+                            wdev->VortexIDs[which] = NODE_NIL;
                         }
-                        if (vars->section[which] != 0xffff) {
+                        if (wdev->section[which] != NODE_NIL) {
                             // the section's attachment object turns into a flying piece
                             f32 params[12];
                             SfxObj_InitDetachParams(params);
-                            ObjFrame* piece = Obj_GetFrame(vars->section[which]);
+                            ObjFrame* piece = Obj_GetFrame(wdev->section[which]);
                             HalMatrix world;
-                            SfxObj_GetWorldMatrix(Model_FindNode(vars->inst, name, NULL), &world);
+                            SfxObj_GetWorldMatrix(Model_FindNode(wdev->inst, name, NULL), &world);
                             params[8] = piece->pos.x - world.t.x;   // (velocity: the piece's drift from the node)
                             params[9] = piece->pos.y - world.t.y;
                             params[10] = piece->pos.z - world.t.z;
@@ -1586,75 +1585,75 @@ s32 __cdecl Devastator_Handler(GameObj* obj, s16 msg, void* data)
                             params[5] = 1.2f;
                             params[11] = 45.0f;
                             params[6] = -1.0f;
-                            vars->piece[which] = Dev_Detach(params, obj, name);
-                            Obj_Delete(vars->section[which]);
-                            vars->section[which] = 0xffff;
-                            vars->sectionsGone = vars->sectionsGone | (u8)(1 << which);
-                            vars->numGone = (u16)vars->numGone + 1;
+                            wdev->piece[which] = Dev_Detach(params, obj, name);
+                            Obj_Delete(wdev->section[which]);
+                            wdev->section[which] = NODE_NIL;
+                            wdev->sectionsGone = wdev->sectionsGone | (u8)(1 << which);
+                            wdev->numGone = (u16)wdev->numGone + 1;
                         }
                     }
                 }
             }
         }
-        if ((u16)hit->sourceId != 0xffff)
+        if ((u16)hit->sourceId != NODE_NIL)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
-    case 9: {   // notes: kind 1 sets the path wait parameters, kind 0xf reports the death of a child
+    case MSG_NOTE: {   // notes: kind 1 sets the path wait parameters, kind 0xf reports the death of a child
         ActorNote* note = data;
         if (note->kind == NOTE_PATH_WAIT) {
-            AiMove_SetPathParams(vars->ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
+            AiMove_SetPathParams(wdev->ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
         } else if (note->kind == NOTE_CHILD_GONE) {
             switch (note->child.what) {
-            case 0:   // a turret
-                for (s32 i = 0; i < vars->numTurrets; i++) {
-                    if (vars->turrets[i] == note->child.id)
-                        vars->turrets[i] = 0xffff;
+            case DEVCHILD_TURRET:   // a turret
+                for (s32 i = 0; i < wdev->NumChildren; i++) {
+                    if (wdev->turrets[i] == note->child.id)
+                        wdev->turrets[i] = NODE_NIL;
                 }
                 break;
-            case 1: {   // the shield generator: its glows go, the hull becomes vulnerable
-                vars->generator = 0xffff;
-                vars->shielded = 0;
+            case DEVCHILD_GENERATOR: {   // the shield generator: its glows go, the hull becomes vulnerable
+                wdev->GeneratorID = NODE_NIL;
+                wdev->shielded = 0;
                 for (s32 i = 0; i < 4; i++) {
-                    if (vars->shieldGlow[i] != 0xffff) {
-                        Obj_Delete(vars->shieldGlow[i]);
-                        vars->shieldGlow[i] = 0xffff;
+                    if (wdev->shieldGlow[i] != NODE_NIL) {
+                        Obj_Delete(wdev->shieldGlow[i]);
+                        wdev->shieldGlow[i] = NODE_NIL;
                     }
                 }
-                DevActor* a = vars->actor;
+                DevActor* a = wdev->actor;
                 Actor_ApplyEvent(&a->genDestroyed);
                 break;
             }
-            case 2:   // a vortex
+            case DEVCHILD_VORTEX:   // a vortex
                 for (s32 i = 0; i < 4; i++) {
-                    if (vars->oldVortex[i] == note->child.id)
-                        vars->oldVortex[i] = 0xffff;
+                    if (wdev->oldVortex[i] == note->child.id)
+                        wdev->oldVortex[i] = NODE_NIL;
                 }
                 break;
             }
         }
         break;
     }
-    case 0xf: {   // a detached piece has landed (its id is data +0)
+    case MSG_PIECE_LANDED: {   // a detached piece has landed (its id is data +0)
         SfxLanded* landed = data;
         for (s32 i = 0; i < 4; i++) {
-            if (vars->piece[i] != landed->objId)
+            if (wdev->piece[i] != landed->objId)
                 continue;
             u8 color[4] = {0xff, 0xff, 0xff, 0xff};
-            vars->piece[i] = 0xffff;
-            if (vars->oldVortex[i] != 0xffff) {
-                Obj_Delete(vars->oldVortex[i]);
-                vars->oldVortex[i] = 0xffff;
+            wdev->piece[i] = NODE_NIL;
+            if (wdev->oldVortex[i] != NODE_NIL) {
+                Obj_Delete(wdev->oldVortex[i]);
+                wdev->oldVortex[i] = NODE_NIL;
             }
             HalVec3 p0;
             p0 = landed->pos;
             const f32 big = 4.0f, three = 3.0f;
             Explosion_Spawn(&p0, 15.0f);
             Shockwave_Spawn(&p0);
-            Devastator_PlaySfx_23(&vars->body.frame.pos);
+            Devastator_PlaySfx_23(&wdev->body.frame.pos);
             Sfx_SpawnExplosionFlash(2, &p0, NULL, NULL, 0.75f * three, 1.2f * three, 1.0f, 0.6f);
             Sfx_SpawnExplosionFlash(1, &p0, NULL, color, 0.75f * three, 1.9f * three, 2.0f, 1.0f);
             for (s32 k = 0; k < 0x28; k++) {
@@ -1688,14 +1687,14 @@ RE_HOOK(0x004B8FA2, Devastator_Handler);
 // death with a NOTE_CHILD_GONE (child.what = 0).
 s32 __cdecl Devastator_TurretHandler(GameObj* obj, s16 msg, void* data)
 {
-    DevTurretVars* vars = obj->mem;
+    WDEV_GUN_OBJECT_VARS* wgun = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         const DevTurretInit* init = data;
         const char* modelName = NULL;
         if ((obj->flags & OBJF_SMALL_MEM) != 0)
             Assert_Fail("sizeof(WDEV_GUN_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kDevFile, 0x8da);
-        vars->actor = init->actor;
+        wgun->actor = init->actor;
         switch ((s16)init->kind) {
         case 0: modelName = "tpt"; break;
         case 1: modelName = "btg"; break;
@@ -1703,29 +1702,29 @@ s32 __cdecl Devastator_TurretHandler(GameObj* obj, s16 msg, void* data)
         case 3: modelName = "spt"; break;
         case 4: modelName = "btm"; break;
         }
-        vars->inst = Model_CreateInst(modelName);
-        if (vars->inst == NULL)
+        wgun->inst = Model_CreateInst(modelName);
+        if (wgun->inst == NULL)
             Assert_Fail("wgun->inst != NULL", kDevFile, 0x8e8);
-        vars->kind = init->kind;
-        memcpy(&vars->body, &init->frame, sizeof vars->body);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        volatile f32 inv = 1.0f / vars->inst->def->radius;
-        vars->scale = inv * init->scale;
-        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
-        vars->groupNode = List_Insert(g_ObjLists[6], obj);
-        vars->node[0] = Model_FindNode(vars->inst, DevNodeName(vars->kind, 0), &vars->nodeInfo[0]);
-        vars->node[1] = Model_FindNode(vars->inst, DevNodeName(vars->kind, 1), &vars->nodeInfo[1]);
-        vars->node[2] = Model_FindNode(vars->inst, DevNodeName(vars->kind, 2), &vars->nodeInfo[2]);
-        vars->yaw = 0.0f;
-        vars->pitch = 0.0f;
-        vars->radius = vars->inst->def->sphereScale * vars->scale;
-        AiSys_Create(&vars->ai, 0, obj, (void*)Devastator_OnAiReset_B, NULL);
-        vars->hull = init->owner;
+        wgun->kind = init->kind;
+        memcpy(&wgun->body, &init->frame, sizeof wgun->body);
+        wgun->body.vel.z = 0.0f;
+        wgun->body.vel.y = 0.0f;
+        wgun->body.vel.x = 0.0f;
+        volatile f32 inv = 1.0f / wgun->inst->def->radius;
+        wgun->scale = inv * init->scale;
+        Frame_ToMatrix(&wgun->inst->nodes[0].local, &wgun->body.frame, wgun->scale);
+        obj->frame = &wgun->body.frame;
+        obj->inst = wgun->inst;
+        wgun->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        wgun->groupNode = List_Insert(g_ObjListIds[OBJLIST_ENEMY_BUILDING], obj);
+        wgun->node[0] = Model_FindNode(wgun->inst, DevNodeName(wgun->kind, 0), &wgun->nodeInfo[0]);
+        wgun->node[1] = Model_FindNode(wgun->inst, DevNodeName(wgun->kind, 1), &wgun->nodeInfo[1]);
+        wgun->node[2] = Model_FindNode(wgun->inst, DevNodeName(wgun->kind, 2), &wgun->nodeInfo[2]);
+        wgun->yaw = 0.0f;
+        wgun->pitch = 0.0f;
+        wgun->radius = wgun->inst->def->sphereScale * wgun->scale;
+        AiSys_Create(&wgun->ai, 0, obj, (void*)Devastator_OnAiReset_B, NULL);
+        wgun->hull = init->owner;
         ObjFrame* hull = Obj_GetFrame(init->owner);
         HalMatrix hullM, inv2;
         f32 rel[9];
@@ -1735,156 +1734,156 @@ s32 __cdecl Devastator_TurretHandler(GameObj* obj, s16 msg, void* data)
         hullM.t.x = 0.0f;
         hal_MtxInverse(&inv2, &hullM);
         HalVec3 d;
-        volatile f32 dx = vars->body.frame.pos.x - hull->pos.x;
-        volatile f32 dy = vars->body.frame.pos.y - hull->pos.y;
-        volatile f32 dz = vars->body.frame.pos.z - hull->pos.z;
+        volatile f32 dx = wgun->body.frame.pos.x - hull->pos.x;
+        volatile f32 dy = wgun->body.frame.pos.y - hull->pos.y;
+        volatile f32 dz = wgun->body.frame.pos.z - hull->pos.z;
         d.x = dx; d.y = dy; d.z = dz;
         hal_MtxTransformPoint(&inv2, &d, (HalVec3*)(rel + 0));
-        hal_MtxTransformPoint(&inv2, &vars->body.frame.fwd, (HalVec3*)(rel + 3));
-        hal_MtxTransformPoint(&inv2, &vars->body.frame.up, (HalVec3*)(rel + 6));
-        Frame_ToMatrix(&vars->onHull, (ObjFrame*)rel, 1.0f);
+        hal_MtxTransformPoint(&inv2, &wgun->body.frame.fwd, (HalVec3*)(rel + 3));
+        hal_MtxTransformPoint(&inv2, &wgun->body.frame.up, (HalVec3*)(rel + 6));
+        Frame_ToMatrix(&wgun->onHull, (ObjFrame*)rel, 1.0f);
         break;
     }
     case MSG_DESTROY:
-        AiSys_Destroy(&vars->ai);
-        Model_FreeInst(vars->inst);
+        AiSys_Destroy(&wgun->ai);
+        Model_FreeInst(wgun->inst);
         break;
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        const ObjBody* hull = (const ObjBody*)Obj_GetFrame(vars->hull);
+        const ObjBody* hull = (const ObjBody*)Obj_GetFrame(wgun->hull);
         HalMatrix hullM, world;
         Frame_ToMatrix(&hullM, (ObjFrame*)&hull->frame, 1.0f);
-        hal_MtxMul(&hullM, &vars->onHull, &world);
-        Frame_FromMatrix(&vars->body.frame, &world);
-        vars->body.vel.x = hull->vel.x;
-        vars->body.vel.y = hull->vel.y;
-        vars->body.vel.z = hull->vel.z;
-        DevTurretActor* a = vars->actor;
-        switch ((s32)vars->dying) {
+        hal_MtxMul(&hullM, &wgun->onHull, &world);
+        Frame_FromMatrix(&wgun->body.frame, &world);
+        wgun->body.vel.x = hull->vel.x;
+        wgun->body.vel.y = hull->vel.y;
+        wgun->body.vel.z = hull->vel.z;
+        DevTurretActor* a = wgun->actor;
+        switch ((s32)wgun->dying) {
         case 0:
-            Devastator_UpdateTimers(vars, dt * 4.0f);
-            Ai_SelectTarget(vars->ai, a->targetMode1, a->targetMode2, dt);
-            Devastator_UpdateMove(vars, dt);
-            if (Devastator_UpdateFollowLeader(vars) == 1)
-                Ai_UpdateGun(vars->ai, dt, 0, 0);
+            Devastator_UpdateTimers(wgun, dt * 4.0f);
+            Ai_SelectTarget(wgun->ai, a->targetMode1, a->targetMode2, dt);
+            Devastator_UpdateMove(wgun, dt);
+            if (Devastator_UpdateFollowLeader(wgun) == 1)
+                Ai_UpdateGun(wgun->ai, dt, 0, 0);
             break;
         case 1:
-            Devastator_UpdateTimers(vars, dt * 4.0f);
-            Rounded(vars->explosionTimer) = vars->explosionTimer - dt;
-            if (vars->explosionTimer > 0.0f)
+            Devastator_UpdateTimers(wgun, dt * 4.0f);
+            Rounded(wgun->explosionTimer) = wgun->explosionTimer - dt;
+            if (wgun->explosionTimer > 0.0f)
                 break;
-            vars->explosionsLeft = vars->explosionsLeft - 1;
-            if (vars->explosionsLeft <= 0) {
-                Explosion_Spawn(&vars->body.frame.pos, vars->radius * 5.0f);
-                sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 24.0f, 0.6f, 0, 0x22, 0x7d, 0x50);
+            wgun->explosionsLeft = wgun->explosionsLeft - 1;
+            if (wgun->explosionsLeft <= 0) {
+                Explosion_Spawn(&wgun->body.frame.pos, wgun->radius * 5.0f);
+                sndAddEmitter(NULL, &wgun->body.frame.pos, &wgun->body.vel, 24.0f, 0.6f, 0, 0x22, 0x7d, 0x50);
                 Obj_Delete(obj->id);
                 return 1;
             }
-            vars->explosionTimer = (f32)(crt_rand() % 3) * 0.033333335f;
-            sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 24.0f, 0.4f, 0, 0x2a, 0x7e, 0x3c);
+            wgun->explosionTimer = (f32)(crt_rand() % 3) * 0.033333335f;
+            sndAddEmitter(NULL, &wgun->body.frame.pos, &wgun->body.vel, 24.0f, 0.4f, 0, 0x2a, 0x7e, 0x3c);
             {
                 // a small explosion at a random point within +-radius / 2 of the turret (the y offset is always downward)
                 f32 p[3];
                 s32 n = crt_rand() & 0x7f;
-                p[0] = ((f32)n - 64.0f) / (64.0f / (vars->radius / 2.0f)) + vars->body.frame.pos.x;
-                volatile double y0 = vars->body.frame.pos.y;
+                p[0] = ((f32)n - 64.0f) / (64.0f / (wgun->radius / 2.0f)) + wgun->body.frame.pos.x;
+                volatile double y0 = wgun->body.frame.pos.y;
                 n = crt_rand() & 0x7f;
-                p[1] = (f32)(y0 - crt_fabs((double)(((f32)n - 64.0f) / (64.0f / (vars->radius / 2.0f)))));
+                p[1] = (f32)(y0 - crt_fabs((double)(((f32)n - 64.0f) / (64.0f / (wgun->radius / 2.0f)))));
                 n = crt_rand() & 0x7f;
-                p[2] = ((f32)n - 64.0f) / (64.0f / (vars->radius / 2.0f)) + vars->body.frame.pos.z;
+                p[2] = ((f32)n - 64.0f) / (64.0f / (wgun->radius / 2.0f)) + wgun->body.frame.pos.z;
                 Explosion_SpawnSmall((HalVec3*)p);
             }
             break;
         }
-        Ai_DeleteIfOwned(vars->ai);
+        Ai_DeleteIfOwned(wgun->ai);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        ModelInst* inst = vars->inst;
-        Frame_ToMatrix(&inst->nodes[0].local, &vars->body.frame, vars->scale);
+        ModelInst* inst = wgun->inst;
+        Frame_ToMatrix(&inst->nodes[0].local, &wgun->body.frame, wgun->scale);
         HalMatrix* m;
         void* info;
-        switch ((s32)vars->kind) {
-        case 2:   // pitch node: pitch then yaw; third node: recoil
-            m = &vars->node[1]->local;
-            info = vars->nodeInfo[1];
+        switch ((s32)wgun->kind) {
+        case DEVTURRET_SDH:   // pitch node: pitch then yaw; third node: recoil
+            m = &wgun->node[1]->local;
+            info = wgun->nodeInfo[1];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateX(m, vars->pitch);
-            hal_MtxRotateY(m, vars->yaw);
+            hal_MtxRotateX(m, wgun->pitch);
+            hal_MtxRotateY(m, wgun->yaw);
             Obj_NodeMatrixEnd(m, info);
-            m = &vars->node[2]->local;
-            info = vars->nodeInfo[2];
+            m = &wgun->node[2]->local;
+            info = wgun->nodeInfo[2];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxAddTranslation(m, 0.0f, 0.0f, vars->recoil * DevKind(vars)->recoilDist);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, wgun->recoil * DevKind(wgun)->recoilDist);
             Obj_NodeMatrixEnd(m, info);
             break;
-        case 4:   // yaw node, pitch node, third node pitched with the second
-            m = &vars->node[0]->local;
-            info = vars->nodeInfo[0];
+        case DEVTURRET_BTM:   // yaw node, pitch node, third node pitched with the second
+            m = &wgun->node[0]->local;
+            info = wgun->nodeInfo[0];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateY(m, vars->yaw);
+            hal_MtxRotateY(m, wgun->yaw);
             Obj_NodeMatrixEnd(m, info);
-            m = &vars->node[1]->local;
-            info = vars->nodeInfo[1];
+            m = &wgun->node[1]->local;
+            info = wgun->nodeInfo[1];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateX(m, vars->pitch);
+            hal_MtxRotateX(m, wgun->pitch);
             Obj_NodeMatrixEnd(m, info);
-            m = &vars->node[2]->local;
-            info = vars->nodeInfo[2];
+            m = &wgun->node[2]->local;
+            info = wgun->nodeInfo[2];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateX(m, vars->pitch);
+            hal_MtxRotateX(m, wgun->pitch);
             Obj_NodeMatrixEnd(m, info);
             break;
         default:   // yaw node, pitch node, third node: recoil
-            m = &vars->node[0]->local;
-            info = vars->nodeInfo[0];
+            m = &wgun->node[0]->local;
+            info = wgun->nodeInfo[0];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateY(m, vars->yaw);
+            hal_MtxRotateY(m, wgun->yaw);
             Obj_NodeMatrixEnd(m, info);
-            m = &vars->node[1]->local;
-            info = vars->nodeInfo[1];
+            m = &wgun->node[1]->local;
+            info = wgun->nodeInfo[1];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateX(m, vars->pitch);
+            hal_MtxRotateX(m, wgun->pitch);
             Obj_NodeMatrixEnd(m, info);
-            m = &vars->node[2]->local;
-            info = vars->nodeInfo[2];
+            m = &wgun->node[2]->local;
+            info = wgun->nodeInfo[2];
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxAddTranslation(m, 0.0f, 0.0f, vars->recoil * DevKind(vars)->recoilDist);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, wgun->recoil * DevKind(wgun)->recoilDist);
             Obj_NodeMatrixEnd(m, info);
             break;
         }
-        Model_Draw(args->view, inst, &vars->body.frame, vars->radius);
+        Model_Draw(args->view, inst, &wgun->body.frame, wgun->radius);
         break;
     }
     case MSG_HIT: {   // data = ObjHitMsg
         ObjHitMsg* hit = data;
-        if (Ai_GetHealth(vars->ai) > 0) {
+        if (Ai_GetHealth(wgun->ai) > 0) {
             Sfx_SpawnImpactByType((u8*)hit);
-            sndAddEmitter(NULL, &vars->body.frame.pos, &vars->body.vel, 24.0f, 0.4f, 0, 0x2a, 0x7e, 0x3c);
-            if (!(Ai_SubHealth(vars->ai, hit->damage) > 0)) {
-                vars->dying = 1;
-                vars->explosionsLeft = 3;
-                vars->explosionTimer = 0.0f;
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->groupNode, obj);
-                List_Insert(g_ObjLists[10], obj);
-                DevTurretActor* a = vars->actor;
+            sndAddEmitter(NULL, &wgun->body.frame.pos, &wgun->body.vel, 24.0f, 0.4f, 0, 0x2a, 0x7e, 0x3c);
+            if (!(Ai_SubHealth(wgun->ai, hit->damage) > 0)) {
+                wgun->dying = 1;
+                wgun->explosionsLeft = 3;
+                wgun->explosionTimer = 0.0f;
+                Node_Remove(wgun->objNode, obj);
+                Node_Remove(wgun->groupNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+                DevTurretActor* a = wgun->actor;
                 Actor_ApplyEvent(&a->destroyed);
-                Ai_ClearTarget(vars->ai);
+                Ai_ClearTarget(wgun->ai);
                 Obj_SetFlag10(obj);
                 ActorNote note;
                 note.kind = NOTE_CHILD_GONE;
                 note.child.id = obj->id;
-                note.child.what = 0;
-                msg_SendToList(vars->hull, 9, &note);
+                note.child.what = DEVCHILD_TURRET;
+                msg_SendToList(wgun->hull, MSG_NOTE, &note);
             }
         }
-        if ((u16)hit->sourceId != 0xffff)
+        if ((u16)hit->sourceId != NODE_NIL)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
     }

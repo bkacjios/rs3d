@@ -22,6 +22,10 @@ RE_VAR_DEF(0x00708644, 0x4, FettFileSvc *, g_fettFile);
 #define F_TELL(file)         ((SvcFn)g_fettFile_slots[4])(file)
 #define F_SEEK(file, pos)    ((SvcFn)g_fettFile_slots[5])(file, pos, 0)
 #define F_GETC(file)         ((SvcFn)g_fettFile_slots[11])(file)
+#define k_strDbFileShutdownBuf RE_ARRAY(0x00619930, char)   // "D:\\Scoundrel\\Code\\Fett\\source\\Database.c", given to the memory service: one copy for each call
+#define k_strDbFileShutdownRec RE_ARRAY(0x0061995C, char)   // the same text
+#define k_strDbFileResetBuf    RE_ARRAY(0x00619988, char)   // the same text
+#define k_strDbFileResetRec    RE_ARRAY(0x006199B4, char)   // the same text
 
 // 00504b3f: number of records, counted once by seeking far past the end.
 s32 __cdecl dbs_RecordCount(void *rec)
@@ -176,10 +180,10 @@ static void FreeDbSlots(const char *bufFile, s32 bufLine, const char *recFile, s
     }
 }
 
-// 00503f46: Fett_Shutdown path.
+// 00503f46: fett_module_terminate path.
 void __cdecl FettDb_Shutdown(void)
 {
-    FreeDbSlots(RE_ARRAY(0x00619930, char), 0x3a, RE_ARRAY(0x0061995C, char), 0x3b);
+    FreeDbSlots(k_strDbFileShutdownBuf, 0x3a, k_strDbFileShutdownRec, 0x3b);
     g_dbState = 0;
 }
 RE_HOOK(0x00503F46, FettDb_Shutdown);
@@ -187,7 +191,7 @@ RE_HOOK(0x00503F46, FettDb_Shutdown);
 // 0050404f: same, used when the databases are reset (state word 5).
 void __cdecl FettDb_Reset(void)
 {
-    FreeDbSlots(RE_ARRAY(0x00619988, char), 0x4d, RE_ARRAY(0x006199B4, char), 0x4e);
+    FreeDbSlots(k_strDbFileResetBuf, 0x4d, k_strDbFileResetRec, 0x4e);
     g_dbState2 = 5;
 }
 RE_HOOK(0x0050404F, FettDb_Reset);

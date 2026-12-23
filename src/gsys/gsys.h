@@ -35,6 +35,8 @@ typedef struct AppVideoMode {
 } AppVideoMode;
 
 /* Sound block, copied as 16 bytes by gsys_ChangeMode. */
+enum { SOUNDQ_2_CHANNELS = 1, SOUNDQ_NO_INTERPOLATION = 2 };    /* qualityFlags of the sound settings */
+
 typedef struct AppSoundConfig {
     u32 sampleRate;     /* +0x00 22050; -f 1/2/4 -> 11025/22050/44100 */
     u8  enabled;        /* +0x04 number of voices; 0 = no sound (set by -s 0 or registry SoundCard=FALSE) */
@@ -43,7 +45,7 @@ typedef struct AppSoundConfig {
     u8  unk_07;
     u16 numStudios;     /* +0x08 0; of the mixer (hw_InitMixer) */
     u8  unk_0a[2];
-    u32 qualityFlags;   /* +0x0c -s: 1 = 2ch interpolated, 2 = 4ch non-interp, 3 = 2ch non-interp, 0 = best */
+    u32 qualityFlags;   /* +0x0c -s: SOUNDQ_*; 0 = best: 4 channels, interpolated */
 } AppSoundConfig;
 
 /* HAL block, copied as 16 bytes by gsys_ChangeMode. */
@@ -242,6 +244,8 @@ RE_LAYOUT32(GsysFile, 0x110);
 /* ------------------------------------------------------------------ */
 /* Resource manager (gsys_resource.c): DATA.HDR directory + DATA.DAT. */
 
+#define GSYS_HANDLE_ERROR (-1)   /* no resource handle (gsys_LoadResource) */
+
 typedef enum GsysResFlag {
     GSYS_RES_DIR                 = 0x80, /* GsysResEntry.flags: directory; childBytes = size of children */
     GSYS_RES_PRELOAD             = 0x40,
@@ -263,7 +267,7 @@ typedef struct GsysResEntry {
 /* Registered resource group (level directory, "data2"), 0x4d bytes, 4 at 006df2b8. */
 typedef struct GsysResGroup {
     char          unk_00[0x20];
-    char          path[0x20];    /* +0x20 prefix prepended by gsys_FindResource */
+    char          path[0x20];    /* +0x20 prefix prepended by __gsys_FindResource */
     GsysResEntry *dir;           /* +0x40 loaded directory */
     u32           baseOffset;    /* +0x44 offset in data.dat */
     u32           entryCount;    /* +0x48 */

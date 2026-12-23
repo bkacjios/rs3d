@@ -7,6 +7,8 @@
 
 struct Camera;   // main/camera.h
 
+#define MAX_VIEWPORTS 1            // this build has no split screen
+
 // What Camera_RenderViews draws, in this order; the scene itself is view.hal.root.
 typedef enum ViewportList {
     VPLIST_FIRST, VPLIST_SECOND,       // behind the scene

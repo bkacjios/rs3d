@@ -19,8 +19,8 @@
 
 #define g_modelBuckets      RE_ARRAY(0x0064B240, u16)
 #define g_modelEvenCount    RE_GLOBAL(0x0064B274, u16)
-RE_VAR(0x0064B278, u8 *, g_modelSimpleBlocks);
-RE_VAR_DEF(0x0064B278, 0x4, u8 *, g_modelSimpleBlocks);
+RE_VAR(0x0064B278, u8 *, simple_blocks);
+RE_VAR_DEF(0x0064B278, 0x4, u8 *, simple_blocks);
 #define g_modelDirFree      RE_GLOBAL(0x0064B27C, u16)
 #define g_modelOddCount     RE_GLOBAL(0x0064B280, u16)
 RE_VAR(0x0064B288, ModelDirEntry[96], g_modelDir);
@@ -28,8 +28,6 @@ RE_VAR_DEF(0x0064B288, 0x480, ModelDirEntry[96], g_modelDir);
 #define g_modelSimpleFree   RE_GLOBAL(0x0064B708, u8)
 #define g_modelSimpleStack  RE_ARRAY(0x0064B710, u8)
 #define g_modelSimpleUsed   RE_GLOBAL(0x00704CCC, s32)
-#define g_SphereFreeCount   RE_GLOBAL(0x007079E0, u16)  // s32 in the globals; used as u16
-#define g_sphereSlotStack   RE_ARRAY(0x00707A00, u8)
 
 #define k_snapEpsilon       RE_GLOBAL(0x005C0398, double)  // 1e-7
 #define k_radToDeg          RE_GLOBAL(0x005C03A0, f32)
@@ -42,7 +40,6 @@ RE_FUNC(0x00568130, f32, __stdcall, hal_Atan2, (f32 y, f32 x));
 RE_FUNC(0x0056E970, u8, __fastcall, hal_UncacheObject, (void* obj));
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\object.c";
-static const u16 ODIR_END = 0xffff;
 static const int NUM_BUCKETS = 25;
 
 // ---------------------------------------------------------------------------------------------
@@ -192,13 +189,13 @@ void __cdecl Model_InitSystem()
     for (int i = 0; i < NUM_BUCKETS; i++)
         g_modelBuckets[i] = ODIR_END;
     for (int i = 0; i < 0x80; i++)
-        g_sphereSlotStack[i] = (u8)(i + 1);
+        g_SphereSlotStack[i] = (u8)(i + 1);
     g_SphereFreeCount = 0x7f;
     g_modelDirFree = 0;
     g_modelOddCount = 0;
     g_modelEvenCount = 0;
-    g_modelSimpleBlocks = (u8*)gsys_malloc(0x60 * sizeof(SingleInst), 0);
-    if (g_modelSimpleBlocks == NULL)
+    simple_blocks = (u8*)gsys_malloc(0x60 * sizeof(SingleInst), 0);
+    if (simple_blocks == NULL)
         Assert_Fail("simple_blocks != NULL", kFile, 0x87);
     for (int i = 0; i < 0x60; i++)
         g_modelSimpleStack[i] = (u8)i;
@@ -293,7 +290,7 @@ void __cdecl Model_FreeInst(ModelInst* inst)
     }
     if (inst->sphereSlot != 0) {
         g_SphereFreeCount++;
-        g_sphereSlotStack[g_SphereFreeCount] = inst->sphereSlot;
+        g_SphereSlotStack[g_SphereFreeCount] = inst->sphereSlot;
     }
     if (inst->flags & INSTF_TEST_EVEN)
         g_modelEvenCount--;
@@ -303,7 +300,7 @@ void __cdecl Model_FreeInst(ModelInst* inst)
         if ((inst->flags & INSTF_SINGLE) == 0 || (inst->flags & INSTF_CLONE) != 0)
             gsys_free(inst);
     } else {
-        g_modelSimpleStack[g_modelSimpleFree] = (u8)(((u8*)inst - g_modelSimpleBlocks) / sizeof(SingleInst));
+        g_modelSimpleStack[g_modelSimpleFree] = (u8)(((u8*)inst - simple_blocks) / sizeof(SingleInst));
         g_modelSimpleFree++;
         g_modelSimpleUsed--;
     }
@@ -384,7 +381,7 @@ void __cdecl Model_ReleaseSphereSlot(ModelInst* inst)
 {
     if (inst->sphereSlot != 0 && (inst->flags & INSTF_KEEP_SPHERE) == 0) {
         g_SphereFreeCount++;
-        g_sphereSlotStack[g_SphereFreeCount] = inst->sphereSlot;
+        g_SphereSlotStack[g_SphereFreeCount] = inst->sphereSlot;
         inst->sphereSlot = 0;
     }
 }
@@ -416,7 +413,7 @@ ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name)
     ModelNamedObj* e = Def(inst)->names2C;
     if (e == NULL)
         return NULL;
-    for (; e->obj != NULL; e++) {
+    for (; e->fn != NULL; e++) {
         for (u32 i = 0; i < 7 && e->name[i] == name[i]; i++) {
             if (name[i] == '\0')
                 return e;
@@ -639,7 +636,7 @@ static int Model_ShadowInView(void* view, const HalVec3* pos, f32 scale)
 {
     if (!modern_RtShadows())
         return 0;
-    const f32* d = ((f32*)g_WorldMap.sun[0]) + 4;   // the level's light, as Shadow_Draw has it: its way through the world
+    const f32* d = ((f32*)world_hmap.sun[0]) + 4;   // the level's light, as Shadow_Draw has it: its way through the world
     const f32 len = (f32)crt_sqrt((double)(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
     if (!(len > 0.0f))
         return 0;
@@ -666,9 +663,9 @@ void __cdecl Model_CompileNodeTree(HalNode* node, ModelNamedObj* skipList)
     for (; node != NULL; node = node->next) {
         for (HalObject* obj = node->objects; obj != NULL; obj = obj->next) {
             s32 i = 0;
-            while (skipList[i].obj != NULL && obj != skipList[i].obj)
+            while (skipList[i].fn != NULL && obj != skipList[i].fn)
                 i++;
-            if (skipList[i].obj == NULL)
+            if (skipList[i].fn == NULL)
                 obj_CompileObject(obj, NULL, NULL);
         }
         if (node->children != NULL)
@@ -680,32 +677,32 @@ RE_HOOK(0x0046F9BA, Model_CompileNodeTree);
 // 00470b6f: buf may be NULL (allocated). Bumps the model's reference count.
 ModelInst* __cdecl Model_CreateSingleInst(ModelDef* def, ModelInst* buf)
 {
-    ModelInst* inst = buf;
-    if (inst == NULL) {
-        inst = gsys_malloc(sizeof(SingleInst), 0);
-        if (inst == NULL)
+    ModelInst* in = buf;
+    if (in == NULL) {
+        in = gsys_malloc(sizeof(SingleInst), 0);
+        if (in == NULL)
             Assert_Fail("in != NULL", kFile, 0x2a8);
     }
-    inst->def = def;
+    in->def = def;
     def->refCount++;
-    inst->lodDist = NULL;
-    inst->flags = INSTF_SINGLE;
-    inst->lod = 0;
-    inst->sphereSlot = 0;
-    HalNode* node = SingleInst_Node(inst);   // its next/prev are the instance's draw links
+    in->lodDist = NULL;
+    in->flags = INSTF_SINGLE;
+    in->lod = 0;
+    in->sphereSlot = 0;
+    HalNode* node = SingleInst_Node(in);     // its next/prev are the instance's draw links
     node->children = NULL;
     node->parent = NULL;
     node->next = NULL;
     node->prev = NULL;
-    node->objects = SingleInst_Obj(inst);
+    node->objects = SingleInst_Obj(in);
     node->unk_14 = 0;
-    HalObject* obj = SingleInst_Obj(inst);
+    HalObject* obj = SingleInst_Obj(in);
     obj->prev = NULL;
     obj->next = NULL;
     obj->source = def->lod[0]->obj[0];
     obj->flags = HALOBJ_INSTANCE;
     obj_ClearObjectViewFlags(obj);
-    return inst;
+    return in;
 }
 RE_HOOK(0x00470B6F, Model_CreateSingleInst);
 
@@ -729,10 +726,10 @@ ModelInst* __cdecl Model_CloneSingleInst(char* name)
     HalObject* from = def->lod[0]->obj[0];
     u8* src = (u8*)from;
     u32 size = MODELS_IN_PLACE ? ((u32*)src)[-1] : sizeof(HalObject) + sizeof(HalMesh) + Mesh_PolyBytes(from->prims);
-    ModelInst* inst = gsys_malloc(size + sizeof(ModelInst), 0);
-    if (inst == NULL)
+    ModelInst* in = gsys_malloc(size + sizeof(ModelInst), 0);
+    if (in == NULL)
         Assert_Fail("in != NULL", kFile, 0x2de);
-    HalObject* obj = SingleInst_Obj(inst);
+    HalObject* obj = SingleInst_Obj(in);
     if (MODELS_IN_PLACE) {
         hal_MemCopy(obj, src, size);
     } else {
@@ -744,12 +741,12 @@ ModelInst* __cdecl Model_CloneSingleInst(char* name)
         obj->prims = toMesh;
         toMesh->polys = (u32*)(toMesh + 1);
     }
-    inst->def = g_modelDir[e].def;
-    inst->lodDist = NULL;
-    inst->flags = INSTF_SINGLE | INSTF_CLONE;
-    inst->lod = 0;
-    inst->sphereSlot = 0;
-    HalNode* node = SingleInst_Node(inst);
+    in->def = g_modelDir[e].def;
+    in->lodDist = NULL;
+    in->flags = INSTF_SINGLE | INSTF_CLONE;
+    in->lod = 0;
+    in->sphereSlot = 0;
+    HalNode* node = SingleInst_Node(in);
     node->children = NULL;
     node->parent = NULL;
     node->next = NULL;
@@ -767,7 +764,7 @@ ModelInst* __cdecl Model_CloneSingleInst(char* name)
         mesh->polys = (u32*)((u8*)obj + ((u8*)mesh->polys - src));
     }
     obj_ClearObjectViewFlags(obj);
-    return inst;
+    return in;
 }
 RE_HOOK(0x00470C63, Model_CloneSingleInst);
 
@@ -788,10 +785,10 @@ void __cdecl Model_TintInst(ModelInst* inst, u8* rgba)
         u8* s = src + ofs;
         for (int c = 0; c < 4; c++)
             d[c] = (u8)((s[c] * k[c]) >> 8);
-        if (*(u32*)dst & 0x10) {
+        if (*(u32*)dst & HALPOLY_COLOURS) {
             for (int c = 0; c < 8; c++)
                 d[4 + c] = (u8)((s[4 + c] * k[c & 3]) >> 8);
-            if (*(u32*)dst & 8) {
+            if (*(u32*)dst & HALPOLY_QUAD) {
                 for (int c = 0; c < 4; c++)
                     d[0xc + c] = (u8)((s[c] * k[c]) >> 8);
             }
@@ -825,14 +822,14 @@ void __cdecl Model_TintObjects(HalObject* objList, f32* tint)
             u32* p = mesh->polys;
             for (u32 i = 0; i < mesh->numPolys; i++) {
                 u8* d = (u8*)p + ((p[1] & 0x3f000) >> 10);
-                if ((p[0] & 0x10) == 0) {
+                if ((p[0] & HALPOLY_COLOURS) == 0) {
                     for (int c = 0; c < 3; c++)
                         d[c] = Tint_Channel(d[c], tint[c]);
                 } else {
                     for (int v = 0; v < 3; v++)
                         for (int c = 0; c < 3; c++)
                             d[v * 4 + c] = Tint_Channel(d[v * 4 + c], tint[c]);
-                    if (p[0] & 8) {
+                    if (p[0] & HALPOLY_QUAD) {
                         for (int c = 0; c < 3; c++)
                             d[0xc + c] = Tint_Channel(d[0xc + c], tint[c]);
                     }
@@ -892,11 +889,7 @@ RE_HOOK(0x004724C7, Model_LocatorIterNext);
 // ---------------------------------------------------------------------------------------------
 // Drawing and loading (round 19)
 
-#define g_RenderFrameCount   RE_GLOBAL(0x00704FE4, u32)
-#define g_inFrontend RE_GLOBAL(0x007041CF, u8)     // set in the frontend (g_audioDataStatic)
 #define g_defaultLodDist     RE_ARRAY(0x005F9570, f32)
-#define g_LevelResGroup      RE_GLOBAL(0x007051F0, s32)
-#define g_GameThreadId       RE_GLOBAL(0x00704FF0, u32)
 #define g_OpkgType           RE_GLOBAL(0x00704FF4, s16)
 
 RE_FUNC(0x00568580, void, __thiscall, obj_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
@@ -936,15 +929,15 @@ void __cdecl Model_RelocObjects(void* obj, s32 base, s32 texBase, void* matMap, 
 {
     for (HalObject* o = (HalObject*)obj; o != NULL; o = o->next) {
         u32 geo = (u32)texBase;
-        for (ModelNamedObj* e = skipList; e->obj != NULL; e++) {
-            if (e->obj == o) {
+        for (ModelNamedObj* e = skipList; e->fn != NULL; e++) {
+            if (e->fn == o) {
                 geo = (u32)base;
                 break;
             }
         }
         if (MODELS_IN_PLACE)
             ((u32*)o)[-1] -= (u32)((u8*)o - (u8*)base);    // end offset -> object size
-        o->flags |= 0x100000 | HALOBJ_CACHE;
+        o->flags |= HALOBJ_UNLIT | HALOBJ_CACHE;
         RELOC(o->next, (u32)base);
         RELOC(o->prev, (u32)base);
         if (o->prims != NULL) {
@@ -1041,7 +1034,8 @@ static void Model_Blink(ModelInst* inst, ModelDef* def)
         return;
     def->blinkFrame = g_RenderFrameCount + 1;
     def->flags ^= MDEFF_BLINK_ON;
-    HalNodeTree_SetFlags(def->root, (def->flags & MDEFF_BLINK_ON) ? 0x120 : 0xa0, 0x100000);
+    HalNodeTree_SetFlags(def->root, (def->flags & MDEFF_BLINK_ON) ? HALOBJ_DYNAMIC_20 | HALOBJ_UNK_100 : HALOBJ_DYNAMIC_20 | HALOBJ_UNK_80,
+                         HALOBJ_UNLIT);
 }
 
 // Puts the instance at the head of the view's node list.
@@ -1093,7 +1087,7 @@ s32 __cdecl Model_Draw(void* view, ModelInst* inst, ObjFrame* frame, f32 scale)
     bool tested = false;
     f32 depth;
     Model_ReleaseSphereSlot(inst);
-    if (g_inFrontend != 0) {
+    if (g_InFrontend != 0) {
         if ((u8)obj_SphereInView(view, NULL, &frame->pos, scale, &depth) != 0)
             inst->flags |= INSTF_VISIBLE;
         else
@@ -1157,7 +1151,7 @@ ModelInst* __cdecl Model_CreateInst(char* name)
     ModelInst* inst;
     if ((def->flags & MDEFF_SINGLE) && (u8)g_modelSimpleFree != 0) {
         g_modelSimpleFree--;
-        inst = (ModelInst*)(g_modelSimpleBlocks + g_modelSimpleStack[(u8)g_modelSimpleFree] * sizeof(SingleInst));
+        inst = (ModelInst*)(simple_blocks + g_modelSimpleStack[(u8)g_modelSimpleFree] * sizeof(SingleInst));
         inst->flags = INSTF_POOLED;
         g_modelSimpleUsed++;
     } else {
@@ -1411,10 +1405,10 @@ static ModelNamedObj* Hob_NamedObjs(HobBuilder* b, u32 ofs)
         num++;
     ModelNamedObj* e = Hob_New(b, (num + 1) * sizeof(ModelNamedObj));
     for (u32 i = 0; i < num; i++) {
-        e[i].obj = Hob_Object(b, f[i].obj, true);
+        e[i].fn = Hob_Object(b, f[i].obj, true);
         memcpy(e[i].name, f[i].name, sizeof e[i].name);
     }
-    e[num].obj = NULL;
+    e[num].fn = NULL;
     return e;
 }
 
@@ -1548,9 +1542,9 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
             } else {
                 t = HalTexInfo_FromFile(&made[i], (HalTexFile*)(table + 4) + i, omat);
             }
-            if (texFlags & 2) {
+            if (texFlags & LOADTEX_HALF) {
                 obj_HalveTexture(t);
-                if (texFlags & 4)
+                if (texFlags & LOADTEX_QUARTER)
                     obj_HalveTexture(t);
             }
         }
@@ -1559,15 +1553,15 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         g_LevelResGroup = group;
         return;
     }
-    u16* matList = (u16*)gsys_malloc(omat->numMaterials * 2, 0);
-    if (matList == NULL)
+    u16* mat_list = (u16*)gsys_malloc(omat->numMaterials * 2, 0);
+    if (mat_list == NULL)
         Assert_Fail("mat_list != NULL", kFile, 0x14f);
     for (s32 i = 0; i < (s32)omat->numMaterials; i++) {
         HalMaterial* mat = &omat->mat[i];
-        HalTexInfo* t = !(mat->flags & 1)  ? NULL
+        HalTexInfo* t = !(mat->flags & HALMATF_TEXTURED)  ? NULL
                         : MODELS_IN_PLACE ? (HalTexInfo*)(table + 4 + mat->texture * 0x34)
                                           : &made[mat->texture];
-        matList[i] = (u16)obj_MaterialCreateAuto(mat, t, 0);
+        mat_list[i] = (u16)obj_MaterialCreateAuto(mat, t, 0);
     }
     if (made != NULL)
         gsys_free(made);
@@ -1613,8 +1607,8 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         def->nodeNames = (ModelNodeName*)((u8*)def->nodeNames + base);
         ModelNamedObj* names = (ModelNamedObj*)((u8*)def->names2C + base);
         def->names2C = names;
-        for (ModelNamedObj* n = names; n->obj != NULL; n++)
-            n->obj = (HalObject*)((u8*)n->obj + base);
+        for (ModelNamedObj* n = names; n->fn != NULL; n++)
+            n->fn = (HalObject*)((u8*)n->fn + base);
         def->locators += base;
         def->shapes = (ModelShape*)((u8*)def->shapes + base);
 
@@ -1639,7 +1633,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
                     if (lod > 0) {      // LOD 0 objects are relocated through the node tree
                         HalObject* o = list->obj[k];
                         o->next = NULL;
-                        Model_RelocObjects(o, (s32)base, (s32)srcBase, matList, names);
+                        Model_RelocObjects(o, (s32)base, (s32)srcBase, mat_list, names);
                         if (tint != NULL)
                             Model_TintObjects(o, (f32*)tint);
                         if (objFlags != 0)
@@ -1648,7 +1642,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
                 }
             }
         }
-        Model_RelocNodes(def->root, (s32)base, (s32)srcBase, matList, names);
+        Model_RelocNodes(def->root, (s32)base, (s32)srcBase, mat_list, names);
         if (objFlags != 0)
             HalNodeTree_SetFlags(def->root, objFlags, 0);
         if (tint != NULL)
@@ -1685,7 +1679,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     }
     if (compile)
         gsys_free(fileBlock);
-    gsys_free(matList);
+    gsys_free(mat_list);
     g_LevelResGroup = group;
 }
 RE_HOOK(0x0046FA6C, Model_LoadPackage);

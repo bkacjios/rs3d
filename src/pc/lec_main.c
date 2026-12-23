@@ -11,7 +11,6 @@
 #define g_LecDefaults        RE_ARRAY(0x00658848, char)             // 256 bytes, LecMain
 #define g_LecDefaults2       RE_ARRAY(0x00658948, char)             // 256 bytes, LecMain_Restart
 #define g_LecLogCounter      RE_GLOBAL(0x00658828, s32)
-#define g_InsaneMemUsed      RE_GLOBAL(0x00658824, s32)
 #define g_LecUseRogueVideo    RE_GLOBAL(0x00658830, s32)
 #define g_LecUseRogueMemory   RE_GLOBAL(0x00658834, s32)
 #define g_LecUseRogueMouse    RE_GLOBAL(0x00658838, s32)
@@ -59,8 +58,8 @@ RE_FUNC(0x0051E061, s32, __cdecl, Zfilio_Config, (s32 tag, ...));
 RE_FUNC(0x00552461, s32, __cdecl, Registry_Config, (s32 tag, ...));
 RE_FUNC(0x004E7696, s32, __cdecl, Video_Config, (s32 tag, ...));
 RE_FUNC(0x0050DBCE, s32, __cdecl, Script_Config, (s32 tag, ...));
-RE_FUNC(0x004DA876, void, __cdecl, Shell_InitFettDefaults, (void));
-RE_FUNC(0x004EA9F0, void, __cdecl, Fett_Initialize, (s32 argc, char** argv));
+RE_FUNC(0x004DA876, void, __cdecl, InitFettDefaults, (void));
+RE_FUNC(0x004EA9F0, void, __cdecl, fett_module_initialize, (s32 argc, char** argv));
 #define Insane_ErrorPrintf_addr ((void*)RE_CODE(0x00550950))
 #define Fett_PumpInput_addr     ((void*)RE_CODE(0x005036F0))
 
@@ -234,17 +233,17 @@ void __cdecl LecMain(s32 argc, char** argv)
 RE_HOOK(0x004EA42C, LecMain);
 
 // 004ea707: undoes LecMain's subscription.
-void __cdecl LecMain_Shutdown(void)
+void __cdecl fett_lecshare_cleanup(void)
 {
     LecShare_Shutdown();
     g_LecShare_LecHost->BatchUnsubscribe(g_LecSubscribeList);
     LecShare_UnregisterAll();
 }
-RE_HOOK(0x004EA707, LecMain_Shutdown);
+RE_HOOK(0x004EA707, fett_lecshare_cleanup);
 
 // 004ea726: same start-up with a second defaults buffer, used when the shell is restarted after a mission.
 // runFett != 0 runs the Fett application like LecMain does; 0 only re-initialises the front end
-// (Shell_InitFettDefaults, Fett_Initialize) and returns with LecShare still running.
+// (InitFettDefaults, fett_module_initialize) and returns with LecShare still running.
 void __cdecl LecMain_Restart(s32 argc, char** argv, s32 runFett)
 {
     LecMain_BuildDefaults(g_LecDefaults2, kDefaultNames);
@@ -254,8 +253,8 @@ void __cdecl LecMain_Restart(s32 argc, char** argv, s32 runFett)
         if (g_LecShare_LecHost->BatchSubscribe(g_LecSubscribeList, NULL) == 0) {
             if (LecShare_Startup() == 0) {
                 if (runFett == 0) {
-                    Shell_InitFettDefaults();
-                    Fett_Initialize(argc, argv);
+                    InitFettDefaults();
+                    fett_module_initialize(argc, argv);
                     return;     // leaves LecShare running, no error drain
                 }
                 ((void(__cdecl*)(s32, char**))g_gameSvc[8])(argc, argv);
@@ -646,7 +645,7 @@ RE_FUNC(0x004DD46B, void, __cdecl, Game_SetExplainEnabled, (void));
 RE_FUNC(0x004DD47A, void, __cdecl, Shell_RequestResult9, (void));
 RE_FUNC(0x004DD498, void, __cdecl, Shell_RequestResult13, (void));
 RE_FUNC(0x004DD4B6, void, __cdecl, Shell_RequestResult12, (void));
-RE_FUNC(0x004E82E2, void, __cdecl, Video_SetGamma, (void));
+RE_FUNC(0x004E82E2, void, __cdecl, video_SetGamma, (void));
 RE_FUNC(0x004DBBC5, void, __cdecl, Shell_PlaySoundTest, (void));
 RE_FUNC(0x004DBC42, void, __cdecl, Shell_GetVideoModeCount, (void));
 RE_FUNC(0x004DBC4C, void, __cdecl, Shell_GetResolution, (void));
@@ -779,7 +778,7 @@ RE_VAR_DATA(0x0060B470, 0xc48, ClamiFunction[131], g_LecScriptFunctions,
                 {"GotoCredits", (void*)Shell_RequestResult9, 0, 0, 0},
                 {"GotoBiographies", (void*)Shell_RequestResult13, 0, 0, 0},
                 {"GotoHighScores", (void*)Shell_RequestResult12, 1, 0, 0},
-                {"SetGamma", (void*)Video_SetGamma, 1, 0, 0},
+                {"SetGamma", (void*)video_SetGamma, 1, 0, 0},
                 {"TestVolume", (void*)Shell_PlaySoundTest, 3, 0, 0},
                 {"GetNumResModes", (void*)Shell_GetVideoModeCount, 0, 0, 0},
                 {"GetResModeInfo", (void*)Shell_GetResolution, 3, 0, 0x6},

@@ -15,26 +15,15 @@ RE_VAR(0x00796628, void *, g_hMainWnd);
 RE_VAR(0x007ACEA0, WNDCLASSA, g_MainWndClass);
 RE_VAR_DEF(0x007ACEA0, 0x28, WNDCLASSA, g_MainWndClass);
 #define g_LogFileName     RE_ARRAY(0x006DFA8C, char)
-#define g_LogFileEnabled  RE_GLOBAL(0x00796652, u8)
-#define g_LogWindowEnabled RE_GLOBAL(0x00796651, u8)
-#define g_LogWindowId     RE_GLOBAL(0x0079662C, u16)
 #define g_LogPrintfBuf    RE_ARRAY(0x006DF40C, char)
 #define g_ErrorPrintfBuf  RE_ARRAY(0x006DFBD0, char)
-#define g_ErrorToLog      RE_GLOBAL(0x006E03D0, u32)
 #define g_CalibrateTsc    RE_ARRAY(0x006DFB8C, u32)
 #define g_CpuCycleAccum   RE_GLOBAL(0x006DF518, f32)
-RE_VAR(0x006DF624, HANDLE, g_hCalibrateEvent);
-RE_VAR_DEF(0x006DF624, 0x4, HANDLE, g_hCalibrateEvent);
-#define g_OsType          RE_GLOBAL(0x0079664C, u8)
-#define g_OsMinorVersion  RE_GLOBAL(0x00796630, u32)
-#define g_OsBuild         RE_GLOBAL(0x00796638, u32)
-#define g_OsMajorVersion  RE_GLOBAL(0x00796634, u32)
+RE_VAR(0x006DF624, HANDLE, ev_handle);
+RE_VAR_DEF(0x006DF624, 0x4, HANDLE, ev_handle);
 #define g_AllocGranularity RE_GLOBAL(0x00796640, u32)
 #define g_PageSize        RE_GLOBAL(0x0079663C, u32)
 #define g_ProcessorMask   RE_GLOBAL(0x00796648, u32)
-#define g_NumProcessors   RE_GLOBAL(0x00796644, u32)
-#define g_CpuType         RE_GLOBAL(0x0079664D, u8)
-#define g_CpuMHz          RE_GLOBAL(0x0079664E, u16)
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 VideoDeviceList g_VideoDevices;   // longer than the original's
@@ -43,19 +32,16 @@ RE_VAR(0x006DF628, VideoDeviceList, g_VideoDevices);
 RE_VAR_DEF(0x006DF628, 0x460, VideoDeviceList, g_VideoDevices);
 #endif
 RE_VAR(0x007905C8, AppDescriptor *, g_AppDesc);
-#define g_AppActive       RE_GLOBAL(0x00796650, u8)
-RE_VAR(0x006DFA88, HANDLE, g_hAppTimerDoneEvent);
-RE_VAR_DEF(0x006DFA88, 0x4, HANDLE, g_hAppTimerDoneEvent);
+RE_VAR(0x006DFA88, HANDLE, hal_timerdone_event);
+RE_VAR_DEF(0x006DFA88, 0x4, HANDLE, hal_timerdone_event);
 RE_VAR(0x006DF514, HANDLE, g_hAppTimerSem);
 RE_VAR_DEF(0x006DF514, 0x4, HANDLE, g_hAppTimerSem);
 #define g_AppTimerId      RE_GLOBAL(0x006DF404, u32)
-RE_VAR(0x006DF408, HANDLE, g_hAppQuitEvent);
-RE_VAR_DEF(0x006DF408, 0x4, HANDLE, g_hAppQuitEvent);
-RE_VAR(0x006DF400, HANDLE, g_hAppDoneEvent);
-RE_VAR_DEF(0x006DF400, 0x4, HANDLE, g_hAppDoneEvent);
+RE_VAR(0x006DF408, HANDLE, hal_quit_event);
+RE_VAR_DEF(0x006DF408, 0x4, HANDLE, hal_quit_event);
+RE_VAR(0x006DF400, HANDLE, hal_done_event);
+RE_VAR_DEF(0x006DF400, 0x4, HANDLE, hal_done_event);
 #define g_AppThreadId     RE_GLOBAL(0x006DF51C, u32)
-#define g_SoundInitialized RE_GLOBAL(0x006DF510, u8)
-#define g_halDriverType   RE_GLOBAL(0x00790830, u8)
 
 #define STR(addr) ((const char*)(addr))
 
@@ -209,7 +195,7 @@ void __stdcall gsys_CalibrateTimerCb(u32 id, u32 msg, u32 user, u32 dw1, u32 dw2
     (void)id; (void)msg; (void)user; (void)dw1; (void)dw2;
     u32 lap = hal_TimerLap(g_CalibrateTsc);
     g_CpuCycleAccum = (f32)lap * 0.02f + g_CpuCycleAccum;
-    SetEvent(g_hCalibrateEvent);
+    SetEvent(ev_handle);
 }
 RE_HOOK(0x00587AC0, gsys_CalibrateTimerCb);
 
@@ -217,20 +203,20 @@ RE_HOOK(0x00587AC0, gsys_CalibrateTimerCb);
 u32 __cdecl gsys_MeasureCpuMHz()
 {
     if (IAT_timeBeginPeriod(1) != 0)
-        CRT_assertfail(STR(RE_ADDR(0x0063E360)), STR(RE_ADDR(0x0063E384)), 0x148);
-    g_hCalibrateEvent = CreateEventA(NULL, 0, 0, NULL);
-    if (g_hCalibrateEvent == NULL)
-        CRT_assertfail(STR(RE_ADDR(0x0063E350)), STR(RE_ADDR(0x0063E384)), 0x14b);
+        CRT_assertfail("timeBeginPeriod(1)==TIMERR_NOERROR", "boot.c", 0x148);
+    ev_handle = CreateEventA(NULL, 0, 0, NULL);
+    if (ev_handle == NULL)
+        CRT_assertfail("ev_handle!=NULL", "boot.c", 0x14b);
     for (int i = 20; i != 0; i--) {
         hal_TimerStart(g_CalibrateTsc);
-        UINT id = IAT_timeSetEvent(0x32, 0, ((void*)(RE_CODE(0x00587AC0))), 0, 0);
-        if (id == 0)
-            CRT_assertfail(STR(RE_ADDR(0x0063E340)), STR(RE_ADDR(0x0063E384)), 0x152);
-        WaitForSingleObject(g_hCalibrateEvent, 0xffffffff);
-        IAT_timeKillEvent(id);
-        ResetEvent(g_hCalibrateEvent);
+        UINT time_id = IAT_timeSetEvent(0x32, 0, ((void*)(RE_CODE(0x00587AC0))), 0, 0);
+        if (time_id == 0)
+            CRT_assertfail("time_id!=NULL", "boot.c", 0x152);
+        WaitForSingleObject(ev_handle, 0xffffffff);
+        IAT_timeKillEvent(time_id);
+        ResetEvent(ev_handle);
     }
-    CloseHandle(g_hCalibrateEvent);
+    CloseHandle(ev_handle);
     IAT_timeEndPeriod(1);
     g_CpuCycleAccum = g_CpuCycleAccum * 4.9999999e-05f;
     return (u32)((s32)(g_CpuCycleAccum * 0.2f) * 5);
@@ -302,11 +288,11 @@ RE_HOOK(0x00587D80, gsys_AppThreadProc);
 void __stdcall gsys_AppTimerCb(u32 id, u32 msg, u32 user, u32 dw1, u32 dw2)
 {
     (void)id; (void)msg; (void)user; (void)dw1; (void)dw2;
-    if (WaitForSingleObject(g_hAppQuitEvent, 0) == 0) {
+    if (WaitForSingleObject(hal_quit_event, 0) == 0) {
         CloseHandle(g_hAppTimerSem);
         IAT_timeKillEvent(g_AppTimerId);
         IAT_timeEndPeriod(g_AppDesc->timerPeriodMs);
-        SetEvent(g_hAppTimerDoneEvent);
+        SetEvent(hal_timerdone_event);
         return;
     }
     WaitForSingleObject(g_hAppTimerSem, 0xffffffff);
@@ -320,20 +306,20 @@ void __cdecl gsys_StartAppThreads()
 {
     g_AppActive = 1;
     if (g_AppDesc->timerFn != NULL) {
-        g_hAppTimerDoneEvent = CreateEventA(NULL, 1, 0, NULL);
-        if (g_hAppTimerDoneEvent == NULL)
-            CRT_assertfail(STR(RE_ADDR(0x0063E3BC)), STR(RE_ADDR(0x0063E384)), 0x1fe);
+        hal_timerdone_event = CreateEventA(NULL, 1, 0, NULL);
+        if (hal_timerdone_event == NULL)
+            CRT_assertfail("hal_timerdone_event!=NULL", "boot.c", 0x1fe);
         g_hAppTimerSem = CreateSemaphoreA(NULL, 1, 1, NULL);
         IAT_timeBeginPeriod(g_AppDesc->timerPeriodMs);
         g_AppTimerId = IAT_timeSetEvent(g_AppDesc->timerPeriodMs, 0, ((void*)(RE_CODE(0x00587EC0))), 0, 1);
     }
     if (g_AppDesc->appMain != NULL) {
-        g_hAppQuitEvent = CreateEventA(NULL, 1, 0, NULL);
-        if (g_hAppQuitEvent == NULL)
-            CRT_assertfail(STR(RE_ADDR(0x0063E3A4)), STR(RE_ADDR(0x0063E384)), 0x209);
-        g_hAppDoneEvent = CreateEventA(NULL, 1, 0, NULL);
-        if (g_hAppDoneEvent == NULL)
-            CRT_assertfail(STR(RE_ADDR(0x0063E38C)), STR(RE_ADDR(0x0063E384)), 0x20b);
+        hal_quit_event = CreateEventA(NULL, 1, 0, NULL);
+        if (hal_quit_event == NULL)
+            CRT_assertfail("hal_quit_event!=NULL", "boot.c", 0x209);
+        hal_done_event = CreateEventA(NULL, 1, 0, NULL);
+        if (hal_done_event == NULL)
+            CRT_assertfail("hal_done_event!=NULL", "boot.c", 0x20b);
         g_AppThreadId = gsys_CreateThread(8, 0x2000, 0xa, ((void*)(RE_CODE(0x00587D80))));
         gsys_StartThread(g_AppThreadId);
     }
@@ -347,18 +333,18 @@ void __cdecl gsys_StopAppThreads()
         return;
     HANDLE handles[2];
     u32 count = 1;
-    handles[0] = g_hAppDoneEvent;
+    handles[0] = hal_done_event;
     if (g_AppDesc->timerFn != NULL) {
         count = 2;
-        handles[1] = g_hAppTimerDoneEvent;
+        handles[1] = hal_timerdone_event;
     }
-    if (!SetEvent(g_hAppQuitEvent))
-        CRT_assertfail(STR(RE_ADDR(0x0063E3D8)), STR(RE_ADDR(0x0063E384)), 0x221);
+    if (!SetEvent(hal_quit_event))
+        CRT_assertfail("SetEvent(hal_quit_event)", "boot.c", 0x221);
     WaitForMultipleObjects(count & 0xffff, handles, TRUE, 0xffffffff);
-    CloseHandle(g_hAppDoneEvent);
-    CloseHandle(g_hAppQuitEvent);
+    CloseHandle(hal_done_event);
+    CloseHandle(hal_quit_event);
     if (g_AppDesc->timerFn != NULL)
-        CloseHandle(g_hAppTimerDoneEvent);
+        CloseHandle(hal_timerdone_event);
 }
 RE_HOOK(0x00587F40, gsys_StopAppThreads);
 

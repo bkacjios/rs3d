@@ -83,27 +83,28 @@ typedef struct SfxWakeParams {
     u16 pad;
 } SfxWakeParams;
 RE_LAYOUT32(SfxWakeParams, 0x30);
-typedef struct SfxWake {
+typedef struct WAKE_VARS {
     SfxFrame left;
     SfxFrame right;             // +0x30
     HalVec3  fwd;               // +0x60
     HalVec3  up;                // +0x6c
-    ModelInst *instL;       // +0x78
-    ModelInst *instR;       // +0x7c
+    ModelInst *inst;        // +0x78
+    ModelInst *inst2;       // +0x7c
     HalVec3  scale;             // +0x80
     HalVec3  growth;            // +0x8c
     u8       tint[4];           // +0x98
     f32      radius;            // +0x9c
     f32      rate;              // +0xa0
     f32      age;               // +0xa4 0..1
-} SfxWake;
-RE_LAYOUT32(SfxWake, 0xa8);
+} WAKE_VARS;
+RE_LAYOUT32(WAKE_VARS, 0xa8);
 
 // ---- shockwave ----
+enum { SHOCKWAVE_RETURNS = 0x8000 };   // grows and shrinks again; nothing sets it
 typedef struct SfxShockwaveParams {
     SfxFrame *frame;
     u32      *colour;       // NULL = white
-    u32 type;                   // +0x08 | 0x8000: comes back
+    u32 type;                   // +0x08 | SHOCKWAVE_RETURNS
     f32 size, endSize;          // +0x0c
     f32 life;                   // +0x14
 } SfxShockwaveParams;
@@ -143,7 +144,7 @@ typedef struct SfxDebris {
 } SfxDebris;
 RE_LAYOUT32(SfxDebris, 0x60);
 
-typedef struct SfxDetached {
+typedef struct SFX_DETACH_VARS {
     u16     ref;                // the owner
     ModelNode *node;        // +0x04
     ObjBody body;               // +0x08
@@ -155,13 +156,19 @@ typedef struct SfxDetached {
     HalVec3 axis;               // +0x80
     f32     spin;               // +0x8c
     f32     age;                // +0x90
-} SfxDetached;
-RE_LAYOUT32(SfxDetached, 0x94);
-// Message 0xf to the owner: the part is about to vanish
+} SFX_DETACH_VARS;
+RE_LAYOUT32(SFX_DETACH_VARS, 0x94);
+// MSG_PIECE_LANDED to the owner: the part is about to vanish
 typedef struct SfxDetachedMsg { u16 id; u16 pad; f32 pos[3]; } SfxDetachedMsg;
 
 // ---- water spray ----
-// Creation block of Sfx_WaterSprayHandler (0x20 bytes). type 0 = attached spray, 1 = ring, 2 = splash, 3 = column.
+// Creation block of Sfx_WaterSprayHandler (0x20 bytes).
+enum {  // type
+    SFX_SPRAY_ATTACHED = 0,     // moves with an object
+    SFX_SPRAY_RING     = 1,
+    SFX_SPRAY_SPLASH   = 2,
+    SFX_SPRAY_COLUMN   = 3
+};
 typedef struct SfxSprayParams {
     f32* dims;       // +0x00 three floats (radius, a, radius)
     void* pos;       // +0x04
@@ -171,7 +178,7 @@ typedef struct SfxSprayParams {
     u32 unk14;
     f32 extra;       // +0x18
     u16 parentObj;   // +0x1c 0xffff = none
-    u16 type;        // +0x1e
+    u16 type;        // +0x1e SFX_SPRAY_*
 } SfxSprayParams;
 RE_LAYOUT32(SfxSprayParams, 0x20);
 typedef struct SfxSpray {
@@ -189,14 +196,14 @@ typedef struct SfxSpray {
     f32     rate;               // +0x60
     u16     objId;              // +0x64
     u16     ref;                // +0x66
-    u8      type;               // +0x68
+    u8      type;               // +0x68 SFX_SPRAY_*
     u8      flag;               // +0x69 SFX_SPRAY_ATTACHED: above water; splashes: the flash is made
 } SfxSpray;
 RE_LAYOUT32(SfxSpray, 0x6c);
 
 // ---- trail ribbon ----
 // Creation block of Sfx_TrailHandler (message 1), 0x1c bytes.
-typedef struct SfxTrailParams {
+typedef struct TRAIL_NEW_MSG {
     u16 parent;
     s16 count;
     u8 sub;          // locator sub index (CreateTrailAtNode)
@@ -205,10 +212,10 @@ typedef struct SfxTrailParams {
     f32 width;
     f32* offset;     // free offset (CreateTrail) or NULL
     void* colours;
-    u8 flagA, flagB;
+    u8 parent_cant_die, flagB;
     u8 pad1a[2];
-} SfxTrailParams;
-RE_LAYOUT32(SfxTrailParams, 0x1c);
+} TRAIL_NEW_MSG;
+RE_LAYOUT32(TRAIL_NEW_MSG, 0x1c);
 enum { SFX_TRAIL_SEGMENTS = 7, SFX_TRAIL_POINTS = 8 };
 typedef struct SfxTrailPoint { s16 left[4], right[4]; } SfxTrailPoint;     // 1/256 units from the anchor
 typedef struct SfxTrailQuad {   // polygon record with four colours
@@ -226,7 +233,7 @@ typedef struct SfxTrailBody {   // what is drawn
 RE_LAYOUT32(SfxTrailBody, 0x20c);
 RE_VAR(0x0064BA68, SfxTrailBody, g_sfxTrailTemplate);      // Sfx_Init
 typedef struct SfxTrail {
-    u16     ref;                // the parent; 0xffff = the trail may outlive it
+    u16     watch_group;        // the parent; 0xffff = the trail may outlive it
     u16     objId;              // +0x02
     u16     numPoints;          // +0x04 taken so far
     u16     segments;           // +0x06 at most

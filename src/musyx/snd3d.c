@@ -5,7 +5,6 @@
 #include <stdint.h>
 #include "musyx/lib.h"
 
-#define g_sndActive       RE_GLOBAL(0x006E1940, u8)
 RE_VAR(0x006E0D98, S3D_EMITTER_GROUP[32], g_s3dGroups);
 RE_VAR_DEF(0x006E0D98, 0x180, S3D_EMITTER_GROUP[32], g_s3dGroups);
 RE_VAR(0x006E0F18, S3D_RUN_NODE[32], g_s3dRunNodes);

@@ -15,7 +15,7 @@ struct YwingVars {
     f32 turretYawTarget;   // +0x08 degrees: asin of the target's side offset (-90 .. 90)
     f32 turretYaw;         // +0x0c follows turretYawTarget at 15 deg/s
     NodeAnimInfo* gunInfo; // +0x10 top turret "tpgn_trn" (gun_tn)
-    void* gunNode;         // +0x14
+    void* gun_tn;          // +0x14
 };
 
 // 0x00425d50: throttle, Craft_Fly, chase camera. Unlike the A-wing the target has no cruise
@@ -63,10 +63,10 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt);
 // The Y-wing always carries the ion cannon in secondary slot 1 (type 1, 255 shots).
 static void __cdecl Ywing_SetupIonCannon(void)
 {
-    Secondary_Setup(1, 1, 0xff, 0);
+    Secondary_Setup(1, SECONDARY_CHARGED, 0xff, 0);
 }
 
-void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status);
+void __cdecl Ywing_Init(YwingVars* yv, s32 player, u16 status);
 
 // 0x0042685f: player Ywing object (vars 0x18 bytes): create/destroy/update/draw/hit/reset.
 s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
@@ -88,7 +88,7 @@ void __cdecl Ywing_FireLasers(YwingVars* vars, u32 gun, f32* outPos)
     Craft_GunLocator(cv, "a", gun & 1, &shot);
     if (Craft_InCockpit(vars->player))
         Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005EA798))) + (gun & 1) * 0xc, cv);
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA760))), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA760))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }
@@ -124,14 +124,14 @@ static const CraftTuning kYwingTuning = {
 };
 
 // 0x00425a80: Y-wing setup: tuning, shields 350, turret node, throttle 1.6875 .. 3.375.
-void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status)
+void __cdecl Ywing_Init(YwingVars* yv, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 1, 350);
+    CraftVars* cv = Craft_InitBegin(&yv->player, player, status, CRAFT_YWING, 350);
     Craft_ApplyTuning(cv, &kYwingTuning, true);
-    vars->aimId = -1;
-    vars->turretYawTarget = 0.0f;
-    vars->turretYaw = 0.0f;
-    vars->gunNode = Craft_FindNode(cv, "tpgn_trn", (void**)&vars->gunInfo, "yv->gun_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 139);
+    yv->aimId = -1;
+    yv->turretYawTarget = 0.0f;
+    yv->turretYaw = 0.0f;
+    yv->gun_tn = Craft_FindNode(cv, "tpgn_trn", (void**)&yv->gunInfo, "yv->gun_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 139);
     Craft_InitSpeed(1.6875f, 2.25f, 3.375f, 0.375f, 0.1125f, 0.075f, cv);
 }
 RE_HOOK(0x00425A80, Ywing_Init);
@@ -149,7 +149,7 @@ void __cdecl Ywing_AimTurret(CraftVars* cv, YwingVars* vars, f32 dt)
     HalVec3 aim;
     f32 pitch;
     u16 id = Craft_FindAimTargetW(&cv->body, &aim, (u16)vars->aimId, 11.0f, 0.965f, 10.0f);
-    if (id != 0xffff) {
+    if (id != NODE_NIL) {
         HalMatrix world, inv;
         ObjFrame loc;
         HalVec3 l, d;
@@ -157,7 +157,7 @@ void __cdecl Ywing_AimTurret(CraftVars* cv, YwingVars* vars, f32 dt)
         Frame_ToMatrix(&world, &cv->body.frame, 1.0f);
         hal_MtxInverse(&inv, &world);
         Model_GetLocator(cv->inst, "scnd", 0, &loc, NULL, 0);
-        if (Viewport_Camera(vars->player)->mode == 3)
+        if (Viewport_Camera(vars->player)->mode == CAMMODE_COCKPIT)
             Craft_LocalToWorld(&loc.pos, &kYwingTurretCockpit, cv);
         hal_MtxTransformPoint(&inv, &aim, &d);
         hal_MtxTransformPoint(&inv, &loc.pos, &l);
@@ -189,7 +189,7 @@ void __cdecl Ywing_AimTurret(CraftVars* cv, YwingVars* vars, f32 dt)
         if (vars->turretYaw < vars->turretYawTarget)
             vars->turretYaw = vars->turretYawTarget;
     }
-    Ywing_AnimTurret(vars->gunNode, vars->gunInfo, vars->turretYaw, pitch);
+    Ywing_AnimTurret(vars->gun_tn, vars->gunInfo, vars->turretYaw, pitch);
 }
 RE_HOOK(0x00426126, Ywing_AimTurret);
 
@@ -211,7 +211,7 @@ RE_HOOK(0x004263A1, Ywing_AnimTurret);
 void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    CockpitVars* cockpit = Obj_Get(Player_Craft(cv->player)->cockpitId)->mem;
+    CockpitVars* cockpit = Obj_Get(Player_Craft(cv->player)->cockpitId)->data;
     if (Craft_IsPlayerControlled(cv)) {
         if (Craft_LaserTrigger(cv, vars->player, dt)) {
             HalVec3 shot;
@@ -237,7 +237,7 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
         }
         if (Secondary_Update(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,
                                cv->objId)) {
-            Secondary_Fire(1, cv->objId, &cv->body, cv->inst, 1, cv->gunIndex, target);
+            Secondary_Fire(1, cv->objId, &cv->body, cv->inst, SECONDARY_CHARGED, cv->gunIndex, target);
             FF_PlayEffect(5, -1, -1, -1, 0);
         }
         if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {

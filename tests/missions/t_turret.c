@@ -22,13 +22,13 @@ static void ah(const char* e, const char* f, int l) { Rec* r = &LG[cur][NL[cur]+
 static FnMap FM[] = {{(void*)Turret_OnAiReset, 0x49efde}, {(void*)Turret_AimGun_A, 0x49f345}, {(void*)Turret_AimGun_B, 0x49f4a4}, {(void*)Turret_AimGun_C, 0x49f557}, {(void*)Turret_AimGun_D, 0x49f97a}};
 static void build(u32 seed) {
   rs = seed * 2654435761u + 1; setcw(seed & 1 ? 0x7f : 0x27f);
-  for (int i = 0; i < 0x20; i++) g_ObjLists[i] = 0x100 + i;
-  g_Difficulty = rnd() % 3; g_CurrentLevel = rnd() % 4 == 0 ? 0x11 : rnd() % 20;
+  for (int i = 0; i < 0x20; i++) g_ObjListIds[i] = 0x100 + i;
+  g_Difficulty = rnd() % 3; g_CurrentLevelId = rnd() % 4 == 0 ? 0x11 : rnd() % 20;
   for (int i = 0; i < 8; i++) g_ScriptBytes[i] = rnd() % 4 ? 1 : rnd() % 3;
   *(f32*)0x64c3f0 = frnd(0, 50); *(f32*)0x704268 = frnd(0, 50);
   GameObj* obj = h_malloc(sizeof *obj, 0); memset(obj, 0, sizeof *obj);
   obj->flags = rnd() % 6 == 0 ? 1 : 0; obj->id = 1 + rnd() % 0x7ff;
-  u8* vars = blk(0x100); u8* actor = blk(0x200); obj->mem = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
+  u8* vars = blk(0x100); u8* actor = blk(0x200); obj->data = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
   *(u16*)actor = (u16[]){0x1e, 0x28, 0x41, 0x42, 0xd, 0x1f, 0x20}[rnd() % 7];
   for (int i = 0x10; i < 0x1c; i += 4) *(f32*)(actor + i) = frnd(-80, 80);
   for (int i = 0x1c; i < 0x28; i += 4) *(f32*)(actor + i) = frnd(-3, 3);

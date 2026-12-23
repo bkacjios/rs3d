@@ -24,14 +24,6 @@
 #include "dx_glue/menu_scale.h"
 #include "world/world_map.h"
 
-#define g_halWidth      RE_GLOBAL(0x007907e0, s16)
-#define g_csPlaying     RE_GLOBAL(0x007041CF, u8)    // frontend/cutscene.c: a cutscene runs (l3d_FrontendMode)
-#define g_csLevel       RE_GLOBAL(0x00704264, u32)   // its number: 0x13 the opening logos
-#define g_halHeight     RE_GLOBAL(0x007907e2, s16)
-#define g_halBorderTop  RE_GLOBAL(0x007907e4, s16)
-#define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
-#define g_halMaterials  RE_ARRAY(0x0079ae80, HalMaterial)
-#define g_hmapGridN     RE_GLOBAL(0x0072b574, u16)
 RE_VAR(0x0072B564, f32 *, g_hmapBufB);
 RE_VAR(0x0072B56C, f32 *, g_hmapBufC);
 
@@ -51,12 +43,12 @@ void __fastcall hmap_BuildGrid(const s8* heights, const u8* colors, const u8* lo
                                u32 size);
 s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz);
 f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out);   // world/world.c: the ground's height there
-#define g_TileMap        g_WorldMap.tiles   // world/world.c: the level's heights
-#define g_TileRecords    ((u8*)g_WorldMap.recs)
-#define g_LevelBoxMinX   g_WorldMap.boxMinX
-#define g_LevelBoxMinZ   g_WorldMap.boxMinZ
-#define g_MapWidth       g_WorldMap.width    // map cells (2 units, 4 samples) along x
-#define g_MapHeight      g_WorldMap.height
+#define g_TileMap        world_hmap.tiles   // world/world.c: the level's heights
+#define g_TileRecords    ((u8*)world_hmap.recs)
+#define g_LevelBoxMinX   world_hmap.boxMinX
+#define g_LevelBoxMinZ   world_hmap.boxMinZ
+#define g_MapWidth       world_hmap.width    // map cells (2 units, 4 samples) along x
+#define g_MapHeight      world_hmap.height
 
 // The hills shadow the ground, and the sun lights it by its slope. RE_S30: neither, the models' shadows only.
 #ifdef RE_S30
@@ -1578,7 +1570,7 @@ u8 modern_RenderFrame(u8* dl)
     s_rtView = 0;
     s_frameAo = g_modernOptions.ao < MODERN_AOS ? g_modernOptions.ao : 0;
     // Distance fog leaves the opening logos alone: they fade into the fog on purpose, by the depth.
-    s_frameFog = g_csPlaying && g_csLevel == 0x13 ? MODERN_FOG_ORIGINAL : g_modernOptions.fog;
+    s_frameFog = g_InFrontend && g_CurrentLevelId == 0x13 ? MODERN_FOG_ORIGINAL : g_modernOptions.fog;
 #ifdef RE_S30
     if (s_lightMode != MODERN_LIGHT_DYNAMIC)   // s30/s30_dev.c draws none of the others, and of this one the shadows
         s_lightMode = MODERN_LIGHT_ORIGINAL;

@@ -48,7 +48,7 @@ RE_HOOK(0x004C2B9D, Yacht_StartLoopSfx_36);
 void __cdecl Yacht_OnAiReset(GameObj* obj, s32 arg2, SpawnAltParams* params)
 {
     (void)arg2;
-    YachtVars* vars = obj->mem;
+    YachtVars* vars = obj->data;
     YachtActor* a = vars->actor;
     Ai_InitHealth(vars->ai, &vars->actor->base.health, vars->actor);
     Ai_SetMode(vars->ai, (s16)vars->actor->side);
@@ -61,7 +61,7 @@ void __cdecl Yacht_OnAiReset(GameObj* obj, s32 arg2, SpawnAltParams* params)
         }
         vars->hitPoints = ByDifficulty(a->hitPoints);
     } else {
-        vars->maxHitPoints = ByDifficulty(((YachtActor*)params->clone)->hitPoints);
+        vars->maxHitPoints = ByDifficulty(((YachtActor*)params->l3dCloneParam)->hitPoints);
         if (vars->maxHitPoints == 0)
             vars->maxHitPoints = 1;
         vars->hitPoints = (u32)vars->maxHitPoints;
@@ -115,215 +115,215 @@ static const char kYachtFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Ya
 // 6 "a shot passed" (random sidestep away from the object whose id is in `data`), 7 forward hit, 9 AI commands.
 s32 __cdecl Yacht_Handler(GameObj* obj, s16 msg, void* data)
 {
-    YachtVars* vars = obj->mem;
+    YachtVars* yacht = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE:
     case MSG_CREATE_ALT: {
         YachtActor* a = data;
         SpawnAltParams* alt = (SpawnAltParams*)data;
         const char* pathName;
-        vars = gsys_malloc(sizeof *vars, 0);
-        obj->mem = vars;
-        if (obj->mem == NULL)
+        yacht = gsys_malloc(sizeof *yacht, 0);
+        obj->data = yacht;
+        if (obj->data == NULL)
             Assert_Fail("obj->data", kYachtFile, 0x146);
         if ((obj->flags & OBJF_CLONE) == 0) {
-            vars->actor = a;
-            vars->body.frame.pos.x = a->base.hdr.pos.x;
-            vars->body.frame.pos.y = a->base.hdr.pos.y;
-            vars->body.frame.pos.z = a->base.hdr.pos.z;
+            yacht->actor = a;
+            yacht->body.frame.pos.x = a->base.hdr.pos.x;
+            yacht->body.frame.pos.y = a->base.hdr.pos.y;
+            yacht->body.frame.pos.z = a->base.hdr.pos.z;
             pathName = (const char*)a + a->path.name;
         } else {
-            a = alt->clone;
-            vars->actor = a;
-            if (((const LevelActor*)alt->appearObj)->noHealth == 3) {          // appears at a point actor: use its position and the generator's name
-                vars->body.frame.pos = *alt->appearPos;
+            a = alt->l3dCloneParam;
+            yacht->actor = a;
+            if (((const LevelActor*)alt->AppearObj)->noHealth == 3) {          // appears at a point actor: use its position and the generator's name
+                yacht->body.frame.pos = *alt->appearPos;
                 pathName = alt->name;
             } else {
-                vars->body.frame.pos.x = 0.0f;
-                vars->body.frame.pos.y = 0.0f;
-                vars->body.frame.pos.z = 0.0f;
+                yacht->body.frame.pos.x = 0.0f;
+                yacht->body.frame.pos.y = 0.0f;
+                yacht->body.frame.pos.z = 0.0f;
                 pathName = "-";
             }
         }
-        vars->inst = Model_CreateInst(Actor_Model(&a->base));
-        if (vars->inst == NULL)
+        yacht->inst = Model_CreateInst(Actor_Model(&a->base));
+        if (yacht->inst == NULL)
             Assert_Fail("yacht->inst != NULL", kYachtFile, 0x167);
-        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
-        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        Frame_SetRotation(&yacht->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        yacht->body.vel.z = 0.0f;
+        yacht->body.vel.y = 0.0f;
+        yacht->body.vel.x = 0.0f;
+        HalMatrix* mtx = &yacht->inst->nodes[0].local;
         hal_MtxSetScale(mtx, a->base.scale.x, a->base.scale.y, a->base.scale.z);
         hal_MtxRotateX(mtx, a->base.hdr.euler.x);
         hal_MtxRotateY(mtx, a->base.hdr.euler.y);
         hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
-        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
+        hal_MtxAddTranslation(mtx, yacht->body.frame.pos.x, yacht->body.frame.pos.y, yacht->body.frame.pos.z);
+        obj->frame = &yacht->body.frame;
+        obj->inst = yacht->inst;
+        yacht->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
         s32 cls = a->side;
-        // list choices as in the original (note: sideNode uses lists 5 / 0 here but 7 / 9 on a side change)
-        vars->targetNode = List_Insert(g_ObjLists[cls == 1 ? 0x17 : 0x16 - (cls != 0)], obj);
-        vars->sideNode = List_Insert(g_ObjLists[cls == 1 ? 5 : 0], obj);
+        // list choices as in the original (note: sideNode uses the AIR lists here but the GROUND lists on a side change)
+        yacht->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR3(cls)], obj);
+        yacht->sideNode = List_Insert(g_ObjListIds[cls == SIDE_ENEMY ? OBJLIST_ENEMY_AIR : OBJLIST_FRIEND_AIR], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[cls == 1 ? 0xd : 0xc], obj);
+            yacht->radarNode = List_Insert(g_ObjListIds[cls == SIDE_ENEMY ? OBJLIST_ENEMY_MARKED : OBJLIST_FRIEND_MARKED], obj);
         else
-            vars->radarNode = 0xffff;
-        ModelDef* def = vars->inst->def;
-        vars->radius = def->sphereScale * a->base.scale.x * 1.25f;
-        AiSys_Create(&vars->ai, 0, obj, (void*)Yacht_OnAiReset, (u16)msg != 1 ? (u8*)data : NULL);
-        if (vars->state != YACHT_STOPPED && pathName[0] != '-') {
-            u8* spline = Actor_Find(pathName);
-            if (spline == NULL)
+            yacht->radarNode = NODE_NIL;
+        ModelDef* def = yacht->inst->def;
+        yacht->radius = def->sphereScale * a->base.scale.x * 1.25f;
+        AiSys_Create(&yacht->ai, 0, obj, (void*)Yacht_OnAiReset, (u16)msg != MSG_CREATE ? (u8*)data : NULL);
+        if (yacht->state != YACHT_STOPPED && pathName[0] != '-') {
+            u8* Spline = Actor_Find(pathName);
+            if (Spline == NULL)
                 Assert_Fail("Spline != NULL", kYachtFile, 0x18b);
-            AiMove_StartPathA(vars->ai, spline, a->path.speed, a->path.start,
+            AiMove_StartPathA(yacht->ai, Spline, a->path.SplineSpeed, a->path.start,
                               a->path.liftDist, a->path.liftRoll, 0x3f000000);
-            AiMove_SetFlags(vars->ai, MOVEF_NOTE_SPEED, 0);
-            AiMove_SetSpeed(vars->ai, (f32)vars->hitPoints / (f32)vars->maxHitPoints, 0.0f,
+            AiMove_SetFlags(yacht->ai, MOVEF_NOTE_SPEED, 0);
+            AiMove_SetSpeed(yacht->ai, (f32)yacht->hitPoints / (f32)yacht->maxHitPoints, 0.0f,
                             0.0f, 1);
-            vars->state = YACHT_MOVING;
+            yacht->state = YACHT_MOVING;
             if (a->resetBlend != 0)
-                AiMove_ResetBlend(vars->ai);
-            Yacht_StartLoopSfx_36(vars);
+                AiMove_ResetBlend(yacht->ai);
+            Yacht_StartLoopSfx_36(yacht);
         }
-        vars->farTicks = 0;
-        vars->unk_48 = 0;
-        if (vars->hitPoints <= 0) {                // created already wrecked: burning wrecks only
+        yacht->farTicks = 0;
+        yacht->unk_48 = 0;
+        if (yacht->hitPoints <= 0) {               // created already wrecked: burning wrecks only
             for (s32 i = 0; i < 6; i++)
                 Sfx_SpawnBurningWreck(NULL, obj->id, 0.6f, 1);
         }
-        Sfx_AttachCraftGlows(&vars->glows, vars->inst);
+        Sfx_AttachCraftGlows(&yacht->glows, yacht->inst);
         break;
     }
     case MSG_DESTROY: {
-        YachtActor* a = vars->actor;
-        if (vars->engineOn == 1)
-            sndRemoveEmitter(&vars->engine);
-        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0,
+        YachtActor* a = yacht->actor;
+        if (yacht->engineOn == 1)
+            sndRemoveEmitter(&yacht->engine);
+        Ai_OnDestroyed(yacht->ai, Ai_GetHealth(yacht->ai) <= 0, a, 0,
                        &a->base.destroyed.counter);
-        AiSys_Destroy(&vars->ai);
-        Sfx_FreeGlows(&vars->glows);
-        Model_FreeInst(vars->inst);
+        AiSys_Destroy(&yacht->ai);
+        Sfx_FreeGlows(&yacht->glows);
+        Model_FreeInst(yacht->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        L3d_CheckZone(&vars->body, dt, vars->actor->base.zones);
-        switch (vars->state) {
+        L3d_CheckZone(&yacht->body, dt, yacht->actor->base.zones);
+        switch (yacht->state) {
         case YACHT_NEW: break;
         case YACHT_MOVING:
-            AiMove_Update(vars->ai, dt);
+            AiMove_Update(yacht->ai, dt);
             break;
         case YACHT_DYING: {
             s32 count = crt_rand() % 5 + 5;
             for (s32 i = 0; i < count; i++) {
                 HalVec3 p, v;
-                Sfx_RandomConeDir(&p, &v, vars->radius / 2.0f, 0x5a, 0, 0);
-                p.x = p.x + vars->body.frame.pos.x;
-                p.y = p.y + vars->body.frame.pos.y;
-                p.z = p.z + vars->body.frame.pos.z;
+                Sfx_RandomConeDir(&p, &v, yacht->radius / 2.0f, 0x5a, 0, 0);
+                p.x = p.x + yacht->body.frame.pos.x;
+                p.y = p.y + yacht->body.frame.pos.y;
+                p.z = p.z + yacht->body.frame.pos.z;
                 Sfx_RandomRange(&v.x, 2.0f, 4.0f);
                 f32 scale = ((f32)(crt_fabs(Obj_RandSigned(213.333328f)) + 0.30000001192092896));
                 f32 life = ((f32)(crt_fabs(Obj_RandSigned(25.6000004f)) + 2.0));
                 f32 spin = ((f32)(crt_fabs(Obj_RandSigned(32.0f) * 5.0f) + 20.0));
                 Sfx_SpawnDebris(&p, &v, spin, life, scale);
             }
-            Sfx_SpawnFlashDefault(&vars->body.frame.pos, NULL, NULL, 2.5f, 1.0f);
-            Explosion_Spawn(&vars->body.frame.pos, vars->radius * 3.0f);
-            Yacht_PlaySfx_23(&vars->body.frame.pos);
+            Sfx_SpawnFlashDefault(&yacht->body.frame.pos, NULL, NULL, 2.5f, 1.0f);
+            Explosion_Spawn(&yacht->body.frame.pos, yacht->radius * 3.0f);
+            Yacht_PlaySfx_23(&yacht->body.frame.pos);
             Obj_Delete(obj->id);
             return 1;
         }
         case YACHT_STOPPED:
-            Yacht_UpdateBob(vars, dt);
+            Yacht_UpdateBob(yacht, dt);
             break;
         default: break;
         }
-        if (vars->actor->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-            vars->farTicks = 0;
+        if (yacht->actor->removeWhenFar == 0 || L3d_IsNearViewer(&yacht->body.frame.pos) != 0) {
+            yacht->farTicks = 0;
         } else {
-            vars->farTicks = vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {
+            yacht->farTicks = yacht->farTicks + g_FrameTicks;
+            if (yacht->farTicks > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        if (vars->glows.type != SFXGLOW_NONE)
-            Sfx_AnimateGlows(&vars->glows, vars->inst, *(f32*)data);
-        Ai_DeleteIfOwned(vars->ai);
+        if (yacht->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&yacht->glows, yacht->inst, *(f32*)data);
+        Ai_DeleteIfOwned(yacht->ai);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        Frame_ToMatrixScaled(&vars->inst->nodes[0].local, &vars->body.frame,
-                             &vars->actor->base.scale);
-        if (Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius) != 0 &&
-            vars->glows.type != SFXGLOW_NONE)
-            Sfx_DrawGlows(&vars->glows, vars->inst, (u8*)data);
-        if (vars->engineOn == 1)
-            snd3d_SetEmitter(&vars->engine, &vars->body.frame.pos, &vars->body.vel, 0x6e);
+        Frame_ToMatrixScaled(&yacht->inst->nodes[0].local, &yacht->body.frame,
+                             &yacht->actor->base.scale);
+        if (Model_Draw(args->view, yacht->inst, &yacht->body.frame, yacht->radius) != 0 &&
+            yacht->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&yacht->glows, yacht->inst, (u8*)data);
+        if (yacht->engineOn == 1)
+            snd3d_SetEmitter(&yacht->engine, &yacht->body.frame.pos, &yacht->body.vel, 0x6e);
         break;
     }
-    case 6: {                                             // data: u16 object id of whoever fired past us
+    case MSG_CONTACT: {                                             // data: u16 object id of whoever fired past us
         u16* who = (u16*)data;
-        if (*who != 0xffff) {
+        if (*who != NODE_NIL) {
             ObjFrame* other = Obj_GetFrame(*who);
             HalVec3 v;
-            v.x = vars->body.frame.pos.x - other->pos.x;
-            v.y = vars->body.frame.pos.y - other->pos.y;
-            v.z = vars->body.frame.pos.z - other->pos.z;
+            v.x = yacht->body.frame.pos.x - other->pos.x;
+            v.y = yacht->body.frame.pos.y - other->pos.y;
+            v.z = yacht->body.frame.pos.z - other->pos.z;
             f32 len = hal_VecLength(&v);
             if (len > 0.0f) {
                 v.x = v.x / len * 0.2f;
                 v.y = v.y / len * 0.2f;
                 v.z = v.z / len * 0.2f;
-                AiMove_RandomOffset(vars->ai, &v);
+                AiMove_RandomOffset(yacht->ai, &v);
             }
         }
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = data;
-        AiRec* ai = vars->ai;
-        YachtActor* a = vars->actor;
-        if (hit->type == 0xc && a->fireproof == 0) {   // fire damage: counts down the hit points, no wreck state change
+        AiRec* ai = yacht->ai;
+        YachtActor* a = yacht->actor;
+        if (hit->type == SHOT_ION && a->fireproof == 0) {   // fire damage: counts down the hit points, no wreck state change
             if (hit->pos != NULL) {
                 HalVec3 spot;
                 Sfx_BacktrackPos(hit->pos, NULL, &spot.x, 0.2f);
                 Fireball_Spawn(&spot, 0.4f);
             }
-            if (vars->hitPoints > 0) {
-                Yacht_PlaySfx_35(&vars->body.frame.pos);
-                if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
+            if (yacht->hitPoints > 0) {
+                Yacht_PlaySfx_35(&yacht->body.frame.pos);
+                if (Ai_GetMode(ai) == SIDE_ENEMY && g_InFrontend == 0)
                     Speech_Stub(0x1f4);
-                vars->hitPoints = vars->hitPoints - hit->damage;
-                if (vars->hitPoints <= 0) {
-                    vars->hitPoints = 0;
+                yacht->hitPoints = yacht->hitPoints - hit->damage;
+                if (yacht->hitPoints <= 0) {
+                    yacht->hitPoints = 0;
                     if ((obj->flags & OBJF_CLONE) == 0) {
-                        ByDifficulty(a->hitPoints) = vars->hitPoints;
+                        ByDifficulty(a->hitPoints) = yacht->hitPoints;
                         Ai_SaveState(ai, a);
                     }
-                    Yacht_PlaySfx_44(&vars->body.frame.pos);
+                    Yacht_PlaySfx_44(&yacht->body.frame.pos);
                     Actor_ApplyEvent(&a->burnt);
                     for (s32 i = 0; i < 6; i++)
                         Sfx_SpawnBurningWreck(NULL, obj->id, 0.6f, 1);
                 }
-                f32 minSpeed = vars->hitPoints > 0 ? 0.1f : 0.0f;
-                AiMove_SetSpeed(ai, (f32)vars->hitPoints / (f32)vars->maxHitPoints, minSpeed, 4.0f, 1);
+                f32 minSpeed = yacht->hitPoints > 0 ? 0.1f : 0.0f;
+                AiMove_SetSpeed(ai, (f32)yacht->hitPoints / (f32)yacht->maxHitPoints, minSpeed, 4.0f, 1);
             }
         } else if (Ai_GetHealth(ai) > 0) {
             Sfx_SpawnImpactByType((u8*)hit);
-            Yacht_PlaySfx_4f(&vars->body.frame.pos);
-            if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
+            Yacht_PlaySfx_4f(&yacht->body.frame.pos);
+            if (Ai_GetMode(ai) == SIDE_ENEMY && g_InFrontend == 0)
                 Speech_Stub(0x1f4);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
-                vars->state = YACHT_DYING;
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->targetNode, obj);
-                Node_Remove(vars->sideNode, obj);
-                if (vars->radarNode != 0xffff)
-                    Node_Remove(vars->radarNode, obj);
-                List_Insert(g_ObjLists[10], obj);
+                yacht->state = YACHT_DYING;
+                Node_Remove(yacht->objNode, obj);
+                Node_Remove(yacht->targetNode, obj);
+                Node_Remove(yacht->sideNode, obj);
+                if (yacht->radarNode != NODE_NIL)
+                    Node_Remove(yacht->radarNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
                 Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Obj_SetFlag10(obj);
@@ -333,35 +333,35 @@ s32 __cdecl Yacht_Handler(GameObj* obj, s16 msg, void* data)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
-    case 9: {
+    case MSG_NOTE: {
         ActorNote* note = data;
-        AiRec* ai = vars->ai;
+        AiRec* ai = yacht->ai;
         switch (note->kind) {
         case NOTE_PATH_WAIT:
             AiMove_SetPathParams(ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
             break;
         case NOTE_CLIP_SPEED:    // stop and bob on the spot (from the saved orientation)
-            if (!(note->clipSpeed < 0.0f || note->clipSpeed > 0.0f)) {   // x == 0 (also true for NaN: fcomp / test ah,0x40)
+            if (!(note->Now < 0.0f || note->Now > 0.0f)) {   // x == 0 (also true for NaN: fcomp / test ah,0x40)
                 AiMove_Stop(ai);
-                vars->state = YACHT_STOPPED;
-                vars->restFwd = vars->body.frame.fwd;
-                vars->restUp = vars->body.frame.up;
+                yacht->state = YACHT_STOPPED;
+                yacht->restFwd = yacht->body.frame.fwd;
+                yacht->restUp = yacht->body.frame.up;
             }
             break;
         case NOTE_SIDE:
             if (Ai_GetHealth(ai) > 0) {
                 u32 side = note->side;
-                Node_Remove(vars->targetNode, obj);
-                vars->targetNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-                Node_Remove(vars->sideNode, obj);
-                vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
-                if (vars->radarNode != 0xffff) {
-                    Node_Remove(vars->radarNode, obj);
-                    if (vars->actor->inRadarList != 0)
-                        vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+                Node_Remove(yacht->targetNode, obj);
+                yacht->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR(side)], obj);
+                Node_Remove(yacht->sideNode, obj);
+                yacht->sideNode = List_Insert(g_ObjListIds[OBJLIST_GROUND(side)], obj);
+                if (yacht->radarNode != NODE_NIL) {
+                    Node_Remove(yacht->radarNode, obj);
+                    if (yacht->actor->inRadarList != 0)
+                        yacht->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(side)], obj);
                 }
                 Ai_SetMode(ai, (s16)side);
             }

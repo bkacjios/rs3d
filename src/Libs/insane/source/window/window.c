@@ -4,7 +4,6 @@
 #include "re/hook.h"
 #include "Libs/insane/source/window/window.h"
 
-#define g_pendingDestroy RE_GLOBAL(0x006D01CC, s32)
 
 RE_FUNC(0x005506F0, void, __cdecl, Rect_Union_w, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 

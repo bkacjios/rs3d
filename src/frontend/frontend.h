@@ -13,6 +13,13 @@
  * pointers, so the offsets and sizes are those of a 32-bit build, which shares these structures with the original. */
 typedef HalBitmap FontLayer;
 
+enum {
+    FONTS_MAX_FONTS = 0xc,
+    FONTS_MAX_MIPMAP = 8,
+    FONTS_MAX_LAYERS_PER_FONT = 0x14,
+    FONTS_MAX_GLOW_LEN = 0x100,
+};
+
 typedef struct LayerPoolItem {      /* 8 bytes */
     FontLayer *layer;
     u8   priority;
@@ -21,9 +28,9 @@ typedef struct LayerPoolItem {      /* 8 bytes */
 } LayerPoolItem;
 
 typedef struct LayerPool {
-    LayerPoolItem *items;
-    u16  count;
-    u16  capacity;
+    LayerPoolItem *Items;
+    u16  NumLayers;
+    u16  MaxNumLayers;
 } LayerPool;
 
 typedef struct Font {               /* 0x104 bytes, one static instance per font */
@@ -42,25 +49,25 @@ typedef struct Font {               /* 0x104 bytes, one static instance per font
     u8   numMips;                   /* +0x1d */
     u8   hasAlphaMaterials;         /* +0x1e */
     u8   hasSolidMaterials;         /* +0x1f */
-    u8  *charToGlyph;               /* +0x20 256 entries, 0xff = no glyph */
-    u16 *alphaMaterials;            /* +0x24 material id per glyph, alpha-blended */
-    u16 *solidMaterials;            /* +0x28 material id per glyph, opaque */
-    u16  numLayers;                 /* +0x2c */
+    u8  *Mapping;                   /* +0x20 256 entries, 0xff = no glyph */
+    u16 *MaterialIDs_ALPHA;         /* +0x24 material id per glyph, alpha-blended */
+    u16 *MaterialIDs_SOLID;         /* +0x28 material id per glyph, opaque */
+    u16  MaxLayers;                 /* +0x2c */
     u16  unk_2e;
     u32  visibleMask;               /* +0x30 bit n: layer n has text */
-    FontLayer *layers[20];          /* +0x34 */
-    u8   solidState[20];            /* +0x84 per layer: 1 = layer uses the solid materials */
-    s16  layerOrigin[20][2];        /* +0x98 x,y given to Font_SetText */
+    FontLayer *Layers[FONTS_MAX_LAYERS_PER_FONT]; /* +0x34 */
+    u8   solidState[FONTS_MAX_LAYERS_PER_FONT]; /* +0x84 per layer: 1 = layer uses the solid materials */
+    s16  layerOrigin[FONTS_MAX_LAYERS_PER_FONT][2]; /* +0x98 x,y given to Font_SetText */
     u16  maxChars;                  /* +0xe8 chars per layer */
     u16  unk_ea;
-    s16 *offsetPool;                /* +0xec numLayers * maxChars * 4 */
-    u16 *materialPool;              /* +0xf0 numLayers * maxChars * 2 */
+    s16 *OffsetPool;                /* +0xec MaxLayers * maxChars * 4 */
+    u16 *MaterialPool;              /* +0xf0 MaxLayers * maxChars * 2 */
     LayerPool *pool;                /* +0xf4 draw pool the layers are registered in (or NULL) */
     char idChar;                    /* +0xf8 'A' + font id, first char of material names */
     u8   unk_f9[3];
     s16 *tabStops;                  /* +0xfc */
     s16  numTabStops;               /* +0x100 */
-    u8   useSolid;                  /* +0x102 Font_Layout picks solidMaterials when set */
+    u8   useSolid;                  /* +0x102 Font_Layout picks MaterialIDs_SOLID when set */
     u8   unk_103;
 } Font;
 
@@ -91,10 +98,10 @@ typedef struct FontGlow {           /* 0x458 bytes: typewriter text with a glow 
     s16  y;                         /* +0x42 */
     u16  total;                     /* +0x44 */
     u8   rate;                      /* +0x46 chars revealed per second */
-    u8   glowLen;                   /* +0x47 trailing glow glyphs (shrinks to 0, then the glow stops) */
+    u8   GlowLen;                   /* +0x47 trailing glow glyphs (shrinks to 0, then the glow stops) */
     u8   alpha;                     /* +0x48 alpha of the object's own header layer */
     u8   unk_49;
-    s16  glowOffsets[0x100][2];     /* +0x4a */
+    s16  glowOffsets[FONTS_MAX_GLOW_LEN][2]; /* +0x4a */
     u8   unk_44a[2];
     FontLayer *glowLayer;           /* +0x44c */
     LayerPool *pool;                /* +0x450 */
@@ -115,7 +122,7 @@ typedef struct BackdropInfo {       /* 0x10 bytes */
 } BackdropInfo;
 
 typedef struct ShadowInfo {         /* drop shadow of a layer */
-    FontLayer *layers[2];               /* +0x00 LR / TD shadow layers */
+    FontLayer *ShadowLayers[2];         /* +0x00 LR / TD shadow layers */
     FontLayer *src;                     /* +0x08 the layer that casts the shadow */
     f32  depth;                     /* +0x0c shadow offset/size */
     u16  w;                         /* +0x10 */
@@ -128,9 +135,9 @@ typedef struct Backdrop {           /* 0x38 bytes */
     u16  mipCount;                  /* +0x04 1 */
     u8   unk_06[2];
     u32  numTiles;                  /* +0x08 */
-    FontLayer *layer;                   /* +0x0c */
-    BackdropInfo *info;                 /* +0x10 */
-    u16 *tileMaterials;                 /* +0x14 */
+    FontLayer *Layer;                   /* +0x0c */
+    BackdropInfo *Image;                /* +0x10 */
+    u16 *MaterialIDs;                   /* +0x14 */
     u8   index;                     /* +0x18 value of g_BackdropCount when created (names the materials) */
     u8   unk_19[3];
     u32  flags;                     /* +0x1c bit1/2: second image (alpha) */
@@ -144,11 +151,11 @@ enum { BACKDROPF_ALPHA4 = 2, BACKDROPF_ALPHA8 = 4 };
 typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes in 32 bits */
     char matName[8];                /* +0x00 "P?___" material name template (byte 1 = 'A' + index) */
     char texName[8];                /* +0x08 "Q?___" texture name template */
-    s32  curTile;                   /* +0x10 */
+    s32  curr_tile;                 /* +0x10 */
     HalMaterial mat;                /* +0x14 */
-    HalTexInfo tex;                 /* +0x38 mip[0] = colour data, mip[1] = alpha data */
-    struct JpegDec *jpegDec;        /* +0x6c */
-    struct JpegDec *alphaDec;       /* +0x70 */
+    HalTexInfo tex_info;            /* +0x38 mip[0] = colour data, mip[1] = alpha data */
+    struct JpegDec *d;              /* +0x6c */
+    struct JpegDec *d_a;            /* +0x70 */
 } BackdropLoadState;
 
 /* ------------------------------------------------------------------ */
@@ -195,7 +202,7 @@ typedef struct JpegComp {           /* 0x2c bytes, one per colour component (at 
     s16  dcPred;                    /* +0x06 */
     s32  width;                     /* +0x08 row pitch of the component plane */
     s32  height;                    /* +0x0c */
-    u8  *pixels;                    /* +0x10 plane (allocated) */
+    u8  *Image;                     /* +0x10 plane (allocated) */
     s32  h2;                        /* +0x14 copy of h */
     s32  v2;                        /* +0x18 copy of v */
     s32  blocks;                    /* +0x1c h * v blocks per MCU */
@@ -223,10 +230,10 @@ typedef struct JpegDec {            /* 0x7f0 bytes */
     u8   eoi;                       /* +0x4d */
     u8   unk_4e[2];
     u8  *clamp;                     /* +0x50 range limit table, used with +0x80 and index & 0x3ff */
-    u8  *clamp5;                    /* +0x54 same, values >> 3 */
+    u8  *ColorRangeLimitTab;        /* +0x54 same, values >> 3 */
     JpegHuff huff[4];               /* +0x58 */
     f32  quant[4][64];              /* +0x2f8 dequantisation multipliers (scaled for the AAN IDCT) */
-    JpegComp comp[3];               /* +0x6f8 */
+    JpegComp Components[3];         /* +0x6f8 */
     u8  *blocks[16];                /* +0x77c coefficient blocks of one MCU (rows of 0x80 bytes) */
     u8   blockComp[16];             /* +0x7bc component of each block of the MCU */
     u16  mcuCols;                   /* +0x7cc MCUs per row */
@@ -247,6 +254,8 @@ typedef struct JpegDec {            /* 0x7f0 bytes */
 
 /* ------------------------------------------------------------------ */
 /* medals.c: medal_info is 19 levels x 3 medals (bronze, silver, gold) x 12 bytes */
+enum { MAX_LEVELS = 0x13, MEDAL_GOLD = 3 };
+
 typedef struct MedalRequirement {   /* 12 bytes; Medal_GetRequirement returns a converted copy */
     u32  maxTime;                   /* +0x00 seconds (as float in the file) */
     u16  minScore;                  /* +0x04 */
@@ -267,10 +276,12 @@ typedef struct MissionStats {       /* end-of-mission statistics passed to Medal
 
 /* ------------------------------------------------------------------ */
 /* queue.c: speech queue, a list of samples played back to back */
+enum { SPEECH_MAX_QUEUE_LENGTH = 8 };
+
 typedef struct SpeechQueue {        /* 0x24 bytes */
     f32  gap;                       /* +0x00 pause between samples */
     f32  gapTimer;                  /* +0x04 */
-    u16  ids[8];                    /* +0x08 */
+    u16  ids[SPEECH_MAX_QUEUE_LENGTH]; /* +0x08 */
     u16  count;                     /* +0x18 */
     u8   current;                   /* +0x1a index of the next sample */
     u8   volume;                    /* +0x1b */
@@ -281,21 +292,26 @@ typedef struct SpeechQueue {        /* 0x24 bytes */
     f32  fade;                      /* +0x20 */
 } SpeechQueue;
 
+/* load_save.c. A pilot name of MAX_PLAYERNAME characters needs one more byte for the end. */
+enum { MAX_PLAYERNAME = 0x14 };
+
 /* Saved-game slot, passcode and settings structures are the ProfileProgress / ProfileSettings /
  * HighScoreRecord (types/12_game.h). 00647804 holds 11 ProfileProgress, 00647af2 10 HighScoreRecord. */
 
 /* opaque UI objects (menus, hangar/bridge scenes, scroller, credits): layouts are in the sources */
 // A menu of the title screen, the one at 006492e8 (Menu_Build)
+enum { TITLE_MAX_ENTRIES = 8 };     /* items of a menu */
+
 typedef struct Menu {
     const char *title;              /* +0x00 */
     u8   screen;                    /* +0x04 */
     u8   back;                      /* +0x05 screen that "back" leads to */
     u8   pad_06[2];
-    const char *items[8];           /* +0x08 texts (an empty one hides the item) */
-    u8   kind[8];                   /* +0x28 0 label, 1 button, 5 option, 0x19 "back" ... */
+    const char *items[TITLE_MAX_ENTRIES]; /* +0x08 texts (an empty one hides the item) */
+    u8   kind[TITLE_MAX_ENTRIES];   /* +0x28 0 label, 1 button, 5 option, 0x19 "back" ... */
     s16  pos[9][2];                 /* +0x30 offset (x, y) per item; [8] the title's */
-    f32  scale[8];                  /* +0x54 */
-    u32  value[8];                  /* +0x74 what the item returns; the MenuOptionDef of an option */
+    f32  scale[TITLE_MAX_ENTRIES];  /* +0x54 */
+    u32  value[TITLE_MAX_ENTRIES];  /* +0x74 what the item returns; the MenuOptionDef of an option */
     u8   selected;                  /* +0x94 */
     u8   count;                     /* +0x95 */
     s16  yBase;                     /* +0x96 offset of the whole list */
@@ -306,8 +322,8 @@ typedef struct Menu {
     f32  messageTime;               /* +0xa4 1..0 while the message changes */
     u32  unk_a8;
     const char *message;            /* +0xac the next message */
-    f32  itemX[8];                  /* +0xb0 where the items slide to */
-    f32  itemY[8];                  /* +0xd0 */
+    f32  itemX[TITLE_MAX_ENTRIES];  /* +0xb0 where the items slide to */
+    f32  itemY[TITLE_MAX_ENTRIES];  /* +0xd0 */
     f32  titleX, titleY;            /* +0xf0 */
 } Menu;
 RE_LAYOUT32(Menu, 0xf8);

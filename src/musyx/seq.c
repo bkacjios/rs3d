@@ -7,7 +7,6 @@
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops), handlers are cdecl.
 #include "musyx/lib.h"
 
-#define g_sndActive         RE_GLOBAL(0x006E1940, u8)
 RE_VAR(0x007C3BC4, SEQ_NOTE *, g_seqNoteFreeList);
 RE_VAR_DEF(0x007C3BC4, 0x4, SEQ_NOTE *, g_seqNoteFreeList);
 RE_VAR(0x007C3BE0, SEQ_INSTANCE[8], g_seqInstance);
@@ -18,9 +17,6 @@ RE_VAR(0x007CB3C0, SEQ_NOTE[256], g_seqNotePool);
 RE_VAR_DEF(0x007CB3C0, 0x1800, SEQ_NOTE[256], g_seqNotePool);
 RE_VAR(0x007CCBC0, SEQ_INSTANCE *, g_seqCur);
 RE_VAR_DEF(0x007CCBC0, 0x4, SEQ_INSTANCE *, g_seqCur);
-#define g_seqNextId         RE_GLOBAL(0x006E1944, u32)
-#define g_hwChunkFrames     RE_GLOBAL(0x007CCBCC, u32)
-#define g_synthOutputRate   RE_GLOBAL(0x007DE90C, u32)
 
 RE_FUNC(0x00593097, void, __fastcall, synthVolume, (u8 vol, u16 timeMs, u8 group, u8 endAction, u32 seqId));  // ret 0xc
 RE_FUNC(0x00593758, void, __fastcall, synthSetVolGroupType, (u8 group, u8 type));
@@ -703,9 +699,7 @@ RE_HOOK(0x00596985, seqInit);
 
 // ---- starting songs ----
 
-#define g_synthStudioVolume RE_ARRAY(0x007CEC00, u8)
 RE_VAR(0x007C3B80, u8*[16], g_groupStack);
-#define g_groupStackDepth   RE_GLOBAL(0x007C3BC0, s16)
 
 // 005945ec: map[prog] = index of the page entry for that program, 0xff = none. The page ends at the
 // entry whose program is 0xff.

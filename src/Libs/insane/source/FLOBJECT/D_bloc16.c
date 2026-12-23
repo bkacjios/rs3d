@@ -80,7 +80,6 @@ RE_VAR_DEF(0x00720AE0, 0x4, u16 *, g_bl16DeltaBuf1);
 RE_VAR(0x00635500, LecModule, g_bl16Module);
 RE_VAR(0x00635510, FlobdecVtbl, g_bl16Flobdec);
 #define g_bitMaskTable        RE_ARRAY(0x00635CB0, u32)
-#define g_mulDiv255Table      RE_ARRAY(0x005C27F0, u8)     // [a * 256 + b] = a * b / 255
 #define g_bitmapBlendSrcRows  RE_ARRAY(0x006B9E88, u8)
 #define g_bitmapBlendDstRows  RE_ARRAY(0x006BC688, u8)
 #define g_bitmapBlendDepth    RE_GLOBAL(0x006BEE88, s32)
@@ -616,6 +615,11 @@ RE_VAR(0x007086A0, const u8 *, g_bl16ParamColors);  // biased by -2 * 0xf9, so t
 RE_VAR_DEF(0x007086A0, 0x4, const u8 *, g_bl16ParamColors);
 #define g_bl16PrevOffset  RE_GLOBAL(0x007086A4, s32)              // bytes from a block to the same place in the previous frame
 #define g_bl16Prev2Offset RE_GLOBAL(0x007086B4, s32)              // ... and in the frame before that
+#define g_bl16RowSkip   RE_GLOBAL(0x00708694, s32)   // bytes from the end of a row of blocks to the next: 14 * width
+#define g_bl16RowsLeft  RE_GLOBAL(0x007086A8, u8)   // rows of blocks still to decode, 0 = 256
+#define g_bl16ColsLeft  RE_GLOBAL(0x007086A9, u8)   // blocks still to decode in this row, 0 = 256
+#define g_bl16Width     RE_GLOBAL(0x007086AC, s32)   // width in pixels; never read
+#define g_bl16BlockCols RE_GLOBAL(0x007086B0, u8)   // blocks in a row
 RE_VAR(0x007086B8, const u16 *, g_bl16ColorTable);
 RE_VAR_DEF(0x007086B8, 0x4, const u16 *, g_bl16ColorTable);
 RE_VAR(0x007086BC, const Bl16Glyph4 *, g_bl16Glyphs4);
@@ -814,7 +818,7 @@ void __cdecl Bl16_DecodeBlocks(u16 *dst, const u8 *src, s32 prevOffset, s32 prev
     // else reads those).
     g_bl16PrevOffset = prevOffset * 2;
     g_bl16Prev2Offset = prev2Offset * 2;
-    RE_GLOBAL(0x007086AC, s32) = width;
+    g_bl16Width = width;
     g_bl16MvOffsets = mvOffsets;
     g_bl16ParamColors = (const u8 *)paramColors - 2 * 0xF9;   // biased: the opcode 0xf9.. indexes it
     g_bl16Glyphs4 = glyph4;
@@ -824,17 +828,17 @@ void __cdecl Bl16_DecodeBlocks(u16 *dst, const u8 *src, s32 prevOffset, s32 prev
     s32 pitch = width * 2;
     u8 *block = (u8 *)dst;
     // the original keeps its loop counters (u8, so 0 = 256 passes) and the row skip in globals
-    RE_GLOBAL(0x007086A8, u8) = (u8)((u32)(height + 7) >> 3);    // block rows left
-    RE_GLOBAL(0x007086B0, u8) = (u8)((u32)(width + 7) >> 3);     // block columns per row
-    RE_GLOBAL(0x00708694, s32) = pitch * 7;                      // after a block row: 7 more pixel rows
+    g_bl16RowsLeft = (u8)((u32)(height + 7) >> 3);    // block rows left
+    g_bl16BlockCols = (u8)((u32)(width + 7) >> 3);     // block columns per row
+    g_bl16RowSkip = pitch * 7;                      // after a block row: 7 more pixel rows
     do {
-        RE_GLOBAL(0x007086A9, u8) = RE_GLOBAL(0x007086B0, u8);   // block columns left
+        g_bl16ColsLeft = g_bl16BlockCols;   // block columns left
         do {
             src = Bl16_Block8x8(src, block, pitch);
             block += 16;
-        } while (--RE_GLOBAL(0x007086A9, u8) != 0);
-        block += RE_GLOBAL(0x00708694, s32);
-    } while (--RE_GLOBAL(0x007086A8, u8) != 0);
+        } while (--g_bl16ColsLeft != 0);
+        block += g_bl16RowSkip;
+    } while (--g_bl16RowsLeft != 0);
 }
 RE_HOOK(0x0052E351, Bl16_DecodeBlocks);
 

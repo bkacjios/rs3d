@@ -14,10 +14,8 @@ RE_VAR_DEF(0x006E03DC, 0x4, GsysArenaBlock *, g_ArenaEnd);
 RE_VAR(0x006E03E0, GsysArenaBlock *, g_ArenaHead);
 RE_VAR_DEF(0x006E03E0, 0x4, GsysArenaBlock *, g_ArenaHead);
 #define g_ThreadsInitialized RE_GLOBAL(0x006DFBC8, u8)
-#define g_ErrorToLog         RE_GLOBAL(0x006E03D0, u32)
-#define g_FileSysInitialized RE_GLOBAL(0x006E0D90, u8)
-RE_VAR(0x006DF408, HANDLE, g_hAppQuitEvent);
-RE_VAR(0x006DF400, HANDLE, g_hAppDoneEvent);
+RE_VAR(0x006DF408, HANDLE, hal_quit_event);
+RE_VAR(0x006DF400, HANDLE, hal_done_event);
 RE_VAR(0x00796628, void *, g_hMainWnd);
 
 // Assertion reporter (file, line, message...) of the Factor 5 library.
@@ -145,7 +143,7 @@ RE_HOOK(0x00589A30, gsys_IsFileSystemInitialized);
 // 00587ff0: true when the quit event is signalled.
 u8 __cdecl gsys_IsQuitRequested()
 {
-    return 1 - (WaitForSingleObject(g_hAppQuitEvent, 0) != 0);
+    return 1 - (WaitForSingleObject(hal_quit_event, 0) != 0);
 }
 RE_HOOK(0x00587FF0, gsys_IsQuitRequested);
 
@@ -159,9 +157,9 @@ RE_HOOK(0x00587640, gsys_FatalError);
 // 00588010: signals "done" (asserts on failure) and parks the calling thread forever.
 void __cdecl gsys_AppThreadDone()
 {
-    if (!SetEvent(g_hAppDoneEvent))
-        gsys_AssertFail(((const char*)(RE_ADDR(0x0063E3F4))),   // "SetEvent hal done event"
-                        ((const char*)(RE_ADDR(0x0063E384))),   // "boot.c"
+    if (!SetEvent(hal_done_event))
+        gsys_AssertFail("SetEvent(hal_done_event)",
+                        "boot.c",
                         0x238);
     Sleep(INFINITE);
 }
@@ -171,7 +169,7 @@ RE_HOOK(0x00588010, gsys_AppThreadDone);
 void __cdecl gsys_QuitApp()
 {
     SendMessageA(g_hMainWnd, WM_DESTROY, 0, 0);
-    WaitForSingleObject(g_hAppQuitEvent, INFINITE);
+    WaitForSingleObject(hal_quit_event, INFINITE);
     gsys_AppThreadDone();
 }
 RE_HOOK(0x00588040, gsys_QuitApp);
@@ -179,8 +177,6 @@ RE_HOOK(0x00588040, gsys_QuitApp);
 // ---- gsys_thread.c leaves -------------------------------------------------
 
 RE_VAR(0x006DFBB0, CRITICAL_SECTION, g_ThreadCS);
-#define g_MsgSerial     RE_GLOBAL(0x006DFBA0, u16)
-#define g_LastThreadId  RE_GLOBAL(0x006DFBA4, u32)
 RE_VAR(0x006DFBA8, GsysThread*, g_ThreadList);
 #define g_FpuControlWord RE_GLOBAL(0x006DF50C, u16)
 

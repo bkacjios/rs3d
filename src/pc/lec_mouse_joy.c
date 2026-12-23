@@ -33,8 +33,6 @@ RE_VAR_DEF(0x00657D04, 0x4, void *, g_JoyModParam);
 RE_VAR(0x00657CFC, GsysJoystickState *, g_JoyModSource);
 RE_VAR_DEF(0x00657CFC, 0x4, GsysJoystickState *, g_JoyModSource);
 #define g_JoyModRefs   RE_GLOBAL(0x00657D0C, s32)
-#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
-#define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
 
 // current / previous axes (all scaled by 1/8), pov (degrees or 0xffff) and buttons
 #define jx   RE_GLOBAL(0x00657CE0, s32)
@@ -107,12 +105,12 @@ s32 __cdecl JoyMod_Update(void)
     const GsysJoystickState* s = &g_JoyModSource[g_SelectedJoystick];
     if (s->valid == 1) {
         u16 m = s->axisMask;
-        jx = (m & 1) ? s->x / 8 : 0;
-        jy = (m & 2) ? s->y / 8 : 0;
-        jz = (m & 4) ? s->z / 8 : 0;
-        jrx = (m & 8) ? s->rx / 8 : 0;
-        jry = (m & 0x10) ? s->ry / 8 : 0;
-        jrz = (m & 0x20) ? s->rz / 8 : 0;
+        jx = (m & JOYAXISF_X) ? s->x / 8 : 0;
+        jy = (m & JOYAXISF_Y) ? s->y / 8 : 0;
+        jz = (m & JOYAXISF_Z) ? s->z / 8 : 0;
+        jrx = (m & JOYAXISF_RX) ? s->rx / 8 : 0;
+        jry = (m & JOYAXISF_RY) ? s->ry / 8 : 0;
+        jrz = (m & JOYAXISF_RZ) ? s->rz / 8 : 0;
         jpov = (u16)s->pov[0];
         jbtn = (s32)s->buttons;
         if (iabs(jx - px) > 0x14 || iabs(jy - py) > 0x14 || iabs(jz - pz) > 0x14 ||
@@ -225,6 +223,9 @@ RE_VAR_DEF(0x00658734, 0x4, InsaneBitmap *, g_MouseBitmap);
 #define g_MouseWaitX      RE_GLOBAL(0x00658778, s32)
 #define g_MouseWaitY      RE_GLOBAL(0x0065875C, s32)
 #define g_MouseWaitB      RE_GLOBAL(0x00658770, u32)
+#define g_MouseUnk658774 RE_GLOBAL(0x00658774, s32)   // set to 1 by MouseMod_Open; never read
+#define g_MouseUnk6587f4 RE_GLOBAL(0x006587F4, s32)   // set to 0 by MouseMod_Open; never read
+#define g_MouseUnk6587f8 RE_GLOBAL(0x006587F8, s32)   // the same
 
 // EXE .data: screen bounds and cursor tables
 #define g_MouseCfgX       RE_GLOBAL(0x0060AF00, s32)
@@ -233,6 +234,8 @@ RE_VAR_DEF(0x00658734, 0x4, InsaneBitmap *, g_MouseBitmap);
 #define g_MouseBoundH     RE_GLOBAL(0x0060AF0C, s32)
 #define g_MouseClampW     RE_GLOBAL(0x0060AF10, s32)        // cursor travel limits
 #define g_MouseClampH     RE_GLOBAL(0x0060AF14, s32)
+#define g_MouseWidthMin640  RE_GLOBAL(0x0060AF18, s32)   // the larger of the width given to MouseMod_Open and 640; never read
+#define g_MouseHeightMin400 RE_GLOBAL(0x0060AF1C, s32)   // ... of the height and 400; never read
 #define g_MouseSpriteW    RE_GLOBAL(0x0060AF20, s32)
 #define g_MouseSpriteH    RE_GLOBAL(0x0060AF24, s32)
 #define g_MouseShapeW     RE_ARRAY(0x0060B228, s32)         // [3]
@@ -438,7 +441,7 @@ s32 __cdecl MouseMod_Open(s32 width, s32 height)
     s32 before = g_MouseModRefs++;
     if (before != 0)
         return 0;
-    g_MouseModSource = RE_ARRAY(0x007041F0, GsysMouseState);
+    g_MouseModSource = &g_MouseState;
     g_MouseSpriteH = 0x10;
     g_MouseSpriteW = 0x10;
     s32 err = g_MouseSpriteSvc->Create(&g_MouseSprite, g_MouseSpriteW, g_MouseSpriteH, 0);
@@ -446,13 +449,13 @@ s32 __cdecl MouseMod_Open(s32 width, s32 height)
         g_MouseModRefs--;
         return err;
     }
-    RE_GLOBAL(0x006587F4, s32) = 0;
-    RE_GLOBAL(0x006587F8, s32) = 0;
-    RE_GLOBAL(0x00658774, s32) = 1;
+    g_MouseUnk6587f4 = 0;
+    g_MouseUnk6587f8 = 0;
+    g_MouseUnk658774 = 1;
     g_MouseClampW = width;
     g_MouseClampH = height;
-    RE_GLOBAL(0x0060AF18, s32) = width > 0x280 ? width : 0x280;
-    RE_GLOBAL(0x0060AF1C, s32) = height > 0x190 ? height : 0x190;
+    g_MouseWidthMin640 = width > 0x280 ? width : 0x280;
+    g_MouseHeightMin400 = height > 0x190 ? height : 0x190;
     g_MouseY = 0;
     g_MouseX = g_MouseY;
     g_MouseButtons = 0;

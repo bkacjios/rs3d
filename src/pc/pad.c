@@ -13,8 +13,6 @@ RE_VAR(0x006034A8, const u16*[6], g_OptAxisLists);
 RE_VAR(0x00603490, const u16*[6], g_OptBindingLists);
 
 #ifdef RE_ENHANCEMENTS
-#define g_InputDevices     RE_GLOBAL(0x00704280, GsysInputDevices)
-#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
 
 static const u16 s_bindings[34] = {
     [0x00] = PAD_START,    // pause
@@ -55,7 +53,8 @@ static const u16 s_axes[5] = {2, 1, 3, 5, 4};
 int pad_IsSelected(void)
 {
     const GsysJoystickInfo* joy = &g_InputDevices.joysticks[g_SelectedJoystick];
-    return joy->present && joy->subType == 2 && (joy->axisMask & 0x3f) == 0x1f && joy->buttons >= 10 && joy->povs != 0;
+    return joy->present && joy->subType == 2 && (joy->axisMask & (JOYAXISF_X | JOYAXISF_Y | JOYAXISF_Z | JOYAXISF_RX | JOYAXISF_RY | JOYAXISF_RZ)) ==
+               (JOYAXISF_X | JOYAXISF_Y | JOYAXISF_Z | JOYAXISF_RX | JOYAXISF_RY) && joy->buttons >= 10 && joy->povs != 0;
 }
 
 u16 pad_DefaultBinding(s32 action) { return s_bindings[action]; }

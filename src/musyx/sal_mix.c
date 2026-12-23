@@ -47,12 +47,8 @@ RE_VAR(0x007C1628, void *, g_salBusLeft);
 RE_VAR_DEF(0x007C1628, 0x4, void *, g_salBusLeft);
 RE_VAR(0x007C162C, void*[2], g_salBusSurround);  // [2], double buffered
 RE_VAR(0x007C1634, void*[64], g_salBusAux);  // [64] ring
-#define g_salSurroundToggle RE_GLOBAL(0x007C1738, uint8_t)
-#define g_salAuxRingIdx   RE_GLOBAL(0x007C1739, uint8_t)
 #define g_salDeclick      RE_ARRAY(0x007C1750, int32_t)    // [4]; s32 in MMX mode
 #define g_salClipBits     RE_GLOBAL(0x00641978, int32_t)   // 32767.0f, compared as an integer bit pattern
-#define g_salInterpTabQ15 RE_ARRAY(0x00641574, int16_t)    // [64][4]: the 4 taps of each phase, Q15
-#define g_salInterpTabF   RE_ARRAY(0x007BF220, float)      // [64][4]: the same * 2^-15
 
 enum { BUS_R, BUS_L, BUS_S, BUS_A };
 

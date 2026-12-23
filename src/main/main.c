@@ -8,7 +8,6 @@
 
 #include <string.h>
 
-#define g_GameInfo       RE_GLOBAL(0x00704220, GameInfo)
 #define g_LevelParams    RE_ARRAY(0x005F8EB0, LevelParams)
 RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 
@@ -19,7 +18,7 @@ RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 u32 __cdecl Level_GetFarTerrainFlags()
 {
     u8 level = g_GameInfo.level;
-    if ((g_GameInfo.flags & GAMEF_HIGH_RES) && (level == 13 || level == 6 || level == 7))
+    if ((g_GameInfo.flags & GAMEF_HIGH_RES) && (level == LEVEL_SULLUST || level == LEVEL_CONSTRUCTION_YARDS || level == LEVEL_KILE_II))
         return 0;
     return g_LevelParams[level].terrainFlags;
 }
@@ -29,7 +28,7 @@ RE_HOOK(0x0046C925, Level_GetFarTerrainFlags);
 u32 __cdecl Level_GetNearTerrainFlags()
 {
     u8 level = g_GameInfo.level;
-    if ((g_GameInfo.flags & GAMEF_HIGH_RES) && (level == 13 || level == 6))
+    if ((g_GameInfo.flags & GAMEF_HIGH_RES) && (level == LEVEL_SULLUST || level == LEVEL_CONSTRUCTION_YARDS))
         return 0;
     return g_LevelParams[level].terrainFlags;
 }
@@ -74,7 +73,7 @@ RE_HOOK(0x0046CA85, App_GetScreenHeight);
 // 0046ca90: true for craft 1 (Y-Wing), 2 (A-Wing) and 5 (Millennium Falcon).
 s32 __cdecl Craft_IsFlag(s32 craft)
 {
-    return craft == 1 || craft == 2 || craft == 5;
+    return craft == CRAFT_YWING || craft == CRAFT_AWING || craft == CRAFT_FALCON;
 }
 RE_HOOK(0x0046CA90, Craft_IsFlag);
 
@@ -129,10 +128,10 @@ void __cdecl Object_GetCenter(void* obj, f32* out)
 }
 RE_HOOK(0x00466142, Object_GetCenter);
 
-// 00466160: creates the 32 object lists (OBJLIST_*), ids stored in g_ObjLists (0x7071a0).
+// 00466160: creates the 32 object lists (OBJLIST_*), ids stored in g_ObjListIds (0x7071a0).
 void __cdecl ObjLists_Create()
 {
-    u16* lists = RE_ARRAY(0x007071A0, u16);
+    u16* lists = g_ObjListIds;
     for (int i = 0; i < 0x20; i++)
         lists[i] = main_List_Create(0);
 }
@@ -142,8 +141,6 @@ RE_HOOK(0x00466160, ObjLists_Create);
 RE_FUNC(0x005682E0, void, __fastcall, main_hal_MtxMul, (void* a, void* b, void* out));
 RE_FUNC(0x0059E274, double, __cdecl, main_crt_sqrt, (double x));
 
-#define g_SphereFreeCount RE_GLOBAL(0x007079E0, u16)
-#define g_SphereSlotStack RE_ARRAY(0x00707A00, u8)
 #define g_SphereCache     RE_ARRAY(0x007071E0, f32)    // 64 slots of {x, y, z, radius^2}
 #define g_SphereOverflow  RE_ARRAY(0x0064AEB0, f32)    // used when all slots are taken
 
@@ -243,16 +240,8 @@ RE_HOOK(0x00465FEB, Object_RaySphereHit);
 // below are in place when gsys_WinMain calls ParseCommandLine_GetAppDescriptor and when the descriptor's preInit
 // pointer (+0x00, set statically to 0046bb80) is called. App_SelectVideoDevice has no direct caller: it is only
 // reached through that pointer, so the hook jumps in at the original address as for any direct call.
-#define g_OptLodLevel      RE_GLOBAL(0x005F8870, s32)
-#define g_OptIdfEnabled    RE_GLOBAL(0x005F8874, u8)       // byte store in the original (-i)
-#define g_OptCrapByte      RE_GLOBAL(0x005F887C, u8)       // byte store in the original (-c)
-#define g_OptOpkgType      RE_GLOBAL(0x005F8880, s32)
-#define g_OptSoundLevel    RE_GLOBAL(0x005F8884, s32)
-#define g_OptSoundFreq     RE_GLOBAL(0x005F8888, s32)
 #define g_OptVideoDevice   RE_GLOBAL(0x005F888C, s32)
 #define g_ReadVideoRegistry RE_GLOBAL(0x005F8890, u8)
-#define g_OptAllFxFlag     RE_GLOBAL(0x00704CD4, u8)
-#define g_OptOpkgGivenFlag RE_GLOBAL(0x00704CD5, u8)
 RE_VAR(0x00704CD8, VideoDeviceList *, g_VideoDeviceList);
 RE_FUNC(0x0059F080, s32, __cdecl, Start_Atoi, (const char* s));
 RE_FUNC(0x0059EFB0, s32, __cdecl, Start_Stricmp, (const char* a, const char* b));
@@ -275,8 +264,8 @@ AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
     char token[0x200];
     char card[0x40];
     char* pos = cmdLine;
-    g_OptOpkgGivenFlag = 0;
-    g_OptAllFxFlag = 0;
+    g_OptOpkgGiven = 0;
+    g_OptAllFx = 0;
     do {
         pos = CmdLine_NextToken(pos, token);
         if (token[0] == '-') {
@@ -326,13 +315,13 @@ AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
                         g_AppDescriptor.sound.qualityFlags = 0;
                         Start_LogPrintf("Default sound (best):  4Ch, interpolated.\n");
                     } else if (g_OptSoundLevel == 3) {
-                        g_AppDescriptor.sound.qualityFlags |= 1;
+                        g_AppDescriptor.sound.qualityFlags |= SOUNDQ_2_CHANNELS;
                         Start_LogPrintf("Sound Level 3 (good):  2Ch, interpolated.\n");
                     } else if (g_OptSoundLevel == 2) {
-                        g_AppDescriptor.sound.qualityFlags |= 2;
+                        g_AppDescriptor.sound.qualityFlags |= SOUNDQ_NO_INTERPOLATION;
                         Start_LogPrintf("Sound Level 2 (fair):  4Ch, non-interpolated.\n");
                     } else if (g_OptSoundLevel == 1) {
-                        g_AppDescriptor.sound.qualityFlags |= 3;
+                        g_AppDescriptor.sound.qualityFlags |= SOUNDQ_2_CHANNELS | SOUNDQ_NO_INTERPOLATION;
                         Start_LogPrintf("Sound Level 1 (poor):  2Ch, non-interpolated.\n");
                     } else if (g_OptSoundLevel == 0) {
                         g_AppDescriptor.sound.enabled = 0;
@@ -345,7 +334,7 @@ AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
                 }
                 break;
             case 'c':
-                g_OptCrapByte = 0;
+                g_OptCrapLow = 0;
                 Start_LogPrintf("No Crap selected.\n");
                 break;
             case 'l':
@@ -372,11 +361,11 @@ AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
                         g_OptOpkgType = 1;
                 }
                 Start_LogPrintf("OPKG type is %i.\n", g_OptOpkgType);
-                g_OptOpkgGivenFlag = 1;
+                g_OptOpkgGiven = 1;
                 break;
             case 'a':
                 Start_LogPrintf("All FX are enabled (no performance check takes place).\n");
-                g_OptAllFxFlag = 1;
+                g_OptAllFx = 1;
                 break;
             default:
                 Start_LogPrintf("*** Illegal option %s found on command line.\n", token);

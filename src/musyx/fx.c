@@ -6,7 +6,6 @@
 // Convention: __fastcall (ECX, EDX, rest on the stack, callee pops).
 #include "musyx/lib.h"
 
-#define g_sndActive RE_GLOBAL(0x006E1940, u8)
 
 RE_FUNC(0x00593758, void, __fastcall, synthSetVolGroupType, (u8 group, u8 type));
 RE_FUNC(0x0058EA44, s32, __fastcall, synthStartSound,

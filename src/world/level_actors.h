@@ -26,18 +26,80 @@ static inline RecordRef Record_RefTo(const void* record, const void* target)
 
 // What an actor does to the mission when it is done
 typedef struct ActorOutcome {
-    s32 modCounter;             // +0x00 counter index (0 = none)
+    s32 ModCount;               // +0x00 counter index (0 = none)
     s32 modDelta;               // +0x04
-    s32 setFlag;                // +0x08 flag index (0 = none)
-    s32 setFlagTo;              // +0x0c 0 or 1
+    s32 SetFlag;                // +0x08 flag index (0 = none)
+    s32 SetFlag_to;             // +0x0c 0 or 1
 } ActorOutcome;
+
+// ActorRec.BaseType of an actor or a zone. What the number makes: Actor_Spawn (Objects/WorldObjects.c). 0x45 asserts when loaded.
+enum ActorType {
+    ACTORTYPE_NONE               = 0x00,
+    ACTORTYPE_START              = 0x01,   // Camera_Respawn: back to the start (Craft_PlaceAtStart)
+    ACTORTYPE_CHECKPOINT         = 0x02,   // Craft_FindCheckpoint
+    ACTORTYPE_TILE_AREA_4        = 0x04,   // an area: marks its tiles with TILECELL_AREA4
+    ACTORTYPE_TILE_AREA_8        = 0x05,   // with TILECELL_AREA8
+    ACTORTYPE_TIE_FIGHTER        = 0x0c,
+    ACTORTYPE_GUN_TURRET         = 0x0d,
+    ACTORTYPE_PROBE_DROID        = 0x0e,
+    ACTORTYPE_ATAT               = 0x0f,
+    L3DP_TYPE_MUSIC_Switch       = 0x10,   // music box (Objects/SoundBoxes.c)
+    ACTORTYPE_TIE_INTERCEPTOR    = 0x12,
+    ACTORTYPE_TIE_BOMBER         = 0x13,
+    ACTORTYPE_DESTROYABLE        = 0x14,   // building or other thing that can be blown up
+    ACTORTYPE_TRIGGER            = 0x18,   // zone
+    ACTORTYPE_OBJ_GENERATOR      = 0x19,   // zone that makes copies of an actor
+    ACTORTYPE_MISSILE_TURRET     = 0x1e,
+    ACTORTYPE_ATST               = 0x1f,
+    ACTORTYPE_YACHT              = 0x21,
+    ACTORTYPE_SHUTTLE            = 0x24,
+    ACTORTYPE_TANK_DROID         = 0x25,
+    ACTORTYPE_CUTSCENE_CAMERA    = 0x26,   // Camera_StartCutscene
+    ACTORTYPE_WINGMAN            = 0x27,
+    ACTORTYPE_MEGA_TURRET        = 0x28,
+    ACTORTYPE_TIE_D              = 0x29,   // model "tie_d"
+    ACTORTYPE_RADAR_DISH         = 0x2a,
+    ACTORTYPE_REBEL_TRANSPORT    = 0x2b,   // Convoy.c
+    ACTORTYPE_HEAVY_SHUTTLE      = 0x2c,
+    ACTORTYPE_CARGO              = 0x2d,   // Convoy.c
+    ACTORTYPE_REBEL_COMBAT       = 0x2e,   // Convoy.c, model "r_combat"
+    ACTORTYPE_TRAIN_ENGINE       = 0x2f,
+    ACTORTYPE_TRAIN_DEFENSE      = 0x30,
+    ACTORTYPE_TRAIN_CONTAINER    = 0x31,
+    ACTORTYPE_SHIELD             = 0x32,
+    ACTORTYPE_TRAIN_PILLAR       = 0x33,   // scenery that can be hit (NonDestructibles.c)
+    ACTORTYPE_REBEL_TRAIN_ENGINE = 0x34,
+    ACTORTYPE_REBEL_TRAIN_CARGO  = 0x35,
+    ACTORTYPE_REBEL_TRAIN_PILLAR = 0x36,   // as TRAIN_PILLAR
+    ACTORTYPE_DEVASTATOR         = 0x37,   // World Devastator
+    ACTORTYPE_RADAR_MARKER       = 0x3a,   // Radar_AddMarker
+    ACTORTYPE_STORMTROOPER       = 0x3b,
+    ACTORTYPE_REBEL_PILOT        = 0x3c,
+    ACTORTYPE_CIVILIAN           = 0x3d,
+    ACTORTYPE_ASSAULT_BOAT       = 0x3e,   // AttackCraft.c
+    ACTORTYPE_SKIMMER            = 0x40,   // AttackCraft.c
+    ACTORTYPE_REBEL_TURRET       = 0x41,
+    ACTORTYPE_TWIN_TURRET        = 0x42,   // model "b_ttu_hi", package "tal_turret"
+    ACTORTYPE_CLOUD_CAR          = 0x43,   // flies as a TIE fighter
+    ACTORTYPE_LANDING_PLATFORM   = 0x44,   // as TRAIN_PILLAR
+    ACTORTYPE_VEHICLE            = 0x46,
+    ACTORTYPE_ATPT               = 0x47,
+    ACTORTYPE_BOSS_SHUTTLE       = 0x48,
+    ACTORTYPE_POWER_GENERATOR    = 0x4a,
+    ACTORTYPE_NON_DESTRUCTIBLE   = 0x4b,   // as TRAIN_PILLAR
+    ACTORTYPE_TECH_ITEM          = 0x4c,
+    ACTORTYPE_RAPTOR             = 0x4d,   // flies as a shuttle
+    ACTORTYPE_TORPEDO_TARGET     = 0x4f,   // as NON_DESTRUCTIBLE, but a torpedo sets a flag or a counter
+    ACTORTYPE_BLACK_TROOPER      = 0x50,   // package "bsoldier"
+    ACTORTYPE_END                = 0x52,   // last number in use; an actor of this type has no behaviour of its own
+};
 
 // Other actors that an actor's record names: `offset` from the start of this structure to the first ActorLink
 typedef struct ActorLinks { s32 count; s32 offset; } ActorLinks;
-typedef enum ActorCategory {    // the table that `actor` counts in
-    ACTORCAT_OBJECT = 0, ACTORCAT_POINT = 2, ACTORCAT_PATH = 3, ACTORCAT_AREA = 6, ACTORCAT_ZONE = 7
+typedef enum ActorCategory {    // the table that `actor` counts in; an area is a box, a zone a sphere
+    L3D_CAT_TYPE_GEOMETRY = 0, ACTORCAT_POINT = 2, ACTORCAT_PATH = 3, L3D_CAT_TYPE_BOX = 6, L3D_CAT_TYPE_SPHERE = 7
 } ActorCategory;
-typedef struct ActorLink { u16 category; u16 actor; } ActorLink;
+typedef struct ActorLink { u16 Cat; u16 actor; } ActorLink;
 static inline const ActorLink* ActorLinks_First(const ActorLinks* links)
 {
     return (const ActorLink*)((const u8*)links + links->offset);
@@ -45,14 +107,14 @@ static inline const ActorLink* ActorLinks_First(const ActorLinks* links)
 
 // The part of the record that all of a table's actors have
 typedef struct ActorHead {
-    u16     type;               // +0x00
+    u16     BaseType;           // +0x00
     u8      noHealth;           // +0x02
     u8      unk_03;
     u16     index;              // +0x04 place in its table
     u16     objId;              // +0x06 0xffff = not spawned
     u32     unk_08;
     RecordRef name;             // +0x0c text
-    HalVec3 pos;                // +0x10
+    HalVec3 position;           // +0x10
 } ActorHead;
 RE_CHECK_LAYOUT(sizeof(ActorHead) == 0x1c, "ActorHead");
 
@@ -62,8 +124,8 @@ typedef struct TriggerActor {
     f32 radius;                 // +0x1c
     u32 zoneFlags;              // +0x20 4 = not put on the map
     u32 unk_24;
-    s32 flag;                   // +0x28 it works while this game flag is set (0 = always) ...
-    s32 counter;                // +0x2c ... and this counter has got to counterMin
+    s32 ValidateFlag;           // +0x28 it works while this game flag is set (0 = always) ...
+    s32 ValidateCounter;        // +0x2c ... and this counter has got to counterMin
     s32 counterMin;             // +0x30
     s32 flat;                   // +0x34 1 = a cylinder: the height does not count
     ActorOutcome outcomes[2];   // +0x38 enter, leave
@@ -81,8 +143,8 @@ typedef struct ObjGenActor {
     s32 choice;                 // +0x28 runtime: index of the next template in the list
     s32 alive;                  // +0x2c runtime: objects spawned and still alive
     s32 killed;                 // +0x30 runtime: spawned objects that died
-    s32 flag;                   // +0x34 gate: game flag that must be set (0 = none)
-    s32 counter;                // +0x38 gate: counter index (0 = none)
+    s32 ValidateFlag;           // +0x34 gate: game flag that must be set (0 = none)
+    s32 ValidateCounter;        // +0x38 gate: counter index (0 = none)
     s32 counterMin;             // +0x3c
     s32 stageFlag;              // +0x40 (Actor_GetStageCount)
     s32 flat;                   // +0x44 as TriggerActor
@@ -97,17 +159,19 @@ typedef struct ObjGenActor {
 } ObjGenActor;
 RE_CHECK_LAYOUT(sizeof(ObjGenActor) == 0x84, "ObjGenActor");
 
+enum { AREAF_SPAWN = 0x80 };      // flags of an area: a music box, gets its object when the level is loaded
+
 // Type 0x10: a music box (Objects/SoundBoxes.c) (names from the asserts: position / scaling are the box origin and extent).
 typedef struct SoundBoxActor {
-    ActorHead head;      // pos = the lower corner; index is copied into the song parameters
+    ActorHead head;      // position = the lower corner; index is copied into the song parameters
     u8  unk_1c[0xc];
-    f32 scale[3];        // +0x28 extent along x, y, z
-    u32 flags;           // +0x34 0x80 = a music box (all of the areas have this word)
+    f32 scaling[3];      // +0x28 extent along x, y, z
+    u32 flags;           // +0x34 AREAF_* (all of the areas have this word)
     u8  unk_38[4];
-    s32 enterSong;       // +0x3c song table index + 2 (0 stop, 1 keep) played on entering
-    s32 choiceSong;      // +0x40
-    s32 fallbackSong;    // +0x44
-    s32 leaveSong;       // +0x48 played on leaving
+    s32 EnterMusic;      // +0x3c song table index + 2 (0 stop, 1 keep) played on entering
+    s32 Choice1;         // +0x40
+    s32 Fallback;        // +0x44
+    s32 LeaveMusic;      // +0x48 played on leaving
     f32 innerScale;      // +0x4c fraction of the box that forms the inner rectangle (when no inner link)
     f32 enterFadeIn;     // +0x50 seconds
     f32 enterFadeOut;    // +0x54
@@ -170,8 +234,8 @@ typedef struct ObjActor {
     s32     healthLeft;     // +0x54 what Ai_InitHealth starts with; AI_HEALTH_UNSET = the full health
     u32     fullHealth;     // +0x58 0 = the same as the health
     RecordRef model;        // +0x5c its name, where the type does not choose it (Actor_Model)
-    s32     removeFlag;     // +0x60 the object goes while this game flag is clear (0 = none) ...
-    s32     removeCounter;  // +0x64 ... or while this counter is below the limit
+    s32     ValidateFlag;   // +0x60 the object goes while this game flag is clear (0 = none) ...
+    s32     ValidateCounter; // +0x64 ... or while this counter is below the limit
     s32     removeLimit;    // +0x68
     s32     health;         // +0x6c ByDifficulty
     ActorEvent destroyed;   // +0x70
@@ -184,9 +248,9 @@ enum { ACTOR_HEADLESS = 0x40000000, ACTOR_DOWN = 0x80000000 };     // the AT-AT'
 typedef struct SpawnAltParams SpawnAltParams;
 struct SpawnAltParams {
     const char* name;    // +0x00 name of the template actor that was chosen (a local buffer of the generator)
-    void* appearObj;     // +0x04 actor record of the appear point (box, point or zone) or NULL
+    void* AppearObj;     // +0x04 actor record of the appear point (box, point or zone) or NULL
     HalVec3* appearPos;  // +0x08 its position (+0x10 in the record)
-    void* clone;         // +0x0c actor record to clone (the level actor named by the generator)
+    void* l3dCloneParam; // +0x0c actor record to clone (the level actor named by the generator)
     s32* killed;         // +0x10 generator's kill counter
     s32* alive;          // +0x14 generator's live counter
 };
@@ -204,8 +268,17 @@ typedef struct AreaActor {
 } AreaActor;
 
 // Table `paths`: a spline that an AI follows (AiMove_StartPath)
+enum {  // AiPathChoice.type; the first choice that applies is taken (AiMove_PickBranch)
+    PATHCHOICE_LAPS    = 1,     // the same path again while it was flown no more than opt1 times
+    PATHCHOICE_FLAG    = 2,     // when the mission flag opt1 is opt2 (0 or 1)
+    PATHCHOICE_COUNTER = 3,     // when the counter opt1 is at least opt2
+    PATHCHOICE_RANDOM  = 4,     // one of the names, by chance
+    PATHCHOICE_ALWAYS  = 5,
+    PATHCHOICE_END     = 6,     // no new path; opt1 == 1 sets AiRec.applyFlags
+    PATHCHOICE_TURN    = 7      // waits opt1 there, and rolls by 180 degrees for a reversed path
+};
 typedef struct AiPathChoice {   // where to go at its end (AiMove_PickBranch)
-    s32  type;                  // 0 / > 7: end
+    s32  type;                  // PATHCHOICE_*, others: end
     f32  opt1;
     f32  opt2;
     s32  names;                 // offset from the path's record of a '|'-separated list of names
@@ -213,15 +286,15 @@ typedef struct AiPathChoice {   // where to go at its end (AiMove_PickBranch)
 typedef struct PathEvent { f32 param; u16 unk_04; u16 link; } PathEvent;   // param: where on the path, 0..1
 enum { PATH_CHOICES = 8 };
 typedef struct PathActor {
-    ActorHead head;             // pos: what the points count from
+    ActorHead head;             // position: what the points count from
     s32 numPoints;              // +0x1c
     RecordRef points;           // +0x20 HalVec3 (Path_Points)
     f32 length;                 // +0x24
     s32 numEvents;              // +0x28
     RecordRef events;           // +0x2c PathEvent (Path_Events)
     u8  unk_30[0x10];
-    s32 endCounter, endDelta;   // +0x40 when its end is reached (0 = none)
-    s32 endFlag, endFlagTo;     // +0x48
+    s32 EndReached_ModCount, endDelta; // +0x40 when its end is reached (0 = none)
+    s32 EndReached_SetFlag, EndReached_SetFlag_to; // +0x48
     s32 reversed;               // +0x50
     AiPathChoice choices[PATH_CHOICES];     // +0x54
     ActorLinks links;           // +0xd4 the zones of its events
@@ -250,7 +323,7 @@ typedef struct PathEventActor {
         s32 leaveOutcome;                                           // sets AiRec.applyFlags
         struct { s32 mode1, mode2; s32 actorName; u32 weapon; u32 damageScale; } target;     // damageScale: the bits of an f32
         struct { u32 time; s32 flag; u32 flagTo; s32 counter, count; } wait;                // time: the bits of an f32
-        struct { s32 up; f32 time; } pitch;
+        struct { s32 up; f32 Time; } pitch;
         s32 recordOfs;                                              // from the start of this record
     };
 } PathEventActor;

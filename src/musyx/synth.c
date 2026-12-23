@@ -4,10 +4,6 @@
 // macro must yield, else 0 (macHandle keeps interpreting).
 #include "musyx/lib.h"
 
-#define g_sndActive          RE_GLOBAL(0x006E1940, u8)
-#define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)
-#define g_sndMonoOutput      RE_GLOBAL(0x007D1660, u8)
-#define g_synthFlags         RE_ARRAY(0x007D1F60, u8)
 #define g_synthVolGroups     ((SYNTH_VOLGROUP*)RE_ADDR(0x007D7E80))
 
 RE_FUNC(0x0058AE85, void, __cdecl, s3dRemoveAllEmitters, (void));

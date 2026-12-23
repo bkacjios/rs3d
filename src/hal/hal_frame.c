@@ -20,14 +20,7 @@ RE_FUNC(0x0057C650, u8*, __fastcall, d3d_EmitTransOps, (u8* dl, u32 objFlags, u1
 RE_FUNC(0x00569EE0, void, __fastcall, hal_DLFreeChain, (HalDLBlock* b));
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 
-#define g_halMaterials       RE_ARRAY(0x0079ae80, HalMaterial)
-#define g_halDriverType      RE_GLOBAL(0x00790830, u8)
-#define g_halFrameParity     RE_GLOBAL(0x00790818, u8)
-#define g_halFrameStamp      RE_GLOBAL(0x00790814, u32)
-#define g_halFogEnable       RE_GLOBAL(0x00790819, u8)
-#define g_halDefaultRenderMode RE_GLOBAL(0x007907f0, u32)
 #define g_halRenderModeTable RE_ARRAY(0x0063aff4, u8)       // dword entries, index = quality (flags>>22 & 7)
-#define g_halFogStart        RE_GLOBAL(0x00743164, f32)     // (fogDist-near)/(far-near) of the current object/view
 #define g_halNearOverFog     RE_GLOBAL(0x007482a0, f32)     // near / fogDist
 RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 RE_VAR(0x00741D40, HalDLBlock**, g_halDLHeadPtr);
@@ -39,54 +32,21 @@ RE_VAR_DEF(0x00743168, 0x8, HalDLBlock*[2], g_halFrameHead);
 RE_VAR(0x0073D7D0, HalMatrix *[2], g_halMatrixPool);  // by frame parity
 RE_VAR(0x0073D7D8, HalDLBlock*, g_halFrameTail);  // shared tail of the current frame chain
 RE_VAR_DEF(0x0073D7D8, 0x4, HalDLBlock*, g_halFrameTail);
-#define g_halWidth           RE_GLOBAL(0x007907e0, s16)
-#define g_halHeight          RE_GLOBAL(0x007907e2, s16)
-#define g_halBorderTop       RE_GLOBAL(0x007907e4, s16)
-#define g_halBorderR         RE_GLOBAL(0x0079081e, u8)
-#define g_halBorderG         RE_GLOBAL(0x0079081f, u8)
-#define g_halBorderB         RE_GLOBAL(0x00790820, u8)
 // Frame/border layout of the view inside the mode (set by the mode code): left band width,
 // top band height, right band start x, bottom band start y, and the fill colour.
-#define g_halInsetLeft       RE_GLOBAL(0x00790822, u16)
-#define g_halInsetTop        RE_GLOBAL(0x00790824, u16)
-#define g_halInsetRight      RE_GLOBAL(0x00790826, u16)
-#define g_halInsetBottom     RE_GLOBAL(0x00790828, u16)
-#define g_halInsetR          RE_GLOBAL(0x0079082a, u8)
-#define g_halInsetG          RE_GLOBAL(0x0079082b, u8)
-#define g_halInsetB          RE_GLOBAL(0x0079082c, u8)
-#define g_halClearPending    RE_GLOBAL(0x006d0220, u8)
-#define g_halClearPendingSrc RE_GLOBAL(0x0079082e, u8)
 RE_VAR(0x006D01D8, ClearRectList*, g_halClearRectList);  // or NULL
 RE_VAR_DEF(0x006D01D8, 0x4, ClearRectList*, g_halClearRectList);
 // Current hardware viewport rectangle (clip limits for clear rects).
-#define g_halClipX0          RE_GLOBAL(0x00743170, s16)
-#define g_halClipY0          RE_GLOBAL(0x0074317a, s16)
-#define g_halClipX1          RE_GLOBAL(0x00743178, s16)
-#define g_halClipY1          RE_GLOBAL(0x0074818c, s16)
-#define g_halTriCount        RE_GLOBAL(0x0073d7b4, u32)
-#define g_halViewIndex       RE_GLOBAL(0x0073d7bc, u32)
-#define g_halSolidCount      RE_GLOBAL(0x00743174, u32)
-#define g_halTransCount      RE_GLOBAL(0x00796654, u32)
-#define g_halUncacheCount    RE_GLOBAL(0x0073d7c0, u32)
 RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
 RE_VAR(0x0073DBE0, u8 *, g_halFrameDLTail);
-#define g_halCpuMHz          RE_GLOBAL(0x0079664e, u16)
-#define g_halSwFrame         RE_ARRAY(0x006d0204, u32)
-#define g_halSwTotal         RE_ARRAY(0x006d020c, u32)
 #define g_halSwFlip          RE_ARRAY(0x006d0214, u32)
 #define g_halTimeSumFrame    RE_GLOBAL(0x006d01e0, f32)
 #define g_halTimeCntFrame    RE_GLOBAL(0x006d01e4, f32)
 #define g_halTimeSumRender   RE_GLOBAL(0x006d01e8, f32)
 #define g_halTimeCntRender   RE_GLOBAL(0x006d01ec, f32)
-#define g_halTimeRender      RE_GLOBAL(0x006d01f0, f32)
-#define g_halTimeFrame       RE_GLOBAL(0x006d01f4, f32)
-#define g_halTimeTotal       RE_GLOBAL(0x006d01f8, f32)
 #define g_halTimeFlip        RE_GLOBAL(0x006d021c, f32)
-#define g_halSortStamp       RE_GLOBAL(0x00797e60, u8)
 #define g_halSortPosA        RE_GLOBAL(0x00797e64, u32)          // wrap 0x1002, ring over g_halSortTabA
 #define g_halSortPosB        RE_GLOBAL(0x00796600, u32)          // wrap 0x400, ring over g_halSortTabB
-#define g_halSortTabA        RE_ARRAY(0x00747188, u8)            // 0x1002 bytes
-#define g_halSortTabB        RE_ARRAY(0x00742d60, u8)            // 0x400 bytes
 RE_VAR(0x00790840, HalSortNode[3000], g_halSortScratch);  // returned by hal_NextSortStamp
 RE_VAR_DEF(0x00790840, 0x5dc0, HalSortNode[3000], g_halSortScratch);
 
@@ -104,7 +64,7 @@ static inline u8* DLReserve(u8* dl, u32 n)
 
 static f32 CyclesToSeconds(u32 cycles)
 {
-    return (f32)((long double)cycles / ((long double)g_halCpuMHz * 1000000.0f));
+    return (f32)((long double)cycles / ((long double)g_CpuMHz * 1000000.0f));
 }
 
 static bool StopwatchUnset(const u32* sw) { return sw[0] == 0xffffffff && sw[1] == 0xffffffff; }
@@ -180,10 +140,10 @@ RE_HOOK(0x0056A0F0, hal_GetFrameTiming);
 void hal_ClearTransBuckets(void)
 {
     g_halViewIndex = 0;
-    g_halSolidCount = 0;
-    g_halTransCount = 0;
-    RE_GLOBAL(0x0073dd00, u32) = 0;
-    RE_GLOBAL(0x007905d8, u32) = 0;
+    hal_solidlist_num = 0;
+    hal_translist_num = 0;
+    g_halBitmapCount = 0;
+    g_halBitmapNodeCnt = 0;
     memset(g_halTransBuckets, 0, sizeof g_halTransBuckets);
 }
 RE_HOOK(0x0056A1C0, hal_ClearTransBuckets);
@@ -218,25 +178,25 @@ u8 hal_MatrixPoolRoom(u32 bytes)
 // next frame; D3D: no-op).
 u32 hal_BeginFrame(void)
 {
-    RE_GLOBAL(0x0073d7b0, u32) = 0;
-    RE_GLOBAL(0x0073d7b8, u32) = 0;
+    g_halObjectsDrawn = 0;
+    g_halPatchCount = 0;
     g_halTriCount = 0;
     hal_DLFreeChain(g_halFrameHead[g_halFrameParity]);
     g_halFrameTail = NULL;
     g_halFrameHead[g_halFrameParity] = NULL;
     hal_ResetFrameDL();
-    g_halUncacheCount = 0;
+    hal_uncache_num = 0;
     g_halFrameDLTail = NULL;
-    RE_GLOBAL(0x00797e68, u32) = 0;
+    hal_vtx_num = 0;
     g_halMatrixPoolCur = g_halMatrixPool[g_halFrameParity];
 #ifdef RE_FIXES
     s_matrixPoolEnd = (u8*)g_halMatrixPool[g_halFrameParity] + HAL_MATRIX_POOL_SIZE;
 #endif
-    g_halClearPending = g_halClearPendingSrc;
+    g_halClearPending = g_halInsetOn;
     hal_ClearTransBuckets();
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_TexNextFrame();
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         gsys_Nop();
     return 1;
 }
@@ -312,7 +272,7 @@ RE_HOOK(0x0056A330, hal_EmitRenderMode);
 // only the colour/depth ops; textured ones get the texture ops first.
 u8* __fastcall hal_EmitOpaqueMaterial(u8* dl, u16 mat, u32 objFlags, u32 flags)
 {
-    if (!(g_halMaterials[mat].flags & 1) || (flags & 4))
+    if (!(g_halMaterials[mat].flags & HALMATF_TEXTURED) || (flags & 4))
         return d3d_EmitOpaqueOps(dl, objFlags, mat, (u8)flags | 4);
     dl = d3d_EmitTextureOps(dl, mat, (u8)flags);
     return d3d_EmitOpaqueOps(dl, objFlags, mat, (u8)flags);
@@ -324,7 +284,7 @@ RE_HOOK(0x0056BEF0, hal_EmitOpaqueMaterial);
 u8* __fastcall hal_EmitTransMaterial(u8* dl, u16 mat, u32 objFlags, u32 flags)
 {
     u8 f = (u8)flags | 1;
-    if (!(g_halMaterials[mat].flags & 1) || (flags & 4))
+    if (!(g_halMaterials[mat].flags & HALMATF_TEXTURED) || (flags & 4))
         return d3d_EmitTransOps(dl, objFlags, mat, (u8)flags | 5);
     dl = d3d_EmitTextureOps(dl, mat, f);
     return d3d_EmitTransOps(dl, objFlags, mat, f);

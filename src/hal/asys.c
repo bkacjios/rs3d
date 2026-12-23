@@ -13,9 +13,10 @@ RE_FUNC(0x00568E40, void, __fastcall, hal_QuatToMtx, (HalQuat* q, HalMatrix* m))
 // Clip file. In a 32-bit build asys_Relocate makes its offsets pointers, as in the original; others keep the offsets.
 // asys_Ref is what one points to, NULL for 0.
 typedef u32 AsysRef;
+enum { ASYSKEY_POSITION = 1, ASYSKEY_SCALE = 2, ASYSKEY_ROTATION = 4, ASYSKEY_OFFSET = 8 };
 typedef struct AsysNodeAnim {       // 0x1c bytes
     u32  numKeys;                   // +0x00
-    u8   keyFlags;                  // +0x04 which value arrays are per key: 1 position, 2 scale, 4 rotation, 8 offset
+    u8   keyFlags;                  // +0x04 which value arrays are per key: ASYSKEY_*
     u8   pad_05[3];
     AsysRef keyTimes;               // +0x08 s16 each
     AsysRef positions;              // +0x0c key value arrays: s16 x, y, z
@@ -331,12 +332,12 @@ void __fastcall asys_Apply(s32 handle)
             u8 fl = node->keyFlags;
             f32 pos[3], scl[3], off[3];
             long double offX;
-            asys_Vec3s(asys_Ref(data, node->positions), k0, k1, f0, f1, fl & 1, 1.0f / 256.0f, pos);
-            asys_Vec3s(asys_Ref(data, node->scales), k0, k1, f0, f1, fl & 2, 1.0f / 4096.0f, scl);
+            asys_Vec3s(asys_Ref(data, node->positions), k0, k1, f0, f1, fl & ASYSKEY_POSITION, 1.0f / 256.0f, pos);
+            asys_Vec3s(asys_Ref(data, node->scales), k0, k1, f0, f1, fl & ASYSKEY_SCALE, 1.0f / 4096.0f, scl);
             const s16* qk = asys_Ref(data, node->rotations);
             HalQuat qa, qb, qr;
             HalQuat* q = &qa;
-            if (!(fl & 4)) {
+            if (!(fl & ASYSKEY_ROTATION)) {
                 qa.x = (f32)qk[0] * (1.0f / 4096.0f);
                 qa.y = (f32)qk[1] * (1.0f / 4096.0f);
                 qa.z = (f32)qk[2] * (1.0f / 4096.0f);
@@ -355,7 +356,7 @@ void __fastcall asys_Apply(s32 handle)
             }
             HalMatrix rot;
             hal_QuatToMtx(q, &rot);
-            offX = asys_Vec3s(asys_Ref(data, node->offsets), k0, k1, f0, f1, fl & 8, 1.0f / 256.0f, off);
+            offX = asys_Vec3s(asys_Ref(data, node->offsets), k0, k1, f0, f1, fl & ASYSKEY_OFFSET, 1.0f / 256.0f, off);
             // The translation is accumulated at x87 precision, with the z product left unrounded, as the original does.
             for (int r = 0; r < 3; r++) {
                 out[r * 3] = asys_Round(rot.m[r * 3] * scl[0]);

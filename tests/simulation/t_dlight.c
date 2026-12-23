@@ -24,25 +24,25 @@ static void run(Fn f,uint32_t seed){
   for(int i=0;i<40*256;i++)mem[i]=rnd();
   memset(o,0,40*sizeof*o); int live[40]={0};
   for(int s=0;s<400;s++){ int i=rnd()%40; s16 msg;
-    o[i].mem=mem+i*256; o[i].id=i+100; o[i].flags=rnd()%20==0;
-    memset(p,0xcd,sizeof*p); p->pos=(HalVec3){frnd(-8,88)+g_WorldMap.origin.x,frnd(-16,14)+g_WorldMap.origin.y,frnd(-8,88)+g_WorldMap.origin.z};
+    o[i].data=mem+i*256; o[i].id=i+100; o[i].flags=rnd()%20==0;
+    memset(p,0xcd,sizeof*p); p->pos=(HalVec3){frnd(-8,88)+world_hmap.origin.x,frnd(-16,14)+world_hmap.origin.y,frnd(-8,88)+world_hmap.origin.z};
     if(rnd()%4==0){ p->pos.x=2*floorf(p->pos.x/2); p->pos.z=floorf(p->pos.z); }   // exact cell borders and centres
     p->radius=rnd()%5==0?frnd(8,30):frnd(0.5f,8); if(rnd()%4==0)p->radius=2*(1+rnd()%5); p->flags=(rnd()&3)|(rnd()%2?0x100:0)|(rnd()%3?0:0x200)|(rnd()&0x1c00);
     if(p->flags&0x100){ p->palette=(void*)pal; p->first=rnd()%100; p->end=p->first+1+rnd()%30; p->rate=frnd(1,60); } else { p->rgb[0]=rnd(); p->rgb[1]=rnd(); p->rgb[2]=rnd(); }
     void*d=p;
     if(!live[i]){ msg=1; live[i]=1; if(rnd()%10==0)d=NULL; } else switch(rnd()%10){ case 0: msg=2; live[i]=0; d=NULL; break; case 1: case 2: case 3: msg=0x1000; if(rnd()%20==0)d=NULL; break; case 4: msg=4+rnd()%9; break; default: msg=3; *dt=frnd(0,0.5f); d=dt; }
     long dd=deleted; mix(f(&o[i],msg,d)); mix(nassert); nassert=0;
-    if(msg==3){ u16*n=((DLightVars*)o[i].mem)->nodes; int k=0; while(k<64&&n[k]!=0xffff)k++; placed+=k; full64+=k==64; nofree+=g_MapNodeFree==0xffff; }
+    if(msg==3){ u16*n=((DLIGHT_VARS*)o[i].data)->nodes; int k=0; while(k<64&&n[k]!=0xffff)k++; placed+=k; full64+=k==64; nofree+=g_MapNodeFree==0xffff; }
     if(deleted!=dd){ mix(f(&o[i],2,NULL)); live[i]=0; }
   }
 }
 int main(int ac,char**av){ int seeds=ac>1?atoi(av[1]):60; h_init(); patch(0x46d459,List_Insert); patch(0x46e051,Obj_Delete);
-  WorldMap*m=&g_WorldMap; rs=77;
-  m->width=40;m->height=37; m->tiles=h_malloc(3200,0);m->recs=h_malloc(64*sizeof(TileRec),0);m->cells=h_malloc(3200,0);m->codes=h_malloc(4096,0);
-  memset(m->cells,0xff,3200); m->origin=(HalVec3){-124,5.5f,78};
+  WorldMap*m=&world_hmap; rs=77;
+  m->width=40;m->height=37; m->tiles=h_malloc(3200,0);m->recs=h_malloc(64*sizeof(TileRec),0);m->omap=h_malloc(3200,0);m->tcache=h_malloc(4096,0);
+  memset(m->omap,0xff,3200); m->origin=(HalVec3){-124,5.5f,78};
   for(int i=0;i<64;i++){TileRec*r=&m->recs[i]; r->anim=i%7==0?0xffff:rnd()%500; r->flags=0; r->minH=127;r->maxH=-128; for(int k=0;k<25;k++){r->h[k]=rnd()%200-100; if(i%2)r->h[k]/=8; if(r->h[k]<r->minH)r->minH=r->h[k]; if(r->h[k]>r->maxH)r->maxH=r->h[k];}}
   for(int i=0;i<1600;i++)m->tiles[i]=(rnd()&0xc000)|rnd()%64;
-  for(int i=0;i<2048;i++)m->codes[i]=rnd()%2048;
+  for(int i=0;i<2048;i++)m->tcache[i]=rnd()%2048;
   m->heightScale=13.7f; *(u16*)0x7071d6=0x1b1b; g_WorldMaxTiles=60;
   Snap s0=snap(); int runs=0,bad=0; long tp=0,tf=0,tn=0,td=0;
   for(int cw=0;cw<2;cw++) for(int seed=1;seed<=seeds;seed++){ setcw(cw?0x007f:0x027f);

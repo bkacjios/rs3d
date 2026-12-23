@@ -7,14 +7,25 @@
 #include "main/object.h"
 #include "main/viewport.h"
 
+#define MAX_CAMERAS 16             // of a viewport (Camera.slot)
+
 enum CameraType {
     CAMTYPE_FIXED  = 0,   // position + Euler
     CAMTYPE_ATTACH = 1,   // copies the follow matrix (cockpit)
     CAMTYPE_EULER  = 2,   // position + Euler, then the offset in view space
     CAMTYPE_CHASE  = 3,   // flies after the follow matrix's offset point at a limited speed
-    CAMTYPE_BLEND  = 4,   // blends between two other cameras
+    CAM_HAND_OFF   = 4,   // blends between two other cameras
 };
 typedef enum CameraType CameraType;
+
+enum CameraMode {
+    CAMMODE_FREE    = 0,  // not tied to the craft's course: outside views, free look, cutscenes
+    CAMMODE_CHASE_1 = 1,  // behind the craft: turns straight at it, rolls after it by rollRate
+    CAMMODE_CHASE_2 = 2,  // behind the craft: with an eulerSrc it takes the craft's rotation as it is
+    CAMMODE_COCKPIT = 3,
+    CAMMODE_ORBIT   = 4   // turns round the craft (Camera_UpdateOrbit): death views
+};
+typedef enum CameraMode CameraMode;
 
 enum CameraFlag {
     CAMF_ENABLED    = 0x0001,
@@ -49,7 +60,7 @@ typedef struct CameraSlot {
 RE_CHECK_LAYOUT(sizeof(CameraSlot) == 0x58, "CameraSlot size");
 
 typedef struct CameraDef {
-    u16 mode;             // +0x00 Camera.mode
+    u16 mode;             // +0x00 CameraMode
     u16 type;             // +0x02 CameraType
     u16 flags;            // +0x04 CameraFlag
     u16 pad_06;
@@ -74,7 +85,7 @@ typedef struct Camera Camera;
 struct Camera {
     u16 flags;            // +0x00 CameraFlag
     u16 type;             // +0x02 CameraType
-    u16 mode;             // +0x04 view mode: 1, 2 chase, 3 cockpit, 4 shake
+    u16 mode;             // +0x04 CameraMode
     u16 pad_06;
     s32 slot;             // +0x08 index in g_Cameras[viewport] (< 2 for the speeder's look-back zoom)
     s32 viewport;         // +0x0c player / viewport index
@@ -84,7 +95,7 @@ struct Camera {
     HalVec3 offset;       // +0x58 target offset in the follow matrix's space
     HalVec3 offsetAlt;    // +0x64 offset blended to by Camera_UpdateCraft (look-back)
     HalMatrix* follow;    // +0x70 matrix the camera follows (player craft orient)
-    HalMatrix* target;    // +0x74 "target_matrix": what the view looks at (Camera_Update), also the
+    HalMatrix* target_matrix; // +0x74 "target_matrix": what the view looks at (Camera_Update), also the
                           //       leash / snap pivot (Camera_UpdateChase)
     HalVec3 targetOffset; // +0x78 look-at point in the target matrix's space
     HalVec3 lerpFrom;     // +0x84
@@ -127,10 +138,6 @@ _Static_assert(sizeof(void*) != 4 || (offsetof(Camera, groundClearance) == 0xb8)
 
 RE_VAR(0x00705520, Camera[1][16], g_Cameras);      // [player][slot]
 RE_VAR(0x007064C0, Camera[1][4], g_TrackCameras);  // [viewport][4]: 0 = hand-off blend, 1..3 tracking
-#define g_PauseActive    RE_GLOBAL(0x007051F5, u8)
-#define g_PauseRequested RE_GLOBAL(0x007051F6, u8)
-#define g_MissionOver    RE_GLOBAL(0x007064A0, u8)
-#define g_CameraTracking RE_GLOBAL(0x0064AEA8, u8)   // tow cable cutscene view active
 
 static inline Camera* Viewport_ActiveCamera(s32 vp)
 {
@@ -138,13 +145,13 @@ static inline Camera* Viewport_ActiveCamera(s32 vp)
 }
 
 // 0x0045f109 (camera.c). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).
-void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt);
+void __cdecl Camera_Update(void* mv, Camera* cam, f32 dt);
 
 // Decompiled in camera.c.
 void __cdecl Camera_UpdateListener(f32 dt);
 void __cdecl Camera_SaveListenerPos(void);
 void __cdecl Camera_ApplyView(void* viewport, Camera* cam);
-void __cdecl Camera_HandOff(s32 vp, Camera* src, Camera* dst, HalMatrix* m, f32 duration, f32 delay);
+void __cdecl Camera_HandOff(s32 v, Camera* src, Camera* dst, HalMatrix* m, f32 duration, f32 delay);
 void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView);
 void __cdecl Camera_SetPosEuler(Camera* cam, HalVec3* pos, f32* hpr);
 void __cdecl Camera_LookAt(HalMatrix* eye, HalMatrix* target, f32* hpr, f32 roll);
@@ -159,8 +166,8 @@ void __cdecl Camera_Init(void);
 void __cdecl Camera_Frame(f32 dt);
 void __cdecl Camera_RenderViews(void);
 void __cdecl Camera_UpdateTowView(s32 vp, f32 dt);
-void __cdecl Camera_TrackObject(s32 vp, u16 target);
-void __cdecl Camera_UpdateCutscene(s32 vp, Camera* cam);
+void __cdecl Camera_TrackObject(s32 vp, u16 target_id);
+void __cdecl Camera_UpdateCutscene(s32 v, Camera* cam);
 void __cdecl Camera_StartCutscene(s32 vp, const char* name);
 void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatrix* orient, f32 zoom, f32 dt);
 void __cdecl Camera_UpdateTracking(Camera* cam, f32 dt);
@@ -170,7 +177,7 @@ void __cdecl Camera_ReleaseTarget(Camera* cam);
 void __cdecl Camera_CheckTarget(Camera* cam);
 void __cdecl Camera_LerpPos(HalVec3* out, HalVec3* to, HalVec3* from, f32 t);
 void __cdecl Camera_InitSlots(void);
-void __cdecl Camera_Setup(s32 vp, s32 craftType, ObjBody* body);
+void __cdecl Camera_Setup(s32 v, s32 type, ObjBody* body);
 void __cdecl Camera_RestoreMode(s32 vp);
 void __cdecl Camera_StartTowCutscene(s32 vp);
 void __cdecl Camera_OnRespawn(s32 vp);
@@ -178,7 +185,7 @@ void __cdecl Camera_ResetDrawList(void);
 s32 __cdecl Camera_SetupAtstPlayer(s32 vp);
 void __cdecl Camera_ResetViewport(s32 vp);
 void __cdecl Camera_ResetState(Camera* cam);
-void __cdecl Camera_SetupForCraft(CameraDef* table, s32 vp, ObjBody* body, f32 scale, s32 num);
+void __cdecl Camera_SetupForCraft(CameraDef* table, s32 v, ObjBody* body, f32 scale, s32 num);
 void __cdecl Camera_UpdateLook(Camera* cam, f32 dt);
 void __cdecl Camera_Control(void);
 void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView);

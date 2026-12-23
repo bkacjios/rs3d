@@ -11,7 +11,7 @@ static long ncloud,nfull,nbranch[5];
 static void rotation(f32*m,float y,float p,float r){ float cy=cosf(y),sy=sinf(y),cp=cosf(p),sp=sinf(p),cr=cosf(r),sr=sinf(r);
   f32 A[9]={cy,sy*sp,sy*cp, 0,cp,-sp, -sy,cy*sp,cy*cp}; for(int i=0;i<3;i++){ m[i*3]=A[i*3]*cr+A[i*3+1]*sr; m[i*3+1]=-A[i*3]*sr+A[i*3+1]*cr; m[i*3+2]=A[i*3+2]; } }
 static void run(Api*a,int lev,uint32_t seed,int steps){ rs=seed*977+lev; h_rs=seed; H=1; matn=0; ncloud=0; memset(nbranch,0,sizeof nbranch);
-  int menu=seed%4==3; g_CurrentLevel=lev; g_GameLevel=lev; g_InFrontend=menu; g_MedalCutscene=menu&&seed%8==3; *(u32*)0x7051f0=4;
+  int menu=seed%4==3; g_CurrentLevelId=lev; g_GameInfo.level=lev; g_InFrontend=menu; g_MedalCutscene=menu&&seed%8==3; *(u32*)0x7051f0=4;
   ((void(__cdecl*)(void))0x46f820)();                         // Model_InitSystem
   *(u32*)0x703f88=rnd()*257u;
   f32*sun=h_malloc(0x40,0); for(int i=0;i<16;i++)sun[i]=frnd(-1,1); if(seed%3==0)sun[4]=0; *(void**)0x703fe8=sun;
@@ -20,7 +20,7 @@ static void run(Api*a,int lev,uint32_t seed,int steps){ rs=seed*977+lev; h_rs=se
   HalNode**head=h_malloc(16,0); ClearRectList*cl=h_malloc(sizeof*cl,0); cl->rects=h_malloc(0x100,0); DrawMsgArgs*msg=h_malloc(0x50,0);
   memset(msg,0,0x50); msg->view=v; msg->drawList[VPLIST_FIRST]=head; msg->clear=cl;
   GameObj*ob=h_malloc(sizeof*ob,0); memset(ob,0,sizeof*ob);
-  mix32(a->handler(ob,1,0)); mix32(a->handler(ob,3,0)); SkyVars*sv=ob->mem;
+  mix32(a->handler(ob,1,0)); mix32(a->handler(ob,3,0)); SkyVars*sv=ob->data;
   float x=frnd(-300,300),y=frnd(-5,40),z=frnd(-300,300); static const int res[4][2]={{640,480},{800,600},{512,384},{1024,768}};
   for(int s=0;s<steps;s++){ const int*q=res[rnd()%4]; *(u16*)0x5f88aa=q[0]; *(u16*)0x5f88ac=q[1];
     v->width=q[0]; v->height=q[1]-(rnd()%3)*20; v->centerX=q[0]/2; v->centerY=v->height/2+rnd()%20; v->fovDeg=rnd()%2?65.0f:frnd(30,90); v->zNear=0.1f; v->zFar=frnd(40,140); if(rnd()%6==0){ v->fovDeg=176; v->zFar=400; }

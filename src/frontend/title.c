@@ -7,6 +7,74 @@
 #include "frontend/title.h"
 #include <stdio.h>
 #include <stddef.h>
+#define g_FrontendTimer   RE_GLOBAL(0x0064A978, f32)
+#define RefMat RE_GLOBAL(0x0064A974, u16)
+#define g_BiographyPage    RE_GLOBAL(0x00649804, s8)
+#define k_FontAlphaMax       RE_GLOBAL(0x005BFF00, f32)   // 254.0: alpha of a font layer that is fully shown
+#define g_TitleBlack         RE_ARRAY(0x005F29B8, u8)   // rgba 00 00 00 ff
+#define g_TitlePale          RE_ARRAY(0x005F29BC, u8)   // rgba eb e1 d7 ff, the usual text
+#define g_TitleWhite         RE_ARRAY(0x005F29C0, u8)   // rgba ff ff ff ff
+#define g_TitleGold          RE_ARRAY(0x005F29C4, u8)   // rgba e1 af 00 ff: titles, and the pulse of the selected menu item
+#define g_TitleDarkGold      RE_ARRAY(0x005F29C8, u8)   // rgba a0 7d 00 ff: menu items
+#define g_TitleLightBlue     RE_ARRAY(0x005F29CC, u8)   // rgba 7a b2 ff ff: credits, inner side of the pilot letters
+#define g_TitleBlue          RE_ARRAY(0x005F29D0, u8)   // rgba 14 4a a5 ff: outer side of the pilot letters
+#define g_TitleGreen         RE_ARRAY(0x005F29D4, u8)   // rgba 4f d9 26 ff: tally, line 8
+#define g_TitleRed           RE_ARRAY(0x005F29D8, u8)   // rgba ff 6e 6e ff: tally, line 10
+#define g_TitleAmber         RE_ARRAY(0x005F29DC, u8)   // rgba ff c8 00 ff: result banner of the tally
+#define g_HsCursorColour     RE_ARRAY(0x005F29E0, u8)   // rgba 66 ad f3 80
+#define g_VolumeSpeech       RE_ARRAY(0x005F2B24, u16)   // {speech id, 0xffff} spoken after a change of the speech volume
+#define k_VolumeSpeechIds    RE_ARRAY(0x005F2E10, u16)   // [4] ids to pick from
+#define k_TallyResultText    RE_ARRAY(0x005F2EC8, const u16)   // [NUM_TALLY_MODES] text id per mode
+#define k_SongGroups         RE_ARRAY(0x005F3118, u16)   // [0x5e][2] {song, sound group}
+#define k_strMedalIcons      RE_ARRAY(0x005F3F5C, char)   // medal symbols of the slot card: "\4\n\n\n\3..."
+#define k_strBiographyPrev   RE_ARRAY(0x005F400C, const char)   // "<<<"
+#define k_strBiographyNext   RE_ARRAY(0x005F4010, const char)   // ">>>"
+#define g_PasscodeText       RE_ARRAY(0x005F4014, char)   // "12345678" in the file; the passcode being entered
+#define k_strPasscodeBlank   RE_ARRAY(0x005F4020, const char)   // "--------"
+#define k_strSongPrev        RE_ARRAY(0x005F402C, const char)   // "<<<"
+#define g_SongNameText       RE_ARRAY(0x005F4030, char)   // "MAY THE FORCE BE WITH YOU!!!!" in the file; name of song g_TitleIndex
+#define k_strSongNext        RE_ARRAY(0x005F4050, const char)   // ">>>"
+#define k_strHsMedalHeads    RE_ARRAY(0x005F4400, char)   // medal symbols over the high score columns: "\t\4\t\3\t\2~~~"
+#define k_strTyComplete      RE_ARRAY(0x005F46A4, const char)   // "ty_complete"
+#define k_strTyFailed1       RE_ARRAY(0x005F46BC, const char)   // "ty_failed"
+#define k_strTyFailed2       RE_ARRAY(0x005F46D4, const char)   // "ty_failed"
+#define k_strTyOver          RE_ARRAY(0x005F46E8, const char)   // "ty_over"
+#define k_strEndingTeam      RE_ARRAY(0x005F4C30, const char)   // "team"
+#define k_strEndingMusic     RE_ARRAY(0x005F4C38, const char)   // "music"
+#define g_EraseTitleText     RE_ARRAY(0x00649280, char)   // "<erase> <rogues gallery>", title of menu screen 10
+#define g_TallyUnk6492e0     RE_GLOBAL(0x006492E0, f32)   // set to 5.0 with the tally's text, never read
+#define g_TallyUnk6492e4     RE_GLOBAL(0x006492E4, u16)   // set to 0 with the tally's text, never read
+#define g_BiographyTurning   RE_GLOBAL(0x006493E8, u8)   // going to another page of the biographies: the backdrop stays dim
+#define g_TitleProjNorms     RE_ARRAY(0x00649408, HalVec3)   // scratch of Frontend_ProjectPoint
+#define g_TitleProjCache     RE_ARRAY(0x00649710, u16)   // scratch of Frontend_ProjectPoint
+#define g_LettersIn          RE_GLOBAL(0x006497FC, f32)   // 0..1 while the letter wheel of the pilot name comes in
+#define g_CardSpeed          RE_GLOBAL(0x00649800, f32)   // the slot cards turn: 1.0, -1.0 or 0 = at rest
+#define g_CreditsDone        RE_GLOBAL(0x0064984C, u8)   // the last page of the credits has been shown
+#define g_KeepBackdrop       RE_GLOBAL(0x00649850, u8)   // next menu screen without a new backdrop (biography pages)
+#define g_EndingSongIndex    RE_GLOBAL(0x00649858, u8)   // title index of the song that plays
+#define g_TallyUnk64985c     RE_GLOBAL(0x0064985C, u16)   // set to 0 with the tally's text, never read
+#define g_ControlLabelPos    RE_ARRAY(0x00649860, s16)   // [][2] x, y of the glyphs of all button labels
+#define g_HsFade             RE_GLOBAL(0x00649C60, f32)   // 0..1 fade of the high score screen
+#define g_SpeechMuted        RE_GLOBAL(0x00649C64, u8)   // speech volume is 0: subtitles are on and cannot be switched off
+#define g_CardTextFade       RE_GLOBAL(0x00649C68, f32)   // 0..1 alpha of the card texts while the cards turn
+#define g_CardTurn           RE_GLOBAL(0x00649C6C, u8)   // thirds of a turn of the slot cards, 0..2; (3 - it) % 3 is in front
+#define g_TitleSongSeq       RE_GLOBAL(0x0064A47C, u32)   // sequence of the music of these screens
+#define g_CreditsReverb      RE_GLOBAL(0x0064A480, ReverbParams)
+#define g_ControlLabelTiles  RE_ARRAY(0x0064A608, u16)   // glyphs of all button labels, joined into one layer
+#define g_EndingReverb       RE_GLOBAL(0x0064A808, ReverbParams)
+#define g_HsFadeSpeed        RE_GLOBAL(0x0064A95C, f32)   // of g_HsFade: 1.0 in, -1.0 out
+#define g_CardTextsSet       RE_GLOBAL(0x0064A968, u8)   // the texts have been changed to the new card in this turn
+#define g_TitleReverb        RE_GLOBAL(0x0064A980, ReverbParams)
+#define g_MenuText           RE_ARRAY(0x0064A9A8, char)   // "LANGUAGE: ..." or the title with the passcode state
+#define g_CardScroll         RE_GLOBAL(0x0064A9C8, f32)   // 0..1 way of the slot cards to the next third of a turn
+#define g_CardSel            RE_GLOBAL(0x0064A9CC, u8)   // save slot of the card in front
+#define g_SlotFade           RE_GLOBAL(0x0064AAC4, f32)   // 1..0 change between the slot screen, a new pilot and the erase prompt
+#define g_EraseFade          RE_GLOBAL(0x0064AAC8, f32)   // 0..1 the card of the erased pilot fades out
+#define g_SlotMenuSet        RE_GLOBAL(0x0064AACC, u8)   // the menu has been changed in the middle of g_SlotFade
+#define g_PilotErased        RE_GLOBAL(0x0064AAD0, u8)   // go on with the fade of the erased card (state 0xc)
+#define g_SlotFromErase      RE_GLOBAL(0x0064AAD4, u8)   // g_SlotFade comes from the erase prompt: leave text layers 0 and 1 alone
+#define g_EraseStage         RE_GLOBAL(0x0064AAD8, u8)   // 0 the card fades out, 1 wait for the empty card
+#define g_MenuEmpty(i)       (RE_ARRAY(0x0064AAE0, const char) + (i) * 4)   // [13] empty strings, 4 bytes each, one per place in the menus
 
 // Title_Run (0044aea0, below) calls these same-file functions; the original calls them, so they must not be inlined or analysed (noipa)
 // (the differential test stubs every callee).
@@ -140,9 +208,9 @@ RE_HOOK(0x00455DC8, Passcode_Reset);
 // 0045aeb4: free the credits' text buffers (lines)
 void __cdecl Credits_Free(Credits* c)
 {
-    gsys_free(c->lines[0]);
-    gsys_free(c->lines[1]);
-    for (u8 i = 2; i < 0x10; i++)
+    gsys_free(c->Left);
+    gsys_free(c->Right);
+    for (u8 i = 2; i < CREDIT_NUM_LAYERS; i++)
         gsys_free(c->lines[i]);
 }
 RE_HOOK(0x0045AEB4, Credits_Free);
@@ -168,10 +236,10 @@ __attribute__((noipa)) void __cdecl Starfield_BuildMesh(Star* s)
 {
     s32 startCol = 0;
     s32 step = 0;
-    u32 numTiles = 0;
+    u32 num_tiles = 0;
     StarMesh* m = s->mesh;
-    const FontLayer* shown = s->shown->layer;
-    const FontLayer* next = s->next->layer;
+    const FontLayer* shown = s->shown->Layer;
+    const FontLayer* next = s->next->Layer;
     volatile f32 x0 = 0.0f;
     volatile f32 y0 = 0.0f;
     u8 mode = s->mode;
@@ -183,14 +251,14 @@ __attribute__((noipa)) void __cdecl Starfield_BuildMesh(Star* s)
         x0 = (f32)(-(double)width / (double)2.0f + (double)s->time - (double)1.0f);
         y0 = (f32)(-(double)height / (double)2.0f);
         step = 1;
-        numTiles = (u32)height * 3;
+        num_tiles = (u32)height * 3;
         startCol = (s32)(long long)s->time - 1;
         break;
     case 1:
         x0 = (f32)((double)width / (double)2.0f - (double)s->time);
         y0 = (f32)(-(double)height / (double)2.0f);
         step = -1;
-        numTiles = (u32)height * 3;
+        num_tiles = (u32)height * 3;
         startCol = (s32)width - (s32)(long long)s->time;
         break;
     case 2:
@@ -198,15 +266,15 @@ __attribute__((noipa)) void __cdecl Starfield_BuildMesh(Star* s)
         FE_ASSERT(false, "FALSE", "title.c", 0x101d);
         break;
     }
-    if (numTiles > TITLE_MAX_POLYGON_TILES)
+    if (num_tiles > TITLE_MAX_POLYGON_TILES)
         FE_ASSERT(false, "num_tiles <= TITLE_MAX_POLYGON_TILES", "title.c", 0x1021);
 
-    m->numTiles = (u16)numTiles;
-    m->obj.numVerts = numTiles * 4;
-    m->mesh.numPolys = numTiles;
+    m->numTiles = (u16)num_tiles;
+    m->obj.numVerts = num_tiles * 4;
+    m->mesh.numPolys = num_tiles;
 
     s32 k = 0;   // first vertex of the tile
-    for (u32 i = 0; i < numTiles; i++, k += 4) {
+    for (u32 i = 0; i < num_tiles; i++, k += 4) {
         TitleQuad* tile = &m->tiles[i];
         u32 sel = (i % 3 == 1) ? (u32)step : 0;
         u32 col = (u32)startCol + sel;   // (the original's clamp at 0 compares unsigned: never fires)
@@ -330,10 +398,10 @@ RE_HOOK(0x00453549, Starfield_BuildMesh);
 // 00452fa4: a star with its mesh
 Star* __cdecl Star_Alloc(void)
 {
-    Star* s = (Star*)gsys_malloc(sizeof(Star), 0);
-    FE_ASSERT(s != NULL, "swap", "title.c", 0xf83);
-    s->mesh = Starfield_Create();
-    return s;
+    Star* swap = (Star*)gsys_malloc(sizeof(Star), 0);
+    FE_ASSERT(swap != NULL, "swap", "title.c", 0xf83);
+    swap->mesh = Starfield_Create();
+    return swap;
 }
 RE_HOOK(0x00452FA4, Star_Alloc);
 
@@ -360,10 +428,10 @@ static inline void SwapTile(u16* a, u16* b)
 // Swap column `col` of the two pictures: the tiles that are drawn and the backdrops' own lists of them.
 static void Star_SwapColumn(Star* s, s32 width, s32 col)
 {
-    for (u16 j = 0; j < s->shown->layer->rows; j++) {
+    for (u16 j = 0; j < s->shown->Layer->rows; j++) {
         u32 idx = (u32)j * width + col;
-        SwapTile(&s->shown->layer->tiles[idx], &s->next->layer->tiles[idx]);
-        SwapTile(&s->shown->tileMaterials[idx], &s->next->tileMaterials[idx]);
+        SwapTile(&s->shown->Layer->tiles[idx], &s->next->Layer->tiles[idx]);
+        SwapTile(&s->shown->MaterialIDs[idx], &s->next->MaterialIDs[idx]);
     }
 }
 
@@ -373,7 +441,7 @@ static void Star_SwapColumn(Star* s, s32 width, s32 col)
 bool __cdecl Star_Update(Star* s, f32 dt)
 {
     bool done = false;
-    s32 width = s->shown->layer->cols;
+    s32 width = s->shown->Layer->cols;
     Starfield_BuildMesh(s);
     s->time = (f32)((long double)dt * 10.5f + s->time);
     if (s->mode == 0) {
@@ -382,7 +450,7 @@ bool __cdecl Star_Update(Star* s, f32 dt)
             Star_SwapColumn(s, width, col);
             s->column = col;
         }
-        done = (s32)s->shown->layer->cols <= col;
+        done = (s32)s->shown->Layer->cols <= col;
     } else if (s->mode == 1) {
         s32 col = width - ((s32)s->time - 1);
         if (col != s->column && col >= 0 && col < width) {
@@ -403,7 +471,6 @@ RE_FUNC(0x00593B8D, void, __fastcall, snd_HwCallIfActive, (void* params));
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
 RE_FUNC(0x004291E0, s8, __cdecl, Cheat_Apply, (const char* code, s8 mode, u8* outSavable));
 RE_FUNC(0x0043BAA8, void, __cdecl, Settings_Store, (void));
-#define g_GameThread RE_GLOBAL(0x00704FF0, u32)
 
 // 00455d62: apply a typed passcode; plays a rejection (0x67) or acceptance (0x18) sound and
 // stores the settings when the cheat is one of the saved ones
@@ -426,7 +493,7 @@ RE_HOOK(0x00455D62, Passcode_Submit);
 // 004548e0: pixel width of the title text column for the current layout (BiographyDef); 0 when x is past the limit. Width * 640 / 512.
 u16 __cdecl Title_GetTextWidth(s16 x)
 {
-    const BiographyDef* rec = &g_BiographyDefs[RE_GLOBAL(0x00649804, s8)];
+    const BiographyDef* rec = &g_BiographyDefs[g_BiographyPage];
     s32 w = 0;
     if (rec->textBottom > x)
         w = rec->textWidth;
@@ -438,13 +505,13 @@ RE_HOOK(0x004548E0, Title_GetTextWidth);
 void __cdecl Frontend_FormatTitle(char* buf)
 {
     const char *a, *b;
-    if (RE_GLOBAL(0x00704226, u8) == 2) {
-        a = TextRes_GetString(RE_GLOBAL(0x00704225, u8) + 0x7f);
+    if (g_GameInfo.language == 2) {
+        a = TextRes_GetString(g_GameInfo.controlScheme + 0x7f);
         b = TextRes_GetString(0xb4);
         sprintf(buf, "%s %s", b, a);
     } else {
         a = TextRes_GetString(0xb4);
-        b = TextRes_GetString(RE_GLOBAL(0x00704225, u8) + 0x7f);
+        b = TextRes_GetString(g_GameInfo.controlScheme + 0x7f);
         sprintf(buf, "%s %s", b, a);
     }
 }
@@ -455,10 +522,10 @@ void __cdecl Tally_StartMusic(void)
 {
     Audio_PushGroup(0xc);
     Audio_PushGroup(0x1d);
-    Audio_LoadSong(g_GameThread, 0x1c);
-    Audio_LoadSong(g_GameThread, 0x35);
-    Audio_LoadSong(g_GameThread, 0x36);
-    Audio_LoadSong(g_GameThread, 0x37);
+    Audio_LoadSong(g_GameThreadId, 0x1c);
+    Audio_LoadSong(g_GameThreadId, 0x35);
+    Audio_LoadSong(g_GameThreadId, 0x36);
+    Audio_LoadSong(g_GameThreadId, 0x37);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
 }
@@ -484,10 +551,10 @@ static void Frontend_SetReverb(ReverbParams* p)
 void __cdecl Title_StartMusic(void)
 {
     Audio_PushGroup(1);
-    Audio_LoadSong(g_GameThread, 1);
+    Audio_LoadSong(g_GameThreadId, 1);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
-    Frontend_SetReverb((ReverbParams*)RE_ADDR(0x0064A980));
+    Frontend_SetReverb(&g_TitleReverb);
 }
 RE_HOOK(0x00450348, Title_StartMusic);
 
@@ -495,17 +562,17 @@ RE_HOOK(0x00450348, Title_StartMusic);
 void __cdecl Ending_StartMusic(void)
 {
     Audio_PushGroup(0x1d);
-    Audio_LoadSong(g_GameThread, 0x3b);
+    Audio_LoadSong(g_GameThreadId, 0x3b);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
-    Frontend_SetReverb((ReverbParams*)RE_ADDR(0x0064A808));
+    Frontend_SetReverb(&g_EndingReverb);
 }
 RE_HOOK(0x0045C786, Ending_StartMusic);
 
 // 0045005a: title text alpha (0..1 scaled by the constant at 005bff00) on font 8 layers 1..3
 void __cdecl Title_SetFontAlpha(f32 a)
 {
-    s8 alpha = (s8)(s32)(a * RE_GLOBAL(0x005BFF00, f32));
+    s8 alpha = (s8)(s32)(a * k_FontAlphaMax);
     Font_SetLayerAlpha(8, 1, alpha);
     Font_SetLayerAlpha(8, 2, alpha);
     Font_SetLayerAlpha(8, 3, alpha);
@@ -515,7 +582,7 @@ RE_HOOK(0x0045005A, Title_SetFontAlpha);
 // 00459403: tally text alpha: font 5 layers 0..3 and font 8 layers 2..15
 void __cdecl Tally_SetFontAlpha(f32 a)
 {
-    s8 alpha = (s8)(s32)(a * RE_GLOBAL(0x005BFF00, f32));
+    s8 alpha = (s8)(s32)(a * k_FontAlphaMax);
     for (u8 i = 0; i < 4; i++)
         Font_SetLayerAlpha(5, i, alpha);
     for (u8 i = 2; i < 0x10; i++)
@@ -536,7 +603,6 @@ RE_VAR(0x006493E0, LayerPool *, g_FrontendPool);
 RE_VAR_DEF(0x006493E0, 0x4, LayerPool *, g_FrontendPool);
 RE_VAR(0x006493F0, LayerPool *, g_FrontendPool2);
 RE_VAR_DEF(0x006493F0, 0x4, LayerPool *, g_FrontendPool2);
-#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
 RE_VAR(0x0064A5A8, HalView, g_TitleView);           // the view of the title and of the intro-like screens
 RE_VAR_DEF(0x0064A5A8, 0x5c, HalView, g_TitleView);
 
@@ -582,7 +648,7 @@ void __cdecl Intro_InitState(void)
     hal_SetDefaultRenderMode(0);
     hal_IsRenderReady();
     hal_MtxIdentity(&g_TitleView.matrix);
-    RE_GLOBAL(0x0064A978, u32) = 0;
+    *(u32*)&g_FrontendTimer = 0;
     g_RenderFrameCount = 0;
     g_FrontendPool = LayerPool_Create(0x10);
     Font_Load(g_FrontendPool, 9, 0xb, 0x80);
@@ -600,7 +666,7 @@ Credits* __cdecl Credits_Alloc(void)
     Font_AddLayersToPool(9, 0x14);
     for (u8 i = 0; i < 0x12; i++) {
         Font_GetLayer(9, i);
-        Font_SetLayerColour(9, i, (u8*)RE_ADDR(0x005F29CC));
+        Font_SetLayerColour(9, i, g_TitleLightBlue);
     }
     c->script = (const char*)RE_IMAGE_PTR(*RE_IMAGE(0x005EB3DC, u32));
     c->text = c->script;
@@ -625,33 +691,33 @@ RE_VAR_DEF(0x00649278, 0x4, Slider *, g_TitleSlider);
 // 00456c96: slider built on the 2x1 tiles of backdrop `a` at (x, y)
 Slider* __cdecl Slider_Alloc(Backdrop* a, s16 x, s16 y)
 {
-    Slider* s = (Slider*)gsys_malloc(sizeof(Slider), 0);
-    FE_ASSERT(s != NULL, "slider", "title.c", 0x14b3);
-    memset(s, 0, sizeof(Slider));
+    Slider* slider = (Slider*)gsys_malloc(sizeof(Slider), 0);
+    FE_ASSERT(slider != NULL, "slider", "title.c", 0x14b3);
+    memset(slider, 0, sizeof(Slider));
     FontLayer* src = Backdrop_GetLayer(a);
-    s->knob.x = (f32)x;
-    s->track.x = s->knob.x;
-    s->knob.y = (f32)y;
-    s->track.y = s->knob.y;
-    s->knob.scaleY = 1.0f;
-    s->track.scaleY = 1.0f;
-    s->knob.scaleX = 1.0f;
-    s->track.scaleX = 1.0f;
-    s->track.flags |= HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
-    s->knob.flags |= HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
-    s->knob.tiles = src->tiles;
-    s->track.tiles = s->knob.tiles;
-    s->knob.cols = 2;
-    s->track.cols = 2;
-    s->knob.rows = 1;
-    s->track.rows = 1;
-    s->track.rgba[0] = 0xff;
-    s->track.rgba[1] = 0x8f;
-    s->track.rgba[2] = 0x20;
-    s->knob.rgba[0] = 0x18;
-    s->knob.rgba[1] = 0x28;
-    s->knob.rgba[2] = 0x48;
-    return s;
+    slider->knob.x = (f32)x;
+    slider->track.x = slider->knob.x;
+    slider->knob.y = (f32)y;
+    slider->track.y = slider->knob.y;
+    slider->knob.scaleY = 1.0f;
+    slider->track.scaleY = 1.0f;
+    slider->knob.scaleX = 1.0f;
+    slider->track.scaleX = 1.0f;
+    slider->track.flags |= HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
+    slider->knob.flags |= HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
+    slider->knob.tiles = src->tiles;
+    slider->track.tiles = slider->knob.tiles;
+    slider->knob.cols = 2;
+    slider->track.cols = 2;
+    slider->knob.rows = 1;
+    slider->track.rows = 1;
+    slider->track.rgba[0] = 0xff;
+    slider->track.rgba[1] = 0x8f;
+    slider->track.rgba[2] = 0x20;
+    slider->knob.rgba[0] = 0x18;
+    slider->knob.rgba[1] = 0x28;
+    slider->knob.rgba[2] = 0x48;
+    return slider;
 }
 RE_HOOK(0x00456C96, Slider_Alloc);
 
@@ -705,16 +771,15 @@ struct ControlButton {              /* 0x1a0 */
 };
 _Static_assert(sizeof(void*) != 4 || (sizeof(ControlPoly) == 0x34 && sizeof(ControlButton) == 0x1a0), "ControlButton");
 typedef struct ControlGeom { f32 labelX, labelY, anchorX, anchorY, fromX, fromY; } ControlGeom;   /* 0x18 */
-#define g_ControlGeom   RE_ARRAY(0x005F2BB0, ControlGeom)   /* [14] */
+#define g_ControlGeom   RE_ARRAY(0x005F2BB0, ControlGeom)   /* [TITLE_NUM_PHYSICAL_BUTTONS] */
 RE_VAR(0x00649840, HalObject*[3], g_MedalLayerObj);
 RE_VAR_DEF(0x00649840, 0xc, HalObject*[3], g_MedalLayerObj);
-RE_VAR(0x006493F8, void*[3], g_RebelLogoInst);
-RE_VAR_DEF(0x006493F8, 0xc, void*[3], g_RebelLogoInst);
+RE_VAR(0x006493F8, void*[3], RebelLogo);
+RE_VAR_DEF(0x006493F8, 0xc, void*[3], RebelLogo);
 #define g_ControlOrder  RE_ARRAY(0x005F2B38, u16)           /* action order, 0xffff ends */
 RE_VAR(0x005F2B28, u16*[4], g_ControlSchemes);  // per controller style: action -> key list
 #define g_ControlTextIds RE_ARRAY(0x005F2B60, u16)
-#define g_ControlButtonIds RE_ARRAY(0x005F2BA8, u32)        /* [14] {u16 button id, u32 key}; on PC only the 0xffff end entry */
-#define g_ControlColour RE_GLOBAL(0x005F29BC, u32)
+#define g_ControlButtonIds RE_ARRAY(0x005F2BA8, u32)        /* [TITLE_NUM_PHYSICAL_BUTTONS] {u16 button id, u32 key}; on PC only the 0xffff end entry */
 RE_FUNC(0x00568B20, void, __fastcall, hal_VecCross, (HalVec3* out, HalVec3* a, HalVec3* b));
 
 // @ 00453d67  creates the button records: matrix, polygons, marker quad and line quad. Returns NULL (the dead code would
@@ -725,7 +790,7 @@ ControlButton* __cdecl ControlDiagram_Create(void)
     s32 i;
     ControlButton* result = NULL;
     goto done;
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < TITLE_NUM_PHYSICAL_BUTTONS; i++) {
         ControlButton* b = &base[i];
         hal_MtxIdentity(&b->node.local);
         b->node.objects = &b->obj;
@@ -779,10 +844,10 @@ ControlButton* __cdecl ControlDiagram_Create(void)
             p->idx[1] = (u16)(k * 4 + 1);
             p->idx[2] = (u16)(k * 4 + 3);
             p->idx[3] = (u16)(k * 4 + 2);
-            p->colour[3] = g_ControlColour;
-            p->colour[2] = g_ControlColour;
-            p->colour[1] = g_ControlColour;
-            p->colour[0] = g_ControlColour;
+            p->colour[3] = *(u32*)g_TitlePale;
+            p->colour[2] = *(u32*)g_TitlePale;
+            p->colour[1] = *(u32*)g_TitlePale;
+            p->colour[0] = *(u32*)g_TitlePale;
         }
     }
     result = base;
@@ -797,11 +862,11 @@ u32 __cdecl ControlDiagram_SetLabels(ControlButton* buttons, u32 scheme)
 {
     u32 result = scheme & 0xff;
     u16* keys = g_ControlSchemes[result];
-    u32 mask[14];
-    u16 id, action;
+    u32 mask[TITLE_NUM_PHYSICAL_BUTTONS];
+    u16 button_id, action;
     s32 n, i, j, len;
     goto done;
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < TITLE_NUM_PHYSICAL_BUTTONS; i++) {
         mask[i] = 0;
         buttons[i].text[0] = 0;
     }
@@ -811,52 +876,52 @@ u32 __cdecl ControlDiagram_SetLabels(ControlButton* buttons, u32 scheme)
         action = g_ControlOrder[n++];
         if (action == 0xffff)
             break;
-        id = 0xffff;
-        for (j = 0; j < 14; j++) {
+        button_id = 0xffff;
+        for (j = 0; j < TITLE_NUM_PHYSICAL_BUTTONS; j++) {
             if (g_ControlButtonIds[j * 2 + 1] == keys[action]) {
-                id = (u16)g_ControlButtonIds[j * 2];
+                button_id = (u16)g_ControlButtonIds[j * 2];
                 break;
             }
         }
-        if (id == 0xffff || id >= 14)
+        if (button_id == 0xffff || button_id >= TITLE_NUM_PHYSICAL_BUTTONS)
             gsys_AssertFail("button_id != 0xffff && button_id < TITLE_NUM_PHYSICAL_BUTTONS", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\title.c", 0x113b);
-        if (((1u << (action & 0x1f)) & mask[id]) == 0) {
-            len = (s32)crt_strlen(buttons[id].text);
+        if (((1u << (action & 0x1f)) & mask[button_id]) == 0) {
+            len = (s32)crt_strlen(buttons[button_id].text);
             if (len != 0) {
-                buttons[id].text[len] = '/';
+                buttons[button_id].text[len] = '/';
                 len++;
             }
-            crt_strcpy(buttons[id].text + len, TextRes_GetString(g_ControlTextIds[action]));
-            mask[id] |= 1u << (action & 0x1f);
+            crt_strcpy(buttons[button_id].text + len, TextRes_GetString(g_ControlTextIds[action]));
+            mask[button_id] |= 1u << (action & 0x1f);
             if (((1u << (action & 0x1f)) & 0xe00) != 0)
-                mask[id] |= 0xe00;
+                mask[button_id] |= 0xe00;
         }
     }
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < TITLE_NUM_PHYSICAL_BUTTONS; i++) {
         Font_SetText(8, buttons[i].text, (u16)i, (s16)(s32)buttons[i].labelX, (s16)(s32)(buttons[i].labelY + 16.0f));
-        Font_SetLayerColour(8, (u16)i, (u8*)RE_ADDR(0x005F29BC));
+        Font_SetLayerColour(8, (u16)i, g_TitlePale);
         Font_SetLayerAlpha(8, (u16)i, 0);
         Font_CentreLayer(8, (u16)i, 1.0f);
     }
     u16 total = 0;
     FontLayer* first = Font_GetLayer(8, 0);
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < TITLE_NUM_PHYSICAL_BUTTONS; i++) {
         FontLayer* l = Font_GetLayer(8, (u16)i);
-        hal_MemCopy(&RE_ARRAY(0x0064A608, u16)[total], l->tiles, l->cols * 2u);
-        hal_MemCopy(&RE_ARRAY(0x00649860, s16)[total * 2u], l->positions, l->cols * 4u);
+        hal_MemCopy(&g_ControlLabelTiles[total], l->tiles, l->cols * 2u);
+        hal_MemCopy(&g_ControlLabelPos[total * 2u], l->positions, l->cols * 4u);
         if (i != 0) {
             f32 dx = l->x - first->x;
             f32 dy = l->y - first->y;
             for (j = 0; j < l->cols; j++) {
-                s16* o = &RE_ARRAY(0x00649860, s16)[(total + j) * 2u];
+                s16* o = &g_ControlLabelPos[(total + j) * 2u];
                 o[0] = (s16)(s32)((f32)o[0] + dx);
                 o[1] = (s16)(s32)((f32)o[1] + dy);
             }
         }
         total = (u16)(total + l->cols);
     }
-    first->tiles = RE_ARRAY(0x0064A608, u16);
-    first->positions = RE_ARRAY(0x00649860, s16);
+    first->tiles = g_ControlLabelTiles;
+    first->positions = g_ControlLabelPos;
     first->cols = total;
     Font_SetLayoutMode(2, 0x280, 0);
 done:
@@ -872,7 +937,7 @@ void __cdecl ControlDiagram_Draw(HalView* view, ControlButton* buttons, f32 alph
     u8 alphaA, alphaB;   /* [ebp-0xc], [ebp-0x10]: never assigned */
     s32 i;
     goto done;
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < TITLE_NUM_PHYSICAL_BUTTONS; i++) {
         ControlPoly* p = &buttons[i].poly[1];
         for (s32 k = 0; k < 4; k++)
             ((u8*)&p->colour[k])[3] = alphaA;
@@ -883,7 +948,7 @@ void __cdecl ControlDiagram_Draw(HalView* view, ControlButton* buttons, f32 alph
             buttons[i].obj.flags |= 0x20;
     }
     if (alpha > 0.05f) {
-        for (i = 0; i < 14; i++) {
+        for (i = 0; i < TITLE_NUM_PHYSICAL_BUTTONS; i++) {
             HalNode* node = &buttons[i].node;
             node->next = view->root;
             if (node->next != NULL)
@@ -980,9 +1045,9 @@ RE_HOOK(0x00452C01, Menu_Setup);
 
 RE_FUNC(0x0043A9D7, void, __cdecl, LayerPool_SetPriority, (LayerPool* pool, FontLayer* layer, u8 priority));
 
-RE_VAR(0x0064A880, SaveSlot[3], g_SaveCards);
-RE_VAR_DEF(0x0064A880, 0xd8, SaveSlot[3], g_SaveCards);
-#define SLOT(i)   (&g_SaveCards[i])
+RE_VAR(0x0064A880, SaveSlot[3], Slot);
+RE_VAR_DEF(0x0064A880, 0xd8, SaveSlot[3], Slot);
+#define SLOT(i)   (&Slot[i])
 
 // 0044f317: reset the three visible slot cards
 void __cdecl SaveSlots_Clear(void)
@@ -993,7 +1058,7 @@ void __cdecl SaveSlots_Clear(void)
         s->x = 0;
         s->y = 0;
         s->scale = 1.0f;
-        s->save = NULL;
+        s->SavedGame = NULL;
         s->rank = 0;
         s->rank = 0;
         s->isLoaded = 0;
@@ -1014,10 +1079,10 @@ void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e)
 {
     if (c) {
         for (u8 i = 2; i < 5; i++)
-            Font_SetLayerAlpha(5, i, (s8)(s32)(a * RE_GLOBAL(0x005BFF00, f32)));
+            Font_SetLayerAlpha(5, i, (s8)(s32)(a * k_FontAlphaMax));
     }
     if (b) {
-        s32 selected = RE_GLOBAL(0x0064A9CC, s8);
+        s32 selected = *(s8*)&g_CardSel;
         for (u8 i = 0; i < 3; i++) {
             if ((s32)i == selected && !d)
                 continue;
@@ -1029,28 +1094,28 @@ void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e)
 }
 RE_HOOK(0x0044FDA3, SaveSlots_SetColours);
 
-// 0044fe79: the medal count line (gold / silver / bronze) of the title's slot card; `medals` is
+// 0044fe79: the medal count line (gold / silver / bronze) of the title's slot card; `medal_array` is
 // 19 medal levels (0..3) or NULL for an empty slot
-void __cdecl Title_FormatMedals(const u8* medals)
+void __cdecl Title_FormatMedals(const u8* medal_array)
 {
     u8 count[4] = {0, 0, 0, 0};
     char text[0x40];
-    if (medals) {
-        for (u8 i = 0; i < 0x13; i++) {
-            FE_ASSERT(medals[i] <= 3, "medal_array[i] <= MEDAL_GOLD", "title.c", 0xb54);
-            count[medals[i]]++;
+    if (medal_array) {
+        for (u8 i = 0; i < MAX_LEVELS; i++) {
+            FE_ASSERT(medal_array[i] <= MEDAL_GOLD, "medal_array[i] <= MEDAL_GOLD", "title.c", 0xb54);
+            count[medal_array[i]]++;
         }
     }
     sprintf(text, "~%d\n\n~~~~~~~~~%d\n\n~~~~~~~~%d", count[3], count[2], count[1]);
-    Font_SetText(8, (char*)RE_ADDR(0x005F3F5C), 1, -0xb4, -0x7f);
+    Font_SetText(8, k_strMedalIcons, 1, -0xb4, -0x7f);
     Font_SetText(8, text, 2, -0xbc, -0x7f);
     Font_SetText(8, text, 3, -0xbb, -0x7d);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 1), 0xf);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 2), 0xa);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 3), 0xc);
-    Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29BC));
-    Font_SetLayerColour(8, 2, (u8*)RE_ADDR(0x005F29BC));
-    Font_SetLayerColour(8, 3, (u8*)RE_ADDR(0x005F29B8));
+    Font_SetLayerColour(8, 1, g_TitlePale);
+    Font_SetLayerColour(8, 2, g_TitlePale);
+    Font_SetLayerColour(8, 3, g_TitleBlack);
     Font_CentreLayer(8, 1, 1.0f);
     Font_CentreLayer(8, 2, 1.2f);
     Font_CentreLayer(8, 3, 1.2f);
@@ -1065,12 +1130,12 @@ RE_FUNC(0x0043B2F2, void, __cdecl, Save_UnpackMedals, (void* progress, u8* medal
 u32 __cdecl SaveSlots_GetSlotIndex(Menu* m)
 {
     u8 medals[0x14];
-    s8 first = (s8)((3 - RE_GLOBAL(0x00649C6C, s8)) % 3);
-    m->items[0] = g_SaveCards[first].name;
-    m->items[1] = TextRes_GetString(g_SaveCards[first].rank + 0x92);
-    m->items[2] = g_SaveCards[(first + 1) % 3].name;
-    m->items[3] = g_SaveCards[(first + 2) % 3].name;
-    ProfileProgress* progress = g_SaveCards[first].save;
+    s8 first = (s8)((3 - *(s8*)&g_CardTurn) % 3);
+    m->items[0] = Slot[first].name;
+    m->items[1] = TextRes_GetString(Slot[first].rank + 0x92);
+    m->items[2] = Slot[(first + 1) % 3].name;
+    m->items[3] = Slot[(first + 2) % 3].name;
+    ProfileProgress* progress = Slot[first].SavedGame;
     if (progress != NULL) {
         Save_UnpackMedals(progress, medals);
         Title_FormatMedals(medals);
@@ -1106,7 +1171,7 @@ RE_HOOK(0x00451EE6, Menu_ShowItems);
 // 0045998c: credits music and reverb: group 0x20, song 0x5e
 void __cdecl Credits_InitView(void)
 {
-    ReverbParams* p = &RE_GLOBAL(0x0064A480, ReverbParams);
+    ReverbParams* p = &g_CreditsReverb;
     p->unk_00 = 0xa0;
     p->unk_1a = 1;
     p->unk_02 = 0xa0;
@@ -1119,7 +1184,7 @@ void __cdecl Credits_InitView(void)
     p->unk_24 = 0x800;
     snd_HwCallIfActive(p);
     Audio_PushGroup(0x20);
-    Audio_LoadSong(g_GameThread, 0x5e);
+    Audio_LoadSong(g_GameThreadId, 0x5e);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
 }
@@ -1129,19 +1194,19 @@ RE_HOOK(0x0045998C, Credits_InitView);
 RE_VAR(0x005F2D08, HalLight[1], g_LetterLight);
 RE_VAR_DATA(0x005F2D08, 0x58, HalLight[1], g_LetterLight,
 {
-    { .type = 2, .worldDir = {0.0f, 0.0f, 1.0f}, .color = {1.0f, 0.95f, 0.9f} },
+    { .type = HALLIGHT_POINT, .worldDir = {0.0f, 0.0f, 1.0f}, .color = {1.0f, 0.95f, 0.9f} },
 });
 RE_VAR(0x005F2D60, HalLight[2], g_RebelLights);
 RE_VAR_DATA(0x005F2D60, 0xb0, HalLight[2], g_RebelLights,
 {
-    { .next = &g_RebelLights[1], .type = 1, .worldDir = {0.0f, 0.0f, 1.0f}, .color = {0.25f, 0.25f, 0.25f} },
-    { .prev = &g_RebelLights[0], .type = 1, .worldDir = {-0.5f, 0.5f, 4.0f}, .color = {1.0f, 1.0f, 1.0f} },
+    { .next = &g_RebelLights[1], .type = HALLIGHT_DIRECTIONAL, .worldDir = {0.0f, 0.0f, 1.0f}, .color = {0.25f, 0.25f, 0.25f} },
+    { .prev = &g_RebelLights[0], .type = HALLIGHT_DIRECTIONAL, .worldDir = {-0.5f, 0.5f, 4.0f}, .color = {1.0f, 1.0f, 1.0f} },
 });
 RE_VAR(0x005F2E18, HalLight[2], g_MedalLights);
 RE_VAR_DATA(0x005F2E18, 0xb0, HalLight[2], g_MedalLights,
 {
-    { .next = &g_MedalLights[1], .type = 1, .worldDir = {0.0f, 0.0f, 1.0f}, .color = {0.5f, 0.5f, 0.5f} },
-    { .prev = &g_MedalLights[0], .type = 1, .worldDir = {-0.5f, 0.5f, 4.0f}, .color = {2.0f, 1.5f, 1.0f} },
+    { .next = &g_MedalLights[1], .type = HALLIGHT_DIRECTIONAL, .worldDir = {0.0f, 0.0f, 1.0f}, .color = {0.5f, 0.5f, 0.5f} },
+    { .prev = &g_MedalLights[0], .type = HALLIGHT_DIRECTIONAL, .worldDir = {-0.5f, 0.5f, 4.0f}, .color = {2.0f, 1.5f, 1.0f} },
 });
 
 // 0045807e: colours of the lights of the rebel logo (mode 0) or of the medal
@@ -1196,7 +1261,7 @@ __attribute__((noipa)) void __cdecl TitleText_Start(TitleText* t, f32 y, f32 til
 }
 RE_HOOK(0x00454F5B, TitleText_Start);
 
-u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch);   // fonts.c
+u16 __cdecl Font_GetAlphaMaterial(u16 font_id, s8 ch);   // fonts.c
 void __cdecl TitleText_Place(TitleText* t, u8 a, f32 b);
 
 // 00454944: the animated title text (TitleText): two nodes with an object each (0x1d quads, sharing 0x74 vertices and the
@@ -1205,42 +1270,42 @@ void __cdecl TitleText_Place(TitleText* t, u8 a, f32 b);
 // is placed on the ring (TitleText_Place) and the animation started (0.65, -14.0).
 TitleText* __cdecl TitleText_Create(void)
 {
-    TitleText* t = gsys_malloc(sizeof(TitleText), 0);
-    FE_ASSERT(t != NULL, "tl", "title.c", 0x11bd);
-    memset(t, 0, sizeof(TitleText));
-    hal_MtxIdentity(&t->node[0].local);
-    hal_MtxIdentity(&t->node[1].local);
-    t->node[0].objects = &t->obj[0];
-    t->node[1].objects = &t->obj[1];
-    t->obj[0].prims = &t->mesh[0];
-    t->obj[0].verts = t->verts;
-    t->obj[0].numVerts = 0x74;
-    t->obj[0].normals = t->normals;
-    t->obj[0].numNormals = 0x1d;
-    t->obj[0].flags = 0x6c6000b;
-    t->obj[1].prims = &t->mesh[1];
-    t->obj[1].verts = t->verts;
-    t->obj[1].numVerts = 0x74;
-    t->obj[1].normals = t->normals;
-    t->obj[1].numNormals = 0x1d;
-    t->obj[1].flags = 0x6d6000b;
-    t->mesh[0].polys = (u32*)t->letters[0];
-    t->mesh[0].numPolys = 0x1d;
-    t->mesh[1].polys = (u32*)t->letters[1];
-    t->mesh[1].numPolys = 0x1d;
-    for (s32 i = 0; i < 0x1d; i++) {
-        TitleLetter* a = &t->letters[0][i];
-        TitleLetter* b = &t->letters[1][i];
+    TitleText* tl = gsys_malloc(sizeof(TitleText), 0);
+    FE_ASSERT(tl != NULL, "tl", "title.c", 0x11bd);
+    memset(tl, 0, sizeof(TitleText));
+    hal_MtxIdentity(&tl->node[0].local);
+    hal_MtxIdentity(&tl->node[1].local);
+    tl->node[0].objects = &tl->obj[0];
+    tl->node[1].objects = &tl->obj[1];
+    tl->obj[0].prims = &tl->mesh[0];
+    tl->obj[0].verts = tl->verts;
+    tl->obj[0].numVerts = TITLE_NUM_LETTERS * 4;
+    tl->obj[0].normals = tl->normals;
+    tl->obj[0].numNormals = TITLE_NUM_LETTERS;
+    tl->obj[0].flags = 0x6c6000b;
+    tl->obj[1].prims = &tl->mesh[1];
+    tl->obj[1].verts = tl->verts;
+    tl->obj[1].numVerts = TITLE_NUM_LETTERS * 4;
+    tl->obj[1].normals = tl->normals;
+    tl->obj[1].numNormals = TITLE_NUM_LETTERS;
+    tl->obj[1].flags = 0x6d6000b;
+    tl->mesh[0].polys = (u32*)tl->letters[0];
+    tl->mesh[0].numPolys = TITLE_NUM_LETTERS;
+    tl->mesh[1].polys = (u32*)tl->letters[1];
+    tl->mesh[1].numPolys = TITLE_NUM_LETTERS;
+    for (s32 i = 0; i < TITLE_NUM_LETTERS; i++) {
+        TitleLetter* a = &tl->letters[0][i];
+        TitleLetter* b = &tl->letters[1][i];
         a->quad.flags = HALPOLY_TRANSLUCENT | HALPOLY_TEXTURED | HALPOLY_QUAD | HALPOLY_COLOURS | HALPOLY_LIT;
         a->quad.offsets = 0xe0c9345;
         a->quad.material = 0;
         b->quad.flags = HALPOLY_TRANSLUCENT | HALPOLY_TEXTURED | HALPOLY_QUAD | HALPOLY_COLOURS | HALPOLY_LIT;
         b->quad.offsets = 0xe0c9345;
         b->quad.material = 0;
-        u16 mat = Font_GetAlphaMaterial(5, g_WheelLetters[i]);
-        FE_ASSERT(mat != 0xffff, "mat_id != HAL_MATERR", "title.c", 0x11e7);
-        a->quad.material = (u32)mat << 16;
-        b->quad.material = (u32)mat << 16;
+        u16 mat_id = Font_GetAlphaMaterial(5, g_WheelLetters[i]);
+        FE_ASSERT(mat_id != HAL_MATERR, "mat_id != HAL_MATERR", "title.c", 0x11e7);
+        a->quad.material = (u32)mat_id << 16;
+        b->quad.material = (u32)mat_id << 16;
         a->quad.vtx[0] = (s16)(i << 2);
         a->quad.vtx[1] = (s16)(i * 4 + 2);
         a->quad.vtx[2] = (s16)(i * 4 + 3);
@@ -1259,33 +1324,33 @@ TitleText* __cdecl TitleText_Create(void)
         b->quad.uv[2][1] = 0x1000;
         b->quad.uv[2][0] = 0x1000;
         b->quad.uv[3][1] = 0x1000;
-        a->quad.colour[3] = RE_GLOBAL(0x005F29CC, u32);
-        a->quad.colour[0] = RE_GLOBAL(0x005F29CC, u32);
-        a->quad.colour[2] = RE_GLOBAL(0x005F29D0, u32);
-        a->quad.colour[1] = RE_GLOBAL(0x005F29D0, u32);
-        b->quad.colour[3] = RE_GLOBAL(0x005F29B8, u32);
-        b->quad.colour[2] = RE_GLOBAL(0x005F29B8, u32);
-        b->quad.colour[1] = RE_GLOBAL(0x005F29B8, u32);
-        b->quad.colour[0] = RE_GLOBAL(0x005F29B8, u32);
-        TitleText_Place(t, (u8)i, 1.0f);
+        a->quad.colour[3] = *(u32*)g_TitleLightBlue;
+        a->quad.colour[0] = *(u32*)g_TitleLightBlue;
+        a->quad.colour[2] = *(u32*)g_TitleBlue;
+        a->quad.colour[1] = *(u32*)g_TitleBlue;
+        b->quad.colour[3] = *(u32*)g_TitleBlack;
+        b->quad.colour[2] = *(u32*)g_TitleBlack;
+        b->quad.colour[1] = *(u32*)g_TitleBlack;
+        b->quad.colour[0] = *(u32*)g_TitleBlack;
+        TitleText_Place(tl, (u8)i, 1.0f);
     }
-    TitleText_Start(t, 0.649999976f, -14.0f);
-    return t;
+    TitleText_Start(tl, 0.649999976f, -14.0f);
+    return tl;
 }
 RE_HOOK(0x00454944, TitleText_Create);
 
 // 0045a78f: line buffers of a credits state: slots 2..15 get 0x80 bytes, slots 0/1 0x1000 bytes
 void __cdecl Credits_AllocLines(Credits* c)
 {
-    for (u8 i = 0; i < 0x10; i++) {
+    for (u8 i = 0; i < CREDIT_NUM_LAYERS; i++) {
         if (i >= 2) {
             c->lines[i] = gsys_malloc(0x80, 0);
             FE_ASSERT(c->lines[i] != NULL, "c->Mid[i-2]", "title.c", 0x19b8);
         }
     }
-    c->lines[0] = gsys_malloc(0x1000, 0);
-    c->lines[1] = gsys_malloc(0x1000, 0);
-    FE_ASSERT(c->lines[0] != NULL && c->lines[1] != NULL, "c->Left && c->Right", "title.c", 0x19be);
+    c->Left = gsys_malloc(0x1000, 0);
+    c->Right = gsys_malloc(0x1000, 0);
+    FE_ASSERT(c->Left != NULL && c->Right != NULL, "c->Left && c->Right", "title.c", 0x19be);
     c->scroll = 0.0f;
     c->speed = 18.5f;
 }
@@ -1300,18 +1365,18 @@ RE_FUNC(0x004876F2, void, __cdecl, SfxObj_InitEffects, (void));
 // model
 EndShuttle* __cdecl Ending_CreateShuttle(void)
 {
-    EndShuttle* s = gsys_malloc(sizeof(EndShuttle), 0);
-    FE_ASSERT(s != NULL, "m", "title.c", 0x1d4f);
-    memset(s, 0, sizeof(EndShuttle));
+    EndShuttle* mb = gsys_malloc(sizeof(EndShuttle), 0);
+    FE_ASSERT(mb != NULL, "mb", "title.c", 0x1d4f);
+    memset(mb, 0, sizeof(EndShuttle));
     for (u8 i = 0; i < 0x12; i++)
         Model_LoadPackage((const char*)RE_IMAGE_PTR(g_EndShuttleDefs[i].package), NULL, 0, 0);
     SfxObj_InitEffects();
-    s->phase = 2;
-    s->model = (u8)(crt_rand() % 0x12);
-    s->time = 0.0f;
-    s->size = 0.0f;
-    s->inst = NULL;
-    return s;
+    mb->phase = 2;
+    mb->model = (u8)(crt_rand() % 0x12);
+    mb->time = 0.0f;
+    mb->size = 0.0f;
+    mb->Instance = NULL;
+    return mb;
 }
 RE_HOOK(0x0045C9B9, Ending_CreateShuttle);
 
@@ -1343,7 +1408,7 @@ RE_VAR_DEF(0x00649790, 0x10, HalNode*[VPLIST_COUNT], g_EndingDrawLists);
 // 0045ca82: one frame of the shuttle on the ending screen (EndShuttle has its phases).
 // Also rebuilds the small fixed scene (g_EndingDraw, g_EndingNode and g_EndingObj) every call.
 // Quirk: Sfx_DrawGlows gets g_EndingDraw, not `view`.
-void __cdecl Ending_UpdateShuttle(HalView* view, EndShuttle* s, f32 fade, f32 dt)
+void __cdecl Ending_UpdateShuttle(HalView* view, EndShuttle* mb, f32 fade, f32 dt)
 {
     HalMatrix mtx;
     for (u8 i = 0; i < 4; i++) {
@@ -1374,71 +1439,71 @@ void __cdecl Ending_UpdateShuttle(HalView* view, EndShuttle* s, f32 fade, f32 dt
     sceneObj->prims = NULL;
     hal_ClearObjectViewFlags(sceneObj);
 
-    switch (s->phase) {
+    switch (mb->phase) {
     case 0:
-        s->size = s->size + dt;
-        if (s->size > 1.0f) {
-            s->size = 1.0f;
-            s->phase = 1;
+        mb->size = mb->size + dt;
+        if (mb->size > 1.0f) {
+            mb->size = 1.0f;
+            mb->phase = 1;
         }
         break;
     case 1:
-        if (s->glow != NULL) {
+        if (mb->glow != NULL) {
             f32 eye[3];
-            eye[0] = (f32)(crt_cos((double)(RE_GLOBAL(0x0064A978, f32)) * (double)1.1f * (double)3.1415927f / (double)180.0f) * (double)0.4f);
-            eye[1] = (f32)(crt_sin((double)(RE_GLOBAL(0x0064A978, f32)) * (double)1.3f * (double)3.1415927f / (double)180.0f) * (double)0.4f);
-            eye[2] = (f32)(crt_sin((double)(RE_GLOBAL(0x0064A978, f32)) * (double)3.1415927f / (double)180.0f) * (double)0.1f + 8.0);
-            Glow_Draw(s->glow, eye, 3.0f);
+            eye[0] = (f32)(crt_cos((double)(g_FrontendTimer) * (double)1.1f * (double)3.1415927f / (double)180.0f) * (double)0.4f);
+            eye[1] = (f32)(crt_sin((double)(g_FrontendTimer) * (double)1.3f * (double)3.1415927f / (double)180.0f) * (double)0.4f);
+            eye[2] = (f32)(crt_sin((double)(g_FrontendTimer) * (double)3.1415927f / (double)180.0f) * (double)0.1f + 8.0);
+            Glow_Draw(mb->glow, eye, 3.0f);
         }
-        if (s->engineGlows.type != SFXGLOW_NONE) {
-            Sfx_AnimateGlows(&s->engineGlows, s->inst, dt);
-            Sfx_DrawGlows(&s->engineGlows, s->inst, &g_EndingDraw);
+        if (mb->engineGlows.type != SFXGLOW_NONE) {
+            Sfx_AnimateGlows(&mb->engineGlows, mb->Instance, dt);
+            Sfx_DrawGlows(&mb->engineGlows, mb->Instance, &g_EndingDraw);
         }
-        s->time = s->time + dt;
-        if (s->time > 15.0f || (Input_GetMenuKeys(0) & MENUKEY_Z) != 0)
-            s->phase = 2;
+        mb->time = mb->time + dt;
+        if (mb->time > 15.0f || (Input_GetMenuKeys(0) & MENUKEY_Z) != 0)
+            mb->phase = 2;
         break;
     case 2:
-        s->size = s->size - dt;
-        if (!(s->size >= 0.0f)) {
-            if (s->inst != NULL)
-                Model_FreeInst(s->inst);
-            if (s->glow != NULL) {
-                gsys_free(s->glow);
-                s->glow = NULL;
+        mb->size = mb->size - dt;
+        if (!(mb->size >= 0.0f)) {
+            if (mb->Instance != NULL)
+                Model_FreeInst(mb->Instance);
+            if (mb->glow != NULL) {
+                gsys_free(mb->glow);
+                mb->glow = NULL;
             }
-            s->model = (u8)(s->model + (crt_rand() & 1) + 1) % 0x12;
-            s->inst = Model_CreateInst((const char*)RE_IMAGE_PTR(g_EndShuttleDefs[s->model].model));
-            FE_ASSERT(s->inst != NULL, "mb->Instance", "title.c", 0x1db0);
-            s->glow = Glow_Create(s->inst);
-            if (((s16*)s->glow)[1] < 0) {
-                gsys_free(s->glow);
-                s->glow = NULL;
+            mb->model = (u8)(mb->model + (crt_rand() & 1) + 1) % 0x12;
+            mb->Instance = Model_CreateInst((const char*)RE_IMAGE_PTR(g_EndShuttleDefs[mb->model].model));
+            FE_ASSERT(mb->Instance != NULL, "mb->Instance", "title.c", 0x1db0);
+            mb->glow = Glow_Create(mb->Instance);
+            if (((s16*)mb->glow)[1] < 0) {
+                gsys_free(mb->glow);
+                mb->glow = NULL;
             }
-            Sfx_AttachCraftGlows(&s->engineGlows, s->inst);
-            if (crt_strcmp((const char*)RE_IMAGE_PTR(g_EndShuttleDefs[s->model].model), "imp_shuttle") == 0) {
+            Sfx_AttachCraftGlows(&mb->engineGlows, mb->Instance);
+            if (crt_strcmp((const char*)RE_IMAGE_PTR(g_EndShuttleDefs[mb->model].model), "imp_shuttle") == 0) {
                 ModelNodeInfo* infoA;
                 ModelNodeInfo* infoB;
-                HalNode* nodeA = (HalNode*)Model_FindNode(s->inst, "wngrot_a", (void**)&infoA);
-                HalNode* nodeB = (HalNode*)Model_FindNode(s->inst, "wngrot_b", (void**)&infoB);
+                HalNode* nodeA = (HalNode*)Model_FindNode(mb->Instance, "wngrot_a", (void**)&infoA);
+                HalNode* nodeB = (HalNode*)Model_FindNode(mb->Instance, "wngrot_b", (void**)&infoB);
                 Bridge_ApplyTransform(nodeA, nodeB, infoA, infoB, 115.0f);
             }
-            s->size = 0.0f;
-            s->time = 0.0f;
-            s->phase = 0;
+            mb->size = 0.0f;
+            mb->time = 0.0f;
+            mb->phase = 0;
         }
         break;
     }
-    s->angle = (f32)((double)dt * (double)30.0f + (double)s->angle);
-    if ((double)s->size * (double)fade > (double)0.05f) {
-        const EndShuttleDef* rec = &g_EndShuttleDefs[s->model];
-        ModelInst* inst = s->inst;
+    mb->angle = (f32)((double)dt * (double)30.0f + (double)mb->angle);
+    if ((double)mb->size * (double)fade > (double)0.05f) {
+        const EndShuttleDef* rec = &g_EndShuttleDefs[mb->model];
+        ModelInst* inst = mb->Instance;
         HalMatrix* m = &inst->nodes[0].local;
-        f32 sc = (f32)((double)Math_SmoothStep(s->size) * (double)rec->scale * (double)0.2f * (double)fade);
+        f32 sc = (f32)((double)Math_SmoothStep(mb->size) * (double)rec->scale * (double)0.2f * (double)fade);
         hal_MtxSetScale(m, sc, sc, sc);
-        hal_MtxRotateY(m, s->angle);
-        hal_MtxRotateX(m, (f32)(crt_sin((double)RE_GLOBAL(0x0064A978, f32)) * 10.0 + 5.0));
-        hal_MtxRotateZ(m, (f32)(crt_sin((double)RE_GLOBAL(0x0064A978, f32) / (double)2.0f) * 2.5));
+        hal_MtxRotateY(m, mb->angle);
+        hal_MtxRotateX(m, (f32)(crt_sin((double)g_FrontendTimer) * 10.0 + 5.0));
+        hal_MtxRotateZ(m, (f32)(crt_sin((double)g_FrontendTimer / (double)2.0f) * 2.5));
         hal_MtxAddTranslation(m, 0.0f, (f32)((double)0.1f + (double)rec->y), 7.0f);
         // link the model's node at the head of the view's list
         HalNode* node = (HalNode*)inst->nodes;
@@ -1453,7 +1518,7 @@ RE_HOOK(0x0045CA82, Ending_UpdateShuttle);
 
 // 00455dea: the paged table screen ("h_state"; Passcode_Screen in the map): five 0x1a byte records at a time
 // (+0 name (0x14 bytes), +0x14 byte text id, +0x16 u16 of three 5 bit fields), drawn with fonts 0xb, 5 and 8.
-// `st` has the phases and the places of the layers. `fade` scales the slide offset, `keys` allows the skip keys (player `player`).
+// `h_state` has the phases and the places of the layers. `fade` scales the slide offset, `keys` allows the skip keys (player `player`).
 // Quirk: the colour cycling of the five name layers reads 3 bytes only; the original local has a 4th
 // uninitialised byte that Font_SetLayerColour ignores.
 #define g_HsLine1       ((char*)RE_ADDR(0x00649C70))
@@ -1465,9 +1530,8 @@ RE_VAR(0x006493EC, FontGlow *, g_TitleInfoGlow);
 RE_VAR_DEF(0x006493EC, 0x4, FontGlow *, g_TitleInfoGlow);
 RE_VAR(0x0064A960, SpeechQueue *, g_TitleSpeechQueue);
 RE_VAR_DEF(0x0064A960, 0x4, SpeechQueue *, g_TitleSpeechQueue);
-#define g_HighScoreRank RE_GLOBAL(0x00704254, u8)
 
-void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u32 player, f32 dt, f32 fade, s8 keys)
+void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* h_state, u32 player, f32 dt, f32 fade, s8 keys)
 {
     s16 tabs[10] = {0x13d, 0x165, 0x18d, 0, 0x2d, 0x5a, 0x140, 0x168, 0x190, 0};
     char line2[0x80];
@@ -1475,9 +1539,9 @@ void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u
     char name[0x14 + 4];
     f32 amp = 0.0f;   // slide amount 0..254 (ebp-8)
 
-    FE_ASSERT(st != NULL, "h_state", "title.c", 0x1350);
+    FE_ASSERT(h_state != NULL, "h_state", "title.c", 0x1350);
 
-    switch (st->phase) {
+    switch (h_state->phase) {
     case 0: {
         Font_SetTabStops(0xb, tabs + 4, 5);
         Font_SetTabStops(5, tabs + 4, 5);
@@ -1488,7 +1552,7 @@ void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u
         cols[1][0] = 0;
         cols[0][0] = 0;
         s8 row = 0;
-        for (s8 i = st->first; i < st->first + 5; i++, row++) {
+        for (s8 i = h_state->first; i < h_state->first + 5; i++, row++) {
             const HighScoreRecord* rec = table + i;
             u16 packed = rec->packedScore;
             u8 grade = (u8)((packed & 0x1f) + ((packed >> 5) & 0x1f) * 2 + ((packed >> 10) & 0x1f) * 4);
@@ -1524,16 +1588,16 @@ void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u
         Font_SetLayoutMode(1, 0, 0);
         for (s8 k = 0; k < 5; k++) {
             Font_CentreLayer(5, k + 2, 0.71f);
-            Font_SetLayerColour(5, k + 2, (u8*)RE_ADDR(0x005F29C4));
+            Font_SetLayerColour(5, k + 2, g_TitleGold);
         }
         for (s8 k = 1; k <= 5; k++) {
-            Font_SetLayerColour(0xb, k, (u8*)RE_ADDR(0x005F29BC));
+            Font_SetLayerColour(0xb, k, g_TitlePale);
             Font_CentreLayer(0xb, k, 1.0f);
         }
         Font_SetTabStops(8, tabs, 7);
-        Font_SetText(8, (char*)RE_ADDR(0x005F4400), 1, -0xcd, -0x7a);
+        Font_SetText(8, k_strHsMedalHeads, 1, -0xcd, -0x7a);
         LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, 1), 0x19);
-        Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29C0));
+        Font_SetLayerColour(8, 1, g_TitleWhite);
         Font_CentreLayer(8, 1, 1.0f);
         Font_SetLayoutMode(2, 0x280, 0);
         Font_ClearTabStops(0xb);
@@ -1541,34 +1605,34 @@ void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u
         Font_ClearTabStops(5);
         for (s8 k = 0; k < 5; k++) {
             FontLayer* l = Font_GetLayer(0xb, k + 1);
-            st->textX[k] = l->x;
-            st->textY[k] = l->y;
+            h_state->textX[k] = l->x;
+            h_state->textY[k] = l->y;
             l = Font_GetLayer(5, k + 2);
-            st->nameX[k] = l->x;
-            st->nameY[k] = l->y;
+            h_state->nameX[k] = l->x;
+            h_state->nameY[k] = l->y;
             if (k < 1) {
                 l = Font_GetLayer(8, k + 1);
-                st->headX[k] = l->x;
-                st->headY[k] = l->y;
+                h_state->headX[k] = l->x;
+                h_state->headY[k] = l->y;
             }
         }
-        st->phase = 1;
+        h_state->phase = 1;
     }
         // fall through
     case 1: {
-        f32* timer = &st->time;
+        f32* timer = &h_state->time;
         *timer = (f32)((double)dt * (double)1.2717f + (double)*timer);
         if (*timer > 1.0f)
             *timer = 1.0f;
         amp = (f32)((double)*timer * (double)254.0f);
         if (!(*timer < 1.0f || *timer > 1.0f)) {
             *timer = 0.0f;
-            st->phase = 2;
+            h_state->phase = 2;
         }
         break;
     }
     case 2: {
-        f32* timer = &st->time;
+        f32* timer = &h_state->time;
         s8 dir = 1;
         *timer = *timer + dt;
         amp = 254.0f;
@@ -1582,26 +1646,26 @@ void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u
         }
         if (*timer >= 10.0f) {
             sndFXStart(0x7b, 0x3c, 0x40);
-            st->dir = dir;
+            h_state->dir = dir;
             *timer = 0.0f;
-            st->phase = 3;
+            h_state->phase = 3;
         }
         break;
     }
     case 3: {
-        f32* timer = &st->time;
+        f32* timer = &h_state->time;
         *timer = (f32)((double)dt * (double)1.2717f + (double)*timer);
         if (*timer > 1.0f)
             *timer = 1.0f;
         amp = (f32)(((double)1.0f - (double)*timer) * (double)254.0f);
         if (!(*timer < 1.0f || *timer > 1.0f)) {
-            st->first = (s8)(st->first + st->dir * 5);
-            if (st->first >= 10)
-                st->first = 0;
-            if (st->first < 0)
-                st->first = 5;
+            h_state->first = (s8)(h_state->first + h_state->dir * 5);
+            if (h_state->first >= 10)
+                h_state->first = 0;
+            if (h_state->first < 0)
+                h_state->first = 5;
             *timer = 0.0f;
-            st->phase = 0;
+            h_state->phase = 0;
         }
         break;
     }
@@ -1613,49 +1677,49 @@ void __cdecl Passcode_Screen(const HighScoreRecord* table, HighScoreState* st, u
     for (s8 k = 0; k < 5; k++) {
         f32 ss = Math_SmoothStep((f32)((double)1.0f - (double)amp * (double)fade / (double)254.0f));
         volatile f32 off = (f32)((double)ss * (double)350.0f);
-        if (st->phase == 3)
+        if (h_state->phase == 3)
             off = (f32)((double)off * (double)-1.0f);
         off = (f32)((double)off * (double)1.5f);
         Font_SetLayerAlpha(0xb, k + 1, -1);
         FontLayer* l = Font_GetLayer(0xb, k + 1);
         f32 sign = k < 2 ? -1.0f : 1.0f;
-        l->y = (f32)((double)sign * (double)off + (double)st->textY[k]);
+        l->y = (f32)((double)sign * (double)off + (double)h_state->textY[k]);
         Font_SetLayerAlpha(5, k + 2, -2);
         l = Font_GetLayer(5, k + 2);
-        l->y = (f32)((double)st->nameY[k] + (double)off);
+        l->y = (f32)((double)h_state->nameY[k] + (double)off);
         if (k < 1) {
             Font_SetLayerAlpha(8, k + 1, -2);
             l = Font_GetLayer(8, k + 1);
-            l->y = (f32)((double)st->headY[k] + (double)off);
+            l->y = (f32)((double)h_state->headY[k] + (double)off);
         }
     }
 
     for (s8 k = 0; k < 5; k++) {
-        volatile f32 t = (f32)(crt_sin((double)RE_GLOBAL(0x0064A978, f32) / (double)10.0f +
+        volatile f32 t = (f32)(crt_sin((double)g_FrontendTimer / (double)10.0f +
                                        (double)(4 - k) * (double)3.1415927f / (double)3.0f) * 0.5 + 0.5);
         t = Math_SmoothStep(t);
         volatile f32 u = (f32)((double)1.0f - (double)t);
         u8 rgb[4];
-        rgb[0] = (u8)(s32)((double)RE_GLOBAL(0x005F29C8, u8) * (double)t + (double)u * (double)255.0f);
-        rgb[1] = (u8)(s32)((double)RE_GLOBAL(0x005F29C9, u8) * (double)t + (double)u * (double)255.0f);
-        rgb[2] = (u8)(s32)((double)RE_GLOBAL(0x005F29CA, u8) * (double)t + (double)u * (double)255.0f);
+        rgb[0] = (u8)(s32)((double)g_TitleDarkGold[0] * (double)t + (double)u * (double)255.0f);
+        rgb[1] = (u8)(s32)((double)g_TitleDarkGold[1] * (double)t + (double)u * (double)255.0f);
+        rgb[2] = (u8)(s32)((double)g_TitleDarkGold[2] * (double)t + (double)u * (double)255.0f);
         Font_SetLayerColour(5, k + 2, rgb);
     }
 
     if (g_HighScoreRank != 0) {
         FontLayer* l = Backdrop_GetLayer(g_HsCursor);
         s32 row = (s32)g_HighScoreRank - 1;
-        if (row < st->first || row >= st->first + 5) {
+        if (row < h_state->first || row >= h_state->first + 5) {
             LayerPool_SetVisible(g_FrontendPool, l, 0);
         } else {
             l->flags |= HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
-            *(u32*)l->rgba = RE_GLOBAL(0x005F29E0, u32);
+            *(u32*)l->rgba = *(u32*)g_HsCursorColour;
             l->scaleX = 3.9f;
             l->scaleY = 3.2f;
             l->x = (f32)((double)-64.0f * (double)l->scaleX);
             l->y = (f32)((double)-16.0f * (double)l->scaleY - (double)93.0f - (double)27.0f +
-                         (double)((s32)g_HighScoreRank - st->first - 1) * (double)68.0f);
-            l->rgba[3] = (u8)(s32)((crt_sin((double)RE_GLOBAL(0x0064A978, f32) / (double)5.5f) * 15.0 + 75.0) *
+                         (double)((s32)g_HighScoreRank - h_state->first - 1) * (double)68.0f);
+            l->rgba[3] = (u8)(s32)((crt_sin((double)g_FrontendTimer / (double)5.5f) * 15.0 + 75.0) *
                                        (double)amp / 254.0 * (double)fade);
             LayerPool_SetVisible(g_FrontendPool, l, l->rgba[3] != 0);
         }
@@ -1693,7 +1757,7 @@ void __cdecl Ending_LoadLevel(void)
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 10), 0x19);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 12), 0x19);
     Model_InitSystem();
-    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+    Speech_Init(0, g_GameInfo.volume[2]);
     Frontend_NoOp1();
     TexAnim_Init(0x20);
     Glow_LoadTexture("level/lv_5/ref_TM");
@@ -1723,16 +1787,16 @@ void __cdecl Title_InitGoldMedals(void)
     g_HsHiddenPool = LayerPool_Create(8);
     g_RenderFrameCount = 0;
     TexAnim_Init(4);
-    RE_GLOBAL(0x0064A974, u16) = Glow_LoadTexture("frontend/gold_TM");
-    FE_ASSERT(RE_GLOBAL(0x0064A974, u16) != 0xffff, "RefMat != HAL_MATERR", "title.c", 0xb9c);
+    RefMat = Glow_LoadTexture("frontend/gold_TM");
+    FE_ASSERT(RefMat != HAL_MATERR, "RefMat != HAL_MATERR", "title.c", 0xb9c);
     Font_LoadEffectMaterials(1);
     Font_Load(g_FrontendPool, 5, 0xd, 0x20);
     Font_Load(g_FrontendPool, 8, 0x11, 0x400);
     Font_Load(g_HsHiddenPool, 0xb, 8, 0x200);
     Font_AddLayersToPool(0xb, 0x14);
-    Font_SetLayerColour(5, 8, (u8*)RE_ADDR(0x005F29B8));
-    Font_SetLayerColour(5, 10, (u8*)RE_ADDR(0x005F29B8));
-    Font_SetLayerColour(5, 12, (u8*)RE_ADDR(0x005F29B8));
+    Font_SetLayerColour(5, 8, g_TitleBlack);
+    Font_SetLayerColour(5, 10, g_TitleBlack);
+    Font_SetLayerColour(5, 12, g_TitleBlack);
     Font_AddLayersToPool(8, 0x14);
     Font_AddLayersToPool(5, 0x14);
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 8), 0x19);
@@ -1740,10 +1804,10 @@ void __cdecl Title_InitGoldMedals(void)
     LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, 12), 0x19);
     Font_SetLineOffsetFn((void*)Title_GetTextWidth);
     g_TitleInfoGlow = FontGlow_Create(8, 0x28, 0xe, -0x108, -0x80, 0xb4, 1.35f);
-    Font_SetLayerColour(8, 0xe, (u8*)RE_ADDR(0x005F29BC));
+    Font_SetLayerColour(8, 0xe, g_TitlePale);
     Font_SetLayoutMode(2, 0x280, 0);
     Model_InitSystem();
-    Speech_Init(0, RE_GLOBAL(0x00704252, u8));
+    Speech_Init(0, g_GameInfo.volume[2]);
     g_TitleSpeechQueue = NULL;
     Shadow_CreateMaterials(150.0f);
     Frontend_NoOp1();
@@ -1756,7 +1820,7 @@ void __cdecl TitleText_Fade(TitleText* t, f32 a)
 {
     if (!(a < 1.0f))
         return;
-    for (s32 i = 0; i < 0x1d; i++) {
+    for (s32 i = 0; i < TITLE_NUM_LETTERS; i++) {
                 for (s32 r = 0; r < 2; r++) {
             u8 v = (u8)(s32)((double)a * 255.0);
             t->letters[r][i].quad.rgba[3][3] = v;
@@ -1800,7 +1864,6 @@ typedef struct MenuOptionDef {
     u8  variant;        // +0xb matches the caller's `variant`
 } MenuOptionDef;
 #define g_MenuOptionDefs ((const MenuOptionDef*)RE_ADDR(0x005F2AC0))
-#define g_PlayerFlagWords RE_ARRAY(0x0070423C, u32)
 
 // 00452006: append to the menu `m` (text, kind 5, row index as the value) every
 // table row matching `key` and `variant`; `n` is the running count, returned
@@ -1812,7 +1875,7 @@ u8 __cdecl Menu_FindItem(u32 player, Menu* m, u16 key, u8 n, s8 variant)
             continue;
         if (d->key != (u8)key || (u8)variant != d->variant)
             continue;
-        u32 flags = (d->global == 0) ? g_PlayerFlagWords[player & 0xff] : g_PlayerFlagWords[1];
+        u32 flags = (d->global == 0) ? g_PlayerCtrlFlags[player & 0xff] : g_PlayerCtrlFlags[1];
         u32 id = (flags & (1u << d->bit)) ? d->textOn : d->textOff;
         m->items[n] = TextRes_GetString((s32)id);
         m->kind[n] = 5;
@@ -1823,22 +1886,22 @@ u8 __cdecl Menu_FindItem(u32 player, Menu* m, u16 key, u8 n, s8 variant)
 }
 RE_HOOK(0x00452006, Menu_FindItem);
 
-// 004533a8: the star mesh: a node with one object of 0x30 quads (vertex indices 4n..4n+3 in strip order)
+// 004533a8: the star mesh: a node with one object of TITLE_MAX_POLYGON_TILES quads (vertex indices 4n..4n+3 in strip order)
 StarMesh* __cdecl Starfield_Create(void)
 {
-    StarMesh* m = gsys_malloc(sizeof(StarMesh), 0);
-    FE_ASSERT(m != NULL, "tl", "title.c", 0xfd1);
-    memset(m, 0, sizeof(StarMesh));
-    hal_MtxIdentity(&m->node.local);
-    m->node.objects = &m->obj;
-    m->obj.prims = &m->mesh;
-    m->obj.verts = m->verts;
-    m->obj.numVerts = 0xc0;
-    m->obj.flags = 0x8260001;
-    m->mesh.polys = (u32*)m->tiles;
-    m->mesh.numPolys = 0x30;
-    for (u32 i = 0; i < 0x30; i++) {
-        TitleQuad* q = &m->tiles[i];
+    StarMesh* tl = gsys_malloc(sizeof(StarMesh), 0);
+    FE_ASSERT(tl != NULL, "tl", "title.c", 0xfd1);
+    memset(tl, 0, sizeof(StarMesh));
+    hal_MtxIdentity(&tl->node.local);
+    tl->node.objects = &tl->obj;
+    tl->obj.prims = &tl->mesh;
+    tl->obj.verts = tl->verts;
+    tl->obj.numVerts = TITLE_MAX_POLYGON_TILES * 4;
+    tl->obj.flags = 0x8260001;
+    tl->mesh.polys = (u32*)tl->tiles;
+    tl->mesh.numPolys = TITLE_MAX_POLYGON_TILES;
+    for (u32 i = 0; i < TITLE_MAX_POLYGON_TILES; i++) {
+        TitleQuad* q = &tl->tiles[i];
         q->flags = HALPOLY_TRANSLUCENT | HALPOLY_TEXTURED | HALPOLY_QUAD | HALPOLY_COLOURS | HALPOLY_ONE_SIDED;
         q->offsets = 0xd0c9005;
         q->material = 0;
@@ -1851,13 +1914,13 @@ StarMesh* __cdecl Starfield_Create(void)
         q->uv[0][1] = 0;
         q->uv[3][1] = 0x1000;
         q->uv[2][1] = 0x1000;
-        u32 white = RE_GLOBAL(0x005F29C0, u32);
+        u32 white = *(u32*)g_TitleWhite;
         q->colour[3] = white;
         q->colour[2] = white;
         q->colour[1] = white;
         q->colour[0] = white;
     }
-    return m;
+    return tl;
 }
 RE_HOOK(0x004533A8, Starfield_Create);
 
@@ -1921,12 +1984,12 @@ void __cdecl Slider_SetStyle(s8 style)
     u8 layer = st ? 10 : 16;
     f32 scale = st ? 0.48f : 1.0f;
     f32 xoff = (f32)(st ? 0xa0 + 0x34 : 0xa0);
-    if (g_InputLocked) {
+    if (g_GameInfo.inputLocked) {
         FontLayer* l = Font_GetLayer(font, layer);
         Font_SetLayoutMode(2, 0x280, 0);
         s16 x = (s16)(s32)(-320.0f + xoff);
         Font_SetText(font, (char*)TextRes_GetString(0xc1), layer, x, 0xbe);
-        Font_SetLayerColour(font, layer, (u8*)RE_ADDR(0x005F29C4));
+        Font_SetLayerColour(font, layer, g_TitleGold);
         Font_CentreLayer(font, layer, scale);
         if (st) l->scaleY *= 1.2f;
         Font_SetLayerAlpha(font, layer, (s8)0xfe);
@@ -1951,7 +2014,7 @@ void __cdecl Intro_InitView(void)
         s16 y = (s16)(ys[i] - 0x14 - yoff);
         char* text = (char*)RE_IMAGE_PTR(RE_IMAGE(0x005F2ED0, u32)[row * 10 + i]);
         Font_SetText(9, text, i, x, y);
-        Font_SetLayerColour(9, i, (u8*)RE_ADDR(0x005F29BC));
+        Font_SetLayerColour(9, i, g_TitlePale);
         Font_CentreLayer(9, i, scales[i]);
     }
 }
@@ -1969,8 +2032,8 @@ void __cdecl Title_UpdateTransition(Menu* screen, f32 a)
     Font_SetText(8, "\x05", 2, -0x86, -0x93);
     FontLayer* l1 = Font_GetLayer(8, 1);
     FontLayer* l2 = Font_GetLayer(8, 2);
-    *(u32*)l1->rgba = RE_GLOBAL(0x005F29B8, u32);
-    *(u32*)l2->rgba = RE_GLOBAL(0x005F29BC, u32);
+    *(u32*)l1->rgba = *(u32*)g_TitleBlack;
+    *(u32*)l2->rgba = *(u32*)g_TitlePale;
     Font_CentreLayer(8, 1, low ? 0.75f : 0.6f);
     Font_CentreLayer(8, 2, 0.6f);
     l1->scaleY = 0.625f;
@@ -1993,7 +2056,6 @@ f32 __cdecl Frontend_GetFrameDelta(void);
 void __cdecl Input_PollMenu(void);
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool);
 
-#define g_FrontendTimer   RE_GLOBAL(0x0064A978, f32)
 
 static void Intro_SetCaptionAlpha(f32 a)
 {
@@ -2158,51 +2220,51 @@ static void Credits_PlaceLayer(char* text, s32 layer, s16 groupSize, s16 grp, f3
 u32 __cdecl Credits_Parse(Credits* c)
 {
     const char** pp = &c->text;
-    f32 scale[16] = {0.75f, 0.5f, 0.4f};
+    f32 scale[CREDIT_NUM_LAYERS] = {0.75f, 0.5f, 0.4f};
     char bufMem[0x82];
     char* buf = bufMem + 1;
     f32 curY = 0.0f;
     f32 groupY = 0.0f;
     bool done = false;
-    s32 layer = -1;
+    s32 curr_layer = -1;
     s32 len = -1;
     s32 type = 0;
     s32 prevType;
-    s16 groupSize = -1;
+    s16 curr_groupsize = -1;
     s16 grp = 0;
-    char ch;
+    char chr;
 
     Font_SetLayoutMode(2, 0x280, 0);
     while (!done) {
-        ch = *(*pp)++;
-        if (ch == 0) {
+        chr = *(*pp)++;
+        if (chr == 0) {
             *pp = c->script;
             c->hold = 5.0f;
             break;
         }
-        if (ch != '#') {
-            buf[len] = ch;
+        if (chr != '#') {
+            buf[len] = chr;
             len++;
             buf[len] = 0;
             continue;
         }
-        ch = *(*pp)++;
-        switch (ch) {
+        chr = *(*pp)++;
+        switch (chr) {
         case 's':
             prevType = type;
-            ch = *(*pp)++;
-            CR_COLON_ASSERT(ch, 0x191b);
+            chr = *(*pp)++;
+            CR_COLON_ASSERT(chr, 0x191b);
             type = **pp - '0';
             (*pp)++;
             goto flush;
         case '#': {
             u32 n = 0;
-            ch = *(*pp)++;
-            CR_COLON_ASSERT(ch, 0x1970);
+            chr = *(*pp)++;
+            CR_COLON_ASSERT(chr, 0x1970);
             for (;;) {
-                ch = *(*pp)++;
-                if (ch >= '0' && ch <= '9')
-                    n = n * 10 + (u8)(ch - '0');
+                chr = *(*pp)++;
+                if (chr >= '0' && chr <= '9')
+                    n = n * 10 + (u8)(chr - '0');
                 else {
                     (*pp)--;
                     break;
@@ -2213,15 +2275,15 @@ u32 __cdecl Credits_Parse(Credits* c)
             prevType = type;
         }
         flush:
-            if (layer != -1)
-                Credits_PlaceLayer(buf, layer, groupSize, grp, scale[prevType], &curY);
-            layer++;
+            if (curr_layer != -1)
+                Credits_PlaceLayer(buf, curr_layer, curr_groupsize, grp, scale[prevType], &curY);
+            curr_layer++;
             len = 0;
-            FE_ASSERT((u32)layer < 0x10, "curr_layer < CREDIT_NUM_LAYERS", "title.c", 0x1935);
+            FE_ASSERT((u32)curr_layer < CREDIT_NUM_LAYERS, "curr_layer < CREDIT_NUM_LAYERS", "title.c", 0x1935);
             break;
         case 'p': {
-            ch = *(*pp)++;
-            CR_COLON_ASSERT(ch, 0x193a);
+            chr = *(*pp)++;
+            CR_COLON_ASSERT(chr, 0x193a);
             s16 gap = (s16)(**pp - '0');
             (*pp)++;
             FE_ASSERT(gap <= 9, "gap <= 9", "title.c", 0x193c);
@@ -2229,19 +2291,19 @@ u32 __cdecl Credits_Parse(Credits* c)
             break;
         }
         case 'g':
-            ch = *(*pp)++;
-            CR_COLON_ASSERT(ch, 0x1942);
-            groupSize = (s16)(**pp - '0');
+            chr = *(*pp)++;
+            CR_COLON_ASSERT(chr, 0x1942);
+            curr_groupsize = (s16)(**pp - '0');
             (*pp)++;
-            FE_ASSERT(groupSize >= 1 && groupSize <= 3, "curr_groupsize >= 1 && curr_groupsize <= 3", "title.c", 0x1944);
+            FE_ASSERT(curr_groupsize >= 1 && curr_groupsize <= 3, "curr_groupsize >= 1 && curr_groupsize <= 3", "title.c", 0x1944);
             groupY = curY;
             break;
         case 'e':
-            ch = *(*pp)++;
-            CR_COLON_ASSERT(ch, 0x194a);
+            chr = *(*pp)++;
+            CR_COLON_ASSERT(chr, 0x194a);
             grp = (s16)(**pp - '0');
             (*pp)++;
-            FE_ASSERT(grp >= 1 && grp <= groupSize, "grp >= 1 && grp <= curr_groupsize", "title.c", 0x194c);
+            FE_ASSERT(grp >= 1 && grp <= curr_groupsize, "grp >= 1 && grp <= curr_groupsize", "title.c", 0x194c);
             curY = groupY;
             break;
         case 'l':
@@ -2260,8 +2322,8 @@ u32 __cdecl Credits_Parse(Credits* c)
             grp = 0;
             break;
         case 'm':
-            ch = *(*pp)++;
-            CR_COLON_ASSERT(ch, 0x1965);
+            chr = *(*pp)++;
+            CR_COLON_ASSERT(chr, 0x1965);
             c->scrolls = (u8)(**pp - '0');
             (*pp)++;
             if (c->scrolls == 1)
@@ -2273,10 +2335,10 @@ u32 __cdecl Credits_Parse(Credits* c)
         }
     }
 
-    u32 mask = (layer == 0 || layer == -1) ? 0 : (1u << (u32)layer) - 1;
+    u32 mask = (curr_layer == 0 || curr_layer == -1) ? 0 : (1u << (u32)curr_layer) - 1;
     f32 minY = 2000.0f;
     f32 maxY = 0.0f;
-    for (u32 i = 0; i < 0x10; i++) {
+    for (u32 i = 0; i < CREDIT_NUM_LAYERS; i++) {
         if (!(mask & (1u << i)))
             continue;
         FontLayer* l = Font_GetLayer(9, (u16)i);
@@ -2286,7 +2348,7 @@ u32 __cdecl Credits_Parse(Credits* c)
                                (double)l->scaleY + (double)l->y);
         maxY = (maxY > bottom) ? maxY : bottom;
     }
-    for (u32 i = 0; i < 0x10; i++) {
+    for (u32 i = 0; i < CREDIT_NUM_LAYERS; i++) {
         if (!(mask & (1u << i)))
             continue;
         FontLayer* l = Font_GetLayer(9, (u16)i);
@@ -2297,28 +2359,28 @@ u32 __cdecl Credits_Parse(Credits* c)
 RE_HOOK(0x00459DA0, Credits_Parse);
 
 // 0045a869: lay the parsed page out on screen: the script text (c->text) is split into the left (tab separated
-// first column, lines[0]) and right (lines[1]) text blocks and up to 14 middle lines (lines[2..], '#' starts one) while
+// first column, Left) and right (Right) text blocks and up to 14 middle lines (Mid, '#' starts one) while
 // y runs down from -(scroll) - 170 in half line advances; only lines with y in -170..170 are kept
 // (flag `inView`). '~' ends the credits (Credits_Free, returns 1), a line past y = 170 ends the page.
 // Sets the mask of the visible lines (layers) and advances the scroll by dt * speed * 1.007813.
 u32 __cdecl Credits_Layout(Credits* c, f32 dt)
 {
-    char* lines[16];
-    u16 len[16];
-    f32 lineY[16];
+    char* lines[CREDIT_NUM_LAYERS];
+    u16 len[CREDIT_NUM_LAYERS];
+    f32 lineY[CREDIT_NUM_LAYERS];
     f32 yTop = 0.0f;
     bool haveTop = false;
     bool inView = false;
     bool done = false;
     u8 curLine = 0;
     u8 midMax = 2;
-    u8 midIdx = 2;
+    u8 curr_mid_layer = 2;
     f32 y;
     const char* p;
 
-    for (u8 i = 0; i < 16; i++)
+    for (u8 i = 0; i < CREDIT_NUM_LAYERS; i++)
         lines[i] = c->lines[i];
-    for (u8 i = 0; i < 16; i++) {
+    for (u8 i = 0; i < CREDIT_NUM_LAYERS; i++) {
         LayerPool_SetVisible(g_FrontendPool, Font_GetLayer(9, i), 0);
         lines[i][0] = 0;
         len[i] = 0;
@@ -2339,11 +2401,11 @@ u32 __cdecl Credits_Layout(Credits* c, f32 dt)
             continue;
         }
         if (ch == '#') {
-            FE_ASSERT(midIdx < 16, "curr_mid_layer<16", "title.c", 0x19f8);
-            curLine = midIdx;
+            FE_ASSERT(curr_mid_layer < 16, "curr_mid_layer<16", "title.c", 0x19f8);
+            curLine = curr_mid_layer;
             if (inView) {
-                midIdx++;
-                midMax = midIdx;
+                curr_mid_layer++;
+                midMax = curr_mid_layer;
             }
             lineY[curLine] = y;
             continue;
@@ -2380,19 +2442,19 @@ u32 __cdecl Credits_Layout(Credits* c, f32 dt)
     }
 
     Font_SetLayoutMode(0x10, 0, 0);
-    Font_SetText(9, c->lines[0], 0, -7, (s16)(s32)yTop);
-    FE_ASSERT(crt_strlen(c->lines[0]) < 4000, "strlen(c->Left) < 4000", "title.c", 0x1a21);
+    Font_SetText(9, c->Left, 0, -7, (s16)(s32)yTop);
+    FE_ASSERT(crt_strlen(c->Left) < 4000, "strlen(c->Left) < 4000", "title.c", 0x1a21);
     FontLayer* l = Font_GetLayer(9, 0);
     l->scaleY = 0.5f;
     l->scaleX = 0.5f;
     Font_SetLayoutMode(1, 0, 0);
-    Font_SetText(9, c->lines[1], 1, 7, (s16)(s32)yTop);
-    FE_ASSERT(crt_strlen(c->lines[1]) < 4000, "strlen(c->Right) < 4000", "title.c", 0x1a28);
+    Font_SetText(9, c->Right, 1, 7, (s16)(s32)yTop);
+    FE_ASSERT(crt_strlen(c->Right) < 4000, "strlen(c->Right) < 4000", "title.c", 0x1a28);
     l = Font_GetLayer(9, 1);
     l->scaleY = 0.5f;
     l->scaleX = 0.5f;
     Font_SetLayoutMode(2, 0x280, 0);
-    for (u8 i = 2; i < midIdx; i++) {
+    for (u8 i = 2; i < curr_mid_layer; i++) {
         Font_SetText(9, c->lines[i], i, -0x140, (s16)(s32)lineY[i]);
         FE_ASSERT(crt_strlen(c->lines[i]) < 0x80, "strlen(c->Mid[i-2]) < 128", "title.c", 0x1a31);
         Font_CentreLayer(9, i, 0.6f);
@@ -2414,7 +2476,7 @@ void __cdecl Credits_Update(Credits* c, f32 a, f32 dt)
     case 0:
         c->layers = Credits_Parse(c);
         if (c->layers != 0) {
-            for (u8 i = 0; i < 16; i++)
+            for (u8 i = 0; i < CREDIT_NUM_LAYERS; i++)
                 if (!(c->layers & (1u << i)))
                     LayerPool_SetVisible(g_FrontendPool, Font_GetLayer(9, i), 0);
             c->fade = 0.0f;
@@ -2440,7 +2502,7 @@ void __cdecl Credits_Update(Credits* c, f32 a, f32 dt)
         c->hold = (f32)((double)c->hold - (double)dt);
         if (c->hold < 0.0f) {
             if (c->isLast != 0)
-                RE_GLOBAL(0x0064984C, u8) = 1;
+                g_CreditsDone = 1;
             else
                 c->state = 3;
         }
@@ -2468,7 +2530,7 @@ void __cdecl Credits_Update(Credits* c, f32 a, f32 dt)
         break;
     }
     u8 alpha = (u8)(s32)((double)c->fade * (double)a * (double)254.0f);
-    for (u8 i = 0; i < 16; i++)
+    for (u8 i = 0; i < CREDIT_NUM_LAYERS; i++)
         if (c->layers & (1u << i))
             Font_SetLayerAlpha(9, i, (s8)alpha);
 }
@@ -2483,7 +2545,7 @@ Backdrop* __cdecl Backdrop_Load(char* name, s32 mode, s16 tileW, s16 tileH, void
 void __cdecl Credits_Run(u8 player)
 {
     Credits_InitState();
-    Backdrop* bg = Backdrop_Load("credits", 2, 0x40, 0x1e, NULL, RE_GLOBAL(0x00704FF0, u32));
+    Backdrop* bg = Backdrop_Load("credits", 2, 0x40, 0x1e, NULL, g_GameThreadId);
     g_TitleBackdrop = bg;
     Credits_InitView();
     LayerPool_Add(g_FrontendPool, Backdrop_GetLayer(bg), 0xa);
@@ -2504,7 +2566,7 @@ void __cdecl Credits_Run(u8 player)
     u8 musicStarted = 0;
     u8 done = 0;
     u32 phase = 0;
-    RE_GLOBAL(0x0064984C, u8) = 0;
+    g_CreditsDone = 0;
     f32 shown = 1.0f;
     for (;;) {
         f32 dt = Frontend_GetFrameDelta();
@@ -2515,7 +2577,7 @@ void __cdecl Credits_Run(u8 player)
         crt_rand();
         clock = clock + dt;
         if (!(clock <= 0.5f) && !musicStarted) {
-            RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0x20, 0x5e, Audio_GetSongData(0x5e), NULL);
+            g_TitleSongSeq = sndSeqPlay(0x20, 0x5e, Audio_GetSongData(0x5e), NULL);
             musicStarted = 1;
         }
         g_TitleView.root = NULL;
@@ -2525,7 +2587,7 @@ void __cdecl Credits_Run(u8 player)
             if (shown < 0.0f)
                 shown = 0.0f;
             Credits_Update(c, scrollA, dt);
-            if (RE_GLOBAL(0x0064984C, u8) != 0 || (Input_GetMenuKeys(player) & MENUKEYS_SKIP) != 0)
+            if (g_CreditsDone != 0 || (Input_GetMenuKeys(player) & MENUKEYS_SKIP) != 0)
                 phase = 1;
             break;
         case 1:
@@ -2535,7 +2597,7 @@ void __cdecl Credits_Run(u8 player)
             Credits_Update(c, 1.0f, dt);
             if (scrollA == 0.0f && !Fade_IsActive()) {
                 Fade_Begin(g_FrontendPool2, &g_TitleView, 16.0f);
-                sndSeqVolume(0, 400, RE_GLOBAL(0x0064A47C, u32), 1);
+                sndSeqVolume(0, 400, g_TitleSongSeq, 1);
                 phase = 2;
             }
             break;
@@ -2577,8 +2639,8 @@ void __cdecl Credits_Run(u8 player)
 }
 RE_HOOK(0x00459483, Credits_Run);
 
-RE_VAR(0x0064A478, ModelNamedObj *, g_RebelFaceNode);
-RE_VAR_DEF(0x0064A478, 0x4, ModelNamedObj *, g_RebelFaceNode);
+RE_VAR(0x0064A478, ModelNamedObj *, RebelRefFaceNode);
+RE_VAR_DEF(0x0064A478, 0x4, ModelNamedObj *, RebelRefFaceNode);
 
 RE_FUNC(0x004C8516, char*, __cdecl, TextTable_Lookup, (const char* key));   // original takes one arg here
 void __cdecl Glow_MapCanopy(HalObject* obj, HalMatrix* m, HalVec3* eye);   // craft_fx.c
@@ -2590,7 +2652,7 @@ void __cdecl Tally_UpdateFlash(HalView* view, f32 t, f32 timer)
 {
     if (!(t > 0.05f))
         return;
-    ModelInst* model = (ModelInst*)g_RebelLogoInst[0];
+    ModelInst* model = (ModelInst*)RebelLogo[0];
     HalMatrix* m = &model->nodes[0].local;
     g_RebelLights[1].worldDir.x = (f32)crt_sin((double)timer / (double)45.0f);
     g_RebelLights[1].worldDir.y = (f32)crt_cos((double)timer / (double)45.0f);
@@ -2600,7 +2662,7 @@ void __cdecl Tally_UpdateFlash(HalView* view, f32 t, f32 timer)
     eye[0] = (f32)(crt_cos((double)timer * (double)1.1f * (double)3.1415927f / (double)180.0f) * 0.4);
     eye[1] = (f32)(crt_sin((double)timer * (double)1.3f * (double)3.1415927f / (double)180.0f) * 0.4);
     eye[2] = (f32)(crt_sin((double)timer * (double)3.1415927f / (double)180.0f) * 0.1 + 8.0);
-    Glow_MapCanopy(g_RebelFaceNode->obj, m, (HalVec3*)eye);
+    Glow_MapCanopy(RebelRefFaceNode->fn, m, (HalVec3*)eye);
     f32 sc = (f32)((double)t * (double)1.65f * (double)1.075f);
     hal_MtxSetScale(m, sc, sc, sc);
     double rx = crt_sin((double)timer / (double)39.0f) * 2.5 + 180.0;
@@ -2624,11 +2686,11 @@ RE_HOOK(0x004576E9, Tally_UpdateFlash);
 // result (+ language suffix unless result 3), stored in 0x64aa14, scaled by 1.0 and put in the pool.
 void __cdecl Tally_ShowResult(u8 result)
 {
-    const char* names[4] = {(const char*)RE_ADDR(0x005F46A4), (const char*)RE_ADDR(0x005F46BC), (const char*)RE_ADDR(0x005F46D4),
-                            (const char*)RE_ADDR(0x005F46E8)};
+    const char* names[4] = {k_strTyComplete, k_strTyFailed1, k_strTyFailed2,
+                            k_strTyOver};
     f32 scale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     char name[0x40];
-    u8 lang = RE_GLOBAL(0x00704226, u8);
+    u8 lang = g_GameInfo.language;
     strcpy(name, names[result]);
     if (result != 3) {
         if (lang == 1) sprintf(name, "%s_d", names[result]);
@@ -2650,7 +2712,7 @@ void __cdecl Tally_ShowResult(u8 result)
     FontLayer* l = Backdrop_GetLayer(Backdrop_CreateBlank(name, 0x40, 0x40, 1));
     g_TitleFadeLayer = l;
     l->flags |= 0x6c00000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
-    *(u32*)l->rgba = RE_GLOBAL(0x005F29DC, u32);
+    *(u32*)l->rgba = *(u32*)g_TitleAmber;
     l->rgba[3] = 0;
     l->scaleX = scale[result];
     l->scaleY = scale[result];
@@ -2663,7 +2725,7 @@ RE_HOOK(0x004583E4, Tally_ShowResult);
 
 
 u8 __cdecl Medal_Earned(s8 level, MissionStats* s);   // medals.c
-MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medalType);
+MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medal_type);
 u8 __cdecl Medal_CheckRequirements(MedalRequirement* r, MissionStats* s);
 u8 __cdecl Medal_GetPercentDestroyed(MissionStats* s);
 u8 __cdecl Medals_ComputeRank(u8* medals);
@@ -2685,8 +2747,8 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     char textA[0x100];
     char textB[0x100];
     u8 newBest = 0;
-    u8 oldRank = RE_ARRAY(0x00704940, u8)[1];
-    u8* medals = (u8*)RE_ADDR(0x0070494C);
+    u8 oldRank = g_ProfileRank;
+    u8* medals = g_LevelMedalTable;
     if (b != 0)
         s[0] = 0;
     if (b == 0) {
@@ -2704,18 +2766,18 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     u8 pct = Medal_GetPercentDestroyed((MissionStats*)s);
     u8 rank = Medals_ComputeRank(medals);
     const char* unlockMsg = (b == 0) ? Cheat_GetUnlockMessage((s8)a) : NULL;
-    RE_ARRAY(0x00704940, u8)[1] = rank;
+    g_ProfileRank = rank;
     Save_ResetPakState();
     Medals_UpdateCheatUnlocks(medals);
-    Save_StoreCurrent(RE_GLOBAL(0x00704224, u8));
+    Save_StoreCurrent(g_GameInfo.saveSlot);
     Save_ClearDirtyFlag();
 
-    const u16* resultText = (const u16*)RE_ADDR(0x005F2EC8);
+    const u16* resultText = k_TallyResultText;
     Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xe, -320, -100);
     Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xf, -319, -98);
     Font_SetText(5, (char*)TextRes_GetString(a), 0, -320, -140);
     Font_SetText(5, (char*)TextRes_GetString(a), 1, -319, -138);
-    s8 lives = RE_ARRAY(0x00704940, s8)[0];
+    s8 lives = g_Lives[0];
     if (lives <= 0 || b == 0) {
         textA[0] = 0;
     } else {
@@ -2799,58 +2861,58 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     Font_SetText(5, (char*)TextRes_GetString(rank + 0x92), 3, -319, newBest ? 0x98 : 0x86);
     for (u16 i = 2; i <= 0xf; i++) {
         Font_CentreLayer(8, i, 1.0f);
-        Font_SetLayerColour(8, i, (u8*)RE_ADDR(0x005F29B8));
+        Font_SetLayerColour(8, i, g_TitleBlack);
         if (i & 1)
             LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(8, i), 0x19);
     }
-    Font_SetLayerColour(8, 2, (u8*)RE_ADDR(0x005F29BC));
+    Font_SetLayerColour(8, 2, g_TitlePale);
     Font_CentreLayer(8, 2, 1.1f);
     Font_CentreLayer(8, 3, 1.1f);
-    Font_SetLayerColour(8, 4, (u8*)RE_ADDR(0x005F29C4));
-    Font_SetLayerColour(8, 6, (u8*)RE_ADDR(0x005F29C4));
-    Font_SetLayerColour(8, 8, (u8*)RE_ADDR(0x005F29D4));
-    Font_SetLayerColour(8, 0xa, (u8*)RE_ADDR(0x005F29D8));
-    Font_SetLayerColour(8, 0xc, (u8*)RE_ADDR(0x005F29BC));
-    Font_SetLayerColour(8, 0xe, (u8*)RE_ADDR(0x005F29C4));
+    Font_SetLayerColour(8, 4, g_TitleGold);
+    Font_SetLayerColour(8, 6, g_TitleGold);
+    Font_SetLayerColour(8, 8, g_TitleGreen);
+    Font_SetLayerColour(8, 0xa, g_TitleRed);
+    Font_SetLayerColour(8, 0xc, g_TitlePale);
+    Font_SetLayerColour(8, 0xe, g_TitleGold);
     for (u16 i = 0; i < 4; i++) {
         if (i & 1) {
-            Font_SetLayerColour(5, i, (u8*)RE_ADDR(0x005F29B8));
+            Font_SetLayerColour(5, i, g_TitleBlack);
             LayerPool_SetPriority(g_FrontendPool, Font_GetLayer(5, i), 0x19);
         } else {
-            Font_SetLayerColour(5, i, (u8*)RE_ADDR(0x005F29BC));
+            Font_SetLayerColour(5, i, g_TitlePale);
         }
         Font_CentreLayer(5, i, (i < 2) ? 0.8f : 0.75f);
     }
-    RE_GLOBAL(0x006492E4, u16) = 0;
-    RE_GLOBAL(0x006492E0, f32) = 5.0f;
-    RE_GLOBAL(0x0064985C, u16) = 0;
+    g_TallyUnk6492e4 = 0;
+    g_TallyUnk6492e0 = 5.0f;
+    g_TallyUnk64985c = 0;
     return medals[a];
 }
 RE_HOOK(0x004586BE, Tally_BuildText);
 
 
 
-RE_VAR(0x00649808, FontLayer, g_LogoShadow);
+RE_VAR(0x00649808, FontLayer, LogoShadowLayer);
 RE_VAR(0x006493E4, TitleText *, g_TitleText);
 RE_VAR_DEF(0x006493E4, 0x4, TitleText *, g_TitleText);
-RE_VAR(0x00649404, void *, g_MedalModel);
-RE_VAR_DEF(0x00649404, 0x4, void *, g_MedalModel);
+RE_VAR(0x00649404, void *, Medal);
+RE_VAR_DEF(0x00649404, 0x4, void *, Medal);
 RE_VAR(0x006497F8, Backdrop *, g_TitleLogoBackdrop);
 RE_VAR_DEF(0x006497F8, 0x4, Backdrop *, g_TitleLogoBackdrop);
 RE_VAR(0x0064A5A0, void *, g_ControllerInst);
 RE_VAR_DEF(0x0064A5A0, 0x4, void *, g_ControllerInst);
-RE_VAR(0x0064A87C, Backdrop *, g_SkywalkerHeadBackdrop);
-RE_VAR_DEF(0x0064A87C, 0x4, Backdrop *, g_SkywalkerHeadBackdrop);
+RE_VAR(0x0064A87C, Backdrop *, SkywalkerHead);
+RE_VAR_DEF(0x0064A87C, 0x4, Backdrop *, SkywalkerHead);
 RE_VAR(0x0064A96C, void *, g_HelmetInst);
 RE_VAR_DEF(0x0064A96C, 0x4, void *, g_HelmetInst);
 RE_VAR(0x0064A97C, Backdrop *, g_TitlePanelBackdrop);
 RE_VAR_DEF(0x0064A97C, 0x4, Backdrop *, g_TitlePanelBackdrop);
 RE_VAR(0x0064AAC0, Backdrop *, g_TitleSheetBackdrop);
 RE_VAR_DEF(0x0064AAC0, 0x4, Backdrop *, g_TitleSheetBackdrop);
-RE_VAR_DEF(0x00649808, 0x30, FontLayer, g_LogoShadow);
+RE_VAR_DEF(0x00649808, 0x30, FontLayer, LogoShadowLayer);
 
 // 0044ed23: build the title logo: the 64x32 "logo" backdrop (scale 1.075 * 1.25), a copy of its layer in
-// g_LogoShadow (the shadow, offset +5/+5, black, with its own tile map "LogoShadowLayer.map" that is 0xffff
+// LogoShadowLayer (the shadow, offset +5/+5, black, with its own tile map "LogoShadowLayer.map" that is 0xffff
 // everywhere except the last row/column) and the 32x32 "the_headN" pilot head, N chosen by the highest
 // set progress bit among 0x80..0x40000.
 void __cdecl Title_CreateLogo(void)
@@ -2863,7 +2925,7 @@ void __cdecl Title_CreateLogo(void)
     l->scaleX = l->scaleX * 1.25f;
     Backdrop_SetPosition(g_TitleLogoBackdrop, (s16)(s32)((double)-194.0f * (double)l->scaleX), -197);
     LayerPool_Add(g_FrontendPool, l, 0x23);
-    FontLayer* shadow = &g_LogoShadow;
+    FontLayer* shadow = &LogoShadowLayer;
     hal_MemCopy(shadow, l, sizeof(FontLayer));
     shadow->x = l->x + 5.0f;
     shadow->y = l->y + 5.0f;
@@ -2876,21 +2938,21 @@ void __cdecl Title_CreateLogo(void)
     hal_MemCopy(shadow->tiles, l->tiles, (u32)l->cols * 2 * l->rows);
     for (u16 y = 0; y < l->rows - 1; y++)
         for (u16 x = 0; x < l->cols - 1; x++)
-            shadow->tiles[(u32)y * l->cols + x] = 0xffff;
+            shadow->tiles[(u32)y * l->cols + x] = HAL_MATERR;
     LayerPool_Add(g_FrontendPool, shadow, 0x25);
 
     u16 head = 0;
-    u32 prog = RE_GLOBAL(0x00704248, u32);
+    u32 prog = g_GameInfo.progressFlags;
     for (u16 k = 0; k < 12; k++)
         if (prog & (0x80u << k))
             head = k + 1;
     char name[16];
     crt_sprintf(name, "the_head%d", (s32)head);
-    g_SkywalkerHeadBackdrop = Backdrop_CreateBlank(name, 0x20, 0x20, 0);
-    FE_ASSERT(g_SkywalkerHeadBackdrop != NULL, "SkywalkerHead", "title.c", 0xa13);
-    l = Backdrop_GetLayer(g_SkywalkerHeadBackdrop);
+    SkywalkerHead = Backdrop_CreateBlank(name, 0x20, 0x20, 0);
+    FE_ASSERT(SkywalkerHead != NULL, "SkywalkerHead", "title.c", 0xa13);
+    l = Backdrop_GetLayer(SkywalkerHead);
     l->flags |= HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
-    Backdrop_SetPosition(g_SkywalkerHeadBackdrop, 0xa4, -150);
+    Backdrop_SetPosition(SkywalkerHead, 0xa4, -150);
     LayerPool_Add(g_FrontendPool, l, 0x22);
 }
 RE_HOOK(0x0044ED23, Title_CreateLogo);
@@ -2898,7 +2960,7 @@ RE_HOOK(0x0044ED23, Title_CreateLogo);
 
 u8 __cdecl Save_NoOp1(void);
 u8 __cdecl Save_NoOp2(void);
-ProfileProgress* __cdecl Save_GetSlot(u8 slot);
+ProfileProgress* __cdecl Save_GetSlot(u8 slot_id);
 u8 __cdecl Backdrop_ReloadMasked(Backdrop* b, char* name);
 u8 __cdecl Frontend_ClearByte(u8* p);
 void __cdecl Backdrop_CopyTileIds(Backdrop* dst, Backdrop* src, u32 first);
@@ -2922,7 +2984,7 @@ void __cdecl SaveSlots_Refresh(u32 slot, const char* name, f32 t)
         }
     }
     for (u8 n = 0; n < 3; n++) {
-        u8 j = (u8)((RE_GLOBAL(0x0064A9CC, s8) + n) % 3);
+        u8 j = (u8)((*(s8*)&g_CardSel + n) % 3);
         SaveSlot* c = SLOT(j);
         switch (c->state) {
         case 4:
@@ -2985,33 +3047,33 @@ RE_HOOK(0x0044F489, SaveSlots_Refresh);
 void __cdecl SaveSlots_UpdateScroll(Menu* m, f32 dt)
 {
     f32 ss = 1.0f;
-    f32 speed = RE_GLOBAL(0x00649800, f32);
+    f32 speed = g_CardSpeed;
     if (!(speed == 0.0f)) {
-        RE_GLOBAL(0x0064A9C8, f32) = (f32)((double)speed * (double)dt / (double)0x1.458e22p+0f + (double)RE_GLOBAL(0x0064A9C8, f32));
-        f32 pos = RE_GLOBAL(0x0064A9C8, f32);
+        g_CardScroll = (f32)((double)speed * (double)dt / (double)0x1.458e22p+0f + (double)g_CardScroll);
+        f32 pos = g_CardScroll;
         if (!(pos > 0.0f)) {
-            RE_GLOBAL(0x00649800, f32) = 0.0f;
-            RE_GLOBAL(0x0064A9C8, f32) = 0.0f;
+            g_CardSpeed = 0.0f;
+            g_CardScroll = 0.0f;
         } else if (!(pos < 1.0f)) {
-            RE_GLOBAL(0x00649800, f32) = 0.0f;
-            RE_GLOBAL(0x0064A9C8, f32) = 0.0f;
+            g_CardSpeed = 0.0f;
+            g_CardScroll = 0.0f;
         }
-        pos = RE_GLOBAL(0x0064A9C8, f32);
+        pos = g_CardScroll;
         f32 half = (pos > 0.5f) ? 1.0f - pos : pos;
         ss = Math_SmoothStep(1.0f - half * 2.0f);
         for (s8 i = 0; i < 4; i++)
             Font_SetLayerAlpha(5, i, (s8)(s32)(ss * 254.0f));
-        pos = RE_GLOBAL(0x0064A9C8, f32);
-        speed = RE_GLOBAL(0x00649800, f32);
+        pos = g_CardScroll;
+        speed = g_CardSpeed;
         if ((pos > 0.5f && speed > 0.0f) || (pos < 0.5f && speed < 0.0f)) {
-            if (RE_GLOBAL(0x0064A968, u8) == 0) {
-                RE_GLOBAL(0x0064A9CC, u8) = (u8)SaveSlots_GetSlotIndex(m);
+            if (g_CardTextsSet == 0) {
+                g_CardSel = (u8)SaveSlots_GetSlotIndex(m);
                 Menu_ShowItems(m, 0xf, 0);
-                RE_GLOBAL(0x0064A968, u8) = 1;
+                g_CardTextsSet = 1;
             }
         }
     }
-    RE_GLOBAL(0x00649C68, f32) = ss;
+    g_CardTextFade = ss;
 }
 RE_HOOK(0x0044F911, SaveSlots_UpdateScroll);
 
@@ -3019,7 +3081,7 @@ RE_HOOK(0x0044F911, SaveSlots_UpdateScroll);
 // scale, and the backdrop layers' placement.
 void __cdecl SaveSlots_Update(f32 dt)
 {
-    if (RE_GLOBAL(0x00649800, f32) > 0.0f)
+    if (g_CardSpeed > 0.0f)
         {
             volatile f32 d = dt - 0x1.555556p-2f;   // the original stores the argument back as f32
             dt = d;
@@ -3046,28 +3108,28 @@ RE_HOOK(0x0044FB8C, SaveSlots_Update);
 void __cdecl SaveSlots_Load(void)
 {
     u8 mask = Save_NoOp1();
-    RE_GLOBAL(0x0064A9CC, u8) = Save_NoOp2();
-    RE_GLOBAL(0x00649C6C, s8) = (s8)((3 - RE_GLOBAL(0x0064A9CC, s8)) % 3);
+    g_CardSel = Save_NoOp2();
+    *(s8*)&g_CardTurn = (s8)((3 - *(s8*)&g_CardSel) % 3);
     for (u32 i = 0; i < 3; i++) {
         char text[0x14];
         SaveSlot* c = SLOT(i);
         if (mask & (1u << i)) {
             ProfileProgress* p = Save_GetSlot((u8)i);
-            c->save = p;
+            c->SavedGame = p;
             FE_ASSERT(p != NULL, "Slot[i].SavedGame", "title.c", 0xa35);
-            u8 level = c->save->missionsCompleted;
-            if (level > 0xf)
-                level = 0xf;
+            u8 level = c->SavedGame->missionsCompleted;
+            if (level > LEVEL_CALAMARI)
+                level = LEVEL_CALAMARI;
             crt_sprintf(text, "level%d", (s32)level);
-            crt_strcpy(c->name, c->save->pilotName);
+            crt_strcpy(c->name, c->SavedGame->pilotName);
             if (crt_strlen(c->name) != 3)
                 crt_strcpy(c->name, "---");
-            c->rank = c->save->rank;
+            c->rank = c->SavedGame->rank;
             u8 medals[0x14];
-            Save_UnpackMedals(c->save, medals);
+            Save_UnpackMedals(c->SavedGame, medals);
             Title_FormatMedals(medals);
         } else {
-            c->save = NULL;
+            c->SavedGame = NULL;
             c->rank = 0;
             crt_strcpy(c->name, "---");
             crt_sprintf(text, "empty");
@@ -3078,7 +3140,7 @@ void __cdecl SaveSlots_Load(void)
         c->alpha = 1.0f;
         c->fade = 0.0f;
     }
-    SaveSlots_Update((f32)((double)RE_GLOBAL(0x00649C6C, s8) / (double)3.0f));
+    SaveSlots_Update((f32)((double)*(s8*)&g_CardTurn / (double)3.0f));
 }
 RE_HOOK(0x0044F0C8, SaveSlots_Load);
 
@@ -3089,36 +3151,36 @@ void __cdecl Medal_LoadRequirements(void);
 void __cdecl Medal_LoadModel(void);
 void __cdecl Medal_Update(HalView* view, f32 t, f32 ang, f32 c);
 
-// 00457046: end-of-mission tally (frontend state 3). `result` (0..3) picks the music and text. Phases in
+// 00457046: end-of-mission tally (frontend state 3). `mode` (0..3) picks the music and text. Phases in
 // [state]: 0 text fades in once the intro spin is done, 1 wait for a key (or the second song, once started),
-// 2 fade text out, 3 wait >= 1.5 s (result 0 only) or a key, then stop the crawl/music, 4 unused, 5 grow the
+// 2 fade text out, 3 wait >= 1.5 s (mode 0 only) or a key, then stop the crawl/music, 4 unused, 5 grow the
 // shadow and finish. The intro spin ramps 0..1 (the original's spin direction local is always 1.0).
 // The text fades with the alpha of g_TitleFadeLayer.
-void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 result)
+void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 mode)
 {
     u8 done = 0;
-    s32 songs[4] = {0x35, 0x36, 0x36, 0x37};
+    s32 songs[NUM_TALLY_MODES] = {0x35, 0x36, 0x36, 0x37};
     f32 spinT = 0.0f;
     Title_InitGoldMedals();
     Tally_StartMusic();
     Medal_LoadModel();
     char name[16];
     sprintf(name, "back%d", crt_rand() % 7 + 1);
-    Backdrop* bg = Backdrop_Load(name, 2, 0x40, 0x20, NULL, RE_GLOBAL(0x00704FF0, u32));
+    Backdrop* bg = Backdrop_Load(name, 2, 0x40, 0x20, NULL, g_GameThreadId);
     g_TitleBackdrop = bg;
     LayerPool_Add(g_FrontendPool2, Backdrop_GetLayer(bg), 0xa);
     LayerPool_SetVisible(g_FrontendPool2, Backdrop_GetLayer(bg), 1);
     Backdrop_SetPosition(bg, (s16)0xfec0, (s16)0xff10);
-    Tally_ShowResult(result);
+    Tally_ShowResult(mode);
     Medal_LoadRequirements();
-    u8 spin = Tally_BuildText(stats, level, result);
-    Medal_SetSpin(g_MedalModel, spin);
+    u8 spin = Tally_BuildText(stats, level, mode);
+    Medal_SetSpin(Medal, spin);
     f32 spinDir = 1.0f;
     Medal_SetShadow(spin == 0);
     Tally_SetFontAlpha(0.0f);
-    if ((u8)result >= 4)
+    if ((u8)mode >= NUM_TALLY_MODES)
         gsys_AssertFail("mode < NUM_TALLY_MODES", "D:\\Scoundrel\\Code\\RoguePC\\src\\frontend\\title.c", 0x1526);
-    RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0x1d, (u16)songs[(u8)result], Audio_GetSongData(songs[(u8)result]), NULL);
+    g_TitleSongSeq = sndSeqPlay(0x1d, (u16)songs[(u8)mode], Audio_GetSongData(songs[(u8)mode]), NULL);
     f32 fadeOut = 0.0f;
     g_FrontendTimer = 0.0f;
     u8 flagA = 0;
@@ -3165,13 +3227,13 @@ void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 result)
             break;
         case 3:
             holdT = holdT + dt;
-            if (flagA == 0 && !(holdT <= 1.5f) && result == 0)
+            if (flagA == 0 && !(holdT <= 1.5f) && mode == 0)
                 flagA = 1;
             if ((Input_GetMenuKeys(player) & MENUKEYS_SKIP) != 0) {
                 if (g_TitleSpeechQueue != NULL)
                     Scroller_RequestStop(g_TitleSpeechQueue);
                 sndFXStart(0x44, 0x6e, 0x40);
-                sndSeqVolume(0, 0x6d6, RE_GLOBAL(0x0064A47C, u32), 1);
+                sndSeqVolume(0, 0x6d6, g_TitleSongSeq, 1);
                 hal_IsRenderReady();
                 phase = 5;
             }
@@ -3197,16 +3259,16 @@ void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 result)
         default:
             break;
         }
-        if (!sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
+        if (!sndSeqCheck(g_TitleSongSeq)) {
             reqDelay = reqDelay - dt;
             if (reqDelay < 0.0f) {
-                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0xc, 0x1c, Audio_GetSongData(0x1c), NULL);
+                g_TitleSongSeq = sndSeqPlay(0xc, 0x1c, Audio_GetSongData(0x1c), NULL);
                 song2 = 1;
             }
         }
         if (g_TitleSpeechQueue != NULL) {
             if (SpeechQueue_Update(g_TitleSpeechQueue, dt) == 1) {
-                sndSeqVolume(0x78, 500, RE_GLOBAL(0x0064A47C, u32), 0);
+                sndSeqVolume(0x78, 500, g_TitleSongSeq, 0);
                 g_TitleSpeechQueue = NULL;
             }
         }
@@ -3264,12 +3326,12 @@ void __cdecl Menu_SetItemStates(Menu* m, u32 player)
         const MenuOptionDef* d = &g_MenuOptionDefs[row];
         u32 id;
         if (d->global == 1) {
-            u8 on = (u8)(g_PlayerFlagWords[1] & (1u << (d->bit & 31)));
-            if (d->bit == 4 && RE_GLOBAL(0x00649C64, u8) != 0)
+            u8 on = (u8)(g_PlayerCtrlFlags[1] & (1u << (d->bit & 31)));
+            if (d->bit == 4 && g_SpeechMuted != 0)
                 on = 1;
             id = on ? d->textOn : d->textOff;
         } else {
-            u32 hit = g_PlayerFlagWords[player & 0xff] & (1u << (d->bit & 31));
+            u32 hit = g_PlayerCtrlFlags[player & 0xff] & (1u << (d->bit & 31));
             id = hit ? d->textOn : d->textOff;
         }
         m->items[i] = TextRes_GetString((s32)id);
@@ -3330,7 +3392,7 @@ void Model_ProjectLighting(HalObject* a, HalMatrix* m, f32* p, f32 scale, u16* c
 
 void __cdecl Frontend_ProjectPoint(HalObject* a, HalMatrix* m, f32* p, f32 scale)
 {
-    Model_ProjectLighting(a, m, p, scale, (u16*)RE_ADDR(0x00649710), (HalVec3*)RE_ADDR(0x00649408));
+    Model_ProjectLighting(a, m, p, scale, g_TitleProjCache, g_TitleProjNorms);
 }
 RE_HOOK(0x0045AF08, Frontend_ProjectPoint);
 
@@ -3344,7 +3406,7 @@ void __cdecl Medal_Update(HalView* view, f32 t, f32 ang, f32 c)
 {
     if (!(t > 0.05f))
         return;
-    void* model = g_MedalModel;
+    void* model = Medal;
     g_MedalLights[0].worldDir.z = 0.5f;
     g_MedalLights[1].worldDir.x = (f32)crt_sin((double)ang / (double)45.0f);
     g_MedalLights[1].worldDir.y = (f32)crt_cos((double)ang / (double)45.0f);
@@ -3378,14 +3440,14 @@ void __cdecl Medal_Update(HalView* view, f32 t, f32 ang, f32 c)
     for (u8 i = 0; i < 3; i++) {
         char name[12];
         sprintf(name, "layer_%d", 2 - i);
-        HalNode* node = (HalNode*)Model_FindNode(model, name, NULL);
-        FE_ASSERT(node != NULL, "tn", "title.c", 0x1648);
-        memcpy(&node->local, &mtx, 0x30);
-        node->next = view->root;
-        if (node->next != NULL)
-            node->next->prev = node;
-        node->prev = NULL;
-        view->root = node;
+        HalNode* tn = (HalNode*)Model_FindNode(model, name, NULL);
+        FE_ASSERT(tn != NULL, "tn", "title.c", 0x1648);
+        memcpy(&tn->local, &mtx, 0x30);
+        tn->next = view->root;
+        if (tn->next != NULL)
+            tn->next->prev = tn;
+        tn->prev = NULL;
+        view->root = tn;
     }
 }
 RE_HOOK(0x00457CFE, Medal_Update);
@@ -3434,14 +3496,14 @@ static void TitleNode_Push(HalView* view, void* model, int n, const HalMatrix* m
 {
     char name[16];
     sprintf(name, "layer_%d", n);
-    HalNode* node = (HalNode*)Model_FindNode(model, name, NULL);
-    FE_ASSERT(node != NULL, "tn", "title.c", line);
-    memcpy(&node->local, mtx, 0x30);
-    node->next = view->root;
-    if (node->next != NULL)
-        node->next->prev = node;
-    node->prev = NULL;
-    view->root = node;
+    HalNode* tn = (HalNode*)Model_FindNode(model, name, NULL);
+    FE_ASSERT(tn != NULL, "tn", "title.c", line);
+    memcpy(&tn->local, mtx, 0x30);
+    tn->next = view->root;
+    if (tn->next != NULL)
+        tn->next->prev = tn;
+    tn->prev = NULL;
+    view->root = tn;
 }
 
 // 00455693: draw the title letters model: renders the previous list, then (for t > 0.05) wobbles
@@ -3454,7 +3516,7 @@ void __cdecl TitleText_Draw(HalView* view, f32 t)
     view->root = NULL;
     if (!(t > 0.05f))
         return;
-    f32 g = RE_GLOBAL(0x0064A978, f32);
+    f32 g = g_FrontendTimer;
     void* model = g_HelmetInst;
     HalMatrix mtx;
     hal_MtxSetScale(&mtx, t * 0.12f, t * 0.11f, t * 0.12f);
@@ -3473,7 +3535,7 @@ RE_HOOK(0x00455693, TitleText_Draw);
 
 u32 __cdecl Input_GetMenuKeys(u32 player);
 void __cdecl Input_ClearMenuBits(u32 player, u32 bits);
-void __cdecl Save_ClearSlot(u8 slot);
+void __cdecl Save_ClearSlot(u8 slot_id);
 void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e);
 void __cdecl Menu_SetPending(Menu* m, const char* text);
 void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d);
@@ -3536,20 +3598,20 @@ u16 __cdecl Title_StepConfirm(s8 reset, u16 b, f32 dt, Menu* m, f32 alpha, u8 pl
                     break;
                 }
                 sndFXStart(0x18, 0x5f, 0x40);
-                Save_ClearSlot(RE_GLOBAL(0x0064A9CC, u8));
-                SaveSlot* slot = &g_SaveCards[RE_GLOBAL(0x0064A9CC, s8)];
-                slot->save = NULL;
+                Save_ClearSlot(g_CardSel);
+                SaveSlot* slot = &Slot[*(s8*)&g_CardSel];
+                slot->SavedGame = NULL;
                 slot->rank = 0;
                 crt_strcpy(slot->name, "---");
-                RE_GLOBAL(0x0064AAC8, u32) = 0;
-                RE_GLOBAL(0x0064AAD8, u8) = 0;
-                RE_GLOBAL(0x0064AAD0, u8) = 1;
+                *(u32*)&g_EraseFade = 0;
+                g_EraseStage = 0;
+                g_PilotErased = 1;
             } else {
                 sndFXStart(0x19, 0x64, 0x40);
             }
-            RE_GLOBAL(0x0064AAC4, f32) = 1.0f;
-            RE_GLOBAL(0x0064AACC, u8) = 0;
-            RE_GLOBAL(0x0064AAD4, u8) = 1;
+            g_SlotFade = 1.0f;
+            g_SlotMenuSet = 0;
+            g_SlotFromErase = 1;
             Menu_SetPending(m, TextRes_GetString(0xa8));
             b = 9;
         } else {
@@ -3612,7 +3674,7 @@ u8 __cdecl TitleText_Update(HalView* view, TitleText* u, u32 a, f32 b, f32 c, s8
         *pos = *pos - 360.0f;
 
     if (b > 0.05f) {
-        f32 w = (RE_GLOBAL(0x0064A978, f32) / 30.0f) * 3.2f;
+        f32 w = (g_FrontendTimer / 30.0f) * 3.2f;
         HalMatrix* m = &u->node[0].local;
         hal_MtxSetScale(m, 0.34f, 0.34f, 0.34f);
         hal_MtxRotateY(m, (1.0f - b) * 69.69f + *pos);
@@ -3628,7 +3690,7 @@ u8 __cdecl TitleText_Update(HalView* view, TitleText* u, u32 a, f32 b, f32 c, s8
         g_LetterLight[0].color[0] = (f32)(crt_sin((double)w) * 0.35 + 1.1);
         g_LetterLight[0].color[1] = (f32)(crt_sin((double)w) * 0.3 + 1.1);
         g_LetterLight[0].color[2] = (f32)(crt_sin((double)w) * 0.25 + 1.1);
-        g_LetterLight[0].range = (f32)(crt_sin((double)((RE_GLOBAL(0x0064A978, f32) / 30.0f) * 7.2f)) * 7.5 + 20.0);
+        g_LetterLight[0].range = (f32)(crt_sin((double)((g_FrontendTimer / 30.0f) * 7.2f)) * 7.5 + 20.0);
         u->obj[0].flags |= 0x20;
         TitleText_Fade(u, b);
         HalNode* back = &u->node[1];
@@ -3650,22 +3712,22 @@ u8 __cdecl TitleText_Update(HalView* view, TitleText* u, u32 a, f32 b, f32 c, s8
         *timer = 0.0f;
     }
 
-    u8 idx = (u8)(s32)(crt_fmod((double)(*pos + 270.0f + 0.040277779f), 360.0) / 360.0 * 29.0 + 0.75);
-    if (idx >= 0x1d)
-        idx -= 0x1d;
-    FE_ASSERT(idx < 0x1d, "j < TITLE_NUM_LETTERS", "title.c", 0x129e);
-    if (idx != u->current) {
+    u8 j = (u8)(s32)(crt_fmod((double)(*pos + 270.0f + 0.040277779f), 360.0) / 360.0 * 29.0 + 0.75);
+    if (j >= TITLE_NUM_LETTERS)
+        j -= TITLE_NUM_LETTERS;
+    FE_ASSERT(j < TITLE_NUM_LETTERS, "j < TITLE_NUM_LETTERS", "title.c", 0x129e);
+    if (j != u->current) {
         if (u->current != 0xff) {
             TitleText_Place(u, u->current, 1.0f);
             sndFXStart(0x7a, 0x6e, 0x40);
         }
-        u->current = idx;
+        u->current = j;
         *timer = 0.0f;
     }
     f32 scale = f ? (f32)((crt_sin((double)(*timer * 6.2f)) * 0.2 + 0.1) * b + 1.0) : 1.0f;
-    TitleText_Place(u, idx, scale);
+    TitleText_Place(u, j, scale);
     *timer = *timer + c;
-    return idx;
+    return j;
 }
 RE_HOOK(0x00454F92, TitleText_Update);
 
@@ -3682,7 +3744,7 @@ void __cdecl Menu_UpdatePending(Menu* m, f32 dt)
         Font_SetText(5, (char*)*text, 0xb, -0x140, (s16)(s32)l->y);
         Font_SetText(5, (char*)*text, 0xc, -0x13b, (s16)(s32)(l->y + 5.0f));
         Font_CentreLayer(5, 0xb, 1.0f);
-        Font_SetLayerColour(5, 0xb, (u8*)RE_ADDR(0x005F29C4));
+        Font_SetLayerColour(5, 0xb, g_TitleGold);
         *timer = 1.0f;
     }
     if (*timer > 0.0f) {
@@ -3707,7 +3769,6 @@ void __cdecl Menu_UpdatePending(Menu* m, f32 dt)
 }
 RE_HOOK(0x00452895, Menu_UpdatePending);
 
-#define g_MenuTextColours ((const u8*)RE_ADDR(0x005F29C4))   // [0..2] selected pulse base colour; +4 (5f29c8) dimmed item colour
 
 static s16 ClampColour(s32 v)
 {
@@ -3725,9 +3786,9 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
     f32* phase = &m->phase;
     *phase = a * 2.0f + *phase;
     double bd = (double)b;
-    s16 r = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 20.0 + (double)g_MenuTextColours[0] - 20.0);
-    s16 g = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 55.0 + (double)g_MenuTextColours[1] - 55.0);
-    s16 bl = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 10.0 + (double)g_MenuTextColours[2]);
+    s16 r = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 20.0 + (double)g_TitleGold[0] - 20.0);
+    s16 g = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 55.0 + (double)g_TitleGold[1] - 55.0);
+    s16 bl = (s16)(s32)(crt_sin((double)(*phase * 3.1415927f + 3.1415927f)) * bd * 10.0 + (double)g_TitleGold[2]);
     u8 pulse[4] = {(u8)ClampColour(r), (u8)ClampColour(g), (u8)ClampColour(bl), 0};
     u8 flip = 0;
     f32 slide = 250.0f;
@@ -3739,7 +3800,7 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
         slide += 50.0f;
         flip = !flip;
         if (m->screen == 8) {
-            f32 v = (1.0f - Math_SmoothStep(RE_GLOBAL(0x006493E8, u8) ? 1.0f : b) / 1.75f) * 255.0f;
+            f32 v = (1.0f - Math_SmoothStep(g_BiographyTurning ? 1.0f : b) / 1.75f) * 255.0f;
             FontLayer* bl2 = Backdrop_GetLayer(g_TitleBackdrop);
             bl2->flags |= HALBMP_OWN_COLOUR;
             bl2->rgba[0] = (u8)(s32)v;
@@ -3751,11 +3812,11 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
     for (u16 i = 0; i < m->count; i++) {
         if (!(m->mask & (1u << i)))
             continue;
-        const u8* col = (const u8*)RE_ADDR(0x005F29C8);
+        const u8* col = g_TitleDarkGold;
         if (i == m->selected)
             col = pulse;
         if (m->kind[i] == 0)
-            col = g_MenuTextColours;
+            col = g_TitleGold;
         if (m->screen == 1 && m->selected == 0 && i == 1)
             col = pulse;
         Font_SetLayerColour(5, i, (u8*)col);
@@ -3779,13 +3840,13 @@ void __cdecl Menu_Update(Menu* m, f32 a, f32 b, s8 c, s8 d)
         hal_MemCopy(l10, l9, sizeof(FontLayer));
         l10->x = 5.0f * b + l9->x;
         l10->y = b * 5.0f + l9->y;
-        *(u32*)&l10->rgba = RE_GLOBAL(0x005F29B8, u32);
+        *(u32*)&l10->rgba = *(u32*)g_TitleBlack;
         FontLayer* l8 = Font_GetLayer(5, 8);
         FontLayer* sel = Font_GetLayer(5, m->selected);
         hal_MemCopy(l8, sel, sizeof(FontLayer));
         l8->x = sel->x + *shadow;
         l8->y = *shadow + sel->y;
-        *(u32*)&l8->rgba = RE_GLOBAL(0x005F29B8, u32);
+        *(u32*)&l8->rgba = *(u32*)g_TitleBlack;
     }
     FontLayer* sel = Font_GetLayer(5, m->selected);
     Font_SetLayerAlpha(5, 8, (s8)(s32)(85.0f * b * ((f32)sel->rgba[3] / 255.0f)));
@@ -3796,7 +3857,6 @@ RE_HOOK(0x004521D2, Menu_Update);
 
 RE_FUNC(0x00471CFC, ModelNamedObj*, __cdecl, Model_FindNamed2C, (void* inst, const char* name));
 RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s32 to));
-#define g_FrontendMaterial RE_GLOBAL(0x0064A974, u16)
 
 #if defined(RE_V10) || defined(RE_N64)
 // 1.0 only (00450154 and 0044ff52 there): models of the N64 title screen. 1.2 still has the code that draws them.
@@ -3807,9 +3867,9 @@ static void TitleText_LoadModel(void)
     g_HelmetInst = Model_CreateInst("helmet");
     FE_ASSERT((g_HelmetInst != NULL), "Helmet", "title.c", 0xc26);
     Model_SetDrawFlags(g_HelmetInst, NULL, 0x60000, 0);
-    ModelNode* node = (ModelNode*)Model_FindNode(g_HelmetInst, "layer_0", NULL);
-    FE_ASSERT(node != NULL, "tn", "title.c", 0xc2b);
-    node->objects->source->flags |= 0x800000;
+    ModelNode* tn = (ModelNode*)Model_FindNode(g_HelmetInst, "layer_0", NULL);
+    FE_ASSERT(tn != NULL, "tn", "title.c", 0xc2b);
+    tn->objects->source->flags |= 0x800000;
 }
 
 void __cdecl RebelLogo_Load(s8 a, s8 b);   // below
@@ -3830,19 +3890,19 @@ void __cdecl RebelLogo_Load(s8 a, s8 b)
 {
     Model_LoadPackage("gnrc_stuff/r_logo_ref", NULL, 0, 0);
     for (u8 i = 0; i < ((u8)a ? 3 : 1); i++) {
-        g_RebelLogoInst[i] = Model_CreateInst("r_logo_ref");
-        FE_ASSERT(g_RebelLogoInst[i] != NULL, "RebelLogo[i]", "title.c", 0xc0c);
-        Model_SetDrawFlags(g_RebelLogoInst[i], NULL, 0x460008, 0);
+        RebelLogo[i] = Model_CreateInst("r_logo_ref");
+        FE_ASSERT(RebelLogo[i] != NULL, "RebelLogo[i]", "title.c", 0xc0c);
+        Model_SetDrawFlags(RebelLogo[i], NULL, 0x460008, 0);
         if ((u8)a)
-            Model_SetDrawFlags(g_RebelLogoInst[i], NULL, 0x200000, 0);
+            Model_SetDrawFlags(RebelLogo[i], NULL, 0x200000, 0);
     }
     if ((u8)b) {
-        g_RebelFaceNode = Model_FindNamed2C(g_RebelLogoInst[0], "wnd_a");
-        FE_ASSERT(g_RebelFaceNode != NULL, "RebelRefFaceNode", "title.c", 0xc15);
-        g_RebelFaceNode->obj->flags = (g_RebelFaceNode->obj->flags & ~HALOBJ_CACHE) | 0x1000000;
-        Model_RemapMaterial(g_RebelFaceNode->obj, 0xffff, g_FrontendMaterial);
+        RebelRefFaceNode = Model_FindNamed2C(RebelLogo[0], "wnd_a");
+        FE_ASSERT(RebelRefFaceNode != NULL, "RebelRefFaceNode", "title.c", 0xc15);
+        RebelRefFaceNode->fn->flags = (RebelRefFaceNode->fn->flags & ~HALOBJ_CACHE) | 0x1000000;
+        Model_RemapMaterial(RebelRefFaceNode->fn, 0xffff, RefMat);
     } else {
-        g_RebelFaceNode = NULL;
+        RebelRefFaceNode = NULL;
     }
 }
 RE_HOOK(0x00457B6F, RebelLogo_Load);
@@ -3853,17 +3913,17 @@ RE_HOOK(0x00457B6F, RebelLogo_Load);
 void __cdecl Medal_LoadModel(void)
 {
     Model_LoadPackage("frontend/medal/medal", NULL, 0, 0);
-    g_MedalModel = Model_CreateInst("medal");
-    FE_ASSERT(g_MedalModel != NULL, "Medal", "title.c", 0x1606);
-    Model_SetDrawFlags(g_MedalModel, NULL, 0x1060000, 0);
+    Medal = Model_CreateInst("medal");
+    FE_ASSERT(Medal != NULL, "Medal", "title.c", 0x1606);
+    Model_SetDrawFlags(Medal, NULL, 0x1060000, 0);
     for (u8 i = 0; i < 3; i++) {
         char name[16];
         sprintf(name, "layer_%d", i);
-        ModelNode* node = (ModelNode*)Model_FindNode(g_MedalModel, name, NULL);
-        FE_ASSERT(node != NULL, "tn", "title.c", 0x160e);
-        g_MedalLayerObj[i] = (HalObject*)node->objects->source;
+        ModelNode* tn = (ModelNode*)Model_FindNode(Medal, name, NULL);
+        FE_ASSERT(tn != NULL, "tn", "title.c", 0x160e);
+        g_MedalLayerObj[i] = (HalObject*)tn->objects->source;
         g_MedalLayerObj[i]->flags &= ~HALOBJ_CACHE;
-        Model_RemapMaterial(g_MedalLayerObj[i], 0xffff, g_FrontendMaterial);
+        Model_RemapMaterial(g_MedalLayerObj[i], 0xffff, RefMat);
     }
     RebelLogo_Load(0, 1);
 }
@@ -3875,8 +3935,6 @@ RE_HOOK(0x00457A21, Medal_LoadModel);
 RE_VAR(0x006492E8, Menu, g_MenuLayout);
 RE_VAR_DEF(0x006492E8, 0xf8, Menu, g_MenuLayout);
 #define g_MenuLastItem  RE_GLOBAL(0x0064A470, s8)     // item to preselect on the difficulty-like screen (-1 none)
-#define g_language      RE_GLOBAL(0x00704226, u8)
-#define g_BiographyPage    RE_GLOBAL(0x00649804, s8)
 #define g_TitleIndex    RE_GLOBAL(0x00649854, u8)
 #define g_TitleNames(i) ((const char*)RE_IMAGE_PTR(RE_IMAGE(0x005F2F28, u32)[(i) * 2]))    // pairs: name, song
 #define g_TitleSongs(i) (RE_IMAGE(0x005F2F28, u32)[(i) * 2 + 1])
@@ -3901,7 +3959,7 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     m->yBase = 0x28;
     m->messageTime = 0.0f;
     m->message = NULL;
-    for (u8 k = 0; k < 8; k++) {
+    for (u8 k = 0; k < TITLE_MAX_ENTRIES; k++) {
         m->pos[k][0] = 0;
         m->pos[k][1] = 0;
         m->scale[k] = 1.0f;
@@ -3911,7 +3969,7 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     m->selected = 0;
     switch (a) {
     case 0:
-        m->title = (const char*)RE_ADDR(0x0064AAE0);
+        m->title = g_MenuEmpty(0);
         m->yBase = 0xa5;
         m->items[i] = TextRes_GetString(0xa2); m->kind[i] = 1; m->value[i] = 1; i++;
         m->items[i] = TextRes_GetString(0xa3); m->kind[i] = 1; m->value[i] = 2; i++;
@@ -3921,10 +3979,10 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     case 1:
         m->title = TextRes_GetString(0xa8);
         m->yBase = -0x23;
-        m->items[i] = (const char*)RE_ADDR(0x0064AAE4); m->kind[i] = 3; i++;
-        m->items[i] = (const char*)RE_ADDR(0x0064AAE8); m->kind[i] = 0; i++;
-        m->items[i] = (const char*)RE_ADDR(0x0064AAEC); m->kind[i] = 0; i++;
-        m->items[i] = (const char*)RE_ADDR(0x0064AAF0); m->kind[i] = 0; i++;
+        m->items[i] = g_MenuEmpty(1); m->kind[i] = 3; i++;
+        m->items[i] = g_MenuEmpty(2); m->kind[i] = 0; i++;
+        m->items[i] = g_MenuEmpty(3); m->kind[i] = 0; i++;
+        m->items[i] = g_MenuEmpty(4); m->kind[i] = 0; i++;
         m->items[i] = TextRes_GetString(0xa9); m->kind[i] = 9; i++;
         SaveSlots_GetSlotIndex(m);
         m->pos[2][0] = (s16)0xffba;
@@ -3946,7 +4004,7 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
             m->items[i] = TextRes_GetString(0xac); m->kind[i] = 1; m->value[i] = 8; i++;
             m->items[i] = TextRes_GetString(MENU_ROGUES_TEXT); m->kind[i] = 1; m->value[i] = 4; i++;
             m->items[i] = TextRes_GetString(0xb0); m->kind[i] = 1; m->value[i] = 7; i++;
-            m->items[i] = (const char*)RE_ADDR(0x0064AAF4); i++;
+            m->items[i] = g_MenuEmpty(5); i++;
             m->items[i] = TextRes_GetString(0xb1); m->kind[i] = 1; m->value[i] = 3; i++;
             m->items[i] = TextRes_GetString(0xb2); m->kind[i] = 1; m->value[i] = 6; i++;
             m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
@@ -3976,13 +4034,13 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->back = 2;
         m->title = TextRes_GetString(0xb1);
         i = Menu_FindItem(b, m, 3, i, 0);
-        const char* lang = TextRes_GetString(g_LanguageText[g_language]);
+        const char* lang = TextRes_GetString(g_LanguageText[g_GameInfo.language]);
         const char* label = TextRes_GetString(0xb5);
-        sprintf((char*)RE_ADDR(0x0064A9A8), "%s: %s", label, lang);
+        sprintf(g_MenuText, "%s: %s", label, lang);
         if (Frontend_IsLowMemory()) {
             m->items[i] = TextRes_GetString(0xb5); m->kind[i] = 1; m->value[i] = 9; i++;
         } else {
-            m->items[i] = (const char*)RE_ADDR(0x0064AAF8); i++;
+            m->items[i] = g_MenuEmpty(6); i++;
         }
         m->items[i] = TextRes_GetString(0xb6); m->kind[i] = 0xe; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
@@ -4009,8 +4067,8 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         break;
     case 5:
         m->back = 2;
-        Frontend_FormatTitle((char*)RE_ADDR(0x0064A9A8));
-        m->title = (const char*)RE_ADDR(0x0064A9A8);
+        Frontend_FormatTitle(g_MenuText);
+        m->title = g_MenuText;
         m->yBase = -0x5a;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
         m->pos[0][1] = 0x109;
@@ -4022,7 +4080,7 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->items[i] = TextRes_GetString(0xb8); m->kind[i] = 0x16; i++;
         m->items[i] = TextRes_GetString(0xb9); m->kind[i] = 0x17; i++;
         i = Menu_FindItem(b, m, 6, 3, 0);
-        m->items[i] = (const char*)RE_ADDR(0x0064AB04); i++;
+        m->items[i] = g_MenuEmpty(9); i++;
         m->items[i] = TextRes_GetString(0xb6); m->kind[i] = 0xf; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
         break;
@@ -4030,9 +4088,9 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->back = 2;
         m->title = TextRes_GetString(0xb0);
         m->yBase = -0x19;
-        m->items[i] = (const char*)RE_ADDR(0x005F4014); m->kind[i] = 0x14; i++;   // "12345678", reset to dashes
-        strcpy((char*)RE_ADDR(0x005F4014), (const char*)RE_ADDR(0x005F4020));
-        m->items[i] = (const char*)RE_ADDR(0x0064AB08); i++;
+        m->items[i] = g_PasscodeText; m->kind[i] = 0x14; i++;   // "12345678", reset to dashes
+        strcpy(g_PasscodeText, k_strPasscodeBlank);
+        m->items[i] = g_MenuEmpty(10); i++;
         m->items[i] = TextRes_GetString(0xbc); m->kind[i] = 0x12; i++;
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x13; i++;
         m->scale[0] = 1.4f;
@@ -4046,15 +4104,15 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->title = TextRes_GetString(g_BiographyDefs[d].title);
         m->yBase = -0x28;
         if (d > 0) {
-            m->items[i] = (const char*)RE_ADDR(0x005F400C); m->kind[i] = 7; i++;   // "<<<"
+            m->items[i] = k_strBiographyPrev; m->kind[i] = 7; i++;   // "<<<"
         } else {
-            m->items[i] = (const char*)RE_ADDR(0x0064AAFC); m->kind[i] = 0; i++;
+            m->items[i] = g_MenuEmpty(7); m->kind[i] = 0; i++;
         }
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 6; i++;
-        if ((s32)d < (s32)(Frontend_GetLastBiography(RE_GLOBAL(0x0070495F, u8)) & 0xff)) {
-            m->items[i] = (const char*)RE_ADDR(0x005F4010); m->kind[i] = 8; i++;   // ">>>"
+        if ((s32)d < (s32)(Frontend_GetLastBiography(g_HighestLevel) & 0xff)) {
+            m->items[i] = k_strBiographyNext; m->kind[i] = 8; i++;   // ">>>"
         } else {
-            m->items[i] = (const char*)RE_ADDR(0x0064AB00); m->kind[i] = 0; i++;
+            m->items[i] = g_MenuEmpty(8); m->kind[i] = 0; i++;
         }
         m->pos[0][0] = (s16)0xff60;
         m->pos[2][0] = 0xa0;
@@ -4083,8 +4141,8 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->back = 4;
         const char* t1 = TextRes_GetString(0xaf);
         const char* t2 = TextRes_GetString(0xaa);
-        sprintf((char*)RE_ADDR(0x00649280), "%s %s", t2, t1);
-        m->title = (const char*)RE_ADDR(0x00649280);
+        sprintf(g_EraseTitleText, "%s %s", t2, t1);
+        m->title = g_EraseTitleText;
         m->yBase = 0x55;
         m->items[i] = TextRes_GetString(0xbf); m->kind[i] = 0x1b; i++;
         m->items[i] = TextRes_GetString(0xc0); m->kind[i] = 1; m->value[i] = 4; i++;
@@ -4105,12 +4163,12 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->scale[2] = 0.9f;
         break;
     case 12:
-        m->title = (const char*)RE_ADDR(0x0064AB0C);
+        m->title = g_MenuEmpty(11);
         m->back = 0xb;
-        m->items[i] = (const char*)RE_ADDR(0x005F402C); m->kind[i] = 0x1c; i++;   // "<<<"
-        m->items[i] = (const char*)RE_ADDR(0x005F4030); m->kind[i] = 0x1e; i++;   // "MAY THE FORCE BE WITH YOU!!!!" buffer
-        m->items[i] = (const char*)RE_ADDR(0x005F4050); m->kind[i] = 0x1d; i++;   // ">>>"
-        strcpy((char*)RE_ADDR(0x005F4030), g_TitleNames(g_TitleIndex));
+        m->items[i] = k_strSongPrev; m->kind[i] = 0x1c; i++;   // "<<<"
+        m->items[i] = g_SongNameText; m->kind[i] = 0x1e; i++;   // "MAY THE FORCE BE WITH YOU!!!!" buffer
+        m->items[i] = k_strSongNext; m->kind[i] = 0x1d; i++;   // ">>>"
+        strcpy(g_SongNameText, g_TitleNames(g_TitleIndex));
         m->pos[0][0] = (s16)0xff0d;
         m->pos[0][1] = 0x7d;
         m->pos[1][1] = 0x59;
@@ -4122,12 +4180,12 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
         m->selected = 2;
         break;
     case 13:
-        m->title = (const char*)RE_ADDR(0x0064AB10);
+        m->title = g_MenuEmpty(12);
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 1; m->value[i] = 0xb; i++;
         break;
     }
     m->count = i;
-    FE_ASSERT(m->count <= 8, "i <= TITLE_MAX_ENTRIES", "title.c", 0xded);
+    FE_ASSERT(m->count <= TITLE_MAX_ENTRIES, "i <= TITLE_MAX_ENTRIES", "title.c", 0xded);
     m->mask = 0;
     for (u8 k = 0; k < m->count; k++)
         if (strlen(m->items[k]) != 0)
@@ -4142,7 +4200,7 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     s16 ty = (s16)(-0x48 - half + m->yBase + m->pos[8][1]);
     s16 tx = (s16)(m->pos[8][0] - 0x140);
     Font_SetText(5, (char*)m->title, 9, tx, ty);
-    Font_SetLayerColour(5, 9, (u8*)RE_ADDR(0x005F29C4));
+    Font_SetLayerColour(5, 9, g_TitleGold);
     FontLayer* l = Font_GetLayer(5, 9);
     *(u32*)&g_MenuLayout.titleX = *(u32*)&l->x;
     *(u32*)&g_MenuLayout.titleY = *(u32*)&l->y;
@@ -4174,12 +4232,12 @@ void __cdecl Ending_Run(u8 a)
     s32 group = 0;
     s32 song = 0;
     f32 prevT = 0.0f;
-    RE_GLOBAL(0x00649858, u8) = 0;
-    RE_GLOBAL(0x00649854, u8) = RE_GLOBAL(0x00649858, u8);
+    g_EndingSongIndex = 0;
+    g_TitleIndex = g_EndingSongIndex;
     Ending_LoadLevel();
     Ending_StartMusic();
-    const char* bgName = (RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_TEAM_PICTURE)) ? (const char*)RE_ADDR(0x005F4C30) : (const char*)RE_ADDR(0x005F4C38);
-    g_TitleBackdrop = Backdrop_Load((char*)bgName, 2, 0x40, 0x1e, NULL, g_GameThread);
+    const char* bgName = (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_TEAM_PICTURE)) ? k_strEndingTeam : k_strEndingMusic;
+    g_TitleBackdrop = Backdrop_Load((char*)bgName, 2, 0x40, 0x1e, NULL, g_GameThreadId);
     LayerPool_Add(g_FrontendPool2, Backdrop_GetLayer(g_TitleBackdrop), 0xa);
     LayerPool_SetVisible(g_FrontendPool2, Backdrop_GetLayer(g_TitleBackdrop), 1);
     Backdrop_SetPosition(g_TitleBackdrop, (s16)0xfec0, (s16)0xff6a);
@@ -4193,12 +4251,12 @@ void __cdecl Ending_Run(u8 a)
     LayerPool_Add(g_FrontendPool, sh, 0xf);
     Menu* menu = Menu_Build(0xb, a, 0);
     EndShuttle* shuttle = Ending_CreateShuttle();
-    RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(0x1d, 0x3b, Audio_GetSongData(0x3b), NULL);
+    g_TitleSongSeq = sndSeqPlay(0x1d, 0x3b, Audio_GetSongData(0x3b), NULL);
     Title_NoOp6();
     s32 pending = -1;
     s32 songState = 0;
     f32 t = 0.0f;
-    RE_GLOBAL(0x0064A978, f32) = 0.0f;
+    g_FrontendTimer = 0.0f;
     f32 fade = 1.0f;
     f32 delay = 1.0f;
     u8 songArmed = 0;
@@ -4211,7 +4269,7 @@ void __cdecl Ending_Run(u8 a)
         f32 dt = Frontend_GetFrameDelta();
         gsys_PollInput();
         Input_PollMenu();
-        RE_GLOBAL(0x0064A978, f32) = RE_GLOBAL(0x0064A978, f32) + dt;
+        g_FrontendTimer = g_FrontendTimer + dt;
         if (!bgDone) {
             double v = (double)dt * (double)3.0f + (double)bgFade;
             bgFade = (f32)v;
@@ -4238,7 +4296,7 @@ void __cdecl Ending_Run(u8 a)
             break;
         }
         case 1:
-            if (RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_TEAM_PICTURE)) {
+            if (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_TEAM_PICTURE)) {
                 if (Input_GetMenuKeys(a) & MENUKEYS_SKIP) {
                     sndFXStart(0x18, 0x6e, 0x40);
                     state = 3;
@@ -4292,12 +4350,12 @@ void __cdecl Ending_Run(u8 a)
                     switch (kind) {
                     case 1:
                         nextMenu = menu->value[menu->selected];
-                        if ((nextMenu == 0xc && !(RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_CONCERT_HALL))) ||
-                            (nextMenu == 0xd && !(RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_MOVIES)))) {
+                        if ((nextMenu == 0xc && !(g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CONCERT_HALL))) ||
+                            (nextMenu == 0xd && !(g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_MOVIES)))) {
                             sndFXStart(0x19, 0x64, 0x40);
                         } else if (nextMenu == 0xd) {
                             sndFXStart(0x18, 0x6e, 0x40);
-                            RE_GLOBAL(0x00704240, u32) |= GAMEF_ALL_CUTSCENES;
+                            g_GameInfo.flags |= GAMEF_ALL_CUTSCENES;
                             state = 3;
                         } else {
                             sndFXStart(0x18, 0x6e, 0x40);
@@ -4306,41 +4364,41 @@ void __cdecl Ending_Run(u8 a)
                         break;
                     case 2:
                         sndFXStart(0x44, 0x6e, 0x40);
-                        sndSeqVolume(0, 0x6d6, RE_GLOBAL(0x0064A47C, u32), 1);
+                        sndSeqVolume(0, 0x6d6, g_TitleSongSeq, 1);
                         hal_IsRenderReady();
                         state = 3;
                         break;
                     case 0x19:
                         sndFXStart(0x18, 0x6e, 0x40);
-                        sndSeqVolume(0, 0x3e8, RE_GLOBAL(0x0064A47C, u32), 1);
+                        sndSeqVolume(0, 0x3e8, g_TitleSongSeq, 1);
                         state = 3;
                         break;
                     case 0x1d:
                     case 0x1c:
                         sndFXStart(0x6d, 0x37, 0x40);
                         if (kind == 0x1d) {
-                            RE_GLOBAL(0x00649854, u8)++;
-                            if (*(const s8*)g_TitleNames(RE_GLOBAL(0x00649854, u8)) == 0)
-                                RE_GLOBAL(0x00649854, u8) = 0;
-                        } else if (RE_GLOBAL(0x00649854, u8) != 0) {
-                            RE_GLOBAL(0x00649854, u8)--;
+                            g_TitleIndex++;
+                            if (*(const s8*)g_TitleNames(g_TitleIndex) == 0)
+                                g_TitleIndex = 0;
+                        } else if (g_TitleIndex != 0) {
+                            g_TitleIndex--;
                         } else {
                             for (;;) {
-                                RE_GLOBAL(0x00649854, u8)++;
-                                if (*(const s8*)g_TitleNames(RE_GLOBAL(0x00649854, u8)) == 0) {
-                                    RE_GLOBAL(0x00649854, u8)--;
+                                g_TitleIndex++;
+                                if (*(const s8*)g_TitleNames(g_TitleIndex) == 0) {
+                                    g_TitleIndex--;
                                     break;
                                 }
                             }
                         }
-                        crt_strcpy((char*)menu->items[1], g_TitleNames(RE_GLOBAL(0x00649854, u8)));
+                        crt_strcpy((char*)menu->items[1], g_TitleNames(g_TitleIndex));
                         Menu_ShowItems(menu, 2, 0);
                         break;
                     case 0x1e:
                         sndFXStart(0x6d, 0x37, 0x40);
                         if (songState == 0) {
-                            pending = RE_GLOBAL(0x00649854, u8);
-                            RE_GLOBAL(0x00649858, u8) = (u8)pending;
+                            pending = g_TitleIndex;
+                            g_EndingSongIndex = (u8)pending;
                         }
                         break;
                     default:
@@ -4375,24 +4433,24 @@ void __cdecl Ending_Run(u8 a)
         switch (songState) {
         case 0:
             if (pending != -1) {
-                sndSeqVolume(0, 0x7d0, RE_GLOBAL(0x0064A47C, u32), 1);
+                sndSeqVolume(0, 0x7d0, g_TitleSongSeq, 1);
                 songState = 2;
             }
 #ifdef RE_V10
-            if (songArmed && !sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {   // the song has ended: start it again
-                sndSeqStop(RE_GLOBAL(0x0064A47C, u32));
-                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
+            if (songArmed && !sndSeqCheck(g_TitleSongSeq)) {   // the song has ended: start it again
+                sndSeqStop(g_TitleSongSeq);
+                g_TitleSongSeq = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
             }
 #endif
             break;
         case 2:
-            if (!sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
-                sndSeqStop(RE_GLOBAL(0x0064A47C, u32));
+            if (!sndSeqCheck(g_TitleSongSeq)) {
+                sndSeqStop(g_TitleSongSeq);
                 group = -1;
                 song = (s32)g_TitleSongs(pending);
                 for (u32 i = 0; i < 0x5e; i++) {
-                    if (*(u16*)(RE_ADDR(0x005F3118) + i * 4) == (u32)song) {
-                        group = *(u16*)(RE_ADDR(0x005F311A) + i * 4);
+                    if (*(u16*)((u8*)k_SongGroups + i * 4) == (u32)song) {
+                        group = *(u16*)((u8*)&k_SongGroups[1] + i * 4);
                         break;
                     }
                 }
@@ -4400,17 +4458,17 @@ void __cdecl Ending_Run(u8 a)
                 Audio_FreeSong(-1);
                 sndPopGroup();
                 Audio_PushGroup((u16)group);
-                Audio_LoadSong(g_GameThread, song);
-                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
-                sndSeqVolume(0x78, 0xa, RE_GLOBAL(0x0064A47C, u32), 0);
+                Audio_LoadSong(g_GameThreadId, song);
+                g_TitleSongSeq = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
+                sndSeqVolume(0x78, 0xa, g_TitleSongSeq, 0);
                 pending = -1;
                 songState = 0;
             }
             break;
         case 1:
-            if (gsys_GetMsg(g_GameThread) != NULL) {
-                RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
-                sndSeqVolume(0x78, 0xa, RE_GLOBAL(0x0064A47C, u32), 0);
+            if (gsys_GetMsg(g_GameThreadId) != NULL) {
+                g_TitleSongSeq = sndSeqPlay((u16)group, (u16)song, Audio_GetSongData(song), NULL);
+                sndSeqVolume(0x78, 0xa, g_TitleSongSeq, 0);
                 pending = -1;
                 songState = 0;
             }
@@ -4419,16 +4477,16 @@ void __cdecl Ending_Run(u8 a)
             break;
         }
         u8 changed = (t == prevT) ? 0 : 1;
-        f32 menuT = (RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_TEAM_PICTURE)) ? 0.0f : t;
+        f32 menuT = (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_TEAM_PICTURE)) ? 0.0f : t;
         Menu_Update(menu, dt, menuT, (s8)changed, 1);
-        if (menu->screen == 0xc && menu->selected != 1 && RE_GLOBAL(0x00649858, u8) == RE_GLOBAL(0x00649854, u8)) {
-            double d0 = (double)(f32)RE_GLOBAL(0x005F29BC, u8) - (double)10.0f;
+        if (menu->screen == 0xc && menu->selected != 1 && g_EndingSongIndex == g_TitleIndex) {
+            double d0 = (double)(f32)g_TitlePale[0] - (double)10.0f;
             double sv = crt_sin((double)menu->phase * (double)3.1415927f + (double)3.1415927f);
             s16 c0 = (s16)(s32)(sv * 10.0 + d0 - 10.0);
-            double d1 = (double)(f32)RE_GLOBAL(0x005F29BD, u8) - (double)10.0f;
+            double d1 = (double)(f32)g_TitlePale[1] - (double)10.0f;
             sv = crt_sin((double)menu->phase * (double)3.1415927f + (double)3.1415927f);
             s16 c1 = (s16)(s32)(sv * 10.0 + d1 - 10.0);
-            double d2 = (double)(f32)RE_GLOBAL(0x005F29BE, u8) - (double)10.0f;
+            double d2 = (double)(f32)g_TitlePale[2] - (double)10.0f;
             sv = crt_sin((double)menu->phase * (double)3.1415927f + (double)3.1415927f);
             s16 c2 = (s16)(s32)(sv * 25.0 + d2 - 25.0);
             c0 = c0 < 0 ? 0 : (c0 > 0xff ? 0xff : c0);
@@ -4444,17 +4502,17 @@ void __cdecl Ending_Run(u8 a)
             g_MedalShadow2Layer->y = -128.0f * g_MedalShadow2Layer->scaleY;
         }
         LayerPool_SetVisible(g_FrontendPool, g_MedalShadow2Layer, fade > 0.05f);
-        if (!songArmed && !sndSeqCheck(RE_GLOBAL(0x0064A47C, u32))) {
+        if (!songArmed && !sndSeqCheck(g_TitleSongSeq)) {
             double v = (double)delay - (double)dt;
             delay = (f32)v;
             if (v < 0.0) {
                 pending = 0;
-                if (RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_TEAM_PICTURE))
+                if (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_TEAM_PICTURE))
                     pending = 0x12;
                 songArmed = 1;
             }
         }
-        if (!(RE_GLOBAL(0x00704248, u32) & CHEAT_BIT(CHEAT_TEAM_PICTURE))) {
+        if (!(g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_TEAM_PICTURE))) {
             Ending_UpdateShuttle(&g_TitleView, shuttle, 1.0f - fade, dt);
             HalNode* sceneNode = &g_EndingNode;
             sceneNode->next = g_TitleView.root;
@@ -4512,14 +4570,14 @@ void __cdecl Title_CreateLayer(HalView* view, f32 b, f32 c, f32 d)
     for (u8 i = 0; i < 5; i++) {
         char name[16];
         crt_sprintf(name, "layer_%d", 4 - i);
-        HalNode* node = (HalNode*)Model_FindNode(g_ControllerInst, name, NULL);
-        FE_ASSERT(node != NULL, "tn", "title.c", 0xc7a);
-        memcpy(&node->local, &m, 0x30);
-        node->next = view->root;
-        if (node->next != NULL)
-            node->next->prev = node;
-        node->prev = NULL;
-        view->root = node;
+        HalNode* tn = (HalNode*)Model_FindNode(g_ControllerInst, name, NULL);
+        FE_ASSERT(tn != NULL, "tn", "title.c", 0xc7a);
+        memcpy(&tn->local, &m, 0x30);
+        tn->next = view->root;
+        if (tn->next != NULL)
+            tn->next->prev = tn;
+        tn->prev = NULL;
+        view->root = tn;
     }
 }
 RE_HOOK(0x004503E5, Title_CreateLayer);
@@ -4544,7 +4602,7 @@ void __cdecl Title_UpdateLogoFade(HalView* view, f32 t)
             continue;
         f32 x = (f32)(((f32)s->x + 128.0f) * 0.0352f);
         f32 y = (f32)(((f32)s->y + 160.0f) * 0.02842f - 2.3f);
-        HalNode* node = (HalNode*)((ModelInst*)g_RebelLogoInst[i])->nodes;
+        HalNode* node = (HalNode*)((ModelInst*)RebelLogo[i])->nodes;
         HalMatrix* m = &node->local;
         hal_MtxSetScale(m, scale, scale, scale);
         hal_MtxRotateX(m, 180.0f);
@@ -4570,7 +4628,7 @@ void __cdecl Shadow_Create(LayerPool* pool, Backdrop* b, f32 y, u8 flag);       
 void __cdecl Shadow_Update(LayerPool* pool, void* a, Backdrop* b, f32 t);                                  // backdrop.c
 void __cdecl Backdrop_Reload(Backdrop* b, char* name, u32 threadId);                                       // backdrop.c
 void __cdecl Save_LoadSlot(u8 slot);                                                                       // load_save.c
-void __cdecl Save_NewGame(const char* pilotName, u8 slot);                                                 // load_save.c
+void __cdecl Save_NewGame(const char* player_name, u8 slot);                                               // load_save.c
 void __cdecl Settings_DefaultCheatFlags(void);                                                             // load_save.c
 void __cdecl Settings_DefaultVolume(void);                                                                 // load_save.c
 void __cdecl Settings_ApplyAudio(void);                                                                    // load_save.c
@@ -4579,7 +4637,6 @@ HighScoreRecord* __cdecl HighScores_GetTable(void);                             
 SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume);                                     // queue.c
 void __cdecl TextRes_Free(void);                                                                           // TextResource.c
 void __cdecl TextRes_LoadGame(const char* fileName);                                                       // TextResource.c
-#define g_language RE_GLOBAL(0x00704226, u8)
 
 // ---------------------------------------------------------------------------------------------
 // 0044aea0 Title_Run: the title screen / main menu / pilot slot state machine.
@@ -4688,40 +4745,40 @@ void __cdecl Title_Run(u8 a, u8 b)
     crt_strcpy(name, "title");
     if (b != 0)
         crt_sprintf(name, "back%d", (s32)bgIndex + 1);
-    g_TitleBackdrop = Backdrop_Load(name, 2, 0x40, 0x20, NULL, g_GameThread);
+    g_TitleBackdrop = Backdrop_Load(name, 2, 0x40, 0x20, NULL, g_GameThreadId);
     Backdrop_SetPosition(g_TitleBackdrop, (s16)-0x140, (s16)-0xf0);
     Title_CreateLogo();
     if (b != 0xb)
-        RE_GLOBAL(0x0064A47C, u32) = sndSeqPlay(1, 1, Audio_GetSongData(1), NULL);
+        g_TitleSongSeq = sndSeqPlay(1, 1, Audio_GetSongData(1), NULL);
     state = 0;
     menu = Menu_Build(0, a, b);
     menuT = 0.0f;
     carPos = 0.0f;
     carVel = 0.0f;
-    TR_VB(RE_ADDR(0x0064A9C8)) = 0;
-    TR_VB(RE_ADDR(0x00649800)) = 0;
-    RE_GLOBAL(0x0064A9CC, u8) = 0;
-    RE_GLOBAL(0x00649C6C, u8) = 0;
-    TR_VB(RE_ADDR(0x0064A978)) = 0;
+    TR_VB(&g_CardScroll) = 0;
+    TR_VB(&g_CardSpeed) = 0;
+    g_CardSel = 0;
+    g_CardTurn = 0;
+    TR_VB(&g_FrontendTimer) = 0;
     carTitleSet = 0;
-    TR_VB(RE_ADDR(0x00649C68)) = 0x3f800000;
-    TR_VB(RE_ADDR(0x00649C60)) = 0;
-    TR_VB(RE_ADDR(0x0064A95C)) = 0;
+    TR_VB(&g_CardTextFade) = 0x3f800000;
+    TR_VB(&g_HsFade) = 0;
+    TR_VB(&g_HsFadeSpeed) = 0;
     langTimer = 30.0f;
     dt = 0.0f;
     TR_BITS(lb8) = 0x41ba2c71;
-    RE_GLOBAL(0x00649850, u8) = 0;
-    RE_GLOBAL(0x006493E8, u8) = 0;
-    RE_GLOBAL(0x00649C64, u8) = 0;
-    TR_VB(RE_ADDR(0x006497FC)) = 0;
+    g_KeepBackdrop = 0;
+    g_BiographyTurning = 0;
+    g_SpeechMuted = 0;
+    TR_VB(&g_LettersIn) = 0;
     bgFade = 0.0f;
     bgDone = 0;
     passLeave = 0;
     passLeaveFlag = 0;
     if (b & 4) {
         passState = Passcode_Reset();
-        TR_VB(RE_ADDR(0x00649C60)) = 0;
-        TR_VB(RE_ADDR(0x0064A95C)) = 0x3f800000;
+        TR_VB(&g_HsFade) = 0;
+        TR_VB(&g_HsFadeSpeed) = 0x3f800000;
         Menu_Reset(menu);
         Menu_Build(4, a, b);
         Menu_Update(menu, dt, 0.0f, 1, 1);
@@ -4735,7 +4792,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         state = 0;
     }
     if (b & 0x10) {
-        Backdrop_Reload(g_TitleSheetBackdrop, "back1", g_GameThread);
+        Backdrop_Reload(g_TitleSheetBackdrop, "back1", g_GameThreadId);
         leaveToMenu = 0;
         infoStage = 0;
         nextScreen = 8;
@@ -4749,7 +4806,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         dt = Frontend_GetFrameDelta();
         gsys_PollInput();
         Input_PollMenu();
-        TR_VF(RE_ADDR(0x0064A978)) = (f32)((double)dt * (double)30.0f + (double)TR_VF(RE_ADDR(0x0064A978)));
+        TR_VF(&g_FrontendTimer) = (f32)((double)dt * (double)30.0f + (double)TR_VF(&g_FrontendTimer));
         crt_rand();
         if (bgDone == 0) {                                 // the backdrop fades in
             s = (double)dt * (double)3.0f + (double)bgFade;
@@ -4802,7 +4859,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             s = (double)langTimer - (double)dt;
             langTimer = (f32)s;
             if (!(s >= 0.0)) {
-                g_language = 0;
+                g_GameInfo.language = 0;
                 goto L0a62;
             }
         }
@@ -4821,7 +4878,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             menu->selected++;
             if (menu->selected == menu->count)
                 menu->selected = 0;
-            if (RE_GLOBAL(0x00649C64, u8) != 0 && menu->kind[menu->selected] == 5 &&
+            if (g_SpeechMuted != 0 && menu->kind[menu->selected] == 5 &&
                 TR_TBL5(menu->value[menu->selected])->global != 0 &&
                 TR_TBL5(menu->value[menu->selected])->bit == 4)
                 goto L07ae;
@@ -4834,7 +4891,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             menu->selected--;
             if (menu->selected == 0xff)
                 menu->selected = (u8)(menu->count - 1);
-            if (RE_GLOBAL(0x00649C64, u8) != 0 && menu->kind[menu->selected] == 5 &&
+            if (g_SpeechMuted != 0 && menu->kind[menu->selected] == 5 &&
                 TR_TBL5(menu->value[menu->selected])->global != 0 &&
                 TR_TBL5(menu->value[menu->selected])->bit == 4)
                 goto L08cb;
@@ -4869,32 +4926,32 @@ void __cdecl Title_Run(u8 a, u8 b)
             sndFXStart(0x18, 0x6e, 0x40);
             nextScreen = (u8)menu->value[menu->selected];
             if (nextScreen == 8) {
-                RE_GLOBAL(0x0064A470, u8) = 0xff;
-                RE_GLOBAL(0x00649804, u8) = 0;
+                g_MenuLastItem = -1;
+                g_BiographyPage = 0;
             }
             goto L0b87;
         case 2:                                            // start: fade out
         L0d35:;
             if (!(Fade_IsActive() & 0xff)) {
                 Fade_Begin(g_FrontendPool2, &g_TitleView, 16.0f);
-                sndSeqVolume(0, 0x190, RE_GLOBAL(0x0064A47C, u32), 1);
+                sndSeqVolume(0, 0x190, g_TitleSongSeq, 1);
                 state = 3;
             }
             goto L127b;
         case 3:                                            // pilot slot: new pilot or load
-            if (SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->save == NULL) {
+            if (SLOT((s8)g_CardSel)->SavedGame == NULL) {
                 sndFXStart(0x7b, 0x3c, 0x40);
                 nameLen = 0;
-                TR_VB(RE_ADDR(0x0064AAC4)) = 0x3f800000;
+                TR_VB(&g_SlotFade) = 0x3f800000;
                 newStage = 0;
                 TitleText_Start(g_TitleText, 0.649999976f, -14.0f);
                 Menu_SetPending(menu, TextRes_GetString(0xab));
-                TR_VB(RE_ADDR(0x006497FC)) = 0;
+                TR_VB(&g_LettersIn) = 0;
                 state = 7;
                 goto L127b;
             }
             sndFXStart(0x18, 0x5f, 0x40);
-            Save_LoadSlot(RE_GLOBAL(0x0064A9CC, u8));
+            Save_LoadSlot(g_CardSel);
             slotUsed = 1;
         L0d18:;
             TR_BITS(slotFade) = 0x3f800000;
@@ -4909,7 +4966,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             infoKey = menu->kind[menu->selected];
             goto L127b;
         case 9:                                            // erase pilot
-            if (SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->save == NULL) {
+            if (SLOT((s8)g_CardSel)->SavedGame == NULL) {
                 sndFXStart(0x19, 0x64, 0x40);
                 goto L127b;
             }
@@ -4920,13 +4977,13 @@ void __cdecl Title_Run(u8 a, u8 b)
             goto L127b;
         case 0xb:                                          // new pilot name entered
             sndFXStart(0x18, 0x5f, 0x40);
-            Save_NewGame((char*)menu->items[0], RE_GLOBAL(0x0064A9CC, u8));
+            Save_NewGame((char*)menu->items[0], g_CardSel);
             slotUsed = 0;
             goto L0d18;
         case 0xc:                                          // erase: clear the name, fade the card
             sndFXStart(0x19, 0x64, 0x40);
-            crt_strcpy(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->name, "---");
-            RE_GLOBAL(0x0064AACC, u8) = 0;
+            crt_strcpy(SLOT((s8)g_CardSel)->name, "---");
+            g_SlotMenuSet = 0;
             eraseStage = 1;
             TR_BITS(eraseFade) = 0;
             state = 9;
@@ -4945,11 +5002,11 @@ void __cdecl Title_Run(u8 a, u8 b)
         case 0x10:                                         // confirm the reset
             switch (resetKind) {
             case 0: {
-                u8 keep = (u8)(RE_GLOBAL(0x00704240, u32) & GAMEF_MONO);
+                u8 keep = (u8)(g_GameInfo.flags & GAMEF_MONO);
                 Settings_DefaultCheatFlags();
                 Settings_Store();
                 if (keep != 0)
-                    RE_GLOBAL(0x00704240, u8) |= GAMEF_MONO;
+                    g_GameInfo.flags |= GAMEF_MONO;
                 Settings_ApplyAudio();
                 break;
             }
@@ -4997,10 +5054,10 @@ void __cdecl Title_Run(u8 a, u8 b)
         case 0x18:                                         // language
             sndFXStart(0x18, 0x6e, 0x40);
             TextRes_Free();
-            g_language = (u8)menu->value[menu->selected];
+            g_GameInfo.language = (u8)menu->value[menu->selected];
             TextRes_LoadGame("front_TXT");
-            if (g_language != 0)
-                RE_GLOBAL(0x00704240, u32) &= ~GAMEF_NO_SUBTITLES;
+            if (g_GameInfo.language != 0)
+                g_GameInfo.flags &= ~GAMEF_NO_SUBTITLES;
             goto L0a98;
         case 0x19:
             sndFXStart(0x6d, 0x64, 0x40);
@@ -5011,7 +5068,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         L0c49:;
             sndFXStart(0x18, 0x5f, 0x40);
             b |= 2;
-            RE_GLOBAL(0x00704240, u32) |= GAMEF_ENDING;
+            g_GameInfo.flags |= GAMEF_ENDING;
             goto L0b87;
         case 0x1b:
             sndFXStart(0x18, 0x5f, 0x40);
@@ -5023,14 +5080,14 @@ void __cdecl Title_Run(u8 a, u8 b)
             goto L127b;
         }
     L0b87:;                                            // switch to screen `nextScreen`: new backdrop name
-        if (RE_GLOBAL(0x00649850, u8) == 0)
+        if (g_KeepBackdrop == 0)
             bgIndex = (u8)(((u32)bgIndex + (crt_rand() & 3) + 1) % 7);
         crt_sprintf(name, "back%d", (s32)bgIndex + 1);
         if (nextScreen == 0)
             crt_strcpy(name, "title");
         if (b & 2)
             crt_strcpy(name, "black");
-        if (RE_GLOBAL(0x00649850, u8) == 0)
+        if (g_KeepBackdrop == 0)
             Backdrop_ReloadMasked(g_TitleSheetBackdrop, name);
         state = 1;
         goto L127b;
@@ -5038,9 +5095,9 @@ void __cdecl Title_Run(u8 a, u8 b)
         {
             u16 row = (u16)menu->value[menu->selected];
             if (TR_TBL5(row)->global != 1)
-                RE_ARRAY(0x0070423C, u32)[a] ^= 1u << (u8)(TR_TBL5(row)->bit & 0xff);
+                g_PlayerCtrlFlags[a] ^= 1u << (u8)(TR_TBL5(row)->bit & 0xff);
             else
-                RE_GLOBAL(0x00704240, u32) ^= 1u << (u8)(TR_TBL5(row)->bit & 0xff);
+                g_GameInfo.flags ^= 1u << (u8)(TR_TBL5(row)->bit & 0xff);
         }
         sndFXStart(0x6a, 0x64, 0x40);
         Menu_SetItemStates(menu, a);
@@ -5063,7 +5120,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         }
         {
             u8 clr;
-            if ((Frontend_ClearByte(&clr) & 0xff) == 0 && RE_GLOBAL(0x00649850, u8) == 0)
+            if ((Frontend_ClearByte(&clr) & 0xff) == 0 && g_KeepBackdrop == 0)
                 goto L372b;
         }
         {
@@ -5073,19 +5130,19 @@ void __cdecl Title_Run(u8 a, u8 b)
             Star_Init(star, r, g2, g1);
         }
         if (b & 2)
-            sndSeqVolume(0, 0x1f4, RE_GLOBAL(0x0064A47C, u32), 1);
+            sndSeqVolume(0, 0x1f4, g_TitleSongSeq, 1);
         state = 2;
         goto L372b;
 
         // ---- state 2: star field; when it ends go to the screen picked in `nextScreen` ----
     L1387:;
-        if (!(Star_Update(star, dt) & 0xff) && RE_GLOBAL(0x00649850, u8) == 0)
+        if (!(Star_Update(star, dt) & 0xff) && g_KeepBackdrop == 0)
             goto L372b;
         if (b & 2) {
             quit = 1;
             goto L372b;
         }
-        RE_GLOBAL(0x00649850, u8) = 0;
+        g_KeepBackdrop = 0;
         switch (nextScreen) {
         case 0:
             TR_BITS(lb8) = 0x41ba2c71;
@@ -5093,13 +5150,13 @@ void __cdecl Title_Run(u8 a, u8 b)
             break;
         case 1:
             SaveSlots_Load();
-            TR_VB(RE_ADDR(0x0064A9C8)) = 0;
+            TR_VB(&g_CardScroll) = 0;
             state = 6;
             break;
         case 4:
             passState = Passcode_Reset();
-            TR_VB(RE_ADDR(0x00649C60)) = 0;
-            TR_VB(RE_ADDR(0x0064A95C)) = 0x3f800000;
+            TR_VB(&g_HsFade) = 0;
+            TR_VB(&g_HsFadeSpeed) = 0x3f800000;
             passLeave = 0;
             if (passLeaveFlag != 0) {
                 b |= 2;
@@ -5161,8 +5218,8 @@ void __cdecl Title_Run(u8 a, u8 b)
             }
             if (carTitleSet == 0) {
                 if ((carPos > 0.5f && carVel > 0.0f) || (!(carPos >= 0.5f) && !(carVel >= 0.0f))) {
-                    Frontend_FormatTitle((char*)RE_ADDR(0x0064A9A8));
-                    menu->title = (const char*)RE_ADDR(0x0064A9A8);
+                    Frontend_FormatTitle(g_MenuText);
+                    menu->title = g_MenuText;
                     Font_SetText(5, (char*)menu->title, 9, (s16)(menu->pos[8][0] - 0x140),
                                  (s16)(-0x48 - (s32)(menu->count * 0x24) / 2 + menu->yBase + menu->pos[8][1]));
                     menu->shadow = 0.0f;
@@ -5195,7 +5252,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         FontGlow_Update(g_TitleInfoGlow, dt);
         if (infoStage >= 2) {
             Font_SetText(8, (char*)TextRes_GetString(0xad), 1, (s16)-0x140, 0xd2);
-            Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29BC));
+            Font_SetLayerColour(8, 1, g_TitlePale);
             Font_CentreLayer(8, 1, 1.0f);
             if (infoStage == 4)
                 tF = (f32)(1.0 - (double)infoFade);
@@ -5205,7 +5262,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         }
         switch (infoStage) {
         case 0: {
-            const BiographyDef* row = &g_BiographyDefs[(s8)RE_GLOBAL(0x00649804, u8)];
+            const BiographyDef* row = &g_BiographyDefs[(s8)*(u8*)&g_BiographyPage];
             layer = Backdrop_GetLayer(g_TitlePanelBackdrop);
             layer->cols = (u16)((s32)row->width / 64);
             layer->rows = (u16)((s32)row->height / 32);
@@ -5214,14 +5271,14 @@ void __cdecl Title_Run(u8 a, u8 b)
             Backdrop_CopyTileIds(g_TitlePanelBackdrop, g_TitleSheetBackdrop, 0);
             Backdrop_ReloadMasked(g_TitlePanelBackdrop, (char*)RE_IMAGE_PTR(row->picture));
             Backdrop_SetPosition(g_TitlePanelBackdrop, (s16)(row->x - 0x140), (s16)(row->y - 0xf0));
-            sndSeqVolume(0x3c, 0x1f4, RE_GLOBAL(0x0064A47C, u32), 0);
+            sndSeqVolume(0x3c, 0x1f4, g_TitleSongSeq, 0);
             infoStage = 1;
             break;
         }
         case 1: {
             u8 clr;
             if (Frontend_ClearByte(&clr) & 0xff) {
-                const BiographyDef* row = &g_BiographyDefs[(s8)RE_GLOBAL(0x00649804, u8)];
+                const BiographyDef* row = &g_BiographyDefs[(s8)*(u8*)&g_BiographyPage];
                 g_TitleSpeechQueue = SpeechQueue_Create((s16*)row->speech, 0.7f, 0x7d);
                 Font_SetLayoutMode(0xd, 0, 0x221);
                 FontGlow_Start(g_TitleInfoGlow, (char*)TextRes_GetString(row->text), 8);
@@ -5253,23 +5310,23 @@ void __cdecl Title_Run(u8 a, u8 b)
             case 6:
                 leaveToMenu = 1;
                 infoKey = 0;
-                RE_GLOBAL(0x006493E8, u8) = 0;
+                g_BiographyTurning = 0;
                 sndFXStart(0x6d, 0x64, 0x40);
                 if (b & 0x10)
                     b |= 2;
                 goto L1c73;
             case 8:
-                RE_GLOBAL(0x00649850, u8) = 1;
-                RE_GLOBAL(0x006493E8, u8) = 1;
-                RE_GLOBAL(0x0064A470, u8) = 2;
-                RE_GLOBAL(0x00649804, u8)++;
+                g_KeepBackdrop = 1;
+                g_BiographyTurning = 1;
+                g_MenuLastItem = 2;
+                g_BiographyPage++;
                 sndFXStart(0x18, 0x6e, 0x40);
                 goto L1c73;
             case 7:
-                RE_GLOBAL(0x00649850, u8) = 1;
-                RE_GLOBAL(0x006493E8, u8) = 1;
-                RE_GLOBAL(0x0064A470, u8) = 0;
-                RE_GLOBAL(0x00649804, u8)--;
+                g_KeepBackdrop = 1;
+                g_BiographyTurning = 1;
+                g_MenuLastItem = 0;
+                g_BiographyPage--;
                 sndFXStart(0x18, 0x6e, 0x40);
             L1c73:;
                 FontGlow_StartErase(g_TitleInfoGlow);
@@ -5306,38 +5363,38 @@ void __cdecl Title_Run(u8 a, u8 b)
         // ---- state 6: pilot slots (three cards, left / right scroll) ----
     L1d7f:;
         SaveSlots_UpdateScroll(menu, dt);
-        if (!(TR_VF(RE_ADDR(0x00649800)) < 0.0f || TR_VF(RE_ADDR(0x00649800)) > 0.0f)) {
+        if (!(TR_VF(&g_CardSpeed) < 0.0f || TR_VF(&g_CardSpeed) > 0.0f)) {
             if (Input_GetMenuKeys(a) & MENUKEYS_RIGHT) {
                 sndFXStart(0x17, 0x7f, 0x40);
-                TR_VF(RE_ADDR(0x0064A9C8)) = (f32)(1.0 - (double)dt);
-                TR_VB(RE_ADDR(0x00649800)) = 0xbf800000;
-                RE_GLOBAL(0x00649C6C, u8)--;
-                if ((s8)RE_GLOBAL(0x00649C6C, u8) < 0)
-                    RE_GLOBAL(0x00649C6C, u8) = 2;
-                RE_GLOBAL(0x0064A968, u8) = 0;
+                TR_VF(&g_CardScroll) = (f32)(1.0 - (double)dt);
+                TR_VB(&g_CardSpeed) = 0xbf800000;
+                g_CardTurn--;
+                if ((s8)g_CardTurn < 0)
+                    g_CardTurn = 2;
+                g_CardTextsSet = 0;
             }
             if (Input_GetMenuKeys(a) & MENUKEYS_LEFT) {
                 sndFXStart(0x17, 0x7f, 0x40);
-                TR_VB(RE_ADDR(0x00649800)) = 0x3f800000;
-                RE_GLOBAL(0x00649C6C, u8)++;
-                if ((s8)RE_GLOBAL(0x00649C6C, u8) == 3)
-                    RE_GLOBAL(0x00649C6C, u8) = 0;
-                RE_GLOBAL(0x0064A968, u8) = 0;
+                TR_VB(&g_CardSpeed) = 0x3f800000;
+                g_CardTurn++;
+                if ((s8)g_CardTurn == 3)
+                    g_CardTurn = 0;
+                g_CardTextsSet = 0;
             }
         }
         {
-            volatile f32 fm = (f32)crt_fmod((double)TR_VF(RE_ADDR(0x0064A9C8)), 1.0);
+            volatile f32 fm = (f32)crt_fmod((double)TR_VF(&g_CardScroll), 1.0);
             f32 ss = Math_SmoothStep(fm);
-            s32 cur = (s8)RE_GLOBAL(0x00649C6C, u8);
+            s32 cur = (s8)g_CardTurn;
             SaveSlots_Update((f32)((double)ss / (double)3.0f + (double)cur / (double)3.0f));
         }
         Input_ClearMenuBits(a, 0xc00300);
-        if ((TR_VF(RE_ADDR(0x0064A9C8)) < 0.0f || TR_VF(RE_ADDR(0x0064A9C8)) > 0.0f) && TR_VB(RE_ADDR(0x0064A9C8)) != 0x3f800000) {
+        if ((TR_VF(&g_CardScroll) < 0.0f || TR_VF(&g_CardScroll) > 0.0f) && TR_VB(&g_CardScroll) != 0x3f800000) {
             Input_ClearMenuBits(a, 0x9000);
             Input_ClearMenuBits(a, 0xf00);
             Input_ClearMenuBits(a, 0xf00000);
         }
-        if (g_SaveCards[0].isLoaded == 0 || g_SaveCards[1].isLoaded == 0 || g_SaveCards[2].isLoaded == 0) {
+        if (Slot[0].isLoaded == 0 || Slot[1].isLoaded == 0 || Slot[2].isLoaded == 0) {
             Input_ClearMenuBits(a, 0x4000);
             goto L0729;
         }
@@ -5352,33 +5409,33 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 7: new pilot: slide the card in, then the name letter wheel ----
     L1f92:;
-        if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f) {
-            s = (double)TR_VF(RE_ADDR(0x0064AAC4)) - (double)dt;
-            TR_VF(RE_ADDR(0x0064AAC4)) = (f32)s;
+        if (TR_VF(&g_SlotFade) > 0.0f) {
+            s = (double)TR_VF(&g_SlotFade) - (double)dt;
+            TR_VF(&g_SlotFade) = (f32)s;
             if (!(s >= 0.0))
-                TR_VB(RE_ADDR(0x0064AAC4)) = 0;
+                TR_VB(&g_SlotFade) = 0;
         }
-        if (TR_VF(RE_ADDR(0x0064AAC4)) >= 0.5f)
-            tF = TR_VF(RE_ADDR(0x0064AAC4));
+        if (TR_VF(&g_SlotFade) >= 0.5f)
+            tF = TR_VF(&g_SlotFade);
         else
             tF = 0.5f;
         yF = tF;                                           // l10c
         yF = (f32)(((double)yF - (double)0.5f) * (double)2.0f);
         SaveSlots_SetColours(yF, 1, 1, 0, 0);
-        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)g_CardSel));
         switch (newStage) {
         case 0:
             layer->flags |= HALBMP_TRANSLUCENT;
-            layer->rgba[3] = (u8)TR_FTOL((double)TR_VF(RE_ADDR(0x0064AAC4)) * (double)255.0f);
-            if (!(TR_VF(RE_ADDR(0x0064AAC4)) < 0.0f || TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f)) {
+            layer->rgba[3] = (u8)TR_FTOL((double)TR_VF(&g_SlotFade) * (double)255.0f);
+            if (!(TR_VF(&g_SlotFade) < 0.0f || TR_VF(&g_SlotFade) > 0.0f)) {
                 LayerPool_SetVisible(g_FrontendPool, layer, 0);
-                SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), "level0");
+                SaveSlots_Select(g_CardSel, "level0");
                 newStage = 1;
             }
             break;
         case 1:
-            if (SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->isLoaded != 0 &&
-                !(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->fade < 1.0f || SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->fade > 1.0f))
+            if (SLOT((s8)g_CardSel)->isLoaded != 0 &&
+                !(SLOT((s8)g_CardSel)->fade < 1.0f || SLOT((s8)g_CardSel)->fade > 1.0f))
                 newStage = 2;
             break;
         case 2:
@@ -5390,13 +5447,13 @@ void __cdecl Title_Run(u8 a, u8 b)
             }
             break;
         }
-        if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f)
+        if (TR_VF(&g_SlotFade) > 0.0f)
             goto L372b;
-        s = (double)TR_VF(RE_ADDR(0x006497FC)) + (double)dt;
-        TR_VF(RE_ADDR(0x006497FC)) = (f32)s;
+        s = (double)TR_VF(&g_LettersIn) + (double)dt;
+        TR_VF(&g_LettersIn) = (f32)s;
         if (s > 1.0)
-            TR_VB(RE_ADDR(0x006497FC)) = 0x3f800000;
-        letter = (u8)TitleText_Update(&g_TitleView, g_TitleText, a, Math_SmoothStep(TR_VF(RE_ADDR(0x006497FC))), dt, 1, (s16)state, 1);
+            TR_VB(&g_LettersIn) = 0x3f800000;
+        letter = (u8)TitleText_Update(&g_TitleView, g_TitleText, a, Math_SmoothStep(TR_VF(&g_LettersIn)), dt, 1, (s16)state, 1);
         if (g_TitleText->speed < 0.0f || g_TitleText->speed > 0.0f)
             goto L372b;
         if (Input_GetMenuKeys(a) & MENUKEYS_SELECT) {
@@ -5423,67 +5480,67 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 8: name entered, the letter wheel fades out ----
     L2333:;
-        if (TR_VF(RE_ADDR(0x0064AAC4)) >= 1.0f)
+        if (TR_VF(&g_SlotFade) >= 1.0f)
             goto L0729;
-        s = (double)TR_VF(RE_ADDR(0x0064AAC4)) + (double)dt;
-        TR_VF(RE_ADDR(0x0064AAC4)) = (f32)s;
+        s = (double)TR_VF(&g_SlotFade) + (double)dt;
+        TR_VF(&g_SlotFade) = (f32)s;
         if (s > 1.0)
-            TR_VB(RE_ADDR(0x0064AAC4)) = 0x3f800000;
+            TR_VB(&g_SlotFade) = 0x3f800000;
         {
-            f32 arg = (f32)(1.0 - (double)TR_VF(RE_ADDR(0x0064AAC4)));
+            f32 arg = (f32)(1.0 - (double)TR_VF(&g_SlotFade));
             TitleText_Update(&g_TitleView, g_TitleText, a, Math_SmoothStep(arg), dt, 0, (s16)state, 0);
         }
-        SaveSlots_SetColours(TR_VF(RE_ADDR(0x0064AAC4)), 0, 1, 0, 0);
+        SaveSlots_SetColours(TR_VF(&g_SlotFade), 0, 1, 0, 0);
         goto L372b;
 
         // ---- state 9: erase pilot: fade the card, then the difficulty rows ----
     L23ce:;
-        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)g_CardSel));
         switch (eraseStage) {
         case 1:
             s = (double)dt * (double)2.0f + (double)eraseFade;
             eraseFade = (f32)s;
             if (s > 1.0) {
                 TR_BITS(eraseFade) = 0x3f800000;
-                SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), "empty");
+                SaveSlots_Select(g_CardSel, "empty");
                 eraseStage = 2;
             }
             break;
         case 2:
-            if (SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->isLoaded != 0 &&
-                !(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->fade < 1.0f || SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->fade > 1.0f))
+            if (SLOT((s8)g_CardSel)->isLoaded != 0 &&
+                !(SLOT((s8)g_CardSel)->fade < 1.0f || SLOT((s8)g_CardSel)->fade > 1.0f))
                 eraseStage = 3;
             break;
         }
-        if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f) {
-            s = (double)TR_VF(RE_ADDR(0x0064AAC4)) - (double)dt;
-            TR_VF(RE_ADDR(0x0064AAC4)) = (f32)s;
+        if (TR_VF(&g_SlotFade) > 0.0f) {
+            s = (double)TR_VF(&g_SlotFade) - (double)dt;
+            TR_VF(&g_SlotFade) = (f32)s;
             if (!(s >= 0.0))
-                TR_VB(RE_ADDR(0x0064AAC4)) = 0;
-            if (TR_VF(RE_ADDR(0x0064AAC4)) > 0.5f)
-                tF = (f32)(1.0 - (double)TR_VF(RE_ADDR(0x0064AAC4)));
+                TR_VB(&g_SlotFade) = 0;
+            if (TR_VF(&g_SlotFade) > 0.5f)
+                tF = (f32)(1.0 - (double)TR_VF(&g_SlotFade));
             else
-                tF = TR_VF(RE_ADDR(0x0064AAC4));
+                tF = TR_VF(&g_SlotFade);
             yF = tF;
             yF = (f32)(1.0 - (double)yF * (double)2.0f);
-            for (u16 i = (RE_GLOBAL(0x0064AAD4, u8) != 0) ? 2 : 0; i < 5; i++)
+            for (u16 i = (g_SlotFromErase != 0) ? 2 : 0; i < 5; i++)
                 Font_SetLayerAlpha(5, i, (s8)TR_FTOL((double)yF * (double)254.0f));
-            SaveSlots_SetColours((f32)(1.0 - (double)TR_VF(RE_ADDR(0x0064AAC4))), 1, 0, 0, 0);
+            SaveSlots_SetColours((f32)(1.0 - (double)TR_VF(&g_SlotFade)), 1, 0, 0, 0);
             layer = Font_GetLayer(5, menu->selected);
             Font_SetLayerAlpha(5, 8, (s8)TR_FTOL((double)85.0f * (double)menuT * ((double)layer->rgba[3] / (double)255.0f)));
-            if (TR_VF(RE_ADDR(0x0064AAC4)) < 0.5f && RE_GLOBAL(0x0064AACC, u8) == 0) {
+            if (TR_VF(&g_SlotFade) < 0.5f && g_SlotMenuSet == 0) {
                 Menu_SetupDifficulty(menu);
                 Menu_Update(menu, dt, menuT, 0, 1);
-                RE_GLOBAL(0x0064AACC, u8) = 1;
+                g_SlotMenuSet = 1;
             }
         }
-        if (TR_VF(RE_ADDR(0x0064AAC4)) < 0.0f || TR_VF(RE_ADDR(0x0064AAC4)) > 0.0f)
+        if (TR_VF(&g_SlotFade) < 0.0f || TR_VF(&g_SlotFade) > 0.0f)
             goto L372b;
         if (eraseStage == 0 || eraseStage == 3) {
-            RE_GLOBAL(0x0064AAD4, u8) = 0;
+            g_SlotFromErase = 0;
             eraseStage = 0;
-            state = (RE_GLOBAL(0x0064AAD0, u8) != 0 ? 6 : 0) + 6;
-            RE_GLOBAL(0x0064AAD0, u8) = 0;
+            state = (g_PilotErased != 0 ? 6 : 0) + 6;
+            g_PilotErased = 0;
         }
         goto L372b;
 
@@ -5514,23 +5571,23 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 0xc: after erase ----
     L2787:;
-        switch (RE_GLOBAL(0x0064AAD8, u8)) {
+        switch (g_EraseStage) {
         case 0:
-            s = (double)TR_VF(RE_ADDR(0x0064AAC8)) + (double)dt * (double)2.0;
-            TR_VF(RE_ADDR(0x0064AAC8)) = (f32)s;
+            s = (double)TR_VF(&g_EraseFade) + (double)dt * (double)2.0;
+            TR_VF(&g_EraseFade) = (f32)s;
             if (s > 1.0)
-                TR_VB(RE_ADDR(0x0064AAC8)) = 0x3f800000;
-            layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+                TR_VB(&g_EraseFade) = 0x3f800000;
+            layer = Backdrop_GetLayer(TR_SLOT_BD((s8)g_CardSel));
             layer->flags |= HALBMP_TRANSLUCENT;
-            layer->rgba[3] = (u8)TR_FTOL((1.0 - (double)TR_VF(RE_ADDR(0x0064AAC8))) * (double)255.0f);
-            if (TR_VB(RE_ADDR(0x0064AAC8)) == 0x3f800000) {
-                SaveSlots_Select(RE_GLOBAL(0x0064A9CC, u8), "empty");
-                RE_GLOBAL(0x0064AAD8, u8) = 1;
+            layer->rgba[3] = (u8)TR_FTOL((1.0 - (double)TR_VF(&g_EraseFade)) * (double)255.0f);
+            if (TR_VB(&g_EraseFade) == 0x3f800000) {
+                SaveSlots_Select(g_CardSel, "empty");
+                g_EraseStage = 1;
             }
             break;
         case 1:
-            if (SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->isLoaded != 0 &&
-                !(SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->fade < 1.0f || SLOT((s8)RE_GLOBAL(0x0064A9CC, u8))->fade > 1.0f))
+            if (SLOT((s8)g_CardSel)->isLoaded != 0 &&
+                !(SLOT((s8)g_CardSel)->fade < 1.0f || SLOT((s8)g_CardSel)->fade > 1.0f))
                 state = 6;
             break;
         }
@@ -5588,22 +5645,22 @@ void __cdecl Title_Run(u8 a, u8 b)
 
         // ---- state 0xf: passcode screen ----
     L2b04:;
-        s = (double)TR_VF(RE_ADDR(0x0064A95C)) * (double)dt + (double)TR_VF(RE_ADDR(0x00649C60));
-        TR_VF(RE_ADDR(0x00649C60)) = (f32)s;
+        s = (double)TR_VF(&g_HsFadeSpeed) * (double)dt + (double)TR_VF(&g_HsFade);
+        TR_VF(&g_HsFade) = (f32)s;
         if (s > 1.0)
-            TR_VB(RE_ADDR(0x00649C60)) = 0x3f800000;
-        if (!(TR_VF(RE_ADDR(0x00649C60)) >= 0.0f))
-            TR_VB(RE_ADDR(0x00649C60)) = 0;
+            TR_VB(&g_HsFade) = 0x3f800000;
+        if (!(TR_VF(&g_HsFade) >= 0.0f))
+            TR_VB(&g_HsFade) = 0;
         {
             HighScoreRecord* table = HighScores_GetTable();
             u8 full = (TR_BITS(menuT) == 0x3f800000);
-            Passcode_Screen(table, passState, a, dt, TR_VF(RE_ADDR(0x00649C60)), (s8)full);
+            Passcode_Screen(table, passState, a, dt, TR_VF(&g_HsFade), (s8)full);
         }
         if (passState->phase != 2)
             goto L372b;
         if (TR_BITS(menuT) == 0x3f800000 && (Input_GetMenuKeys(a) & MENUKEYS_SKIP)) {
-            if (TR_VB(RE_ADDR(0x00649C60)) == 0x3f800000) {
-                TR_VB(RE_ADDR(0x0064A95C)) = 0xbf800000;
+            if (TR_VB(&g_HsFade) == 0x3f800000) {
+                TR_VB(&g_HsFadeSpeed) = 0xbf800000;
                 sndFXStart(0x6d, 0x64, 0x40);
             }
             if (menu->selected == 0) {
@@ -5614,7 +5671,7 @@ void __cdecl Title_Run(u8 a, u8 b)
                 passLeave = 1;
             }
         }
-        if (!(TR_VF(RE_ADDR(0x00649C60)) < 0.0f || TR_VF(RE_ADDR(0x00649C60)) > 0.0f) && !(TR_VF(RE_ADDR(0x0064A95C)) >= 0.0f)) {
+        if (!(TR_VF(&g_HsFade) < 0.0f || TR_VF(&g_HsFade) > 0.0f) && !(TR_VF(&g_HsFadeSpeed) >= 0.0f)) {
             if (passLeave == 0) {
                 LayerPool_SetVisible(g_FrontendPool, Backdrop_GetLayer(g_HsCursor), 0);
                 nextScreen = menu->back;
@@ -5625,8 +5682,8 @@ void __cdecl Title_Run(u8 a, u8 b)
             goto L0b87;
         }
         Input_ClearMenuBits(a, 0x30dc00);
-        if (!(TR_VF(RE_ADDR(0x0064A95C)) >= 0.0f))
-            TR_BITS(menuT) = TR_VB(RE_ADDR(0x00649C60));
+        if (!(TR_VF(&g_HsFadeSpeed) >= 0.0f))
+            TR_BITS(menuT) = TR_VB(&g_HsFade);
         goto L0729;
 
         // ---- state 0x10: option reset: the option row fades to the highlight colour, a confirm submenu follows ----
@@ -5639,10 +5696,10 @@ void __cdecl Title_Run(u8 a, u8 b)
             if (s > 1.0)
                 TR_BITS(optFade) = 0x3f800000;
             Menu_Update(menu, dt, (f32)(1.0 - (double)optFade), 1, 0);
-            rgba[0] = (u8)TR_FTOL((double)(s32)(savedRgba & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C4) * (double)optFade);
-            rgba[1] = (u8)TR_FTOL((double)(s32)((savedRgba >> 8) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C5) * (double)optFade);
-            rgba[2] = (u8)TR_FTOL((double)(s32)((savedRgba >> 16) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C6) * (double)optFade);
-            rgba[3] = (u8)TR_FTOL((double)(s32)((savedRgba >> 24) & 0xff) * (1.0 - (double)optFade) + (double)(s32)*(u8*)RE_ADDR(0x005F29C7) * (double)optFade);
+            rgba[0] = (u8)TR_FTOL((double)(s32)(savedRgba & 0xff) * (1.0 - (double)optFade) + (double)(s32)g_TitleGold[0] * (double)optFade);
+            rgba[1] = (u8)TR_FTOL((double)(s32)((savedRgba >> 8) & 0xff) * (1.0 - (double)optFade) + (double)(s32)g_TitleGold[1] * (double)optFade);
+            rgba[2] = (u8)TR_FTOL((double)(s32)((savedRgba >> 16) & 0xff) * (1.0 - (double)optFade) + (double)(s32)g_TitleGold[2] * (double)optFade);
+            rgba[3] = (u8)TR_FTOL((double)(s32)((savedRgba >> 24) & 0xff) * (1.0 - (double)optFade) + (double)(s32)g_TitleGold[3] * (double)optFade);
             Font_SetLayerColour(5, optItem, rgba);
             Font_SetLayerAlpha(5, optItem, (s8)rgba[3]);
             Font_SetLayerAlpha(5, 0xa, 0x55);
@@ -5710,7 +5767,7 @@ void __cdecl Title_Run(u8 a, u8 b)
         // ---- state 0x11: volume sliders (volIdx 0 music, 1 effects, 2 speech) ----
     L3180:;
         {
-            u8* vol = (u8*)RE_ADDR(0x00704250);
+            u8* vol = g_GameInfo.volume;
             yF = (f32)(s32)((s32)menu->selected * 0x24 - (s32)(menu->count * 0x24) / 2 + menu->yBase +
                             menu->pos[menu->selected][1] + 7);
             switch (volStage) {
@@ -5720,9 +5777,9 @@ void __cdecl Title_Run(u8 a, u8 b)
                 lastSpeechVol = vol[2];
                 Font_SetText(8, (char*)TextRes_GetString(0xba), 1, (s16)-0x195, (s16)TR_FTOL((double)yF + (double)2.0f));
                 Font_SetText(8, (char*)TextRes_GetString(0xbb), 2, (s16)-0xe8, (s16)TR_FTOL((double)yF + (double)2.0f));
-                Font_SetLayerColour(8, 1, (u8*)RE_ADDR(0x005F29BC));
+                Font_SetLayerColour(8, 1, g_TitlePale);
                 Font_CentreLayer(8, 1, 1.0f);
-                Font_SetLayerColour(8, 2, (u8*)RE_ADDR(0x005F29BC));
+                Font_SetLayerColour(8, 2, g_TitlePale);
                 Font_CentreLayer(8, 2, 1.0f);
                 volStage = 1;
                 // fall through
@@ -5749,8 +5806,8 @@ void __cdecl Title_Run(u8 a, u8 b)
                 if (lastSpeechVol != vol[2]) {
                     if (!(Input_ReadPlayer(a) & 0xc00300) && g_TitleSpeechQueue == NULL) {
                         u32 r = (u32)crt_rand();
-                        *(u16*)RE_ADDR(0x005F2B24) = ((u16*)RE_ADDR(0x005F2E10))[r & 3];
-                        g_TitleSpeechQueue = SpeechQueue_Create((s16*)RE_ADDR(0x005F2B24), 0.7f, 0x7f);
+                        g_VolumeSpeech[0] = k_VolumeSpeechIds[r & 3];
+                        g_TitleSpeechQueue = SpeechQueue_Create((s16*)g_VolumeSpeech, 0.7f, 0x7f);
                         lastSpeechVol = vol[2];
                     }
                 }
@@ -5767,7 +5824,7 @@ void __cdecl Title_Run(u8 a, u8 b)
                     }
                 }
                 Slider_Update(g_FrontendPool, volFade, yF, vol[volIdx]);
-                RE_GLOBAL(0x00649C64, u8) = (vol[2] == 0);
+                g_SpeechMuted = (vol[2] == 0);
                 Menu_SetItemStates(menu, a);
                 if (Input_GetMenuKeys(a) & MENUKEYS_SKIP) {
                     sndFXStart(0x18, 0x6e, 0x40);
@@ -5802,14 +5859,14 @@ void __cdecl Title_Run(u8 a, u8 b)
         Title_UpdateLogoFade(&g_TitleView, 1.0f);
         Slider_SetStyle(0);
         Menu_UpdatePending(menu, dt);
-        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)RE_GLOBAL(0x0064A9CC, u8)));
+        layer = Backdrop_GetLayer(TR_SLOT_BD((s8)g_CardSel));
         if (LayerPool_GetVisible(g_FrontendPool, layer) & 0xff)
-            Title_SetFontAlpha((f32)(((double)layer->rgba[3] / (double)255.0f) * (double)TR_VF(RE_ADDR(0x00649C68))));
+            Title_SetFontAlpha((f32)(((double)layer->rgba[3] / (double)255.0f) * (double)TR_VF(&g_CardTextFade)));
         for (u16 i = 0; i < 3; i++)
             Shadow_Update(g_FrontendPool, g_FrontendPool, TR_SLOT_BD(i), -2.0f);
         if (g_TitleSpeechQueue != NULL) {
             if ((SpeechQueue_Update(g_TitleSpeechQueue, dt) & 0xff) == 1) {
-                sndSeqVolume(0x78, 0x1f4, RE_GLOBAL(0x0064A47C, u32), 0);
+                sndSeqVolume(0x78, 0x1f4, g_TitleSongSeq, 0);
                 g_TitleSpeechQueue = NULL;
             }
         }
@@ -5827,9 +5884,9 @@ void __cdecl Title_Run(u8 a, u8 b)
             layer = Backdrop_GetLayer(g_TitleLogoBackdrop);
             layer->rgba[3] = (u8)TR_FTOL((double)menuT * (double)255.0f);
             LayerPool_SetVisible(g_FrontendPool, layer, menu->screen == 0);
-            g_LogoShadow.rgba[3] = (u8)TR_FTOL((double)menuT * (double)128.0f);
-            LayerPool_SetVisible(g_FrontendPool, &g_LogoShadow, menu->screen == 0);
-            layer = Backdrop_GetLayer(g_SkywalkerHeadBackdrop);
+            LogoShadowLayer.rgba[3] = (u8)TR_FTOL((double)menuT * (double)128.0f);
+            LayerPool_SetVisible(g_FrontendPool, &LogoShadowLayer, menu->screen == 0);
+            layer = Backdrop_GetLayer(SkywalkerHead);
             layer->rgba[3] = (u8)TR_FTOL((double)menuT * (double)255.0f);
             LayerPool_SetVisible(g_FrontendPool, layer, menu->screen == 0);
             Title_UpdateTransition(menu, menuT);
@@ -5851,7 +5908,7 @@ void __cdecl Title_Run(u8 a, u8 b)
             tF = carPos;
         yF = tF;                                           // l10c
         if (logoFade > 0.025f) {
-            Title_CreateLayer(&g_TitleView, logoFade, TR_F(TR_VB(RE_ADDR(0x0064A978))), carPos);
+            Title_CreateLayer(&g_TitleView, logoFade, TR_F(TR_VB(&g_FrontendTimer)), carPos);
             ControlDiagram_Draw(&g_TitleView, noop3, (1.0f - yF * 2.0f) * logoFade);
         }
         if (quit == 1)

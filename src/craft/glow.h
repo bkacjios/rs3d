@@ -20,7 +20,7 @@ struct EngineSoundDef {
 RE_CHECK_LAYOUT(sizeof(EngineSoundDef) == 0x18, "EngineSoundDef size");
 #define g_EngineSoundDefs RE_ARRAY(0x005E9420, EngineSoundDef)
 
-// EngineSound_Handler variables (obj->mem).
+// EngineSound_Handler variables (obj->data).
 typedef struct EngineSound EngineSound;
 struct EngineSound {
     u16 craftId;          // +0x00 craft object
@@ -40,7 +40,7 @@ struct EngineSoundParams {
     u16 craftType;
 };
 
-// Model effects of a craft (0x34 bytes): Glow_Handler variables (obj->mem), or a Glow_Create block
+// Model effects of a craft (0x34 bytes): Glow_Handler variables (obj->data), or a Glow_Create block
 // (frontend craft models). "var" in the asserts.
 typedef struct CraftGlow CraftGlow;
 struct CraftGlow {
@@ -51,7 +51,7 @@ struct CraftGlow {
     ModelNamedObj* wnd;      // +0x08 "wnd_a" canopy, mapped by view direction (Glow_MapCanopy)
     ModelNamedObj* crm[2];   // +0x0c "crm_a", "crm_b" chrome, koelsch only (Glow_MapChrome)
     ModelNamedObj* eng[2];   // +0x14 "eng_a", "eng_b" engine flames (Glow_Flicker)
-    TrailGlowVert* engRest[2];  // +0x1c copy of the first 16 vertices of each flame mesh
+    TrailGlowVert* eng_vert[2]; // +0x1c copy of the first 16 vertices of each flame mesh
     s16 unk_24[2];        // +0x24 cleared, not read
     u8 pad_28[4];
     f32 minSpeed;         // +0x2c speed of the smallest flicker
@@ -66,7 +66,7 @@ u16 __cdecl Glow_LoadTexture(char* name);
 void __cdecl Glow_MapCanopy(HalObject* obj, HalMatrix* m, HalVec3* eye);
 void __cdecl Glow_MapChrome(HalObject* obj, HalMatrix* m, HalVec3* eye);
 void __cdecl Glow_Flicker(TrailGlowVert* verts, TrailGlowVert* rest, u16 amount);
-void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* g, u16 unused);
+void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused);
 void __cdecl Glow_Free(CraftGlow* g);
 void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed);
 CraftGlow* __cdecl Glow_Create(ModelInst* inst);

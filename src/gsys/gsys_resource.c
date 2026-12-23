@@ -12,6 +12,8 @@
 #include <windows.h>
 
 #define g_ResCacheSize   RE_GLOBAL(0x006DEDF0, u32)
+enum { RESJOB_LOAD = 0, RESJOB_UNLOAD = 1, RESJOB_GET_DATA = 2 };    // GsysResJob.type, and the low byte of the message
+enum { RESJOBF_STARTED = 0x200 };    // GsysResJob.flags of RESJOB_GET_DATA: src, dst and remaining are set
 RE_VAR(0x006DEDF8, GsysResSlot[16], g_ResSlots);  // 16 (index 16 is read by a quirk, see DoLoad)
 RE_VAR_DEF(0x006DEDF8, 0x180, GsysResSlot[16], g_ResSlots);
 RE_VAR(0x006DEF78, GsysResJob[8], g_ResJobs);  // 8
@@ -69,7 +71,7 @@ RE_VAR_DEF(0x006DF170, 0x140, GsysResRequest[8], g_ResRequests);
 u8 __stdcall gsys_UnregisterResource(s32 group);
 
 // 005869b0: next free job ring index, -1 if all 8 are busy.
-int __cdecl gsys_AllocJob()
+int __cdecl _gsys_AllocJob()
 {
     if (g_ResFreeJobs == 0) {
         gsys_ErrorPrintf("_gsys_AllocJob(): No more free data jobs!\n");
@@ -80,17 +82,17 @@ int __cdecl gsys_AllocJob()
     g_ResFreeJobs--;
     return (int)idx;
 }
-RE_HOOK(0x005869B0, gsys_AllocJob);
+RE_HOOK(0x005869B0, _gsys_AllocJob);
 
 // 005868e0: turn a request message into a job.
-u8 __cdecl resthread_EvalMsg(GsysResRequest* msg)
+u8 __cdecl EvalMsg(GsysResRequest* msg)
 {
     u16 id = msg->hdr.id;
     if (id < 0x8000 || id > 0x80ff) {
         gsys_ErrorPrintf("EvalMsg(): Misrouted message (id: %04x)!\n", id);
         return 0;
     }
-    int j = gsys_AllocJob();
+    int j = _gsys_AllocJob();
     if (j == -1) {
         gsys_ErrorPrintf("EvalMsg(): No free jobs!\n");
         return 0;
@@ -100,10 +102,10 @@ u8 __cdecl resthread_EvalMsg(GsysResRequest* msg)
     job->unk_02 = 0;
     job->req = msg;
     switch (id & 0xff) {
-    case 0: job->type = 0; break;
-    case 1: job->type = 1; break;
-    case 2:
-        job->type = 2;
+    case RESJOB_LOAD: job->type = RESJOB_LOAD; break;
+    case RESJOB_UNLOAD: job->type = RESJOB_UNLOAD; break;
+    case RESJOB_GET_DATA:
+        job->type = RESJOB_GET_DATA;
         job->flags = 0;
         job->src = NULL;
         break;
@@ -113,7 +115,7 @@ u8 __cdecl resthread_EvalMsg(GsysResRequest* msg)
     }
     return 1;
 }
-RE_HOOK(0x005868E0, resthread_EvalMsg);
+RE_HOOK(0x005868E0, EvalMsg);
 
 // 005864c0: load job. Always "done" (returns 1); *outSlot is the slot or -1 on error.
 // Quirk kept: with all 16 slots busy the "free" test reads index 16, which overlaps
@@ -127,7 +129,7 @@ u8 __cdecl resthread_DoLoad(s32* outSlot)
     GsysResSlot* slot = &g_ResSlots[i];
     if (slot->used != 0) {
         gsys_ErrorPrintf("gsys_LoadResource(): Out of resource handles!\n");
-        *outSlot = -1;
+        *outSlot = GSYS_HANDLE_ERROR;
         return 1;
     }
     slot->used = 1;
@@ -160,48 +162,48 @@ u8 __cdecl resthread_DoLoad(s32* outSlot)
         *owner = mem;
         if (mem == NULL) {
             gsys_ErrorPrintf("RESMGR.LoadResource(): Cache exhausted!\n");
-            *outSlot = -1;
+            *outSlot = GSYS_HANDLE_ERROR;
             return 1;
         }
         if (!gsys_fseek(g_ResDataFile, baseOffset + e->offset, 0)) {
             gsys_ErrorPrintf("gsys_LoadResource(): Error seeking in resource!\n");
-            *outSlot = -1;
+            *outSlot = GSYS_HANDLE_ERROR;
             return 1;
         }
         void* dst = (void*)(((uintptr_t)(mem + (len - packed) + 0x40)) & ~(uintptr_t)7);
         if (gsys_fread(dst, 1, packed, g_ResDataFile) != packed) {
             gsys_ErrorPrintf("gsys_LoadResource(): Error loading resource!\n");
-            *outSlot = -1;
+            *outSlot = GSYS_HANDLE_ERROR;
             return 1;
         }
         gsys_ErrorPrintf("gsys_LoadResource(): Compressed resources are no longer supported!\n");
-        *outSlot = -1;
+        *outSlot = GSYS_HANDLE_ERROR;
         return 1;
     }
 
     *owner = gsys_ArenaAlloc(len, owner);
     if (*owner == NULL) {
         gsys_ErrorPrintf("gsys_LoadResource(): Cache exhausted!\n");
-        *outSlot = -1;
+        *outSlot = GSYS_HANDLE_ERROR;
         return 1;
     }
 #if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
     if (mods_IsReplaced(e)) {          // a mod's file (re/mods.c)
         if ((u32)mods_Read(e, 0, *owner, len) != len) {
             gsys_ErrorPrintf("gsys_LoadResource(): Error loading resource!\n");
-            *outSlot = -1;
+            *outSlot = GSYS_HANDLE_ERROR;
         }
         return 1;
     }
 #endif
     if (!gsys_fseek(g_ResDataFile, baseOffset + e->offset, 0)) {
         gsys_ErrorPrintf("gsys_LoadResource(): Error seeking in resource!\n");
-        *outSlot = -1;
+        *outSlot = GSYS_HANDLE_ERROR;
         return 1;
     }
     if (gsys_fread(*owner, 1, len, g_ResDataFile) != len) {
         gsys_ErrorPrintf("gsys_LoadResource(): Error loading resource!\n");
-        *outSlot = -1;
+        *outSlot = GSYS_HANDLE_ERROR;
     }
     return 1;
 }
@@ -268,8 +270,8 @@ u8 __cdecl resthread_DoGetData(u8* error)
         return 1;
     }
 
-    if ((job->flags & 0x200) == 0) {
-        job->flags |= 0x200;
+    if ((job->flags & RESJOBF_STARTED) == 0) {
+        job->flags |= RESJOBF_STARTED;
         job->src = (u8*)slot->data + job->req->arg1;
         job->dst = (u8*)job->req->arg3;
         job->remaining = job->req->arg2;
@@ -306,13 +308,13 @@ u32 __cdecl gsys_ResourceThreadProc(GsysThread* self)
     bool busy = false;
     for (;;) {
         if (!busy) {
-            resthread_EvalMsg(((GsysResRequest*)(gsys_WaitMsg(self->id))));
+            EvalMsg(((GsysResRequest*)(gsys_WaitMsg(self->id))));
             busy = true;
             continue;
         }
         GsysResRequest* msg = ((GsysResRequest*)(gsys_GetMsg(self->id)));
         if (msg != NULL) {
-            resthread_EvalMsg(msg);
+            EvalMsg(msg);
             busy = true;
         }
         u32 cur = g_ResCurJob;
@@ -322,15 +324,15 @@ u32 __cdecl gsys_ResourceThreadProc(GsysThread* self)
             s32 slotOut;
             u8 errOut;
             switch (job->type) {
-            case 0:
+            case RESJOB_LOAD:
                 done = resthread_DoLoad(&slotOut);
                 if (done == 1)
                     job->req->reply->result = (u32)slotOut;
                 break;
-            case 1:
+            case RESJOB_UNLOAD:
                 done = resthread_DoUnload();
                 break;
-            case 2:
+            case RESJOB_GET_DATA:
                 done = resthread_DoGetData(&errOut);
                 if (done == 1) {
                     gsys_free(job->src);
@@ -449,7 +451,7 @@ RE_HOOK(0x00586B50, gsys_ShutdownResourceManager);
 // ---------------------------------------------------------------------------------------
 
 // 00586fa0: next free request slot, -1 if all 8 are in flight.
-int __cdecl gsys_AllocJobMsg()
+int __cdecl _gsys_AllocJobMsg()
 {
     u32 idx = g_ResRequestRing;
     if (g_ResFreeRequests == 0) {
@@ -460,7 +462,7 @@ int __cdecl gsys_AllocJobMsg()
     g_ResFreeRequests--;
     return (int)idx;
 }
-RE_HOOK(0x00586FA0, gsys_AllocJobMsg);
+RE_HOOK(0x00586FA0, _gsys_AllocJobMsg);
 
 // Wait for the 0x80ff reply, handing other messages back to the thread's queue.
 static GsysMsg* WaitReply(u32 thread)
@@ -593,7 +595,7 @@ u8 __stdcall gsys_UnregisterResource(s32 group)
 RE_HOOK(0x00586D40, gsys_UnregisterResource);
 
 // 00587060: look up "path-prefix/name" in a group's directory tree, one '/' component at a time.
-GsysResEntry* __cdecl gsys_FindResource(s32 group, const char* name, u8 quiet)
+GsysResEntry* __cdecl __gsys_FindResource(s32 group, const char* name, u8 quiet)
 {
     char buf[0x100];
     char comp[0x14];
@@ -655,16 +657,16 @@ GsysResEntry* __cdecl gsys_FindResource(s32 group, const char* name, u8 quiet)
         }
     }
 }
-RE_HOOK(0x00587060, gsys_FindResource);
+RE_HOOK(0x00587060, __gsys_FindResource);
 
 // 00586ff0: group -1 = search all registered groups; on success *group is the one that matched.
 GsysResEntry* __cdecl gsys_FindResourceAnyGroup(s32* group, const char* name, u8 quiet)
 {
     if (*group != -1)
-        return gsys_FindResource(*group, name, quiet);
+        return __gsys_FindResource(*group, name, quiet);
     for (s32 i = 0; i < 4; i++) {
         if (g_ResGroups[i].used != 0) {
-            GsysResEntry* e = gsys_FindResource(i, name, quiet);
+            GsysResEntry* e = __gsys_FindResource(i, name, quiet);
             if (e != NULL) {
                 *group = i;
                 return e;
@@ -685,7 +687,7 @@ s32 __stdcall gsys_LoadResource(u32 thread, u16* asyncStatus, s32 group, const c
         LeaveCriticalSection(&g_ResCS);
         return 0;
     }
-    int j = gsys_AllocJobMsg();
+    int j = _gsys_AllocJobMsg();
     if (j == -1) {
         gsys_ErrorPrintf("gsys_LoadResource(): Job queue is full!\n");
         LeaveCriticalSection(&g_ResCS);
@@ -708,7 +710,7 @@ s32 __stdcall gsys_LoadResource(u32 thread, u16* asyncStatus, s32 group, const c
         *asyncStatus = 0xffff;
         r->reply = ((GsysMsg*)(asyncStatus));
         gsys_SendMsg(thread, g_ResThreadId, &r->hdr, 1);
-        result = -1;
+        result = GSYS_HANDLE_ERROR;
     }
     LeaveCriticalSection(&g_ResCS);
     return result;
@@ -719,7 +721,7 @@ RE_HOOK(0x00586E60, gsys_LoadResource);
 u8 __stdcall gsys_UnloadResource(u32 thread, s32 slot)
 {
     EnterCriticalSection(&g_ResCS);
-    int j = gsys_AllocJobMsg();
+    int j = _gsys_AllocJobMsg();
     if (j == -1) {
         gsys_ErrorPrintf("gsys_UnloadResource(): Job queue is full!\n");
         LeaveCriticalSection(&g_ResCS);
@@ -763,7 +765,7 @@ u32 __stdcall gsys_GetResourceLength(s32 group, const char* name)
         gsys_ErrorPrintf("gsys_GetResourceLength(): \"%s\" is a directory!\n", name);
     } else {
         u32 len = (u32)e->packedSize;
-        u32 extra = (e->packedSize == -1 || (e->flags & 0x44)) ? 0 : 0x40;
+        u32 extra = (e->packedSize == -1 || (e->flags & (GSYS_RES_PRELOAD | GSYS_RES_STORED))) ? 0 : 0x40;
         if ((e->flags & GSYS_RES_STORED) == 0)
             len = e->size;
         LeaveCriticalSection(&g_ResCS);
@@ -802,7 +804,7 @@ u8 __stdcall gsys_GetData(u32 thread, u16* asyncStatus, s32 slot, u32 offset, u3
     } else if (g_ResSlots[slot].used == 0) {
         gsys_ErrorPrintf("gsys_GetData(): Resource %d is not used!\n", slot);
     } else {
-        int j = gsys_AllocJobMsg();
+        int j = _gsys_AllocJobMsg();
         if (j == -1) {
             gsys_ErrorPrintf("gsys_GetData(): Job queue is full!\n");
         } else {

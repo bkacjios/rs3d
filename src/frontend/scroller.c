@@ -4,11 +4,13 @@
 #include "frontend/common.h"
 #include "frontend/fonts.h"
 #include "frontend/scroller.h"
+#include "frontend/title.h"
+#include <stddef.h>
 RE_VAR(0x005F14E0, const char*[16], g_ScrollerCraftPackages);
 RE_VAR(0x005F14A0, const char*[16], g_ScrollerCraftModels);
 
-RE_VAR(0x00648034, void *, g_ScrollerBufA);
-RE_VAR_DEF(0x00648034, 0x4, void *, g_ScrollerBufA);
+RE_VAR(0x00648034, void *, scroller_level);
+RE_VAR_DEF(0x00648034, 0x4, void *, scroller_level);
 RE_VAR(0x00647D20, LayerPool *, g_ScrollerBufB);
 RE_VAR_DEF(0x00647D20, 0x4, LayerPool *, g_ScrollerBufB);
 RE_VAR(0x00647D24, LayerPool *, g_ScrollerBufC);
@@ -16,8 +18,33 @@ RE_VAR_DEF(0x00647D24, 0x4, LayerPool *, g_ScrollerBufC);
 #define g_ScrollerMatrix RE_GLOBAL(0x00647D28, HalMatrix)
 RE_VAR(0x006480C8, HalView, g_ScrollerView);
 RE_VAR_DEF(0x006480C8, 0x5c, HalView, g_ScrollerView);
-RE_VAR(0x00648038, ScrollerLetter *, g_ScrollerRowBuf);
-RE_VAR_DEF(0x00648038, 0x4, ScrollerLetter *, g_ScrollerRowBuf);
+RE_VAR(0x00648038, ScrollerLetter *, Letters);
+RE_VAR_DEF(0x00648038, 0x4, ScrollerLetter *, Letters);
+#define g_ScrollerTextIds      RE_ARRAY(0x005F1498, u8)   // [4] string of each chapter's text
+#define g_ScrollerTextColour     RE_ARRAY(0x005F1520, u8)   // rgba of the letters; rgb of the logo model
+#define g_ScrollerLodDist      RE_ARRAY(0x005F1528, f32)   // 32000.0: level of detail distances of the crafts (ModelInst.lodDist)
+#define k_strPkgXwing          RE_ARRAY(0x005F195C, const char)   // "pl_crafts/xwing"
+#define k_strModelXwing        RE_ARRAY(0x005F196C, const char)   // "xwing"
+#define k_strPkgYwing          RE_ARRAY(0x005F1974, const char)   // "pl_crafts/ywing"
+#define k_strModelYwing        RE_ARRAY(0x005F1984, const char)   // "ywing"
+#define k_strPkgAwing          RE_ARRAY(0x005F198C, const char)   // "pl_crafts/awing"
+#define k_strModelAwing        RE_ARRAY(0x005F199C, const char)   // "awing"
+#define k_strPkgVwing          RE_ARRAY(0x005F19A4, const char)   // "pl_crafts/vwing"
+#define k_strModelVwing        RE_ARRAY(0x005F19B4, const char)   // "vwing"
+#define k_strPkgSnowspeeder    RE_ARRAY(0x005F19BC, const char)   // "pl_crafts/snowspeeder"
+#define k_strModelSnowspeeder  RE_ARRAY(0x005F19D4, const char)   // "snowspeeder"
+#define k_strPkgFalcon         RE_ARRAY(0x005F19E0, const char)   // "pl_crafts/falcon"
+#define k_strModelFalcon       RE_ARRAY(0x005F19F4, const char)   // "falcon"
+#define k_strPkgTie            RE_ARRAY(0x005F19FC, const char)   // "imp_stuff/tieinter"
+#define k_strModelTie          RE_ARRAY(0x005F1A10, const char)   // "tie_inter"
+#define k_strPkgT16            RE_ARRAY(0x005F1A1C, const char)   // "pl_crafts/t16"
+#define k_strModelT16          RE_ARRAY(0x005F1A2C, const char)   // "t16"
+#define k_strPkgKoelsch        RE_ARRAY(0x005F1A30, const char)   // "koelsch"
+#define k_strModelKoelsch      RE_ARRAY(0x005F1A38, const char)   // "koelsch"
+#define g_ScrollerReverb       RE_GLOBAL(0x00648008, ReverbParams)   // for snd_HwCallIfActive
+// a field of it, each written on its own as in the original
+#define SCROLLER_REVERB(field) (*(__typeof__(g_ScrollerReverb.field)*)(RE_ADDR(0x00648008) + offsetof(ReverbParams, field)))
+#define g_ScrollerSong         RE_GLOBAL(0x00648030, u32)   // sequence of the text's music (group 2, song 2)
 
 RE_FUNC(0x00593BAB, void, __cdecl, snd_HwCallLocked, (void));
 RE_FUNC(0x0056E970, u8, __fastcall, hal_UncacheObject, (void* obj));
@@ -42,7 +69,7 @@ RE_HOOK(0x00440B36, Scroller_HwCallLocked);
 // 0043f8ef: free the scroller's buffers and detach font 3
 void __cdecl Scroller_Free(void)
 {
-    gsys_free(g_ScrollerBufA);
+    gsys_free(scroller_level);
     Font_Detach(3);
     gsys_free(g_ScrollerBufB);
     gsys_free(g_ScrollerBufC);
@@ -73,13 +100,13 @@ void __cdecl Scroller_FreeObjects(HalNode* node)
     ScrollerLine* o = (ScrollerLine*)node->objects;
     while (o) {
         ScrollerLine* next = (ScrollerLine*)o->obj.next;
-        void* buf = o->verts;
+        void* buf = o->Verts;
         if (buf)
             gsys_free(buf);
         gsys_free(o);
         o = next;
     }
-    gsys_free(g_ScrollerRowBuf);
+    gsys_free(Letters);
 }
 RE_HOOK(0x004402F4, Scroller_FreeObjects);
 
@@ -138,28 +165,28 @@ void __cdecl Scroller_InitView(void)
     g_ScrollerBufC = LayerPool_Create(8);
     g_ScrollerBufB = LayerPool_Create(8);
     Font_Load(g_ScrollerBufC, 3, 1, 0x10);
-    g_ScrollerBufA = L3d_LoadScene("frontend/starwars");
-    FE_ASSERT(g_ScrollerBufA != NULL, "scroller_level != NULL", "scroller.c", 0x1de);
+    scroller_level = L3d_LoadScene("frontend/starwars");
+    FE_ASSERT(scroller_level != NULL, "scroller_level != NULL", "scroller.c", 0x1de);
 }
 RE_HOOK(0x0043F809, Scroller_InitView);
 
-RE_VAR(0x00647D58, ScrollerModel[2], g_ScrollerModels);     // title, logo
-RE_VAR_DEF(0x00647D58, 0x60, ScrollerModel[2], g_ScrollerModels);
-RE_VAR(0x00647DC8, ScrollerCraft[4], g_ScrollerCraft);
-RE_VAR_DEF(0x00647DC8, 0x240, ScrollerCraft[4], g_ScrollerCraft);
+RE_VAR(0x00647D58, ScrollerModel[SCROLLER_MAX_OBJ], scroller_objs); // title, logo
+RE_VAR_DEF(0x00647D58, 0x60, ScrollerModel[SCROLLER_MAX_OBJ], scroller_objs);
+RE_VAR(0x00647DC8, ScrollerCraft[4], fly_objs);
+RE_VAR_DEF(0x00647DC8, 0x240, ScrollerCraft[4], fly_objs);
 
 // 0044112f: free the model instances of the two fly-by slots and of the first N craft rows
 // (N from a per-fly-by table)
-#define g_FlyByCraftCount ((const u8*)RE_ADDR(0x005F149C))
+#define g_FlyByCraftCount ((const u8*)RE_ADDR(0x005F149C))   // [fly-by] craft count; row table at 0x5f14a0: 4 name pointers
 void __cdecl Scroller_FreeFlyBy(u32 idx)
 {
-    for (u8 i = 0; i < 2; i++) {
-        ModelInst* inst = g_ScrollerModels[i].inst;
+    for (u8 i = 0; i < SCROLLER_MAX_OBJ; i++) {
+        ModelInst* inst = scroller_objs[i].Inst;
         if (inst)
             Model_FreeInst(inst);
     }
     for (u8 i = 0; i < g_FlyByCraftCount[idx & 0xff]; i++)
-        Model_FreeInst(g_ScrollerCraft[i].inst);
+        Model_FreeInst(fly_objs[i].inst);
 }
 RE_HOOK(0x0044112F, Scroller_FreeFlyBy);
 
@@ -169,9 +196,9 @@ RE_HOOK(0x0044112F, Scroller_FreeFlyBy);
 // are 0x5f195c.. literals in the original's data.
 void __cdecl Scroller_LoadPlayerCraft(u8 row)
 {
-    static const char* const listed[9] = {RE_ARRAY(0x005F195C, const char), RE_ARRAY(0x005F1974, const char), RE_ARRAY(0x005F198C, const char), RE_ARRAY(0x005F19A4, const char), RE_ARRAY(0x005F19BC, const char), RE_ARRAY(0x005F19E0, const char), RE_ARRAY(0x005F19FC, const char), RE_ARRAY(0x005F1A1C, const char), RE_ARRAY(0x005F1A30, const char)};
-    static const char* const named[9] = {RE_ARRAY(0x005F196C, const char), RE_ARRAY(0x005F1984, const char), RE_ARRAY(0x005F199C, const char), RE_ARRAY(0x005F19B4, const char), RE_ARRAY(0x005F19D4, const char), RE_ARRAY(0x005F19F4, const char), RE_ARRAY(0x005F1A10, const char), RE_ARRAY(0x005F1A2C, const char), RE_ARRAY(0x005F1A38, const char)};
-    u8 craft = RE_GLOBAL(0x00704221, u8);
+    static const char* const listed[9] = {k_strPkgXwing, k_strPkgYwing, k_strPkgAwing, k_strPkgVwing, k_strPkgSnowspeeder, k_strPkgFalcon, k_strPkgTie, k_strPkgT16, k_strPkgKoelsch};
+    static const char* const named[9] = {k_strModelXwing, k_strModelYwing, k_strModelAwing, k_strModelVwing, k_strModelSnowspeeder, k_strModelFalcon, k_strModelTie, k_strModelT16, k_strModelKoelsch};
+    u8 craft = g_GameInfo.craft;
     if (craft > 8)
         return;
     const char* a = listed[craft];
@@ -280,8 +307,8 @@ RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x0056E960, u8, __thiscall, hal_ClearObjectViewFlags, (void* obj));
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
-u16 __cdecl Font_GetSolidMaterial(u16 fontId, s8 ch);   // fonts.c
-u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch);   // fonts.c
+u16 __cdecl Font_GetSolidMaterial(u16 font_id, s8 ch);   // fonts.c
+u16 __cdecl Font_GetAlphaMaterial(u16 font_id, s8 ch);   // fonts.c
 
 // The original keeps these values in stack floats: force the f32 rounding at each store.
 static inline f32 SF(long double v)
@@ -292,23 +319,23 @@ static inline f32 SF(long double v)
 
 // 0043f965: lay out chapter `row`'s crawl text (string table index from the byte table at 0x5f1498)
 // as quad rows in font 3. One ScrollerLine per text line is added to the objects of `node`;
-// the letters live in g_ScrollerRowBuf. Markup:
+// the letters live in Letters. Markup:
 // '*' centres the line, '{' / '}' switch the letter scale (1.2 x 1.8 / 0.87 x 0.77), '\n' ends a line.
 // A line is broken at x > 7.7 on the next space; when its width is over 8.7 + 0.1 it is thrown away
 // and rebuilt up to the last space. Otherwise the spare width (8.7 - width) is spread over the spaces
 // (or halved when centred) and the line moved by -4.35. Returns the height used (1.2 per line).
 __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* node)
 {
-    f32 verts[0x200 * 3];
+    f32 verts[SCROLLER_NUM_TEMP_VERTS * 3];
     u8 spaceIdx[16];
-    const char* text = TextRes_GetString(RE_ARRAY(0x005F1498, u8)[row & 0xff]);
+    const char* text = TextRes_GetString(g_ScrollerTextIds[row & 0xff]);
     u16 count = 0;
     for (u16 i = 0; i < strlen(text); i++) {
         if (text[i] != '\n' && text[i] != '*')
             count++;
     }
-    g_ScrollerRowBuf = gsys_malloc((u32)count * sizeof(ScrollerLetter), 0);
-    FE_ASSERT(g_ScrollerRowBuf != NULL, "Letters", "scroller.c", 0x238);
+    Letters = gsys_malloc((u32)count * sizeof(ScrollerLetter), 0);
+    FE_ASSERT(Letters != NULL, "Letters", "scroller.c", 0x238);
     const u8* p = (const u8*)text;
     f32 y = 0.0f;
     const u8* lineBreak = NULL;
@@ -316,13 +343,13 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
     u8 ch;
     memset(node, 0, sizeof *node);
     for (;;) {
-        ScrollerLine* line = gsys_malloc(sizeof(ScrollerLine), 0);
-        FE_ASSERT(line != NULL, "trow", "scroller.c", 0x245);
+        ScrollerLine* trow = gsys_malloc(sizeof(ScrollerLine), 0);
+        FE_ASSERT(trow != NULL, "trow", "scroller.c", 0x245);
     retry:
-        line->verts = NULL;
-        memset(&line->obj, 0, sizeof line->obj);
-        line->obj.flags = 0x60009;
-        u32 nverts = 0;
+        trow->Verts = NULL;
+        memset(&trow->obj, 0, sizeof trow->obj);
+        trow->obj.flags = 0x60009;
+        u32 vert_index = 0;
         u8 spaces = 0;
         f32 x = 0.0f;
         u8 centre = 0;
@@ -337,7 +364,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
                 break;
             switch (ch) {
             case ' ':
-                spaceIdx[spaces] = (u8)nverts;
+                spaceIdx[spaces] = (u8)vert_index;
                 spaces++;
                 x = SF(x + 0.28f);
                 break;
@@ -358,12 +385,12 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
                 lastCh = ch;
                 u16 alpha = Font_GetAlphaMaterial(3, (s8)ch);
                 u16 solid = Font_GetSolidMaterial(3, (s8)ch);
-                u16 mat = (alpha != 0xffff) ? alpha : solid;
-                Scroller_InitRow(&g_ScrollerRowBuf[rowIdx], mat, x, y, sx, sy, verts + nverts * 3,
-                                 (u16)nverts, (const u32*)RE_ADDR(0x005F1520));
-                nverts += 4;
-                FE_ASSERT(nverts < 0x200, "vert_index < SCROLLER_NUM_TEMP_VERTS", "scroller.c", 0x2af);
-                Scroller_AddRow(line, (HalMesh*)&g_ScrollerRowBuf[rowIdx].mesh);
+                u16 mat = (alpha != HAL_MATERR) ? alpha : solid;
+                Scroller_InitRow(&Letters[rowIdx], mat, x, y, sx, sy, verts + vert_index * 3,
+                                 (u16)vert_index, (const u32*)g_ScrollerTextColour);
+                vert_index += 4;
+                FE_ASSERT(vert_index < SCROLLER_NUM_TEMP_VERTS, "vert_index < SCROLLER_NUM_TEMP_VERTS", "scroller.c", 0x2af);
+                Scroller_AddRow(trow, (HalMesh*)&Letters[rowIdx].mesh);
                 s16 w = (s16)Font_GetCharWidth(3, (s8)ch);
                 x = SF((long double)w / 64.0f * sx + x);
                 rowIdx++;
@@ -372,21 +399,21 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
             }
         }
         lineBreak = NULL;
-        if (nverts != 0) {
-            line->obj.verts = gsys_malloc(nverts * 12, 0);
-            line->verts = line->obj.verts;
-            FE_ASSERT(line->verts != NULL, "trow->Verts", "scroller.c", 0x260);
-            hal_MemCopy(line->verts, verts, nverts * 12);
+        if (vert_index != 0) {
+            trow->obj.verts = gsys_malloc(vert_index * 12, 0);
+            trow->Verts = trow->obj.verts;
+            FE_ASSERT(trow->Verts != NULL, "trow->Verts", "scroller.c", 0x260);
+            hal_MemCopy(trow->Verts, verts, vert_index * 12);
         }
-        line->obj.numVerts = nverts;
-        hal_ClearObjectViewFlags(&line->obj);
-        if (nverts != 0) {
+        trow->obj.numVerts = vert_index;
+        hal_ClearObjectViewFlags(&trow->obj);
+        if (vert_index != 0) {
             s16 w = (s16)Font_GetCharWidth(3, (s8)lastCh);
-            f32 lastX = SF((long double)w / 64.0f * sx + line->verts[nverts - 4].x);
+            f32 lastX = SF((long double)w / 64.0f * sx + trow->Verts[vert_index - 4].x);
             if (centre) {
                 f32 off = SF(((long double)8.7f - lastX) / 2.0f);
-                for (u16 i = 0; i < nverts; i++)
-                    line->verts[i].x += off;
+                for (u16 i = 0; i < vert_index; i++)
+                    trow->Verts[i].x += off;
             } else {
                 f32 off;
                 if (spaces != 0)
@@ -394,7 +421,7 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
                 else
                     off = SF(((long double)8.7f - lastX) / 2.0f);
                 if (off < -0.1f) {
-                    gsys_free(line->verts);
+                    gsys_free(trow->Verts);
                     lineBreak = p - 2;
                     while (*lineBreak != ' ')
                         lineBreak--;
@@ -405,15 +432,15 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
                 }
                 if (ch != '\n' && ch != 0) {
                     for (u16 k = 0; k < spaces; k++) {
-                        for (u16 j = spaceIdx[k]; j < nverts; j++)
-                            line->verts[j].x += off;
+                        for (u16 j = spaceIdx[k]; j < vert_index; j++)
+                            trow->Verts[j].x += off;
                     }
                 }
             }
-            for (u16 i = 0; i < nverts; i++)
-                line->verts[i].x -= 4.35f;
+            for (u16 i = 0; i < vert_index; i++)
+                trow->Verts[i].x -= 4.35f;
         }
-        Scroller_AddObject(node, &line->obj);
+        Scroller_AddObject(node, &trow->obj);
         y = SF(y + 1.2f);
         if (ch == 0)
             break;
@@ -424,7 +451,6 @@ __attribute__((noinline)) f32 __cdecl Scroller_BuildLetters(u32 row, HalNode* no
 }
 RE_HOOK(0x0043F965, Scroller_BuildLetters);
 
-#define g_FlyByNames  ((const u8*)RE_ADDR(0x005F149C))   // [row] craft count; row table at 0x5f14a0: 4 name pointers
 #define g_FlySpeed    RE_GLOBAL(0x00648124, f32)
 RE_VAR(0x00648040, SND_LISTENER, g_ScrollerListener);
 RE_VAR_DEF(0x00648040, 0x88, SND_LISTENER, g_ScrollerListener);
@@ -488,13 +514,13 @@ __attribute__((noinline)) void __cdecl Scroller_PlayFlyBy(f32 a, f32 b, u32 idx)
     up.y = -m[4];
     up.z = -m[7];
     sndUpdateListener(&g_ScrollerListener, &pos, &vel, &heading, &up, 0x7f);
-    for (u16 i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
+    for (u16 i = 0; i < g_FlyByCraftCount[idx & 0xff]; i++) {
         HalVec3 d;
-        d.x = SF((long double)g_ScrollerCraft[i].pos.x - g_ScrollerCraft[i].prevPos.x);
-        d.y = SF((long double)g_ScrollerCraft[i].pos.y - g_ScrollerCraft[i].prevPos.y);
-        d.z = SF((long double)g_ScrollerCraft[i].pos.z - g_ScrollerCraft[i].prevPos.z);
-        g_ScrollerCraft[i].prevPos = g_ScrollerCraft[i].pos;
-        snd3d_SetEmitter(&g_ScrollerCraft[i].sound, &g_ScrollerCraft[i].pos, &d, (u8)(s32)((long double)g_ScrollerCraft[i].volume * g_FlySpeed));
+        d.x = SF((long double)fly_objs[i].pos.x - fly_objs[i].prevPos.x);
+        d.y = SF((long double)fly_objs[i].pos.y - fly_objs[i].prevPos.y);
+        d.z = SF((long double)fly_objs[i].pos.z - fly_objs[i].prevPos.z);
+        fly_objs[i].prevPos = fly_objs[i].pos;
+        snd3d_SetEmitter(&fly_objs[i].sound, &fly_objs[i].pos, &d, (u8)(s32)((long double)fly_objs[i].volume * g_FlySpeed));
     }
 }
 RE_HOOK(0x0044089D, Scroller_PlayFlyBy);
@@ -508,59 +534,59 @@ __attribute__((noinline)) void __cdecl Scroller_UpdateSound(u32 idx)
     HalVec3 zero = {0.0f, 0.0f, 0.0f};
     HalVec3 pos, heading, up;
     Audio_PushGroup(2);
-    Audio_LoadSong(RE_GLOBAL(0x00704FF0, u32), 2);
+    Audio_LoadSong(g_GameThreadId, 2);
     sndVolume(0x7f, 0x32, 0xfe);
     sndVolume(0x78, 0x32, 0xfd);
-    RE_GLOBAL(0x00648008, u16) = 0xa0;
-    RE_GLOBAL(0x00648022, u8) = 1;
-    RE_GLOBAL(0x0064800A, u16) = 0xa0;
-    RE_GLOBAL(0x0064801A, u8) = 0x78;
-    RE_GLOBAL(0x00648023, u8) = 0x32;
-    RE_GLOBAL(0x00648024, u8) = 1;
-    RE_GLOBAL(0x00648026, u16) = 0x51e;
-    RE_GLOBAL(0x00648028, u16) = 0xf5c;
-    RE_GLOBAL(0x0064802A, u16) = 0x1999;
-    RE_GLOBAL(0x0064802C, u16) = 0x800;
-    snd_HwCallIfActive((void*)RE_ADDR(0x00648008));
-    RE_GLOBAL(0x00648030, u32) = sndSeqPlay(2, 2, Audio_GetSongData(2), NULL);
-    for (u8 i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
-        HalVec3* epos = &g_ScrollerCraft[i].pos;
+    SCROLLER_REVERB(unk_00) = 0xa0;
+    SCROLLER_REVERB(unk_1a) = 1;
+    SCROLLER_REVERB(unk_02) = 0xa0;
+    SCROLLER_REVERB(unk_12) = 0x78;
+    SCROLLER_REVERB(unk_1b) = 0x32;
+    SCROLLER_REVERB(unk_1c) = 1;
+    SCROLLER_REVERB(unk_1e) = 0x51e;
+    SCROLLER_REVERB(unk_20) = 0xf5c;
+    SCROLLER_REVERB(unk_22) = 0x1999;
+    SCROLLER_REVERB(unk_24) = 0x800;
+    snd_HwCallIfActive(&g_ScrollerReverb);
+    g_ScrollerSong = sndSeqPlay(2, 2, Audio_GetSongData(2), NULL);
+    for (u8 i = 0; i < g_FlyByCraftCount[idx & 0xff]; i++) {
+        HalVec3* epos = &fly_objs[i].pos;
         m = (f32*)Scroller_SetMatrix(0.0f);
         const char* name = g_ScrollerCraftModels[(idx & 0xff) * 4 + i];
         if (name == NULL)
             break;
         switch (*name) {
         case 'a':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 10.0f, 0.3f, 0xf, 0xf, 0, 0);
-            g_ScrollerCraft[i].volume = 0x78;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 10.0f, 0.3f, 0xf, 0xf, 0, 0);
+            fly_objs[i].volume = 0x78;
             break;
         case 'x':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 10.0f, 0.5f, 0xf, 0xe, 0, 0);
-            g_ScrollerCraft[i].volume = 0x78;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 10.0f, 0.5f, 0xf, 0xe, 0, 0);
+            fly_objs[i].volume = 0x78;
             break;
         case 's':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 10.0f, 0.0f, 0xf, 0x13, 0x78, 0);
-            g_ScrollerCraft[i].volume = 0x5a;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 10.0f, 0.0f, 0xf, 0x13, 0x78, 0);
+            fly_objs[i].volume = 0x5a;
             break;
         case 'v':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 10.0f, 0.3f, 0xf, 0x12, 0x78, 0);
-            g_ScrollerCraft[i].volume = 0x64;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 10.0f, 0.3f, 0xf, 0x12, 0x78, 0);
+            fly_objs[i].volume = 0x64;
             break;
         case 'y':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 10.0f, 0.3f, 0xf, 0x11, 0x78, 0);
-            g_ScrollerCraft[i].volume = 0x64;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 10.0f, 0.3f, 0xf, 0x11, 0x78, 0);
+            fly_objs[i].volume = 0x64;
             break;
         case 't':
-            sndAddEmitterEx(&g_ScrollerCraft[i].sound, epos, &zero, 21.0f, 0.6f, 0xf, 7, 1, 0x7f, 0x28);
-            g_ScrollerCraft[i].volume = 0x7f;
+            sndAddEmitterEx(&fly_objs[i].sound, epos, &zero, 21.0f, 0.6f, 0xf, 7, 1, 0x7f, 0x28);
+            fly_objs[i].volume = 0x7f;
             break;
         case 'f':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 12.0f, 0.6f, 0xf, 0x2e, 0x78, 0);
-            g_ScrollerCraft[i].volume = 0x78;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 12.0f, 0.6f, 0xf, 0x2e, 0x78, 0);
+            fly_objs[i].volume = 0x78;
             break;
         case 'k':
-            sndAddEmitter(&g_ScrollerCraft[i].sound, epos, &zero, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0);
-            g_ScrollerCraft[i].volume = 0x6e;
+            sndAddEmitter(&fly_objs[i].sound, epos, &zero, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0);
+            fly_objs[i].volume = 0x6e;
             break;
         default:
             break;
@@ -579,7 +605,7 @@ __attribute__((noinline)) void __cdecl Scroller_UpdateSound(u32 idx)
 }
 RE_HOOK(0x004403D6, Scroller_UpdateSound);
 
-// 00440b40: load the crawl's models and fly-by craft. g_ScrollerModels: "+starwars" (the title text
+// 00440b40: load the crawl's models and fly-by craft. scroller_objs: "+starwars" (the title text
 // model) and "-starwars_logo" (tinted with the 3 bytes at 0x5f1520), each placed from its actor in
 // the scene table (position, rotation, scale); then the row's extra model packages (up to 4) and one
 // craft per name (with its Glow, and the route_%d spline `i % 3` from the scene: position, offset,
@@ -588,55 +614,55 @@ __attribute__((noinline)) void __cdecl Scroller_StartFlyBy(u32 idx)
 {
     char name[0x18];
     u16 i = 0;
-    g_ScrollerModels[i].name = "+starwars";
+    scroller_objs[i].name = "+starwars";
     i++;
-    g_ScrollerModels[i].name = "-starwars_logo";
+    scroller_objs[i].name = "-starwars_logo";
     i++;
-    FE_ASSERT(i == 2, "i == SCROLLER_MAX_OBJ", "scroller.c", 0x3e0);
-    for (i = 0; i < 2; i++) {
-        ScrollerModel* o = &g_ScrollerModels[i];
-        o->inst = Model_CreateInst(Hangar_ParseLabel(o->name));
-        FE_ASSERT(o->inst != NULL, "scroller_objs[i].Inst != NULL", "scroller.c", 0x3e5);
+    FE_ASSERT(i == SCROLLER_MAX_OBJ, "i == SCROLLER_MAX_OBJ", "scroller.c", 0x3e0);
+    for (i = 0; i < SCROLLER_MAX_OBJ; i++) {
+        ScrollerModel* o = &scroller_objs[i];
+        o->Inst = Model_CreateInst(Hangar_ParseLabel(o->name));
+        FE_ASSERT(o->Inst != NULL, "scroller_objs[i].Inst != NULL", "scroller.c", 0x3e5);
         if (i == 1) {
             f32 tint[3];
-            tint[0] = SF((long double)RE_ARRAY(0x005F1520, u8)[0] / 256.0f);
-            tint[1] = SF((long double)RE_ARRAY(0x005F1520, u8)[1] / 256.0f);
-            tint[2] = SF((long double)RE_ARRAY(0x005F1520, u8)[2] / 256.0f);
-            Model_TintObjects(o->inst->def->root->objects, tint);
+            tint[0] = SF((long double)g_ScrollerTextColour[0] / 256.0f);
+            tint[1] = SF((long double)g_ScrollerTextColour[1] / 256.0f);
+            tint[2] = SF((long double)g_ScrollerTextColour[2] / 256.0f);
+            Model_TintObjects(o->Inst->def->root->objects, tint);
         }
-        StaticActor* g = (StaticActor*)Actor_FindIn(g_ScrollerBufA, o->name + 1);
+        StaticActor* g = (StaticActor*)Actor_FindIn(scroller_level, o->name + 1);
         o->actor = g;
         FE_ASSERT(g != NULL, "g != NULL", "scroller.c", 0x3f5);
         o->pos = g->hdr.pos;
         o->rot = g->hdr.euler;
         memcpy(&o->scale, &g->scale, sizeof o->scale);
-        HalMatrix* mtx = &o->inst->nodes[0].local;
+        HalMatrix* mtx = &o->Inst->nodes[0].local;
         hal_MtxSetScale(mtx, o->scale.x, o->scale.y, o->scale.z);
         hal_MtxRotateX(mtx, o->rot.x);
         hal_MtxRotateY(mtx, o->rot.y);
         hal_MtxRotateZ(mtx, o->rot.z);
         hal_MtxAddTranslation(mtx, o->pos.x, o->pos.y, o->pos.z);
     }
-    Model_SetDrawFlags(g_ScrollerModels[0].inst, NULL, 0x60000, 0);
-    Model_SetDrawFlags(g_ScrollerModels[1].inst, NULL, 0x60000, 0);
+    Model_SetDrawFlags(scroller_objs[0].Inst, NULL, 0x60000, 0);
+    Model_SetDrawFlags(scroller_objs[1].Inst, NULL, 0x60000, 0);
     for (i = 0; i < 4; i++) {
         const char* pkg = g_ScrollerCraftPackages[(idx & 0xff) * 4 + i];
         if (pkg == NULL)
             break;
         Model_LoadPackage(pkg, NULL, 1, 0x10000);
     }
-    for (i = 0; i < g_FlyByNames[idx & 0xff]; i++) {
-        g_ScrollerCraft[i].inst = Model_CreateInst(g_ScrollerCraftModels[(idx & 0xff) * 4 + i]);
-        g_ScrollerCraft[i].inst->lodDist = RE_ARRAY(0x005F1528, f32);
-        g_ScrollerCraft[i].routePos = (f32)(s32)i * -0.05f;
-        g_ScrollerCraft[i].glow = Glow_Create(g_ScrollerCraft[i].inst);
-        FE_ASSERT(g_ScrollerCraft[i].glow != NULL, "fly_objs[i].CraftFX", "scroller.c", 0x41a);
+    for (i = 0; i < g_FlyByCraftCount[idx & 0xff]; i++) {
+        fly_objs[i].inst = Model_CreateInst(g_ScrollerCraftModels[(idx & 0xff) * 4 + i]);
+        fly_objs[i].inst->lodDist = g_ScrollerLodDist;
+        fly_objs[i].routePos = (f32)(s32)i * -0.05f;
+        fly_objs[i].CraftFX = Glow_Create(fly_objs[i].inst);
+        FE_ASSERT(fly_objs[i].CraftFX != NULL, "fly_objs[i].CraftFX", "scroller.c", 0x41a);
         crt_sprintf(name, "route_%d", (s32)i % 3);
-        StaticActor* sp = (StaticActor*)Actor_GetPosition(g_ScrollerBufA, &g_ScrollerCraft[i].route, name);
+        StaticActor* sp = (StaticActor*)Actor_GetPosition(scroller_level, &fly_objs[i].route, name);
         FE_ASSERT(sp != NULL, "sp", "scroller.c", 0x41f);
-        g_ScrollerCraft[i].origin = sp->hdr.pos;
-        Camera_SplineLookAt(&g_ScrollerCraft[i].route, (f32*)&g_ScrollerCraft[i].origin, (f32*)&g_ScrollerCraft[i].pos, (f32*)&g_ScrollerCraft[i].rot, 0.0f);
-        g_ScrollerCraft[i].prevPos = (HalVec3){0.0f, 0.0f, 0.0f};
+        fly_objs[i].origin = sp->hdr.pos;
+        Camera_SplineLookAt(&fly_objs[i].route, (f32*)&fly_objs[i].origin, (f32*)&fly_objs[i].pos, (f32*)&fly_objs[i].rot, 0.0f);
+        fly_objs[i].prevPos = (HalVec3){0.0f, 0.0f, 0.0f};
     }
 }
 RE_HOOK(0x00440B40, Scroller_StartFlyBy);
@@ -658,7 +684,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
     char name[0x20];
     Scroller_InitView();
     crt_sprintf(name, "planet_%d", (s32)chapter);
-    Backdrop* planet = Backdrop_Load(name, 2, 0x40, 0x20, NULL, RE_GLOBAL(0x00704FF0, u32));
+    Backdrop* planet = Backdrop_Load(name, 2, 0x40, 0x20, NULL, g_GameThreadId);
     FE_ASSERT(planet != NULL, "planet", "scroller.c", 0xbd);
     Backdrop_SetPosition(planet, (s16)0xfec0, 0x96);
     LayerPool_Add(g_ScrollerBufC, Backdrop_GetLayer(planet), 0xa);
@@ -695,7 +721,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
         g_ScrollerView.bitmaps = LayerPool_BuildDrawList(g_ScrollerBufC);
         Scroller_SetMatrix(flyT);
         Scroller_PlayFlyBy(dt, flyT, chapter);
-        SR_Push((HalNode*)g_ScrollerModels[0].inst->nodes);
+        SR_Push((HalNode*)scroller_objs[0].Inst->nodes);
         hal_SetBorderFlagA(1);
         hal_RenderView(&g_ScrollerView);
         hal_FinishView();
@@ -771,7 +797,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
                 sfxDone = 1;
             }
             for (u8 n = 0; n < g_FlyByCraftCount[chapter]; n++) {
-                ScrollerCraft* slot = &g_ScrollerCraft[n];
+                ScrollerCraft* slot = &fly_objs[n];
                 f32 s = 0.0125f;
                 HalMatrix* m = &slot->inst->nodes[0].local;
                 f32* prog = &slot->routePos;
@@ -794,7 +820,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
                 hal_MtxAddTranslation(m, slot->pos.x, slot->pos.y, slot->pos.z);
                 Model_Draw(&g_ScrollerView, slot->inst, &slot->pos, slot->inst->def->sphereScale * s);
                 f32 eye[3] = {0.0f, flyT, 0.0f};
-                Glow_Draw(slot->glow, eye, 6.0f);
+                Glow_Draw(slot->CraftFX, eye, 6.0f);
             }
             break;
         }
@@ -803,20 +829,20 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
         }
     done_switch:
         if (planetOn == 1) {
-            ScrollerModel* obj = &g_ScrollerModels[1];
-            HalMatrix* m = &obj->inst->nodes[0].local;
+            ScrollerModel* obj = &scroller_objs[1];
+            HalMatrix* m = &obj->Inst->nodes[0].local;
             obj->pos.z = planetZ;
             hal_MtxSetScale(m, obj->scale.x * 0.2f, obj->scale.y * 0.2f, obj->scale.z * 0.2f);
             hal_MtxRotateX(m, obj->rot.x);
             hal_MtxRotateY(m, obj->rot.y);
             hal_MtxRotateZ(m, obj->rot.z);
             hal_MtxAddTranslation(m, obj->pos.x, obj->pos.y, obj->pos.z * 0.2f);
-            SR_Push((HalNode*)obj->inst->nodes);
+            SR_Push((HalNode*)obj->Inst->nodes);
         } else {
             frame++;
             if (frame == 4) {
-                Model_FreeInst(g_ScrollerModels[1].inst);
-                g_ScrollerModels[1].inst = NULL;
+                Model_FreeInst(scroller_objs[1].Inst);
+                scroller_objs[1].Inst = NULL;
             }
             if (frame == 8)
                 LayerPool_SetVisible(g_ScrollerBufC, Backdrop_GetLayer(planet), 1);
@@ -833,7 +859,7 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
         if (Fade_Update(g_ScrollerBufB, &g_ScrollerView, dt))
             break;
         if ((seen || finished) && !Fade_IsActive()) {
-            sndSeqVolume(0, 0x12c, RE_GLOBAL(0x00648030, u32), 1);
+            sndSeqVolume(0, 0x12c, g_ScrollerSong, 1);
             sndVolume(0, 0x12c, 0xfe);
             Fade_Begin(g_ScrollerBufB, &g_ScrollerView, 16.0f);
         }

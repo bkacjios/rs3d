@@ -4,12 +4,13 @@
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
 #include "craft/towcable.h"
+#include "main/game.h"
 
 typedef struct SpeederVars SpeederVars;
 struct SpeederVars {
     s32 player;            // +0x00
     f32 brakeT[2];         // +0x04 left/right air brake travel, 0 .. 0.5 s
-    void* flapNode[4];     // +0x0c air brakes left/right, then the two tail flaps
+    void* flapNode[4];     // +0x0c air brakes left/right, then the two tail flaps (flap_a .. flap_d)
     void* flapInfo[4];     // +0x1c
     u8 towing;             // +0x2c the tow cable is out (hooked or flying back)
     u8 slow;               // +0x2d the cable is hooked on a walker leg: every speed limit is halved
@@ -36,11 +37,6 @@ struct SpeederVars {
     u8 pad_11d[3];
 };
 RE_LAYOUT32(SpeederVars, 0x120);
-
-enum {
-    ACT_AIRBRAKE_L = 10,   // [I] left air brake: hard turn
-    ACT_AIRBRAKE_R = 11,
-};
 
 // 0x0041b57b: as Naboo_AnimFlap, but it takes the node's matrix itself.
 void __cdecl Speeder_AnimFlap(HalMatrix* m, NodeAnimInfo* info, f32 pitchDeg)
@@ -102,7 +98,7 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
             !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
             if (!Ctrl_IsActionDown(vars->player, ACT_AIRBRAKE_L) && !Ctrl_IsActionDown(vars->player, ACT_AIRBRAKE_R))
                 Craft_ThrottleFromStick(&target, &camDist, 0, dt);
-            else if (g_ProgressFlags & CHEAT_BIT(CHEAT_SPEEDER_TURN))
+            else if (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_SPEEDER_TURN))
                 yawMul = 2;
         }
         if (Craft_GetBoostState() < 0 && !Ctrl_IsActionDown(vars->player, ACT_AIRBRAKE_L) &&
@@ -190,13 +186,12 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
 }
 RE_HOOK(0x0041A9C4, Speeder_Control);
 
-void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status);
+void __cdecl Speeder_Init(SpeederVars* sv, s32 player, u16 status);
 void __cdecl Speeder_Update(SpeederVars* vars, f32 dt);
 // Tow cable: src/craft/towcable.h (one cable, owned by the speeder object).
 
 // 0x0064aea8: set by the camera code while it follows another object (the tow-cable view):
 // the speeder then only runs its cable. [I]
-#define g_CameraTracking RE_GLOBAL(0x0064AEA8, u8)
 // 0x00646190: the speeder vars, also kept in a global
 RE_VAR(0x00646190, SpeederVars *, g_SpeederVars);
 RE_VAR_DEF(0x00646190, 0x4, SpeederVars *, g_SpeederVars);
@@ -217,13 +212,13 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(RE_ADDR(0x00646198))), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Speeder_Init)), ((void (__cdecl*)(void*, f32))(Speeder_Control)), ((void (__cdecl*)(void*, f32))(Speeder_Update)), NULL,
     };
-    SpeederVars* vars = ((SpeederVars*)(obj->mem));
+    SpeederVars* sv = ((SpeederVars*)(obj->data));
 
     if (g_CameraTracking != 0) {
         CraftVars* cv;
         switch (msg) {
         case MSG_DESTROY:
-            cv = Player_Craft(vars->player);
+            cv = Player_Craft(sv->player);
             Craft_FreeAttached(cv);
             gsys_free(cv->shadow);
             Model_FreeInst(cv->inst);
@@ -232,19 +227,19 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
             TowCable_Free();
             break;
         case MSG_UPDATE: {
-            cv = Player_Craft(vars->player);
+            cv = Player_Craft(sv->player);
             ObjFrame hook;
             Model_GetLocator(cv->inst, ((char*)("scnd")), 0, &hook, NULL, 0);
-            TowCable_Update(&hook, &vars->anchor, *data);
+            TowCable_Update(&hook, &sv->anchor, *data);
             Craft_UpdateTrails(0, *data);
             break;
         }
         case MSG_DRAW:
-            cv = Player_Craft(vars->player);
+            cv = Player_Craft(sv->player);
             Model_ReleaseSphereSlot(cv->inst);
             TowCable_Draw(data);
             break;
-        case 9:
+        case MSG_NOTE:
             Speeder_OnMsg9(((u8*)(data)));
             break;
         }
@@ -254,16 +249,16 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         return 1;
     switch (msg) {
     case MSG_CREATE:
-        vars = ((SpeederVars*)(Craft_HandleCreate(obj, data, &d)));
-        g_SpeederVars = vars;
+        sv = ((SpeederVars*)(Craft_HandleCreate(obj, data, &d)));
+        g_SpeederVars = sv;
         // Craft_HandleCreateTail with the cable created between the weapons and the trails
         {
             CraftVars* cv = Player_Craft((s32)data[0]);
             cv->secondaryType = Secondary_SetupFromProfile(0);
             TowCable_Create();
             Trails_Create(cv, 0, d.trailParams);
-            List_Insert(g_ObjListIds[1], obj);
-            List_Insert(g_ObjListIds[0xe], obj);
+            List_Insert(g_ObjListIds[OBJLIST_PLAYER], obj);
+            List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
             cv->shadow = Shadow_Create(d.shadowW, d.shadowL, d.shadowType);
             u16 soundParams[2] = {obj->id, cv->craftType};
             Obj_Create(((void*)(EngineSound_Handler)), soundParams, OBJF_SMALL_MEM, 100);
@@ -271,11 +266,11 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         }
         break;
     case MSG_DESTROY:
-        Craft_HandleDestroy(Player_Craft(vars->player), FREE_CIFR_FIRST);
+        Craft_HandleDestroy(Player_Craft(sv->player), FREE_CIFR_FIRST);
         TowCable_Free();
         break;
     case MSG_DRAW: {
-        CraftVars* cv = Player_Craft(vars->player);
+        CraftVars* cv = Player_Craft(sv->player);
         if (!(cv->statusFlags & CRAFTST_HIDDEN)) {
             Craft_HandleDraw(cv, (DrawMsgArgs*)data);
             TowCable_Draw(data);
@@ -284,7 +279,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         }
         break;
     }
-    case 9:
+    case MSG_NOTE:
         Speeder_OnMsg9(((u8*)(data)));
         break;
     default:
@@ -297,7 +292,7 @@ RE_HOOK(0x0041C0B8, Speeder_Handler);
 // 0x0041b90a: cockpit auto-aim: turn the shot 60 % of the way toward the aim target, if any.
 void __cdecl Speeder_AimDir(SpeederVars* vars, ObjFrame* shot)
 {
-    if (vars->aimId != 0xffff)
+    if (vars->aimId != NODE_NIL)
         Laser_TurnToward(shot, &vars->aimPos, 0.6f);
 }
 RE_HOOK(0x0041B90A, Speeder_AimDir);
@@ -314,18 +309,18 @@ void __cdecl Speeder_FireLasers(SpeederVars* vars, CraftVars* cv)
         Model_GetLocator(cv->inst, ((char*)("ab")), 0, &shot, &mtx, 0);
         Craft_LocalToWorld(&shot.pos, ((const void*)(RE_ADDR(0x005E9BE0))), cv);
         Speeder_AimDir(vars, &shot);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
+        Weapon_Fire(SHOT_LASER, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
         mid = shot.pos;
         Model_GetLocator(cv->inst, ((char*)("ab")), 1, &shot, &mtx, 1);
         Craft_LocalToWorld(&shot.pos, ((const void*)(RE_ADDR(0x005E9BEC))), cv);
         Speeder_AimDir(vars, &shot);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
+        Weapon_Fire(SHOT_LASER, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
     } else {
         Model_GetLocator(cv->inst, ((char*)("ab")), 0, &shot, &mtx, 0);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
+        Weapon_Fire(SHOT_LASER, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
         mid = shot.pos;
         Model_GetLocator(cv->inst, ((char*)("ab")), 1, &shot, &mtx, 1);
-        Weapon_Fire(0, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
+        Weapon_Fire(SHOT_LASER, cv->objId, &shot, params, 1, 12.5f, cv->damageScale);
     }
     FF_PlayEffect(8, -1, -1, -1, 0);
     mid.x = (shot.pos.x + mid.x) * 0.5f;
@@ -362,7 +357,6 @@ static const CraftTuning kSpeederTuning = {
     .unk_174 = 0.0f,
 };
 
-#define g_PlayerCheatFlags RE_ARRAY(0x0070423C, u32)   // GameInfo.cheatFlags, one per player
 
 // Speeds of the two speeder modes; Init reads `slow` before it clears it.
 static inline f32 Speeder_Pick(const SpeederVars* vars, f32 normal, f32 slow)
@@ -372,34 +366,34 @@ static inline f32 Speeder_Pick(const SpeederVars* vars, f32 normal, f32 slow)
 
 // 0x0041a4b0: snowspeeder setup: shields 150, speed 2.625 (accel/decel = max / 30), the air brake
 // and tail flap nodes, tow cable reset, throttle 1.875 .. 3.5625.
-void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status)
+void __cdecl Speeder_Init(SpeederVars* sv, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 4, 150);
-    cv->speed = Speeder_Pick(vars, 2.625f, 1.3125f);
-    cv->targetSpeed = Speeder_Pick(vars, 2.625f, 1.3125f);
-    cv->accelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
-    cv->decelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
+    CraftVars* cv = Craft_InitBegin(&sv->player, player, status, CRAFT_SPEEDER, 150);
+    cv->speed = Speeder_Pick(sv, 2.625f, 1.3125f);
+    cv->targetSpeed = Speeder_Pick(sv, 2.625f, 1.3125f);
+    cv->accelStep = (f32)((double)Speeder_Pick(sv, 3.5625f, 1.78125f) / 10.0 / 3.0);
+    cv->decelStep = (f32)((double)Speeder_Pick(sv, 3.5625f, 1.78125f) / 10.0 / 3.0);
     Craft_ApplyTuning(cv, &kSpeederTuning, false);
     cv->unk_10c = 1.0f;
-    g_PlayerCheatFlags[player] &= ~CTRLF_ROLL_BUTTON;
-    vars->brakeT[0] = 0.0f;
-    vars->brakeT[1] = 0.0f;
+    g_PlayerCtrlFlags[player] &= ~CTRLF_ROLL_BUTTON;
+    sv->brakeT[0] = 0.0f;
+    sv->brakeT[1] = 0.0f;
     const char* file = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c";
-    vars->flapNode[0] = Craft_FindNode(cv, "botrns_l", &vars->flapInfo[0], "sv->flap_a != NULL", file, 147);
-    vars->flapNode[1] = Craft_FindNode(cv, "botrns_r", &vars->flapInfo[1], "sv->flap_b != NULL", file, 149);
-    vars->flapNode[2] = Craft_FindNode(cv, "uptrns_l", &vars->flapInfo[2], "sv->flap_c != NULL", file, 151);
-    vars->flapNode[3] = Craft_FindNode(cv, "uptrns_r", &vars->flapInfo[3], "sv->flap_d != NULL", file, 153);
+    sv->flapNode[0] = Craft_FindNode(cv, "botrns_l", &sv->flapInfo[0], "sv->flap_a != NULL", file, 147);
+    sv->flapNode[1] = Craft_FindNode(cv, "botrns_r", &sv->flapInfo[1], "sv->flap_b != NULL", file, 149);
+    sv->flapNode[2] = Craft_FindNode(cv, "uptrns_l", &sv->flapInfo[2], "sv->flap_c != NULL", file, 151);
+    sv->flapNode[3] = Craft_FindNode(cv, "uptrns_r", &sv->flapInfo[3], "sv->flap_d != NULL", file, 153);
     *((u32*)(cv->unk_194)) = 4;
     TowCable_Reset();
-    vars->towing = 0;
-    vars->slow = 0;
-    vars->secondaryLatch = 0;
-    vars->cablesLeft = 0xff;
+    sv->towing = 0;
+    sv->slow = 0;
+    sv->secondaryLatch = 0;
+    sv->cablesLeft = 0xff;
     g_CameraTracking = 0;
-    vars->aimId = 0xffff;
-    Craft_InitSpeed(Speeder_Pick(vars, 1.875f, 0.9375f), Speeder_Pick(vars, 2.625f, 1.3125f),
-                    Speeder_Pick(vars, 3.5625f, 1.78125f), 0.09375f, Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0f,
-                    Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0f, cv);
+    sv->aimId = NODE_NIL;
+    Craft_InitSpeed(Speeder_Pick(sv, 1.875f, 0.9375f), Speeder_Pick(sv, 2.625f, 1.3125f),
+                    Speeder_Pick(sv, 3.5625f, 1.78125f), 0.09375f, Speeder_Pick(sv, 3.5625f, 1.78125f) / 10.0f,
+                    Speeder_Pick(sv, 3.5625f, 1.78125f) / 10.0f, cv);
 }
 RE_HOOK(0x0041A4B0, Speeder_Init);
 
@@ -407,7 +401,7 @@ RE_HOOK(0x0041A4B0, Speeder_Init);
 // 0x0041ba07: speeder weapons and the tow cable
 
 RE_FUNC(0x0048CE80, u16, __cdecl, TowCable_FindNearestLeg, (f32 maxDist, f32* outDist, HalVec3* outAnchor, u32* outCorner));
-void __cdecl Camera_TrackObject(s32 vp, u16 target);       // camera_util.c
+void __cdecl Camera_TrackObject(s32 vp, u16 target_id);    // camera_util.c
 void __cdecl Camera_UpdateTowView(s32 vp, f32 dt);         // camera_util.c
 void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView);   // camera_util.c
 void __cdecl Camera_StartTowCutscene(s32 vp);   // camera_util.c
@@ -426,7 +420,7 @@ struct TowMsg {
 // Pilot lines (level 15 has its own pilot, see Craft_ResetGlobals)
 static inline s32 Speeder_Line(s32 normal, s32 level15)
 {
-    return g_GameLevel != 15 ? normal : level15;
+    return g_GameInfo.level != LEVEL_CALAMARI ? normal : level15;
 }
 
 // Lasers on ACT_FIRE; the tow cable on ACT_SECONDARY:
@@ -457,8 +451,8 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
         f32 dist;
         if (!vars->towing && !(g_WarningTimer > 0.0f)) {
             vars->legId = TowCable_FindNearestLeg(2.5f, &dist, &vars->anchor, &vars->legCorner);
-            if (vars->legId != 0xffff)
-                Craft_SayOnce(Speeder_Line(0x125, 0x209), 9);
+            if (vars->legId != NODE_NIL)
+                Craft_SayOnce(Speeder_Line(0x125, 0x209), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
             else
                 Craft_ResetSayOnce(Speeder_Line(0x125, 0x209));
         }
@@ -470,7 +464,7 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
                 if (!vars->towing && TowCable_IsIdle()) {
                     if (vars->cablesLeft) {
                         vars->legId = TowCable_FindNearestLeg(2.5f, &dist, &vars->anchor, &vars->legCorner);
-                        if (vars->legId != 0xffff) {
+                        if (vars->legId != NODE_NIL) {
                             if (!(crt_fabs(vars->anchor.y - cv->body.frame.pos.y) > 1.5)) {
                                 TowCable_Attach(&hook, NULL, vars->cableFlags);
                                 vars->towing = 1;
@@ -482,8 +476,8 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
                                 sndAddEmitter(NULL, &vars->anchor, &vars->anchorVel, 20.0f, 0.2f, 0, 0x6a, 0x78, 0x3c);
                                 FF_PlayEffect(9, -1, -1, -1, 2);
                                 Camera_TrackObject(cv->player, vars->legId);
-                                msg.kind = 0xc;
-                                msg_SendToList(vars->legId, 9, &msg);
+                                msg.kind = NOTE_HALT;
+                                msg_SendToList(vars->legId, MSG_NOTE, &msg);
                                 if (vars->cablesLeft != 0xff)
                                     vars->cablesLeft--;
                             } else {
@@ -510,8 +504,8 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
         for (;;) {
             if (release) {
                 if (vars->slow) {
-                    msg.kind = 0xd;
-                    msg_SendToList(vars->legId, 9, &msg);
+                    msg.kind = NOTE_GO_ON;
+                    msg_SendToList(vars->legId, MSG_NOTE, &msg);
                     FF_PlayEffect(10, -1, -1, -1, 2);
                 }
                 TowCable_Release();
@@ -535,21 +529,21 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
                 vars->wrapTime = vars->wrapTime + dt;
             if (vars->laps == 2 && !vars->wrapSaid) {
                 vars->wrapSaid = 1;
-                Craft_SayWarning(Speeder_Line(0x12a, 0x20e), 9);
+                Craft_SayWarning(Speeder_Line(0x12a, 0x20e), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
             }
             if (vars->wrapTime > 0.5f) {
-                msg.kind = 0xe;
+                msg.kind = NOTE_KILL;
                 msg.objId = cv->objId;
                 msg.serial = TowCable_GetSerial();
-                msg_SendToList(vars->legId, 9, &msg);
+                msg_SendToList(vars->legId, MSG_NOTE, &msg);
                 TowCable_Wrap();
                 vars->towing = 0;
                 vars->slow = 0;
                 // Both branches say the same line.
                 if ((crt_rand() & 7) == 0)
-                    Craft_SayWarning(Speeder_Line(0x128, 0x20c), 9);
+                    Craft_SayWarning(Speeder_Line(0x128, 0x20c), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
                 else
-                    Craft_SayWarning(Speeder_Line(0x128, 0x20c), 9);
+                    Craft_SayWarning(Speeder_Line(0x128, 0x20c), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
                 FF_PlayEffect(10, -1, -1, -1, 2);
                 Camera_StartTowCutscene(cv->player);
                 g_LoopFlags &= ~LOOP_NO_HUD;
@@ -560,10 +554,10 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
     u16 target;
     Secondary_Update(0, dt, &cv->body, cv->inst, 0, &target, cv->objId);
     target = Craft_FindAimTargetW(&cv->body, &vars->aimPos, vars->aimId, 10.0f, 0.987f, 12.5f);
-    if (target != 0xffff)
+    if (target != NODE_NIL)
         vars->aimId = target;
     else
-        vars->aimId = 0xffff;
+        vars->aimId = NODE_NIL;
     Craft_UpdateTrails(0, dt);
 }
 RE_HOOK(0x0041BA07, Speeder_Update);
@@ -576,9 +570,9 @@ RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));   // cv+0x
 void __cdecl Speeder_NotifyCableCut(void)
 {
     TowMsg msg;
-    if (Player_GetCraftType(0) == 4 && g_SpeederVars->towing && g_SpeederVars->slow) {
-        msg.kind = 0xd;
-        msg_SendToList(g_SpeederVars->legId, 9, &msg);
+    if (Player_GetCraftType(0) == CRAFT_SPEEDER && g_SpeederVars->towing && g_SpeederVars->slow) {
+        msg.kind = NOTE_GO_ON;
+        msg_SendToList(g_SpeederVars->legId, MSG_NOTE, &msg);
     }
 }
 RE_HOOK(0x0041C71D, Speeder_NotifyCableCut);

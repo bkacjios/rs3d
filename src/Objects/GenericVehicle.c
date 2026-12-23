@@ -5,7 +5,7 @@
 #include "main/frame_step.h"
 
 // 0x0049D404: stops the looping sound emitter
-__attribute__((noinline)) void __cdecl Vehicle_StopLoopSfx(VehicleVars* vars)
+__attribute__((noinline)) void __cdecl Vehicle_StopLoopSfx(GENV_OBJECT_VARS* vars)
 {
     Obj_StopLoopSfxOf(&vars->engineOn, &vars->engine);
 }
@@ -14,7 +14,7 @@ RE_HOOK(0x0049D404, Vehicle_StopLoopSfx);
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
 // 0x0049D0E9: one-shot sound by kind 0..4 (anything else is silent)
-__attribute__((noinline)) void __cdecl Vehicle_PlaySfx_21_23_22_24(VehicleVars* vars)
+__attribute__((noinline)) void __cdecl Vehicle_PlaySfx_21_23_22_24(GENV_OBJECT_VARS* vars)
 {
     HalVec3* pos = &vars->body.frame.pos;
     switch (vars->kind) {
@@ -28,7 +28,7 @@ __attribute__((noinline)) void __cdecl Vehicle_PlaySfx_21_23_22_24(VehicleVars* 
 RE_HOOK(0x0049D0E9, Vehicle_PlaySfx_21_23_22_24);
 
 // 0x0049D1DD: one-shot sound 0x2a by kind 0..4
-__attribute__((noinline)) void __cdecl Vehicle_PlaySfx_2a(VehicleVars* vars)
+__attribute__((noinline)) void __cdecl Vehicle_PlaySfx_2a(GENV_OBJECT_VARS* vars)
 {
     HalVec3* pos = &vars->body.frame.pos;
     switch (vars->kind) {
@@ -42,7 +42,7 @@ __attribute__((noinline)) void __cdecl Vehicle_PlaySfx_2a(VehicleVars* vars)
 RE_HOOK(0x0049D1DD, Vehicle_PlaySfx_2a);
 
 // 0x0049D2D1: engine loop by kind 0..3
-__attribute__((noinline)) void __cdecl Vehicle_StartLoopSfx_52_3d_6b_6c(VehicleVars* vars)
+__attribute__((noinline)) void __cdecl Vehicle_StartLoopSfx_52_3d_6b_6c(GENV_OBJECT_VARS* vars)
 {
     switch (vars->kind) {
     case 0:
@@ -66,29 +66,29 @@ __attribute__((noinline)) void __cdecl Vehicle_StartLoopSfx_52_3d_6b_6c(VehicleV
 RE_HOOK(0x0049D2D1, Vehicle_StartLoopSfx_52_3d_6b_6c);
 
 // 0x0049D42E: hover bob (hoverPhase, hoverRate, the actor's hoverHeight)
-__attribute__((noinline)) void __cdecl Vehicle_UpdateSpin(VehicleVars* vars, f32 dt) { Obj_Hover(&vars->body.frame.pos, dt, &vars->hoverPhase, &vars->hoverRate, &vars->actor->hoverHeight); }
+__attribute__((noinline)) void __cdecl Vehicle_UpdateSpin(GENV_OBJECT_VARS* vars, f32 dt) { Obj_Hover(&vars->body.frame.pos, dt, &vars->hoverPhase, &vars->hoverRate, &vars->actor->hoverHeight); }
 RE_HOOK(0x0049D42E, Vehicle_UpdateSpin);
 
-// 0x0049D057: init; moveSpeed comes from the actor's path and must be positive
+// 0x0049D057: init; MoveSpeed comes from the actor's path and must be positive
 __attribute__((noinline)) void __cdecl Vehicle_InitVars(GameObj* obj)
 {
-    VehicleVars* vars = obj->mem;
-    vars->state = VEHICLE_NEW;
-    vars->moveSpeed = vars->actor->path.speed;
-    if (vars->moveSpeed <= 0.0f)
+    GENV_OBJECT_VARS* genv = obj->data;
+    genv->state = VEHICLE_NEW;
+    genv->MoveSpeed = genv->actor->path.SplineSpeed;
+    if (genv->MoveSpeed <= 0.0f)
         Assert_Fail("genv->MoveSpeed > 0.0f", "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\GenericVehicle.c", 0x93);
-    Ai_InitHealth(vars->ai, &vars->actor->base.health, vars->actor);
-    Ai_SetMode(vars->ai, (s16)vars->actor->side);
+    Ai_InitHealth(genv->ai, &genv->actor->base.health, genv->actor);
+    Ai_SetMode(genv->ai, (s16)genv->actor->side);
 }
 RE_HOOK(0x0049D057, Vehicle_InitVars);
 
 // 0x0049D510: effects when a vehicle dies, by kind: 0 explosion + shockwave + 5..7 debris + shadow, 1 big
 // (ring shockwave around the model centre with the model extents as its velocity, explosion, 15 pieces), 2..4 explosion.
-__attribute__((noinline)) void __cdecl Vehicle_SpawnEffects(VehicleVars* vars)
+__attribute__((noinline)) void __cdecl Vehicle_SpawnEffects(GENV_OBJECT_VARS* vars)
 {
     f32 extents[3];
     HalVec3 center;
-    Sfx_GetObjectExtents(vars->ai->objId, extents, NULL);
+    Sfx_GetObjectExtents(vars->ai->MyID, extents, NULL);
     Object_GetCenter(vars->inst, &center);
     f32 size = vars->radius;
     switch (vars->kind) {
@@ -108,7 +108,7 @@ __attribute__((noinline)) void __cdecl Vehicle_SpawnEffects(VehicleVars* vars)
             f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
             Sfx_SpawnDebris(&p, &v, spin, life, scale);
         }
-        Shadow_CreateObject(&vars->body.frame, 1.0f * vars->scale, 1.5f * vars->scale, 0xc);
+        Shadow_CreateObject(&vars->body.frame, 1.0f * vars->scale, 1.5f * vars->scale, SHADOW_BURN);
         break;
     }
     case 1: {
@@ -132,7 +132,7 @@ __attribute__((noinline)) void __cdecl Vehicle_SpawnEffects(VehicleVars* vars)
             f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
             Sfx_SpawnDebris(&p, &v, spin, life, scale);
         }
-        Shadow_CreateObject(&vars->body.frame, 6.0f * vars->scale, 10.0f * vars->scale, 0xc);
+        Shadow_CreateObject(&vars->body.frame, 6.0f * vars->scale, 10.0f * vars->scale, SHADOW_BURN);
         break;
     }
     case 2:
@@ -162,161 +162,161 @@ static const char kVehicleFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\
 // 0x0049C5F0: generic vehicle (speeders, shuttles, transports that follow a path). Always returns 1.
 s32 __cdecl Vehicle_Handler(GameObj* obj, s16 msg, void* data)
 {
-    VehicleVars* vars = obj->mem;
+    GENV_OBJECT_VARS* genv = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         GenVehicleActor* a = data;
         if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(GENV_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kVehicleFile, 0x1d4);
-        vars->actor = a;
-        vars->inst = Model_CreateInst(Actor_Model(&a->base));
-        if (vars->inst == NULL)
+        genv->actor = a;
+        genv->inst = Model_CreateInst(Actor_Model(&a->base));
+        if (genv->inst == NULL)
             Assert_Fail("genv->inst != NULL", kVehicleFile, 0x1da);
-        vars->kind = (s16)a->kind;
-        vars->body.frame.pos.x = a->base.hdr.pos.x;
-        vars->body.frame.pos.y = a->base.hdr.pos.y;
-        vars->body.frame.pos.z = a->base.hdr.pos.z;
-        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
-        vars->body.vel.z = 0.0f;
-        vars->body.vel.y = 0.0f;
-        vars->body.vel.x = 0.0f;
+        genv->kind = (s16)a->kind;
+        genv->body.frame.pos.x = a->base.hdr.pos.x;
+        genv->body.frame.pos.y = a->base.hdr.pos.y;
+        genv->body.frame.pos.z = a->base.hdr.pos.z;
+        Frame_SetRotation(&genv->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        genv->body.vel.z = 0.0f;
+        genv->body.vel.y = 0.0f;
+        genv->body.vel.x = 0.0f;
         f32 one = 1.0f;
-        vars->scale = one * a->base.scale.x;
-        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        genv->scale = one * a->base.scale.x;
+        HalMatrix* mtx = &genv->inst->nodes[0].local;
         hal_MtxSetScale(mtx, one * a->base.scale.x, one * a->base.scale.y, one * a->base.scale.z);
         hal_MtxRotateX(mtx, a->base.hdr.euler.x);
         hal_MtxRotateY(mtx, a->base.hdr.euler.y);
         hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
-        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
-        ModelDef* def = vars->inst->def;
-        vars->radius = def->sphereScale * vars->scale;
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
-        vars->farTicks = 0;
-        vars->hoverPhase = ((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0640640258789f;
-        vars->hoverRate = 1.0f;
-        vars->objNode = List_Insert(g_ObjLists[0xe], obj);
+        hal_MtxAddTranslation(mtx, genv->body.frame.pos.x, genv->body.frame.pos.y, genv->body.frame.pos.z);
+        ModelDef* def = genv->inst->def;
+        genv->radius = def->sphereScale * genv->scale;
+        obj->frame = &genv->body.frame;
+        obj->inst = genv->inst;
+        genv->farTicks = 0;
+        genv->hoverPhase = ((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0640640258789f;
+        genv->hoverRate = 1.0f;
+        genv->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
         s32 cls = a->side;
-        vars->targetNode = List_Insert(g_ObjLists[cls == 1 ? 0x17 : 0x16 - (cls != 0)], obj);
-        vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
+        genv->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR3(cls)], obj);
+        genv->sideNode = List_Insert(g_ObjListIds[OBJLIST_GROUND(cls)], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+            genv->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(cls)], obj);
         else
-            vars->radarNode = 0xffff;
-        AiSys_Create(&vars->ai, 0, obj, (void*)Vehicle_InitVars, NULL);
-        vars->engineOn = 0;
+            genv->radarNode = NODE_NIL;
+        AiSys_Create(&genv->ai, 0, obj, (void*)Vehicle_InitVars, NULL);
+        genv->engineOn = 0;
         const char* pathName = (const char*)a + a->path.name;
         if (pathName[0] != '-') {
-            u8* spline = Actor_Find(pathName);
-            if (spline == NULL)
+            u8* Spline = Actor_Find(pathName);
+            if (Spline == NULL)
                 Assert_Fail("Spline != NULL", kVehicleFile, 0x20d);
-            AiMove_StartPathA(vars->ai, spline, vars->moveSpeed, a->path.start,
+            AiMove_StartPathA(genv->ai, Spline, genv->MoveSpeed, a->path.start,
                               a->path.liftDist, a->path.liftRoll, 0);
-            switch (vars->kind) {
+            switch (genv->kind) {
             case 0: case 1: case 3: case 4:
-                AiMove_SetFlags(vars->ai, MOVEF_GROUND | MOVEF_GROUND_TILT, 0);
-                AiMove_SetVar40(vars->ai, a->path_a4);
+                AiMove_SetFlags(genv->ai, MOVEF_GROUND | MOVEF_GROUND_TILT, 0);
+                AiMove_SetVar40(genv->ai, a->path_a4);
                 break;
             default: break;
             }
-            Vehicle_StartLoopSfx_52_3d_6b_6c(vars);
+            Vehicle_StartLoopSfx_52_3d_6b_6c(genv);
         }
-        VehicleShadowDef* sd = &g_VehicleShadowDefs[vars->kind];
+        VehicleShadowDef* sd = &g_VehicleShadowDefs[genv->kind];
         if (sd->enable != 0.0f) {
-            f32 scale = vars->scale;
+            f32 scale = genv->scale;
             Shadow* sh = Shadow_Create(sd->width * scale, sd->length * scale, sd->type);
-            vars->shadow = sh;
+            genv->shadow = sh;
             sh->fadeHeight = sd->enable;
-            sh->offsFwd = sd->depth * vars->scale;
+            sh->offsFwd = sd->depth * genv->scale;
             sh->heightShift = sd->heightShift;
             sh->maxAlpha = sd->maxAlpha;
         } else {
-            vars->shadow = NULL;
+            genv->shadow = NULL;
         }
         break;
     }
     case MSG_DESTROY: {
-        GenVehicleActor* a = vars->actor;
-        Vehicle_StopLoopSfx(vars);
-        if (vars->shadow != NULL)
-            gsys_free(vars->shadow);
-        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0,
+        GenVehicleActor* a = genv->actor;
+        Vehicle_StopLoopSfx(genv);
+        if (genv->shadow != NULL)
+            gsys_free(genv->shadow);
+        Ai_OnDestroyed(genv->ai, Ai_GetHealth(genv->ai) <= 0, a, 0,
                        &a->base.destroyed.counter);
-        AiSys_Destroy(&vars->ai);
-        Model_FreeInst(vars->inst);
+        AiSys_Destroy(&genv->ai);
+        Model_FreeInst(genv->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        GenVehicleActor* a = vars->actor;
-        switch (vars->state) {
+        GenVehicleActor* a = genv->actor;
+        switch (genv->state) {
         case VEHICLE_NEW:
-            vars->state = VEHICLE_MOVING;
+            genv->state = VEHICLE_MOVING;
             // fall through
         case VEHICLE_MOVING:
-            L3d_CheckZone(&vars->body, dt, a->base.zones);
-            AiMove_Update(vars->ai, dt);
-            Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame,
-                           vars->scale);
-            Vehicle_UpdateSpin(vars, dt);
+            L3d_CheckZone(&genv->body, dt, a->base.zones);
+            AiMove_Update(genv->ai, dt);
+            Frame_ToMatrix(&genv->inst->nodes[0].local, &genv->body.frame,
+                           genv->scale);
+            Vehicle_UpdateSpin(genv, dt);
             break;
         case VEHICLE_DYING:
-            Vehicle_SpawnEffects(vars);
-            Vehicle_PlaySfx_21_23_22_24(vars);
+            Vehicle_SpawnEffects(genv);
+            Vehicle_PlaySfx_21_23_22_24(genv);
             Obj_Delete(obj->id);
             return 1;
         default: break;
         }
-        if (a->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-            vars->farTicks = 0;
+        if (a->removeWhenFar == 0 || L3d_IsNearViewer(&genv->body.frame.pos) != 0) {
+            genv->farTicks = 0;
         } else {
-            vars->farTicks = (u16)vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {
+            genv->farTicks = (u16)genv->farTicks + g_FrameTicks;
+            if (genv->farTicks > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(vars->ai);
+        Ai_DeleteIfOwned(genv->ai);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        if (vars->engineOn != 0)
-            snd3d_SetEmitter(&vars->engine, &vars->body.frame.pos, &vars->body.vel, vars->engineVolume);
-        Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius);
-        if (vars->shadow != NULL)
-            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &vars->body.frame, vars->shadow);
+        if (genv->engineOn != 0)
+            snd3d_SetEmitter(&genv->engine, &genv->body.frame.pos, &genv->body.vel, genv->engineVolume);
+        Model_Draw(args->view, genv->inst, &genv->body.frame, genv->radius);
+        if (genv->shadow != NULL)
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &genv->body.frame, genv->shadow);
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = data;
-        AiRec* ai = vars->ai;
+        AiRec* ai = genv->ai;
         if (Ai_GetHealth(ai) > 0) {
-            GenVehicleActor* a = vars->actor;
+            GenVehicleActor* a = genv->actor;
             Sfx_SpawnImpactByType((u8*)hit);
-            Vehicle_PlaySfx_2a(vars);
+            Vehicle_PlaySfx_2a(genv);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
-                vars->state = VEHICLE_DYING;
-                Node_Remove(vars->objNode, obj);
-                if (vars->radarNode != 0xffff)
-                    Node_Remove(vars->radarNode, obj);
+                genv->state = VEHICLE_DYING;
+                Node_Remove(genv->objNode, obj);
+                if (genv->radarNode != NODE_NIL)
+                    Node_Remove(genv->radarNode, obj);
                 Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Ai_ClearTarget(ai);
                 Obj_SetFlag10(obj);
-                Vehicle_StopLoopSfx(vars);
+                Vehicle_StopLoopSfx(genv);
             }
         }
         if (hit->sourceId != -1)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 7:
+    case MSG_FORWARD_HIT:
         Ai_ForwardHit(obj, data);
         break;
-    case 9: {
+    case MSG_NOTE: {
         ActorNote* note = data;
-        AiRec* ai = vars->ai;
+        AiRec* ai = genv->ai;
         switch (note->kind) {
         case NOTE_PATH_WAIT:
             AiMove_SetPathParams(ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
@@ -327,14 +327,14 @@ s32 __cdecl Vehicle_Handler(GameObj* obj, s16 msg, void* data)
         case NOTE_SIDE:
             if (Ai_GetHealth(ai) > 0) {
                 u32 side = note->side;
-                Node_Remove(vars->targetNode, obj);
-                vars->targetNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-                Node_Remove(vars->sideNode, obj);
-                vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
-                if (vars->radarNode != 0xffff) {
-                    Node_Remove(vars->radarNode, obj);
-                    if (vars->actor->inRadarList != 0)
-                        vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+                Node_Remove(genv->targetNode, obj);
+                genv->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR(side)], obj);
+                Node_Remove(genv->sideNode, obj);
+                genv->sideNode = List_Insert(g_ObjListIds[OBJLIST_GROUND(side)], obj);
+                if (genv->radarNode != NODE_NIL) {
+                    Node_Remove(genv->radarNode, obj);
+                    if (genv->actor->inRadarList != 0)
+                        genv->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(side)], obj);
                 }
                 Ai_SetMode(ai, (s16)side);
             }

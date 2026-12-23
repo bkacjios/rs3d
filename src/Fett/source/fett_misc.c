@@ -31,6 +31,9 @@ RE_FUNC(0x00532030, void, __cdecl, Bitmap_FillRectBlend,
         (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color, u32 alpha));
 
 typedef s32(__cdecl * SvcFn)(...);   // any cdecl service slot
+#define g_fettDiskMessage RE_ARRAY(0x00619860, char)   // text up to 199 characters; "Please Insert Disk %d.\nPress any key to continue, ESC to quit." at the start
+#define k_strLongFmt      RE_ARRAY(0x00619CA0, char)   // "%ld"
+#define k_strHexLongFmt   RE_ARRAY(0x00619CA4, char)   // "%lx"
 
 // ---- str_*: text scanning natives (the text pointer comes back advanced) ---------------------------
 typedef signed char schar;
@@ -62,7 +65,7 @@ char *__cdecl str_ReadLong(const char *text, s32 *out)
 {
     const schar *p = (const schar *)text;
     *out = 0;
-    Crt_Sscanf(text, RE_ARRAY(0x00619CA0, char), out);
+    Crt_Sscanf(text, k_strLongFmt, out);
     while (IsSpace(*p))
         p++;
     while (IsWord(*p))
@@ -75,7 +78,7 @@ char *__cdecl str_ReadHexLong(const char *text, s32 *out)
 {
     const schar *p = (const schar *)text;
     *out = 0;
-    Crt_Sscanf(text, RE_ARRAY(0x00619CA4, char), out);
+    Crt_Sscanf(text, k_strHexLongFmt, out);
     while (IsSpace(*p))
         p++;
     while (IsWord(*p))
@@ -247,7 +250,7 @@ RE_HOOK(0x00504BCC, dbs_RecordSize);
 void __cdecl wor_SetDiskMessage(const char *text)
 {
     if (text && strlen(text) < 200)
-        Crt_Strcpy(RE_ARRAY(0x00619860, char), text);
+        Crt_Strcpy(g_fettDiskMessage, text);
 }
 RE_HOOK(0x0050376F, wor_SetDiskMessage);
 
@@ -264,7 +267,7 @@ RE_HOOK(0x0050386A, FettApi_GetTicks);
 s32 __cdecl FettDb_Fn503a34(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src)
 {
     (void)dst; (void)x; (void)y;
-    ((SvcFn)g_videoSvc[2])(src, RE_GLOBAL(0x006A6AC0, s32), RE_GLOBAL(0x006A6AC4, s32), clip);
+    ((SvcFn)g_videoSvc[2])(src, g_animPlayX, g_animPlayY, clip);
     return 0;
 }
 RE_HOOK(0x00503A34, FettDb_Fn503a34);

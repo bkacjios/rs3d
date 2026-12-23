@@ -13,23 +13,21 @@ RE_FUNC(0x0046C416, u16*, __cdecl, Texture_LoadSet,
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 
 // Texture frames (Explosion_LoadTextures).
-#define g_ExplosionTex    RE_ARRAY(0x00704120, u16)   // "explo2_IMGS": explosion frames 0..19
 #define g_ExplosionTexHi  RE_ARRAY(0x00704160, u16)   // "explo2hi_IMGS": in-between frames
-#define g_FireballTex     RE_ARRAY(0x007040C0, u16)   // "ionexp_IMGS": 6 frames (fireball kind 0)
-#define g_FireballTex2    RE_ARRAY(0x00704190, u16)   // "ionex2_IMGS": 8 frames (fireball kind 1)
 #define g_FlashTex        RE_GLOBAL(0x007041A0, u16)  // "smkexp_IMGS"
 // 16 RGBA entries each, one colour per level fading out (alpha 255 - 16 i).
 #define g_sfxHitColor     RE_ARRAY(0x007040E0, u8)
 #define g_sfxRingColor    RE_ARRAY(0x00704080, u8)
 
 // Creation record of Explosion_Handler and Fireball_Handler (0x14 bytes).
+enum { FIREBALL_SLOW = 0, FIREBALL_FAST = 1 };  // kind of a fireball; fast: twice the speed, the second set of textures
 typedef struct EffectParams EffectParams;
 struct EffectParams {
     HalVec3* pos;       // +0x00
     const u8* colour;   // +0x04 fireball: RGB or NULL (white)
     f32 size;           // +0x08
     f32 growth;         // +0x0c fireball: target size (* 0.875); Explosion_Spawn copies size here
-    u8 kind;            // +0x10 fireball: 0 slow, 1 fast (second texture set)
+    u8 kind;            // +0x10 fireball: FIREBALL_*
     u8 pad_11[3];
 };
 
@@ -41,7 +39,7 @@ struct FlashParams {
     const u8* rgba;     // +0x08 colour and start alpha
 };
 
-// obj->mem of the three effects; Explosion_Handler uses the fields up to frame.
+// obj->data of the three effects; Explosion_Handler uses the fields up to frame.
 typedef struct EffectVars EffectVars;
 struct EffectVars {
     ViewSprite sprite;  // +0x00
@@ -51,7 +49,7 @@ struct EffectVars {
     f32 alpha;          // +0x44 255 fading to 0
     f32 size;           // +0x48
     f32 growth;         // +0x4c size per second
-    u8 kind;            // +0x50
+    u8 kind;            // +0x50 fireball: FIREBALL_*
 };
 
 // Random explosion sprite size: size * 0.25 * (2.5 .. 3.5).
@@ -72,7 +70,7 @@ void __cdecl Explosion_SpawnSmall(HalVec3* pos)
     EffectParams p;
     p.pos = pos;
     p.size = 1.0f;
-    if (Obj_Create(((void*)(Explosion_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
+    if (Obj_Create(((void*)(Explosion_Handler)), &p, OBJF_SMALL_MEM, 10) == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x1d9);
 }
 RE_HOOK(0x004C2D50, Explosion_SpawnSmall);
@@ -84,7 +82,7 @@ void __cdecl Explosion_Spawn(HalVec3* pos, f32 scale)
     p.pos = pos;
     p.size = scale;
     p.growth = scale;
-    if (Obj_Create(((void*)(Explosion_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
+    if (Obj_Create(((void*)(Explosion_Handler)), &p, OBJF_SMALL_MEM, 10) == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x1e8);
 }
 RE_HOOK(0x004C300B, Explosion_Spawn);
@@ -92,7 +90,7 @@ RE_HOOK(0x004C300B, Explosion_Spawn);
 // 0x004c2da8
 s32 __cdecl Explosion_Handler(GameObj* obj, s16 msg, void* data)
 {
-    EffectVars* v = (EffectVars*)obj->mem;
+    EffectVars* v = (EffectVars*)obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         EffectParams* p = (EffectParams*)data;
@@ -103,7 +101,7 @@ s32 __cdecl Explosion_Handler(GameObj* obj, s16 msg, void* data)
         v->sprite.width = r;
         v->pos = *p->pos;
         v->frame = 0.0f;
-        List_Insert(g_ObjListIds[10], obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         break;
     }
     case MSG_UPDATE:
@@ -143,9 +141,9 @@ void __cdecl Fireball_Spawn(HalVec3* pos, f32 size)
     p.pos = pos;
     p.size = size * 0.4f;
     p.growth = size * 0.85f;
-    p.kind = 0;
+    p.kind = FIREBALL_SLOW;
     p.colour = NULL;
-    if (Obj_Create(((void*)(Fireball_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
+    if (Obj_Create(((void*)(Fireball_Handler)), &p, OBJF_SMALL_MEM, 10) == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x1f8);
 }
 RE_HOOK(0x004C3068, Fireball_Spawn);
@@ -157,9 +155,9 @@ void __cdecl Fireball_SpawnEx(HalVec3* pos, f32 size, f32 growth, const u8* colo
     p.pos = pos;
     p.size = size;
     p.growth = growth;
-    p.kind = 1;
+    p.kind = FIREBALL_FAST;
     p.colour = colour;
-    if (Obj_Create(((void*)(Fireball_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
+    if (Obj_Create(((void*)(Fireball_Handler)), &p, OBJF_SMALL_MEM, 10) == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x208);
 }
 RE_HOOK(0x004C3534, Fireball_SpawnEx);
@@ -167,7 +165,7 @@ RE_HOOK(0x004C3534, Fireball_SpawnEx);
 // 0x004c30dc
 s32 __cdecl Fireball_Handler(GameObj* obj, s16 msg, void* data)
 {
-    EffectVars* v = (EffectVars*)obj->mem;
+    EffectVars* v = (EffectVars*)obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         EffectParams* p = (EffectParams*)data;
@@ -179,7 +177,7 @@ s32 __cdecl Fireball_Handler(GameObj* obj, s16 msg, void* data)
         v->sprite.rgba[3] = 0xff;
         v->alpha = 255.0f;
         v->kind = p->kind;
-        if (v->kind == 1)
+        if (v->kind == FIREBALL_FAST)
             v->sprite.sprite = g_FireballTex2[0];
         else
             v->sprite.sprite = g_FireballTex[0];
@@ -196,13 +194,13 @@ s32 __cdecl Fireball_Handler(GameObj* obj, s16 msg, void* data)
         v->pos = *p->pos;
         v->frame = 0.0f;
         v->age = 0.0f;
-        List_Insert(g_ObjListIds[10], obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         v->age = v->age + dt;
-        if (v->kind != 1) {
+        if (v->kind != FIREBALL_FAST) {
             v->frame = dt * 20.0f + v->frame;
             v->size = v->growth * dt + v->size;
             v->sprite.height = v->size;
@@ -233,7 +231,7 @@ s32 __cdecl Fireball_Handler(GameObj* obj, s16 msg, void* data)
         DrawMsgArgs* args = data;
         if (!(u8)hal_SphereInView(args->view, NULL, &v->pos, 1.0f, NULL))
             break;
-        if (v->kind != 1)
+        if (v->kind != FIREBALL_FAST)
             v->sprite.sprite = g_FireballTex[(s32)v->frame % 6];
         else
             v->sprite.sprite = g_FireballTex2[(s32)v->frame % 8];
@@ -258,7 +256,7 @@ void __cdecl Flash_Spawn(HalVec3* pos, f32 size, const u8* rgba)
     p.pos = pos;
     p.size = size;
     p.rgba = rgba;
-    if (Obj_Create(((void*)(Flash_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
+    if (Obj_Create(((void*)(Flash_Handler)), &p, OBJF_SMALL_MEM, 10) == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x216);
 }
 RE_HOOK(0x004C359B, Flash_Spawn);
@@ -266,7 +264,7 @@ RE_HOOK(0x004C359B, Flash_Spawn);
 // 0x004c35f8
 s32 __cdecl Flash_Handler(GameObj* obj, s16 msg, void* data)
 {
-    EffectVars* v = (EffectVars*)obj->mem;
+    EffectVars* v = (EffectVars*)obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         FlashParams* p = (FlashParams*)data;
@@ -285,7 +283,7 @@ s32 __cdecl Flash_Handler(GameObj* obj, s16 msg, void* data)
         v->pos = *p->pos;
         v->frame = 0.0f;
         v->age = 0.0f;
-        List_Insert(g_ObjListIds[10], obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         break;
     }
     case MSG_UPDATE: {
@@ -317,7 +315,7 @@ RE_HOOK(0x004C35F8, Flash_Handler);
 // ---------------------------------------------------------------------------------------------
 
 // 0x004c38ca: texture sets and the two per-level colour ramps (from "smkexp_PAL": entry
-// g_CurrentLevel of the table at +0 and of the one at +0x80), 16 steps fading alpha by 16.
+// g_CurrentLevelId of the table at +0 and of the one at +0x80), 16 steps fading alpha by 16.
 void __cdecl Explosion_LoadTextures(void)
 {
     Texture_LoadSet("explo2_IMGS", "explo_tex", g_ExplosionTex, 0, 0);
@@ -325,19 +323,19 @@ void __cdecl Explosion_LoadTextures(void)
     Texture_LoadSet("ionexp_IMGS", "iexplo_tx", g_FireballTex, 0, 0);
     Texture_LoadSet("ionex2_IMGS", "iexpl2_tx", g_FireballTex2, 0, 0);
     Texture_LoadSet("smkexp_IMGS", "sexplo_tx", &g_FlashTex, 0, 0);
-    u8* pal = (u8*)Data_Load("smkexp_PAL");
-    if (!pal)
+    u8* smkexplo_pal = (u8*)Data_Load("smkexp_PAL");
+    if (!smkexplo_pal)
         Assert_Fail("smkexplo_pal != NULL", kExplosionsFile, 0x237);
     for (s32 i = 0; i < 16; i++) {
-        g_sfxHitColor[i * 4 + 0] = pal[g_CurrentLevel * 4 + 0];
-        g_sfxHitColor[i * 4 + 1] = pal[g_CurrentLevel * 4 + 1];
-        g_sfxHitColor[i * 4 + 2] = pal[g_CurrentLevel * 4 + 2];
+        g_sfxHitColor[i * 4 + 0] = smkexplo_pal[g_CurrentLevelId * 4 + 0];
+        g_sfxHitColor[i * 4 + 1] = smkexplo_pal[g_CurrentLevelId * 4 + 1];
+        g_sfxHitColor[i * 4 + 2] = smkexplo_pal[g_CurrentLevelId * 4 + 2];
         g_sfxHitColor[i * 4 + 3] = (u8)(0xff - (i << 4));
-        g_sfxRingColor[i * 4 + 0] = pal[g_CurrentLevel * 4 + 0x80];
-        g_sfxRingColor[i * 4 + 1] = pal[g_CurrentLevel * 4 + 0x81];
-        g_sfxRingColor[i * 4 + 2] = pal[g_CurrentLevel * 4 + 0x82];
+        g_sfxRingColor[i * 4 + 0] = smkexplo_pal[g_CurrentLevelId * 4 + 0x80];
+        g_sfxRingColor[i * 4 + 1] = smkexplo_pal[g_CurrentLevelId * 4 + 0x81];
+        g_sfxRingColor[i * 4 + 2] = smkexplo_pal[g_CurrentLevelId * 4 + 0x82];
         g_sfxRingColor[i * 4 + 3] = (u8)(0xff - (i << 4));
     }
-    gsys_free(pal);
+    gsys_free(smkexplo_pal);
 }
 RE_HOOK(0x004C38CA, Explosion_LoadTextures);

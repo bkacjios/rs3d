@@ -41,7 +41,7 @@ colours/params, 0x109 anchors, 0x10a flags; every other message goes to the clas
 
 ## 4. Frame loop and message flow
 
-`Fett_Initialize` (4ea9f0) -> `Fett_Begin` (4eac08) -> `Fett_Tick` (4eb0ac) -> `Fett_RunFrame` (4eac82).
+`fett_module_initialize` (4ea9f0) -> `Fett_Begin` (4eac08) -> `Fett_Tick` (4eb0ac) -> `Fett_RunFrame` (4eac82).
 RunFrame samples mouse/keyboard/joystick into 0x658e2c.., advances the animation clock from the PIT
 (1193180 Hz, `FettApi_GetTime` returns 1/100000 s units), calls `FettObject_HandleInput` (4ede73) which
 hit-tests objects and calls the class MouseEvent slot, then `FettObject_DrawAll` (4eed39) and flushes

@@ -8,6 +8,7 @@
 #include "re/hook.h"
 #include "main/gsys_decl.h"
 #include "main/game_flags.h"
+#include "main/game.h"
 
 #include <stdint.h>
 
@@ -15,29 +16,17 @@ typedef struct SpeechQueueEntry SpeechQueueEntry;
 struct SpeechQueueEntry {       // g_speechQueue[16] @ 0064c0e8
     float    delay;             // seconds before the line starts
     int16_t  speechId;          // 0..0x2f3
-    uint16_t flags;             // SpeechFlags
+    uint16_t flags;             // SPEECH_F_* (musyx/types.h)
     uint8_t  volume;            // 0..127
     uint8_t  pad[3];
 };
 _Static_assert(sizeof(SpeechQueueEntry) == 0xc, "SpeechQueueEntry");
 
-enum SpeechFlags {
-    SPEECH_F_SUBTITLE   = 0x01,
-    SPEECH_F_DUCK_A     = 0x02,     // 2 or 4: duck music while speaking
-    SPEECH_F_DUCK_B     = 0x04,
-    SPEECH_F_IFEMPTY    = 0x08,     // only if the queue is empty
-    SPEECH_F_INTERRUPT  = 0x10,     // stop current line and flush the queue first
-    SPEECH_F_LOCK       = 0x20,     // lock the queue afterwards
-    SPEECH_F_BYPASSLOCK = 0x40,
-    SPEECH_F_DURINGHOLD = 0x80      // may start while the queue is held
-};
-typedef enum SpeechFlags SpeechFlags;
-
 #define g_speechDisabled   RE_GLOBAL(0x0064C078, uint8_t)
 #define g_speechHold       RE_GLOBAL(0x0064C07C, uint8_t)
 #define g_speechQueueFree  RE_GLOBAL(0x0064C080, uint8_t)       // 16 = empty
-RE_VAR(0x0064C084, void *, g_speechRAM);
-RE_VAR_DEF(0x0064C084, 0x4, void *, g_speechRAM);
+RE_VAR(0x0064C084, void *, SpeechRAM);
+RE_VAR_DEF(0x0064C084, 0x4, void *, SpeechRAM);
 #define g_speechGain       RE_GLOBAL(0x0064C088, float)         // baseGain * scale
 #define g_speechChannelId  RE_ARRAY(0x0064C090, uint32_t)       // [8], -1 free
 #define g_speechGainScale  RE_GLOBAL(0x0064C0B0, float)
@@ -47,23 +36,20 @@ RE_VAR_DEF(0x0064C084, 0x4, void *, g_speechRAM);
 #define g_speechQueueHead  RE_GLOBAL(0x0064C0C0, uint8_t)
 #define g_speechCurHandle  RE_GLOBAL(0x0064C0C4, uint8_t)       // 1..8, 0 none
 #define g_speechChannelVol RE_ARRAY(0x0064C0C8, uint8_t)        // [8] unscaled volume per slot
-#define g_speechBankSlot   RE_GLOBAL(0x0064C0D0, int)           // gsys resource slot when no RAM copy
+#define SpeechPackageHandle   RE_GLOBAL(0x0064C0D0, int)        // gsys resource slot when no RAM copy
 #define g_speechCurId      RE_GLOBAL(0x0064C0D4, uint16_t)
 #define g_speechBaseGain   RE_GLOBAL(0x0064C0D8, float)         // volume/127
 #define g_speechDelay      RE_GLOBAL(0x0064C0DC, float)
 #define g_speechFade       RE_GLOBAL(0x0064C0E0, float)
 #define g_speechQueue      RE_ARRAY(0x0064C0E8, SpeechQueueEntry)
 #define g_speechSampleMap  RE_ARRAY(0x005FBD10, int16_t)        // [756] speechId -> bank entry
-#define g_musicDucked      RE_GLOBAL(0x007041CE, uint8_t)
-#define g_LoopMode         RE_GLOBAL(0x00704D28, uint32_t)
-#define g_debugFlags       RE_GLOBAL(0x00704240, uint32_t)      // GameInfo.flags, GAMEF_
 
 static const char kSrc[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\Speech.c";
-static const char* const kSpeechPackages[1] = { "speech" };
+#define SPEECH_NUM_PACKAGES 1   // speech banks to choose from
+static const char* const kSpeechPackages[SPEECH_NUM_PACKAGES] = { "speech" };
 
 // Original library functions.
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
-#define g_LevelResGroup    RE_GLOBAL(0x007051F0, int)
 RE_FUNC(0x0059DAAF, void, __cdecl, SpeechPlayer_Init, (void));
 RE_FUNC(0x0059DB7C, void, __cdecl, SpeechPlayer_Exit, (void));
 RE_FUNC(0x0059DA6A, uint8_t, __fastcall, SpeechPlayer_SetBank, (void* bank, uint32_t thread));
@@ -104,38 +90,38 @@ RE_HOOK(0x0048B1C8, Speech_StopSlot);
 
 // 0048af00: speech gain = volume/127; loads the whole "speech" bank into RAM.
 // Returns the SetBank result.
-uint8_t __cdecl Speech_Init(uint8_t packageId, uint8_t volume)
+uint8_t __cdecl Speech_Init(uint8_t package_id, uint8_t volume)
 {
     SpeechPlayer_Init();
-    if (packageId != 0)
+    if (package_id != 0)
         gsys_AssertFail("package_id < SPEECH_NUM_PACKAGES", kSrc, 0x129);
     g_speechGain = (float)volume / 127.0f;
     g_speechGainScale = 1.0f;
     g_speechBaseGain = g_speechGain;
     Speech_ResetQueue();
-    uint8_t ok;
+    uint8_t res;
     if (0) {    // constant false in the original: stream the bank from the data file
-        g_speechBankSlot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, kSpeechPackages[packageId], 1);
-        g_speechRAM = NULL;
-        if (g_speechBankSlot == -1)
+        SpeechPackageHandle = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, kSpeechPackages[package_id], 1);
+        SpeechRAM = NULL;
+        if (SpeechPackageHandle == GSYS_HANDLE_ERROR)
             gsys_AssertFail("SpeechPackageHandle != GSYS_HANDLE_ERROR", kSrc, 0x137);
-        ok = SpeechPlayer_SetBank((void*)g_speechBankSlot, g_GameThreadId);
+        res = SpeechPlayer_SetBank((void*)SpeechPackageHandle, g_GameThreadId);
     } else {
-        g_speechRAM = Data_Load(kSpeechPackages[packageId]);
-        if (g_speechRAM == NULL)
+        SpeechRAM = Data_Load(kSpeechPackages[package_id]);
+        if (SpeechRAM == NULL)
             gsys_AssertFail("SpeechRAM", kSrc, 0x13d);
-        ok = SpeechPlayer_SetBank(g_speechRAM, g_GameThreadId);
+        res = SpeechPlayer_SetBank(SpeechRAM, g_GameThreadId);
     }
-    if (ok == 0)
+    if (res == 0)
         gsys_AssertFail("res != FALSE", kSrc, 0x140);
     for (int i = 0; i < 8; ++i)
         g_speechChannelId[i] = 0xFFFFFFFFu;
     g_speechNextSlot = 0;
-    g_musicDucked = 0;
+    g_MusicDucked = 0;
     g_speechLocked = 0;
     g_speechHold = 0;
     g_speechDisabled = 0;
-    return ok;
+    return res;
 }
 RE_HOOK(0x0048AF00, Speech_Init);
 
@@ -143,10 +129,10 @@ RE_HOOK(0x0048AF00, Speech_Init);
 int __cdecl Speech_Shutdown()
 {
     SpeechPlayer_Exit();
-    if (g_speechRAM == NULL)
-        gsys_UnloadResource(g_GameThreadId, g_speechBankSlot);
+    if (SpeechRAM == NULL)
+        gsys_UnloadResource(g_GameThreadId, SpeechPackageHandle);
     else
-        gsys_free(g_speechRAM);
+        gsys_free(SpeechRAM);
     return 1;
 }
 RE_HOOK(0x0048B0D8, Speech_Shutdown);
@@ -241,14 +227,14 @@ void __cdecl Speech_Queue(int speechId, uint8_t volume, float delay, uint16_t fl
     if (speechId < 0x2f4 && g_speechDisabled == 0 &&
         (g_speechLocked == 0 || (flags & SPEECH_F_BYPASSLOCK)) &&
         (g_speechQueueFree == 16 || !(flags & SPEECH_F_IFEMPTY)) &&
-        !(g_debugFlags & GAMEF_SPEECH_OFF) && speechId != 0x28c) {
+        !(g_GameInfo.flags & GAMEF_SPEECH_OFF) && speechId != 0x28c) {
         if (flags & SPEECH_F_INTERRUPT) {
             Speech_StopHandle(g_speechCurHandle);
             Speech_ResetQueue();
         }
         if (g_speechQueueFree != 0) {
             if (g_speechQueueFree == 16) {
-                if (delay < 0.5f && g_musicDucked == 0 && (flags & 6))
+                if (delay < 0.5f && g_MusicDucked == 0 && (flags & (SPEECH_F_DUCK_A | SPEECH_F_DUCK_B)))
                     delay = 0.5f;      // leave time for the music to duck
                 g_speechDelay = delay;
             }
@@ -269,7 +255,7 @@ RE_HOOK(0x0048B44B, Speech_Queue);
 // 0048b3fd: ignored while a loop mode is active; onlyIfEmpty requires an empty queue.
 void __cdecl Speech_QueueIfIdle(int speechId, uint8_t volume, float delay, uint8_t onlyIfEmpty)
 {
-    if (g_LoopMode == 0 && (onlyIfEmpty == 0 || g_speechQueueFree == 16))
+    if (g_LoopMode == LOOPMODE_PLAY && (onlyIfEmpty == 0 || g_speechQueueFree == 16))
         Speech_Queue(speechId, volume, delay, onlyIfEmpty ? SPEECH_F_IFEMPTY : 0);
 }
 RE_HOOK(0x0048B3FD, Speech_QueueIfIdle);
@@ -280,14 +266,14 @@ void __cdecl Speech_QueueFront(int16_t speechId, uint8_t volume, float delay, ui
     if (g_speechDisabled == 0 &&
         (g_speechLocked == 0 || (flags & SPEECH_F_BYPASSLOCK)) &&
         (g_speechQueueFree == 16 || !(flags & SPEECH_F_IFEMPTY)) &&
-        !(g_debugFlags & GAMEF_SPEECH_OFF)) {
+        !(g_GameInfo.flags & GAMEF_SPEECH_OFF)) {
         if (flags & SPEECH_F_INTERRUPT) {
             Speech_StopHandle(g_speechCurHandle);
             Speech_ResetQueue();
         }
         if (g_speechQueueFree != 0) {
             g_speechQueueHead = (g_speechQueueHead + 0xF) & 0xF;
-            if (delay < 0.5f && g_musicDucked == 0 && (flags & 6))
+            if (delay < 0.5f && g_MusicDucked == 0 && (flags & (SPEECH_F_DUCK_A | SPEECH_F_DUCK_B)))
                 delay = 0.5f;
             g_speechDelay = delay;
             SpeechQueueEntry* e = &g_speechQueue[g_speechQueueHead];
@@ -308,11 +294,11 @@ void __cdecl Speech_Update(float dt)
 {
     if (g_speechQueueTail == g_speechQueueHead && g_speechQueueFree == 16) {
         // Queue empty: restore the music 0.25 s after the last line ended.
-        if (g_musicDucked != 0 && Speech_IsPlaying(g_speechCurHandle) == 0) {
+        if (g_MusicDucked != 0 && Speech_IsPlaying(g_speechCurHandle) == 0) {
             g_speechDelay = g_speechDelay + dt;
             if (g_speechDelay >= 0.25f) {
                 sndVolume2(0x7F, 300, 0xFF);
-                g_musicDucked = 0;
+                g_MusicDucked = 0;
             }
         }
     } else if (Speech_IsPlaying(g_speechCurHandle) == 0 &&
@@ -320,12 +306,12 @@ void __cdecl Speech_Update(float dt)
                 (g_speechFade <= 0.0f && (g_speechQueue[g_speechQueueHead].flags & SPEECH_F_DURINGHOLD)))) {
         SpeechQueueEntry* head = &g_speechQueue[g_speechQueueHead];
         if (g_speechDelay > 0.0f) {
-            if (g_musicDucked == 0 && (head->flags & (SPEECH_F_DUCK_A | SPEECH_F_DUCK_B))) {
+            if (g_MusicDucked == 0 && (head->flags & (SPEECH_F_DUCK_A | SPEECH_F_DUCK_B))) {
                 g_speechDelay -= dt;
                 if (g_speechDelay < 0.5f) {
                     sndVolume2(0x46, 600, 0xFD);
                     sndVolume2(0x5A, 600, 0xFE);
-                    g_musicDucked = 1;
+                    g_MusicDucked = 1;
                 }
             } else {
                 g_speechDelay -= dt;
@@ -335,7 +321,7 @@ void __cdecl Speech_Update(float dt)
         } else {
             g_speechCurHandle = Speech_PlaySample((uint16_t)head->speechId, head->volume);
             g_speechCurId = (uint16_t)head->speechId;
-            if ((head->flags & SPEECH_F_SUBTITLE) && !(g_debugFlags & GAMEF_NO_SUBTITLES))
+            if ((head->flags & SPEECH_F_SUBTITLE) && !(g_GameInfo.flags & GAMEF_NO_SUBTITLES))
                 Subtitles_Show((uint16_t)g_speechSampleMap[(uint16_t)head->speechId], (int)channelId(g_speechCurHandle));
             g_speechQueueHead = (g_speechQueueHead + 1) & 0xF;
             g_speechQueueFree++;

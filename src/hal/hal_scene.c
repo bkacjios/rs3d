@@ -24,17 +24,11 @@ RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x00568400, void, __fastcall, hal_MtxInverse, (HalMatrix* out, HalMatrix* in));
 RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, HalMatrix* out));
 
-#define g_halDriverType    RE_GLOBAL(0x00790830, u8)
-#define g_halFrameStamp    RE_GLOBAL(0x00790814, u32)
-RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);  // [HAL_MAX_SOLID_LISTS]
-#define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
-RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);  // [HAL_MAX_TRANS_LISTS]
-#define g_halTransCount    RE_GLOBAL(0x00796654, u32)
+RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);  // [MAX_SOLID_LISTS]
+RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);  // [MAX_TRANS_LISTS]
 RE_VAR(0x00796660, HalTransEntry*[0x600], g_halTransBuckets);  // [view][0x60]; 64 depth buckets used
-#define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
 RE_VAR_DEF(0x0073D7C4, 0x4, HalMatrix *, g_halMatrixPoolCur);
-#define g_halObjectsDrawn  RE_GLOBAL(0x0073d7b0, u32)           // stat: objects submitted this frame
 
 // HalObject.flags2 bits (per-view state, cleared by hal_ClearObjectViewFlags)
 enum {
@@ -45,9 +39,9 @@ enum {
 // 0056b490: D3D asks the driver, Glide always supports alpha test.
 u8 hal_IsAlphaTestSupported(void)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         return 1;
-    if (g_halDriverType == 1)
+    if (g_halDriverType == HAL_DRIVER_D3D)
         return d3d_IsAlphaTestSupported();
 #ifdef RE_MODERN_RENDERER
     if (g_halDriverType == HAL_DRIVER_MODERN)
@@ -88,14 +82,14 @@ RE_HOOK(0x0056B4B0, hal_CompileObject);
 static void QueueObject(HalMatrix* modelView, HalObject* obj, HalObject* src)
 {
     if (src->solidDL) {
-        if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
+        if (hal_solidlist_num >= MAX_SOLID_LISTS)
             hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal.c", 0x624);
-        HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
+        HalSolidEntry* e = &g_halSolidList[hal_solidlist_num];
         e->dl = src->solidDL;
         e->modelView = g_halMatrixPoolCur;
         e->viewToModel = g_halMatrixPoolCur + 1;
         e->object = obj;
-        g_halSolidCount++;
+        hal_solidlist_num++;
     }
     if (src->transDL) {
         // depth bucket = view-space z of the object origin * 256 / 512, clamped to 0..63
@@ -105,10 +99,10 @@ static void QueueObject(HalMatrix* modelView, HalObject* obj, HalObject* src)
             bucket = 0;
         else if (bucket >= 0x40)
             bucket = 0x3f;
-        if ((int)g_halTransCount >= HAL_MAX_TRANS_LISTS)
+        if ((int)hal_translist_num >= MAX_TRANS_LISTS)
             hal_AssertFail("hal_translist_num<MAX_TRANS_LISTS", "hal.c", 0x632);
         HalTransEntry** head = &g_halTransBuckets[g_halViewIndex * 0x60 + bucket];
-        HalTransEntry* e = &g_halTransList[g_halTransCount];
+        HalTransEntry* e = &g_halTransList[hal_translist_num];
         HalTransEntry* prev = *head;
         *head = e;
         e->next = prev;
@@ -117,7 +111,7 @@ static void QueueObject(HalMatrix* modelView, HalObject* obj, HalObject* src)
         e->viewToModel = g_halMatrixPoolCur + 1;
         e->object = obj;
         e->noSolidPart = src->solidDL == NULL;
-        g_halTransCount++;
+        hal_translist_num++;
     }
 }
 

@@ -5,6 +5,8 @@
 #include "main/game.h"
 #include <string.h>
 
+#define g_sfxTrailCount RE_GLOBAL(0x0064BC7C, s32)   // trails that exist; never read but to count
+
 // Put a sprite at the head of the view's sprite list.
 static void Sfx_QueueDraw(HalSprite* spr, const DrawMsgArgs* args)
 {
@@ -19,9 +21,9 @@ static void Sfx_QueueDraw(HalSprite* spr, const DrawMsgArgs* args)
 // with its flight and spawns a water column when it falls into the ground.
 s32 __cdecl Sfx_EmberHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxEmber* m = obj->mem;
+    SfxEmber* m = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxEmberParams* p = data;
         m->spr.flags = HALSPR_ROTATE | HALSPR_OWN_COLOUR;
         m->spr.rgba = *p->colour;
@@ -41,10 +43,10 @@ s32 __cdecl Sfx_EmberHandler(GameObj* obj, s16 msg, void* data)
         m->body.vel = m->body.frame.fwd;
         Sfx_RandomRange(&m->body.vel.x, 0.800000011920929f, 3.5f);
         m->unk_64 = 0;
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         return 1;
     }
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         HalVec3 dn = {0.0f, -1.0f, 0.0f};
         m->body.frame.pos.x = m->body.vel.x * dt + m->body.frame.pos.x;
@@ -72,7 +74,7 @@ s32 __cdecl Sfx_EmberHandler(GameObj* obj, s16 msg, void* data)
         }
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* view = data;
         if (!(hal_SphereInView(view->view, NULL, &m->body.frame.pos, 1.0f, NULL) & 0xff)) return 1;
         m->spr.material = g_ParticleSprites[(s32)m->age + 6];
@@ -92,13 +94,13 @@ RE_HOOK(0x00483DEC, Sfx_EmberHandler);
 // reference and re-seeds a random surface point of it (`local`) every cycle; it is deleted when the object is gone.
 s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxWreckSmoke* m = obj->mem;
+    SfxWreckSmoke* m = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxWreckSmokeParams* p = data;
         m = gsys_malloc(sizeof(SfxWreckSmoke), 0);
-        obj->mem = m;
-        if (!obj->mem) Assert_Fail((char*)RE_ADDR(0x005FB108), (char*)RE_ADDR(0x005FB0D8), 0x49f);
+        obj->data = m;
+        if (!obj->data) Assert_Fail("obj->data != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x49f);
         m->hal.node.children = NULL;
         m->hal.node.parent = NULL;
         m->hal.node.prev = NULL;
@@ -108,7 +110,7 @@ s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data)
         m->hal.obj.source = NULL;
         m->hal.obj.prev = NULL;
         m->hal.obj.next = NULL;
-        m->hal.obj.flags = 0x49000000;
+        m->hal.obj.flags = HALOBJ_SPRITES | HALOBJ_QUALITY_BOTH(4);
         m->hal.obj.lights = NULL;
         m->hal.obj.numNormals = 0;
         m->hal.obj.numVerts = 0;
@@ -130,7 +132,7 @@ s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data)
         m->growth = m->size * 2.0f - m->size;
         m->spr.height = m->size + 9.999999747378752e-05f;
         m->spr.width = m->spr.height;
-        m->spr.material = RE_GLOBAL(0x00704190, u16);
+        m->spr.material = g_FireballTex2[0];
         hal_ClearObjectViewFlags(&m->hal.obj);
         m->pos.x = -100.0f;
         m->pos.y = -100.0f;
@@ -139,22 +141,22 @@ s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data)
         m->frame = m->phase * 16.0f;
         m->alpha = 255.0f - m->phase * 255.0f * 2.0f;
         m->objId = p->objId;
-        m->ref = Obj_MakeRef(0xffff, p->objId);
-        if (m->ref == 0xffff) {
+        m->ref = Obj_MakeRef(NODE_NIL, p->objId);
+        if (m->ref == NODE_NIL) {
             Obj_Delete(obj->id);
             return 1;
         }
         m->surfaceScale = p->surfaceScale;
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         Sfx_RandomSurfacePointLocal(m->objId, &m->local.x, m->surfaceScale);
         return 1;
     }
-    case 2:
-        if (m->ref != 0xffff) List_Free(m->ref);
+    case MSG_DESTROY:
+        if (m->ref != NODE_NIL) List_Free(m->ref);
         return 1;
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        if (Ref_GetId(m->ref) == 0xffff) {
+        if (Ref_GetId(m->ref) == NODE_NIL) {
             Obj_Delete(obj->id);
             return 1;
         }
@@ -181,14 +183,14 @@ s32 __cdecl Sfx_WreckSmokeHandler(GameObj* obj, s16 msg, void* data)
         hal_MtxTransformPoint(&fm, &m->local, &m->pos);
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* args = data;
         hal_MtxSetTranslation(&m->hal.node.local, m->pos.x, m->pos.y, m->pos.z);
         s32 n = (s32)m->frame;
         s32 a = n < 0 ? -n : n;
         s32 i = (a & 7);
         if (n < 0) i = -i;
-        m->spr.material = RE_ARRAY(0x00704190, u16)[i];
+        m->spr.material = g_FireballTex2[i];
         if (hal_SphereInView(args->view, NULL, &m->pos, 1.0f, NULL) & 0xff) {
             HalNode* node = &m->hal.node;
             node->next = args->view->root;
@@ -207,9 +209,9 @@ RE_HOOK(0x00484534, Sfx_WreckSmokeHandler);
 // fades out.
 s32 __cdecl Sfx_SpriteHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxSprite* m = obj->mem;
+    SfxSprite* m = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxSpriteParams* p = data;
         m->spr.pos[2] = 0;
         m->spr.pos[1] = 0;
@@ -238,10 +240,10 @@ s32 __cdecl Sfx_SpriteHandler(GameObj* obj, s16 msg, void* data)
         m->heightScale = p->height;
         m->fadeLen = p->fadeLen;
         if (m->fadeLen == 0.0f) m->fadeLen = 0.033333335f;
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         return 1;
     }
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         m->age = m->rate * dt + m->age;
         if (!(m->age < 1.0f)) {
@@ -271,7 +273,7 @@ s32 __cdecl Sfx_SpriteHandler(GameObj* obj, s16 msg, void* data)
         }
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* view = data;
         f32 r = (m->width > m->height) ? m->width : m->height;
         if (hal_SphereInView(view->view, NULL, &m->pos, r, NULL) & 0xff) {
@@ -287,100 +289,100 @@ s32 __cdecl Sfx_SpriteHandler(GameObj* obj, s16 msg, void* data)
 }
 RE_HOOK(0x0048505F, Sfx_SpriteHandler);
 
-// 00486107: wake / surface spray (SfxWake, SfxWakeParams): two copies of the creator's frame (left and right edge of the wake)
+// 00486107: wake / surface spray (WAKE_VARS, SfxWakeParams): two copies of the creator's frame (left and right edge of the wake)
 // carrying a "wake" model each, spread sideways, rotated by 5 degrees and by the params' a and b, tinted and fading while
 // growing.
 s32 __cdecl Sfx_WakeHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxWake* m = obj->mem;
+    WAKE_VARS* wake = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxWakeParams* p = data;
-        if (obj->flags & OBJF_SMALL_MEM) Assert_Fail((char*)RE_ADDR(0x005FB14C), (char*)RE_ADDR(0x005FB11C), 0x85d);
-        m->instL = Model_CloneSingleInst((char*)RE_ADDR(0x005FB17C));
-        if (!m->instL) Assert_Fail((char*)RE_ADDR(0x005FB1B4), (char*)RE_ADDR(0x005FB184), 0x860);
-        Model_SetDrawFlags(m->instL, NULL, 0x9010000, 0);
-        m->instR = Model_CloneSingleInst((char*)RE_ADDR(0x005FB1C8));
-        if (!m->instR) Assert_Fail((char*)RE_ADDR(0x005FB200), (char*)RE_ADDR(0x005FB1D0), 0x864);
-        Model_SetDrawFlags(m->instR, NULL, 0x9010000, 0);
-        m->left = *(const SfxFrame*)p->pos;
+        if (obj->flags & OBJF_SMALL_MEM) Assert_Fail("sizeof(struct WAKE_VARS) <= OBJ_UMEM_SMALL_SIZE", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x85d);
+        wake->inst = Model_CloneSingleInst((char*)RE_ADDR(0x005FB17C));
+        if (!wake->inst) Assert_Fail("wake->inst != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x860);
+        Model_SetDrawFlags(wake->inst, NULL, HALOBJ_NOFOG | HALOBJ_QUALITY_BOTH(4), 0);
+        wake->inst2 = Model_CloneSingleInst((char*)RE_ADDR(0x005FB1C8));
+        if (!wake->inst2) Assert_Fail("wake->inst2 != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x864);
+        Model_SetDrawFlags(wake->inst2, NULL, HALOBJ_NOFOG | HALOBJ_QUALITY_BOTH(4), 0);
+        wake->left = *(const SfxFrame*)p->pos;
         HalVec3 right;
-        hal_VecCross(&right, &m->left.f.up, &m->left.f.fwd);
+        hal_VecCross(&right, &wake->left.f.up, &wake->left.f.fwd);
         f32 off = ((f32)(crt_rand() & 0x7f) - 64.0f) / (64.0f / p->halfSize);
-        HalVec3 at = {right.x * off + m->left.f.pos.x, right.y * off + m->left.f.pos.y, right.z * off + m->left.f.pos.z};
+        HalVec3 at = {right.x * off + wake->left.f.pos.x, right.y * off + wake->left.f.pos.y, right.z * off + wake->left.f.pos.z};
         Sfx_AttachEmitterToNode(p->objId, &at, (f32*)p->vel, p->scale, p->k, p->colB);
-        m->fwd = m->left.f.fwd;
-        m->up = m->left.f.up;
-        m->left.f.pos.x = m->left.f.pos.x - right.x * p->halfSize;
-        m->left.f.pos.y = m->left.f.pos.y - right.y * p->halfSize;
-        m->left.f.pos.z = m->left.f.pos.z - right.z * p->halfSize;
+        wake->fwd = wake->left.f.fwd;
+        wake->up = wake->left.f.up;
+        wake->left.f.pos.x = wake->left.f.pos.x - right.x * p->halfSize;
+        wake->left.f.pos.y = wake->left.f.pos.y - right.y * p->halfSize;
+        wake->left.f.pos.z = wake->left.f.pos.z - right.z * p->halfSize;
         HalQuat q, q1, q2;
         hal_QuatFromUnitAxisAngle(&q, &right, 5.0f);
-        hal_QuatFromUnitAxisAngle(&q1, &m->left.f.fwd, p->b);
+        hal_QuatFromUnitAxisAngle(&q1, &wake->left.f.fwd, p->b);
         hal_QuatMul(&q, &q1, &q2);
         q1 = q2;
-        hal_QuatFromUnitAxisAngle(&q2, &m->left.f.up, p->a);
+        hal_QuatFromUnitAxisAngle(&q2, &wake->left.f.up, p->a);
         hal_QuatMul(&q1, &q2, &q);
-        hal_QuatRotateVector(&q, &m->left.f.fwd, &m->left.f.fwd);
-        hal_QuatRotateVector(&q, &m->left.f.up, &m->left.f.up);
-        m->right = *(const SfxFrame*)p->pos;
-        m->right.f.pos.x = right.x * p->halfSize + m->right.f.pos.x;
-        m->right.f.pos.y = right.y * p->halfSize + m->right.f.pos.y;
-        m->right.f.pos.z = right.z * p->halfSize + m->right.f.pos.z;
+        hal_QuatRotateVector(&q, &wake->left.f.fwd, &wake->left.f.fwd);
+        hal_QuatRotateVector(&q, &wake->left.f.up, &wake->left.f.up);
+        wake->right = *(const SfxFrame*)p->pos;
+        wake->right.f.pos.x = right.x * p->halfSize + wake->right.f.pos.x;
+        wake->right.f.pos.y = right.y * p->halfSize + wake->right.f.pos.y;
+        wake->right.f.pos.z = right.z * p->halfSize + wake->right.f.pos.z;
         hal_QuatFromUnitAxisAngle(&q, &right, 5.0f);
-        hal_QuatFromUnitAxisAngle(&q1, &m->right.f.fwd, -p->b);
+        hal_QuatFromUnitAxisAngle(&q1, &wake->right.f.fwd, -p->b);
         hal_QuatMul(&q, &q1, &q2);
         q1 = q2;
-        hal_QuatFromUnitAxisAngle(&q2, &m->right.f.up, -p->a);
+        hal_QuatFromUnitAxisAngle(&q2, &wake->right.f.up, -p->a);
         hal_QuatMul(&q1, &q2, &q);
-        hal_QuatRotateVector(&q, &m->right.f.fwd, &m->right.f.fwd);
-        hal_QuatRotateVector(&q, &m->right.f.up, &m->right.f.up);
+        hal_QuatRotateVector(&q, &wake->right.f.fwd, &wake->right.f.fwd);
+        hal_QuatRotateVector(&q, &wake->right.f.up, &wake->right.f.up);
         const u8* col = p->colA;
-        m->tint[0] = col[0];
-        m->tint[1] = col[1];
-        m->tint[2] = col[2];
-        m->tint[3] = 0xff;
-        Model_TintInst(m->instL, m->tint);
-        Model_TintInst(m->instR, m->tint);
-        m->radius = m->instL->def->sphereScale;
-        m->scale.x = 0.2f;
-        m->scale.y = 0.2f;
-        m->scale.z = 0.20000000298023224f * p->c;
-        m->growth.x = 0.2f;
-        m->growth.y = 0.2f;
-        m->growth.z = 0.4000000059604645f * p->c;
-        m->age = 0.0f;
-        m->rate = p->invLife;
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        wake->tint[0] = col[0];
+        wake->tint[1] = col[1];
+        wake->tint[2] = col[2];
+        wake->tint[3] = 0xff;
+        Model_TintInst(wake->inst, wake->tint);
+        Model_TintInst(wake->inst2, wake->tint);
+        wake->radius = wake->inst->def->sphereScale;
+        wake->scale.x = 0.2f;
+        wake->scale.y = 0.2f;
+        wake->scale.z = 0.20000000298023224f * p->c;
+        wake->growth.x = 0.2f;
+        wake->growth.y = 0.2f;
+        wake->growth.z = 0.4000000059604645f * p->c;
+        wake->age = 0.0f;
+        wake->rate = p->invLife;
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         return 1;
     }
-    case 2:
-        Model_FreeInst(m->instL);
-        Model_FreeInst(m->instR);
+    case MSG_DESTROY:
+        Model_FreeInst(wake->inst);
+        Model_FreeInst(wake->inst2);
         return 1;
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        m->age = dt * m->rate + m->age;
-        if (!(m->age < 1.0f)) {
+        wake->age = dt * wake->rate + wake->age;
+        if (!(wake->age < 1.0f)) {
             Obj_Delete(obj->id);
             return 1;
         }
-        m->tint[3] = (u8)(s32)(255.0f - 255.0f * m->age);
-        Model_TintInst(m->instL, m->tint);
-        Model_TintInst(m->instR, m->tint);
-        m->scale.x = m->growth.x * dt * m->rate + m->scale.x;
-        m->scale.y = m->growth.y * dt * m->rate + m->scale.y;
-        m->scale.z = m->growth.z * dt * m->rate + m->scale.z;
-        m->left.f.pos.y = 0.20000000298023224f * dt + m->left.f.pos.y;
-        m->right.f.pos.y = 0.20000000298023224f * dt + m->right.f.pos.y;
+        wake->tint[3] = (u8)(s32)(255.0f - 255.0f * wake->age);
+        Model_TintInst(wake->inst, wake->tint);
+        Model_TintInst(wake->inst2, wake->tint);
+        wake->scale.x = wake->growth.x * dt * wake->rate + wake->scale.x;
+        wake->scale.y = wake->growth.y * dt * wake->rate + wake->scale.y;
+        wake->scale.z = wake->growth.z * dt * wake->rate + wake->scale.z;
+        wake->left.f.pos.y = 0.20000000298023224f * dt + wake->left.f.pos.y;
+        wake->right.f.pos.y = 0.20000000298023224f * dt + wake->right.f.pos.y;
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        Frame_ToMatrixScaled(&m->instL->nodes[0].local, &m->left.f, &m->scale);
-        Model_Draw(args->view, m->instL, &m->left.f, m->radius);
-        Frame_ToMatrixScaled(&m->instR->nodes[0].local, &m->right.f, &m->scale);
-        Model_Draw(args->view, m->instR, &m->right.f, m->radius);
+        Frame_ToMatrixScaled(&wake->inst->nodes[0].local, &wake->left.f, &wake->scale);
+        Model_Draw(args->view, wake->inst, &wake->left.f, wake->radius);
+        Frame_ToMatrixScaled(&wake->inst2->nodes[0].local, &wake->right.f, &wake->scale);
+        Model_Draw(args->view, wake->inst2, &wake->right.f, wake->radius);
         return 1;
     }
     }
@@ -392,9 +394,9 @@ RE_HOOK(0x00486107, Sfx_WakeHandler);
 // ease-out sine, spinning, fading and, for types 2 and 3, stepping through material frames.
 s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxShockwave* m = obj->mem;
+    SfxShockwave* m = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         const SfxShockwaveParams* p = data;
         m->frame = *p->frame;
         obj->frame = &m->frame.f;
@@ -402,7 +404,7 @@ s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data)
         m->inst = Model_CloneSingleInst(RE_IMAGE_PTR(RE_IMAGE(0x005FA808, u32)[m->type & 0xff]));
         ModelInst* inst = m->inst;
         HalObject* o = (HalObject*)&inst->nodes[1];   // a single model: its object follows the root node
-        o->flags = (o->flags & 0xf03fffff) | 0x9000000;
+        o->flags = (o->flags & ~(HALOBJ_QUALITY_MASK | HALOBJ_QUALITY_B_MASK)) | HALOBJ_QUALITY_BOTH(4);
         m->size = 1.0f * p->size;
         m->growth = p->endSize - p->size;
         m->left = 1.0f;
@@ -416,13 +418,13 @@ s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data)
         } else {
             memcpy(m->tint, p->colour, 4);
         }
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         return 1;
     }
-    case 2:
+    case MSG_DESTROY:
         Model_FreeInst(m->inst);
         return 1;
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         m->left = m->left - dt * m->rate;
         if (!(m->left > 0.0f)) {
@@ -432,17 +434,17 @@ s32 __cdecl Sfx_ShockwaveHandler(GameObj* obj, s16 msg, void* data)
         m->spin = m->spinSpeed * dt + m->spin;
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* args = data;
         ModelInst* inst = m->inst;
         m->tint[3] = (u8)(s32)(255.0f * m->left);
         Model_TintInst(inst, m->tint);
         if ((m->type & 0xff) == 2)
-            Model_RemapMaterial(&inst->nodes[1], 0xffff, RE_ARRAY(0x00704120, u16)[(s32)((1.0f - m->left) * 20.0f)]);
+            Model_RemapMaterial(&inst->nodes[1], 0xffff, g_ExplosionTex[(s32)((1.0f - m->left) * 20.0f)]);
         else if ((m->type & 0xff) == 3)
-            Model_RemapMaterial(&inst->nodes[1], 0xffff, RE_ARRAY(0x007040C0, u16)[(s32)((1.0f - m->left) * 6.0f)]);
+            Model_RemapMaterial(&inst->nodes[1], 0xffff, g_FireballTex[(s32)((1.0f - m->left) * 6.0f)]);
         f32 s;
-        if (!(m->type & 0x8000)) {
+        if (!(m->type & SHOCKWAVE_RETURNS)) {
             s = (f32)(crt_sin((double)((1.0f - m->left) * 3.1415927410125732f / 2.0f)) * m->growth + (double)m->size);
         } else if (m->left > 0.5f) {
             s = (f32)(crt_sin((double)((1.0f - m->left) * 3.1415927410125732f)) * m->growth + (double)m->size);
@@ -466,9 +468,9 @@ RE_HOOK(0x0047FA1B, Sfx_ShockwaveHandler);
 // smoke trail) that bounces on the ground, drags and dies after its lifetime.
 s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxDebris* m = obj->mem;
+    SfxDebris* m = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxDebrisParams* p = data;
         m->body.frame.pos = *p->pos;
         m->body.vel = *p->vel;
@@ -506,15 +508,15 @@ s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data)
         } else {
             m->inst = Model_CreateInst((char*)RE_ADDR(0x005FACF8));
         }
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         f32 a = m->inst == NULL ? -p->smokeA : p->smokeA;
         m->smoke = Craft_SpawnSmoke(obj->id, obj->frame, a, p->smokeB, p->scale);
         return 1;
     }
-    case 2:
+    case MSG_DESTROY:
         if (m->inst) Model_FreeInst(m->inst);
         return 1;
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         if (!(m->life < 0.0f)) {
             m->life = m->life - dt;
@@ -527,8 +529,8 @@ s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data)
         f32 hit[10];
         f32 h = World_GetHeight(m->body.frame.pos.x, m->body.frame.pos.z, g_HeightCache, hit);
         if (h < m->body.frame.pos.y) {
-            if (World_GetSurfaceType(m->body.frame.pos.x, m->body.frame.pos.z, NULL) == 1) {
-                Sfx_SpawnGroundImpact(&m->body.frame.pos, &m->body.frame.fwd, 0xffff);
+            if (World_GetSurfaceType(m->body.frame.pos.x, m->body.frame.pos.z, NULL) == SURFACE_WATER) {
+                Sfx_SpawnGroundImpact(&m->body.frame.pos, &m->body.frame.fwd, NODE_NIL);
                 m->life = 0.0f;
                 return 1;
             }
@@ -575,7 +577,7 @@ s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data)
         Frame_Orthonormalize(&m->body.frame);
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* args = data;
         if (m->inst) {
             Frame_ToMatrix(&m->inst->nodes[0].local, &m->body.frame, m->scale);
@@ -589,16 +591,16 @@ s32 __cdecl Sfx_DebrisHandler(GameObj* obj, s16 msg, void* data)
 RE_HOOK(0x0047F169, Sfx_DebrisHandler);
 
 // 00486d5d: detached model part (a node cut from its parent model) that flies off, bounces on the ground and spins.
-// Created by SfxObj_Detach (SfxDetached, SfxDetachParams); a negative `life` is endless.
+// Created by SfxObj_Detach (SFX_DETACH_VARS, SfxDetachParams); a negative `life` is endless.
 // Messages: 1 create, 2 destroy, 3 update, 14 draw-list registration (data = DrawMsgArgs). The node is unlinked from its
 // parent's child list on creation and re-linked into the camera's draw list each frame it is visible.
 s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxDetached* m = obj->mem;
+    SFX_DETACH_VARS* m = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxDetachParams* p = data;
-        if (obj->flags & OBJF_SMALL_MEM) Assert_Fail((char*)RE_ADDR(0x005FB288), (char*)RE_ADDR(0x005FB258), 0x62);
+        if (obj->flags & OBJF_SMALL_MEM) Assert_Fail("sizeof(SFX_DETACH_VARS) <= OBJ_UMEM_SMALL_SIZE", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_obj.c", 0x62);
         GameObj* owner = Obj_Get(p->objId);
         m->node = Model_FindNode(owner->inst, p->node, NULL);
         m->ref = Obj_MakeRef(obj->id, p->objId);
@@ -645,17 +647,17 @@ s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data)
         node->drawPrev = NULL;
         node->drawNext = NULL;
         obj->frame = &m->body.frame;
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
-        msg_SendToList(obj->id, 0xe, NULL);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+        msg_SendToList(obj->id, MSG_DRAW_CHILD, NULL);
         return 1;
     }
-    case 2:
+    case MSG_DESTROY:
         List_Free(m->ref);
         return 1;
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         u16 ref = Ref_GetId(m->ref);
-        if (ref == 0xffff) {
+        if (ref == NODE_NIL) {
             Obj_Delete(obj->id);
             return 1;
         }
@@ -664,14 +666,14 @@ s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data)
             m->life = m->life - dt;
             if (m->life < 0.0f) {
                 ref = Ref_GetId(m->ref);
-                if (ref != 0xffff) {
+                if (ref != NODE_NIL) {
                     SfxDetachedMsg q;
                     q.id = obj->id;
                     q.pos[0] = m->body.frame.pos.x + m->offset.x;
                     q.pos[1] = m->body.frame.pos.y + m->offset.y;
                     q.pos[2] = m->body.frame.pos.z + m->offset.z;
-                    msg_SendToList(ref, 0xf, &q);
-                    if (q.id == 0xffff) obj->frame = NULL;
+                    msg_SendToList(ref, MSG_PIECE_LANDED, &q);
+                    if (q.id == NODE_NIL) obj->frame = NULL;
                 }
                 if (obj->frame) Obj_Delete(obj->id);
                 return 1;
@@ -728,7 +730,7 @@ s32 __cdecl SfxObj_DetachHandler(GameObj* obj, s16 msg, void* data)
         Frame_Orthonormalize(&m->body.frame);
         return 1;
     }
-    case 14: {
+    case MSG_DRAW_CHILD: {
         DrawMsgArgs* args = data;
         ModelNode* node = m->node;
         HalMatrix mat;
@@ -755,159 +757,159 @@ RE_HOOK(0x00486D5D, SfxObj_DetachHandler);
 // the params points to it) and without the flash. The size comes from `dims`, `pos` is for types 1-3, `extra` is the arc's height.
 s32 __cdecl Sfx_WaterSprayHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxSpray* m = obj->mem;
+    SfxSpray* water = obj->data;
     switch ((u16)msg) {
-    case 1: {
+    case MSG_CREATE: {
         SfxSprayParams* p = data;
-        m->objId = p->parentObj;
-        m->size = *(const HalVec3*)p->dims;
-        f32 big = m->size.x > m->size.y ? m->size.x : m->size.y;
-        if (!(m->size.z > big)) {
+        water->objId = p->parentObj;
+        water->size = *(const HalVec3*)p->dims;
+        f32 big = water->size.x > water->size.y ? water->size.x : water->size.y;
+        if (!(water->size.z > big)) {
         } else {
-            big = m->size.z;
+            big = water->size.z;
         }
-        m->type = (u8)p->type;
-        u8 type = m->type;
-        if (type == 0) {
-            m->inst = Model_CreateInst((char*)RE_ADDR(0x005FB028));
-            if (!m->inst) Assert_Fail((char*)RE_ADDR(0x005FB064), (char*)RE_ADDR(0x005FB034), 0xe0);
-            Model_SetDrawFlags(m->inst, NULL, 0x9010000, 0);
-            memcpy(&m->frame, Obj_GetFrame(m->objId), 0x30);
-            m->frame.f.pos.y = World_GetHeight(m->frame.f.pos.x, m->frame.f.pos.z, g_HeightCache, NULL);
-            m->frame.scale[2] = 0.0f;
-            m->frame.scale[1] = 0.0f;
-            m->frame.scale[0] = 0.0f;
-            m->ref = Obj_MakeRef(0xffff, m->objId);
-            if (m->ref == 0xffff) {
+        water->type = (u8)p->type;
+        u8 type = water->type;
+        if (type == SFX_SPRAY_ATTACHED) {
+            water->inst = Model_CreateInst((char*)RE_ADDR(0x005FB028));
+            if (!water->inst) Assert_Fail("water->inst.normal != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0xe0);
+            Model_SetDrawFlags(water->inst, NULL, HALOBJ_NOFOG | HALOBJ_QUALITY_BOTH(4), 0);
+            memcpy(&water->frame, Obj_GetFrame(water->objId), 0x30);
+            water->frame.f.pos.y = World_GetHeight(water->frame.f.pos.x, water->frame.f.pos.z, g_HeightCache, NULL);
+            water->frame.scale[2] = 0.0f;
+            water->frame.scale[1] = 0.0f;
+            water->frame.scale[0] = 0.0f;
+            water->ref = Obj_MakeRef(NODE_NIL, water->objId);
+            if (water->ref == NODE_NIL) {
                 Obj_Delete(obj->id);
                 return 1;
             }
-            m->radius = m->inst->def->sphereScale * big;
-            m->arc = (f32)crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f));
-            m->arcSpeed = m->size.y;
-            m->arcHeight = (f32)crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f));
-            m->flag = 1;
-            m->strength = 1.0f;
-        } else if (type >= 1 && type <= 3) {
-            m->inst = Model_CloneSingleInst((char*)RE_ADDR(0x005FB080));
-            if (!m->inst) Assert_Fail((char*)RE_ADDR(0x005FB0BC), (char*)RE_ADDR(0x005FB08C), 0xf8);
-            Model_SetDrawFlags(m->inst, NULL, 0x9010000, 0);
-            m->frame.f.pos = *(const HalVec3*)p->pos;
-            m->frame.f.fwd.x = 0.0f;
-            m->frame.f.fwd.y = 0.0f;
-            m->frame.f.fwd.z = 1.0f;
-            m->frame.f.up.x = 0.0f;
-            m->frame.f.up.y = 1.0f;
-            m->frame.f.up.z = 0.0f;
-            m->frame.scale[2] = 0.0f;
-            m->frame.scale[1] = 0.0f;
-            m->frame.scale[0] = 0.0f;
-            m->growth = p->grow;
-            m->rate = p->invLife;
-            m->age = 0.0f;
-            if (type == 3) {
-                memcpy(m->tint, p->dir, 4);
+            water->radius = water->inst->def->sphereScale * big;
+            water->arc = (f32)crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f));
+            water->arcSpeed = water->size.y;
+            water->arcHeight = (f32)crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f));
+            water->flag = 1;
+            water->strength = 1.0f;
+        } else if (type >= SFX_SPRAY_RING && type <= SFX_SPRAY_COLUMN) {
+            water->inst = Model_CloneSingleInst((char*)RE_ADDR(0x005FB080));
+            if (!water->inst) Assert_Fail("water->inst.simple != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0xf8);
+            Model_SetDrawFlags(water->inst, NULL, HALOBJ_NOFOG | HALOBJ_QUALITY_BOTH(4), 0);
+            water->frame.f.pos = *(const HalVec3*)p->pos;
+            water->frame.f.fwd.x = 0.0f;
+            water->frame.f.fwd.y = 0.0f;
+            water->frame.f.fwd.z = 1.0f;
+            water->frame.f.up.x = 0.0f;
+            water->frame.f.up.y = 1.0f;
+            water->frame.f.up.z = 0.0f;
+            water->frame.scale[2] = 0.0f;
+            water->frame.scale[1] = 0.0f;
+            water->frame.scale[0] = 0.0f;
+            water->growth = p->grow;
+            water->rate = p->invLife;
+            water->age = 0.0f;
+            if (type == SFX_SPRAY_COLUMN) {
+                memcpy(water->tint, p->dir, 4);
             } else {
-                m->tint[0] = 0xff;
-                m->tint[1] = 0xff;
-                m->tint[2] = 0xff;
-                m->tint[3] = 0xff;
+                water->tint[0] = 0xff;
+                water->tint[1] = 0xff;
+                water->tint[2] = 0xff;
+                water->tint[3] = 0xff;
             }
-            Model_TintInst(m->inst, m->tint);
-            m->ref = 0xffff;
-            m->radius = m->inst->def->sphereScale * big;
-            if (type == 2 || type == 3) {
-                m->arcHeight = p->extra;
-                m->arc = Math_Asin(m->size.y / m->arcHeight);
-                m->arcSpeed = 3.1415927410125732f - m->arc;
-                m->flag = 0;
-                m->strength = m->size.x + m->growth;
+            Model_TintInst(water->inst, water->tint);
+            water->ref = NODE_NIL;
+            water->radius = water->inst->def->sphereScale * big;
+            if (type == SFX_SPRAY_SPLASH || type == SFX_SPRAY_COLUMN) {
+                water->arcHeight = p->extra;
+                water->arc = Math_Asin(water->size.y / water->arcHeight);
+                water->arcSpeed = 3.1415927410125732f - water->arc;
+                water->flag = 0;
+                water->strength = water->size.x + water->growth;
             }
         }
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
         return 1;
     }
-    case 2: {
-        if (m->ref != 0xffff) List_Free(m->ref);
-        if (m->inst && m->type <= 3) Model_FreeInst(m->inst);
+    case MSG_DESTROY: {
+        if (water->ref != NODE_NIL) List_Free(water->ref);
+        if (water->inst && water->type <= SFX_SPRAY_COLUMN) Model_FreeInst(water->inst);
         return 1;
     }
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        u8 type = m->type;
-        if (type == 0) {
-            u16 ref = Ref_GetId(m->ref);
-            if (ref == 0xffff) {
+        u8 type = water->type;
+        if (type == SFX_SPRAY_ATTACHED) {
+            u16 ref = Ref_GetId(water->ref);
+            if (ref == NODE_NIL) {
                 Obj_Delete(obj->id);
                 return 1;
             }
-            memcpy(&m->frame, Obj_GetFrame(m->objId), 0x30);
-            m->frame.f.fwd.x = 0.0f;
-            m->frame.f.fwd.y = 0.0f;
-            m->frame.f.fwd.z = 1.0f;
-            m->frame.f.up.x = 0.0f;
-            m->frame.f.up.y = 1.0f;
-            m->frame.f.up.z = 0.0f;
-            m->frame.f.pos.y = World_GetHeight(m->frame.f.pos.x, m->frame.f.pos.z, g_HeightCache, NULL);
-            m->flag = World_GetSurfaceType(m->frame.f.pos.x, m->frame.f.pos.z, g_HeightCache) != 0;
-            if (!m->flag) {
-                m->strength = m->strength - dt * 2.0f;
-                if (!(m->strength > 0.0f)) m->strength = 0.0f;
+            memcpy(&water->frame, Obj_GetFrame(water->objId), 0x30);
+            water->frame.f.fwd.x = 0.0f;
+            water->frame.f.fwd.y = 0.0f;
+            water->frame.f.fwd.z = 1.0f;
+            water->frame.f.up.x = 0.0f;
+            water->frame.f.up.y = 1.0f;
+            water->frame.f.up.z = 0.0f;
+            water->frame.f.pos.y = World_GetHeight(water->frame.f.pos.x, water->frame.f.pos.z, g_HeightCache, NULL);
+            water->flag = World_GetSurfaceType(water->frame.f.pos.x, water->frame.f.pos.z, g_HeightCache) != SURFACE_LAND;
+            if (!water->flag) {
+                water->strength = water->strength - dt * 2.0f;
+                if (!(water->strength > 0.0f)) water->strength = 0.0f;
             } else {
-                m->strength = m->strength + dt;
-                if (!(m->strength <= 1.0f)) m->strength = 1.0f;
+                water->strength = water->strength + dt;
+                if (!(water->strength <= 1.0f)) water->strength = 1.0f;
             }
-            m->arc = m->arc + dt;
-            if (!(m->arc < 1.0f)) m->arc = m->arc - 1.0f;
-            m->arcHeight = dt * 1.600000023841858f + m->arcHeight;
-            if (!(m->arcHeight < 1.0f)) m->arcHeight = m->arcHeight - 1.0f;
-            double base = (double)m->arcSpeed;
-            double a = (crt_sin((double)(m->arc * 3.1415927410125732f * 2.0f)) + 1.0) / 2.0;
-            double b = (crt_sin((double)(m->arcHeight * 3.1415927410125732f * 2.0f)) + 1.0) / 2.0;
-            m->size.y = (f32)(b * 2.0 * a + base);
-            if (!(m->size.y > 0.0f)) m->size.y = 0.0001f;
+            water->arc = water->arc + dt;
+            if (!(water->arc < 1.0f)) water->arc = water->arc - 1.0f;
+            water->arcHeight = dt * 1.600000023841858f + water->arcHeight;
+            if (!(water->arcHeight < 1.0f)) water->arcHeight = water->arcHeight - 1.0f;
+            double base = (double)water->arcSpeed;
+            double a = (crt_sin((double)(water->arc * 3.1415927410125732f * 2.0f)) + 1.0) / 2.0;
+            double b = (crt_sin((double)(water->arcHeight * 3.1415927410125732f * 2.0f)) + 1.0) / 2.0;
+            water->size.y = (f32)(b * 2.0 * a + base);
+            if (!(water->size.y > 0.0f)) water->size.y = 0.0001f;
             return 1;
         }
-        if (type >= 1 && type <= 3) {
-            m->age = m->rate * dt + m->age;
-            if (!(m->age < 1.0f)) {
+        if (type >= SFX_SPRAY_RING && type <= SFX_SPRAY_COLUMN) {
+            water->age = water->rate * dt + water->age;
+            if (!(water->age < 1.0f)) {
                 Obj_Delete(obj->id);
                 return 1;
             }
-            m->size.x = m->growth * m->rate * dt + m->size.x;
-            m->size.z = m->growth * m->rate * dt + m->size.z;
-            m->tint[3] = (u8)(s32)(255.0f - 255.0f * m->age);
-            Model_TintInst(m->inst, m->tint);
-            if (type == 2 || type == 3) {
-                m->arc = m->arcSpeed * m->rate * dt + m->arc;
-                m->size.y = (f32)crt_sin((double)m->arc) * m->arcHeight;
-                if (!(m->size.y > 0.0f)) m->size.y = 0.01f;
+            water->size.x = water->growth * water->rate * dt + water->size.x;
+            water->size.z = water->growth * water->rate * dt + water->size.z;
+            water->tint[3] = (u8)(s32)(255.0f - 255.0f * water->age);
+            Model_TintInst(water->inst, water->tint);
+            if (type == SFX_SPRAY_SPLASH || type == SFX_SPRAY_COLUMN) {
+                water->arc = water->arcSpeed * water->rate * dt + water->arc;
+                water->size.y = (f32)crt_sin((double)water->arc) * water->arcHeight;
+                if (!(water->size.y > 0.0f)) water->size.y = 0.01f;
             }
-            if (type == 2 && !m->flag && m->age > 0.4000000059604645f) {
-                m->flag = 1;
+            if (type == SFX_SPRAY_SPLASH && !water->flag && water->age > 0.4000000059604645f) {
+                water->flag = 1;
                 HalVec3 pos;
-                pos.x = m->frame.f.pos.x;
-                pos.y = m->frame.f.pos.y - RE_GLOBAL(0x00703DC8, f32) - 0.05000000074505806f;
-                pos.z = m->frame.f.pos.z;
-                Sfx_SpawnFlash(&pos, NULL, NULL, 0.009999999776482582f, m->strength * 0.6000000238418579f,
-                               1.0f / m->rate * 2.200000047683716f);
+                pos.x = water->frame.f.pos.x;
+                pos.y = water->frame.f.pos.y - g_WaterAmpY - 0.05000000074505806f;
+                pos.z = water->frame.f.pos.z;
+                Sfx_SpawnFlash(&pos, NULL, NULL, 0.009999999776482582f, water->strength * 0.6000000238418579f,
+                               1.0f / water->rate * 2.200000047683716f);
             }
             return 1;
         }
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        u8 type = m->type;
-        if (type == 0) {
-            HalVec3 v = {m->size.x, m->size.y * m->strength, m->size.z};
-            if (m->strength > 0.0f) {
-                Frame_ToMatrixScaled(&m->inst->nodes[0].local, &m->frame.f, &v);
-                Model_Draw(args->view, m->inst, &m->frame.f, m->radius);
+        u8 type = water->type;
+        if (type == SFX_SPRAY_ATTACHED) {
+            HalVec3 v = {water->size.x, water->size.y * water->strength, water->size.z};
+            if (water->strength > 0.0f) {
+                Frame_ToMatrixScaled(&water->inst->nodes[0].local, &water->frame.f, &v);
+                Model_Draw(args->view, water->inst, &water->frame.f, water->radius);
             }
-        } else if (type >= 1 && type <= 3) {
-            Frame_ToMatrixScaled(&m->inst->nodes[0].local, &m->frame.f, &m->size);
-            Model_Draw(args->view, m->inst, &m->frame.f, m->radius);
+        } else if (type >= SFX_SPRAY_RING && type <= SFX_SPRAY_COLUMN) {
+            Frame_ToMatrixScaled(&water->inst->nodes[0].local, &water->frame.f, &water->size);
+            Model_Draw(args->view, water->inst, &water->frame.f, water->radius);
         }
         return 1;
     }
@@ -930,77 +932,77 @@ static void Sfx_TrailStoreEntry(SfxTrailPoint* e, const f32* d, const f32* w)
     e->right[2] = (s16)(s32)((d[2] + w[2]) * 256.0f);
 }
 
-// 0048003f: ribbon trail behind an object or one of its model locators (SfxTrail, SfxTrailParams; see Sfx_CreateTrail). In the
+// 0048003f: ribbon trail behind an object or one of its model locators (SfxTrail, TRAIL_NEW_MSG; see Sfx_CreateTrail). In the
 // params `count` sets the sample rate (210 / count per second), with flagA the trail may outlive its parent, and with flagB
 // `colours` holds one colour per point. Messages: 1 create, 2 destroy, 3 update, 4 draw, 12 start fading.
 s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
 {
-    SfxTrail* m = obj->mem;
+    SfxTrail* vars = obj->data;
     switch ((u16)msg) {
-    case 1: {
-        SfxTrailParams* p = data;
-        m = gsys_malloc(sizeof(SfxTrail), 0);
-        obj->mem = m;
-        if (!m) Assert_Fail((char*)RE_ADDR(0x005FAD30), (char*)RE_ADDR(0x005FAD00), 0x296);
-        u16 ref = p->flagA ? 0xffff : (u16)Obj_MakeRef(0xffff, p->parent);
-        m->ref = ref;
-        if (!p->flagA && m->ref == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FAD70), (char*)RE_ADDR(0x005FAD40), 0x29b);
-        m->objId = p->parent;
-        hal_MemCopy(&m->hal, &g_sfxTrailTemplate, sizeof(SfxTrailBody));
-        m->hal.node.objects = &m->hal.obj;
-        m->hal.obj.prims = &m->mesh;
-        m->hal.obj.verts = m->points;
-        m->mesh.polys = (u32*)m->quads;
+    case MSG_CREATE: {
+        TRAIL_NEW_MSG* p = data;
+        vars = gsys_malloc(sizeof(SfxTrail), 0);
+        obj->data = vars;
+        if (!vars) Assert_Fail("vars != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_holger.c", 0x296);
+        u16 ref = p->parent_cant_die ? NODE_NIL : (u16)Obj_MakeRef(NODE_NIL, p->parent);
+        vars->watch_group = ref;
+        if (!p->parent_cant_die && vars->watch_group == NODE_NIL) Assert_Fail("((TRAIL_NEW_MSG *)msg)->parent_cant_die || vars->watch_group != NODE_NIL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_holger.c", 0x29b);
+        vars->objId = p->parent;
+        hal_MemCopy(&vars->hal, &g_sfxTrailTemplate, sizeof(SfxTrailBody));
+        vars->hal.node.objects = &vars->hal.obj;
+        vars->hal.obj.prims = &vars->mesh;
+        vars->hal.obj.verts = vars->points;
+        vars->mesh.polys = (u32*)vars->quads;
         if (p->colours == NULL) {
-            m->colour[2] = 0xff;
-            m->colour[1] = 0xff;
-            m->colour[0] = 0xff;
-            m->colour[3] = 0x80;
+            vars->colour[2] = 0xff;
+            vars->colour[1] = 0xff;
+            vars->colour[0] = 0xff;
+            vars->colour[3] = 0x80;
         } else {
-            memcpy(m->colour, p->colours, 4);
+            memcpy(vars->colour, p->colours, 4);
         }
         for (s32 i = 0; i < SFX_TRAIL_SEGMENTS; i++) {
-            for (s32 k = 0; k < 4; k++) memcpy(m->quads[i].rgba[k], m->colour, 4);
+            for (s32 k = 0; k < 4; k++) memcpy(vars->quads[i].rgba[k], vars->colour, 4);
         }
-        m->moved = 0;
-        m->dying = 0;
-        m->fadeSpeed = 0;
-        m->colours = p->flagB ? p->colours : NULL;
-        m->numPoints = 0;
-        m->segments = 6;
-        m->width = p->width;
-        m->locator = (u32)p->index;
-        m->sub = p->sub;
-        if (p->offset) m->offset = *(const HalVec3*)p->offset;
-        m->samples = 0.0f;
-        m->sampleRate = 210.0f / (f32)p->count;
-        List_Insert(RE_GLOBAL(0x007071B4, u16), obj);
-        RE_GLOBAL(0x0064BC7C, s32) = RE_GLOBAL(0x0064BC7C, s32) + 1;
+        vars->moved = 0;
+        vars->dying = 0;
+        vars->fadeSpeed = 0;
+        vars->colours = p->flagB ? p->colours : NULL;
+        vars->numPoints = 0;
+        vars->segments = 6;
+        vars->width = p->width;
+        vars->locator = (u32)p->index;
+        vars->sub = p->sub;
+        if (p->offset) vars->offset = *(const HalVec3*)p->offset;
+        vars->samples = 0.0f;
+        vars->sampleRate = 210.0f / (f32)p->count;
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+        g_sfxTrailCount = g_sfxTrailCount + 1;
         return 1;
     }
-    case 2:
-        List_Free(m->ref);
-        RE_GLOBAL(0x0064BC7C, s32) = RE_GLOBAL(0x0064BC7C, s32) - 1;
+    case MSG_DESTROY:
+        List_Free(vars->watch_group);
+        g_sfxTrailCount = g_sfxTrailCount - 1;
         return 1;
-    case 12:
-        m->fadeSpeed = 0x80;
+    case MSG_RESET:
+        vars->fadeSpeed = 0x80;
         return 1;
-    case 3: {
+    case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        if (m->dying != 0 || (m->ref != 0xffff && Ref_GetId(m->ref) == 0xffff)) {
-            m->segments = m->segments - 1;
-            if (m->segments == 0) {
+        if (vars->dying != 0 || (vars->watch_group != NODE_NIL && Ref_GetId(vars->watch_group) == NODE_NIL)) {
+            vars->segments = vars->segments - 1;
+            if (vars->segments == 0) {
                 Obj_Delete(obj->id);
                 return 1;
             }
             return 1;
         }
-        m->moved = 1;
-        m->samples = m->sampleRate * dt + m->samples;
-        if (m->fadeSpeed != 0) {
-            f32 fade = (f32)m->fadeSpeed * 2.0f * dt;
-            SfxTrailQuad* seg = m->quads;
-            if ((f32)m->quads[0].rgba[0][3] <= fade) {
+        vars->moved = 1;
+        vars->samples = vars->sampleRate * dt + vars->samples;
+        if (vars->fadeSpeed != 0) {
+            f32 fade = (f32)vars->fadeSpeed * 2.0f * dt;
+            SfxTrailQuad* seg = vars->quads;
+            if ((f32)vars->quads[0].rgba[0][3] <= fade) {
                 Obj_Delete(obj->id);
                 return 1;
             }
@@ -1013,21 +1015,21 @@ s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
         }
         return 1;
     }
-    case 4: {
+    case MSG_DRAW: {
         DrawMsgArgs* args = data;
-        u16 parentId = m->ref != 0xffff ? Ref_GetId(m->ref) : m->objId;
+        u16 parentId = vars->watch_group != NODE_NIL ? Ref_GetId(vars->watch_group) : vars->objId;
         f32 v58[3], v80[3];
-        if (m->moved && (m->ref == 0xffff || Ref_GetId(m->ref) != 0xffff)) {
+        if (vars->moved && (vars->watch_group == NODE_NIL || Ref_GetId(vars->watch_group) != NODE_NIL)) {
             ObjFrame* frame = Obj_GetFrame(parentId);
             if (frame) {
-                if (m->numPoints == 0) {
-                    m->anchor = frame->pos;
-                    hal_MtxSetTranslation(&m->hal.node.local, m->anchor.x, m->anchor.y, m->anchor.z);
+                if (vars->numPoints == 0) {
+                    vars->anchor = frame->pos;
+                    hal_MtxSetTranslation(&vars->hal.node.local, vars->anchor.x, vars->anchor.y, vars->anchor.z);
                 }
-                if (m->locator >= 0) {
+                if (vars->locator >= 0) {
                     GameObj* owner = Obj_Get(parentId);
                     ObjFrame loc;
-                    Model_GetLocatorEx(owner->inst, NULL, m->sub, &m->locator, &loc, NULL, 0);
+                    Model_GetLocatorEx(owner->inst, NULL, vars->sub, &vars->locator, &loc, NULL, 0);
                     hal_VecCross((HalVec3*)v58, (HalVec3*)&loc.fwd, (HalVec3*)&loc.up);
                     v80[0] = loc.pos.x;
                     v80[1] = loc.pos.y;
@@ -1035,7 +1037,7 @@ s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
                 } else {
                     HalMatrix mat;
                     Frame_ToMatrix(&mat, frame, 1.0f);
-                    hal_MtxTransformPoint(&mat, &m->offset, (HalVec3*)v80);
+                    hal_MtxTransformPoint(&mat, &vars->offset, (HalVec3*)v80);
                     const HalVec3* cam = &g_Viewports[0].camera->view.t;   // the camera's position
                     v58[0] = v80[0] - cam->x;
                     v58[1] = v80[1] - cam->y;
@@ -1048,24 +1050,24 @@ s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
                         v58[2] = -v58[2];
                     }
                 }
-                v80[0] = v80[0] - m->anchor.x;
-                v80[1] = v80[1] - m->anchor.y;
-                v80[2] = v80[2] - m->anchor.z;
+                v80[0] = v80[0] - vars->anchor.x;
+                v80[1] = v80[1] - vars->anchor.y;
+                v80[2] = v80[2] - vars->anchor.z;
                 if (v80[0] * v80[0] + v80[1] * v80[1] + v80[2] * v80[2] > 4096.0f) {
                     // Jumped too far (teleport): restart relative to the parent's position.
-                    v80[0] = v80[0] - (frame->pos.x - m->anchor.x);
-                    v80[1] = v80[1] - (frame->pos.y - m->anchor.y);
-                    v80[2] = v80[2] - (frame->pos.z - m->anchor.z);
+                    v80[0] = v80[0] - (frame->pos.x - vars->anchor.x);
+                    v80[1] = v80[1] - (frame->pos.y - vars->anchor.y);
+                    v80[2] = v80[2] - (frame->pos.z - vars->anchor.z);
                 }
-                v58[0] *= m->width;
-                v58[1] *= m->width;
-                v58[2] *= m->width;
-                if (m->numPoints == 0) {
-                    Sfx_TrailStoreEntry(TRAIL_RING(m, 0), v80, v58);
-                    m->samples = 0.0f;
-                    m->numPoints = m->numPoints + 1;
-                } else if (m->samples > 1.0f) {
-                    SfxTrailPoint* prev = TRAIL_RING(m, (s32)m->numPoints - 1);
+                v58[0] *= vars->width;
+                v58[1] *= vars->width;
+                v58[2] *= vars->width;
+                if (vars->numPoints == 0) {
+                    Sfx_TrailStoreEntry(TRAIL_RING(vars, 0), v80, v58);
+                    vars->samples = 0.0f;
+                    vars->numPoints = vars->numPoints + 1;
+                } else if (vars->samples > 1.0f) {
+                    SfxTrailPoint* prev = TRAIL_RING(vars, (s32)vars->numPoints - 1);
                     f32 dl[3], dr[3];
                     dl[0] = (v80[0] - v58[0]) * 256.0f - (f32)prev->left[0];
                     dl[1] = (v80[1] - v58[1]) * 256.0f - (f32)prev->left[1];
@@ -1076,58 +1078,58 @@ s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
                     s16 pl[3] = {prev->left[0], prev->left[1], prev->left[2]};
                     s16 pr[3] = {prev->right[0], prev->right[1], prev->right[2]};
                     f32 t = 1.0f;
-                    while (m->samples - t > 0.0f) {
-                        f32 frac = t / m->samples;
-                        SfxTrailPoint* e = TRAIL_RING(m, m->numPoints);
+                    while (vars->samples - t > 0.0f) {
+                        f32 frac = t / vars->samples;
+                        SfxTrailPoint* e = TRAIL_RING(vars, vars->numPoints);
                         e->left[0] = (s16)(s32)((f32)pl[0] + dl[0] * frac);
                         e->left[1] = (s16)(s32)((f32)pl[1] + dl[1] * frac);
                         e->left[2] = (s16)(s32)((f32)pl[2] + dl[2] * frac);
                         e->right[0] = (s16)(s32)((f32)pr[0] + dr[0] * frac);
                         e->right[1] = (s16)(s32)((f32)pr[1] + dr[1] * frac);
                         e->right[2] = (s16)(s32)((f32)pr[2] + dr[2] * frac);
-                        m->numPoints = m->numPoints + 1;
+                        vars->numPoints = vars->numPoints + 1;
                         t += 1.0f;
                     }
-                    m->samples = m->samples - (t - 1.0f);
+                    vars->samples = vars->samples - (t - 1.0f);
                 }
-                if (m->samples > 0.0f) Sfx_TrailStoreEntry(TRAIL_RING(m, m->numPoints), v80, v58);
-                m->moved = 0;
+                if (vars->samples > 0.0f) Sfx_TrailStoreEntry(TRAIL_RING(vars, vars->numPoints), v80, v58);
+                vars->moved = 0;
             }
         }
         // Submit the ribbon.
         s32 count, start;
         u16 pts;
         const SfxTrailPoint* head;
-        if (m->numPoints > 1 || (m->numPoints > 0 && m->samples > 0.0f)) {
-            if (m->samples > 0.0f) {
-                count = m->numPoints;
-                if (count > (s32)m->segments + 1) count = (s32)m->segments + 1;
-                start = (s32)m->numPoints - count;
-                head = TRAIL_RING(m, m->numPoints);
-                pts = m->numPoints;
+        if (vars->numPoints > 1 || (vars->numPoints > 0 && vars->samples > 0.0f)) {
+            if (vars->samples > 0.0f) {
+                count = vars->numPoints;
+                if (count > (s32)vars->segments + 1) count = (s32)vars->segments + 1;
+                start = (s32)vars->numPoints - count;
+                head = TRAIL_RING(vars, vars->numPoints);
+                pts = vars->numPoints;
                 if (pts > 8) pts = 8;
             } else {
-                count = (s32)m->numPoints - 1;
-                if (count > (s32)m->segments) count = m->segments;
-                start = (s32)m->numPoints - (count + 1);
-                head = TRAIL_RING(m, (s32)m->numPoints - 1);
-                pts = m->numPoints;
+                count = (s32)vars->numPoints - 1;
+                if (count > (s32)vars->segments) count = vars->segments;
+                start = (s32)vars->numPoints - (count + 1);
+                head = TRAIL_RING(vars, (s32)vars->numPoints - 1);
+                pts = vars->numPoints;
                 if (pts > 7) pts = 7;
             }
             start = start % 8;
-            const SfxTrailPoint* first = &m->points[start];
+            const SfxTrailPoint* first = &vars->points[start];
             f32 d0 = (f32)(first->left[0] - head->left[0]) / 512.0f;
             f32 d1 = (f32)(first->left[1] - head->left[1]) / 512.0f;
             f32 d2 = (f32)(first->left[2] - head->left[2]) / 512.0f;
-            v58[0] = (f32)head->left[0] / 256.0f + m->anchor.x + d0;
-            v58[1] = (f32)head->left[1] / 256.0f + m->anchor.y + d1;
-            v58[2] = (f32)head->left[2] / 256.0f + m->anchor.z + d2;
+            v58[0] = (f32)head->left[0] / 256.0f + vars->anchor.x + d0;
+            v58[1] = (f32)head->left[1] / 256.0f + vars->anchor.y + d1;
+            v58[2] = (f32)head->left[2] / 256.0f + vars->anchor.z + d2;
             f32 radius = (f32)crt_sqrt((double)(d0 * d0 + d1 * d1 + d2 * d2));
             if (hal_SphereInView(args->view, NULL, (HalVec3*)v58, radius, NULL) & 0xff) {
-                SfxTrailQuad* seg = m->quads;
-                const u8* col = m->colours;
-                m->mesh.numPolys = count;
-                m->hal.obj.numVerts = pts * 2 + 2;
+                SfxTrailQuad* seg = vars->quads;
+                const u8* col = vars->colours;
+                vars->mesh.numPolys = count;
+                vars->hal.obj.numVerts = pts * 2 + 2;
                 u16 vtx = 0x1000;
                 u16 step = (u16)(0x1000 / count);
                 for (s32 i = count; i > 0; i--, seg++) {
@@ -1158,9 +1160,9 @@ s32 __cdecl Sfx_TrailHandler(GameObj* obj, s16 msg, void* data)
                     }
                 }
                 if (parentId == Player_GetObjId(0)
-                    && ((g_Players[0].craftVars.statusFlags & CRAFTST_HIDDEN) || g_Viewports[0].camera->mode == 3))
+                    && ((g_Players[0].craftVars.statusFlags & CRAFTST_HIDDEN) || g_Viewports[0].camera->mode == CAMMODE_COCKPIT))
                     return 1;
-                HalNode* node = &m->hal.node;
+                HalNode* node = &vars->hal.node;
                 node->next = args->view->root;
                 if (node->next) node->next->prev = node;
                 args->view->root = (HalNode*)node;

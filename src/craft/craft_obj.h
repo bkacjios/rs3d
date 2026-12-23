@@ -8,7 +8,6 @@
 #include "main/sim.h"
 #include "craft/glow.h"   // EngineSound_Handler, Glow_Handler (craft_fx.c)
 
-#define g_LoopFlags      RE_GLOBAL(0x00704D24, u32)    // bit 4: paused, objects get no messages but MSG_DESTROY
 
 // ---- callees ---------------------------------------------------------------------------------
 RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
@@ -60,7 +59,7 @@ struct CraftDesc {
 static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDesc* d)
 {
     void* vars = gsys_malloc(d->varsSize, 0);
-    obj->mem = vars;
+    obj->data = vars;
     if (vars == NULL)
         Assert_Fail(d->varsExpr, d->file, d->varsLine);
     CraftVars* cv = Player_Craft((s32)params[0]);
@@ -88,12 +87,12 @@ static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const Cra
         d->afterInit();
     cv->secondaryType = Secondary_SetupFromProfile(0);
     Trails_Create(cv, 0, d->trailParams);
-    List_Insert(g_ObjListIds[1], obj);
-    List_Insert(g_ObjListIds[0xe], obj);
+    List_Insert(g_ObjListIds[OBJLIST_PLAYER], obj);
+    List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
     cv->shadow = Shadow_Create(d->shadowW, d->shadowL, d->shadowType);
     u16 soundParams[2] = {obj->id, cv->craftType};
-    Obj_Create(((void*)(EngineSound_Handler)), soundParams, 1, 100);
-    Obj_Create(((void*)(Glow_Handler)), &obj->id, 1, 100);
+    Obj_Create(((void*)(EngineSound_Handler)), soundParams, OBJF_SMALL_MEM, 100);
+    Obj_Create(((void*)(Glow_Handler)), &obj->id, OBJF_SMALL_MEM, 100);
 }
 
 static inline void Craft_HandleDestroy(CraftVars* cv, CraftFreeOrder order)
@@ -125,7 +124,7 @@ static inline void Craft_HandleDraw(CraftVars* cv, DrawMsgArgs* args)
     Model_ReleaseSphereSlot(cv->inst);
     if (cv->statusFlags & CRAFTST_HIDDEN)
         return;
-    if (Viewport_Camera(cv->player)->mode != 3) {
+    if (Viewport_Camera(cv->player)->mode != CAMMODE_COCKPIT) {
         Model_Draw(args->view, cv->inst, &cv->body.frame, 1.0f);
         if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
             Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
@@ -136,7 +135,7 @@ static inline void Craft_HandleDraw(CraftVars* cv, DrawMsgArgs* args)
 static inline void Craft_HandleHit(CraftVars* cv, ObjHitMsg* hit)
 {
     Craft_OnHit(cv, hit);
-    if ((u16)hit->sourceId != 0xffff)
+    if ((u16)hit->sourceId != NODE_NIL)
         Obj_Delete((u16)hit->sourceId);
 }
 
@@ -155,7 +154,7 @@ static inline void Craft_HandleReset(void* vars, CraftVars* cv, const CraftDesc*
 // The whole handler for the craft without extras. Always returns 1.
 static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const CraftDesc* d)
 {
-    void* vars = obj->mem;
+    void* vars = obj->data;
     if (msg != MSG_DESTROY && (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return 1;
     switch (msg) {

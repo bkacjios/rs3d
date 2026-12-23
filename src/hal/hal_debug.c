@@ -18,16 +18,10 @@ RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, 
 RE_FUNC(0x0057C4E0, u8*, __fastcall, d3d_EmitTextureOps, (u8* dl, u16 mat, u8 flags));
 RE_FUNC(0x0057C590, u8*, __fastcall, d3d_EmitOpaqueOps, (u8* dl, u32 objFlags, u16 mat, u8 flags));
 
-#define g_halDebugChars        RE_ARRAY(0x0073A7A0, HalDebugChar)   // [0x800]
-#define g_halDebugCharCount    RE_GLOBAL(0x0073D7A0, s16)
 #define g_halDebugFontMaterial RE_GLOBAL(0x0073D7A2, u16)
-#define g_halDebugEnable       RE_GLOBAL(0x0073D7A4, u8)
-#define g_halDebugCursorX      RE_GLOBAL(0x0073D7A6, u16)
-#define g_halDebugCursorY      RE_GLOBAL(0x0073D7A8, u16)
 #define g_halDebugFontW        RE_GLOBAL(0x0073D7AA, u16)           // font texture size
 #define g_halDebugFontH        RE_GLOBAL(0x0073D7AC, u16)
 RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
-#define g_halFogStart          RE_GLOBAL(0x00743164, f32)
 
 static const char kDebugCharset[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=()!\"$%&/:.,#\\_;<>";   // at 0063b19c
 
@@ -59,7 +53,7 @@ void __fastcall hal_DebugFontInit(u32 thread)
     g_halDebugFontW = tex.width;
     g_halDebugFontH = tex.height;
     tex.mipCount = 1;
-    tex.flags = (u16)((u8)img->kind | 0x4000);
+    tex.flags = (u16)((u8)img->kind | HALTEXF_COLOURKEY);
     g_halDebugFontMaterial = (u16)hal_MaterialCreateAuto(&mat, &tex, 1);
     gsys_free(img);
     gsys_UnregisterResource(group);
@@ -146,9 +140,6 @@ u8 hal_UnlockFrameBuffer(void);
 void hal_FBLockRelease(void);
 void hal_RenderUnlock(void);
 
-#define g_halWidth      RE_GLOBAL(0x007907E0, s16)
-#define g_halModeHeight RE_GLOBAL(0x007907E6, s16)
-#define g_AppActive     RE_GLOBAL(0x00796650, u8)
 
 // One colour channel of a packed pixel widened to 8 bits by bit replication (e.g. 5 bits: v << 3 | v >> 2).
 // Shift counts are used unclamped, as the x86 byte shifts in the original do.

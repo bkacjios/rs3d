@@ -15,7 +15,7 @@
 #include <string.h>
 #include "world/world_map.h"
 #include "main/renderfx.h"
-RE_VAR_DEF(0x00703F8C, 0x4, MapNode*, g_MapNodes);
+RE_VAR_DEF(0x00703F8C, 0x4, MapNode*, map_nodes_pool);
 
 RE_VAR_DEF(0x00704040, 0x4, LevelActorTable*, g_LevelActors);
 #define g_TrigGridX       RE_GLOBAL(0x00704044, f32)     // world x of cell column 0
@@ -24,12 +24,9 @@ RE_VAR_DEF(0x00704040, 0x4, LevelActorTable*, g_LevelActors);
 #define g_TrigGridH       RE_GLOBAL(0x00704058, s32)     // cells along z
 RE_VAR(0x0070405C, u16*, g_TrigGrid);  // first map node per cell, 0xffff none
 RE_VAR_DEF(0x0070405C, 0x4, u16*, g_TrigGrid);
-#define g_FixedCamPos     RE_GLOBAL(0x00704060, f32)     // viewer position in fixed-camera mode
-RE_VAR(0x0064C72C, void**, g_PendingActors);  // actors waiting for their spawn condition
-RE_VAR_DEF(0x0064C72C, 0x4, void**, g_PendingActors);
+RE_VAR(0x0064C72C, void**, NonGridObjects);   // actors waiting for their spawn condition
+RE_VAR_DEF(0x0064C72C, 0x4, void**, NonGridObjects);
 #define g_PendingCount    RE_GLOBAL(0x0064C730, s32)
-#define l3d_LoopFlags     RE_GLOBAL(0x00704D24, u32)     // g_LoopFlags
-#define l3d_FrontendMode  RE_GLOBAL(0x007041CF, u8)      // g_audioDataStatic: set in the frontend
 
 enum { MAPNODE_TRIGGER = 3 };
 #define TRIG_CELL   4.0f                  // trigger grid cell size
@@ -48,7 +45,7 @@ typedef struct ActorNameEntry {
 
 // Header of every record.
 typedef struct ActorRec {
-    u16     type;               // +0x00 0xffff = disabled
+    u16     BaseType;           // +0x00 0xffff = disabled
     u8      unk_02[2];
     u16     id;                 // +0x04 index in its table
     u16     objId;              // +0x06 spawned object, 0xffff none
@@ -73,7 +70,7 @@ _Static_assert(offsetof(ObjectActor, model) == 0x5c, "ObjectActor");
 
 enum {  // ObjectActor.flags
     OBJACTOR_NO_MODEL = 2,      // +0x5c is not a name offset
-    OBJACTOR_NO_SPAWN = 4       // not put on the map; a type 0x19 zone controls it
+    OBJACTOR_NO_SPAWN = 4       // not put on the map; an ACTORTYPE_OBJ_GENERATOR zone controls it
 };
 
 typedef struct PathRec {      // table `paths` (and splines: positions count for the bounds only)
@@ -89,13 +86,14 @@ typedef struct AreaRec {      // table `areas`
     ActorRec rec;
     u8       unk_1c[0xc];
     HalVec3  size;              // +0x28
-    u32      flags;             // +0x34 0x80 = spawn at once
+    u32      flags;             // +0x34 AREAF_*
 } AreaRec;
 
+enum { ZONEF_NOT_ON_MAP = 4 };     // ZoneRec.flags
 typedef struct ZoneRec {      // table `zones`
     ActorRec rec;
     f32      radius;            // +0x1c
-    u32      flags;             // +0x20 4 = not put on the map
+    u32      flags;             // +0x20 ZONEF_*
 } ZoneRec;
 
 // Entry of a name table bucket in the file: kind -1 ends the bucket.
@@ -193,8 +191,8 @@ RE_HOOK(0x004CC0A3, L3d_InRange2D);
 // The viewer: the fixed camera's position in fixed-camera mode, else player 0's craft.
 static const f32* L3d_ViewerPos(void)
 {
-    if (l3d_LoopFlags & LOOP_FIXED_CAMERA)
-        return &g_FixedCamPos;
+    if (g_LoopFlags & LOOP_FIXED_CAMERA)
+        return &g_FixedCamPos.x;
     return (const f32*)Player_GetFrame(0);
 }
 
@@ -202,7 +200,7 @@ static const f32* L3d_ViewerPos(void)
 // (Cutscene_NoOp returns its pointer).
 s32 __cdecl L3d_IsNearViewer(const f32* pos)
 {
-    if (l3d_FrontendMode == 0)
+    if (g_InFrontend == 0)
         return L3d_InRange2D(L3d_ViewerPos(), pos);
     return L3d_InRange2D(Cutscene_NoOp(), pos);
 }
@@ -239,10 +237,10 @@ void __cdecl L3d_UpdateTriggersAt(const f32* pos)
         for (s32 x = x0; x < x1; x++, cell++) {
             u16 n = g_TrigGrid[cell];
             while (n != 0xffff) {
-                MapNode* node = &g_MapNodes[n];
+                MapNode* node = &map_nodes_pool[n];
                 u32 type = *(u16*)node->data;
                 u8 fire;
-                if (l3d_FrontendMode == 0)
+                if (g_InFrontend == 0)
                     fire = node->kind == MAPNODE_TRIGGER
                         && L3d_InRange2D(pos, &((LevelActor*)node->data)->pos.x)
                         && Actor_CheckSpawnCondition(node->data);
@@ -256,17 +254,17 @@ void __cdecl L3d_UpdateTriggersAt(const f32* pos)
                 u16 next = node->next;
                 u16 prev = node->prev;
                 if (next != 0xffff)
-                    g_MapNodes[next].prev = prev;
+                    map_nodes_pool[next].prev = prev;
                 if (prev != 0xffff)
-                    g_MapNodes[prev].next = next;
+                    map_nodes_pool[prev].next = next;
                 else
                     g_TrigGrid[cell] = next;
                 if (type != 0xffff)
-                    Actor_Spawn(g_MapNodes[n].data);
-                g_MapNodes[n].next = g_MapNodeFree;
+                    Actor_Spawn(map_nodes_pool[n].data);
+                map_nodes_pool[n].next = g_MapNodeFree;
                 if (g_MapNodeFree != 0xffff)
-                    g_MapNodes[g_MapNodeFree].prev = n;
-                g_MapNodes[n].prev = 0xffff;
+                    map_nodes_pool[g_MapNodeFree].prev = n;
+                map_nodes_pool[n].prev = 0xffff;
                 g_MapNodeFree = n;
                 n = next;
             }
@@ -274,9 +272,9 @@ void __cdecl L3d_UpdateTriggersAt(const f32* pos)
     }
 
     for (s32 i = 0; i < g_PendingCount; i++) {
-        if (g_PendingActors[i] != NULL && Actor_CheckSpawnCondition(g_PendingActors[i])) {
-            Actor_Spawn(g_PendingActors[i]);
-            g_PendingActors[i] = NULL;
+        if (NonGridObjects[i] != NULL && Actor_CheckSpawnCondition(NonGridObjects[i])) {
+            Actor_Spawn(NonGridObjects[i]);
+            NonGridObjects[i] = NULL;
         }
     }
 }
@@ -308,13 +306,13 @@ void __cdecl Map_AllocNode(void* actor, const ObjFrame* frame)
         l3d_DebugPrint("PANIC: running out of map nodes");
         return;
     }
-    MapNode* node = &g_MapNodes[n];
+    MapNode* node = &map_nodes_pool[n];
     g_MapNodeFree = node->next;
     if (g_MapNodeFree != 0xffff)
-        g_MapNodes[g_MapNodeFree].prev = 0xffff;
+        map_nodes_pool[g_MapNodeFree].prev = 0xffff;
     node->next = g_TrigGrid[cell];
     if (node->next != 0xffff)
-        g_MapNodes[node->next].prev = n;
+        map_nodes_pool[node->next].prev = n;
     node->prev = 0xffff;
     node->cell = (u16)cell;
     node->kind = MAPNODE_TRIGGER;
@@ -326,12 +324,18 @@ RE_HOOK(0x004CA9D0, Map_AllocNode);
 // 0x004cba16
 void __cdecl L3d_Free(void)
 {
-    gsys_free(g_PendingActors);
-    g_PendingActors = NULL;
+    gsys_free(NonGridObjects);
+    NonGridObjects = NULL;
     gsys_free(g_LevelActors);
     gsys_free(g_TrigGrid);
 }
 RE_HOOK(0x004CBA16, L3d_Free);
+
+enum {  // the zone lists of the objects (ObjActor.zones)
+    ZONEID_INDEX  = 0x0fff,     // in the table of zones
+    ZONEID_FLAT   = 0x4000,     // the height does not count
+    ZONEID_INSIDE = 0x8000      // the object was inside at the last check
+};
 
 // 0x004cc520: enter/leave test of the trigger zones in `zones` (0xffff-terminated) for the body's
 // position one step ahead (pos + vel * dt). An entry is the zone actor's index (& 0xfff) into the
@@ -349,13 +353,13 @@ s32 __cdecl L3d_CheckZone(const ObjBody* body, f32 dt, u16* zones)
     f32 pz = body->vel.z * dt + body->frame.pos.z;
     for (; *zones != 0xffff; zones++) {
         u16 id = *zones;
-        TriggerActor* zone = (TriggerActor*)table[id & 0xfff];
-        const HalVec3* zpos = &zone->head.pos;
+        TriggerActor* zone = (TriggerActor*)table[id & ZONEID_INDEX];
+        const HalVec3* zpos = &zone->head.position;
         // As in the original: each difference is squared as (exact) * (rounded to f32).
         long double dx = (long double)px - zpos->x;
         long double dz = (long double)pz - zpos->z;
         f32 d2;
-        if (id & 0x4000) {
+        if (id & ZONEID_FLAT) {
             d2 = (f32)(dx * (f32)dx + dz * (f32)dz);
         } else {
             long double dy = (long double)py - zpos->y;
@@ -363,17 +367,17 @@ s32 __cdecl L3d_CheckZone(const ObjBody* body, f32 dt, u16* zones)
         }
         f32 r = zone->radius;
         f32 r2 = r * r;
-        u16 type = zone->head.type;
-        if (id & 0x8000) {
+        u16 type = zone->head.BaseType;
+        if (id & ZONEID_INSIDE) {
             r2 = (f32)((long double)r2 + 0.010000000000000002);
             if (d2 > r2) {
                 *zones = id & 0x7fff;
-                if (type >= 0x18 && type <= 0x19)
+                if (type >= ACTORTYPE_TRIGGER && type <= ACTORTYPE_OBJ_GENERATOR)
                     Actor_ApplyEventResult(zone, 0);
             }
         } else if (!(d2 >= r2)) {
-            *zones = id | 0x8000;
-            if (type >= 0x18 && type <= 0x19)
+            *zones = id | ZONEID_INSIDE;
+            if (type >= ACTORTYPE_TRIGGER && type <= ACTORTYPE_OBJ_GENERATOR)
                 Actor_ApplyEventResult(zone, 1);
         }
     }
@@ -393,11 +397,11 @@ static void L3d_AddZone(u16* list, s32 max, u16 id)
     }
 }
 
-// 0x004cc6f5: after loading the level (L3d_Load): fills the radar markers (actor type 0x3a) and
+// 0x004cc6f5: after loading the level (L3d_Load): fills the radar markers (ACTORTYPE_RADAR_MARKER) and
 // hands each trigger zone (types 0x18 and 0x19 with one outcome block) to the actors it watches.
 // The zone's watcher list is a '|'-separated name string after a one-character prefix; "ply" is
 // player 0 (its CraftVars.zones), other names get the zone in their record's zones (11 entries).
-// The names are cut in place in the level data. A type 0x19 zone also sets OBJACTOR_NO_SPAWN
+// The names are cut in place in the level data. An ACTORTYPE_OBJ_GENERATOR zone also sets OBJACTOR_NO_SPAWN
 // for the actor its cloneOfs names. Ghidra gave it one argument; it takes the actor
 // list and its count, and passes g_Difficulty to Actor_GetStageCount, which ignores it.
 void __cdecl L3d_LinkZones(LevelActor** actors, s32 count)
@@ -409,12 +413,12 @@ void __cdecl L3d_LinkZones(LevelActor** actors, s32 count)
         LevelActor* a = *actors;
         u32 flat = 0;
         char* names;
-        switch (a->type) {
-        case 0x18:
+        switch (a->BaseType) {
+        case ACTORTYPE_TRIGGER:
             names = (char*)a + ((TriggerActor*)a)->watchedNames;
             flat = ((TriggerActor*)a)->flat;
             break;
-        case 0x19: {
+        case ACTORTYPE_OBJ_GENERATOR: {
             ObjGenActor* gen = (ObjGenActor*)a;
             flat = gen->flat;
             names = (char*)gen + gen->watchedNames;
@@ -423,7 +427,7 @@ void __cdecl L3d_LinkZones(LevelActor** actors, s32 count)
                 t->flags |= OBJACTOR_NO_SPAWN;
             break;
         }
-        case 0x3a:
+        case ACTORTYPE_RADAR_MARKER:
             Radar_AddMarker(a);
             names = NULL;
             break;
@@ -435,7 +439,7 @@ void __cdecl L3d_LinkZones(LevelActor** actors, s32 count)
             continue;
         u16 id = a->index;
         if (flat != 0)
-            id |= 0x4000;
+            id |= ZONEID_FLAT;
         if (*names != 0)
             names++;
         while (*names != 0) {
@@ -461,18 +465,12 @@ RE_HOOK(0x004CC6F5, L3d_LinkZones);
 
 // ---- level actor file "<level>/dat" ------------------------------------------------------------
 
-#define g_LevelBoxMinX      g_WorldMap.boxMinX  // the map's box (WorldMap.boxMinX...)
-#define g_LevelBoxMaxX      g_WorldMap.boxMaxX
-#define g_LevelBoxMinZ      g_WorldMap.boxMinZ
-#define g_LevelBoxMaxZ      g_WorldMap.boxMaxZ
+#define g_LevelBoxMinX      world_hmap.boxMinX  // the map's box (WorldMap.boxMinX...)
+#define g_LevelBoxMaxX      world_hmap.boxMaxX
+#define g_LevelBoxMinZ      world_hmap.boxMinZ
+#define g_LevelBoxMaxZ      world_hmap.boxMaxZ
 #define g_TrigGridMaxX      RE_GLOBAL(0x0070404C, f32)
 #define g_TrigGridMaxZ      RE_GLOBAL(0x00704050, f32)
-#define l3d_ResGroup        RE_GLOBAL(0x007051F0, s32)
-#define l3d_CurrentLevel    RE_GLOBAL(0x00704264, s32)
-#define l3d_FrontendActive  RE_GLOBAL(0x007041E0, u8)   // Frontend_Run is running
-#define l3d_HideType32      RE_GLOBAL(0x00704200, u8)   // set by the frontend for cutscene kind 1 [I]
-#define l3d_ObjectTint      RE_ARRAY(0x00704000, f32)   // rgb 0..1: the map's object light
-#define l3d_ObjLists        RE_ARRAY(0x007071A0, u16)   // object list ids
 
 #define L3D_C "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\l3d.c"
 
@@ -537,10 +535,13 @@ static void L3d_FixName(ActorRec* a)
 static bool L3d_IsFrontendType(u16 type)
 {
     switch (type) {
-    case 0x00: case 0x0d: case 0x14: case 0x21: case 0x28: case 0x2a: case 0x2b: case 0x2e:
-    case 0x33: case 0x41: case 0x42: case 0x44: case 0x4a: case 0x4b:
+    case ACTORTYPE_NONE: case ACTORTYPE_GUN_TURRET: case ACTORTYPE_DESTROYABLE: case ACTORTYPE_YACHT:
+    case ACTORTYPE_MEGA_TURRET: case ACTORTYPE_RADAR_DISH: case ACTORTYPE_REBEL_TRANSPORT:
+    case ACTORTYPE_REBEL_COMBAT:
+    case ACTORTYPE_TRAIN_PILLAR: case ACTORTYPE_REBEL_TURRET: case ACTORTYPE_TWIN_TURRET:
+    case ACTORTYPE_LANDING_PLATFORM: case ACTORTYPE_POWER_GENERATOR: case ACTORTYPE_NON_DESTRUCTIBLE:
         return true;
-    case 0x32:
+    case ACTORTYPE_SHIELD:
         return l3d_HideType32 == 0;
     default:
         return false;
@@ -562,11 +563,11 @@ static void L3d_FixNames(LevelFile* f)
             u32 n = e->file.index;
             ActorRec* a;
             switch (e->file.kind) {
-            case 0: a = &f->actors.ptr[n].ptr->rec; break;
-            case 2: a = f->points.ptr[n].ptr; break;
-            case 3: a = &f->paths.ptr[n].ptr->rec; break;
-            case 6: a = &f->areas.ptr[n].ptr->rec; break;
-            case 7: a = &f->zones.ptr[n].ptr->rec; break;
+            case L3D_CAT_TYPE_GEOMETRY: a = &f->actors.ptr[n].ptr->rec; break;
+            case ACTORCAT_POINT: a = f->points.ptr[n].ptr; break;
+            case ACTORCAT_PATH: a = &f->paths.ptr[n].ptr->rec; break;
+            case L3D_CAT_TYPE_BOX: a = &f->areas.ptr[n].ptr->rec; break;
+            case L3D_CAT_TYPE_SPHERE: a = &f->zones.ptr[n].ptr->rec; break;
             default: a = NULL; break;
             }
             e->mem.actor = a;
@@ -604,7 +605,7 @@ static LevelFile* Level_Build(void* file, u32 fileSize)
             while ((e++)->kind != -1);
         }
     }
-    const size_t numActors = h->table[ACTORCAT_OBJECT].count;
+    const size_t numActors = h->table[L3D_CAT_TYPE_GEOMETRY].count;
     const size_t head = sizeof(LevelFile) + (numRefs + 256) * sizeof(void*) + numNames * sizeof(NameEntry)
                       + numActors * LEVEL_MODEL_NAME;
     LevelFile* f = gsys_malloc(head + fileSize, 0);
@@ -626,16 +627,16 @@ static LevelFile* Level_Build(void* file, u32 fileSize)
         for (u32 i = 0; i < h->table[k].count; i++)
             *ref++ = (u8*)ofs + ofs[i];
     }
-    f->numActors = h->table[ACTORCAT_OBJECT].count;
-    f->actors.ptr = (void*)tables[ACTORCAT_OBJECT];
+    f->numActors = h->table[L3D_CAT_TYPE_GEOMETRY].count;
+    f->actors.ptr = (void*)tables[L3D_CAT_TYPE_GEOMETRY];
     f->numPoints = h->table[ACTORCAT_POINT].count;
     f->points.ptr = (void*)tables[ACTORCAT_POINT];
     f->numPaths = h->table[ACTORCAT_PATH].count;
     f->paths.ptr = (void*)tables[ACTORCAT_PATH];
-    f->numAreas = h->table[ACTORCAT_AREA].count;
-    f->areas.ptr = (void*)tables[ACTORCAT_AREA];
-    f->numZones = h->table[ACTORCAT_ZONE].count;
-    f->zones.ptr = (void*)tables[ACTORCAT_ZONE];
+    f->numAreas = h->table[L3D_CAT_TYPE_BOX].count;
+    f->areas.ptr = (void*)tables[L3D_CAT_TYPE_BOX];
+    f->numZones = h->table[L3D_CAT_TYPE_SPHERE].count;
+    f->zones.ptr = (void*)tables[L3D_CAT_TYPE_SPHERE];
     if (buckets == NULL)
         return f;
 
@@ -648,8 +649,8 @@ static LevelFile* Level_Build(void* file, u32 fileSize)
         ref[i] = entry;
         const NameEntryFile* e = (const NameEntryFile*)((const u8*)buckets + buckets[i]);
         for (; e->kind != -1; e++, entry++) {
-            const bool known = e->kind == ACTORCAT_OBJECT || e->kind == ACTORCAT_POINT || e->kind == ACTORCAT_PATH
-                            || e->kind == ACTORCAT_AREA || e->kind == ACTORCAT_ZONE;
+            const bool known = e->kind == L3D_CAT_TYPE_GEOMETRY || e->kind == ACTORCAT_POINT || e->kind == ACTORCAT_PATH
+                            || e->kind == L3D_CAT_TYPE_BOX || e->kind == L3D_CAT_TYPE_SPHERE;
             const ActorRec* a = known ? tables[e->kind][e->index] : NULL;
             entry->actor = (void*)a;
             entry->name = a != NULL ? Record_At(a, a->name) : NULL;
@@ -697,7 +698,7 @@ void* __cdecl L3d_Load(const char* level)
     l3d_sprintf(path, "%s/dat", level);
     LevelFile* f = l3d_DataLoad(path);
     if (!RECORD_POINTERS)
-        f = Level_Build(f, l3d_ResourceLength(l3d_ResGroup, path));
+        f = Level_Build(f, l3d_ResourceLength(g_LevelResGroup, path));
     LevelBounds b = {g_LevelBoxMinX, g_LevelBoxMaxX, g_LevelBoxMinZ, g_LevelBoxMaxZ};
 
     if (RECORD_POINTERS)
@@ -707,16 +708,16 @@ void* __cdecl L3d_Load(const char* level)
         if (a->rec.name != 0) {
             L3d_FixName(&a->rec);
             a->zones[0] = 0xffff;
-            a->rec.objId = 0xffff;
+            a->rec.objId = NODE_NIL;
             a->stateFlags = 0x80000000;
         }
         if ((a->flags & OBJACTOR_NO_MODEL) == 0 && a->model != 0)
             L3d_FixRef(a, &a->model);
-        if (l3d_FrontendMode != 0) {
-            if (!L3d_IsFrontendType(a->rec.type))
-                a->rec.type = 0xffff;
-        } else if (RE_GLOBAL(0x00704264, s32) == 3 && 0 && a->rec.type == 0xc) {
-            a->rec.type = 0x13;     // constant false in the original: TIE bombers for the TIE fighters of level 3
+        if (g_InFrontend != 0) {
+            if (!L3d_IsFrontendType(a->rec.BaseType))
+                a->rec.BaseType = 0xffff;
+        } else if (g_CurrentLevelId == LEVEL_CORELLIA && 0 && a->rec.BaseType == ACTORTYPE_TIE_FIGHTER) {
+            a->rec.BaseType = ACTORTYPE_TIE_BOMBER; // constant false in the original: TIE bombers for the TIE fighters of level 3
         }
         Bounds_Add(&b, &a->rec.pos);
     }
@@ -746,12 +747,12 @@ void* __cdecl L3d_Load(const char* level)
         AreaRec* a = f->areas.ptr[i].ptr;
         if (a->rec.name != 0) {
             L3d_FixName(&a->rec);
-            a->rec.objId = 0xffff;
+            a->rec.objId = NODE_NIL;
         }
         const HalVec3* p = &a->rec.pos;
-        if (a->rec.type == 4)
+        if (a->rec.BaseType == ACTORTYPE_TILE_AREA_4)
             L3d_MarkTiles4000(p->x, p->x + a->size.x, p->z, p->z + a->size.z);
-        else if (a->rec.type == 5)
+        else if (a->rec.BaseType == ACTORTYPE_TILE_AREA_8)
             L3d_MarkTiles8000(p->x, p->x + a->size.x, p->z, p->z + a->size.z);
     }
 
@@ -761,13 +762,13 @@ void* __cdecl L3d_Load(const char* level)
         ZoneRec* a = f->zones.ptr[i].ptr;
         if (a->rec.name != 0) {
             L3d_FixName(&a->rec);
-            a->rec.objId = 0xffff;
+            a->rec.objId = NODE_NIL;
         }
     }
 
     if (RECORD_POINTERS)
         L3d_FixNames(f);
-    if (l3d_FrontendActive == 1)
+    if (g_FrontendActive == 1)
         return f;
     l3d_LevelActors = f;
 
@@ -787,20 +788,20 @@ void* __cdecl L3d_Load(const char* level)
     g_TrigGridMaxX = maxX;
     g_TrigGridMaxZ = maxZ;
 
-    if (l3d_FrontendMode == 0)
+    if (g_InFrontend == 0)
         L3d_LinkZones((LevelActor**)f->zones.ptr, (s32)f->numZones);
     l3d_ActorLoadModels();
 
-    if (l3d_FrontendMode != 0) {
+    if (g_InFrontend != 0) {
         // the frontend shows everything else as a plain model (WorldActor_Handler)
         for (u32 i = 0; i < f->numActors; i++) {
             ObjectActor* a = f->actors.ptr[i].ptr;
-            u16 type = a->rec.type;
-            if (type == 0xffff || type == 0x14 || type == 0x32 || type == 0x4a)
+            u16 type = a->rec.BaseType;
+            if (type == 0xffff || type == ACTORTYPE_DESTROYABLE || type == ACTORTYPE_SHIELD || type == ACTORTYPE_POWER_GENERATOR)
                 continue;
             if (a->model == 0)
                 a->model = Record_RefTo(a, L3d_ModelName(f, i, Frontend_GetTurretModelName((u8)type)));
-            a->rec.type = 0;
+            a->rec.BaseType = ACTORTYPE_NONE;
         }
     }
 
@@ -815,45 +816,45 @@ void* __cdecl L3d_Load(const char* level)
         ObjectActor* a = f->actors.ptr[i].ptr;
         if (a->flags & OBJACTOR_NO_SPAWN)
             continue;
-        s32 kind = l3d_FrontendMode == 0 ? L3d_SpawnKind(a) : 1;
+        s32 kind = g_InFrontend == 0 ? L3d_SpawnKind(a) : 1;
         if (kind == 1)
             Map_AllocNode(a, (const ObjFrame*)&a->rec.pos);
         else if (kind == 2)
             g_PendingCount++;
     }
     if (g_PendingCount != 0) {
-        g_PendingActors = gsys_malloc((u32)g_PendingCount * sizeof(void*), 0);
-        if (g_PendingActors == NULL)
+        NonGridObjects = gsys_malloc((u32)g_PendingCount * sizeof(void*), 0);
+        if (NonGridObjects == NULL)
             Assert_Fail("NonGridObjects != NULL", L3D_C, 0x1d3);
         s32 n = 0;
         for (u32 i = 0; i < f->numActors; i++) {
             ObjectActor* a = f->actors.ptr[i].ptr;
             if ((a->flags & OBJACTOR_NO_SPAWN) == 0 && L3d_SpawnKind(a) == 2)
-                g_PendingActors[n++] = a;
+                NonGridObjects[n++] = a;
         }
     } else {
-        g_PendingActors = NULL;
+        NonGridObjects = NULL;
     }
 
-    if (l3d_FrontendMode == 0) {
+    if (g_InFrontend == 0) {
         for (u32 i = 0; i < f->numZones; i++) {
             ZoneRec* a = f->zones.ptr[i].ptr;
-            if ((a->flags & 4) == 0)
+            if ((a->flags & ZONEF_NOT_ON_MAP) == 0)
                 Map_AllocNode(a, (const ObjFrame*)&a->rec.pos);
         }
         for (u32 i = 0; i < f->numAreas; i++) {
             AreaRec* a = f->areas.ptr[i].ptr;
-            if (a->flags & 0x80)
+            if (a->flags & AREAF_SPAWN)
                 Actor_Spawn(a);
         }
     }
 
     l3d_sprintf(path, "%s/opkg", level);
-    l3d_ModelLoadPackage(path, l3d_ObjectTint, 1, 0);
+    l3d_ModelLoadPackage(path, g_WorldLightObj, 1, 0);
     l3d_sprintf(path, "%s/opkg2", level);
-    l3d_ModelLoadPackage(path, l3d_ObjectTint, 1, 0);
+    l3d_ModelLoadPackage(path, g_WorldLightObj, 1, 0);
 
-    if (l3d_CurrentLevel == 10) {
+    if (g_CurrentLevelId == LEVEL_TALORAAN) {
         ModelInst* inst = l3d_ModelCreateInst("b_tsp_hi");
         if (inst != NULL) {
             ((ModelDef*)inst->def)->sphereScale *= 1.5f;
@@ -877,8 +878,6 @@ typedef struct WorldActorVars {
 } WorldActorVars;
 _Static_assert(sizeof(void*) != 4 || (offsetof(WorldActorVars, glow) == 0x40), "WorldActorVars");
 
-enum { OBJLIST_WORLD_ACTORS = 0x0a };
-
 // Largest of the actor's scales; the axis goes into the instance flags (none = x).
 static f32 WorldActor_MaxScale(ModelInst* inst, const HalVec3* s)
 {
@@ -899,16 +898,16 @@ static f32 WorldActor_MaxScale(ModelInst* inst, const HalVec3* s)
 // been away for 21 updates. Hits only clear the sender's id.
 s32 __cdecl WorldActor_Handler(GameObj* obj, s16 msg, void* data)
 {
-    WorldActorVars* v = obj->mem;
+    WorldActorVars* sv = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         ObjectActor* a = data;
         const char* model = Record_At(a, a->model);
         char wreck[16];
-        if (l3d_FrontendMode == 1 && Cutscene_CreateTurret(model, wreck, &a->rec.pos, 0) != 0)
+        if (g_InFrontend == 1 && Cutscene_CreateTurret(model, wreck, &a->rec.pos, 0) != 0)
             model = wreck;
         ModelInst* inst = l3d_ModelCreateInst(model);
-        v->inst = inst;
+        sv->inst = inst;
         if (inst == NULL) {
             Obj_Delete(obj->id);
             return 0;
@@ -916,41 +915,41 @@ s32 __cdecl WorldActor_Handler(GameObj* obj, s16 msg, void* data)
         if (inst == NULL)       // never true here, as in the original
             Assert_Fail("sv->inst != NULL", L3D_C, 0x321);
         inst->flags |= INSTF_KEEP_SPHERE;
-        v->frame.pos = a->rec.pos;
+        sv->frame.pos = a->rec.pos;
         HalMatrix* m = ModelInst_Matrix(inst);      // the root node's matrix
         hal_MtxSetRotX(m, a->euler.x);
         hal_MtxRotateY(m, a->euler.y);
         hal_MtxRotateZ(m, a->euler.z);
         l3d_MtxPreScale(m, a->scale.x, a->scale.y, a->scale.z);
-        l3d_MtxAddTranslation(m, v->frame.pos.x, v->frame.pos.y, v->frame.pos.z);
-        obj->frame = &v->frame;
+        l3d_MtxAddTranslation(m, sv->frame.pos.x, sv->frame.pos.y, sv->frame.pos.z);
+        obj->frame = &sv->frame;
         obj->inst = inst;
-        List_Insert(l3d_ObjLists[OBJLIST_WORLD_ACTORS], obj);
-        v->farFrames = 0;
-        v->actor = a;
-        v->radius = ((ModelDef*)inst->def)->sphereScale * WorldActor_MaxScale(inst, &a->scale);
-        Sfx_AttachCraftGlows(&v->glow, inst);
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+        sv->farFrames = 0;
+        sv->actor = a;
+        sv->radius = ((ModelDef*)inst->def)->sphereScale * WorldActor_MaxScale(inst, &a->scale);
+        Sfx_AttachCraftGlows(&sv->glow, inst);
         break;
     }
 
     case MSG_DESTROY:
-        if (v->inst != NULL) {
-            Map_AllocNode(v->actor, (const ObjFrame*)&v->actor->rec.pos);
-            Sfx_FreeGlows(&v->glow);
-            l3d_ModelFreeInst(v->inst);
+        if (sv->inst != NULL) {
+            Map_AllocNode(sv->actor, (const ObjFrame*)&sv->actor->rec.pos);
+            Sfx_FreeGlows(&sv->glow);
+            l3d_ModelFreeInst(sv->inst);
         }
-        obj->id = 0xffff;
+        obj->id = NODE_NIL;
         break;
 
     case MSG_UPDATE:
-        if (L3d_IsNearViewer(&v->frame.pos.x)) {
-            v->farFrames = 0;
-        } else if ((v->farFrames += g_FrameTicks) > 20) {
+        if (L3d_IsNearViewer(&sv->frame.pos.x)) {
+            sv->farFrames = 0;
+        } else if ((sv->farFrames += g_FrameTicks) > 20) {
             Obj_Delete(obj->id);
             return 1;
         }
-        if (v->glow.type != SFXGLOW_NONE)
-            Sfx_AnimateGlows(&v->glow, v->inst, *(f32*)data);
+        if (sv->glow.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&sv->glow, sv->inst, *(f32*)data);
         break;
 
     case MSG_HIT: {
@@ -961,8 +960,8 @@ s32 __cdecl WorldActor_Handler(GameObj* obj, s16 msg, void* data)
     }
 
     case MSG_DRAW:
-        if (l3d_ModelDraw(((DrawMsgArgs*)data)->view, v->inst, &v->frame, v->radius) && v->glow.type != SFXGLOW_NONE)
-            Sfx_DrawGlows(&v->glow, v->inst, data);
+        if (l3d_ModelDraw(((DrawMsgArgs*)data)->view, sv->inst, &sv->frame, sv->radius) && sv->glow.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&sv->glow, sv->inst, data);
         break;
     }
     return 1;
@@ -994,7 +993,8 @@ static FarModel s_farModels[FAR_SLOTS];
 static void FarMake(FarModel* f, ObjectActor* a)
 {
     const u16 type = *(u16*)a;
-    const int placed = type == 0x14 || type == 0x33 || type == 0x36 || type == 0x44 || type == 0x4b || type == 0x4f;
+    const int placed = type == ACTORTYPE_DESTROYABLE || type == ACTORTYPE_TRAIN_PILLAR || type == ACTORTYPE_REBEL_TRAIN_PILLAR
+                       || type == ACTORTYPE_LANDING_PLATFORM || type == ACTORTYPE_NON_DESTRUCTIBLE || type == ACTORTYPE_TORPEDO_TARGET;
     f->actor = a;
     f->inst = NULL;
     if ((!placed && (a->flags & OBJACTOR_NO_MODEL)) || a->model == 0)
@@ -1038,7 +1038,7 @@ static FarModel* FarFind(void* actor)
 // GameLoop_Run, the draw phase, after the objects: `draw` is the viewport's draw message.
 void L3d_DrawFarScenery(void* draw)
 {
-    if (!modern_FarView() || l3d_FrontendMode != 0 || g_TrigGrid == NULL)
+    if (!modern_FarView() || g_InFrontend != 0 || g_TrigGrid == NULL)
         return;
     void* view = ((DrawMsgArgs*)draw)->view;
     const f32 zFar = ((HalView*)view)->zFar;
@@ -1054,8 +1054,8 @@ void L3d_DrawFarScenery(void* draw)
     for (s32 z = z0; z <= z1; z++) {
         for (s32 x = x0; x <= x1; x++) {
             const int scanned = x >= sx0 && x < sx1 && z >= sz0 && z < sz1;
-            for (u16 n = g_TrigGrid[z * g_TrigGridW + x]; n != 0xffff; n = g_MapNodes[n].next) {
-                MapNode* node = &g_MapNodes[n];
+            for (u16 n = g_TrigGrid[z * g_TrigGridW + x]; n != 0xffff; n = map_nodes_pool[n].next) {
+                MapNode* node = &map_nodes_pool[n];
                 void* actor = node->data;
                 if (node->kind != MAPNODE_TRIGGER || *(u16*)actor == 0xffff)
                     continue;

@@ -13,20 +13,12 @@ void s30_AskField(char* text, int max, int passcode);   // s30/s30_input.c
 int  s30_FieldResult(void);
 #endif
 
-#define g_Settings       RE_GLOBAL(0x007035E0, ProfileSettings)
-#define g_SettingsClean  RE_GLOBAL(0x00602CCC, u8)           // cleared by every write that is not a roster command
-#define g_InputDevices   RE_GLOBAL(0x00704280, GsysInputDevices)
-#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
-#define g_GameInfo       RE_GLOBAL(0x00704220, GameInfo)
 
 // Tables of the options screens, indexed by device (0 joystick, 1 mouse, 2.. keyboard etc.):
 // u16 lists of the actions / axes / options that the device offers (0 = none).
 RE_VAR(0x00603490, u16*[6], g_OptBindingLists);  // [5]
 RE_VAR(0x006034A8, u16*[6], g_OptAxisLists);  // [5] (2 used)
 RE_VAR(0x006034C0, u16*[6], g_OptDeviceLists);  // [5] (2 used)
-#define g_OptGeneral      RE_ARRAY(0x00603508, u32)          // category 5 defaults, [5]
-#define g_OptVideo        RE_ARRAY(0x006034F0, u32)          // category 3 defaults
-#define g_OptAudio        RE_ARRAY(0x006034D8, u32)          // category 4 defaults
 
 RE_FUNC(0x0046829C, s32, __cdecl, Ctrl_ButtonBitIndex, (u32 mask));
 RE_FUNC(0x004DAAA2, void, __cdecl, Roster_Query, (s32 what, s32 index, s32 field, u32* out));
@@ -40,11 +32,7 @@ RE_FUNC(0x004ECD46, s32, __cdecl, obj_ObjectSetVal, (void* obj, s32 msg, s32 a, 
 RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x004DD400, void, __cdecl, Str_TitleCase, (char* s));
 
-#define g_ExplainEnabled RE_GLOBAL(0x00608D8C, s32)
 #define g_ExplainText    RE_ARRAY(0x006530C0, char)           // text currently shown (0x64 bytes)
-#define g_PlayerCount    RE_GLOBAL(0x00703968, s32)
-#define g_CurrentPlayer  RE_GLOBAL(0x0070396C, s8)
-#define g_Roster         RE_ARRAY(0x00703970, RosterEntry)
 // Fixed help lines of the front end buttons: {button name, text}, ends with a NULL name (text NULL = none).
 // The explanations: pairs of pointers in the original's data, the button's name and the text. NULL ends them.
 static const char* Explain_String(s32 entry, s32 part)
@@ -79,12 +67,12 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
 #endif
 #endif
     ProfileSettings* st = &g_Settings;
-    if (category == 9) {
+    if (category == SETCAT_DEFAULTS) {
         s32 kind = a;
         s32 dev = b;
         s32 entry = c;
         switch (kind) {
-        case 0: {
+        case SETCAT_BINDINGS: {
             const u16* list = g_OptBindingLists[dev];
 #ifdef RE_ENHANCEMENTS
             if (dev == 0 && pad_IsSelected()) {
@@ -115,7 +103,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
             }
             break;
         }
-        case 1: {
+        case SETCAT_AXES: {
             const u16* list = g_OptAxisLists[dev];
 #ifdef RE_ENHANCEMENTS
             if (dev == 0 && pad_IsSelected()) {
@@ -135,7 +123,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
             }
             break;
         }
-        case 2: {
+        case SETCAT_DEVICES: {
             u16* list = g_OptDeviceLists[dev];
             if (list == NULL) {
                 *out = 0;
@@ -161,13 +149,13 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
             }
             break;
         }
-        case 3:
+        case SETCAT_VIDEO:
             *out = g_OptVideo[dev];
             break;
-        case 4:
+        case SETCAT_AUDIO:
             *out = g_OptAudio[dev];
             break;
-        case 5:
+        case SETCAT_GENERAL:
             if (dev < 5) {
                 *out = g_OptGeneral[dev];
             } else if (dev == 6) {
@@ -178,12 +166,12 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
         }
     } else {
         switch (category) {
-        case 0: *out = st->bindings[a][b]; break;
-        case 1: *out = st->axes[a][b]; break;
-        case 2: *out = st->deviceOptions[a][b]; break;
-        case 3: *out = (&st->resolutionId)[a]; break;
-        case 4: *out = ((u32*)st)[a]; break;
-        case 5:
+        case SETCAT_BINDINGS: *out = st->bindings[a][b]; break;
+        case SETCAT_AXES: *out = st->axes[a][b]; break;
+        case SETCAT_DEVICES: *out = st->deviceOptions[a][b]; break;
+        case SETCAT_VIDEO: *out = (&st->resolutionId)[a]; break;
+        case SETCAT_AUDIO: *out = ((u32*)st)[a]; break;
+        case SETCAT_GENERAL:
             if (a < 5) {
                 *out = st->generalOption[a];
             } else if (a == 6) {
@@ -191,10 +179,10 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
                 g_GameInfo.progressFlags2 = st->passcodeMask[1];
             }
             break;
-        case 6:
+        case SETCAT_ROSTER:
             Roster_Query(a, b, c, out);
             break;
-        case 8:
+        case SETCAT_SCAN:
             Roster_Scan();
             break;
         }
@@ -222,16 +210,16 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
         return option_Set(a, (s32)value);
 #endif
 #endif
-    if (category != 6 && category != 7)
+    if (category != SETCAT_ROSTER && category != SETCAT_SAVE)
         g_SettingsClean = 0;
     ProfileSettings* st = &g_Settings;
     switch (category) {
-    case 0: st->bindings[a][b] = (u16)value; break;
-    case 1: st->axes[a][b] = (u16)value; break;
-    case 2: st->deviceOptions[a][b] = (u16)value; break;
-    case 3: (&st->resolutionId)[a] = value; break;
-    case 4: ((u32*)st)[a] = value; break;
-    case 5:
+    case SETCAT_BINDINGS: st->bindings[a][b] = (u16)value; break;
+    case SETCAT_AXES: st->axes[a][b] = (u16)value; break;
+    case SETCAT_DEVICES: st->deviceOptions[a][b] = (u16)value; break;
+    case SETCAT_VIDEO: (&st->resolutionId)[a] = value; break;
+    case SETCAT_AUDIO: ((u32*)st)[a] = value; break;
+    case SETCAT_GENERAL:
         if (a < 5) {
             st->generalOption[a] = value;
         } else if (a == 6) {
@@ -239,10 +227,10 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
             st->passcodeMask[1] = g_GameInfo.progressFlags2;
         }
         break;
-    case 6:
+    case SETCAT_ROSTER:
         Roster_Command(a, b, c, value);
         break;
-    case 7:
+    case SETCAT_SAVE:
         Roster_SaveCurrentPlayer();
         break;
     }

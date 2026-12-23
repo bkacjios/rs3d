@@ -5,19 +5,20 @@
 #include "main/extern.h"
 #include "world_local.h"
 #include "world/world_map.h"
-RE_VAR_DEF(0x00703FA0, 0x58, WorldMap, g_WorldMap);
+#include "main/game_flags.h"
+RE_VAR_DEF(0x00703FA0, 0x58, WorldMap, world_hmap);
 
 // Level heightmap (set up by the level loader):
-#define g_TileMap        g_WorldMap.tiles   // tile index per map cell (& 0x1fff)
-#define g_TileRecords    ((u8*)g_WorldMap.recs)    // 0x1e-byte tile records
-#define g_HeightScale    g_WorldMap.heightScale    // height units per 256 sample steps
-#define g_HeightBase     g_WorldMap.origin.y
-#define g_LevelBoxMinX   g_WorldMap.boxMinX
-#define g_LevelBoxMaxX   g_WorldMap.boxMaxX
-#define g_LevelBoxMinZ   g_WorldMap.boxMinZ
-#define g_LevelBoxMaxZ   g_WorldMap.boxMaxZ
-#define g_MapWidth       g_WorldMap.width    // map cells along x
-#define g_MapHeight      g_WorldMap.height    // map cells along z
+#define g_TileMap        world_hmap.tiles   // tile index per map cell (& 0x1fff)
+#define g_TileRecords    ((u8*)world_hmap.recs)    // 0x1e-byte tile records
+#define g_HeightScale    world_hmap.heightScale    // height units per 256 sample steps
+#define g_HeightBase     world_hmap.origin.y
+#define g_LevelBoxMinX   world_hmap.boxMinX
+#define g_LevelBoxMaxX   world_hmap.boxMaxX
+#define g_LevelBoxMinZ   world_hmap.boxMinZ
+#define g_LevelBoxMaxZ   world_hmap.boxMaxZ
+#define g_MapWidth       world_hmap.width    // map cells along x
+#define g_MapHeight      world_hmap.height    // map cells along z
 
 // Tile record: 5x5 signed height samples at +5 (row = z, 5 bytes per row); a map cell is 4x4
 // quads of 0.5 units, so a tile spans 2 units.
@@ -70,7 +71,7 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, WorldHit* out)
         }
         return 0.0f;
     }
-    const u8* rec = g_TileRecords + (g_TileMap[cx + cz * g_MapWidth] & 0x1fff) * 0x1e;
+    const u8* rec = g_TileRecords + (g_TileMap[cx + cz * g_MapWidth] & TILECELL_REC) * 0x1e;
     StoredF32 scale = g_HeightScale / 256.0f;
     StoredF32 h;
     if (!(fx - fz < 0.0f || fx - fz != fx - fz)) {
@@ -117,7 +118,7 @@ RE_HOOK(0x004C8BA0, World_GetHeight);
 
 static inline const u8* World_TileAt(s32 cx, s32 cz)
 {
-    return g_TileRecords + (g_TileMap[cx + cz * g_MapWidth] & 0x1fff) * 0x1e;
+    return g_TileRecords + (g_TileMap[cx + cz * g_MapWidth] & TILECELL_REC) * 0x1e;
 }
 
 // Unit vertex normal from the height differences across a vertex: (dx, 256 / heightScale, dz)
@@ -288,7 +289,7 @@ RE_HOOK(0x004CA507, World_LosStep);
 
 static inline const u8* World_LosRecord(const u16* tile)
 {
-    return g_TileRecords + (*tile & 0x1fff) * 0x1e;
+    return g_TileRecords + (*tile & TILECELL_REC) * 0x1e;
 }
 
 // Fraction of a tile coordinate inside its tile (negative coordinates: 1 + p - trunc(p)).
@@ -439,7 +440,6 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
 }
 RE_HOOK(0x004C9973, World_LineOfSight);
 
-#define g_WaterSampleLevel RE_GLOBAL(0x00703DC0, s32)   // tile flag 0x10: water at samples >= this [I]
 
 // 0x004ca7e6: 1 when (x, z) is water: tile flag 8 (all water), or flag 0x10 and the quad's
 // corner sample (qx, qz) at or above g_WaterSampleLevel. Quirk: no map bounds check. `cache` is
@@ -452,11 +452,11 @@ s32 __cdecl World_GetSurfaceType(f32 x, f32 z, void* cache)
     World_SplitCoord(x - g_LevelBoxMinX, g_LevelBoxMaxX, &cx, &qx, &fx);
     World_SplitCoord(z - g_LevelBoxMinZ, g_LevelBoxMaxZ, &cz, &qz, &fz);
     const u8* rec = World_TileAt(cx, cz);
-    if (rec[2] & 8)
-        return 1;
-    if ((rec[2] & 0x10) && Tile_Sample(rec, qx, qz) >= g_WaterSampleLevel)
-        return 1;
-    return 0;
+    if (rec[2] & TILERECF_WATER)
+        return SURFACE_WATER;
+    if ((rec[2] & TILERECF_SHORE) && Tile_Sample(rec, qx, qz) >= g_WaterSampleLevel)
+        return SURFACE_WATER;
+    return SURFACE_LAND;
 }
 RE_HOOK(0x004CA7E6, World_GetSurfaceType);
 
@@ -475,17 +475,13 @@ void* __cdecl World_AgeTiles(void)
 RE_HOOK(0x004D57D2, World_AgeTiles);
 
 typedef struct MapFile MapFile;
-RE_VAR(0x00703F40, MapFile *, g_MapFile);
-RE_VAR_DEF(0x00703F40, 0x4, MapFile *, g_MapFile);
-#define g_WorldBufA8     g_WorldMap.cells
-#define g_WorldBufAC     g_WorldMap.codes
+RE_VAR(0x00703F40, MapFile *, world_map);
+RE_VAR_DEF(0x00703F40, 0x4, MapFile *, world_map);
+#define g_WorldBufA8     world_hmap.omap
+#define g_WorldBufAC     world_hmap.tcache
 typedef struct VisibleTile VisibleTile;
-RE_VAR(0x00703F90, struct VisibleTile *, g_SortedPool);
-RE_VAR_DEF(0x00703F90, 0x4, struct VisibleTile *, g_SortedPool);
-#define g_WorldLevel     RE_GLOBAL(0x00704264, u32)      // g_CurrentLevel; 10 has no terrain
-#define g_WorldVar6507f4 RE_GLOBAL(0x006507F4, s32)
-#define g_WorldDetailA   RE_GLOBAL(0x00650744, s32)
-#define g_WorldDetailB   RE_GLOBAL(0x00650748, s32)
+RE_VAR(0x00703F90, struct VisibleTile *, sorted_pool);
+RE_VAR_DEF(0x00703F90, 0x4, struct VisibleTile *, sorted_pool);
 RE_VAR(0x006508DC, const f32 *, g_WorldDetailTab);
 RE_VAR_DEF(0x006508DC, 0x4, const f32 *, g_WorldDetailTab);
 
@@ -495,16 +491,16 @@ void __cdecl TileCache_Free(void);
 // 0x004d8948: n map nodes chained into one free list.
 void __cdecl World_InitMapNodes(s32 n)
 {
-    g_MapNodes = gsys_malloc(n * sizeof(MapNode), 0);
-    if (g_MapNodes == NULL)
+    map_nodes_pool = gsys_malloc(n * sizeof(MapNode), 0);
+    if (map_nodes_pool == NULL)
         Assert_Fail("map_nodes_pool != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world.c", 0xbd);
     for (s32 i = 0; i < n; i++) {
-        g_MapNodes[i].prev = (u16)(i - 1);
-        g_MapNodes[i].next = (u16)(i + 1);
-        g_MapNodes[i].data = NULL;
+        map_nodes_pool[i].prev = (u16)(i - 1);
+        map_nodes_pool[i].next = (u16)(i + 1);
+        map_nodes_pool[i].data = NULL;
     }
-    g_MapNodes[n - 1].next = 0xffff;
-    g_MapNodes[0].prev = 0xffff;
+    map_nodes_pool[n - 1].next = 0xffff;
+    map_nodes_pool[0].prev = 0xffff;
     g_MapNodeUsed = 0xffff;
     g_MapNodeFree = 0;
 }
@@ -513,24 +509,24 @@ RE_HOOK(0x004D8948, World_InitMapNodes);
 // 0x004d8a6f
 void __cdecl World_FreeNodes(void)
 {
-    gsys_free(g_MapNodes);
+    gsys_free(map_nodes_pool);
 }
 RE_HOOK(0x004D8A6F, World_FreeNodes);
 
 // 0x004d8a11: frees the level's terrain buffers (level 10 has none of the tile data).
 void __cdecl World_Shutdown(void)
 {
-    if (g_MapFile != NULL) {
+    if (world_map != NULL) {
         gsys_free(g_WorldBufA8);
         gsys_free(g_WorldBufAC);
-        gsys_free(g_MapFile);
-        g_MapFile = NULL;
+        gsys_free(world_map);
+        world_map = NULL;
     }
-    if (g_WorldLevel != 10) {
+    if (g_CurrentLevelId != LEVEL_TALORAAN) {
         TileCache_Nop3();
         TileCache_Free();
         World_FreeNodes();
-        gsys_free(g_SortedPool);
+        gsys_free(sorted_pool);
     }
 }
 RE_HOOK(0x004D8A11, World_Shutdown);
@@ -538,15 +534,15 @@ RE_HOOK(0x004D8A11, World_Shutdown);
 // 0x004d8a7f
 void __cdecl World_SetVar6507f4(s32 v)
 {
-    g_WorldVar6507f4 = v;
+    *(s32*)&g_ViewScale = v;
 }
 RE_HOOK(0x004D8A7F, World_SetVar6507f4);
 
 // 0x004d8a8c
 void __cdecl World_SetDetail(s32 a, s32 b)
 {
-    g_WorldDetailA = a;
-    g_WorldDetailB = b;
+    *(s32*)&g_WorldDistNear = a;
+    *(s32*)&g_WorldDistFar = b;
 }
 RE_HOOK(0x004D8A8C, World_SetDetail);
 

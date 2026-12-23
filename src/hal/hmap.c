@@ -44,7 +44,6 @@ void hmap_Shutdown(void)
 RE_HOOK(0x005838F0, hmap_Shutdown);
 
 #define g_hmapShift  RE_GLOBAL(0x0072b568, u8)    // log2 of the height-sample spacing (set by hmap_BuildGrid)
-#define g_hmapSide   RE_GLOBAL(0x0072b574, u16)   // grid side in vertices (set by hmap_BuildGrid)
 
 // Heightmap grid scratch state: BufA = n*n f32 heights, BufB = n*n*4 f32 colours (r,g,b,a 0..255).
 #define g_hmapHeights g_hmapBufA
@@ -138,7 +137,7 @@ void __fastcall hmap_BuildGrid(const s8* heights, const u8* colors, const u8* lo
     u8 shift = lod[0];
     g_hmapShift = shift;
     u32 n = (u16)((last >> (shift & 31)) + 1);
-    g_hmapSide = (u16)n;
+    g_hmapGridN = (u16)n;
     u32 step = 1u << (shift & 31);
 
     {
@@ -200,7 +199,7 @@ s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz)
 {
     // the original loads the shifted size as an unsigned 64-bit integer
     f32 step = (f32)((double)((u32)((s32)size << (g_hmapShift & 31))) * (1.0 / 256.0));
-    u32 n = g_hmapSide;
+    u32 n = g_hmapGridN;
     f32* out = g_hmapBufC;
     const f32* h = g_hmapBufA;
     f32 z = sz;
@@ -219,6 +218,6 @@ s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz)
         out += 3;
         z += step;
     }
-    return (s32)(g_hmapSide * g_hmapSide);
+    return (s32)(g_hmapGridN * g_hmapGridN);
 }
 RE_HOOK(0x005837D0, hmap_GenerateGrid);

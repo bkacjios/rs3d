@@ -7,8 +7,6 @@
 
 RE_VAR(0x006E1488, MUSYX_SAMPLE_INFO, g_macSampleInfo);
 RE_VAR_DEF(0x006E1488, 0x1c, MUSYX_SAMPLE_INFO, g_macSampleInfo);
-#define g_hwChunkFrames     RE_GLOBAL(0x007CCBCC, u32)
-#define g_synthOutputRate   RE_GLOBAL(0x007DE90C, u32)
 
 u32 __cdecl sndRand(void);
 void __cdecl synthHandleVoices(void);
@@ -485,8 +483,6 @@ RE_HOOK(0x0059257C, macHandle);
 // ---- per-update voice processing ----
 
 #define g_synthVolGroups     ((SYNTH_VOLGROUP*)RE_ADDR(0x007D7E80))
-#define g_synthStudioVolume  RE_ARRAY(0x007CEC00, u8)
-#define g_sndMonoOutput      RE_GLOBAL(0x007D1660, u8)
 
 s16  __fastcall sndSin(u16 angle);
 void __fastcall hwStart(u8 v, u8 studio);

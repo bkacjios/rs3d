@@ -6,8 +6,6 @@
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
 RE_VAR(0x0072B580, DDrawState, g_ddraw);
-#define g_halWidth  RE_GLOBAL(0x007907e0, s16)
-#define g_halHeight RE_GLOBAL(0x007907e2, s16)
 
 // 0057b860: eye-space z -> 0..1 between the near and far planes (used for vertex fog).
 f32 __stdcall d3d_NormalizeZ(f32 z)
@@ -162,7 +160,7 @@ u8 __fastcall d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
     info->width = g_halWidth;
     info->height = g_halHeight;
     info->bpp = (u8)desc.ddpfPixelFormat.dwRGBBitCount;
-    info->type = 4;
+    info->flags = 4;
     d3dtex_MaskToShiftBits(&info->rShift, &info->rBits, desc.ddpfPixelFormat.dwRBitMask);
     d3dtex_MaskToShiftBits(&info->gShift, &info->gBits, desc.ddpfPixelFormat.dwGBitMask);
     d3dtex_MaskToShiftBits(&info->bShift, &info->bBits, desc.ddpfPixelFormat.dwBBitMask);
@@ -178,7 +176,7 @@ u8 __fastcall d3d_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
     else
         info->pitch = (s32)((u32)info->width * info->bpp) / 8;
 
-    // Original bug: the Fett shell (Pcvidi.c, Video_Init) treats this as a full 480-row screen. It restarts on the
+    // Original bug: the Fett shell (Pcvidi.c, video_Initialize) treats this as a full 480-row screen. It restarts on the
     // level select (state 1 of 0x5f0f40: 340 rows + 70 / 70 borders) after a won mission, so rows 410..479 land up
     // to 70 rows past the surface and overwrite the heap. The GOG/Steam EXE fixes it by dropping the offset.
 #if defined(RE_FIXES) || defined(RE_GOG)
@@ -344,7 +342,6 @@ RE_HOOK(0x0057C2E0, d3d_SetGamma);
 
 // ---- Viewport and border clear (0x0057b420, 0x0057b550) ----
 s32 __thiscall d3d_SetIdentityTransforms(IDirect3DDevice3* dev, f32 zNear, f32 zFar);
-#define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
 
 // 0057b420 DLOP_VIEWPORT: set the D3D viewport to the command's pixel rectangle (an invalid rectangle
 // falls back to the whole mode), remember z near/far for vertex fog and reload the identity transforms.

@@ -1,5 +1,5 @@
 // Differential test of the Fett shell functions: obj_ObjectSetVal/GetVal, wor_GetCurrentDisk, Fett_RunFrameDrawFirst
-// and Fett_Initialize. The original and our C (hooked over it by address) run from the same snapshot with random
+// and fett_module_initialize. The original and our C (hooked over it by address) run from the same snapshot with random
 // state; services and callees are tracing stubs, return values, all memory and the call trace are compared.
 // Run: tests/fett/run.sh t_fett [cases]
 #include "h.h"
@@ -281,7 +281,7 @@ static uint64_t run_frame(u32 seed) {
     s32 r = ((s32(__cdecl *)(void))0x4EAF35)(); mix(r);
     return (u32)r;
 }
-// ---- Fett_Initialize
+// ---- fett_module_initialize
 static uint64_t run_init(u32 seed) {
     rs = seed; acc = 1; setup(); bmfail = rnd() % 5 == 0; vw = 100 + rnd() % 700; vh = 100 + rnd() % 500; curdisk = (s32)(rnd() % 14) - 4;
     for (u32 a = 0x658dd0; a < 0x658e80; a += 4) *(u32 *)a = rnd();

@@ -88,7 +88,7 @@ RE_VAR(0x006363C8, void *[7], g_jpegTable);   // READANIM=insane_jpeg
 
 s32 __cdecl ImgJpeg_Open(void **out, char *name);
 void __cdecl ImgJpeg_Close(void **handle);
-s32 __cdecl ImgJpeg_GetFrame(void *h, InsaneBitmap *dst, s32 unused);
+s32 __cdecl img_readjpeg_GetFrame(void *h, InsaneBitmap *dst, s32 unused);
 s32 __cdecl ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name);
 
 // @ 0x00536d90  Register: LECMODULE=insane_readjpeg (0x6363b8) and READANIM=insane_jpeg (0x6363c8)
@@ -237,7 +237,7 @@ RE_HOOK(0x005371AB, ImgJpeg_GetInfo);
 // dst (when dst is not 0). Every later call opens the next file of the numbered sequence with ReadImage.
 // Quirk: the output component count is only checked through jpeg_color_space == 3: an RGB (2) or CMYK (4) file
 // takes the grey path and writes 3 bytes for each of width * components source bytes (overruns the row).
-s32 __cdecl ImgJpeg_GetFrame(void *handle, InsaneBitmap *dst, s32 unused)
+s32 __cdecl img_readjpeg_GetFrame(void *handle, InsaneBitmap *dst, s32 unused)
 {
     ImgJpegHandle *h = handle;
     s32 frame = h->frame++;
@@ -280,7 +280,7 @@ s32 __cdecl ImgJpeg_GetFrame(void *handle, InsaneBitmap *dst, s32 unused)
     }
     return 0;
 }
-RE_HOOK(0x0053721C, ImgJpeg_GetFrame);
+RE_HOOK(0x0053721C, img_readjpeg_GetFrame);
 
 // @ 0x00537455  READANIM slot 5: open, decode one frame, close.
 s32 __cdecl ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)
@@ -288,7 +288,7 @@ s32 __cdecl ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)
     void *h;
     s32 rc = ImgJpeg_Open(&h, name);
     if (rc == 0) {
-        rc = ImgJpeg_GetFrame(h, dst, unused);
+        rc = img_readjpeg_GetFrame(h, dst, unused);
         ImgJpeg_Close(&h);
         return rc;
     }
@@ -303,6 +303,6 @@ RE_VAR_DATA(0x006363B8, 0x10, void *[4], g_jpegModule,
 
 RE_VAR_DATA(0x006363C8, 0x1c, void *[7], g_jpegTable,
 {
-    (void*)ImgJpeg_GetText, (void*)ImgJpeg_Open, (void*)ImgJpeg_Close, (void*)ImgJpeg_GetInfo, (void*)ImgJpeg_GetFrame,
+    (void*)ImgJpeg_GetText, (void*)ImgJpeg_Open, (void*)ImgJpeg_Close, (void*)ImgJpeg_GetInfo, (void*)img_readjpeg_GetFrame,
     (void*)ImgJpeg_ReadImage, (void*)ImgJpeg_IsFile,
 });

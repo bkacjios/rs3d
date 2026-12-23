@@ -3,6 +3,7 @@
 // handlers that are not decompiled yet are referenced by address.
 #include "sfx_local.h"
 #include "sfx_vars.h"
+#include "main/game_flags.h"
 
 #define SFX_DEBRIS_HANDLER     ((void*)RE_CODE(0x0047F169))
 #define SFX_SHOCKWAVE_HANDLER  ((void*)RE_CODE(0x0047FA1B))
@@ -67,7 +68,7 @@ RE_HOOK(0x0047F95D, Sfx_RandomRange);
 // 0047f9b6: expanding flash sprite. Types 0 and 1 are skipped in reduced-effects mode except in level 0x13.
 void __cdecl Sfx_SpawnShockwave(s32 type, void* frame, void* color, f32 startScale, f32 endScale, f32 life)
 {
-    if (g_sfxReduced && (type == 0 || type == 1) && g_CurrentLevel != 0x13) return;
+    if (g_ReducedFx && (type == 0 || type == 1) && g_CurrentLevelId != LEVEL_TEST) return;
     struct { void* frame; void* color; s32 type; f32 startScale; f32 endScale; f32 life; } p = {frame, color, type,
                                                                                                startScale, endScale, life};
     Obj_Create(SFX_SHOCKWAVE_HANDLER, &p, OBJF_SMALL_MEM, 0xf);
@@ -124,9 +125,9 @@ RE_HOOK(0x0047FF7D, Sfx_SpawnFlashDefault);
 s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32* offset, void* colours, u8 flagA, u8 flagB)
 {
     GameObj* po = Obj_Get(parentObj);
-    if (!po) return (s16)0xffff;
-    if (0) return (s16)0xffff;      // constant false in the original
-    SfxTrailParams p;
+    if (!po) return (s16)NODE_NIL;
+    if (0) return (s16)NODE_NIL;      // constant false in the original
+    TRAIL_NEW_MSG p;
     p.parent = parentObj;
     p.count = count;
     if (p.count < 1) p.count = 1;
@@ -134,7 +135,7 @@ s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32* offset, vo
     p.width = width;
     p.offset = offset;
     p.colours = colours;
-    p.flagA = flagA;
+    p.parent_cant_die = flagA;
     p.flagB = flagB;
     return (s16)Obj_Create(SFX_TRAIL_HANDLER, &p, OBJF_NO_MEM, (s8)(po->priority + 1));
 }
@@ -144,13 +145,13 @@ RE_HOOK(0x0047FFA3, Sfx_CreateTrail);
 s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char* nodeName, u8 sub, void* colours, u8 flagA)
 {
     GameObj* po = Obj_Get(parentObj);
-    if (!po) return (s16)0xffff;
-    if (0) return (s16)0xffff;      // constant false in the original
-    if (!po->inst) return (s16)0xffff;
-    SfxTrailParams p;
+    if (!po) return (s16)NODE_NIL;
+    if (0) return (s16)NODE_NIL;      // constant false in the original
+    if (!po->inst) return (s16)NODE_NIL;
+    TRAIL_NEW_MSG p;
     ObjFrame loc;
-    if (!Model_GetLocatorEx(po->inst, nodeName, sub, &p.index, &loc, NULL, 0)) return (s16)0xffff;
-    p.flagA = flagA;
+    if (!Model_GetLocatorEx(po->inst, nodeName, sub, &p.index, &loc, NULL, 0)) return (s16)NODE_NIL;
+    p.parent_cant_die = flagA;
     p.flagB = 0;
     p.sub = sub;
     p.parent = parentObj;
@@ -166,6 +167,6 @@ RE_HOOK(0x00481277, Sfx_CreateTrailAtNode);
 // 00481352: tells a trail to stop (message 0xc).
 void __cdecl Sfx_KillTrail(s16 trailObj)
 {
-    if ((u16)trailObj != 0xffff) msg_SendToList((u16)trailObj, 0xc, NULL);
+    if ((u16)trailObj != NODE_NIL) msg_SendToList((u16)trailObj, MSG_RESET, NULL);
 }
 RE_HOOK(0x00481352, Sfx_KillTrail);

@@ -38,15 +38,11 @@ RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (ObjEmitterParams* par
 RE_VAR(0x00704CC4, u16 *, g_ParticleSprites);  // sprite material table (default emitter frames)
 
 // --- globals shared by the object sources ---------------------------------------------------------------
-#define g_Difficulty    RE_GLOBAL(0x00705508, u32)   // same text as craft/craft_fn.h
-#define g_ObjLists      RE_ARRAY(0x007071A0, u16)   // object list ids (OBJLIST_*), see main/game.h
-#define g_GameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80], index 0 unused
-#define g_GameCounters  RE_ARRAY(0x0070525C, s32)   // mission counters [1..0x80], index 0 unused
-// WorldObjects.c: sets game flag `flag` to `state` and adds `delta` / `delta2` to two counters (0 index = skip).
-void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 counter2, s32 delta2);
+// WorldObjects.c: sets game flag `Flag` to `State` and adds `delta` / `delta2` to two counters (0 index = skip).
+void __cdecl Actor_ApplyFlags(s32 Flag, s32 State, s32 Counter, s32 delta, s32 Counter2, s32 delta2);
 
 // --- shared building blocks of the object code ---------------------------------------------------
-// Every placed object keeps its variables in GameObj.mem. All vehicle-like types start with the same header
+// Every placed object keeps its variables in GameObj.data. All vehicle-like types start with the same header
 // (types/41_objects.h ObjVarsHeader): ObjBody at +0, ModelInst* at +0x30, the level actor record at +0x34
 // and the AiSys* at +0x38. Per type fields follow.
 
@@ -111,7 +107,7 @@ static inline void Actor_ApplyEvent(const ActorEvent* e)
 
 typedef struct ActorPath {
     s32     name;           // offset from the start of the record; "-" = no path, "+" = follow that one
-    f32     speed;
+    f32     SplineSpeed;
     u32     liftDist;       // the bits of two floats for AiMove_StartPathA (AiPath.liftDist, liftRoll)
     u32     liftRoll;
     f32     start;
@@ -126,18 +122,14 @@ typedef struct ActorFlightPath {
 } ActorFlightPath;
 
 // Message 9: a note from the script or from another object; `kind` says what it holds.
-typedef enum ActorNoteKind {
-    NOTE_USER = 0, NOTE_PATH_WAIT = 1, NOTE_CLIP_SPEED = 2, NOTE_WALK = 3, NOTE_WEAPON = 4, NOTE_SPEED = 5, NOTE_RELAY_HIT = 6, NOTE_FOLLOW = 7, NOTE_SIDE = 8, NOTE_STOMP = 9, NOTE_WRECK = 10,
-    NOTE_HALT = 0xc, NOTE_GO_ON = 0xd, NOTE_KILL = 0xe, NOTE_CHILD_GONE = 0xf, NOTE_FADE = 0x10
-} ActorNoteKind;
 typedef struct ActorNote {
     union {
         struct { u32 waitTime; s32 count; u8 counter, flag, flagValue; } wait;     // AiMove_SetPathParams
         struct { u32 unk_00; f32 speed, minSpeed, blendTime; u8 relative; } speed;  // AiMove_SetSpeed
         s32 side;
         struct { u16 id; s16 what; } child;
-        f32 clipSpeed;
-        struct { u32 what; f32 param1, param2, param3; u32 param4, param5; } user;     // the last two: the bits of floats
+        f32 Now;                                // NOTE_CLIP_SPEED
+        struct { u32 what; f32 param1, Param2, param3; u32 param4, param5; } User;     // the last two: the bits of floats
         struct { u16 sourceId; u16 damage; } hit;
         const char *follow;
         u8 weapon;
@@ -416,17 +408,17 @@ static inline void Obj_NodeMatrixEnd(HalMatrix* m, const void* info)
         hal_MtxAddTranslation(m, n->pivot.x, n->pivot.y, n->pivot.z);
 }
 
-// Message 0xb: what an object is, asked by whoever shoots at it
+// MSG_QUERY: what an object is, asked by whoever shoots at it
 typedef struct ActorQuery {
     u16 unk_00;     // not read by those that answer
     u16 type;
     s32 health;     // +0x04 only things that blow up at once answer it (Destroyable.c)
 } ActorQuery;
 
-// Message 10 sent to the heavy shells (Turret type 1/4, Shuttle) right after they are fired.
+// MSG_MODIFY_SHOT sent to the heavy shells (Turret type 1/4, Shuttle) right after they are fired.
 typedef struct ShellInit ShellInit;
 struct ShellInit {
-    u16 type;      // 0
+    u16 type;      // SHOTMOD_*
     u16 leader;    // group leader's object id
     f32 life;      // +4 seconds the shell may live (turrets: actor value / 30), 0 for the shuttle
     f32 p8;        // +8 (wingman proton torpedo: 10.0)
@@ -441,4 +433,4 @@ RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range
 // 0x473404: links emitter `id` to object `objId` with a local offset and velocity inheritance).
 RE_FUNC(0x00474B52, void, __cdecl, Particle_InitParams, (ObjEmitterParams* p, void* frame, s32 unused));
 RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));
-#define g_ParticleColors_as_u32 RE_VIEW(u32 *, g_ParticleColors)
+#define g_ParticleColors_as_u32 RE_VIEW(u32 *, particle_colors)

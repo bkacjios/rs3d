@@ -8,8 +8,8 @@
 // message.c
 void __cdecl Node_InitPool();
 void __cdecl Node_ShutdownPool();
-u16 __cdecl List_Create(GameObj* owner);
-u16 __cdecl List_Insert(u16 list, GameObj* obj);
+u16 __cdecl List_Create(GameObj* obj);
+u16 __cdecl List_Insert(u16 group_id, GameObj* obj);
 void __cdecl Node_Remove(u16 node, GameObj* obj);
 s32 __cdecl msg_SendToList(u16 list, s16 msg, void* data);
 void __cdecl Obj_InitPool();

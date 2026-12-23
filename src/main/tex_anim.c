@@ -1,5 +1,5 @@
 // Texture animation (tex_anim.c, 0x0048c380..0x0048c616): animated materials whose texture is
-// re-uploaded when the frame changes. Records are 0x10 bytes (TexAnim) in g_texAnimList.
+// re-uploaded when the frame changes. Records are 0x10 bytes (TexAnim) in tanim_tab.
 // (The palette rotation update at 0x0048c9b0 is in sfx_misc.c.)
 #include "re/hook.h"
 #include <string.h>
@@ -20,11 +20,9 @@ RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, 
 RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
 RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
 
-#define g_LevelResGroup RE_GLOBAL(0x007051F0, s32)
-#define g_GameThreadId  RE_GLOBAL(0x00704FF0, u32)
 #define g_texAnimCount RE_GLOBAL(0x0064C1A8, s32)
-RE_VAR(0x0064C1AC, TexAnim *, g_texAnimList);
-RE_VAR_DEF(0x0064C1AC, 0x4, TexAnim *, g_texAnimList);
+RE_VAR(0x0064C1AC, TexAnim *, tanim_tab);
+RE_VAR_DEF(0x0064C1AC, 0x4, TexAnim *, tanim_tab);
 
 enum { TEXANIM_USED = 0x8000, TEXANIM_PLAYING = 0x4000 };
 
@@ -32,11 +30,11 @@ enum { TEXANIM_USED = 0x8000, TEXANIM_PLAYING = 0x4000 };
 void __cdecl TexAnim_Init(int count)
 {
     g_texAnimCount = count;
-    g_texAnimList = gsys_malloc(count * (sizeof(TexAnim) + 0xc), 0);
-    if (!g_texAnimList)
+    tanim_tab = gsys_malloc(count * (sizeof(TexAnim) + 0xc), 0);
+    if (!tanim_tab)
         hal_AssertFail("tanim_tab != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\tex_anim.c", 0x2d);
     for (int i = 0; i < count; i++)
-        g_texAnimList[i].flags = 0;
+        tanim_tab[i].flags = 0;
 }
 RE_HOOK(0x0048C380, TexAnim_Init);
 
@@ -44,10 +42,10 @@ RE_HOOK(0x0048C380, TexAnim_Init);
 void __cdecl TexAnim_Shutdown(void)
 {
     for (int i = 0; i < g_texAnimCount; i++) {
-        if (g_texAnimList[i].flags & TEXANIM_USED)
-            gsys_free(g_texAnimList[i].buf);
+        if (tanim_tab[i].flags & TEXANIM_USED)
+            gsys_free(tanim_tab[i].buf);
     }
-    gsys_free(g_texAnimList);
+    gsys_free(tanim_tab);
 }
 RE_HOOK(0x0048C3EE, TexAnim_Shutdown);
 
@@ -56,8 +54,8 @@ void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags)
 {
     if (idx >= g_texAnimCount)
         return;
-    g_texAnimList[idx].speed = (s32)(256.0f * fps);
-    g_texAnimList[idx].flags = flags | TEXANIM_USED | TEXANIM_PLAYING;
+    tanim_tab[idx].speed = (s32)(256.0f * fps);
+    tanim_tab[idx].flags = flags | TEXANIM_USED | TEXANIM_PLAYING;
 }
 RE_HOOK(0x0048C451, TexAnim_Play);
 
@@ -66,14 +64,14 @@ void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps)
 {
     if (idx >= g_texAnimCount)
         return;
-    g_texAnimList[idx].speed = (s32)(256.0f * fps);
+    tanim_tab[idx].speed = (s32)(256.0f * fps);
 }
 RE_HOOK(0x0048C4B3, TexAnim_SetSpeed);
 
 // 0048c4f0: current frame number (no range check on idx, like the original).
 u32 __cdecl TexAnim_GetFrame(u16 idx)
 {
-    TexAnim* a = &g_texAnimList[idx];
+    TexAnim* a = &tanim_tab[idx];
     return (a->framePos >> 8) % (u32)(s32)a->numFrames;
 }
 RE_HOOK(0x0048C4F0, TexAnim_GetFrame);
@@ -82,7 +80,7 @@ RE_HOOK(0x0048C4F0, TexAnim_GetFrame);
 // The frame position is a 24.8 fixed-point count; speed is frames/sec * 256.
 void __cdecl TexAnim_Tick(f32 dt)
 {
-    TexAnim* a = g_texAnimList;
+    TexAnim* a = tanim_tab;
     for (int n = g_texAnimCount; n > 0; n--, a++) {
         if (!(a->flags & TEXANIM_PLAYING))
             continue;
@@ -104,17 +102,17 @@ RE_HOOK(0x0048C52A, TexAnim_Tick);
 u16 __cdecl TexAnim_Load(const char* materialName, const char* resName)
 {
     u16 mat = hal_MaterialFind(materialName);
-    if (mat == 0xffff)
-        return 0xffff;
+    if (mat == HAL_MATERR)
+        return TEX_ANIM_ERROR;
     HalTexLock lock;
     if (!(hal_TexAnimBegin(mat, &lock) & 0xff))
-        return 0xffff;
+        return TEX_ANIM_ERROR;
     u16 slot = 0;
-    while ((s32)slot < g_texAnimCount && (g_texAnimList[slot].flags & TEXANIM_USED))
+    while ((s32)slot < g_texAnimCount && (tanim_tab[slot].flags & TEXANIM_USED))
         slot++;
     if ((s32)slot >= g_texAnimCount)
-        return 0xffff;
-    TexAnim* ta = &g_texAnimList[slot];
+        return TEX_ANIM_ERROR;
+    TexAnim* ta = &tanim_tab[slot];
     ta->flags = TEXANIM_USED;
     ta->speed = 0;
     ta->framePos = 0;

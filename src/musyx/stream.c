@@ -5,10 +5,8 @@
 #include <stdint.h>
 #include "musyx/lib.h"
 
-#define g_sndActive      RE_GLOBAL(0x006E1940, u8)
 RE_VAR(0x007C1760, SND_STREAM[64], g_sndStreams);
 RE_VAR_DEF(0x007C1760, 0x600, SND_STREAM[64], g_sndStreams);
-#define g_synthOutputRate RE_GLOBAL(0x007DE90C, u32)
 
 typedef u32 (__fastcall *StreamUpdateCb)(s16* buf1, u32 len1, s16* buf2, u32 len2, u32 user);
 

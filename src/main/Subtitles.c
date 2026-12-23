@@ -32,7 +32,6 @@ _Static_assert(sizeof(SubtitleState) == 0x20, "SubtitleState");
 
 RE_VAR(0x007041C8, SubtitleState *, g_subtitle);
 RE_VAR_DEF(0x007041C8, 0x4, SubtitleState *, g_subtitle);
-#define g_subtitleWindow RE_GLOBAL(0x007041CC, uint16_t)
 
 RE_FUNC(0x0046CA7A, int16_t, __cdecl, App_GetScreenWidth, (void));
 RE_FUNC(0x0046CA85, int16_t, __cdecl, App_GetScreenHeight, (void));

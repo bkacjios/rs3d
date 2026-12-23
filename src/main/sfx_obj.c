@@ -3,6 +3,7 @@
 #include "sfx_vars.h"
 #include "main/snd.h"
 #include "world/level_actors.h"
+#include "main/game_flags.h"
 
 #define SFX_EMBER_HANDLER_ADDR ((void*)RE_CODE(0x00483DEC))
 
@@ -137,6 +138,8 @@ RE_HOOK(0x00484BE7, Sfx_RandomDirFromCamera);
 // A glow's place on a model that stands still, kept between frames.
 typedef struct SfxGlowFrame { ObjFrame frame; u8 unk_24[0xc]; } SfxGlowFrame;
 #define g_glowFreeCount RE_GLOBAL(0x0064BC74, u8)
+#define g_sfxForceUnk64bce8 RE_GLOBAL(0x0064BCE8, ParticleForce)   // a third particle force: set to 1.5 upward, never used
+#define g_sfxNextStrikeTime RE_GLOBAL(0x0064BCB4, f32)   // mission time of the next strike (Sfx_UpdateLevelStrikes)
 RE_VAR(0x0064BC80, u8 *, g_glowFreeList);
 RE_VAR_DEF(0x0064BC80, 0x4, u8 *, g_glowFreeList);
 RE_VAR(0x0064BC78, SfxGlowFrame *, g_glowFrames);
@@ -146,45 +149,45 @@ RE_VAR_DEF(0x0064BC78, 0x4, SfxGlowFrame *, g_glowFrames);
 // sub < 0) allocates 12 records and recurses once per locator. Returns 1 for a group.
 u8 __cdecl Sfx_AttachGlow(void* glowRec, ModelInst* inst, char* name, u32 flags, s32 sub, u16 phase)
 {
-    SfxGlow* glow = glowRec;
+    SfxGlow* gv = glowRec;
     s32 idx;
     s32 n = Model_FindLocator(inst, name, &idx);
     if (n <= 0) {
-        glow->type = SFXGLOW_NONE;
+        gv->type = SFXGLOW_NONE;
         return 0;
     }
     if ((n > 1 || (flags & SFXGLOW_GROUP)) && sub < 0) {
-        if (glow->type == SFXGLOW_NONE) {
-            glow->type = SFXGLOW_GROUP;
-            glow->count = 0;
-            glow->group = gsys_malloc(sizeof(SfxGlow) * SFXGLOW_MAX, 0);
-            if (!glow->group) Assert_Fail((char*)RE_ADDR(0x005FADEC), (char*)RE_ADDR(0x005FADBC), 0x4a3);
+        if (gv->type == SFXGLOW_NONE) {
+            gv->type = SFXGLOW_GROUP;
+            gv->count = 0;
+            gv->more = gsys_malloc(sizeof(SfxGlow) * SFXGLOW_MAX, 0);
+            if (!gv->more) Assert_Fail("gv->vars.more != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_holger.c", 0x4a3);
         }
-        for (idx = 0; glow->count < SFXGLOW_MAX && idx < n; idx++, glow->count++) {
-            glow->group[glow->count].type = SFXGLOW_NONE;
-            Sfx_AttachGlow(&glow->group[glow->count], inst, name, flags & 0x7f, idx, phase);
+        for (idx = 0; gv->count < SFXGLOW_MAX && idx < n; idx++, gv->count++) {
+            gv->more[gv->count].type = SFXGLOW_NONE;
+            Sfx_AttachGlow(&gv->more[gv->count], inst, name, flags & 0x7f, idx, phase);
         }
         return 1;
     }
-    if (glow->type != SFXGLOW_NONE && (glow->type & SFXGLOW_GROUP)) {
-        if (glow->count >= SFXGLOW_MAX) return 0;
-        glow->count++;
-        glow = &glow->group[glow->count - 1];
+    if (gv->type != SFXGLOW_NONE && (gv->type & SFXGLOW_GROUP)) {
+        if (gv->count >= SFXGLOW_MAX) return 0;
+        gv->count++;
+        gv = &gv->more[gv->count - 1];
     }
-    glow->type = (u8)flags;
-    glow->animPhase = 0;
-    glow->animCounter = phase;
-    glow->count = (u8)idx;
-    glow->sub = (u8)(sub < 0 ? 0 : sub);
-    glow->frameSlot = 0;
-    glow->spr.flags = HALSPR_ROTATE | HALSPR_TRANSLUCENT | HALSPR_OWN_COLOUR;
-    glow->spr.angle = 45.0f;
-    glow->spr.pivotY = 0;
-    glow->spr.pivotX = 0;
-    glow->spr.height = g_glowSizes[flags & SFXGLOW_KIND];
-    glow->spr.width = glow->spr.height;
-    glow->spr.rgba = *(u32*)g_glowColours[flags & SFXGLOW_KIND];
-    glow->spr.material = g_ParticleSprites[0x24 / 2];
+    gv->type = (u8)flags;
+    gv->animPhase = 0;
+    gv->animCounter = phase;
+    gv->count = (u8)idx;
+    gv->sub = (u8)(sub < 0 ? 0 : sub);
+    gv->frameSlot = 0;
+    gv->spr.flags = HALSPR_ROTATE | HALSPR_TRANSLUCENT | HALSPR_OWN_COLOUR;
+    gv->spr.angle = 45.0f;
+    gv->spr.pivotY = 0;
+    gv->spr.pivotX = 0;
+    gv->spr.height = g_glowSizes[flags & SFXGLOW_KIND];
+    gv->spr.width = gv->spr.height;
+    gv->spr.rgba = *(u32*)g_glowColours[flags & SFXGLOW_KIND];
+    gv->spr.material = g_ParticleSprites[0x24 / 2];
     return 0;
 }
 RE_HOOK(0x00481377, Sfx_AttachGlow);
@@ -229,10 +232,10 @@ void __cdecl Sfx_FreeGlows(void* glows)
     if (glow->type == SFXGLOW_NONE) return;
     if (glow->type & SFXGLOW_GROUP) {
         for (s32 i = 0; i < glow->count; i++) {
-            SfxGlow* g = &glow->group[i];
+            SfxGlow* g = &glow->more[i];
             if (g->frameSlot > 0) g_glowFreeList[g_glowFreeCount++] = g->frameSlot;
         }
-        gsys_free(glow->group);
+        gsys_free(glow->more);
         glow->type = SFXGLOW_NONE;
     } else if (glow->frameSlot > 0) {
         g_glowFreeList[g_glowFreeCount++] = glow->frameSlot;
@@ -245,7 +248,7 @@ void __cdecl Sfx_AnimateGlows(void* glows, void* unused, f32 dt)
 {
     SfxGlow* glow = glows;
     if (glow->type & SFXGLOW_GROUP) {
-        for (s32 i = 0; i < glow->count; i++) Sfx_AnimateGlows(&glow->group[i], unused, dt);
+        for (s32 i = 0; i < glow->count; i++) Sfx_AnimateGlows(&glow->more[i], unused, dt);
         return;
     }
     s32 cur = (s16)glow->animCounter;
@@ -265,7 +268,7 @@ void __cdecl Sfx_DrawGlows(void* glows, ModelInst* inst, void* drawArgs)
     SfxGlow* glow = glows;
     s32 idx = glow->count;
     if (glow->type & SFXGLOW_GROUP) {
-        for (idx = 0; idx < glow->count; idx++) Sfx_DrawGlows(&glow->group[idx], inst, draw);
+        for (idx = 0; idx < glow->count; idx++) Sfx_DrawGlows(&glow->more[idx], inst, draw);
         return;
     }
     ObjFrame local;
@@ -323,8 +326,8 @@ RE_HOOK(0x00481D18, Sfx_DrawGlows);
 // the camera and let it flash, burn and throw debris, then schedule the next strike (sooner with more candidates).
 void __cdecl Sfx_UpdateLevelStrikes(void)
 {
-    if (g_CurrentLevel != 13) return;
-    if (g_missionTime <= RE_GLOBAL(0x0064BCB4, f32)) return;
+    if (g_CurrentLevelId != LEVEL_SULLUST) return;
+    if (g_MissionTime <= g_sfxNextStrikeTime) return;
     HalMatrix* m = &Viewport_ActiveCamera(0)->view;
     HalVec3 camPos = m->t;
     HalVec3 fwd = {m->m[2], m->m[5], m->m[8]};
@@ -341,7 +344,7 @@ void __cdecl Sfx_UpdateLevelStrikes(void)
         }
     }
     if (count == 0) {
-        RE_GLOBAL(0x0064BCB4, f32) = g_missionTime;
+        g_sfxNextStrikeTime = g_MissionTime;
         return;
     }
     u8 colA[4] = {0xf2, 0x90, 0x90, 0xff};
@@ -363,7 +366,7 @@ void __cdecl Sfx_UpdateLevelStrikes(void)
     prm.pos = &p;
     prm.colA = colA;
     prm.colB = colB;
-    prm.id = 0xffff;
+    prm.id = NODE_NIL;
     p.y = pos.y;
     for (s32 i = 0; i < n; i++) {
         p.x = ((f32)(crt_rand() & 0x7f) - 64.0f) / 106.66666412353516f + pos.x;
@@ -389,15 +392,13 @@ void __cdecl Sfx_UpdateLevelStrikes(void)
     }
     HalVec3 zero = {0.0f, 0.0f, 0.0f};
     sndAddEmitter(NULL, &pos, &zero, 18.0f, 0.5f, 0, 0x7d, 0x5a, 0x14);
-    double t = (double)g_missionTime;
+    double t = (double)g_MissionTime;
     double r = crt_fabs((double)(((f32)(crt_rand() & 0x7f) - 64.0f) / 64.0f)) + 0.5;
-    RE_GLOBAL(0x0064BCB4, f32) = (f32)(r / (double)((f32)count / 3.0f) + t);
+    g_sfxNextStrikeTime = (f32)(r / (double)((f32)count / 3.0f) + t);
 }
 RE_HOOK(0x00485B34, Sfx_UpdateLevelStrikes);
 
 // ---- initialisation ----
-#define W32(addr) RE_AT(addr, u32)
-
 // The models with glows and what their root node's flags get for Sfx_AttachCraftGlows.
 typedef struct SfxGlowModel { u32 name; u32 glows; } SfxGlowModel;    // name: RE_IMAGE_PTR, 0 ends the list
 #define g_glowModels RE_IMAGE(0x005FA9A0, SfxGlowModel)
@@ -422,7 +423,7 @@ void __cdecl Sfx_Init(void)
     obj->prev = NULL;
     obj->next = NULL;
     obj->source = NULL;
-    obj->flags = 0x100000;
+    obj->flags = HALOBJ_UNLIT;
     obj->fogDist = 0.0f;
     obj->lights = NULL;
     obj->numVerts = 0;
@@ -452,7 +453,7 @@ void __cdecl Sfx_Init(void)
         q->uv[1][0] = 0x1000;
         for (s32 k = 0; k < 16; k++) q->rgba[k / 4][k % 4] = 0xff;
     }
-    W32(RE_ADDR(0x0064BC7C)) = 0;
+    g_sfxTrailCount = 0;
     for (s32 j = 0; g_glowModels[j].name != 0; j++) {
         char* name = RE_IMAGE_PTR(g_glowModels[j].name);
         if (Model_Exists(name) & 0xff) {
@@ -464,8 +465,8 @@ void __cdecl Sfx_Init(void)
     if (1) {
         g_glowFreeCount = 0xff;
     } else {   // dead: a switch on the level behind an always true test
-        switch (g_CurrentLevel) {
-        case 0: case 4: case 9: case 10:
+        switch (g_CurrentLevelId) {
+        case LEVEL_MOS_EISLEY: case LEVEL_GERRARD_V: case LEVEL_KESSEL_2: case LEVEL_TALORAAN:
             g_glowFreeCount = 0xaa;
             break;
         default:
@@ -485,22 +486,22 @@ RE_HOOK(0x00482082, Sfx_Init);
 void __cdecl Sfx_InitWaterSpray(void)
 {
     g_lastDecalTime = 0.0f;
-    RE_GLOBAL(0x0064BCD8, u8) = 0;
-    W32(RE_ADDR(0x0064BCC4)) = 0;
-    RE_GLOBAL(0x0064BCC8, f32) = 2.0f;
-    W32(RE_ADDR(0x0064BCCC)) = 0;
-    RE_GLOBAL(0x0064BD08, u8) = 0;
-    W32(RE_ADDR(0x0064BCF4)) = 0;
-    RE_GLOBAL(0x0064BCF8, f32) = 1.5f;
-    W32(RE_ADDR(0x0064BCFC)) = 0;
-    RE_GLOBAL(0x0064BCB0, u8) = 0;
-    W32(RE_ADDR(0x0064BC9C)) = 0;
-    RE_GLOBAL(0x0064BCA0, f32) = 0.5f;
-    W32(RE_ADDR(0x0064BCA4)) = 0;
+    g_sfxForceDust.isPoint = 0;
+    g_sfxForceDust.accel[0] = 0.0f;
+    g_sfxForceDust.accel[1] = 2.0f;
+    g_sfxForceDust.accel[2] = 0.0f;
+    g_sfxForceUnk64bce8.isPoint = 0;
+    g_sfxForceUnk64bce8.accel[0] = 0.0f;
+    g_sfxForceUnk64bce8.accel[1] = 1.5f;
+    g_sfxForceUnk64bce8.accel[2] = 0.0f;
+    g_sfxForceSmoke.isPoint = 0;
+    g_sfxForceSmoke.accel[0] = 0.0f;
+    g_sfxForceSmoke.accel[1] = 0.5f;
+    g_sfxForceSmoke.accel[2] = 0.0f;
     Model_LoadPackage((char*)RE_ADDR(0x005FAED8), NULL, 0, 0);
     ModelInst* mi = Model_CreateInst((char*)RE_ADDR(0x005FAEEC));
     u16 id = hal_MaterialFind((char*)RE_ADDR(0x005FAEF8));
-    if (id == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FAF38), (char*)RE_ADDR(0x005FAF08), 0x5e);
+    if (id == HAL_MATERR) Assert_Fail("id != HAL_MATERR", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x5e);
     hal_MaterialFree(id);
     BitmapRes* buf = Data_Load((char*)RE_ADDR(0x005FAF4C));
     struct { u16 a; u16 pad; f32 b; f32 c; u32 d; u8 e; u8 pad2[3]; char name[16]; } tmpl;
@@ -512,16 +513,16 @@ void __cdecl Sfx_InitWaterSpray(void)
     crt_strcpy(tmpl.name, (char*)RE_ADDR(0x005FAF64));
     HalTexInfo info;
     HalTexInfo* tex = BITMAP_OPEN(&buf->tex, &info);
-    u16 newId = hal_MaterialCreateAuto(&tmpl, tex, 0);
-    if (newId == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FAFA4), (char*)RE_ADDR(0x005FAF74), 0x6b);
+    u16 newid = hal_MaterialCreateAuto(&tmpl, tex, 0);
+    if (newid == HAL_MATERR) Assert_Fail("newid != HAL_MATERR", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x6b);
     gsys_free(buf);
-    Model_RemapMaterial(mi->nodes[0].objects->source, id, newId);
+    Model_RemapMaterial(mi->nodes[0].objects->source, id, newid);
     Model_FreeInst(mi);
     u16 anim = TexAnim_Load((char*)RE_ADDR(0x005FAFD0), (char*)RE_ADDR(0x005FAFB8));
-    if (anim == 0xffff) Assert_Fail((char*)RE_ADDR(0x005FB010), (char*)RE_ADDR(0x005FAFE0), 0x74);
+    if (anim == TEX_ANIM_ERROR) Assert_Fail("id != TEX_ANIM_ERROR", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\sfx_jens.c", 0x74);
     TexAnim_Play(anim, 12.0f, 0);
     g_sfxWaterSpray = 1;
-    RE_GLOBAL(0x0064BCB4, f32) = 0.0f;
-    RE_GLOBAL(0x0064BCE0, f32) = 0.0f;
+    g_sfxNextStrikeTime = 0.0f;
+    g_sfxNextImpactTime = 0.0f;
 }
 RE_HOOK(0x00482450, Sfx_InitWaterSpray);

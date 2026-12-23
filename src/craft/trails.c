@@ -6,7 +6,7 @@
 #include "weapons/weapons.h"
 #include "main/sfx.h"
 RE_VAR_DEF(0x00707FE0, 0x8, ModelNamedObj*[2], g_TrailGlowEntry);
-RE_VAR_DEF(0x007080E0, 0x18, TrailSet[1], g_Trails);
+RE_VAR_DEF(0x007080E0, 0x18, TrailSet[1], trail);
 RE_VAR_DEF(0x00707FF4, 0x40, TrailGlowVert*[TRAIL_GLOW_QUADS][4], g_TrailGlowVerts);
 
 static const char k_trailsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\trails.c";
@@ -22,9 +22,9 @@ ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/
 static void Trails_DeleteList(TrailSet* t, u8 which)
 {
     for (u8 i = 0; i < t->params->count; i++) {
-        if (t->loc[which][i] != 0xffff) {
+        if (t->loc[which][i] != NODE_NIL) {
             Obj_Delete(t->loc[which][i]);
-            t->loc[which][i] = 0xffff;
+            t->loc[which][i] = NODE_NIL;
         }
     }
 }
@@ -32,7 +32,7 @@ static void Trails_DeleteList(TrailSet* t, u8 which)
 // 0x0041e640: delete every trail of the player (wing and boost); the wing state goes idle.
 void __cdecl Trails_KillAll(u8 player)
 {
-    TrailSet* t = &g_Trails[player];
+    TrailSet* t = &trail[player];
     t->state = TRAILST_IDLE;
     for (u8 k = 0; k < 2; k++)
         Trails_DeleteList(t, k);
@@ -42,7 +42,7 @@ RE_HOOK(0x0041E640, Trails_KillAll);
 // 0x0041e749: as Trails_KillAll, but the wing trails stay off until Trails_Reset (craft dying).
 void __cdecl Trails_KillPlayer(u8 player)
 {
-    TrailSet* t = &g_Trails[player];
+    TrailSet* t = &trail[player];
     t->state = TRAILST_OFF;
     for (u8 k = 0; k < 2; k++)
         Trails_DeleteList(t, k);
@@ -53,7 +53,7 @@ RE_HOOK(0x0041E749, Trails_KillPlayer);
 void __cdecl Trails_Reset(u8 player)
 {
     Trails_KillAll(player);
-    TrailSet* t = &g_Trails[player];
+    TrailSet* t = &trail[player];
     t->state = TRAILST_IDLE;
     t->boostOn = 0;
     t->sfoilSet = 0;
@@ -71,9 +71,9 @@ void __cdecl Trails_Clear(CraftVars* cv)
 RE_HOOK(0x0041E8C9, Trails_Clear);
 
 // 0x0041e8e7
-void __cdecl Trails_Create(CraftVars* cv, u8 player, const TrailParams* params)
+void __cdecl Trails_Create(CraftVars* cv, u8 tn, const TrailParams* params)
 {
-    TrailSet* t = &g_Trails[player];
+    TrailSet* t = &trail[tn];
     t->params = params;
     t->cv = cv;
     if (params->count != 0) {
@@ -85,8 +85,8 @@ void __cdecl Trails_Create(CraftVars* cv, u8 player, const TrailParams* params)
             Assert_Fail("trail[tn].loc[1]!=NULL", k_trailsFile, 0x1a3);
         for (u8 k = 0; k < 2; k++)
             for (u8 i = 0; i < t->params->count; i++)
-                t->loc[k][i] = 0xffff;
-        Trails_Reset(player);
+                t->loc[k][i] = NODE_NIL;
+        Trails_Reset(tn);
     }
     Trails_SetupGlow(cv);
 }
@@ -97,12 +97,12 @@ RE_HOOK(0x0041E8E7, Trails_Create);
 void __cdecl Trails_SetupGlow(CraftVars* cv)
 {
     switch (cv->craftType) {
-    case 0:
+    case CRAFT_XWING:
         g_TrailGlowEntry[0] = Model_FindNamed2C(cv->inst, (char*)"glw_a");
         g_TrailGlowEntry[1] = Model_FindNamed2C(cv->inst, (char*)"glw_b");
         g_TrailGlowCount = 2;
         break;
-    case 1: case 2: case 3: case 7:
+    case CRAFT_YWING: case CRAFT_AWING: case CRAFT_VWING: case CRAFT_T16:
         g_TrailGlowEntry[0] = Model_FindNamed2C(cv->inst, (char*)"glw_a");
         g_TrailGlowCount = 1;
         break;
@@ -112,7 +112,7 @@ void __cdecl Trails_SetupGlow(CraftVars* cv)
     }
     g_TrailGlowQuads = 0;
     for (u8 g = 0; g < g_TrailGlowCount; g++) {
-        HalObject* obj = g_TrailGlowEntry[g]->obj;
+        HalObject* obj = g_TrailGlowEntry[g]->fn;
         obj->flags &= ~HALOBJ_CACHE;   // the vertices change every frame
         HalMesh* mesh = (HalMesh*)obj->prims;
         u32* poly = mesh->polys;
@@ -141,7 +141,7 @@ RE_HOOK(0x0041EA5A, Trails_SetupGlow);
 // 0x0041ee5a
 void __cdecl Trails_Free(u8 player)
 {
-    TrailSet* t = &g_Trails[player];
+    TrailSet* t = &trail[player];
     if (t->params->count != 0) {
         Trails_KillAll(player);
         gsys_free(t->loc[0]);
@@ -154,31 +154,31 @@ RE_HOOK(0x0041EE5A, Trails_Free);
 // drops it back to 0 after that many seconds.
 void __cdecl Craft_SetSFoil(u8 player, u8 state, f32 time)
 {
-    g_Trails[player].sfoilSet = state;
-    g_Trails[player].sfoilTime = time;
+    trail[player].sfoilSet = state;
+    trail[player].sfoilTime = time;
 }
 RE_HOOK(0x0041EEB3, Craft_SetSFoil);
 
 // 0x0041eee1: the wing state the current trails were made with.
 u8 __cdecl Craft_GetSFoil(u8 player)
 {
-    return g_Trails[player].sfoil;
+    return trail[player].sfoil;
 }
 RE_HOOK(0x0041EEE1, Craft_GetSFoil);
 
 // 0x0041eef7
 f32 __cdecl Craft_GetSFoilTime(u8 player)
 {
-    return g_Trails[player].sfoilTime;
+    return trail[player].sfoilTime;
 }
 RE_HOOK(0x0041EEF7, Craft_GetSFoilTime);
 
 // 0x0041ef0d: once per frame from the craft Update.
 void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
 {
-    u32 level = g_CurrentLevel;
-    u8 enabled = (level == 5 || level == 0x11) ? 0 : 1;   // no trails on these two levels
-    TrailSet* t = &g_Trails[player];
+    u32 level = g_CurrentLevelId;
+    u8 enabled = (level == LEVEL_JADE_MOON || level == LEVEL_BONUS_2) ? 0 : 1;   // no trails on these two levels
+    TrailSet* t = &trail[player];
 
     if (t->params->count != 0) {
         const TrailDef* defs = Trail_Defs(t->params);
@@ -218,9 +218,9 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
                 break;
         kill:
             for (u8 i = 0; i < t->params->count; i++) {
-                if ((defs[i].flags & TRAILF_WING) != 0 && t->loc[0][i] != 0xffff) {
+                if ((defs[i].flags & TRAILF_WING) != 0 && t->loc[0][i] != NODE_NIL) {
                     Sfx_KillTrail((s16)t->loc[0][i]);
-                    t->loc[0][i] = 0xffff;
+                    t->loc[0][i] = NODE_NIL;
                 }
             }
             t->sfoil = 0;
@@ -234,12 +234,12 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
             u8 boost;
             CraftVars* cv = t->cv;
             switch (cv->craftType) {
-            case 0: boost = Craft_IsBoosting(0) == 0; break;   // as written: set while NOT boosting
-            case 2: boost = cv->speed > 4.5f; break;
-            case 3: boost = cv->speed > 3.6000001f; break;
-            case 7: boost = cv->speed > 3.8999999f; break;
+            case CRAFT_XWING: boost = Craft_IsBoosting(0) == 0; break;   // as written: set while NOT boosting
+            case CRAFT_AWING: boost = cv->speed > 4.5f; break;
+            case CRAFT_VWING: boost = cv->speed > 3.6000001f; break;
+            case CRAFT_T16: boost = cv->speed > 3.8999999f; break;
 #ifndef RE_V10
-            case 8: boost = cv->speed > 4.8f; break;
+            case CRAFT_NABOO: boost = cv->speed > 4.8f; break;
 #endif
             default: boost = 0; break;
             }
@@ -256,9 +256,9 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
                 }
             } else if (t->boostOn) {
                 for (u8 i = 0; i < t->params->count; i++) {
-                    if ((Trail_Defs(t->params)[i].flags & TRAILF_BOOST) != 0 && t->loc[1][i] != 0xffff) {
+                    if ((Trail_Defs(t->params)[i].flags & TRAILF_BOOST) != 0 && t->loc[1][i] != NODE_NIL) {
                         Sfx_KillTrail((s16)t->loc[1][i]);
-                        t->loc[1][i] = 0xffff;
+                        t->loc[1][i] = NODE_NIL;
                     }
                 }
                 t->boostOn = 0;

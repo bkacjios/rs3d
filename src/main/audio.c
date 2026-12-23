@@ -7,9 +7,9 @@
 #include <stdio.h>
 
 typedef struct AudioSongSlot AudioSongSlot;
-struct AudioSongSlot {          // g_songSlots[16] @ 0064adf0
+struct AudioSongSlot {          // song_tab[16] @ 0064adf0
     int32_t songId;             // -1 = free
-    void*   data;               // _SNG file contents
+    void*   song_data;          // _SNG file contents
 };
 typedef struct AudioSongName AudioSongName;
 struct AudioSongName {          // g_songNameTable @ 005f4e50, terminated by songId -1
@@ -18,14 +18,13 @@ struct AudioSongName {          // g_songNameTable @ 005f4e50, terminated by son
 };
 
 #define g_audioListener RE_ARRAY(0x0064AD58, uint8_t)          // SND_LISTENER, 0x88 bytes
-RE_VAR(0x0064ADF0, AudioSongSlot[16], g_songSlots);
-RE_VAR_DEF(0x0064ADF0, 0x80, AudioSongSlot[16], g_songSlots);
+RE_VAR(0x0064ADF0, AudioSongSlot[16], song_tab);
+RE_VAR_DEF(0x0064ADF0, 0x80, AudioSongSlot[16], song_tab);
 RE_VAR(0x005F4E50, AudioSongName[97], g_songNameTable);
 RE_VAR(0x0064AE70, void *, g_sndSamp);
 RE_VAR(0x00707A8C, void *, g_sndProj);
 RE_VAR(0x00707A90, void *, g_sndPool);
 RE_VAR(0x00707ABC, void *, g_sndSdir);
-#define g_audioDataStatic RE_GLOBAL(0x007041CF, uint8_t)       // data buffers not heap-owned
 
 // MusyX (not yet decompiled).
 RE_FUNC(0x0058B143, uint32_t, __fastcall, sndRemoveListener, (void* listener));
@@ -48,7 +47,7 @@ void __cdecl Audio_Shutdown()
 {
     sndSilence();
     while (!sndIsIdle()) {}
-    if (!g_audioDataStatic) {
+    if (!g_InFrontend) {
         gsys_free(g_sndProj);
         gsys_free(g_sndPool);
         gsys_free(g_sndSdir);
@@ -70,25 +69,25 @@ RE_HOOK(0x0045D488, Audio_PushGroup);
 int __cdecl Audio_LoadSong(uint32_t thread, int songId)
 {
     for (int i = 0; i < 16; ++i)
-        if (g_songSlots[i].songId == songId)
+        if (song_tab[i].songId == songId)
             return 1;
 
     for (int i = 0; i < 16; ++i) {
-        if (g_songSlots[i].songId != -1)
+        if (song_tab[i].songId != -1)
             continue;
         for (int n = 0; g_songNameTable[n].songId != -1; ++n) {
             if (g_songNameTable[n].songId != songId)
                 continue;
             char path[40];
             sprintf(path, "sound/%s_SNG", g_songNameTable[n].name);
-            uint32_t size = gsys_GetResourceLength(g_dataArchive, path);
-            g_songSlots[i].data = gsys_malloc(size, 0);
-            if (g_songSlots[i].data == NULL)
+            uint32_t size = gsys_GetResourceLength(g_LevelResGroup, path);
+            song_tab[i].song_data = gsys_malloc(size, 0);
+            if (song_tab[i].song_data == NULL)
                 gsys_AssertFail("song_tab[i].song_data != NULL", kSrc, 0x126);
-            int res = gsys_LoadResource(thread, NULL, g_dataArchive, path, 0);
-            gsys_GetData(thread, NULL, res, 0, size, g_songSlots[i].data);
+            int res = gsys_LoadResource(thread, NULL, g_LevelResGroup, path, 0);
+            gsys_GetData(thread, NULL, res, 0, size, song_tab[i].song_data);
             gsys_UnloadResource(thread, res);
-            g_songSlots[i].songId = songId;
+            song_tab[i].songId = songId;
             return 1;
         }
         // Quirk: an unknown id falls through to the next free slot, then returns 0.
@@ -101,10 +100,10 @@ RE_HOOK(0x0045D4B4, Audio_LoadSong);
 void __cdecl Audio_FreeSong(int songId)
 {
     for (int i = 0; i < 16; ++i) {
-        bool hit = (songId == -1) ? (g_songSlots[i].songId != -1) : (g_songSlots[i].songId == songId);
+        bool hit = (songId == -1) ? (song_tab[i].songId != -1) : (song_tab[i].songId == songId);
         if (hit) {
-            gsys_free(g_songSlots[i].data);
-            g_songSlots[i].songId = -1;
+            gsys_free(song_tab[i].song_data);
+            song_tab[i].songId = -1;
         }
     }
 }
@@ -114,8 +113,8 @@ RE_HOOK(0x0045D624, Audio_FreeSong);
 void* __cdecl Audio_GetSongData(int songId)
 {
     for (int i = 0; i < 16; ++i)
-        if (g_songSlots[i].songId == songId)
-            return g_songSlots[i].data;
+        if (song_tab[i].songId == songId)
+            return song_tab[i].song_data;
     return NULL;
 }
 RE_HOOK(0x0045D6C0, Audio_GetSongData);

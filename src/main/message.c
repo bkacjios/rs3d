@@ -3,26 +3,25 @@
 //
 // Every entity of a mission is a GameObj with a handler function. Objects are grouped in lists of
 // 8-byte nodes (nodes_pool, 2048 entries). A list is named by the id of its head node; the
-// game's broadcast lists live in g_ObjLists (0x7071a0). msg_SendToList walks a list and calls each
+// game's broadcast lists live in g_ObjListIds (0x7071a0). msg_SendToList walks a list and calls each
 // object's handler. Deleting an object while a message is being delivered to it (lock > 0) only
 // marks it; the last unlock deletes it.
 #include "main/object.h"
 #include "main/extern.h"
 #include "main/sim.h"
+#include "main/object_lists.h"
 
 #define g_nodeFreeHead      RE_GLOBAL(0x0064B228, u16)
-RE_VAR(0x0064B22C, GameObj**, g_objFreeStack);
-RE_VAR_DEF(0x0064B22C, 0x4, GameObj**, g_objFreeStack);
+RE_VAR(0x0064B22C, GameObj**, free_obj);
+RE_VAR_DEF(0x0064B22C, 0x4, GameObj**, free_obj);
 RE_VAR(0x0064B230, ObjMemPage *, g_objMemPagesLarge);
 RE_VAR_DEF(0x0064B230, 0x4, ObjMemPage *, g_objMemPagesLarge);
-RE_VAR(0x0064B234, ObjNode *, g_nodesPool);
-RE_VAR_DEF(0x0064B234, 0x4, ObjNode *, g_nodesPool);
-RE_VAR(0x0064B238, GameObj *, g_objPool);
-RE_VAR_DEF(0x0064B238, 0x4, GameObj *, g_objPool);
+RE_VAR(0x0064B234, ObjNode *, nodes_pool);
+RE_VAR_DEF(0x0064B234, 0x4, ObjNode *, nodes_pool);
+RE_VAR(0x0064B238, GameObj *, obj_pool);
+RE_VAR_DEF(0x0064B238, 0x4, GameObj *, obj_pool);
 RE_VAR(0x0064B23C, ObjMemPage *, g_objMemPagesSmall);
 RE_VAR_DEF(0x0064B23C, 0x4, ObjMemPage *, g_objMemPagesSmall);
-#define g_objFreeTop        RE_GLOBAL(0x00704CD0, s32)
-#define g_ObjLists          RE_ARRAY(0x007071A0, u16)
 
 // Not decompiled yet (object.c)
 
@@ -30,12 +29,10 @@ RE_VAR_DEF(0x0064B23C, 0x4, ObjMemPage *, g_objMemPagesSmall);
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\message.c";
 
-static const u16 NODE_NIL = 0xffff;
 static const int NUM_NODES = 0x800;
 static const int NUM_OBJS = 0xc0;
-static const int MAX_GROUPS_MEMBER = 16;
 
-static inline ObjNode* Node(u16 id) { return &g_nodesPool[id]; }
+static inline ObjNode* Node(u16 id) { return &nodes_pool[id]; }
 
 // Puts node at the head of the free list (it must already be unlinked).
 static inline void Node_PushFree(u16 node)
@@ -58,13 +55,13 @@ static inline void Node_Unlink(u16 node)
 // 0046d250
 void __cdecl Node_InitPool()
 {
-    g_nodesPool = (ObjNode*)gsys_malloc(NUM_NODES * sizeof(ObjNode), 0);
-    if (g_nodesPool == NULL)
+    nodes_pool = (ObjNode*)gsys_malloc(NUM_NODES * sizeof(ObjNode), 0);
+    if (nodes_pool == NULL)
         Assert_Fail("nodes_pool != NULL", kFile, 100);
     for (int i = 0; i < NUM_NODES; i++) {
-        g_nodesPool[i].obj = NULL;
-        g_nodesPool[i].prev = (u16)(i - 1);
-        g_nodesPool[i].next = (u16)(i + 1);
+        nodes_pool[i].obj = NULL;
+        nodes_pool[i].prev = (u16)(i - 1);
+        nodes_pool[i].next = (u16)(i + 1);
     }
     // Node 0: head of the all-objects list, node 1: its tail sentinel.
     Node(0)->prev = NODE_NIL;
@@ -83,8 +80,8 @@ RE_HOOK(0x0046D250, Node_InitPool);
 // 0046d342
 void __cdecl Node_ShutdownPool()
 {
-    gsys_free(g_nodesPool);
-    g_nodesPool = NULL;
+    gsys_free(nodes_pool);
+    nodes_pool = NULL;
 }
 RE_HOOK(0x0046D342, Node_ShutdownPool);
 
@@ -100,7 +97,7 @@ static inline u16 Node_PopFree()
 
 // 0046d35c: a new empty list (a lone head node). The owner, if any, remembers the node so that
 // deleting the owner frees it.
-u16 __cdecl List_Create(GameObj* owner)
+u16 __cdecl List_Create(GameObj* obj)
 {
     if (g_nodeFreeHead == NODE_NIL)
         return NODE_NIL;
@@ -108,11 +105,11 @@ u16 __cdecl List_Create(GameObj* owner)
     Node(node)->prev = NODE_NIL;
     Node(node)->next = NODE_NIL;
     Node(node)->obj = NULL;
-    if (owner != NULL) {
-        if (owner->numGroups >= MAX_GROUPS_MEMBER)
+    if (obj != NULL) {
+        if (obj->num_groups_member >= MAX_GROUPS_MEMBER)
             Assert_Fail("obj->num_groups_member < MAX_GROUPS_MEMBER", kFile, 0x99);
-        owner->groups[owner->numGroups] = node;
-        owner->numGroups++;
+        obj->groups[obj->num_groups_member] = node;
+        obj->num_groups_member++;
     }
     return node;
 }
@@ -120,19 +117,19 @@ RE_HOOK(0x0046D35C, List_Create);
 
 // 0046d459: links obj into the list, behind every member of higher priority. obj may be NULL
 // (inserts an empty node at the end of the high-priority run, i.e. right after the head).
-u16 __cdecl List_Insert(u16 list, GameObj* obj)
+u16 __cdecl List_Insert(u16 group_id, GameObj* obj)
 {
-    if (obj != NULL && obj->numGroups >= MAX_GROUPS_MEMBER)
+    if (obj != NULL && obj->num_groups_member >= MAX_GROUPS_MEMBER)
         return NODE_NIL;
     s8 priority = obj != NULL ? obj->priority : 0;
-    if (list == NODE_NIL)
+    if (group_id == NODE_NIL)
         Assert_Fail("group_id != NODE_NIL", kFile, 0xad);
     if (g_nodeFreeHead == NODE_NIL)
         return NODE_NIL;
     u16 node = Node_PopFree();
 
-    u16 after = list;
-    for (u16 cur = list; cur != NODE_NIL; cur = Node(cur)->next) {
+    u16 after = group_id;
+    for (u16 cur = group_id; cur != NODE_NIL; cur = Node(cur)->next) {
         if (Node(cur)->obj != NULL) {
             if (Node(cur)->obj->priority <= priority)
                 break;
@@ -146,8 +143,8 @@ u16 __cdecl List_Insert(u16 list, GameObj* obj)
     Node(after)->next = node;
     Node(node)->obj = obj;
     if (obj != NULL) {
-        obj->groups[obj->numGroups] = node;
-        obj->numGroups++;
+        obj->groups[obj->num_groups_member] = node;
+        obj->num_groups_member++;
     }
     return node;
 }
@@ -156,14 +153,14 @@ RE_HOOK(0x0046D459, List_Insert);
 // 0046d679: takes one membership node away from obj and frees it. No-op if obj does not own it.
 void __cdecl Node_Remove(u16 node, GameObj* obj)
 {
-    int i = obj->numGroups;
+    int i = obj->num_groups_member;
     do {
         i--;
         if (i < 0)
             return;
     } while (obj->groups[i] != node);
-    obj->numGroups--;
-    for (; i < obj->numGroups; i++)
+    obj->num_groups_member--;
+    for (; i < obj->num_groups_member; i++)
         obj->groups[i] = obj->groups[i + 1];
     Node_Unlink(node);
     Node_PushFree(node);
@@ -210,15 +207,15 @@ RE_HOOK(0x0046D80A, msg_SendToList);
 // 0046d9c8
 void __cdecl Obj_InitPool()
 {
-    g_objPool = (GameObj*)gsys_malloc(NUM_OBJS * sizeof(GameObj), 0);
-    if (g_objPool == NULL)
+    obj_pool = (GameObj*)gsys_malloc(NUM_OBJS * sizeof(GameObj), 0);
+    if (obj_pool == NULL)
         Assert_Fail("obj_pool != NULL", kFile, 0x162);
-    g_objFreeStack = (GameObj**)gsys_malloc(NUM_OBJS * sizeof(GameObj*), 0);
-    if (g_objFreeStack == NULL)
+    free_obj = (GameObj**)gsys_malloc(NUM_OBJS * sizeof(GameObj*), 0);
+    if (free_obj == NULL)
         Assert_Fail("free_obj != NULL", kFile, 0x164);
     for (int i = 0; i < NUM_OBJS; i++)
-        g_objFreeStack[i] = &g_objPool[i];
-    g_objFreeTop = NUM_OBJS - 1;
+        free_obj[i] = &obj_pool[i];
+    next_free_obj = NUM_OBJS - 1;
     g_objMemPagesLarge = NULL;
     g_objMemPagesSmall = NULL;
 }
@@ -227,7 +224,7 @@ RE_HOOK(0x0046D9C8, Obj_InitPool);
 // 0046da88: deletes every object (spins until all are unlocked), then frees all memory.
 void __cdecl Obj_ShutdownPool()
 {
-    while (g_objFreeTop < NUM_OBJS - 1)
+    while (next_free_obj < NUM_OBJS - 1)
         Obj_DeleteLowestPriority();
     while (g_objMemPagesSmall != NULL) {
         ObjMemPage* page = g_objMemPagesSmall;
@@ -239,10 +236,10 @@ void __cdecl Obj_ShutdownPool()
         g_objMemPagesLarge = page->next;
         gsys_free(page);
     }
-    gsys_free(g_objFreeStack);
-    gsys_free(g_objPool);
-    g_objFreeStack = NULL;
-    g_objPool = NULL;
+    gsys_free(free_obj);
+    gsys_free(obj_pool);
+    free_obj = NULL;
+    obj_pool = NULL;
 }
 RE_HOOK(0x0046DA88, Obj_ShutdownPool);
 
@@ -266,20 +263,20 @@ RE_HOOK(0x0046DB18, Obj_DeleteLowestPriority);
 static u16 Obj_CreateWith(void* handler, void* params, u16 flags, s8 priority, s16 createMsg,
                           int lineFree, int lineId)
 {
-    if (g_objFreeTop < 0) {
+    if (next_free_obj < 0) {
         Obj_DeleteLowestPriority();
-        if (g_objFreeTop < 0)
+        if (next_free_obj < 0)
             Assert_Fail("next_free_obj >= 0", kFile, lineFree);
     }
-    GameObj* obj = g_objFreeStack[g_objFreeTop];
-    g_objFreeTop--;
-    obj->mem = NULL;
+    GameObj* obj = free_obj[next_free_obj];
+    next_free_obj--;
+    obj->data = NULL;
     obj->frame = NULL;
     obj->inst = NULL;
     obj->handler = handler;
     obj->ai = NULL;
     obj->flags = flags;
-    obj->numGroups = 0;
+    obj->num_groups_member = 0;
     obj->lock = 0;
     obj->priority = priority;
     obj->id = List_Create(obj);
@@ -324,45 +321,45 @@ void __cdecl Obj_AllocMem(GameObj* obj)
     if (obj->flags & OBJF_NO_MEM)
         return;
     ObjMemPage** head = Obj_PageList(obj);
-    ObjMemPage* page = *head;
-    if (page == NULL) {
-        page = (ObjMemPage*)gsys_malloc(sizeof(ObjMemPage), 0);
-        if (page == NULL)
+    ObjMemPage* omem = *head;
+    if (omem == NULL) {
+        omem = (ObjMemPage*)gsys_malloc(sizeof(ObjMemPage), 0);
+        if (omem == NULL)
             Assert_Fail("omem != NULL", kFile, 0x1a7);
-        page->prev = NULL;
-        page->next = NULL;
+        omem->prev = NULL;
+        omem->next = NULL;
         for (int i = 0; i < 0x40; i++)
-            page->freeSlots[i] = (s8)i;
-        page->freeCount = (obj->flags & OBJF_SMALL_MEM) ? 0x3f : 0x1f;
-        *head = page;
+            omem->freeSlots[i] = (s8)i;
+        omem->freeCount = (obj->flags & OBJF_SMALL_MEM) ? 0x3f : 0x1f;
+        *head = omem;
     }
-    obj->memSlot = page->freeSlots[page->freeCount];
-    int offset = page->freeSlots[page->freeCount] * Obj_BlockSize(obj);
-    page->freeCount--;
-    obj->mem = page->data + offset;
+    obj->memSlot = omem->freeSlots[omem->freeCount];
+    int offset = omem->freeSlots[omem->freeCount] * Obj_BlockSize(obj);
+    omem->freeCount--;
+    obj->data = omem->data + offset;
 
-    if (page->freeCount < 0) {
+    if (omem->freeCount < 0) {
         // Full: take it out of the list.
-        if (page->prev == NULL)
-            *head = page->next;
+        if (omem->prev == NULL)
+            *head = omem->next;
         else
-            page->prev->next = page->next;
-        if (page->next != NULL)
-            page->next->prev = page->prev;
-        page->prev = NULL;
-        page->next = NULL;
-    } else if (page->prev != NULL && page->freeCount < page->prev->freeCount) {
+            omem->prev->next = omem->next;
+        if (omem->next != NULL)
+            omem->next->prev = omem->prev;
+        omem->prev = NULL;
+        omem->next = NULL;
+    } else if (omem->prev != NULL && omem->freeCount < omem->prev->freeCount) {
         // Swap with the previous page.
-        if (page->next != NULL)
-            page->next->prev = page->prev;
-        page->prev->next = page->next;
-        page->next = page->prev;
-        if (page->prev->prev == NULL)
-            *head = page;
+        if (omem->next != NULL)
+            omem->next->prev = omem->prev;
+        omem->prev->next = omem->next;
+        omem->next = omem->prev;
+        if (omem->prev->prev == NULL)
+            *head = omem;
         else
-            page->prev->prev->next = page;
-        page->prev = page->prev->prev;
-        page->next->prev = page;
+            omem->prev->prev->next = omem;
+        omem->prev = omem->prev->prev;
+        omem->next->prev = omem;
     }
 }
 RE_HOOK(0x0046DCCB, Obj_AllocMem);
@@ -386,27 +383,27 @@ void __cdecl Obj_Delete(u16 id)
     Obj_FreeMem(obj);
     // Free every node that refers to the object (its self node and list memberships).
     // Quirk kept: the nodes keep their stale obj pointer until reused.
-    for (int i = obj->numGroups - 1; i >= 0; i--) {
+    for (int i = obj->num_groups_member - 1; i >= 0; i--) {
         u16 node = obj->groups[i];
         Node_Unlink(node);
         Node_PushFree(node);
     }
-    g_objFreeTop++;
-    g_objFreeStack[g_objFreeTop] = obj;
+    next_free_obj++;
+    free_obj[next_free_obj] = obj;
 }
 RE_HOOK(0x0046E051, Obj_Delete);
 
 // 0046e263: returns the object's memory block to its page. Without a page (OBJF_NO_MEM) the
-// handler may have put a gsys block in obj->mem; that one is freed (and mem left as is).
+// handler may have put a gsys block in obj->data; that one is freed (and data left as is).
 void __cdecl Obj_FreeMem(GameObj* obj)
 {
     if (obj->flags & OBJF_NO_MEM) {
-        if (obj->mem != NULL)
-            gsys_free(obj->mem);
+        if (obj->data != NULL)
+            gsys_free(obj->data);
         return;
     }
     ObjMemPage** head = Obj_PageList(obj);
-    ObjMemPage* page = (ObjMemPage*)((u8*)obj->mem - (obj->memSlot * Obj_BlockSize(obj) + offsetof(ObjMemPage, data)));
+    ObjMemPage* page = (ObjMemPage*)((u8*)obj->data - (obj->memSlot * Obj_BlockSize(obj) + offsetof(ObjMemPage, data)));
     page->freeCount++;
     page->freeSlots[page->freeCount] = obj->memSlot;
     if (page->next == NULL && page->prev == NULL && page->freeCount == 0) {
@@ -428,7 +425,7 @@ void __cdecl Obj_FreeMem(GameObj* obj)
         page->next = page->prev->next;
         page->prev->next = page;
     }
-    obj->mem = NULL;
+    obj->data = NULL;
     obj->flags &= ~(OBJF_SMALL_MEM | OBJF_EXT_MEM);
 }
 RE_HOOK(0x0046E263, Obj_FreeMem);
@@ -648,7 +645,7 @@ RE_HOOK(0x0046F18B, Attach_CreateAtLocator);
 // 0046ebdd
 s32 __cdecl Attach_Handler(GameObj* obj, s16 msg, void* data)
 {
-    AttachVars* v = (AttachVars*)obj->mem;
+    AttachVars* v = (AttachVars*)obj->data;
     if (msg == MSG_CREATE) {
         AttachParams* p = (AttachParams*)data;
         if (p->frame != NULL)
@@ -656,7 +653,7 @@ s32 __cdecl Attach_Handler(GameObj* obj, s16 msg, void* data)
         v->vel.x = v->vel.y = v->vel.z = 0.0f;   // quirk: zeroes the 4th vector after the copy
         obj->frame = v;
         obj->inst = NULL;
-        List_Insert(g_ObjLists[0x1f], obj);
+        List_Insert(g_ObjListIds[OBJLIST_ATTACHED], obj);
         v->flags = p->flags;
         v->mode = p->mode;
         v->inst = p->inst;
@@ -678,7 +675,7 @@ s32 __cdecl Attach_Handler(GameObj* obj, s16 msg, void* data)
             hal_MtxTransformPoint(&inv, &v->frame.up, &local[2]);
             Frame_ToMatrix(&v->rel, (ObjFrame*)local, 1.0f);
         } else if (v->mode == ATTACH_HARDPOINT) {
-            if (v->flags & 1)
+            if (v->flags & ATTACHF_OFFSET)
                 v->offset = *p->offset;
         } else if (v->mode == ATTACH_OFFSET) {
             hal_MemCopy(v, Obj_GetFrame(p->parentId), 0x30);
@@ -701,7 +698,7 @@ s32 __cdecl Attach_Handler(GameObj* obj, s16 msg, void* data)
         } else if (v->mode == ATTACH_HARDPOINT) {
             s32 index = v->hardpoint;
             Model_GetLocatorEx((ModelInst*)v->inst, NULL, 0, &index, &v->frame, NULL, 0);
-            if (v->flags & 1) {
+            if (v->flags & ATTACHF_OFFSET) {
                 v->frame.pos.x = v->frame.fwd.x * v->offset.x + v->frame.pos.x;
                 v->frame.pos.y = v->frame.fwd.y * v->offset.y + v->frame.pos.y;
                 v->frame.pos.z = v->frame.fwd.z * v->offset.z + v->frame.pos.z;

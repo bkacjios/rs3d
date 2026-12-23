@@ -1,6 +1,7 @@
 // helpers of the per-craft FireLasers functions (src/craft/<craft>.c).
 #pragma once
 #include "craft/craft_obj.h"
+#include "main/actions.h"
 
 // Projectile spawn (weapons.c, still original). params: 3 floats (scaled by the weapon code),
 // flags 1 for the player's lasers [I], speed in units per second [I], damageScale multiplies
@@ -42,7 +43,7 @@ static inline void Laser_TurnToward(ObjFrame* shot, const HalVec3* target, f32 g
 
 static inline bool Craft_InCockpit(s32 player)
 {
-    return Viewport_Camera(player)->mode == 3;
+    return Viewport_Camera(player)->mode == CAMMODE_COCKPIT;
 }
 
 static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
@@ -59,7 +60,7 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
                             u16 objId);
 // 0x00423bf6 (xwing.c): launches the secondary weapon `type` from locator "scnd" sub `gun`.
 void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst, s32 type, s32 gun, u16 target);
-// 0x0040c5d6 (awing.c): auto-aim target ahead of the craft (lists 0x1f, 5, 6, 7); returns its id
+// 0x0040c5d6 (awing.c): auto-aim target ahead of the craft (OBJLIST_ATTACHED and the three enemy lists); returns its id
 // or 0xffff and the lead-corrected aim point. side 1: only targets not above the hull plane,
 // 2: only those not below it, 0: any.
 u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
@@ -67,12 +68,6 @@ u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f
 // 0x0040c8fc: Craft_FindAimTarget with side 0.
 u16 __cdecl Craft_FindAimTargetW(ObjBody* body, HalVec3* aimPos, u16 currentId, f32 maxDist, f32 minDot,
                                  f32 shotSpeed);
-
-enum {
-    ACT_FIRE = 0xd,
-    ACT_SECONDARY = 0xe,
-    ACT_FIRE_MODE = 0xf,
-};
 
 // Refire countdown: true when the fire button may shoot this frame. The original compares
 // timer <= 0 with fcomp, so a NaN timer also fires.

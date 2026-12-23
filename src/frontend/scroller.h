@@ -2,6 +2,8 @@
 #pragma once
 #include "frontend/hangar.h"
 
+enum { SCROLLER_MAX_OBJ = 2, SCROLLER_NUM_TEMP_VERTS = 0x200 };
+
 // A printed letter: a mesh of one quad
 typedef struct ScrollerLetter {
     ShadowPrimList mesh;        // +0x00
@@ -12,14 +14,14 @@ RE_LAYOUT32(ScrollerLetter, 0x38);
 // A line of the text; its letters are the object's meshes
 typedef struct ScrollerLine {
     HalObject obj;              // +0x00
-    HalVec3 *verts;             // +0x44 four per letter, NULL = empty line
+    HalVec3 *Verts;             // +0x44 four per letter, NULL = empty line
 } ScrollerLine;
 RE_LAYOUT32(ScrollerLine, 0x48);
 
 // The models of the scene "frontend/starwars": the title and the logo
 typedef struct ScrollerModel {
     const char *name;           // +0x00 "+name" or "-name" of the actor and the model
-    ModelInst *inst;            // +0x04
+    ModelInst *Inst;            // +0x04
     StaticActor *actor;         // +0x08
     HalVec3 pos;                // +0x0c
     HalVec3 rot;                // +0x18 degrees
@@ -39,6 +41,6 @@ typedef struct ScrollerCraft {
     HalVec3 prevPos;            // +0x68 for the sound
     HalSpline route;            // +0x74
     HalVec3 origin;             // +0x80 the route's keys count from here
-    struct CraftGlow *glow;     // +0x8c
+    struct CraftGlow *CraftFX;  // +0x8c
 } ScrollerCraft;
 RE_LAYOUT32(ScrollerCraft, 0x90);

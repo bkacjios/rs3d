@@ -29,9 +29,9 @@ typedef struct LayerPoolItem {      /* 8 bytes */
 } LayerPoolItem;
 
 typedef struct LayerPool {
-    LayerPoolItem *items;
-    u16  count;
-    u16  capacity;
+    LayerPoolItem *Items;
+    u16  NumLayers;
+    u16  MaxNumLayers;
 } LayerPool;
 
 typedef struct Font {               /* 0x104 bytes, one static instance per font */
@@ -50,25 +50,25 @@ typedef struct Font {               /* 0x104 bytes, one static instance per font
     u8   numMips;                   /* +0x1d */
     u8   hasAlphaMaterials;         /* +0x1e */
     u8   hasSolidMaterials;         /* +0x1f */
-    u8  *charToGlyph;               /* +0x20 256 entries, 0xff = no glyph */
-    u16 *alphaMaterials;            /* +0x24 material id per glyph, alpha-blended */
-    u16 *solidMaterials;            /* +0x28 material id per glyph, opaque */
-    u16  numLayers;                 /* +0x2c */
+    u8  *Mapping;                   /* +0x20 256 entries, 0xff = no glyph */
+    u16 *MaterialIDs_ALPHA;         /* +0x24 material id per glyph, alpha-blended */
+    u16 *MaterialIDs_SOLID;         /* +0x28 material id per glyph, opaque */
+    u16  MaxLayers;                 /* +0x2c */
     u16  unk_2e;
     u32  visibleMask;               /* +0x30 bit n: layer n has text */
-    FontLayer *layers[20];          /* +0x34 */
+    FontLayer *Layers[20];          /* +0x34 */
     u8   solidState[20];            /* +0x84 per layer: 1 = layer uses the solid materials */
     s16  layerOrigin[20][2];        /* +0x98 x,y given to Font_SetText */
     u16  maxChars;                  /* +0xe8 chars per layer */
     u16  unk_ea;
-    s16 *offsetPool;                /* +0xec numLayers * maxChars * 4 */
-    u16 *materialPool;              /* +0xf0 numLayers * maxChars * 2 */
+    s16 *OffsetPool;                /* +0xec MaxLayers * maxChars * 4 */
+    u16 *MaterialPool;              /* +0xf0 MaxLayers * maxChars * 2 */
     LayerPool *pool;                /* +0xf4 draw pool the layers are registered in (or NULL) */
     char idChar;                    /* +0xf8 'A' + font id, first char of material names */
     u8   unk_f9[3];
     s16 *tabStops;                  /* +0xfc */
     s16  numTabStops;               /* +0x100 */
-    u8   useSolid;                  /* +0x102 Font_Layout picks solidMaterials when set */
+    u8   useSolid;                  /* +0x102 Font_Layout picks MaterialIDs_SOLID when set */
     u8   unk_103;
 } Font;
 
@@ -104,7 +104,7 @@ typedef struct FontGlow {           /* 0x458 bytes: typewriter text with a glow 
     s16  y;                         /* +0x42 */
     u16  total;                     /* +0x44 */
     u8   rate;                      /* +0x46 chars revealed per second */
-    u8   glowLen;                   /* +0x47 trailing glow glyphs (shrinks to 0, then the glow stops) */
+    u8   GlowLen;                   /* +0x47 trailing glow glyphs (shrinks to 0, then the glow stops) */
     u8   alpha;                     /* +0x48 alpha of the object's own header layer */
     u8   unk_49;
     s16  glowOffsets[0x100][2];     /* +0x4a */
@@ -133,9 +133,9 @@ typedef struct Backdrop {           /* 0x38 bytes */
     u16  mipCount;                  /* +0x04 1 */
     u8   unk_06[2];
     u32  numTiles;                  /* +0x08 */
-    FontLayer *layer;               /* +0x0c */
-    BackdropInfo *info;             /* +0x10 */
-    u16 *tileMaterials;             /* +0x14 */
+    FontLayer *Layer;               /* +0x0c */
+    BackdropInfo *Image;            /* +0x10 */
+    u16 *MaterialIDs;               /* +0x14 */
     u8   index;                     /* +0x18 value of g_BackdropCount when created (names the materials) */
     u8   unk_19[3];
     u32  flags;                     /* +0x1c bit1/2: second image (alpha) */
@@ -147,15 +147,15 @@ typedef struct Backdrop {           /* 0x38 bytes */
 typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes */
     char matName[8];                /* +0x00 "P?___" material name template (byte 1 = 'A' + index) */
     char texName[8];                /* +0x08 "Q?___" texture name template */
-    s32  curTile;                   /* +0x10 */
+    s32  curr_tile;                 /* +0x10 */
     HalMaterial mat;                /* +0x14 */
-    HalTexInfo tex;                 /* +0x38 mip[0] = colour data, mip[1] = alpha data */
-    void *jpegDec;                  /* +0x6c */
-    void *alphaDec;                 /* +0x70 */
+    HalTexInfo tex_info;            /* +0x38 mip[0] = colour data, mip[1] = alpha data */
+    void *d;                        /* +0x6c */
+    void *d_a;                      /* +0x70 */
 } BackdropLoadState;
 
 typedef struct ShadowInfo {         /* 0x20 bytes at +0x20 of a Backdrop (only 0x14 are used) */
-    FontLayer *layers[2];           /* +0x00 LR / TD shadow layers */
+    FontLayer *ShadowLayers[2];     /* +0x00 LR / TD shadow layers */
     FontLayer *src;                 /* +0x08 the layer that casts the shadow */
     f32  depth;                     /* +0x0c shadow offset/size */
     u16  w;                         /* +0x10 */

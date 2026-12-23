@@ -24,11 +24,8 @@ RE_FUNC(0x0058D154, uint32_t, __fastcall, dataInsertMacro, (uint16_t id, void* m
 RE_FUNC(0x0058D33F, uint32_t, __fastcall, dataRemoveMacro, (uint16_t id));
 RE_FUNC(0x0059877E, void*, __fastcall, hwTransAddr, (void* addr));
 
-#define g_sndActive       RE_GLOBAL(0x006E1940, uint8_t)
-#define g_seqNextId       RE_GLOBAL(0x006E1944, uint32_t)
 RE_VAR(0x007C3B80, uint8_t*[16], g_groupStack);
 RE_VAR_DEF(0x007C3B80, 0x40, uint8_t*[16], g_groupStack);
-#define g_groupStackDepth RE_GLOBAL(0x007C3BC0, int16_t)
 
 typedef struct SdirEntry SdirEntry;
 struct SdirEntry {          // 24 bytes in sdir_SND

@@ -14,7 +14,7 @@ static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ObjGene
 
 typedef struct ObjGenVars ObjGenVars;
 struct ObjGenVars {
-    ObjGenActor* actor;  // +0x00
+    ObjGenActor* l3dParam; // +0x00
     ObjBody body;        // +0x04 only the position is used; the other vectors are cleared
     f32 timer;           // +0x34 seconds until the next spawn
     s32 unseen;          // +0x38 consecutive updates with the viewer out of range
@@ -27,46 +27,46 @@ enum { CAT_POINT = 3, CAT_BOX = 6, CAT_ZONE = 7 };
 // 0x004A0BC0: handler for actor type 0x19. Always returns 1.
 s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
 {
-    ObjGenVars* v = ((ObjGenVars*)(obj->mem));
+    ObjGenVars* gen = ((ObjGenVars*)(obj->data));
     switch ((u16)msg) {
     case MSG_CREATE: {
         ObjGenActor* a = ((ObjGenActor*)(data));
-        v->actor = a;
-        v->body.frame.pos.x = a->head.pos.x;
-        v->body.frame.pos.y = a->head.pos.y;
-        v->body.frame.pos.z = a->head.pos.z;
-        v->body.frame.fwd.z = 0.0f;
-        v->body.frame.fwd.y = 0.0f;
-        v->body.frame.fwd.x = 0.0f;
-        v->body.vel.z = 0.0f;
-        v->body.vel.y = 0.0f;
-        v->body.vel.x = 0.0f;
-        obj->frame = &v->body.frame;
-        List_Insert(g_ObjLists[10], obj);
-        v->unseen = 0;
-        v->timer = 0.0f;
+        gen->l3dParam = a;
+        gen->body.frame.pos.x = a->head.position.x;
+        gen->body.frame.pos.y = a->head.position.y;
+        gen->body.frame.pos.z = a->head.position.z;
+        gen->body.frame.fwd.z = 0.0f;
+        gen->body.frame.fwd.y = 0.0f;
+        gen->body.frame.fwd.x = 0.0f;
+        gen->body.vel.z = 0.0f;
+        gen->body.vel.y = 0.0f;
+        gen->body.vel.x = 0.0f;
+        obj->frame = &gen->body.frame;
+        List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+        gen->unseen = 0;
+        gen->timer = 0.0f;
         break;
     }
     case MSG_DESTROY: {
-        ObjGenActor* a = v->actor;
-        a->head.objId = 0xffff;
+        ObjGenActor* a = gen->l3dParam;
+        a->head.objId = NODE_NIL;
         if (a->killed < a->maxTotal || a->maxTotal <= 0)   // not finished yet: let the map node be reused
-            Map_AllocNode(a, (ObjFrame*)&a->head.pos);
+            Map_AllocNode(a, (ObjFrame*)&a->head.position);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *((f32*)(data));
-        ObjGenActor* a = v->actor;
-        if (a->flag != 0) {
-            if (a->flag < 1 || a->flag > 0x80)
+        ObjGenActor* a = gen->l3dParam;
+        if (a->ValidateFlag != 0) {
+            if (a->ValidateFlag < 1 || a->ValidateFlag > MAX_GAME_FLAGS)
                 Assert_Fail("gen->l3dParam->ValidateFlag > 0 && gen->l3dParam->ValidateFlag <= MAX_GAME_FLAGS", kFile, 0x87);
-            if (g_GameFlags[a->flag] == 0)
+            if (g_ScriptFlags[a->ValidateFlag] == 0)
                 return 1;
         }
-        if (a->counter != 0) {
-            if (a->counter < 1 || a->counter > 0x80)
+        if (a->ValidateCounter != 0) {
+            if (a->ValidateCounter < 1 || a->ValidateCounter > MAX_GAME_COUNTERS)
                 Assert_Fail("gen->l3dParam->ValidateCounter > 0 && gen->l3dParam->ValidateCounter <= MAX_GAME_COUNTERS", kFile, 0x8d);
-            if (g_GameCounters[a->counter] < a->counterMin)
+            if (g_GameCounters[a->ValidateCounter] < a->counterMin)
                 return 1;
         }
         if (a->killed >= a->maxTotal && a->maxTotal > 0) {   // everything produced has died
@@ -74,8 +74,8 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
             return 1;
         }
         if (a->alive < a->maxAlive && (a->alive + a->killed < a->maxTotal || a->maxTotal <= 0)) {
-            if (v->timer > 0.0f) {
-                v->timer = v->timer - dt;
+            if (gen->timer > 0.0f) {
+                gen->timer = gen->timer - dt;
             } else {
                 char* targets = ((char*)(a)) + a->targetsOfs;
                 if (*targets == 0)
@@ -106,33 +106,33 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
                     break;
                 }
                 if (appear != NULL && Ai_IsVisible(appearPos, 2.0f) == 0) {   // only appear out of sight
-                    SpawnAltParams p;
-                    p.name = name;
-                    p.appearObj = appear;
-                    p.appearPos = appearPos;
-                    p.clone = Actor_Find(((const char*)(a)) + a->cloneOfs);
-                    if (p.clone == NULL)
+                    SpawnAltParams nm;
+                    nm.name = name;
+                    nm.AppearObj = appear;
+                    nm.appearPos = appearPos;
+                    nm.l3dCloneParam = Actor_Find(((const char*)(a)) + a->cloneOfs);
+                    if (nm.l3dCloneParam == NULL)
                         Assert_Fail("nm.l3dCloneParam != NULL", kFile, 0xcb);
-                    p.killed = &a->killed;
-                    p.alive = &a->alive;
+                    nm.killed = &a->killed;
+                    nm.alive = &a->alive;
                     a->alive = a->alive + 1;
-                    Actor_SpawnAlt(&p);
-                    v->timer = a->interval;
+                    Actor_SpawnAlt(&nm);
+                    gen->timer = a->interval;
                 }
             }
         }
-        if (L3d_IsNearViewer(&v->body.frame.pos) != 0) {
-            v->unseen = 0;
+        if (L3d_IsNearViewer(&gen->body.frame.pos) != 0) {
+            gen->unseen = 0;
         } else {
-            v->unseen = v->unseen + g_FrameTicks;
-            if (v->unseen > 0x14) {
+            gen->unseen = gen->unseen + g_FrameTicks;
+            if (gen->unseen > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
         break;
     }
-    case 7:   // hit message sent to a list of objects: pass it on
+    case MSG_FORWARD_HIT:   // hit message sent to a list of objects: pass it on
         Ai_ForwardHit(obj, data);
         break;
     }

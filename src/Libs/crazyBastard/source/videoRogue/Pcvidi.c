@@ -38,8 +38,8 @@ RE_VAR(0x00609A50, VideoVtbl, g_videoVtbl);
 RE_VAR(0x00609A80, SpriteVtbl, g_spriteVtbl);
 #define g_videoConfigParam    RE_GLOBAL(0x00609A9C, s32)
 #define g_videoCaps           RE_GLOBAL(0x00609AA0, s32)
-RE_VAR(0x00657B60, VideoLockInfo, g_videoLockInfo);
-RE_VAR_DEF(0x00657B60, 0x1c, VideoLockInfo, g_videoLockInfo);
+RE_VAR(0x00657B60, VideoLockInfo, lockInfo);
+RE_VAR_DEF(0x00657B60, 0x1c, VideoLockInfo, lockInfo);
 #define g_videoLockedWidth    RE_GLOBAL(0x00657B7C, s32)
 #define g_videoLockedHeight   RE_GLOBAL(0x00657C88, s32)
 RE_VAR(0x00657B80, LecShareHost *, g_videoHost);
@@ -60,7 +60,6 @@ RE_VAR_DEF(0x00708164, 0x4, TimerVtbl *, g_videoTimer);
 RE_VAR(0x00708580, InsaneBitmap, g_videoScreen);
 RE_VAR_DEF(0x00708580, 0x54, InsaneBitmap, g_videoScreen);
 #define g_videoScreenValid    RE_GLOBAL(0x007085D4, s32)
-#define g_videoBlitDepth      RE_GLOBAL(0x007085D8, s32)
 #define g_spriteSuppress      RE_GLOBAL(0x007085DC, s32)
 #define g_videoColorCount     RE_GLOBAL(0x007085E0, s32)
 #define g_videoColorCount2    RE_GLOBAL(0x007085E4, s32)
@@ -76,26 +75,26 @@ RE_VAR_DEF(0x00653BE0, 0x2b70, VidSprite[10], g_sprites);
 #define g_videoBrightnessRamp RE_ARRAY(0x00657B88, u8)
 #define g_videoUseBuffer      RE_GLOBAL(0x00657CBC, u8)
 
-enum { kScreenWidth = 640, kScreenHeight = 480, kHalTexformRgba = 4, kHalTexformGray = 8 };
+enum { kScreenWidth = 640, kScreenHeight = 480, HAL_TEXFORM_RGBA = 4, HAL_TEXFORM_GRAY = 8 };
 
 u8 __cdecl Video_Lock(const char *who);
 void __cdecl Video_Unlock(const char *who);
 s32 __cdecl Video_LockSurface(void);
 s32 __cdecl Video_UnlockSurface(void);
-s32 __cdecl Video_Init(s32 param);
+s32 __cdecl video_Initialize(s32 param);
 void __cdecl Video_FreeBuffer(void);
-void __cdecl Video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, const u8 *lookup);
+void __cdecl vid_video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, const u8 *lookup);
 s32 __cdecl Sprite_StartTimer(void);
 void __cdecl Sprite_StopTimer(void);
 void __cdecl Sprite_PreBlit(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *area);
 void __cdecl Sprite_PostBlit(InsaneBitmap *bm, s32 x, s32 y);
 void __cdecl Sprite_FixGrab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *area);
 void __cdecl Sprite_UpdateAll(void);
-void __cdecl Sprite_TimerProc(s32 timerId, void *user);
+void __cdecl vid_sprite_handler(s32 timerId, void *user);
 void __cdecl Video_SetBrightness(s32 level);
 s32 __cdecl Video_GetCaps(void);
 void __cdecl Video_PaletteShow(const u32 *pal);
-void __cdecl Video_PaletteShowRange(const u32 *pal, s32 first, s32 count);
+void __cdecl vid_PaletteShowRange(const u32 *pal, s32 first, s32 count);
 s32 __cdecl Video_PaletteApply(const u32 *pal, s32 first, s32 count);
 void __cdecl Video_CopyToScreen(InsaneBitmap *bm, s32 screenX, s32 screenY, s32 srcX, s32 srcY, s32 w,
                                 s32 h, const u8 *lookup);
@@ -115,7 +114,7 @@ s32 __cdecl Video_Register(LecShareHost *host, void *param)
 RE_HOOK(0x004E7640, Video_Register);
 
 // @ 0x004e7696  Video_Config
-// Tag list, 0-terminated. 1: value for g_videoConfigParam (handed to Video_Init, which ignores it).
+// Tag list, 0-terminated. 1: value for g_videoConfigParam (handed to video_Initialize, which ignores it).
 s32 __cdecl Video_Config(s32 tag, ...)
 {
     va_list ap;   // (tag, value) pairs; the original walks the stack from &tag
@@ -143,7 +142,7 @@ void __cdecl Video_Unregister(void)
 RE_HOOK(0x004E76F3, Video_Unregister);
 
 // @ 0x004e772a  Video_Startup
-// Acquires MEMORY.workspace, TIMER.sprite_thread, BITMAP.workspace; Video_Init; Sprite_StartTimer.
+// Acquires MEMORY.workspace, TIMER.sprite_thread, BITMAP.workspace; video_Initialize; Sprite_StartTimer.
 s32 __cdecl Video_Startup(void)
 {
     const char *cfg = (const char *)g_videoHostParam;
@@ -162,7 +161,7 @@ s32 __cdecl Video_Startup(void)
         g_videoHost->Error("Video Module: Cannot allocate bitmap services.");
         return -1;
     }
-    s32 err = Video_Init(g_videoConfigParam);
+    s32 err = video_Initialize(g_videoConfigParam);
     if (err == 0) {
         err = Sprite_StartTimer(); // the original returns this result, so a timer failure fails the module
         if (err != 0)
@@ -211,15 +210,15 @@ void __cdecl Video_Unlock(const char *who)
 }
 RE_HOOK(0x004E78AC, Video_Unlock);
 
-#ifdef RE_EDITOR
-// main/GameLoop.c GameLoop_Editor: the mode change under the video mutex, without the frame buffer lock of Video_Lock
-void Video_EditorHold(void)
+#if defined(RE_EDITOR) || defined(RE_MODERN_RENDERER)
+// A mode change under the video mutex, without the frame buffer lock of Video_Lock: hal_SetMode, GameLoop_Editor
+void Video_ModeHold(void)
 {
     if (g_videoMutex)
         WaitForSingleObject(g_videoMutex, INFINITE);
 }
 
-void Video_EditorRelease(void)
+void Video_ModeRelease(void)
 {
     if (g_videoMutex)
         ReleaseMutex(g_videoMutex);
@@ -231,18 +230,18 @@ s32 __cdecl Video_IsSurfaceLocked(void) { return g_videoSurfaceLocked; }
 RE_HOOK(0x004E78EA, Video_IsSurfaceLocked);
 
 // @ 0x004e78f4  Video_LockSurface
-// hal_LockFrameBuffer(front, &g_videoLockInfo). 0 ok (or already locked), 1 failed.
+// hal_LockFrameBuffer(front, &lockInfo). 0 ok (or already locked), 1 failed.
 s32 __cdecl Video_LockSurface(void)
 {
     if (g_videoSurfaceLocked != 0)
         return 0;
-    if ((hal_LockFrameBuffer(0, &g_videoLockInfo) & 0xff) == 0)
+    if ((hal_LockFrameBuffer(0, &lockInfo) & 0xff) == 0)
         return 1;
     // The original stores only the low 16 bits of the two dimension words.
-    *(u16 *)&g_videoLockedWidth = g_videoLockInfo.width;
-    *(u16 *)&g_videoLockedHeight = g_videoLockInfo.height;
+    *(u16 *)&g_videoLockedWidth = lockInfo.width;
+    *(u16 *)&g_videoLockedHeight = lockInfo.height;
 #ifdef RE_ENHANCEMENTS
-    g_videoScreen.pitch = g_videoLockInfo.pitch;   // the menu surface changes with the resolution (menu_scale.c)
+    g_videoScreen.pitch = lockInfo.pitch;   // the menu surface changes with the resolution (menu_scale.c)
 #endif
     g_videoSurfaceLocked = 1;
     return 0;
@@ -260,9 +259,9 @@ s32 __cdecl Video_UnlockSurface(void)
 }
 RE_HOOK(0x004E7948, Video_UnlockSurface);
 
-// @ 0x004e796d  Video_Init
+// @ 0x004e796d  video_Initialize
 // Creates the mutex and fills g_videoScreen (640x480) from the HAL frame-buffer pixel format.
-s32 __cdecl Video_Init(s32 param)
+s32 __cdecl video_Initialize(s32 param)
 {
     (void)param;
     g_videoMutex = CreateMutexA(0, FALSE, 0);
@@ -270,10 +269,10 @@ s32 __cdecl Video_Init(s32 param)
         InsaneBitmap * scr = &g_videoScreen;
         (*scr).width = kScreenWidth;
         (*scr).height = kScreenHeight;
-        (*scr).bytesPerPixel = (g_videoLockInfo.bpp + 7) >> 3;
-        (*scr).pitch = g_videoLockInfo.pitch;
-        (*scr).bitsPerPixel = g_videoLockInfo.bpp;
-        if (g_videoLockInfo.format != kHalTexformRgba && g_videoLockInfo.format != kHalTexformGray)
+        (*scr).bytesPerPixel = (lockInfo.bpp + 7) >> 3;
+        (*scr).pitch = lockInfo.pitch;
+        (*scr).bitsPerPixel = lockInfo.bpp;
+        if (lockInfo.flags != HAL_TEXFORM_RGBA && lockInfo.flags != HAL_TEXFORM_GRAY)
             Assert_Fail("lockInfo.format.flags == HAL_TEXFORM_RGBA || lockInfo.format.flags == HAL_TEXFORM_GRAY",
                         "D:\\Scoundrel\\Libs\\crazyBastard\\source\\videoRogue\\Pcvidi.c", 0x2ae);
         g_videoColorCount = 0xfff;
@@ -281,28 +280,28 @@ s32 __cdecl Video_Init(s32 param)
         (*scr).unk18 = 0;
         (*scr).unk1c = 0;
         (*scr).kind = 1; // direct colour
-        (*scr).fmt24 = g_videoLockInfo.rBits;
-        (*scr).fmt28 = g_videoLockInfo.gBits;
-        (*scr).blueBits = g_videoLockInfo.bBits;
-        (*scr).alphaBits = g_videoLockInfo.aBits;
-        (*scr).redShift = g_videoLockInfo.rShift;
-        (*scr).greenShift = g_videoLockInfo.gShift;
-        (*scr).blueShift = g_videoLockInfo.bShift;
-        (*scr).alphaShift = g_videoLockInfo.aShift;
-        (*scr).redLoss = 8 - g_videoLockInfo.rBits;
-        (*scr).greenLoss = 8 - g_videoLockInfo.gBits;
-        (*scr).blueLoss = 8 - g_videoLockInfo.bBits;
-        (*scr).alphaLoss = 8 - g_videoLockInfo.aBits;
+        (*scr).fmt24 = lockInfo.rBits;
+        (*scr).fmt28 = lockInfo.gBits;
+        (*scr).blueBits = lockInfo.bBits;
+        (*scr).alphaBits = lockInfo.aBits;
+        (*scr).redShift = lockInfo.rShift;
+        (*scr).greenShift = lockInfo.gShift;
+        (*scr).blueShift = lockInfo.bShift;
+        (*scr).alphaShift = lockInfo.aShift;
+        (*scr).redLoss = 8 - lockInfo.rBits;
+        (*scr).greenLoss = 8 - lockInfo.gBits;
+        (*scr).blueLoss = 8 - lockInfo.bBits;
+        (*scr).alphaLoss = 8 - lockInfo.aBits;
         g_videoScreenValid = 1;
     }
     Video_Unlock("video_Initialize");
     Video_SetBrightness(0x80);
     g_videoCaps = Video_GetCaps();
-    g_videoBlitDepth = 0;
+    g_VideoBlitDepth = 0;
     g_spriteSuppress = 0;
     return 0;
 }
-RE_HOOK(0x004E796D, Video_Init);
+RE_HOOK(0x004E796D, video_Initialize);
 
 // @ 0x004e7b45  Video_FreeBuffer
 void __cdecl Video_FreeBuffer(void)
@@ -330,14 +329,14 @@ RE_HOOK(0x004E7B9F, Video_GetScreenBitmap);
 // @ 0x004e7ba9  Video_Blit   (VIDEO+0x08)
 void __cdecl Video_Blit(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)
 {
-    Video_BlitLookup(bm, x, y, clip, 0);
+    vid_video_BlitLookup(bm, x, y, clip, 0);
 }
 RE_HOOK(0x004E7BA9, Video_Blit);
 
-// @ 0x004e7bc8  Video_BlitLookup   (VIDEO+0x28)
+// @ 0x004e7bc8  vid_video_BlitLookup   (VIDEO+0x28)
 // Clips to the screen and to `clip`, hides the sprites that overlap, copies bm to the frame buffer
 // and puts the sprites back. Sprite handling is skipped while a sprite blit itself is running.
-void __cdecl Video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, const u8 *lookup)
+void __cdecl vid_video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, const u8 *lookup)
 {
     InsaneRect screen = {0, 0, g_videoScreen.width, g_videoScreen.height};
     InsaneRect area = {x, y, bm->width, bm->height};
@@ -347,17 +346,17 @@ void __cdecl Video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, 
         return;
 
     if (Video_Lock("vid_video_BlitLookup") != 0) {
-        g_videoBlitDepth++;
+        g_VideoBlitDepth++;
         if (g_spriteSuppress == 0)
             Sprite_PreBlit(bm, x, y, &area);
         Video_CopyToScreen(bm, area.x, area.y, area.x - x, area.y - y, area.w, area.h, lookup);
         if (g_spriteSuppress == 0)
             Sprite_PostBlit(bm, x, y);
-        g_videoBlitDepth--;
+        g_VideoBlitDepth--;
     }
     Video_Unlock("vid_video_BlitLookup");
 }
-RE_HOOK(0x004E7BC8, Video_BlitLookup);
+RE_HOOK(0x004E7BC8, vid_video_BlitLookup);
 
 
 // ---------------------------------------------------------------------------------------------
@@ -415,13 +414,13 @@ void __cdecl Sprite_Destroy(s32 *id)
 {
     if (*id != 0) {
         VidSprite *sp = &g_sprites[*id - 1];
-        if (g_videoBlitDepth == 0) {
-            g_videoBlitDepth++;
+        if (g_VideoBlitDepth == 0) {
+            g_VideoBlitDepth++;
             g_spriteSuppress = 1;
             if (sp->drawn != 0)
                 g_videoVtbl.Blit(sp->saveUnder, sp->drawnX, sp->drawnY, (s32 *)DrawnRect(sp));
             g_spriteSuppress = 0;
-            g_videoBlitDepth--;
+            g_VideoBlitDepth--;
         }
         g_videoBitmapApi->Free((InsaneBitmap **)&sp->image);
         g_videoBitmapApi->Free((InsaneBitmap **)&sp->composite);
@@ -504,13 +503,13 @@ void __cdecl Sprite_Move(s32 id, s32 x, s32 y, s32 flags)
 RE_HOOK(0x004E66A6, Sprite_Move);
 
 // @ 0x004e67b3  Sprite_StartTimer
-// Ref-counted. The first call adds the sprite timer (Sprite_TimerProc, flags 2) and starts it at
+// Ref-counted. The first call adds the sprite timer (vid_sprite_handler, flags 2) and starts it at
 // 0x4dae ticks (one 16 ms tick). 0 ok, -1 when no timer is free (the count stays incremented).
 s32 __cdecl Sprite_StartTimer(void)
 {
     if (g_spriteTimerRefs++ != 0)
         return 0;
-    g_spriteTimerId = g_videoTimer->Add((TimerCallback)Sprite_TimerProc, kSpriteTimerIdle, 2, 0);
+    g_spriteTimerId = g_videoTimer->Add((TimerCallback)vid_sprite_handler, kSpriteTimerIdle, 2, 0);
     if (g_spriteTimerId == 0)
         return -1;
     g_videoTimer->SetPeriod(g_spriteTimerId, kSpriteTimerStart);
@@ -592,15 +591,15 @@ void __cdecl Sprite_UpdateAll(void)
 }
 RE_HOOK(0x004E6854, Sprite_UpdateAll);
 
-// @ 0x004e6f13  Sprite_TimerProc
+// @ 0x004e6f13  vid_sprite_handler
 // If an update is pending: while a blit runs, retry at 0xf89 ticks; else update under the video lock
 // (not while the "use buffer" mode is on). Re-arms at 0x9b5c ticks.
-void __cdecl Sprite_TimerProc(s32 timerId, void *user)
+void __cdecl vid_sprite_handler(s32 timerId, void *user)
 {
     (void)timerId;
     (void)user;
     if (g_spriteUpdatePending != 0) {
-        if (g_videoBlitDepth != 0) {
+        if (g_VideoBlitDepth != 0) {
             g_videoTimer->SetPeriod(g_spriteTimerId, kSpriteTimerBusy);
             return;
         }
@@ -612,7 +611,7 @@ void __cdecl Sprite_TimerProc(s32 timerId, void *user)
     }
     g_videoTimer->SetPeriod(g_spriteTimerId, kSpriteTimerIdle);
 }
-RE_HOOK(0x004E6F13, Sprite_TimerProc);
+RE_HOOK(0x004E6F13, vid_sprite_handler);
 
 // @ 0x004e6f87  Sprite_PreBlit
 // Called before a VIDEO blit of `bm` at (x, y) covering `area`. Indexed bitmap on a direct-colour
@@ -723,8 +722,8 @@ RE_HOOK(0x004E758A, Sprite_ClearAll);
 // Grab, palette, brightness, gamma, pixel copies
 // ---------------------------------------------------------------------------------------------
 
-// @ 0x004e7cfe  Video_Grab   (VIDEO+0x0c): frame buffer -> bm at (x, y), clipped
-void __cdecl Video_Grab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)
+// @ 0x004e7cfe  vid_video_Grab   (VIDEO+0x0c): frame buffer -> bm at (x, y), clipped
+void __cdecl vid_video_Grab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)
 {
     InsaneRect screen = {0, 0, g_videoScreen.width, g_videoScreen.height};
     InsaneRect area = {x, y, bm->width, bm->height};
@@ -733,24 +732,24 @@ void __cdecl Video_Grab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)
     if (clip != 0 && Rect_Intersect(&area, &area, clip) != 0)
         return;
     if (Video_Lock("vid_video_Grab") != 0) {
-        g_videoBlitDepth++;
+        g_VideoBlitDepth++;
         Video_CopyFromScreen(bm, area.x - x, area.y - y, area.x, area.y, area.w, area.h);
         if (g_spriteSuppress == 0)
             Sprite_FixGrab(bm, x, y, &area);
-        g_videoBlitDepth--;
+        g_VideoBlitDepth--;
     }
     Video_Unlock("vid_video_Grab");
 }
-RE_HOOK(0x004E7CFE, Video_Grab);
+RE_HOOK(0x004E7CFE, vid_video_Grab);
 
 // @ 0x004e7e11  Video_PaletteShow   (VIDEO+0x10)
-void __cdecl Video_PaletteShow(const u32 *pal) { Video_PaletteShowRange(pal, 0, 0x100); }
+void __cdecl Video_PaletteShow(const u32 *pal) { vid_PaletteShowRange(pal, 0, 0x100); }
 RE_HOOK(0x004E7E11, Video_PaletteShow);
 
-// @ 0x004e7e29  Video_PaletteShowRange   (VIDEO+0x14)
+// @ 0x004e7e29  vid_PaletteShowRange   (VIDEO+0x14)
 // Copies pal[0..count) into g_videoPalette[first..) forcing alpha 0xff (entry 0 alpha 0). pal == 0
 // re-applies the current palette.
-void __cdecl Video_PaletteShowRange(const u32 *pal, s32 first, s32 count)
+void __cdecl vid_PaletteShowRange(const u32 *pal, s32 first, s32 count)
 {
     if (first < 0 || first + count > 0x100) {
         Insane_ErrorPrintf("%s, %d:  vid_PaletteShowRange() index out of range.", kPcvidiSrc, 0x40c);
@@ -765,7 +764,7 @@ void __cdecl Video_PaletteShowRange(const u32 *pal, s32 first, s32 count)
     }
     Video_PaletteApply(pal, first, count);
 }
-RE_HOOK(0x004E7E29, Video_PaletteShowRange);
+RE_HOOK(0x004E7E29, vid_PaletteShowRange);
 
 // @ 0x004e7f0b  Video_PaletteApply: empty (no hardware palette); returns 0
 s32 __cdecl Video_PaletteApply(const u32 *pal, s32 first, s32 count)
@@ -831,7 +830,7 @@ void __cdecl Video_CopyToScreen(InsaneBitmap *bm, s32 screenX, s32 screenY, s32 
         return;
     if (g_videoColorCount < 0x100) {
         if (bm->bytesPerPixel == 1)
-            Bitmap_CopyRows(g_videoLockInfo.pixels, bm->bits, screenX, screenY, srcX, srcY, w, h,
+            Bitmap_CopyRows(lockInfo.pixels, bm->bits, screenX, screenY, srcX, srcY, w, h,
                             g_videoScreen.width, bm->pitch);
         return;
     }
@@ -842,7 +841,7 @@ void __cdecl Video_CopyToScreen(InsaneBitmap *bm, s32 screenX, s32 screenY, s32 
         lookup = table;
     }
     while (h-- != 0) {
-        if (Bitmap_ConvertPixels(src, bm, w, g_videoPalette, (u8 *)g_videoLockInfo.pixels + dstOffset,
+        if (Bitmap_ConvertPixels(src, bm, w, g_videoPalette, (u8 *)lockInfo.pixels + dstOffset,
                                  &g_videoScreen, lookup) != 0)
             return;
         src += bm->pitch;
@@ -859,8 +858,8 @@ void __cdecl Video_CopyFromScreen(InsaneBitmap *bm, s32 dstX, s32 dstY, s32 scre
     const u8 *lookup = 0;
     if (g_videoColorCount < 0x100) {
         if (bm->bytesPerPixel == 1)
-            Bitmap_CopyRows(bm->bits, g_videoLockInfo.pixels, dstX, dstY, screenX, screenY, w, h,
-                            bm->pitch, g_videoLockInfo.width);
+            Bitmap_CopyRows(bm->bits, lockInfo.pixels, dstX, dstY, screenX, screenY, w, h,
+                            bm->pitch, lockInfo.width);
         return;
     }
     u8 *dst = bm->bits + bm->pitch * dstY + dstX * bm->bytesPerPixel;
@@ -870,7 +869,7 @@ void __cdecl Video_CopyFromScreen(InsaneBitmap *bm, s32 dstX, s32 dstY, s32 scre
         lookup = table;
     }
     while (h-- != 0) {
-        Bitmap_ConvertPixels((u8 *)g_videoLockInfo.pixels + srcOffset, &g_videoScreen, w, g_videoPalette,
+        Bitmap_ConvertPixels((u8 *)lockInfo.pixels + srcOffset, &g_videoScreen, w, g_videoPalette,
                              dst, bm, lookup);
         dst += bm->pitch;
         srcOffset += g_videoScreen.pitch;
@@ -878,23 +877,23 @@ void __cdecl Video_CopyFromScreen(InsaneBitmap *bm, s32 dstX, s32 dstY, s32 scre
 }
 RE_HOOK(0x004E8198, Video_CopyFromScreen);
 
-// @ 0x004e82e2  Video_SetGamma: HAL gamma = tenths / 10
-void __cdecl Video_SetGamma(s32 tenths)
+// @ 0x004e82e2  video_SetGamma: HAL gamma = tenths / 10
+void __cdecl video_SetGamma(s32 tenths)
 {
     if (Video_Lock("video_SetGamma") != 0)
         hal_SetGamma((f32)tenths / 10.0f);
     Video_Unlock("video_SetGamma");
 }
-RE_HOOK(0x004E82E2, Video_SetGamma);
+RE_HOOK(0x004E82E2, video_SetGamma);
 
-// @ 0x004e831c  Video_SetUseBuffer: while on, blits and sprite updates are suppressed
-void __cdecl Video_SetUseBuffer(u8 on)
+// @ 0x004e831c  video_useBuffer: while on, blits and sprite updates are suppressed
+void __cdecl video_useBuffer(u8 on)
 {
     if (Video_Lock("video_useBuffer") != 0)
         g_videoUseBuffer = on;
     Video_Unlock("video_useBuffer");
 }
-RE_HOOK(0x004E831C, Video_SetUseBuffer);
+RE_HOOK(0x004E831C, video_useBuffer);
 
 RE_VAR_DATA(0x00609A40, 0x10, LecModule, g_videoModule,
 {
@@ -903,9 +902,9 @@ RE_VAR_DATA(0x00609A40, 0x10, LecModule, g_videoModule,
 
 RE_VAR_DATA(0x00609A50, 0x2c, VideoVtbl, g_videoVtbl,
 {
-    (void*)Video_GetSize, (void*)Video_GetScreenBitmap, (void*)Video_Blit, (void*)Video_Grab,
-    (void*)Video_PaletteShow, (void*)Video_PaletteShowRange, (void*)Video_PaletteFill, (void*)Video_GetPalette,
-    (void*)Video_SetBrightness, (void*)Video_GetBrightness, (void*)Video_BlitLookup,
+    (void*)Video_GetSize, (void*)Video_GetScreenBitmap, (void*)Video_Blit, (void*)vid_video_Grab,
+    (void*)Video_PaletteShow, (void*)vid_PaletteShowRange, (void*)Video_PaletteFill, (void*)Video_GetPalette,
+    (void*)Video_SetBrightness, (void*)Video_GetBrightness, (void*)vid_video_BlitLookup,
 });
 
 RE_VAR_DATA(0x00609A80, 0x1c, SpriteVtbl, g_spriteVtbl,

@@ -11,10 +11,6 @@ RE_VAR(0x006E1480, VID_LIST *, g_vidRoot);
 RE_VAR_DEF(0x006E1480, 0x4, VID_LIST *, g_vidRoot);
 RE_VAR(0x006E14A4, VID_LIST *, g_vidFreeList);
 RE_VAR_DEF(0x006E14A4, 0x4, VID_LIST *, g_vidFreeList);
-#define g_vidCurrentId     RE_GLOBAL(0x006E14AC, u32)
-#define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)
-#define g_synthMaxSFXVoices  RE_GLOBAL(0x007CCBC8, u8)
-#define g_synthMaxMusicVoices RE_GLOBAL(0x007DE910, u8)
 #define g_hwOutputRate     RE_GLOBAL(0x006E1B74, u32)
 #define g_hwSemitoneUpTab    RE_ARRAY(0x0063F510, u32)   // 2^(i/12) in 1.20
 #define g_hwSemitoneDownTab  RE_ARRAY(0x0063F710, u32)   // 2^(-i/12)

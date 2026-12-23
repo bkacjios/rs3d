@@ -7,8 +7,6 @@
 #include "hal/hal.h"
 #include "main/renderfx.h"   // BitmapRes
 
-#define g_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
-#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
 
 RE_FUNC(0x0059DCF0, void, __cdecl, HH_Assert_Fail, (const char* expr, const char* file, int line));
 RE_FUNC(0x0059E470, int, __cdecl, HH_CRT_sprintf, (char* dst, const char* fmt, ...));
@@ -88,8 +86,8 @@ u16* __cdecl Texture_LoadSet(char* resName, char* nameFmt, u16* ids, u16 flags, 
         count++;
     }
 
-    u16* out = ids != NULL ? ids : HH_gsys_malloc(count * 2 + 2, 0);
-    if (out == NULL)
+    u16* Materials = ids != NULL ? ids : HH_gsys_malloc(count * 2 + 2, 0);
+    if (Materials == NULL)
         HH_Assert_Fail("Materials != NULL", kSrcFile, 0x6c);
 
     HalMaterial mat;
@@ -108,17 +106,17 @@ u16* __cdecl Texture_LoadSet(char* resName, char* nameFmt, u16* ids, u16 flags, 
             } else {
                 strncpy(mat.name, tex->name, 0x10);
             }
-            out[i] = (u16)HH_hal_MaterialCreateAuto(&mat, tex, 0);
+            Materials[i] = (u16)HH_hal_MaterialCreateAuto(&mat, tex, 0);
         } else {
-            out[i] = out[i - i % shareEvery];
+            Materials[i] = Materials[i - i % shareEvery];
         }
         off += (rec->size + 7) & 0xfffffffc;
         rec = (BitmapRes*)(data + off);
     }
     if (ids == NULL)
-        out[i] = 0xffff;
+        Materials[i] = HAL_MATERR;
     HH_gsys_free(data);
-    return out;
+    return Materials;
 }
 RE_HOOK(0x0046C416, Texture_LoadSet);
 

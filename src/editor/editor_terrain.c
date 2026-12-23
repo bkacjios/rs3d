@@ -61,7 +61,7 @@ static void RefreshTile(CachedTile* t);
 // edited cells' are packed after them. The cached tiles point into the records: all are made again.
 static void Compact(void)
 {
-    WorldMap* map = &g_WorldMap;
+    WorldMap* map = &world_hmap;
     u8* fresh = malloc((size_t)MAX_RECS * REC_SIZE);
     u16* remap = malloc((size_t)MAX_RECS * sizeof *remap);
     if (!fresh || !remap)
@@ -86,8 +86,8 @@ static void Compact(void)
     for (u32 i = 0; i < n; i++)
         HashAdd(i);
     for (s32 i = 5; i < g_TilePoolCount; i++)
-        if (g_TilePool[i].mapNode != 0xffff)
-            RefreshTile(&g_TilePool[i]);
+        if (cached_tiles_pool[i].mapNode != 0xffff)
+            RefreshTile(&cached_tiles_pool[i]);
     free(fresh);
     free(remap);
 }
@@ -115,8 +115,8 @@ static int RecFind(const u8* r)
 
 void ter_Free(void)
 {
-    if (T.level >= 0 && g_MapFile && g_WorldMap.recs == (TileRec*)T.recs)   // the game's map: its own records again
-        g_WorldMap.recs = MapFile_Recs(g_MapFile);
+    if (T.level >= 0 && world_map && world_hmap.recs == (TileRec*)T.recs)   // the game's map: its own records again
+        world_hmap.recs = MapFile_Recs(world_map);
     free(T.orig);
     free(T.grid);
     free(T.code);
@@ -148,7 +148,7 @@ int ter_NumCodes(void) { return T.orig ? ((const MapFile*)T.orig)->numCodes : 0;
 int ter_Load(int level)
 {
     ter_Free();
-    WorldMap* map = &g_WorldMap;
+    WorldMap* map = &world_hmap;
     char path[32];
     snprintf(path, sizeof path, "level/lv_%c/hmp", level < 10 ? '0' + level : 'a' + level - 10);
     u32 size;
@@ -236,14 +236,14 @@ static void MakeRec(int cx, int cz, TileRec* r, int file)
 // A cached tile made again for its cell's record (as TileCache_Get and TileCache_Touch make one).
 static void RefreshTile(CachedTile* t)
 {
-    WorldMap* map = &g_WorldMap;
+    WorldMap* map = &world_hmap;
     const int cx = t->x < 0 ? 0 : t->x >= T.w ? T.w - 1 : t->x;
     const int cz = t->z < 0 ? 0 : t->z >= T.h ? T.h - 1 : t->z;
     const int cell = cx + cz * T.w;
     const TileRec* rec = &map->recs[map->tiles[cell] & 0x1fff];
     if (!(t->flags & (TILEF_COPY | TILEF_WATER))) {   // its normals back to the pool (copies and water own none)
         for (int k = 0; k < 5 && t->norm[k] != 0; k++)
-            g_CnormFree[g_CnormFreeCount++] = t->norm[k];
+            cnorm_free[g_CnormFreeCount++] = t->norm[k];
     }
     for (int k = 0; k < 5; k++)
         t->norm[k] = 0;
@@ -268,9 +268,9 @@ static void RefreshTile(CachedTile* t)
     t->patch.material = 0;
     if (t->anim != 0xffff) {
         u16 i = (u16)(t->anim << 1);
-        if (map->codes[i] & 0x8000)
-            i = (u16)((map->codes[i] & 0x7fff) << 1);
-        t->patch.material = map->codes[i | 1];
+        if (map->tcache[i] & 0x8000)
+            i = (u16)((map->tcache[i] & 0x7fff) << 1);
+        t->patch.material = map->tcache[i | 1];
     }
 }
 
@@ -280,7 +280,7 @@ int ter_ApplyCells(int x0, int z0, int x1, int z1)
 {
     if (T.level < 0)
         return 0;
-    WorldMap* map = &g_WorldMap;
+    WorldMap* map = &world_hmap;
     x0 = x0 < 0 ? 0 : x0;
     z0 = z0 < 0 ? 0 : z0;
     x1 = x1 >= T.w ? T.w - 1 : x1;
@@ -304,7 +304,7 @@ int ter_ApplyCells(int x0, int z0, int x1, int z1)
         }
     // the tiles of these cells and their neighbours (whose normals reach across), and the copies outside the map
     for (s32 i = 5; i < g_TilePoolCount; i++) {
-        CachedTile* t = &g_TilePool[i];
+        CachedTile* t = &cached_tiles_pool[i];
         if (t->mapNode == 0xffff)
             continue;
         const int cx = t->x < 0 ? 0 : t->x >= T.w ? T.w - 1 : t->x;

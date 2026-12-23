@@ -34,7 +34,6 @@ RE_VAR_DEF(0x00658618, 0x4, GsysKeyboardState *, g_KbdModSource);
 #define g_KbdRingHead  RE_GLOBAL(0x00658720, s32)
 #define g_KbdRingTail  RE_GLOBAL(0x00658724, s32)
 #define g_KbdModRefs   RE_GLOBAL(0x00658728, s32)
-#define g_KeyboardState RE_GLOBAL(0x00704980, GsysKeyboardState)
 
 // "LECMODULE=rogue_keyboard" / "KEYBOARD=rogue" name strings and their tables in the EXE.
 #define KBD_STR_MODULE_A ((const char*)RE_ADDR(0x0060AA74))
@@ -118,7 +117,6 @@ RE_VAR(0x0065881C, LecHost *, g_MemModHost);
 RE_VAR_DEF(0x0065881C, 0x4, LecHost *, g_MemModHost);
 RE_VAR(0x00658820, void *, g_MemModParam);
 RE_VAR_DEF(0x00658820, 0x4, void *, g_MemModParam);
-#define g_InsaneMemUsed RE_GLOBAL(0x00658824, s32)
 
 #define MEM_STR_MODULE_A ((const char*)RE_ADDR(0x0060B39C))
 #define MEM_STR_IFACE_A  ((const char*)RE_ADDR(0x0060B3B4))
@@ -207,11 +205,6 @@ RE_VAR(0x006530B8, LecHost *, g_GameModHost);
 RE_VAR_DEF(0x006530B8, 0x4, LecHost *, g_GameModHost);
 RE_VAR(0x006530BC, void *, g_GameModParam);
 RE_VAR_DEF(0x006530BC, 0x4, void *, g_GameModParam);
-#define g_ShellQuitToggleMod RE_GLOBAL(0x0070352A, u8)
-#define g_ShellLeaveMod      RE_GLOBAL(0x00703529, u8)
-#define g_ShellExitMod       RE_GLOBAL(0x00703564, u8)
-#define g_CurrentPlayerMod   RE_GLOBAL(0x0070396C, s8)
-#define g_ExplainEnabled     RE_GLOBAL(0x00608D8C, s32)
 
 RE_FUNC(0x0043B145, void*, __cdecl, Save_GetSlot, (u8 slot));
 RE_FUNC(0x0043AEB8, void, __cdecl, Save_LoadSlot, (u8 slot));
@@ -236,9 +229,9 @@ RE_HOOK(0x004DC9C1, GameMod_Unregister);
 // 004dc9e7: clears the shell exit flags.
 s32 __cdecl GameMod_Startup()
 {
-    g_ShellLeaveMod = 0;
-    g_ShellQuitToggleMod = 0;
-    g_ShellExitMod = 0;
+    g_ShellLeave = 0;
+    g_ShellQuitToggle = 0;
+    g_ShellExit = 0;
     return 0;
 }
 RE_HOOK(0x004DC9E7, GameMod_Startup);
@@ -246,10 +239,10 @@ RE_HOOK(0x004DC9E7, GameMod_Startup);
 // 004dca08, GAME[0]: leave the shell to play the selected pilot's game.
 s32 __cdecl Game_StartMission()
 {
-    g_ShellQuitToggleMod = 0;
-    g_ShellLeaveMod = 1;
-    Save_GetSlot((u8)g_CurrentPlayerMod);
-    Save_LoadSlot((u8)g_CurrentPlayerMod);
+    g_ShellQuitToggle = 0;
+    g_ShellLeave = 1;
+    Save_GetSlot((u8)g_CurrentPlayer);
+    Save_LoadSlot((u8)g_CurrentPlayer);
     return 0;
 }
 RE_HOOK(0x004DCA08, Game_StartMission);
@@ -274,7 +267,6 @@ RE_HOOK(0x004DD46B, Game_SetExplainEnabled);
 // ---- passcode list of the current pilot --------------------------------
 RE_FUNC(0x004291E0, s8, __cdecl, Cheat_Apply, (const char* code, s8 mode, u8* outHidden));
 RE_FUNC(0x004294EB, u8, __cdecl, Cheat_FindCode, (const char* code));
-#define g_PasscodeTextsMod RE_ARRAY(0x00703624, char)   // 35 slots of 11 bytes (ProfileSettings.passcodeText)
 
 // 004dbd78: applies the 10 character code; when it names a known passcode its text (up to the
 // first '-', else 10 chars) is remembered for the options screen. Returns whether it applied.
@@ -285,14 +277,14 @@ u32 __cdecl Passcode_Add(const char* code)
     s8 applied = Cheat_Apply(code, 0, &hidden);
 #ifdef RE_ENHANCEMENTS
     if (applied)
-        RE_GLOBAL(0x00602CCC, u8) = 0;   // g_SettingsClean: every cheat is saved (Cheat_IsSavable)
+        g_SettingsClean = 0;   // every cheat is saved (Cheat_IsSavable)
 #endif
     u8 slot = Cheat_FindCode(code);
     if (slot < 0x23) {
         const char* dash = strchr(code, '-');
         if (dash)
             n = (size_t)(dash - code);
-        strncpy(g_PasscodeTextsMod + slot * 11, code, n);
+        strncpy(g_PasscodeTexts + slot * 11, code, n);
     }
     return applied != 0;
 }
@@ -311,11 +303,11 @@ u32 __cdecl Passcode_Remove(const char* code)
     s8 removed = Cheat_Apply(padded, 1, &hidden);
 #ifdef RE_ENHANCEMENTS
     if (removed)
-        RE_GLOBAL(0x00602CCC, u8) = 0;
+        g_SettingsClean = 0;
 #endif
     u8 slot = Cheat_FindCode(padded);
     if (slot < 0x23)
-        g_PasscodeTextsMod[slot * 11] = 0;
+        g_PasscodeTexts[slot * 11] = 0;
     return removed != 0;
 }
 RE_HOOK(0x004DBE0F, Passcode_Remove);
@@ -327,6 +319,8 @@ RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 #define KEY_SHIFT_L 0x2a
 #define KEY_SHIFT_R 0x36
 #define KEY_CTRL    0x1d
+#define KEYMOD_CTRL 0x2000      // added to a key code: the key must be held too
+#define KEYMOD_ALT  0x4000
 #define KEY_ALT     0x38
 
 // 004e8edb: Windows virtual key + scan code to the game's key code. Printable keys come from
@@ -407,11 +401,11 @@ s32 __cdecl KbdMod_Update(void)
                 if (key != 0 && key != 0x167 && key != 0x165 && key != 0x14) {
                     if (g_KbdKeys[KEY_ALT]) {
                         key = crt_tolower(key);
-                        key |= 0x4000;
+                        key |= KEYMOD_ALT;
                     }
                     if (g_KbdKeys[KEY_CTRL]) {
                         key = crt_tolower(key);
-                        key |= 0x2000;
+                        key |= KEYMOD_CTRL;
                     }
                     s32 at = g_KbdRingHead;
                     g_KbdRingHead++;
@@ -447,9 +441,9 @@ RE_HOOK(0x004E89C5, KbdMod_Update);
 // 004e8da6: key codes carry modifier bits 0x4000 (Alt) / 0x2000 (Ctrl) that must be held too.
 u32 __cdecl KbdMod_IsKeyDown(u32 key)
 {
-    if ((key & 0x4000) && !g_KbdKeys[KEY_ALT])
+    if ((key & KEYMOD_ALT) && !g_KbdKeys[KEY_ALT])
         return 0;
-    if ((key & 0x2000) && !g_KbdKeys[KEY_CTRL])
+    if ((key & KEYMOD_CTRL) && !g_KbdKeys[KEY_CTRL])
         return 0;
     key &= 0xfff;
     switch (key) {

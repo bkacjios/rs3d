@@ -1,5 +1,7 @@
-// DLightParams.flags and DLightVars.flags (world/tile_light.c; weapons/weapons.h has the parameters for the weapons).
+// DLightParams.flags and DLIGHT_VARS.flags (world/tile_light.c; weapons/weapons.h has the parameters for the weapons).
 #pragma once
+
+#define DLIGHT_MSG_SET 0x1000    // message to a light (DLight_Handler): data = its new parameters
 
 enum {
     DLIGHT_POS      = 0x001,    // params: position and radius are set; vars: has moved

@@ -41,7 +41,7 @@ A small C subset, interpreted directly from the source text (or from a pretokeni
 ## Code blocks and threads
 
 `Script_CreateCode(text, symtab, name, size, flags)` allocates a `ClamiCode` (header + text, ids are 1-based) with a static
-symbol table whose parent is `symtab`. Flag bit 0 frees it when no thread uses it. `Script_Preprocess` /
+symbol table whose parent is `symtab`. Flag bit 0 frees it when no thread uses it. `code_include` /
 `Script_Unpreprocess` strip comments and produce the "compiled" stream appended to the text (`compiledStart/End`);
 `Script_Compile` (0x00510534) runs the interpreter in compile mode. `ReadCode`/`WriteCode` and `Save`/`Load` serialise
 code blocks, `Symtab_Save/Load` the variables. A code block with `xcodeFile` set loads its text from that file.
@@ -82,7 +82,7 @@ Every item starts with `$` and a letter:
 24-byte `ClamiSymTable` (in use, parent, list of variables, most recently used first). Table 0 is global and the
 parent of everything; `Find` can be recursive through parents. A `ClamiVariable` is a 0x3c header (node, 40-byte name,
 type, count, byteSize) followed by the data and the guard value 0x61626364; API pointers are to the data, the header is at
--0x3c. `Symtab_Resize` reallocates a variable, `Symtab_Rename` moves it, `Symtab_Dump` prints a table to the debug window.
+-0x3c. `Symtab_Resize` reallocates a variable, `variable_rename` moves it, `Symtab_Dump` prints a table to the debug window.
 
 ## Status
 

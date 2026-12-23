@@ -106,7 +106,7 @@ typedef struct Hud {
     f32  logoSpin;          /* +0x260 */
     HudSprite menuSpr[16];  /* +0x264 one per row */
     u16  menuTex[300];      /* +0x564 glyphs of all rows */
-    u16  savedLatch[3];     /* +0x7bc g_CtrlLatchJoy while the menu is open */
+    u16  savedLatch[3];     /* +0x7bc g_CtrlLatches while the menu is open */
     u8   goalSpeech;        /* +0x7c2 next goal to read out */
     u8   speakingGoal;      /* +0x7c3 0xff none */
     s16  menuPos[300][2];   /* +0x7c4 */

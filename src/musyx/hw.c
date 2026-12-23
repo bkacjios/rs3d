@@ -12,17 +12,10 @@
 #include "musyx/sal_fpu.h"
 
 RE_VAR(0x006E195C, HANDLE, g_dsMixSemaphore);
-#define g_dsPaused       RE_GLOBAL(0x006E1964, u8)
-#define g_dsFrameBytes   RE_GLOBAL(0x006E1968, u32)
-#define g_hwFramesMixed  RE_GLOBAL(0x006E1974, u32)
-#define g_hwMixReady     RE_GLOBAL(0x006E19A0, u8)
 #define g_hwIrqLockCount RE_GLOBAL(0x006E19B0, s32)
 RE_VAR(0x006E1B94, void *, g_salFpuBusMem);
 RE_VAR_DEF(0x006E1B94, 0x4, void *, g_salFpuBusMem);
 #define g_hwEngine       RE_GLOBAL(0x006E1B98, u8)
-#define g_salFpuReverbOn RE_GLOBAL(0x006E1B91, u8)
-#define g_hwChunkFrames  RE_GLOBAL(0x007CCBCC, u32)
-#define g_hwInfo         RE_GLOBAL(0x007DE700, HW_OUTPUT_INFO)
 RE_VAR(0x007C2640, SAL_FPU_VOICE[64], g_salFpuCtx);
 RE_VAR_DEF(0x007C2640, 0x1500, SAL_FPU_VOICE[64], g_salFpuCtx);
 #define g_salVolTab      RE_ARRAY(0x0064135C, f32)

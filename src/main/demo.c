@@ -5,7 +5,6 @@
 #include "main/game.h"
 #include "gsys/input.h"
 
-#define g_GameInfo             RE_GLOBAL(0x00704220, GameInfo)
 #define g_HudVariant            RE_GLOBAL(0x00704FE0, u16)   // low half of a u32
 #define g_OpkgType             RE_GLOBAL(0x00704FF4, u16)   // low half of a u32
 #define g_DemoSavedCheatFlags  RE_GLOBAL(0x0064AEC0, u32)
@@ -17,15 +16,9 @@ typedef struct DemoRecord {
     s16 x, y;
     u16 pad;
 } DemoRecord;
-RE_VAR(0x0064AECC, DemoRecord *, g_DemoData);
-RE_VAR_DEF(0x0064AECC, 0x4, DemoRecord *, g_DemoData);
-#define g_DemoSavedControlScheme      RE_GLOBAL(0x0064AED0, u8)
+RE_VAR(0x0064AECC, DemoRecord *, current_demo_data);
+RE_VAR_DEF(0x0064AECC, 0x4, DemoRecord *, current_demo_data);
 #define g_DemoFrame            RE_GLOBAL(0x0064AEDC, s32)
-#define g_JoystickStates       RE_ARRAY(0x007048C0, GsysJoystickState)
-#define g_LoopEvents           RE_GLOBAL(0x00704D38, u32)
-#define g_MissionResult        RE_GLOBAL(0x00704944, u8)
-#define g_MouseState           RE_GLOBAL(0x007041F0, GsysMouseState)
-#define g_KeyboardState        RE_GLOBAL(0x00704980, GsysKeyboardState)
 RE_VAR(0x005F8048, char*[6], g_DemoNames);  // six demo names (c1_l1 ...)
 
 RE_FUNC(0x0043BD11, void, __cdecl, Volume_Apply, ());      // re-applies GameInfo.volume
@@ -38,7 +31,7 @@ RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (char* name));
 // N64 memory expansion (GAMEF_HIGH_RES), the HUD and the object packages "1...".
 void __cdecl Demo_UseHighRes()
 {
-    if ((g_GameInfo.flags & GAMEF_DEMO) || (g_GameInfo.flags & 0x40)) {
+    if ((g_GameInfo.flags & GAMEF_DEMO) || (g_GameInfo.flags & GAMEF_UNK_40)) {
         g_DemoSavedFlags = g_GameInfo.flags;
         g_GameInfo.flags |= GAMEF_HIGH_RES;
         g_HudVariant = 1;
@@ -51,7 +44,7 @@ RE_HOOK(0x004661A0, Demo_UseHighRes);
 f32 __cdecl Demo_GetFrameTime(f32 fallback)
 {
     if (g_DemoFrame < 900)
-        fallback = g_DemoData[g_DemoFrame].dt;
+        fallback = current_demo_data[g_DemoFrame].dt;
     return fallback;
 }
 RE_HOOK(0x00466549, Demo_GetFrameTime);
@@ -81,7 +74,7 @@ void __cdecl Demo_SaveSettings()
     g_DemoSavedVolume[2] = g_GameInfo.volume[2];
     g_GameInfo.cheatFlags = CTRLF_ALT_MODE | CTRLF_AUTO_PITCH | CTRLF_AUTO_LEVEL | CTRLF_DISPLAYS | CTRLF_COCKPIT |
                             CTRLF_LOOK_CENTRE;
-    if (oldCheats & 0x2000000)
+    if (oldCheats & CTRLF_ROLL_BUTTON)
         g_GameInfo.cheatFlags = CTRLF_ALT_MODE | CTRLF_AUTO_PITCH | CTRLF_AUTO_LEVEL | CTRLF_DISPLAYS | CTRLF_COCKPIT |
                                 CTRLF_LOOK_CENTRE | CTRLF_ROLL_BUTTON;
     g_GameInfo.flags = GAMEF_HIGH_RES | GAMEF_NO_SUBTITLES;
@@ -94,10 +87,10 @@ void __cdecl Demo_SaveSettings()
     g_JoystickStates[0].x = 0;
     g_JoystickStates[0].y = 0;
     g_JoystickStates[0].buttons = 0;
-    g_DemoData[0].x = 0;
-    g_DemoData[0].y = 0;
-    g_DemoData[0].buttons = 0;
-    g_DemoData[0].dt = 0.033333335f;
+    current_demo_data[0].x = 0;
+    current_demo_data[0].y = 0;
+    current_demo_data[0].buttons = 0;
+    current_demo_data[0].dt = 0.033333335f;
 }
 RE_HOOK(0x004662C5, Demo_SaveSettings);
 
@@ -108,8 +101,8 @@ void __cdecl Demo_Start(s32 index)
 {
     char name[32];
     CRT_sprintf(name, "demo/%s_DEM", g_DemoNames[index]);
-    g_DemoData = Data_Load(name);
-    if (g_DemoData == NULL)
+    current_demo_data = Data_Load(name);
+    if (current_demo_data == NULL)
         Assert_Fail("current_demo_data != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\controller.c", 0x1ed);
     Demo_SaveSettings();
     g_GameInfo.flags |= GAMEF_DEMO;
@@ -126,9 +119,9 @@ void __cdecl Demo_ReadFrame(s32 pad, DemoRecord* demo)
     if (g_DemoFrame == 0x348 || (js->buttons != 0 && js->valid == 1)) {
         g_LoopEvents |= LOOPEV_QUIT;
         if (js->buttons != 0 || g_MouseState.buttons != 0 || g_KeyboardState.charCount != 0)
-            g_MissionResult = 5;
+            g_MissionResult = MISSION_RESULT_QUIT_DEMO;
         else
-            g_MissionResult = 4;
+            g_MissionResult = MISSION_RESULT_QUIT;
     }
     if (g_DemoFrame < 900) {
         DemoRecord* rec = &demo[g_DemoFrame];
@@ -147,7 +140,7 @@ void __cdecl Demo_ReadFrame(s32 pad, DemoRecord* demo)
     js->ry = 0;
     js->rz = 0;
     js->pov[0] = -1;
-    js->axisMask = 3;
+    js->axisMask = JOYAXISF_X | JOYAXISF_Y;
 }
 RE_HOOK(0x004663C8, Demo_ReadFrame);
 

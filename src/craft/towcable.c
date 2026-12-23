@@ -5,22 +5,22 @@
 #include "craft/craft_obj.h"
 #include "weapons/weapons.h"
 #include "main/camera.h"
-RE_VAR_DEF(0x007080F8, 0x4, TowSegment *, g_TowSegs);
+RE_VAR_DEF(0x007080F8, 0x4, TowSegment *, tc_info);
 
 static const char k_towFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\towcable.c";
 
 // 0x0041d560: allocate the segments and give each a "cable" model instance.
 void __cdecl TowCable_Create(void)
 {
-    g_TowSegs = (TowSegment*)gsys_malloc(TOW_SEGMENTS * sizeof(TowSegment), 0);
-    if (g_TowSegs == NULL)
+    tc_info = (TowSegment*)gsys_malloc(TOW_SEGMENTS * sizeof(TowSegment), 0);
+    if (tc_info == NULL)
         Assert_Fail("tc_info!=NULL", k_towFile, 0x83);
     Model_LoadPackage("gnrc_stuff/tow_cable", NULL, 0, 0);
-    ModelDef* def = Model_FindPooledDef((char*)"cable");
-    if (def == NULL)
+    ModelDef* op = Model_FindPooledDef((char*)"cable");
+    if (op == NULL)
         Assert_Fail("op!=NULL", k_towFile, 0x87);
     for (u32 i = 0; i < TOW_SEGMENTS; i++)
-        Model_CreateSingleInst(def, &g_TowSegs[i].inst.inst);
+        Model_CreateSingleInst(op, &tc_info[i].inst.inst);
     g_TowCable.serial = 0;
 }
 RE_HOOK(0x0041D560, TowCable_Create);
@@ -67,7 +67,7 @@ RE_HOOK(0x0041D6B6, TowCable_GetSerial);
 // 0x0041e03b: tc->end = tip of the head segment (pos + forward column), or 0 if not placed.
 void __cdecl TowCable_UpdateEnd(TowCable* tc)
 {
-    TowSegment* s = &g_TowSegs[tc->head];
+    TowSegment* s = &tc_info[tc->head];
     if (s->active == 0) {
         tc->end.z = 0.0f;
         tc->end.y = 0.0f;
@@ -128,8 +128,8 @@ RE_HOOK(0x0041E33C, TowCable_IsIdle);
 void __cdecl TowCable_Free(void)
 {
     for (u32 i = 0; i < TOW_SEGMENTS; i++)
-        Model_FreeInst(&g_TowSegs[i].inst.inst);
-    gsys_free(g_TowSegs);
+        Model_FreeInst(&tc_info[i].inst.inst);
+    gsys_free(tc_info);
 }
 RE_HOOK(0x0041E5F0, TowCable_Free);
 
@@ -174,7 +174,7 @@ void __cdecl TowCable_Draw(void* drawArgs)
         s32 idx = tc->head - i;
         if (idx < 0)
             idx += TOW_SEGMENTS;
-        TowSegment* seg = &g_TowSegs[idx];
+        TowSegment* seg = &tc_info[idx];
         if (seg->active == 0)
             continue;
         Camera* cam = Viewport_ActiveCamera(0);
@@ -280,7 +280,7 @@ static inline s32 Tow_Index(s32 head, s32 back)
 void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
 {
     TowCable* tc = &g_TowCable;
-    TowSegment* segs = g_TowSegs;
+    TowSegment* segs = tc_info;
     HalVec3 d;
     f32 len;
     s32 i;

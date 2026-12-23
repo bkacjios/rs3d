@@ -9,7 +9,7 @@
 // Cockpit variables (0x1e8 bytes, gsys_malloc'd: "cv" in the asserts).
 typedef struct CockpitVars CockpitVars;
 struct CockpitVars {
-    ModelInst* inst;      // +0x000 "cockpit_inst": c_xwg, c_ywg, ... by craft type
+    ModelInst* cockpit_inst; // +0x000 c_xwg, c_ywg, ... by craft type
     s32 player;           // +0x004
     HalVec3 sway;         // +0x008 model offset in craft space: x from the turn stick, y from the
                           //        pitch stick (both spring back), z = pitch stick * 0.005

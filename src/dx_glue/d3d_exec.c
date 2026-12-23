@@ -6,9 +6,6 @@
 
 RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
 RE_VAR_DEF(0x0073A500, 0x288, D3DState, g_menuScaleD3D);
-#define g_halWidth      RE_GLOBAL(0x007907e0, s16)
-#define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
-#define g_halMaterials  RE_ARRAY(0x0079ae80, HalMaterial)
 RE_VAR(0x0072BCC0, D3DTexRecord*[2048], g_d3dTextures);
 RE_VAR(0x006D151C, HalMatrix44 *, g_projection);  // DLOP_PROJECTION
 RE_VAR_DEF(0x006D151C, 0x4, HalMatrix44 *, g_projection);

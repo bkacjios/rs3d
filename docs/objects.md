@@ -3,7 +3,7 @@
 Each actor type has a handler `s32 Handler(GameObj *obj, s16 msg, void *data)` (see docs/missions.md for the type table).
 Message ids come from the object system: 1/8 create, 2 destroy, 3 update (data = f32 dt), 4 draw, 5 hit, 9 mode set.
 
-Per-object variables live in `GameObj.mem` and start with `ObjVarsHeader` (types/41_objects.h): frame at +0, ModelInst*
+Per-object variables live in `GameObj.data` and start with `ObjVarsHeader` (types/41_objects.h): frame at +0, ModelInst*
 at +0x30, level actor record at +0x34, AiSys* at +0x38 (created with `AiSys_Create(&vars+0x38, 0, obj, callback, ...)`).
 
 Naming pattern per type (prefix = Tie, Turret, Atat, Atst, Atpt, ...): `_Handler`, `_OnAiReset` (AiSys callback),

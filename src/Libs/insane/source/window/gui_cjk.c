@@ -84,8 +84,8 @@ s32 __cdecl Gui_GlyphOffset(s32 mode, u32 a, u32 b)
         r = Gui_JisRowOffset(r) << 5;
     } else if (mode == 1) {
         r = ((s32)(a & 0xFF) - 0xB0) * 0x5E + (s32)(b & 0xFF) - 0xA1;
-        s32 rowBytes = (RE_GLOBAL(0x0063A3B4, s32) + 7) >> 3;
-        r = r * (rowBytes * RE_GLOBAL(0x0063A3B8, s32)) + 4;
+        s32 rowBytes = (g_textForeignWidthCopy + 7) >> 3;
+        r = r * (rowBytes * g_textForeignHeightCopy) + 4;
     } else if (mode == 2) {
         u32 code = ((a & 0xFF) << 8) | (b & 0xFF);
         r = (s32)(code - 0xA440);
@@ -108,7 +108,7 @@ RE_HOOK(0x005563F5, Gui_GlyphOffset);
 void __cdecl Gui_BlitForeignGlyph(const u8 *fontData, s32 mode, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, const u8 *color,
                                   s32 bg, u32 flags, u8 c1, u8 c2)
 {
-    s32 glyphW = RE_GLOBAL(0x0063A3B4, s32), glyphH = RE_GLOBAL(0x0063A3B8, s32);
+    s32 glyphW = g_textForeignWidthCopy, glyphH = g_textForeignHeightCopy;
     s32 offset = Gui_GlyphOffset(mode, c1, c2);
     if (clip != 0) {
         if (x < clip->x || x + glyphW + 1 > clip->x + clip->w || y < clip->y || y + glyphH + 1 > clip->y + clip->h)

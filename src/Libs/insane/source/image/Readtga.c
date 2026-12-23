@@ -25,7 +25,7 @@ typedef struct __attribute__((packed)) TgaState {
 } TgaState;
 
 s32 __cdecl ImgTga_Open(void **handle, const char *name);
-s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette);
+s32 __cdecl img_readtga_GetFrame(void *handle, u8 *pixels, u32 *palette);
 
 // ---- ImgTga: Startup acquires the services, Shutdown releases them ----
 RE_VAR(0x006C53B4, LecShareHost *, ImgTga_host);
@@ -89,7 +89,7 @@ s32 __cdecl ImgTga_ReadImage(u8 *pixels, u32 *palette, char *name)
     void *h;
     s32 r = ImgTga_Open(&h, name);
     if (r == 0) {
-        r = ImgTga_GetFrame(h, pixels, palette);
+        r = img_readtga_GetFrame(h, pixels, palette);
         ImgTga_Close(&h);
     }
     return r;
@@ -229,7 +229,7 @@ static s32 TgaBytes(u32 bits) { return bits <= 8 ? 1 : bits <= 16 ? 2 : (bits > 
 // sequence) derives the next file name and reads it with ImgTga_ReadImage.
 // Header offsets: 0 idLen, 1 cmapType, 2 imageType, 5 cmapLen, 7 cmapBits, 0xc width, 0xe height,
 // 0x10 bits per pixel, 0x11 descriptor (bit 4 right to left, bit 5 top to bottom).
-s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette)
+s32 __cdecl img_readtga_GetFrame(void *handle, u8 *pixels, u32 *palette)
 {
     TgaState *st = handle;
     const u8 *h = st->header;
@@ -314,7 +314,7 @@ s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette)
     g_tgaBitmap->Free(&bm);
     return 0;
 }
-RE_HOOK(0x00537992, ImgTga_GetFrame);
+RE_HOOK(0x00537992, img_readtga_GetFrame);
 
 RE_VAR_DATA(0x00636678, 0x10, void *[4], g_imgTgaModule,
 {
@@ -323,6 +323,6 @@ RE_VAR_DATA(0x00636678, 0x10, void *[4], g_imgTgaModule,
 
 RE_VAR_DATA(0x00636688, 0x1c, void *[7], g_imgTgaTable,
 {
-    (void*)ImgTga_Describe, (void*)ImgTga_Open, (void*)ImgTga_Close, (void*)ImgTga_GetInfo, (void*)ImgTga_GetFrame,
+    (void*)ImgTga_Describe, (void*)ImgTga_Open, (void*)ImgTga_Close, (void*)ImgTga_GetInfo, (void*)img_readtga_GetFrame,
     (void*)ImgTga_ReadImage, (void*)ImgTga_Accepts,
 });

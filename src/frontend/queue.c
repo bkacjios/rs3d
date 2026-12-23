@@ -10,11 +10,6 @@
 typedef u32 (__stdcall* TimeGetTimeFn)(void);
 #define game_timeGetTime RE_IMPORT(0x005BF29C, TimeGetTimeFn, timeGetTime, 0)   // WINMM import slot of the EXE
 
-#define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
-#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
-#define g_LoopMode       RE_GLOBAL(0x00704D28, s32)
-#define g_KeyboardState  RE_GLOBAL(0x00704980, GsysKeyboardState)
-#define g_MouseState     RE_GLOBAL(0x007041F0, GsysMouseState)
 #define g_MouseMoveTimeX RE_GLOBAL(0x00647D18, u32)
 #define g_MouseMoveTimeY RE_GLOBAL(0x00647D1C, u32)
 
@@ -48,7 +43,7 @@ static u32 PadKeys(const GsysJoystickState* joy)
     for (u32 i = 0; i < 8; i++)
         if (joy->buttons & ~PAD_RSTICK & g_JoyButtonMap[i].buttonMask)
             keys |= g_JoyButtonMap[i].menuKey;
-    if (joy->buttons & PAD_START) keys |= g_LoopMode == 5 ? MENUKEY_CANCEL : MENUKEY_START;
+    if (joy->buttons & PAD_START) keys |= g_LoopMode == LOOPMODE_PAUSED ? MENUKEY_CANCEL : MENUKEY_START;
     if (pov == PAD_UP) keys |= MENUKEY_PAD_UP;
     if (pov == PAD_DOWN) keys |= MENUKEY_PAD_DOWN;
     if (pov == PAD_LEFT) keys |= MENUKEY_PAD_LEFT;
@@ -121,7 +116,7 @@ RE_HOOK(0x0043E5A7, Input_ReadDevices);
 // 0043e4d2
 u32 __cdecl Input_ReadPlayer(u8 player)
 {
-    return g_InputLocked == 0 ? Input_ReadDevices(player) : 0;
+    return g_GameInfo.inputLocked == 0 ? Input_ReadDevices(player) : 0;
 }
 RE_HOOK(0x0043E4D2, Input_ReadPlayer);
 
@@ -158,7 +153,7 @@ void __cdecl Input_WaitRelease(u8 player)
 }
 RE_HOOK(0x0043E52A, Input_WaitRelease);
 
-// 0043e9a0: ids is a -1 terminated list (max 8) of speech sample ids; gap = seconds between samples.
+// 0043e9a0: ids is a -1 terminated list (at most SPEECH_MAX_QUEUE_LENGTH) of speech sample ids; gap = seconds between samples.
 SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume)
 {
     SpeechQueue* q = (SpeechQueue*)gsys_malloc(sizeof(SpeechQueue), 0);
@@ -172,13 +167,13 @@ SpeechQueue* __cdecl SpeechQueue_Create(s16* ids, f32 gap, u8 volume)
     q->fadingOut = 0;
     q->fade = 0.0f;
     Speech_SetGainScale(1.0f);
-    u16 n = 0;
-    while (ids[n] != -1) {
-        ((u16*)q->ids)[n] = (u16)ids[n];   // n == 8 spills into 'count', set right below (as the original)
-        n++;
-        FE_ASSERT(!(8 < n), "i <= SPEECH_MAX_QUEUE_LENGTH", "queue.c", 0x2d);
+    u16 i = 0;
+    while (ids[i] != -1) {
+        ((u16*)q->ids)[i] = (u16)ids[i];   // i == 8 spills into 'count', set right below (as the original)
+        i++;
+        FE_ASSERT(!(SPEECH_MAX_QUEUE_LENGTH < i), "i <= SPEECH_MAX_QUEUE_LENGTH", "queue.c", 0x2d);
     }
-    q->count = n;
+    q->count = i;
     return q;
 }
 RE_HOOK(0x0043E9A0, SpeechQueue_Create);
@@ -253,12 +248,12 @@ RE_HOOK(0x0043E969, Input_ReadAxisYImpl);
 // 0043e54b / 0043e579: stick axes for menus; 0 while input is locked
 f32 __cdecl Input_ReadAxisX(u8 player)
 {
-    return g_InputLocked ? 0.0f : Input_ReadAxisXImpl(player);
+    return g_GameInfo.inputLocked ? 0.0f : Input_ReadAxisXImpl(player);
 }
 RE_HOOK(0x0043E54B, Input_ReadAxisX);
 
 f32 __cdecl Input_ReadAxisY(u8 player)
 {
-    return g_InputLocked ? 0.0f : Input_ReadAxisYImpl(player);
+    return g_GameInfo.inputLocked ? 0.0f : Input_ReadAxisYImpl(player);
 }
 RE_HOOK(0x0043E579, Input_ReadAxisY);

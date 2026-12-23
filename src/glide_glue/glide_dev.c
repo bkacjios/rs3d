@@ -24,8 +24,6 @@ RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));
 RE_VAR(0x00796628, void*, g_hMainWnd);
 RE_VAR_DEF(0x0072E0CC, 0x4, GlideXfVertex *, g_glideXfVerts);
 RE_VAR_DEF(0x0072E0D0, 0x4, GrVertex *, g_glideVerts);
-#define g_halWidth          (*(u16*)RE_ADDR(0x007907E0))
-#define g_halHeight         (*(u16*)RE_ADDR(0x007907E2))
 
 // 00573d50: show the frame rendered last (vsync interval 1 with GLIDEF_VSYNC) and clear the swap-pending bit.
 void glide_SwapBuffers(void)
@@ -241,10 +239,10 @@ u8 __fastcall glide_LfbLock(u8 mode, HalFrameBufferInfo* out)
         return 0;
     g_glideLfbLockMode = mode;
     out->pixels = (u8*)info.lfbPtr + (s32)g_glideBorderTop * (s32)info.strideInBytes;
-    out->width = g_halWidth;
+    out->width = (u16)g_halWidth;
     out->pitch = info.strideInBytes;
-    out->height = g_halHeight;
-    out->type = 4;
+    out->height = (u16)g_halHeight;
+    out->flags = 4;
     out->bpp = 0x10;
     out->rShift = 0xb;
     out->rBits = 5;

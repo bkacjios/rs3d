@@ -1,4 +1,4 @@
-// Fett/source/*: shell lifetime (Fett_Shutdown), the screen object list and a few class slots.
+// Fett/source/*: shell lifetime (fett_module_terminate), the screen object list and a few class slots.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
@@ -44,17 +44,21 @@ RE_VAR(0x0070860C, void* *, g_bitmapSvc);
 RE_VAR(0x0070861C, void* *, g_videoSvc);
 RE_VAR(0x00708638, void* *, g_gameSvc);
 #define g_guiSvc RE_VIEW(void* *, g_fettGui)
+#define k_strLinkDebugName        RE_ARRAY(0x0060EBD4, char)   // "Text Links"
+#define k_strLinkDebugFullName    RE_ARRAY(0x0060EBE0, char)   // "SWEET text hyperlink System."
+#define k_strLinkDebugDescription RE_ARRAY(0x0060EC00, char)   // "This is the debugging interface for the SWEET text-hyperlink module."
+#define k_strLinkDebugEmpty       RE_ARRAY(0x00669A2C, char)   // ""
 RE_VAR(0x00708664, void* *, g_animSvc);
 
 // 004eac5e
-void __cdecl Fett_Shutdown(void)
+void __cdecl fett_module_terminate(void)
 {
     FettDb_Fn506146();
     FettDb_Shutdown();
     FettGui_Fn50841b();
     ((void(__cdecl *)(InsaneBitmap **))g_bitmapSvc[2])(&g_fettScreenBitmap);   // BITMAP service +8: free *pp and clear it
 }
-RE_HOOK(0x004EAC5E, Fett_Shutdown);
+RE_HOOK(0x004EAC5E, fett_module_terminate);
 
 // 004eb162: script native, copies the raw screen via VIDEO service +8.
 s32 __cdecl gra_BlitRawScreen(void)
@@ -67,10 +71,10 @@ RE_HOOK(0x004EB162, gra_BlitRawScreen);
 // 004ec2b4: feeds the sampled input and the clock to the object walk.
 s32 __cdecl Fett_InputToObjects(void)
 {
-    return FettObject_HandleInput(g_fettScreenBitmap, 0, RE_GLOBAL(0x00658E2C, s32), RE_GLOBAL(0x00658E30, s32),
-                                  RE_GLOBAL(0x00658E38, s32), RE_GLOBAL(0x00658E3C, s32),
-                                  RE_GLOBAL(0x00658E20, s32), RE_GLOBAL(0x00658DF4, s32),
-                                  &RE_GLOBAL(0x00658E00, s32));
+    return FettObject_HandleInput(g_fettScreenBitmap, 0, g_fettMouseX, g_fettMouseY,
+                                  g_fettMouseButtons, g_fettMousePrevButtons,
+                                  g_fettFrameTicks, g_fettEditor,
+                                  &g_fettCursorFlag);
 }
 RE_HOOK(0x004EC2B4, Fett_InputToObjects);
 
@@ -84,7 +88,7 @@ void __cdecl FettObject_DestroyAll(void)
 {
     while (OBJ_LIST_FIRST != OBJ_LIST_END)
         FettObject_Destroy(OBJ_LIST_FIRST);
-    RE_GLOBAL(0x00659984, s32) = 0;
+    g_fettObjectCount = 0;
 }
 RE_HOOK(0x004EC9B8, FettObject_DestroyAll);
 
@@ -93,7 +97,7 @@ RE_HOOK(0x004EC9B8, FettObject_DestroyAll);
 void __cdecl FettObject_Cleanup(void)
 {
     FettObject_DestroyAll();
-    for (s32 i = 0; i < RE_GLOBAL(0x00659988, s32); i++)
+    for (s32 i = 0; i < g_fettClassCount; i++)
         ((SvcFn)g_LecShare_slots[3])(g_fettClasses[i].vtbl);
 }
 RE_HOOK(0x004EC973, FettObject_Cleanup);
@@ -103,7 +107,7 @@ RE_HOOK(0x004EC973, FettObject_Cleanup);
 void __cdecl FettObject_SetHilite(FettObject *obj)
 {
     g_hilite = obj;
-    if (RE_GLOBAL(0x00659994, s32) == 0) {
+    if (g_fettReadingObjects == 0) {
         const char *name = g_hilite ? g_hilite->name : 0;
         ((SvcFn)g_gameSvc[10])(name);
     }
@@ -145,22 +149,22 @@ RE_HOOK(0x004F2225, FettObject_Fn4f2225);
 char *__cdecl FettLink_DebugDescribe(s32 what)
 {
     switch (what) {
-    case 0: return RE_ARRAY(0x0060EBD4, char);
-    case 1: return RE_ARRAY(0x0060EBE0, char);
-    case 2: return RE_ARRAY(0x0060EC00, char);
-    default: return RE_ARRAY(0x00669A2C, char);
+    case 0: return k_strLinkDebugName;
+    case 1: return k_strLinkDebugFullName;
+    case 2: return k_strLinkDebugDescription;
+    default: return k_strLinkDebugEmpty;
     }
 }
 RE_HOOK(0x004F265A, FettLink_DebugDescribe);
 
 // ---- classes ------------------------------------------------------------------------------------
-// 004f2beb: anim debug switch: 0/1 set, 2 toggles.
+// 004f2beb: hides (0), shows (1) or toggles (2) the "Debug Data" window.
 void __cdecl FettAnim_Fn4f2beb(u32 mode)
 {
     if (mode == 1 || mode == 0)
-        RE_GLOBAL(0x00669ADC, u32) = mode;
+        g_dbgShow = mode;
     else if (mode == 2)
-        RE_GLOBAL(0x00669ADC, u32) = (RE_GLOBAL(0x00669ADC, u32) == 0);
+        g_dbgShow = (g_dbgShow == 0);
 }
 RE_HOOK(0x004F2BEB, FettAnim_Fn4f2beb);
 
@@ -168,8 +172,8 @@ s32 __cdecl FettMapNode_Startup(void)   // 004f5c3d
 {
     LecList_Init(&g_mapNodeList);
     LecList_Init(&g_navmapList);
-    RE_GLOBAL(0x0066C564, s32) = 0;
-    RE_GLOBAL(0x0066C330, s32) = 0;
+    g_mapNodeCount = 0;
+    g_navMapCount = 0;
     return 0;
 }
 RE_HOOK(0x004F5C3D, FettMapNode_Startup);
@@ -180,7 +184,7 @@ char *__cdecl FettMapNode_Fn4f7538(const char *prompt)
 {
     s32 picked = 0;
     typedef s32(__cdecl * PickFn)(void *, const char *, s32, s32, s32 *, void *);
-    if (((PickFn)g_guiSvc[0x94 / 4])(0, prompt, RE_GLOBAL(0x0066C564, s32), 1, &picked, (void *)RE_CODE(0x004F7581)) == 0)
+    if (((PickFn)g_guiSvc[0x94 / 4])(0, prompt, g_mapNodeCount, 1, &picked, (void *)RE_CODE(0x004F7581)) == 0)
         return FettMapNode_Fn4f7581(picked);
     return 0;
 }

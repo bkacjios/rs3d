@@ -66,7 +66,7 @@ enum { kThreadSize = sizeof(ClamiThread), kFileThreadSize = 0x54C4 };
 s32 __cdecl Clami_Init(ClamiFunction *functions, s32 functionCount, ClamiConstant *constants,
                        s32 constantCount, ClamiSymtabVtbl *symtab);
 void __cdecl Clami_Term(void);
-s32 __cdecl Script_Preprocess(s32 code);
+s32 __cdecl code_include(s32 code);
 s32 __cdecl Script_Unpreprocess(s32 code);
 s32 __cdecl Script_CreateThread(s32 code, s32 parent, s32 start, s32 end, s32 owner);
 s32 __cdecl Script_GetLineCol(s32 code, s32 *col, s32 *line, const char *pos);
@@ -280,7 +280,7 @@ s32 __cdecl Script_CreateCode(const char *text, s32 symtab, const char *name, s3
         ClamiCode *code = g_scriptCode[id - 1];
         memcpy(code->text, text, size);
         code->flags = flags;
-        Script_Preprocess(id);
+        code_include(id);
     }
     return id;
 }
@@ -322,7 +322,7 @@ char *__cdecl Script_GetSource(s32 code)
     char *copy = g_scriptMemory->Alloc(g_scriptCode[code - 1]->textSize, kSrcFile, 0x4c8);
     if (copy)
         memcpy(copy, g_scriptCode[code - 1]->text, g_scriptCode[code - 1]->textSize);
-    Script_Preprocess(code);
+    code_include(code);
     return copy;
 }
 RE_HOOK(0x0051002C, Script_GetSource);
@@ -1051,7 +1051,7 @@ static char *Script_EditInclude(const char *path, void *f)
 }
 #endif
 
-// @ 0x0050f5d2  Script_Preprocess
+// @ 0x0050f5d2  code_include
 // Rewrites the source text of a code block in place so the parser needs no special cases:
 //  - "#define NAME value<newline>" becomes "#define NAME=value;" (the newline turns into ';').
 //  - "#include "file"" (or <file>) is replaced by the file's text, bracketed by the markers
@@ -1062,7 +1062,7 @@ static char *Script_EditInclude(const char *path, void *f)
 // Quirks kept: the name buffer is 200 bytes with no bound check; a text that ends inside a #define is
 // scanned on past its NUL; when Realloc fails the block pointer is already overwritten with NULL and the
 // scan carries on in the old memory.
-s32 __cdecl Script_Preprocess(s32 code)
+s32 __cdecl code_include(s32 code)
 {
     s32 idx = code - 1;
     char *text = g_scriptCode[idx]->text;
@@ -1164,10 +1164,10 @@ s32 __cdecl Script_Preprocess(s32 code)
         }
     }
 }
-RE_HOOK(0x0050F5D2, Script_Preprocess);
+RE_HOOK(0x0050F5D2, code_include);
 
 // @ 0x0050fbaa  Script_Unpreprocess
-// Inverse of Script_Preprocess: "#define NAME=value;" back to "#define NAME value<newline>", and each
+// Inverse of code_include: "#define NAME=value;" back to "#define NAME value<newline>", and each
 // "//$$INCLUDE:" ... matching "//$$ENDINC\r\n" span (nested spans are counted) back to the bare
 // "#include "file"" line, shrinking the block with Realloc. Returns 0.
 // Quirks kept: a failed Realloc leaves a NULL block pointer that the next line dereferences; an
@@ -1248,7 +1248,7 @@ static u32 GetBE32(void *f)
     return a << 24 | b << 16 | c << 8 | d;
 }
 
-// @ 0x0050e0b5  Script_ReadCode   (SCRIPT slot 5, "code_load")
+// @ 0x0050e0b5  code_load   (SCRIPT slot 5)
 // Reads one code block in text form from the line-oriented file f:
 //   CODE n name        followed by n lines of source
 //   FCODE name         then "FCSTART" ... source lines ... "FCEND" (the .SLB form)
@@ -1258,7 +1258,7 @@ static u32 GetBE32(void *f)
 // Difference: RE_FIXES starts the word buffer empty (the original's is stack garbage when the first line is blank).
 // Quirks kept: the file name and line buffers are 200 bytes with no bound check; in the XCODE case the
 // parameter f is overwritten by the opened file.
-s32 __cdecl Script_ReadCode(void *f, s32 symtab)
+s32 __cdecl code_load(void *f, s32 symtab)
 {
     char line[200 + 8];
 #ifdef RE_FIXES
@@ -1344,13 +1344,13 @@ s32 __cdecl Script_ReadCode(void *f, s32 symtab)
         g_scriptHost->Error("Unknown code type %s", word);
     }
     if (id != 0)
-        Script_Preprocess(id);
+        code_include(id);
     return id;
 }
-RE_HOOK(0x0050E0B5, Script_ReadCode);
+RE_HOOK(0x0050E0B5, code_load);
 
 // @ 0x0050e643  Script_WriteCode   (SCRIPT slot 6)
-// Writes a code block in the text form Script_ReadCode reads, each line prefixed by `indent` blanks:
+// Writes a code block in the text form code_load reads, each line prefixed by `indent` blanks:
 // "CODE n name" + n lines (fewer than 5 lines), "FCODE name" + FCSTART/FCEND frame (5 or more),
 // "XCODE name file" for a block loaded from a file, "CODE 0" for an empty slot. The text is
 // unpreprocessed for writing and preprocessed again. Original return value (eax): the Preprocess
@@ -1377,7 +1377,7 @@ void __cdecl Script_WriteCode(void *f, s32 code, s32 indent)
                 g_scriptFile->Printf(f, "%s\n", Script_GetLine(code, i));
             g_scriptFile->Printf(f, "%s   FCEND -------------------\n", pad);
         }
-        Script_Preprocess(code);
+        code_include(code);
     } else if (code != 0 && c->xcodeFile[0] != '\0') {
         g_scriptFile->Printf(f, "%sXCODE %s %s\n", pad, c->xcodeFile, c->name);
     } else {
@@ -1561,7 +1561,7 @@ RE_VAR_DATA(0x00632CE0, 0x10, void *[4], g_scriptLecModule,
 RE_VAR_DATA(0x00632CF0, 0x44, void *[17], g_scriptInterface,
 {
     (void*)Script_Reset, (void*)Script_CreateCode, (void*)Script_FreeCode, (void*)Script_Save, (void*)Script_Load,
-    (void*)Script_ReadCode, (void*)Script_WriteCode, (void*)Script_GetSource, (void*)Script_IsCodeRunning,
+    (void*)code_load, (void*)Script_WriteCode, (void*)Script_GetSource, (void*)Script_IsCodeRunning,
     (void*)Script_StartThread, (void*)Script_StopThreads, (void*)Script_IsOwnerRunning, (void*)Script_RunThreads,
     (void*)Script_GetFunctionCount, (void*)Script_GetFunction, (void*)Script_GetConstantCount,
     (void*)Script_GetConstant,

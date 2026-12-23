@@ -85,7 +85,7 @@ void __cdecl Interceptor_FireLasers(InterceptorVars* vars, u32 gun)
         if (vars->aimId != -1)
             Laser_TurnToward(&shot, &vars->aimPos, 0.8f);
     }
-    Weapon_Fire(2, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9938))), 1, 12.5f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER_GREEN, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9938))), 1, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     sndAddEmitter(NULL, &shot.pos, &cv->body.vel, 15.0f, 0.2f, 0, 0xb, 0x6e, 0x3c);
 }
@@ -123,7 +123,7 @@ static const CraftTuning kInterceptorTuning = {
 // 0x00417d30: TIE Interceptor setup: tuning, shields 50, throttle 2.25 .. 4.5 (cruise 3.375).
 void __cdecl Interceptor_Init(InterceptorVars* vars, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 6, 50);
+    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, CRAFT_TIE, 50);
     Craft_ApplyTuning(cv, &kInterceptorTuning, true);
     vars->speedScale = 1.0f;
     Ctrl_SetActionHeldTime(vars->player, ACT_BOOST, 0);

@@ -57,9 +57,9 @@ static void run(Api*a,int sd){ rs=sd*31+7; h_rs=sd; H=1; matn=0; mutate=sd>2; ms
   for(int i=0;i<6;i++){ f32 p[3]={frnd(g_TrigGridX-20,g_TrigGridMaxX+20),0,frnd(g_TrigGridZ-20,g_TrigGridMaxZ+20)}; a->trig(p); }
   GameObj*o=h_malloc(64*sizeof*o,0); u8*mem=h_malloc(64*128,0); memset(o,0,64*sizeof*o); int n=0; f32*dt=h_malloc(4,0); u32*dm=h_malloc(64,0); ObjHitMsg*hit=h_malloc(sizeof*hit,0);
   for(u32 i=0;i<f->numActors&&n<64;i++){ ObjectActor*act=f->actors.ptr[i].ptr; if(act->flags&2||rnd()%4==0&&f->numActors>80)continue; if(act->model&&(u32)act->model<0x400000)continue; if(!act->model)continue;
-    o[n].mem=mem+n*128; o[n].id=n+50; s32 q=a->h(&o[n],1,act); mix32(q); if(q)n++; else nnoinst++; }
+    o[n].data=mem+n*128; o[n].id=n+50; s32 q=a->h(&o[n],1,act); mix32(q); if(q)n++; else nnoinst++; }
   nobj=n;
-  for(int s=0;s<60;s++){ if(s%25==0&&n){ f32*p=(f32*)(o[rnd()%n].mem+8); for(int k=0;k<3;k++)viewer[k]=p[k]+frnd(-20,20); if(s==25)viewer[0]+=5000; }
+  for(int s=0;s<60;s++){ if(s%25==0&&n){ f32*p=(f32*)(o[rnd()%n].data+8); for(int k=0;k<3;k++)viewer[k]=p[k]+frnd(-20,20); if(s==25)viewer[0]+=5000; }
     for(int i=0;i<n;i++){ if(o[i].id==0xffff)continue; void*d; int m=rnd()%12; *dt=frnd(0.01f,0.1f); dm[0]=rnd(); hit->sourceId=rnd()%3?rnd():-1;
       s16 msg=m<8?3:m<10?4:m<11?5:6; d=msg==3?(void*)dt:msg==4?(void*)dm:(void*)hit; long dd=ndel; mix32(a->h(&o[i],msg,d)); mix32(hit->sourceId); if(dd!=ndel||rnd()%200==0)mix32(a->h(&o[i],2,NULL)); } }
 }

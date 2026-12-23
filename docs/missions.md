@@ -2,7 +2,7 @@
 
 ## Script table
 
-`0x005E8738` holds 20 entries of 16 bytes, one per level index (`g_CurrentLevel`): `{init, start, end, update}`
+`0x005E8738` holds 20 entries of 16 bytes, one per level index (`g_CurrentLevelId`): `{init, start, end, update}`
 (`MissionScript` in `types/40_mission.h`). `Level_CallInit/Start/End/Update` (0x0040AB20/33/46/59) dispatch through it.
 
 | index | level | | index | level |

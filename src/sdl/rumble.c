@@ -21,7 +21,6 @@ typedef float f32;
 
 #include "sdl/input.h"
 
-#define g_FFDisabled RE_GLOBAL(0x007ACFA8, u8)   // gsys/cifr.c: force feedback off (the options, or no stick)
 
 enum { EFFECTS = 19, RESEND_MS = 100, HOLD_MS = 250 };
 

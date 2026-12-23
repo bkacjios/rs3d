@@ -1,6 +1,7 @@
 // PC_force/PC_cifr.c: Immersion IFC project wrapper (Cifr_*) and the game's force
 // feedback effect table (FF_*). Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
+#include "main/game.h"
 #include "gsys/base.h"
 #include "gsys/input.h"
 #include "main/game_flags.h"
@@ -10,7 +11,6 @@
 #include "sdl/input.h"
 #endif
 
-#define g_FFDisabled     RE_GLOBAL(0x007ACFA8, u8)
 RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
 RE_VAR(0x00653130, void *, g_CifrDevice);  // IDirectInputDevice2 of joystick 0
 RE_VAR_DEF(0x00653130, 0x4, void *, g_CifrDevice);
@@ -22,8 +22,6 @@ RE_VAR_DEF(0x00653158, 0x900, CifrProject, g_CifrProject);
 #define g_CifrLoadedSet  RE_GLOBAL(0x006090E0, u8)            // 9 = none
 RE_VAR(0x00608F58, const char*[20], g_CifrEffectNames);  // 19 names
 #define g_CifrGroupEnds  RE_ARRAY(0x00608FA8, s32)            // 6 entries
-#define g_GameFlags      RE_GLOBAL(0x00704240, u32)
-#define g_CtrlRumble     RE_ARRAY(0x007068C0, f32)            // [0] left/primary, [1] right/secondary
 // IFC (IFORCE2.DLL) imports, called through the IAT.
 typedef void** (__stdcall *IfCreateEffectsFn)(void* project, const char* name, void* effect);
 typedef u8     (__stdcall *IfReleaseEffectsFn)(void* project, void** effects);
@@ -147,7 +145,7 @@ u8 __cdecl Cifr_CreateEffect(CifrEffect* e, const char* name, void* project)
             u32 size = e->typeParamsSize;
             Cifr_InitEffectParams(e);
             if ((s32)size < 1)
-                CRT_assertfail(((const char*)(RE_ADDR(0x00608F08))), ((const char*)(RE_ADDR(0x00608ED4))), 0xcd);
+                CRT_assertfail("size > 0", "D:\\Scoundrel\\Code\\RoguePC\\src\\PC_force\\PC_cifr.c", 0xcd);
             e->typeParams = gsys_malloc(size, 0);
             e->typeParamsSize = size;
             e->typeParamsPtr = e->typeParams;
@@ -351,17 +349,17 @@ void* __cdecl Cifr_GetTypeParams(CifrEffect* e)
 RE_HOOK(0x004DDED0, Cifr_GetTypeParams);
 
 // 004ddefa: replace the type specific parameter block (only the first DI effect is updated).
-u8 __cdecl Cifr_SetTypeParams(CifrEffect* e, u32 size, const void* params, u8 noRestart)
+u8 __cdecl Cifr_SetTypeParams(CifrEffect* e, u32 dwSize, const void* params, u8 noRestart)
 {
     if (g_FFDisabled != 0 || e->effects == NULL)
         return 0;
     u32 start = noRestart == 0 ? 0x40000000 : 0x20000000;
     gsys_free(e->typeParams);
-    if (size == 0)
-        CRT_assertfail(((const char*)(RE_ADDR(0x00608F48))), ((const char*)(RE_ADDR(0x00608F14))), 0x1f8);
-    e->typeParams = gsys_malloc(size, 0);
-    memcpy(e->typeParams, params, size);
-    e->typeParamsSize = size;
+    if (dwSize == 0)
+        CRT_assertfail("dwSize > 0", "D:\\Scoundrel\\Code\\RoguePC\\src\\PC_force\\PC_cifr.c", 0x1f8);
+    e->typeParams = gsys_malloc(dwSize, 0);
+    memcpy(e->typeParams, params, dwSize);
+    e->typeParamsSize = dwSize;
     e->typeParamsPtr = e->typeParams;
     void* fx = *e->effects;
     return ((EffSetParamsFn)(VT(fx, 0x18)))(fx, &e->diSize, start | 0x100) < 0 ? 0 : 1;
@@ -454,9 +452,6 @@ RE_HOOK(0x004DE0E0, Cifr_LoadEffectSet);
 
 // Joystick axis clamp windows set by FF_ApplyStickRumble (floats at 006090e4..00609100).
 #define g_StickWin       RE_ARRAY(0x006090E4, f32)   // [0..3] x: A,B (hard), C,D (soft); [4..7] y: E,F,G,H
-#define g_OptIdfEnabled  RE_GLOBAL(0x005F8874, u8)
-#define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
-#define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
 #define g_RumbleLast     RE_ARRAY(0x00653138, f32)   // [0],[1] last rumble value seen per motor
 
 // clamp(cur, lo, hi) exactly as the original: cur < lo ? lo : (cur <= hi ? cur : hi)
@@ -471,7 +466,7 @@ static f32 ClampWin(s16 cur, f32 lo, f32 hi)
 // mode 1 = right-hand effect window, 2 = left-hand; mask bit0/bit1 = motor that just started.
 void __cdecl FF_ApplyStickRumble(u32 mask, s32 mode)
 {
-    if (g_FFDisabled != 0 || g_OptIdfEnabled == 0 || (g_GameFlags & GAMEF_DEMO) || (g_GameFlags & 0x40))
+    if (g_FFDisabled != 0 || g_OptIdfEnabled == 0 || (g_GameInfo.flags & GAMEF_DEMO) || (g_GameInfo.flags & GAMEF_UNK_40))
         return;
     if (g_CifrLoadedSet < 9 && mode > -1) {
         const s32* t = ((const s32*)(RE_ADDR(0x00608FC0) + (u32)g_CifrLoadedSet * 0x20));
@@ -516,7 +511,7 @@ RE_HOOK(0x004DE6DE, FF_ApplyStickRumble);
 u8 __cdecl FF_PlayEffect(u32 effectId, s32 gain, s32 direction, s32 durationMs, u8 rumbleMask)
 {
     CifrEffect* e = &g_CifrProject.slots[Cifr_FindSlot(effectId)];
-    if (g_FFDisabled != 0 || (g_GameFlags & GAMEF_DEMO) || (g_GameFlags & 0x40))
+    if (g_FFDisabled != 0 || (g_GameInfo.flags & GAMEF_DEMO) || (g_GameInfo.flags & GAMEF_UNK_40))
         return 1;                                        // skipped during demo/attract
 #ifdef RE_SDL
     (void)e, (void)direction, (void)rumbleMask;

@@ -13,21 +13,8 @@ RE_VAR(0x00796620, HINSTANCE, g_hInstance);
 RE_VAR(0x00796624, char *, g_CmdLine);
 RE_VAR_DEF(0x00796624, 0x4, char *, g_CmdLine);
 RE_VAR(0x00796628, void *, g_hMainWnd);
-#define g_LogWindowId        RE_GLOBAL(0x0079662C, u16)
-#define g_OsMinorVersion     RE_GLOBAL(0x00796630, u32)
-#define g_OsMajorVersion     RE_GLOBAL(0x00796634, u32)
-#define g_OsBuild            RE_GLOBAL(0x00796638, u32)
-#define g_NumProcessors      RE_GLOBAL(0x00796644, u32)
-#define g_OsType             RE_GLOBAL(0x0079664C, u8)   // 0 Win95, 1 Win98, 2 NT
-#define g_CpuType            RE_GLOBAL(0x0079664D, u8)   // 0 386, 1 486, 2 Pentium
-#define g_CpuMHz             RE_GLOBAL(0x0079664E, u16)
-#define g_AppActive          RE_GLOBAL(0x00796650, u8)
-#define g_LogWindowEnabled   RE_GLOBAL(0x00796651, u8)
-#define g_LogFileEnabled     RE_GLOBAL(0x00796652, u8)
 RE_VAR(0x007905C8, AppDescriptor *, g_AppDesc);
 RE_VAR_DEF(0x007905C8, 0x4, AppDescriptor *, g_AppDesc);
-#define g_halDriverType      RE_GLOBAL(0x00790830, u8)   // 0 Glide, 1/2 D3D, 0xff none yet
-#define g_SoundInitialized   RE_GLOBAL(0x006DF510, u8)
 #define g_MessageLoopRunning RE_GLOBAL(0x006DF520, u8)
 #define g_AppWasDeactivated  RE_GLOBAL(0x006DFB98, u8)
 #ifdef RE_MODERN_RENDERER

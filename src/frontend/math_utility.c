@@ -2,7 +2,6 @@
 // D:\Scoundrel\Code\RoguePC\src\frontend\math_utility.c.
 #include "frontend/common.h"
 
-#define g_FrontendFlag65 RE_GLOBAL(0x00704965, u8)
 
 // 0043d2f8: unlock cheats from the medal table (19 missions, 0 none .. 3 gold):
 // cheatFlags 0x200000/0x400000/0x800000 = all of missions 1-16 at bronze/silver/gold;
@@ -199,7 +198,7 @@ u8 __cdecl Frustum_TestBox(HalView* view, HalMatrix* m, f32* min, f32* max, s8 s
                 return 1;
         }
 #ifdef RE_ENHANCEMENTS
-        c[i].x = c[i].x * (1.7777778f / RE_GLOBAL(0x007907e8, f32));   // g_halAspect: wide screens show more to the sides
+        c[i].x = c[i].x * (1.7777778f / g_halAspect);   // g_halAspect: wide screens show more to the sides
 #else
         c[i].x = c[i].x * 1.3333334f;
 #endif

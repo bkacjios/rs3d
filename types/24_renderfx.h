@@ -2,7 +2,7 @@
  * Needs 21_hal.h (HalNode, HalObject, HalSprite, HalTexLock). */
 
 /* ---------------- AnimSystem.c ---------------- */
-/* g_animHandles @0064ab18 [16] : cache of loaded animation resources by name */
+/* anim_Handles @0064ab18 [16] : cache of loaded animation resources by name */
 typedef struct AnimSystemHandle {
     void *asys_Handle;          /* +0x00 resource data (gsys_malloc'd, relocated by 00583b00) */
     char  name[32];             /* +0x04 resource path, strlen < 32 */

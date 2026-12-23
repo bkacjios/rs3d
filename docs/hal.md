@@ -40,7 +40,7 @@ hal_GetFrameTiming(&t)           0056a0f0  seconds (rdtsc based)
    `DDERR_SURFACELOST` it restores the surfaces. Glide calls `grBufferSwap`.
 4. It frees the DL chains queued by `hal_UncacheObject`, then updates the timing stopwatches.
 
-Threading: `g_halRenderSemaphore` (006d0224) is held while the DL is built and executed
+Threading: `hal_render_semaphore` (006d0224) is held while the DL is built and executed
 (`hal_RenderLock` / `hal_RenderUnlock`). A 10 ms multimedia timer (`hal_HookInit`, 0057c780)
 calls up to 8 registered `HalHookFn` (`hal_AddHook` / `hal_RemoveHook`) on another thread.
 The game uses these hooks for input and audio polling. `hal_LockFrameBuffer` is serialised by
@@ -283,10 +283,10 @@ emitters), `hal_scene.c` (hal_DrawObject / hal_DrawNodeList / hal_CompileObject)
 
 - **Timer thread** (`hal_hook.c`): `hal_HookInit` starts a 10 ms periodic multimedia timer. Each tick
   takes `g_halHookSemaphore`, calls every non-NULL `g_halHooks[0..7]`, releases it. Shutdown sets
-  `g_halHookQuitEvent`; the next tick closes the semaphore, kills the timer, `timeEndPeriod(10)`, and
-  sets `g_halHookDoneEvent`, which `hal_HookShutdown` waits for. A Vulkan backend does not need any of it
+  `hal_hookquit_event`; the next tick closes the semaphore, kills the timer, `timeEndPeriod(10)`, and
+  sets `hal_hookdone_event`, which `hal_HookShutdown` waits for. A Vulkan backend does not need any of it
   unless the game still registers hooks.
-- **Materials**: slot flags 0 = free, bit0 = textured. `hal_MaterialCreate(idx, tmpl, tex, reset, reuseTex)`
+- **Materials**: slot flags 0 = free, bit0 = textured. `hal_MaterialCreate(idx, newmat, texinfo, reset, reuseTex)`
   (5 args: reset restores defaults flags=2 scale 1.0; reuseTex passes the old texture handle so the backend
   replaces the texture in place). `hal_MaterialReload` keeps the texture when size matches (the flag check
   `hal_TexCheckFlags` always succeeds). `hal_MaterialFree` frees the backend texture only when no other

@@ -70,16 +70,16 @@ typedef struct CloudVars {
     HalMesh    meshes[CLOUD_SHAPES];    // +0x1fd8
     CloudQuad  quads[CLOUD_SHAPES];     // +0x20b8
     u8         unk_22e8[0x25c];
-    u16*       materials;               // +0x2544 "c_mat"
+    u16*       c_mat;                   // +0x2544
     u8         unk_2548[CLOUD_NODES];   // all 0xff; not read again
     u8         freeNodes[CLOUD_NODES];  // +0x257a 0, 1, 2...; not read again
     u8         numFree;                 // +0x25ac 49; not read again
     CloudLayer layers[CLOUD_LAYERS];    // +0x25b0
 } CloudVars;
-_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(CloudVars, materials) == 0x2544), "CloudVars.materials");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(CloudVars, c_mat) == 0x2544), "CloudVars.materials");
 _Static_assert(sizeof(void*) != 4 || (sizeof(CloudVars) == 0x2690), "CloudVars");
 
-// Sky object variables (GameObj.mem, its own allocation).
+// Sky object variables (GameObj.data, its own allocation).
 typedef struct SkyVars {
     u32        unk_00;          // +0x000 0
     f32        domeScale;       // +0x004 set each frame
@@ -87,7 +87,7 @@ typedef struct SkyVars {
     f32        heightDiv;       // +0x00c
     f32        horizonY;        // +0x010 largest y and x of the dome's quads, model units
     f32        horizonR;        // +0x014
-    ModelInst* dome;            // +0x018 "sky" single instance; node.objects = the visible segments
+    ModelInst* inst;            // +0x018 "sky" single instance; node.objects = the visible segments
     HalObject  seg[SKY_SEGS];   // +0x01c
     HalMesh    mesh[SKY_SEGS];  // +0x45c of seg
     SkyQuad    strips[SKY_STRIPS];      // +0x55c fog coloured quads that continue the dome
@@ -105,9 +105,7 @@ _Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SkyVars, stripVerts) ==
 _Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SkyVars, moons) == 0xd54), "SkyVars.moons");
 _Static_assert(sizeof(void*) != 4 || (sizeof(SkyVars) == 0xd94), "SkyVars");
 
-#define g_LightDir          (g_WorldMap.sun[0]->pos)      // level light direction
-#define g_GameLevel         RE_GLOBAL(0x00704220, u8)     // g_GameInfo.level
-#define g_MedalCutscene     RE_GLOBAL(0x0070426C, u8)     // frontend: medal ceremony
+#define g_LightDir          (world_hmap.sun[0]->pos)      // level light direction
 #define kCloudVerts         RE_ARRAY(0x00602210, SkyVert) // 1x1 quad in the x/z plane
 #define kCloudTilt          RE_ARRAY(0x00602230, f32)     // [4] 5, -5, 21, -21 degrees
 
@@ -170,8 +168,8 @@ void __cdecl Sky_LoadClouds(SkyVars* sv)
     sv->clouds = cv;
     if (cv == NULL)
         Assert_Fail("cv != NULL", SKY_C, 0x78);
-    cv->materials = sky_TextureLoadSet("gnrc_stuff/tl_clouds", NULL, NULL, 0, 0);
-    if (cv->materials == NULL)
+    cv->c_mat = sky_TextureLoadSet("gnrc_stuff/tl_clouds", NULL, NULL, 0, 0);
+    if (cv->c_mat == NULL)
         Assert_Fail("cv->c_mat != NULL", SKY_C, 0x7a);
 
     for (s32 i = 0; i < CLOUD_NODES; i++) {
@@ -218,7 +216,7 @@ void __cdecl Sky_LoadClouds(SkyVars* sv)
 
         q->word1 = 0x0a0c9005;
         q->flags = HALPOLY_TRANSLUCENT | HALPOLY_TEXTURED | HALPOLY_QUAD | HALPOLY_ONE_SIDED;
-        q->material = (u32)cv->materials[i % 7] << 16;
+        q->material = (u32)cv->c_mat[i % 7] << 16;
         q->v[0] = 0;
         q->v[3] = 1;
         q->v[2] = 2;
@@ -396,8 +394,10 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
 {
     s32 maxY = -20000;
     s32 maxX = -20000;
-    u32 domeFlags = sky_LevelDomeFlags() | 0x003d0008;
-    u32 stripFlags = sky_LevelStripFlags() | 0x003d0008;
+    u32 domeFlags = sky_LevelDomeFlags() | HALOBJ_CACHE | HALOBJ_NOFOG | HALOBJ_NOZWRITE | HALOBJ_FIXEDDEPTH |
+                    HALOBJ_UNLIT | HALOBJ_UNK_200000;
+    u32 stripFlags = sky_LevelStripFlags() | HALOBJ_CACHE | HALOBJ_NOFOG | HALOBJ_NOZWRITE | HALOBJ_FIXEDDEPTH |
+                    HALOBJ_UNLIT | HALOBJ_UNK_200000;
     u32 horizonColor;
     sky_LevelHorizonColor(&horizonColor);
     ModelDef* def = sky_ModelFindPooledDef("sky");
@@ -406,11 +406,11 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
     SkyVert* verts = model->verts;
     sky_MaterialFind("sky_horizon");
 
-    u16* faces[SKY_SEGS];       // "pie_faces": byte offsets of the segment's polygons
+    u16* pie_faces[SKY_SEGS];   // byte offsets of the segment's polygons
     u16 count[SKY_SEGS];
     for (s32 i = 0; i < SKY_SEGS; i++) {
-        faces[i] = gsys_malloc(mesh->numPolys * 2, 0);
-        if (faces[i] == NULL)
+        pie_faces[i] = gsys_malloc(mesh->numPolys * 2, 0);
+        if (pie_faces[i] == NULL)
             Assert_Fail("pie_faces[i] != NULL", SKY_C, 0x182);
         count[i] = 0;
     }
@@ -442,12 +442,12 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
         s16 x = (s16)(v0->x + (v1->x + v2->x - v0->x * 2) / 2);
         s16 z = (s16)(v0->z + (v1->z + v2->z - v0->z * 2) / 2);
         s32 slice = Ftol(Math_Atan2(x, z) / 0.7853982f) & 7;    // pi / 4
-        faces[slice][count[slice]] = ofs;
+        pie_faces[slice][count[slice]] = ofs;
         count[slice]++;
         if ((poly[0] & POLY_QUAD) && numStrips < SKY_STRIPS) {
             for (s32 k = 0; k < 4; k++) {
                 if (crt_abs(maxY - verts[idx[k]].y) < 10) {
-                    faces[slice + 8][count[slice + 8]] = ofs;
+                    pie_faces[slice + 8][count[slice + 8]] = ofs;
                     count[slice + 8]++;
                     numStrips++;
                     break;
@@ -458,10 +458,10 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
         poly = (u32*)((u8*)poly + PolySize(poly));
     }
 
-    u8* copy = gsys_malloc(ofs, 0);
-    if (copy == NULL)
+    u8* nf = gsys_malloc(ofs, 0);
+    if (nf == NULL)
         Assert_Fail("nf != NULL", SKY_C, 0x1bf);
-    hal_MemCopy(copy, mesh->polys, ofs);
+    hal_MemCopy(nf, mesh->polys, ofs);
     u16 stripDepth = (u16)sky_LevelStripDepth();
 
     s32 n = 0;
@@ -478,7 +478,7 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
         InitMesh(&sv->mesh[i], poly, count[i]);
         if (i < SKY_SECTORS) {
             for (s32 j = 0; j < count[i]; j++) {
-                u32* src = (u32*)(copy + faces[i][j]);
+                u32* src = (u32*)(nf + pie_faces[i][j]);
                 hal_MemCopy(poly, src, PolySize(src));
                 poly = (u32*)((u8*)poly + PolySize(poly));
             }
@@ -486,13 +486,13 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
         }
         sv->mesh[i].polys = (u32*)&sv->strips[n];
         seg->verts = sv->stripVerts[n];
-        if (g_CurrentLevel == 10) {
+        if (g_CurrentLevelId == LEVEL_TALORAAN) {
             sv->mesh[i].numPolys = 0;
             continue;
         }
         s32 j;
         for (j = 0; j < count[i]; j++, n++) {
-            u16* idx = PolyVerts((u32*)(copy + faces[i][j]));
+            u16* idx = PolyVerts((u32*)(nf + pie_faces[i][j]));
             SkyQuad* q = &sv->strips[n];
             SkyVert* v = sv->stripVerts[n];
             q->word1 = 0x090c5000;
@@ -520,9 +520,9 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
         }
         seg->numVerts = (u32)j * 4;
     }
-    gsys_free(copy);
+    gsys_free(nf);
     for (s32 i = 0; i < SKY_SEGS; i++)
-        gsys_free(faces[i]);
+        gsys_free(pie_faces[i]);
 }
 RE_HOOK(0x004CDF16, Sky_BuildDome);
 
@@ -571,7 +571,7 @@ void __cdecl Sky_SunAngle(ObjFrame* cam, SkyVars* sv)
         sv->seg[k + 8].prev = &sv->seg[k];
         sv->seg[k + 8].next = (i == last) ? NULL : &sv->seg[(i + 1) & 7];
     }
-    sv->dome->nodes[0].objects = &sv->seg[first & 7];
+    sv->inst->nodes[0].objects = &sv->seg[first & 7];
 }
 RE_HOOK(0x004CE8D0, Sky_SunAngle);
 
@@ -639,13 +639,13 @@ void __cdecl Sky_AddClearRects(DrawMsgArgs* msg, SkyVars* sv, ObjFrame* cam)
     for (s32 i = 0; i < 3; i++) {
         HalMatrix m;
         hal_MtxSetRotY(&m, i == 0 ? -25.0f : i == 2 ? 25.0f : 0.0f);
-        HalVec3* pos = &InstNode(sv->dome)->local.t;
+        HalVec3* pos = &InstNode(sv->inst)->local.t;
         sky_MtxAddTranslation(&m, pos->x, pos->y, pos->z);
         HalVec3 world, v;
         hal_MtxTransformPoint(&m, &dir, &world);
         hal_MtxTransformPoint(viewMtx, &world, &v);
 #ifdef RE_ENHANCEMENTS
-        p[i].x = v.x * zoom / v.z / RE_GLOBAL(0x007907e8, f32);   // g_halAspect
+        p[i].x = v.x * zoom / v.z / g_halAspect;   // g_halAspect
 #else
         p[i].x = v.x * zoom / v.z * 0.75f;
 #endif
@@ -715,20 +715,20 @@ static void Sky_AddMoon(SkyVars* sv, s32 i, const char* name, const char* expr, 
 static void Sky_Create(GameObj* obj)
 {
     SkyVars* sv = gsys_malloc(sizeof(SkyVars), 0);
-    obj->mem = sv;
+    obj->data = sv;
     if (sv == NULL)
         Assert_Fail("sv != NULL", SKY_C, 0x332);
 
     // Sky model of the level: "level/sky_0".."sky_9", "sky_a"...; some levels share one.
-    s32 level = g_GameLevel;
-    if (g_InFrontend && level == 0x13)
-        level = 0;
+    s32 level = g_GameInfo.level;
+    if (g_InFrontend && level == LEVEL_TEST)
+        level = LEVEL_MOS_EISLEY;
     if (g_InFrontend && g_MedalCutscene)
-        level = 0x11;
+        level = LEVEL_BONUS_2;
     switch (level) {
-    case 9:    level = 8; break;
-    case 0x10: level = 0; break;
-    case 0x11: level = 5; break;
+    case LEVEL_KESSEL_2:    level = LEVEL_KESSEL_1; break;
+    case LEVEL_BONUS_1: level = LEVEL_MOS_EISLEY; break;
+    case LEVEL_BONUS_2: level = LEVEL_JADE_MOON; break;
     }
     char name[48];
     sky_sprintf(name, "level/sky_%c", level < 10 ? level + '0' : level + 'a' - 10);
@@ -736,13 +736,13 @@ static void Sky_Create(GameObj* obj)
     {   // Not original: a level with no sky of its own (the test level, 0x13) has Mos Eisley's, as the front end gives it.
         char hmt[56];
         sky_sprintf(hmt, "%s_HMT", name);
-        if (sky_ResourceExists(RE_GLOBAL(0x007051F0, s32), hmt) != 1)   // g_LevelResGroup
+        if (sky_ResourceExists(g_LevelResGroup, hmt) != 1)
             sky_sprintf(name, "level/sky_0");
     }
 #endif
     sky_ModelLoadPackage(name, NULL, 0, 0);
-    sv->dome = sky_ModelCreateInst("sky");
-    if (sv->dome == NULL)
+    sv->inst = sky_ModelCreateInst("sky");
+    if (sv->inst == NULL)
         Assert_Fail("sv->inst != NULL", SKY_C, 0x34b);
     Sky_BuildDome(sv);
 
@@ -756,37 +756,37 @@ static void Sky_Create(GameObj* obj)
     sv->unk_00 = 0;
     sv->numMoons = 0;
     sv->clouds = NULL;
-    switch (g_CurrentLevel) {
-    case 10:
+    switch ((s32)g_CurrentLevelId) {
+    case LEVEL_TALORAAN:
         Sky_LoadClouds(sv);
         break;
-    case 5:
+    case LEVEL_JADE_MOON:
         sky_ModelLoadPackage("gnrc_stuff/jade_moon", NULL, 0, 0);
         Sky_AddMoon(sv, 0, "jade_moon", "sv->moons[0] != NULL", 0x36e);
         Sky_SetupSun(&sv->moonDir[0], 2.0f, 0.0f, 0.0f, 13.0f);
         sv->moonScale[0] = 2.0f;
-        sky_ModelSetDrawFlags(sv->moons[0], NULL, 0x00470000, 0);
+        sky_ModelSetDrawFlags(sv->moons[0], NULL, HALOBJ_NOFOG | HALOBJ_NOZTEST | HALOBJ_NOZWRITE | HALOBJ_QUALITY(1), 0);
         sv->numMoons = 1;
         break;
-    case 0:
-    case 0x10:
+    case LEVEL_MOS_EISLEY:
+    case LEVEL_BONUS_1:
         sky_ModelLoadPackage("gnrc_stuff/tat_sun", NULL, 0, 0);
         Sky_AddMoon(sv, 0, "tat_sun", "sv->moons[0] != NULL", 0x379);
         Sky_SetupSun(&sv->moonDir[0], 1.8f, 0.0f, 0.0f, 0.0f);
         sv->moonScale[0] = 1.4f;
-        sky_ModelSetDrawFlags(sv->moons[0], NULL, 0x09070000, 0);
+        sky_ModelSetDrawFlags(sv->moons[0], NULL, HALOBJ_NOFOG | HALOBJ_NOZTEST | HALOBJ_NOZWRITE | HALOBJ_QUALITY_BOTH(4), 0);
         Sky_AddMoon(sv, 1, "tat_sun2", "sv->moons[1] != NULL", 0x37f);
         Sky_SetupSun(&sv->moonDir[1], 1.8f, -10.0f, 15.0f, 0.0f);
         sv->moonScale[1] = 1.5f;
-        sky_ModelSetDrawFlags(sv->moons[1], NULL, 0x09070000, 0);
+        sky_ModelSetDrawFlags(sv->moons[1], NULL, HALOBJ_NOFOG | HALOBJ_NOZTEST | HALOBJ_NOZWRITE | HALOBJ_QUALITY_BOTH(4), 0);
         sv->numMoons = 2;
         break;
-    case 1:
+    case LEVEL_BARKHESH:
         sky_ModelLoadPackage("gnrc_stuff/bark_moon", NULL, 0, 0);
         Sky_AddMoon(sv, 0, "moon", "sv->moons[0] != NULL", 0x389);
         Sky_SetupSun(&sv->moonDir[0], 1.8f, 5.0f, 30.0f, 0.0f);
         sv->moonScale[0] = 1.0f;
-        sky_ModelSetDrawFlags(sv->moons[0], NULL, 0x00070000, 0);
+        sky_ModelSetDrawFlags(sv->moons[0], NULL, HALOBJ_NOFOG | HALOBJ_NOZTEST | HALOBJ_NOZWRITE, 0);
         sv->numMoons = 1;
         break;
     }
@@ -798,7 +798,7 @@ static void Sky_Draw(SkyVars* sv, DrawMsgArgs* msg)
 {
     ObjFrame cam;
     sky_FrameFromMatrix(&cam, &g_ViewCamera->view);
-    if (sv->dome == NULL)
+    if (sv->inst == NULL)
         return;
     sv->domeScale = DOME_SCALE;
     for (s32 i = 0; i < SKY_SEGS; i++)
@@ -819,7 +819,7 @@ static void Sky_Draw(SkyVars* sv, DrawMsgArgs* msg)
         moon.fwd.x = -(moon.pos.x - cam.pos.x);
         moon.fwd.y = -(moon.pos.y - cam.pos.y);
         moon.fwd.z = -(moon.pos.z - cam.pos.z);
-        if (g_CurrentLevel == 0) {
+        if (g_CurrentLevelId == LEVEL_MOS_EISLEY) {
             moon.up = cam.up;   // Tatooine's suns stay upright on the screen
         } else {
             moon.up.x = 0.0f;
@@ -833,7 +833,7 @@ static void Sky_Draw(SkyVars* sv, DrawMsgArgs* msg)
     if (sv->clouds != NULL)
         Sky_DrawClouds(msg->drawList[VPLIST_FIRST], msg->view, sv, &cam, &centre);
 
-    HalNode* dome = InstNode(sv->dome);
+    HalNode* dome = InstNode(sv->inst);
     sky_MtxSetScale(&dome->local, sv->domeScale, sv->domeScale, sv->domeScale);
     sky_MtxAddTranslation(&dome->local, centre.x, centre.y, centre.z);
     Sky_SunAngle(&cam, sv);
@@ -845,7 +845,7 @@ static void Sky_Draw(SkyVars* sv, DrawMsgArgs* msg)
 // and clouds (not the variables), 4 draws.
 s32 __cdecl Sky_Handler(GameObj* obj, s16 msg, void* data)
 {
-    SkyVars* sv = obj->mem;
+    SkyVars* sv = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE:
         Sky_Create(obj);
@@ -853,9 +853,9 @@ s32 __cdecl Sky_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_DESTROY:
         for (s32 i = 0; i < sv->numMoons; i++)
             sky_ModelFreeInst(sv->moons[i]);
-        sky_ModelFreeInst(sv->dome);
+        sky_ModelFreeInst(sv->inst);
         if (sv->clouds != NULL) {
-            gsys_free(sv->clouds->materials);
+            gsys_free(sv->clouds->c_mat);
             gsys_free(sv->clouds);
         }
         break;

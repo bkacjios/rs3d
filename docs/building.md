@@ -53,6 +53,8 @@ Rules for new code:
 - structures have ordinary pointers and `RE_LAYOUT32(type, size)` in place of `RE_LAYOUT`: the size is checked in 32-bit builds
   only, where the hook DLL shares the structure with the original code
 - every access is by field, never by offset, and allocations, copies and clears use `sizeof`
+- a variable of the original that several files use has its name in `src/re/globals.h`, and only there. One that a single file uses is
+  named in that file. The code uses the name, not `RE_GLOBAL` with an address
 - constant tables are in the C source, not read from the original's data
 - a variable that holds pointers is not in the original's data any more: `RE_VAR` declares it and `RE_VAR_DEF` makes it
   (`src/re/hook.h`). It is a C variable in the standalone builds and has the original's address in the hook DLL. No

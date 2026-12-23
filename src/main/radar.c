@@ -11,6 +11,7 @@
 #include "craft/craft_anim.h"     // hal_MtxAddTranslation
 #include "world/world_map.h"
 #include "world/level_actors.h"
+#include "main/game.h"
 
 RE_FUNC(0x004CBA48, LevelActor*, __cdecl, rad_ActorFind, (const char* name));   // Actor_Find
 
@@ -39,15 +40,6 @@ RE_VAR(0x005F9934, u8*, g_DebugKeys);
 #define g_ScreenW          RE_GLOBAL(0x0064B8A0, s32)
 #define g_ScreenAspect     RE_GLOBAL(0x0064B8A4, f32)
 #define g_ScreenH          RE_GLOBAL(0x0064B8B0, s32)
-#define g_CtrlJoystickEnabled RE_GLOBAL(0x005F7FC8, u8)
-#define g_CtrlMouseEnabled RE_GLOBAL(0x005F7FCC, u8)
-#define g_SfxVolume        RE_GLOBAL(0x00704251, u8)       // GameInfo byte [I]
-#define g_OptCrapLow       RE_GLOBAL(0x005F887C, u8)       // low byte of g_OptCrap (-c)
-#define g_OptAllFx         RE_GLOBAL(0x00704CD4, u8)
-#define g_OptOpkgGiven     RE_GLOBAL(0x00704CD5, u8)
-#define g_OptOpkgType      RE_GLOBAL(0x005F8880, s32)
-#define g_OptLodLevel      RE_GLOBAL(0x005F8870, s32)
-#define g_ReducedFx        RE_GLOBAL(0x0064AF0C, u8)       // sfx_local.h g_sfxReduced
 #define g_DetailLevel      RE_GLOBAL(0x005F99D0, s32)
 #define g_DetailTables     ((u8*)RE_ADDR(0x005F9940))               // 6 x 0x18 bytes
 
@@ -72,10 +64,10 @@ static inline void Debug_Toggle(u8* enabled, const char* on, const char* off)
     g_DebugKeyLatch = 1;
     if (*enabled) {
         rad_strcat(g_DebugText, on);
-        rad_FXStart(0x42, g_SfxVolume, 0x40);
+        rad_FXStart(0x42, g_GameInfo.volume[1], 0x40);
     } else {
         rad_strcat(g_DebugText, off);
-        rad_FXStart(0x7c, g_SfxVolume, 0x40);
+        rad_FXStart(0x7c, g_GameInfo.volume[1], 0x40);
     }
 }
 
@@ -157,7 +149,7 @@ u8 __cdecl Debug_HasTrueColor(void)
     tex.mipCount = 1;
     tex.flags = HALTEX_RGBA32;
     u16 m = (u16)rad_MaterialCreateAuto(&mat, &tex, 1);
-    if (m == 0xffff)
+    if (m == HAL_MATERR)
         return 0;
     rad_TexGetPixelFormat(m, &fmt);
     u8 ok = fmt.bpp >= 0x18;
@@ -304,15 +296,11 @@ RE_VAR(0x0064B9D8, Radar *, g_Radar);
 RE_VAR_DEF(0x0064B9D8, 0x4, Radar *, g_Radar);
 #define g_RadarLists       RE_ARRAY(0x005F9A38, u8)        // pairs {object list, colour}, 0xff-terminated
 #define g_RadarNearCounts  RE_ARRAY(0x0064B9C8, u16)       // per pair: objects within g_RadarNearDist
-#define g_RadarNearDist    RE_GLOBAL(0x005F9A30, f32)      // 0.25
 #define g_HudAlpha       RE_GLOBAL(0x00704CC0, f32)      // HUD alpha outside the cockpit
-#define g_ObjListIds       RE_ARRAY(0x007071A0, u16)
-#define g_GameFlags        RE_ARRAY(0x0070547F, u8)        // indexed 1..0x80
-#define g_GameCounters     RE_ARRAY(0x0070525C, s32)       // indexed 1..0x80
-#define g_TileMap          g_WorldMap.tiles
-#define g_TileRecords      ((u8*)g_WorldMap.recs)
-#define g_MapWidth         g_WorldMap.width
-#define g_MapHeight        g_WorldMap.height
+#define g_TileMap          world_hmap.tiles
+#define g_TileRecords      ((u8*)world_hmap.recs)
+#define g_MapWidth         world_hmap.width
+#define g_MapHeight        world_hmap.height
 
 void __cdecl Radar_FillColumn(Radar* r, s32 col);
 void __cdecl Radar_FillRow(Radar* r, s32 row);
@@ -344,7 +332,7 @@ void __cdecl Radar_FillColumn(Radar* r, s32 col)
     }
     u8* tiles = g_TileRecords;
     while (z < end) {
-        u8* rec = tiles + (*cell & 0x1fff) * 0x1e;
+        u8* rec = tiles + (*cell & TILECELL_REC) * 0x1e;
         u8* p = dst + ((z & 0x1f) << 6);
         p[0] = Radar_Texels(rec, 5);
         p[0x20] = Radar_Texels(rec, 0xf);
@@ -383,7 +371,7 @@ void __cdecl Radar_FillRow(Radar* r, s32 row)
     }
     u8* tiles = g_TileRecords;
     while (x < end) {
-        u8* rec = tiles + (*cell & 0x1fff) * 0x1e;
+        u8* rec = tiles + (*cell & TILECELL_REC) * 0x1e;
         u8* p = dst + (x & 0x1f);
         p[0] = Radar_Texels(rec, 5);
         p[0x20] = Radar_Texels(rec, 0xf);
@@ -423,7 +411,7 @@ void __cdecl Radar_CollectBlips(Radar* r, ObjFrame* player)
         u8 colour = g_RadarLists[i + 1];
         ObjListIter it;
         s16 near = 0;
-        for (u16 id = List_First(g_ObjListIds[g_RadarLists[i]], &it); id != 0xffff; id = List_Next(&it)) {
+        for (u16 id = List_First(g_ObjListIds[g_RadarLists[i]], &it); id != NODE_NIL; id = List_Next(&it)) {
             GameObj* o = Obj_Get(id);
             if (o == NULL)
                 continue;
@@ -528,11 +516,11 @@ RE_HOOK(0x0047666C, Radar_MapTerrain);
 static inline u8 Radar_MarkerActive(const MarkerActor* a)
 {
     u8 on = 1;
-    if (a->onFlag > 0 && !g_GameFlags[a->onFlag])
+    if (a->onFlag > 0 && !g_ScriptFlags[a->onFlag])
         on = 0;
     if (a->onCounter > 0 && g_GameCounters[a->onCounter] < a->onLimit)
         on = 0;
-    if (a->offFlag > 0 && g_GameFlags[a->offFlag])
+    if (a->offFlag > 0 && g_ScriptFlags[a->offFlag])
         on = 0;
     if (a->offCounter > 0 && g_GameCounters[a->offCounter] >= a->offLimit)
         on = 0;
@@ -553,7 +541,7 @@ void __cdecl Radar_UpdateMarker(Radar* r, HalVec3* pos, HalVec3* fwd, f32 alpha)
         if (Radar_MarkerActive(a)) {
             if (a->link != 0) {
                 LevelActor* link = Record_At(a, a->link);
-                if (link->objId != 0xffff) {
+                if (link->objId != NODE_NIL) {
                     ObjFrame* f = Obj_GetFrame(link->objId);
                     if (f != NULL)
                         a->hdr.pos = f->pos;
@@ -746,7 +734,7 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
     }
     f32 len = (f32)crt_sqrt(f->fwd.x * f->fwd.x + f->fwd.z * f->fwd.z);
     f32 alpha;
-    if (Viewport_Camera(0)->mode == 3 && (g_PlayerCtrlFlags[0] & CTRLF_COCKPIT) && r->hasCockpitRim) {
+    if (Viewport_Camera(0)->mode == CAMMODE_COCKPIT && (g_PlayerCtrlFlags[0] & CTRLF_COCKPIT) && r->hasCockpitRim) {
         Cockpit_GetMatrix(&r->node.local);
         r->obj.verts = r->ckpVerts;
         if ((g_PlayerCtrlFlags[0] & CTRLF_COCKPIT) && !(Player_Craft(0)->statusFlags & CRAFTST_HIDDEN) &&
@@ -767,7 +755,6 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
 }
 RE_HOOK(0x0047617B, Radar_Update);
 
-#define g_RadarLoopFlags   RE_GLOBAL(0x00704D24, u32)      // g_LoopFlags
 #define g_RadarPalette     ((u8*)RE_ADDR(0x005F9A50))
 #define g_RadarPaletteAlt  ((u8*)RE_ADDR(0x005F9A80))               // with loop flag 0x200
 
@@ -790,11 +777,11 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->matTmpl.unk_10 = 1;
     rad_strcpy(r->matTmpl.name, "radar_disp");
     r->tex.mip[0] = r->image;
-    r->tex.palette = (g_RadarLoopFlags & LOOP_LEVEL10) ? g_RadarPaletteAlt : g_RadarPalette;
+    r->tex.palette = (g_LoopFlags & LOOP_LEVEL10) ? g_RadarPaletteAlt : g_RadarPalette;
     r->tex.mipCount = 1;
     r->tex.height = 0x40;
     r->tex.width = 0x40;
-    r->tex.flags = 0x300;
+    r->tex.flags = HALTEXF_CLAMP_S | HALTEXF_CLAMP_T;
     r->tex.name = r->matTmpl.name;
     r->material = (u16)rad_MaterialCreateAuto(&r->matTmpl, &r->tex, 0);
     r->dirMaterial = rad_LoadTexture("ov/ov_rdir", NULL, 0);
@@ -808,7 +795,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->obj.prev = NULL;
     r->obj.next = NULL;
     r->obj.source = NULL;
-    r->obj.flags = 0x2770000;
+    r->obj.flags = HALOBJ_NOFOG | HALOBJ_NOZTEST | HALOBJ_NOZWRITE | HALOBJ_UNLIT | HALOBJ_UNK_200000 | HALOBJ_QUALITY_BOTH(1);
     r->obj.fogDist = 0.0f;
     r->obj.lights = NULL;
     r->obj.numVerts = 0xb;
@@ -865,11 +852,11 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         r->hasCockpitRim = 0;
     } else {
         r->hasCockpitRim = 1;
-        if (ckp->obj->numVerts != 9)
+        if (ckp->fn->numVerts != 9)
             Assert_Fail("snode->fn->vertex_num==9", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\radar.c", 0x177);
         f32 cz = 0.0f, cy = cz, cx = cy;
         for (u32 i = 0; i < 9; i++) {
-            RadarVtx* v = (RadarVtx*)ckp->obj->verts;
+            RadarVtx* v = (RadarVtx*)ckp->fn->verts;
             cx = (f32)v[i].x + cx;
             cy = (f32)v[i].y + cy;
             cz = (f32)v[i].z + cz;
@@ -878,7 +865,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         cy = cy / 9.0f;
         cz = cz / 9.0f;
         // The vertex nearest the average is the centre.
-        RadarVtx* v = (RadarVtx*)ckp->obj->verts;
+        RadarVtx* v = (RadarVtx*)ckp->fn->verts;
         r->ckpVerts[10].x = v[0].x;
         r->ckpVerts[10].y = v[0].y;
         r->ckpVerts[10].z = v[0].z;
@@ -888,15 +875,15 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         f32 bestD = dx * dx + dy * dy + dz * dz;
         u32 centre = 0;
         for (u32 i = 1; i < 9; i++) {
-            dx = (f32)((RadarVtx*)ckp->obj->verts)[i].x - cx;
-            dy = (f32)((RadarVtx*)ckp->obj->verts)[i].y - cy;
-            dz = (f32)((RadarVtx*)ckp->obj->verts)[i].z - cz;
+            dx = (f32)((RadarVtx*)ckp->fn->verts)[i].x - cx;
+            dy = (f32)((RadarVtx*)ckp->fn->verts)[i].y - cy;
+            dz = (f32)((RadarVtx*)ckp->fn->verts)[i].z - cz;
             f32 d = dx * dx + dy * dy + dz * dz;
             if (d < bestD) {
                 bestD = d;
-                r->ckpVerts[10].x = ((RadarVtx*)ckp->obj->verts)[i].x;
-                r->ckpVerts[10].y = ((RadarVtx*)ckp->obj->verts)[i].y;
-                r->ckpVerts[10].z = ((RadarVtx*)ckp->obj->verts)[i].z;
+                r->ckpVerts[10].x = ((RadarVtx*)ckp->fn->verts)[i].x;
+                r->ckpVerts[10].y = ((RadarVtx*)ckp->fn->verts)[i].y;
+                r->ckpVerts[10].z = ((RadarVtx*)ckp->fn->verts)[i].z;
                 centre = i;
             }
         }
@@ -906,7 +893,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         for (u32 i = 0; i < 9; i++) {
             if (i == centre)
                 continue;
-            RadarVtx* vv = (RadarVtx*)ckp->obj->verts;
+            RadarVtx* vv = (RadarVtx*)ckp->fn->verts;
             HalVec3 d;
             d.x = (f32)(vv[i].x - vv[centre].x);
             d.y = (f32)(vv[i].y - vv[centre].y);
@@ -922,7 +909,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
                 r->ckpVerts[k] = r->ckpVerts[k - 1];
                 angles[k] = angles[k - 1];
             }
-            r->ckpVerts[at] = ((RadarVtx*)ckp->obj->verts)[i];
+            r->ckpVerts[at] = ((RadarVtx*)ckp->fn->verts)[i];
             angles[at] = a;
             count++;
         }
@@ -931,10 +918,10 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         for (u32 i = count - 1; i != 0; i--)
             r->ckpVerts[i] = r->ckpVerts[i - 1];
         r->ckpVerts[0] = last;
-        HalMesh* mesh = ckp->obj->prims;
+        HalMesh* mesh = ckp->fn->prims;
         u32* p = mesh->polys;
         for (u32 i = 0; i < mesh->numPolys; i++) {
-            *p |= 0x100;
+            *p |= HALPOLY_SKIP;
             p = (u32*)((u8*)p + ((p[1] & 0x3f000000) >> 0x16));
         }
     }

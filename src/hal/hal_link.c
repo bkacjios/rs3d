@@ -31,11 +31,8 @@ RE_FUNC(0x00587FF0, u8, __cdecl, gsys_IsQuitRequested, (void));
 RE_FUNC(0x00588010, void, __cdecl, gsys_AppThreadDone, (void));
 
 RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
-#define g_halDriverType    RE_GLOBAL(0x00790830, u8)
 RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
 RE_VAR_DEF(0x0073DD20, 0x4000, HalSolidEntry[1024], g_halSolidList);
-#define g_halViewRecords   RE_ARRAY(0x0073dc00, HalViewRecord)
-#define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 RE_VAR(0x007481A0, u8*[40], g_halBitmapDL);
 RE_VAR_DEF(0x007481A0, 0xa0, u8*[40], g_halBitmapDL);
 RE_VAR(0x00796660, void*[0x600], g_halTransBuckets);   // [view][0x60]: 0..0x3f depth buckets, 0x40..0x5f bitmap buckets
@@ -44,18 +41,8 @@ RE_VAR_DEF(0x0073D7C8, 0x4, u8 *, g_halFrameDL);
 RE_VAR(0x0073DBE0, u8 *, g_halFrameDLTail);  // unwritten slot at the end of the frame DL (becomes a JUMP)
 RE_VAR_DEF(0x0073DBE0, 0x4, u8 *, g_halFrameDLTail);
 #define g_halIdentity      RE_ADDR(0x0063B010)                   // identity HalMatrix
-RE_VAR(0x006D0224, HANDLE, g_halRenderSemaphore);
-RE_VAR_DEF(0x006D0224, 0x4, HANDLE, g_halRenderSemaphore);
-#define g_AppActive        RE_GLOBAL(0x00796650, u8)
-#define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
-#define g_halInsetLeft     RE_GLOBAL(0x00790822, u16)
-#define g_halInsetTop      RE_GLOBAL(0x00790824, u16)
-#define g_halInsetRight    RE_GLOBAL(0x00790826, u16)
-#define g_halInsetBottom   RE_GLOBAL(0x00790828, u16)
-#define g_halInsetR        RE_GLOBAL(0x0079082a, u8)
-#define g_halInsetG        RE_GLOBAL(0x0079082b, u8)
-#define g_halInsetB        RE_GLOBAL(0x0079082c, u8)
-#define g_halInsetOn       RE_GLOBAL(0x0079082e, u8)
+RE_VAR(0x006D0224, HANDLE, hal_render_semaphore);
+RE_VAR_DEF(0x006D0224, 0x4, HANDLE, hal_render_semaphore);
 
 
 static inline u8* Reserve(u8* dl, u32 n)
@@ -202,9 +189,9 @@ RE_HOOK(0x0056E780, hal_TerminateFrameDL);
 // 0056e7c0: backend "end scene": Glide flushes, D3D does nothing.
 void hal_BackendEndScene(void)
 {
-    if (g_halDriverType == 0)
+    if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_Flush();
-    else if (g_halDriverType == 1)
+    else if (g_halDriverType == HAL_DRIVER_D3D)
         gsys_Nop();
 }
 RE_HOOK(0x0056E7C0, hal_BackendEndScene);
@@ -217,21 +204,21 @@ RE_HOOK(0x0056E7C0, hal_BackendEndScene);
 u8 hal_EndFrame(void)
 {
     hal_TimerStopFrame();
-    WaitForSingleObject(g_halRenderSemaphore, INFINITE);
+    WaitForSingleObject(hal_render_semaphore, INFINITE);
     if (!g_AppActive) {
-        ReleaseSemaphore(g_halRenderSemaphore, 1, NULL);
+        ReleaseSemaphore(hal_render_semaphore, 1, NULL);
         do {
             if (gsys_IsQuitRequested())
                 gsys_AppThreadDone();
             Sleep(50);
         } while (!g_AppActive);
-        WaitForSingleObject(g_halRenderSemaphore, INFINITE);
+        WaitForSingleObject(hal_render_semaphore, INFINITE);
     } else if (gsys_IsQuitRequested()) {
-        ReleaseSemaphore(g_halRenderSemaphore, 1, NULL);
+        ReleaseSemaphore(hal_render_semaphore, 1, NULL);
         gsys_AppThreadDone();
     }
     u8 result = 0;
-    if (g_halDriverType == 1) {
+    if (g_halDriverType == HAL_DRIVER_D3D) {
         if (hal_IsRenderReady()) {
             d3d_Flip();
             hal_TimerStopFlip();
@@ -254,7 +241,7 @@ u8 hal_EndFrame(void)
         }
         modern_RtNoteCamera(NULL);
 #endif
-    } else if (g_halDriverType == 0) {
+    } else if (g_halDriverType == HAL_DRIVER_GLIDE) {
         if (hal_IsRenderReady()) {
             glide_SwapBuffers();
             hal_TimerStopFlip();
@@ -265,7 +252,7 @@ u8 hal_EndFrame(void)
             result = glide_RenderFrame(g_halFrameDL);
         }
     }
-    ReleaseSemaphore(g_halRenderSemaphore, 1, NULL);
+    ReleaseSemaphore(hal_render_semaphore, 1, NULL);
     return result;
 }
 RE_HOOK(0x0056E7E0, hal_EndFrame);

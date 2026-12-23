@@ -34,14 +34,14 @@ typedef struct TurretActor {
     };
 } TurretActor;
 RE_CHECK_LAYOUT(sizeof(TurretActor) == 0xd8, "TurretActor");
-typedef struct TurretVars {
+typedef struct GTURRET_OBJECT_VARS {
     ObjBody body;
     ModelInst   *inst;      // +0x30
     TurretActor *actor;     // +0x34
     AiRec       *ai;        // +0x38
-    ModelNode *turret;      // +0x3c turns
-    ModelNode *guns;        // +0x40 tilt
-    ModelNode *barrels;     // +0x44 recoil
+    ModelNode *tnode_Body;  // +0x3c turns
+    ModelNode *tnode_Guns;  // +0x40 tilt
+    ModelNode *tnode_Barrels; // +0x44 recoil
     void *turretInfo;       // +0x48 Obj_NodeMatrixBegin
     void *gunsInfo;         // +0x4c
     void *barrelsInfo;      // +0x50
@@ -57,7 +57,7 @@ typedef struct TurretVars {
     s16 kind;                   // +0x70 TurretKind
     s16 state;                  // +0x72 TurretState
     u16 barrel;                 // +0x74 the one that fires next
-    f32 trackSpeed;             // +0x78
+    f32 TrackingSpeed;          // +0x78
     f32 flash;                  // +0x7c 0..1 after a shot
     f32 recoil;                 // +0x80
     f32 blastTimer;             // +0x84 until the next small explosion
@@ -65,8 +65,8 @@ typedef struct TurretVars {
     SND_EMITTER turnSound;      // +0x8c
     u16 turnPitch;              // +0xd0
     u8  turnSoundOn;            // +0xd2
-} TurretVars;
-RE_LAYOUT32(TurretVars, 0xd4);
+} GTURRET_OBJECT_VARS;
+RE_LAYOUT32(GTURRET_OBJECT_VARS, 0xd4);
 
 // ---- radar dish ----
 typedef enum DishState { DISH_ALIVE = 1, DISH_DYING } DishState;
@@ -82,13 +82,13 @@ typedef struct DishActor {
     f32 range;                  // +0xa4
 } DishActor;
 RE_CHECK_LAYOUT(sizeof(DishActor) == 0xa8, "DishActor");
-typedef struct DishVars {
+typedef struct RDISH_OBJECT_VARS {
     ObjBody body;
     ModelInst *inst;        // +0x30
     DishActor *actor;       // +0x34
     AiRec     *ai;          // +0x38
-    ModelNode *dish;        // +0x3c turns
-    ModelNode *antenna;     // +0x40 tilts
+    ModelNode *tnode_Dish;  // +0x3c turns
+    ModelNode *tnode_Antenna; // +0x40 tilts
     void *dishInfo;         // +0x44 Obj_NodeMatrixBegin
     void *antennaInfo;      // +0x48
     f32 radius;                 // +0x4c
@@ -96,7 +96,7 @@ typedef struct DishVars {
     f32 yaw;                    // +0x54 degrees
     f32 pitch;                  // +0x58
     f32 dishHeight;             // +0x5c
-    f32 trackSpeed;             // +0x60
+    f32 TrackingSpeed;          // +0x60
     u16 objNode;                // +0x64 its places in the object lists
     u16 targetNode;             // +0x66
     u16 sideNode;               // +0x68
@@ -106,8 +106,8 @@ typedef struct DishVars {
     u8  state;                  // +0xb1 DishState
     s16 farTicks;               // +0xb2
     SfxGlow glows;              // +0xb4
-} DishVars;
-RE_LAYOUT32(DishVars, 0xec);
+} RDISH_OBJECT_VARS;
+RE_LAYOUT32(RDISH_OBJECT_VARS, 0xec);
 
 // ---- troopers ----
 typedef enum TrooperKind { TROOPER_STORM, TROOPER_REBEL, TROOPER_CIVILIAN, TROOPER_WORKER } TrooperKind;
@@ -139,7 +139,7 @@ typedef struct TrooperVars {
     u16 targetNode;             // +0x52
     u16 sideNode;               // +0x54
     u16 radarNode;              // +0x56 0xffff = none
-    f32 moveSpeed;              // +0x58
+    f32 MoveSpeed;              // +0x58
     f32 trackSpeed;             // +0x5c
     s16 kind;                   // +0x60 TrooperKind
     s16 animFrame;              // +0x62
@@ -244,7 +244,7 @@ typedef struct PowerGenVars {
     ObjBody body;
     ModelInst     *inst;    // +0x30
     ObjBody beamBody;           // +0x34
-    ModelInst     *beam;    // +0x64
+    ModelInst     *binst;   // +0x64
     PowerGenActor *actor;   // +0x68
     AiRec         *ai;      // +0x6c
     ModelNode *bottom;      // +0x70

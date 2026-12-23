@@ -16,23 +16,23 @@ static void run(Api*a,uint32_t seed,int steps){
   TileLightRec*L=h_malloc(40*sizeof*L,0);
   for(int i=0;i<40;i++){ for(int c=0;c<3;c++)L[i].color[c]=frnd(0,300); L[i].area=i%5==0; L[i].pos=(HalVec3){frnd(-5,90),frnd(-3,1),frnd(-5,90)}; L[i].radius=frnd(0.5f,14); rets=rets*31+a->add(&L[i],0); if(i<30) rets=rets*31+a->add(&L[i],1); }
   for(int s=0;s<steps;s++){
-    a->age(); g_DynColorFree=rnd()%g_DynColorMax; g_DynColorBuf=g_DynColorBufs[s&1];
+    a->age(); g_DynColorFree=rnd()%g_DynColorMax; g_DynColorBuf=tile_dcol_bufs[s&1];
     int cx=rnd()%44-2,cz=rnd()%44-2, r=1+rnd()%5;
     for(int z=cz-r;z<=cz+r;z++)for(int x=cx-r;x<=cx+r;x++){ CachedTile*t=a->get(x,z,1); if(!t){rets++;continue;} a->touch(t,1.0f); rets=rets*31+t->index;
       t->patch.lod=rnd()%3;
-      if(!(t->flags&TILEF_COPY)&&rnd()%4==0&&g_MapNodes[t->mapNode].next==0xffff){ // dynamic light node
-        u16 n=g_MapNodeFree; g_MapNodeFree=g_MapNodes[n].next; if(g_MapNodeFree!=0xffff)g_MapNodes[g_MapNodeFree].prev=0xffff;
-        g_MapNodes[n].prev=t->mapNode; g_MapNodes[n].next=0xffff; g_MapNodes[n].kind=1; g_MapNodes[n].data=&L[30+rnd()%10]; g_MapNodes[t->mapNode].next=n; }
+      if(!(t->flags&TILEF_COPY)&&rnd()%4==0&&map_nodes_pool[t->mapNode].next==0xffff){ // dynamic light node
+        u16 n=g_MapNodeFree; g_MapNodeFree=map_nodes_pool[n].next; if(g_MapNodeFree!=0xffff)map_nodes_pool[g_MapNodeFree].prev=0xffff;
+        map_nodes_pool[n].prev=t->mapNode; map_nodes_pool[n].next=0xffff; map_nodes_pool[n].kind=1; map_nodes_pool[n].data=&L[30+rnd()%10]; map_nodes_pool[t->mapNode].next=n; }
       a->upd(t); if(t->patch.colors>=(u8*)ARENA)for(int k=0;k<25;k++)rets=rets*31+t->patch.colors[k*4+1]; }
-    if(s%7==0){ a->touch(a->get(5,5,1)?:&g_TilePool[g_TilePool[3].next],0.6f);}
+    if(s%7==0){ a->touch(a->get(5,5,1)?:&cached_tiles_pool[cached_tiles_pool[3].next],0.6f);}
   }
 }
-int main(void){ int bad=0; h_init(); WorldMap*m=&g_WorldMap; rs=77;
-  m->width=40;m->height=40; m->tiles=h_malloc(3200,0);m->recs=h_malloc(64*sizeof(TileRec),0);m->cells=h_malloc(3200,0);m->codes=h_malloc(4096,0);
-  memset(m->cells,0xff,3200);
+int main(void){ int bad=0; h_init(); WorldMap*m=&world_hmap; rs=77;
+  m->width=40;m->height=40; m->tiles=h_malloc(3200,0);m->recs=h_malloc(64*sizeof(TileRec),0);m->omap=h_malloc(3200,0);m->tcache=h_malloc(4096,0);
+  memset(m->omap,0xff,3200);
   for(int i=0;i<64;i++){TileRec*r=&m->recs[i]; r->anim=i%7==0?0xffff:rnd()%500; r->flags=i%9==0?8:i%11==0?16:0; r->minH=127;r->maxH=-128; for(int k=0;k<25;k++){r->h[k]=rnd()%200-100; if(r->h[k]<r->minH)r->minH=r->h[k]; if(r->h[k]>r->maxH)r->maxH=r->h[k];}}
   for(int i=0;i<1600;i++)m->tiles[i]=(rnd()&0xc000)|rnd()%64;
-  for(int i=0;i<2048;i++)m->codes[i]=rnd()%2048; for(int i=0;i<500;i++)if(rnd()%5==0)m->codes[i*2]=0x8000|rnd()%500;
+  for(int i=0;i<2048;i++)m->tcache[i]=rnd()%2048; for(int i=0;i<500;i++)if(rnd()%5==0)m->tcache[i*2]=0x8000|rnd()%500;
   m->heightScale=13.7f; m->ambient[0]=40;m->ambient[1]=50;m->ambient[2]=60.5f; m->sun[0]=h_malloc(64,0); m->sun[0]->color[0]=180;m->sun[0]->color[1]=150;m->sun[0]->color[2]=99; m->sun[0]->pos=(HalVec3){0.5f,0.7f,-0.4f};
   *(s32*)0x703dc0=20; for(int i=0;i<4*0xb8;i++)((u8*)0x652a50)[i]=rnd();
   Snap s0=snap();

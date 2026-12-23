@@ -43,7 +43,6 @@ u8* __fastcall hal_BlitExpandAlphaPlane(const u8* plane, u16 width, u16 height, 
 RE_HOOK(0x0057C8E0, hal_BlitExpandAlphaPlane);
 
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
-#define g_halBlitInvertAlpha RE_GLOBAL(0x006d26fc, u8)
 
 // An I4 nibble n expanded to a full byte.
 static inline u8 nib8(u8 n) { return (u8)(n | (n << 4)); }
@@ -1003,21 +1002,8 @@ RE_HOOK(0x0057D8F0, hal_BlitP4Copy);
 // ---- d3dtex_ConvertImage ---------------------------------------------------------------------------------------------
 
 RE_VAR(0x0072BCC0, D3DTexRecord*[2048], g_d3dTextures);
-#define g_d3dTexFormats RE_ARRAY(0x0072dce0, D3DTexFormat)
 RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
 
-#define g_d3dFmtI8 RE_GLOBAL(0x006d052c, s32)
-#define g_d3dFmtIA4 RE_GLOBAL(0x006d0530, s32)
-#define g_d3dFmtCI8 RE_GLOBAL(0x006d0534, s32)
-#define g_d3dFmtCI4Alpha RE_GLOBAL(0x006d0538, s32)
-#define g_d3dFmtRGBA32 RE_GLOBAL(0x006d053c, s32)
-#define g_d3dFmtRGBA16 RE_GLOBAL(0x006d0540, s32)
-#define g_d3dFmtIA8 RE_GLOBAL(0x006d0544, s32)
-#define g_d3dFmtCI8Alpha RE_GLOBAL(0x006d0548, s32)
-#define g_d3dFmtCI4 RE_GLOBAL(0x006d054c, s32)
-#define g_d3dFmtI4 RE_GLOBAL(0x006d0550, s32)
-#define g_d3dFmtRGBA32Alpha RE_GLOBAL(0x006d0554, s32)
-#define g_d3dFmtRGBA16AlphaPlane RE_GLOBAL(0x006d0558, s32)
 
 // The eight channel parameters of format table entry `i`, in the order the converters take them.
 #define FMT(i) g_d3dTexFormats[i].rShift, g_d3dTexFormats[i].rBits, g_d3dTexFormats[i].gShift, g_d3dTexFormats[i].gBits, \
@@ -1136,7 +1122,7 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                 u32 kind = FKIND(idx);
                 if (kind == 5) {
                     if (g_d3dTexFormats[idx].gBits == 4)
-                        Assert_Fail((const char*)RE_ADDR(0x0063B278), (const char*)RE_ADDR(0x0063B280), 0x124);
+                        Assert_Fail("FALSE", "d3d_texture.c", 0x124);
                     else
                         dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, planeMode, &alphaInfo);
                 } else if (kind == 2) {

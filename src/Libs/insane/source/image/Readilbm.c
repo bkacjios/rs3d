@@ -27,7 +27,7 @@ typedef struct IlbmState {
     char nextName[200];   // scratch: name of the next file of the chain
 } IlbmState;
 
-s32 __cdecl ImgIlbm_Open(void **handle, const char *name);
+s32 __cdecl img_readilbm_Open(void **handle, const char *name);
 s32 __cdecl ImgIlbm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
 s32 __cdecl ImgIlbm_ReadChunkHeader(void *file, u32 *chunk);
 void __cdecl ImgIlbm_ReadBmhd(void *file, u8 *state);
@@ -90,7 +90,7 @@ RE_HOOK(0x0053C02E, ImgIlbm_Close);
 s32 __cdecl ImgIlbm_ReadImage(InsaneBitmap *pixels, u32 *palette, char *name)
 {
     void *h;
-    s32 r = ImgIlbm_Open(&h, name);
+    s32 r = img_readilbm_Open(&h, name);
     if (r == 0) {
         r = ImgIlbm_GetFrame(h, pixels, palette);
         ImgIlbm_Close(&h);
@@ -304,7 +304,7 @@ RE_HOOK(0x0053C64F, ImgIlbm_ReadIlbmRows);
 #define FOURCC(a, b, c, d) (((u32)(a) << 24) | ((u32)(b) << 16) | ((u32)(c) << 8) | (u32)(d))
 
 // 0053bd92: -0x6a no BMHD chunk, -0x66 not an ILBM or PBM, -0x67 cannot open, -0x65 no memory
-s32 __cdecl ImgIlbm_Open(void **handle, const char *name)
+s32 __cdecl img_readilbm_Open(void **handle, const char *name)
 {
     s32 r = 0;
     IlbmState *h = ilbmMem->Alloc(sizeof(IlbmState), STR(RE_ADDR(0x006377EC)), 0xf2);
@@ -353,7 +353,7 @@ s32 __cdecl ImgIlbm_Open(void **handle, const char *name)
         ilbmMem->Free(h, STR(RE_ADDR(0x00637880)), 0x12a);
     return r;
 }
-RE_HOOK(0x0053BD92, ImgIlbm_Open);
+RE_HOOK(0x0053BD92, img_readilbm_Open);
 
 // 0053c0ed: walks the chunks from the current position: CMAP fills palette, BODY is decoded onto bm
 // (PBM chunky or ILBM planar). Later frames of a numbered chain are separate files. -0x6b if there is
@@ -407,6 +407,6 @@ RE_VAR_DATA(0x00637528, 0x10, void *[4], g_imgIlbmModule,
 
 RE_VAR_DATA(0x00637538, 0x1c, void *[7], g_imgIlbmTable,
 {
-    (void*)ImgIlbm_Describe, (void*)ImgIlbm_Open, (void*)ImgIlbm_Close, (void*)ImgIlbm_GetInfo, (void*)ImgIlbm_GetFrame,
+    (void*)ImgIlbm_Describe, (void*)img_readilbm_Open, (void*)ImgIlbm_Close, (void*)ImgIlbm_GetInfo, (void*)ImgIlbm_GetFrame,
     (void*)ImgIlbm_ReadImage, (void*)ImgIlbm_Accepts,
 });

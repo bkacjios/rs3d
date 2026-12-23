@@ -20,18 +20,9 @@ RE_VAR(0x0070862C, void* *, g_fettTextSvc);  // [0] load fonts, [1] free fonts
 #define g_guiSlots RE_VIEW(void* *, g_fettGui)
 
 RE_VAR(0x006AE690, InsaneBitmap *, g_cursorBmp);
-#define g_cursorDir RE_ARRAY(0x006AEE48, char)
-#define g_cursorName RE_ARRAY(0x006AEF10, char)
-#define g_cursorValid RE_GLOBAL(0x006AE69C, s32)
 RE_VAR(0x006AE694, void *, g_cursorPic);
 RE_VAR(0x006AE6A4, void *, g_viewPicture);
-#define g_fontCount RE_GLOBAL(0x006AE6A0, s32)
 RE_VAR(0x006AE734, void *, g_fontsWin);
-#define g_fontDirs RE_ARRAY(0x006AEF50, char)
-#define g_fontNames RE_ARRAY(0x006AF720, char)
-#define g_fontPaths RE_ARRAY(0x006AF9A0, char)
-#define g_indexDir RE_ARRAY(0x006B03F0, char)
-#define g_indexName RE_ARRAY(0x006B04B8, char)
 
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 RE_FUNC(0x0059EC20, char *, __cdecl, Crt_Strcat, (char *dst, const char *src));

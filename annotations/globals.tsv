@@ -58,7 +58,7 @@
 00609a40	g_videoModule	LecModule	LECMODULE=rogue_video
 00609a50	g_videoVtbl	VideoVtbl	VIDEO=rogue
 00609a80	g_spriteVtbl	SpriteVtbl	SPRITE=rogue
-00609a9c	g_videoConfigParam	s32	Video_Config tag 1 (default 0x13), passed to Video_Init
+00609a9c	g_videoConfigParam	s32	Video_Config tag 1 (default 0x13), passed to video_Initialize
 00609aa0	g_videoCaps	s32	Video_GetCaps() at init
 00609aa4	g_videoBrightness	s32	0x80 = identity
 0060DB18	g_histCur	s32	
@@ -192,14 +192,14 @@
 00646180	g_ThrottleHoldTimer	f32	Craft_ThrottleFromStick: slow decel while > 0
 00646220	g_BackdropCount	s8	live backdrops
 00646224	g_FadeLayerActive	Backdrop *	backdrop of the running fade, NULL when none
-0064622c	g_FadeLayerBase	Backdrop *	full-screen black fade backdrop (Fade_Init)
+0064622c	TheLayer	Backdrop *	full-screen black fade backdrop (Fade_Init)
 00647620	g_MedalTier	u8	0..3: overall medal tier of missions 1-16 (Cheat_StartMedalCutscene)
 006477ac	g_CutsceneFadeLayer	Backdrop *	cutscene.c private fade layer
 006477b8	g_FontWrapWidth	u16	line width for word wrap (layout flag 4)
 006477bc	g_FontLayoutFlags	u8	Font_SetLayoutMode: 1 left, 2 centre, 4 wrap, 8 line callback, 0x10 right
 006477c0	g_FontLineOffsetFn	void *	s16 (*)(s16 line, ...): per-line x offset when flag 8 is set
-006477c8	g_FxMatAlpha	u16[6]	glow/effect materials, alpha blended
-006477d8	g_FxMatSolid	u16[6]	same, opaque
+006477c8	FONTS_FX_MatIDs_ALPHA	u16[6]	glow/effect materials, alpha blended
+006477d8	FONTS_FX_MatIDs_SOLID	u16[6]	same, opaque
 006477e4	g_FontCentreWidth	u16	width used to centre/right-align a line
 006477f0	g_SettingsBlock	u8[0x414]	saved settings (flags, volume, progress flags, language), see Settings_Load/Store
 00647804	g_SaveSlots	ProfileProgress[11]	saved-game slots (slot ids 0..10), 0x44 bytes each
@@ -213,21 +213,21 @@
 00647c98	g_SavedAppDescriptor	u8[0x4c]	g_AppDescriptor saved around Frontend_Run
 00647ce4	g_FrontendState	u16	current Frontend_Run state (0..0xf)
 00647ce8	g_MedalReqTemp	MedalRequirement	result of Medal_GetRequirement
-00647cf4	g_MedalInfo	void *	loaded "medal_info"
+00647cf4	RawRequirements	void *	loaded "medal_info"
 00647cf8	g_MenuKeys	u32[4]	new menu keys this frame per player
 00647d08	g_MenuKeysPrev	u32[4]	menu keys held last frame
 00647d18	g_MouseMoveTimeX	u32	timeGetTime of the last mouse x step
 00647d1c	g_MouseMoveTimeY	u32	
-0064ab18	g_animHandles	AnimSystemHandle[16]	AnimSystem.c loaded animation cache (0x240 bytes)
+0064ab18	anim_Handles	AnimSystemHandle[16]	AnimSystem.c loaded animation cache (0x240 bytes)
 0064ad58	g_audioListener	u8[0x88]	MusyX listener struct of the camera (sndAddListener/sndRemoveListener list node).
 0064ade0	g_ListenerPrevPos	HalVec3	Camera_UpdateListener previous position
-0064adf0	g_songSlots	AUDIO_SONG_SLOT[16]	Resident _SNG data per songId.
+0064adf0	song_tab	AUDIO_SONG_SLOT[16]	Resident _SNG data per songId.
 0064ae70	g_sndSamp	void*	samp_SND data (not freed by Audio_Shutdown).
 0064ae78	g_CamCutsceneMtx	HalMatrix	tow view follow matrix (Camera_UpdateTowView)
 0064aec0	g_DemoSavedCheatFlags	u32	Demo_SaveSettings backup of GameInfo.cheatFlags
 0064aec4	g_DemoSavedVolume	u8[3]	backup of GameInfo.volume
 0064aec8	g_DemoSavedFlags	u32	backup of GameInfo.flags
-0064aecc	g_DemoData	f32 *	current demo, 12-byte records
+0064aecc	current_demo_data	f32 *	current demo, 12-byte records
 0064aed0	g_DemoSavedControlScheme	u8	backup of GameInfo.controlScheme
 0064aed4	g_SelectedJoystick	u8	joystick used by the virtual controller (registry JoystickGUID)
 0064aedc	g_DemoFrame	s32	current demo record (ends at 840, data runs out at 900)
@@ -235,17 +235,17 @@
 0064aee4	g_KeyAxisY	f32	
 0064aee8	g_MouseAxis	f32[3]	accumulated mouse deltas, clamped to +-sensitivity
 0064aef8	g_MouseAxisTimer	f32[3]	Ctrl_DecayMouseAxis timers
-0064af08	g_CutsceneCameraName	char *
+0064af08	cut_scene_camera_name	char *
 0064af20	g_DeferredCalls	DeferredCall[48]	48 x 16 bytes {fn, arg, u8 active, u8, u8 used} (GameLoop 00469f15)
 0064b228	g_nodeFreeHead	u16	first free node in nodes_pool
-0064b22c	g_objFreeStack	GameObj **	192 pointers into obj_pool
+0064b22c	free_obj	GameObj **	192 pointers into obj_pool
 0064b230	g_objMemPagesLarge	ObjMemPage *	pages of 0x100-byte blocks
-0064b234	g_nodesPool	ObjNode *	nodes_pool, 2048 entries
-0064b238	g_objPool	GameObj *	obj_pool, 192 entries
+0064b234	nodes_pool	ObjNode *	2048 entries
+0064b238	obj_pool	GameObj *	192 entries
 0064b23c	g_objMemPagesSmall	ObjMemPage *	pages of 0x80-byte blocks
 0064b240	g_modelBuckets	u16[25]	model directory hash buckets
 0064b274	g_modelEvenCount	s32	instances tested on even frames
-0064b278	g_modelSimpleBlocks	u8 *	96 x 0x9c simple instance blocks
+0064b278	simple_blocks	u8 *	96 x 0x9c simple instance blocks
 0064b27c	g_modelDirFree	u16	
 0064b280	g_modelOddCount	s32	
 0064b288	g_modelDir	ModelDirEntry[96]	
@@ -258,24 +258,24 @@
 0064b8ac	g_detailHighPrev	f32	previous g_detailHigh
 0064bd0c	g_shadowLosChecks	s32	line-of-sight tests done this frame (max 3)
 0064bd10	g_shadowLosFrame	s32	frame number (00704fe4) of g_shadowLosChecks
-0064bd18	g_smCrossfading	u8	Crossfade (or fade-out-to-stop) in progress; target is g_smNext.seqId.
+0064bd18	g_smCrossfading	u8	Crossfade (or fade-out-to-stop) in progress; target is g_smNext.sid.
 0064bd1c	g_smCacheCount	u8	Used entries of g_smCache.
 0064bd24	g_smStarted	u8	Level default song started.
 0064bd28	g_smOverride	SONGMGR_REQUEST	Song forced by SongMgr_QueueBoxSong/ForceBoxSong.
-0064bd88	g_smCurrent	SONGMGR_REQUEST	Playing song.
+0064bd88	sm_CurrentSong	SONGMGR_REQUEST	Playing song.
 0064bdb0	g_smNext	SONGMGR_REQUEST	Song being started (crossfade target).
 0064bde8	g_smInitial	SONGMGR_REQUEST	Level start song.
 0064be18	g_smCache	SONGMGR_CACHE_ENTRY[8]	Paused/muted songs that can be resumed.
 0064beb0	g_smSaved	SONGMGR_REQUEST	Song to return to after a box/jingle.
 0064bee0	g_smJingle	SONGMGR_REQUEST	Pending jingle request.
 0064bf40	g_smStack	SONGMGR_STACK_ENTRY[8]	Song stack (SM_STACK_SIZE 8).
-0064c020	g_smStackPtr	u8	
+0064c020	sm_StackPtr	u8	
 0064c028	g_smPending	SONGMGR_REQUEST	Result of SongMgr_SelectNext.
 0064c050	g_smBoxSong	SONGMGR_REQUEST	Song requested by the current music box.
 0064c078	g_speechDisabled	u8	
 0064c07c	g_speechHold	u8	
 0064c080	g_speechQueueFree	u8	Free queue entries (16 = empty).
-0064c084	g_speechRAM	void*	Whole data/speech file.
+0064c084	SpeechRAM	void*	Whole data/speech file.
 0064c088	g_speechGain	f32	baseGain * scale.
 0064c090	g_speechChannelId	u32[8]	aux speech ids per slot, -1 free (accessed 1-based via 0064c08c).
 0064c0b0	g_speechGainScale	f32	
@@ -296,11 +296,11 @@
 0064c200	g_textNumStrings	u16	
 0064c208	g_subtitleText	s8[0x180]	Decoded voice_TXT line.
 0064c388	g_textHeader	TEXTRES_HEADER	Header of the last loaded *_TXT.
-0064c3a4	g_textTable	void*	game_TXT/front_TXT section for the current language (decrypted).
-0064c3a8	g_sayTable	void*	voice_TXT section for the current language (still encrypted).
-0064c3f4	g_ShieldPalette	void *	shield_PAL loaded by Shield_LoadPalette
+0064c3a4	TextIndexTab	void*	game_TXT/front_TXT section for the current language (decrypted).
+0064c3a8	TextSayIndexTab	void*	voice_TXT section for the current language (still encrypted).
+0064c3f4	shield_col	void *	shield_PAL loaded by Shield_LoadPalette
 0064c408	g_ActorModelLoaded	u8[0x53]	per actor type: model package already loaded (Actor_LoadModels)
-0064c478	g_WeaponDamage	u16 *	damage per difficulty, u16[4] blocks by weapon class (+0x38 player 0 default)
+0064c478	WeaponPowerTab	u16 *	damage per difficulty, u16[4] blocks by weapon class (+0x38 player 0 default)
 0064c724	g_lngmMap	void*	lngm.dat key->text override map (debug).
 0064c734	g_TilePoolCount	s32	
 0064c738	g_GridTiles	void *[0x1000]	view grid: VisibleTile per cell
@@ -428,7 +428,7 @@
 00656750	g_spriteUpdatePending	s32	
 00656754	g_spriteTimerId	s32	
 00656758	g_spriteTimerRefs	s32	
-00657b60	g_videoLockInfo	HalFrameBufferInfo	frame buffer from hal_LockFrameBuffer while Video_Lock is held
+00657b60	lockInfo	HalFrameBufferInfo	frame buffer from hal_LockFrameBuffer while Video_Lock is held
 00657b7c	g_videoLockedWidth	s32	
 00657b80	g_videoHost	LecShareHost *	
 00657b88	g_videoBrightnessRamp	u8[256]	
@@ -436,7 +436,7 @@
 00657cb0	g_videoHostParam	void *	
 00657cb4	g_videoMutex	void *	HANDLE from CreateMutexA
 00657cb8	g_videoSurfaceLocked	s32	
-00657cbc	g_videoUseBuffer	u8	Video_SetUseBuffer
+00657cbc	g_videoUseBuffer	u8	video_useBuffer
 00657cc4	g_videoLockDepth	s32	
 00657cdc	g_JoyModHost	LecShareHost *	
 00657cfc	g_JoyModSource	GsysJoystickState *	
@@ -473,7 +473,7 @@
 00658E00	g_fettCursorFlag	s32	ctl_MouseDeselectOn/Off
 00658E04	g_fettSkipObjects	s32	
 00658E08	g_fettScreenBitmap	InsaneBitmap *	shell back buffer
-00658E0C	g_fettUpdX	s32	pending update rect x,y,w,h (4 words)
+00658E0C	g_fettUpdRect	s32	pending update rect x,y,w,h (4 words)
 00658E1C	g_fettFrameCounter	s32	
 00658E20	g_fettFrameTicks	s32	animation clock 1/100000 s
 00658E24	g_fettTickRemainder	s32	
@@ -712,7 +712,7 @@
 006d020c	g_halSwTotal	HalStopwatch	
 006d0214	g_halSwFlip	HalStopwatch	
 006d0220	g_halClearPending	u8	
-006d0224	g_halRenderSemaphore	HANDLE_	
+006d0224	hal_render_semaphore	HANDLE_	
 006d0228	g_halFBSemaphore	HANDLE_	
 006d022c	g_glideSplitPalette	u32[192]	256-entry palette (0x400 bytes) built by glide_TexInit when 2 TMUs, but writes overlap g_glideSpriteVerts @006d0560 (typed short to avoid overlap); downloaded only for split-mode textures (dead path)
 006d052c	g_d3dFmtI8	s32	format index for source kind 5 (I8) without alpha: L closest to 8 or RGB closest to 888
@@ -874,9 +874,9 @@
 006d19c8	g_clipOut	D3DTLVERTEX[9]	polygon produced by d3d_ClipTriangle
 006d26e8	g_d3dEnumIndex	u8	running index of enumerated D3D devices
 006d26ec	g_halHookSemaphore	HANDLE_	
-006d26f0	g_halHookQuitEvent	HANDLE_	
+006d26f0	hal_hookquit_event	HANDLE_	
 006d26f4	g_halHookTimerId	u32	
-006d26f8	g_halHookDoneEvent	HANDLE_	
+006d26f8	hal_hookdone_event	HANDLE_	
 006d26fc	g_halBlitInvertAlpha	u8	
 006d271c	g_lightFreeList	HalLight *	
 006d2750	g_lightViewLights	HalLight *	
@@ -913,9 +913,9 @@
 006df3f4	g_ResRequestRing	u32
 006df3f8	g_ResHeaderSize	u32
 006df3fc	g_ResUnused	u32
-006df400	g_hAppDoneEvent	void *
+006df400	hal_done_event	void *
 006df404	g_AppTimerId	u32
-006df408	g_hAppQuitEvent	void *
+006df408	hal_quit_event	void *
 006df40c	g_LogPrintfBuf	char[256]
 006df50c	g_FpuControlWord	u16
 006df510	g_SoundInitialized	u8
@@ -924,9 +924,9 @@
 006df51c	g_AppThreadId	u32
 006df520	g_MessageLoopRunning	u8
 006df524	g_AppNameBuf	char[256]
-006df624	g_hCalibrateEvent	void *
+006df624	ev_handle	void *
 006df628	g_VideoDevices	VideoDeviceList
-006dfa88	g_hAppTimerDoneEvent	void *
+006dfa88	hal_timerdone_event	void *
 006dfa8c	g_LogFileName	char[256]
 006dfb8c	g_CalibrateTsc	u32[2]
 006dfb98	g_AppWasDeactivated	u8
@@ -1034,12 +1034,12 @@
 00703dbc	g_VideoModeCount	u32	
 00703dcc	g_MapNodeFree	u16	first free map node
 00703de0	g_WorldLights	u8[0x160]	4 HalLight records: viewport 0's light list
-00703f40	g_MapFile	void *	level map resource (MapFile, tile_local.h)
+00703f40	world_map	void *	level map resource (MapFile, tile_local.h)
 00703f44	g_WorldFogBase	f32	fog start as a fraction of the far plane
 00703f60	g_WorldName	char[0x24]	"level/lv_N"
 00703f88	g_WorldFogColor	u8[3]	
-00703f8c	g_MapNodes	void *	map_nodes_pool (12-byte MapNode)
-00703f90	g_SortedPool	void *	sorted_pool: 0x18-byte VisibleTile entries
+00703f8c	map_nodes_pool	void *	12-byte MapNode entries
+00703f90	sorted_pool	void *	0x18-byte VisibleTile entries
 00703fa0	g_TileMap	u16 *	tile index per map cell (& 0x1fff)
 00703fa4	g_TileRecords	u8 *	0x1e-byte tile records, 5x5 s8 heights at +5
 00703fa8	g_MapCells	u16 *	per cell: first map node, bit 15 = cached tile
@@ -1053,27 +1053,27 @@
 00703fd8	g_MapWidth	u16	
 00703fda	g_MapHeight	u16	
 00703fe8	g_WorldSun	void *	TileLightRec of the sun (direction at +0x10)
-0070400c	g_CnormFree	u16 *	stack of free normal blocks
+0070400c	cnorm_free	u16 *	stack of free normal blocks
 00704010	g_DynColorMax	s32	dynamic vertex colour blocks per frame
-00704018	g_DynColorBufs	u8 *[2]	tile_dcol_bufs
+00704018	tile_dcol_bufs	u8 *[2]	colours of the lit tiles, alternate frames
 00704020	g_CnormCount	s32	
-00704024	g_CnormPool	HalVec3 *	cnorm_pool: blocks of 5 normals from index 1
+00704024	cnorm_pool	HalVec3 *	blocks of 5 normals from index 1
 00704028	g_DynColorFree	s32	blocks left this frame
 0070402c	g_CnormFreeCount	u16	
 00704030	g_DynColorBuf	u8 *	this frame's buffer
-00704034	g_TilePool	void *	cached_tiles_pool (0xb8-byte CachedTile)
+00704034	cached_tiles_pool	void *	0xb8-byte CachedTile entries
 00704040	g_LevelActors	void *	[0] = u32 *count, [1] = LevelActorHeader *[] of the actors placed in the level (Actor_LoadModels)
 007041c8	g_subtitle	SUBTITLE_STATE*	
 007041cc	g_subtitleWindow	u16	Text window id (0xb).
-007041ce	g_musicDucked	u8	Music ducked for speech.
-007041cf	g_audioDataStatic	u8	When set, Audio_Shutdown keeps the sound data buffers.
+007041ce	g_MusicDucked	u8	Music ducked for speech.
+007041cf	g_InFrontend	u8	When set, Audio_Shutdown keeps the sound data buffers.
 007041d4	g_PlayerShotCount	s32	[I] shots fired by player 0 (Weapon_Fire)
 007041e0	g_FrontendActive	u8	1 while Frontend_Run is active
 007041f0	g_MouseState	GsysMouseState	mouse input buffer filled by gsys_PollInput (GSYS_INPUT_MOUSE)
 00704220	g_GameInfo	GameInfo	mission setup, passed to the frontend
 00704226	g_language	u8	0 EN, 1 DE, 2 FR, 3 IT, 4 ES (inferred from file content).
-00704260	g_WorldNodeId	s32	world object node
-00704264	g_CurrentLevel	u32	copy of g_GameInfo.level for the running mission
+00704260	world_node_id	s32	world object node
+00704264	g_CurrentLevelId	u32	copy of g_GameInfo.level for the running mission
 00704268	g_MissionTime	f32	seconds, not advanced while paused
 00704280	g_InputDevices	GsysInputDevices
 007048c0	g_JoystickStates	GsysJoystickState[4]	joystick input buffers (GSYS_INPUT_JOYSTICK); demo playback writes [g_SelectedJoystick]
@@ -1092,13 +1092,13 @@
 00704964	g_ProfileOwnerId	u8	id of the current pilot in the high score table (HighScores_NextOwnerId)
 00704965	g_FrontendFlag65	u8
 00704980	g_KeyboardState	GsysKeyboardState	keyboard input buffer (GSYS_INPUT_KEYBOARD)
-00704ca0	g_shadowMaterials	s16[14]	HAL material per shadow type, -1 = not loaded (reset by 0048882e)
+00704ca0	g_ShadowMaterials	s16[14]	HAL material per shadow type, -1 = not loaded (reset by 0048882e)
 00704cbc	g_WipeColour	u8[4]	Hud_StartWipe colour; [3] != 0 wipes out (score.c)
 00704cc0	g_HudAlpha	f32	HUD overlay alpha, fades to 0 while paused (score.c)
 00704cc4	g_particleSprites	u16 *	part_spr: material index per sprite frame (default ParticleEmitterParams.frames)
 00704cc8	g_particleColors	u32 *	part_pal: RGBA colour table (128 entries; alpha patched from +0x200)
 00704ccc	g_modelSimpleUsed	s32	
-00704cd0	g_objFreeTop	s32	index of the top of g_objFreeStack (-1 = pool empty)
+00704cd0	next_free_obj	s32	index of the top of free_obj (-1 = pool empty)
 00704cd4	g_OptAllFx	u8	-a
 00704cd5	g_OptOpkgGiven	u8	-o given
 00704cd8	g_VideoDeviceListPtr	VideoDeviceList *
@@ -1126,7 +1126,7 @@
 007051f4	g_Unk7051f4	u8	only ever set to 0
 007051f5	g_PauseActive	u8
 007051f6	g_PauseRequested	u8
-007051f8	g_DrawPlayerList	u32	1 = draw message also to g_WorldNodeId
+007051f8	g_DrawPlayerList	u32	1 = draw message also to world_node_id
 00705200	g_DebugPosText	char[92]
 0070525c	g_ScriptCounters	s32[8]	[I] mission script counters (length unknown)
 00705460	g_LevelCentre	HalVec3	Craft_SteerInBounds steers toward it
@@ -1136,18 +1136,17 @@
 007064c0	g_TrackCameras	u8[0xf80]	per viewport (stride 0x3e0): 0 hand-off blend, 1 death view, 2..3 tracking
 007068c0	g_CtrlRumble	f32[3][6]	per device timers; [0][0]/[0][1] force feedback rumble, [x][2..5] POV hold
 00706920	g_CtrlAxes	f32[3][5]	per device analog outputs; [0] is the combined result read by craft code
-00706c68	g_CtrlLatchJoy	u16	actions masked until released (joystick)
-00706c6a	g_CtrlLatchMouse	u16	
+00706c68	g_CtrlLatches	u16	actions masked until released (joystick)
 00706c80	g_CtrlJoyAxisMap	u16[5]	1 x, 2 y, 3 z, 4 rx, 5 ry, 6 rz, 7 pov
 00706c8a	g_CtrlMouseAxisMap	u16[5]	1 dx, 2 dy, 3 dz
 00706ca0	g_CtrlBindings	u16[5][34]	per input set: 0 joystick buttons, 1 mouse buttons, 2-4 keyboard scan codes
 00706e00	g_CtrlKeyLatch	u16[34]	
 00706e60	g_CtrlHeldTime	f32[5][34]	seconds each action has been held, per input set
 00707120	g_CtrlPrevJoystick	GsysJoystickState[3]	previous frame's input per device
-007071a0	g_ObjLists	u16[32]	object/message list ids (OBJLIST_*)
+007071a0	g_ObjListIds	u16[32]	object/message list ids (OBJLIST_*)
 007071e0	g_SphereCache	f32[64][4]	Object_GetBoundingSphere cache [I size]
 007079e0	g_SphereFreeCount	u16	free slots in 0x707a00
-00707a00	g_sphereSlotStack	u8[128]	free g_SphereCache slots (top = g_SphereFreeCount)
+00707a00	g_SphereSlotStack	u8[128]	free g_SphereCache slots (top = g_SphereFreeCount)
 00707a8c	g_sndProj	void*	proj_SND data (freed by Audio_Shutdown).
 00707a90	g_sndPool	void*	pool_SND data.
 00707abc	g_sndSdir	void*	sdir_SND data.
@@ -1156,9 +1155,9 @@
 00708160	g_videoMemory	MemoryVtbl *	MEMORY.workspace
 00708164	g_videoTimer	TimerVtbl *	TIMER.sprite_thread
 00708180	g_videoPalette	u32[256]	
-00708580	g_videoScreen	InsaneBitmap	640x480 frame buffer description (bits = 0; pixels come from g_videoLockInfo)
+00708580	g_videoScreen	InsaneBitmap	640x480 frame buffer description (bits = 0; pixels come from lockInfo)
 007085d4	g_videoScreenValid	s32	
-007085d8	g_videoBlitDepth	s32	nonzero while a VIDEO blit/grab runs (sprite timer waits)
+007085d8	g_VideoBlitDepth	s32	nonzero while a VIDEO blit/grab runs (sprite timer waits)
 007085dc	g_spriteSuppress	s32	nonzero while sprites are being drawn or restored
 007085e0	g_videoColorCount	s32	0xfff (direct colour); < 256 would select the 8-bit path
 007085e4	g_videoColorCount2	s32	0xfff
@@ -1197,7 +1196,7 @@
 00728d00	g_bitmapConvertScratch	u8[10240]	two 0x1400-byte RGBA pieces for Bitmap_ConvertPixels
 0072B520	g_guiFont	TextFont *	text font set used by the GUI controls (Gui_SetFont)
 0072b568	g_hmapShift	u8	log2 height-sample spacing
-0072b574	g_hmapSide	u16	grid side in vertices
+0072b574	g_hmapGridN	u16	grid side in vertices
 0072b580	g_ddraw	DDrawState	DirectDraw objects, identifier, caps
 0072bcc0	g_d3dTextures	D3DTexRecord *[2048]	
 0072dce0	g_d3dTexFormats	D3DTexFormat[16]	
@@ -1252,7 +1251,7 @@
 0073d7a8	g_halDebugCursorY	s16	
 0073d7b4	g_halTriCount	u32	hal stats: triangles submitted (+1 tri, +2 quad)
 0073d7bc	g_halViewIndex	u32	
-0073d7c0	g_halUncacheCount	u32	
+0073d7c0	hal_uncache_num	u32	
 0073d7c4	g_halMatrixPoolCur	HalMatrix *	next modelView/inverse pair (0x60 bytes) in the frame matrix pool
 0073d7d0	g_halMatrixPool0	HalMatrix *	0x6000 bytes, even frames
 0073d7d4	g_halMatrixPool1	HalMatrix *	odd frames
@@ -1260,7 +1259,7 @@
 0073dc00	g_halViewRecords	HalViewRecord[16]	
 0073dd20	g_halSolidList	HalSolidEntry[1024]	
 00743164	g_halFogStart	f32	
-00743174	g_halSolidCount	u32	
+00743174	hal_solidlist_num	u32	
 007482c0	g_LogWindows	GsysLogWindow[9]	slot 0 unused
 007905a0	g_LogWndClass	u8[40]	WNDCLASSA
 007905c8	g_AppDesc	AppDescriptor *	set by WinMain
@@ -1296,7 +1295,7 @@
 00796650	g_AppActive	u8	cleared on deactivate; hal_EndFrame sleeps while 0
 00796651	g_LogWindowEnabled	u8	<APP>_ENABLE_LOG
 00796652	g_LogFileEnabled	u8	<APP>_ENABLE_LOGFILE
-00796654	g_halTransCount	u32	
+00796654	hal_translist_num	u32	
 00796660	g_halTransBuckets	HalTransEntry *[64]	64 depth buckets per view (0x60 stride... per view)
 00797e80	g_halTransList	HalTransEntry[512]	
 0079ae80	g_halMaterials	HalMaterial[2048]	material table

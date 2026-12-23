@@ -389,7 +389,6 @@ RE_HOOK(0x00572F10, d3dtex_TexAnimUnlock);
 
 // ---- texture format enumeration (0x00573190..0x00573d40) -----------------------------------------------------------
 
-#define g_d3dTexFormats      RE_ARRAY(0x0072dce0, D3DTexFormat)   // 16 entries
 #define g_d3dTexFormatCount  RE_GLOBAL(0x0072dfa0, u8)
 #define g_d3dUVQuirkTable    RE_ARRAY(0x0063b248, D3DUVQuirkEntry)   // {vendor, device, mode}, ends with vendor 0
 #define g_d3dUVQuirkMode     RE_GLOBAL(0x0073a788, u8)
@@ -490,18 +489,6 @@ RE_HOOK(0x00573BF0, d3dtex_ScoreFormat);
 
 // ---- texture creation (0x005724b0..0x00572e20) ----------------------------------------------------------------------
 
-#define g_d3dFmtI8              RE_GLOBAL(0x006d052c, s32)   // format indices into g_d3dTexFormats, picked by d3dtex_Init
-#define g_d3dFmtIA4             RE_GLOBAL(0x006d0530, s32)
-#define g_d3dFmtCI8             RE_GLOBAL(0x006d0534, s32)
-#define g_d3dFmtCI4Alpha        RE_GLOBAL(0x006d0538, s32)
-#define g_d3dFmtRGBA32          RE_GLOBAL(0x006d053c, s32)
-#define g_d3dFmtRGBA16          RE_GLOBAL(0x006d0540, s32)
-#define g_d3dFmtIA8             RE_GLOBAL(0x006d0544, s32)
-#define g_d3dFmtCI8Alpha        RE_GLOBAL(0x006d0548, s32)
-#define g_d3dFmtCI4             RE_GLOBAL(0x006d054c, s32)
-#define g_d3dFmtI4              RE_GLOBAL(0x006d0550, s32)
-#define g_d3dFmtRGBA32Alpha     RE_GLOBAL(0x006d0554, s32)
-#define g_d3dFmtRGBA16AlphaPlane RE_GLOBAL(0x006d0558, s32)
 
 RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* file, int line));
 u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* paletteRGB, u8 alphaPlaneShift,
@@ -509,13 +496,13 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
 
 #define TEXC_FILE "d3d_texture.c"   // 0x0063b280
 
-// 005727e0 (fastcall, ecx = outSurfW, edx = outSurfH, stack outPf, uScale, vScale, uBias, vBias, outBytes, rec; ret 0x1c):
+// 005727e0 (fastcall, ecx = iw, edx = ih, stack outPf, uScale, vScale, uBias, vBias, outBytes, rec; ret 0x1c):
 // pick the surface format of a texture record from its source kind (rec->flags & 0xf) and alpha flags, copy that
 // DDPIXELFORMAT to outPf, size the surface (powers of two covering the source, at least 16, square or within the
 // aspect limit of the device), compute the byte size and the two uv scale / bias sets (see g_d3dUVQuirkMode).
 // Returns the format table's own DDPIXELFORMAT (stored in rec->pf).
 // uScale etc. are f32[2]: [0] and [1] are the uv sets used without / with bilinear filtering (D3DState flag 0x40).
-DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* outW, u16* outH, DDPIXELFORMAT* outPf, f32* uScale,
+DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* iw, u16* ih, DDPIXELFORMAT* outPf, f32* uScale,
                                                      f32* vScale, f32* uBias, f32* vBias, u32* outBytes,
                                                      D3DTexRecord* rec)
 {
@@ -543,54 +530,54 @@ DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* outW, u16* outH, DDPIX
         bw++;
     for (u16 v = (u16)sh; v; v >>= 1)
         bh++;
-    *outW = (u16)(1u << (bw & 31));
-    *outH = (u16)(1u << (bh & 31));
+    *iw = (u16)(1u << (bw & 31));
+    *ih = (u16)(1u << (bh & 31));
 
     D3DDEVICEDESC* caps = &g_menuScaleD3D.hal_caps;
     if (caps->dwMinTextureWidth < 0x10)
         caps->dwMinTextureWidth = 0x10;
     if (caps->dwMinTextureHeight < 0x10)
         caps->dwMinTextureHeight = 0x10;
-    if (*outW < caps->dwMinTextureWidth)
-        *outW = (u16)caps->dwMinTextureWidth;
-    if (*outH < caps->dwMinTextureHeight)
-        *outH = (u16)caps->dwMinTextureHeight;
+    if (*iw < caps->dwMinTextureWidth)
+        *iw = (u16)caps->dwMinTextureWidth;
+    if (*ih < caps->dwMinTextureHeight)
+        *ih = (u16)caps->dwMinTextureHeight;
 
     if (caps->dpcTriCaps.dwTextureCaps & 0x20) {   // D3DPTEXTURECAPS_SQUAREONLY
-        if (*outW != *outH) {
-            if (*outW < *outH)
-                *outW = *outH;
+        if (*iw != *ih) {
+            if (*iw < *ih)
+                *iw = *ih;
             else
-                *outH = *outW;
+                *ih = *iw;
         }
     } else if (caps->dwMaxTextureAspectRatio) {
-        long double ratio = (long double)*outW / (long double)*outH;
+        long double ratio = (long double)*iw / (long double)*ih;
         if (ratio > (long double)caps->dwMaxTextureAspectRatio) {
             // too wide: make the surface taller (original: ftol(ratio / aspect * h))
-            *outH = (u16)(s32)((ratio / (long double)caps->dwMaxTextureAspectRatio) * (long double)*outH);
-            if (*outH > caps->dwMaxTextureHeight)
-                Assert_Fail((const char*)RE_ADDR(0x0063B344), (const char*)RE_ADDR(0x0063B280), 0x252);
+            *ih = (u16)(s32)((ratio / (long double)caps->dwMaxTextureAspectRatio) * (long double)*ih);
+            if (*ih > caps->dwMaxTextureHeight)
+                Assert_Fail("*ih<=d3d.hal_caps.dwMaxTextureHeight", "d3d_texture.c", 0x252);
         }
     }
     if (caps->dwMaxTextureWidth && caps->dwMaxTextureHeight) {
-        if (*outW > caps->dwMaxTextureWidth)
-            Assert_Fail((const char*)RE_ADDR(0x0063B320), (const char*)RE_ADDR(0x0063B280), 0x25b);
-        if (*outH > caps->dwMaxTextureHeight)
-            Assert_Fail((const char*)RE_ADDR(0x0063B344), (const char*)RE_ADDR(0x0063B280), 0x25c);
+        if (*iw > caps->dwMaxTextureWidth)
+            Assert_Fail("*iw<=d3d.hal_caps.dwMaxTextureWidth", "d3d_texture.c", 0x25b);
+        if (*ih > caps->dwMaxTextureHeight)
+            Assert_Fail("*ih<=d3d.hal_caps.dwMaxTextureHeight", "d3d_texture.c", 0x25c);
     }
 
     u32 pfFlags = ((const DDPIXELFORMAT*)(fmt + 0xc))->dwFlags;
     if (pfFlags & 8)
-        *outBytes = (u32)((s32)((u32)*outW * *outH) / 2);
+        *outBytes = (u32)((s32)((u32)*iw * *ih) / 2);
     else if (pfFlags & 0x20)
-        *outBytes = (u32)*outW * *outH;
+        *outBytes = (u32)*iw * *ih;
     else
-        *outBytes = (((const DDPIXELFORMAT*)(fmt + 0xc))->dwRGBBitCount * *outW * *outH) >> 3;
+        *outBytes = (((const DDPIXELFORMAT*)(fmt + 0xc))->dwRGBBitCount * *iw * *ih) >> 3;
 
     // uv scale: (src - 1) / surface; bias: half a texel in source units. Modes: 0,1 both sets identical; 2: set 1 as
     // the others, set 0 without bias unless the driver is >= 10.1; 3: set 0 has no u bias.
-    f32 us = (f32)((long double)sw / (long double)*outW);
-    f32 vs = (f32)((long double)sh / (long double)*outH);
+    f32 us = (f32)((long double)sw / (long double)*iw);
+    f32 vs = (f32)((long double)sh / (long double)*ih);
     f32 ub = (f32)(0.5L / (long double)sw);
     f32 vb = (f32)(0.5L / (long double)sh);
     switch (g_d3dUVQuirkMode) {
@@ -745,22 +732,22 @@ RE_HOOK(0x005724B0, d3dtex_CreateTexture);
 
 // Accumulates the best format of one search. Strictly lower scores win unless a rule says otherwise.
 typedef struct FmtPick {
-    s32 idx;
+    s32 mini;
     s32 sum;
 } FmtPick;
 
 static inline void pick_better(FmtPick* p, s32 i, s32 score)
 {
     if (score < p->sum) {
-        p->idx = i;
+        p->mini = i;
         p->sum = score;
     }
 }
 
-#define FMT_ASSERT(bestIdx, line) \
+#define FMT_ASSERT(mini, line) \
     do { \
-        if ((bestIdx) == 0xffff) \
-            Assert_Fail((const char*)RE_ADDR(0x0063B38C) /* "mini!=0xFFFF" */, (const char*)RE_ADDR(0x0063B280), (line)); \
+        if ((mini) == 0xffff) \
+            Assert_Fail("mini!=0xFFFF", "d3d_texture.c", (line)); \
     } while (0)
 
 // 00573190: clear the texture and palette tables, enumerate the texture formats the device supports and choose, for each
@@ -783,36 +770,36 @@ void d3dtex_Init(void)
 #define HAS_ALPHA(i) ((ft[i].kind & 0x8000) != 0)
 
     // formats picked by the shared scorer (sum of channel errors, ties broken by the largest error)
-    struct { s32 best, sum, max; } sc;
-#define SC_BEGIN() (sc.best = 0xffff, sc.sum = 0x100, sc.max = 0x100)
+    struct { s32 mini, sum, max; } sc;
+#define SC_BEGIN() (sc.mini = 0xffff, sc.sum = 0x100, sc.max = 0x100)
 
     SC_BEGIN();
     for (s32 i = 0; i < n; i++)
         if (IS_RGB(i))
-            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 5, 5, 5, 1);
-    FMT_ASSERT(sc.best, 0x632);
-    g_d3dFmtRGBA16 = sc.best;
+            d3dtex_ScoreFormat(&sc.mini, &sc.sum, &sc.max, i, 5, 5, 5, 1);
+    FMT_ASSERT(sc.mini, 0x632);
+    g_d3dFmtRGBA16 = sc.mini;
 
     SC_BEGIN();
     for (s32 i = 0; i < n; i++)
         if (IS_RGB(i) && HAS_ALPHA(i))
-            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 5, 5, 5, 8);
-    FMT_ASSERT(sc.best, 0x650);
-    g_d3dFmtRGBA16AlphaPlane = sc.best;
+            d3dtex_ScoreFormat(&sc.mini, &sc.sum, &sc.max, i, 5, 5, 5, 8);
+    FMT_ASSERT(sc.mini, 0x650);
+    g_d3dFmtRGBA16AlphaPlane = sc.mini;
 
     SC_BEGIN();
     for (s32 i = 0; i < n; i++)
         if (IS_RGB(i))
-            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 0);
-    FMT_ASSERT(sc.best, 0x66b);
-    g_d3dFmtRGBA32 = sc.best;
+            d3dtex_ScoreFormat(&sc.mini, &sc.sum, &sc.max, i, 8, 8, 8, 0);
+    FMT_ASSERT(sc.mini, 0x66b);
+    g_d3dFmtRGBA32 = sc.mini;
 
     SC_BEGIN();
     for (s32 i = 0; i < n; i++)
         if (IS_RGB(i) && HAS_ALPHA(i))
-            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 8);
-    FMT_ASSERT(sc.best, 0x688);
-    g_d3dFmtRGBA32Alpha = sc.best;
+            d3dtex_ScoreFormat(&sc.mini, &sc.sum, &sc.max, i, 8, 8, 8, 8);
+    FMT_ASSERT(sc.mini, 0x688);
+    g_d3dFmtRGBA32Alpha = sc.mini;
 
     // CI4 (no alpha): palettised formats and RGB ones (penalised by 0x20) close to 8 bits per channel; a PAL4 format wins ties
     FmtPick p = {0xffff, 0x100};
@@ -823,13 +810,13 @@ void d3dtex_Init(void)
             pick_better(&p, i, score + 0x20);
         } else if (k == 0 || k == 1) {
             if (score < p.sum || (score == p.sum && k == 0)) {
-                p.idx = i;
+                p.mini = i;
                 p.sum = score;
             }
         }
     }
-    FMT_ASSERT(p.idx, 0x6c0);
-    g_d3dFmtCI4 = p.idx;
+    FMT_ASSERT(p.mini, 0x6c0);
+    g_d3dFmtCI4 = p.mini;
 
     // CI4 / CI8 with alpha or colour key: RGB formats with alpha close to 8888
     p = (FmtPick){0xffff, 0x100};
@@ -837,9 +824,9 @@ void d3dtex_Init(void)
         if (IS_RGB(i) && HAS_ALPHA(i))
             pick_better(&p, i, abs((s32)ft[i].aBits - 8) + abs((s32)ft[i].bBits - 8) + abs((s32)ft[i].gBits - 8) +
                                    abs((s32)ft[i].rBits - 8));
-    FMT_ASSERT(p.idx, 0x6e0);
-    g_d3dFmtCI8Alpha = p.idx;
-    g_d3dFmtCI4Alpha = p.idx;
+    FMT_ASSERT(p.mini, 0x6e0);
+    g_d3dFmtCI8Alpha = p.mini;
+    g_d3dFmtCI4Alpha = p.mini;
 
     // CI8 (no alpha): PAL8 or RGB closest to 888
     p = (FmtPick){0xffff, 0x100};
@@ -851,8 +838,8 @@ void d3dtex_Init(void)
         else if (k == 1)
             pick_better(&p, i, score);
     }
-    FMT_ASSERT(p.idx, 0x70d);
-    g_d3dFmtCI8 = p.idx;
+    FMT_ASSERT(p.mini, 0x70d);
+    g_d3dFmtCI8 = p.mini;
 
     // I4 (no alpha): luminance formats with 4 bit L, or RGB ones with G (counted twice) and B near 4
     p = (FmtPick){0xffff, 0x100};
@@ -863,8 +850,8 @@ void d3dtex_Init(void)
         else if (k == 5)
             pick_better(&p, i, abs((s32)ft[i].gBits - 4));
     }
-    FMT_ASSERT(p.idx, 0x73a);
-    g_d3dFmtI4 = p.idx;
+    FMT_ASSERT(p.mini, 0x73a);
+    g_d3dFmtI4 = p.mini;
 
     // IA4: alpha-capable formats, luminance 4/4 or RGB with G, A and B near 4
     p = (FmtPick){0xffff, 0x100};
@@ -877,26 +864,26 @@ void d3dtex_Init(void)
         else if (k == 5)
             pick_better(&p, i, abs((s32)ft[i].aBits - 4) + abs((s32)ft[i].gBits - 4));
     }
-    FMT_ASSERT(p.idx, 0x76a);
-    g_d3dFmtIA4 = p.idx;
+    FMT_ASSERT(p.mini, 0x76a);
+    g_d3dFmtIA4 = p.mini;
 
     // I8 (no alpha): RGB 888 by the shared scorer, luminance by the distance of L from 8 (which then sets the maximum too)
     SC_BEGIN();
     for (s32 i = 0; i < n; i++) {
         u32 k = KIND(i);
         if (k == 2 || k == 3) {
-            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 0);
+            d3dtex_ScoreFormat(&sc.mini, &sc.sum, &sc.max, i, 8, 8, 8, 0);
         } else if (k == 5) {
             s32 score = abs((s32)ft[i].gBits - 8);
             if (score < sc.sum) {
-                sc.best = i;
+                sc.mini = i;
                 sc.sum = score;
                 sc.max = score;
             }
         }
     }
-    FMT_ASSERT(sc.best, 0x792);
-    g_d3dFmtI8 = sc.best;
+    FMT_ASSERT(sc.mini, 0x792);
+    g_d3dFmtI8 = sc.mini;
 
     // IA8: alpha-capable RGB 8888 by the shared scorer, luminance by L and A near 8
     SC_BEGIN();
@@ -905,18 +892,18 @@ void d3dtex_Init(void)
             continue;
         u32 k = KIND(i);
         if (k == 2 || k == 3) {
-            d3dtex_ScoreFormat(&sc.best, &sc.sum, &sc.max, i, 8, 8, 8, 8);
+            d3dtex_ScoreFormat(&sc.mini, &sc.sum, &sc.max, i, 8, 8, 8, 8);
         } else if (k == 5) {
             s32 score = abs((s32)ft[i].aBits - 8) + abs((s32)ft[i].gBits - 8);
             if (score < sc.sum) {
-                sc.best = i;
+                sc.mini = i;
                 sc.sum = score;
                 sc.max = score;
             }
         }
     }
-    FMT_ASSERT(sc.best, 0x7bd);
-    g_d3dFmtIA8 = sc.best;
+    FMT_ASSERT(sc.mini, 0x7bd);
+    g_d3dFmtIA8 = sc.mini;
 #undef KIND
 #undef IS_RGB
 #undef HAS_ALPHA

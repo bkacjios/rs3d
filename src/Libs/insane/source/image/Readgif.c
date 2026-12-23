@@ -31,7 +31,7 @@ typedef struct __attribute__((packed)) GifState {
     char nextName[200];      // +0xe8
 } GifState;
 
-s32 __cdecl ImgGif_Open(void **handle, const char *name);
+s32 __cdecl img_readgif_Open(void **handle, const char *name);
 s32 __cdecl ImgGif_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
 RE_FUNC(0x0053EA08, void, __cdecl, GifLzw_Init, (void *fileSvc, s32 codeSize));   // starts the LZW decoder
 RE_FUNC(0x0053EAFF, s32, __cdecl, GifLzw_NextPixel, (void *file));                 // next decoded index (byte)
@@ -93,7 +93,7 @@ RE_HOOK(0x00539709, ImgGif_Close);
 s32 __cdecl ImgGif_ReadImage(InsaneBitmap *pixels, u32 *palette, char *name)
 {
     void *h;
-    s32 r = ImgGif_Open(&h, name);
+    s32 r = img_readgif_Open(&h, name);
     if (r == 0) {
         r = ImgGif_GetFrame(h, pixels, palette);
         ImgGif_Close(&h);
@@ -161,7 +161,7 @@ typedef s32(__cdecl * GifGetcFn)(void *file);
 static s32 gifGetc(void *file) { return ((GifGetcFn)g_gifFile[11])(file); }
 
 // 00539582: opens the file and checks "GIF87a" / "GIF89a"; -0x66 bad signature, -0x67 cannot open.
-s32 __cdecl ImgGif_Open(void **handle, const char *name)
+s32 __cdecl img_readgif_Open(void **handle, const char *name)
 {
     s32 r = 0;
     GifState *h = g_gifMem->Alloc(sizeof(GifState), STR(RE_ADDR(0x00636DC4)), 0xfd);
@@ -193,7 +193,7 @@ s32 __cdecl ImgGif_Open(void **handle, const char *name)
         g_gifMem->Free(h, STR(RE_ADDR(0x00636E00)), 0x11f);
     return r;
 }
-RE_HOOK(0x00539582, ImgGif_Open);
+RE_HOOK(0x00539582, img_readgif_Open);
 
 // interlace passes: first row and row step
 static const s32 gifPasses[4][2] = {{0, 8}, {4, 8}, {2, 4}, {1, 2}};
@@ -290,6 +290,6 @@ RE_VAR_DATA(0x00636B80, 0x10, void *[4], g_imgGifModule,
 
 RE_VAR_DATA(0x00636B90, 0x1c, void *[7], g_imgGifTable,
 {
-    (void*)ImgGif_Describe, (void*)ImgGif_Open, (void*)ImgGif_Close, (void*)ImgGif_GetInfo, (void*)ImgGif_GetFrame,
+    (void*)ImgGif_Describe, (void*)img_readgif_Open, (void*)ImgGif_Close, (void*)ImgGif_GetInfo, (void*)ImgGif_GetFrame,
     (void*)ImgGif_ReadImage, (void*)ImgGif_Accepts,
 });

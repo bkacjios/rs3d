@@ -34,13 +34,8 @@ RE_VAR(0x006B4960, char *, g_clamiCompileOut);
 RE_VAR_DEF(0x006B4960, 0x4, char *, g_clamiCompileOut);
 RE_VAR(0x006B4964, s32 *, g_clamiCompilePos);
 RE_VAR_DEF(0x006B4964, 0x4, s32 *, g_clamiCompilePos);
-#define g_clamiCompileMax    RE_GLOBAL(0x006b4968, s32)
 RE_VAR(0x006B4970, ClamiSymtabVtbl *, g_clamiSymtab);
-#define g_clamiCompiling     RE_GLOBAL(0x006b4974, s32)
-#define g_clamiFunctionCount RE_GLOBAL(0x006b4978, s32)
-#define g_clamiConstantCount RE_GLOBAL(0x006b497c, s32)
 #define g_clamiCompileMark   RE_GLOBAL(0x006b4954, s32)
-#define g_clamiTypeSize      RE_ARRAY(0x00633b10, u8)
 RE_VAR(0x00633B20, ClamiKeyword[28], g_clamiKeywords);
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));

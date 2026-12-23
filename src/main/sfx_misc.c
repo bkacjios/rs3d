@@ -71,9 +71,9 @@ u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjBody* outFrame
     GameObj* bestObj = NULL;
     ObjFrame* player = Obj_GetFrame(Player_GetObjId(0));
     *outDist = 1000000.0f;
-    u16 best = 0xffff;
+    u16 best = NODE_NIL;
     ObjListIter it;
-    for (u16 id = List_First(g_objListAll, &it); id != 0xffff; id = List_Next(&it)) {
+    for (u16 id = List_First(g_objListAll, &it); id != NODE_NIL; id = List_Next(&it)) {
         ObjFrame* fr = Obj_GetFrame(id);
         HalVec3 d = {player->pos.x - fr->pos.x, player->pos.y - fr->pos.y, player->pos.z - fr->pos.z};
         if (!(hal_VecLength(&d) <= maxDist)) continue;
@@ -92,7 +92,7 @@ u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjBody* outFrame
             }
         }
     }
-    if (best != 0xffff) {
+    if (best != NODE_NIL) {
         s32 c = *outCorner;
         s32 base = c >= 4 ? 4 : 0;
         for (s32 i = 1; i < 4; i++) {

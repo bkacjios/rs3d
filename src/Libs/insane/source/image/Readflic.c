@@ -448,7 +448,7 @@ RE_HOOK(0x0053B0EA, ImgFlic_DeltaFlc);
 // 256 entry palette.
 
 // 0053a82f: -0x66 not a FLIC, -0x67 cannot open, -0x65 no memory
-s32 __cdecl ImgFlic_Open(void **handle, const char *name)
+s32 __cdecl fle_flic_Open(void **handle, const char *name)
 {
     s32 r = 0;
     FlicState *h = flicMem->Alloc(sizeof(FlicState), STR(RE_ADDR(0x006373E8)), 0x106);
@@ -487,7 +487,7 @@ s32 __cdecl ImgFlic_Open(void **handle, const char *name)
     flicMem->Free(h, STR(RE_ADDR(0x00637464)), 0x148);
     return r;
 }
-RE_HOOK(0x0053A82F, ImgFlic_Open);
+RE_HOOK(0x0053A82F, fle_flic_Open);
 
 // 0053abaa: decodes the next frame onto bm (the first call clears it first) and copies the palette to
 // palette. -1 after the last frame, -0x6a on a bad frame header.
@@ -552,7 +552,7 @@ RE_HOOK(0x0053ABAA, ImgFlic_ReadFrame);
 s32 __cdecl ImgFlic_ReadImage(InsaneBitmap *bm, u32 *palette, char *name)
 {
     void *h;
-    s32 r = ImgFlic_Open(&h, name);
+    s32 r = fle_flic_Open(&h, name);
     if (r == 0) {
         r = ImgFlic_ReadFrame(h, bm, palette);
         ImgFlic_Close(&h);
@@ -568,6 +568,6 @@ RE_VAR_DATA(0x00637218, 0x10, void *[4], g_imgFlicModule,
 
 RE_VAR_DATA(0x00637228, 0x1c, void *[7], g_imgFlicTable,
 {
-    (void*)ImgFlic_Describe, (void*)ImgFlic_Open, (void*)ImgFlic_Close, (void*)ImgFlic_GetInfo,
+    (void*)ImgFlic_Describe, (void*)fle_flic_Open, (void*)ImgFlic_Close, (void*)ImgFlic_GetInfo,
     (void*)ImgFlic_ReadFrame, (void*)ImgFlic_ReadImage, (void*)ImgFlic_Accepts,
 });

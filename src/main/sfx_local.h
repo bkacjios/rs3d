@@ -21,22 +21,20 @@ RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (SfxEmitterParams* par
 RE_FUNC(0x0047337B, void, __cdecl, Particle_AddForce, (s16 id, void* force));
 RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));
 RE_VAR(0x00704CC4, u16 *, g_ParticleSprites);  // sprite material table
-RE_VAR(0x00704CC8, u32 *, g_ParticleColors);  // colour table (part_pal)
+RE_VAR(0x00704CC8, u32 *, particle_colors);   // colour table (part_pal)
 
 // ---- globals of the effect code ----
-#define g_sfxReduced     RE_GLOBAL(0x0064AF0C, u8)      // reduced-effects flag (halves sizes, skips some flashes)
 #define g_sfxWaterSpray  RE_GLOBAL(0x0064BC88, u8)      // water spray model loaded (Sfx_InitWaterSpray)
-#define g_waterLevelOffs RE_GLOBAL(0x00703DC8, f32)     // subtracted from the ground height of water
-#define g_missionTime    RE_GLOBAL(0x00704268, f32)
 #define g_lastDecalTime  RE_GLOBAL(0x0064BCDC, f32)     // time of the last ground decal of the player
-#define g_sfxForceDust   ((void*)RE_ADDR(0x0064BCB8))            // particle force of the dust puff
-#define g_sfxForceSmoke  ((void*)RE_ADDR(0x0064BC90))            // particle force of the smoke puff
+#define g_sfxForceDust   RE_GLOBAL(0x0064BCB8, ParticleForce)            // particle force of the dust puff
+#define g_sfxForceSmoke  RE_GLOBAL(0x0064BC90, ParticleForce)            // particle force of the smoke puff
+#define g_sfxTrailCount    RE_GLOBAL(0x0064BC7C, s32)    // trail ribbons alive; only counted
+#define g_sfxNextImpactTime RE_GLOBAL(0x0064BCE0, f32)   // mission time from which Sfx_SpawnSurfaceImpact makes the next spray
+#define g_sfxNextStrikeTime RE_GLOBAL(0x0064BCB4, f32)   // mission time of the next strike (Sfx_UpdateLevelStrikes)
 #define g_sfxRingColor   ((void*)RE_ADDR(0x00704080))
 #define g_sfxHitColor    ((void*)RE_ADDR(0x007040E0))
 
 // ---- original functions and globals of other areas (own bindings: craft/craft_fn.h binds Sfx_* too) ----
-#define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
-#define g_HeightCache  RE_ARRAY(0x007064A4, u8)
 RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));
 RE_FUNC(0x004C8BA0, f32, __cdecl, World_GetHeight, (f32 x, f32 z, void* cache, void* out));

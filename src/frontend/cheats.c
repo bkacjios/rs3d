@@ -6,22 +6,21 @@
 
 #define g_CheatCodeCrc      RE_ARRAY(0x005EB300, u32)   // [35]
 #define g_CheatSavableList  RE_ARRAY(0x005EB390, s8)    // -1 terminated
-#define g_MedalTier         RE_GLOBAL(0x00647620, u8)
 
 enum { CHEAT_CODE_LEN = 10 };
 
 // 0042959e: 256-entry table, reflected polynomial 0xedb88320. The caller frees it.
 u32* __cdecl Crc32_BuildTable(void)
 {
-    u32* table = (u32*)gsys_malloc(0x400, 0);
-    FE_ASSERT(table != NULL, "code_table != NULL", "cheats.c", 0x116);
+    u32* code_table = (u32*)gsys_malloc(0x400, 0);
+    FE_ASSERT(code_table != NULL, "code_table != NULL", "cheats.c", 0x116);
     for (u32 i = 0; i < 0x100; i++) {
         u32 c = i;
         for (u32 bit = 0; bit < 8; bit++)
             c = (c & 1) ? (c >> 1) ^ 0xedb88320u : c >> 1;
-        table[i] = c;
+        code_table[i] = c;
     }
-    return table;
+    return code_table;
 }
 RE_HOOK(0x0042959E, Crc32_BuildTable);
 
@@ -94,7 +93,6 @@ RE_HOOK(0x004294EB, Cheat_FindCode);
 // *outSavable = 1 when the cheat is one of the savable ones.
 // Returns 0 for an unknown code (or cheat 4), 1 if the cheat is now on, 2 if it is now off.
 #ifdef RE_V10
-#define g_NabooKey RE_GLOBAL(0x00704258, u32)
 s32 __cdecl AddCraft_LoadKoelsch(s32 a);   // add_craft.c
 #endif
 s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)

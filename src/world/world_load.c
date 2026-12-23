@@ -1,6 +1,7 @@
 // world.c, third part (0x004d72e8..0x004d8947): loading the level map.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "tile_local.h"
+#include "main/game_flags.h"
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
 #include "bgfx_glue/modern.h"
 #endif
@@ -24,16 +25,8 @@ RE_FUNC(0x004D99BC, void, __cdecl, wl_InitTexAnims, (u32 start));      // World_
 
 #define WORLD_C "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world.c"
 
-#define g_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
-#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
 #define g_WorldName      RE_ARRAY(0x00703F60, char)         // "level/lv_0" ...
-#define g_WorldVar703dc4 RE_GLOBAL(0x00703DC4, f32)         // 5.0 [I]
-#define g_WorldDistNear  RE_GLOBAL(0x00650744, f32)         // World_UpdateLod (world_pc.c)
-#define g_WorldDistFar   RE_GLOBAL(0x00650748, f32)
-#define g_WorldLodHighY  RE_GLOBAL(0x006507F0, f32)
-#define g_WorldLodLowY   RE_GLOBAL(0x0065074C, f32)
 #define g_WorldDetailDefault ((const f32*)RE_ADDR(0x006026F8))
-#define g_WorldLightObj  RE_ARRAY(0x00704000, f32)          // [3] rgb 0..1 [I]
 
 // HalLight with the colour written here; the array is viewport 0's light list.
 typedef struct WorldLight {
@@ -91,17 +84,17 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
     char path[0x24];
     u32 size;
     wl_sprintf(path, "%s/hmp", level);
-    g_MapFile = World_LoadResource(path, &size);
-    if (g_MapFile == NULL)
+    world_map = World_LoadResource(path, &size);
+    if (world_map == NULL)
         Assert_Fail("world_map != NULL", WORLD_C, 0x634);
-    World_ReadResource(path, size, g_MapFile);
-    MapFile* file = g_MapFile;
+    World_ReadResource(path, size, world_map);
+    MapFile* file = world_map;
     if (RECORD_POINTERS) {
         file->recsOfs += (s32)(intptr_t)file;
         file->lightsOfs += (s32)(intptr_t)file;
     }
 
-    WorldMap* map = &g_WorldMap;
+    WorldMap* map = &world_hmap;
     map->tiles = file->tiles;
     map->recs = MapFile_Recs(file);
     s32 numRecs = file->numRecs;
@@ -130,24 +123,24 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
     map->origin.x = map->boxMinX;
     map->origin.y = file->heightBase;
     map->origin.z = map->boxMinZ;
-    map->cells = gsys_malloc((map->width * map->height) << 1, 0);
-    if (map->cells == NULL)
+    map->omap = gsys_malloc((map->width * map->height) << 1, 0);
+    if (map->omap == NULL)
         Assert_Fail("world_hmap.omap != NULL", WORLD_C, 0x6e0);
     s32 numCells = map->width * map->height;
     for (s32 i = 0; i < numCells; i++)
-        map->cells[i] = 0xffff;
+        map->omap[i] = 0xffff;
     for (s32 i = 0; i < numCells; i++) {
-        if (map->recs[map->tiles[i] & 0x1fff].flags & TILERECF_SMOOTH)
-            map->tiles[i] |= 0x8000;
+        if (map->recs[map->tiles[i] & TILECELL_REC].flags & TILERECF_SMOOTH)
+            map->tiles[i] |= TILECELL_AREA8;
     }
 
     wl_sprintf(path, "%s_TEX", name);
-    map->codes = World_LoadResource(path, &size);
-    if (map->codes == NULL)
+    map->tcache = World_LoadResource(path, &size);
+    if (map->tcache == NULL)
         Assert_Fail("world_hmap.tcache != NULL", WORLD_C, 0x6f4);
-    World_ReadResource(path, size, map->codes);
+    World_ReadResource(path, size, map->tcache);
     for (s32 i = 0; i < file->numCodes; i++)
-        map->codes[i * 2 + 1] = 0xffff;
+        map->tcache[i * 2 + 1] = 0xffff;
     wl_InitTexAnims(file->numCodes);
     wl_sprintf(path, "%s_TEXT", name);
     WorldPc_LoadTextures(map, file->numCodes, path);
@@ -159,7 +152,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
     for (s32 pass = 0; pass < 2; pass++) {
         for (s32 i = 0; i < lights->count; i++) {
             TileLightRec* l = &lights->recs[i];
-            if (l->type == 0) {
+            if (l->type == TILELIGHT_SUN) {
                 if (l->unk_0f != 0 && 0)
                     continue;       // constant false in the original
                 if (numSuns >= 1 || pass != 0)
@@ -170,7 +163,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
                 if (tilesOnly == 0) {
                     WorldLight* w = &g_WorldLights[numSuns];
                     World_LinkLight(numSuns);
-                    w->type = 1;
+                    w->type = HALLIGHT_DIRECTIONAL;
                     w->dir = l->pos;
                     HalVec3 c;      // quirk: the colour is normalised as a vector
                     c.x = l->color[0] / 255.0f;
@@ -183,7 +176,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
                 }
                 map->sun[numSuns] = l;
                 numSuns++;
-            } else if (l->type == 1) {
+            } else if (l->type == TILELIGHT_POINT) {
                 if (l->negative && pass == 1)
                     Light_Negate(l);
                 if (pass == 0)
@@ -214,7 +207,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
         if (numSuns < 4) {
             WorldLight* w = &g_WorldLights[numSuns];
             World_LinkLight(numSuns);
-            w->type = 0;
+            w->type = HALLIGHT_AMBIENT;
             w->color[0] = 0.5f;
             w->color[1] = 0.5f;
             w->color[2] = 0.5f;
@@ -251,6 +244,17 @@ static void Tile_StraightenHalves(s8* h, s32 from, s32 step)
     h[from + 3 * step] = Lerp(h[from + 2 * step], h[from + 4 * step], 1, 2);
 }
 
+enum {  // World_FlattenTiles: neighbours of a record's tiles that are marked
+    MARKED_LEFT_8  = 0x01,       // with TILECELL_AREA8
+    MARKED_RIGHT_8 = 0x02,
+    MARKED_UP_8    = 0x04,
+    MARKED_DOWN_8  = 0x08,
+    MARKED_LEFT    = 0x10,       // with TILECELL_AREA8 or TILECELL_AREA4
+    MARKED_RIGHT   = 0x20,
+    MARKED_UP      = 0x40,
+    MARKED_DOWN    = 0x80
+};
+
 // 0x004d72e8 (was World_LoadCodes; "codes" = one byte per record): moves the samples of the tiles
 // that are always drawn with less detail (record flag 1: corners only, 2: every second sample)
 // onto the coarse surface, so that World_GetHeight agrees with what is drawn. The inner samples
@@ -259,61 +263,60 @@ static void Tile_StraightenHalves(s8* h, s32 from, s32 step)
 // corners-only tile is always straightened.
 void __cdecl World_FlattenTiles(void)
 {
-    WorldMap* map = &g_WorldMap;
-    u8* codes = gsys_malloc(g_MapFile->numRecs, 0);
+    WorldMap* map = &world_hmap;
+    u8* codes = gsys_malloc(world_map->numRecs, 0);
     if (codes == NULL)
         Assert_Fail("codes != NULL", WORLD_C, 0x844);
-    wl_memset(codes, 0xff, g_MapFile->numRecs);
-    // Bits 1, 2, 4, 8: left, right, upper, lower neighbour has 0x8000; 0x10..0x80: 0x8000 or 0x4000.
+    wl_memset(codes, 0xff, world_map->numRecs);
     const u16* cell = map->tiles;
     s32 width = map->width;
     s32 height = map->height;
     for (s32 z = 0; z < height; z++) {
         for (s32 x = 0; x < width; x++, cell++) {
-            u8 c = codes[*cell & 0x1fff];
+            u8 c = codes[*cell & TILECELL_REC];
             if (x > 0) {
-                if ((cell[-1] & 0xc000) == 0)
-                    c &= (u8)~0x10;
-                if ((cell[-1] & 0x8000) == 0)
-                    c &= (u8)~0x01;
+                if ((cell[-1] & (TILECELL_AREA8 | TILECELL_AREA4)) == 0)
+                    c &= (u8)~MARKED_LEFT;
+                if ((cell[-1] & TILECELL_AREA8) == 0)
+                    c &= (u8)~MARKED_LEFT_8;
             }
             if (x < width - 1) {
-                if ((cell[1] & 0xc000) == 0)
-                    c &= (u8)~0x20;
-                if ((cell[1] & 0x8000) == 0)
-                    c &= (u8)~0x02;
+                if ((cell[1] & (TILECELL_AREA8 | TILECELL_AREA4)) == 0)
+                    c &= (u8)~MARKED_RIGHT;
+                if ((cell[1] & TILECELL_AREA8) == 0)
+                    c &= (u8)~MARKED_RIGHT_8;
             }
             if (z > 0) {
-                if ((cell[-width] & 0xc000) == 0)
-                    c &= (u8)~0x40;
-                if ((cell[-width] & 0x8000) == 0)
-                    c &= (u8)~0x04;
+                if ((cell[-width] & (TILECELL_AREA8 | TILECELL_AREA4)) == 0)
+                    c &= (u8)~MARKED_UP;
+                if ((cell[-width] & TILECELL_AREA8) == 0)
+                    c &= (u8)~MARKED_UP_8;
             }
             if (z < height - 1) {
-                if ((cell[width] & 0xc000) == 0)
-                    c &= (u8)~0x80;
-                if ((cell[width] & 0x8000) == 0)
-                    c &= (u8)~0x80;
+                if ((cell[width] & (TILECELL_AREA8 | TILECELL_AREA4)) == 0)
+                    c &= (u8)~MARKED_DOWN;
+                if ((cell[width] & TILECELL_AREA8) == 0)
+                    c &= (u8)~MARKED_DOWN;     // quirk: not MARKED_DOWN_8, which stays set
             }
-            codes[*cell & 0x1fff] = c;
+            codes[*cell & TILECELL_REC] = c;
         }
     }
 
-    s32 numRecs = g_MapFile->numRecs;
+    s32 numRecs = world_map->numRecs;
     for (s32 i = 0; i < numRecs; i++) {
         u8 flags = map->recs[i].flags;
         s8* h = map->recs[i].h;
         u8 c = codes[i];
         if (flags & (TILERECF_WATER | TILERECF_SHORE))
             continue;
-        if (flags & 2) {
-            if (c & 0x40)
+        if (flags & TILERECF_AREA4) {
+            if (c & MARKED_UP)
                 Tile_StraightenHalves(h, 0, 1);
-            if (c & 0x10)
+            if (c & MARKED_LEFT)
                 Tile_StraightenHalves(h, 0, 5);
-            if (c & 0x20)
+            if (c & MARKED_RIGHT)
                 Tile_StraightenHalves(h, 4, 5);
-            if (c & 0x80)
+            if (c & MARKED_DOWN)
                 Tile_StraightenHalves(h, 20, 1);
             h[6] = Lerp(h[0], h[12], 1, 2);
             h[7] = Lerp(h[2], h[12], 1, 2);
@@ -324,13 +327,13 @@ void __cdecl World_FlattenTiles(void)
             h[17] = Lerp(h[12], h[22], 1, 2);
             h[18] = Lerp(h[12], h[24], 1, 2);
         } else if (flags & TILERECF_SMOOTH) {
-            if (c & 0x04)
+            if (c & MARKED_UP_8)
                 Tile_StraightenEdge(h, 0, 1);
-            if (c & 0x02)
+            if (c & MARKED_RIGHT_8)
                 Tile_StraightenEdge(h, 4, 5);
-            if (c & 0x01)
+            if (c & MARKED_LEFT_8)
                 Tile_StraightenEdge(h, 0, 5);
-            if (c & 0x08)
+            if (c & MARKED_DOWN_8)
                 Tile_StraightenEdge(h, 20, 1);
             Tile_StraightenEdge(h, 0, 6);       // the diagonal
             // Rows between the diagonal and the straight right and left edges.
@@ -359,13 +362,13 @@ void __cdecl World_Init(s32 maxTiles)
         maxTiles = FAR_VIEW_TILES;          // the editor's Far view (world_pc.c); as many as the cache's u16 numbers allow
 #endif
     g_WorldMaxTiles = (u16)maxTiles;
-    s32 levelChar = g_CurrentLevel < 10 ? g_CurrentLevel + '0' : g_CurrentLevel + ('a' - 10);
+    s32 levelChar = (s32)g_CurrentLevelId < 10 ? (s32)g_CurrentLevelId + '0' : (s32)g_CurrentLevelId + ('a' - 10);
     wl_sprintf(g_WorldName, "level/lv_%c", levelChar);
-    g_MapFile = NULL;
-    if (g_CurrentLevel != 10) {
+    world_map = NULL;
+    if (g_CurrentLevelId != LEVEL_TALORAAN) {
         TileCache_Init(maxTiles);
-        g_SortedPool = gsys_malloc(maxTiles * VISIBLE_TILE_SIZE, 0);
-        if (g_SortedPool == NULL)
+        sorted_pool = gsys_malloc(maxTiles * VISIBLE_TILE_SIZE, 0);
+        if (sorted_pool == NULL)
             Assert_Fail("sorted_pool != NULL", WORLD_C, 0x8ea);
     }
     World_Load(0, g_WorldName, g_WorldName);
@@ -373,9 +376,9 @@ void __cdecl World_Init(s32 maxTiles)
     char name[0x28];
     wl_sprintf(name, "%s/ref_TM", g_WorldName);
     wl_GlowLoadTexture(name);
-    Water_Init(&g_WorldMap, g_MapFile->numRecs);
+    Water_Init(&world_hmap, world_map->numRecs);
     g_WorldFogBase = 0.9f;
-    if (g_CurrentLevel == 2)
+    if (g_CurrentLevelId == LEVEL_NONNAH)
         g_WorldFogBase = 0.3f;
     g_WorldVar703dc4 = 5.0f;
     wl_LevelGetFogColor(g_WorldFogColor);
@@ -384,11 +387,11 @@ void __cdecl World_Init(s32 maxTiles)
     g_WorldDistNear = 16.0f;
     g_WorldDistFar = 24.0f;
     g_WorldViewDist = g_WorldDistNear;
-    g_WorldLodHighY = g_CurrentLevel == 12 ? -2.0f : 2.0f;
-    g_WorldLodLowY = g_CurrentLevel == 12 ? -20.0f : -8.0f;
+    g_WorldLodHighY = g_CurrentLevelId == LEVEL_CHANDRILA ? -2.0f : 2.0f;
+    g_WorldLodLowY = g_CurrentLevelId == LEVEL_CHANDRILA ? -20.0f : -8.0f;
     g_ViewScale = 1.0f;
     g_WorldDetailTab = g_WorldDetailDefault;
-    if (g_InFrontend == 0 && g_CurrentLevel != 17)
+    if (g_InFrontend == 0 && g_CurrentLevelId != LEVEL_BONUS_2)
         World_FlattenTiles();
     g_GameFlags704fe8 = 0;
     g_HudFlags = 0;

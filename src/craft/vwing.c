@@ -4,12 +4,13 @@
 #include "craft/craft_anim.h"
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
+#include "main/game.h"
 
 typedef struct VwingVars VwingVars;
 struct VwingVars {
     s32 player;            // +0x00
     void* flapInfo[2];     // +0x04
-    void* flapNode[2];     // +0x0c
+    void* flapNode[2];     // +0x0c flap_l_tn, flap_r_tn
     f32 spin;              // +0x14 gatling mode: barrel angle, degrees (800/s, wraps at 360)
     f32 heat;              // +0x18 gatling heat: +100/s while firing, -20/s otherwise
     u8 overheated;         // +0x1c set above 100 heat; cleared below 30
@@ -40,7 +41,7 @@ RE_HOOK(0x00420473, Vwing_AnimFlap);
 // line is `base` on level 15 and base - 0xe4 everywhere else.
 static s32 Vwing_LevelLine(s32 base)
 {
-    return (g_GameLevel != 0xf ? (s32)0xFFFFFF1C : 0) + base;
+    return (g_GameInfo.level != LEVEL_CALAMARI ? (s32)0xFFFFFF1C : 0) + base;
 }
 
 // 0x0041fcae: throttle 2.25 .. 4.5 (brake 1.0 per frame, boost 0.45, creep 1.0 up to 3.0),
@@ -116,7 +117,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
                     v.z = m->m[8];
                     sndAddEmitter(NULL, &pos, &v, 20.0f, 0.0f, 0, 0x25, 0x78, 0);
                 }
-                Craft_SayOnce(Vwing_LevelLine(0x20f), 9);
+                Craft_SayOnce(Vwing_LevelLine(0x20f), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
                 FF_PlayEffect(6, -1, -1, -1, 2);
                 Craft_SetSFoil(0, 2, 10.799999f);
             }
@@ -132,7 +133,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
             if (cv->boostTimer < 0.0f)
                 cv->boostTimer = 0.0f;
             if (Ctrl_IsActionDown(vars->player, ACT_SPECIAL))
-                Craft_SayOnce(Vwing_LevelLine(0x214), 9);
+                Craft_SayOnce(Vwing_LevelLine(0x214), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
         }
         Craft_UpdateEngineEffects(target, cv->speed, 1.0f, cv->boostTimer == 0.0f, target == 6.0f);
         cv->targetSpeed = target;
@@ -147,10 +148,10 @@ RE_HOOK(0x0041FCAE, Vwing_Control);
 
 void __cdecl Vwing_Update(VwingVars* vars, f32 dt);
 
-void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status);
+void __cdecl Vwing_Init(VwingVars* vv, s32 player, u16 status);
 
 // 0x00420d83: player V-wing object (vars 0x30 bytes). The common craft handler, except that
-// with g_ProgressFlags bit 2 the V-wing gets a bigger shadow and is drawn scaled by 1.4.
+// with g_GameInfo.progressFlags bit 2 the V-wing gets a bigger shadow and is drawn scaled by 1.4.
 s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc normal = {
@@ -163,16 +164,16 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
         ((void*)(RE_ADDR(0x005EA1F0))), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Vwing_Init)), ((void (__cdecl*)(void*, f32))(Vwing_Control)), ((void (__cdecl*)(void*, f32))(Vwing_Update)), NULL,
     };
-    bool isBig = (g_ProgressFlags & CHEAT_BIT(CHEAT_CAR)) != 0;
+    bool isBig = (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CAR)) != 0;
     if (msg != MSG_DRAW || (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return Craft_HandleMsg(obj, msg, data, isBig ? &big : &normal);
 
-    CraftVars* cv = Player_Craft(*((s32*)(obj->mem)));
+    CraftVars* cv = Player_Craft(*((s32*)(obj->data)));
     DrawMsgArgs* args = (DrawMsgArgs*)data;
     Model_ReleaseSphereSlot(cv->inst);
     if (cv->statusFlags & CRAFTST_HIDDEN)
         return 1;
-    if (Viewport_Camera(cv->player)->mode != 3) {
+    if (Viewport_Camera(cv->player)->mode != CAMMODE_COCKPIT) {
         if (isBig) {
             // scale the root node matrix (inst +0x28) in place
             HalMatrix scale;
@@ -221,7 +222,7 @@ void __cdecl Vwing_FireLasers(VwingVars* vars, u32 gun, f32 roll, u8 flags, f32*
             gain = 0.4f;
         Laser_TurnToward(&shot, &vars->aimPos, gain);
     }
-    Weapon_Fire(0, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA1A0))), flags, 12.5f, cv->damageScale);
+    Weapon_Fire(SHOT_LASER, cv->objId, &shot, ((const void*)(RE_ADDR(0x005EA1A0))), flags, 12.5f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     Craft_StoreShotPos(outPos, &shot);
 }
@@ -257,17 +258,17 @@ static const CraftTuning kVwingTuning = {
 };
 
 // 0x0041f990: V-wing setup: tuning, shields 150, afterburner off, flap nodes, throttle 2.25 .. 4.5.
-void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status)
+void __cdecl Vwing_Init(VwingVars* vv, s32 player, u16 status)
 {
-    CraftVars* cv = Craft_InitBegin(&vars->player, player, status, 3, 150);
+    CraftVars* cv = Craft_InitBegin(&vv->player, player, status, CRAFT_VWING, 150);
     Craft_ApplyTuning(cv, &kVwingTuning, true);
     cv->boostTimer = 0.0f;
-    vars->heat = 0.0f;
-    vars->overheated = 0;
-    vars->waitRelease = 0;
-    vars->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vars->flapInfo[0], "vv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 147);
-    vars->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vars->flapInfo[1], "vv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 149);
-    vars->aimId = -1;
+    vv->heat = 0.0f;
+    vv->overheated = 0;
+    vv->waitRelease = 0;
+    vv->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &vv->flapInfo[0], "vv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 147);
+    vv->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &vv->flapInfo[1], "vv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 149);
+    vv->aimId = -1;
     Craft_InitSpeed(2.25f, 3.0f, 4.5f, 0.375f, 1.0f, 0.45f, cv);
 }
 RE_HOOK(0x0041F990, Vwing_Init);
@@ -276,7 +277,7 @@ RE_HOOK(0x0041F990, Vwing_Init);
 // V-wing speech lines: the low byte of the level mask gives base - 0xe4 outside level 15.
 static inline s32 Vwing_Line(s32 base)
 {
-    return g_GameLevel != 0xf ? base - 0xe4 : base;
+    return g_GameInfo.level != LEVEL_CALAMARI ? base - 0xe4 : base;
 }
 
 // 0x00420d39: the gatling cools by 20 heat per second.
@@ -297,7 +298,7 @@ static bool Vwing_CanFire(VwingVars* vars, f32 dt, bool say)
         Vwing_Cool(vars, dt);
         vars->waitRelease = 1;
         if (say)
-            Craft_SayOnce(Vwing_Line(0x211), 1);
+            Craft_SayOnce(Vwing_Line(0x211), SPEECH_F_SUBTITLE);
         return false;
     }
     vars->overheated = 0;
@@ -331,8 +332,8 @@ void __cdecl Vwing_Update(VwingVars* vars, f32 dt)
                     vars->heat += 100.0f * dt;
                     if (vars->heat > 100.0f) {
                         vars->overheated = 1;
-                        Craft_SayOnce(Vwing_Line(0x212), 1);
-                        Craft_SayOnce(Vwing_Line(0x213), 1);
+                        Craft_SayOnce(Vwing_Line(0x212), SPEECH_F_SUBTITLE);
+                        Craft_SayOnce(Vwing_Line(0x213), SPEECH_F_SUBTITLE);
                     }
                     sndAddEmitter(NULL, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
                 }
@@ -353,7 +354,7 @@ void __cdecl Vwing_Update(VwingVars* vars, f32 dt)
             vars->spin = 0.0f;
             vars->shotCount = 0;
             if (Player_Craft(vars->player)->fireMode == 1)
-                Craft_SayWarning(Vwing_Line(0x210), 9);
+                Craft_SayWarning(Vwing_Line(0x210), SPEECH_F_SUBTITLE | SPEECH_F_IFEMPTY);
         }
     }
 aim:

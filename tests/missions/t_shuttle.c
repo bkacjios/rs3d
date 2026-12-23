@@ -26,12 +26,12 @@ static u32 vars_at, obj_at, alt_at, actor_at;
 static const char* names[] = {"path", "-", "x", "+area", "+x"};
 static void build(u32 seed) {
   rs = seed * 2654435761u + 1; setcw(seed & 1 ? 0x7f : 0x27f);
-  for (int i = 0; i < 0x20; i++) g_ObjLists[i] = 0x100 + i;
-  g_Difficulty = rnd() % 3; g_CurrentLevel = rnd() % 20; *(u8*)0x7041cf = rnd() & 1;
+  for (int i = 0; i < 0x20; i++) g_ObjListIds[i] = 0x100 + i;
+  g_Difficulty = rnd() % 3; g_CurrentLevelId = rnd() % 20; *(u8*)0x7041cf = rnd() & 1;
   *(u32*)0x705004 = (u32)blk(0x100);
   GameObj* obj = h_malloc(sizeof *obj, 0); memset(obj, 0, sizeof *obj);
   obj->flags = rnd() % 6 == 0 ? 1 : 0; obj->id = 1 + rnd() % 0x7ff;
-  u8* vars = blk(0x200); u8* actor = blk(0x300); obj->mem = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
+  u8* vars = blk(0x200); u8* actor = blk(0x300); obj->data = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
   *(u16*)actor = (u16[]){0x24, 0x2c, 0x48, 0x4d, 0x24, 0x2c, 0x48, 0x4d, 0x25}[rnd() % 9];
   for (int i = 0x10; i < 0x1c; i += 4) *(f32*)(actor + i) = frnd(-80, 80);
   for (int i = 0x1c; i < 0x28; i += 4) *(f32*)(actor + i) = frnd(-3, 3);

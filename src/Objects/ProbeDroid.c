@@ -63,8 +63,8 @@ __attribute__((noinline)) void __cdecl ProbeDroid_PlaySfx_1c(ProbeVars* vars, f3
     (*timer) = (*timer) - dt;
     if ((*timer) <= 0.0f) {
         (*timer) = 5.0f;
-        u16 player = List_First(g_ObjLists[1], NULL);
-        if (player != 0xffff) {
+        u16 player = List_First(g_ObjListIds[OBJLIST_PLAYER], NULL);
+        if (player != NODE_NIL) {
             ObjFrame* pf = Obj_GetFrame(player);
             HalVec3* me = &vars->body.frame.pos;
             HalVec3 d = {pf->pos.x - me->x, pf->pos.y - me->y, pf->pos.z - me->z};
@@ -87,7 +87,7 @@ static void ProbeDroid_RestartIdle(ProbeVars* vars)
 // 0x004A4394: AI reset (state PROBE_IDLE)
 __attribute__((noinline)) void __cdecl ProbeDroid_OnAiReset(GameObj* obj)
 {
-    ProbeVars* vars = obj->mem;
+    ProbeVars* vars = obj->data;
     vars->state = PROBE_IDLE;
     ProbeDroid_RestartIdle(vars);
     ProbeActor* actor = vars->actor;
@@ -107,7 +107,7 @@ RE_HOOK(0x004A4394, ProbeDroid_OnAiReset);
 // direction to the leader, up = the world up made orthogonal to it.
 s32 __cdecl ProbeDroid_FollowLeader(GameObj* obj)
 {
-    ProbeVars* vars = obj->mem;
+    ProbeVars* vars = obj->data;
     HalVec3 up = {0.0f, 1.0f, 0.0f};
     f32 leaderBuf[12];
     f32* leader = AiGroup_GetLeaderPos(vars->ai, leaderBuf);
@@ -126,7 +126,7 @@ s32 __cdecl ProbeDroid_FollowLeader(GameObj* obj)
     Ai_Wobble(vars->ai, &gun, 0);
     f32 delay;
     if (AiMove_GunAimSpeed(vars->ai, &gun, 0, &delay) == 1) {
-        Ai_FireWeapon(vars->ai, 3, &gun, NULL, 1, 10.0f, delay);
+        Ai_FireWeapon(vars->ai, SHOT_LASER_ATST, &gun, NULL, 1, 10.0f, delay);
         ProbeDroid_PlaySfx_1d(pos);
     }
     return 0;
@@ -258,7 +258,7 @@ __attribute__((noinline)) void __cdecl ProbeDroid_UpdateMove(ProbeVars* vars, f3
                 vars->blast = 2;
                 vars->body.frame.pos.y = ground;
                 vars->state =
-                    ((u16)((World_GetSurfaceType(vars->body.frame.pos.x, vars->body.frame.pos.z, g_HeightCache) != 0) + 4));
+                    ((u16)((World_GetSurfaceType(vars->body.frame.pos.x, vars->body.frame.pos.z, g_HeightCache) != SURFACE_LAND) + 4));
                 ProbeDroid_Land(vars);
                 return;
             }
@@ -297,7 +297,7 @@ static inline __attribute__((always_inline)) void ProbeDroid_RandomSpinAxis(Prob
 // PROBE_IDLE and PROBE_FLYING use.
 static void ProbeDroid_KeepShadowHeading(ProbeVars* vars)
 {
-    if (vars->state > 1)
+    if (vars->state > PROBE_FLYING)
         return;
     vars->target.x = vars->body.frame.fwd.x;
     vars->target.y = vars->body.frame.up.y;
@@ -321,129 +321,129 @@ static ObjFrame* ProbeDroid_ShadowFrame(ProbeVars* vars, ObjFrame* kept)
 // to tell the sender it was handled).
 s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
 {
-    ProbeVars* vars = obj->mem;
+    ProbeVars* droid = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         ProbeActor* a = data;
-        vars = gsys_malloc(sizeof *vars, 0);
-        obj->mem = vars;
-        if (vars == NULL)
+        droid = gsys_malloc(sizeof *droid, 0);
+        obj->data = droid;
+        if (droid == NULL)
             Assert_Fail("droid!=NULL", kProbeDroidFile, 0x223);
-        vars->actor = a;
-        vars->inst = Model_CreateInst("probe_droid");
-        if (vars->inst == NULL)
+        droid->actor = a;
+        droid->inst = Model_CreateInst("probe_droid");
+        if (droid->inst == NULL)
             Assert_Fail("droid->inst != NULL", kProbeDroidFile, 0x228);
-        vars->inst->lodDist = (f32*)RE_ADDR(0x005FE98C);
-        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
-        vars->body.frame.pos.x = a->base.hdr.pos.x;
-        vars->body.frame.pos.y = a->base.hdr.pos.y;
-        vars->body.frame.pos.z = a->base.hdr.pos.z;
-        vars->body.vel.z = 0.0001f;
-        vars->body.vel.y = 0.0001f;
-        vars->body.vel.x = 0.0001f;
-        vars->scale = a->base.scale.x;
-        if (a->base.scale.y > vars->scale)
-            vars->scale = a->base.scale.y;
-        if (a->base.scale.z > vars->scale)
-            vars->scale = a->base.scale.z;
-        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
-        obj->frame = &vars->body.frame;
-        obj->inst = vars->inst;
+        droid->inst->lodDist = (f32*)RE_ADDR(0x005FE98C);
+        Frame_SetRotation(&droid->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        droid->body.frame.pos.x = a->base.hdr.pos.x;
+        droid->body.frame.pos.y = a->base.hdr.pos.y;
+        droid->body.frame.pos.z = a->base.hdr.pos.z;
+        droid->body.vel.z = 0.0001f;
+        droid->body.vel.y = 0.0001f;
+        droid->body.vel.x = 0.0001f;
+        droid->scale = a->base.scale.x;
+        if (a->base.scale.y > droid->scale)
+            droid->scale = a->base.scale.y;
+        if (a->base.scale.z > droid->scale)
+            droid->scale = a->base.scale.z;
+        Frame_ToMatrix(&droid->inst->nodes[0].local, &droid->body.frame, droid->scale);
+        obj->frame = &droid->body.frame;
+        obj->inst = droid->inst;
         s32 side = a->side;
-        vars->sideNode = List_Insert(g_ObjLists[side != 1 ? 0 : 5], obj);
+        droid->sideNode = List_Insert(g_ObjListIds[side != SIDE_ENEMY ? OBJLIST_FRIEND_AIR : OBJLIST_ENEMY_AIR], obj);
         if (a->inRadarList != 0)
-            vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+            droid->radarNode = List_Insert(g_ObjListIds[OBJLIST_MARKED(side)], obj);
         else
-            vars->radarNode = 0xffff;
-        vars->objNode = List_Insert(g_ObjLists[14], obj);
-        vars->targetNode = List_Insert(g_ObjLists[0x19 - (side != 1)], obj);
-        vars->bob = 1.0f;
-        vars->bobStep = 0.0f;
-        vars->farTicks = 0;
-        vars->radius = vars->inst->def->sphereScale * vars->scale;
-        AiSys_Create(&vars->ai, 0, obj, (void*)ProbeDroid_OnAiReset, NULL);
+            droid->radarNode = NODE_NIL;
+        droid->objNode = List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
+        droid->targetNode = List_Insert(g_ObjListIds[OBJLIST_RADAR_SHUTTLE(side)], obj);
+        droid->bob = 1.0f;
+        droid->bobStep = 0.0f;
+        droid->farTicks = 0;
+        droid->radius = droid->inst->def->sphereScale * droid->scale;
+        AiSys_Create(&droid->ai, 0, obj, (void*)ProbeDroid_OnAiReset, NULL);
         const char* pathName = (const char*)a + a->areaName;
         AreaActor* link = NULL;
         if (pathName[0] != '-')
             link = Actor_Find(pathName);
         if (link != NULL) {                              // wanders around the area of the linked actor
-            vars->home.x = link->pos.x;
-            vars->home.y = link->pos.y;
-            vars->home.z = link->pos.z;
-            vars->wanderRange = link->radius - vars->radius;
-            if (vars->wanderRange < 0.0f)
-                vars->wanderRange = 0.0f;
+            droid->home.x = link->pos.x;
+            droid->home.y = link->pos.y;
+            droid->home.z = link->pos.z;
+            droid->wanderRange = link->radius - droid->radius;
+            if (droid->wanderRange < 0.0f)
+                droid->wanderRange = 0.0f;
         } else {                                         // no (valid) link: around its own position
-            vars->home.x = vars->body.frame.pos.x;
-            vars->home.y = vars->body.frame.pos.y;
-            vars->home.z = vars->body.frame.pos.z;
-            vars->wanderRange = 1.0f;
+            droid->home.x = droid->body.frame.pos.x;
+            droid->home.y = droid->body.frame.pos.y;
+            droid->home.z = droid->body.frame.pos.z;
+            droid->wanderRange = 1.0f;
         }
-        vars->shadow = Shadow_Create(0.2f, 0.2f, 10);
-        vars->shadow->fadeHeight = 7.0f;
-        vars->shadow->heightShift = 0.2f;
-        ProbeDroid_StartLoopSfx_1e(vars);
-        vars->hoverOn = 1;
-        vars->humTimer = 0.0f;
-        Sfx_AttachCraftGlows(&vars->glows, vars->inst);
+        droid->shadow = Shadow_Create(0.2f, 0.2f, SHADOW_BLOB);
+        droid->shadow->fadeHeight = 7.0f;
+        droid->shadow->heightShift = 0.2f;
+        ProbeDroid_StartLoopSfx_1e(droid);
+        droid->hoverOn = 1;
+        droid->humTimer = 0.0f;
+        Sfx_AttachCraftGlows(&droid->glows, droid->inst);
         break;
     }
     case MSG_DESTROY: {
         ProbeActor* a;
-        if (vars->hoverOn == 1)
-            sndRemoveEmitter(&vars->hover);
-        if (vars->shadow != NULL)
-            gsys_free(vars->shadow);
-        a = vars->actor;
-        Ai_OnDestroyed(vars->ai, vars->state > 1, a, 0, &a->base.destroyed.counter);
-        Sfx_FreeGlows(&vars->glows);
-        AiSys_Destroy(&vars->ai);
-        Model_FreeInst(vars->inst);
+        if (droid->hoverOn == 1)
+            sndRemoveEmitter(&droid->hover);
+        if (droid->shadow != NULL)
+            gsys_free(droid->shadow);
+        a = droid->actor;
+        Ai_OnDestroyed(droid->ai, droid->state > PROBE_FLYING, a, 0, &a->base.destroyed.counter);
+        Sfx_FreeGlows(&droid->glows);
+        AiSys_Destroy(&droid->ai);
+        Model_FreeInst(droid->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        L3d_CheckZone(&vars->body, dt, vars->actor->base.zones);
-        switch (vars->state) {
+        L3d_CheckZone(&droid->body, dt, droid->actor->base.zones);
+        switch (droid->state) {
         case PROBE_IDLE:
-            vars->idleTime = vars->idleTime + dt;
-            if (!(vars->idleTime < vars->idleLimit))   // idle time over: pick a new wander point
-                ProbeDroid_PickWanderTarget(vars);
-            ProbeDroid_UpdateMove(vars, dt);
-            ProbeDroid_SelectTarget(vars, dt);
-            ProbeDroid_UpdateGun(vars, dt);
+            droid->idleTime = droid->idleTime + dt;
+            if (!(droid->idleTime < droid->idleLimit)) // idle time over: pick a new wander point
+                ProbeDroid_PickWanderTarget(droid);
+            ProbeDroid_UpdateMove(droid, dt);
+            ProbeDroid_SelectTarget(droid, dt);
+            ProbeDroid_UpdateGun(droid, dt);
             break;
         case PROBE_FLYING:
-            ProbeDroid_UpdateMove(vars, dt);
-            ProbeDroid_PlaySfx_1c(vars, dt);
-            ProbeDroid_SelectTarget(vars, dt);
-            ProbeDroid_UpdateGun(vars, dt);
+            ProbeDroid_UpdateMove(droid, dt);
+            ProbeDroid_PlaySfx_1c(droid, dt);
+            ProbeDroid_SelectTarget(droid, dt);
+            ProbeDroid_UpdateGun(droid, dt);
             break;
         case PROBE_FALLING:
         case PROBE_RISING:
-            ProbeDroid_UpdateMove(vars, dt);
+            ProbeDroid_UpdateMove(droid, dt);
             break;
         case PROBE_ON_LAND: {                                         // crashed on the ground
-            if (vars->blast != 0) {
+            if (droid->blast != 0) {
                 s32 pieces = crt_rand() % 3 + 2;
                 for (s32 i = 0; i < pieces; i++) {
                     HalVec3 pos, vel;
-                    if (vars->blast == 2)
-                        Sfx_RandomConeDir(&pos, &vel, vars->radius / 2.0f, 0x1e, 0, 0);
+                    if (droid->blast == 2)
+                        Sfx_RandomConeDir(&pos, &vel, droid->radius / 2.0f, 0x1e, 0, 0);
                     else
-                        Sfx_RandomConeDir(&pos, &vel, vars->radius / 2.0f, 0x5a, 0, 0);
-                    pos.x = pos.x + vars->body.frame.pos.x;
-                    pos.y = pos.y + vars->body.frame.pos.y;
-                    pos.z = pos.z + vars->body.frame.pos.z;
+                        Sfx_RandomConeDir(&pos, &vel, droid->radius / 2.0f, 0x5a, 0, 0);
+                    pos.x = pos.x + droid->body.frame.pos.x;
+                    pos.y = pos.y + droid->body.frame.pos.y;
+                    pos.z = pos.z + droid->body.frame.pos.z;
                     Sfx_RandomRange(&vel.x, 3.0f, 4.0f);
                     Sfx_SpawnDebris(&pos, &vel, 60.0f, 0.8f, 0.3f);
                 }
-                if (vars->blast == 2)
-                    Sfx_SpawnFlashDefault(&vars->body.frame.pos, NULL, NULL, 0.5f, 1.0f);
+                if (droid->blast == 2)
+                    Sfx_SpawnFlashDefault(&droid->body.frame.pos, NULL, NULL, 0.5f, 1.0f);
             }
-            Explosion_Spawn(&vars->body.frame.pos, vars->radius * 4.0f);
-            Shockwave_Spawn(&vars->body.frame.pos);
-            ProbeDroid_PlaySfx_24(&vars->body.frame.pos);
+            Explosion_Spawn(&droid->body.frame.pos, droid->radius * 4.0f);
+            Shockwave_Spawn(&droid->body.frame.pos);
+            ProbeDroid_PlaySfx_24(&droid->body.frame.pos);
             Obj_Delete(obj->id);
             return 1;
         }
@@ -451,10 +451,10 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
             s32 pieces = crt_rand() % 3 + 3;
             for (s32 i = 0; i < pieces; i++) {
                 HalVec3 pos, vel;
-                Sfx_RandomConeDir(&pos, &vel, vars->radius / 2.0f, 0x50, 0, 0);
-                pos.x = pos.x + vars->body.frame.pos.x;
-                pos.y = pos.y + vars->body.frame.pos.y;
-                pos.z = pos.z + vars->body.frame.pos.z;
+                Sfx_RandomConeDir(&pos, &vel, droid->radius / 2.0f, 0x50, 0, 0);
+                pos.x = pos.x + droid->body.frame.pos.x;
+                pos.y = pos.y + droid->body.frame.pos.y;
+                pos.z = pos.z + droid->body.frame.pos.z;
                 Sfx_RandomRange(&vel.x, 1.0f, 2.5f);
                 f32 scale = ((f32)(crt_fabs(Obj_RandSigned(320.0f)) + 0.20000000298023224));
                 f32 life = ((f32)(crt_fabs(Obj_RandSigned(80.0f)) + 0.5));
@@ -462,159 +462,159 @@ s32 __cdecl ProbeDroid_Handler(GameObj* obj, s16 msg, void* data)
                 Sfx_SpawnDebris(&pos, &vel, spin, life, scale);
                 Sfx_SpawnSmokePuff(&pos, 0.05f, 0.2f);
             }
-            Sfx_SpawnWaterSplash(&vars->body.frame.pos, 0.05f, 0.8f, 0.8f, 1.0f, 1.0f);
-            Shockwave_Spawn(&vars->body.frame.pos);
-            ProbeDroid_PlaySfx_73(&vars->body.frame.pos);
+            Sfx_SpawnWaterSplash(&droid->body.frame.pos, 0.05f, 0.8f, 0.8f, 1.0f, 1.0f);
+            Shockwave_Spawn(&droid->body.frame.pos);
+            ProbeDroid_PlaySfx_73(&droid->body.frame.pos);
             Obj_Delete(obj->id);
             return 1;
         }
         default: break;
         }
-        if (L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
-            vars->farTicks = 0;
+        if (L3d_IsNearViewer(&droid->body.frame.pos) != 0) {
+            droid->farTicks = 0;
         } else {
-            vars->farTicks = vars->farTicks + g_FrameTicks;
-            if (vars->farTicks > 0x14) {
+            droid->farTicks = droid->farTicks + g_FrameTicks;
+            if (droid->farTicks > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(vars->ai);
-        if (vars->glows.type != SFXGLOW_NONE)
-            Sfx_AnimateGlows(&vars->glows, vars->inst, *(f32*)data);
+        Ai_DeleteIfOwned(droid->ai);
+        if (droid->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&droid->glows, droid->inst, *(f32*)data);
         break;
     }
     case MSG_DRAW: {
         DrawMsgArgs* args = data;
         HalVec3 saved;
-        saved.x = vars->body.frame.pos.x;
-        saved.y = vars->body.frame.pos.y;
-        saved.z = vars->body.frame.pos.z;
-        vars->body.frame.pos.y = (vars->bob - 0.5f) * -0.08f + vars->body.frame.pos.y;   // bobbing
-        if (Model_DrawGrowing(args->view, vars->inst, &vars->body.frame, vars->actor->base.scale.x, 0.02f) != 0 &&
-            vars->glows.type != SFXGLOW_NONE)
-            Sfx_DrawGlows(&vars->glows, vars->inst, (u8*)data);
-        vars->body.frame.pos.x = saved.x;
-        vars->body.frame.pos.y = saved.y;
-        vars->body.frame.pos.z = saved.z;
-        if (vars->shadow != NULL) {
+        saved.x = droid->body.frame.pos.x;
+        saved.y = droid->body.frame.pos.y;
+        saved.z = droid->body.frame.pos.z;
+        droid->body.frame.pos.y = (droid->bob - 0.5f) * -0.08f + droid->body.frame.pos.y; // bobbing
+        if (Model_DrawGrowing(args->view, droid->inst, &droid->body.frame, droid->actor->base.scale.x, 0.02f) != 0 &&
+            droid->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&droid->glows, droid->inst, (u8*)data);
+        droid->body.frame.pos.x = saved.x;
+        droid->body.frame.pos.y = saved.y;
+        droid->body.frame.pos.z = saved.z;
+        if (droid->shadow != NULL) {
 #ifdef RE_ENHANCEMENTS
             ObjFrame kept;
-            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, ProbeDroid_ShadowFrame(vars, &kept), vars->shadow);
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, ProbeDroid_ShadowFrame(droid, &kept), droid->shadow);
 #else
-            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &vars->body.frame, vars->shadow);
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &droid->body.frame, droid->shadow);
 #endif
         }
-        if (vars->hoverOn == 1)
-            snd3d_SetEmitter(&vars->hover, &vars->body.frame.pos, &vars->body.vel, 0x6e);
+        if (droid->hoverOn == 1)
+            snd3d_SetEmitter(&droid->hover, &droid->body.frame.pos, &droid->body.vel, 0x6e);
         break;
     }
-    case 6: {
+    case MSG_CONTACT: {
         u16* other = (u16*)data;
-        if (vars->state != PROBE_FALLING && *other != 0xffff) {
+        if (droid->state != PROBE_FALLING && *other != NODE_NIL) {
             ObjFrame* of = Obj_GetFrame(*other);
-            vars->body.vel.x = vars->body.frame.pos.x - of->pos.x;
-            vars->body.vel.y = vars->body.frame.pos.y - of->pos.y;
-            vars->body.vel.z = vars->body.frame.pos.z - of->pos.z;
-            hal_VecNormalize(&vars->body.vel);
-            vars->body.vel.x = vars->body.vel.x * 1.5f;
-            vars->body.vel.y = vars->body.vel.y * 1.5f;
-            vars->body.vel.z = vars->body.vel.z * 1.5f;
+            droid->body.vel.x = droid->body.frame.pos.x - of->pos.x;
+            droid->body.vel.y = droid->body.frame.pos.y - of->pos.y;
+            droid->body.vel.z = droid->body.frame.pos.z - of->pos.z;
+            hal_VecNormalize(&droid->body.vel);
+            droid->body.vel.x = droid->body.vel.x * 1.5f;
+            droid->body.vel.y = droid->body.vel.y * 1.5f;
+            droid->body.vel.z = droid->body.vel.z * 1.5f;
 #ifdef RE_ENHANCEMENTS
-            ProbeDroid_KeepShadowHeading(vars);
+            ProbeDroid_KeepShadowHeading(droid);
 #endif
-            vars->state = PROBE_FALLING;
-            ProbeDroid_RandomSpinAxis(vars);
-            Explosion_Spawn(&vars->body.frame.pos, 0.5f);
-            ProbeDroid_PlaySfx_4f(&vars->body.frame.pos);
-            ProbeActor* a = vars->actor;
+            droid->state = PROBE_FALLING;
+            ProbeDroid_RandomSpinAxis(droid);
+            Explosion_Spawn(&droid->body.frame.pos, 0.5f);
+            ProbeDroid_PlaySfx_4f(&droid->body.frame.pos);
+            ProbeActor* a = droid->actor;
             if (ByDifficulty(a->base.health) > 0) {
                 ByDifficulty(a->base.health) = 0;
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->targetNode, obj);
-                Node_Remove(vars->sideNode, obj);
-                if (vars->radarNode != 0xffff)
-                    Node_Remove(vars->radarNode, obj);
-                List_Insert(g_ObjLists[10], obj);
-                a = vars->actor;
+                Node_Remove(droid->objNode, obj);
+                Node_Remove(droid->targetNode, obj);
+                Node_Remove(droid->sideNode, obj);
+                if (droid->radarNode != NODE_NIL)
+                    Node_Remove(droid->radarNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+                a = droid->actor;
                 Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Obj_SetFlag10(obj);
             }
             ObjHitMsg hit;                                // a fatal hit (type 7, 50 damage) for the other object
             hit.sourceId = -1;
-            hit.shooterId = 0xffff;
-            hit.type = 7;
+            hit.shooterId = NODE_NIL;
+            hit.type = SHOT_NONE;
             hit.damage = 0x32;
             hit.pos = NULL;
-            msg_SendToList(*other, 5, &hit);
+            msg_SendToList(*other, MSG_HIT, &hit);
         }
         *((u8*)data + 2) = 1;
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = data;
-        if (Ai_GetHealth(vars->ai) > 0) {
+        if (Ai_GetHealth(droid->ai) > 0) {
             Sfx_SpawnImpactByType((u8*)data);
-            ProbeDroid_PlaySfx_2a(&vars->body.frame.pos);
-            if (Ai_SubHealth(vars->ai, hit->damage) <= 0) {
+            ProbeDroid_PlaySfx_2a(&droid->body.frame.pos);
+            if (Ai_SubHealth(droid->ai, hit->damage) <= 0) {
                 if (hit->pos != NULL) {                   // knocked along the projectile's velocity
-                    vars->body.vel.x = hit->pos[3] * 1.5f;
-                    vars->body.vel.y = hit->pos[4] * 1.5f;
-                    vars->body.vel.z = hit->pos[5] * 1.5f;
+                    droid->body.vel.x = hit->pos[3] * 1.5f;
+                    droid->body.vel.y = hit->pos[4] * 1.5f;
+                    droid->body.vel.z = hit->pos[5] * 1.5f;
                 }
 #ifdef RE_ENHANCEMENTS
-                ProbeDroid_KeepShadowHeading(vars);
+                ProbeDroid_KeepShadowHeading(droid);
 #endif
-                ProbeDroid_RandomSpinAxis(vars);
-                if (vars->hoverOn == 1) {
-                    vars->hoverOn = 0;
-                    sndRemoveEmitter(&vars->hover);
+                ProbeDroid_RandomSpinAxis(droid);
+                if (droid->hoverOn == 1) {
+                    droid->hoverOn = 0;
+                    sndRemoveEmitter(&droid->hover);
                 }
-                if (hit->type != 0xc) {
+                if (hit->type != SHOT_ION) {
                     switch (crt_rand() & 3) {
                     case 0: {                             // blows up on the spot
                         HalVec3 dir;
-                        vars->state = PROBE_ON_LAND;
-                        vars->blast = (u8)(crt_rand() & 1);
+                        droid->state = PROBE_ON_LAND;
+                        droid->blast = (u8)(crt_rand() & 1);
                         Sfx_RandomDirFromCamera(NULL, &dir, 0.0f, 0, 5, 1);
-                        Sfx_SpawnExplosionFlash(1, &vars->body.frame.pos, &dir, NULL, 0.1f, 0.5f, 0.1f, 1.0f);
+                        Sfx_SpawnExplosionFlash(1, &droid->body.frame.pos, &dir, NULL, 0.1f, 0.5f, 0.1f, 1.0f);
                         break;
                     }
                     case 1:                               // rises briefly, then falls
-                        vars->state = PROBE_RISING;
-                        vars->body.vel.x = vars->body.vel.x * 1.5f;
-                        vars->body.vel.y = vars->body.vel.y * 1.5f;
-                        vars->body.vel.z = vars->body.vel.z * 1.5f;
-                        vars->idleLimit = 0.5f;
-                        Explosion_SpawnSmall(&vars->body.frame.pos);
-                        ProbeDroid_PlaySfx_24(&vars->body.frame.pos);
+                        droid->state = PROBE_RISING;
+                        droid->body.vel.x = droid->body.vel.x * 1.5f;
+                        droid->body.vel.y = droid->body.vel.y * 1.5f;
+                        droid->body.vel.z = droid->body.vel.z * 1.5f;
+                        droid->idleLimit = 0.5f;
+                        Explosion_SpawnSmall(&droid->body.frame.pos);
+                        ProbeDroid_PlaySfx_24(&droid->body.frame.pos);
                         break;
                     case 2:                               // falls smoking
-                        vars->state = PROBE_FALLING;
-                        Explosion_SpawnSmall(&vars->body.frame.pos);
-                        ProbeDroid_PlaySfx_24(&vars->body.frame.pos);
-                        Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, obj->id, 1.5f, 0.7f, 1.2f, 1.0f);
+                        droid->state = PROBE_FALLING;
+                        Explosion_SpawnSmall(&droid->body.frame.pos);
+                        ProbeDroid_PlaySfx_24(&droid->body.frame.pos);
+                        Sfx_SpawnSmokeEmitter(&droid->body.frame.pos, obj->id, 1.5f, 0.7f, 1.2f, 1.0f);
                         break;
                     case 3:                               // falls burning
-                        vars->state = PROBE_FALLING;
-                        Explosion_SpawnSmall(&vars->body.frame.pos);
-                        ProbeDroid_PlaySfx_24(&vars->body.frame.pos);
-                        Sfx_SpawnFireEmitter(&vars->body.frame.pos, obj->id, 1.5f, 0.4f, 1.2f, 1.0f);
+                        droid->state = PROBE_FALLING;
+                        Explosion_SpawnSmall(&droid->body.frame.pos);
+                        ProbeDroid_PlaySfx_24(&droid->body.frame.pos);
+                        Sfx_SpawnFireEmitter(&droid->body.frame.pos, obj->id, 1.5f, 0.4f, 1.2f, 1.0f);
                         break;
                     default: break;
                     }
                 } else {
-                    vars->state = PROBE_FALLING;
-                    ProbeDroid_PlaySfx_24(&vars->body.frame.pos);
+                    droid->state = PROBE_FALLING;
+                    ProbeDroid_PlaySfx_24(&droid->body.frame.pos);
                 }
-                Node_Remove(vars->objNode, obj);
-                Node_Remove(vars->targetNode, obj);
-                Node_Remove(vars->sideNode, obj);
-                if (vars->radarNode != 0xffff)
-                    Node_Remove(vars->radarNode, obj);
-                List_Insert(g_ObjLists[10], obj);
-                ProbeActor* a = vars->actor;
+                Node_Remove(droid->objNode, obj);
+                Node_Remove(droid->targetNode, obj);
+                Node_Remove(droid->sideNode, obj);
+                if (droid->radarNode != NODE_NIL)
+                    Node_Remove(droid->radarNode, obj);
+                List_Insert(g_ObjListIds[OBJLIST_MISC], obj);
+                ProbeActor* a = droid->actor;
                 Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Obj_SetFlag10(obj);

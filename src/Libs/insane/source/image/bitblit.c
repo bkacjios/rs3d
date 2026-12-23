@@ -11,7 +11,6 @@ RE_FUNC(0x0053000E, s32, __cdecl, Bitmap_PackFromRGBA, (u8 *dst, InsaneBitmap *b
 extern void __cdecl Bitmap_StretchRowWrap(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, InsaneBitmap *src,
                                           u32 *palette, s32 w, s32 h, u32 alpha, u32 color, s32 bufIdx);
 
-#define g_blendTable RE_ARRAY(0x005C27F0, u8)   // [a * 256 + v] = v * a / 255
 #define g_blitSrcRows RE_ARRAY(0x006C0298, u8)  // RGBA scratch rows, 8 bytes per nesting index
 #define g_blitDstRows RE_ARRAY(0x006C2A98, u8)
 #define g_blitDepth RE_GLOBAL(0x006C5298, s32)
@@ -54,7 +53,7 @@ void __cdecl Bitmap_StretchRow(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, 
     u8 *srcRow = g_blitSrcRows + bufIdx * 8;
     u8 *dstRow = g_blitDstRows + bufIdx * 8;
     for (s32 rows = h; rows != 0; rows--) {
-        const u8 *alphaTab = g_blendTable + alpha * 256;
+        const u8 *alphaTab = g_mulDiv255Table + alpha * 256;
         if (srcDirect)
             srcRow = (u8 *)srcPtr;
         else if (Bitmap_UnpackToRGBA(srcPtr, src, w, palette, srcRow) != 0)
@@ -72,8 +71,8 @@ void __cdecl Bitmap_StretchRow(u8 *dstPtr, InsaneBitmap *dst, const u8 *srcPtr, 
             if (a >= 0xf0) {
                 *(u32 *)d = color;
             } else if (a > 0x10) {
-                const u8 *srcTab = g_blendTable + a * 256;
-                const u8 *dstTab = g_blendTable + (0xff - a) * 256;
+                const u8 *srcTab = g_mulDiv255Table + a * 256;
+                const u8 *dstTab = g_mulDiv255Table + (0xff - a) * 256;
                 u32 outA = a;
                 if (outA < d[3])
                     outA = d[3];

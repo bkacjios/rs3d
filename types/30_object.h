@@ -19,10 +19,16 @@ typedef enum ObjMsg {
     MSG_UPDATE      = 3,    /* data = f32 *dt (seconds) */
     MSG_DRAW        = 4,    /* data = DrawMsgArgs * (types/12_game.h) */
     MSG_HIT         = 5,    /* data = ObjHitMsg * (damage from a projectile/collision) */
+    MSG_CONTACT     = 6,    /* data = u16 * id of an object that touches or passes this one; the player's crash test
+                             * appends a byte that the receiver sets when it needs no MSG_HIT */
+    MSG_FORWARD_HIT = 7,    /* a hit for the objects of a script's list: Ai_ForwardHit; nothing found that sends it */
     MSG_CREATE_ALT  = 8,    /* creation through Obj_CreateAlt (004c1145, WorldObjects) */
+    MSG_NOTE        = 9,    /* data = ActorNote *: orders of the scripts and between the parts of an actor */
+    MSG_MODIFY_SHOT = 10,   /* data = LaserModifyMsg * or MissileModifyMsg *: change one parameter of a shot */
+    MSG_QUERY       = 0xb,  /* data = ActorQuery *: the receiver writes its actor type or SHOTCLASS_* */
     MSG_RESET       = 0xc,  /* respawn / restart at checkpoint */
     MSG_DRAW_CHILD  = 0xe,  /* draw request forwarded to attached objects (data = DrawMsgArgs *) */
-    MSG_QUERY_0F    = 0xf   /* player: writes -1 to *data and raises loop event 4 [I] */
+    MSG_PIECE_LANDED = 0xf  /* data = SfxLanded *: a detached part of the receiver has come down (SfxDetach_Handler) */
 } ObjMsg;
 
 /* Object handler: returns 0 to stop a list broadcast (msg_SendToList), else 1.
@@ -30,7 +36,7 @@ typedef enum ObjMsg {
 
 /* Object flags (GameObj.flags). Bits 0..3 are used by message.c; the rest are per object type. */
 typedef enum ObjFlag {
-    OBJF_SMALL_MEM  = 0x0001,   /* obj->mem is a 0x80-byte block (else 0x100) */
+    OBJF_SMALL_MEM  = 0x0001,   /* obj->data is a 0x80-byte block (else 0x100) */
     OBJF_EXT_MEM    = 0x0002,   /* cleared by Obj_FreeMem */
     OBJF_NO_MEM     = 0x0004,   /* no per-object memory block */
     OBJF_DELETED    = 0x0008,   /* delete requested while locked; deleted when lock reaches 0 */
@@ -38,10 +44,10 @@ typedef enum ObjFlag {
     OBJF_DRAW_B     = 0x0080
 } ObjFlag;
 
-/* Game object, 0x3c bytes, allocated from obj_pool (g_objPool, 192 entries). */
+/* Game object, 0x3c bytes, allocated from obj_pool (192 entries). */
 typedef struct GameObj {
     void   *handler;    /* +0x00 ObjHandlerFn */
-    void   *mem;        /* +0x04 per-object variables (0x100 or 0x80 bytes from an ObjMemPage) */
+    void   *data;       /* +0x04 per-object variables (0x100 or 0x80 bytes from an ObjMemPage) */
     void   *frame;      /* +0x08 ObjFrame * position/orientation (usually inside mem or the player record) */
     void   *inst;       /* +0x0c ModelInst * */
     u32     unk_10;     /* +0x10 cleared at creation */
@@ -50,11 +56,11 @@ typedef struct GameObj {
     s8      memSlot;    /* +0x18 slot index of mem inside its ObjMemPage */
     s8      priority;   /* +0x19 list order: higher first (List_Insert) */
     u8      lock;       /* +0x1a >0 while a message is being delivered */
-    u8      numGroups;  /* +0x1b number of nodes in groups[] */
+    u8      num_groups_member; /* +0x1b number of nodes in groups[] */
     u16     groups[16]; /* +0x1c every node that refers to this object (self node first) */
 } GameObj;
 
-/* nodes_pool entry, 8 bytes, 2048 entries (g_nodesPool). Node 0 and 1 are reserved. */
+/* nodes_pool entry, 8 bytes, 2048 entries. Node 0 and 1 are reserved. */
 typedef struct ObjNode {
     GameObj *obj;       /* +0 NULL for a list head */
     u16      next;      /* +4 0xffff = end */

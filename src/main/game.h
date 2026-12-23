@@ -4,6 +4,7 @@
 #include "gsys/gsys.h"
 #include "gsys/input.h"
 #include "main/game_flags.h"
+#include "main/object_lists.h"
 #include "main/viewport.h"
 #include "craft/craft.h"
 
@@ -20,12 +21,12 @@ typedef struct GameInfo {
     u8  level;          /* +0x00 704220 mission index 0..18 (0x10 = bonus/end, 10 = special) */
     u8  craft;          /* +0x01 704221 selected craft (index into g_CraftNames 005f8670: 0 xwing,
                            1 ywing, 2 awing, 3 vwing, 4 snowspeeder, 5 falcon, 6 tieinter, 7 t16, 8 koelsch) */
-    u8  difficulty;     /* +0x02 704222 copied to g_Difficulty at mission start; only the debug menu sets it to
-                           anything but 0 */
+    u8  difficulty;     /* +0x02 704222 copied to g_Difficulty at mission start. Always 0: only the debug menu
+                           could set it, and nothing opens that menu */
     u8  secondaryWeapon; /* +0x03 704223 type of the craft's secondary weapon (Craft_GetSecondaryWeapon), 0xff = none */
     u8  saveSlot;       /* +0x04 704224 slot of the current pilot (Save_LoadSlot, Save_NewGame) */
     u8  controlScheme;  /* +0x05 704225 0..3: Luke's, Wedge's, Janson's, Hobbie's settings */
-    u8  language;       /* +0x06 704226 g_language: 0 EN, 1 DE, 2 FR, 3 IT, 4 ES */
+    u8  language;       /* +0x06 704226 g_GameInfo.language: 0 EN, 1 DE, 2 FR, 3 IT, 4 ES */
     u8  unk_07;         /* +0x07 704227 first letter of the pilot's name (g_ProfileName): 21 bytes with the 0, up to +0x1b */
     u8  unk_08[0x14];   /* +0x08 the rest of the name */
     u32 cheatFlags;     /* +0x1c 70423c bit4: ?, bit27 (0x8000000): show position debug text */
@@ -33,7 +34,7 @@ typedef struct GameInfo {
                            0x100 skip cutscene, 0x200 ?, 0x400 attract (play all cutscenes), 0x800 cutscene aborted */
     u8  demoIndex;      /* +0x24 704244 recorded-input index for playback */
     u8  demoSet;        /* +0x25 704245 0..4 counts the sets of demos played (Demo_NextIndex) */
-    u8  inputLocked;    /* +0x26 704246 nonzero = the menus get no input (g_InputLocked) */
+    u8  inputLocked;    /* +0x26 704246 nonzero = the menus get no input (g_GameInfo.inputLocked) */
     u8  unk_27;
     u32 progressFlags;  /* +0x28 704248 persistent progress bits; 0x2 rmobil, 0x20, 0x400000;
                          * copied to/from ProfileSettings.passcodeMask[0]. Bit 31 changes the stick response
@@ -60,16 +61,6 @@ typedef enum MissionResult {
     MISSION_RESULT_FRONTEND      = 6
 } MissionResult;
 
-/* Game loop modes (g_LoopMode 704d28) */
-typedef enum LoopMode {
-    LOOPMODE_PLAY                = 0,
-    LOOPMODE_DEATH               = 1, /* player died, respawn sequence */
-    LOOPMODE_ENDING_WIN          = 3,
-    LOOPMODE_ENDING_LOSE         = 4,
-    LOOPMODE_PAUSED              = 5,
-    LOOPMODE_QUIT_FADE           = 6,
-    LOOPMODE_CUTSCENE            = 7
-} LoopMode;
 
 /* Per-frame conditional handlers, table at 005f8620 ({id, fn}, id 0xff ends).
  * A handler runs when bit id is set in g_LoopEvents (704d38); it returns nonzero to clear the bit.
@@ -96,31 +87,7 @@ RE_VAR(0x00704D40, PlayerState[1], g_Players);
 /* Viewport: main/viewport.h */
 
 /* ------------------------------------------------------------------ */
-/* Object list ids (u16), array at 0x7071a0 (g_ObjLists[32]). Lists are message broadcast targets:
- * message 3 = UPDATE(&dt), message 4 = DRAW(&DrawMsgArgs). Indices below are by address; names are
- * Placeholder names. Update order in GameLoop_Run:
- * 3,4,1,0x0a,5,0,6,8,7,9,0x1f,0x1b,0x1c,0x1e then 0x0b after Speech/Subtitles.
- * Draw order: 3,4,1,5,0,6,8,7,9,0x0a,0x1a,0x0b. */
-typedef enum ObjListId {
-    OBJLIST_00                   = 0x00, /* 7071a0 */
-    OBJLIST_01                   = 0x01, /* 7071a2 */
-    OBJLIST_03                   = 0x03, /* 7071a6 */
-    OBJLIST_04                   = 0x04, /* 7071a8 */
-    OBJLIST_05                   = 0x05, /* 7071aa */
-    OBJLIST_06                   = 0x06, /* 7071ac */
-    OBJLIST_07                   = 0x07, /* 7071ae */
-    OBJLIST_08                   = 0x08, /* 7071b0 */
-    OBJLIST_09                   = 0x09, /* 7071b2 */
-    OBJLIST_0A                   = 0x0a, /* 7071b4 */
-    OBJLIST_HUD                  = 0x0b, /* 7071b6 updated even when paused [I] */
-    OBJLIST_0E                   = 0x0e, /* 7071bc targets / collidables [I] (most used by objects) */
-    OBJLIST_1A                   = 0x1a, /* 7071d4 draw only */
-    OBJLIST_1B                   = 0x1b, /* 7071d6 */
-    OBJLIST_1C                   = 0x1c, /* 7071d8 */
-    OBJLIST_1E                   = 0x1e, /* 7071dc */
-    OBJLIST_1F                   = 0x1f, /* 7071de */
-    OBJLIST_COUNT                = 32
-} ObjListId;
+/* Object lists (g_ObjListIds, OBJLIST_*): main/object_lists.h */
 
 /* ------------------------------------------------------------------ */
 /* Per-level parameters, 0x30 bytes, table at 0x005f8eb0 (19 entries), indexed by GameInfo.level.
@@ -157,6 +124,30 @@ typedef struct ProfileProgress {     /* 68 bytes */
     u8   pad[3];
 } ProfileProgress;
 
+/* Categories of Game_GetSetting and Game_SetSetting, the GAME functions of the shell's scripts */
+enum {
+    SETCAT_BINDINGS = 0,
+    SETCAT_AXES     = 1,
+    SETCAT_DEVICES  = 2,    /* deviceOptions */
+    SETCAT_VIDEO    = 3,
+    SETCAT_AUDIO    = 4,
+    SETCAT_GENERAL  = 5,
+    SETCAT_ROSTER   = 6,    /* the pilots: Roster_Query, Roster_Command */
+    SETCAT_SAVE     = 7,    /* set only: writes the current pilot's file */
+    SETCAT_SCAN     = 8,    /* get only: reads the pilots' files again */
+    SETCAT_DEFAULTS = 9     /* get only: what the devices offer; the next argument is a category, 0 to 5 */
+};
+enum { MAX_SAVE_SLOT = 0xb };   /* pilots */
+/* First argument of SETCAT_ROSTER: what to get / what to set */
+enum {
+    ROSTERCMD_COUNT    = 0, /* number of pilots / - */
+    ROSTERCMD_SELECT   = 1, /* the current pilot */
+    ROSTERCMD_NAME     = 2, /* a field of a pilot, 0 the name / his name */
+    ROSTERCMD_DELETE   = 3, /* - / the current pilot */
+    ROSTERCMD_CREATE   = 4, /* - / a new pilot */
+    ROSTERCMD_CLONE    = 5, /* - / a copy of a pilot */
+    ROSTERCMD_PROGRESS = 6  /* the progress of the current pilot */
+};
 typedef struct ProfileSettings {     /* 904 bytes */
     u32  volume[3];
     u32  audioLowCost;

@@ -13,10 +13,8 @@
 RE_VAR(0x006E03F0, CRITICAL_SECTION, g_FileLock);
 RE_VAR_DEF(0x006E03F0, 0x18, CRITICAL_SECTION, g_FileLock);
 #define g_FileCS             (&g_FileLock)
-#define g_DataDir            RE_ARRAY(0x006E0408, char)      // 264 bytes
 RE_VAR(0x006E0510, GsysFile[8], g_Files);  // [8]
 RE_VAR_DEF(0x006E0510, 0x880, GsysFile[8], g_Files);
-#define g_FileSysInitialized RE_GLOBAL(0x006E0D90, u8)
 
 static const int kNumFiles = 8;
 

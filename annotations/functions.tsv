@@ -57,11 +57,11 @@
 00403c70	AiMove_StartPathA	u8 __cdecl AiMove_StartPathA(AiRec *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath with reset
 00403c9b	AiMove_StartPath	u8 __cdecl AiMove_StartPath(AiRec *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c, u8 reset)	mode 1 (AiPath)
 00403f93	AiMove_StartPathB	u8 __cdecl AiMove_StartPathB(AiRec *ai, void *def, f32 speed, f32 startFrac, u32 a, u32 b, u32 c)	StartPath without reset
-00403fbe	AiMove_SetVariance	u8 __cdecl AiMove_SetVariance(void *ai, f32 maxVariance, f32 b, f32 turnLimit)	
+00403fbe	AiMove_SetVariance	u8 __cdecl AiMove_SetVariance(void *ai, f32 MaxVariance, f32 b, f32 TurnLimit)	
 0040406b	AiMove_RandomOffset	void __cdecl AiMove_RandomOffset(void *ai, HalVec3 *offset)	path offset; roll += sin(2a)*45
 00404198	AiMove_Update	void __cdecl AiMove_Update(void *ai, f32 dt)	dispatch on moveMode 1..4
 0040421d	AiMove_UpdatePath	u8 __cdecl AiMove_UpdatePath(AiRec *ai, f32 dt)	mode 1: follow the path spline (wait, speed blend, end/branch, events, offsets, variance, pitch, ground); 1 after path event 0x4e (src/ai/ai_movement.c)
-00405339	AiMove_PickBranch	u8 __cdecl AiMove_PickBranch(AiRec *ai, AiPath *p)	end of path: choose p->next from the def choices (+0x54, 8 x 16 bytes); 0 = no next path
+00405339	AiMove_PickBranch	u8 __cdecl AiMove_PickBranch(AiRec *ai, AiPath *spline)	end of path: choose spline->Next from the def choices (+0x54, 8 x 16 bytes); 0 = no next path
 0040572e	AiMove_TestFlag	u8 __cdecl AiMove_TestFlag(void *ai, s32 flag)	0 true, 1..0x80 mission flags
 00405788	AiMove_PathSpline	void __cdecl AiMove_PathSpline(AiRec *ai, AiPath *p, ObjBody *body, f32 dt)	path variance: bob/roll around the spline, turn to the velocity (turnLimit slerp); ai unused
 00406104	AiMove_PathEvents	u8 __cdecl AiMove_PathEvents(AiRec *ai, void *node)	path event node reached (types 0x1a-0x23, 0x4e); 1 only for 0x4e
@@ -136,7 +136,7 @@
 0040bb80	Script_QueueBoxSong	void __cdecl Script_QueueBoxSong(void *song, s32 arg)	
 0040bb95	Script_ForceBoxSong	void __cdecl Script_ForceBoxSong(void *song, s32 arg)	
 0040bbaa	Script_PlayJingle	void __cdecl Script_PlayJingle(s32 jingle)	
-0040bbc0	Awing_Init	void __cdecl Awing_Init(void *vars, s32 player, u16 status)	finds model nodes (flaps, engines, guns), Craft_Reset, speed setup
+0040bbc0	Awing_Init	void __cdecl Awing_Init(void *av, s32 player, u16 status)	finds model nodes (flaps, engines, guns), Craft_Reset, speed setup
 0040bfd1	Awing_Control	void __cdecl Awing_Control(void *vars, f32 dt)	throttle (brake=action 9, boost=action 0xc), Craft_Fly, camera, flap animation
 0040c476	Awing_AnimFlap	void __cdecl Awing_AnimFlap(void *node, void *info, f32 yawDeg)	node matrix: rest rotation then yaw (craft_anim.h)
 0040c5d6	Craft_FindAimTarget	u16 __cdecl Craft_FindAimTarget(ObjBody *body, HalVec3 *aimPos, u16 currentId, f32 maxDist, f32 minDot, f32 shotSpeed, u8 side)	auto-aim over lists 0x1f,5,6,7 with lead; side 1/2 = not above/below the hull plane
@@ -203,7 +203,7 @@
 00414948	Glow_MapCanopy	void __cdecl Glow_MapCanopy(HalObject *obj, HalMatrix *m, HalVec3 *eye)	was Glow_DrawSprite: wnd_a UVs from the view direction
 00414c25	Glow_MapChrome	void __cdecl Glow_MapChrome(HalObject *obj, HalMatrix *m, HalVec3 *eye)	was Glow_DrawBeam: crm_a/b UVs from the reflected view direction (normal not rotated)
 00414ea1	Glow_Flicker	void __cdecl Glow_Flicker(TrailGlowVert *verts, TrailGlowVert *rest, u16 amount)	engine flame z jitter
-00414f04	Glow_Setup	void __cdecl Glow_Setup(ModelInst *inst, CraftGlow *g, u16 unused)	effect meshes by model name (wnd_a, eng_a/b, crm_a/b)
+00414f04	Glow_Setup	void __cdecl Glow_Setup(ModelInst *inst, CraftGlow *var, u16 unused)	effect meshes by model name (wnd_a, eng_a/b, crm_a/b)
 004153ae	Glow_Free	void __cdecl Glow_Free(CraftGlow *g)	
 004153e0	Glow_Draw	void __cdecl Glow_Draw(CraftGlow *g, HalVec3 *eye, f32 speed)	
 004155ad	Glow_Create	CraftGlow * __cdecl Glow_Create(ModelInst *inst)	frontend craft models
@@ -214,7 +214,7 @@
 0041692f	Falcon_Control	void __cdecl Falcon_Control(void *vars, f32 dt)	
 00416d5e	Falcon_FireLasers	void __cdecl Falcon_FireLasers(void *vars, u32 gun)	
 00416e8a	Falcon_TurretAngle	f32 __cdecl Falcon_TurretAngle(f32 cur, f32 target, f32 dt)	turn toward target at 70 deg/s the short way, wrap 0..360; snap within 0.35
-00416f79	Falcon_FindNodes	void __cdecl Falcon_FindNodes(CraftVars *cv, void *vars)	turret nodes top_trns/rohr_t_1/top_tr_2/rohr_t_2, parent chains, pivots
+00416f79	Falcon_FindNodes	void __cdecl Falcon_FindNodes(CraftVars *cv, void *fv)	turret nodes top_trns/rohr_t_1/top_tr_2/rohr_t_2, parent chains, pivots
 004171eb	Falcon_InitTurretNode	void __cdecl Falcon_InitTurretNode(HalMatrix *out, void *node, void *root)	product of the parent node matrices up to root
 00417244	Falcon_AimTurrets	void __cdecl Falcon_AimTurrets(CraftVars *cv, void *vars, f32 dt)	two turrets: target per side (range 18, cos 0.89), yaw/pitch at 70 deg/s
 00417542	Falcon_AnimTurret	void __cdecl Falcon_AnimTurret(void *node, void *info, f32 deg, u8 axis)	rest rotation then yaw (0) or pitch (1)
@@ -225,7 +225,7 @@
 00418361	Interceptor_FireLasers	void __cdecl Interceptor_FireLasers(void *vars, u32 gun)	
 0041853c	Interceptor_Update	void __cdecl Interceptor_Update(void *vars, f32 dt)	
 0041884f	Interceptor_Handler	s32 __cdecl Interceptor_Handler(GameObj *obj, s16 msg, f32 *data)	
-00418d00	Naboo_Init	void __cdecl Naboo_Init(void *vars, s32 player, u16 status)	
+00418d00	Naboo_Init	void __cdecl Naboo_Init(void *nv, s32 player, u16 status)	
 00419012	Naboo_Control	void __cdecl Naboo_Control(void *vars, f32 dt)	
 0041941f	Naboo_AnimFlap	void __cdecl Naboo_AnimFlap(void *node, void *info, f32 pitchDeg)	node matrix: pitch then rest rotation
 0041957f	Naboo_FireLasers	void __cdecl Naboo_FireLasers(void *vars, u32 gun)	
@@ -235,7 +235,7 @@
 00419fb3	Craft_ThrottleFromStick	void __cdecl Craft_ThrottleFromStick(f32 *speed, f32 *camDist, u8 holdReset, f32 dt)	analog throttle toward the stick speed; holdReset re-arms a 2 s slow-decel hold (g_ThrottleHoldTimer)
 0041a148	Craft_GetBoostState	s32 __cdecl Craft_GetBoostState(void)	[I]
 0041a183	Craft_UpdateEngineEffects	void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick, u8 boosting)	engine force feedback: rumble effect 0 level, throttle kicks (effects 1, 2)
-0041a4b0	Speeder_Init	void __cdecl Speeder_Init(void *vars, s32 player, u16 status)	
+0041a4b0	Speeder_Init	void __cdecl Speeder_Init(void *sv, s32 player, u16 status)	
 0041a9c4	Speeder_Control	void __cdecl Speeder_Control(void *vars, f32 dt)	
 0041b57b	Speeder_AnimFlap	void __cdecl Speeder_AnimFlap(HalMatrix *m, void *info, f32 pitchDeg)	matrix: pitch then rest rotation
 0041b6cf	Speeder_FireLasers	void __cdecl Speeder_FireLasers(void *vars, CraftVars *cv)	
@@ -267,7 +267,7 @@
 0041e749	Trails_KillPlayer	void __cdecl Trails_KillPlayer(u8 player)	as Trails_KillAll, but state TRAILST_OFF until Trails_Reset (craft dying)
 0041e852	Trails_Reset	void __cdecl Trails_Reset(u8 player)	
 0041e8c9	Trails_Clear	void __cdecl Trails_Clear(CraftVars *cv)	glow: prev speed = cv->speed, scale 1
-0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, u8 player, void *params)	wing-tip trails from the craft trail table (src/craft/trails.h)
+0041e8e7	Trails_Create	void __cdecl Trails_Create(CraftVars *cv, u8 tn, void *params)	wing-tip trails from the craft trail table (src/craft/trails.h)
 0041ea5a	Trails_SetupGlow	void __cdecl Trails_SetupGlow(CraftVars *cv)	glw_a, glw_b quads by craft type
 0041ee5a	Trails_Free	void __cdecl Trails_Free(u8 player)	
 0041eeb3	Craft_SetSFoil	void __cdecl Craft_SetSFoil(u8 player, u8 state, f32 time)	wing-trail state request; time > 0 drops it to 0 after that many seconds
@@ -275,7 +275,7 @@
 0041eef7	Craft_GetSFoilTime	f32 __cdecl Craft_GetSFoilTime(u8 player)	[I]
 0041ef0d	Craft_UpdateTrails	void __cdecl Craft_UpdateTrails(u8 player, f32 dt)	wing trails by S-foil state, boost trails by speed/boost
 0041f617	Trails_UpdateGlow	void __cdecl Trails_UpdateGlow(CraftVars *cv, f32 dt)	was Craft_TrailWidth: scales the glow quads by speed/accel, turns them by bank
-0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vars, s32 player, u16 status)	
+0041f990	Vwing_Init	void __cdecl Vwing_Init(void *vv, s32 player, u16 status)	
 0041fcae	Vwing_Control	void __cdecl Vwing_Control(void *vars, f32 dt)	
 00420473	Vwing_AnimFlap	void __cdecl Vwing_AnimFlap(void *node, void *info, f32 pitchDeg)	node matrix: rest rotation then pitch
 004205d3	Vwing_FireLasers	void __cdecl Vwing_FireLasers(void *vars, u32 gun, f32 roll, u8 flags, f32 *outPos)	
@@ -299,12 +299,12 @@
 004243c7	Secondary_IsType4Active	s32 __cdecl Secondary_IsType4Active(void)	
 004243fa	Secondary_GetAmmo	u8 __cdecl Secondary_GetAmmo(void)	slot 0 ammo
 00424410	Craft_IsBoosting	u8 __cdecl Craft_IsBoosting(u8 player)	0 while the X-wing S-foils are closed (state 1, t > 0.95)
-0042445a	Xwing_Init	void __cdecl Xwing_Init(s32 *vars, s32 player, u16 status)	wngrot_a/b nodes (S-foils)
+0042445a	Xwing_Init	void __cdecl Xwing_Init(s32 *xv, s32 player, u16 status)	wngrot_a/b nodes (S-foils)
 004247e1	Xwing_Control	void __cdecl Xwing_Control(void *vars, f32 dt)	
 00424f84	Xwing_FireLasers	void __cdecl Xwing_FireLasers(void *vars, u32 gun, f32 *outPos)	
 00425170	Xwing_Update	void __cdecl Xwing_Update(void *vars, f32 dt)	
 004255c7	Xwing_Handler	s32 __cdecl Xwing_Handler(GameObj *obj, s16 msg, f32 *data)	
-00425a80	Ywing_Init	void __cdecl Ywing_Init(void *vars, s32 player, u16 status)	
+00425a80	Ywing_Init	void __cdecl Ywing_Init(void *yv, s32 player, u16 status)	
 00425d50	Ywing_Control	void __cdecl Ywing_Control(void *vars, f32 dt)	
 00426055	Ywing_FireLasers	void __cdecl Ywing_FireLasers(void *vars, u32 gun, f32 *outPos)	
 00426126	Ywing_AimTurret	void __cdecl Ywing_AimTurret(CraftVars *cv, void *vars, f32 dt)	top turret: yaw asin toward target at 15 deg/s, pitch <= 22.5 snaps
@@ -327,7 +327,7 @@
 004283a9	Backdrop_SetPosition	void __cdecl Backdrop_SetPosition(Backdrop *b, s16 x, s16 y)	
 004283d9	Backdrop_MakeAlphaName	char *__cdecl Backdrop_MakeAlphaName(char *name)	builds "<name>alpha" in a shared 0x40 byte buffer, returns it
 0042844c	Fade_CreateLayer	Backdrop *__cdecl Fade_CreateLayer(s16 xsize, s16 ysize)	blank 4-bit white backdrop (64x16 tile material shared by all tiles); asserts (xsize&63)==0 && (ysize&15)==0
-00428840	Fade_Init	void __cdecl Fade_Init(void)	g_FadeLayerBase = Fade_CreateLayer(0x40,0x10)
+00428840	Fade_Init	void __cdecl Fade_Init(void)	TheLayer = Fade_CreateLayer(0x40,0x10)
 00428856	Fade_Begin	void __cdecl Fade_Begin(LayerPool *pool, const s32 *screen, f32 speed)	starts a fade-to-black on the shared layer; screen+0x10/+0x14 = width/height
 0042895a	Fade_IsActive	u8 __cdecl Fade_IsActive(void)	
 0042896b	Fade_Update	u8 __cdecl Fade_Update(u32 unused0, u32 unused1, f32 dt)	advances the fade alpha; 1 once it held 255 for >10 frames
@@ -411,45 +411,45 @@
 00432c0a	Cutscene_GetFadeProgress	f32 __cdecl Cutscene_GetFadeProgress(void)	1.0 when no fade (cutscene copy of Fade_GetProgress)
 00432c4b	Frontend_GetTurretModelName	const char *__cdecl Frontend_GetTurretModelName(u8 objType)	object type 0xd/0x28/0x2a/0x2b/0x2e/0x41/0x42 -> model name, else NULL
 00432d40	Font_InitAll	void __cdecl Font_InitAll(void)	clears the 12 fonts (g_Fonts), sets idChar 'A'+n, default layout flags 1, width 0x140
-00432e3a	Font_GetCharMap	u8 *__cdecl Font_GetCharMap(u8 fontId)	the 256-entry char -> glyph map (0xff = glyph missing); used by Subtitles to test for unsupported characters
-00432e5a	Font_Load	void __cdecl Font_Load(void *pool, u16 fontId, u16 numLayers, u16 maxChars)	loads "fonts\\%s%s" mip files, creates per-glyph alpha/solid materials, allocates numLayers FontLayers and the char offset/material pools. Asserts font_id < FONTS_MAX_FONTS (12)
-004338d7	Font_BuildCharMap	void __cdecl Font_BuildCharMap(u8 fontId)	256-entry char -> glyph index (0xff = missing; 0 and 1..6 map to glyph 0)
-004339a3	Font_LoadEffectMaterials	void __cdecl Font_LoadEffectMaterials(s8 skipSolid)	loads the 6 colour glow bitmaps (yellow_bnt...) into alpha/solid materials g_FxMatAlpha[6] g_FxMatSolid[6]
-00433c1b	Font_Detach	void __cdecl Font_Detach(u16 fontId)	clears mapping/material pointers and the layer mask (does not free). Subtitles_Shutdown calls it
-00433c82	Font_SetLayerColour	void __cdecl Font_SetLayerColour(u16 fontId, u16 layer, u8 *rgb)	
-00433d0e	Font_SetLayerAlpha	void __cdecl Font_SetLayerAlpha(u16 fontId, u16 layer, s8 alpha)	alpha -1 = opaque (switches to the solid materials), -2 = opaque with alpha materials, 0..255 translucent; hides layer when 0
-00434073	Font_CentreLayer	f32 __cdecl Font_CentreLayer(u16 fontId, u16 layer, f32 scale)	sets layer scale and recomputes the origin so the text stays centred
-00434254	Font_GetLayer	FontLayer *__cdecl Font_GetLayer(u16 fontId, u16 layer)	
-0043429a	Font_AddLayersToPool	void __cdecl Font_AddLayersToPool(u16 fontId, u8 priority)	adds every layer of the font to its LayerPool with the given priority
-0043432a	Font_SetText	FontLayer *__cdecl Font_SetText(u16 fontId, char *text, u16 layer, s16 x, s16 y)	lays out text into the layer (Font_Layout) and registers it in the pool
-00434518	Font_Layout	void __cdecl Font_Layout(u16 fontId, FontLayer *l, u32 maxLen, char *text, s16 x, s16 y)	control codes: \n newline, ~ half-line, \t tab stop, 1..6 icon glyphs; word wrap via g_FontWrapWidth; centred/right via g_FontLayoutFlags
+00432e3a	Font_GetCharMap	u8 *__cdecl Font_GetCharMap(u8 font_id)	the 256-entry char -> glyph map (0xff = glyph missing); used by Subtitles to test for unsupported characters
+00432e5a	Font_Load	void __cdecl Font_Load(void *pool, u16 font_id, u16 num_layers, u16 maxChars)	loads "fonts\\%s%s" mip files, creates per-glyph alpha/solid materials, allocates num_layers FontLayers and the char offset/material pools. Asserts font_id < FONTS_MAX_FONTS (12)
+004338d7	Font_BuildCharMap	void __cdecl Font_BuildCharMap(u8 font_id)	256-entry char -> glyph index (0xff = missing; 0 and 1..6 map to glyph 0)
+004339a3	Font_LoadEffectMaterials	void __cdecl Font_LoadEffectMaterials(s8 skipSolid)	loads the 6 colour glow bitmaps (yellow_bnt...) into alpha/solid materials FONTS_FX_MatIDs_ALPHA[6] FONTS_FX_MatIDs_SOLID[6]
+00433c1b	Font_Detach	void __cdecl Font_Detach(u16 font_id)	clears mapping/material pointers and the layer mask (does not free). Subtitles_Shutdown calls it
+00433c82	Font_SetLayerColour	void __cdecl Font_SetLayerColour(u16 font_id, u16 layer, u8 *rgb)	
+00433d0e	Font_SetLayerAlpha	void __cdecl Font_SetLayerAlpha(u16 font_id, u16 layer, s8 alpha)	alpha -1 = opaque (switches to the solid materials), -2 = opaque with alpha materials, 0..255 translucent; hides layer when 0
+00434073	Font_CentreLayer	f32 __cdecl Font_CentreLayer(u16 font_id, u16 layer, f32 scale)	sets layer scale and recomputes the origin so the text stays centred
+00434254	Font_GetLayer	FontLayer *__cdecl Font_GetLayer(u16 font_id, u16 layer)	
+0043429a	Font_AddLayersToPool	void __cdecl Font_AddLayersToPool(u16 font_id, u8 priority)	adds every layer of the font to its LayerPool with the given priority
+0043432a	Font_SetText	FontLayer *__cdecl Font_SetText(u16 font_id, char *text, u16 layer_num, s16 x, s16 y)	lays out text into the layer (Font_Layout) and registers it in the pool
+00434518	Font_Layout	void __cdecl Font_Layout(u16 font_id, FontLayer *l, u32 max_len, char *text, s16 x, s16 y)	control codes: \n newline, ~ half-line, \t tab stop, 1..6 icon glyphs; word wrap via g_FontWrapWidth; centred/right via g_FontLayoutFlags
 00434ad4	Font_GetLineOffset	s16 __cdecl Font_GetLineOffset(s16 line)	calls g_FontLineOffsetFn when layout flag 8 is set
 00434b08	Font_SetLayoutMode	void __cdecl Font_SetLayoutMode(u8 flags, u16 centreWidth, u16 wrapWidth)	flags 2 centre,0x10 right, 4 wrap, 8 line callback; 1 default
-00434b2b	FontFade_Create	FontFade *__cdecl FontFade_Create(u16 fontId, char *text, u8 rate, u16 layer, s16 x, s16 y)	text cross-fade: two layers (layer, layer+1)
+00434b2b	FontFade_Create	FontFade *__cdecl FontFade_Create(u16 font_id, char *text, u8 rate, u16 layer, s16 x, s16 y)	text cross-fade: two layers (layer, layer+1)
 00434c53	FontFade_SetText	s32 __cdecl FontFade_SetText(FontFade *f, char *text)	swaps the two layers and starts a fade to the new text
 00434d59	FontFade_GetFront	FontLayer *__cdecl FontFade_GetFront(FontFade *f)	
 00434d81	FontFade_GetBack	FontLayer *__cdecl FontFade_GetBack(FontFade *f)	
 00434db0	FontFade_Update	void __cdecl FontFade_Update(FontFade *f, f32 scale, f32 dt)	
 00434efb	FontFade_IsBusy	u8 __cdecl FontFade_IsBusy(FontFade *f)	
-00434f0d	FontGlow_Create	FontGlow *__cdecl FontGlow_Create(u16 fontId, u8 rate, u8 layer, s16 x, s16 y, u8 alpha, f32 scale)	typewriter + glow text object (0x458 bytes), rate chars/s
-0043510b	FontGlow_Start	void __cdecl FontGlow_Start(FontGlow *g, char *text, u8 glowLen)	asserts GlowLen <= FONTS_MAX_GLOW_LEN
+00434f0d	FontGlow_Create	FontGlow *__cdecl FontGlow_Create(u16 font_id, u8 rate, u8 layer, s16 x, s16 y, u8 alpha, f32 scale)	typewriter + glow text object (0x458 bytes), rate chars/s
+0043510b	FontGlow_Start	void __cdecl FontGlow_Start(FontGlow *gl, char *text, u8 glowLen)	asserts GlowLen <= FONTS_MAX_GLOW_LEN
 004351ef	FontGlow_Update	u8 __cdecl FontGlow_Update(FontGlow *g, f32 dt)	reveals/erases the characters; returns event code (3 start,4 step,5 done)
 00435c51	FontGlow_IsIdle	u8 __cdecl FontGlow_IsIdle(FontGlow *g)	
 00435c8a	FontGlow_NoOp	u32 __cdecl FontGlow_NoOp(u32 a)	
 00435c92	FontGlow_GetGlowLayer	FontLayer *__cdecl FontGlow_GetGlowLayer(FontGlow *g)	
 00435ca0	FontGlow_StartErase	void __cdecl FontGlow_StartErase(FontGlow *g)	
-00435cd2	FontGlow_CreateGlowLayer	FontLayer *__cdecl FontGlow_CreateGlowLayer(u16 w, u16 h)	ZA_fnt glow material layer
-00435f43	Font_GetSolidMaterial	u16 __cdecl Font_GetSolidMaterial(u16 fontId, s8 ch)	opaque material of a char, 0xffff if it has no glyph
-00435fe9	Font_GetAlphaMaterial	u16 __cdecl Font_GetAlphaMaterial(u16 fontId, s8 ch)	alpha-blended material of a char; chars 1..6 map to the effect glyph materials; 0xffff if none
-004360dc	Font_GetCharWidth	u16 __cdecl Font_GetCharWidth(u16 fontId, s8 ch)	
-00436182	Font_GetHeight	u16 __cdecl Font_GetHeight(u16 fontId)	
-004361c8	Font_GetMaterialWidth	u16 __cdecl Font_GetMaterialWidth(u16 fontId, s16 materialId)	advance width of a glyph material
+00435cd2	FontGlow_CreateGlowLayer	FontLayer *__cdecl FontGlow_CreateGlowLayer(u16 xsize, u16 ysize)	ZA_fnt glow material layer
+00435f43	Font_GetSolidMaterial	u16 __cdecl Font_GetSolidMaterial(u16 font_id, s8 ch)	opaque material of a char, 0xffff if it has no glyph
+00435fe9	Font_GetAlphaMaterial	u16 __cdecl Font_GetAlphaMaterial(u16 font_id, s8 ch)	alpha-blended material of a char; chars 1..6 map to the effect glyph materials; 0xffff if none
+004360dc	Font_GetCharWidth	u16 __cdecl Font_GetCharWidth(u16 font_id, s8 ch)	
+00436182	Font_GetHeight	u16 __cdecl Font_GetHeight(u16 font_id)	
+004361c8	Font_GetMaterialWidth	u16 __cdecl Font_GetMaterialWidth(u16 font_id, s16 materialId)	advance width of a glyph material
 00436309	Font_SetLineOffsetFn	void __cdecl Font_SetLineOffsetFn(void *fn)	
-00436316	Font_SetTabStops	void __cdecl Font_SetTabStops(u16 fontId, s16 *stops, u8 count)	
-00436370	Font_ClearTabStops	void __cdecl Font_ClearTabStops(u16 fontId)	
-004363c8	Font_GetLayerHeight	s32 __cdecl Font_GetLayerHeight(u16 fontId, u16 layer)	
-0043646e	Font_GetLineAdvance	s32 __cdecl Font_GetLineAdvance(u16 fontId)	
-004364c1	Font_UseSolidMaterials	void __cdecl Font_UseSolidMaterials(u16 fontId, s8 enable)	
+00436316	Font_SetTabStops	void __cdecl Font_SetTabStops(u16 font_id, s16 *stops, u8 count)	
+00436370	Font_ClearTabStops	void __cdecl Font_ClearTabStops(u16 font_id)	
+004363c8	Font_GetLayerHeight	s32 __cdecl Font_GetLayerHeight(u16 font_id, u16 layer)	
+0043646e	Font_GetLineAdvance	s32 __cdecl Font_GetLineAdvance(u16 font_id)	
+004364c1	Font_UseSolidMaterials	void __cdecl Font_UseSolidMaterials(u16 font_id, s8 enable)	
 00436520	JpegDec_Create	JpegDec *__cdecl JpegDec_Create(char *file, JpegInfo *info, char *buf, u32 size)	allocs 0x7f0 decoder state, parses headers
 004368ed	JpegDec_Init	u32 __cdecl JpegDec_Init(JpegDec *d, JpegInfo *info)	copies config, validates, allocs buffers
 00436b08	JpegDec_Free	void __cdecl JpegDec_Free(JpegDec *d)	
@@ -472,7 +472,7 @@
 0043a2ff	JpegDec_GetBits	s32 __cdecl JpegDec_GetBits(JpegDec *d, u8 n)	
 0043a39a	JpegDec_GetBit	u32 __cdecl JpegDec_GetBit(JpegDec *d)	handles FF00 stuffing and EOI
 0043a473	JpegDec_DecodeHuff	u8 __cdecl JpegDec_DecodeHuff(JpegDec *d, u32 tableId)	
-0043a5b0	LayerPool_Create	LayerPool *__cdecl LayerPool_Create(u16 maxLayers)	asserts num_layers < 256; items = {FontLayer*, u8 priority, u8 visible} x max
+0043a5b0	LayerPool_Create	LayerPool *__cdecl LayerPool_Create(u16 num_layers)	asserts num_layers < 256; items = {FontLayer*, u8 priority, u8 visible} x max
 0043a64c	LayerPool_Destroy	void __cdecl LayerPool_Destroy(LayerPool *p)	
 0043a665	LayerPool_Add	void __cdecl LayerPool_Add(LayerPool *p, FontLayer *l, u8 priority)	sorted insert by priority, ignores duplicates
 0043a806	LayerPool_Remove	void __cdecl LayerPool_Remove(LayerPool *p, FontLayer *l)	
@@ -481,16 +481,16 @@
 0043a9d7	LayerPool_SetPriority	void __cdecl LayerPool_SetPriority(LayerPool *p, FontLayer *l, u8 priority)	
 0043aa6f	LayerPool_BuildDrawList	FontLayer *__cdecl LayerPool_BuildDrawList(LayerPool *p)	links the visible, non-empty layers (next at +0, prev at +4) and returns the head
 0043ac40	LoadSave_Init	void __cdecl LoadSave_Init(void)	boot: 32 black frames, clear settings block and GameInfo, 8 more frames, Settings_Load
-0043ad75	Save_NewGame	void __cdecl Save_NewGame(char *pilotName, u8 slot)	3 lives, clears progress, name <= 20 chars
+0043ad75	Save_NewGame	void __cdecl Save_NewGame(char *player_name, u8 slot)	3 lives, clears progress, name <= 20 chars
 0043ae82	Save_ResetLives	void __cdecl Save_ResetLives(void)	g_Lives[0] = 3
 0043aeb8	Save_LoadSlot	void __cdecl Save_LoadSlot(u8 slot)	copies a slot's ProfileProgress into the live game state, unpacks medals
 0043afed	Save_ResetMission	void __cdecl Save_ResetMission(void)	lives for the craft, clears per-mission flags
 0043b062	Save_StoreCurrent	ProfileProgress *__cdecl Save_StoreCurrent(u8 slot)	name, lives, highest level, flags, packed medals, timestamp -> slot
 0043b131	Save_NoOp1	u8 __cdecl Save_NoOp1(void)	
 0043b13b	Save_NoOp2	u8 __cdecl Save_NoOp2(void)	
-0043b145	Save_GetSlot	ProfileProgress *__cdecl Save_GetSlot(u8 slot)	reads the slot through g_FettDb, clamps missionsCompleted <= 16
-0043b1c3	Save_PutSlot	void __cdecl Save_PutSlot(ProfileProgress *p, u8 slot)	copy into the 11-slot array, mark used, persist through Game_SetSetting
-0043b285	Save_ClearSlot	void __cdecl Save_ClearSlot(u8 slot)	
+0043b145	Save_GetSlot	ProfileProgress *__cdecl Save_GetSlot(u8 slot_id)	reads the slot through g_FettDb, clamps missionsCompleted <= 16
+0043b1c3	Save_PutSlot	void __cdecl Save_PutSlot(ProfileProgress *p, u8 slot_id)	copy into the 11-slot array, mark used, persist through Game_SetSetting
+0043b285	Save_ClearSlot	void __cdecl Save_ClearSlot(u8 slot_id)	
 0043b2f2	Save_UnpackMedals	void __cdecl Save_UnpackMedals(ProfileProgress *p, u8 *medals19)	2 bits per mission
 0043b355	Save_PackMedals	void __cdecl Save_PackMedals(ProfileProgress *p, u8 *medals19)	
 0043b403	HighScores_InitDefaults	void __cdecl HighScores_InitDefaults(void)	10 names from the table at 005f0ca0, descending scores
@@ -538,7 +538,7 @@
 0043da43	Frustum_TestBox	u32 __cdecl Frustum_TestBox(s32 view, HalMatrix *m, f32 *min, f32 *max, s8 skipDepth)	transforms the 8 corners of a box and tests them against the view frustum
 0043e04e	Vec3_Lerp	void __cdecl Vec3_Lerp(f32 *out, f32 *a, f32 *b, f32 t)	asserts 0 <= t <= 1
 0043e0f0	Medal_LoadRequirements	void __cdecl Medal_LoadRequirements(void)	loads "medal_info" (19 levels x 3 medals x 12 bytes)
-0043e124	Medal_GetRequirement	MedalRequirement *__cdecl Medal_GetRequirement(u8 level, u8 medalType)	medalType 1 bronze..3 gold
+0043e124	Medal_GetRequirement	MedalRequirement *__cdecl Medal_GetRequirement(u8 level, u8 medal_type)	medal_type 1 bronze..3 gold
 0043e1ed	Medal_GetPercentDestroyed	u8 __cdecl Medal_GetPercentDestroyed(MissionStats *s)	destroyed*100/total, max 100
 0043e22d	Medal_Earned	u8 __cdecl Medal_Earned(s8 level, MissionStats *s)	highest medal 0..3 whose requirements are all met; level 0x10 uses s->medal
 0043e29f	Medal_CheckRequirements	u8 __cdecl Medal_CheckRequirements(MedalRequirement *r, MissionStats *s)	bits: 1 time, 2 score, 4 percent, 8 lives, 0x10 other; 0x1f = all met
@@ -621,7 +621,7 @@
 0044faaf	SaveSlots_GetSlotIndex	u32 __cdecl SaveSlots_GetSlotIndex(Menu *m)	fills the menu's slot entries in rotated order, shows the first card's medal counts; returns its index
 0044fb8c	SaveSlots_Update	void __cdecl SaveSlots_Update(f32 dt)	
 0044fda3	SaveSlots_SetColours	void __cdecl SaveSlots_SetColours(f32 a, u8 b, u8 c, u8 d, u8 e)	
-0044fe79	Title_FormatMedals	void __cdecl Title_FormatMedals(const u8 *medals19)	gold/silver/bronze counts on font 8 layers 1..3 (NULL = empty slot)
+0044fe79	Title_FormatMedals	void __cdecl Title_FormatMedals(const u8 *medal_array)	gold/silver/bronze counts on font 8 layers 1..3 (NULL = empty slot)
 0045005a	Title_SetFontAlpha	void __cdecl Title_SetFontAlpha(f32 a)	
 004500a3	Title_InitGoldMedals	void __cdecl Title_InitGoldMedals(void)	frontend/gold_TM
 0045032d	Title_Shutdown	void __cdecl Title_Shutdown(s8 stopSpeech)	
@@ -662,7 +662,7 @@
 00456c96	Slider_Alloc	void *__cdecl Slider_Alloc(Backdrop *a, s16 x, s16 y)	0x78 bytes: track layer, knob layer, shadow
 00456dde	Slider_Update	void __cdecl Slider_Update(LayerPool *pool, f32 v, f32 y, u8 max)	knob alpha = v*255, track scale = max/127, y of both
 00456ee0	Slider_SetStyle	void __cdecl Slider_SetStyle(s8 style)	
-00457046	Tally_Run	void __cdecl Tally_Run(u8 player, u32 *stats, u8 level, u8 result)	end-of-mission tally screen (back%d, result < NUM_TALLY_MODES)
+00457046	Tally_Run	void __cdecl Tally_Run(u8 player, u32 *stats, u8 level, u8 mode)	end-of-mission tally screen (back%d, mode < NUM_TALLY_MODES)
 004576e9	Tally_UpdateFlash	void __cdecl Tally_UpdateFlash(u32 *t, f32 a, f32 b)	
 004579a4	Tally_StartMusic	void __cdecl Tally_StartMusic(void)	groups 0xc,0x1d, song 0x1c
 00457a21	Medal_LoadModel	void __cdecl Medal_LoadModel(void)	loads frontend/medal/medal, instantiates "medal", caches the three layer_N HalObjects, then RebelLogo_Load(0,1)
@@ -696,20 +696,20 @@
 0045d066	Title_NoOp6	void __cdecl Title_NoOp6(void)	
 0045d06b	Title_NoOp7	void __cdecl Title_NoOp7(void)	
 0045d070	Frontend_FormatTitle	void __cdecl Frontend_FormatTitle(char *buf)	"%s %s" title text for the current language
-0045d0f0	AnimSystem_Init	int AnimSystem_Init(void)	calls asys init 00583920, clears g_animHandles[16]; returns 1
+0045d0f0	AnimSystem_Init	int AnimSystem_Init(void)	calls asys init 00583920, clears anim_Handles[16]; returns 1
 0045d129	AnimSystem_Shutdown	int AnimSystem_Shutdown(void)	gsys_free every loaded anim, re-init asys 00583920; returns 1
-0045d183	AnimSystem_Load	void * AnimSystem_Load(char * name)	find-or-load anim resource by name (asserts strlen<32, free slot); loads via Data_LoadResource 00469116 then relocates via 00583b00(ECX=data). Called with e.g. imp_stuff_atst_walk
+0045d183	AnimSystem_Load	void * AnimSystem_Load(char * Name)	find-or-load anim resource by name (asserts strlen<32, free slot); loads via Data_LoadResource 00469116 then relocates via 00583b00(ECX=data). Called with e.g. imp_stuff_atst_walk
 0045d2b0	Audio_LoadSoundBanks	void Audio_LoadSoundBanks(void)	MISATTRIBUTED (audio.c): loads sound/proj_SND, pool_SND, sdir_SND, samp_SND and starts MusyX 00596db2
 0045d380	Audio_UpdateListener	void Audio_UpdateListener(void)	MISATTRIBUTED (audio.c): copies camera (00705004) pos/axes to 00707a80.. and calls MusyX listener update 0058b021
 0045d431	Audio_RemoveListener	void __cdecl Audio_RemoveListener(void)	Removes the game's single 3D listener g_audioListener (0064ad58) from MusyX via sndRemoveListener.
-0045d440	Audio_Shutdown	void __cdecl Audio_Shutdown(void)	sndSilence, spin until sndIsIdle reports no active voices, then frees proj/pool/sdir buffers unless g_audioDataStatic (007041cf) is set. samp buffer (0064ae70) is NOT freed here.
+0045d440	Audio_Shutdown	void __cdecl Audio_Shutdown(void)	sndSilence, spin until sndIsIdle reports no active voices, then frees proj/pool/sdir buffers unless g_InFrontend (007041cf) is set. samp buffer (0064ae70) is NOT freed here.
 0045d488	Audio_PushGroup	s32 __cdecl Audio_PushGroup(u16 groupId)	sndPushGroup(g_sndProj, groupId, g_sndSamp, g_sndSdir, g_sndPool); always returns 1.
 0045d4b4	Audio_LoadSong	s32 __cdecl Audio_LoadSong(void *archive, s32 songId)	Loads data/sound/<name>_SNG for songId (name from g_songNameTable) into one of 16 song slots; no-op if already resident; returns 0 only if all 16 slots are used or id unknown.
 0045d624	Audio_FreeSong	void __cdecl Audio_FreeSong(s32 songId)	Frees resident song data for songId, or every slot when songId == -1.
 0045d6c0	Audio_GetSongData	void * __cdecl Audio_GetSongData(s32 songId)	Returns resident _SNG data for songId or NULL. Ghidra FID mislabels it as CRT __get_fname.
 0045d6ff	Camera_UpdateListener	void __cdecl Camera_UpdateListener(f32 dt)	3D sound listener from viewport 0 camera; velocity = position delta / dt, capped 37.5
 0045d89b	Camera_SaveListenerPos	void __cdecl Camera_SaveListenerPos(void)	was Camera_SaveFov: listener pos and prev pos = viewport 0 camera pos (camera_util.c)
-0045d8f0	Camera_HandOff	void __cdecl Camera_HandOff(s32 vp, void *src, void *dst, HalMatrix *m, f32 duration, f32 delay)	was Camera_SetTargets: tracking camera 0 blends (CAM_HAND_OFF) from src to dst
+0045d8f0	Camera_HandOff	void __cdecl Camera_HandOff(s32 v, void *src, void *dst, HalMatrix *m, f32 duration, f32 delay)	was Camera_SetTargets: tracking camera 0 blends (CAM_HAND_OFF) from src to dst
 0045daf0	Camera_ApplyView	void __cdecl Camera_ApplyView(void *viewport, void *cam)	sets the viewport camera, view matrix (+0x2c) = inverse(cam->view)
 0045db4f	Camera_SetPosEuler	void __cdecl Camera_SetPosEuler(void *cam, HalVec3 *pos, f32 *hpr)	
 0045dbc6	Camera_LookAt	void __cdecl Camera_LookAt(HalMatrix *eye, HalMatrix *target, f32 *hpr, f32 roll)	heading/pitch from eye to target (degrees); roll always written
@@ -720,10 +720,10 @@
 0045edf0	Camera_GroundClearance	void __cdecl Camera_GroundClearance(void *cam)	keeps view.t groundClearance (+0xb8) above the ground; not on level 10 / mode 3
 0045eea3	Camera_UpdateOrbit	void __cdecl Camera_UpdateOrbit(void *cam, f32 dt)	was Camera_Shake: mode 4 orbit around the target at restDist, lookYaw/lookPitch
 0045f0d1	Camera_ReleaseTarget	void __cdecl Camera_ReleaseTarget(void *cam)	frees the target ref list at +0xf4
-0045f109	Camera_Update	void __cdecl Camera_Update(void *vp, void *cam, f32 dt)	orientation by camera type; mode 1 rolls towards the target by Camera+0xac per frame (src/main/camera.c)
+0045f109	Camera_Update	void __cdecl Camera_Update(void *mv, void *cam, f32 dt)	orientation by camera type; mode 1 rolls towards the target by Camera+0xac per frame (src/main/camera.c)
 0045fd56	Camera_UpdateFreeLook	void __cdecl Camera_UpdateFreeLook(void *cam, f32 dt)	mode 0 free look: turn, roll (action 0x10), move forward
 004601d3	Camera_UpdateAll	void __cdecl Camera_UpdateAll(f32 dt)	hand-off delay, target check, chase, orientation of every enabled camera; look; tracking
-004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	flag 0x40: ground or g_ObjLists[0xe] object blocks the craft for 0.5 s: jump to the hit / rise
+004604c6	Camera_UpdateTracking	void __cdecl Camera_UpdateTracking(void *cam, f32 dt)	flag 0x40: ground or g_ObjListIds[0xe] object blocks the craft for 0.5 s: jump to the hit / rise
 004606cb	Camera_FindVisibleObject	u16 __cdecl Camera_FindVisibleObject(HalVec3 *from, HalVec3 *delta, s32 player, u16 list, WorldHit *out)	first object of list hit by the ray (Model_RayTest), not the player
 0046078c	Camera_UpdateLook	void __cdecl Camera_UpdateLook(void *cam, f32 dt)	was Camera_UpdateCockpit: lookYaw/lookPitch from the look keys/axes, limits, spring back
 00461223	Camera_CheckTarget	void __cdecl Camera_CheckTarget(void *cam)	tracked object gone: type 0, mode 0
@@ -737,15 +737,15 @@
 0046253d	Camera_ResetViewport	void __cdecl Camera_ResetViewport(s32 vp)	resets 16 + 4 cameras; slot 2 active
 00462633	Camera_ResetState	void __cdecl Camera_ResetState(void *cam)	defaults of a camera record
 00462882	Camera_RestoreMode	void __cdecl Camera_RestoreMode(s32 vp)	was Camera_Attach: slot 13, then back to CraftVars.cameraMode
-0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(CameraDef *table, s32 vp, ObjBody *body, f32 scale, s32 num)	16 cameras from a per-craft CameraDef table; body unused, num only asserted
-00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 vp, s32 craftType, ObjBody *body)	Camera_SetupForCraft(table[type], vp, body, 3/64, cv->cameraMode)
+0046296c	Camera_SetupForCraft	void __cdecl Camera_SetupForCraft(CameraDef *table, s32 v, ObjBody *body, f32 scale, s32 num)	16 cameras from a per-craft CameraDef table; body unused, num only asserted
+00462e52	Camera_Setup	void __cdecl Camera_Setup(s32 v, s32 type, ObjBody *body)	Camera_SetupForCraft(table[type], v, body, 3/64, cv->cameraMode)
 00462ec7	Camera_StartExplodeView	void __cdecl Camera_StartExplodeView(CraftVars *craft)	orbit view of the exploding craft (tracking camera 1)
 0046314f	Camera_StartDeathView	void __cdecl Camera_StartDeathView(CraftVars *craft)	craft going down: one of 4 views in tracking camera 1
 004638eb	Camera_UpdateTowView	void __cdecl Camera_UpdateTowView(s32 vp, f32 dt)	moves g_CamCutsceneMtx beside the craft, away from the tracked object
 00463a47	Camera_StartTowCutscene	void __cdecl Camera_StartTowCutscene(s32 vp)	"@cable_cam" cutscene request (loop event 0x40)
-00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target)	tow cable view: tracking camera 3 looks at target
+00463aa8	Camera_TrackObject	void __cdecl Camera_TrackObject(s32 vp, u16 target_id)	tow cable view: tracking camera 3 looks at target
 00463d33	Camera_StartCutscene	void __cdecl Camera_StartCutscene(s32 vp, char *name)	level cutscene camera at actor name (tracking camera 2)
-00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(s32 vp, void *cam)	tow cutscene: copy of the active camera, fixed beside g_TowCamObj, 7 s
+00463fe8	Camera_UpdateCutscene	void __cdecl Camera_UpdateCutscene(s32 v, void *cam)	tow cutscene: copy of the active camera, fixed beside g_TowCamObj, 7 s
 004642db	Camera_Respawn	void __cdecl Camera_Respawn(s32 vp, char *actorName)	end of the dying camera: actor type 1 start, 2 position, 0x26 cutscene; else loop event 0x80
 0046444d	Camera_OnRespawn	void __cdecl Camera_OnRespawn(s32 vp)	
 004644c2	Camera_ResetDrawList	void __cdecl Camera_ResetDrawList(void)	clears the per-frame draw lists of the viewports
@@ -757,7 +757,7 @@
 00465e74	Object_GetBoundingSphere	f32 * __cdecl Object_GetBoundingSphere(s32 *obj)	Returns {center xyz, radius^2}; caches the result in a 16-byte slot of 0x7071e0 (slot index in obj+0xb, free list 0x707a00/0x7079e0), or the static 0x64aeb0 when no slot is free. Radius^2 from the model radius (obj->model+0x48, scaled when flags&0x40) times the scale terms obj[0xb], obj[0xe], obj[0x11]
 00465feb	Object_RaySphereHit	f32 __cdecl Object_RaySphereHit(s32 *obj, f32 *origin, f32 *dir)	Ray against the object's bounding sphere; returns the hit parameter in units of |dir|, or the constant at 0x5c02f0 on a miss
 00466142	Object_GetCenter	void __cdecl Object_GetCenter(void *obj, f32 *out)	Thin wrapper of 00568950(out)
-00466160	ObjLists_Create	void __cdecl ObjLists_Create(void)	Creates the 32 object lists (g_ObjLists 7071a0) with 0046d35c(0)
+00466160	ObjLists_Create	void __cdecl ObjLists_Create(void)	Creates the 32 object lists (g_ObjListIds 7071a0) with 0046d35c(0)
 004661a0	Demo_UseHighRes	void __cdecl Demo_UseHighRes(void)	When a demo or attract run is active (GameInfo.flags & 0x60): saves flags to 0x64aec8, sets flags|1 and 0x704fe0 = 0x704ff4 = 1
 0046620c	Demo_RestoreSettings	void __cdecl Demo_RestoreSettings(void)	Undoes Demo_SaveSettings: restores cheatFlags, flags, GameInfo+5 and the three volumes, then 0043bd11
 0046625a	Demo_Start	void __cdecl Demo_Start(s32 index)	Loads "demo\%s.DEM" (level name table 0x5f8048) into 0x64aecc with Data_Load, saves settings, sets GameInfo.flags |= 0x20 (demo playback)
@@ -765,12 +765,12 @@
 004663c8	Demo_ReadFrame	void __cdecl Demo_ReadFrame(s32 pad, u8 *demo)	Feeds the next 12-byte demo record {f32 dt; u16 buttons; s16 x; s16 y; u16 pad} into g_JoystickStates[pad]; frame 840 or a button 1 press ends the demo (g_MissionResult 4 or 5). After 900 frames the pad is zeroed
 00466549	Demo_GetFrameTime	f32 __cdecl Demo_GetFrameTime(f32 fallback)	dt of the current demo record, or fallback after 900 frames
 00466570	Ctrl_ResetDevice	void __cdecl Ctrl_ResetDevice(s32 device)	device 0 joystick, 1 mouse, 2 keyboard: clears its live input, latch, axis outputs and held-time table
-004667f7	Ctrl_LoadDefaultBindings	void __cdecl Ctrl_LoadDefaultBindings(s32 device, s32 set)	Copies default binding table set (0..3, table 0x5f7ff0) into g_CtrlBindings[device]; asserts "0 <= player", "set < MAX_CONTROL_SETS"
+004667f7	Ctrl_LoadDefaultBindings	void __cdecl Ctrl_LoadDefaultBindings(s32 player, s32 set)	Copies default binding table set (0..3, table 0x5f7ff0) into g_CtrlBindings[player]; asserts "0 <= player", "set < MAX_CONTROL_SETS"
 004668b5	Ctrl_SetBindings	void __cdecl Ctrl_SetBindings(s32 player, u16 *joyButtons, u16 *mouseButtons, u16 *keys1, u16 *keys2, u16 *keys3, u16 *joyAxes, u16 *mouseAxes, u8 *joyOptions, u8 *mouseOptions)	Installs a profile's bindings (34 actions x 5 sets, 5 axes x 2) and device options: enable + 3 invert flags each, mouse sensitivity (options+8). Only player 0 is allowed
 00466a73	Ctrl_ResetPlayerTimers	void __cdecl Ctrl_ResetPlayerTimers(void)	During demo playback saves and clears GameInfo+5; sets PlayerState+0x298 = 0, +0x29c = 30
 00466ae7	Ctrl_Update	void __cdecl Ctrl_Update(f32 dt)	Per-frame virtual controller: reads the selected joystick (or demo frame), mouse and keyboard into edge masks, 5 analog outputs (0x706920..0x706930, clamped to -1..1, dead zone) and per-action held times (0x706e60). Ends with Ctrl_CheckBindingConflicts
 0046811f	Ctrl_DecayMouseAxis	void __cdecl Ctrl_DecayMouseAxis(f32 dt, s16 delta, f32 *axis, f32 *timer)	Mouse axis falls off in steps after the mouse stops: timer reset to 1.5 s on movement, axis scaled by 0.x factors per time band, zeroed when paused (g_LoopMode 5)
-0046829c	Ctrl_ButtonBitIndex	s32 __cdecl Ctrl_ButtonBitIndex(u32 mask)	Index of the lowest set bit of a 16-bit button mask (searches from bit 15 down when the low byte is 0); asserts "button & 0xffff != 0"
+0046829c	Ctrl_ButtonBitIndex	s32 __cdecl Ctrl_ButtonBitIndex(u32 button)	Index of the lowest set bit of a 16-bit button mask (searches from bit 15 down when the low byte is 0); asserts "button & 0xffff != 0"
 0046833e	Ctrl_IsActionDown	s32 __cdecl Ctrl_IsActionDown(s32 device, s32 action)	device >= 0 or 0: joystick edge; -1: mouse; -2: keyboard; checks every enabled device allowed by device
 0046841c	Ctrl_GetActionHeldTime	f32 __cdecl Ctrl_GetActionHeldTime(s32 unused, s32 action)	Longest time the action has been held on any enabled device
 0046855c	Ctrl_SetActionHeldTime	void __cdecl Ctrl_SetActionHeldTime(s32 unused, s32 action, s32 seconds)	Sets the held time of the action on every enabled device
@@ -791,7 +791,7 @@
 00469b70	GameLoop_ResetPlayerState	void GameLoop_ResetPlayerState(void)	MISATTRIBUTED (likely GameLoop.c): for player block 00704d40 (stride 0x2a0) Mtx34_Identity(+0x254), clears flags/state bytes 007051f4..; called from GameLoop init 00469fa0
 00469c20	GameEvents_Reset	s32 __cdecl GameEvents_Reset(void)	clears all 48 DeferredCall slots
 00469c51	GameEvents_Update	s32 __cdecl GameEvents_Update(f32 dt)	fires DeferredCalls whose flag/counter condition holds (kind 0) or whose delay ran out (kind 1)
-00469d9d	GameEvents_Add	s32 __cdecl GameEvents_Add(void *fn, u8 flag, u8 flagState, u8 counter, s32 value, u8 counterLT)	asserts Flag < MAX_GAME_FLAGS(0x80), Counter < MAX_GAME_COUNTERS; returns 0 when all 48 slots are used
+00469d9d	GameEvents_Add	s32 __cdecl GameEvents_Add(void *fn, u8 Flag, u8 State, u8 Counter, s32 value, u8 CounterLT)	asserts Flag < MAX_GAME_FLAGS(0x80), Counter < MAX_GAME_COUNTERS; returns 0 when all 48 slots are used
 00469f15	GameLoop_AddDeferredCall	u8 __cdecl GameLoop_AddDeferredCall(void *fn, void *arg)	Appends to the 48-slot table g_DeferredCalls (0x64af20); false when full
 00469fa0	GameLoop_Init	void __cdecl GameLoop_Init(void)	Level start: resources, object lists, players, viewports, loop state
 0046a3e4	GameLoop_Run	void __cdecl GameLoop_Run(void)	Mission frame loop until LOOP_EXIT
@@ -837,18 +837,18 @@
 0046cc75	main_GameStateLoop	void __cdecl main_GameStateLoop(void)	front end / mission state machine
 0046d250	Node_InitPool	void __cdecl Node_InitPool(void)	nodes_pool: 2048 x ObjNode (0x4000). Node 0 = head of the all-objects list, node 1 its tail sentinel; free list starts at 2
 0046d342	Node_ShutdownPool	void __cdecl Node_ShutdownPool(void)	
-0046d35c	List_Create	u16 __cdecl List_Create(GameObj *owner)	takes a free node as a new list head; owner (may be NULL) records it in groups[] (assert num_groups < MAX_GROUPS=16)
-0046d459	List_Insert	u16 __cdecl List_Insert(u16 list, GameObj *obj)	links obj into list after the last member with priority > obj->priority; returns the new node (0xffff if obj has 16 groups)
+0046d35c	List_Create	u16 __cdecl List_Create(GameObj *obj)	takes a free node as a new list head; obj (may be NULL) records it in groups[] (assert num_groups < MAX_GROUPS=16)
+0046d459	List_Insert	u16 __cdecl List_Insert(u16 group_id, GameObj *obj)	links obj into list after the last member with priority > obj->priority; returns the new node (0xffff if obj has 16 groups)
 0046d679	Node_Remove	void __cdecl Node_Remove(u16 node, GameObj *obj)	removes node from obj->groups, unlinks it and returns it to the free list
 0046d80a	msg_SendToList	s32 __cdecl msg_SendToList(u16 list, s16 msg, void *data)	calls handler(obj,msg,data) for each live object in the chain starting at node list; stops when a handler returns 0; deletes objects flagged OBJF_DELETED when unlocked
-0046d9c8	Obj_InitPool	void __cdecl Obj_InitPool(void)	obj_pool 192 x 0x3c, free stack g_objFreeStack, g_objFreeTop = 191
+0046d9c8	Obj_InitPool	void __cdecl Obj_InitPool(void)	obj_pool 192 x 0x3c, free stack free_obj, next_free_obj = 191
 0046da88	Obj_ShutdownPool	void __cdecl Obj_ShutdownPool(void)	deletes every object, frees memory pages and pools
 0046db18	Obj_DeleteLowestPriority	void __cdecl Obj_DeleteLowestPriority(void)	walks the all-objects list from the tail (node 1) and deletes the first unlocked object
 0046db96	Obj_Create	u16 __cdecl Obj_Create(void *handler, void *params, u16 flags, s8 priority)	allocates a GameObj, inserts it in list 0, allocates mem, sends MSG_CREATE(params); returns obj id
 0046dccb	Obj_AllocMem	void __cdecl Obj_AllocMem(GameObj *obj)	takes a 0x100 (or 0x80 when OBJF_SMALL_MEM) block from the fullest ObjMemPage; none when OBJF_NO_MEM
 0046df1c	Obj_CreateAlt	u16 __cdecl Obj_CreateAlt(void *handler, void *params, u16 flags, s8 priority)	same as Obj_Create but sends message 8 instead of MSG_CREATE (only WorldObjects 004c1145)
 0046e051	Obj_Delete	void __cdecl Obj_Delete(u16 id)	if unlocked: MSG_DESTROY, Obj_FreeMem, free all group nodes, return to pool; else sets OBJF_DELETED
-0046e263	Obj_FreeMem	void __cdecl Obj_FreeMem(GameObj *obj)	returns obj->mem to its page (or gsys_free when OBJF_NO_MEM); clears flags 1|2
+0046e263	Obj_FreeMem	void __cdecl Obj_FreeMem(GameObj *obj)	returns obj->data to its page (or gsys_free when OBJF_NO_MEM); clears flags 1|2
 0046e422	Obj_Get	GameObj * __cdecl Obj_Get(u16 id)	
 0046e438	Obj_GetFrame	ObjFrame * __cdecl Obj_GetFrame(u16 id)	obj->frame or NULL
 0046e464	List_First	u16 __cdecl List_First(u16 list, ObjListIter *it)	first live object id at or after node list; fills the iterator
@@ -955,12 +955,12 @@
 00477f7c	Angle_Lerp	f32 __cdecl Angle_Lerp(f32 a, f32 b, f32 t)	shortest way across +-180, result fmod 180
 004780ca	PlayerAtst_Reset	void __cdecl PlayerAtst_Reset(void *vars, u16 status)	player 0's CraftVars for the walker: shields 300, speed 2.625, speeder steering constants; vars unused
 00478330	PlayerAtst_UpdateCamera	void __cdecl PlayerAtst_UpdateCamera(void *vars, f32 dt)	Camera_UpdateCraft(0, 3/64, 3/64, &player 0 orient, 1.0, dt); a speed-based zoom is computed then overwritten
-004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player AT-ST walker ("rsFoovars" = AtstVars in rsmath.c, model atst, anim imp_stuff/atst_walk); swaps camera table 5f6910 with 5f9b40 while alive; head detaches at 300 damage
+004783a7	PlayerAtst_Handler	s32 __cdecl PlayerAtst_Handler(GameObj *obj, s16 msg, void *data)	player AT-ST walker (rsFoovars in rsmath.c, model atst, anim imp_stuff/atst_walk); swaps camera table 5f6910 with 5f9b40 while alive; head detaches at 300 damage
 00478fc4	PlayerAtst_Control	void __cdecl PlayerAtst_Control(void *vars, f32 dt)	walk speed from pitch axis, turn = turn axis * pitch axis, free look with ACT_BRAKE, settle to a standing phase, footstep sounds, guns
 00479d64	PlayerAtst_Fire	void __cdecl PlayerAtst_Fire(void *vars, s32 gun)	locator a/b, aim up to 3.5 deg at best target (cone 6, range 15, list 14), Weapon_Fire type 3
 0047a0bb	PlayerAtst_IsBlocked	u8 __cdecl PlayerAtst_IsBlocked(void *vars, f32 dt)	(was PlayerAtst_Footstep) 1 when the next step leaves the level box, hits surface type 1 or an object of list 14; dt unused
 0047a310	Hud_ResolveName	u8 __cdecl Hud_ResolveName(char *out, char *src, s8 n)	first char of the file name = '0'+n; 1 if the resource exists in g_LevelResGroup, else restored
-0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(HudFace *face, HalObject **obj, s8 flag)	asserts vertex_num == 4 and face_num == 1; corners sorted by screen x/y; mesh polys -> face+0x20 (Cockpit_InitLights, Hud_Handler)
+0047a3ab	Hud_SetupFace	void __cdecl Hud_SetupFace(HudFace *face, HalObject **snode, s8 flag)	asserts vertex_num == 4 and face_num == 1; corners sorted by screen x/y; mesh polys -> face+0x20 (Cockpit_InitLights, Hud_Handler)
 0047a664	Hud_SetText	void __cdecl Hud_SetText(void *item, u16 id, void *arg)	sprite poly material id<<16 at +0x28, colour at +0x44; id 0xffff hides (+0x20 |= 0x100)
 0047a6b5	Hud_Handler	s32 __cdecl Hud_Handler(GameObj *obj, s16 msg, void *data)	HUD object (Hud, 0xf64 B in score.c): 1 create, 2 free, 3 update, 4 draw, 5 wipe (data f32 rate), 0xc reset
 0047bbaa	Hud_Layout	void __cdecl Hud_Layout(Hud *h, s32 slot, u16 *tex, s16 *pos, s16 x, s16 y, f32 scale, u32 flags)	sprite slot at hud+0x3c+slot*0x30; flags 1 unscaled size, 2 unscaled position; colour white
@@ -988,7 +988,7 @@
 0048003f	Sfx_TrailHandler	s32 __cdecl Sfx_TrailHandler(GameObj *obj, s16 msg, void *data)	Trail (smoke/vapour ribbon) handler; asserts TRAIL_NEW_MSG parent_cant_die/watch_group; allocates 0x20c-byte vars.
 00481277	Sfx_CreateTrailAtNode	s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char *nodeName, u8 sub, void *colours, u8 flagA)	As Sfx_CreateTrail but anchored on a named model node. [?]
 00481352	Sfx_KillTrail	void __cdecl Sfx_KillTrail(s16 trailObj)	Sends message 0xc (detach/die) to a trail object.
-00481377	Sfx_AttachGlow	u8 __cdecl Sfx_AttachGlow(u8 *glow, ModelInst *inst, char *name, u32 flags, s32 sub, u16 phase)	Recursively finds model nodes named like "glwa"/"glwb"/"glwc" and binds a glow sprite (type&0x1f selects size/colour tables 005fa8b0/005fa900).
+00481377	Sfx_AttachGlow	u8 __cdecl Sfx_AttachGlow(u8 *gv, ModelInst *inst, char *name, u32 flags, s32 sub, u16 phase)	Recursively finds model nodes named like "glwa"/"glwb"/"glwc" and binds a glow sprite (type&0x1f selects size/colour tables 005fa8b0/005fa900).
 004815a1	Sfx_AttachCraftGlows	u32 __cdecl Sfx_AttachCraftGlows(u8 *glow, ModelInst *inst)	Per-craft table of engine/light glow node names and glow types; calls Sfx_AttachGlow for each.
 00481b7b	Sfx_FreeGlows	void __cdecl Sfx_FreeGlows(u8 *glow)	Returns glow slots to the free list (0064bc80) and frees child arrays.
 00481c4e	Sfx_AnimateGlows	void __cdecl Sfx_AnimateGlows(u8 *glow, void *unused, f32 dt)	Advances glow blink phase (0..3) using rate table 005fa818; recursive over groups (flag 0x80).
@@ -1034,7 +1034,7 @@
 00487627	SfxObj_InitDetachParams	void __cdecl SfxObj_InitDetachParams(f32 *params)	Default detach params: random dir *k, gravity -2, bounce 0.5, spin 360.
 004876b9	SfxObj_Detach	u16 __cdecl SfxObj_Detach(u16 *out, GameObj *obj, void *params)	Creates a detach object for an object part using SfxObj_DetachHandler.
 004876f2	SfxObj_InitEffects	void SfxObj_InitEffects(void)	MISATTRIBUTED (sfx_jens/sfx_obj): calls 00482082 (load gnrc_stuff_sfx) and 00482450
-00487710	Shadow_LoadMaterial	void Shadow_LoadMaterial(int type)	if g_shadowMaterials[type]==-1 load pl_crafts_shadows_TM, take image #type, fix up 0046c2d0, fmt|=0x2000, hal_CreateMaterial 005698b0; also ensures types 9..12 loaded
+00487710	Shadow_LoadMaterial	void Shadow_LoadMaterial(int type)	if g_ShadowMaterials[type]==-1 load pl_crafts_shadows_TM, take image #type, fix up 0046c2d0, fmt|=0x2000, hal_CreateMaterial 005698b0; also ensures types 9..12 loaded
 0048785b	Shadow_Create	Shadow * Shadow_Create(f32 halfWidth, f32 halfLength, u32 type)	alloc 0x1cc Shadow, load material type&0xf, init geometry; defaults heightShift 0.5, fadeHeight 2, maxAlpha 1, alpha 0xff
 00487927	Shadow_InitGeometry	void Shadow_InitGeometry(Shadow * sh, f32 uScale, f32 vScale, u16 material)	init HAL object/mesh (flags 0x02960001, 9 verts), copy 4 quad template 005fb2b8, set material; types 5 and 12 use half UVs. uScale/vScale (1.0) unused
 00487b58	Shadow_Draw	void Shadow_Draw(void * * renderList, void * view, ShadowFrame * frame, Shadow * sh)	project shadow onto terrain under frame (offset along light dir 00703fe8 by height), sphere cull, throttled (3/frame) camera line-of-sight test 004c9973 drives alpha fade, alpha by height, conform grid, set matrix, link into renderList. frame NULL = static (use stored translation)
@@ -1079,7 +1079,7 @@
 0048ad7a	SongMgr_ForceBoxSong	void __cdecl SongMgr_ForceBoxSong(void *boxRef, s32 which)	As SongMgr_QueueBoxSong, then applies it at once (SongMgr_ApplyOverride(1)).
 0048aeea	SongMgr_Stub2	void __cdecl SongMgr_Stub2(s32 a, s32 b)	Empty cdecl stub; callers push 2 args (0,0).
 0048aeef	Speech_Stub	void __cdecl Speech_Stub(void)	Empty.
-0048af00	Speech_Init	u8 __cdecl Speech_Init(u8 packageId, u8 volume)	Asserts package 0. Volume/127 is the speech gain. Inits the aux speech player, loads data/speech whole into RAM, registers it with aux_SpeechSetBank, clears 8 channels and the queue.
+0048af00	Speech_Init	u8 __cdecl Speech_Init(u8 package_id, u8 volume)	Asserts package 0. Volume/127 is the speech gain. Inits the aux speech player, loads data/speech whole into RAM, registers it with aux_SpeechSetBank, clears 8 channels and the queue.
 0048b0a0	Speech_ResetQueue	void __cdecl Speech_ResetQueue(void)	Empties the 16-entry queue (free count 16), current handle 0, delay/fade timers 0.
 0048b0d8	Speech_Shutdown	s32 __cdecl Speech_Shutdown(void)	aux_SpeechShutdown, then frees SpeechRAM (closes a file handle if RAM is NULL).
 0048b10d	Speech_PlaySample	u8 __cdecl Speech_PlaySample(s32 speechId, u8 volume)	speechId 0..0x2f3 maps through g_speechSampleMap (s16[756]) to a bank entry; plays it on the next of 8 round-robin slots at volume*gain, pan 0x40. Returns handle slot+1 or 0.
@@ -1557,7 +1557,7 @@
 004d8a8c	World_SetDetail	void __cdecl World_SetDetail(s32 a, s32 b)	[I]
 004d8aa2	World_SetDetailTable	void __cdecl World_SetDetailTable(void *table)	(was World_SetVar6508dc) 006508dc = detail table (Debug_SetDetail)
 004d8aaf	World_UpdateLod	void __cdecl World_UpdateLod(void *view)	view distance 00602710 from the camera height (near/far 00650744/48, heights 006507f0/0065074c), fog dist^2 006528e4, view +0x28 far plane
-004d8bc0	WorldPc_CreateMaterial	u16 __cdecl WorldPc_CreateMaterial(u8 *textures, u16 *ids, s32 i)	pcworld%d: 64x64 CI4 + 16-colour palette (0x830 bytes each); asserts mat_ids[num]!=0xFFFF
+004d8bc0	WorldPc_CreateMaterial	u16 __cdecl WorldPc_CreateMaterial(u8 *textures, u16 *mat_ids, s32 num)	pcworld%d: 64x64 CI4 + 16-colour palette (0x830 bytes each); asserts mat_ids[num]!=0xFFFF
 004d8c87	WorldPc_LoadTextures	void __cdecl WorldPc_LoadTextures(u8 *map, u32 count, char *name)	materials for the tile codes (map +0xc pairs) and animated texture frames
 004d8e50	Water_Init	void __cdecl Water_Init(void *map, s32 numRecs)	(was World_LoadHeightmap) water level/waves from player_StartPosition, marks water records and cells, template tiles
 004d92a3	Water_Update	void __cdecl Water_Update(f32 dt)	advances the waves (double-buffered samples) and relights the 4 template tiles
@@ -1579,7 +1579,7 @@
 004da4d6	Shell_SettingsStore	void __cdecl Settings_Store(void)	reads game globals back into ProfileSettings
 004da5bb	Settings_ResetDefaults	void __cdecl Settings_ResetDefaults(void)	defaults via the Fett database (0x708638 +0x18/+0x1c)
 004da7fc	Roster_AssignFileNumber	void __cdecl Roster_AssignFileNumber(s32 index)	first unused PLAYERnn number
-004da876	Shell_InitFettDefaults	void __cdecl Shell_InitFettDefaults(void)	video mode list, settings, roster scan before the Fett front end starts
+004da876	InitFettDefaults	void __cdecl InitFettDefaults(void)	video mode list, settings, roster scan before the Fett front end starts
 004daa83	Shell_RegisterText	void __cdecl Shell_RegisterText(void)	
 004daaa2	Roster_Query	void __cdecl Roster_Query(s32 what, s32 index, s32 field, u32 *out)	GAME GetSetting category 6: 0 player count, 1 current player, 2 roster field (0 name ptr, 1 rank, 2 missions, 3-5 medal counts gold/silver/bronze, 6 fromBackup), 6 copies the current pilot's progress
 004dac3a	Roster_CountMedals	s32 __cdecl Roster_CountMedals(ProfileProgress progress, s32 medal)	counts missions (19) whose medal decoded by 0043b2f2 equals medal; progress is passed by value
@@ -1623,7 +1623,7 @@
 004dca81	Game_Stub5	s32 __cdecl Game_Stub5(void)	GAME[5], returns 0
 004dca88	Game_GetSetting	s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32 *out)	GAME[6]: 0 bindings, 1 axes, 2 device options, 3 video, 4 audio, 5 general, 6 roster, 8 rescan, 9 device capability tables
 004dcf42	Game_SetSetting	s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)	GAME[7]: stores and applies (Settings_Apply); categories 6/7 roster command / save player
-004dd07c	ApplicationRun	s32 __cdecl ApplicationRun(s32 argc, char **argv)	GAME[8]: Shell_InitFettDefaults, Fett module run (004ea9f0), main_GameStateLoop
+004dd07c	ApplicationRun	s32 __cdecl ApplicationRun(s32 argc, char **argv)	GAME[8]: InitFettDefaults, Fett module run (004ea9f0), main_GameStateLoop
 004dd0c4	Game_RequestExit	s32 __cdecl Game_RequestExit(void)	GAME[9]: 0x703564 = 1
 004dd0d2	Game_SetExplainLine	s32 __cdecl Game_SetExplainLine(char *buttonName)	GAME[10]: help text for the hovered button or pilot ("expline" widget)
 004dd400	Str_TitleCase	void __cdecl Str_TitleCase(char *s)	lower-cases letters after the first of each word
@@ -1648,7 +1648,7 @@
 004dddc8	Cifr_GetDuration	u32 __cdecl Cifr_GetDuration(CifrEffect *e)	milliseconds
 004dddfa	Cifr_SetDuration	u8 __cdecl Cifr_SetDuration(CifrEffect *e, s32 ms, u8 noRestart)	2 when unchanged
 004dded0	Cifr_GetTypeParams	void * __cdecl Cifr_GetTypeParams(CifrEffect *e)	
-004ddefa	Cifr_SetTypeParams	u8 __cdecl Cifr_SetTypeParams(CifrEffect *e, u32 size, void *params, u8 noRestart)	asserts "dwSize > 0"
+004ddefa	Cifr_SetTypeParams	u8 __cdecl Cifr_SetTypeParams(CifrEffect *e, u32 dwSize, void *params, u8 noRestart)	asserts "dwSize > 0"
 004ddfe8	Cifr_GetEffectGuid	u8 __cdecl Cifr_GetEffectGuid(CifrEffect *e, void *guid)	
 004de035	Cifr_InitEffectParams	void __cdecl Cifr_InitEffectParams(CifrEffect *e)	DIEFFECT header (size 0x34, flags 0x21, 32 axes), buffers, envelope; frees typeParams
 004de0e0	Cifr_LoadEffectSet	u8 __cdecl Cifr_LoadEffectSet(u32 set)	set < 9 loads "\\bundle\\003" effects into 0x653158; negative unloads (current 9)
@@ -1960,33 +1960,33 @@
 004e662c	Sprite_Show	void __cdecl Sprite_Show(s32 id)	SPRITE+0x10. Sets visible and re-arms the sprite timer at 300 Hz (0xf89 PIT ticks)
 004e6669	Sprite_Hide	void __cdecl Sprite_Hide(s32 id)	SPRITE+0x14
 004e66a6	Sprite_Move	void __cdecl Sprite_Move(s32 id, s32 x, s32 y, s32 flags)	SPRITE+0x18. Stores the new position; Sprite_UpdateAll applies it
-004e67b3	Sprite_StartTimer	s32 __cdecl Sprite_StartTimer(void)	Ref-counted: first call adds the one-shot sprite timer (Sprite_TimerProc, 0x9b5c ticks = 30 Hz) then sets 60 Hz
+004e67b3	Sprite_StartTimer	s32 __cdecl Sprite_StartTimer(void)	Ref-counted: first call adds the one-shot sprite timer (vid_sprite_handler, 0x9b5c ticks = 30 Hz) then sets 60 Hz
 004e681b	Sprite_StopTimer	void __cdecl Sprite_StopTimer(void)	
 004e6854	Sprite_UpdateAll	void __cdecl Sprite_UpdateAll(void)	Redraws changed sprites: restore save-under, grab new background, compose (blend) and blit; hides slots made invisible
-004e6f13	Sprite_TimerProc	void __cdecl Sprite_TimerProc(s32 timerId, void *user)	Sprite timer: if an update is pending and no blit is in progress lock video and Sprite_UpdateAll; re-arms at 300 Hz (busy) or 30 Hz
+004e6f13	vid_sprite_handler	void __cdecl vid_sprite_handler(s32 timerId, void *user)	Sprite timer: if an update is pending and no blit is in progress lock video and Sprite_UpdateAll; re-arms at 300 Hz (busy) or 30 Hz
 004e6f87	Sprite_PreBlit	void __cdecl Sprite_PreBlit(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *area)	Before a VIDEO blit: on a direct-colour screen restore the background of overlapped sprites; else compose overlapping sprites into bm
 004e72e8	Sprite_PostBlit	void __cdecl Sprite_PostBlit(InsaneBitmap *bm, s32 x, s32 y)	After a VIDEO blit: re-grab the background of restored sprites and mark them dirty (or copy their background out of bm)
 004e74b9	Sprite_FixGrab	void __cdecl Sprite_FixGrab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *area)	After VIDEO Grab: paste each drawn sprite's save-under into bm so sprites do not appear in grabs
 004e758a	Sprite_ClearAll	void __cdecl Sprite_ClearAll(void)	Clears the image, composite and save-under bitmaps of every slot
 004e7640	Video_Register	s32 __cdecl Video_Register(LecShareHost *host, void *param)	Publishes LECMODULE=rogue_video, VIDEO=rogue, SPRITE=rogue
-004e7696	Video_Config	s32 __cdecl Video_Config(s32 tag, ...)	Tag list, 0-terminated. 1: value for g_videoConfigParam (passed to Video_Init, unused)
+004e7696	Video_Config	s32 __cdecl Video_Config(s32 tag, ...)	Tag list, 0-terminated. 1: value for g_videoConfigParam (passed to video_Initialize, unused)
 004e76f3	Video_Unregister	void __cdecl Video_Unregister(void)	
-004e772a	Video_Startup	s32 __cdecl Video_Startup(void)	Acquires MEMORY.workspace, TIMER.sprite_thread, BITMAP.workspace; Video_Init; Sprite_StartTimer
+004e772a	Video_Startup	s32 __cdecl Video_Startup(void)	Acquires MEMORY.workspace, TIMER.sprite_thread, BITMAP.workspace; video_Initialize; Sprite_StartTimer
 004e7821	Video_Shutdown	void __cdecl Video_Shutdown(void)	
 004e7867	Video_Lock	u8 __cdecl Video_Lock(const char *who)	Takes g_videoMutex (nests); the outermost lock locks the HAL frame buffer. Returns depth (low byte), 0 when the frame buffer cannot be locked
 004e78ac	Video_Unlock	void __cdecl Video_Unlock(const char *who)	
 004e78ea	Video_IsSurfaceLocked	s32 __cdecl Video_IsSurfaceLocked(void)	
-004e78f4	Video_LockSurface	s32 __cdecl Video_LockSurface(void)	hal_LockFrameBuffer(&g_videoLockInfo); 0 ok, 1 failed
+004e78f4	Video_LockSurface	s32 __cdecl Video_LockSurface(void)	hal_LockFrameBuffer(&lockInfo); 0 ok, 1 failed
 004e7948	Video_UnlockSurface	s32 __cdecl Video_UnlockSurface(void)	
-004e796d	Video_Init	s32 __cdecl Video_Init(s32 param)	Creates the mutex; fills g_videoScreen (640x480) from the HAL frame-buffer pixel format; identity brightness
+004e796d	video_Initialize	s32 __cdecl video_Initialize(s32 param)	Creates the mutex; fills g_videoScreen (640x480) from the HAL frame-buffer pixel format; identity brightness
 004e7b45	Video_FreeBuffer	void __cdecl Video_FreeBuffer(void)	
 004e7b79	Video_GetSize	void __cdecl Video_GetSize(s32 *w, s32 *h)	VIDEO+0x00
 004e7b9f	Video_GetScreenBitmap	InsaneBitmap * __cdecl Video_GetScreenBitmap(void)	VIDEO+0x04
 004e7ba9	Video_Blit	void __cdecl Video_Blit(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)	VIDEO+0x08
-004e7bc8	Video_BlitLookup	void __cdecl Video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, const u8 *lookup)	VIDEO+0x28. Clips to the screen and clip, hides sprites, copies bm to the frame buffer, restores sprites
-004e7cfe	Video_Grab	void __cdecl Video_Grab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)	VIDEO+0x0c. Frame buffer to bm
+004e7bc8	vid_video_BlitLookup	void __cdecl vid_video_BlitLookup(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip, const u8 *lookup)	VIDEO+0x28. Clips to the screen and clip, hides sprites, copies bm to the frame buffer, restores sprites
+004e7cfe	vid_video_Grab	void __cdecl vid_video_Grab(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip)	VIDEO+0x0c. Frame buffer to bm
 004e7e11	Video_PaletteShow	void __cdecl Video_PaletteShow(const u32 *pal)	VIDEO+0x10
-004e7e29	Video_PaletteShowRange	void __cdecl Video_PaletteShowRange(const u32 *pal, s32 first, s32 count)	VIDEO+0x14. Copies into g_videoPalette with alpha 0xff (entry 0 alpha 0)
+004e7e29	vid_PaletteShowRange	void __cdecl vid_PaletteShowRange(const u32 *pal, s32 first, s32 count)	VIDEO+0x14. Copies into g_videoPalette with alpha 0xff (entry 0 alpha 0)
 004e7f0b	Video_PaletteApply	s32 __cdecl Video_PaletteApply(const u32 *pal, s32 first, s32 count)	Empty in this build (no hardware palette)
 004e7f12	Video_PaletteFill	void __cdecl Video_PaletteFill(u32 color, s32 first, s32 count)	VIDEO+0x18
 004e7f87	Video_GetPalette	u32 * __cdecl Video_GetPalette(void)	VIDEO+0x1c
@@ -1995,8 +1995,8 @@
 004e8039	Video_GetCaps	s32 __cdecl Video_GetCaps(void)	Returns 1
 004e8043	Video_CopyToScreen	void __cdecl Video_CopyToScreen(InsaneBitmap *bm, s32 screenX, s32 screenY, s32 srcX, s32 srcY, s32 w, s32 h, const u8 *lookup)	Row loop with Bitmap_ConvertPixels into the locked frame buffer
 004e8198	Video_CopyFromScreen	void __cdecl Video_CopyFromScreen(InsaneBitmap *bm, s32 dstX, s32 dstY, s32 screenX, s32 screenY, s32 w, s32 h)	
-004e82e2	Video_SetGamma	void __cdecl Video_SetGamma(s32 tenths)	hal gamma = tenths / 10.0
-004e831c	Video_SetUseBuffer	void __cdecl Video_SetUseBuffer(u8 on)	While set, blits and sprite updates are suppressed
+004e82e2	video_SetGamma	void __cdecl video_SetGamma(s32 tenths)	hal gamma = tenths / 10.0
+004e831c	video_useBuffer	void __cdecl video_useBuffer(u8 on)	While set, blits and sprite updates are suppressed
 004e8350	JoyMod_Register	s32 __cdecl JoyMod_Register(LecShareHost *host, void *param)	LECMODULE=rogue_joystick, JOYSTICK=rogue
 004e8391	JoyMod_Configure	s32 __cdecl JoyMod_Configure(void)	returns 0
 004e8398	JoyMod_Unregister	void __cdecl JoyMod_Unregister(void)	quirk: unpublishes "JOYSTICK=insane" and "LECMODULE=insane_joystick", not its own names
@@ -2055,11 +2055,11 @@
 004ea239	LecMain_CopyBytes	void __cdecl LecMain_CopyBytes(void *dst, void *src, s32 n)	aligned byte/word/dword/qword copy (hand-written asm, returns EAX:EDX unchanged)
 004ea2f0	LecMain_AddSleepEntries	void __cdecl LecMain_AddSleepEntries(void *entries)	appends {name, fn} pairs to the table passed to the Sleep service (0x658844)
 004ea42c	LecMain	void __cdecl LecMain(s32 argc, char **argv)	INSANE start-up: service defaults ("VIDEO=rogue" etc.), LecShare_Initialize, options /l /v, registry key, module subscription, Fett run
-004ea707	LecMain_Shutdown	void __cdecl LecMain_Shutdown(void)	
-004ea726	LecMain_Restart	void __cdecl LecMain_Restart(s32 argc, char **argv, s32 runFett)	same start-up as LecMain; with runFett == 0 only re-inits the shell (Shell_InitFettDefaults + 004ea9f0) and returns without shutting down
-004ea9f0	Fett_Initialize	void __cdecl Fett_Initialize(s32 argc, char **argv)	Starts the PC shell (Fett): loads language.tab, creates the screen bitmap, initialises the SWEET databases/GUI, loads swe.set and the startup view; argv[1] (when it does not start with '/') is a view file to open instead
+004ea707	fett_lecshare_cleanup	void __cdecl fett_lecshare_cleanup(void)	
+004ea726	LecMain_Restart	void __cdecl LecMain_Restart(s32 argc, char **argv, s32 runFett)	same start-up as LecMain; with runFett == 0 only re-inits the shell (InitFettDefaults + 004ea9f0) and returns without shutting down
+004ea9f0	fett_module_initialize	void __cdecl fett_module_initialize(s32 argc, char **argv)	Starts the PC shell (Fett): loads language.tab, creates the screen bitmap, initialises the SWEET databases/GUI, loads swe.set and the startup view; argv[1] (when it does not start with '/') is a view file to open instead
 004eac08	Fett_Begin	s32 __cdecl Fett_Begin(void)	First frame hook: unless quit was requested, resets the GUI, runs one tick and decides whether editor mode is on; returns quit flag
-004eac5e	Fett_Shutdown	void __cdecl Fett_Shutdown(void)	Tears down the databases, the GUI, and frees the screen bitmap
+004eac5e	fett_module_terminate	void __cdecl fett_module_terminate(void)	Tears down the databases, the GUI, and frees the screen bitmap
 004eac82	Fett_RunFrame	s32 __cdecl Fett_RunFrame(u32 flags)	One shell frame: samples mouse/joystick/keyboard, advances the PIT-tick clock (1193180 Hz), dispatches input to objects (FettObject_HandleInput), draws all objects (FettObject_DrawAll), flushes dirty rects. Returns the quit flag
 004eaf35	Fett_RunFrameDrawFirst	s32 __cdecl Fett_RunFrameDrawFirst(void)	Same steps as Fett_RunFrame in the order draw, then input
 004eb0ac	Fett_Tick	void __cdecl Fett_Tick(u32 flags)	Fett_RunFrame, then performs the pending view change queued by Fett_GotoView (loads the view file, resets the animation clock)
@@ -2492,8 +2492,8 @@
 00503de5	gra_XYPrintTres	s32 __cdecl gra_XYPrintTres(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5)	script native "gra_XYPrintTres" (argc 6, ctx first)
 00503ded	gra_XYPrintf		script native "gra_XYPrintf" (argc -6, ctx first)
 00503e74	FettApi_strstri	s32 __cdecl FettApi_strstri(s32 a0, s32 a1)	script native "strstri" (argc 2)
-00503f00	FettDb_Startup	void __cdecl FettDb_Startup(void)	Sets up the databases (called from Fett_Initialize)
-00503f46	FettDb_Shutdown	void __cdecl FettDb_Shutdown(void)	Called from Fett_Shutdown
+00503f00	FettDb_Startup	void __cdecl FettDb_Startup(void)	Sets up the databases (called from fett_module_initialize)
+00503f46	FettDb_Shutdown	void __cdecl FettDb_Shutdown(void)	Called from fett_module_terminate
 0050404f	FettDb_Reset		role not identified yet; size 265
 00504158	dbs_DatabaseOpen	void *__cdecl dbs_DatabaseOpen(const char *dir, const char *name)	script native "dbs_DatabaseOpen" (argc 2); Opens "<dir><name>" (or takes it from the 3-slot cache of closed handles); loads the ".csi" line-position index when its size field matches, else starts a table with the single entry 0
 00504529	dbs_DatabaseClose	void __cdecl dbs_DatabaseClose(void *db)	script native "dbs_DatabaseClose" (argc 1); Frees a handle, or puts it into the 3-slot cache when the databases are active
@@ -2518,7 +2518,7 @@
 00505849	FettApi_strcmpi	s32 __cdecl FettApi_strcmpi(s32 a0, s32 a1)	script native "strcmpi" (argc 2)
 005059bb	prc_SortDatabase	s32 __cdecl prc_SortDatabase(const char *dir, const char *name, const char *outDir, const char *outName, const char *field)	script native "prc_SortDatabase" (argc 5); Editor 'Create Database...': scans a text file into records with a progress dialog ('Processing Records')
 00505c7e	prc_FilterDatabase	s32 __cdecl prc_FilterDatabase(const char *dir, const char *name, const char *outDir, const char *outName, const char *field, const char *pattern, s32 mode)	script native "prc_FilterDatabase" (argc 7); Editor 'Check Against...' database consistency check (modes 0..3)
-00505fa0	FettGui_Startup	void __cdecl FettGui_Startup(void)	Initialises fonts/cursors/indices (called from Fett_Initialize)
+00505fa0	FettGui_Startup	void __cdecl FettGui_Startup(void)	Initialises fonts/cursors/indices (called from fett_module_initialize)
 00506146	FettGui_Shutdown	void __cdecl FettGui_Shutdown(void)	Frees cursors, fonts, the picture table and the GUI windows
 005061bd	FettGui_RunStartupScript	s32 __cdecl FettGui_RunStartupScript(const char *dir, const char *name)	'Global Init Script': loads dir+name, compiles and runs it once
 00506282	FettGui_LoadSettings	void __cdecl FettGui_LoadSettings(void *slot, const char *name)	Loads swe.set (also editor File menu 'Load Settings...')
@@ -2672,15 +2672,15 @@
 0050de1c	Script_Init	s32 __cdecl Script_Init(s32 maxCode, s32 maxThreads, ClamiFunction *functions, ClamiConstant *constants)	Counts the 0-terminated tables, allocates code pointer array and thread array (0x54c4 each), calls Clami_Init
 0050df82	Script_Term	void __cdecl Script_Term(void)	
 0050dfef	Script_Reset	void __cdecl Script_Reset(void)	SCRIPT+0x00: frees every code block and stops their threads
-0050e0b5	Script_ReadCode	s32 __cdecl Script_ReadCode(void *f, s32 symtab)	SCRIPT+0x14 (code_load): reads a code block in text form: "CODE n name" + n lines, "FCODE name" + FCSTART..FCEND lines, or "XCODE name file"; returns code id
-0050e643	Script_WriteCode	void __cdecl Script_WriteCode(void *f, s32 code, s32 indent)	SCRIPT+0x18: writes a code block in the text form read by Script_ReadCode (CODE if < 5 lines, else FCODE; XCODE if loaded from a file)
+0050e0b5	code_load	s32 __cdecl code_load(void *f, s32 symtab)	SCRIPT+0x14: reads a code block in text form: "CODE n name" + n lines, "FCODE name" + FCSTART..FCEND lines, or "XCODE name file"; returns code id
+0050e643	Script_WriteCode	void __cdecl Script_WriteCode(void *f, s32 code, s32 indent)	SCRIPT+0x18: writes a code block in the text form read by code_load (CODE if < 5 lines, else FCODE; XCODE if loaded from a file)
 0050e82e	Script_Save	s32 __cdecl Script_Save(void *f)	SCRIPT+0x0c: IFF-style "CODE" chunk {CHDR version 0x1001, block count, thread count}, BLCK per code block, THRD per thread (raw 0x54c4 image)
 0050eed9	Script_Load	s32 __cdecl Script_Load(void *f)	SCRIPT+0x10: reads the Script_Save chunk and rebases thread pc/base/end pointers
 0050f421	Script_CreateCode	s32 __cdecl Script_CreateCode(const char *text, s32 symtab, const char *name, s32 size, u32 flags)	SCRIPT+0x04: new code block from text (copied), preprocessed (#define/#include); returns 1-based code id or 0
 0050f4a3	Script_AllocCode	s32 __cdecl Script_AllocCode(s32 size, s32 symtab, const char *name)	
 0050f4c9	Script_AllocCodeN	s32 __cdecl Script_AllocCodeN(s32 size, s32 symtab, const char *name, s32 nameLen)	Allocates a zeroed ClamiCode with textSize = size and a fresh statics table (parent symtab); "Maximum code count exceeded"
-0050f5d2	Script_Preprocess	s32 __cdecl Script_Preprocess(s32 code)	code_include(): rewrites "#define NAME value\n" as "#define NAME=value;" and splices #include "file" / <file> text between //$$INCLUDE: and //$$ENDINC markers
-0050fbaa	Script_Unpreprocess	s32 __cdecl Script_Unpreprocess(s32 code)	Inverse of Script_Preprocess: restores #define lines and removes included text (for saving/getting source)
+0050f5d2	code_include	s32 __cdecl code_include(s32 code)	rewrites "#define NAME value\n" as "#define NAME=value;" and splices #include "file" / <file> text between //$$INCLUDE: and //$$ENDINC markers
+0050fbaa	Script_Unpreprocess	s32 __cdecl Script_Unpreprocess(s32 code)	Inverse of code_include: restores #define lines and removes included text (for saving/getting source)
 0050fe7e	Script_FreeCode	void __cdecl Script_FreeCode(s32 code)	SCRIPT+0x08: stops its threads, destroys its statics table, frees the block
 0050ff08	Script_StopCodeThreads	void __cdecl Script_StopCodeThreads(s32 code)	Kills every thread running code and their whole caller/callee chains
 0051002c	Script_GetSource	char * __cdecl Script_GetSource(s32 code)	SCRIPT+0x1c: returns an allocated copy of the original (unpreprocessed) source
@@ -2721,15 +2721,15 @@
 00512120	Symtab_Load	s32 __cdecl Symtab_Load(void *f)	SYMTABLE+0x10
 00512494	Symtab_CreateTable	s32 __cdecl Symtab_CreateTable(s32 parent)	SYMTABLE+0x04: "Cannot allocate symbol table."
 0051253f	Symtab_DestroyTable	void __cdecl Symtab_DestroyTable(s32 table)	SYMTABLE+0x08
-005125c1	Symtab_Alloc	void * __cdecl Symtab_Alloc(s32 table, const char *name, s32 type, s32 count)	SYMTABLE+0x14 (variable_alloc)
-005125eb	Symtab_AllocN	void * __cdecl Symtab_AllocN(s32 table, const char *name, s32 type, s32 count, s32 nameLen)	SYMTABLE+0x18: returns existing variable if same type/count; returns &data
+005125c1	Symtab_Alloc	void * __cdecl Symtab_Alloc(s32 table, const char *name, s32 type, s32 count)	SYMTABLE+0x14; calls variable_alloc
+005125eb	variable_alloc	void * __cdecl variable_alloc(s32 table, const char *name, s32 type, s32 count, s32 nameLen)	SYMTABLE+0x18: returns existing variable if same type/count; returns &data
 005128c2	Symtab_Free	void __cdecl Symtab_Free(void *var)	SYMTABLE+0x1c
 00512923	Symtab_Find	void * __cdecl Symtab_Find(s32 table, const char *name, s32 *type, s32 *count)	SYMTABLE+0x20: searches table then parents
 0051294d	Symtab_FindN	void * __cdecl Symtab_FindN(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen)	SYMTABLE+0x24
-00512970	Symtab_Fetch	void * __cdecl Symtab_Fetch(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen, s32 recurse)	variable_fetch(): moves the hit to the list head and checks the guard word
-00512a8a	Symtab_GetValue	s32 __cdecl Symtab_GetValue(void *var, s32 index)	SYMTABLE+0x28 (variable_getval)
-00512bbf	Symtab_SetValue	s32 __cdecl Symtab_SetValue(void *var, s32 index, s32 value)	SYMTABLE+0x2c (variable_setval)
-00512cf2	Symtab_Rename	s32 __cdecl Symtab_Rename(s32 table, const char *name, void *var)	SYMTABLE+0x30 (variable_rename)
+00512970	variable_fetch	void * __cdecl variable_fetch(s32 table, const char *name, s32 *type, s32 *count, s32 nameLen, s32 recurse)	moves the hit to the list head and checks the guard word
+00512a8a	variable_getval	s32 __cdecl variable_getval(void *var, s32 index)	SYMTABLE+0x28
+00512bbf	variable_setval	s32 __cdecl variable_setval(void *var, s32 index, s32 value)	SYMTABLE+0x2c
+00512cf2	variable_rename	s32 __cdecl variable_rename(s32 table, const char *name, void *var)	SYMTABLE+0x30
 00512d93	Symtab_Resize	s32 __cdecl Symtab_Resize(s32 table, s32 count, void **var)	SYMTABLE+0x34: realloc via $TMP_RESIZE + rename
 00512e58	Symtab_Dump	void __cdecl Symtab_Dump(const char *title, s32 table)	SYMTABLE+0x38: prints a header line to VIRTHERC (variable listing compiled out)
 00512f00	Clami_NativeSleep	s32 __cdecl Clami_NativeSleep(ClamiNativeCtx *ctx)	Built-in sleep(): sets the yield flag, the thread resumes next Script_RunThreads
@@ -2953,7 +2953,7 @@
 0053618f	ImgWriteTga_Shutdown	void __cdecl ImgWriteTga_Shutdown(void)	releases services
 005361cb	ImgWriteTga_Describe	char * __cdecl ImgWriteTga_Describe(s32 what)	WRITEANIM vtbl+0x00
 0053628b	ImgWriteTga_Accepts	s32 __cdecl ImgWriteTga_Accepts(const char *name, s32 pass)	WRITEANIM vtbl+0x18
-005362cd	ImgWriteTga_Open	s32 __cdecl ImgWriteTga_Open(void **handle, const char *name)	WRITEANIM vtbl+0x04
+005362cd	img_writetga_Open	s32 __cdecl img_writetga_Open(void **handle, const char *name)	WRITEANIM vtbl+0x04
 005363c4	ImgWriteTga_Close	void __cdecl ImgWriteTga_Close(void **handle)	WRITEANIM vtbl+0x08
 0053642a	ImgWriteTga_Setup	s32 __cdecl ImgWriteTga_Setup(void *handle)	WRITEANIM vtbl+0x0c
 0053643a	ImgWriteTga_WriteFrame	s32 __cdecl ImgWriteTga_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette)	WRITEANIM vtbl+0x10
@@ -2982,7 +2982,7 @@
 00536fed	ImgJpeg_Open	s32 __cdecl ImgJpeg_Open(void **out, char *name)	readjpeg.c; READANIM vtbl+0x04: handle 0x370 bytes, libjpeg 6b header read
 0053713f	ImgJpeg_Close	void __cdecl ImgJpeg_Close(void **handle)	readjpeg.c; READANIM vtbl+0x08
 005371ab	ImgJpeg_GetInfo	s32 __cdecl ImgJpeg_GetInfo(void *handle, s32 *width, s32 *height, s32 *rate, s32 *pixelKind, s32 *frames)	readjpeg.c; READANIM vtbl+0x0c
-0053721c	ImgJpeg_GetFrame	s32 __cdecl ImgJpeg_GetFrame(void *handle, InsaneBitmap *dst, s32 unused)	readjpeg.c; READANIM vtbl+0x10
+0053721c	img_readjpeg_GetFrame	s32 __cdecl img_readjpeg_GetFrame(void *handle, InsaneBitmap *dst, s32 unused)	readjpeg.c; READANIM vtbl+0x10
 00537455	ImgJpeg_ReadImage	s32 __cdecl ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)	readjpeg.c; READANIM vtbl+0x14
 005374b0	ImgTga_Register	s32 __cdecl ImgTga_Register(LecShareHost *host, void *param)	LECMODULE=insane_readtga, READANIM=insane_tga (Targa)
 005374f1	ImgTga_Unregister	void __cdecl ImgTga_Unregister(void)	
@@ -2993,8 +2993,8 @@
 0053770d	ImgTga_Open	s32 __cdecl ImgTga_Open(void **handle, const char *name)	READANIM vtbl+0x04
 00537855	ImgTga_Close	void __cdecl ImgTga_Close(void **handle)	READANIM vtbl+0x08
 005378bb	ImgTga_GetInfo	s32 __cdecl ImgTga_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
-00537992	ImgTga_GetFrame	s32 __cdecl ImgTga_GetFrame(void *handle, InsaneBitmap *pixels, u32 *palette)	READANIM vtbl+0x10; pixels is the destination bitmap
-00537faf	ImgTga_ReadRows	s32 __cdecl ImgTga_ReadRows(void *file, u8 *pixels, s32 bpp, s32 count)	RLE packet decoder of ImgTga_GetFrame; -1 on EOF
+00537992	img_readtga_GetFrame	s32 __cdecl img_readtga_GetFrame(void *handle, InsaneBitmap *pixels, u32 *palette)	READANIM vtbl+0x10; pixels is the destination bitmap
+00537faf	ImgTga_ReadRows	s32 __cdecl ImgTga_ReadRows(void *file, u8 *pixels, s32 bpp, s32 count)	RLE packet decoder of img_readtga_GetFrame; -1 on EOF
 00538195	ImgTga_ReadImage	s32 __cdecl ImgTga_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
 005381f0	ImgBm_Register	s32 __cdecl ImgBm_Register(LecShareHost *host, void *param)	LECMODULE=insane_readbm, READANIM=insane_bm (Jedi Knight BM)
 00538231	ImgBm_Unregister	void __cdecl ImgBm_Unregister(void)	
@@ -3005,8 +3005,8 @@
 005384df	ImgBm_Open	s32 __cdecl ImgBm_Open(void **handle, const char *name)	READANIM vtbl+0x04
 00538724	ImgBm_Close	void __cdecl ImgBm_Close(void **handle)	READANIM vtbl+0x08
 00538790	ImgBm_GetInfo	s32 __cdecl ImgBm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
-00538902	ImgBm_GetFrame	s32 __cdecl ImgBm_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
-00538ee3	ImgBm_DecodeRows	void __cdecl ImgBm_DecodeRows(void *handle, u8 *pixels)	row/column decoder of ImgBm_GetFrame
+00538902	img_readbm_GetFrame	s32 __cdecl img_readbm_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
+00538ee3	ImgBm_DecodeRows	void __cdecl ImgBm_DecodeRows(void *handle, u8 *pixels)	row/column decoder of img_readbm_GetFrame
 00539294	ImgBm_ReadImage	s32 __cdecl ImgBm_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
 005392f0	ImgGif_Register	s32 __cdecl ImgGif_Register(LecShareHost *host, void *param)	LECMODULE=insane_readgif, READANIM=insane_gif (GIF87a/GIF89a)
 00539331	ImgGif_Unregister	void __cdecl ImgGif_Unregister(void)	
@@ -3014,7 +3014,7 @@
 005393d4	ImgGif_Shutdown	void __cdecl ImgGif_Shutdown(void)	releases the services
 005393fd	ImgGif_Describe	char * __cdecl ImgGif_Describe(s32 what)	READANIM vtbl+0x00
 005394bd	ImgGif_Accepts	s32 __cdecl ImgGif_Accepts(const char *name, s32 pass)	READANIM vtbl+0x18
-00539582	ImgGif_Open	s32 __cdecl ImgGif_Open(void **handle, const char *name)	READANIM vtbl+0x04
+00539582	img_readgif_Open	s32 __cdecl img_readgif_Open(void **handle, const char *name)	READANIM vtbl+0x04
 00539709	ImgGif_Close	void __cdecl ImgGif_Close(void **handle)	READANIM vtbl+0x08
 0053976f	ImgGif_GetInfo	s32 __cdecl ImgGif_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
 005397de	ImgGif_GetFrame	s32 __cdecl ImgGif_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
@@ -3025,10 +3025,10 @@
 00539e64	ImgPcx_Shutdown	void __cdecl ImgPcx_Shutdown(void)	releases the services
 00539e8d	ImgPcx_Describe	char * __cdecl ImgPcx_Describe(s32 what)	READANIM vtbl+0x00
 00539f4d	ImgPcx_Accepts	s32 __cdecl ImgPcx_Accepts(const char *name, s32 pass)	READANIM vtbl+0x18
-00539ffb	ImgPcx_Open	s32 __cdecl ImgPcx_Open(void **handle, const char *name)	READANIM vtbl+0x04
+00539ffb	img_readpcx_Open	s32 __cdecl img_readpcx_Open(void **handle, const char *name)	READANIM vtbl+0x04
 0053a156	ImgPcx_Close	void __cdecl ImgPcx_Close(void **handle)	READANIM vtbl+0x08
 0053a1c2	ImgPcx_GetInfo	s32 __cdecl ImgPcx_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
-0053a23b	ImgPcx_GetFrame	s32 __cdecl ImgPcx_GetFrame(void *handle, InsaneBitmap *pixels, u32 *palette)	READANIM vtbl+0x10
+0053a23b	img_readpcx_GetFrame	s32 __cdecl img_readpcx_GetFrame(void *handle, InsaneBitmap *pixels, u32 *palette)	READANIM vtbl+0x10
 0053a51c	ImgPcx_ReadImage	s32 __cdecl ImgPcx_ReadImage(u8 *pixels, u32 *palette, const char *name)	READANIM vtbl+0x14
 0053a570	ImgFlic_Register	s32 __cdecl ImgFlic_Register(LecShareHost *host, void *param)	LECMODULE=insane_readflic, READANIM=insane_flic (Autodesk FLI/FLC)
 0053a5b1	ImgFlic_Unregister	void __cdecl ImgFlic_Unregister(void)	
@@ -3036,7 +3036,7 @@
 0053a654	ImgFlic_Shutdown	void __cdecl ImgFlic_Shutdown(void)	releases the services
 0053a67d	ImgFlic_Describe	char * __cdecl ImgFlic_Describe(s32 what)	READANIM vtbl+0x00
 0053a749	ImgFlic_Accepts	s32 __cdecl ImgFlic_Accepts(const char *name, s32 pass)	READANIM vtbl+0x18
-0053a82f	ImgFlic_Open	s32 __cdecl ImgFlic_Open(void **handle, const char *name)	READANIM vtbl+0x04
+0053a82f	fle_flic_Open	s32 __cdecl fle_flic_Open(void **handle, const char *name)	READANIM vtbl+0x04
 0053aadf	ImgFlic_Close	void __cdecl ImgFlic_Close(void **handle)	READANIM vtbl+0x08
 0053ab3a	ImgFlic_GetInfo	s32 __cdecl ImgFlic_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
 0053abaa	ImgFlic_ReadFrame	void __cdecl ImgFlic_ReadFrame(void *flic, u8 *pixels)	reads the next frame header and dispatches the chunks
@@ -3054,7 +3054,7 @@
 0053bbe4	ImgIlbm_Shutdown	void __cdecl ImgIlbm_Shutdown(void)	releases the services
 0053bc0d	ImgIlbm_Describe	char * __cdecl ImgIlbm_Describe(s32 what)	READANIM vtbl+0x00
 0053bccd	ImgIlbm_Accepts	s32 __cdecl ImgIlbm_Accepts(const char *name, s32 pass)	READANIM vtbl+0x18
-0053bd92	ImgIlbm_Open	s32 __cdecl ImgIlbm_Open(void **handle, const char *name)	READANIM vtbl+0x04
+0053bd92	img_readilbm_Open	s32 __cdecl img_readilbm_Open(void **handle, const char *name)	READANIM vtbl+0x04
 0053c02e	ImgIlbm_Close	void __cdecl ImgIlbm_Close(void **handle)	READANIM vtbl+0x08
 0053c086	ImgIlbm_GetInfo	s32 __cdecl ImgIlbm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)	READANIM vtbl+0x0c
 0053c0ed	ImgIlbm_GetFrame	s32 __cdecl ImgIlbm_GetFrame(void *handle, u8 *pixels, u32 *palette)	READANIM vtbl+0x10
@@ -3377,7 +3377,7 @@
 00569850	hal_MaterialFreeAll	u8 hal_MaterialFreeAll(void)	
 00569880	hal_MaterialGetTexSize	u8 __fastcall hal_MaterialGetTexSize(u16 mat, u16 *outW, u16 *outH)	0 if the material is untextured
 005698b0	hal_MaterialCreateAuto	u32 __fastcall hal_MaterialCreateAuto(HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	allocates a free slot then hal_MaterialCreate
-00569900	hal_MaterialCreate	u32 __fastcall hal_MaterialCreate(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u8 reset, u8 reuseTex)	fills g_halMaterials[idx]; creates texture if tex != NULL; asserts strlen(name)<=16
+00569900	hal_MaterialCreate	u32 __fastcall hal_MaterialCreate(u32 idx, HalMaterial *newmat, HalTexInfo *texinfo, u8 reset, u8 reuseTex)	fills g_halMaterials[idx]; creates texture if texinfo != NULL; asserts strlen(name)<=16
 00569a20	hal_MaterialReload	u32 __fastcall hal_MaterialReload(u32 idx, HalMaterial *tmpl, HalTexInfo *tex, u32 reset)	replaces texture of an existing material
 00569b00	hal_MaterialFind	u16 __fastcall hal_MaterialFind(char *name)	strncmp 16 over g_halMaterials; 0xffff if missing
 00569b50	hal_TexRotatePalette	u8 __fastcall hal_TexRotatePalette(u16 tex, u8 first, u16 count, s8 dir)	palette cycling: Glide 00570800 / D3D 005722e0
@@ -3436,7 +3436,7 @@
 0056e7c0	hal_BackendEndScene	void hal_BackendEndScene(void)	Glide 005766d0 / D3D 00587660
 0056e7e0	hal_EndFrame	u8 hal_EndFrame(void)	terminate DL, execute it on the backend, flip, timing
 0056e900	hal_FreeUncached	void hal_FreeUncached(void)	frees DL chains queued by hal_UncacheObject
-0056e930	hal_RenderLock	void hal_RenderLock(void)	WaitForSingleObject(g_halRenderSemaphore)
+0056e930	hal_RenderLock	void hal_RenderLock(void)	WaitForSingleObject(hal_render_semaphore)
 0056e940	hal_RenderUnlock	void hal_RenderUnlock(void)	
 0056e960	hal_ClearObjectViewFlags	u8 __fastcall hal_ClearObjectViewFlags(HalObject *obj)	obj->flags2 = 0
 0056e970	hal_UncacheObject	u8 __fastcall hal_UncacheObject(HalObject *obj)	queues obj->dlBlocks for freeing, clears CACHE|CACHED
@@ -3514,7 +3514,7 @@
 00572440	d3dtex_GetPaletteIndex	u16 __fastcall d3dtex_GetPaletteIndex(u16 texIdx)	rec->palIdx, or 0xffff if no texture. Called via hal 00569de0
 00572460	d3dtex_FreeTexture	void __fastcall d3dtex_FreeTexture(u16 texIdx)	frees the palette if any, Release() on rec->d3dTex then rec->surface, frees the record, clears the slot. Called via hal 005696e0, by CreateTexture (re-create) and by FreeAll
 005724b0	d3dtex_CreateTexture	u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8 **mipData, u8 *paletteRGB, u16 width, u16 height, u16 flags, u8 mipCount, u8 alphaPlaneShift, u32 *colourKey, char *name)	Backend for hal_CreateTexture 00569700 (called from hal_material 00569900 with fields of HalTexInfo; mipData = &texinfo->mip[0]). Frees oldTexIdx if not 0xffff, allocs a 0x64 record in the first free slot. Calls SelectFormatAndSize, then CreateSurface (DDSD_CAPS|HEIGHT|WIDTH|PIXELFORMAT, DDSCAPS_TEXTURE, DDSCAPS2_TEXTUREMANAGE). GetSurfaceDesc: if palettised, CreatePalette(16/256)+SetPalette. Lock(DDLOCK_WAIT|DDLOCK_WRITEONLY), ConvertImage, Unlock, QueryInterface(IID_IDirect3DTexture2). CI sources converted to RGB get a soft palette. Only mipCount==1 is accepted (flags&0x1000 forces 1); otherwise fails. Returns texIdx or 0xffff. ret 0x20
-005727e0	d3dtex_SelectFormatAndSize	DDPIXELFORMAT * __fastcall d3dtex_SelectFormatAndSize(u16 *outSurfW, u16 *outSurfH, DDPIXELFORMAT *outPf, f32 *uScale, f32 *vScale, f32 *uBias, f32 *vBias, u32 *outBytes, D3DTexRecord *rec)	Chooses g_d3dFmt* from rec->flags and copies the DDPIXELFORMAT into the surface desc. Rounds src w/h up to powers of 2, clamped to min tex size (>=16). Applies SQUAREONLY or the max aspect ratio. Asserts max width/height. Computes the byte size (PAL4 w*h/2, PAL8 w*h, else bpp*w*h/8). Fills the two uv scale/bias sets per g_d3dUVQuirkMode. Returns &g_d3dTexFormats[i].ddpf (stored in rec->pf). ret 0x1c
+005727e0	d3dtex_SelectFormatAndSize	DDPIXELFORMAT * __fastcall d3dtex_SelectFormatAndSize(u16 *iw, u16 *ih, DDPIXELFORMAT *outPf, f32 *uScale, f32 *vScale, f32 *uBias, f32 *vBias, u32 *outBytes, D3DTexRecord *rec)	Chooses g_d3dFmt* from rec->flags and copies the DDPIXELFORMAT into the surface desc. Rounds src w/h up to powers of 2, clamped to min tex size (>=16). Applies SQUAREONLY or the max aspect ratio. Asserts max width/height. Computes the byte size (PAL4 w*h/2, PAL8 w*h, else bpp*w*h/8). Fills the two uv scale/bias sets per g_d3dUVQuirkMode. Returns &g_d3dTexFormats[i].ddpf (stored in rec->pf). ret 0x1c
 00572e20	d3dtex_GetDDPalette	IDirectDrawPalette * __fastcall d3dtex_GetDDPalette(u16 palIdx)	g_d3dPalettes[palIdx].ddpal
 00572e40	d3dtex_GetSize	void __fastcall d3dtex_GetSize(u16 texIdx, u16 *outW, u16 *outH)	source width/height (rec+4/+6), 0/0 if none. Called via hal 00569780 (material reuse check). ret 4
 00572e80	d3dtex_FlagsEqual	u8 __fastcall d3dtex_FlagsEqual(u16 texIdx, u16 flags)	returns rec->flags==flags (0 if no texture). Called via hal 005697b0 (reuse texture in place if same w/h/flags)
@@ -3749,16 +3749,16 @@
 005864c0	resthread_DoLoad	u8 __cdecl resthread_DoLoad(s32 *outSlot)	job g_ResCurJob; loads into the cache if requested
 005866d0	resthread_DoUnload	u8 __cdecl resthread_DoUnload(void)
 00586750	resthread_DoGetData	u8 __cdecl resthread_DoGetData(u8 *error)	copies up to 4 KB per call; returns 1 when done
-005868e0	resthread_EvalMsg	u8 __cdecl resthread_EvalMsg(GsysResRequest *msg)
-005869b0	gsys_AllocJob	int __cdecl gsys_AllocJob(void)
+005868e0	EvalMsg	u8 __cdecl EvalMsg(GsysResRequest *msg)
+005869b0	_gsys_AllocJob	int __cdecl _gsys_AllocJob(void)
 00586a00	gsys_SetupPCResourceManager	u8 __stdcall gsys_SetupPCResourceManager(u32 cacheSize, u32 unused, char *headerFile, char *dataFile)
 00586b50	gsys_ShutdownResourceManager	u8 __cdecl gsys_ShutdownResourceManager(void)
 00586b90	gsys_RegisterResource	int __stdcall gsys_RegisterResource(char *name)	loads a top-level directory; returns group 0..3 or -1
 00586d40	gsys_UnregisterResource	u8 __stdcall gsys_UnregisterResource(int group)	-1 = all
 00586e60	gsys_LoadResource	int __stdcall gsys_LoadResource(u32 thread, u16 *asyncStatus, int group, char *name, u16 flags)	sync when asyncStatus NULL: returns slot; async returns -1
-00586fa0	gsys_AllocJobMsg	int __cdecl gsys_AllocJobMsg(void)
+00586fa0	_gsys_AllocJobMsg	int __cdecl _gsys_AllocJobMsg(void)
 00586ff0	gsys_FindResourceAnyGroup	GsysResEntry * __cdecl gsys_FindResourceAnyGroup(int *group, char *name, u8 quiet)	*group -1 = search all, set on success
-00587060	gsys_FindResource	GsysResEntry * __cdecl gsys_FindResource(int group, char *name, u8 quiet)	path components separated by '/'
+00587060	__gsys_FindResource	GsysResEntry * __cdecl __gsys_FindResource(int group, char *name, u8 quiet)	path components separated by '/'
 005872d0	gsys_UnloadResource	u8 __stdcall gsys_UnloadResource(u32 thread, int slot)
 00587390	gsys_ResourceExists	u8 __stdcall gsys_ResourceExists(int group, char *name)	0 none, 1 file, 2 directory
 005873f0	gsys_GetResourceLength	u32 __stdcall gsys_GetResourceLength(int group, char *name)	allocation size (+0x40 for compressed)

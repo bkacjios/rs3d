@@ -4,19 +4,19 @@
 #include "main/viewport.h"
 #include "main/sfx.h"
 #include "main/frame_step.h"
+#include "world/level_actors.h"
 RE_VAR_DEF(0x0064C5B8, 0x3c, ModelDef*[15], g_LaserModels);
 
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
 // +0x18 missiles (10, 11, 14), +0x20 type 12, +0x28 type 13, +0x38 default for player 0's shots.
-RE_VAR(0x0064C478, u16 *, g_WeaponDamage);
-RE_VAR_DEF(0x0064C478, 0x4, u16 *, g_WeaponDamage);
-#define g_PlayerShotCount RE_GLOBAL(0x007041D4, s32)   // shots fired by player 0 (mission stats) [I]
+RE_VAR(0x0064C478, u16 *, WeaponPowerTab);
+RE_VAR_DEF(0x0064C478, 0x4, u16 *, WeaponPowerTab);
 
 RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty; called with 0xfa
 
 static inline u16 Weapon_Damage(u32 offset)
 {
-    return *((u16*)(((u8*)(g_WeaponDamage)) + offset + g_Difficulty * 2));
+    return *((u16*)(((u8*)(WeaponPowerTab)) + offset + g_Difficulty * 2));
 }
 
 static inline void Weapon_ScaleParams(ProjectileParams* p, const f32* params)
@@ -46,10 +46,10 @@ u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 lis
     delta.y = src->vel.y * lead;
     delta.z = src->vel.z * lead;
     f32 best = 2.0f;
-    u16 bestId = 0xffff;
+    u16 bestId = NODE_NIL;
     ObjListIter it;
-    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
-        if (ignoreId != 0xffff && ignoreId == id)
+    for (u16 id = List_First(list, &it); id != NODE_NIL; id = List_Next(&it)) {
+        if (ignoreId != NODE_NIL && ignoreId == id)
             continue;
         GameObj* obj = Obj_Get(id);
         if (obj->inst && Model_RayTest(obj->inst, &src->frame.pos, &delta, out) && !(out->frac >= best)) {
@@ -70,19 +70,19 @@ u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId
     delta.y = src->vel.y * dt;
     delta.z = src->vel.z * dt;
     ObjListIter it;
-    for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
-        if (id == selfId || (ignoreId != 0xffff && ignoreId == id))
+    for (u16 id = List_First(list, &it); id != NODE_NIL; id = List_Next(&it)) {
+        if (id == selfId || (ignoreId != NODE_NIL && ignoreId == id))
             continue;
         GameObj* obj = Obj_Get(id);
         if (obj->inst && Model_RayTest(obj->inst, &src->frame.pos, &delta, out))
             return id;
     }
-    return 0xffff;
+    return NODE_NIL;
 }
 RE_HOOK(0x004C3B73, Weapon_FindTargetNear);
 
 // Dynamic light flash (DLight_Handler is the world's DLIGHT object): radius 6 one unit above
-// pos (y points down), runs once through the 16 entries of g_LightPalette from `colour`, 20 per
+// pos (y points down), runs once through the 16 entries of wpn_explo_colors from `colour`, 20 per
 // second.
 static inline void Shockwave_Create(HalVec3* pos, u8 colour)
 {
@@ -91,7 +91,7 @@ static inline void Shockwave_Create(HalVec3* pos, u8 colour)
     lp.pos.y = pos->y - 1.0f;
     lp.pos.z = pos->z;
     lp.radius = 6.0f;
-    lp.palette = g_LightPalette;
+    lp.palette = wpn_explo_colors;
     lp.colour = colour;
     lp.colour2 = (u8)(colour + 0x10);
     lp.rate = 20.0f;
@@ -120,7 +120,7 @@ s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* param
                         f32 damageScale)
 {
     ProjectileParams p;
-    if (!g_AudioDataStatic && (u16)ownerId == Player_GetObjId(0))
+    if (!g_InFrontend && (u16)ownerId == Player_GetObjId(0))
         g_PlayerShotCount = g_PlayerShotCount + 1;
     p.speed = speed;
     p.frame = frame;
@@ -130,45 +130,45 @@ s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* param
 
     bool generic = false;   // default damage, size from params
     switch (type) {
-    case 2: case 3: case 4: case 5:
-        if (!g_AudioDataStatic)
+    case SHOT_LASER_GREEN: case SHOT_LASER_ATST: case SHOT_LASER_TIE: case SHOT_LASER_ATAT:
+        if (!g_InFrontend)
             Speech_Stub(0xfa);
         generic = true;
         break;
-    case 6:
-        if (!g_AudioDataStatic)
+    case SHOT_LASER_TROOPER:
+        if (!g_InFrontend)
             Speech_Stub(0xfa);
         Weapon_ScaleParams(&p, params);
         p.damage = Weapon_Damage(0x08);
         break;
-    case 9:
-        if (!g_AudioDataStatic)
+    case SHOT_AI_BOMB:
+        if (!g_InFrontend)
             Speech_Stub(0xfa);
         // fall through
-    case 8:
+    case SHOT_BOMB:
         p.damage = Weapon_Damage(0x10);
         Weapon_SetSize(&p, 0.1f);
         break;
-    case 11:
-        if (!g_AudioDataStatic)
+    case SHOT_AI_MISSILE:
+        if (!g_InFrontend)
             Speech_Stub(0xfa);
         // fall through
-    case 10:
+    case SHOT_MISSILE:
         p.damage = Weapon_Damage(0x18);
         Weapon_SetSize(&p, 0.25f);
         break;
-    case 12:
+    case SHOT_ION:
         p.damage = Weapon_Damage(0x20);
         if (params)
             Weapon_ScaleParams(&p, params);
         else
             Weapon_SetSize(&p, 0.25f);
         break;
-    case 13:
+    case SHOT_TORPEDO:
         p.damage = Weapon_Damage(0x28);
         Weapon_SetSize(&p, 0.25f);
         break;
-    case 14:
+    case SHOT_CLUSTER:
         p.damage = Weapon_Damage(0x18);
         Weapon_ScaleParams(&p, params);
         break;
@@ -188,37 +188,37 @@ s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* param
     }
     p.damage = (u16)(s32)((f32)p.damage * damageScale);
 
-    u16 id;
+    u16 tmp_id;
     switch (type) {
-    case 1:
-        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_NO_MEM, 0x23);
+    case SHOT_LASER_HOMING:
+        tmp_id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_NO_MEM, 0x23);
         break;
-    case 4: case 5:
-        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_NO_MEM, 0xc);
+    case SHOT_LASER_TIE: case SHOT_LASER_ATAT:
+        tmp_id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_NO_MEM, 0xc);
         break;
-    case 8:
-        id = Obj_Create(((void*)(Bomb_Handler)), &p, OBJF_NO_MEM, 0x23);
+    case SHOT_BOMB:
+        tmp_id = Obj_Create(((void*)(Bomb_Handler)), &p, OBJF_NO_MEM, 0x23);
         break;
-    case 9:
-        id = Obj_Create(((void*)(Bomb_Handler)), &p, OBJF_NO_MEM, 0xc);
+    case SHOT_AI_BOMB:
+        tmp_id = Obj_Create(((void*)(Bomb_Handler)), &p, OBJF_NO_MEM, 0xc);
         break;
-    case 10: case 13: case 14:
-        id = Obj_Create(((void*)(Missile_Handler)), &p, OBJF_EXT_MEM, 0x23);
+    case SHOT_MISSILE: case SHOT_TORPEDO: case SHOT_CLUSTER:
+        tmp_id = Obj_Create(((void*)(Missile_Handler)), &p, OBJF_EXT_MEM, 0x23);
         break;
-    case 11:
-        id = Obj_Create(((void*)(Missile_Handler)), &p, OBJF_EXT_MEM, 0xc);
+    case SHOT_AI_MISSILE:
+        tmp_id = Obj_Create(((void*)(Missile_Handler)), &p, OBJF_EXT_MEM, 0xc);
         break;
-    case 12:
-        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_EXT_MEM, 0x23);
+    case SHOT_ION:
+        tmp_id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_EXT_MEM, 0x23);
         break;
     default:
         // The player's laser (type 0) is created ahead of the AI shots.
-        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_EXT_MEM, type != 0 ? 0xc : 0x23);
+        tmp_id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_EXT_MEM, type != SHOT_LASER ? 0xc : 0x23);
         break;
     }
-    if (id == 0xffff)
+    if (tmp_id == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\weapons.c", 0x500);
-    return id;
+    return tmp_id;
 }
 RE_HOOK(0x004C3D33, Weapon_Fire);
 
@@ -234,7 +234,7 @@ static inline SND_EMITTER* Laser_Emitter(u8 slot)
 }
 
 // Gives the bolt's MusyX emitter back to the free stack.
-static inline void Laser_ReleaseEmitter(LaserVars* v)
+static inline void Laser_ReleaseEmitter(LASER_VARS* v)
 {
     sndRemoveEmitter(Laser_Emitter(v->soundSlot));
     g_LaserEmitterFree[g_LaserEmitterCount] = v->soundSlot;
@@ -243,26 +243,26 @@ static inline void Laser_ReleaseEmitter(LaserVars* v)
 
 static inline bool Laser_IsHoming(u32 type)
 {
-    return type == 4 || type == 5 || type == 1;
+    return type == SHOT_LASER_TIE || type == SHOT_LASER_ATAT || type == SHOT_LASER_HOMING;
 }
 
 // Sweep test ahead of the bolt: 3.5 frames of travel. During its first second the bolt cannot
 // hit its owner.
-static u16 Laser_Probe(LaserVars* v, f32 dt, WorldHit* hit)
+static u16 Laser_Probe(LASER_VARS* v, f32 dt, WorldHit* hit)
 {
     f32 lead = dt * 3.5f;
-    u16 ignore = !(v->age >= 1.0f) ? v->ownerId : 0xffff;
-    return Weapon_FindTargetAhead(&v->body, lead, ignore, g_ObjListIds[0xe], hit);
+    u16 ignore = !(v->age >= 1.0f) ? v->ownerId : NODE_NIL;
+    return Weapon_FindTargetAhead(&v->body, lead, ignore, g_ObjListIds[OBJLIST_SOLID], hit);
 }
 
 // 0x004c546f: turns a homing bolt toward its target by at most homeRate * 30 * dt degrees;
 // homing stops when the target is gone or the bolt leaves the cone around homeDir.
-void __cdecl Laser_Home(LaserVars* v, f32 dt)
+void __cdecl Laser_Home(LASER_VARS* v, f32 dt)
 {
     if (v->homing != 1)
         return;
     u16 id = List_First(v->targetList, NULL);
-    if (id == 0xffff) {
+    if (id == NODE_NIL) {
         v->homing = 0;
         return;
     }
@@ -303,7 +303,7 @@ RE_HOOK(0x004C546F, Laser_Home);
 
 static void Laser_Create(GameObj* obj, ProjectileParams* p)
 {
-    LaserVars* v = ((LaserVars*)(obj->mem));
+    LASER_VARS* v = ((LASER_VARS*)(obj->data));
     u16 player = Player_GetObjId(0);
     // Every third bolt starts in hit-test phase 1 or 2 (see MSG_UPDATE).
     if (g_LaserProbePhase == 1)
@@ -313,11 +313,11 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
     g_LaserProbePhase = (u8)((g_LaserProbePhase + 1) % 3);
 
     p->type &= LASER_TYPE_MASK;   // written back into the caller's record
-    if (p->type == 1 || (p->type > 3 && p->type <= 5)) {
+    if (p->type == SHOT_LASER_HOMING || (p->type > SHOT_LASER_ATST && p->type <= SHOT_LASER_ATAT)) {
         // Homing bolts need more than the object's memory block. MSG_DESTROY never frees it.
-        obj->mem = gsys_malloc(sizeof(LaserVars), 0);
-        v = ((LaserVars*)(obj->mem));
-        if (!obj->mem)
+        obj->data = gsys_malloc(sizeof(LASER_VARS), 0);
+        v = ((LASER_VARS*)(obj->data));
+        if (!obj->data)
             Assert_Fail("obj->data != NULL", kWeaponsFile, 0x148);
     } else if (obj->flags & OBJF_SMALL_MEM) {
         Assert_Fail("sizeof(LASER_VARS) <= OBJ_UMEM_SMALL_SIZE", kWeaponsFile, 0x14b);
@@ -350,57 +350,57 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
     v->soundSlot = 0xff;
     v->type = (u8)p->type;
     switch (v->type) {
-    case 1: case 4: case 5:
-        v->targetList = 0xffff;
+    case SHOT_LASER_HOMING: case SHOT_LASER_TIE: case SHOT_LASER_ATAT:
+        v->targetList = NODE_NIL;
         v->homing = 0;
         v->homeSpeed = p->speed;
         // fall through
-    case 2: case 3: case 6:
-        List_Insert(g_ObjListIds[4], obj);
+    case SHOT_LASER_GREEN: case SHOT_LASER_ATST: case SHOT_LASER_TROOPER:
+        List_Insert(g_ObjListIds[OBJLIST_SHOTS_B], obj);
         break;
     default:
-        List_Insert(g_ObjListIds[3], obj);
+        List_Insert(g_ObjListIds[OBJLIST_SHOTS_A], obj);
         break;
     }
-    if (g_CurrentLevel == 10)
+    if (g_CurrentLevelId == LEVEL_TALORAAN)
         p->flags = 0;
     if ((s16)p->flags == 0) {
-        v->lightId = 0xffff;
+        v->lightId = NODE_NIL;
     } else if (v->ownerId == player || hal_VecDot(&g_LaserWorldUp, &v->body.frame.fwd) > -0.17364810f) {
         // A dynamic light follows the bolt (not for AI shots aimed more than 10 degrees down).
         DLightParams lp;
         lp.pos = v->body.frame.pos;
         lp.radius = 1.3f;
-        lp.palette = g_LightPalette;
+        lp.palette = wpn_explo_colors;
         lp.colour = g_LaserLightColour[v->type];
         lp.colour2 = (u8)(g_LaserLightColour[v->type] + 0x10);
         lp.rate = 60.0f;
         lp.flags = DLIGHT_PALETTE;
         v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, OBJF_EXT_MEM, (s8)(obj->priority + 10));
     } else {
-        // Ask the owner for its class (MSG 0xb); class 0xd gets a ground flash instead.
+        // Ask the owner for what it is; for a gun turret there is a ground flash instead.
         s16 query[2] = { -1, -1 };
-        msg_SendToList(v->ownerId, 0xb, query);
-        if (query[1] == 0xd)
+        msg_SendToList(v->ownerId, MSG_QUERY, query);
+        if (query[1] == ACTORTYPE_GUN_TURRET)
             Shockwave_SpawnType(&v->body.frame.pos, (s8)0xb0);
-        v->lightId = 0xffff;
+        v->lightId = NODE_NIL;
     }
 }
 
-static void Laser_Destroy(LaserVars* v)
+static void Laser_Destroy(LASER_VARS* v)
 {
     u32 t = v->type & LASER_TYPE_MASK;
-    if ((t == 1 || (t > 3 && t <= 5)) && v->targetList != 0xffff &&
-        List_First(v->targetList, NULL) != 0xffff)
+    if ((t == SHOT_LASER_HOMING || (t > SHOT_LASER_ATST && t <= SHOT_LASER_ATAT)) && v->targetList != NODE_NIL &&
+        List_First(v->targetList, NULL) != NODE_NIL)
         Node_Remove(v->targetNode, Obj_Get(v->targetNode));
-    if (v->lightId != 0xffff)
+    if (v->lightId != NODE_NIL)
         Obj_Delete(v->lightId);
     if (v->soundSlot != 0xff)
         Laser_ReleaseEmitter(v);
 }
 
 // MSG_UPDATE. Returns after deleting the object.
-static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
+static void Laser_Update(GameObj* obj, LASER_VARS* v, f32* dtp)
 {
     u8 groundHit = 0;
     u8 waterImpact = 0;
@@ -413,9 +413,9 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
         }
         // Past its lifetime the bolt shrinks and weakens until it is gone.
         v->type = v->type & LASER_TYPE_MASK;
-        if (v->lightId != 0xffff) {
+        if (v->lightId != NODE_NIL) {
             Obj_Delete(v->lightId);
-            v->lightId = 0xffff;
+            v->lightId = NODE_NIL;
         }
         v->size.z = v->size.z - 0.2f * Frame_Steps(*dtp);
         for (s32 n = Frame_WholeSteps(v->age - v->lifetime, *dtp); n > 0 && v->damage > 1; n--)
@@ -434,8 +434,8 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
         u16 hitId;
         if (phase == 0 && (obj->flags & (OBJF_PROBE_1 | OBJF_PROBE_2)) == 0) {
             hitId = Laser_Probe(v, *dtp, &hit);
-            if (hitId != 0xffff && hit.frac > 0.34f) {
-                hitId = 0xffff;
+            if (hitId != NODE_NIL && hit.frac > 0.34f) {
+                hitId = NODE_NIL;
                 if (hit.frac > 0.67f)
                     obj->flags |= OBJF_PROBE_2;
                 else
@@ -443,8 +443,8 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
             }
         } else if (phase == 1 && (obj->flags & (OBJF_PROBE_1 | OBJF_PROBE_2)) == OBJF_PROBE_1) {
             hitId = Laser_Probe(v, *dtp, &hit);
-            if (hitId != 0xffff && hit.frac > 0.34f) {
-                hitId = 0xffff;
+            if (hitId != NODE_NIL && hit.frac > 0.34f) {
+                hitId = NODE_NIL;
                 if (hit.frac > 0.67f) {
                     obj->flags &= (u16)~(OBJF_PROBE_1 | OBJF_PROBE_2);
                 } else {
@@ -454,8 +454,8 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
             }
         } else if (phase == 2 && (obj->flags & (OBJF_PROBE_1 | OBJF_PROBE_2)) == OBJF_PROBE_2) {
             hitId = Laser_Probe(v, *dtp, &hit);
-            if (hitId != 0xffff && hit.frac > 0.34f) {
-                hitId = 0xffff;
+            if (hitId != NODE_NIL && hit.frac > 0.34f) {
+                hitId = NODE_NIL;
                 if (hit.frac > 0.67f) {
                     obj->flags |= OBJF_PROBE_1;
                     obj->flags &= (u16)~OBJF_PROBE_2;
@@ -464,9 +464,9 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
                 }
             }
         } else {
-            hitId = 0xffff;
+            hitId = NODE_NIL;
         }
-        if (hitId != 0xffff) {
+        if (hitId != NODE_NIL) {
             if (v->ownerId == Player_GetObjId(0))
                 g_PlayerHitCount = g_PlayerHitCount + 1;
             ObjHitMsg m;
@@ -477,7 +477,7 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
             m.pos = &hit.pos.x;
             msg_SendToList(hitId, MSG_HIT, &m);
             // The receiver clears sourceId when it took the hit.
-            if ((u16)m.sourceId == 0xffff) {
+            if ((u16)m.sourceId == NODE_NIL) {
                 Explosion_SpawnSmall(&hit.pos);
                 goto sound;
             }
@@ -510,12 +510,12 @@ impact:
     v->body.frame.pos.x = v->body.vel.x * *dtp + v->body.frame.pos.x;
     v->body.frame.pos.y = v->body.vel.y * *dtp + v->body.frame.pos.y;
     v->body.frame.pos.z = v->body.vel.z * *dtp + v->body.frame.pos.z;
-    if (v->lightId != 0xffff) {
+    if (v->lightId != NODE_NIL) {
         DLightParams lp;   // only pos, radius and flags are set (flags 1: move)
         lp.pos = v->body.frame.pos;
         lp.radius = 1.3f;
         lp.flags = DLIGHT_POS;
-        msg_SendToList(v->lightId, 0x1000, &lp);
+        msg_SendToList(v->lightId, DLIGHT_MSG_SET, &lp);
     }
 
     // Fly-by sound: one of 4 emitters while within 1.5 units of the listener.
@@ -541,36 +541,36 @@ impact:
     }
 }
 
-static void Laser_Modify(GameObj* obj, LaserVars* v, LaserModifyMsg* m)
+static void Laser_Modify(GameObj* obj, LASER_VARS* v, LaserModifyMsg* m)
 {
     switch (m->kind) {
-    case 0:
+    case SHOTMOD_TARGET:
         // Home on targetId inside a cone of coneDeg around the current direction.
         if (!Laser_IsHoming(v->type & LASER_TYPE_MASK))
             break;
         v->homing = 0;
-        if (m->targetId == 0xffff || m->coneDeg == 0.0f || m->coneDeg != m->coneDeg)
+        if (m->targetId == NODE_NIL || m->coneDeg == 0.0f || m->coneDeg != m->coneDeg)
             break;
-        if (v->targetList == 0xffff)
+        if (v->targetList == NODE_NIL)
             v->targetList = List_Create(obj);
-        if (v->targetList == 0xffff)
+        if (v->targetList == NODE_NIL)
             break;
         v->targetNode = List_Insert(v->targetList, Obj_Get(m->targetId));
-        if (v->targetNode == 0xffff)
+        if (v->targetNode == NODE_NIL)
             break;
         v->homing = 1;
         v->homeDir = v->body.frame.fwd;
         v->homeCone = (f32)crt_cos((double)(m->coneDeg * 0.017453292f));
         v->homeRate = m->turnRate;
         break;
-    case 1: {
+    case SHOTMOD_DAMAGE: {
         f32 dmg = (f32)v->damage * m->value;
         if (dmg > 65535.0f)
             dmg = 65535.0f;
         v->damage = (u16)(s32)dmg;
         break;
     }
-    case 2:
+    case SHOTMOD_RANGE:
         if (!(m->value == 0.0f || m->value != m->value))
             v->lifetime = m->value / hal_VecLength(&v->body.vel);
         if (m->mode != 0) {
@@ -585,7 +585,7 @@ static void Laser_Modify(GameObj* obj, LaserVars* v, LaserModifyMsg* m)
 // 0x004c418f
 s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data)
 {
-    LaserVars* v = ((LaserVars*)(obj->mem));
+    LASER_VARS* v = ((LASER_VARS*)(obj->data));
     switch ((u16)msg) {
     case MSG_CREATE:
         Laser_Create(obj, ((ProjectileParams*)(data)));
@@ -600,12 +600,11 @@ s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data)
         Frame_ToMatrixScaled(ModelInst_Matrix(&v->inst.inst), &v->body.frame, &v->size);
         Model_Draw(((DrawMsgArgs*)data)->view, &v->inst.inst, &v->body.frame, 1.0f);
         break;
-    case 10:
+    case MSG_MODIFY_SHOT:
         Laser_Modify(obj, v, ((LaserModifyMsg*)(data)));
         break;
-    case 0xb:
-        // Class query: 0x1000 for bolts, 0x1001 for the charged blast (type 12).
-        ((u16*)(data))[1] = (u16)(((v->type & LASER_TYPE_MASK) == 0xc) + 0x1000);
+    case MSG_QUERY:
+        ((u16*)(data))[1] = (u16)(((v->type & LASER_TYPE_MASK) == SHOT_ION) + SHOTCLASS_LASER);   // or SHOTCLASS_ION
         return 1;
     }
     return 1;
@@ -615,18 +614,18 @@ RE_HOOK(0x004C418F, Laser_Handler);
 // ---------------------------------------------------------------------------------------------
 // Bombs (types 8, 9): 0x004c56d3 Bomb_Handler, 0x004c619b Bomb_DamageArea.
 
-// 0x004c619b: MSG_HIT (type 9, no source, no position) to every object of class 0xe within the
+// 0x004c619b: MSG_HIT (SHOT_AI_BOMB, no source, no position) to every object of class 0xe within the
 // blast radius except ignoreId (the object hit directly).
 // damage = ftol(sqrt((r - dist) / r) * v->damage).
 void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId)
 {
     ObjHitMsg m;
     m.sourceId = -1;
-    m.shooterId = 0xffff;
-    m.type = 9;
+    m.shooterId = NODE_NIL;
+    m.type = SHOT_AI_BOMB;
     m.pos = NULL;
     ObjListIter it;
-    for (u16 id = List_First(g_ObjListIds[0xe], &it); id != 0xffff; id = List_Next(&it)) {
+    for (u16 id = List_First(g_ObjListIds[OBJLIST_SOLID], &it); id != NODE_NIL; id = List_Next(&it)) {
         if (id == ignoreId)
             continue;
         void* inst = Obj_Get(id)->inst;
@@ -650,11 +649,11 @@ RE_HOOK(0x004C619B, Bomb_DamageArea);
 
 static void Bomb_Create(GameObj* obj, ProjectileParams* p)
 {
-    obj->mem = gsys_malloc(sizeof(BombVars), 0);
-    BombVars* v = ((BombVars*)(obj->mem));
-    if (!v)
+    obj->data = gsys_malloc(sizeof(BombVars), 0);
+    BombVars* wv = ((BombVars*)(obj->data));
+    if (!wv)
         Assert_Fail("wv != NULL", kWeaponsFile, 0x371);
-    ViewSprite* s = &v->sprite[0];
+    ViewSprite* s = &wv->sprite[0];
     s->z = 0;
     s->y = 0;
     s->x = 0;
@@ -670,30 +669,30 @@ static void Bomb_Create(GameObj* obj, ProjectileParams* p)
     s->width = s->height;
     // The launch frame is an ObjBody: the bomb keeps the carrier's velocity.
     ObjBody* src = ((ObjBody*)(p->frame));
-    v->vel = src->vel;
-    v->scale[0] = p->size[0];
-    v->pos.x = v->vel.x * 1.0f / 30.0f + src->frame.pos.x;
-    v->pos.y = v->vel.y * 1.0f / 30.0f + src->frame.pos.y;
-    v->pos.z = v->vel.z * 1.0f / 30.0f + src->frame.pos.z;
-    v->sprite[1] = v->sprite[0];
-    v->sprite[2] = v->sprite[0];
-    v->trail[0] = v->pos;
-    v->trail[1] = v->pos;
-    v->scale[1] = v->scale[0];
-    v->scale[2] = v->scale[0];
-    v->sprite[1].rgba[3] = 0xc0;
-    v->sprite[2].rgba[3] = 0x60;
-    v->sprite[1].width = v->sprite[0].width * 1.1f;
-    v->sprite[1].height = v->sprite[0].height * 1.1f;
-    v->sprite[2].width = v->sprite[0].width * 1.2f;
-    v->sprite[2].height = v->sprite[0].height * 1.2f;
-    v->damage = p->damage;
-    v->ownerId = p->ownerId;
-    v->age = 0.0f;
-    v->type = (u8)p->type;
-    v->radius = 2.5f;
-    v->exploded = 0;
-    List_Insert(g_ObjListIds[4], obj);
+    wv->vel = src->vel;
+    wv->scale[0] = p->size[0];
+    wv->pos.x = wv->vel.x * 1.0f / 30.0f + src->frame.pos.x;
+    wv->pos.y = wv->vel.y * 1.0f / 30.0f + src->frame.pos.y;
+    wv->pos.z = wv->vel.z * 1.0f / 30.0f + src->frame.pos.z;
+    wv->sprite[1] = wv->sprite[0];
+    wv->sprite[2] = wv->sprite[0];
+    wv->trail[0] = wv->pos;
+    wv->trail[1] = wv->pos;
+    wv->scale[1] = wv->scale[0];
+    wv->scale[2] = wv->scale[0];
+    wv->sprite[1].rgba[3] = 0xc0;
+    wv->sprite[2].rgba[3] = 0x60;
+    wv->sprite[1].width = wv->sprite[0].width * 1.1f;
+    wv->sprite[1].height = wv->sprite[0].height * 1.1f;
+    wv->sprite[2].width = wv->sprite[0].width * 1.2f;
+    wv->sprite[2].height = wv->sprite[0].height * 1.2f;
+    wv->damage = p->damage;
+    wv->ownerId = p->ownerId;
+    wv->age = 0.0f;
+    wv->type = (u8)p->type;
+    wv->radius = 2.5f;
+    wv->exploded = 0;
+    List_Insert(g_ObjListIds[OBJLIST_SHOTS_B], obj);
 }
 
 static void Bomb_Update(GameObj* obj, BombVars* v, f32 dt)
@@ -726,10 +725,10 @@ static void Bomb_Update(GameObj* obj, BombVars* v, f32 dt)
     body.frame.fwd.y = 0.0f;
     body.frame.fwd.z = 1.0f;
     WorldHit hit;
-    u16 ignore = !(v->age >= 1.0f) ? v->ownerId : 0xffff;
-    u16 hitId = Weapon_FindTargetAhead(&body, dt, ignore, g_ObjListIds[0xe], &hit);
-    if (hitId != 0xffff) {
-        if (!g_AudioDataStatic && v->ownerId == Player_GetObjId(0))
+    u16 ignore = !(v->age >= 1.0f) ? v->ownerId : NODE_NIL;
+    u16 hitId = Weapon_FindTargetAhead(&body, dt, ignore, g_ObjListIds[OBJLIST_SOLID], &hit);
+    if (hitId != NODE_NIL) {
+        if (!g_InFrontend && v->ownerId == Player_GetObjId(0))
             g_PlayerHitCount = g_PlayerHitCount + 1;
         ObjHitMsg m;
         m.sourceId = (s16)obj->id;
@@ -745,7 +744,7 @@ static void Bomb_Update(GameObj* obj, BombVars* v, f32 dt)
         if (h > v->pos.y)
             return;
         v->pos.y = h;
-        if (World_GetSurfaceType(v->pos.x, v->pos.z, g_HeightCache) == 1)
+        if (World_GetSurfaceType(v->pos.x, v->pos.z, g_HeightCache) == SURFACE_WATER)
             Sfx_SpawnWaterSplash(&v->pos, 0.6f, 1.2f, 1.0f, 2.0f, 0.5f);
     }
     if (v->radius > 0.0f)
@@ -787,7 +786,7 @@ static void Bomb_Draw(BombVars* v, DrawMsgArgs* args)
 // 0x004c56d3
 s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data)
 {
-    BombVars* v = ((BombVars*)(obj->mem));
+    BombVars* v = ((BombVars*)(obj->data));
     switch ((u16)msg) {
     case MSG_CREATE:
         Bomb_Create(obj, ((ProjectileParams*)(data)));
@@ -797,7 +796,7 @@ s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data)
         if (v->exploded) {
             HalVec3 zero = { 0.0f, 0.0f, 0.0f };
             Sfx_SpawnBigExplosion(&v->pos, 1.0f);
-            sndAddEmitter(NULL, &v->pos, &zero, 24.0f, 0.4f, 0, v->type == 8 ? 0x21 : 0x6e, 0x78, 0x50);
+            sndAddEmitter(NULL, &v->pos, &zero, 24.0f, 0.4f, 0, v->type == SHOT_BOMB ? 0x21 : 0x6e, 0x78, 0x50);
         }
         break;
     case MSG_UPDATE:
@@ -806,20 +805,20 @@ s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_DRAW:
         Bomb_Draw(v, data);
         break;
-    case 10: {
+    case MSG_MODIFY_SHOT: {
         LaserModifyMsg* m = ((LaserModifyMsg*)(data));
-        if (m->kind == 1) {
+        if (m->kind == SHOTMOD_DAMAGE) {
             f32 dmg = (f32)v->damage * m->value;
             if (dmg > 65535.0f)
                 dmg = 65535.0f;
             v->damage = (u16)(s32)dmg;
-        } else if (m->kind == 6) {
+        } else if (m->kind == SHOTMOD_RADIUS) {
             v->radius = m->value;
         }
         break;
     }
-    case 0xb:
-        ((u16*)(data))[1] = 0x1005;   // class query
+    case MSG_QUERY:
+        ((u16*)(data))[1] = SHOTCLASS_BOMB;
         return 1;
     }
     return 1;
@@ -829,9 +828,6 @@ RE_HOOK(0x004C56D3, Bomb_Handler);
 // ---------------------------------------------------------------------------------------------
 // Set-up (0x004c6313..0x004c64e4).
 
-#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
-#define g_dataArchive    RE_GLOBAL(0x007051F0, s32)   // archive group of the game's data
-#define g_ScriptValue    RE_GLOBAL(0x0070406C, f32)   // Script_SetVar70406c; TIE shots copy it
 
 RE_FUNC(0x0046C343, u16, __cdecl, Texture_LoadResource, (const char* resName, const char* texName, u16 flags));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
@@ -866,18 +862,18 @@ void __cdecl Weapons_Init(void)
     }
     Bomb_LoadSprite();
     Explosion_LoadTextures();
-    g_LightPalette = gsys_malloc(0x400, 0);
-    if (!g_LightPalette)
+    wpn_explo_colors = gsys_malloc(0x400, 0);
+    if (!wpn_explo_colors)
         Assert_Fail("wpn_explo_colors != NULL", kWeaponsFile, 0x543);
-    s32 slot = gsys_LoadResource(g_GameThreadId, NULL, g_dataArchive, "lights_PAL", 1);
-    gsys_GetData(g_GameThreadId, NULL, slot, 0, 0x400, g_LightPalette);
+    s32 slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, "lights_PAL", 1);
+    gsys_GetData(g_GameThreadId, NULL, slot, 0, 0x400, wpn_explo_colors);
     gsys_UnloadResource(g_GameThreadId, slot);
     for (s32 i = 0; i < 4; i++)
         g_LaserEmitterFree[i] = (u8)i;
     g_LaserEmitterCount = 4;
     Missile_InitSlots();
-    g_WeaponDamage = (u16*)Data_Load("weapon_info");
-    if (!g_WeaponDamage)
+    WeaponPowerTab = (u16*)Data_Load("weapon_info");
+    if (!WeaponPowerTab)
         Assert_Fail("WeaponPowerTab != NULL", kWeaponsFile, 0x554);
     g_ScriptValue = 0.5f;
     g_LaserProbePhase = 0;
@@ -887,8 +883,8 @@ RE_HOOK(0x004C632F, Weapons_Init);
 // 0x004c64c8
 void __cdecl Weapons_Shutdown(void)
 {
-    gsys_free(g_WeaponDamage);
-    gsys_free(g_LightPalette);
+    gsys_free(WeaponPowerTab);
+    gsys_free(wpn_explo_colors);
 }
 RE_HOOK(0x004C64C8, Weapons_Shutdown);
 

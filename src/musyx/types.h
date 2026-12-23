@@ -810,7 +810,7 @@ typedef struct SPEECH_MORT_HEADER {
 } SPEECH_MORT_HEADER;           /* bitstream follows at +0x0c (decoder starts at bit 0x60) */
 
 /* ---- audio.c ---- */
-typedef struct AUDIO_SONG_SLOT {   /* g_songSlots[16] @ 0064adf0 */
+typedef struct AUDIO_SONG_SLOT {   /* song_tab[16] @ 0064adf0 */
     /* 0x00 */ s32  songId;         /* -1 = free */
     /* 0x04 */ void *data;          /* _SNG file contents */
 } AUDIO_SONG_SLOT;
@@ -829,7 +829,7 @@ typedef struct SONG_TABLE_ENTRY {  /* g_songTable @ 005fb4d0, 49 entries, ends w
 } SONG_TABLE_ENTRY;
 
 typedef struct SONGMGR_REQUEST {   /* 36 bytes; copied with rep movsd 9 */
-    /* 0x00 */ u32 seqId;           /* MusyX SND_SEQID, -1 none; bit31 = crossfade pending */
+    /* 0x00 */ u32 sid;             /* MusyX SND_SEQID, -1 none; bit31 = crossfade pending */
     /* 0x04 */ s16 groupId;
     /* 0x06 */ u16 songId;
     /* 0x08 */ u8  volume;
@@ -874,11 +874,11 @@ enum SPEECH_FLAGS {
     SPEECH_F_SUBTITLE   = 0x01,
     SPEECH_F_DUCK_A     = 0x02,     /* 2 or 4: duck music while speaking */
     SPEECH_F_DUCK_B     = 0x04,
-    SPEECH_F_IFEMPTY    = 0x08,
-    SPEECH_F_INTERRUPT  = 0x10,
-    SPEECH_F_LOCK       = 0x20,
+    SPEECH_F_IFEMPTY    = 0x08,     /* only if the queue is empty */
+    SPEECH_F_INTERRUPT  = 0x10,     /* stop current line and flush the queue first */
+    SPEECH_F_LOCK       = 0x20,     /* lock the queue afterwards */
     SPEECH_F_BYPASSLOCK = 0x40,
-    SPEECH_F_DURINGHOLD = 0x80
+    SPEECH_F_DURINGHOLD = 0x80      /* may start while the queue is held */
 };
 
 typedef struct SUBTITLE_STATE {    /* 0x20 bytes, pointer at 007041c8 */

@@ -5,13 +5,8 @@
 #include "frontend/common.h"
 #include "Libs/insane/source/clami/value.h"
 
-#define g_Lives            RE_ARRAY(0x00704940, s8)
-#define g_ProfileRank      RE_GLOBAL(0x00704941, u8)
-#define g_ProfileSecondary RE_GLOBAL(0x00704942, u8)     // secondary weapon type
-#define g_ProfileSecAmmo   RE_GLOBAL(0x00704943, u8)
-#define g_HighestLevel     RE_GLOBAL(0x0070495F, u8)
 #define g_ProfileOwnerId   RE_GLOBAL(0x00704964, u8)
-#define g_SaveSlots        RE_ARRAY(0x00647804, ProfileProgress)     // [11]
+#define g_SaveSlots        RE_ARRAY(0x00647804, ProfileProgress)     // [MAX_SAVE_SLOT]
 #define g_SaveSlotUsedMask RE_GLOBAL(0x00647AF0, u8)
 #define g_CurrentSaveSlot  RE_GLOBAL(0x00647AF1, u8)
 #define g_HighScoreTable   RE_ARRAY(0x00647AF2, HighScoreRecord)     // [10]
@@ -19,10 +14,7 @@
 #define g_SeenBits         RE_ARRAY(0x00647BF7, u8)
 #define g_PakDirty         RE_GLOBAL(0x005F0C98, u32)
 #define g_PakState         RE_GLOBAL(0x00647C90, u32)
-#define g_language         RE_GLOBAL(0x00704226, u8)
-#define g_ProfileName      RE_ARRAY(0x00704227, char)                // GameInfo+7, 21 bytes
-#define g_MissionFlags     RE_ARRAY(0x00704945, u8)                  // [3] cleared per mission
-#define g_MissionScratch   RE_ARRAY(0x007041D0, u8)                  // [0x10] cleared per mission
+#define g_ProfileName      RE_ARRAY(0x00704227, char)                // GameInfo+7, MAX_PLAYERNAME + 1 bytes
 
 // Saved settings block (0x414 bytes at 006477f0)
 #define g_SavedFlags       RE_GLOBAL(0x006477F0, u32)    // GameInfo.flags
@@ -64,15 +56,15 @@ RE_HOOK(0x0043AE82, Save_ResetLives);
 u8 __cdecl Craft_GetSecondaryAmmo(u8 craft, s8 weapon)
 {
     switch (craft) {
-        case 0: return weapon == 1 ? 0xff : 6;
-        case 1: return 0x14;
-        case 2: return 8;
-        case 3: return 6;
-        case 4: return 6;
-        case 5: return 0xf;
-        case 6: return 8;
-        case 7: return 0xff;
-        case 8: return 10;
+        case CRAFT_XWING: return weapon == SECONDARY_CHARGED ? 0xff : 6;
+        case CRAFT_YWING: return 0x14;
+        case CRAFT_AWING: return 8;
+        case CRAFT_VWING: return 6;
+        case CRAFT_SPEEDER: return 6;
+        case CRAFT_FALCON: return 0xf;
+        case CRAFT_TIE: return 8;
+        case CRAFT_T16: return 0xff;
+        case CRAFT_NABOO: return 10;
     }
     return 0;
 }
@@ -83,19 +75,19 @@ void __cdecl Save_ResetMission(void)
 {
     g_ProfileSecondary = g_GameInfo.secondaryWeapon;
     g_ProfileSecAmmo = Craft_GetSecondaryAmmo(g_GameInfo.craft, (s8)g_GameInfo.secondaryWeapon);
-    g_MissionFlags[0] = 0;
-    g_MissionFlags[1] = 0;
-    g_MissionFlags[2] = 0;
-    memset(g_MissionScratch, 0, 0x10);
+    g_GoalsDone = 0;
+    g_GoalsHidden = 0;
+    g_HudNumGoals = 0;
+    memset(&g_MissionSeconds, 0, 0x10);
 }
 RE_HOOK(0x0043AFED, Save_ResetMission);
 
 // 0043b285
-void __cdecl Save_ClearSlot(u8 slot)
+void __cdecl Save_ClearSlot(u8 slot_id)
 {
-    FE_ASSERT(slot <= 10, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x21c);
-    memset(&g_SaveSlots[slot], 0, sizeof(ProfileProgress));
-    g_SaveSlotUsedMask &= ~(u8)(1u << (slot & 0x1f));
+    FE_ASSERT(slot_id < MAX_SAVE_SLOT, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x21c);
+    memset(&g_SaveSlots[slot_id], 0, sizeof(ProfileProgress));
+    g_SaveSlotUsedMask &= ~(u8)(1u << (slot_id & 0x1f));
     Save_Commit();
 }
 RE_HOOK(0x0043B285, Save_ClearSlot);
@@ -103,7 +95,7 @@ RE_HOOK(0x0043B285, Save_ClearSlot);
 // 0043b2f2: medals are stored 2 bits per mission (19 missions in 5 bytes)
 void __cdecl Save_UnpackMedals(ProfileProgress* p, u8* out)
 {
-    for (u32 i = 0; i < 0x13; i++)
+    for (u32 i = 0; i < MAX_LEVELS; i++)
         out[i] = (p->medals[i >> 2] >> ((i & 3) << 1)) & 3;
 }
 RE_HOOK(0x0043B2F2, Save_UnpackMedals);
@@ -113,7 +105,7 @@ void __cdecl Save_PackMedals(ProfileProgress* p, const u8* medals)
 {
     for (u8 i = 0; i < 5; i++)
         p->medals[i] = 0;
-    for (u32 i = 0; i < 0x13; i++)
+    for (u32 i = 0; i < MAX_LEVELS; i++)
         p->medals[i >> 2] |= (u8)((medals[i] & 3) << ((i & 3) << 1));
 }
 RE_HOOK(0x0043B355, Save_PackMedals);
@@ -132,11 +124,11 @@ RE_HOOK(0x0043B403, HighScores_InitDefaults);
 // 0043b4a7: first owner id (1..254) not used by an entry of the table
 u8 __cdecl HighScores_NextOwnerId(void)
 {
-    s8 id;
-    for (id = 1; id != -1; id++) {
+    s8 slot_id;
+    for (slot_id = 1; slot_id != -1; slot_id++) {
         bool used = false;
         for (u8 i = 0; i < 10; i++) {
-            if (g_HighScoreTable[i].ownerId == (u8)id) {
+            if (g_HighScoreTable[i].ownerId == (u8)slot_id) {
                 used = true;
                 break;
             }
@@ -144,8 +136,8 @@ u8 __cdecl HighScores_NextOwnerId(void)
         if (!used)
             break;
     }
-    FE_ASSERT(id != 0 && id != -1, "slot_id != 0 && slot_id != 255", "load_save.c", 0x380);
-    return (u8)id;
+    FE_ASSERT(slot_id != 0 && slot_id != -1, "slot_id != 0 && slot_id != 255", "load_save.c", 0x380);
+    return (u8)slot_id;
 }
 RE_HOOK(0x0043B4A7, HighScores_NextOwnerId);
 
@@ -237,7 +229,7 @@ void __cdecl Settings_Store(void)
     g_SavedVolume[1] = g_GameInfo.volume[1];
     g_SavedVolume[2] = g_GameInfo.volume[2];
     g_SavedControlScheme = g_GameInfo.controlScheme;
-    g_SavedLanguage = g_language;
+    g_SavedLanguage = g_GameInfo.language;
     g_SavedProgress[0] = 0;
     g_SavedProgress[1] = 0;
     for (u8 i = 0; i < 0x23; i++) {
@@ -258,7 +250,7 @@ void __cdecl Settings_Load(void)
     g_GameInfo.volume[1] = g_SavedVolume[1];
     g_GameInfo.volume[2] = g_SavedVolume[2];
     g_GameInfo.controlScheme = g_SavedControlScheme;
-    g_language = g_SavedLanguage;
+    g_GameInfo.language = g_SavedLanguage;
     g_ProgressWords[0] = 0;
     g_ProgressWords[1] = 0;
     for (u8 i = 0; i < 0x23; i++) {
@@ -281,9 +273,9 @@ void __cdecl GameInfo_Reset(void)
 {
     memset(&g_GameInfo, 0, 0x40);
     memset(g_Lives, 0, 0x28);
-    memset(g_MissionScratch, 0, 0x10);
+    memset(&g_MissionSeconds, 0, 0x10);
     g_GameInfo.flags = GAMEF_NO_SUBTITLES;
-    *(u8*)RE_ADDR(0x0070425C) = 0;
+    g_GameInfo.unk_3c = 0;
     Settings_DefaultCheatFlags();
     Settings_DefaultVolume();
 }
@@ -318,8 +310,6 @@ RE_HOOK(0x0043BE3B, Settings_ResetAll);
 #endif
 
 #define g_SlotStaging      RE_GLOBAL(0x00647C08, ProfileProgress)     // scratch slot built by Save_StoreCurrent
-#define g_MedalArray       RE_ARRAY(0x0070494C, u8)                   // [0x13] medal (0..3) per mission
-#define g_ContinueMode     RE_GLOBAL(0x00704961, u8)
 RE_VAR(0x00708638, void **, g_gameSvc);  // table of function pointers
 RE_FUNC(0x004DCF42, s32, __cdecl, Game_SetSetting, (s32 category, s32 a, s32 b, s32 c, u32 value));
 RE_FUNC(0x0059ED00, size_t, __cdecl, crt_strlen, (const char* s));
@@ -333,27 +323,27 @@ void __cdecl Save_PackMedals(ProfileProgress* p, const u8* medals);
 
 // 0043b1c3: copy a slot into the in-memory slot array, mark it used and current, persist it
 // (Game_SetSetting 6 = write this pilot's progress, 7 = save the roster).
-void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot)
+void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot_id)
 {
-    FE_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1ef);
+    FE_ASSERT(slot_id < MAX_SAVE_SLOT, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1ef);
     if (p->missionsCompleted > 0x10)
         p->missionsCompleted = 0x10;
-    if (p != &g_SaveSlots[slot])
-        hal_MemCopy(&g_SaveSlots[slot], p, sizeof(ProfileProgress));
-    g_SaveSlotUsedMask |= (u8)(1u << (slot & 0x1f));
-    g_CurrentSaveSlot = slot;
+    if (p != &g_SaveSlots[slot_id])
+        hal_MemCopy(&g_SaveSlots[slot_id], p, sizeof(ProfileProgress));
+    g_SaveSlotUsedMask |= (u8)(1u << (slot_id & 0x1f));
+    g_CurrentSaveSlot = slot_id;
     Save_Commit();
-    Game_SetSetting(6, 6, 0, 0, (u32)Clami_ValueOfPointer(p));
-    Game_SetSetting(7, 0, 0, 0, 0);
+    Game_SetSetting(SETCAT_ROSTER, ROSTERCMD_PROGRESS, 0, 0, (u32)Clami_ValueOfPointer(p));
+    Game_SetSetting(SETCAT_SAVE, 0, 0, 0, 0);
 }
 RE_HOOK(0x0043B1C3, Save_PutSlot);
 
 // 0043b145: read a slot from the pilot file (through the Fett table), clamp missionsCompleted to 16.
-ProfileProgress* __cdecl Save_GetSlot(u8 slot)
+ProfileProgress* __cdecl Save_GetSlot(u8 slot_id)
 {
-    ((FettGetSettingFn)g_gameSvc[6])(6, 6, 0, 0, &g_SaveSlots[slot]);
-    FE_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
-    ProfileProgress* p = &g_SaveSlots[slot];
+    ((FettGetSettingFn)g_gameSvc[6])(6, 6, 0, 0, &g_SaveSlots[slot_id]);
+    FE_ASSERT(slot_id < MAX_SAVE_SLOT, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
+    ProfileProgress* p = &g_SaveSlots[slot_id];
     if (p->missionsCompleted > 0x10)
         p->missionsCompleted = 0x10;
     return p;
@@ -369,7 +359,7 @@ ProfileProgress* __cdecl Save_StoreCurrent(u8 slot)
     g_SlotStaging.missionsCompleted = g_HighestLevel;
     g_SlotStaging.progressFlags = g_GameInfo.cheatFlags & CTRLF_PILOT;
     g_SlotStaging.highScoreId = g_ProfileOwnerId;
-    Save_PackMedals(&g_SlotStaging, g_MedalArray);
+    Save_PackMedals(&g_SlotStaging, g_LevelMedalTable);
 #ifdef RE_V10
     char buf[16];
     _strdate(buf);
@@ -391,16 +381,16 @@ ProfileProgress* __cdecl Save_StoreCurrent(u8 slot)
 }
 RE_HOOK(0x0043B062, Save_StoreCurrent);
 
-// 0043ad75: start a new pilot in `slot`: 3 lives, no progress, medals cleared, name (<= 20 chars).
-void __cdecl Save_NewGame(const char* pilotName, u8 slot)
+// 0043ad75: start a new pilot in `slot`: 3 lives, no progress, medals cleared, name (<= MAX_PLAYERNAME chars).
+void __cdecl Save_NewGame(const char* player_name, u8 slot)
 {
     Save_ResetLives();
     g_ProfileRank = 0;
-    crt_strcpy(g_ProfileName, pilotName);
-    FE_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) <= MAX_PLAYERNAME", "load_save.c", 0xf1);
+    crt_strcpy(g_ProfileName, player_name);
+    FE_ASSERT(crt_strlen(player_name) <= MAX_PLAYERNAME, "strlen(player_name) <= MAX_PLAYERNAME", "load_save.c", 0xf1);
     g_GameInfo.cheatFlags &= ~CTRLF_PILOT;
     g_HighestLevel = 0;
-    memset(g_MedalArray, 0, 0x13);
+    memset(g_LevelMedalTable, 0, MAX_LEVELS);
     g_GameInfo.level = 0;
     g_GameInfo.saveSlot = slot;
     g_ContinueMode = 1;
@@ -426,7 +416,7 @@ void __cdecl Save_LoadSlot(u8 slot)
     g_GameInfo.saveSlot = slot;
     u8 medals[0x14];
     Save_UnpackMedals(p, medals);
-    hal_MemCopy(g_MedalArray, medals, 0x13);
+    hal_MemCopy(g_LevelMedalTable, medals, MAX_LEVELS);
     g_ContinueMode = 1;
     if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_ALL_POWERUPS))
         g_GameInfo.cheatFlags |= CTRLF_UPGRADES;
@@ -451,7 +441,6 @@ u8 __cdecl Save_NoOp2(void)
 RE_HOOK(0x0043B13B, Save_NoOp2);
 
 RE_FUNC(0x004DBA0B, void, __cdecl, HighScores_Save, (void));
-#define g_HighScoreRank RE_GLOBAL(0x00704254, u8)   // 1 + index of the current pilot's entry after an insert
 
 // 0043b55f: record the current pilot's medal tally for `mission` in the high-score table. The
 // score packs the number of bronze/silver/gold medals of the 19 missions (5 bits each). The
@@ -462,9 +451,9 @@ void __cdecl HighScores_Insert(u8 mission)
 {
     g_HighScoreRank = 0;
     u8 count[4] = {0, 0, 0, 0};      // the original leaves count[0] uninitialised; it is never read
-    for (s32 i = 0; i < 0x13; i++) {
-        if (g_MedalArray[i] > 0)
-            count[g_MedalArray[i]]++;
+    for (s32 i = 0; i < MAX_LEVELS; i++) {
+        if (g_LevelMedalTable[i] > 0)
+            count[g_LevelMedalTable[i]]++;
     }
     s32 score = count[1] | (count[2] << 5) | (count[3] << 10);
 
@@ -542,12 +531,12 @@ void __cdecl LoadSave_Init(void)
     }
     memset((void*)RE_ADDR(0x006477F0), 0, 0x414);
     GameInfo_Reset();
-    RE_GLOBAL(0x007041E0, u8) = 0;      // g_FrontendActive
-    RE_GLOBAL(0x007041CF, u8) = 0;
-    RE_GLOBAL(0x00704200, u8) = 0;
-    RE_GLOBAL(0x0070426C, u8) = 0;
-    RE_GLOBAL(0x00704960, u8) = 1;
-    RE_GLOBAL(0x00704961, u8) = 0;
+    g_FrontendActive = 0;
+    g_InFrontend = 0;
+    l3d_HideType32 = 0;
+    g_MedalCutscene = 0;
+    g_FrontendFlag60 = 1;
+    g_ContinueMode = 0;
     for (u32 i = 0; i < 8; i++) {
         gsys_PollInput();
         hal_IsRenderReady();
@@ -556,7 +545,7 @@ void __cdecl LoadSave_Init(void)
         hal_TerminateFrameDL();
         hal_EndFrame();
     }
-    g_InputLocked = (Input_GetEnabled() != 0) ? 0 : 1;
+    g_GameInfo.inputLocked = (Input_GetEnabled() != 0) ? 0 : 1;
     Settings_Load();
 }
 RE_HOOK(0x0043AC40, LoadSave_Init);

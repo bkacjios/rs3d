@@ -2,6 +2,12 @@
 // The bits of GameInfo.progressFlags are the passcodes: frontend/cheats.h.
 #pragma once
 
+#define MAX_GAME_FLAGS     0x80  /* the mission scripts' flags are 1..0x80 (g_ScriptFlags) */
+#define MAX_GAME_COUNTERS  0x80  /* and their counters too (g_GameCounters) */
+#define MAX_PLAYERS        1     /* this build has one player (g_Players) */
+#define MAX_PLAYER_CRAFTS  9     /* types of player craft */
+#define MAX_CONTROL_SETS   4     /* preset controls (GameInfo.controlScheme) */
+
 /* GameInfo.flags (704240). Bits 0, 4 and 7 are options of the front end's and the pause menu, saved with the settings. */
 #define GAMEF_HIGH_RES       0x001u /* "high resolution" (N64 expansion pak); offered only while 704253 is set */
 #define GAMEF_MUSIC_OFF      0x002u /* bits 1..3: volume[0..2] is 0, see Settings_ApplyAudio */
@@ -9,7 +15,7 @@
 #define GAMEF_SPEECH_OFF     0x008u
 #define GAMEF_NO_SUBTITLES   0x010u
 #define GAMEF_DEMO           0x020u /* recorded input is played back */
-/* 0x040: ?, tested together with GAMEF_DEMO (fixed random seed, no force effects); nothing sets it */
+#define GAMEF_UNK_40         0x040u /* ?, tested together with GAMEF_DEMO (fixed random seed, no force effects); nothing sets it */
 #define GAMEF_MONO           0x080u /* mono sound */
 #define GAMEF_NO_INTRO       0x100u /* no cutscene before the mission; only tested in the original */
 #define GAMEF_ENDING         0x200u /* title menu: play the ending next */
@@ -75,9 +81,48 @@ typedef enum LoopFlag {
 #define LOOPEV_WON           0x008u
 #define LOOPEV_PAUSE         0x010u
 #define LOOPEV_UNPAUSE       0x020u
-#define LOOPEV_CUTSCENE      0x040u /* in-mission cutscene, camera g_CutsceneCameraName */
+#define LOOPEV_CUTSCENE      0x040u /* in-mission cutscene, camera cut_scene_camera_name */
 #define LOOPEV_RESPAWN       0x080u /* respawn, or the end of the cutscene */
-/* 0x100: set when a jingle has ended (SongMgr.c); no handler, nothing reads it */
+#define LOOPEV_JINGLE_END    0x100u /* a jingle has ended (SongMgr.c); no handler, nothing reads it */
+
+enum { SURFACE_LAND = 0, SURFACE_WATER = 1 };     // World_GetSurfaceType: what the ground is at a place
+
+// The levels (GameInfo.level, g_CurrentLevelId): 0..9 and a..j in the names of a level's files.
+enum LevelId {
+    LEVEL_MOS_EISLEY           = 0,
+    LEVEL_BARKHESH             = 1,
+    LEVEL_NONNAH               = 2,
+    LEVEL_CORELLIA             = 3,
+    LEVEL_GERRARD_V            = 4,
+    LEVEL_JADE_MOON            = 5,
+    LEVEL_CONSTRUCTION_YARDS   = 6,
+    LEVEL_KILE_II              = 7,
+    LEVEL_KESSEL_1             = 8,
+    LEVEL_KESSEL_2             = 9,
+    LEVEL_TALORAAN             = 10,
+    LEVEL_FEST                 = 11,
+    LEVEL_CHANDRILA            = 12,
+    LEVEL_SULLUST              = 13,
+    LEVEL_MOFF_SEERDON         = 14,
+    LEVEL_CALAMARI             = 15,
+    LEVEL_BONUS_1              = 16,   // Beggar's Canyon
+    LEVEL_BONUS_2              = 17,   // Death Star trench
+    LEVEL_BONUS_3              = 18,   // Battle of Hoth
+    LEVEL_TEST                 = 19,   // the developers' test level; also what the front end sets
+};
+
+// The player's craft (GameInfo.craft, CraftVars.craftType).
+enum CraftId {
+    CRAFT_XWING    = 0,
+    CRAFT_YWING    = 1,
+    CRAFT_AWING    = 2,
+    CRAFT_VWING    = 3,
+    CRAFT_SPEEDER  = 4,   // snowspeeder
+    CRAFT_FALCON   = 5,
+    CRAFT_TIE      = 6,   // TIE Interceptor
+    CRAFT_T16      = 7,   // T-16 Skyhopper
+    CRAFT_NABOO    = 8,   // Naboo starfighter
+};
 
 // Sets of craft (Level_GetCraftMask): bit n is craft n (GameInfo.craft).
 #define CRAFTBIT_XWING    0x001u
@@ -91,3 +136,14 @@ typedef enum LoopFlag {
 #define CRAFTBIT_NABOO    0x100u   // Naboo starfighter
 #define CRAFTBIT_XAV_WING 0x00du   // X-wing, A-wing and V-wing
 #define CRAFTBIT_STANDARD 0x07fu   // X-wing to TIE Interceptor
+
+/* Game loop modes (g_LoopMode 704d28) */
+typedef enum LoopMode {
+    LOOPMODE_PLAY                = 0,
+    LOOPMODE_DEATH               = 1, /* player died, respawn sequence */
+    LOOPMODE_ENDING_WIN          = 3,
+    LOOPMODE_ENDING_LOSE         = 4,
+    LOOPMODE_PAUSED              = 5,
+    LOOPMODE_QUIT_FADE           = 6,
+    LOOPMODE_CUTSCENE            = 7
+} LoopMode;

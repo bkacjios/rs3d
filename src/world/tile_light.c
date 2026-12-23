@@ -10,6 +10,7 @@
 #include "main/sim.h"
 #include "tile_local.h"
 #include "world/dlight_flags.h"
+#include "main/object_lists.h"
 
 // Vertices by normal block, in storage order: the corners, then what the next finer detail adds.
 // Vertex 23 found no room in the last block and uses the fifth place of the corner block.
@@ -24,7 +25,7 @@ static const u8 kNormVerts[5][5] = {
 static inline u16 Cnorm_Take(void)
 {
     g_CnormFreeCount--;
-    return g_CnormFree[g_CnormFreeCount];
+    return cnorm_free[g_CnormFreeCount];
 }
 
 // Height samples of a tile and of its four neighbours (itself at the map edge).
@@ -37,18 +38,18 @@ static void Tile_GetHeights(TileHeights* n, const CachedTile* t, const WorldMap*
 {
     s32 w = map->width;
     const u16* cell = &map->tiles[t->x + t->z * w];
-    n->h = map->recs[cell[0] & 0x1fff].h;
-    n->left = map->recs[cell[t->x > 0 ? -1 : 0] & 0x1fff].h;
-    n->right = map->recs[cell[t->x < w - 1 ? 1 : 0] & 0x1fff].h;
-    n->up = map->recs[cell[t->z > 0 ? -w : 0] & 0x1fff].h;
-    n->down = map->recs[cell[t->z < map->height - 1 ? w : 0] & 0x1fff].h;
+    n->h = map->recs[cell[0] & TILECELL_REC].h;
+    n->left = map->recs[cell[t->x > 0 ? -1 : 0] & TILECELL_REC].h;
+    n->right = map->recs[cell[t->x < w - 1 ? 1 : 0] & TILECELL_REC].h;
+    n->up = map->recs[cell[t->z > 0 ? -w : 0] & TILECELL_REC].h;
+    n->down = map->recs[cell[t->z < map->height - 1 ? w : 0] & TILECELL_REC].h;
     n->dy = 256.0f / map->heightScale;
 }
 
 // Normals of count vertices of block k: central differences of the samples around each vertex.
 static void Tile_MakeNormals(const CachedTile* t, const TileHeights* n, s32 k, s32 first, s32 count)
 {
-    HalVec3* out = &g_CnormPool[t->norm[k]];
+    HalVec3* out = &cnorm_pool[t->norm[k]];
     for (s32 i = first; i < first + count; i++) {
         s32 v = kNormVerts[k][i];
         s32 col = v % 5, row = v / 5;
@@ -73,7 +74,7 @@ void __cdecl TileNorm_Corners(CachedTile* t, WorldMap* map)
     TileHeights n;
     Tile_GetHeights(&n, t, map);
     Tile_MakeNormals(t, &n, 0, 0, 4);
-    t->flags = (t->flags & ~TILEF_NORMALS) | 2;
+    t->flags = (t->flags & ~TILEF_NORMALS) | TILENORM_CORNERS;
 }
 RE_HOOK(0x004D0920, TileNorm_Corners);
 
@@ -81,20 +82,20 @@ RE_HOOK(0x004D0920, TileNorm_Corners);
 // unused first; not water, no copies) until 10 are free. 0 when the list ends before that.
 u32 __cdecl TileNorm_Reclaim(void)
 {
-    CachedTile* t = &g_TilePool[g_TilePool[3].next];
+    CachedTile* t = &cached_tiles_pool[cached_tiles_pool[3].next];
     while (g_CnormFreeCount < 10) {
         if (t->index == 4)
             return 0;
         if ((t->nextCopy == 0xffff || t->owner != 0xffff) && (t->flags & TILEF_WATER) == 0
                 && t->norm[0] != 0) {
             for (s32 k = 0; k < 5 && t->norm[k] != 0; k++) {
-                g_CnormFree[g_CnormFreeCount] = t->norm[k];
+                cnorm_free[g_CnormFreeCount] = t->norm[k];
                 g_CnormFreeCount++;
                 t->norm[k] = 0;
             }
             t->flags |= TILEF_NORMALS;
         }
-        t = &g_TilePool[t->next];
+        t = &cached_tiles_pool[t->next];
     }
     return 1;
 }
@@ -111,7 +112,7 @@ void __cdecl TileNorm_Middles(CachedTile* t, WorldMap* map)
     TileHeights n;
     Tile_GetHeights(&n, t, map);
     Tile_MakeNormals(t, &n, 1, 0, 5);
-    t->flags = (t->flags & ~TILEF_NORMALS) | 1;
+    t->flags = (t->flags & ~TILEF_NORMALS) | TILENORM_EDGES;
 }
 RE_HOOK(0x004D0EBA, TileNorm_Middles);
 
@@ -139,12 +140,12 @@ RE_HOOK(0x004D139E, TileNorm_Rest);
 // step found no block, the later steps still run and use block 0 of the pool.
 static void Tile_UpdateNormals(CachedTile* t)
 {
-    if (t->patch.lod <= 2 && (t->flags & TILEF_NORMALS) == 3)
-        TileNorm_Corners(t, &g_WorldMap);
-    if (t->patch.lod <= 1 && (t->flags & TILEF_NORMALS) == 2)
-        TileNorm_Middles(t, &g_WorldMap);
+    if (t->patch.lod <= 2 && (t->flags & TILEF_NORMALS) == TILENORM_NONE)
+        TileNorm_Corners(t, &world_hmap);
+    if (t->patch.lod <= 1 && (t->flags & TILEF_NORMALS) == TILENORM_CORNERS)
+        TileNorm_Middles(t, &world_hmap);
     if (t->patch.lod == 0)
-        TileNorm_Rest(t, &g_WorldMap);
+        TileNorm_Rest(t, &world_hmap);
 }
 
 static u8 Light_Clamp(f32 c)
@@ -186,11 +187,11 @@ static void Light_AddPoint(volatile f32* rgb, const TileLightRec* l, const HalVe
 // |dz|. The alpha byte is not written.
 void __cdecl TileLight_BakeVertex(u8* out, const HalVec3* n, TileLightRec** lights, f32 x, f32 y, f32 z)
 {
-    const TileLightRec* sun = g_WorldMap.sun[0];
+    const TileLightRec* sun = world_hmap.sun[0];
     volatile f32 rgb[3];
     volatile f32 dot = n->x * sun->pos.x + n->y * sun->pos.y + n->z * sun->pos.z;
     for (s32 c = 0; c < 3; c++)
-        rgb[c] = dot > 0.0f ? sun->color[c] * dot + g_WorldMap.ambient[c] : g_WorldMap.ambient[c];
+        rgb[c] = dot > 0.0f ? sun->color[c] * dot + world_hmap.ambient[c] : world_hmap.ambient[c];
 
     for (; *lights != NULL; lights++) {
         const TileLightRec* l = *lights;
@@ -235,14 +236,14 @@ static void Tile_LightVertices(CachedTile* t, TileLightRec** lights, u8* out, co
 {
     f32 tx = (f32)t->x;
     f32 tz = (f32)t->z;
-    f32 scale = g_WorldMap.heightScale / 256.0f / 2.0f;
+    f32 scale = world_hmap.heightScale / 256.0f / 2.0f;
     s32 total = t->patch.lod >= 2 ? 4 : t->patch.lod != 0 ? 9 : 25;
     for (s32 i = 0; i < total; i++) {
         // i-th vertex: the corners, then blocks 1..4, then the corner block's fifth.
         s32 k = i < 4 ? 0 : i < 24 ? (i + 1) / 5 : 0;
         s32 slot = i < 4 ? i : i < 24 ? (i + 1) % 5 : 4;
         s32 v = kNormVerts[k][slot];
-        const HalVec3* n = &g_CnormPool[t->norm[k] + slot];
+        const HalVec3* n = &cnorm_pool[t->norm[k] + slot];
         f32 x = tx + (f32)(v % 5) * 0.25f;
         f32 y = (f32)t->patch.heights[v] * scale;
         f32 z = tz + (f32)(v / 5) * 0.25f;
@@ -259,13 +260,13 @@ void __cdecl TileLight_Bake(CachedTile* t)
 {
     TileLightRec* lights[10];
     s32 count = 0;
-    if (g_WorldMap.cells != NULL) {
-        u32 n = g_WorldMap.cells[t->x + t->z * g_WorldMap.width];
+    if (world_hmap.omap != NULL) {
+        u32 n = world_hmap.omap[t->x + t->z * world_hmap.width];
         if (n != 0xffff) {
             // Skips the first node: it is the tile itself.
-            for (n = g_MapNodes[n & 0x7fff].next; n != 0xffff; n = g_MapNodes[n].next) {
-                if (g_MapNodes[n].kind == MAPNODE_STATIC_LIGHT) {
-                    lights[count] = (TileLightRec*)g_MapNodes[n].data;
+            for (n = map_nodes_pool[n & MAPCELL_NODE].next; n != 0xffff; n = map_nodes_pool[n].next) {
+                if (map_nodes_pool[n].kind == MAPNODE_STATIC_LIGHT) {
+                    lights[count] = (TileLightRec*)map_nodes_pool[n].data;
                     count++;
                 }
                 if (count > 8)
@@ -284,7 +285,7 @@ RE_HOOK(0x004D1D3B, TileLight_Bake);
 // so, otherwise it is scaled back. Stops early when the map nodes run out.
 s32 __cdecl TileLight_AddToMap(TileLightRec* light, s32 add)
 {
-    WorldMap* map = &g_WorldMap;
+    WorldMap* map = &world_hmap;
     s32 count = 0;
     light->pos.x = light->pos.x / 2.0f;
     light->pos.y = light->pos.y / 2.0f;
@@ -310,7 +311,7 @@ s32 __cdecl TileLight_AddToMap(TileLightRec* light, s32 add)
         for (; x <= x1; x++) {
             // Distance to the nearest point of the cell. Quirk kept: in the row or column of the
             // light itself it is measured to the cell's far edge instead of being 0.
-            const TileRec* rec = &map->recs[map->tiles[cell] & 0x1fff];
+            const TileRec* rec = &map->recs[map->tiles[cell] & TILECELL_REC];
             f32 dz = light->pos.z - (f32)z;
             if (dz > 0.0f)
                 dz = dz - 1.0f;
@@ -337,7 +338,7 @@ s32 __cdecl TileLight_AddToMap(TileLightRec* light, s32 add)
             u16 n = g_MapNodeFree;
             if (n == 0xffff)
                 return count;
-            MapNode* nodes = g_MapNodes;
+            MapNode* nodes = map_nodes_pool;
             MapNode* node = &nodes[n];
             if (node->next != 0xffff)
                 nodes[node->next].prev = node->prev;
@@ -346,13 +347,13 @@ s32 __cdecl TileLight_AddToMap(TileLightRec* light, s32 add)
             else
                 g_MapNodeFree = node->next;
 
-            u32 at = map->cells[cell];
+            u32 at = map->omap[cell];
             if (at == 0xffff) {
                 node->prev = 0xffff;
                 node->next = 0xffff;
-                map->cells[cell] = n;
+                map->omap[cell] = n;
             } else {
-                at &= 0x7fff;
+                at &= MAPCELL_NODE;
                 while (nodes[at].kind != MAPNODE_STATIC_LIGHT && nodes[at].next != 0xffff)
                     at = nodes[at].next;
                 if (nodes[at].kind != MAPNODE_STATIC_LIGHT) {
@@ -364,7 +365,7 @@ s32 __cdecl TileLight_AddToMap(TileLightRec* light, s32 add)
                     if (node->prev != 0xffff)
                         nodes[nodes[at].prev].next = n;
                     else
-                        map->cells[cell] = n;
+                        map->omap[cell] = n;
                     node->next = (u16)at;
                     nodes[at].prev = n;
                 }
@@ -393,7 +394,7 @@ void __cdecl TileLight_UpdateCopy(CachedTile* t)
         t->patch.colors = (u8*)Water_TileLevel(t);
         return;
     }
-    CachedTile* owner = &g_TilePool[t->owner];
+    CachedTile* owner = &cached_tiles_pool[t->owner];
     if ((owner->flags & TILEF_WATER) == 0 && (owner->flags & TILEF_NORMALS) > 0) {
         Tile_UpdateNormals(owner);
         TileLight_Bake(owner);
@@ -421,8 +422,8 @@ void __cdecl TileLight_UpdateTile(CachedTile* t)
     if (t->flags & (TILEF_WATER | TILEF_SHORE))
         base = (u8*)Water_TileLevel(t);
 
-    u32 n = g_MapNodes[t->mapNode].next;
-    if (n == 0xffff || g_MapNodes[n].kind != MAPNODE_LIGHT) {
+    u32 n = map_nodes_pool[t->mapNode].next;
+    if (n == 0xffff || map_nodes_pool[n].kind != MAPNODE_LIGHT) {
         t->patch.colors = base;
         return;
     }
@@ -437,10 +438,10 @@ void __cdecl TileLight_UpdateTile(CachedTile* t)
     TileLightRec* lights[10];
     s32 count = 0;
     do {
-        lights[count] = (TileLightRec*)g_MapNodes[n].data;
+        lights[count] = (TileLightRec*)map_nodes_pool[n].data;
         count++;
-        n = g_MapNodes[n].next;
-    } while (n != 0xffff && g_MapNodes[n].kind == MAPNODE_LIGHT && count < 8);
+        n = map_nodes_pool[n].next;
+    } while (n != 0xffff && map_nodes_pool[n].kind == MAPNODE_LIGHT && count < 8);
     lights[count] = NULL;
     Tile_LightVertices(t, lights, out, base);
 }
@@ -452,12 +453,12 @@ RE_HOOK(0x004D3205, TileLight_UpdateTile);
 // each, clamped to the map) and every cell gets a map bit and a bit in its tile record's flag
 // byte (+2). Note the record flag is shared by every cell using that tile.
 
-#define l3d_TileMap      g_WorldMap.tiles
-#define l3d_TileRecords  ((u8*)g_WorldMap.recs)
-#define l3d_BoxMinX      g_WorldMap.boxMinX
-#define l3d_BoxMinZ      g_WorldMap.boxMinZ
-#define l3d_MapWidth     g_WorldMap.width
-#define l3d_MapHeight    g_WorldMap.height
+#define l3d_TileMap      world_hmap.tiles
+#define l3d_TileRecords  ((u8*)world_hmap.recs)
+#define l3d_BoxMinX      world_hmap.boxMinX
+#define l3d_BoxMinZ      world_hmap.boxMinZ
+#define l3d_MapWidth     world_hmap.width
+#define l3d_MapHeight    world_hmap.height
 
 static void L3d_MarkTiles(f32 x0, f32 x1, f32 z0, f32 z1, u16 mapBit, u8 recBit)
 {
@@ -477,7 +478,7 @@ static void L3d_MarkTiles(f32 x0, f32 x1, f32 z0, f32 z1, u16 mapBit, u8 recBit)
         for (s32 x = cx0; x <= cx1; x++) {
             u16* cell = &l3d_TileMap[x + z * l3d_MapWidth];
             *cell |= mapBit;
-            l3d_TileRecords[(*cell & 0x1fff) * 0x1e + 2] |= recBit;
+            l3d_TileRecords[(*cell & TILECELL_REC) * 0x1e + 2] |= recBit;
         }
     }
 }
@@ -485,14 +486,14 @@ static void L3d_MarkTiles(f32 x0, f32 x1, f32 z0, f32 z1, u16 mapBit, u8 recBit)
 // 0x004d4c90: map bit 0x8000, record flag 1.
 void __cdecl L3d_MarkTiles8000(f32 x0, f32 x1, f32 z0, f32 z1)
 {
-    L3d_MarkTiles(x0, x1, z0, z1, 0x8000, 1);
+    L3d_MarkTiles(x0, x1, z0, z1, TILECELL_AREA8, TILERECF_SMOOTH);
 }
 RE_HOOK(0x004D4C90, L3d_MarkTiles8000);
 
 // 0x004d4e2b: map bit 0x4000, record flag 2.
 void __cdecl L3d_MarkTiles4000(f32 x0, f32 x1, f32 z0, f32 z1)
 {
-    L3d_MarkTiles(x0, x1, z0, z1, 0x4000, 2);
+    L3d_MarkTiles(x0, x1, z0, z1, TILECELL_AREA4, TILERECF_AREA4);
 }
 RE_HOOK(0x004D4E2B, L3d_MarkTiles4000);
 
@@ -516,7 +517,7 @@ typedef struct DLightParams {
 } DLightParams;
 RE_LAYOUT32(DLightParams, 0x20);
 
-typedef struct DLightVars {
+typedef struct DLIGHT_VARS {
     TileLightRec light;         // +0x00 pos and radius in map cells
     u16     nodes[DLIGHT_NODES];// +0x20 its map nodes, 0xffff-terminated unless full
     u32     flags;              // +0xa0
@@ -525,20 +526,16 @@ typedef struct DLightVars {
     u8      pad_aa[2];
     f32     rate;               // +0xac
     f32     index;              // +0xb0 current palette entry
-} DLightVars;
-RE_LAYOUT32(DLightVars, 0xb4);
+} DLIGHT_VARS;
+RE_LAYOUT32(DLIGHT_VARS, 0xb4);
 
-enum { DLIGHT_MSG_SET = 0x1000 };
-
-#define l3d_ObjLists    RE_ARRAY(0x007071A0, u16)       // object list ids
-enum { OBJLIST_DLIGHT = 0x1b };
 
 // Takes the light's nodes out of their cells and puts them in front of the free list.
 // Quirk kept: the last store is not guarded against an empty free list (0xffff), which writes
 // behind the node pool.
-static void DLight_FreeNodes(DLightVars* v)
+static void DLight_FreeNodes(DLIGHT_VARS* v)
 {
-    MapNode* nodes = g_MapNodes;
+    MapNode* nodes = map_nodes_pool;
     for (s32 i = 0; i < DLIGHT_NODES && v->nodes[i] != 0xffff; i++) {
         u16 n = v->nodes[i];
         u16 prev = nodes[n].prev, next = nodes[n].next;
@@ -547,7 +544,7 @@ static void DLight_FreeNodes(DLightVars* v)
         if (prev != 0xffff)
             nodes[prev].next = next;
         else
-            g_WorldMap.cells[nodes[n].cell] = next;
+            world_hmap.omap[nodes[n].cell] = next;
         nodes[n].next = g_MapNodeFree;
         if (g_MapNodeFree != 0xffff)
             nodes[g_MapNodeFree].prev = n;
@@ -565,8 +562,8 @@ static void DLight_FreeNodes(DLightVars* v)
 // `out`. At most 64 cells; the list has no terminator when all 64 are used.
 void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
 {
-    const WorldMap* map = &g_WorldMap;
-    MapNode* nodes = g_MapNodes;
+    const WorldMap* map = &world_hmap;
+    MapNode* nodes = map_nodes_pool;
     f32 r = light->radius;
     f32 y = light->pos.y;
     f32 scale = AsF32(map->heightScale / 256.0f / 2.0f);
@@ -606,7 +603,7 @@ void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
 
             // height above or below the tile's samples
             s32 cell = x0 + x + z * map->width;
-            const TileRec* rec = &map->recs[map->tiles[cell] & 0x1fff];
+            const TileRec* rec = &map->recs[map->tiles[cell] & TILECELL_REC];
             f32 dy;
             d = (f32)rec->minH * scale - y;
             if (d >= 0.0) {
@@ -626,13 +623,13 @@ void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
             MapNode* node = &nodes[n];
             *out++ = n;
             g_MapNodeFree = node->next;
-            u32 at = map->cells[cell];
+            u32 at = map->omap[cell];
             if (at == 0xffff) {
-                map->cells[cell] = n;
+                map->omap[cell] = n;
                 node->prev = 0xffff;
                 node->next = 0xffff;
             } else {
-                at &= 0x7fff;
+                at &= MAPCELL_NODE;
                 while (nodes[at].kind == MAPNODE_TILE && nodes[at].next != 0xffff)
                     at = nodes[at].next;
                 if (nodes[at].kind == MAPNODE_TILE) {
@@ -644,7 +641,7 @@ void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
                     if (node->prev != 0xffff)
                         nodes[node->prev].next = n;
                     else
-                        map->cells[cell] = n;
+                        map->omap[cell] = n;
                     nodes[at].prev = n;
                     node->next = (u16)at;
                 }
@@ -665,18 +662,18 @@ void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
 }
 RE_HOOK(0x004D4774, DLight_AddToMap);
 
-static void DLight_SetColor(DLightVars* v, const u8* rgb)
+static void DLight_SetColor(DLIGHT_VARS* v, const u8* rgb)
 {
     for (s32 i = 0; i < 3; i++)
         v->light.color[i] = (f32)rgb[i];
 }
 
-static void DLight_SetParams(DLightVars* v, const DLightParams* p)
+static void DLight_SetParams(DLIGHT_VARS* v, const DLightParams* p)
 {
     if (p->flags & DLIGHT_POS) {
-        v->light.pos.x = (p->pos.x - g_WorldMap.origin.x) / 2.0f;
-        v->light.pos.y = (p->pos.y - g_WorldMap.origin.y) / 2.0f;
-        v->light.pos.z = (p->pos.z - g_WorldMap.origin.z) / 2.0f;
+        v->light.pos.x = (p->pos.x - world_hmap.origin.x) / 2.0f;
+        v->light.pos.y = (p->pos.y - world_hmap.origin.y) / 2.0f;
+        v->light.pos.z = (p->pos.z - world_hmap.origin.z) / 2.0f;
         v->light.radius = p->radius / 2.0f;
         v->flags |= DLIGHT_POS;
     }
@@ -701,16 +698,16 @@ static void DLight_SetParams(DLightVars* v, const DLightParams* p)
 // into the caller's parameters. light.negative is never set; only World_Load reads that field.
 s32 __cdecl DLight_Handler(GameObj* obj, s16 msg, void* data)
 {
-    DLightVars* v = obj->mem;
+    DLIGHT_VARS* v = obj->data;
     switch ((u16)msg) {
     case MSG_CREATE: {
         if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(DLIGHT_VARS) <= OBJ_UMEM_SMALL_SIZE",
                         "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\tile_light.c", 0x4b7);
-        List_Insert(l3d_ObjLists[OBJLIST_DLIGHT], obj);
+        List_Insert(g_ObjListIds[OBJLIST_LIGHTS], obj);
         v->flags = 0;
         v->nodes[0] = 0xffff;
-        v->light.type = 1;
+        v->light.type = TILELIGHT_POINT;
         v->light.area = 0;
         DLightParams* p = data;
         if (p != NULL) {

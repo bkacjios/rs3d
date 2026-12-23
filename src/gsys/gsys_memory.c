@@ -17,11 +17,6 @@ RE_VAR_DEF(0x006DE578, 0x34, GsysMemState, g_GsysMem);
 _Static_assert(sizeof(g_GsysMem.cs) >= sizeof(CRITICAL_SECTION), "lock");
 #define g_GsysCS  (((CRITICAL_SECTION*)(&g_GsysMem.cs)))
 
-// Processor count / CPU type / MHz detected at boot (boot.c).
-#define g_CpuType  RE_GLOBAL(0x00796644, u8)
-#define g_CpuCount RE_GLOBAL(0x0079664D, u8)
-#define g_CpuMHz   RE_GLOBAL(0x0079664E, u16)
-
 RE_FUNC(0x00588F60, int, __cdecl, gsys_ErrorPrintf, (const char* fmt, ...));
 
 static const u32 kGuard = 0xCDCDCDCD;
@@ -44,8 +39,8 @@ RE_HOOK(0x00587660, gsys_Nop);
 u16 __fastcall gsys_GetCpuInfo(u32* out)
 {
     u8* bytes = ((u8*)(out));
-    bytes[7] = g_CpuType;
-    bytes[6] = g_CpuCount;
+    bytes[7] = *(u8*)&g_NumProcessors;
+    bytes[6] = g_CpuType;
     *((u16*)(bytes + 4)) = g_CpuMHz;
     out[0] = 0;
     return g_CpuMHz & 0xFF00;

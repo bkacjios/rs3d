@@ -4,17 +4,15 @@
 #include "frontend/common.h"
 #include <math.h>
 
-RE_VAR(0x00647CF4, u8 *, g_MedalInfo);
-RE_VAR_DEF(0x00647CF4, 0x4, u8 *, g_MedalInfo);
+RE_VAR(0x00647CF4, u8 *, RawRequirements);
+RE_VAR_DEF(0x00647CF4, 0x4, u8 *, RawRequirements);
 #define g_MedalReqTemp RE_GLOBAL(0x00647CE8, MedalRequirement)
-
-enum { MAX_LEVELS = 0x13 };
 
 // 0043e0f0
 void __cdecl Medal_LoadRequirements(void)
 {
-    g_MedalInfo = (u8*)Data_Load("medal_info");
-    FE_ASSERT(g_MedalInfo != NULL, "RawRequirements", "medals.c", 0x35);
+    RawRequirements = (u8*)Data_Load("medal_info");
+    FE_ASSERT(RawRequirements != NULL, "RawRequirements", "medals.c", 0x35);
 }
 RE_HOOK(0x0043E0F0, Medal_LoadRequirements);
 
@@ -32,11 +30,11 @@ typedef struct MedalRecord {
 RE_LAYOUT(MedalRecord, 0xc);
 
 // 0043e124: The result is a shared static copy (g_MedalReqTemp), valid until the next call.
-MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medalType)
+MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medal_type)
 {
-    FE_ASSERT(medalType != 0 && medalType <= 3, "medal_type >= 1 && medal_type <= 3", "medals.c", 0x41);
+    FE_ASSERT(medal_type != 0 && medal_type <= 3, "medal_type >= 1 && medal_type <= 3", "medals.c", 0x41);
     FE_ASSERT(level < MAX_LEVELS, "level < MAX_LEVELS", "medals.c", 0x42);
-    const MedalRecord* rec = (const MedalRecord*)g_MedalInfo + ((u32)level * 3 - 1 + medalType);
+    const MedalRecord* rec = (const MedalRecord*)RawRequirements + ((u32)level * 3 - 1 + medal_type);
     g_MedalReqTemp.maxTime = (u32)(s32)(rec->time * 60.0f);   // minutes -> seconds
     g_MedalReqTemp.minScore = rec->score;
     g_MedalReqTemp.minPercent = rec->percent;
@@ -82,10 +80,10 @@ RE_HOOK(0x0043E29F, Medal_CheckRequirements);
 // its own result byte instead.
 u8 __cdecl Medal_Earned(s8 level, MissionStats* s)
 {
-    if (level == 0x10)
+    if (level == LEVEL_BONUS_1)
         return s->lives;
     s32 medal;
-    for (medal = 3; medal > 0; medal--) {
+    for (medal = MEDAL_GOLD; medal > 0; medal--) {
         MedalRequirement* r = Medal_GetRequirement((u8)level, (u8)medal);
         if (Medal_CheckRequirements(r, s) == 0x1f)
             break;

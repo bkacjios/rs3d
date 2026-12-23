@@ -19,12 +19,12 @@ void __fastcall asys_Relocate(void* data);
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 
-typedef struct AnimHandleSlot { void* data; char name[0x20]; } AnimHandleSlot;   // 0x24 bytes
-RE_VAR(0x0064AB18, AnimHandleSlot[16], g_animHandles);  // [16]
-RE_VAR_DEF(0x0064AB18, 0x240, AnimHandleSlot[16], g_animHandles);
+typedef struct AnimHandleSlot { void* asys_Handle; char name[0x20]; } AnimHandleSlot; // 0x24 bytes
+RE_VAR(0x0064AB18, AnimHandleSlot[16], anim_Handles);   // [16]
+RE_VAR_DEF(0x0064AB18, 0x240, AnimHandleSlot[16], anim_Handles);
 #define g_texAnimSlots  RE_ARRAY(0x0064C1B4, u8)                                // [8] x 10 bytes, first word = in use
-typedef struct AudioSongSlot { s32 songId; void* data; } AudioSongSlot;       // main/audio.c
-RE_VAR(0x0064ADF0, AudioSongSlot[16], g_songSlots);                              // song id -1: none
+typedef struct AudioSongSlot { s32 songId; void* song_data; } AudioSongSlot;  // main/audio.c
+RE_VAR(0x0064ADF0, AudioSongSlot[16], song_tab);                                 // song id -1: none
 #define g_audioListener RE_GLOBAL(0x0064AD58, u8)
 RE_VAR(0x0064AE70, void *, g_sndSamp);
 RE_VAR_DEF(0x0064AE70, 0x4, void *, g_sndSamp);
@@ -34,9 +34,6 @@ RE_VAR(0x00707A90, void *, g_sndPool);
 RE_VAR_DEF(0x00707A90, 0x4, void *, g_sndPool);
 RE_VAR(0x00707ABC, void *, g_sndSdir);
 RE_VAR_DEF(0x00707ABC, 0x4, void *, g_sndSdir);
-#define g_listenerPos   RE_ARRAY(0x00707A80, f32)
-#define g_listenerDir   RE_ARRAY(0x00707AA0, f32)
-#define g_listenerUp    RE_ARRAY(0x00707AB0, f32)
 
 
 // 004876f2
@@ -60,7 +57,7 @@ int AnimSystem_Init(void)
 {
     asys_Init();
     for (int i = 0; i < 16; i++)
-        g_animHandles[i].data = NULL;
+        anim_Handles[i].asys_Handle = NULL;
     return 1;
 }
 RE_HOOK(0x0045D0F0, AnimSystem_Init);
@@ -69,9 +66,9 @@ RE_HOOK(0x0045D0F0, AnimSystem_Init);
 int AnimSystem_Shutdown(void)
 {
     for (int i = 0; i < 16; i++) {
-        if (g_animHandles[i].data)
-            gsys_free(g_animHandles[i].data);
-        g_animHandles[i].data = NULL;
+        if (anim_Handles[i].asys_Handle)
+            gsys_free(anim_Handles[i].asys_Handle);
+        anim_Handles[i].asys_Handle = NULL;
     }
     asys_Init();
     return 1;
@@ -80,37 +77,37 @@ RE_HOOK(0x0045D129, AnimSystem_Shutdown);
 
 // 0045d183: load an animation file ("asys" clip data) once and keep it in one of 16 slots, keyed by name (< 32
 // characters). Returns the relocated data, or NULL if the name is not found and (assert aside) no slot is free.
-void* AnimSystem_Load(char* name)
+void* AnimSystem_Load(char* Name)
 {
     static const char file[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\AnimSystem.c";
-    if (strlen(name) >= 32)
+    if (strlen(Name) >= 32)
         hal_AssertFail("strlen(Name) < 32", file, 0x68);
-    int slot = -1;
+    int j = -1;
     for (int i = 0; i < 16; i++) {
-        if (g_animHandles[i].data) {
-            if (strcmp(g_animHandles[i].name, name) == 0)
-                return g_animHandles[i].data;
+        if (anim_Handles[i].asys_Handle) {
+            if (strcmp(anim_Handles[i].name, Name) == 0)
+                return anim_Handles[i].asys_Handle;
         } else {
-            slot = i;   // the last free slot wins
+            j = i;      // the last free slot wins
         }
     }
-    if (slot == -1)
+    if (j == -1)
         hal_AssertFail("j != -1", file, 0x73);
-    if (slot == -1)
+    if (j == -1)
         return NULL;
-    strcpy(g_animHandles[slot].name, name);
-    g_animHandles[slot].data = Data_Load(name);
-    if (!g_animHandles[slot].data)
+    strcpy(anim_Handles[j].name, Name);
+    anim_Handles[j].asys_Handle = Data_Load(Name);
+    if (!anim_Handles[j].asys_Handle)
         hal_AssertFail("anim_Handles[j].asys_Handle != NULL", file, 0x7b);
-    asys_Relocate(g_animHandles[slot].data);
-    return g_animHandles[slot].data;
+    asys_Relocate(anim_Handles[j].asys_Handle);
+    return anim_Handles[j].asys_Handle;
 }
 RE_HOOK(0x0045D183, AnimSystem_Load);
 
 // 00469b70 (GameLoop): reset the player state block and the pause/death flags.
 void GameLoop_ResetPlayerState(void)
 {
-    for (int i = 0; i < 1; i++) {
+    for (int i = 0; i < MAX_PLAYERS; i++) {
         hal_MtxIdentity(&g_Players[i].craftVars.orient);
         g_Players[i].active = 0;
         g_Players[i].craftVars.timer = 0;
@@ -132,7 +129,7 @@ RE_HOOK(0x00469B70, GameLoop_ResetPlayerState);
 void Audio_LoadSoundBanks(void)
 {
     for (int i = 0; i < 16; i++)
-        g_songSlots[i].songId = -1;
+        song_tab[i].songId = -1;
     g_sndProj = Data_LoadResourceEx("sound/proj_SND", 0);
     g_sndPool = Data_LoadResourceEx("sound/pool_SND", 0);
     g_sndSdir = Data_LoadResourceEx("sound/sdir_SND", 0);
@@ -150,16 +147,16 @@ RE_HOOK(0x0045D2B0, Audio_LoadSoundBanks);
 void Audio_UpdateListener(void)
 {
     const HalMatrix* view = &g_Viewports[0].camera->view;
-    g_listenerPos[0] = view->t.x;
-    g_listenerPos[1] = view->t.y;
-    g_listenerPos[2] = view->t.z;
-    g_listenerDir[0] = view->m[2];
-    g_listenerDir[1] = view->m[5];
-    g_listenerDir[2] = view->m[8];
-    g_listenerUp[0] = -view->m[1];
-    g_listenerUp[1] = -view->m[4];
-    g_listenerUp[2] = -view->m[7];
-    sndAddListener(&g_audioListener, g_listenerPos, g_listenerDir, g_listenerDir, g_listenerUp, 2.0f, 2.0f, 50.0f, 0, 0x7f);
+    g_ListenerPos.x = view->t.x;
+    g_ListenerPos.y = view->t.y;
+    g_ListenerPos.z = view->t.z;
+    g_ListenerHeading.x = view->m[2];
+    g_ListenerHeading.y = view->m[5];
+    g_ListenerHeading.z = view->m[8];
+    g_ListenerUp.x = -view->m[1];
+    g_ListenerUp.y = -view->m[4];
+    g_ListenerUp.z = -view->m[7];
+    sndAddListener(&g_audioListener, &g_ListenerPos.x, &g_ListenerHeading.x, &g_ListenerHeading.x, &g_ListenerUp.x, 2.0f, 2.0f, 50.0f, 0, 0x7f);
 }
 RE_HOOK(0x0045D380, Audio_UpdateListener);
 

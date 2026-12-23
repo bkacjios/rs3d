@@ -22,11 +22,11 @@ static u32 retv[2]; static u32 vars_at, obj_at;
 static void build(u32 seed) {
   rs = seed * 2654435761u + 1; setcw(seed & 1 ? 0x7f : 0x27f);
   for (int i = 0; i < 0x30; i++) ((u16*)0x00601000)[0] = 0;            // (placeholder, keeps the compiler honest)
-  for (int i = 0; i < 0x20; i++) g_ObjLists[i] = 0x100 + i;
-  g_Difficulty = rnd() % 3; g_AudioDataStatic = rnd() & 1;
+  for (int i = 0; i < 0x20; i++) g_ObjListIds[i] = 0x100 + i;
+  g_Difficulty = rnd() % 3; g_InFrontend = rnd() & 1;
   GameObj* obj = h_malloc(sizeof *obj, 0); memset(obj, 0, sizeof *obj);
   obj->flags = (rnd() % 3 == 0 ? 0x20 : 0) | (rnd() % 5 == 0 ? 1 : 0); obj->id = 1 + rnd() % 0x7ff;
-  u8* vars = blk(0x108); u8* actor = blk(0x200); obj->mem = vars; obj_at = (u32)obj; vars_at = (u32)vars;
+  u8* vars = blk(0x108); u8* actor = blk(0x200); obj->data = vars; obj_at = (u32)obj; vars_at = (u32)vars;
   // actor record
   for (int i = 0x10; i < 0x1c; i += 4) *(f32*)(actor + i) = frnd(-80, 80);
   for (int i = 0x1c; i < 0x28; i += 4) *(f32*)(actor + i) = frnd(-3, 3);
@@ -51,7 +51,7 @@ static s32 run(int which, u32 seed) {
   void* data = 0; static f32 dt; static u16 who; static void* dargs[4];
   switch (msg) {
     case 1: data = actor; break;
-    case 8: { SpawnAltParams* p = blk(0x18); p->name = rnd() & 1 ? "tpath" : "-"; p->appearObj = blk(0x10); ((u8*)p->appearObj)[2] = rnd() & 1 ? 3 : 1; p->appearPos = (HalVec3*)blk(12); p->clone = actor; data = p; obj->flags |= 0x20; break; }
+    case 8: { SpawnAltParams* p = blk(0x18); p->name = rnd() & 1 ? "tpath" : "-"; p->AppearObj = blk(0x10); ((u8*)p->AppearObj)[2] = rnd() & 1 ? 3 : 1; p->appearPos = (HalVec3*)blk(12); p->l3dCloneParam = actor; data = p; obj->flags |= 0x20; break; }
     case 3: dt = frnd(0.001f, 0.2f); data = &dt; break;
     case 4: for (int i = 0; i < 4; i++) dargs[i] = blk(0x40); data = dargs; break;
     case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; h->type = rnd() & 1 ? 0xc : 10 + rnd() % 4; h->damage = rnd() % 5; h->pos = rnd() & 1 ? 0 : (f32*)blk(12); data = h; break; }

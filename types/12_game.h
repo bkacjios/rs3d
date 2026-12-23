@@ -133,30 +133,55 @@ typedef struct DrawMsgArgs {
 } DrawMsgArgs;
 
 /* ------------------------------------------------------------------ */
-/* Object list ids (u16), array at 0x7071a0 (g_ObjLists[32]). Lists are message broadcast targets:
- * message 3 = UPDATE(&dt), message 4 = DRAW(&DrawMsgArgs). Indices below are by address; names are
- * Placeholder names. Update order in GameLoop_Run:
- * 3,4,1,0x0a,5,0,6,8,7,9,0x1f,0x1b,0x1c,0x1e then 0x0b after Speech/Subtitles.
- * Draw order: 3,4,1,5,0,6,8,7,9,0x0a,0x1a,0x0b. */
+/* Object list ids (u16), array at 0x7071a0 (g_ObjListIds[32]): same as src/main/object_lists.h. */
 typedef enum ObjListId {
-    OBJLIST_00                   = 0x00, /* 7071a0 */
-    OBJLIST_01                   = 0x01, /* 7071a2 */
-    OBJLIST_03                   = 0x03, /* 7071a6 */
-    OBJLIST_04                   = 0x04, /* 7071a8 */
-    OBJLIST_05                   = 0x05, /* 7071aa */
-    OBJLIST_06                   = 0x06, /* 7071ac */
-    OBJLIST_07                   = 0x07, /* 7071ae */
-    OBJLIST_08                   = 0x08, /* 7071b0 */
-    OBJLIST_09                   = 0x09, /* 7071b2 */
-    OBJLIST_0A                   = 0x0a, /* 7071b4 */
-    OBJLIST_HUD                  = 0x0b, /* 7071b6 updated even when paused [I] */
-    OBJLIST_0E                   = 0x0e, /* 7071bc targets / collidables [I] (most used by objects) */
-    OBJLIST_1A                   = 0x1a, /* 7071d4 draw only */
-    OBJLIST_1B                   = 0x1b, /* 7071d6 */
-    OBJLIST_1C                   = 0x1c, /* 7071d8 */
-    OBJLIST_1E                   = 0x1e, /* 7071dc */
-    OBJLIST_1F                   = 0x1f, /* 7071de */
-    OBJLIST_COUNT                = 32
+    /* By kind and side: updated and drawn; the AI picks its targets here (Ai_SelectTarget), and so do the player's
+     * aim, lock-on and homing missiles (the three enemy lists). FRIEND is every side but SIDE_ENEMY. */
+    OBJLIST_FRIEND_AIR      = 0x00, /* fighters, shuttles, probe droids, wingmen, yachts */
+    OBJLIST_ENEMY_AIR       = 0x05, /* also the World Devastators */
+    OBJLIST_ENEMY_BUILDING  = 0x06, /* destroyable buildings, gun turrets, parts of a World Devastator, energy shields */
+    OBJLIST_ENEMY_GROUND    = 0x07, /* walkers, vehicles, trains, troopers, radar dishes; anything whose side was changed */
+    OBJLIST_FRIEND_BUILDING = 0x08,
+    OBJLIST_FRIEND_GROUND   = 0x09,
+
+    OBJLIST_PLAYER          = 0x01, /* the player's craft or walker */
+    /* 0x02: not used */
+    OBJLIST_SHOTS_A         = 0x03, /* shots: SHOT_LASER, SHOT_ION, missiles, torpedoes, cluster missiles */
+    OBJLIST_SHOTS_B         = 0x04, /* the other lasers, the bombs, SHOT_AI_MISSILE */
+    OBJLIST_MISC            = 0x0a, /* takes no part in the fight: wrecks, explosions, smoke, particles, decals,
+                                       plain scenery, tech items, generators */
+    OBJLIST_HUD             = 0x0b, /* the HUD: updated while the game is paused too */
+
+    /* Targets that the level marks for the AI (`inRadarList` of the actors): Ai_SelectTarget class 5 takes only these,
+     * class 4 these and the lists by kind. Not updated or drawn from here, and not read by the radar. */
+    OBJLIST_FRIEND_MARKED   = 0x0c,
+    OBJLIST_ENEMY_MARKED    = 0x0d,
+
+    OBJLIST_SOLID           = 0x0e, /* what shots, the craft, the camera and the AI's gun rays can hit */
+    OBJLIST_WINGMEN         = 0x0f, /* flying wingmen: told when the player is hit (Craft_OnHit) */
+    OBJLIST_TOWABLE         = 0x10, /* walking AT-ATs: the tow cable looks for their legs */
+    OBJLIST_TROOPERS        = 0x11, /* what an AT-AT's feet can crush */
+
+    /* Radar blips (g_RadarLists: each of the eight has a colour there); only the radar reads them. A changed side puts
+     * the object in RADAR_ENEMY or RADAR_FRIEND, whatever it is. */
+    OBJLIST_RADAR_WINGMEN         = 0x12, /* colour 0xd */
+    OBJLIST_RADAR_ENEMY_BUILDING  = 0x13, /* colour 0xc: also radar dishes, power generators */
+    OBJLIST_RADAR_FRIEND_BUILDING = 0x14, /* colour 0xd */
+    OBJLIST_RADAR_NEUTRAL         = 0x15, /* colour 0xe, small blips: buildings, vehicles and yachts on neither side,
+                                             obstacles */
+    OBJLIST_RADAR_FRIEND          = 0x16, /* colour 0xd */
+    OBJLIST_RADAR_ENEMY           = 0x17, /* colour 0xc: fighters, walkers, vehicles, trains, troopers, turrets */
+    OBJLIST_RADAR_FRIEND_SHUTTLE  = 0x18, /* colour 0xd */
+    OBJLIST_RADAR_ENEMY_SHUTTLE   = 0x19, /* colour 0xc: shuttles, probe droids, World Devastators */
+
+    OBJLIST_DRAW_ONLY       = 0x1a, /* gets no MSG_UPDATE: engine glows, the shadows that belong to an object */
+    OBJLIST_LIGHTS          = 0x1b, /* dynamic lights; update only */
+    OBJLIST_ENGINE_SOUNDS   = 0x1c, /* update only */
+    /* 0x1d: not used */
+    OBJLIST_SOUND_BOXES     = 0x1e, /* update only */
+    OBJLIST_ATTACHED        = 0x1f, /* points fixed to an object (Attach_Create): the player's aim, lock-on and
+                                       missiles take them as targets; update only */
+    OBJLIST_COUNT           = 32
 } ObjListId;
 
 /* ------------------------------------------------------------------ */

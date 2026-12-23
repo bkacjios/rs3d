@@ -40,24 +40,12 @@ RE_FUNC(0x0057C780, void, __cdecl, hal_HookInit, (void));
 RE_FUNC(0x0056EF50, void, __cdecl, hal_CreateFBSemaphore, (void));
 RE_FUNC(0x0056EBD0, void, __cdecl, hal_CreateRenderSemaphore, (void));
 
-#define g_halWidth              RE_GLOBAL(0x007907e0, s16)
-#define g_halHeight             RE_GLOBAL(0x007907e2, s16)
-#define g_halBorderTop          RE_GLOBAL(0x007907e4, s16)
-#define g_halModeHeight         RE_GLOBAL(0x007907e6, s16)
-#define g_halAspect             RE_GLOBAL(0x007907e8, f32)
 #define g_halBpp                RE_GLOBAL(0x007907ec, u16)
-#define g_halFrameParity        RE_GLOBAL(0x00790818, u8)
-#define g_halDriverType         RE_GLOBAL(0x00790830, u8)
-#define g_halModeChanged        RE_GLOBAL(0x00790831, u8)
-#define g_halFrameStamp         RE_GLOBAL(0x00790814, u32)
-#define g_halDefaultRenderMode  RE_GLOBAL(0x007907f0, u32)   // written as a dword (original quirk)
-#define g_halAlphaTest          RE_GLOBAL(0x0079081a, u8)
 RE_VAR(0x0073D7D0, HalMatrix *[2], g_halMatrixPool);  // by frame parity
 RE_VAR_DEF(0x0073D7D0, 0x8, HalMatrix *[2], g_halMatrixPool);
 RE_VAR(0x007905D0, f32 *[2], g_halSpritePool);  // vertex pools by frame parity (HAL_VTXBUF_SIZE vertices)
 RE_VAR_DEF(0x007905D0, 0x8, f32 *[2], g_halSpritePool);
 RE_VAR(0x00743168, HalDLBlock*[2], g_halFrameHead);  // frame DL chain heads by parity
-#define g_halMaterials          RE_ARRAY(0x0079ae80, HalMaterial)
 
 // 0056ec00 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, driver; ret 0x10): set the display
 // globals, reset the material table, create the default material and the matrix / sprite pools (two of each for the
@@ -84,15 +72,15 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     g_halModeChanged = 0;
     g_halFrameHead[0] = NULL;
     g_halFrameHead[1] = NULL;
-    for (int i = 0; i < 0x800; i++)
+    for (int i = 0; i < HAL_MAX_MATERIALS; i++)
         g_halMaterials[i].flags = 0;
 
     HalMaterial tmpl;
     memset(&tmpl, 0, sizeof tmpl);
     tmpl.texture = 0xffff;
     memcpy(tmpl.name, "mat_default", 12);
-    tmpl.flags = 2;
-    if ((u16)hal_MaterialCreateAuto(&tmpl, NULL, 1) == 0xffff)
+    tmpl.flags = HALMATF_USED;
+    if ((u16)hal_MaterialCreateAuto(&tmpl, NULL, 1) == HAL_MATERR)
         return 0;
     g_halMatrixPool[0] = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);   // 0x6000 in the original; RE_FIXES: hal.h
     if (!g_halMatrixPool[0])
@@ -167,6 +155,11 @@ u8 __fastcall hal_Init(u32 width, u32 height, u32 bpp, u32 borderTop, u32 border
 }
 RE_HOOK(0x0056EB10, hal_Init);
 
+#ifdef RE_MODERN_RENDERER
+void Video_ModeHold(void);        // Pcvidi.c
+void Video_ModeRelease(void);
+#endif
+
 // 0056edd0 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, unused, unused, driver, vsync; ret 0x1c): change the
 // display mode through the driver and, if that worked, re-run hal_InitCommon (which resets the materials and pools).
 // Returns 0 if the driver refused (for an unknown driver the low byte of borderBottom decides), else hal_InitCommon's result.
@@ -179,8 +172,12 @@ u8 __fastcall hal_SetMode(u32 width, u32 height, u32 bpp, u32 borderTop, u32 bor
     else if ((u8)driver == 1)
         ok = (u8)d3d_SetMode(width, height, bpp, borderTop, borderBottom, vsync);
 #ifdef RE_MODERN_RENDERER
-    else if ((u8)driver == HAL_DRIVER_MODERN)
+    else if ((u8)driver == HAL_DRIVER_MODERN) {
+        // It replaces the shell's picture, which the shell's cursor timer (vid_sprite_handler) may be drawing or showing.
+        Video_ModeHold();
         ok = modern_SetMode((s16)width, (s16)height, bpp, (s16)borderTop, (s16)borderBottom, vsync);
+        Video_ModeRelease();
+    }
 #endif
     else
         ok = (u8)borderBottom;

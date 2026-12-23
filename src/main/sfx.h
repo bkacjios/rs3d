@@ -48,7 +48,7 @@ void __cdecl Sfx_SpawnImpactByType(void* hit);
 void __cdecl Sfx_SpawnBigExplosion(HalVec3* pos, f32 scale);
 u16 __cdecl Sfx_AttachWaterSpray(u16 objId, f32* dims);
 void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale);
-u16 __cdecl Sfx_AttachEmitterToNode(u16 parentObj, HalVec3* pos, f32* offset, f32 size, f32 rate, u32* colors);
+u16 __cdecl Sfx_AttachEmitterToNode(u16 Parent, HalVec3* pos, f32* offset, f32 size, f32 rate, u32* colors);
 void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale);
 void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32* outWorld, f32* outLocal, f32 scale);
 

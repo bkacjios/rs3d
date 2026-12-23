@@ -6,30 +6,12 @@
 #include "re/hook.h"
 #include "Fett/source/fett.h"
 
-#define g_fettQuit RE_GLOBAL(0x00658DF8, s32)
-#define g_fettEditor RE_GLOBAL(0x00658DF4, s32)   // 1 when the loaded view has no objects (editor mode)
-#define g_fettNoObjUpdate RE_GLOBAL(0x00658DFC, s32)
-#define g_fettSkipObjects RE_GLOBAL(0x00658E04, s32)
 RE_VAR(0x00658E08, InsaneBitmap *, g_fettScreenBitmap);
 RE_VAR_DEF(0x00658E08, 0x4, InsaneBitmap *, g_fettScreenBitmap);
-#define g_fettUpdRect RE_GLOBAL(0x00658E0C, InsaneRect)   // pending update rectangle (gra_RefreshRect)
-#define g_fettFrameCounter RE_GLOBAL(0x00658E1C, s32)
-#define g_fettFrameTicks RE_GLOBAL(0x00658E20, s32)   // animation clock, 1/100000 s
-#define g_fettTickRemainder RE_GLOBAL(0x00658E24, s32)
-#define g_fettLastPit RE_GLOBAL(0x00658E28, u32)
-#define g_fettMouseX RE_GLOBAL(0x00658E2C, s32)
-#define g_fettMouseY RE_GLOBAL(0x00658E30, s32)
-#define g_fettMouseWheel RE_GLOBAL(0x00658E34, s32)
-#define g_fettMouseButtons RE_GLOBAL(0x00658E38, s32)
-#define g_fettMousePrevButtons RE_GLOBAL(0x00658E3C, s32)
-#define g_fettKey RE_GLOBAL(0x00658E40, s32)
-#define g_fettScanCode RE_GLOBAL(0x00658E44, s32)
-#define g_fettJoy RE_ARRAY(0x00658E48, s32)
 RE_VAR(0x00658E6C, const char *, g_pendingView);
 RE_VAR_DEF(0x00658E6C, 0x4, const char *, g_pendingView);
 RE_VAR(0x00658E70, const char *, g_pendingTarget);
 RE_VAR_DEF(0x00658E70, 0x4, const char *, g_pendingTarget);
-#define g_pendingFlags RE_GLOBAL(0x00658E74, u32)
 #define g_fettFirstTick RE_GLOBAL(0x00708600, s32)   // set until Fett_Begin has run the first tick
 RE_VAR(0x00708608, void* *, g_fettShell);  // TIMER service: slot 6 (+0x18) returns the PIT counter
 RE_VAR_DEF(0x00708608, 0x4, void* *, g_fettShell);
@@ -197,7 +179,6 @@ void __cdecl FettObject_Relayout(FettObject *obj, s32 ticks, s32 invalidate, s32
 RE_FUNC(0x004F05F6, s32, __cdecl, FettObject_DrawOne, (InsaneBitmap * dst, s32 unused, FettObject *obj, u32 color, s32 editor));
 RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
-#define g_fettInputBusy RE_GLOBAL(0x0065999C, s32)   // nonzero once HandleInput has run for the current view
 #define OBJ_HEAD ((LecNode *)&g_fettObjList)
 #define OBJ_TAIL ((LecNode *)&g_fettObjList.last)
 
@@ -288,10 +269,7 @@ s32 __cdecl Fett_RunFrameDrawFirst(void)
 }
 RE_HOOK(0x004EAF35, Fett_RunFrameDrawFirst);
 
-// ---- Fett_Initialize -------------------------------------------------------------------------------
-#define g_fettEditorMenu RE_GLOBAL(0x00658DF0, s32)  // the menu bar of the editor is wanted (cleared here)
-#define g_fettCursorFlag RE_GLOBAL(0x00658E00, s32)
-#define g_fettDiskNumber RE_GLOBAL(0x00658E68, s32)
+// ---- fett_module_initialize -------------------------------------------------------------------------------
 RE_VAR(0x00708648, void* *, g_svcLanguage);  // LANGUAGE service: slot 0 loads a table file
 RE_VAR(0x0070861C, void* *, g_videoSvc);  // VIDEO service: slot 0 returns the screen size
 RE_VAR(0x0070860C, void* *, g_bitmapSvc);  // BITMAP service: slot 0 creates a bitmap
@@ -316,7 +294,7 @@ RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf_i, (const char *fmt, ...))
 // disk number, creates the screen bitmap at the video size, then brings up the menu bar, databases, sound table and GUI,
 // loads swe.set and runs startup.s. argv[1] (unless it starts with '/') names a view file to open. On a bitmap error
 // only the message is shown. Sets the first-tick flag in every case.
-void __cdecl Fett_Initialize(s32 argc, char **argv)
+void __cdecl fett_module_initialize(s32 argc, char **argv)
 {
     typedef void(__cdecl * LoadFn)(void *, const char *);
     typedef void(__cdecl * SizeFn)(s32 *, s32 *);
@@ -372,4 +350,4 @@ void __cdecl Fett_Initialize(s32 argc, char **argv)
     }
     g_fettFirstTick = 1;
 }
-RE_HOOK(0x004EA9F0, Fett_Initialize);
+RE_HOOK(0x004EA9F0, fett_module_initialize);

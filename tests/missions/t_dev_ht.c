@@ -37,12 +37,12 @@ void unitv(f32* v) { do { for (int i = 0; i < 3; i++) v[i] = frnd(-1, 1); } whil
 static f32 f_or_nan(f32 f, int nanrate) { if (rnd() % nanrate == 0) { u32 q = 0x7fc00000; memcpy(&f, &q, 4); } return f; }
 static void build(u32 seed) {
   rs = seed * 2654435761u + 1; setcw(seed & 1 ? 0x7f : 0x27f);
-  for (int i = 0; i < 0x20; i++) g_ObjLists[i] = 0x100 + i;
-  g_Difficulty = rnd() % 3; g_CurrentLevel = rnd() % 20;
-  for (int i = 0; i <= 0x80; i++) { g_GameFlags[i] = rnd() & 1; g_GameCounters[i] = rnd() % 12 - 2; }
+  for (int i = 0; i < 0x20; i++) g_ObjListIds[i] = 0x100 + i;
+  g_Difficulty = rnd() % 3; g_CurrentLevelId = rnd() % 20;
+  for (int i = 0; i <= 0x80; i++) { g_ScriptFlags[i] = rnd() & 1; g_GameCounters[i] = rnd() % 12 - 2; }
   GameObj* obj = h_malloc(sizeof *obj, 0); memset(obj, 0, sizeof *obj);
   obj->flags = rnd() % 6 == 0 ? 1 : 0; obj->id = 1 + rnd() % 0x7ff;
-  u8* vars = blk(0x300); u8* actor = blk(0x200); obj->mem = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
+  u8* vars = blk(0x300); u8* actor = blk(0x200); obj->data = vars; obj_at = (u32)obj; vars_at = (u32)vars; actor_at = (u32)actor;
   // actor record (hull: tilt, health table +0x6c, cone / range / rate by difficulty; gun: wander cones, tracking, flags)
   for (int i = 0x6c; i < 0xd0; i += 4) { if (rnd() % 3) *(f32*)(actor + i) = frnd(0.1f, 100); }
   for (int i = 0x84; i < 0x98; i += 4) *(f32*)(actor + i) = rnd() % 4 == 0 ? frnd(-1, 0.1f) : frnd(0.1f, 100);
@@ -92,7 +92,7 @@ static void build(u32 seed) {
 
 static u16 rid(void) { return rnd() % 3 == 0 ? 0xffff : rnd() % 0x7ff; }
 static void tbuild(u32 seed) {
-  build(seed); g_AudioDataStatic = rnd() & 1; g_MissionTime = frnd(0, 500);
+  build(seed); g_InFrontend = rnd() & 1; g_MissionTime = frnd(0, 500);
   GameObj* obj = (GameObj*)obj_at; u8* vars = (u8*)vars_at; u8* actor = *(u8**)(vars + 0x34);
   *(s16*)(vars + 0xa4) = rnd() % 5; obj->flags = rnd() % 8 == 0 ? 1 : 0;
   *(u16*)(vars + 0xa6) = rnd() % 0x7ff; *(u16*)(vars + 0xa8) = rnd() % 0x7ff; *(u16*)(vars + 0xaa) = rnd() % 0x7ff;

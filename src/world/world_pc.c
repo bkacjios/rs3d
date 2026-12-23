@@ -4,6 +4,7 @@
 #include "re/hook.h"
 #include "main/extern.h"
 #include "world/tile_local.h"
+#include "main/game_flags.h"
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
 #include <math.h>
 int modern_FarView(void);   // bgfx_glue/modern_options.c: the editor's Far view
@@ -16,16 +17,6 @@ RE_FUNC(0x00586E60, int, __stdcall, gsys_LoadResource, (u32 thread, u16* asyncSt
 RE_FUNC(0x00587500, u8, __stdcall, gsys_GetData, (u32 thread, u16* asyncStatus, int slot, u32 offset, u32 length, void* dest));
 RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
 
-#define g_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
-#define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
-#define wpc_CurrentLevel RE_GLOBAL(0x00704264, u32)     // g_CurrentLevel
-#define g_WorldViewDist  RE_GLOBAL(0x00602710, f32)     // view distance in tiles (14.5 at start)
-#define g_WorldDistNear  RE_GLOBAL(0x00650744, f32)     // World_SetDetail a
-#define g_WorldDistFar   RE_GLOBAL(0x00650748, f32)     // World_SetDetail b
-#define g_WorldLodHighY  RE_GLOBAL(0x006507F0, f32)
-#define g_WorldLodLowY   RE_GLOBAL(0x0065074C, f32)
-#define g_WorldFogBase   RE_GLOBAL(0x00703F44, f32)
-#define g_WorldFogDist2  RE_GLOBAL(0x006528E4, f32)
 
 u32 __cdecl World_GetTexAnim(s32 i, u16** frames);     // world_water.c
 
@@ -41,13 +32,13 @@ u32 __cdecl World_GetTexAnim(s32 i, u16** frames);     // world_water.c
 static f32 FarDist(const void* view)
 {
     const double fov = (((const HalView*)view)->fovDeg + 4.0) * 3.14159265 / 180.0;
-    const double wide = RE_GLOBAL(0x007907e8, f32) * 0.75 > 1.0 ? RE_GLOBAL(0x007907e8, f32) * 0.75 : 1.0;   // g_halAspect
+    const double wide = g_halAspect * 0.75 > 1.0 ? g_halAspect * 0.75 : 1.0;   // g_halAspect
     const double side = 4.0 * g_ViewScale * wide * tan(fov / 2) / 3.0;   // tan of the half width
     double reach = (GRID_PITCH - 8) / (2.0 * wide);          // the corners lie within reach * wide of the eye
     const double byTiles = sqrt(0.5 * g_WorldMaxTiles / (side > 0.1 ? side : 0.1));
     if (byTiles < reach)
         reach = byTiles;
-    const double diag = sqrt((double)g_WorldMap.width * g_WorldMap.width + (double)g_WorldMap.height * g_WorldMap.height);
+    const double diag = sqrt((double)world_hmap.width * world_hmap.width + (double)world_hmap.height * world_hmap.height);
     if (diag > 0 && diag < reach)
         reach = diag;
     const f32 dist = (f32)(reach * cos(fov / 2) / (g_ViewScale > 0 ? g_ViewScale : 1.0f));
@@ -68,13 +59,13 @@ void __cdecl World_UpdateLod(void* view)
                                 / ((long double)g_WorldLodLowY - g_WorldLodHighY)
                                 + g_WorldDistNear);
     }
-    if (wpc_CurrentLevel == 10)
+    if (g_CurrentLevelId == LEVEL_TALORAAN)
         g_WorldViewDist = 22.0f;
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
-    if (modern_FarView() && wpc_CurrentLevel != 10)
+    if (modern_FarView() && g_CurrentLevelId != LEVEL_TALORAAN)
         g_WorldViewDist = FarDist(view);
 #endif
-    if (wpc_CurrentLevel == 2 || wpc_CurrentLevel == 0x13) {
+    if (g_CurrentLevelId == LEVEL_NONNAH || g_CurrentLevelId == LEVEL_TEST) {
         g_WorldFogDist2 = 0.0f;
     } else {
         long double f = (long double)g_WorldFogBase * 0.7f;
@@ -98,12 +89,12 @@ _Static_assert(sizeof(void*) != 4 || sizeof(WorldPcMatLocals) == 0x58, "WorldPcM
 // blocks: 64x64 4-bit pixels, then the 16-colour palette) unless it exists. Returns ids[i].
 // The original leaves the unused texture fields (mip[1..7], alphaPlaneShift, colourKey) and the
 // template uninitialised; hal_MaterialCreate's reset sets every template field it reads.
-u16 __cdecl WorldPc_CreateMaterial(u8* textures, u16* ids, s32 i)
+u16 __cdecl WorldPc_CreateMaterial(u8* textures, u16* mat_ids, s32 num)
 {
-    if (ids[i] == 0xffff) {
-        u8* blk = textures + i * 0x830;
+    if (mat_ids[num] == 0xffff) {
+        u8* blk = textures + num * 0x830;
         WorldPcMatLocals l = {0};
-        wpc_sprintf(l.tmpl.name, "pcworld%d", i);
+        wpc_sprintf(l.tmpl.name, "pcworld%d", num);
         l.tex.mipCount = 1;
         l.tex.mip[0] = blk;
         l.tex.palette = blk + 0x800;
@@ -111,11 +102,11 @@ u16 __cdecl WorldPc_CreateMaterial(u8* textures, u16* ids, s32 i)
         l.tex.width = 0x40;
         l.tex.flags = 0;
         l.tex.name = l.tmpl.name;
-        ids[i] = (u16)hal_MaterialCreateAuto(&l.tmpl, &l.tex, 1);
-        if (ids[i] == 0xffff)
+        mat_ids[num] = (u16)hal_MaterialCreateAuto(&l.tmpl, &l.tex, 1);
+        if (mat_ids[num] == 0xffff)
             Assert_Fail("mat_ids[num]!=0xFFFF", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world_pc.c", 0x35);
     }
-    return ids[i];
+    return mat_ids[num];
 }
 RE_HOOK(0x004D8BC0, WorldPc_CreateMaterial);
 
@@ -125,11 +116,11 @@ RE_HOOK(0x004D8BC0, WorldPc_CreateMaterial);
 // (0x703fa0), the code count and the resource name.
 void __cdecl WorldPc_LoadTextures(const WorldMap* map, u32 count, const char* name)
 {
-    u16* ids = gsys_malloc(0x258, 0);
-    if (ids == NULL)
+    u16* mat_ids = gsys_malloc(0x258, 0);
+    if (mat_ids == NULL)
         Assert_Fail("mat_ids != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world_pc.c", 0x45);
     for (u32 i = 0; i < 0x12c; i++)
-        ids[i] = 0xffff;
+        mat_ids[i] = 0xffff;
     u32 len = gsys_GetResourceLength(g_LevelResGroup, name);
     u8* buffer = gsys_malloc(len, 0);
     if (buffer == NULL)
@@ -138,17 +129,17 @@ void __cdecl WorldPc_LoadTextures(const WorldMap* map, u32 count, const char* na
     gsys_GetData(g_GameThreadId, NULL, slot, 0, len, buffer);
     gsys_UnloadResource(g_GameThreadId, slot);
 
-    u16* codes = map->codes;
+    u16* codes = map->tcache;
     for (u32 i = 0; i < count; i++)
-        codes[i * 2 + 1] = WorldPc_CreateMaterial(buffer, ids, codes[i * 2] & 0x3fff);
+        codes[i * 2 + 1] = WorldPc_CreateMaterial(buffer, mat_ids, codes[i * 2] & 0x3fff);
 
     u16* frames;
     u32 n;
     for (s32 a = 0; (n = World_GetTexAnim(a, &frames)) != 0; a++) {
         for (u32 j = 0; j < n; j++)
-            frames[j * 2 + 1] = WorldPc_CreateMaterial(buffer, ids, frames[j * 2] & 0x3fff);
+            frames[j * 2 + 1] = WorldPc_CreateMaterial(buffer, mat_ids, frames[j * 2] & 0x3fff);
     }
     gsys_free(buffer);
-    gsys_free(ids);
+    gsys_free(mat_ids);
 }
 RE_HOOK(0x004D8C87, WorldPc_LoadTextures);

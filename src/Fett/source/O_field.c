@@ -3,7 +3,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "fett_classio.h"
 
-#define g_scriptLine RE_ARRAY(0x006701A0, char)
+#define g_fieldScriptLine RE_ARRAY(0x006701A0, char)
 
 // 004fc0a8
 s32 __cdecl FettField_Create(FettObject **out)
@@ -37,11 +37,11 @@ RE_HOOK(0x004FC116, FettField_Destroy);
 s32 __cdecl FettField_ReadScript(void *file, FettObject *obj)
 {
     FettField *f = (FettField *)obj;
-    g_fettFile->Gets(file, g_scriptLine, 0xc7);
-    g_fettFile->Gets(file, g_scriptLine, 0xc7);
-    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x00615390)), &f->options, &f->maxLen, &f->unk_1e8);
-    g_fettFile->Gets(file, g_scriptLine, 0x4f);
-    g_fettFile->Gets(file, g_scriptLine, 0x4f);
+    g_fettFile->Gets(file, g_fieldScriptLine, 0xc7);
+    g_fettFile->Gets(file, g_fieldScriptLine, 0xc7);
+    Crt_Sscanf(g_fieldScriptLine, STR(RE_ADDR(0x00615390)), &f->options, &f->maxLen, &f->unk_1e8);
+    g_fettFile->Gets(file, g_fieldScriptLine, 0x4f);
+    g_fettFile->Gets(file, g_fieldScriptLine, 0x4f);
     return 0;
 }
 RE_HOOK(0x004FC1B2, FettField_ReadScript);

@@ -3,29 +3,15 @@
 #include <string.h>
 #include "musyx/lib.h"
 
-#define g_sndActive          RE_GLOBAL(0x006E1940, u8)
-#define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)
-#define g_sndMonoOutput      RE_GLOBAL(0x007D1660, u8)
-#define g_synthFlags         RE_ARRAY(0x007D1F60, u8)
 #define g_synthVolGroups     ((SYNTH_VOLGROUP*)RE_ADDR(0x007D7E80))
 #define g_synthUnk2800       RE_GLOBAL(0x007DE908, u32)
-#define g_synthOutputRate    RE_GLOBAL(0x007DE90C, u32)
-#define g_synthMaxMusicVoices RE_GLOBAL(0x007DE910, u8)
-#define g_synthMaxSFXVoices  RE_GLOBAL(0x007CCBC8, u8)
 RE_VAR_DEF(0x007D1F80, 0x5f00, SYNTH_VOICE[64], g_synthVoice);
 RE_VAR(0x006E1480, VID_LIST *, g_vidRoot);
 RE_VAR(0x006E14A4, VID_LIST *, g_vidFreeList);
-#define g_vidCurrentId       RE_GLOBAL(0x006E14AC, u32)
 RE_VAR(0x006E14D0, VID_LIST[64], g_vidNodes);
 RE_VAR_DEF(0x006E14D0, 0x400, VID_LIST[64], g_vidNodes);
-#define g_hwInfo             RE_GLOBAL(0x007DE700, HW_OUTPUT_INFO)
 RE_VAR(0x006E19C4, f32 *, g_salFpuReverbBuf);
 RE_VAR_DEF(0x006E19C4, 0x4, f32 *, g_salFpuReverbBuf);
-#define g_dataNumSDirs       RE_GLOBAL(0x007CD7E0, s32)
-#define g_dataNumLayers      RE_GLOBAL(0x007CD7E4, s32)
-#define g_dataNumCurves      RE_GLOBAL(0x007D0E40, s32)
-#define g_dataNumKeymaps     RE_GLOBAL(0x007D1740, s32)
-#define g_dataNumMacros      RE_GLOBAL(0x007D8380, s32)
 #define g_dataMacroHash      ((u16(*)[2])RE_ADDR(0x007DE920))    // 512 buckets {count, start}
 
 RE_FUNC(0x00596A60, void, __cdecl, sndResetGroupStack, (void));

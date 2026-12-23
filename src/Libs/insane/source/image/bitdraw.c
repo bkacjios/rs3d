@@ -205,7 +205,6 @@ void __cdecl Bitmap_FillRect(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, s
 RE_HOOK(0x00530830, Bitmap_FillRect);
 
 RE_FUNC(0x0052F874, s32, __cdecl, Bitmap_UnpackToRGBA, (const u8 *src, InsaneBitmap *bm, s32 count, u32 *palette, u8 *rgba));
-#define g_blendTable RE_ARRAY(0x005C27F0, u8)  // [alpha * 256 + v] = v * alpha / 255
 #define g_rgbaScratch RE_ARRAY(0x006BEE98, u8) // unpacked RGBA row
 
 // 00532030: fill with alpha blend. `alpha` 0..255: dst = color * alpha + dst * (255 - alpha) (via the table).
@@ -254,8 +253,8 @@ void __cdecl Bitmap_FillRectBlend(InsaneBitmap *bm, InsaneRect *clip, s32 x, s32
         }
         return;
     }
-    const u8 *srcTab = g_blendTable + alpha * 256;
-    const u8 *dstTab = g_blendTable + (0xff - alpha) * 256;
+    const u8 *srcTab = g_mulDiv255Table + alpha * 256;
+    const u8 *dstTab = g_mulDiv255Table + (0xff - alpha) * 256;
     bool direct = bm->kind == 2 && bm->bytesPerPixel == 4 && bm->redShift == 0 && bm->greenShift == 8
                   && bm->blueShift == 16;
     u8 *scratch = g_rgbaScratch;

@@ -16,8 +16,6 @@ FILE* re_fopen(const char* path, const char* mode);   // linux/files.c: the game
 #include "gsys/gsys.h"
 #include "editor/editor.h"
 
-#define ed_DataDir RE_ARRAY(0x006E0408, char)      // gsys_file.c g_DataDir
-
 typedef struct Pack {
     FILE* in;
     FILE* out;
@@ -110,14 +108,14 @@ static void Walk(Pack* p, u32 first, u32 count, const char* prefix)
     }
 }
 
-const char* ed_ArchiveDir(void) { return ed_DataDir; }
+const char* ed_ArchiveDir(void) { return g_DataDir; }
 
 int ed_ExportArchive(void)
 {
     const EdState* ed = ed_State();
     char inHdr[MAX_PATH], inDat[MAX_PATH], outHdr[MAX_PATH], outDat[MAX_PATH];
-    snprintf(inHdr, sizeof inHdr, "%s\\data.hdr", ed_DataDir);
-    snprintf(inDat, sizeof inDat, "%s\\data.dat", ed_DataDir);
+    snprintf(inHdr, sizeof inHdr, "%s\\data.hdr", g_DataDir);
+    snprintf(inDat, sizeof inDat, "%s\\data.dat", g_DataDir);
     snprintf(outHdr, sizeof outHdr, "mods\\%s\\DATA.HDR", ed->mod);
     snprintf(outDat, sizeof outDat, "mods\\%s\\DATA.DAT", ed->mod);
     CreateDirectoryA("mods", NULL);

@@ -9,6 +9,7 @@
 #include "gsys/base.h"
 #include "main/text.h"
 #include "main/gsys_decl.h"
+#include "main/game.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -17,13 +18,12 @@
 #define g_textNumStrings RE_GLOBAL(0x0064C200, uint16_t)
 #define g_subtitleText   RE_ARRAY(0x0064C208, char)            // 0x180 bytes
 #define g_textHeader     RE_GLOBAL(0x0064C388, TextResHeader)
-RE_VAR(0x0064C3A4, uint8_t *, g_textTable);
-RE_VAR_DEF(0x0064C3A4, 0x4, uint8_t *, g_textTable);
-RE_VAR(0x0064C3A8, uint8_t *, g_sayTable);
-RE_VAR_DEF(0x0064C3A8, 0x4, uint8_t *, g_sayTable);
+RE_VAR(0x0064C3A4, uint8_t *, TextIndexTab);
+RE_VAR_DEF(0x0064C3A4, 0x4, uint8_t *, TextIndexTab);
+RE_VAR(0x0064C3A8, uint8_t *, TextSayIndexTab);
+RE_VAR_DEF(0x0064C3A8, 0x4, uint8_t *, TextSayIndexTab);
 RE_VAR(0x0064C724, void *, g_lngmMap);
 RE_VAR_DEF(0x0064C724, 0x4, void *, g_lngmMap);
-#define g_language       RE_GLOBAL(0x00704226, uint8_t)
 
 // ---- original functions ----
 // lngm.dat key->text override map (debug feature). Not decompiled.
@@ -38,35 +38,35 @@ static const char kSrc[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\TextResourc
 // Always returns 1. Quirk: the language index is silently reset to 0 when out of range.
 static int __cdecl TextRes_Load(const char* fileName, uint8_t sayMode)
 {
-    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_dataArchive, fileName, 1);
+    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, fileName, 1);
     if (gsys_GetData(g_GameThreadId, NULL, slot, 0, 0x1c, &g_textHeader) != 0)
         gsys_AssertFail("res == FALSE", kSrc, 0x33);
     g_textNumStrings = g_textHeader.numStrings;
-    if (g_textHeader.numLanguages <= g_language)
-        g_language = 0;
+    if (g_textHeader.numLanguages <= g_GameInfo.language)
+        g_GameInfo.language = 0;
 
-    uint32_t size = g_textHeader.langOffset[g_language + 1] - g_textHeader.langOffset[g_language];
+    uint32_t size = g_textHeader.langOffset[g_GameInfo.language + 1] - g_textHeader.langOffset[g_GameInfo.language];
     if (sayMode == 0) {
-        g_textTable = (uint8_t*)gsys_malloc(size, 0);
-        if (g_textTable == NULL)
+        TextIndexTab = (uint8_t*)gsys_malloc(size, 0);
+        if (TextIndexTab == NULL)
             gsys_AssertFail("TextIndexTab != NULL", kSrc, 0x3f);
-        if (gsys_GetData(g_GameThreadId, NULL, slot, g_textHeader.langOffset[g_language], size, g_textTable) != 0)
+        if (gsys_GetData(g_GameThreadId, NULL, slot, g_textHeader.langOffset[g_GameInfo.language], size, TextIndexTab) != 0)
             gsys_AssertFail("res == FALSE", kSrc, 0x41);
         gsys_UnloadResource(g_GameThreadId, slot);
 
         // Decrypt the string area (after the u16 index table). The key is the previous
         // cipher byte; the first key is 0xF5.
-        uint8_t* p = g_textTable + (uint32_t)g_textNumStrings * 2;
+        uint8_t* p = TextIndexTab + (uint32_t)g_textNumStrings * 2;
         uint8_t key = 0xF5;
         for (int n = (int)(size - (uint32_t)g_textNumStrings * 2); n != 0; --n, ++p) {
             *p ^= key;
             key ^= *p;
         }
     } else {
-        g_sayTable = (uint8_t*)gsys_malloc(size, 0);
-        if (g_sayTable == NULL)
+        TextSayIndexTab = (uint8_t*)gsys_malloc(size, 0);
+        if (TextSayIndexTab == NULL)
             gsys_AssertFail("TextSayIndexTab != NULL", kSrc, 0x4f);
-        if (gsys_GetData(g_GameThreadId, NULL, slot, g_textHeader.langOffset[g_language], size, g_sayTable) != 0)
+        if (gsys_GetData(g_GameThreadId, NULL, slot, g_textHeader.langOffset[g_GameInfo.language], size, TextSayIndexTab) != 0)
             gsys_AssertFail("res == FALSE", kSrc, 0x51);
         gsys_UnloadResource(g_GameThreadId, slot);
     }
@@ -99,8 +99,8 @@ char* __cdecl TextRes_GetString(int index)
 {
     if (index < 0 || index >= (int)g_textNumStrings)
         return NULL;
-    uint16_t offset = *(uint16_t*)(g_textTable + index * 2);
-    return LngmMap_Resolve((const char*)(g_textTable + offset));
+    uint16_t offset = *(uint16_t*)(TextIndexTab + index * 2);
+    return LngmMap_Resolve((const char*)(TextIndexTab + offset));
 }
 RE_HOOK(0x0048CD2A, TextRes_GetString);
 
@@ -110,10 +110,10 @@ RE_HOOK(0x0048CD2A, TextRes_GetString);
 // the terminating byte.
 void __cdecl TextRes_DecodeSay(int index)
 {
-    const uint16_t* offs = (const uint16_t*)g_sayTable;
+    const uint16_t* offs = (const uint16_t*)TextSayIndexTab;
     uint32_t start = offs[index];
     uint32_t len = (uint32_t)offs[index + 1] - start;
-    memcpy(g_subtitleText, g_sayTable + start, len);
+    memcpy(g_subtitleText, TextSayIndexTab + start, len);
 
     uint8_t* p = (uint8_t*)g_subtitleText;
     uint8_t key = 0xF5;
@@ -142,11 +142,11 @@ RE_HOOK(0x0048CE1A, TextRes_GetSayString);
 void __cdecl TextRes_Free()
 {
     LngmMap_Free();
-    if (g_textTable != NULL)
-        gsys_free(g_textTable);
-    if (g_sayTable != NULL)
-        gsys_free(g_sayTable);
-    g_sayTable = NULL;
-    g_textTable = NULL;
+    if (TextIndexTab != NULL)
+        gsys_free(TextIndexTab);
+    if (TextSayIndexTab != NULL)
+        gsys_free(TextSayIndexTab);
+    TextSayIndexTab = NULL;
+    TextIndexTab = NULL;
 }
 RE_HOOK(0x0048CE2C, TextRes_Free);

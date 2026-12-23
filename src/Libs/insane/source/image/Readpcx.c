@@ -24,8 +24,8 @@ typedef struct PcxState {
     char nextName[200];   // scratch: name of the next file of the chain
 } PcxState;
 
-s32 __cdecl ImgPcx_Open(void **handle, const char *name);
-s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette);
+s32 __cdecl img_readpcx_Open(void **handle, const char *name);
+s32 __cdecl img_readpcx_GetFrame(void *handle, u8 *pixels, u32 *palette);
 
 // ---- ImgPcx: Startup acquires the services, Shutdown releases them ----
 RE_VAR(0x006C53F4, LecShareHost *, ImgPcx_host);
@@ -79,9 +79,9 @@ RE_HOOK(0x0053A156, ImgPcx_Close);
 s32 __cdecl ImgPcx_ReadImage(u8 *pixels, u32 *palette, char *name)
 {
     void *h;
-    s32 r = ImgPcx_Open(&h, name);
+    s32 r = img_readpcx_Open(&h, name);
     if (r == 0) {
-        r = ImgPcx_GetFrame(h, pixels, palette);
+        r = img_readpcx_GetFrame(h, pixels, palette);
         ImgPcx_Close(&h);
     }
     return r;
@@ -124,7 +124,7 @@ RE_FUNC(0x005307C0, void, __cdecl, Bitmap_CopyRows,
 
 // 00539ffb: state 0x21c bytes: +0 the 0x80 byte PCX header (first byte 0x0a), +0x80 file, +0x84 frames
 // read, +0x88 ImgAuto_CountChain(), +0x8c name, +0x154 scratch name.
-s32 __cdecl ImgPcx_Open(void **handle, const char *name)
+s32 __cdecl img_readpcx_Open(void **handle, const char *name)
 {
     PcxState *h = g_pcxMem->Alloc(sizeof(PcxState), STR(RE_ADDR(0x006370C0)), 0xe9);
     if (h == 0) {
@@ -152,12 +152,12 @@ s32 __cdecl ImgPcx_Open(void **handle, const char *name)
     g_pcxMem->Free(h, STR(RE_ADDR(0x00637114)), 0x101);
     return r;
 }
-RE_HOOK(0x00539FFB, ImgPcx_Open);
+RE_HOOK(0x00539FFB, img_readpcx_Open);
 
 // 0053a23b: the first call decodes the whole image (RLE, 8 bit, followed by a 256 entry RGB palette
 // after a marker byte) into `pixels` (an InsaneBitmap), cropped to its size. Later calls read the
 // next file of the sequence.
-s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
+s32 __cdecl img_readpcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
 {
     PcxState *st = handle;
     const u8 *h = st->header;
@@ -210,7 +210,7 @@ s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
     }
     return 0;
 }
-RE_HOOK(0x0053A23B, ImgPcx_GetFrame);
+RE_HOOK(0x0053A23B, img_readpcx_GetFrame);
 
 RE_VAR_DATA(0x00636EF0, 0x10, void *[4], g_imgPcxModule,
 {
@@ -219,6 +219,6 @@ RE_VAR_DATA(0x00636EF0, 0x10, void *[4], g_imgPcxModule,
 
 RE_VAR_DATA(0x00636F00, 0x1c, void *[7], g_imgPcxTable,
 {
-    (void*)ImgPcx_Describe, (void*)ImgPcx_Open, (void*)ImgPcx_Close, (void*)ImgPcx_GetInfo, (void*)ImgPcx_GetFrame,
+    (void*)ImgPcx_Describe, (void*)img_readpcx_Open, (void*)ImgPcx_Close, (void*)ImgPcx_GetInfo, (void*)img_readpcx_GetFrame,
     (void*)ImgPcx_ReadImage, (void*)ImgPcx_Accepts,
 });

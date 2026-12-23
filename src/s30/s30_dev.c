@@ -968,7 +968,7 @@ u8 modern_LockFrameBuffer(u8 back, HalFrameBufferInfo* info)
     info->width = (u16)s_mode.width;
     info->height = (u16)s_mode.height;
     info->pitch = (s32)(s_softW * s_softBpp / 8);
-    info->type = 4;
+    info->flags = 4;
     info->bpp = (u8)s_softBpp;
     if (s_softBpp == 16) {
         info->rShift = 11, info->rBits = 5;

@@ -28,7 +28,7 @@ typedef struct TieActor {
     s32 bombs;                  // +0xe4 ByDifficulty
 } TieActor;
 RE_CHECK_LAYOUT(sizeof(TieActor) == 0xe8, "TieActor");
-typedef struct TieVars {
+typedef struct TIE_OBJECT_VARS {
     ObjBody body;
     ModelInst *inst;        // +0x30
     TieActor  *actor;       // +0x34
@@ -56,8 +56,8 @@ typedef struct TieVars {
     u8  bombsFall;              // +0xbb 1 = with the bomber's speed, 0 = dropped ahead
     u8  trailing;               // +0xbc shot down with a smoke or fire trail
     s8  farTicks;               // +0xbd
-} TieVars;
-RE_LAYOUT32(TieVars, 0xc0);
+} TIE_OBJECT_VARS;
+RE_LAYOUT32(TIE_OBJECT_VARS, 0xc0);
 // Message 10 to a bomb, right after it is dropped
 typedef struct BombInit {
     u16 type;                   // 6
@@ -102,13 +102,13 @@ typedef struct ShuttleActor {
     };
 } ShuttleActor;
 RE_CHECK_LAYOUT(sizeof(ShuttleActor) == 0x104, "ShuttleActor");
-typedef struct ShuttleVars {
+typedef struct SHUTTLE_OBJECT_VARS {
     ObjBody body;
     ModelInst    *inst;     // +0x30
     ShuttleActor *actor;    // +0x34
     AiRec        *ai;       // +0x38
-    ModelNode *wing1;       // +0x3c
-    ModelNode *wing2;       // +0x40
+    ModelNode *tnode_Wing1; // +0x3c
+    ModelNode *tnode_Wing2; // +0x40
     void *wing1Info;        // +0x44 Obj_NodeMatrixBegin
     void *wing2Info;        // +0x48
     f32 radius;                 // +0x4c
@@ -129,12 +129,26 @@ typedef struct ShuttleVars {
     u8  engineOn;               // +0xc4
     u8  kind;                   // +0xc5 ShuttleKind
     SfxGlow glows;              // +0xc8
-} ShuttleVars;
-RE_LAYOUT32(ShuttleVars, 0x100);
+} SHUTTLE_OBJECT_VARS;
+RE_LAYOUT32(SHUTTLE_OBJECT_VARS, 0x100);
 
 // ---- wingmen ----
 typedef enum WingmanKind { WINGMAN_X, WINGMAN_Y, WINGMAN_A, WINGMAN_V, WINGMAN_SPEEDER, WINGMAN_FALCON, WINGMAN_TIE, WINGMAN_T16 } WingmanKind;
 typedef enum WingmanState { WINGMAN_NEW, WINGMAN_FLYING, WINGMAN_FALLING, WINGMAN_SLIDING, WINGMAN_DOWN } WingmanState;
+// WINGMAN_OBJECT_VARS.weapon (NOTE_WEAPON), what its guns fire (Wingman_PlaySfx_46_47)
+enum WingmanWeapon {
+    WINGWPN_LASER, WINGWPN_ION, WINGWPN_MISSILE,
+    WINGWPN_HOMING_MISSILE,     // a missile that gets the target
+    WINGWPN_BOMB, WINGWPN_TORPEDO
+};
+// `what` of Wingman_PlaySpeech. 1 is not used.
+enum WingmanSpeechLine {
+    WINGSAY_CHATTER    = 0,     // after a hit: first, repeated and "damaged" lines
+    WINGSAY_OPENING    = 2,     // once in a while after the start
+    WINGSAY_SHOT_DOWN  = 3,
+    WINGSAY_CRASHED    = 4,     // lies on the ground
+    WINGSAY_PLAYER_HIT = 5      // the player's craft was hit: nothing is said
+};
 typedef struct WingmanActor {
     ObjActor base;
     s32 removeWhenFar;          // +0x88
@@ -166,7 +180,7 @@ typedef struct WingmanSpeech {
     u8  unk_20[0x10];
 } WingmanSpeech;
 RE_CHECK_LAYOUT(sizeof(WingmanSpeech) == 0x30, "WingmanSpeech");
-typedef struct WingmanVars {
+typedef struct WINGMAN_OBJECT_VARS {
     ObjBody body;
     ModelInst    *inst;     // +0x30
     WingmanActor *actor;    // +0x34
@@ -200,8 +214,8 @@ typedef struct WingmanVars {
     u8  soundVolume;            // +0xf1
     u16 unk_f2;
     u8  dodging;                // +0xf4 a shot has just passed: the next hit does no harm
-} WingmanVars;
-RE_LAYOUT32(WingmanVars, 0xf8);
+} WINGMAN_OBJECT_VARS;
+RE_LAYOUT32(WINGMAN_OBJECT_VARS, 0xf8);
 
 // ---- yachts ----
 typedef enum YachtState { YACHT_NEW, YACHT_MOVING, YACHT_STOPPED, YACHT_DYING } YachtState;

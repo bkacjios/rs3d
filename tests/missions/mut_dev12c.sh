@@ -4,7 +4,7 @@ cd "$(dirname "$0")"; R=${1:-3000}; S=Objects/WorldDevastator.c; F='s32 __cdecl 
 {'
 m() { ./mut.sh t_dev_ht $S "$F" "$1" "$2" $R 2>&1 | tail -2; }
 m '0.033333335f' '0.03f'
-m 'List_Insert(g_ObjLists[10]' 'List_Insert(g_ObjLists[11]'
+m 'List_Insert(g_ObjListIds[10]' 'List_Insert(g_ObjListIds[11]'
 m '0x9c) * DevKind(vars)->unk2c' '0x9c) * DevKind(vars)->yawLo'
 m '((f32*)&hullM)[10] = 0.0f;' '((f32*)&hullM)[10] = 1.0f;'
 m '(VarAt(f32, vars, 0x88) / 2.0f)) + VarAt(f32, vars, 0);' '(VarAt(f32, vars, 0x88) / 3.0f)) + VarAt(f32, vars, 0);'

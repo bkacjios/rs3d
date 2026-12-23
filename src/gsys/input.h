@@ -19,6 +19,17 @@ typedef enum GsysLimits {
     GSYS_MAX_JOYSTICKS           = 4
 } GsysLimits;
 
+/* axisMask of a joystick: axes that it has. Bit n is axis n + 1 of the control settings (g_CtrlJoyAxisMap). */
+enum {
+    JOYAXISF_X   = 0x01,
+    JOYAXISF_Y   = 0x02,
+    JOYAXISF_Z   = 0x04,
+    JOYAXISF_RX  = 0x08,
+    JOYAXISF_RY  = 0x10,
+    JOYAXISF_RZ  = 0x20,
+    JOYAXISF_POV = 0x40     /* the hat switch; set by the game (Ctrl_FlagForceFeedbackSticks) */
+};
+
 typedef struct GsysJoystickState {
     u32 buttons;        /* +0x00 bit n = DIJOYSTATE.rgbButtons[n] & 0x80 (32 buttons) */
     s16 x;              /* +0x04 */
@@ -142,7 +153,7 @@ typedef struct GsysJoystick {
     DiDeviceInstance instance; /* +0x0008 */
     DiDevCaps caps;         /* +0x0238 */
     GsysJoystickObjects objects; /* +0x0264 */
-    u16  axisMask;      /* +0x4770 bit2 z, bit3 rx, bit4 ry, bit5 rz present */
+    u16  axisMask;      /* +0x4770 JOYAXISF_* */
     u8   lost;          /* +0x4772 1 = needs Acquire */
     u8   unk_4773;
 } GsysJoystick;

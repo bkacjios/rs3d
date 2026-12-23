@@ -11,7 +11,7 @@ struct ProjectileParams {
     f32 size[3];        // +0x00 params * 0.25, or a per-type default
     ObjFrame* frame;    // +0x0c launch frame, read as an ObjBody (0x30 bytes are copied)
     f32 speed;          // +0x10
-    s32 type;           // +0x14 projectile type 0..14 (the laser handler masks it with 0x1f)
+    s32 type;           // +0x14 SHOT_* (the laser handler masks it with 0x1f)
     s16 ownerId;        // +0x18
     u16 flags;          // +0x1a lasers: nonzero = carries a dynamic light
     u16 damage;         // +0x1c
@@ -19,16 +19,16 @@ struct ProjectileParams {
 };
 RE_LAYOUT32(ProjectileParams, 0x20);
 
-// Laser bolt variables (obj->mem). Homing types (1, 4, 5) get a 0x108-byte gsys_malloc block,
+// Laser bolt variables (obj->data). Homing types (1, 4, 5) get a 0x108-byte gsys_malloc block,
 // the others use the object's own 0x100-byte block and never touch +0xe8...
 enum LaserTypeBits {
     LASER_TYPE_MASK     = 0x1f,
-    LASER_EXPLODE_AT_END = 0x40,    // end of life is an impact (MSG 10 kind 2, mode 1)
-    LASER_NO_GROUND     = 0x80,     // no terrain test (MSG 10 kind 2, mode != 0)
+    LASER_EXPLODE_AT_END = 0x40,    // end of life is an impact (SHOTMOD_RANGE, mode 1)
+    LASER_NO_GROUND     = 0x80,     // no terrain test (SHOTMOD_RANGE, mode != 0)
 };
 typedef enum LaserTypeBits LaserTypeBits;
-typedef struct LaserVars LaserVars;
-struct LaserVars {
+typedef struct LASER_VARS LASER_VARS;
+struct LASER_VARS {
     SingleInst inst;    // +0x00
     ObjBody body;       // +0x9c frame (obj->frame points here) and velocity
     HalVec3 size;       // +0xcc model scale; size.z also pushes the start point forward
@@ -37,7 +37,7 @@ struct LaserVars {
     u16 ownerId;        // +0xe0
     u16 lightId;        // +0xe2 dynamic light object (DLight_Handler) or 0xffff
     u16 damage;         // +0xe4
-    u8 type;            // +0xe6 LaserTypeBits
+    u8 type;            // +0xe6 SHOT_* | LaserTypeBits
     u8 soundSlot;       // +0xe7 index into g_LaserEmitters or 0xff
     // homing (types 1, 4, 5)
     HalVec3 homeDir;    // +0xe8 direction when homing started
@@ -49,12 +49,12 @@ struct LaserVars {
     u8 homing;          // +0x104
     u8 pad_105[3];
 };
-RE_LAYOUT32(LaserVars, 0x108);
+RE_LAYOUT32(LASER_VARS, 0x108);
 
-// MSG 10 (weapon modifier) data, sent by the craft secondary code and the mission scripts [I].
+// MSG_MODIFY_SHOT data, sent by the craft secondary code and the mission scripts [I].
 typedef struct LaserModifyMsg LaserModifyMsg;
 struct LaserModifyMsg {
-    s16 kind;           // +0x00 0 home on target, 1 scale damage, 2 set range / end mode
+    s16 kind;           // +0x00 SHOTMOD_*
     u16 targetId;       // +0x02 kind 0
     u8 pad_04[8];
     f32 turnRate;       // +0x0c kind 0: degrees per 1/30 s
@@ -107,18 +107,18 @@ struct BombVars {
     HalVec3 vel;        // +0xb4 y grows by 12 per second (y points down)
     f32 scale[3];       // +0xc0 size[0] (not read again)
     f32 age;            // +0xcc stays 0: the owner can never be hit
-    f32 radius;         // +0xd0 blast radius, 2.5 (MSG 10 kind 6 sets it)
+    f32 radius;         // +0xd0 blast radius, 2.5 (SHOTMOD_RADIUS sets it)
     u16 ownerId;        // +0xd4
     u16 damage;         // +0xd6
-    u8 type;            // +0xd8 8 or 9
+    u8 type;            // +0xd8 SHOT_BOMB or SHOT_AI_BOMB
     u8 exploded;        // +0xd9 MSG_DESTROY plays the explosion
     u8 pad_da[2];
 };
 _Static_assert(sizeof(void*) != 4 || (sizeof(BombVars) == 0xdc), "BombVars size");
 
-// Missile / torpedo variables (obj->mem, 0xc4 of the 0x100-byte block), wpn_missile.c.
-typedef struct MissileVars MissileVars;
-struct MissileVars {
+// Missile / torpedo variables (obj->data, 0xc4 of the 0x100-byte block), wpn_missile.c.
+typedef struct MISSILE_VARS MISSILE_VARS;
+struct MISSILE_VARS {
     ModelInst* inst;    // +0x00 Model_CreateInst(g_ProjectileModelNames[type])
     ObjBody body;       // +0x04 obj->frame points here
     HalVec3 scale;      // +0x34 ProjectileParams.size
@@ -126,22 +126,22 @@ struct MissileVars {
     u16 ownerId;        // +0x44
     u16 lightId;        // +0x46 dynamic light (DLight_Handler) or 0xffff
     u16 damage;         // +0x48
-    s16 type;           // +0x4a 10, 11 missiles, 13 proton torpedo, 14 cluster missile
+    s16 type;           // +0x4a SHOT_MISSILE, SHOT_AI_MISSILE, SHOT_TORPEDO, SHOT_CLUSTER
     u16 targetList;     // +0x4c
     u16 targetNode;     // +0x4e
     s8 homing;          // +0x50 steering toward the target
-    s8 hasTarget;       // +0x51 MSG 10 kind 0 gave a target; homing starts at homeDelay
+    s8 hasTarget;       // +0x51 SHOTMOD_TARGET gave a target; homing starts at homeDelay
     s8 burnedOut;       // +0x52 motor off: Missile_Turn only
-    s8 avoidGround;     // +0x53 Missile_Steer pulls up near the ground; MSG 10 kind 0 +0x14 (0 or 1),
+    s8 avoidGround;     // +0x53 Missile_Steer pulls up near the ground; SHOTMOD_TARGET +0x14 (0 or 1),
                         //       cleared within 4 units of the target
     f32 burnTime;       // +0x54 3 s (cluster: 0.2 s, attract mode 0.8 s, target set: 12 s or given)
     f32 speed;          // +0x58 launch speed; grows by accel every frame up to maxSpeed
     f32 accel;          // +0x5c grows by 0.4 every frame (Missile_Steer, Missile_Turn); 0 at burn-out
     f32 steerTimer;     // +0x60 Missile_Steer turns when it runs out
-    f32 steerInterval;  // +0x64 steerTimer reload; MSG 10 kind 0 +0x04
-    f32 turnRate;       // +0x68 degrees per 1/30 s; 5; MSG 10 kind 0 +0x10 when >= 0
-    f32 maxSpeed;       // +0x6c 5; MSG 10 kind 0 +0x0c when > 0, kind 3
-    f32 homeDelay;      // +0x70 0.2 s; MSG 10 kind 4
+    f32 steerInterval;  // +0x64 steerTimer reload; SHOTMOD_TARGET +0x04
+    f32 turnRate;       // +0x68 degrees per 1/30 s; 5; SHOTMOD_TARGET +0x10 when >= 0
+    f32 maxSpeed;       // +0x6c 5; SHOTMOD_TARGET +0x0c when > 0, kind 3
+    f32 homeDelay;      // +0x70 0.2 s; SHOTMOD_HOME_DELAY
     f32 soundTimer;     // +0x74 Missile_UpdateSound: next fly-by sound
     s16 trailId;        // +0x78 smoke trail (Sfx_CreateTrail)
     u8 targetIsPlayer;  // +0x7a
@@ -149,10 +149,10 @@ struct MissileVars {
     SND_EMITTER emitter;    // +0x7c of the engine sound
     u8 soundSlot;       // +0xc0 index into g_MissileEmitters or 0xff
     u8 splits;          // +0xc1 cluster missile: Missile_Split at burn-out
-    u8 unk_c2;          // +0xc2 set by MSG 10 kind 5; not read
-    u8 passTarget;      // +0xc3 MSG 10 kind 0 on a cluster missile: Missile_Split aims the parts
+    u8 unk_c2;          // +0xc2 set by SHOTMOD_CLUSTER_PART; not read
+    u8 passTarget;      // +0xc3 SHOTMOD_TARGET on a cluster missile: Missile_Split aims the parts
 };
-RE_LAYOUT32(MissileVars, 0xc4);
+RE_LAYOUT32(MISSILE_VARS, 0xc4);
 
 // ---- globals ---------------------------------------------------------------------------------
 RE_VAR(0x0064C4A8, SND_EMITTER[4], g_LaserEmitters);
@@ -160,20 +160,15 @@ RE_VAR(0x0064C4A8, SND_EMITTER[4], g_LaserEmitters);
 #define g_LaserEmitterCount  RE_GLOBAL(0x0064C460, u8)     // free slots on the stack
 RE_VAR(0x0064C5B8, ModelDef*[15], g_LaserModels);  // per projectile type
 #define g_LaserProbePhase    RE_GLOBAL(0x0064C5F4, u8)     // 0..2, spreads the hit tests
-#define g_PlayerHitCount     RE_GLOBAL(0x007041D8, s32)    // player 0 shots that hit (stats) [I]
-#define g_RenderFrameCount   RE_GLOBAL(0x00704FE4, u32)
-#define g_ListenerPos        RE_GLOBAL(0x00707A80, HalVec3) // camera position (Audio_UpdateListener)
-RE_VAR(0x00704070, void *, g_LightPalette);
+RE_VAR(0x00704070, void *, wpn_explo_colors);
 #define g_BombSpriteId       RE_GLOBAL(0x0064C5F8, u16)
-#define g_AudioDataStatic    RE_GLOBAL(0x007041CF, u8)     // g_audioDataStatic: no stats when set
 RE_VAR(0x0064C608, SND_EMITTER[4], g_MissileEmitters);
 #define g_MissileEmitterFree RE_ARRAY(0x0064C718, u8)
 #define g_MissileEmitterCount RE_GLOBAL(0x0064C600, u8)
 RE_VAR(0x00601CE0, const char*[15], g_ProjectileModelNames);  // per type: red_laser, ..., ph_torp
 #define g_MissileLod         RE_ARRAY(0x00601FB0, f32)     // {2, 0, 0.5, 0.5}
-RE_VAR(0x00704CC8, u32 *, g_ParticleColors);  // trail colour tables (+0x140...)
-#define g_ParticleColors_bytes RE_VIEW(u8 *, g_ParticleColors)
-#define g_CurrentLevel       RE_GLOBAL(0x00704264, u32)
+RE_VAR(0x00704CC8, u32 *, particle_colors);   // trail colour tables (+0x140...)
+#define g_ParticleColors_bytes RE_VIEW(u8 *, particle_colors)
 #define g_LaserLodPlayer     RE_ARRAY(0x00601D28, f32)     // {2, 4}
 #define g_LaserLodOther      RE_ARRAY(0x00601D20, f32)     // {0.7, 1.2}
 #define g_LaserWorldUp       RE_GLOBAL(0x00601D30, HalVec3) // (0, 1, 0)
@@ -195,18 +190,18 @@ RE_FUNC(0x00569100, u32, __fastcall, hal_SphereInView, (void* camera, HalMatrix*
 u16 __cdecl Weapon_FindTargetNear(ObjBody* src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));   // cv+0x290: craft type 0..8
 // wpn_missile.c helpers (decompiled)
-void __cdecl Missile_StopSound(MissileVars* v);
-void __cdecl Missile_PlaySound(MissileVars* v);
-void __cdecl Missile_UpdateSound(MissileVars* v, f32 dist, f32 dt);
-void __cdecl Missile_Steer(MissileVars* v, ObjBody* target, f32 dt);
-void __cdecl Missile_Turn(MissileVars* v, f32 dt);
-u8 __cdecl Missile_Split(MissileVars* v, f32 dt);
+void __cdecl Missile_StopSound(MISSILE_VARS* v);
+void __cdecl Missile_PlaySound(MISSILE_VARS* v);
+void __cdecl Missile_UpdateSound(MISSILE_VARS* v, f32 dist, f32 dt);
+void __cdecl Missile_Steer(MISSILE_VARS* v, ObjBody* target, f32 dt);
+void __cdecl Missile_Turn(MISSILE_VARS* v, f32 dt);
+u8 __cdecl Missile_Split(MISSILE_VARS* v, f32 dt);
 s32 __cdecl Missile_PickTarget(ObjFrame* frame, s32 max, f32 range, f32 coneDeg, u16* out);
 void __cdecl Missile_InitSlots(void);
 
 // ---- decompiled (src/weapons/weapons.c) ----------------------------------------------------
 s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data);
-void __cdecl Laser_Home(LaserVars* v, f32 dt);
+void __cdecl Laser_Home(LASER_VARS* v, f32 dt);
 s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId);
 s32 __cdecl Missile_Handler(GameObj* obj, s16 msg, void* data);

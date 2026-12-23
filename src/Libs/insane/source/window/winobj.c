@@ -15,7 +15,6 @@
 RE_VAR(0x006D0100, GuiWindow *[50], g_focusHistory);  // ring of the last activated windows
 RE_VAR_DEF(0x006D0100, 0xc8, GuiWindow *[50], g_focusHistory);
 #define g_focusHistoryPos RE_GLOBAL(0x006D01C8, s32)       // next slot
-#define g_pendingDestroy RE_GLOBAL(0x006D01CC, s32)
 
 // 0x63aac0: a 256 entry RGBA palette (starts 00 00 00 ff 00 00 6a ff): stored as the palette of every window bitmap
 // and installed for the screen when the desktop window is created.

@@ -10,8 +10,6 @@
 #include "bgfx_glue/modern.h"
 #endif
 
-#define g_halMaterials  RE_ARRAY(0x0079ae80, HalMaterial)   // [0x800]
-#define g_halDriverType RE_GLOBAL(0x00790830, u8)
 
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
@@ -49,8 +47,6 @@ RE_FUNC(0x005724B0, u16, __fastcall, d3dtex_CreateTexture,
         (u16 oldTex, u8** mip, u8* palette, u16 w, u16 h, u16 flags, u8 mipCount, u8 shift, u32* key, char* name));
 RE_FUNC(0x00572E40, void, __fastcall, d3dtex_GetSize, (u16 texIdx, u16* w, u16* h));
 RE_FUNC(0x00572E80, u8, __fastcall, d3dtex_FlagsEqual, (u16 texIdx, u16 flags));
-
-enum { HAL_DRIVER_GLIDE = 0, HAL_DRIVER_D3D = 1 };
 
 // 005696a0: backend texture system init (D3D: enumerate texture formats).
 void hal_TexInit(void)
@@ -146,8 +142,8 @@ u32 __fastcall hal_MaterialFree(u16 mat)
     if (flags == 0)
         return 0;
     g_halMaterials[mat].flags = 0;
-    if (flags & 1) {
-        for (u16 i = 0; i < 0x800; i++) {
+    if (flags & HALMATF_TEXTURED) {
+        for (u16 i = 0; i < HAL_MAX_MATERIALS; i++) {
             if (g_halMaterials[i].flags != 0 && g_halMaterials[i].texture == g_halMaterials[mat].texture)
                 return 1; // still shared
         }
@@ -160,7 +156,7 @@ RE_HOOK(0x005697E0, hal_MaterialFree);
 // 00569850: free every material except slot 0.
 u8 hal_MaterialFreeAll(void)
 {
-    for (u16 i = 1; i < 0x800; i++) {
+    for (u16 i = 1; i < HAL_MAX_MATERIALS; i++) {
         if (g_halMaterials[i].flags != 0)
             hal_MaterialFree(i);
     }
@@ -171,7 +167,7 @@ RE_HOOK(0x00569850, hal_MaterialFreeAll);
 // 00569880: texture size of a material; 0 if it has no texture.
 u8 __fastcall hal_MaterialGetTexSize(u16 mat, u16* outW, u16* outH)
 {
-    if (!(g_halMaterials[mat].flags & 1))
+    if (!(g_halMaterials[mat].flags & HALMATF_TEXTURED))
         return 0;
     hal_TexGetSize(g_halMaterials[mat].texture, outW, outH);
     return 1;
@@ -183,9 +179,9 @@ RE_HOOK(0x00569880, hal_MaterialGetTexSize);
 u32 __fastcall hal_MaterialCreateAuto(HalMaterial* tmpl, HalTexInfo* tex, u32 reset)
 {
     u32 idx = 0;
-    while (idx < 0x800 && g_halMaterials[idx].flags != 0)
+    while (idx < HAL_MAX_MATERIALS && g_halMaterials[idx].flags != 0)
         idx++;
-    if (idx != 0x800)
+    if (idx != HAL_MAX_MATERIALS)
         g_halMaterials[idx].texture = 0xffff;
     return hal_MaterialCreate(idx, tmpl, tex, (u8)reset, 0);
 }
@@ -210,7 +206,7 @@ RE_HOOK(0x00569B50, hal_TexRotatePalette);
 // backend fills in the rest. Returns 0 for untextured materials.
 u32 __fastcall hal_TexAnimBegin(u16 mat, HalTexLock* lock)
 {
-    if (!(g_halMaterials[mat].flags & 1))
+    if (!(g_halMaterials[mat].flags & HALMATF_TEXTURED))
         return 0;
     u16 tex = g_halMaterials[mat].texture;
     lock->matIdx = mat;
@@ -229,7 +225,7 @@ RE_HOOK(0x00569B90, hal_TexAnimBegin);
 // 00569d80: upload a converted frame and finish the lock; frees the frame if the HAL allocated it.
 u32 __fastcall hal_TexAnimUpload(HalTexLock* lock, u8* frame)
 {
-    if (!(g_halMaterials[lock->matIdx].flags & 1))
+    if (!(g_halMaterials[lock->matIdx].flags & HALMATF_TEXTURED))
         return 0;
     if (g_halDriverType == HAL_DRIVER_GLIDE)
         glide_TexUnlock(lock, frame);
@@ -248,7 +244,7 @@ RE_HOOK(0x00569D80, hal_TexAnimUpload);
 // 00569de0: palette index of a material's texture (0xffff if none).
 u16 __fastcall hal_TexGetPalette(u16 mat)
 {
-    if (g_halMaterials[mat].flags & 1) {
+    if (g_halMaterials[mat].flags & HALMATF_TEXTURED) {
         if (g_halDriverType == HAL_DRIVER_GLIDE)
             return glide_TexGetPaletteIdx(g_halMaterials[mat].texture);
         if (g_halDriverType == HAL_DRIVER_D3D)

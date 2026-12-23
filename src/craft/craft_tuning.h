@@ -85,7 +85,7 @@ static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning* t, bool s
 }
 
 // Start of every <craft>_Init: status, player, craft type, Craft_Reset, shields. With
-// g_ProgressFlags bit 0x40 [I] every craft gets 40 shields.
+// g_GameInfo.progressFlags bit 0x40 [I] every craft gets 40 shields.
 static inline CraftVars* Craft_InitBegin(s32* varsPlayer, s32 player, u16 status, u16 craftType, s32 shields)
 {
     CraftVars* cv = Player_Craft(player);
@@ -93,7 +93,7 @@ static inline CraftVars* Craft_InitBegin(s32* varsPlayer, s32 player, u16 status
     *varsPlayer = player;
     cv->craftType = craftType;
     Craft_Reset(cv);
-    cv->health = (f32)((g_ProgressFlags & CHEAT_BIT(CHEAT_LOW_HEALTH)) ? 40 : shields);
+    cv->health = (f32)((g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_LOW_HEALTH)) ? 40 : shields);
     cv->maxHealth = cv->health;
     return cv;
 }

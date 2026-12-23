@@ -34,7 +34,7 @@ but the older release 1.0: see `docs/versions.md`. Nor is `RE_N64`, the Nintendo
 | Some values are read before they are set, so they hold leftover garbage. Most of these cases never happen in play; where they do, the original can crash | set to 0 or empty | `RE_FIXES` |
 
 The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refresh`, `Intro_Run`, `Script_Compile`,
-`Script_CallFunction`, `Script_ReadCode`, `Symtab_GetValue`, `Clami_EvalOperator`, `ParseCommandLine_GetAppDescriptor`
+`Script_CallFunction`, `code_load`, `variable_getval`, `Clami_EvalOperator`, `ParseCommandLine_GetAppDescriptor`
 (sound card), `Secondary_Fire` (homing missile message), `Hud_ReticlePoints`, and the half-filled materials in
 `Bridge_LoadCraftIcons`, `Hangar_LoadShadows`, `Cutscene_UpdateMissiles` and `Glow_LoadTexture`.
 

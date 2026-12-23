@@ -5,7 +5,6 @@
 #include "dx_glue/d3d.h"
 
 RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
-#define g_hmapGridN    RE_GLOBAL(0x0072b574, u16)   // grid side (vertices per row), set by hmap_BuildGrid
 RE_VAR(0x0072B564, f32 *, g_hmapBufB);  // [n*n][4] r,g,b,a (0..255) per grid vertex
 RE_VAR(0x0072B56C, f32 *, g_hmapBufC);  // [n*n][3] x,y,z per grid vertex
 

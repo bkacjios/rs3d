@@ -45,8 +45,6 @@ RE_VAR_DEF(0x006CFC68, 0x4, ResourceVtbl *, g_textForeignRes);
 #define g_textTabWidth        RE_GLOBAL(0x00639C04, s32)
 #define g_textBuiltinFont     RE_ARRAY(0x00639C08, u8)    // glyph data, addressed by offset
 #define g_textBuiltinOffsets  RE_ARRAY(0x00639C0C, s32)   // [128] offsets from g_textBuiltinFont
-#define g_textForeignWidthCopy  RE_GLOBAL(0x0063A3B4, s32)
-#define g_textForeignHeightCopy RE_GLOBAL(0x0063A3B8, s32)
 RE_VAR(0x00639BD0, LecModule, g_textModule);
 RE_VAR(0x00639BE0, TextVtbl, g_textVtbl);
 

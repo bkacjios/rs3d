@@ -28,6 +28,19 @@ RE_VAR_DEF(0x006A62B0, 0x4, void *, g_dirtyParam);
 #define g_dirtyCount    RE_GLOBAL(0x006A62B4, s32)
 #define g_fettDirtyFlags RE_GLOBAL(0x006A62B8, u32)          // bits 30/31: dump the rects to a window
 RE_VAR(0x00708618, void* *, g_fettDebugSvc);  // VIRTHERC service of the shell
+#define k_strDirtyModulePub   RE_ARRAY(0x006196F4, char)   // "LECMODULE=swe_dirtyrect"
+#define k_strDirtyDebugPub    RE_ARRAY(0x0061970C, char)   // "DEBUG=swe_dirtyrect_debug"
+#define k_strDirtyDebugUnpub  RE_ARRAY(0x00619728, char)   // "DEBUG=swe_dirtyrect_debug"
+#define k_strDirtyModuleUnpub RE_ARRAY(0x00619744, char)   // "LECMODULE=swe_dirtyrect"
+#define k_strDirtyVirtherc    RE_ARRAY(0x0061975C, char)   // "VIRTHERC.dump_rects"
+#define k_strDirtyHeading     RE_ARRAY(0x00619770, char)   // "Dirty Rectangles\n"
+#define k_strDirtyRectFmt     RE_ARRAY(0x00619784, char)   // "   (%d,%d,%d,%d)\n"
+#define k_strDirtySourceFile  RE_ARRAY(0x00619798, char)   // "D:\\Scoundrel\\Code\\Fett\\source\\Dirty.c"
+#define k_strDirtyBadIndexFmt RE_ARRAY(0x006197C0, char)   // "%s, line %d: Error, invalid index"
+#define k_strDirtyName        RE_ARRAY(0x006197E4, char)   // "Dirty Rectangles"
+#define k_strDirtyFullName    RE_ARRAY(0x006197F8, char)   // "SWEET Dirty Rectangle System."
+#define k_strDirtyDescription RE_ARRAY(0x00619818, char)   // "This is the debugging interface for the SWEET dirty-rectangles module."
+#define k_strDirtyEmpty       RE_ARRAY(0x006A62BC, char)   // ""
 
 typedef void *(__cdecl * Fn0)(void);
 typedef void *(__cdecl * Fn1)(void *);
@@ -39,16 +52,16 @@ s32 __cdecl FettDirty_Register(LecShareHost *host, void *param)
 {
     g_dirtyHost = host;
     g_dirtyParam = param;
-    host->Publish(RE_ARRAY(0x006196F4, char), g_dirtyModule);
-    g_dirtyHost->Publish(RE_ARRAY(0x0061970C, char), g_dirtyDebugTable);
+    host->Publish(k_strDirtyModulePub, g_dirtyModule);
+    g_dirtyHost->Publish(k_strDirtyDebugPub, g_dirtyDebugTable);
     return 0;
 }
 RE_HOOK(0x00502EE0, FettDirty_Register);
 
 void __cdecl FettDirty_Unregister(void)   // 00502f21
 {
-    g_dirtyHost->Unpublish(RE_ARRAY(0x00619728, char));
-    g_dirtyHost->Unpublish(RE_ARRAY(0x00619744, char));
+    g_dirtyHost->Unpublish(k_strDirtyDebugUnpub);
+    g_dirtyHost->Unpublish(k_strDirtyModuleUnpub);
 }
 RE_HOOK(0x00502F21, FettDirty_Unregister);
 
@@ -56,7 +69,7 @@ RE_HOOK(0x00502F21, FettDirty_Unregister);
 s32 __cdecl FettDirty_Startup(void)
 {
     g_dirtyCount = 0;
-    g_dirtyVirtherc = (void **)g_dirtyHost->Acquire(RE_ARRAY(0x0061975C, char), g_dirtyParam);
+    g_dirtyVirtherc = (void **)g_dirtyHost->Acquire(k_strDirtyVirtherc, g_dirtyParam);
     return 0;
 }
 RE_HOOK(0x00502F47, FettDirty_Startup);
@@ -79,9 +92,9 @@ void __cdecl FettDirty_Flush(void *debugBitmap)
         a = ((Fn1)w[7])(a);
         ((Fn3)w[5])(0, 0, a);
         ((void (__cdecl *)(s32, s32))w[0])(0, 0);
-        ((Fn1)w[3])(RE_ARRAY(0x00619770, char));
+        ((Fn1)w[3])(k_strDirtyHeading);
         for (s32 i = 0; i < g_dirtyCount; i++) {
-            ((FnPrintf)g_fettDebugSvc[3])(RE_ARRAY(0x00619784, char), g_dirtyRects[i].x, g_dirtyRects[i].y,
+            ((FnPrintf)g_fettDebugSvc[3])(k_strDirtyRectFmt, g_dirtyRects[i].x, g_dirtyRects[i].y,
                                        g_dirtyRects[i].w, g_dirtyRects[i].h);
         }
     }
@@ -144,7 +157,7 @@ RE_HOOK(0x0050327E, FettDirty_GetCount);
 InsaneRect *__cdecl FettDirty_Get(s32 index)   // 00503288
 {
     if (index < 0 || g_dirtyCount <= index)
-        Insane_ErrorPrintf(RE_ARRAY(0x006197C0, char), RE_ARRAY(0x00619798, char), 0xf3);
+        Insane_ErrorPrintf(k_strDirtyBadIndexFmt, k_strDirtySourceFile, 0xf3);
     return &g_dirtyRects[index];
 }
 RE_HOOK(0x00503288, FettDirty_Get);
@@ -153,10 +166,10 @@ RE_HOOK(0x00503288, FettDirty_Get);
 char *__cdecl FettDirty_DebugDescribe(s32 what)
 {
     switch (what) {
-    case 0: return RE_ARRAY(0x006197E4, char);   // "Dirty Rectangles"
-    case 1: return RE_ARRAY(0x006197F8, char);
-    case 2: return RE_ARRAY(0x00619818, char);
-    default: return RE_ARRAY(0x006A62BC, char);  // ""
+    case 0: return k_strDirtyName;   // "Dirty Rectangles"
+    case 1: return k_strDirtyFullName;
+    case 2: return k_strDirtyDescription;
+    default: return k_strDirtyEmpty;  // ""
     }
 }
 RE_HOOK(0x005032C0, FettDirty_DebugDescribe);

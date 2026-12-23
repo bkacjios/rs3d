@@ -24,34 +24,13 @@ RE_FUNC(0x00568270, void, __fastcall, Mtx44_Perspective,
         (HalMatrix44* out, f32 fovDeg, f32 aspect, f32 zNear, f32 zFar));
 
 RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
-#define g_halFogStart      RE_GLOBAL(0x00743164, f32)
 RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
-#define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
-#define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
-#define g_halViewRecords   RE_ARRAY(0x0073dc00, HalViewRecord)
 typedef struct HalMatrix HalMatrix;
 RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);  // advanced in bytes here (0x40 per projection)
 #define g_halMatrixPoolCur_bytes RE_VIEW(u8 *, g_halMatrixPoolCur)
-#define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
-#define g_halFrameStamp    RE_GLOBAL(0x00790814, u32)
-#define g_halWidth         RE_GLOBAL(0x007907e0, s16)
-#define g_halHeight        RE_GLOBAL(0x007907e2, s16)
-#define g_halBorderTop     RE_GLOBAL(0x007907e4, s16)
-#define g_halModeHeight    RE_GLOBAL(0x007907e6, s16)
-#define g_halAspect        RE_GLOBAL(0x007907e8, f32)
-#define g_halClearEnable   RE_GLOBAL(0x0079081b, u8) // set by hal_SetBorderFlagA
-#define g_halClearDepth    RE_GLOBAL(0x0079081c, u8)
-#define g_halClearColour   RE_GLOBAL(0x0079081d, u8)
-#define g_halClearPending  RE_GLOBAL(0x006d0220, u8)
-#define g_halClipX0        RE_GLOBAL(0x00743170, s16)
-#define g_halClipY0        RE_GLOBAL(0x0074317a, s16)
-#define g_halClipX1        RE_GLOBAL(0x00743178, s16)
-#define g_halClipY1        RE_GLOBAL(0x0074818c, s16)
-#define g_halBitmapCount   RE_GLOBAL(0x0073dd00, u32)
 RE_VAR(0x007481A0, u8*[40], g_halBitmapDL);  // first DL block of every bitmap this frame
 RE_VAR(0x00796660, void*[0x600], g_halTransBuckets);
 #define g_halBitmapTrans   (&g_halTransBuckets[0x40])   // per view: 32 bucket heads for translucent bitmaps
-#define g_halBitmapNodeCnt RE_GLOBAL(0x007905d8, u32)
 RE_VAR(0x007905E0, HalBitmapNode[64], g_halBitmapNodes);
 RE_VAR_DEF(0x007905E0, 0x200, HalBitmapNode[64], g_halBitmapNodes);
 
@@ -75,12 +54,12 @@ static void NarrowBitmap(HalBitmap* bm, const HalView* view)
 {
     f32 left = 0.0f, right = 0.0f;
     bool any = false;
-    const u16* pos = (bm->flags & 0x10) ? (const u16*)bm->positions : NULL;
+    const u16* pos = (bm->flags & HALBMP_TILE_POS) ? (const u16*)bm->positions : NULL;
     for (u32 row = 0, i = 0; row < bm->rows; row++) {
         f32 x = 0.0f;
         for (u32 col = 0; col < bm->cols; col++, i++) {
             u16 w = 0, h = 0;
-            if (bm->tiles[i] == 0xffff)
+            if (bm->tiles[i] == HAL_MATERR)
                 continue;
             hal_MaterialGetTexSize(bm->tiles[i], &w, &h);
             x = pos ? (f32)(s16)pos[i * 2] : (f32)(col * w);
@@ -127,15 +106,15 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
     u8* dl = start;
     g_halDLEnd = blk->data + 0xfff;
     const u32 bf = bm->flags;
-    u32 rm = 0x90000;
-    if (!(bf & 4))
-        rm = 0xb0000;
-    if (!(bf & 8))
-        rm |= 0x40000;
-    if (bf & 0x20)
-        rm |= 0x8000;
-    rm |= bf & 0xfc00000;
-    g_halFogStart = (bf & 0xc) ? bm->fog : -1.0f;
+    u32 rm = HALOBJ_NOFOG | HALOBJ_FIXEDDEPTH;
+    if (!(bf & HALBMP_DEPTH_TEST))
+        rm = HALOBJ_NOFOG | HALOBJ_NOZTEST | HALOBJ_FIXEDDEPTH;
+    if (!(bf & HALBMP_DEPTH_WRITE))
+        rm |= HALOBJ_NOZWRITE;
+    if (bf & HALBMP_POINT_FILTER)
+        rm |= HALOBJ_POINTFILTER;
+    rm |= bf & HALBMP_QUALITY_MASK;
+    g_halFogStart = (bf & (HALBMP_DEPTH_TEST | HALBMP_DEPTH_WRITE)) ? bm->fog : -1.0f;
 
     dl = hal_EmitRenderMode(dl, rm, view);
     dl = Reserve(dl, 4);
@@ -149,15 +128,15 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
 
     const int originX = (int)((f32)view->centerX + bm->x);
     const int originY = (int)((f32)view->centerY + bm->y);
-    const bool freePos = (bf & 0x10) != 0;
-    const bool trans = (bf & 1) != 0;
+    const bool freePos = (bf & HALBMP_TILE_POS) != 0;
+    const bool trans = (bf & HALBMP_TRANSLUCENT) != 0;
     u32 tileW = 0, tileH = 0; // [esp+0x10], [esp+0x14]
     f32 u1 = 0, v1 = 0;       // right/bottom texture coordinate
 
     if (!freePos) {
         // size and texture coordinates come from the first non-empty tile
         u32 i = 0;
-        while (bm->tiles[i] == 0xffff)
+        while (bm->tiles[i] == HAL_MATERR)
             i++;
         hal_MaterialGetTexSize(bm->tiles[i], (u16*)&tileW, (u16*)&tileH);
         const u32 w = tileW & 0xffff, h = tileH & 0xffff;
@@ -173,7 +152,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
     } else {
         // translucent bitmaps are bucketed by fog value (0..0x1f) and drawn with the 3D translucents
         u32 b = 0;
-        if (bf & 0xc) {
+        if (bf & (HALBMP_DEPTH_TEST | HALBMP_DEPTH_WRITE)) {
             b = (u32)(int)(bm->fog * 256.0f * (1.0f / 1024.0f));
             if (b >= 0x20)
                 b = 0x1f;
@@ -186,7 +165,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
         node->dl = start;
     }
 
-    u32 prevMat = 0xffff;
+    u32 prevMat = HAL_MATERR;
     u32 idx = 0;
     int y = originY;
     const u16* posIt = NULL;
@@ -196,7 +175,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
             posIt = (const u16*)(bm->positions + idx * 2);
         for (u32 col = 0; col < bm->cols; col++) {
             u16 mat = bm->tiles[idx];
-            if (mat != 0xffff) {
+            if (mat != HAL_MATERR) {
                 if (mat != prevMat) {
                     dl = trans ? hal_EmitTransMaterial(dl, mat, rm, 0) : hal_EmitOpaqueMaterial(dl, mat, rm, 0);
                     prevMat = mat;
@@ -233,7 +212,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
                 PutF(dl, 0x18, 0.0f);
                 PutF(dl, 0x1c, u1);
                 PutF(dl, 0x20, v1);
-                if (bf & 2)
+                if (bf & HALBMP_OWN_COLOUR)
                     memcpy(dl + 0x24, bm->rgba, 4);
                 else
                     memset(dl + 0x24, 0xff, 4);
@@ -286,16 +265,16 @@ u8 __fastcall hal_RenderView(HalView* view)
     u8* dl = blk->data;
 #ifdef RE_FIXES
     // The only entry of the list taken without the check the others make: a full list was written one past its end.
-    if (g_halSolidCount >= HAL_MAX_SOLID_LISTS)
+    if (hal_solidlist_num >= MAX_SOLID_LISTS)
         hal_AssertFail("hal_solidlist_num<MAX_SOLID_LISTS", "hal_view.c", __LINE__);
 #endif
-    HalSolidEntry* e = &g_halSolidList[g_halSolidCount];
+    HalSolidEntry* e = &g_halSolidList[hal_solidlist_num];
     e->dl = dl;
     e->modelView = NULL;
     e->viewToModel = NULL;
     g_halDLEnd = blk->data + 0xfff;
-    g_halViewRecords[g_halViewIndex].firstSolid = g_halSolidCount;
-    g_halSolidCount++;
+    g_halViewRecords[g_halViewIndex].firstSolid = hal_solidlist_num;
+    hal_solidlist_num++;
 
     dl = Reserve(dl, 4);
     dl[0] = DLOP_BEGIN_VIEW;
@@ -364,7 +343,7 @@ u8 __fastcall hal_RenderView(HalView* view)
 #endif
     if (view->root)
         ok = hal_DrawNodeList(view->root, &view->matrix, NULL, view);
-    g_halViewRecords[g_halViewIndex].endSolid = g_halSolidCount;
+    g_halViewRecords[g_halViewIndex].endSolid = hal_solidlist_num;
     hal_DrawBitmapList(view->backBitmaps, view, 0);
     hal_DrawBitmapList(view->bitmaps, view, 1);
     g_halViewIndex++;

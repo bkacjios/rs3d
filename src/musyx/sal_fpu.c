@@ -94,7 +94,6 @@ RE_VAR_DEF(0x006E1B84, 0x4, float *, g_salFpuDryBus);
 #define g_salFpuPrevL        RE_GLOBAL(0x006E1B88, float)           // the bus's last frame before MixVoiceAdd
 #define g_salFpuPrevR        RE_GLOBAL(0x006E1B8C, float)
 #define g_salFpuFlags        RE_GLOBAL(0x006E1B90, uint8_t)         // bit 0: interpolation allowed
-#define g_salFpuReverbOn     RE_GLOBAL(0x006E1B91, uint8_t)         // bit 0: aux bus and reverb in use (never set)
 
 static inline int32_t Clamp16(int32_t v) { return v > 0x7fff ? 0x7fff : v < -0x8000 ? -0x8000 : v; }
 

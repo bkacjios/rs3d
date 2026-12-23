@@ -18,7 +18,6 @@
 typedef long double x87;
 
 #define g_degToRad     RE_GLOBAL(0x005e2e64, f32)
-#define g_degToRadHalf RE_GLOBAL(0x005e2e68, f32)
 #define g_two          RE_GLOBAL(0x005e2e6c, f32)
 
 #ifdef __i386__
@@ -497,9 +496,6 @@ RE_HOOK(0x005690D0, hal_MtxMulQuat);
 // Cached cot(fov/2) used by the projection (006d01d0 = fov key, 006d01d4 = cot value).
 #define g_cotFovKey RE_GLOBAL(0x006d01d0, f32)
 #define g_cotFovVal RE_GLOBAL(0x006d01d4, f32)
-#define g_halWidth        RE_GLOBAL(0x007907e0, s16)
-#define g_halModeHeight   RE_GLOBAL(0x007907e6, s16)
-#define g_halAspect       RE_GLOBAL(0x007907e8, f32)
 
 static x87 CotHalfFov(f32 fovDeg)
 {

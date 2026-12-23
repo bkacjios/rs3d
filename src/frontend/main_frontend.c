@@ -5,9 +5,6 @@
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
-#define g_SavedCheatFlags RE_GLOBAL(0x00704948, u32)
-#define g_HighestLevel    RE_GLOBAL(0x0070495F, u8)
-#define g_LevelDefaultCraft RE_ARRAY(0x005F8498, u32)    // [19] craft a level normally uses
 
 RE_FUNC(0x00584570, u8, __cdecl, gsys_GetMemoryModel, (void));
 RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
@@ -89,15 +86,15 @@ RE_HOOK(0x0043C1D9, Demo_NextIndex);
 // cheats add craft, some levels restrict the set.
 static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
 {
-    if (level == 10) m &= ~(CRAFTBIT_VWING | CRAFTBIT_SPEEDER);
+    if (level == LEVEL_TALORAAN) m &= ~(CRAFTBIT_VWING | CRAFTBIT_SPEEDER);
 #ifdef RE_V10
-    if (level == 0x11) m &= CRAFTBIT_XWING;
+    if (level == LEVEL_BONUS_2) m &= CRAFTBIT_XWING;
 #else
-    if (level == 0x11) m &= CRAFTBIT_XWING | CRAFTBIT_NABOO;
+    if (level == LEVEL_BONUS_2) m &= CRAFTBIT_XWING | CRAFTBIT_NABOO;
 #endif
-    if (level == 8) m &= CRAFTBIT_XWING | CRAFTBIT_YWING;
-    if (level == 3 || level == 6 || level == 0xb || level == 0x12) m &= CRAFTBIT_SPEEDER;
-    if (level == 0x10) m &= CRAFTBIT_T16;
+    if (level == LEVEL_KESSEL_1) m &= CRAFTBIT_XWING | CRAFTBIT_YWING;
+    if (level == LEVEL_CORELLIA || level == LEVEL_CONSTRUCTION_YARDS || level == LEVEL_FEST || level == LEVEL_BONUS_3) m &= CRAFTBIT_SPEEDER;
+    if (level == LEVEL_BONUS_1) m &= CRAFTBIT_T16;
     return m;
 }
 
@@ -137,10 +134,10 @@ RE_HOOK(0x0043D04A, Level_GetCraftMaskBasic);
 u32 __cdecl Frontend_LevelToChapter(u8 level)
 {
     switch (level) {
-        case 0: return 0;
-        case 5: return 1;
-        case 10: return 2;
-        case 15: return 3;
+        case LEVEL_MOS_EISLEY: return 0;
+        case LEVEL_JADE_MOON: return 1;
+        case LEVEL_TALORAAN: return 2;
+        case LEVEL_CALAMARI: return 3;
     }
     return 0xff;
 }
@@ -154,23 +151,23 @@ u32 __cdecl Craft_GetSecondaryWeapon(s8 level, s8 craft, u32 player)
 {
     s8 weapon = -1;
     switch (craft) {
-        case 0: weapon = 5; break;
-        case 1: weapon = 4; break;
-        case 2: weapon = 2; break;
-        case 3: weapon = 7; break;
-        case 4: weapon = 6; break;
-        case 5: weapon = 8; break;
-        case 6: weapon = -1; break;
-        case 7: weapon = -1; break;
-        case 8: weapon = 8; break;
+        case CRAFT_XWING: weapon = SECONDARY_TORPEDO; break;
+        case CRAFT_YWING: weapon = SECONDARY_BOMB; break;
+        case CRAFT_AWING: weapon = SECONDARY_MISSILE; break;
+        case CRAFT_VWING: weapon = SECONDARY_CLUSTER; break;
+        case CRAFT_SPEEDER: weapon = SECONDARY_TOW_CABLE; break;
+        case CRAFT_FALCON: weapon = SECONDARY_HOMING_TORPEDO; break;
+        case CRAFT_TIE: weapon = -1; break;
+        case CRAFT_T16: weapon = -1; break;
+        case CRAFT_NABOO: weapon = SECONDARY_HOMING_TORPEDO; break;
     }
-    if (level == 8 && craft == 0)
-        weapon = 1;
+    if (level == LEVEL_KESSEL_1 && craft == CRAFT_XWING)
+        weapon = SECONDARY_CHARGED;
     const u32* flags = (const u32*)RE_ADDR(0x0070423C);
     u32 f = flags[player & 0xff];
-    if (weapon == 2 && (f & CTRLF_SEEKER_MISSILES)) weapon = 3;
-    if (weapon == 5 && (f & CTRLF_SEEKER_TORPEDOES)) weapon = 8;
-    if (weapon == 7 && (f & CTRLF_SEEKER_CLUSTER)) weapon = 9;
+    if (weapon == SECONDARY_MISSILE && (f & CTRLF_SEEKER_MISSILES)) weapon = SECONDARY_HOMING_MISSILE;
+    if (weapon == SECONDARY_TORPEDO && (f & CTRLF_SEEKER_TORPEDOES)) weapon = SECONDARY_HOMING_TORPEDO;
+    if (weapon == SECONDARY_CLUSTER && (f & CTRLF_SEEKER_CLUSTER)) weapon = SECONDARY_HOMING_CLUSTER;
     return (u32)(u8)weapon;
 }
 RE_HOOK(0x0043D1BD, Craft_GetSecondaryWeapon);
@@ -227,25 +224,14 @@ void __cdecl Input_ClearMenuKeys(void);     // queue.c
 RE_FUNC(0x004DA1DB, void, __cdecl, Shell_CopyDisplayConfig, (AppDescriptor* dst, AppDescriptor src));
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
 
-#define g_FrontendState     RE_GLOBAL(0x00647CE4, u16)
-#define g_FrontendActive    RE_GLOBAL(0x007041E0, u8)
 RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 RE_VAR(0x00647C98, AppDescriptor, g_SavedAppDescriptor);    // copy taken on entry, restored on exit
 RE_VAR_DEF(0x00647C98, 0x4c, AppDescriptor, g_SavedAppDescriptor);
 RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);       // the shell loop's own
 RE_VAR_DEF(0x00703580, 0x4c, AppDescriptor, g_ShellDescriptor);
-#define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
-#define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
 #define g_Unk704963         RE_GLOBAL(0x00704963, u8)    // only ever set to 0
-#define g_ShellQuitState    RE_GLOBAL(0x00653004, u8)
-#define g_ShellResult       RE_GLOBAL(0x00605464, u16)
-#define g_MissionResult     RE_GLOBAL(0x00704944, u8)
-#define g_HighScoreRank         RE_GLOBAL(0x00704254, u8)
-#define g_NabooKey         RE_GLOBAL(0x00704258, u32)   // key of the Naboo starfighter (koelsch): the code typed after cheat 4 in 1.0, 0 since
-#define g_VsyncSetting      RE_GLOBAL(0x00703604, u32)       // g_Settings.vsync
 RE_VAR(0x00704CD8, VideoDeviceList *, g_VideoDeviceList);
 #define g_DemoLevelTable    RE_ARRAY(0x005F1020, u8)         // level of each attract demo
-#define g_FrontendResGroup  RE_GLOBAL(0x007051F0, int)
 typedef struct ScreenMode {
     u16 width, height;      // +0x00
     u16 borderTop, borderBottom;    // +0x04 AppHalConfig
@@ -374,7 +360,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
 #endif
         gsys_ChangeMode(&g_AppDescriptor.video, &g_AppDescriptor.hal, &g_AppDescriptor.sound);
         SongMgr_Stub0(1);
-        g_FrontendResGroup = gsys_RegisterResource("data");
+        g_LevelResGroup = gsys_RegisterResource("data");
 #ifndef RE_V10
         gsys_RegisterResource("data2");
 #endif
@@ -400,8 +386,8 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             if (!Frontend_SelectLevel(&info->level, 0)) {
                 g_FrontendState = 2;
                 g_ShellQuitState = 2;
-            } else if (info->level == 0x10) {
-                g_GameInfo.craft = 7;
+            } else if (info->level == LEVEL_BONUS_1) {
+                g_GameInfo.craft = CRAFT_T16;
                 g_FrontendState = (Frontend_LevelToChapter(info->level) == 0xff) ? 0xe : 7;
             } else {
                 g_FrontendState = 0;
@@ -466,7 +452,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             arg = 0;
             break;
         case 4:     // mission results
-            Tally_Run(0, (void*)RE_ADDR(0x007041D0), info->level, (u8)arg);
+            Tally_Run(0, &g_MissionSeconds, info->level, (u8)arg);
             g_FrontendState = 0xf;
             break;
         case 5:     // debug: difficulty
@@ -509,7 +495,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         case 0xc:   // title screen after a game over
             Title_Run(0, 6);
             g_HighScoreRank = 0;
-            if (g_MissionResult == 3) {
+            if (g_MissionResult == MISSION_RESULT_GAME_OVER) {
                 g_GameOverShown = 0;
                 PC_StartShell();
             }
@@ -528,7 +514,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         hal_BackendEndScene();
         Audio_Shutdown();
         TextRes_Free();
-        gsys_UnregisterResource(g_FrontendResGroup);
+        gsys_UnregisterResource(g_LevelResGroup);
 #ifndef RE_V10
         gsys_UnregisterResource(-1);
 #endif
@@ -659,7 +645,6 @@ RE_HOOK(0x0043CB2D, Frontend_DebugMenu);
 
 RE_FUNC(0x0056A0F0, u32, __fastcall, hal_GetFrameTiming, (HalFrameTiming* out));
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
-#define g_RenderFrameCount RE_GLOBAL(0x00704FE4, u32)
 
 // 0043d4fb: frame time from the flip time, rounded to a whole number of refresh periods (field
 // +0x1c of the timing record), counted in g_RenderFrameCount and clamped to 1/60 .. 1/6 s

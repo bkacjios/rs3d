@@ -22,19 +22,6 @@ RE_VAR(0x00708634, void* *, g_mouseSvc);  // [2] set hot spot
 
 RE_VAR(0x006AE6A4, void *, g_viewPicture);
 RE_VAR_DEF(0x006AE6A4, 0x4, void *, g_viewPicture);
-#define g_viewScriptA RE_GLOBAL(0x006AE6A8, s32)
-#define g_viewScriptB RE_GLOBAL(0x006AE6AC, s32)
-#define g_viewScriptC RE_GLOBAL(0x006AE6B0, s32)
-#define g_subViewCount RE_GLOBAL(0x006AE6B4, s32)
-#define g_subScriptA RE_ARRAY(0x006AE6B8, s32)
-#define g_subScriptB RE_ARRAY(0x006AE6E0, s32)
-#define g_subScriptC RE_ARRAY(0x006AE708, s32)
-#define g_viewDir RE_ARRAY(0x006AEC38, char)
-#define g_viewName RE_ARRAY(0x006AED00, char)
-#define g_baseDir RE_ARRAY(0x006AE748, char)
-#define g_baseName RE_ARRAY(0x006AE810, char)
-#define g_trailDir RE_ARRAY(0x006AE850, char)
-#define g_trailName RE_ARRAY(0x006AE918, char)
 #define g_lineBuf RE_ARRAY(0x006AE960, char)
 
 RE_VAR(0x006AE690, InsaneBitmap *, g_cursorBmp);

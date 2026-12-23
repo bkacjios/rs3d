@@ -20,8 +20,6 @@ RE_FUNC(0x004F9B1F, void, __cdecl, FettRadio_Fn4f9b1f, (FettObject * obj));
 #define MAPNODE_FIRST g_mapNodeList.first   // list head's successor
 #define MAPNODE_END ((LecNode *)&g_mapNodeList.last)
 #define NAVMAP_LIST ((LecNode *)&g_navmapList)
-#define g_mapNodeCount RE_GLOBAL(0x0066C564, s32)
-#define g_navMapCount RE_GLOBAL(0x0066C330, s32)
 
 // 004f5cdc
 s32 __cdecl FettMapNode_Create(FettObject **out)
@@ -30,17 +28,17 @@ s32 __cdecl FettMapNode_Create(FettObject **out)
     if (r != 0)
         return r;
     FettMapNode *self = (FettMapNode *)*out;
-    self->labelColor = RE_GLOBAL(0x0061307C, s32);
-    self->lineColor = RE_GLOBAL(0x00613084, s32);
-    self->nodeColor = RE_GLOBAL(0x00613080, s32);
+    self->labelColor = g_mapNodeLabelColor;
+    self->lineColor = g_mapNodeLineColor;
+    self->nodeColor = g_mapNodeNodeColor;
     self->radius = 3;
     Crt_Strcpy(self->title, "Node");
     LecList_Insert(&self->mapLink, MAPNODE_LIST, 0);
-    self->labelX = RE_GLOBAL(0x0066C6A4, s32);
-    self->labelY = RE_GLOBAL(0x0066C6A8, s32);
-    if (RE_GLOBAL(0x0066C6A0, s32) == 1)
+    self->labelX = g_mapNodeLabelX;
+    self->labelY = g_mapNodeLabelY;
+    if (g_mapNodeJustify == 1)
         self->options |= 2;
-    else if (RE_GLOBAL(0x0066C6A0, s32) == 2)
+    else if (g_mapNodeJustify == 2)
         self->options |= 1;
     g_mapNodeCount++;
     return 0;

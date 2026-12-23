@@ -23,6 +23,9 @@ RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 t
 #define F_DISABLED 0x100
 #define F_LOCKED   0x2000
 #define F_HOVER    0x8000
+#define g_objFindResult       RE_ARRAY(0x00659680, char)   // text about the last obj_ObjectFind: the name not found, or the string below
+#define k_strFoundObject      RE_ARRAY(0x0060E800, char)   // "FOUND OBJECT!!!"
+#define k_strUnfoundObjectFmt RE_ARRAY(0x0060E810, char)   // "(object.c::obj_ObjectFind) -- Unfound object: %s"
 
 typedef void(__cdecl * ObjSlotFn)(FettObject *);
 
@@ -32,13 +35,13 @@ FettObject *__cdecl obj_ObjectFind(const char *name)
 {
     for (FettObject *o = OBJ_FIRST; o != OBJ_END; o = OBJ_NEXT(o)) {
         if (strcmp(name, o->name) == 0) {
-            Crt_Strcpy(RE_ARRAY(0x00659680, char), RE_ARRAY(0x0060E800, char));
+            Crt_Strcpy(g_objFindResult, k_strFoundObject);
             return o;
         }
     }
     if (g_objLastSetNull != NULL)
-        Insane_ErrorPrintf(RE_ARRAY(0x0060E810, char), name);
-    Crt_Strcpy(RE_ARRAY(0x00659680, char), name);
+        Insane_ErrorPrintf(k_strUnfoundObjectFmt, name);
+    Crt_Strcpy(g_objFindResult, name);
     return 0;
 }
 RE_HOOK(0x004EF02A, obj_ObjectFind);
