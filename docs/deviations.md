@@ -44,6 +44,8 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 - **Leftover values that are never used** get a fixed value instead of garbage, for example in `MemDebug_Realloc`,
   `Rle_GetByte`, `AnimFrame` init, `FettAnim_Draw`, `Game_GetSetting`, the World Devastator and the clippers. The game behaves
   the same.
+- **A script error past column 103** (`Script_ReportError`): the original writes the `^` under the error beyond its line buffer,
+  over its own return address, and can crash. Here that write is left out. The game's own scripts have no such error.
 - **Dead code** that the original compiled but could never run is written out as normal code. No effect in the game.
 
 ## New features (`RE_ENHANCEMENTS`)
