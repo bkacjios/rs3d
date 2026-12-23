@@ -88,7 +88,7 @@ is compiled and lists the functions whose machine code differs. There should be 
 
 ### Mac with an Apple chip
 
-Not yet run on a Mac: so far it is only known to compile and link for one. On the Mac, with Apple's Command Line Tools
+Not yet played on a Mac: GitHub's machines compile it and start it without the game's data (`.github/workflows/macos.yml`). On the Mac, with Apple's Command Line Tools
 (`xcode-select --install`), CMake, Ninja and `python3 -m pip install pefile`:
 
 ```sh

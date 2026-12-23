@@ -10,8 +10,13 @@ if(RE_64)
     if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")   # on a Mac long double is that already
         target_compile_options(rogue_re PRIVATE -mlong-double-64)
     endif()
-    target_compile_options(rogue_re PRIVATE -fPIE -fms-extensions -ffp-contract=off -fsigned-char -fwrapv-pointer
-        -fno-delete-null-pointer-checks $<$<C_COMPILER_ID:Clang>:-Wno-unknown-attributes> -Wno-ignored-attributes -Wno-attributes)
+    target_compile_options(rogue_re PRIVATE -fPIE -fms-extensions -ffp-contract=off -fsigned-char
+        -fno-delete-null-pointer-checks $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-unknown-attributes> -Wno-ignored-attributes -Wno-attributes)
+    include(CheckCCompilerFlag)   # where it is unknown, -fwrapv is for pointers too
+    check_c_compiler_flag(-fwrapv-pointer RE_HAS_WRAPV_POINTER)
+    if(RE_HAS_WRAPV_POINTER)
+        target_compile_options(rogue_re PRIVATE -fwrapv-pointer)
+    endif()
     set_source_files_properties(src/re/libs64.c PROPERTIES INCLUDE_DIRECTORIES ${RE_JPEG_DIR})
     target_compile_definitions(re_third_party PRIVATE RE_64)
     set(host_options "")

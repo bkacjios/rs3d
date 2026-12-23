@@ -73,10 +73,11 @@ if(WIN32)
     target_link_libraries(re_bgfx PUBLIC gdi32 user32 psapi ole32 windowscodecs dxguid uuid)
 elseif(APPLE)
     target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_METAL=1 BGFX_CONFIG_RENDERER_OPENGL=0
-        BGFX_CONFIG_RENDERER_VULKAN=0 BGFX_CONFIG_RENDERER_WEBGPU=0)
+        BGFX_CONFIG_RENDERER_VULKAN=0 BGFX_CONFIG_RENDERER_WEBGPU=0
+        BGFX_CONFIG_VIDEO=0)   # its video decoder is not used, and is Objective-C++
     target_compile_options(re_bgfx PRIVATE -fblocks)
     target_include_directories(re_bgfx PRIVATE ${RE_BX_DIR}/include/compat/osx ${RE_BGFX_DIR}/3rdparty/metal-cpp)
-    foreach(framework Cocoa IOKit QuartzCore Metal MetalKit VideoToolbox CoreMedia CoreVideo)
+    foreach(framework Cocoa IOKit QuartzCore Metal MetalKit)
         target_link_libraries(re_bgfx PUBLIC "-framework ${framework}")
     endforeach()
 else()
