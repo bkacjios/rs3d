@@ -46,12 +46,33 @@ static const char* const kFiles[] = {"BUNDLE.000", "BUNDLE.001", "BUNDLE.002", "
 static char s_dir[PATH_SIZE - 64];      // the folder that was found
 static char s_why[PATH_SIZE + 200];     // why the last one was not it
 
+// The Linux message boxes are as wide as the longest line. Folders, on lines of their own, stay whole.
+static void Wrap(char* text)
+{
+    enum { WIDTH = 56 };
+    for (char* line = text; *line;) {
+        const size_t length = strcspn(line, "\n");
+        char* end = line + length;
+        if (length > WIDTH && line[0] != '/' && line[1] != ':') {
+            char* space = line + WIDTH;
+            while (space > line && *space != ' ')
+                space--;
+            if (space > line) {
+                *space = '\n';
+                end = space;
+            }
+        }
+        line = *end ? end + 1 : end;
+    }
+}
+
 static void Say(const char* format, ...)
 {
     va_list args;
     va_start(args, format);
     vsnprintf(s_why, sizeof s_why, format, args);
     va_end(args);
+    Wrap(s_why);
 }
 
 // ---- paths: '/' everywhere, which Windows takes too ----
@@ -447,6 +468,7 @@ static int Ask(void)
     int ok = 0;
     Say("This is an unofficial version of the game's program. It needs the original game (GOG, Steam, or CD with update 1.2) and "
         "did not find it.\n\nChoose the folder it is in: the one with ROGUE SQUADRON.EXE.");
+    fprintf(stderr, "%s\n", s_why);                      // for a terminal without a screen
     while (video && !ok) {
         static const SDL_MessageBoxButtonData buttons[] = {
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Choose folder"}};
@@ -462,8 +484,8 @@ static int Ask(void)
             SDL_Delay(10);
         }
         if (choice.failed) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, TITLE, "This system has no dialog to choose a folder with. Put this program "
-                                     "into the game's folder and start it there.", NULL);
+            Say("This system has no dialog to choose a folder with. Put this program into the game's folder and start it there.");
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, TITLE, s_why, NULL);
             break;
         }
         if (choice.dir[0])

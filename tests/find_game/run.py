@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Does the program without the original's data find the game (src/sdl/find_game.c)? Made-up home folders, no windows.
+"""Does the program without the original's data find the game (src/sdl/find_game.c)? Made-up home folders. There is no
+screen for the program, so it cannot open a window; its messages come on stderr, and no line of them may be long.
 run.py [wine]    needs build-public-appimage, or with "wine" build-public-exe, and ../work/game/original.exe"""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -39,7 +40,7 @@ def game(where, exe="ROGUE SQUADRON.EXE", lower=False, leave=None, content=None)
 
 def run(name, want, home, cwd=None, **env):
     global bad
-    e = {k: v for k, v in os.environ.items() if k not in ("RE_GAME_DIR", "APPIMAGE", "WINEPREFIX", "XDG_DATA_HOME")}
+    e = {k: v for k, v in os.environ.items() if k not in ("RE_GAME_DIR", "APPIMAGE", "WINEPREFIX", "XDG_DATA_HOME", "DISPLAY", "WAYLAND_DISPLAY")}
     e.update(HOME=str(home), SDL_VIDEO_DRIVER="none", WINEDEBUG="-all", **{k: str(v) for k, v in env.items()})
     r = subprocess.run((["wine"] if WINE else []) + [prog], cwd=cwd or home, env=e, capture_output=True, encoding="utf-8", errors="replace")
     line = (r.stdout.strip().splitlines() or ["?"])[-1].split("|")
@@ -52,6 +53,9 @@ def run(name, want, home, cwd=None, **env):
     if ok and want is not None and not WINE and "RE_GAME_DIR" not in env:    # plays in its own folder, with links
         own = home / ".local/share/rogue-squadron-re"
         ok = os.path.realpath(line[1].rstrip("/")) == str(own.resolve()) and all((own / f.split("/")[0]).exists() for f in FILES) and (own / "PlayerProfiles").is_dir()
+    if want is None and "RE_GAME_DIR" not in env:
+        text = [s for s in r.stderr.splitlines() if "unofficial version" in s or "Choose the folder" in s]
+        ok = ok and len(text) == 2 and max(map(len, r.stderr.splitlines())) <= 60
     print("ok  " if ok else "BAD ", name, "" if ok else "\n     wanted %s\n     %s\n     %s" % (want, line, r.stderr.strip()))
     bad += not ok
     return ok
@@ -102,6 +106,7 @@ def wine():
     h = home("home"); prefix = TMP / "prefix"
     e = dict(WINEPREFIX=prefix, WINEDLLOVERRIDES="mscoree,mshtml,winemenubuilder.exe=")
     env = {**os.environ, "WINEDEBUG": "-all", **{k: str(v) for k, v in e.items()}}
+    for k in ("DISPLAY", "WAYLAND_DISPLAY"): env.pop(k, None)
     subprocess.run(["wine", "wineboot", "-i"], env=env, check=True, capture_output=True)
     add = lambda key, value, text, *more: subprocess.run(["wine", "reg", "add", key, "/v", value, "/d", str(text), "/f", *more], env=env, check=True, capture_output=True)
     z = lambda p: "Z:" + str(p).replace("/", "\\")
