@@ -77,6 +77,8 @@ option(RE_SDL "SDL3 in place of the old Windows interfaces (in progress)" ${RE_S
 option(RE_MODERN_RENDERER "renderer on Direct3D 11/12, OpenGL and Vulkan (in progress)" ${RE_SDL})
 #   RE_EDITOR  with RE_MODERN_RENDERER (Windows and Linux): the level editor (src/editor), started with -editor. Dear ImGui over bgfx.
 option(RE_EDITOR "the level editor (-editor)" OFF)
+#   RE_EDITOR_START  the program is the editor: it starts in it without -editor, and is the game with -game.
+option(RE_EDITOR_START "with RE_EDITOR: start in the editor" OFF)
 #   RE_APPIMAGE  Linux only: packs the program as an AppImage, for the Steam Deck for example. With the game's data from
 #             RE_APPIMAGE_GAME_DIR; if that is empty, the AppImage looks for the data in the folder it is in.
 option(RE_APPIMAGE "pack the Linux build as an AppImage" OFF)
@@ -104,6 +106,12 @@ if(NOT RE_SDL)
 endif()
 if(RE_EDITOR AND NOT (RE_MODERN_RENDERER AND RE_ENHANCEMENTS))
     message(FATAL_ERROR "RE_EDITOR needs RE_MODERN_RENDERER and RE_ENHANCEMENTS")
+endif()
+if(RE_EDITOR_START)
+    if(NOT RE_EDITOR)
+        message(FATAL_ERROR "RE_EDITOR_START needs RE_EDITOR")
+    endif()
+    set_property(SOURCE src/editor/editor.c APPEND PROPERTY COMPILE_DEFINITIONS RE_EDITOR_START)
 endif()
 if(NOT RE_EDITOR)
     list(FILTER RE_SOURCES EXCLUDE REGEX "/src/editor/")

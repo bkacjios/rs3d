@@ -129,6 +129,7 @@ sound and X11 libraries, the 32-bit ones for the i686 version. Settings and save
 | `RE_SDL` | OFF | SDL3 in place of the old Windows interfaces, settings in an INI file (standalone only) |
 | `RE_EMBED_DATA` | OFF | the game's data inside the EXE: one file that is the whole game |
 | `RE_EDITOR` | OFF | the [level editor](editor.md) |
+| `RE_EDITOR_START` | OFF | with `RE_EDITOR`: the program starts in the editor, without `-editor` |
 | `RE_V10` | OFF | the code of the first release, 1.0, where it differs from 1.2; see [Versions](versions.md) |
 | `RE_N64` | OFF | the Nintendo 64 release's game code where it differs from the PC; see [Nintendo 64](n64.md) |
 

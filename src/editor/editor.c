@@ -80,17 +80,37 @@ void ed_SetStatus(const char* fmt, ...)
     re_Log("editor: %s\n", s_ed.status);
 }
 
+#ifdef RE_EDITOR_START
+static int HasWord(const char* cmd, const char* word)
+{
+    const size_t n = strlen(word);
+    for (const char* p = cmd; (p = strstr(p, word)) != NULL; p += n)
+        if ((p == cmd || p[-1] == ' ') && (p[n] == 0 || p[n] == ' '))
+            return 1;
+    return 0;
+}
+#endif
+
 void editor_ParseCommandLine(const char* cmd)
 {
-    const char* p = cmd ? strstr(cmd, "-editor") : NULL;
+    if (cmd == NULL)
+        cmd = "";
+    const char* p = strstr(cmd, "-editor");
+#ifdef RE_EDITOR_START      // this program is the editor; -game: the game
+    if (p == NULL && HasWord(cmd, "-game"))
+        return;
+#else
     if (p == NULL)
         return;
+#endif
     s_enabled = 1;
-    p += 7;
-    while (*p == ' ')
-        p++;
-    if (*p >= '0' && *p <= '9')
-        s_startLevel = atoi(p);
+    if (p) {
+        p += 7;
+        while (*p == ' ')
+            p++;
+        if (*p >= '0' && *p <= '9')
+            s_startLevel = atoi(p);
+    }
     if (s_startLevel < 0 || s_startLevel >= ED_LEVELS)
         s_startLevel = 0;
     snprintf(s_ed.mod, sizeof s_ed.mod, "editor");

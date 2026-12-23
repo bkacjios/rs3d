@@ -1,4 +1,4 @@
-// RE_EDITOR: the level editor. Started with -editor [level]; the game then goes straight into a level, which stands
+// RE_EDITOR: the level editor. Started with -editor [level] (or without, RE_EDITOR_START); the game then goes straight into a level, which stands
 // still while it is edited (edit mode), and runs as a mission from the edited data with Play (play mode), until Stop or
 // the mission's end brings it back.
 //
