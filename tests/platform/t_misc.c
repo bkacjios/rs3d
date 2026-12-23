@@ -40,7 +40,7 @@ static long retsum;
 typedef struct{ u16(__cdecl*lr)(char*,char*,u16); u16*(__cdecl*ls)(char*,char*,u16*,u16,s32); void(__cdecl*lst)(char*,char*,u16,u16*,s32,u16);
   void*(__cdecl*wm)(void*,void*); f32*(__cdecl*bs)(s32*); f32(__cdecl*ray)(s32*,f32*,f32*); void(__cdecl*rf)(s32,u8*); void(__cdecl*ds)(s32);} Api;
 Api O={(void*)0x46c343,(void*)0x46c416,(void*)0x46c68d,(void*)0x465e03,(void*)0x465e74,(void*)0x465feb,(void*)0x4663c8,(void*)0x46625a},
-    N={Texture_LoadResource,Texture_LoadSet,Texture_LoadStrip,Object_GetWorldMatrix,Object_GetBoundingSphere,Object_RaySphereHit,Demo_ReadFrame,Demo_Start};
+    N={Texture_LoadResource,Texture_LoadSet,Texture_LoadStrip,Object_GetWorldMatrix,Object_GetBoundingSphere,Object_RaySphereHit,(void*)Demo_ReadFrame,Demo_Start};
 // stack addresses stored in heap records (dangling name pointers) differ between runs
 static void scrub(void){ uint32_t*w=(uint32_t*)ARENA; for(uint32_t i=0;i<(*brk_-ARENA)/4+8;i++) if((w[i]>>24)>=0xf0) w[i]=0; }
 static void hashmem(void*p,int n){ for(int i=0;i<n;i++) mix(((u8*)p)[i]); }

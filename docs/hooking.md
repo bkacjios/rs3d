@@ -90,6 +90,7 @@ Most tests map the original EXE into a 32-bit Linux process, run an original fun
 compare the results, the calls and all memory. They need `gcc -m32`. The usage is at the top of each test.
 
 ```sh
+tests/all.sh                               # nearly all of them, about four minutes; tests/all.sh fett: only those
 tests/simulation/run.sh t_world
 tests/missions/run.sh t_yacht
 tests/insane/runh.sh platform/t_ctrl       # any test that uses the harness tests/fett/h.h

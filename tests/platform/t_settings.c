@@ -28,8 +28,8 @@ static void runExpl(ExplFn f,uint32_t seed){
   for(int i=0;i<11;i++){ *(u8*)(0x703970+i*0x64+0x2b+0x20)=0; *(u8*)(0x703970+i*0x64+0x2a)=rnd()%3?rnd()%8:0; for(int k=0;k<5;k++) *(u8*)(0x703970+i*0x64+0x2b+k)='a'+rnd()%26; *(u8*)(0x703970+i*0x64+0x2b+5)=0; }
   char*buf=h_malloc(64,0);
   for(int n=0;n<40;n++){
-    char nm[40]; int k=rnd()%6; const char*t=(const char*)0x6056e8; ExplainEntry*e=(ExplainEntry*)t; int ne=0; while(e[ne].name) ne++;
-    if(k<2) snprintf(nm,40,"%s",e[rnd()%ne].name); else if(k==2) snprintf(nm,40,"player_%d",1+rnd()%5); else if(k==3) snprintf(nm,40,"selected_player_box"); else snprintf(nm,40,"zz%d",rnd()%3);
+    char nm[40]; int k=rnd()%6; int ne=0; while(Explain_String(ne,0)) ne++;
+    if(k<2) snprintf(nm,40,"%s",Explain_String(rnd()%ne,0)); else if(k==2) snprintf(nm,40,"player_%d",1+rnd()%5); else if(k==3) snprintf(nm,40,"selected_player_box"); else snprintf(nm,40,"zz%d",rnd()%3);
     if(rnd()%3==0) snprintf((char*)0x6530c0,0x64,"%s",nm); else if(rnd()%2) snprintf((char*)0x6530c0,0x64,"old%d",rnd()%3);
     char*arg=h_malloc(48,0); strcpy(arg,nm); mix(f(rnd()%7==0?NULL:arg)); mixs((char*)0x6530c0);
   }
