@@ -184,13 +184,13 @@ if(RE_STANDALONE)
         enable_language(RC)
         set(RE_OWN_ICON ${CMAKE_BINARY_DIR}/own_icon.rc)
         add_custom_command(OUTPUT ${RE_OWN_ICON}
-            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/own_icon.py ${RE_OWN_ICON} DEPENDS tools/own_icon.py VERBATIM)
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/own_icon.py ${RE_OWN_ICON} DEPENDS tools/own_icon.py tools/icon/rs3d.ico VERBATIM)
         target_sources(rogue_re PRIVATE ${RE_OWN_ICON})
     endif()
     add_custom_command(OUTPUT ${RE_IMAGE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
             ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} $<$<BOOL:${RE_64}>:pe64>
-        DEPENDS tools/make_image.py tools/image_layout.txt tools/exe_icon.py tools/own_icon.py ${RE_IMAGE_EXE} ${RE_SOURCES} COMMAND_EXPAND_LISTS VERBATIM)
+        DEPENDS tools/make_image.py tools/image_layout.txt tools/exe_icon.py tools/own_icon.py tools/icon/rs3d.ico ${RE_IMAGE_EXE} ${RE_SOURCES} COMMAND_EXPAND_LISTS VERBATIM)
     set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
     if(RE_EMBED_DATA)
         set(RE_PACK ${CMAKE_BINARY_DIR}/re_data.S)

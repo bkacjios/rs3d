@@ -1,0 +1,114 @@
+# The programs without the game's data (RE_ORIGINAL_EXE=none), as downloads. Each commit on main renews the prerelease "nightly", a tag
+# v* makes a release of its own. Started by hand it only builds. tools/check_release.py stops anything that has data of the game in it.
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['src/**', 'cmake/**', 'third_party/**', 'tools/**', 'CMakeLists.txt', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pc:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel       # its compilers are new enough for C23; src/linux/old_glibc.c keeps older systems working
+    timeout-minutes: 60
+    steps:
+      - run: >
+          pacman -Syu --noconfirm --needed git cmake ninja python mingw-w64-gcc squashfs-tools
+          libx11 libxext libxcursor libxi libxrandr libxfixes libxss libxtst libxkbcommon wayland wayland-protocols libdecor
+          libglvnd mesa alsa-lib libpulse pipewire dbus systemd-libs
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: Linux
+        run: |
+          cmake -S . -B build-linux -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake -DRE_APPIMAGE=ON -DRE_ORIGINAL_EXE=none -DRE_APPIMAGE_GAME_DIR=
+          cmake --build build-linux
+      - name: Windows
+        run: |
+          cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-w64-mingw32.cmake -DRE_STANDALONE=ON -DRE_SDL=ON -DRE_ORIGINAL_EXE=none
+          cmake --build build-windows
+      - name: It starts and asks for the game's files
+        run: |
+          mkdir empty
+          RE_GAME_DIR=$PWD/empty build-linux/rogue_squadron_re 2>&1 | tee out.txt || true
+          grep -q "The game's files" out.txt
+      - name: Pack and check
+        run: |
+          mkdir out
+          python tools/licenses.py out/LICENSES.txt
+          cp build-linux/*.AppImage out/Rogue_Squadron_3D-linux-x86_64.AppImage
+          cp "build-windows/Rogue Squadron RE x64.exe" out/LICENSES.txt .
+          python -m zipfile -c out/Rogue_Squadron_3D-windows-x64.zip "Rogue Squadron RE x64.exe" LICENSES.txt
+          python tools/check_release.py out/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pc
+          path: out/
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      KEY: ${{ secrets.ANDROID_KEYSTORE }}       # in base64; without it the app has a debug key and is not published
+      RE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - run: |
+          git fetch -q --unshallow --filter=tree:0 origin "$GITHUB_SHA"
+          sudo apt-get install -y -q ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+        env:
+          NDK: 30.0.16248370
+      - name: Build
+        run: |
+          case $GITHUB_REF in refs/tags/v*) export RE_VERSION=${GITHUB_REF_NAME#v};; *) export RE_VERSION=nightly-$(date -u +%Y%m%d);; esac
+          export RE_VERSION_CODE=$(git rev-list --count HEAD)
+          name=Rogue_Squadron_3D-android-arm64-debug.apk
+          if [ -n "$KEY" ]; then
+            export RE_ANDROID_KEYSTORE=$RUNNER_TEMP/key.jks
+            printf %s "$KEY" | base64 -d > "$RE_ANDROID_KEYSTORE"
+            name=Rogue_Squadron_3D-android-arm64.apk
+          fi
+          cmake -S . -B build-android -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm64-android.cmake -DRE_ORIGINAL_EXE=none
+          cmake --build build-android
+          rm -f "$RUNNER_TEMP/key.jks"
+          mkdir out
+          cp build-android/*.apk out/$name
+          python3 tools/check_release.py out/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: out/
+  publish:
+    needs: [pc, android]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - run: |
+          rm -f out/*-debug.apk
+          sudo apt-get install -y -q squashfs-tools
+          python3 tools/check_release.py out/*
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            { echo "The newest state of the source, $(git log -1 --format='%h: %s'). Renewed with every change, and less tested than a release."; echo; cat tools/release_notes.md; } > notes.md
+            gh release delete nightly --cleanup-tag --yes || true
+            gh release create nightly out/* --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d)" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" out/* --title "${GITHUB_REF_NAME#v}" --notes-file tools/release_notes.md
+          fi

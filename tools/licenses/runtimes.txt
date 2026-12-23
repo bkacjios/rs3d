@@ -1,0 +1,12 @@
+Windows and Linux programs: parts of GCC's libgcc and libstdc++, Copyright (C) Free Software Foundation, Inc., under the GNU General
+Public License version 3 with the GCC Runtime Library Exception 3.1, which allows them in a program under any terms.
+    https://www.gnu.org/licenses/gcc-exception-3.1.html
+
+Android: parts of LLVM's compiler-rt and libc++ from Google's NDK, under the Apache License 2.0 with the LLVM Exceptions.
+    https://llvm.org/LICENSE.txt
+
+AppImage: the first part of the file is the AppImage project's type2-runtime, release 20251108, unchanged: a program of its own that
+opens the rest. MIT License, Copyright (c) 2004-24 Simon Peter. It has libfuse (GNU Lesser General Public License 2.1), squashfuse
+(BSD), musl (MIT), mimalloc (MIT), zlib and zstd (BSD) in it. Source of all of it, and how it is built:
+    https://github.com/AppImage/type2-runtime/tree/20251108
+`--appimage-extract` takes the AppImage apart, so that the runtime can be replaced.

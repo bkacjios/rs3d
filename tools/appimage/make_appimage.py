@@ -13,6 +13,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import exe_icon
+import licenses
 import own_icon
 
 OLDEST_GLIBC = (2, 39)       # SteamOS 3.6
@@ -56,6 +57,7 @@ def main():
     check_glibc(app / 'rogue_squadron_re')
     shutil.copy(Path(__file__).with_name('AppRun'), app / 'AppRun')
     (app / 'rogue_squadron_re.desktop').write_text(DESKTOP)
+    (app / 'LICENSES.txt').write_text(licenses.text())
     icon(exe, app / 'rogue_squadron_re.png')
     (app / '.DirIcon').symlink_to('rogue_squadron_re.png')
     if game:

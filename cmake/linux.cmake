@@ -34,7 +34,7 @@ endif()
 add_custom_command(OUTPUT ${RE_IMAGE}
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
         ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} $<IF:$<BOOL:${APPLE}>,macho64,$<IF:$<BOOL:${RE_64}>,elf64,elf>>
-    DEPENDS tools/make_image.py tools/image_layout.txt tools/exe_icon.py tools/own_icon.py ${exe} ${RE_SOURCES} VERBATIM)
+    DEPENDS tools/make_image.py tools/image_layout.txt tools/exe_icon.py tools/own_icon.py tools/icon/rs3d.ico ${exe} ${RE_SOURCES} VERBATIM)
 set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
 target_sources(rogue_re PRIVATE ${RE_IMAGE})
 
@@ -65,6 +65,7 @@ if(RE_EDITOR)
     target_link_libraries(rogue_re PRIVATE re_imgui)
 endif()
 
+file(GLOB RE_PACK_TOOLS CONFIGURE_DEPENDS tools/exe_icon.py tools/own_icon.py tools/licenses.py tools/icon/* tools/licenses/*)
 if(ANDROID)
     set(RE_ANDROID_ICON "" CACHE FILEPATH "a .png for the app's icon; empty: the project's own")
     set(RE_APK ${CMAKE_BINARY_DIR}/Rogue_Squadron_3D-${RE_ANDROID_ABI}.apk)
@@ -72,7 +73,7 @@ if(ANDROID)
     add_custom_command(OUTPUT ${RE_APK}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/android/make_apk.py ${RE_ANDROID_SDK} ${RE_ANDROID_ABI}
             $<TARGET_FILE:rogue_re> ${CMAKE_STRIP} ${RE_APK} ${RE_ANDROID_ICON}
-        DEPENDS rogue_re ${RE_APK_FILES} tools/own_icon.py tools/exe_icon.py VERBATIM)
+        DEPENDS rogue_re ${RE_APK_FILES} ${RE_PACK_TOOLS} VERBATIM)
     add_custom_target(apk ALL DEPENDS ${RE_APK})
 endif()
 
@@ -100,6 +101,6 @@ if(RE_APPIMAGE)
     add_custom_command(OUTPUT ${RE_APPIMAGE_FILE}
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/appimage/make_appimage.py $<TARGET_FILE:rogue_re>
             ${RE_ORIGINAL_EXE} "${RE_APPIMAGE_GAME_DIR}" ${RE_APPIMAGE_RUNTIME} ${RE_APPIMAGE_FILE}
-        DEPENDS rogue_re tools/appimage/make_appimage.py tools/appimage/AppRun tools/exe_icon.py tools/own_icon.py VERBATIM)
+        DEPENDS rogue_re tools/appimage/make_appimage.py tools/appimage/AppRun ${RE_PACK_TOOLS} VERBATIM)
     add_custom_target(appimage ALL DEPENDS ${RE_APPIMAGE_FILE})
 endif()

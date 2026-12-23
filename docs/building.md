@@ -154,6 +154,14 @@ leaves the installed game as it is; with `RE_GAME_DIR` it runs in that folder it
 `tools/image_layout.txt` says where the pointers in the data are (addresses only). `tests/find_game/run.py [wine]` tests the search;
 `tools/check_public.py ORIGINAL.exe PROGRAM` looks for bytes of the original in the finished program.
 
+### Releases
+
+`.github/workflows/release.yml` makes the downloads on GitHub: the prerelease "nightly" with each change on `main`, and a release of its
+own for a tag such as `v1.0`. `tools/check_release.py` stops one with anything of the game in it: it compares every place of the
+programs with `tools/game_hashes.bin`, short hashes of samples of the original's files. `tools/licenses.py` collects the licenses of
+the libraries for `LICENSES.txt`. The icon is `tools/icon/rs3d.svg`, and `android.svg` for the app; after a change `tools/own_icon.py --make`
+makes `rs3d.ico`, and `rsvg-convert -w 432` makes `android.png`.
+
 ## Android
 
 An app for 64-bit ARM phones and tablets with Android 9 or newer and Vulkan 1.1. It is a build without the original's data. It takes the SDK from `ANDROID_HOME` or `~/Android/Sdk`, with an NDK, the build-tools
@@ -166,7 +174,7 @@ adb install -r build-android/Rogue_Squadron_3D-arm64-v8a.apk
 ```
 
 `-DRE_ANDROID_ABI=x86_64` builds it for the emulator, `-DRE_ANDROID_ICON=icon.png` gives it another icon. It is signed with the debug
-key of Android's tools. At the first start the app asks for the game: its folder, or an image of the CD (`.iso`, or the `.bin` of a
+key of Android's tools; a release has its own (`tools/android/make_apk.py`), so it cannot replace a build with the debug key: uninstall that first. At the first start the app asks for the game: its folder, or an image of the CD (`.iso`, or the `.bin` of a
 `.bin`/`.cue` pair) with version 1.2, and copies the files into its own storage. `tests/android/disc.sh IMAGE.iso` compares the app's
 reader of such images with `bsdtar`.
 
